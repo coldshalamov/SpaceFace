@@ -311,8 +311,8 @@ test('FB-019: pips stay lit with damage numbers off, and honor their own gamepla
   off.bus.emit('combat:damage', hit('npc_1', { shieldDamage: 8 }));
   const pip = liveNodes(off).find((el) => el.className.includes('sf-ft--pip'));
   assert.ok(pip, 'the pip is a control receipt — damage numbers being off must not mute it');
-  assert.ok(!liveNodes(off).some((el) => !el.className.includes('sf-ft--pip')),
-    'no damage number joins it');
+  assert.ok(!liveNodes(off).some((el) => !el.className.includes('sf-ft--pip') && !el.className.includes('sf-ft--hitmark')),
+    'no damage number joins it (the fh2-refvid-07 aim-point hit marker is its own channel)');
 
   const muted = makeWorld({ hitPips: false });
   muted.bus.emit('combat:damage', hit('npc_1', { shieldDamage: 8 }));

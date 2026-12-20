@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-// Exercise the same forced vent as the player and NPC weapons systems.
+// Drive the player and NPC banks through live combat admission and firing.
 const [
   { createBus }, { createGameState }, { NEW_GAME }, shipsModule, { combat }, { weapons },
 ] = await Promise.all([
@@ -71,12 +71,11 @@ function starterHarness(options = {}) {
   let npc = null;
   if (options.withNpc) {
     npc = helpers.spawnEntity(makeShipEntitySpec(NEW_GAME.shipId, {
-      isPlayer: false,
+      isPlayer: false, team: 1,
       pos: { x: 200, z: 0 },
       rot: Math.PI,
       fittings,
     }));
-    npc.data.intent = { fire: true, aimAngle: Math.PI };
   }
   state.input.fire = true;
   state.input.aimAngle = 0;
@@ -85,6 +84,8 @@ function starterHarness(options = {}) {
   const combatSystem = { ...combat };
   weaponSystem.init({ state, bus, helpers });
   combatSystem.init({ state, bus, helpers });
+  // The real spawn receipt enrolls non-player ships in the combat roster.
+  if (npc) bus.emit('entity:spawned', { id: npc.id, entity: npc });
 
   const fireTimes = [];
   const npcFireTimes = [];
@@ -99,6 +100,9 @@ function starterHarness(options = {}) {
   function tick(count = 1) {
     for (let i = 0; i < count; i++) {
       rebuildIndex(state);
+      combatSystem.kernel.prePhysics(DT);
+      // AI refreshes this intent before each weapons tick in a live fight.
+      if (npc) npc.data.intent = { fire: true, aimAngle: Math.PI };
       weaponSystem.update(DT, state);
       combatSystem.update(DT, state);
       state.tick += 1;
@@ -109,72 +113,49 @@ function starterHarness(options = {}) {
   return { state, player, npc, fireTimes, npcFireTimes, vents, tick };
 }
 
-function deterministicStarterCycle() {
+// Wave B (fh2-refvid-01, owner ruling 2026-12-17): player heat is DELETED. The player gun
+// fires at its cadence for as long as the trigger is held — no vent, no feathering, no
+// capacitor starvation. These tests pin the NEW rule; the NPC tests below pin that enemy
+// heat/vent behaviour is unchanged.
+test('player Pulse Laser S fires continuously through a 30 s held trigger (owner acceptance)', () => {
   const h = starterHarness();
   const mount = h.player.data.weapons[0];
-  let maxHeat = 0;
-  let minCap = h.player.cap;
-  while (!h.vents.some((event) => event.phase === 'start') && h.state.simTime < 12) {
-    h.tick();
-    maxHeat = Math.max(maxHeat, mount._heat || 0);
-    minCap = Math.min(minCap, h.player.cap);
-  }
-  const start = h.vents.find((event) => event.phase === 'start');
-  const shotsAtVent = h.fireTimes.length;
-  while (!h.vents.some((event) => event.phase === 'end') && h.state.simTime < 15) h.tick();
-  const end = h.vents.find((event) => event.phase === 'end');
-  const shotsAtEnd = h.fireTimes.length;
-  const endTime = h.state.simTime;
-  while (h.fireTimes.length === shotsAtEnd && h.state.simTime < endTime + 1) h.tick();
-  return {
-    shotsAtVent,
-    shotsDuringVent: h.fireTimes.filter((time) => time > start.startedAt && time < end.endedAt).length,
-    ventStart: Number((start?.startedAt ?? NaN).toFixed(6)),
-    ventEnd: Number((end?.endedAt ?? NaN).toFixed(6)),
-    resumedAfter: Number((h.fireTimes.at(-1) - (end?.endedAt ?? NaN)).toFixed(6)),
-    maxHeat: Number(maxHeat.toFixed(6)),
-    heatAfterVent: Number((mount._heat || 0).toFixed(6)),
-    minCap: Number(minCap.toFixed(6)),
-    startWeaponId: start?.weaponId ?? null,
-  };
-}
-
-test('starter Pulse Laser S has a readable burst and a clearly bounded vent/recovery cycle', () => {
-  const a = deterministicStarterCycle();
-  const b = deterministicStarterCycle();
-  assert.deepEqual(b, a, 'starter thermal cycle is deterministic across identical runs');
-  // Ruling R5 (design/overhaul/00_RULINGS.md, 2026-11-18): heat 6/shot, dissipation 16/s — about six
-  // seconds of steady fire, then the forced vent. Live numbers on this pin: 37 shots / ~6.2 s.
-  assert.ok(a.shotsAtVent >= 30, `R5: guns trade damage for kick — the starter runs hot: starter must fire a real burst before vent, got ${a.shotsAtVent}`);
-  assert.ok(a.shotsAtVent <= 44, `R5: guns trade damage for kick — the starter runs hot: starter must still vent before it grinds a room, got ${a.shotsAtVent} shots`);
-  assert.ok(a.ventStart >= 5 && a.ventStart <= 7.5,
-    `R5: guns trade damage for kick — the starter runs hot: starter vent should begin after a 5-7.5s burst, got ${a.ventStart}s`);
-  assert.equal(a.shotsDuringVent, 0, 'vent lockout never leaks a projectile');
-  // R5 / 03 §3.2: "hold through red and it locks out for 1.2 s" — the overheated gun alone.
-  assert.ok(a.ventEnd - a.ventStart >= 1.15 && a.ventEnd - a.ventStart <= 1.3,
-    `R5: the overheated gun locks for 1.2 s, got ${a.ventEnd - a.ventStart}s`);
-  assert.ok(a.resumedAfter >= 0 && a.resumedAfter <= 0.35,
-    `held trigger must resume within one firing interval after vent, got ${a.resumedAfter}s`);
-  assert.equal(a.maxHeat, 100, 'the final accepted shot visibly pegs heat before venting');
-  assert.equal(a.startWeaponId, 'wpn_pulse_laser_s', 'vent receipt identifies the locking weapon');
-  assert.ok(a.minCap >= 2, `starter capacitor must not starve before thermal vent, minimum ${a.minCap}`);
+  h.tick(60 * 30);
+  let maxGap = 0;
+  const times = h.fireTimes;
+  assert.equal(times.length, 225, '7.5 shots per second for 30 seconds');
+  for (let i = 1; i < times.length; i++) maxGap = Math.max(maxGap, times[i] - times[i - 1]);
+  assert.ok(maxGap <= 8 * DT + 1e-9, 'no extra tick between shots');
+  assert.deepEqual(h.vents, [], 'player gun never vents (no weapons:vent receipts)');
+  assert.equal(mount._heat || 0, 0, 'player heat never accumulates');
+  assert.ok(!(mount._lockUntil > h.state.simTime), 'player mount never carries a vent lockout');
 });
 
-test('releasing the starter trigger produces predictable cooling and reliable refire', () => {
+test('a fractional firing interval carries across shots but never banks shots while idle', () => {
+  const h = starterHarness();
+  h.player.data.weapons[0].rof = 8;
+  h.tick(60 * 3);
+  assert.equal(h.fireTimes.length, 24);
+  const gaps = h.fireTimes.slice(1).map((v,i) => Math.round((v-h.fireTimes[i])/DT));
+  assert.deepEqual(gaps.slice(0,4), [8,7,8,7]);
+  h.state.input.fire = false;
+  h.tick(120);
+  h.state.input.fire = true;
+  h.tick(8);
+  assert.equal(h.fireTimes.length, 25);
+});
+
+test('releasing and re-pressing the starter trigger refires within one interval', () => {
   const h = starterHarness();
   const mount = h.player.data.weapons[0];
   h.tick(60 * 3);
-  const heatAtRelease = mount._heat || 0;
   const shotsAtRelease = h.fireTimes.length;
+  assert.ok(shotsAtRelease >= 18, `three seconds at 7.5/s should fire ~22 rounds, got ${shotsAtRelease}`);
+  assert.equal(mount._heat || 0, 0, 'player heat stays zero while firing');
   h.state.input.fire = false;
   h.tick(60 * 2);
-  const heatAfterCooling = mount._heat || 0;
-  assert.ok(heatAtRelease >= 40 && heatAtRelease <= 60,
-    `R5: guns trade damage for kick — the starter runs hot: a three-second burst fills about half the heat bar, got ${heatAtRelease}`);
-  assert.ok(heatAtRelease - heatAfterCooling >= 20,
-    `two-second release should shed at least 20 heat, shed ${heatAtRelease - heatAfterCooling}`);
   assert.equal(h.fireTimes.length, shotsAtRelease, 'release never emits a stray shot');
-  assert.deepEqual(h.vents, [], 'ordinary burst discipline avoids forced vent');
+  assert.deepEqual(h.vents, [], 'no vent receipts on the player path');
 
   h.state.input.fire = true;
   const refireStart = h.state.simTime;
@@ -183,13 +164,42 @@ test('releasing the starter trigger produces predictable cooling and reliable re
     `re-press should fire within one interval, got ${h.fireTimes.at(-1) - refireStart}s`);
 });
 
-test('live NPC starter pulse obeys the same thermal lockout without claiming player presentation', () => {
+test('ionized player is not shot-swallowed: cadence holds while status_ionized is active', () => {
+  const h = starterHarness();
+  h.tick(2);
+  const runtime = h.state.combat && h.state.combat.entities && h.state.combat.entities[h.player.id];
+  assert.ok(runtime && runtime.statuses, 'combat runtime exists after first ticks');
+  runtime.statuses.status_ionized = { pending: false, expiresTick: h.state.tick + 60 * 20 };
+  const before = h.fireTimes.length;
+  h.tick(60 * 5);
+  const during = h.fireTimes.length - before;
+  assert.ok(during >= 30, `ionized player should still fire ~37 rounds in 5 s at 7.5/s, got ${during}`);
+  assert.deepEqual(h.vents, [], 'ionized player gun never vents');
+});
+
+test('stale heat/lockout from an old save is cleared and never silences player guns', () => {
+  const h = starterHarness();
+  const mount = h.player.data.weapons[0];
+  mount._heat = 100;
+  mount._lockUntil = h.state.simTime + 30;
+  h.player.data._weaponVenting = true;
+  h.tick(3);
+  assert.equal(mount._heat || 0, 0, 'stale heat cleared on tick');
+  assert.ok(!(mount._lockUntil > h.state.simTime), 'stale lockout cleared');
+  assert.equal(h.player.data._weaponVenting, false, 'ship-wide vent flag cleared');
+  const before = h.fireTimes.length;
+  h.tick(60);
+  assert.ok(h.fireTimes.length > before, 'player gun fires despite the stale lockout');
+});
+
+test('live NPC starter pulse retains its thermal lockout without claiming player presentation', () => {
   const h = starterHarness({ withNpc: true });
-  // The NPC keeps the pre-R5 heat (npcWeaponDef), so its lockout opens before the player's R5 vent does.
+  // Keep the target alive while the enemy heats its own bank.
+  h.state.input.fire = false;
   const npcLocked = () => (h.npc.data.weapons || []).some((w) => (w._lockUntil || 0) > h.state.simTime);
   while (!npcLocked() && h.state.simTime < 12) h.tick();
   assert.ok(npcLocked(),
-    'NPC pulse enters the same live thermal lockout as the player');
+    `NPC starter never locked. Shots ${h.npcFireTimes.length}, cap ${h.npc.cap}, alive ${h.npc.alive}, permissions ${JSON.stringify(h.state.combat?.entities?.[h.npc.id]?.capabilities)}`);
   const lockedUntil = Math.max(...h.npc.data.weapons.map(w => w._lockUntil || 0));
   const shotsAtVent = h.npcFireTimes.length;
   while (h.state.simTime < lockedUntil) h.tick();
@@ -219,17 +229,4 @@ test('a cold NPC bank checks lock state once without resolving weapon definition
   assert.equal(defReads, 0);
   assert.equal(npc.data._weaponVenting, false, 'an expired lock clears the live vent flag');
   assert.ok(mounts.every(mount => mount._heat === 0));
-});
-
-test('R5 heat is rhythm: let go in the amber band and the gun cools at once', () => {
-  const h = starterHarness();
-  const mount = h.player.data.weapons[0];
-  // Fire until the bar is in amber (>= 60 % of heatMax) but short of red.
-  while ((mount._heat || 0) < 65 && h.state.simTime < 10) h.tick();
-  assert.ok(mount._heat >= 60 && mount._heat < 100, `reached the amber band (${mount._heat})`);
-  h.state.input.fire = false;
-  h.tick(30);
-  assert.ok((mount._heat || 0) <= 5,
-    `03 §3.2: "let go of the trigger while the heat bar is in its amber band and the gun cools at once" (heat ${mount._heat} after 0.5 s)`);
-  assert.deepEqual(h.vents, [], 'feathering never trips the lockout');
 });

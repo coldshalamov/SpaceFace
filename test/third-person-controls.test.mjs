@@ -6,6 +6,7 @@ import { createUiInput } from '../src/ui/input.js';
 import { toggleSteeringView } from '../src/ui/racingControls.js';
 import { promptLabel, setPromptDevice, setGamepadPromptBindings } from '../src/ui/bindings.js';
 import { GAMEPAD_REBINDABLE, GAMEPAD_REBIND_LABELS } from '../src/ui/screens/settings.js';
+import { flightBearingAngle } from '../src/ui/flightViewProjection.js';
 
 function fixture(custom = null) {
   const originals = new Map();
@@ -109,4 +110,26 @@ test('camera toggle is remappable and its prompt follows controller and touch de
     setPromptDevice('touch'); assert.equal(promptLabel('steeringView'), '[ View ]');
     setPromptDevice('kbm'); assert.equal(promptLabel('steeringView'), '[ \\ ]');
   } finally { f.dispose(); }
+});
+
+test('bearing stays with the displayed camera at a switch and reversal', () => {
+  const player = { pos: { x: 0, z: 0 }, rot: 0 };
+  const landmark = { x: 100, z: 0 }; // fixed landmark on the ship nose line (+X)
+  const camWith = (m8, m10) => {
+    const elements = new Array(16).fill(0);
+    elements[8] = m8; elements[10] = m10;
+    return { obj: { matrixWorld: { elements } } };
+  };
+  const overheadCam = camWith(0, 1);   // looking -Z (overhead tactical pose)
+  const chaseCam = camWith(-1, 0);     // looking +X (stern/chase pose, nose line)
+  const mkState = (view, camera) => ({ settings: { gameplay: { steeringView: view, steeringViewChosen: true } }, camera });
+  const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  const overheadBearing = flightBearingAngle(mkState('overhead', overheadCam), player, landmark);
+  const atSwitchStart = flightBearingAngle(mkState('racing', overheadCam), player, landmark);
+  assert.ok(Math.abs(wrap(atSwitchStart - overheadBearing)) < 1e-9,
+    `no bearing jump at the toggle instant (picture unchanged): overhead ${overheadBearing} vs switch-start ${atSwitchStart}`);
+  const chaseBearing = flightBearingAngle(mkState('racing', chaseCam), player, landmark);
+  const halfReverse = flightBearingAngle(mkState('overhead', chaseCam), player, landmark);
+  assert.ok(Math.abs(wrap(halfReverse - chaseBearing)) < 1e-9,
+    `half-reverse still reads the displayed chase pose: chase ${chaseBearing} vs half-reverse ${halfReverse}`);
 });

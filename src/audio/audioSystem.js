@@ -3649,7 +3649,11 @@ export const audio = {
       // Player-only (NPCs spam this).
       if (p && p.shipId === this.state.playerId) this.play('sfx_boost_whoosh', { gain: 0.35 });
     });
-    bus.on('ship:boostStop', (p) => {});
+    bus.on('ship:boostStop', (p) => {
+      // Boost release (fh2-refvid-03 §6): the boost sample slowed well under unity is a short
+      // falling turbine — boost-off is heard the instant it happens. Player-only, like start.
+      if (p && p.shipId === this.state.playerId) this.play('sfx_boost_whoosh', { gain: 0.28, rate: 0.62 });
+    });
     // Route handoff commits the autopilot brake once per leg approach (routeFollower).
     bus.on('nav:routeBrake', (p) => this._onRouteBrake(p));
     bus.on('ship:dash', (p) => {

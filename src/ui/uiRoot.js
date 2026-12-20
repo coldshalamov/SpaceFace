@@ -238,7 +238,7 @@ export function flightReticlePosition(state, width, height, visualPointer) {
 // the aim point drifts off-frame. Exported so tests can pin the projection directly.
 export function padAimReticlePosition(host, state, width, height) {
   const input = state && state.input;
-  if (!input || input.aimFromStick !== true) return null;
+  if (!input || (!input.aimFromStick && !input.viewAimHeld)) return null;
   const aim = input.aimWorld;
   if (!aim || !Number.isFinite(aim.x) || !Number.isFinite(aim.z)) return null;
   if (!host.helpers || typeof host.helpers.worldToScreen !== 'function') return null;
@@ -247,6 +247,10 @@ export function padAimReticlePosition(host, state, width, height) {
   inV.x = aim.x; inV.y = 0; inV.z = aim.z;
   const projected = host.helpers.worldToScreen(inV, outV);
   if (!projected || !Number.isFinite(projected.x) || !Number.isFinite(projected.y)) return null;
+  if (input.viewAimHeld && (projected.behind || projected.onScreen === false)) {
+    const edge = resolveFlightEdgePlacement(width, height, projected, 12);
+    return edge && { x: edge.x, y: edge.y };
+  }
   return {
     x: Math.min(Math.max(0, projected.x), Math.max(0, width)),
     y: Math.min(Math.max(0, projected.y), Math.max(0, height)),
@@ -255,6 +259,7 @@ export function padAimReticlePosition(host, state, width, height) {
 // (Removed PILOT_AVATAR_SVG — the helmet/visor pilot circle violated the standing no-visor/no-
 //  cockpit HUD rule (00_MASTER_TASTE §3). The splash now uses a clean non-diegetic signal slate.)
 import { createHud } from './hud.js';
+import { resolveFlightEdgePlacement } from './flightViewProjection.js';
 import { createMarkerCanvas } from './markerCanvas.js';
 import { createBandHud } from './bandHud.js';
 import { createWorldObjectInteraction } from './worldObjectInteraction.js';

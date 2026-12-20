@@ -215,9 +215,9 @@ test('Gameplay: assists, autosave and cameras return; difficulty, scheme and bin
   assert.equal(settings.gameplay.targetAssistStrength, DEFAULTS.gameplay.targetAssistStrength);
   assert.equal(settings.gameplay.pursuitSlotAssist, false);
   assert.equal(settings.gameplay.difficulty, 'standard', 'a non-Ironman difficulty returns to Standard');
-  assert.equal(settings.gameplay.racingDistance, 60);
-  assert.equal(settings.gameplay.racingHeight, 24);
-  assert.equal(settings.gameplay.racingLookAhead, 28);
+  assert.equal(settings.gameplay.racingDistance, 45);
+  assert.equal(settings.gameplay.racingHeight, 18);
+  assert.equal(settings.gameplay.racingLookAhead, 21);
   assert.equal(settings.gameplay.velocityVectoring, true);
   assert.equal(settings.controls.flightMode, DEFAULTS.controls.flightMode);
   assert.equal(settings.gameplay.controlScheme, 'classic', 'the control scheme is a Controls row and stays');

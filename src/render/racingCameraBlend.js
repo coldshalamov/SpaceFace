@@ -20,7 +20,7 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const smooth = (t) => { const x = clamp(t, 0, 1); return x * x * (3 - 2 * x); };
 
 export const RACING_CAMERA = Object.freeze({
-  switchS: 0.66,
+  switchS: 0.60,
   halfTurnExtraS: 0.32,  // allow time to come around when flying toward the viewer
   yawFollowS: 0.13,       // lag of the eye behind the followed heading
   yawFollowReducedS: 0.075,
@@ -31,8 +31,8 @@ export const RACING_CAMERA = Object.freeze({
   pullBack: 0.3,          // extra distance at top speed, as a fraction of the rig distance
   lift: 0.22,             // extra height at top speed, as a fraction of the rig height
   speedTop: 460,
-  speedLead: 0.06,        // metres of look-ahead per m/s
-  speedLeadMax: 28,       // a long lead flattens the pitch and drops the ship under the instruments
+  speedLead: 0.045,        // metres of look-ahead per m/s
+  speedLeadMax: 21,       // a long lead flattens the pitch and drops the ship under the instruments
   turnLeadS: 0.2,         // seconds of hull yaw rate the look point runs ahead by
   turnLeadMax: 0.26,      // rad
   turnRateSmoothS: 0.18,

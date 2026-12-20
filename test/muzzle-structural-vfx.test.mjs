@@ -60,6 +60,35 @@ test('pulse muzzle is a socket-tracked split aperture, without stacked glow card
   presenter.dispose();
 });
 
+test('two simultaneous mounted Pulses follow their own launch points through the drawn frames', () => {
+  const mesh = new THREE.Group();
+  mesh.userData.presentationOccupantGeneration = 3;
+  const state = { playerId: 8, render: { meshes: new Map([[8, mesh]]) } };
+  const helpers = {
+    socketWorldPose: () => ({x: 12, y: 0, z: 0}),
+    socketWorldPos: () => ({x: 12, z: 0}),
+  };
+  const presenter = new WeaponVfxPresenter({ scene: new THREE.Scene(), state, helpers,
+    toLocalXZ: (x, z, out) => Object.assign(out || {}, { x, z }) });
+  const system = Object.assign(Object.create(vfx), {
+    state, helpers, _scene: {}, _burst: 1, _weaponPresenter: presenter,
+    _ent: () => ({id: 8}), _dirAngle: () => 0, _ensurePowerFx: () => null,
+    _muzzleProfile: () => ({lane:'energy', sizeMul:1}), _emitBallisticMuzzleExhaust() {},
+  });
+  try {
+    for (const i of [0, 1]) system._onFire({
+      ownerId: 8, hardpointIdx: i, weaponId: 'wpn_pulse_laser_s',
+      origin: {x: 4, z: i ? 3 : -3}, dir: 0,
+    });
+    for (const x of [0, 2, 3]) {
+      mesh.position.x = x;
+      presenter.discharges.update(0.01, presenter._dischargePoseResolver, presenter._a11y());
+      const live = presenter.discharges.slots.filter(s => s.alive);
+      assert.deepEqual(live.map(s => [s.x, s.z]), [[4+x,-3],[4+x,3]]);
+    }
+  } finally { presenter.dispose(); }
+});
+
 test('live pulse fire skips the legacy SPR_FLASH muzzle path', () => {
   const system = Object.create(vfx);
   system._scene = {};
@@ -88,7 +117,7 @@ test('live pulse fire skips the legacy SPR_FLASH muzzle path', () => {
   assert.equal(streaks.length, 0, 'pulse must not fall back to a trail-streak muzzle');
 });
 
-test('pulse hull and shield contacts each submit one bounded spark fan', () => {
+test('pulse hits submit one spark fan on hull and leave intact fields to the shield presenter', () => {
   const system = Object.create(vfx);
   system._scene = {};
   system._burst = 1;
@@ -100,8 +129,9 @@ test('pulse hull and shield contacts each submit one bounded spark fan', () => {
   system._impactParticleCone = (...args) => cones.push(args);
   system._spawnSprite = (...args) => sprites.push(args);
   system._spawnProjectileTrailStreak = () => {};
+  const contacts = [];
   system._weaponPresenter = {
-    handleHit() { return true; },
+    handleHit(payload, shield) { contacts.push(shield); return true; },
   };
   system._onProjectileHit({
     weaponId: 'wpn_pulse_laser_s',
@@ -122,7 +152,8 @@ test('pulse hull and shield contacts each submit one bounded spark fan', () => {
     normal: { x: -1, z: 0 },
     targetId: 'tgt',
   });
-  assert.equal(cones.length, 1, 'the shield surface feeds one spark fan alongside its bubble contact');
+  assert.deepEqual(contacts, [false, true], 'both contacts reach the presenter with the right material');
+  assert.equal(cones.length, 0, 'an intact field has no exposed metal to throw hull sparks');
 });
 
 test('reduced destruction prunes cost without replacing or disabling phased identity', () => {

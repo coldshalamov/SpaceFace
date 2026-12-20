@@ -23,12 +23,12 @@ import {
 // while firing and push a transient ray into state.combat.beams; their DAMAGE is combat's job,
 // not ours. We emit ONLY combat:fire (+ combat:beamStop on release). Damage application and
 // projectile:hit/combat:damage are owned by physics + combat.
-import { WEAPONS } from '../data/weapons.js';
+import { WEAPONS, isDirectedUtility, usesOrdnance } from '../data/weapons.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { DEFAULT_COMBAT_PROFILE_BY_TYPE, FEATHER_BAND } from '../data/combatDefs.js';
 import { swarmChainFireRateScale, swarmChainDamageScale, swarmRunOwnsLegendary } from './swarmChain.js';
 import {
-  swarmModFireRateScale, swarmModHeatScale, swarmWeaponDamageScale,
+  swarmModFireRateScale, swarmWeaponDamageScale,
   swarmWeaponImpulseScale, swarmWeaponPierceRank, swarmForgeRecord,
 } from './playerModifiers.js';
 import { swarmForgeTraits } from '../data/swarmMods.js';
@@ -60,7 +60,12 @@ import { temperamentFor } from '../ai/temperament.js';
 import { lockLineageSuppressed } from './countermeasures.js';
 import { targetIdentityGeneration } from '../ai/perception.js';
 import {
-  aimTrueProjectileVelocity, solveTetherLeadSolution, solutionToleranceRad, orbitalConstraintState,
+  aimTrueProjectileVelocity, effectiveBeamRange, effectiveProjectileSpeed, solveTetherLeadSolution,
+  solutionToleranceRad, orbitalConstraintState, swarmOverclockActive,
+} from '../combat/tetherFireControl.js';
+export {
+  effectiveBeamRange, effectiveProjectileSpeed, overclockProjectileSpeedMult,
+  OVERCLOCK_BEAM_RANGE_MULT, OVERCLOCK_PROJECTILE_SPEED_MULT,
 } from '../combat/tetherFireControl.js';
 import { presentationAllowsPlayerFacingAction } from '../core/presentationAdmission.js';
 import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
@@ -242,13 +247,12 @@ function weaponHeatDissipScale(state, entity) {
 }
 const WEAPON_VENT_S = 2 / WEAPON_RECHARGE_MULT;
 const WEAPON_VENT_DUMP = 1.6 * WEAPON_RECHARGE_MULT;
-// R5 / 03 §3.2 — heat is rhythm, not a timer the game imposes. For the PLAYER: only the gun you
-// overheated locks, for PLAYER_GUN_LOCK_S (the others keep firing); let go of the trigger while a
-// gun sits in its amber band (>= FEATHER_BAND of heatMax) and that gun cools at once — it dumps
-// its heat in about FEATHER_DUMP_S. NPC mounts keep the ship-wide vent.
+// Wave B (fh2-refvid-01): player heat is deleted — no accumulation, vent or feathering for
+// the player's guns (owner ruling: heat "always manifests itself as the gun quitting when
+// it most pisses me off"). NPC mounts keep the ship-wide vent above. The two exports stay
+// for existing importers/tests; nothing in the live path reads them for the player.
 export const PLAYER_GUN_LOCK_S = 1.2;
 export { FEATHER_BAND };
-const FEATHER_DUMP_S = 0.35;
 
 function isMountLocked(w, now) {
   return !!w && now < (w._lockUntil || 0);
@@ -562,7 +566,8 @@ function npcWeaponsSubsystemQuiet(state) {
   return true;
 }
 
-// Overdrive shortens the player gun's cooldown only. Heat and capacitor still charge in full.
+// Overdrive shortens the player gun's cooldown only (and, since Wave B, speeds its shots
+// via _spawnProjectile). Player heat/capacitor charges no longer exist to charge in full.
 // A01-05 Taps ride the same axis: overbore/hair_trigger bend the run's own rate, player guns only.
 // Rapid Fire (curve-06) rides it too: +12% per rank held on the run's pilot record, the card
 // that replaced the retired gun_cycler passive shelf. Player guns only, like every scale here.
@@ -572,15 +577,56 @@ export function swarmRapidFireScale(state) {
   return 1 + rank * SWARM_RANK_RAPID_PER_RANK;
 }
 
-function swarmOverclockActive(state) {
-  const until = state?.run?.telemetry?.overclockUntil;
-  return Number.isFinite(until) && Number.isFinite(state.simTime) && state.simTime < until;
+// Wave B single source for the Overclock speed dividend (fh2-refvid-02) lives in
+// combat/tetherFireControl.js — imported and re-exported at the top of this file — so the
+// aim consumers in combat/aimPoint.js and combat/aimAssist.js read the same effective speed
+// without a combat -> systems import cycle (this module imports those files).
+
+/**
+ * Whether a player projectile weapon pays its authored capacitor cost (fh2-refvid-01 table).
+ * Ordinary direct fire and directed-utility shots are free for the player; guided ordnance
+ * (homing), launcher-class weapons, and the deployment/special-field projectiles that carry real
+ * energy identity — the Singularity Mortar (`mortarShell`) and Debris Orbit (`debrisOrbit`), the
+ * two defs brief 01 lists under "Deployments and special fields" — keep paying. Identification is
+ * by weapon-definition property (resolved def, so a unique variant of a launcher stays a launcher),
+ * never by damage, size or firing rate. Player heat is gone for every class; this is energy only.
+ */
+export function playerProjectilePaysEnergyCost(def, w, isMissile) {
+  return !!isMissile || usesOrdnance(def, w);
+}
+
+// A mount may come due partway through this fixed step. Carry only that
+// fraction into the next held shot. Idling cannot bank a second discharge.
+function advancePlayerCooldown(w, dt, ship, def, state) {
+  if (w._cooldown > 0) {
+    // Preserve the fraction earned when a rate upgrade or timed buff changes.
+    // Only ordinary guns own this clock. Launchers keep their authored recovery.
+    if (w._shotInterval > 0) {
+      const interval = playerShotInterval(ship, w, def, state);
+      if (interval !== w._shotInterval) {
+        w._cooldown *= interval / w._shotInterval;
+        w._shotInterval = interval;
+      }
+    }
+    const left = w._cooldown - dt;
+    w._cooldown = left > 1e-9 ? left : 0;
+    if (left < -1e-9) w._shotCarry = -left;
+  } else if (w._shotCarry) {
+    w._shotCarry = 0;
+  }
 }
 
 function armedCooldown(playerGun, rof, fallback, state = null) {
   const scale = playerGun ? swarmChainFireRateScale() * swarmModFireRateScale(state) * swarmRapidFireScale(state) * (swarmOverclockActive(state) ? 1.35 : 1) : 1;
   const effective = rof > 0 ? rof * scale : 0;
   return effective > 0 ? 1 / effective : fallback;
+}
+
+function playerShotInterval(ship, w, def, state) {
+  const spin = pilotHas(state, 'gunner_spin_up') && gunFamilyOf(w.defId) === 'hose'
+    ? Math.min(1.8, 1 + 0.4 * Math.max(0, Number(ship.data?.gunnerSpinHeldS) || 0))
+    : 1;
+  return armedCooldown(true, w.rof ?? def?.rof, 0.1, state) / spin;
 }
 
 // OVH-01c3 — the Gunner wave's weapon reads. Every gate reads the run's pilot
@@ -635,7 +681,8 @@ function targetCrossSpeed(e, target) {
 }
 
 function gunnerSpreadDeg(e, def, isPlayer, state, target = null) {
-  const authored = def && Number.isFinite(def.spreadDeg) ? def.spreadDeg : 0;
+  const spread = isPlayer ? def?.spreadDeg : def?.npcProfile?.spreadDeg ?? def?.spreadDeg;
+  const authored = Number.isFinite(spread) ? spread : 0;
   if (!isPlayer) {
     const doctrineId = e && e.data && e.data.ai ? e.data.ai.combatDoctrineId || null : null;
     const seed = (state && state.meta && state.meta.seed) || 1;
@@ -649,27 +696,10 @@ function gunnerSpreadDeg(e, def, isPlayer, state, target = null) {
   return speed > cruise * 0.2 ? 0 : authored;
 }
 
-// gunner_drum — "Your heat bar is twice as long." The doubled capacity is
-// stamped once onto the mount instance so every heatMax read — the vent peg
-// and dump, the fire gate, readiness, the HUD bar — agrees on one number. The
-// pre-stamp presence is remembered so a respec can restore the authored bar
-// instead of leaving a halved (or invented) one behind.
-function applyPilotHeatDrum(state, e, w, def) {
-  if (!e || e.id !== (state && state.playerId) || !w) return;
-  if (pilotHas(state, 'gunner_drum')) {
-    if (w._drumApplied === true) return;
-    const base = w.heatMax != null ? w.heatMax : def.heatMax;
-    if (!(Number.isFinite(base) && base > 0)) return;
-    w._drumApplied = true;
-    w._drumHadHeatMax = w.heatMax != null;
-    w.heatMax = base * 2;
-  } else if (w._drumApplied === true) {
-    if (w._drumHadHeatMax) w.heatMax /= 2;
-    else delete w.heatMax;
-    delete w._drumApplied;
-    delete w._drumHadHeatMax;
-  }
-}
+// gunner_drum's old heat-bar stamp is deleted with player heat (Wave B): the node now
+// adds one extra central projectile every fifth shot (see _emitProjectileVolley). Mounts built
+// by older saves may still carry `_drumApplied`/`heatMax` stamps — harmless now: player
+// fire no longer reads heatMax, and the save:loaded / _tickVent clears reset heat state.
 
 // ── combat:fire pooled receipts ───────────────────────────────────────────────
 // Every combat:fire listener consumes the receipt synchronously inside the emit.
@@ -851,7 +881,7 @@ export const weapons = {
     // must not carry weapon spread into a seeded run.
     on('game:newGame', () => this._bindWeaponsRng(null));
     on('game:started', () => { this._playerIncomingLock = false; this._opticSpent = collectOpticSpentIds(this.state); this._weaponsQuiet = null; });
-    on('save:loaded', () => { this._playerIncomingLock = false; this._opticSpent = collectOpticSpentIds(this.state); this._weaponsQuiet = null; });
+    on('save:loaded', () => { this._playerIncomingLock = false; this._opticSpent = collectOpticSpentIds(this.state); this._weaponsQuiet = null; this._clearPlayerHeatLockout(); });
   },
 
   _isCurrentSectorEnter(payload) {
@@ -1123,14 +1153,8 @@ export const weapons = {
       const ws = player.data && player.data.weapons;
       if (ws) {
         for (const w of ws) {
-          const def = this._byId.get(w.defId) || {};
-          if (w._cooldown > 0) w._cooldown = Math.max(0, w._cooldown - dt);
-          const baseDissip = w.heatDissip != null ? w.heatDissip : (def.heatDissip || 0);
-          const dissip = baseDissip * WEAPON_RECHARGE_MULT * weaponHeatDissipScale(state, player);
-          if (w._heat > 0 && dissip > 0) w._heat = Math.max(0, w._heat - dissip * dt);
-          applyPilotHeatDrum(state, player, w, def);   // OVH-01c3 gunner_drum
+          advancePlayerCooldown(w, dt, player, this._byId.get(w.defId), state);
         }
-        applyCryoQuench(state, player, dt, this._quenchHooks());
         this._tickVent(player, dt, state);
         this._tickLock(player, dt);
       }
@@ -1185,23 +1209,23 @@ export const weapons = {
         const isPlayer = e.id === playerId;
         const idleTurret = !firingIntent && !isPlayer;
         const idleAim = intent && Number.isFinite(intent.aimAngle) ? intent.aimAngle : e.rot;
-        const dissipMult = WEAPON_RECHARGE_MULT * weaponHeatDissipScale(state, e);
+        const dissipMult = isPlayer ? 0 : WEAPON_RECHARGE_MULT * weaponHeatDissipScale(state, e);
         for (let wi = 0; wi < ws.length; wi++) {
           const w = ws[wi];
           const def = this._byId.get(w.defId) || {};
-          if (w._cooldown > 0) w._cooldown = Math.max(0, w._cooldown - dt);
-          if (w._heat > 0) {
+          if (isPlayer) advancePlayerCooldown(w, dt, e, def, state);
+          else if (w._cooldown > 0) w._cooldown = Math.max(0, w._cooldown - dt);
+          if (!isPlayer && w._heat > 0) {
             const baseDissip = w.heatDissip != null ? w.heatDissip : (def.heatDissip || 0);
             const dissip = baseDissip * dissipMult;
             if (dissip > 0) w._heat = Math.max(0, w._heat - dissip * dt);
           }
-          if (isPlayer) applyPilotHeatDrum(state, e, w, def);   // OVH-01c3 gunner_drum
           if (idleTurret && this._isTurretMount(w, def)
             && (w.tracking || def.tracking) !== 'homing') {
             this._stepTurretBearing(e, w, def, idleAim, dt);
           }
         }
-        if (hasFrameCoupler) applyCryoQuench(state, e, dt, quenchHooks);
+        if (!isPlayer && hasFrameCoupler) applyCryoQuench(state, e, dt, quenchHooks);
         // Forced-vent lockout — see WEAPON_VENT_S / PLAYER_GUN_LOCK_S. Runs after the normal
         // cooldown so a freshly-pegged gun trips the vent this tick.
         this._tickVent(e, dt, state);
@@ -1211,6 +1235,26 @@ export const weapons = {
       tickMomentumSinkPlant(state, e, this._momentumSinkImpulse, this._entityGetter);
     }
     this._publishIncomingLock(state);
+  },
+
+  // Save-load clear (fh2-refvid-01 §7): an old save can carry a player mount's heat and
+  // vent lockout (`_heat`/`_lockUntil`/`_feathering`, plus the ship-wide vent flag).
+  // Player guns have no heat any more, so none of it may silence the guns after Continue.
+  _clearPlayerHeatLockout() {
+    const player = this.helpers && this.helpers.getEntity ? this.helpers.getEntity(this.state.playerId) : null;
+    if (!player) return;
+    const ws = player.data && player.data.weapons;
+    if (Array.isArray(ws)) {
+      for (const w of ws) {
+        if (!w) continue;
+        w._heat = 0; w._lockUntil = 0; w._feathering = false;
+        if (w._drumApplied) {
+          w.heatMax = this._byId.get(w.defId)?.heatMax ?? w.heatMax;
+          delete w._drumApplied;
+        }
+      }
+    }
+    if (player.data) player.data._weaponVenting = false;
   },
 
   /**
@@ -1253,7 +1297,17 @@ export const weapons = {
     if (!ws || !ws.length) return;
     const data = e.data;
     const now = state.simTime || 0;
-    if (e.id === this.state.playerId) { this._tickPlayerGunHeat(e, ws, data, dt, now); return; }
+    // Wave B (fh2-refvid-01): player guns have no heat — no accumulation, no vent lockout,
+    // no feathering. Any stale heat/lock carried in from an old save is cleared here on the
+    // first tick (the save:loaded handler clears it immediately; this is the belt to that
+    // brace). NPC mounts below keep the full heat/vent law, unchanged.
+    if (e.id === this.state.playerId) {
+      for (const w of ws) {
+        if (w) { w._heat = 0; w._lockUntil = 0; w._feathering = false; }
+      }
+      data._weaponVenting = false;
+      return;
+    }
     let venting = anyMountLocked(ws, now);
     if (!venting) {
       for (const w of ws) {
@@ -1280,74 +1334,18 @@ export const weapons = {
     data._weaponVenting = venting;
   },
 
-  // R5 heat rhythm for the player's bank: per-gun lock, per-gun dump, amber-band feathering.
-  _tickPlayerGunHeat(e, ws, data, dt, now) {
-    let anyLocked = false;
-    for (const w of ws) {
-      const def = this._byId.get(w.defId) || {};
-      const heatMax = w.heatMax != null ? w.heatMax : def.heatMax;
-      if (!(Number.isFinite(heatMax) && heatMax > 0)) continue;
-      const locked = now < (w._lockUntil || 0);
-      if (!locked && (w._heat || 0) >= heatMax) { this._beginVent(e, this.state, w); anyLocked = true; continue; }
-      if (locked) {
-        anyLocked = true;
-        w._heat = Math.max(0, (w._heat || 0) - (heatMax / PLAYER_GUN_LOCK_S) * dt);
-      } else if (w._lockUntil) {
-        w._lockUntil = 0;
-        this.bus.emit('weapons:vent', { ownerId: e.id, weaponId: w.defId, phase: 'end', endedAt: now });
-      } else {
-        // Feathering: let go in the amber band and the gun cools at once — the dump runs to empty
-        // unless the trigger comes back first.
-        const held = !!(this.state.input && this.state.input.fire);
-        if (held) w._feathering = false;
-        else if ((w._heat || 0) >= heatMax * FEATHER_BAND) w._feathering = true;
-        if (w._feathering) {
-          w._heat = Math.max(0, (w._heat || 0) - (heatMax / FEATHER_DUMP_S) * dt);
-          if (w._heat <= 0) w._feathering = false;
-        }
-      }
-    }
-    data._weaponVenting = anyLocked;
-  },
-
   _beginVent(e, state, weapon = null) {
     if (!e) return false;
+    // Player guns never vent (Wave B / fh2-refvid-01): no lockout, no receipt. The NPC bank
+    // below keeps the ship-wide vent exactly as before.
+    if (e.id === this.state.playerId) return false;
     const now = state.simTime || 0;
-    if (weapon && e.id === this.state.playerId) {
-      // R5: lock only the gun that overheated, for PLAYER_GUN_LOCK_S.
-      if (now < (weapon._lockUntil || 0)) return false;
-      const wdef = this._byId.get(weapon.defId) || {};
-      const wMax = weapon.heatMax != null ? weapon.heatMax : wdef.heatMax;
-      weapon._lockUntil = now + PLAYER_GUN_LOCK_S;
-      e.data._weaponVenting = true;
-      this.bus.emit('weapons:vent', {
-        ownerId: e.id, weaponId: weapon.defId, phase: 'start', startedAt: now,
-        until: weapon._lockUntil, perGun: true,
-        heat: Number(weapon._heat) || 0, heatMax: Number.isFinite(wMax) ? wMax : null,
-      });
-      return true;
-    }
     // NPC bank (and a player call with no specific mount): the same `_lockUntil` slot the HUD
     // reads. Lock every mount so the ship-wide dump still has one law, not a hidden clock.
     if (anyMountLocked(e.data && e.data.weapons, now)) return false;
-    const def = weapon && this._byId.get(weapon.defId) || {};
-    const heatMax = weapon
-      ? (weapon.heatMax != null ? weapon.heatMax : def.heatMax)
-      : null;
     const until = now + WEAPON_VENT_S;
     lockAllMounts(e.data && e.data.weapons, until);
     e.data._weaponVenting = true;
-    if (e.id === this.state.playerId) {
-      this.bus.emit('weapons:vent', {
-        ownerId: e.id,
-        weaponId: weapon && weapon.defId || null,
-        phase: 'start',
-        startedAt: now,
-        until,
-        heat: weapon && Number(weapon._heat) || 0,
-        heatMax: Number.isFinite(heatMax) ? heatMax : null,
-      });
-    }
     return true;
   },
 
@@ -1666,7 +1664,10 @@ export const weapons = {
     let capLeft = cap;
     if (aimAngle == null) aimAngle = e.rot;
     const combatRuntime = combatRuntimeOf(state, e);
-    const misfireChance = weaponMisfireChance(combatRuntime, state.tick);
+    // Wave B / fh2-refvid-01 §4 (B4): the ionized 50% shot-swallow is gone from player guns.
+    // Ionization still impairs thrust and cap regen (combatDefs CONTROL_EFFECTS keep the
+    // thrust scale); it no longer eats player shots. NPC mounts keep the misfire law.
+    const misfireChance = isPlayer ? 0 : weaponMisfireChance(combatRuntime, state.tick);
     let disabledMounts = 0;
     let liveMounts = 0;
     for (const w of ws) {
@@ -1692,9 +1693,10 @@ export const weapons = {
         capLeft = this._serviceEmergent(e, w, def, firing, capLeft, state, aimAngle, misfireChance);
         continue;
       }
-      // One law: a mount whose `_lockUntil` is in the future does not fire. Player R5 locks
-      // only the pegged gun; NPC vent stamps every mount.
-      if ((state.simTime || 0) < (w._lockUntil || 0)) continue;
+      // One law for NPCs: a mount whose `_lockUntil` is in the future does not fire (the vent
+      // stamps every mount). Player guns carry no vent lockout any more (Wave B) — a stale
+      // `_lockUntil` from an old save must never silence them.
+      if (!isPlayer && (state.simTime || 0) < (w._lockUntil || 0)) continue;
       const continuous = w.continuous != null ? w.continuous : def.continuous;
       // DEPLOY verb (SF-10 vector mine): a third fire path alongside projectile + beam. It lobs a
       // deployable that later detonates into a radial impulse; the weapon spends cap/heat here.
@@ -1755,11 +1757,15 @@ export const weapons = {
   // Continuous beam: drain cap/heat while firing, push a transient ray, emit combat:fire/beamStop.
   // Damage application is combat's responsibility (we only mark the ray + spend resources).
   _serviceBeam(e, w, def, firing, capLeft, dt, state, aimAngle, forceTarget = null, fireGate = null, misfireChance = 0) {
+    const isPlayerBeam = e.id === state.playerId;
     const energyCost = w.energyCost != null ? w.energyCost : def.energyCost || 0; // cap/s
     const heatPerSec = w.heatPerSec != null ? w.heatPerSec : def.heatPerSec || 0;
     const heatMax = w.heatMax != null ? w.heatMax : def.heatMax || Infinity;
-    const range = w.range != null ? w.range : def.range || 0;
-    const overheated = (w._heat || 0) >= heatMax;
+    // Wave B: a player beam has no heat and no capacitor requirement — it cuts for as long
+    // as the trigger is held. Overclock extends its reach while it runs, read through the one
+    // effective-range source. NPC beams keep cap drain + heat + vent, unchanged.
+    const range = effectiveBeamRange(state, e, w, def);
+    const overheated = !isPlayerBeam && (w._heat || 0) >= heatMax;
     let beamAim = aimAngle;
     const arcadeTarget = fireGate?.target || forceTarget;
     const arcadeAim = arcadeGunTarget(e, arcadeTarget, state);
@@ -1769,29 +1775,29 @@ export const weapons = {
     // Hitscan meets the current position, even in a mixed battery.
     const point = arcadeTarget?.pos || (e.id === state.playerId && freeAimPoint(state.input));
     if (point) beamAim = bearingFrom(origin, point, aimAngle);
-    if (fireGate?.target?.pos) {
+    if (fireGate?.target?.pos && !(isPlayerBeam && state.input?.fire && !state.input?.autoFire)) {
       const bareDir = this._hardpointDir(e, w, beamAim, 0);
       solutionBlocked = !arcadeAim && !pilotAim && def.id !== 'wpn_incinerator_m' && Math.abs(wrapAngle(bareDir - beamAim)) > fireGate.tolRad;
     }
-    const canFire = firing && !solutionBlocked && !overheated && capLeft >= energyCost * dt;
-    if (e.id === state.playerId && firing && !solutionBlocked && !overheated
-      && energyCost > 0 && capLeft < energyCost * dt) {
-      this._noteCapacitorEmpty();
-    }
+    const canFire = firing && !solutionBlocked && !overheated
+      && (isPlayerBeam || capLeft >= energyCost * dt);
+    // No empty-capacitor toast here any more: the player beam below cannot starve, and an
+    // NPC beam starving is not the player's capacitor to warn about.
     if (!canFire) {
       // Heat already dissipates once in `_tickWeapons`. A second idle pass made beams cool twice
       // as fast as projectile mounts.
       return capLeft;
     }
-    capLeft -= energyCost * dt;
-    // A01-05 - Hair Trigger's heat trade reaches the beam too (player only).
-    w._heat = (w._heat || 0) + heatPerSec * dt * (e.id === state.playerId ? swarmModHeatScale(state) * (swarmOverclockActive(state) ? 0.5 : 1) : 1);
-    if (w._heat >= heatMax) {
-      w._heat = heatMax;
-      // SF-2b #6: trip the forced vent here, like the projectile paths do. The vent check in
-      // _tickWeapons runs after the next tick's dissipation, which always pulled a clamped beam
-      // back under heatMax first, so a beam never vented and held full damage forever.
-      this._beginVent(e, state, w);
+    if (!isPlayerBeam) {
+      capLeft -= energyCost * dt;
+      w._heat = (w._heat || 0) + heatPerSec * dt;
+      if (w._heat >= heatMax) {
+        w._heat = heatMax;
+        // SF-2b #6: trip the forced vent here, like the projectile paths do. The vent check in
+        // _tickWeapons runs after the next tick's dissipation, which always pulled a clamped beam
+        // back under heatMax first, so a beam never vented and held full damage forever.
+        this._beginVent(e, state, w);
+      }
     }
 
     // Each paid beam tick is one emission attempt, even for a twin aperture battery.
@@ -2011,7 +2017,7 @@ export const weapons = {
     let turretSolution = null;
     if (isTurret && !isMissile && !isPlayer) {
       const bTgt = forceTarget || this._resolveTarget(e);
-      const bSpeed = w.projSpeed != null ? w.projSpeed : def.projSpeed || 1;
+      const bSpeed = effectiveProjectileSpeed(state, e, w, def, { fallback: 1 });
       turretSolution = bTgt && bTgt.pos ? this._arcadeMountAngle(e, w, bTgt, bSpeed) : e.rot;
       this._stepTurretBearing(e, w, def, turretSolution, dt);
     }
@@ -2032,15 +2038,21 @@ export const weapons = {
     })();
     const heatMaxRaw = w.heatMax != null ? w.heatMax : (def.heatMax != null ? def.heatMax : Infinity);
     const heatMax = heatPerShot > 0 && Number.isFinite(heatMaxRaw) && heatMaxRaw > 0 ? heatMaxRaw : Infinity;
-    if ((w._heat || 0) >= heatMax) {
-      return capLeft;            // overheated
+    // Wave B: player guns have no heat gate, and ordinary direct-fire player guns (plus the
+    // directed-utility shots fh2-refvid-01 gives the same resource rule) have no capacitor
+    // gate — the trigger fires at the mount's cadence, period. Guided ordnance, launchers and
+    // the mortar/debris-orbit specials keep their lock + capacitor identity (below); NPC guns
+    // keep both gates, unchanged.
+    const paysEnergyCost = !isPlayer || playerProjectilePaysEnergyCost(def, w, isMissile);
+    if (!isPlayer && (w._heat || 0) >= heatMax) {
+      return capLeft;            // overheated (NPC only)
     }
-    if (capLeft < energyCost) {
+    if (paysEnergyCost && capLeft < energyCost) {
       if (isPlayer && energyCost > 0) this._noteCapacitorEmpty();
       return capLeft;
     }
 
-    const mountProjSpeed = w.projSpeed != null ? w.projSpeed : def.projSpeed || 1;
+    const mountProjSpeed = effectiveProjectileSpeed(state, e, w, def, { isMissile, fallback: 1 });
     // A mixed battery may carry shells, bolts, and plasma at different speeds. Re-solve for this
     // mount instead of reusing the representative primary-gun angle; otherwise every non-primary
     // round is knowingly released on the wrong intercept.
@@ -2103,7 +2115,9 @@ export const weapons = {
           : turretSolution ?? this._arcadeMountAngle(e, w, tgt, mountProjSpeed);
       const arc = w.gimbalArc != null ? w.gimbalArc : (def.turretArcDeg ? def.turretArcDeg * RAD : Math.PI);
       // turret arc is measured about the hull centre; outside it the mount can't bear.
-      if (!arcadeAim && Math.abs(wrapAngle(aim - e.rot)) > arc / 2) return capLeft;
+      const outsideArc = !arcadeAim && Math.abs(wrapAngle(aim - e.rot)) > arc / 2;
+      const manual = isPlayer && state.input?.fire && !state.input?.autoFire;
+      if (outsideArc && !manual) return capLeft;
       // CW-WPN item 4: an NPC battery fires only once its cradle is on the solution. A knife-range
       // orbit the traverse cannot follow keeps the barrel off the aim and the gun silent — the
       // "mosquito" answer. Spread is read once and widened into the tolerance so the gate and the
@@ -2114,7 +2128,7 @@ export const weapons = {
         if (Math.abs(wrapAngle(w._turretAngle - turretSolution)) > tol) return capLeft;
         dir = w._turretAngle + (spreadDeg ? this._spread(spreadDeg) : 0);
       } else {
-        dir = aim;
+        dir = outsideArc ? e.rot + Math.sign(wrapAngle(aim - e.rot)) * arc / 2 : aim;
       }
     } else {
       // Tether-lock solution gate (massline2.fireControl, player only): withhold the round unless
@@ -2128,7 +2142,7 @@ export const weapons = {
       // gate, the gimbal cone and the pilot scheme so gate and round can never disagree.
       const spreadDeg = gunnerSpreadDeg(e, def, isPlayer, state,
         isPlayer ? null : (arcadeTarget || this._resolveTarget(e)));
-      if (mountGate && !arcadeAim && !pilotAim) {
+      if (mountGate && !arcadeAim && !pilotAim && !(isPlayer && state.input?.fire && !state.input?.autoFire)) {
         const spreadRad = spreadDeg * RAD;
         const gateTol = Math.max(mountGate.tolRad, spreadRad + 0.5 * RAD);
         const bareDir = this._hardpointDir(e, w, mountGate.muzzleAngle, 0);
@@ -2160,10 +2174,12 @@ export const weapons = {
 
     const spec = this._attackSpecFor(w, def, state, e);
     const heatScale = spec && spec.costs && Number.isFinite(spec.costs.heatScale) ? spec.costs.heatScale : 1;
-    const heatCost = heatPerShot * heatScale * (isPlayer ? swarmModHeatScale(state) * (swarmOverclockActive(state) ? 0.5 : 1) : 1);
+    const heatCost = heatPerShot * heatScale * (isPlayer ? 0 : 1);
 
-    // --- commit: spend cap + heat, set cooldown ---
-    capLeft -= energyCost;
+    // --- commit: spend cap + heat (NPC / cost-paying player specials), set cooldown ---
+    // Free player guns spend neither (Wave B): no capacitor drain to starve powers, no heat
+    // to accumulate. Guided/deployment/special-field player weapons still pay their cost.
+    if (paysEnergyCost) capLeft -= energyCost;
     if (heatCost) {
       // The final accepted shot visibly pegs the gauge and explicitly starts the vent. The old
       // pre-fire `nextHeat > max` rejection silently ate trigger pulls just below the threshold,
@@ -2172,14 +2188,14 @@ export const weapons = {
       if (w._heat >= heatMax) this._beginVent(e, state, w);
     }
     const rof = w.rof != null ? w.rof : def.rof || 0;
-    // OVH-01c3 gunner_spin_up — the Hose stream spools while the player holds
-    // the trigger: cadence ×(1 + 0.4·held s), capped ×1.8 at two seconds. The
-    // held clock lives on the ship (stamped in _serviceShip); release resets it.
-    const spinScale = isPlayer && pilotHas(state, 'gunner_spin_up')
-      && gunFamilyOf(w.defId) === 'hose'
-      ? Math.min(1.8, 1 + 0.4 * Math.max(0, Number(e.data && e.data.gunnerSpinHeldS) || 0))
-      : 1;
-    w._cooldown = armedCooldown(isPlayer, rof, 0.1, state) / spinScale;
+    const directGun = isPlayer && !paysEnergyCost;
+    const interval = directGun ? playerShotInterval(e, w, def, state) : armedCooldown(isPlayer, rof, 0.1, state);
+    if (directGun) w._shotInterval = interval;
+    w._cooldown = interval;
+    if (isPlayer && w._shotCarry) {
+      if (!paysEnergyCost) w._cooldown = Math.max(0, interval - Math.min(dt, w._shotCarry));
+      w._shotCarry = 0;
+    }
 
     // consume missile lock so each missile needs a fresh lock
     if (isMissile && e.data.combat) { e.data.combat.lockProgress = 0; }
@@ -2190,6 +2206,11 @@ export const weapons = {
 
     if (def.coneHalfAngleDeg > 0) this._emitWeaponCone(e, w, def, dir, state);
     else this._emitProjectileVolley(e, w, def, dir, tgt, isMissile, state, spec);
+
+    // Gunner's Drum (`gunner_drum`) is emitted inside _emitProjectileVolley, beside the echo
+    // precedent: exactly one extra central projectile per fifth discharge from this mount —
+    // never a second whole volley. Cones take the branch above and missiles are excluded
+    // inside the volley, so neither can gain a drum round.
 
     // RW-01: heavy single shots answer on the shooter. Full strength (player_maneuver provenance
     // bypasses the external-impulse nudge scale); a taut winch brace against a massive anchor
@@ -2336,9 +2357,21 @@ export const weapons = {
   },
 
   _emitProjectileVolley(e, w, def, dir, tgt, isMissile, state, spec) {
+    // Gunner's Drum (pilot node `gunner_drum`, id unchanged for saves; the old double-heat-bar
+    // died with player heat): every fifth successful discharge from this mount emits ONE
+    // additional projectile duplicating the central root — never the whole volley again.
+    // Player projectile guns only: missiles keep their own verb, cones never reach this path,
+    // and emergent primitives launch outside it (echo precedent, fh2-refvid-02 "fifth shot").
+    const drumOwned = !!e && !!state && e.id === state.playerId && pilotHas(state, 'gunner_drum')
+      && !playerProjectilePaysEnergyCost(def, w, isMissile)
+      && !def.retiredInto && !def.emergentPrimitive && !isDirectedUtility(def);
     if (!spec || !attackSpecNeedsRuntime(spec)) {
-      this._spawnProjectile(e, w, def, dir, tgt, isMissile, state,
-        spec && attackSpecHasLiveHit(spec) ? { spec } : undefined);
+      const spawnOpts = spec && attackSpecHasLiveHit(spec) ? { spec } : undefined;
+      this._spawnProjectile(e, w, def, dir, tgt, isMissile, state, spawnOpts);
+      if (drumOwned) {
+        w._drumShots = (w._drumShots || 0) + 1;
+        if (w._drumShots % 5 === 0) this._spawnProjectile(e, w, def, dir, tgt, isMissile, state, spawnOpts);
+      }
       return;
     }
     if (!this._attackMetrics) this._attackMetrics = emptyAttackMetrics();
@@ -2394,10 +2427,17 @@ export const weapons = {
     const echoExtra = echoOwned && volley.emitted.length
       ? Math.floor((echoShots0 + volley.emitted.length) / 5) - Math.floor(echoShots0 / 5)
       : 0;
-    if (volley.emitted.length + echoExtra > 0) {
-      reserveProjectileCapacity(state, volley.emitted.length + echoExtra, e);
+    // Drum reserves its single bonus seat up front on the discharge that earns it (peeked from
+    // the per-mount counter; the counter itself advances once, after the volley below).
+    const drumExtra = drumOwned && volley.emitted.length > 0 && ((w._drumShots || 0) + 1) % 5 === 0 ? 1 : 0;
+    if (volley.emitted.length + echoExtra + drumExtra > 0) {
+      reserveProjectileCapacity(state, volley.emitted.length + echoExtra + drumExtra, e);
     }
     let first = true;
+    let drumRoot = null;
+    let drumSpawnOpts = null;
+    let drumOffAbs = Infinity;
+    let drumLatAbs = Infinity;
     for (const root of volley.emitted) {
       const spawnOpts = {
         muzzle,
@@ -2420,11 +2460,37 @@ export const weapons = {
           this._spawnProjectile(e, w, def, dir + root.offsetRad, tgt, isMissile, state, spawnOpts);
         }
       }
+      if (!drumExtra) continue;
+      // Only an earned bonus needs the central root. Break ties by lane, then index.
+      const offAbs = Math.abs(root.offsetRad || 0);
+      const latAbs = Math.abs(root.lateralWu || 0);
+      const rootIndex = Number.isInteger(root.index) ? root.index : 0;
+      const drumIndex = drumRoot && Number.isInteger(drumRoot.index) ? drumRoot.index : 0;
+      if (!drumRoot || offAbs < drumOffAbs - 1e-12
+        || (Math.abs(offAbs - drumOffAbs) <= 1e-12 && (latAbs < drumLatAbs - 1e-12
+          || (Math.abs(latAbs - drumLatAbs) <= 1e-12 && rootIndex < drumIndex)))) {
+        drumRoot = root;
+        drumSpawnOpts = spawnOpts;
+        drumOffAbs = offAbs;
+        drumLatAbs = latAbs;
+      }
+    }
+    if (drumOwned && volley.emitted.length) {
+      w._drumShots = (w._drumShots || 0) + 1;
+      if (drumRoot) {
+        // The central round must not spend its twin's hit or ricochet allowance.
+        const liveRuntime = { ...lineage, remaining: { ...lineage.remaining }, visitedTargets: new Map() };
+        this._spawnProjectile(e, w, def, dir + drumRoot.offsetRad, tgt, isMissile, state,
+          { ...drumSpawnOpts, liveRuntime });
+      }
     }
   },
 
   _spawnProjectile(e, w, def, dir, tgt, isMissile, state, opts) {
-    const projSpeed = w.projSpeed != null ? w.projSpeed : def.projSpeed || 300;
+    // The one effective speed: mount projSpeed (Accelerator already folded in by ships.js for
+    // player fits) times the Overclock dividend while it runs — the same value every lead
+    // solver above was handed. Missiles keep their authored acceleration model (no dividend).
+    const projSpeed = effectiveProjectileSpeed(state, e, w, def, { isMissile, fallback: 300 });
     const projSpeedMin = w.projSpeedMin != null ? w.projSpeedMin : def.projSpeedMin;
     const range = w.range != null ? w.range : def.range || 600;
     const cf = Math.cos(dir), sf = Math.sin(dir);
@@ -2752,8 +2818,10 @@ export const weapons = {
       : (Number.isFinite(def.heatPerShot) ? def.heatPerShot : 0);
     const heatMaxRaw = w.heatMax != null ? w.heatMax : (def.heatMax != null ? def.heatMax : Infinity);
     const heatMax = heatPerShot > 0 && Number.isFinite(heatMaxRaw) && heatMaxRaw > 0 ? heatMaxRaw : Infinity;
-    if ((w._heat || 0) >= heatMax) {
-      return capLeft;            // overheated
+    // Wave B: no heat gate for player deployables either; the capacitor cost and the
+    // active-mine cap below stay (mine/limits identity, fh2-refvid-01 §3). NPCs unchanged.
+    if (!isPlayer && (w._heat || 0) >= heatMax) {
+      return capLeft;            // overheated (NPC only)
     }
     if (capLeft < energyCost) {
       if (isPlayer && energyCost > 0) this._noteCapacitorEmpty();
@@ -2772,9 +2840,8 @@ export const weapons = {
     w._mineBankTold = false;
 
     capLeft -= energyCost;
-    if (heatPerShot) {
-      // A01-05 - Hair Trigger's heat trade (player only), as on the projectile path.
-      w._heat = Math.min(heatMax, (w._heat || 0) + heatPerShot * (isPlayer ? swarmModHeatScale(state) * (swarmOverclockActive(state) ? 0.5 : 1) : 1));
+    if (heatPerShot && !isPlayer) {
+      w._heat = Math.min(heatMax, (w._heat || 0) + heatPerShot);
       if (w._heat >= heatMax) this._beginVent(e, state, w);
     }
     const rof = w.rof != null ? w.rof : def.rof || 0;
@@ -3419,7 +3486,7 @@ export const weapons = {
     if (ws) {
       for (const w of ws) {
         const def = this._byId.get(w.defId);
-        const sp = w.projSpeed != null ? w.projSpeed : (def && def.projSpeed);
+        const sp = effectiveProjectileSpeed(this.state, player, w, def, { fallback: 0 });
         if (sp && sp > 0) return sp;
       }
     }

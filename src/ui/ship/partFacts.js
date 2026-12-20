@@ -6,7 +6,7 @@
 // catalogue was ordered by slot letter, so a hull plate sat next to a tractor.
 //
 // THIS MODULE is the one place a part's player-facing facts come from:
-//   role       one or two words — the KIND of part it is ("Pulse gun", "Line head", "Heat sink").
+//   role       one or two words — the KIND of part it is ("Pulse gun", "Line head", "Accelerator").
 //              Two parts with one role do the same sort of thing; the sentence says how they differ.
 //              It is never the slot the part sits in ("Utility", "Gun · S") and never an internal
 //              name ("Hull burst", "Repulsor trap").
@@ -261,8 +261,8 @@ export function roleForPart(def, kind) {
   if (mods.hullPurgeRing) return 'Hull purge';
   if (hasPositive(mods, 'damageReductionPct') || hasPositive(mods, 'hullFlat')) return 'Armour';
   if (hasPositive(mods, 'shieldFlat') || hasPositive(mods, 'shieldRegenFlat')) return 'Shield';
-  // A part that cools the guns is a heat sink even when it toughens them too.
-  if (hasPositive(mods, 'weaponHeatDissipPct')) return 'Heat sink';
+  // A part that speeds the shots is an accelerator even when it toughens them too.
+  if (hasPositive(mods, 'weaponProjSpeedPct')) return 'Accelerator';
   if (hasPositive(mods, 'weaponRangePct') || hasPositive(mods, 'weaponDmgPct')) return 'Fire control';
   // The boost ram family: each is a weapon that rides the boost.
   if (mods.hullBurst) return BOOST_RAM_ROLES[mods.hullBurst] || 'Boost ram';
@@ -315,10 +315,10 @@ export function intentForPart(def, kind) {
   if (attackTraitFor(def)) return 'fight';
   // A boost ram, a ram plate and a barrier are how you hit things: Fight, not Move or Survive.
   if (mods.hullBurst || hasPositive(mods, 'ramDamageDealtMult') || hasPositive(mods, 'pylonPairs')) return 'fight';
-  // Jumping is travel: Move, not the utility slot's default Work. A heat sink exists to keep guns
-  // firing; it is Fight support, not a work tool.
+  // Jumping is travel: Move, not the utility slot's default Work. An accelerator exists to make
+  // shots land sooner; it is Fight support, not a work tool.
   if (mods.jumpDriveTier) return 'move';
-  if (hasPositive(mods, 'weaponHeatDissipPct')) return 'fight';
+  if (hasPositive(mods, 'weaponProjSpeedPct')) return 'fight';
   // Towing and line work is a job, not cargo: the Line is how you move someone else's hull.
   if (mods.lineHeadId || mods.masslineHeadId || hasPositive(mods, 'tetherSpoolMult')
     || hasPositive(mods, 'tetherReelRateMult') || mods.towFlail || mods.resonantMassline
@@ -355,7 +355,7 @@ export function sentenceForPart(def, kind) {
   if (mods.lineHeadId || mods.masslineHeadId) return 'Changes what the Line does when it takes hold.';
   if (hasPositive(mods, 'damageReductionPct') || hasPositive(mods, 'hullFlat')) return 'Takes the edge off every hit that lands on the hull.';
   if (hasPositive(mods, 'shieldFlat') || hasPositive(mods, 'shieldRegenFlat')) return 'Adds shield that keeps coming back while you fly.';
-  if (hasPositive(mods, 'weaponHeatDissipPct')) return 'The guns shed heat faster, so a burst lasts longer.';
+  if (hasPositive(mods, 'weaponProjSpeedPct')) return 'Your shots fly faster, so they reach sooner with less lead.';
   if (hasPositive(mods, 'cargoFlat') || hasPositive(mods, 'cargoCapPct')) return 'Changes what the hold can carry.';
   if (hasPositive(mods, 'boostTopSpeedPct')) return 'One long burn, then a wait before the next.';
   if (hasPositive(mods, 'turnMult') || hasPositive(mods, 'strafeMult') || hasPositive(mods, 'brakeMult')) return 'Changes how the hull turns, slides and stops.';

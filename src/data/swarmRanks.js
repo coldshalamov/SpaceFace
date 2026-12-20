@@ -86,7 +86,7 @@ export const SWARM_RANK_TRAITS = Object.freeze({
  */
 export const SWARM_RANK_STEPS = Object.freeze({
   [SWARM_CHAIN_REACTOR_ID]: Object.freeze(['Your kills chain into the nearest hull.']),
-  [SWARM_OVERCLOCK_ID]: Object.freeze(['Each kill: 3 s of faster, cooler fire.']),
+  [SWARM_OVERCLOCK_ID]: Object.freeze(['Each kill: 3 s of faster fire and faster shots.']),
   [SWARM_RANK_SHOT_ID]: Object.freeze([
     'Fire two bolts at once, side by side.',
     'Fire three bolts at once, side by side.',

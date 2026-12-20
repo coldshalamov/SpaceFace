@@ -52,7 +52,6 @@ import {
 import { ships, buildSlotList, fittingsFromDefaultModules, getDerivedStats, makeShipEntitySpec, PLAYER_GIMBAL_ARC } from '../src/systems/ships.js';
 import { tab } from '../test/helpers/tabSelect.mjs';
 import { tickSelection } from '../src/combat/targetSelect.js';
-import { weaponHeatSummary } from '../src/ui/weaponHeat.js';
 import { readClusterModel } from '../src/ui/orrery/hudAdapter.js';
 import { world } from '../src/systems/world.js';
 import { isHostileToPlayer, SCANNER_CONTACT_RANGE } from '../src/systems/scanner.js';
@@ -1026,53 +1025,28 @@ function emitsCount(emits, event) {
   return emits.filter((e) => e.event === event).length;
 }
 
-function checkWeaponHeatHudSummary() {
-  assert.deepEqual(weaponHeatSummary(null), { frac: 0, pct: 0, overheated: false, armed: false },
-    'empty loadout should report unarmed weapon heat');
-  const scratch = {};
-  const warm = weaponHeatSummary([
-    { _heat: 36, heatMax: 100 },
-    { _heat: 72, heatMax: 100 },
-  ]);
-  assert.equal(warm.pct, 72, 'HUD heat should track the hottest weapon mount');
-  assert.equal(warm.overheated, false, 'sub-max heat must not flag overheated');
-  const pegged = weaponHeatSummary([{ _heat: 100, heatMax: 100 }]);
-  assert.equal(pegged.pct, 100, 'pegged weapon heat should read 100%');
-  assert.equal(pegged.overheated, true, 'pegged weapon heat must flag overheated');
-  assert.strictEqual(weaponHeatSummary([{ _heat: 100, heatMax: 100 }], scratch), scratch,
-    'HUD may retain one caller-owned weapon heat summary');
-  assert.deepEqual(scratch, pegged, 'caller-owned heat summary matches the allocating API');
-  assert.strictEqual(weaponHeatSummary(null, scratch), scratch,
-    'unarmed transition retains the same caller-owned summary');
-  assert.deepEqual(scratch, { frac: 0, pct: 0, overheated: false, armed: false },
-    'unarmed transition fully clears the retained heat summary');
-
+// SUPERSEDES checkWeaponHeatHudSummary: Wave B (fh2-refvid-01) deleted player gun heat
+// and the heat-display follow-up deleted src/ui/weaponHeat.js. The new rule pinned here:
+// the cluster model carries no heat reading whatever the mounts' stamps say.
+function checkNoPlayerHeatDisplay() {
   const player = { data: { weapons: [
-    { _heat: 36, heatMax: 100 }, { _heat: 72, heatMax: 100 },
+    { _heat: 36, heatMax: 100 }, { _heat: 72, heatMax: 100, _lockUntil: 99 },
   ] } };
   Object.defineProperty(player.data, 'heat', {
     get() { assert.fail('flight HUD must not read the dead p.data.heat field'); },
   });
-  const options = { ordnance: {}, weaponHeatScratch: scratch };
-  assert.equal(readClusterModel({}, player, options).heat, 0.72,
-    'live flight HUD heat must follow the hottest weapon mount');
-  assert.deepEqual(scratch, warm,
-    'live flight HUD must aggregate weapon-instance heat into retained storage');
-  player.data.weapons = [{ _heat: 100, heatMax: 100 }];
-  assert.equal(readClusterModel({}, player, options).heat, 1,
-    'live flight HUD must show pegged weapon heat');
-  assert.deepEqual(scratch, pegged, 'live flight HUD reuses the summary as weapons heat up');
-  player.data.weapons = [];
-  assert.equal(readClusterModel({}, player, options).heat, 0,
-    'live flight HUD must clear heat when the loadout becomes unarmed');
-  assert.deepEqual(scratch, { frac: 0, pct: 0, overheated: false, armed: false },
-    'live flight HUD clears the retained summary on an unarmed transition');
+  const options = { ordnance: {} };
+  const model = readClusterModel({}, player, options);
+  assert.equal(model.heat, undefined, 'no heat fraction in the cluster model (player heat deleted)');
+  assert.equal(model.heatLocked, undefined, 'no lock state in the cluster model');
+  assert.equal(model.heatSlots, undefined, 'no per-mount heat slots in the cluster model');
+  assert.equal(model.heatWeaponName, undefined, 'no overheated gun is named');
+  assert.deepEqual(Object.keys(options), ['ordnance'], 'no heat scratch is threaded through the read');
 
   const adapterSrc = readFileSync(new URL('../src/ui/orrery/hudAdapter.js', import.meta.url), 'utf8');
-  const mountSrc = adapterSrc.slice(adapterSrc.indexOf('export function mountOrreryCluster('));
-  assert.match(mountSrc, /const weaponHeatScratch = \{\};[\s\S]*readClusterModel\(liveState, p, \{ ordnance, weaponHeatScratch, weaponHeatSlotsScratch \}\)/,
-    'mounted flight HUD must retain and pass its own weapon heat summary between frames');
-  console.log(`[PASS] weapon-heat-hud warm=${warm.pct}% pegged=${pegged.pct}% overheated=${pegged.overheated}`);
+  assert.doesNotMatch(adapterSrc, /weaponHeat|HEAT_AMBER_BAND/,
+    'the mounted flight HUD reads no weapon heat into the cluster model');
+  console.log('[PASS] no-player-heat-display: cluster model carries no heat reading');
 }
 
 function checkNpcFireAtPlayerRequiresRadarVisibility() {
@@ -5935,6 +5909,6 @@ checkAutoTargetPublishesLeadWithoutPursuit();
 checkTargetCycleHostilesOnly();
 checkAutoTargetGToggle();
 checkAutoTargetRefreshPreservesPlayerSelectedLock();
-checkWeaponHeatHudSummary();
+checkNoPlayerHeatDisplay();
 
 console.log('Core gameplay checks OK');

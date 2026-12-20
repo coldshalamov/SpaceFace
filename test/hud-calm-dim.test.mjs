@@ -191,12 +191,13 @@ test('the flight instruments use the live meter, label, numeral and ammo element
   assert.match(LINE_RATCHET_SRC, /el\('b', 'orr-ratchet__numeral'/);
   assert.match(LINE_RATCHET_SRC, /el\('span', 'orr-label orr-ratchet__word', 'Line'\)/);
 
-  // Heat label/value: flightCluster builds .orr-label + .orr-value, visorInstruments
-  // seats them in .orr-visor__line inside .orr-visor__reading[data-meter="heat"].
-  assert.match(FLIGHT_CLUSTER_SRC, /el\('span', 'orr-label', 'Heat'\)/);
-  assert.match(FLIGHT_CLUSTER_SRC, /el\('b', 'orr-value'\)/);
-  assert.match(VISOR_SRC, /heat\.dataset\.meter = 'heat'/);
-  assert.match(VISOR_SRC, /el\('span', 'orr-visor__meter-fill'\)/);
+  // Heat label/value superseded by Wave B + the heat-display follow-up: player heat is
+  // deleted, so neither the cluster nor the visor readouts build a heat reading any more.
+  // The meter fills that remain are hull/shield's, from hullIntegrity's compact markup.
+  assert.doesNotMatch(FLIGHT_CLUSTER_SRC, /el\('span', 'orr-label', 'Heat'\)/);
+  assert.doesNotMatch(FLIGHT_CLUSTER_SRC, /el\('b', 'orr-value'\)/);
+  assert.doesNotMatch(VISOR_SRC, /dataset\.meter = 'heat'/);
+  assert.match(HULL_INTEGRITY_SRC, /orr-visor__meter-fill/);
 
   // Ammo counts on the power sockets.
   assert.match(FLIGHT_CLUSTER_SRC, /el\('span', 'orr-cluster__count'\)/);

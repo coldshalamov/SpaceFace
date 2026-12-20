@@ -44,6 +44,77 @@ function hull(state, id, x, z) {
   return e;
 }
 
+test('a chip request shows no credit until the run wallet actually pays', t => {
+  const {state,bus,text} = setup(t);
+  state.settings.gameplay.damageNumbers = false;
+  state.playerId = 1;
+  hull(state,1,300,220);
+  const payload = {reason:'chip_scooped',credits:25};
+  const lines = () => document.body.textContent.match(/\+25 Scrap/g)?.length || 0;
+  bus.emit('run:awardRequested',payload);
+  text.update(1/60);
+  assert.equal(lines(),0);
+  bus.emit('run:awarded',{...payload,totalCredits:125});
+  text.update(1/60);
+  assert.equal(lines(),1);
+  bus.emit('run:awarded',{...payload, credits: 10, totalCredits:135});
+  text.update(.2);
+  assert.equal(lines(),0);
+  assert.match(document.body.textContent, /\+35 Scrap/);
+  bus.emit('run:awarded',{...payload,totalCredits:160});
+  text.update(1/60);
+  assert.equal(lines(),1);
+  assert.match(document.body.textContent, /\+35 Scrap/);
+});
+
+test('the worker publishes the bound chip value to the sight without exposing the ledger', async t => {
+  const { entityInfoBlock } = await import('../src/runtime/laneSimulationService.js');
+  const { runSession } = await import('../src/systems/runSession.js');
+  const { survivalRewards } = await import('../src/systems/survivalRewards.js');
+  const { planWave } = await import('../src/systems/survivalWavePlanner.js');
+  const state = createGameState(7);
+  const bus = createBus();
+  state.playerId = 1;
+  state.entityList.push(hull(state, 1, 300, 200));
+  runSession.init({state, bus, helpers:{}});
+  survivalRewards.init({state, bus, helpers:{}});
+  bus.emit('run:beginRequested', { kind:'survival', ruleset:'scored', seed:7, arenaId:'helios_core' });
+  let from = 'loadout';
+  for (const next of ['arena_intro', 'wave_intro', 'active']) {
+    bus.emit('run:transitionRequested', { expectedPhase:from, nextPhase:next, reason:'t', tick:0 });
+    from = next;
+  }
+  const plan = planWave({ seed:7, arenaId:'helios_core', wave:1, act:0, difficulty:1, mutators:[], buildSummary:null });
+  bus.emit('run:wavePlanned', {wave:1, plan});
+  const victim = Object.assign(hull(state, 2, 310, 220), { alive:false, type:'ship', team:1,
+    data:{level:1, runWave:1, runCohort:'survival'} });
+  state.entityList.push(victim);
+  let value;
+  bus.on('loot:drop', ({items}) => {
+    value = items[0].credits;
+    const entity = Object.assign(hull(state, 3, 310, 220), { type:'pickup', data:{...items[0], credits:999, amount:999} });
+    state.entityList.push(entity);
+    bus.emit('entity:spawned', {id:3, type:'pickup', entity});
+  });
+  bus.emit('entity:killed', {id:2, killerId:1, type:'ship', pos:victim.pos});
+  assert.ok(value > 0);
+  const info = entityInfoBlock(state, 3, {});
+  assert.equal(info.data.runChipValue, value);
+  assert.equal(state.entities.get(3).data.runChipValue, undefined);
+  const client = setup(t);
+  const body = Object.assign(hull(client.state, 3, 310, 220), { type:'pickup', data:info.data });
+  client.state.entityList.push(body);
+  client.state.input.aimWorld = {x:310,z:220};
+  client.text.update(1/60);
+  assert.ok(document.body.textContent.includes(value + ' Scrap'));
+  assert.doesNotMatch(document.body.textContent, /999 Scrap/);
+  bus.emit('pickup:collected', {pickupId:3, collectorId:1, kind:'credit_chip', wallet:'run'});
+  assert.equal(entityInfoBlock(state, 3, {}).data.runChipValue, 0);
+  body.alive = false;
+  client.text.update(1/60);
+  assert.doesNotMatch(document.body.textContent, /Scrap/);
+});
+
 test('live word boxes follow folded damage and remeasure an identical pooled life without a layout read', (t) => {
   const watched = new Set();
   let publish;

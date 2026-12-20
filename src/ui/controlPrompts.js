@@ -213,6 +213,39 @@ export function telekinesisPrompt(state, device = getPromptDevice()) {
   return `Time almost stops. Press ${box} to box targets, then ${fire ? fire + ' to throw along your aim' : 'aim and throw'}.`;
 }
 
+/**
+ * Mouse cast controls.
+ */
+export const TELEKINESIS_STAGE_PROMPTS = Object.freeze({
+  enemies: 'Right-drag around enemies',
+  drawing: 'Release to grab',
+  holding: 'Left-drag to aim',
+  aiming: 'Release to throw',
+});
+
+// Pad and touch close the box on a single action (input._deviceTelekinesis).
+export function telekinesisStagePrompt(stage, device = getPromptDevice(), state = null) {
+  if (device === 'kbm') return TELEKINESIS_STAGE_PROMPTS[stage] || null;
+  if (stage === 'enemies' || stage === 'drawing') return telekinesisPrompt(state, device);
+  if (device === 'touch') return stage === 'aiming' ? 'Lift to throw' : 'Drag Fire to aim';
+  const fire = controlPrompt('fire', device, state);
+  if (!fire) return telekinesisPrompt(state, device);
+  return stage === 'aiming' ? `Release ${fire} to throw` : `Hold ${fire} and aim`;
+}
+
+/**
+ * The live telekinesis stage read from the sim's own record (`state.player.telekinesis`):
+ * out of aim is the not-yet-used prompt; in aim with no closed box is drawing; a closed box
+ * held is holding; the throw vector started is aiming. Thrown/used is the caller's retirement,
+ * not a stage.
+ */
+export function telekinesisStage(state) {
+  const tk = state && state.player ? state.player.telekinesis : null;
+  if (!tk || tk.phase !== 'aim') return 'enemies';
+  if (tk.vectorFrom) return 'aiming';
+  return Array.isArray(tk.boxes) && tk.boxes.length ? 'holding' : 'drawing';
+}
+
 export function controlPrompt(key, modality = getPromptDevice(), state = null) {
   if (key === 'rope') key = 'tether';
   if (Object.hasOwn(TOUCH_ACTION, key)) {

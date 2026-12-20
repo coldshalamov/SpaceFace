@@ -303,17 +303,9 @@ test('moving prograde projection retains exact per-HUD records at high refresh',
       if (expectedPresentation == null) expectedPresentation = presentation;
       else assert.deepEqual(presentation, expectedPresentation,
         `${fps} FPS preserves the same final prograde placement and visibility`);
-      // Field Hardware: the heat reading is its bar (no percentage), so the bar's fill is what repaints.
-      const heatFill = fixture.document.querySelector('[data-meter="heat"]')?.querySelector('.orr-visor__meter-fill');
-      assert.ok(heatFill, 'the active visor mounts its weapon-heat bar');
-      fixture.player.data.weapons.push({ _heat: 87, heatMax: 100 });
-      for (let i = 0; i < Math.ceil(fps * 0.5); i += 1) fixture.hud.frame(1 / fps);
-      assert.equal(heatFill?.style.transform, 'translateX(-13.0%)',
-        `${fps} FPS active heat instrument repaints a newly armed mount every frame`);
-      fixture.player.data.weapons.length = 0;
-      for (let i = 0; i < Math.ceil(fps * 0.5); i += 1) fixture.hud.frame(1 / fps);
-      assert.equal(heatFill?.style.transform, 'translateX(-100.0%)',
-        `${fps} FPS active heat instrument clears after the last mount is removed`);
+      // The heat-instrument repaint checks that stood here are superseded by Wave B +
+      // the heat-display follow-up: player heat and its bar are deleted, so there is no
+      // heat instrument left to repaint per frame at any refresh rate.
     } finally {
       fixture.restore();
     }
@@ -455,10 +447,12 @@ test('moving waypoint marker retains its projection record and exact edge presen
   const identitiesFromPriorHud = new Set();
   for (const fps of [60, 144, 240]) {
     const calls = [];
+    let behind = false;
     const worldToScreen = (point, out) => {
       assert.ok(out && typeof out === 'object', `${fps} FPS supplies the retained waypoint projection output`);
       out.x = 960 + point.x;
       out.y = 540 + point.z;
+      out.behind = behind;
       out.onScreen = point.z >= 0;
       calls.push({ src: point, dst: out, x: point.x, y: point.y, z: point.z, onScreen: out.onScreen });
       return out;
@@ -510,8 +504,10 @@ test('moving waypoint marker retains its projection record and exact edge presen
         aria: arrow.getAttribute('aria-label'),
       };
       assert.deepEqual(presentation, {
-        transform: 'translate3d(960px,1046px,0)',
-        edge: 'bottom',
+        // The projected point is above the screen. Off-screen alone never
+        // implies a point behind a perspective camera.
+        transform: 'translate3d(960px,34px,0)',
+        edge: 'top',
         edgeClass: true,
         onScreenClass: false,
         // Tests follow df01ea648d: plain units — the goal line prints km, not the "k u" shorthand.
@@ -522,6 +518,11 @@ test('moving waypoint marker retains its projection record and exact edge presen
       if (expectedPresentation == null) expectedPresentation = presentation;
       else assert.deepEqual(presentation, expectedPresentation,
         `${fps} FPS preserves identical final waypoint edge presentation`);
+      behind = true;
+      fixture.hud.forceRefresh();
+      fixture.hud.frame(1 / fps);
+      assert.equal(arrow.dataset.edge, 'bottom', 'a behind-camera projection reverses the bearing');
+      assert.equal(arrow.style.transform, 'translate3d(960px,1046px,0)');
     } finally {
       fixture.restore();
     }

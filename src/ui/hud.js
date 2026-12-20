@@ -76,7 +76,6 @@ import { localizeText } from '../localization/sourceText.js';
 import { journeyActForBeat, journeyActLabel, journeyActStoryClosed, journeyActTrackerLabel } from '../data/journeyActs.js';
 import { VENUE_SECTOR_ID as COUNTERWEIGHT_SECTOR_ID } from '../features/counterweightCircuit/definition.js';
 import { isRunSealed } from '../core/runSeal.js';
-import { WEAPONS } from '../data/weapons.js';
 import { SEMANTIC_PALETTE, getMotionReduced, getFlashReduced } from './accessibility.js';
 import { enemyMindTell } from '../presentation/enemyMindTells.js';
 import { resolvePlottedSeamWorkpoint, resolveObjectiveGatePresentation, resolveCrossSectorGateFix } from './navigationWaypoint.js';
@@ -110,7 +109,7 @@ import { settle as kitSettle, cue as kitCue, reducedMotion as kitReducedMotion }
 import { createThreatHalo } from './threatHalo.js';
 import { isSwarmGlass, isSwarmHudActive } from './swarmGlass.js';
 import { clampSelectedTargetMarkerY, flightBearingAngle, resolveFlightEdgePlacement, resolveSelectedTargetMarker, resolveTargetEdgeLockClass } from './flightViewProjection.js';
-import { resolveSteeringView } from '../systems/racingSteer.js';
+import { flightViewYaw } from '../systems/racingSteer.js';
 import {
   createObjectiveRecall,
   rememberObjective,
@@ -4020,28 +4019,9 @@ export function createHud(ctx, alerts) {
     });
   }
 
-  const WEAPON_NAME_BY_ID = new Map(WEAPONS.map((w) => [w.id, w.name]));
-  // Forced weapon-heat vent (OVH-08b): per-gun lock names the gun that locked for ~1.2 s so
-  // the player knows which mount is cooling; legacy ship-wide vents keep the generic word.
-  on('weapons:vent', (p) => {
-    if (!p || p.ownerId !== state.playerId) return;
-    const venting = p.phase === 'start';
-    if (alerts) {
-      if (venting) {
-        const gunName = p.perGun && p.weaponId ? (WEAPON_NAME_BY_ID.get(p.weaponId) || null) : null;
-        const text = gunName ? `${gunName.toUpperCase()} LOCKED` : 'WEAPONS VENTING';
-        const ttl = (Number.isFinite(p.until) && Number.isFinite(p.startedAt) && p.until > p.startedAt)
-          ? Math.max(1.2, p.until - p.startedAt)
-          : (p.perGun ? 1.2 : 2.3);
-        alerts.raise({ key: 'wpn-vent', sev: 'warn', text, ttl });
-      } else {
-        alerts.clear('wpn-vent');
-      }
-    }
-    // WS5: a gun locking itself out is not a button click — the vent clack/coolant hiss
-    // voices it; audioSystem owns the phase-end bonus only, so this never double-fires.
-    if (venting) ctx.bus.emit('audio:cue', { id: 'sfx_wpn_overheat_vent' });
-  });
+  // No weapons:vent toast: player guns never vent (Wave B deleted player heat), and this
+  // handler only ever listened for the player. NPC vent feedback keeps its own owners
+  // (vfx _onWeaponVent, audioSystem's railgun sag, ships.js).
 
   // ---------------------------------------------------------------------------
   // Combat HUD update — lock ring + target lock diamond
@@ -5376,10 +5356,8 @@ export function createHud(ctx, alerts) {
     // The teach line above is an event and always runs; the tracker's text, dial and
     // details repaint when position, speed, nav, missions or the clock second moved (2 Hz floor).
     {
-      // The stern view measures the needle against the presented camera's yaw (flightBearingAngle):
-      // turning in place moves the needle without moving the ship. Overhead keeps a fixed frame.
-      hudLean.put(HUD_SLOT.trackerYaw, resolveSteeringView(state) === 'racing'
-        ? quantiseHudInput(leanCameraYawDeg(), HUD_QUANTA.bearingDeg) : HUD_MISSING);
+      // A reversal continues to turn the needle until the picture settles.
+      hudLean.put(HUD_SLOT.trackerYaw, quantiseHudInput(leanCameraYawDeg(), HUD_QUANTA.bearingDeg));
       // The waypoint the needle last pointed at (nav, mission-owned or corridor), by position: a
       // waypoint riding a moving body keeps its identity while its place changes.
       const trackedWp = leanTrackerWp || (state.nav && state.nav.waypoint) || null;
@@ -5660,11 +5638,7 @@ export function createHud(ctx, alerts) {
   }
   // The yaw flightBearingAngle measures a stern-view bearing against, in degrees.
   function leanCameraYawDeg() {
-    const m = state.camera && state.camera.obj && state.camera.obj.matrixWorld
-      && state.camera.obj.matrixWorld.elements;
-    if (m && Math.hypot(m[8], m[10]) > 1e-8) return Math.atan2(-m[10], -m[8]) * 180 / Math.PI;
-    const p = state.entities && typeof state.entities.get === 'function' ? state.entities.get(state.playerId) : null;
-    return p && Number.isFinite(p.rot) ? p.rot * 180 / Math.PI : 0;
+    return flightViewYaw(state, state.entities?.get?.(state.playerId)) * 180 / Math.PI;
   }
   function captureLeanFrame(p, frameDt) {
     hudLean.tick(frameDt);
@@ -6077,9 +6051,8 @@ export function createHud(ctx, alerts) {
       setDisplay(arrow, true);
       return;
     }
-    const basePlacement = resolveSteeringView(state) === 'racing'
-      ? resolveFlightEdgePlacement(w, h, proj, 34, objectiveEdgeBase)
-      : resolveObjectiveEdgePlacement(w, h, pilot, wp, 34, objectiveEdgeBase);
+    const basePlacement = resolveFlightEdgePlacement(w, h, proj, 34, objectiveEdgeBase)
+      || resolveObjectiveEdgePlacement(w, h, pilot, wp, 34, objectiveEdgeBase);
     if (!basePlacement) {
       setDisplay(arrow, false);
       return;

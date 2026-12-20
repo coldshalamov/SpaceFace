@@ -79,18 +79,21 @@ test('the live cluster groups three readings beside the ratchet and marks only t
     hud.update(st, player, true, 1 / 60, true, true);
     assert.deepEqual(current(), ['6'], 'one ready Rope is marked at rest');
     const group = hud.host.querySelector('.sf-integrity__compact-readouts');
-    for (const selector of ['.sf-integrity__hull-readout', '.sf-integrity__shield-readout', '[data-meter="heat"]']) {
+    // Wave B + heat-display follow-up: the heat reading is retired (player heat deleted) —
+    // hull and shield are the two compact readings now, no heat meter beside them.
+    for (const selector of ['.sf-integrity__hull-readout', '.sf-integrity__shield-readout']) {
       assert.equal(group.querySelectorAll(selector).length, 1, selector);
     }
+    assert.equal(group.querySelectorAll('[data-meter="heat"]').length, 0, 'no heat meter remains');
     assert.ok(hud.host.querySelector('.orr-ratchet__tooth'));
-    assert.equal(group.querySelectorAll('.orr-visor__meter').length, 3);
+    assert.equal(group.querySelectorAll('.orr-visor__meter').length, 2);
   } finally {
     hud.dispose();
     dom.restore();
   }
 });
 
-test('phone flight binds heat and the active power to the actual touch controls', () => {
+test('phone flight binds the active power to the actual touch controls (touch heat row retired with player heat)', () => {
   const dom = installDom();
   const state = baseState({ input: { promptDevice: 'touch', actions: {} } });
   const player = state.entities.get(state.playerId);
@@ -110,14 +113,13 @@ test('phone flight binds heat and the active power to the actual touch controls'
     update();
     assert.ok(view.root.querySelector('.mf-tether').classList.contains('is-current'));
     assert.equal(shove.getAttribute('data-readiness'), 'Ready');
-    player.data.weapons[0]._heat = 92;
+    assert.equal(view.root.querySelector('[data-k="heat"]'), null, 'no touch heat row: player heat is deleted (Wave B)');
     state.fields.cooldowns.repulsor = state.simTime + 2;
     state.fields.coneActive = true;
     update();
     assert.equal(view.root.querySelectorAll('.is-current').length, 1);
     assert.equal(view.root.querySelector('.is-current').dataset.power, 'rig');
     assert.equal(shove.getAttribute('data-readiness'), '2s');
-    assert.equal(view.root.querySelector('[data-k="heat"]').getAttribute('aria-valuenow'), '92');
     hud.dispose();
     hud = null;
     assert.equal(view.root.querySelector('[data-k="heat"]'), null);
@@ -268,8 +270,11 @@ test('HUD-POWER-BAR: every power verb draws a distinct mark in the instrument ha
   assert.equal(new Set(marks).size, ids.length, 'different verbs have different drawings, not just different IDs');
 
   // Pull and Shove must remain distinguishable even without their HUD state colors.
-  assert.match(marks[0], /<circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"\/>/, 'Pull gathers onto a solid point');
-  assert.match(marks[1], /<circle cx="12" cy="12" r="2.5" stroke-width="1.7"\/>/, 'Shove leaves its origin hollow');
+  assert.match(marks[0], /<circle cx="12" cy="12" r="2\.9" fill="currentColor" stroke="none" class="arsenal-core"\/>/, 'Pull gathers onto a solid point');
+  for (const angle of [0, 120, 240]) assert.ok(marks[0].includes(`rotate(${angle} 12 12)`), 'three vanes converge on the Pull core');
+  assert.match(marks[1], /M1 10Q12 -5 23 10Q12 2 1 10Z/, 'Shove has a broad leading wave');
+  assert.match(marks[1], /M2 16Q12 1 22 16L15 12L12 13L9 12Z/, 'Shove has a second bow wave');
+  assert.doesNotMatch(marks[1], /<circle/, 'Shove has no Pull core');
   // The hand is generated from a centre: every ring of a mark shares it, and nothing leaves the grid.
   for (const [i, id] of ids.entries()) {
     const axes = [...marks[i].matchAll(/<[a-z]+ cx="([\d.]+)" cy="([\d.]+)"/g)].flatMap((m) => [Number(m[1]), Number(m[2])]);

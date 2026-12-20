@@ -2,7 +2,7 @@
 // handlers or the combat-stick mode: mouse is unassisted unless a target lock exists,
 // pad gets cone magnetism plus inside-cone friction, and touch uses the strongest pull.
 import { solveLeadAngle, solveLeadSolution } from './leadAngle.js';
-import { aimTrueProjectileVelocity } from './tetherFireControl.js';
+import { aimTrueProjectileVelocity, effectiveProjectileSpeed } from './tetherFireControl.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { wrapAngle } from '../core/rng.js';
 
@@ -32,7 +32,13 @@ export function primaryProjectileMount(state) {
 }
 
 export function playerAimLeadSpeed(state) {
-  return primaryProjectileMount(state)?.projSpeed ?? 360;
+  const mount = primaryProjectileMount(state);
+  if (!mount) return 360;
+  const player = state && state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
+  // The spawned speed, not the authored mount speed: fitted Accelerator is already folded
+  // into mount.projSpeed by ships.js, and the temporary player Overclock dividend applies
+  // here exactly as it does at spawn (NPC mounts are never this primary player mount).
+  return effectiveProjectileSpeed(state, player, mount, null, { fallback: 360 });
 }
 
 // A boosted ship can outrun lateral launch compensation. Refine against

@@ -9,7 +9,6 @@ import { nextFlightDecision, NEXT_DECISION_CLASS } from './nextDecision.js';
 import { ringLegendText } from './ringLegend.js';
 import { arsenalIcon } from './arsenalGlyphs.js';
 import { createVisorReadouts } from './visorInstruments.js';
-import { HEAT_AMBER_BAND as HEAT_HOT_FRAC } from '../weaponHeat.js';
 import { SHIPS } from '../../data/ships.js';
 
 // Lean presentation (track D): each cluster publishes whether any socket is live (cooldown,
@@ -56,8 +55,6 @@ const CSS = `
   bottom:-4px; padding:2px 12px 2px 8px; border-left:2px solid #ff7159;
   background:linear-gradient(90deg,rgb(71 20 16 / .88),rgb(12 10 12 / .86) 78%,transparent); }
 .sf-heavy-stop[hidden] { display:none; }
-.orr-visor__line .orr-label.is-naming-gun { color:var(--dp-hand-hot, #ffd98c); white-space:normal;
-  min-width:0; overflow-wrap:anywhere; text-transform:none; letter-spacing:.02em; }
 .orr-cluster__key { pointer-events:auto; }
 .orr-cluster__keytag, .orr-cluster__count { pointer-events:none; }
 .orr-cluster__icon { position:absolute; background:currentColor;
@@ -147,9 +144,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
   const liveness = { live: false };
   clusterLiveness.set(root, liveness);
   const ratchet = createLineRatchet({ visor: true });
-  const heatLabel = el('span', 'orr-label', 'Heat');
-  const heatVal = el('b', 'orr-value');
-  const readouts = createVisorReadouts(ratchet.el, shipId, heatLabel, heatVal);
+  const readouts = createVisorReadouts(ratchet.el, shipId);
   const payload = el('div', 'orr-cluster__payload');
   const weightEl = el('span', 'orr-cluster__weight');
   const strainTrack = el('span', 'orr-cluster__strain');
@@ -205,6 +200,18 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
   }
 
   const sockets = [];
+  function clearWait(sk) {
+    if (sk.waitTimer == null) return;
+    clearTimeout(sk.waitTimer);
+    sk.waitTimer = null;
+    setClass(sk.el, 'show-wait', false);
+  }
+  function revealWait(sk) {
+    if (sk.state !== 'cooldown') return;
+    clearWait(sk);
+    setClass(sk.el, 'show-wait', true);
+    sk.waitTimer = setTimeout(() => clearWait(sk), 800);
+  }
   const createSocket = (slot) => {
     const { id, power, icon, name: label } = slot;
     const k = el('div', 'orr-cluster__key');
@@ -226,6 +233,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
     const ic = el('span', 'orr-cluster__icon');
     // Feedback acknowledges the press. Only the sim's reply can light the firing ring.
     k.addEventListener('click', () => {
+      revealWait(socket);
       onActivateSocket?.({ id, power, slot });
       if (!reducedMotion() && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
         ic.animate?.([{ transform: 'scale(.88)' }, { transform: 'none' }], { duration: 160, easing: 'ease-out' });
@@ -259,8 +267,9 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
       for (let i = 0; i < 6; i++) { const tick = el('i'); tick.style.display = 'none'; orbitPips.appendChild(tick); }
       k.appendChild(orbitPips);
     }
-    return { el: k, count, orbitPips, orbitSig: '', label, iconEl: ic, cdWipe, cdNum, shine,
+    const socket = { el: k, count, orbitPips, orbitSig: '', label, iconEl: ic, cdWipe, cdNum, shine,
       pressed: false, arsenalId: '', labelNode, keyNode, slot, power };
+    return socket;
   };
 
   const readyBeat = (sk) => {
@@ -293,6 +302,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
       if (sk.pressed === down || !sk.keyNode) continue;
       if (!capTokens(sk.keyNode.textContent).includes(token)) continue;
       sk.pressed = down;
+      if (down) revealWait(sk);
       setClass(sk.el, 'is-pressed', down);
     }
     if (moreBtn && moreKeyEl && capTokens(moreKeyEl.textContent).includes(token)) setClass(moreBtn, 'is-pressed', down);
@@ -329,7 +339,10 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
       const st = slots[id];
       let sk = sockets[index];
       if (!st || st.hidden) {
-        if (sk?.slot === slot) sockets.splice(index, 1)[0].el.remove();
+        if (sk?.slot === slot) {
+          clearWait(sk);
+          sockets.splice(index, 1)[0].el.remove();
+        }
         continue;
       }
       if (sk?.slot !== slot) {
@@ -363,6 +376,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
         setAttr(sk.iconEl, 'data-glyph-source', authored ? 'authored' : 'family');
       }
       if (!quiet && sk.state === 'cooldown' && state === 'ready') readyBeat(sk);
+      if (sk.state === 'cooldown' && state !== 'cooldown') clearWait(sk);
       if (sk.state && sk.state !== state) setClass(sk.el, `is-${sk.state}`, false);
       sk.state = state;
       setClass(sk.el, `is-${state}`, true);
@@ -378,6 +392,9 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
       if (id === '5') plow = running;
       const rem = state === 'cooldown' ? Math.max(0, Math.min(1, 1 - (Number(st.cooldown) || 0))) : 0;
       setCssVar(sk.cdWipe, '--cd-rem', rem.toFixed(3));
+      // fh2-refvid-07 §A7: the same remaining fraction drives the icon's colour return on the
+      // socket itself (the wipe inherits it), so colour fills back as the cooldown recovers.
+      setCssVar(sk.el, '--cd-rem', rem.toFixed(3));
       const seconds = state === 'cooldown' && st.cooldownSec > 0 ? `${Math.ceil(st.cooldownSec)}s` : '';
       setText(sk.cdNum, seconds);
       const plowLoaded = Number.isFinite(st.plowCount) && st.plowCount > 0;
@@ -422,23 +439,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
   function update(d, entity, dt, motionReduced, flashReduced) {
     readouts.updateCondition(entity, dt, motionReduced, flashReduced, d?.speed);
     if (!d) return;
-    const heatF = Math.max(0, Math.min(1, Number(d.heat) || 0));
-    const heatLocked = d.heatLocked === true || d.heatOverheated === true;
-    // The cooldown belongs to the longest lock in the whole battery.
-    // Name a warm gun only while it can fire.
-    const heatGun = heatLocked || heatF < HEAT_HOT_FRAC
-      ? ''
-      : (typeof d.heatWeaponName === 'string' ? d.heatWeaponName.trim() : '');
-    const lockLabel = d.heatPartialLock ? 'Gun venting' : 'Overheated';
-    setText(heatLabel, heatLocked ? lockLabel : heatGun || 'Heat');
-    setClass(heatLabel, 'is-naming-gun', heatLocked || !!heatGun);
-    // No percentage: the bar is the amount. The value slot carries only what the bar cannot say —
-    // the lock's countdown and the one word AUTO while the combat stick owns fire.
-    const heatLockWord = heatLocked && Number(d.heatLockRemainingS) > 0
-      ? `${Math.max(0.1, Number(d.heatLockRemainingS)).toFixed(1)}s` : '';
-    setText(heatVal, [heatLockWord, d.autoFire === true ? 'AUTO' : ''].filter(Boolean).join(' '));
     const quiet = motionReduced || flashReduced;
-    readouts.setHeat(heatF, heatLocked, quiet);
     ratchet.update({ line: d.line, boost: d.boost, boosting: d.boosting === true, drive: d.driveActive === true });
     if (d.ordnance && d.ordnance !== lastOrdnance) paintOrdnance(d.ordnance, quiet);
     if (moreKeyEl && typeof d.moreKey === 'string' && d.moreKey) {
@@ -490,6 +491,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
     setRingLegend,
     setPowerCaption,
     dispose() {
+      for (const sk of sockets) clearWait(sk);
       if (rigMirror) clearAttr(document.body, 'data-sf-rig-active');
       ratchet.dispose();
       if (pressHost) {

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { mountOrreryCluster, readOrdnanceModel } from '../src/ui/orrery/hudAdapter.js';
 import { passPressToFlight } from '../src/ui/orrery/flightCluster.js';
 import { previewOrdnanceState } from './fixtures/previewOrdnanceState.mjs';
+import { resolveArsenalPresentation } from '../src/data/arsenalPresentation.js';
 import { PLANET_REGION_RANK } from '../src/data/planets.js';
 import { fakeDom, findAll } from './helpers/fake-dom.mjs';
 import { enableHtmlMarkup } from './helpers/fake-dom-markup.mjs';
@@ -76,6 +77,9 @@ test('visor sockets show a short action name with the authored mark and the full
     assert.match(socketOf(view.root, 'Bomb').getAttribute('data-why'), /^Detonate — Sticks a charge\. Press again to detonate \(4\)/,
       'the fixture\'s armed charge reads as the press-again Detonate tile');
     assert.equal(wordsOf(socketOf(view.root, 'Shove')), 'Shove', 'no narrow word either');
+    assert.match(socketOf(view.root, 'Rope').getAttribute('data-why'), /^Let go — Release the line\. The load keeps flying\. \(F\)\nPress F again to let go/);
+    state.player.tether.active = false;
+    view.mounted.update(state, view.player, true);
     assert.match(socketOf(view.root, 'Rope').getAttribute('data-why'), /^Rope — Hook anything/);
     // S5: the flight bar is six sockets — the five powers and the Line. Gather and Cloak are
     // support verbs on the context wheel and take no seat here at all.
@@ -90,9 +94,13 @@ test('visor sockets show a short action name with the authored mark and the full
     assert.equal(wordsOf(rig), 'Plow', 'R17: a planet band does not repaint the key as a scoop');
     assert.equal(rig.getAttribute('aria-pressed'), 'false');
     assert.match(iconOf(rig).innerHTML, /data-arsenal="field_cone_standard"/);
-    // an empty rack unmounts the ordnance socket rather than promising a payload that is not there
+    // Even with no reserve, the last armed charge still answers the same key.
     state.player.cargo.items.cmdty_impulse_charge = 0;
     state.bombs = { selectedId: null, rack: { cells: [null, null] } };
+    view.mounted.update(state, view.player, true);
+    assert.equal(wordsOf(socketOf(view.root, 'Bomb')), 'Detonate');
+    for (const body of state.entityList) if (body.type === 'charge') body.alive = false;
+    state.tick++;
     view.mounted.update(state, view.player, true);
     assert.equal(socketOf(view.root, 'Bomb'), undefined, 'nothing aboard and an empty rack: no ordnance socket');
   } finally { view?.mounted.dispose(); t.restore(); }
@@ -148,15 +156,20 @@ test('a support verb the ship does not carry takes no seat, and unbound keys sho
 test('the readout model names every verb, its effective label, and the owners\' states', () => {
   const state = fixture();
   const model = readOrdnanceModel(state, null, undefined);
-  assert.deepEqual(Object.keys(model).sort(), ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
+  assert.deepEqual(Object.keys(model).sort(), ['0', '1', '2', '3', '4', '5', '6', '9']);
   assert.equal(model['1'].label, 'Pull');
   assert.equal(model['4'].label, 'Detonate', 'an armed charge answers as the next press: Detonate');
   assert.equal(model['4'].count, 3);
-  assert.equal(model['7'].state, 'armed', 'a held ball is the armed Gather');
-  assert.equal(model['8'].passive, true, 'the cloak is a latch, not the Hand\'s choice');
+  assert.equal(model['6'].label, 'Let go');
+  // Gather and Cloak are support verbs. Their live state belongs to the arsenal,
+  // not to phantom sockets on the flight rail.
+  const { entries } = resolveArsenalPresentation(state);
+  assert.equal(entries.gyre.phase, 'holding');
+  assert.equal(entries.gyre.verb, 'Release');
+  assert.equal(entries.cloak.cloakState, 'ready');
   assert.equal(model['0'].label, undefined, 'the drive lamp keeps its band name');
-  const noCloak = readOrdnanceModel(fixture({ player: { ...fixture().player, ownedShips: [{ fittings: [] }] } }), null, undefined);
-  assert.equal(noCloak['8'].hidden, true);
+  const noCloak = resolveArsenalPresentation(fixture({ player: { ...fixture().player, ownedShips: [{ fittings: [] }] } }));
+  assert.equal(noCloak.entries.cloak.cloakState, 'unavailable');
 });
 
 test('a press on a socket is passed to the flight canvas, once, unchanged', () => {

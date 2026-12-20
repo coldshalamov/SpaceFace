@@ -710,6 +710,9 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     return noteThrowRelease(_framing, state, candidates);
   }
   if (eventBus && typeof eventBus.on === 'function') {
+    eventBus.on('run:started', (payload) => {
+      if (payload?.swarmResumed) foundryOpening.dismiss({ retireToken: payload.runToken });
+    }, { presentation: true });
     eventBus.on('telekinesis:cast', () => {
       const tk = state.player && state.player.telekinesis;
       const lastCast = tk && tk.lastCast;
@@ -963,7 +966,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     // roof boundary.
     // World travel, steering (including timed stops), and unpaused photo motion
     // are all stamped on the record that supplied the drawn hull.
-    follow(frame = getWorldFrame(), alphaParam, presentedLocal, clearanceAt, foundryCenter) {
+    follow(frame = getWorldFrame(), alphaParam, presentedLocal, clearanceAt, foundryCenter, foundryGateOpen) {
       const { gameDt: worldDt = 0, steerDt: frameDt = 0, wallDt = 0, wallNowMs = 0,
         rate = 1, lifecycleGeneration = 0, admissionGeneration = 0 } = frame;
       const newRun = state.meta !== _doorRun;
@@ -1481,9 +1484,9 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       const reduced = motionReducedFromSettings(state?.settings);
       const stern = !!p && !_deathCam && resolveSteeringView(state, { death: _deathCam }) === 'racing';
       const openingWeight = p && p.alive !== false ? foundryOpening.weight(state, foundryCenter,
-        !reduced && !state.settings?.accessibility?.motionReduce && !stern && !_deathCam
+        !reduced && !state.settings?.accessibility?.motionReduce && !_deathCam
           && !photo?.active && !_fieldBuildActive && !directorOwnsComposition && cam.aspect >= 1.6,
-        wallNowMs - pageOriginMs) : 0;
+        wallNowMs - pageOriginMs, stern, foundryGateOpen) : 0;
       let displayedDistance = _dynamicZoom;
       if (openingWeight > 0) {
         const origin = readFrameOrigin(state, _frameOriginScratch);

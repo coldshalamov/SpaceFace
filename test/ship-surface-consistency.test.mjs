@@ -29,15 +29,15 @@ test('the Ship Sheet keeps every raw engineering reading behind Details', () => 
   assert.doesNotMatch(html, /<dt>Heat<\/dt>/);
 });
 
-test('the buy column names the sheet class + build word and folds the raw readings', () => {
+test('the buy column names the sheet class and folds the raw readings', () => {
   const source = read('src/ui/station/screens/shipworks.js');
   const start = source.indexOf("if (mode === 'buy') {");
   const end = source.indexOf('// Fleet:', start);
   assert.ok(start >= 0 && end > start, 'the buy branch is present');
   const buy = source.slice(start, end);
-  assert.match(buy, /shipStatSheet\(\{/, 'the buy column reads the one stat sheet');
-  assert.match(buy, /sideSheet\.roleLabel/, 'the buy column prints the sheet role label');
-  assert.match(buy, /sideSheet\.identity\.label/, 'the buy column prints the sheet build word');
+  // the side panel names the hull's own role word (describeHullRole): it no longer builds a stat
+  // sheet here, and the bare role id and a bare tier digit stay off it
+  assert.match(buy, /describeHullRole\(def\.id\)\?\.roleLabel \|\| roleLabelFor\(def\.role\)/, 'the buy column names the sheet class');
   assert.doesNotMatch(buy, /def\.role \|\| 'ship'/, 'the buy column does not print the authored role');
   assert.doesNotMatch(buy, /T\$\{def\.tier\}/, 'the buy column does not print a bare tier digit');
   const open = buy.indexOf('<details');

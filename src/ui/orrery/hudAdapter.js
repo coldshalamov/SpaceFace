@@ -6,7 +6,6 @@
 // Sources (each is the one the old HUD reads, so both always agree):
 //   hull/shield/armour  p.hull/hullMax · p.shield/shieldMax · p.armorHp/armorMax
 //   energy              p.cap/capMax                      (the live HUD reads cap, not energy)
-//   heat                weaponHeatSummary(p.data.weapons)
 //   line class          state.lineProgression (systems/lineProgression.js mirror) — the Line Ratchet's
 //                       class and the teeth wound toward the next one
 //   boost               p.boost.energy / p.boost.max · p.flags.boosting (the afterburner is burning)
@@ -16,7 +15,6 @@
 //                       declared manifest, only the measurement the loaded rope earned
 import { ensureStyle } from '../kit/style.js';
 import { pluralWord } from '../numberFormat.js';
-import { HEAT_AMBER_BAND, weaponHeatSummary } from '../weaponHeat.js';
 import { telekinesisOwned } from '../../data/telekinesis.js';
 import { ALL_SLOTS, BOMB_SLOT_INDEX, FLIGHT_POWER_COPY, TK_SLOT_INDEX, readRailModel, RAIL_SLOTS, railSlotTip, telekinesisFill, telekinesisOrbitPlates, resolveSlotKeys, resolveSlotLabels, slotDescription } from '../powerRail.js';
 import { gamepadGlyphForAction, getPromptDevice } from '../bindings.js';
@@ -29,12 +27,11 @@ import { SWARM_TEACH_MECHANIC } from '../../data/swarmTeaching.js';
 import { loadCrucibleMeta } from '../../systems/survivalRecords.js';
 import { massDeclarationForTarget, physicalMassT } from '../../systems/cargoCustody.js';
 import { SHIPS } from '../../data/ships.js';
-import { WEAPONS } from '../../data/weapons.js';
 import { lineBodyFixed, lineBodyMassT, lineWeightWord } from '../lineRelation.js';
 import { swarmRailSlotAllowed } from '../../data/swarmControls.js';
 import { displayedPlayerLine } from '../../core/inputCapture.js';
 import { formatBindingCode, MOUSE_ACTION_LABELS, resolveActionCodes, resolveActionLabel } from '../../data/inputBindingLabels.js';
-import { clearAttr, setAttr, setClass, setScaleX } from '../kit/bind.js';
+import { clearAttr, setAttr, setClass } from '../kit/bind.js';
 import { heldPower, powerUsesReleasePreview } from '../../systems/powerVerbs.js';
 import { injectOrrery } from './tokens.js';
 import { createFlightCluster, currentPowerSlot } from './flightCluster.js';
@@ -394,22 +391,9 @@ function travelDriveOf(state) {
   return drive && typeof drive === 'object' ? drive : null;
 }
 
-const WEAPON_DEF_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
-
-/** A fitted gun as the pilot reads it: the live runtime's name (a Forge form overwrites it), else
- *  the shipped definition's name. Ids never reach the glass — a defId is not a word. */
-function gunDisplayName(w) {
-  if (!w) return null;
-  if (typeof w.name === 'string' && w.name.trim()) return w.name.trim();
-  for (const id of [w.defId, w.id]) {
-    const def = id ? WEAPON_DEF_BY_ID.get(String(id)) : null;
-    if (def && typeof def.name === 'string' && def.name.trim()) return def.name.trim();
-  }
-  return null;
-}
-
-/** The Cluster's model. Only the caller's tracker and heat scratch are updated. */
-export function readClusterModel(state, p, { tracker = null, ordnance = null, bindings = null, weaponHeatScratch = null, weaponHeatSlotsScratch = null } = {}) {
+/** The Cluster's model. Only the caller's tracker is updated. Player gun heat no longer
+ *  exists (Wave B, fh2-refvid-01), so the model carries no heat reading to display empty. */
+export function readClusterModel(state, p, { tracker = null, ordnance = null, bindings = null } = {}) {
   if (!p) return null;
   const drive = travelDriveOf(state);
   const vx = finite(p.vel && p.vel.x);
@@ -422,11 +406,6 @@ export function readClusterModel(state, p, { tracker = null, ordnance = null, bi
     while (rel <= -180) rel += 360;
     drift = rel;
   }
-  // W2-1 (OVH-08b): the clock goes in so the per-gun lock (`_lockUntil`) is part of the reading —
-  // without it the gauge showed a locked gun as merely cooling.
-  const mounts = p.data?.weapons;
-  const heatSlots = weaponHeatSlotsScratch || [];
-  const heat = weaponHeatSummary(mounts, weaponHeatScratch, finite(state?.simTime, NaN), heatSlots);
   const player = (state && state.player) || {};
   const tether = displayedPlayerLine(state);
   const ml = masslineInstrumentReadout(tether);
@@ -475,18 +454,6 @@ export function readClusterModel(state, p, { tracker = null, ordnance = null, bi
     shield: finite(p.shield), shieldMax: finite(p.shieldMax, 0),
     armor: finite(p.armorHp), armorMax: finite(p.armorMax, 0),
     energy: finite(p.cap), energyMax: finite(p.capMax, 0),
-    heat: finite(heat && heat.frac),
-    // Autofire: the heat row carries the one short word AUTO while the combat stick owns fire
-    // (there is no DOM gunsight pulse any more — fh2-feel-frame-16).
-    autoFire: !!(state && state.input && state.input.autoFire),
-    // W2-1: the lock the gauge must name — flightCluster reads these to show the countdown.
-    heatLocked: !!(heat && heat.locked),
-    heatOverheated: !!(heat && heat.overheated),
-    heatLockRemainingS: finite(heat && heat.lockRemainingS),
-    // The gun the heat row names while it is hot or locked, in player words. Null when nothing is hot.
-    heatWeaponName: heat.displayIndex >= 0 ? gunDisplayName(mounts[heat.displayIndex]) : null,
-    heatPartialLock: heat.partialLock,
-    heatSlots,
     // Field Hardware: progress is the Line Ratchet's teeth, wound from the progression owner's bag
     // (systems/lineProgression.js; the worker view mirrors it). The ratchet reads it, never writes it.
     line: (state && state.lineProgression) || null,
@@ -544,14 +511,6 @@ const HOST_CSS = `
 function bindTouchInstruments(root) {
   const status = root?.querySelector('.mf-status');
   if (!status) return null;
-  const heat = document.createElement('div');
-  heat.className = 'mf-row';
-  heat.dataset.k = 'heat';
-  heat.setAttribute('role', 'meter');
-  heat.setAttribute('aria-label', 'Heat');
-  heat.innerHTML = '<span class="mf-lab">Heat</span><span class="mf-scale"><i class="mf-fill"></i></span>';
-  const fill = heat.querySelector('.mf-fill');
-  status.insertBefore(heat, status.querySelector('[data-k="energy"]'));
   const keys = [];
   for (const slot of RAIL_SLOTS) {
     const button = root.querySelector(slot.action === 'tether' ? '.mf-tether' : `.mf-power[data-power="${slot.action}"]`);
@@ -561,9 +520,6 @@ function bindTouchInstruments(root) {
   return {
     root,
     update(model) {
-      setScaleX(fill, model.heat);
-      setAttr(heat, 'aria-valuenow', Math.round(model.heat * 100));
-      setClass(heat, 'is-hot', model.heatLocked || model.heat >= HEAT_AMBER_BAND);
       setClass(root, 'is-strained', model.tether?.strain >= .85);
       if (model.ordnance === last) return;
       last = model.ordnance;
@@ -581,7 +537,6 @@ function bindTouchInstruments(root) {
       }
     },
     dispose() {
-      heat.remove();
       setClass(root, 'is-strained', false);
       for (const { button, label } of keys) {
         clearAttr(button, 'data-readiness');
@@ -736,8 +691,6 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
   const removeSkin = applyOrreryHudSkin(document);
   cluster.arrive();
   const tracker = createCooldownTracker();
-  const weaponHeatScratch = {};
-  const weaponHeatSlotsScratch = [];
   let ordnance = null;
   const ORDNANCE_LIVE_MS = 100; // 10 Hz refresh while a flash or aimed grip is live; edges rebuild at once
   let lastOrdnanceWall = -Infinity;
@@ -819,7 +772,7 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
         lastOrdnanceWall = nowWall;
         lastClaimedDigits = claimedDigits;
       }
-      const model = readClusterModel(liveState, p, { ordnance, weaponHeatScratch, weaponHeatSlotsScratch });
+      const model = readClusterModel(liveState, p, { ordnance });
       if (model) {
         const device = liveState?.input?.promptDevice || getPromptDevice();
         model.moreKey = device === 'touch' ? 'TAP' : device === 'gamepad'

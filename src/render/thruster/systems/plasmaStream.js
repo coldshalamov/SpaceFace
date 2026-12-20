@@ -157,7 +157,6 @@ export class PlasmaStreamSystem {
     this._active = false;
     this._lastDrive = 0;
     this._lastBoost = 0;
-    this._boostBlend = 0;
     this._ignition = 0;
     this._pointCount = 0;
     this._pathErase = 0;
@@ -425,13 +424,10 @@ export class PlasmaStreamSystem {
     this._time += frameDt;
     this._lastDrive = activeDrive;
 
-    // Boost easing: fast attack (~90 ms) reads as a kick, slower release (~300 ms) as spool-down.
-    const boostTarget = Math.max(0, Math.min(1, boost));
-    const prevBoost = this._boostBlend;
-    const boostTau = boostTarget > this._boostBlend ? 0.09 : 0.3;
-    this._boostBlend += (boostTarget - this._boostBlend)
-      * (1 - Math.exp(-frameDt / Math.max(1e-3, boostTau)));
-    const boostSm = this._boostBlend;
+    // Use the drive envelope directly. Filtering it again kept the drawn
+    // core in boost long after the pilot released it.
+    const prevBoost = this._lastBoost;
+    const boostSm = this._env.boost;
     this._lastBoost = boostSm;
 
     const jetCfg = this.recipe.jet || {};

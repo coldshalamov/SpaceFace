@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
+import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
@@ -395,7 +396,7 @@ const MOD_EXPECTATIONS = {
   hair_trigger(h) {
     assert.equal(swarmModFireRateScale(h.state), 2.0, 'fire rate ×2.0');
     assert.equal(swarmWeaponImpulseScale(h.state, h.pilot, 'wpn_pulse_laser_s'), 0.7, 'knockback ×0.7');
-    assert.equal(swarmModHeatScale(h.state), 1.5, 'heat gain ×1.5');
+    assert.equal(swarmModHeatScale(h.state), 1, 'Hair Trigger has no heat trade');
   },
   long_reel(h) {
     h.upkeep();
@@ -549,6 +550,7 @@ for (const burner of [false, true]) {
       if (burner) h.pilot.boost._burnT = 3;
       // The flight owner's own resource-gated flag: the ship is sustaining boost.
       h.pilot.flags = { ...(h.pilot.flags || {}), boosting: true };
+      noteSwarmPilotAction(h.state);
       h.pilot.vel = { x: hotCoreCap(h), z: 0 };
       for (let i = 0; i < 130; i += 1) h.upkeep();
       assert.equal(h.pilot.hull, 196, 'a little over two seconds at top speed = 4 whole hull, whatever the shield and armor');
@@ -562,7 +564,7 @@ for (const burner of [false, true]) {
   });
 }
 
-// The cycle-rate and heat trades must bend every player fire path, not only projectiles.
+// Rate modifiers still affect deployments. Only NPC mounts accumulate heat.
 function weaponsHost(h) {
   const events = [];
   const sys = Object.assign(Object.create(weaponsProto), {
@@ -582,8 +584,8 @@ function weaponsHost(h) {
   return sys;
 }
 
-for (const [tap, rofMult, heatMult] of [['overbore', 0.5, 1], ['hair_trigger', 2, 1.5]]) {
-  test(`review 5: ${tap} bends a deploy weapon's cycle and heat for the player only`, () => {
+for (const [tap, rofMult] of [['overbore', 0.5], ['hair_trigger', 2]]) {
+  test(`review 5: ${tap} changes player deployment cadence without adding heat`, () => {
     const h = boot();
     try {
       const def = WEAPON_BY_ID.get('wpn_vector_mine_m');
@@ -598,17 +600,18 @@ for (const [tap, rofMult, heatMult] of [['overbore', 0.5, 1], ['hair_trigger', 2
       const bent = fire(h.pilot, true);
       assert.ok(Math.abs(bent._cooldown - plain._cooldown / rofMult) < 1e-9,
         `cycle ${plain._cooldown} -> ${bent._cooldown}`);
-      assert.ok(Math.abs(bent._heat - plain._heat * heatMult) < 1e-9,
-        `heat ${plain._heat} -> ${bent._heat}`);
+      assert.equal(plain._cooldown, 1 / def.rof);
+      assert.equal(plain._heat, 0);
+      assert.equal(bent._heat, 0);
       const npc = h.helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: 50, z: 0 }, radius: 8 });
       const theirs = fire(npc, false);
       assert.equal(theirs._cooldown, plain._cooldown, 'NPC cycle unchanged');
-      assert.equal(theirs._heat, plain._heat, 'NPC heat unchanged');
+      assert.equal(theirs._heat, def.heatPerShot, 'NPC heat unchanged');
     } finally { h.destroy(); }
   });
 }
 
-test('review 5: Hair Trigger raises a continuous beam heat gain for the player only', () => {
+test('review 5: Hair Trigger leaves continuous beams heat-free for the player only', () => {
   const h = boot();
   try {
     const def = WEAPON_BY_ID.get('wpn_beam_laser_m');
@@ -620,9 +623,10 @@ test('review 5: Hair Trigger raises a continuous beam heat gain for the player o
     };
     const plain = burn(h.pilot);
     h.recordTap('hair_trigger');
-    assert.ok(Math.abs(burn(h.pilot) - plain * 1.5) < 1e-9, 'heat gain x1.5 on the beam');
+    assert.equal(plain, 0);
+    assert.equal(burn(h.pilot), 0);
     const npc = h.helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: 50, z: 0 }, radius: 8 });
-    assert.equal(burn(npc), plain, 'NPC beam heat unchanged');
+    assert.equal(burn(npc), def.heatPerSec * 0.5, 'NPC beam heat unchanged');
   } finally { h.destroy(); }
 });
 

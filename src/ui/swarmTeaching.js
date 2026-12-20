@@ -58,7 +58,7 @@ import { HAZARD_SPOTS_BY_ARENA, hazardTotemKind } from '../data/hazardTotems.js'
 import { getPromptDevice, getGamepadGlyphSet } from './bindings.js';
 import { gamepadGlyphForName } from '../systems/gamepad.js';
 import { selectNext } from '../combat/targetSelect.js';
-import { telekinesisPrompt, verbChip, verbChipKey } from './controlPrompts.js';
+import { telekinesisStage, telekinesisStagePrompt, verbChip, verbChipKey } from './controlPrompts.js';
 import { telekinesisOwned } from '../data/telekinesis.js';
 import { reducedMotion, settle } from './kit/motion.js';
 import { injectOrrery } from './orrery/tokens.js';
@@ -156,7 +156,7 @@ export function buildSwarmRoundCard(state, wave, verb = null) {
     if (!telekinesisOwned(state)) return null;
     return { id, mechanic: SWARM_TEACH_MECHANIC.telekinesis,
       kicker: verbChip(state, 'telekinesis', 'Telekinesis'),
-      line: telekinesisPrompt(state, device), sticky, repeat };
+      line: telekinesisStagePrompt(telekinesisStage(state), device, state), sticky, repeat };
   }
 
   if (v === 'lock') {
@@ -734,6 +734,20 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     view.addEventListener('resize', onResize, { passive: true });
     unsubs.push(() => { try { view.removeEventListener('resize', onResize); } catch { /* gone */ } });
   }
+  // fh2-refvid-07 §A7 stage walk: while a telekinesis lesson is on the glass, its line follows
+  // the cast (drawing -> holding -> aiming -> back to the opening line on cancel). One state
+  // read per UI frame only while that card is visible; a thrown cast retires it through the
+  // telekinesis:cast handler, so the learned mechanic never teaches again this session.
+  unsubs.push(onUiFrame(() => {
+    const rec = visibleRecord();
+    if (!rec || rec.card.mechanic !== SWARM_TEACH_MECHANIC.telekinesis) return true;
+    const line = telekinesisStagePrompt(telekinesisStage(state), getPromptDevice(), state);
+    if (!line || line === rec.card.line) return true;
+    rec.card.line = line;
+    const el = rec.el && typeof rec.el.querySelector === 'function' ? rec.el.querySelector('.sf-teach__line') : null;
+    if (el) el.textContent = line;
+    return true;
+  }));
   if (view && typeof view.addEventListener === 'function') {
     const onTargetKey = (e) => {
       if (!e || e.code !== 'Tab' || e.shiftKey || e.repeat) return;
@@ -777,7 +791,10 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       if (cards.size && p?.lootTableId && p.killerId === state?.playerId) used(`counter:${p.lootTableId}`);
     }));
     unsubs.push(bus.on('bulletTime:start', () => {
-      retireMechanics([SWARM_TEACH_MECHANIC.telekinesis, SWARM_TEACH_MECHANIC.power('telekinesis')]);
+      // Opening the cast no longer retires the telekinesis lesson: the card now walks the
+      // drawing -> holding -> aiming stages and retires only on a real throw
+      // (telekinesis:cast below). The power caption still retires on first entry.
+      retireMechanics([SWARM_TEACH_MECHANIC.power('telekinesis')]);
     }));
     unsubs.push(bus.on('telekinesis:cast', (p) => {
       if (p && typeof p.thrown === 'number' && p.thrown <= 0) return;
@@ -863,7 +880,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
               : `Press ${key} to lock the next enemy, and your guns lead it.`)
           : (device === 'touch' ? 'Tap Telekinesis to box targets. Drag Fire and lift to throw.'
             : device === 'gamepad' ? (key ? `Press ${key} to box targets, then release ${verbChipKey(state, 'fire') || 'Fire'} to throw.` : 'Box targets, then aim and throw.')
-              : `Drag ${key} to box targets. Drag left mouse and release to throw.`);
+              : telekinesisStagePrompt('enemies', device) || `Drag ${key} to box targets. Drag left mouse and release to throw.`);
         if (!lock) retireMechanics([SWARM_TEACH_MECHANIC.lock, SWARM_TEACH_MECHANIC.power('target')]);
         offer({ id: `firstuse:${verbId}`, mechanic: lock ? SWARM_TEACH_MECHANIC.lock : SWARM_TEACH_MECHANIC.telekinesis,
           kicker: lock ? 'TARGET' : 'TELEKINESIS', line, sticky: true, repeat: true });

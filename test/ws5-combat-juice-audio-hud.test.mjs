@@ -107,17 +107,18 @@ test('environmental kill classifier matches room kills and rejects bullets and o
   assert.equal(isEnvironmentalKillPayload(null, 1), false);
 });
 
-test('weapons:vent voices the overheat vent recipe, never ui_deny', () => {
+test('weapons:vent has no HUD toast (player guns never vent now); audioSystem only sags a spooling railgun', () => {
+  // Supersedes the WS5 vent-hiss wiring: Wave B deleted player heat, so hud.js's
+  // player-only weapons:vent toast was dead and is removed. NPC vent feedback keeps
+  // its owners (vfx _onWeaponVent, ships.js, and audioSystem's railgun sag below) —
+  // no second voice, and never the generic ui_deny click.
   const hud = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
-  const ventBlock = hud.slice(hud.indexOf("on('weapons:vent'"), hud.indexOf("on('weapons:vent'") + 1400);
-  assert.ok(!ventBlock.includes("ui_deny"), 'generic deny click is gone from the vent handler');
-  assert.ok(ventBlock.includes('sfx_wpn_overheat_vent'), 'vent hiss wired');
-  // audioSystem voices nothing on weapons:vent (its end-phase mining chime is the mining HUD's
-  // now): it only sags a spooling railgun on the vent's start — no double fire with the HUD.
+  assert.ok(!hud.includes("on('weapons:vent'"), 'the dead player vent toast is gone from hud.js');
   const audio = readFileSync(new URL('../src/audio/audioSystem.js', import.meta.url), 'utf8');
   const asVent = audio.slice(audio.indexOf("bus.on('weapons:vent'"), audio.indexOf("bus.on('weapons:vent'") + 260);
   assert.ok(asVent.includes("phase === 'start'"), 'audio system sags a spooling railgun on the vent start');
   assert.ok(!/this\.play\(/.test(asVent), 'audio system is not a second voice for the vent');
+  assert.ok(!asVent.includes("ui_deny"), 'generic deny click is never the vent voice');
 });
 
 test('shieldDown keeps the HUD flicker and the alert floor speaks once', () => {

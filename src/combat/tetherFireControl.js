@@ -1,4 +1,5 @@
 import { solveCadenceRelease } from './masslineReleaseGeometry.js';
+import { usesOrdnance } from '../data/weapons.js';
 import { solveLeadSolution } from './leadAngle.js';
 
 // Massline fire control + throw-release solvers (Wave M2 §3.1/§3.3,
@@ -77,6 +78,54 @@ function aimTrueProjectileWorldSpeed(cf, sf, projSpeed, shooterVel) {
   if (!(launch2 > lateral2)) return speed;
   const worldSpeed = along + Math.sqrt(launch2 - lateral2);
   return worldSpeed > 0 ? worldSpeed : speed;
+}
+
+// ── Effective projectile speed: the one speed spawn and every lead agree on ─────────
+// Moved here from systems/weapons.js (Wave B) because weapons imports this module's solvers
+// and combat/aimAssist + combat/aimPoint must read the same fact: a combat -> weapons import
+// would cycle (weapons -> aimAssist/aimPoint -> weapons). This module is the existing shared
+// home both already import, and the helpers are pure reads of run telemetry + sim time.
+// weapons.js re-exports them, so existing importers of systems/weapons.js resolve unchanged.
+
+export function swarmOverclockActive(state) {
+  const until = state?.run?.telemetry?.overclockUntil;
+  return Number.isFinite(until) && Number.isFinite(state.simTime) && state.simTime < until;
+}
+
+// The ×1.35 factors are the shipped Wave B values (cadence already runs ×1.35 in weapons'
+// armedCooldown); brief 02's ×1.25 / ×1.125 replacement numbers are proposals build_map
+// does not select, so they are not adopted here.
+export const OVERCLOCK_PROJECTILE_SPEED_MULT = 1.35;
+export const OVERCLOCK_BEAM_RANGE_MULT = 1.35;
+
+export function overclockProjectileSpeedMult(state, entity, isMissile = false) {
+  return !isMissile && entity && state && entity.id === state.playerId && swarmOverclockActive(state)
+    ? OVERCLOCK_PROJECTILE_SPEED_MULT : 1;
+}
+
+/**
+ * The one effective projectile speed every consumer must agree on: the mount's own `projSpeed`
+ * (ships.js already folds fitted Accelerator percentages into it for player mounts, so those need
+ * no second term here) times the temporary Overclock multiplier while it runs. Lead solving
+ * (weapons `_serviceProjectileWeapon`, turret solutions, `_playerProjectileSpeed` tether fire
+ * control, aimPoint's locked-hostile lead, aimAssist's player lead speed) and weapons'
+ * `_spawnProjectile` all read through here, so a shot can never be led at one speed and spawned
+ * at another. Missiles and NPC mounts keep their authored speed (multiplier 1).
+ */
+export function effectiveProjectileSpeed(state, entity, w, def, { isMissile = false, fallback = 300 } = {}) {
+  let speed = w != null && w.projSpeed != null ? w.projSpeed : (def != null ? def.projSpeed : undefined);
+  if (!(speed > 0)) speed = fallback;
+  if (isMissile || usesOrdnance(def, w)) return speed;
+  return speed * overclockProjectileSpeedMult(state, entity);
+}
+
+/** Beam reach at service time: the mount's range (accelerator reach already folded in by ships.js
+ * for player continuous mounts) times the Overclock beam dividend while it runs. */
+export function effectiveBeamRange(state, entity, w, def) {
+  const base = w != null && w.range != null ? w.range : (def != null && def.range) || 0;
+  const mult = entity && state && entity.id === state.playerId && swarmOverclockActive(state)
+    ? OVERCLOCK_BEAM_RANGE_MULT : 1;
+  return base * mult;
 }
 
 /**

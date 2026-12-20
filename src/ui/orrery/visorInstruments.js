@@ -1,8 +1,6 @@
 import { ensureStyle } from '../kit/style.js';
 import { shipConditionMarkup, updateShipCondition } from '../views/hullIntegrity.js';
 import { formatSpeed } from '../units.js';
-import { reducedMotion } from './motion.js';
-import { HEAT_AMBER_BAND } from '../weaponHeat.js';
 import { HUD_COMPACT_MAX_HEIGHT, HUD_COMPACT_TIGHT_MAX_HEIGHT } from '../hudSize.js';
 
 const STYLE_ID = 'sf-visor-instruments';
@@ -130,14 +128,14 @@ export const VISOR_INSTRUMENTS_CSS = `
   position:relative; display:grid; grid-template-columns:var(--vital-label) minmax(0,1fr);
   align-items:center; column-gap:var(--vital-gap); padding-top:var(--vital-word); min-width:0; --visor-fill:#92d9eb;
 }
-.orr-visor__reading > :is(.sf-integrity__hull-readout, .sf-integrity__shield-readout, .orr-visor__line) { grid-column:1; grid-row:1; }
+.orr-visor__reading > :is(.sf-integrity__hull-readout, .sf-integrity__shield-readout) { grid-column:1; grid-row:1; }
 .orr-visor__reading > .orr-visor__meter { grid-column:2; grid-row:1; }
 /* The name is taller than its bar; it straddles the bar and never opens up the row. */
-.orr-visor__integrity.sf-integrity :is(.sf-integrity__hull-readout, .sf-integrity__shield-readout), .orr-visor__reading > .orr-visor__line {
+.orr-visor__integrity.sf-integrity :is(.sf-integrity__hull-readout, .sf-integrity__shield-readout) {
   display:flex; align-items:center; height:var(--vital-bar);
 }
 /* Stencil names, inline left of their bars. */
-.orr-visor__integrity.sf-integrity :is(.sf-integrity__label, .sf-integrity__shield-label), .orr-visor__tag {
+.orr-visor__integrity.sf-integrity :is(.sf-integrity__label, .sf-integrity__shield-label) {
   font:480 var(--visor-type)/1 var(--visor-font); letter-spacing:.09em; text-transform:uppercase; color:var(--flight-dim);
 }
 .orr-cluster--visor .orr-visor__integrity.sf-integrity[data-hull="critical"] .sf-integrity__hull-readout .sf-integrity__label {
@@ -146,37 +144,14 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-visor__integrity.sf-integrity .sf-integrity__hull-value, .orr-visor__integrity.sf-integrity .sf-integrity__shield-value {
   position:absolute; top:-5px; right:4px; font-size:var(--visor-type); line-height:1;
 }
-.orr-visor__reading[data-meter="heat"] { --visor-fill:var(--flight-gold); }
 .orr-visor__reading[data-meter="shield"] { --visor-fill:var(--visor-ice); }
 .orr-visor__reading[data-meter="hull"] { --visor-fill:var(--flight-paper); }
 .orr-visor__reading[data-meter="hull"].has-critical { --visor-fill:var(--k-red, #ff5038); }
-.orr-visor__reading.has-critical, .orr-visor__reading.is-hot { --visor-fill:var(--dp-danger, #ff7159); }
-.orr-visor__line { line-height:1; }
-.orr-visor__line .orr-label { font:700 var(--visor-type)/1 var(--visor-font); font-variation-settings:normal; letter-spacing:.02em; color:var(--visor-copy, #ecf3f3); }
-/* A lock or a hot gun takes the full row. Long names wrap clear of the live timer. */
-.orr-cluster--visor .orr-visor__line .orr-label:not(.is-naming-gun) {
-  position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
-}
-.orr-visor__line b { position:absolute; top:-5px; right:4px; white-space:nowrap; font:650 var(--visor-type)/1 var(--visor-font); font-variant-numeric:tabular-nums; }
-.orr-visor__reading:has(.is-naming-gun) { padding-top:4px; row-gap:4px; }
-.orr-visor__reading:has(.is-naming-gun) .orr-visor__line {
-  grid-column:1 / -1; height:auto; gap:6px; justify-content:space-between; flex-wrap:wrap;
-}
-.orr-visor__line:has(.is-naming-gun) .orr-visor__tag { display:none; }
-.orr-visor__line .orr-label.is-naming-gun { white-space:normal; overflow-wrap:anywhere; }
-.orr-visor__line .is-naming-gun + b { position:static; margin-left:auto; }
-.orr-visor__reading:has(.is-naming-gun) .orr-visor__meter { grid-area:2 / 1 / 3 / -1; margin:0; }
-.orr-visor__reading.is-hot :is(.orr-visor__tag, .orr-visor__line b), .orr-visor__reading.is-hot .orr-visor__line .orr-label,
+.orr-visor__reading.has-critical { --visor-fill:var(--dp-danger, #ff7159); }
 .orr-visor__reading.has-critical .sf-integrity__label,
 .orr-visor__integrity[data-shield="offline"] .sf-integrity__shield-value { color:var(--dp-danger-hot,#ff947e); }
 .orr-visor__meter { position:relative; height:var(--vital-bar); margin:0 5px 0 4px; overflow:hidden;
   clip-path:polygon(3px 0,100% 0,calc(100% - 3px) 100%,0 100%); background:rgb(170 193 192 / .24); box-shadow:0 1px 4px #010609; }
-/* The overheat mark. */
-.orr-visor__reading[data-meter="heat"] .orr-visor__meter::before {
-  content:""; position:absolute; z-index:2; top:0; bottom:0; left:${HEAT_AMBER_BAND * 100}%; width:2px;
-  background:#ffcf75; box-shadow:0 0 0 1px #291d18;
-}
-.orr-visor__reading.is-hot[data-meter="heat"] .orr-visor__meter::before { background:#fff6de; }
 .orr-visor__meter-fill, .orr-visor__meter-ghost { position:absolute; inset:0; transform:translateX(-100%); }
 .orr-visor__meter-fill { box-sizing:border-box; border-right:2px solid var(--dp-fin-lead, rgb(255 255 255 / .85));
   background:linear-gradient(90deg, rgb(3 13 18 / .21),transparent 75%),var(--visor-fill);
@@ -184,12 +159,11 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-visor__meter-ghost { background:#f4fbff; opacity:0; }
 .orr-visor__meter-glint { position:absolute; inset:0 0 0 auto; width:22px; opacity:0;
   background:linear-gradient(90deg, rgb(255 255 255 / 0), rgb(255 255 255 / .95)); }
-/* Keep the tracks quiet. Only armour has breaks, heat has one trip point. */
+/* Keep the tracks quiet. Only armour has breaks. */
 .orr-visor__reading[data-meter="hull"] .orr-visor__meter::after {
   content:""; position:absolute; inset:0; pointer-events:none;
   background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 2px),#09121b calc(25% - 2px) 25%);
 }
-.orr-visor__reading[data-meter="heat"] .orr-visor__meter { height:3px; }
 .orr-cluster__keys { display:flex; align-items:stretch; gap:1px; padding-top:13px; }
 .orr-cluster__key, .orr-visor__more {
   position:relative; box-sizing:border-box; min-width:0; flex:1 1 0; cursor:pointer;
@@ -230,7 +204,9 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-cluster__key:is(.is-empty,.is-locked) .orr-cluster__ring::after {
   content:""; position:absolute; inset:50% 0 auto; height:2px; background:#ff9574; transform:rotate(-45deg);
 }
-.orr-cluster__key.is-cooldown .orr-cluster__icon { color:#658193; }
+/* fh2-refvid-07 §A7: full colour at ready; on cooldown the colour returns progressively as
+   --cd-rem (remaining fraction) falls — dim when just spent, full again at ready. */
+.orr-cluster__key.is-cooldown .orr-cluster__icon { color:color-mix(in srgb, var(--visor-ice, #a9edf4) calc((1 - var(--cd-rem, 1)) * 100%), #658193); }
 .orr-cluster__shine { border-radius:50%; overflow:hidden; }
 .orr-cluster--visor .orr-cluster__shine::before { content:""; position:absolute; inset:-4px; opacity:0; transform:translateX(-110%);
   background:linear-gradient(105deg, rgb(255 255 255 / 0) 30%, rgb(255 255 255 / .55) 50%, rgb(255 255 255 / 0) 70%); }
@@ -263,15 +239,15 @@ export const VISOR_INSTRUMENTS_CSS = `
 /* Keep the power recognizable while its progress ring fills. Long bindings
    retain their full row and take the compact timer inside the ring. */
 .orr-cluster--visor .orr-cluster__key.is-cooldown.has-short-key .orr-cluster__icon {
-  color:var(--flight-dim); transform:scale(.76);
+  transform:scale(.76);
 }
-.orr-cluster--visor .orr-cluster__key.is-cooldown.has-short-key:has(.orr-cluster__cdnum:not(:empty)) .orr-cluster__keytag b {
+.orr-cluster--visor .orr-cluster__key.is-cooldown.has-short-key.show-wait:has(.orr-cluster__cdnum:not(:empty)) .orr-cluster__keytag b {
   transform:translateX(-.72em);
 }
 .orr-cluster--visor .orr-cluster__key.is-cooldown.has-short-key .orr-cluster__cdnum {
   top:auto; bottom:0; left:50%; margin:0; width:auto; height:calc(var(--visor-type) * 1.24); color:var(--visor-ice);
 }
-.orr-cluster--visor .orr-cluster__key.is-cooldown:not(.has-short-key):has(.orr-cluster__cdnum:not(:empty)) .orr-cluster__icon {
+.orr-cluster--visor .orr-cluster__key.is-cooldown:not(.has-short-key).show-wait:has(.orr-cluster__cdnum:not(:empty)) .orr-cluster__icon {
   opacity:.22;
 }
 .orr-cluster--visor .orr-cluster__cdnum {
@@ -280,7 +256,8 @@ export const VISOR_INSTRUMENTS_CSS = `
   font:570 14px/1 var(--visor-font); font-variant-numeric:tabular-nums;
   color:#f4f8fa; text-shadow:0 0 3px #04090e, 0 1px 4px #04090e;
 }
-.orr-cluster--visor .orr-cluster__key.is-cooldown .orr-cluster__cdnum:not(:empty) { display:grid; }
+/* A denied tap leaves the countdown readable for 800 ms after the attempt. */
+.orr-cluster--visor .orr-cluster__key.is-cooldown.show-wait .orr-cluster__cdnum:not(:empty) { display:grid; }
 .orr-cluster--visor .orr-cluster__keytag {
   display:flex; align-items:center; justify-content:center; padding:calc(var(--socket) + 19px) 0 0;
   font:inherit; text-transform:none; letter-spacing:0;
@@ -352,7 +329,6 @@ html.sf-reduce-motion .orr-cluster--visor *::after { transition:none !important;
   .orr-cluster__key.is-current .orr-cluster__ring { outline-color:Highlight; }
   .orr-visor__meter, .orr-cluster__strain { background:Canvas; border:1px solid CanvasText; }
   .orr-visor__meter::after { display:none; }
-  .orr-visor__reading[data-meter="heat"] .orr-visor__meter::before { background:CanvasText; forced-color-adjust:none; }
   .orr-visor__meter-fill, .orr-cluster__pulse { background:Highlight; forced-color-adjust:none; }
 }
 `;
@@ -363,36 +339,17 @@ function el(tag, className) {
   return node;
 }
 
-export function createVisorReadouts(instrument, shipId, heatLabel, heatValue) {
+export function createVisorReadouts(instrument, shipId) {
   ensureStyle(document, STYLE_ID, VISOR_INSTRUMENTS_CSS);
 
   const root = el('div', 'orr-visor__readouts is-fight');
   const condition = el('div', 'orr-visor__integrity sf-schematic sf-integrity');
   condition.innerHTML = shipConditionMarkup(shipId, undefined, { compact: true });
 
-  const heat = el('div', 'orr-visor__reading');
-  heat.dataset.meter = 'heat';
-  const line = el('div', 'orr-visor__line');
-  const tag = el('span', 'orr-visor__tag');
-  tag.setAttribute('aria-hidden', 'true');
-  tag.textContent = 'HEAT';
-  line.append(tag, heatLabel, heatValue);
-  const meter = el('div', 'orr-visor__meter');
-  meter.setAttribute('aria-hidden', 'true');
-  const ghost = el('span', 'orr-visor__meter-ghost');
-  const fill = el('span', 'orr-visor__meter-fill');
-  const glint = el('span', 'orr-visor__meter-glint');
-  fill.appendChild(glint);
-  meter.append(ghost, fill);
-  heat.append(line, meter);
-  condition.querySelector('.sf-integrity__compact-readouts').appendChild(heat);
   const velocity = el('span', 'orr-visor__velocity');
   condition.appendChild(velocity);
   root.append(instrument, condition);
   let lastSpeed;
-
-  let heatShown = -1, glintPulse, ghostPulse, wasHot = false;
-  const heatSeat = (p) => `translateX(${(p - 100).toFixed(1)}%)`;
 
   return {
     el: root,
@@ -404,30 +361,6 @@ export function createVisorReadouts(instrument, shipId, heatLabel, heatValue) {
         lastSpeed = rounded;
       }
       updateShipCondition(condition, entity, dt, motionReduced, flashReduced);
-    },
-    setHeat(fraction, locked = false, quiet = false) {
-      const pct = Math.round(Math.max(0, Math.min(1, Number(fraction) || 0)) * 1000) / 10;
-      const hot = locked || fraction >= HEAT_AMBER_BAND;
-      if (hot !== wasHot) {
-        heat.classList.toggle('is-hot', hot);
-        wasHot = hot;
-      }
-      if (heatShown === pct) return;
-      const from = heatShown;
-      heatShown = pct;
-      fill.style.transform = heatSeat(pct);
-      if (from >= 0 && !quiet && !reducedMotion() && typeof fill.animate === 'function') {
-        if (pct > from && glintPulse?.playState !== 'running') {
-          glintPulse = glint.animate([{ opacity: 0 }, { opacity: 1, offset: .25 }, { opacity: 0 }], { duration: 260, easing: 'ease-out' });
-        }
-        if (from - pct > 1 && ghostPulse?.playState !== 'running') {
-          ghostPulse = ghost.animate([
-            { transform: heatSeat(from), opacity: .9 },
-            { transform: heatSeat(from), opacity: .8, offset: .3 },
-            { transform: heatSeat(pct), opacity: 0 },
-          ], { duration: 420, easing: 'cubic-bezier(.3, 0, .2, 1)' });
-        }
-      }
     },
   };
 }

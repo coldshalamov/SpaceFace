@@ -487,6 +487,8 @@ export function readRailModel(state, nowS) {
   const bombSlot = armedOrdnance
     ? {
       ...baseBombSlot,
+      // A deployed charge is actionable even after the rack empties.
+      unowned: false,
       state: 'armed',
       detonate: true,
       running: true,

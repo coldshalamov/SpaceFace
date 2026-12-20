@@ -601,7 +601,9 @@ test('round one card names RIGHT-drag and LEFT-drag exactly on keyboard, and liv
   setPromptDevice('kbm');
   try {
     const kbm = buildSwarmRoundCard(state, 1);
-    assert.equal(kbm.line, 'Time almost stops. RIGHT-drag a box over what you want to throw. LEFT-drag the way it goes, and let go.');
+    // fh2-refvid-07 §A7: the round card opens on the short not-yet-used stage line, not the
+    // old always-on paragraph; the cast stages follow it (see refvid-wave-a test).
+    assert.equal(kbm.line, 'Right-drag around enemies');
     assert.match(kbm.kicker, /Telekinesis/);
     setPromptDevice('gamepad');
     setGamepadGlyphSet('xb');
@@ -616,7 +618,7 @@ test('round one card names RIGHT-drag and LEFT-drag exactly on keyboard, and liv
     setPromptDevice('touch');
     const touch = buildSwarmRoundCard(state, 1);
     assert.match(touch.line, /Tap Telekinesis/);
-    assert.equal(POWER_STRIP[0].line, 'Time almost stops. RIGHT-drag a box over what you want to throw. LEFT-drag the way it goes, and let go.');
+    assert.equal(POWER_STRIP[0].id, 'telekinesis');
   } finally { setGamepadGlyphSet('xb'); setPromptDevice('kbm'); }
 });
 

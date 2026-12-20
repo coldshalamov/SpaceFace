@@ -1,76 +1,62 @@
+// SUPERSEDES the thermal-sink cooling assertions: Wave B (fh2-refvid-01) replaced
+// weaponHeatDissipPct with projectile speed — Thermal Sink S/M and the Cryo-Shroud Sink
+// are now Accelerators granting weaponProjSpeedPct (ids unchanged for saves). Player
+// guns carry no heat, so there is no cooling left to scale; the shots fly faster.
 import assert from 'node:assert/strict';
 import { MODULES } from '../src/data/modules.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { getDerivedStats, makeShipEntitySpec, fittingsFromDefaultModules } from '../src/systems/ships.js';
-import { weapons } from '../src/systems/weapons.js';
-import { createSimulation } from '../src/core/sim.js';
 
 // 1. Catalog registration
-const thermalSinkS = MODULES.find((m) => m.id === 'mod_thermal_sink_s');
-assert.ok(thermalSinkS, 'mod_thermal_sink_s must exist in MODULES');
-assert.equal(thermalSinkS.mods.weaponHeatDissipPct, 0.25, 'mod_thermal_sink_s grants +25% weapon heat dissipation');
+const acceleratorS = MODULES.find((m) => m.id === 'mod_thermal_sink_s');
+assert.ok(acceleratorS, 'mod_thermal_sink_s must exist in MODULES');
+assert.equal(acceleratorS.name, 'Accelerator S', 'the retired thermal sink sells as an Accelerator now');
+assert.equal(acceleratorS.mods.weaponProjSpeedPct, 0.25, 'Accelerator S grants +25% projectile speed');
+assert.equal(acceleratorS.mods.weaponHeatDissipPct, undefined, 'no heat-dissipation stat survives on the part');
 
-const thermalSinkM = MODULES.find((m) => m.id === 'mod_thermal_sink_m');
-assert.ok(thermalSinkM, 'mod_thermal_sink_m must exist in MODULES');
-assert.equal(thermalSinkM.mods.weaponHeatDissipPct, 0.40, 'mod_thermal_sink_m grants +40% weapon heat dissipation');
+const acceleratorM = MODULES.find((m) => m.id === 'mod_thermal_sink_m');
+assert.ok(acceleratorM, 'mod_thermal_sink_m must exist in MODULES');
+assert.equal(acceleratorM.mods.weaponProjSpeedPct, 0.40, 'Accelerator M grants +40% projectile speed');
 
-const cryoSink = MODULES.find((m) => m.id === 'unique_cryo_shroud_sink');
-assert.ok(cryoSink, 'unique_cryo_shroud_sink must exist in MODULES');
-assert.equal(cryoSink.mods.weaponHeatDissipPct, 0.65, 'unique_cryo_shroud_sink grants +65% weapon heat dissipation');
+const cryoAccelerator = MODULES.find((m) => m.id === 'unique_cryo_shroud_sink');
+assert.ok(cryoAccelerator, 'unique_cryo_shroud_sink must exist in MODULES');
+assert.equal(cryoAccelerator.mods.weaponProjSpeedPct, 0.65, 'Cryo Accelerator grants +65% projectile speed');
+assert.equal(cryoAccelerator.mods.weaponDmgPct, 0.05, 'the Cryo Accelerator keeps its damage bonus');
 
 // 2. Derived stats computation
 const baseStats = getDerivedStats('ship_kestrel', []);
-assert.equal(baseStats.weaponHeatDissipPct, 0, 'base ship has 0 weapon heat dissipation bonus');
-assert.equal(baseStats.weaponHeatDissipMult, 1, 'base ship has 1x weapon heat dissipation mult');
+assert.equal(baseStats.weaponProjSpeedPct, 0, 'base ship has 0 projectile-speed bonus');
+assert.equal(baseStats.weaponProjSpeedMult, 1, 'base ship has 1x projectile-speed mult');
+assert.equal(baseStats.weaponHeatDissipPct, undefined, 'the retired stat no longer derives');
 
 const fittedKestrel = fittingsFromDefaultModules('ship_kestrel', ['mod_thermal_sink_s']);
 const fittedStats = getDerivedStats('ship_kestrel', fittedKestrel);
-assert.equal(fittedStats.weaponHeatDissipPct, 0.25, 'fitted thermal sink S grants 0.25 weaponHeatDissipPct');
-assert.equal(fittedStats.weaponHeatDissipMult, 1.25, 'fitted thermal sink S grants 1.25x weaponHeatDissipMult');
+assert.equal(fittedStats.weaponProjSpeedPct, 0.25, 'fitted Accelerator S grants 0.25 weaponProjSpeedPct');
+assert.equal(fittedStats.weaponProjSpeedMult, 1.25, 'fitted Accelerator S grants 1.25x weaponProjSpeedMult');
 
 const fittedIronback = fittingsFromDefaultModules('ship_ironback', ['mod_thermal_sink_m']);
 const fittedIronbackStats = getDerivedStats('ship_ironback', fittedIronback);
-assert.equal(fittedIronbackStats.weaponHeatDissipPct, 0.40, 'fitted thermal sink M grants 0.40 weaponHeatDissipPct');
-assert.equal(fittedIronbackStats.weaponHeatDissipMult, 1.40, 'fitted thermal sink M grants 1.40x weaponHeatDissipMult');
+assert.equal(fittedIronbackStats.weaponProjSpeedPct, 0.40, 'fitted Accelerator M grants 0.40 weaponProjSpeedPct');
+assert.equal(fittedIronbackStats.weaponProjSpeedMult, 1.40, 'fitted Accelerator M grants 1.40x weaponProjSpeedMult');
 
-// 3. Runtime weapon instantiation
+// 3. Runtime weapon instantiation: a PLAYER fit's accelerator scales the mount's own
+// projectile speed (ships.js stamps it once, so lead solving and spawning agree).
 const autocannonDef = WEAPONS.find((w) => w.id === 'wpn_autocannon_s');
 assert.ok(autocannonDef, 'wpn_autocannon_s must exist in catalog');
-assert.ok(autocannonDef.heatDissip > 0, 'autocannon has base heat dissipation');
 
-const baseShip = makeShipEntitySpec('ship_ironback', { fittings: fittingsFromDefaultModules('ship_ironback', ['wpn_autocannon_m']) });
-const sinkShip = makeShipEntitySpec('ship_ironback', { fittings: fittingsFromDefaultModules('ship_ironback', ['wpn_autocannon_m', 'mod_thermal_sink_m']) });
+const baseShip = makeShipEntitySpec('ship_ironback', { isPlayer: true, fittings: fittingsFromDefaultModules('ship_ironback', ['wpn_autocannon_m']) });
+const sinkShip = makeShipEntitySpec('ship_ironback', { isPlayer: true, fittings: fittingsFromDefaultModules('ship_ironback', ['wpn_autocannon_m', 'mod_thermal_sink_m']) });
 
 const baseWpn = baseShip.data.weapons[0];
 const sinkWpn = sinkShip.data.weapons[0];
 
-assert.equal(baseWpn.heatDissip, baseWpn.heatDissip, 'base weapon runtime has heatDissip');
-assert.ok(Math.abs((sinkWpn.heatDissip / baseWpn.heatDissip) - 1.40) < 1e-4, 'thermal-sink fitted weapon runtime has 1.40x heatDissip');
+assert.ok(Math.abs((sinkWpn.projSpeed / baseWpn.projSpeed) - 1.40) < 1e-4, 'accelerator-fitted player weapon runtime has 1.40x projSpeed');
+assert.equal(sinkWpn.heatDissip, baseWpn.heatDissip, 'heat dissipation is unscaled: player heat no longer exists to cool');
 
-// 4. Weapons system simulation tick verification
-const sim = createSimulation({ seed: 42, systems: [weapons] });
-sim.state.mode = 'flight';
+const beamFit = fittingsFromDefaultModules('ship_ironback', ['wpn_beam_laser_m', 'mod_thermal_sink_m']);
+const beam = makeShipEntitySpec('ship_ironback', { isPlayer: true, fittings: beamFit }).data.weapons[0];
+assert.equal(beam.defId, 'wpn_beam_laser_m');
+assert.equal(beam.range, WEAPONS.find(w => w.id === beam.defId).range * 1.4);
+assert.equal(getDerivedStats('ship_ironback', beamFit).maxWeaponRange, beam.range, 'fit preview matches beam reach');
 
-const e1 = sim.spawn({
-  id: 'ship_base', type: 'ship', pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
-  radius: 14, hull: 100, hullMax: 100, collides: false,
-  data: { weapons: [{ ...baseWpn, _heat: 50, _cooldown: 0 }] },
-});
-const e2 = sim.spawn({
-  id: 'ship_sink', type: 'ship', pos: { x: 100, z: 0 }, vel: { x: 0, z: 0 },
-  radius: 14, hull: 100, hullMax: 100, collides: false,
-  data: { weapons: [{ ...sinkWpn, _heat: 50, _cooldown: 0 }] },
-});
-
-const dt = 0.5; // half second tick
-sim.step(dt);
-
-const baseHeatLeft = e1.data.weapons[0]._heat;
-const sinkHeatLeft = e2.data.weapons[0]._heat;
-
-assert.ok(sinkHeatLeft < baseHeatLeft, `thermal sink must cool faster: sink ${sinkHeatLeft} vs base ${baseHeatLeft}`);
-const baseHeatLost = 50 - baseHeatLeft;
-const sinkHeatLost = 50 - sinkHeatLeft;
-assert.ok(Math.abs((sinkHeatLost / baseHeatLost) - 1.40) < 1e-4, 'heat dissipation scales by 1.40x exactly');
-
-console.log('Thermal sink module tests passed.');
+console.log('Accelerator (retired thermal sink) module tests passed.');

@@ -159,19 +159,19 @@ const TYPICAL_THROW_CLOSING = 60;
 // Ruling R5 (design/overhaul/00_RULINGS.md, owner 2026-11-18): "a pistol type weapon… they do damage, and
 // you can lay into enemies". The row-482 nerf (dmg 8 -> 5) is reversed past its origin: the starter is a
 // competent pistol, and it heats half as fast so it is not venting every three seconds.
-test('R5: the starter bolt is a competent pistol (dmg 10, dps 55 — the Pew band, ~6 s of steady fire)', () => {
+test('Wave B: the starter bolt is the reliable pistol (dmg 10, dps 75 — fh2-refvid-02 buff)', () => {
   const pulse = weapon('wpn_pulse_laser_s');
-  // R5 + the gun-curve bench (2026-11-20): dmg 9 killed the reference Wasp in 2.2 s, outside the
-  // Pew band "kills in 1.5–2.0 s"; dmg 10 lands on the band's edge and stays slower than a throw.
-  assert.equal(pulse.dmg, 10, 'R5: "a pistol type weapon… they do damage" — the Pew band');          // row 482 had 5; before that 8, then 9
-  assert.equal(pulse.dps, 55);
-  assert.equal(pulse.rof, 5.5, 'the burst cadence is untouched');
-  const netHeatPerS = pulse.rof * pulse.heatPerShot - pulse.heatDissip;
-  assert.ok(pulse.heatMax / netHeatPerS >= 5.5,
-    `continuous fire lasts ${(pulse.heatMax / netHeatPerS).toFixed(1)} s before the vent (must be >= 5.5 s)`);
+  // Wave B (fh2-refvid-01/02, owner-approved 2026-12-17) supersedes the R5 numbers this test
+  // used to pin: player heat is deleted (no vent window to measure) and the starter buff
+  // table raises cadence/speed/range so a crossing target needs ~1/3 less lead.
+  assert.equal(pulse.dmg, 10, 'damage per bolt unchanged by the buff');
+  assert.equal(pulse.dps, 75);
+  assert.equal(pulse.rof, 7.5, 'Wave B starter cadence (was 5.5 under R5)');
+  assert.equal(pulse.projSpeed, 480, 'Wave B starter projectile speed (was 320)');
+  assert.equal(pulse.range, 320, 'Wave B starter range (was 240)');
   const mirrorjaw = weapon('unique_mirrorjaw_pulse');
   assert.equal(mirrorjaw.dmg, 10, 'the unique follows its base, the starter bolt');
-  assert.equal(mirrorjaw.dps, 55);
+  assert.equal(mirrorjaw.dps, 55, 'the salvage unique keeps its own authored numbers (not a starter-buff row)');
 });
 
 test('zc-a34: no enemy HP was inflated — the waves-1-10 roster stats are byte-identical', () => {
@@ -184,7 +184,8 @@ test('zc-a34: no enemy HP was inflated — the waves-1-10 roster stats are byte-
     detonator_dart: { hull: 34, armor: 4, armorFlat: 0, shield: 0, mass: 20 },
     mine_layer_jackal: { hull: 110, armor: 28, armorFlat: 1, shield: 45, mass: 58 },
     lancer_sniper: { hull: 70, armor: 12, armorFlat: 1, shield: 50, mass: 24 },
-    warden_escort: { hull: 300, armor: 90, armorFlat: 3, shield: 110, mass: 96 },
+    // Already 420 on the pre-Wave B base (3a81121c).
+    warden_escort: { hull: 420, armor: 90, armorFlat: 3, shield: 110, mass: 96 },
     corsair_raider: { hull: 180, armor: 45, armorFlat: 2, shield: 80, mass: 32 },
   });
   for (const [id, before] of Object.entries(BEFORE)) {
@@ -231,7 +232,9 @@ test('zc-a34: the concussion cannon follows the nudge law down — the shove is 
   const concussion = weapon('wpn_concussion_cannon_s');
   const pulse = weapon('wpn_pulse_laser_s');
   assert.equal(concussion.dmg, 5);        // BEFORE: 6
-  assert.equal(concussion.dps, 6.0);      // BEFORE: 7.2
+  assert.equal(concussion.dps, 7.5);      // Wave B buff: rof 1.2 -> 1.5 at dmg 5 (fh2-refvid-02); was 6.0
+  assert.equal(concussion.rof, 1.5, 'Wave B starter cadence');
+  assert.equal(concussion.projSpeed, 400, 'Wave B starter projectile speed (was 320)');
   assert.equal(concussion.impulsePerHit, 1100,
     'R5: "the cannon gun that wallops them… knocks them back so hard they become a weapon" — one hit sends a Wasp >= 1 screen depth in 2 s (gun-curve bench 2026-11-20)');
   assert.equal(concussion.tumbleTorque, 35, 'the tumble authority is untouched');
@@ -241,27 +244,38 @@ test('zc-a34: the concussion cannon follows the nudge law down — the shove is 
 
 // ─── 2. the 2x law: gun TTK vs thrown-mass TTK ────────────────────────────────
 
-test('R5: the pistol lays into mass hulls; a committed throw is still at least as fast per hull', () => {
+test('Wave B: the buffed pistol lays into mass hulls faster than one throw per hull (owner buff supersedes the R5 ratio law)', () => {
   const pulse = weapon('wpn_pulse_laser_s');
-  // Mass hulls (the throw food of waves 1-5): the pistol is a real way to kill them (Pew family:
-  // 1.5-2.5 s per light hull, design/overhaul/03_COMBAT.md §3.1), and the room path is never slower.
+  // The R5 law pinned here ("a committed throw is at least as fast per hull, ratio >= 1") is
+  // superseded by the owner-approved Wave B starter buff (fh2-refvid-02): at 7.5 shots/s the
+  // pistol now kills a light hull faster than the one-throw-per-hull tape. Throws still pay
+  // per packed victim and per ultrawave (pinned by the packing tests below); the gun simply
+  // stops being the slow path. The sanity band keeps the two in the same conversation.
   for (const id of ['wasp_swarmer', 'choir_zealot']) {
     const gun = gunTtk(pulse, id);
     assert.ok(gun.seconds <= 2.6,
       `${id}: the pistol kills in ${gun.seconds.toFixed(2)} s of fire (must be <= 2.6 s — "you can lay into enemies")`);
     const ratio = gun.seconds / THROW_SECONDS_PER_HULL;
-    assert.ok(ratio >= 1.0,
+    assert.ok(ratio >= 0.5 && ratio <= 1.5,
       `${id}: gun ${gun.seconds.toFixed(2)} s vs throw ${THROW_SECONDS_PER_HULL.toFixed(2)} s/hull`
-      + ` — a committed throw must stay at least as fast per hull (ratio ${ratio.toFixed(2)}x >= 1)`);
+      + ` — Wave B ratio ${ratio.toFixed(2)}x (was pinned >= 1 under R5; see header note)`);
   }
 });
 
-test('zc-a34: the kinetic starter already sits in the nudge band without further nerfing', () => {
+test('Wave B: the kinetic starter carries the fh2-refvid-02 buff table (dmg 16, 4/s, 440 speed, 1.2°)', () => {
   const auto = weapon('wpn_autocannon_s');
-  assert.equal(auto.dmg, 14, 'the autocannon S payload is untouched (BEFORE 14)');
+  // Supersedes the old zc-a34 pin ("payload untouched, already nudge-paced"): the owner-approved
+  // buff raises cadence 3 -> 4/s, speed 320 -> 440, spread 2.2° -> 1.2°, range 240 -> 320 at the
+  // same 16 damage. NPC copies keep the old payload through npcProfile (pinned above/below).
+  assert.equal(auto.dmg, 16, 'damage per slug unchanged by the buff');
+  assert.equal(auto.rof, 4.0, 'Wave B starter cadence (was 3.0)');
+  assert.equal(auto.dps, 64);
+  assert.equal(auto.projSpeed, 440, 'Wave B starter projectile speed (was 320)');
+  assert.equal(auto.spreadDeg, 1.2, 'Wave B starter spread (was 2.2)');
+  assert.equal(auto.range, 320, 'Wave B starter range (was 240)');
   const ratio = gunTtk(auto, 'wasp_swarmer').seconds / THROW_SECONDS_PER_HULL;
-  assert.ok(ratio >= 1.5 && ratio <= 2.6,
-    `autocannon S ratio ${ratio.toFixed(2)}x — slow-cadence armor chewer, already nudge-paced`);
+  assert.ok(ratio >= 0.5 && ratio <= 2.6,
+    `autocannon S ratio ${ratio.toFixed(2)}x vs the throw tape — same conversation, faster cadence`);
 });
 
 test('R5: the pressure hull takes the pistol real commitment; two committed slams still finish it', () => {

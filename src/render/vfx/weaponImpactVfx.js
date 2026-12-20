@@ -120,9 +120,16 @@ export function createWeaponImpactVfxMethods({
     if (this._weaponPresenter && recipeUsesSweptMuzzle(resolveWeaponRecipe(p && p.weaponId, p))) {
       // Casings are owned by the presenter's fragment ejection for a recipe that declares them;
       // the legacy particle-pool loop here double-ejected every kinetic shot.
-      this._weaponPresenter.handleFire(p, origin, base, profile,
-        p.ownerGeneration == null || (owner && this.state.render?.meshes?.get(p.ownerId)
-          ?.userData?.presentationOccupantGeneration === p.ownerGeneration));
+      // The presenter seats the flash on the hull's SOCKET_Weapon_Front pose, but the sim spawns
+      // each round from its own mount socket (modelTruthShotOrigin by slotIndex). When the two
+      // disagree, the flash must follow the round: seat it on the payload origin instead.
+      let useLiveSocket = p.ownerGeneration == null || (owner && this.state.render?.meshes?.get(p.ownerId)
+        ?.userData?.presentationOccupantGeneration === p.ownerGeneration);
+      if (useLiveSocket && origin && p.ownerId != null && this.helpers?.socketWorldPos) {
+        const sock = this.helpers.socketWorldPos(p.ownerId, 'SOCKET_Weapon_Front');
+        if (sock && Math.hypot(sock.x - origin.x, sock.z - origin.z) > 1.0) useLiveSocket = false;
+      }
+      this._weaponPresenter.handleFire(p, origin, base, profile, useLiveSocket);
       this._emitBallisticMuzzleExhaust(origin, base, profile, burst);
       return;
     }
@@ -255,6 +262,10 @@ export function createWeaponImpactVfxMethods({
       this._spawnSprite(SPR_FLASH, mx, 0.22, mz, 0.09,
         1.15 * sm, 2.8 * sm, 0.95, 0, pulseCore,
         Math.cos(base) * 8, Math.sin(base) * 8, 3.4, base);
+      // White-hot core riding inside the saturated cyan sheath: two streaks, one bolt.
+      this._spawnProjectileTrailStreak(mx, 0.22, mz, 0.09 * sm,
+        0.15 * sm, 3.2 * sm, 0.95, '#ffffff',
+        Math.cos(base) * 22, Math.sin(base) * 22);
       this._spawnProjectileTrailStreak(mx, 0.22, mz, 0.10 * sm,
         0.32 * sm, 5.2 * sm, 0.88, pulseCore,
         Math.cos(base) * 22, Math.sin(base) * 22);
@@ -650,20 +661,20 @@ export function createWeaponImpactVfxMethods({
       case 'ion-sting': {
         // Pulse contact: a cyan slit along the inbound path plus a short surface sting.
         // Identity is the ion scar, not plasma's orange thermal splash and not a circular flash.
-        this._spawnSprite(SPR_FLASH, surfaceX, 0.24, surfaceZ, 0.08,
+        this._spawnSprite(SPR_FLASH, surfaceX, 0.24, surfaceZ, 0.07,
           0.9 * scale, 2.2 * scale, 0.88, 0, profile.coreColor,
           0, 0, 3.0, Math.atan2(az, ax));
         this._spawnProjectileTrailStreak(surfaceX, 0.26, surfaceZ,
-          profile.life * 1.35, 0.36 * scale, 5.8 * scale, 0.94, profile.coreColor, 0, 0, ax, az);
+          profile.life * 2.2, 0.36 * scale, 5.8 * scale, 0.94, profile.coreColor, 0, 0, ax, az);
         this._spawnProjectileTrailStreak(surfaceX, 0.22, surfaceZ,
-          profile.life * 1.05, 0.18 * scale, 3.4 * scale, 0.72, materialColor,
+          profile.life * 1.6, 0.18 * scale, 3.4 * scale, 0.72, materialColor,
           nx * 4, nz * 4, nx, nz);
         const stingTangentX = -nz;
         const stingTangentZ = nx;
         this._spawnProjectileTrailStreak(
           surfaceX + stingTangentX * 0.12 * scale, 0.20,
           surfaceZ + stingTangentZ * 0.12 * scale,
-          profile.life * 0.85, 0.12 * scale, 2.4 * scale, 0.58, profile.accentColor,
+          profile.life * 1.2, 0.12 * scale, 2.4 * scale, 0.58, profile.accentColor,
           stingTangentX * 8, stingTangentZ * 8, stingTangentX, stingTangentZ);
         break;
       }
@@ -748,7 +759,7 @@ export function createWeaponImpactVfxMethods({
       default: {
         // Kinetic/autocannon: an attached incidence gouge.
         this._spawnProjectileTrailStreak(surfaceX, 0.2, surfaceZ,
-          0.26, 0.30 * scale, 4.2 * scale, 0.96, profile.coreColor, 0, 0, ax, az);
+          0.35, 0.30 * scale, 4.2 * scale, 0.96, profile.coreColor, 0, 0, ax, az);
         break;
       }
     }

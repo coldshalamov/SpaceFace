@@ -116,7 +116,7 @@ export class WeaponDischargePool {
     this.impactTint=new THREE.Color();
     this.style=0;
   }
-  spawn(recipe,pose,ownerId,flash,priority=0.45,ownerGeneration=null){
+  spawn(recipe,pose,ownerId,flash,priority=0.45,ownerGeneration=null,hardpoint=null,useLiveSocket=true,mount=null){
     if(this.disposed)return false;
     const signature=weaponSignature(recipe?.variant);
     // An unregistered variant still gets a designed source beat; the migrated route has no
@@ -126,7 +126,7 @@ export class WeaponDischargePool {
     let slot=null;let coalesced=false;
     for(const s of this.slots){
       if(s.alive && s.role===SURFACE_ROLE.SOURCE && ownerId!=null && s.ownerId===ownerId
-          && s.ownerGeneration===ownerGeneration && s.variant===recipe.variant){
+          && s.ownerGeneration===ownerGeneration && s.hardpoint===hardpoint && s.variant===recipe.variant){
         slot=s;coalesced=true;break;
       }
     }
@@ -151,6 +151,14 @@ export class WeaponDischargePool {
     const rapid=coalesced?Math.max(0,1-slot.cadence/Math.max(.001,slot.life*.9)):0;
     slot.opacity=Math.min(1,flash.opacity0/1.35)*(1-.22*rapid);
     slot.source=source;slot.variant=recipe.variant;
+    slot.hardpoint=hardpoint;slot.useLiveSocket=useLiveSocket;
+    slot.attached=mount?.attached===true;
+    slot.targetId=slot.attached?ownerId:null;
+    if(slot.attached){
+      slot.lx=mount.x;slot.ly=mount.y;slot.lz=mount.z;
+      slot.langle=Math.atan2(mount.nz,mount.nx);
+      slot.lpitch=Math.atan2(mount.ny,Math.hypot(mount.nx,mount.nz));
+    }
     slot.ownerId=ownerId;slot.ownerGeneration=ownerGeneration;slot.priority=priority;slot.seed=(this.sequence++%17)/17;
     slot.pxw=Number.isFinite(flash.pxw)&&flash.pxw>0?flash.pxw:0;
     slot.heatScale=priority>=0.9?1:BYSTANDER_SOURCE_HEAT_SCALE;
@@ -497,10 +505,10 @@ export class WeaponDischargePool {
         continue;
       }
       if(resolvePose){
-        // An attached impact is resolved FROM its retained target-local anchor every frame. The pose
+        // Each attached flash is resolved from its hull-local anchor every frame. The pose
         // written back below is the drawn world pose; feeding that into the next resolve would add
         // the target's position again each frame and fling the contact off the hull.
-        if(s.role===SURFACE_ROLE.IMPACT&&s.attached){s.x=s.lx;s.y=s.ly;s.z=s.lz;s.angle=s.langle;s.pitch=s.lpitch;}
+        if(s.attached){s.x=s.lx;s.y=s.ly;s.z=s.lz;s.angle=s.langle;s.pitch=s.lpitch;}
         const pose=resolvePose(s);
         // A missing/dead owner or detached target must not stick a surface in mid-air.
         if(!pose){

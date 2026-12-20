@@ -107,6 +107,29 @@ export function pickupFloatingTextSpec(payload) {
   return { qty, text: '+' + qty + ' ' + def.name, cls };
 }
 
+/**
+ * fh2-refvid-07 §A7 scrap chip value, beside the floating chip: read ONLY the unsettled
+ * entitlement the run minted for this chip (survivalRewards owns it) — never the chip body's
+ * own amount, and never a settled row. 0 means no label.
+ */
+export function scrapChipValue(state, entity) {
+  const data = entity && entity.data;
+  if (!entity || entity.type !== 'pickup' || !isCreditChipPickup(data) || data.entitlementId == null) return 0;
+  if (entity.alive === false || data.creditGranted) return 0;
+  const row = state?.stunts?.rewards?.entitlements?.[data.entitlementId];
+  const value = row ? (row.settled ? 0 : row.credits) : data.runChipValue;
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+}
+
+/**
+ * The wallet may refuse an award request. Show only its committed delta.
+ */
+export function scrapAwardText(payload) {
+  if (!payload || payload.reason !== 'chip_scooped') return null;
+  const qty = Math.floor(Number(payload.credits) || 0);
+  return qty > 0 ? '+' + qty + ' Scrap' : null;
+}
+
 export function factionRepToastText(state, payload = {}) {
   const fac = FACTION_BY_ID.get(payload.factionId);
   const name = fac ? fac.short : (payload.factionId || 'Unknown');
@@ -500,6 +523,7 @@ export function createFloatingText(ctx) {
   // world. Every overlay pass used to walk the whole entity map to find the few pads (none in
   // most flight).
   const padEntities = [];
+  const chipEntities = [];
   let padMembership = NaN;
   let padPassesSinceWalk = Infinity;
   const PAD_REWALK_PASSES = 30;
@@ -513,8 +537,10 @@ export function createFloatingText(ctx) {
     padMembership = membership;
     padPassesSinceWalk = 0;
     padEntities.length = 0;
+    chipEntities.length = 0;
     for (const e of state.entities.values()) {
       if (e && e.data && e.data.swarmFloorPad) padEntities.push(e);
+      else if (e?.type === 'pickup' && e.data?.entitlementId != null) chipEntities.push(e);
     }
   }
 
@@ -525,6 +551,7 @@ export function createFloatingText(ctx) {
     if (loadingShellVisible(document)) return;
     if (!helpers.worldToScreen || typeof state.entities?.values !== 'function') return;
     refreshPadEntities();
+    syncChipLabel();
     // No pad in the world and none on the glass: nothing to place, judge or retire.
     if (!padEntities.length && !padNodes.size) return;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
@@ -835,10 +862,12 @@ export function createFloatingText(ctx) {
     n.entity = targetId != null ? state.entities.get(targetId) : null;
     n.damage = opts.damage || 0;
     n.damageClass = opts.damageClass || null;
+    n.chipValue = opts.chipValue === true;
+    n.scrap = opts.scrap || 0;
     n.worldReceipt = opts.worldReceipt === true;
     n.wx = wx; n.wz = wz;
     n.vy = -(opts.vy != null ? opts.vy : 48);      // px/s rise
-    n.vx = (Math.random() - 0.5) * 26;
+    n.vx = n.chipValue || n.scrap || opts.controlReceipt === 'hitmark' ? 0 : (Math.random() - 0.5) * 26;
     n.oy = opts.oy || 0;                            // birth offset — a callout can open clear of the hit number
     // Control receipts are flat marks — the rise animation belongs to damage numbers.
     n.el.className = 'sf-ft ' + cls + (n.worldReceipt ? ' sf-ft--world-receipt' : '');
@@ -871,6 +900,7 @@ export function createFloatingText(ctx) {
   // own gameplay.hitPips key and stays lit when damage numbers are off. flashReduce holds the
   // mark longer at lower brightness instead of flashing it.
   const pipBook = Object.create(null);
+  const hitMarkBook = Object.create(null);
   on('combat:damage', (p) => {
     if (!p) return;
     const amount = Number.isFinite(p?.applied) ? p.applied : Number(p?.amount) || 0;
@@ -893,6 +923,18 @@ export function createFloatingText(ctx) {
             wx, wz, p.targetId,
             { life: calm ? 0.18 : 0.12, vy: 0, controlReceipt: 'pip' });
         }
+      }
+    }
+    // fh2-refvid-07 §A7 hit marker: a confirmed player hit flashes at the AIM point (the
+    // lead-mirrored aim the guns use), beside the impact pip above — same event, same 40 ms
+    // admission, no new gameplay information. A settled-set pistol answers to hitPips too.
+    if (playerCaused && !onPlayer && amount > 0 && state.settings?.gameplay?.hitPips !== false
+      && admitLayerVoice(hitMarkBook, 'aim', 'hit', (state.simTime || 0) * 1000)) {
+      const lead = state.player?.aimLead;
+      if (Number.isFinite(lead?.aimX) && Number.isFinite(lead?.aimZ)) {
+        const calm = state.settings?.accessibility?.flashReduce === true;
+        spawn('', 'sf-ft--hitmark sf-ft--critical' + (calm ? ' sf-ft--pip-calm' : ''),
+          lead.aimX, lead.aimZ, null, { life: calm ? 0.3 : 0.18, vy: 0, controlReceipt: 'hitmark' });
       }
     }
     if (amount <= 0 || state.settings?.gameplay?.damageNumbers === false) return;
@@ -986,9 +1028,58 @@ export function createFloatingText(ctx) {
     bus.emit('toast', { text: label + ' · +' + p.bountyCr + ' CR', kind: 'credits', ttl: 3.5 });
   }, { presentation: true });
 
+  // ---- scrap chip value + confirmed collect credit (fh2-refvid-07 §A7) ------------------------
+  // A single label follows the chip under the sight, or the closest homing
+  // chip. This reuses the pad census instead of searching the world each frame.
+  let chipLabel = null, awardLabel = null;
+  function syncChipLabel() {
+    if (!chipEntities.length && !chipLabel) return;
+    const sight = state.input?.aimWorld;
+    const ship = state.entities?.get(state.playerId)?.pos;
+    let selected = null, best = Infinity, value = 0;
+    for (const e of chipEntities) {
+      if (!e.pos || e.alive === false || state.entities.get(e.id) !== e) continue;
+      const amount = scrapChipValue(state, e);
+      if (!amount) continue;
+      const dx = e.pos.x - sight?.x, dz = e.pos.z - sight?.z;
+      const dist = dx * dx + dz * dz;
+      const radius = Math.max(1, e.radius || 0);
+      let score;
+      if (dist <= radius * radius) score = -1 / (1 + dist);
+      else if (ship && e.data.combatLoot && state.simTime >= e.data.homeAt) {
+        score = (e.pos.x - ship.x) ** 2 + (e.pos.z - ship.z) ** 2;
+      } else continue;
+      if (score < best) { best = score; selected = e; value = amount; }
+    }
+    if (chipLabel?.alive && chipLabel.chipValue) {
+      if (selected && chipLabel.entity === selected) { chipLabel.age = 0; return; }
+      retire(chipLabel);
+    }
+    chipLabel = selected && spawn(value + ' Scrap', 'sf-ft--credits sf-ft--chip-value',
+      selected.pos.x, selected.pos.z, selected.id, { controlReceipt: 'chip', chipValue: true, oy: -18, vy: 0 });
+  }
+  on('run:awarded', (p) => {
+    const text = scrapAwardText(p);
+    if (!text) return;
+    const player = state.entities?.get?.(state.playerId);
+    if (!player?.pos) return;
+    if (awardLabel?.alive && awardLabel.scrap && awardLabel.entity === player && awardLabel.age <= 0.15) {
+      awardLabel.scrap += Math.floor(p.credits);
+      awardLabel.label.textContent = '+' + awardLabel.scrap + ' Scrap';
+      awardLabel.age = 0;
+      if (!wordObserver) awardLabel.sizePending = true;
+      return;
+    }
+    awardLabel = spawn(text, 'sf-ft--credits', player.pos.x, player.pos.z, player.id,
+      { controlReceipt: 'scrap', scrap: Math.floor(p.credits), life: 0.55, oy: -28, vy: 16 / 0.55 });
+  });
+
   // ---- pickup collected (ore / cargo / module) ----------------------------------------------
   on('pickup:collected', (p) => {
     if (!p || p.collectorId !== state.playerId) return;
+    // A run scrap chip's collect line is the confirmed award above ('+N Scrap'); the generic
+    // '+N cr' receipt would double it and claim credit a settled chip never confirmed.
+    if (isCreditChipPickup(p) && (state.run?.ruleset === 'swarm' || state.run?.kind === 'survival')) return;
     const spec = pickupFloatingTextSpec(p);
     if (!spec || !p.pos) return;
     if (!Number.isFinite(p.pos.x) || !Number.isFinite(p.pos.z)) return;
@@ -1037,7 +1128,14 @@ export function createFloatingText(ctx) {
   // minted by the pre-save session — retire them rather than letting them finish their drift
   // over the restored scene at stale world anchors.
   for (const name of ['save:loaded', 'game:new', 'game:newGame']) {
-    on(name, () => { lastPlayerDamageAt = -Infinity; for (const n of nodes) retire(n); });
+    on(name, () => {
+      lastPlayerDamageAt = -Infinity;
+      padMembership = NaN;
+      chipEntities.length = 0;
+      for (const key of Object.keys(pipBook)) delete pipBook[key];
+      delete hitMarkBook['aim:hit'];
+      for (const n of nodes) retire(n);
+    });
   }
 
   // Spawn-pop: numbers arrive on the system's snap spring (ORRERY §3.5 — stiffness 420, damping
@@ -1093,6 +1191,8 @@ export function createFloatingText(ctx) {
       let wx = n.wx, wz = n.wz;
       if (n.entity && n.entity.alive !== false && n.entity.pos
         && state.entities.get(n.targetId) === n.entity) { wx = n.entity.pos.x; wz = n.entity.pos.z; n.wx = wx; n.wz = wz; }
+      // Suppress a swept or recycled body even if the loading shell paused the label pass.
+      if (n.chipValue && (!n.entity || n.entity.alive === false || state.entities.get(n.targetId) !== n.entity)) { retire(n); continue; }
       _ftWorld.x = wx; _ftWorld.z = wz;
       const s = projectionMemo.project(_ftWorld, _ftScreen);
       n.offScreen = !s || s.onScreen === false;
@@ -1102,7 +1202,7 @@ export function createFloatingText(ctx) {
       const rise = n.worldReceipt ? -45 : n.vy * n.age + n.oy;
       const riseY = still ? n.oy : rise;
       const drift = n.worldReceipt || still ? 0 : n.vx * n.age;
-      const sc = n.worldReceipt || reduced ? 1 : popScale(n.age);
+      const sc = n.worldReceipt || n.chipValue || reduced ? 1 : popScale(n.age);
       // G16-04: a word never sits in the Swarm centre column or over a HUD corner panel — slide it to
       // the nearest clear seat, or dim it to 35% when there is none.
       // A host without an observer has no post-layout notification. Fixed hit pips never
@@ -1113,7 +1213,8 @@ export function createFloatingText(ctx) {
         n.sizePending = false;
       }
       const side = n.worldReceipt && s.x + n.w + 28 > vw ? -1 : 1;
-      const across = n.worldReceipt ? side * (n.w / 2 + 22) : drift;
+      const across = n.worldReceipt ? side * (n.w / 2 + 22)
+        : n.scrap ? (s.x > vw / 2 ? -32 : 32) : drift;
       let px = s.x + across, py = s.y + riseY, seatFade = 1;
       if (n.entry) { n.entry.x = px; n.entry.y = py; }
       if (n.w > 0 && n.h > 0) {
@@ -1258,6 +1359,9 @@ function injectStyle() {
      exotic=phos, credits/bounty=lamp. */
   .sf-ft--ore { color:var(--dp-ink-dim, #b7b4a6); }
   .sf-ft--credits { color:var(--dp-lamp, #f2b950); font-size:15px; }
+  .sf-ft--chip-value { font-size:13px; opacity:.92; }
+  .sf-ft--hitmark { color:#fff3d6; }
+  .sf-ft--hitmark .sf-ft-mark { width:20px; height:20px; margin-right:0; }
   .sf-ft--exotic { color:var(--dp-phos, #dfeeff); font-size:15px; font-weight:700; }
   .sf-ft--module { color:var(--dp-ink-dim, #b7b4a6); font-size:15px; }
   .sf-ft--rights { color:var(--dp-lamp, #f2b950); font-size:14px; letter-spacing:.05em; }

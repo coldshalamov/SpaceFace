@@ -1164,7 +1164,7 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired, captur
 
 const VITAL_RETIRED_SCRATCH = { kraken: false, specialist: false, rider: false, maw: false };
 
-function entityInfoBlock(state, entityId, host) {
+export function entityInfoBlock(state, entityId, host) {
   const e = resolveWorldPresentationEntity(state, entityId);
   if (!e) return null;
   // Spawn already ships all fields, superseding this life's pending change.
@@ -1187,6 +1187,15 @@ function entityInfoBlock(state, entityId, host) {
     }
   }
   const activity = e.activity && typeof e.activity === 'object' ? e.activity : {};
+  const publicData = canonicalClone(data);
+  // The worker owns the ledger. Send only the entitlement bound to this live
+  // pickup, without mirroring the entire rewards history on every reply.
+  if (e.type === 'pickup' && data.wallet === 'run' && data.entitlementId != null) {
+    const rewards = state.stunts?.rewards;
+    const row = rewards?.entitlements?.[data.entitlementId];
+    publicData.runChipValue = e.alive !== false && !data.creditGranted &&
+      rewards?.chips?.[entityId] === data.entitlementId && row && !row.settled ? row.credits : 0;
+  }
   return {
     v: 2,
     entityId,
@@ -1231,7 +1240,7 @@ function entityInfoBlock(state, entityId, host) {
       ceresCradleReceipt: readCeresCradlePublicLayout(e, state, host.registry?.get('physics')?._sg02, host.lifecycleGeneration),
     } : {}),
     vitals: entityVitalsOf(e, krakenMotionFrame(state, e), state),
-    data: canonicalClone(data),
+    data: publicData,
   };
 }
 

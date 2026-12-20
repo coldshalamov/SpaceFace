@@ -56,40 +56,30 @@ export const SHIPPED_WEAPONS = [
   // --- SMALL (S slot) ---
   {
     id: 'wpn_pulse_laser_s', name: 'Pulse Laser S', slotType: 'weapon', size: 'S', tier: 1, mass: 2, price: 4500,
-    sentence: 'Quick, precise bolts that nudge light hulls. Keep the nose on target and leave room to cool.',
-    // Starter reliability: a long, readable engagement burst rather than five-shot lockout or
-    // infinite fire — about six seconds of steady fire (dmg 9 at 5.5 rps), then a short forced vent.
-    // Impulse is 5 % of Wasp cruise (mass 16, governed 105 WU/s) per full hit: 84 momentum — a
-    // pistol walks a light hull back; it does not throw it.
-    // Ruling R5 (design/overhaul/00_RULINGS.md, owner 2026-11-18): damage and kick are a trade, not a
-    // hierarchy — "a pistol type weapon… they do damage, and you can lay into enemies". Row 482 had cut
-    // this gun to dmg 5 / dps 27.5 so grinding lost to throwing by 2×; that made minute one limp. The
-    // starter is now a competent pistol (the Pew family, design/overhaul/03_COMBAT.md §3.1): dmg 9,
-    // dps 49.5 — a Wasp (55/8/25) dies in ~2.2 s of fire — and it heats half as fast (6/shot, 16/s
-    // dissipation: ~6 s of continuous fire before the vent, not ~3 s). A committed throw still clears a
-    // packed hull at least as fast and pays more Scrap, so the room stays the louder path. NPC copies of
-    // this gun carry their own dmgOverride in src/data/enemies.js (wasp 6, zealot 4, reaver 6), so NPC
-    // lethality is unchanged. Pinned by test/zc-a34-guns-nudge.test.mjs.
-    // Combat lead 2026-11-20 (gun-curve bench): dmg 9 killed the reference Wasp in 2.2 s, just
-    // outside the Pew band (1.5–2.0 s). dmg 10 (dps 55) lands at 2.02 s, the band's edge; dmg 11
-    // would out-kill a committed throw (R5 keeps the room the louder path). Kick per hit unchanged.
-    dmg: 10, rof: 5.5, dps: 55, damageType: 'energy', energyCost: 2,
-    projSpeed: 320, range: 240, tracking: 'fixed', spreadDeg: 0.6,
+    sentence: 'Quick, precise bolts that nudge light hulls. Keep the nose on target.',
+    // Player starter. Sustained direct fire is uninterrupted. The 84 impulse
+    // walks a light hull back while the heavier cannon throws it.
+    dmg: 10, rof: 7.5, dps: 75, damageType: 'energy', energyCost: 2,
+    projSpeed: 480, range: 320, tracking: 'fixed', spreadDeg: 0.6,
     heatPerShot: 6, heatMax: 100, heatDissip: 16,
     // R5 is the PLAYER's starter. Every non-player copy of this gun (catalog enemies, the 47-A harasser,
     // Reavers) keeps the pre-R5 payload and heat through npcWeaponDef() below.
-    npcProfile: { dmg: 5, dps: 27.5, heatPerShot: 8, heatDissip: 12 },
+    // Wave B starter buff (fh2-refvid-02): the player gun fires 7.5/s at 480 speed / 320 range;
+    // npcProfile pins the OLD rof/projSpeed/range so every NPC copy stays exactly as before.
+    npcProfile: { dmg: 5, dps: 27.5, rof: 5.5, projSpeed: 320, range: 240, heatPerShot: 8, heatDissip: 12 },
     impulsePerHit: 84, tumbleTorque: 0.05, impulseProvenance: 'starter_pulse_plink',
   },
   {
     id: 'wpn_autocannon_s', name: 'Autocannon S', slotType: 'weapon', size: 'S', tier: 1, mass: 4, price: 5200,
     sentence: 'Armor-biting slugs kick light hulls sideways. Aim off-center to spoil their firing line.',
-    dmg: 16, rof: 3.0, dps: 48, damageType: 'kinetic', energyCost: 1.5,
-    projSpeed: 320, range: 240, tracking: 'fixed', spreadDeg: 2.2,
+    dmg: 16, rof: 4.0, dps: 64, damageType: 'kinetic', energyCost: 1.5,
+    projSpeed: 440, range: 320, tracking: 'fixed', spreadDeg: 1.2,
     heatPerShot: 7, heatMax: 100, heatDissip: 26, armorPierce: 0.65,
     impulsePerHit: 56, tumbleTorque: 4, impulseProvenance: 'small_autocannon_slug',
     // NPC copies keep the pre-retune payload so deterministic replays stay bit-identical.
-    npcProfile: { dmg: 14, rof: 2.2, dps: 31, armorPierce: 0.5, impulsePerHit: 28, heatPerShot: 9, heatDissip: 28 },
+    // Wave B starter buff (fh2-refvid-02): player gun 4/s at 440 speed / 1.2° / 320 range;
+    // npcProfile also pins the OLD projSpeed/range/spread so NPC copies are unchanged.
+    npcProfile: { dmg: 14, rof: 2.2, dps: 31, projSpeed: 320, range: 240, spreadDeg: 2.2, armorPierce: 0.5, impulsePerHit: 28, heatPerShot: 9, heatDissip: 28 },
   },
   {
     id: 'wpn_flamethrower_s', name: 'Flamethrower S', slotType: 'weapon', size: 'S', tier: 1, mass: 4, price: 5200,
@@ -132,9 +122,12 @@ export const SHIPPED_WEAPONS = [
     // fraction. The shove (impulsePerHit 520, tumbleTorque 35) is untouched: this gun's job is
     // the nudge that starts the impact kill, exactly row 482's guns role. Pinned by
     // test/concussion-cannon-s.test.mjs and test/zc-a34-guns-nudge.test.mjs.
-    dmg: 5, rof: 1.2, dps: 6.0, damageType: 'kinetic', energyCost: 3,
-    projSpeed: 320, range: 240, tracking: 'fixed', spreadDeg: 1.0,
+    dmg: 5, rof: 1.5, dps: 7.5, damageType: 'kinetic', energyCost: 3,
+    projSpeed: 400, range: 240, tracking: 'fixed', spreadDeg: 1.0,
     heatPerShot: 10, heatMax: 100, heatDissip: 24,
+    // Wave B starter buff (fh2-refvid-02): player gun 1.5/s at 400 speed (force unchanged
+    // at 1100); npcProfile pins the OLD rof/projSpeed so NPC copies are unchanged.
+    npcProfile: { rof: 1.2, dps: 6.0, projSpeed: 320 },
     // Gun-curve bench 2026-11-20: one hit moved a Wasp 0.52 depth in 2 s; Thump needs >= 1 ("the
     // cannon gun that wallops them… knocks them back so hard they become a weapon themselves").
     impulsePerHit: 1100, environmentImpulsePerHit: 1024, rockKickDv: 95, tumbleTorque: 35, impulseProvenance: 'concussion_slug_s',
@@ -188,7 +181,7 @@ export const SHIPPED_WEAPONS = [
   },
   {
     id: 'wpn_beam_laser_m', name: 'Beam Laser M', slotType: 'weapon', size: 'M', tier: 3, mass: 7, price: 22000, requiresTech: 'tech_beam_focusing',
-    sentence: 'Hold a continuous cutting beam on the target. Break contact to let the gun cool.',
+    sentence: 'Hold fire and trace the target’s path with a continuous cutting beam.',
     dmg: 60, rof: 0, dps: 60, damageType: 'energy', energyCost: 14,
     projSpeed: Infinity, range: 240, tracking: 'hitscan',
     continuous: true, heatPerSec: 55, heatMax: 100, heatDissip: 22,
@@ -207,7 +200,7 @@ export const SHIPPED_WEAPONS = [
   },
   {
     id: 'unique_veil_cutter', baseId: 'wpn_beam_laser_m', name: 'Veil-Cutter', slotType: 'weapon', size: 'M', tier: 3, mass: 7, price: 0,
-    sentence: 'A longer-reaching precision beam. It holds a clean cut but heats faster than the stock laser.',
+    sentence: 'A precision beam that holds a clean cut beyond the stock laser’s reach.',
     dmg: 60, rof: 0, dps: 60, damageType: 'energy', energyCost: 14,
     projSpeed: Infinity, range: 276, tracking: 'hitscan', spreadDeg: 0.3,
     continuous: true, heatPerSec: 66, heatMax: 100, heatDissip: 22,
@@ -660,3 +653,28 @@ function mergeUserWeapons(base) {
 }
 
 export const WEAPONS = mergeUserWeapons(SHIPPED_WEAPONS);
+
+// A fitted mount carries its id and tracking mode, but not all field data.
+// Classify the catalog once so fitting, HUD lead and live fire agree.
+const ordnanceIds = new Set();
+for (const d of WEAPONS) {
+  if (d.tracking === 'homing' || d.tracking === 'deploy' || d.mount === 'launcher'
+      || d.mortarShell || d.debrisOrbit || ordnanceIds.has(d.baseId)) ordnanceIds.add(d.id);
+}
+export function usesOrdnance(def, mount) {
+  const tracking = mount?.tracking || def?.tracking;
+  return tracking === 'homing' || tracking === 'deploy'
+    || (mount?.mountClass || def?.mount) === 'launcher'
+    || !!(def?.mortarShell || def?.debrisOrbit)
+    || ordnanceIds.has(mount?.defId || def?.id) || ordnanceIds.has(def?.baseId);
+}
+
+// These direct shots can fire at zero capacitor, but a second hit can double
+// a latch, a status or a device's follow-up action.
+const utilityIds = new Set([
+  'wpn_snarl_s', 'wpn_emp_disruptor_m', 'wpn_gravity_marker_s', 'wpn_momentum_sink_s',
+  'wpn_inertial_shunt_s', 'wpn_rcs_disruptor_m', 'wpn_tumbler_m',
+]);
+export function isDirectedUtility(def) {
+  return utilityIds.has(def?.baseId || def?.id);
+}

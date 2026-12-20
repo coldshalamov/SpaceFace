@@ -1778,7 +1778,6 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "book4Choice.js",
   "missionPreflight.js",
   "adventureDecisions.js",
-  "weaponHeat.js",
   "../data/swarmTeaching.js",
   "swarmTeaching.js",
   "orrery/lineRatchet.js",

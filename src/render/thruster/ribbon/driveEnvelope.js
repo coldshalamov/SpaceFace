@@ -40,7 +40,9 @@ export const RATES = Object.freeze({
   spoolFallTau: 0.06,
   coastFallTau: 0.21,
   boostRiseTau: 0.018,
-  boostFallTau: 0.26,
+  // Boost release: the core normalizes in about 0.2 s (fh2-refvid-03 state table), so the
+  // one-pole fall is mostly spent by then; the recorded trail outlives it on its own clock.
+  boostFallTau: 0.10,
 });
 
 /**

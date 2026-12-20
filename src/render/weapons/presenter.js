@@ -333,9 +333,16 @@ export class WeaponVfxPresenter {
     hexColor(muzzle.coreColor, _color);
     // Muzzle and bore are one ignition beat in the source geometry; there is no second
     // stacked card. A missing/dead socket still yields a pose, so the source cannot vanish.
+    // A mount displaced from the generic nose socket must stay on that mount
+    // through the whole ignition. Keep its offset in the hull's own coordinates.
+    const generation = payload?.ownerGeneration ?? null;
+    const mount = !useLiveSocket && (generation == null
+      || this._mesh(ownerId)?.userData?.presentationOccupantGeneration === generation)
+      ? this._captureTargetLocal(ownerId, pose.x, pose.y, pose.z, pose.ax, pose.ay, pose.az)
+      : null;
     this.discharges.spawn(recipe, pose, ownerId, flash,
       ownerId === this.state?.playerId ? 1 : 0.45,
-      payload?.ownerGeneration ?? null);
+      generation, payload?.hardpointIdx ?? null, useLiveSocket, mount);
     const a11y = this._a11y();
     if (muzzle.haze > 0 && a11y.id === 'full') {
       this.distortion.spawn({
@@ -1130,10 +1137,12 @@ export class WeaponVfxPresenter {
     const nx = cp * Math.cos(slot.angle);
     const ny = Math.sin(slot.pitch);
     const nz = cp * Math.sin(slot.angle);
-    if (slot.role === SURFACE_ROLE.IMPACT) {
+    if (slot.role === SURFACE_ROLE.IMPACT || slot.useLiveSocket === false) {
       const out = this._surfacePoseScratch;
       const mesh = slot.targetId != null ? this._mesh(slot.targetId) : null;
       if (slot.attached && !mesh) return null;
+      if (slot.attached && slot.ownerGeneration != null
+        && mesh.userData?.presentationOccupantGeneration !== slot.ownerGeneration) return null;
       if (slot.attached && slot.guardBinding && this._foreignMarkBinding(mesh, slot)) return null;
       if (!mesh) {
         out.x = slot.x; out.y = slot.y; out.z = slot.z;

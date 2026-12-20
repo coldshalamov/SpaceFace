@@ -1,6 +1,6 @@
 // Camera-space HUD geometry. Never infer a chase bearing from fixed world axes: the stern
 // view turns with the hull, and perspective divides mirror contacts behind the camera.
-import { resolveSteeringView } from '../systems/racingSteer.js';
+import { flightViewYaw } from '../systems/racingSteer.js';
 import { getFrameInsets } from '../core/frameInsets.js';
 
 export function flightBearingAngle(state, player, target) {
@@ -8,10 +8,7 @@ export function flightBearingAngle(state, player, target) {
   const dx = Number(target.x) - Number(player.pos.x);
   const dz = Number(target.z) - Number(player.pos.z);
   if (!Number.isFinite(dx) || !Number.isFinite(dz) || Math.hypot(dx, dz) < 0.001) return null;
-  if (resolveSteeringView(state) !== 'racing') return Math.atan2(-dx, dz);
-  const m = state?.camera?.obj?.matrixWorld?.elements;
-  const yaw = m && Math.hypot(m[8], m[10]) > 1e-8
-    ? Math.atan2(-m[10], -m[8]) : (Number.isFinite(player.rot) ? player.rot : 0);
+  const yaw = flightViewYaw(state, player);
   const forward = Math.cos(yaw) * dx + Math.sin(yaw) * dz;
   const right = -Math.sin(yaw) * dx + Math.cos(yaw) * dz;
   return Math.atan2(right, forward);
@@ -108,7 +105,9 @@ export function createScreenProjectionMemo() {
       last = null;
     },
     project(point, out) {
-      if (last && x === point.x && y === point.y && z === point.z) return last;
+      if (!projector) return null;
+      if (last && last === out && x === point.x && y === point.y && z === point.z
+        && Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) return last;
       x = point.x;
       y = point.y;
       z = point.z;

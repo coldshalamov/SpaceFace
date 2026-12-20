@@ -1,4 +1,6 @@
 // SFQ-B202 — the flight cluster answers the next decision, and stays quiet when it should.
+// The gun-hot line is SUPERSEDED by Wave B (fh2-refvid-01): player heat is deleted, so
+// no hot-gun wording exists any more (the heat asserts below pin the new rule).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -22,11 +24,11 @@ test('SFQ-B202 a quiet cluster says nothing and a critical hull says break off',
   );
 });
 
-test('SFQ-B202 shield, heat, empty ordnance, and the governed mark speak in that order', () => {
+test('SFQ-B202 shield, empty ordnance, and the governed mark speak in that order (no gun-hot line: player heat deleted)', () => {
   assert.equal(nextFlightDecision({ ...QUIET, shield: 0 }), 'Shield down — protect the hull');
   assert.equal(nextFlightDecision({ ...QUIET, shield: 1 }), '');
-  assert.equal(nextFlightDecision({ ...QUIET, shieldMax: 0, shield: 0, heat: 0.76 }), 'Ease fire — the gun is hot');
-  assert.equal(nextFlightDecision({ ...QUIET, heat: 0.75 }), '');
+  assert.equal(nextFlightDecision({ ...QUIET, shieldMax: 0, shield: 0, heat: 0.76 }), '', 'a stray heat field words nothing: the reading is retired');
+  assert.equal(nextFlightDecision({ ...QUIET, heat: 0.99 }), '');
   assert.equal(
     nextFlightDecision({ ...QUIET, ordnance: { beam: { state: 'ready' }, rack: { state: 'empty', consumable: true } } }),
     'Out of ordnance — restock',

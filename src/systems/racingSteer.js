@@ -18,8 +18,8 @@ import { isRacingCorridorSession } from '../world/racingCorridor.js';
 export const STEERING_VIEWS = Object.freeze(['overhead', 'racing', 'auto']);
 
 // Keep the hull clear of the instruments while opening the horizon above the next gate.
-// At rest this looks down 15 degrees, with the hull about 62% down a 50-degree frame.
-export const RACING_RIG_DEFAULT = Object.freeze({ distance: 60, height: 24, lookAhead: 28 });
+// At rest this looks down about 13 degrees, with the hull about 68% down a 50-degree frame.
+export const RACING_RIG_DEFAULT = Object.freeze({ distance: 45, height: 18, lookAhead: 21 });
 
 const DRAFT_MIN_WU = 18;
 const DRAFT_MAX_WU = 150;
@@ -100,6 +100,26 @@ export function resolveSteeringView(state, opts = {}) {
   return 'overhead';
 }
 
+// The camera publishes its final rotation to both hosts. Column 2 of its world
+// matrix is the backward axis. Read the same column from the worker quaternion.
+// No pose yet (a headless flight or fresh boot) is distinct from yaw zero.
+export function displayedFlightYaw(camera) {
+  if (!camera) return null;
+  const { quatX: x, quatY: y, quatZ: z, quatW: w } = camera;
+  if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z) && Number.isFinite(w)) {
+    const backX = 2 * (x * z + w * y);
+    const backZ = 1 - 2 * (x * x + y * y);
+    if (backX * backX + backZ * backZ > 1e-16) return Math.atan2(-backZ, -backX);
+  }
+  const m = camera.obj?.matrixWorld?.elements;
+  return m && Math.hypot(m[8], m[10]) > 1e-8 ? Math.atan2(-m[10], -m[8]) : null;
+}
+
+export function flightViewYaw(state, player) {
+  return displayedFlightYaw(state?.camera)
+    ?? (resolveSteeringView(state) === 'racing' ? (player?.rot || 0) : Math.PI / 2);
+}
+
 export function racingRigOf(settings, out = {}) {
   const g = (settings && settings.gameplay) || {};
   const num = (value, fallback, lo, hi) => {
@@ -110,7 +130,8 @@ export function racingRigOf(settings, out = {}) {
   };
   // Earlier settings screens wrote complete default triples. Preserve individually tuned rigs.
   const d = Number(g.racingDistance), h = Number(g.racingHeight), l = Number(g.racingLookAhead);
-  const untouched = (d === 58 && h === 22 && l === 36) || (d === 80 && h === 42 && l === 24);
+  const untouched = g.racingRigCustom !== true && ((d === 58 && h === 22 && l === 36) || (d === 80 && h === 42 && l === 24)
+    || (d === 60 && h === 24 && l === 28));
   out.distance = num(untouched ? null : g.racingDistance, RACING_RIG_DEFAULT.distance, 24, 140);
   out.height = num(untouched ? null : g.racingHeight, RACING_RIG_DEFAULT.height, 6, 64);
   out.lookAhead = num(untouched ? null : g.racingLookAhead, RACING_RIG_DEFAULT.lookAhead, 0, 120);

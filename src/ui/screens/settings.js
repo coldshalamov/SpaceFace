@@ -630,7 +630,7 @@ const RESET_SKIP = Object.freeze({
 // fallback explicitly is what returns a stored profile to it (a profile merge cannot delete a key).
 const RESET_FALLBACKS = Object.freeze({
   gameplay: Object.freeze({
-    steeringView: 'auto', racingDistance: RACING_RIG_DEFAULT.distance,
+    steeringView: 'auto', racingRigCustom: false, racingDistance: RACING_RIG_DEFAULT.distance,
     racingHeight: RACING_RIG_DEFAULT.height, racingLookAhead: RACING_RIG_DEFAULT.lookAhead,
     velocityVectoring: true, damageNumbers: true, powerFire: 'press',
   }),
@@ -1301,6 +1301,7 @@ export const settingsScreen = {
             this._set(ctx, 'gameplay', field, current, false);
           }
         }
+        this._set(ctx, 'gameplay', 'racingRigCustom', true, false);
         this._set(ctx, 'gameplay', key, value, persist);
       };
       rowSlider('Third-person distance', () => racingRigOf(s).distance, 24, 140, 1, Math.round, (v, persist) => adjustRig('racingDistance', v, persist));
