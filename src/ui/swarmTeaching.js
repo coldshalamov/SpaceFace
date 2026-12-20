@@ -244,6 +244,9 @@ function wallNow() {
 // ── session state (survives every ui.init; only a page reload clears it) ────────────────────────
 const seen = new Set();            // card ids already offered this session
 const usedMechanics = new Set();   // mechanics the player has actually performed
+// Saves (by onboarding's per-save token) whose telekinesis lesson a run boundary cleared before it ever
+// reached the glass. Continue on one of them is the only re-offer the lane accepts.
+const lessonDebts = new Set();
 // card id -> { card, status, el, timer, exitTimer, shownAt, until } in offer order (Map order):
 //   'queued'  waiting behind the card on the glass (or behind the loading veil)
 //   'visible' on the glass now, read clock running
@@ -287,6 +290,7 @@ function stopAllVeilWatches() {
 /** Test seam: forget the whole session. Never called by the game — that is the point. */
 export function resetSwarmTeachingSession() {
   retryCounter = null;
+  lessonDebts.clear();
   seen.clear();
   usedMechanics.clear();
   for (const rec of cards.values()) {
@@ -702,7 +706,11 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
   /** A run boundary empties the glass but keeps the session memory — that is what makes Again quiet. */
   const clearGlass = () => {
     // A first lesson still waiting its turn was never on the glass: it has not been taught yet.
-    if (cards.get(FIRST_TELEKINESIS_ID)?.shownAt === null) seen.delete(FIRST_TELEKINESIS_ID);
+    const lesson = cards.get(FIRST_TELEKINESIS_ID);
+    if (lesson?.shownAt === null) {
+      seen.delete(FIRST_TELEKINESIS_ID);
+      if (lesson.saveToken != null) lessonDebts.add(lesson.saveToken);
+    }
     // Newest first, so clearing the glass never seats a waiting card for an instant on its way out.
     for (const id of [...cards.keys()].reverse()) retireCard(id, true);
   };
@@ -878,6 +886,10 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       }
       if (verbId === 'firstHostileLock' || verbId === 'firstHostileBox') {
         const lock = verbId === 'firstHostileLock';
+        const saveToken = p.saveToken ?? null;
+        // After a load onboarding offers the lesson again without knowing whether it was ever seen.
+        // A save without a token is never owed one.
+        if (!lock && p.reoffer === true && (saveToken === null || !lessonDebts.has(saveToken))) return;
         const device = getPromptDevice();
         const key = verbChipKey(state, lock ? 'cycleTarget' : 'telekinesis');
         const line = lock
@@ -890,9 +902,16 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
         if (!lock) retireMechanics([SWARM_TEACH_MECHANIC.lock, SWARM_TEACH_MECHANIC.power('target')]);
         // The save's hint flag only covers one save. The telekinesis lesson also keeps the session
         // memory, so a second new game never teaches it again to a pilot who saw it or has thrown.
-        offer({ id: lock ? `firstuse:${verbId}` : FIRST_TELEKINESIS_ID,
+        const verdict = offer({ id: lock ? `firstuse:${verbId}` : FIRST_TELEKINESIS_ID,
           mechanic: lock ? SWARM_TEACH_MECHANIC.lock : SWARM_TEACH_MECHANIC.telekinesis,
           kicker: lock ? 'TARGET' : 'TELEKINESIS', line, sticky: true, repeat: lock });
+        if (!lock && verdict === 'shown') {
+          // 'shown' means accepted, perhaps only queued, not seated. The card carries its save's token so
+          // clearGlass can owe the lesson again while shownAt === null. Any other path that silently
+          // retires a queued lesson must do the same, or the debt is lost.
+          lessonDebts.delete(saveToken);
+          cards.get(FIRST_TELEKINESIS_ID).saveToken = saveToken;
+        }
         return;
       }
       offer({ id: `firstuse:${verbId}`, kicker: 'FIRST USE', line: p.text });

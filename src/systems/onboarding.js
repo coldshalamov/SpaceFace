@@ -606,6 +606,7 @@ export const onboarding = {
     this._awaitingRestoredBerthContract = false;
     this._storyMode = false;
     this._storySig = '';
+    this._boxReofferDue = false;
     this._ownedScanAt = undefined;
     this._rangePromptEl = null;
 
@@ -643,6 +644,9 @@ export const onboarding = {
     // their cast, so the rescue opening only stages on the default route (no scenario payload).
     this._unsubs.push(bus.on('game:started', (p) => this._begin(p || {})));
     this._unsubs.push(bus.on('game:newGame', (p) => { this._pendingFlownBefore = !!(p && p.flownBefore === true); }));
+    // The save says the telekinesis lesson was offered, not that the pilot ever saw it. Offer it once
+    // more per load; the teaching lane takes it only if it still owes this save the card.
+    this._unsubs.push(bus.on('save:loaded', () => { this._boxReofferDue = true; }));
     // On load, a returning pilot doesn't get the tutorial — but they DO get the story objective
     // tracker (P2-14), so they can always see their current beat objective. Tear down any tutorial
     // state, then bring up the story panel.
@@ -2587,7 +2591,7 @@ export const onboarding = {
   _teachFirstHostile(state, dt) {
     if (state?.run?.kind !== 'adventure' || state.mode !== 'flight' || !state.player || !this.bus) return;
     const hints = state.player.hints || (state.player.hints = {});
-    if (hints.firstHostileLock && hints.firstHostileBox) return;
+    if (hints.firstHostileLock && hints.firstHostileBox && !this._boxReofferDue) return;
     this._hostileTeachAccum = (this._hostileTeachAccum || 0) + dt;
     if (this._hostileTeachAccum < 0.2) return;
     this._hostileTeachAccum = 0;
@@ -2606,14 +2610,22 @@ export const onboarding = {
       }
     }
     const target = state.entities?.get?.(state.player.targetId);
-    if (hints.firstHostileLock && !hints.firstHostileLocked && state.player.targetKind === 'hostile'
-      && selectionMadeByPlayerEdge(state) && isSelectableHostile(state, player, target)) {
+    const lockedByPlayer = state.player.targetKind === 'hostile'
+      && selectionMadeByPlayerEdge(state) && isSelectableHostile(state, player, target);
+    if (hints.firstHostileLock && !hints.firstHostileLocked && lockedByPlayer) {
       hints.firstHostileLocked = true;
       this.bus.emit('hud:firstUse', { verbId: 'firstHostileLocked', text: 'Target locked.', entityId: target.id });
     }
-    if (hints.firstHostileLocked && !hints.firstHostileBox && telekinesisOwned(state)) {
+    const reoffer = hints.firstHostileBox === true;
+    if (hints.firstHostileLocked && telekinesisOwned(state)
+      && (!reoffer || (this._boxReofferDue && lockedByPlayer))) {
+      // Only a first offer names the save. An older save that was offered the lesson without a token
+      // stays unnamed, and the lane refuses to repeat it.
+      if (!reoffer && hints.boxLessonToken == null) hints.boxLessonToken = mintLessonToken(state, player);
       hints.firstHostileBox = true;
-      this.bus.emit('hud:firstUse', { verbId: 'firstHostileBox', text: 'Hold to box targets.', entityId: target?.id ?? null });
+      this._boxReofferDue = false;
+      this.bus.emit('hud:firstUse', { verbId: 'firstHostileBox', text: 'Hold to box targets.', entityId: target?.id ?? null,
+        saveToken: hints.boxLessonToken ?? null, reoffer });
     }
   },
 
@@ -4948,6 +4960,14 @@ export const onboarding = {
 function makeRescueRockTowable(rockSpec) {
   if (rockSpec && rockSpec.data) rockSpec.data.tetherPayload = true;
   return rockSpec;
+}
+
+// Names one save for the teaching lane. A new game restarts state.rng from the universe seed, so a draw
+// there is the same for every save typed with that seed; by the first offer the pilot's own flying has
+// told them apart. The stream position is read, never advanced, so no other system's draws move.
+function mintLessonToken(state, player) {
+  const stream = state.rng?.getState?.();
+  return hash32('box-lesson', state.meta?.seed, state.tick, stream?.state, stream?.draws, player.pos.x, player.pos.z);
 }
 
 function onboardingRandom(state) {

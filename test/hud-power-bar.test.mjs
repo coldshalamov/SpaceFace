@@ -21,6 +21,10 @@ import { LINE } from '../src/ui/orrery/insignia.js';
 import { resolveHudAttention } from '../src/ui/hudAttention.js';
 import { hasNearbyClaimableOrOwnedBody } from '../src/ui/fieldBuild/fieldBuildMode.js';
 import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { core } from '../src/core/coreSystem.js';
+import { bombs } from '../src/systems/bombs.js';
+import { economy } from '../src/systems/economy.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { onboarding } from '../src/systems/onboarding.js';
 import { telekinesis } from '../src/systems/telekinesis.js';
@@ -344,8 +348,9 @@ test('a refused power opens its notch for a moment of game time; a miss does not
 });
 
 // A fresh Adventure flight: a pilot who owns Telekinesis, one hostile in reach, no hint taught yet.
-function telekinesisFlight() {
+function telekinesisFlight(seed = 1) {
   const state = baseState({
+    meta: { seed },
     tick: 0,
     run: { kind: 'adventure' },
     onboarding: undefined,
@@ -396,7 +401,11 @@ function lessonSession() {
   const bus = createBus();
   const taught = [];
   bus.on('hud:firstUse', (p) => taught.push(p.verbId));
+  const offers = [];
+  bus.on('hud:firstUse', (p) => { if (p.verbId === 'firstHostileBox') offers.push(p); });
   let dom = null;
+  let saves = 0;
+  let returning = null;
   const mount = (state) => {
     dom?.restore();
     dom = installDom();
@@ -405,13 +414,17 @@ function lessonSession() {
   return {
     bus,
     taught,
+    offers,
     mount,
     cards: () => Array.from(dom.doc.getElementById('sf-teach-lane')?.querySelectorAll('.sf-teach') || []),
     /** Fly a new game up to the moment onboarding teaches the first hostile box. */
-    newGame() {
-      const state = telekinesisFlight();
+    newGame({ seed = ++saves, tick = 0 } = {}) {
+      const state = telekinesisFlight(seed);
+      state.tick = tick;
       taught.length = 0;
       mount(state);
+      returning?.destroy();
+      returning = null;
       const teacher = Object.create(onboarding);
       teacher.bus = bus;
       teacher.state = state;
@@ -423,7 +436,24 @@ function lessonSession() {
       assert.equal(taught.filter((id) => id === 'firstHostileBox').length, 1, 'onboarding offered the lesson once');
       return state;
     },
+    /** Continue a save: its seed and hints (with any token onboarding minted) in a rebuilt world, the load receipt, then a hostile locked. */
+    continueSave(saved) {
+      const state = telekinesisFlight(saved.meta.seed);
+      state.player.hints = JSON.parse(JSON.stringify(saved.player.hints));
+      mount(state);
+      returning?.destroy();
+      returning = Object.create(onboarding);
+      returning.init({ state, bus, helpers: {}, registry: null });
+      bus.emit('save:loaded', { slot: 'auto' });
+      returning.update(0.2, state);
+      assert.deepEqual(liveTeachingCardIds(), [], 'nothing is taught before a hostile is locked again');
+      state.input.selectEdges = [{ kind: 'tab', x: 120, z: 0 }];
+      tickSelection(state);
+      for (let i = 0; i < 3; i++) returning.update(0.2, state);
+      return state;
+    },
     close() {
+      returning?.destroy();
       releaseSwarmTeaching();
       resetSwarmTeachingSession();
       dom?.restore();
@@ -475,6 +505,220 @@ test('a telekinesis lesson that was read but never used stays taught; one that n
     queued.newGame();
     assert.equal(visibleTeachingCardId(), 'firstuse:firstHostileBox', 'an unseen lesson is taught in the next game');
   } finally { queued.close(); }
+});
+
+test('a telekinesis lesson still queued when the run ends is taught on Continue of that save, then never again', () => {
+  const session = lessonSession();
+  const lesson = 'firstuse:firstHostileBox';
+  try {
+    session.mount(telekinesisFlight());
+    session.bus.emit('hud:firstUse', { verbId: 'cargo', text: 'An earlier card.' });
+    const saved = session.newGame();
+    assert.equal(visibleTeachingCardId(), 'firstuse:cargo');
+    assert.ok(liveTeachingCardIds().includes(lesson), 'the lesson is waiting behind it');
+    session.bus.emit('game:exitToMenu');
+    assert.deepEqual(liveTeachingCardIds(), []);
+    assert.equal(saved.player.hints.firstHostileBox, true, 'the save already counts the lesson as offered');
+
+    const state = session.continueSave(saved);
+    assert.equal(visibleTeachingCardId(), lesson);
+    assert.equal(session.cards().length, 1);
+    session.bus.emit('game:exitToMenu');
+    session.continueSave(state);
+    assert.deepEqual(liveTeachingCardIds(), [], 'once seen it stays taught');
+  } finally { session.close(); }
+});
+
+test('Continue never repeats a telekinesis lesson the pilot saw, even after a relaunch or while another save is owed one', () => {
+  const session = lessonSession();
+  try {
+    const shown = session.newGame();
+    assert.equal(visibleTeachingCardId(), 'firstuse:firstHostileBox');
+    session.bus.emit('game:exitToMenu');
+    session.continueSave(shown);
+    assert.deepEqual(liveTeachingCardIds(), []);
+
+    resetSwarmTeachingSession(); // a relaunch forgets the page session
+    session.continueSave(shown);
+    assert.deepEqual(liveTeachingCardIds(), [], 'a relaunch does not bring it back');
+
+    session.bus.emit('hud:firstUse', { verbId: 'cargo', text: 'An earlier card.' });
+    const owed = session.newGame();
+    assert.equal(visibleTeachingCardId(), 'firstuse:cargo');
+    session.bus.emit('game:exitToMenu');
+    session.continueSave(shown);
+    assert.deepEqual(liveTeachingCardIds(), [], 'the debt belongs to the other save');
+    session.bus.emit('game:exitToMenu');
+    session.continueSave(owed);
+    assert.equal(visibleTeachingCardId(), 'firstuse:firstHostileBox');
+  } finally { session.close(); }
+});
+
+test('two saves typed with the same universe seed keep their own telekinesis lesson', () => {
+  const session = lessonSession();
+  const lesson = 'firstuse:firstHostileBox';
+  try {
+    // The same universe, but the two pilots reach their first hostile at different moments.
+    const seenSave = session.newGame({ seed: 777, tick: 600 });
+    assert.equal(visibleTeachingCardId(), lesson);
+    session.bus.emit('game:exitToMenu');
+    resetSwarmTeachingSession(); // that was an earlier page session
+
+    session.mount(telekinesisFlight());
+    session.bus.emit('hud:firstUse', { verbId: 'cargo', text: 'An earlier card.' });
+    const owed = session.newGame({ seed: 777, tick: 660 });
+    assert.equal(visibleTeachingCardId(), 'firstuse:cargo');
+    assert.ok(liveTeachingCardIds().includes(lesson), 'the lesson is waiting behind it');
+    session.bus.emit('game:exitToMenu');
+    assert.equal(seenSave.meta.seed, owed.meta.seed);
+    const [seenToken, owedToken] = session.offers.map((p) => p.saveToken);
+    assert.ok(Number.isInteger(seenToken) && Number.isInteger(owedToken));
+    assert.notEqual(seenToken, owedToken, 'onboarding told the two saves apart');
+
+    session.continueSave(seenSave);
+    assert.equal(session.offers.at(-1).reoffer, true, 'onboarding did offer it again');
+    assert.equal(session.offers.at(-1).saveToken, seenToken, 'a load keeps the token');
+    assert.deepEqual(liveTeachingCardIds(), [], 'the pilot of that save already saw it');
+    session.bus.emit('game:exitToMenu');
+    session.continueSave(owed);
+    assert.equal(session.offers.at(-1).saveToken, owedToken);
+    assert.equal(visibleTeachingCardId(), lesson);
+  } finally { session.close(); }
+});
+
+test('a second save that also loses its queued telekinesis lesson does not erase what the first is owed', () => {
+  const session = lessonSession();
+  const lesson = 'firstuse:firstHostileBox';
+  const loseQueuedLesson = (earlier) => {
+    session.bus.emit('hud:firstUse', { verbId: earlier, text: 'An earlier card.' });
+    const save = session.newGame();
+    assert.equal(visibleTeachingCardId(), `firstuse:${earlier}`);
+    assert.ok(liveTeachingCardIds().includes(lesson), 'the lesson is waiting behind it');
+    session.bus.emit('game:exitToMenu');
+    return save;
+  };
+  try {
+    session.mount(telekinesisFlight());
+    const first = loseQueuedLesson('cargo');
+    loseQueuedLesson('firstGate');
+    session.continueSave(first);
+    assert.equal(visibleTeachingCardId(), lesson);
+  } finally { session.close(); }
+});
+
+test('a save from before lesson tokens is not taught again on Continue, even while another save is owed', () => {
+  const session = lessonSession();
+  try {
+    session.mount(telekinesisFlight());
+    session.bus.emit('hud:firstUse', { verbId: 'cargo', text: 'An earlier card.' });
+    const owed = session.newGame();
+    session.bus.emit('game:exitToMenu');
+    const older = telekinesisFlight(owed.meta.seed);
+    older.player.hints = { firstHostileLock: true, firstHostileLocked: true, firstHostileBox: true };
+    const state = session.continueSave(older);
+    assert.equal(session.offers.at(-1).reoffer, true);
+    assert.equal(session.offers.at(-1).saveToken, null);
+    assert.equal(state.player.hints.boxLessonToken, undefined, 'a load never mints a token');
+    assert.deepEqual(liveTeachingCardIds(), []);
+  } finally { session.close(); }
+});
+
+// The mounted bar over the real bomb rack and the real economy, with the Bomb socket's accents recorded.
+function bombBar({ motionReduced = false, flashReduced = false } = {}) {
+  const dom = installDom();
+  const state = createGameState(47);
+  const bus = createBus();
+  const helpers = {};
+  const ctx = { state, bus, helpers, registry: { get: () => null } };
+  state.mode = 'flight';
+  Object.create(core).init(ctx);
+  const money = Object.create(economy);
+  money.init(ctx);
+  const player = helpers.spawnEntity({
+    type: 'ship', team: 0, mass: 32, radius: 6, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
+    hull: 1000, hullMax: 1000, data: { defId: 'ship_kestrel', weapons: [{ range: 900 }] },
+  });
+  state.playerId = player.id;
+  state.player.credits = 10000;
+  const rack = Object.create(bombs);
+  rack.init(ctx);
+  const hud = mountOrreryCluster(dom.hudRoot, state, { bus });
+  const frame = (dt = .1) => { state.simTime += dt; hud.update(state, player, true, dt, motionReduced, flashReduced); };
+  frame(0);
+  const socket = hud.host.querySelector('[data-slot="4"]');
+  const accents = [];
+  socket.querySelector('.orr-cluster__shine').animate = (_frames, { pseudoElement }) => {
+    accents.push(pseudoElement);
+    return { cancel() {} };
+  };
+  const cool = () => {
+    const until = Math.max(state.bombs.cooldownUntil, ...Object.values(state.bombs.cooldowns));
+    while (state.simTime <= until) frame();
+  };
+  return {
+    socket, accents, frame,
+    /** Drop every loaded bomb through the real bay; a sector exit sweeps each one away. */
+    empty() {
+      while (state.bombs.selectedId) {
+        assert.ok(rack.drop(player, state.bombs.selectedId, state), 'the bay dropped a bomb');
+        bus.emit('sector:exit', {});
+        cool();
+      }
+      frame();
+      assert.ok(socket.classList.contains('is-empty'));
+      accents.length = 0; // the bombs before the last one came back off their own cooldowns
+    },
+    /** Dock, buy and rearm at the yard, undock. */
+    rearm(units) {
+      player.flags = { ...player.flags, docked: true };
+      Object.assign(state.ui, { docked: true, dockedStationId: 'station_helios' });
+      frame();
+      bus.emit('ui:buyPayload', { payloadId: 'bomb_frag', units });
+      bus.emit('ui:restockBombRack', {});
+      frame();
+      assert.ok(socket.classList.contains('is-locked'), 'a docked bay is not usable yet');
+      player.flags.docked = false;
+      Object.assign(state.ui, { docked: false, dockedStationId: null });
+    },
+    close() { hud.dispose(); rack.destroy(); money.destroy?.(); bus.clear(); dom.restore(); },
+  };
+}
+
+test('a bomb rack rearmed from empty accents once when it is usable again, then stays still', () => {
+  for (const [options, expected] of [
+    [{}, ['::after', '::before']],
+    [{ motionReduced: true }, []],
+    [{ flashReduced: true }, ['::after']],
+  ]) {
+    const bar = bombBar(options);
+    try {
+      bar.empty();
+      for (let i = 0; i < 5; i++) bar.frame();
+      assert.deepEqual(bar.accents, [], 'an empty rack celebrates nothing');
+      bar.rearm(2);
+      assert.deepEqual(bar.accents, [], 'nor does a docked one');
+      bar.frame();
+      assert.ok(bar.socket.classList.contains('is-ready'));
+      assert.deepEqual(bar.accents, expected);
+      for (let i = 0; i < 5; i++) bar.frame();
+      bar.rearm(1); // topping up a rack that never ran dry
+      for (let i = 0; i < 5; i++) bar.frame();
+      assert.ok(bar.socket.classList.contains('is-ready'));
+      assert.deepEqual(bar.accents, expected, 'a stocked power stays still');
+    } finally { bar.close(); }
+  }
+});
+
+test('a restored save finds a rearmed bomb rack ready, without an accent', () => {
+  const bar = bombBar();
+  try {
+    bar.empty();
+    bar.rearm(2);
+    bar.frame(100);
+    assert.ok(bar.socket.classList.contains('is-ready'));
+    bar.frame();
+    assert.deepEqual(bar.accents, []);
+  } finally { bar.close(); }
 });
 
 test('a real telekinesis cast reads spent until the exact frame its charge is back, then accents once', () => {

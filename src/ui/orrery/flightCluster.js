@@ -270,12 +270,13 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
       k.appendChild(orbitPips);
     }
     const socket = { el: k, count, orbitPips, orbitSig: '', label, iconEl: ic, cdWipe, cdNum, shine,
-      pressed: false, arsenalId: '', labelNode, keyNode, slot, power, seating: [], rebased: false };
+      pressed: false, arsenalId: '', labelNode, keyNode, slot, power, seating: [], rebased: false, ranDry: false };
     return socket;
   };
 
-  // A completed cooldown drops its twelfth tooth home, once. Reduced flash keeps the tooth and
-  // loses the bright sweep over it; spending the power again takes both away at once.
+  // A completed cooldown, or stock back in a dry power, drops the twelfth tooth home, once. Reduced
+  // flash keeps the tooth and loses the bright sweep over it; spending the power again takes both
+  // away at once.
   const clearSeating = (sk) => {
     for (const animation of sk.seating) animation?.cancel?.();
     sk.seating.length = 0;
@@ -298,7 +299,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
   // A restored save or a long gap off the glass is a new starting point, not a transition: the next
   // reading is taken as found and nothing celebrates it.
   function rebase() {
-    for (const sk of sockets) { clearSeating(sk); sk.rebased = true; }
+    for (const sk of sockets) { clearSeating(sk); sk.rebased = true; sk.ranDry = false; }
   }
 
   // ---- the press, shown on the glass -----------------------------------------------------------
@@ -395,7 +396,12 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
         setClass(sk.iconEl, 'has-arsenal', authored);
         setAttr(sk.iconEl, 'data-glyph-source', authored ? 'authored' : 'family');
       }
-      if (!motionReduced && !sk.rebased && sk.state === 'cooldown' && state === 'ready') seatLastTooth(sk, flashReduced);
+      // A dry power can pass through locked (docked) or cooldown before it is usable again, so the
+      // empty reading is remembered until the socket next reads ready.
+      const recovered = state === 'ready' && (sk.state === 'cooldown' || sk.ranDry);
+      if (state === 'empty') sk.ranDry = true;
+      else if (state === 'ready') sk.ranDry = false;
+      if (!motionReduced && !sk.rebased && recovered) seatLastTooth(sk, flashReduced);
       else if (state !== 'ready' && sk.seating.length) clearSeating(sk);
       sk.rebased = false;
       if (sk.state === 'cooldown' && state !== 'cooldown') clearWait(sk);
