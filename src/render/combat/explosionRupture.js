@@ -17,8 +17,10 @@ const HANDLED_PHASES = new Set([
 const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
 
 export function explosionRuptureFamily(entry) {
-  if (entry.materialId === 'fuel') return 'fuel';
+  if (entry.materialId === 'fuel' || entry.cause === 'fuel') return 'fuel';
   if (entry.materialId === 'rock' || entry.materialId === 'ice') return 'mineral';
+  if (entry.materialId === 'reactor' || entry.cause === 'reactor') return 'reactor';
+  if (entry.materialId === 'industrial' || entry.materialId === 'metal') return 'armor';
   const source = String(entry.sourceType || '').toLowerCase();
   if (source.includes('volatile') || source.includes('fuel')) return 'fuel';
   if (source.includes('asteroid') || source.includes('rock') || source.includes('mineral')) return 'mineral';
@@ -35,6 +37,9 @@ export function explosionSourceMaterial(receipt = {}, entity = null) {
   if (material === 'fuel' || data.volatileClass === 'explosive'
     || volatileClassOf(data.commodityId || receipt.commodityId)?.id === 'explosive'
     || data.typeId === 'ast_gas_cloud') return 'fuel';
+  if (material === 'stone') return 'rock';
+  if (material === 'crystal' || data.material === 'crystal' || receipt.material === 'crystal') return 'ice';
+  if (material === 'industrial' || material === 'metal' || material === 'reactor') return material;
   if (material === 'rock' || material === 'ice' || material === 'hull' || material === 'armor') return material;
   const type = receipt.type || receipt.victimClass || source?.type;
   if (type === 'asteroid') return data.typeId === 'ast_icy' ? 'ice' : 'rock';
@@ -219,7 +224,7 @@ export class ExplosionRupture {
         seed, motion: 1,
         // Mineral cleavage carries as a coherent body; hot families keep their softer fronts.
         alpha: kind === 0 ? 0.56 : 0.40,
-        heat: ice ? 0 : phase === 'ignition' ? 0.95 : (kind === 0 ? 0.88 : 0.68),
+        heat: kind === 0 ? 0 : phase === 'ignition' ? 0.95 : 0.68,
       });
       this.activeCount++;
     }

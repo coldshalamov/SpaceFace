@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { ExplosionRupture, explosionRuptureFamily, explosionSourceMaterial } from '../src/render/combat/explosionRupture.js';
 import { PhasedExplosionLifecycle } from '../src/render/combat/phasedExplosions.js';
 import { createPersistentBeamPrecompileMeshes } from '../src/render/combat/persistentBeams.js';
+import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
 import { vfx } from '../src/render/vfx.js';
 
 const entry = (extra = {}) => ({
@@ -243,22 +244,42 @@ test('native destruction routes rocks into mineral chips and bounds capital pane
   harness._toLocalXZ=(x,z,out)=>{out.x=x;out.z=z;return out;};
   harness._admitAndSpawnArcadeStructural=(_event,_payload,emitStructure)=>structure.push(emitStructure);
   harness._composeImpact=(...args)=>calls.push(['panels',args[9]]);
+  const pool = createGpuParticlePool(harness._scene, { fragments: true });
+  harness._ensurePowerFx = () => null;
   harness._leanEffects={fragments:{
-    spawnFracture:(_x,_y,_z,source)=>calls.push(['stone',source.materialId]),
-    spawnExplosion:()=>calls.push(['hull']),
+    spawnFracture:(...args)=>{ pool.fragments.spawnFracture(...args); calls.push(['stone',args[3].materialId]); },
+    spawnExplosion:(...args)=>{ pool.fragments.spawnExplosion(...args); calls.push(['hull']); },
   }};
-  harness._queueExplosion({id:2,type:'asteroid',pos:{x:0,z:0},radius:11,cause:'explosive',entity:{data:{typeId:'ast_common_rock'}}},'ordinary');
+  harness._queueExplosion({id:2,type:'asteroid',pos:{x:0,z:0},radius:11,vel:{x:80,z:-42},cause:'explosive',entity:{data:{typeId:'ast_common_rock'}}},'ordinary');
   assert.deepEqual(calls,[['stone','rock']]);
   assert.equal(harness._explosions.entries[0].materialId,'rock');
   assert.equal(structure.at(-1),false,'mineral spall replaces generic hull shards');
   calls.length=0;
-  harness._queueExplosion({id:3,type:'ship',pos:{x:0,z:0},radius:200},'capital');
+  harness._queueExplosion({id:3,type:'ship',pos:{x:0,z:0},radius:200,vel:{x:80,z:-42}},'capital');
+  assert.ok(pool.families.stone.data[4] > 40 && pool.families.metal.data[4] > 40);
   assert.equal(calls[0][0],'panels');assert.ok(calls[0][1]<15,'capital debris uses a bounded material-piece radius');
   assert.equal(calls[1][0],'hull');
   assert.equal(structure.at(-1),true,'hull breakup retains its structural fragments');
   calls.length=0;
   harness._queueExplosion({id:4,type:'asteroid',pos:{x:0,z:0},radius:18,entity:{data:{typeId:'ast_gas_cloud'}}},'ordinary');
   assert.equal(harness._explosions.entries[2].materialId,'fuel');
+  const owner = make();
+  harness._explosionRupture = owner;
+  harness._eventLight = () => {};
+  const sprites = [];
+  let handoffs = 0;
+  harness._emitPaintedExplosionBody = function (phase, source) {
+    if (phase === 'ignition' && explosionRuptureFamily(source) === 'fuel') handoffs++;
+    return vfx._emitPaintedExplosionBody.call(this, phase, source);
+  };
+  harness._spawnSprite = kind => sprites.push(kind);
+  harness._emitExplosionPhase('ignition', harness._explosions.entries[0]);
+  assert.ok(!sprites.includes(4), 'inert stone never ignites');
+  harness._emitExplosionPhase('ignition', harness._explosions.entries[2]);
+  assert.equal(handoffs, 1);
+  assert.ok(sprites.includes(4));
+  owner.dispose();
+  pool.dispose();
   assert.equal(calls.length,0,'gas fuel does not invent hull panels or mineral blocks');
   assert.equal(structure.at(-1),false,'gas fuel also suppresses generic causal kill shards while preserving audio admission');
 });

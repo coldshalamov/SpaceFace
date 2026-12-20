@@ -4,6 +4,10 @@
 // two smaller remnant rocks that stay collidable and rope-legal. Remnants do not recurse; a
 // second break just clears the lane. Field rocks and non-swarm state must never take this wear.
 import test from 'node:test';
+import * as THREE from 'three';
+import { vfx } from '../src/render/vfx.js';
+import { ArcadeStructuralFx } from '../src/render/combat/arcadeStructuralFx.js';
+import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
 import assert from 'node:assert/strict';
 
 import { createGameState } from '../src/core/gameState.js';
@@ -114,6 +118,8 @@ test('a worn-through monolith fractures into two rope-legal remnant rocks', () =
   const h = boot();
   const rock = addDebrisRock(h, { hull: 60, hullMax: 400 });
   const before = h.state.entityList.length;
+  const breaks = [];
+  for (const name of ['asteroid:chunked', 'asteroid:destroyed']) h.bus.on(name, p => breaks.push(p));
 
   impact(h, h.player.id, rock.id, { dp: 99999, speed: 80, tick: 300 });
 
@@ -142,6 +148,23 @@ test('a worn-through monolith fractures into two rope-legal remnant rocks', () =
   const destroyed = h.events.filter((e) => e.name === 'asteroid:destroyed');
   assert.equal(destroyed.length, 1);
   assert.equal(destroyed[0].payload.fieldId, undefined);
+  const pool = createGpuParticlePool(new THREE.Scene(), { fragments: true });
+  const fx = new ArcadeStructuralFx(pool.scene).attachSupportingLayers({ debris: pool.fragments });
+  const presenter = Object.assign(Object.create(vfx), {
+    _scene: pool.scene, state: h.state, _arcadeStructural: fx, _spawnLocalXZ: {},
+    _ent: id => h.state.entities.get(id), _initArcadeStructural() {}, _isReduced: () => false,
+    _toLocalXZ: (x, z, out) => Object.assign(out, { x, z }),
+    _spawnSprite() {}, _eventLight() {}, _emitJuiceCue() {},
+  });
+  try {
+    for (const receipt of breaks) presenter._onAsteroidShatter(receipt, receipt.chunkId != null);
+    assert.ok(pool.liveCount('stone') > 0);
+    assert.equal(fx.plates.live + fx.shards.live, 0, 'no extra structural bodies over surviving chunks');
+    const batch = pool.families.stone;
+    for (let i = 0; i < pool.liveCount('stone'); i++) assert.ok(batch.data[i * 32 + 12] < 2);
+    pool.clear();
+    assert.equal(pool.liveCount('stone'), 0);
+  } finally { fx.dispose(); pool.dispose(); }
 });
 
 test('a remnant that breaks again just dies — leftovers do not recurse', () => {

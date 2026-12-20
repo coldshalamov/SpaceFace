@@ -1,4 +1,8 @@
 import test from 'node:test';
+import * as THREE from 'three';
+import { vfx } from '../src/render/vfx.js';
+import { ArcadeStructuralFx } from '../src/render/combat/arcadeStructuralFx.js';
+import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createSimulation } from '../src/core/sim.js';
@@ -59,6 +63,8 @@ test('a rotating native parent fractures without birth overlap or an invented ra
     const actual = { pos: rec.body.worldCom(), vel: rec.body.linvel(), angular: -rec.body.angvel().y, inertia: rec.body.principalInertia().y };
     assert.ok(actual.angular > 0.4);
     let chunks = 0, destroyed = 0;
+    const breaks = [];
+    for (const name of ['asteroid:chunked', 'asteroid:destroyed']) h.sim.bus.on(name, p => breaks.push(p));
     let terminalCondition;
     const get = h.sim.registry.get.bind(h.sim.registry);
     h.sim.registry.get = name => name === 'world' ? { persistResourceBody: e => { terminalCondition = { ...e.data.materialCondition }; } } : get(name);
@@ -68,6 +74,23 @@ test('a rotating native parent fractures without birth overlap or an invented ra
     h.materials.update(DT);
     const children = h.state.entityList.filter(e => e.data?.materialFragment);
     assert.equal(children.length, 4);
+    const pool = createGpuParticlePool(new THREE.Scene(), { fragments: true });
+    const fx = new ArcadeStructuralFx(pool.scene).attachSupportingLayers({ debris: pool.fragments });
+    const presenter = Object.assign(Object.create(vfx), {
+      _scene: pool.scene, state: h.state, _arcadeStructural: fx, _spawnLocalXZ: {},
+      _ent: id => h.state.entities.get(id), _initArcadeStructural() {}, _isReduced: () => false,
+      _toLocalXZ: (x, z, out) => Object.assign(out, { x, z }),
+      _spawnSprite() {}, _eventLight() {}, _emitJuiceCue() {},
+    });
+    try {
+      for (const receipt of breaks) presenter._onAsteroidShatter(receipt, receipt.chunkId != null);
+      assert.ok(pool.liveCount('ice') > 0);
+      assert.equal(fx.plates.live + fx.shards.live, 0, 'no extra structural bodies over surviving chunks');
+      const batch = pool.families.ice;
+      for (let i = 0; i < pool.liveCount('ice'); i++) assert.ok(batch.data[i * 32 + 12] < 2);
+      pool.clear();
+      assert.equal(pool.liveCount('ice'), 0);
+    } finally { fx.dispose(); pool.dispose(); }
     assert.equal(parent.alive, false);
     assert.equal(terminalCondition.pending, false);
     assert.equal(terminalCondition.reacted, true, 'durable terminal state is persisted after reaction completion');
