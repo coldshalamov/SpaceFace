@@ -1868,8 +1868,10 @@ try {
   if (chromiumHardware && !coldLaunch && !verifyFlightAdapter) {
     let observed = titleImage ? resolutionEvidence.captures['01-title.png'] : null;
     if (!observed?.gpu?.renderer) {
+      // A cold source boot can still be compiling when the title is already
+      // visible. Don't race a second evaluation against renderer initialization.
       await page.waitForFunction(() => Boolean(window.SF?.state?.render?.gpu?.renderer), null,
-        { timeout: T(30000) }).catch(() => {});
+        { timeout: T(60000) });
       observed = await withPlaywrightDeadline(T(2500), () => new Error('Native backend observation did not respond'),
         () => page.evaluate(readPlayerBuildResolution));
     }
