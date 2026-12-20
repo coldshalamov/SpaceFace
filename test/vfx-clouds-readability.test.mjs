@@ -21,6 +21,8 @@ import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
 import { SPARK_SHAPE } from '../src/render/vfx/kit/sparkField.js';
 import { GAS_FAMILY_BY_ID } from '../src/render/combat/gas/gasFamilies.js';
 import { createExplosionPresentationMethods } from '../src/render/vfx/explosionPresentationVfx.js';
+import { vfx } from '../src/render/vfx.js';
+import { PhasedExplosionLifecycle } from '../src/render/combat/phasedExplosions.js';
 
 test('ExplosionRupture keeps each material family within its translucent envelope', () => {
   const cases = [
@@ -333,4 +335,34 @@ test('transient glow, flipbook, and gas settings cap HDR/opacity and stay readab
   assert.equal(smoke.length, 2);
   assert.ok(smoke.every((a) => a[2] < 0 && a[7] <= 0.3 && a[8] < a[7]),
     'broad residue billows stay below hulls and begin translucent');
+});
+
+test('FX-41 close zoom keeps the first film, culls fringe and dims live fire and ejecta', t => {
+  function capture(reduced, zoom) {
+    const scene = new THREE.Scene();
+    const pool = createGpuParticlePool(scene, { fragments:true, smokeSheet:new THREE.Texture() });
+    t.after(()=>pool.dispose());
+    const h = Object.assign(Object.create(vfx), {
+      state:{settings:{video:{flashReduce:reduced}},camera:{liveZoom:zoom},entities:new Map()},
+      _scene:scene, _explosions:new PhasedExplosionLifecycle(), _leanEffects:pool,
+      _ent:()=>null, _eventLight(){}, _admitAndSpawnArcadeStructural(){},
+      _toLocalXZ:(x,z,out)=>Object.assign(out,{x,z}), _spawnLocalXZ:{}, _ctmp:new THREE.Color(),
+      _spr:Array.from({length:10},()=>({})), _freeSprites:[9,8,7,6,5,4,3,2,1,0],
+      _freeSpriteCount:10, _activeSpritePos:[], _activeSprites:[], _liveSpriteCount:0, _admissionSerial:0,
+    });
+    h._onEnvironmentDetonated({pos:{x:16,z:-5},radius:14});
+    for(let i=0;i<81;i++) h._explosions.update(0.01,h._emitExplosionPhase.bind(h));
+    const [flash,film]=h._spr;
+    assert.deepEqual([flash.kind,flash.x,flash.z,film.kind],[0,16,-5,4]);
+    assert.ok(flash.life<=0.12 && flash.size0<flash.size1 && flash.size1<24 && flash.op1===0);
+    const puff=pool.families.puff;
+    assert.equal(puff.spawned,1);
+    assert.ok(puff.data[1]<0 && puff.data[19]<=0.2 && puff.data[23]===0);
+    return { flash:flash.op0, film:film.op0, heat:pool.families.metal.data[16],
+      smoke:puff.data[13], count:h._liveSpriteCount };
+  }
+  const full=capture(false,144), dim=capture(true,144), tight=capture(false,24);
+  assert.ok(dim.flash>0 && dim.flash<full.flash && dim.flash<=0.65);
+  assert.ok(dim.film>0 && dim.film<full.film && dim.heat<full.heat);
+  assert.ok(tight.count<full.count && tight.smoke<full.smoke);
 });

@@ -17,6 +17,8 @@ const range = (seed, shift) => ((seed >>> shift) & 255) / 255;
 const preset = (family, life, lifeVar, speed, speedVar, size, sizeVar, r, g, b) =>
   ({ family, life, lifeVar, speed, speedVar, size, sizeVar, r, g, b });
 const METAL = preset('metal', 0.55, 0.55, 10, 22, 1.6, 2.8, 1.25, 1.05, 0.85);
+const HOT_EDGE = preset('metal', 0.26, 0.22, 11, 18, 0.36, 0.45, 2.4, 1.04, 0.24);
+const DIM_EDGE = { ...HOT_EDGE, r: 0.72, g: 0.42, b: 0.18 };
 const STONE = preset('stone', 1.1, 1.2, 9, 15, 1.2, 2.6, 1.05, 1, 0.92);
 const MINING = preset('stone', 0.4, 0.45, 8, 16, 0.5, 1.1, 1.06, 1, 0.94);
 const ICE = preset('ice', 1, 1.1, 10, 16, 1.1, 2.2, 1, 1.04, 1.1);
@@ -62,7 +64,9 @@ function bindSolidShader(shader) {
       vec3 transformed = center + (tumble * position) * scale;
     `);
   shader.fragmentShader = 'varying vec3 vGpPaint;\n' + shader.fragmentShader
-    .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= vGpPaint;');
+    .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= vGpPaint;')
+    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance += vGpPaint * max(0., vGpPaint.r - 1.35);`);
 }
 
 function solidKey() { return 'sf-fragment-flight-v1'; }
@@ -212,6 +216,25 @@ export class FragmentBursts {
 
   spawnCrystalShards(x, y, z, count) {
     return this._burst(CRYSTAL, x, y, z, 0, 0, 0, count, true);
+  }
+
+  // Small curled chips use the solid deck's cooling and terminal shrink.
+  // No slab, cargo or broad ember spray is implied by a fuel vent.
+  spawnHotEdges(x, z, entry, count, flashScale) {
+    const type = flashScale < 1 ? DIM_EDGE : HOT_EDGE;
+    const base = hash32(entry.serial, entry.phaseIndex);
+    const scale = Math.min(1.8, Math.sqrt(entry.extent / 10)) * entry.power;
+    const remaining = entry.schedule.duration - entry.age;
+    for (let i = 0; i < this._count(count); i++) {
+      const seed = hash32(base, i);
+      const a = entry.angle + (range(seed, 0) - 0.5) * 3.8;
+      const speed = (type.speed + type.speedVar * range(seed, 8)) * scale * (this.reduced ? 0.55 : 1);
+      const size = (type.size + type.sizeVar * range(seed, 16)) * scale;
+      const life = Math.min(remaining, type.life + type.lifeVar * range(seed, 24));
+      this.pool.spawnFragment(this.pool.families.metal, type, x, 0.65, z,
+        entry.impulseX + Math.cos(a) * speed, speed * 0.21, entry.impulseZ + Math.sin(a) * speed,
+        size, life, -a, 9, 3 + range(seed, 16) * 0.99, -7);
+    }
   }
 
   spawnExplosion(x, y, z, count = 28, options) {

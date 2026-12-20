@@ -250,3 +250,29 @@ test('FX-39 a ruptured spool releases coolant at the fitted socket without ignit
   const outside = { hullId: hull.id, hullGeneration: 4, lx: -3, lz: 8 };
   assert.equal(woundWorldPoint(outside, hull, {}).subsystemId, null);
 });
+
+import { PhasedExplosionLifecycle } from '../src/render/combat/phasedExplosions.js';
+
+test('FX-41 reactor and burning fuel retain their breach after delayed victim removal', t => {
+  for (const evidence of [{ materialId:'reactor' }, { burningFuel:true }, { payload:{materialId:'fuel'} }, { ignition:true }]) {
+    const {system:h,pool,surfaces}=fixture();
+    t.after(()=>pool.dispose());
+    const victim={id:5,type:'ship',radius:50,mass:300,vel:{x:20,z:0},data:evidence};
+    Object.assign(h,{
+      _explosions:new PhasedExplosionLifecycle(),_pendingDetonations:[],_detonationCount:0,
+      _noteKillHandoff(){}, _eventLight(){}, _killBreachHeat(){}, _admitAndSpawnArcadeStructural(){},
+      bus:{emit(){}}, _ensurePowerFx:()=>assert.fail('stacked ship blast'),
+    });
+    h.state.entities=new Map([[5,victim]]);
+    h._onKilled({id:5,type:'ship',pos:{x:0,z:0},capital:true, ...evidence,
+      presentation:{position:{x:8,z:1},normal:{x:0,z:1}}});
+    assert.deepEqual(surfaces.map(a=>[a[0],a[1],a[3]]),[[0,8,1]]);
+    victim.vel.x=0;
+    h.state.entities.clear();
+    h.state.simTime+=1;
+    h._updatePendingDetonations();
+    h._explosions.update(0,h._emitExplosionPhase.bind(h));
+    assert.deepEqual(surfaces.map(a=>[a[0],a[10]]),[[0,20],[4,20]]);
+    assert.equal(h._explosions.entries[0].extent,50);
+  }
+});

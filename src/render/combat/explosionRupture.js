@@ -20,7 +20,7 @@ export function explosionRuptureFamily(entry) {
   if (entry.materialId === 'fuel' || entry.cause === 'fuel') return 'fuel';
   if (entry.materialId === 'rock' || entry.materialId === 'ice') return 'mineral';
   if (entry.materialId === 'reactor' || entry.cause === 'reactor') return 'reactor';
-  if (entry.materialId === 'industrial' || entry.materialId === 'metal') return 'armor';
+  if (entry.materialId === 'industrial' || entry.materialId === 'metal' || entry.materialId === 'armor') return 'armor';
   const source = String(entry.sourceType || '').toLowerCase();
   if (source.includes('volatile') || source.includes('fuel')) return 'fuel';
   if (source.includes('asteroid') || source.includes('rock') || source.includes('mineral')) return 'mineral';
@@ -34,7 +34,16 @@ export function explosionSourceMaterial(receipt = {}, entity = null) {
   const source = receipt.entity || entity;
   const data = source?.data || receipt.data || {};
   const material = receipt.materialId || receipt.presentation?.materialId || data.materialId;
-  if (material === 'fuel' || data.volatileClass === 'explosive'
+  const cue = receipt.presentation || {};
+  const cause = cue.cause || receipt.cause;
+  if (material === 'reactor' || cause === 'reactor' || receipt.reactorFailure === true) return 'reactor';
+  if (material === 'fuel' || cause === 'fuel' || cause === 'ignition'
+    || receipt.type === 'volatile' || receipt.volatileClass === 'explosive'
+    || receipt.payload === 'explosive' || receipt.payload === 'fuel'
+    || receipt.payload?.volatileClass === 'explosive' || receipt.payload?.materialId === 'fuel'
+    || receipt.burningFuel === true || cue.burningFuel === true || data.burningFuel === true
+    || receipt.ignition === true || cue.ignition === true || receipt.ignited === true
+    || data.volatileClass === 'explosive'
     || volatileClassOf(data.commodityId || receipt.commodityId)?.id === 'explosive'
     || data.typeId === 'ast_gas_cloud') return 'fuel';
   if (material === 'stone') return 'rock';
@@ -114,7 +123,7 @@ const FRAGMENT = /* glsl */`
     if (opacity < 0.003) discard;
     vec3 cold = kind < -0.5 ? vec3(0.50,0.90,1.25) : vec3(0.85,0.67,0.46);
     vec3 jet = kind > 1.5 && kind < 2.5 ? vec3(0.38,0.72,1.45) : vec3(1.42,0.42,0.08);
-    vec3 colour = kind < 0.5 ? cold : mix(jet,vec3(1.55,0.92,0.42),vSurface.z*(1.0-t));
+    vec3 colour = kind < 0.5 ? cold : (kind < 1.5 || vSurface.z <= 0.0) ? vec3(0.48,0.49,0.51) : mix(jet,vec3(1.55,0.92,0.42),vSurface.z*(1.0-t));
     gl_FragColor = vec4(colour*(0.75+0.9*peak),opacity);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -224,7 +233,7 @@ export class ExplosionRupture {
         seed, motion: 1,
         // Mineral cleavage carries as a coherent body; hot families keep their softer fronts.
         alpha: kind === 0 ? 0.56 : 0.40,
-        heat: kind === 0 ? 0 : phase === 'ignition' ? 0.95 : 0.68,
+        heat: kind !== 2 || entry.combustible === false ? 0 : phase === 'ignition' ? 0.95 : 0.68,
       });
       this.activeCount++;
     }

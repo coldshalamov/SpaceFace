@@ -5941,8 +5941,16 @@ export const vfx = {
       return;
     }
     if (pos && this._scene) {
-      this._emitKillFlash(pos, p && Number.isFinite(p.radius) ? p.radius : scaledRadius);
+      // Snapshot before the offset can outlive the victim's slot.
+      const live = p.entity || this.state?.entities?.get(p.id);
+      const materialId = explosionSourceMaterial(p, live);
+      const input = this._destructionInput(p, pos, scaledRadius, materialId, live);
+      if (input.targetVelocity) input.targetVelocity = { ...input.targetVelocity };
+      if (materialId === 'fuel' || materialId === 'reactor') {
+        this._emitKillFlash(input.breach, input.extent, input);
+      }
       this._noteKillHandoff(p, pos);
+      p = { ...p, destructionInput: input };
     }
     const contact = Number.isFinite(p?.simTime) ? p.simTime : now;
     const at = contact + killBeatRecipe(classId).offsetS;
@@ -5969,14 +5977,11 @@ export const vfx = {
     this.bus.emit('audio:cue', { id: 'combat.damage.kill', kill, mass });
   },
 
-  /** Frame-one feedback: a hard white hull-shaped white-out plus a hot flash core. */
-  _emitKillFlash(pos, radius) {
-    const reduced = this._isReduced();
-    const r = Math.max(3, radius || 6);
-    this._spawnSprite(SPR_FLASH, pos.x, 0.3, pos.z, 0.1,
-      r * 1.05, r * 0.85, reduced ? 0.6 : 0.85, 0, '#ffffff', 0, 0, 1, null, 1);
-    this._spawnSprite(SPR_FLASH, pos.x, 0.32, pos.z, 0.16,
-      r * 0.5, r * 1.5, reduced ? 0.75 : 1.0, 0, '#ffdca8', 0, 0, 1, null, 1);
+  /** The cut shares the breach and impulse of the staged body. */
+  _emitKillFlash(pos, radius, input) {
+    const r = Math.min(18, Math.max(2, radius * input.power * 0.6));
+    this._spawnSprite(SPR_FLASH, pos.x, 0.32, pos.z, 0.1,
+      r * 0.42, r, 0.86, 0, '#fff1cc', input.impulseX, input.impulseZ, 1, input.angle, 1);
   },
 
   /** Drain the due kill beats. Runs on the presented sim clock like the gas phase. */
@@ -6223,66 +6228,31 @@ export const vfx = {
 
   _queueExplosion(p, classId, radiusOverride, causeOverride, mass, kill = false) {
     if (!this._scene || !this._explosions) return false;
-    // The rupture owner supplies cause-specific cooling matter. The legacy volume envelope is
-    // only a fallback; stacking it here made every rock, fuel tank and reactor the same puff.
-    if (!this._explosionRupture) this._emitGasAftermath(
-      p,
-      Number.isFinite(radiusOverride) ? radiusOverride : Math.max(3, (p && p.radius) || 6),
-      classId === 'capital',
-    );
-    const presentation = p && p.presentation && typeof p.presentation === 'object'
-      ? p.presentation
-      : null;
-    const pos = presentation && presentation.position
-      ? presentation.position
-      : this._posFrom(p, p && p.id);
-    if (!pos) return false;
-    const direction = presentation && Object.hasOwn(presentation, 'direction')
-      ? presentation.direction
-      : p && (p.direction || p.vel || p.approach) || null;
-    const normal = presentation && Object.hasOwn(presentation, 'normal')
-      ? presentation.normal
-      : p && p.normal || null;
-    const targetVelocity = presentation && Object.hasOwn(presentation, 'targetVelocity')
-      ? presentation.targetVelocity
-      : p && (p.targetVelocity || p.vel) || null;
-    // A ship's death also gets the kit's blast grammar (shock front, sparks, chips, soot); the phased
-    // explosion keeps its fireball and owns the light. Forward velocity so plumes carry momentum.
-    if (p && p.type === 'ship') {
-      this._ensurePowerFx()?.bomb(
-        pos.x, pos.z,
-        Number.isFinite(radiusOverride) ? radiusOverride : (p.radius || 12),
-        p.id,
-        { light: false, cast: false, velocity: targetVelocity },
-      );
-    }
-    const admission = deriveVfxAdmissionMetadata(p || {}, this.state);
-    if (kill) admission.admissionPriority = 1;
+    const entity = p?.entity || this._ent(p?.id);
+    const center = p?.pos || this._posFrom(p, p?.id) || p?.presentation?.position;
+    if (!center) return false;
     const radius = Number.isFinite(radiusOverride)
       ? Math.max(2, radiusOverride)
-      : Math.max(2, Number(p && p.radius) || 6);
-    const sourceMaterial = explosionSourceMaterial(p || {}, p?.entity || this._ent(p?.id));
+      : Math.max(2, Number(p?.radius) || 6);
+    const input = (kill && p.destructionInput) || this._destructionInput(p, center, radius,
+      explosionSourceMaterial(p || {}, entity), entity);
+    const { materialId } = input;
+    const { breach: pos, direction, targetVelocity } = input;
+    // Both thermal families own their ejecta. Use the fuel exclusion below for
+    // generic hull debris while retaining the actual substance in the lifecycle.
+    const sourceMaterial = input.combustible ? 'fuel' : materialId;
     const mineralSource = sourceMaterial === 'rock' || sourceMaterial === 'ice';
-    const krakenPieces = !!ironKrakenDeathProfile(p, p?.entity || this._ent(p?.id));
+    const krakenPieces = !!ironKrakenDeathProfile(p, entity);
+    const admission = deriveVfxAdmissionMetadata(p || {}, this.state);
+    if (kill) admission.admissionPriority = 1;
     const entry = this._explosions.start({
-      classId,
-      x: pos.x,
-      z: pos.z,
-      radius,
-      direction,
-      normal,
-      targetVelocity,
-      cause: (typeof causeOverride === 'string' && causeOverride)
-        || presentation && presentation.cause || p && p.cause || 'generic',
-      sourceType: p && (p.type || p.victimClass) || null,
+      ...input, classId, radius, x: center.x, z: center.z,
+      mass: mass ?? p?.mass ?? entity?.mass,
+      cause: causeOverride || p?.presentation?.cause || p?.cause || 'generic',
+      sourceType: p?.type || p?.victimClass || null,
       priority: admission.admissionPriority,
+      killFlash: kill,
     });
-    if (entry) {
-      entry.materialId = sourceMaterial;
-      entry.mass = mass ?? p?.mass ?? p?.entity?.mass;
-      entry.hasDirection = !!(direction && Number.isFinite(direction.x)
-        && Number.isFinite(direction.z) && Math.hypot(direction.x, direction.z) > 1e-8);
-    }
     const req = _arcadeStructuralBurstReq;
     req.x = pos.x;
     req.z = pos.z;

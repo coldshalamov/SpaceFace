@@ -124,3 +124,51 @@ test('the combat loader supplies a single linear motion field for fire and smoke
   pack.dispose();
   assert.equal(disposed,1);
 });
+
+import { vfx } from '../src/render/vfx.js';
+import { PhasedExplosionLifecycle } from '../src/render/combat/phasedExplosions.js';
+
+test('FX-41 fuel film survives a paused origin shift and restore clears the live pools', t => {
+  const scene = new THREE.Scene();
+  const pool = createGpuParticlePool(scene, { fragments:true, smokeSheet:new THREE.Texture() });
+  const buckets = createInstancedSpriteBuckets(scene, 10);
+  t.after(() => {
+    pool.dispose();
+    scene.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
+  });
+  let origin=0;
+  const h = Object.assign(Object.create(vfx), {
+    _scene:scene, _spriteBatches:buckets, _leanEffects:pool, _explosions:new PhasedExplosionLifecycle(),
+    state:{settings:{},entities:new Map()}, _eventLight(){}, _ent:()=>null, _admitAndSpawnArcadeStructural(){},
+    _toLocalXZ:(x,z,out)=>Object.assign(out,{x:x-origin,z}), _spawnLocalXZ:{}, _ctmp:new THREE.Color(),
+    _spr:Array.from({length:10},()=>({})), _freeSprites:[9,8,7,6,5,4,3,2,1,0],
+    _freeSpriteCount:10, _activeSpritePos:[], _activeSprites:[], _liveSpriteCount:0, _admissionSerial:0,
+    _smokeSpriteOrder:[],
+  });
+  const step = dt => {
+    h._explosions.update(dt,h._emitExplosionPhase.bind(h));
+    pool.advance(dt);
+    h._integrateSprites(dt);
+  };
+  const ignite = () => h._onEnvironmentDetonated({pos:{x:100,z:3},radius:14,vel:{x:10,z:0},normal:{x:0,z:1}});
+  ignite();
+  step(0.02);
+  const film=h._spr[1];
+  assert.equal(film.x,100.2);
+  origin=80;
+  h.reprojectFrame(-80,0);
+  step(0);
+  assert.ok(Math.abs(film.x-20.2)<1e-5 && film.age===0.02);
+  for(let i=0;i<40;i++) step(0.02);
+  assert.equal(pool.liveCount('puff'),1);
+  h._clearWorldTransientMatter();
+  h._explosions.clear();
+  step(0);
+  assert.equal(pool.liveCount('puff'),0);
+  assert.equal(pool.liveCount('metal'),0);
+  assert.equal(h._liveSpriteCount,0);
+  ignite();
+  step(2);
+  assert.equal(h._liveSpriteCount,0,'crossing retirement cannot replay ignition');
+  assert.equal(pool.liveCount('puff'),0);
+});
