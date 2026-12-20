@@ -61,30 +61,37 @@ test('pulse muzzle is a socket-tracked split aperture, without stacked glow card
 });
 
 test('two simultaneous mounted Pulses follow their own launch points through the drawn frames', () => {
+  const {player, state, fires, shots} = fittedFire('wpn_pulse_laser_s',2);
+  assert.equal(fires.length,2);
+  assert.equal(shots.length,2);
   const mesh = new THREE.Group();
-  mesh.userData.presentationOccupantGeneration = 3;
-  const state = { playerId: 8, render: { meshes: new Map([[8, mesh]]) } };
+  mesh.userData.presentationOccupantGeneration = fires[0].ownerGeneration;
+  state.render = { meshes: new Map([[player.id, mesh]]) };
   const helpers = {
-    socketWorldPose: () => ({x: 12, y: 0, z: 0}),
-    socketWorldPos: () => ({x: 12, z: 0}),
+    socketWorldPose: () => ({x: 2, y: 0, z: 18}),
+    socketWorldPos: () => ({x: 2, z: 18}),
   };
   const presenter = new WeaponVfxPresenter({ scene: new THREE.Scene(), state, helpers,
     toLocalXZ: (x, z, out) => Object.assign(out || {}, { x, z }) });
   const system = Object.assign(Object.create(vfx), {
     state, helpers, _scene: {}, _burst: 1, _weaponPresenter: presenter,
-    _ent: () => ({id: 8}), _dirAngle: () => 0, _ensurePowerFx: () => null,
+    _ent: () => player, _ensurePowerFx: () => null,
     _muzzleProfile: () => ({lane:'energy', sizeMul:1}), _emitBallisticMuzzleExhaust() {},
   });
   try {
-    for (const i of [0, 1]) system._onFire({
-      ownerId: 8, hardpointIdx: i, weaponId: 'wpn_pulse_laser_s',
-      origin: {x: 4, z: i ? 3 : -3}, dir: 0,
-    });
+    for (const p of fires) system._onFire(p);
     for (const x of [0, 2, 3]) {
       mesh.position.x = x;
+      mesh.rotation.y = x*.25;
       presenter.discharges.update(0.01, presenter._dischargePoseResolver, presenter._a11y());
       const live = presenter.discharges.slots.filter(s => s.alive);
-      assert.deepEqual(live.map(s => [s.x, s.z]), [[4+x,-3],[4+x,3]]);
+      assert.equal(live.length,2);
+      for (const slot of live) {
+        const p = fires.find(p => p.hardpointIdx === slot.hardpoint);
+        const world = mesh.localToWorld(new THREE.Vector3(p.origin.x,0,p.origin.z));
+        assert.ok(Math.hypot(slot.x-world.x,slot.z-world.z)<.001, JSON.stringify({slot,world,p}));
+        assert.ok(Math.abs(slot.angle+mesh.rotation.y-p.dir)<.001);
+      }
     }
   } finally { presenter.dispose(); }
 });
@@ -117,43 +124,29 @@ test('live pulse fire skips the legacy SPR_FLASH muzzle path', () => {
   assert.equal(streaks.length, 0, 'pulse must not fall back to a trail-streak muzzle');
 });
 
-test('pulse hits submit one spark fan on hull and leave intact fields to the shield presenter', () => {
-  const system = Object.create(vfx);
-  system._scene = {};
-  system._burst = 1;
-  system._posFrom = (payload) => payload.pos;
-  system._ent = () => ({ shield: 0 });
-  system._flashLight = () => {};
-  const cones = [];
-  const sprites = [];
-  system._impactParticleCone = (...args) => cones.push(args);
-  system._spawnSprite = (...args) => sprites.push(args);
-  system._spawnProjectileTrailStreak = () => {};
-  const contacts = [];
-  system._weaponPresenter = {
-    handleHit(payload, shield) { contacts.push(shield); return true; },
-  };
-  system._onProjectileHit({
-    weaponId: 'wpn_pulse_laser_s',
-    pos: { x: 10, z: 20 },
-    approach: { x: 1, z: 0 },
-    normal: { x: -1, z: 0 },
-    targetId: 'tgt',
+test('shield-only damage leaves the hull quiet and exposed metal emits a fan', () => {
+  const {state, target, shots:[shot], fight} = fittedFire('wpn_pulse_laser_s');
+  const system = Object.assign(Object.create(vfx), {
+    state, _scene:{}, _burst:1, _ent:id => state.entities.get(id),
+    _isReduced:()=>false, _flashLight(){}, _spawnSprite(){}, _spawnProjectileTrailStreak(){},
   });
-  assert.equal(cones.length, 1, 'pulse hull sting keeps a bounded spark cone as secondary');
-  assert.equal(sprites.length, 0, 'pulse hull must not resolve plasma thermal-splash sprites');
-
-  cones.length = 0;
-  system._ent = () => ({ shield: 40 });
-  system._onProjectileHit({
-    weaponId: 'wpn_pulse_laser_s',
-    pos: { x: 10, z: 20 },
-    approach: { x: 1, z: 0 },
-    normal: { x: -1, z: 0 },
-    targetId: 'tgt',
-  });
-  assert.deepEqual(contacts, [false, true], 'both contacts reach the presenter with the right material');
-  assert.equal(cones.length, 0, 'an intact field has no exposed metal to throw hull sparks');
+  const fans = [];
+  system._impactParticleCone = (...args) => fans.push(args);
+  const hit = { ...shot.data, projectileId:shot.id, ownerId:shot.ownerId,
+    targetId:target.id, pos:target.pos, projectileVelocity:shot.vel, targetVelocity:target.vel,
+    normal:{x:-1,z:0} };
+  let shield = false;
+  for (let i=0; i<60; i++) {
+    const result = fight.onHit(hit);
+    assert.ok(result.ok, result.reason);
+    system._onProjectileHit({...hit, ...result});
+    if (result.hullDamage > 0 || result.armorDamage > 0) break;
+    assert.ok(result.shieldDamage > 0);
+    shield = true;
+    assert.equal(fans.length,0);
+  }
+  assert.ok(shield);
+  assert.equal(fans.length,1, JSON.stringify(system._weaponContact));
 });
 
 test('reduced destruction prunes cost without replacing or disabling phased identity', () => {
@@ -245,4 +238,172 @@ test('continuous beam muzzle ignition follows the pool start transition instead 
   system._onBeamStop(receipt);
   system._onFire(receipt);
   assert.equal(ignitions, 2, 'a genuine stop followed by a new start gets a new source ignition');
+});
+
+import { createGameState } from '../src/core/gameState.js';
+import { fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
+import { weapons } from '../src/systems/weapons.js';
+import { combat } from '../src/systems/combat.js';
+import { EmergentPayloadPresentation } from '../src/render/forceLanguage/emergentPayloadPresentation.js';
+import { WEAPONS } from '../src/data/weapons.js';
+
+function fittedFire(id, count = 1, x = 0) {
+  const state = createGameState(47), bus = createBus();
+  state.mode = 'flight';
+  const hull = WEAPONS.find(w => w.id === id).size === 'S' ? 'ship_wasp' : 'ship_hornet';
+  const spawnEntity = spec => {
+    const entity = { id: state.nextEntityId++, alive: true, flags: {}, vel:{x:0,z:0}, ...spec };
+    state.entities.set(entity.id, entity);
+    state.entityList.push(entity);
+    return entity;
+  };
+  const helpers = { spawnEntity, getEntity: id => state.entities.get(id),
+    despawnEntity: id => state.entities.delete(id), mulberry32: () => () => .5, hash32: () => 1 };
+  const player = spawnEntity(makeShipEntitySpec(hull, { isPlayer: true, pos: { x,z:0 }, rot:0,
+    fittings: fittingsFromDefaultModules(hull, Array(count).fill(id)) }));
+  const target = spawnEntity(makeShipEntitySpec('ship_wasp', {team:1,pos:{x:100,z:0},rot:Math.PI}));
+  state.playerId = player.id;
+  state.entityIndex = { ships:[player,target], weaponShips:[player] };
+  const guns = {...weapons}, fight = {...combat};
+  guns.init({state,bus,helpers});
+  fight.init({state,bus,helpers});
+  bus.emit('entity:spawned', {id:target.id,entity:target});
+  fight.kernel.prePhysics(1/60);
+  const fires = [];
+  bus.on('combat:fire', p => fires.push(structuredClone(p)));
+  assert.equal(player.data.weapons.filter(w => w.defId === id).length, count, id);
+  function fire(held = true) {
+    const missile = resolveWeaponRecipe(id).delivery === 'homing';
+    if (missile) Object.assign(player.data.combat, {lockTarget:target.id,lockProgress:1});
+    guns._serviceShip(player,held,true,1/60,state,player.rot,missile ? target : null);
+    state.tick++; state.simTime += 1/60;
+  }
+  fire();
+  const shots = state.entityList.filter(e => e.type === 'projectile');
+  return {state, player, target, fire, fires, shots, fight, bus, helpers};
+}
+
+test('fitted fire feeds the live signature for every firing delivery', () => {
+  for (const id of ['wpn_pulse_laser_s','wpn_beam_laser_m','wpn_vector_mine_m','wpn_missile_rack_m',
+    'wpn_flamethrower_s','wpn_plasma_cone_s','wpn_disc_launcher_m','wpn_debris_orbit_s',
+    'wpn_glaive_s','wpn_singularity_mortar_m','wpn_tumbler_m','wpn_conductive_primer','wpn_snarl_s','wpn_mass_driver','wpn_sticky_detonator']) {
+    const {state, fire, fires, shots} = fittedFire(id);
+    const recipe = resolveWeaponRecipe(id);
+    assert.equal(fires[0]?.weaponId,id,id);
+    const presenter = new WeaponVfxPresenter({scene:null,state,helpers:{}});
+    try {
+      const p = fires[0];
+      assert.ok(presenter.handleFire(p,p.origin,p.dir,null,false), id);
+      assert.equal(presenter.discharges.slots.find(s => s.alive).variant,recipe.variant);
+      if (recipe.delivery === 'beam') {
+        fire();
+        assert.ok(fires.length > 1 && fires[1].continuous);
+      } else if (recipe.delivery === 'deploy') assert.ok(p.deploy);
+      else if (recipe.primitive) {
+        const carrier = new EmergentPayloadPresentation(new THREE.Scene(),{toLocal:presenter.toLocalXZ});
+        try {
+          carrier.update(1/60,state);
+          assert.equal(carrier.meshes.get(recipe.primitive).count,1,id);
+        } finally { carrier.dispose(); }
+      }
+      else if (recipe.coneRange) assert.equal(shots.length,0);
+      else {
+        assert.ok(shots.length > 0,id);
+        if (id === 'wpn_plasma_cone_s') assert.equal(shots.length,5);
+        presenter._syncBolts(shots,1,null,1/60);
+        assert.equal(presenter.projectileSample.byId.get(shots[0].id).recipe.variant,recipe.variant);
+        presenter._syncBolts([],1,null,1/60);
+        presenter.ribbons.update(.5,null);
+        assert.equal(presenter.ribbons.live,0);
+      }
+    } finally { presenter.dispose(); }
+  }
+});
+
+test('a refired projectile id detaches the old wake even before the next despawn frame', () => {
+  const first = fittedFire('wpn_pulse_laser_s');
+  const next = fittedFire('wpn_pulse_laser_s',1,120);
+  const presenter = new WeaponVfxPresenter({state:first.state});
+  try {
+    const id = first.shots[0].id;
+    assert.equal(next.shots[0].id,id);
+    presenter._syncBolts(first.shots,1,null,1/60);
+    const pool = presenter.ribbons, old = pool.byEntity.get(id);
+    presenter._syncBolts(next.shots,1,null,1/60);
+    const current = pool.byEntity.get(id);
+    assert.notEqual(current,old);
+    assert.ok(pool.lingerAge[old] > 0);
+    assert.equal(pool.histLen[current],1);
+    assert.ok(Math.abs(pool.hist[current*pool.segments*3]-next.shots[0].pos.x)<.001);
+  } finally { presenter.dispose(); }
+});
+
+import { audio } from '../src/audio/audioSystem.js';
+
+test('paired discharges share a decay, preserve attacks and cap slower tails at three', () => {
+  const {state, fires} = fittedFire('wpn_pulse_laser_s',2);
+  const voices = [], released = [];
+  const mixer = Object.assign(Object.create(audio), {
+    state, rt:{voices,ctx:{currentTime:1}},
+    play(recipeId) { const voice = {recipeId}; voices.push(voice); return voice; },
+    _maybeChargeWhine(){},
+    _fadeOutVoice(v,when){released.push([v,when]);},
+  });
+  for (const p of fires) mixer._onFire(p);
+  const firstPair = voices[0];
+  for (const p of fires) mixer._onFire(p);
+  assert.equal(released[1][0],firstPair);
+  const oldest = voices[0];
+  assert.equal(voices.length,1);
+  assert.equal(released.length,3);
+  assert.ok(released.every(([,when]) => when > 1));
+  for (let i=0; i<3; i++) {
+    mixer.rt.ctx.currentTime += .08;
+    mixer._onFire(fires[0]);
+  }
+  assert.equal(voices.length,3);
+  assert.equal(released[3][0],oldest);
+});
+
+test('equipped cooker, prism and viscosity field use the sustained ray or placed body', () => {
+  const cooker = fittedFire('wpn_thermal_cooker');
+  assert.equal(cooker.state.emergent.ray.weaponId,'wpn_thermal_cooker');
+  cooker.fire(false);
+  assert.equal(cooker.state.emergent.ray,null);
+  for (const [id, key] of [['tool_hardlight_prism','prisms'], ['tool_viscosity_field','fields']]) {
+    const {state, shots, fires} = fittedFire(id);
+    assert.equal(state.emergent[key].length,1);
+    assert.equal(fires[0].weaponId,id);
+    assert.equal(shots.length,0);
+  }
+});
+
+test('a fitted beam firing away from a live target reaches its endpoint without hit feedback', () => {
+  const {state, target, fight, bus, fires} = fittedFire('wpn_beam_laser_m',1,200);
+  const beam = state.combat.beams[0];
+  assert.ok(beam.from.x > target.pos.x && beam.to.x > beam.from.x);
+  const damage = [];
+  bus.on('combat:damage', p => damage.push(p.targetId));
+  fight._applyBeamDamage(state);
+  assert.deepEqual(damage,[]);
+  assert.equal(beam.contactId,undefined);
+  assert.equal(beam.to.x,fires[0].to.x);
+});
+
+test('five fitted plasma pellets share one victim sound for 50 ms', () => {
+  const {state, shots, target, fight, bus} = fittedFire('wpn_plasma_cone_s');
+  let now = 100;
+  const heard = [];
+  const mixer = Object.assign(Object.create(audio), {
+    state, rt:{}, _wallClockMs:()=>now, play(id){heard.push(id);},
+  });
+  bus.on('combat:damage', p => mixer._onDamage(p));
+  for (const shot of shots) {
+    assert.ok(fight.onHit({...shot.data,ownerId:shot.ownerId,targetId:target.id,pos:target.pos}).ok);
+    now += 12;
+  }
+  assert.equal(heard.length,1);
+  const shot = shots[0];
+  assert.ok(fight.onHit({...shot.data,ownerId:shot.ownerId,targetId:target.id,pos:target.pos}).ok);
+  assert.equal(heard.length,2);
 });

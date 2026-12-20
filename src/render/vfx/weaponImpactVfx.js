@@ -60,12 +60,12 @@ export function createWeaponImpactVfxMethods({
     const scatter = owner && owner.presentation && owner.presentation.tumble
       ? Math.max(0, owner.presentation.tumble.muzzleScatter || 0)
       : 0;
-    if (scatter > 0.05) {
+    const recipe = resolveWeaponRecipe(p.weaponId, p);
+    if (!recipe.coneRange && scatter > 0.05) {
       base += (Math.random() - 0.5) * scatter * 1.1;
     }
     const profile = this._muzzleProfile(p, owner);
-    // The kit adds each gun family's own muzzle grammar (hose fizz vs thump blast), vfx/kit/powerFx.js.
-    if (p.continuous !== true) this._ensurePowerFx()?.gunMuzzle(gunFamilyOf(p.weaponId), origin.x, origin.z, base, p.ownerId === (this.state && this.state.playerId));
+    if (recipe.delivery === 'contact') return;
     if (p.continuous === true && p.to && this._combatBeams) {
       if (ownsBeam) this._combatBeams.applyCombatFrame(committedBeams, this._t, this._packetBeamProfile);
       if (!ownsBeam || p.presentationCommitted === true) {
@@ -74,29 +74,26 @@ export function createWeaponImpactVfxMethods({
         if (accepted && p.weaponId === 'wpn_incinerator_m') this._seatCut(p);
         if (!(ownsBeam && p.phase === 'begin')
             && (!accepted || this._combatBeams.startCount === startsBefore)) return;
-        if (p.weaponId === 'wpn_incinerator_m') {
-          this._spawnMuzzleBeam(origin, base, profile, this._burst || 1);
-          return;
-        }
       } else if (p.phase !== 'begin') return;
     }
     const burst = this._burst || 1;
-    if (this._weaponPresenter && recipeUsesSweptMuzzle(resolveWeaponRecipe(p && p.weaponId, p))) {
+    if (this._weaponPresenter && recipeUsesSweptMuzzle(recipe)) {
       // Casings are owned by the presenter's fragment ejection for a recipe that declares them;
       // the legacy particle-pool loop here double-ejected every kinetic shot.
       // The presenter seats the flash on the hull's SOCKET_Weapon_Front pose, but the sim spawns
       // each round from its own mount socket (modelTruthShotOrigin by slotIndex). When the two
       // disagree, the flash must follow the round: seat it on the payload origin instead.
-      let useLiveSocket = p.ownerGeneration == null || (owner && this.state.render?.meshes?.get(p.ownerId)
+      let useLiveSocket = p.ownerGeneration == null || (!!owner && this.state.render?.meshes?.get(p.ownerId)
         ?.userData?.presentationOccupantGeneration === p.ownerGeneration);
       if (useLiveSocket && origin && p.ownerId != null && this.helpers?.socketWorldPos) {
         const sock = this.helpers.socketWorldPos(p.ownerId, 'SOCKET_Weapon_Front');
         if (sock && Math.hypot(sock.x - origin.x, sock.z - origin.z) > 1.0) useLiveSocket = false;
       }
-      this._weaponPresenter.handleFire(p, origin, base, profile, useLiveSocket);
+      this._weaponPresenter.handleFire(p, origin, base, profile, useLiveSocket, recipe);
       this._emitBallisticMuzzleExhaust(origin, base, profile, burst);
       return;
     }
+    if (p.continuous !== true) this._ensurePowerFx()?.gunMuzzle(gunFamilyOf(p.weaponId), origin.x, origin.z, base, p.ownerId === this.state?.playerId);
     switch (profile.lane) {
       case 'beam': this._spawnMuzzleBeam(origin, base, profile, burst); break;
       case 'energy': this._spawnMuzzleEnergy(origin, base, profile, burst); break;

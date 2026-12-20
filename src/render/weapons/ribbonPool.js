@@ -119,7 +119,8 @@ const RIBBON_FRAG = /* glsl */`
     }
     // Reduced flash removes modulation, not the moving material's footprint or body.
     body = mix(0.68, body, uModulation);
-    float a = body * depth * vAlpha;
+    float coverage = smoothstep(0.0, max(.01, fwidth(facing)), facing);
+    float a = body * depth * vAlpha * mix(.45,1.0,coverage);
     if (a <= 0.003) discard;
     bool special = id > 0.5 && id < 3.5;
     // Premultiplied transmission retains darker channels when front/back surfaces overlap.
@@ -201,6 +202,9 @@ export class WeaponRibbonPool {
     this.mesh.renderOrder = 20;
     this.mesh.name = 'SF_WeaponRibbons';
     this.hist = new Float32Array(this.capacity * this.segments * 3);
+    this.sampleAge = new Float32Array(this.capacity * this.segments);
+    this.residual = new Float32Array(this.capacity);
+    this.dirty = new Uint8Array(this.capacity);
     this.histLen = new Int32Array(this.capacity);
     this.width = new Float32Array(this.capacity);
     this.linger = new Float32Array(this.capacity);
@@ -303,24 +307,47 @@ export class WeaponRibbonPool {
       this.hist[hb + s * 3 + 2] = z;
     }
     this.histLen[slot] = 1;
+    this.residual[slot] = 0;
+    this.dirty[slot] = 1;
+    this.sampleAge.fill(0, slot * this.segments, (slot + 1) * this.segments);
     return slot;
   }
 
   pushHead(entityId, x, y, z) {
     const slot = this.byEntity.get(entityId);
     if (slot == null || !this.alive[slot]) return;
-    this.lingerAge[slot] = 0;
-    const seg = this.segments;
-    const hb = slot * seg * 3;
-    for (let s = seg - 1; s > 0; s--) {
-      this.hist[hb + s * 3] = this.hist[hb + (s - 1) * 3];
-      this.hist[hb + s * 3 + 1] = this.hist[hb + (s - 1) * 3 + 1];
-      this.hist[hb + s * 3 + 2] = this.hist[hb + (s - 1) * 3 + 2];
+    if (this.lingerAge[slot] > 0) return;
+    const seg = this.segments, base = slot * seg, hb = base * 3;
+    const h = this.hist, ages = this.sampleAge;
+    const dx = x - h[hb], dy = y - h[hb+1], dz = z - h[hb+2];
+    const distance = Math.hypot(dx, dy, dz);
+    if (distance < 1e-4) return;
+    if (this.histLen[slot] === 1) {
+      h[hb+3] = h[hb]; h[hb+4] = h[hb+1]; h[hb+5] = h[hb+2];
+      ages[base+1] = this.age[slot];
     }
-    this.hist[hb] = x;
-    this.hist[hb + 1] = y;
-    this.hist[hb + 2] = z;
-    if (this.histLen[slot] < seg) this.histLen[slot]++;
+    // Index zero follows the displayed head. The remaining knots stay on a
+    // distance grid, including the launch point until it leaves the tail.
+    const step = WAKE_VISIBLE_ARC_WU / (seg - 1);
+    const span = this.residual[slot] + distance;
+    const count = Math.min(seg - 1, Math.floor(span / step));
+    const rest = span % step;
+    const len = Math.min(seg, Math.max(2, this.histLen[slot]) + count);
+    if (count) {
+      h.copyWithin(hb + 3 * (count + 1), hb + 3, hb + 3 * (len - count));
+      ages.copyWithin(base + count + 1, base + 1, base + len - count);
+      for (let j = 1; j <= count; j++) {
+        const back = (rest + (j - 1) * step) / distance;
+        const p = hb + j * 3;
+        h[p] = x - dx * back; h[p+1] = y - dy * back; h[p+2] = z - dz * back;
+        ages[base+j] = this.age[slot] + (ages[base] - this.age[slot]) * back;
+      }
+    }
+    h[hb] = x; h[hb+1] = y; h[hb+2] = z;
+    ages[base] = this.age[slot];
+    this.histLen[slot] = len;
+    this.residual[slot] = rest;
+    this.dirty[slot] = 1;
   }
 
   release(entityId) {
@@ -354,7 +381,15 @@ export class WeaponRibbonPool {
     }
     for (let i = 0; i < this.capacity; i++) {
       if (!this.alive[i]) continue;
-      if (!reducedMotion) this.age[i] += elapsed;
+      if (elapsed && !this.lingerAge[i] && this.histLen[i] > 1) {
+        this.age[i] += elapsed;
+        this.dirty[i] = 1;
+        const base = i * this.segments;
+        while (this.histLen[i] > 1 && this.age[i] - this.sampleAge[base + this.histLen[i] - 1] > Math.max(.12, this.linger[i])) {
+          this.histLen[i]--;
+        }
+        if (this.histLen[i] === 1) this.residual[i] = 0;
+      }
       if (this.lingerAge[i] > 0) {
         this.lingerAge[i] += dt;
         if (this.lingerAge[i] >= this.linger[i]) {
@@ -365,7 +400,7 @@ export class WeaponRibbonPool {
         }
       }
     }
-    this._writeVertices(cameraPos);
+    this._writeVertices(cameraPos, reducedMotion);
   }
 
   _markSlot(slot) {
@@ -373,7 +408,7 @@ export class WeaponRibbonPool {
     if (slot > this._spanMax) this._spanMax = slot;
   }
 
-  _writeVertices(cameraPos) {
+  _writeVertices(cameraPos, reducedMotion) {
     const seg = this.segments;
     const pos = this.position;
     const col = this.color;
@@ -394,6 +429,12 @@ export class WeaponRibbonPool {
     const budgetActive = this._budgetActive === true;
     const maxDrawn = budgetActive ? VFX_BUDGET.ribbonMaxDrawn : this.capacity;
     const visibleArcLimit = budgetActive ? VFX_BUDGET.ribbonVisibleArcWu : WAKE_VISIBLE_ARC_WU;
+    const changed = camX !== this._cx || camY !== this._cy || camZ !== this._cz
+      || this._lastHeight !== this._viewportHeight || this._lastFov !== this._fovDeg
+      || this._lastBudget !== budgetActive || this._lastReduced !== reducedMotion;
+    this._cx = camX; this._cy = camY; this._cz = camZ;
+    this._lastHeight = this._viewportHeight; this._lastFov = this._fovDeg;
+    this._lastBudget = budgetActive; this._lastReduced = reducedMotion;
     let live = 0;
     for (let i = 0; i < this.capacity; i++) {
       if (!this.alive[i]) { this.drawSlots[i] = -1; continue; }
@@ -401,6 +442,8 @@ export class WeaponRibbonPool {
       // History slots stay stable for entity lookup; only GPU vertices pack into a live prefix.
       // A lone late-ring wake must not submit the geometry of 255 empty neighbours.
       const drawSlot = live++;
+      if (!changed && !this.dirty[i] && !this.lingerAge[i] && this.drawSlots[i] === drawSlot) continue;
+      this.dirty[i] = 0;
       this.drawSlots[i] = drawSlot;
       const vb = drawSlot * seg * SECTION;
       this._markSlot(drawSlot);
@@ -422,20 +465,20 @@ export class WeaponRibbonPool {
         : profileId === RIBBON_PROFILE.FORK ? 3.2 : profileId === RIBBON_PROFILE.SHEET ? 2.4 : 1;
       const volumeWidth = width * volumeGain;
       const depthRatio = profileId === RIBBON_PROFILE.SHEET ? 0.32 : 0.7;
-      const age = this.age[i];
+      const age = reducedMotion ? 0 : this.age[i];
       const phase = this.phase[i];
       const transportAge = age * 5.0;
       const hb = i * seg * 3;
       const i3 = i * 3;
       const hr = this.colHead[i3]; const hg = this.colHead[i3 + 1]; const hbCol = this.colHead[i3 + 2];
       const tr = this.colTail[i3]; const tg = this.colTail[i3 + 1]; const tb = this.colTail[i3 + 2];
-      const usable = Math.max(2, this.histLen[i]);
+      const usable = this.histLen[i];
       let arc = 0;
       let lastX = this.hist[hb];
       let lastY = this.hist[hb + 1];
       let lastZ = this.hist[hb + 2];
       for (let s = 0; s < seg; s++) {
-        if (budgetActive && (s >= usable || arc > visibleArcLimit)) {
+        if (s >= usable || arc > visibleArcLimit) {
           // Collapse the remaining unused/beyond-arc tail in place without per-segment trig/hypot.
           const tailStart = vb + s * SECTION;
           const tailEnd = vb + seg * SECTION;
@@ -450,9 +493,10 @@ export class WeaponRibbonPool {
         const px = this.hist[p]; const py = this.hist[p + 1]; const pz = this.hist[p + 2];
         arc += Math.hypot(px - lastX, py - lastY, pz - lastZ);
         lastX = px; lastY = py; lastZ = pz;
-        const q = hb + (s < seg - 1 ? (s + 1) * 3 : (s - 1) * 3);
-        let tx = this.hist[q] - px; let ty = this.hist[q + 1] - py; let tz = this.hist[q + 2] - pz;
-        if (s === seg - 1) { tx = -tx; ty = -ty; tz = -tz; }
+        // Bisect adjacent segments without a miter extension at sharp turns.
+        const q = hb + Math.min(usable - 1, s + 1) * 3;
+        const prior = hb + Math.max(0, s - 1) * 3;
+        let tx = this.hist[q] - this.hist[prior], ty = this.hist[q+1] - this.hist[prior+1], tz = this.hist[q+2] - this.hist[prior+2];
         const tm = Math.hypot(tx, ty, tz) || 1;
         tx /= tm; ty /= tm; tz /= tm;
         const ex = camX - px; const ey = camY - py; const ez = camZ - pz;
@@ -469,9 +513,11 @@ export class WeaponRibbonPool {
         const nm = Math.hypot(nx, ny, nz) || 1;
         nx /= nm; ny /= nm; nz /= nm;
 
-        const u = s / (seg - 1);
+        const u = usable === 1 ? 1 : Math.min(1, arc / visibleArcLimit);
         const hidden = s >= usable || arc > visibleArcLimit;
-        const taper = hidden ? 0 : (1 - u) * (1 - u * 0.35);
+        const lifetime = Math.max(.12, this.linger[i]);
+        const remaining = 1 - (this.age[i] - this.sampleAge[i * seg + s]) / lifetime;
+        const taper = hidden ? 0 : (1 - u) * (1 - u * 0.35) * Math.min(1, Math.max(0, remaining * 4));
         const floorW = floorPixels * (2 * Math.max(0.01, dist) * floorTan);
         // Special energy has a body; ballistic and starter wakes keep their terse silhouettes.
         const hw = 0.5 * Math.max(volumeWidth, floorW / depthRatio) * taper;

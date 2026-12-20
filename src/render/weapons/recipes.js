@@ -1,5 +1,6 @@
+import { SHIPPED_WEAPONS } from '../../data/weapons.js';
 import { PROJECTILE_TRAIL_VARIANTS } from '../vfxProfiles.js';
-import { weaponDrawKey, PLAIN_BOLT_KEY, weaponFlightMode, WEAPON_DRAW_VARIANTS } from '../../data/vfxProfiles.js';
+import { WEAPON_IDENTITIES, weaponDrawKey, PLAIN_BOLT_KEY, weaponFlightMode, WEAPON_DRAW_VARIANTS } from '../../data/vfxProfiles.js';
 export { FLIGHT_MODE, projectileSkipsVisualFactoryMesh, weaponDrawKey } from '../../data/vfxProfiles.js';
 import { boltHueForWeapon, boltWeaponHueFamily } from './boltHue.js';
 
@@ -50,6 +51,7 @@ export const BOLT_VARIANT = Object.freeze({
   SIEGE: 7,
   MOTOR: 8,
   HEAVY_MOTOR: 9,
+  DISC: 10, GLAIVE: 11, TUMBLER: 12, CHARGE: 13, MORTAR: 14,
 });
 
 export const WEAPON_SOCKET_NAME = 'SOCKET_Weapon_Front';
@@ -477,10 +479,10 @@ const MINE = weaponRecipe({
   family: 'mine',
   variant: 'vector-mine',
   muzzle: Object.freeze({
-    surface: false,
-    life: 0,
-    width: 0,
-    height: 0,
+    surface: true,
+    life: .16,
+    width: 1.6,
+    height: 1.2,
     bore: false,
     boreLife: 0,
     haze: 0,
@@ -570,7 +572,7 @@ const WELL_COLLAR = weaponRecipe({
   family: 'well',
   variant: 'well-collar',
   muzzle: Object.freeze({
-    surface: false, life: 0.4, width: 0.4, height: 0.2, bore: false, boreLife: 0,
+    surface: true, life: 0.4, width: 0.4, height: 0.2, bore: false, boreLife: 0,
     haze: 0, lightPeak: 0.6, lightDistance: 8,
     coreColor: '#9ecbff', accentColor: '#3a4d88', lightColor: '#c6dcff',
   }),
@@ -609,7 +611,7 @@ const STICKY_CHARGE = weaponRecipe({
     coreColor: '#ffcf70', accentColor: '#a85a18', lightColor: '#ffe0a0',
   }),
   flight: {
-    boltVariant: BOLT_VARIANT.MOTOR,
+    boltVariant: BOLT_VARIANT.CHARGE,
     dashLength: 5.35, width: 2.05, intensity: 1.7, pixelFloor: 10,
     ribbonProfile: RIBBON_PROFILE.SHEET,
   },
@@ -677,7 +679,7 @@ const RICOCHET_DISC = weaponRecipe({
     coreColor: '#e4f4ff', accentColor: '#76b8d8', lightColor: '#b8e4ff',
   }),
   flight: {
-    boltVariant: BOLT_VARIANT.KINETIC,
+    boltVariant: BOLT_VARIANT.DISC,
     dashLength: 5.9, width: 2.2, intensity: 2.1, pixelFloor: 12,
     ribbonProfile: RIBBON_PROFILE.FILAMENT,
   },
@@ -694,7 +696,7 @@ const RETURN_GLAIVE = weaponRecipe({
     coreColor: '#e8fbff', accentColor: '#5ad2ff', lightColor: '#9ee8ff',
   }),
   flight: {
-    boltVariant: BOLT_VARIANT.PULSE,
+    boltVariant: BOLT_VARIANT.GLAIVE,
     dashLength: 7.4, width: 2.8, intensity: 2.3, pixelFloor: 13,
     ribbonProfile: RIBBON_PROFILE.FILAMENT,
   },
@@ -711,7 +713,7 @@ const SINGULARITY_MORTAR = weaponRecipe({
     coreColor: '#f0d8ff', accentColor: '#8d56ff', lightColor: '#c496ff',
   }),
   flight: {
-    boltVariant: BOLT_VARIANT.MOTOR,
+    boltVariant: BOLT_VARIANT.MORTAR,
     dashLength: 6.4, width: 2.4, intensity: 2.0, pixelFloor: 13,
     ribbonProfile: RIBBON_PROFILE.BRAID,
   },
@@ -779,7 +781,7 @@ const TUMBLER_BOLT = weaponRecipe({
     coreColor: '#e4ccff', accentColor: '#9b5cff', lightColor: '#c498ff',
   }),
   flight: {
-    boltVariant: BOLT_VARIANT.EMP,
+    boltVariant: BOLT_VARIANT.TUMBLER,
     dashLength: 7.4, width: 2.55, intensity: 1.9, pixelFloor: 14,
     ribbonProfile: RIBBON_PROFILE.FORK,
   },
@@ -876,8 +878,26 @@ const plainBolt = Object.freeze({ ...fallback, trail: null, flight: Object.freez
   ...fallback.flight, ribbon: false, ribbonWidth: 0, ribbonLinger: 0,
 }) });
 
+// Delivery belongs to the fitted identity. Several different attacks share a wire picture.
+const equipped = new Map();
+for (const def of SHIPPED_WEAPONS) {
+  const identity = WEAPON_IDENTITIES[def.id];
+  const key = weaponDrawKey(identity.id);
+  const recipe = weaponDrawRecipe(key);
+  const contact = identity.delivery === 'contact';
+  equipped.set(identity.id, Object.freeze({
+    primitive: def.emergentPrimitive ?? null,
+    coneRange: def.coneHalfAngleDeg ? def.range : 0,
+    halfAngle: (def.coneHalfAngleDeg || 0) * Math.PI / 180,
+    ...recipe, delivery: identity.delivery, drawKey: key,
+    muzzle: contact ? Object.freeze({ ...recipe.muzzle, surface: false }) : recipe.muzzle,
+    flight: contact ? Object.freeze({ ...recipe.flight, mode: 'none', ribbon: false }) : recipe.flight,
+  }));
+}
+
 export function resolveWeaponRecipe(weaponId, weaponData = null) {
-  return weaponDrawRecipe(weaponDrawKey(weaponId || weaponData?.weaponId, weaponData));
+  const id = weaponId || weaponData?.weaponId;
+  return equipped.get(id) ?? weaponDrawRecipe(weaponDrawKey(id, weaponData));
 }
 
 export function weaponDrawRecipe(key) {

@@ -101,7 +101,7 @@ export class WeaponDischargePool {
     this.activeCount=0;
     this.slots=Array.from({length:capacity},()=>({
       alive:false,role:SURFACE_ROLE.SOURCE,kind:IMPACT_KIND.HULL,
-      age:0,life:0,x:0,y:0,z:0,angle:0,pitch:0,width:0,length:0,opacity:1,
+      age:0,life:0,x:0,y:0,z:0,angle:0,pitch:0,width:0,length:0,halfAngle:0,opacity:1,
       source:null,variant:null,ownerId:null,ownerGeneration:null,targetId:null,attached:false,slant:0,
       approachX:NaN,approachZ:NaN,
       tr:1,tg:1,tb:1,priority:0,seed:0,beat:0,cadence:Infinity,pxw:0,
@@ -116,7 +116,7 @@ export class WeaponDischargePool {
     this.impactTint=new THREE.Color();
     this.style=0;
   }
-  spawn(recipe,pose,ownerId,flash,priority=0.45,ownerGeneration=null,hardpoint=null,useLiveSocket=true,mount=null){
+  spawn(recipe,pose,ownerId,flash,priority=0.45,ownerGeneration=null,hardpoint=null,useLiveSocket=true,mount=null,coneRange=recipe.coneRange){
     if(this.disposed)return false;
     const signature=weaponSignature(recipe?.variant);
     // An unregistered variant still gets a designed source beat; the migrated route has no
@@ -148,6 +148,8 @@ export class WeaponDischargePool {
     slot.pitch=Math.atan2(pose.ay||0,Math.hypot(pose.ax,pose.az));
     const sp=Number.isFinite(flash.pxw)&&flash.pxw>0?flash.pxw:0;
     slot.width=Math.max(.55,flash.size0,sp*SOURCE_MIN_WIDTH_PX);slot.length=Math.max(2.8,flash.size1*2.1,sp*SOURCE_MIN_LENGTH_PX);
+    slot.halfAngle=recipe.halfAngle||0;
+    if(coneRange)slot.length=coneRange;
     const rapid=coalesced?Math.max(0,1-slot.cadence/Math.max(.001,slot.life*.9)):0;
     slot.opacity=Math.min(1,flash.opacity0/1.35)*(1-.22*rapid);
     slot.source=source;slot.variant=recipe.variant;
@@ -246,8 +248,17 @@ export class WeaponDischargePool {
     this.style=3;this.color=BRASS;this.heat=SOURCE_HEAT*s.heatScale;
     const t=Math.min(1,s.age/Math.max(.001,s.life));
     const hand=(s.beat&1)?-1:1;
-    if(s.source==='machined-burst'){
-      const spread=s.variant==='flak'?.27:.12;
+    if(s.variant==='flame-fan' && s.halfAngle){
+      this.color=THERMAL;
+      const reach=s.length, half=s.halfAngle;
+      for(let j=-3;j<=3;j++){
+        const a=half*j/3;
+        const split=reach*(.60+.11*salt(s.seed,j+4));
+        this._strip(s,a,0,0,split,Math.max(w,split*.18));
+        this._strip(s,a,0,split*.96,reach*(.8+.2*salt(s.seed,j+9)),w*(1.5+t));
+      }
+    }else if(s.source==='machined-burst'){
+      const spread=(s.variant==='flak'?.27:.12)*(.55+Math.min(1,t*4));
       const stroke=Math.max(0,1-t/.55);
       const kick=-w*.34*stroke*stroke;
       this._strip(s,-spread*hand,0,.1,length*.86,w*.21,1,0,0,0,-1,kick);
@@ -262,7 +273,10 @@ export class WeaponDischargePool {
       this.style=3;
     }else if(s.source==='rail-shear'){
       this.color=PALE;
+      const open=.025+.08*Math.min(1,t*5);
       this._strip(s,0,0,0,length*1.8,w*.15);
+      this._strip(s,-open,0,0,length*.7,w*.09);
+      this._strip(s,open,0,0,length*.7,w*.09);
       // The armature leaves one rail hotter than the other, and it swaps every shot.
       this._strip(s,0,0,.1,length*(hand>0?.84:.5),w*.08,1,w*.29);
       this._strip(s,0,0,.1,length*(hand>0?.5:.84),w*.08,1,-w*.29);
@@ -416,6 +430,12 @@ export class WeaponDischargePool {
       this.color=PALE;
       this._strip(s,Math.PI*.5,0,-w*.30,w*.30,w*.19,1,0,0,0,-1,reach*.48);
       this._strip(s,0,0,reach*.48,length,w*.10);
+    }else if(s.source==='twin-nose-locked'){
+      // One receipt per thermal aperture. The persistent beam owns the cut.
+      this.style=4;this.color=THERMAL;
+      this._strip(s,0,0,0,length*.72,w*.32);
+      this.color=PALE;
+      this._strip(s,Math.PI*.5,0,-w*.42,w*.42,w*.13);
     }else if(s.source==='thermal-seam'){
       this.style=0;this.color=THERMAL;
       const carry=length*.31*t;

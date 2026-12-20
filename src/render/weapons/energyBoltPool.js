@@ -140,7 +140,27 @@ const VERTEX_SHADER = /* glsl */`
     float bow = sin(t * 3.14159265);
     float evolution = uBoltTime * (0.88 + fract(aBoltVariation.y) * 0.24) + aBoltVariation.x;
     vec3 shaped = position;
-    if (aBoltSize.w < 0.5) {
+    if (aBoltSize.w > 9.5) {
+      // Rigid bodies ride the head. Keep the swept distance in the ribbon,
+      // never stretch a blade or payload into a motor at low frame rates.
+      float bank = aBoltTopology.y;
+      float spin = evolution * 5.0 + bank * 2.094395;
+      if (aBoltSize.w < 11.5) {
+        bool glaive = aBoltSize.w > 10.5;
+        float theta = spin + t * (glaive ? 1.65 : 2.12);
+        float radius = (glaive ? .24 + .32*t : .42) + side * .12;
+        shaped = vec3(cos(theta)*radius, sin(theta)*radius, .09*bow);
+      } else {
+        float roll = side * 3.141593;
+        float radius = aBoltSize.w < 12.5 ? .32 + .1*step(.5,t)
+          : aBoltSize.w < 13.5 ? .40 : .48*bow;
+        shaped = vec3((t-.5)*.85, cos(roll)*radius, sin(roll)*radius);
+        if (aBoltSize.w < 12.5) shaped.xy = mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*shaped.xy;
+        else if (bank > .5) { vBoltWorld=vec3(0.0); gl_Position=vec4(2.0,2.0,2.0,1.0); return; }
+      }
+      dash = width;
+      mid = curr - axis * (.56 * width);
+    } else if (aBoltSize.w < 0.5) {
       shaped.x += (1.0 - side * side) * bow * 0.19;
       shaped.yz *= 1.05 + smoothstep(0.35, 0.80, t) * 0.72;
     } else if (aBoltSize.w < 1.5) {
@@ -160,7 +180,7 @@ const VERTEX_SHADER = /* glsl */`
     } else if (aBoltSize.w >= 1.5 && aBoltSize.w < 2.5) {
       // Kinetic sabot: a machined dart, not a recoloured pulse. Needle nose, a hard flared
       // base where the driving band bit, and a rifling twist carried in the velocity frame.
-      shaped.yz *= 0.45 + 0.70 * pow(1.0 - t, 1.9);
+      shaped.yz *= .16 + .88 * smoothstep(.0,.78,t);
       float spin = (t - 0.5) * 0.62;
       float cs = cos(spin);
       float sn = sin(spin);
@@ -169,7 +189,7 @@ const VERTEX_SHADER = /* glsl */`
     } else if (aBoltSize.w >= 2.5 && aBoltSize.w < 3.5) {
       // Rail carries a continuous penetrator with a broad driving heel. No detached
       // white collar or periodic bands: a hot leading edge leaves a cold solid shaft.
-      shaped.yz *= 0.44 + 0.82 * pow(1.0 - t, 2.4);
+      shaped.yz *= .12 + .84 * sqrt(t);
       shaped.x += side * side * (1.0-t) * .04;
     } else if (aBoltSize.w >= 3.5 && aBoltSize.w < 4.5) {
       // Induction is an opposed fork, not a thermal helix. Two thick channels
@@ -222,6 +242,7 @@ const VERTEX_SHADER = /* glsl */`
       shaped.y += 0.17 * sin(t * 6.28318 + side);
       shaped.z += 0.14 * cos(t * 6.28318);
     }
+    shaped.x = clamp(shaped.x, -.5, .5);
     vec3 world = mid
       + axis * shaped.x * dash
       + (r1 * shaped.y + r2 * shaped.z) * width;
@@ -272,6 +293,12 @@ const FRAGMENT_SHADER = /* glsl */`
     bool induction=vVariant>3.5&&vVariant<4.5;
     bool pressure=vVariant>4.5&&vVariant<5.5;
     bool siege=vVariant>6.5&&vVariant<7.5;
+    if (vVariant > 9.5) {
+      float bevel = smoothstep(.62,.94,abs(vUv.y*2.0-1.0));
+      float seam = 1.0-smoothstep(.025,.085,abs(vAlong-.72));
+      gl_FragColor=vec4(mix(vSheath*.28,vColor, max(bevel,seam)*.94)*vIntensity,.96);
+      return;
+    }
     bool motor=vVariant>7.5;
     if(thermal||induction||pressure||siege||motor){
       float t=vUv.x,v=vUv.y*2.0-1.0;
@@ -295,7 +322,11 @@ const FRAGMENT_SHADER = /* glsl */`
       float hot=broad*(.20+.80*convection)+fold*(.45+1.2*secondary);
       float alpha=(.11+.39*patches+.18*fold)*(1.0-.72*channel);
       float edge=1.0-smoothstep(.88,1.0,abs(v));
-      if(induction){
+      if(thermal){
+        float core = boltStrand(curl,.26) * smoothstep(.18,.78,t);
+        hot += 1.45*core; alpha = max(alpha,.92*core);
+        channel *= .25;
+      }else if(induction){
         // The branch is substantial, but charge travels in discrete attached fronts.
         float conductor=.5+.5*boltWave(v*6.2831853+t*5.0);
         hot=(.35+.75*conductor)*(.4+.6*pow(convection,3.0));

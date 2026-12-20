@@ -5091,6 +5091,7 @@ export const audio = {
     voice.mixFamily = mixFamily;
     voice.mixRank = mixRank;
     voice.dist = heardDist;
+    voice.gunFamily = null;
     voice.primary = !!opts.primary;
     voice.critical = !!opts.critical;
     voice.warning = !!opts.warning;
@@ -5613,14 +5614,40 @@ export const audio = {
       }
       return;
     }
-    this.play(signature.recipeId, {
+    const playerGun = p.ownerId != null && p.ownerId === this.state.playerId;
+    const family = playerGun && (weaponIdentity(p.weaponId)?.picture.family || signature.recipeId);
+    const voice = this.play(signature.recipeId, {
       position: cueOrigin,
       gain: signature.gain,
       rate: Number.isFinite(signature.rate) ? signature.rate * forgedRate : forgedRate,
       detune: signature.detune,
       entity: owner,
-      primary: p.ownerId != null && p.ownerId === this.state.playerId,
+      primary: playerGun,
     });
+    if (playerGun && voice && this.rt.voices) {
+      // Keep the attack of each accepted discharge. Crossfade the oldest
+      // decay into the new voice through the mixer's existing release lane.
+      voice.gunFamily = family;
+      voice.gunAttackUntil = (this.rt.ctx?.currentTime ?? 0) + .025;
+      const bank = this.rt.gunTails ||= new Map();
+      let tails = bank.get(family);
+      if (!tails) bank.set(family, tails = []);
+      const prior = tails[tails.length - 1];
+      // Within a burst, every gun speaks its attack. Let only the newest
+      // voice carry the family's decay past the next attack.
+      const rapidIndex = prior && voice.gunAttackUntil - prior.gunAttackUntil < .05
+        && prior.gunFamily === family ? this.rt.voices.indexOf(prior) : -1;
+      if (rapidIndex >= 0) {
+        tails.pop();
+        this._dropVoiceAt(rapidIndex, Math.max(prior.gunAttackUntil, this.rt.ctx?.currentTime ?? 0));
+      }
+      if (tails.length === 3) {
+        const old = tails.shift();
+        const index = this.rt.voices.indexOf(old);
+        if (index >= 0 && old.gunFamily === family) this._dropVoiceAt(index, Math.max(old.gunAttackUntil, this.rt.ctx?.currentTime ?? 0));
+      }
+      tails.push(voice);
+    }
     if (p.volleyLayers > 0 && p.ownerId === this.state.playerId) {
       this.play(combatVerbRecipe('volley:layer'), {
         position: p.origin,
@@ -5777,6 +5804,13 @@ export const audio = {
       impact = resolveImpactDamageVoice(p, target);
       recipeId = (impact && impact.recipeId) || layerRecipeId(layer);
       if (!recipeId) return;
+      if (p.targetId != null && p.attackerId === this.state.playerId && p.weaponId) {
+        const hits = rt.gunHits ||= new Map();
+        const last = hits.get(p.targetId);
+        if (last && last.weapon === p.weaponId && last.life === p.targetGeneration && nowMs >= last.at && nowMs - last.at < 50) return;
+        if (hits.size >= 128) hits.delete(hits.keys().next().value);
+        hits.set(p.targetId, { weapon: p.weaponId, life: p.targetGeneration, at: nowMs });
+      }
       if (!admitLayerVoice(rt._layerVoiceBook, p.targetId, layer, nowMs)) return;
     }
     if (!recipeId) return;
@@ -6217,6 +6251,17 @@ export const audio = {
     const killedByPlayer = p.killerId === this.state.playerId;
     const signature = FIRST_HOUR_AUDIO_SIGNATURES.enemyKill;
     if (killedByPlayer) {
+      if (rt.gunTails) {
+        for (const tails of rt.gunTails.values()) {
+          for (let i = tails.length - 1; i >= 0; i--) {
+            const tail = tails[i];
+            if (tail.gunAttackUntil > ctx?.currentTime) continue;
+            const index = rt.voices.indexOf(tail);
+            if (index >= 0 && tail.gunFamily) this._dropVoiceAt(index);
+            tails.splice(i, 1);
+          }
+        }
+      }
       this._applyPriorityCue({
         id: 'combat.player.kill',
         audioId: signature.recipeId,

@@ -369,7 +369,13 @@ test('every bolt dialect has its own silhouette, including siege and ordnance mo
   ]) assert.match(shader, branch);
   // Every branch must move geometry (shaped.*), not only tint - tint lives in the fragment stage.
   const bodies = shader.split(/} else if \(aBoltSize\.w/).slice(1);
-  assert.equal(bodies.length, 8);
+  assert.equal(bodies.length, 9);
+  const recipes = listWeaponRecipes();
+  const bodiesInFlight = ['ricochet-disc','return-glaive','tumbler-bolt','sticky-charge','singularity-mortar']
+    .map(id => recipes[id].flight.boltVariant);
+  assert.equal(new Set(bodiesInFlight).size, 5);
+  assert.ok(bodiesInFlight.every(id => id > 9));
+  assert.match(shader, /aBoltSize.w > 9.5/);
   for (const body of bodies) {
     assert.match(body.split('}')[0] + body.split('}')[1], /shaped\.(x|y|z|yz)/);
   }

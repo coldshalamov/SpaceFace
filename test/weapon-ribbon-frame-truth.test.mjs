@@ -65,17 +65,16 @@ test("a straight round's wake stays within 1 WU of the straight path while the f
   const slot = ribbons.byEntity.get(entityId);
   assert.notEqual(slot, undefined, 'the round owns a ribbon slot');
   const hb = slot * ribbons.segments * 3;
-  assert.equal(ribbons.histLen[slot], world.length, 'all heads were laid');
+  assert.equal(ribbons.histLen[slot], ribbons.segments, 'the distance grid is full');
   const a = world[0], b = world[world.length - 1];
   for (let i = 0; i < world.length; i++) {
     const wx = ribbons.hist[hb + i * 3] + frameOrigin.x;
     const wz = ribbons.hist[hb + i * 3 + 2] + frameOrigin.z;
     const dev = perpToChord({ x: wx, z: wz }, a, b);
     assert.ok(dev <= 1, `point ${i} deviates ${dev.toFixed(3)} WU from the straight path`);
-    // pushHead stores newest-first: hist[0] is the last head pushed.
-    const sim = world[world.length - 1 - i];
-    assert.ok(Math.hypot(wx - sim.x, wz - sim.z) <= 1,
-      `point ${i} sits ${Math.hypot(wx - sim.x, wz - sim.z).toFixed(3)} WU off its sim sample`);
+    if (!i) assert.ok(Math.hypot(wx-b.x,wz-b.z) < .001);
+    if (i > 1) assert.ok(Math.abs(Math.hypot(wx-frameOrigin.x-ribbons.hist[hb+i*3-3],
+      wz-frameOrigin.z-ribbons.hist[hb+i*3-1]) - 42/(ribbons.segments-1)) < .001);
   }
 });
 
@@ -117,5 +116,32 @@ test('rebasing shifts live and fading wakes, leaving empty slots ready for reuse
     for (let i = reused * stride; i < (reused + 1) * stride; i += 3) {
       assert.deepEqual(Array.from(ribbons.hist.slice(i, i + 3)), [11, 4, 12]);
     }
+  } finally { presenter.dispose(); }
+});
+
+test('a cut rejects subsequent samples and stationary heads stop publishing after the time tail', () => {
+  const presenter = new WeaponVfxPresenter({state:{}});
+  const pool = presenter.ribbons;
+  try {
+    const slot = pool.spawn({entityId:1,x:0,y:0,z:0,linger:.12});
+    pool.pushHead(1,8,0,0);
+    const length = pool.histLen[slot];
+    pool.pushHead(1,8,0,0);
+    assert.equal(pool.histLen[slot],length);
+    pool.update(.08,null);
+    pool.update(.08,null);
+    assert.equal(pool.histLen[slot],1);
+    for (const attr of pool._dynamicAttributes) {
+      attr.clearUpdateRanges();
+      attr.onUploadCallback();
+    }
+    pool.update(.016,null);
+    assert.equal(pool.uploadedBytesLastFrame,0);
+    pool.pushHead(1,10,0,0);
+    pool.release(1);
+    pool.pushHead(1,70,0,0);
+    assert.equal(pool.hist[slot*pool.segments*3],10);
+    pool.update(.2,null);
+    assert.equal(pool.byEntity.has(1),false);
   } finally { presenter.dispose(); }
 });

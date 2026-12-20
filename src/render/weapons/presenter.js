@@ -42,9 +42,10 @@ import { readOwnedExceptionalSpeed } from '../velocityLanguage.js';
 import { worldNowFor } from '../worldFrame.js';
 import { seekerTellHuntsPlayer, seekerTellOfProjectile } from '../seekerTell.js';
 
-function projectileRecipe(entity) {
+export function projectileRecipe(entity) {
+  if (entity.data?.weaponId) return resolveWeaponRecipe(entity.data.weaponId, entity.data);
   if (entity.weaponDrawKey) return weaponDrawRecipe(entity.weaponDrawKey);
-  return entity.visualRecipe ?? resolveWeaponRecipe(entity.data?.weaponId, entity.data);
+  return entity.visualRecipe ?? resolveWeaponRecipe(undefined, entity.data);
 }
 
 const _color = new THREE.Color();
@@ -351,12 +352,27 @@ export class WeaponVfxPresenter {
     }
   }
 
-  handleFire(payload, origin, angle, profile, useLiveSocket = true) {
-    const recipe = resolveWeaponRecipe(payload && payload.weaponId, payload);
+  handleFire(payload, origin, angle, profile, useLiveSocket = true, recipe = resolveWeaponRecipe(payload?.weaponId, payload)) {
     if (!recipeUsesSweptMuzzle(recipe)) return false;
     const ownerId = payload && payload.ownerId;
+    if (payload?.deploy) useLiveSocket = false;
     const pose = this._socketPose(useLiveSocket ? ownerId : null, origin, angle);
     const muzzle = recipe.muzzle;
+    // Cone damage is instantaneous along the accepted aim. Freeze this
+    // emission at the drawn port so a later hull turn cannot sweep it.
+    let coneRange = recipe.coneRange;
+    if (coneRange) {
+      const mounts = this.state?.entities?.get(ownerId)?.data?.weapons;
+      for (let i = 0; i < (mounts?.length ?? 0); i++) {
+        const mount = mounts[i];
+        if (mount.slotIndex === payload.hardpointIdx && mount.defId === payload.weaponId) {
+          coneRange = mount.range ?? coneRange;
+          break;
+        }
+      }
+      pose.ax = Math.cos(angle); pose.ay = 0; pose.az = Math.sin(angle);
+      useLiveSocket = false;
+    }
     // Muzzle flare by rank (fh2-feel-swarm-curve-08): the player's own flare grows with the
     // run's total held ranks, on the same +10%/rank cap as bolt width; hostile muzzles keep theirs.
     const rankScale = ownerId != null && ownerId === this.state?.playerId
@@ -369,13 +385,13 @@ export class WeaponVfxPresenter {
     // A mount displaced from the generic nose socket must stay on that mount
     // through the whole ignition. Keep its offset in the hull's own coordinates.
     const generation = payload?.ownerGeneration ?? null;
-    const mount = !useLiveSocket && (generation == null
+    const mount = !coneRange && !payload?.deploy && !useLiveSocket && (generation == null
       || this._mesh(ownerId)?.userData?.presentationOccupantGeneration === generation)
       ? this._captureAnchorLocal(ownerId, pose.x, pose.y, pose.z, pose.ax, pose.ay, pose.az)
       : null;
     this.discharges.spawn(recipe, pose, ownerId, flash,
       ownerId === this.state?.playerId ? 1 : 0.45,
-      generation, payload?.hardpointIdx ?? null, useLiveSocket, mount);
+      generation, payload?.beamKey ?? payload?.hardpointIdx ?? null, useLiveSocket, mount, coneRange);
     const a11y = this._a11y();
     if (muzzle.haze > 0 && !reducedMotionProfile(a11y)) {
       this.distortion.spawn({
@@ -845,6 +861,7 @@ export class WeaponVfxPresenter {
         && (sampleRow.ownerId !== entity.ownerId || sampleRow.ownerGeneration !== (entity.ownerGeneration ?? null));
       if (sampleRow.life !== generation || sampleRow.worldEpoch !== worldEpoch || ownerChanged
           || (entity.occupantGeneration == null && sampleRow.entity !== entity)) {
+        this.ribbons.release(entity.id);
         sampleRow.firerRadius = undefined;
       }
       sampleRow.entity = entity;
@@ -890,6 +907,14 @@ export class WeaponVfxPresenter {
           checkNearMiss = false;
         }
       }
+      if (entity.terminal && onFrame) {
+        const slot = this.ribbons.byEntity.get(entity.id);
+        if (slot != null && this.ribbons.occupantGenerations[slot] === generation
+            && this.ribbons.worldEpochs[slot] === worldEpoch) {
+          this.ribbons.pushHead(entity.id, currLocal.x, y, currLocal.z);
+          this.ribbons.release(entity.id);
+        }
+      }
       if (ribbon) {
         if (onFrame) {
           this.ribbons.detachReleased(entity.id, generation, worldEpoch);
@@ -899,7 +924,8 @@ export class WeaponVfxPresenter {
             ribbon.entityId = entity.id;
             ribbon.occupantGeneration = generation;
             ribbon.worldEpoch = worldEpoch;
-            ribbon.x = currLocal.x; ribbon.y = y; ribbon.z = currLocal.z;
+            const start = this.toLocalXZ(from.x, from.z, this._prevLocal);
+            ribbon.x = start.x; ribbon.y = y; ribbon.z = start.z;
             // Exceptional wake: same bounded amplification the trail plan applied —
             // length on the linger, brightness on the cross-section.
             const amplify = entity.ownerId === (state && state.playerId)
@@ -1468,6 +1494,7 @@ export class WeaponVfxPresenter {
     const ribbons = this.ribbons, hist = ribbons.hist, stride = ribbons.segments * 3;
     for (let slot = 0; slot < ribbons.capacity; slot++) {
       if (!ribbons.alive[slot]) continue;
+      ribbons.dirty[slot] = 1;
       const end = (slot + 1) * stride;
       for (let i = slot * stride; i < end; i += 3) {
         hist[i] += ox;
