@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { setSurfaceFlash } from '../src/render/instanceLayer/instanceAppearance.js';
 import { vfx } from '../src/render/vfx.js';
 import { createCrowdDraw, crowdProgramLayouts } from '../src/render/instanceLayer/bodyArchetypes.js';
 import { canonicalizeAuthoredProgramState, canonicalProgramSpecimenSignature } from '../src/render/programCanon.js';
@@ -358,4 +359,81 @@ test('the dying trail heats its real wreck, then sheds the glow without losing t
   assert.equal(system._dyingHulls.length, 0);
   warmHullHitFlash(root);
   assert.ok(root.children.every(part => part.material === base), 'reuse reclaims an active paint');
+});
+
+function finishPair(t, materials) {
+  const scene = new THREE.Scene(), crowd = createCrowdDraw(scene);
+  const roots = materials.map(hull);
+  scene.add(...roots);
+  t.after(() => {
+    crowd.dispose();
+    scene.clear();
+    for (const root of roots) root.children[0].geometry.dispose();
+    for (const m of materials) m.dispose();
+  });
+  return { roots, scene, sync() {
+    roots.forEach((root, i) => crowd.bind(root, null, 81 + i, 2, 'ship'));
+    crowd.sync(roots);
+    return scene.children.filter(m => m.isInstancedMesh && m.count);
+  } };
+}
+
+for (const preview of [false, true]) test(preview ? 'DRAW13 C preview retains authored paint' :
+  'DRAW13 A Forge hulls share a carrier without inheriting canonical paint', t => {
+  const palette = { hull: preview ? '#324195' : '#324196' };
+  const map = new THREE.Texture();
+  const textured = new THREE.MeshStandardMaterial({ map });
+  sharedMaterialForProbe(textured, { tint: 'hull' }, palette);
+  t.after(() => { map.dispose(); textured.dispose(); });
+  const materials = [0xff0000, 0x0000ff].map(color => {
+    const base = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.5 });
+    base.userData = { spacefaceFinish: 'forge-v1', forgeFinish: 'paint' };
+    const m = sharedMaterialForProbe(base, { tint: 'hull' }, palette);
+    base.dispose();
+    return m;
+  });
+  const { roots, sync } = finishPair(t, materials);
+  roots[1].userData.previewMaterialsPrepared = preview;
+  const draws = sync();
+  assert.equal(new Set(draws.map(d => d.material)).size, 1);
+  if (preview) {
+    assert.equal(roots[1].children[0].material, materials[1]);
+    assert.equal(materials[1].color.getHex(), 0x0000ff);
+    assert.equal(roots[1].children[0].layers.mask, 1);
+    return;
+  }
+  assert.equal(draws.length, 2);
+  const rows = () => draws.map(d => {
+    const a = d.geometry.attributes;
+    return [a.sfBodyPaint.getX(0), a.sfBodyPaint.getZ(0), a.sfBodyLight.getX(0), a.sfBodyLight.getZ(0)];
+  });
+  assert.deepEqual(rows(), [[1, 0, .5, 0], [0, 1, 0, .5]]);
+  materials[0].color.set(0x00ff00);
+  materials[0].emissiveIntensity = .25;
+  assert.ok(sync().every((d, i) => d === draws[i]));
+  assert.deepEqual(rows(), [[0, 0, .25, 0], [0, 1, 0, .5]]);
+});
+
+test('DRAW13 E lamp phase, flash and wear update only their own row', t => {
+  const materials = [0, 1].map(() => {
+    const m = new THREE.MeshStandardMaterial();
+    installLampBus(m, 'beacon');
+    m.userData.spacefaceHullWear = { strength: .25 };
+    return m;
+  });
+  const { roots, sync } = finishPair(t, materials);
+  const draws = sync(), carrier = draws[0].material;
+  const [a, b] = draws.map(d => d.geometry.attributes);
+  const other = b.sfBodyPaint.data.array.slice();
+  materials[0].userData.spacefaceSharedAsset = true;
+  materials[0].userData.spacefaceHullWear.strength = .75;
+  setSurfaceFlash(roots[0].children[0], { r: .5 });
+  assert.ok(sync().every(d => d.material === carrier));
+  assert.equal(a.sfBodyFinish.getW(0), Math.fround(instanceLampPhase(materials[0], 81)));
+  assert.equal(a.sfBodyWear.getX(0), .75);
+  assert.equal(a.sfBodyLight.getX(0), .5);
+  setSurfaceFlash(roots[0].children[0], null);
+  sync();
+  assert.equal(a.sfBodyLight.getX(0), 0);
+  assert.deepEqual(b.sfBodyPaint.data.array, other);
 });

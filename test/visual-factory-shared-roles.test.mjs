@@ -5,6 +5,9 @@ import * as THREE from 'three';
 import { SHARED_MATERIAL_ROLE } from '../src/render/sharedMaterialRoles.js';
 import { createVisualFactory, invalidateVisualFactoryCaches, setEnvMapForShips } from '../src/render/visualFactory.js';
 
+import { sharedMaterialForProbe } from '../src/render/partsLibrary.js';
+import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
+
 const SHARED_ROLES = new Set(Object.values(SHARED_MATERIAL_ROLE));
 
 function stubCanvas() {
@@ -236,4 +239,20 @@ test('a new factory hull reuses the hull program family instead of minting one',
     hostileHull.userData.spacefaceProgramFamily,
     'a new hull must reuse the existing hull shader family',
   );
+});
+
+test('DRAW13 B close physical clearcoat values stay exact on direct hulls', t => {
+  const scene = new THREE.Scene(), crowd = createCrowdDraw(scene);
+  const root = new THREE.Group(), geometry = new THREE.BoxGeometry();
+  scene.add(root);
+  t.after(() => { crowd.dispose(); scene.clear(); geometry.dispose(); });
+  for (const clearcoat of [.321, .322]) {
+    const base = new THREE.MeshPhysicalMaterial({ clearcoat });
+    const m = sharedMaterialForProbe(base, { tint: 'hull' }, { hull: '#918273' });
+    root.add(new THREE.Mesh(geometry, m));
+    base.dispose();
+  }
+  crowd.bind(root, null, 51, 1, 'ship');
+  assert.equal(crowd.sync([root]).instances, 0);
+  assert.deepEqual(root.children.map(l => l.material.clearcoat), [.321, .322]);
 });

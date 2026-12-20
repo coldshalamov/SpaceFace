@@ -151,7 +151,7 @@ export function supportsSurface(m, hall = retainedFoundryBodyLightOwnerKey(m.onB
   if (!m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.transparent || m.opacity !== 1
       || m.blending !== THREE.NormalBlending || m.alphaTest || m.alphaHash || m.alphaToCoverage
       || m.stencilWrite || m.polygonOffset || m.clippingPlanes || m.displacementMap || m.bumpMap
-      || m.lightMap || m.alphaMap || m.wireframe || m.userData.sfHitFlashClone) return false;
+      || m.lightMap || m.alphaMap || m.wireframe || (m.userData.sfHitFlashClone && m.userData.sfHitFlashClone !== 'handoff')) return false;
   return surfaceRole(m) !== MATERIAL_ABI_ROLE.GLASS && supportsHooks(m, hall);
 }
 
@@ -236,7 +236,7 @@ export function authoredBindingKey(m, owner = m) {
     + '|' + [m.opacity, m.alphaTest, m.envMapIntensity].join(',');
 }
 
-function drawBindings(m, hall) {
+function drawBindings(m, hall, carrier = false) {
   const d = m.userData;
   const stencil = d.spacefaceHullStencils, wear = d.spacefaceHullWear;
   // Three's program axes exclude the bound textures and uniform values.
@@ -254,13 +254,13 @@ function drawBindings(m, hall) {
     colorKey(m.attenuationColor), m.attenuationDistance, m.ior, m.thickness,
     m.sheen, colorKey(m.sheenColor), m.sheenRoughness,
     m.anisotropy, m.anisotropyRotation, m.iridescence, m.iridescenceIOR, m.iridescenceThicknessRange,
-    m.dispersion,
+    m.dispersion, m.clearcoat, m.clearcoatRoughness,
     m.clearcoatNormalScale?.x, m.clearcoatNormalScale?.y,
     m.envMap && m.envMapIntensity, m.envMap && m.envMapRotation?.toArray(),
     d.spacefaceLampChannel, d.sfHostile, d.sfHostileWeight, d.spacefaceIllustratedPigment,
     d.spacefaceHullLayout?.center, d.spacefaceHullLayout?.size,
     d.spacefaceSharedMaterialRole === 'rock' || (!d.spacefaceSharedMaterialRole && d.spacefaceMaterialRole === 'geology'),
-    stencil?.center, stencil?.size, stencil?.strength, wear?.center, wear?.size, wear?.strength,
+    stencil?.center, stencil?.size, stencil?.strength, wear?.center, wear?.size, carrier ? null : wear?.strength,
   ]);
   const maps = TEXTURE_SLOTS.map(slot => textureBindingKey(m[slot]));
   maps.push(textureBindingKey(stencil?.texture), textureBindingKey(wear?.texture));
@@ -339,7 +339,7 @@ function describeMaterial(source, packageCopies) {
     canonicalizeAuthoredProgramState(m);
   }
   return { source: m, role: surfaceRole(m), hall,
-    program: programSignature(m), bindings: drawBindings(m, hall) };
+    program: programSignature(m), bindings: drawBindings(m, hall, true) };
 }
 
 // Cache only within one synchronous fitting or warm slice. An intervening
@@ -381,6 +381,7 @@ const SURFACE_VARYINGS = `
   varying vec4 vBodyLight;
   varying vec4 vBodyFinish;
   varying vec4 vBodyMark;
+  varying float vBodyWear;
 `;
 
 export function createSurfaceMaterial(source, role) {
@@ -402,6 +403,7 @@ export function createSurfaceMaterial(source, role) {
           attribute vec4 sfBodyLight;
           attribute vec4 sfBodyFinish;
           attribute vec4 sfBodyMark;
+          attribute vec4 sfBodyWear;
         #endif`)
       .replace('#include <uv_vertex>', `#include <uv_vertex>
         #ifdef USE_BATCHING
@@ -410,11 +412,13 @@ export function createSurfaceMaterial(source, role) {
           vBodyLight = texelFetch(batchingFinishTexture, ivec2(1, body), 0);
           vBodyFinish = texelFetch(batchingFinishTexture, ivec2(2, body), 0);
           vBodyMark = texelFetch(batchingFinishTexture, ivec2(3, body), 0);
+          vBodyWear = texelFetch(batchingFinishTexture, ivec2(4, body), 0).x;
         #else
           vBodyPaint = sfBodyPaint;
           vBodyLight = sfBodyLight;
           vBodyFinish = sfBodyFinish;
           vBodyMark = sfBodyMark;
+          vBodyWear = sfBodyWear.x;
         #endif`)
       .replace('vPlowRim = sfPlowRim;', 'vPlowRim = vBodyFinish.x;');
     // Packed ORM expands both of these chunks itself. Keep its single fetch
@@ -434,11 +438,13 @@ export function createSurfaceMaterial(source, role) {
       .replaceAll('sfLayoutKind', 'vBodyMark.w')
       .replaceAll('sfLayoutAccent', 'vBodyMark.rgb')
       .replaceAll('sfLayoutStrength', 'vBodyFinish.w')
+      .replace('uniform float sfWearStrength;', '')
+      .replaceAll('sfWearStrength', 'vBodyWear')
       .replace('uniform float sfFrost;', '')
       .replaceAll('sfFrost', 'vBodyFinish.y');
   };
   registerGeometryPreservingShaderHook(material.onBeforeCompile, hook);
-  material.customProgramCacheKey = () => key + '|sf-body-surface-v2|' + (material.envMap ? 'authored' : 'scene');
+  material.customProgramCacheKey = () => key + '|sf-body-surface-v3|' + (material.envMap ? 'authored' : 'scene');
   material.needsUpdate = true;
   return material;
 }

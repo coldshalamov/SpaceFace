@@ -193,7 +193,7 @@ import {
   createFlightRenderPackageCache,
 } from './flightRenderPackage.js';
 import { MATERIAL_ABI_VERSION } from './materialAbi.js';
-import { authoredBindingKey, cloneSurfaceSource, isGlassMaterial, prepareGlassCopy, supportsSurface, vertexLayoutKey } from './materials/registry.js';
+import { authoredBindingKey, cloneSurfaceSource, isGlassMaterial, prepareGlassCopy, vertexLayoutKey } from './materials/registry.js';
 import { playerFlightFitKey } from '../runtime/adventurePlayerPictureRecipe.js';
 import { cookFlightProduct, cookFlightProductSteps } from './flightProductCooker.js';
 import {
@@ -3375,9 +3375,6 @@ function* buildAuthoredCargoCapsuleRootSteps(
     ? isolatePreparedCargoBatchGeometries(root)
     : EMPTY_ARRAY;
   yield;
-  reconcileMaplessHullMaterialAliases(palette);
-  yield* canonicalizeMaplessHullMaterials(root, palette);
-  yield;
   installAuthoredLod(root, bindings, null, authoredLevels(record), true);
   yield;
   root.userData.updateLod('lod0');
@@ -4973,9 +4970,6 @@ export function* buildPlacePropRootSteps(entity, record, scene, ownerBoundary, o
     };
   }
   if (staticBatches) yield* staticBatches.flushSteps();
-  yield;
-  reconcileMaplessHullMaterialAliases(palette);
-  yield* canonicalizeMaplessHullMaterials(root, palette);
   yield;
   normalizePlacePropBindings(bindings);
   yield;
@@ -14059,8 +14053,6 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
   }
   yield;
   yield* staticBatches.flushSteps();
-  reconcileMaplessHullMaterialAliases(palette);
-  yield* canonicalizeMaplessHullMaterials(root, palette);
 
   const primaryDrive = completeDriveBinding(bindings);
   // A fitted drive is read through the nacelle it powers: tint the bound core + plume so a
@@ -16887,12 +16879,11 @@ function createStaticBatchCollector(parent, bindings, options = {}) {
   const buckets = new Map();
   return {
     add({ record, primitive, partRoot, material }) {
-      const resolved = resolveCanonicalHullMaterial(material);
-      const key = staticBatchKey(resolved, primitive);
+      const key = staticBatchKey(material, primitive);
       let bucket = buckets.get(key);
       if (!bucket) {
         bucket = {
-          material: resolved,
+          material,
           tags: clonePrimitiveTags(primitive.tags),
           entries: [],
           urls: new Set(),
@@ -16964,7 +16955,7 @@ function cloneStaticBatchEntry(entry, counters) {
 }
 
 function* flushStaticBatchSteps(parent, bindings, bucket, options = {}) {
-  const material = resolveCanonicalHullMaterial(bucket.material);
+  const material = bucket.material;
   const merged = yield* buildStaticBatchGeometrySteps(bucket, options);
   if (!merged) {
     const releaseCpu = retainPackageGeometryCpu(bucket.entries.map(entry => entry.primitive.geometry));
@@ -17008,7 +16999,7 @@ function* flushStaticBatchGroupSteps(parent, bindings, buckets, options = {}) {
   const groupCacheKey = buckets.map(staticBatchGeometryCacheKey).join('&&');
   const cachedGroup = takeCachedStaticBatchGeometry(groupCacheKey);
   if (cachedGroup) {
-    const materialsCached = buckets.map((bucket) => resolveCanonicalHullMaterial(bucket.material));
+    const materialsCached = buckets.map((bucket) => bucket.material);
     const urlsCached = new Set();
     let partsCached = 0;
     for (const bucket of buckets) {
@@ -17041,7 +17032,7 @@ function* flushStaticBatchGroupSteps(parent, bindings, buckets, options = {}) {
       geometries.push(geometry);
       const release = retainStaticBatchGeometry(geometry);
       if (release) releaseGeometries.push(release);
-      materials.push(resolveCanonicalHullMaterial(bucket.material));
+      materials.push(bucket.material);
       partCount += bucket.entries.length;
       for (const url of bucket.urls) urls.add(url);
     }
@@ -20323,12 +20314,6 @@ export function sharedMaterialFor(base, tags, palette) {
     installHullFinish(material, base, palette);
     material.name = authoredMaterialName(base, tags, role, tint, false);
     const tintToken = hullMaterialSuffix(tint);
-    const canonical = resolveCanonicalHullMaterial(material, tintToken, decalToken);
-    if (canonical !== material) {
-      stampSharedMaterialRole(canonical, sharedMaterialRoleFromAuthored(tags, base));
-      sharedMaterialVariants.set(key, canonical);
-      return canonical;
-    }
     material.userData = {
       ...(material.userData || {}),
       spacefaceSharedAsset: true,
@@ -20343,7 +20328,8 @@ export function sharedMaterialFor(base, tags, palette) {
     material.dispose = () => {};
     sharedMaterialVariants.set(key, material);
   }
-  return resolveCanonicalHullMaterial(material, hullMaterialSuffix(tint), hullStencilToken(palette));
+  // Keep the direct source intact. Only a fitted draw has rows to carry different finishes.
+  return material;
 }
 
 const HOSTILE_TRIM_HSL = { h: 0, s: 0, l: 0 };
@@ -20665,92 +20651,6 @@ function hullMaterialSuffix(materialOrTint) {
   return String(materialOrTint || '').replace('#', '').toLowerCase() || 'native';
 }
 
-function isMaplessSharedHullName(name) {
-  const n = String(name || '');
-  // Mapless family is SF_Shared_hull_hull; textured is SF_Shared_hull_textured_hull.
-  // Accept legacy tinted suffixes (SF_Shared_hull_hull_c8d8f0).
-  return n === 'SF_Shared_hull_hull' || /^SF_Shared_hull_hull_[0-9a-f]+$/i.test(n);
-}
-
-function isTexturedSharedHullName(name) {
-  const n = String(name || '');
-  return n === 'SF_Shared_hull_textured_hull' || /^SF_Shared_hull_textured_hull_[0-9a-f]+$/i.test(n);
-}
-
-function hullDecalToken(material) {
-  return material?.userData?.spacefaceHullStencils?.decalId || 'none';
-}
-
-function findCanonicalTexturedHullMaterial(tint, decalToken) {
-  const targetTint = hullMaterialSuffix(tint);
-  const targetDecal = decalToken || 'none';
-  for (const material of sharedMaterialVariants.values()) {
-    if (!isTexturedSharedHullName(material.name) || !supportsSurface(material)) continue;
-    if (material.userData && (material.userData.sfHostile || material.userData.spacefaceStationSurface)) continue;
-    if (hullMaterialSuffix(material) !== targetTint) continue;
-    // Two hulls wearing the same coat but different decals are different paint jobs; never
-    // hand one the other's marks through the canonical alias.
-    if (hullDecalToken(material) !== targetDecal) continue;
-    return material;
-  }
-  return null;
-}
-
-function resolveCanonicalHullMaterial(material, tintToken, decalToken) {
-  if (!material) return material;
-  const name = String(material.name || '');
-  if (!isMaplessSharedHullName(name) || !supportsSurface(material)) return material;
-  if (material.userData && (material.userData.sfHostile || material.userData.spacefaceStationSurface)) return material;
-  const tint = tintToken || hullMaterialSuffix(material);
-  return findCanonicalTexturedHullMaterial(tint, decalToken) || material;
-}
-
-function reconcileMaplessHullMaterialAliases(palette) {
-  const tint = tintHex(palette, 'hull');
-  const canonical = findCanonicalTexturedHullMaterial(tint, hullStencilToken(palette));
-  if (!canonical) return;
-  for (const [key, material] of sharedMaterialVariants.entries()) {
-    if (material === canonical) continue;
-    const name = String(material.name || '');
-    if (!isMaplessSharedHullName(name) || !supportsSurface(material)) continue;
-    if (hullDecalToken(material) !== hullDecalToken(canonical)) continue;
-    sharedMaterialVariants.set(key, canonical);
-  }
-}
-
-function* canonicalizeMaplessHullMaterials(root, palette) {
-  const tint = tintHex(palette, 'hull');
-  const canonical = findCanonicalTexturedHullMaterial(tint, hullStencilToken(palette));
-  if (!canonical || !root) return;
-  const stack = [root];
-  let visited = 0;
-  while (stack.length) {
-    const object = stack.pop();
-    if (!object) continue;
-    if ((++visited % 128) === 0) yield;
-    if (object.isMesh) {
-      const tags = object.userData && object.userData.spacefaceTags || {};
-      if (!tags.drive && !tags.canopy && !tags.decal && !tags.damageRole) {
-        const materials = Array.isArray(object.material) ? object.material : [object.material];
-        let changed = false;
-        for (let i = 0; i < materials.length; i++) {
-          const material = materials[i];
-          if (!material || material === canonical) continue;
-          const name = String(material.name || '');
-          if (!isMaplessSharedHullName(name) || !supportsSurface(material)) continue;
-          materials[i] = canonical;
-          changed = true;
-        }
-        if (changed) {
-          object.material = Array.isArray(object.material) ? materials : materials[0];
-        }
-      }
-    }
-    const kids = object.children || [];
-    for (let i = kids.length - 1; i >= 0; i--) stack.push(kids[i]);
-  }
-}
-
 function materialShareSignature(material, tags = {}) {
   if (!material || usesFineMaterialShareSignature(tags, material)) return materialBatchSignature(material);
   const role = authoredSurfaceTintRole(tags, material);
@@ -20770,6 +20670,7 @@ function materialShareSignature(material, tags = {}) {
   const triplanar = String(material.userData && material.userData.spacefaceTriplanarRock || '');
   return [
     authoredBindingKey(material),
+    material.userData?.spacefaceFinish, material.userData?.forgeFinish,
     tintable ? `color:tintable:${role}` : colorSig(material.color),
     triplanar ? `triplanar:${triplanar}` : '',
     fixedSig(material.roughness, 2),

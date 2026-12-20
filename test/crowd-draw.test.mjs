@@ -136,6 +136,7 @@ function submissions(scene, camera) {
           ...material.emissive.toArray().map(x => x * material.emissiveIntensity), material.metalness,
           node.userData.powerPlowRim || 0, 0, material.envMapIntensity, fittedLampPhase(node, material) ?? layout?.strength ?? 0,
           ...new THREE.Color(layout?.accent || '#ffffff').toArray(), layout?.kind || 0,
+          material.userData.spacefaceHullWear?.strength || 0, 0, 0, 0,
         ];
         ids.push(material.map?.id, material.aoMap?.id, material.normalMap?.id, material.emissiveMap?.id, ...finish.map(Math.fround));
       } else ids.push(material.id);
@@ -1556,4 +1557,34 @@ test('Swarm hull roster prepares a player witness with only the active shadow va
     assert.equal(carriers[0].receiveShadow, true);
     owner._releaseHullRoster();
   }
+});
+
+test('DRAW13 D fallback owns a private finish until release and rebind', t => {
+  const scene = new THREE.Scene(), crowd = createCrowdDraw(scene, { byteCeiling: 0 });
+  const geometry = new THREE.BoxGeometry(), root = new THREE.Group();
+  const paints = [0xff0000, 0x0000ff, 0x00ff00].map(color =>
+    new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: .5 }));
+  t.after(() => { crowd.dispose(); scene.clear(); geometry.dispose(); paints.forEach(m => m.dispose()); });
+  const leaf = new THREE.Mesh(geometry, paints[1]);
+  root.add(new THREE.Mesh(geometry, paints[0]), leaf);
+  scene.add(root);
+  crowd.bind(root, null, 91, 1, 'ship');
+  assert.equal(crowd.sync([root]).instances, 0);
+  const copy = leaf.material;
+  assert.ok(copy !== paints[1]);
+  assert.equal(copy.color.getHex(), 0x0000ff);
+  assert.equal(copy.emissive.getHex(), 0x0000ff);
+  assert.equal(copy.emissiveIntensity, .5);
+  let released = 0;
+  copy.addEventListener('dispose', () => released++);
+  crowd.sync([root]);
+  assert.equal(leaf.material, copy);
+  crowd.release(root);
+  crowd.release(root);
+  assert.equal(released, 1);
+  assert.equal(leaf.material, paints[1]);
+  leaf.material = paints[2];
+  crowd.bind(root, null, 92, 2, 'ship');
+  crowd.sync([root]);
+  assert.equal(leaf.material.color.getHex(), 0x00ff00);
 });

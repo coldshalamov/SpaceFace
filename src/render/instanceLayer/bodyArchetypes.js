@@ -3,15 +3,16 @@
 // draw. Compile the list on admission and grafts, never by running drivers on
 // an exemplar. One world matrix pass supplies rigid parts, pivots and fractures.
 import * as THREE from 'three';
+import { retainedFoundryBodyLightOwnerKey } from '../arenaSets/foundryStoredLightMaterial.js';
 import { nowMs } from '../../core/clock.js';
 import { GOVERNOR_RESIDENCY_BYTE_CEILING } from '../resourceGovernor.js';
 import {
   assertPackageGeometryRefillReady, isPackageGeometryDetached, rehydrateDetachedGeometries, retainPackageGeometryCpu,
 } from '../packageCpuDetach.js';
 import { createCrowdRange, crowdPoseChanged, writeCrowdPart } from './instanceLayer.js';
-import { bindSurfaceRow, surfacePhase } from './instanceAppearance.js';
+import { bindSurfaceRow } from './instanceAppearance.js';
 import {
-  createSurfaceMaterialLease, createSurfaceResolver, registerSurfaceMaterialLease,
+  cloneSurfaceSource, createSurfaceMaterialLease, createSurfaceResolver, registerSurfaceMaterialLease,
   sceneAncestor, surfaceCarrier, surfaceMaterialLeaseForScene, unregisterSurfaceMaterialLease,
 } from '../materials/registry.js';
 import {
@@ -29,23 +30,6 @@ export const HULL_RESERVE_BUDGET_MS = 8000;
 // preview. Only the world scene has an actor submission owner.
 const scenes = new WeakSet();
 export function hasCrowdDraw(scene) { return scenes.has(scene); }
-
-// Accent rgb per hull layout, parsed once. Rows only read r/g/b (writeSurface),
-// so one frozen tuple serves every row of every compile that binds this layout
-// instead of allocating a fresh THREE.Color per row per compile.
-const accentRows = new WeakMap();
-function accentRgb(source) {
-  const layout = source.userData.spacefaceHullLayout;
-  if (!layout) return null;
-  const text = layout.accent || '#ffffff';
-  let hit = accentRows.get(layout);
-  if (!hit || hit.text !== text) {
-    const color = new THREE.Color(text);
-    hit = { text, rgb: Object.freeze({ r: color.r, g: color.g, b: color.b }) };
-    accentRows.set(layout, hit);
-  }
-  return hit.rgb;
-}
 
 const native = THREE.Object3D.prototype;
 const ghostPart = new THREE.Matrix4();
@@ -359,6 +343,7 @@ function classify(row) {
     if (!leaf.samplePickupPulse) return 'unique';
     row.samplePulse = leaf.samplePickupPulse;
   } else if (leaf.onBeforeRender !== native.onBeforeRender) return 'unique';
+  // Retain the actual finish (including Forge metadata and hooks) before resolving a shared carrier.
   row.source = row.pulse || direct;
   return row.moving ? 'moving' : 'rigid';
 }
@@ -368,7 +353,8 @@ function classify(row) {
 // second validation walk. Hierarchy edits invalidate the whole fitting by event.
 function bindingChanged(row) {
   const leaf = row.leaf;
-  if (row.mesh !== leaf.isMesh || leaf.geometry !== row.geometry || leaf.material !== row.material
+  if (row.mesh !== leaf.isMesh || leaf.geometry !== row.geometry
+      || leaf.material !== (row.privateFinish || row.material)
       || leaf.layers.mask !== (row.submitted && !row.adopt ? 0 : row.mask)
       || (row.checkVersion && row.material.version !== row.version)
       || (row.checkRange && (row.geometry.drawRange.start !== 0 || row.geometry.drawRange.count !== Infinity))
@@ -414,8 +400,42 @@ function drawable(row) {
 
 const absent = Symbol('absent');
 
-// A dense seat can outlive admission. Only the written prefix owns its
-// sources. Change the field we borrowed and leave later owner edits intact.
+// Only a handoff needs a clone. Neither the source nor the lease is writable.
+function directFinish(row) {
+  const { leaf, source } = row;
+  if (row.privateFinish || !row.surface || row.actor.category !== 'hull' || leaf.material !== source) return;
+  leaf.material = row.privateFinish = cloneSurfaceSource(source);
+  // Foundry skips transient finishes during its next tint walk. Reserve
+  // boolean true for hullHitFlash, whose swapOut owns only actual hits.
+  if (retainedFoundryBodyLightOwnerKey(source.onBeforeCompile) !== undefined) {
+    row.privateFinish.userData.sfHitFlashClone = 'handoff';
+  }
+  row.original = source;
+  row.source = row.privateFinish;
+}
+
+// Drivers can repaint a direct leaf. Keep such a finish local through a
+// refit, but return unchanged loans as soon as the carrier can draw again.
+function clearDirectFinish(row, keepEdits = false) {
+  const m = row.privateFinish, base = row.original;
+  if (!m) return;
+  if (row.leaf.material === row.flash?.clone) row.leaf.material = m;
+  if (row.leaf.material === m) {
+    if (keepEdits && (!m.color.equals(base.color) || !m.emissive.equals(base.emissive)
+        || m.emissiveIntensity !== base.emissiveIntensity || m.roughness !== base.roughness
+        || m.metalness !== base.metalness || m.envMapIntensity !== base.envMapIntensity
+        || m.userData.spacefaceLampChannel !== base.userData.spacefaceLampChannel
+        || m.userData.spacefaceHullWear?.strength !== base.userData.spacefaceHullWear?.strength
+        || m.userData.spacefaceHullLayout?.strength !== base.userData.spacefaceHullLayout?.strength
+        || m.userData.spacefaceHullLayout?.accent !== base.userData.spacefaceHullLayout?.accent
+        || m.userData.spacefaceHullLayout?.kind !== base.userData.spacefaceHullLayout?.kind)) return;
+    row.leaf.material = row.source = base;
+  }
+  row.privateFinish.dispose();
+  row.privateFinish = row.original = null;
+}
+
+// Only the written prefix of a dense range owns its sources.
 function setCarrierOwned(row, owned) {
   const { leaf } = row;
   row.submitted = owned;
@@ -448,9 +468,12 @@ function setCarrierOwned(row, owned) {
 
 // Keep dense carrier slots stable across changes to traversal order. When
 // a part leaves, only the former tail needs a new matrix and finish seat.
-function unseat(row) {
+function unseat(row, releasing = false) {
   if (row.index < 0) return;
-  if (row.submitted) setCarrierOwned(row, false);
+  if (row.submitted) {
+    setCarrierOwned(row, false);
+    if (!releasing) directFinish(row);
+  }
   const rows = row.range.rows;
   const last = rows.pop();
   if (last !== row) {
@@ -509,8 +532,6 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     row.range = range;
     if (fitting) {
       row.surface = true;
-      row.phase = surfacePhase(source, actor.id);
-      row.accent = accentRgb(source);
       bindSurfaceRow(leaf, row);
     }
     range.refs++;
@@ -519,7 +540,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     if (chip) buckets[row.chipIndex] ||= range;
   }
 
-  function forget(actor) {
+  function forget(actor, refit = false) {
     visibleActors.delete(actor);
     actor.root.removeEventListener('removed', actor.invalidate);
     for (const node of actor.groups) {
@@ -527,12 +548,20 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       node.removeEventListener('childremoved', actor.invalidate);
     }
     for (const row of actor.rows) {
-      unseat(row);
+      unseat(row, true);
+      clearDirectFinish(row, refit);
+      if (row.privateFinish) {
+        (actor.edits ??= new Map()).set(row.leaf, row);
+      }
       if (row.range) row.range.refs--;
       if (byLeaf.get(row.leaf) === row) {
         if (row.surface) bindSurfaceRow(row.leaf, null);
         byLeaf.delete(row.leaf);
       }
+    }
+    if (!refit && actor.edits?.size) {
+      for (const row of actor.edits.values()) clearDirectFinish(row);
+      actor.edits.clear();
     }
     actor.rows.length = actor.groups.length = 0;
   }
@@ -542,7 +571,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
   function compile(actor, demand = null) {
     const { root } = actor;
     if (!demand) {
-      forget(actor);
+      forget(actor, true);
       root.addEventListener('removed', actor.invalidate);
     }
     const fittings = new Map();
@@ -576,6 +605,13 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
           index: -1, revision: -1, submitted: false, poseChanged: true,
           adopt: (actor.pickup || actor.hardware) && node !== root && !node.children.length };
         row.kind = classify(row);
+        const previous = !demand && actor.edits?.get(node);
+        if (previous) {
+          row.original = row.material = previous.original;
+          row.version = row.material.version;
+          row.privateFinish = previous.privateFinish;
+          actor.edits.delete(node);
+        }
         const policy = actor.shadows?.get(node);
         if (policy) {
           row.cast = actor.allowCast && policy.castShadow;
@@ -644,6 +680,10 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
         actor.dirty = true;
       }
       throw error;
+    }
+    if (actor.edits?.size) {
+      for (const row of actor.edits.values()) clearDirectFinish(row);
+      actor.edits.clear();
     }
     actor.dirty = false;
   }
@@ -925,11 +965,11 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     directHits.length = 0;
   }
 
-  function end() {
+  function end(releasing = false) {
     finish();
     for (const range of active) {
       if (range.spares) releaseChipGhostSpares(range);
-      while (range.rows.length) unseat(range.rows[range.rows.length - 1]);
+      while (range.rows.length) unseat(range.rows[range.rows.length - 1], releasing);
       range.publish(0);
       range.active = false;
     }
@@ -1010,6 +1050,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       // The previous carrier can still be live while a burst grows past its
       // capacity. Only the unsubmitted rows need a private hit this pass.
       if (written < count) for (let i = written; i < count; i++) {
+        if (rows[i].submitted || !single) directFinish(rows[i]);
         if (rows[i].submitted) setCarrierOwned(rows[i], false);
         if (rows[i].flash) keepHitVisible(rows[i]);
       }
@@ -1020,6 +1061,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       const mesh = range.mesh;
       for (let i = 0; i < written; i++) {
         const row = rows[i], leaf = row.leaf;
+        if (!row.submitted && row.privateFinish) clearDirectFinish(row, true);
         writeCrowdPart(mesh, i, row);
         if (!row.submitted) setCarrierOwned(row, true);
         else if (row.adopt && leaf.visible) leaf.visible = false;
@@ -1062,7 +1104,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
   }
 
   function reset() {
-    end();
+    end(true);
     for (const actor of actors.values()) forget(actor);
     actors.clear();
     byId.clear();

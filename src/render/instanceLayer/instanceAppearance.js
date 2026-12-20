@@ -149,7 +149,7 @@ export function installInstanceAppearance(material, { glowColor = DEFAULT_GLOW }
 // The fitted graph has already evaluated damage, paint, lamp and nozzle drivers.
 // Carry their final linear values, including the *coloured* rank-up flash, through
 // the same surface program on both repeated parts and multi-draw fittings.
-export const SURFACE_ATTRIBUTES = ['sfBodyPaint', 'sfBodyLight', 'sfBodyFinish', 'sfBodyMark'];
+export const SURFACE_ATTRIBUTES = ['sfBodyPaint', 'sfBodyLight', 'sfBodyFinish', 'sfBodyMark', 'sfBodyWear'];
 export const SURFACE_STRIDE = SURFACE_ATTRIBUTES.length * 4;
 const surfaceRows = new WeakMap();
 const surfaceFlashes = new WeakMap();
@@ -168,6 +168,23 @@ export function surfaceTakesFlash(leaf, active) {
     && !row.range.mesh.userData.pipelinesPending);
 }
 
+// Accent rgb per hull layout, parsed once. Rows only read r/g/b (writeSurface),
+// so one frozen tuple serves every row of every compile that binds this layout
+// instead of allocating a fresh THREE.Color per row per compile.
+const accentRows = new WeakMap();
+function accentRgb(source) {
+  const layout = source.userData.spacefaceHullLayout;
+  if (!layout) return null;
+  const text = layout.accent || '#ffffff';
+  let hit = accentRows.get(layout);
+  if (!hit || hit.text !== text) {
+    const color = new THREE.Color(text);
+    hit = { text, rgb: Object.freeze({ r: color.r, g: color.g, b: color.b }) };
+    accentRows.set(layout, hit);
+  }
+  return hit.rgb;
+}
+
 export function writeSurface(values, slot, row) {
   const m = row.source, color = m.color, light = m.emissive, gain = m.emissiveIntensity;
   const hit = row.flash;
@@ -180,16 +197,19 @@ export function writeSurface(values, slot, row) {
   const b = light.b * gain + (hit?.b || 0);
   const rim = row.leaf.userData.powerPlowRim || 0;
   const frost = row.actor.root.userData.cryoFrost || 0;
-  const accent = row.accent;
+  const accent = accentRgb(m);
+  const phase = surfacePhase(m, row.actor.id);
+  const wear = m.userData.spacefaceHullWear?.strength || 0;
   const kind = m.userData.spacefaceHullLayout?.kind || 0;
   if (values[i] === Math.fround(color.r) && values[i + 1] === Math.fround(color.g)
       && values[i + 2] === Math.fround(color.b) && values[i + 3] === Math.fround(m.roughness)
       && values[i + 4] === Math.fround(r) && values[i + 5] === Math.fround(g)
       && values[i + 6] === Math.fround(b) && values[i + 7] === Math.fround(m.metalness)
       && values[i + 8] === Math.fround(rim) && values[i + 9] === Math.fround(frost)
-      && values[i + 10] === Math.fround(m.envMapIntensity) && values[i + 11] === Math.fround(row.phase)
+      && values[i + 10] === Math.fround(m.envMapIntensity) && values[i + 11] === Math.fround(phase)
       && values[i + 12] === Math.fround(accent?.r ?? 1) && values[i + 13] === Math.fround(accent?.g ?? 1)
-      && values[i + 14] === Math.fround(accent?.b ?? 1) && values[i + 15] === Math.fround(kind)) return false;
+      && values[i + 14] === Math.fround(accent?.b ?? 1) && values[i + 15] === Math.fround(kind)
+      && values[i + 16] === Math.fround(wear)) return false;
   values[i++] = color.r;
   values[i++] = color.g;
   values[i++] = color.b;
@@ -201,11 +221,12 @@ export function writeSurface(values, slot, row) {
   values[i++] = rim;
   values[i++] = frost;
   values[i++] = m.envMapIntensity;
-  values[i++] = row.phase;
+  values[i++] = phase;
   values[i++] = accent?.r ?? 1;
   values[i++] = accent?.g ?? 1;
   values[i++] = accent?.b ?? 1;
-  values[i] = kind;
+  values[i++] = kind;
+  values[i] = wear;
   return true;
 }
 
@@ -228,7 +249,7 @@ export function setSurfaceFlash(leaf, flash) {
 const surfacePhases = new WeakMap();
 export function surfacePhase(source, actorId) {
   const layout = source?.userData?.spacefaceHullLayout;
-  const phaseKey = source?.userData?.spacefaceSharedAsset ? actorId : null;
+  const phaseKey = source?.userData?.spacefaceSharedAsset ? actorId : source?.uuid;
   const channel = source?.userData?.spacefaceLampChannel;
   const strength = layout?.strength;
   const hit = source ? surfacePhases.get(source) : undefined;
