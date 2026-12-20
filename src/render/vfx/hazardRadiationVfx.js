@@ -1,8 +1,4 @@
-// Radiation Source presentation: an open cask of spent fuel rods under a green pool of light, and
-// the field itself — a soft haze that reaches exactly as far as the sim doses, crossed by one pulse
-// per dose tick. No drawn outline: the haze and every pulse fall to nothing at the reach, so the
-// field reads as "this much of the room hurts", and the pulse as "it ticks now".
-//
+// Fixed dose bands carry a slow inward brightness wave beneath the cask.
 // Render-only and read-only. The mode ('hazard:totemMode') and each tick ('hazard:doseTick') arrive
 // by event from the hazard owner (src/systems/hazardTotems.js); nothing here keeps a copy of its
 // clocks. Registered by kind id from hazardArcVfx.js, one module per totem kind.
@@ -19,8 +15,6 @@ import { installIllustratedSurface, canonicalizeObjectSurfaceProgramKeys } from 
 const TAU = Math.PI * 2;
 const FIELD_Y = -6;        // under every hull on the play plane, so ships draw over the haze
 const PULSE_Y = FIELD_Y + 0.5;
-/** The pulse's bright band sits this far out in its own texture; the mesh is scaled to place it. */
-const PULSE_BAND = 0.82;
 const ROD_COUNT = 6;
 const NOTHING = 0.0001;
 
@@ -32,20 +26,37 @@ let clock = 0;
 const WHITE = new THREE.Color(1, 1, 1);
 const pose = new THREE.Object3D();
 
-/** A radial texture: 'field' is a soft pool, 'pulse' a bright band at PULSE_BAND with soft sides. */
-function gradientTexture(kind) {
+// One indexed mesh in the old pulse slot. Gaps are absent triangles.
+const RADII = [.32, .53, .74, 1];
+const DIVISIONS = 144;
+function doseBands() {
+  const positions = [], indices = [];
+  for (const r of RADII) {
+    const base = positions.length / 3;
+    for (let i = 0; i < DIVISIONS; i++) {
+      const a = i * TAU / DIVISIONS;
+      for (const edge of [r - (r === 1 ? .016 : .009), r]) {
+        positions.push(Math.cos(a) * edge, 0, Math.sin(a) * edge);
+      }
+      if (r < 1 && (i + Math.round(r * 31)) % 12 < 4) continue;
+      const j = base + 2 * i, k = base + 2 * ((i + 1) % DIVISIONS);
+      indices.push(j, j + 1, k, k, j + 1, k + 1);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(positions.length), 3).setUsage(THREE.DynamicDrawUsage));
+  g.setIndex(indices);
+  return g;
+}
+
+function gradientTexture() {
   const n = 64;
   const data = new Uint8Array(n * n * 4);
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
       const r = Math.hypot((x + 0.5) / n * 2 - 1, (y + 0.5) / n * 2 - 1);
-      let k = 0;
-      if (kind === 'pulse') {
-        const d = (r - PULSE_BAND) / 0.05;
-        k = r < 1 ? Math.exp(-d * d) : 0;
-      } else {
-        k = Math.pow(Math.max(0, 1 - r), 3.0);
-      }
+      const k = Math.pow(Math.max(0, 1 - r), 3.0);
       const o = (y * n + x) * 4;
       data[o] = data[o + 1] = data[o + 2] = Math.round(255 * k);
       data[o + 3] = 255;
@@ -105,8 +116,8 @@ function shared() {
     // The fuel's own light: the rod tips and the eye share one emissive finish (cloned per source).
     glow: lit({ color: 0x1c2410, roughness: 0.5, metalness: 0.1, emissive: look.glowColor, emissiveIntensity: 1.8 }),
     mark: lit({ color: 0x201a06, roughness: 0.6, metalness: 0.2, emissive: look.hazardColor, emissiveIntensity: 1.3 }),
-    fieldMat: additive(look.glowColor, 0.16, gradientTexture('field'), 1.25),
-    pulseMat: additive(look.glowColor, 0, gradientTexture('pulse'), 1.4),
+    fieldMat: additive(look.glowColor, 0.16, gradientTexture(), 1.25),
+    pulseMat: additive(look.glowColor, .46, null, 1.4),
     quad: geo(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)),
     flange: geo(new THREE.CylinderGeometry(1.0, 1.06, 1, 24, 1)),
     wall: geo(new THREE.CylinderGeometry(0.9, 0.96, 1, 24, 1)),
@@ -186,7 +197,8 @@ export function buildRadiationSourceVisual(entity) {
   field.renderOrder = 2;
   field.frustumCulled = false;
   const pulseMat = s.pulseMat.clone();
-  const pulse = new THREE.Mesh(s.quad, pulseMat);
+  pulseMat.vertexColors = true;
+  const pulse = new THREE.Mesh(doseBands(), pulseMat);
   pulse.name = 'hazard-radiation-pulse';
   pulse.position.y = PULSE_Y;
   pulse.renderOrder = 4;
@@ -204,6 +216,7 @@ export function buildRadiationSourceVisual(entity) {
     if (disposed) return;
     disposed = true;
     fieldMat.dispose();
+    pulse.geometry.dispose();
     pulseMat.dispose();
     glowMat.dispose();
     if (roots.get(entity.id)?.root === root) roots.delete(entity.id);
@@ -231,7 +244,8 @@ function bind(bus) {
       rec.fx.pulseArmed = { charged: p.charged === true, bit: Array.isArray(p.hits) && p.hits.some((hit) => hit.applied > 0) ? 1 : 0 };
     }),
     bus.on('game:started', () => resetPulses()),
-    bus.on('save:loaded', () => resetPulses()),
+    bus.on('save:loaded', resetPulses),
+    bus.on('sector:exit', resetPulses),
   ];
 }
 
@@ -245,7 +259,7 @@ function resetPulses() {
 
 /**
  * Once per drawn frame. `mode` is the last 'hazard:totemMode' row for this source ({ mode, reachWu }).
- * The haze eases to the sim's reach, so the lit pool is exactly the dosed volume.
+ * The haze snaps to the sim's reach, so the lit pool is exactly the dosed volume.
  */
 export function tickRadiationFx(root, fx, mode, now, reduced) {
   const kind = RADIATION_SOURCE;
@@ -255,7 +269,7 @@ export function tickRadiationFx(root, fx, mode, now, reduced) {
   const ease = 1 - Math.exp(-dt * 9);
   fx.charge += ((charged ? 1 : 0) - fx.charge) * ease;
   const wantReach = Number(mode && mode.reachWu) > 0 ? Number(mode.reachWu) : kind.dormant.reachWu;
-  fx.reach += (wantReach - fx.reach) * ease;
+  fx.reach = wantReach;
   // The cask may tumble; the field is a pool on the play plane, so the group cancels the body's turn.
   fx.group.quaternion.copy(root.quaternion).invert();
   const calm = reduced ? 0.55 : 1;
@@ -263,8 +277,7 @@ export function tickRadiationFx(root, fx, mode, now, reduced) {
   fx.field.scale.set(span, 1, span);
   // A tint on the room, not a floodlight: the charged field can span the whole frame.
   fx.fieldMat.opacity = (0.045 + 0.025 * fx.charge) * calm;
-  // The fuel breathes slow alone and flickers fast on the line.
-  const breath = 1 + (reduced ? 0.06 : 0.16) * Math.sin(now * (charged ? 9 : 2.4));
+  const breath = reduced ? 1 : 1 + .08 * Math.sin(now * 2.4);
   fx.glowMat.emissiveIntensity = (1.7 + 1.2 * fx.charge) * breath;
   fx.fieldMat.color.set(kind.look.glowColor).multiplyScalar((1.0 + 0.3 * fx.charge) * breath);
   if (fx.pulseArmed) {
@@ -275,17 +288,25 @@ export function tickRadiationFx(root, fx, mode, now, reduced) {
   }
   const life = fx.pulseUntil - fx.pulseAt;
   const t = (now - fx.pulseAt) / life;
-  if (!(t >= 0) || t >= 1) {
-    fx.pulse.scale.set(NOTHING, 1, NOTHING);
-    return;
+  fx.pulse.scale.set(fx.reach, 1, fx.reach);
+  const step = reduced ? -1 : Math.floor(now * 30);
+  const dose = t >= 0 && t < 1 ? (fx.pulseBit ? 2 : 1) : 0;
+  if (step === fx.bandStep && dose === fx.lastDose) return;
+  fx.bandStep = step;
+  fx.lastDose = dose;
+  // Preserve the dose envelope while holding the perimeter at constant energy.
+  fx.pulseMat.opacity = reduced || !dose ? .46 : .26 * dose;
+  const gain = .46 / fx.pulseMat.opacity;
+  const colors = fx.pulse.geometry.attributes.color;
+  const stride = DIVISIONS * 6;
+  const lift = !dose ? 0 : reduced ? dose * .025 : dose * .09 * (1 - t);
+  for (let i = 0; i < RADII.length; i++) {
+    const r = RADII[i];
+    const wave = reduced ? 1 - r : .5 + .5 * Math.cos(TAU * (r + step / 150));
+    const value = r === 1 ? 1 : .19 + .32 * wave + lift;
+    colors.array.fill(value * gain, i * stride, (i + 1) * stride);
   }
-  // The band runs from the cask's foot to the reach and fades as it arrives.
-  const out = 1 - (1 - t) * (1 - t);
-  const band = 0.5 * kind.radius + (fx.reach - 0.5 * kind.radius) * out;
-  const scale = (band / PULSE_BAND) * 2;
-  fx.pulse.scale.set(scale, 1, scale);
-  fx.pulseMat.opacity = (1 - t) * (0.26 + 0.26 * fx.pulseBit) * calm;
-  fx.pulseMat.color.set(fx.pulseBit ? kind.look.glowCoreColor : kind.look.glowColor);
+  colors.needsUpdate = true;
 }
 
 /** Once per drawn frame, from the renderer's world pass. Cheap when no source exists. */
@@ -294,7 +315,7 @@ export function updateRadiationVisuals(host, simNow, dt, a11y) {
   bind(host.bus);
   const now = Number.isFinite(simNow) ? simNow : clock + (Number(dt) || 0);
   clock = now;
-  const reduced = !!(a11y && (a11y.reducedFlash || a11y.reducedMotion || a11y.motionReduce));
+  const reduced = !!(a11y && (a11y.reducedFlash || a11y.flashReduce || a11y.reducedMotion || a11y.motionReduce));
   for (const [id, rec] of roots) {
     if (!rec.root.parent || !inScene(rec.root, host.scene)) {
       // The body was retired: release this source's materials.

@@ -61,3 +61,55 @@ test('the Cryo Drift arena still sits on the zone it is named for', () => {
   const zone = SECTOR_ZONES.sector_vesta_forge.find((z) => z.id === 'zone_vesta_slag');
   assert.deepEqual(ADVENTURE_ARENA_SITE_BY_ARENA.cryo_drift.center, zone.center);
 });
+
+import { world } from '../src/systems/world.js';
+import { createBus } from '../src/core/eventBus.js';
+import { resolveStormCrossingBeat, stormStaticTickPlan } from '../src/render/hazardStormRead.js';
+
+import { createStormZoneGeometry, resolveStormZonePlans, writeStormZoneGeometry } from '../src/render/stormZoneField.js';
+
+test('live sector crossings own the perimeter and static through exit and re-entry', () => {
+  const zone = sectorById.get('sector_vesta_forge').hazards.find(h => h.type === 'radiation');
+  const player = { id: 8, alive: true, pos: { ...zone.center } };
+  const state = { playerId: 8, entities: new Map([[8, player]]), simTime: 2,
+    world: { activeSector: { hazards: [zone] } } };
+  const bus = createBus(), owner = Object.assign(Object.create(world), { state, bus });
+  let enter = null, exits = 0, changes = 0;
+  bus.on('hazard:enter', e => { enter = e; changes++; });
+  bus.on('hazard:exit', () => { enter = null; exits++; });
+  // The zone must be visible on approach too. Only the hull static needs a crossing.
+  const read = (time, reduced = false) => {
+    const plans = resolveStormZonePlans([zone], player.pos, time);
+    const geo = writeStormZoneGeometry(createStormZoneGeometry(), plans, time, reduced);
+    const seats = [];
+    for (let i = 0; i < plans[0].ring1Arcs * 12; i += 6) {
+      const p = geo.positions;
+      const radius = o => Math.hypot(p[o] - zone.center.x, p[o + 2] - zone.center.z);
+      assert.ok(Math.abs(radius(i) - zone.radius) < 0.01);
+      assert.ok(radius(i + 3) < zone.radius);
+      seats.push(p[i], p[i + 2]);
+    }
+    assert.ok(seats.length > 0);
+    return seats;
+  };
+  const staticRead = () => stormStaticTickPlan(state.simTime,
+    Object.keys(state.world.hazardPresence).filter(k => state.world.hazardPresence[k]));
+  read(2);
+  owner._tickHazards(0, state);
+  assert.ok(resolveStormCrossingBeat(enter, 2));
+  assert.ok(staticRead());
+  const first = read(2);
+  assert.notDeepEqual(read(3), first);
+  read(2, true);
+  player.pos.x += zone.radius + 1;
+  owner._tickHazards(0, state);
+  assert.equal(exits, 1);
+  assert.equal(resolveStormCrossingBeat(enter, 2), null);
+  read(2);
+  assert.equal(staticRead(), null);
+  state.world.frameOrigin = { x: 4096, z: -8192 };
+  player.pos = { ...zone.center };
+  owner._tickHazards(0, state);
+  assert.equal(changes, 2);
+  assert.deepEqual(read(2), first, 'perimeter stays in sim coordinates');
+});

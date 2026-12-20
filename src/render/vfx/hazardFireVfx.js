@@ -243,6 +243,7 @@ function updateCrucible(body, now, charged, reduced) {
 
 /** Called by the totem facade (hazardArcVfx.js) on the package boundary for every 'fire' body. */
 export function buildInductionCrucibleVisual(entity, root = new THREE.Group()) {
+  roots.get(entity.id)?.userData.disposeOwned();
   const radius = Number(entity.radius) > 0 ? Number(entity.radius) : INDUCTION_CRUCIBLE.radius;
   const k = radius / INDUCTION_CRUCIBLE.radius;
   root.name = 'HazardInductionCrucible';
@@ -288,10 +289,14 @@ export function buildInductionCrucibleVisual(entity, root = new THREE.Group()) {
   root.userData.kind = 'prop';
   root.userData.hazardTotem = 'fire';
   root.userData.hazardCrucible = body;
+  let disposed = false;
   root.userData.disposeOwned = () => {
+    if (disposed) return;
+    disposed = true;
     for (const mesh of [coil, ticks, melt]) mesh.dispose();
     if (roots.get(entity.id) !== root) return;
     roots.delete(entity.id);
+    modes.delete(entity.id);
     const wake = wakes.get(entity.id);
     if (wake) {
       releaseWake(wake);
@@ -334,6 +339,7 @@ function bind(bus) {
   unsubs = [];
   unsubs.push(bus.on('hazard:fireWake', payload => {
     if (payload?.kind !== 'fire' || payload.entityId == null || !Array.isArray(payload.points)) return;
+    if (!roots.has(payload.entityId)) return;
     let wake = wakes.get(payload.entityId);
     if (!wake) {
       wake = {
@@ -351,14 +357,14 @@ function bind(bus) {
   }));
   unsubs.push(bus.on('hazard:totemMode', payload => {
     if (payload?.kind !== 'fire' || payload.coilId == null) return;
-    modes.set(payload.coilId, payload.mode === 'charged');
+    if (roots.has(payload.coilId)) modes.set(payload.coilId, payload.mode === 'charged');
   }));
   const reset = () => {
     for (const wake of wakes.values()) releaseWake(wake);
     wakes.clear();
     modes.clear();
   };
-  unsubs.push(bus.on('game:started', reset), bus.on('save:loaded', reset));
+  unsubs.push(bus.on('game:started', reset), bus.on('save:loaded', reset), bus.on('sector:exit', reset));
 }
 
 function ensureWake(wake, scene) {
@@ -440,14 +446,20 @@ export function updateInductionCrucibleVisuals(host, simNow, dt, a11y) {
   const tick = Number.isInteger(host.state?.tick) ? host.state.tick : Math.floor(now * 60);
   const reduced = Boolean(a11y?.reducedMotion || a11y?.motionReduce || a11y?.reducedFlash || a11y?.flashReduce);
   for (const [id, root] of roots) {
-    if (root.parent && root.visible) updateCrucible(root.userData.hazardCrucible, now, modes.get(id) === true, reduced);
+    let ancestor = root.parent;
+    while (ancestor && ancestor !== host.scene) ancestor = ancestor.parent;
+    if (!ancestor) { root.userData.disposeOwned(); continue; }
+    if (root.visible) updateCrucible(root.userData.hazardCrucible, now, modes.get(id) === true, reduced);
   }
   if (wakes.size === 0) return;
   const ox = Number(host._frameMembrane?.origin?.x) || 0;
   const oz = Number(host._frameMembrane?.origin?.z) || 0;
   const fm = host.state?.render?.floorMarks;
   const marks = fm && typeof fm.addWakeChar === 'function' ? fm : null;
-  for (const wake of wakes.values()) updateWake(wake, tick, reduced, host.scene, ox, oz, marks);
+  for (const [id, wake] of wakes) {
+    updateWake(wake, tick, reduced, host.scene, ox, oz, marks);
+    if (!wake.mesh?.count) { releaseWake(wake); wakes.delete(id); }
+  }
 }
 
 export function inductionCrucibleVisualDiagnostics() {

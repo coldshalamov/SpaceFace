@@ -12,7 +12,7 @@ function fixture() {
   const miner = { pos: { x: -20, z: 0 } };
   const scene = new THREE.Scene();
   const pool = createGpuParticlePool(scene, { fragments: true });
-  for (const [method, kind] of [['spawnMiningEjecta', 'ore'], ['spawnCollisionSpall', 'rock'], ['emitFromImpact', null]]) {
+  for (const [method, kind] of [['spawnMiningEjecta', 'ore'], ['spawnCollisionSpall', 'rock'], ['emitFromImpact', null], ['spawnBrittleImpact', null]]) {
     const emit = pool.fragments[method].bind(pool.fragments);
     pool.fragments[method] = (...args) => {
       solids.push({ kind: kind ?? args[0].materialId, args });
@@ -275,4 +275,77 @@ test('FX-41 reactor and burning fuel retain their breach after delayed victim re
     assert.deepEqual(surfaces.map(a=>[a[0],a[10]]),[[0,20],[4,20]]);
     assert.equal(h._explosions.entries[0].extent,50);
   }
+});
+
+import { createCombatCatalog, ensureCombatant } from '../src/combat/runtime.js';
+import { createStatusService } from '../src/combat/statuses.js';
+import { StatusMatterVfx } from '../src/render/vfx/statusMatterVfx.js';
+
+test('live combat stacks spread unevenly from fixed seats, cleanse drains and recycling drops residue', () => {
+  for (const id of ['status_goo', 'status_burning']) {
+    const body = { id: 7, type: 'ship', alive: true, occupantGeneration: 1, hull: 100, hullMax: 100,
+      pos: { x: 20, z: 40 }, rot: .3, radius: 10, data: {}, flags: {}, vel: { x: 0, z: 0 } };
+    const state = { tick: 60, simTime: 1, entities: new Map([[7, body]]), entityList: [body], settings: {} };
+    const catalog = createCombatCatalog(), runtime = ensureCombatant(state, body, catalog);
+    const service = createStatusService({ state, catalog, bus: createBus() });
+    const owner = new StatusMatterVfx(new THREE.Scene());
+    const apply = () => {
+      assert.ok(service.schedule(body, runtime, { id, stacks: 1 }).ok);
+      state.simTime = ++state.tick / 60;
+      service.advance(body, runtime, () => {});
+      assert.ok(owner.touchStatus({ entityId: 7, statusId: id }, state));
+      owner.update(state);
+    };
+    const at = tick => { state.tick = tick; state.simTime = tick / 60; owner.update(state); };
+    const seats = () => [0, 2, 4].map(i => ({
+      x: owner.batch.attributes[0].array[i * 4], edge: owner.batch.attributes[1].array[i * 4 + 2],
+    }));
+    apply();
+    at(70);
+    const one = seats();
+    apply();
+    apply();
+    const three = seats();
+    assert.equal(owner.slots[0].stacks, 3);
+    assert.deepEqual(three.map(s => s.x), one.map(s => s.x));
+    const growth = three.map((s, i) => s.edge - one[i].edge);
+    assert.ok(growth[2] > growth[1] && growth[1] > growth[0] && growth[0] > 0);
+    if (id === 'status_goo') assert.equal(owner.stats.particles, 0);
+    else assert.ok(owner.stats.particles > 0);
+    assert.ok(service.clear(body, runtime, id));
+    at(73);
+    assert.equal(owner.stats.powered, 0);
+    assert.equal(owner.live, 1);
+    const opacity = owner.batch.attributes[3].array[3];
+    at(84);
+    assert.ok(owner.batch.attributes[3].array[3] < opacity);
+    at(73 + Math.ceil(owner.slots[0].recipe.life * 60));
+    assert.equal(owner.live, 0);
+    apply();
+    at(state.tick + 6);
+    service.clear(body, runtime, id);
+    owner.update(state);
+    body.occupantGeneration++;
+    body.pos.x = 500;
+    owner.update(state);
+    assert.equal(owner.live, 0);
+    assert.equal(owner.batch.count, 0);
+    owner.dispose();
+  }
+});
+
+test('heated metal clings in dull pits with no strike flash or spark parcels', () => {
+  const rock = { id: 9, alive: true, radius: 10, type: 'asteroid', pos: { x: 12, z: 6 },
+    data: { material: 'metal', materialCondition: { heat: 36 } } };
+  const state = { tick: 60, simTime: 1, entities: new Map([[9, rock]]) };
+  const owner = new StatusMatterVfx(new THREE.Scene());
+  for (let i = 0; i < 12; i++) {
+    assert.ok(owner.touchMaterial(rock, state));
+    state.simTime = ++state.tick / 60;
+    owner.update(state);
+    assert.equal(owner.stats.particles, 0);
+    assert.equal(owner.batch.count, 5);
+    assert.ok(owner.batch.attributes[4].array[1] < .1);
+  }
+  owner.dispose();
 });
