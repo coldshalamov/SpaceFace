@@ -1126,8 +1126,11 @@ class LoadedRenderPackage {
   hullBindingsFor(record, compile) {
     if (!this.shipTiers?.complete || !this.metadata.runtime || this.evicted || this.released
         || !this.prepared || record.renderPackage !== this || record.url !== this.prepared.url
-        || record.primitives !== this.prepared.primitives || record.markers !== this.prepared.markers) return null;
-    return this.#hullBindings ??= compile(record, this.#plan.entries);
+        || record.primitives !== this.prepared.primitives || record.markers !== this.prepared.markers
+        || record.motionBank?.bank !== this.prepared.motionBank?.bank) return null;
+    return this.#hullBindings ??= compile(record, this.#plan.entries,
+      record.motionBank?.bank && isFlightStaticRenderPackageEligible(record)
+        ? (this.#flightLayout ??= compileFlightLayout(this.#plan, this.prepared)) : null);
   }
 
   get hullBindings() { return this.#hullBindings ?? null; }

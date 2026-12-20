@@ -5,6 +5,9 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
+import { Group } from 'three';
+import { motionBindDiagnostics } from '../src/contracts/motionBank.js';
+import { bindInstanceMotionSteps, loadMotionBank } from '../src/render/authoredMotion.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
 import { SHIPS } from '../src/data/ships.js';
 import {
@@ -179,4 +182,31 @@ test('refitting a Reaver keeps the same cooked body and adds the winch socket lo
   assert.ok(Number.isInteger(mount.planIndex));
   entity.data.fittings.pop();
   assert.deepEqual(livePlan(entity), { hull: [body] });
+});
+
+test('the authored exception queue validates and resolves the shipped Rig bank on every bind', async () => {
+  const pilot = lookupAsset(PART_ROOT + 'wholeships/ashline_rig.glb');
+  const { runtime } = JSON.parse(readFileSync(resolve(ROOT, pilot.metadataUrl), 'utf8'));
+  const bank = await loadMotionBank(runtime.motionBank, async uri =>
+    new Response(readFileSync(resolve(ROOT, uri))));
+  const bind = root => {
+    const steps = bindInstanceMotionSteps(root, bank);
+    let step = steps.next();
+    while (!step.done) step = steps.next();
+    return step.value;
+  };
+  const before = motionBindDiagnostics();
+  for (let life = 1; life <= 2; life++) {
+    const root = new Group();
+    const pivot = new Group();
+    pivot.name = 'MOTION_HULL_CORE';
+    root.add(pivot);
+    const controller = bind(root);
+    assert.equal(controller.groupNodeCount('hull_core'), 1);
+    assert.deepEqual(motionBindDiagnostics(), {
+      validations: before.validations + life, collections: before.collections + life,
+    });
+    controller.dispose();
+  }
+  assert.throws(() => bind(new Group()), /no MOTION_HULL_CORE node/);
 });

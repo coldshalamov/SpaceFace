@@ -42,7 +42,7 @@ import {
 // the instance (one per mounted LOD file) and parks invisible subtrees at rest, so a level swap
 // is just a visibility flip on an already-bound node.
 
-import { bindAuthoredMotion, bindAuthoredMotionSteps, hasBoundRigidMotionNode } from '../contracts/motionBank.js';
+import { bindAuthoredMotion, bindAuthoredMotionSteps, compileIndexedMotion, instantiateMotion, hasBoundRigidMotionNode } from '../contracts/motionBank.js';
 import { primeMotionTravelPad } from './visualCullRadius.js';
 
 const ACCEPTED_SCAN_SOURCE = 'player-scanner';
@@ -1455,10 +1455,20 @@ export function bindInstanceMotion(root, motionBank, options = {}) {
   return attestInstanceMotion(root, motionBank, bindAuthoredMotion(root, motionBank.bank, options), options);
 }
 
+export function compileInstanceMotion(projection, motionBank) {
+  return compileIndexedMotion(projection, freezeMotionDocument(motionBank.bank));
+}
+
 // Stepped twin for paced commit legs — the name-map collect yields per 512
 // scanned nodes; the controller resolves only after the collect completes.
 export function* bindInstanceMotionSteps(root, motionBank, options = {}) {
   if (!motionBank || !motionBank.bank) return null;
-  const controller = yield* bindAuthoredMotionSteps(root, motionBank.bank, options);
+  const { motionPlan, planNodes } = options;
+  if (motionPlan && (motionPlan.checked !== motionBank.bank || planNodes?.[0] !== root)) {
+    throw new Error('Motion plan does not match the package bank or instance root.');
+  }
+  const controller = motionPlan
+    ? instantiateMotion(motionPlan, planNodes)
+    : yield* bindAuthoredMotionSteps(root, motionBank.bank, options);
   return attestInstanceMotion(root, motionBank, controller, options);
 }

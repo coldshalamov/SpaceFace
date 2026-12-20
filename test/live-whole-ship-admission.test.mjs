@@ -21,6 +21,7 @@ import {
 import { MeshoptDecoder } from 'meshoptimizer';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
+import { hasBoundRigidMotionNode, motionBindDiagnostics } from '../src/contracts/motionBank.js';
 import { loadMotionBank } from '../src/render/authoredMotion.js';
 import { createResidencyPlanTable } from '../src/render/residency/planTable.js';
 import { bindResidencyDevice, residencyDevice, retireResidencyDevice } from '../src/render/contextResourceLifecycle.js';
@@ -1015,9 +1016,18 @@ test('one cooked Rig binds independent lives and keeps the outgoing fit mounted 
       await result;
       assert.equal(entity.mesh.userData.authoredAssetState, 'authored');
     };
+    const before = motionBindDiagnostics();
+    const assertCompiledOnce = () => assert.deepEqual(motionBindDiagnostics(), {
+      validations: before.validations + 1, collections: before.collections + 1,
+    });
     const a = spawn('rig-life-one');
     await admit(a);
     const plan = pkg.hullBindings;
+    assertCompiledOnce();
+    assert.ok(plan.motion && Object.isFrozen(plan.motion));
+    const [target] = plan.motion.targets;
+    assert.ok(Object.isFrozen(target.nodes) && target.nodes.length > 0);
+    for (const index of target.nodes) assert.equal(plan.rows[index].name, 'MOTION_HULL_CORE');
     assert.ok(plan && Object.isFrozen(plan) && Object.isFrozen(plan.rows));
     const templateRefs = getFlightRootTemplateCacheDiagnostics().liveInstanceRefs;
     const b = spawn('rig-life-two');
@@ -1034,7 +1044,25 @@ test('one cooked Rig binds independent lives and keeps the outgoing fit mounted 
     assert.equal(mesh(first).geometry, record.primitives.find(p => p.name === meshName).geometry);
     assert.equal(first.userData.authoredMotionControllers.length, 1);
     assert.equal(second.userData.authoredMotionControllers.length, 1);
-    assert.notEqual(first.userData.authoredMotionControllers[0], second.userData.authoredMotionControllers[0]);
+    const peer = second.userData.authoredMotionControllers[0];
+    const assertIndependent = root => {
+      assertCompiledOnce();
+      assert.equal(mesh(root).geometry, mesh(second).geometry);
+      const [driver] = root.userData.authoredMotionControllers;
+      assert.notEqual(driver, peer);
+      assert.equal(driver.groupNodeCount('hull_core'), target.nodes.length);
+      const pivot = root.getObjectByName('MOTION_HULL_CORE');
+      assert.equal(hasBoundRigidMotionNode(driver, pivot, 'hull_core'), true);
+      assert.equal(hasBoundRigidMotionNode(peer, pivot, 'hull_core'), false);
+      const peerState = peer.activeClipNames();
+      assert.equal(driver.setState({ state: 'hull_brace', startTimeS: 0, noBridge: true }), true);
+      assert.equal(driver.clipActive('hull_brace'), true);
+      assert.deepEqual(peer.activeClipNames(), peerState);
+    };
+    assertIndependent(first);
+    assert.equal(peer.setState({ state: 'hull_kick', startTimeS: 0, noBridge: true }), true);
+    assert.equal(peer.clipActive('hull_kick'), true);
+    assert.equal(first.userData.authoredMotionControllers[0].clipActive('hull_brace'), true);
     first.userData.updateLod('lod2');
     assert.equal(mesh(first).visible, false);
     assert.equal(mesh(second).visible, true);
@@ -1066,6 +1094,7 @@ test('one cooked Rig binds independent lives and keeps the outgoing fit mounted 
     });
     assert.equal(gateReleased, true);
     const fitted = roots.get(a.id);
+    assertIndependent(fitted);
     assert.equal(first.parent, null);
     assert.equal(fitted.parent, a.mesh);
     assert.equal(fitted.getObjectsByProperty('name', socket).length, 1);
@@ -1087,6 +1116,7 @@ test('one cooked Rig binds independent lives and keeps the outgoing fit mounted 
     await admit(a, {}, checkFrame);
     const rebound = roots.get(a.id);
     assert.notEqual(rebound, fitted);
+    assertIndependent(rebound);
     assert.ok(rebound.getObjectByName(mount));
     assert.equal(mesh(rebound).geometry, mesh(second).geometry);
     assert.equal(pkg.hullBindings, plan);

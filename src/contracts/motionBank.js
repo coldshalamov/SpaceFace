@@ -91,12 +91,17 @@ function lodSet(value, label) {
   return value;
 }
 
+// Monotonic producer counts. No bank, package or instance is retained.
+const motionWork = { validations: 0, collections: 0 };
+export function motionBindDiagnostics() { return { ...motionWork }; }
+
 /**
  * Validate a decoded motion bank. Throws on every contract break; returns the bank itself so
  * callers can chain. This is the only gate — bindAuthoredMotion re-runs it rather than trusting
  * a caller's prior claim, so a hand-edited bank cannot smuggle channels past the loader.
  */
 export function validateMotionBank(bank) {
+  motionWork.validations++;
   if (!bank || typeof bank !== 'object' || Array.isArray(bank)) {
     throw new Error('motion bank must be an object.');
   }
@@ -587,6 +592,7 @@ function nodeHasVisibleMesh(node) {
 }
 
 function collectNodesByNameMap(root) {
+  motionWork.collections++;
   const byName = new Map();
   const stack = [...(root.children || [])];
   while (stack.length) {
@@ -606,6 +612,7 @@ function collectNodesByNameMap(root) {
 // Stepped twin — same DFS walk, yields at stride boundaries so the collect can
 // pace inside a commit leg instead of landing atomically.
 function* collectNodesByNameMapSteps(root, byName) {
+  motionWork.collections++;
   const stack = [...(root.children || [])];
   let visited = 0;
   while (stack.length) {
@@ -651,15 +658,24 @@ export function* bindAuthoredMotionSteps(root, bank, options = {}) {
   return finishAuthoredMotionBind(checked, nodesByName);
 }
 
+// Projected nodes carry loader indices and rest transforms only. Discard the
+// projection and its name map before publishing the package specialization.
+export function compileIndexedMotion(root, bank) {
+  return prepareMotion(validateMotionBank(bank), collectNodesByNameMap(root), true);
+}
+
 function finishAuthoredMotionBind(checked, nodesByName) {
-  const groups = new Map();
+  return instantiateMotion(prepareMotion(checked, nodesByName, false));
+}
+
+function prepareMotion(checked, nodesByName, indexed) {
+  const targets = [];
   for (const binding of checked.bindings) {
     const nodeName = binding.node || motionNodeNameFor(binding.id);
     const matches = nodesByName.get(nodeName) || [];
     const restT = binding.restPose.translation;
     const restQ = binding.restPose.rotation;
     const nodes = [];
-    const ownedNodes = new WeakSet();
     for (const node of matches) {
       const local = nodeLocalRest(node);
       const drift = Math.hypot(
@@ -672,8 +688,7 @@ function finishAuthoredMotionBind(checked, nodesByName) {
           + 'rest-relative and the GLB moved since the bake.',
         );
       }
-      markAnimated(node, ownedNodes);
-      nodes.push(node);
+      nodes.push(indexed ? node.planIndex : node);
     }
     if (nodes.length === 0) {
       const required = binding.requiredAtLod || [];
@@ -683,18 +698,8 @@ function finishAuthoredMotionBind(checked, nodesByName) {
         );
       }
     }
-    // `delta` is the per-frame merge slot: update() writes sampled channels straight into it
-    // (stamped once per call) instead of building a throwaway Map of fresh arrays per clip.
-    groups.set(binding.id, {
-      binding,
-      nodes,
-      ownedNodes,
-      delta: { t: [0, 0, 0], q: [0, 0, 0, 1], hasT: false, hasR: false, stamp: 0 },
-    });
+    targets.push(Object.freeze({ binding, nodes: Object.freeze(nodes) }));
   }
-
-  const clips = new Map();
-  for (const clip of checked.clips) clips.set(clip.name, clip);
 
   // Max reach each bound group can displace a subtree vertex, per binding: rotation keys are
   // rest-relative deltas, so the largest deviation is the key with the smallest |w|; chord
@@ -703,7 +708,7 @@ function finishAuthoredMotionBind(checked, nodesByName) {
   // and sums across bindings — nested pivots compose linearly, same-named LOD twins are
   // maxed not summed (only one level draws).
   const padSpecs = [];
-  for (const [groupId, group] of groups) {
+  for (const { binding: { id: groupId } } of targets) {
     let chordFactor = 0;
     let tMax = 0;
     for (const clip of checked.clips) {
@@ -725,9 +730,36 @@ function finishAuthoredMotionBind(checked, nodesByName) {
       }
     }
     if (chordFactor > 0 || tMax > 0) {
-      padSpecs.push({ nodes: group.nodes, chordFactor, tMax });
+      padSpecs.push(Object.freeze({ groupId, chordFactor, tMax }));
     }
   }
+
+  return Object.freeze({
+    checked, targets: Object.freeze(targets), pads: Object.freeze(padSpecs),
+    clips: Object.freeze(checked.clips.map(clip => Object.freeze([clip.name, clip]))),
+  });
+}
+
+export function instantiateMotion({ checked, targets, pads, clips: authoredClips }, planNodes) {
+  const groups = new Map();
+  for (const target of targets) {
+    const binding = target.binding;
+    const nodes = planNodes ? target.nodes.map(index => planNodes[index]) : target.nodes;
+    const ownedNodes = new WeakSet();
+    for (const node of nodes) markAnimated(node, ownedNodes);
+    // `delta` is the per-frame merge slot: update() writes sampled channels straight into it
+    // (stamped once per call) instead of building a throwaway Map of fresh arrays per clip.
+    groups.set(binding.id, {
+      binding,
+      nodes,
+      ownedNodes,
+      delta: { t: [0, 0, 0], q: [0, 0, 0, 1], hasT: false, hasR: false, stamp: 0 },
+    });
+  }
+  // Bridges and settles add temporary clips to this life only.
+  const clips = new Map(authoredClips);
+  const padSpecs = pads.map(({ groupId, chordFactor, tMax }) =>
+    ({ nodes: groups.get(groupId).nodes, chordFactor, tMax }));
 
   // A LOOPING 'authoredMotion:attach' clip is this rig's ambient idle — it is the clip the
   // resume block re-enters and the one reduced-motion parks.

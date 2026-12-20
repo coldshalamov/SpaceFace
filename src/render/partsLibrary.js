@@ -115,7 +115,7 @@ import { authoredPartCacheKey, dropWedgedAuthoredTasks, invalidateFailedAuthored
 import { STATION_KIT_OVERLAY_FILE_BY_FACTION, TRADE_HUB_OVERLAY_FILE_BY_FACTION } from '../data/stationKitOverlays.js';
 import { detachBoundaryResolvingMarker, installBoundaryResolvingMarker, packagedPropSpec } from './visualOverrides.js';
 import { getAssetResidency } from './residencyManager.js';
-import { attachAuthoredMotionDriver, attachAuthoredMotionDriverSteps, bindInstanceMotion, bindInstanceMotionSteps } from './authoredMotion.js';
+import { attachAuthoredMotionDriver, attachAuthoredMotionDriverSteps, bindInstanceMotion, bindInstanceMotionSteps, compileInstanceMotion } from './authoredMotion.js';
 import { lampShareToken, instanceLampPhase } from './lampBus.js';
 import { hasCrowdDraw } from './instanceLayer/bodyArchetypes.js';
 import { installSingleSamplePackedOrmShader } from './packedOrmShader.js';
@@ -17525,7 +17525,31 @@ function immutableMembership(values) {
 
 // Compile against the loader's source indices, never against a painted life. The
 // destination lists reuse registerBinding so exceptions and cooked hulls agree.
-function compileHullBindings(record, entries) {
+function compileHullMotion(record, rows, entries, flightLayout, sockets) {
+  if (!record.motionBank?.bank) return null;
+  // Match the loader's hierarchy, including the local (parent-relative) pose
+  // of flat flight records. Only indices survive compilation.
+  const projection = rows.map((row, planIndex) => {
+    if (!row) return { children: [] };
+    let { position, quaternion } = entries[planIndex]?.source || {};
+    if (flightLayout) {
+      position = new THREE.Vector3();
+      quaternion = new THREE.Quaternion();
+      flightLayout[planIndex - 1].matrix.decompose(position, quaternion, new THREE.Vector3());
+    }
+    if (row.socket?.position && sockets[row.name] === planIndex) {
+      position = new THREE.Vector3().fromArray(row.socket.position);
+    }
+    return { planIndex, name: row.name, position, quaternion, children: [] };
+  });
+  for (let i = 1; i < projection.length; i++) {
+    const parent = flightLayout ? flightLayout[i - 1].parent + 1 : entries[i].parentIndex;
+    projection[parent].children.push(projection[i]);
+  }
+  return compileInstanceMotion(projection[0], record.motionBank);
+}
+
+function compileHullBindings(record, entries, flightLayout) {
   const direct = isFlightStaticRenderPackageEligible(record);
   const layout = direct ? [null, ...record.primitives, ...record.markers] : entries;
   const fit = airframeFit(record, { label: 'Hull' });
@@ -17589,6 +17613,7 @@ function compileHullBindings(record, entries) {
   }
   return Object.freeze({
     direct, rows: Object.freeze(rows), tiers: record.renderPackage.shipTiers,
+    motion: compileHullMotion(record, rows, entries, flightLayout, sockets),
     sockets: Object.freeze(sockets),
     levels: immutableMembership(authoredLevels(record)),
     jobs: immutableMembership(authoredHullJobs(record)),
@@ -17784,6 +17809,7 @@ function* instantiateRenderPackagePartSteps(record, parent, placement, palette, 
   if (tier1) tier1.countPlanInstantiation(planNodes.length - 1, 'package-instance-specialize');
 
   const motionController = yield* bindInstanceMotionSteps(packageRoot, record.motionBank, {
+    motionPlan: cooked?.motion, planNodes,
     sourceAssetId: record.assetId, packageIdentity: packageRoot.userData.spacefaceRenderPackage,
     residencyOwner: owner,
   });
