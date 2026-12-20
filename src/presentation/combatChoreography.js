@@ -74,6 +74,35 @@ export function doctrinePhaseStage(doctrineId, phase) {
   return null;
 }
 
+// The doctrine phases that load an attack, and the ones that carry it out. src/ai/combatDoctrine.js
+// owns the machine (WINDUP_PHASES / ATTACK_PHASES); this module stays import-free, so a test pins
+// the two lists to each other.
+export const TELL_WINDUP_PHASES = Object.freeze([
+  'engine_flare', 'charge_cue', 'lance_cue', 'fuse_cue', 'wake_cue', 'spool_cue',
+  'field_spool', 'screen_deploy', 'broadside_charge',
+]);
+export const TELL_ATTACK_PHASES = Object.freeze([
+  'strike', 'commit', 'fire_window', 'press', 'anchor_hold', 'broadside_fire',
+  'screen_hold', 'shield_dart', 'lance', 'mine_drop', 'attach_window', 'control',
+]);
+const WINDUP_SET = new Set(TELL_WINDUP_PHASES);
+const ATTACK_SET = new Set(TELL_ATTACK_PHASES);
+
+/**
+ * What a doctrine phase receipt means for a wind-up already on screen:
+ *   'release' the weapon is live: the shot itself takes over from the warning
+ *   'commit'  the attack is under way with the hull or tool as the weapon: lock the warning
+ *   'cancel'  the pilot left the wind-up without attacking
+ *   'hold'    nothing to do with this wind-up (another machine's cue, or the same beat again)
+ */
+export function attackTellTransition(tellPhase, receipt) {
+  const phase = receipt?.phase;
+  if (!WINDUP_SET.has(tellPhase) || typeof phase !== 'string' || phase === tellPhase) return 'hold';
+  if (receipt.fireWindow === true) return 'release';
+  if (ATTACK_SET.has(phase)) return 'commit';
+  return 'cancel';
+}
+
 export function damageLayerHierarchy(payload = {}) {
   const layers = [];
   if (positive(payload.shieldDamage) || payload.shieldHit || payload.shieldAbsorbed || payload.brokeShield) layers.push('shield');

@@ -160,6 +160,14 @@ test('committed missile poses join guidance from their own life and retire with 
   assert.notStrictEqual(view.entities[0], main.entities.get(2));
   assert.equal(lamp(h, 2).x, 40, 'the warning follows the displayed head, not the newer mirror pose');
   assert.deepEqual(colorOf(lamp(h, 2)), color(SEEKER_TELL_COLOR_YOU));
+  // A guided round is the one threat whose warning keeps following after launch: the same mark
+  // rides the round through its turn, and no second one appears.
+  const mark = lamp(h, 2);
+  source.pos.x = 70; source.pos.z = 25;
+  show(11, [source]);
+  assert.equal(lamp(h, 2), mark, 'one round keeps one warning');
+  assert.ok(Math.abs(mark.x - 70) < 1e-6 && Math.abs(mark.z - 25) < 1e-6, 'and it stays on the turning round');
+  assert.equal(h.system._seekerTellNext.size, 1);
   main.entities.get(2).data.targetId = 97;
   presentWarnings(h);
   assert.deepEqual(colorOf(lamp(h, 2)), color(SEEKER_TELL_COLOR_OTHER));
@@ -167,9 +175,9 @@ test('committed missile poses join guidance from their own life and retire with 
   presentWarnings(h);
   assert.equal(lamp(h, 2), undefined, 'a newer mirror cannot light an older held round');
   source.occupantGeneration = 5;
-  show(11, [source]);
+  show(12, [source]);
   assert.ok(lamp(h, 2));
-  show(12, []);
+  show(13, []);
   assert.equal(lamp(h, 2), undefined, 'a retained mirror cannot keep a retired draw alive');
 });
 

@@ -16,6 +16,8 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 
 import {
+  ATTACK_PHASES,
+  WINDUP_PHASES,
   CombatDoctrineId,
   CombatDoctrineRuntime,
   DOCTRINE_TELEGRAPH_TICKS,
@@ -33,9 +35,15 @@ import { doctrineTellKind } from '../src/ui/hud.js';
 import { TELEGRAPH_CUE_TICKS } from '../src/ui/threatHalo.js';
 import {
   COMBAT_TELEGRAPH_FLOOR_TICKS,
+  TELL_ATTACK_PHASES,
+  TELL_WINDUP_PHASES,
+  attackTellTransition,
   grammarForDoctrine,
   validateCombatChoreography,
 } from '../src/presentation/combatChoreography.js';
+import { createCombatEffects } from '../src/ai/core/effects.js';
+import { createDoctrineTellMethods } from '../src/render/vfx/doctrineTellVfx.js';
+import { PowerFx } from '../src/render/vfx/kit/powerFx.js';
 import { enemyMindTell } from '../src/presentation/enemyMindTells.js';
 import { getPresentationRecipe, validatePresentationRecipes } from '../src/presentation/cueRecipes.js';
 import { presentationOrchestrator } from '../src/systems/presentationOrchestrator.js';
@@ -469,6 +477,174 @@ test('CW-TELLS 3: a pack never paints a wall of wedges — nearest N draw, corri
   } finally {
     out.dispose();
   }
+});
+
+// ═══ FX-49 — tracking, commitment, cancellation ═══════════════════════════════════════════
+
+test('FX-49: the presentation phase lists are the doctrine machine\'s own', () => {
+  assert.deepEqual([...TELL_WINDUP_PHASES].sort(), [...WINDUP_PHASES].sort());
+  assert.deepEqual([...TELL_ATTACK_PHASES].sort(), [...ATTACK_PHASES].sort());
+  assert.equal(attackTellTransition('engine_flare', { phase: 'strike', fireWindow: true }), 'release');
+  assert.equal(attackTellTransition('fuse_cue', { phase: 'commit', fireWindow: false }), 'commit');
+  assert.equal(attackTellTransition('engine_flare', { phase: 'extend', fireWindow: false }), 'cancel');
+  assert.equal(attackTellTransition('engine_flare', { phase: 'engine_flare' }), 'hold');
+  assert.equal(attackTellTransition('body_launch', { phase: 'extend' }), 'hold',
+    'another machine\'s cue is never ended by a doctrine phase');
+});
+
+/** Real doctrine decisions -> the live effects publisher -> both live tell owners. */
+function tellStage(doctrineId) {
+  const shooter = { id: 2, occupantGeneration: 7, type: 'ship', team: 1, alive: true, radius: 10, rot: 0,
+    pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, data: { lootTableId: 'lancer_sniper', ai: {} } };
+  const player = { id: 1, occupantGeneration: 3, type: 'ship', team: 2, alive: true, radius: 8, rot: 0,
+    pos: { x: 230, z: 0 }, vel: { x: 0, z: 0 }, data: {} };
+  const state = { tick: 0, simTime: 0, playerId: 1, settings: { video: {}, accessibility: {} }, render: {},
+    entities: new Map([[1, player], [2, shooter]]) };
+  const stage = { state, shooter, player, events: [], particles: [], onScreen: true, lights: 0 };
+  const kit = Object.assign(Object.create(PowerFx.prototype), {
+    time: 0, host: {}, local: {}, reduced: {}, _spark() {}, _lane() {},
+  });
+  const tells = Object.assign(createDoctrineTellMethods({
+    DOCTRINE_TELL_KIND: { FLYBY: 'flyby', TETHER: 'tether', CHARGE: 'charge', DETONATOR: 'detonator',
+      PACK_CALL: 'pack_call', GENERIC: 'generic' },
+    DOCTRINE_TELL_MIN_LIFE: 0.5, DOCTRINE_TELL_POOL: 4, DOCTRINE_TELL_PULSE: 0.11, SPR_FLASH: 1, SPR_PUFF: 3,
+  }), {
+    _scene: {}, state, _powerFx: kit, _burst: 1, _c0: new THREE.Color(), _c1: new THREE.Color(),
+    _doctrineTells: Array.from({ length: 4 }, () => ({ alive: false })), _doctrineTellActive: 0,
+    _ent: (id) => state.entities.get(id), _playerPos: () => player.pos, _isReduced: () => false,
+    _emitJuiceCue() {}, _eventLight() { stage.lights++; }, _spawnSprite() {},
+    _doctrineTellOnScreen: () => stage.onScreen,
+    _spawnParticle(x, z) { stage.particles.push({ x, z, hex: this._c0.getHex() }); },
+  });
+  const bus = { emit(name, p) {
+    stage.events.push({ name, p });
+    if (name === 'ai:telegraph') { kit.telegraph(p, state); tells._onAiTelegraph(p); }
+    if (name === 'ai:doctrinePhase') tells._onDoctrineTellPhase(p);
+  } };
+  const nothing = () => null;
+  const effects = createCombatEffects({ committedLaneFireHeld: nothing, applyMindAwareFiringIntent: nothing,
+    applyNemesisFireGate: nothing, applyShovePanicFireGate: nothing, applyEliteChargeTell: nothing,
+    applyChoreographyFireWindow: nothing, applyEngagementPosture: nothing, applyTurretEdgeEffects: nothing });
+  const runtime = new CombatDoctrineRuntime({ seed: 47 });
+  const activity = { kind: 'attack_run', reason: 'cw_tells', anchor: { x: 0, z: 0 }, leashRadius: 2600,
+    preferredRange: 180, startedTick: 0 };
+  const directive = { tick: 0, squadId: 'cw', memberId: 2, role: 'striker', tactic: 'standoff_focus', focusTargetId: 1,
+    objective: { kind: 'focus', targetId: 1, reason: 'cw_tells' }, formation: null, order: null, authority: null,
+    roe: 'weapons_free' };
+  stage.step = () => {
+    const perception = { self: { id: 2, team: 1, pos: { ...shooter.pos }, vel: { ...shooter.vel }, rot: shooter.rot,
+      radius: shooter.radius, combatDoctrineId: doctrineId, activity, roe: 'weapons_free' },
+    contacts: [{ id: 1, kind: ContactKind.SHIP, alive: true, valid: true, visible: true, ageTicks: 0, hostile: true,
+      confidence: 1, threat: 0.9, pos: { ...player.pos }, vel: { ...player.vel }, operationalMassBand: 'medium',
+      mobilityBand: 'high', cargoBand: 'empty', tetherabilityBand: 'good', tags: [] }], events: [] };
+    const combatDoctrine = runtime.update({ tick: state.tick, entityId: 2, doctrineId, perception, directive });
+    effects.publish({ entityId: 2, combatDoctrine }, shooter, state, state.tick, {}, { bus });
+    tells._updateDoctrineTells(1 / 60);
+    state.tick++; state.simTime = state.tick / 60; kit.time = state.simTime;
+  };
+  stage.slot = () => tells._doctrineTells.find((slot) => slot.alive) || null;
+  stage.runUntil = (done) => {
+    for (let i = 0; i < 240 && !done(); i++) stage.step();
+    assert.ok(done(), 'the real doctrine reached the awaited beat');
+  };
+  stage.phase = (name) => stage.events.find((e) => e.name === 'ai:doctrinePhase' && e.p.phase === name);
+  stage.cue = () => stage.events.find((e) => e.name === 'ai:telegraph');
+  return Object.assign(stage, { tells, kit, bus });
+}
+
+test('FX-49: a tracking wind-up swings with the hull, never with the pilot, and hands off on the shot', () => {
+  const stage = tellStage(CombatDoctrineId.SWARM_PACK);
+  const { shooter, player } = stage;
+  stage.runUntil(() => stage.slot());
+  const { path } = stage.slot();
+  const line = stage.cue().p.attackLine;
+  assert.equal(path.follow, 'nose');
+  assert.equal(path.range, line.range, 'the drawn reach is the published reach');
+  assert.equal(path.halfWidth, line.halfWidth, 'the drawn width is the published width');
+  player.pos.z += 60;
+  stage.step();
+  assert.equal(path.heading, 0, 'the pilot moving does not move the path');
+  shooter.rot = 0.01; stage.step();
+  assert.equal(path.heading, 0, 'a twitch below the aim step is held still');
+  shooter.rot = 0.3; stage.step();
+  assert.equal(path.heading, 0.3, 'a real change of aim is followed');
+  assert.equal(stage.kit.tells.get(2).line, path, 'both tell owners draw one path');
+  stage.runUntil(() => stage.phase('strike'));
+  assert.equal(stage.phase('strike').p.tick, stage.cue().p.tick + stage.cue().p.durationTicks,
+    'the shot opens when the warning said it would');
+  assert.deepEqual(stage.phase('strike').p.attackLine.origin, { x: path.x, z: path.z },
+    'the attack leaves from where the warning was drawn');
+  assert.equal(stage.slot(), null, 'the projectile takes over at once');
+  assert.equal(stage.kit.tells.has(2), false);
+  stage.particles.length = 0;
+  for (let i = 0; i < 20; i++) stage.step();
+  assert.equal(stage.particles.length, 0, 'no stale lane after the shot');
+});
+
+test('FX-49: a committed lane is frozen, and dodging out of it visibly cancels the attack', () => {
+  const stage = tellStage(CombatDoctrineId.INTERCEPTOR_FLYBY);
+  const { shooter, player } = stage;
+  stage.runUntil(() => stage.slot());
+  const { path } = stage.slot();
+  const { bearing } = stage.cue().p.aimCommit;
+  assert.equal(path.follow, 'bearing');
+  shooter.rot = 0.5; player.pos.z += 4;
+  stage.step();
+  assert.equal(path.heading, bearing, 'neither the hull nor the pilot moves a committed lane');
+  assert.ok(Math.abs(path.to.x - (shooter.pos.x + Math.cos(bearing) * path.range)) < 1e-9);
+  assert.equal(stage.kit.tells.get(2).line, path, 'the kit lane stops following the pilot too');
+
+  stage.particles.length = 0;
+  player.pos.x = 0; player.pos.z = 230;
+  stage.runUntil(() => stage.phase('extend'));
+  assert.equal(stage.phase('strike'), undefined, 'the pilot beat it before it fired');
+  assert.equal(stage.slot(), null);
+  assert.equal(stage.kit.tells.has(2), false, 'the loaded hull lights go out with the path');
+  const withdrawn = new THREE.Color('#8aa0b4').getHex();
+  assert.equal(stage.particles.filter((p) => p.hex === withdrawn).length, 4, 'two jaws open, two path edges withdraw');
+  stage.particles.length = 0;
+  for (let i = 0; i < 20; i++) stage.step();
+  assert.equal(stage.particles.length, 0, 'the relax happens once');
+});
+
+test('FX-49: replay, an offscreen trip and death never invent a second attack', () => {
+  const stage = tellStage(CombatDoctrineId.SWARM_PACK);
+  stage.runUntil(() => stage.slot());
+  const cue = stage.cue().p;
+  stage.bus.emit('ai:telegraph', cue);
+  assert.equal(stage.tells._doctrineTellStarts, 1, 'the same cue twice is one wind-up');
+  assert.equal(stage.kit.tells.get(2).line, stage.slot().path, 'the kit stays on the shared path');
+  stage.onScreen = false;
+  stage.particles.length = 0;
+  for (let i = 0; i < 10; i++) stage.step();
+  assert.equal(stage.particles.length, 0, 'an unseen hull draws no path');
+  stage.onScreen = true;
+  for (let i = 0; i < 10; i++) stage.step();
+  assert.ok(stage.particles.length > 0, 'it resumes the warning still in progress');
+  assert.equal(stage.tells._doctrineTellStarts, 1);
+  assert.ok(stage.slot().progress > 0.4, 'and not from the beginning');
+  stage.shooter.alive = false;
+  stage.particles.length = 0;
+  stage.tells._updateDoctrineTells(0.2);
+  assert.equal(stage.slot(), null);
+  assert.equal(stage.particles.length, 0, 'death withdraws nothing and fires nothing');
+});
+
+test('FX-49: reduced motion steps the load and reduced flash keeps the same shapes', () => {
+  const stage = tellStage(CombatDoctrineId.SWARM_PACK);
+  stage.state.settings.video.motionReduce = true;
+  stage.runUntil(() => stage.slot());
+  assert.equal(stage.slot().still, true);
+  assert.equal(stage.slot().steady, false, 'the two comfort settings are read apart');
+  const still = stage.particles.length;
+  assert.ok(still >= 6, 'two jaws, two path edges, the far bar and the timing light remain');
+
+  const flash = tellStage(CombatDoctrineId.SWARM_PACK);
+  flash.state.settings.accessibility.flashReduce = true;
+  flash.runUntil(() => flash.slot());
+  assert.equal(flash.slot().still, false);
+  assert.equal(flash.slot().steady, true);
+  assert.ok(flash.particles.length >= still, 'reduced flash removes no shape');
 });
 
 // ═══ Item 5 — the Enemy Mind becomes legible ══════════════════════════════════════════════
