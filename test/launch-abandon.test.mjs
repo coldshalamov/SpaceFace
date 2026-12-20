@@ -316,3 +316,50 @@ test('Back cancellation leaves no timer able to resurrect the discarded checkpoi
   assert.equal(tab.size, 0, 'the queued timer does not resurrect a stored checkpoint');
   assert.equal(createWorkerRestartSession(view).pending, null);
 });
+
+test('LIFE-35: Back revokes the candidate before late success and preserves the live frame, save and lease', t => {
+  const guard = createRunTransitionGuard(), host = new SimWorkerHost(), bus = createBus();
+  const channelFactory = () => ({ post() {}, onMessage() {}, onError() {}, terminate() {} });
+  const live = host.start({ channelFactory });
+  const state = { world: { sector: 'home' }, save: { slot: 'quick' }, entities: new Map() };
+  const { world, save, entities } = state;
+  const frame = Object.freeze({ tick: 45 });
+  let frozen = false, attempts = 0;
+  const owner = { commit() { return true; }, cancel() { attempts++; } };
+  live.attachPlayerAttempt(owner);
+  assert.ok(live.commitPlayerAttempt());
+  const facade = host.adopt({}, () => ({
+    incarnation: live.incarnation, journal: {}, close: () => live.terminate(),
+    runner: { isClosed: () => live.closed, frame: () => frame,
+      freezeForCandidate() { frozen = true; }, resumeFromCandidate() { frozen = false; } },
+  }));
+  t.after(() => host.dispose());
+  const token = guard.begin('load');
+  const next = host.stageCandidate({ channelFactory }, 'continue');
+  const late = () => guard.commit(token, () => assert.fail('late completion'));
+  next.onMessage(late);
+  let started = 0;
+  bus.on('session:started', () => started++);
+  bus.on('game:exitToMenu', () => guard.begin('menu'));
+  assert.ok(host.bindRun(guard, token, { channel: next, state, bus, kind: 'continue', source: 'quick',
+    candidate: { lane: { incarnation: next.incarnation, runner: { isClosed: () => next.closed } } },
+    readWorld: () => assert.fail('abandoned candidate cannot touch the projection'),
+  }));
+  assert.ok(frozen);
+  bus.emit('game:exitToMenu');
+  next.receive({ kind: 'ready' });
+  assert.equal(late(), false);
+  assert.equal(started, 0);
+  assert.ok(next.terminated);
+  assert.equal(host.current, live);
+  assert.equal(host.pendingAttempt, null);
+  assert.equal(frozen, false);
+  assert.equal(facade.runner.frame(), frame);
+  assert.equal(state.world, world);
+  assert.equal(state.entities, entities);
+  assert.equal(state.save, save);
+  assert.equal(Atomics.load(live.writeOwner, 0), BigInt(live.attemptId));
+  assert.equal(live.playerAttempt, owner);
+  assert.equal(live.playerCommitted, true);
+  assert.equal(attempts, 0);
+});

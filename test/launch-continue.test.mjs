@@ -19,7 +19,7 @@ for (const outcome of ['complete', 'superseded', 'lost pilot']) {
     const actions = [], commits = [], errors = [];
     const prepared = await restorePrepareSaveJsonAsync(raw, CURRENT_VERSION);
     assert.equal(prepared.ok, true);
-    const token = { generation: 17 };
+    const token = createRunTransitionGuard().begin('load');
     saver.helpers = {
       ...saver.helpers,
       beginLoadedGameTransition() { actions.push('reserve'); return token; },
@@ -105,18 +105,139 @@ test('LIFE-34: a staged Continue pins its save revision and refuses the next aut
 });
 
 test('exit disarms late worker success or failure before the next Continue', () => {
-  const bus = createBus(), actions = [];
+  const bus = createBus(), actions = [], guard = createRunTransitionGuard();
   const { track, take } = installWorkerContinueTransition(bus, {
-    workerActive: () => true, isCurrent: () => true,
+    workerActive: () => true, isCurrent: guard.isCurrent,
     finalize: e => actions.push(e.slot),
   });
   installGameStartRecovery(bus, { workerContinue: { take }, failRestore: () => actions.push('failed'),
   });
-  track({ generation: 1 });
+  const first = guard.begin('load');
+  track(first);
   bus.emit('game:exitToMenu');
-  bus.emit('save:restoreCommitted', { continueAdmission: 1, slot: 'stale' });
-  bus.emit('save:error', { continueAdmission: 1 });
-  track({ generation: 2 });
-  bus.emit('save:restoreCommitted', { continueAdmission: 2, slot: 'retry' });
+  bus.emit('save:restoreCommitted', { continueAdmission: first.generation, slot: 'stale' });
+  bus.emit('save:error', { continueAdmission: first.generation });
+  const retry = guard.begin('load');
+  track(retry);
+  bus.emit('save:restoreCommitted', { continueAdmission: retry.generation, slot: 'retry' });
   assert.deepEqual(actions, ['retry']);
+});
+
+import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
+import { SimWorkerHost } from '../src/runtime/simWorkerChannel.js';
+import { createContinueAdmissionGate } from '../src/runtime/laneSimulationService.js';
+import { createLoadSession } from '../src/core/loadSession.js';
+import { createSimEventRing } from '../src/core/simEventRing.js';
+import { createLeanTurnPublisher } from '../src/core/leanTurnPublish.js';
+import { createLeanTransport } from '../src/core/leanTransport.js';
+import { createSimLaneJournal } from '../src/core/simLaneJournal.js';
+import { applySpawnInfos } from '../src/sim/runtime/simReadModel.js';
+
+test('LIFE-35: a ready picture waits for its durable turn and epoch, rejects old loaded and publishes once', t => {
+  const guard = createRunTransitionGuard(), host = new SimWorkerHost(), bus = createBus();
+  const seen = [], inits = [];
+  const channelFactory = () => ({
+    post(msg) { if (msg.kind === 'init') inits.push(msg); },
+    onMessage() {}, onError() {}, terminate() {},
+  });
+  const a = host.start({ channelFactory });
+  a.post({ kind: 'init', seq: 'title' });
+  const previous = { entities: new Map(), world: { currentSectorId: 'old' } };
+  const state = { ...previous, render: {}, contextRestoreSeq: 4 };
+  const facade = host.adopt({}, () => ({
+    incarnation: a.incarnation, journal: {}, close: () => a.terminate(),
+    runner: { isClosed: () => a.closed, freezeForCandidate() {}, resumeFromCandidate() {}, frame: () => previous },
+  }));
+  t.after(() => host.dispose());
+  const token = guard.begin('load');
+  const b = host.stageCandidate({ channelFactory }, 'continue');
+  b.post({ kind: 'init', seq: 'title' });
+  const projection = b.projection;
+  const ready = { ...inits[1], kind: 'ready' };
+  let arrivals = 0;
+  b.onMessage(() => arrivals++);
+  b.receive({ ...inits[0], kind: 'ready' });
+  assert.equal(arrivals, 0);
+  b.receive(ready);
+  b.receive(ready);
+  assert.equal(arrivals, 1);
+  const journal = createSimLaneJournal();
+  t.after(() => journal.close());
+  const { producer, consumer } = createSimEventRing({ shared: true });
+  const writer = createLeanTurnPublisher(producer);
+  const reader = createLeanTransport({ consumer, journal, entities: projection.model.entities, lane: {
+    lifecycleGeneration: () => 0, applyOpen() {}, applyPost() {}, closeTurn() {}, pushCompletedTick() {},
+    reconcile() {}, applySpawnInfo(info) { applySpawnInfos(projection.model, [info]); },
+    applyPre(d) { projection.stageDomains(d.domainUpdates); },
+  } });
+  const pilot = { id: 9, occupantGeneration: 7 };
+  const restored = { tick: 120, playerId: pilot.id, entities: new Map([[pilot.id, pilot]]),
+    world: { currentSectorId: 'sector_pallas_drift', enterSerial: 3 } };
+  const gate = createContinueAdmissionGate();
+  const selected = { slot: 'quick', restoredMotion: { tick: restored.tick } };
+  assert.ok(gate.begin(token.generation, selected.slot));
+  const loaded = init => ({ ...init, slot: selected.slot, continueAdmission: gate.receiptAdmission('save:loaded', selected, 1) });
+  const session = createLoadSession({ generation: token.generation });
+  const key = { generation: token.generation, arrival: restored.world.currentSectorId, contextEpoch: state.contextRestoreSeq };
+  const assets = session.beginRequirement({ ...key, units: [{ id: 'sector' }] });
+  const off = assets.subscribe(() => {});
+  t.after(off);
+  assets.freeze();
+  assets.completeUnit('sector', key);
+  assets.markAttached(key);
+  assets.noteGpuReceipt(key);
+  const turn = writer.publish({ stateTick: restored.tick,
+    spawnInfos: [{ entityId: pilot.id, occupantGeneration: pilot.occupantGeneration, type: 'ship' }],
+    domainUpdates: [{ segs: ['playerId'], v: pilot.id }, { segs: ['world.currentSectorId'], v: key.arrival }],
+  }, true);
+  let roster;
+  gate.commit(restored, selected, 1, (_, identity) => (roster = {
+    ...inits[1], ...identity, requiredDurableSequence: writer.stats.durableSequence, ringSeq: producer.seq,
+  }));
+  assert.ok(roster);
+  const lane = { journal, incarnation: b.incarnation, close: () => b.terminate(), runner: {
+    frame: () => roster, isClosed: () => b.closed,
+    runPrefixReady: stamp => reader.prefixReady(stamp.requiredDurableSequence, stamp.ringSeq),
+  } };
+  let receipt = loaded(inits[1]);
+  bus.on('session:started', event => {
+    assert.equal(event.attempt, host.current.attemptId);
+    assert.equal(event.generation, token.generation);
+    assert.equal(event.source, selected.slot);
+    assert.equal(facade.runner.frame(), roster);
+    seen.push('started');
+  });
+  bus.on('save:loaded', () => seen.push('loaded'));
+  assert.ok(host.bindRun(guard, token, { channel: b, kind: 'continue', source: selected.slot, state, bus,
+    candidate: { lane },
+    readWorld: () => ({ roster, session, loaded: receipt, slot: selected.slot, tick: restored.tick }),
+  }));
+  const frame = () => guard.commit(token, () => seen.push('flight'));
+  reader.drain(Infinity);
+  assert.equal(frame(), false, 'picture arrived a frame before its facts');
+  reader.receiveDurable(turn);
+  reader.drain(Infinity);
+  assert.ok(lane.runner.runPrefixReady(roster));
+  receipt = loaded(inits[0]);
+  assert.equal(frame(), false, 'an old save:loaded cannot discharge this attempt');
+  assert.equal(state.entities, previous.entities);
+  assert.equal(state.world, previous.world);
+  assert.equal(state.world.currentSectorId, 'old');
+  assert.equal(facade.runner.frame(), previous);
+  receipt = loaded(inits[1]);
+  session.invalidateRequirementReceipts();
+  assert.equal(frame(), false);
+  assets.completeUnit('sector', key);
+  assets.markAttached(key);
+  assets.noteGpuReceipt(key);
+  assert.ok(frame());
+  assert.equal(frame(), false, 'duplicate ready');
+  assert.deepEqual(seen, ['started', 'loaded', 'flight']);
+  assert.equal(host.current, b);
+  assert.equal(state.render.loadSession, session);
+  assert.equal(state.render.admissionRunGeneration, token.generation);
+  assert.equal(Atomics.load(b.writeOwner, 0), BigInt(b.attemptId));
+  assert.ok(a.terminated);
+  assert.equal(state.entities.get(pilot.id).occupantGeneration, pilot.occupantGeneration);
+  assert.equal(state.world.currentSectorId, key.arrival);
 });

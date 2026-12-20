@@ -1725,8 +1725,9 @@ const BRIDGE_EVENTS = [
 export function createContinueAdmissionGate() {
   let latest = 0;
   let pending = null;
+  let abandoned = null;
   const fields = ['admission', 'epoch', 'packetSequence', 'tableEpoch', 'tablePublish', 'tick', 'playerId', 'playerGeneration', 'sectorId', 'enterSerial'];
-  const matchesSlot = (slot) => pending && (pending.slot === 'latest' || String(pending.slot) === String(slot));
+  const matchesSlot = (slot) => pending && (pending.slot === 'latest' || pending.slot === slot);
   function matchesWorld(state, receipt) {
     return state.tick === receipt.tick && state.playerId === receipt.playerId
       && state.entities.get(state.playerId)?.occupantGeneration === receipt.playerGeneration
@@ -1744,20 +1745,19 @@ export function createContinueAdmissionGate() {
     return 'accepted';
   }
   return {
-    begin(admission, slot) {
+    begin(admission, slot, previousSequence = 0) {
+      if (!Number.isSafeInteger(previousSequence) || previousSequence < 0) return false;
       if (!Number.isSafeInteger(admission) || admission <= latest) return false;
       if (pending && !pending.picture && !pending.failed) return false;
       latest = admission;
-      pending = { admission, slot, restoreSequence: null, picture: null };
+      abandoned = null;
+      // SaveSystem opens exactly one restore sequence after the accepted press.
+      // Bind before emitting game:load, even when no progress events cross the bridge.
+      pending = { admission, slot, restoreSequence: previousSequence + 1, picture: null };
       return true;
     },
-    started(slot, restoreSequence) {
-      if (matchesSlot(slot) && !pending.failed && pending.restoreSequence === null && Number.isSafeInteger(restoreSequence)) {
-        pending.restoreSequence = restoreSequence;
-      }
-    },
     commit(state, payload, restoreSequence, publish) {
-      if (!matchesSlot(payload?.slot) || pending.failed || pending.picture || pending.restoreSequence === null
+      if (!matchesSlot(payload?.slot) || pending.failed || pending.picture
           || pending.restoreSequence !== restoreSequence) return;
       const player = state.entities.get(state.playerId);
       if (!player || !Number.isSafeInteger(player.occupantGeneration) || state.tick !== payload?.restoredMotion?.tick) return;
@@ -1778,7 +1778,8 @@ export function createContinueAdmissionGate() {
         pending.failed = true;
         return pending.admission;
       }
-      return pending.restoreSequence !== null && pending.restoreSequence === restoreSequence
+      if (pending.failed || (type === 'save:restoreCommitted' && !pending.picture)) return null;
+      return pending.restoreSequence === restoreSequence
         ? pending.admission : null;
     },
     open(receipt, state, admission) {
@@ -1787,7 +1788,12 @@ export function createContinueAdmissionGate() {
       return true;
     },
     disposition,
-    abort() { pending = null; },
+    abort() {
+      if (pending && !pending.picture && !pending.failed) abandoned = pending.restoreSequence;
+      pending = null;
+    },
+    abandoned(sequence) { return abandoned !== null && sequence === abandoned; },
+    owns(admission) { return pending?.admission === admission; },
     get held() { return pending !== null; },
   };
 }
@@ -2091,16 +2097,20 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     if (type === 'physics:contactsCompleted') return;
     if (type === 'run:wavePlanned') onWavePlanned?.(host.state, payload);
     let receipt = payload;
+    // An async decode can finish after the menu command has released the
+    // hold. Never let its terminal event fall through as an untagged import.
+    if ((type === 'save:loaded' || type === 'save:restoreCommitted')
+        && continueGate.abandoned(host.registry.get('save')?._restoreSequence)) return;
     if (continueGate.held && onRestorePicture && payload?.continueAdmission == null
-        && ['save:restoring', 'save:loaded', 'save:restoreCommitted', 'save:error'].includes(type)) {
+        && ['save:loaded', 'save:restoreCommitted', 'save:error'].includes(type)) {
       const restoreSequence = host.registry.get('save')?._restoreSequence;
-      if (type === 'save:restoring') continueGate.started(payload?.slot, restoreSequence);
       if (type === 'save:restoreCommitted') {
         continueGate.commit(host.state, payload, restoreSequence, (state, identity) =>
           onRestorePicture(state, identity, host.journal));
       }
       const continueAdmission = continueGate.receiptAdmission(type, payload, restoreSequence);
       if (continueAdmission !== null) receipt = { ...payload, continueAdmission };
+      else if (type !== 'save:error') return;
     }
     if ((type === 'entity:killed' || type === 'entity:destroyed' || type === 'asteroid:destroyed'
       || type === 'environment:detonated' || type === 'entity:retired')
@@ -2160,7 +2170,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     const event = {
       t: type,
       p: projected ? (receipt?.continueAdmission == null ? projected.flat
-        : { ...projected.flat, continueAdmission: receipt.continueAdmission }) : nativeImpact,
+        : { ...projected.flat, ...nativeReceipt, continueAdmission: receipt.continueAdmission }) : nativeImpact,
       lane: projected ? projected.lane : 'sim',
       // Emit-time sim context: the facade replays whole batches after applying
       // the reply's domain updates, so listeners that branch on state.mode or
@@ -2417,6 +2427,22 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
   // The rpc handler surface is lane-neutral — same ops, same ctx shape. The
   // simLike argument is { helpers, spawn } so the production runtime (which
   // exposes helpers/spawn but not its sim object) serves identically.
+  function beginWorkerRestore(payload, admissionGeneration) {
+    if (host.liveStep && onRestorePicture && payload?.continueAdmission != null) {
+      if (payload.attemptId !== nativeReceipt.attemptId || payload.incarnation !== nativeReceipt.incarnation
+          || payload.continueAdmission !== admissionGeneration) return false;
+      if (!continueGate.begin(payload.continueAdmission, payload.slot || 'latest', host.registry.get('save')._restoreSequence)) {
+        host.bus.emit('save:error', { slot: payload.slot, reason: 'restore_busy',
+          continueAdmission: payload.continueAdmission });
+        return false;
+      }
+      host.liveStep.invalidatePublication();
+      host.registry.get('input')?.releaseHeldControls?.('input-context-changed');
+    }
+    host.pendingGameStarted = null;
+    return true;
+  }
+
   function installRpcHandlers(state, simLike, registry) {
     host.rpcHandlers = buildRpcHandlers(state, simLike, registry);
   }
@@ -2658,7 +2684,8 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         return { ok: true, value: await (args.broken ? save.exportBrokenSlot(args.slot) : save.exportSlotAsync(args.slot)) };
       }],
       ['saveNewGamePlus', async () => ({ ok: true, value: await registry.get('save').getNewGamePlusCandidateAsync() })],
-      ['saveLoad', async (args) => {
+      ['saveLoad', async (args, ctx) => {
+        if (!beginWorkerRestore(args, ctx.admissionGeneration)) return { ok: false, reason: 'superseded' };
         const s = registry.get('save');
         if (!s || typeof s.load !== 'function') return { ok: false, reason: 'save-system-unavailable' };
         // Budgeted restore: the async lane runs the same validated prepare and
@@ -3047,6 +3074,24 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
 
   async function handleInit(msg) {
     host.saveClient = createCampaignSaveClient();
+    // Check on dispatch, not on capture. A multi-slice save may have opened
+    // before retirement, and a candidate may read before it may write.
+    if (msg.writeOwner) {
+      const writeOwner = msg.writeOwner;
+      const owner = BigInt(nativeReceipt.attemptId);
+      const open = host.saveClient.openRequest;
+      host.saveClient.openRequest = id => {
+        const request = open(id);
+        if (!request) return request;
+        const post = request.postMessage;
+        request.postMessage = (message, transfer) => {
+          if (message.type === 'file' && ['write', 'delete', 'erase'].includes(message.payload?.op)
+              && (closed || Atomics.load(writeOwner, 0) !== owner)) throw new Error('Campaign writer retired');
+          post(message, transfer);
+        };
+        return request;
+      };
+    }
     host.saveClient.attachSaveWriter(msg.savePort);
     if (msg.saveWriterFailed) host.saveClient.failSaveWriter();
     host.lifecycleGeneration = Number.isSafeInteger(msg.generation) && msg.generation >= 0
@@ -3110,10 +3155,13 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
           detail: 'Opening your save',
           transition: 'continue',
         });
+        const current = () => !closed && (request?.continueAdmission == null
+          || continueGate.owns(request.continueAdmission));
         setTimeout(() => {
           Promise.resolve()
-            .then(restore)
+            .then(() => current() && restore())
             .catch((error) => {
+              if (!current()) return;
               console.error('[SpaceFace] deferred save restore failed', error);
               // receiptAdmission matches this slot before it releases the
               // failed attempt for Retry. A generic alias strands named loads.
@@ -3317,6 +3365,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       sim,
       registry: host.registry,
       rpcHandlers: host.rpcHandlers,
+      admissionGeneration: msg.admissionGeneration,
       promote: { farActor: promoteFarActor, asteroidRock: promoteAsteroidFieldRock },
       // Stage-8 realms: only the production lane sends these; the same hooks
       // keep both lanes' drain call-site identical.
@@ -3374,22 +3423,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       },
       emitBusEvent: (type, payload) => {
         if (!host.bus || typeof host.bus.emit !== 'function' || typeof type !== 'string') return;
-        if (type === 'game:load' && onRestorePicture && payload?.continueAdmission != null
-            && payload.continueAdmission !== msg.admissionGeneration) return;
-        if (type === 'game:load') {
-          // A restore supersedes any still-staged new-game receipt — a pending
-          // game:started must not fire into a restored world.
-          host.pendingGameStarted = null;
-          if (host.liveStep && onRestorePicture && payload?.continueAdmission != null) {
-            if (!continueGate.begin(payload.continueAdmission, payload.slot || 'latest')) {
-              host.bus.emit('save:error', { slot: payload.slot, reason: 'restore_busy',
-                continueAdmission: payload.continueAdmission });
-              return;
-            }
-            host.liveStep.invalidatePublication();
-            host.registry.get('input')?.releaseHeldControls?.('input-context-changed');
-          }
-        }
+        if (type === 'game:load' && !beginWorkerRestore(payload, msg.admissionGeneration)) return;
         // Mirror of remapEventPayload on the main side: forwarded { entityRef }
         // tokens resolve back to live entities so sim listeners see the same
         // shape a local emit would carry.
@@ -3416,9 +3450,12 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       // back so main-side subscribers fire exactly once; sim-side subscribers
       // fire here exactly once. Called from the MODE command apply.
       emitPendingGameStarted: (mode) => {
-        if (mode === 'menu') continueGate.abort();
+        if (mode === 'menu') { continueGate.abort(); host.pendingGameStarted = null; }
         if (mode !== 'flight' || !host.pendingGameStarted || !host.bus) return false;
         const payload = host.pendingGameStarted;
+        if (onRestorePicture && Number.isSafeInteger(msg.admissionGeneration)) {
+          Object.assign(payload, nativeReceipt, { launchGeneration: msg.admissionGeneration });
+        }
         host.pendingGameStarted = null;
         // The main realm releases its own veil separately. Retire only the sim boot lease;
         // any mirrored loading/pause hold continues to own the first-picture boundary.

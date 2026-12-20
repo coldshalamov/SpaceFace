@@ -32,9 +32,16 @@ export function createLaneSystemFacade(ctx) {
       return typeof runner.isClosed === 'function' ? runner.isClosed() === true : runner.isClosed === true;
     } catch (_) { return true; }
   }
+  function captureStorageOwner() {
+    const lane = ctx?.simLaneRuntime;
+    const incarnation = lane?.incarnation, attemptId = lane?.attemptId;
+    return () => lane === ctx?.simLaneRuntime && lane?.incarnation === incarnation
+      && lane?.attemptId === attemptId && !laneIsClosed(lane);
+  }
   function durableSaveCommand(op, args = {}) {
     const bus = ctx?.bus;
     if (typeof bus?.on !== 'function') return Promise.resolve({ ok: false, reason: 'save-events-unavailable' });
+    const owns = captureStorageOwner();
     const token = `save-durable-${++nextSaveToken}`;
     return new Promise((resolve) => {
       let settled = false, offReceipt, offFailure;
@@ -44,7 +51,7 @@ export function createLaneSystemFacade(ctx) {
         clearTimeout(timer);
         offReceipt?.();
         offFailure?.();
-        resolve(result);
+        resolve(result?.ok && !owns() ? { ok: false, reason: 'worker-retired' } : result);
       };
       const fail = (error) => finish({ ok: false, reason: String(error?.message || error) });
       const timer = setTimeout(() => fail('save-durability-timeout'), 160000);
@@ -73,12 +80,14 @@ export function createLaneSystemFacade(ctx) {
     });
   }
   async function drainSaveCommand(op) {
+    const owns = captureStorageOwner();
     const result = await durableSaveCommand(op);
     if (result?.ok) {
       // The durability success only proves this command landed. A write the
       // barrier still had outstanding may fail during the drain, after that
       // success event — refuse the quit instead of acknowledging the loss.
       const failure = firstDrainFailure(await ctx.helpers?.drainSaveWriter?.());
+      if (!owns()) return { ok: false, reason: 'worker-retired' };
       if (failure) return failure;
     }
     return result;
@@ -98,8 +107,9 @@ export function createLaneSystemFacade(ctx) {
   }
 
   async function readCampaign(op, args = {}) {
+    const owns = captureStorageOwner();
     const ack = await laneRpc(op, args);
-    if (!ack?.ok || !ack.result?.ok) throw new Error('Could not read Adventure saves');
+    if (!owns() || !ack?.ok || !ack.result?.ok) throw new Error('Could not read Adventure saves');
     return ack.result.value;
   }
 
@@ -167,6 +177,7 @@ export function createLaneSystemFacade(ctx) {
           drainProfileWrites: () => drainSaveCommand('saveDrain'),
           prepareForQuit: () => drainSaveCommand('savePrepareQuit'),
           load: (slot) => {
+            const owns = captureStorageOwner();
             const bus = ctx?.bus;
             return new Promise((resolve) => {
               let settled = false, offFailure;
@@ -188,7 +199,7 @@ export function createLaneSystemFacade(ctx) {
               try {
                 Promise.resolve(laneRpc('saveLoad', { slot: slot === undefined ? null : slot }))
                   .then(
-                    (ack) => finish(ack?.ok === true && ack.result?.ok === true && ack.result.result === true),
+                    (ack) => finish(owns() && ack?.ok === true && ack.result?.ok === true && ack.result.result === true),
                     () => finish(false),
                   );
               } catch (_) { finish(false); }

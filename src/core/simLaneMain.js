@@ -411,7 +411,7 @@ function buildLane({
   function matchContinuePicture() {
     const restore = currentContinue();
     const staged = restore?.receipt;
-    if (!staged || restore.started) return null;
+    if (!staged || restore.started || !runPrefixReady(staged)) return null;
     const matched = rosterFromTable
       ? renderTableReader.matchesRestore(poseFeed.snapshot, staged)
       : matchesContinuePicture(combatDrawObservation, staged);
@@ -421,7 +421,7 @@ function buildLane({
   }
   function receiveContinuePicture(msg) {
     const restore = currentContinue();
-    if (!restore || msg.admission !== restore.admission || msg.epoch <= combatDrawRetiredEpoch) return;
+    if (!restore || restore.receipt || !channel.acceptsNative(msg) || msg.admission !== restore.admission || msg.epoch <= combatDrawRetiredEpoch) return;
     restore.receipt = msg;
     matchContinuePicture();
   }
@@ -544,7 +544,7 @@ function buildLane({
     state[root] = domainHolder.get(root);
   }
   function applyDomainUpdates(updates, replyGeneration) {
-    if (!Array.isArray(updates) || !updates.length) return;
+    if (channel.closed || !Array.isArray(updates) || !updates.length) return;
     // Checked on every batch (not cached): a root deleted or replaced with
     // undefined since the last batch is re-created here.
     for (const key of DOMAIN_MIRROR_UNDOTTED_ROOTS) {
@@ -940,6 +940,11 @@ function buildLane({
   let renderTableFloor = { epoch: 0, publish: -1 };
   // The reader filters candidates before any actor, clock or companion group
   // advances. An unchanged publish is therefore retried on outcome delivery.
+  function runPrefixReady(stamp) {
+    return !channel.closed && !!lean && !!stamp && channel.acceptsNative(stamp)
+      && Number.isSafeInteger(stamp.requiredDurableSequence) && Number.isSafeInteger(stamp.ringSeq)
+      && lean.prefixReady(stamp.requiredDurableSequence, stamp.ringSeq);
+  }
   function picturePrefixReady(durable, end, epoch, outcomes) {
     return (!leanActive || !lean || lean.prefixReady(durable, end))
       && (!outcomes || !requiredOutcomes || requiredOutcomes.hasPrefix(epoch, outcomes));
@@ -1673,7 +1678,7 @@ function buildLane({
   const supervisor = createLaneSupervisor();
 
   function failLane(message, site) {
-    if (laneClosed) return;
+    if (laneClosed || (host.current && host.current !== channel)) return;
     laneError = String(message).slice(0, 240);
     laneErrorSite = site || null;
     close();
@@ -1682,7 +1687,9 @@ function buildLane({
     try { bus?.emit?.('sim:laneFailed', { error: laneError, site: laneErrorSite }); } catch (_) { /* the lane dies either way */ }
     // Recovery queues the durable checkpoint first. Diagnostics must never
     // take the last bytes of session storage before that checkpoint.
-    if (ready) queueMicrotask(() => recordWorkerStop(state, site));
+    if (ready) queueMicrotask(() => {
+      if (host.current === channel) recordWorkerStop(state, site);
+    });
   }
   function assertLaneOpen() {
     if (laneClosed) {
@@ -1830,7 +1837,7 @@ function buildLane({
           return;
         }
         startLeanTransport(msg);
-        channel.commitPlayerAttempt?.();
+        if (!channel.projection) channel.commitPlayerAttempt?.();
         ready = true;
         supervisor.sync();
         tracked.resolve?.(msg);
@@ -1988,18 +1995,21 @@ function buildLane({
   const uninstallSink = installSimCommandSink(host.send);
   channel.cleanup.push(() => {
     channel.enqueue = null;
-    if (laneCommandSink() === host.send) uninstallSink();
+    if ((!host.current || host.current === channel) && laneCommandSink() === host.send) uninstallSink();
   });
   function enqueueDescriptor(d) {
     if (laneClosed || !d) return null;
     if (d.kind === 'domEvent') return queueControl(d.d);
     // A title press or Retry can queue Continue before ready advertises
     // combat pictures. Reserve its generation at the press in either case.
-    if ((!ready || combatDrawEnabled) && d.kind === 'busEmit' && d.emit === 'game:load') {
-      const admission = helpers?.reserveWorkerContinueTransition?.();
+    const loadRpc = d.kind === 'rpc' && d.op === 'saveLoad';
+    if ((!ready || combatDrawEnabled) && (loadRpc || (d.kind === 'busEmit' && d.emit === 'game:load'))) {
+      const identity = { attemptId: channel.attemptId, incarnation: channel.incarnation };
+      const request = loadRpc ? d.args : d.payload;
+      const admission = helpers?.reserveWorkerContinueTransition?.(identity, request);
       if (Number.isSafeInteger(admission)) {
-        state.render.continueAdmission = { admission, receipt: null, picture: null, submittedFrame: 0, uncoveredFrame: 0 };
-        d = { ...d, payload: { ...d.payload, continueAdmission: admission } };
+        state.render.continueAdmission = { ...identity, admission, receipt: null, picture: null, submittedFrame: 0, uncoveredFrame: 0 };
+        d = { ...d, [loadRpc ? 'args' : 'payload']: { ...request, ...identity, continueAdmission: admission } };
       }
     }
     if (d.kind === 'rpc' || (d.kind === 'busEmit' && d.emit === 'game:load')) {
@@ -2313,6 +2323,23 @@ function buildLane({
         // Gameplay-only when the worker captured its frame-timed picture copy. An
         // uncaptured receipt paints from this reliable copy: late beats never.
         p = reliableImpactCuePayload(ev, p);
+        if (ev.t === 'game:started' && helpers?.reserveWorkerContinueTransition && p?.launchGeneration != null
+            && (!channel.acceptsNative(p) || p.launchGeneration !== drawAdmissionGeneration()
+              || host.publishedSession?.generation !== p.launchGeneration)) return;
+        if (pendingRestore?.admission != null && p?.continueAdmission == null
+            && (ev.t === 'save:loaded' || ev.t === 'save:restoreCommitted')) return;
+        if (p?.continueAdmission != null && ev.t.startsWith('save:')) {
+          const restore = currentContinue();
+          if (!restore || !channel.acceptsNative(p) || restore.admission !== p.continueAdmission
+              || !pendingRestore || !matchesRestoreReply(p)) return;
+          // The worker emits loaded before native adoption. Keep this notification
+          // private until the exact roster and its durable turn have been admitted.
+          if (ev.t === 'save:restoreCommitted') restore.committed = p;
+          if (ev.t === 'save:loaded') {
+            restore.loaded ??= p;
+            return;
+          }
+        }
         if (pendingRestore && (ev.t === 'save:restoreCommitted' || ev.t === 'save:error')
             && matchesRestoreReply(p)) {
           pendingRestore = null;
@@ -2484,6 +2511,7 @@ function buildLane({
     if (!d) return;
     if (Array.isArray(d.rpcAcks) && d.rpcAcks.length) {
       for (const ack of d.rpcAcks) {
+        if (ack?.nativeReceipt && !channel.acceptsNative(ack.nativeReceipt)) continue;
         const tracked = ack && pendingRpcs.get(ack.id);
         if (!tracked) continue;
         pendingRpcs.delete(ack.id);
@@ -2575,7 +2603,7 @@ function buildLane({
   }
 
   function receiveLeanDurable(msg) {
-    if (!leanActive || !lean) return;
+    if (channel.closed || !leanActive || !lean) return;
     lean.receiveDurable(msg);
     // Release applied commands before the detailed event drain.
     const applied = Number.isSafeInteger(msg.clockDiagnostics?.appliedCommandSequence)
@@ -3109,6 +3137,10 @@ function buildLane({
         compatibilityBarrierCommandSequence = commandSequence;
       }
       if (t === 'rpc') {
+        if (p.op === 'saveLoad' && p.payload?.continueAdmission != null) {
+          pendingRestore = { id: p.id, name: 'restore', admission: p.payload.continueAdmission,
+            slot: p.payload.slot || 'latest' };
+        }
         if (pendingRpcs.has(p.id)) postedRpcs.set(p.id, { id: p.id, name: `RPC ${p.op}`, commandSequence });
       } else if (t === 'bus' && p.emit === 'game:load') {
         const admission = p.payload?.continueAdmission;
@@ -3279,6 +3311,7 @@ function buildLane({
 
   // ---- runner -------------------------------------------------------------------------------
   const runner = {
+    runPrefixReady,
     fixedDt: LOOP_FIXED_DT,
     maxSteps: MAX_CATCHUP_STEPS,
     clockOwner: 'worker-local',
@@ -3778,17 +3811,18 @@ function buildLane({
       try { postWorkerClockControl(); } catch (_) { /* dead channel */ }
     }
     laneClosed = true;
-    clearLanePendingTarget(state);
+    const retired = host.current && host.current !== channel;
+    if (!retired) clearLanePendingTarget(state);
     supervisor.stop();
     queuedOperation = null;
     pendingRestore = null;
     poseFeed.active = false;
-    setActivePoseFeed(null);
+    if (!retired) setActivePoseFeed(null);
     combatFrameView?.clear();
     if (state.render?.combatActors === combatActors) delete state.render.combatActors;
     if (state.render?.combatLine === combatLine) delete state.render.combatLine;
     if (state.render?.combatBeams === combatBeams) delete state.render.combatBeams;
-    try { resetFlightPictureHold(); } catch (_) { /* teardown */ }
+    if (!retired) try { resetFlightPictureHold(); } catch (_) { /* teardown */ }
     workerClockCommandFlight = null;
     workerClockLatestCommandFlight = null;
     workerClockCommandInFlight = false;

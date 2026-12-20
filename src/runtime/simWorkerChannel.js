@@ -2,6 +2,7 @@
 import { runtimeAssetUrl, freshWorkerUrl, runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
 import { compilePhysicsAsset, PHYSICS_ASSETS, PHYSICS_BUILD } from '../core/physicsModules.js';
 import { writeBootMark } from '../core/loadSession.js';
+import { stageRunProjection } from '../sim/runtime/simReadModel.js';
 import { createRenderTable } from '../core/renderTable.js';
 import { createSimEventRingBuffer } from '../core/simEventRing.js';
 
@@ -337,9 +338,8 @@ class WorkerChannel {
   commitPlayerAttempt() {
     if (!this.playerAttempt) return false;
     if (this.playerCommitted) return true;
-    this.playerCommitted = true;
-    const result = this.playerAttempt.commit?.();
-    return result !== false;
+    this.playerCommitted = this.playerAttempt.commit?.() !== false;
+    return this.playerCommitted;
   }
 
   cancelPlayerAttempt(reason = 'worker-retired') {
@@ -408,8 +408,9 @@ class WorkerChannel {
       // A duplicate init is rejected by the worker. Until then it must not
       // change which native replies this channel will accept.
       this.attemptId ??= msg.attemptId ?? msg.seq;
+      this.initRequestSeq ??= msg.seq;
       this.censusDigest ??= msg.modelTruthCensusDigest;
-      msg = { ...msg, attemptId: this.attemptId, incarnation: this.incarnation };
+      msg = { ...msg, attemptId: this.attemptId, incarnation: this.incarnation, writeOwner: this.writeOwner };
     }
     if (this.adapter) return this.adapter.post(msg, transfer);
     if (this.booted) {
@@ -446,6 +447,7 @@ class WorkerChannel {
 
   receive(msg) {
     if (this.terminated) return;
+    if ((msg?.incarnation != null || msg?.attemptId != null) && !this.acceptsNative(msg)) return;
     if (msg?.nativeReceipt && !this.acceptsNative(msg.nativeReceipt)) return;
     if (msg?.rpcAcks?.length) {
       for (const ack of msg.rpcAcks) {
@@ -472,6 +474,10 @@ class WorkerChannel {
       try {
         for (const item of this.preBoot.splice(0)) this.post(item.msg, item.transfer);
       } catch (error) { this.fail(error); }
+    }
+    if (msg?.kind === 'ready') {
+      if (this.readyReceived || (this.initRequestSeq != null && msg.seq !== this.initRequestSeq)) return;
+      this.readyReceived = true;
     }
     if (msg?.kind === 'ready' && this.censusDigest != null && msg.modelTruthCensusDigest !== this.censusDigest) {
       this.fail(new Error('Simulation worker did not acknowledge the model truth census digest'));
@@ -648,6 +654,10 @@ export class SimWorkerHost {
   // generation and successful run generation: a superseded candidate's
   // receipts can never validate against its successor even on a reused seq.
   #nextAttemptId = 0;
+  // One shared owner, including across a writer reconnect. A stale release
+  // never clears a successor's lease. The page requires COI for workers.
+  #writeOwner = typeof SharedArrayBuffer === 'function'
+    ? new BigInt64Array(new SharedArrayBuffer(BigInt64Array.BYTES_PER_ELEMENT)) : null;
   #pendingAttempt = null;
   // Presentation may already be running when the player retries a slow
   // startup. Its last requests still apply even if the lane never got ready.
@@ -671,6 +681,10 @@ export class SimWorkerHost {
   #claimAttempt(channel, kind) {
     const attemptId = ++this.#nextAttemptId;
     channel.attemptId = attemptId;
+    channel.writeOwner = this.#writeOwner;
+    if (this.#writeOwner) channel.cleanup.push(() => {
+      Atomics.compareExchange(this.#writeOwner, 0, BigInt(attemptId), 0n);
+    });
     this.#pendingAttempt = { attemptId, kind: String(kind || 'load'), channel };
     return attemptId;
   }
@@ -699,6 +713,7 @@ export class SimWorkerHost {
     let channel;
     try {
       channel = this.#openChannel(options, kind);
+      if (this.current) channel.projection = stageRunProjection();
       channel.post({ kind: 'prepare' });
       if (options.initFields) startTitleInit(channel, options);
       return channel;
@@ -707,6 +722,86 @@ export class SimWorkerHost {
       try { channel?.terminate(); } catch { /* rejected allocation owns no slot */ }
       throw error;
     }
+  }
+
+  #published = null;
+  get publishedSession() { return this.#published; }
+
+  // The facade changes reader and journal together with the channel.
+  bindRun(guard, token, { channel = this.current, kind, source, state, bus,
+    readWorld, candidate = null }) {
+    const pending = this.#pendingAttempt;
+    if (!channel || (candidate && !this.#writeOwner) || (candidate ? pending?.channel !== channel : channel !== this.current)) return false;
+    const { incarnation, attemptId } = channel;
+    const projection = candidate ? channel.projection : null;
+    if (candidate && (!projection || candidate.lane.incarnation !== incarnation)) return false;
+    const current = () => !channel.closed && !channel.terminated
+      && channel.incarnation === incarnation && channel.attemptId === attemptId
+      && (this.current === channel || (!!candidate && this.#pendingAttempt === pending));
+    let admitted;
+    const generation = token.generation;
+    const bound = guard.bindAttempt(token, {
+      current,
+      abort: () => {
+        if (!candidate || this.#pendingAttempt !== pending) return;
+        this.#releasePendingAttempt();
+      },
+      ready: () => {
+        const world = readWorld();
+        const lane = candidate?.lane ?? this.#lane;
+        if (!channel.readyReceived || !world?.roster || !current() || !channel.acceptsNative(world.roster)
+            || lane?.runner.runPrefixReady(world.roster) !== true) return false;
+        const { playerId, playerGeneration, sectorId } = world.roster;
+        const pilot = (projection?.model.entities ?? state.entities).get(playerId);
+        if (!pilot || pilot.alive === false || pilot.id !== playerId
+            || !Number.isSafeInteger(playerGeneration) || pilot.occupantGeneration !== playerGeneration
+            || !sectorId || !world.session?.preparedForRun(generation, sectorId, state.contextRestoreSeq)) return false;
+        if (lane.runner.isClosed()) return false;
+        const domains = projection?.model.domains;
+        if (domains ? domains.get('playerId') !== playerId || domains.get('world')?.currentSectorId !== sectorId
+          : state.playerId !== playerId || state.world?.currentSectorId !== sectorId) return false;
+        if (kind === 'new-game' && world.roster.launchGeneration !== generation && !world.preparedRetry) return false;
+        if (kind === 'continue' && ((source !== 'latest' && source !== world.slot) || !world.loaded || world.loaded.slot !== world.slot
+            || world.loaded.continueAdmission !== generation || !channel.acceptsNative(world.loaded)
+            || world.roster.admission !== generation || !channel.acceptsNative(world.roster)
+            || world.roster.tick !== world.tick)) return false;
+        admitted = world;
+        return true;
+      },
+      publish: () => {
+        const previous = this.#lane;
+        let oldSession;
+        if (candidate) {
+          if (channel.playerAttempt && !channel.commitPlayerAttempt()) throw new Error('Candidate profile was retired');
+          this.#pendingAttempt = null;
+          this.#channel = channel;
+          this.#lane = candidate.lane;
+          projection.install(state);
+          channel.projection = null;
+          if (state.render) {
+            state.render.admissionRunGeneration = generation;
+            oldSession = admitted.session.installPrepared(candidate.renderer, state);
+          }
+          if (this.#writeOwner) Atomics.store(this.#writeOwner, 0, BigInt(attemptId));
+        }
+        this.#published = Object.freeze({ kind, attempt: attemptId, attemptId, incarnation,
+          generation, source: admitted.slot ?? source });
+        if (candidate) {
+          try { previous?.close(); } catch { /* retired lane has no authority */ }
+          oldSession?.abort('worker-replaced');
+        }
+        if (guard.isCurrent(token)) bus.emit('session:started', this.#published);
+        if (admitted.loaded && guard.isCurrent(token)) bus.emit('save:loaded', admitted.loaded);
+      },
+    });
+    if (bound && candidate) {
+      const previous = this.#lane;
+      previous?.runner.freezeForCandidate();
+      channel.cleanup.push(() => {
+        if (this.#lane === previous) previous?.runner.resumeFromCandidate();
+      });
+    }
+    return bound;
   }
 
   // Title preparation and lane construction use the same channel. A tool
@@ -737,6 +832,7 @@ export class SimWorkerHost {
     }
     const channel = this.current;
     try {
+      if (this.#writeOwner) Atomics.store(this.#writeOwner, 0, BigInt(channel.attemptId));
       this.#lane = build(options, channel, this);
       if (!this.#facade) {
         const runner = forwardMethods(() => this.#lane.runner);
@@ -764,6 +860,7 @@ export class SimWorkerHost {
     this.#lane?.close();
     this.#channel?.terminate();
     this.#channel = null;
+    this.#published = null;
   }
 }
 

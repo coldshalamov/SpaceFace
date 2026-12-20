@@ -11,6 +11,7 @@ export function createRunTransitionGuard() {
   // and the next claim). Release is settlement, and settlement is final.
   const released = new WeakSet();
   let launch = null;
+  let binding = null;
 
   function cancelWaitSafe(cancelWait) {
     // Releasing pending work exactly once must never break the supersession
@@ -24,6 +25,11 @@ export function createRunTransitionGuard() {
     const { cancelWait } = launch;
     launch = null;
     released.add(token);
+    if (binding?.token === token && !committed.has(token)) {
+      const retired = binding;
+      binding = null;
+      cancelWaitSafe(retired.abort);
+    }
     cancelWaitSafe(cancelWait);
   }
 
@@ -32,6 +38,9 @@ export function createRunTransitionGuard() {
 
     begin(label = '') {
       generation += 1;
+      const retired = binding;
+      binding = null;
+      if (retired && !committed.has(retired.token)) cancelWaitSafe(retired.abort);
       if (launch) releaseLaunch(launch.token);
       const token = Object.freeze({ generation, label: String(label || '') });
       issued.add(token);
@@ -65,16 +74,27 @@ export function createRunTransitionGuard() {
       if (launch) this.begin('failed-launch');
     },
 
+    bindAttempt(token, { current, abort, ready, publish }) {
+      if (!this.isCurrent(token) || committed.has(token) || released.has(token) || binding) return false;
+      binding = { token, current, abort, ready, publish };
+      return true;
+    },
+
     isCurrent(token) {
-      return !!token && issued.has(token) && token.generation === generation;
+      return !!token && issued.has(token) && token.generation === generation
+        && (binding?.token !== token || binding.current());
     },
 
     commit(token, action) {
       if (!token || !issued.has(token) || token.generation !== generation || committed.has(token)
-        || released.has(token)) return false;
+        || released.has(token) || (binding?.token === token && !binding.current())) return false;
       if (typeof action !== 'function') throw new TypeError('run-transition commit action must be a function');
+      const attempt = binding?.token === token ? binding : null;
+      if (attempt && (!attempt.ready() || binding !== attempt || !attempt.current()
+          || committed.has(token) || released.has(token))) return false;
       committed.add(token);
-      action();
+      attempt?.publish();
+      if (token.generation === generation) action();
       return true;
     },
   };

@@ -1306,6 +1306,23 @@ export class LoadSession {
     return createLoadRequirement(this, spec);
   }
 
+  installPrepared(owner, state) {
+    const previous = peekSession(owner) || peekSession(state);
+    installSession(owner, state, this);
+    return previous === this ? null : previous;
+  }
+
+  // Flight entry precedes the first uncovered submission. Require the assets
+  // here, leaving the submitted-frame condition to the veil's reveal verdict.
+  preparedForRun(generation, arrival, contextEpoch) {
+    if (this.aborted || this.disposed) return false;
+    const requirement = this.requirement;
+    if (!requirement?.isCurrent()) return false;
+    const view = requirement.snapshot();
+    return view.prepared && !view.failure && !view.cancelled
+      && requirementKeysMatch(view.key, { generation, arrival, contextEpoch });
+  }
+
   currentRequirement() {
     return this.requirement || null;
   }

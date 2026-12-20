@@ -285,6 +285,52 @@ function foldCountermeasureVitals(row, fields) {
   cm.effect.originZ = fields.cmEffectZ;
 }
 
+// One private mirror per candidate. Only the synchronous install touches
+// the page. Dotted leaf updates retain their main-owned siblings.
+export function stageRunProjection() {
+  const model = createReadModel();
+  const touched = new Set();
+  const roots = new Map();
+  const roster = [];
+  let installed = false;
+  return {
+    model,
+    stageDomains(updates) {
+      if (installed) throw new Error('Run projection already installed');
+      for (const update of updates) {
+        const segs = update.segs.length === 1 ? update.segs[0].split('.') : update.segs;
+        touched.clear();
+        applyDomainPathUpdate(model.domains, { ...update, segs }, touched);
+        const root = segs[0];
+        if (segs.length === 1) roots.set(root, null);
+        else if (roots.get(root) !== null) {
+          if (!roots.has(root)) roots.set(root, new Set());
+          roots.get(root).add(segs[1]);
+        }
+      }
+    },
+    install(state) {
+      if (installed) return false;
+      installed = true;
+      for (const [root, leaves] of roots) {
+        const value = model.domains.get(root);
+        if (!leaves) state[root] = value;
+        else {
+          const target = state[root] ??= {};
+          for (const leaf of leaves) {
+            if (Object.hasOwn(value ?? {}, leaf)) target[leaf] = value[leaf];
+            else delete target[leaf];
+          }
+        }
+      }
+      state.entities = model.entities;
+      for (const row of model.entities.values()) roster.push(row);
+      state.entityList = roster;
+      return true;
+    },
+  };
+}
+
 export function createReadModel() {
   return {
     entities: new Map(),   // entityId -> projected entity row (journal-covered)

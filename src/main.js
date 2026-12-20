@@ -306,6 +306,7 @@ async function bootBody(handoff = null) {
     const recoverySlot = trackWorkerRecoverySlot(bus);
     const trackWorkerContinue = installWorkerContinueTransition(bus, {
       workerActive: () => !!laneCommandSink(),
+      currentChannel: () => pageSimHost.current,
       isCurrent: runTransitionGuard.isCurrent,
       finalize(payload, transitionToken) {
         // Local restores call the same finalizer directly from the save owner.
@@ -530,9 +531,19 @@ async function bootBody(handoff = null) {
       }
       return token;
     };
-    helpers.reserveWorkerContinueTransition = () => {
+    helpers.reserveWorkerContinueTransition = (identity, request) => {
       const token = reserveLoadedGameTransition();
-      trackWorkerContinue.track(token);
+      if (!pageSimHost.current?.acceptsNative(identity) || !pageSimHost.bindRun(runTransitionGuard, token, {
+        kind: 'continue', source: request?.slot || 'latest', state, bus,
+        readWorld() {
+          const restore = state.render.continueAdmission;
+          const committed = restore?.committed;
+          if (!committed || restore.admission !== token.generation) return null;
+          return { session: state.render.loadSession, slot: committed.slot, tick: committed.restoredMotion?.tick,
+            loaded: restore.loaded, roster: restore.picture };
+        },
+      })) throw new Error('Continue worker retired');
+      trackWorkerContinue.track(token, identity, request?.slot || 'latest');
       return token.generation;
     };
     helpers.beginLoadedGameTransition = () => {
@@ -630,8 +641,10 @@ async function bootBody(handoff = null) {
         catch (error) { player.onWriteError?.(error, { slot: 'settings', quota: isQuotaFailure(error) }); }
       }
     });
-    bus.on('save:loaded', () => applyAccessibility(state.settings));
-    bus.on('save:restoring', () => configureRacingCorridorSession(state, false));
+    bus.on('save:loaded', () => {
+      configureRacingCorridorSession(state, false);
+      applyAccessibility(state.settings);
+    });
     bus.on('game:started', () => bootMark('game-started'));
     // Ledger D15: the station sheet set used to arrive at first dock, so every screen rendered
     // differently before vs after docking once. Loading it at boot keeps the cascade identical
@@ -1196,7 +1209,20 @@ async function bootBody(handoff = null) {
   }
 }
 
-// Start a fresh game from the main menu: clear any prior world, build the new one, enter flight.
+// The paced work queue has a timer fallback. Publication needs an actual
+// frame and must recheck ownership after the wait, even on a hidden tab.
+function nextRunFrame({ isCurrent, signal }) {
+  if (!isCurrent() || signal?.aborted) return Promise.resolve(null);
+  return new Promise(resolve => {
+    const abort = () => { cancelAnimationFrame(ticket); resolve(null); };
+    const ticket = requestAnimationFrame(() => {
+      signal?.removeEventListener('abort', abort);
+      resolve(isCurrent() && !signal?.aborted ? true : null);
+    });
+    signal?.addEventListener('abort', abort, { once: true });
+  });
+}
+
 async function startNewGame(state, helpers, bus, registry, runTransitionGuard, transitionToken, opts, {
   loadingPresenter, preparedOpeningRoom, replayToken, workerIsUsable, onOpeningRoomFailure,
 }) {
@@ -1209,8 +1235,22 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
   let newGamePlus = null;
   let acceptedOpeningRoom = preparedOpeningRoom;
   let roomAdmitted = false;
+  // A prepared armory Retry reuses its previously admitted turn. The
+  // subsequent correlated physicsPrep confirms the new loading generation.
+  let launchRoster = preparedOpeningRoom?.publication;
+  if (laneCommandSink() && !pageSimHost.bindRun(runTransitionGuard, transitionToken, {
+    state, bus, kind: 'new-game', source: opts.crucibleLaunch ? 'crucible' : 'adventure',
+    readWorld: () => ({
+      roster: launchRoster, session: state.render.loadSession,
+      preparedRetry: !!preparedOpeningRoom && !!liveOpeningRoom(),
+    }),
+  })) throw new Error('Launch worker retired');
   const isCurrent = () => runTransitionGuard.isCurrent(transitionToken);
-  const yieldForPresentation = () => afterPresent({ required: true, isCurrent, signal: state.render?.loadSession?.signal });
+  let enteringFlight = false;
+  const yieldForPresentation = () => {
+    const wait = { required: true, isCurrent, signal: state.render?.loadSession?.signal };
+    return enteringFlight ? nextRunFrame(wait) : afterPresent(wait);
+  };
   const liveOpeningRoom = () => {
     const room = acceptedOpeningRoom;
     const player = state.entities.get(state.playerId);
@@ -1220,7 +1260,7 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
       && run?.kind === 'survival' && run.ruleset === SWARM_RULESET && run.phase === 'draft'
       && run.seed === room.seed && run.wave === room.wave ? room : null;
   };
-  return runNewGameStartTransition({
+  const result = await runNewGameStartTransition({
     guard: runTransitionGuard,
     token: transitionToken,
     async prepareRun() {
@@ -1264,6 +1304,7 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
         writeBootMark('sf:boot:new-game-boot');
         if (!isCurrent()) return;
         requireLaunchPublication(state, transitionToken, bootResult);
+        launchRoster = bootResult.publication;
         // state.ui is main-owned — the boot's reset ran against the worker's
         // copy, so replay the same ui write here or the menu screens pinned on
         // screenStack would hold shouldFreezeFlightSubmit open forever.
@@ -1284,7 +1325,7 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
           // A review that ends unanswered (a real hang, already skipped to the current loadout) never
           // fails the start: the launch goes on with whatever fit the player has.
           const fittedPlayer = state.entities.get(state.playerId);
-          acceptedOpeningRoom = { playerId: fittedPlayer?.id, occupantGeneration: fittedPlayer?.occupantGeneration,
+          acceptedOpeningRoom = { publication: launchRoster, playerId: fittedPlayer?.id, occupantGeneration: fittedPlayer?.occupantGeneration,
             simTime: state.simTime, seed: run.seed, wave: run.wave };
         }
         return;
@@ -1370,6 +1411,7 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
     readPackageAdmission: () => (state.render && getLoadSession(state.render).census.requiredPackageAdmission) || null,
     awaitSettledPackageAdmission: () => settleRequiredPackageAdmission(state),
     reportProgress: (stage) => {
+      enteringFlight = stage?.id === 'entering-flight';
       bootMark(`stage:${stage && stage.id || 'unknown'}`, stage && stage.label);
       if (stage && stage.id === 'authored-library') bootMark('world-built');
       bus.emit('game:loadingProgress', {
@@ -1394,6 +1436,9 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
       SF_DEBUG_ONLY: if (SF_DEBUG) console.log('[SpaceFace] new game started. entities=%d', state.entityList.length);
     },
   });
+  if (result?.stale && isCurrent()) throw new GameStartReadinessError('LAUNCH_PILOT_MISSING',
+    'first-picture', 'The opening flight no longer matches its prepared picture.');
+  return result;
 }
 
 async function waitForRequiredOpeningPicture(state, isActive) {
@@ -1543,7 +1588,7 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
   }
 
   function finishRestore() {
-    runTransitionGuard.commit(transitionToken, () => {
+    const entered = runTransitionGuard.commit(transitionToken, () => {
       enterFlightMode(state, bus, {
         runTransitionGuard, transitionToken, continueSlot: payload.slot || 'latest',
       });
@@ -1551,6 +1596,8 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
       bus.emit('ui:closeAll', {});
       SF_DEBUG_ONLY: if (SF_DEBUG) console.log('[SpaceFace] loaded game entered flight. slot=%s', payload.slot || 'unknown');
     });
+    if (!entered && isCurrent()) throw new GameStartReadinessError('RESTORED_FRAME_UNAVAILABLE',
+      'first-picture', 'The saved flight no longer matches its prepared picture.');
     return { stale: !isCurrent() };
   }
 
@@ -1664,6 +1711,7 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
       detail: 'Final checks',
       transition: 'continue',
     });
+    if (await nextRunFrame(paintWait) === null || !isCurrent()) return { stale: true };
     return finishRestore();
   } catch (error) {
     if (!runTransitionGuard.isCurrent(transitionToken)) return { stale: true };

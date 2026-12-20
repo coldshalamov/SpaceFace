@@ -454,6 +454,20 @@ export { buildLeanDurable, LEAN_REPLY_CARRIERS, writeLeanTurnRecords } from './l
 
 function publishLeanTurn(reply, detail) {
   const message = lean.publisher.publish(reply, detail);
+  // A restore table can arrive on the pose port before its final event turn.
+  // Seal admission against the end of that turn, not the previous table stamp.
+  if (pendingContinuePicture && reply.events?.some(event => event.t === 'save:restoreCommitted'
+      && event.p?.continueAdmission === pendingContinuePicture.admission)) {
+    pendingContinuePicture.requiredDurableSequence = lean.publisher.stats.durableSequence;
+    pendingContinuePicture.ringSeq = lean.publisher.producer.seq;
+    postContinuePicture();
+  }
+  for (const ack of message?.rpcAcks ?? []) {
+    const stamp = ack.result?.publication;
+    if (stamp && ack.nativeReceipt) Object.assign(stamp, ack.nativeReceipt, {
+      requiredDurableSequence: lean.publisher.stats.durableSequence, ringSeq: lean.publisher.producer.seq,
+    });
+  }
   renderTableWriter?.sealTurn(lean.publisher.stats.durableSequence, lean.publisher.producer.seq);
   postPoseTableTransfer();
   if (Number.isSafeInteger(reply.journalEnd) && reply.journalEnd > lean.journalEnd) lean.journalEnd = reply.journalEnd;
@@ -461,6 +475,7 @@ function publishLeanTurn(reply, detail) {
   // before the fatal error, so even exhaustion cannot split a kill claim.
   try {
     if (message) {
+      Object.assign(message, expansionTag());
       if (message.spill) self.postMessage(message, [message.spill.bytes]);
       else self.postMessage(message);
       lean.durablePosts++;
@@ -515,7 +530,7 @@ function scheduleWireRetry() {
     if (poseTransferRetry) postPoseTableTransfer();
     if (retryOutcomePost) postRequiredCombatOutcomes();
     if (retryInputReceiptPost) postFlightActionReceipts();
-    if (pendingContinuePicture) postContinuePicture();
+    if (pendingContinuePicture?.ringSeq != null) postContinuePicture();
     if (pendingExpansionPosts.length) flushExpansionPosts();
     if (wireRetry == null) wireRetryDelay = 25;
   }, wireRetryDelay);
@@ -669,7 +684,7 @@ function postContinuePicture() {
 function publishRestorePicture(state, identity, journal) {
   if (identity.admission !== requestedDrawAdmission) return null;
   resetLocalClockTiming();
-  const receipt = { kind: 'continuePictureStaged', ...identity };
+  const receipt = { kind: 'continuePictureStaged', ...expansionTag(), ...identity };
   const packetSequence = publishCombatDraw(state, {
     gameplay: 0, physics: 0, resolvedInputSequence: simulation.flightStepDiagnostics()?.resolvedInputSequence ?? 0,
   }, identity.admission, journal, receipt);
@@ -685,12 +700,11 @@ function publishRestorePicture(state, identity, journal) {
   // The held picture can reach the renderer before the compatibility vitals reply.
   if (ilexArkMotionFrame) receipt.ilexArkMotionFrame = ilexArkMotionFrame;
   pendingContinuePicture = receipt;
-  postContinuePicture();
   return receipt;
 }
 
 function applyContinueAdmissionReady(receipt, source, allowOpen) {
-  if (receipt == null) return;
+  if (!receipt || receipt.attemptId !== workerAttemptId || receipt.incarnation !== workerIncarnation) return;
   // A repeated readiness token is harmless and must not replace the acceptance receipt.
   if (!simulation.continueAdmissionHeld() && continueAdmissionDisposition?.status === 'accepted'
       && continueAdmissionDisposition.admission === receipt.admission) return;
@@ -735,7 +749,7 @@ let directiveDecodeFailed = false;
 function postErrorToMain(msg) {
   // The main port may already be gone (retire, detached transfer). Reporting
   // must never throw back into a cleanup or dispatch path.
-  try { self.postMessage(msg); } catch { /* nothing left to report to */ }
+  try { self.postMessage(workerIncarnation == null ? msg : { ...msg, ...expansionTag() }); } catch { /* nothing left to report to */ }
 }
 
 // Authoritative time keeps moving through a slow presentation frame. The
@@ -1605,7 +1619,7 @@ async function dispatchDirective(msg) {
       localClock.deadlineMs = 0;
       // Only advertise a roster once its render table has bound successfully.
       if (msg.clockMode === 'worker-local') result.leanTransport = leanTransport;
-      postJournalReply({ kind: 'ready', seq: msg.seq, ...result, modelTruthCensusDigest: digest }, result.initRebuild?.pack);
+      postJournalReply({ kind: 'ready', seq: msg.seq, ...result, ...expansionTag(), modelTruthCensusDigest: digest }, result.initRebuild?.pack);
     } else if (msg.kind === 'clockControl') {
       await handleLocalClockControl(msg);
     } else if (msg.kind === 'clockCommand') {

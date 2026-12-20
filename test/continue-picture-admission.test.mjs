@@ -18,13 +18,13 @@ function restoredState() {
 const committed = { slot: '1', restoredMotion: { tick: 120 } };
 const staged = (_state, identity) => ({ ...identity, epoch: 2, packetSequence: 1 });
 
-test('Continue waits for an exact staged-picture acknowledgement from current flight', () => {
+test('Continue without save:restoring binds the next restore and waits for the exact flight picture', () => {
   const gate = createContinueAdmissionGate();
   const state = restoredState();
   let picture;
-  assert.equal(gate.begin(5, 'latest'), true);
+  assert.equal(gate.begin(5, 'latest', 1), true);
   assert.equal(gate.held, true);
-  gate.started('1', 2);
+  assert.equal(gate.receiptAdmission('save:loaded', committed, 1), null);
   gate.commit(state, committed, 1, () => assert.fail('old restore receipt'));
   gate.commit(state, committed, 2, (current, identity) => {
     assert.equal(current, state);
@@ -62,8 +62,7 @@ test('a held shared restore names the exact roster even before the new journal r
   const writer = createRenderTableWriter(table);
   const reader = createRenderTableReader(table);
   const journal = { activePoseEntities: () => [], getActiveGeneration: () => 0, getWriteSequence: () => 211 };
-  assert.ok(gate.begin(11, 'latest'));
-  gate.started('1', 2);
+  assert.ok(gate.begin(11, 'latest', 1));
   let receipt;
   gate.commit(state, committed, 2, (current, identity) => {
     receipt = staged(current, identity);
@@ -90,7 +89,6 @@ test('Continue does not reuse an uncommitted or aborted saved picture', () => {
   assert.equal(gate.begin(11, '1'), false, 'the same save owner cannot overlap decoding');
   assert.equal(gate.receiptAdmission('save:error', { slot: '1', reason: 'read_failed' }, 0), 10);
   assert.equal(gate.held, true, 'rejection requires a safe route handoff');
-  gate.started('1', 1);
   gate.commit(state, committed, 1, () => assert.fail('failed restore cannot stage'));
   gate.abort();
   assert.equal(gate.held, false);
@@ -100,8 +98,7 @@ test('Continue does not reuse an uncommitted or aborted saved picture', () => {
 test('Continue ignores concurrent write and export faults even when the resolved slot matches', () => {
   const gate = createContinueAdmissionGate();
   const state = restoredState();
-  assert.equal(gate.begin(12, 'latest'), true);
-  gate.started('1', 2);
+  assert.equal(gate.begin(12, 'latest', 1), true);
   for (const payload of [
     { slot: '1', reason: 'readback_failed', ok: false, autosave: false },
     { slot: '1', reason: 'superseded' },
