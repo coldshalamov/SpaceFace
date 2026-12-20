@@ -35,6 +35,7 @@ import {
   writeBerthSplatGeometry,
 } from '../src/render/stationBerthLights.js';
 import { presetFor } from '../src/render/vfxColorLightDirector.js';
+import { createRenderFrameMembrane } from '../src/render/frameCoordinates.js';
 import { vfx } from '../src/render/vfx.js';
 
 const RELEASE_GLB = new URL(
@@ -429,4 +430,34 @@ test('the live apron mounts ten deterministic soot marks and six scrapes once in
     return firstVisit;
   };
   assert.deepEqual(capture(), capture());
+});
+
+test('retained mast pools ride the shifted station root through gain changes and retire with it', () => {
+  const { station, deck } = mountCatalogApron('station_ceres');
+  const { host } = berthLightHost(station);
+  const world = host.state.world = {};
+  host._frameMembrane = createRenderFrameMembrane().reset(host.state);
+  host._syncStationBerthLights(1, 1);
+  host._syncStationBerthLights(1.1, 1);
+  const { mesh } = host._berthSplat;
+  const { position, color } = mesh.geometry.attributes;
+  const bytes = position.array.slice(), version = position.version, start = mesh.position.clone();
+  const tint = color.array.slice();
+  assert.equal(mesh.geometry.drawRange.count, 2 * BERTH_SPLAT_INDICES_PER_QUAD);
+  world.frameOrigin = { x: 512, z: -256 };
+  world.frameOriginSeq = 1;
+  station.view.root.position.set(-512, 0, 256);
+  host._syncFrameMembrane();
+  host._syncStationBerthLights(1.2, .8);
+  assert.ok(mesh.position.distanceTo(start.add(station.view.root.position)) < 1e-7, JSON.stringify([start, mesh.position, host._berthSplat.key]));
+  assert.equal(position.version, version);
+  assert.deepEqual(position.array, bytes);
+  assert.notDeepEqual(color.array, tint);
+  host.state.entityList = [];
+  host._syncStationBerthLights(2.5, 1);
+  assert.equal(mesh.visible, false);
+  assert.equal(host._berthSplat.tint, null);
+  host._berthLayer.dispose();
+  deck.geometry.dispose();
+  deck.material.dispose();
 });

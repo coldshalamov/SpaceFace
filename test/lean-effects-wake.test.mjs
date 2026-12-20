@@ -22,6 +22,7 @@ import {
   laneHasMembers,
   lineProbe,
 } from '../src/render/vfx/vfxWakeRegistry.js';
+import { createRenderFrameMembrane } from '../src/render/frameCoordinates.js';
 import { vfx } from '../src/render/vfx.js';
 import { installNpcJobLiveSignatureDraw } from '../src/render/npcJobSignatureVfx.js';
 
@@ -290,7 +291,7 @@ const LEGACY_RELEVANT_AFTER = {
 
 function makeOwner({ npcLive = false } = {}) {
   const tex = () => new THREE.DataTexture(new Uint8Array(4), 1, 1);
-  const flipbookTextures = { fire: tex(), smoke: tex(), ring: tex(), spark: tex(), wisp: tex() };
+  const flipbookTextures = { fire: tex(), smoke: tex(), ring: tex(), spark: tex(), wisp: tex(), motion: tex() };
   const scene = new THREE.Scene();
   const player = {
     id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 180, z: 40 }, rot: 0.2,
@@ -493,7 +494,7 @@ const WAKE_ROWS = [
   { id: 'miningBeam', awakeOnly: ['miningBeam'], event: ['mining:start', { targetId: 1, verb: 'extract' }] },
   { id: 'tumbleBodyLanguage', event: ['combat:tumbled', { id: 1 }] },
   { id: 'beaconLamps', apply: (o) => { o.index.classifiableVersion++; } },
-  { id: 'stationNightLights', apply: (o) => { o.index.stations.push(stationEntity(51)); },
+  { id: 'stationNightLights', also: ['apronFlood'], apply: (o) => { o.index.stations.push(stationEntity(51)); },
     undo: (o) => { o.index.stations.length = 0; } },
 ];
 
@@ -599,5 +600,78 @@ test('installNpcJobLiveSignatureDraw stays exported and passes update() straight
     assert.ok(o.system._wakeRegistry.has('npcJobLiveIntakes'));
   } finally {
     o.system.destroy?.();
+  }
+});
+
+test('registered lane, storm and cradle retain positions while danger and lock phases stay live', () => {
+  const hazards = [{ type: 'radiation', center: { x: 45, z: 60 }, radius: 200, intensity: .6 }];
+  const berth = { x: 42, z: 12 };
+  const row = { stationId: 'a', berth, corridorBearingDeg: 0, corridor: { captureHalfWidth: 10 } };
+  const readout = { stationId: 'a', berth, phase: 'berthed', lockId: 1 };
+  const state = { simTime: 1, settings: {}, world: { currentSectorId: 's', activeSector: { hazards } },
+    dockingPresentation: { rows: [row], readout } };
+  const host = Object.assign(Object.create(vfx), { state, _scene: new THREE.Scene(),
+    helpers: { player: () => null }, _vfxSubsystemLast: {}, _frameMembrane: createRenderFrameMembrane().reset(state) });
+  host._initFreightLane();
+  host._initStormZones();
+  host._initDockingCradle();
+  const warning = { stringId: 'first', x0: 10, z0: 30, x1: 310, z1: 30, t: 1 };
+  host._onFreightLaneWarning(warning);
+  const table = buildVfxWakeTable();
+  const records = [host._freightLane, host._stormZones, host._dockingCradle];
+  const entries = ['freightLane', 'stormZones', 'dockingCradle'].map(id => table.updaters.find(u => u.id === id));
+  const step = () => entries.map(entry => entry.run(host, .05));
+  assert.deepEqual(step(), [1, 1, 1]);
+  const snapshots = records.map(({ mesh }) => {
+    const attr = mesh.geometry.attributes.position;
+    return { attr, version: attr.version, bytes: attr.array.slice(), anchor: mesh.position.clone() };
+  });
+  const [lane, storm, cradle] = records;
+  const angle = storm.mesh.children[0].rotation.y, blink = lane.scratch.colors[0], opacity = cradle.mesh.material.opacity;
+  state.simTime += .3;
+  state.world.frameOrigin = { x: 128, z: -64 };
+  state.world.frameOriginSeq = 1;
+  host._syncFrameMembrane();
+  assert.deepEqual(step(), [1, 1, 1]);
+  assert.notEqual(storm.mesh.children[0].rotation.y, angle);
+  assert.notEqual(lane.scratch.colors[0], blink);
+  assert.notEqual(cradle.mesh.material.opacity, opacity);
+  records.forEach(({ mesh }, i) => {
+    const { attr, bytes, version, anchor } = snapshots[i];
+    assert.equal(mesh.geometry.attributes.position, attr);
+    assert.equal(attr.version, version);
+    assert.deepEqual(attr.array, bytes);
+    assert.deepEqual(mesh.position.toArray(), [anchor.x - 128, 0, anchor.z + 64]);
+  });
+  host._onFreightLaneWarning({ ...warning, z1: 170 });
+  hazards.push({ ...hazards[0], center: { x: 180, z: 50 } });
+  readout.lockId++;
+  step();
+  step();
+  for (const { attr, version } of snapshots) assert.equal(attr.version, version + 1);
+  assert.notDeepEqual(lane.scratch.positions, snapshots[0].bytes);
+  assert.equal(storm.mesh.children.length, 16);
+  host._onFreightLaneWarning({ ...warning, z1: 170, stringId: 'second' });
+  step();
+  assert.equal(snapshots[0].attr.version, snapshots[0].version + 2);
+  berth.x += 100;
+  step();
+  assert.equal(cradle.mesh.position.x, berth.x - 128);
+  assert.equal(snapshots[2].attr.version, snapshots[2].version + 2);
+  host._releaseDockingCradle();
+  step();
+  const arrow = cradle.mesh.children[0];
+  const drift = arrow.position.x;
+  step();
+  assert.ok(arrow.position.x > drift);
+  assert.equal(cradle.mesh.children[0], arrow);
+  state.simTime = 50;
+  hazards.length = 0;
+  state.dockingPresentation.rows.length = 0;
+  for (let i = 0; i < 7; i++) step();
+  for (const cue of records) {
+    assert.equal(cue.mesh.visible, false);
+    assert.equal(cue.mesh.children.length, 0);
+    assert.equal(cue.key, null);
   }
 });

@@ -8,6 +8,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { vfx } from '../src/render/vfx.js';
+import { buildVfxWakeTable } from '../src/render/vfx/vfxWakeRegistry.js';
 
 import {
   ENGINE_WASH_DRIVE_FLOOR,
@@ -116,13 +118,45 @@ test('the phase hash is stable per id and varies across ids', () => {
 
 test('the live owner is wired: the adapter walks the same drive read the nozzles use', () => {
   const vfx = readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8');
-  assert.match(vfx, /sub\.engineWash = this\._updateEngineWash\(\) \? 1 : 0;/,
-    'the frame update walks the wash next to the cradle');
-  assert.match(vfx, /const drive = this\._engineDriveFor\(e, this\._engineWashDriveScratch \|\|= {}\)\.drive;/,
-    'the wash reads the same _engineDriveFor number the nozzles draw with once per candidate');
+  const sockets = readFileSync(new URL('../src/render/vfx/presentedSockets.js', import.meta.url), 'utf8');
+  assert.match(sockets, /const drive = host\._engineDriveFor\(e, row\.drive\);[\s\S]*row\.driveValue = drive\.drive/);
+  assert.match(vfx, /const drive = row\.driveValue;/);
   assert.match(vfx, /drives\[candidates\.length\] = drive;/,
     'the wash copies each drive scalar before the shared scratch is refilled');
   assert.match(vfx, /gas\.emitFractureDust\(\{[\s\S]*?occluderRadius: surfR \* 0\.9/,);
   assert.match(vfx, /indexedTypeScan\(state, bucketName\)/,
     'surfaces come from the entity index buckets, not a second spatial pass');
+});
+
+test('the registered wash follows the presented burn and surface and stops on departure', () => {
+  const tug = { ...ship, id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 },
+    _flightFrame: { throttle: 1 }, vel: { x: 0, z: 0 } };
+  const rock = { ...asternRock, id: 2, type: 'asteroid', alive: true, pos: { x: -60, z: 0 } };
+  const hits = [];
+  const state = { playerId: 1, entities: new Map([[1, tug], [2, rock]]), entityList: [tug, rock],
+    simTime: 0, settings: {}, render: {}, entityIndex: { __spacefaceEntityIndexV1: true,
+      ready: true, version: 1, shipLike: [tug], asteroids: [rock], stations: [], wrecks: [] } };
+  const host = Object.assign(Object.create(vfx), { state, _vfxSubsystemLast: {},
+    _gas: { emitFractureDust(hit) { hits.push(hit); } } });
+  const wash = buildVfxWakeTable().updaters.find(u => u.id === 'engineWash');
+  function tick(expected) {
+    state.simTime++;
+    assert.equal(wash.run(host), expected);
+    assert.equal(host._vfxSubsystemLast.engineWash, expected);
+  }
+  tick(1);
+  tug.pos.z = rock.pos.z = 14;
+  rock.pos.x += 3;
+  tick(1);
+  assert.equal(hits[1].z - hits[0].z, 14);
+  assert.ok(Math.abs(hits[1].x - hits[0].x - 3) < 1e-9);
+  tug._flightFrame.throttle = 0;
+  tick(0);
+  tug._flightFrame.throttle = 1;
+  rock.pos.x = -5000;
+  tick(0);
+  rock.pos.x = -60;
+  tug.alive = false;
+  tick(0);
+  assert.equal(hits.length, 2);
 });

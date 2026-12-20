@@ -417,6 +417,7 @@ import {
   writeMasslineChainReadoutGeometry,
 } from './masslineChainReadout.js';
 import {
+  DOCKING_CRADLE_HOT_TINT,
   createDockingCradle,
   createDockingCradleGeometry,
   releaseDockingCradle,
@@ -426,6 +427,7 @@ import {
 } from './dockingCradle.js';
 import {
   buildDockApproachLayout,
+  DOCK_APPROACH_FLOOR,
   createDockApproachGeometry,
   DOCK_APPROACH_MAX_RANGE_WU,
   DOCK_APPROACH_STATION_CAP,
@@ -454,12 +456,12 @@ import {
   gateEmergenceTickPlan,
 } from './gateEmergenceRead.js';
 import {
+  STORM_RING1_RATE, STORM_RING2_RATE, STORM_REDUCED_CHURN_MUL,
   createStormZoneGeometry,
   resolveStormZonePlans,
   writeStormZoneGeometry,
 } from './stormZoneField.js';
 import {
-  APRON_FLOOD_INDICES_PER_QUAD,
   APRON_FLOOD_MAX_RANGE_WU,
   APRON_FLOOD_STATION_CAP,
   buildApronFloodLayout,
@@ -1458,6 +1460,192 @@ const weaponImpacts = createWeaponImpactVfxMethods({
   resolveRicochet,
 });
 
+// Stationary strips own one anchor in the render frame. A rebase translates that
+// anchor directly; only a change to the authored shape publishes position data.
+function clearCueParts(record) {
+  const root = record.mesh;
+  for (let i = root.children.length - 1; i >= 0; i--) {
+    const part = root.children[i];
+    root.remove(part);
+    // The root owns the shared buffers. Release only the child binding state.
+    part.geometry.setIndex(null);
+    part.geometry.deleteAttribute('position');
+    part.geometry.deleteAttribute('color');
+    part.geometry.dispose();
+  }
+}
+
+function hideCue(record) {
+  if (!record) return;
+  clearCueParts(record);
+  record.key = record.tint = record.plans = record.hazardInputs = record.zonePlans = null;
+  record.layouts?.clear();
+  record.scratch.indexCount = 0;
+  record.mesh.visible = false;
+  record.mesh.material.opacity = 0;
+  record.mesh.geometry.setDrawRange(0, 0);
+}
+
+function cueChanged(host, record, fields, x, z, frameLocal = false) {
+  const world = host.state.world;
+  fields.push(world?.currentSectorId, world?.enterSerial,
+    record.dynamicBufferOwner?.coordinator?.diagnostics.contextRestores);
+  const prev = record.key;
+  if (prev && prev.length === fields.length && fields.every((value, i) => value === prev[i])) return false;
+  clearCueParts(record);
+  record.key = fields;
+  const local = frameLocal ? { x, z } : host._toLocalXZ(x, z, {});
+  record.mesh.position.set(local.x, 0, local.z);
+  return true;
+}
+
+// Each independently moving piece references a range of the original indexed
+// strip. No copies of vertex data or materials, including during a release.
+function cuePart(record, start, count) {
+  const root = record.mesh;
+  const geo = new THREE.BufferGeometry();
+  geo.setIndex(root.geometry.index);
+  geo.setAttribute('position', root.geometry.attributes.position);
+  geo.setAttribute('color', root.geometry.attributes.color);
+  geo.setDrawRange(start, count);
+  const part = new THREE.Mesh(geo, root.material);
+  part.frustumCulled = false;
+  part.renderOrder = root.renderOrder;
+  root.add(part);
+  return part;
+}
+
+function publishCue(record, vertices, dirty, opacity) {
+  const { mesh, dynamicBufferOwner: owner } = record;
+  if (owner && !owner.invalid) {
+    if (dirty) markDynamicBufferItems(owner, 0, 0, vertices);
+    markDynamicBufferItems(owner, 1, 0, vertices);
+    commitDynamicBufferOwner(owner, vertices);
+  } else {
+    if (dirty) mesh.geometry.attributes.position.needsUpdate = true;
+    mesh.geometry.attributes.color.needsUpdate = true;
+  }
+  mesh.material.opacity = opacity;
+  mesh.visible = true;
+}
+
+// Preserve the writer's exact hue, edge falloff and relative intensities.
+// Sample at a fixed gain on build, then apply only the live envelope.
+function scaleTint(record, start, end, level) {
+  const colors = record.scratch.colors;
+  for (let i = start; i < end; i++) colors[i] = record.tint[i] * level;
+}
+
+// Capture is a breathing trapezoid. Its two triangles share the diagonal.
+// Scale about the post and shear along height so the top and foot can
+// expand independently without uploading four new positions per blink.
+function flareGate(record, entry, glow, gain) {
+  const flare = Math.max(0, Math.min(1, (glow - (DOCK_APPROACH_FLOOR + .2)) / (.8 - DOCK_APPROACH_FLOOR)));
+  const width = (.96 + .14 * flare) / 1.10;
+  const tip = width * (.86 + .04 * flare) / .90;
+  const height = (1.12 + .26 * flare) / 1.38;
+  const light = gain * glow * (.36 + .56 * flare) / .92;
+  for (const post of entry.posts) {
+    const { x, z, dx, dz, h, offset, lower, upper } = post;
+    const shear = (tip - width) / h;
+    lower.matrix.set(width, dx * .90 * shear, 0, x * (1 - width),
+      0, height, 0, 0, 0, dz * .90 * shear, width, z * (1 - width), 0, 0, 0, 1);
+    upper.matrix.set(tip, -dx * shear, 0, x * (1 - tip) + dx * (tip - width),
+      0, height, 0, 0, 0, -dz * shear, tip, z * (1 - tip) + dz * (tip - width), 0, 0, 0, 1);
+    lower.matrixWorldNeedsUpdate = upper.matrixWorldNeedsUpdate = true;
+    scaleTint(record, offset, offset + 6, glow * gain);
+    scaleTint(record, offset + 6, offset + 12, light);
+  }
+}
+
+function updateStationCards(host, record, apron, gain) {
+  const state = host.state;
+  const projected = Object.hasOwn(state, 'dockingPresentation');
+  const projection = state.dockingPresentation;
+  const rows = projected ? projection?.rows : state.physicsRuntime?.collisionProxies;
+  const readout = projected ? projection?.readout : state.dockingCorridor;
+  const pos = state.entities?.get(state.playerId)?.pos;
+  const range = apron ? APRON_FLOOD_MAX_RANGE_WU : DOCK_APPROACH_MAX_RANGE_WU;
+  const cap = apron ? APRON_FLOOD_STATION_CAP : DOCK_APPROACH_STATION_CAP;
+  const build = apron ? buildApronFloodLayout : buildDockApproachLayout;
+  const now = worldNowFor(state);
+  const reduced = !!state.settings?.video?.motionReduce;
+  const cards = [];
+  const fields = [readout?.stationId, readout?.proxyId, readout?.lockId, readout?.berthId];
+  if (Array.isArray(rows) && Number.isFinite(pos?.x) && Number.isFinite(pos.z)
+      && (projection?.sectorId == null || projection.sectorId === state.world?.currentSectorId)) {
+    let live = 0;
+    for (const row of rows) {
+      if (live >= cap) break;
+      if (row?.stationId == null || !row.berth || !row.corridor || !row.pos) continue;
+      const dx = pos.x - row.pos.x, dz = pos.z - row.pos.z;
+      if (dx * dx + dz * dz > range * range) continue;
+      const station = state.entities?.get(row.entityId);
+      if (row.entityId != null && (!station || station.alive === false
+          || (row.generation != null && station.occupantGeneration !== row.generation))) continue;
+      const key = [row.stationId, row.entityId, row.generation, row.proxyId, row.berthId, row.berth.id,
+        row.pos.x, row.pos.z, row.rot, row.corridorBearingDeg, row.berth.x, row.berth.z,
+        row.corridor.captureOuterRadius, row.corridor.captureHalfWidth];
+      let entry = record.layouts.get(row.stationId);
+      if (!entry || key.some((v, i) => v !== entry.key[i])) {
+        entry = { key, x: row.pos.x, z: row.pos.z, data: build(row, {}), plan: {} };
+        record.layouts.set(row.stationId, entry);
+      }
+      if (!entry.data.live) continue;
+      live++;
+      const plan = apron ? resolveApronFloodPlan(row, readout, now, reduced, entry.plan)
+        : resolveDockApproachPlan(row, readout, now, reduced, entry.plan);
+      const fixtures = apron && !!host._berthLayer?.hasBerthFixtures(row.stationId);
+      fields.push(...key, fixtures, apron ? null : plan.mode);
+      entry.level = gain * (apron ? plan.rigGlow01 : plan.gateGlow01 * .62);
+      if (plan.live && !fixtures && entry.level > .01) cards.push(entry);
+    }
+  }
+  if (!cards.length) { hideCue(record); return false; }
+  // Leave the static prefix in the original draw. Only capture posts need transforms.
+  if (!apron) cards.sort((a, b) => Number(a.plan.mode === 'acquire') - Number(b.plan.mode === 'acquire'));
+  const x = cards[0].x, z = cards[0].z;
+  const dirty = cueChanged(host, record, fields, x, z);
+  const { scratch, mesh } = record;
+  const stride = apron ? APRON_FLOOD_VERTICES_PER_QUAD * 6 : 24;
+  if (dirty) {
+    record.layouts.clear();
+    let staticCount = 0;
+    for (let i = 0; i < cards.length; i++) {
+      const card = cards[i], data = card.data;
+      record.layouts.set(card.key[0], card);
+      const base = i * 2;
+      if (apron) {
+        writeApronFloodGeometry(scratch, { ...data, rigX: data.rigX.map(v => v - x),
+          rigZ: data.rigZ.map(v => v - z) }, { ...card.plan, rigGlow01: 1 }, { base });
+      } else {
+        writeDockApproachGeometry(scratch, { ...data, gateX: data.gateX.map(v => v - x),
+          gateZ: data.gateZ.map(v => v - z) }, { ...card.plan, gateGlow01: 1 }, { base });
+      }
+      card.posts = null;
+      if (!apron && card.plan.mode === 'acquire') {
+        card.posts = [];
+        for (let q = base; q < base + 2; q++) {
+          const lower = cuePart(record, q * 6, 3), upper = cuePart(record, q * 6 + 3, 3);
+          lower.matrixAutoUpdate = upper.matrixAutoUpdate = false;
+          const p = scratch.positions, o = q * 12;
+          card.posts.push({ lower, upper, offset: o, x: (p[o] + p[o+3]) / 2, z: (p[o+2] + p[o+5]) / 2,
+            dx: (p[o] - p[o+3]) / 2, dz: (p[o+2] - p[o+5]) / 2, h: p[o+7] });
+        }
+      } else staticCount = scratch.indexCount;
+    }
+    mesh.geometry.setDrawRange(0, staticCount);
+    record.tint = scratch.colors.slice(0, cards.length * stride);
+  }
+  for (let i = 0; i < cards.length; i++) {
+    const card = cards[i];
+    if (card.posts) flareGate(record, card, card.plan.gateGlow01, gain * .62);
+    else scaleTint(record, i * stride, (i + 1) * stride, card.level);
+  }
+  publishCue(record, cards.length * stride / 3, dirty, Math.min(apron ? .85 : .8, gain));
+  return true;
+}
+
 export const vfx = {
   name: 'vfx',
 
@@ -2179,6 +2367,8 @@ export const vfx = {
     this._berthEnvelopes?.clear?.();
     this._berthEnvelopes = null;
     this._berthFixtureReads = null;
+    this._berthLitScratch = null;
+    this._berthRevision = null;
     disposeVfxRoot(this._salvageLamp && this._salvageLamp.mesh, disposeState);
 
     const planetSkim = this._planetSkim;
@@ -2779,6 +2969,8 @@ export const vfx = {
         this._combatContactVfx?.clear();
         this._emergentPayloads?.clear();
         this._berthLayer?.clear();
+        this._berthRevision = null;
+        this._hideBerthSplat();
         if (this.state?.render) this.state.render.stationApron = null;
         this._retireEventLightSlot(this._findSustainedEventLight('gyre-payload'));
         this._releaseTransientEventLights();
@@ -3116,6 +3308,12 @@ export const vfx = {
     const ox = Number.isFinite(dx) ? dx : 0;
     const oz = Number.isFinite(dz) ? dz : 0;
     if (ox !== 0 || oz !== 0) {
+      for (const cue of [this._dockApproach, this._apronFlood, this._berthSplat,
+        this._dockingCradle, this._stormZones, this._freightLane]) {
+        if (!cue?.key) continue;
+        cue.mesh.position.x += ox;
+        cue.mesh.position.z += oz;
+      }
       if (this._gas) this._gas.reproject(ox, oz);
       if (this._explosionRupture) this._explosionRupture.reproject(ox, oz);
       this._ironKrakenDebris?.reproject(ox, oz);
@@ -8625,9 +8823,7 @@ export const vfx = {
     const dc = this._dockingCradle;
     if (!dc) return;
     resetDockingCradle(dc.cradle);
-    dc.mesh.visible = false;
-    dc.mesh.material.opacity = 0;
-    dc.mesh.geometry.setDrawRange(0, 0);
+    hideCue(dc);
     this._dockingCradleQuietHidden = false;
   },
 
@@ -8685,44 +8881,46 @@ export const vfx = {
     const accessibility = resolveVfxAccessibilityProfile(state && state.settings);
     const video = state && state.settings && state.settings.video;
     const reducedMotion = !!(video && video.motionReduce);
-    // Berthed/docked: the ship is not flying the approach lane, so only the pad settle mark draws.
-    // The rails/ticks/chevrons sit in open space beyond the pad and read as detached markers once
-    // the camera parks at the station.
-    const docked = state?.mode === 'station' || readout?.phase === 'berthed';
-    const geometry = writeDockingCradleGeometry(dc.scratch, cradle, {
-      y: 0.35,
-      reducedMotion,
-      gain: accessibility.flashOpacityScale,
-      docked,
-    });
-    if (!(geometry.indexCount > 0)) {
-      if (dc.mesh.visible) {
-        dc.mesh.visible = false;
-        dc.mesh.material.opacity = 0;
-        dc.mesh.geometry.setDrawRange(0, 0);
-      }
-      if (cradle.visible01 <= 0.004 && !this._dockingCradleQuietMaybeAwake(readout)) {
-        this._dockingCradleQuietHidden = true;
-      }
+    if (!(cradle.visible01 > .004)) {
+      hideCue(dc);
+      if (!this._dockingCradleQuietMaybeAwake(readout)) this._dockingCradleQuietHidden = true;
       return false;
     }
-    const positions = geometry.positions;
-    const vertexCount = (geometry.indexCount / 6) * 4;
-    for (let vertex = 0; vertex < vertexCount; vertex += 1) {
-      const offset = vertex * 3;
-      const local = this._toLocalXZ(positions[offset], positions[offset + 2], this._spawnLocalXZ);
-      positions[offset] = local.x;
-      positions[offset + 2] = local.z;
+    const releasing = cradle.phase === 'release';
+    const dirty = cueChanged(this, dc, [readout?.stationId, readout?.proxyId, readout?.lockId,
+      readout?.berthId, readout?.berth?.id, proxy?.entityId, proxy?.generation, proxy?.proxyId,
+      cradle.berthX, cradle.berthZ, cradle.axisX, cradle.axisZ, cradle.radius, releasing],
+    cradle.berthX, cradle.berthZ);
+    if (dirty) {
+      // Build at full visibility so the release arrows start with zero drift.
+      writeDockingCradleGeometry(dc.scratch, { ...cradle, berthX: 0, berthZ: 0,
+        visible01: 1, hot01: 0 }, { y: .35, reducedMotion: true, gain: 1 });
+      const arrows = dc.scratch.indexCount - 24;
+      dc.mesh.geometry.setDrawRange(arrows, 24);
+      if (arrows) cuePart(dc, 0, arrows);
     }
-    dc.mesh.geometry.setDrawRange(0, geometry.indexCount);
-    if (!this._commitDynamicStrip(dc, vertexCount)) {
-      dc.mesh.geometry.attributes.position.needsUpdate = true;
-      dc.mesh.geometry.attributes.color.needsUpdate = true;
+    if (releasing) {
+      const drift = (1 - cradle.visible01) * (cradle.radius * .5 + 3);
+      dc.mesh.children[0].position.set(cradle.axisX * drift, 0, cradle.axisZ * drift);
     }
-    // The pilot's near-field course and docking chip carry the call to action.
-    // Keep the projected hardware legible over the hull without washing out the berth.
-    dc.mesh.material.opacity = cradle.visible01 * 0.36;
-    dc.mesh.visible = true;
+    // The cradle writer's pulse and hot tint apply equally to all four
+    // diamond edges. The arrow pairs retain their authored staggered fade.
+    const hot = cradle.hot01 * DOCKING_CRADLE_HOT_TINT;
+    const level = cradle.phase === 'capture' ? .62 : cradle.phase === 'berthed' ? .95 : releasing ? .85 : .42;
+    const pulse = !reducedMotion && (cradle.phase === 'capture' || cradle.hot01 > .05)
+      ? .82 + .18 * Math.sin(cradle.pulseT * (7.2 + 5.5 * cradle.hot01)) : 1;
+    const master = Math.max(level, .62 * cradle.hot01) * cradle.visible01 * accessibility.flashOpacityScale * pulse;
+    const quads = dc.scratch.indexCount / 6;
+    const colors = dc.scratch.colors;
+    for (let q = 0; q < quads; q++) {
+      const light = master * (q < quads - 4 ? 1 - (q >> 1) * .24 : 1.3);
+      for (let i = q * 12; i < q * 12 + 12; i += 3) {
+        colors[i] = (.30 + .68 * hot) * light;
+        colors[i + 1] = (1 - .34 * hot) * light;
+        colors[i + 2] = (.52 - .26 * hot) * light;
+      }
+    }
+    publishCue(dc, quads * 4, dirty, cradle.visible01 * .36);
     return true;
   },
 
@@ -8863,7 +9061,7 @@ export const vfx = {
   // -------------------------------------------------------------------------
   // inf-storm-body — a hazard zone's own skin. The sim stamps every live zone (type, center,
   // radius, intensity) on activeSector.hazards each tick; this adapter binds the pure quad
-  // field to one additive mesh and lets the live intensity own the density, so a boss-defeat
+  // field to a shared strip with independently rotating ranges and lets the live intensity own the density, so a boss-defeat
   // aftermath thins its storm on screen without any event wiring. Reduced motion slows the
   // churn; the skin stays lit — a hazard you cannot see is worse than one that sits still.
   // -------------------------------------------------------------------------
@@ -8915,11 +9113,7 @@ export const vfx = {
     const hazards = state && state.world && state.world.activeSector
       && state.world.activeSector.hazards;
     if (!Array.isArray(hazards) || !hazards.length) {
-      if (sz.mesh.visible) {
-        sz.mesh.visible = false;
-        sz.mesh.material.opacity = 0;
-        sz.mesh.geometry.setDrawRange(0, 0);
-      }
+      hideCue(sz);
       return false;
     }
     const player = this.helpers && this.helpers.player ? this.helpers.player() : this._ent(state.playerId);
@@ -8927,37 +9121,66 @@ export const vfx = {
     const accessibility = resolveVfxAccessibilityProfile(state && state.settings);
     const reducedMotion = accessibility.id.includes('motion');
     const simTime = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
-    const plans = resolveStormZonePlans(hazards, focus, simTime);
-    const geometry = writeStormZoneGeometry(sz.scratch, plans, simTime, reducedMotion, 0.22);
-    if (!(geometry.indexCount > 0)) {
-      if (sz.mesh.visible) {
-        sz.mesh.visible = false;
-        sz.mesh.material.opacity = 0;
-        sz.mesh.geometry.setDrawRange(0, 0);
+    const inputs = [focus.x, focus.z];
+    for (const zone of hazards) inputs.push(zone?.id, zone?.type, zone?.center?.x, zone?.center?.z, zone?.radius, zone?.intensity);
+    if (!sz.hazardInputs || inputs.length !== sz.hazardInputs.length || inputs.some((v, i) => v !== sz.hazardInputs[i])) {
+      sz.hazardInputs = inputs;
+      sz.zonePlans = resolveStormZonePlans(hazards, focus, simTime);
+    }
+    const plans = sz.zonePlans;
+    if (!plans.length) { hideCue(sz); return false; }
+    const fields = hazards.map(zone => zone?.id);
+    for (const plan of plans) {
+      fields.push(plan.type, plan.seed, plan.radius, plan.ring1Arcs, plan.ring2Arcs);
+    }
+    const dirty = cueChanged(this, sz, fields, plans[0].cx, plans[0].cz);
+    if (dirty) {
+      // Spin each ring and each tangent streak about its own zone centre.
+      // All draws reference ranges of the same retained strip and material.
+      writeStormZoneGeometry(sz.scratch, plans.map(p => ({ ...p, cx: 0, cz: 0, brightness: 1 })), 0);
+      sz.mesh.geometry.setDrawRange(0, 0);
+      let base = 0;
+      sz.plans = plans.map(plan => {
+        const start = base;
+        const parts = [];
+        function add(count, rate) {
+          parts.push({ mesh: cuePart(sz, base * 6, count * 6), rate });
+          base += count;
+        }
+        add(plan.ring1Arcs, STORM_RING1_RATE);
+        add(plan.ring2Arcs, STORM_RING2_RATE);
+        for (const mote of plan.motes) add(1, mote.rate);
+        return { start, end: base, parts };
+      });
+      sz.tint = sz.scratch.colors.slice(0, base * 12);
+    }
+    const time = simTime * (reducedMotion ? STORM_REDUCED_CHURN_MUL : 1);
+    let recolor = dirty;
+    for (let i = 0; i < plans.length; i++) {
+      const p = plans[i], group = sz.plans[i];
+      if (group.cx !== p.cx || group.cz !== p.cz) {
+        group.cx = p.cx;
+        group.cz = p.cz;
+        const center = this._toLocalXZ(p.cx, p.cz, this._spawnLocalXZ);
+        for (const part of group.parts) {
+          part.mesh.position.set(center.x - sz.mesh.position.x, 0, center.z - sz.mesh.position.z);
+        }
       }
-      return false;
+      for (const part of group.parts) part.mesh.rotation.y = -time * part.rate;
+      if (group.brightness !== p.brightness) {
+        scaleTint(sz, group.start * 12, group.end * 12, p.brightness);
+        group.brightness = p.brightness;
+        recolor = true;
+      }
     }
-    const positions = geometry.positions;
-    const vertexCount = (geometry.indexCount / 6) * 4;
-    for (let vertex = 0; vertex < vertexCount; vertex += 1) {
-      const offset = vertex * 3;
-      const local = this._toLocalXZ(positions[offset], positions[offset + 2], this._spawnLocalXZ);
-      positions[offset] = local.x;
-      positions[offset + 2] = local.z;
-    }
-    sz.mesh.geometry.setDrawRange(0, geometry.indexCount);
-    if (!this._commitDynamicStrip(sz, vertexCount)) {
-      sz.mesh.geometry.attributes.position.needsUpdate = true;
-      sz.mesh.geometry.attributes.color.needsUpdate = true;
-    }
-    sz.mesh.material.opacity = Math.min(0.62, 0.5 * accessibility.flashOpacityScale);
-    sz.mesh.visible = true;
+    if (recolor) publishCue(sz, sz.scratch.indexCount / 6 * 4, dirty, Math.min(.62, .5 * accessibility.flashOpacityScale));
+    else sz.mesh.material.opacity = Math.min(.62, .5 * accessibility.flashOpacityScale);
     return true;
   },
 
   // -------------------------------------------------------------------------
   // Docking approach beacons (inf-dock-approach-beacons): the station's own answer to "where is
-  // the dock and is it open", readable from two rings out. One additive mesh, one draw call;
+  // the dock and is it open", readable from two rings out. One strip with articulated capture posts;
   // the plan is the same dockingCorridor truth the cradle consumes, so the picture never
   // disagrees with the hologram. Deterministic off simTime; no lights are created or toggled.
   // -------------------------------------------------------------------------
@@ -9009,90 +9232,14 @@ export const vfx = {
         { name: 'color', attribute: color },
       ],
     });
-    this._dockApproach = { mesh, scratch, layouts: new Map(), plan: {}, lastRows: null, dynamicBufferOwner };
+    this._dockApproach = { mesh, scratch, layouts: new Map(), dynamicBufferOwner };
   },
 
   _updateDockApproach() {
     const da = this._dockApproach;
     if (!da) return false;
     const state = this.state;
-    const hasProjection = !!state && Object.prototype.hasOwnProperty.call(state, 'dockingPresentation');
-    const rows = hasProjection ? state.dockingPresentation?.rows : state?.physicsRuntime?.collisionProxies;
-    const readout = hasProjection ? state.dockingPresentation?.readout : state?.dockingCorridor;
-    const now = Number.isFinite(state && worldNowFor(state)) ? worldNowFor(state) : 0;
-    const reduced = !!(state && state.settings && state.settings.video && state.settings.video.motionReduce);
-    const gain = resolveVfxAccessibilityProfile(state && state.settings).flashOpacityScale;
-    // Row arrays are rebuilt per sector (the diagnostics publish retains the array object), so an
-    // identity change is the cheap "layouts are stale" epoch — rebuild them, never grow a map
-    // across departed stations.
-    if (rows !== da.lastRows) { da.layouts.clear(); da.lastRows = rows; }
-    const player = state && state.entities && state.entities.get(state.playerId);
-    const px = player && player.pos && Number.isFinite(player.pos.x) ? player.pos.x : NaN;
-    const pz = player && player.pos && Number.isFinite(player.pos.z) ? player.pos.z : NaN;
-    const scratch = da.scratch;
-    scratch.indexCount = 0;
-    let live = 0;
-    let base = 0;
-    const sectorMatches = !state.dockingPresentation || state.dockingPresentation.sectorId == null
-      || state.dockingPresentation.sectorId === state.world?.currentSectorId;
-    if (sectorMatches && Array.isArray(rows) && Number.isFinite(px) && Number.isFinite(pz)) {
-      const range2 = DOCK_APPROACH_MAX_RANGE_WU * DOCK_APPROACH_MAX_RANGE_WU;
-      for (let i = 0; i < rows.length && live < DOCK_APPROACH_STATION_CAP; i++) {
-        const row = rows[i];
-        if (!row || row.stationId == null || !row.berth || !row.corridor || !row.pos) continue;
-        const dx = px - row.pos.x, dz = pz - row.pos.z;
-        if (dx * dx + dz * dz > range2) continue;
-        const liveStation = state.entities?.get?.(row.entityId);
-        if (row.entityId != null && (!liveStation || liveStation.alive === false
-          || (row.generation != null && liveStation.occupantGeneration !== row.generation))) continue;
-        let layout = da.layouts.get(row.stationId);
-        if (!layout || layout.row !== row || layout.x !== row.pos.x || layout.z !== row.pos.z
-          || layout.rot !== row.rot || layout.bearing !== row.corridorBearingDeg
-          || layout.bx !== row.berth.x || layout.bz !== row.berth.z
-          || layout.outer !== row.corridor.captureOuterRadius || layout.width !== row.corridor.captureHalfWidth) {
-          layout = { row, x: row.pos.x, z: row.pos.z, rot: row.rot, bearing: row.corridorBearingDeg,
-            bx: row.berth.x, bz: row.berth.z, outer: row.corridor.captureOuterRadius,
-            width: row.corridor.captureHalfWidth, data: buildDockApproachLayout(row, {}) };
-          da.layouts.set(row.stationId, layout);
-        }
-        if (!layout.data.live) continue;
-        const plan = resolveDockApproachPlan(row, readout, now, reduced, da.plan);
-        writeDockApproachGeometry(scratch, layout.data, plan, { gain: gain * .62, base });
-        base = scratch.indexCount / 6;
-        live += 1;
-      }
-    }
-    for (const id of da.layouts.keys()) {
-      let present = false;
-      if (sectorMatches && Array.isArray(rows)) {
-        for (let i = 0; i < rows.length; i++) if (rows[i]?.stationId === id) { present = true; break; }
-      }
-      if (!present) da.layouts.delete(id);
-    }
-    if (!(scratch.indexCount > 0)) {
-      if (da.mesh.visible) {
-        da.mesh.visible = false;
-        da.mesh.material.opacity = 0;
-        da.mesh.geometry.setDrawRange(0, 0);
-      }
-      return false;
-    }
-    const positions = scratch.positions;
-    const vertexCount = (scratch.indexCount / 6) * 4;
-    for (let vertex = 0; vertex < vertexCount; vertex += 1) {
-      const offset = vertex * 3;
-      const local = this._toLocalXZ(positions[offset], positions[offset + 2], this._spawnLocalXZ);
-      positions[offset] = local.x;
-      positions[offset + 2] = local.z;
-    }
-    da.mesh.geometry.setDrawRange(0, scratch.indexCount);
-    if (!this._commitDynamicStrip(da, vertexCount)) {
-      da.mesh.geometry.attributes.position.needsUpdate = true;
-      da.mesh.geometry.attributes.color.needsUpdate = true;
-    }
-    da.mesh.material.opacity = Math.min(0.8, gain);
-    da.mesh.visible = true;
-    return true;
+    return updateStationCards(this, da, false, resolveVfxAccessibilityProfile(state.settings).flashOpacityScale);
   },
 
   _initFreightLane() {
@@ -9140,6 +9287,8 @@ export const vfx = {
     this._wakeVfx('freightLane');
     if (!p) return;
     this._freightLaneState = {
+      laneId: p.stringId ?? p.laneId ?? p.id,
+      sectorId: this.state?.world?.currentSectorId,
       x0: Number.isFinite(p.x0) ? p.x0 : 0,
       z0: Number.isFinite(p.z0) ? p.z0 : 0,
       x1: Number.isFinite(p.x1) ? p.x1 : 0,
@@ -9158,13 +9307,9 @@ export const vfx = {
     // Stale-truth guard: a missed clear can never leave a dead lane lit.
     if (st && st.litSince != null && now - st.litSince > 45) this._freightLaneState = null;
     const scratch = lane.scratch;
-    scratch.indexCount = 0;
-    if (!this._freightLaneState) {
-      if (lane.mesh.visible) {
-        lane.mesh.visible = false;
-        lane.mesh.material.opacity = 0;
-        lane.mesh.geometry.setDrawRange(0, 0);
-      }
+    if (!this._freightLaneState || (st.sectorId != null && st.sectorId !== state.world?.currentSectorId)) {
+      this._freightLaneState = null;
+      hideCue(lane);
       return false;
     }
     const active = this._freightLaneState;
@@ -9176,43 +9321,42 @@ export const vfx = {
     const bright = reduced ? 0.8 : (u01 < 0.5 ? 1.35 : 0.08);
     const cr = 1.0, cg = 0.62, cb = 0.14; // hauler amber
     const positions = scratch.positions, colors = scratch.colors;
-    const dirX = active.x1 - active.x0, dirZ = active.z1 - active.z0;
-    const len = Math.hypot(dirX, dirZ) || 1;
-    const ax = dirX / len, az = dirZ / len;
-    const px = -az, pz = ax;
-    const margin = 40;
-    const span = Math.max(0, len - margin * 2);
-    const deckY = 0.35, halfLen = 12, halfW = 2.4;
-    for (let k = 0; k < FREIGHT_LANE_DASHES; k++) {
-      const f = margin + span * ((k + 0.5) / FREIGHT_LANE_DASHES);
-      const cx = active.x0 + ax * f, cz = active.z0 + az * f;
-      const hx = ax * halfLen, hz = az * halfLen;
-      const ox = px * halfW, oz = pz * halfW;
-      const o = k * 12;
-      positions[o] = cx - hx - ox; positions[o + 1] = deckY; positions[o + 2] = cz - hz - oz;
-      positions[o + 3] = cx + hx - ox; positions[o + 4] = deckY; positions[o + 5] = cz + hz - oz;
-      positions[o + 6] = cx + hx + ox; positions[o + 7] = deckY; positions[o + 8] = cz + hz + oz;
-      positions[o + 9] = cx - hx + ox; positions[o + 10] = deckY; positions[o + 11] = cz - hz + oz;
-      for (let v = 0; v < 4; v++) {
-        colors[o + v * 3] = cr * bright;
-        colors[o + v * 3 + 1] = cg * bright;
-        colors[o + v * 3 + 2] = cb * bright;
+    const dirty = cueChanged(this, lane, [active.laneId, active.x0, active.z0, active.x1, active.z1],
+      active.x0, active.z0);
+    if (dirty) {
+      const dirX = active.x1 - active.x0, dirZ = active.z1 - active.z0;
+      const len = Math.hypot(dirX, dirZ) || 1;
+      const ax = dirX / len, az = dirZ / len;
+      const px = -az, pz = ax;
+      const margin = 40;
+      const span = Math.max(0, len - margin * 2);
+      const deckY = 0.35, halfLen = 12, halfW = 2.4;
+      for (let k = 0; k < FREIGHT_LANE_DASHES; k++) {
+        const f = margin + span * ((k + 0.5) / FREIGHT_LANE_DASHES);
+        const cx = ax * f, cz = az * f;
+        const hx = ax * halfLen, hz = az * halfLen;
+        const ox = px * halfW, oz = pz * halfW;
+        const o = k * 12;
+        positions[o] = cx - hx - ox; positions[o + 1] = deckY; positions[o + 2] = cz - hz - oz;
+        positions[o + 3] = cx + hx - ox; positions[o + 4] = deckY; positions[o + 5] = cz + hz - oz;
+        positions[o + 6] = cx + hx + ox; positions[o + 7] = deckY; positions[o + 8] = cz + hz + oz;
+        positions[o + 9] = cx - hx + ox; positions[o + 10] = deckY; positions[o + 11] = cz - hz + oz;
       }
+      scratch.indexCount = FREIGHT_LANE_DASHES * 6;
+      lane.mesh.geometry.setDrawRange(0, scratch.indexCount);
     }
-    scratch.indexCount = FREIGHT_LANE_DASHES * 6;
-    for (let vertex = 0; vertex < FREIGHT_LANE_DASHES * 4; vertex += 1) {
-      const offset = vertex * 3;
-      const local = this._toLocalXZ(positions[offset], positions[offset + 2], this._spawnLocalXZ);
-      positions[offset] = local.x;
-      positions[offset + 2] = local.z;
+    const opacity = Math.min(.9, gain * (bright > 1 ? 1 : .9));
+    if (!dirty && lane.bright === bright) {
+      lane.mesh.material.opacity = opacity;
+      return true;
     }
-    lane.mesh.geometry.setDrawRange(0, scratch.indexCount);
-    if (!this._commitDynamicStrip(lane, FREIGHT_LANE_DASHES * 4)) {
-      lane.mesh.geometry.attributes.position.needsUpdate = true;
-      lane.mesh.geometry.attributes.color.needsUpdate = true;
+    lane.bright = bright;
+    for (let i = 0; i < FREIGHT_LANE_DASHES * 12; i += 3) {
+      colors[i] = cr * bright;
+      colors[i + 1] = cg * bright;
+      colors[i + 2] = cb * bright;
     }
-    lane.mesh.material.opacity = Math.min(0.9, gain * (bright > 1 ? 1 : 0.9));
-    lane.mesh.visible = true;
+    publishCue(lane, FREIGHT_LANE_DASHES * 4, dirty, opacity);
     return true;
   },
 
@@ -9264,87 +9408,19 @@ export const vfx = {
         { name: 'color', attribute: color },
       ],
     });
-    this._apronFlood = { mesh, scratch, layouts: new Map(), plan: {}, lastRows: null, dynamicBufferOwner };
+    this._apronFlood = { mesh, scratch, layouts: new Map(), dynamicBufferOwner };
   },
 
   _updateApronFlood() {
     const af = this._apronFlood || (this._initApronFlood(), this._apronFlood);
     if (!af) return false;
     const state = this.state;
-    const hasProjection = !!state && Object.prototype.hasOwnProperty.call(state, 'dockingPresentation');
-    const rows = hasProjection ? state.dockingPresentation?.rows : state?.physicsRuntime?.collisionProxies;
-    const readout = hasProjection ? state.dockingPresentation?.readout : state?.dockingCorridor;
-    const now = Number.isFinite(state && worldNowFor(state)) ? worldNowFor(state) : 0;
-    const reduced = !!(state && state.settings && state.settings.video && state.settings.video.motionReduce);
     const gain = resolveVfxAccessibilityProfile(state && state.settings).flashOpacityScale;
     // Berth floodlights ride the apron wake: the modelled fixtures light their stations
     // (and suppress the rig cards there) on exactly the frames the apron runs.
     // Steady work lamps can come up while the pose is held at a berth.
     const berthsLive = this._syncStationBerthLights(frameClock(state).wallT, gain);
-    if (rows !== af.lastRows) { af.layouts.clear(); af.lastRows = rows; }
-    const player = state && state.entities && state.entities.get(state.playerId);
-    const px = player && player.pos && Number.isFinite(player.pos.x) ? player.pos.x : NaN;
-    const pz = player && player.pos && Number.isFinite(player.pos.z) ? player.pos.z : NaN;
-    const scratch = af.scratch;
-    scratch.indexCount = 0;
-    let live = 0;
-    let base = 0;
-    const sectorMatches = !state.dockingPresentation || state.dockingPresentation.sectorId == null
-      || state.dockingPresentation.sectorId === state.world?.currentSectorId;
-    if (sectorMatches && Array.isArray(rows) && Number.isFinite(px) && Number.isFinite(pz)) {
-      const range2 = APRON_FLOOD_MAX_RANGE_WU * APRON_FLOOD_MAX_RANGE_WU;
-      for (let i = 0; i < rows.length && live < APRON_FLOOD_STATION_CAP; i++) {
-        const row = rows[i];
-        if (!row || row.stationId == null || !row.berth || !row.corridor || !row.pos) continue;
-        const dx = px - row.pos.x, dz = pz - row.pos.z;
-        if (dx * dx + dz * dz > range2) continue;
-        const liveStation = state.entities?.get?.(row.entityId);
-        if (row.entityId != null && (!liveStation || liveStation.alive === false
-          || (row.generation != null && liveStation.occupantGeneration !== row.generation))) continue;
-        let layout = af.layouts.get(row.stationId);
-        if (!layout || layout.row !== row || layout.x !== row.pos.x || layout.z !== row.pos.z
-          || layout.rot !== row.rot || layout.bearing !== row.corridorBearingDeg
-          || layout.bx !== row.berth.x || layout.bz !== row.berth.z
-          || layout.outer !== row.corridor.captureOuterRadius || layout.width !== row.corridor.captureHalfWidth) {
-          layout = { row, x: row.pos.x, z: row.pos.z, rot: row.rot, bearing: row.corridorBearingDeg,
-            bx: row.berth.x, bz: row.berth.z, outer: row.corridor.captureOuterRadius,
-            width: row.corridor.captureHalfWidth, data: buildApronFloodLayout(row, {}) };
-          af.layouts.set(row.stationId, layout);
-        }
-        if (!layout.data.live) continue;
-        const plan = resolveApronFloodPlan(row, readout, now, reduced, af.plan);
-        writeApronFloodGeometry(scratch, layout.data, plan, {
-          gain, base,
-          hasBerthFixtures: !!this._berthLayer?.hasBerthFixtures(row.stationId),
-        });
-        base = scratch.indexCount / APRON_FLOOD_INDICES_PER_QUAD;
-        live += 1;
-      }
-    }
-    if (!(scratch.indexCount > 0)) {
-      if (af.mesh.visible) {
-        af.mesh.visible = false;
-        af.mesh.material.opacity = 0;
-        af.mesh.geometry.setDrawRange(0, 0);
-      }
-      return berthsLive;
-    }
-    const positions = scratch.positions;
-    const vertexCount = base * APRON_FLOOD_VERTICES_PER_QUAD;
-    for (let vertex = 0; vertex < vertexCount; vertex += 1) {
-      const offset = vertex * 3;
-      const local = this._toLocalXZ(positions[offset], positions[offset + 2], this._spawnLocalXZ);
-      positions[offset] = local.x;
-      positions[offset + 2] = local.z;
-    }
-    af.mesh.geometry.setDrawRange(0, scratch.indexCount);
-    if (!this._commitDynamicStrip(af, vertexCount)) {
-      af.mesh.geometry.attributes.position.needsUpdate = true;
-      af.mesh.geometry.attributes.color.needsUpdate = true;
-    }
-    af.mesh.material.opacity = Math.min(0.85, gain);
-    af.mesh.visible = true;
-    return true;
+    return updateStationCards(this, af, true, gain) || berthsLive;
   },
 
   // -------------------------------------------------------------------------
@@ -9407,12 +9483,7 @@ export const vfx = {
   },
 
   _hideBerthSplat() {
-    const bs = this._berthSplat;
-    if (bs && bs.mesh.visible) {
-      bs.mesh.visible = false;
-      bs.mesh.material.opacity = 0;
-      bs.mesh.geometry.setDrawRange(0, 0);
-    }
+    hideCue(this._berthSplat);
   },
 
   _syncStationBerthLights(now, gain) {
@@ -9424,7 +9495,25 @@ export const vfx = {
     const pp = this._playerPos();
     layer.census(indexedTypeScan(this.state, 'stations'), t, pp);
     if (this.state.render) this.state.render.stationApron = layer.nearestApron(pp);
-    const fixtures = layer.readFixtures(this._berthFixtureReads || (this._berthFixtureReads = []));
+    // A census can graft a new exterior onto the same entity. Keep the
+    // measured anchors until a root transform or the fixture set changes.
+    const fixtures = this._berthFixtureReads || (this._berthFixtureReads = []);
+    const revision = [];
+    let untracked = false;
+    for (const slot of layer.slots.values()) {
+      const root = slot.root;
+      root.updateWorldMatrix?.(true, false);
+      if (!root.matrixWorld) untracked = true;
+      else revision.push(root, slot.parts, slot.stationId, ...root.matrixWorld.elements);
+      for (const fixture of (slot.byBerth.size ? slot.byBerth.values() : slot.masts)) {
+        revision.push(fixture.node, fixture.berth, fixture.local?.x, fixture.local?.y, fixture.local?.z, fixture.mount);
+      }
+    }
+    const prev = this._berthRevision;
+    if (untracked || !prev || prev.length !== revision.length || revision.some((v, i) => v !== prev[i])) {
+      layer.readFixtures(fixtures);
+      this._berthRevision = revision;
+    }
     const envelopes = this._berthEnvelopes || (this._berthEnvelopes = new Map());
     if (!this._lights || !this._scene) {
       this._hideBerthSplat();
@@ -9533,17 +9622,29 @@ export const vfx = {
 
     const bs = this._berthSplat || (this._initBerthSplat(), this._berthSplat);
     if (bs) {
-      writeBerthSplatGeometry(bs.scratch, lit, { gain });
-      if (bs.scratch.indexCount > 0) {
-        bs.mesh.geometry.setDrawRange(0, bs.scratch.indexCount);
-        if (!this._commitDynamicStrip(bs, (bs.scratch.indexCount / 6) * 4)) {
-          bs.mesh.geometry.attributes.position.needsUpdate = true;
-          bs.mesh.geometry.attributes.color.needsUpdate = true;
+      // Fixture nodes are already in the render frame. Compare against the
+      // reprojected anchor so a shifted station root leaves the strip intact.
+      const pools = lit.filter(f => f.poolRadius !== 0 && f.level * gain *
+        (f.ownerClass === 'yard' || f.ownerClass === 'outlaw' ? .38 : 1) > .005);
+      if (!pools.length) this._hideBerthSplat();
+      else {
+        const fields = [];
+        // Distance ties can flip during a rebase. Keep selected fixtures in stable strip order.
+        pools.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+        const anchor = bs.mesh.position;
+        const x = pools[0].poolX ?? pools[0].x, z = pools[0].poolZ ?? pools[0].z;
+        for (const f of pools) fields.push(f.key, f.ownerClass, f.poolRadius, f.deckY,
+          Math.fround((f.poolX ?? f.x) - x), Math.fround((f.poolZ ?? f.z) - z));
+        if (Math.abs(anchor.x - x) > 1e-7 || Math.abs(anchor.z - z) > 1e-7) bs.key = null;
+        const dirty = cueChanged(this, bs, fields, x, z, true);
+        if (dirty) {
+          writeBerthSplatGeometry(bs.scratch, pools.map(f => ({ ...f, level: 1,
+            poolX: (f.poolX ?? f.x) - x, poolZ: (f.poolZ ?? f.z) - z })));
+          bs.tint = bs.scratch.colors.slice(0, pools.length * 12);
+          bs.mesh.geometry.setDrawRange(0, bs.scratch.indexCount);
         }
-        bs.mesh.material.opacity = Math.min(0.85, gain);
-        bs.mesh.visible = true;
-      } else {
-        this._hideBerthSplat();
+        for (let i = 0; i < pools.length; i++) scaleTint(bs, i * 12, i * 12 + 12, pools[i].level * gain);
+        publishCue(bs, pools.length * 4, dirty, Math.min(.85, gain));
       }
     }
     return live > 0 || envelopes.size > 0;

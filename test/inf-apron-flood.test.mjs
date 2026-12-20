@@ -6,6 +6,9 @@
 // pillows and bars. Two standing rigs on station structure are the whole layer now.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
+import { vfx } from '../src/render/vfx.js';
+import { createRenderFrameMembrane } from '../src/render/frameCoordinates.js';
 
 import {
   APRON_FLOOD_FLOOR,
@@ -148,4 +151,44 @@ test('cards are deleted where modelled berth fixtures carry the light', () => {
   const plain = createApronFloodGeometry();
   writeApronFloodGeometry(plain, layout, plan, { gain: 1, base: 0 });
   assert.equal(plain.indexCount, 2 * APRON_FLOOD_INDICES_PER_QUAD);
+});
+
+test('live apron rigs retain their strip across breathing, occupancy and origin shifts', () => {
+  const first = row({ entityId: null });
+  const rows = [first];
+  const state = { playerId: 1, entities: new Map([[1, { pos: { x: 850, z: 150 } }]]),
+    world: { currentSectorId: 'a' }, entityList: [], simTime: 0, settings: {},
+    dockingPresentation: { sectorId: 'a', rows, readout: { stationId: first.stationId, phase: 'none' } } };
+  const host = Object.assign(Object.create(vfx), { state, _scene: new THREE.Scene(),
+    _frameMembrane: createRenderFrameMembrane().reset(state) });
+  assert.equal(host._updateApronFlood(), true);
+  const { mesh } = host._apronFlood;
+  const { position, color } = mesh.geometry.attributes;
+  const bytes = position.array.slice(), version = position.version, initial = color.array.slice();
+  state.simTime += .6;
+  host._updateApronFlood();
+  assert.notDeepEqual(color.array, initial);
+  state.dockingPresentation.readout.phase = 'berthed';
+  state.world.frameOrigin = { x: 800, z: 100 };
+  state.world.frameOriginSeq = 1;
+  host._syncFrameMembrane();
+  host._updateApronFlood();
+  assert.deepEqual(mesh.position.toArray(), [100, 0, 100]);
+  assert.equal(position.version, version);
+  assert.equal(mesh.geometry.attributes.position, position);
+  assert.deepEqual(position.array, bytes);
+  rows.push(row({ entityId: null, stationId: 'b', pos: { x: 500, z: 0 } }));
+  host._updateApronFlood();
+  assert.equal(mesh.geometry.drawRange.count, 4 * APRON_FLOOD_INDICES_PER_QUAD);
+  assert.equal(position.version, version + 1);
+  rows.shift();
+  host._updateApronFlood();
+  host._updateApronFlood();
+  assert.equal(mesh.geometry.drawRange.count, 2 * APRON_FLOOD_INDICES_PER_QUAD);
+  assert.equal(position.version, version + 2);
+  assert.equal(mesh.position.x, -300);
+  state.world.currentSectorId = 'b';
+  assert.equal(host._updateApronFlood(), false);
+  assert.equal(mesh.visible, false);
+  assert.equal(host._apronFlood.layouts.size, 0);
 });
