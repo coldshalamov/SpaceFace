@@ -91,6 +91,13 @@ function surfaceKindOf(entity) {
     || "default";
 }
 
+function distinctExit(value, point) {
+  if (!Number.isFinite(value?.x) || !Number.isFinite(value?.z)) return null;
+  const exit = vec2(value);
+  return Number.isFinite(exit.x) && Number.isFinite(exit.z)
+    && Math.hypot(exit.x - point.x, exit.z - point.z) > SURFACE_CONTACT_QUANTUM ? exit : null;
+}
+
 /**
  * Build the only legal surface-contact receipt. Callers must be physics (sweep or solver).
  * A renderer-shaped object with the same fields is not a receipt.
@@ -110,11 +117,17 @@ export function createSurfaceContactReceipt(input = {}) {
   const material = typeof input.material === "string" && input.material
     ? input.material
     : "default";
+  const exit = distinctExit(input.exitPoint, point);
+  const entryPoseExit = exit && distinctExit(input.entryPoseExit, point);
+  // Direct damage forwards only this vector by reference. Keep the extra
+  // point off the live wire and lift it explicitly at committed capture.
+  if (entryPoseExit) Object.defineProperty(exit, "entryPoseExit", { value: Object.freeze(entryPoseExit) });
   const receipt = Object.freeze({
     schemaVersion: SURFACE_CONTACT_SCHEMA_VERSION,
     source: "physics",
     tick: Number.isInteger(input.tick) && input.tick >= 0 ? input.tick : 0,
     point: Object.freeze(point),
+    ...(exit ? { exitPoint: Object.freeze(exit) } : {}),
     normal: Object.freeze(facing),
     material,
     response: surfaceResponseFor(material),

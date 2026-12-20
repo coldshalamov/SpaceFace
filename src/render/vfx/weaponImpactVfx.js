@@ -1,3 +1,4 @@
+import { isEnvironmentalBody } from '../../core/physicalResponse.js';
 import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 import {
   admitStructuralFxCue,
@@ -107,12 +108,23 @@ export function createWeaponImpactVfxMethods({
   _seatCut(p) {
     const presenter = this._weaponPresenter;
     if (!presenter) return;
-    if (p.thermalContact !== 'material' || !p.blocked || p.contactLife == null
+    const target = this._ent(p.contactId);
+    if ((p.thermalContact !== 'material' && !(target && isEnvironmentalBody(target))) || !p.blocked || p.contactLife == null
       || !Number.isFinite(p.contactLocalX) || !Number.isFinite(p.contactLocalZ)) {
       presenter.scorches.endCut(p.beamKey);
       return;
     }
-    const target = this._ent(p.contactId);
+    // A draw packet can admit the ray without admitting the victim. Only
+    // its reported endpoint is usable then. Never leave a retained seam.
+    if (!target && !presenter._mesh(p.contactId)) {
+      presenter.scorches.endCut(p.beamKey);
+      if (!Number.isFinite(p.to?.x) || !Number.isFinite(p.to?.z) || !Number.isFinite(p.dir)
+        || this._tableVfxCulled(p.to.x, p.to.z)) return;
+      const end = this._toLocalXZ(p.to.x, p.to.z, this._spawnLocalXZ);
+      presenter.scorches.workFace(p, end, -Math.cos(p.dir), -Math.sin(p.dir),
+        resolveVfxAccessibilityProfile(this.state.settings).flashOpacityScale);
+      return;
+    }
     if (!target || target.alive === false || target.occupantGeneration !== p.contactLife) return;
     const meshLife = this.state.render?.meshes?.get(p.contactId)?.userData?.presentationOccupantGeneration;
     if (meshLife != null && meshLife !== p.contactLife) return;
@@ -125,8 +137,13 @@ export function createWeaponImpactVfxMethods({
     const r = Math.hypot(dx, dz);
     if (!(r > 1e-5) || this._tableVfxCulled(centre.x + dx, centre.z + dz)) return;
     const local = this._toLocalXZ(centre.x + dx, centre.z + dz, this._spawnLocalXZ);
-    const seat = presenter._captureTargetLocal(p.contactId, local.x, .35, local.z, dx/r, .08, dz/r);
-    if (!seat.attached) return;
+    const seat = presenter._captureTargetLocal(p.contactId, local.x, .35, local.z, dx/r, .08, dz/r, 0, 0, 0, p);
+    if (!seat.attached) {
+      presenter.scorches.endCut(p.beamKey);
+      if (!presenter._mesh(p.contactId)) presenter.scorches.workFace(p, local, dx/r, dz/r,
+        resolveVfxAccessibilityProfile(this.state.settings).flashOpacityScale);
+      return;
+    }
     presenter.scorches.cut(p, seat, resolveVfxAccessibilityProfile(this.state.settings).flashOpacityScale);
   },
 
@@ -396,7 +413,7 @@ export function createWeaponImpactVfxMethods({
     }
     if (hit.result === 'bounce') {
       this._weaponPresenter?.handleBounce({ ...(bounce || p), x: pos.x, z: pos.z, nx, ny: nz });
-      return;
+      if (!hit.hasSplit || !hit.solidDamage || !hit.hasVelocity) return;
     }
     // combat:damage owns the measured field response (including a break and
     // any solid remainder). Never spend this packet's raw HP on that surface.
@@ -410,10 +427,12 @@ export function createWeaponImpactVfxMethods({
     const attached = live && live.alive !== false && mesh && (mesh.userData?.presentationOccupantGeneration == null
       || mesh.userData.presentationOccupantGeneration === hit.targetGeneration);
     // Never let the presenter turn a missing anchor into a stationary world decal.
+    const fan = this._fanSeat ||= {};
+    fan.x = pos.x; fan.z = pos.z;
     const presented = attached && this._weaponPresenter?.handleHit({
       ...p, pos, normal: { x: nx, z: nz }, approach: { x: ax, z: az },
       contactRead: hit, damage: amount,
-    }, false);
+    }, false, fan);
     if (contact && presented) {
       contact.sparksPictured = true;
       contact.damagePictured = true;
@@ -429,13 +448,13 @@ export function createWeaponImpactVfxMethods({
     const reach = Math.min(response.damage.reachMax, response.damage.reach + amount / response.damage.hpPerReach)
       * (reduced ? .65 : 1);
     if (graze) {
-      this._impactParticleCone(pos.x, pos.z, Math.atan2(hit.tangentZ, hit.tangentX), .42,
+      this._impactParticleCone(fan.x, fan.z, Math.atan2(hit.tangentZ, hit.tangentX), .42,
         10 * reach, 32 * reach, sparkCount, sparkSeed);
       return;
     }
     // The heavy carrier owns the pressure stroke and shed matter together.
     if (presented && recipe.hull.surface && this._weaponPresenter.heavyImpacts.supports(recipe.variant)) return;
-    this._impactParticleCone(pos.x, pos.z, normalAngle, .85, 18 * reach, 55 * reach,
+    this._impactParticleCone(fan.x, fan.z, normalAngle, .85, 18 * reach, 55 * reach,
       sparkCount, sparkSeed, Number.isFinite(pos.y) ? pos.y + .3 : .3);
     // Presenter unattached: this fallback fan is the hit's pictured sparks, so the damage
     // owner must not compose a second fan for the same contact.

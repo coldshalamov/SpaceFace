@@ -4240,7 +4240,19 @@ export const vfx = {
     if (!contact) return this._onProjectileHit(p);
     if (contact.hitReceived) return;
     contact.hitReceived = true;
-    if (!Number.isFinite(p.hullDamage) && p.cueTargetId != null && !p.bounced && p.damage > 0) {
+    // The bounce and the settled damage spend separate pictures. A committed
+    // ricochet can have no damage partner, so consume its fan before waiting.
+    const bounce = this._takeProjectileBounce(p);
+    if (bounce || p.bounced) {
+      const target = this._ent(p.targetId);
+      const hit = this._weaponContact = readWeaponContact(p, target, this._weaponContact);
+      if (!hit.hasPoint || !hit.axisSigned || (target && hit.targetGeneration != null
+        && hit.targetGeneration !== target.occupantGeneration)) return;
+      this._weaponPresenter?.handleBounce({ ...(bounce || p), x: hit.x, z: hit.z, nx: hit.nx, ny: hit.nz });
+      contact.bouncePictured = true;
+      p = { ...p, bounced: false };
+    }
+    if (!Number.isFinite(p.hullDamage) && p.cueTargetId != null && p.damage > 0) {
       if (!contact.layers) {
         contact.pendingHit = p;
         return;
@@ -4252,10 +4264,14 @@ export const vfx = {
   },
 
   _onProjectileHit(p) {
+    if (this._contactReceipt(p)?.bouncePictured && !(p.hullDamage > 0 || p.armorDamage > 0)) {
+      if (this._projectileBodies) stopProjectileBody(this._projectileBodies, p.projectileId);
+      return;
+    }
     // A shield-intercepted bolt has a structural remainder, not a second
     // bare-metal discharge. Seat that remainder once from the settled hit.
     if (!(p?.bolt && p.shieldDamage > 0 && (p.hullDamage > 0 || p.armorDamage > 0))
-      || p.bounced || resolveImpactPresentationProfile(p.weaponId, p).mode === 'proximity-burst') return weaponImpacts._onProjectileHit.call(this, p);
+      || resolveImpactPresentationProfile(p.weaponId, p).mode === 'proximity-burst') return weaponImpacts._onProjectileHit.call(this, p);
     if (this._projectileBodies) stopProjectileBody(this._projectileBodies, p.projectileId);
     if (!this._scene) return;
     const target = this._ent(p.targetId);

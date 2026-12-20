@@ -15,14 +15,17 @@ import * as THREE from 'three';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
-import { projectileHitPayload } from '../src/core/physics.js';
+import { WEAPONS } from '../src/data/weapons.js';
+import { compileAttackSpec } from '../src/combat/attackSpec.js';
+import { createLineage } from '../src/combat/attackLineage.js';
+import { publishProjectileHit } from '../src/core/physics.js';
 import { surfaceContactFromBodies } from '../src/core/surfaceContact.js';
 import { combat } from '../src/systems/combat.js';
 import { weapons } from '../src/systems/weapons.js';
 import { vfx } from '../src/render/vfx.js';
 import { impactSeverityForAmount } from '../src/render/vfx/impactFeel.js';
 import { resolveImpactPresentationProfile } from '../src/render/vfxProfiles.js';
-import { snapshotCombatImpactCue } from '../src/runtime/requiredCombatOutcomes.js';
+import { presentedCombatCuePayload, snapshotCombatImpactCue } from '../src/runtime/requiredCombatOutcomes.js';
 import { createCombatBeamDrawView, fillCombatBeamRows } from '../src/runtime/combatBeamFrames.js';
 import { COMBAT_DRAW_BEAM } from '../src/runtime/combatDrawPacket.js';
 import { primeCoreRows } from './helpers/primeCoreRows.js';
@@ -171,15 +174,28 @@ function contactWorld(t, weaponId = 'wpn_autocannon_s') {
     }
     return target;
   }
-  function strike(target) {
+  function strike(target, modifier = null) {
     const point = { x: target.pos.x - target.radius, z: target.pos.z };
-    const bolt = helpers.spawnEntity({ type: 'projectile', ownerId: owner.id, team: 0,
+    let bolt;
+    if (modifier) {
+      const def = { ...WEAPONS.find(row => row.id === weaponId), hullRicochet: modifier === 'mod_bank_shot' };
+      const { ok, spec } = compileAttackSpec({ weaponId, modifiers: [[modifier, 1]] });
+      assert.equal(ok, true);
+      const liveRuntime = createLineage({ spec, createdTick: state.tick, sourceEntityId: owner.id });
+      gun._spawnProjectile(owner, { ...def, defId: weaponId }, def, 0, target, false, state, { spec, liveRuntime });
+      bolt = state.entityIndex.projectiles.at(-1);
+      point.x -= bolt.radius;
+      bolt.pos.set(point.x, 0, point.z);
+      bolt.vel.set(800, 0, 0);
+    } else bolt = helpers.spawnEntity({ type: 'projectile', ownerId: owner.id, team: 0,
       pos: point, vel: { x: 80, z: 0 }, radius: .1, mass: .1, rot: 0,
       data: { weaponId, damage: 20, damageType: 'kinetic' } });
     const receipt = surfaceContactFromBodies(bolt, target, { point, normal: { x: -1, z: 0 } }, state.tick);
-    const hit = projectileHitPayload(bolt, target, point, receipt);
-    assert.equal(gun.resolveProjectileHit(hit).keepAlive, false);
-    bus.emit('projectile:hit', hit);
+    let hit;
+    const off = bus.on('projectile:hit', payload => { hit = payload; });
+    const result = publishProjectileHit(bus, gun, bolt, target, point, receipt, owner.pos);
+    off();
+    assert.equal(result.keepAlive, modifier != null);
     return hit;
   }
   function fire() {
@@ -237,6 +253,68 @@ for (const attached of [true, false]) {
   });
 }
 
+test('piercing fire draws the moving far face and reprojects both ends on committed delivery', t => {
+  const w = contactWorld(t, 'wpn_pulse_laser_s'), target = w.receiver();
+  target.vel.x = 160;
+  const events = [];
+  w.bus.installCommittedPresentationCapture((kind, p) => {
+    if (kind !== 'projectile:hit' && kind !== 'combat:damage') return false;
+    events.push([kind, snapshotCombatImpactCue(w.state, kind, p)]);
+    return true;
+  });
+  const streaks = recordCalls(w.system, '_spawnProjectileTrailStreak');
+  const hit = w.strike(target, 'mod_piercing_core');
+  const chord = 2 * (target.pos.x - hit.pos.x);
+  const expected = hit.pos.x + chord * 800 / (800 - hit.targetVelocity.x);
+  assert.ok(hit.hullDamage > 0 && hit.pierceThrough);
+  assert.ok(Math.abs(hit.receipt.exitPoint.x - expected) < 1e-4);
+  assert.ok(Object.isFrozen(hit.receipt.exitPoint));
+  const actor = { occupantGeneration: target.occupantGeneration, pos: { x: 52, z: 10 }, rot: Math.PI / 2 };
+  const actors = { byId: new Map([[target.id, actor]]) };
+  // The far surface is one hull radius along +X at entry, now turned toward +Z.
+  const farZ = actor.pos.z + target.radius * Math.sin(actor.rot - target.rot);
+  for (const [kind, p] of events) {
+    const cue = presentedCombatCuePayload(kind, p, actors, w.state.tick);
+    assert.ok(Math.abs(cue.exitPoint.z - farZ) < 1e-4);
+    w.bus.emitCommittedPresentation(kind, cue);
+  }
+  const far = streaks.filter(([x,,z]) => Math.abs(x - 52) < 1e-4 && Math.abs(z - farZ) < 1e-4);
+  assert.equal(far.length, 1);
+});
+
+for (const order of ['live', 'hit first', 'damage first']) {
+  test(`a damaging hull bank shows one bounce and one solid fan (${order})`, t => {
+    const w = contactWorld(t, 'wpn_pulse_laser_s'), target = w.receiver();
+    const events = [];
+    if (order !== 'live') w.bus.installCommittedPresentationCapture((kind, p) => {
+      if (kind !== 'projectile:hit' && kind !== 'combat:damage') return false;
+      events.push([kind, snapshotCombatImpactCue(w.state, kind, p)]);
+      return true;
+    });
+    const bounces = recordCalls(w.system._weaponPresenter, 'handleBounce');
+    const fans = recordCalls(w.system, '_impactParticleCone');
+    const hit = w.strike(target, 'mod_bank_shot');
+    assert.ok(hit.bounced && hit.hullDamage > 0);
+    assert.equal(hit.receipt.exitPoint, undefined);
+    if (order === 'damage first') events.reverse();
+    for (const [kind, p] of [...events, ...events]) w.bus.emitCommittedPresentation(kind, p);
+    assert.equal(bounces.length, 1);
+    assert.equal(fans.length, 1);
+  });
+}
+
+test('mesh-less twin contact refreshes one pooled work face without a sprite burst', t => {
+  const w = contactWorld(t, 'wpn_incinerator_m');
+  const target = w.receiver({ attached: false, z: -1.92, radius: 1.4 });
+  const sprites = recordCalls(w.system, '_spawnSprite');
+  w.fire();
+  w.fire();
+  const slots = w.system._weaponPresenter.scorches.slots.filter(s => s.alive && s.targetId === target.id);
+  assert.equal(slots.length, 1);
+  assert.ok(slots[0].workKey != null && !slots[0].attached);
+  assert.equal(sprites.filter(([, x]) => x > target.pos.x - 4).length, 0);
+});
+
 test('a stopped bolt kills the victim without reporting or drawing a far-side exit', t => {
   const w = contactWorld(t), target = w.receiver({ hull: 1 });
   const streaks = recordCalls(w.system, '_spawnProjectileTrailStreak');
@@ -261,6 +339,12 @@ test('two simultaneous bolts on one plate retain separate fans without a body bl
   assert.equal(sprites.length, 0);
   const marks = w.system._weaponPresenter.scorches.slots.filter(s => s.alive);
   assert.ok(marks.length > 0);
+  assert.ok(fans.every(([x,z]) => Math.abs(x - target.pos.x - marks[0].localX) < 1e-4 && z === 0));
+  const mesh = w.meshes.get(target.id);
+  mesh.rotation.y = -Math.PI / 2;
+  const presenter = w.system._weaponPresenter;
+  presenter.scorches.update(.1, presenter._scorchPoseCallback);
+  assert.ok(Math.abs(presenter.scorches.pos.getZ(0) - marks[0].localX) < 1e-4);
   assert.ok(marks.every(s => Math.abs(s.localX + target.radius / 2) < 1e-4));
 });
 
@@ -298,7 +382,12 @@ for (const weaponId of ['wpn_beam_laser_m', 'wpn_incinerator_m']) {
       assert.equal(view.beams[0].contactLife, target.occupantGeneration);
       w.system._combatBeams.applyCombatFrame(view, w.system._t, w.system._packetBeamProfile);
     }
+    const casts = recordCalls(mesh, 'raycast');
     sweep();
+    const initial = casts.length;
+    assert.ok(initial > 0);
+    sweep();
+    assert.equal(casts.length, initial, 'a held beam reuses the plate intersection across ticks');
     const seat = pool.slots.find(s => s.alive && s.cutLife === target.occupantGeneration);
     assert.ok(seat);
     assert.ok(Math.abs(seat.localX + target.radius / 2) < 1e-4, 'mesh face, not collision radius');

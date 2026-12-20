@@ -82,6 +82,7 @@ export function markKindForMaterial(materialId) {
 }
 
 const VERTEX_SHADER = /* glsl */`
+  uniform highp sampler2D receiverFaces;
   attribute vec3 aPos;
   attribute vec3 aNormal;
   attribute vec4 aSize; // width, height, opacity, heat (0 cold .. 1 white-hot)
@@ -122,7 +123,18 @@ const VERTEX_SHADER = /* glsl */`
     vec3 world = aPos + n * 0.16
       + tangent * (uv.x - 0.5) * aSize.x
       + bitangent * (uv.y - 0.5) * aSize.y;
-    if (aSurface.w > 0.0) {
+    if (aSurface.w < 0.0) {
+      // Rasterize only real plate triangles. Project the mark into their UVs,
+      // so a hollow or a concavity has no fragments, even at a grazing angle.
+      if (gl_VertexID >= int(aSurface.y)) {
+        gl_Position = vec4(2., 2., 2., 1.);
+        return;
+      }
+      vec3 vertex = texelFetch(receiverFaces, ivec2(gl_VertexID, int(aSurface.x)), 0).xyz;
+      world = (instanceMatrix * vec4(vertex, 1.)).xyz;
+      vec3 delta = world - aPos;
+      vUv = vec2(.5) + vec2(dot(delta, tangent), dot(delta, bitangent)) / aSize.xy;
+    } else if (aSurface.w > 0.0) {
       // Approximate receiver sphere, no per-particle physics or new draw. The authored rock
       // depth test occludes the patch; irregular concavities remain a known R1 limitation.
       vec3 fromCentre = world - aSurface.xyz;
@@ -172,6 +184,7 @@ const FRAGMENT_SHADER = /* glsl */`
   }
 
   void main() {
+    if (any(lessThan(vUv, vec2(0.))) || any(greaterThan(vUv, vec2(1.)))) discard;
     vec2 d = vUv * 2.0 - 1.0;
     // Irregular gouge edge: a carved wound, not a printed disc.
     float wob = sin(vUv.x * 17.0 + vSeed * 12.9) * sin(vUv.y * 13.0 - vSeed * 7.7);
@@ -264,6 +277,70 @@ const FRAGMENT_SHADER = /* glsl */`
 `;
 
 const SCORCH_STRIDE = 24;
+const FACE_VERTICES = 384;
+const tri = new THREE.Triangle(), centre = new THREE.Vector3(), closest = new THREE.Vector3();
+const faceNormal = new THREE.Vector3(), outward = new THREE.Vector3();
+const inversePart = new THREE.Matrix4();
+
+export function onVisiblePlate(part, anchor) {
+  for (let node = part; node; node = node.parent) {
+    if (!node.visible) return false;
+    if (node === anchor) return true;
+  }
+  return false;
+}
+
+// One fixed texture row per pool slot, independent of instance compaction.
+// Keep the nearest triangles on dense receivers. Saturation can trim a mark
+// but can never substitute a rectangle across a gap.
+function gatherFaces(slot, anchor, texture, row) {
+  const part = slot.part, geometry = part.geometry;
+  const pos = geometry.attributes.position, index = geometry.index;
+  inversePart.copy(part.matrixWorld).invert();
+  const scale = inversePart.getMaxScaleOnAxis();
+  inversePart.multiply(anchor.matrixWorld);
+  centre.set(slot.localX, slot.localY, slot.localZ).applyMatrix4(inversePart);
+  outward.set(slot.nx, slot.ny, slot.nz).transformDirection(inversePart);
+  const radius = .5 * Math.hypot(slot.width, slot.height) * scale;
+  const minX = centre.x - radius, maxX = centre.x + radius;
+  const minY = centre.y - radius, maxY = centre.y + radius;
+  const minZ = centre.z - radius, maxZ = centre.z + radius;
+  const distances = slot.distances ||= new Float32Array(FACE_VERTICES / 3);
+  const data = texture.image.data;
+  let count = 0, worst = 0;
+  const end = Math.min(index?.count ?? pos.count, geometry.drawRange.start + geometry.drawRange.count);
+  for (let i = geometry.drawRange.start; i + 2 < end; i += 3) {
+    tri.a.fromBufferAttribute(pos, index ? index.getX(i) : i);
+    tri.b.fromBufferAttribute(pos, index ? index.getX(i + 1) : i + 1);
+    tri.c.fromBufferAttribute(pos, index ? index.getX(i + 2) : i + 2);
+    // Reject only triangles wholly beyond one face of the mark's bounding
+    // cube. A distant centroid alone can still belong to a crossing plate.
+    const { a, b, c } = tri;
+    if ((a.x < minX && b.x < minX && c.x < minX) || (a.x > maxX && b.x > maxX && c.x > maxX)
+      || (a.y < minY && b.y < minY && c.y < minY) || (a.y > maxY && b.y > maxY && c.y > maxY)
+      || (a.z < minZ && b.z < minZ && c.z < minZ) || (a.z > maxZ && b.z > maxZ && c.z > maxZ)) continue;
+    if (tri.getNormal(faceNormal).dot(outward) <= 0) continue;
+    const distance = tri.closestPointToPoint(centre, closest).distanceToSquared(centre);
+    if (distance > radius * radius) continue;
+    const full = count === distances.length;
+    if (full && distance >= distances[worst]) continue;
+    const at = full ? worst : count++;
+    distances[at] = distance;
+    const base = (row * FACE_VERTICES + at * 3) * 4;
+    tri.a.toArray(data, base);
+    tri.b.toArray(data, base + 4);
+    tri.c.toArray(data, base + 8);
+    if (full) {
+      worst = 0;
+      for (let j = 1; j < count; j++) if (distances[j] > distances[worst]) worst = j;
+    } else if (distance > distances[worst]) worst = at;
+  }
+  slot.faceCount = count * 3;
+  slot.faceGeometry = geometry;
+  slot.faceX = slot.localX; slot.faceY = slot.localY; slot.faceZ = slot.localZ;
+  slot.faceWidth = slot.width; slot.faceHeight = slot.height;
+  texture.needsUpdate = true;
+}
 
 function finiteOr(value, fallback) {
   return Number.isFinite(value) ? value : fallback;
@@ -305,8 +382,18 @@ export class HullScorchPool {
       cutKey: null, cutOwner: null, cutSource: null, cutLife: null, cutBurst: null, cutTick: -1,
       startX: 0, startY: 0, startZ: 0, endX: 0, endY: 0, endZ: 0,
     }));
-    // 5x5 receiver curvature: 36 vertices per slot, 1152 at existing 32-slot saturation.
-    this.geometry = new THREE.PlaneGeometry(1, 1, 5, 5);
+    // Keep the legacy subdivided splash in the first 150 vertices. The
+    // remaining triangles collapse to zero area for unattached instances.
+    const plane = new THREE.PlaneGeometry(1, 1, 5, 5);
+    this.geometry = new THREE.BufferGeometry();
+    const uv = new THREE.BufferAttribute(new Float32Array(FACE_VERTICES * 2), 2);
+    for (let i = 0; i < plane.index.count; i++) uv.copyAt(i, plane.attributes.uv, plane.index.getX(i));
+    this.geometry.setAttribute('uv', uv);
+    this.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(FACE_VERTICES * 3), 3));
+    plane.dispose();
+    this.faces = new THREE.DataTexture(new Float32Array(FACE_VERTICES * this.capacity * 4),
+      FACE_VERTICES, this.capacity, THREE.RGBAFormat, THREE.FloatType);
+    this.faces.needsUpdate = true;
     this.stream = new THREE.InstancedInterleavedBuffer(new Float32Array(this.capacity * SCORCH_STRIDE), SCORCH_STRIDE);
     this.stream.setUsage(THREE.DynamicDrawUsage);
     this.pos = new THREE.InterleavedBufferAttribute(this.stream, 3, 0);
@@ -324,6 +411,8 @@ export class HullScorchPool {
     this.geometry.setAttribute('aSurface', this.surface);
     this.geometry.setAttribute('aSkid', this.skid);
     this.material = new THREE.ShaderMaterial({
+      uniforms: { receiverFaces: { value: this.faces } },
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
       vertexShader: VERTEX_SHADER,
       fragmentShader: FRAGMENT_SHADER,
       transparent: true,
@@ -335,6 +424,7 @@ export class HullScorchPool {
       fog: false,
     });
     this.mesh = new THREE.InstancedMesh(this.geometry, this.material, this.capacity);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.name = 'SF_WeaponHullScorch';
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
@@ -355,6 +445,25 @@ export class HullScorchPool {
     if (scene) scene.add(this.mesh);
   }
 
+  // A single short-lived thermal tongue per beam, refreshed in place.
+  // No persistent history and no independent sprite emitter on the twin path.
+  workFace(p, local, nx, nz, flash) {
+    const tick = p.simTick ?? p.tick;
+    if (p.beamKey == null || !Number.isSafeInteger(tick)) return;
+    let slot = this.slots.find(s => s.alive && s.workKey === p.beamKey
+      && s.targetId === p.contactId && s.workLife === p.contactLife && s.workOwner === p.ownerId);
+    if (!slot) {
+      const i = this.spawn({ targetId: p.contactId, ephemeral: true, surfaceSplash: true,
+        markKind: CONTACT_MARK_KINDS.thermalSeat, width: 1.35, height: .85, opacity: flash });
+      if (i < 0) return;
+      slot = this.slots[i];
+      Object.assign(slot, { workKey: p.beamKey, workLife: p.contactLife, workOwner: p.ownerId, life: .16 });
+    }
+    if (slot.workTick === tick) return;
+    Object.assign(slot, { workTick: tick, localX: local.x, localY: .35, localZ: local.z,
+      nx, ny: .25, nz, age: .025, heat0: flash, opacity: flash });
+  }
+
   endCut(key) {
     this.cutHeads.delete(key);
   }
@@ -366,7 +475,7 @@ export class HullScorchPool {
     if (key == null || !Number.isSafeInteger(tick) || !seat.attached) return;
     let head = this.cutHeads.get(key);
     const same = head?.alive && head.targetId === p.contactId && head.cutLife === p.contactLife
-      && head.boundKey === seat.boundKey && head.cutBurst === p.beamBurst
+      && head.part === seat.part && head.boundKey === seat.boundKey && head.cutBurst === p.beamBurst
       && head.cutOwner === p.ownerId && head.cutSource === p.sourceLife;
     if (same && head.cutTick === tick) return;
     const join = same && tick === head.cutTick + 1
@@ -374,7 +483,7 @@ export class HullScorchPool {
     if (!join || Math.hypot(seat.x - head.startX, seat.y - head.startY, seat.z - head.startZ) > 2.5) {
       const x = join ? head.endX : seat.x, y = join ? head.endY : seat.y, z = join ? head.endZ : seat.z;
       const index = this.spawn({
-        attached: true, boundKey: seat.boundKey, targetId: p.contactId, ephemeral: true,
+        attached: true, part: seat.part, boundKey: seat.boundKey, targetId: p.contactId, ephemeral: true,
         localX: x, localY: y, localZ: z, nx: seat.nx, ny: seat.ny, nz: seat.nz,
         width: .7, height: .55, life: 1.6, heat: flash, r: 1, g: .24, b: .04,
       });
@@ -422,7 +531,9 @@ export class HullScorchPool {
     // Quiet settled flight: update walked CAP + commit(0) every frame. Trust live
     // (spawn ++ when taking a dead slot / retire -- / dispose clear); picture unchanged at 0.
     if (s.cutKey != null && this.cutHeads.get(s.cutKey) === s) this.endCut(s.cutKey);
-    s.cutKey = s.cutLife = null;
+    s.cutKey = s.cutLife = s.workKey = s.workTick = null;
+    s.part = spec.part ?? null;
+    s.faceGeometry = null;
     const wasAlive = !!s.alive;
     s.alive = 1;
     if (!wasAlive) this.live += 1;
@@ -492,6 +603,7 @@ export class HullScorchPool {
     // mesh already count=0/visible=false after the frame that retired the last slot.
     // Keep one idle publish when mesh.count>0 so a trailing clear still hides.
     if (!(this.live > 0) && !(this.mesh.count > 0)) return 0;
+    let projected = false;
     let drawn = 0;
     let alive = 0;
     const step = Math.max(0, finiteOr(dt, 0));
@@ -551,13 +663,26 @@ export class HullScorchPool {
       this.mark.setXYZ(drawn,
         s.surfaceSplash ? s.markKind + Math.min(0.98, s.age / s.life * 0.98) : s.markKind,
         s.fracture, s.seed);
-      this.surface.setXYZW(drawn,
+      if (s.part && pose?.anchor) {
+        const part = s.part;
+        if (!onVisiblePlate(part, pose.anchor)) continue;
+        part.updateWorldMatrix(true, false);
+        if (s.faceGeometry !== part.geometry || s.faceX !== s.localX || s.faceY !== s.localY
+          || s.faceZ !== s.localZ || s.faceWidth !== s.width || s.faceHeight !== s.height) {
+          gatherFaces(s, pose.anchor, this.faces, i);
+        }
+        if (!s.faceCount) continue;
+        projected = true;
+        this.mesh.setMatrixAt(drawn, part.matrixWorld);
+        this.surface.setXYZW(drawn, i, s.faceCount, 0, -1);
+      } else this.surface.setXYZW(drawn,
         s.surfaceSplash && Number.isFinite(pose?.surfaceRadius) && pose.surfaceRadius > 0 ? pose.surfaceX : 0,
         s.surfaceSplash && Number.isFinite(pose?.surfaceRadius) && pose.surfaceRadius > 0 ? pose.surfaceY : 0,
         s.surfaceSplash && Number.isFinite(pose?.surfaceRadius) && pose.surfaceRadius > 0 ? pose.surfaceZ : 0,
         s.surfaceSplash && Number.isFinite(pose?.surfaceRadius) && pose.surfaceRadius > 0 ? pose.surfaceRadius : 0);
       drawn++;
     }
+    if (projected) this.mesh.instanceMatrix.needsUpdate = true;
     this.live = alive;
     if (this.dynamicBufferOwner) {
       if (drawn) markDynamicBufferItems(this.dynamicBufferOwner, 0, 0, drawn);
@@ -601,9 +726,13 @@ export class HullScorchPool {
     unregisterDynamicBufferOwner(this.dynamicBufferOwner);
     this.dynamicBufferOwner = null;
     if (this.mesh.parent) this.mesh.parent.remove(this.mesh);
+    this.faces.dispose();
     this.geometry.dispose();
     this.material.dispose();
     this.live = 0;
-    for (const s of this.slots) s.alive = 0;
+    for (const s of this.slots) {
+      s.alive = 0;
+      s.part = s.faceGeometry = null;
+    }
   }
 }

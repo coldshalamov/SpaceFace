@@ -71,6 +71,8 @@ export function snapshotCombatImpactCue(state, kind, payload) {
     projectileVelocity: copyVector(payload.projectileVelocity),
     targetVelocity: copyVector(payload.targetVelocity),
   };
+  const entryPoseExit = (payload.exitPoint ?? payload.receipt?.exitPoint)?.entryPoseExit;
+  if (entryPoseExit) snapshot.entryPoseExit = entryPoseExit;
   if (kind === 'projectile:hit') {
     if (payload.impulse) snapshot.impulse = copyVector(payload.impulse);
     if (payload.damagePacket) snapshot.damagePacket = copyDamagePacket(payload.damagePacket);
@@ -123,8 +125,20 @@ export function presentedCombatCuePayload(kind, payload, actors, tick = null) {
       const sin = Math.sin(rot);
       const ox = payload.cueOffsetX * cos - payload.cueOffsetZ * sin;
       const oz = payload.cueOffsetX * sin + payload.cueOffsetZ * cos;
+      // Measure both offsets at entry. Older cues have only the live exit.
+      const exit = payload.exitPoint ?? payload.receipt?.exitPoint;
+      let projected = null;
+      if (Number.isFinite(exit?.x) && Number.isFinite(exit?.z)) {
+        const entry = payload.entryPoseExit ?? exit.entryPoseExit;
+        const far = Number.isFinite(entry?.x) && Number.isFinite(entry?.z) ? entry : exit;
+        const dx = far.x - payload.cueTargetX, dz = far.z - payload.cueTargetZ;
+        const exitPoint = { x: actor.pos.x + dx * cos - dz * sin, z: actor.pos.z + dx * sin + dz * cos };
+        projected = { exitPoint };
+        if (payload.receipt?.exitPoint) projected.receipt = { ...payload.receipt, exitPoint };
+      }
       return {
         ...payload,
+        ...projected,
         pos: { ...(payload.pos || {}), x: actor.pos.x + ox, z: actor.pos.z + oz },
         presentedTargetX: actor.pos.x,
         presentedTargetZ: actor.pos.z,

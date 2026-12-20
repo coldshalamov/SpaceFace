@@ -8,6 +8,8 @@
 // filled in place, and the quiet latch still skips untouched bubbles entirely.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
+import { WeaponVfxPresenter } from '../src/render/weapons/presenter.js';
 
 import {
   SHIELD_SCAR_SEAT_SLOTS,
@@ -26,6 +28,41 @@ import {
 } from '../src/render/weapons/shieldContacts.js';
 
 const DT = 1 / 60;
+
+test('a scar on a notched plate submits only receiver triangles and leaves the gap open', t => {
+  // Two narrow flanges within a single scorch footprint. Negative X faces
+  // the incoming shot. No triangle may bridge the open slot between them.
+  const vertices = [];
+  for (const [lo, hi] of [[-.4, .05], [.2, .4]]) {
+    vertices.push(-2, 0, lo, -2, 0, hi, -2, 1, hi, -2, 0, lo, -2, 1, hi, -2, 1, lo);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  const plate = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial());
+  const scene = new THREE.Scene();
+  scene.add(plate);
+  const state = { entities: new Map([[7, { id: 7, type: 'ship', alive: true, radius: 4 }]]),
+    render: { meshes: new Map([[7, plate]]), scene }, settings: {}, simTime: 0 };
+  const presenter = new WeaponVfxPresenter({ state, scene });
+  t.after(() => { presenter.dispose(); geometry.dispose(); plate.material.dispose(); });
+  presenter.handleHit({ targetId: 7, weaponId: 'wpn_autocannon_s', pos: { x: -4, z: 0 },
+    normal: { x: -1, z: 0 }, approach: { x: 1, z: 0 } }, false);
+  const pool = presenter.scorches;
+  assert.equal(pool.update(.1, presenter._scorchPoseCallback), 1);
+  assert.equal(pool.surface.getW(0), -1);
+  assert.equal(pool.surface.getY(0), 12);
+  const image = pool.material.uniforms.receiverFaces.value.image;
+  const base = pool.surface.getX(0) * image.width * 4;
+  for (let i = 0; i < 12; i += 3) {
+    const z = [0, 1, 2].map(j => image.data[base + (i + j) * 4 + 2]);
+    assert.ok(Math.max(...z) < .051 || Math.min(...z) > .199);
+  }
+  const miss = presenter._captureTargetLocal(7, -4, .35, .12, -1, .08, 0);
+  assert.equal(miss.attached, false);
+  assert.equal(miss.boundKey, null);
+  assert.equal(miss.part, null);
+  assert.equal(miss.x, 0);
+});
 
 function makeBubble(shield = 100, shellTime = 0) {
   return {

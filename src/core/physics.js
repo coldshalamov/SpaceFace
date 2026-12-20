@@ -51,7 +51,7 @@ import { rapierRuntimeBlocked, rapierRuntimeBlockedRemainingMs } from './rapierC
 // FB-095: tickMs is diagnostics-only, so it reads the classified instrumentation clock in
 // perfRuntime (perfNow) rather than touching wall time from a simulation owner.
 import { perfNow } from './perfRuntime.js';
-import { surfaceContactFromBodies } from './surfaceContact.js';
+import { createSurfaceContactReceipt, surfaceContactFromBodies } from './surfaceContact.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import {
   corridorPlayableBounds,
@@ -1684,7 +1684,7 @@ export const physics = {
           velocity: proj.vel,
         }, state && Number.isInteger(state.tick) ? state.tick : 0);
         const continuation = publishProjectileHit(this.bus, weapons, proj, bestTarget,
-          hitPos, receipt, start, dispatchProfile, publishStart);
+          hitPos, receipt, start, dispatchProfile, publishStart, this._sg02);
         this._diag.sweptProjectileHits++;
         if (profile) publicationNs += nowNs() - publishStart;
         // A hit callback may tear down the world or recycle the slot. Do not
@@ -2326,13 +2326,52 @@ function canCollide(a, b, honorAuthoredMask) {
 
 // Resolve once before the worker snapshots the contact or any listener can
 // recycle its flight row. Physics-only worlds have no weapons owner.
-function publishProjectileHit(bus, weapons, proj, target, pos, receipt, start, profile, receiptStart) {
+// Reverse the entry narrow phase in the translating receiver frame to find
+// the far face, including oblique chords through authored collision proxies.
+function penetratingReceipt(proj, target, payload, owner) {
+  const { receipt, pos, projectileVelocity: v } = payload;
+  const u = target.vel ?? payload.targetVelocity;
+  const dx = v.x - (u?.x ?? 0), dz = v.z - (u?.z ?? 0);
+  const speed = Math.hypot(dx, dz);
+  if (!(speed > 1e-6) || !Number.isFinite(speed) || (isFloorLawBody(target) && !owner)) return receipt;
+  const radius = proj.radius || 0;
+  const reach = Math.hypot(pos.x - target.pos.x, pos.z - target.pos.z)
+    + projectileProxyRadius(target, resolveCollisionProxyManifest(target)) + radius + 1;
+  const outside = { x: pos.x + dx * reach / speed, z: pos.z + dz * reach / speed };
+  const far = {};
+  if (!projectileHullHit(far, proj, target, outside, pos, radius, owner, true)) return receipt;
+  const dt = ((far.x - pos.x) * dx + (far.z - pos.z) * dz) / (speed * speed);
+  if (!(dt > 0) || !Number.isFinite(dt) || (Number.isFinite(proj.ttl) && proj.ttl > 0 && dt > proj.ttl)) return receipt;
+  const exitPoint = { x: pos.x + v.x * dt, z: pos.z + v.z * dt };
+  const limit = {};
+  if (!projectileSweepLimitInto(limit, proj, pos, exitPoint) || limit.expired) return receipt;
+  // Range follows the bolt. Rotate the clearance offset about the moving
+  // centre for the live picture. Positive game yaw turns +X toward +Z.
+  const angle = target.angVel * dt;
+  if (Number.isFinite(angle) && angle !== 0) {
+    const x = far.x - target.pos.x, z = far.z - target.pos.z;
+    const c = Math.cos(angle), s = Math.sin(angle);
+    exitPoint.x += (c - 1) * x - s * z;
+    exitPoint.z += s * x + (c - 1) * z;
+  }
+  // Seat the committed streak on the entry-pose hull itself, without
+  // bolt-radius clearance. Keep the live exit on a radius-only graze.
+  const surface = {};
+  const entryPoseExit = !radius ? far
+    : projectileHullHit(surface, proj, target, outside, pos, 0, owner, true) ? surface : null;
+  return createSurfaceContactReceipt({ ...receipt, exitPoint, entryPoseExit });
+}
+
+export function publishProjectileHit(bus, weapons, proj, target, pos, receipt, start, profile, receiptStart, owner) {
   const payload = projectileHitPayload(proj, target, pos, receipt);
   payload.segment = Object.freeze({
     from: Object.freeze({ x: start.x, z: start.z }),
     to: Object.freeze({ x: pos.x, z: pos.z }),
   });
   const continuation = weapons?.resolveProjectileHit?.(payload);
+  if (continuation?.keepAlive && continuation.pierce && !payload.bounced && target?.pos) {
+    payload.receipt = penetratingReceipt(proj, target, payload, owner);
+  }
   if (profile) emitProfiledProjectileHit(bus, payload, profile, receiptStart);
   else bus.emit('projectile:hit', payload);
   return continuation;
@@ -2743,9 +2782,9 @@ function projectileSweepLimitInto(out, projectile, start, end) {
 // A point test for an ongoing crossing must use exactly the same solid
 // as the entry sweep. Shields and authored optic receivers use the sphere.
 // A proxy's broad circle can contain open mouths and corridors.
-function projectileHullHit(hit, proj, tgt, start, end, radius, owner) {
+function projectileHullHit(hit, proj, tgt, start, end, radius, owner, hullExit = false) {
   if (isFloorLawBody(tgt) && owner) return owner.sweepFloorBody(hit, tgt, start, end, radius);
-  const manifest = tgt.shield > 0 || authoredOpticReceiver(tgt, proj) ? null : resolveCollisionProxyManifest(tgt);
+  const manifest = (!hullExit && tgt.shield > 0) || authoredOpticReceiver(tgt, proj) ? null : resolveCollisionProxyManifest(tgt);
   return segmentCircleHitInto(hit, start, end, tgt.pos, radius + projectileProxyRadius(tgt, manifest))
     && (!manifest || sweepCollisionProxyInto(hit, tgt, manifest, start, end, radius));
 }
