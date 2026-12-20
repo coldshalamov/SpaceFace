@@ -17,6 +17,8 @@
 //   - Zero per-frame allocations; partial dirty-range uploads; premultiplied blending carries additive
 //     HDR energy and dark absorption/scorch in the same draw call; precompiled behind the loading veil.
 import * as THREE from 'three';
+import { VFX_COVER_LANE } from '../../../presentation/vfxAdmissionPriority.js';
+import { CoverReservations, coverLedgerForScene } from '../vfxBudget.js';
 
 export const SHEET_SUSTAINED_CAPACITY = 512;
 export const SHEET_SUSTAINED_BUDGET = 512;
@@ -566,6 +568,59 @@ void main() {
   gl_FragColor = vec4(col, totalAlpha);
 }`;
 
+/**
+ * Field edges, cables, claws, throats and the hot core of a blast are the readable picture: they
+ * are charged but never refused. Outer flame, dust, smoke, scorch and haze give way.
+ */
+function sheetLane(s) {
+  if (s.kind === SHEET_KIND.HEAT_SHIMMER) return VFX_COVER_LANE.RESIDUAL;
+  if (s.kind !== SHEET_KIND.PLUME_SHEET) return VFX_COVER_LANE.FORCE;
+  if (!(s.speed < 0)) return VFX_COVER_LANE.RESIDUAL;
+  return s.p3 === 0 ? VFX_COVER_LANE.FORCE : VFX_COVER_LANE.MATERIAL;
+}
+
+/** Project the bounds a sheet sweeps over its life, from the same numbers its vertex stage reads. */
+function projectSheet(ledger, kind, x, y, z, p1, p2, p3, w0, w1, height, bow, speed, ease) {
+  if (kind === SHEET_KIND.FLANK_CURTAIN || kind === SHEET_KIND.TENSION_CABLE) {
+    const ax = (p1 - x) / 2, ay = (p2 - y) / 2, az = (p3 - z) / 2;
+    let mean = (Math.abs(w0) + Math.abs(w1)) / 2, widest = Math.max(Math.abs(w0), Math.abs(w1));
+    if (kind === SHEET_KIND.TENSION_CABLE) {
+      const strain = 1 + Math.max(0, Math.min(2, ease)) * 0.22;
+      const hairline = speed < 0 ? 3.5 * ledger.pixelSize(x + ax, y + ay, z + az) : 0;
+      mean = Math.max(mean * strain, hairline); widest = Math.max(widest * strain, hairline);
+    }
+    const reach = Math.abs(bow) + Math.abs(height);
+    return ledger.project(x + ax, y + ay, z + az, ax, ay, az, widest / 2 + reach,
+      (2 * Math.hypot(ax, az) + Math.abs(bow)) * mean);
+  }
+  if (kind === SHEET_KIND.LENS_THROAT) {
+    const r = Math.max(p2, p3), aspect = Math.max(0.35, w0);
+    return ledger.project(x, y, z, 0, 0, 0, r * Math.max(1, aspect), Math.PI * r * r * aspect);
+  }
+  if (kind === SHEET_KIND.ACCRETION) {
+    const r = Math.max(p2, p3);
+    const length = Math.hypot(p2 - p3, Math.abs(w1) * (p2 + p3) / 2);
+    // 0.753 is the mean of the taper 0.32 + 0.68 sin(pi u).
+    return ledger.project(x, y, z, 0, 0, 0, r, length * 2 * Math.min(r / 2, w0) * 0.753);
+  }
+  const hx = Math.cos(p1), hz = Math.sin(p1);
+  if (kind === SHEET_KIND.BOW_WALL) {
+    const span = Math.max(0.08, Math.min(1.25, Math.abs(bow)));
+    const outer = Math.max(p2, p3);
+    const depth = Math.min(Math.max(w0, w1), Math.max(2, outer * 0.84));
+    const inner = Math.min(p2, p3) * Math.cos(span) - depth;
+    const mid = (inner + outer) / 2, side = outer * Math.sin(span);
+    return ledger.project(x + hx * mid, y, z + hz * mid, -hz * side, 0, hx * side,
+      Math.max((outer - inner) / 2, Math.abs(height)), 2 * span * outer * depth);
+  }
+  // Vane, shimmer and plume: a strip travelling along its heading.
+  let from = p2, to = p3, length = Math.max(w0, w1), width = Math.abs(height);
+  if (kind === SHEET_KIND.HEAT_SHIMMER) { from = 0; to = p2; width = Math.max(p3, height); }
+  else if (kind === SHEET_KIND.PLUME_SHEET) { length = Math.max(height, bow); width = Math.max(w0, w1); }
+  const mid = (from + to) / 2, half = (Math.abs(to - from) + length) / 2;
+  return ledger.project(x + hx * mid, y, z + hz * mid, hx * half, 0, hz * half, width / 2, length * width);
+}
+
 function sheetGridGeometry(uSegments = U_SEGS, vSegments = V_SEGS) {
   const g = new THREE.InstancedBufferGeometry();
   const cols = uSegments + 1;
@@ -712,6 +767,11 @@ export class ForceSheetField {
     this.transientDirtyEnds = new Int32Array(NAMES.length);
     this.emitted = 0;
     this.endTimes = new Float32Array(this.transientCapacity);
+    this.lanes = new Uint8Array(this.transientCapacity);
+    // Sheets share the view's cover ledger with the particle pool and the sprite buckets.
+    this.ledger = coverLedgerForScene(scene);
+    this.cover = new CoverReservations(this.ledger, this.transientCapacity);
+    this._coverView = this.ledger.viewSerial;
     this._budgetActive = false;
     if (scene && typeof scene.add === 'function') scene.add(this.root);
   }
@@ -736,6 +796,23 @@ export class ForceSheetField {
     this.sustainedCursor = 0;
     this.straightCount = 0;
     this.trailingCount = 0;
+    this.ledger.sheets.begin();
+    if (this._coverView !== this.ledger.viewSerial) this._reseatCover();
+  }
+
+  /** The view moved: place every held sheet again from its stored record. */
+  _reseatCover() {
+    this._coverView = this.ledger.viewSerial;
+    const { heads, next } = this.cover;
+    const [A, B, C, D, , F] = this.arrays;
+    for (let b = 0; b < heads.length; b++) {
+      for (let id = heads[b]; id >= 0; id = next[id]) {
+        const o = (this.transientBase + id) * STRIDE;
+        projectSheet(this.ledger, D[o + 3], A[o], A[o + 1], A[o + 2], B[o], B[o + 1], B[o + 2],
+          C[o], C[o + 1], C[o + 2], C[o + 3], F[o + 2], F[o + 3]);
+        this.cover.reseat(id);
+      }
+    }
   }
 
   _writeSlot(arrays, slotIdx, s, lifeOverride) {
@@ -767,11 +844,18 @@ export class ForceSheetField {
     // Plow emits one contiguous ribbon run. Preserve ordering if a caller emits another run.
     if (straight && this.trailingCount === 0) this._writeSlot(this.straight.arrays, this.straightCount++, s, -1.0);
     else if (this.straightCount > 0) this._writeSlot(this.trailing.arrays, this.trailingCount++, s, -1.0);
+    // A held power is the readable picture: always drawn, charged to this frame only.
+    this._project(s);
+    this.ledger.chargeFrame(this.ledger.sheets);
     this.emitted++;
     return i;
   }
 
-  /** Emit a GPU-timed one-shot sheet into the transient ring buffer. */
+  _project(s) {
+    projectSheet(this.ledger, s.kind, s.x0, s.y0, s.z0, s.p1, s.p2, s.p3,
+      s.w0, s.w1, s.height, s.bow, s.speed, s.ease);
+  }
+
   // A blast admission reads only this fixed-size ring. The maximum sheet
   // width approximates the footprint over its life, including delayed births.
   plumeAreaNear(x, z, radius, time) {
@@ -787,17 +871,36 @@ export class ForceSheetField {
     return area;
   }
 
+  /**
+   * Emit a GPU-timed one-shot sheet into the transient ring buffer. Returns -1 when a decorative
+   * sheet is refused: too many layers already overlap there, or only live contact sheets are left
+   * to overwrite.
+   */
   emit(s) {
     const ringCap = this._budgetActive
       ? Math.min(this.transientCapacity, SHEET_TRANSIENT_BUDGET)
       : this.transientCapacity;
     if (ringCap <= 0) return -1;
-    const rel = this.cursor % ringCap;
+    const lane = sheetLane(s);
+    let rel = this.cursor % ringCap;
+    this.cover.expire(this.time);
+    this._project(s);
+    if (lane < VFX_COVER_LANE.FORCE) {
+      if (!this.ledger.admits(lane)) return -1;
+      let tries = ringCap;
+      while (tries > 0 && this.lanes[rel] >= VFX_COVER_LANE.FORCE && this.endTimes[rel] > this.time) {
+        rel = (rel + 1) % ringCap;
+        tries--;
+      }
+      if (tries === 0) return -1;
+    }
     this.cursor = (rel + 1) % ringCap;
     if (rel + 1 > this.highWater) this.highWater = rel + 1;
     const slotIdx = this.transientBase + rel;
     this._writeSlot(this.arrays, slotIdx, s, s.life);
     this.endTimes[rel] = s.birth + s.life;
+    this.lanes[rel] = lane;
+    this.cover.reserve(rel, s.birth + s.life, this.time);
     this.transientDirty = true;
     this.emitted++;
     return slotIdx;
@@ -826,6 +929,8 @@ export class ForceSheetField {
     if (this.transientDirty || sheetTime >= this.nextTransientChange || time < previousTime) {
       this._publishTransients(sheetTime);
     }
+    this.cover.expire(time);
+    if (this.nextTransientChange === Infinity) this.cover.clear(); // nothing live and nothing due
     return this.sustainedCursor > 0 || this.transient.geometry.instanceCount > 0;
   }
 
@@ -915,12 +1020,15 @@ export class ForceSheetField {
     this.transientDirty = false;
     this.nextTransientChange = Infinity;
     this.endTimes.fill(0);
+    this.cover.clear();
     const B = this.arrays[1];
     for (let i = 3; i < B.length; i += STRIDE) B[i] = 0;
     for (const batch of this.batches) setSheetCount(batch, 0);
   }
 
   dispose() {
+    this.cover.clear();
+    this.ledger.sheets.begin();
     this.root.removeFromParent();
     for (const batch of this.batches) batch.geometry.dispose();
     this.material.dispose();

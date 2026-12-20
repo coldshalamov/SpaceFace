@@ -16,7 +16,8 @@ import { ExplosionRupture } from '../src/render/combat/explosionRupture.js';
 import { createTransientVfxMaterial } from '../src/render/combat/transientVfxMaterials.js';
 import { FLIPBOOK_SHEETS, createFlipbookMaterial } from '../src/render/combat/flipbookSprites.js';
 import { PowerFx } from '../src/render/vfx/kit/powerFx.js';
-import { SHEET_KIND } from '../src/render/vfx/kit/forceSheets.js';
+import { SHEET_KIND, sheetSpec } from '../src/render/vfx/kit/forceSheets.js';
+import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
 import { SPARK_SHAPE } from '../src/render/vfx/kit/sparkField.js';
 import { GAS_FAMILY_BY_ID } from '../src/render/combat/gas/gasFamilies.js';
 import { createExplosionPresentationMethods } from '../src/render/vfx/explosionPresentationVfx.js';
@@ -104,6 +105,132 @@ test('PowerFx Bomb seats scorch below raised fire, tracks player clearance, and 
   assert.equal(fx.sparks.mesh.visible, false);
   assert.equal(fx.shells.highWater, 0, 'no rings emitted');
   fx.dispose();
+});
+
+// The live power owner and the particle pool share one scene, so the pool's draw hook places the
+// view both are charged against: a lens 100 wu up, seeing 400 x 200 wu.
+function coverFight(coverBudget, settings = {}) {
+  const scene = new THREE.Scene();
+  const fx = new PowerFx(scene, {
+    toLocal: (x, z, out) => { out.x = x; out.z = z; return out; },
+    flashLight: () => true,
+    foundryDeck: true,
+  });
+  const pool = createGpuParticlePool(scene, { coverBudget });
+  const camera = new THREE.PerspectiveCamera(90, 2, 0.1, 2000);
+  camera.up.set(0, 0, -1);
+  camera.position.set(0, 100, 0);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld(true);
+  const player = { id: 1, type: 'ship', alive: true, pos: { x: -100, z: -50 }, radius: 10 };
+  const state = {
+    simTime: 32, playerId: 1, entities: new Map([[1, player]]), entityList: [player],
+    fields: { active: [] }, settings: { video: {}, accessibility: {}, ...settings },
+  };
+  const step = (dt) => { state.simTime += dt; fx.update(dt, state); };
+  step(0);
+  pool.families.shard.mesh.onBeforeRender({ getCurrentViewport: (out) => out.set(0, 0, 1600, 800) }, scene, camera);
+  pool.setCoverFrame(4, 1600 * 800);
+  step(0.016);
+  // Live one-shot sheets by what they are for.
+  const census = () => {
+    const [, , , D, , F] = fx.sheets.arrays, B = fx.sheets.arrays[1];
+    const out = { core: 0, flame: 0, smoke: 0, force: 0 };
+    for (let slot = 0; slot < fx.sheets.highWater; slot++) {
+      if (!(fx.sheets.endTimes[slot] > fx.time)) continue;
+      const o = (fx.sheets.transientBase + slot) * 4;
+      if (D[o + 3] === SHEET_KIND.PLUME_SHEET) {
+        out[F[o + 2] < 0 ? (B[o + 2] === 0 ? 'core' : 'flame') : 'smoke']++;
+      } else if (D[o + 3] !== SHEET_KIND.HEAT_SHIMMER) out.force++;
+    }
+    return out;
+  };
+  return { fx, pool, state, step, census, dispose: () => { fx.dispose(); pool.dispose(); } };
+}
+const blast = (fight, i) => fight.fx.bomb(25, 25, 24, `kill-${i}`, { cast: false, hostRadius: 30, light: false });
+
+test('overlapping blasts keep every fire core while surplus flame and smoke give way', () => {
+  const free = coverFight(0), limited = coverFight(1.5);
+  for (let i = 0; i < 5; i++) { blast(free, i); blast(limited, i); }
+  const full = free.census(), kept = limited.census();
+  assert.equal(full.core, 5);
+  assert.equal(kept.core, 5, 'each blast keeps its connected core');
+  assert.ok(kept.flame + kept.smoke < full.flame + full.smoke,
+    `decoration gave way: ${kept.flame + kept.smoke} of ${full.flame + full.smoke}`);
+  free.dispose();
+  limited.dispose();
+});
+
+test('a lone blast in a quiet scene keeps every flame on the lowest budget', () => {
+  const free = coverFight(0), limited = coverFight(1.5);
+  blast(free, 0); blast(limited, 0);
+  const full = free.census(), kept = limited.census();
+  assert.equal(kept.core, full.core);
+  assert.equal(kept.flame, full.flame);
+  free.dispose();
+  limited.dispose();
+});
+
+test('the field edge, cable and held powers survive a cell full of dust, and all cover is returned', () => {
+  for (const settings of [
+    {},
+    { video: { motionReduce: true } },
+    { video: { flashReduce: true } },
+  ]) {
+    const fight = coverFight(1.5, settings);
+    const { fx, pool } = fight, { sheets } = fx;
+    const dust = () => sheets.emit(Object.assign(sheetSpec(), {
+      x0: 25, y0: 0, z0: 25, birth: fx.time, life: 0.6, p1: 0, p2: 0, p3: 0,
+      w0: 20, w1: 20, height: 20, bow: 20, kind: SHEET_KIND.PLUME_SHEET, speed: 1, matter: 0.8,
+    }));
+    const wall = Object.assign(sheetSpec(), {
+      x0: 0, y0: 0, z0: 25, birth: fx.time, life: 0.6, p1: 0, p2: 10, p3: 30, w0: 6, w1: 6, bow: 0.6,
+      kind: SHEET_KIND.BOW_WALL,
+    });
+    const cable = Object.assign(sheetSpec(), {
+      x0: -50, y0: 0, z0: 25, birth: fx.time, life: 0.6, p1: 60, p2: 0, p3: 25, w0: 1, w1: 1,
+      height: 0, bow: 0, kind: SHEET_KIND.TENSION_CABLE, speed: -1,
+    });
+    let drawn = 0;
+    while (drawn < sheets.transientCapacity && dust() >= 0) drawn++;
+    assert.ok(drawn >= 8 && drawn < 40, `dust stops at the local limit: ${drawn}`);
+
+    const edge = sheets.emit(wall), line = sheets.emit(cable);
+    assert.ok(edge >= 0 && line >= 0, 'the field edge and cable are never refused');
+    for (let i = 0; i < 200; i++) assert.equal(dust(), -1);
+    assert.equal(sheets.arrays[3][edge * 4 + 3], SHEET_KIND.BOW_WALL, 'refused dust overwrites nothing');
+    assert.equal(sheets.arrays[3][line * 4 + 3], SHEET_KIND.TENSION_CABLE);
+    assert.ok(sheets.emitSustained(Object.assign(wall, { p3: 10 })) >= 0);
+    assert.ok(sheets.ledger.sheets.total > 0, 'held powers are charged to the frame');
+
+    sheets.update(fx.time, { reducedMotion: !!settings.video?.motionReduce, reducedFlash: !!settings.video?.flashReduce });
+    assert.equal(sheets.material.uniforms.uFlash.value, settings.video?.flashReduce ? 0.56 : 1,
+      'flash scaling is applied once, in the shader');
+    assert.equal(sheets.cover.count, drawn + 2);
+
+    fight.step(0.9);
+    assert.equal(sheets.cover.count, 0, 'expiry returns every reservation');
+    assert.equal(sheets.ledger.sheets.total, 0, 'the held wall was charged for its own frame only');
+    assert.equal(pool.ledger.heldTotal, 0);
+    assert.equal(sheets.transient.mesh.visible, false);
+    assert.ok(dust() >= 0, 'the freed cell takes smoke again');
+    fx.clear();
+    assert.equal(pool.ledger.heldTotal, 0);
+    fight.dispose();
+  }
+});
+
+test('free space in the sheet ring never comes from a live field edge', () => {
+  const fight = coverFight(6);
+  const { fx } = fight, { sheets } = fx;
+  const sheet = (kind, x) => sheets.emit(Object.assign(sheetSpec(), {
+    x0: x, y0: 0, z0: 0, birth: fx.time, life: 1, p1: 0, p2: 2, p3: 4, w0: 1, w1: 1, height: 1, bow: 0.3, kind, speed: 1,
+  }));
+  const walls = [];
+  for (let i = 0; i < 4; i++) walls.push(sheet(SHEET_KIND.BOW_WALL, 25));
+  for (let i = 0; i < sheets.transientCapacity * 2; i++) sheet(SHEET_KIND.PLUME_SHEET, -175 + (i % 8) * 50);
+  for (const slot of walls) assert.equal(sheets.arrays[3][slot * 4 + 3], SHEET_KIND.BOW_WALL);
+  fight.dispose();
 });
 
 test('flipbook frame selection stays constant across each instance', (t) => {

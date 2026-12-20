@@ -6,7 +6,9 @@ import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
 import {
   DEFAULT_VFX_ADMISSION_PRIORITY,
+  VFX_COVER_LANE,
   deriveVfxAdmissionMetadata,
+  vfxCoverLane,
 } from '../src/presentation/vfxAdmissionPriority.js';
 import { PhasedExplosionLifecycle } from '../src/render/combat/phasedExplosions.js';
 import { vfx } from '../src/render/vfx.js';
@@ -151,6 +153,61 @@ test('presentation adapters preserve causal priority components and order hero w
     playerCaused: true,
     currentTarget: true,
   });
+});
+
+test('cover lanes rank danger and force above material, smoke and distant decoration', () => {
+  const { DISTANT, RESIDUAL, MATERIAL, FORCE, DANGER } = VFX_COVER_LANE;
+  assert.ok(DISTANT < RESIDUAL && RESIDUAL < MATERIAL && MATERIAL < FORCE && FORCE < DANGER);
+  assert.equal(vfxCoverLane(RESIDUAL, 0.1), DISTANT);
+  assert.equal(vfxCoverLane(RESIDUAL, undefined), RESIDUAL, 'callers without a priority are ordinary smoke');
+  assert.equal(vfxCoverLane(RESIDUAL, 1), MATERIAL, 'no event may make broad smoke unrefusable');
+  assert.equal(vfxCoverLane(MATERIAL, 0.94), MATERIAL);
+  assert.equal(vfxCoverLane(MATERIAL, 1), DANGER);
+  assert.equal(vfxCoverLane(FORCE, 0), FORCE);
+});
+
+test('a smoke-filled explosion on Low keeps its contact rings and the danger line', () => {
+  const { state, system } = makeVfxHarness('low');
+  const scene = state.render.scene, pool = system._leanEffects;
+  system._explosionRupture?.dispose();
+  system._explosionRupture = null;
+  const camera = new THREE.PerspectiveCamera(90, 2, 0.1, 2000);
+  camera.up.set(0, 0, -1);
+  camera.position.set(0, 100, 0);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld(true);
+  pool.families.shard.mesh.onBeforeRender({ getCurrentViewport: (out) => out.set(0, 0, 1600, 800) }, scene, camera);
+  pool.setCoverFrame(4, 1600 * 800);
+  assert.equal(pool.ledger.enforcing, true, 'the live owner set the budget for this preset');
+
+  const sprite = (kind, size, priority) => system._spawnSprite(
+    kind, 25, 0, 25, 30, size, size, 0.8, 0.4, '#ffffff', 0, 0, 1, 0, priority);
+  for (let i = 0; i < 50; i++) assert.ok(sprite(2, 20, 0.5));
+  system._explosions.start({
+    classId: 'ordinary', x: 25, z: 25, radius: 8, direction: { x: 1, z: 0 }, priority: 0.93,
+  });
+  system._explosions.update(0.3, system._explosionEmitter);
+  for (let i = 0; i < 4; i++) assert.ok(sprite(1, 12, 0.9));
+  assert.notEqual(system._spawnParticle(
+    25, 25, 0, 0, 30, 4, 4, { r: 1, g: 0.5, b: 0.2 }, { r: 0.2, g: 0.1, b: 0.05 }, 0, 0, 0, 0, 30, 1,
+  ), null, 'the danger line is admitted over the pile');
+
+  const batches = system._spriteBatches;
+  const rings = () => Array.from(system._activeSprites.slice(0, system._liveSpriteCount))
+    .filter((slot) => system._spr[slot].kind === 1 || system._spr[slot].kind === 3).length;
+  system._integrateSprites(0);
+  const smoke = batches.smoke.writeCount;
+  assert.ok(smoke > 0 && smoke < 50, `smoke is trimmed, not emptied: ${smoke}`);
+  assert.ok(batches.budgetDropped > 0);
+  for (let i = 0; i < 4; i++) {
+    system._integrateSprites(0);
+    assert.equal(batches.smoke.writeCount, smoke, 'a paused picture does not flicker');
+    assert.equal(batches.ring.writeCount, rings(), 'every live contact ring draws');
+  }
+  assert.ok(rings() >= 4);
+
+  system._leanEffects.clear();
+  assert.equal(pool.ledger.heldTotal, 0);
 });
 
 test('causality requires explicit metadata or exact player source identity', () => {

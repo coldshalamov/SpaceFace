@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { createVfxEventGeometry } from '../vfx/runtime/eventGeometry.js';
 import { createTransientDensityTexture, createTransientVfxMaterial } from './transientVfxMaterials.js';
 import { createFlipbookGeometry, createFlipbookMaterial, FLIPBOOK_SHEETS, flipbooksAvailable, getFlipbookTexture } from './flipbookSprites.js';
-import { VFX_BUDGET } from '../vfx/vfxBudget.js';
+import { VFX_BUDGET, coverLedgerForScene } from '../vfx/vfxBudget.js';
+import { VFX_COVER_LANE } from '../../presentation/vfxAdmissionPriority.js';
 import {
   assertDynamicBufferOwnerWritable,
   commitDynamicBufferOwner,
@@ -17,6 +18,64 @@ const LOD_ROWS = 6;
 const LOD_COLUMNS = 4;
 // Projected diameter below this fraction of the view height uses the coarse carrier (~0.045 = 32 px at 720p).
 export const LOD_SCREEN_FRACTION = 0.045;
+
+// What each bucket gives way to when translucent layers stack up (vfxBudget.js CoverLedger).
+const COVER_LANE_BY_BUCKET = Object.freeze({
+  smoke: VFX_COVER_LANE.RESIDUAL,
+  flipSmoke: VFX_COVER_LANE.RESIDUAL,
+  glow: VFX_COVER_LANE.MATERIAL,
+  glowLo: VFX_COVER_LANE.MATERIAL,
+  combustion: VFX_COVER_LANE.MATERIAL,
+  flipFire: VFX_COVER_LANE.MATERIAL,
+  ring: VFX_COVER_LANE.FORCE,
+  ringLo: VFX_COVER_LANE.FORCE,
+  flipRing: VFX_COVER_LANE.FORCE,
+  flipSpark: VFX_COVER_LANE.FORCE,
+  flipWisp: VFX_COVER_LANE.FORCE,
+});
+const VERDICT_SETS = 64;
+const VERDICT_WAYS = 8;
+
+/**
+ * Sprites are rewritten every frame, so each one's cover decision is kept for its life, keyed by
+ * its birth seed. Without this a crowded view would show and hide the same cloud on alternate
+ * frames. A key not written last frame belongs to a finished sprite and may be reused.
+ */
+class SpriteVerdicts {
+  constructor() {
+    const size = VERDICT_SETS * VERDICT_WAYS;
+    this.keys = new Float64Array(size);
+    this.stamps = new Int32Array(size);
+    this.allowed = new Uint8Array(size);
+    this.frame = 2;
+    this.slot = -1; // where keep() files the sprite find() did not know
+  }
+
+  /** 1 shown, 0 refused, -1 undecided. */
+  find(key) {
+    const spread = key * 977.6180339887;
+    const base = Math.floor((spread - Math.floor(spread)) * VERDICT_SETS) * VERDICT_WAYS;
+    this.slot = -1;
+    for (let i = base; i < base + VERDICT_WAYS; i++) {
+      const stamp = this.stamps[i];
+      if (this.keys[i] === key && stamp >= this.frame - 1) {
+        this.slot = -1;
+        if (stamp === this.frame) return -1; // two sprites share this seed: decide this one alone
+        this.stamps[i] = this.frame;
+        return this.allowed[i];
+      }
+      if (this.slot < 0 && stamp < this.frame - 1) this.slot = i;
+    }
+    return -1;
+  }
+
+  keep(key, allowed) {
+    if (this.slot < 0) return;
+    this.keys[this.slot] = key;
+    this.stamps[this.slot] = this.frame;
+    this.allowed[this.slot] = allowed ? 1 : 0;
+  }
+}
 
 // Public names are retained for the admission/pooling contract; no bucket is a billboard.
 export function createInstancedSpriteBuckets(
@@ -60,6 +119,8 @@ export function createInstancedSpriteBuckets(
   buckets.budgetActive = false;
   buckets.overdrawArea = 0;
   buckets.budgetDropped = 0;
+  buckets.cover = coverLedgerForScene(scene);
+  buckets.verdicts = new SpriteVerdicts();
   // Omission selects the window loader. Null explicitly retains the volume effects.
   if (flipbookTextures != null || (flipbookTextures === undefined && flipbooksAvailable() && !flipbooksDisabled())) {
     const textureFor = flipbookTextures ? family => flipbookTextures[family] : getFlipbookTexture;
@@ -109,6 +170,7 @@ export function resetInstancedSpriteBuckets(buckets) {
   buckets.combustion.writeCount = 0;
   buckets.overdrawArea = 0;
   buckets.budgetDropped = 0;
+  if (buckets.cover) { buckets.cover.sprites.begin(); buckets.verdicts.frame++; }
   for (const b of flipBucketList(buckets)) { assertDynamicBufferOwnerWritable(b.dynamicBufferOwner); b.writeCount = 0; }
   if (buckets.lo) {
     for (const b of [buckets.lo.glow, buckets.lo.ring]) { assertDynamicBufferOwnerWritable(b.dynamicBufferOwner); b.writeCount = 0; }
@@ -188,9 +250,15 @@ export function writeInstancedSpriteFields(
   let effScale = Math.max(0.01, Number.isFinite(scaleValue) ? scaleValue : 0.01);
   let effScaleX = Math.max(0.01, Number.isFinite(scaleX) ? scaleX : effScale);
   let effScaleY = Math.max(0.01, Number.isFinite(scaleY) ? scaleY : effScale);
+  // Once a drawn view places the ledger, projected cover decides broad layers on every tier. The
+  // per-bucket counts stay as capacity guards on the lanes cover never refuses, and the older
+  // area rule below stands in for the first frames of a scene.
+  const cover = buckets.cover;
+  const placed = !!cover && cover.enforcing;
+  const lane = COVER_LANE_BY_BUCKET[bucket.id];
   if (buckets.budgetActive === true) {
     const cap = VFX_BUDGET.spriteBucketCaps[bucket.id];
-    if (cap != null && index >= cap) {
+    if (cap != null && index >= cap && (!placed || lane >= VFX_COVER_LANE.FORCE)) {
       buckets.budgetDropped++;
       return false;
     }
@@ -200,7 +268,7 @@ export function writeInstancedSpriteFields(
       if (effScaleX > maxS) effScaleX = maxS;
       if (effScaleY > maxS) effScaleY = maxS;
     }
-    if (bucket.id !== 'flipWisp') {
+    if (!placed && bucket.id !== 'flipWisp') {
       const area = spriteOverdrawArea(buckets.lodCam, x, y, z, Math.max(effScale, effScaleX, effScaleY));
       if (index >= 4 && buckets.overdrawArea + area > VFX_BUDGET.spriteMaxOverdrawArea) {
         buckets.budgetDropped++;
@@ -208,6 +276,24 @@ export function writeInstancedSpriteFields(
       }
       buckets.overdrawArea += area;
     }
+  }
+  if (placed) {
+    cover.project(Number.isFinite(x) ? x : 0, Number.isFinite(y) ? y : 0, Number.isFinite(z) ? z : 0,
+      0, 0, 0, Math.hypot(effScaleX, effScaleY) / 2, effScaleX * effScaleY);
+    if (lane < VFX_COVER_LANE.FORCE) {
+      const key = Number.isFinite(seed) ? seed : 0;
+      let allowed = buckets.verdicts.find(key);
+      if (allowed < 0) {
+        allowed = cover.admits(lane) ? 1 : 0;
+        buckets.verdicts.keep(key, allowed);
+      }
+      if (allowed === 0) {
+        buckets.budgetDropped++;
+        return false;
+      }
+    }
+    cover.chargeFrame(cover.sprites);
+    buckets.overdrawArea += cover.amount;
   }
   assertDynamicBufferOwnerWritable(bucket.dynamicBufferOwner);
   bucket.writeCount = index + 1;
