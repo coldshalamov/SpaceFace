@@ -33,7 +33,6 @@ export const ACTION_VFX_RECIPES=Object.freeze({
   'fields:specialistDisrupt':recipe('disrupt',0xbe9eff,.75),
   'chain:primed':recipe('prime',0xffb358,.8),
   'chain:primeEnded':recipe('cool',0x759cbb,.5),
-  'charge:combo':recipe('combo',0xffdc93,.65),
   'beam:repaired':recipe('repair',0x84ffd2,.45),
   'salvageWatch:repairWork':recipe('repair',0x84ffd2,.45,{surfaceWork:true}),
   'beam:transferred':recipe('transfer',0x9bdfff,.45),

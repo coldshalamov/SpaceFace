@@ -7,6 +7,8 @@ import { entityIndexLane } from '../../../core/entityIndexRead.js';
 import { MASS_SEED_DEF } from '../../../data/massSeed.js';
 import { TAU, unit, emitSheet, emitSustainedSheet, powerLight, powerDeckY, hasPowerDeck, powerBody } from './powerVisualShared.js';
 
+import { IMPULSE_CHARGES } from '../../../data/impulseCharges.js';
+
 const pinLook = powerIdentity('pin').picture;
 const chargeLook = powerIdentity('bomb').picture.charge;
 export const PIN_COLOR = pinLook.color;
@@ -258,31 +260,78 @@ export function sustainLiveCharges(fx, state) {
   const list = entityIndexLane(state, 'charges') || state?.entityList;
   const time = fx.time;
   fx._chargeHosts ||= new Map();
+  for (const retained of fx._chargeHosts.values()) retained.present = false;
   if (Array.isArray(list)) for (const body of list) {
     if (!body || body.alive === false || body.type !== 'charge' || !body.pos) continue;
-    const host = state.entities?.get(body.data?.hostId);
+    const d = body.data || {};
+    const generation = body.occupantGeneration ?? body.generation;
     let retained = fx._chargeHosts.get(body.id);
-    if (!retained) {
-      retained = { radius: 12, vx: 0, vz: 0, seen: time };
+    if (!retained || (generation == null ? retained.body !== body : retained.generation !== generation)) {
+      retained = { body, generation, radius: 12, vx: 0, vz: 0 };
       fx._chargeHosts.set(body.id, retained);
     }
-    retained.radius = Number(host?.radius) || retained.radius;
-    retained.vx = Number(host?.vel?.x ?? body.vel?.x) || 0;
-    retained.vz = Number(host?.vel?.z ?? body.vel?.z) || 0;
     retained.seen = time;
-    const charge = powerBody(state, body.id, drawn);
-    if (!charge) continue;
-    const local = fx._toLocal(charge.pos.x, charge.pos.z), x = local.x, z = local.z;
-    const top = Math.max(1.2, retained.radius * 0.18);
-    const brightness = fx.reduced.flash ? chargeLook.quietLevel : bombLampBrightness(time);
+    retained.present = true;
+    retained.released = false;
+    const host = powerBody(state, d.hostId, drawn);
+    if (d.hostId == null) retained.hostId = null;
+    if (host && retained.hostId !== d.hostId) {
+      retained.hostId = d.hostId;
+      retained.host = host.source;
+      retained.life = host.generation;
+    }
+    const bound = host && (retained.life == null ? retained.host === host.source : retained.life === host.generation);
+    let gx, gz, rot;
+    if (bound) {
+      retained.radius = Number(host.radius) || retained.radius;
+      if (Number.isFinite(host.vel?.x) && Number.isFinite(host.vel?.z)) {
+        retained.vx = host.vel.x;
+        retained.vz = host.vel.z;
+        retained.carried = true;
+      }
+    }
+    if (bound && d.localOffset) {
+      const angle = host.rot || 0, c = Math.cos(angle), s = Math.sin(angle);
+      gx = host.pos.x + c * d.localOffset.x - s * d.localOffset.z;
+      gz = host.pos.z + s * d.localOffset.x + c * d.localOffset.z;
+      rot = Number.isFinite(d.localRot) ? angle + d.localRot : body.rot;
+    } else {
+      const charge = powerBody(state, body.id, drawn);
+      if (!charge) continue;
+      gx = charge.pos.x;
+      gz = charge.pos.z;
+      rot = charge.rot;
+    }
+    const { x, z } = fx._toLocal(gx, gz);
+    const top = Math.max(2.4, retained.radius * .32);
+    const trap = d.chargeId === 'charge_repulsion_trap';
+    const arm = d.armed ? 1 : trap && Number.isFinite(d.spawnedAt)
+      ? Math.max(0, Math.min(.95, (worldNowFor(state) - d.spawnedAt) / IMPULSE_CHARGES.charge_repulsion_trap.armingDelayS)) : 0;
+    const brightness = !d.armed ? .12 + .28 * arm : fx.reduced.flash ? chargeLook.quietLevel : bombLampBrightness(time);
     // The charge's lamp is a tiny raised, beveled housing on the actual moving host.
-    emitSustainedSheet(fx, x, top, z, Number(charge.rot) || 0, 0, 0, 4.5, 4.5, 2.2, 1.4,
+    const angle = rot || 0, seed = typeof body.id === 'number' ? (body.id % 17) / 17 : .5;
+    const size = Math.max(4.5, Math.min(10, (fx.host.wuPerPx?.(x, z) || 0) * 5));
+    emitSustainedSheet(fx, x, top, z, angle, 0, 0, size, size, 2.2, 1.4,
       lampColor.r * 2.8, lampColor.g * 2.8, lampColor.b * 2.8, SHEET_KIND.CLAMP_VANE,
-      lampColor.r, lampColor.g, lampColor.b, 0.55, 0.2 + brightness * 0.8, (body.id % 17) / 17, 1, 1);
-    sourceLight(fx, `bomb:${body.id}`, charge.pos.x, top + 1.5, charge.pos.z,
+      lampColor.r, lampColor.g, lampColor.b, 0.55, 0.4 + brightness * 0.6, seed, 1, 1);
+    // Spend spare sustained slots only after the central housing, leaving one per remaining charge.
+    if ((trap || d.localOffset) && fx.sheets.sustainedRemaining >= list.length + 1) {
+      for (let side = -1; side <= 1; side += 2) {
+        const gap = side * size * (1.05 - arm * .48);
+        emitSustainedSheet(fx, x - Math.sin(angle) * gap, top, z + Math.cos(angle) * gap,
+          angle + side * .32, 0, 0, size * .4, size * .4, 3, .6, 2.8, 1.65, .62,
+          SHEET_KIND.CLAMP_VANE, .5, .12, .04, .7, .92, seed, 1, 1);
+      }
+    }
+    sourceLight(fx, `bomb:${body.id}`, gx, top + 1.5, gz,
       BOMB_LAMP_COLOR, 1 + brightness * 14, BOMB_LAMP_RADIUS, time + 1 / 30);
   }
-  for (const [id, retained] of fx._chargeHosts) if (time - retained.seen > 0.5) fx._chargeHosts.delete(id);
+  for (const [id, retained] of fx._chargeHosts) {
+    if (retained.present) continue;
+    if (!retained.released && !fx._bombBursts?.has(id)) fx.releasePowerLight?.(`bomb:${id}`);
+    retained.released = true;
+    if (time - retained.seen > .5) fx._chargeHosts.delete(id);
+  }
   if (fx._bombBursts) for (const [id, burst] of fx._bombBursts) {
     const age = time - burst.born;
     if (age >= BOMB_LIGHT_SECONDS) { fx._bombBursts.delete(id); continue; }
@@ -296,11 +345,19 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
   const local = fx._toLocal(gx, gz), x = local.x, z = local.z;
   const t = fx.time, kill = opts?.cast === false;
   const deck = hasPowerDeck(fx) ? powerDeckY(fx) : null;
-  const host = fx._chargeHosts?.get(id);
+  const host = !kill && fx._chargeHosts?.get(id);
+  // _onChargeDetonated forwards the fresh hostVelocity object from this one receipt.
+  // Weak keys keep replayed delivery idempotent even after the light lease expires.
+  if (!kill && opts?.velocity && typeof opts.velocity === 'object') {
+    const delivered = fx._deliveredChargeVelocities ||= new WeakSet();
+    if (delivered.has(opts.velocity)) return;
+    delivered.add(opts.velocity);
+  }
+  const detached = host?.carried && opts?.hostRadius === 0;
   const hostRadius = Number(opts?.hostRadius) || host?.radius || Number(radius) || 12;
   const R = kill ? Math.max(22, Math.min(64, hostRadius * 1.45)) : bombFireballRadius(hostRadius);
-  const vx = Number.isFinite(opts?.velocity?.x) ? opts.velocity.x : Number(host?.vx) || 0;
-  const vz = Number.isFinite(opts?.velocity?.z) ? opts.velocity.z : Number(host?.vz) || 0;
+  const vx = !detached && Number.isFinite(opts?.velocity?.x) ? opts.velocity.x : Number(host?.vx) || 0;
+  const vz = !detached && Number.isFinite(opts?.velocity?.z) ? opts.velocity.z : Number(host?.vz) || 0;
   const scale = (kill ? 0.5 : 1) * (fx.reduced.motion ? 0.65 : 1);
   if (!kill) fx.stats.casts++;
   // One surface-seated decal. It fades for six seconds without a growing radial outline.
@@ -375,7 +432,7 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
     sourceLight(fx, `bomb:${id}`, gx, 16, gz, '#ffb35c', fx.reduced.flash ? 12.3 : 65.3,
       Math.max(300, R * 6), t + BOMB_LIGHT_SECONDS);
   }
-  fx._chargeHosts?.delete(id);
+  if (!kill) fx._chargeHosts?.delete(id);
   // Existing opaque-scene refraction follows the pressure, without a luminous radial sprite.
   if (!fx.reduced.motion) fx.host.distortion?.({ x, y: 1, z, radius: R * 1.1, strength: 0.7, life: 0.2 });
 }

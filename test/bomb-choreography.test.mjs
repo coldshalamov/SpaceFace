@@ -1,3 +1,5 @@
+import { BombPresentationBatch } from '../src/render/bombPresentation.js';
+import { Scene } from 'three';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -308,4 +310,40 @@ function openField(t, id = 'bomb_goo') {
     assert.ok(t.state.combat.entities[String(victim.id)].physicsResponse.massScale > 1);
     assert.equal(bomb.physicsBody, false, 'solver never enrolls or replaces bomb kinematics');
   } finally { solver.dispose(); t.close(); }
+});
+
+test('rack fuses follow real arming, warning interruption and sector removal for every payload', () => {
+    for (const id of BOMB_IDS) {
+      const batch = new BombPresentationBatch(new Scene());
+      const t = bombScenario();
+      try {
+        const bomb = t.drop(id);
+        const draw = () => batch.update(t.state, t.state.entityList, 1);
+        draw();
+        assert.ok(batch.count > 0, id);
+        t.tick(31);
+        assert.equal(t.events('armed')[0].bombId, bomb.id);
+        t.system.commandDetonate(t.player.id);
+        t.tick(6);
+        draw();
+        assert.equal(t.events('primed')[0].trigger, 'command');
+        assert.ok(batch.count > 0);
+        assert.equal(t.system.retire(bomb, 'projectile'), true);
+        t.tick(12);
+        draw();
+        assert.equal(batch.count, 0);
+        assert.equal(t.events('destroyed').length, 1);
+        assert.equal(t.events('detonated').length, 0);
+      } finally { batch.dispose(); t.close(); }
+    }
+    const batch = new BombPresentationBatch(new Scene());
+    const t = bombScenario();
+    try {
+      t.drop('bomb_thermite');
+      t.tick(31);
+      t.bus.emit('sector:exit', {});
+      batch.update(t.state, t.state.entityList, 1);
+      assert.equal(batch.count, 0);
+      assert.equal(t.events('detonated').length, 0);
+    } finally { batch.dispose(); t.close(); }
 });

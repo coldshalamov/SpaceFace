@@ -1,3 +1,4 @@
+import { bombScenario } from './helpers/bombScenario.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -180,4 +181,87 @@ test('bomb cook uses the already shared action program rather than a second shad
   assert.equal(bomb.material.fragmentShader,action.material.fragmentShader);
   assert.equal(bomb.material.transparent,true);assert.equal(bomb.material.depthWrite,false);
   disposeWarm(bomb);disposeWarm(action);
+});
+
+test('real fuze expiry transfers each rack payload once and only thermite ejects heat', () => {
+  for (const def of Object.values(BOMB_DEFS)) {
+    const t = bombScenario({ velocity: { x: 45, z: 0 } });
+    const owner = new BombDetonationVfx(new THREE.Scene());
+    try {
+      const bomb = t.drop(def.id);
+      t.tick(Math.ceil(def.fuzeS * 60) + 1);
+      assert.equal(t.events('detonated').length, 1, def.id);
+      const p = t.events('detonated')[0];
+      assert.equal(p.trigger, 'fuze');
+      assert.equal(p.bombId, bomb.id);
+      owner.emit('bombs:detonated', p, t.state);
+      owner.emit('bombs:detonated', p, t.state);
+      t.tick(8);
+      owner.update(t.state);
+      assert.equal(owner.live, 1);
+      assert.equal(owner.slots[0].x, p.pos.x);
+      assert.equal(owner.slots[0].vx, p.vel.x);
+      assert.equal(owner.particles.live > 0 && owner.burst.kind === 'heat', def.id === 'bomb_thermite');
+      t.tick(120);
+      owner.update(t.state);
+      assert.equal(owner.mesh.visible, false);
+    } finally { owner.dispose(); t.close(); }
+  }
+});
+
+test('EMP has only paired terminals without routed hits and loses forks on receiver removal', () => {
+  const t = bombScenario(), owner = new BombDetonationVfx(new THREE.Scene());
+  try {
+    const bomb = t.drop('bomb_emp');
+    t.player.pos.x = 900;
+    const target = t.spawn({ pos: { x: bomb.pos.x + 18, z: bomb.pos.z } });
+    t.tick(44);
+    const p = t.events('detonated')[0];
+    assert.deepEqual(p.hits, [target.id]);
+    owner.emit('bombs:detonated', p, t.state);
+    t.tick(10);
+    owner.update(t.state);
+    assert.ok(pieces(owner).some(row => row[4] === 5));
+    assert.equal(t.helpers.removeEntity(target.id), true);
+    owner.update(t.state);
+    assert.deepEqual(pieces(owner).map(row => row[4]), [6, 6]);
+    assert.equal(owner.particles.live, 0);
+  } finally { owner.dispose(); t.close(); }
+});
+
+test('sympathetic ignition joins the two receipted origins without another blast', () => {
+  const t = bombScenario({ velocity: { x: 15, z: 0 } });
+  const owner = new BombDetonationVfx(new THREE.Scene());
+  try {
+    t.bus.on('bombs:detonated', p => owner.emit('bombs:detonated', p, t.state));
+    const first = t.drop('bomb_frag');
+    t.tick(60);
+    t.drop('bomb_goo');
+    t.tick(316);
+    const [parent, child] = t.events('detonated');
+    assert.equal(child.chainFrom, first.id);
+    assert.equal(child.trigger, 'chain');
+    owner.update(t.state);
+    assert.equal(owner.live, 2);
+    assert.deepEqual(owner.slots[1].parent, parent.pos);
+    assert.ok(pieces(owner).some(row => row[4] === 2));
+  } finally { owner.dispose(); t.close(); }
+});
+
+test('a commanded EMP in empty space produces no electrical strand or current parcel', () => {
+  const t = bombScenario(), owner = new BombDetonationVfx(new THREE.Scene());
+  try {
+    t.drop('bomb_emp');
+    t.player.pos.x = 900;
+    t.tick(31);
+    t.system.commandDetonate(t.player.id);
+    t.tick(12);
+    const p = t.events('detonated')[0];
+    assert.deepEqual(p.hits, []);
+    owner.emit('bombs:detonated', p, t.state);
+    t.tick(9);
+    owner.update(t.state);
+    assert.deepEqual(pieces(owner).map(row => row[4]), [6, 6]);
+    assert.equal(owner.particles.live, 0);
+  } finally { owner.dispose(); t.close(); }
 });

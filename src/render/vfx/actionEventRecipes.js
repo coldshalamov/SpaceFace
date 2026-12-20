@@ -80,6 +80,12 @@ export const ADDITIONAL_ACTION_VFX_RECIPES = Object.freeze({
       ecm:{verb:'disrupt',primitive:'induction',color:0xa791ff,life:.85},
       decoy:{verb:'vent',primitive:'compression',color:0xffb977,life:1.4},
     } },
+  // PowerFx owns the blast. Modifiers add a mechanical response only.
+  'charge:combo': {verb:'catch',primitive:'capture',color:0xffdc93,life:.34,variants:{
+    anchorKick:{verb:'arm',primitive:'capture',color:0x85e2df},
+    slingBomb:{verb:'catch',primitive:'capture',surfaceCapture:true,color:0xffca86},
+    tailPop:{verb:'shove',primitive:'pressure',color:0xaedfff},
+  }},
   'charge:stuck': {verb:'catch',primitive:'capture',color:0xf1d394,life:.55},
   'charge:armed': {verb:'arm',primitive:'capture',color:0xffa557,life:.75},
   'massline:snareCaught': {verb:'latch',primitive:'connection',color:0x76efd1,life:.8},
@@ -286,10 +292,20 @@ export function resolveAdditionalActionVfxReceipt(name,p,state) {
     if (point(p.dir)) out.direction = copyPoint(p.dir);
     return out;
   }
+  if (name==='charge:combo') {
+    if (p.combo==='tailPop') return {...p,kind:p.combo,targetId:p.ownerId,attachToTarget:true};
+    if (!point(p.pos) || p.chargeId==null) return null;
+    if (p.combo==='anchorKick' && p.anchorId!=null)
+      return {...p,kind:p.combo,targetId:p.anchorId,attachToTarget:false};
+    if (p.combo==='slingBomb') return {...p,kind:p.combo,targetId:p.chargeId,attachToTarget:false};
+    return null;
+  }
   if (name==='charge:stuck' || name==='charge:armed') {
     const charge=body(state,p.chargeId);
-    return {...p,targetId:p.hostId??p.chargeId,sourceId:charge?.data?.ownerId,
-      attachToTarget:true};
+    if (!charge?.alive || charge.type!=='charge' || !charge.data?.armed) return null;
+    if (name==='charge:stuck' && charge.data.hostId!==p.hostId) return null;
+    return {...p,targetId:p.chargeId,sourceId:charge.data.ownerId,
+      targetGeneration:charge.occupantGeneration,attachToTarget:true};
   }
   if (name==='massline:snareCaught') return {...p,sourceId:p.anchorId,attachToTarget:true};
   // These are player-only telemetry/tool publishers, unlike generic combat receipts.

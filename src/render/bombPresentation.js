@@ -388,7 +388,7 @@ export class BombPresentationBatch {
         const speed = Math.hypot(bomb.vel?.x || 0, bomb.vel?.z || 0);
         const ax = speed > 0.01 ? bomb.vel.x / speed : Math.cos(bomb.rot || 0);
         const az = speed > 0.01 ? bomb.vel.z / speed : Math.sin(bomb.rot || 0);
-        this.drift(x, z, ax, az, speed, r, g, b, d.armed, now, d.spawnedAt, def.id,
+        this.drift(x, z, ax, az, speed, r, g, b, d, now, def.id,
           moving ? Math.max(0, now - (Number(d.spawnedAt) || 0)) : 0, seed);
         if (d.phase === 'warning') {
           const progress = Math.max(0, Math.min(1, (now - d.warningAt) / Math.max(0.001, d.resolveAt - d.warningAt)));
@@ -451,13 +451,26 @@ export class BombPresentationBatch {
       this.particles.emit(p);
     }
   }
-  drift(x, z, ax, az, speed, r, g, b, armed, now, spawnedAt, kind = 'bomb_frag', time = 0, seed = 0) {
-    const armedT = Math.max(0, Math.min(1, (now - (Number(spawnedAt) || 0)) / BOMB_DRIFT.armS));
+  drift(x, z, ax, az, speed, r, g, b, data, now, kind, time, seed) {
+    const { armed, spawnedAt, armedAt, detonateAt, resolveAt, warningAt } = data;
+    const armedT = armed ? 1 : armedAt > spawnedAt
+      ? Math.max(0, Math.min(.95, (now - spawnedAt) / (armedAt - spawnedAt))) : 0;
+    const elapsed = detonateAt > armedAt ? Math.max(0, Math.min(1, (now - armedAt) / (detonateAt - armedAt))) : 0;
+    const warning = data.phase === 'warning' && resolveAt > warningAt
+      ? Math.max(0, Math.min(1, (now - warningAt) / (resolveAt - warningAt))) : 0;
+    const close = elapsed + (1 - elapsed) * warning;
     const px = -az, pz = ax;
     // First vertex is the collar hub at the interpolated source so origin-rebase tests stay rigid.
     this.surfaceHeat = 1.6;
-    this.collar(x, z, ax, az, r, g, b, armed || armedT >= 1 ? 0.92 : 0.28 + armedT * 0.45, 1.6 + armedT * 1.05);
-    this.payloadAccent(x, z, ax, az, kind, time, seed, r, g, b, armedT);
+    this.collar(x, z, ax, az, r, g, b, armed ? 0.92 : 0.28 + armedT * 0.45, 1.6 + armedT * 1.05);
+    this.payloadAccent(x, z, ax, az, kind, time, seed, r, g, b, armedT, close);
+    // Opposing fuse jaws close on the actual deadline, even without animation or flash.
+    const gap = 1 + (1 - armedT) * 2 + (1 - close) * 3;
+    for (let side = -1; side <= 1; side += 2) {
+      const dx = px * side * gap, dz = pz * side * gap;
+      this.ribbon(x + dx - ax * 2, z + dz - az * 2, x + dx + ax * 2, z + dz + az * 2,
+        1.4, r, g, b, .95, 4.1, 4.1);
+    }
     this.surfaceHeat = 0.85;
     const wake = 11 + Math.min(28, speed * 0.07);
     let lastX = x - ax * 2.6, lastZ = z - az * 2.6, lastY = 1.35;
@@ -471,7 +484,7 @@ export class BombPresentationBatch {
     }
     this.surfaceHeat = 1.4;
   }
-  payloadAccent(x, z, ax, az, kind, time, seed, r, g, b, armed) {
+  payloadAccent(x, z, ax, az, kind, time, seed, r, g, b, armed, close) {
     const px = -az, pz = ax;
     this.surfaceHeat = 2.2 + armed * 0.8;
     if (kind === 'bomb_singularity' || kind === 'bomb_scrambler') {
@@ -482,11 +495,11 @@ export class BombPresentationBatch {
         let lx = x, lz = z, ly = 1.2;
         for (let j = 0; j <= 20; j++) {
           const u = j / 20, a = u * (gyro ? Math.PI * 2 : Math.PI * 1.28) + phase;
-          const rad = gyro ? 4.5 + branch * 0.8 : 2.6 + u * (5 + branch);
+          const rad = gyro ? (5.8 + branch * 1.1) * (1 - .55 * close) : 2.6 + u * (5 + branch);
           const sx = Math.cos(a) * rad, sz = Math.sin(a) * rad * (gyro ? 0.66 : 0.86);
           const nx = x + ax * sx + px * sz, nz = z + az * sx + pz * sz;
           const ny = 1.7 + Math.sin(a + branch) * (gyro ? 3.1 : 2.2);
-          if (j) this.ribbon(lx, lz, nx, nz, gyro ? 0.9 : 1.2 - u * 0.6, r, g, b, 0.76, ly, ny);
+          if (j && (!gyro || j % 5)) this.ribbon(lx, lz, nx, nz, gyro ? 1.2 : 1.2 - u * 0.6, r, g, b, 0.76, ly, ny);
           lx = nx; lz = nz; ly = ny;
         }
       }
@@ -508,25 +521,25 @@ export class BombPresentationBatch {
         }
       }
     } else {
-      const count = kind === 'bomb_thermite' ? 3 : kind === 'bomb_emp' ? 5 : 4;
+      const count = kind === 'bomb_thermite' ? 3 : kind === 'bomb_emp' ? 2 : 4;
       for (let i = 0; i < count; i++) {
         const side = i % 2 ? 1 : -1;
         const f = (i - (count - 1) / 2) * 1.4;
         let lx = x + px * f, lz = z + pz * f, ly = 1.4;
-        const segments = kind === 'bomb_thermite' ? 12 : kind === 'bomb_emp' ? 5 : 3;
+        const segments = kind === 'bomb_thermite' ? 12 : kind === 'bomb_emp' ? 2 : 3;
         for (let j = 1; j <= segments; j++) {
           const u = j / segments;
           let along, across, height, width;
           if (kind === 'bomb_thermite') {
-            along = -u * (7.8 + i * 1.3);
-            across = f + Math.sin(u * 7.4 - time * 3 + seed + i) * u * 1.25;
+            along = -u * (5 + i * 3.2);
+            across = f + u * 3 + Math.sin(u * 7.4 - time * 3 + seed + i) * u * 1.25;
             height = 1.4 + Math.sin(u * Math.PI) * 3.2;
             width = 2 * (1 - u * 0.86);
           } else if (kind === 'bomb_emp') {
-            along = -u * 7;
-            across = f + side * u * 4.2 + Math.sin(j * 2 + seed) * u * 0.8;
-            height = 1.4 + u * 1.6 + 0.3 * Math.sin(time * 2.1 + seed + i);
-            width = 0.75;
+            along = j === 1 ? -4 : -5;
+            across = side * (j === 1 ? 4 : 2);
+            height = 3.6;
+            width = 1.55;
           } else if (kind === 'bomb_anchor') {
             along = (i < 2 ? 1 : -1) * (u < 0.7 ? 5.2 : 3.7);
             across = side * (u < 0.7 ? 2 + u * 3.5 : 4.4);
@@ -539,7 +552,7 @@ export class BombPresentationBatch {
             width = 1.8 * (1 - u * 0.65);
           }
           const nx = x + ax * along + px * across, nz = z + az * along + pz * across;
-          this.ribbon(lx, lz, nx, nz, width, r, g, b, 0.82, ly, height);
+          if (kind !== 'bomb_frag' || j !== 2) this.ribbon(lx, lz, nx, nz, width, r, g, b, 0.82, ly, height);
           lx = nx; lz = nz; ly = height;
         }
       }

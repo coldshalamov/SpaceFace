@@ -1,3 +1,10 @@
+import { IMPULSE_CHARGES } from '../src/data/impulseCharges.js';
+import { bombScenario } from './helpers/bombScenario.mjs';
+import { resolveAdditionalActionVfxReceipt } from '../src/render/vfx/actionEventRecipes.js';
+import { PowerFx } from '../src/render/vfx/kit/powerFx.js';
+import { tetherGameplay } from '../src/systems/tetherGameplay.js';
+import { impulseCharges } from '../src/systems/impulseCharges.js';
+import { fixture as lineFixture } from './massline-cadence/support.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -103,4 +110,89 @@ test('viscosity retains its horizontal reach while its wet crests stay below shi
     assert.equal(scale.x, 56); assert.equal(scale.z, 56);
     assert.ok(scale.y <= 5, 'large radius does not turn the deposit into a tall opaque mound');
   } finally { pools.dispose(); }
+});
+
+test('a real plate keeps its rotating bite through Line release and rebase, then hands off once', () => {
+  const { state, bus, player, payload, attachment, attachments } = lineFixture();
+  state.settings.video = { flashReduce: true };
+  const charge = { id: 81, type: 'charge', alive: true, radius: 1.2, rot: .4,
+    pos: { x: payload.pos.x + 3, z: payload.pos.z }, vel: { x: 0, z: 0 },
+    data: { chargeId: 'charge_standard', ownerId: player.id, spawnedAt: state.simTime } };
+  state.entities.set(charge.id, charge);
+  state.entityList.push(charge);
+  const system = Object.assign(Object.create(impulseCharges), { state, bus, helpers: {}, _stickScratch: [] });
+  system._resetChainState();
+  const line = Object.assign(Object.create(tetherGameplay), { bus, state });
+  line._adoptExisting({ listForEntity: () => [attachment] }, state);
+  let origin = 0;
+  const lights = new Map();
+  const fx = new PowerFx(new THREE.Scene(), {
+    toLocal: (x, z, out) => Object.assign(out, { x: x - origin, z }),
+    setPowerLight(key, value) { lights.set(key, { ...value }); return true; },
+    releasePowerLight(key) { lights.delete(key); },
+  });
+  try {
+    system._tryStick(charge, charge.data, state);
+    const stuck = bus.events.find(e => e.name === 'charge:stuck').payload;
+    assert.equal(stuck.hostId, payload.id);
+    assert.equal(resolveAdditionalActionVfxReceipt('charge:stuck', stuck, state).targetId, charge.id);
+    fx.update(0, state);
+    assert.equal(line._cutActive(attachments, state, player, state.simTime), true);
+    assert.equal(bus.count('tether:released'), 1);
+    payload.rot = Math.PI / 2;
+    system._tickCharges(1 / 60, state);
+    assert.equal(charge.data.hostId, payload.id);
+    assert.equal(charge.data.armed, true);
+    origin = 30;
+    state.render = { frameRecord: { frame: 2, presented(id, out) {
+      return id === payload.id ? Object.assign(out, { x: 52, z: 1, rot: Math.PI / 2 }) : null;
+    } } };
+    fx.update(0, state);
+    assert.equal(lights.get('bomb:81').x, 52);
+    assert.equal(lights.get('bomb:81').z, 4);
+    assert.equal(fx.sheets.arrays[0][0], 22);
+    assert.equal(fx.sheets.arrays[0][2], 4);
+    assert.equal(fx.sheets.sustainedCursor, 3);
+    system._detonateOne(charge, charge.data, player.id, state);
+    const receipt = bus.events.find(e => e.name === 'charge:detonated').payload;
+    assert.equal(bus.count('charge:combo'), 0);
+    assert.deepEqual(receipt.hostVelocity, { x: payload.vel.x, z: payload.vel.z });
+    const transfer = () => fx.bomb(receipt.pos.x, receipt.pos.z, receipt.radius, receipt.id,
+      { velocity: receipt.hostVelocity, hostRadius: receipt.hostRadius, shoves: receipt.shoves });
+    const before = fx.stats.casts;
+    transfer(); transfer();
+    assert.equal(fx.stats.casts, before + 1);
+    payload.pos.x += 800;
+    fx.update(0, state);
+    assert.equal(lights.get('bomb:81').x, receipt.pos.x);
+    assert.equal(fx.sheets.sustainedCursor, 0);
+    assert.equal(fx._chargeHosts.size, 0);
+  } finally { fx.dispose(); }
+});
+
+test('trap arming closes the jaws and silent lifetime expiry cancels the lamp', () => {
+  const t = bombScenario(), fx = new PowerFx(new THREE.Scene(), {});
+  const system = Object.assign(Object.create(impulseCharges), { state: t.state, bus: t.bus, helpers: t.helpers });
+  try {
+    const trap = t.spawn({ type: 'charge', team: t.player.team, pos: { x: 600, z: 0 },
+      data: { chargeId: 'charge_repulsion_trap', spawnedAt: t.state.simTime, ownerId: t.player.id } });
+    const def = IMPULSE_CHARGES.charge_repulsion_trap;
+    const advance = dt => {
+      t.tick(1, dt);
+      system._tickCharges(dt, t.state);
+      fx.update(dt, t.state);
+    };
+    advance(.1);
+    const spacing = () => Math.hypot(fx.sheets.arrays[0][4] - fx.sheets.arrays[0][8],
+      fx.sheets.arrays[0][6] - fx.sheets.arrays[0][10]);
+    const before = spacing();
+    advance(def.armingDelayS);
+    assert.equal(trap.data.armed, true);
+    assert.ok(spacing() < before);
+    advance(def.lifetimeS);
+    assert.equal(trap.alive, false);
+    assert.equal(fx.sheets.sustainedCursor, 0);
+    assert.equal(fx._powerLights.size, 0);
+    assert.equal(fx.stats.casts, 0);
+  } finally { fx.dispose(); t.close(); }
 });
