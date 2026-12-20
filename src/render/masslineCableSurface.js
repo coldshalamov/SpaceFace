@@ -111,12 +111,16 @@ export function writeMasslineCenterline(line, frame) {
     const z = az + dz * t + pz * offset;
     xs[i] = x;
     zs[i] = z;
-    along[i] = t;
     if (i > 0) total += Math.hypot(x - previousX, z - previousZ);
     arc[i] = total;
     previousX = x;
     previousZ = z;
   }
+  // Normalize the shared stations once for the filament, sheath and hardware.
+  // Pin the endpoints despite float32 rounding of the accumulated distances.
+  along[0] = 0;
+  for (let i = 1; i < segments; i++) along[i] = total > 1e-6 ? arc[i] / total : i / segments;
+  along[segments] = 1;
   line.segments = segments;
   line.count = segments + 1;
   line.length = total;
@@ -347,7 +351,6 @@ export function writeMasslineCollarSurface(surface, line, profile, y) {
   const xs = line.x;
   const zs = line.z;
   const arc = line.arc;
-  const lineAlong = line.along;
   // Row offsets along the cable axis, in units of half-length, and the width each row carries.
   const rowOffset0 = -1;
   const rowOffset1 = -crownFraction;
@@ -356,13 +359,13 @@ export function writeMasslineCollarSurface(surface, line, profile, y) {
 
   let station = 0;
   for (let collar = 0; collar < collars; collar += 1) {
-    const target = total * ((collar + 1) / (collars + 1));
+    const t = (collar + 1) / (collars + 1);
+    const target = total * t;
     while (station < segments - 1 && arc[station + 1] < target) station += 1;
     const span = arc[station + 1] - arc[station];
     const blend = span > 1e-6 ? clamp01((target - arc[station]) / span) : 0;
     const x = xs[station] + (xs[station + 1] - xs[station]) * blend;
     const z = zs[station] + (zs[station + 1] - zs[station]) * blend;
-    const t = lineAlong[station] + (lineAlong[station + 1] - lineAlong[station]) * blend;
     const height = baseHeight + t * dy;
     let tx = xs[station + 1] - xs[station];
     let tz = zs[station + 1] - zs[station];

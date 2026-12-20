@@ -1,9 +1,16 @@
 // inf-latch-heft-read (WF-12): the Line's bite reads what it caught. The anchor end of the latch
-// used to fire one white spark disc for every body; it now wears the caught body's substance
+// used to fire one white spark disc for every body; it wore the caught body's substance
 // (grit / glitter / glints / sparks, via the shared impact classifier) and its heft (the HUD F4
 // bridle share, on the HUD's own thresholds): loose bodies spray more and faster with no ring,
-// heavy ones throw fewer, bigger, slower chunks and roll a ring sized to their own radius. A
-// shield that takes the bite keeps today's disc; a body with no surface and no mass claims nothing.
+// heavy ones throw fewer, bigger, slower chunks and roll a ring sized to their own radius.
+//
+// FX-34 landing migration: the live latch handler no longer consumes this planner — the disc,
+// paired flashes, travelling streak and anchor/seating mark are deliberately retired, and
+// _onTetherLatch now only resets apex/chain/arc/swing/blade and feeds one shield bite. The
+// planner module is retained (see the FX34-migration report for the grep evidence: its only
+// remaining src reference is the generated preload list in src/ui/gameGraphModules.js, outside
+// this job's write set), so the pure planner unit tests below stay; the live-latch picture tests
+// are replaced with the new latch contract (reset + one shield bite, no sprite burst).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -17,6 +24,11 @@ import {
   latchHeftSprayKey,
 } from '../src/render/vfx/latchHeftRead.js';
 import { createTetherCableEventMethods } from '../src/render/vfx/tetherCableEventMethods.js';
+import {
+  clearShieldContacts,
+  hasShieldContact,
+  readShieldContacts,
+} from '../src/render/weapons/shieldContacts.js';
 import { massPreviewRead } from '../src/ui/line/model.js';
 
 const SHIP_MASS = 100;
@@ -99,34 +111,44 @@ test('plan: reduced motion stretches the read, never silences it', () => {
   assert.ok(calm.ringLive && calm.ringLife > full.ringLife && calm.ringOp < full.ringOp && calm.ringOp > 0);
 });
 
-// ---- the live latch handler -------------------------------------------------------------
+// ---- the live latch handler (FX-34 contract) --------------------------------------------
+// Retired behaviours these tests replace: the substance/heft spark disc at the anchor, the
+// paired endpoint flashes, the travelling streak, the seating bite sprite, and the captured-
+// point flash for a delayed latch whose target id was recycled. FX-34 deliberately retires
+// every sprite of the latch picture: _onTetherLatch now resets apex/chain/arc/swing/blade and
+// feeds exactly one shield bite (the ribbon supplies the travelling light). These tests drive
+// the real handler with a stub host carrying the real resets the production host has.
 
 function latchHost(entities, { reduced = false } = {}) {
-  let seed = 7;
   const methods = createTetherCableEventMethods({
-    SPR_FLASH: 'flash', SPR_RING: 'ring',
-    random: () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; },
+    clearMasslineReleaseTarget: () => {},
+    clamp01Finite: (v) => (Number.isFinite(v) ? v : 0),
+    masslineChainNoteRelease: () => {},
+    releaseClassification: (c) => c ?? null,
+    sameTetherIdentity: (a, b) => a === b,
   });
+  const resets = [];
   const particles = [];
   const sprites = [];
-  const color = () => ({ hex: null, set(h) { this.hex = h; return this; } });
   const host = Object.assign({}, methods, {
     _scene: {},
-    state: { playerId: 'p' },
+    state: { playerId: 'p', render: {} },
+    helpers: { player: () => entities.get('p') || null },
     _ent: (id) => entities.get(id) || null,
-    _c0: color(), _c1: color(), _burst: 1,
-    _spawnParticle: (x, z, vx, vz, life, size0, size1, c0, c1, drag) => particles.push({
-      x, z, speed: Math.hypot(vx, vz), life, size0, c0: c0.hex, c1: c1.hex, drag,
-    }),
-    _spawnSprite: (kind, x, y, z, life, size0, size1, op0, op1, col) => sprites.push({ kind, x, z, life, size0, size1, op0, col }),
-    _eventLight: () => {},
-    _spawnProjectileTrailStreak: () => {},
-    _resetMasslineReleaseArc: () => {}, _resetMasslineSwingTrace: () => {}, _resetMonofilamentBlade: () => {},
+    _resetApexFlare: () => resets.push('apex'),
+    _resetMasslineChainReadout: () => resets.push('chain'),
+    _resetMasslineReleaseArc: () => resets.push('arc'),
+    _resetMasslineSwingTrace: () => resets.push('swing'),
+    _resetMonofilamentBlade: () => resets.push('blade'),
     _emitJuiceCue: () => {},
     _causeNow: () => 0,
     _isReduced: () => reduced,
+    _spawnParticle: (...args) => particles.push(args),
+    _spawnSprite: (...args) => sprites.push(args),
+    _eventLight: (...args) => sprites.push(args),
+    _spawnProjectileTrailStreak: (...args) => sprites.push(args),
   });
-  return { host, particles, sprites };
+  return { host, resets, particles, sprites };
 }
 
 function world(target) {
@@ -136,95 +158,78 @@ function world(target) {
   ]);
 }
 
-function anchorDisc(particles, target) {
-  return particles.filter((q) => q.x === target.pos.x && q.z === target.pos.z);
+function litSlots(id) {
+  const wire = readShieldContacts(id, new Float32Array(16));
+  if (!wire) return [];
+  const lit = [];
+  for (let i = 0; i < 4; i++) if (wire[i * 4 + 3] > 0.01) lit.push(i);
+  return lit;
 }
 
-test('a delayed latch flashes only its captured point after the target ID is recycled', () => {
-  const replacement = rock('anchor', 100, {}, { occupantGeneration: 4, shield: 100 });
+test('FX-34 live latch: a shielded hull gets the resets and exactly one shield bite, no sprite burst', () => {
+  const hull = { id: 'fx34-shielded', type: 'ship', alive: true, pos: { x: 200, z: 0 }, radius: 8, mass: 120, shield: 40 };
+  clearShieldContacts(hull.id);
+  const { host, resets, particles, sprites } = latchHost(world(hull));
+  host._onTetherLatch({ actorId: 'p', targetId: hull.id });
+  assert.deepEqual(resets, ['apex', 'chain', 'arc', 'swing', 'blade'],
+    'FX-34: the latch resets apex/chain/arc/swing/blade before anything else');
+  assert.equal(particles.length, 0, 'FX-34: no spark disc is spawned at the anchor any more');
+  assert.equal(sprites.length, 0, 'FX-34: no flash/streak/anchor-mark sprite burst on latch');
+  assert.equal(litSlots(hull.id).length, 1, 'FX-34: exactly one shield contact carries the latch bite');
+  assert.equal(hasShieldContact(hull.id), true);
+  const wire = readShieldContacts(hull.id, new Float32Array(16));
+  assert.ok(wire[0] < 0, 'FX-34: the bite aims back at the biting hull (owner due west)');
+  assert.equal(host._lineShieldBiteAt, 0, 'FX-34: the bite stamps the sustain clock');
+  clearShieldContacts(hull.id);
+});
+
+test('FX-34 live latch: an unshielded body still resets, and claims no contact', () => {
+  const body = rock('fx34-rock', 2000, { substance: 'ice' });
+  clearShieldContacts(body.id);
+  const { host, resets, particles, sprites } = latchHost(world(body));
+  host._onTetherLatch({ actorId: 'p', targetId: body.id });
+  assert.deepEqual(resets, ['apex', 'chain', 'arc', 'swing', 'blade']);
+  assert.equal(particles.length, 0, 'FX-34: the heft spray disc is retired for every body, heavy or loose');
+  assert.equal(sprites.length, 0, 'FX-34: no seating-bite sprite for a heavy body any more');
+  assert.equal(hasShieldContact(body.id), false, 'FX-34: no shield, no bite');
+  assert.equal(host._lineShieldBiteAt, undefined, 'FX-34: no live bite, no sustain stamp');
+});
+
+test('FX-34 live latch: reduced motion keeps the one shield bite', () => {
+  const hull = { id: 'fx34-reduced', type: 'ship', alive: true, pos: { x: 150, z: 0 }, radius: 8, mass: 120, shield: 40 };
+  clearShieldContacts(hull.id);
+  const { host, sprites } = latchHost(world(hull), { reduced: true });
+  host._onTetherLatch({ actorId: 'p', targetId: hull.id });
+  assert.equal(sprites.length, 0, 'FX-34: reduced latch spawns no sprite either');
+  assert.equal(litSlots(hull.id).length, 1, 'FX-34: reduced motion halves the bite, never silences it');
+  clearShieldContacts(hull.id);
+});
+
+test('FX-34 live latch: a seated socket aims the bite at the attachment point, not the hull centre', () => {
+  const hull = { id: 'fx34-seated', type: 'ship', alive: true, pos: { x: 200, z: 0 }, radius: 8, mass: 120, shield: 40 };
+  clearShieldContacts(hull.id);
+  const { host } = latchHost(world(hull));
+  host._onTetherLatch({ actorId: 'p', targetId: hull.id, targetX: 200, targetZ: 50 });
+  const wire = readShieldContacts(hull.id, new Float32Array(16));
+  assert.equal(litSlots(hull.id).length, 1, 'FX-34: one seated bite');
+  assert.ok(wire[2] > 0 && Math.abs(wire[2]) > Math.abs(wire[0]),
+    'FX-34: the bite aims from the seated socket north of the hull centre (dominant +z, toward the socket)');
+  clearShieldContacts(hull.id);
+});
+
+test('FX-34 live latch: a generation-mismatched (recycled) target claims nothing — the captured-point flash is retired', () => {
+  const replacement = rock('fx34-anchor', 100, {}, { occupantGeneration: 4, shield: 100 });
   const entities = world(replacement);
   entities.get('p').occupantGeneration = 1;
-  const { host, particles, sprites } = latchHost(entities);
+  clearShieldContacts(replacement.id);
+  const { host, resets, particles, sprites } = latchHost(entities);
   host._onTetherLatch({
-    actorId: 'p', ownerGeneration: 1, targetId: 'anchor', targetGeneration: 3,
+    actorId: 'p', ownerGeneration: 1, targetId: 'fx34-anchor', targetGeneration: 3,
     sourceX: 8, sourceZ: 2, targetX: 42, targetZ: 9,
   });
-  assert.deepEqual(sprites.map(({ kind, x, z }) => [kind, x, z]), [['flash', 42, 9]]);
+  assert.deepEqual(resets, [], 'FX-34: a stale-generation latch does not even reset');
+  assert.equal(sprites.length, 0, 'FX-34: no flash at the captured point for a recycled id any more');
   assert.equal(particles.length, 0);
+  assert.equal(hasShieldContact(replacement.id), false);
   assert.equal(host._lineShieldBiteAt, undefined);
-});
-
-test('live latch: an ice sliver glitters loose, a heavy ice slab throws slow chunks and seats with one bite, never a ring (no rings around things, owner 2026-11-23)', () => {
-  const sliver = rock('ice-s', 20, { substance: 'ice' });
-  const s = latchHost(world(sliver));
-  s.host._onTetherLatch({ actorId: 'p', targetId: sliver.id });
-  const sDisc = anchorDisc(s.particles, sliver);
-  assert.ok(sDisc.length > 14, `a loose body throws more than the authored 14: ${sDisc.length}`);
-  assert.ok(sDisc.every((q) => q.c0 === LATCH_HEFT_SPRAY.ice.c0 && q.c1 === LATCH_HEFT_SPRAY.ice.c1), 'ice glitter palette');
-  assert.equal(s.sprites.filter((q) => q.kind === 'ring').length, 0, 'no ring for a loose body');
-
-  const slab = rock('ice-h', 2000, { substance: 'ice' });
-  const h = latchHost(world(slab));
-  h.host._onTetherLatch({ actorId: 'p', targetId: slab.id });
-  const hDisc = anchorDisc(h.particles, slab);
-  assert.ok(hDisc.length < sDisc.length, 'the slab throws fewer');
-  const avg = (rows, k) => rows.reduce((a, q) => a + q[k], 0) / rows.length;
-  assert.ok(avg(hDisc, 'speed') < avg(sDisc, 'speed'), 'and slower');
-  assert.ok(hDisc[0].size0 > sDisc[0].size0, 'and bigger');
-  assert.equal(h.sprites.filter((q) => q.kind === 'ring').length, 0,
-    'no ring around the caught body (no rings around things, owner 2026-11-23)');
-  // The load still seats: one contact bite across the hitch, in the substance's seating colour,
-  // sized off the caught body's own radius.
-  const bites = h.sprites.filter((q) => q.kind === 'flash' && q.col === LATCH_HEFT_SPRAY.ice.ring);
-  assert.equal(bites.length, 1, 'the load seats one contact bite');
-  assert.equal(bites[0].x, slab.pos.x);
-  assert.ok(Math.abs(bites[0].size0 - slab.radius * 2 * 0.7) < 1e-9, 'the bite is sized off the body');
-  assert.equal(s.sprites.filter((q) => q.kind === 'flash' && q.col === LATCH_HEFT_SPRAY.ice.ring).length, 0,
-    'a loose body seats nothing');
-  // The connection read is untouched: both ends still flash the Line's cyan.
-  assert.equal(h.sprites.filter((q) => q.kind === 'flash' && q.col === '#a6f0ff').length, 2);
-});
-
-test('live latch: grit and metal read apart; a shield taking the bite keeps today\'s disc', () => {
-  const grit = rock('g', 150, { substance: 'silicate' });
-  const g = latchHost(world(grit));
-  g.host._onTetherLatch({ actorId: 'p', targetId: grit.id });
-  assert.ok(anchorDisc(g.particles, grit).every((q) => q.c0 === LATCH_HEFT_SPRAY.rock.c0));
-
-  const hull = { id: 'h', type: 'ship', alive: true, pos: { x: 150, z: 0 }, radius: 8, mass: 120 };
-  const m = latchHost(world(hull));
-  m.host._onTetherLatch({ actorId: 'p', targetId: hull.id });
-  assert.ok(anchorDisc(m.particles, hull).every((q) => q.c0 === LATCH_HEFT_SPRAY.metal.c0), 'a hull sheds hot sparks');
-
-  const shielded = { ...hull, id: 'sh', shield: 40 };
-  const sh = latchHost(world(shielded));
-  sh.host._onTetherLatch({ actorId: 'p', targetId: shielded.id });
-  const disc = anchorDisc(sh.particles, shielded);
-  assert.equal(disc.length, 14, 'the authored disc count');
-  assert.ok(disc.every((q) => q.c0 === LATCH_DISC_C0), 'the shell\'s bite keeps the white disc');
-  assert.equal(sh.sprites.filter((q) => q.kind === 'ring').length, 0);
-});
-
-test('live latch: a body with no surface and no mass reads exactly as before', () => {
-  const pod = { id: 'pod', type: 'pickup', alive: true, pos: { x: 120, z: 0 }, radius: 3 };
-  const h = latchHost(world(pod));
-  h.host._onTetherLatch({ actorId: 'p', targetId: pod.id });
-  const disc = anchorDisc(h.particles, pod);
-  assert.equal(disc.length, 14);
-  assert.ok(disc.every((q) => q.c0 === LATCH_DISC_C0 && q.c1 === '#39d0ff' && q.size0 === 1.35 && q.drag === 2.8));
-  assert.equal(h.sprites.filter((q) => q.kind === 'ring').length, 0);
-});
-
-test('live latch: reduced motion keeps the seating bite and the spray, softer (no rings around things, owner 2026-11-23)', () => {
-  const slab = rock('r', 2000, { substance: 'silicate' });
-  const full = latchHost(world(slab));
-  full.host._onTetherLatch({ actorId: 'p', targetId: slab.id });
-  const calm = latchHost(world(slab), { reduced: true });
-  calm.host._onTetherLatch({ actorId: 'p', targetId: slab.id });
-  assert.equal([...full.sprites, ...calm.sprites].filter((q) => q.kind === 'ring').length, 0,
-    'no rings around things, owner 2026-11-23');
-  const biteFull = full.sprites.find((q) => q.kind === 'flash' && q.col === LATCH_HEFT_SPRAY.rock.ring);
-  const biteCalm = calm.sprites.find((q) => q.kind === 'flash' && q.col === LATCH_HEFT_SPRAY.rock.ring);
-  assert.ok(biteFull && biteCalm && biteCalm.op0 < biteFull.op0, 'reduced motion seats the load softer, never silent');
-  assert.ok(anchorDisc(calm.particles, slab).length >= 6, 'the spray is stretched, not silenced');
 });

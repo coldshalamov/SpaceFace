@@ -404,6 +404,7 @@ import { pinEngineDrive } from './vfx/kit/powerPinBomb.js';
 import { ShipMarkers } from './vfx/kit/shipMarkers.js';
 import { powerHeld, powerPreviewPlan } from '../data/powerPreview.js';
 import {
+  CHAIN_READOUT_WINDOW_S,
   createMasslineChainReadout,
   createMasslineChainReadoutGeometry,
   resetMasslineChainReadout,
@@ -977,9 +978,7 @@ const TETHER_RELEASE_FADE_RATE = 3.5;   // /s — clean release fades out quickl
 const TETHER_SNAP_FADE_RATE = 2.6;      // /s — a break holds long enough to show its recoil
 const TETHER_SNAP_WHIP_S = 0.30;        // seconds of violent recoil after a break
 const TETHER_LOAD_SHIVER_WU = 0.52;     // peak lateral shiver at full presentation load (~10 px)
-// Latch kinetic wave: seconds for the bright hitch band to run the chord from the anchor back to
-// the ship. Slightly quicker than the 0.55 s settle whip so the two reads separate — the wave is
-// the hook's energy arriving home; the whip is the rope physically settling onto its bite.
+// Travel time per leg of the latch pulse, measured on the displayed cable.
 const TETHER_LATCH_WAVE_S = 0.42;
 // Where the load ramp switches from "working" to "fighting". tether.load is a phase-floored
 // presentation signal (tetherGameplay LOAD_BASE_BY_PHASE): slack 0 / capture 0.35 / loaded 0.55 /
@@ -8359,11 +8358,28 @@ export const vfx = {
     return true;
   },
 
+  // Receipts can arrive between scheduled wake updates. Only the first contact
+  // of the still-owned release may append a node, even within one dispatch.
+  _liveChainContact(record, generation) {
+    const wake = this._apexFlare;
+    if (!wake?.active || wake.chain !== record || record.phase !== 'flying'
+      || record.nodeCount !== 1 || wake.targetId !== record.thrownId
+      || this._t - record.lastEventS > CHAIN_READOUT_WINDOW_S
+      || wake.releaseState !== this.state || this._t < wake.slot.born) return false;
+    const body = this._ent(record.thrownId);
+    return !!body && body === wake.body && body.id === wake.targetId && body.alive !== false
+      && body.occupantGeneration === wake.generation
+      && (generation == null || generation === wake.generation)
+      && Number.isFinite(body.pos?.x) && Number.isFinite(body.pos?.z)
+      && (!wake.carry || (body.carry === wake.carry && this.state.tick < wake.carry.expiresTick));
+  },
+
   _onChainContactPayload(p, victimIdField) {
     const chain = this._masslineChainReadout;
     const record = chain && chain.record;
     if (!record || !record.active || record.phase === 'resolved' || !p) return false;
-    if (record.thrownId == null || p.targetId !== record.thrownId) return false;
+    if (record.thrownId == null || p.targetId !== record.thrownId
+      || !this._liveChainContact(record, p.targetGeneration)) return false;
     const pos = p.pos;
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return false;
     // The accepted contact point anchors the node; the record's incoming approach
@@ -8400,6 +8416,7 @@ export const vfx = {
     if (p.aId === record.thrownId) victimId = p.bId;
     else if (p.bId === record.thrownId) victimId = p.aId;
     else return false;
+    if (!this._liveChainContact(record, p.aId === record.thrownId ? p.aGeneration : p.bGeneration)) return false;
     const n = p.normal;
     return masslineChainNoteContact(record, {
       victimId,
@@ -10037,11 +10054,9 @@ export const vfx = {
       // PIC-13: stored swing energy lights the rope, so a loaded whip reads before it snaps.
       glow: whipGlow,
       whip: visualWhip,
-      // uLatchWave: the one-shot bright band running anchor→ship on latch. The shader keys the
-      // band position off this value (0 = at the hitch, 1 = spent); with reduced motion/flash the
-      // wave is simply already spent rather than frozen mid-chord.
+      // Halfway is the loaded hitch. Reduced transients stay at the spent endpoint.
       latchWave: transientScale > 0.01
-        ? Math.min(1, cable.latchAge / TETHER_LATCH_WAVE_S)
+        ? Math.min(1, cable.latchAge / (2 * TETHER_LATCH_WAVE_S))
         : 1,
       // The shared shader adds orange on overload and white on reel. Keep reel
       // legible through pulse speed and light, with no competing colour ramp.

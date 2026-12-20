@@ -1023,7 +1023,7 @@ export function resolveMasslineCableProfile(input = {}, out = {}) {
 
   // Let the 2.5 px floor set the width at chase distance, even under load. At
   // close range preserve a little tightening and recoil. Keep the glow tucked in.
-  const coreHalfWidth = (taut ? 0.12 : 0.14) + load * 0.03 + whip * 0.015;
+  const coreHalfWidth = (taut ? 0.14 : 0.15) - load * 0.035 + whip * 0.01;
   const sheathHalfWidth = coreHalfWidth * 1.25;
 
   // Load ferrules. Length is deliberately keyed off the CHORD against a fixed reference, never off
@@ -1036,7 +1036,7 @@ export function resolveMasslineCableProfile(input = {}, out = {}) {
   const collarPitch = chord / (collarCount + 1);
   const collarHalfLength = Math.min(
     Math.min(1.9, Math.max(0.5, chord / CABLE_COLLAR_LENGTH_REFERENCE)) * (1 + load * 0.55),
-    Math.max(0.05, collarPitch * 0.35),
+    Math.max(0.05, collarPitch * (0.21 + load * 0.14)),
   );
   // The cut itself is the load read. Slack: a rounded swell barely proud of the rope. Taut: the
   // lips undercut hard and the crown stands off, so the ferrule becomes a machined ring with a

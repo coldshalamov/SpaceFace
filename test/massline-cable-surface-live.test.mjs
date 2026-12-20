@@ -1,3 +1,8 @@
+import { impulseCharges } from '../src/systems/impulseCharges.js';
+import { physics } from '../src/core/physics.js';
+import { combat } from '../src/systems/combat.js';
+import { collisionConsequences } from '../src/systems/collisionConsequences.js';
+import { clearShieldContacts, shieldStrikeRecord } from '../src/render/weapons/shieldContacts.js';
 import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -20,7 +25,7 @@ import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 
 const dt = 1 / 60;
 
-function latch() {
+function latch(before = null) {
   const state = createGameState(47);
   const ship = { id: 1, occupantGeneration: 1, type: 'ship', alive: true, radius: 14,
     pos: { x: 0, z: 0 }, rot: 0, vel: { x: 0, z: 0 }, mass: 28, flags: {}, data: { defId: 'ship_wasp' } };
@@ -44,11 +49,12 @@ function latch() {
   const registry = { get: name => name === 'actions' || name === 'combat' ? { kernel: { attachments, catalog } } : null };
   const system = Object.create(tetherGameplay);
   system.init({ state, bus, helpers, registry });
+  before?.({ state, ship, rock, bus, helpers });
   system.update(dt, state);
   state.input.actions.tetherFire = false;
   system.update(dt, state);
   assert.equal(state.player.tether.targetId, rock.id);
-  return { state, ship, rock, bus, helpers };
+  return { state, ship, rock, bus, helpers, attachments, system };
 }
 
 function reload(state, rock) {
@@ -175,3 +181,166 @@ test('six seconds of a latched swing stay bolted to the displayed tow fitting an
   assert.ok(!fx._tetherCable.wasActive && fx._tetherCable.fade < 1);
   assert.ok(drawnEnd(mesh, false, origin).distanceTo(beforeCut) <= 2, 'release stays at the stern');
 });
+
+
+function flight(t, settings = {}) {
+  const fx = Object.create(vfx), events = [];
+  const h = latch(({ state, bus, helpers }) => {
+    // Complete the fixture's joint port so the real attachment service can cut.
+    helpers.combatPhysics.cutAttachment = input => input.attachmentId === input.physicsHandle.id;
+    state.simTime = 1;
+    state.tick = 60;
+    state.settings = { video: {}, accessibility: {}, ...settings };
+    state.render = { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(50, 1, .1, 5000) };
+    for (const name of ['attached', 'latched', 'broken', 'released', 'releaseRated', 'latchDenied']) {
+      bus.on('tether:' + name, () => events.push(name));
+    }
+    fx.init({ state, bus, helpers });
+    t.after(() => fx.destroy());
+  });
+  const { state, system, rock, ship } = h;
+  function step(cut = false) {
+    state.tick++;
+    state.simTime += dt;
+    state.input.actions.tetherCut = cut;
+    system.update(dt, state);
+    state.input.actions.tetherCut = false;
+    fx._updateTetherCable(dt);
+  }
+  function swing() {
+    const radius = state.player.tether.restLength + 24;
+    for (let i = 1; i <= 32; i++) {
+      const a = i * dt;
+      rock.pos.x = ship.pos.x + radius * Math.cos(a);
+      rock.pos.z = ship.pos.z + radius * Math.sin(a);
+      rock.vel.x = -radius * Math.sin(a);
+      rock.vel.z = radius * Math.cos(a);
+      rock.rot += dt;
+      step();
+    }
+    assert.equal(state.player.tether.phase, 'loaded');
+  }
+  return { ...h, fx, events, step, swing };
+}
+
+test('a loaded cut hands the stuck charge and one wake to the first shield contact', t => {
+  const { state, bus, fx, events, ship, rock, swing, step } = flight(t, { video: { particleQuality: 'low' } });
+  const bomb = { id: 9, type: 'charge', alive: true, radius: 1, rot: 0,
+    pos: { x: rock.pos.x + rock.radius, z: rock.pos.z }, vel: { x: 0, z: 0 },
+    data: { ownerId: ship.id, chargeId: 'charge_standard', spawnedAt: 0 } };
+  state.entities.set(bomb.id, bomb);
+  state.entityList.push(bomb);
+  buildStepSpatialQuery(state);
+  const charges = Object.assign(Object.create(impulseCharges), { state, bus, _stickScratch: [] });
+  charges._tryStick(bomb, bomb.data, state);
+  swing();
+  charges._tickCharges(dt, state);
+  const cable = fx._tetherCable, origin = { x: 0, z: 0 };
+  const ends = [false, true].map(last => drawnEnd(cable.mesh, last, origin));
+  step(true);
+  const wake = fx._apexFlare, chain = fx._masslineChainReadout.record;
+  assert.deepEqual(events, ['attached', 'latched', 'broken', 'released', 'releaseRated']);
+  assert.equal(wake.ending, 'loaded');
+  assert.ok(!cable.mesh.visible && wake.active && wake.chain === chain);
+  for (const [i, end] of ends.entries()) {
+    assert.ok(Math.hypot(wake.ends[i].x - end.x, wake.ends[i].z - end.z) < .001);
+  }
+  assert.equal(bomb.data.hostId, rock.id);
+  assert.ok(bomb.data.armed);
+  fx._t += .08;
+  fx._updateApexFlare(.08);
+  assert.equal(wake.axis, Math.atan2(rock.vel.z, rock.vel.x));
+  assert.equal(chain.nodeCount, 1);
+  const victim = { ...ship, id: 21, team: 1, occupantGeneration: 7,
+    vel: { x: 0, z: 0 }, data: { combatProfileId: 'combat_profile_standard_ship' },
+    hull: 100, hullMax: 100, shield: 10000, shieldMax: 10000, flags: {} };
+  const normal = { x: Math.cos(wake.axis), z: Math.sin(wake.axis) };
+  const pos = { x: rock.pos.x + normal.x * rock.radius, z: rock.pos.z + normal.z * rock.radius };
+  victim.pos = { x: pos.x + normal.x * victim.radius, z: pos.z + normal.z * victim.radius };
+  state.entities.set(victim.id, victim);
+  state.entityList.push(victim);
+  clearShieldContacts(victim.id);
+  const combatSystem = Object.create(combat), consequences = Object.create(collisionConsequences);
+  combatSystem.init({ state, bus, helpers: {}, registry: { get: () => null } });
+  consequences.init({ state, bus, helpers: {}, registry: { get: id => id === 'combat' ? combatSystem : null } });
+  t.after(() => { consequences.destroy?.(); combatSystem.destroy?.(); clearShieldContacts(victim.id); });
+  const solver = Object.assign(Object.create(physics), { bus, _sg02ImpactOptionsScratch: {}, _pairMaterialScratch: {} });
+  solver._emitOneSg02Impact(state, { aId: rock.id, bId: victim.id, aGeneration: rock.occupantGeneration,
+    bGeneration: victim.occupantGeneration, causalActorId: rock.id, impulse: 5000,
+    preSolveClosingSpeed: Math.hypot(rock.vel.x, rock.vel.z), pos, normal }, consequences);
+  fx._updateApexFlare(dt);
+  assert.equal(shieldStrikeRecord(victim.id)?.cursor, 1);
+  assert.equal(chain.nodeCount, 2);
+  assert.ok(Math.hypot(chain.xs[1] - pos.x, chain.zs[1] - pos.z) < .001);
+  assert.ok(!wake.active && !wake.mesh.visible && chain.thrownId == null);
+});
+
+test('slack opens the hook, then an empty cast cannot manufacture another throw', t => {
+  const { state, fx, rock, step, events } = flight(t);
+  rock.pos.x = state.player.tether.restLength * .7;
+  step();
+  step(true);
+  assert.equal(fx._apexFlare.ending, 'detach');
+  assert.equal(fx._masslineChainReadout.record.active, false);
+  rock.pos.x = 100000;
+  buildStepSpatialQuery(state);
+  state.input.actions.tetherFire = true;
+  step();
+  assert.equal(events.at(-1), 'latchDenied');
+  assert.equal(events.filter(e => e === 'released').length, 1);
+  assert.ok(!fx._tetherCable.mesh.visible && fx._apexFlare.ending === 'detach');
+});
+
+test('an authority snap leaves six broken tips and no flying chain', t => {
+  const { state, fx, attachments, ship, swing } = flight(t);
+  swing();
+  attachments.cut(state.player.tether.attachmentId, ship.id, 'overload');
+  fx._t += .04;
+  fx._updateApexFlare(.04);
+  assert.equal(fx._apexFlare.ending, 'snap');
+  assert.equal(fx._apexFlare.mesh.count, 6);
+  assert.ok(!fx._tetherCable.mesh.visible && !fx._masslineChainReadout.record.active);
+});
+
+for (const mode of ['recapture', 'reuse', 'delete', 'restart', 'expiry']) {
+  test('a loaded wake loses ownership on ' + mode, t => {
+    const { state, fx, bus, rock, ship, attachments, swing, step } = flight(t);
+    swing();
+    step(true);
+    assert.ok(fx._apexFlare.active && fx._masslineChainReadout.record.active);
+    if (mode === 'expiry') {
+      state.tick = rock.carry.expiresTick;
+      fx._t += 4;
+    }
+    if (mode === 'reuse') rock.occupantGeneration++;
+    if (mode === 'delete') state.entities.delete(rock.id);
+    if (mode === 'restart') bus.emit('game:newGame', {});
+    if (mode === 'recapture') {
+      assert.ok(attachments.create({ defId: 'tether_standard', ownerId: ship.id, targetId: rock.id }).ok);
+    }
+    fx._updateApexFlare(dt);
+    assert.ok(!fx._apexFlare.active && !fx._masslineChainReadout.record.active);
+  });
+}
+
+for (const [name, settings, motion, flash] of [
+  ['motion', { video: { motionReduce: true } }, 0, 1],
+  ['flash', { accessibility: { flashReduce: true } }, 1, .56],
+]) {
+  test('a loaded release retains the bite and strain shape with reduced ' + name, t => {
+    const { fx, state, rock, step, swing } = flight(t, settings);
+    const cable = fx._tetherCable;
+    rock.pos.x = state.player.tether.restLength * .6;
+    step();
+    const slack = cable.profile.collarCrownFraction;
+    assert.ok(Math.abs(cable.curveFrame.slackBow) > 1);
+    swing();
+    assert.ok(cable.anchorCore.visible && cable.profile.collarCrownFraction > slack);
+    step(true);
+    fx._t += .06;
+    fx._updateApexFlare(.06);
+    const wake = fx._apexFlare, u = wake.batch.material.uniforms;
+    assert.ok(wake.mesh.count > 0 && wake.mesh.count <= wake.batch.capacity);
+    assert.deepEqual([wake.ending, u.uMotion.value, u.uFlash.value], ['loaded', motion, flash]);
+  });
+}

@@ -437,11 +437,17 @@ test('release, machinery, undock, jettison and planet cues keep a shape', () => 
   const tetherEvents = readFileSync(new URL('../src/render/vfx/tetherCableEventMethods.js', import.meta.url), 'utf8');
   const releaseAt = tetherEvents.indexOf('_onTetherRelease(p) {');
   const releaseBody = tetherEvents.slice(releaseAt, tetherEvents.indexOf('_onTetherReleaseRated(p) {', releaseAt));
-  assert.match(releaseBody, /releaseCutMark\(/);
-  // c11f89f8e restored the release's paired endpoint flashes: exactly two anisotropic SPR_FLASH
-  // spawns rolled along the line (structure at the severed ends, never a radial blast card). The
-  // drawn cut mark above stays non-sprite.
-  assert.equal((releaseBody.match(/SPR_FLASH/g) || []).length, 2);
+  // FX-34 ownership pin, replacing the retired releaseCutMark + paired-SPR_FLASH pin: c11f89f8e's
+  // two endpoint flashes and the cut mark in _onTetherRelease protected a sprite-burst release
+  // picture. FX-34 retires both; the release now routes through partLine with the detach/loaded
+  // ending, and the drawn cut-mark unit above (releaseCutMark/CauseMarkLayer) is no longer fed
+  // by the release handler.
+  assert.match(releaseBody, /partLine\(this, cable, target, loaded \? 'loaded' : 'detach'\)/,
+    'FX-34: release routes through partLine with the detach/loaded ending');
+  assert.doesNotMatch(releaseBody, /releaseCutMark\(/,
+    'FX-34: the release handler no longer stamps a cut mark');
+  assert.equal((releaseBody.match(/SPR_FLASH/g) || []).length, 0,
+    'FX-34: no paired SPR_FLASH burst remains in the release handler');
   assert.equal(machineryPicture({ kind: 'sensor_sweep' }, false, false).advance, true);
   assert.equal(machineryPicture({ powered: false }, false, false).advance, false);
   assert.equal(machineryPicture({ powered: false }, false, false).vanish, false);

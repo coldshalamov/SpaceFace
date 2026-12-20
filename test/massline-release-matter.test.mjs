@@ -105,3 +105,33 @@ test('native rated receipt attaches apex matter to the thrown body, consumes its
     assert.equal(o._apexFlare.mesh.count,6);o._resetApexFlare();assert.equal(o._apexFlare.mesh.visible,false);
   }finally{o._apexFlare.dispose();}
 });
+
+
+test('a pooled rock cannot pass the departing wake to its next occupant', () => {
+  const rock = { ...body(), occupantGeneration: 3 };
+  const matter = new MasslineReleaseMatter(new THREE.Scene());
+  try {
+    matter.release(rock, 1, .7);
+    matter.updateRelease(1.15, rock);
+    rock.occupantGeneration++;
+    matter.updateRelease(1.16, rock);
+    assert.ok(!matter.active && !matter.mesh.visible && !matter.mesh.count);
+  } finally { matter.dispose(); }
+});
+
+test('flash reduction leaves the velocity wake moving and motion reduction leaves its direction', () => {
+  const rock = body(), matter = new MasslineReleaseMatter(new THREE.Scene());
+  try {
+    matter.release(rock, 1, .7);
+    const u = matter.batch.material.uniforms;
+    matter.updateRelease(1.15, rock, false, true);
+    assert.deepEqual([u.uMotion.value, u.uFlash.value], [1, .56]);
+    const slow = matter.batch.attributes[1].getZ(0);
+    rock.vel.x *= 2;
+    rock.vel.z *= 2;
+    matter.updateRelease(1.16, rock, true, false);
+    assert.ok(matter.batch.attributes[1].getZ(0) > slow);
+    assert.deepEqual([u.uMotion.value, u.uFlash.value], [0, 1]);
+    assert.equal(matter.axis, Math.atan2(rock.vel.z, rock.vel.x));
+  } finally { matter.dispose(); }
+});

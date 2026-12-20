@@ -74,9 +74,11 @@ export function resolveLatchShieldBite(target, sourceX, sourceZ, out = {}, stren
   out.dirX = 0;
   out.dirZ = 0;
   out.strength = 0;
-  if (!targetShieldUp(target)) return out;
+  if (!targetShieldUp(target) || !target.pos) return out;
   const dir = shieldBiteDir(sourceX, sourceZ, target.pos.x, target.pos.z, out);
   if (!dir) return out;
+  out.dirX = dir.x;
+  out.dirZ = dir.z;
   out.live = true;
   out.strength = Math.max(0, strength);
   return out;
