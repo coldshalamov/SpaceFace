@@ -9,6 +9,7 @@ import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { hullEnvelopeWu, resolveCollisionProxyManifest, proxyOuterRadiusWu } from '../data/collisionProxyManifests.js';
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { successfulPickupAmount } from '../core/pickupAcceptance.js';
+import { worldRecordCandidates, entityIndexLaneVersion } from './livingWorldViews.js';
 const C = CHARON_SUPPLY,
   CLAIM = 'charon_colony_supply';
 const whole = x => Number.isSafeInteger(x) && x >= 0;
@@ -73,6 +74,50 @@ function approachCharonSupply(o) {
       playerId: p.id, playerGeneration: p.occupantGeneration, simTime: now,
       centerX: approachCenter.x, centerZ: approachCenter.z } });
 }
+// Uniqueness of a worldRecordId carrier, preserving the entityList+map-member
+// filter exactly. worldRecordCandidates returns its scratch only on the
+// index-proven path (count===1, source list current, sole holder alive and a
+// map member); every other answer — index unready, stale counts, duplicate or
+// dead holders — falls back to the original filter unchanged.
+const wrScratch = [];
+function worldRecordHolders(s, id) {
+  const candidates = worldRecordCandidates(s, id, wrScratch);
+  if (candidates === wrScratch && wrScratch.length === 1) return wrScratch;
+  return s.entityList.filter(e => s.entities.get(e.id) === e && e.data?.worldRecordId === id);
+}
+// Pod-id candidates for row()/pod(): one entityList walk per membership epoch
+// instead of one per loose pod per tick. Keyed on the payload/pickup/shipLike
+// lane versions plus list identity/length and map size, so any append, remove,
+// swap, or list replacement rebuilds; stamp() bumps podStampEpoch because it
+// can re-id a live child in place. Cached rows are rechecked live at every use
+// (map membership, alive, pod id, commodity, amount), and an unready index
+// keeps the exact original filters.
+const POD_LANES = ['payloads', 'pickups', 'shipLike'];
+const podMemos = new WeakMap();
+let podStampEpoch = 0;
+function podMemo(s) {
+  const lane = entityIndexLaneVersion(s, POD_LANES);
+  if (lane < 0 || !Array.isArray(s.entityList)) return null;
+  const memo = podMemos.get(s);
+  if (memo && memo.list === s.entityList && memo.length === s.entityList.length
+    && memo.entitiesSize === s.entities?.size && memo.lane === lane && memo.stamp === podStampEpoch)
+    return memo;
+  const byId = new Map();
+  for (const e of s.entityList) {
+    const id = e?.data?.charonSupplyPod?.id;
+    if (typeof id !== 'string') continue;
+    const rows = byId.get(id);
+    if (rows) rows.push(e); else byId.set(id, [e]);
+  }
+  const built = { list: s.entityList, length: s.entityList.length, entitiesSize: s.entities?.size, lane, stamp: podStampEpoch, byId };
+  podMemos.set(s, built);
+  return built;
+}
+function podCandidates(s, id, keep) {
+  const memo = podMemo(s);
+  if (!memo) return s.entityList.filter(keep);
+  return (memo.byId.get(id) || []).filter(keep);
+}
 const legacyCargo = e => e?.data?.carrying === true || e?.data?.cargo && Object.values(e.data.cargo).some(n => Number(n) > 0);
 const empty = m => m == null || m.totalQty === 0 && Array.isArray(m.lines) && m.lines.length === 0;
 function row(s, p) {
@@ -80,7 +125,7 @@ function row(s, p) {
     id = p?.data?.charonSupplyPod?.id,
     r = b?.pods?.find(r => r.id === id);
   if (!r || s.entities.get(p.id) !== p || !p.data.richLotSource?.charonLife) return null;
-  const candidates = s.entityList.filter(e => s.entities.get(e.id) === e && e.data?.charonSupplyPod?.id === id && (e.alive || e === p));
+  const candidates = podCandidates(s, id, e => s.entities.get(e.id) === e && e.data?.charonSupplyPod?.id === id && (e.alive || e === p));
   if (candidates.length !== 1) return null;
   let lives = leafLives.get(b);
   if (!lives) {
@@ -98,7 +143,7 @@ function row(s, p) {
   return r;
 }
 function pod(s, r) {
-  const found = s.entityList.filter(e => live(s, e) && e.data?.charonSupplyPod?.id === r.id && e.data.commodityId === C.commodityId && e.data.amount === r.loose);
+  const found = podCandidates(s, r.id, e => live(s, e) && e.data?.charonSupplyPod?.id === r.id && e.data.commodityId === C.commodityId && e.data.amount === r.loose);
   return found.length === 1 ? found[0] : null;
 }
 // Save has already restored canonical entities when this event runs. Bind exact
@@ -176,7 +221,7 @@ export function ownsFiniteCharonSupplyManifest(s, e, allowEmpty = false) {
     m = e?.data?.cargoManifest;
   if (!b || b.blocked || !e?.data) return false;
   const field = e.data.worldRecordId === b.haulerId && e.data.activityActorSlotId === C.hauler ? 'aboard' : e.data.worldRecordId === b.salvorId && e.data.activityActorSlotId === C.salvor ? 'delivered' : null;
-  if (!field || s.entities.get(e.id) !== e || s.entityList.filter(x => s.entities.get(x.id) === x && x.data?.worldRecordId === e.data.worldRecordId).length !== 1) return false;
+  if (!field || s.entities.get(e.id) !== e || worldRecordHolders(s, e.data.worldRecordId).length !== 1) return false;
   const proof = deathProof.get(e);
   if (proof && proof.book === b && e.hull <= 0 && proof.manifest === m && proof.signature === JSON.stringify(m)) return true;
   const n = quantity(b, field);
@@ -282,6 +327,7 @@ function stamp(p, id) {
     persistent: true
   };
   delete p.data.despawnAt;
+  podStampEpoch++;
 }
 export function materializeCharonSupply(o, priorCast = null) {
   const s = o.state;
@@ -645,7 +691,18 @@ export function stepCharonSupply(o, e, rec) {
     settleCharonSupply(o);
     return true;
   }
-  const target = b.pods.map(x => x.loose ? pod(s, x) : null).filter(p => p && !reserved(s, p)).sort((a, c) => Math.hypot(a.pos.x - h.pos.x, a.pos.z - h.pos.z) - Math.hypot(c.pos.x - h.pos.x, c.pos.z - h.pos.z))[0];
+  // Keep book order on a distance tie, without sorting and recomputing distances.
+  let target = null, nearest = Infinity;
+  for (const leaf of b.pods) {
+    if (!leaf.loose) continue;
+    const candidate = pod(s, leaf);
+    if (!candidate || reserved(s, candidate)) continue;
+    const distance = Math.hypot(candidate.pos.x - h.pos.x, candidate.pos.z - h.pos.z);
+    if (!target || distance < nearest) {
+      target = candidate;
+      nearest = distance;
+    }
+  }
   if (!target) {
     hold(h);
     return true;
@@ -730,7 +787,7 @@ export function charonSupplySpillReceipt(o, payload) {
   if (!b || !e || s.entities.get(e.id) !== e) return false;
   const m = e.data.cargoManifest;
   const identity = e.data.worldRecordId === b.haulerId && e.data.activityActorSlotId === C.hauler || e.data.worldRecordId === b.salvorId && e.data.activityActorSlotId === C.salvor;
-  if (!identity || s.entityList.filter(x => s.entities.get(x.id) === x && x.data?.worldRecordId === e.data.worldRecordId).length !== 1 || m?.finiteSource !== CLAIM || m.manifestId !== `${CLAIM}:${e.data.worldRecordId}` || m.lotId !== C.sourceId || m.freighterKey !== e.data.worldRecordId || !whole(m.totalQty) || (m.totalQty === 0 ? m.lines?.length !== 0 : m.lines?.length !== 1 || m.lines[0].commodityId !== C.commodityId || m.lines[0].qty !== m.totalQty)) return false;
+  if (!identity || worldRecordHolders(s, e.data.worldRecordId).length !== 1 || m?.finiteSource !== CLAIM || m.manifestId !== `${CLAIM}:${e.data.worldRecordId}` || m.lotId !== C.sourceId || m.freighterKey !== e.data.worldRecordId || !whole(m.totalQty) || (m.totalQty === 0 ? m.lines?.length !== 0 : m.lines?.length !== 1 || m.lines[0].commodityId !== C.commodityId || m.lines[0].qty !== m.totalQty)) return false;
   if (e.hull <= 0 && ownsFiniteCharonSupplyManifest(s, e)) deathProof.set(e, {
     book: b,
     manifest: m,
@@ -779,7 +836,7 @@ export function reconcileCharonSupply(o) {
     b = book(s);
   if (!b || b.blocked) { approachWindows.delete(o); return; }
   for (const [id, field] of [[b.haulerId, 'aboard'], [b.salvorId, 'delivered']]) {
-    const entities = s.entityList.filter(e => s.entities.get(e.id) === e && e.data?.worldRecordId === id),
+    const entities = worldRecordHolders(s, id),
       rec = s.world?.records?.byId?.[id];
     const bound = charonSupplyActorLife(b, field === 'aboard' ? C.hauler : C.salvor);
     const dead = entities.length === 1 && entities[0] === bound?.entity && entities[0].occupantGeneration === bound.life && entities[0].hull <= 0 || rec?.alive === false || ['destroyed', 'defeated'].includes(rec?.outcome);
