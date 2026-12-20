@@ -1,3 +1,4 @@
+import { openGzipReader } from './store/sfsCodec.js';
 import { validatePhysicsSavePayload } from './physicsSaveValidation.js';
 import { fnv1a } from './checksum.js';
 import { adventureSaveIssue } from './saveSlotIdentity.js';
@@ -142,16 +143,7 @@ async function gzipText(json) {
 
 async function gunzipText(payload) {
   const bytes = base64ToBytes(payload);
-  // Enqueue the owned bytes directly: a Blob would snapshot-copy them into
-  // blob storage first. `bytes` never escapes this call and is never mutated
-  // after enqueue, so the stream may consume it in place.
-  const stream = new ReadableStream({
-    start(controller) {
-      controller.enqueue(bytes);
-      controller.close();
-    },
-  }).pipeThrough(new DecompressionStream('gzip'));
-  const reader = stream.getReader();
+  const reader = openGzipReader(bytes);
   const decoder = new TextDecoder();
   const parts = [];
   let totalBytes = 0;

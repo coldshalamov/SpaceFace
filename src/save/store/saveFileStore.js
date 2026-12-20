@@ -337,9 +337,8 @@ function hostedBackend(indexedDB, locks) {
     },
     async read(folder, slot, recovery) {
       const row = await transaction('readonly', store => store.get(folder + '/' + slot));
-      const bytes = recovery ? row?.backup : row?.file;
-      // Hand the caller its own copy, never the stored row's buffer.
-      return bytes instanceof Uint8Array ? new Uint8Array(bytes) : bytes;
+      // IDBObjectStore.get already returns a private structured clone.
+      return recovery ? row?.backup : row?.file;
     },
     commit(folder, slot, file, compare) {
       return write(async () => {

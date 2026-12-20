@@ -86,39 +86,38 @@ export async function readSfsHeader(input) {
   return validateHeader(JSON.parse(decoder.decode(file.subarray(PREFIX, PREFIX + length))));
 }
 
+// Give the consumer a chance to reject oversized output between compressed
+// chunks. Subarrays share the input and pipeThrough propagates cancellation.
+export function openGzipReader(bytes) {
+  let offset = 0;
+  return new ReadableStream({
+    pull(controller) {
+      const end = Math.min(bytes.length, offset + 16 * 1024);
+      if (end > offset) controller.enqueue(bytes.subarray(offset, end));
+      offset = end;
+      if (offset === bytes.length) controller.close();
+    },
+  }).pipeThrough(new DecompressionStream('gzip')).getReader();
+}
+
 export async function decodeSfs(input) {
   const file = bytesOf(input);
   const header = await readSfsHeader(file);
   const prefix = new DataView(file.buffer, file.byteOffset, PREFIX);
   const gzip = file.subarray(PREFIX + prefix.getUint32(4), -DIGEST);
-  // Authenticated above; feed the caller's view straight to the inflater
-  // instead of Blob-copying the whole compressed segment first. The write runs
-  // beside the read loop: awaiting it alone could stall on backpressure before
-  // any output is drained. Its rejection is recorded, never unhandled, and the
-  // read loop's own error (or the overflow/truncation literals below) still wins.
-  const stream = new DecompressionStream('gzip');
-  const writer = stream.writable.getWriter();
-  const reader = stream.readable.getReader();
-  let writeError;
-  const written = (async () => { await writer.write(gzip); await writer.close(); })()
-    .catch(error => { writeError = error; });
+  const reader = openGzipReader(gzip);
   const payload = new Uint8Array(prefix.getUint32(12));
   let offset = 0;
-  try {
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      if (offset + value.length > payload.length) {
-        await reader.cancel();
-        throw new Error('SFS payload overflow');
-      }
-      payload.set(value, offset);
-      offset += value.length;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    if (offset + value.length > payload.length) {
+      await reader.cancel();
+      throw new Error('SFS payload overflow');
     }
-  } finally {
-    await written;
+    payload.set(value, offset);
+    offset += value.length;
   }
-  if (writeError) throw writeError;
   if (offset !== payload.length) throw new Error('Truncated SFS payload');
   return { header, payload };
 }
