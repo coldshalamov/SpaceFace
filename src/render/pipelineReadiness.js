@@ -556,6 +556,27 @@ export function holdOpeningPresentationUntilPaint(state, timeEffects) {
   return cancel;
 }
 
+// ---- LIFE-35B staged candidate session owner -------------------------------
+// Readiness preparation is NOT private: finalize's waits run on the live
+// session/render (see simLaneMain's finalize-boundary install note), and
+// bindRun.ready() checks `world.session.preparedForRun(...)` directly with
+// the production key {generation, arrival, contextEpoch}. Staging privacy
+// comes from buildLane's shadow state + staged projection, not from a
+// readiness contract — earlier key-capture helpers here had zero callers
+// and were deleted (35B review IMPORTANT-1). The one surface the publish
+// path actually uses is the session-owner stamp below.
+/**
+ * The session owner a staged candidate lane hands to bindRun's publish:
+ * installPrepared() stamps `_loadSession` on it at the frame-boundary
+ * commit, alongside the live render owner. It holds no session
+ * pre-commit in the production route (finalize prepares the live
+ * session); it exists so the publish stamp has a candidate-side owner
+ * whose previous value rollback can restore.
+ */
+export function createPrivateSessionOwner() {
+  return { _loadSession: null };
+}
+
 /** Both launch routes join one exact-picture preparation owned by this renderer/run/context. */
 export function waitForOpeningFirstPicture(state, options = {}) {
   const render = state?.render;

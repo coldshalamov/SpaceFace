@@ -605,7 +605,14 @@ import {
   recordOpeningCookStep,
   republishRequirementAfterContextReconstruction,
   OPENING_CENSUS_SLICE_MS,
+  createPrivateSessionOwner,
 } from './pipelineReadiness.js';
+// LIFE-35B: the staged candidate's session owner (pipelineReadiness) is
+// part of the renderer surface a staged lane is built against; re-export
+// it here so lane construction has one renderer-facing import.
+export {
+  createPrivateSessionOwner,
+};
 import { makeSwarmStockVisualSpec } from '../runtime/representativeCombatActors.js';
 import {
   bootLedger,

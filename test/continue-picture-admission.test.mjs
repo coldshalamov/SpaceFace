@@ -4,6 +4,10 @@ import { createContinueAdmissionGate } from '../src/runtime/laneSimulationServic
 import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
 import { COMBAT_DRAW_PACKET_SCHEMA, createCombatDrawPacketReader, createCombatDrawPacketWriter } from '../src/runtime/combatDrawPacket.js';
 import { createRequiredCombatOutcomeConsumer } from '../src/runtime/requiredCombatOutcomes.js';
+// LIFE-35B staged candidate session owner (pipelineReadiness) over the
+// REAL load session machinery — the publish stamp bindRun performs.
+import { createPrivateSessionOwner } from '../src/render/pipelineReadiness.js';
+import { createLoadSession, getLoadSession } from '../src/core/loadSession.js';
 
 function restoredState() {
   return {
@@ -129,4 +133,37 @@ test('staged restore draw is readable at the saved tick and grants no live outco
   assert.equal(packet.physicsCommit, 0);
   const outcomes = createRequiredCombatOutcomeConsumer({ dispatch: () => assert.fail('staging has no live outcome') });
   assert.equal(outcomes.cover(packet), false);
+});
+
+test('LIFE-35B: the candidate session owner carries the publish stamp and resolves its session', () => {
+  const owner = createPrivateSessionOwner();
+  assert.equal(owner._loadSession, null, 'owner starts empty (no pre-commit session)');
+  const liveState = { render: {} };
+  const session = createLoadSession({ generation: 9 });
+  session.installPrepared(owner, liveState);
+  assert.equal(owner._loadSession, session, 'publish stamp lands on the candidate owner');
+  assert.equal(getLoadSession(owner), session, 'owner resolves its stamped session');
+  assert.equal(liveState.render.loadSession, session, 'live render owner stamped alongside');
+});
+
+test('LIFE-35B: readiness keys are the production {generation, arrival, contextEpoch} triple', () => {
+  // The exact check bindRun.ready() performs (preparedForRun with the
+  // roster sector as arrival and state.contextRestoreSeq as contextEpoch).
+  const session = createLoadSession({ generation: 9 });
+  const key = { generation: 9, arrival: 'sector_b', contextEpoch: 2 };
+  const requirement = session.beginRequirement({ ...key, units: [{ id: 'sector' }] });
+  assert.equal(session.preparedForRun(key.generation, key.arrival, key.contextEpoch), false,
+    'unprepared until units complete');
+  requirement.freeze();
+  requirement.completeUnit('sector', key);
+  requirement.markAttached(key);
+  requirement.noteGpuReceipt(key);
+  assert.equal(session.preparedForRun(key.generation, key.arrival, key.contextEpoch), true,
+    'prepared under the production key');
+  assert.equal(session.preparedForRun(9, 'sector_other', 2), false,
+    'a different arrival key never reads prepared');
+  assert.equal(session.preparedForRun(10, 'sector_b', 2), false,
+    'a different generation key never reads prepared');
+  assert.equal(session.preparedForRun(9, 'sector_b', 3), false,
+    'a different context epoch never reads prepared');
 });

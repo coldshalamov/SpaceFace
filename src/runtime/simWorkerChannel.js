@@ -659,6 +659,14 @@ export class SimWorkerHost {
   #writeOwner = typeof SharedArrayBuffer === 'function'
     ? new BigInt64Array(new SharedArrayBuffer(BigInt64Array.BYTES_PER_ELEMENT)) : null;
   #pendingAttempt = null;
+  // LIFE-35B: the privately built candidate lane for the pending channel
+  // (buildLane against a shadow state + staged projection), and — once the
+  // press promotes it to current so the ordinary finalize fence
+  // (workerContinueTransition.take) can see it — the pointers it returns to
+  // on abort/rollback. Both clear at publish or candidate release. A live
+  // generation plus this candidate is still the two-incarnation bound.
+  #candidateLane = null;
+  #candidateReturn = null;
   // Presentation may already be running when the player retries a slow
   // startup. Its last requests still apply even if the lane never got ready.
   clockActive = false;
@@ -694,6 +702,18 @@ export class SimWorkerHost {
     const pending = this.#pendingAttempt;
     if (!pending) return;
     this.#pendingAttempt = null;
+    if (this.#candidateLane?.channel === pending.channel) {
+      // A promoted candidate returns the facade to the live generation
+      // before its lane closes, so the candidate cleanup resumes A.
+      const ret = this.#candidateReturn;
+      if (ret && ret.channel !== pending.channel && this.#channel === pending.channel) {
+        this.#channel = ret.channel;
+        this.#lane = ret.lane;
+      }
+      this.#candidateReturn = null;
+      try { this.#candidateLane.lane?.close?.(); } catch { /* retired lane has no authority */ }
+      this.#candidateLane = null;
+    }
     try { pending.channel.terminate(); } catch { /* release below owns recovery */ }
   }
 
@@ -724,12 +744,80 @@ export class SimWorkerHost {
     }
   }
 
+  // LIFE-35B production construction: stage the pending candidate channel
+  // and build its lane PRIVATELY (buildLane against a shadow state fed by the
+  // staged projection) so the live mirror, lease and frame callbacks stay on
+  // the current generation. channelOptions mints the channel exactly as
+  // stageCandidate does; laneOptions builds the lane. Returns the stored
+  // {channel, lane, renderer} candidate, or throws with nothing staged.
+  stageCandidateLane(channelOptions = {}, laneOptions = {}, build, kind = 'continue') {
+    const channel = this.stageCandidate(channelOptions, kind);
+    channel.projection ??= stageRunProjection();
+    channel.candidateStaged = true;
+    let lane;
+    try {
+      lane = build(laneOptions, channel, this);
+    } catch (error) {
+      channel.candidateStaged = false;
+      if (this.#pendingAttempt?.channel === channel) this.#releasePendingAttempt();
+      throw error;
+    }
+    const candidate = { channel, lane, renderer: lane?.candidateOwner ?? null };
+    this.#candidateLane = candidate;
+    return candidate;
+  }
+
+  // Make the staged candidate the host's current channel/lane WITHOUT
+  // installing its mirror, lease or generation: the ordinary press fence
+  // (main's reserve + workerContinueTransition.take) keys on host.current,
+  // and bindRun's candidate publish remains the frame-boundary install.
+  // The previous pointers are kept for abort/rollback. Returns false when
+  // there is no staged candidate or no live generation to return to.
+  promoteStagedCandidate() {
+    const pending = this.#pendingAttempt;
+    const candidate = this.#candidateLane;
+    if (!pending || !candidate || candidate.channel !== pending.channel
+        || !this.current || this.current === pending.channel) return false;
+    this.#candidateReturn = { channel: this.#channel, lane: this.#lane };
+    this.#channel = pending.channel;
+    this.#lane = candidate.lane;
+    return true;
+  }
+
+  // Abandon a staged (promoted or not) candidate: restore the live
+  // generation's pointers, close + terminate the candidate, and resume the
+  // frozen live lane through the candidate channel's cleanup. Mirrors the
+  // bindRun abort semantics for attempts that never bound.
+  abortStagedCandidate() {
+    const candidate = this.#candidateLane;
+    if (!candidate) return false;
+    const ret = this.#candidateReturn;
+    if (ret && this.#channel === candidate.channel) {
+      this.#channel = ret.channel;
+      this.#lane = ret.lane;
+    }
+    this.#candidateReturn = null;
+    this.#candidateLane = null;
+    try { candidate.lane?.close?.(); } catch { /* retired lane has no authority */ }
+    if (this.#pendingAttempt?.channel === candidate.channel) this.#releasePendingAttempt();
+    else { try { candidate.channel.terminate(); } catch { /* already gone */ } }
+    return true;
+  }
+
   #published = null;
   get publishedSession() { return this.#published; }
 
   // The facade changes reader and journal together with the channel.
   bindRun(guard, token, { channel = this.current, kind, source, state, bus,
     readWorld, candidate = null }) {
+    // LIFE-35B: the ordinary press (main's reserve) binds without a candidate
+    // argument, but the lane already promoted the privately built candidate
+    // to current at press time. Upgrade that bind to the candidate lane so
+    // publish installs it at the frame boundary instead of reusing A.
+    if (!candidate && kind === 'continue' && this.#candidateLane && this.#candidateReturn
+        && channel && channel === this.current && this.#candidateLane.channel === channel) {
+      candidate = { lane: this.#candidateLane.lane, renderer: this.#candidateLane.renderer };
+    }
     const pending = this.#pendingAttempt;
     if (!channel || (candidate && !this.#writeOwner) || (candidate ? pending?.channel !== channel : channel !== this.current)) return false;
     const { incarnation, attemptId } = channel;
@@ -743,8 +831,31 @@ export class SimWorkerHost {
     const bound = guard.bindAttempt(token, {
       current,
       abort: () => {
-        if (!candidate || this.#pendingAttempt !== pending) return;
-        this.#releasePendingAttempt();
+        if (!candidate) return;
+        // Promoted candidate: return the facade to the live generation
+        // first, so closing B resumes A through B's cleanup registration.
+        const ret = this.#candidateReturn;
+        if (ret && ret.channel !== channel && this.#channel === channel) {
+          this.#channel = ret.channel;
+          this.#lane = ret.lane;
+        }
+        if (this.#candidateLane?.channel === channel) {
+          this.#candidateReturn = null;
+          this.#candidateLane = null;
+        }
+        // Finalize-boundary mirror already installed: put A's mirror back
+        // from the lane's capture before B closes.
+        const earlyUndo = candidate.lane?.stagedInstallCapture?.();
+        if (earlyUndo) { try { projection.restore(state, earlyUndo); } catch { /* best effort */ } }
+        const earlyScalars = candidate.lane?.stagedScalarCapture?.();
+        if (earlyScalars) {
+          for (const { key, had, value } of earlyScalars) {
+            try { if (had) state[key] = value; else delete state[key]; } catch { /* best effort */ }
+          }
+        }
+        try { candidate.lane?.close?.(); } catch { /* retired lane has no authority */ }
+        if (this.#pendingAttempt === pending) this.#releasePendingAttempt();
+        else { try { channel.terminate(); } catch { /* already gone */ } }
       },
       ready: () => {
         const world = readWorld();
@@ -768,34 +879,113 @@ export class SimWorkerHost {
         admitted = world;
         return true;
       },
+      // LIFE-35B atomic publish (review IMPORTANT-1): everything that can
+      // throw while installing B runs inside a snapshot window. The commit
+      // point is the #published freeze: before it, any throw restores the
+      // pre-commit generation coherently — channel/lane pointers, pending
+      // slot, mirror slots (projection capture), admission generation,
+      // session pointers, scalar copies from lane activation, and the write
+      // lease — then closes + terminates the candidate (its cleanup resumes
+      // the frozen previous lane) and rethrows. The guard token is already
+      // burned by commit() at that point, so the attempt is dead and the
+      // player retries with a fresh press; session:started has not emitted.
+      // After the commit point the previous lane retires first and emits
+      // follow: a bus listener that throws there propagates with B fully
+      // installed (coherent), never half-installed.
       publish: () => {
-        const previous = this.#lane;
+        if (!candidate) {
+          this.#published = Object.freeze({ kind, attempt: attemptId, attemptId, incarnation,
+            generation, source: admitted.slot ?? source });
+          if (guard.isCurrent(token)) bus.emit('session:started', this.#published);
+          if (admitted.loaded && guard.isCurrent(token)) bus.emit('save:loaded', admitted.loaded);
+          return;
+        }
+        const ret = this.#candidateReturn?.channel !== channel ? this.#candidateReturn : null;
+        const prevChannel = ret?.channel ?? this.#channel;
+        const previous = ret?.lane ?? this.#lane;
+        const prevPending = this.#pendingAttempt;
+        const prevPublished = this.#published;
+        const prevLease = this.#writeOwner ? Atomics.load(this.#writeOwner, 0) : null;
+        const render = state.render;
+        const prevAdmissionGeneration = render?.admissionRunGeneration;
+        const prevRenderSessionHad = !!render && Object.hasOwn(render, 'loadSession');
+        const prevRenderSession = render?.loadSession;
+        const owner = candidate.renderer;
+        const prevOwnerSession = owner ? owner._loadSession : undefined;
+        const prevScalars = candidate.lane?.stagedScalarCapture?.()
+          ?? ['settings', 'tick', 'simTime'].map(key => ({
+            key, had: Object.hasOwn(state, key), value: state[key],
+          }));
+        // A lane that installed its mirror at the finalize boundary captured
+        // A before that install; reuse that capture. Otherwise snapshot now.
+        const undo = candidate.lane?.stagedInstallCapture?.() ?? projection.capture(state);
         let oldSession;
-        if (candidate) {
+        try {
+          // BLOCKING-1 (35B review): the profile-commit refusal is a designed
+          // throw INSIDE this window — with promotion live, escaping before
+          // it would wedge the press route on B with A frozen.
           if (channel.playerAttempt && !channel.commitPlayerAttempt()) throw new Error('Candidate profile was retired');
           this.#pendingAttempt = null;
           this.#channel = channel;
           this.#lane = candidate.lane;
           projection.install(state);
           channel.projection = null;
-          if (state.render) {
-            state.render.admissionRunGeneration = generation;
-            oldSession = admitted.session.installPrepared(candidate.renderer, state);
+          if (render) {
+            render.admissionRunGeneration = generation;
+            oldSession = admitted.session.installPrepared(owner, state);
           }
+          candidate.lane?.activateLiveState?.();
           if (this.#writeOwner) Atomics.store(this.#writeOwner, 0, BigInt(attemptId));
+          this.#published = Object.freeze({ kind, attempt: attemptId, attemptId, incarnation,
+            generation, source: admitted.slot ?? source });
+        } catch (error) {
+          this.#channel = prevChannel;
+          this.#lane = previous;
+          this.#published = prevPublished;
+          this.#pendingAttempt = prevPending;
+          if (this.#writeOwner && prevLease !== null) Atomics.store(this.#writeOwner, 0, prevLease);
+          try { projection.restore(state, undo); } catch { /* restore continues below */ }
+          for (const { key, had, value } of prevScalars) {
+            try { if (had) state[key] = value; else delete state[key]; } catch { /* best effort */ }
+          }
+          if (render) {
+            try { render.admissionRunGeneration = prevAdmissionGeneration; } catch { /* best effort */ }
+            try {
+              if (prevRenderSessionHad) {
+                Object.defineProperty(render, 'loadSession', {
+                  value: prevRenderSession, writable: true, configurable: true, enumerable: false,
+                });
+              } else delete render.loadSession;
+            } catch { /* best effort */ }
+          }
+          if (owner) {
+            try {
+              if (prevOwnerSession === undefined) delete owner._loadSession;
+              else owner._loadSession = prevOwnerSession;
+            } catch { /* best effort */ }
+          }
+          // The attempt is dead (the guard token is burned): close B, then
+          // release its slot — terminating B runs the cleanup that resumes
+          // the restored frozen previous lane.
+          this.#candidateReturn = null;
+          this.#candidateLane = null;
+          try { candidate.lane?.close?.(); } catch { /* retired lane has no authority */ }
+          if (this.#pendingAttempt?.channel === channel) this.#releasePendingAttempt();
+          else { try { channel.terminate(); } catch { /* already gone */ } }
+          throw error;
         }
-        this.#published = Object.freeze({ kind, attempt: attemptId, attemptId, incarnation,
-          generation, source: admitted.slot ?? source });
-        if (candidate) {
-          try { previous?.close(); } catch { /* retired lane has no authority */ }
-          oldSession?.abort('worker-replaced');
+        try { previous?.close(); } catch { /* retired lane has no authority */ }
+        if (oldSession && oldSession !== admitted.session) {
+          try { oldSession.abort('worker-replaced'); } catch { /* retired session hooks cannot fail a committed publish */ }
         }
+        this.#candidateReturn = null;
+        this.#candidateLane = null;
         if (guard.isCurrent(token)) bus.emit('session:started', this.#published);
         if (admitted.loaded && guard.isCurrent(token)) bus.emit('save:loaded', admitted.loaded);
       },
     });
     if (bound && candidate) {
-      const previous = this.#lane;
+      const previous = this.#candidateReturn?.lane ?? this.#lane;
       previous?.runner.freezeForCandidate();
       channel.cleanup.push(() => {
         if (this.#lane === previous) previous?.runner.resumeFromCandidate();
@@ -829,6 +1019,16 @@ export class SimWorkerHost {
       // Promotion consumes the pending slot: the candidate becomes the one
       // live channel and the slot is free for the next attempt.
       if (this.#pendingAttempt?.channel === this.#channel) this.#pendingAttempt = null;
+      // LIFE-35B: adopting a staged candidate AS the live lane (Retry after
+      // failure, no generation to protect) builds it as an ordinary live
+      // lane — staged routing would never install without a bindRun publish.
+      const adopted = this.#channel;
+      if (adopted?.candidateStaged) {
+        adopted.candidateStaged = false;
+        adopted.projection = null;
+        if (this.#candidateLane?.channel === adopted) this.#candidateLane = null;
+        this.#candidateReturn = null;
+      }
     }
     const channel = this.current;
     try {
@@ -859,6 +1059,15 @@ export class SimWorkerHost {
     this.#releasePendingAttempt();
     this.#lane?.close();
     this.#channel?.terminate();
+    // LIFE-35B: a promoted candidate returns to a live generation that
+    // dispose must also retire — it is no longer reachable via #channel.
+    const ret = this.#candidateReturn;
+    if (ret && ret.channel !== this.#channel) {
+      try { ret.lane?.close?.(); } catch { /* retired lane has no authority */ }
+      try { ret.channel?.terminate(); } catch { /* already gone */ }
+    }
+    this.#candidateReturn = null;
+    this.#candidateLane = null;
     this.#channel = null;
     this.#published = null;
   }

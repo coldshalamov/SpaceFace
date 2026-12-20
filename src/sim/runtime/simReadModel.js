@@ -287,6 +287,11 @@ function foldCountermeasureVitals(row, fields) {
 
 // One private mirror per candidate. Only the synchronous install touches
 // the page. Dotted leaf updates retain their main-owned siblings.
+// LIFE-35B: capture(state) snapshots exactly the slots install() writes so a
+// publish that throws — or an attempt aborted after the finalize-boundary
+// install — restores the previous generation's mirror coherently: whole roots
+// by pointer, leaf roots per leaf, entities/entityList by pointer. The
+// candidate's private model is never mutated by capture/restore.
 export function stageRunProjection() {
   const model = createReadModel();
   const touched = new Set();
@@ -295,6 +300,7 @@ export function stageRunProjection() {
   let installed = false;
   return {
     model,
+    get installed() { return installed; },
     stageDomains(updates) {
       if (installed) throw new Error('Run projection already installed');
       for (const update of updates) {
@@ -326,6 +332,67 @@ export function stageRunProjection() {
       state.entities = model.entities;
       for (const row of model.entities.values()) roster.push(row);
       state.entityList = roster;
+      return true;
+    },
+    // Snapshot the live slots install() is about to write. Call before install.
+    capture(state) {
+      const saved = [];
+      for (const [root, leaves] of roots) {
+        if (!leaves) {
+          saved.push({ root, whole: true, had: Object.hasOwn(state, root), value: state[root] });
+        } else {
+          const target = state[root];
+          // Union with the target's current keys (IMPORTANT-3): a leaf first
+          // touched by a live fold AFTER the finalize-boundary install must
+          // roll back too, not just the leaves staged before install.
+          const leafNames = new Set(leaves);
+          if (target != null && (typeof target === 'object' || typeof target === 'function')) {
+            for (const key of Object.keys(target)) leafNames.add(key);
+          }
+          saved.push({
+            root, whole: false,
+            had: Object.hasOwn(state, root),
+            hadTarget: target != null && (typeof target === 'object' || typeof target === 'function'),
+            leaves: [...leafNames].map(leaf => ({
+              leaf,
+              had: target != null && Object.hasOwn(Object(target), leaf),
+              value: target?.[leaf],
+            })),
+          });
+        }
+      }
+      return {
+        saved,
+        entities: state.entities, hadEntities: Object.hasOwn(state, 'entities'),
+        entityList: state.entityList, hadEntityList: Object.hasOwn(state, 'entityList'),
+      };
+    },
+    // Undo an install (or a partially completed one) back to the capture.
+    // Leaves the projection uninstalled so a kept candidate could re-install.
+    restore(state, snapshot) {
+      if (!snapshot) return false;
+      for (const entry of snapshot.saved) {
+        if (entry.whole) {
+          if (entry.had) state[entry.root] = entry.value;
+          else delete state[entry.root];
+        } else if (!entry.hadTarget) {
+          if (!entry.had) delete state[entry.root];
+        } else {
+          const target = state[entry.root];
+          if (target != null && (typeof target === 'object' || typeof target === 'function')) {
+            for (const { leaf, had, value } of entry.leaves) {
+              if (had) target[leaf] = value;
+              else delete target[leaf];
+            }
+          }
+        }
+      }
+      if (snapshot.hadEntities) state.entities = snapshot.entities;
+      else delete state.entities;
+      if (snapshot.hadEntityList) state.entityList = snapshot.entityList;
+      else delete state.entityList;
+      roster.length = 0;
+      installed = false;
       return true;
     },
   };

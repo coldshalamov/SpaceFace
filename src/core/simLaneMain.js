@@ -70,6 +70,7 @@ import { SimEventRingConsumer, EVENT_READ_INTERVAL } from './simEventRing.js';
 import { LEAN_DURABLE_KIND } from './simGameplayFactChannel.js';
 import { createLeanTransport } from './leanTransport.js';
 import { registerActivityPresentationMirror } from './worldActivityManager.js';
+import { createPrivateSessionOwner } from '../render/pipelineReadiness.js';
 import { applyAsteroidFieldPresentationDelta } from '../world/asteroidField.js';
 import {
   installSimCommandSink,
@@ -342,9 +343,27 @@ export function createSimLaneRuntime(options) {
 }
 
 function buildLane({
-  state, registry, bus, flags, onInputCommandSnapshot, channelFactory, helpers, census,
+  state: incomingState, registry, bus, flags, onInputCommandSnapshot, channelFactory, helpers, census,
   allocateRenderExpansion,
 }, channel, host) {
+  // LIFE-35B staged candidate lane: when the host built this lane privately
+  // for a pending candidate channel, every fold lands in the staged
+  // projection's private model and every scalar write lands on a shadow
+  // state in front of the live one — no live mirror publish, no storage
+  // writes (the candidate holds no write lease), and no pose-feed
+  // registration until activateLiveState() at install. Ordinary lanes keep
+  // the exact previous binding.
+  // Mutation-gap bound (35B review IMPORTANT-4) — surfaces that still touch
+  // shared state during staging, all pre-existing ordinary-route behavior:
+  // (1) shared-render continueAdmission/admission generation at press
+  // (written on state.render by the press/reserve seam);
+  // (2) pre-commit bus-event replay except save:loaded/game:started
+  // (restore lifecycle events must reach take(); other worker events replay
+  // to the main bus as on the ordinary route);
+  // (3) untagged in-place route when ready && !combatDrawEnabled (staging
+  // only engages under the reserve condition below).
+  const stagedProjection = channel.candidateStaged === true ? (channel.projection ?? null) : null;
+  let state = stagedProjection ? Object.create(incomingState) : incomingState;
   const resolved = flags || resolveSimLaneFlags();
   // The worker owns the simulation. A display clock is attached on flight,
   // while headless hosts can still request ordered explicit steps.
@@ -364,7 +383,7 @@ function buildLane({
     withPoseChannel: typeof channelFactory !== 'function',
   });
 
-  const readModel = createReadModel();
+  const readModel = stagedProjection ? stagedProjection.model : createReadModel();
   // This is a diagnostic-only profile selected before the first diff. The
   // same object is installed in this facade realm and sent on init so the
   // worker's differ cannot drift to a different path shape.
@@ -375,7 +394,9 @@ function buildLane({
   // state.entities becomes the mirrored Map (insertion-ordered = spawn order,
   // matching live entityList ordering); entityList keeps the same array object,
   // refilled from the map each reply so aliased references keep working.
-  const laneEntityList = state.entityList;
+  // Staged lanes reconcile into a private list until activation rebinds the
+  // installed roster array; the live entityList stays the previous lane's.
+  let laneEntityList = stagedProjection ? [] : state.entityList;
   const laneWeaponVfxProjectiles = [];
   let combatDrawEnabled = false;
   let combatFrameView = null;
@@ -427,7 +448,9 @@ function buildLane({
   }
   state.weaponVfxProjectiles = laneWeaponVfxProjectiles;
   state.entities = readModel.entities;
-  registerActivityPresentationMirror(state.entities);
+  // Staged: registering the private model now would also register via the
+  // shadow's read-through of the live map; activation registers it instead.
+  if (!stagedProjection) registerActivityPresentationMirror(state.entities);
   // Split reconcile (frame engineer, 2026-11-28): state.entityList refills strictly
   // on roster change (spawn/despawn bump rosterVersion) and stays a stable array
   // between roster edits; the VFX list rebuilds off readModel.weaponVfxVersion
@@ -545,6 +568,22 @@ function buildLane({
   }
   function applyDomainUpdates(updates, replyGeneration) {
     if (channel.closed || !Array.isArray(updates) || !updates.length) return;
+    // LIFE-35B staged candidate (IMPORTANT-2 closure for the staged route):
+    // fold into the PRIVATE projection only — no live mirror publish, no
+    // mirror-emits (mission:updated), no dock-release wake — until the
+    // finalize-boundary install. The stale-input fencing mirrors the live
+    // path in applyDomainUpdate.
+    if (stagedProjection && !stagedProjection.installed) {
+      const stageable = updates.filter(u => {
+        if (!Array.isArray(u?.segs) || u.segs.length === 0) return false;
+        const root = String(u.segs[0]).split('.')[0];
+        if (root === 'input' && (u.inputGeneration ?? replyGeneration) !== lifecycleGeneration) return false;
+        if (combatDrawEnabled && root === 'masslineAcquisition') return false;
+        return true;
+      });
+      if (stageable.length) stagedProjection.stageDomains(stageable);
+      return;
+    }
     // Checked on every batch (not cached): a root deleted or replaced with
     // undefined since the last batch is re-created here.
     for (const key of DOMAIN_MIRROR_UNDOTTED_ROOTS) {
@@ -1431,7 +1470,7 @@ function buildLane({
       poseProjectionDeferred = false;
       combatActorProjectionPending = false;
       resetFlightPictureHold();
-      setActivePoseFeed(poseFeed);
+      if (!(stagedProjection && !stagedProjection.installed)) setActivePoseFeed(poseFeed);
       return;
     }
     const now = nowMs();
@@ -1521,7 +1560,7 @@ function buildLane({
       && run.requiresPicture;
     if (poseProjectionDeferred) poseFacadeRows = 0;
     else projectPoseFeed();
-    setActivePoseFeed(poseFeed);
+    if (!(stagedProjection && !stagedProjection.installed)) setActivePoseFeed(poseFeed);
   }
 
   if (typeof window !== 'undefined' && (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) {
@@ -2003,13 +2042,48 @@ function buildLane({
     // A title press or Retry can queue Continue before ready advertises
     // combat pictures. Reserve its generation at the press in either case.
     const loadRpc = d.kind === 'rpc' && d.op === 'saveLoad';
-    if ((!ready || combatDrawEnabled) && (loadRpc || (d.kind === 'busEmit' && d.emit === 'game:load'))) {
-      const identity = { attemptId: channel.attemptId, incarnation: channel.incarnation };
+    // LIFE-35B: a staged candidate lane RECEIVES the already-tagged press
+    // (this lane is B); it must not reserve/promote again. The live lane
+    // stages B privately, promotes it to current for main's reserve fence,
+    // and routes this descriptor straight to B's ring.
+    const stagedRecipient = !!stagedProjection && !stagedProjection.installed;
+    if (!stagedRecipient && (!ready || combatDrawEnabled) && (loadRpc || (d.kind === 'busEmit' && d.emit === 'game:load'))) {
       const request = loadRpc ? d.args : d.payload;
-      const admission = helpers?.reserveWorkerContinueTransition?.(identity, request);
+      let identity = { attemptId: channel.attemptId, incarnation: channel.incarnation };
+      let stagedRoute = null;
+      if (helpers?.reserveWorkerContinueTransition && host.current === channel
+          && typeof host.stageCandidateLane === 'function' && typeof host.promoteStagedCandidate === 'function') {
+        try {
+          const cand = host.stageCandidateLane({ channelFactory }, {
+            state: incomingState, registry, bus, flags: resolved, onInputCommandSnapshot,
+            helpers, census, allocateRenderExpansion,
+          }, buildLane, 'continue');
+          if (host.promoteStagedCandidate()) {
+            stagedRoute = cand;
+            identity = { attemptId: cand.channel.attemptId, incarnation: cand.channel.incarnation };
+          } else host.abortStagedCandidate();
+        } catch { try { host.abortStagedCandidate(); } catch { /* ordinary route below */ } stagedRoute = null; }
+        if (!stagedRoute) identity = { attemptId: channel.attemptId, incarnation: channel.incarnation };
+      }
+      let admission;
+      try {
+        admission = helpers?.reserveWorkerContinueTransition?.(identity, request);
+      } catch (error) {
+        if (!stagedRoute) throw error;
+        // The candidate bind refused (e.g. no write-lease word on this
+        // page): abandon B and take the ordinary in-place route under a
+        // fresh reservation instead of failing the press.
+        try { host.abortStagedCandidate(); } catch { /* ordinary route below */ }
+        stagedRoute = null;
+        identity = { attemptId: channel.attemptId, incarnation: channel.incarnation };
+        admission = helpers?.reserveWorkerContinueTransition?.(identity, request);
+      }
       if (Number.isSafeInteger(admission)) {
         state.render.continueAdmission = { ...identity, admission, receipt: null, picture: null, submittedFrame: 0, uncoveredFrame: 0 };
         d = { ...d, [loadRpc ? 'args' : 'payload']: { ...request, ...identity, continueAdmission: admission } };
+        if (stagedRoute) return stagedRoute.channel.enqueue(d);
+      } else if (stagedRoute) {
+        try { host.abortStagedCandidate(); } catch { /* ordinary route below */ }
       }
     }
     if (d.kind === 'rpc' || (d.kind === 'busEmit' && d.emit === 'game:load')) {
@@ -2335,6 +2409,20 @@ function buildLane({
           // The worker emits loaded before native adoption. Keep this notification
           // private until the exact roster and its durable turn have been admitted.
           if (ev.t === 'save:restoreCommitted') restore.committed = p;
+          // LIFE-35B finalize-boundary mirror install: main's finalize waits
+          // (library/visuals/GPU readiness) read the LIVE world, so the
+          // staged mirror must land before take() starts them. The capture
+          // taken here is the rollback for abort/publish-throw; generation,
+          // lease and session:started still install at the frame-boundary
+          // commit in bindRun's publish.
+          // Bound (35B review IMPORTANT-4): from here until commit the live
+          // mirror is B's under the veil — the same exposure window the
+          // ordinary route always had, now capture-backed. Still shared
+          // during staging: (1) shared-render continueAdmission/admission
+          // generation at press; (2) pre-commit bus-event replay except
+          // save:loaded/game:started; (3) untagged in-place route when
+          // ready && !combatDrawEnabled (no staging on that press).
+          if (ev.t === 'save:restoreCommitted') installStagedMirror();
           if (ev.t === 'save:loaded') {
             restore.loaded ??= p;
             return;
@@ -3816,6 +3904,37 @@ function buildLane({
     } catch (error) { failLane(String(error), 'init'); }
   }
 
+  // ---- LIFE-35B staged install / activation -----------------------------------
+  let stagedInstallUndo = null;
+  let stagedScalarUndo = null;
+  function activateLiveState() {
+    if (!stagedProjection || state === incomingState) return false;
+    const shadow = state;
+    // Capture the live scalars activation is about to overwrite, so abort /
+    // publish-throw rollback restores A's settings/tick/simTime exactly.
+    stagedScalarUndo = ['settings', 'tick', 'simTime'].map(key => ({
+      key, had: Object.hasOwn(incomingState, key), value: incomingState[key],
+    }));
+    state = incomingState;
+    laneEntityList = state.entityList;
+    state.weaponVfxProjectiles = laneWeaponVfxProjectiles;
+    registerActivityPresentationMirror(state.entities);
+    for (const key of ['settings', 'tick', 'simTime']) {
+      if (Object.hasOwn(shadow, key)) state[key] = shadow[key];
+    }
+    splitRoster = -1; splitEntityCount = -1; splitListLength = -1;
+    splitVfxVersion = -1; splitVfxRoster = -1; splitVfxLength = -1;
+    poseFacadePending = true;
+    return true;
+  }
+  function installStagedMirror() {
+    if (!stagedProjection || stagedProjection.installed) return false;
+    stagedInstallUndo = stagedProjection.capture(incomingState);
+    stagedProjection.install(incomingState);
+    activateLiveState();
+    return true;
+  }
+
   function close() {
     if (laneClosed) return false;
     const closingForLaneFailure = laneError !== null;
@@ -3854,5 +3973,12 @@ function buildLane({
     readyPromise,
     close,
     getDiagnostics: runner.getDiagnostics,
+    // LIFE-35B staged-candidate surface (host.publish/abort consume these;
+    // ordinary lanes report inert values).
+    candidateOwner: stagedProjection ? createPrivateSessionOwner() : null,
+    activateLiveState,
+    installStagedMirror,
+    stagedInstallCapture: () => stagedInstallUndo,
+    stagedScalarCapture: () => stagedScalarUndo,
   };
 }
