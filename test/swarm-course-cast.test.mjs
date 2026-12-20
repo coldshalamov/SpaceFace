@@ -31,6 +31,7 @@ import {
   swarmCastFor,
   swarmCastIdsFor,
   swarmCourseCastIssues,
+  swarmDealLessonFrom,
 } from '../src/data/swarmCourseCast.js';
 import { swarmCharacterFor } from '../src/data/swarmCharacter.js';
 import {
@@ -45,6 +46,7 @@ import {
   swarmRosterFor,
 } from '../src/data/swarmMode.js';
 import { SWARM_COURSE } from '../src/data/swarmCourse.js';
+import { pilotCardFace } from '../src/ui/pilotCards.js';
 
 const DT = 1 / 60;
 const ARENA = 'helios_core';
@@ -403,6 +405,35 @@ test('the named formations resolve through the gate seam', () => {
     const ticks = new Set(plan.packages.map((pkg) => pkg.atTick));
     assert.equal(ticks.size, 1, 'round 29 opens them together — one tick for every door');
     assert.ok([...ticks][0] > 0, 'the slam waits out the forty-second hold');
+  }
+});
+
+test('the Bounce and Strong Mind cards each name their own answer to the next round that splits them', () => {
+  const face = (wave, id, arenaId = ARENA) => {
+    const run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: SEED });
+    return pilotCardFace({ run: Object.assign(run, { wave, arenaId, phase: 'draft' }) }, id);
+  };
+  // `run.wave` at a break is the round just cleared.
+  for (const [cleared, round] of [[1, 4], [3, 4], [4, 5], [5, 6]]) {
+    const bank = face(cleared, 'gunner_bounce').payoff;
+    const grip = face(cleared, 'conjurer_strong_mind').payoff;
+    assert.ok(bank.startsWith(`Round ${round} `) && /bounce/i.test(bank), bank);
+    assert.ok(grip.startsWith(`Round ${round} `) && /throw/i.test(grip), grip);
+  }
+  assert.equal(face(6, 'gunner_bounce').payoff, null, 'no promise once round six is behind you');
+  assert.equal(face(1, 'gunner_plus_shot').payoff, null, 'other cards make no such promise');
+  assert.equal(swarmDealLessonFrom(5, 'cryo_drift').round, 6, 'the Cryo champion has no jaw to throw into');
+});
+
+test('rounds 4 and 6 field the bodies those cards describe', () => {
+  const plated = swarmCastFor(4).packages.filter((pkg) => pkg.enemyId === 'bruiser_brawler');
+  assert.equal(plated.length, 1);
+  assert.ok(plated[0].weaponDamageMult < 1, 'the round-four Bruiser sheds guns on its plate');
+  const files = swarmCastFor(6).packages.filter((pkg) => pkg.enemyId === 'bruiser_brawler');
+  for (const gate of ['se', 'diagonal_b']) {
+    const depths = files.filter((pkg) => pkg.gate === gate).map((pkg) => pkg.distance);
+    assert.equal(depths.length, 2, `${gate} sends a lead and a trailing Bruiser`);
+    assert.ok(depths[1] > depths[0], `${gate}'s second Bruiser trails the first`);
   }
 });
 

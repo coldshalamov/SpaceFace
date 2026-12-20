@@ -22,10 +22,11 @@ import {
   TELEKINESIS_MIN_AREA_WU2, TELEKINESIS_MAX_BOXES, TELEKINESIS_COLD_GRIP_STRONG_MIND_RANK,
   telekinesisMaxBoxes, telekinesisLevelFor, telekinesisLevelRow, telekinesisRechargeS, telekinesisDeltaV,
 } from '../data/telekinesis.js';
-import { SWARM_RANK_SHOT_ID, SWARM_RANK_WIDE_ID, SWARM_RANK_MIND_ID, swarmShotRank, isSwarmRankCardId, partnersOf, pilotRankIn, swarmRankStep, swarmRunRank, swarmRankCapFor, swarmRankCardIds, SWARM_RANK_META, SWARM_BUILD_FAMILY_ORDER } from '../data/swarmRanks.js';
+import { SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_WIDE_ID, SWARM_RANK_MIND_ID, swarmShotRank, isSwarmRankCardId, partnersOf, pilotRankIn, swarmRankStep, swarmRunRank, swarmRankCapFor, swarmRankCardIds, SWARM_RANK_META, SWARM_BUILD_FAMILY_ORDER } from '../data/swarmRanks.js';
 import { SWARM_TUMBLER_OFFER, swarmLegendaryById } from '../data/swarmDraft.js';
 import { fittingName } from '../data/survivalDraft.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
+import { swarmDealLessonFrom } from '../data/swarmCourseCast.js';
 import { isSwarmBossWave, isSwarmDraftWave, isSwarmRefitWave } from '../data/swarmMode.js';
 import { getPromptDeck } from './promptDeck.js';
 import { swarmChampionPreviewLine } from '../data/swarmJuice.js';
@@ -176,6 +177,15 @@ function mindPreview(state, id) {
   return 'Tight box, 16-mass drone · ' + speed(level) + ' → ' + speed(next) + ' wu/s. ' + telekinesisRechargeS(next) + ' s recharge.' + freeze;
 }
 
+/** What a banked shot or a stronger grip does to the next round that tells them apart, or null. */
+function dealPayoff(state, id) {
+  const path = id === SWARM_RANK_BOUNCE_ID ? 'bank' : id === SWARM_RANK_MIND_ID ? 'grip' : null;
+  const run = state?.run;
+  if (!path || run?.ruleset !== 'swarm' || !Number.isInteger(run.wave)) return null;
+  const lesson = swarmDealLessonFrom(run.wave + 1, run.arenaId);
+  return lesson ? `Round ${lesson.round} · ${lesson[path]}` : null;
+}
+
 /** One card's face: everything the screen prints, from the engine's own record. Pure. */
 export function pilotCardFace(state, id) {
   if (id === SWARM_TUMBLER_OFFER.id) {
@@ -250,6 +260,7 @@ export function pilotCardFace(state, id) {
     rank,
     volley: shot ? { before: 1 + held, after: 1 + Math.min(card.maxRank, held + 1) } : null,
     composes,
+    payoff: dealPayoff(state, card.id),
     prospect: !composes && !legendary && !evolution && !pilotBendGroupFor(card.id) ? nextBuild(record, card) : null,
     kind: legendary ? 'legendary' : evolution ? 'evolution' : 'node',
     tier: evolution || legendary ? null : card.tier,
@@ -652,7 +663,8 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     body.append(name, text);
     if (face.composes) {
       body.appendChild(make(doc, 'span', 'pc__composes', `Combines with ${face.composes.name} — ${face.composes.line}`));
-    } else if (face.prospect) body.appendChild(make(doc, 'span', 'pc__composes', face.prospect));
+    } else if (face.prospect && !face.payoff) body.appendChild(make(doc, 'span', 'pc__composes', face.prospect));
+    if (face.payoff) body.appendChild(make(doc, 'span', 'pc__composes pc__payoff', face.payoff));
     if (face.power) {
       const chip = make(doc, 'span', 'pc__power');
       chip.dataset.power = face.power.id;
@@ -766,7 +778,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
         keys.take.textContent = cap(String(index + 1), 'accept');
         if (keys.power) keys.power.textContent = face.power.key;
         const power = face.power ? ` Bends ${face.power.name}${face.power.key ? `, on ${face.power.key}` : ''}.` : '';
-        cards[index].setAttribute('aria-label', `${index + 1}. ${face.name}.${face.rank ? ` Rank ${face.rank.held + 1} of ${face.rank.max}.` : ''} ${face.branchLine}. ${face.text}${face.composes ? ` Combines with ${face.composes.name}: ${face.composes.line}` : ''}${power}`);
+        cards[index].setAttribute('aria-label', `${index + 1}. ${face.name}.${face.rank ? ` Rank ${face.rank.held + 1} of ${face.rank.max}.` : ''} ${face.branchLine}. ${face.text}${face.composes ? ` Combines with ${face.composes.name}: ${face.composes.line}` : ''}${face.payoff ? ` ${face.payoff}` : ''}${power}`);
       });
     }
     current = next;
