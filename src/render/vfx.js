@@ -9612,8 +9612,9 @@ export const vfx = {
     if (sl.idle && this._salvageLampIdleCadence < 0.5) return sl.mesh.visible;
     this._salvageLampIdleCadence = 0;
     const simTime = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
-    const reduced = !!(state.settings && state.settings.video && state.settings.video.motionReduce);
     const gain = resolveVfxAccessibilityProfile(state.settings).flashOpacityScale;
+    const reduced = !!(state.settings && state.settings.video && state.settings.video.motionReduce)
+      || (Number.isFinite(gain) && gain < 1);
     const scratch = sl.scratch;
     scratch.indexCount = 0;
     let live = 0;
@@ -9628,7 +9629,7 @@ export const vfx = {
       if (dx * dx + dz * dz > range2) continue;
       writeSalvageLampQuads(scratch, e.pos.x, e.pos.z,
         salvageLampHalfWidthWu(e.radius),
-        salvageLampGlow01(e.id, simTime, reduced) * gain, baseQuads);
+        salvageLampGlow01(e.id, simTime, reduced, (e.data && e.data.unstableReactor) || null) * gain, baseQuads);
       baseQuads = scratch.indexCount / 6;
       live += 1;
     }
