@@ -365,6 +365,13 @@ export function deployKind(payload) {
   return kind === 'drone' || kind === 'trader' || kind === 'outpost' ? kind : null;
 }
 
+function stolenSampleLine(story) {
+  if (story?.flags?.contract_47a_tug_outcome !== 'lost') return null;
+  return story.flags.contract_47a_b0_delivered
+    ? 'Helios took the report. Ceres received the recovered sample.'
+    : 'Helios took the report only. Recover the sample at Ceres.';
+}
+
 function solvedPhrase(row) {
   if (!row || typeof row !== 'object') return null;
   // Beat 7 reuses earlier method names for a different body. Do not call the climax the tower.
@@ -394,7 +401,8 @@ function solvedPhrase(row) {
     const lost = settlement.furnaceLosses === 1 ? 'one lost' : 'two lost';
     return `four marked mites cleared; ${fed}; ${lost}`;
   }
-  if (row.stepId === 'alloy_run' || row.verb === 'weigh') return 'the sealed crate weighed';
+  if (row.stepId === 'alloy_run') return 'the alloy crate delivered to Tethys';
+  if (row.stepId === 'scale_4' || row.verb === 'weigh') return 'the sealed crate weighed';
   if (row.stepId === 'elroy' || row.verb === 'hunt') return 'the register answered';
   if (row.stepId === 'cinder_board') return 'the cinder marks cleared';
   if (row.stepId === 'compost') return 'the garden fed';
@@ -414,7 +422,7 @@ function solvedPhrase(row) {
   if (row.method === 'sling_in') return 'the core slung';
   if (row.method === 'tow_in' || row.verb === 'tow') return 'the core towed';
   if (row.verb === 'jam') return 'the approach jammed';
-  if (row.stepId === 'dock') return 'the variance sample docked';
+  if (row.stepId === 'dock') return row.sampleLine || 'the variance sample docked';
   if (row.stepId === 'mine') return 'the variance sampled';
   if (row.stepId === 'asset_deploy') {
     if (row.asset === 'drone') return 'the yard drone deployed';
@@ -510,8 +518,12 @@ export function spineRoadFrom(state) {
   if (spine.situation) misses.push(compactMiss(spine.situation));
   const noticed = climaxNotice(state);
   const parts = citeParts({
-    door, refused, solved, misses, morrow, climax: noticed && noticed.cite,
+    door, refused, misses, morrow, climax: noticed && noticed.cite,
+    solved: solved.map(row => row.beat === 0 ? { ...row, sampleLine: stolenSampleLine(state.story) } : row),
   });
+  const slip = state.story?.campaign47a?.receipts?.find(r => r?.stepId === 'scale_4'
+    && Number.isFinite(r.plateRead) && Number.isFinite(r.trueRead));
+  if (slip) parts.push(`Scale 4 read ${slip.plateRead.toFixed(1)} t against a ${slip.trueRead.toFixed(1)} t stamp`);
   const keepsake = furnaceCableSliver(state);
   if (keepsake) parts.push(keepsake);
   // A branch that exists only on the live cursor still belongs in the manuscript.
@@ -559,7 +571,7 @@ function filedMaera(view) {
   if (view.door === 'patrol') return 'You took the patrol door. I watched you file and leave.';
   if (view.door === 'free') return 'You took the free door. I watched you file and leave.';
   if (tower && (tower.stepId === 'infested' || tower.verb === 'burn')) return furnaceMaeraLine(tower, true);
-  if (sample && sample.stepId === 'dock') return 'You docked the sample. I watched you file and leave.';
+  if (sample && sample.stepId === 'dock') return view.sampleLine || 'You docked the sample. I watched you file and leave.';
   if (view.morrow && view.morrow.destroyed) return 'R-07 is dark. I watched you file and leave.';
   if (view.morrow && view.morrow.launches > 0) return 'R-07 threw you. I watched you file and leave.';
   if (view.morrow && view.morrow.met) return 'R-07 has your hull. I watched you file and leave.';
@@ -614,8 +626,9 @@ function maeraLine(view) {
   const doorFact = maeraDoorFact(view);
   if (doorFact) return doorFact;
   if (solved1 && (solved1.stepId === 'infested' || solved1.verb === 'burn')) return furnaceMaeraLine(solved1);
+  if (solved1?.stepId === 'alloy_run') return 'Kessler called the weight. Check his number at Scale 4.';
   if (solved1 && solved1.verb === 'weigh') return 'You weighed the sealed crate here.';
-  if (solved0 && solved0.stepId === 'dock') return 'You docked the variance sample here.';
+  if (solved0 && solved0.stepId === 'dock') return view.sampleLine || 'You docked the variance sample here.';
   if (solved0 && solved0.stepId === 'mine') return 'The variance sample is aboard. Dock it.';
   const morrowFact = maeraMorrowFact(view);
   if (morrowFact) return morrowFact;
@@ -638,7 +651,7 @@ function filedHalev(view) {
   }
   // The furnace row persists for the whole run; the door and R-07 are the later facts.
   if (tower && (tower.stepId === 'infested' || tower.verb === 'burn')) return furnaceHalevLine(tower, view.missed);
-  if (view.solved['0']) return 'Filed: the sample, then the disposition.';
+  if (view.solved['0']) return view.sampleLine || 'Filed: the sample, then the disposition.';
   return 'Filed: the disposition. The road stays in the margin.';
 }
 
@@ -673,10 +686,11 @@ function halevLine(view) {
   // W-BOOKS-0-2: book-route filings for Honest Work. That row persists for the whole run, so
   // the door speaks ahead of it.
   if (solved1 && (solved1.stepId === 'infested' || solved1.verb === 'burn')) return furnaceHalevLine(solved1, hadMiss);
+  if (solved1?.stepId === 'alloy_run') return 'Alloy delivered. Scale 4 reading still due.';
   if (solved1 && solved1.verb === 'weigh') return 'Filed: the sealed crate. The scale lied low.';
   if (view.morrow && view.morrow.destroyed) return 'Filed: R-07 is dark. The hull remains.';
   if (view.morrow && (view.morrow.met || view.morrow.launches > 0)) return 'Filed in the margin: you met R-07.';
-  if (view.solved['0']) return 'Filed: variance sample. The berth signed.';
+  if (view.solved['0']) return view.sampleLine || 'Filed: variance sample. The berth signed.';
   return null;
 }
 
@@ -821,6 +835,7 @@ function viewOf(state) {
   const open = situation && situation.beat >= beat && !climaxClosed ? situation : null;
   return {
     solved: spine.solved,
+    sampleLine: stolenSampleLine(story),
     door: rememberedDoor(spine, story),
     refused: rememberedRefused(spine, rememberedDoor(spine, story)),
     open,

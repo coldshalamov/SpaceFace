@@ -7,6 +7,11 @@
 // post-ending sandbox playable, serialize/deserialize sidecar, fail/recover no advance,
 // no second director/system.
 
+import { contest } from './helpers/black-line-contest.mjs';
+import { createDockIntent } from '../src/core/dockIntent.js';
+import { createKesslerScale } from '../src/systems/kesslerScale.js';
+import { kesslerPadPosition } from '../src/systems/kesslerScaleWorksite.js';
+import { spineRoadFrom } from '../src/story/campaign47a/storySpine.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -1305,6 +1310,37 @@ check('live route: authored B7 completion mints no generic set-piece follow-on',
     .flatMap((board) => (board && board.slots) || [])
     .filter((row) => row && row.source === 'setPieceFollowOn');
   assert.equal(followOns.length, 0, 'campaign climax must not spawn sandbox follow-on contracts');
+});
+
+check('Kessler calls the delivered crate before Scale 4 files its slip', () => {
+  const { owner, state, player, bus } = contest();
+  const dock = stationId => bus.emit('dock:docked', createDockIntent(state, { stationId }, player));
+  dock('station_helios');
+  const alloy = acceptEmbodiedOffer({ state, missions: owner }, 'station_helios', 'campaign47a:b1:alloy_run');
+  const scale = createKesslerScale();
+  const lines = [];
+  bus.on('comms:popup', p => lines.push(p));
+  state.world.currentSectorId = alloy.destSectorId;
+  scale.init({ state, bus, helpers: owner.helpers });
+  dock(alloy.destStationId);
+  const prediction = lines.find(p => p.id === 'alloy_seal_' + alloy.id);
+  assert.ok(prediction?.persist);
+  const crate = state.entityList.find(e => e.data?.kesslerDelivered);
+  assert.ok(crate && !crate.data.kesslerRead);
+  player.pos = kesslerPadPosition();
+  scale.update(1 / 60, state);
+  const { plateRead, trueRead } = crate.data.kesslerReceipt;
+  assert.ok(plateRead < trueRead);
+  assert.ok(prediction.text.includes('will show ' + plateRead.toFixed(1)));
+  assert.ok(prediction.text.includes('Stamp ' + trueRead.toFixed(1)));
+  assert.ok(lines.indexOf(prediction) < lines.findIndex(p => p.id === 'kessler_read_' + crate.id));
+  owner.deserialize(structuredClone(owner.serialize()));
+  const receipt = state.story.campaign47a.receipts.find(r => r.stepId === 'scale_4');
+  for (const row of [receipt, ...receipt.intents.map(i => i.payload)]) {
+    assert.deepEqual([row.plateRead, row.trueRead], [plateRead, trueRead]);
+  }
+  assert.ok(spineRoadFrom(state).cite.includes('Scale 4 read ' + plateRead.toFixed(1)));
+  scale.destroy();
 });
 
 if (failures) {

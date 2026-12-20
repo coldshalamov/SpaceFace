@@ -1,3 +1,14 @@
+import { telekinesis } from '../src/systems/telekinesis.js';
+import { createTimeEffects } from '../src/core/timeEffects.js';
+import { contest } from './helpers/black-line-contest.mjs';
+import { shift } from './helpers/furnace-shift.mjs';
+import { createDockIntent } from '../src/core/dockIntent.js';
+import { STORY_BEATS } from '../src/data/missions.js';
+import { runSession } from '../src/systems/runSession.js';
+import { normalizeAdventurePilot } from '../src/data/pilotAdventure.js';
+import { telekinesisStrongMindRank, telekinesisLevelFor } from '../src/data/telekinesis.js';
+import { furnaceCableSliver } from '../src/story/campaign47a/campaignReceipts.js';
+import { spineRoadFrom } from '../src/story/campaign47a/storySpine.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -291,3 +302,73 @@ test('Ending A confirmation and owner intents apply once after Continue', () => 
   assert.equal(next.heatClears.length, 1);
   assert.equal(next.reps.filter((row) => row.reason === 'endgame_clean_uniform').length, 2);
 });
+
+for (const lost of [false, true]) {
+  test('47-A ' + (lost ? 'stolen report' : 'intact sample') + ' settles once through Continue', () => {
+    const { owner, state, bus, player, escort, mission } = contest();
+    const grants = [], lines = [];
+    bus.on('economy:grantCredits', p => grants.push(p));
+    bus.on('comms:popup', p => lines.push(p));
+    player.rot = escort.rot = lost ? 0 : Math.PI;
+    state.simTime = 24;
+    owner.update(1 / 60, state);
+    assert.equal(mission.params.blackLineTug.phase, lost ? 'lost' : 'won');
+    const dock = () => bus.emit('dock:docked', createDockIntent(state, { stationId: 'station_helios' }, player));
+    const tickets = () => owner.ensureBoard('station_helios').slots.filter(s => s?.source === 'blackLineRecovery');
+    dock();
+    assert.equal(tickets().length, Number(lost));
+    owner.deserialize(structuredClone(owner.serialize()));
+    dock();
+    dock();
+    assert.deepEqual(grants.filter(g => ['story:cold_start', 'mission:' + mission.id].includes(g.reason))
+      .map(g => g.amount), [Math.round(STORY_BEATS[0].reward.credits * (lost ? 0.6 : 1))]);
+    assert.match(lines.find(p => p.id === 'b0_47a_payment').text, lost ? /report only.*Ceres/ : /in full.*12.4/);
+    assert.match(spineRoadFrom(state).cite, lost ? /report only.*Ceres/ : /sample docked/);
+    assert.equal(tickets().length, Number(lost));
+    if (lost) {
+      assert.equal(owner.acceptMission(tickets()[0].id), true);
+      owner.deserialize(structuredClone(owner.serialize()));
+      dock();
+      assert.equal(tickets().length, 0);
+      assert.deepEqual(state.missions.active.filter(m => m.source === 'blackLineRecovery')
+        .map(m => m.destStationId), ['station_ceres']);
+    }
+  });
+
+  test('furnace ' + (lost ? 'strainer' : 'coupling') + ' fits one grip through Continue', t => {
+    const h = shift(t);
+    const { state, owner, bus } = h;
+    const session = Object.assign(Object.create(runSession), { state, bus });
+    const registry = owner.registry;
+    owner.registry = { get: key => key === 'runSession' ? session : registry.get(key) };
+    const grants = [];
+    bus.on('economy:grantCredits', p => grants.push(p));
+    assert.equal(telekinesisStrongMindRank(state), 0);
+    for (let i = 0; i < 3; i++) {
+      if (!lost || i > 0) h.move(i, 0);
+      else {
+        const entity = h.pod(i);
+        entity.alive = false;
+        bus.emit('entity:killed', { id: entity.id, entity, killerId: 'npc' });
+      }
+    }
+    h.clearMites();
+    assert.equal(h.mission.status, 'completed');
+    const save = structuredClone({ missions: owner.serialize(), pilot: state.player.pilot });
+    owner.deserialize(save.missions);
+    state.player.pilot = normalizeAdventurePilot(save.pilot);
+    for (let i = 0; i < 2; i++) bus.emit('dock:docked', { stationId: 'station_tethys' });
+    acceptStoryOffer({ state, missions: owner }, 'station_tethys', 'campaign47a:b2:cinder');
+    const sliver = furnaceCableSliver(state);
+    assert.match(sliver, lost ? /strainer/ : /coupling/);
+    assert.equal(h.lines.filter(p => p.text.includes(sliver) && p.text.includes('Strong Mind')).length, 1);
+    assert.equal(telekinesisStrongMindRank(state), 1);
+    assert.equal(telekinesisLevelFor(state), 2);
+    const grip = Object.create(telekinesis);
+    grip.init({ state, bus, helpers: owner.helpers, registry, timeEffects: createTimeEffects(state) });
+    state.input.telekinesisEdges = [{ kind: 'right', pressed: true, ...h.player.pos }];
+    grip.update(1 / 60, state);
+    assert.equal(state.player.telekinesis.phase, 'aim');
+    assert.deepEqual(grants.filter(p => p.reason === 'mission:' + h.mission.id).map(p => p.amount), [h.mission.reward_cr]);
+  });
+}

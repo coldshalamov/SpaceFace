@@ -133,6 +133,8 @@ export function buildStepProgressReceipt({
   assetKind = null,
   missionId = null,
   storyTag = null,
+  plateRead,
+  trueRead,
   furnaceSettlement = null,
 }) {
   const def = beatDefAt(beatIndex);
@@ -154,6 +156,9 @@ export function buildStepProgressReceipt({
     furnaceLosses: normalizedFurnace.furnaceLosses,
     furnaceOutcome: normalizedFurnace.furnaceOutcome,
   } : null;
+  const reading = beatIndex === 1 && stepId === 'scale_4' && signal === 'kesslerPod:weighed'
+    && Number.isFinite(plateRead) && Number.isFinite(trueRead)
+    ? { plateRead, trueRead } : null;
   const id = receiptId('step_progress', {
     beat: beatIndex,
     step: stepId || '',
@@ -175,7 +180,7 @@ export function buildStepProgressReceipt({
     completedSteps: completedSteps.slice(),
     stepsComplete: !!stepsComplete,
     attempt,
-    ...(furnace || {}),
+    ...(furnace || reading || {}),
     intents: [
       {
         event: CAMPAIGN_EVENTS.stepProgress,
@@ -187,7 +192,7 @@ export function buildStepProgressReceipt({
           completedSteps: completedSteps.slice(),
           stepsComplete: !!stepsComplete,
           atSimTime: Number(simTime) || 0,
-          ...(furnace || {}),
+          ...(furnace || reading || {}),
         },
       },
       campaignReceiptIntent('step_progress', {
@@ -197,7 +202,7 @@ export function buildStepProgressReceipt({
         physicalVerb: physicalVerb || null,
         stepsComplete: !!stepsComplete,
         atSimTime: Number(simTime) || 0,
-        ...(furnace || {}),
+        ...(furnace || reading || {}),
       }),
     ],
   };

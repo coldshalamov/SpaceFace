@@ -1122,7 +1122,7 @@ export const runSession = {
   },
 
   fitStoryGrip(stepId) {
-    if (!this._adventureDoorOpen() || (stepId !== 'nest' && stepId !== 'foreman')) return '';
+    if (!this._adventureDoorOpen() || (stepId !== 'nest' && stepId !== 'foreman' && stepId !== 'infested')) return '';
     const wide = stepId === 'nest';
     const gained = this._fitAdventureRank(wide ? SWARM_RANK_WIDE_ID : SWARM_RANK_MIND_ID);
     if (!gained) {
