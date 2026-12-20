@@ -30,6 +30,9 @@ export const LEVEL_COLORS = Object.freeze({
   rib: 0x747b84,
   hazard: 0xe29c30,
   hazardDark: 0x161616,
+  // Worn safety stripes at the opening gate and around the nearby hearth.
+  wornOchre: 0x806d49,
+  wornSteel: 0x465361,
   opening: 0x050505,
   leaf: 0x747c85,
   // Machines sit a step above the perimeter's steel with worn bright edges, so they read as
@@ -331,16 +334,18 @@ function gatehouseRows(rows, lamps, hot, roof) {
   // Outer walls (the two long sides and the back) and the two jambs either side of the door.
   rows.push([g.x, cy, g.z - g.hz + w / 2, g.hx * 2, h, w, LEVEL_COLORS.wall]);
   rows.push([g.x, cy, g.z + g.hz - w / 2, g.hx * 2, h, w, LEVEL_COLORS.wall]);
-  rows.push([FOUNDRY_GATE_BACK_X - g.dir * w / 2, cy, g.z, w, h, g.hz * 2 - 2 * w, LEVEL_COLORS.wall]);
+  // The roof cuts away over the waiting pack. Recess the back in dark steel
+  // and let the worn jambs and working lamps frame the opening.
+  rows.push([FOUNDRY_GATE_BACK_X - g.dir * w / 2, cy, g.z, w, h, g.hz * 2 - 2 * w, LEVEL_COLORS.pipe]);
   const jamb = g.hz - g.doorHalfWidth;
   for (const s of [-1, 1]) {
     // A hair lower than the walls they butt against (no shared top plane where they meet).
-    rows.push([FOUNDRY_GATE_FACE_X + g.dir * w / 2, cy - 0.15, g.z + s * (g.doorHalfWidth + jamb / 2), w, h - 0.3, jamb, LEVEL_COLORS.wallDark]);
+    rows.push([FOUNDRY_GATE_FACE_X + g.dir * w / 2, cy - 0.15, g.z + s * (g.doorHalfWidth + jamb / 2), w, h - 0.3, jamb, LEVEL_COLORS.rib]);
   }
   // The roof (proud of the wall tops), its hazard edge and ribs: the bay below stays hidden.
   // (Its own batch: the set hides it while the pilot is inside the bay.)
   roof.push([g.x, top + 1.6, g.z, g.hx * 2 + 6, 3, g.hz * 2 + 6, LEVEL_COLORS.wallDark]);
-  roof.push([FOUNDRY_GATE_FACE_X + out * 1.5, top + 1.9, g.z, 4, 3.2, g.hz * 2 + 8, LEVEL_COLORS.hazard]);
+  roof.push([FOUNDRY_GATE_FACE_X + out * 1.5, top + 1.9, g.z, 4, 3.2, g.hz * 2 + 8, LEVEL_COLORS.wornOchre]);
   for (let t = -g.hz + 20; t <= g.hz - 20; t += 40) roof.push([g.x - out * 6, top + 3.6, g.z + t, g.hx * 2 - 24, 1.2, 6, LEVEL_COLORS.rib]);
   // Buttresses on the back corners and a hazard kick band round the walls.
   for (const sz of [-1, 1]) {
@@ -371,8 +376,11 @@ function doorRows(door, rows, openings) {
   const h = top - FLOOR;
   // Posts and lintel stand proud of the wall cap (posts 0.4, lintel 0.8): no two faces share a plane.
   for (const s of [-1, 1]) box(s * (w + 5), FLOOR + (h + 0.4) / 2, 4, 10, h + 0.4, 8, LEVEL_COLORS.wallDark);
-  box(0, top - 3.6, 4, w * 2 + 20, 8.8, 9, LEVEL_COLORS.hazard);
-  for (let i = -3; i <= 3; i++) box(i * (w * 2 + 20) / 7, top - 3.6, 8.8, 6, 8.2, 0.6, LEVEL_COLORS.hazardDark);
+  // The fixed lintel still crosses the pack in projection when the roof cuts away.
+  const stripe = door.opening ? LEVEL_COLORS.wornOchre : LEVEL_COLORS.hazard;
+  const tooth = door.opening ? LEVEL_COLORS.wornSteel : LEVEL_COLORS.hazardDark;
+  box(0, top - 3.6, 4, w * 2 + 20, 8.8, 9, stripe);
+  for (let i = -3; i <= 3; i++) box(i * (w * 2 + 20) / 7, top - 3.6, 8.8, 6, 8.2, 0.6, tooth);
   if (door.opening === true) return;
   openings.push(alongX
     ? [x + nx * 1.2, FLOOR + (h - 8) / 2, z + nz * 1.2, w * 2, h - 8, 1.6, LEVEL_COLORS.opening]
@@ -452,6 +460,10 @@ const PAINT_Y = FLOOR + 0.15;
 const PAINT_H = 0.3;
 // Each paint class lies on its own layer, so crossing marks never share a plane.
 const LAYER = Object.freeze({ outline: 0, lane: 0.12, chevron: 0.24, threshold: 0.36, grate: 0.48, slat: 0.6 });
+
+// The lift's five bands run across the first throw. Ochre wears back to blue-grey
+// steel toward the held ships, instead of alternating with near-black across them.
+const GATE_SILL = [LEVEL_COLORS.wornOchre, LEVEL_COLORS.wornSteel, 0x766950, 0x4c5862, 0x696457];
 
 /** Bay footprints (half extents before the bay's quarter turn), for outlines and light pools. */
 export const FOUNDRY_BAY_EXTENTS = Object.freeze({
@@ -554,11 +566,11 @@ function floorZoneRows(plan) {
   for (const door of plan.doors) {
     const alongX = Math.abs(door.along.x) > 0.5;
     const w = door.halfWidth * 2 + 20;
-    for (let k = 0; k < 5; k++) {
+    for (let k = 0; k < GATE_SILL.length; k++) {
       const out = 12 + k * 16;
       const px = door.local.x + door.normal.x * out;
       const pz = door.local.z + door.normal.z * out;
-      const hex = k % 2 ? LEVEL_COLORS.hazardDark : LEVEL_COLORS.paint;
+      const hex = door.opening ? GATE_SILL[k] : (k % 2 ? LEVEL_COLORS.hazardDark : LEVEL_COLORS.paint);
       const y = PAINT_Y + LAYER.chevron;
       rows.push(alongX ? [px, y, pz, w, PAINT_H, 10, hex] : [px, y, pz, 10, PAINT_H, w, hex]);
     }
@@ -579,11 +591,11 @@ function floorZoneRows(plan) {
   for (const machine of plan.machines) {
     if (machine.kind === 'press') continue;
     const { x, z, halfX: hx, halfZ: hz } = machine;
+    const stripe = machine.kind === 'hearth' ? LEVEL_COLORS.wornOchre : LEVEL_COLORS.hazard;
+    const dark = machine.kind === 'hearth' ? LEVEL_COLORS.wornSteel : LEVEL_COLORS.hazardDark;
     for (const side of [-1, 1]) {
-      dashedLine(rows, 0.72, x - hx, z + side * hz, x + hx, z + side * hz, 5, 7, 0,
-        LEVEL_COLORS.hazard, LEVEL_COLORS.hazardDark);
-      dashedLine(rows, 0.74, x + side * hx, z - hz + 3, x + side * hx, z + hz - 3, 5, 7, 0,
-        LEVEL_COLORS.hazard, LEVEL_COLORS.hazardDark);
+      dashedLine(rows, 0.72, x - hx, z + side * hz, x + hx, z + side * hz, 5, 7, 0, stripe, dark);
+      dashedLine(rows, 0.74, x + side * hx, z - hz + 3, x + side * hx, z + hz - 3, 5, 7, 0, stripe, dark);
     }
   }
   return rows;

@@ -7,7 +7,7 @@ import {
   FOUNDRY_HALL_SIDES, FOUNDRY_WALL_TOP_Y,
 } from '../../data/foundryHall.js';
 import { setBackdropSuppressed } from '../backdropSuppression.js';
-import { FOUNDRY_GATE_LAMP_S, FOUNDRY_HALL_START } from '../../data/foundryHall.js';
+import { FOUNDRY_GATE_FACE_X, FOUNDRY_GATE_LAMP_S, FOUNDRY_HALL_START } from '../../data/foundryHall.js';
 import { setCameraOccluderFloor } from '../cameraOccluders.js';
 import { hash32 } from '../../core/rng.js';
 import { gpuParticlePoolForScene, setSceneParticleFloor } from '../vfx/gpuParticlePool.js';
@@ -598,7 +598,11 @@ function buildDeck(root, planeMaterial, steel, plateGeometry) {
   const plate = [];
   const finishes = foundryDeckAlbedoFinishes();
   forEachDeckPlate((r, c, x, z) => {
-    const finish = (Math.abs(r * 19 + c * 13) + c * c) % finishes.length;
+    // The quadratic pattern gives the two plates under the gate arrow the same
+    // finish. Step through the existing alloys along the throw, keeping the seams.
+    const approach = x >= FOUNDRY_GATE_FACE_X && x <= FOUNDRY_HALL_START.x
+      && Math.abs(z - FOUNDRY_GATEHOUSE.z) < FOUNDRY_GATEHOUSE.doorHalfWidth;
+    const finish = (r * 19 + c * 13 + (approach ? 0 : c * c)) % finishes.length;
     // The square plate silhouette is unchanged by quarter turns, while its worn
     // surface no longer repeats in the same orientation on every bay.
     const yaw = ((r * 17 + c * 29 + r * c * 7) % 4) * Math.PI / 2;

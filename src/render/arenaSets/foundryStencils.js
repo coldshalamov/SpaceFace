@@ -11,7 +11,7 @@ import {
 } from '../../data/foundryHall.js';
 import { FOUNDRY_CRUSHER_ANVIL_WU } from '../../data/foundryArenaPlan.js';
 import { hash32 } from '../../core/rng.js';
-import { FOUNDRY_BAY_EXTENTS } from './foundryLevelArchitecture.js';
+import { FOUNDRY_BAY_EXTENTS, LEVEL_COLORS } from './foundryLevelArchitecture.js';
 import { SMILEY_CELL } from '../smileyMark.js';
 
 export const FOUNDRY_STENCIL_TEXTURE_PATH = 'assets/background/foundry-stencils-v1.png';
@@ -104,6 +104,11 @@ function hazardRows(plan, blockers) {
   const keepClear = [];
   const boxes = [];
   for (const fp of machineFootprints(plan)) {
+    // The hearth has four bands of inward chevrons. Match the worn sill
+    // on both the chevrons and their backing. The heat has its own live colour.
+    const backing = fp.kind === 'hearth' ? LEVEL_COLORS.wornSteel : HAZARD_BLACK;
+    const chevron = fp.kind === 'hearth' ? LEVEL_COLORS.wornOchre : HAZARD_YELLOW;
+    const lettering = fp.kind === 'hearth' ? LEVEL_COLORS.wornOchre : YELLOW;
     let first = null;
     fp.open.forEach(([nx, nz], side) => {
       const ex = -nz;
@@ -124,7 +129,7 @@ function hazardRows(plan, blockers) {
       const half = length / 2;
       const hash = hash32(Math.round(fp.x), Math.round(fp.z), side + 31);
       const dirt = h => 0.42 + 0.58 * (((h >>> 3) % 100) / 100) ** 0.7; // wear: some paint is half gone
-      paint([at(-half, 0), at(half, 0), at(half, HAZARD_BAND), at(-half, HAZARD_BAND)], HAZARD_BLACK, dirt(hash));
+      paint([at(-half, 0), at(half, 0), at(half, HAZARD_BAND), at(-half, HAZARD_BAND)], backing, dirt(hash));
       centers.forEach((c, i) => {
         const wear = dirt(hash32(i, hash, 9));
         const w = CHEVRON_PITCH * 0.5 - 1;
@@ -132,7 +137,7 @@ function hazardRows(plan, blockers) {
         // Each chevron is two arms that meet on the machine-side edge: the point faces the machine.
         for (const sign of [-1, 1]) {
           paint([at(c + sign * w, HAZARD_BAND), at(c + sign * (w - t), HAZARD_BAND), at(c - sign * t * 0.5, 0), at(c + sign * t * 0.5, 0)],
-            HAZARD_YELLOW, wear);
+            chevron, wear);
         }
       });
       boxes.push([mx, mz, nx !== 0 ? HAZARD_BAND * 0.5 : half, nx !== 0 ? half : HAZARD_BAND * 0.5]);
@@ -140,7 +145,7 @@ function hazardRows(plan, blockers) {
     });
     if (first) {
       const dist = HAZARD_BAND + 48;
-      keepClear.push([STENCIL_CELL.keepClear, first.ox + first.nx * dist, first.oz + first.nz * dist, 64, first.nx, first.nz, YELLOW]);
+      keepClear.push([STENCIL_CELL.keepClear, first.ox + first.nx * dist, first.oz + first.nz * dist, 64, first.nx, first.nz, lettering]);
     }
   }
   return { strips, keepClear, boxes };
@@ -311,7 +316,10 @@ export function foundryStencilRows(plan) {
     const nz = door.normal.z;
     const px = door.local.x;
     const pz = door.local.z;
-    add(STENCIL_CELL.arrow, px + nx * 134, pz + nz * 134, 68, nx, nz, BONE);
+    // The first pack crosses this arrow. Leave the scuffed outline in old putty
+    // paint so the broad arrowhead doesn't read as a second bow beside the pilot.
+    const arrowPaint = door.opening ? 0x68665e : BONE;
+    add(STENCIL_CELL.arrow, px + nx * 134, pz + nz * 134, 68, nx, nz, arrowPaint);
     if (hash32(i, 5) % 2 === 0) add(STENCIL_CELL.keepClear, px + nx * 210, pz + nz * 210, 84, nx, nx === 0 ? 1 : 0, YELLOW);
   });
 
