@@ -259,8 +259,8 @@ assert.ok(afterCombat.ruptureInstances > 0,
   `normal entity:destroyed must emit rupture instances (got ${afterCombat.ruptureInstances})`);
 assert.equal(afterCombat.ruptureVisible, true,
   'the destruction rupture fan must be visible on the glass, not merely latched');
-assert.ok(afterCombat.activeLights > 0,
-  `normal entity:destroyed must flash lights (got ${afterCombat.activeLights})`);
+assert.equal(afterCombat.activeLights, 0,
+  'an inert asteroid must fracture without an ignition flash');
 assert.ok(destructionCensus(combatSys) > beforeCombat,
   'normal entity:destroyed must put destruction presentation on the glass');
 
@@ -270,13 +270,14 @@ combatSys2._onDestroyed({
   ...asteroidPayload,
   id: 99,
   type: 'payload',
+  materialId: 'reactor',
   reason: 'combat',
 });
 advanceExplosion(combatSys2);
 const afterCombat2 = snapshot(combatSys2);
 assert.ok(afterCombat2.ruptureInstances > 0, 'reason:combat must still explode');
 assert.equal(afterCombat2.ruptureVisible, true, 'reason:combat must show the rupture fan');
-assert.ok(afterCombat2.activeLights > 0, 'reason:combat must still flash lights');
+assert.ok(afterCombat2.activeLights > 0, 'a ruptured reactor must still flash lights');
 
 // Ships remain no-op on entity:destroyed (entity:killed owns ship explosions) — regression guard.
 const shipSys = makeVfxSystem();

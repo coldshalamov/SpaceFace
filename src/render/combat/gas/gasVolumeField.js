@@ -270,6 +270,8 @@ class GasVolumeField {
     const drift = family.drift * (0.5 + 0.5 * severity);
     this._driftX[slot] = Number.isFinite(options.driftX) ? options.driftX : Math.cos(this._heading[slot]) * drift;
     this._driftZ[slot] = Number.isFinite(options.driftZ) ? options.driftZ : Math.sin(this._heading[slot]) * drift;
+    if (Number.isFinite(options.velX)) this._driftX[slot] += options.velX;
+    if (Number.isFinite(options.velZ)) this._driftZ[slot] += options.velZ;
     // Deterministic per-body variation. No ambient randomness: the serial is the only entropy and
     // it is replaced by the caller's own seed whenever there is one.
     this._emitSerial = (this._emitSerial + 1) % 65536;

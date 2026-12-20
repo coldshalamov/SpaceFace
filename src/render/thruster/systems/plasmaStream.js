@@ -397,7 +397,7 @@ export class PlasmaStreamSystem {
     this.group = null;
   }
 
-  update(dt, sockets, driveInfo, a11y = null, owner = null, simTime = 0, profileId = null) {
+  update(dt, sockets, driveInfo, a11y = null, owner = null, simTime = 0, profileId = null, driveSubsystem = null) {
     if (this._disposed || !this.group) return { live: 0, pathPoints: 0, continuous: true };
     // All bells, throat lamps and contrails share this draw owner, including
     // their cooling frames after the throttle is released.
@@ -568,7 +568,7 @@ export class PlasmaStreamSystem {
     const low = !!(a11y && (a11y.lowQuality || a11y.qualityTier === 'low'));
     const motionScroll = a11y && a11y.reducedMotion ? 0.12 : 1;
     const hullFrac = owner?.hullMax > 0 && Number.isFinite(owner.hull) ? owner.hull / owner.hullMax : 1;
-    const dying = resolveDyingDrive(hullFrac, simTime, entityPhaseOffset(owner?.id), a11y);
+    const dying = resolveDyingDrive(hullFrac, simTime, entityPhaseOffset(owner?.id), a11y, driveSubsystem);
 
     // Boost is LENGTH and HEAT, not width. Width barely moves, so a boost reads as the plume
     // spearing out and going white rather than the whole cone inflating in place.

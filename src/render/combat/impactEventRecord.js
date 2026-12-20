@@ -108,6 +108,9 @@ export function createImpactRecord() {
     /** @type {number} */ vx: 0,
     /** @type {number} */ vy: 0,
     /** @type {number} */ vz: 0,
+    /** @type {number} Parent angular speed in radians per second. */ angVel: 0,
+    /** @type {number} Parent heading, NaN when unknown. */ rot: NaN,
+    /** @type {number} Cosmetic split radius, zero when real chunks survive. */ splitRadius: 0,
     /** @type {boolean} true when vx/vy/vz came from the receipt rather than defaulting. */
     hasVelocity: false,
     normalVelocity: 0, tangentVelocity: 0,
@@ -143,6 +146,7 @@ export function makeImpactRecord(out, {
   serial,
   targetId,
   eventClass,
+  angVel, rot, splitRadius,
 } = {}) {
   const rec = out || createImpactRecord();
   rec.x = finite(x, 0);
@@ -190,6 +194,9 @@ export function makeImpactRecord(out, {
   rec.vx = rvx;
   rec.vy = rvy;
   rec.vz = rvz;
+  rec.angVel = Number.isFinite(angVel) ? angVel : 0;
+  rec.rot = Number.isFinite(rot) ? rot : NaN;
+  rec.splitRadius = Number.isFinite(splitRadius) ? splitRadius : 0;
   // Signed components in the play plane. The ratio selects a brush, never a result.
   rec.normalVelocity = rec.axisSigned ? rvx * ax + rvz * az : 0;
   rec.tangentVelocity = rec.axisSigned ? rvz * ax - rvx * az : 0;
@@ -220,6 +227,7 @@ export function writeImpactRecord(
   serial,
   targetId,
   eventClass,
+  angVel, rot, splitRadius,
 ) {
   const rec = out || createImpactRecord();
   _scratchInput.x = x; _scratchInput.y = y; _scratchInput.z = z;
@@ -233,6 +241,9 @@ export function writeImpactRecord(
   _scratchInput.serial = serial;
   _scratchInput.targetId = targetId;
   _scratchInput.eventClass = eventClass;
+  _scratchInput.angVel = angVel;
+  _scratchInput.rot = rot;
+  _scratchInput.splitRadius = splitRadius;
   return makeImpactRecord(rec, _scratchInput);
 }
 
@@ -245,7 +256,7 @@ const _scratchInput = {
   materialId: IMPACT_MATERIALS.unknown,
   radiusWU: 1,
   simTime: 0,
-  vx: 0, vy: 0, vz: 0,
+  vx: 0, vy: 0, vz: 0, angVel: 0, rot: NaN, splitRadius: 0,
   serial: 0,
   targetId: null,
   eventClass: undefined,

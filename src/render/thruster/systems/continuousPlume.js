@@ -435,10 +435,8 @@ export class PlumeSlotPool {
     const heat = blendDriveModeHeat(tf.modeWeights, dynMode, DRIVE_HEAT_SCRATCH);
     const load = sustainedDriveLoad(state.plumeDrive, boostBlend, state.ignition);
     const white = Math.max(heat.whitePush, state.ignition * 0.65) * (1 - load * 0.94);
-    // The dying tell resolves once per entity, like the heat pass — the hull is one truth.
-    const dying = tf.hullFrac < 1
-      ? resolveDyingDrive(tf.hullFrac, tf.sputterPhase, tf.entityPhase, flags)
-      : null;
+    // A drive can fail even at full hull. Only the fitted drive can miss a beat.
+    const dying = resolveDyingDrive(tf.hullFrac, tf.sputterPhase, tf.entityPhase, flags, signals?.driveSubsystem);
     // One-shot overpressure from integrateDriveState. Bounded here as well as there, because a
     // caller supplying its own driveState object is not obliged to have run through that path.
     const ignition = Math.max(0, Math.min(1, state.ignition || 0));
@@ -563,7 +561,7 @@ export class PlumeSlotPool {
         // Per-instance continuum dynamics (not shared material uniforms).
         slot.flowSpeed = dynFlow * (this._layerScroll[li] / 2.4);
         slot.turbulence = dynTurb;
-        if (dying) applyDyingDriveToSlot(slot, dying);
+        if (dying.fail) applyDyingDriveToSlot(slot, dying);
         slot.coreSheath = dynCoreSheath;
         slot.dissipation = dynDiss;
         slot.boostBlend = dynBoost;
