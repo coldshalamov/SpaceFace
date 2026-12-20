@@ -1,3 +1,5 @@
+import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { entityIndexFresh } from '../core/entityQuery.js';
 import { isLatchActor } from '../data/latchNineIdentity.js';
 import { TALLY_THREE } from '../data/tallyThree.js';
 import { adventureReactivePlaceKeyForEntity } from './adventureReactivePlaceReserve.js';
@@ -152,18 +154,10 @@ export function createAdventurePlacePictureCollector() {
     const index = state.entityIndex;
     const list = state.entityList;
     const listLength = Array.isArray(list) ? list.length : -1;
-    // The bySectorId lane covers every eligible row only while the index still
-    // describes this list. Mirror the published freshness test (entityIndexFresh
-    // in entityQuery.js): a marked index whose source stamp lags the list — a
-    // foreign push past _sourceLength — has never seen the late spawn, so the
-    // walk must serve it instead of the lane silently narrowing eligibility.
-    // Unmarked hand-built indexes have no source stamp; their lane stays the
-    // only source they publish.
-    const marked = index?.__spacefaceEntityIndexV1 === true;
-    const sourceSynced = marked && listLength >= 0 && index._sourceList === list
-      && index._sourceLength === listLength
-      && index.byType instanceof Map && index.byTag instanceof Map && index._indexedIds instanceof Set;
-    const liveIndex = index?.ready === true && index.bySectorId instanceof Map && (!marked || sourceSynced);
+    // Synthetic indexes publish only their lane. The engine index must also
+    // cover this exact roster before it can exclude any live places.
+    const liveIndex = index?.ready === true && index.bySectorId instanceof Map
+      && (!entityIndexMarked(index) || entityIndexFresh(state));
     const liveRows = liveIndex ? index.bySectorId.get(sectorId) ?? emptyBucket : list;
     const unhomed = liveIndex ? index.bySectorId.get(null) ?? emptyBucket : emptyBucket;
     if (!liveRows) return unavailable('Adventure live place source is unavailable');
