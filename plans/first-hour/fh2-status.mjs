@@ -15,9 +15,11 @@
 //   node plans/first-hour/fh2-status.mjs --lint --open # outstanding work, retaining landed dependency ids
 //   node plans/first-hour/fh2-status.mjs --lint       # job-list defects; exits 1 when any finding exists
 //   node plans/first-hour/fh2-status.mjs --lint --jobs=<path>   # lint a fixture jobs file instead (tests use this)
+//   node plans/first-hour/fh2-status.mjs --packet=<id>  # write packets/<id>.md generated from the open row (STRUCT-7)
+//   node plans/first-hour/fh2-status.mjs --retire-packets # report tracked packets safe to retire; never deletes
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   createLandingChecker, deleteSyntaxProblem, findAbsentDeletes, foundationLandingChecker, jobTagLanded,
@@ -122,6 +124,124 @@ export function packetChangesPaths(job, options = {}) {
     if (text != null) return parsePacketChanges(text);
   }
   return [];
+}
+
+// STRUCT-7: fleet packets are generated from job rows. run.mjs refuses a packet missing its
+// Budget:/Changes:/Number: header lines (a read-only packet may omit Changes/Number); the
+// generator always emits all three, in that order, so a generated packet launches exactly like
+// a hand-written one and packetChangesPaths leases stay correct. An existing packet file is
+// never regenerated over different content by --packet, and run.mjs only generates when the
+// file is absent, so active packets, fallback receipts and budgets are unchanged.
+export function packetKeysForJob(job) {
+  if (!job) return [];
+  const keys = [];
+  const add = (k) => { if (k && !keys.includes(k)) keys.push(k); };
+  if (job.packetId) add(String(job.packetId).replace(/\.md$/, ''));
+  if (job.id) { add(`FND-${job.id}`); add(job.id); add(`fh2-${job.id}`); }
+  return keys;
+}
+
+export function jobForPacket(jobs, packetId) {
+  const want = String(packetId || '').trim().replace(/\.md$/, '');
+  if (!want) return null;
+  const bare = want.replace(/^FND-/, '');
+  return (jobs || []).find((j) => packetKeysForJob(j).includes(want)
+    || packetKeysForJob(j).includes(bare)) || null;
+}
+
+const oneLine = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+
+export function packetTextForJob(job, options = {}) {
+  const packetId = String(options.packetId || job?.packetId || job?.id || 'packet').replace(/\.md$/, '');
+  const files = (job?.files || []).map(String).filter(Boolean);
+  const budgetMin = Number(job?.budgetMin);
+  const budget = Number.isFinite(budgetMin) && budgetMin > 0 ? Math.round(budgetMin) : 90;
+  let briefText = String(job?.design || '').trim();
+  if (!briefText && job?.brief && options.readBrief) {
+    try { briefText = String(options.readBrief(job.brief) || '').trim(); } catch { briefText = ''; }
+  }
+  if (!briefText) briefText = job?.title || packetId;
+  const sections = [
+    `# ${packetId} · ${job?.title || packetId}`,
+    [
+      `Budget: ${budget} minutes`,
+      `Changes: ${files.length ? files.join(', ') : (job?.brief || 'see Brief')}`,
+      `Number: ${oneLine(job?.check) || `the ${job?.id || packetId} row check passes`}`,
+    ].join('\n'),
+    `## Brief\n${briefText}`,
+    (job?.dependsOn?.length ? `DependsOn: ${job.dependsOn.join(', ')}` : ''),
+    (job?.deletes?.length ? `## Remove in the same change\n${job.deletes.map((d) => `- ${d}`).join('\n')}` : ''),
+    (job?.check ? `## Check\n${job.check}` : ''),
+  ];
+  return sections.filter(Boolean).join('\n\n') + '\n';
+}
+
+// Tracked packets safe to retire: clean in the working tree, no open row, no active run and
+// no inbound link. Untracked packets never appear (the caller passes git ls-files output) and
+// dirty ones are excluded by exact path. Report only: landing the retire (git rm plus the
+// row's deletes list) is the director's commit, not this function's.
+export function retirePacketPaths({ trackedPackets = [], dirtyFiles: dirty = [],
+  openPacketKeys = [], activePacketIds = [], linkedPacketIds = [] } = {}) {
+  const dirtySet = new Set(dirty.map((p) => leaseNorm(p)));
+  const open = new Set([...openPacketKeys].map(String));
+  const active = new Set([...activePacketIds].map(String));
+  const linked = new Set([...linkedPacketIds].map(String));
+  const stemOf = (p) => (leaseNorm(p).split('/').pop() || '').replace(/\.md$/, '');
+  return trackedPackets
+    .map((p) => leaseNorm(p))
+    .filter((p) => p && !dirtySet.has(p))
+    .filter((p) => { const stem = stemOf(p); return stem && !open.has(stem) && !active.has(stem) && !linked.has(stem); })
+    .sort();
+}
+
+function trackedPacketPaths() {
+  return execFileSync('git', ['ls-files', '--', 'design/program/fleet/packets'],
+    { cwd: REPO, encoding: 'utf8', maxBuffer: 16 << 20 })
+    .split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+}
+
+// Packet ids with a live marker under .devshots/fleet/active or a run directory under .devshots/fleet/runs:
+// both are named <packetId>.<backend>[.<stamp>...], so the stem precedes the first dot.
+function activePacketIds() {
+  const ids = new Set();
+  const scan = (dir) => {
+    let names = [];
+    try { names = readdirSync(dir); } catch { return; }
+    for (const n of names) {
+      const stem = n.replace(/\.json$/, '').split('.')[0];
+      if (stem) ids.add(stem);
+    }
+  };
+  scan(join(REPO, '.devshots', 'fleet', 'active'));
+  scan(join(REPO, '.devshots', 'fleet', 'runs'));
+  return [...ids];
+}
+
+// Stems named by any other tracked file at HEAD (one git grep pass). A hit inside the
+// packet's own file does not count as an inbound link. Throws when the scan itself fails
+// so the retire report fails closed instead of listing linked packets.
+function linkedPacketStems(tracked) {
+  const stems = [...new Set(tracked.map((p) => (p.split('/').pop() || '').replace(/\.md$/, '')))].filter(Boolean);
+  if (!stems.length) return [];
+  let out = '';
+  try {
+    out = execFileSync('git', ['grep', '-n', '-E', '-e', stems.join('|'), 'HEAD', '--', '.'],
+      { cwd: REPO, encoding: 'utf8', maxBuffer: 64 << 20 });
+  } catch (error) {
+    if (!error.stdout) throw error;
+    out = String(error.stdout);
+  }
+  const ownPath = new Map(stems.map((s) => [s, `design/program/fleet/packets/${s}.md`]));
+  const linked = new Set();
+  for (const line of out.split(/\r?\n/)) {
+    const m = /^(?:HEAD:)?([^:]+):\d+:(.*)$/.exec(line);
+    if (!m) continue;
+    const [, file, content] = m;
+    for (const stem of stems) {
+      if (file !== ownPath.get(stem) && content.includes(stem)) linked.add(stem);
+    }
+  }
+  return [...linked];
 }
 
 // One writer per leased path. options.packetPaths unions the dispatch packet's Changes: paths in
@@ -532,6 +652,74 @@ async function main() {
   const landed = (j) => checker.isLanded(j);
 
   const outstanding = jobs.filter((j) => !j.absorbedInto && !landed(j));
+
+  // STRUCT-7: --packet=<id> writes packets/<id>.md generated from the open row. The packet id
+  // is taken as given (run.mjs is launched with the same id); an existing file with different
+  // content is left untouched, since it may be another agent's active packet.
+  if (option('--packet') !== undefined) {
+    const packetId = option('--packet').replace(/\.md$/, '');
+    const packetsOpt = option('--packets-dir');
+    const packetsDir = packetsOpt
+      ? (isAbsolute(packetsOpt) ? packetsOpt : join(REPO, packetsOpt))
+      : join(REPO, 'design', 'program', 'fleet', 'packets');
+    if (!/^[\w.\-]+$/.test(packetId) || packetId === '.' || packetId === '..') {
+      console.error(`--packet: invalid packet id "${packetId}"`);
+      process.exitCode = 1;
+      return;
+    }
+    const job = jobForPacket(jobs, packetId);
+    if (!job) {
+      console.error(`--packet: no job row for "${packetId}"`);
+      process.exitCode = 1;
+      return;
+    }
+    if (!outstanding.includes(job)) {
+      console.error(`--packet: ${job.id} is not open (landed or absorbed); refusing to regenerate a terminal packet`);
+      process.exitCode = 1;
+      return;
+    }
+    const text = packetTextForJob(job, { packetId, readBrief: briefReaderFor(jobsPath) });
+    mkdirSync(packetsDir, { recursive: true });
+    const target = join(packetsDir, `${packetId}.md`);
+    if (existsSync(target)) {
+      if (readFileSync(target, 'utf8') !== text) {
+        console.error(`--packet: ${target} already exists with different content; left untouched`);
+        process.exitCode = 1;
+        return;
+      }
+      console.log(`${packetId} packet already current: ${target}`);
+      return;
+    }
+    writeFileSync(target, text);
+    console.log(`wrote ${target}`);
+    return;
+  }
+
+  // STRUCT-7 retire report (never deletes): tracked packets that are clean, have no open
+  // row, no active run and no inbound link. The director lands the git rm and records the
+  // paths as the row's deletes in fh2-jobs.json.
+  if (argv.has('--retire-packets')) {
+    try {
+      const tracked = trackedPacketPaths();
+      const retire = retirePacketPaths({
+        trackedPackets: tracked,
+        dirtyFiles: dirtyFiles(),
+        openPacketKeys: outstanding.flatMap(packetKeysForJob),
+        activePacketIds: activePacketIds(),
+        linkedPacketIds: linkedPacketStems(tracked),
+      });
+      if (argv.has('--json')) console.log(JSON.stringify({ retire }, null, 2));
+      else {
+        for (const p of retire) console.log(p);
+        console.log(`retire: ${retire.length} of ${tracked.length} tracked packets (report only; nothing deleted)`);
+      }
+    } catch (error) {
+      console.error(`--retire-packets: ${error.message}`);
+      process.exitCode = 1;
+    }
+    return;
+  }
+
   if (argv.has('--lint')) {
     // Check dependencies against the entire graph even for the open view.
     const active = argv.has('--open') ? new Set(outstanding.map(j => j.id)) : null;

@@ -5,6 +5,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { writeFallbackReceipt } from '../scripts/fleet/fallback-receipt.mjs';
+import { packetTextForJob } from '../plans/first-hour/fh2-status.mjs';
 
 function git(cwd, args, envExtra = {}) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', ...envExtra } }).trim();
@@ -83,6 +84,45 @@ test('a PARTIAL skeleton receipt is left untouched', (t) => {
   const r = writeFallbackReceipt({ runDir, packetId: 'CX-test', reason: { code: 124 }, startedAt: new Date(), repo: dir });
   assert.equal(r.written, false);
   assert.equal(readFileSync(join(runDir, 'RECEIPT.md'), 'utf8'), real);
+});
+
+// STRUCT-7: when no packet file exists, run.mjs generates it from the job row (via
+// packetTextForJob in fh2-status.mjs) and then applies its unchanged header gate. These
+// cases pin that gate's own regexes against the generated text without launching a worker,
+// so the fallback receipt behaviour above stays the only runner-written output.
+function runnerGate(text) {
+  const m = /Budget:\**\s*([0-9]+(?:\.[0-9]+)?)\s*(hours?|hrs?|minutes?|mins?|h|m)?\b/i.exec(text);
+  const budgetMin = m ? (m[2] && /^h/i.test(m[2]) ? Number(m[1]) * 60 : Number(m[1])) : null;
+  const has = (label) => new RegExp(`^\\s*(?:[-*]\\s*)?\\**${label}\\**\\s*:`, 'im').test(text);
+  const readOnly = /read-only/i.test(text);
+  const missing = ['Budget', ...(readOnly ? [] : ['Changes', 'Number'])].filter((l) => !has(l));
+  return { budgetMin, missing };
+}
+
+test('a row-generated packet passes the runner header gate at the row budget', () => {
+  const text = packetTextForJob({
+    id: 'STRUCT-7', title: 'Fleet packets are generated from rows',
+    design: 'Generate the packet from the row.',
+    files: ['plans/first-hour/fh2-status.mjs', 'scripts/fleet/run.mjs'],
+    check: 'node --test test/fleet-run-fallback-receipt.test.mjs', budgetMin: 90, dependsOn: ['GATE-19'],
+  }, { packetId: 'FND-STRUCT-7' });
+  assert.deepEqual(runnerGate(text), { budgetMin: 90, missing: [] });
+});
+
+test('a generated packet without a row budget falls back to the runner default of 90', () => {
+  const text = packetTextForJob({
+    id: 'fh2-brief-only', title: 'brief only job', brief: 'briefs/only.md', files: ['src/only.js'],
+  }, { readBrief: () => 'Brief body text.' });
+  assert.deepEqual(runnerGate(text), { budgetMin: 90, missing: [] });
+  assert.match(text, /Brief body text\./);
+});
+
+test('an existing hand-written packet is unaffected: generation only fills a missing file', () => {
+  // The runner reads an existing packet as today (no regeneration), so a packet whose
+  // budget differs from any row keeps its own budget.
+  const existing = '# X-1 · hand written\n\nBudget: 2 hours\nChanges: src/x.js\nNumber: tests pass\n';
+  assert.deepEqual(runnerGate(existing), { budgetMin: 120, missing: [] });
+  assert.doesNotMatch(packetTextForJob({ id: 'X-1', title: 't', files: ['src/x.js'], budgetMin: 30 }), /2 hours/);
 });
 
 test('a receipt with no final Result line is replaced by the runner receipt', (t) => {

@@ -43,6 +43,7 @@ import { readClaim, stale } from '../lib/gameLockOwnership.mjs';
 import { cardApplied, classifyAgyExit, classifyQuotaOut, nextWaitSliceMs, decideAfterExit, receiptIsDone, isZcodeBackend, zcodeConfigFor, isQuotaExhaustedText, zcodeTimeoutSec, ZCODE_RESUME_PROMPT } from './zcode-policy.mjs';
 import { fleetMemoryPressure, withFleetHostAdmission } from './host-admission.mjs';
 import { receiptBlocksFailover, writeFallbackReceipt } from './fallback-receipt.mjs';
+import { jobForPacket, packetTextForJob } from '../../plans/first-hour/fh2-status.mjs';
 import { clearFailoverForLandedReceipt, createEmberRateLimitScanner, decideEmberFailover, EMBER_END_FAILOVER_HITS, EMBER_FAILOVER_HITS, shouldResumeOnLimit } from './run-policy.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -110,7 +111,27 @@ if (!packetId || !backend) {
   process.exit(2);
 }
 const packetPath = join(PACKETS, `${packetId}.md`);
-if (!existsSync(packetPath)) { console.error(`no packet ${packetPath}`); process.exit(2); }
+if (!existsSync(packetPath)) {
+  // STRUCT-7: no packet file on disk — generate it from the job row, then fall through to
+  // the same header validation below as a hand-written packet. The file is written because
+  // the worker prompt tells the agent to read it. An existing packet is read exactly as
+  // before and never regenerated, so active packets, fallback receipts and budgets hold.
+  let generated = null;
+  if (/^[\w.\-]+$/.test(packetId) && packetId !== '.' && packetId !== '..') {
+    try {
+      const plan = JSON.parse(readFileSync(join(REPO, 'plans', 'first-hour', 'fh2-jobs.json'), 'utf8'));
+      const job = jobForPacket(Array.isArray(plan) ? plan : plan.briefs, packetId);
+      if (job) generated = packetTextForJob(job, {
+        packetId,
+        readBrief: (brief) => { try { return readFileSync(join(REPO, brief), 'utf8'); } catch { return null; } },
+      });
+    } catch { generated = null; }
+  }
+  if (!generated) { console.error(`no packet ${packetPath}`); process.exit(2); }
+  mkdirSync(PACKETS, { recursive: true });
+  writeFileSync(packetPath, generated);
+  console.error(`[fleet] generated packet ${packetId}.md from its job row`);
+}
 // Owner 2026-12-04: no measure-only jobs. A packet must say what it changes, the number it moves and its budget,
 // so a worker can never spend days capturing without changing the game. READ-ONLY investigation packets for the
 // lead's design work state `Read-only` and still need a Budget line.
