@@ -271,3 +271,26 @@ test('(e) retired entity plus same-id birth: new generation publishes, retired f
   assert.equal(fourth[0][1].swarmSpecialistFrame, null, 'parity: same-life specialist retirement rides the explicit null clear');
   assert.equal('swarmSpecialistFrame' in fourth[0][1], true, 'the clear is a present key, not an omission');
 });
+
+test('Ceres tracks only live members and forgets their row positions between worker replies', () => {
+  const fighter = ship(41, 1);
+  const member = ship(42, 1, { data: { ceresWorkfleetRole: 'breaker' } });
+  const state = stateOf([fighter]);
+  const bus = createBus();
+  const projection = createCeresReceiptProjection(state, bus);
+  try {
+    assert.equal(projection.beginIndex(), null, 'no per-reply index outside the fleet');
+    state.entities.set(member.id, member);
+    state.entityList.push(member);
+    bus.emit('entity:spawned', { entity: member });
+    const index = projection.beginIndex();
+    const rows = collectEntityVitals(state, new Map(), new Set(), true, index);
+    assert.equal(index.get(fighter.id), undefined);
+    assert.equal(index.get(member.id), rows.findIndex(([id]) => id === member.id));
+    index.set(member.id, 7);
+    assert.equal(index.get(member.id), 7, 'fused collection keeps the last row for an id');
+    assert.equal(projection.beginIndex().get(member.id), undefined);
+    bus.emit('entity:destroyed', { entity: member, id: member.id });
+    assert.equal(projection.beginIndex(), null);
+  } finally { projection.dispose(); }
+});

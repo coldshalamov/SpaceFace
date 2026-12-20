@@ -1475,9 +1475,20 @@ export function createScheduledVitalProjection(state, bus, vitalShadow, enabled 
 /** Keep machinery receipt projection on exact admitted lifetimes, even while their role is temporarily invalid. */
 export function createCeresReceiptProjection(state, bus, nativePhysics = () => null) {
   const workset = new Map();
-  // Scratch for one active append only: workset id -> first index in that
-  // append's vitals. Holds indices, never rows or entities.
-  const vitalsIndex = new Map();
+  // Only Ceres workfleet members can get receipts. Record the row number
+  // directly on their existing membership entry for this synchronous reply.
+  const memberIndex = {
+    set(id, index) {
+      const entry = workset.get(id);
+      if (entry) entry.row = index;
+    },
+    get(id) { return workset.get(id)?.row; },
+  };
+  function beginIndex() {
+    if (!workset.size) return null;
+    for (const entry of workset.values()) entry.row = undefined;
+    return memberIndex;
+  }
   const cradleClears = [];
   const actuationClears = [];
   const live = (entity) => entity && state.entities.get(entity.id) === entity;
@@ -1511,16 +1522,12 @@ export function createCeresReceiptProjection(state, bus, nativePhysics = () => n
   function append(vitals, generation, tableFed = false, fusedIndex = null) {
     if (workset.size === 0) return;
     const native = nativePhysics();
-    // Fused path: the caller built this append's id -> row-index map while
-    // collecting the rows (fresh per synchronous append, indices only), so
-    // no membership rescan of vitals happens here. Direct callers without a
-    // map keep the legacy scan into the append-local scratch.
-    const indexById = fusedIndex ?? vitalsIndex;
+    const indexById = fusedIndex ?? beginIndex();
     if (!fusedIndex) {
-      indexById.clear();
+      // Direct callers historically use the first row for a duplicate id.
       for (let i = 0; i < vitals.length; i++) {
-        const id = vitals[i][0];
-        if (workset.has(id) && !indexById.has(id)) indexById.set(id, i);
+        const entry = workset.get(vitals[i][0]);
+        if (entry && entry.row === undefined) entry.row = i;
       }
     }
     function write(entity, fields, key, value) {
@@ -1568,6 +1575,7 @@ export function createCeresReceiptProjection(state, bus, nativePhysics = () => n
   }
 
   return {
+    beginIndex,
     append,
     dispose() {
       offSpawn();
@@ -3619,11 +3627,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     const vitalsMode = msg.vitalsMode === 'scheduled' && state.run?.ruleset !== SWARM_RULESET
       ? (replyDetail ? 'full' : 'none') : msg.vitalsMode ?? (replyDetail ? 'full' : 'none');
     let entityVitals = [];
-    // One membership index for this reply's vitals append, built during
-    // collection and consumed by the ceres stage below. Allocated and
-    // discarded within this synchronous projection: it borrows no row and
-    // outlives no reply (indices only, never views or row references).
-    const vitalsIndex = host.ceresReceiptProjection ? new Map() : null;
+    const vitalsIndex = host.ceresReceiptProjection?.beginIndex();
     if (host.tableVitals) {
       entityVitals = host.tableVitals.drain(state, vitalsIndex);
     } else if (vitalsMode === 'scheduled') {
