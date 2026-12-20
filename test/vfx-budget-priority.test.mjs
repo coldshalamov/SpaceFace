@@ -7,13 +7,13 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { CombatContactVfx } from '../src/render/vfx/combatContactVfx.js';
 import {
-  CONTACT_VFX_MERGE_MAX_PRIORITY, CONTACT_VFX_PRIORITY, SPARK_MERGE_CELL_PIXELS,
+  CONTACT_VFX_MERGE_MAX_PRIORITY, CONTACT_VFX_PRIORITY, SPARK_MERGE_CELL_PIXELS, VFX_BUDGET,
   contactVfxPriority, sparkMergeCellKey,
 } from '../src/render/vfx/vfxBudget.js';
 
 import {
   commitInstancedSpriteBuckets, createInstancedSpriteBuckets, resetInstancedSpriteBuckets,
-  writeInstancedSpriteFields,
+  writeInstancedSprite, writeInstancedSpriteFields,
 } from '../src/render/combat/instancedSpritePool.js';
 import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
 
@@ -30,8 +30,8 @@ function coverHarness(coverBudget) {
   camera.updateMatrixWorld(true);
   pool.families.shard.mesh.onBeforeRender({ getCurrentViewport: (out) => out.set(0, 0, 1600, 800) }, scene, camera);
   pool.setCoverFrame(4, 1600 * 800);
-  const write = (kind, seed, size = 20, x = 25, z = 25) => writeInstancedSpriteFields(
-    buckets, kind, x, 0, z, size, size, size, 0, 1, 1, 1, 0.5, 0.2, seed);
+  const write = (kind, seed, size = 20, x = 25, z = 25, priority = undefined) => writeInstancedSpriteFields(
+    buckets, kind, x, 0, z, size, size, size, 0, 1, 1, 1, 0.5, 0.2, seed, 0, priority);
   return { scene, buckets, pool, write, dispose: () => { pool.dispose(); sheet.dispose(); tex.dispose(); } };
 }
 const seedOf = (i) => (i * 0.618033988749895) % 1;
@@ -78,6 +78,32 @@ test('with no cover budget the sprite buckets draw everything they are given', (
   resetInstancedSpriteBuckets(h.buckets);
   for (let i = 1; i <= 60; i++) assert.equal(h.write('smoke', seedOf(i), 40), true);
   assert.equal(h.buckets.budgetDropped, 0);
+  h.dispose();
+});
+
+test('a promoted fire sprite never meets a bucket count its ordinary neighbours are spared', () => {
+  const h = coverHarness(1.5);
+  h.buckets.budgetActive = true;
+  resetInstancedSpriteBuckets(h.buckets);
+  const cap = VFX_BUDGET.spriteBucketCaps.combustion;
+  for (let i = 1; i <= cap + 2; i++) assert.equal(h.write('combustion', seedOf(i), 2), true);
+  assert.equal(h.write('combustion', seedOf(cap + 3), 2, 25, 25, 1), true);
+  // The count still guards the lanes cover never refuses, whatever the priority.
+  const ringCap = VFX_BUDGET.spriteBucketCaps.ring;
+  for (let i = 1; i <= ringCap; i++) assert.equal(h.write(true, seedOf(100 + i), 2), true);
+  assert.equal(h.write(true, seedOf(200), 2, 25, 25, 1), false);
+  h.dispose();
+});
+
+test('the object writer forwards a sprite priority, and one without it stays ordinary', () => {
+  const h = coverHarness(1.5);
+  resetInstancedSpriteBuckets(h.buckets);
+  let i = 1;
+  while (i < 100 && h.write('combustion', seedOf(i))) i++;
+  assert.ok(i > 1 && i < 100, 'the cell fills before the bucket does');
+  const sprite = { x: 25, y: 0, z: 25, scale: 20, roll: 0, r: 1, g: 1, b: 1, opacity: 0.5, phase: 0.2 };
+  assert.equal(writeInstancedSprite(h.buckets, 'combustion', { ...sprite, seed: seedOf(101) }), false);
+  assert.equal(writeInstancedSprite(h.buckets, 'combustion', { ...sprite, seed: seedOf(102), admissionPriority: 1 }), true);
   h.dispose();
 });
 

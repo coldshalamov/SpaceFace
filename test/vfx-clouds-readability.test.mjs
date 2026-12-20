@@ -16,7 +16,7 @@ import { ExplosionRupture } from '../src/render/combat/explosionRupture.js';
 import { createTransientVfxMaterial } from '../src/render/combat/transientVfxMaterials.js';
 import { FLIPBOOK_SHEETS, createFlipbookMaterial } from '../src/render/combat/flipbookSprites.js';
 import { PowerFx } from '../src/render/vfx/kit/powerFx.js';
-import { SHEET_KIND, sheetSpec } from '../src/render/vfx/kit/forceSheets.js';
+import { ForceSheetField, SHEET_KIND, sheetSpec } from '../src/render/vfx/kit/forceSheets.js';
 import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
 import { SPARK_SHAPE } from '../src/render/vfx/kit/sparkField.js';
 import { GAS_FAMILY_BY_ID } from '../src/render/combat/gas/gasFamilies.js';
@@ -231,6 +231,49 @@ test('free space in the sheet ring never comes from a live field edge', () => {
   for (let i = 0; i < sheets.transientCapacity * 2; i++) sheet(SHEET_KIND.PLUME_SHEET, -175 + (i % 8) * 50);
   for (const slot of walls) assert.equal(sheets.arrays[3][slot * 4 + 3], SHEET_KIND.BOW_WALL);
   fight.dispose();
+});
+
+test('a new contact sheet spares a live one while the ring holds an expired or decorative slot', () => {
+  // Two sustained slots, then a four-slot one-shot ring.
+  for (const [label, kind, life] of [
+    ['an expired edge', SHEET_KIND.BOW_WALL, 0.1],
+    ['live smoke', SHEET_KIND.PLUME_SHEET, 5],
+  ]) {
+    const sheets = new ForceSheetField(new THREE.Scene(), { capacity: 6, sustainedCapacity: 2 });
+    const emit = (x0, kind, life) => sheets.emit(Object.assign(sheetSpec(), { x0, birth: sheets.time, life, kind }));
+    const ring = () => Array.from({ length: 4 }, (_, i) => sheets.arrays[0][(sheets.transientBase + i) * 4]);
+    const drawn = () => Array.from({ length: sheets.transient.geometry.instanceCount },
+      (_, i) => sheets.transient.arrays[0][i * 4]);
+    sheets.update(1);
+    emit(10, SHEET_KIND.BOW_WALL, 5);
+    emit(20, SHEET_KIND.BOW_WALL, 5);
+    emit(30, kind, life);
+    emit(40, SHEET_KIND.BOW_WALL, 5);
+    sheets.update(1.5);
+    assert.equal(sheets.cursor, 0, 'the next write lands on a live field edge');
+
+    assert.equal(emit(50, SHEET_KIND.BOW_WALL, 1), sheets.transientBase + 2, `${label} is what gives way`);
+    assert.deepEqual(ring(), [10, 20, 50, 40]);
+    sheets.update(5.9);
+    assert.deepEqual(drawn(), [10, 20, 40], 'every older edge draws to the end it was authored with');
+    sheets.update(6.1);
+    assert.deepEqual(drawn(), []);
+    sheets.dispose();
+  }
+});
+
+test('a contact sheet still draws when every slot is a live contact sheet', () => {
+  const sheets = new ForceSheetField(new THREE.Scene(), { capacity: 6, sustainedCapacity: 2 });
+  const emit = (x0, kind) => sheets.emit(Object.assign(sheetSpec(), { x0, birth: 1, life: 5, kind }));
+  sheets.update(1);
+  for (let i = 0; i < 4; i++) emit(10 + i, SHEET_KIND.BOW_WALL);
+  assert.equal(emit(99, SHEET_KIND.PLUME_SHEET), -1, 'smoke finds no slot');
+  for (let i = 0; i < 4; i++) {
+    assert.equal(emit(50 + i, SHEET_KIND.BOW_WALL), sheets.transientBase + i, 'the oldest edge is replaced in turn');
+  }
+  sheets.update(1.5);
+  assert.equal(sheets.transient.geometry.instanceCount, 4);
+  sheets.dispose();
 });
 
 test('flipbook frame selection stays constant across each instance', (t) => {

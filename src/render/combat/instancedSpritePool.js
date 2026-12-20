@@ -3,7 +3,7 @@ import { createVfxEventGeometry } from '../vfx/runtime/eventGeometry.js';
 import { createTransientDensityTexture, createTransientVfxMaterial } from './transientVfxMaterials.js';
 import { createFlipbookGeometry, createFlipbookMaterial, FLIPBOOK_SHEETS, flipbooksAvailable, getFlipbookTexture } from './flipbookSprites.js';
 import { VFX_BUDGET, coverLedgerForScene } from '../vfx/vfxBudget.js';
-import { VFX_COVER_LANE } from '../../presentation/vfxAdmissionPriority.js';
+import { VFX_COVER_LANE, vfxCoverLane } from '../../presentation/vfxAdmissionPriority.js';
 import {
   assertDynamicBufferOwnerWritable,
   commitDynamicBufferOwner,
@@ -19,7 +19,8 @@ const LOD_COLUMNS = 4;
 // Projected diameter below this fraction of the view height uses the coarse carrier (~0.045 = 32 px at 720p).
 export const LOD_SCREEN_FRACTION = 0.045;
 
-// What each bucket gives way to when translucent layers stack up (vfxBudget.js CoverLedger).
+// What each bucket gives way to when translucent layers stack up (vfxBudget.js CoverLedger). A
+// sprite's own admission priority can move it off this base lane, as it does for pool puffs.
 const COVER_LANE_BY_BUCKET = Object.freeze({
   smoke: VFX_COVER_LANE.RESIDUAL,
   flipSmoke: VFX_COVER_LANE.RESIDUAL,
@@ -196,6 +197,7 @@ export function writeInstancedSprite(buckets, bucketKind, sprite) {
     sprite.phase,
     sprite.seed,
     sprite.axis,
+    sprite.admissionPriority,
   );
 }
 
@@ -203,6 +205,8 @@ export function writeInstancedSprite(buckets, bucketKind, sprite) {
  * Allocation-free hot-path writer. Callers integrating resident sprite state should use this
  * positional form instead of constructing a temporary object for every live instance each frame.
  * Saturated buckets drop the excess write and preserve the already-authored instances.
+ * `admissionPriority` belongs to the birth, like `seed`: pass the same value every frame. Without
+ * one the sprite is ordinary work in its bucket's lane.
  */
 export function writeInstancedSpriteFields(
   buckets,
@@ -221,6 +225,7 @@ export function writeInstancedSpriteFields(
   progress = 0,
   seed = 0,
   axis = roll,
+  admissionPriority = undefined,
 ) {
   const flip = buckets.flip;
   const bucket0 = bucketKind === 'flipFire' ? flip.fire
@@ -251,14 +256,16 @@ export function writeInstancedSpriteFields(
   let effScaleX = Math.max(0.01, Number.isFinite(scaleX) ? scaleX : effScale);
   let effScaleY = Math.max(0.01, Number.isFinite(scaleY) ? scaleY : effScale);
   // Once a drawn view places the ledger, projected cover decides broad layers on every tier. The
-  // per-bucket counts stay as capacity guards on the lanes cover never refuses, and the older
-  // area rule below stands in for the first frames of a scene.
+  // per-bucket counts stay as capacity guards on the buckets cover never refuses, and the older
+  // area rule below stands in for the first frames of a scene. The guard reads the bucket's own
+  // lane: a promoted fire sprite must not meet a count its ordinary neighbours are spared.
   const cover = buckets.cover;
   const placed = !!cover && cover.enforcing;
-  const lane = COVER_LANE_BY_BUCKET[bucket.id];
+  const bucketLane = COVER_LANE_BY_BUCKET[bucket.id];
+  const lane = vfxCoverLane(bucketLane, admissionPriority);
   if (buckets.budgetActive === true) {
     const cap = VFX_BUDGET.spriteBucketCaps[bucket.id];
-    if (cap != null && index >= cap && (!placed || lane >= VFX_COVER_LANE.FORCE)) {
+    if (cap != null && index >= cap && (!placed || bucketLane >= VFX_COVER_LANE.FORCE)) {
       buckets.budgetDropped++;
       return false;
     }

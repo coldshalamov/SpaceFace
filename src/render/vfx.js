@@ -16827,7 +16827,7 @@ export const vfx = {
         writeInstancedSpriteFields(
           this._spriteBatches, fire ? 'flipFire' : 'flipRing',
           s.x, s.y, s.z, span, span * aspect, span / aspect,
-          s.roll, s.r, s.g, s.b, op, t, s.seed, s.axis,
+          s.roll, s.r, s.g, s.b, op, t, s.seed, s.axis, s.admissionPriority,
         );
         cursor++;
         continue;
@@ -16837,7 +16837,7 @@ export const vfx = {
         writeInstancedSpriteFields(
           this._spriteBatches, 'flipSpark',
           s.x, s.y, s.z, scale * 1.15, scale * 1.15, scale * 1.15,
-          s.roll, s.r, s.g, s.b, op, t, s.seed, s.axis,
+          s.roll, s.r, s.g, s.b, op, t, s.seed, s.axis, s.admissionPriority,
         );
         cursor++;
         continue;
@@ -16862,6 +16862,7 @@ export const vfx = {
         t,
         s.seed,
         s.axis,
+        s.admissionPriority,
       );
       cursor++;
     }
@@ -16909,7 +16910,7 @@ export const vfx = {
         writeInstancedSpriteFields(
           this._spriteBatches, 'flipSmoke',
           s.x, s.y, s.z, scale * 1.3, scale * 1.3, scale * 1.3,
-          s.roll, s.r, s.g, s.b, smokeOpacity, t, s.seed, s.axis,
+          s.roll, s.r, s.g, s.b, smokeOpacity, t, s.seed, s.axis, s.admissionPriority,
         );
         continue;
       }
@@ -16930,6 +16931,7 @@ export const vfx = {
         t,
         s.seed,
         s.axis,
+        s.admissionPriority,
       );
     }
     commitInstancedSpriteBuckets(this._spriteBatches);

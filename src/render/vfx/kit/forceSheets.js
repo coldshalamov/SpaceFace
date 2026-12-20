@@ -874,7 +874,8 @@ export class ForceSheetField {
   /**
    * Emit a GPU-timed one-shot sheet into the transient ring buffer. Returns -1 when a decorative
    * sheet is refused: too many layers already overlap there, or only live contact sheets are left
-   * to overwrite.
+   * to overwrite. A contact sheet is never refused, and replaces another live one only when the
+   * whole ring is live contact sheets.
    */
   emit(s) {
     const ringCap = this._budgetActive
@@ -885,15 +886,15 @@ export class ForceSheetField {
     let rel = this.cursor % ringCap;
     this.cover.expire(this.time);
     this._project(s);
-    if (lane < VFX_COVER_LANE.FORCE) {
-      if (!this.ledger.admits(lane)) return -1;
-      let tries = ringCap;
-      while (tries > 0 && this.lanes[rel] >= VFX_COVER_LANE.FORCE && this.endTimes[rel] > this.time) {
-        rel = (rel + 1) % ringCap;
-        tries--;
-      }
-      if (tries === 0) return -1;
+    const decorative = lane < VFX_COVER_LANE.FORCE;
+    if (decorative && !this.ledger.admits(lane)) return -1;
+    let tries = ringCap;
+    while (tries > 0 && this.lanes[rel] >= VFX_COVER_LANE.FORCE && this.endTimes[rel] > this.time) {
+      rel = (rel + 1) % ringCap;
+      tries--;
     }
+    // A full lap leaves rel back on the cursor slot, which a contact sheet may take.
+    if (tries === 0 && decorative) return -1;
     this.cursor = (rel + 1) % ringCap;
     if (rel + 1 > this.highWater) this.highWater = rel + 1;
     const slotIdx = this.transientBase + rel;

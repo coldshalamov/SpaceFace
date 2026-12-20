@@ -210,6 +210,48 @@ test('a smoke-filled explosion on Low keeps its contact rings and the danger lin
   assert.equal(pool.ledger.heldTotal, 0);
 });
 
+test('a committed kill keeps its fire in a saturated cell while ordinary fire and smoke give way', () => {
+  const { state, system } = makeVfxHarness('low');
+  const scene = state.render.scene, pool = system._leanEffects;
+  const camera = new THREE.PerspectiveCamera(90, 2, 0.1, 2000);
+  camera.up.set(0, 0, -1);
+  camera.position.set(0, 100, 0);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld(true);
+  pool.families.shard.mesh.onBeforeRender({ getCurrentViewport: (out) => out.set(0, 0, 1600, 800) }, scene, camera);
+  pool.setCoverFrame(4, 1600 * 800);
+  assert.equal(pool.ledger.enforcing, true);
+
+  const sprite = (kind, priority, color = '#ffffff') => {
+    const spawned = system._spawnSprite(kind, 25, 0, 25, 30, 20, 20, 0.8, 0.4, color, 0, 0, 1, 0, priority);
+    assert.ok(spawned);
+    return spawned;
+  };
+  const SMOKE = 2, FIRE = 4, ORDINARY = 120;
+  // Fire may stack deeper than smoke, so ordinary fire is what fills the cell to fire's own limit.
+  for (let i = 0; i < 20; i++) sprite(SMOKE, 0.5);
+  for (let i = 0; i < ORDINARY; i++) sprite(FIRE, 0.5);
+  const batches = system._spriteBatches, fire = batches.combustion;
+  system._integrateSprites(0);
+  const shown = fire.writeCount, dropped = batches.budgetDropped;
+  assert.ok(shown > 0 && shown < ORDINARY, `ordinary fire is trimmed, not emptied: ${shown}`);
+  assert.equal(batches.smoke.writeCount, 0, 'ambient smoke gives way first');
+
+  sprite(FIRE, 0.94);
+  system._integrateSprites(0);
+  assert.equal(fire.writeCount, shown, 'anything short of a committed event is refused in the full cell');
+  assert.equal(batches.budgetDropped, dropped + 1);
+
+  assert.equal(sprite(FIRE, 1, '#00ff00').admissionPriority, 1);
+  for (let i = 0; i < 4; i++) {
+    system._integrateSprites(0);
+    assert.equal(fire.writeCount, shown + 1, 'the kill draws on every frame');
+    assert.equal(batches.budgetDropped, dropped + 1, 'and is never counted as a drop');
+    const row = (fire.writeCount - 1) * fire.row.length;
+    assert.deepEqual(Array.from(fire.stream.array.slice(row + 6, row + 9)), [0, 1, 0], 'the added row is the kill');
+  }
+});
+
 test('causality requires explicit metadata or exact player source identity', () => {
   const state = makeState();
   const fromPlayer = deriveVfxAdmissionMetadata({ sourceId: 1, targetId: 9 }, state);

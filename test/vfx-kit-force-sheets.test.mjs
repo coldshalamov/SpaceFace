@@ -249,13 +249,15 @@ test('transients submit only live slots and keep exact ring order after holes, w
 
   sheets.update(0.5);
   assert.deepEqual(visibleX(), [10, 30], 'expired interior slot and future births do not submit');
+  // Protected births search expired/lower-lane slots first; a live protected sheet is
+  // overwritten only when the whole ring holds live protected sheets.
   emit(40, 0.5, 0.8);
   sheets.update(0.5);
-  assert.deepEqual(visibleX(), [40, 30], 'wrapping replaces the selected slot and preserves its live neighbor');
+  assert.deepEqual(visibleX(), [10, 40, 30], 'wrapping reuses the expired slot and preserves its live protected neighbor');
   sheets.reproject(100, 0);
-  assert.deepEqual(visibleX(), [140, 130]);
+  assert.deepEqual(visibleX(), [110, 140, 130]);
   sheets.update(0.5);
-  assert.deepEqual(visibleX(), [140, 130], 'reprojection of resident data and the ring agrees');
+  assert.deepEqual(visibleX(), [110, 140, 130], 'reprojection of resident data and the ring agrees');
   emit(120, 0.5, 0.8);
   emit(130, 0.5, 0.8);
   sheets.update(0.5);
@@ -264,7 +266,7 @@ test('transients submit only live slots and keep exact ring order after holes, w
   emit(150, 0.5, 0.8);
   sheets.update(0.5);
   assert.equal(batch.attrs[3].version, colorVersion, 'changing position does not upload unchanged color');
-  assert.deepEqual(batch.attrs[0].updateRanges, [{ start: 0, count: 1 }]);
+  assert.deepEqual(batch.attrs[0].updateRanges, [{ start: 4, count: 1 }]);
   sheets.update(2);
   assert.equal(batch.mesh.visible, false);
   sheets.dispose();
