@@ -58,12 +58,27 @@ function answerLanePing(msg, port) {
 
 let poseTransferSequence = 0;
 let poseTransferInFlight = 0;
+let poseTransferInFlightStep = 0;
 let poseTransferRetry = null;
 let poseTransferPostFailures = 0;
+let poseTransferAckTimeouts = 0;
 let recycledRoster = null;
 let transferRoster = false;
+// Bounded ack budget (~0.5 s at 60 Hz), mirroring the outcome-credit retry
+// precedent below: a successfully posted transfer whose ack never returns
+// must not freeze poses for the worker's life.
+const POSE_TRANSFER_ACK_STEP_BUDGET = 30;
 function postPoseTableTransfer() {
-  if (!poseWriter || poseWriter.shared || localClock.stopped || poseTransferInFlight) return;
+  if (!poseWriter || poseWriter.shared || localClock.stopped) return;
+  if (poseTransferInFlight) {
+    if (localClock.stepCount - poseTransferInFlightStep < POSE_TRANSFER_ACK_STEP_BUDGET) return;
+    // The ack is lost: abandon the transferred buffer and fall through to
+    // repost the newest pending suffix under a fresh sequence. The stale
+    // ack, if it ever arrives, no longer matches the new flight.
+    poseTransferInFlight = 0;
+    poseTransferInFlightStep = 0;
+    poseTransferAckTimeouts++;
+  }
   const buffer = poseWriter.takeTransfer(recycledRoster) ?? poseTransferRetry;
   if (!buffer) return;
   recycledRoster = null;
@@ -71,6 +86,7 @@ function postPoseTableTransfer() {
   try {
     (posePort || self).postMessage({ kind: 'poseTable', sequence, buffer }, [buffer]);
     poseTransferInFlight = sequence;
+    poseTransferInFlightStep = localClock.stepCount;
     poseTransferRetry = null;
   } catch {
     poseTransferPostFailures++;
@@ -82,6 +98,7 @@ function postPoseTableTransfer() {
 function releasePoseTableTransfer(msg) {
   if (msg.kind !== 'poseTableAck' || msg.sequence !== poseTransferInFlight) return;
   poseTransferInFlight = 0;
+  poseTransferInFlightStep = 0;
   if (transferRoster && msg.buffer instanceof ArrayBuffer) recycledRoster = msg.buffer;
   postPoseTableTransfer();
 }
@@ -1013,6 +1030,7 @@ async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmis
     requiredOutcomes: combatDrawTransport ? { ...requiredOutcomes.getStats(),
       posted: postedOutcomeSequence, postFailures: outcomePostFailures } : null,
     poseTransferPostFailures,
+    poseTransferAckTimeouts,
     heartbeatAgeMs: localHeartbeatAgeMs(now, localWallNowMs()),
     heartbeatProductionGapMs: localClock.lastHeartbeatProductionGapMs || 0,
     heartbeatProcessingLagMs: localClock.lastHeartbeatProcessingLagMs || 0,
@@ -1080,6 +1098,7 @@ function retireWorkerRuntime() {
   outcomeCreditRetry = null;
   poseTransferRetry = null;
   poseTransferInFlight = 0;
+  poseTransferInFlightStep = 0;
   retryOutcomePost = false;
   retryInputReceiptPost = false;
   pendingContinuePicture = null;
@@ -1355,6 +1374,7 @@ async function dispatchDirective(msg) {
         : localClock.enabled && !renderTableWriter ? createPoseTableWriter(msg.poseTable || null) : null;
       recycledRoster = poseTransferRetry = null;
       poseTransferInFlight = 0;
+      poseTransferInFlightStep = 0;
       if (msg.posePort) {
         posePort = msg.posePort;
         posePort.onmessage = (event) => {

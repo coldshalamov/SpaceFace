@@ -270,12 +270,30 @@ for (const transfer of [false, true]) test(`worker-local ${transfer ? 'transfer'
       currentTick: () => state.tick, nativeCompleted: () => true,
       publish: commits => worker.publishCombatDraw(state, commits),
     });
+    // Transfer-mode ack control for the lost-ack regression below: 'ack'
+    // is the ordinary one-transfer-per-ack cadence, 'drop-next' accepts one
+    // transfer and loses its ack, 'hold' accepts without acking.
+    let poseAckMode = 'ack';
+    let lastPoseSequence = 0;
+    let lastPoseBuffer = null;
+    let droppedPoseSequence = 0;
+    let droppedPoseBuffer = null;
     const wake = async ms => {
       now += ms;
       await worker.runLocalClockTick();
       for (const msg of posts.splice(0)) {
         if (msg.kind !== 'poseTable') continue;
         assert.ok(reader.acceptTransfer(msg.buffer));
+        assert.equal(msg.sequence, lastPoseSequence + 1, 'pose transfers post once per sequence, no duplicates');
+        lastPoseSequence = msg.sequence;
+        lastPoseBuffer = msg.buffer;
+        if (poseAckMode === 'hold') continue;
+        if (poseAckMode === 'drop-next') {
+          poseAckMode = 'ack';
+          droppedPoseSequence = msg.sequence;
+          droppedPoseBuffer = msg.buffer;
+          continue;
+        }
         self.onmessage({ data: { kind: 'poseTableAck', sequence: msg.sequence, buffer: msg.buffer } });
       }
       worker.effectiveTimeScale();
@@ -358,6 +376,37 @@ for (const transfer of [false, true]) test(`worker-local ${transfer ? 'transfer'
       const pair = reader.bracket(newest.simTime - (i + 0.5) * SIM_DT);
       close(pair.slotB.deadlineMs - pair.slotA.deadlineMs, SIM_DT * 1000, 0.001);
       assert.equal(pair.slotB.tick, newest.tick - i);
+    }
+
+    if (transfer) {
+      // Lost-ack recovery: accept one transfer, drop its ack, keep stepping.
+      // Poses freeze inside the bounded budget (single-flight preserved, no
+      // per-tick repost spam), then resume on a newest-suffix repost under a
+      // fresh sequence; a stale ack must not clear the replacement flight.
+      poseAckMode = 'drop-next';
+      for (let i = 0; i < 50 && !droppedPoseSequence; i++) await wake(17);
+      assert.ok(droppedPoseSequence > 0, 'a pose transfer posted whose ack could be dropped');
+      const droppedTick = reader.latest().slot.tick;
+      poseAckMode = 'hold';
+      for (let i = 0; i < 3; i++) await wake(17);
+      assert.equal(reader.latest().slot.tick, droppedTick,
+        'poses stay frozen while the lost ack is inside its budget');
+      assert.equal(lastPoseSequence, droppedPoseSequence,
+        'no repost before the bounded step budget expires');
+      for (let i = 0; i < 400 && lastPoseSequence <= droppedPoseSequence; i++) await wake(17);
+      assert.ok(lastPoseSequence > droppedPoseSequence,
+        'poses resume within the bounded step budget after a lost ack');
+      assert.ok(reader.latest().slot.tick > droppedTick, 'reader advanced on the reposted suffix');
+      assert.ok(state.tick - droppedTick <= 40,
+        `recovery landed within budget (resumed ${state.tick - droppedTick} steps after the lost ack)`);
+      self.onmessage({ data: { kind: 'poseTableAck', sequence: droppedPoseSequence, buffer: droppedPoseBuffer } });
+      const heldSequence = lastPoseSequence;
+      for (let i = 0; i < 3; i++) await wake(17);
+      assert.equal(lastPoseSequence, heldSequence, 'stale ack did not clear the replacement flight');
+      poseAckMode = 'ack';
+      self.onmessage({ data: { kind: 'poseTableAck', sequence: heldSequence, buffer: lastPoseBuffer } });
+      for (let i = 0; i < 10; i++) await wake(17);
+      assert.ok(lastPoseSequence > heldSequence, 'normal ack cadence resumed after recovery');
     }
   } finally {
     await worker.dispatchDirective({ kind: 'shutdown' });
