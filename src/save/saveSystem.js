@@ -59,6 +59,7 @@ import {
 } from './profileSettings.js';
 import { isSafeSlotThumbnail } from './slotCardFields.js';
 import { clearEntityRuntime, worldLedgerHoldsId, scrubRestoredNumericFields } from '../core/entity.js';
+import { assignPilotSeat } from '../systems/shipControlTransfer.js';
 import { resetEntityTransforms } from '../core/transformTable.js';
 import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
 import { RESTORED_ROCK_LIFE_BASE } from '../core/runIdentity.js';
@@ -4798,7 +4799,7 @@ export const save = {
     delete spec.activity;
     const e = this.helpers.spawnEntity(spec);
     attachSavedActivity(e, savedActivity);
-    state.playerId = e.id;
+    if (!assignPilotSeat(state, e)) throw new Error('Restored pilot was replaced during spawn');
     state.nextEntityId = Math.max(state.nextEntityId, e.id + 1);
     if (entityIdRemap) {
       entityIdRemap.set('player', e.id);

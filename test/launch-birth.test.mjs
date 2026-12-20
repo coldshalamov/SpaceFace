@@ -165,12 +165,16 @@ test('continue admission fences a fire key armed in the outgoing context', async
     // Unblocked outgoing press (no button under the key): the key is armed in the map.
     applyFlightKeyEvent(host, { code: 'Space', pressed: true });
     applyFlightKeyEvent(host, { code: 'KeyW', pressed: true });
-    // The continued-flight producer releases held controls for the context change.
-    host.releaseHeldControls('input-context-changed');
+    // Exercise the live restore hook, including a steering press during the handoff.
+    host.bus.emit('save:restoring', {});
+    applyFlightKeyEvent(host, { code: 'KeyW', pressed: false });
+    applyFlightKeyEvent(host, { code: 'KeyW', pressed: true });
+    host.bus.emit('save:loaded', {});
     state.mode = 'flight';
     applyFlightKeyEvent(host, { code: 'Space', pressed: true, repeat: true });
     let inp = tick(host, state);
     assert.equal(inp.fire, false, 'the outgoing fire hold does not shoot at birth');
+    assert.equal(inp.moveZ, 1, 'a fresh press during Continue survives the seat commit');
     applyFlightKeyEvent(host, { code: 'Space', pressed: false });
     applyFlightKeyEvent(host, { code: 'Space', pressed: true });
     inp = tick(host, state);

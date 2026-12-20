@@ -23,6 +23,8 @@ import { isHostileToPlayer } from './scanner.js';
 import { queryPhysicalBodies } from '../combat/physicalEffects.js';
 import { hasBlockingPanels, interceptSegment, acceptIntercept, PYLON_CONTACT } from '../combat/pylonShieldQuery.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { assignPilotSeat } from './shipControlTransfer.js';
+import { recoveryOperationId } from '../combat/recoveryOperation.js';
 import { isEnvironmentalBody } from '../core/physicalResponse.js';
 import { forEachDressingRow } from '../world/dressingTable.js';
 import { WPN } from './enemySpawnSpec.js';
@@ -173,6 +175,12 @@ function setVecXZ(vec, x, z) {
   if (!vec) return;
   if (typeof vec.set === 'function') vec.set(x, 0, z);
   else { vec.x = x; vec.y = 0; vec.z = z; }
+}
+
+// Keep the exact wreck only for the life of this pending decision. A save
+// restores the receipt and binds it to the newly spawned body below.
+function pendingRecovery(player, receipt) {
+  return { playerId: player.id, body: player, life: occupantGenerationOf(player), receipt };
 }
 
 function deathVelocity(entity) {
@@ -459,10 +467,7 @@ export const combat = {
           && this.state.settings.gameplay.difficulty;
         this._pendingPlayerRecovery = difficulty === 'ironman'
           ? null
-          : {
-            playerId: player.id,
-            receipt: (this.state.combat && this.state.combat.lastPlayerDefeat) || null,
-          };
+          : pendingRecovery(player, this.state.combat?.lastPlayerDefeat ?? null);
         return;
       }
       this._pendingPlayerRecovery = null;
@@ -1106,7 +1111,7 @@ export const combat = {
     t.flags.defeated = true;
     const victimVel = deathVelocity(t);
     setVecXZ(t.vel, 0, 0);
-    this._pendingPlayerRecovery = { playerId: t.id, receipt };
+    this._pendingPlayerRecovery = pendingRecovery(t, receipt);
     this.state.combat.lastPlayerDefeat = receipt;
     // Row 463: a live authored capital fight that just killed the player owes the after-action
     // screen a "Retry act" offer. finish('defeat') only lands on the score's next step, so the
@@ -1180,7 +1185,7 @@ export const combat = {
     if (!player) return null;
     const defeated = player.alive === false || !!(player.flags && player.flags.defeated);
     if (!defeated) return null;
-    this._pendingPlayerRecovery = { playerId: player.id, receipt };
+    this._pendingPlayerRecovery = pendingRecovery(player, receipt);
     return this._pendingPlayerRecovery;
   },
 
@@ -1190,6 +1195,7 @@ export const combat = {
       player_missing: 'Recovery failed: ship record missing. Load a save or start a new run.',
       recovery_in_flight: 'Recovery is already in progress.',
       recovery_failed: 'Recovery failed. Try again, or load a save.',
+      stale_action: 'That after-action choice belongs to an earlier defeat. Try again on the current report.',
     };
     const text = messages[reason] || messages.no_pending_defeat;
     if (this.bus) {
@@ -1216,6 +1222,12 @@ export const combat = {
     if (!player || (player.alive !== false && !player.flags?.defeated)) {
       this.notifyRecoveryFailure('player_missing');
       return { ok: false, reason: 'player_missing' };
+    }
+    if (player !== pending.body || occupantGenerationOf(player) !== pending.life
+        || (payload.operationId != null
+          && payload.operationId !== recoveryOperationId(this.state, pending.receipt))) {
+      this.notifyRecoveryFailure('stale_action');
+      return { ok: false, reason: 'stale_action' };
     }
 
     // Block re-entry for the duration of this call so a double-click cannot charge twice.
@@ -1378,6 +1390,10 @@ export const combat = {
     const pos = plan && plan.pos && Number.isFinite(plan.pos.x) && Number.isFinite(plan.pos.z)
       ? { x: plan.pos.x, z: plan.pos.z }
       : { x: stationPos.x + RECOVERY_BERTH_CLEARANCE_WU, z: stationPos.z };
+    // No new seat event between repair and settlement. The existing respawn
+    // notification releases outgoing controls once, after payment.
+    if (pending && (this._pendingPlayerRecovery !== pending || state.playerId !== t.id
+        || pending.body !== t || !assignPilotSeat(state, t, pending.life))) return false;
     t.alive = true;
     t.hull = t.hullMax;
     t.armorHp = t.armorMax;

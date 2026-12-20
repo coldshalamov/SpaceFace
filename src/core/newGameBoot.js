@@ -10,6 +10,7 @@
 
 import { freeProjectileSlot } from './projectileFlight.js';
 import { clearEntityRuntime } from './entity.js';
+import { assignPilotSeat } from '../systems/shipControlTransfer.js';
 import { resetEntityTransforms } from './transformTable.js';
 import { createGameState } from './gameState.js';
 import { createTimeEffects } from './timeEffects.js';
@@ -43,7 +44,7 @@ export async function runBootstrapScene(state, helpers, bus, registry, options =
     pos: { x: 0, z: 0 },
   });
   const player = helpers.spawnEntity(playerSpec);
-  state.playerId = player.id;
+  if (!assignPilotSeat(state, player)) throw new Error('Starter pilot was replaced during spawn');
   if (!racingSession && !options.swarmBoot) mark47aPlayerActor(player);
   state.player.credits = NEW_GAME.credits || 5000;
   const ships = registry.get('ships');
@@ -460,7 +461,6 @@ export function resetRunState(state, opts = {}) {
   if (state.camera.focus && typeof state.camera.focus.set === 'function') state.camera.focus.set(0, 0, 0);
   if (state.camera.shakeOffset && typeof state.camera.shakeOffset.set === 'function') state.camera.shakeOffset.set(0, 0, 0);
   state.bounds = fresh.bounds;
-  state.spatialHash = fresh.spatialHash;
   state.player = fresh.player;
   state.run = fresh.run;
   state.combat = fresh.combat;

@@ -44,6 +44,7 @@ import { nowNs } from './simRealm.js';
 import { projectNpcJobsById, projectLanternWard, LANTERN_WARD_VITAL_KEYS,
   lanternWardPresentationLife, lanternWardVitalValue } from './npcJobsMirror.js';
 import { latestPlayerImpactFromTrace } from '../../combat/presentationImpact.js';
+import { recoveryOperationId } from '../../combat/recoveryOperation.js';
 import { initializePresentationAdmission } from '../../core/presentationAdmission.js';
 import { ASTEROID_FIELD_CELL } from '../../world/asteroidField.js';
 import {
@@ -1410,6 +1411,9 @@ export function configureDomainMirroring(config = {}) {
 // the full segment count (rule prefix + path suffix) so a rule can't reach
 // deeper into a subtree than it declared.
 function builtinDomainLeafViewFor(segs) {
+  if (segs.length === 2 && segs[0] === 'combat' && segs[1] === 'lastPlayerDefeat') {
+    return { project: 'recoveryReport', hotPresentation: true };
+  }
   if (segs.length === 1 && segs[0] === 'world.counterweightCircuit.discovered') return { hotPresentation: true };
   if (segs.length === 1 && ['dockingPresentation', 'ceresWinchingOffer', 'ceresNinthMouthOffer', 'counterweightCircuitOffer', 'counterweightCircuitView', 'breakwaterSpurOffer', 'breakwaterSpurView', 'cinderglassJobView', 'cinderglassJobToken', 'cinderglassJobPresentationReady'].includes(segs[0])) return { hotPresentation: true };
   if (segs.length === 1 && ['planet.active', 'planet.siteId'].includes(segs[0])) return { hotPresentation: true };
@@ -1648,6 +1652,12 @@ function projectLastShiftLocalRecord(source) {
 }
 
 function projectDomainLeaf(rule, v, state) {
+  // Dead bodies can be absent from the presentation roster after a rebuild.
+  // Bind the report before signing it, so even a byte-identical save reload
+  // publishes the new occupant's key without changing the durable receipt.
+  if (rule?.project === 'recoveryReport' && v) {
+    return { ...v, recoveryOperationId: recoveryOperationId(state, v) };
+  }
   if (rule?.project === 'lastShiftLocalReport') return projectLastShiftLocalRecord(v);
   // The standing desk needs the board's score, including worked fields that never cross the wire.
   if (rule?.project === 'contractHistory' && v && state.ui?.docked) {
@@ -1796,6 +1806,7 @@ function projectDomainLeaf(rule, v, state) {
 }
 
 function builtinExpandDepthFor(segs) {
+  if (segs[0] === 'combat' && segs[1] === 'lastPlayerDefeat') return null;
   // These roots are bounded presentation projections, even when a diagnostic
   // profile expands every root. Expanding their raw sources would bypass the
   // projector, and the facade must retain the same atomic projected path.
