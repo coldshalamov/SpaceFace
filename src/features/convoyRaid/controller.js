@@ -10,33 +10,18 @@ const textId = (id) => (typeof id === 'string' || typeof id === 'number') ? Stri
 const distance = (a, b) => a && b ? Math.hypot(finite(a.x) - finite(b.x), finite(a.z) - finite(b.z)) : Infinity;
 const liveBody = (body) => !!body && body.lost !== true && body.alive !== false && (!(Number.isFinite(body.hp)) || body.hp > 0);
 const bodiesOf = (train) => Array.isArray(train?.bodies) ? train.bodies.slice(0, 6) : [];
-const bodyById = (train, id) => bodiesOf(train).find((body) => textId(body.id) === textId(id));
-
-/**
- * Local first-match lookup for one decision. The table is built on first use
- * from the rows current at that point and is never retained across calls, so
- * removals and same-id respawns between calls are seen exactly as a fresh
- * linear scan would see them. First row per textId key wins, duplicates and
- * string/number coercion (including the '' key) included.
- */
-function firstMatchLookup(rowsOf, cap) {
-  let table = null;
-  return (id) => {
-    if (table === null) {
-      table = new Map();
-      const rows = rowsOf();
-      const list = Array.isArray(rows) ? rows : [];
-      const limit = cap === undefined ? list.length : Math.min(list.length, cap);
-      for (let i = 0; i < limit; i++) {
-        if (!(i in list)) continue;
-        const row = list[i];
-        const key = textId(row.id);
-        if (!table.has(key)) table.set(key, row);
-      }
-    }
-    return table.get(textId(id));
-  };
+// These are tiny live rosters (six train bodies and five couplers). Read them
+// in order without copying or indexing them, preserving the first matching ID.
+function firstById(rows, id, limit = Infinity) {
+  if (!Array.isArray(rows)) return;
+  const key = textId(id);
+  const count = Math.min(rows.length, limit);
+  for (let i = 0; i < count; i++) {
+    const row = rows[i];
+    if (row && textId(row.id) === key) return row;
+  }
 }
+const bodyById = (train, id) => firstById(train?.bodies, id, 6);
 const receiverPoint = (receiver) => receiver?.pos ? { ...receiver.pos, vx: receiver.vel?.x || 0, vz: receiver.vel?.z || 0,
   radius: receiver.radius, alive: receiver.alive } : receiver;
 
@@ -63,8 +48,8 @@ export function crossedFork(previous, current, gate, dt = 1 / 60) {
  * frame observations come from physicsAuthority. No mesh, entity or event-bus reference is retained.
  */
 export function createRaid({ runId = 'switchback', seed = 4242, train, simTime = 0, sectorId = SWITCHBACK.sectorId } = {}) {
-  if (!train || !bodyById(train, train.targetId)) throw new TypeError('SWITCHBACK requires a train with one target body');
-  const target = bodyById(train, train.targetId);
+  const target = bodyById(train, train?.targetId);
+  if (!target) throw new TypeError('SWITCHBACK requires a train with one target body');
   return {
     schemaVersion: 1,
     runId: textId(runId) || 'switchback',
@@ -128,9 +113,9 @@ function recordCrime(raid, effects, reason, bodyId) {
   notice(raid, effects, 'theft', 'The freight crew reported interference. The close escort is protecting the spindle carrier.');
 }
 
-function settle(raid, effects, outcome, train, bodyLookup) {
+function settle(raid, effects, outcome, train) {
   if (raid.phase === 'settled' || raid.settlement) return;
-  const target = bodyLookup ? bodyLookup(raid.targetId) : bodyById(train, raid.targetId);
+  const target = bodyById(train, raid.targetId);
   const maxHp = Math.max(1, finite(target?.maxHp, finite(target?.hullMax, finite(target?.initialHp, 100))));
   const condition = target ? clamp(finite(target.hp, maxHp) / maxHp, 0.25, 1) : 0;
   const count = raid.lostIds.filter((id) => id !== raid.targetId).length;
@@ -164,12 +149,11 @@ function commandIsFresh(raid, command) {
   return true;
 }
 
-function geometryFor(train, coupler, bodyLookup) {
+function geometryFor(train, coupler) {
   const geometry = getCouplerGeometry(train, coupler.id);
   if (!geometry) return null;
-  const lookup = bodyLookup || ((id) => bodyById(train, id));
-  const a = lookup(coupler.aId);
-  const b = lookup(coupler.bId);
+  const a = bodyById(train, coupler.aId);
+  const b = bodyById(train, coupler.bId);
   const point = geometry.midpoint || geometry.mid || geometry;
   const x = Number.isFinite(point.x) ? point.x : ((geometry.ax ?? a?.x ?? 0) + (geometry.bx ?? b?.x ?? 0)) / 2;
   const z = Number.isFinite(point.z) ? point.z : ((geometry.az ?? a?.z ?? 0) + (geometry.bz ?? b?.z ?? 0)) / 2;
@@ -177,9 +161,9 @@ function geometryFor(train, coupler, bodyLookup) {
     tension: finite(geometry.tension, finite(geometry.strain)), a, b };
 }
 
-function quietRelease(raid, train, player, command, dt, effects, couplerLookup, bodyLookup) {
-  const coupler = couplerLookup(command.couplerId);
-  const geometry = coupler && !coupler.severed ? geometryFor(train, coupler, bodyLookup) : null;
+function quietRelease(raid, train, player, command, dt, effects) {
+  const coupler = firstById(train.couplers, command.couplerId, 5);
+  const geometry = coupler && !coupler.severed ? geometryFor(train, coupler) : null;
   const relativeSpeed = geometry && player ? Math.hypot(finite(player.vx) - geometry.vx, finite(player.vz) - geometry.vz) : Infinity;
   const eligible = geometry && liveBody(geometry.a) && liveBody(geometry.b) && liveBody(player)
     && distance(player, geometry) <= SWITCHBACK.latchRange && relativeSpeed <= SWITCHBACK.latchSpeed
@@ -200,11 +184,10 @@ function quietRelease(raid, train, player, command, dt, effects, couplerLookup, 
   raid.quietLatch = { couplerId: null, heldS: 0, requiredS: SWITCHBACK.latchHoldS };
 }
 
-function orderEscorts(raid, frame, train, target, components, now, effects, bodyLookup, tug) {
+function orderEscorts(raid, frame, train, target, components, now, effects, tug) {
   if (now < raid.nextEscortThinkAt) return;
   raid.nextEscortThinkAt = now + SWITCHBACK.guardThinkS;
   const player = frame.player;
-  const lookupBody = bodyLookup || ((id) => bodyById(train, id));
   let valuableDetached = false;
   let otherStranded = null;
   for (let ci = 0; ci < components.length; ci++) {
@@ -214,7 +197,7 @@ function orderEscorts(raid, frame, train, target, components, now, effects, body
     const bodyIds = component.bodyIds || [];
     for (let bi = 0; bi < bodyIds.length; bi++) {
       if (!(bi in bodyIds)) continue;
-      const body = lookupBody(bodyIds[bi]);
+      const body = bodyById(train, bodyIds[bi]);
       if (!liveBody(body)) continue;
       if (textId(body.id) === raid.targetId) valuableDetached = true;
       else if (!otherStranded) otherStranded = body;
@@ -268,17 +251,7 @@ export function advanceRaid(raid, frame = {}, commands = []) {
   // Duplicate same-time updates cannot accumulate service/delivery hold or escort commands.
   const step = simTime > raid.lastSimTime ? Math.min(dt, elapsed) : 0;
   raid.lastSimTime = Math.max(raid.lastSimTime, simTime);
-  // Local first-match tables for this decision only: built lazily at first
-  // use from the rows current then, rebuilt after the command loop below.
-  let bodyLookup = firstMatchLookup(() => train.bodies, 6);
-  let couplerLookup = firstMatchLookup(() => train.couplers, 5);
-  const escortLookup = firstMatchLookup(() => frame.escorts);
-  const raiderLookup = firstMatchLookup(() => frame.raiders, SWITCHBACK.maxRaiderCount);
   let loopComponents = null;
-  const componentsNow = () => {
-    if (loopComponents === null) loopComponents = getTrainComponents(train);
-    return loopComponents;
-  };
   let latchCommand = false;
   const commandList = Array.isArray(commands) ? commands : [];
   const commandLimit = Math.min(commandList.length, SWITCHBACK.maxCommandsPerTick);
@@ -286,7 +259,7 @@ export function advanceRaid(raid, frame = {}, commands = []) {
     const command = commandList[commandIndex];
     if (!commandIsFresh(raid, command)) continue;
     if (command.type === 'choose' && raid.phase === 'offered') {
-      if (command.choice === 'decline') { settle(raid, effects, 'declined', train, bodyLookup); break; }
+      if (command.choice === 'decline') { settle(raid, effects, 'declined', train); break; }
       if (command.choice !== 'escort' && command.choice !== 'theft') continue;
       raid.mode = command.choice;
       raid.phase = 'running';
@@ -305,25 +278,25 @@ export function advanceRaid(raid, frame = {}, commands = []) {
     } else if (command.type === 'cancelLatch') {
       raid.quietLatch = { couplerId: null, heldS: 0, requiredS: SWITCHBACK.latchHoldS };
     } else if (command.type === 'damageCoupler') {
-      const coupler = couplerLookup(command.couplerId);
+      const coupler = firstById(train.couplers, command.couplerId, 5);
       const amount = clamp(finite(command.amount), 0, 1);
       if (!coupler || coupler.severed || !(amount > 0)) continue;
       if (command.actor === 'player') recordCrime(raid, effects, 'assault', coupler.aId);
       raid.noise = Math.min(100, raid.noise + amount * 25);
       emit(effects, { type: 'damageCoupler', couplerId: textId(coupler.id), amount, reason: command.actor === 'player' ? 'player_attack' : 'impact' });
     } else if (command.type === 'attack') {
-      const relevant = bodyLookup(command.targetId) !== undefined
-        || escortLookup(command.targetId) !== undefined;
+      const relevant = bodyById(train, command.targetId) !== undefined
+        || firstById(frame.escorts, command.targetId) !== undefined;
       if (!relevant) continue;
       if (command.actor === 'player') recordCrime(raid, effects, 'assault', command.targetId);
       else raid.underAttack = true;
     } else if (command.type === 'defend') {
-      const raider = raiderLookup(command.raiderId);
+      const raider = firstById(frame.raiders, command.raiderId, SWITCHBACK.maxRaiderCount);
       if (command.actor === 'player' && raider && (finite(command.damage) > 0 || command.destroyed === true)
-        && distance(raider, bodyLookup(raid.targetId)) <= SWITCHBACK.escortRange) raid.defended = true;
+        && distance(raider, bodyById(train, raid.targetId)) <= SWITCHBACK.escortRange) raid.defended = true;
     } else if (command.type === 'bodyLost') {
-      const body = bodyLookup(command.bodyId);
-      const escort = escortLookup(command.bodyId);
+      const body = bodyById(train, command.bodyId);
+      const escort = firstById(frame.escorts, command.bodyId);
       if (!body && !escort) continue;
       const id = textId(command.bodyId);
       if (body && !raid.lostIds.includes(id)) raid.lostIds.push(id);
@@ -333,27 +306,23 @@ export function advanceRaid(raid, frame = {}, commands = []) {
       }
     } else if (command.type === 'interference') {
       // Issued by the adapter only for player-caused massline/Pin/Shove evidence on this train.
-      if (bodyLookup(command.bodyId)) {
-        const component = componentsNow().find((row) => row.bodyIds.includes(textId(command.bodyId)));
+      if (bodyById(train, command.bodyId)) {
+        const component = (loopComponents ??= getTrainComponents(train)).find((row) => row.bodyIds.includes(textId(command.bodyId)));
         if (textId(command.bodyId) === raid.targetId || component?.containsTarget) raid.targetHandled = true;
         const lawfulRecovery = raid.mode === 'escort' && component && !component.powered && command.destructive !== true;
         if (!lawfulRecovery) recordCrime(raid, effects, 'theft', command.bodyId);
       }
     } else if (command.type === 'abandon') {
-      settle(raid, effects, raid.crimeCommitted ? 'failed_theft' : 'abandoned', train, bodyLookup);
+      settle(raid, effects, raid.crimeCommitted ? 'failed_theft' : 'abandoned', train);
     }
     if (raid.phase === 'settled') break;
   }
   if (raid.phase !== 'running') return effects;
-  // Rebuilt after the command loop so post-loop decisions read the train as
-  // it stands now, exactly where the old per-lookup scans read it.
-  bodyLookup = firstMatchLookup(() => train.bodies, 6);
-  couplerLookup = firstMatchLookup(() => train.couplers, 5);
   raid.elapsed = Math.max(0, raid.lastSimTime - raid.startedAt);
   // One existing interaction action arms a latch; physical eligibility must hold continuously.
   // No new key binding or per-render input stream is required. Moving away cancels it.
   if (raid.quietLatch.couplerId) {
-    quietRelease(raid, train, frame.player, { couplerId: raid.quietLatch.couplerId }, step, effects, couplerLookup, bodyLookup);
+    quietRelease(raid, train, frame.player, { couplerId: raid.quietLatch.couplerId }, step, effects);
   }
   const lostRows = Array.isArray(train.bodies) ? train.bodies : [];
   const lostLimit = Math.min(lostRows.length, 6);
@@ -363,11 +332,11 @@ export function advanceRaid(raid, frame = {}, commands = []) {
     const id = textId(body.id);
     if (!raid.lostIds.includes(id)) raid.lostIds.push(id);
   }
-  if (!liveBody(bodyLookup(raid.targetId)) || raid.lostIds.includes(raid.targetId)) {
-    settle(raid, effects, raid.crimeCommitted ? 'failed_theft' : 'convoy_lost', train, bodyLookup);
+  const target = bodyById(train, raid.targetId);
+  if (!liveBody(target) || raid.lostIds.includes(raid.targetId)) {
+    settle(raid, effects, raid.crimeCommitted ? 'failed_theft' : 'convoy_lost', train);
     return effects;
   }
-  const target = bodyLookup(raid.targetId);
   if (!raid.crimeCommitted && raid.mode === 'escort' && liveBody(frame.player)
     && distance(frame.player, target) <= SWITCHBACK.escortRange && Math.hypot(finite(target.vx), finite(target.vz)) >= 3) {
     raid.coverS = Math.min(SWITCHBACK.durationS, raid.coverS + step);
@@ -402,7 +371,7 @@ export function advanceRaid(raid, frame = {}, commands = []) {
   if (raid.crimeCommitted && isolated && raid.forkCrossed && inReceiver(illicit) && playerNearTarget && targetSpeed(illicit) <= SWITCHBACK.receiverSpeed) {
     raid.receiverHoldS += step;
     if (raid.receiverHoldS + 1e-9 >= SWITCHBACK.receiverHoldS) {
-      settle(raid, effects, raid.collateralIds.length ? 'stolen_collateral' : 'stolen_escape', train, bodyLookup);
+      settle(raid, effects, raid.collateralIds.length ? 'stolen_collateral' : 'stolen_escape', train);
       return effects;
     }
   } else raid.receiverHoldS = 0;
@@ -412,11 +381,11 @@ export function advanceRaid(raid, frame = {}, commands = []) {
   for (let ti = 0; ti < tugLimit; ti++) if (tugRows[ti].role === 'tug') { tug = tugRows[ti]; break; }
   const lawfulArrival = inReceiver(lawful) && targetSpeed(lawful) <= SWITCHBACK.speed + 8;
   if (lawfulArrival && !raid.crimeCommitted && raid.mode === 'escort' && playerNearTarget && (raid.coverS >= 20 || raid.defended)) {
-    settle(raid, effects, raid.lostIds.length ? 'lawful_partial' : raid.defended ? 'lawful_defense' : 'lawful_delivery', train, bodyLookup);
+    settle(raid, effects, raid.lostIds.length ? 'lawful_partial' : raid.defended ? 'lawful_defense' : 'lawful_delivery', train);
     return effects;
   }
   if (lawfulArrival && raid.crimeCommitted && !detached) {
-    settle(raid, effects, 'failed_theft', train, bodyLookup);
+    settle(raid, effects, 'failed_theft', train);
     return effects;
   }
   if (frame.spawnRaiders === true && raid.mode === 'escort' && !raid.raiderWaveRequested && route?.length > 0
@@ -426,7 +395,7 @@ export function advanceRaid(raid, frame = {}, commands = []) {
       x: finite(target.x) + 180, z: finite(target.z) - 130, receiptId: `${raid.runId}:raiders` });
     notice(raid, effects, 'raiders', 'Two raiders are cutting across the freight lane. The carrier, not your kill count, is the contract.');
   }
-  orderEscorts(raid, frame, train, target, components, raid.lastSimTime, effects, bodyLookup, tug);
+  orderEscorts(raid, frame, train, target, components, raid.lastSimTime, effects, tug);
   let nearestFreight = Infinity;
   const freightRows = Array.isArray(train.bodies) ? train.bodies : [];
   const freightLimit = Math.min(freightRows.length, 6);
@@ -439,8 +408,8 @@ export function advanceRaid(raid, frame = {}, commands = []) {
   const away = !liveBody(frame.player) || (frame.sectorId && frame.sectorId !== raid.sectorId) || nearestFreight > SWITCHBACK.abandonRange;
   raid.awayS = away ? raid.awayS + step : 0;
   if (raid.elapsed > SWITCHBACK.durationS || raid.awayS >= SWITCHBACK.abandonGraceS) {
-    settle(raid, effects, raid.crimeCommitted ? 'failed_theft' : 'abandoned', train, bodyLookup);
-  } else if (!liveBody(bodyLookup(tug?.id))) {
+    settle(raid, effects, raid.crimeCommitted ? 'failed_theft' : 'abandoned', train);
+  } else if (!liveBody(bodyById(train, tug?.id))) {
     notice(raid, effects, 'tug_lost', 'The tug is lost. The surviving freight is still physical; recover the marked carrier to finish the job.');
   }
   return effects;

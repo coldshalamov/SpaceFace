@@ -14,12 +14,6 @@ function startedRaid(train, mode = 'escort') {
   assert.equal(raid.phase, 'running');
   return raid;
 }
-function counted(counter, props) {
-  const b = body(props);
-  const rawId = props.id;
-  Object.defineProperty(b, 'id', { enumerable: true, get() { counter.n++; return rawId; } });
-  return b;
-}
 
 test('duplicate coupler ids keep the first winner for crime evidence', () => {
   const train = trainWith([
@@ -97,24 +91,17 @@ test('duplicate body ids keep the first stranded winner in escort orders', () =>
   assert.equal(orders[1].z, 11);
 });
 
-// Hand-derived: one table build reads each of the 6 body ids and each of the
-// 4 escort ids exactly once. The old per-lookup scans read 16 body ids
-// (6 miss + 2 hit + 6 miss + 2 settle hit) and 6 escort ids (3 + 3).
-test('repeated lookups in one decision visit each candidate row once', () => {
-  const bodyReads = { n: 0 };
-  const escortReads = { n: 0 };
+test('mixed escort and freight commands record the attack without charging an escort loss as lost freight', () => {
   const train = trainWith([
-    counted(bodyReads, { id: 'tug', role: 'tug' }),
-    counted(bodyReads, { id: 'T' }),
-    counted(bodyReads, { id: 'x' }),
-    counted(bodyReads, { id: 'y' }),
-    counted(bodyReads, { id: 'z' }),
-    counted(bodyReads, { id: 'w' }),
+    body({ id: 'tug', role: 'tug' }),
+    body({ id: 'T' }),
+    body({ id: 'x' }),
+    body({ id: 'y' }),
+    body({ id: 'z' }),
+    body({ id: 'w' }),
   ]);
   const raid = startedRaid(train);
-  const escorts = ['e0', 'e1', 'e2', 'e3'].map((id) => counted(escortReads, { id }));
-  bodyReads.n = 0;
-  escortReads.n = 0;
+  const escorts = ['e0', 'e1', 'e2', 'e3'].map((id) => body({ id }));
   const effects = advanceRaid(raid, {
     train, simTime: DT, dt: DT, player: playerAt(), escorts,
   }, [
@@ -123,8 +110,11 @@ test('repeated lookups in one decision visit each candidate row once', () => {
     { type: 'bodyLost', id: 'b1', actor: 'other', bodyId: 'e2' },
     { type: 'abandon', id: 'ab1' },
   ]);
-  assert.equal(bodyReads.n, 6);
-  assert.equal(escortReads.n, 4);
+  assert.deepEqual(raid.lostIds, []);
+  assert.deepEqual(raid.collateralIds, []);
+  assert.equal(raid.crimeCommitted, false);
+  assert.equal(raid.settlement.targetId, 'T');
+  assert.equal(raid.settlement.credits, 0);
   assert.equal(raid.underAttack, true);
   assert.equal(raid.phase, 'settled');
   assert.deepEqual(effects.map((e) => e.type), ['settlement']);
@@ -196,7 +186,7 @@ test('escort cap applies before the live filter and kept indices drive doctrine'
   assert.deepEqual(raid.escortOrders.map((o) => o.targetId), ['T', 'U']);
 });
 
-test('command-loop table is built at first use, after that command is read', () => {
+test('commands see the current train after reading each command', () => {
   const train = trainWith([
     body({ id: 'tug', role: 'tug', x: 0 }),
     body({ id: 'T', x: 0 }),
@@ -219,7 +209,7 @@ test('command-loop table is built at first use, after that command is read', () 
   assert.equal(raid.defended, true);
 });
 
-test('post-loop decisions rebuild the table after the command loop', () => {
+test('post-loop decisions use the train left by the final command', () => {
   const train = trainWith([
     body({ id: 'tug', role: 'tug', x: 0 }),
     body({ id: 'T', x: 0 }),
