@@ -281,7 +281,13 @@ function programSignature(m) {
   return canonicalProgramSpecimenSignature(m, {});
 }
 
+// Intern only while a caller holds the descriptor. Binding keys include texture
+// UUIDs and transforms that can change on every new scene. A late cleanup of
+// an old binding must not evict its replacement.
 const descriptors = new Map();
+const retiredDescriptors = new FinalizationRegistry(({ key, ref }) => {
+  if (descriptors.get(key) === ref) descriptors.delete(key);
+});
 
 function rockValue([r, g, b]) {
   const lum = Math.max(0.0001, r * 0.2126 + g * 0.7152 + b * 0.0722);
@@ -322,11 +328,13 @@ export function resolveSurfaceDescriptor(m, hints = {}) {
   const materialRole = rock ? 'geology' : d.spacefaceMaterialRole || null;
   const key = JSON.stringify([program, bindings, role, sharedRole, materialRole, tintRole, glass, rock, family, stone,
     hotSlag, rescue, industrialFamily, substance, baseline, d.spacefaceFinish, d.forgeFinish]);
-  let descriptor = descriptors.get(key);
+  let descriptor = descriptors.get(key)?.deref();
   if (!descriptor) {
     descriptor = Object.freeze({ key, program, bindings, maps: Object.freeze(maps), role, sharedRole, materialRole,
       tintRole, glass, rock, family, stone, hotSlag, rescue, industrialFamily, substance, baseline });
-    descriptors.set(key, descriptor);
+    const ref = new WeakRef(descriptor);
+    descriptors.set(key, ref);
+    retiredDescriptors.register(descriptor, { key, ref });
   }
   return descriptor;
 }
