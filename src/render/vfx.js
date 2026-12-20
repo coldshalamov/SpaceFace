@@ -2144,6 +2144,10 @@ export const vfx = {
     }
     for (const strand of this._tetherCable?.strands || []) disposeVfxRoot(strand.mesh, disposeState);
     disposeVfxRoot(this._arcPreview && this._arcPreview.mesh, disposeState);
+    for (const slot of this._worldSegmentSlots || []) {
+      disposeVfxRoot(this[slot]?.mesh, disposeState);
+      this[slot] = null;
+    }
     invokeVfxDisposer(this._masslineReleaseArc?.matter, 'Massline receiver load');
     invokeVfxDisposer(this._apexFlare, 'Massline apex release');
     disposeVfxRoot(this._monofilamentBlade && this._monofilamentBlade.mesh, disposeState);
@@ -7501,7 +7505,7 @@ export const vfx = {
       mesh,
       attributes: [{ name: 'position', attribute: posAttr }],
     });
-    this._arcPreview = { mesh, DASHES, fade: 0, t: 0, dynamicBufferOwner };
+    this._arcPreview = { mesh, positions: new Float32Array(pos.length), DASHES, fade: 0, t: 0, dynamicBufferOwner };
   },
 
   _updateArcPreview(dt) {
@@ -7521,7 +7525,10 @@ export const vfx = {
     // it stops reading viable (or the line drops).
     arc.fade = show ? Math.min(1, arc.fade + dt * 6) : Math.max(0, arc.fade - dt * 6);
     if (arc.fade <= 0.01 || !player || !preview) {
-      if (arc.mesh.visible) arc.mesh.visible = false;
+      if (arc.mesh.visible) {
+        arc.mesh.visible = false;
+        commitLineStrip(arc, 0);
+      }
       return;
     }
 
@@ -7537,7 +7544,7 @@ export const vfx = {
 
     const DASHES = arc.DASHES;
     const dashLen = (len / DASHES) * 0.55;      // 55% dash, 45% gap
-    const posArr = arc.mesh.geometry.attributes.position.array;
+    const posArr = arc.positions;
     for (let i = 0; i < DASHES; i++) {
       const t0 = (i / DASHES) * len;
       const tip = 1 - (i / DASHES) * 0.55;      // taper toward the far end
@@ -7550,17 +7557,14 @@ export const vfx = {
       posArr[o + 6] = x1 + px * w; posArr[o + 7] = 1.45; posArr[o + 8] = z1 + pz * w;
       posArr[o + 9] = x1 - px * w; posArr[o + 10] = 1.45; posArr[o + 11] = z1 - pz * w;
     }
-    if (!this._commitDynamicStrip(arc, DASHES * 4)) {
-      arc.mesh.geometry.attributes.position.needsUpdate = true;
-    }
+    commitLineStrip(arc, DASHES * 6);
     // Faint by design (a hint, not a HUD element): gentle pulse + a whisper of dash shimmer.
     const strength = preview.viable ? 1 : 0.7;
     arc.mesh.material.opacity = (0.16 + 0.08 * Math.sin(arc.t * 7) + Math.random() * 0.03) * arc.fade * strength;
     arc.mesh.visible = true;
   },
 
-  // Ranged commit for the resident quad strips in this file (arc preview, world segments,
-  // swing trace, chain readout and the apron/dock/storm family): binding 0 is position and
+  // Ranged commit for the apron/dock/storm family: binding 0 is position and
   // binding 1 is color where the geometry has one — the order every init here registers.
   // Only the live vertex prefix is marked; the coordinator uploads just that range at the
   // next presented frame, retains unpublished edits across hidden draws, and uploads
@@ -7584,8 +7588,8 @@ export const vfx = {
     if (this[slot]) return this[slot];
     if (!this._scene) return null;
     const geo = new THREE.BufferGeometry();
-    const pos = new Float32Array(12);
-    const attr = new THREE.BufferAttribute(pos, 3);
+    const attr = new THREE.BufferAttribute(new Float32Array(12), 3);
+    geo.setIndex([0, 2, 1, 1, 2, 3]); // face +Y from the flight camera
     attr.usage = THREE.DynamicDrawUsage;
     geo.setAttribute('position', attr);
     const mat = new THREE.MeshBasicMaterial({
@@ -7604,7 +7608,7 @@ export const vfx = {
       mesh,
       attributes: [{ name: 'position', attribute: attr }],
     });
-    this[slot] = { mesh, pos, dynamicBufferOwner };
+    this[slot] = { mesh, positions: new Float32Array(12), dynamicBufferOwner };
     (this._worldSegmentSlots ||= []).push(slot);
     return this[slot];
   },
@@ -7618,16 +7622,13 @@ export const vfx = {
     const px = (-uz / len) * 0.35;
     const pz = (ux / len) * 0.35;
     const a = this._toLocalXZ(x0, z0, this._spawnLocalXZ);
-    const b = this._toLocalXZ(x1, z1, this._spawnLocalXZ);
-    const p = seg.pos;
+    const p = seg.positions;
     p[0] = a.x + px; p[1] = 1.2; p[2] = a.z + pz;
     p[3] = a.x - px; p[4] = 1.2; p[5] = a.z - pz;
+    const b = this._toLocalXZ(x1, z1, this._spawnLocalXZ);
     p[6] = b.x + px; p[7] = 1.2; p[8] = b.z + pz;
     p[9] = b.x - px; p[10] = 1.2; p[11] = b.z - pz;
-    const liveVertices = opacity > 0.01 ? 4 : 0;
-    if (!this._commitDynamicStrip(seg, liveVertices) && liveVertices > 0) {
-      seg.mesh.geometry.attributes.position.needsUpdate = true;
-    }
+    commitLineStrip(seg, opacity > 0.01 ? 6 : 0);
     seg.mesh.material.opacity = opacity;
     seg.mesh.visible = opacity > 0.01;
   },
@@ -8023,8 +8024,8 @@ export const vfx = {
     const trace = createMasslineSwingTrace(MASSLINE_SWING_TRACE_CAPACITY);
     const scratch = createMasslineSwingTraceGeometry(MASSLINE_SWING_TRACE_CAPACITY - 1);
     const geo = new THREE.BufferGeometry();
-    const position = new THREE.BufferAttribute(scratch.positions, 3);
-    const color = new THREE.BufferAttribute(scratch.colors, 3);
+    const position = new THREE.BufferAttribute(new Float32Array(scratch.positions.length), 3);
+    const color = new THREE.BufferAttribute(new Float32Array(scratch.colors.length), 3);
     position.usage = THREE.DynamicDrawUsage;
     color.usage = THREE.DynamicDrawUsage;
     geo.setAttribute('position', position);
@@ -8203,7 +8204,7 @@ export const vfx = {
     resetMasslineSwingTrace(st.trace);
     st.mesh.visible = false;
     st.mesh.material.opacity = 0;
-    st.mesh.geometry.setDrawRange(0, 0);
+    commitLineStrip(st, 0);
     this._swingTraceQuietIdle = false;
   },
 
@@ -8280,11 +8281,9 @@ export const vfx = {
       brightness: 0.34,
     });
     if (!(geometry.indexCount > 0)) {
-      if (st.mesh.visible) {
-        st.mesh.visible = false;
-        st.mesh.material.opacity = 0;
-        st.mesh.geometry.setDrawRange(0, 0);
-      }
+      st.mesh.visible = false;
+      st.mesh.material.opacity = 0;
+      commitLineStrip(st, 0);
       // Fully idle empty (no fade, no samples, no live tether) → quiet latch.
       if (!(trace.fade > 0) && !(trace.count > 0) && !this._swingTraceQuietMaybeAwake()) {
         this._swingTraceQuietIdle = true;
@@ -8300,11 +8299,7 @@ export const vfx = {
       positions[offset] = local.x;
       positions[offset + 2] = local.z;
     }
-    st.mesh.geometry.setDrawRange(0, geometry.indexCount);
-    if (!this._commitDynamicStrip(st, vertexCount)) {
-      st.mesh.geometry.attributes.position.needsUpdate = true;
-      st.mesh.geometry.attributes.color.needsUpdate = true;
-    }
+    commitLineStrip(st, geometry.indexCount);
     st.mesh.material.opacity = Math.min(0.8, trace.fade * 0.8);
     st.mesh.visible = true;
     return true;
@@ -8323,8 +8318,8 @@ export const vfx = {
     const record = createMasslineChainReadout();
     const scratch = createMasslineChainReadoutGeometry(record.capacity);
     const geo = new THREE.BufferGeometry();
-    const position = new THREE.BufferAttribute(scratch.positions, 3);
-    const color = new THREE.BufferAttribute(scratch.colors, 3);
+    const position = new THREE.BufferAttribute(new Float32Array(scratch.positions.length), 3);
+    const color = new THREE.BufferAttribute(new Float32Array(scratch.colors.length), 3);
     position.usage = THREE.DynamicDrawUsage;
     color.usage = THREE.DynamicDrawUsage;
     geo.setAttribute('position', position);
@@ -8376,7 +8371,7 @@ export const vfx = {
     if (!chain) return;
     resetMasslineChainReadout(chain.record);
     chain.mesh.visible = false;
-    chain.mesh.geometry.setDrawRange(0, 0);
+    commitLineStrip(chain, 0);
   },
 
   _updateMasslineChainReadout(dt) {
@@ -8411,10 +8406,8 @@ export const vfx = {
     }, chain.plan);
     const geometry = writeMasslineChainReadoutGeometry(chain.scratch, record, plan);
     if (!(geometry.indexCount > 0)) {
-      if (chain.mesh.visible) {
-        chain.mesh.visible = false;
-        chain.mesh.geometry.setDrawRange(0, 0);
-      }
+      chain.mesh.visible = false;
+      commitLineStrip(chain, 0);
       return false;
     }
     const positions = geometry.positions;
@@ -8425,11 +8418,7 @@ export const vfx = {
       positions[offset] = local.x;
       positions[offset + 2] = local.z;
     }
-    chain.mesh.geometry.setDrawRange(0, geometry.indexCount);
-    if (!this._commitDynamicStrip(chain, vertexCount)) {
-      chain.mesh.geometry.attributes.position.needsUpdate = true;
-      chain.mesh.geometry.attributes.color.needsUpdate = true;
-    }
+    commitLineStrip(chain, geometry.indexCount);
     chain.mesh.visible = true;
     return true;
   },
@@ -10328,7 +10317,7 @@ export const vfx = {
 
   _updateSeamMarkers(dt) {
     const sm = this._seamMarkers;
-    if (!sm) return;
+    if (!sm || sm.dynamicBufferOwner?.disposed) return;
     const state = this.state;
     const player = this.helpers && this.helpers.player ? this.helpers.player() : this._ent(state.playerId);
     if (!player) {
@@ -10339,10 +10328,8 @@ export const vfx = {
     const simTime = worldNowFor(state) || 0;
     const pulse = 0.82 + 0.18 * Math.sin(this._t * 4.2);
     const drawWu = this._tableVfxDrawWu || tableVfxDrawWuFromState(state);
-    // Owner path only: compare against the live Float32 colour store below. The no-owner
-    // fallback keeps its unconditional setColorAt + needsUpdate behaviour.
-    const seamColorArray = sm.dynamicBufferOwner && sm.mesh.instanceColor
-      ? sm.mesh.instanceColor.array : null;
+    let colorsChanged = false;
+    const seamColorArray = sm.mesh.instanceColor.array;
     let n = 0;
     const list = this._seamMarkerCandidates(state, player, drawWu);
     for (let i = 0; i < list.length && n < sm.CAP; i++) {
@@ -10369,21 +10356,15 @@ export const vfx = {
         this._seamMat4.setPosition(wLocal.x, 1.8, wLocal.z);
         sm.mesh.setMatrixAt(n, this._seamMat4);
         this._ctmp.copy(seamLocked ? this._seamLock : scanned ? this._seamHot : this._seamDim);
-        if (scanned || seamLocked) this._ctmp.multiplyScalar(pulse * 1.15);
-        if (seamColorArray) {
-          // Dim is constant, but scanned/locked RGB is multiplied by the animated pulse, so a
-          // stable scan/lock flag is not stable RGB: compare the actual fround values the
-          // Float32 store holds, and mark only slots whose colour really changed. Pending
-          // owner edits from a skipped publication stay pending without a re-mark.
-          const colorBase = n * 3;
-          if (seamColorArray[colorBase] !== Math.fround(this._ctmp.r)
-            || seamColorArray[colorBase + 1] !== Math.fround(this._ctmp.g)
-            || seamColorArray[colorBase + 2] !== Math.fround(this._ctmp.b)) {
-            sm.mesh.setColorAt(n, this._ctmp);
-            markDynamicBufferItems(sm.dynamicBufferOwner, INSTANCED_COLOR_BUFFER, n, 1);
-          }
-        } else {
+        // Scale carries the pulse. Keep the scan and lock hues at mean brightness.
+        if (scanned || seamLocked) this._ctmp.multiplyScalar(0.82 * 1.15);
+        const colorBase = n * 3;
+        if (seamColorArray[colorBase] !== Math.fround(this._ctmp.r)
+          || seamColorArray[colorBase + 1] !== Math.fround(this._ctmp.g)
+          || seamColorArray[colorBase + 2] !== Math.fround(this._ctmp.b)) {
           sm.mesh.setColorAt(n, this._ctmp);
+          colorsChanged = true;
+          markDynamicBufferItems(sm.dynamicBufferOwner, INSTANCED_COLOR_BUFFER, n, 1);
         }
         n++;
       }
@@ -10393,8 +10374,8 @@ export const vfx = {
       commitDynamicBufferOwner(sm.dynamicBufferOwner, n);
     } else if (sm.mesh.count !== n || n > 0) {
       sm.mesh.count = n;
-      sm.mesh.instanceMatrix.needsUpdate = true;
-      if (sm.mesh.instanceColor) sm.mesh.instanceColor.needsUpdate = true;
+      if (n) sm.mesh.instanceMatrix.needsUpdate = true;
+      if (colorsChanged) sm.mesh.instanceColor.needsUpdate = true;
     }
   },
 
@@ -17517,6 +17498,44 @@ function spriteBucketValues(buckets) {
   if (buckets.lo) out.push(buckets.lo.glow, buckets.lo.ring);
   if (flip) out.push(flip.fire, flip.smoke, flip.ring, flip.spark, flip.wisp);
   return out;
+}
+
+// Writers build in reusable Float32 scratch. The attribute holds the last staged
+// values, including edits still pending on the coordinator after a hidden frame.
+function stageLineAttribute(owner, binding, attribute, source, vertices) {
+  const dst = attribute.array;
+  let first = -1;
+  let dirty = false;
+  for (let v = 0; v < vertices; v++) {
+    const i = v * 3;
+    if (dst[i] === source[i] && dst[i + 1] === source[i + 1] && dst[i + 2] === source[i + 2]) {
+      if (first >= 0) markDynamicBufferItems(owner, binding, first, v - first);
+      first = -1;
+      continue;
+    }
+    if (first < 0) first = v;
+    dirty = true;
+    dst[i] = source[i];
+    dst[i + 1] = source[i + 1];
+    dst[i + 2] = source[i + 2];
+  }
+  if (first >= 0) markDynamicBufferItems(owner, binding, first, vertices - first);
+  if (!owner && dirty) attribute.needsUpdate = true;
+}
+
+function commitLineStrip(record, indexCount) {
+  const owner = record.dynamicBufferOwner;
+  if (owner?.disposed) return;
+  assertDynamicBufferOwnerWritable(owner);
+  const geo = record.mesh.geometry;
+  const vertices = indexCount / 6 * 4;
+  if (vertices) {
+    const source = record.scratch || record;
+    stageLineAttribute(owner, 0, geo.attributes.position, source.positions, vertices);
+    if (source.colors) stageLineAttribute(owner, 1, geo.attributes.color, source.colors, vertices);
+  }
+  geo.setDrawRange(0, indexCount);
+  commitDynamicBufferOwner(owner, vertices);
 }
 
 function releaseVfxDynamicBufferOwner(owner) {
