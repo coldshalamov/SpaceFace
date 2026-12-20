@@ -677,12 +677,12 @@ function landingFixture(t) {
     '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', '-c', 'core.hooksPath=hooks', ...args,
   ], { cwd: root, encoding: 'utf8', windowsHide: true }).trim();
   git('init', '--quiet', '--template=');
-  for (const dir of ['test', 'build', 'electron', 'src', 'styles', 'design/program/engine', 'vendor/rapier3d-compat',
+  for (const dir of ['test', 'build', 'electron', 'src', 'styles', 'design/program/engine/replays', 'vendor/rapier3d-compat',
     'assets/wreck-court', 'assets/cooked', 'assets/ships/render-packages', 'assets/ships/release/render-packages/ship',
     'assets/ships/release/render-packages/_shared/images', 'assets/ui/generated/title', 'assets/ui/brand',
     'docs', 'scripts/engine']) mkdirSync(join(root, dir), { recursive: true });
   for (const file of ['scripts/fleet/gate.mjs', 'scripts/release-candidate.mjs', 'scripts/lib/landingDeletes.mjs',
-    'scripts/lib/playerJourney.mjs', 'scripts/test-kit/ownerCases.mjs']) {
+    'scripts/lib/playerJourney.mjs', 'scripts/test-kit/ownerCases.mjs', 'scripts/engine/replayFingerprint.mjs']) {
     mkdirSync(dirname(join(root, file)), { recursive: true });
     copyFileSync(new URL('../' + file, import.meta.url), join(root, file));
   }
@@ -691,7 +691,7 @@ function landingFixture(t) {
     write(file, `export * from ${JSON.stringify(new URL('../' + file, import.meta.url).href)};`);
   }
   const gate = JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).scripts.gate;
-  write('package.json', JSON.stringify({ scripts: { gate, 'check:sim:quick': 'node scripts/quick.mjs' } }));
+  write('package.json', JSON.stringify({ scripts: { gate } }));
   write('package-lock.json', '{}');
   write('electron/main.cjs', '// committed launcher');
   write('src/revision', 'committed');
@@ -725,13 +725,30 @@ function landingFixture(t) {
     markLock(process.env.FIXTURE_ROOT + '/lock-spawned', 'yes');
   `);
   write('test/47a.telemetry.save-v27.expected.json', JSON.stringify({
-    seed: 47, sourceInputTape: 'test/47a.inputs.json', acceptanceCriteria: { authoritativeHash: 'a'.repeat(64) },
+    seed: 47, sourceInputTape: 'test/47a.inputs.json', sourceScenarioContract: 'src/data/scenarios/47a.scenario.json',
+    acceptanceCriteria: { authoritativeHash: 'c'.repeat(64), authoritativeHashByReloadAt: { 600: 'd'.repeat(64) } },
+  }));
+  // sim-47a owns adv-47a; the lockset stage judges the manifest ids it does
+  // not own, whole. With no sf-sim entry or expected files the fixture
+  // fingerprint stays incomplete, so the lockset always runs the stub instead
+  // of reusing a record. The lock golden pins the main hash sim-47a compares
+  // independently of the envelope's reload hash.
+  write('design/program/engine/replays/manifest.json', JSON.stringify({
+    schema: 'spaceface.behaviourLock.manifest.v1', replays: [
+      { id: 'adv-47a', kind: 'sf-sim-47a', seed: 47, ticks: 720, reloadAt: 600,
+        inputs: 'test/47a.inputs.json', golden: 'test/47a.telemetry.save-v27.expected.json' },
+      { id: 'fixture-other' },
+    ],
+  }));
+  write('design/program/engine/replays/adv-47a.expected.json', JSON.stringify({
+    schema: 'spaceface.behaviourLock.expected.v3', id: 'adv-47a', final: { sha256: 'a'.repeat(64) },
   }));
   const files = [
     'save-mid-flight-read-only', 'drill-charge-save', 'run-reset-production-coverage',
     'input-ring', 'tether-presented-pointer-worker', 'worker-pause-input-lifecycle',
     'frame-clock-traces', 'hud-marker-canvas', 'opening-waypoint-ownership', 'behaviour-lock-floors',
     'sim-worker-graph-no-bare-imports', 'retail-frame-recorder', 'ui-css-sidecars',
+    'test-tiers', 'replay-fingerprint',
   ];
   for (const file of files) write('test/' + file + '.test.mjs', `
     import test from 'node:test';
@@ -752,7 +769,13 @@ function landingFixture(t) {
     if (!item.path || !item.focus || existsSync(join(root, item.path))) continue;
     write(item.path, `import test from 'node:test';\ntest(${JSON.stringify(item.id + ' fixture stub')}, () => {});\n`);
   }
-  write('scripts/quick.mjs', `
+  // Replay ownership is the behaviour-lock command (GATE-8): the gate runs
+  // this stub as `check --only=<ids> --json` (sim-47a: adv-47a alone; lockset:
+  // every other manifest id) and judges the summary document whole. Modes
+  // keep the old quick-stub contract: fail exits 17, drift answers both
+  // wrong hashes, reload-drift answers only the reload hash wrong, move
+  // commits during the --only run.
+  write('scripts/engine/behaviour-lock.mjs', `
     import { execFileSync } from 'node:child_process';
     import { readFileSync } from 'node:fs';
     import assert from 'node:assert/strict';
@@ -760,13 +783,21 @@ function landingFixture(t) {
     assert.equal(process.env.SPACEFACE_GAME_LOCK_OWNER, undefined);
     const mode = process.env.GATE_FIXTURE;
     if (mode === 'fail') process.exit(17);
-    if (mode === 'move') execFileSync('git', ['-c', 'user.name=Gate Test', '-c', 'user.email=test@example.invalid',
+    const onlyArg = process.argv.find((arg) => arg.startsWith('--only='));
+    assert.ok(process.argv.includes('--jobs=1'));
+    if (mode === 'move' && onlyArg === '--only=adv-47a') execFileSync('git', ['-c', 'user.name=Gate Test', '-c', 'user.email=test@example.invalid',
       '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=hooks', 'commit', '--quiet', '--allow-empty', '-m', 'Concurrent commit'],
       { cwd: process.env.FIXTURE_ROOT });
+    let ids = ['adv-47a'];
+    try {
+      ids = JSON.parse(readFileSync('design/program/engine/replays/manifest.json', 'utf8')).replays.map((spec) => spec.id);
+    } catch { /* fall back to the known fixture id */ }
+    if (onlyArg) ids = onlyArg.slice('--only='.length).split(',').map((id) => id.trim()).filter(Boolean);
+    const mainSha256 = (mode === 'drift' ? 'b' : 'a').repeat(64);
+    const reloadSha256 = (mode === 'drift' || mode === 'reload-drift' ? 'b' : 'd').repeat(64);
     console.log(JSON.stringify({
-      schema: 'spaceface.sfSimResult.v1', deterministic: true, command: 'run',
-      scenario: '47a', seed: 47, ticks: 720, repeat: 2, reloadAt: 600, inputTape: 'test/47a.inputs.json',
-      sha256: (mode === 'drift' ? 'b' : 'a').repeat(64),
+      schema: 'spaceface.behaviourLock.summary.v1', mode: 'check', ok: true, failures: 0, warnings: 0,
+      replays: ids.map((id) => ({ id, ok: true, line: 'PASS ' + id, sha256: mainSha256, mainSha256, reloadSha256 })),
     }));
   `);
   write('scripts/build-bundle.mjs', `
@@ -855,8 +886,15 @@ test('landing checks the committed headless export without building or spawning 
   assert.equal(result.parent, null);
   assert.equal(result.base, null);
   assert.equal(result.steps.find(step => step.name === 'sim-47a').sha256, 'a'.repeat(64));
+  assert.equal(result.steps.find(step => step.name === 'sim-47a').mainSha256, 'a'.repeat(64));
+  assert.equal(result.steps.find(step => step.name === 'sim-47a').reloadSha256, 'd'.repeat(64));
   assert.equal(result.depth, 'landing');
-  assert.deepEqual(result.required, ['resolve', 'products', 'contracts', 'cases', 'sim-47a', 'deletes']);
+  assert.deepEqual(result.required, ['resolve', 'products', 'contracts', 'cases', 'sim-47a', 'lockset', 'deletes']);
+  assert.equal(result.steps.find(step => step.name === 'lockset').outcome, 'passed');
+  assert.equal(result.steps.find(step => step.name === 'lockset').reused, false,
+    'the fixture fingerprint is incomplete, so the lockset runs instead of reusing a record');
+  assert.equal(result.steps.find(step => step.name === 'lockset').replays, 1,
+    'the lockset judges only the replay sim-47a does not own (fixture-other), never adv-47a twice');
   assert.ok(!existsSync(join(f.root, 'lock-spawned')));
   assert.ok(!existsSync(join(f.root, 'build/gate-cache')));
   assert.equal(result.releaseDigest, undefined);
@@ -906,19 +944,24 @@ test('a green from the empty products slot still bounds the whole first batch', 
 
 test('a candidate that fills an empty stage slot resolves against an older green receipt that lacks it (GATE-3G)', t => {
   const f = landingFixture(t);
-  f.run('clean', 0);
-  const before = JSON.parse(readFileSync(f.receipt(f.commit)));
-  assert.ok(!before.required.includes('lockset'), 'the fixture gate starts with an empty lockset slot');
+  // The lockset stage is filled now (GATE-9), so the older gate is rebuilt by
+  // emptying its slot again; judgement still comes from the older receipt.
   const gatePath = 'scripts/fleet/gate.mjs';
   const source = readFileSync(join(f.root, gatePath), 'utf8');
-  const filled = source.replace(/(lockset:\s*\{[^}\n]*?)check: null/, '$1check: async () => ({})');
-  assert.notEqual(filled, source, 'the fixture gate has an empty lockset slot to fill');
-  f.write(gatePath, filled);
+  const emptied = source.replace('check: lockset', 'check: null');
+  assert.notEqual(emptied, source, 'the fixture gate carries the filled lockset stage to empty');
+  f.write(gatePath, emptied);
+  f.git('commit', '--quiet', '-m', 'Earlier gate without lockset', '--', gatePath);
+  const earlier = f.git('rev-parse', 'HEAD');
+  f.run('before', 0);
+  const before = JSON.parse(readFileSync(f.receipt(earlier)));
+  assert.ok(!before.required.includes('lockset'), 'the earlier gate wrote a receipt without lockset');
+  f.write(gatePath, source);
   f.git('commit', '--quiet', '-m', 'Fill the lockset stage', '--', gatePath);
   const summary = f.run('filled', 0);
   assert.match(summary, /GATE PASS/);
   const next = JSON.parse(readFileSync(f.receipt(f.git('rev-parse', 'HEAD'))));
-  assert.equal(next.base, f.commit, 'the older receipt without lockset is still a valid green base');
+  assert.equal(next.base, earlier, 'the older receipt without lockset is still a valid green base');
   assert.ok(next.required.includes('lockset'));
   assert.equal(next.steps.find(step => step.name === 'lockset').outcome, 'passed');
 });
@@ -1070,7 +1113,7 @@ test('--until=products stops after products, writes no green receipt and keeps a
   const summary = f.run('until', 0, 'landing', ['--until=products']);
   assert.match(summary, /PASS resolve/);
   assert.match(summary, /PASS products/);
-  assert.doesNotMatch(summary, /PASS contracts|PASS sim-47a|PASS deletes/);
+  assert.doesNotMatch(summary, /PASS contracts|PASS sim-47a|PASS lockset|PASS deletes/);
   assert.match(summary, /GATE PASS .*--until=products/);
   assert.ok(!existsSync(f.receipt(f.commit)), 'a partial run is not a green landing receipt');
   // A full pass first, then a partial rerun: the partial run must not retire the receipt.
@@ -1211,7 +1254,8 @@ test('the deletes stage checks every tagged commit since the green base, not onl
 test('failed child, replay drift and incomplete report cannot certify a landing; a moving HEAD certifies the checked commit only', t => {
   const f = landingFixture(t);
   assert.match(f.run('fail'), /FAIL sim-47a: .*exited with 17.*last completed: cases/);
-  assert.match(f.run('drift'), /FAIL sim-47a: 47-A expected a{64}, got b{64}/);
+  assert.match(f.run('drift'), /FAIL sim-47a: 47-A main expected a{64}, got b{64}/);
+  assert.match(f.run('reload-drift'), /FAIL sim-47a: 47-A reload expected d{64}, got b{64}/);
   assert.match(f.run('partial', 1, 'release'), /FAIL player-bundle: Missing or duplicate player check ADVENTURE_CONTROL/);
   // Other agents commit while the gate runs. Every check reads the exported tree of the resolved
   // commit, so that commit is certified and the newer HEAD is not.

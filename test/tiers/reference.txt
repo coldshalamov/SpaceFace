@@ -1,0 +1,11 @@
+# Reference tier (GATE-8) — replay and golden safety under behaviour-lock ownership.
+# One command per line; blank lines and # comments are ignored.
+# The known 47-A fixture is ONE regression case (adv-47a), never the whole
+# tier and never the default job: the lockset stage runs every manifest
+# replay, and this tier lists the fixture beside the safety suites that
+# guard the recordings it depends on.
+node scripts/engine/behaviour-lock.mjs check --only=adv-47a
+node --test test/reference-append-only-safety.test.mjs
+node --test test/replay-fingerprint.test.mjs
+node --test test/test-tiers.test.mjs
+npm run check:save-schema

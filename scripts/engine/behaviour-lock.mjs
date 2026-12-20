@@ -2,9 +2,11 @@
 // BEHAVIOUR LOCK — deterministic headless replays that prove the game behaves
 // exactly the same after a structural change. No window, no GPU, no game lock, no wall time.
 //
-//   node scripts/engine/behaviour-lock.mjs record [--only=id,id] [--jobs=N]
-//   node scripts/engine/behaviour-lock.mjs check  [--only=id,id] [--jobs=N]
+//   node scripts/engine/behaviour-lock.mjs record [--only=id,id] [--jobs=N] [--json]
+//   node scripts/engine/behaviour-lock.mjs check  [--only=id,id] [--jobs=N] [--json]
 //   node scripts/engine/behaviour-lock.mjs list
+// --json replaces the human lines with one summary document
+// (spaceface.behaviourLock.summary.v1) for the gate lockset stage (GATE-8/9).
 //
 // Manifest: design/program/engine/replays/manifest.json (replay = boot + driver + script + tick count).
 // Expected output: design/program/engine/replays/<id>.expected.json (small; checkpoints only).
@@ -936,7 +938,10 @@ function foundationJobStatus(id) {
   foundationJobs ??= readFoundationJobsAt(ROOT);
   const job = foundationJobs.find(j => j.id === id);
   if (!job) return 'unknown';
-  checker ??= foundationLandingChecker(foundationJobs, { root: ROOT });
+  // The export sits below the checkout, whose HEAD may move mid-gate.
+  const ref = argv.candidate ?? 'HEAD';
+  if (ref !== 'HEAD' && !/^[0-9a-f]{40}$/.test(ref)) throw new Error('Invalid candidate commit');
+  checker ??= foundationLandingChecker(foundationJobs, { root: ROOT, ref });
   return checker.isLanded(job) ? 'landed' : 'open';
 }
 
@@ -1049,10 +1054,29 @@ export function selectReplays(replays, only) {
   return { specs: replays.filter((s) => names.includes(s.id)), unknown: names.filter((n) => !known.has(n)), bare: false };
 }
 
+// --json prints ONE summary document instead of the human lines (GATE-8): the
+// gate lockset stage judges this, never text scraped from the lines. The exit
+// code stays the verdict (0 pass, 1 failures, 2 refused selection).
+const BEHAVIOUR_LOCK_SUMMARY_SCHEMA = 'spaceface.behaviourLock.summary.v1';
+function printSummary(summary) {
+  console.log(JSON.stringify({ schema: BEHAVIOUR_LOCK_SUMMARY_SCHEMA, ...summary }));
+}
+
 async function runAll(mode) {
   const manifest = readJson(MANIFEST);
   const picked = selectReplays(manifest.replays, argv.only);
   if (picked.bare || picked.unknown.length || !picked.specs.length) {
+    if (argv.json != null) {
+      printSummary({
+        mode, ok: false, failures: 1, replays: [],
+        error: picked.bare ? '--only takes =id,id (refuses a selection that names nothing)'
+          : picked.unknown.length ? `--only names no known replay: ${picked.unknown.join(', ')}`
+            : '--only selects no replay (refuses an empty selection)',
+        known: manifest.replays.map((s) => s.id),
+      });
+      process.exitCode = 2;
+      return;
+    }
     if (picked.bare) console.error(`FAIL --only takes =id,id (${mode} refuses a selection that names nothing)`);
     for (const id of picked.unknown) console.error(`FAIL --only names no known replay: "${id}" (${mode} refuses an unknown id)`);
     if (!picked.bare && !picked.unknown.length) console.error(`FAIL --only selects no replay (${mode} refuses an empty selection)`);
@@ -1083,6 +1107,7 @@ async function runAll(mode) {
   let failures = 0;
   let warnings = 0;
   const lines = [];
+  const rows = [];
   for (const s of specs) {
     const m = byKey.get(`${s.id}/main`);
     const r = s.reloadAt ? byKey.get(`${s.id}/reload`) : null;
@@ -1094,7 +1119,8 @@ async function runAll(mode) {
     if (bad) {
       const [badVariant, badRow] = bad;
       const cause = badRow?.error || (badRow ? `child ${badVariant} returned no result` : `missing scheduled ${badVariant} child result`);
-      failures++; lines.push(`FAIL ${s.id}  crashed (${badVariant}): ${String(cause).slice(0, 300)}`); continue;
+      failures++; const line = `FAIL ${s.id}  crashed (${badVariant}): ${String(cause).slice(0, 300)}`;
+      lines.push(line); rows.push({ id: s.id, ok: false, line, sha256: null, mainSha256: null, reloadSha256: null }); continue;
     }
     const secs = ((m.ms + (r ? r.ms : 0)) / 1000).toFixed(0);
     const verdict = judgeReplay(mode, s, m.result, r ? r.result : null, r2 ? r2.result : null, { secs });
@@ -1103,6 +1129,16 @@ async function runAll(mode) {
     if (verdict.warn) { warnings++; lines.push(`WARN ${s.id}  ${verdict.warn}`); }
     if (!verdict.ok) failures++;
     lines.push(verdict.line);
+    // Independent main/reload hashes (GATE-8 repair): sha256 stays as the main
+    // child's hash for existing readers; mainSha256 names it and reloadSha256
+    // carries the reload child's own final hash (null when there is no reload
+    // variant or the child final carries none, as for in-process replays).
+    rows.push({
+      id: s.id, ok: verdict.ok, line: verdict.line,
+      sha256: m.result?.final?.sha256 ?? null,
+      mainSha256: m.result?.final?.sha256 ?? null,
+      reloadSha256: r?.result?.final?.sha256 ?? null,
+    });
   }
   if (argv['ai-report'] || argv['ai-reference'] || argv['ai-profile']) {
     const totals = {};
@@ -1121,10 +1157,15 @@ async function runAll(mode) {
     for (const error of errors) lines.push('FAIL AI ' + error);
     failures += errors.length;
   }
-  for (const l of lines) console.log(l);
   const total = ((Date.now() - t0) / 1000).toFixed(0);
-  console.log(`${mode.toUpperCase()} ${specs.length} replays, ${failures} failures${warnings ? `, ${warnings} warnings` : ''}, ${total}s wall (${limit} parallel)`);
-  process.exit(failures ? 1 : 0);
+  if (argv.json != null) {
+    printSummary({ mode, ok: failures === 0, failures, warnings, wallS: Number(total), replays: rows });
+  } else {
+    for (const l of lines) console.log(l);
+    console.log(`${mode.toUpperCase()} ${specs.length} replays, ${failures} failures${warnings ? `, ${warnings} warnings` : ''}, ${total}s wall (${limit} parallel)`);
+  }
+  // The summary can exceed a pipe buffer. Let Node drain stdout before exit.
+  process.exitCode = failures ? 1 : 0;
 }
 
 function stripVolatile(actual) {
@@ -1159,6 +1200,6 @@ if (!isMain) {
   }
   await runAll(command);
 } else {
-  console.log('usage: behaviour-lock.mjs record|check|list [--only=id,id] [--jobs=N] [--dir=<folder>] [--manifest=<file>]');
+  console.log('usage: behaviour-lock.mjs record|check|list [--only=id,id] [--jobs=N] [--json] [--dir=<folder>] [--manifest=<file>]');
   process.exit(command ? 2 : 0);
 }
