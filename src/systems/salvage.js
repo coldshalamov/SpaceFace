@@ -51,6 +51,10 @@ const WRECK_MASS = 1800;            // heavy but towable; the old 1e6 placeholde
 const WRECK_SALVAGE_TIME = 8;       // seconds the salvage beam takes to drain (mining._drainWreck)
 const SALVAGE_SOURCE_SCHEMA = 'spaceface.salvageSourceLedger.v1';
 const MAX_DURABLE_SOURCES = 16;
+// FND-LIFE-65: authored derelict points (sector|zone|point) keep a durable ledger of
+// only their changed quantities plus settled/lost sort-core claims, so unloading the
+// field or Continuing cannot refill a worked wreck to its authored roll.
+const MAX_POINT_LEDGER_ENTRIES = 8192;
 
 // Debris salvage pools — cheap, deterministic-per-seed loot so a plain wreck is still worth tethering.
 const DEBRIS_POOLS = [
@@ -127,6 +131,7 @@ export const salvage = {
         releaseSourceClaim: (request) => this._releaseSourceClaim(request),
         takeSource: (request) => this._takeSource(request),
         drainSource: (request) => this._drainSource(request),
+        noteAuthoredRemaining: (request) => this._noteAuthoredRemaining(request),
         settleTallyCrate: (request) => this._settleTallyCrate(request),
         observeTallyManifest: (entity) => this._observeTallyManifest(entity),
         contestTallyClaim: () => this._contestTallyClaim(),
@@ -202,14 +207,21 @@ export const salvage = {
       const normalized = normalizeSourceRecord(state.sources[sourceKey], sourceDescriptor(sourceKey));
       if (normalized) sources[sourceKey] = normalized;
     }
-    return { schema: SALVAGE_SOURCE_SCHEMA, sources };
+    const points = {};
+    for (const key of Object.keys(state.pointLedger).sort((a, b) => a.localeCompare(b))) {
+      const normalized = normalizePointLedgerEntry(state.pointLedger[key]);
+      if (normalized) points[key] = normalized;
+    }
+    return { schema: SALVAGE_SOURCE_SCHEMA, sources, points };
   },
 
   deserialize(data) {
-    const sources = data && !Array.isArray(data) && data.schema === SALVAGE_SOURCE_SCHEMA
-      ? normalizeSourceLedger(data.sources)
-      : {};
-    this.state.salvage = { points: [], plannedSectorId: null, sources };
+    const schemaOk = data && !Array.isArray(data) && data.schema === SALVAGE_SOURCE_SCHEMA;
+    const sources = schemaOk ? normalizeSourceLedger(data.sources) : {};
+    // A v34 slot carries no `points` bag (seeded {} by the v34->v35 migration):
+    // every authored point then re-rolls untouched, exactly as v34 play left it.
+    const pointLedger = schemaOk ? normalizePointLedger(data.points) : {};
+    this.state.salvage = { points: [], plannedSectorId: null, sortPockets: [], sources, pointLedger };
   },
 
   // The source ledger is deliberately narrow: only authored descriptors may occupy it.  That keeps
@@ -223,6 +235,9 @@ export const salvage = {
     if (!Array.isArray(salvageState.sortPockets)) salvageState.sortPockets = [];
     if (!salvageState.sources || typeof salvageState.sources !== 'object' || Array.isArray(salvageState.sources)) {
       salvageState.sources = {};
+    }
+    if (!salvageState.pointLedger || typeof salvageState.pointLedger !== 'object' || Array.isArray(salvageState.pointLedger)) {
+      salvageState.pointLedger = {};
     }
     if (typeof salvageState.plannedSectorId !== 'string') salvageState.plannedSectorId = null;
     return salvageState;
@@ -246,6 +261,64 @@ export const salvage = {
   _sourceSnapshot(sourceKey) {
     const record = this._sourceRecord(sourceKey, false);
     return record ? snapshotSourceRecord(record, sourceDescriptor(sourceKey)) : null;
+  },
+
+  // ── FND-LIFE-65 authored-point ledger ──────────────────────────────────────────────
+  // One entry per authored derelict point, keyed by sector|zone|deterministic point id.
+  // An entry exists only once the point's quantities changed: `remaining` is the host
+  // remainder the player actually faces ({} = fully drained/settled — never a tombstone
+  // minted at partial pickup), `pocket` is the sort-core claim's lifecycle. Untouched
+  // points have no row and re-roll their authored pool on sector entry.
+  _pointLedgerKey(sectorId, zoneId, pointId) {
+    return `${sectorId}|${zoneId}|${pointId}`;
+  },
+
+  _pointLedgerEntry(sectorId, zoneId, pointId, create = false) {
+    const salvageState = this._ensureState();
+    const key = this._pointLedgerKey(sectorId, zoneId, pointId);
+    const existing = normalizePointLedgerEntry(salvageState.pointLedger[key]);
+    if (existing) {
+      salvageState.pointLedger[key] = existing;
+      return existing;
+    }
+    if (!create || Object.keys(salvageState.pointLedger).length >= MAX_POINT_LEDGER_ENTRIES) return null;
+    const fresh = {};
+    salvageState.pointLedger[key] = fresh;
+    return fresh;
+  },
+
+  // Mining's write-through for ordinary authored wrecks (the source-backed twice-owned
+  // wrecks keep their own ledger above). Records the remainder after a drain/deposit and
+  // syncs the live-or-far host pools — authored mirror included — so shelving between
+  // the drain and the save can never resurrect the units that left.
+  _noteAuthoredRemaining(request = {}) {
+    const pointId = cleanIdentity(request.salvagePointId);
+    const sectorId = cleanIdentity(request.sectorId);
+    if (!pointId || !sectorId) return { ok: false };
+    const zoneId = cleanIdentity(request.zoneId) || pointId.replace(/:sal\d+$/, '');
+    if (!zoneId) return { ok: false };
+    const entry = this._pointLedgerEntry(sectorId, zoneId, pointId, true);
+    if (!entry) return { ok: false };
+    entry.remaining = clonePool(request.remainingPool);
+    const host = this._entityForPoint(pointId, null, true);
+    if (host && host.data) {
+      host.data.salvagePool = clonePool(entry.remaining);
+      if (host.data.authoredSalvagePool && typeof host.data.authoredSalvagePool === 'object'
+        && !Array.isArray(host.data.authoredSalvagePool)) {
+        host.data.authoredSalvagePool = clonePool(entry.remaining);
+      }
+    }
+    return { ok: true, entry: normalizePointLedgerEntry(entry) };
+  },
+
+  _writePocketClaim(pocket, patch = {}) {
+    if (!pocket || !pocket.id) return null;
+    const pointId = String(pocket.id).replace(/:sort$/, '');
+    const entry = this._pointLedgerEntry(pocket.sectorId, pocket.zoneId, pointId, true);
+    if (!entry) return null;
+    const claim = normalizePocketClaim({ ...(entry.pocket || {}), commodityId: pocket.commodityId, ...patch });
+    if (claim) entry.pocket = claim;
+    return claim;
   },
 
   _captureTallyMotion() {
@@ -721,10 +794,28 @@ export const salvage = {
     // Roll before adoption so a retained wreck never shifts the next point's scatter.
     const existing = this._entityForPoint(id, null, true);
     let wreckEntity = existing;
-    if (!existing && typeof spawnEntity === 'function') {
+    // FND-LIFE-65: reconcile the adopted live/far host with the durable ledger BEFORE
+    // constructing anything — the ledger's remainder is the quantity authority, so a
+    // shelved host whose lean row lost its pools (or kept the authored mirror) cannot
+    // resurrect drained units. A fully drained/settled point with no active core claim
+    // spawns no wreck at all; untouched points (no row) spawn the authored roll.
+    const ledgerEntry = this._pointLedgerEntry(sectorId, zone.id, id, false);
+    const ledgerRemaining = ledgerEntry && Object.hasOwn(ledgerEntry, 'remaining') ? ledgerEntry.remaining : null;
+    const pocketClaim = ledgerEntry ? ledgerEntry.pocket : null;
+    const pocketActive = !!(pocketClaim && pocketClaim.state === 'held');
+    if (existing && existing.data && ledgerRemaining) {
+      existing.data.salvagePool = clonePool(ledgerRemaining);
+      if (existing.data.authoredSalvagePool && typeof existing.data.authoredSalvagePool === 'object'
+        && !Array.isArray(existing.data.authoredSalvagePool)) {
+        existing.data.authoredSalvagePool = clonePool(ledgerRemaining);
+      }
+    }
+    if (!existing && typeof spawnEntity === 'function'
+      && !(ledgerRemaining && poolTotal(ledgerRemaining) <= 0 && !pocketActive)) {
       // A wreck entity: tether-compatible (ATTACHABLE_TYPES includes 'wreck') and drainable by the
       // salvage beam (mining._drainWreck reads data.salvagePool / data.salvageTimeLeft). The
       // communicator carries the mission hook + a scan glyph so it reads distinctly on radar.
+      const spawnPool = ledgerRemaining ? clonePool(ledgerRemaining) : pool;
       wreckEntity = spawnEntity({
         type: 'wreck',
         homeSectorId: sectorId,
@@ -743,11 +834,13 @@ export const salvage = {
           parentType: isCommunicator ? 'communicator' : 'debris',
           proportions: WRECK_COLLIDER_PROPORTIONS,
           loot: [],
-          salvagePool: pool,
-          // Preserve the authored pool across far-actor shelve→promote: without it
+          salvagePool: spawnPool,
+          // Preserve the pool across far-actor shelve→promote: without it
           // salvageActions._annotate re-rolls the catalog pool on respawn and drain
-          // progress silently refills.
-          authoredSalvagePool: { ...pool },
+          // progress silently refills. After a drain/mint the ledger remainder above
+          // is what the mirror carries — still the host's current stock, never the
+          // original authored roll.
+          authoredSalvagePool: { ...spawnPool },
           salvageTimeLeft: WRECK_SALVAGE_TIME,
           salvagePointId: id,
           isCommunicator: !!isCommunicator,
@@ -763,7 +856,15 @@ export const salvage = {
     const hasPocket = existing && this.state.salvage.sortPockets.some((p) =>
       p.id === `${id}:sort` && p.wreckId === existing.id);
     if (wreckEntity && !isCommunicator && seed != null && !hasPocket) {
-      this._makeSortPocket(sectorId, zone, id, wreckEntity, seed, spawnEntity);
+      if (pocketClaim && pocketClaim.state !== 'held') {
+        // Settled or lost core claim: its entry is spent with the claim. Minting a
+        // second pocket here was the Continue duplication — the host remainder in
+        // the ledger already excludes the taken entry.
+      } else if (pocketClaim && pocketClaim.state === 'held') {
+        this._restoreSortPocket(sectorId, zone, id, wreckEntity, seed, spawnEntity, pocketClaim);
+      } else {
+        this._makeSortPocket(sectorId, zone, id, wreckEntity, seed, spawnEntity);
+      }
     }
 
     return {
@@ -782,19 +883,30 @@ export const salvage = {
   // SF-029 — salvage-sorting pocket: spawn, clamp adoption, integrity, cradle delivery
   // =====================================================================================
 
-  _makeSortPocket(sectorId, zone, pointId, wreck, seed, spawnEntity) {
+  _makeSortPocket(sectorId, zone, pointId, wreck, seed, spawnEntity, restoreClaim = null) {
     if (typeof spawnEntity !== 'function' || !wreck || wreck.alive === false) return null;
     const hash32 = (this.helpers && this.helpers.hash32) || fallbackHash32;
     const mulberry32 = (this.helpers && this.helpers.mulberry32) || fallbackMulberry32;
     const rng = mulberry32(hash32(seed, sectorId, zone.id, 'sort', pointId));
     if (rng() >= SORT_POCKET_ODDS) return null;
     // The core is the wreck's own leading pool entry — no invented cargo, the job is a SORT of
-    // what this wreck already truthfully carries.
+    // what this wreck already truthfully carries. A restore claim (FND-LIFE-65) instead
+    // re-mints the SAME held entry at the same deterministic geometry: the odds draw above
+    // is consumed either way so every following draw lands as the original mint placed it,
+    // but no second host debit happens — the ledger remainder already excludes the entry.
     const wreckPool = wreck.data && wreck.data.salvagePool && typeof wreck.data.salvagePool === 'object'
       ? wreck.data.salvagePool : null;
-    const commodityId = wreckPool ? Object.keys(wreckPool).find((cid) => Math.floor(Number(wreckPool[cid]) || 0) > 0) : null;
-    const poolQty = commodityId ? Math.floor(Number(wreckPool[commodityId])) : 0;
+    let commodityId = null;
+    let poolQty = 0;
+    if (restoreClaim) {
+      commodityId = cleanIdentity(restoreClaim.commodityId);
+      poolQty = Math.max(0, Math.floor(Number(restoreClaim.qty) || 0));
+    } else {
+      commodityId = wreckPool ? Object.keys(wreckPool).find((cid) => Math.floor(Number(wreckPool[cid]) || 0) > 0) : null;
+      poolQty = commodityId ? Math.floor(Number(wreckPool[commodityId])) : 0;
+    }
     if (!commodityId || poolQty <= 0) return null;
+    const spawnedThisMint = [];
 
     const pocketId = `${pointId}:sort`;
     const wx = wreck.pos.x, wz = wreck.pos.z;
@@ -844,6 +956,7 @@ export const salvage = {
       },
     });
     if (!core || core.alive === false) return null;
+    spawnedThisMint.push(core.id);
 
     // Light dangerous debris ring with two authored gaps. Angular placement retries are bounded
     // and seeded; geometry is real — the lanes are actually clear.
@@ -876,7 +989,7 @@ export const salvage = {
             sectorId,
           },
         });
-        if (debris && debris.alive !== false) debrisIds.push(debris.id);
+        if (debris && debris.alive !== false) { debrisIds.push(debris.id); spawnedThisMint.push(debris.id); }
         placed = true;
       }
     }
@@ -909,7 +1022,18 @@ export const salvage = {
         sectorId,
       },
     });
-    if (!cradle || cradle.alive === false) return null;
+    if (!cradle || cradle.alive === false) {
+      // Failed cradle creation transfers nothing — and leaves no orphan core/debris
+      // behind that a scoop could later pay twice. Retire this attempt's bodies.
+      const entities = this.state && this.state.entities;
+      if (entities && typeof entities.get === 'function') {
+        for (const spawnedId of spawnedThisMint) {
+          const orphan = entities.get(spawnedId);
+          if (orphan) orphan.alive = false;
+        }
+      }
+      return null;
+    }
 
     const salvageState = this._ensureState();
     const pocket = {
@@ -925,29 +1049,109 @@ export const salvage = {
       poolQty,
       gapAngles: [gapA, gapB],
       clampId: null,
-      phase: 'held',          // held → free → delivered | lost
-      integrity: 1,
+      phase: restoreClaim && restoreClaim.phase === 'free' ? 'free' : 'held', // held → free → delivered | lost
+      integrity: restoreClaim && Number.isFinite(Number(restoreClaim.integrity))
+        ? Math.max(0, Math.min(1, Number(restoreClaim.integrity))) : 1,
       prevCorePos: null,
       contacts: null,         // debris ids currently touching the towed core (lazily a Set)
     };
 
-    // Single custody at mint: the core TAKES the host's leading entry, it does not copy it.
-    // Debit the live pool (delete at zero) and mirror into authoredSalvagePool when present,
-    // so far-actor promotion can never refill the entry the core now carries. A lost pocket
-    // loses the entry with the core body; delivery pays only what the core still holds.
-    // The debit sits AFTER the cradle gate, immediately above the pocket push: a mint that
-    // fails at the cradle spawn leaves the host pool (and its mirror) untouched, so a later
-    // re-mint can still take the entry — never debited into an orphan core with no pocket.
-    wreckPool[commodityId] -= poolQty;
-    if (wreckPool[commodityId] <= 0) delete wreckPool[commodityId];
-    const authoredPool = wreck.data && wreck.data.authoredSalvagePool;
-    if (authoredPool && typeof authoredPool === 'object' && !Array.isArray(authoredPool)
-      && Object.prototype.hasOwnProperty.call(authoredPool, commodityId)) {
-      authoredPool[commodityId] -= poolQty;
-      if (authoredPool[commodityId] <= 0) delete authoredPool[commodityId];
+    if (!restoreClaim) {
+      // Single custody at mint: the core TAKES the host's leading entry, it does not copy it.
+      // Debit the live pool (delete at zero) and mirror into authoredSalvagePool when present,
+      // so far-actor promotion can never refill the entry the core now carries. A lost pocket
+      // loses the entry with the core body; delivery pays only what the core still holds.
+      // The debit sits AFTER the cradle gate, immediately above the pocket push: a mint that
+      // fails at the cradle spawn leaves the host pool (and its mirror) untouched, so a later
+      // re-mint can still take the entry — never debited into an orphan core with no pocket.
+      wreckPool[commodityId] -= poolQty;
+      if (wreckPool[commodityId] <= 0) delete wreckPool[commodityId];
+      const authoredPool = wreck.data && wreck.data.authoredSalvagePool;
+      if (authoredPool && typeof authoredPool === 'object' && !Array.isArray(authoredPool)
+        && Object.prototype.hasOwnProperty.call(authoredPool, commodityId)) {
+        authoredPool[commodityId] -= poolQty;
+        if (authoredPool[commodityId] <= 0) delete authoredPool[commodityId];
+      }
+      // The debit is a durable quantity change: the ledger remainder is the post-mint
+      // host stock, so Continue cannot re-take this entry from a refilled roll.
+      const ledgerEntry = this._pointLedgerEntry(sectorId, zone.id, pointId, true);
+      if (ledgerEntry) ledgerEntry.remaining = clonePool(wreckPool);
     }
     salvageState.sortPockets.push(pocket);
+    this._writePocketClaim(pocket, {
+      state: 'held',
+      phase: pocket.phase,
+      qty: poolQty,
+      integrity: pocket.integrity,
+      paid: restoreClaim ? Math.max(0, Math.floor(Number(restoreClaim.paid) || 0)) : 0,
+      lostQty: restoreClaim ? Math.max(0, Math.floor(Number(restoreClaim.lostQty) || 0)) : 0,
+    });
     return pocket;
+  },
+
+  // Bodies (live or far) already carrying this pocket's stamp. Reconciled before any
+  // respawn so a Continue that restored the entities adopts the very core the player
+  // left instead of minting a twin beside it.
+  _sortBodiesForPocket(pocketId) {
+    const bodies = { core: null, cradle: null, debrisIds: [] };
+    const consider = (entity) => {
+      const data = entity && entity.data;
+      if (!entity || entity.alive === false || !data || data.sortPocketId !== pocketId) return;
+      if (data.parentType === 'sort_core' || data.role === 'sort_core') {
+        if (!bodies.core) bodies.core = entity;
+      } else if (data.parentType === 'sort_cradle') {
+        if (!bodies.cradle) bodies.cradle = entity;
+      } else if (data.parentType === 'sort_debris') {
+        bodies.debrisIds.push(entity.id);
+      }
+    };
+    const entities = this.state && this.state.entities;
+    if (entities && typeof entities.values === 'function') {
+      for (const entity of entities.values()) consider(entity);
+    } else if (entities && typeof entities.get === 'function' && this.state.entityList) {
+      for (const entity of this.state.entityList) consider(entity);
+    }
+    const farRows = this.state && this.state.world && this.state.world.farActors
+      && this.state.world.farActors.rows;
+    if (Array.isArray(farRows)) for (const row of farRows) consider(row);
+    return bodies;
+  },
+
+  // FND-LIFE-65: rebuild an active pocket from its held claim after unload/Continue.
+  // Adoption first (bodies win); only a body-less claim respawns at mint geometry,
+  // through _makeSortPocket's restore path with no second host debit.
+  _restoreSortPocket(sectorId, zone, pointId, wreck, seed, spawnEntity, claim) {
+    const pocketId = `${pointId}:sort`;
+    const bodies = this._sortBodiesForPocket(pocketId);
+    if (bodies.core || bodies.cradle) {
+      const salvageState = this._ensureState();
+      const pocket = {
+        id: pocketId,
+        schema: 'spaceface.salvageSort.v1',
+        sectorId,
+        zoneId: zone.id,
+        wreckId: wreck.id,
+        coreId: bodies.core ? bodies.core.id : null,
+        cradleId: bodies.cradle ? bodies.cradle.id : null,
+        debrisIds: bodies.debrisIds,
+        commodityId: claim.commodityId,
+        poolQty: Math.max(0, Math.floor(Number(claim.qty) || 0)),
+        gapAngles: [],
+        clampId: null,
+        phase: claim.phase === 'free' ? 'free' : 'held',
+        integrity: Number.isFinite(Number(claim.integrity))
+          ? Math.max(0, Math.min(1, Number(claim.integrity))) : 1,
+        prevCorePos: null,
+        contacts: null,
+      };
+      if (bodies.core && bodies.core.data && claim.commodityId && pocket.poolQty > 0) {
+        bodies.core.data.salvagePool = { [claim.commodityId]: pocket.poolQty };
+      }
+      salvageState.sortPockets.push(pocket);
+      return pocket;
+    }
+    if (typeof spawnEntity !== 'function') return null;
+    return this._makeSortPocket(sectorId, zone, pointId, wreck, seed, spawnEntity, claim);
   },
 
   _sortAttachments() {
@@ -994,7 +1198,9 @@ export const salvage = {
           // The wreck died holding the core: the clamp authority breaks with it.
           // A shelved wreck already continued above; this is a real loss.
           this._separateSortCore(pocket, 'wreck_lost');
-        } else if (attachments) {
+        } else if (attachments && pocket.phase !== 'free') {
+          // Adoption is the initial clamp only: a pocket restored free after unload/
+          // Continue (FND-LIFE-65 claim) must not re-clamp to its host and re-held.
           const created = attachments.create({
             defId: SORT_CLAMP_DEF_ID,
             ownerId: wreck.id,
@@ -1034,6 +1240,7 @@ export const salvage = {
 
   _separateSortCore(pocket, reason) {
     pocket.phase = 'free';
+    this._writePocketClaim(pocket, { state: 'held', phase: 'free', qty: pocket.poolQty, integrity: pocket.integrity });
     if (!this.bus) return;
     this.bus.emit('salvage:sortSeparated', {
       schema: 'spaceface.salvageSort.v1', pocketId: pocket.id,
@@ -1070,6 +1277,7 @@ export const salvage = {
       if (hit && !pocket.contacts.has(debrisId)) {
         pocket.contacts.add(debrisId);
         pocket.integrity = Math.max(0, pocket.integrity - SORT_IMPACT_DAMAGE);
+        this._writePocketClaim(pocket, { state: 'held', phase: pocket.phase, qty: pocket.poolQty, integrity: pocket.integrity });
         if (this.bus) {
           this.bus.emit('salvage:sortImpact', {
             schema: 'spaceface.salvageSort.v1', pocketId: pocket.id,
@@ -1102,6 +1310,13 @@ export const salvage = {
       // The bay kept what fit. The rest stays on the live core so a later dump can finish the set-down.
       pocket.poolQty = refused;
       pocket.integrity = 1;
+      if (core.data) core.data.salvagePool = { [pocket.commodityId]: refused };
+      const refusedClaim = this._pointLedgerEntry(pocket.sectorId, pocket.zoneId, String(pocket.id).replace(/:sort$/, ''), false)?.pocket;
+      this._writePocketClaim(pocket, {
+        state: 'held', phase: 'free', qty: refused, integrity: 1,
+        paid: (refusedClaim?.paid || 0) + accepted,
+        lostQty: (refusedClaim?.lostQty || 0) + lost,
+      });
       const after = state.player && state.player.salvageBay;
       pocket.bayRefuseUsed = after ? Number(after.usedVolume) || 0 : usedNow;
       if (!this.bus) return;
@@ -1121,6 +1336,12 @@ export const salvage = {
       return;
     }
     pocket.phase = 'delivered';
+    const deliveredClaim = this._pointLedgerEntry(pocket.sectorId, pocket.zoneId, String(pocket.id).replace(/:sort$/, ''), false)?.pocket;
+    this._writePocketClaim(pocket, {
+      state: 'delivered', qty: pocket.poolQty, integrity: pocket.integrity,
+      paid: (deliveredClaim?.paid || 0) + accepted,
+      lostQty: (deliveredClaim?.lostQty || 0) + lost,
+    });
     if (pocket.bayRefuseUsed != null) delete pocket.bayRefuseUsed;
     // The cradle took the core; this runtime spawned it and retires it.
     core.alive = false;
@@ -1166,6 +1387,12 @@ export const salvage = {
 
   _loseSortPocket(pocket, reason) {
     pocket.phase = 'lost';
+    const lostClaim = this._pointLedgerEntry(pocket.sectorId, pocket.zoneId, String(pocket.id).replace(/:sort$/, ''), false)?.pocket;
+    this._writePocketClaim(pocket, {
+      state: 'lost', qty: pocket.poolQty, integrity: pocket.integrity,
+      paid: lostClaim?.paid || 0,
+      lostQty: (lostClaim?.lostQty || 0) + Math.max(0, Math.floor(Number(pocket.poolQty) || 0)),
+    });
     if (this.bus) {
       this.bus.emit('salvage:sortLost', {
         schema: 'spaceface.salvageSort.v1', pocketId: pocket.id, reason,
@@ -1482,7 +1709,58 @@ function angularNear(ang, center, halfWidth) {
 }
 
 function freshSalvageState() {
-  return { points: [], plannedSectorId: null, sortPockets: [], sources: {} };
+  return { points: [], plannedSectorId: null, sortPockets: [], sources: {}, pointLedger: {} };
+}
+
+function normalizePocketClaim(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const commodityId = cleanIdentity(raw.commodityId);
+  if (!commodityId) return null;
+  const state = raw.state === 'delivered' || raw.state === 'lost' ? raw.state : 'held';
+  const claim = {
+    commodityId,
+    qty: Math.max(0, Math.floor(Number(raw.qty) || 0)),
+    state,
+  };
+  if (raw.phase === 'free' || raw.phase === 'held') claim.phase = raw.phase;
+  if (raw.integrity != null && Number.isFinite(Number(raw.integrity))) {
+    claim.integrity = Math.max(0, Math.min(1, Number(raw.integrity)));
+  }
+  if (raw.paid != null && Number.isFinite(Number(raw.paid))) {
+    claim.paid = Math.max(0, Math.floor(Number(raw.paid)));
+  }
+  if (raw.lostQty != null && Number.isFinite(Number(raw.lostQty))) {
+    claim.lostQty = Math.max(0, Math.floor(Number(raw.lostQty)));
+  }
+  return claim;
+}
+
+// An entry survives normalization only with a durable fact: an own `remaining`
+// key (even {} — fully drained is a fact, absence is "untouched") or a pocket claim.
+function normalizePointLedgerEntry(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const hasRemaining = Object.hasOwn(raw, 'remaining');
+  const pocket = normalizePocketClaim(raw.pocket);
+  if (!hasRemaining && !pocket) return null;
+  const entry = {};
+  if (hasRemaining) entry.remaining = normalizePool(raw.remaining);
+  if (pocket) entry.pocket = pocket;
+  return entry;
+}
+
+function normalizePointLedger(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result = {};
+  for (const key of Object.keys(raw).sort((a, b) => a.localeCompare(b))) {
+    if (Object.keys(result).length >= MAX_POINT_LEDGER_ENTRIES) break;
+    const parts = key.split('|');
+    if (parts.length !== 3 || parts.some((part) => !part)) continue;
+    const [sectorId, zoneId, pointId] = parts;
+    if (!pointId.startsWith(`${zoneId}:sal`)) continue;
+    const entry = normalizePointLedgerEntry(raw[key]);
+    if (entry) result[key] = entry;
+  }
+  return result;
 }
 
 function sourceDescriptor(sourceKey) {

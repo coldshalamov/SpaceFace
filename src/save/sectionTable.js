@@ -88,6 +88,45 @@ function validPirateDisengage(value) {
   return true;
 }
 
+// FND-LIFE-65 shape validator: the authored-point salvage ledger. A corrupt
+// `points` bag refuses the whole load as invalid_salvage instead of quietly
+// refilling a worked wreck to its authored roll. Absent (null/undefined) is an
+// older slot — the owner seeds a fresh ledger. Quantities are finite and
+// non-negative; a pocket claim names its commodity, one lifecycle state and
+// only finite tallies.
+function validSalvage(value) {
+  if (value == null) return true;
+  if (!isPlainBag(value)) return false;
+  if (value.sources != null && !isPlainBag(value.sources)) return false;
+  if (value.points == null) return true;
+  if (!isPlainBag(value.points)) return false;
+  const keys = Object.keys(value.points);
+  if (keys.length > 8192) return false;
+  for (const key of keys) {
+    if (typeof key !== 'string' || !key) return false;
+    const entry = value.points[key];
+    if (!isPlainBag(entry)) return false;
+    if (entry.remaining != null) {
+      if (!isPlainBag(entry.remaining)) return false;
+      for (const qty of Object.values(entry.remaining)) {
+        if (!finite(qty) || qty < 0) return false;
+      }
+    }
+    if (entry.pocket != null) {
+      const pocket = entry.pocket;
+      if (!isPlainBag(pocket)) return false;
+      if (typeof pocket.commodityId !== 'string' || !pocket.commodityId) return false;
+      if (pocket.state !== 'held' && pocket.state !== 'delivered' && pocket.state !== 'lost') return false;
+      if (pocket.phase != null && pocket.phase !== 'held' && pocket.phase !== 'free') return false;
+      if (pocket.qty != null && (!finite(pocket.qty) || pocket.qty < 0)) return false;
+      if (pocket.paid != null && (!finite(pocket.paid) || pocket.paid < 0)) return false;
+      if (pocket.lostQty != null && (!finite(pocket.lostQty) || pocket.lostQty < 0)) return false;
+      if (pocket.integrity != null && (!finite(pocket.integrity) || pocket.integrity < 0 || pocket.integrity > 1)) return false;
+    }
+  }
+  return true;
+}
+
 function validPirateRumor(value) {
   if (value == null) return true;
   if (!isPlainBag(value)) return false;
@@ -132,7 +171,8 @@ export function registerBaseSaveSections({ clonePlain }) {
   def('ruckus', null, (save, state) => save._callSerialize('ruckus') || {});
   def('ruud', null, (save, state) => save._callSerialize('ruud') || {});
   def('docket', null, (save, state) => save._callSerialize('docket') || {});
-  def('salvage', 'serialize:salvage', (save, state) => save._callSerialize('salvage') || {});
+  def('salvage', 'serialize:salvage', (save, state) => save._callSerialize('salvage') || {},
+    undefined, { validate: validSalvage });
   // Pro-experience outfit table: sits beside salvage so coherent pools and settlement
   // receipts persist before economy/world/entities capture (feature INTEGRATION.md §3).
   def('salvageOutfits', 'serialize:salvageOutfits', (save, state) => save._callSerialize('salvageOutfits'));

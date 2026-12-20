@@ -50,4 +50,9 @@
 //      disengage/yield records and wing baselines (data.pirateDisengage), and the
 //      rumour bag with counter-intel receipts (data.pirateRumor) survive Continue
 //      without replaying payment or intel (FND-LIFE-64).
-export const CURRENT_VERSION = 34;
+// v35: authored derelict-field salvage keeps its remainder — the salvage section
+//      gains `points`, the campaign ledger of changed quantities and settled/lost
+//      sort-core claims per authored point, so a partial pickup, a full drain, a
+//      lost core and a partial delivery all survive field unload and Continue
+//      without refilling to the authored roll (FND-LIFE-65).
+export const CURRENT_VERSION = 35;

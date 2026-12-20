@@ -885,6 +885,18 @@ export const mining = {
         if (removed > 0) {
           target.data.salvagePool = target.data.salvagePool || {};
           target.data.salvagePool[goodId] = (target.data.salvagePool[goodId] || 0) + removed;
+          // FND-LIFE-65: deposited units on an authored point are durable stock too.
+          const td = target.data;
+          if (td.persistenceOwner === 'salvage' && typeof td.salvagePointId === 'string' && td.salvagePointId && !td.salvageSourceKey) {
+            const authoredApi = this.helpers && this.helpers.salvage;
+            if (authoredApi && typeof authoredApi.noteAuthoredRemaining === 'function') {
+              authoredApi.noteAuthoredRemaining({
+                sectorId: td.homeSectorId || td.sectorId || (this.state.world && this.state.world.currentSectorId),
+                salvagePointId: td.salvagePointId,
+                remainingPool: td.salvagePool,
+              });
+            }
+          }
         }
       }
     }
@@ -2358,6 +2370,14 @@ export const mining = {
       d.salvagePool = { ...source.remainingPool };
     }
     let pool = d.salvagePool || (d.salvagePool = {});
+    // FND-LIFE-65: an ordinary authored derelict point's remainder is durable campaign
+    // stock owned by salvage — remember the pre-drain total so the write-through below
+    // fires only when units actually moved (source-backed wrecks keep their own ledger).
+    const authoredPointId = !sourceKey && d.persistenceOwner === 'salvage'
+      && typeof d.salvagePointId === 'string' && d.salvagePointId ? d.salvagePointId : null;
+    const authoredBeforeTotal = authoredPointId
+      ? Object.values(pool).reduce((sum, qty) => sum + (Number(qty) > 0 ? Math.floor(Number(qty)) : 0), 0)
+      : 0;
     if (d.salvageTimeLeft == null) d.salvageTimeLeft = SALVAGE_TIME_DEFAULT;
     if (d._total == null) d._total = Object.values(pool).reduce((a, b) => a + b, 0);
     if (d._carry == null) d._carry = 0;
@@ -2420,6 +2440,20 @@ export const mining = {
       if (spawned < take) {
         pool[id] = (pool[id] || 0) + (take - spawned);
         if (sourceKey && remaining <= 0) d.salvageSourceKey = null;
+      }
+    }
+    if (authoredPointId) {
+      const authoredAfterTotal = Object.values(pool)
+        .reduce((sum, qty) => sum + (Number(qty) > 0 ? Math.floor(Number(qty)) : 0), 0);
+      if (authoredAfterTotal !== authoredBeforeTotal) {
+        const authoredApi = this.helpers && this.helpers.salvage;
+        if (authoredApi && typeof authoredApi.noteAuthoredRemaining === 'function') {
+          authoredApi.noteAuthoredRemaining({
+            sectorId: d.homeSectorId || d.sectorId || (this.state.world && this.state.world.currentSectorId),
+            salvagePointId: authoredPointId,
+            remainingPool: pool,
+          });
+        }
       }
     }
     // The beam bypasses the salvage claim protocol (player drains via drainSource or the

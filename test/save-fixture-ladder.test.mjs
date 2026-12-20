@@ -30,6 +30,7 @@ const LADDER = new Map([
   [32, 'v32.json'],
   [33, 'v33.json'],
   [34, 'v34.json'],
+  [35, 'v35.json'],
 ]);
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -83,6 +84,19 @@ test('every supported save version loads through the real chain and lands on the
     assert.equal(runMigrations(rerun, CURRENT_VERSION), true, `v${version}: re-run at current`);
     assert.deepEqual(rerun, prepared.data, `v${version}: re-running migrations must not mutate`);
   }
+});
+
+test('the v34 fixture migrates to v35 with an empty authored-point salvage ledger (FND-LIFE-65)', () => {
+  const raw = readFileSync(fixtureUrl('v34.json'), 'utf8');
+  const prepared = save._prepareEnvelopeString(raw);
+  assert.equal(prepared.ok, true, `v34 must prepare: ${prepared.reason || ''}`);
+  assert.equal(prepared.version, 34, 'prepare reports the version it migrated from');
+  assert.deepEqual(prepared.data.salvage?.points, {},
+    'v34 never wrote the authored-point ledger — the migration seeds it empty, untouched points re-roll authored');
+  // And the migration is pure: re-running the chain at current must not mutate.
+  const rerun = clone(prepared.data);
+  assert.equal(runMigrations(rerun, CURRENT_VERSION), true);
+  assert.deepEqual(rerun, prepared.data);
 });
 
 test('the pre-window v25 fixture is refused as older_version', () => {
