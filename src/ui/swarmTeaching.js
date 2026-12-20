@@ -244,9 +244,6 @@ function wallNow() {
 // ── session state (survives every ui.init; only a page reload clears it) ────────────────────────
 const seen = new Set();            // card ids already offered this session
 const usedMechanics = new Set();   // mechanics the player has actually performed
-// Saves (by onboarding's per-save token) whose telekinesis lesson a run boundary cleared before it ever
-// reached the glass. Continue on one of them is the only re-offer the lane accepts.
-const lessonDebts = new Set();
 // card id -> { card, status, el, timer, exitTimer, shownAt, until } in offer order (Map order):
 //   'queued'  waiting behind the card on the glass (or behind the loading veil)
 //   'visible' on the glass now, read clock running
@@ -290,7 +287,6 @@ function stopAllVeilWatches() {
 /** Test seam: forget the whole session. Never called by the game — that is the point. */
 export function resetSwarmTeachingSession() {
   retryCounter = null;
-  lessonDebts.clear();
   seen.clear();
   usedMechanics.clear();
   for (const rec of cards.values()) {
@@ -572,9 +568,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     const firstSeat = rec.shownAt === null;
     rec.shownAt = wallNow();
     rec.until = rec.shownAt + remaining;
-    // Only a seat proves the pilot saw the card; a queued card reports nothing. Tell the sim the
-    // telekinesis lesson seated so it can persist the shown flag — that flag is what survives a
-    // relaunch that forgets this session's in-session debt.
+    // Only the first seat acknowledges the lesson to the save. Queuing is not teaching.
     if (firstSeat && rec.card.id === FIRST_TELEKINESIS_ID) {
       bus?.emit?.('swarm:teachShown', { verbId: 'firstHostileBox', id: rec.card.id, saveToken: rec.saveToken ?? null });
     }
@@ -717,10 +711,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
   const clearGlass = () => {
     // A first lesson still waiting its turn was never on the glass: it has not been taught yet.
     const lesson = cards.get(FIRST_TELEKINESIS_ID);
-    if (lesson?.shownAt === null) {
-      seen.delete(FIRST_TELEKINESIS_ID);
-      if (lesson.saveToken != null) lessonDebts.add(lesson.saveToken);
-    }
+    if (lesson?.shownAt === null) seen.delete(FIRST_TELEKINESIS_ID);
     // Newest first, so clearing the glass never seats a waiting card for an instant on its way out.
     for (const id of [...cards.keys()].reverse()) retireCard(id, true);
   };
@@ -897,12 +888,8 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       if (verbId === 'firstHostileLock' || verbId === 'firstHostileBox') {
         const lock = verbId === 'firstHostileLock';
         const saveToken = p.saveToken ?? null;
-        // After a load onboarding offers the lesson again. It takes the card when this session still
-        // owes the save one (the in-session debt), or when onboarding's persisted hints say the card
-        // never seated (`shown: false` — the relaunch path, where the debt died with the page). A
-        // save onboarding knows was shown is refused, and a save without a token is never owed one.
-        if (!lock && p.reoffer === true
-          && (saveToken === null || p.shown === true || (!lessonDebts.has(saveToken) && p.shown !== false))) return;
+        // The persisted hint owns re-offers across loads and relaunches. Legacy saves lack a token.
+        if (!lock && p.reoffer === true && (saveToken === null || p.shown !== false)) return;
         const device = getPromptDevice();
         const key = verbChipKey(state, lock ? 'cycleTarget' : 'telekinesis');
         const line = lock
@@ -915,16 +902,9 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
         if (!lock) retireMechanics([SWARM_TEACH_MECHANIC.lock, SWARM_TEACH_MECHANIC.power('target')]);
         // The save's hint flag only covers one save. The telekinesis lesson also keeps the session
         // memory, so a second new game never teaches it again to a pilot who saw it or has thrown.
-        const verdict = offer({ id: lock ? `firstuse:${verbId}` : FIRST_TELEKINESIS_ID,
+        offer({ id: lock ? `firstuse:${verbId}` : FIRST_TELEKINESIS_ID,
           mechanic: lock ? SWARM_TEACH_MECHANIC.lock : SWARM_TEACH_MECHANIC.telekinesis,
           kicker: lock ? 'TARGET' : 'TELEKINESIS', line, sticky: true, repeat: lock, saveToken });
-        if (!lock && verdict === 'shown') {
-          // 'shown' means accepted, perhaps only queued, not seated. The card carries its save's token so
-          // clearGlass can owe the lesson again while shownAt === null. Any other path that silently
-          // retires a queued lesson must do the same, or the debt is lost.
-          lessonDebts.delete(saveToken);
-          cards.get(FIRST_TELEKINESIS_ID).saveToken = saveToken;
-        }
         return;
       }
       offer({ id: `firstuse:${verbId}`, kicker: 'FIRST USE', line: p.text });
