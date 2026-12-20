@@ -1,3 +1,5 @@
+import { jumpDirection } from '../sectorVisualTransition.js';
+
 // Composed semantic world cues. Legacy travel sheets hand off to this owner.
 // A drill tile coordinate or destination sector id is never a world-space contact.
 const recipe=(verb,primitive,color,life)=>Object.freeze({verb,primitive,color,life,continuous:false});
@@ -145,7 +147,8 @@ export function resolveWorldCueReceipt(payload,state={}){
     if(!point(hull?.pos)||hull.alive===false)return null;
     const angle=Number.isFinite(payload.payload?.heading)?payload.payload.heading:hull.rot||0;
     return {kind,targetId:hullId,sourceId:hullId,pos:copy(hull.pos),
-      direction:{x:Math.cos(angle),z:Math.sin(angle)},attachToTarget:true};
+      direction:(kind.startsWith('travel.jump.') && jumpDirection(state))
+        || {x:Math.cos(angle),z:Math.sin(angle)},attachToTarget:true};
   }
   const targetId=SOURCE_CUES.has(kind)?sourceId:payload.targetId??null;
   const target=body(state,targetId),liveTarget=target?.alive!==false&&point(target?.pos)?target:null;

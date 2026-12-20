@@ -13,7 +13,7 @@ import { MeshoptDecoder } from 'meshoptimizer';
 
 import { STATION_BY_ID } from '../src/data/sectors.js';
 import { makeCatalogStationSpawnSpec } from '../src/systems/catalogStationSpawnSpec.js';
-import { stationSideEventDirector } from '../src/systems/stationSideEventDirector.js';
+import { pathPoints, stationSideEventDirector } from '../src/systems/stationSideEventDirector.js';
 import { createInfrastructureMotionTracker } from '../src/render/infrastructureMotion.js';
 import { yardLoaderFor } from '../src/render/machineVisuals.js';
 import { createFloorMarksSystem, FLOOR_MARK_KIND, FLOOR_MARK_SCORCH_FILL } from '../src/render/floorMarks.js';
@@ -36,6 +36,11 @@ import {
 import { presetFor } from '../src/render/vfxColorLightDirector.js';
 import { createRenderFrameMembrane } from '../src/render/frameCoordinates.js';
 import { vfx } from '../src/render/vfx.js';
+
+import { createBus } from '../src/core/eventBus.js';
+import { SIDE_EVENTS } from '../src/data/stationSideEvents.js';
+import { StationNightLightLayer } from '../src/render/vfx/stationNightLights.js';
+import { createStationBayTraffic } from '../src/render/stationBayTraffic.js';
 
 const RELEASE_GLB = new URL(
   '../assets/ships/release/render-packages/helios-trade-hub/render.glb', import.meta.url);
@@ -70,6 +75,26 @@ test('Helios lights the four actual fused lens locations, including after a fram
   const station = { id: 'station_helios', type: 'station', view: { root } };
   const layer = new StationBerthLightLayer();
   layer.census([station], 0);
+  const night = new StationNightLightLayer();
+  night.update([station], {});
+  const levels = night.slots.get(station).levels;
+  assert.ok(levels && new Set(levels).size >= 3);
+  assert.ok(levels.every(level => level > 0 && level < 0.8));
+  const tracker = createInfrastructureMotionTracker(), bus = createBus();
+  tracker.bindEvents(bus);
+  const work = { ...SIDE_EVENTS.hauler_dock, kind: 'hauler_dock', bearing: -Math.PI / 4 };
+  tracker.updateStationMotion(station, root, 0, 0);
+  stationSideEventDirector._emitSeam.call({ bus }, work, station, pathPoints(station, work), []);
+  tracker.updateStationMotion(station, root, work.durationS / 2, 1 / 60);
+  night.update([station], {});
+  assert.equal(levels[0], 1);
+  assert.ok(levels.slice(1).every(level => level < 0.8));
+  tracker.unbindEvents();
+  night.update([], {});
+  assert.equal(night.slots.size, 0);
+  night.update([station], {});
+  assert.ok(night.slots.get(station).levels.every(level => level < 0.8));
+  night.dispose();
   const seats = layer.readFixtures();
   assert.equal(seats.length, 4);
   assert.equal(new Set(seats.map(f => Math.sign(f.x) + ',' + Math.sign(f.z))).size, 4);
@@ -448,4 +473,29 @@ test('FX-46 Helios uses numbered berth order regardless of lens traversal order'
   const selected=selectBerthFixtures(fixtures,0,0);
   assert.deepEqual(selected.map(f=>f.berth),[1,2,3,4]);
   assert.deepEqual(selected.map(f=>berthFloodEnvelope(0,true,1,.7,f.berth)).map(x=>Math.round(x*10)),[10,5,0,0]);
+});
+
+test('apron traffic holds the actual approach during pause and sleeps away', () => {
+  const source = new THREE.MeshStandardMaterial({ emissive: 0x66aaff, emissiveIntensity: 6 });
+  source.name = 'Material_Thruster';
+  const traffic = createStationBayTraffic({}, () => new THREE.Mesh(undefined, source), () => {});
+  const clock = { elapsedS: 0, running: true, updatedAt: 0 };
+  const [craft] = traffic.roots;
+  traffic.update(clock, 13000);
+  assert.ok(craft.visible);
+  const arrival = craft.position.clone();
+  const drive = craft.children[0].material;
+  const braking = drive.emissiveIntensity;
+  assert.ok(braking > 0 && braking <= 1.2);
+  assert.equal(source.emissiveIntensity, 6);
+  traffic.update({ elapsedS: 13, running: false }, 90000);
+  assert.ok(craft.position.equals(arrival));
+  traffic.update({ elapsedS: 13, running: true, updatedAt: 90000 }, 90016);
+  assert.ok(craft.position.distanceTo(arrival) < 0.2);
+  traffic.update(clock, 26000);
+  assert.ok(drive.emissiveIntensity < braking);
+  const last = craft.position.clone();
+  traffic.update(clock, 55000);
+  assert.equal(craft.visible, false);
+  assert.ok(craft.position.equals(last));
 });

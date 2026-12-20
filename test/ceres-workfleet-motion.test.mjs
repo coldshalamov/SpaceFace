@@ -94,3 +94,23 @@ for(const role of ['breaker','cutterHead'])test(`${role} actual source sockets a
     }
   } finally {batch.dispose();detach();}
 });
+
+import { createInfrastructureMotionTracker } from '../src/render/infrastructureMotion.js';
+
+test('a live cradle keeps its guide alignment through hold and resume', async () => {
+  const root = await graph('cradle');
+  const entity = { id: 'guide', ...ceresWorkfleetHardwareSpec('cradle') };
+  const detach = attachAuthoredMotionDriver(root, entity, []);
+  const tracker = createInfrastructureMotionTracker();
+  try {
+    root.userData.updateAuthoredMotion(entity, 1, {});
+    root.updateMatrixWorld(true);
+    const shoe = root.getObjectByName(ceresWorkfleetVisualRigs('cradle')[0].node);
+    const held = shoe.matrixWorld.clone();
+    for (const dt of [0, 0, 1 / 60]) {
+      tracker.updateWreckMotion(entity, root, 1 + dt, dt);
+      root.updateMatrixWorld(true);
+      assert.ok(shoe.matrixWorld.equals(held));
+    }
+  } finally { detach(); }
+});

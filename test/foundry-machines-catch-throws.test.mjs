@@ -33,6 +33,9 @@ import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
 import { SWARM_ROOM_KILL_PAY, killXpFor, survivalRewards } from '../src/systems/survivalRewards.js';
 
+import { InstancedMesh, Matrix4 } from 'three';
+import { createFoundryStartPressMotion } from '../src/render/arenaSets/foundryStartPressMotion.js';
+
 const DT = 1 / 60;
 
 function boot() {
@@ -186,6 +189,21 @@ for (const [label, speed, height] of STARTS) {
     recordImpulseProvenance(body, { actorId: pilot.id, tag: 'massline_throw', appliedTick: state.tick, magnitude: 900 });
     room._tickToys(DT, state);
     assert.equal(body.alive, false, 'the machine takes him');
+    const ramMesh = new InstancedMesh(undefined, undefined, 1);
+    const lampMesh = new InstancedMesh(undefined, undefined, 2);
+    const seat = new Matrix4().makeTranslation(ram.anvil.x, 30, ram.anvil.z);
+    ramMesh.setMatrixAt(0, seat);
+    const press = createFoundryStartPressMotion({ ramMesh, lampMesh });
+    assert.equal(press.update(ram, 0).heat, 0);
+    const strike = press.update(ram, state.simTime);
+    assert.equal(strike.lamp, 'red');
+    assert.equal(strike.heat, 1);
+    const down = new Matrix4();
+    ramMesh.getMatrixAt(0, down);
+    assert.deepEqual(down.elements.slice(12, 15), [Math.fround(ram.anvil.x), 0, Math.fround(ram.anvil.z)]);
+    const version = ramMesh.instanceMatrix.version;
+    press.update(ram, state.simTime);
+    assert.equal(ramMesh.instanceMatrix.version, version);
     assert.equal(kills[0]?.killerId, pilot.id);
     
     assert.ok(['The arena', 'Thrown mass'].includes(awards[0]?.causePhrase), `a room phrase: ${awards[0]?.causePhrase}`);
