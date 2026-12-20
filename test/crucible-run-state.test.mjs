@@ -1,10 +1,10 @@
+import { resetCombatInputMode } from '../src/core/newGameBoot.js';
 // CRU-002 — orthogonal run envelope contract (PQ-133 / §27.1–§27.4).
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { test } from 'node:test';
 
 import { createGameState } from '../src/core/gameState.js';
-import { FRESH_RUN_SYSTEMS, resetFreshRunSystems } from '../src/core/runReset.js';
+import { createSimTestHost } from '../src/testing/simTestHost.js';
 import {
   RUN_OUTCOMES,
   RUN_PHASES,
@@ -20,7 +20,6 @@ import {
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { runSession } from '../src/systems/runSession.js';
 import { createBus } from '../src/core/eventBus.js';
-import { resetCombatInputMode } from '../src/core/newGameBoot.js';
 
 const EXPECTED_PHASES = Object.freeze([
   'inactive', 'loadout', 'arena_intro', 'wave_intro', 'active',
@@ -282,6 +281,7 @@ test('successful begin emits run:started with the loadout payload', () => {
   const started = named(emitted, 'run:started');
   assert.equal(started.length, 1);
   assert.deepEqual(started[0].payload, {
+    runToken: state.run.retireToken,
     schemaVersion: 1,
     kind: 'survival',
     ruleset: 'scored',
@@ -319,6 +319,7 @@ test('each successful transition mutates phase and emits one matching run:transi
   const transitioned = named(emitted, 'run:transitioned');
   assert.equal(transitioned.length, beforeCount + 1);
   assert.deepEqual(transitioned[transitioned.length - 1].payload, {
+    runToken: state.run.retireToken,
     previousPhase: 'loadout',
     phase: 'arena_intro',
     reason: 'ready',
@@ -340,6 +341,7 @@ test('full drive emits the ordered run:transitioned pair sequence', () => {
   for (let i = 0; i < FULL_DRIVE.length; i++) {
     const step = FULL_DRIVE[i];
     assert.deepEqual(named(emitted, 'run:transitioned')[i].payload, {
+      runToken: state.run.retireToken,
       previousPhase: step.expectedPhase,
       phase: step.nextPhase,
       reason: step.reason,
@@ -381,6 +383,8 @@ test('end twice emits run:ended once and unknown outcome is a no-op', () => {
   const ended = named(emitted, 'run:ended');
   assert.equal(ended.length, 1);
   assert.deepEqual(ended[0].payload, {
+    runToken: state.run.retireToken,
+    tick: 5, wave: 0,
     outcome: 'victory',
     reason: 'act_complete',
     seed: 7,
@@ -429,36 +433,64 @@ test('newGame repairs {run:null} and no-ops when the run key is absent', () => {
   assert.equal(Object.prototype.hasOwnProperty.call(empty, 'run'), false);
 });
 
-test('resetFreshRunSystems clears a live survival run through runSession.newGame', () => {
-  const { state, bus } = bootSession(20);
-  bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'scored', seed: 7 });
-  assert.equal(state.run.kind, 'survival');
-  assert.equal(FRESH_RUN_SYSTEMS[0], 'runSession');
-  const registry = {
-    get(name) { return name === 'runSession' ? runSession : null; },
-  };
-  resetFreshRunSystems(registry);
-  assert.equal(state.run.kind, 'adventure');
-  assert.equal(state.run.phase, 'inactive');
+async function bootNewGame(host, seed, id) {
+  const reply = await host.send(0, { kind: 'mode', mode: 'loading' },
+    { kind: 'rpc', id, op: 'newGameBoot', args: { opts: { seed } } });
+  const ack = reply.rpcAcks?.find(row => row.id === id);
+  assert.ok(ack?.ok && ack.result?.ok, 'new-game boot refused: ' + JSON.stringify(ack)?.slice(0, 300));
+  await host.send(0, { kind: 'mode', mode: 'flight' });
+}
+
+test('a fresh New Game boot clears a live survival run back to the adventure envelope', async () => {
+  const host = await createSimTestHost({ seed: 20 });
+  try {
+    const { state, bus } = host;
+    bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'scored', seed: 7 });
+    assert.equal(state.run.kind, 'survival');
+    await bootNewGame(host, 20, 'crucible-run-state-new-game');
+    assert.equal(state.run.kind, 'adventure');
+    assert.equal(state.run.phase, 'inactive');
+  } finally { host.dispose(); }
 });
 
-test('new-game input reset calls the auto-target owner public reset seam', () => {
-  const state = {
-    tick: 12,
-    input: { autoFire: true, pursuitSlot: { active: true } },
-  };
-  let resetCalls = 0;
-  const registry = {
-    get(name) {
-      return name === 'autoTargetAssist' ? { reset() { resetCalls += 1; } } : null;
-    },
-  };
-  resetCombatInputMode(state, registry);
-  assert.equal(resetCalls, 1);
-  assert.equal(state.input.autoFire, false);
-  assert.equal(state.input.pursuitSlot.active, false);
-  assert.equal(state.input.pursuitSlot.reason, 'runtime-reset');
+test('a new-game boot resets combat input and calls the auto-target owner public reset seam', async () => {
+  const host = await createSimTestHost({ seed: 47 });
+  try {
+    const { state } = host;
+    const assist = host.registry.get('autoTargetAssist');
+    assert.ok(assist && typeof assist.reset === 'function', 'production host owns the assist reset seam');
+    let resetCalls = 0;
+    const originalReset = assist.reset.bind(assist);
+    assist.reset = () => { resetCalls += 1; return originalReset(); };
+    // Stage into 'loading' first: that emits mode:changed, which the assist
+    // owner also answers with a reset — scope the count to the boot rpc that
+    // follows. Seed the dirty combat input after staging so the boot itself
+    // (not the staging reset) is what clears it.
+    await host.send(0, { kind: 'mode', mode: 'loading' });
+    resetCalls = 0;
+    state.input.autoFire = true;
+    state.input.pursuitSlot = { active: true };
+    const reply = await host.send(0,
+      { kind: 'rpc', id: 'crucible-input-reset-new-game', op: 'newGameBoot', args: { opts: { seed: 47 } } });
+    const ack = reply.rpcAcks?.find(row => row.id === 'crucible-input-reset-new-game');
+    assert.ok(ack?.ok && ack.result?.ok, 'new-game boot refused: ' + JSON.stringify(ack)?.slice(0, 300));
+    await host.send(0, { kind: 'mode', mode: 'flight' });
+    assert.equal(resetCalls, 1, 'exactly one assist reset per new-game boot');
+    assert.equal(state.input.autoFire, false);
+    // Public boot replaces state.input wholesale (fresh
+    // input, which has no pursuitSlot key) before resetCombatInputMode runs,
+    // so its guarded inactive/'runtime-reset' write never materializes on
+    // this route: the slot is absent, not an inactive object. Accept exactly
+    // that absent shape, or an inactive runtime-reset slot if one is ever
+    // materialized — never an active one.
+    assert.ok(
+      state.input.pursuitSlot === undefined
+        || (state.input.pursuitSlot.active === false && state.input.pursuitSlot.reason === 'runtime-reset'),
+      'pursuit slot cleared by new-game boot');
+  } finally { host.dispose(); }
+});
 
+test('worker input resets without looking up the main-side assist facade', () => {
   const workerState = {
     tick: 13,
     input: { autoFire: true, pursuitSlot: { active: true } },
@@ -471,14 +503,4 @@ test('new-game input reset calls the auto-target owner public reset seam', () =>
   assert.equal(workerGetCalls, 0, 'main-side worker resets do not probe for a missing assist facade');
   assert.equal(workerState.input.autoFire, false);
   assert.equal(workerState.input.pursuitSlot.active, false);
-});
-
-test('resetRunState assigns state.run = fresh.run', () => {
-  // resetRunState moved out of main.js into the new-game boot module; the invariant is unchanged.
-  const source = fs.readFileSync(new URL('../src/core/newGameBoot.js', import.meta.url), 'utf8');
-  const start = source.indexOf('function resetRunState');
-  assert.ok(start >= 0);
-  const nextFn = source.indexOf('\nfunction ', start + 1);
-  const body = source.slice(start, nextFn === -1 ? undefined : nextFn);
-  assert.match(body, /state\.run\s*=\s*fresh\.run/);
 });

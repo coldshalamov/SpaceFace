@@ -1154,7 +1154,7 @@ test('a New Game starts with a clean docket — the last pilot’s file never ca
     sys._postWarrant(state, hx(), 'adjudicator_killed');
     sys._precedent(state, 'desk_met');
     hx().deeds = 7;
-    // resetRunState does not know this additive tree — the system reasserts the
+    // The New Game reset does not know this additive tree — the system reasserts the
     // empty boundary itself on both sides of the canonical transition.
     bus.emit('game:new', {});
     let h = hx();

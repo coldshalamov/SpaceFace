@@ -1,27 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSimulation } from '../src/core/sim.js';
 import { createDockIntent } from '../src/core/dockIntent.js';
-import { resetRunState } from '../src/core/newGameBoot.js';
-import { FRESH_RUN_SYSTEMS, resetFreshRunSystems } from '../src/core/runReset.js';
-import { createCareerLaddersSystem, listLadderDefinitions } from '../src/careers/ladders/careerLadders.js';
-import { createLiveCareerLadderBranchesSystem } from '../src/careers/ladders/liveCareerLadderBranches.js';
+import { createSimTestHost } from '../src/testing/simTestHost.js';
+import { listLadderDefinitions } from '../src/careers/ladders/careerLadders.js';
 import { computeLadderRngSeed, createLadderInstanceState } from '../src/careers/ladders/ladderShared.js';
 import { addCargo } from '../src/systems/cargo.js';
-import { economy } from '../src/systems/economy.js';
-import { missions } from '../src/systems/missions.js';
 
-test('Continue then New Game clears all ladder progress and can post Broker Desk again', t => {
-  const sim = createSimulation({ seed: 7217, systems: [
-    economy, missions, createCareerLaddersSystem(), createLiveCareerLadderBranchesSystem(),
-  ] });
-  t.after(() => sim.dispose());
-  const { state, bus, registry } = sim;
+async function bootNewGame(host, seed, id) {
+  const reply = await host.send(0, { kind: 'mode', mode: 'loading' },
+    { kind: 'rpc', id, op: 'newGameBoot', args: { opts: { seed } } });
+  const ack = reply.rpcAcks?.find(row => row.id === id);
+  assert.ok(ack?.ok && ack.result?.ok, 'new-game boot refused: ' + JSON.stringify(ack)?.slice(0, 300));
+  await host.send(0, { kind: 'mode', mode: 'flight' });
+}
+
+test('Continue then New Game clears all ladder progress and can post Broker Desk again', async t => {
+  const host = await createSimTestHost({ seed: 7217 });
+  t.after(() => host.dispose());
+  const { state, bus, registry } = host;
   const ladders = registry.get('careerLadders');
+  assert.ok(ladders, 'production host owns the career ladders');
   function startHauling() {
     state.mode = 'flight';
     state.world.currentSectorId = 'sector_helios_prime';
-    state.playerId = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 } }).id;
+    state.playerId = host.runtime.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 } }).id;
     state.player.credits = 5000;
     state.player.cargo = { items: {}, usedVolume: 0, usedMass: 0, capVolume: 80, capMass: 300 };
     assert.ok(ladders.accept('hauler', { ignorePrereqs: true }).ok);
@@ -43,10 +45,7 @@ test('Continue then New Game clears all ladder progress and can post Broker Desk
   assert.equal(continued.stepId, 'bonded_convoy');
   assert.equal(continued.steps.bonded_convoy.status, 'active');
 
-  const durable = FRESH_RUN_SYSTEMS.indexOf('careerLadders');
-  assert.ok(durable >= 0 && durable < FRESH_RUN_SYSTEMS.indexOf('liveCareerLadderBranches'));
-  resetRunState(state, { seed: 7218 });
-  resetFreshRunSystems(registry);
+  await bootNewGame(host, 7218, 'career-ladders-new-game');
   const defs = listLadderDefinitions();
   assert.deepEqual(defs.map(d => d.careerId).sort(), ['hauler', 'hunter', 'prospector']);
   const fresh = state.careers.ladders;

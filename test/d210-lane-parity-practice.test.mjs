@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { runNewGameSimBoot } from '../src/core/newGameBoot.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { laneRpc, laneSetMode } from '../src/core/simLaneCommands.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
+import { createSimTestHost } from '../src/testing/simTestHost.js';
 import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { CERES_REFERENCE_ACCEPTANCE_ENTRY } from '../src/data/sectorActivityPockets.js';
 
@@ -20,16 +20,20 @@ for (const laneName of ['main', 'worker']) {
     let state, bus, registry, helpers, close, boot, probe;
     const cameraZooms = [];
     if (laneName === 'main') {
-      const host = createSimHost();
-      await host.init({ profile: 'production', seed: 4242, scenarioContract });
-      state = host.host.state;
-      bus = host.host.bus;
-      registry = host.host.registry;
-      helpers = host.host.sim.helpers;
-      close = async () => host.shutdown();
-      boot = opts => {
-        state.mode = 'loading';
-        return runNewGameSimBoot({ state, bus, registry, helpers, opts, awaitPhysicsPrep: true });
+      const simHost = await createSimTestHost({ seed: 4242, boot: null, initExtra: { scenarioContract } });
+      state = simHost.state;
+      bus = simHost.bus;
+      registry = simHost.registry;
+      helpers = simHost.host.sim.helpers;
+      close = async () => simHost.dispose();
+      let bootSeq = 0;
+      boot = async opts => {
+        const id = 'd210-main-newgame-' + (++bootSeq);
+        const reply = await simHost.send(0, { kind: 'mode', mode: 'loading' },
+          { kind: 'rpc', id, op: 'newGameBoot', args: { opts } });
+        const ack = reply.rpcAcks?.find(row => row.id === id);
+        assert.ok(ack?.ok && ack.result?.ok, 'main-lane new-game boot refused: ' + JSON.stringify(ack)?.slice(0, 300));
+        return ack.result;
       };
       probe = async () => ({ seed: state.meta.seed });
     } else {

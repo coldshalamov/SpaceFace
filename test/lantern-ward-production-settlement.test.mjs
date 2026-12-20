@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
-import { runNewGameSimBoot } from '../src/core/newGameBoot.js';
+import { createSimTestHost } from '../src/testing/simTestHost.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { LANTERN_WARD_RECORD_IDS as IDS, LANTERN_WARD_LAMP_SERIAL,
@@ -17,30 +16,30 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 // focused work tests; no body pose, work phase, finite inventory or credit balance is assigned.
 test('full production finite-lamp service pays once through missions/economy and stays paid after restore',
   { timeout: 180000 }, async () => {
-  const runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 7404 });
+  const host = await createSimTestHost({ seed: 7404 });
   try {
-    const state = runtime.state, registry = { get: name => runtime.getSystem(name) };
+    const { state, registry, runtime } = host;
     const errors = [], commits = [], grants = [];
     runtime.bus.on('save:error', event => errors.push(event));
     runtime.bus.on('lanternWard:serviceCommitted', event => commits.push({ ...event }));
     runtime.bus.on('economy:grantCredits', event => { if (event.reason === STORY) grants.push({ ...event }); });
-    await runNewGameSimBoot({ state, helpers: runtime.getHelpers(), bus: runtime.bus, registry,
-      opts: { seed: 7404 }, awaitPhysicsPrep: true });
-    state.mode = 'flight'; createTimeEffects(state).clear('runtime:loading'); runtime.bus.emit('game:started', {});
+    createTimeEffects(state).clear('runtime:loading');
     assert.equal(state.world.currentSectorId, 'sector_helios_prime');
     assert.equal(typeof registry.get('missions').settleLanternWard, 'function');
     assert.equal(typeof registry.get('economy').grantCredits, 'function');
     const find = role => state.entityList.find(entity => entity.alive !== false && entity.data?.worldRecordId === IDS[role]);
     const player = () => state.entities.get(state.playerId);
-    for (let i = 0; i < 120; i++) runtime.step(DT);
+    // Step through the lane tick, not the bound runtime directly: the lane turn
+    // owns the per-step save-step and flight-action commit bookkeeping.
+    await host.step(120);
     const approach = lanternWardPoint(lanternWardCanonicalAnchor(), 'approach');
     runtime.bus.emit('ui:setCourse', { pos: approach, label: 'Lantern Ward Apron', reason: 'map', arrivalRadius: 40, autopilot: true });
     let arrived = false;
-    for (let i = 0; i < 9000; i++) {
-      runtime.step(DT);
+    for (let stepped = 0; stepped < 9000 && !arrived; stepped += 6) {
+      await host.step(Math.min(6, 9000 - stepped));
       const mast = find('obstruction'), pilot = player();
       if (mast && distance(pilot.pos, mast.pos) < 200 && Math.hypot(pilot.vel.x, pilot.vel.z) < 8
-        && registry.get('physics')._sg02?.records.has(mast.id)) { arrived = true; break; }
+        && registry.get('physics')._sg02?.records.has(mast.id)) arrived = true;
     }
     assert.equal(arrived, true, JSON.stringify({ mode: state.mode, player: player()?.pos, course: state.nav?.autopilot }));
     const mast = find('obstruction'), lamp = find('lamp'), life = lamp.occupantGeneration;
@@ -50,15 +49,18 @@ test('full production finite-lamp service pays once through missions/economy and
     const line = lines.create({ defId: 'tether_standard', ownerId: player().id, targetId: mast.id,
       sourceWorld: { ...player().pos, y: 0 }, targetWorld: { ...mast.pos, y: 0 } });
     assert.equal(line.ok, true, line.reason);
-    runtime.step(DT);
+    // Hold the attended line across a full ward cadence (npcJobsRuntime runs
+    // every 6 ticks) so the ward step observes the player's line on the mast —
+    // a single tick only observes it when the cadence phase happens to align.
+    await host.step(6);
     assert.equal(lines.cut(line.attachment.id, player().id, 'player_released').ok, true);
     queuePhysicsImpulse(mast, { x: mast.mass * 20, z: mast.mass * 6 },
       { tick: state.tick, tag: 'player_test_impulse' });
     let previousPhase = '', balanceAtCommit = null;
-    for (let i = 0; i < 18000 && commits.length === 0; i++) {
+    for (let stepped = 0; stepped < 18000 && commits.length === 0; stepped += 30) {
       const before = state.player.credits;
-      runtime.step(DT);
-      if (commits.length) balanceAtCommit = { before, after: state.player.credits };
+      await host.step(Math.min(30, 18000 - stepped));
+      if (commits.length && balanceAtCommit == null) balanceAtCommit = { before, after: state.player.credits };
       const phase = registry.get('npcJobsRuntime').lanternWardStatus().phase;
       if (phase !== previousPhase) {
         console.log('LANTERN_PRODUCTION_PHASE', state.tick, phase);
@@ -94,7 +96,7 @@ test('full production finite-lamp service pays once through missions/economy and
     assert.equal(await registry.get('physics').prepareBackend(state), true);
     assert.deepEqual(state.missions.lanternWardReward, settled);
     assert.equal(state.player.credits, balance);
-    for (let i = 0; i < 180; i++) runtime.step(DT);
+    await host.step(180);
     assert.equal(state.entityList.filter(entity => entity.alive !== false && entity.data?.worldRecordId === IDS.lamp).length, 1);
     assert.equal(find('lamp').data.lanternWardSerial, LANTERN_WARD_LAMP_SERIAL);
     assert.equal(find('lamp').data.lanternWardLit, true);
@@ -110,5 +112,5 @@ test('full production finite-lamp service pays once through missions/economy and
       phase: registry.get('npcJobsRuntime').lanternWardStatus().phase, reward: settled,
       balanceAtCommit, currentBalance: state.player.credits, grants: grants.length,
       supersededAutosaves: errors.length, restoredLamp: find('lamp').id }));
-  } finally { runtime.dispose(); }
+  } finally { host.dispose(); }
 });

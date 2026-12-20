@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createSimulation } from '../src/core/sim.js';
-import { FRESH_RUN_SYSTEMS, resetFreshRunSystems } from '../src/core/runReset.js';
+import { createSimTestHost } from '../src/testing/simTestHost.js';
 import { scanner } from '../src/systems/scanner.js';
 import { admitNpcCounterplayBark, barkDirector } from '../src/systems/barkDirector.js';
 
 // The scanner pulse cooldown is an absolute simTime deadline held on the system instance,
 // never serialized. New Game and loading an older save both restart the clock below that
 // deadline, so without a lifecycle reset one late-run pulse disables scanning for the
-// whole next run. Reset must come through the canonical FRESH_RUN_SYSTEMS registry pass —
-// the same path main.resetRunState drives — not a hand-called hook.
+// whole next run. The reset under test is the real New Game boot through the public
+// host launch route, not a hand-called hook.
 
 function boot(systems = [scanner]) {
   const sim = createSimulation({ seed: 9021, systems });
@@ -33,55 +33,73 @@ function pulse(t) {
   t.sim.runTicks(1);
 }
 
-test('canonical fresh-run reset clears scanner cooldown/state and bark receipt cache', () => {
-  assert.ok(FRESH_RUN_SYSTEMS.includes('scanner'), 'scanner participates in New Game reset');
-  assert.ok(FRESH_RUN_SYSTEMS.includes('barkDirector'), 'barkDirector participates in New Game reset');
+async function bootNewGame(host, seed, id) {
+  const reply = await host.send(0, { kind: 'mode', mode: 'loading' },
+    { kind: 'rpc', id, op: 'newGameBoot', args: { opts: { seed } } });
+  const ack = reply.rpcAcks?.find(row => row.id === id);
+  assert.ok(ack?.ok && ack.result?.ok, 'new-game boot refused: ' + JSON.stringify(ack)?.slice(0, 300));
+  await host.send(0, { kind: 'mode', mode: 'flight' });
+}
 
-  const t = boot([scanner, barkDirector]);
-  const { state } = t;
+test('a New Game boot clears scanner cooldown/state and bark receipt cache', async () => {
+  const host = await createSimTestHost({ seed: 9021 });
+  try {
+    const { state, bus } = host;
+    const pulses = [];
+    bus.on('scan:pulse', (p) => pulses.push(p));
+    // The production input owner rewrites state.input.actions every tick (it
+    // publishes before the scanner reads), so a hand-set flag never reaches the
+    // scanner — and actions does not exist until input first publishes. Pulse
+    // through the public lane input route instead: a KeyC tap (the scanPulse
+    // binding) queued as lane dom-event descriptors, then one stepped tick.
+    const hostPulse = async () => {
+      host.injectInput({ type: 'keydown', code: 'KeyC', pressed: true });
+      host.injectInput({ type: 'keyup', code: 'KeyC', pressed: false });
+      await host.step(1);
+    };
 
-  // A pulse at a late-run clock holds the scanner for 8 s of sim time.
-  state.simTime = 3600;
-  pulse(t);
-  assert.equal(t.pulses.length, 1);
-  pulse(t);
-  assert.equal(t.pulses.length, 1, 'immediate re-pulse is inside the cooldown');
-  state.simTime = 3607;
-  pulse(t);
-  assert.equal(t.pulses.length, 1, 'still locked 7 s after the pulse');
-  state.simTime = 3609;
-  pulse(t);
-  assert.equal(t.pulses.length, 2, 'cooldown expired: pulse is allowed again');
+    // A pulse at a late-run clock holds the scanner for 8 s of sim time.
+    state.simTime = 3600;
+    await hostPulse();
+    assert.equal(pulses.length, 1);
+    await hostPulse();
+    assert.equal(pulses.length, 1, 'immediate re-pulse is inside the cooldown');
+    state.simTime = 3607;
+    await hostPulse();
+    assert.equal(pulses.length, 1, 'still locked 7 s after the pulse');
+    state.simTime = 3609;
+    await hostPulse();
+    assert.equal(pulses.length, 2, 'cooldown expired: pulse is allowed again');
 
-  // Seed the run-local state a New Game must not inherit — including ephemeral
-  // absolute-simTime latches on the barkDirector instance itself.
-  state.signalInvestigation.completed['sig_old'] = { id: 'sig_old', outcome: 'investigated' };
-  state.signalInvestigation.receipts.push({ id: 'sig_old', outcome: 'investigated', completedAt: 3590 });
-  state.barkDirector.entities['1'] = {
-    entityId: '1', factionId: 'faction_reach', lastSituation: 'warn',
-    lastSpokenAt: 3590, said: { warn: true }, history: [{ situation: 'warn' }],
-  };
-  const bark = t.sim.registry.get('barkDirector');
-  bark._npcCounterplayAt = 3600;
-  bark._bodyNearMisses.set(999, { until: 9999 });
+    // Seed the run-local state a New Game must not inherit — including ephemeral
+    // absolute-simTime latches on the barkDirector instance itself.
+    state.signalInvestigation.completed['sig_old'] = { id: 'sig_old', outcome: 'investigated' };
+    state.signalInvestigation.receipts.push({ id: 'sig_old', outcome: 'investigated', completedAt: 3590 });
+    state.barkDirector.entities['1'] = {
+      entityId: '1', factionId: 'faction_reach', lastSituation: 'warn',
+      lastSpokenAt: 3590, said: { warn: true }, history: [{ situation: 'warn' }],
+    };
+    const bark = host.registry.get('barkDirector');
+    bark._npcCounterplayAt = 3600;
+    bark._bodyNearMisses.set(999, { until: 9999 });
 
-  // main.resetRunState restarts the clock before resetFreshRunSystems runs.
-  state.simTime = 0;
-  resetFreshRunSystems(t.sim.registry);
+    // The public New Game boot restarts the clock and runs the fresh-run reset pass.
+    await bootNewGame(host, 9021, 'demo-scanner-new-game');
 
-  assert.deepEqual(state.signalInvestigation.receipts, []);
-  assert.deepEqual(state.signalInvestigation.completed, {});
-  assert.equal(Object.keys(state.barkDirector.entities).length, 0,
-    'New Game must clear per-entity bark records');
-  assert.equal(bark._bodyNearMisses.size, 0, 'old near-miss tracks must not survive New Game');
-  assert.ok(
-    admitNpcCounterplayBark(bark, { actorId: 'npc_1', role: 'specialist' }, state.simTime),
-    'counterplay cadence latch must not carry the old run\'s timestamp into a fresh clock',
-  );
+    assert.deepEqual(state.signalInvestigation.receipts, []);
+    assert.deepEqual(state.signalInvestigation.completed, {});
+    assert.equal(Object.keys(state.barkDirector.entities).length, 0,
+      'New Game must clear per-entity bark records');
+    assert.equal(bark._bodyNearMisses.size, 0, 'old near-miss tracks must not survive New Game');
+    assert.ok(
+      admitNpcCounterplayBark(bark, { actorId: 'npc_1', role: 'specialist' }, state.simTime),
+      'counterplay cadence latch must not carry the old run\'s timestamp into a fresh clock',
+    );
 
-  // The old late-run deadline must not follow the fresh clock: scanning works at t≈0.
-  pulse(t);
-  assert.equal(t.pulses.length, 3, 'scan works immediately after New Game reset');
+    // The old late-run deadline must not follow the fresh clock: scanning works at t≈0.
+    await hostPulse();
+    assert.equal(pulses.length, 3, 'scan works immediately after New Game reset');
+  } finally { host.dispose(); }
 });
 
 test('deserialize drops the transient pulse cooldown but keeps saved signal state', () => {
