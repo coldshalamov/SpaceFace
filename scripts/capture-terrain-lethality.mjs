@@ -112,7 +112,7 @@ try {
   await page.getByRole('button', { name: /^New Game$/i }).click({ timeout: 30_000 });
   // The seed is a real player control on the New Game screen ("Universe seed"), and it is the only
   // honest way to pin one: writing `state.meta.seed` at the title does nothing, because
-  // `resetRunState` builds a fresh state from `opts.seed` and otherwise from the wall clock.
+  // the New Game launch builds a fresh state from the typed seed and otherwise from the wall clock.
   await page.fill('#sf-ng-seed', String(SEED));
   await page.getByRole('button', { name: /^Launch$/i }).click({ timeout: 30_000 });
   await page.waitForFunction(() => window.SF.state.mode === 'flight', null, { timeout: 180_000 });

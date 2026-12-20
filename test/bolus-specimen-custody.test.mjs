@@ -9,7 +9,7 @@ import { serializeAlienEcologyState } from '../src/systems/alienEcology.js';
 import { BOLUS_SECTOR_ID as SID, BOLUS_SPECIMEN_KEYS as KEYS, bolusSpecimenStateKey as stateKey,
   readBolusSpecimenState, planBolusLayout, commitBolusLatch } from '../src/data/theBolus.js';
 import { materializeBolus, captureBolusSpecimens, captureBolusRib } from '../src/systems/theBolus.js';
-import { runNewGameSimBoot } from '../src/core/newGameBoot.js';
+import { createSimTestHost } from '../src/testing/simTestHost.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 const origin = { x: 120000, z: -47000 };
@@ -89,15 +89,30 @@ test('retirement eligibility, wrong-sector no-op and rib return contract stay se
 });
 
 test('ordinary production Save/Continue, actual sector retirement, death and New Game preserve finite specimens',async()=>{
- let r=createAuthoritativeRuntime({profileId:'production',nodeSafeOnly:true,seed:71});try{
+ let r=createAuthoritativeRuntime({profileId:'production',nodeSafeOnly:true,seed:71});let fresh=null;try{
   let s=r.state;s.mode='flight';const player=r.spawn(makeShipEntitySpec('ship_hawser',{isPlayer:true,player:s.player,pos:{x:0,z:0},fittings:[]}));s.playerId=player.id;
   external(r,()=>r.getSystem('world').enterSector(SID,{continuous:false,noTeleport:true,placePlayer:false}));
-  external(r,()=>r.getSystem('world').relocatePlayerInSector({...r.getSystem('world')._toGlobal({x:0,z:-300},SID),heading:0},{reason:'specimen-native-fixture'}));
+  // Approach the middle of the specimen field so all five share the normal
+  // native interaction radius, including on Continue (which drops temporary interest).
+  external(r,()=>r.getSystem('world').relocatePlayerInSector({...r.getSystem('world')._toGlobal({x:190,z:-345},SID),heading:0},{reason:'specimen-native-fixture'}));
   const physics=r.getSystem('physics');assert.equal(await physics.prepareBackend(s,{reset:true}),true);r.step(1/60);r.step(1/60);
-  const initial=new Map(KEYS.map(k=>[k,rows(s,k)[0].pos.x]));
-  for(const key of KEYS){const e=rows(s,key)[0];queuePhysicsImpulse(e,{x:1800,y:0,z:600});e.hull=19;}
-  for(let i=0;i<12;i++)external(r,()=>physics.update(1/60,s));
-  for(const key of KEYS)assert(rows(s,key)[0].pos.x>initial.get(key), `${key} native displacement`);
+  const initial = new Map();
+  for (const key of KEYS) {
+    const e = rows(s,key)[0], record = physics._sg02.records.get(e.id);
+    assert.equal(record?.entity, e, `${key} admitted by the native owner`);
+    initial.set(key, record.body.translation().x + physics._sg02._frameOrigin.x);
+    assert.equal(queuePhysicsImpulse(e, {x:1800,y:0,z:600}), true);
+    e.hull = 19;
+  }
+  // Advance the whole owner pipeline. Repeating physics.update at one
+  // unchanged simulation tick bypasses the fixed-step command boundary.
+  for (let i=0; i<12; i++) r.step(1/60);
+  for (const key of KEYS) {
+    const e = rows(s,key)[0], body = physics._sg02.records.get(e.id).body;
+    const x = body.translation().x + physics._sg02._frameOrigin.x;
+    assert(x > initial.get(key), `${key} native displacement: ${initial.get(key)} -> ${x}, vx=${body.linvel().x}`);
+    near(e.pos.x, x, .002);
+  }
   const cargo=JSON.stringify(s.player.cargo.items),credits=s.player.credits;
   const envelope=r.getSystem('save').serialize('bolus-specimens');const saved=envelope.data.world.alienEcology.sectorFlags;
   for(const key of KEYS){assert.equal(saved[stateKey(key)].source,'native');assert.equal(saved[stateKey(key)].hull,19);}
@@ -119,11 +134,14 @@ test('ordinary production Save/Continue, actual sector retirement, death and New
   const lost=r.getSystem('save').serialize('bolus-specimen-loss');for(const key of [KEYS[0],'bolus_cyst'])assert.equal(lost.data.world.alienEcology.sectorFlags[stateKey(key)].status,'lost');
   assert.equal(await r.getSystem('save').loadEnvelope(lost,'bolus-specimen-loss'),true);s=r.state;for(const key of [KEYS[0],'bolus_cyst'])assert.equal(rows(s,key).length,0);
 
-  assert.equal((await runNewGameSimBoot({state:s,helpers:r.getHelpers(),bus:r.bus,registry:{get:name=>r.getSystem(name)},opts:{seed:71},awaitPhysicsPrep:true})).ok,true);
+  // New Game through the public host (independent run observation): a fresh
+  // seed-71 boot carries no specimen custody rows, and entering the Bolus
+  // sector re-authors all five specimens at full authored hull.
+  fresh=await createSimTestHost({seed:71});s=fresh.state;
   for(const key of KEYS)assert.equal(ensureAlienEcologyState(s).sectorFlags[stateKey(key)],undefined);
-  external(r,()=>r.getSystem('world').enterSector(SID,{continuous:false,noTeleport:true,placePlayer:false}));for(const key of KEYS){assert.equal(rows(s,key).length,1);assert.equal(rows(s,key)[0].hull,48);}
+  fresh.registry.get('world').enterSector(SID,{continuous:false,noTeleport:true,placePlayer:false});for(const key of KEYS){assert.equal(rows(s,key).length,1);assert.equal(rows(s,key)[0].hull,48);}
   console.log(JSON.stringify({fixture:'production native API, not browser/gate flight acceptance',specimens:5,nativeSave:'present',continued:5,retiredReturned:5,terminalLoss:2,newGame:5}));
- }finally{r?.dispose();}
+ }finally{r?.dispose();fresh?.dispose();}
 });
 
 test('terminal custody latches, bag replacement is idempotent, and inherited saves are not authority', () => {

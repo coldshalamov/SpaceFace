@@ -1,38 +1,37 @@
 // Scratch repro: quit-while-docked -> New Game leaves session dock fields stale.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { createGameState } from '../src/core/gameState.js';
-import { createTimeEffects } from '../src/core/timeEffects.js';
 import { createBus } from '../src/core/eventBus.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
 import { createProductionCapitalBossEncounters } from '../src/systems/capitalBossRuntime.js';
+import { createSimTestHost } from '../src/testing/simTestHost.js';
 
-function loadResetRunState() {
-  const source = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-  const start = source.indexOf('function resetRunState');
-  assert.ok(start >= 0, 'resetRunState exists in main.js');
-  const nextFn = source.indexOf('\nfunction ', start + 1);
-  const body = source.slice(start, nextFn === -1 ? undefined : nextFn);
-  // eslint-disable-next-line no-new-func
-  return new Function('createGameState', 'createTimeEffects', `${body}\nreturn resetRunState;`)(
-    createGameState, createTimeEffects,
-  );
+// Boot a fresh New Game on the live host through the public launch route.
+async function bootNewGame(host, seed) {
+  const id = 'repro-dock-new-game';
+  const reply = await host.send(0,
+    { kind: 'mode', mode: 'loading' },
+    { kind: 'rpc', id, op: 'newGameBoot', args: { opts: { seed } } });
+  const ack = reply.rpcAcks?.find((row) => row.id === id);
+  assert.equal(ack?.result?.ok, true, `new game boot refused: ${JSON.stringify(ack)?.slice(0, 300)}`);
 }
 
-test('repro: resetRunState leaves dock session fields stale', () => {
-  const resetRunState = loadResetRunState();
-  const state = createGameState(1234);
-  // Quit-to-menu while docked at a station: ui.docked + dockedStationId + dockInRange live.
-  state.ui.docked = true;
-  state.ui.dockedStationId = 'station_helios';
-  state.ui.dockInRange = true;
-  resetRunState(state, { seed: 77 });
-  console.log('after reset: docked=%j dockedStationId=%j dockInRange=%j',
-    state.ui.docked, state.ui.dockedStationId, state.ui.dockInRange);
-  assert.equal(state.ui.docked, false);
-  assert.equal(state.ui.dockedStationId, null, 'dockedStationId must not leak into the new run');
-  assert.equal(state.ui.dockInRange, false, 'dockInRange must not leak into the new run');
+test('repro: a fresh New Game leaves dock session fields stale', async () => {
+  const host = await createSimTestHost({ seed: 1234 });
+  try {
+    const state = host.state;
+    // Quit-to-menu while docked at a station: ui.docked + dockedStationId + dockInRange live.
+    state.ui.docked = true;
+    state.ui.dockedStationId = 'station_helios';
+    state.ui.dockInRange = true;
+    await bootNewGame(host, 77);
+    console.log('after new game: docked=%j dockedStationId=%j dockInRange=%j',
+      state.ui.docked, state.ui.dockedStationId, state.ui.dockInRange);
+    assert.equal(state.ui.docked, false);
+    assert.equal(state.ui.dockedStationId, null, 'dockedStationId must not leak into the new run');
+    assert.equal(state.ui.dockInRange, false, 'dockInRange must not leak into the new run');
+  } finally { host.dispose(); }
 });
 
 const DT = 1 / 60;

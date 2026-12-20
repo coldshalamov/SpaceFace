@@ -56,7 +56,7 @@ const schemaBootZoom = lifecycleState.camera.zoom;
 lifecycleCamera.setZoom(72);
 const explicitRuntimeZoom = lifecycleState.camera.zoom;
 
-// Mirrors the camera-relevant ordering in main.js resetRunState(): replace meta first, then assign
+// Mirrors the camera-relevant ordering of the New Game launch: replace meta first, then assign
 // the fresh GameState camera record while retaining Three.js runtime objects owned by the controller.
 function resetCameraLikeGameNew(seed) {
   const fresh = createGameState(seed);
@@ -76,7 +76,7 @@ function resetCameraLikeGameNew(seed) {
 resetCameraLikeGameNew(2);
 const freshRunSchemaZoom = lifecycleState.camera.zoom;
 // R0's game:started hook can apply a Sandbox candidate before the next follow. This explicit choice
-// must win even when it happens immediately after resetRunState replaces the run metadata.
+// must win even when it happens immediately after the launch replaces the run metadata.
 lifecycleCamera.setZoom(72);
 lifecycleCamera.snapToPlayer();
 lifecycleCamera.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 });

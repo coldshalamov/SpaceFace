@@ -1,9 +1,10 @@
 // Browser host for world stills. One page = one replay: boot the same headless run the behaviour lock boots
 // (same seed, same driver, same loop order), with the real renderer attached to the same state, and photograph the
 // frame at fixed ticks. No title, no menus, no loading screen: render.init + a presentation journal + frames.
-import { createAuthoritativeRuntime } from '/src/runtime/createAuthoritativeRuntime.js';
-import { runNewGameSimBoot } from '/src/core/newGameBoot.js';
-import { applySandboxSetup } from '/src/ui/sandbox/sandboxSetup.js';
+import { createSimCommandRing, pushLaneCommand } from '/src/sim/runtime/simCommandChannel.js';
+import { createSimHost } from '/src/runtime/laneSimulationService.js';
+import { newGameDoor } from '/src/core/newGameBoot.js';
+
 import { compilePhysicsModules } from '/src/runtime/simWorkerChannel.js';
 import { initializePhysicsModules } from '/src/core/initializePhysicsModules.js';
 import { loadModelTruthCensus } from '/src/data/modelTruth.js';
@@ -11,7 +12,7 @@ import { resolveBerthWorld, resolveCollisionProxyManifest, resolveCorridorAxisWo
 import { createPresentationJournal } from '/src/core/presentationJournal.js';
 import { entityIsJournaled } from '/src/world/presentationSources.js';
 import { snapshotSimState, canonicalStringify } from '/src/core/simSnapshot.js';
-import { swarmLaunchConfig, BotInputBridge } from '/src/testing/bots/harness.js';
+import { swarmLaunchConfig, BotInputBridge, takeDirectRuntime } from '/src/testing/bots/harness.js';
 import { createPilotBot, createBotWorldSnapshot } from '/src/testing/bots/pilotBot.js';
 import { createTimeEffects } from '/src/core/timeEffects.js';
 import * as THREE from 'three';
@@ -39,7 +40,7 @@ async function sha16(text) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
 }
-const registryFacade = (rt) => ({ get: (n) => rt.getSystem(n), ctx: { state: rt.state, bus: rt.bus, helpers: rt.getHelpers() } });
+
 
 let S = null; // the live replay
 
@@ -356,7 +357,25 @@ export const api = {
     const launch = arenaStart ? buildArenaStartScene(b.arenaId, b.seed, b.hullId || 'ship_hornet')
       : swarm ? swarmLaunchConfig({ seed: b.seed, hullId: b.hullId || 'ship_hornet', loadout: b.loadout || null, wave: b.wave || 1 })
       : place ? { sectorId: b.sectorId } : null;
-    const rt = createAuthoritativeRuntime({ profileId: 'production', seed: b.seed, nodeSafeOnly: true });
+    const launchOpts = { seed: b.seed };
+    if (swarm) { launchOpts.crucibleLaunch = true; launchOpts.crucibleSetup = launch; }
+    if (place) { launchOpts.sandboxSetup = launch; }
+    // Public launch route (the same lane boot the sim test host drives): the
+    // production lane boots in-process here, then the New Game launch options
+    // ride the boot RPC — the lane prepares a Crucible setup, and applies a
+    // sandbox retarget before the scene is prepared. The scenario contract
+    // ships on the init directive in this browser realm.
+    const lane = createSimHost();
+    const scenarioContract = await (await fetch('/src/data/scenarios/47a.scenario.json')).json();
+    const ready = await lane.init({ profile: 'production', seed: b.seed, door: newGameDoor(launchOpts), scenarioContract });
+    const runtime = lane.host.runtime;
+    const rt = {
+      state: lane.host.state, bus: lane.host.bus, runtime,
+      getSystem: (n) => runtime.getSystem(n),
+      getHelpers: () => runtime.getHelpers(),
+      step: (dt) => runtime.step(dt),
+      dispose: () => lane.shutdown(),
+    };
     // The renderer is attached after the replay reaches its tick (attach()). Attached earlier it takes part in the run:
     // the Foundry round-start hold waits on its asset stock, so the round phase would then depend on load timing.
     // The few presentation-only events the renderer needs from the run are captured here and replayed at attach.
@@ -381,24 +400,23 @@ export const api = {
       }
       return emit0.apply(this, arguments);
     };
-    const registry = registryFacade(rt);
-    const opts = { seed: b.seed };
-    if (swarm) { opts.crucibleLaunch = true; opts.crucibleSetup = launch; }
-    const boot = await runNewGameSimBoot({
-      state: rt.state, helpers: rt.getHelpers(), bus: rt.bus, registry, opts, awaitPhysicsPrep: true,
-      beforeScenePrepared: async () => {
-        if (place) {
-          // Retarget the New Game at the named sector through the same sandbox sector seam a launch uses.
-          applySandboxSetup({ state: rt.state, bus: rt.bus, helpers: rt.getHelpers(), registry }, launch);
-          return true;
-        }
-        if (!swarm) return false;
-        const applied = applySandboxSetup({ state: rt.state, bus: rt.bus, helpers: rt.getHelpers(), registry }, launch);
-        return applied && applied.ok === true;
-      },
-    });
-    if (!boot || boot.ok !== true) throw new Error(`boot failed ${JSON.stringify(boot)}`);
-    rt.state.mode = 'flight';
+    const ring = createSimCommandRing();
+    let ackJournalEnd = ready.initRebuild?.end ?? 0;
+    let directiveTick = 0;
+    const send = async (parts, ...commands) => {
+      for (const command of commands) pushLaneCommand(ring, command);
+      const reply = await lane.tick({ tick: ++directiveTick, steps: parts, ackJournalEnd, commands: ring.drain() });
+      if (Number.isSafeInteger(reply.journalEnd)) ackJournalEnd = reply.journalEnd;
+      return reply;
+    };
+    const bootId = 'world-stills-boot';
+    const bootReply = await send(0,
+      { kind: 'mode', mode: 'loading' },
+      { kind: 'rpc', id: bootId, op: 'newGameBoot', args: { opts: launchOpts } });
+    const ack = bootReply.rpcAcks?.find((row) => row.id === bootId);
+    if (!ack?.result?.ok) throw new Error(`boot failed ${JSON.stringify(ack)}`);
+    await send(0, { kind: 'mode', mode: 'flight' });
+    takeDirectRuntime(lane);
     rt.bus.emit('game:started', { headlessBot: true });
     // The simulation runs on a frozen clock: any wall-time budget in it (spawn pacing, slice budgets) never trips, so a loaded
     // machine cannot change what the replay builds. The lock's node run is fast enough that its budgets never trip either.

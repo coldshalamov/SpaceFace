@@ -17,6 +17,7 @@ test('headless production boot accepts lane keyboard, mouse, and world-cursor in
     assert.equal(Math.round(rt.state.input.aimWorld.x), 100);
     assert.equal(rt.state.mode, 'flight');
     assert.equal(rt.state.run.kind, 'survival');
+    assert.equal(rt.host.lane.hasPendingDurable(), false, 'direct steps do not accumulate undeliverable lane receipts');
     bridge.releaseAll();
   } finally {
     rt.dispose();

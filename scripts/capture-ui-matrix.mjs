@@ -91,8 +91,8 @@ export function worldSubmissionAdvanced(before, after) {
 /**
  * THE UNIVERSE SEED, pinned.
  *
- * `resetRunState` falls back to `Date.now() ^ Math.random()` when New Game is launched with the seed
- * field blank (src/main.js). Every boot therefore built a DIFFERENT galaxy, and every reference frame
+ * The New Game launch falls back to `Date.now() ^ Math.random()` when it is launched with the seed
+ * field blank. Every boot therefore built a DIFFERENT galaxy, and every reference frame
  * was a photograph of a universe no later run would ever see again — different market prices,
  * different contracts, different traffic, different missions. A diff against that is not a
  * regression test; it is a noise generator, and the only way to make it green is a floor wide enough
