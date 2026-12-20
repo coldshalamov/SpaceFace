@@ -76,34 +76,36 @@ public static class SpaceFaceGameJob
             if (job == IntPtr.Zero) throw LastError("create the Windows job");
             try
             {
-                var limits = new LimitInformation();
-                limits.Basic.Flags = KillOnJobClose | JobMemoryLimit;
-                limits.JobMemory = new UIntPtr(checked(jobCommitMiB * MiB));
-                Check(SetInformationJobObject(job, ExtendedLimitInformation, ref limits, Marshal.SizeOf(limits)),
-                    "set Windows job limits");
-                Console.Error.WriteLine("[game-lock] Windows job commit limit " + jobCommitMiB + " MiB");
-
-                // A stale claimant uses this marker to check the same kernel job after a guardian crash.
-                File.WriteAllText(jobPath, "");
-                try
+                // Separate agent terminals may already belong to different parent
+                // jobs. Windows cannot nest one shared child under both. Reserve
+                // the combined allowance at launch, then enforce each share in
+                // its own kill-on-close job. Only admission takes the mutex.
+                using (var gate = new Mutex(false, @"Local\SpaceFaceWorkAdmission"))
                 {
-                    // A shared outer job bounds combined memory while each child
-                    // job keeps its own teardown and individual ceiling.
-                    IntPtr budget = CreateJobObjectW(IntPtr.Zero, @"Local\SpaceFaceWorkBudget");
-                    if (budget == IntPtr.Zero) throw LastError("open the shared memory budget");
+                    try { gate.WaitOne(); }
+                    catch (AbandonedMutexException) { /* We own the abandoned mutex. */ }
                     try
                     {
-                        var aggregate = new LimitInformation();
-                        aggregate.Basic.Flags = JobMemoryLimit;
                         ulong hostMiB = ToMiB(memory.PhysicalTotal, memory.PageSize);
-                        aggregate.JobMemory = new UIntPtr(Math.Max(1024UL, hostMiB / 3) * MiB);
-                        Check(SetInformationJobObject(budget, ExtendedLimitInformation, ref aggregate,
-                            Marshal.SizeOf(aggregate)), "set the shared memory budget");
-                        IntPtr command = StartInJob(budget, job, commandLine);
-                        try { return WaitForCommand(owner, command, job, stopPath, volumes); }
-                        finally { CloseHandle(command); }
+                        ulong remaining = RemainingBudget(jobPath, Math.Max(1024UL, hostMiB / 3));
+                        if (remaining < Math.Min(1024UL, requested))
+                            return ReportHostPressure("only " + remaining + " MiB left in the shared job budget");
+                        jobCommitMiB = Math.Min(jobCommitMiB, remaining);
+                        var limits = new LimitInformation();
+                        limits.Basic.Flags = KillOnJobClose | JobMemoryLimit;
+                        limits.JobMemory = new UIntPtr(checked(jobCommitMiB * MiB));
+                        Check(SetInformationJobObject(job, ExtendedLimitInformation, ref limits, Marshal.SizeOf(limits)),
+                            "set Windows job limits");
+                        File.WriteAllText(jobPath, "");
                     }
-                    finally { CloseHandle(budget); }
+                    finally { gate.ReleaseMutex(); }
+                }
+                try
+                {
+                    Console.Error.WriteLine("[game-lock] Windows job commit limit " + jobCommitMiB + " MiB");
+                    IntPtr command = StartInJob(job, commandLine);
+                    try { return WaitForCommand(owner, command, job, stopPath, volumes); }
+                    finally { CloseHandle(command); }
                 }
                 finally
                 {
@@ -152,14 +154,42 @@ public static class SpaceFaceGameJob
         return "Local\\SpaceFaceGameJob-" + nonce;
     }
 
-    private static IntPtr StartInJob(IntPtr budget, IntPtr job, string commandLine)
+    private static ulong RemainingBudget(string jobPath, ulong remaining)
+    {
+        const string prefix = "game-job-";
+        foreach (string marker in Directory.EnumerateFiles(Path.GetDirectoryName(jobPath), prefix + "*"))
+        {
+            string id = Path.GetFileName(marker).Substring(prefix.Length);
+            Guid parsed;
+            if (!Guid.TryParseExact(id, "D", out parsed)) continue;
+            IntPtr other = OpenJobObjectW(JobObjectQuery, false, JobName(id));
+            if (other == IntPtr.Zero)
+            {
+                if (Marshal.GetLastWin32Error() == FileNotFound) continue; // stale marker
+                throw LastError("open a concurrent job");
+            }
+            try
+            {
+                LimitInformation limits;
+                Check(QueryJobLimits(other, ExtendedLimitInformation, out limits,
+                    Marshal.SizeOf(typeof(LimitInformation)), IntPtr.Zero), "read a concurrent job limit");
+                ulong reserved = limits.JobMemory.ToUInt64() / MiB;
+                if (reserved >= remaining) return 0;
+                remaining -= reserved;
+            }
+            finally { CloseHandle(other); }
+        }
+        return remaining;
+    }
+
+    private static IntPtr StartInJob(IntPtr job, string commandLine)
     {
         IntPtr size = IntPtr.Zero;
         InitializeProcThreadAttributeList(IntPtr.Zero, 2, 0, ref size);
         if (size == IntPtr.Zero) throw LastError("size the process attributes");
 
         IntPtr attributes = Marshal.AllocHGlobal(size);
-        IntPtr jobList = Marshal.AllocHGlobal(2 * IntPtr.Size);
+        IntPtr jobList = Marshal.AllocHGlobal(IntPtr.Size);
         var streams = new IntPtr[3];
         IntPtr handleList = Marshal.AllocHGlobal(streams.Length * IntPtr.Size);
         try
@@ -167,9 +197,8 @@ public static class SpaceFaceGameJob
             Check(InitializeProcThreadAttributeList(attributes, 2, 0, ref size), "initialize process attributes");
             try
             {
-                Marshal.WriteIntPtr(jobList, budget);
-                Marshal.WriteIntPtr(jobList, IntPtr.Size, job);
-                Check(UpdateProcThreadAttribute(attributes, 0, JobListAttribute, jobList, new IntPtr(2 * IntPtr.Size),
+                Marshal.WriteIntPtr(jobList, job);
+                Check(UpdateProcThreadAttribute(attributes, 0, JobListAttribute, jobList, new IntPtr(IntPtr.Size),
                     IntPtr.Zero, IntPtr.Zero), "attach the job at process creation");
                 streams[0] = InheritableStream(-10, 0x80000000); // stdin, GENERIC_READ
                 streams[1] = InheritableStream(-11, 0x40000000); // stdout, GENERIC_WRITE
