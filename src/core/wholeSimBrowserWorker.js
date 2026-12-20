@@ -369,8 +369,10 @@ function postRequiredCombatOutcomes(retryCredit = false) {
     clearTimeout(outcomeCreditRetry);
     outcomeCreditRetry = null;
   }
-  if (!retryCredit && postedOutcomeSequence > acknowledged) return;
-  const batch = requiredOutcomes.pending();
+  // Presentation ACKs depend on seeing a picture. Once the table laps the
+  // last posted batch, every picture can require newer records, so withholding
+  // them until that ACK would stall the view until the credit retry timer.
+  const batch = requiredOutcomes.pending(retryCredit ? acknowledged : postedOutcomeSequence);
   if (!batch) return;
   try {
     (posePort || self).postMessage({ kind: 'requiredCombatOutcomes', admissionGeneration: combatDrawAdmission, ...batch });

@@ -2356,9 +2356,9 @@ function buildLane({
     // Transport distributions are computed on demand by getDiagnostics().
     const applyStarted = frameBoundary ? nowMs() : 0;
     try {
+      lean.drain(budgetMs ?? leanBudgetMs());
       const slot = lean.readTable();
       if (slot) noteLeanTableClock(slot);
-      lean.drain(budgetMs ?? leanBudgetMs());
       if (!eventConsumer.header && ((eventConsumer.nextSeq - reportedReadSeq) >>> 0) >= EVENT_READ_INTERVAL) {
         reportedReadSeq = eventConsumer.nextSeq;
         channel.post({ kind: 'eventJournalRead', nextSeq: reportedReadSeq });

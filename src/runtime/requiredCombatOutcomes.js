@@ -434,8 +434,11 @@ export function createRequiredCombatOutcomeProducer({ capacity = 256 } = {}) {
     return count;
   }
 
-  function pending() {
-    return retained.length > retainedHead ? { epoch, records: retained.slice(retainedHead) } : null;
+  function pending(after = acknowledged) {
+    // Sealed records have consecutive sequence numbers. A fresh send needs
+    // only the unposted suffix; a credit retry includes the full live range.
+    const start = retainedHead + Math.max(0, after - acknowledged);
+    return retained.length > start ? { epoch, records: retained.slice(start) } : null;
   }
 
   function ack(credit) {

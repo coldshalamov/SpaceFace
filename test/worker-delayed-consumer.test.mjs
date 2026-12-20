@@ -55,6 +55,34 @@ test('closing the title after prepare needs no simulation or storage relay', asy
   assert.deepEqual(Object.keys(posts.at(-1)).sort(), ['kind', 'seq']);
 });
 
+test('new outcomes cross a lapped picture history before the first presentation ACK', () => {
+  const batches = [];
+  const context = vm.createContext({
+    ...workerImports, performance,
+    self: { postMessage(message) {
+      if (message.kind === 'requiredCombatOutcomes') batches.push(message.records.map(r => r.sequence));
+    } },
+    setTimeout: () => 1, clearTimeout() {},
+  });
+  vm.runInContext(adapterSource, context);
+  const { producer, post, ack } = vm.runInContext(
+    '({ producer: requiredOutcomes, post: postRequiredCombatOutcomes, ack: releaseRequiredCombatOutcomes })', context);
+  producer.reset(1);
+  for (let tick = 1; tick <= 10; tick++) {
+    assert.ok(producer.capture({ kind: 'entity:killed', tick, payload: { id: tick } }));
+    assert.equal(producer.seal({ epoch: 1, coverageTick: tick, gameplayCommit: tick }), 1);
+    post();
+  }
+  assert.deepEqual(batches, Array.from({ length: 10 }, (_, i) => [i + 1]),
+    'every new suffix reaches the receiver without replaying earlier cues');
+  ack({ epoch: 1, sequence: 7 });
+  assert.equal(batches.length, 10, 'partial credit cannot re-send an already posted suffix');
+  post(true);
+  assert.deepEqual(batches.at(-1), [8, 9, 10], 'a retry still carries every unacknowledged cue');
+  ack({ epoch: 1, sequence: 10 });
+  assert.equal(producer.pending(), null);
+});
+
 function packAt(start, tick, records) {
   const scalars = new Float64Array(records.length * 18);
   const kinds = new Uint8Array(records.length);

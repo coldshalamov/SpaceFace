@@ -1388,6 +1388,17 @@ export function createRenderTableReader(descriptor, options = {}) {
     }),
     /** Newest completed publish (cheap liveness probe; no copy). */
     peekPublish: () => Atomics.load(header, H_NEWEST),
+    // Backpressure needs the producer's tick even while every drawable slot
+    // waits on the consumer. Never expose its rows or consume read()'s cursor.
+    peekSealedTick() {
+      const publish = Atomics.load(header, H_NEWEST);
+      const index = publish % slotCount;
+      if (transferred) return cache[index].publish === publish ? cache[index].tick : null;
+      const base = index * stride;
+      if (slots[base + S_PUBLISH] !== publish) return null;
+      const tick = slots[base + S_TICK];
+      return untorn(Atomics.load(header, H_SEQ), publish) ? tick : null;
+    },
     rowsOverflowed: () => Atomics.load(header, H_OVERFLOWED),
     getStats: () => ({ ...stats }),
   };

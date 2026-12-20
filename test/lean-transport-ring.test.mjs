@@ -1077,7 +1077,7 @@ function life27Journal() {
   };
 }
 
-function life27Rig(capacity = 1024, initialSeq = 0) {
+function life27Rig(capacity = 1024, initialSeq = 0, tableReader = null) {
   const buffer = createSimEventRingBuffer({ capacity, shared: true, initialSeq });
   const producer = new SimEventRingProducer(buffer);
   const consumer = new SimEventRingConsumer(buffer);
@@ -1099,7 +1099,7 @@ function life27Rig(capacity = 1024, initialSeq = 0) {
     pushCompletedTick(rec) { stream.push(['completed', rec.tick]); },
   };
   const transport = createLeanTransport({
-    consumer, tableReader: null, journal: life27Journal(), entities: new Map(), lane, now: () => 0,
+    consumer, tableReader, journal: life27Journal(), entities: new Map(), lane, now: () => 0,
   });
   return { buffer, producer, consumer, publisher, stream, transport };
 }
@@ -1234,7 +1234,7 @@ test('LIFE-27: one stable picture survives delayed delivery, an empty turn and a
     const descriptor = createRenderTable({ capacity: 8, transfer });
     const writer = createRenderTableWriter(descriptor);
     const reader = createRenderTableReader(transfer ? null : descriptor, { transfer });
-    const rig = life27Rig(1024, 0xffffffff);
+    const rig = life27Rig(1024, 0xffffffff, reader);
     assert.equal(rig.transport.prefixReady(0, 0), false, 'wrapped zero is still ahead');
     const state = { entities: new Map(), playerId: 0 };
     reader.setPrefixReady(rig.transport.prefixReady);
@@ -1273,5 +1273,16 @@ test('LIFE-27: one stable picture survives delayed delivery, an empty turn and a
     seal();
     assert.equal(reader.read(3).snapshot.tick, 3, 'no phantom next event required');
     assert.equal(rig.transport.prefixReady(0, (rig.producer.seq + 1) >>> 0), false);
+    const nominal = rig.transport.frameBudgetMs();
+    writer.beginTurn();
+    writer.writeTick(state, 20, 20 / 60, 0);
+    const next = rig.publisher.publish(life27Reply(20, 43, 2, []), false);
+    seal();
+    rig.transport.receiveDurable(next);
+    assert.equal(rig.transport.readTable().tick, 3, 'blocked rows cannot reach the facade');
+    assert.equal(rig.transport.lagTicks(), 18, 'budget sees sealed tick 20 vs last processed record 2');
+    assert.ok(rig.transport.frameBudgetMs() > nominal);
+    drainAllTransport(rig.transport);
+    assert.equal(rig.transport.readTable().tick, 20);
   }
 });

@@ -769,10 +769,13 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
      * next), else at the last record read.
      */
     lagTicks() {
-      if (!tableSlot || !this.hasPendingWork()) return 0;
+      if (!this.hasPendingWork()) return 0;
+      // An accepted pose is necessarily behind a backed-up stream. Measuring
+      // against it would keep the drain on its minimum budget forever.
+      const produced = tableReader?.peekSealedTick?.() ?? tableSlot?.tick;
       const next = turn.eventIndex < turn.events.length ? turn.eventTicks[turn.eventIndex] : undefined;
       const at = Number.isFinite(next) && next < lastRecordTick ? next : lastRecordTick;
-      const behind = tableSlot.tick - at;
+      const behind = produced - at;
       return Number.isFinite(behind) && behind > 0 ? behind : 0;
     },
 
@@ -842,9 +845,8 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
 
     /** True when records, a held record, buffered events or spills are waiting. */
     hasPendingWork() {
-      if (held || turn.events.length) return true;
-      if (awaitingDurablePost()) return true; // the durable prefix waits on its post record
-      if (turn.open && turn.rebuild !== null) return true; // a held rebuild turn closes on a later drain
+      // A budget stop after the last ring record can still owe the turn close.
+      if (held || turn.open || turn.events.length) return true;
       if (consumer.spills && consumer.spills.length) return true;
       return consumerWaiting();
     },
