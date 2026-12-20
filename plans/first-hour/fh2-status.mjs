@@ -653,6 +653,16 @@ async function main() {
 
   const outstanding = jobs.filter((j) => !j.absorbedInto && !landed(j));
 
+  // Include authored follow-through alongside foundation work without treating
+  // a design reference as a dispatchable job or re-opening its replacement.
+  if (argv.has('--boards')) {
+    for (const j of outstanding) {
+      if (j.supersededBy) continue;
+      console.log([j.board || 'unassigned', j.domain ? 'foundation' : 'reference', j.id, j.title].join('\t'));
+    }
+    return;
+  }
+
   // STRUCT-7: --packet=<id> writes packets/<id>.md generated from the open row. The packet id
   // is taken as given (run.mjs is launched with the same id); an existing file with different
   // content is left untouched, since it may be another agent's active packet.

@@ -2276,6 +2276,7 @@
   },
   {
     "id": "fh2-feel-swarm-curve-20",
+    "board": "design",
     "title": "Mirrorjaw fires your volley back, ranks and all",
     "area": "feel-swarm-curve",
     "side": "feel",
@@ -2302,6 +2303,7 @@
   },
   {
     "id": "fh2-feel-swarm-curve-23",
+    "board": "design",
     "title": "Tidal Engine: the room drags you toward its core, and you can drag it back",
     "area": "feel-swarm-curve",
     "side": "feel",
@@ -2326,6 +2328,7 @@
   },
   {
     "id": "fh2-feel-swarm-curve-23b",
+    "board": "design",
     "title": "Manifold Warden: it collects the heat you owe, and you can bill it back",
     "area": "feel-swarm-curve",
     "side": "feel",
@@ -6709,6 +6712,7 @@
   },
   {
     "id": "fh2-engine-render-draw-guards-delete",
+    "board": "engine",
     "supersededBy": "LOAD-23",
     "title": "Submit only complete actor packages without per-draw interception",
     "area": "engine-render",
@@ -6751,6 +6755,7 @@
   },
   {
     "id": "fh2-engine-render-facade-copy-delete",
+    "board": "engine",
     "supersededBy": "DRAW-27",
     "title": "Bodies are copied once, not five times",
     "area": "engine-render",
@@ -6806,6 +6811,7 @@
   },
   {
     "id": "fh2-engine-render-fence-delete",
+    "board": "engine",
     "title": "One moment per frame: the snapshot fence is deleted",
     "area": "engine-render",
     "side": "backend",
@@ -7635,6 +7641,7 @@
   },
   {
     "id": "fh2-engine-render-residency-fold",
+    "board": "engine",
     "supersededBy": "LOAD-35",
     "title": "One residency owner decides what can be drawn",
     "area": "engine-render",
@@ -7830,6 +7837,7 @@
   },
   {
     "id": "fh2-engine-render-worker-single-publish",
+    "board": "engine",
     "supersededBy": "DRAW-27",
     "title": "The worker publishes each step once",
     "area": "engine-render",
@@ -10143,6 +10151,7 @@
   },
   {
     "id": "fh2-converge-legacy-touch-delete",
+    "board": "ui",
     "builtButOff": [{"number":21,"title":"One touch deck","commits":["0a02b015c7e","4f8c9882b79"]}],
     "title": "Phones get the one deck; the old dual-stick module is deleted",
     "area": "converge",
@@ -10193,6 +10202,7 @@
   },
   {
     "id": "fh2-converge-off-switch-baseline-closeout",
+    "board": "engine",
     "builtButOff": [{"number":10,"title":"Retired persistent submit lanes","commits":["0658b56e948"]}],
     "title": "The built-but-off backlog only shrinks, and every row has a verdict",
     "area": "converge",
@@ -10340,6 +10350,7 @@
   },
   {
     "id": "fh2-converge-replay-rerecord-closeout",
+    "board": "engine",
     "title": "The shared replays are re-recorded once, after the wave",
     "area": "converge",
     "side": "backend",
@@ -13899,6 +13910,7 @@
   },
   {
     "id": "fh2-u-site-machine-hulls",
+    "board": "design",
     "title": "Your site machines can be shot: machines get hulls",
     "lane": "sim",
     "kind": "build",
@@ -14170,6 +14182,7 @@
   },
   {
     "id": "fh2-u-pit-nights",
+    "board": "design",
     "title": "Pit nights: enter a lent-gear Swarm run from the Reach with your Adventure hull",
     "lane": "sim",
     "kind": "build",
@@ -14220,6 +14233,7 @@
   },
   {
     "id": "fh2-u-quiet-sabotage",
+    "board": "design",
     "title": "An undetected sabotage run: slip in quiet and finish a reactor job unseen",
     "lane": "sim",
     "kind": "build",
@@ -14501,6 +14515,7 @@
   },
   {
     "id": "fh2-u-faction-strike-chains",
+    "board": "design",
     "title": "Push a faction war with strike chains at tense moments",
     "lane": "sim",
     "kind": "build",
@@ -14996,6 +15011,7 @@
   },
   {
     "id": "fh2-d-practice-yard-retire-dione",
+    "board": "design",
     "title": "The Dione target-practice offer is retired and points to the yard beside Helios",
     "lane": "sim",
     "kind": "delete",
@@ -17242,6 +17258,7 @@
   },
   {
     "id": "fh2-backhalf-sixteen",
+    "board": "design",
     "title": "Rush Hour lets the pilot set the crossing",
     "area": "backhalf",
     "side": "feel",
@@ -17266,6 +17283,7 @@
   },
   {
     "id": "fh2-backhalf-seventeen",
+    "board": "design",
     "title": "No Small Change has a blind side",
     "area": "backhalf",
     "side": "feel",
@@ -17290,6 +17308,7 @@
   },
   {
     "id": "fh2-backhalf-eighteen",
+    "board": "design",
     "title": "Highway Robbery turns the thief into a piñata",
     "area": "backhalf",
     "side": "feel",
@@ -17314,6 +17333,7 @@
   },
   {
     "id": "fh2-backhalf-nineteen",
+    "board": "design",
     "title": "The Law obeys a stop sign even when you move it",
     "area": "backhalf",
     "side": "feel",
@@ -17338,6 +17358,7 @@
   },
   {
     "id": "fh2-backhalf-twenty-one",
+    "board": "design",
     "title": "The Wall folds at the hinge",
     "area": "backhalf",
     "side": "feel",
@@ -17362,6 +17383,7 @@
   },
   {
     "id": "fh2-backhalf-twenty-two",
+    "board": "design",
     "title": "Chain Gang becomes a working bolas",
     "area": "backhalf",
     "side": "feel",
@@ -17386,6 +17408,7 @@
   },
   {
     "id": "fh2-backhalf-twenty-three",
+    "board": "design",
     "title": "The Choir has a soloist you can steal",
     "area": "backhalf",
     "side": "feel",
@@ -17409,6 +17432,7 @@
   },
   {
     "id": "fh2-backhalf-twenty-four",
+    "board": "design",
     "title": "Everything Must Go is a shopping spree under fire",
     "area": "backhalf",
     "side": "feel",
@@ -17434,6 +17458,7 @@
   },
   {
     "id": "fh2-backhalf-twenty-six",
+    "board": "design",
     "title": "Cross the two Warden beams",
     "area": "backhalf",
     "side": "feel",
@@ -17458,6 +17483,7 @@
   },
   {
     "id": "fh2-backhalf-twenty-seven",
+    "board": "design",
     "title": "Tailgate makes the wake a shortcut",
     "area": "backhalf",
     "side": "feel",
@@ -17481,6 +17507,7 @@
   },
   {
     "id": "fh2-backhalf-twenty-eight",
+    "board": "design",
     "title": "Black Friday pays off every line gun",
     "area": "backhalf",
     "side": "feel",
@@ -17504,6 +17531,7 @@
   },
   {
     "id": "fh2-backhalf-twenty-nine",
+    "board": "design",
     "title": "Quiet lasts exactly as long as your nerve",
     "area": "backhalf",
     "side": "feel",
@@ -17575,6 +17603,7 @@
   },
   {
     "id": "fh2-main-event-mirror",
+    "board": "design",
     "title": "Make Mirrorjaw sign its own death warrant",
     "area": "main-event",
     "side": "feel",
@@ -17600,6 +17629,7 @@
   },
   {
     "id": "fh2-main-event-yard",
+    "board": "design",
     "title": "Get the Yardmaster under its own crane",
     "area": "main-event",
     "side": "feel",
@@ -17622,6 +17652,7 @@
   },
   {
     "id": "fh2-main-event-anvil",
+    "board": "design",
     "title": "The Anvil is the best anchor in the game",
     "area": "main-event",
     "side": "feel",
@@ -17690,6 +17721,7 @@
   },
   {
     "id": "fh2-main-event-curtain",
+    "board": "design",
     "title": "Leave the last wreck on stage",
     "area": "main-event",
     "side": "feel",
@@ -17714,6 +17746,7 @@
   },
   {
     "id": "fh2-orbit-shelf",
+    "board": "design",
     "title": "Give the outer saddle a rack of breakable pairs",
     "area": "orbit",
     "side": "feel",
@@ -17736,6 +17769,7 @@
   },
   {
     "id": "fh2-orbit-sling",
+    "board": "design",
     "title": "Catch the delivery on the return pass",
     "area": "orbit",
     "side": "feel",
@@ -17758,6 +17792,7 @@
   },
   {
     "id": "fh2-orbit-eclipse",
+    "board": "design",
     "title": "The dark pass is written in dust",
     "area": "orbit",
     "side": "feel",
@@ -17780,6 +17815,7 @@
   },
   {
     "id": "fh2-orbit-freight",
+    "board": "design",
     "title": "Rush Hour shares a periapsis",
     "area": "orbit",
     "side": "feel",
@@ -17803,6 +17839,7 @@
   },
   {
     "id": "fh2-orbit-tow",
+    "board": "design",
     "title": "Take the Tidal Engine for a ride",
     "area": "orbit",
     "side": "feel",
@@ -17827,6 +17864,7 @@
   },
   {
     "id": "fh2-orbit-crown",
+    "board": "design",
     "title": "The last orbit brings your miss back",
     "area": "orbit",
     "side": "feel",
@@ -17851,6 +17889,7 @@
   },
   {
     "id": "fh2-cold-rack",
+    "board": "design",
     "title": "Make the wreck a warm place to reload",
     "area": "cold",
     "side": "feel",
@@ -17917,6 +17956,7 @@
   },
   {
     "id": "fh2-cold-rush",
+    "board": "design",
     "title": "Cut a lane through the front with freight",
     "area": "cold",
     "side": "feel",
@@ -17940,6 +17980,7 @@
   },
   {
     "id": "fh2-cold-warden",
+    "board": "design",
     "title": "Give the Warden a debt collector",
     "area": "cold",
     "side": "feel",
@@ -17964,6 +18005,7 @@
   },
   {
     "id": "fh2-cold-crown",
+    "board": "design",
     "title": "Shatter the last crown across the temperature line",
     "area": "cold",
     "side": "feel",
@@ -20453,6 +20495,7 @@
   },
   {
     "id": "fh2-homestead-salvaged-module-fits-site-machine",
+    "board": "design",
     "title": "A cut engine module can become a working site machine",
     "area": "homestead",
     "side": "feel",
@@ -20479,6 +20522,7 @@
   },
   {
     "id": "fh2-homestead-rover-fill-hard-blocks-sealed-return",
+    "board": "design",
     "title": "Packed fill cannot trap your rover inside the rock",
     "area": "homestead",
     "side": "feel",
@@ -20505,6 +20549,7 @@
   },
   {
     "id": "fh2-homestead-cable-lane-starves-before-first-machine",
+    "board": "design",
     "title": "Long cable runs show which machine will starve first",
     "area": "homestead",
     "side": "feel",
@@ -20531,6 +20576,7 @@
   },
   {
     "id": "fh2-homestead-site-export-shuttle-needs-escort-window",
+    "board": "design",
     "title": "Give a loaded export shuttle a fighting chance",
     "area": "homestead",
     "side": "feel",
@@ -20557,6 +20603,7 @@
   },
   {
     "id": "fh2-homestead-extracted-part-becomes-yard-lot",
+    "board": "design",
     "title": "A pulled ship part arrives at the yard with its lien history",
     "area": "homestead",
     "side": "feel",
@@ -20583,6 +20630,7 @@
   },
   {
     "id": "fh2-homestead-shutdown-machine-cools-before-restart",
+    "board": "design",
     "title": "Overheated machines must cool beside new rock before restarting",
     "area": "homestead",
     "side": "feel",
@@ -20609,6 +20657,7 @@
   },
   {
     "id": "fh2-homestead-blueprint-seat-choice-locks-ore-contact",
+    "board": "design",
     "title": "Deep blueprint seats lock in the ore they touch",
     "area": "homestead",
     "side": "feel",
@@ -20635,6 +20684,7 @@
   },
   {
     "id": "fh2-homestead-damaged-lot-choice-pays-repair-or-scrap",
+    "board": "design",
     "title": "Damaged cargo pays scrap until you fit its missing part",
     "area": "homestead",
     "side": "feel",
@@ -20661,6 +20711,7 @@
   },
   {
     "id": "fh2-homestead-raiders-pick-your-richest-loaded-shuttle",
+    "board": "design",
     "title": "Raiders pursue the richest exposed load",
     "area": "homestead",
     "side": "feel",
@@ -20687,6 +20738,7 @@
   },
   {
     "id": "fh2-homestead-rig-build-choice-before-first-cargo",
+    "board": "design",
     "title": "Pick a heavy slow rig or a fast fragile rig for work",
     "area": "homestead",
     "side": "feel",
@@ -20712,6 +20764,7 @@
   },
   {
     "id": "fh2-homestead-sacrificial-cut-damages-nearest-module",
+    "board": "design",
     "title": "Cut a buried module free and damage what sits beside it",
     "area": "homestead",
     "side": "feel",
@@ -20737,6 +20790,7 @@
   },
   {
     "id": "fh2-homestead-loud-site-draws-raiders-to-rock",
+    "board": "design",
     "title": "Noisy running sites attract raiders at export time",
     "area": "homestead",
     "side": "feel",
@@ -20762,6 +20816,7 @@
   },
   {
     "id": "fh2-homestead-exhausted-vein-rest-or-strip",
+    "board": "design",
     "title": "Spent veins can be rested or stripped one last time",
     "area": "homestead",
     "side": "feel",
@@ -20788,6 +20843,7 @@
   },
   {
     "id": "fh2-homestead-lawful-or-fence-yard-price-choice",
+    "board": "design",
     "title": "Compare clean title money against fast fence money at dock",
     "area": "homestead",
     "side": "feel",
@@ -20814,6 +20870,7 @@
   },
   {
     "id": "fh2-homestead-overboring-fracture-drops-machine",
+    "board": "design",
     "title": "Bore under a machine too far and it drops into rubble",
     "area": "homestead",
     "side": "feel",
@@ -20840,6 +20897,7 @@
   },
   {
     "id": "fh2-homestead-hot-cargo-spoils-during-raid-escort",
+    "board": "design",
     "title": "Heat sensitive cargo loses value while you fight overheated",
     "area": "homestead",
     "side": "feel",
@@ -20866,6 +20924,7 @@
   },
   {
     "id": "fh2-homestead-broken-machine-needs-physical-part",
+    "board": "design",
     "title": "Broken site machines wait for the exact part you carry in",
     "area": "homestead",
     "side": "feel",
@@ -20894,6 +20953,7 @@
   },
   {
     "id": "fh2-homestead-spare-hull-assign-tender-or-tug",
+    "board": "design",
     "title": "Assign a spare ship to haul exports or pull yard parts",
     "area": "homestead",
     "side": "feel",
@@ -20920,6 +20980,7 @@
   },
   {
     "id": "fh2-homestead-live-cable-reroute-pauses-downstream",
+    "board": "design",
     "title": "Rerouting live cable blacks out machines downstream for seconds",
     "area": "homestead",
     "side": "feel",
@@ -23918,6 +23979,7 @@
   },
   {
     "id": "fh2-doors-price",
+    "board": "design",
     "title": "Show what each faction wants you to move",
     "area": "doors",
     "side": "feel",
@@ -23941,6 +24003,7 @@
   },
   {
     "id": "fh2-doors-spine",
+    "board": "design",
     "title": "Steal the middle of a moving train",
     "area": "doors",
     "side": "feel",
@@ -23963,6 +24026,7 @@
   },
   {
     "id": "fh2-doors-weir",
+    "board": "design",
     "title": "Catch a lie at the customs scale",
     "area": "doors",
     "side": "feel",
@@ -23985,6 +24049,7 @@
   },
   {
     "id": "fh2-doors-frame",
+    "board": "design",
     "title": "Build a refuge out of confiscated steel",
     "area": "doors",
     "side": "feel",
@@ -24008,6 +24073,7 @@
   },
   {
     "id": "fh2-doors-signature",
+    "board": "ui",
     "title": "The same hand signed all three orders",
     "area": "doors",
     "side": "feel",
@@ -24032,6 +24098,7 @@
   },
   {
     "id": "fh2-doors-proof",
+    "board": "design",
     "title": "Proving Ground asks for mastery, not another commute",
     "area": "doors",
     "side": "feel",
@@ -24054,6 +24121,7 @@
   },
   {
     "id": "fh2-doors-splice",
+    "board": "design",
     "title": "Claim a permanent bend at the end of the job",
     "area": "doors",
     "side": "feel",
@@ -24080,6 +24148,7 @@
   },
   {
     "id": "fh2-deep-seed",
+    "board": "design",
     "title": "Pick where your Empire Seed can actually work",
     "area": "deep",
     "side": "feel",
@@ -24106,6 +24175,7 @@
   },
   {
     "id": "fh2-deep-return",
+    "board": "design",
     "title": "Bring one old favour into the last fight",
     "area": "deep",
     "side": "feel",
@@ -24132,6 +24202,7 @@
   },
   {
     "id": "fh2-deep-wake",
+    "board": "design",
     "title": "The filament points into the last gravity shear",
     "area": "deep",
     "side": "feel",
@@ -24158,6 +24229,7 @@
   },
   {
     "id": "fh2-deep-blockade",
+    "board": "design",
     "title": "Park a dead frigate or swing it through the patrol",
     "area": "deep",
     "side": "feel",
@@ -24186,6 +24258,7 @@
   },
   {
     "id": "fh2-deep-siege",
+    "board": "design",
     "title": "Put the tower's own counterweight through its throat",
     "area": "deep",
     "side": "feel",
@@ -24214,6 +24287,7 @@
   },
   {
     "id": "fh2-deep-evidence",
+    "board": "design",
     "title": "Smuggle the evidence past the last inspection",
     "area": "deep",
     "side": "feel",
@@ -24242,6 +24316,7 @@
   },
   {
     "id": "fh2-deep-reckoning",
+    "board": "design",
     "title": "The final throw clears the way back to the desk",
     "area": "deep",
     "side": "feel",
@@ -24272,6 +24347,7 @@
   },
   {
     "id": "fh2-deep-desk",
+    "board": "design",
     "title": "The desk knows a pilot who was still inside",
     "area": "deep",
     "side": "feel",
@@ -24300,6 +24376,7 @@
   },
   {
     "id": "fh2-after-uniform",
+    "board": "design",
     "title": "Fly the first patrol in the uniform that locked you up",
     "area": "after",
     "side": "feel",
@@ -24326,6 +24403,7 @@
   },
   {
     "id": "fh2-after-silence",
+    "board": "design",
     "title": "Carry freight with your own name missing",
     "area": "after",
     "side": "feel",
@@ -24352,6 +24430,7 @@
   },
   {
     "id": "fh2-after-passage",
+    "board": "ui",
     "title": "Recognise the last outgoing weight",
     "area": "after",
     "side": "feel",
@@ -24374,6 +24453,7 @@
   },
   {
     "id": "fh2-after-shift",
+    "board": "design",
     "title": "Your first day back at work has changed",
     "area": "after",
     "side": "feel",
@@ -24400,6 +24480,7 @@
   },
   {
     "id": "fh2-after-loop",
+    "board": "ui",
     "title": "The next courier sees your mark",
     "area": "after",
     "side": "feel",
@@ -26037,6 +26118,7 @@
   },
   {
     "id": "fh2-x-destruction",
+    "board": "art",
     "title": "Ships and marked structures break into pieces you can rope and throw",
     "area": "feel",
     "side": "feel",
@@ -26125,6 +26207,7 @@
   },
   {
     "id": "fh2-x-route-journeys",
+    "board": "engine",
     "title": "Both doors' first hour walk end to end on the real worker host",
     "area": "tooling",
     "side": "feel",
@@ -48724,6 +48807,7 @@
   },
   {
     "id": "fh2-refvid-08-vertical-flight-core",
+    "board": "engine",
     "title": "Fly deliberately above and below the normal plane",
     "area": "reference-video",
     "side": "feel",
@@ -48757,6 +48841,7 @@
   },
   {
     "id": "fh2-refvid-09-lower-machinery-deck",
+    "board": "art",
     "title": "Bring the No. 4 drive rotor out of Morrowglass",
     "area": "reference-video",
     "side": "feel",
