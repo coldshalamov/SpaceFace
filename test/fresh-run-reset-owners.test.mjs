@@ -40,13 +40,25 @@ test('fresh-run order clears law and durable identity owners before rematerializ
   const salvageIndex = FRESH_RUN_SYSTEMS.indexOf('salvage');
   const worldIndex = FRESH_RUN_SYSTEMS.indexOf('world');
   const trafficIndex = FRESH_RUN_SYSTEMS.indexOf('traffic');
+  const spawnBudgetIndex = FRESH_RUN_SYSTEMS.indexOf('spawnBudget');
+  const travelLanesIndex = FRESH_RUN_SYSTEMS.indexOf('travelLanes');
+  const terrainAnchorsIndex = FRESH_RUN_SYSTEMS.indexOf('terrainAnchors');
+  const worldPressureIndex = FRESH_RUN_SYSTEMS.indexOf('worldPressure');
 
   assert.ok(lawIndex >= 0, 'lawSecurity participates in canonical New Game reset');
   assert.ok(jobsIndex >= 0, 'npcJobsRuntime participates in canonical New Game reset');
   assert.ok(salvageIndex >= 0, 'salvage participates in canonical New Game reset');
+  assert.ok(spawnBudgetIndex >= 0, 'spawnBudget participates in canonical New Game reset');
+  assert.ok(travelLanesIndex >= 0, 'travelLanes participates in canonical New Game reset');
+  assert.ok(terrainAnchorsIndex >= 0, 'terrainAnchors participates in canonical New Game reset');
+  assert.ok(worldPressureIndex >= 0, 'worldPressure participates in canonical New Game reset');
   assert.ok(lawIndex < jobsIndex, 'law releases old NPC-job response claims before jobs are cleared');
   assert.ok(jobsIndex < worldIndex, 'virtual jobs clear before world rematerialization');
   assert.ok(salvageIndex < worldIndex, 'durable salvage clears before world rematerialization');
+  assert.ok(spawnBudgetIndex < worldIndex, 'spawnBudget clears before world rematerialization');
+  assert.ok(travelLanesIndex < worldIndex, 'travelLanes clears before world rematerialization');
+  assert.ok(terrainAnchorsIndex < worldIndex, 'terrainAnchors clears before world rematerialization');
+  assert.ok(worldPressureIndex < worldIndex, 'worldPressure clears before world rematerialization');
   assert.ok(jobsIndex < trafficIndex, 'virtual jobs clear before traffic rematerialization');
 });
 

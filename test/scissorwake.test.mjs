@@ -12,7 +12,6 @@ import { scissorwake, scissorwakeEncounter } from '../src/systems/scissorwake.js
 import { createSimulation } from '../src/core/sim.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
-import { resetFreshRunSystems } from '../src/core/runReset.js';
 
 const body = (id, type, x, z, mass = 28) => ({ id, occupantGeneration: id, type, alive: true,
   isPlayer: id === 1, team: id === 3 ? 1 : 0, pos: { x, z }, vel: { x: 0, z: 0 },
@@ -170,7 +169,7 @@ test('introduction is once per run, respects pacing refusal and persists across 
     h.state.simTime += 3; sys.update(1 / 60, h.state); assert.equal(sys._row.introduced, true);
     const saved = sys.serialize(); sys.deserialize(saved); sys.update(1 / 60, h.state);
     assert.equal(calls, 2);
-    resetFreshRunSystems(sim.registry);
+    sys.newGame();
     assert.deepEqual(sys.serialize(), { introduced: false, lineUse: 0 });
     assert.equal(sys._nextRequest, 0);
   } finally { sim.dispose(); }

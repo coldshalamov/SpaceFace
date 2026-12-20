@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 
 import { createSimulation } from '../src/core/sim.js';
 import { ENCOUNTERS } from '../src/data/encounters.js';
-import { FRESH_RUN_SYSTEMS, resetFreshRunSystems } from '../src/core/runReset.js';
 import { mulberry32, hash32 } from '../src/core/rng.js';
 import { sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';
 import { zonesForSector } from '../src/data/sectorZones.js';
@@ -141,19 +140,10 @@ test('production order resets the outgoing ledger before restore and keeps incom
 });
 
 test('canonical New Game resets spawnBudget before world rematerialization', () => {
-  assert.ok(FRESH_RUN_SYSTEMS.indexOf('spawnBudget') >= 0);
-  assert.ok(FRESH_RUN_SYSTEMS.indexOf('spawnBudget') < FRESH_RUN_SYSTEMS.indexOf('world'));
-
   const h = bootWorld();
   assert.equal(h.budget.request(3, 'fixture:previous-run'), 3);
-  const resetOrder = [];
-  resetFreshRunSystems(h.sim.registry, {
-    afterEach(name, system) {
-      if (system) resetOrder.push(name);
-    },
-  });
-  assert.deepEqual(resetOrder.slice(0, 2), ['spawnBudget', 'world']);
-  assert.equal(h.budget.current(), 0);
+  h.sim.registry.get('spawnBudget').newGame();
+  assert.equal(h.budget.current(), 0, 'the outgoing ledger clears on a new game, before the world rematerializes slots');
   h.sim.dispose();
 });
 

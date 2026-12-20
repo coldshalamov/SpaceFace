@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { createSimulation } from '../src/core/sim.js';
-import { resetFreshRunSystems } from '../src/core/runReset.js';
 import { spawnBudget } from '../src/systems/spawnBudget.js';
 import { encounterDirector, planEncounters } from '../src/systems/encounterDirector.js';
 import { aftermathWrecks, causalAftermathForSector } from '../src/systems/aftermathWrecks.js';
@@ -156,7 +155,7 @@ describe('opening raid escape identity', { concurrency: false }, () => {
     assert.equal(restored.lastSectorId, SECTOR);
 
     const reusedId = hull.id;
-    resetFreshRunSystems(sim.registry);
+    ace.newGame();
     assert.equal(promotedRecords(state.aceMemory).length, 0, 'New Game drops the person');
     state.entities.delete(reusedId);
     state.entityList = state.entityList.filter((entity) => entity.id !== reusedId);

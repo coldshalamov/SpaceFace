@@ -6,7 +6,7 @@
  *  - allocateEntityId fails closed at the last safe id instead of leaving nextEntityId unsafe.
  *  - wrong-typed numerics in persistent specs (hull:"junk") are dropped before makeEntity —
  *    an immortal body is not a loadable outcome.
- *  - ironmanChoiceLocked is run-scoped: resetRunState clears it from session settings.
+ *  - ironmanChoiceLocked is run-scoped: a New Game clears it from session settings.
  *  - slot-card thumbnails are re-validated at read time (beside-checksum field).
  */
 import test from 'node:test';
@@ -15,8 +15,7 @@ import assert from 'node:assert/strict';
 import { allocateEntityId, scrubRestoredNumericFields, makeEntity } from '../src/core/entity.js';
 import { save } from '../src/save/saveSystem.js';
 import { isSafeSlotThumbnail } from '../src/save/slotStill.js';
-import { resetRunState } from '../src/core/newGameBoot.js';
-import { createGameState } from '../src/core/gameState.js';
+import { createSimTestHost } from '../src/testing/simTestHost.js';
 
 const MAX = Number.MAX_SAFE_INTEGER;
 
@@ -75,10 +74,15 @@ test('wrong-typed numerics in a restored spec are dropped; valid values survive'
   assert.ok(Number.isFinite(e.rot));
 });
 
-test('resetRunState clears the run-scoped ironman latch from session settings', () => {
-  const state = createGameState(1);
-  state.settings.gameplay.ironmanChoiceLocked = true;
-  resetRunState(state, { seed: 1 });
+test('a New Game clears the run-scoped ironman latch from session settings', async t => {
+  const host = await createSimTestHost({ seed: 1 });
+  t.after(() => host.dispose());
+  const state = host.state;
+  (state.settings.gameplay ??= {}).ironmanChoiceLocked = true;
+  const reply = await host.send(0, { kind: 'mode', mode: 'loading' },
+    { kind: 'rpc', id: 'ironman-latch-new-game', op: 'newGameBoot', args: { opts: { seed: 1 } } });
+  const ack = reply.rpcAcks?.find(row => row.id === 'ironman-latch-new-game');
+  assert.ok(ack?.ok && ack.result?.ok, 'new-game boot refused: ' + JSON.stringify(ack)?.slice(0, 300));
   assert.equal(state.settings.gameplay.ironmanChoiceLocked, undefined);
 });
 
