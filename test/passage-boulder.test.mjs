@@ -164,3 +164,170 @@ test('a boundary removal receipt is neither destruction nor failure: no reissue,
     assert.deepEqual(h.payouts, []);
   } finally { h.sim.dispose(); }
 });
+
+test('hard hop mid-tow: the boulder parks in params and respawns at the dropped pose, twice, then pays once', () => {
+  const h = boot();
+  try {
+    const { rope, core, hopper } = acceptRopeStep(h);
+    h.sim.bus.emit('tether:latched', { targetId: core.id, sourceId: h.state.playerId });
+    assert.equal(rope.params.latchedTargetId, core.id);
+    const dropped = { x: core.pos.x + 5000, z: core.pos.z - 8000 };
+    core.pos.x = dropped.x;
+    core.pos.z = dropped.z;
+    core.vel = { x: 3, z: -2 };
+    core.rot = 0.7;
+    core.hull = 180;
+
+    // The jump shape: sector:exit with no continuous flag (world.js jump path).
+    h.sim.bus.emit('sector:exit', { sectorId: rope.destSectorId });
+    assert.equal(stillActive(h, rope), true, 'a hard hop never settles or fails the rope leg');
+    assert.deepEqual(rope.targetEntityIds, [], 'the parked body leaves the objective ids');
+    assert.equal(liveBoulders(h, rope).length, 0, 'no live claim boulder while away');
+    assert.deepEqual(rope.params.ropeBoulderPark.pos, dropped, 'the tow pose rides params across the hop');
+    assert.deepEqual(rope.params.ropeBoulderPark.vel, { x: 3, z: -2 });
+    assert.equal(rope.params.ropeBoulderPark.rot, 0.7);
+    assert.equal(rope.params.ropeBoulderPark.hull, 180);
+    assert.equal(rope.params.latchedTargetId, null, 'the latch stamp clears with the park');
+    assert.deepEqual(h.payouts, [], 'parking pays nothing');
+
+    h.state.world.currentSectorId = rope.destSectorId;
+    h.sim.bus.emit('sector:enter', { sectorId: rope.destSectorId });
+    h.missionsSys._ensureMissionTargets(rope); // the periodic retry seam (missions.js:1521)
+    let live = liveBoulders(h, rope);
+    assert.equal(live.length, 1, 'exactly one claim boulder after re-entry');
+    assert.deepEqual({ x: live[0].pos.x, z: live[0].pos.z }, dropped,
+      'respawned where the tow was left, not at the claim offset');
+    assert.equal(live[0].vel.x, 3);
+    assert.equal(live[0].vel.z, -2);
+    assert.equal(live[0].rot, 0.7);
+    assert.equal(live[0].hull, 180);
+    assert.ok(!('ropeBoulderPark' in rope.params), 'the park is consumed by the respawn');
+
+    // Second cycle: tow on, hop again — the new pose re-parks and respawns.
+    const dropped2 = { x: dropped.x + 3000, z: dropped.z + 4000 };
+    live[0].pos.x = dropped2.x;
+    live[0].pos.z = dropped2.z;
+    live[0].vel = { x: -1, z: 5 };
+    h.sim.bus.emit('sector:exit', { sectorId: rope.destSectorId });
+    assert.deepEqual(rope.params.ropeBoulderPark.pos, dropped2, 'the second hop re-parks at the new pose');
+    h.sim.bus.emit('sector:enter', { sectorId: rope.destSectorId });
+    h.missionsSys._ensureMissionTargets(rope);
+    live = liveBoulders(h, rope);
+    assert.equal(live.length, 1, 'still exactly one boulder after the second hop');
+    assert.deepEqual({ x: live[0].pos.x, z: live[0].pos.z }, dropped2);
+    assert.equal(live[0].vel.x, -1);
+    assert.equal(live[0].vel.z, 5);
+    assert.ok(!('ropeBoulderPark' in rope.params), 'the second park is consumed too');
+
+    deliverAtHopper(h, rope, live[0], hopper);
+    // The 520 authored rate settles at 702 with the contract's settlement bonuses
+    // (missions.js _completeMissionBody) — the same single grant the no-hop route
+    // pays; the park must neither duplicate nor shrink it.
+    assert.deepEqual(h.payouts, [702], 'the rope leg pays its settlement exactly once');
+  } finally { h.sim.dispose(); }
+});
+
+test('continuous crossing: the towed boulder stays live and unpacked', () => {
+  const h = boot();
+  try {
+    const { rope, core } = acceptRopeStep(h);
+    h.sim.bus.emit('tether:latched', { targetId: core.id, sourceId: h.state.playerId });
+    h.sim.bus.emit('sector:exit', { sectorId: rope.destSectorId, continuous: true });
+    assert.equal(stillActive(h, rope), true, 'a continuous crossing never settles or fails the rope leg');
+    assert.deepEqual(rope.targetEntityIds, [core.id], 'a continuous handoff keeps the objective id');
+    assert.notEqual(core.alive, false, 'the body stays live');
+    assert.equal(h.state.entities.get(core.id), core, 'the same body survives the crossing');
+    assert.equal(rope.params.ropeBoulderPark, undefined, 'no park is written on a continuous crossing');
+    assert.deepEqual(h.payouts, []);
+  } finally { h.sim.dispose(); }
+});
+
+test('killed same-tick before a hard hop: the corpse is never parked; reissue owns it and pays once', () => {
+  const h = boot();
+  try {
+    const { rope, core, hopper } = acceptRopeStep(h);
+    h.sim.bus.emit('tether:latched', { targetId: core.id, sourceId: h.state.playerId });
+    assert.equal(rope.params.latchedTargetId, core.id);
+    const corpsePose = { x: core.pos.x + 5000, z: core.pos.z - 8000 };
+    core.pos.x = corpsePose.x;
+    core.pos.z = corpsePose.z;
+
+    // The kill lands same-tick: combat zeroes the hull, the removal receipt is
+    // still queued (no flush), and the hard exit fires first.
+    core.hull = 0;
+    h.sim.bus.emit('sector:exit', { sectorId: rope.destSectorId });
+
+    assert.equal(stillActive(h, rope), true, 'a same-tick kill never settles or fails the rope leg');
+    assert.equal(rope.params.ropeBoulderPark, undefined, 'a corpse is never parked');
+    assert.deepEqual(rope.targetEntityIds, [], 'the generic retire lane owns the corpse');
+    assert.equal(core.alive, false, 'generic retire killed the corpse row');
+    assert.deepEqual(h.payouts, [], 'parking or losing a boulder pays nothing');
+
+    h.state.world.currentSectorId = rope.destSectorId;
+    h.sim.bus.emit('sector:enter', { sectorId: rope.destSectorId });
+    h.missionsSys._ensureMissionTargets(rope);
+    const live = liveBoulders(h, rope);
+    assert.equal(live.length, 1, 'exactly one live boulder after re-entry');
+    assert.notEqual(live[0], core, 'the reissue is a newly staged body, not the corpse');
+    const centre = sectorLocalToGlobalForSector(HITCH_CLAIM_STAGE.centreLocal, HITCH_CLAIM_STAGE.sectorId);
+    const clearance = Math.hypot(live[0].pos.x - centre.x, live[0].pos.z - centre.z);
+    assert.ok(clearance >= 160 && clearance <= 220,
+      `reissued at the claim offset, not the corpse pose (${clearance.toFixed(0)} WU from centre)`);
+    assert.ok(live[0].hull > 0, 'the reissued boulder is whole');
+
+    deliverAtHopper(h, rope, live[0], hopper);
+    assert.deepEqual(h.payouts, [702], 'the rope leg pays its settlement exactly once — no double pay');
+  } finally { h.sim.dispose(); }
+});
+
+test('a second stamped body never survives the park: both retired, one boulder after re-entry', () => {
+  const h = boot();
+  try {
+    const { rope, core, hopper } = acceptRopeStep(h);
+    h.sim.bus.emit('tether:latched', { targetId: core.id, sourceId: h.state.playerId });
+    assert.equal(rope.params.latchedTargetId, core.id);
+    const parkedPose = { x: core.pos.x, z: core.pos.z };
+
+    // A second body carrying the same claim stamps (duplicate stamp / heir copy).
+    const twin = h.sim.spawn({
+      type: 'asteroid', team: 2,
+      pos: { x: core.pos.x + 1111, z: core.pos.z + 2222 }, vel: { x: 9, z: 9 }, rot: 1.3,
+      hull: 220, hullMax: 220, radius: 16,
+      data: {
+        missionTag: rope.id, physicalRole: 'slag_core',
+        claimBodyId: HITCH_CLAIM_STAGE.claimBodyId, tetherable: true,
+      },
+    });
+    assert.ok(twin, 'the twin body spawned');
+    rope.targetEntityIds.push(twin.id);
+
+    h.sim.bus.emit('sector:exit', { sectorId: rope.destSectorId });
+
+    assert.equal(stillActive(h, rope), true, 'a hard hop never settles or fails the rope leg');
+    assert.ok(rope.params.ropeBoulderPark, 'the park is written from the first live body');
+    assert.deepEqual(rope.params.ropeBoulderPark.pos, parkedPose, 'the first live body owns the park pose');
+    assert.equal(core.alive, false, 'the pose donor is retired');
+    assert.equal(twin.alive, false, 'every proven body is retired, not only the first');
+    assert.deepEqual(rope.targetEntityIds, []);
+    assert.equal(rope.params.latchedTargetId, null, 'the latch stamp clears with the park');
+    assert.deepEqual(h.payouts, []);
+    const stampedLiveAway = [...h.state.entities.values()]
+      .filter((e) => e.alive !== false && e.data && e.data.missionTag === rope.id
+        && e.data.claimBodyId === HITCH_CLAIM_STAGE.claimBodyId);
+    assert.equal(stampedLiveAway.length, 0, 'no stamped body survives live while away');
+
+    h.state.world.currentSectorId = rope.destSectorId;
+    h.sim.bus.emit('sector:enter', { sectorId: rope.destSectorId });
+    h.missionsSys._ensureMissionTargets(rope);
+    const live = liveBoulders(h, rope);
+    assert.equal(live.length, 1, 'exactly one boulder after re-entry');
+    assert.equal(twin.alive, false, 'the twin stays retired — no stale-park coexistence');
+    const stampedLiveHome = [...h.state.entities.values()]
+      .filter((e) => e.alive !== false && e.data && e.data.missionTag === rope.id
+        && e.data.claimBodyId === HITCH_CLAIM_STAGE.claimBodyId);
+    assert.equal(stampedLiveHome.length, 1, 'exactly one stamped boulder lives in the world');
+
+    deliverAtHopper(h, rope, live[0], hopper);
+    assert.deepEqual(h.payouts, [702], 'the rope leg pays its settlement exactly once');
+  } finally { h.sim.dispose(); }
+});

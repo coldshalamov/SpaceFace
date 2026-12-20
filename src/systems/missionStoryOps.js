@@ -1694,6 +1694,7 @@ export const missionStoryOps = {
       if (authoredCinderRoute(m) || isCapitalBossMission(m)) continue;
       if (m.destSectorId === sectorId && parkSlateCore(this, m)) continue;
       if (m.destSectorId === sectorId && parkMawWorksite(this, m)) continue;
+      if (m.destSectorId === sectorId && this._parkRopeBoulder?.(m)) continue;
       if (m.needsTargets && m.destSectorId === sectorId) {
         if (m.params?.workingBattlefield) snapshotWorkingBattlefield(this, m);
         snapshotReckoning(this, m);
