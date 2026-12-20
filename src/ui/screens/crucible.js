@@ -100,6 +100,7 @@ import { ensureStuntCallout, releaseStuntCallout } from '../stuntCallout.js';
 // is the one results replay.
 import {
   clearKillcamTape,
+  killcamPlaybackTime,
   killcamStageRequestFor,
   playRelayTape,
   skipKillcamPlayback,
@@ -4406,6 +4407,30 @@ function keepInk(node) {
   return node;
 }
 
+function finishRelayReplay(screen, root, ctx) {
+  screen._showRelay.textContent = 'Replay';
+  screen._showRelay = null;
+  endRunOverFilm(root, ctx);
+  root.classList.remove('is-replaying');
+  (ctx.screenManager || ctx.screens)?.syncVisibility?.();
+}
+
+// Use the same voluntary cut on every results layout. While a named relay
+// is on the plate, never stage the unrelated final seconds of the run.
+function bindRelayReplay(screen, root, ctx, result, button) {
+  button.dataset.action = 'replay';
+  button.addEventListener('click', () => {
+    if (screen._runOverDismissed || !screen._plateOpen || !root.contains(button)) return;
+    if (screen._showRelay) return finishRelayReplay(screen, root, ctx);
+    if (!ctx.state.settings?.video?.motionReduce && playRelayTape(result.highlight)) {
+      screen._showRelay = button;
+      button.textContent = 'Skip replay';
+      root.classList.add('is-replaying');
+      (ctx.screenManager || ctx.screens)?.syncVisibility?.();
+    }
+  });
+}
+
 export const crucibleResultsScreen = {
   id: 'crucibleResults',
   data: { locked: true },
@@ -4418,6 +4443,7 @@ export const crucibleResultsScreen = {
   stage(ctx) {
     const last = resultsOwner(ctx)?.lastResult?.();
     if (last?.stopReason === 'player_retired') return null;
+    if (last?.bestMoment?.kind === 'relay' && !this._showRelay) return null;
     // Run Over, Run ended and Cashed out read on a still plate: no film behind them. Only the
     // round-30 win and the Gauntlet plates keep their staged replay.
     const plate = swarmPlateKind(last);
@@ -4450,7 +4476,7 @@ export const crucibleResultsScreen = {
     this._plateOpen = true;
     this._runOverDismissed = false;
     if (this._showRelay) rootEl.classList.remove('is-replaying');
-    this._showRelay = false;
+    this._showRelay = null;
     this._againQueued = false;
     this._runOverKeySpec = null;
     this._resultSig = resultVersion(owner);
@@ -4466,7 +4492,7 @@ export const crucibleResultsScreen = {
     // idempotent and gets exactly this tape. A seal failure must never take down the plate.
     const plateKind = swarmPlateKind(result);
     try {
-      if (result?.stopReason !== 'player_retired' && (!plateKind || plateKind === 'win')) takeKillcamTape({ seed: result && result.seed });
+      if (result?.bestMoment?.kind !== 'relay' && result?.stopReason !== 'player_retired' && (!plateKind || plateKind === 'win')) takeKillcamTape({ seed: result && result.seed });
     } catch { /* the replay is optional */ }
 
     // RUN OVER: a Swarm death reads as a short line, who killed you, your build, round, kills and
@@ -4636,7 +4662,12 @@ export const crucibleResultsScreen = {
 
     // The kill-cam's visible SKIP: the fight is playing behind the plate right now, so the
     // word leads the ways out. After it, the authored still is the picture and stays so.
-    if (result?.stopReason !== 'player_retired' && ctx && ctx.state && killcamStageRequestFor(ctx.state)) {
+    if (result?.bestMoment?.kind === 'relay') {
+      story.appendChild(el('p', 'sf-crres__band', runOverBestMomentLine(result)));
+      if (result.highlight && !ctx.state.settings?.video?.motionReduce) {
+        bindRelayReplay(this, rootEl, ctx, result, addWord(word('Replay', 'k-word--emph sf-crres__replay')));
+      }
+    } else if (result?.stopReason !== 'player_retired' && ctx && ctx.state && killcamStageRequestFor(ctx.state)) {
       const skipCam = addWord(word('Skip the kill-cam', 'k-word--emph'));
       skipCam.addEventListener('click', () => {
         skipKillcamPlayback();
@@ -5008,7 +5039,12 @@ export const crucibleResultsScreen = {
       foot.appendChild(takeWin);
       // The same quiet Skip the run-over plates carry: the win's staged film plays behind the
       // plate too, and the player may not want to sit through it to reach Keep going.
-      if (ctx && ctx.state && killcamStageRequestFor(ctx.state)) {
+      if (result.highlight && !ctx.state.settings?.video?.motionReduce) {
+        const replay = el('button', 'sf-runover__quiet sf-runover__replay', 'Replay');
+        replay.type = 'button';
+        foot.appendChild(replay);
+        bindRelayReplay(this, rootEl, ctx, result, replay);
+      } else if (result.bestMoment?.kind !== 'relay' && ctx && ctx.state && killcamStageRequestFor(ctx.state)) {
         const skip = el('button', 'sf-runover__quiet sf-runover__skip', 'Skip replay');
         skip.type = 'button';
         skip.dataset.action = 'skip';
@@ -5053,22 +5089,8 @@ export const crucibleResultsScreen = {
     const hangar = quiet('Change setup', 'sf-runover__hangar');
     hangar.addEventListener('click', () => exitRunOver(this, rootEl, ctx, hangar, true));
     // Again keeps the ordinary launch rules. A course rematch is a deliberate practice choice in Share.
-    if (result.highlight && !ctx.state.settings?.video?.motionReduce) {
-      const replay = quiet('Replay', 'sf-runover__replay');
-      replay.addEventListener('click', () => {
-        const manager = ctx.screenManager || ctx.screens;
-        if (this._showRelay) {
-          this._showRelay = false;
-          endRunOverFilm(rootEl, ctx);
-          rootEl.classList.remove('is-replaying');
-          replay.textContent = 'Replay';
-        } else if (playRelayTape(result.highlight)) {
-          this._showRelay = true;
-          replay.textContent = 'Skip replay';
-          rootEl.classList.add('is-replaying');
-        }
-        manager?.syncVisibility?.();
-      });
+    if (kind !== 'retired' && result.highlight && !ctx.state.settings?.video?.motionReduce) {
+      bindRelayReplay(this, rootEl, ctx, result, quiet('Replay', 'sf-runover__replay'));
     }
     const menu = quiet('Menu', 'sf-runover__menu');
     menu.addEventListener('click', () => exitRunOver(this, rootEl, ctx, menu));
@@ -5198,6 +5220,12 @@ export const crucibleResultsScreen = {
     if (this._runOverDismissed) return;
     const version = resultVersion(resultsOwner(ctx));
     if (version === this._resultSig) {
+      if (this._showRelay && this._plateOpen) {
+        const tape = takeKillcamTape();
+        if (!tape || killcamPlaybackTime() >= tape.samples / tape.sampleRate) {
+          finishRelayReplay(this, root, ctx);
+        }
+      }
       if (!this._againQueued) return;
       const again = this._regions && this._regions.again;
       if (again && typeof again.click === 'function') again.click();

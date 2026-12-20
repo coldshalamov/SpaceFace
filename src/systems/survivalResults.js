@@ -29,7 +29,7 @@ import { SWARM_AFFIX_BY_ID } from '../data/swarmThreats.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
 import { TRICK_DEFINITIONS, stuntRelay } from '../combat/stuntRecognition.js';
 import { captureKillReplay } from './killReplay.js';
-import { retainedRelayTape } from '../sim/killcamTape.js';
+import { KILLCAM_RELAY_AFTERMATH_SAMPLES, KILLCAM_SAMPLE_STRIDE, killcamSampleSeq, retainedRelayTape } from '../sim/killcamTape.js';
 import { thinBlackBoxTape } from '../sim/blackBoxTape.js';
 import { normalizeRunShareWreck } from '../core/runShareCode.js';
 import { counted } from '../core/numberFormat.js';
@@ -695,6 +695,9 @@ export const survivalResults = {
   destroy() {
     this._pendingResults = null;
     this._pendingSettlements = [];
+    this._hero = null;
+    this._heroClip = null;
+    this._heroClipTriedHero = null;
     clearPendingCrucibleSettlement();
     for (const off of this._unsubs || []) if (typeof off === 'function') off();
     this._unsubs = [];
@@ -760,6 +763,10 @@ export const survivalResults = {
     this._defeatReceipt = null;
     this._stuntKills = [];
     this._hero = null;
+    // The hero's detached clip lives and dies with the run slot: run:started
+    // (Again) frees it here, and a stronger incident's clip replaces it whole.
+    this._heroClip = null;
+    this._heroClipTriedHero = null;
     this._shattered = 0;
     this._lastVictim = null;
     this._deadHull = null;
@@ -904,10 +911,12 @@ export const survivalResults = {
         (relay.bodies > best.bodies || (relay.bodies === best.bodies && trick.tick < best.tick))))) {
       const source = relayLabel(this.state, relay.sourceId, trick.sourceName);
       const victim = relayLabel(this.state, trick.targetId, trick.targetName);
-      if (source && victim) this._hero = {
-        ...relay, kind: 'relay', actorId: trick.actorId, targetId: trick.targetId, source, victim,
-        rootTick: trick.rootTick, tick: trick.tick, wave: this.state.run.wave,
-      };
+      if (source && victim) {
+        this._hero = {
+          ...relay, kind: 'relay', actorId: trick.actorId, targetId: trick.targetId, source, victim,
+          rootTick: trick.rootTick, tick: trick.tick, wave: this.state.run.wave,
+        };
+      }
     }
     let provisional = null;
     if (trick.targetId != null) {
@@ -934,6 +943,56 @@ export const survivalResults = {
     } else {
       this._stuntKills.push(record);
       if (this._stuntKills.length > 32) this._stuntKills.shift();
+    }
+  },
+
+  /** The detached clip for the CURRENT hero, or null — a clip cut for any other
+   * incident (or in any other run generation) is never published under this
+   * hero's label. Ownership is the hero object itself plus the run epoch. */
+  _heroTape() {
+    const clip = this._heroClip;
+    return clip && clip.hero === this._hero && clip.epoch === this._runEpoch ? clip.tape : null;
+  },
+
+  /**
+   * Retain the winning incident's clip once its aftermath is on the ring: one
+   * detached copy, cut for exactly the hero the comparator currently holds.
+   * A stronger pending incident replaces the retained clip only when its own
+   * complete clip cuts — until then the old clip stays retained but unpublished
+   * (the ownership guard above). One mature attempt settles it, success or
+   * failure, whether or not a truncated fallback is held: ring footage only
+   * leaves, never comes back, so a refused or throwing cut can never succeed
+   * on a later tick. A held fallback is preserved exactly as-is on refusal.
+   * A truncated end-of-run fallback (`complete: false`, sealed by a publish
+   * inside the aftermath window) is only a placeholder: a successful mature
+   * re-cut replaces it whole, and a defeat plate held for this hero takes
+   * the completed clip.
+   */
+  _tryRetainHeroClip() {
+    const hero = this._hero;
+    if (!hero || !Number.isInteger(hero.tick)) return;
+    const held = this._heroClip && this._heroClip.hero === hero && this._heroClip.epoch === this._runEpoch
+      ? this._heroClip : null;
+    if (held?.complete) return;
+    if (this._heroClipTriedHero === hero) return;
+    const hit = Math.floor(hero.tick / KILLCAM_SAMPLE_STRIDE);
+    if (killcamSampleSeq() < hit + KILLCAM_RELAY_AFTERMATH_SAMPLES) return;
+    // Retention must never throw out of update() — the cut dereferences run
+    // state a teardown could have swapped. A throw latches like any refusal:
+    // _reset (which follows a swapped run) clears the latch for the next run.
+    this._heroClipTriedHero = hero;
+    let tape;
+    try {
+      tape = retainedRelayTape(this.state, hero, { requireAftermath: true });
+    } catch {
+      return;
+    }
+    if (tape) {
+      this._heroClip = { hero, epoch: this._runEpoch, tape, complete: true };
+      // A held defeat plate naming this hero was fixed at publish, possibly
+      // on the truncated fallback: hand it the completed clip.
+      const pending = this._pendingResults;
+      if (pending?.result?.bestMoment === hero) pending.result.highlight = tape;
     }
   },
 
@@ -1760,10 +1819,27 @@ export const survivalResults = {
     if (rematch && rematch.line) {
       result.moments = [{ text: rematch.line }, ...result.moments].slice(0, DEATH_MOMENT_LIMIT + 1);
     }
-    if (outcome === 'defeat' && this._hero) {
-      const tape = retainedRelayTape(this.state, this._hero);
-      if (tape) result.highlight = tape;
+    // The hero's clip, win or lose: the detached retention when it matured,
+    // else one last cut from whatever ring is left at the end. Either way the
+    // clip must be FOR this hero — an unrelated death never replays under a
+    // new label, and with no complete clip the moment stands on words alone.
+    let heroTape = this._heroTape();
+    if (!heroTape && this._hero && this._heroClipTriedHero !== this._hero) {
+      try { heroTape = retainedRelayTape(this.state, this._hero); }
+      catch { /* Optional footage must never prevent the results from opening. */ }
+      if (heroTape) {
+        // A fallback cut sealed inside the aftermath window is truncated,
+        // not final: flag it incomplete so retention re-cuts it whole at
+        // maturity — the run may yet continue (Keep Going), or the defeat
+        // plate may still be held while the aftermath records.
+        const hit = Math.floor(this._hero.tick / KILLCAM_SAMPLE_STRIDE);
+        this._heroClip = {
+          hero: this._hero, epoch: this._runEpoch, tape: heroTape,
+          complete: killcamSampleSeq() >= hit + KILLCAM_RELAY_AFTERMATH_SAMPLES,
+        };
+      }
     }
+    if (heroTape) result.highlight = heroTape;
     this._result = result;
     this._resultEnded = run.phase === 'ended' || run.phase === 'victory';
     this._resultSeq = (this._resultSeq || 0) + 1;
@@ -1789,6 +1865,9 @@ export const survivalResults = {
 
   /** Opens a held Run Over plate once the world clock reaches its due time. */
   update() {
+    // A hero incident's clip detaches the moment its aftermath is recorded —
+    // ticks, not rounds, after the blow — because the ring rolls on without it.
+    this._tryRetainHeroClip();
     // T12: settlements whose first writes failed retry on the tick, oldest first —
     // the records land exactly once whenever storage recovers, not only if a
     // duplicate end notification happens to arrive. A failed tick retry backs off

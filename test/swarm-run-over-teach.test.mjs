@@ -4,6 +4,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { runSession } from '../src/systems/runSession.js';
 import { survivalResults } from '../src/systems/survivalResults.js';
+import { createCircuitState } from '../src/systems/survivalCircuit.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 import { crucibleResultsScreen } from '../src/ui/screens/crucible.js';
 import { swarmPlaySetup, requestCrucibleRun } from '../src/ui/crucibleLaunch.js';
@@ -15,7 +16,7 @@ import { stuntGrammar } from '../src/systems/stuntGrammar.js';
 import { EVIDENCE_REVISION } from '../src/combat/stuntEvidence.js';
 import { addCargo } from '../src/systems/cargo.js';
 import { applyFragileCargoImpact } from '../src/systems/fragileCargo.js';
-import { killcamRecorder, decodeKillcamTape, takeKillcamTape } from '../src/sim/killcamTape.js';
+import { killcamRecorder, decodeKillcamTape, killcamPlaybackTime, takeKillcamTape } from '../src/sim/killcamTape.js';
 
 function pit(t, wave = 5) {
   const state = createGameState(4252591);
@@ -48,9 +49,8 @@ function pit(t, wave = 5) {
     bus.emit('player:death', buildDefeatReceipt(state, state.entities.get(1), 4));
     return results.lastResult();
   }
-  function mount() {
+  function mount(screen = Object.create(crucibleResultsScreen)) {
     const { document, restore } = installDom();
-    const screen = Object.create(crucibleResultsScreen);
     const root = document.body.appendChild(document.createElement('div'));
     state.ui.screenStack = ['crucibleResults'];
     ctx.screenManager = { syncVisibility() { state.ui.stageRequest = screen.stage(ctx); } };
@@ -58,7 +58,7 @@ function pit(t, wave = 5) {
     t.after(() => { screen.dispose(); restore(); });
     return root;
   }
-  return { state, bus, results, die, mount };
+  return { state, bus, results, die, mount, ctx };
 }
 
 // Feed the grammar the actual collision receipt shape. No fabricated results, verbs or tape.
@@ -152,3 +152,44 @@ test('a truncated recording keeps the named throw, with no replay action', t => 
   assert.equal(result.highlight, undefined);
   assert.equal(game.mount().querySelector('.sf-runover__replay'), null);
 });
+
+for (const circuit of [false, true]) {
+  test(`a ${circuit ? 'Circuit' : 'round 30'} win stages the named carom on demand, then restores the plate`, t => {
+    const game = pit(t, 30);
+    const { state, bus, results } = game;
+    if (circuit) state.run.telemetry.circuit = createCircuitState('helios_core');
+    throwShip(game);
+    state.run.phase = 'victory';
+    bus.emit('run:transitioned', { phase: 'victory' });
+    const result = results.lastResult();
+    assert.equal(Boolean(result.circuit), circuit);
+    const screen = Object.create(crucibleResultsScreen);
+    const root = game.mount(screen);
+    assert.equal(screen.stage(game.ctx), null, 'no unrelated tail plays before Replay');
+    assert.match(root.textContent, /You → Wasp Swarmer → Corsair Raider/);
+    const button = root.querySelector(circuit ? '.sf-crres__replay' : '.sf-runover__replay');
+    assert.equal(button.textContent, 'Replay');
+    button.click();
+    assert.equal(state.ui.stageRequest?.scene, 'crucible-killcam');
+    // lastResult() returns a structured clone, as does the worker boundary.
+    assert.deepEqual(takeKillcamTape(), result.highlight);
+    assert.equal(decodeKillcamTape(takeKillcamTape()).ships.length, 3);
+    killcamPlaybackTime(decodeKillcamTape(result.highlight).seconds);
+    screen.refresh(game.ctx);
+    assert.equal(state.ui.stageRequest, null);
+    assert.equal(button.textContent, 'Replay');
+    button.click();
+    assert.equal(killcamPlaybackTime(), 0, 'watching again rewinds the same incident');
+    button.click();
+    assert.equal(state.ui.stageRequest, null);
+    assert.equal(button.textContent, 'Replay');
+    if (!circuit) {
+      let resumed = 0;
+      bus.on('run:swarmDeepRequested', () => resumed++);
+      button.click();
+      root.querySelector('.sf-runover__again').click();
+      assert.equal(resumed, 1);
+      assert.equal(state.ui.stageRequest, null);
+    }
+  });
+}

@@ -540,15 +540,27 @@ export function takeKillcamTape(meta = {}) {
   return session.tape;
 }
 
+/** Samples of aftermath a relay clip carries past the killing blow (0.4 s at 30 Hz). */
+export const KILLCAM_RELAY_AFTERMATH_SAMPLES = 12;
+
 // Seal only the people in a witnessed relay. A missing rock, recycled track or
 // a kill outside the live ring gets words alone. Neither the full fight nor a
-// new recording crosses the worker boundary with the results.
-export function retainedRelayTape(state, relay) {
+// new recording crosses the worker boundary with the results. The tape is a
+// detached copy (encodeKillcamTape copies every sample out of the rings), so
+// it stays playable long after the live ring has rolled past the incident.
+//
+// `requireAftermath` (the retention path): refuse until the recorder has
+// actually laid down the aftermath samples past the hit, so a clip detached
+// the moment its incident wins the comparator carries the blow's whole arc —
+// never a frame-truncated cut. Without it (the end-of-run fallback) whatever
+// aftermath the ring still holds is sealed as-is.
+export function retainedRelayTape(state, relay, options = {}) {
   if (!relay || state !== killcamRecorder.state || !Number.isInteger(relay.rootTick) || !Number.isInteger(relay.tick)) return null;
   const start = Math.floor(relay.rootTick / KILLCAM_SAMPLE_STRIDE);
   const hit = Math.floor(relay.tick / KILLCAM_SAMPLE_STRIDE);
   const rec = session.recorder;
   if (start <= rec.sampleSeq - rec._sampleCount || hit > rec.sampleSeq || hit <= start) return null;
+  if (options?.requireAftermath && rec.sampleSeq < hit + KILLCAM_RELAY_AFTERMATH_SAMPLES) return null;
   const ids = new Set([relay.actorId, ...relay.bodyIds]);
   const ships = [], rounds = [];
   for (const pool of [rec._ships, rec._rounds]) {
@@ -561,7 +573,7 @@ export function retainedRelayTape(state, relay) {
   }
   if (ids.size) return null;
   return encodeKillcamTape({
-    sampleSeq: Math.min(rec.sampleSeq, hit + 12), _ships: ships, _rounds: rounds,
+    sampleSeq: Math.min(rec.sampleSeq, hit + KILLCAM_RELAY_AFTERMATH_SAMPLES), _ships: ships, _rounds: rounds,
     flashesBetween: rec.flashesBetween, _forces: rec._forces,
   }, { seed: state.run.seed, fromSample: Math.max(0, rec.sampleSeq - rec._sampleCount + 1, start - 10) });
 }
@@ -572,6 +584,11 @@ export function playRelayTape(tape) {
   session.elapsed = 0;
   session.skipped = false;
   return true;
+}
+
+/** The session recorder's current sample index — the retention path's maturity clock. */
+export function killcamSampleSeq() {
+  return session.recorder.sampleSeq;
 }
 
 /** Test/teaardown seam. */

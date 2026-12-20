@@ -4,7 +4,23 @@
 // under Kiln's quote. No moment, no line.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bestMomentFor } from '../src/systems/survivalResults.js';
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { runSession } from '../src/systems/runSession.js';
+import {
+  KILLCAM_RELAY_AFTERMATH_SAMPLES,
+  KILLCAM_SAMPLE_STRIDE,
+  clearKillcamTape,
+  isKillcamTape,
+  killcamRecorder,
+  killcamSessionCensus,
+  killcamStageRequestFor,
+  killcamPlaybackSkipped,
+  playRelayTape,
+  skipKillcamPlayback,
+} from '../src/sim/killcamTape.js';
+import { survivalRun } from '../src/systems/survivalRun.js';
+import { bestMomentFor, survivalResults } from '../src/systems/survivalResults.js';
 import { crucibleResultsScreen, runOverBestMomentLine } from '../src/ui/screens/crucible.js';
 import { RUN_OVER_CSS } from '../src/ui/orrery/crucibleResultsLayouts.js';
 import { installDom } from './helpers/mini-dom.mjs';
@@ -89,5 +105,534 @@ test('the plate mounts the best moment after the quote, and omits it when there 
     assert.equal(findByClass(bare, 'sf-runover__best').length, 0, 'no moment, no line on the plate');
   } finally {
     restore();
+  }
+});
+
+// --- The best moment's clip survives the run (FND-PLAY-REEL) ------------------
+// A round-one carom must still be watchable on the plate several rounds later:
+// the results owner retains ONE detached clip for its winning relay the moment
+// the aftermath is recorded, and publishes it only under that relay's label.
+
+const PLAYER_ID = 1;
+
+function bootRelayRun(seed = 777) {
+  const state = createGameState(seed);
+  state.tick = 0;
+  state.simTime = 0;
+  const raw = createBus();
+  const emitted = [];
+  const bus = {
+    on: raw.on.bind(raw), off: raw.off.bind(raw), once: raw.once.bind(raw),
+    emit(event, payload) { emitted.push({ event, payload }); raw.emit(event, payload); },
+  };
+  const player = {
+    id: PLAYER_ID, alive: true, type: 'ship', team: 0, radius: 6, rot: 0,
+    pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, data: { defId: 'kestrel' },
+  };
+  state.entities.set(PLAYER_ID, player);
+  state.entityList.push(player);
+  state.playerId = PLAYER_ID;
+  state.nextEntityId = 2;
+  const ctx = { state, bus, helpers: {} };
+  runSession.init(ctx);
+  survivalResults.init(ctx);
+  survivalRun.init(ctx);
+  killcamRecorder.init(ctx);
+  bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed, arenaId: 'helios_core' });
+  let from = 'loadout';
+  for (const next of ['arena_intro', 'wave_intro', 'active']) {
+    bus.emit('run:transitionRequested', { expectedPhase: from, nextPhase: next, reason: 't', tick: 0 });
+    from = next;
+  }
+  state.run.wave = 1;
+  const lanes = [[player, 0]];
+  return { state, bus, emitted, player, lanes };
+}
+
+function addBody(h, id, lane) {
+  const ship = {
+    id, alive: true, type: 'ship', team: 1, radius: 5, rot: 0,
+    pos: { x: lane * 10, z: lane * 7 }, vel: { x: 0, z: 0 }, data: { defId: 'wasp' },
+  };
+  h.state.entities.set(id, ship);
+  h.state.entityList.push(ship);
+  h.lanes.push([ship, lane]);
+  return ship;
+}
+
+function stepTick(h, tick) {
+  h.state.tick = tick;
+  h.state.simTime = tick / 60;
+  for (const [ship, lane] of h.lanes) {
+    ship.pos.x = lane * 10 + tick * 0.5;
+    ship.pos.z = lane * 7;
+  }
+  killcamRecorder.update(1 / 60, h.state);
+  survivalResults.update(1 / 60, h.state);
+}
+
+function runTicks(h, fromTick, toTick) {
+  for (let tick = fromTick; tick <= toTick; tick++) stepTick(h, tick);
+}
+
+/** A witnessed relay trick the live scorer accepts: victim <- mid <- ram. */
+function shallowTrick({ tick, rootTick, targetId, midId, sourceId }) {
+  return {
+    actorId: PLAYER_ID, targetId, tick, rootTick,
+    consequence: { killed: true }, victimLives: [{ id: targetId, dead: true }],
+    secondaryIds: [sourceId],
+    causeChain: [
+      { tick: rootTick, kind: 'contact', targetId: midId, sourceId },
+      { tick: rootTick + 1, kind: 'constraint', entityId: midId },
+      { tick, kind: 'contact', targetId, sourceId: midId },
+    ],
+    sourceName: 'Ram Hull', targetName: 'Wasp', name: 'Crushed', trickId: 'crushed',
+  };
+}
+
+/** A deeper relay: victim <- mid1 <- mid2 <- ram (depth 4, bodies 4). */
+function deepTrick({ tick, rootTick, targetId, mid1Id, mid2Id, sourceId }) {
+  return {
+    actorId: PLAYER_ID, targetId, tick, rootTick,
+    consequence: { killed: true }, victimLives: [{ id: targetId, dead: true }],
+    secondaryIds: [sourceId],
+    causeChain: [
+      { tick: rootTick, kind: 'contact', targetId: mid2Id, sourceId },
+      { tick: rootTick + 1, kind: 'constraint', entityId: mid2Id },
+      { tick: rootTick + 2, kind: 'contact', targetId: mid1Id, sourceId: mid2Id },
+      { tick: rootTick + 3, kind: 'constraint', entityId: mid2Id },
+      { tick, kind: 'contact', targetId, sourceId: mid1Id },
+    ],
+    sourceName: 'Ram Hull', targetName: 'Mule', name: 'Crushed', trickId: 'crushed',
+  };
+}
+
+function publishedResult(h) {
+  const ready = h.emitted.filter((e) => e.event === 'run:resultsReady');
+  assert.equal(ready.length, 1, 'exactly one published result');
+  return ready[0].payload;
+}
+
+function endAsDefeat(h, fromTick) {
+  h.bus.emit('player:death', {
+    killerId: 9, attacker: 'Reaver Corsair', weapon: 'Pulse Laser S',
+    direction: 'AFT', dominantLayer: 'hull',
+  });
+  // The plate is held for the explosion (0.6 s / 240 ticks); tick past both.
+  runTicks(h, fromTick, fromTick + 300);
+  return publishedResult(h);
+}
+
+function endAsVictory(h) {
+  h.state.run.phase = 'victory';
+  h.bus.emit('run:transitioned', { phase: 'victory' });
+  return publishedResult(h);
+}
+
+function teardownRelayRun() {
+  survivalResults.destroy();
+  killcamRecorder.destroy();
+  clearKillcamTape();
+}
+
+test('a round-one carom is still watchable several rounds later, win or lose', () => {
+  for (const ending of ['defeat', 'victory']) {
+    const h = bootRelayRun();
+    try {
+      addBody(h, 101, 1); addBody(h, 102, 2);
+      const victim = addBody(h, 103, 3);
+      runTicks(h, 0, 120);
+      h.bus.emit('stunt:trickDetected', shallowTrick({
+        tick: 120, rootTick: 100, targetId: 103, midId: 101, sourceId: 102,
+      }));
+      victim.alive = false;
+      // Aftermath matures at tick 144; by tick 700 the ring has rolled far
+      // past the incident — the detached clip is the only copy left.
+      runTicks(h, 121, 700);
+      assert.ok(survivalResults._heroClip, `${ending}: the winning clip detached at maturity`);
+
+      const result = ending === 'defeat' ? endAsDefeat(h, 701) : endAsVictory(h);
+      assert.equal(result.bestMoment.kind, 'relay', `${ending}: the plate names the carom`);
+      assert.equal(result.bestMoment.tick, 120);
+      assert.ok(isKillcamTape(result.highlight), `${ending}: the carom clip rides the result`);
+      assert.equal(result.highlight.ships.length, 4, `${ending}: actor + three relay bodies`);
+      assert.equal(result.highlight.ships.filter((s) => s.d >= 0).length, 1,
+        `${ending}: exactly the victim dies on the clip`);
+    } finally {
+      teardownRelayRun();
+    }
+  }
+});
+
+test('a stronger relay replaces the retained clip only with a complete matching clip', () => {
+  const h = bootRelayRun();
+  try {
+    addBody(h, 101, 1); addBody(h, 102, 2);
+    const victim = addBody(h, 103, 3);
+    runTicks(h, 0, 120);
+    h.bus.emit('stunt:trickDetected', shallowTrick({
+      tick: 120, rootTick: 100, targetId: 103, midId: 101, sourceId: 102,
+    }));
+    victim.alive = false;
+    runTicks(h, 121, 200);
+    const shallow = survivalResults._heroClip;
+    assert.equal(shallow.hero.tick, 120, 'shallow clip retained');
+
+    // A deeper carom whose far body was never recorded: it wins the label
+    // (comparator) but cannot cut a complete clip.
+    addBody(h, 201, 4); addBody(h, 203, 6);
+    const victim2 = addBody(h, 204, 7);
+    runTicks(h, 201, 820);
+    h.bus.emit('stunt:trickDetected', deepTrick({
+      tick: 820, rootTick: 800, targetId: 204, mid1Id: 201, mid2Id: 299, sourceId: 203,
+    }));
+    victim2.alive = false;
+    runTicks(h, 821, 900); // past the deep incident's aftermath maturity
+    assert.equal(survivalResults._heroClip, shallow,
+      'the incomplete stronger incident does not displace the retained clip');
+    assert.equal(survivalResults._hero.tick, 820);
+    assert.equal(survivalResults._hero.sourceId, 203);
+    assert.deepEqual(survivalResults._hero.bodyIds, [204, 201, 299, 203]);
+    assert.notEqual(survivalResults._heroClip.hero, survivalResults._hero,
+      'clip ownership is the hero object: the old clip belongs to the old incident');
+    assert.equal(survivalResults._heroClip.hero.tick, 120);
+
+    const result = endAsDefeat(h, 901);
+    assert.equal(result.bestMoment.kind, 'relay');
+    assert.equal(result.bestMoment.tick, 820, 'the label follows the comparator winner');
+    assert.equal(result.highlight, undefined,
+      'the old death is never replayed under the new label — words alone');
+  } finally {
+    teardownRelayRun();
+  }
+});
+
+test('a stronger relay with complete footage replaces the clip whole', () => {
+  const h = bootRelayRun();
+  try {
+    addBody(h, 101, 1); addBody(h, 102, 2);
+    const victim = addBody(h, 103, 3);
+    runTicks(h, 0, 120);
+    h.bus.emit('stunt:trickDetected', shallowTrick({
+      tick: 120, rootTick: 100, targetId: 103, midId: 101, sourceId: 102,
+    }));
+    victim.alive = false;
+    runTicks(h, 121, 200);
+
+    addBody(h, 201, 4); addBody(h, 202, 5); addBody(h, 203, 6);
+    const victim2 = addBody(h, 204, 7);
+    runTicks(h, 201, 820);
+    h.bus.emit('stunt:trickDetected', deepTrick({
+      tick: 820, rootTick: 800, targetId: 204, mid1Id: 201, mid2Id: 202, sourceId: 203,
+    }));
+    victim2.alive = false;
+    runTicks(h, 821, 1400); // mature, then roll the ring past it
+
+    const result = endAsVictory(h);
+    assert.equal(result.bestMoment.tick, 820);
+    assert.ok(isKillcamTape(result.highlight), 'the deep carom clip rides the win');
+    assert.equal(result.highlight.ships.length, 5, 'actor + four relay bodies');
+    assert.equal(result.highlight.ships.filter((s) => s.d >= 0).length, 1,
+      'only the deep victim dies inside the retained window');
+  } finally {
+    teardownRelayRun();
+  }
+});
+
+test('ties keep the earliest relay, and missing footage falls back to words', () => {
+  const h = bootRelayRun();
+  try {
+    addBody(h, 101, 1); addBody(h, 102, 2);
+    const victim = addBody(h, 103, 3);
+    const victim2 = addBody(h, 104, 4);
+    runTicks(h, 0, 120);
+    h.bus.emit('stunt:trickDetected', shallowTrick({
+      tick: 120, rootTick: 100, targetId: 103, midId: 101, sourceId: 102,
+    }));
+    victim.alive = false;
+    runTicks(h, 121, 240);
+    // Same depth, same bodies, later tick: the comparator keeps the first.
+    h.bus.emit('stunt:trickDetected', shallowTrick({
+      tick: 240, rootTick: 220, targetId: 104, midId: 101, sourceId: 102,
+    }));
+    victim2.alive = false;
+    runTicks(h, 241, 300);
+    const tied = endAsDefeat(h, 301);
+    assert.equal(tied.bestMoment.tick, 120, 'an equal relay never displaces the earlier one');
+    assert.ok(isKillcamTape(tied.highlight), 'the earliest carom still plays');
+  } finally {
+    teardownRelayRun();
+  }
+
+  const bare = bootRelayRun();
+  try {
+    runTicks(bare, 0, 120); // only the player was ever recorded
+    bare.bus.emit('stunt:trickDetected', shallowTrick({
+      tick: 120, rootTick: 100, targetId: 103, midId: 101, sourceId: 102,
+    }));
+    runTicks(bare, 121, 300);
+    const result = endAsVictory(bare);
+    assert.equal(result.bestMoment.kind, 'relay', 'the moment is still named');
+    assert.equal(result.highlight, undefined, 'no footage, no clip — never an unrelated death');
+  } finally {
+    teardownRelayRun();
+  }
+});
+
+test('skip then Again frees the clip and every lock with the old run', () => {
+  const h = bootRelayRun();
+  try {
+    addBody(h, 101, 1); addBody(h, 102, 2);
+    const victim = addBody(h, 103, 3);
+    runTicks(h, 0, 120);
+    h.bus.emit('stunt:trickDetected', shallowTrick({
+      tick: 120, rootTick: 100, targetId: 103, midId: 101, sourceId: 102,
+    }));
+    victim.alive = false;
+    runTicks(h, 121, 300);
+    const result = endAsVictory(h);
+    assert.ok(isKillcamTape(result.highlight));
+
+    assert.equal(playRelayTape(result.highlight), true, 'Replay takes the retained clip');
+    skipKillcamPlayback();
+    assert.equal(killcamStageRequestFor(h.state), null, 'an early skip still kills the stage');
+
+    h.bus.emit('run:started', {}); // Again: the new run replaces everything
+    assert.equal(survivalResults._heroClip, null, 'the detached clip is freed at run replacement');
+    assert.equal(survivalResults.lastResult(), null, 'the old result leaves with the old run');
+    assert.equal(killcamPlaybackSkipped(), false, 'the skip latch resets for the retry');
+    assert.deepEqual(killcamSessionCensus(), { ships: 0, rounds: 0, flashes: 0, sampleSeq: 0 },
+      'the recorder ring is empty for the retry');
+  } finally {
+    teardownRelayRun();
+  }
+});
+
+// --- A truncated publish fallback must never freeze the retained clip --------
+// A publish inside the aftermath window (the carom is the final blow, or death
+// follows it within 24 ticks) seals whatever aftermath exists that instant.
+// That cut is a placeholder, not the clip: maturity must still re-cut it
+// whole — after Keep Going, and into a defeat plate held on its death delay.
+
+function completeEndSample(tick) {
+  return Math.floor(tick / KILLCAM_SAMPLE_STRIDE) + KILLCAM_RELAY_AFTERMATH_SAMPLES;
+}
+
+test('a win inside the aftermath upgrades on Keep Going, never frozen truncated', () => {
+  const h = bootRelayRun();
+  try {
+    addBody(h, 101, 1); addBody(h, 102, 2);
+    const victim = addBody(h, 103, 3);
+    runTicks(h, 0, 120);
+    h.bus.emit('stunt:trickDetected', shallowTrick({
+      tick: 120, rootTick: 100, targetId: 103, midId: 101, sourceId: 102,
+    }));
+    victim.alive = false;
+    const wholeEnd = completeEndSample(120);
+    // The carom is the final blow at the wave-30 gate: victory publishes
+    // 12 ticks later, deep inside the 24-tick aftermath window.
+    runTicks(h, 121, 132);
+    h.state.run.wave = 30;
+    const win = endAsVictory(h);
+    assert.ok(isKillcamTape(win.highlight), 'the win plate carries the fallback clip');
+    assert.ok(win.highlight.endSample < wholeEnd,
+      `inside the window the fallback is truncated (end ${win.highlight.endSample} < ${wholeEnd})`);
+    assert.equal(survivalResults._heroClip?.complete, false,
+      'the stored fallback is flagged incomplete, not retained-final');
+
+    h.bus.emit('run:swarmDeepRequested'); // Keep Going through the live producer
+    runTicks(h, 133, 800); // maturity re-cuts whole; the ring then rolls clean past it
+    assert.equal(survivalResults._heroClip?.complete, true,
+      'maturity upgraded the fallback to the complete clip');
+
+    // The deep run ends in defeat (inlined: endAsDefeat asserts exactly one
+    // published result, and the win already published its own).
+    h.bus.emit('player:death', {
+      killerId: 9, attacker: 'Reaver Corsair', weapon: 'Pulse Laser S',
+      direction: 'AFT', dominantLayer: 'hull',
+    });
+    runTicks(h, 801, 1101);
+    const ready = h.emitted.filter((e) => e.event === 'run:resultsReady');
+    assert.equal(ready.length, 2, 'the win and the deep run each publish once');
+    const result = ready[1].payload;
+    assert.equal(result.bestMoment.tick, 120, 'the final plate still names the carom');
+    assert.ok(isKillcamTape(result.highlight), 'the carom clip rides the final plate');
+    assert.equal(result.highlight.endSample, wholeEnd,
+      'the final plate shows the whole aftermath, not the truncated fallback');
+    assert.equal(result.highlight.ships.length, 4, 'actor + three relay bodies');
+  } finally {
+    teardownRelayRun();
+  }
+});
+
+test('a carom moments before death seals complete during the held plate', () => {
+  const h = bootRelayRun();
+  try {
+    addBody(h, 101, 1); addBody(h, 102, 2);
+    const victim = addBody(h, 103, 3);
+    runTicks(h, 0, 120);
+    h.bus.emit('stunt:trickDetected', shallowTrick({
+      tick: 120, rootTick: 100, targetId: 103, midId: 101, sourceId: 102,
+    }));
+    victim.alive = false;
+    const wholeEnd = completeEndSample(120);
+    // Death lands 10 ticks after the blow — inside the 24-tick aftermath.
+    // Publish seals the truncated fallback; the plate is then held on the
+    // explosion delay (0.6 s of world clock, tick 166 here; the 240-tick
+    // bound is only the anti-stall cap) while the recorder keeps noting,
+    // so maturity at tick 144 can still seal the clip whole.
+    runTicks(h, 121, 130);
+    h.bus.emit('player:death', {
+      killerId: 9, attacker: 'Reaver Corsair', weapon: 'Pulse Laser S',
+      direction: 'AFT', dominantLayer: 'hull',
+    });
+    const heldPlate = survivalResults._pendingResults?.result;
+    assert.ok(heldPlate, 'the defeat plate is held for the explosion');
+    assert.equal(heldPlate.bestMoment.tick, 120, 'the held plate names the carom');
+    assert.ok(isKillcamTape(heldPlate.highlight), 'the fallback clip rides the held plate');
+    assert.ok(heldPlate.highlight.endSample < wholeEnd,
+      'at publish the clip is still truncated inside the aftermath window');
+
+    runTicks(h, 131, 150); // maturity at tick 144 seals the complete clip mid-hold
+    assert.equal(h.emitted.filter((e) => e.event === 'run:resultsReady').length, 0,
+      'the plate is still held when maturity lands');
+    assert.equal(survivalResults._pendingResults?.result?.highlight?.endSample, wholeEnd,
+      'the held plate takes the completed clip when maturity seals it');
+
+    runTicks(h, 151, 430); // past the explosion delay (due tick 166; 240-tick cap at 370)
+    const result = publishedResult(h);
+    assert.equal(result.bestMoment.tick, 120, 'the announced plate names the carom');
+    assert.ok(isKillcamTape(result.highlight), 'the carom clip rides the announced plate');
+    assert.equal(result.highlight.endSample, wholeEnd,
+      'the announced plate shows the whole aftermath, not the publish-time truncation');
+    assert.equal(result.highlight.ships.length, 4, 'actor + three relay bodies');
+  } finally {
+    teardownRelayRun();
+  }
+});
+
+// --- Repair-2 latches (PLAY-REEL review B, IMPORTANT 1/3) ---------------------
+// A mature cut that refuses or throws is terminal for that incident: ring
+// footage only leaves, so retrying every tick can never succeed. A held
+// truncated fallback stays published exactly as-is; only the retries stop.
+
+test('a refused mature re-cut latches: held truncated clip stays, single attempt', () => {
+  const h = bootRelayRun();
+  try {
+    addBody(h, 101, 1); addBody(h, 102, 2);
+    const victim = addBody(h, 103, 3);
+    runTicks(h, 0, 120);
+    h.bus.emit('stunt:trickDetected', shallowTrick({
+      tick: 120, rootTick: 100, targetId: 103, midId: 101, sourceId: 102,
+    }));
+    victim.alive = false;
+    const wholeEnd = completeEndSample(120);
+    // Win inside the aftermath: publish seals (and holds) the truncated fallback.
+    runTicks(h, 121, 132);
+    h.state.run.wave = 30;
+    const win = endAsVictory(h);
+    assert.ok(isKillcamTape(win.highlight), 'the win plate carries the fallback clip');
+    assert.equal(survivalResults._heroClip?.complete, false, 'fallback held incomplete');
+    const heldTape = survivalResults._heroClip.tape;
+    assert.ok(heldTape.endSample < wholeEnd, 'the held fallback is truncated');
+
+    h.bus.emit('run:swarmDeepRequested'); // Keep Going — the re-cut may still upgrade
+    // Flood the ship pool before maturity (tick 144) so the dead victim's
+    // track — the recorder's preferred recycle — is gone when the mature
+    // re-cut scans: that attempt must refuse cleanly.
+    for (let i = 0; i < 56; i++) addBody(h, 300 + i, 20 + i);
+    runTicks(h, 133, 200);
+    assert.equal(survivalResults._heroClip?.tape, heldTape,
+      'the refused re-cut preserves the held truncated clip untouched');
+    assert.equal(survivalResults._heroClip?.complete, false, 'no upgrade landed');
+    assert.equal(survivalResults._heroClipTriedHero, survivalResults._hero,
+      'the refused mature attempt latched — one scan, never per-tick retries');
+
+    runTicks(h, 201, 400); // many ticks past maturity: still latched, still held
+    assert.equal(survivalResults._heroClip?.tape, heldTape, 'no later tick re-cut or replaced it');
+    assert.equal(survivalResults._heroClipTriedHero, survivalResults._hero);
+
+    // The deep run's defeat publishes the held truncated clip exactly as held.
+    h.bus.emit('player:death', {
+      killerId: 9, attacker: 'Reaver Corsair', weapon: 'Pulse Laser S',
+      direction: 'AFT', dominantLayer: 'hull',
+    });
+    runTicks(h, 401, 701);
+    const ready = h.emitted.filter((e) => e.event === 'run:resultsReady');
+    assert.equal(ready.length, 2, 'the win and the deep run each publish once');
+    const result = ready[1].payload;
+    assert.equal(result.bestMoment.tick, 120, 'the final plate still names the carom');
+    assert.ok(isKillcamTape(result.highlight), 'the held clip rides the final plate');
+    assert.equal(result.highlight.endSample, heldTape.endSample,
+      'the final plate shows the held fallback, never a later re-cut');
+    assert.ok(result.highlight.endSample < wholeEnd, 'still the truncated fallback');
+  } finally {
+    teardownRelayRun();
+  }
+});
+
+test('a throwing mature cut latches instead of rescanning every tick', () => {
+  const h = bootRelayRun();
+  try {
+    addBody(h, 101, 1); addBody(h, 102, 2);
+    const victim = addBody(h, 103, 3);
+    runTicks(h, 0, 120);
+    h.bus.emit('stunt:trickDetected', shallowTrick({
+      tick: 120, rootTick: 100, targetId: 103, midId: 101, sourceId: 102,
+    }));
+    victim.alive = false;
+    runTicks(h, 121, 140); // before maturity (tick 144): nothing attempted yet
+    assert.equal(survivalResults._heroClip, null, 'no clip before maturity');
+
+    // Teardown shape: the run slot is swapped away mid-maturity, so the cut
+    // dereferences state.run.seed and throws. Retention must swallow it,
+    // latch it, and never scan again for this incident.
+    const savedRun = h.state.run;
+    const savedMode = h.state.mode;
+    h.state.run = null;
+    h.state.mode = 'flight'; // keep the recorder noting through the swapped slot
+    runTicks(h, 141, 160);
+    h.state.run = savedRun;
+    h.state.mode = savedMode;
+    assert.equal(survivalResults._heroClipTriedHero, survivalResults._hero,
+      'the throwing attempt latched before returning');
+
+    // Footage is valid again and the run is restored: a retry WOULD cut now.
+    // The latch is the only thing standing in the way — so a still-empty
+    // slot after 140 more ticks proves no rescan happened.
+    runTicks(h, 161, 300);
+    assert.equal(survivalResults._heroClip, null, 'latched: valid footage is never re-cut');
+    assert.equal(survivalResults._heroClipTriedHero, survivalResults._hero);
+  } finally {
+    teardownRelayRun();
+  }
+});
+
+test('a clip from a stale run generation never publishes', () => {
+  const h = bootRelayRun();
+  try {
+    addBody(h, 101, 1); addBody(h, 102, 2);
+    const victim = addBody(h, 103, 3);
+    runTicks(h, 0, 120);
+    h.bus.emit('stunt:trickDetected', shallowTrick({
+      tick: 120, rootTick: 100, targetId: 103, midId: 101, sourceId: 102,
+    }));
+    victim.alive = false;
+    runTicks(h, 121, 200); // mature: the complete clip detaches
+    assert.equal(survivalResults._heroClip?.complete, true, 'complete clip retained');
+    assert.ok(survivalResults._heroTape(), 'the clip serves its own generation');
+    runTicks(h, 201, 700); // the ring rolls clean past the incident
+
+    // The generation moves without _reset reaching this owner (the detached
+    // tape bypasses the ring bounds, so the epoch is its only guard).
+    survivalResults._runEpoch += 1;
+    assert.equal(survivalResults._heroTape(), null, 'a stale-epoch clip never serves');
+
+    const result = endAsVictory(h);
+    assert.equal(result.bestMoment.tick, 120, 'the moment is still named');
+    assert.equal(result.highlight, undefined,
+      'stale footage is never replayed under the label — words alone');
+  } finally {
+    teardownRelayRun();
   }
 });

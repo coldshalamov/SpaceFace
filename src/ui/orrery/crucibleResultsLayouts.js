@@ -52,6 +52,13 @@ ${X} > .k-foot > .k-words { width:100% !important; max-width:100% !important; fl
 `;
 
 export const CRUCIBLE_RESULTS_LAYOUT_CSS = `
+/* The Circuit ledger gives way only once the replay stage is visible. */
+html body #screens > .sf-crucible-results:not(.sf-runover).is-replaying[data-k-stage="live"] {
+  background: transparent !important;
+}
+html body #screens > .sf-crucible-results:not(.sf-runover).is-replaying[data-k-stage="live"] > :not(.k-foot) {
+  visibility: hidden !important;
+}
 /* 0 — Tactical hangar backdrop replacing bare black void */
 ${R},
 #crucible-results-overlay.sf-crs {

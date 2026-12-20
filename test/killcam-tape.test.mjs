@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import {
   KILLCAM_MAX_ROUNDS,
   KILLCAM_MAX_SHIPS,
+  KILLCAM_RELAY_AFTERMATH_SAMPLES,
   KILLCAM_SAMPLE_COUNT,
   KILLCAM_SAMPLE_RATE,
   KILLCAM_TAPE_SCHEMA,
@@ -19,6 +20,7 @@ import {
   killcamRecorder,
   killcamSessionCensus,
   killcamStageRequestFor,
+  retainedRelayTape,
   skipKillcamPlayback,
   killcamPlaybackSkipped,
   takeKillcamTape,
@@ -477,4 +479,95 @@ test('absent entity list closes stale tracks, and clear() resets for the next ro
   assert.deepEqual([...fresh.ships[0].x], [100, 101]);
   assert.equal(fresh.rounds.length, 0);
   assert.equal(fresh.flashes.length, 0);
+});
+
+// --- Retained relay clip (FND-PLAY-REEL) -------------------------------------
+// The run's best relay is cut from the live ring the moment its aftermath is
+// recorded, as ONE detached tape for exactly its actors — so it is still
+// playable rounds later, after the ring has rolled clean past it.
+
+function relayFixture() {
+  const lane = (id, team, z, silhouette) => ({
+    id, type: 'ship', team, alive: true, radius: 5, rot: 0,
+    data: { silhouette, defId: silhouette }, pos: { x: 0, z },
+  });
+  const player = lane('player', 0, 0, 'kestrel');
+  const mid = lane('mid', 1, 5, 'mule');
+  const source = lane('ram', 1, 9, 'ram');
+  const target = lane('victim', 1, 3, 'wasp');
+  const ships = [[player, 0], [mid, 10], [source, 20], [target, 30]];
+  const state = {
+    tick: 0, playerId: 'player', entityList: [player, mid, source, target],
+    run: { kind: 'survival', phase: 'active', seed: 9, ruleset: 'swarm' },
+    settings: { video: { motionReduce: false } },
+  };
+  const stepTo = (tick) => {
+    state.tick = tick;
+    for (const [ship, base] of ships) { ship.pos.x = base + tick * 0.5; }
+    killcamRecorder.update(1 / 60, state);
+  };
+  // A relay whose killing blow lands at tick 120 (sample 60), rooted at tick
+  // 100 (sample 50): actor player, bodies victim <- mid <- ram.
+  const relay = {
+    actorId: 'player', targetId: 'victim', bodyIds: ['victim', 'mid', 'ram'],
+    sourceId: 'ram', rootTick: 100, tick: 120, depth: 3, bodies: 3,
+  };
+  return { state, stepTo, relay, target };
+}
+
+test('a retained relay clip waits for its aftermath, then seals exactly its actors', () => {
+  const { state, stepTo, relay, target } = relayFixture();
+  killcamRecorder.init({ state, bus: createBus() });
+  try {
+    for (let tick = 0; tick <= 120; tick++) stepTo(tick);
+    target.alive = false; // the blow lands; the victim's track closes next sample
+    for (let tick = 121; tick <= 130; tick++) stepTo(tick);
+    // Sample 65 < hit 60 + 12 aftermath: the retention path refuses a
+    // frame-truncated cut. The unconstrained fallback still seals (end-of-run).
+    assert.equal(retainedRelayTape(state, relay, { requireAftermath: true }), null,
+      'no clip before the aftermath is recorded');
+    assert.ok(isKillcamTape(retainedRelayTape(state, relay)), 'the end-of-run fallback is unchanged');
+
+    const matureTick = (relay.tick / STRIDE + KILLCAM_RELAY_AFTERMATH_SAMPLES) * STRIDE;
+    for (let tick = 131; tick <= matureTick; tick++) stepTo(tick);
+    const tape = retainedRelayTape(state, relay, { requireAftermath: true });
+    assert.ok(isKillcamTape(tape), 'the clip seals once the aftermath is on the ring');
+    assert.equal(tape.ships.length, 4, 'actor + the three relay bodies, nobody else');
+    const dead = tape.ships.filter((s) => s.d >= 0);
+    assert.equal(dead.length, 1, 'only the victim dies on this tape');
+    assert.equal(dead[0].silhouette, 'wasp');
+    // Detached: recording on (and the ring rolling far past the incident)
+    // cannot reach back into the sealed samples.
+    const firstX = tape.ships[0].x[0];
+    for (let tick = matureTick + 1; tick <= matureTick + 600; tick++) stepTo(tick);
+    assert.equal(tape.ships[0].x[0], firstX, 'sealed samples never move');
+    assert.equal(retainedRelayTape(state, relay), null,
+      'after the roll the live ring itself has forgotten the incident — only the detached copy remains');
+  } finally {
+    killcamRecorder.destroy();
+    clearKillcamTape();
+  }
+});
+
+test('a relay clip refuses a foreign generation and any missing actor', () => {
+  const { state, stepTo, relay, target } = relayFixture();
+  killcamRecorder.init({ state, bus: createBus() });
+  try {
+    for (let tick = 0; tick <= 120; tick++) stepTo(tick);
+    target.alive = false;
+    const matureTick = (relay.tick / STRIDE + KILLCAM_RELAY_AFTERMATH_SAMPLES) * STRIDE;
+    for (let tick = 121; tick <= matureTick; tick++) stepTo(tick);
+
+    assert.equal(retainedRelayTape({ ...state }, relay), null,
+      'a state that is not the recorder\'s own generation cuts nothing');
+    assert.equal(
+      retainedRelayTape(state, { ...relay, bodyIds: [...relay.bodyIds, 'ghost'] }),
+      null, 'one unrecorded body refuses the whole clip — never a partial cast');
+    assert.equal(retainedRelayTape(state, { ...relay, tick: relay.tick + 400 }), null,
+      'a hit the ring has not reached (or has rolled past) refuses');
+    assert.ok(isKillcamTape(retainedRelayTape(state, relay, { requireAftermath: true })));
+  } finally {
+    killcamRecorder.destroy();
+    clearKillcamTape();
+  }
 });
