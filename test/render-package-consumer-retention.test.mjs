@@ -206,7 +206,10 @@ test('evicting a completed package does not abort its finished decode admission'
     try {
       const residency = createAssetResidencyRegistry();
       const loader = createRenderPackageLoader({ residency, loadGlb: async () => ({ scene: new THREE.Group() }) });
-      await loader.load(metadata);
+      const pkg = await loader.load(metadata);
+      assert.equal(pkg.shipTiers.complete, false);
+      assert.equal(pkg.hullBindingsFor({ renderPackage: pkg }, () => assert.fail('incomplete hull compiled')), null);
+      assert.equal(pkg.hullBindings, null);
       assert.equal(abortedReasons.length, 0, 'successful decode settles without aborting its admission');
       residency.releaseUnreferencedCacheOwners('completed-package-eviction', { minAgeMs: 0 });
       assert.equal(abortedReasons.length, 0,

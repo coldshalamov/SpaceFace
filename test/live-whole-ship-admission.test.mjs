@@ -5,6 +5,7 @@ import * as THREE from 'three';
 
 import {
   authoredPreloadPlanForEntity,
+  getFlightRootTemplateCacheDiagnostics,
   invalidatePartsLibraryCaches,
   isPackagedLiveWholeShipFile,
   markAuthoredBoundaryForReadmission,
@@ -17,7 +18,13 @@ import {
   wholeShipVisualForEntity,
   wrapShipWithAuthoredParts,
 } from '../src/render/partsLibrary.js';
-import { loadAuthoredPart } from '../src/render/assetLoader.js';
+import { MeshoptDecoder } from 'meshoptimizer';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
+import { loadMotionBank } from '../src/render/authoredMotion.js';
+import { createResidencyPlanTable } from '../src/render/residency/planTable.js';
+import { bindResidencyDevice, residencyDevice, retireResidencyDevice } from '../src/render/contextResourceLifecycle.js';
+import { assembleRenderPackageRecord, prepareRenderPackageBlueprint, loadAuthoredPart } from '../src/render/assetLoader.js';
 import { getAssetResidency } from '../src/render/residencyManager.js';
 import { shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
 import { presentationAllowsTargetLock } from '../src/core/presentationAdmission.js';
@@ -932,4 +939,167 @@ describe('PQ-193 required roster, liner, and opening kitbash', { concurrency: 1 
       invalidatePartsLibraryCaches(renderer);
     }
   });
+});
+
+
+test('one cooked Rig binds independent lives and keeps the outgoing fit mounted through restore', async () => {
+  const read = path => readFileSync(new URL('../' + path, import.meta.url));
+  const pilot = JSON.parse(read('assets/ships/render-packages/pilots.json')).pilots
+    .find(row => row.key === 'ashline-rig');
+  const metadata = JSON.parse(read(pilot.metadataUrl));
+  const canvas = new EventTarget();
+  const gl = { canvas };
+  const renderer = { domElement: canvas, getContext: () => gl };
+  const table = createResidencyPlanTable({ registry: getAssetResidency(renderer) });
+  bindResidencyDevice(renderer, table, { rendererGeneration: 1 });
+  const originalDevice = residencyDevice(renderer);
+  let decodes = 0;
+  const loader = createRenderPackageLoader({
+    renderer,
+    async loadGlb() {
+      decodes++;
+      await MeshoptDecoder.ready;
+      const decoder = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+      // Keep the shipped mesh, transforms, semantic ids and material slots. Only
+      // the texture transcode needs a GPU stand-in in this headless harness.
+      decoder.register(parser => ({
+        name: 'KHR_texture_basisu',
+        async loadTexture(index) {
+          const texture = new THREE.Texture({ width: 1024, height: 1024 });
+          parser.associations.set(texture, { textures: index });
+          return texture;
+        },
+      }));
+      const bytes = read(pilot.outputDir + '/render.glb');
+      return decoder.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
+    },
+    async prepareDecoded(decoded, doc, url, plan) {
+      const blueprint = prepareRenderPackageBlueprint(pilot, decoded, doc, { plan });
+      const motionBank = await loadMotionBank(doc.runtime.motionBank, async uri => new Response(read(uri)));
+      return Object.freeze({ ...blueprint, motionBank });
+    },
+  });
+  const scene = new THREE.Scene();
+  let harness;
+  const roots = new Map();
+  try {
+    const pkg = await loader.load(metadata);
+    assert.equal(pkg.shipTiers.complete, true);
+    const record = assembleRenderPackageRecord(pkg, pilot.sourceUrl);
+    harness = installFlightQueueHarness(scene);
+    const options = {
+      releaseMode: true, requiredWholeShip: true, bootstrapPlan: {}, libraryScope: 'cooked-rig',
+      loadAuthoredPart: async url => url === pilot.sourceUrl ? record : makeRecord(url),
+      onSwap({ entity, root }) { roots.set(entity.id, root); },
+    };
+    const spawn = id => {
+      const entity = makeWasp(id, { lootTableId: 'reaver_pirate', fittings: [] });
+      entity.mesh = wrapShipWithAuthoredParts(entity, emptySubstrate(), options);
+      scene.add(entity.mesh);
+      return entity;
+    };
+    const pump = async (done, check = () => {}) => {
+      for (let turn = 0; turn < 1200 && !done(); turn++) {
+        await Promise.resolve();
+        harness.scheduledFrames.shift()?.();
+        check();
+        if (turn % 50 === 49) await new Promise(resolve => setImmediate(resolve));
+      }
+      assert.ok(done(), 'admission settled within the frame pump');
+    };
+    const admit = async (entity, overrides = {}, check) => {
+      let settled = false;
+      const result = entity.mesh.userData.requestAuthoredUpgrade(renderer, scene, overrides)
+        .finally(() => { settled = true; });
+      await pump(() => settled, check);
+      await result;
+      assert.equal(entity.mesh.userData.authoredAssetState, 'authored');
+    };
+    const a = spawn('rig-life-one');
+    await admit(a);
+    const plan = pkg.hullBindings;
+    assert.ok(plan && Object.isFrozen(plan) && Object.isFrozen(plan.rows));
+    const templateRefs = getFlightRootTemplateCacheDiagnostics().liveInstanceRefs;
+    const b = spawn('rig-life-two');
+    await admit(b);
+    assert.equal(getFlightRootTemplateCacheDiagnostics().liveInstanceRefs, templateRefs + 1,
+      'second life must use the existing fit template, without a second composition');
+    const first = roots.get(a.id);
+    const second = roots.get(b.id);
+    const meshName = 'LOD0_MOTION_HULL_CORE_Hull';
+    const mesh = root => root.getObjectByName(meshName);
+    assert.equal(pkg.hullBindings, plan);
+    assert.notEqual(mesh(first), mesh(second));
+    assert.equal(mesh(first).geometry, mesh(second).geometry);
+    assert.equal(mesh(first).geometry, record.primitives.find(p => p.name === meshName).geometry);
+    assert.equal(first.userData.authoredMotionControllers.length, 1);
+    assert.equal(second.userData.authoredMotionControllers.length, 1);
+    assert.notEqual(first.userData.authoredMotionControllers[0], second.userData.authoredMotionControllers[0]);
+    first.userData.updateLod('lod2');
+    assert.equal(mesh(first).visible, false);
+    assert.equal(mesh(second).visible, true);
+    first.userData.updateLod('lod0');
+    const socket = 'SOCKET_Utility_Dorsal';
+    const mount = 'GLTFKit_Module_mod_winch_hd_' + socket + '_FIXTURE_pods/pod_utility.glb';
+    assert.equal(first.getObjectByName(mount), undefined);
+    a.data.fittings.push('mod_winch_hd');
+    markAuthoredBoundaryForReadmission(a.mesh, 'refit');
+    const gate = Promise.withResolvers();
+    let waiting = false, gateReleased = false;
+    const checkFrame = () => {
+      const mounted = a.mesh.getObjectsByProperty('name', meshName);
+      assert.equal(mounted.length, 1);
+      assert.equal(mounted[0].visible, true);
+      assert.ok(mounted[0].isMesh || mounted[0].userData.spacefaceInstanceProxy);
+      assert.equal(second.parent, b.mesh);
+    };
+    await admit(a, {
+      prepareAuthoredGpuResidency() { waiting = true; return gate.promise; },
+    }, () => {
+      checkFrame();
+      if (waiting && !gateReleased) {
+        assert.equal(first.parent, a.mesh);
+        assert.equal(roots.get(a.id), first);
+        gateReleased = true;
+        gate.resolve({ skipped: false });
+      }
+    });
+    assert.equal(gateReleased, true);
+    const fitted = roots.get(a.id);
+    assert.equal(first.parent, null);
+    assert.equal(fitted.parent, a.mesh);
+    assert.equal(fitted.getObjectsByProperty('name', socket).length, 1);
+    const anchor = fitted.getObjectByName(socket);
+    assert.equal(plan.rows[plan.sockets[socket]].name, socket);
+    assert.equal(plan.sockets[socket], record.markers.find(marker => marker.name === socket).planIndex);
+    assert.equal(anchor.userData.role, 'utility');
+    const local = fitted.userData.hull.worldToLocal(anchor.getWorldPosition(new THREE.Vector3()));
+    assert.ok(fitted.getObjectByName(mount).position.distanceTo(local) < 1e-6);
+    assert.equal(second.getObjectByName(mount), undefined);
+    assert.equal(pkg.hullBindings, plan);
+    canvas.dispatchEvent(new Event('webglcontextlost'));
+    assert.equal(originalDevice.current(), false);
+    canvas.dispatchEvent(new Event('webglcontextrestored'));
+    const restored = residencyDevice(renderer);
+    assert.notEqual(restored.gpu, originalDevice.gpu);
+    assert.equal(originalDevice.gpu.live, false);
+    markAuthoredBoundaryForReadmission(a.mesh, 'context-restored');
+    await admit(a, {}, checkFrame);
+    const rebound = roots.get(a.id);
+    assert.notEqual(rebound, fitted);
+    assert.ok(rebound.getObjectByName(mount));
+    assert.equal(mesh(rebound).geometry, mesh(second).geometry);
+    assert.equal(pkg.hullBindings, plan);
+    assert.equal(decodes, 1);
+  } finally {
+    for (const root of roots.values()) {
+      root.userData.detachAuthoredMotion?.();
+      root.userData.releaseAuthoredAssetResidency?.();
+      root.parent?.userData.releaseAuthoredAssetResidency?.();
+    }
+    harness?.restore();
+    retireResidencyDevice(renderer, true);
+    invalidatePartsLibraryCaches(renderer);
+    loader.dispose();
+  }
 });

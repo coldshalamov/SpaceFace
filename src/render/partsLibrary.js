@@ -10878,11 +10878,11 @@ async function upgradeBoundary(boundary, fallbackRoot, entity, renderer, scene, 
       try {
         pipelineReady = prepareAuthoredShipVisualPipelines(authored, {
           ...options,
-          // Immediate-commit ship upgrades publish the hull on root readiness alone â€” a
+          // Cooked hulls settle the complete group. Other upgrades can publish on root readiness â€” a
           // still-draining package-pool sibling attaches through its own armed continuation
           // instead of holding the graft (PUBLISH-01 / INV-11). The callee itself keeps the
           // all-settled contract whenever publication or pool activation is deferred.
-          attachPackagePoolsWhenReady: true,
+          attachPackagePoolsWhenReady: !authored.cookedHull,
         }, restorePipelinePhase.update);
       } finally {
         recordAdmissionWork(monotonicNow() - pipelineStartedAtMs);
@@ -11015,16 +11015,24 @@ async function handleAuthoredBoundaryAdmissionError(boundary, entity, renderer, 
   const staleRunVerdict = staleAuthoredRunVerdict(boundary, options);
   if (!swapped) {
     const retainMountedShip = !staleRunVerdict && hasMountedAuthoredShip(boundary)
-      && admissionOwnerInactive(options, entity, error);
+      && (authored?.cookedHull || admissionOwnerInactive(options, entity, error));
     // The boundary's residency owns its published hull as well as the readmission.
     // Dispose this attempt below without dropping the shared owner on cancellation.
     if (!retainMountedShip) releaseBoundaryResidency(renderer, boundary, 'authored-swap-failed', admissionEpoch);
     const cleanupErrors = [];
-    const preparedDisposal = disposeOwnedPreparedBoundary(boundary, installedDisposer);
+    // A failed incoming cooked root owns only its own reservations. Dropping the
+    // boundary here would also retire the old hull's still-visible pool slots.
+    const keepOutgoing = retainMountedShip && authored?.cookedHull;
+    if (keepOutgoing && installedDisposer && boundary.userData.__disposePreparedAuthoredBoundary === installedDisposer) {
+      delete boundary.userData.__disposePreparedAuthoredBoundary;
+    }
+    const preparedDisposal = keepOutgoing ? false : disposeOwnedPreparedBoundary(boundary, installedDisposer);
     if (preparedDisposal !== false) {
       try { await preparedDisposal; } catch (cleanupError) { cleanupErrors.push(cleanupError); }
     } else {
-      try { await releaseOwnerInstances(boundary, admissionEpoch); } catch (cleanupError) { cleanupErrors.push(cleanupError); }
+      if (!keepOutgoing) {
+        try { await releaseOwnerInstances(boundary, admissionEpoch); } catch (cleanupError) { cleanupErrors.push(cleanupError); }
+      }
       if (authored && authored.root) {
         try { await disposePreparedAuthoredShip(authored); } catch (cleanupError) { cleanupErrors.push(cleanupError); }
       }
@@ -12002,7 +12010,7 @@ async function commitAuthoredBoundary(
   // (and, if needed, upload) the maps now, while the stock body is still the picture.
   if (typeof options.ensureAuthoredTexturesReady === 'function') {
     try { await options.ensureAuthoredTexturesReady(authored.root); }
-    catch (_) { /* fail open on the draw guard's own bounded deadline */ }
+    catch (error) { if (authored.cookedHull) throw error; }
     if ((options.admissionEpoch != null && boundary.userData.admissionEpoch != null
           && boundary.userData.admissionEpoch !== options.admissionEpoch)
         || (typeof options.isAbortedStalledAdmission === 'function' && options.isAbortedStalledAdmission())
@@ -12029,6 +12037,9 @@ async function commitAuthoredBoundary(
     }
   }
 
+  if (authored.cookedHull && options.isResidencyOwnerActive?.() === false) {
+    throw new Error('Cooked hull admission owner became inactive before publication');
+  }
   const playerPackage = authored.root.userData.playerFlightPackage;
   if (playerPackage) {
     const failedKey = playerFlightPackageBlocker(boundaryLiveEntity(boundary, entity), authored.root);
@@ -13780,8 +13791,9 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
   // may interleave frames between part instantiations, and a loadout change mid-compose must
   // not assemble a torn hull-weapons-mismatch under a templateKey that no longer matches it.
   const hullRecord = selected.get('hull');
-  const authoredHullLevels = hullRecord ? authoredLevels(hullRecord) : new Set();
-  const shipTierContract = wholeShip && hullRecord ? wholeShipTierContractForRecord(hullRecord) : null;
+  const cooked = wholeShip ? cookedHullBindings(hullRecord) : null;
+  const authoredHullLevels = cooked?.levels || (hullRecord ? authoredLevels(hullRecord) : new Set());
+  const shipTierContract = cooked?.tiers || (wholeShip && hullRecord ? wholeShipTierContractForRecord(hullRecord) : null);
   if (shipTierContract) root.userData.shipTierContract = shipTierContract;
   const shipDef = SHIP_BY_ID.get(entity.data && entity.data.defId) || null;
   const weaponMounts = wholeShip
@@ -13794,8 +13806,8 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
     ? [] : authoredGreebleMounts(entity, shipDef, library.get('greeble') || [], assemblySeed);
   const podRecordsForFit = library.get('pod') || [];
   const greebleRecordsForFit = library.get('greeble') || [];
-  const authoredJobs = wholeShip ? authoredHullJobs(hullRecord) : null;
-  const integrated = wholeShip && hullIntegratesHardpoints(hullRecord);
+  const authoredJobs = cooked?.jobs || (wholeShip ? authoredHullJobs(hullRecord) : null);
+  const integrated = cooked ? cooked.integrated : wholeShip && hullIntegratesHardpoints(hullRecord);
   // RC-37 â€” a Forge body integrates its own passive hardware, but a verb module still
   // bolts on: the winch, the blink coil, the ram plate are the player's *do*, and
   // they draw even where kit boxes do not.
@@ -13853,7 +13865,9 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
   })) safetyCore = buildSafetyCore(hull, materials, palette);
   // Snapshot only mounts supplied by the hull. Parts may themselves contain internal markers, but
   // assembly topology belongs to the hull grammar and must not change as later slots are mounted.
-  const hullMounts = snapshotMounts(bindings.mounts);
+  const hullMounts = cooked ? null : snapshotMounts(bindings.mounts);
+  const socketPosition = name => hullLocalPositionForSocket(hull, name,
+    cooked && bindings.cookedNodes[cooked.sockets[name]]);
 
   if (!wholeShip) {
   const cockpitPlacement = placementFromMount(hullMounts.cockpit[0], hull, {
@@ -13981,7 +13995,7 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
   if (!bindings.navLights.length) {
     ownerLocalFallbackRoots.push(buildFallbackNavLights(hull, materials, bindings));
   }
-  ensureStandardSockets(hull, hullRecord);
+  ensureStandardSockets(hull, hullRecord, cooked ? bindings.socketNames : null);
   if (!ceresWorkfleetRole(entity) && !isRedKiteEntity(entity) && !isSableVennEntity(entity) && !isIlexArkEntity(entity)
     && !isKilnbackEntity(entity) && !isScissorwakeEntity(entity) && !isTowlineCrewEntity(entity) && !(entity?.type === 'ship' && isIronMawEntity(entity))) {
     attachRetroMounts(hull, entity, palette, selected.get('engine')?.url, hullRecord, hullPartRoot);
@@ -14000,7 +14014,7 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
       // bolted to the nose.
       if (authoredJobs && authoredJobs.has(mount.socket)) continue;
       const placement = mount.placement;
-      const socketPos = hullLocalPositionForSocket(hull, mount.socket);
+      const socketPos = socketPosition(mount.socket);
       if (socketPos) {
         placement.position = [
           socketPos[0] + mount.ordinal * 0.14,
@@ -14018,7 +14032,7 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
   }
 
   if (wholeShip && !integrated) {
-    const weaponSocketPos = hullLocalPositionForSocket(hull, 'SOCKET_Weapon_Front');
+    const weaponSocketPos = socketPosition('SOCKET_Weapon_Front');
     for (let index = 0; index < fitWeaponMounts.length; index += 1) {
       const mount = fitWeaponMounts[index];
       if (!mount.record) continue;
@@ -14228,6 +14242,7 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
     fallbackParts,
     wholeShip,
     shipTierContract,
+    cookedHull: !!bindings.cookedNodes,
     packagePoolAdmissions: [...bindings.packagePoolAdmissions],
     packagePoolReleases: bindings.packagePoolReleases,
     ownerLocalObjects: [...ownerLocalObjects],
@@ -14952,7 +14967,7 @@ function* createFlightRootTemplateEntrySteps({
   authoredSlots,
 }) {
   const packageRecipes = yield* collectFlightPackageRecipesSteps(root);
-  const templateRoot = yield* createFlightTemplateRootSteps(root);
+  const templateRoot = yield* createFlightTemplateRootSteps(root, bindings.cookedNodes?.[0]);
   let adopted = false;
   try {
     yield* stripFlightPackageTemplateSubtreesSteps(templateRoot, packageRecipes);
@@ -14962,7 +14977,7 @@ function* createFlightRootTemplateEntrySteps({
       shieldBubblePath: objectPathFromRoot(root, root.userData && root.userData.shieldBubble),
       safetyCorePath: findObjectPath(root, (object) => object.userData?.spacefaceReadabilityCore === true),
       bindings: captureFlightTemplateBindings(root, bindings),
-      authoredHullLevels: [...(authoredHullLevels || EMPTY_ARRAY)],
+      authoredHullLevels: bindings.cookedNodes ? authoredHullLevels : [...(authoredHullLevels || EMPTY_ARRAY)],
       authoredParts: [...(authoredParts || EMPTY_ARRAY)],
       authoredSlots: cloneFlightTemplateMetadata(authoredSlots || {}),
       fallbackParts: [...(root.userData?.renderContract?.proceduralFallbackParts || EMPTY_ARRAY)],
@@ -14971,7 +14986,9 @@ function* createFlightRootTemplateEntrySteps({
       packageRecipes,
       retainedGeometryBytes: estimateFlightTemplateGeometryBytes(templateRoot),
       wholeShip: wholeShip === true,
-      shipTierContract: cloneFlightTemplateMetadata(root.userData?.shipTierContract || null),
+      shipTierContract: bindings.cookedNodes ? root.userData.shipTierContract
+        : cloneFlightTemplateMetadata(root.userData?.shipTierContract || null),
+      cookedHull: !!bindings.cookedNodes,
       loadoutFingerprint,
       cacheHeld: true,
       instanceRefs: 0,
@@ -14991,20 +15008,31 @@ function createFlightTemplateRoot(sourceRoot) {
   return step.value;
 }
 
-function* createFlightTemplateRootSteps(sourceRoot) {
+function* createFlightTemplateRootSteps(sourceRoot, cookedRoot = null) {
   if (!sourceRoot || typeof sourceRoot.clone !== 'function') return null;
   // The source tree keeps its real userData; only the clone reads the projected copy, and callers
   // such as createFlightRootTemplateEntry read source userData.hull right after this returns.
   const sourceUserData = new Map();
   let templateRoot = null;
   try {
-    if (typeof sourceRoot.traverse === 'function') {
+    if (cookedRoot) {
+      // Keep the part wrapper as a path placeholder until stripFlightPackageTemplateSubtrees.
+      // Never clone the cooked graph just to discard it, or detach it from a live owner.
+      const copy = (source) => {
+        sourceUserData.set(source, source.userData);
+        source.userData = flightTemplateCloneUserData(source.userData);
+        const node = cloneObjectPreservingUserData(source, false);
+        for (const child of source.children) if (child !== cookedRoot) node.add(copy(child));
+        return node;
+      };
+      templateRoot = copy(sourceRoot);
+    } else if (typeof sourceRoot.traverse === 'function') {
       sourceRoot.traverse((object) => {
         sourceUserData.set(object, object.userData);
         object.userData = flightTemplateCloneUserData(object.userData);
       });
     }
-    templateRoot = cloneObjectPreservingUserData(sourceRoot, true);
+    if (!cookedRoot) templateRoot = cloneObjectPreservingUserData(sourceRoot, true);
     retainStaticBatchGeometryTree(templateRoot);
   } finally {
     for (const [object, userData] of sourceUserData) object.userData = userData;
@@ -15178,12 +15206,12 @@ function* collectFlightPackageRecipesSteps(root) {
   while (stack.length) {
     const object = stack.pop();
     if ((++visited % 128) === 0) yield;
-    const kids = object && object.children || EMPTY_ARRAY;
+    const recipe = object?.userData?.spacefaceFlightPackageRecipe;
+    const kids = recipe?.cookedHull ? EMPTY_ARRAY : object.children;
     for (let i = kids.length - 1; i >= 0; i--) stack.push(kids[i]);
-    const recipe = object && object.userData && object.userData.spacefaceFlightPackageRecipe;
     if (!object || !object.userData?.renderPackageInstance || !recipe) continue;
     const objectPaths = [];
-    object.traverse((child) => {
+    if (!recipe.cookedHull) object.traverse((child) => {
       const sourcePath = objectPathFromRoot(root, child);
       const relativePath = objectPathFromRoot(object, child);
       if (sourcePath && relativePath) objectPaths.push({ sourcePath, relativePath });
@@ -15408,6 +15436,8 @@ function* instantiateFlightRootTemplateBodySteps(
   partial.root = root;
   clearFlightTemplateDynamicUserData(root);
   const packageBindings = (entry.packageRecipes || EMPTY_ARRAY).length ? createBindings() : null;
+  const packageMutableMaterials = packageBindings ? new Map() : null;
+  const cookedGlow = entry.cookedHull && visibleFittingsForEntity(entity).driveGlow;
   partial.bindings = packageBindings;
   const rootName = `GLTFKit_${entity.data && entity.data.defId || 'ship'}`;
   const assetId = `GLTFKIT_${entity.data && entity.data.defId || 'SHIP'}_${assemblySeed.toString(16)}`;
@@ -15419,11 +15449,11 @@ function* instantiateFlightRootTemplateBodySteps(
   root.userData.authoredPartsCache = [...(entry.authoredParts || EMPTY_ARRAY)];
   root.userData.authoredSlotsCache = cloneFlightTemplateMetadata(entry.authoredSlots || {});
   root.userData.wholeShip = entry.wholeShip === true;
-  root.userData.shipTierContract = cloneFlightTemplateMetadata(entry.shipTierContract || null);
+  root.userData.shipTierContract = entry.cookedHull ? entry.shipTierContract
+    : cloneFlightTemplateMetadata(entry.shipTierContract || null);
 
   if ((entry.packageRecipes || EMPTY_ARRAY).length > 0) {
     if (!library || !scene || !ownerBoundary) return null;
-    const packageMutableMaterials = new Map();
     for (const recipe of entry.packageRecipes) {
       // Inter-recipe seam: each recreate mints a package instance and
       // specializes its flat plan inside instantiateRenderPackagePartSteps.
@@ -15435,7 +15465,7 @@ function* instantiateFlightRootTemplateBodySteps(
       const placement = {
         position: recipe.position || [0, 0, 0],
         quaternion: new THREE.Quaternion().fromArray(recipe.quaternion || [0, 0, 0, 1]),
-        targetLength: sourceLength,
+        targetLength: recipe.cookedHull ? sourceLength * recipe.scale[0] : sourceLength,
         label: recipe.label || record.assetId || record.url || 'Package',
         mirrorFinZ: recipe.mirrorFinZ === true,
       };
@@ -15461,12 +15491,14 @@ function* instantiateFlightRootTemplateBodySteps(
   const shieldBubble = findFlightTemplateObject(root, entry.shieldBubblePath);
   const safetyCore = findFlightTemplateObject(root, entry.safetyCorePath);
   const bindings = restoreFlightTemplateBindings(root, entry.bindings, packageBindings);
+  if (bindings && packageBindings?.cookedNodes) bindings.cookedNodes = packageBindings.cookedNodes;
   if (!hull || !bindings) return null;
   root.userData.hull = hull;
   root.userData.shieldBubble = shieldBubble;
   normalizeWaspDomeGlass(root, entity);
 
   const primaryDrive = completeDriveBinding(bindings);
+  if (cookedGlow) applyFittedDriveGlow(bindings, packageMutableMaterials, cookedGlow);
   const navLightBase = bindings.navLights.map((mesh) => (
     mesh && mesh.material && Number.isFinite(mesh.material.emissiveIntensity)
       ? mesh.material.emissiveIntensity : 1
@@ -15491,7 +15523,8 @@ function* instantiateFlightRootTemplateBodySteps(
     },
   });
   synchronizeSecondaryDrives(primaryDrive, bindings);
-  installAuthoredLod(root, bindings, safetyCore, new Set(entry.authoredHullLevels || EMPTY_ARRAY), entry.wholeShip === true);
+  installAuthoredLod(root, bindings, safetyCore, entry.cookedHull ? entry.authoredHullLevels
+    : new Set(entry.authoredHullLevels || EMPTY_ARRAY), entry.wholeShip === true);
   root.userData.updateLod('lod0');
   yield* attachAuthoredMotionDriverSteps(root, entity, bindings.authoredMotions);
   if (entry.producerManifest) {
@@ -15507,7 +15540,7 @@ function* instantiateFlightRootTemplateBodySteps(
     releaseFlightTemplate(reason)
   );
 
-  const ownerLocalMaterials = new Set();
+  const ownerLocalMaterials = new Set(cookedGlow ? packageMutableMaterials.values() : EMPTY_ARRAY);
   const renderPackageInstances = [];
   // Stepped census â€” same per-node work and pre-order as the sync traverse.
   const censusStack = [root];
@@ -15535,7 +15568,8 @@ function* instantiateFlightRootTemplateBodySteps(
     authoredSlots: cloneFlightTemplateMetadata(entry.authoredSlots || {}),
     fallbackParts: [...(entry.fallbackParts || EMPTY_ARRAY)],
     wholeShip: entry.wholeShip === true,
-    shipTierContract: cloneFlightTemplateMetadata(entry.shipTierContract || null),
+    shipTierContract: root.userData.shipTierContract,
+    cookedHull: !!packageBindings?.cookedNodes,
     packagePoolAdmissions: [...bindings.packagePoolAdmissions],
     packagePoolReleases: bindings.packagePoolReleases,
     ownerLocalObjects: [],
@@ -15604,8 +15638,9 @@ function* createFlightTemplateRootInstanceSteps(templateRoot, sliceEvery = 128) 
 }
 
 function captureFlightTemplateBindings(root, bindings) {
+  const indices = bindings.cookedNodes && new Map(bindings.cookedNodes.map((node, i) => [node, i]));
   const capture = (objects) => (objects || EMPTY_ARRAY)
-    .map((object) => objectPathFromRoot(root, object))
+    .map((object) => indices?.get(object) ?? objectPathFromRoot(root, object))
     .filter((path) => path !== null);
   return {
     driveFans: capture(bindings.driveFans),
@@ -15623,7 +15658,8 @@ function captureFlightTemplateBindings(root, bindings) {
 
 function restoreFlightTemplateBindings(root, paths, supplemental = null) {
   if (!paths) return null;
-  const restore = (items) => (items || EMPTY_ARRAY).map((path) => findFlightTemplateObject(root, path));
+  const restore = (items) => (items || EMPTY_ARRAY).map((path) =>
+    typeof path === 'number' ? supplemental?.cookedNodes?.[path] : findFlightTemplateObject(root, path));
   const bindings = createBindings();
   for (const key of ['driveFans', 'driveCores', 'drivePlumes', 'navLights', 'sensorSlits', 'armor', 'secondary', 'decals', 'lodDynamicDetails']) {
     bindings[key] = restore(paths[key]);
@@ -16406,8 +16442,8 @@ export function authoredHullJobs(hullRecord) {
 }
 
 /** Resolve a standard/authored fit socket to a placement position in normalized hull space. */
-function hullLocalPositionForSocket(hull, socketName) {
-  const socket = hull && typeof hull.getObjectByName === 'function' ? hull.getObjectByName(socketName) : null;
+function hullLocalPositionForSocket(hull, socketName, bound = null) {
+  const socket = bound || hull?.getObjectByName?.(socketName);
   if (!socket) return null;
   const local = hull.worldToLocal(socket.getWorldPosition(new THREE.Vector3()));
   return [local.x, local.y, local.z];
@@ -17482,6 +17518,95 @@ function instantiateRenderPackagePart(record, parent, placement, palette, scene,
   return step.value;
 }
 
+function immutableMembership(values) {
+  // Freezing a Set would still leave add/delete available to consumers.
+  return Object.freeze({ size: values.size, has: values.has.bind(values) });
+}
+
+// Compile against the loader's source indices, never against a painted life. The
+// destination lists reuse registerBinding so exceptions and cooked hulls agree.
+function compileHullBindings(record, entries) {
+  const direct = isFlightStaticRenderPackageEligible(record);
+  const layout = direct ? [null, ...record.primitives, ...record.markers] : entries;
+  const fit = airframeFit(record, { label: 'Hull' });
+  const groups = createBindings();
+  const sockets = Object.create(null);
+  // Ceres splits the named carriers from their drawables. Normalize a projection,
+  // leaving the loader's semantic nodes and the decoded source names untouched.
+  let projected, overrides;
+  if (record.assetId === CERES_BREAKER_ASSET && !direct) {
+    projected = entries.map(({ source }) => ({
+      name: source.name, isMesh: source.isMesh, userData: source.userData,
+      position: source.position, quaternion: source.quaternion, scale: source.scale, children: [],
+    }));
+    entries.forEach(({ parentIndex }, i) => projected[parentIndex]?.children.push(projected[i]));
+    overrides = normalizeCeresWorkfleetPackageNodes(record.assetId, projected, new Map());
+  }
+  const rows = layout.map((entry, index) => {
+    if (!index) return null;
+    const source = direct ? entries[entry.planIndex].source : entry.source;
+    const tags = Object.freeze(overrides?.get(projected[index])
+      || (direct ? entry.tags : source.userData?.spacefaceTags) || {});
+    const name = projected?.[index].name ?? entry.name;
+    const mesh = direct ? index <= record.primitives.length : source.isMesh === true;
+    const material = direct ? entry.material : source.material;
+    const geometry = direct ? entry.geometry : source.geometry;
+    if (mesh) stampGeometryBatchKey(geometry, renderPackageGeometryIdentity(record, name));
+    let socket = null;
+    if (!mesh && tags.socket) {
+      sockets[name] ??= index;
+      const pose = new THREE.Object3D();
+      pose.name = name;
+      if (direct) pose.position.setFromMatrixPosition(entry.matrix);
+      else pose.position.copy(source.position);
+      const original = pose.position.clone();
+      if (fit) alignAirframeSocket(pose, fit);
+      socket = Object.freeze({
+        role: tags.socketRole || source.userData?.role || 'attachment',
+        forward: Object.freeze([...(tags.socketForward || source.userData?.forward || [1, 0, 0])]),
+        position: !pose.position.equals(original) ? Object.freeze(pose.position.toArray()) : null,
+        driveNozzle: pose.userData.driveNozzle,
+      });
+    }
+    const row = {
+      name, isMesh: mesh, tags, socket, destinations: [],
+      lod: mesh && tags.lod || null, mount: tags.mount || null,
+      visible: !tags.lod || tags.lod === 'lod0',
+      dedicated: mesh && requiresPerShipMesh({ material, tags }),
+      pool: !direct && canPoolRenderPackageShipMesh(source, tags, false),
+      crowdPool: !direct && canPoolRenderPackageShipMesh(source, tags, true),
+    };
+    registerBinding(row, tags, groups);
+    return row;
+  });
+  for (const [key, list] of Object.entries(groups)) {
+    if (Array.isArray(list)) for (const row of list) row.destinations.push(key);
+  }
+  for (const row of rows) {
+    if (!row) continue;
+    Object.freeze(row.destinations);
+    Object.freeze(row);
+  }
+  return Object.freeze({
+    direct, rows: Object.freeze(rows), tiers: record.renderPackage.shipTiers,
+    sockets: Object.freeze(sockets),
+    levels: immutableMembership(authoredLevels(record)),
+    jobs: immutableMembership(authoredHullJobs(record)),
+    integrated: hullIntegratesHardpoints(record),
+  });
+}
+
+function cookedHullBindings(record) {
+  if (record?.renderPackage?.metadata?.runtime?.slot !== 'hull') return null;
+  return record.renderPackage.hullBindingsFor?.(record, compileHullBindings) || null;
+}
+
+function bindHullRow(object, row, bindings) {
+  for (const key of row.destinations) bindings[key].push(object);
+  if (row.lod) bindings.lod[row.lod]?.push(object);
+  if (row.mount) bindings.mounts[row.mount]?.push(object);
+}
+
 // Canonical render-package instantiation. The flat-plan loop yields per 128 nodes and the motion
 // bind delegates to its Steps twin so a fat package instance no longer fuses into one leg.
 function* instantiateRenderPackagePartSteps(record, parent, placement, palette, scene, owner, bindings, mutableMaterials, staticBatches = null) {
@@ -17507,17 +17632,19 @@ function* instantiateRenderPackagePartSteps(record, parent, placement, palette, 
   // A flight-static primitive already carries the immutable table's tags. Only a reconstructed
   // hierarchy needs the name lookup and node factory. Mirrored placements and ineligible packages
   // stay on their ordinary producer.
-  const directFlight = isFlightStaticRenderPackageEligible(record, {
+  const cooked = placement.label === 'Hull' && !placement.mirrorFinZ
+    ? cookedHullBindings(record) : null;
+  const directFlight = cooked?.direct ?? isFlightStaticRenderPackageEligible(record, {
     mirrorFinZ: placement.mirrorFinZ === true,
   });
-  const tagsByName = directFlight ? null : new Map([
+  const tagsByName = directFlight || cooked ? null : new Map([
     ...(record.primitives || []).map((primitive) => [primitive.name, primitive.tags]),
     ...(record.markers || []).map((marker) => [marker.name, marker.tags]),
   ]);
   const createNode = !directFlight && record.assetId !== CERES_BREAKER_ASSET
     && canBatchRenderPackageOwner(owner?.userData?.kind) && scene?.isScene
     ? createRenderPackageShipNodeFactory({
-      scene, owner, record, palette, tagsByName, mutableMaterials, placement,
+      scene, owner, record, palette, tagsByName, cooked, mutableMaterials, placement,
       poolAdmissions: bindings.packagePoolAdmissions,
       poolReleases: bindings.packagePoolReleases,
       mirrorFinZ: placement.mirrorFinZ === true,
@@ -17563,8 +17690,13 @@ function* instantiateRenderPackagePartSteps(record, parent, placement, palette, 
       + 'the loader must publish planNodes for package instantiation.',
     );
   }
+  if (cooked) {
+    if (planNodes.length !== cooked.rows.length) throw new Error(`Hull plan mismatch for ${record.url}`);
+    bindings.cookedNodes = planNodes;
+    partRoot.userData.spacefaceFlightPackageRecipe.cookedHull = true;
+  }
   const ceresNodeTags = tagsByName && normalizeCeresWorkfleetPackageNodes(record.assetId, planNodes, tagsByName);
-  const socketFit = airframeFit(record, placement);
+  const socketFit = cooked ? null : airframeFit(record, placement);
   for (let i = 1; i < planNodes.length; i++) {
     if (i % 128 === 0) yield;
     const object = planNodes[i];
@@ -17572,7 +17704,9 @@ function* instantiateRenderPackagePartSteps(record, parent, placement, palette, 
       object.visible = false;
       continue;
     }
-    const tags = ceresNodeTags?.get(object) || tagsByName?.get(object.name) || object.userData?.spacefaceTags || {};
+    const row = cooked?.rows[i];
+    if (row && row.name !== object.name) object.name = row.name;
+    const tags = row?.tags || ceresNodeTags?.get(object) || tagsByName?.get(object.name) || object.userData?.spacefaceTags || {};
     object.userData = {
       ...(object.userData || {}),
       spacefacePartUrl: record.url,
@@ -17583,10 +17717,10 @@ function* instantiateRenderPackagePartSteps(record, parent, placement, palette, 
 
     if (object.isMesh) {
       if (object.visible === false) continue;
-      stampGeometryBatchKey(object.geometry, renderPackageGeometryIdentity(record, object.name) + (placement.mirrorFinZ ? '|fin-port' : ''));
+      if (!row) stampGeometryBatchKey(object.geometry, renderPackageGeometryIdentity(record, object.name) + (placement.mirrorFinZ ? '|fin-port' : ''));
       const primitive = { material: object.material, tags };
       if (object.userData?.spacefacePackageMaterialPrepared !== true) {
-        object.material = requiresPerShipMesh(primitive)
+        object.material = (row ? row.dedicated : requiresPerShipMesh(primitive))
           ? dedicatedMaterialFor(
               object.material, tags, palette, mutableMaterials,
               `${record.url}|${placement.label}|${object.name}`,
@@ -17598,7 +17732,7 @@ function* instantiateRenderPackagePartSteps(record, parent, placement, palette, 
       object.receiveShadow = materials.some((material) => material && !material.transparent);
       const batchable = mergePackageMeshes
         && isRigidOpaqueBatchableSurface(object, tags, { requiresPerShipMesh });
-      object.visible = !tags.lod || tags.lod === 'lod0';
+      object.visible = row ? row.visible : !tags.lod || tags.lod === 'lod0';
       if (batchable) {
         staticBatches.add({
           record,
@@ -17614,10 +17748,24 @@ function* instantiateRenderPackagePartSteps(record, parent, placement, palette, 
         retirePackagePoolCandidate(scene, object);
         demotePackageMeshToStaticBatch(object);
       }
-      registerBinding(object, tags, bindings);
+      if (row) bindHullRow(object, row, bindings);
+      else registerBinding(object, tags, bindings);
       continue;
     }
 
+    if (row) {
+      if (row.socket) {
+        if (bindings.socketNames.has(row.name)) { object.visible = false; continue; }
+        bindings.socketNames.add(row.name);
+        const { position, driveNozzle, role, forward } = row.socket;
+        if (position) { object.position.fromArray(position); object.updateMatrix(); }
+        if (driveNozzle !== undefined) object.userData.driveNozzle = driveNozzle;
+        Object.assign(object.userData, { spacefaceSocket: true, role, forward });
+      }
+      object.visible = row.visible;
+      bindHullRow(object, row, bindings);
+      continue;
+    }
     if (tags.socket) {
       if (bindings.socketNames.has(object.name)) {
         object.visible = false;
@@ -17652,21 +17800,23 @@ function renderPackageGeometryIdentity(record, name) {
 }
 
 function createRenderPackageShipNodeFactory({
-  scene, owner, record, palette, tagsByName, mutableMaterials, placement, poolAdmissions, poolReleases, mirrorFinZ = false,
+  scene, owner, record, palette, tagsByName, cooked, mutableMaterials, placement, poolAdmissions, poolReleases, mirrorFinZ = false,
 }) {
-  return ({ source }) => {
+  return ({ source, planIndex }) => {
     if (suppressKestrelPersonalMark(record, source.name, palette)) {
       const hidden = cloneObjectPreservingUserData(source, false);
       hidden.visible = false;
       return hidden;
     }
-    const tags = tagsByName.get(source.name) || source.userData?.spacefaceTags || {};
+    const row = cooked?.rows[planIndex];
+    if (cooked && !row) return null;
+    const tags = row?.tags || tagsByName.get(source.name) || source.userData?.spacefaceTags || {};
     const crowd = owner.userData.kind === 'ship' && palette.wearClass !== 'player';
-    if (!canPoolRenderPackageShipMesh(source, tags, crowd)) return mirrorFinZ ? mirroredFinNode(source) : null;
+    if (!(row ? (crowd ? row.crowdPool : row.pool) : canPoolRenderPackageShipMesh(source, tags, crowd))) return mirrorFinZ ? mirroredFinNode(source) : null;
 
     const material = sharedMaterialFor(source.material, tags, palette);
     const object = mirrorFinZ ? mirroredFinNode(source) : cloneObjectPreservingUserData(source, false);
-    stampGeometryBatchKey(object.geometry, renderPackageGeometryIdentity(record, source.name) + (mirrorFinZ ? '|fin-port' : ''));
+    if (!row) stampGeometryBatchKey(object.geometry, renderPackageGeometryIdentity(record, source.name) + (mirrorFinZ ? '|fin-port' : ''));
     // The shader belongs to the pool. Damage, repairs and blink phase
     // belong to this exact lamp even before promotion and after collapse.
     object.material = tags.damageRole === 'navLight'
@@ -18534,10 +18684,12 @@ function installAuthoredLod(root, bindings, safetyCore, authoredHullLevels, whol
   const baseUpdate = root.userData.updateLod;
   const levelsByPart = new Map();
   let appliedLevel = null;
+  const completeUrl = bindings.cookedNodes?.[0]?.userData?.spacefacePartUrl;
   for (const [bucket, objects] of Object.entries(bindings.lod)) {
     for (const object of objects) {
       installStaticLodLeafMatrixUpdate(object);
       const key = lodPartKey(object);
+      if (key === completeUrl) continue; // All three tiers verified by the loader.
       if (!levelsByPart.has(key)) levelsByPart.set(key, new Set());
       levelsByPart.get(key).add(bucket);
     }
@@ -20890,9 +21042,9 @@ function getFallbackNavLightGeometry() {
   return fallbackNavLightGeometry;
 }
 
-function ensureStandardSockets(hull, hullRecord) {
-  const found = new Set();
-  hull.traverse((object) => {
+function ensureStandardSockets(hull, hullRecord, known = null) {
+  const found = known || new Set();
+  if (!known) hull.traverse((object) => {
     if (object.userData && object.userData.spacefaceSocket) found.add(object.name);
   });
   // SFQ-B172: an integrated forge hull models its own hardware. A weapon/engine/trail station

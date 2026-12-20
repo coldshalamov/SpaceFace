@@ -163,3 +163,20 @@ test('all roster hulls and the liner select a shipped render package without mod
       `${label} shipped render payload matches its package`);
   }
 });
+
+
+test('refitting a Reaver keeps the same cooked body and adds the winch socket load', () => {
+  const entity = { id: 'rig-refit', type: 'ship', team: 1, alive: true,
+    data: { defId: 'ship_wasp', lootTableId: 'reaver_pirate', fittings: [] } };
+  const body = 'wholeships/ashline_rig.glb';
+  assert.deepEqual(livePlan(entity), { hull: [body] });
+  entity.data.fittings.push('mod_winch_hd');
+  assert.deepEqual(livePlan(entity), { hull: [body], pod: ['pods/pod_utility.glb'] });
+  const pilot = lookupAsset(PART_ROOT + body);
+  const { runtime } = JSON.parse(readFileSync(resolve(ROOT, pilot.metadataUrl), 'utf8'));
+  const mount = runtime.markers.find(marker => marker.name === 'SOCKET_Utility_Dorsal');
+  assert.equal(mount.tags.socketRole, 'utility');
+  assert.ok(Number.isInteger(mount.planIndex));
+  entity.data.fittings.pop();
+  assert.deepEqual(livePlan(entity), { hull: [body] });
+});

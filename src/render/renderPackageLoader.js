@@ -1046,6 +1046,7 @@ function compileFlightLayout(plan, prepared) {
 
 class LoadedRenderPackage {
   #flightLayout;
+  #hullBindings;
   #template;
   #lifecycle;
   #counters;
@@ -1120,7 +1121,19 @@ class LoadedRenderPackage {
     this.released = false;
   }
 
+  // Owned by this decoded generation. Neither the compiler nor any live owner
+  // is retained. Device loss retires GPU admissions, not these CPU indices.
+  hullBindingsFor(record, compile) {
+    if (!this.shipTiers?.complete || !this.metadata.runtime || this.evicted || this.released
+        || !this.prepared || record.renderPackage !== this || record.url !== this.prepared.url
+        || record.primitives !== this.prepared.primitives || record.markers !== this.prepared.markers) return null;
+    return this.#hullBindings ??= compile(record, this.#plan.entries);
+  }
+
+  get hullBindings() { return this.#hullBindings ?? null; }
+
   markEvicted() {
+    this.#hullBindings = undefined;
     // The decoded source graph is retiring; instances own distinct Object3Ds.
     for (const entry of this.#plan?.entries || []) entry.source.castShadow = false;
     this.released = true;
