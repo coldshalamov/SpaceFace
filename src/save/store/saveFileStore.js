@@ -420,6 +420,35 @@ export function createSaveFileStore(request = createSaveFileTransport()) {
   });
 }
 
+// LIFE-34 pinned save revision (SAVE-S2 surface): a staged candidate must
+// resolve exactly the bytes revision it was opened against, never whatever
+// a concurrent autosave wrote in the meantime. The pin is the header
+// generation plus the recovery flag of the read that minted it; resolving
+// re-reads through the same campaign handle and refuses on any change.
+export async function pinSaveRevision(handle, slot) {
+  const decoded = await handle.read(slot);
+  if (!decoded) return Object.freeze({ slot, generation: null, recovery: false });
+  return Object.freeze({
+    slot,
+    generation: decoded.header?.generation ?? null,
+    recovery: decoded.recovery === true,
+  });
+}
+
+export async function resolvePinnedSaveRevision(handle, pin) {
+  if (!pin || typeof pin !== 'object') throw new Error('Invalid save revision pin');
+  const decoded = await handle.read(pin.slot);
+  if (!decoded) {
+    if (pin.generation == null) return null;
+    throw new Error('Save revision changed');
+  }
+  if ((decoded.header?.generation ?? null) !== pin.generation
+    || (decoded.recovery === true) !== pin.recovery) {
+    throw new Error('Save revision changed');
+  }
+  return decoded;
+}
+
 let activePageProfile = null;
 const memoryPageRows = new Map();
 

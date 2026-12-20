@@ -279,6 +279,9 @@ class WorkerChannel {
   booted = false;
   earlyMessage = null;
   earlyError = null;
+  // Stamped by SimWorkerHost at attempt claim (LIFE-34); null only on a
+  // standalone channel, which falls back to the init sequence in post().
+  attemptId = null;
   playerAttempt = null;
   playerCommitted = false;
 
@@ -637,6 +640,15 @@ export class SimWorkerHost {
   #channel = null;
   #lane = null;
   #facade = null;
+  // LIFE-34: one pending attempt slot shared by title prewarm, Retry and
+  // loads. The slot holds at most one unadopted candidate channel; together
+  // with the single live channel that bounds live incarnations to two (A
+  // plus standby B) with no separate cap. Attempt ids are monotonic for the
+  // host's lifetime and distinct from incarnation (per channel), input
+  // generation and successful run generation: a superseded candidate's
+  // receipts can never validate against its successor even on a reused seq.
+  #nextAttemptId = 0;
+  #pendingAttempt = null;
   // Presentation may already be running when the player retries a slow
   // startup. Its last requests still apply even if the lane never got ready.
   clockActive = false;
@@ -644,33 +656,84 @@ export class SimWorkerHost {
 
   get current() { return this.#channel?.terminated ? null : this.#channel; }
 
-  // Title preparation and lane construction use the same channel. A tool
-  // supplying its own transport keeps its immediate-init contract.
-  start(options = {}) {
-    if (this.current && !this.current.closed) return this.current;
-    this.dispose();
-    const channel = this.#channel = createBrowserChannel({ ...options, saveHost: this.#saveHost });
+  get pendingAttempt() {
+    const pending = this.#pendingAttempt;
+    if (!pending || pending.channel.terminated || pending.channel.closed) return null;
+    return Object.freeze({
+      attemptId: pending.attemptId, kind: pending.kind, incarnation: pending.channel.incarnation,
+    });
+  }
+
+  get attemptId() {
+    return this.#channel?.attemptId ?? this.#pendingAttempt?.attemptId ?? null;
+  }
+
+  #claimAttempt(channel, kind) {
+    const attemptId = ++this.#nextAttemptId;
+    channel.attemptId = attemptId;
+    this.#pendingAttempt = { attemptId, kind: String(kind || 'load'), channel };
+    return attemptId;
+  }
+
+  // Supersession releases the old candidate before the next attempt exists.
+  #releasePendingAttempt() {
+    const pending = this.#pendingAttempt;
+    if (!pending) return;
+    this.#pendingAttempt = null;
+    try { pending.channel.terminate(); } catch { /* release below owns recovery */ }
+  }
+
+  #openChannel(options, kind) {
+    const adapter = options.channel ?? options.channelFactory?.();
+    const channel = adapter instanceof WorkerChannel
+      ? adapter : createBrowserChannel({ ...options, adapter, saveHost: this.#saveHost });
+    this.#claimAttempt(channel, kind);
+    return channel;
+  }
+
+  // Stage the next candidate without disturbing a live lane: prewarm, Retry
+  // and load attempts all enter through this one slot. A live world (A) is
+  // never terminated here; only an unadopted candidate (B) is superseded.
+  stageCandidate(options = {}, kind = 'prewarm') {
+    this.#releasePendingAttempt();
+    let channel;
     try {
+      channel = this.#openChannel(options, kind);
       channel.post({ kind: 'prepare' });
       if (options.initFields) startTitleInit(channel, options);
       return channel;
     } catch (error) {
-      channel.terminate();
+      if (this.#pendingAttempt?.channel === channel) this.#pendingAttempt = null;
+      try { channel?.terminate(); } catch { /* rejected allocation owns no slot */ }
       throw error;
     }
+  }
+
+  // Title preparation and lane construction use the same channel. A tool
+  // supplying its own transport keeps its immediate-init contract. Repeated
+  // prewarm calls join the pending attempt instead of minting a second one.
+  start(options = {}) {
+    if (this.current && !this.current.closed) return this.current;
+    if (this.pendingAttempt) return this.#pendingAttempt.channel;
+    this.dispose();
+    return this.stageCandidate(options, 'prewarm');
   }
 
   adopt(options, build) {
     if (this.current?.closed) this.dispose();
     if (this.current && this.#lane && !this.#lane.runner.isClosed()) return this.#facade;
+    if (this.#lane?.runner.isClosed()) this.dispose();
     if (!this.current) {
+      const pending = this.pendingAttempt ? this.#pendingAttempt : null;
       try {
-        const adapter = options.channel ?? options.channelFactory?.();
-        this.#channel = adapter instanceof WorkerChannel ? adapter : createBrowserChannel({ adapter, saveHost: this.#saveHost });
+        this.#channel = pending ? pending.channel : this.#openChannel(options, 'load');
       } catch (error) {
         console.warn(`[simLane] worker construction failed: ${error?.message || error}`);
         return null;
       }
+      // Promotion consumes the pending slot: the candidate becomes the one
+      // live channel and the slot is free for the next attempt.
+      if (this.#pendingAttempt?.channel === this.#channel) this.#pendingAttempt = null;
     }
     const channel = this.current;
     try {
@@ -682,6 +745,8 @@ export class SimWorkerHost {
         this.#facade = {
           runner, journal, lane: 'worker', close: runner.close, getDiagnostics: runner.getDiagnostics,
           get incarnation() { return host.#lane.incarnation; },
+          get attemptId() { return host.attemptId; },
+          get pendingAttempt() { return host.pendingAttempt; },
           get readyPromise() { return host.#lane.readyPromise; },
         };
       }
@@ -695,6 +760,7 @@ export class SimWorkerHost {
   send = descriptor => this.current?.enqueue?.(descriptor) ?? null;
 
   dispose() {
+    this.#releasePendingAttempt();
     this.#lane?.close();
     this.#channel?.terminate();
     this.#channel = null;

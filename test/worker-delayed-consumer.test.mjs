@@ -7,7 +7,7 @@ import { FixedStepClock, nextFixedStepDeadline, SIM_DT, CLOCK_WORK_BUDGET_MS, MA
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { laneDomEvent } from '../src/core/simLaneCommands.js';
-import { buildSimInitParts, createRenderTableExpansionCoordinator } from '../src/runtime/simWorkerChannel.js';
+import { buildSimInitParts, createRenderTableExpansionCoordinator, SimWorkerHost } from '../src/runtime/simWorkerChannel.js';
 import { createRenderTable } from '../src/core/renderTable.js';
 import { SHIPPED_WEAPONS } from '../src/data/weapons.js';
 // Execute the production browser adapter and main transport with a deterministic scheduler.
@@ -1131,4 +1131,162 @@ test('missing presentation heartbeats leave active fixed-step flight running', a
     'the active worker continues fixed-step flight throughout presentation silence');
   assert.equal(f.clock.shedStepCount, 0);
   assert.equal(f.lane.getDiagnostics().error, null);
+});
+
+// ---- LIFE-34 staged candidate -------------------------------------------------
+
+function fakeHostAdapter(record, name, { failPost = false } = {}) {
+  const adapter = {
+    name, posts: [], terminated: false, messageHandler: null, errorHandler: null,
+    post(message) {
+      record.push(`post:${name}:${message.kind}`);
+      if (failPost) throw new Error('allocation refused');
+      adapter.posts.push(message);
+    },
+    onMessage(handler) { adapter.messageHandler = handler; return () => { adapter.messageHandler = null; }; },
+    onError(handler) { adapter.errorHandler = handler; return () => { adapter.errorHandler = null; }; },
+    terminate() { adapter.terminated = true; record.push(`terminate:${name}`); },
+  };
+  return adapter;
+}
+
+function stubLaneBuild(built) {
+  return (options, channel) => {
+    built.push(channel);
+    const runner = { isClosed: () => false, close() {} };
+    return {
+      incarnation: channel.incarnation, attemptId: channel.attemptId, runner, journal: {},
+      readyPromise: Promise.resolve(), close() {},
+    };
+  };
+}
+
+test('LIFE-34: one pending attempt slot supersedes B before the next attempt and never exceeds A+B', async () => {
+  const record = [];
+  const host = new SimWorkerHost(null);
+  const first = fakeHostAdapter(record, 'a1');
+  const c1 = host.start({ channel: first });
+  assert.equal(host.attemptId, 1);
+  assert.deepEqual(host.pendingAttempt, { attemptId: 1, kind: 'prewarm', incarnation: c1.incarnation });
+  // A repeated prewarm joins the same attempt instead of minting another.
+  assert.equal(host.start({ channel: fakeHostAdapter(record, 'unused') }), c1);
+  assert.equal(host.attemptId, 1);
+
+  const second = fakeHostAdapter(record, 'a2');
+  const c2 = host.stageCandidate({ channel: second }, 'continue');
+  assert.equal(first.terminated, true, 'superseded candidate is released');
+  assert.ok(record.indexOf('terminate:a1') < record.indexOf('post:a2:prepare'),
+    'supersession releases B before the next attempt posts anything');
+  assert.equal(host.pendingAttempt.attemptId, 2);
+  assert.equal(c2.attemptId, 2);
+
+  // An obsolete ready from the superseded incarnation settles nothing.
+  c1.receive({ kind: 'ready', seq: 'sim-init-title' });
+  assert.equal(c1.simInitReadyResult(), null);
+  assert.equal(host.pendingAttempt.attemptId, 2, 'the live candidate is untouched');
+
+  // Title adoption promotes the pending candidate through the same slot.
+  const built = [];
+  const facade = host.adopt({}, stubLaneBuild(built));
+  assert.equal(built[0], c2, 'adopt builds the lane on the staged candidate');
+  assert.equal(host.pendingAttempt, null, 'promotion consumes the slot');
+  assert.equal(facade.attemptId, 2);
+  assert.equal(facade.incarnation, c2.incarnation);
+
+  // A live world plus at most one candidate: staging again releases only B.
+  const third = fakeHostAdapter(record, 'a3');
+  const c3 = host.stageCandidate({ channel: third }, 'retry');
+  assert.equal(second.terminated, false, 'the live lane channel is never superseded');
+  assert.equal(host.pendingAttempt.attemptId, 3);
+  assert.equal([c2, c3].filter(channel => !channel.terminated && !channel.closed).length, 2,
+    'never more than two simulation incarnations including standby');
+  const fourth = fakeHostAdapter(record, 'a4');
+  host.stageCandidate({ channel: fourth }, 'retry');
+  assert.equal(third.terminated, true);
+  assert.equal(second.terminated, false);
+  assert.equal(host.pendingAttempt.attemptId, 4, 'attempt ids stay monotonic across supersession');
+  host.dispose();
+  assert.equal(fourth.terminated, true);
+  assert.equal(second.terminated, true);
+  assert.equal(host.pendingAttempt, null);
+});
+
+test('LIFE-34: a rejected allocation terminates the candidate and frees the slot', () => {
+  const record = [];
+  const host = new SimWorkerHost(null);
+  const bad = fakeHostAdapter(record, 'bad', { failPost: true });
+  assert.throws(() => host.stageCandidate({ channel: bad }, 'continue'), /allocation refused/);
+  assert.equal(bad.terminated, true, 'the rejected candidate owns no incarnation');
+  assert.equal(host.pendingAttempt, null, 'the slot is free for the next attempt');
+  assert.equal(host.attemptId, null);
+  const good = fakeHostAdapter(record, 'good');
+  const channel = host.stageCandidate({ channel: good }, 'retry');
+  assert.equal(host.pendingAttempt.attemptId, 2, 'the rejected allocation still consumed its attempt id');
+  assert.equal(channel.attemptId, 2);
+  host.dispose();
+});
+
+test('LIFE-34: a candidate worker failure leaves the live lane facade untouched', async () => {
+  const record = [];
+  const host = new SimWorkerHost(null);
+  const built = [];
+  const facade = host.adopt({ channel: fakeHostAdapter(record, 'live') }, stubLaneBuild(built));
+  const candidateAdapter = fakeHostAdapter(record, 'candidate');
+  const candidate = host.stageCandidate({ channel: candidateAdapter }, 'continue');
+  candidateAdapter.errorHandler(new Error('worker died'));
+  assert.equal(candidate.terminated, false, 'failure alone does not terminate the candidate');
+  assert.equal(host.adopt({}, stubLaneBuild(built)), facade, 'active world keeps its facade');
+  assert.equal(built.length, 1, 'no second lane is built over the failure');
+  host.stageCandidate({ channel: fakeHostAdapter(record, 'next') }, 'retry');
+  assert.equal(candidate.terminated, true, 'the failed candidate is released by supersession');
+  host.dispose();
+});
+
+test('LIFE-34: freeze holds A at its completed tick, suppresses controls, resume applies the next command once', async t => {
+  const f = await fixture(t, { bodies: 1 });
+  f.state.mode = 'flight';
+  f.state.timeScale = 1;
+  await f.until(120);
+  const runner = f.lane.runner;
+  assert.equal(runner.isCandidateFrozen(), false);
+  const receipt = runner.freezeForCandidate();
+  await f.settle();
+  assert.ok(receipt.tick > 0, 'receipt names a completed tick');
+  assert.ok(receipt.tick <= f.state.tick, 'receipt never claims unapplied steps');
+  assert.ok(receipt.commandSequence <= f.lane.getDiagnostics().workerClockLastAppliedCommandSequence,
+    'receipt confirms only commands main had applied at the freeze');
+  assert.equal(receipt.incarnation, f.lane.getDiagnostics().incarnation);
+  assert.equal(receipt.attemptId, f.lane.getDiagnostics().attemptId);
+  assert.equal(receipt.clockActive, false);
+  assert.equal(runner.isCandidateFrozen(), true);
+  assert.equal(f.lane.getDiagnostics().candidateFrozen, true);
+
+  const frozenTick = f.state.tick;
+  const frozenSteps = f.clock.stepCount;
+  const frozenEntities = f.state.entities;
+  const pointerFrame = f.state.render?.flightPointer;
+  laneDomEvent({ type: 'keydown', code: 'KeyF', pressed: true, timeStamp: 500 });
+  runner.prepareWithoutAdvance();
+  await f.settle();
+  await f.until(320);
+  const frozenPress = f.appliedCommands.map(({ command }) => command.p?.d)
+    .filter(d => d?.code === 'KeyF' && d?.timeStamp === 500);
+  assert.equal(frozenPress.length, 0, 'no control reaches the frozen world');
+  assert.equal(f.state.tick, frozenTick, 'tick holds while the candidate stages');
+  assert.equal(f.clock.stepCount, frozenSteps, 'no step runs behind the freeze');
+  assert.equal(f.state.entities, frozenEntities, 'A keeps its world mirror');
+  assert.equal(f.state.render?.flightPointer, pointerFrame, 'A keeps its presented frame pointer');
+  assert.equal(runner.isClosed(), false, 'A is kept, not closed');
+
+  assert.equal(runner.resumeFromCandidate(), true, 'resume restores the pre-freeze clock request');
+  assert.equal(runner.isCandidateFrozen(), false);
+  laneDomEvent({ type: 'keydown', code: 'KeyF', pressed: true, timeStamp: 600 });
+  runner.prepareWithoutAdvance();
+  runner.heartbeat(f.now());
+  await f.settle();
+  await f.until(420);
+  assert.ok(f.state.tick > frozenTick, 'tick continues from the frozen step, never replays');
+  const resumed = f.appliedCommands.map(({ command }) => command.p?.d)
+    .filter(d => d?.code === 'KeyF' && d?.timeStamp === 600);
+  assert.equal(resumed.length, 1, 'the next command after resume applies exactly once');
 });

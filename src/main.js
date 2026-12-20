@@ -2082,17 +2082,20 @@ export function adoptPageSimulation(options, { waiting, failed, replaced } = {})
   let simLaneReadyOk = false;
   function observe() {
     const incarnation = lane.incarnation;
+    // LIFE-34: the attempt that owns this wait. A Retry mints a new attempt
+    // on the same facade; its late ready/failure must not settle this one.
+    const attemptId = lane.attemptId;
     waiting?.(true);
     return lane.readyPromise.then(
       () => {
-        if (lane.incarnation !== incarnation || lane.runner.isClosed()) return { ok: false };
+        if (lane.incarnation !== incarnation || lane.attemptId !== attemptId || lane.runner.isClosed()) return { ok: false };
         simLaneReadyOk = true;
         waiting?.(false);
         bootMark('sim-worker-ready', lane.lane);
         return { ok: true };
       },
       (error) => {
-        if (lane.incarnation !== incarnation) return { ok: false };
+        if (lane.incarnation !== incarnation || lane.attemptId !== attemptId) return { ok: false };
         waiting?.(false);
         bootMark('sim-worker-ready', 'failed');
         failed?.(error);
@@ -2103,6 +2106,8 @@ export function adoptPageSimulation(options, { waiting, failed, replaced } = {})
   let readyPromise = observe();
   return {
     lane,
+    get attemptId() { return pageSimHost.attemptId; },
+    get pendingAttempt() { return pageSimHost.pendingAttempt; },
     get readyOk() { return simLaneReadyOk; },
     get readyPromise() { return readyPromise; },
     retry() {

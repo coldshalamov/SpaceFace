@@ -4,6 +4,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
 import { createWorkerRestartSession, installGameStartRecovery } from '../src/core/gameStartRecovery.js';
 import { observeSimLaneReady, SIM_WORKER_UNAVAILABLE_CODE } from '../src/core/simLaneLaunchWait.js';
+import { SimWorkerHost } from '../src/runtime/simWorkerChannel.js';
 
 test('a failed wait releases its claim and a superseded failure cannot retry a second launch', async () => {
   const bus = createBus(), guard = createRunTransitionGuard();
@@ -246,6 +247,48 @@ test('a failed reload never discards a newer attempt record owned by another ses
   assert.deepEqual(createWorkerRestartSession(view).pending,
     { attempts: 2, checkpoint: { load: { slot: 'manual-2' } } },
     'a successful reload still persists its checkpoint');
+});
+
+test('LIFE-34: racing Continue, Back and retry share one pending attempt slot and stale ready settles nothing', () => {
+  const guard = createRunTransitionGuard();
+  const host = new SimWorkerHost(null);
+  const adapters = [];
+  const channelFactory = () => {
+    const adapter = {
+      terminated: false, messageHandler: null,
+      post() {}, onMessage(handler) { adapter.messageHandler = handler; return () => {}; },
+      onError() { return () => {}; }, terminate() { adapter.terminated = true; },
+    };
+    adapters.push(adapter);
+    return adapter;
+  };
+
+  // Continue stages the first candidate under the first load generation.
+  const continueToken = guard.begin('load');
+  const first = host.stageCandidate({ channelFactory }, 'continue');
+  assert.equal(host.pendingAttempt.attemptId, 1);
+  assert.equal(first.attemptId, 1, 'attempt ids count host attempts, not guard generations');
+
+  // Back releases the candidate; its late ready can never settle the retry.
+  guard.begin('menu');
+  host.dispose();
+  assert.equal(adapters[0].terminated, true, 'Back terminates the staged candidate');
+  assert.equal(host.pendingAttempt, null);
+  first.receive({ kind: 'ready', seq: 'sim-init-title' });
+  assert.equal(first.simInitReadyResult(), null, 'an obsolete ready is dropped with its incarnation');
+
+  // Retry mints the next monotonic attempt on the same slot.
+  const retryToken = guard.begin('load');
+  const second = host.stageCandidate({ channelFactory }, 'retry');
+  assert.equal(host.pendingAttempt.attemptId, 2);
+  assert.equal(second.attemptId, 2);
+  assert.equal(retryToken.generation, 3, 'Back consumed a guard generation the attempt counter never sees');
+  assert.notEqual(second.attemptId, retryToken.generation,
+    'the retry attempt stays distinct from its run generation');
+  assert.ok(guard.isCurrent(retryToken));
+  assert.equal(guard.isCurrent(continueToken), false);
+  host.dispose();
+  assert.equal(adapters[1].terminated, true);
 });
 
 test('Back cancellation leaves no timer able to resurrect the discarded checkpoint', () => {

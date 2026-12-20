@@ -205,6 +205,7 @@ export function createLaneSystemFacade(ctx) {
             let offFailure;
             const capturedLane = ctx?.simLaneRuntime;
             const capturedIncarnation = capturedLane?.incarnation;
+            const capturedAttemptId = capturedLane?.attemptId;
             const capturedGeneration = ctx?.state?.render?.admissionRunGeneration;
             const finish = (ok) => {
               if (finished) return;
@@ -217,6 +218,7 @@ export function createLaneSystemFacade(ctx) {
               const liveLane = ctx?.simLaneRuntime;
               const liveGeneration = ctx?.state?.render?.admissionRunGeneration;
               return (capturedIncarnation !== undefined && liveLane?.incarnation !== capturedIncarnation)
+                || (capturedAttemptId != null && liveLane?.attemptId !== capturedAttemptId)
                 || (capturedGeneration !== liveGeneration
                   && (capturedGeneration !== undefined || capturedIncarnation !== undefined || !!capturedLane))
                 || (!!capturedLane && (laneIsClosed(capturedLane) || laneIsClosed(liveLane)));

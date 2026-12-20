@@ -7,6 +7,8 @@ import { session } from './helpers/continueFlight.mjs';
 import { createBus } from '../src/core/eventBus.js';
 import { installGameStartRecovery } from '../src/core/gameStartRecovery.js';
 import { installWorkerContinueTransition } from '../src/runtime/workerContinueTransition.js';
+import { campaignStore } from './helpers/campaignStore.mjs';
+import { pinSaveRevision, resolvePinnedSaveRevision } from '../src/save/store/saveFileStore.js';
 
 const raw = readFileSync(new URL('./fixtures/saves/continue-v27-tether.json', import.meta.url), 'utf8');
 for (const outcome of ['complete', 'superseded', 'lost pilot']) {
@@ -71,6 +73,36 @@ for (const outcome of ['complete', 'superseded', 'lost pilot']) {
     }
   });
 }
+
+test('LIFE-34: a staged Continue pins its save revision and refuses the next autosave revision', async t => {
+  const { store } = await campaignStore(t);
+  const handle = store.campaign('life34pin');
+  const header = generation => ({
+    kind: 'campaign', campaignId: 'life34pin', gameVersion: 'test', schema: 1,
+    savedAt: '2026-12-20T00:00:00Z', generation, playtime: 0, card: { name: 'Pilot' },
+  });
+  const payload = value => new TextEncoder().encode(JSON.stringify(value));
+
+  await handle.write('quick', header(1), payload({ rev: 1 }));
+  const pin = await pinSaveRevision(handle, 'quick');
+  assert.deepEqual({ ...pin }, { slot: 'quick', generation: 1, recovery: false });
+  const resolved = await resolvePinnedSaveRevision(handle, pin);
+  assert.equal(resolved.header.generation, 1);
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(resolved.payload)), { rev: 1 });
+
+  // A concurrent autosave moves the slot to generation 2: the staged
+  // candidate must refuse instead of loading bytes it never opened.
+  await handle.write('quick', header(2), payload({ rev: 2 }));
+  await assert.rejects(resolvePinnedSaveRevision(handle, pin), /Save revision changed/);
+  const freshPin = await pinSaveRevision(handle, 'quick');
+  assert.equal((await resolvePinnedSaveRevision(handle, freshPin)).header.generation, 2);
+
+  // An absent slot pins to no revision and resolves absent until one lands.
+  const absent = await pinSaveRevision(handle, 'manual-1');
+  assert.equal(await resolvePinnedSaveRevision(handle, absent), null);
+  await handle.write('manual-1', header(1), payload({ rev: 1 }));
+  await assert.rejects(resolvePinnedSaveRevision(handle, absent), /Save revision changed/);
+});
 
 test('exit disarms late worker success or failure before the next Continue', () => {
   const bus = createBus(), actions = [];

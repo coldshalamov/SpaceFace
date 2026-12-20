@@ -351,6 +351,12 @@ function buildLane({
   for (const w of resolved.warnings) console.warn(`[simLane] ${w}`);
   console.info('[simLane] worker lane active — the sim realm runs the whole authoritative step');
 
+  // LIFE-34 candidate freeze: while set, outgoing controls are suppressed
+  // and the worker clock is held at its last completed step. The lane object
+  // (world mirror, presented frame, save handle) is untouched.
+  let candidateFrozen = false;
+  let candidateFrozenClockRequested = false;
+
   const channelInitParts = channel.simInitParts ?? null;
   const initParts = channel.simInitParts ??= buildSimInitParts({
     sab: resolved.sab === true,
@@ -2027,6 +2033,9 @@ function buildLane({
   function queueControl(sample) {
     if (laneClosed || !sample) return null;
     const type = sample.type;
+    // Candidate staging (LIFE-34): no outgoing controls reach the frozen
+    // world. A blur still lands so focus loss can never wedge held input.
+    if (candidateFrozen && type !== 'blur') return null;
     if (state.render?.contextRecovery?.simPaused === true && type !== 'blur') return null;
     if (type === 'blur' || type === 'tetherPointerLeave') {
       tetherPointerOnCanvas = false;
@@ -3491,6 +3500,52 @@ function buildLane({
       }
       return workerClockRequested;
     },
+    // LIFE-34: freeze A at a completed step while a candidate stages. The
+    // clock stops before the next step, outgoing controls are suppressed,
+    // and the receipt confirms the last command sequence and completed-tick
+    // prefix main has applied. World, frame and save handle stay put.
+    freezeForCandidate() {
+      if (laneClosed) return null;
+      if (!candidateFrozen) {
+        candidateFrozen = true;
+        candidateFrozenClockRequested = workerClockRequested;
+        workerClockRequested = false;
+        host.clockActive = false;
+        resetFlightPictureHold();
+        workerClockGeneration++;
+        if (ready) {
+          try { postWorkerClockControl(); }
+          catch (error) { failLane(String(error), 'clock-control'); }
+          flushDirectives();
+        }
+      }
+      return {
+        incarnation: channel.incarnation,
+        attemptId: channel.attemptId ?? null,
+        tick: state.tick,
+        commandSequence: workerClockLastAppliedCommandSequence,
+        completedTicksPending: completedCount
+          + (completedOverflow ? completedRecordCount(completedOverflow) : 0),
+        clockActive: false,
+      };
+    },
+    resumeFromCandidate() {
+      if (laneClosed || !candidateFrozen) return false;
+      candidateFrozen = false;
+      const requested = candidateFrozenClockRequested;
+      candidateFrozenClockRequested = false;
+      workerClockRequested = requested;
+      host.clockActive = requested;
+      if (!requested) resetFlightPictureHold();
+      workerClockGeneration++;
+      if (ready) {
+        try { postWorkerClockControl(); }
+        catch (error) { failLane(String(error), 'clock-control'); return false; }
+        flushDirectives();
+      }
+      return requested;
+    },
+    isCandidateFrozen: () => candidateFrozen,
     getLifecycleGeneration: () => lifecycleGeneration,
     getPendingCompletedTickCount: () => completedCount
       + (completedOverflow ? completedRecordCount(completedOverflow) : 0),
@@ -3539,6 +3594,8 @@ function buildLane({
         closed: laneClosed,
         closeComplete: channel.terminated,
         incarnation: channel.incarnation,
+        attemptId: channel.attemptId ?? null,
+        candidateFrozen,
         lane: 'worker',
         clockOwner: 'worker-local',
         workerClockMode: 'worker-local',
@@ -3742,6 +3799,7 @@ function buildLane({
 
   return {
     incarnation: channel.incarnation,
+    attemptId: channel.attemptId ?? null,
     runner,
     journal,
     lane: 'worker',
