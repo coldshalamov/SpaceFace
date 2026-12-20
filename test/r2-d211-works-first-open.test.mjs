@@ -4,6 +4,7 @@
 // first. The presented frame reports only the keys it still had to link.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { worksGraphWarm } from '../src/ui/asteroid/asteroidRenderer3d.js';
 
 import {
   createWorksOpeningGate,
@@ -128,11 +129,16 @@ test('opening warm owns the works cohort so the first presented frame links only
     pushProgram(host, DEPTH_KEY);
     host.renderBufferDirect({}, {}, {}, generatedDepth, hull, null);
   });
+  const graph = openingBloom(renderer);
+  const camera = { name: 'works' };
+  const prepare = graph.prepareResources;
+  let prepared;
+  graph.prepareResources = options => { prepared = options; return prepare(); };
   const receipt = await warmWorksOpeningPrograms({
     renderer,
-    bloom: openingBloom(renderer),
+    bloom: worksGraphWarm(graph, camera, () => true),
     scene,
-    camera: { name: 'works' },
+    camera,
     light,
     THREE: mockThree(),
     yieldToMain: async () => {},
@@ -141,6 +147,9 @@ test('opening warm owns the works cohort so the first presented frame links only
     restoreObjectHome() {},
   });
 
+  assert.equal(prepared.camera, camera);
+  assert.equal(prepared.isActive(), true);
+  assert.equal(typeof prepared.yieldToMain, 'function');
   assert.ok(receipt.keys.includes(DEPTH_KEY), 'shadow-depth variant is part of the opening warm');
   assert.ok(receipt.keys.includes(COLOR_KEY), 'scene color program is part of the opening warm');
   for (const key of POST_KEYS) {

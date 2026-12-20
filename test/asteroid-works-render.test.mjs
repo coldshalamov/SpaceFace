@@ -566,52 +566,37 @@ test('Works picking and projection read the cached board, never live layout', ()
   assert.doesNotMatch(LAW_SCREEN_JS, /canvas\.getBoundingClientRect|canvas\.client(?:Width|Height)/);
 });
 
-test('V05: Works resizes its backbuffer only on a real size or pixel-ratio change', async () => {
-  const { createWorksBackbufferSizer, WORKS_MAX_PIXEL_RATIO } = await import('../src/ui/asteroid/asteroidRenderer3d.js');
-  // three's WebGLRenderer: setPixelRatio re-runs setSize, and every setSize assigns canvas.width,
-  // which resets the drawing buffer even at the same value.
-  const canvas = { assigns: 0, width: 300, height: 150 };
-  const renderer = {
-    w: 0, h: 0, ratio: 1,
-    setDrawingBufferSize(w, h, ratio) {
-      this.ratio = ratio;
-      this.w = w; this.h = h;
-      canvas.width = Math.floor(w * this.ratio); canvas.height = Math.floor(h * this.ratio);
-      canvas.assigns += 1;
-    },
-  };
-  const graph = { allocations: 0, width: 0, height: 0,
-    setSize(w, h) { if (w !== this.width || h !== this.height) { this.width = w; this.height = h; this.allocations += 1; } } };
-  const sizer = createWorksBackbufferSizer({ renderer, graph });
+test('Works owns no context, private buffer resize, graph or environment bake', () => {
+  for (const removed of ['THREE.WebGLRenderer', 'forceContextLoss', 'createUnreadyDrawableGuard',
+    'bakeEnvMap', 'PCFSoftShadowMap', 'setDrawingBufferSize', 'graph.setSize', 'new SpaceRenderGraph']) {
+    assert.equal(LAW_RENDERER_JS.includes(removed), false, removed);
+  }
+  assert.doesNotMatch(LAW_RENDERER_JS + LAW_SCREEN_JS, /new\s+(?:THREE\.)?WebGLRenderer/);
+  assert.match(LAW_SCREEN_JS, /canvas\.style\.background = 'transparent'/);
+  assert.match(LAW_SCREEN_JS, /state\.ui\.worksBoard = renderer3d/);
+  assert.match(LAW_SCREEN_JS, /releaseWorksBoard\(state, renderer3d\)/);
+});
 
-  // Dock and open: session begin() and the observer's first callback report the same stage.
-  assert.equal(sizer.apply(1280, 720, 1.5), true);
-  assert.equal(sizer.apply(1280, 720, 1.5), false, 'the observer echo of begin() must not reset the canvas');
-  assert.equal(canvas.assigns, 1);
-  const opened = { assigns: canvas.assigns, allocations: graph.allocations };
-  assert.deepEqual([canvas.width, canvas.height], [1920, 1080]);
-
-  // Close (the screen root goes display:none, the stage reads 0×0), then open Works again.
-  assert.equal(sizer.apply(0, 0, 1.5), false, 'a hidden stage keeps its buffer');
-  assert.equal(sizer.apply(1280, 720, 1.5), false);
-  assert.deepEqual({ assigns: canvas.assigns, allocations: graph.allocations }, opened,
-    'a second open of the same board at the same size reallocates nothing');
-
-  // Same CSS size on a screen with another pixel ratio: the buffer follows the ratio once.
-  assert.equal(sizer.apply(1280, 720, 1), true);
-  assert.equal(canvas.assigns, opened.assigns + 1, 'a ratio-only change resets the canvas once');
-  assert.deepEqual([canvas.width, canvas.height], [1280, 720]);
-  assert.deepEqual([graph.width, graph.height], [1280, 720]);
-
-  // Negative controls: a real resize still lands, the ratio cap and the size floor still hold.
-  assert.equal(sizer.apply(1600, 900, 1), true);
-  assert.deepEqual([canvas.width, canvas.height], [1600, 900]);
-  assert.equal(sizer.apply(1600, 900, 3), true);
-  assert.equal(renderer.ratio, WORKS_MAX_PIXEL_RATIO);
-  const assigned = canvas.assigns;
-  assert.equal(sizer.apply(1155, 823, 1.25), true);
-  assert.equal(canvas.assigns, assigned + 1);
-  assert.deepEqual([graph.width, graph.height], [canvas.width, canvas.height]);
-  assert.equal(sizer.apply(20, 10, 1), true);
-  assert.deepEqual([renderer.w, renderer.h], [64, 48]);
+test('Works edge drill picks the projected pad without another layout read', async () => {
+  const { createWorksBoardViewport } = await import('../src/ui/asteroid/asteroidRenderer3d.js');
+  const { DRILL_CONST } = await import('../src/systems/drill.js');
+  const { OrthographicCamera } = await import('three');
+  const { COLS, ROWS } = DRILL_CONST;
+  const w = COLS * 1.1, h = ROWS * 1.1;
+  const camera = new OrthographicCamera(-w, w, h, -h, 1, 200);
+  camera.position.z = 100;
+  camera.updateMatrixWorld();
+  let reads = 0;
+  const canvas = { getBoundingClientRect() {
+    reads++;
+    return { left: 17, top: 41, width: COLS * 20, height: ROWS * 20 };
+  } };
+  const host = { addEventListener() {}, removeEventListener() {} };
+  const view = createWorksBoardViewport({ canvas, camera, host, onResize() {} });
+  view.mount();
+  const corner = view.projectCell(COLS - 1, 0)[1];
+  assert.deepEqual(view.pickCell(17 + corner.x - 0.01, 41 + corner.y + 0.01), { col: COLS - 1, row: 0 });
+  assert.equal(view.pickCell(17 + corner.x + 0.01, 41 + corner.y + 0.01), null);
+  assert.equal(reads, 1);
+  view.dispose();
 });

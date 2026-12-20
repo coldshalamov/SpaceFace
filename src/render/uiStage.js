@@ -14,8 +14,8 @@
 // has, so a lit world costs one draw and zero extra GL contexts.
 //
 // The seam is one-way and allocation-free on the flight path: a screen writes
-// `state.ui.stageRequest`, `renderUpdatePhase` calls `presentUiStage()` only inside the frozen
-// branch, and `uiStageResident()` is a single boolean read for everything else.
+// `state.ui.stageRequest`, `renderUpdatePhase` also routes a live Works board through the stage
+// while flight is otherwise running, and `uiStageResident()` is a single boolean read for everything else.
 //
 // THE BERTH PREWARM (demo ledger D67, 2026-09-30). The berth stage used to be built on the first
 // docked frame: three props and the player's hull decoded, compiled, uploaded and shadow-baked on
@@ -30,6 +30,7 @@
 // early, never wrong.
 
 import * as THREE from 'three';
+import { scaleViewportRect, withSceneViewport } from './post/spaceRenderGraph.js';
 import { createStationBayTraffic } from './stationBayTraffic.js';
 import { stationLifeClockFor } from '../presentation/stationLifeClock.js';
 import { stationArrivalDestination, stationBerthStage } from '../presentation/stationBerthStage.js';
@@ -435,11 +436,65 @@ function presentLogbookCapture(renderer, state) {
   }
 }
 
+// The canvas fills the logical display. FX-4 already measured the input surface.
+// Flip its CSS edges before scaling so adjacent physical edges round together.
+export function worksBufferRect(bounds, logical, buffer) {
+  if (!bounds || !(logical.width > 0 && logical.height > 0)) return null;
+  const { left, top, width, height } = bounds;
+  return scaleViewportRect({ x: left, y: logical.height - top - height, width, height }, logical, buffer);
+}
+
+const boardsByRenderer = new WeakMap();
+
+export function releaseWorksBoard(state, board) {
+  if (!board) return;
+  if (state.ui.worksBoard === board) delete state.ui.worksBoard;
+  if (boardsByRenderer.get(board.renderer) === board) boardsByRenderer.delete(board.renderer);
+  board.scene.environment = null;
+  board.dispose();
+}
+
+function presentWorksBoard(render, state, board) {
+  const renderer = rendererFrom(render, state);
+  if (!renderer || contextLostRenderers.has(renderer) || canvasIsProtectedDuringFreeze(state)
+      || board.retired || board.isLive?.() === false) return false;
+  const graph = render?._renderGraph || state.render?.renderGraph;
+  if (board.renderer && (board.renderer !== renderer || (graph && board.graph !== graph))) {
+    boardsByRenderer.delete(board.renderer);
+    if (board.renderer !== renderer) board.retire();
+    else board.dispose();
+    return false;
+  }
+  if (!graph?.renderSceneViewport || (graph.renderer && graph.renderer !== renderer)) return false;
+  // Flight normally defers resize to prepareFrame. This frame has no flight submit.
+  if (render?._windowResizePending || (render?._frameExtent && render._frameExtent.dpr !== (globalThis.devicePixelRatio || 1))) {
+    if (render._applySize?.() === false) return false;
+  }
+  const size = renderer.getSize(_stageSize);
+  const logical = { width: size.x, height: size.y };
+  const pixels = renderer.getDrawingBufferSize(_stageSize);
+  const buffer = { width: pixels.x, height: pixels.y };
+  const rect = worksBufferRect(board.boardBounds, logical, buffer);
+  if (!rect) return false;
+  const environment = () => state.render?.envMap || state.render?.scene?.environment;
+  const drew = withSceneViewport(renderer, board.scene, rect, () => {
+    if (!environment() && startupPictureRetired()) render?._bakeEnv?.();
+    board.scene.environment = environment() || null;
+    boardsByRenderer.set(renderer, board);
+    const draw = () => graph.renderSceneViewport(board.scene, board.camera, rect, buffer);
+    return board.present ? board.present({ renderer, graph, rect, buffer, draw }) : draw();
+  });
+  if (drew === false) return false;
+  state.render.uiStageFrames = (state.render.uiStageFrames || 0) + 1;
+  return true;
+}
+
 /**
- * Draw the requested stage. Called ONLY from the frozen branch of the presentation frame.
+ * Draw Works or the requested frozen stage before any flight submission.
  * Returns true when a stage frame was submitted.
  */
 export function presentUiStage({ render, state, frameDt = 0 } = {}) {
+  if (state?.ui?.worksBoard) return presentWorksBoard(render, state, state.ui.worksBoard);
   const request = uiStageRequestFor(state);
   if (logbookCapture || state?.ui?.logbookStillRequest) presentLogbookCapture(rendererFrom(render, state), state);
   if (!request) {
@@ -587,6 +642,13 @@ export function retireUiStageForContextLoss(renderer) {
   if (!renderer || (typeof renderer !== 'object' && typeof renderer !== 'function')) return 0;
   contextLostRenderers.add(renderer);
   let retired = 0;
+  const board = boardsByRenderer.get(renderer);
+  if (board) {
+    boardsByRenderer.delete(renderer);
+    board.scene.environment = null;
+    board.retire();
+    retired++;
+  }
   if (logbookCapture?.renderer === renderer) {
     finishLogbookCapture(logbookCapture, 'interrupted');
     retired++;

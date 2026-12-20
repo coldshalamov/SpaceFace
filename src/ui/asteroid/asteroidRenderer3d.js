@@ -23,7 +23,7 @@
 // Contract with the screen shell (asteroidScreen.js):
 //   - read-only over game state: draws state.drill / the site record, never mutates either;
 //   - the shell owns the rAF loop, DOM panels, bus subscriptions and input; it calls
-//     render(dt, timeS, ui) every frame and forwards drill/site events through notify();
+//     pose(dt, timeS, ui) every frame and forwards drill/site events through notify();
 //   - pickCell(clientX, clientY) raycasts the cut plane so the flat camera stays pixel-honest;
 //   - inputZoom(deltaY) snaps between the two zoom registers (wheel or key, law §4).
 //
@@ -43,8 +43,9 @@ import {
 import { bankPlateFacingOffset } from '../../data/sites.js';
 import { spawnParticleBurst, stepParticles } from '../screens/drill.js';
 import { ORE_TINTS, STATUS_COLORS } from './asteroidRenderer2d.js';
-import { beginScenePipelineReadinessBatch, compileScenePipelinesForRenderTarget, createUnreadyDrawableGuard } from '../../render/pipelineReadiness.js';
-import { SpaceRenderGraph } from '../../render/post/spaceRenderGraph.js';
+import { beginScenePipelineReadinessBatch, compileScenePipelinesForRenderTarget } from '../../render/pipelineReadiness.js';
+import { withSceneViewport } from '../../render/post/spaceRenderGraph.js';
+import { createAuthoredAssetLease } from '../../render/assetLoader.js';
 import { retryPendingExactTouch, touchSubjectOnExactTarget } from '../../render/residencyManager.js';
 import {
   preloadRockSurfaceLibrary, getReadyRockSurfaceTextures, ROCK_SURFACE_TEXTURE_REPEAT,
@@ -75,7 +76,6 @@ import {
   detachedGeometryUploadPending,
   detachedTextureUploadPending,
   dropGeometryGpuResidencyLedger,
-  packageDetachSerialNow,
   rehydrateDetachedGeometries,
   rehydrateDetachedTextures,
 } from '../../render/packageCpuDetach.js';
@@ -1198,29 +1198,6 @@ function injectOverlayStyle() {
   document.head.appendChild(s);
 }
 
-// Tiny procedural "workshop" environment baked through PMREM so the metal machines have
-// something believable to reflect (the vendored addons ship no RoomEnvironment).
-// The panels mirror the light rig exactly — warm work-light below-left, cool starlight above, a
-// dim cold floor. A cyan panel used to live here, so EVERY metal in the scene reflected a strip of
-// neon teal that no code review would ever spot. Design law §2.7: no neon anywhere.
-function bakeEnvMap(renderer) {
-  const sc = new THREE.Scene();
-  const dis = [];
-  const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); dis.push(geo, mat); sc.add(m); return m; };
-  add(new THREE.BoxGeometry(14, 14, 14), new THREE.MeshBasicMaterial({ color: 0x090810, side: THREE.BackSide }));
-  // warm work-light bank, low and to the left (matches the raking key)
-  add(new THREE.BoxGeometry(5, 0.2, 3), new THREE.MeshBasicMaterial({ color: 0xffd9b0 })).position.set(-3.4, -3.6, 1.5);
-  // cool starlight wash from above (matches the rim)
-  add(new THREE.BoxGeometry(8, 0.2, 5), new THREE.MeshBasicMaterial({ color: 0x8fa8d8 })).position.set(0, 5.4, -1);
-  // dim cold bounce off the far rock
-  add(new THREE.BoxGeometry(7, 0.2, 4), new THREE.MeshBasicMaterial({ color: 0x1c2130 })).position.set(0, -5, -2);
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const rt = pmrem.fromScene(sc, 0.05);
-  pmrem.dispose();
-  for (const d of dis) d.dispose();
-  return rt;
-}
-
 // Crack decal canvases for the block being bored: three stages of spread, drawn once.
 // Deterministic LCG — the overlay is static content, not a per-frame random.
 // PQ-130.10b, law §6.7: build mode strengthens the gridlines ~15%. The grid on this board is CUT
@@ -1502,31 +1479,6 @@ export function surveyWorksBuildSeats({ asteroidId, createInstallChecker, ...sur
   });
 }
 
-// The Works backbuffer follows the stage's CSS size and the device pixel ratio. Session begin, the
-// ResizeObserver and a pixel-ratio change all ask for it; only a real change touches the canvas
-// (assigning canvas.width resets the drawing buffer even at the same value) or reallocates the
-// bloom chain. A hidden stage reports 0×0: it keeps its last buffer instead of shrinking to a
-// 64×48 one that the next open has to grow back.
-export const WORKS_MAX_PIXEL_RATIO = 1.75;
-export function createWorksBackbufferSizer({ renderer, graph }) {
-  let width = 0, height = 0, ratio = 0;
-  return {
-    apply(cssWidth, cssHeight, devicePixelRatio) {
-      const w = cssWidth | 0, h = cssHeight | 0;
-      if (w <= 0 || h <= 0) return false;
-      const nextW = Math.max(64, w), nextH = Math.max(48, h);
-      const nextRatio = Math.min(WORKS_MAX_PIXEL_RATIO, devicePixelRatio || 1);
-      if (nextW === width && nextH === height && nextRatio === ratio) return false;
-      // setPixelRatio calls setSize internally. Set both together so opening or changing
-      // displays cannot reset the drawing buffer twice. Match Three's integer pixel dimensions.
-      renderer.setDrawingBufferSize(nextW, nextH, nextRatio);
-      graph.setSize(Math.floor(nextW * nextRatio), Math.floor(nextH * nextRatio));
-      width = nextW; height = nextH; ratio = nextRatio;
-      return true;
-    },
-  };
-}
-
 // CSS pixels only. A hidden stage retains the last usable projection until layout returns.
 export function createWorksBoardViewport({ canvas, wrapEl, camera, host, onResize }) {
   const unit = { width: 1, height: 1 };
@@ -1621,117 +1573,91 @@ export function createWorksBoardViewport({ canvas, wrapEl, camera, host, onResiz
   };
 }
 
-export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, getProjection, createInstallChecker }) {
-  injectOverlayStyle();
+export function worksGraphWarm(graph, camera, isActive) {
+  return {
+    prepareResources: yieldToMain => graph.prepareResources({ yieldToMain, camera, isActive }),
+    openingProgramMaterials: () => graph.openingProgramMaterials(),
+  };
+}
 
-  // ---------------------------------------------------------------- renderer + shared bloom pipeline
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
-  // Same contract as the flight + ship-preview renderers: skip three's
-  // synchronous getProgramInfoLog/getShaderInfoLog round trips on first draw —
-  // they cost the measured ~1.3s stall class inside the screen's open frame.
-  renderer.debug.checkShaderErrors = false;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  // The shared composite owns tone mapping (its COLOR-MANAGEMENT INVARIANT); a renderer-level map
-  // would only ever apply to a direct canvas draw, which this screen never makes.
-  renderer.toneMapping = THREE.NoToneMapping;
-  renderer.setClearColor(0x0b0a12, 1); // space behind the rock (law §3.5)
+// The loader retires its runtime key and force-disposes resources on outstanding
+// groups. Give it a board-only key, borrow flight's assets through a lease, and
+// return every instance before disposal so shared blueprints stay resident.
+function createBoardPartLoader(bound) {
+  let lease = null, closed = false;
+  const owner = {
+    isActive: () => !closed && (!lease || lease.isActive()),
+    async load(url, options) {
+      const host = await bound;
+      if (!host || closed) return null;
+      lease ||= createAuthoredAssetLease(host, { ownerId: 'asteroid-works', role: 'preview' });
+      return lease.load(url, options);
+    },
+    release(reason) {
+      closed = true;
+      lease?.release(reason);
+    },
+  };
+  const loader = createWorksPartLoader({ renderer: owner, lease: owner });
+  const groups = new Set();
+  function retain(group) {
+    if (group && !closed) groups.add(group);
+    return group;
+  }
+  return {
+    ...loader,
+    async loadWorksPart(...args) { return retain(await loader.loadWorksPart(...args)); },
+    async acquireWorksConduitTemplates(...args) {
+      const templates = await loader.acquireWorksConduitTemplates(...args);
+      return templates && { ...templates, instantiate: (...parts) => retain(templates.instantiate(...parts)) };
+    },
+    releaseWorksPart(group) {
+      groups.delete(group);
+      loader.releaseWorksPart(group);
+    },
+    dispose(reason) {
+      for (const group of groups) loader.releaseWorksPart(group);
+      groups.clear();
+      return loader.dispose(reason);
+    },
+  };
+}
+
+export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, getProjection, createInstallChecker, isLive }) {
+  injectOverlayStyle();
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0b0a12);
 
   const camera = new THREE.PerspectiveCamera(CAM_FOV, 1, 1, 2000);
 
-  // The game's canonical bloom/grade composite — same ACES + exposure presentation as flight.
-  // Exposure 1.25 preserves the brightness the scene was authored for under the retired composer.
-  const graph = new SpaceRenderGraph(renderer, { ao: false, exposure: 1.25 });
-  graph.setSize(1120, 640);
-  const worksDrawGuard = createUnreadyDrawableGuard(renderer, { disarmOnSettle: true });
-  const drawWorks = () => graph.render(scene, camera, {}, null, null, worksDrawGuard);
-  // The opening warm accepts the graph's preparation contract.
-  const worksPostWarm = {
-    prepareResources: (yieldToMain) => graph.prepareResources({ yieldToMain, camera }),
-    openingProgramMaterials: () => graph.openingProgramMaterials(),
-  };
-
-  const envRT = bakeEnvMap(renderer);
-  const envMap = envRT.texture;
-  scene.environment = envMap;
+  // Materials inherit scene.environment. The stage binds it before releasing any uploads.
+  const envMap = null;
+  let renderer = null, graph = null, presentation = null;
+  let bindHost;
+  const bound = new Promise(resolve => { bindHost = resolve; });
   const worksPresentationBackground = scene.background;
-  const worksPresentationEnvironment = scene.environment;
 
   let disposed = false;   // guards async surface arrival against a screen that already left
-  // This private context never rides the flight opening warm. Hold the first
-  // picture until bloom's post programs, the scene color cohort, and the
-  // shadow-depth variants are already linked — otherwise each one blocks
-  // inside the first drawn frames.
+  // Link the HDR colour, shadow and post cohorts before the first visible composite.
   const worksOpeningGate = createWorksOpeningGate();
   let worksTearingDown = false;
-  // This private context can die and restore independently of the main one (W140-G4). On
-  // restore the uploadedOn ledger on the live renderer object still claims records the lost
-  // context took with it — drop this renderer's stamps, then re-run the admission consult's
-  // rehydrate gate over the live scene before the next bloom pass draws emptied arrays.
-  let contextRestoreConsult = null;
-  // Re-collect budget for the detach-race re-fire inside the consult's settle. A covered payload
-  // release landing mid-consult bumps packageDetachSerial, so the settle re-invokes the handler
-  // (ledger drop + re-collect, both idempotent) instead of clearing blind and letting the next
-  // works bind read emptied payloads inside bloom.render (W143-H1). The bound keeps sustained
-  // detach churn from suppressing the draw forever — past it the consult degrades to the old
-  // behavior and the next admission consult/restore heals instead.
-  let contextRestoreRecollects = 0;
-  const CONTEXT_RESTORE_RECOLLECT_MAX = 4;
-  const onWorksContextLost = (event) => { event.preventDefault(); };
-  const onWorksContextRestored = () => {
-    if (disposed || worksTearingDown || glTeardownDone) return;
-    dropGeometryGpuResidencyLedger(renderer);
-    worksOpeningGate.reset();
-    if (contextRestoreConsult) return;
-    // The latch clears on the assigned promise, not inside the body: with empty pendings the
-    // body's finally runs synchronously, before the assignment stores the promise, and the
-    // latch would stick truthy forever — suppressing bloom.render and every later restore
-    // (W141-D5).
-    let consultArmedSerial = 0;
-    contextRestoreConsult = (async () => {
-      // Serial captured at collect time: any covered release after this point — inside the
-      // collected manifests or not — moves the serial, and the settle re-consults (W143-H1).
-      consultArmedSerial = packageDetachSerialNow();
-      try {
-        const pendingGeometries = collectStartupGeometries(scene)
-          .filter((geometry) => detachedGeometryUploadPending(geometry, renderer));
-        const pendingUploads = collectStartupTextures(scene)
-          .filter((texture) => detachedTextureUploadPending(texture, renderer.properties));
-        if (pendingGeometries.length) await rehydrateDetachedGeometries(pendingGeometries);
-        if (pendingUploads.length) await rehydrateDetachedTextures(pendingUploads);
-      } catch (error) {
-        console.warn('[asteroidRenderer3d] context-restore rehydrate failed', error);
-      }
-    })().finally(() => {
-      contextRestoreConsult = null;
-      if (packageDetachSerialNow() !== consultArmedSerial
-          && contextRestoreRecollects < CONTEXT_RESTORE_RECOLLECT_MAX) {
-        contextRestoreRecollects += 1;
-        onWorksContextRestored();
-      } else {
-        contextRestoreRecollects = 0;
-      }
-    });
-  };
-  canvas.addEventListener('webglcontextlost', onWorksContextLost, false);
-  canvas.addEventListener('webglcontextrestored', onWorksContextRestored, false);
-  // Bloom refuses cold stamped materials on a presented frame. This private context must own
-  // their admission; the flight renderer's queue cannot compile programs for another context.
   const pipelineAdmissions = new WeakMap();
-  let pipelineTail = Promise.resolve();
+  let pipelineTail = bound;
   let terrainReady = false;
   let terrainFailed = false;
   let terrainGeneration = 0;
+  // Match the visible shadow variant only while issuing GL work, never across a yield.
+  function issueBoardPass(issue) {
+    const enabled = renderer.shadowMap.enabled;
+    renderer.shadowMap.enabled = true;
+    try { return issue(); } finally { renderer.shadowMap.enabled = enabled; }
+  }
   function queueWorksPipelines(subject) {
     if (pipelineAdmissions.has(subject)) return pipelineAdmissions.get(subject);
     const admission = pipelineTail.then(async () => {
       if (disposed || worksTearingDown) return false;
-      // A cpu-detached package texture this private context has not uploaded re-enters three's
-      // uploader on the admitted subject's first bind and reads emptied payloads — re-attach
-      // the pending set before its pipelines link and draw (the N2 secondary-context gate).
+      // A package may have shed its CPU payload before this renderer first saw it.
       const pendingUploads = collectStartupTextures(subject)
         .filter((texture) => detachedTextureUploadPending(texture, renderer.properties));
       const pendingGeometries = collectStartupGeometries(subject)
@@ -1750,16 +1676,15 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
         for (const mat of materials) seen.set(mat, (seen.get(mat) || 0) | (1 << variant));
         leaves.push(leaf);
       });
-      // This board has its own context. Issue the material links in slices, then wait for them
-      // together so every rover material doesn't pay a separate driver readiness wait.
+      // Issue links in slices, then wait for the whole batch together.
       const batch = beginScenePipelineReadinessBatch(renderer, { independent: true });
       const links = [];
       try {
         for (const leaf of leaves) {
           if (disposed || worksTearingDown) return false;
-          links.push(compileScenePipelinesForRenderTarget(renderer, graph.sceneTarget, leaf, camera, scene, {
+          links.push(issueBoardPass(() => compileScenePipelinesForRenderTarget(renderer, graph.sceneTarget, leaf, camera, scene, {
             readinessBatch: batch,
-          }).catch(error => ({ skipped: true, reason: error?.message })));
+          })).catch(error => ({ skipped: true, reason: error?.message })));
           if (batch.paceQueue) await batch.paceQueue();
           else await new Promise(resolve => setTimeout(resolve, 0));
         }
@@ -1774,7 +1699,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
         // Compile alone can miss the variant selected by the actual HDR scene pass. Do not
         // clear the landing screen while that pass still suppresses the player's rover.
         const touched = await retryPendingExactTouch(
-          () => touchSubjectOnExactTarget(renderer, graph.sceneTarget, subject, camera, scene),
+          () => issueBoardPass(() => touchSubjectOnExactTarget(renderer, graph.sceneTarget, subject, camera, scene)),
           { renderer, isActive: () => !disposed && !worksTearingDown && !glTeardownDone },
         );
         if (touched?.skipped || touched?.incomplete) {
@@ -1796,8 +1721,6 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     admission.finally(() => pipelineAdmissions.delete(subject)).catch(() => {});
     return admission;
   }
-  renderer.userData ||= {};
-  renderer.userData.spacefaceQueuePipelineAdmission = queueWorksPipelines;
   function admitTerrain() {
     const generation = ++terrainGeneration;
     terrainReady = false;
@@ -1895,6 +1818,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     worksProofSavedMaterials = null;
   }
   function snapshotRendererPresentation() {
+    if (!renderer) return null;
     renderer.getClearColor(worksProofTmpColor);
     const children = scene.children;
     let visibleChildCount = 0;
@@ -1908,7 +1832,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       clearAlpha: renderer.getClearAlpha(),
       overrideMaterialNull: scene.overrideMaterial === null,
       backgroundIsBaseline: scene.background === worksPresentationBackground,
-      environmentIsBaseline: scene.environment === worksPresentationEnvironment,
+      environmentIsBaseline: scene.environment === presentation?.environment,
       autoClear: renderer.autoClear,
       renderTargetNull: renderer.getRenderTarget() === null,
       visibleChildCount,
@@ -1924,6 +1848,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     }
   }
   function snapshotRendererInfo() {
+    if (!renderer) return {};
     const info = renderer.info;
     const programs = info.programs;
     return {
@@ -1941,7 +1866,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   function ensureWorksLoader() {
     if (worksTearingDown || disposed || glTeardownDone) return null;
     if (!worksLoader) {
-      worksLoader = createWorksPartLoader({ renderer });
+      worksLoader = createBoardPartLoader(bound);
       worksLoader.setRegister(zoomRegister);
       acquireInclusionKit();
       prewarmWorksConduitTemplates();
@@ -2156,7 +2081,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   }
   function rendererContextLive() {
     try {
-      const gl = renderer.getContext && renderer.getContext();
+      const gl = renderer?.getContext && renderer.getContext();
       if (!gl) return false;
       if (typeof gl.isContextLost === 'function' && gl.isContextLost()) return false;
       return !disposed && !glTeardownDone;
@@ -2180,8 +2105,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     const token = { n: ++worksRetireGen, reason };
     const runtimeDone = loader ? loader.dispose(reason) : 0;
     const mine = Promise.resolve(runtimeDone).then(() => {
-      // Snapshot after lease.release + authored-runtime retirement, while this
-      // WebGLRenderer is still live. Do not wait until after forceContextLoss().
+      // Snapshot the shared renderer after releasing this board's lease.
       const info = snapshotRendererInfo();
       info.rendererLive = rendererContextLive();
       info.afterWorksRelease = true;
@@ -2337,13 +2261,13 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     return { native, ...transform };
   }
   function captureScenePass() {
-    renderer.info.reset();
+    if (!presentation || !worksOpeningGate.ready()) return null;
     let scenePass = { triangles: 0, calls: 0 };
-    const orig = renderer.render;
+    const orig = scene.onAfterRender;
     let seen = false;
-    renderer.render = function worksScenePassProbe(scn, cam) {
-      const out = orig.call(this, scn, cam);
-      if (!seen && scn === scene) {
+    scene.onAfterRender = function worksScenePassProbe(...args) {
+      const out = orig.apply(this, args);
+      if (!seen) {
         seen = true;
         scenePass = {
           triangles: renderer.info.render.triangles,
@@ -2353,9 +2277,9 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       return out;
     };
     try {
-      drawWorks();
+      presentation.draw();
     } finally {
-      renderer.render = orig;
+      scene.onAfterRender = orig;
     }
     return scenePass;
   }
@@ -2499,12 +2423,6 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
 
     const prevOverride = scene.overrideMaterial;
     const prevBackground = scene.background;
-    const prevAutoClear = renderer.autoClear;
-    const prevClearAlpha = renderer.getClearAlpha();
-    renderer.getClearColor(worksProofTmpColor);
-    const prevClearHex = worksProofTmpColor.getHex();
-    const prevTone = renderer.toneMapping;
-    const prevRT = renderer.getRenderTarget();
     const hid = [];
     const children = scene.children;
     for (let i = 0; i < children.length; i++) {
@@ -2537,12 +2455,11 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       });
       excludedMeshes.sort();
       scene.background = null;
-      renderer.autoClear = true;
-      renderer.setRenderTarget(null);
-      renderer.setClearColor(0x000000, 1);
-      renderer.toneMapping = THREE.NoToneMapping;
-      renderer.clear();
-      renderer.render(scene, camera);
+      withSceneViewport(renderer, scene, presentation.rect, () => {
+        renderer.setClearColor(0x000000, 1);
+        renderer.clear();
+        renderer.render(scene, camera);
+      });
       const raw = readProjectedPixels(box);
       const pixels = raw.width * raw.height;
       if (pixels < 1 || !raw.data || raw.data.length < 4) {
@@ -2591,10 +2508,6 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       for (let i = 0; i < hid.length; i++) hid[i].visible = true;
       scene.overrideMaterial = prevOverride;
       scene.background = prevBackground;
-      renderer.autoClear = prevAutoClear;
-      renderer.setClearColor(prevClearHex, prevClearAlpha);
-      renderer.toneMapping = prevTone;
-      renderer.setRenderTarget(prevRT);
     }
   }
   function maskedStats(beautyData, mask) {
@@ -2710,8 +2623,8 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   function readProjectedPixels(box) {
     const cssW = viewport.boardBounds?.width || 1;
     const cssH = viewport.boardBounds?.height || 1;
-    const bw = canvas.width || 1;
-    const bh = canvas.height || 1;
+    const { rect, buffer } = presentation;
+    const bw = rect.width, bh = rect.height;
     const left = Math.max(0, box.minX);
     const top = Math.max(0, box.minY);
     const right = Math.min(cssW, box.maxX);
@@ -2734,12 +2647,12 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       err.name = 'WorksProofReadError';
       throw err;
     }
-    ctx.drawImage(canvas, x, y, rw, rh, 0, 0, rw, rh);
+    ctx.drawImage(renderer.domElement, rect.x + x, buffer.height - rect.y - bh + y, rw, rh, 0, 0, rw, rh);
     const image = ctx.getImageData(0, 0, rw, rh);
     return { width: rw, height: rh, data: image.data, x, y };
   }
   function sampleWorksProof(withPart, forcedBox) {
-    if (!worksProofGroup) return null;
+    if (!worksProofGroup || !presentation || !worksOpeningGate.ready()) return null;
     const prev = worksProofGroup.visible;
     try {
       worksProofGroup.visible = !!withPart;
@@ -2761,7 +2674,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     }
   }
   function compareWorksProof() {
-    if (!worksProofGroup) return null;
+    if (!worksProofGroup || !presentation || !worksOpeningGate.ready()) return null;
     const prev = worksProofGroup.visible;
     const shadowSaved = [];
     let box = null;
@@ -2922,6 +2835,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   // Key: work-light amber. Direction is set every frame in poseCamera().
   const key = new THREE.DirectionalLight(0xffdcbc, 9.4);
   key.castShadow = true;
+  key.shadow.radius = 2;
   key.shadow.mapSize.set(2048, 2048);
   key.shadow.bias = -0.0004;
   key.shadow.normalBias = 0.08;
@@ -3040,8 +2954,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   // wears (src/render/rockSurfaceLibrary.js: basecolor + normal + packed ORM), same PBR wiring
   // visualFactory.astMaterial uses. The library is a process-wide singleton, already decoded by
   // the flight renderer by the time anyone can tether to a rock; calling preload again is a
-  // no-op that just hands back the resolved set. This screen owns a second WebGL context, so the
-  // maps upload once more here — but the *source* is shared, so there is no second decode.
+  // no-op that just hands back the resolved set.
   //
   // PER-CELL UV WINDOW: one InstancedMesh draws hundreds of cells from one geometry, so every
   // cell would otherwise show the identical crop and the field would read as wallpaper. The
@@ -3067,13 +2980,11 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   let rockSurfaceReady = !!getReadyRockSurfaceTextures();
   if (rockSurfaceReady) { for (const b of ROCK_BUCKETS) patchRockUvWindow(rockMats[b]); }
   else {
-    // Cold host (a direct deep-link into the works screen, or a test harness that never booted the
-    // flight renderer): decode now and swap the maps in on arrival. The board is never blank —
-    // it renders on the procedural fallback for a frame or two and then becomes real stone.
-    preloadRockSurfaceLibrary(renderer).then(async (surface) => {
+    // A cold open decodes on the main host before the first visible picture.
+    bound.then(host => host && preloadRockSurfaceLibrary(host)).then(async (surface) => {
       // A cold fallback may still be compiling. Retire its materials only after that wait ends.
       await pipelineTail;
-      if (disposed) return;
+      if (disposed || worksTearingDown) return;
       if (!surface) { terrainFailed = true; return; }
       const next = makeRockMaterials(envMap, surface);
       for (const b of ROCK_BUCKETS) patchRockUvWindow(next[b]);
@@ -4051,6 +3962,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   headlight = new THREE.SpotLight(0xffe0b0, 52, S * 8, 0.6, 0.55, 1.6);
   headlight.position.copy(roverBuilt.dyn.lampAnchor.position);
   headlight.castShadow = true;
+  headlight.shadow.radius = 2;
   headlight.shadow.mapSize.set(512, 512);
   headlight.shadow.camera.near = S * 0.3;
   headlight.shadow.camera.far = S * 7;
@@ -4449,11 +4361,9 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   }
 
   // wrapEl is the sovereign stage: the canvas fills it and the projection follows the aspect.
-  const backbuffer = createWorksBackbufferSizer({ renderer, graph });
-  function resizeView(width, height, ratio) {
+  function resizeView() {
     if (disposed || worksTearingDown || glTeardownDone) return;
     maybeRetireOnHide();
-    backbuffer.apply(width, height, ratio);
     applyView();
     // The topology signature deliberately excludes viewport size. Refresh only the resident
     // projected-width probe after layout changes; no template acquire or conduit rebuild belongs
@@ -8733,7 +8643,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   // "identical refusals within 5s do not replay their full effect" — one gate, every refusal.
   function allowRefusal(idx, reason) {
     const key = `${idx}|${reason}`;
-    // timeSNow is refreshed only inside render(); a bus event arrives BETWEEN frames, so after a
+    // timeSNow is refreshed only inside pose(); a bus event arrives BETWEEN frames, so after a
     // frame stall (headless check harness, backgrounded tab, long GC) the first of two refusals
     // can be stamped with a frame time seconds stale while the second sees a fresh one — the gate
     // would then measure the stall, not the gap between the events, and replay the refusal. Stamp
@@ -8975,7 +8885,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   }
 
   // ---------------------------------------------------------------- frame
-  function render(dt, timeS, ui) {
+  function pose(dt, timeS, ui) {
     const { drill: d, site } = ui;
     if (!d || !field) return;
     if (d.field !== field) {
@@ -9229,42 +9139,55 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     layoutWantChips();
     stepFx(dt);
     stepDom(d, dt);
-    // Hold the draw while a context-restore rehydrate is in flight — a bind on emptied
-    // payloads is exactly what the consult exists to prevent (W140-G4).
-    // Start the first-frame warm on the authored terrain and rig. Queuing it while either
-    // source is still arriving compiles a provisional scene ahead of the parts the pilot needs.
-    if (!contextRestoreConsult && (worksOpeningGate.ready() || (rockSurfaceReady && authoredRoverState.group))) {
-      const outcome = runWorksPresentedFrame(worksOpeningGate, () => {
-        const before = rendererProgramCacheKeys(renderer);
-        drawWorks();
-        return worksPresentedFrameLinkedKeys(before, rendererProgramCacheKeys(renderer));
-      });
-      if (!outcome.drew) {
-        void worksOpeningGate.ensure(() => {
-          if (disposed || worksTearingDown) return { keys: [] };
-          return warmWorksOpeningPrograms({
-            renderer,
-            bloom: worksPostWarm,
-            scene,
-            camera,
-            light: key,
-            THREE,
-            compileScene: () => queueWorksPipelines(scene),
-            yieldToMain: yieldToBrowser,
-          });
-        }).catch((error) => {
-          console.warn('[asteroidRenderer3d] opening program warm failed', error);
-          if (!worksOpeningGate.ready()) worksOpeningGate.settle([]);
-        });
-      } else if (renderer.userData) {
-        renderer.userData.spacefaceWorksFrameLinkedKeys = outcome.linkedKeys;
-      }
+  }
+
+  function present(ctx) {
+    if (worksTearingDown || disposed) return false;
+    if (!renderer) {
+      renderer = ctx.renderer;
+      graph = ctx.graph;
+      bindHost(renderer);
     }
+    presentation = ctx;
+    presentation.environment = scene.environment;
+    if (!terrainReady || !rockSurfaceReady || !authoredRoverState.ready || terrainFailed) return false;
+    let drawn = false;
+    const outcome = runWorksPresentedFrame(worksOpeningGate, () => {
+      const before = rendererProgramCacheKeys(renderer);
+      drawn = ctx.draw() !== false;
+      return worksPresentedFrameLinkedKeys(before, rendererProgramCacheKeys(renderer));
+    });
+    if (!outcome.drew) {
+      const isActive = () => !worksTearingDown && !disposed;
+      void worksOpeningGate.ensure(async () => {
+        const receipt = await warmWorksOpeningPrograms({
+          renderer, scene, camera, light: key, THREE, isActive,
+          bloom: worksGraphWarm(graph, camera, isActive),
+          compileScene: () => queueWorksPipelines(scene),
+          yieldToMain: yieldToBrowser,
+        });
+        if (receipt.notes.length) throw new Error(receipt.notes.join(', '));
+        return receipt;
+      }).catch(error => {
+        if (!isActive() || terrainFailed) return;
+        terrainFailed = true;
+        console.warn('[asteroidRenderer3d] opening program warm failed', error);
+      });
+    } else if (renderer.userData) {
+      renderer.userData.spacefaceWorksFrameLinkedKeys = outcome.linkedKeys;
+    }
+    return drawn;
   }
 
   // ---------------------------------------------------------------- teardown
   function dispose() {
+    if (worksTearingDown) return;
     worksTearingDown = true;
+    bindHost(null);
+    presentation = null;
+    scene.environment = null;
+    worksOpeningGate.reset();
+    canvas.__ast3d = null;
     viewport.dispose();
     authoredRoverGen += 1;
     clearAuthoredRoverState();
@@ -9279,8 +9202,6 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   function finishDispose() {
     if (glTeardownDone) return;
     glTeardownDone = true;
-    canvas.removeEventListener('webglcontextlost', onWorksContextLost, false);
-    canvas.removeEventListener('webglcontextrestored', onWorksContextRestored, false);
     authoredInclusionsDispose();
     for (const [, b] of oreBuckets) { oreRoot.remove(b.mesh); b.mesh.dispose(); }
     oreBuckets.clear();
@@ -9331,7 +9252,6 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     if (skirtInst) { rockGroup.remove(skirtInst); skirtInst.dispose(); skirtInst = null; }
     clearAuthoredDerrick();
     if (backWall) { backWall.geometry.dispose(); backWall.material.dispose(); backWall = null; }
-    graph.dispose();
     scene.remove(stars);
     starGeo.dispose();
     starMat.dispose();
@@ -9360,7 +9280,6 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     vapors.length = 0;
     seamLineMat.dispose(); splitLineMat.dispose();
     gasVaporHotMat.dispose(); gasCoreMat.dispose(); ventedMat.dispose();
-    canvas.__ast3d = null;
     gasMat.dispose(); gasCrackMat.dispose(); gasCrackHotMat.dispose();
     frameMat.dispose();
     scanMat.dispose(); scanRing.geometry.dispose();
@@ -9398,13 +9317,10 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     scene.remove(cargoPortLight);
     disposed = true;
     for (const b of ROCK_BUCKETS) rockMats[b].dispose();
-    key.shadow.map && key.shadow.map.dispose();
-    rim.shadow && rim.shadow.map && rim.shadow.map.dispose();
+    key.shadow.dispose();
+    rim.shadow?.dispose();
     scene.environment = null;
-    envRT.dispose();
-    renderer.dispose();
-    renderer.forceContextLoss();
-    renderer.setSize(0, 0, false);
+    headlight.shadow.dispose();
     if (dom.root) dom.root.remove();
   }
 
@@ -9419,7 +9335,15 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   viewport.mount();
   return {
     get boardBounds() { return viewport.boardBounds; },
-    begin, render, notify, refreshCells, pickCell, inputZoom, setZoomRegister, toggleZoomRegister,
+    scene, camera, isLive, begin, pose, present, notify, refreshCells, pickCell, inputZoom, setZoomRegister, toggleZoomRegister,
+    get renderer() { return renderer; },
+    get graph() { return graph; },
+    get retired() { return worksTearingDown; },
+    get zoomRegister() { return zoomRegister; },
+    retire() {
+      dropGeometryGpuResidencyLedger(renderer);
+      dispose();
+    },
     readiness,
     // PQ-130.10b — the lens cycle is owned here (the canvas listener below `V` is the shipped path)
     // and exported so the screen can mount §6.5's chip row against the same state later.
