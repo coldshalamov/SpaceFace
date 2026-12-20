@@ -91,3 +91,214 @@ test('the Swarm door opens the setup screen: ship and room first, the wager popu
   assert.doesNotMatch(MENU, /'Ship and room'/, 'no cryptic jump button: the setup screen already showed');
   assert.match(CSS, /pointer-events:auto !important; touch-action:manipulation; user-select:none;/);
 });
+
+
+// The mini DOM supplies events and selectors. Add browser focus bubbling,
+// reflected data attributes and removable listeners for the real menu lifecycle.
+import { installDom, dispatch } from './helpers/mini-dom.mjs';
+import { createBus } from '../src/core/eventBus.js';
+import { uiFrameClockBusy, pumpUiFrame } from '../src/ui/uiFrameClock.js';
+
+async function shownMenu(t, cards = {}, reduced = false) {
+  const prior = globalThis.window;
+  const fetch = globalThis.fetch;
+  globalThis.fetch = undefined;
+  const dom = installDom();
+  const doc = dom.document;
+  if (!reduced) doc.documentElement.classList.remove('sf-reduce-motion');
+  const events = new EventTarget();
+  doc.addEventListener = events.addEventListener.bind(events);
+  doc.removeEventListener = events.removeEventListener.bind(events);
+  globalThis.window = Object.assign(new EventTarget(), {
+    innerWidth: 1600, innerHeight: 900, matchMedia: () => ({ matches: false }),
+  });
+  const create = doc.createElement;
+  doc.createElement = tag => {
+    const node = create(tag);
+    node.dataset = new Proxy({}, {
+      set(obj, key, value) {
+        obj[key] = value;
+        node.attributes['data-' + key.replace(/[A-Z]/g, c => '-' + c.toLowerCase())] = String(value);
+        return true;
+      },
+      deleteProperty(obj, key) {
+        node.removeAttribute('data-' + key.replace(/[A-Z]/g, c => '-' + c.toLowerCase()));
+        return delete obj[key];
+      },
+    });
+    node.style.removeProperty = key => { delete node.style[key]; };
+    Object.defineProperty(node, 'isConnected', { get: () => doc.body.contains(node) });
+    node.getClientRects = () => node.closest('[hidden]') ? [] : [{}];
+    node.removeEventListener = (type, fn) => {
+      node.listeners[type] = (node.listeners[type] || []).filter(f => f !== fn);
+    };
+    node.focus = () => {
+      if (doc.activeElement === node) return;
+      doc.activeElement = node;
+      dispatch(node, 'focusin');
+    };
+    return node;
+  };
+  const { mainMenuScreen: menu } = await import('../src/ui/screens/mainMenu.js');
+  const bus = createBus(), intents = [], pushes = [], prompts = [], loads = [];
+  bus.on('ui:titleDoorIntent', value => intents.push(value));
+  bus.on('game:load', value => loads.push(value));
+  const ctx = {
+    state: { mode: 'menu', settings: {} }, bus,
+    registry: { get: name => name === 'save' ? { listSlots: () => cards } : null },
+    screenManager: { top: () => 'mainMenu', hasScreen: () => true, pushScreen: id => pushes.push(id) },
+  };
+  const root = doc.body.appendChild(doc.createElement('div'));
+  const original = menu._confirm;
+  menu._confirm = async options => { prompts.push(options); return cards.quick ? 'continue' : null; };
+  t.after(() => {
+    menu.dispose();
+    menu._confirm = original;
+    dom.restore();
+    globalThis.window = prior;
+    globalThis.fetch = fetch;
+  });
+  menu.mount(root, ctx);
+  menu.onShow(ctx);
+  const tab = shiftKey => {
+    for (const fn of root.listeners.keydown) fn({ key: 'Tab', shiftKey, preventDefault() {}, stopPropagation() {} });
+  };
+  const visibility = hidden => {
+    doc.hidden = hidden;
+    events.dispatchEvent(new Event('visibilitychange'));
+  };
+  return { root, menu, ctx, intents, pushes, prompts, loads, tab, visibility,
+    swarm: root.querySelector('[data-action="swarm"]'), adventure: root.querySelector('[data-action="newGame"]') };
+}
+
+
+test('Tab, pointer and quick back light only the latest real door and the first press opens setup', async t => {
+  const { menu, ctx, root, swarm, adventure, tab, intents, pushes, prompts, visibility } = await shownMenu(t);
+  const stage = root.querySelector('.of-title-actions');
+  function selected(button, door, source) {
+    assert.equal(document.activeElement, button);
+    assert.equal(root.querySelectorAll('button[data-awake]').length, 1);
+    assert.equal(button.getAttribute('data-awake'), '1');
+    assert.ok(button.querySelector('.of-door__art .of-door__air'));
+    assert.deepEqual(intents.at(-1), { door, source });
+  }
+  selected(swarm, 'swarm', 'focus');
+  tab(false);
+  selected(adventure, 'adventure', 'focus');
+  tab(true);
+  selected(swarm, 'swarm', 'focus');
+  dispatch(adventure, 'pointerover');
+  selected(adventure, 'adventure', 'hover');
+  dispatch(swarm, 'pointerover');
+  selected(swarm, 'swarm', 'hover');
+  assert.equal(intents.length, 5);
+  let reads = 0;
+  swarm.getBoundingClientRect = () => {
+    reads++;
+    return { left: 0, top: 0, width: 400, height: 240 };
+  };
+  dispatch(swarm, 'pointermove');
+  dispatch(swarm, 'pointermove');
+  assert.equal(reads, 1);
+  window.dispatchEvent(new Event('resize'));
+  dispatch(swarm, 'pointermove');
+  assert.equal(reads, 2);
+  swarm.click();
+  assert.deepEqual(pushes, ['crucible']);
+  assert.deepEqual(intents.at(-1), { door: 'swarm', source: 'setup' });
+  function dark() {
+    assert.equal(root.dataset.attract, undefined);
+    assert.equal(root.dataset.titleLit, undefined);
+    assert.equal(root.querySelector('[data-awake]'), null);
+    assert.equal(root.querySelector('.k-in'), null);
+    assert.equal(stage.listeners.pointermove.length, 0);
+    assert.equal(root.listeners.focusin.length, 0);
+    assert.equal(root.querySelector('header').listeners.transitionend.length, 0);
+    assert.equal(uiFrameClockBusy(), false);
+  }
+  menu.onHide();
+  dark();
+  menu.onShow(ctx);
+  selected(swarm, 'swarm', 'focus');
+  assert.equal(root.dataset.attract, '1');
+  assert.ok(root.querySelector('.k-in'));
+  const handles = menu._arrivalHandles;
+  menu.onShow(ctx);
+  assert.equal(menu._arrivalHandles, handles);
+  assert.equal(stage.listeners.pointerover.length, 1);
+  dispatch(adventure, 'pointerover');
+  adventure.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(prompts[0].choices.map(c => c.value), ['newGame', 'load']);
+  pumpUiFrame(10);
+  pumpUiFrame(26);
+  visibility(true);
+  dark();
+  visibility(false);
+  selected(adventure, 'adventure', 'focus');
+  assert.equal(root.dataset.attract, undefined, 'resume does not replay the plate');
+  menu.dispose();
+  dark();
+});
+
+test('failed Continue lifts the veil and restores Adventure for an immediate retry', async t => {
+  const { ctx, root, adventure, loads, prompts, intents } = await shownMenu(t, {
+    quick: { savedAt: 100, sectorName: 'Helios Belt', playtimeS: 90 },
+  });
+  dispatch(adventure, 'pointerover');
+  adventure.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(prompts[0].choices.map(c => c.value), ['continue', 'newGame', 'load']);
+  assert.equal(loads[0].slot, 'quick');
+  assert.equal(root.dataset.titleLit, undefined);
+  assert.equal(root.querySelector('[data-awake]'), null);
+  ctx.bus.emit('save:error', { reason: 'load_failed', slot: 'quick', error: 'damaged save' });
+  assert.equal(document.querySelector('.sf-continue-fade').classList.contains('open'), false);
+  assert.equal(root.querySelector('[data-role="title-status"]').getAttribute('role'), 'alert');
+  assert.equal(document.activeElement, adventure);
+  assert.equal(adventure.getAttribute('data-awake'), '1');
+  assert.equal(intents.at(-1).door, 'adventure');
+  adventure.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(loads.length, 2);
+});
+
+test('failed Continue leaves Retry focused until the menu returns to Adventure', async t => {
+  const { menu, ctx, root, adventure, loads, prompts } = await shownMenu(t, {
+    quick: { savedAt: 100, sectorName: 'Helios Belt', playtimeS: 90 },
+  });
+  dispatch(adventure, 'pointerover');
+  adventure.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(prompts[0].choices[0].value, 'continue');
+  assert.equal(loads[0].slot, 'quick');
+  assert.equal(root.hasAttribute('data-title-lit'), false);
+  assert.equal(root.querySelector('[data-awake]'), null);
+
+  const pane = document.body.appendChild(document.createElement('div'));
+  pane.setAttribute('data-startup-failure', 'true');
+  const retry = pane.appendChild(document.createElement('button'));
+  retry.textContent = 'Retry';
+  retry.focus();
+  ctx.bus.emit('save:error', { reason: 'load_failed', slot: 'quick', error: 'damaged save' });
+  assert.equal(document.activeElement, retry);
+  assert.equal(root.hasAttribute('data-title-lit'), false);
+  assert.equal(root.querySelector('[data-awake]'), null);
+
+  pane.remove();
+  menu.onHide();
+  menu.onShow(ctx);
+  assert.equal(document.activeElement, adventure);
+  assert.equal(adventure.getAttribute('data-awake'), '1');
+});
+
+test('reduced motion selects lit and unlit poses without scheduling the cascade', async t => {
+  const { root, tab, swarm, adventure } = await shownMenu(t, {}, true);
+  assert.equal(root.dataset.titleLit, 'still');
+  assert.equal(root.dataset.attract, undefined);
+  assert.equal(root.querySelector('.k-in'), null);
+  assert.equal(swarm.getAttribute('data-awake'), '1');
+  tab(false);
+  assert.equal(swarm.hasAttribute('data-awake'), false);
+  assert.equal(adventure.getAttribute('data-awake'), '1');
+});

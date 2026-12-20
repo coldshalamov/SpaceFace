@@ -1,6 +1,4 @@
-// TITLE-ATTRACT-1 — the title shows the real game: the quantized production
-// cabinet tape replayed inside Madame Kiln's Foundry, armed immediately behind
-// the authored first-frame plate and torn down by the menu's existing paths.
+// The cabinet keeps its production tape. The title only moves the authored plate.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -81,7 +79,9 @@ test('the title requests no stage and the idle drift only arms the plate', (t) =
     const ctx = { state: { settings: { video: {} } }, bus: { emit() {}, on() { return () => {}; } } };
     mainMenuScreen._startIdleAttract({ ctx, state: ctx.state, rootEl });
     assert.equal(rootEl.dataset.attract, '1');
-    mainMenuScreen._stopIdleAttract();
+    mainMenuScreen._cancelArrival();
+    assert.equal(rootEl.dataset.attract, undefined, 'cancelling the entrance also disarms drift');
+    assert.equal(mainMenuScreen._attractLive, false);
     const reduced = { dataset: {} };
     const calm = { state: { settings: { video: { motionReduce: true } } }, bus: ctx.bus };
     mainMenuScreen._startIdleAttract({ ctx: calm, state: calm.state, rootEl: reduced });

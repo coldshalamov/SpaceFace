@@ -169,3 +169,30 @@ test('mountTitle wires the plate stage label after the menu is pushed, from the 
   );
   assert.match(read('src/ui/orrery/titleDoorsLayouts.js'), /mountTitlePlate\(doc\)/, 'the layouts inject stands the plate up');
 });
+
+
+test('lamp masks share the right-centred plate and the two centred cover pictures', () => {
+  const css = TITLE_DOORS_LAYOUT_CSS;
+  assert.match(css, /\.of-hangar-light \{[^}]*right:0; top:50%;[^}]*aspect-ratio:1920\/1080/);
+  assert.match(css, /of-hangar-light::before \{ left:73\.8%; top:6\.5%/);
+  assert.match(css, /of-hangar-light::after \{ left:78\.7%; top:2\.6%/);
+  assert.match(css, /\.of-door__air \{[^}]*width:max\(100cqw, 141\.10787cqh\); aspect-ratio:968\/686;[^}]*transform-origin:50% 50%/);
+  assert.match(css, /at 33\.5% 74%[^}]*at 66\.5% 74%/);
+  assert.match(css, /at 50% 52\.5%/);
+  assert.match(css, /\[data-door="swarm"\]\[data-awake\][^{]*\{ animation:sf-seat/);
+  assert.match(css, /\[data-door="adventure"\]\[data-awake\][^{]*\{ animation:sf-approach/);
+  assert.match(css, /k-world--plate \{ animation-iteration-count:1; animation-fill-mode:forwards/);
+  for (const block of css.matchAll(/@keyframes sf-[\w-]+\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g)) {
+    for (const [, name] of block[1].matchAll(/([\w-]+):/g)) assert.ok(['transform', 'opacity'].includes(name));
+  }
+});
+
+test('static poses disable travel and reduced flash suppresses both lamp strips', () => {
+  const css = TITLE_DOORS_LAYOUT_CSS;
+  assert.match(css, /:not\(\[data-title-lit="motion"\]\)[^{]*\.of-door__air \{\s*transform:none !important; transition:none !important/);
+  assert.match(css, /:not\(\[data-title-lit="motion"\]\) \.of-door__air::after \{ animation:none !important/);
+  for (const side of ['before', 'after']) {
+    assert.ok(css.split('}').some(rule => rule.includes('html.sf-reduce-flash')
+      && rule.includes(':is(.of-hangar-light,.of-door__air)::' + side) && rule.includes('animation:none !important')));
+  }
+});
