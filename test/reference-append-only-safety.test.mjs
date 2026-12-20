@@ -193,3 +193,46 @@ test('diff reports the field-class delta from stored snapshots, and matches work
     assert.equal(listReferences({ root }).length, 1);
   } finally { cleanup(); }
 });
+
+// GATE-8 fixture exercises: stale and intentionally changed recordings, and
+// older save-version envelope shapes, stay loadable under the one owner.
+test('an older save-version envelope shape still validates and records', () => {
+  const { root, cleanup } = fixtureRoot();
+  try {
+    // v23/v24-era envelopes carry no authoritativeHashByReloadAt table; the
+    // reload hash is keyed only once a reload-at recording exists.
+    const old = envelope(HASH_A);
+    delete old.acceptanceCriteria.cleanRunCountRequired;
+    const checked = validateRecordOptions({
+      envelope: old, reason: 'A deliberate fixture re-record.', ticket: 'Q5', cleanRuns: 5,
+    });
+    assert.equal(checked.cleanRunCountRequired, 1, 'a missing clean-run pin defaults to one clean run, never refuses');
+    const { version } = recordReference(baseOptions(root, {
+      envelope: old, envelopeLabel: 'test/47a.telemetry.save-v23.expected.json', cleanRuns: 5,
+    }));
+    assert.equal(version, 1, 'the older fixture records as v1 without losing the v27 path');
+  } finally { cleanup(); }
+});
+
+test('a stale recording diffs against working; a changed recording flags its moved counts', () => {
+  const { root, cleanup } = fixtureRoot();
+  try {
+    recordReference(baseOptions(root));
+    const stale = diffReference({
+      root, id: 'fixture-ref', from: 1, to: 'working',
+      runInspect: () => ({ sha256: HASH_C, snapshot: snapshot({ x: 9 }) }),
+    });
+    assert.equal(stale.identical, false, 'a moved working hash is a stale recording, not a silent pass');
+    assert.equal(stale.snapshotDelta.motionCount, 1);
+
+    const changed = recordReference(baseOptions(root, {
+      envelope: envelope(HASH_B),
+      eventsChanged: true,
+      runSim: () => runResult(HASH_C, { traceSummary: { types: { 'combat:fire': 18, 'projectile:hit': 2 } } }),
+      runInspect: () => ({ sha256: HASH_C, snapshot: snapshot({ x: 2 }) }),
+      now: () => new Date('2026-11-06T12:10:00.000Z'),
+    }));
+    assert.equal(changed.version, 2, 'an intentionally changed recording appends, never overwrites');
+    assert.deepEqual(changed.delta.traceChanged, { 'combat:fire': { from: 17, to: 18 } });
+  } finally { cleanup(); }
+});

@@ -748,7 +748,7 @@ function landingFixture(t) {
     'input-ring', 'tether-presented-pointer-worker', 'worker-pause-input-lifecycle',
     'frame-clock-traces', 'hud-marker-canvas', 'opening-waypoint-ownership', 'behaviour-lock-floors',
     'sim-worker-graph-no-bare-imports', 'retail-frame-recorder', 'ui-css-sidecars',
-    'test-tiers', 'replay-fingerprint',
+    'reference-append-only-safety', 'replay-fingerprint',
   ];
   for (const file of files) write('test/' + file + '.test.mjs', `
     import test from 'node:test';

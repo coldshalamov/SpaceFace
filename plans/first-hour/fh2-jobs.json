@@ -34046,12 +34046,12 @@
   "id": "LIFE-27",
   "title": "Publish each picture behind its durable event prefix",
   "phase": "session",
-  "design": "Replace the retained-count interpretation with the last required durable sequence in the same RTB2 word. Publish it inside the seqlock. feedRenderTable and the opening reader accept a stable slot only after the contiguous ring and spill prefix and its required outcomes have applied. Read the floor from the accepted pair. Keep command and outcome ACKs exact once, permit cosmetic coalescing and never block the solver on drawing.",
+  "design": "Replace the retained-count interpretation with the last required durable sequence in the same RTB2 word. Publish it inside the seqlock. feedRenderTable and the opening reader accept a stable slot only after the contiguous ring and spill prefix and its required outcomes have applied. Read the floor from the accepted pair. Keep command and outcome ACKs exact once, permit cosmetic coalescing and never block the solver on drawing. Stamp the actual completed turn, including its final spill. Distinguish no prefix from valid sequence zero. An empty turn must release without another event. Check BOTH endpoints before mutating pose, actor, observation, floor or ACK. Leave the old pair intact and retry the same publish on late delivery.",
   "deletes": [
     "src/core/renderTable.js:S_RETAINED",
     "src/core/simLaneMain.js:renderTableFloorNow"
   ],
-  "check": "Delay a destruction, award and required shot across wrap, spill and a newer table publish. No ghost, missing kill or duplicate acknowledgement. Test sequence zero on a replacement incarnation.",
+  "check": "Delay a destruction, award and required shot across wrap, spill and a newer table publish. No ghost, missing kill or duplicate acknowledgement. Test sequence zero on a replacement incarnation. Drive the real main lane through first spill, empty turn, delayed outcome without a newer publish and uint32 wrap.",
   "dependsOn": [
     "TIME-27",
     "LIFE-25",
@@ -34472,7 +34472,6 @@
     "scripts/capture-terrain-lethality.mjs:resetRunState",
     "scripts/capture-ui-matrix.mjs:resetRunState",
     "scripts/check-chase-camera-juice.mjs:resetRunState",
-    "scripts/check-m4-regional-ecology.mjs:FRESH_RUN_SYSTEMS",
     "scripts/check-phase0-slice-contract.mjs:resetRunState",
     "scripts/engine/world-stills/host.mjs:runNewGameSimBoot",
     "src/contracts/combatLabSetupSchema.js:resetRunState",

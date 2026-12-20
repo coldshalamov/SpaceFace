@@ -39,12 +39,19 @@ const COMMAND_TIMEOUT_OVERRIDES_MS = {
   // browser-text classifier never gave it the LONG class — same trap as check-station-tabs. Cold
   // software-GL boot already burns most of 180s; budget the environment, assert the behavior.
   'check-mission-accept-handoff-runtime': 420000,
+  // GATE-8: the 47-A fixture runs as one behaviour-lock case (--only=adv-47a,
+  // three replay children); the smoke default class would kill it on a slow
+  // shared runner.
+  '47a-replay': 420000,
 };
 const TAIL_LIMIT = 1600;
 
 const SMOKE_COMMANDS = [
   cmd('ui-screen-imports', 'node scripts/check-ui-screen-imports.mjs'),
-  cmd('47a-compare', 'npm run check:sim:compare'),
+  // GATE-8: replay ownership is the behaviour-lock command; the 47-A golden is
+  // one case (--only=adv-47a), not a direct sf-sim compare. check:sim:compare
+  // stays a public shortcut in package.json.
+  cmd('47a-replay', 'node scripts/engine/behaviour-lock.mjs check --only=adv-47a'),
   cmd('47a-live-cold-open', 'npm run check:47a:live-cold-open', LONG_TIMEOUT_MS),
   cmd('first-15-runtime', 'npm run check:first-15-runtime', LONG_TIMEOUT_MS),
   cmd('market-first-loop', 'npm run check:market-first-loop', LONG_TIMEOUT_MS),
@@ -377,7 +384,7 @@ const BROWSER_COMMAND_TEXT = /playwright|chromium|puppeteer|--headed\b|--headles
 const FEEL_ID = /(?:^|[-:])(?:feel|fun-bench)(?:[-:]|$)|(?:^|-)flight|(?:^|-)camera-|knock|brake-convergence|governor|rcs-sign|propulsion|draw-to-fly|route-follower|route-engage|speed-lines|attack-spec|combat-grammar|combat-doctrines|crucible|gameplay-core|movement-doctrine|ai-intentionality/i;
 
 // Determinism, goldens, and continuation.
-const SIM_ID = /(?:^|[-:])sim(?:[-:]|$)|sectorsim|47a|massline|save|replay|tether-mass|golden|determinis/i;
+const SIM_ID = /(?:^|[-:])sim(?:[-:]|$)|sectorsim|47a|massline|save|replay|tether-mass|golden|determinis|behaviour-lock/i;
 
 // Commands whose generated id does not name what they are. `sf` is
 // `node scripts/sf.mjs validate test/47a.* …` — the 47-A golden envelope validator.
