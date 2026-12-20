@@ -556,6 +556,7 @@ import {
 import {
   collectOpeningEffectSubjects,
   openingEffectWarmAllowed,
+  openingEffectWarmPassState,
   warmPresentedHullHitFlashes,
   OPENING_EFFECT_PLUME_DRIVE_RE,
   OPENING_WARM_TOUCH_BUDGET_MS,
@@ -18978,10 +18979,16 @@ export const render = {
     };
     this._openingEffectWarmOwner = owner;
     this._openingEffectWarmActive = true;
-    const seen = new Set();
+    // LOAD-21: on the same device pass, retry/door-swap invocations join the
+    // touched-family receipt instead of re-touching every subject; only
+    // newly discovered families (and, on a fresh pass, the exemplars) touch.
+    let passWarmState = null;
+    try { passWarmState = openingEffectWarmPassState(this, captureGpuResidencyPass(nativeRenderer), context); }
+    catch (_) { passWarmState = null; }
+    const seen = passWarmState ? passWarmState.seen : new Set();
     const clock = (typeof performance !== 'undefined' && typeof performance.now === 'function')
       ? () => performance.now() : () => Date.now();
-    const receipt = { touched: [], touchMs: {}, failed: 0, sweeps: 0, subset: null, reason: 'pending', at: null };
+    const receipt = { touched: [], touchMs: {}, failed: 0, sweeps: 0, subset: null, reason: 'pending', at: null, reused: passWarmState ? passWarmState.seen.size : 0 };
     const owned = () => isCurrentOwner(owner);
     const publish = (reason) => {
       if (!owned()) return false;
@@ -18995,7 +19002,7 @@ export const render = {
     const loading = () => state.mode === 'loading';
     try { warmPresentedHullHitFlashes(this.scene); } catch (_) { /* first-hit clones stay optional */ }
     const startedAt = Date.now();
-    let extrasDone = false;
+    let extrasDone = passWarmState?.extrasDone === true;
     // Touches run as soon as the subset exists, inside the opening compile burst. The first
     // link-status read there waits out the burst's compile backlog (fx3: 4.8-8.3 s on whichever
     // touch came first), but loading waits on that backlog anyway: fx3 (early touches) loaded at
@@ -19171,13 +19178,32 @@ export const render = {
           if (!owned()) return stop('superseded');
           if (!loading()) return stop('shell-released');
         }
+        // Only a completed exemplar pair joins the pass receipt: a timed-out
+        // or failed exemplar stays owed to the next invocation on this pass.
+        if (passWarmState && receipt.touched.includes('exemplar:standIn')
+            && receipt.touched.includes('exemplar:phaseBlink')) {
+          passWarmState.extrasDone = true;
+        }
       }
       if (typeof touch === 'function' && this.scene) {
-        for (const { key, subject } of collectOpeningEffectSubjects(this.scene, seen)) {
-          if (!owned() || !loading()) break;
-          await timedTouch(touch, key, subject);
-          if (!owned()) return stop('superseded');
-          if (!loading()) return stop('shell-released');
+        // seen is only a receipt once a touch completed: collect adds keys
+        // optimistically, so prune every key this sweep added that never
+        // reached receipt.touched (failed, timed out, port- or budget-skipped,
+        // or collected-but-unreached when the loop breaks/stops). A pruned
+        // family stays owed to the next sweep or invocation on this pass
+        // instead of being counted reused; finally covers stop() returns.
+        const seenBeforeSweep = new Set(seen);
+        try {
+          for (const { key, subject } of collectOpeningEffectSubjects(this.scene, seen)) {
+            if (!owned() || !loading()) break;
+            await timedTouch(touch, key, subject);
+            if (!owned()) return stop('superseded');
+            if (!loading()) return stop('shell-released');
+          }
+        } finally {
+          for (const key of [...seen]) {
+            if (!seenBeforeSweep.has(key) && !receipt.touched.includes(key)) seen.delete(key);
+          }
         }
       }
       if (!owned()) return stop('superseded');

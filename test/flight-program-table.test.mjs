@@ -54,7 +54,10 @@ const {
   FLIGHT_CAPABILITY_PROFILES, FLIGHT_PROGRAM_TABLE_ABI, FLIGHT_PROGRAM_FINGERPRINT,
   flightProgramLookup, resolveFlightCapabilityProfile, createFlightProgramFactory,
 } = await import('../src/render/programTable.js');
-const { fallBackFromFailedProgram, precompileFlightTable, prepareFlightPrograms } = await import('../src/render/pipelineReadiness.js');
+const { fallBackFromFailedProgram, precompileFlightTable, prepareFlightPrograms, compileOpeningProgramTable } = await import('../src/render/pipelineReadiness.js');
+const { captureGpuResidencyPass, stampGeometryGpuResident } = await import('../src/render/residencyManager.js');
+const { bindResidencyDevice } = await import('../src/render/contextResourceLifecycle.js');
+const { createResidencyPlanTable } = await import('../src/render/residency/planTable.js');
 const { preloadRockSurfaceLibrary } = await import('../src/render/rockSurfaceLibrary.js');
 const { createVisualFactory } = await import('../src/render/visualFactory.js');
 const { opticCellBodyMaterial } = await import('../src/render/opticCellPresentation.js');
@@ -712,6 +715,263 @@ test('the post-opening gate joins late publishers without compiling the scene ag
   await done;
   assert.equal(load.promises.postOpeningPipelines, done);
   assert.deepEqual(calls, ['attached']);
+});
+
+// LOAD-21: through the real flightCook producer, a shared hull layout draws
+// once and its sibling joins the exact layout receipt; retry and a door swap
+// (fresh cook/session, same device pass) touch nothing again; a retired GPU
+// generation owes fresh proof and draws again.
+test('submit touches one leaf per admitted layout, then joins receipts on retry and door swap', async () => {
+  const target = { uuid: 'cook-target', samples: 0, texture: { uuid: 'cook-target-tex', format: 1023, type: 1009, colorSpace: 'srgb' } };
+  const gl = { isContextLost: () => false };
+  const bound = [];
+  let currentTarget = 'presented';
+  const renderer = {
+    domElement: new EventTarget(), info: { programs: [] }, properties: new WeakMap(),
+    extensions: { get: () => ({}) }, toneMapping: 0, shadowMap: { type: 1, enabled: true },
+    getContext: () => gl, getRenderTarget: () => currentTarget, setRenderTarget: value => { currentTarget = value; },
+    compile(view, camera, lights, selected) {
+      view.traverse(draw => {
+        if (!draw.material) return;
+        bound.push(draw.material.name);
+        const program = { program: {}, isReady: () => true, getUniforms() {} };
+        renderer.info.programs.push(program);
+        selected.add(program);
+      });
+    },
+  };
+  renderer.compile.collectsPrograms = true;
+  const table = createResidencyPlanTable();
+  bindResidencyDevice(renderer, table, {
+    state: { settings: { video: { qualityPreset: 'high' } } },
+    getTarget: () => target, resolveEntity: () => null,
+    context: () => 0, shadows: () => false, rendererGeneration: 1, isActive: () => true,
+  });
+  const freshPass = () => captureGpuResidencyPass(renderer, target);
+  const hullGeometry = new THREE.BoxGeometry();
+  const hullMaterial = new THREE.MeshStandardMaterial(); hullMaterial.name = 'hull';
+  const effectMaterial = new THREE.MeshBasicMaterial(); effectMaterial.name = 'effect';
+  const hullA = new THREE.Mesh(hullGeometry, hullMaterial);
+  const hullB = new THREE.Mesh(hullGeometry, hullMaterial);
+  const effect = new THREE.Mesh(new THREE.BoxGeometry(), effectMaterial);
+  const scene = new THREE.Scene();
+  scene.add(hullA, hullB, effect);
+  const noteUploaded = (pass) => {
+    for (const mesh of [hullA, hullB, effect]) {
+      stampGeometryGpuResident(mesh.geometry);
+      pass.noteGeometry(mesh.geometry);
+      pass.noteUploaded(mesh);
+    }
+  };
+  noteUploaded(freshPass());
+  assert.ok(freshPass().uploaded(hullA) && freshPass().uploaded(effect), 'fixture uploads are noted on the pass');
+  const touches = [];
+  let touchImpl = null;
+  const makeCook = () => {
+    const state = { mode: 'loading', run: { kind: 'swarm' }, render: {}, contextRestoreSeq: 0 };
+    const owner = { state, _shadowDepthEnabled: () => false, _shadowDepthLight: () => null,
+      _renderGraph: { sceneTarget: target } };
+    const cook = createFlightCook(owner, { state, scene, cam: { obj: {} }, renderer,
+      captureLiveSectorCookStale: () => () => false, rendererGenerationIsActive: () => true,
+      mintTouchDrawableSession: () => ({}), warmOpeningShadowPipelines: () => ({}),
+      captureGpuPass: () => freshPass(),
+      touchExactTargetSubjects(group) {
+        touches.push(group.map(mesh => mesh.uuid));
+        return touchImpl ? touchImpl(group) : { drawnLeafIds: group.map(mesh => mesh.uuid) };
+      },
+    });
+    return cook;
+  };
+  const plan = () => {
+    const meshes = [hullA, hullB, effect];
+    return {
+      complete: true,
+      firstPlayablePipelineSet: { complete: true, openingProgramKeys: meshes.map(m => ({ key: `k:${m.material.name}` })) },
+      drawLeaves: meshes.map(m => ({ id: m.id })),
+      compileSubjects: meshes,
+      programCompileSubjects: meshes.map(m => ({ programKey: `k:${m.material.name}`, leafId: m.id })),
+      pooledResourceSubjects: [],
+    };
+  };
+
+  const cold = await makeCook().submit(plan());
+  assert.deepEqual(touches, [[hullA.uuid, effect.uuid]],
+    'cold launch touches one representative per layout row; the shared sibling joins its receipt');
+  assert.equal(cold.result.touched, 2);
+  assert.ok(freshPass().attached(hullA) && freshPass().attached(hullB) && freshPass().attached(effect),
+    'every leaf holds an attachment receipt after the cold submit');
+  assert.deepEqual([...new Set(bound)].sort(), ['effect', 'hull'], 'compile binds each distinct layout once');
+
+  const retry = await makeCook().submit(plan());
+  assert.equal(touches.length, 1, 'retry joins the verified attachments without touching again');
+  assert.equal(retry.result.touched, 0);
+  assert.equal(retry.programTable.issued, 0, 'retry reissues no program bindings');
+
+  await makeCook().submit(plan());
+  assert.equal(touches.length, 1, 'door swap (fresh cook/session, same device pass) also joins receipts');
+
+  table.invalidateGpu();
+  const fresh = freshPass();
+  noteUploaded(fresh);
+  const touchesBeforeFresh = touches.length;
+  const boundBeforeFresh = bound.length;
+  await makeCook().submit(plan());
+  assert.equal(touches.length, touchesBeforeFresh + 1, 'a new GPU generation owes fresh target proof');
+  assert.deepEqual(touches.at(-1), [hullA.uuid, effect.uuid]);
+  assert.ok(bound.length > boundBeforeFresh, 'the new generation re-binds its programs');
+  assert.ok(fresh.attached(hullB), 'the sibling re-joins the new receipt without its own draw');
+
+  // Sibling deferral when the representative simply did not draw: the touch
+  // succeeds but drawnLeafIds excludes hullA, so hullB may not join hullA's
+  // row receipt — it falls back to its own touch and attaches from that draw.
+  // hullA itself never drew, so it holds no attachment (its subscribed unit
+  // likewise stays unaccepted upstream — fail-closed, exactly as before).
+  const deferTable = createResidencyPlanTable();
+  bindResidencyDevice(renderer, deferTable, {
+    state: { settings: { video: { qualityPreset: 'high' } } },
+    getTarget: () => target, resolveEntity: () => null,
+    context: () => 0, shadows: () => false, rendererGeneration: 1, isActive: () => true,
+  });
+  const deferPass = () => captureGpuResidencyPass(renderer, target);
+  noteUploaded(deferPass());
+  let deferCalls = 0;
+  touchImpl = (group) => {
+    deferCalls++;
+    if (deferCalls === 1) return { drawnLeafIds: group.filter(mesh => mesh !== hullA).map(mesh => mesh.uuid) };
+    return { drawnLeafIds: group.map(mesh => mesh.uuid) };
+  };
+  const touchesBeforeDefer = touches.length;
+  await makeCook().submit(plan());
+  assert.deepEqual(touches.slice(touchesBeforeDefer), [[hullA.uuid, effect.uuid], [hullB.uuid]],
+    'the sibling defers to its own touch when its representative was not drawn');
+  assert.equal(deferPass().attached(hullB), true, 'hullB attaches from its own drawn touch');
+  assert.equal(deferPass().attached(effect), true);
+  assert.equal(deferPass().attached(hullA), false, 'a representative that never drew holds no attachment receipt');
+
+  // A failed representative touch reports nothing ready: no leaf of the row
+  // attaches, and the sibling cannot borrow the failed variant's receipt.
+  const failTable = createResidencyPlanTable();
+  bindResidencyDevice(renderer, failTable, {
+    state: { settings: { video: { qualityPreset: 'high' } } },
+    getTarget: () => target, resolveEntity: () => null,
+    context: () => 0, shadows: () => false, rendererGeneration: 1, isActive: () => true,
+  });
+  const failPass = () => captureGpuResidencyPass(renderer, target);
+  noteUploaded(failPass());
+  touchImpl = () => ({ incomplete: true, reason: 'fixture link failure' });
+  await assert.rejects(makeCook().submit(plan()), /opening GPU admission touch skipped/);
+  assert.equal(failPass().attached(hullA), false);
+  assert.equal(failPass().attached(hullB), false, 'a failed variant cannot be reported ready for its sibling');
+  assert.equal(failPass().attached(effect), false);
+});
+
+test('standalone opening program table reuses its verified receipt for the same keys and device', async () => {
+  const calls = [];
+  const render = {
+    camera: {}, scene: {},
+    _compilePostRoute(route, subject, camera, scene, options) {
+      calls.push(route);
+      if (options?.isActive?.() === false) {
+        return Promise.reject(Object.assign(new Error('post-route compile owner became inactive'), { name: 'AbortError' }));
+      }
+      return Promise.resolve({ skipped: false });
+    },
+  };
+  const basic = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  const standard = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+  const first = await compileOpeningProgramTable(render, { compileSubjects: [basic] }, { isActive: () => true });
+  assert.equal(calls.length, 1);
+  assert.equal(first.issued, 1);
+  const again = await compileOpeningProgramTable(render, { compileSubjects: [basic] }, { isActive: () => true });
+  assert.equal(again, first, 'the same session census receipt is reused instead of reissuing the table');
+  assert.equal(calls.length, 1);
+  const changed = await compileOpeningProgramTable(render, { compileSubjects: [basic, standard] }, { isActive: () => true });
+  assert.equal(calls.length, 2, 'a changed program-key set reissues through the real route');
+  assert.notEqual(changed, first);
+  await assert.rejects(
+    compileOpeningProgramTable(render, { compileSubjects: [basic, standard] }, { isActive: () => false }),
+    { name: 'AbortError' },
+  );
+  assert.equal(calls.length, 3, 'an inactive owner never joins the receipt');
+});
+
+test('finish joins a late effect publisher as a delta and dedupes the same entry', async () => {
+  const state = { mode: 'loading', render: {} };
+  const cook = createFlightCook({}, { state, captureLiveSectorCookStale: () => () => false });
+  const calls = [];
+  let releaseA; let releaseB;
+  const a = new Promise(resolve => { releaseA = resolve; }).then(() => calls.push('a'));
+  const b = new Promise(resolve => { releaseB = resolve; }).then(() => calls.push('b'));
+  const done = cook.finish([a]);
+  assert.equal(cook.finish([a, b]), done, 'a late finish joins the outstanding gate');
+  let settled = false;
+  void done.then(() => { settled = true; });
+  releaseA();
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+  assert.deepEqual(calls, ['a']);
+  assert.equal(settled, false, 'the gate waits for the late effect delta');
+  releaseB();
+  const result = await done;
+  assert.deepEqual(calls, ['a', 'b']);
+  assert.equal(result.publishers, 2, 'the duplicate entry is counted once and the late effect is included');
+});
+
+test('post graph warm joins its verified receipt and compiles only new distortion producers', async t => {
+  const { SpaceRenderGraph } = await import('../src/render/post/spaceRenderGraph.js');
+  let compiles = 0; let inits = 0;
+  const gl = { isContextLost: () => false };
+  const renderer = {
+    isWebGLRenderer: true, capabilities: { isWebGL2: true },
+    info: { programs: [] }, properties: new WeakMap(),
+    getContext: () => gl, domElement: new EventTarget(),
+    toneMapping: 0, shadowMap: { type: 0 },
+    initRenderTarget() { inits++; },
+    compile() { compiles++; },
+    setRenderTarget(value) { this._currentTarget = value; },
+    getRenderTarget() { return this._currentTarget ?? null; },
+    render() {},
+  };
+  const graph = new SpaceRenderGraph(renderer, { ao: false, packedHdr: 'off', bloom: true, bloomStrength: 1 });
+  t.after(() => graph.dispose());
+  graph._renderAo = () => {};
+  graph._renderBloom = () => {};
+  graph._renderComposite = () => {};
+  if (graph.atmosphere) {
+    graph.atmosphere.prepareResources = async () => {};
+    graph.atmosphere.getDiagnostics = () => ({ targets: 0 });
+  }
+
+  const cold = await graph.prepareResources({});
+  assert.equal(cold.skipped, false);
+  assert.equal(cold.reused, undefined);
+  assert.ok(compiles > 0 && inits > 0, 'cold warm compiles and initializes the graph');
+  const compilesAfterCold = compiles; const initsAfterCold = inits;
+
+  const retry = await graph.prepareResources({});
+  assert.equal(retry.reused, true, 'retry joins the verified post warm receipt');
+  assert.equal(compiles, compilesAfterCold, 'no second full post compile');
+  assert.equal(inits, initsAfterCold);
+
+  const producerScene = new THREE.Scene();
+  producerScene.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()));
+  graph.distortionProducers = [{ scene: producerScene }];
+  const delta = await graph.prepareResources({});
+  assert.equal(delta.producersCompiled, 1, 'a newly discovered distortion producer feeds in as a delta');
+  assert.equal(compiles, compilesAfterCold + 1, 'only the new producer compiles');
+  const again = await graph.prepareResources({});
+  assert.equal(again.reused, true);
+  assert.equal(compiles, compilesAfterCold + 1, 'the producer receipt is joined afterwards');
+
+  renderer.info = { programs: [] };
+  const newDevice = await graph.prepareResources({});
+  assert.equal(newDevice.reused, undefined, 'a replaced device store owes fresh proof');
+  assert.ok(compiles > compilesAfterCold + 1);
+
+  const compilesBeforeResize = compiles;
+  graph.setSize((graph.width || 320) + 2, graph.height || 240);
+  const resized = await graph.prepareResources({});
+  assert.equal(resized.reused, undefined, 'a resize re-prepares instead of joining the old receipt');
+  assert.ok(compiles > compilesBeforeResize);
 });
 
 test('serial loading flushes asynchronously and disables pacing at reveal', async () => {

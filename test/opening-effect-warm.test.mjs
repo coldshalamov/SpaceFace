@@ -6,9 +6,12 @@ import * as THREE from 'three';
 import {
   collectOpeningEffectSubjects,
   openingEffectWarmAllowed,
+  openingEffectWarmPassState,
   OPENING_EFFECT_PLUME_DRIVE_RE,
 } from '../src/render/openingEffectWarm.js';
 import { render } from '../src/render/renderer.js';
+import { bindResidencyDevice } from '../src/render/contextResourceLifecycle.js';
+import { createResidencyPlanTable } from '../src/render/residency/planTable.js';
 
 function deferred() {
   let resolve;
@@ -406,6 +409,209 @@ test('an owned sweep error rests loading effects and releases the warm subset', 
     assert.equal(restCount, 1, 'an owned loading error restores the live effect state');
     assert.equal(releaseCount, 1, 'an owned loading error removes the warm-only subset');
     assert.equal(owner._openingEffectWarmActive, false);
+  } finally {
+    timers.restore();
+  }
+});
+
+test('pass-scoped warm state persists per owner and resets on a new pass key', () => {
+  const ownerA = {}; const ownerB = {};
+  const pass1 = { key: 'device1:pass:target-a' };
+  const first = openingEffectWarmPassState(ownerA, pass1);
+  first.seen.add('material:SF_ActionPrimitiveMatter');
+  first.extrasDone = true;
+  assert.equal(openingEffectWarmPassState(ownerA, pass1), first, 'same pass joins the same state');
+  assert.ok(openingEffectWarmPassState(ownerA, pass1).seen.has('material:SF_ActionPrimitiveMatter'));
+  const fresh = openingEffectWarmPassState(ownerA, { key: 'device2:pass:target-a' });
+  assert.notEqual(fresh, first, 'a new device pass starts fresh proof');
+  assert.equal(fresh.seen.size, 0);
+  assert.equal(fresh.extrasDone, false);
+  assert.notEqual(openingEffectWarmPassState(ownerB, pass1), first, 'independent owners never share warm state');
+  assert.equal(openingEffectWarmPassState(ownerA, null), null, 'no residency pass never persists');
+  assert.equal(openingEffectWarmPassState(null, pass1), null);
+  const epochOwner = {};
+  const epochFirst = openingEffectWarmPassState(epochOwner, pass1, 0);
+  epochFirst.seen.add('root:sf-cause-marks');
+  assert.equal(openingEffectWarmPassState(epochOwner, pass1, 0), epochFirst, 'same context epoch joins');
+  const epochFresh = openingEffectWarmPassState(epochOwner, pass1, 1);
+  assert.notEqual(epochFresh, epochFirst, 'a bumped context epoch (restore) starts fresh proof on the same pass key');
+  assert.equal(epochFresh.seen.size, 0);
+  const body = render._touchOpeningEffectFamilyUnderShell.toString();
+  assert.match(body, /openingEffectWarmPassState\(this, captureGpuResidencyPass\(nativeRenderer\), context\)/);
+});
+
+test('retry on the same device pass touches only newly discovered effect families', async () => {
+  const timers = installFakeTimers();
+  const gl = { isContextLost: () => false };
+  const native = {
+    extensions: { get: () => null },
+    info: { programs: [] }, properties: new WeakMap(),
+    getContext: () => gl, domElement: new EventTarget(),
+    toneMapping: 0, shadowMap: { type: 0 },
+  };
+  bindResidencyDevice(native, createResidencyPlanTable(), {
+    state: { settings: { video: { qualityPreset: 'high' } } },
+    getTarget: () => null, resolveEntity: () => null,
+    context: () => 0, shadows: () => false, rendererGeneration: 1, isActive: () => true,
+  });
+  const runInvocation = async (owner, state, touches) => {
+    state.render.touchSubjectExactTarget = (subject) => {
+      touches.push(subject.name);
+      return Promise.resolve({});
+    };
+    state.render.warmupOpeningEffectSubset = () => ({ plasma: true, plumes: 1, ribbon: true });
+    state.render.restLiveFlightEffectsAfterCook = () => {};
+    state.render.releaseOpeningEffectSubset = () => {};
+    owner.state = state;
+    owner._touchOpeningEffectFamilyUnderShell();
+    assert.equal(timers.runNext(0), true, 'the initial sweep starts');
+    await flushMicrotasks(); await flushMicrotasks(); await flushMicrotasks();
+    state.mode = 'flight';
+    assert.equal(timers.runNext(250), true, 'the repeat sweep observes the shell release');
+    await flushMicrotasks(); await flushMicrotasks();
+  };
+  const firstState = warmState();
+  const owner = Object.create(render);
+  owner.renderer = native;
+  owner.scene = new THREE.Scene();
+  const plasma = new THREE.Group(); plasma.name = 'sf-liquid-plasma-root';
+  plasma.add(mesh('strand', ''));
+  owner.scene.add(plasma, mesh('matter', 'SF_ActionPrimitiveMatter'));
+  const firstTouches = [];
+  try {
+    await runInvocation(owner, firstState, firstTouches);
+    assert.ok(firstTouches.includes('SF_OpeningStandInWarm'), 'cold invocation touches the exemplars');
+    assert.ok(firstState.render.openingEffectWarm.touched.includes('material:SF_ActionPrimitiveMatter'));
+    assert.equal(owner._openingEffectWarmActive, false);
+
+    owner.scene.add(mesh('late-plate', 'SF_StructuralPlateMaterial'));
+    const secondState = warmState();
+    const secondTouches = [];
+    await runInvocation(owner, secondState, secondTouches);
+    assert.deepEqual(secondTouches, ['late-plate'],
+      'retry on the same pass touches only the newly discovered family — no exemplar or family re-touch');
+    const receipt = secondState.render.openingEffectWarm;
+    assert.ok(receipt.reused > 0, 'the receipt records families joined from the verified warm');
+    assert.ok(receipt.touched.includes('material:SF_StructuralPlateMaterial'));
+    assert.ok(!receipt.touched.includes('exemplar:standIn'));
+  } finally {
+    timers.restore();
+  }
+});
+
+test('a family whose touch failed stays owed and is re-touched on the next invocation', async () => {
+  const timers = installFakeTimers();
+  const gl = { isContextLost: () => false };
+  const native = {
+    extensions: { get: () => null },
+    info: { programs: [] }, properties: new WeakMap(),
+    getContext: () => gl, domElement: new EventTarget(),
+    toneMapping: 0, shadowMap: { type: 0 },
+  };
+  bindResidencyDevice(native, createResidencyPlanTable(), {
+    state: { settings: { video: { qualityPreset: 'high' } } },
+    getTarget: () => null, resolveEntity: () => null,
+    context: () => 0, shadows: () => false, rendererGeneration: 1, isActive: () => true,
+  });
+  const runInvocation = async (owner, state, touches, failMatter) => {
+    state.render.touchSubjectExactTarget = (subject) => {
+      touches.push(subject.name);
+      if (failMatter && subject.name === 'matter') return Promise.reject(new Error('fixture touch failure'));
+      return Promise.resolve({});
+    };
+    state.render.warmupOpeningEffectSubset = () => ({ plasma: true, plumes: 1, ribbon: true });
+    state.render.restLiveFlightEffectsAfterCook = () => {};
+    state.render.releaseOpeningEffectSubset = () => {};
+    owner.state = state;
+    owner._touchOpeningEffectFamilyUnderShell();
+    assert.equal(timers.runNext(0), true, 'the initial sweep starts');
+    await flushMicrotasks(); await flushMicrotasks(); await flushMicrotasks();
+    state.mode = 'flight';
+    assert.equal(timers.runNext(250), true, 'the repeat sweep observes the shell release');
+    await flushMicrotasks(); await flushMicrotasks();
+  };
+  const owner = Object.create(render);
+  owner.renderer = native;
+  owner.scene = new THREE.Scene();
+  const plasma = new THREE.Group(); plasma.name = 'sf-liquid-plasma-root';
+  plasma.add(mesh('strand', ''));
+  owner.scene.add(plasma, mesh('matter', 'SF_ActionPrimitiveMatter'));
+  const firstState = warmState();
+  const firstTouches = [];
+  try {
+    await runInvocation(owner, firstState, firstTouches, true);
+    assert.equal(firstTouches.filter(name => name === 'matter').length, 1, 'the failing family was attempted once');
+    const firstReceipt = firstState.render.openingEffectWarm;
+    assert.equal(firstReceipt.failed, 1);
+    assert.ok(firstReceipt.touched.includes('root:sf-liquid-plasma-root'));
+    assert.ok(!firstReceipt.touched.includes('material:SF_ActionPrimitiveMatter'));
+
+    const secondState = warmState();
+    const secondTouches = [];
+    await runInvocation(owner, secondState, secondTouches, false);
+    assert.deepEqual(secondTouches, ['matter'],
+      'retry on the same pass re-touches exactly the family that never completed');
+    const receipt = secondState.render.openingEffectWarm;
+    assert.ok(receipt.touched.includes('material:SF_ActionPrimitiveMatter'));
+    assert.ok(!receipt.touched.includes('root:sf-liquid-plasma-root'),
+      'the completed family stays joined, not re-touched or double-counted');
+  } finally {
+    timers.restore();
+  }
+});
+
+test('a context restore (bumped epoch) re-touches exemplars and families on the same pass key', async () => {
+  const timers = installFakeTimers();
+  const gl = { isContextLost: () => false };
+  const native = {
+    extensions: { get: () => null },
+    info: { programs: [] }, properties: new WeakMap(),
+    getContext: () => gl, domElement: new EventTarget(),
+    toneMapping: 0, shadowMap: { type: 0 },
+  };
+  bindResidencyDevice(native, createResidencyPlanTable(), {
+    state: { settings: { video: { qualityPreset: 'high' } } },
+    getTarget: () => null, resolveEntity: () => null,
+    context: () => 0, shadows: () => false, rendererGeneration: 1, isActive: () => true,
+  });
+  const runInvocation = async (owner, state, touches) => {
+    state.render.touchSubjectExactTarget = (subject) => {
+      touches.push(subject.name);
+      return Promise.resolve({});
+    };
+    state.render.warmupOpeningEffectSubset = () => ({ plasma: true, plumes: 1, ribbon: true });
+    state.render.restLiveFlightEffectsAfterCook = () => {};
+    state.render.releaseOpeningEffectSubset = () => {};
+    owner.state = state;
+    owner._touchOpeningEffectFamilyUnderShell();
+    assert.equal(timers.runNext(0), true, 'the initial sweep starts');
+    await flushMicrotasks(); await flushMicrotasks(); await flushMicrotasks();
+    state.mode = 'flight';
+    assert.equal(timers.runNext(250), true, 'the repeat sweep observes the shell release');
+    await flushMicrotasks(); await flushMicrotasks();
+  };
+  const owner = Object.create(render);
+  owner.renderer = native;
+  owner.scene = new THREE.Scene();
+  const plasma = new THREE.Group(); plasma.name = 'sf-liquid-plasma-root';
+  plasma.add(mesh('strand', ''));
+  owner.scene.add(plasma, mesh('matter', 'SF_ActionPrimitiveMatter'));
+  try {
+    const firstState = warmState();
+    const firstTouches = [];
+    await runInvocation(owner, firstState, firstTouches);
+    assert.ok(firstTouches.includes('SF_OpeningStandInWarm'));
+    assert.ok(firstTouches.includes('matter'));
+
+    const restoredState = warmState();
+    restoredState.contextRestoreSeq = 1;
+    const secondTouches = [];
+    await runInvocation(owner, restoredState, secondTouches);
+    assert.ok(secondTouches.includes('SF_OpeningStandInWarm'),
+      'exemplars re-touch after a context restore on the same pass key');
+    assert.ok(secondTouches.includes('matter'), 'families re-touch after a context restore');
+    assert.equal(restoredState.render.openingEffectWarm.reused, 0,
+      'nothing is counted reused from the dead context');
   } finally {
     timers.restore();
   }

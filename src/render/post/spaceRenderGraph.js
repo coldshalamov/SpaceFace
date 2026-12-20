@@ -380,6 +380,11 @@ export class SpaceRenderGraph {
     this.drawCensus = options && options.drawCensus && typeof options.drawCensus.beginFrame === 'function'
       ? options.drawCensus
       : null;
+    // LOAD-21: verified prepareResources receipt for this graph instance —
+    // device stores (info/properties/GL identities), size/target key and the
+    // distortion-producer scenes already compiled. A retry or door swap on
+    // the same graph+device joins it; only newly discovered producers delta in.
+    this._preparedReceipt = null;
     this._atmosphereCamera = null;
     this._rendererClearColorScratch = new THREE.Color();
     this._distortionNeutralClear = new THREE.Color(0, 0, 0);
@@ -707,6 +712,89 @@ export class SpaceRenderGraph {
       return { skipped: true, reason: 'initRenderTarget unavailable', targets: 0 };
     }
     assertActive();
+    // LOAD-21: reuse the verified warm receipt for unchanged bindings. The
+    // epoch is this renderer's own device stores — a context rebuild replaces
+    // info/properties, a resize changes the size key, an options change flips
+    // a pass flag — so a stale receipt can never prove a new device. Newly
+    // discovered distortion producers feed in as deltas (compile + link wait
+    // for those scenes only); everything else is already linked and allocated.
+    const distortionProducersNow = () => (Array.isArray(this.distortionProducers) && this.distortionProducers.length
+      ? this.distortionProducers
+      : (this.distortionField ? [this.distortionField] : null));
+    const compileDistortionProducers = async (producers) => {
+      const programs = new Set();
+      if (!this.distortionTarget || !producers?.length || typeof renderer.compile !== 'function') return programs;
+      const savedTarget = typeof renderer.getRenderTarget === 'function' ? renderer.getRenderTarget() : null;
+      const warmCam = options.camera || this.quad.camera;
+      try {
+        renderer.setRenderTarget(this.distortionTarget);
+        for (const producer of producers) {
+          const pScene = producer && producer.scene;
+          if (!pScene) continue;
+          const restored = [];
+          pScene.traverse((obj) => {
+            if (!obj || !obj.isMesh) return;
+            const prevVis = obj.visible;
+            const prevCount = obj.isInstancedMesh ? obj.count : null;
+            if (!prevVis || (prevCount !== null && prevCount < 1)) {
+              restored.push([obj, prevVis, prevCount]);
+              obj.visible = true;
+              if (prevCount !== null && prevCount < 1) obj.count = 1;
+            }
+          });
+          try {
+            options.onPreparationStep?.('compile-distortion-producer', pScene.name);
+            renderer.compile(pScene, warmCam);
+            pScene.traverse((obj) => {
+              if (obj?.isMesh && obj.material && renderer.properties) {
+                const prog = renderer.properties.get(obj.material)?.currentProgram;
+                if (prog) programs.add(prog);
+              }
+            });
+          } finally {
+            for (let r = 0; r < restored.length; r++) {
+              const [obj, prevVis, prevCount] = restored[r];
+              obj.visible = prevVis;
+              if (prevCount !== null) obj.count = prevCount;
+            }
+          }
+          await yieldToMain();
+          assertActive();
+        }
+      } finally {
+        renderer.setRenderTarget(savedTarget || null);
+      }
+      for (const program of programs) {
+        options.onPreparationStep?.('link-display-program', program?.name);
+        await prepareExactShaderProgram(renderer, program, { isActive: options.isActive });
+      }
+      assertActive();
+      return programs;
+    };
+    const preparedKey = JSON.stringify([
+      this.width, this.height,
+      this.sceneTarget?.width, this.sceneTarget?.height, this.sceneTarget?.samples,
+      this.sceneTarget?.texture?.format, this.sceneTarget?.texture?.type,
+      this.sceneTarget?.texture?.colorSpace,
+      this.options.ao === true, this._bloomActive(), this._casActive(),
+      !!(options.camera && this.slowTimeMask),
+    ]);
+    const preparedInfo = renderer.info ?? null;
+    const preparedProperties = renderer.properties ?? null;
+    const preparedGl = typeof renderer.getContext === 'function' ? renderer.getContext() : null;
+    const priorReceipt = this._preparedReceipt;
+    if (priorReceipt && priorReceipt.info === preparedInfo
+        && priorReceipt.properties === preparedProperties && priorReceipt.gl === preparedGl
+        && priorReceipt.key === preparedKey) {
+      const freshProducers = (distortionProducersNow() || [])
+        .filter((producer) => producer?.scene && !priorReceipt.producers.has(producer.scene));
+      if (!freshProducers.length) {
+        return { skipped: false, targets: priorReceipt.targets, reused: true };
+      }
+      await compileDistortionProducers(freshProducers);
+      for (const producer of freshProducers) priorReceipt.producers.add(producer.scene);
+      return { skipped: false, targets: priorReceipt.targets, reused: true, producersCompiled: freshProducers.length };
+    }
     const targets = [
       this.sceneTarget,
       ...(this.options.ao ? [this.aoTarget, this.aoBlurTarget] : []),
@@ -837,6 +925,14 @@ export class SpaceRenderGraph {
     }
     await yieldToMain();
     assertActive();
+    const preparedProducers = new WeakSet();
+    for (const producer of distortionProducersNow() || []) {
+      if (producer?.scene) preparedProducers.add(producer.scene);
+    }
+    this._preparedReceipt = {
+      info: preparedInfo, properties: preparedProperties, gl: preparedGl,
+      key: preparedKey, targets: targets.length + atmosphereTargets, producers: preparedProducers,
+    };
     return { skipped: false, targets: targets.length + atmosphereTargets };
   }
 

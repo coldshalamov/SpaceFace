@@ -1083,8 +1083,33 @@ export async function compileOpeningProgramTable(render, plan, { isActive, submi
     return submission.programTable;
   }
   const subjects = plan && Array.isArray(plan.compileSubjects) ? plan.compileSubjects : [];
+  // LOAD-21: a standalone retry/door-swap against the same session census
+  // reuses the verified table receipt instead of reissuing the post-route
+  // compile — only for the exact program-key set, device generation and
+  // render-graph target that receipt was issued under. A new context
+  // (generation bump), a changed key set or an inactive owner always
+  // reissues through the real route below.
+  const tableKeys = programKeyTable({ subjects });
+  const nativeRenderer = render?.renderer;
+  const gl = nativeRenderer?.getContext?.();
+  const target = render?._renderGraph?.sceneTarget ?? null;
+  const reuseKey = JSON.stringify([
+    gl ? deviceLifetime(gl, nativeRenderer.domElement).generation : null,
+    target?.texture?.uuid ?? target?.uuid ?? null, target?.samples,
+    target?.texture?.format, target?.texture?.type, target?.texture?.colorSpace,
+    tableKeys,
+  ]);
+  const reuseInfo = nativeRenderer?.info ?? null;
+  try {
+    const prior = getLoadSession(render).census.programTable;
+    if (prior?._reuseKey === reuseKey && prior._reuseInfo === reuseInfo
+        && prior.incomplete === 0 && prior.skipped !== true
+        && isActive?.() !== false) {
+      return prior;
+    }
+  } catch (_) { /* receipt only */ }
   const view = flightBindings(subjects, true);
-  const receipt = { table: programKeyTable({ subjects }).length, issued: 0, incomplete: 0, skipped: false };
+  const receipt = { table: tableKeys.length, issued: 0, incomplete: 0, skipped: false };
   const camera = render && render.camera;
   const scene = render && render.scene;
   if (!view.draws.length || !render || typeof render._compilePostRoute !== 'function' || !camera || !scene) {
@@ -1094,6 +1119,8 @@ export async function compileOpeningProgramTable(render, plan, { isActive, submi
     receipt.issued = 1;
     receipt.incomplete = result?.incomplete ? 1 : 0;
   }
+  receipt._reuseKey = reuseKey;
+  receipt._reuseInfo = reuseInfo;
   try { getLoadSession(render).census.programTable = receipt; } catch (_) { /* receipt only */ }
   return receipt;
 }

@@ -253,7 +253,12 @@ export function createFlightCook(owner, {
         if (gpuPass) {
           const life = gpuPass.life(draw);
           lives.set(draw, life);
-          if (options.strict && gpuPass.attached(draw)) continue;
+          // LOAD-21: a leaf already attached under this pass (device epoch,
+          // pass, target) holds a verified receipt — retry and door swap join
+          // it instead of touching every subject again. The reconcile loop
+          // below credits its unit; only unattached leaves enter the delta.
+          // A refit leaf fails attached()'s life/input check and re-enters.
+          if (gpuPass.attached(draw)) continue;
           if (!gpuPass.uploaded(draw)) cold.push(draw);
         }
         delta.push(draw);
@@ -267,7 +272,11 @@ export function createFlightCook(owner, {
     // those compile as required work here. The rest warms on the bounded lane;
     // its failure or deferral never gates or fails the required picture.
     hookSpeculativeRelease(loadSession);
-    const pooledPending = pooled.filter(draw => !(gpuPass && options.strict && gpuPass.attached(draw)));
+    // LOAD-21: pooled dressing whose exact layout row is already linked and
+    // uploaded under this pass joins that receipt on every route — retry and
+    // door swap never re-warm it. ready() implies attached() proof strength
+    // (linked row + uploaded buffer + resident buffers) minus the leaf stamp.
+    const pooledPending = pooled.filter(draw => !(gpuPass && gpuPass.ready(draw)));
     const immediatePooled = pooledPending.filter(draw => draw?.userData?.spacefaceOpeningImmediateFirstUse === true);
     const speculativePooled = pooledPending.filter(draw => draw?.userData?.spacefaceOpeningImmediateFirstUse !== true);
     if (immediatePooled.length) {
@@ -301,7 +310,10 @@ export function createFlightCook(owner, {
     assertActive();
     assertAttempt();
     // Binding dedupes material layouts, and upload dedupes buffers. Neither
-    // permits omission of a different occupant's physical draw.
+    // permits omission of a different occupant's physical draw on a material
+    // match alone — LOAD-21 shares only an exact layout-row receipt (linked
+    // program + uploaded buffer under this pass/target/device), and the first
+    // leaf of every row still draws for real below.
     const draws = [...new Set(delta)];
     const result = { skipped: !draws.length, touched: 0, issued: 0 };
     let receipt;
@@ -335,13 +347,38 @@ export function createFlightCook(owner, {
       // attempt's identity before any fitted-life work, invalidation or
       // subscription in the new session's name.
       assertAttempt();
-      for (let i = 0; i < draws.length; i += 16) {
+      // LOAD-21: touch one representative per exact layout row (geometry
+      // content, materials, program layout under this pass/target/device).
+      // A sibling joins the row's verified receipt — linked program plus its
+      // own uploaded buffer, proven by attach() — and completes its unit the
+      // same way the reconcile loop credits attached leaves, instead of a
+      // second physical draw. The first leaf of every row always touches, a
+      // sibling whose representative did not draw or whose receipt attach
+      // fails falls back to its own touch next round, and a failed variant
+      // never attaches: ready() is false until its fallback row links.
+      let pendingDraws = draws;
+      while (pendingDraws.length) {
         assertAttempt();
-        const group = draws.slice(i, i + 16);
-        if (gpuPass && group.some(draw => !lives.get(draw).current())) {
+        const slice = pendingDraws.slice(0, 16);
+        pendingDraws = pendingDraws.slice(16);
+        if (gpuPass && slice.some(draw => !lives.get(draw).current())) {
           invalidateFit();
           throw new Error('Opening fitting changed');
         }
+        const representatives = [];
+        const siblings = [];
+        const representativeByRow = new Map();
+        if (gpuPass) {
+          for (const draw of slice) {
+            const row = gpuPass.entry(draw)?.row;
+            if (row && representativeByRow.has(row)) {
+              siblings.push(draw);
+              continue;
+            }
+            if (row) representativeByRow.set(row, draw);
+            representatives.push(draw);
+          }
+        } else representatives.push(...slice);
         // Subscribe BEFORE enqueueing the touch work (B3): the deferred promise
         // is adopted by the real touch below, so no completion or rejection can
         // land before its subscription exists. A retryable rejection stays with
@@ -349,7 +386,7 @@ export function createFlightCook(owner, {
         let settleTouch;
         const touchPromise = new Promise((resolve) => { settleTouch = resolve; });
         if (requirement) {
-          for (const draw of group) {
+          for (const draw of representatives) {
             requirement.subscribeUnit(`leaf:${leafIdByDraw.get(draw)}`, touchPromise, {
               accept: (value) => Array.isArray(value?.drawnLeafIds) && value.drawnLeafIds.includes(draw.uuid),
               receipt: () => ({ contextEpoch: receiptEpoch }),
@@ -359,7 +396,7 @@ export function createFlightCook(owner, {
           }
         }
         const touchWork = retryPendingExactTouch(
-          () => touchExactTargetSubjects(group, session, { scissorForWarmup: true }),
+          () => touchExactTargetSubjects(representatives, session, { scissorForWarmup: true }),
           { renderer, isActive: active },
         );
         settleTouch(touchWork);
@@ -373,10 +410,11 @@ export function createFlightCook(owner, {
           else if (touch.contextLost) error.code = 'GPU_CONTEXT_LOST';
           throw error;
         }
+        let drawn = null;
         if (gpuPass) {
-          const drawn = new Set(touch.drawnLeafIds);
+          drawn = new Set(touch.drawnLeafIds);
           if (!drawn.size && !touch.excluded) throw new Error('Opening touch did not submit a color draw');
-          for (const draw of group) {
+          for (const draw of representatives) {
             if (drawn.has(draw.uuid) && !gpuPass.attach(draw, lives.get(draw))) {
               invalidateFit();
               throw new Error('Opening draw lost its fitted GPU residency: ' + draw.uuid);
@@ -384,6 +422,18 @@ export function createFlightCook(owner, {
           }
         }
         result.touched += touch.drawnLeafIds?.length || 0;
+        if (siblings.length) {
+          assertAttempt();
+          const deferred = [];
+          for (const draw of siblings) {
+            const representative = representativeByRow.get(gpuPass.entry(draw)?.row);
+            if (representative && drawn.has(representative.uuid)
+                && gpuPass.attach(draw, lives.get(draw))) {
+              requirement?.completeUnit(`leaf:${leafIdByDraw.get(draw)}`, { contextEpoch: receiptEpoch });
+            } else deferred.push(draw);
+          }
+          if (deferred.length) pendingDraws = deferred.concat(pendingDraws);
+        }
         await pace();
         assertAttempt();
       }

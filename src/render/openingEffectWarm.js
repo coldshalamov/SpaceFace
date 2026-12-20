@@ -84,6 +84,28 @@ function materialsOf(object) {
  * by material name (every ship's plume of one family shares a program). `seen` (a Set of keys)
  * lets a repeated sweep skip families it already touched.
  */
+/**
+ * Cross-invocation warm state for one device pass, stored on the warm owner
+ * (never module-global: Works/UI owners keep their own). Retry and door swap
+ * on the same pass — same renderer/device epoch, pass and target — join the
+ * families and exemplars already touched under that pass instead of touching
+ * every subject again; a new pass key (new context, target or preset) starts
+ * fresh proof. Null pass (no residency device bound) never persists.
+ */
+export function openingEffectWarmPassState(owner, pass, epoch = null) {
+  if (!owner || !pass?.key) return null;
+  // The residency pass key alone survives a WebGL context restore (same
+  // renderer generation, target uuid and preset on the rebuilt context), so
+  // the caller folds its context epoch (state.contextRestoreSeq, bumped by
+  // every restore) into the state key: a restored context starts fresh proof.
+  const key = epoch == null ? pass.key : `${pass.key}|ctx:${epoch}`;
+  const held = owner._openingEffectWarmPassState;
+  if (held && held.key === key) return held;
+  const state = { key, seen: new Set(), extrasDone: false };
+  owner._openingEffectWarmPassState = state;
+  return state;
+}
+
 export function collectOpeningEffectSubjects(scene, seen = new Set()) {
   const out = [];
   if (!scene || typeof scene.traverse !== 'function') return out;
