@@ -211,7 +211,7 @@ async function main(args) {
   console.log(result.open + ' open · active ' + (active.join(', ') || 'none') + ' · ' + (claim ? 'assigned' : 'preview'));
   for (const p of picks) {
     console.log(args.includes('--briefs') || claim ? formatBrief(p, result.head) :
-      [p.id, board ? p.board : p.role, p.job.outcome || p.job.domain, p.job.title].join('\t'));
+      [p.id, val('--board') ? p.board : p.role, p.job.outcome || p.job.domain, p.job.title].join('\t'));
   }
   if (decisions.length) console.log('Lead must correct the brief before assignment: ' + decisions.map(d => d.id).join(', '));
   if (args.includes('--explain') || val('--only') || !picks.length) {
