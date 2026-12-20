@@ -1438,6 +1438,8 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   text-transform: uppercase !important;
   letter-spacing: .06em !important;
 }
+/* With a clip, put both secondary actions together below Keep Going. */
+.sf-runover[data-plate="win"] .sf-runover__foot:has(.sf-runover__replay) { --ro-action-inset: 12px; }
 /* the rest are plain stencil words with a lamp rule under the lit one */
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__quiet,
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover:not([data-plate="win"]) .sf-runover__quiet,
@@ -1445,7 +1447,7 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   flex: 0 0 auto;
   min-width: 0;
   height: 44px;
-  padding: 0 2px;
+  padding: 0 var(--ro-action-inset, 2px);
   background: none;
   border: 0;
   border-radius: 0;
@@ -1468,7 +1470,7 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   outline: 2px solid var(--dp-lamp, #f2b950);
   outline-offset: 4px;
 }
-html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover[data-plate="win"] .sf-runover__again {
+html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover[data-plate="win"] .sf-runover__foot:not(:has(.sf-runover__replay)) .sf-runover__again {
   flex: 1 1 auto;
 }
 

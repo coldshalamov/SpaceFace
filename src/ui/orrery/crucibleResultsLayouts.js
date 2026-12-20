@@ -637,7 +637,7 @@ ${RO} .sf-runover__arc-svg { position:absolute; left:50%; top:50%; transform:tra
     width:calc(340 * var(--lift-s)); height:calc(610 * var(--lift-s)); }
 }
 ${RO} .sf-runover__summary-rounds { grid-area:rounds; display:grid; grid-template-columns:1fr auto; align-items:baseline; gap:6px 12px; }
-${RO} .sf-runover__summary-label { margin:0; color:var(--dp-ink-dim, #b4b5ba); font-size:13px; font-weight:600; }
+${RO} .sf-runover__summary-label { margin:0; color:var(--dp-ink, #f6f3e9); text-shadow:0 1px 3px #000; font-size:13px; font-weight:600; }
 ${RO} .sf-runover__summary-pips { grid-column:1 / -1; display:grid; grid-template-columns:repeat(30, minmax(0, 1fr));
   align-items:center; gap:2px; list-style:none; margin:0; padding:0; }
 ${RO} .sf-runover__summary-pip { height:5px; border:1px solid rgb(255 255 255 / .24); border-radius:1px; }

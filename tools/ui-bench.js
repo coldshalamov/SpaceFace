@@ -24,6 +24,7 @@ import { TECH_NODES } from '../src/data/tech.js';
 import { COMBAT_LAB_STARTER_PACKAGES } from '../src/data/combatLabSetups.js';
 import { survivalDraft } from '../src/systems/survivalDraft.js';
 import { ships as shipsSystem } from '../src/systems/ships.js';
+import { createKillcamRecorder, encodeKillcamTape } from '../src/sim/killcamTape.js';
 import { economy as economySystem } from '../src/systems/economy.js';
 import {
   bestMomentFor, buildCodeFor, buildNameFor, counterplayFor, deathCauseText, deathSentence, storyMomentsFor,
@@ -1425,7 +1426,23 @@ const BENCH_CRUCIBLE_EARLY = Object.freeze({
 
 /** The results plate the shot asks for: the death (default), the early end, or the round-30 win. */
 function benchCrucibleResult(shot) {
-  if (shot && shot.win) return BENCH_CRUCIBLE_WIN;
+  if (shot && shot.win) {
+    // Exercise the three-action plate with a real encoded clip. The default
+    // defeat shot still covers a result with no recorded relay.
+    const recorder = createKillcamRecorder();
+    const entityList = [0, 1, 2].map(id => ({
+      id: id + 1, type: 'ship', team: id ? 2 : 0, alive: true, radius: 6,
+      pos: { x: 0, z: 0 }, rot: 0, data: { silhouette: id ? 'dart' : 'kestrel' },
+    }));
+    for (let tick = 1; tick <= 120; tick++) {
+      entityList[1].pos.x = 30 + tick;
+      entityList[2].pos.x = 120;
+      if (tick >= 90) entityList[2].alive = false;
+      recorder.note({ tick, entityList, playerId: 1, run: { kind: 'survival', phase: 'active' } });
+    }
+    return { ...BENCH_CRUCIBLE_WIN, highlight: encodeKillcamTape(recorder),
+      bestMoment: { kind: 'relay', source: 'Reaver', victim: 'Wasp', line: 'Round 4' } };
+  }
   if (shot && shot.early) return BENCH_CRUCIBLE_EARLY;
   const course = swarmCourseFor(7, BENCH_CRUCIBLE_RESULT.arenaId);
   return { ...BENCH_CRUCIBLE_RESULT, teach: {
