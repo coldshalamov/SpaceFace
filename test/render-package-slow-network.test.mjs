@@ -460,6 +460,22 @@ test('ST03: repeated over-long GLB reads reject with the actual overflow length'
   assert.ok(state.streams[1].reader.cancelCalls >= 1);
 });
 
+test('an oversized decoded stream cancels at the first excess chunk even without a usable wire length', async () => {
+  for (const headers of [headersFor(), confirmedHeaders(8, 'gzip')]) {
+    const { fetchImpl, state } = sequencedFetch([
+      () => chunkedStream([...ST03_LONG_PARTS, Uint8Array.of(17)], headers),
+      () => chunkedStream(ST03_PARTS, headers),
+    ]);
+    const progress = [];
+    const bytes = await fetchVerifiedRenderBytes(fetchImpl, 'render.glb', metadataFor(ST03_WHOLE),
+      n => progress.push(n), { stallMs: 1000 });
+    assert.deepEqual(bytes, ST03_WHOLE);
+    assert.deepEqual(state.modes, ['force-cache', 'reload']);
+    assert.equal(state.streams[0].reader.cancelCalls, 1);
+    assert.deepEqual(progress, [4, 4, 4, 4, 4, 4, 4]);
+  }
+});
+
 test('ST03: unconfirmed GLB lengths keep the chunk-collection fallback', async () => {
   const cases = [
     ['missing Content-Length', headersFor({})],

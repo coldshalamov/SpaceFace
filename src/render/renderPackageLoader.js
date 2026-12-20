@@ -1606,9 +1606,9 @@ async function fetchWithStallBound(fetchImpl, url, cache, expected, onProgress, 
       throwIfAborted(controller.signal);
       const offset = received;
       received += value.byteLength;
-      // Do not allocate a second overlong body just to reject it. The caller
-      // needs only the observed size to retry a stale immutable cache entry.
-      if (exact && received > expected) return { bytes: null, received };
+      // The manifest bounds decoded bytes even for compressed and headerless
+      // responses. A stale stream that keeps flowing will never hit the stall timer.
+      if (received > expected) return { bytes: null, received };
       if (exact) exact.set(value, offset);
       else chunks.push(value);
     }
