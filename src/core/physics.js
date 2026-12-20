@@ -286,7 +286,7 @@ export const physics = {
         clearPhysicalEffects(this.state);
       }));
       offs.push(this.bus.on('sector:exit', () => clearPhysicalEffects(this.state)));
-      offs.push(this.bus.on('world:playerRelocated', () => this._seatRelocatedPlayerBody()));
+      offs.push(this.bus.on('world:playerRelocated', () => this.seatRelocatedPlayerBody()));
       offs.push(this.bus.on('entity:destroyed', (receipt = {}) => {
         if (!this._nativeRestorePending && !this._nativeRestoreDeferred) {
           // The receipt rides into retirement: an Orchard ready pod settles its finite lot
@@ -1272,7 +1272,7 @@ export const physics = {
   // and only then does the arena seat it at the Foundry. When the first flight steps stepped that
   // body before syncing the seat, the solver's pose was written back over the entity and the
   // first run of a session opened 2.9 km from the fight in empty space.
-  _seatRelocatedPlayerBody() {
+  seatRelocatedPlayerBody() {
     if (this._nativeRestoreLease) return false;
     const state = this.state;
     const owner = this._sg02;

@@ -44,6 +44,7 @@ import { COMBAT_LAB_STARTER_PACKAGES } from '../src/data/combatLabSetups.js';
 import { swarmRosterFor } from '../src/data/swarmMode.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
 import { noteSwarmPilotAction, swarmPilotHasActed } from '../src/systems/swarmSafety.js';
+import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { quietWellCenter } from '../src/systems/swarmArena.js';
 
 const DT = 1 / 60;
@@ -199,6 +200,11 @@ test('swarm-overhaul: a fresh ordinary opening fields its horde immediately with
   launchCrucible(h);
   reachWaveOneActive(h);
   assert.equal(h.state.run.phase, 'active');
+  const gate = activeFoundryHall(h.state).gateDoor.pos;
+  const bearing = Math.atan2(gate.z - h.player.pos.z, gate.x - h.player.pos.x);
+  assert.equal(h.player.rot, bearing, 'the first real wave aims the pilot through the gate');
+  assert.equal(h.player.prevRot, bearing, 'interpolation preserves the opening heading');
+  h.player.rot = 0.35;
   const plan = named(h.emitted, 'run:wavePlanned').at(-1).payload.plan;
   assert.notEqual(plan.openingLesson, true, 'first-run history does not switch to training');
   const openingCohort = h.spawned.filter((e) => e && e.data && e.data.runCohort && e.alive !== false);
@@ -208,6 +214,7 @@ test('swarm-overhaul: a fresh ordinary opening fields its horde immediately with
     `round 1's authored cohort is a calm start: at most 3 distinct kinds, not ${openingKinds.size} (${[...openingKinds].join(', ')})`);
 
   tick(h, 10 * 60); // ten idle seconds into the ordinary horde
+  assert.equal(h.player.rot, 0.35, "the pilot keeps control of heading after setup");
   assert.equal(named(h.emitted, 'swarm:broodKills').length, 0, 'no brood died while the pilot idled');
   assert.equal(named(h.emitted, 'entity:killed').length, 0, 'nothing died while the pilot idled');
   assert.equal(h.state.run.score, 0, 'reward before input stays +0');
@@ -219,6 +226,24 @@ test('swarm-overhaul: a fresh ordinary opening fields its horde immediately with
     : [];
   assert.equal(arenaFields.some((f) => f.id === LESSON_WELL_ID), false, 'ordinary horde does not install the optional lesson well');
   survivalArena.reset?.();
+});
+
+test('the practice and resume doors keep the pilot heading on round one', () => {
+  for (const extras of [{ practice: true }, { resume: { run: { wave: 0 } } }]) {
+    resetCrucibleMetaForTests();
+    const h = boot();
+    armLaunch(h);
+    useCrucibleMetaStorage(fakeStorage());
+    const setup = crucibleSetupFor({ starterId: 'kinetic_baseline', seed: SEED, arenaId: CRUCIBLE_ARENA_ID });
+    assert.equal(requestCrucibleRun(h.bus, { ...setup.value, ...extras }), true);
+    launchBus.emit('game:started');
+    h.player.rot = 0.42;
+    reachWaveOneActive(h);
+    assert.equal(h.state.run.phase, 'active');
+    assert.equal(h.state.run.wave, 1);
+    assert.equal(h.player.rot, 0.42);
+    survivalArena.reset?.();
+  }
 });
 
 // Wave-1 cohort doctrine does not ram. swarmDoctrineStamp rewrites wasp_swarmer onto

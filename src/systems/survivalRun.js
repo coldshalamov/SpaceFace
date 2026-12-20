@@ -40,6 +40,7 @@ import {
   isSwarmRuleset,
 } from './survivalSwarm.js';
 import { isExtractionWindow, partialBankOffer } from './survivalExtraction.js';
+import { ensureFoundryHall } from './foundryHallRuntime.js';
 import { planSurvivalRound } from '../runtime/survivalRoundPlan.js';
 import {
   compileChallenge,
@@ -156,6 +157,7 @@ export const survivalRun = {
     this.state = ctx.state;
     this.bus = ctx.bus || null;
     this.helpers = ctx.helpers || null;
+    this.registry = ctx.registry || null;
     this._unsubs = [];
     this._lastControl = null;
     this._launchSeed = null;
@@ -295,6 +297,7 @@ export const survivalRun = {
     this._pendingTo = null;
     this._controlMark = null;
     this._openingLesson = false;
+    this._foundryHeadingPending = false;
   },
 
   _clearReceiptLatches() {
@@ -407,6 +410,7 @@ export const survivalRun = {
     // resurrect "Resume round N" for a run the player already replaced.
     if (run0 && isSwarmRuleset(run0.ruleset)
       && !(payload && payload.swarmResumed === true)) {
+      this._foundryHeadingPending = true;
       try { clearSwarmResume(); } catch { /* best-effort — a store failure must not stall a start */ }
     }
     const queued = takeQueuedChallenge();
@@ -1060,6 +1064,33 @@ export const survivalRun = {
     this._refitClosed = true;
   },
 
+  /**
+   * fh2.refvid.04 (B5) — a fresh Foundry run starts FACING its gate. Spawn heading was +x
+   * (rot 0) with the round-one gatehouse door 280 WU dead west, so the most natural new-player
+   * input (hold forward, fire) flew away from the opening attack. Orient the pilot at the
+   * live gate door once, at first-round setup, before control is handed over. The starting
+   * position and the gate stay where they are; no other round or arena is re-aimed.
+   */
+  _faceFoundryGateOnFirstRound(player, wave) {
+    const run = this.state.run;
+    if (wave !== 1 || !player || player.alive === false || run?.practice || run?.telemetry?.circuit) return;
+    if (!this._foundryHeadingPending || this._queuedChallenge || this._openingLesson) return;
+    if (!player.pos || !Number.isFinite(player.pos.x) || !Number.isFinite(player.pos.z)) return;
+    const hall = ensureFoundryHall(this.state);
+    const gate = hall && hall.gateDoor && hall.gateDoor.pos;
+    if (!gate || !Number.isFinite(gate.x) || !Number.isFinite(gate.z)) return;
+    const dx = gate.x - player.pos.x;
+    const dz = gate.z - player.pos.z;
+    if (Math.hypot(dx, dz) < 1e-6) return;
+    this._foundryHeadingPending = false;
+    player.rot = Math.atan2(dz, dx);
+    player.prevRot = player.rot;
+    if (Number.isFinite(player.angVel)) player.angVel = 0;
+    // Let physics check the live occupant and frame origin before resyncing.
+    (player.flags ??= {}).noInterp = true;
+    this.registry?.get?.('physics')?.seatRelocatedPlayerBody?.();
+  },
+
   _planCurrentWaveIntro(run) {
     if (this._waveIntroHandled) return;
     const error = circuitStateError(run);
@@ -1117,6 +1148,7 @@ export const survivalRun = {
       ? rules.cleanupTicks
       : SURVIVAL_CLEANUP_TICKS;
     this._cleanupTicks = cleanupTicks < 0 ? 0 : cleanupTicks;
+    this._faceFoundryGateOnFirstRound(player, nextWave);
     this._emit('run:wavePlanned', { wave: run.wave, plan, tick: this._runTick, runToken: run.retireToken });
     if (plan.systemEvent && !this._systemEventIds.has(plan.systemEvent.id)) {
       this._systemEventIds.add(plan.systemEvent.id);
