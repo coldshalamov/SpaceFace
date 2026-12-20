@@ -237,6 +237,17 @@ ${SL} > .k-foot .k-word.sf-back:is(:hover, :focus-visible) { color:var(--dp-hand
   ${SL} .sf-save-ledger .sf-save-actions { margin-top:4px; }
   ${SL} { row-gap:clamp(8px, 1.4vh, 30px) !important; padding-bottom:clamp(16px, 2.6vh, 84px) !important; }
 }
+/* 1200+ wide, 561+ tall is the one layout where a filed station shows its whole caption: the frame and its
+   margin (114 * --sv), a name to three lines, the badge line, the save's line to three lines and its credits
+   (140px: their type floors hold from 720p up). At 214 * --sv (226 under 821) the caption printed past the
+   row — level with EXPORT / IMPORT at 1920x1080, its line under BACK and its credits on the foot's row at
+   1280x720. The row holds it; the hull's stage gives the difference. Narrower and shorter windows show a
+   name and credits only (the bands below). */
+@media (min-width:1200px) and (min-height:561px) {
+  html:root:not([data-sf-mobile="1"]) ${SLD} > .k-hang { height:calc(114px * var(--sv) + 140px); }
+  /* a longer caption (a five-line name) ends in an ellipsis inside its card; the reading carries the chosen save in full */
+  html:root:not([data-sf-mobile="1"]) ${SLD} .orr-film__list > .k-row.sf-slot > div { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:7; overflow:hidden; }
+}
 /* UI polish: the reading runs the full height of the left column and the filmstrip stands under the
    hull only, so LOAD, the name field and the hull record never print over the strip's berths (they
    did at 960, 1280 and 1920). Desktop only; the phone has its own stack. */

@@ -40,15 +40,34 @@ ${NG} > .sf-ng-header .k-sentence,
 ${NG} > .sf-ng-header > p {
   color:rgb(${BONE} / .88) !important; }
 
-/* the folded form: a closed Options word; open, the four fields stand as they always did */
+/* the folded form: a closed Options word; open, the four fields stand as they always did. The word is one
+   of the screen's keys — the face, ring and press of Back below, the station's › that turns when the fold
+   opens (it was a plain box in sentence case beside two made keys) */
 ${NG} .sf-ng-options { margin:0; }
-${NG} .sf-ng-options > summary { list-style:none; cursor:pointer; display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:0 14px;
-  border:1px solid rgb(${BONE} / .28); border-radius:6px; font-size:16px; color:rgb(${BONE} / .92); }
+${NG} .sf-ng-options > summary { list-style:none; cursor:pointer; display:inline-flex; align-items:center; gap:10px; min-height:44px; padding:0 12px 0 16px;
+  border:1px solid rgb(255 255 255 / .12); border-radius:8px;
+  ${LABEL} font-size:13.5px !important; letter-spacing:.08em !important; color:rgb(255 253 248) !important;
+  background:var(--dp-fin-key-face), #1a1a1d !important; box-shadow:var(--dp-fin-key) !important;
+  text-shadow:none !important; text-decoration:none !important;
+  transition:color 140ms ease-out, border-color 140ms ease-out, background-color 140ms ease-out,
+    transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
 ${NG} .sf-ng-options > summary::-webkit-details-marker { display:none; }
-${NG} .sf-ng-options > summary::after { content:'+'; font-weight:700; }
-${NG} .sf-ng-options[open] > summary::after { content:'\u2212'; }
-${NG} .sf-ng-options > summary:focus-visible { outline:2px solid rgb(${BONE} / .9); outline-offset:2px; }
+${NG} .sf-ng-options > summary::after { all:unset !important; content:"›" !important; display:inline-block !important;
+  font-size:16px !important; line-height:1 !important; color:rgb(${BONE} / .68) !important;
+  transition:rotate 140ms ease-out !important; }
+${NG} .sf-ng-options[open] > summary::after { rotate:90deg !important; }
+${NG} .sf-ng-options > summary:is(:hover, :focus-visible) {
+  color:var(--dp-hand-hot, #ffd98c) !important; border-color:rgb(255 255 255 / .3) !important;
+  background:var(--dp-fin-key-face), #242428 !important; transform:translateY(-1px); text-decoration:none !important; }
+${NG} .sf-ng-options > summary:hover:not(:focus-visible) { outline:none !important; }
+${NG} .sf-ng-options > summary:focus-visible { outline:2px solid var(--dp-lamp, #f2b950) !important; outline-offset:3px !important; }
+${NG} .sf-ng-options > summary:active { transform:translateY(1px); box-shadow:var(--dp-fin-key-down) !important; }
 ${NG} .sf-ng-options[open] > summary { margin-bottom:12px; }
+/* the note that explains the folded difficulty stands under the key that opens it (the fine-print rule
+   pins every .k-fine to the screen's foot); the open fold says it itself */
+${NG} .sf-ng-options-note { position:static !important; inset:auto !important; margin:12px 0 0 !important; max-width:36ch;
+  font-size:13px !important; line-height:1.45 !important; color:rgb(${BONE} / .72) !important; }
+${NG} .sf-ng-options[open] + .sf-ng-options-note { display:none !important; }
 
 /* field labels + body secondary copy */
 ${NG} .orr-ng-label {
@@ -265,9 +284,9 @@ ${NG} > .sf-ng-footer .k-word.sf-back:active {
   transform:translateY(1px); box-shadow:var(--dp-fin-key-down) !important; }
 ${NG} > .sf-ng-footer .k-word.sf-back:focus-visible::after {
   color:rgb(255 253 248) !important; border-color:rgb(255 255 255 / .36) !important; }
-html.sf-reduce-motion ${NG} :is(.orr-stopscale .k-word, .orr-stoparc .k-word, .orr-ng-key--small, .orr-ng-key--legend, .k-word.sf-back) {
+html.sf-reduce-motion ${NG} :is(.orr-stopscale .k-word, .orr-stoparc .k-word, .orr-ng-key--small, .orr-ng-key--legend, .k-word.sf-back, .sf-ng-options > summary, .sf-ng-options > summary::after) {
   transition:none !important; }
-html.sf-reduce-motion ${NG} :is(.orr-stopscale .k-word, .orr-stoparc .k-word, .orr-ng-key--small, .orr-ng-key--legend, .k-word.sf-back):is(:hover, :focus-visible, :active) {
+html.sf-reduce-motion ${NG} :is(.orr-stopscale .k-word, .orr-stoparc .k-word, .orr-ng-key--small, .orr-ng-key--legend, .k-word.sf-back, .sf-ng-options > summary):is(:hover, :focus-visible, :active) {
   transform:none !important; }
 
 
@@ -332,7 +351,7 @@ html.sf-reduce-motion ${NG} :is(.orr-stopscale .k-word, .orr-stoparc .k-word, .o
    tree (the yard then centres on the hull alone) and the footnote does too, so every difficulty stop shows. */
 @media (min-width:801px) and (max-width:1100px) and (max-height:480px) {
   ${NGD} { padding-top:20px !important; padding-bottom:20px !important; row-gap:10px !important; }
-  ${NGD} > .k-fine,
+  ${NGD} .sf-ng-body > .k-fine,
   ${NGD} .orr-ng-caption > .sf-ng-route {
     position:absolute !important; width:1px !important; height:1px !important; overflow:hidden !important;
     clip-path:inset(50%) !important; white-space:nowrap !important; }

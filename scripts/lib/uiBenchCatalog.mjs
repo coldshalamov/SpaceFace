@@ -17,7 +17,8 @@ export const BACKDROPS = Object.freeze({
  *  'empty' the clean state. `seed` overrides the run seed a shot writes into state.meta.seed.
  *  `bestBuild` mounts the fit shot over a pilot whose best Swarm build is on the profile
  *  (seedBestBuildShot in tools/ui-bench.js), so the Best Swarm block is in the photograph.
- *  @type {readonly {id: string, screen: string, backdrop: keyof typeof BACKDROPS, tab?: string, overlay?: string, focus?: string, row?: string, features?: string, ruleset?: string, chart?: string, route?: string, drill?: string, base?: string, manifestStake?: number, mobile?: string, defeat?: string, lawFine?: string, seed?: number, heldRanks?: boolean, bestBuild?: string, photo?: boolean}[]} */
+ *  `marketHistory: 'none'` leaves a market shot without the trace the sim lane serves.
+ *  @type {readonly {id: string, screen: string, backdrop: keyof typeof BACKDROPS, tab?: string, overlay?: string, focus?: string, row?: string, features?: string, ruleset?: string, chart?: string, route?: string, drill?: string, base?: string, manifestStake?: number, mobile?: string, defeat?: string, lawFine?: string, seed?: number, heldRanks?: boolean, bestBuild?: string, photo?: boolean, marketHistory?: string}[]} */
 export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'title', screen: 'mainMenu', backdrop: 'title' },
   // TITLE-01: the title with a life on file (the Adventure door reads Continue; New Game stands on it).
@@ -199,7 +200,11 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // The four-door concourse. `station` itself lands on Jobs (first-dock); this shot asks navigate
   // for the hub so the bench can photograph the bay, not the board.
   { id: 'station-hub', screen: 'station', tab: 'concourse', backdrop: 'shell' },
+  // The Market as a docked player meets it: every listing carries the trace the sim lane serves
+  // (seedMarketHistoryShot in tools/ui-bench-market.js).
   { id: 'station-market', screen: 'station', tab: 'market', backdrop: 'shell' },
+  // The bare board, no price history: only a lane-less or failed backfill reads like this.
+  { id: 'station-market-nohistory', screen: 'station', tab: 'market', backdrop: 'shell', marketHistory: 'none' },
   { id: 'station-shipworks', screen: 'station', tab: 'shipworks', backdrop: 'shell' },
   { id: 'rig-adventure', screen: 'station', tab: 'shipworks', rig: 'adventure', backdrop: 'shell' },
   // fh2-gap-build-round-trip fix: over a pilot whose best Swarm build (Gunline: +1 Shot flown

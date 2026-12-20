@@ -587,8 +587,8 @@ ${W} .sx-modrow .sx-modrow__buy.orr-lampkey:not(:disabled):is(:hover, :focus-vis
 ${W} .sx-modrow .sx-modrow__buy.orr-lampkey:disabled::before, ${W} .sx-sw-verb.orr-lampkey:disabled::before { background:rgb(${BONE} / .3) !important; }
 ${W} .sx-modrow .sx-modrow__buy.orr-lampkey::after, ${W} .sx-sw-verb.orr-lampkey::after { display:block !important; }
 ${W} .sx-modrow .sx-modrow__buy.orr-lampkey > .orr-lampkey__word, ${W} .sx-sw-verb.orr-lampkey > .orr-lampkey__word { position:relative; z-index:1; }
-${W} .sx-modrow .sx-modrow__buy.orr-lampkey small.k-38 { color:#3a2c0a !important; opacity:1 !important; margin-left:6px; letter-spacing:0 !important; }
-${W} .sx-modrow .sx-modrow__buy.orr-lampkey:is(:hover, :focus-visible) { color:#1c1406 !important; text-shadow:none !important; }
+${W} .sx-modrow .sx-modrow__buy.orr-lampkey small.k-38 { color:var(--dp-fin-lamp-ink, #1a1104) !important; opacity:1 !important; margin-left:6px; letter-spacing:0 !important; }
+${W} .sx-modrow .sx-modrow__buy.orr-lampkey:is(:hover, :focus-visible) { color:var(--dp-fin-lamp-ink, #1a1104) !important; text-shadow:none !important; }
 ${W} .sx-sw-verb.orr-lampkey { display:inline-flex !important; padding:0 22px 0 18px !important; min-height:38px !important; font-size:12.5px !important; letter-spacing:.16em !important;
   color:#1c1406 !important; background:none !important; text-shadow:none !important; }
 ${W} .sx-sw-verb.orr-lampkey:is(:hover, :focus-visible) { color:#1c1406 !important; }
@@ -695,7 +695,7 @@ ${W} .sx-sw__stage.has-poster:not(.is-live)::after { content:""; position:absolu
   background:radial-gradient(ellipse at 50% 50%, rgb(0 0 0 / .55), rgb(0 0 0 / .2) 55%, transparent 75%); }
 /* one Lamp Key height; the price rides the Buy key as it rides Buy & Fit */
 ${W} .sx-buybar .orr-lampkey, ${W} .sx-buybar .sx-btn-primary.orr-lampkey { min-height:38px !important; padding:0 22px 0 18px !important; font-size:13px !important; letter-spacing:.14em !important; }
-${W} .sx-buybar .orr-lampkey small { color:#3a2c0a !important; margin-left:10px; font-size:12px; font-weight:650; }
+${W} .sx-buybar .orr-lampkey small { color:var(--dp-fin-lamp-ink, #1a1104) !important; margin-left:10px; font-size:12px; font-weight:650; }
 /* an empty socket says nothing twice */
 ${W} .sx-sw-rack__cell.is-empty .k-row__sub { display:none !important; }
 /* a name is ink; only a moving figure is ice */

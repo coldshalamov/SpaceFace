@@ -237,7 +237,7 @@ ${W} .sx-sw-preset--save:not(:disabled):is(:hover, :focus-visible) { color:#1c14
 ${W} .sx-sw-preset--save:not(:disabled):is(:hover, :focus-visible)::before { background:var(--dp-hand-hot, #ffd98c) !important; }
 ${W} .sx-sw-preset--save:disabled { color:rgb(${BONE} / .72) !important; cursor:default; }
 ${W} .sx-sw-preset--save:disabled::before { background:rgb(${BONE} / .26) !important; clip-path:none !important; }
-${W} .sx-sw-preset--save .sx-sw-preset__sub, ${W} .sx-sw-preset--save .k-word-sub { color:#3a2c0a !important; margin-left:8px; }
+${W} .sx-sw-preset--save .sx-sw-preset__sub, ${W} .sx-sw-preset--save .k-word-sub { color:var(--dp-fin-lamp-ink, #1a1104) !important; margin-left:8px; }
 ${W} .sx-sw-preset--save.is-dim .sx-sw-preset__sub { color:rgb(${BONE} / .5) !important; }
 
 /* ---- the screen's verbs: chevron words; disabled reads dim; a live verb lights ----------------- */
@@ -415,6 +415,10 @@ ${W} .sx-chooser__kicker { ${LABEL} font-size:12px !important; letter-spacing:.0
   color:rgb(${BONE} / .66) !important; margin:10px 0 2px !important; white-space:normal !important; max-width:100%; text-wrap:balance; }
 ${W} .sx-chooser__head h3 { ${LABEL} font-size:12px !important; letter-spacing:.06em !important; color:${INK} !important; }
 ${W} .sx-chooser__head h3 .k-38 { display:block; color:rgb(${BONE} / .6) !important; }
+/* the adventure rig's chooser names its hardpoint as its heading, the part count at the line's end
+   (the dock seats it the same way: station-shipworksLayouts.js) */
+${W} .sx-chooser__head h3.sx-chooser__title { display:flex !important; align-items:baseline !important; justify-content:space-between !important; gap:12px !important; }
+${W} .sx-chooser__count { flex:none; margin-left:12px; letter-spacing:.08em !important; color:rgb(${BONE} / .6) !important; white-space:nowrap; }
 ${W} .sx-chooser__unfit { ${PLAIN} ${LABEL} font-size:12px !important; letter-spacing:.16em !important; color:rgb(248 244 234) !important;
   padding:3px 0 !important; min-height:0 !important; }
 ${W} .sx-chooser__list { ${PLAIN} background:linear-gradient(90deg, transparent 7px, rgb(${BONE} / .24) 7px, rgb(${BONE} / .24) 8px, transparent 8px) 0 0 / 100% 100% no-repeat,

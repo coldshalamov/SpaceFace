@@ -16,6 +16,9 @@ const BONE = '236 230 216';
 const LABEL = 'font-family:var(--dp-face-label, "Archivo") !important; font-stretch:112%; font-variation-settings:"wdth" 112, "wght" 650 !important; font-weight:650 !important; text-transform:uppercase;';
 const PLAIN = 'background:none !important; border:0 !important; border-image:none !important; box-shadow:none !important; clip-path:none !important;';
 const HAND = 'clip-path:polygon(0 0, 100% 50%, 0 100%, 26% 50%) !important;';
+// the Industry plate's "Goes into" keys: deeper than the flat sheet (stationFlatLayouts.js carries eight :roots
+// and six #screens), so the band's keys keep their own shape
+const TI = 'html:root:root:root:root:root:root:root:root:root body #screens#screens#screens#screens#screens#screens#screens > .sx-berth.orr-station .sx-fab';
 // WEIGHT (owner 2026-09-25: no thin wireframe): a spine is a 2px line over a 7px faint band (left edge at x);
 // minor ticks are 1.5px, row ticks 2px. `pos` is the layer's position / size.
 const SPINE = (x, a = .55, pos = '0 0 / 100% 100%') => `linear-gradient(90deg, transparent ${x}px, rgb(${BONE} / ${a}) ${x}px, rgb(${BONE} / ${a}) ${x + 2}px, transparent ${x + 2}px) ${pos} no-repeat`;
@@ -666,8 +669,9 @@ ${T} .sx-fac-contracts .sx-ladder__step.is-next::after { content:"you are here" 
 }
 
 /* ================================ ROUND 2: INDUSTRY ========================================= */
-/* the reading is three bands: the words, the chain taking every free pixel, the needs and the key */
-${T} .sx-fab { display:grid !important; grid-template-rows:auto auto auto minmax(140px, 1fr) auto auto auto auto auto; height:100%; align-content:stretch; }
+/* the reading is four bands: the words, the chain taking every free pixel, the needs and the key, and at the
+   foot what the output goes into (row 10) */
+${T} .sx-fab { display:grid !important; grid-template-rows:auto auto auto minmax(140px, 1fr) auto auto auto auto auto auto; height:100%; align-content:stretch; }
 ${T} .sx-fab-head__cat { grid-row:1; }
 ${T} .sx-fab-head__name { grid-row:2; }
 ${T} .sx-fab-head__desc { grid-row:3; }
@@ -678,10 +682,31 @@ ${T} .sx-fab-notes { grid-row:7; }
 ${T} .sx-fab-status { grid-row:8; }
 ${T} .sx-fab-foot { grid-row:9; }
 ${T} .sx-fab > .sx-muted { grid-row:6; }
+/* "Goes into": the ladder's next rung at the foot of the plate. Each is a key to that blueprint: name, what it
+   takes per run, and its state in the ladder's own words. As many columns as fit (two at 1280), four rows, then it
+   scrolls; a long name or state truncates inside its key instead of spilling. */
+${T} .sx-fab-into { grid-row:10; align-self:end; margin-top:14px !important; min-height:0; padding-top:10px;
+  border-top:1px solid rgb(${BONE} / .14); }
+${T} .sx-fab-into__k { margin:0; font-family:var(--dp-face-label, "Archivo"); font-stretch:112%; font-weight:650; font-size:12px;
+  letter-spacing:.16em; text-transform:uppercase; color:rgb(${BONE} / .6); }
+${T} .sx-fab-into__n { color:rgb(${BONE} / .45); letter-spacing:.06em; }
+${TI} .sx-fab-into__list { display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:4px 8px; margin:8px 0 0; padding:0;
+  list-style:none; max-height:176px; overflow:auto; scrollbar-width:thin; }
+${TI} .sx-fab-into__list > li { min-width:0; margin:0; }
+${TI} .sx-fab-into__row { display:flex !important; align-items:center !important; gap:8px !important; width:100% !important; min-height:40px !important;
+  padding:0 12px !important; text-align:left !important; font-family:var(--dp-face-read, "Archivo") !important; font-size:13px !important;
+  font-weight:520 !important; letter-spacing:0 !important; cursor:pointer; }
+${TI} .sx-fab-into__name { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+${TI} .sx-fab-into__qty { flex:none; color:rgb(${BONE} / .55); font-size:12px; font-variant-numeric:tabular-nums; }
+${TI} .sx-fab-into__why { flex:0 1 auto; min-width:0; margin-left:auto; overflow:hidden; text-overflow:ellipsis; font-size:12px; white-space:nowrap; color:rgb(${BONE} / .55); }
+${TI} .sx-fab-into__row.is-blocked .sx-fab-into__why { color:rgb(242 185 80 / .82); }
+${TI} .sx-fab-into__thumb { flex:none; width:22px !important; height:22px !important; margin:0 !important; }
 ${T} .sx-fab > * + * { margin-top:0 !important; }
 ${T} .sx-fab-head__name { margin-top:4px !important; }
 ${T} .sx-fab-head__desc { margin-top:8px !important; }
-${T} .orr-ind-chain { height:auto !important; min-height:140px; margin:10px 0 6px !important; align-self:stretch; }
+/* the chain keeps its own height (the clamp below) and sits centred in the row that takes the free pixels:
+   on a tall plate the air falls evenly above and below it, between the words and the "Goes into" band */
+${T} .orr-ind-chain { height:auto !important; min-height:140px; margin:10px 0 6px !important; align-self:center; }
 ${T} .sx-fab-heroes { display:none !important; }
 ${T} .sx-fab-col-k { margin-top:4px !important; }
 /* needs: one line per material -- the name, the count, the way to source it */
@@ -703,7 +728,7 @@ ${T} .sx-ind-row__tier { font-size: 12px !important; color:rgb(${BONE} / .45) !i
 ${T} .sx-ind-row:is(.is-active, [aria-selected="true"]) .sx-ind-row__tier { color:rgb(${BONE} / .6) !important; }
 ${T} .sx-ind-process__items .sx-ind-row { padding-top:5px !important; padding-bottom:5px !important; }
 @media (min-width:651px) and (max-height:800px), (max-height:600px) {
-  ${T} .sx-fab { grid-template-rows:auto auto auto minmax(100px, 1fr) auto auto auto auto auto; }
+  ${T} .sx-fab { grid-template-rows:auto auto auto minmax(100px, 1fr) auto auto auto auto auto auto; }
   ${T} .orr-ind-chain { min-height:100px; margin:4px 0 2px !important; }
   ${T} .sx-fab-head__desc { display:none !important; }
   ${T} .sx-fab-notes { display:none !important; }
@@ -1251,7 +1276,9 @@ ${T} .sx-ct__rows .sx-ct-row.sx-decision__opt--sub .k-row__sub { font-size: 12px
    (ACCEPT at y≈610 in a 600px window at 1366×600, y≈721 at 1101×480): ACCEPT takes the top of the route
    column, beside the title, and the route ring follows beneath it — nothing rides over the terms.
    Up to 800 tall: at 1366×768 a job with PAYLOAD and a blocked READINESS pushed the in-flow key under
-   the station tab bar, where a mouse missed it. The key's reason wraps beneath it, not off the edge */
+   the station tab bar, where a mouse missed it. The key's reason wraps beneath it, not off the edge.
+   From 641 tall station-contractsLayouts.js seats the key at the foot of the reading's column instead;
+   this seat holds for the shorter stages. */
 @media (min-width:1101px) and (max-height:800px) {
   ${T} .sx-dossier > .sx-dossier__foot { grid-column:2 !important; grid-row:1 / 4 !important; align-self:start !important; margin:0 !important; padding:0 !important; }
   ${T} .sx-dossier > .orr-ct-route { grid-row:4 / span 18 !important; }

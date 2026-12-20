@@ -143,7 +143,7 @@ test('the exact Kessler offer reaches the existing bar Accept + track card and m
   const makeRenderOffer = Function(
     'acceptedMissionId', 'pendingMissionOffer', 'BINDINGS', 'missionPreflight',
     'missionConsequenceSummary', 'offerWord', 'escapeHtml',
-    'const campaignHandoffAnswer = false;\n' + available + rendererSource + '; return missionOfferHtml;',
+    'const campaignHandoffAnswer = false;\nconst pendingCinderOffer = null;\n' + available + rendererSource + '; return missionOfferHtml;',
   );
   const { state, offer } = postedState(STARTER_JOBS[0]);
   const result = kesslerStarterWorkReply(state, STATION, CHOICE);

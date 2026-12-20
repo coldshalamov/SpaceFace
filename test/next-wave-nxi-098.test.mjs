@@ -240,7 +240,7 @@ test('Sell lists a held reservation even when the station does not price that co
     screen.el.querySelector('[data-q="max"]').click();
     assert.equal(screen.el.querySelector('.sx-qty__in').value, '0');
     assert.match(screen.el.querySelector('.sx-trade__note').textContent,
-      /6 u sealed on contract.*does not trade Composite Alloys/i);
+      /6 units sealed on contract.*does not trade Composite Alloys/i);
     const typed = screen.el.querySelector('.sx-qty__in');
     typed.value = '1';
     dispatch(typed, 'input');
@@ -285,14 +285,42 @@ test('a docked Ceres Sell counter opens an empty liquidation listing for free ca
   state.ui.dockedStationId = 'station_helios';
   const helios = registry.get('economy').ensureMarket('station_helios');
   bus.emit('economy:marketOpened', { stationId: 'station_helios' });
-  assert.equal(helios[sample], undefined, 'quarantine refusal does not open an empty listing');
-  assert.equal(helios[filament], undefined);
+  const readEconomy = economyReadView(state);
+  const marketCtx = { state, bus,
+    registry: { get: name => name === 'economy' ? readEconomy : registry.get(name) } };
+  const quarantine = createMarketScreen(marketCtx);
+  document.body.appendChild(quarantine.el);
+  let sellRequests = 0;
+  const off = bus.on('ui:sell', () => { sellRequests++; });
+  try {
+    quarantine.onShow({ tradeMode: 'sell', state });
+    for (const [id, qty] of [[sample, 9], [filament, 5]]) {
+      assert.equal(helios[id].stock, 0, 'a refusal opens an empty listing, never stock');
+      const quote = readEconomy.quote('station_helios', id, 'sell', qty);
+      assert.equal(quote.ok, false);
+      assert.equal(quote.reason, 'contamination_refusal');
+      assert.equal(quote.total, 0);
+      assert.match(quote.policyNote, /quarantine/i);
+      row(quarantine, id).click();
+      assert.equal(quarantine.el.querySelector('.sx-trade__note').textContent, quote.policyNote);
+      const refused = quarantine.el.querySelector('[data-go]');
+      assert.equal(refused.disabled, true);
+      refused.click();
+      assert.equal(state.player.cargo.items[id], qty);
+    }
+    assert.equal(sellRequests, 0);
+    assert.equal(state.player.credits, 6866);
+  } finally {
+    off();
+    quarantine.dispose();
+    quarantine.el.remove();
+  }
 
   state.world.currentSectorId = 'sector_ceres_belt';
   state.ui.dockedStationId = stationId;
-  const readEconomy = economyReadView(state);
-  const screen = createMarketScreen({ state, bus,
-    registry: { get: name => name === 'economy' ? readEconomy : registry.get(name) } });
+  assert.equal(readEconomy.quote(stationId, sample, 'sell', 9).ok, true);
+  assert.equal(book[sample], undefined, 'pricing an accepted lot alone never publishes a row');
+  const screen = createMarketScreen(marketCtx);
   document.body.appendChild(screen.el);
   screen.onShow({ tradeMode: 'sell', state });
   t.after(() => screen.onHide());
@@ -307,11 +335,15 @@ test('a docked Ceres Sell counter opens an empty liquidation listing for free ca
   let sale;
   bus.on('economy:tradeCompleted', payload => { sale = payload; });
   row(screen, sample).click();
+  const quoted = readEconomy.quote(stationId, sample, 'sell', 9);
   const go = screen.el.querySelector('[data-go]');
   assert.equal(go.disabled, false);
   go.click();
   assert.equal(sale?.commodityId, sample);
+  assert.equal(sale.stationId, stationId);
+  assert.equal(sale.side, 'sell');
   assert.equal(sale.qty, 9);
+  assert.equal(sale.total, quoted.total);
   assert.ok(sale.total > 0);
   assert.equal(state.player.credits, 6866 + sale.total);
   assert.ok(!state.player.cargo.items[sample]);

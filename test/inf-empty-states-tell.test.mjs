@@ -16,7 +16,7 @@ class FakeEl {
     this.tagName = String(tag).toUpperCase();
     this.children = [];
     this.dataset = {};
-    this.style = {};
+    this.style = { setProperty() {}, removeProperty() { return ''; }, getPropertyValue() { return ''; } };
     this.attributes = {};
     this.parentNode = null;
     this.hidden = false;

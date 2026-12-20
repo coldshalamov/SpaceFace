@@ -2507,6 +2507,8 @@ export function createMarketScreen(ctx) {
       : pendingTrade ? 'A trade result is still unknown. Its original lot and quantity stay selected so you can safely retry the same order.'
       : sealedHold ? 'Sealed contract cargo cannot be sold'
       : sealedWithoutMarket ? `${sealedUnits} units sealed on contract. This station does not trade ${def.name}.`
+      : mode === 'sell' && quote?.reason === 'contamination_refusal'
+        ? (quote.policyNote || 'Quarantine refuses this lot. It stays in your hold.')
       : sealedUnits > 0 ? `${sealedUnits} units sealed on contract — sell limit is ${freeSell} units`
       : (appliedRepeat && appliedRepeat.requoteRequired
         && appliedRepeat.commodityId === r.id && appliedRepeat.side === mode && appliedRepeat.qty === qty)
@@ -2647,7 +2649,7 @@ export function createMarketScreen(ctx) {
     const info = stationInfo(state, stationId(state));
     const offers = info?.services?.includes('trade') ? Object.keys(state.world?.alienEcology?.mapKnowledge || {})
       .map((id) => contaminationSurveyOffer(state, id, info.factionId)).filter(Boolean) : [];
-    surveysEl.innerHTML = offers.map((offer) => `<button type="button" class="k-row" data-sell-contamination="${escapeHtml(offer.sectorId)}">Sell contamination survey: ${escapeHtml(SECTOR_BY_ID.get(offer.sectorId)?.name || offer.sectorId)} · ${offer.band} · ${offer.price} cr</button>`).join('');
+    surveysEl.innerHTML = offers.map((offer) => `<button type="button" ${stationControlAttrs('sell-contamination')} class="k-row" data-sell-contamination="${escapeHtml(offer.sectorId)}">Sell contamination survey: ${escapeHtml(SECTOR_BY_ID.get(offer.sectorId)?.name || offer.sectorId)} · ${offer.band} · ${offer.price} cr</button>`).join('');
     const active = typeof document !== 'undefined' ? document.activeElement : null;
     const editingQuantity = !!(active && tradeEl.contains(active) && active.classList.contains('sx-qty__in'));
     renderList(state); renderStage(state);

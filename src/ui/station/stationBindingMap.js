@@ -15,6 +15,7 @@ export const STATION_CONTROLS = Object.freeze({
   'hold-manifest': { label: 'Cargo manifest' },
   repair: { label: 'Repair' },
   survey: { label: 'Buy fix' },
+  'sell-contamination': { label: 'Sell' },
   wash: { label: 'Wash' },
   insurance: { label: 'Insurance' },
   refuel: { label: 'Refuel' },

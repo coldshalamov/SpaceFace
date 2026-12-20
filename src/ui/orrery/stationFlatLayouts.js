@@ -21,13 +21,14 @@ const ST = `${TOP} > .sx-berth.orr-station`;
 // desktop (the phone layout is mobileScreenLayouts.js's)
 const D = S.replace('html', 'html:not([data-sf-mobile="1"])');
 
-const PANEL = '#141416';
-const WELL = '#0f1012';
-const KEY = '#1a1a1d';
-const KEY_HOT = '#26262a';
+// the palette is the deckplate's (--dp-flat-* in deckplate/tokens.js); this sheet names it, it does not spell it
+const PANEL = 'var(--dp-flat-panel)';
+const WELL = 'var(--dp-flat-well)';
+const KEY = 'var(--dp-flat-key)';
+const KEY_HOT = 'var(--dp-flat-key-hot)';
 const LINE = 'rgb(255 255 255 / .13)';
 const LINE_SOFT = 'rgb(255 255 255 / .08)';
-const INK = '#f2f0ea';
+const INK = 'var(--dp-flat-ink)';
 const MUTE = 'rgb(242 240 234 / .64)';
 const GOLD = '#f2b950';
 const GOLD_HOT = '#ffcf5c';

@@ -45,6 +45,8 @@ function render(initial) {
     dressRail: noop, railKeysHint: noop, dressStage: noop, composeStage: noop,
     appendVonnFreightLossMapOffer: noop, missionOfferHtml: () => '<section data-offer="preserved">42 cr</section>',
     frontierRumorOfferHtml: () => '', tethysRumorGuidanceHtml: () => '', dossArchiveMapOfferHtml: () => '',
+    // the newer offer services the stage composes beside these (campaign handoff, first shift, expedition talk)
+    campaignHandoffHtml: () => '', firstShiftMarketHtml: () => '', expeditionRumorStripHtml: () => '',
     el: { isConnected: false }, deedSession: {}, sid: () => 'station_test', tellBarDeedOnce: noop,
   };
   const state = Object.freeze({ player: Object.freeze({ credits: 42 }) });
@@ -101,9 +103,9 @@ test('trim authored string only; harmless markup characters remain literal text 
   assert.equal(c.role, 'bounty_hunter');
   assert.equal(c.roleLabel, '  Ledger <clerk> & "Registrar"  ');
 });
-test('missing, blank and nonstring authored labels preserve enum formatting', () => {
+test('missing, blank and nonstring authored labels fall back to the role word, capitalised like every rail line', () => {
   for (const label of [undefined, null, '', ' \n\t ', 0, 42, false, true, [], {}, new String('boxed')]) {
-    for (const [role, expectedLabel] of [['bounty_hunter', 'bounty hunter'], ['custom_role', 'custom role'], [undefined, 'contact'], ['', 'contact']]) {
+    for (const [role, expectedLabel] of [['bounty_hunter', 'Bounty hunter'], ['custom_role', 'Custom role'], [undefined, 'Contact'], ['', 'Contact']]) {
       const c = Object.freeze({ id: 'fallback', name: 'Fallback', role, roleLabel: label });
       const r = render(c); r.draw(); expectLabels(r, expectedLabel);
       assert.equal(r.dispatch[0].role, role);

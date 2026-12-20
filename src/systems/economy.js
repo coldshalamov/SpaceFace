@@ -1745,7 +1745,11 @@ export const economy = {
         for (const id of Object.keys(this.state.player.cargo?.items || {}).sort()) {
           const def = commodityDef(this.state, id);
           if (market?.[id] || def?.noMarketSeed !== true || sellableCargoQuantity(this.state, id) <= 0) continue;
-          this.quote(p.stationId, id, 'sell', 1);
+          // A valid quote can be transient. Publish the empty row here on the
+          // docked owner's book so Sell can select it before the first delivery.
+          if (this.quote(p.stationId, id, 'sell', 1).ok) {
+            this._liveEntryForWrite(p.stationId, id, def);
+          }
         }
       }
       this.snapshotIntel(p.stationId);

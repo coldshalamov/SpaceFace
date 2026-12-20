@@ -256,7 +256,6 @@ ${M} .orr-mkt-subkey__bit b { color:rgb(248 244 234) !important; font-weight:650
 ${M} .sx-mkt-instrument { grid-column:1 !important; min-width:0; }
 ${M} .sx-mkt-chart .of-chart-area { display:none !important; }
 ${M} .sx-mkt-instrument__plot { height:clamp(96px, 12vh, 170px) !important; border-bottom:0 !important; cursor:crosshair; }
-@media (min-height:881px) and (max-height:960px) { ${M} .sx-mkt-instrument__plot { height:clamp(80px, calc(12vh - 20px), 150px) !important; } }
 ${M} .sx-mkt-instrument__plot::before { content:""; position:absolute; right:0; top:0; bottom:0; width:9px; pointer-events:none;
   background:repeating-linear-gradient(180deg, rgb(${BONE} / .4) 0 1.5px, transparent 1.5px 8px) 100% 0 / 5px 100% no-repeat,
     linear-gradient(rgb(${BONE} / .6), rgb(${BONE} / .6)) 100% 0 / 2px 100% no-repeat,
@@ -447,6 +446,18 @@ ${M} .sx-mkt__console { grid-column:1; grid-row:2; }
 ${M} .sx-mkt__decision:empty { display:none; }
 ${M} .sx-mkt__decision { grid-column:2; grid-row:2; align-self:center; margin:0; flex:0 0 auto !important; }
 ${M} .sx-mkt__analysis { min-height:0; }
+/* A tall stage fills its column: the detail above, the trade band (ticket, brief) pinned to its foot. The
+   stage was start-aligned and shrank to its content, so the band sat at content height — and jumped
+   down the moment the lane's trace arrived. Pinned, it holds still whether or not the trace is there.
+   The trace is the elastic part: it grows with the stage (113px at 1080p before; 290 now). */
+@media (min-height:881px) {
+  ${MX} .sx-mkt__stage { align-self:stretch !important; min-height:0 !important; }
+  ${MX} .sx-mkt-instrument__plot { height:clamp(96px, calc(100vh - 790px), 300px) !important; }
+  /* the detail keeps the trade band's room: a reading that overflows it (a tracked contract, the skill
+     receipts) fades at the detail's foot instead of being cut — its last 28px are padding when all fits */
+  ${MX} .sx-mkt__analysis { -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 18px), transparent) !important;
+    mask-image:linear-gradient(180deg, #000 calc(100% - 18px), transparent) !important; }
+}
 ${M} .sx-decision { ${PLAIN} padding:0 !important; margin:0 !important; display:flex !important; flex-direction:column !important; flex-wrap:nowrap !important;
   align-items:flex-start !important; gap:8px !important; min-height:0 !important; height:auto !important; }
 ${M} .sx-decision > .k-sentence { margin:0 0 4px !important; color:rgb(${BONE} / .8) !important; font-size:13.5px !important; max-width:52ch; }

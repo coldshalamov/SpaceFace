@@ -8,6 +8,9 @@ const STYLE_ID = 'sf-orrery-station-shipworks';
 // The shared sheet's own scope: the station berth's shipworks panel only.
 const W = 'html body #screens > .sx-berth.orr-station .sx-sw';
 const BONE = '236 230 216';
+// deeper than shipworksLayouts.js's same-shaped chooser head rules (W carries one #screens and no :root),
+// so the chooser's two-line head wins without editing that file
+const WX = 'html:root:root:root body #screens#screens > .sx-berth.orr-station .sx-sw';
 
 const CSS = `
 /* the Record ledger (the Record verb swaps it in for the band's detail): ten static readings on
@@ -82,6 +85,21 @@ ${W} .sx-sw-circuit__legend { display:none; }
   ${W} .sx-sw-circuit__legend > li.is-selected { color:var(--dp-hand, #f2b950); }
   ${W} .sx-sw-circuit__legend > li > .k-38 { font-size:12px; letter-spacing:.04em; text-transform:none; color:rgb(${BONE} / .5); }
 }
+/* The side card's folds. While its ranks and their keys outrun a short stage (726px of content in 539px at
+   1280x720 with two rank keys on offer) the card scrolls, and its rim dissolves at whichever end has more
+   beyond it — the flags are the roster rail's (shipworks.js syncSideFold). Before, the dial's legend was cut
+   mid-glyph at the rim with nothing to say the column continued. The card is a plate, not a list: the fold is
+   its own panel colour laid over the rim, so the hairline and the key faces above it stay whole. In the one
+   band that moves the card under the main column it stands down (the card is not a block there). */
+${W} > .sx-sw__side::after, ${WX} > .sx-sw__side::before { content:"" !important; position:sticky; z-index:4; display:block !important;
+  height:36px; pointer-events:none; opacity:0; transition:opacity var(--dp-d-cut, 80ms) linear; }
+${WX} > .sx-sw__side::before { top:0; margin-bottom:-36px;
+  background:linear-gradient(180deg, rgb(255 255 255 / .043), rgb(255 255 255 / .02)), rgb(20 20 22);
+  -webkit-mask-image:linear-gradient(180deg, #000 30%, transparent); mask-image:linear-gradient(180deg, #000 30%, transparent); }
+${W} > .sx-sw__side::after { bottom:0; margin-top:-36px;
+  background:linear-gradient(180deg, rgb(20 20 22 / 0), rgb(20 20 22 / .94) 64%, rgb(20 20 22 / 1)); }
+${WX} > .sx-sw__side[data-fold-head="1"]::before, ${W} > .sx-sw__side[data-fold-foot="1"]::after { opacity:1; }
+html.sf-reduce-motion ${W} > .sx-sw__side::after, html.sf-reduce-motion ${WX} > .sx-sw__side::before { transition:none; }
 
 /* Rename: the name's own field is an underline with a pencil at its end (the tab sheet draws the line;
    the flat sheet leaves it out of its boxed inputs). The line warms under the pointer and lights amber
@@ -120,6 +138,16 @@ ${W} .sx-chooser__list .sx-modrow.is-reading::before { background:var(--dp-hand,
 /* a slot's callout says its part's whole name: a second line, never an ellipsis */
 ${W} .orr-sw-node .orr-sw-node__name { white-space:normal !important; overflow:visible !important; text-overflow:clip !important;
   overflow-wrap:anywhere; line-height:1.15 !important; }
+/* the chooser's head is two lines: the hardpoint as its heading with the part count at the line's end, then the
+   live sheet strip, and the first group's label close under it. (A kicker, a "Rig · Parts N" title and wide gaps
+   took 190px before the first part row at 720p.) */
+${WX} .sx-chooser__head .sx-chooser__title { flex:1 0 100%; display:flex !important; align-items:baseline; justify-content:space-between; gap:12px;
+  margin:12px 0 0 !important; letter-spacing:.1em !important; }
+${WX} .sx-chooser__head .sx-chooser__title::after { content:none !important; }
+${WX} .sx-chooser__count { flex:none; margin-left:12px; letter-spacing:.08em !important; line-height:1.5; color:rgb(${BONE} / .6) !important; white-space:nowrap; }
+${WX} .sx-chooser__head:has(> .sx-chooser__title) { margin-bottom:10px !important; }
+${WX} .sx-chooser__head:has(> .sx-chooser__title) .sf-rig__strip { padding-block:10px 0 !important; margin:0 !important; }
+${WX} .sx-chooser__panel > .sx-chooser__kicker { margin-top:12px !important; }
 `;
 
 export function injectOrreryStationShipworks(doc) {

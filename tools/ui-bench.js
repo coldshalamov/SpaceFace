@@ -45,6 +45,7 @@ import { seedFootprintShot, unseedFootprintShot } from './ui-bench-footprint.js'
 import { seedRecordShot, unseedRecordShot } from './ui-bench-record.js';
 import { seedReceiptsShot, unseedReceiptsShot } from './ui-bench-receipts.js';
 import { seedImpoundShot } from './ui-bench-impound.js';
+import { seedMarketHistoryShot } from './ui-bench-market.js';
 import { MOBILE_CSS_PATH } from '../src/systems/mobile/styles.js';
 import { loadCssSidecar } from '../src/ui/orrery/cssSidecar.js';
 import { applyTextScaleFromSettings } from '../src/ui/accessibility.js';
@@ -1740,6 +1741,9 @@ async function goto(rawId) {
       seedImpoundShot(state, bus, screenMemory, shot.impound || null);
       // A `bestBuild` shot mounts over a pilot whose best Swarm build the rig screen lists priced.
       seedBestBuildShot(state, shot.bestBuild || null);
+      // A market shot carries the trace the sim lane serves (tools/ui-bench-market.js), as a docked
+      // player meets it. `marketHistory: 'none'` keeps the bare board.
+      seedMarketHistoryShot(state, shot.tab === 'market' && shot.marketHistory !== 'none');
       // X-03 visual fixture: ?fitOfferDefId=<id> stamps the named-module hint so the yard row
       // wears its chip in the shot. Plain shots leave player.hints untouched.
       if (params.get('fitOfferDefId')) {

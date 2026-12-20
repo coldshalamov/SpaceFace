@@ -936,9 +936,14 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     if (!sideEl || !main) return;
     if (host === 'dock' && compactInstrument.matches) main.appendChild(sideEl);
     else if (sideHome.parentNode) sideHome.after(sideEl);
+    syncSideFold();
+    requestUiFrame(syncSideFold);
   };
   syncCompactInstrument();
   compactInstrument.addEventListener('change', syncCompactInstrument);
+  // the side card's rim folds while its column scrolls (dressSide seats it; scroll and resize keep it)
+  sideEl?.addEventListener('scroll', syncSideFold, { passive: true });
+  if (sideEl && typeof ResizeObserver === 'function') new ResizeObserver(() => syncSideFold()).observe(sideEl);
   // The short landscape berth needs a separate decision surface: its service column is below
   // the fold. The native top layer escapes the station's clipping and owns keyboard focus.
   const lotOpener = document.createElement('button');
@@ -1122,6 +1127,18 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     for (const btn of sideEl.querySelectorAll('[data-rack-restock], [data-rack-upgrade]')) paintKey(btn, 'small');
     for (const btn of sideEl.querySelectorAll('[data-lot-verb]')) paintKey(btn, 'small');
     syncKeys(sideEl);
+    syncSideFold();
+    requestUiFrame(syncSideFold);
+  }
+
+  // The side card is a scroll column when its ranks and their keys outrun a short stage (726px of content
+  // in 539px at 1280x720 with two rank keys on offer): its rim folds at whichever end has more beyond it,
+  // the way the roster rail does (syncListFold below), so nothing reads as a card cut mid-line.
+  function syncSideFold() {
+    if (!sideEl) return;
+    const max = Math.max(0, sideEl.scrollHeight - sideEl.clientHeight);
+    sideEl.setAttribute('data-fold-head', max > 6 && sideEl.scrollTop > 2 ? '1' : '0');
+    sideEl.setAttribute('data-fold-foot', max > 6 && sideEl.scrollTop < max - 2 ? '1' : '0');
   }
 
   // The impound lot's attendant desk — the berth verbs the lot book has always had (haggle,
@@ -4973,7 +4990,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         : purchase.state === 'locked' || purchase.state === 'standing' || purchase.state === 'noberth'
           ? `<span class="k-t-fine k-38 sx-modrow__lock">${escapeHtml(purchase.label)}</span>`
           : purchase.state === 'funding'
-            ? `<button type="button" disabled class="k-t-fine k-38 sx-modrow__buy is-funding" aria-label="Install ${escapeHtml(detailName)} · ${escapeHtml(rigWord)}" data-why="${escapeHtml(advice ? `${purchase.title} ${jobImpact}`.trim() : purchase.title)}">${escapeHtml(rigWord)}</button>`
+            ? `<button type="button" ${stationControlAttrs('buy-fit')} disabled class="k-t-fine k-38 sx-modrow__buy is-funding" aria-label="Install ${escapeHtml(detailName)} · ${escapeHtml(rigWord)}" data-why="${escapeHtml(advice ? `${purchase.title} ${jobImpact}`.trim() : purchase.title)}">${escapeHtml(rigWord)}</button>`
             : `<button type="button" ${stationControlAttrs('buy-fit', selectedFit ? { primary: true } : undefined)} class="k-word k-word--fine${selectedFit ? ' k-word--primary' : ''} sx-modrow__buy" data-buyfit="${escapeHtml(d.id)}"${selectedFit ? ` data-fit-slot="${slotIndex}"` : ''} ${availability.outfitEnabled ? '' : `disabled aria-label="${escapeHtml(availability.outfitLabel)}"`}>${buyWord} <small class="k-38">${fmt(purchase.price)} cr</small></button>`;
       const thumbHtml = itemThumbHtml({ ...d, defId: d.id, size: d.size || (slot && slot.size) }, { size: 'md', className: 'sx-modrow__thumb' });
       const equippedIconHtml = equippedMark
@@ -5042,9 +5059,12 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         `<header class="sx-chooser__head">` +
           `<ul class="k-words k-words--row"><li><button type="button" ${stationControlAttrs('back')} class="k-word k-word--body sx-chooser__x" data-close aria-label="Back to the hulls">${stationControlLabel('back')}</button></li></ul>` +
           // the roster rows' rule: every middot glues left, so a wrap ends a line on the
-          // separator and never opens one with it ("… · S" / "· FRONT" would lead with a middot)
-          `<p class="k-caps sx-chooser__kicker">${SLOT_LABEL[slot.type] || slot.type}\u00a0· ${escapeHtml(slot.size || '')}${hardpoint === 'ring' ? `\u00a0· ring` : (slot.facing ? `\u00a0· ${escapeHtml(slot.facing)}` : '')}</p>` +
-          `<h3 class="k-t-sub">Rig · Parts${compat.length ? ` <span class="k-38">${compat.length}</span>` : ''}</h3>` +
+          // separator and never opens one with it ("… · S" / "· FRONT" would lead with a middot).
+          // The hardpoint is the chooser's heading and its part count sits at the line's end: one line,
+          // where a kicker and a "Rig · Parts N" title took two. The count rides inside the heading, so
+          // the head reads the same on a host that has not seated it (the in-flight Ship screen).
+          `<h3 class="k-caps sx-chooser__kicker sx-chooser__title">${SLOT_LABEL[slot.type] || slot.type}\u00a0· ${escapeHtml(slot.size || '')}${hardpoint === 'ring' ? `\u00a0· ring` : (slot.facing ? `\u00a0· ${escapeHtml(slot.facing)}` : '')}` +
+          `${compat.length ? `<span class="sx-chooser__count">${compat.length}\u00a0parts</span>` : ''}</h3>` +
         `</header>` +
         (hardpoint === 'ring'
           ? `<p class="k-sentence sx-muted" data-ring-law>The ring aims for you. An aimed gun keeps ${ringPct} % of its output here; launchers and spinal guns need a fixed hardpoint.</p>`
