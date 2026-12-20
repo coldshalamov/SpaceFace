@@ -25,16 +25,27 @@ test('the damage ladder enters at 60 / 30 / 10 percent hull', () => {
   assert.equal(bodyDamageTier(NaN, 100), BODY_TIER_CLEAN);
 });
 
-test('each tier adds a read and never takes one away', () => {
+test('hull tiers alone add no read; a failed port adds reads by fault then flame, never taking one away', () => {
+  // FX-39 contract change. Old rule: source-less hull tiers climbed smoke -> sparks -> fire.
+  // New rule: source-less every tier is the quiet zero record (a generic hull hit cannot
+  // name a failed engine); the adds-never-takes-away progression now keys off the failed
+  // port source: release (smoke) -> fault (+spark) -> fed flame (+fire).
   const a = tierEmitRates(BODY_TIER_SMOKE);
   const b = tierEmitRates(BODY_TIER_SPARKS);
   const c = tierEmitRates(BODY_TIER_FIRE);
-  assert.ok(a.smoke > 0 && a.spark === 0 && a.fire === 0, 'smoke first');
-  assert.ok(b.spark > 0 && b.fire === 0 && b.smoke >= a.smoke, 'then sparks');
-  assert.ok(c.fire > 0 && c.spark >= b.spark && c.smoke >= b.smoke, 'then fire');
-  assert.equal(tierEmitRates(BODY_TIER_CLEAN).smoke, 0);
+  assert.deepEqual({ ...a }, { smoke: 0, spark: 0, fire: 0 }, 'FX-39 new rule: smoke tier hull-only quiet (old rule: smoke first)');
+  assert.deepEqual({ ...b }, { smoke: 0, spark: 0, fire: 0 }, 'FX-39 new rule: sparks tier hull-only quiet (old rule: then sparks)');
+  assert.deepEqual({ ...c }, { smoke: 0, spark: 0, fire: 0 }, 'FX-39 new rule: fire tier hull-only quiet (old rule: then fire)');
+  assert.equal(tierEmitRates(BODY_TIER_CLEAN).smoke, 0, 'clean tier stays quiet under both rules');
+  assert.equal(a, c, 'source-less tiers share the one frozen quiet record: no allocation per tier');
   assert.equal(tierEmitRates(BODY_TIER_SMOKE), tierEmitRates(BODY_TIER_SMOKE), 'frozen shared records: no allocation');
   assert.ok(Object.isFrozen(tierEmitRates(BODY_TIER_FIRE)));
+  const release = tierEmitRates(BODY_TIER_CLEAN, { subsystemId: 'subsystem_drive', destroyed: true, fault: false, fuelFed: true, ageS: 0 });
+  const fault = tierEmitRates(BODY_TIER_CLEAN, { subsystemId: 'subsystem_drive', destroyed: true, fault: true, fuelFed: true, ageS: 0.3 });
+  const flame = tierEmitRates(BODY_TIER_CLEAN, { subsystemId: 'subsystem_drive', destroyed: true, fault: true, fuelFed: true, ageS: 1 });
+  assert.deepEqual({ ...release }, { smoke: 1, spark: 0, fire: 0 }, 'destroyed port release smokes first');
+  assert.deepEqual({ ...fault }, { smoke: 1, spark: 2, fire: 0 }, 'then the fault adds sparks, keeping smoke');
+  assert.deepEqual({ ...flame }, { smoke: 1, spark: 2, fire: 3 }, 'then fed flame adds fire, taking nothing away');
 });
 
 test('the flash is exactly two frames, and reduced flashing dims and smooths it', () => {

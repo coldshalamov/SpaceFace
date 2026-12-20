@@ -7,6 +7,11 @@
 import { SUBSYSTEM_DEFS } from '../../data/combatDefs.js';
 import { modelTruthHitVolume } from '../../data/modelTruth.js';
 
+import { seed01, sleepingHull, tierEmitRates } from './bodyHitRead.js';
+import { resolveDyingDrive } from '../thruster/systems/dyingDrive.js';
+import { projectHullSocket } from '../instanceLayer/poseOffsets.js';
+import { globalShipMicroMotion } from '../shipMicroMotion.js';
+
 const TICK_HZ = 60;
 const DEFAULT_CADENCE_TICKS = 9;
 const DEFAULT_MAX_DURATION_TICKS = 216;
@@ -39,11 +44,20 @@ function entityFor(state, id) {
   return null;
 }
 
-function hashSeed(entityId, subsystemId) {
-  let hash = 2166136261;
-  const text = `${String(entityId)}:${subsystemId}`;
-  for (let i = 0; i < text.length; i += 1) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
-  return (hash >>> 0) / 4294967296;
+function seatKey(entity, id) {
+  return `${entity.id}:${entity.occupantGeneration ?? entity.id}:${id}`;
+}
+
+export function projectDamagePoint(out, entity, x, z, row = null) {
+  const motion = globalShipMicroMotion.peekRecord(entity.id);
+  const local = row?.localPose ?? entity.localPose
+    ?? (motion?.generation == null || motion.generation === entity.occupantGeneration ? motion?.localPose : null);
+  projectHullSocket(out, x, z, row?.rot ?? finite(entity.rot), entity, local);
+  out.x += row?.x ?? entity.pos.x;
+  out.y += finite(entity.pos.y);
+  out.z += row?.z ?? entity.pos.z;
+  out.vel = { x: finite(entity.vel?.x), y: finite(entity.vel?.y), z: finite(entity.vel?.z) };
+  return out;
 }
 
 function fract(value) {
@@ -60,7 +74,7 @@ function normalizedPortFromVolume(volume) {
   } else if (Number.isFinite(volume.radius)) {
     extent = Math.max(0, volume.radius);
   }
-  return { x, z, extent, measured: volume.measured === true };
+  return { x, z, extent, box: volume.halfExtents, measured: volume.measured === true };
 }
 
 function normalizedPortFromSocket(runtime, subsystemId) {
@@ -98,11 +112,44 @@ function portLocalPosition(entity, runtime, subsystemId) {
   return normalizedPortFromSocket(runtime, subsystemId) || normalizedPortFromCombatDef(subsystemId);
 }
 
-function phaseFor(ageTicks, dependencyDisabled) {
-  if (dependencyDisabled) return ageTicks < 18 ? 'cooling' : 'tail';
-  if (ageTicks < 15) return 'release';
-  if (ageTicks < 126) return 'sustain';
-  return 'cooling';
+// The planner lends the scar reader the fitted geometry only while ports are active.
+// Condition is always read through the combat row, never copied into scar slots.
+const activeHulls = new WeakMap();
+
+function layout(entity, runtime) {
+  const seats = new Map();
+  let nose = 0;
+  for (const id in runtime.subsystems) {
+    const port = portLocalPosition(entity, runtime, id);
+    if (!port) continue;
+    seats.set(id, port);
+    nose = Math.max(nose, port.x);
+  }
+  return { seats, nose, runtime, bindings: new WeakMap(), life: entity.occupantGeneration };
+}
+
+export function woundSeat(slot, entity, runtime = null) {
+  const fit = runtime ? layout(entity, runtime) : activeHulls.get(entity);
+  // Cached and fresh seats both require a live failure below.
+  if (!fit || fit.life !== entity.occupantGeneration || sleepingHull(entity, true)
+    || slot.hullId !== entity.id || (slot.hullGeneration ?? null) !== (entity.occupantGeneration ?? null)) return null;
+  const prior = fit.bindings.get(slot);
+  if (prior && prior.serial === slot.serial) {
+    return prior.seat && stateMode(fit.runtime.subsystems[prior.seat]) ? prior.seat : null;
+  }
+  const radius = Math.max(0.5, finite(entity.radius, 6));
+  let best = Infinity, seat = null;
+  for (const [id, port] of fit.seats) {
+    const dx = slot.lx / radius - port.x, dz = slot.lz / radius - port.z;
+    const dist = dx * dx + dz * dz;
+    if (port.box ? Math.abs(dx) > port.box[0] || Math.abs(dz) > port.box[1] : dist > port.extent ** 2) continue;
+    if (dist < best) {
+      best = dist;
+      seat = port.x > 0 && port.x === fit.nose ? null : id;
+    }
+  }
+  fit.bindings.set(slot, { serial: slot.serial, seat });
+  return seat && stateMode(fit.runtime.subsystems[seat]) ? seat : null;
 }
 
 function stateMode(subsystem) {
@@ -116,8 +163,8 @@ function stateMode(subsystem) {
 }
 
 function entityHullFraction(entity) {
-  const hp = finite(entity && entity.hp, NaN);
-  const maxHp = finite(entity && entity.maxHp, NaN);
+  const hp = finite(entity.hull ?? entity.hp, NaN);
+  const maxHp = finite(entity.hullMax ?? entity.maxHp, NaN);
   return Number.isFinite(hp) && maxHp > EPSILON ? clamp(hp / maxHp) : 1;
 }
 
@@ -129,17 +176,16 @@ function entityHullFraction(entity) {
  * feed GasVolumeField.emitVent({ world: true, ... }).
  */
 export function resolveDamagedPort(entity, runtime, subsystemId, options = {}) {
-  if (!entity || entity.alive === false || !runtime || !runtime.subsystems) return null;
+  if (!runtime?.subsystems) return null;
   const subsystem = runtime.subsystems[subsystemId];
-  const mode = stateMode(subsystem);
-  if (!mode || !entity.pos) return null;
-  const port = portLocalPosition(entity, runtime, subsystemId);
-  if (!port) return null;
+  const mode = options.sweep ? 'sweep' : stateMode(subsystem);
+  if (!mode || sleepingHull(entity, !options.sweep) || !entity.pos) return null;
+  const fit = options.fit ?? layout(entity, runtime);
+  const port = fit.seats.get(subsystemId);
+  if (!port || (port.x > 0 && port.x === fit.nose)) return null;
 
   const radius = Math.max(0.5, finite(entity.radius, 6));
   const rotation = finite(entity.rot);
-  const c = Math.cos(rotation);
-  const s = Math.sin(rotation);
   const localX = port.x * radius;
   const localZ = port.z * radius;
   const length = Math.hypot(localX, localZ);
@@ -156,32 +202,36 @@ export function resolveDamagedPort(entity, runtime, subsystemId, options = {}) {
   const heading = rotation + localHeading;
   const outwardX = Math.cos(heading);
   const outwardZ = Math.sin(heading);
-  // Stand the volume just beyond the authored subsystem seat. The body centre remains the soft
-  // occluder, so the plume reads as emerging through the hull rather than hovering in front of it.
-  const standoff = Math.max(radius * 0.10, radius * Math.max(0.06, port.extent) * 0.9);
-  const contactPoint = {
-    x: finite(entity.pos.x) + c * localX - s * localZ + outwardX * standoff,
-    y: finite(entity.pos.y, 0.2) + 0.35,
-    z: finite(entity.pos.z) + s * localX + c * localZ + outwardZ * standoff,
-  };
+  const contactPoint = projectDamagePoint({}, entity, localX, localZ, options.row);
   const hull = entityHullFraction(entity);
   const destruction = mode === 'rupture';
-  const baseSeverity = destruction ? 0.78 : 0.22;
-  const severity = clamp(baseSeverity + (1 - hull) * (destruction ? 0.20 : 0.08), 0.08, 1);
   const ageTicks = Math.max(0, Math.floor(finite(options.ageTicks)));
   const dependencyDisabled = mode === 'dependencyCooling';
-  const phase = phaseFor(ageTicks, dependencyDisabled);
-  const phaseEnergy = dependencyDisabled
-    ? Math.max(0.18, 1 - ageTicks / 48)
-    : phase === 'release' ? 1 : phase === 'sustain' ? 0.86 : Math.max(0.18, 1 - (ageTicks - 126) / 90);
-  const seedBase = hashSeed(entity.id, subsystemId);
+  const key = seatKey(entity, subsystemId);
+  const seedBase = seed01(key);
   const pulse = Math.max(0, Math.floor(finite(options.pulse)));
+  const drive = subsystemId === 'subsystem_drive';
+  const power = subsystemId === 'subsystem_power';
+  const fault = !options.sweep && (drive || power) && ageTicks >= 18;
+  const fuelFed = destruction && (drive || power) && subsystem.fuelFed !== false;
+  const ageS = ageTicks / TICK_HZ;
+  const rates = tierEmitRates(0, { subsystemId, destroyed: destruction, effectiveDisabled: dependencyDisabled,
+    fault, fuelFed, ageS });
+  const dying = fault && drive
+    ? resolveDyingDrive(hull, options.simTime ?? ageS, seedBase, options.accessibility, subsystem) : null;
+  const flicker = dying?.sputter ?? (fault && !options.accessibility?.reducedFlash
+    && !options.accessibility?.reducedMotion ? seed01(key, pulse) * 0.55 : 0);
+  const phase = options.sweep ? 'sweep' : dependencyDisabled ? 'cooling'
+    : ageTicks < 15 ? 'release' : rates.fire ? 'flame' : 'sustain';
+  const severity = options.sweep ? 0.035 : (dependencyDisabled ? 0.10 : rates.fire ? 0.48 : 0.23) * (1 - flicker);
 
   return {
-    key: `${String(entity.id)}:${subsystemId}`,
+    key, vel: contactPoint.vel, fault, dying, fuelFed, rates, flame: rates.fire > 0,
     entityId: entity.id,
     subsystemId,
-    mode,
+    // vfx.js adds the hot orange ActionVfx fan only to rupture rows.
+    // Keep the preceding thin release and unfed leaks on its gas-only path.
+    mode: destruction && !rates.fire ? 'coolant' : mode,
     dependencyDisabled,
     destroyed: destruction,
     portSource: port.source || 'combatVolume',
@@ -193,11 +243,11 @@ export function resolveDamagedPort(entity, runtime, subsystemId, options = {}) {
       radius: radius * 0.78,
     },
     radius: Math.max(2.5, radius * (0.30 + port.extent * 0.35)),
-    scale: Math.max(2.8, radius * (destruction ? 0.75 : 0.36)),
-    severity: severity * phaseEnergy,
+    scale: Math.max(2.8, radius * (rates.fire ? 0.62 : 0.28)),
+    severity,
     phase,
-    ageS: ageTicks / TICK_HZ,
-    lifeScale: dependencyDisabled ? 0.46 : phase === 'cooling' ? 0.68 : 1,
+    ageS,
+    lifeScale: options.sweep ? 0.16 : rates.fire ? 0.85 : 0.42,
     seed: fract(seedBase + pulse * 0.38196601125),
     hullFraction: hull,
     pulse,
@@ -221,6 +271,8 @@ export class DamagedPortVfxPlanner {
   }
 
   reset() {
+    for (const rec of this._records.values()) activeHulls.delete(rec.entity);
+    this._lastTick = null;
     this._records.clear();
     this._activeKeys.clear();
   }
@@ -235,59 +287,76 @@ export class DamagedPortVfxPlanner {
     const tick = Number.isInteger(state.tick)
       ? state.tick
       : Math.max(0, Math.floor(finite(state.simTime) * TICK_HZ)); // one-clock: fallback tick key for a state with no integer tick; a sim-tick index, not motion
+    if (tick < this._lastTick) this.reset();
+    const fresh = this._lastTick == null;
+    this._lastTick = tick;
     this._activeKeys.clear();
-    const ids = Object.keys(table).sort();
-    for (const id of ids) {
+    const low = state.settings?.video?.particleQuality === 'low';
+    const accessibility = { reducedFlash: low || state.settings?.accessibility?.flashReduce,
+      reducedMotion: state.settings?.video?.motionReduce };
+    for (const id of Object.keys(table).sort()) {
       const runtime = table[id];
       const entity = entityFor(state, id);
-      if (!entity || entity.alive === false || !runtime || !runtime.subsystems) continue;
-      const subsystemIds = Object.keys(runtime.subsystems).sort();
-      for (const subsystemId of subsystemIds) {
+      if (!entity?.pos || !runtime?.subsystems) continue;
+      const subsystemIds = Object.keys(runtime.subsystems);
+      const damaged = subsystemIds.some(key => stateMode(runtime.subsystems[key]));
+      if (sleepingHull(entity, damaged)) continue;
+      let fit;
+      for (const subsystemId of subsystemIds.sort()) {
         const subsystem = runtime.subsystems[subsystemId];
         const mode = stateMode(subsystem);
-        if (!mode) continue;
-        const key = `${String(entity.id)}:${subsystemId}`;
-        this._activeKeys.add(key);
+        if (!mode && !this._records.size) continue;
+        const key = seatKey(entity, subsystemId);
         let tracked = this._records.get(key);
-        if (!tracked) {
-          tracked = { mode, startTick: tick, lastPulseTick: tick - this.cadenceTicks, pulse: 0, expired: false };
-          this._records.set(key, tracked);
-        } else if (tracked.mode !== mode) {
-          tracked.mode = mode;
-          tracked.startTick = tick;
-          tracked.lastPulseTick = tick - this.cadenceTicks;
-          tracked.pulse = 0;
-          tracked.expired = false;
-        }
-        const ageTicks = Math.max(0, tick - tracked.startTick);
-        const duration = mode === 'dependencyCooling'
-          ? Math.min(this.maxDurationTicks, 72)
-          : this.maxDurationTicks;
-        if (tracked.expired || ageTicks > duration) {
-          tracked.expired = true;
+        if (!mode) {
+          if (tracked?.live && subsystem?.health > 0) {
+            fit ??= layout(entity, runtime);
+            const sweep = resolveDamagedPort(entity, runtime, subsystemId, { fit, sweep: true });
+            if (sweep) out.push(sweep);
+          }
           continue;
         }
-        if (tick - tracked.lastPulseTick < this.cadenceTicks) continue;
+        fit ??= layout(entity, runtime);
+        const port = fit.seats.get(subsystemId);
+        if (!port || (port.x > 0 && port.x === fit.nose)) continue;
+        if (!tracked && this._records.size >= this.maxTracked) continue;
+        this._activeKeys.add(key);
+        activeHulls.set(entity, fit);
+        if (!tracked || tracked.mode !== mode) {
+          // A load has no witnessed strike. Resume the seeded steady cadence.
+          const age = fresh ? 36 + (tick + Math.floor(seed01(key) * 60)) % 60 : 0;
+          tracked = { entity, mode, live: !fresh, startTick: tick - age,
+            lastPulseTick: tick - this.cadenceTicks, pulse: Math.floor(age / this.cadenceTicks) };
+          this._records.set(key, tracked);
+        }
+        if (tracked.entity !== entity && activeHulls.get(tracked.entity) === tracked.fit) {
+          activeHulls.delete(tracked.entity);
+        }
+        tracked.entity = entity;
+        tracked.fit = fit;
+        const ageTicks = tick - tracked.startTick;
+        if (ageTicks < 6 || (mode === 'dependencyCooling' && ageTicks > Math.min(72, this.maxDurationTicks))
+          || tick - tracked.lastPulseTick < this.cadenceTicks) continue;
         tracked.lastPulseTick = tick;
         const record = resolveDamagedPort(entity, runtime, subsystemId, {
-          ageTicks,
-          pulse: tracked.pulse,
+          fit, ageTicks, accessibility, simTime: state.simTime ?? tick / TICK_HZ, pulse: tracked.pulse++,
         });
-        tracked.pulse += 1;
         if (record) out.push(record);
       }
     }
+    // Terminal sweeps are bounded by maxTracked and cannot be deferred after purge.
     if (out.length > this.maxEmits) {
-      out.sort((a, b) => (Number(b.destroyed) - Number(a.destroyed))
+      out.sort((a, b) => Number(b.mode === 'sweep') - Number(a.mode === 'sweep')
+        || (Number(b.destroyed) - Number(a.destroyed))
         || (b.severity - a.severity) || a.key.localeCompare(b.key));
-      out.length = this.maxEmits;
+      let keep = this.maxEmits;
+      while (out[keep]?.mode === 'sweep') keep++;
+      out.length = keep;
     }
-    for (const key of this._records.keys()) {
-      if (!this._activeKeys.has(key)) this._records.delete(key);
-    }
-    if (this._records.size > this.maxTracked) {
-      const stale = [...this._records.entries()].sort((a, b) => a[1].lastPulseTick - b[1].lastPulseTick);
-      for (let i = 0; i < stale.length - this.maxTracked; i += 1) this._records.delete(stale[i][0]);
+    for (const [key, rec] of this._records) {
+      if (this._activeKeys.has(key)) continue;
+      if (activeHulls.get(rec.entity) === rec.fit) activeHulls.delete(rec.entity);
+      this._records.delete(key);
     }
     return out;
   }

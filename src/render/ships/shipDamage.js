@@ -7,7 +7,7 @@
 //
 // The ship must remain RECOGNIZABLE through the critical state; random fragmentation begins only at
 // destruction (which is terminal and owned by the VFX entity-death path). So we never hide the core
-// hull/drive silhouette — we modulate emissive light groups, destabilize the drive plume, displace
+// hull/drive silhouette — we modulate emissive light groups, displace
 // armor panels, and shed named secondary parts. All visual change is reversible on hull recovery.
 //
 // THRESHOLDS: there is ONE ladder — bodyDamageTier in ../vfx/bodyHitRead.js (60/30/10 %). The named
@@ -15,7 +15,7 @@
 // clean (>60 %) operational, smoke (30–60 %) damaged, sparks+fire (<=30 %) critical, <=0 destruction.
 // The retired 'stressed' state (50–75 %, visually identical to operational) no longer exists.
 import * as THREE from 'three';
-import { BODY_TIER_FRACTIONS, BODY_TIER_SMOKE, bodyDamageStateName, bodyDamageTier, lampFlicker, plumeStutter } from '../vfx/bodyHitRead.js';
+import { BODY_TIER_FRACTIONS, BODY_TIER_SMOKE, bodyDamageStateName, bodyDamageTier, lampFlicker, sleepingHull } from '../vfx/bodyHitRead.js';
 
 // Named states this driver can present, boundary-keyed to the body ladder fractions. Frozen.
 export const DAMAGE_STATES = Object.freeze({
@@ -32,12 +32,12 @@ export function damageStateFor(hullFrac) {
 
 /**
  * True while the entity sits in a continuously animated damage state (damaged or critical, i.e.
- * the smoke tier and below): the nav-light flicker, plume sputter and sensor intermittents are
+ * the smoke tier and below): the nav-light flicker and sensor intermittents are
  * clock-driven, so the renderer must call updateDamageState every frame even when hull/shield
  * stop changing. Operational hulls are a static presentation and pay only the hull-change write.
  */
 export function isAnimatedDamageState(entity) {
-  if (!entity || !Number.isFinite(entity.hull) || !Number.isFinite(entity.hullMax) || entity.hullMax <= 0) return false;
+  if (sleepingHull(entity) || !Number.isFinite(entity.hull) || !Number.isFinite(entity.hullMax) || entity.hullMax <= 0) return false;
   return bodyDamageTier(entity.hull, entity.hullMax) >= BODY_TIER_SMOKE;
 }
 
@@ -50,8 +50,7 @@ export function isAnimatedDamageState(entity) {
  *   navLights:     [Mesh...] — emissive light groups that fail progressively (most readable cue)
  *   navLightBase:  [number]  — snapshot of each navLight's resting emissiveIntensity (for restore)
  *   driveCore:     Mesh      — the drive core (kept visible through critical; destabilized glow)
- *   plume:         Mesh      — the drive plume (flickers/dims at critical)
- *   plumeBaseOpacity: number — the plume's resting opacity (restored when not critical)
+ *   plume:         Mesh      — inspected only, opacity belongs to the fan
  *   secondary:     [Mesh...] — named parts shed at critical (utility pods, shoulder plates, antennas)
  *   armor:         [Mesh...] — armor panels displaced outward at damaged+ (exposes substructure)
  *   sensorSlits:   [Mesh...] — sensor brow lights that go intermittent at critical
@@ -71,7 +70,6 @@ export function attachDamageStateDriver(root, hullGroup, parts) {
   const armorPos = armor.map((m) => (m.position.clone()));
   const secondary = parts.secondary || [];
   const secondaryVisible = secondary.map((m) => m.visible);
-  const plumeBaseOpacity = parts.plumeBaseOpacity != null ? parts.plumeBaseOpacity : 0.30;
   const driveCore = parts.driveCore || null;
   const plume = parts.plume || null;
 
@@ -117,20 +115,14 @@ export function attachDamageStateDriver(root, hullGroup, parts) {
       secondary[i].visible = shedSecondary ? false : secondaryVisible[i];
     }
 
-    // ----- drive core stays visible through critical (silhouette preserved); plume destabilizes -----
+    // The drive fan owns plume opacity in every band.
     if (driveCore) driveCore.visible = true;
-    if (plume && plume.material) {
-      if (stateId === 'critical') {
-        // The whole critical band stutters, matching shed panels and dead lamps.
-        plume.material.opacity = plumeBaseOpacity * plumeStutter(entityId, now, 3, reducedFlash);
-      }
-      // For non-critical states the drive-fan onBeforeRender re-asserts plume opacity from speed each
-      // frame, so we leave it to that path (don't fight it).
-    }
   }
 
   root.userData.updateDamageState = function updateDamageState(entity, now) {
-    if (!entity || !Number.isFinite(entity.hull) || !Number.isFinite(entity.hullMax) || entity.hullMax <= 0) return;
+    root.userData._dmgAnimated = false;
+    if (!Number.isFinite(entity?.hull) || !(entity.hullMax > 0) || !Number.isFinite(entity.hullMax)) return;
+    if (entity.hull < entity.hullMax && sleepingHull(entity)) return;
     const frac = Math.max(0, Math.min(1, entity.hull / entity.hullMax));
     const stateId = damageStateFor(frac);
     // Destruction (frac<=0) is terminal: the entity-death path disposes the mesh; we only ensure the
@@ -147,8 +139,8 @@ export function attachDamageStateDriver(root, hullGroup, parts) {
     setStateVisuals(
       stateId,
       frac,
-      now != null ? now : (typeof performance !== 'undefined' ? performance.now() * 0.001 : 0),
-      entity.id != null ? entity.id : root.uuid,
+      now ?? 0,
+      entity.occupantGeneration ?? entity.id ?? root.uuid,
       Boolean(entity.data && entity.data._reducedFlash),
     );
   };

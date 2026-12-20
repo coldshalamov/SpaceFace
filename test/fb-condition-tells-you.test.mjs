@@ -138,3 +138,33 @@ test('FB-065: the break voices once at mission priority; forfeit stays silent (a
   noteMissionTermEvent(state, progressPayload, 'progress');
   assert.equal(said.length, 1, 'noting progress emits no voice traffic');
 });
+
+
+import { attachDamageStateDriver, isAnimatedDamageState } from '../src/render/ships/shipDamage.js';
+import { resolveDyingDrive } from '../src/render/thruster/systems/dyingDrive.js';
+import { tierEmitRates } from '../src/render/vfx/bodyHitRead.js';
+import { Object3D } from 'three';
+
+test('FX-39 critical hull alone exposes armor without interrupting a healthy fan', () => {
+  const root = new Object3D(), panel = new Object3D();
+  const plume = { material: { opacity: 0.73 } };
+  const lamp = { material: { emissiveIntensity: 1 } };
+  attachDamageStateDriver(root, root, { armor: [panel], plume, navLights: [lamp] });
+  const ship = { id: 2, hull: 5, hullMax: 100, data: { _reducedFlash: true } };
+  root.userData.updateDamageState(ship, 1);
+  const dim = lamp.material.emissiveIntensity;
+  assert.ok(dim > 0 && dim < 1);
+  root.userData.updateDamageState(ship, 2);
+  assert.equal(lamp.material.emissiveIntensity, dim);
+  assert.ok(panel.position.z > 0);
+  assert.equal(plume.material.opacity, 0.73);
+  assert.equal(resolveDyingDrive(0.05, 1, 0.2).sputter, 0);
+  assert.deepEqual(tierEmitRates(3), { smoke: 0, spark: 0, fire: 0 });
+  for (const inactive of [null, { ...ship, hidden: true }, { ...ship, docked: true },
+    { ...ship, alive: false }, { ...ship, hull: 100 }]) {
+    root.userData.updateDamageState(inactive, 3);
+    assert.equal(root.userData._dmgAnimated, false);
+    assert.equal(isAnimatedDamageState(inactive), false);
+  }
+  assert.equal(panel.position.z, 0);
+});

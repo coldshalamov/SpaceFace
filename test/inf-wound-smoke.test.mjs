@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import {
+  WOUND_METAL_HEAT_S,
   WOUND_SMOKE_MAX,
   WOUND_VENT_S,
   collectHullWounds,
@@ -35,6 +36,20 @@ function scar(hullId, born, severity, weapon = null) {
     wg: weapon ? weapon[1] : null,
     wb: weapon ? weapon[2] : null,
   };
+}
+
+// FX-39: a wound's weapon tint vents only once the wound is seated on a currently
+// failed port. Seating goes through the real woundWorldPoint producer (which registers
+// the host the beat then reads), with the scar placed inside the destroyed drive port's
+// combat box (center x -0.58, half-extent 0.28 at radius 10 -> lx -8, lz 0).
+function seatWound(slot) {
+  const hull = { id: 'h1', alive: true, pos: { x: 0, z: 0 }, rot: 0, radius: 10 };
+  const runtime = {
+    subsystems: {
+      subsystem_drive: { health: 0, maxHealth: 45, destroyed: true, effectiveDisabled: true },
+    },
+  };
+  return woundWorldPoint(slot, hull, {}, runtime);
 }
 
 const NOW = 100;
@@ -63,10 +78,20 @@ test('the hottest wounds come first and the plan caps at the emitter budget', ()
 
 test('a fresh severe wound outranks an older one even at equal severity', () => {
   const fresh = scar('h1', NOW - 0.5, 0.5);
+  const mid = scar('h1', NOW - 3, 0.5);
   const old = scar('h1', NOW - 40, 0.5);
-  assert.ok(woundHeat(fresh, NOW) > woundHeat(old, NOW));
-  // Persistence across a fight: an old scar still smokes, it just loses to fresh metal.
-  assert.ok(woundHeat(old, NOW) > 0);
+  assert.ok(woundHeat(fresh, NOW) > woundHeat(old, NOW), 'fresh metal outranks ancient metal');
+  assert.ok(woundHeat(fresh, NOW) > woundHeat(mid, NOW), 'fresh metal outranks older metal at equal severity');
+  // Still true inside the window: an older scar still smokes, it just loses to fresh metal.
+  assert.ok(woundHeat(mid, NOW) > 0, 'a wound inside the metal-heat window still smokes');
+  // FX-39 contract change. Old rule: an old scar kept smoking indefinitely (heat > 0 at
+  // any age, decaying). New rule: surface metal goes cold at age >= WOUND_METAL_HEAT_S
+  // (4 s) and woundHeat is exactly 0 beyond it; only the port planner sustains leaks.
+  assert.equal(woundHeat(old, NOW), 0, 'FX-39 new rule: woundHeat 0 once age >= 4 s (old rule: old scar still smoked > 0)');
+  assert.equal(woundHeat(scar('h1', NOW - WOUND_METAL_HEAT_S, 0.5), NOW), 0,
+    'FX-39 new rule: exactly at the metal-heat boundary the wound is cold');
+  assert.ok(woundHeat(scar('h1', NOW - WOUND_METAL_HEAT_S + 0.1, 0.5), NOW) > 0,
+    'just inside the metal-heat boundary the wound still smokes');
 });
 
 test('wounds convert from hull-local seats to the world the scar lines draw in', () => {
@@ -92,13 +117,27 @@ test('a dead or unpositioned hull hosts no wound point', () => {
 
 test('a fresh named-weapon wound vents the weapon tint; it greys inside the vent window', () => {
   const plasma = [1.0, 0.42, 0.08];
+  // FX-39 contract change. Old rule: the scar's recorded weapon color alone vented tint
+  // inside the window. New rule: vent tint requires the wound seated on a currently
+  // failed port — an unseated named wound greys even when fresh.
+  const unseated = resolveWoundBeat(scar('h1', NOW - 0.3, 0.6, plasma), NOW, {});
+  assert.equal(unseated.vent01, 0, 'FX-39 new rule: unseated named wound vents no tint (old rule: slot weapon color vented alone)');
+  assert.equal(unseated.subsystemId, null, 'unseated wound names no port');
+  assert.ok(unseated.r < 0.5, 'unseated wound stays grey');
   const slot = scar('h1', NOW - 0.3, 0.6, plasma);
+  slot.lx = -8; slot.lz = 0;
+  assert.equal(seatWound(slot).subsystemId, 'subsystem_drive', 'the wound seats on the destroyed drive port');
   const beat = resolveWoundBeat(slot, NOW, {});
+  assert.equal(beat.subsystemId, 'subsystem_drive');
   assert.ok(beat.vent01 > 0 && beat.vent01 <= 1, 'inside the vent window');
   assert.ok(beat.r > 0.5, 'plasma red carries into the vapor');
   assert.ok(beat.b < 0.45, 'cool blue channels stay low');
   // Past the window the vent is over — the grey smoke keeps saying "hurt here".
-  const cooled = resolveWoundBeat(scar('h1', NOW - WOUND_VENT_S - 0.01, 0.6, plasma), NOW, {});
+  const cooledSlot = scar('h1', NOW - WOUND_VENT_S - 0.01, 0.6, plasma);
+  cooledSlot.lx = -8; cooledSlot.lz = 0;
+  seatWound(cooledSlot);
+  const cooled = resolveWoundBeat(cooledSlot, NOW, {});
+  assert.equal(cooled.subsystemId, 'subsystem_drive', 'still seated; the grey is the vent window closing, not seating loss');
   assert.equal(cooled.vent01, 0);
   assert.ok(cooled.r < 0.5);
 });
@@ -112,10 +151,17 @@ test('collisions and unnamed legacy scars never vent a color they do not have', 
 
 test('a reused beat scratch never carries a stale vent or tint', () => {
   const out = {};
-  resolveWoundBeat(scar('h1', NOW - 0.2, 0.6, [1, 0.4, 0.1]), NOW, out);
-  assert.ok(out.vent01 > 0);
+  // FX-39: the venting first beat must be seated on a failed port (see seatWound) —
+  // old rule: an unseated named scar vented on its recorded color alone.
+  const slot = scar('h1', NOW - 0.2, 0.6, [1, 0.4, 0.1]);
+  slot.lx = -8; slot.lz = 0;
+  seatWound(slot);
+  resolveWoundBeat(slot, NOW, out);
+  assert.ok(out.vent01 > 0, 'seated fresh named wound vents');
+  assert.ok(out.r > 0.5, 'seated fresh named wound carries its tint');
   resolveWoundBeat(scar('h1', NOW - 30, 0.2, null), NOW, out);
   assert.equal(out.vent01, 0);
+  assert.equal(out.r, 0.24, 'the stale tint is cleared back to grey, never carried over');
 });
 
 test('absent books and hulls without wounds plan nothing', () => {

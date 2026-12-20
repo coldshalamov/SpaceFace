@@ -2,8 +2,9 @@
 //
 // The drive already names the maneuver and the faction; the missing word was how close the
 // ship is to death. The hull truth the sim owns (e.hull / e.hullMax) now reaches the plume:
-// below the fail band the bell cools toward ember, below critical it sputters on its own
-// deterministic phase — a crowd never sputters in unison, and no ambient randomness exists.
+// below the fail band the bell cools toward ember. FX-39: hull loss alone only cools —
+// sputter interrupts the plume solely on combat-confirmed drive loss, on its own
+// deterministic phase, so a crowd never sputters in unison and no ambient randomness exists.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -32,7 +33,7 @@ test('an intact or unknown hull reads intact — the drive keeps its maneuver he
   assert.equal(resolveDyingDrive(1.4), DRIVE_DYING_INTACT, 'out-of-range hull clamps intact');
 });
 
-test('a failing hull gutters progressively; a critical hull sputters hard', () => {
+test('a failing hull gutters progressively; hull loss alone never sputters, a confirmed drive loss does', () => {
   const failing = resolveDyingDrive(0.3, 0, 0);
   assert.ok(Math.abs(failing.fail - 0.25) < 1e-9, "fail grows linearly down the band");
   assert.ok(failing.cool > 0 && failing.cool < 0.3, 'failing: a cool, not a blackout');
@@ -40,16 +41,30 @@ test('a failing hull gutters progressively; a critical hull sputters hard', () =
   const critical = resolveDyingDrive(0.05, 0, 0);
   assert.equal(critical.fail, (DRIVE_HULL_FAIL_FRAC - 0.05) / DRIVE_HULL_FAIL_FRAC);
   assert.ok(critical.cool > failing.cool, 'critical cools harder');
-  assert.ok(critical.sputter > failing.sputter, 'critical sputters harder');
+  // FX-39 contract change. Old rule: critical hull sputtered harder than failing hull.
+  // New rule: hull-only sputter is 0 at every depth — a generic hit cannot name a failed
+  // engine; only combat-confirmed drive loss interrupts the plume.
+  assert.equal(failing.sputter, 0, 'FX-39 new rule: failing hull alone does not sputter');
+  assert.equal(critical.sputter, 0, 'FX-39 new rule: critical hull alone still does not sputter (old rule: critical sputters harder)');
+  const failedDrive = resolveDyingDrive(0.05, 0.1, 0, null, { destroyed: true });
+  assert.equal(failedDrive.fail, 1, 'confirmed drive loss reads full fail at the same hull fraction');
+  assert.ok(failedDrive.sputter > 0, 'the same hull fraction with a destroyed drive sputters on its phase');
   assert.ok(critical.turbulenceAdd > failing.turbulenceAdd, 'a dying bell spits harder');
 });
 
 test('the sputter is deterministic per ship and de-phased across a crowd', () => {
-  const a = resolveDyingDrive(0.08, 0.31, 0.25);
-  const b = resolveDyingDrive(0.08, 0.31, 0.25);
+  // FX-39 contract change: the de-phased sputter beats ride the confirmed-drive-loss
+  // path now. Old rule: hull fraction alone sputtered per ship phase. New rule: the
+  // same phases hull-only stay silent, and fail deterministically only with drive loss.
+  const drive = { destroyed: true };
+  const a = resolveDyingDrive(0.08, 0.1, 0, null, drive);
+  const b = resolveDyingDrive(0.08, 0.1, 0, null, drive);
   assert.deepEqual(a, b, 'the same ship phase answers the same way');
-  const c = resolveDyingDrive(0.08, 0.31, 0.75);
+  const c = resolveDyingDrive(0.08, 0.1, 0.25, null, drive);
+  assert.ok(a.sputter > 0 && c.sputter > 0, 'both confirmed-loss phases beat');
   assert.notEqual(a.sputter, c.sputter, 'another ship on another phase misses its own beats');
+  assert.equal(resolveDyingDrive(0.08, 0.1, 0).sputter, 0, 'FX-39 new rule: hull-only phase 0 stays silent');
+  assert.equal(resolveDyingDrive(0.08, 0.1, 0.25).sputter, 0, 'FX-39 new rule: hull-only phase 0.25 stays silent (old rule: phases de-phased the sputter)');
 });
 
 test('the slot application leans ember — red outlives blue — and never goes black', () => {

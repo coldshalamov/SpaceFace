@@ -421,3 +421,75 @@ test('a hull that cannot bake on first sight retries until it can', t => {
   assert.ok(rim, 'contour bakes on retry without reset');
   assert.equal(rim.visible, true);
 });
+
+
+import { damageSubsystem, repairSubsystem, applyPendingSubsystemTransitions } from '../src/combat/subsystems.js';
+import { SUBSYSTEM_DEFS } from '../src/data/combatDefs.js';
+
+import { DamagedPortVfxPlanner } from '../src/render/vfx/damagedPortVfx.js';
+import { createScarBook, noteHullScar } from '../src/render/vfx/effectsCause.js';
+import { resolveWoundBeat, woundWorldPoint } from '../src/render/vfx/woundSmoke.js';
+
+function portFixture(ids = ['subsystem_drive']) {
+  const hull = { id: 17, occupantGeneration: 4, alive: true, hull: 8, hullMax: 100,
+    radius: 10, pos: { x: 2, z: 1 }, vel: { x: 3, z: 9 } };
+  const subsystems = new Map(SUBSYSTEM_DEFS.map(d => [d.id, d]));
+  const runtime = { subsystems: {} };
+  for (const id of ids) {
+    const health = subsystems.get(id).health;
+    runtime.subsystems[id] = { health, maxHealth: health };
+  }
+  const state = { tick: 60, entities: new Map([[17, hull]]), combat: { entities: { 17: runtime } } };
+  const ctx = { state, catalog: { subsystems } };
+  function change(id, repair = false) {
+    if (repair) repairSubsystem(ctx, hull, runtime, id, 200);
+    else damageSubsystem(ctx, hull, runtime, id, 200, { kinetic: 1 });
+    state.tick++;
+    applyPendingSubsystemTransitions(ctx, hull, runtime);
+  }
+  return { hull, runtime, state, change };
+}
+
+test('FX-39 restore resumes steady damage without replay, removal and slot reuse forget the old life', () => {
+  const { hull, state, change, runtime } = portFixture();
+  change('subsystem_drive');
+  hull.hull = hull.hullMax;
+  const saved = JSON.stringify(runtime.subsystems);
+  runtime.subsystems = JSON.parse(saved);
+  const planner = new DamagedPortVfxPlanner();
+  const scars = createScarBook(1);
+  const slot = noteHullScar(scars, { hullId: 17, hullGeneration: 4, lx: -5.8, weapon: [1, 0, 0] });
+  const first = planner.collect(state);
+  assert.equal(first[0].phase, 'flame');
+  assert.equal(planner._records.size, 1);
+  assert.equal(woundWorldPoint(slot, hull, {}).subsystemId, 'subsystem_drive');
+  state.tick += 300;
+  assert.equal(planner.collect(state)[0].phase, 'flame');
+  change('subsystem_drive', true);
+  assert.deepEqual(planner.collect(state), []);
+  change('subsystem_drive');
+  planner.collect(state);
+  state.entities.delete(17);
+  assert.deepEqual(planner.collect(state), []);
+  assert.equal(planner._records.size, 0);
+  hull.occupantGeneration++;
+  state.entities.set(17, hull);
+  assert.equal(woundWorldPoint(slot, hull, {}), null);
+  const reused = noteHullScar(scars, { hullId: 17, hullGeneration: 5, lx: 7, now: 9 });
+  assert.equal(reused, slot);
+  assert.equal(reused.wr, null);
+  planner.reset();
+  assert.equal(planner.collect(state)[0].phase, 'flame');
+  assert.equal(woundWorldPoint(reused, hull, {}).subsystemId, null);
+  assert.equal(resolveWoundBeat(reused, 9.2).vent01, 0);
+  for (const patch of [{ alive: false }, { docked: true }, { hidden: true }, { visible: false }, { hull: 0 }]) {
+    Object.assign(hull, patch);
+    assert.deepEqual(planner.collect(state), []);
+    assert.equal(planner._records.size, 0);
+    Object.assign(hull, { alive: true, docked: false, hidden: false, visible: true, hull: hull.hullMax });
+    planner.collect(state);
+  }
+  delete state.combat.entities;
+  assert.deepEqual(planner.collect(state), []);
+  assert.equal(planner._records.size, 0);
+});

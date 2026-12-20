@@ -7,6 +7,7 @@ import * as THREE from 'three';
 
 import { createBus } from '../src/core/eventBus.js';
 import { vfx } from '../src/render/vfx.js';
+import { FLIPBOOK_SHEETS } from '../src/render/combat/flipbookSprites.js';
 import { createPresentedSockets } from '../src/render/vfx/presentedSockets.js';
 import { createShipMicroMotionTracker } from '../src/render/shipMicroMotion.js';
 import { projectHullSocket } from '../src/render/instanceLayer/poseOffsets.js';
@@ -79,7 +80,6 @@ function makeHarness() {
   };
   const bus = createBus();
   const system = Object.create(vfx);
-  const textures = [texture(), texture(), texture(), texture(), texture()];
   system.init({
     state, bus,
     helpers: {
@@ -89,10 +89,7 @@ function makeHarness() {
         : null),
     },
     vfxTextures: {
-      flipbookTextures: {
-        fire: textures[0], smoke: textures[1], ring: textures[2],
-        spark: textures[3], wisp: textures[4],
-      },
+      flipbookTextures: Object.fromEntries(Object.keys(FLIPBOOK_SHEETS).map(name => [name, texture()])),
       owns: () => true,
     },
   });
@@ -285,4 +282,57 @@ test('plume, trails and seeker tell read the frame tables, not their own ship/pr
   } finally {
     o.system.destroy?.();
   }
+});
+
+
+import { damageSubsystem, applyPendingSubsystemTransitions } from '../src/combat/subsystems.js';
+import { SUBSYSTEM_DEFS } from '../src/data/combatDefs.js';
+
+import { woundWorldPoint } from '../src/render/vfx/woundSmoke.js';
+import { modelTruthHitVolume } from '../src/data/modelTruth.js';
+
+test('FX-39 presented damage follows the banked, stretching seat under thrust', t => {
+  const o = makeHarness();
+  t.after(() => o.system.destroy());
+  const { state, player, system } = o;
+  const tracker = createShipMicroMotionTracker();
+  const root = new THREE.Group(), hull = new THREE.Group();
+  root.add(hull);
+  root.userData.hull = hull;
+  Object.assign(player, { hull: 20, bank: 0.31, pitch: -0.2, mass: 24 });
+  player.vel.x = 42;
+  const id = 'subsystem_drive';
+  const subsystems = new Map(SUBSYSTEM_DEFS.map(d => [d.id, d]));
+  const ctx = { state, catalog: { subsystems } };
+  const runtime = { subsystems: { [id]: { health: 45, maxHealth: 45 } } };
+  state.combat.entities = { 1: runtime };
+  advance(o, 10);
+  damageSubsystem(ctx, player, runtime, id, 200, { kinetic: 1 });
+  state.tick++;
+  applyPendingSubsystemTransitions(ctx, player, runtime);
+  const [x, z] = (modelTruthHitVolume(player, id) ?? subsystems.get(id).volume).center;
+  const slot = { hullId: 1, lx: x * player.radius, lz: z * player.radius };
+  let count = 0;
+  for (let k = 0; k < 48; k++) {
+    player.rot += 0.07;
+    hull.rotation.set(player.bank, 0, player.pitch);
+    tracker.updateCraftMicroMotion(player, root, state.simTime, DT, {});
+    if (k === 1) tracker.onSpawned(player);
+    player.localPose = tracker.peekRecord(1).localPose;
+    advance(o);
+    const row = system._presentedSockets.rowFor(1);
+    for (const port of row.damage) {
+      count++;
+      const expected = projectHullSocket({}, slot.lx, slot.lz, player.rot, player, player.localPose);
+      const point = woundWorldPoint(slot, player, {});
+      assert.equal(point.subsystemId, id);
+      for (const p of [point, port.contactPoint]) {
+        assert.ok(Math.hypot(p.x - expected.x, p.y - expected.y, p.z - expected.z) < 1e-6);
+        assert.equal(p.vel.x, 42);
+        assert.notEqual(p.vel, player.vel);
+      }
+      assert.equal(port.vel.x, 42);
+    }
+  }
+  assert.ok(count >= 2);
 });

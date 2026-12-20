@@ -106,3 +106,147 @@ test('shared contact slivers have tapered folded depth and preserve the pooled b
   assert.equal(cloud.material.forceSinglePass, true);
   pool.dispose();
 });
+
+
+import { damageSubsystem, repairSubsystem, applyPendingSubsystemTransitions } from '../src/combat/subsystems.js';
+import { SUBSYSTEM_DEFS } from '../src/data/combatDefs.js';
+
+import { DamagedPortVfxPlanner } from '../src/render/vfx/damagedPortVfx.js';
+import { createScarBook, noteHullScar } from '../src/render/vfx/effectsCause.js';
+import { resolveWoundBeat, woundWorldPoint } from '../src/render/vfx/woundSmoke.js';
+
+function portFixture(ids = ['subsystem_drive']) {
+  const hull = { id: 17, occupantGeneration: 4, alive: true, hull: 8, hullMax: 100,
+    radius: 10, pos: { x: 2, z: 1 }, vel: { x: 3, z: 9 } };
+  const subsystems = new Map(SUBSYSTEM_DEFS.map(d => [d.id, d]));
+  const runtime = { subsystems: {} };
+  for (const id of ids) {
+    const health = subsystems.get(id).health;
+    runtime.subsystems[id] = { health, maxHealth: health };
+  }
+  const state = { tick: 60, entities: new Map([[17, hull]]), combat: { entities: { 17: runtime } } };
+  const ctx = { state, catalog: { subsystems } };
+  function change(id, repair = false) {
+    if (repair) repairSubsystem(ctx, hull, runtime, id, 200);
+    else damageSubsystem(ctx, hull, runtime, id, 200, { kinetic: 1 });
+    state.tick++;
+    applyPendingSubsystemTransitions(ctx, hull, runtime);
+  }
+  return { hull, runtime, state, change };
+}
+
+import { resolveDyingDrive } from '../src/render/thruster/systems/dyingDrive.js';
+
+test('FX-39 full hull with an intact fit has only a surface scar', () => {
+  const { hull, state, runtime } = portFixture(['subsystem_drive', 'subsystem_weapon']);
+  hull.hull = hull.hullMax;
+  const planner = new DamagedPortVfxPlanner();
+  const scar = noteHullScar(createScarBook(), { hullId: 17, hullGeneration: 4, lx: -5.8, lz: 0,
+    severity: 1, now: 1, weapon: [1, 0, 0] });
+  for (const tick of [60, 78, 96]) {
+    state.tick = tick;
+    assert.deepEqual(planner.collect(state), []);
+    assert.equal(planner._records.size, 0);
+  }
+  assert.equal(woundWorldPoint(scar, hull, {}, runtime).subsystemId, null);
+  assert.equal(resolveWoundBeat(scar, 1.2).vent01, 0);
+});
+
+test('FX-39 a drive destroyed at full hull vents, faults and burns at its seated wound', () => {
+  const { hull, state, runtime, change } = portFixture();
+  hull.hull = hull.hullMax;
+  const planner = new DamagedPortVfxPlanner();
+  planner.collect(state);
+  change('subsystem_drive');
+  assert.equal(hull.hull, hull.hullMax);
+  const drive = runtime.subsystems.subsystem_drive;
+  assert.ok(drive.destroyed);
+  assert.ok(resolveDyingDrive(1, 0.1, 0, null, drive).sputter > 0);
+  assert.deepEqual(planner.collect(state), []);
+  const scar = noteHullScar(createScarBook(), { hullId: 17, hullGeneration: 4, lx: -5.8, lz: 0,
+    severity: 1, now: 1, weapon: [1, 0, 0] });
+  const point = woundWorldPoint(scar, hull, {});
+  assert.equal(point.subsystemId, 'subsystem_drive');
+  assert.ok(resolveWoundBeat(scar, 1.2).vent01 > 0);
+  assert.equal(resolveWoundBeat(scar, 5).heat, 0);
+  for (const [age, phase, fault, flame] of [
+    [9, 'release', false, false], [18, 'sustain', true, false], [36, 'flame', true, true],
+  ]) {
+    state.tick = 61 + age;
+    const [row] = planner.collect(state);
+    assert.equal(row.subsystemId, point.subsystemId);
+    assert.deepEqual([row.phase, row.fault, row.flame], [phase, fault, flame]);
+    assert.ok(Math.hypot(row.contactPoint.x - point.x, row.contactPoint.z - point.z) < 1e-6);
+  }
+});
+
+test('FX-39 a surface scar stays quiet until a broken seat vents, faults, burns and clears once', () => {
+  const { hull, state, change } = portFixture(['subsystem_drive', 'subsystem_weapon']);
+  const planner = new DamagedPortVfxPlanner();
+  const scar = noteHullScar(createScarBook(), { hullId: 17, hullGeneration: 4, lx: -5.8, lz: 0,
+    severity: 1, now: 1, weapon: [1, 0, 0] });
+  assert.deepEqual(planner.collect(state), []);
+  assert.equal(woundWorldPoint(scar, hull, {}).subsystemId, null);
+  assert.ok(resolveWoundBeat(scar, 1).heat > 0);
+  assert.equal(resolveWoundBeat(scar, 1.2).vent01, 0);
+  change('subsystem_drive');
+  assert.deepEqual(planner.collect(state), []);
+  function at(age) {
+    state.tick = 61 + age;
+    const rows = planner.collect(state);
+    assert.deepEqual(rows.map(r => r.subsystemId), ['subsystem_drive']);
+    return rows[0];
+  }
+  const vent = at(9);
+  assert.equal(vent.phase, 'release');
+  assert.equal(vent.fault, false);
+  assert.equal(vent.flame, false);
+  assert.ok(resolveWoundBeat(scar, 1.2).vent01 > 0);
+  const fault = at(18);
+  assert.ok(fault.fault && !fault.flame);
+  const pulses = [fault, at(27), at(36), at(45)];
+  assert.ok(new Set(pulses.map(r => r.dying.sputter)).size > 1);
+  assert.ok(pulses[2].flame);
+  state.settings = { video: { particleQuality: 'low' } };
+  const steady = at(54);
+  assert.ok(steady.dying.dim > 0 && steady.dying.dim < 1);
+  assert.deepEqual(at(63).dying, steady.dying);
+  change('subsystem_drive', true);
+  assert.deepEqual(planner.collect(state).map(r => r.phase), ['sweep']);
+  assert.equal(resolveWoundBeat(scar, 2.1).vent01, 0);
+  change('subsystem_drive', true);
+  assert.deepEqual(planner.collect(state), []);
+  assert.equal(planner._records.size, 0);
+  change('subsystem_weapon');
+  planner.collect(state);
+  state.tick += 45;
+  assert.deepEqual(planner.collect(state), [], 'forwardmost seat remains clear');
+});
+
+test('FX-39 power loss cools the dependent drive without a fuel rupture', () => {
+  const { state, change } = portFixture(['subsystem_drive', 'subsystem_power']);
+  const planner = new DamagedPortVfxPlanner();
+  planner.collect(state);
+  change('subsystem_power');
+  planner.collect(state);
+  state.tick += 40;
+  const [drive, power] = planner.collect(state);
+  assert.equal(drive.mode, 'dependencyCooling');
+  assert.ok(drive.fault && !drive.flame && drive.severity < power.severity);
+  assert.ok(power.flame);
+});
+
+test('FX-39 a ruptured spool releases coolant at the fitted socket without ignition', () => {
+  const { hull, state, change, runtime } = portFixture(['subsystem_tether_spool']);
+  runtime.sockets = { socket_tether_spool: { localPos: [-0.3, 0.6] } };
+  change('subsystem_tether_spool');
+  const planner = new DamagedPortVfxPlanner();
+  const [row] = planner.collect(state);
+  assert.equal(row.portSource, 'combatSocket');
+  assert.equal(row.contactPoint.x, hull.pos.x - 3);
+  assert.equal(row.contactPoint.z, hull.pos.z + 6);
+  assert.equal(row.mode, 'coolant');
+  assert.ok(!row.fault && !row.flame);
+  const outside = { hullId: hull.id, hullGeneration: 4, lx: -3, lz: 8 };
+  assert.equal(woundWorldPoint(outside, hull, {}).subsystemId, null);
+});
