@@ -24,17 +24,18 @@ export const STENCIL_CELL = Object.freeze({ bay: 10, arrow: 11, smiley: SMILEY_C
  */
 const SOLID_PATCH = Object.freeze({ u0: 394 / 1024, u1: 410 / 1024, v0: 1 - 118 / 1024, v1: 1 - 102 / 1024 });
 const HAZARD_BLACK = 0x1c1812;
-const HAZARD_YELLOW = 0xd9a11f;
+const HAZARD_YELLOW = 0x7b5d2b;
 /** Just above the highest paint layer (slats top out at floor + 0.9). */
 export const STENCIL_Y = FOUNDRY_FLOOR_TOP_Y + 1.05;
 
 // Worn paint: bone-white stencil, safety yellow, and a magenta spray for the tags (the hall's own
 // sodium light stays warm; the pink is the slight punk drift).
 // The deck's own response (a worn, dim floor) would sink paint to mud; the tint is lifted past 1 so a stencil
-// reads as paint on steel in the same light the grey lane dashes get.
+// reads as paint on steel in the same light the grey lane dashes get. The tints themselves stay worn: with the
+// gain they land about three times the plate, legible lettering that a lit hull still outshines.
 const STENCIL_GAIN = 2.2;
-const BONE = 0xcfc6ac;
-const YELLOW = 0xc98a2c;
+const BONE = 0x706b60;
+const YELLOW = 0x765a2c;
 /** Two tags on the deck beside pillars; the third mark of the hall is the one big wall tag (WALL_TAG_*). */
 export const MAX_SMILEY_TAGS = 2;
 /**
@@ -45,7 +46,7 @@ export const MAX_SMILEY_TAGS = 2;
 export const WALL_TAG_SIZE = 72;
 export const WALL_TAG_HEIGHT_FRAC = 0.45;
 const WALL_TAG_STANDOFF = 1.5;
-const SPRAY = [0xd22f78, 0xcfc6ac, 0x2fb7c9];
+const SPRAY = [0xd22f78, BONE, 0x2fb7c9];
 
 export function stencilCellUv(cell) {
   if (cell === STENCIL_CELL.solid) return SOLID_PATCH;

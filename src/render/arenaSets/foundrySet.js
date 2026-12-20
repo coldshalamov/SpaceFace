@@ -80,7 +80,7 @@ export const FOUNDRY_WORK_POOLS = Object.freeze((() => {
 // hall light so a furnace or passing blast still lands on the steel.
 export const FOUNDRY_DECK_ALBEDO_LINEAR = 0.11;
 /** Extra irradiance on standing structure, over the hemisphere fill and its third of the pools. */
-export const FOUNDRY_STRUCTURE_FILL = 1.2;
+export const FOUNDRY_STRUCTURE_FILL = 0.9;
 export const FOUNDRY_GRATING_ALBEDO_LINEAR = 0.06;
 /** The deck plate map: ONE scuffed plate per tile, gasket on all four edges (the plate UVs run 0..1). */
 export const FOUNDRY_DECK_TEXTURE = 'assets/background/foundry-deck-x3.webp';
@@ -316,35 +316,38 @@ function buildPressRackGeometry() {
 // on, and rests it where it stopped between rounds). Steel teeth with an amber
 // tooth every third step (the CLACK), a dark rim, three spokes and an amber hub; under it a pit of
 // molten light that flares white on the bite.
+// Worn amber for the wheel and the crane: the hue marks the moving works, the value stays with the steel.
+const WORKS_AMBER = 0x8a6538;
 const ESCAPEMENT_ROWS = (() => {
   const R = FOUNDRY_ESCAPEMENT.radius;
   const rows = [];
   for (let i = 0; i < FOUNDRY_ESCAPEMENT.teeth; i++) {
     const a = i * Math.PI * 2 / FOUNDRY_ESCAPEMENT.teeth;
-    rows.push([Math.sin(a) * 0.88 * R, 5, Math.cos(a) * 0.88 * R, 0.2 * R, 10, 0.26 * R, i % 3 ? 0x8a929e : 0xd98e36, a]);
+    rows.push([Math.sin(a) * 0.88 * R, 5, Math.cos(a) * 0.88 * R, 0.2 * R, 10, 0.26 * R, i % 3 ? 0x6a717b : WORKS_AMBER, a]);
   }
   for (let i = 0; i < 24; i++) {
     const a = (i + 0.5) * Math.PI / 12;
     rows.push([Math.sin(a) * 0.7 * R, 4, Math.cos(a) * 0.7 * R, 0.2 * R, 8, 0.12 * R, 0x39404b, a + Math.PI / 2]);
   }
   for (let i = 0; i < 3; i++) rows.push([0, 3, 0, 0.1 * R, 6, 1.36 * R, 0x586376, i * Math.PI / 3]);
-  rows.push([0, 6, 0, 0.3 * R, 12, 0.3 * R, 0xd98e36, Math.PI / 4]);
+  rows.push([0, 6, 0, 0.3 * R, 12, 0.3 * R, WORKS_AMBER, Math.PI / 4]);
   return rows;
 })();
+// Banked embers between bites: the warning and the white CLACK keep their full heat.
+const ESCAPEMENT_PIT_HEX = Object.freeze({ calm: 0x6e2a14, warning: 0xff5a1e, surge: GRATE_GLOW_HEX.surge });
 const ESCAPEMENT_PIT_ROWS = Array.from({ length: 6 }, (_, i) => {
   const a = (i + 0.5) * Math.PI / 3;
   const R = FOUNDRY_ESCAPEMENT.radius;
-  return [Math.sin(a) * 0.38 * R, 0.6, Math.cos(a) * 0.38 * R, 0.34 * R, 1.2, 0.5 * R, 0xb8401a, a];
+  return [Math.sin(a) * 0.38 * R, 0.6, Math.cos(a) * 0.38 * R, 0.34 * R, 1.2, 0.5 * R, ESCAPEMENT_PIT_HEX.calm, a];
 });
 // The wheel's bite clock, hall-local: the same toy the room installs, so the pit flares on the CLACK.
 const ESCAPEMENT_CLOCK = foundryEscapementToy({ x: 0, z: 0 });
-const ESCAPEMENT_PIT_HEX = Object.freeze({ calm: 0xb8401a, warning: 0xff5a1e, surge: GRATE_GLOW_HEX.surge });
 // fh2-x-foundry-works: the bridge crane, in crane-local rows whose origin is the drop (mid-rail).
 // The runway: two rails the length of the run and an amber stop tie at the near end.
 const CRANE_RUN = FOUNDRY_CRANE.railLength;
 const CRANE_RAIL_ROWS = [
   [-46, 181, 0, 10, 12, CRANE_RUN, 0x586376], [46, 181, 0, 10, 12, CRANE_RUN, 0x586376],
-  [0, 181, -CRANE_RUN / 2 - 5, 106, 14, 10, 0xd98e36],
+  [0, 181, -CRANE_RUN / 2 - 5, 106, 14, 10, WORKS_AMBER],
 ];
 // The hoist house at the far end of the run (`stockZ`): a dark steel box hung off the runway over the
 // flight deck, open toward the drop under an amber lintel. The trolley parks under its roof and takes
@@ -354,7 +357,7 @@ const CRANE_HOUSE_ROWS = [
   [0, 199, CRANE_HOUSE_Z, 156, 8, 92, 0x39404b],
   [-75, 113, CRANE_HOUSE_Z, 6, 172, 92, 0x586376], [75, 113, CRANE_HOUSE_Z, 6, 172, 92, 0x586376],
   [0, 113, CRANE_HOUSE_Z + 46, 156, 172, 6, 0x4a515c],
-  [0, 197, CRANE_HOUSE_Z - 46, 160, 12, 6, 0xd98e36],
+  [0, 197, CRANE_HOUSE_Z - 46, 160, 12, 6, WORKS_AMBER],
 ];
 // The trolley: the amber bridge girder with its end trucks on the rails, the carriage and hoist drum,
 // the cable, the spreader and two amber jaws gripping the billet's sides (open after the drop). It
@@ -364,14 +367,14 @@ const CRANE_BILLET_Y = FOUNDRY_FLOOR_TOP_Y + CRANE_BILLET_HALF_Y + FOUNDRY_CRANE
 const CRANE_SPREADER_Y = CRANE_BILLET_Y + CRANE_BILLET_HALF_Y + 6;
 const CRANE_JAW_X = 0.78 * FOUNDRY_BILLET.radius + 3;
 const CRANE_TROLLEY_ROWS = [
-  [0, 178, 0, 106, 13, 34, 0xd98e36],
+  [0, 178, 0, 106, 13, 34, WORKS_AMBER],
   [-46, 191, 0, 16, 8, 40, 0x39404b], [46, 191, 0, 16, 8, 40, 0x39404b],
   [0, 165, 0, 36, 14, 30, 0x39404b],
   [0, 155, 0, 22, 8, 22, 0x586376],
   [0, (151 + CRANE_SPREADER_Y + 3) / 2, 0, 3, 151 - (CRANE_SPREADER_Y + 3), 3, 0x1d2128],
   [0, CRANE_SPREADER_Y, 0, 80, 6, 16, 0x586376],
-  [-CRANE_JAW_X, CRANE_SPREADER_Y - 24, 0, 5, 42, 22, 0xd98e36],
-  [CRANE_JAW_X, CRANE_SPREADER_Y - 24, 0, 5, 42, 22, 0xd98e36],
+  [-CRANE_JAW_X, CRANE_SPREADER_Y - 24, 0, 5, 42, 22, WORKS_AMBER],
+  [CRANE_JAW_X, CRANE_SPREADER_Y - 24, 0, 5, 42, 22, WORKS_AMBER],
 ];
 const CRANE_JAW_ROWS = [7, 8];
 // How far each jaw swings out when the latch trips.
@@ -1353,7 +1356,7 @@ function* createFoundrySetSteps(scene, {
   backdrop.set(foundryBackdropForRound(runRound));
   const fixtures = {
     hot: own(new THREE.MeshBasicMaterial({ color: foundryCoreColor() })),
-    lamp: own(new THREE.MeshBasicMaterial({ color: new THREE.Color(FOUNDRY_LIGHT.lampCore).multiplyScalar(0.72) })),
+    lamp: own(new THREE.MeshBasicMaterial({ color: new THREE.Color(FOUNDRY_LIGHT.lampCore).multiplyScalar(0.55) })),
   };
   // Repeated housing lenses stay below bloom. Door and crane warnings keep
   // their bright cores and the same boss tint, with no extra lamp draws.
@@ -2154,7 +2157,7 @@ function* createFoundrySetSteps(scene, {
           setBankBlock(walls, i++, bank, panel * w * 0.36, FOUNDRY_DECK_Y + height * 0.55, d - 1, w * 0.29, height * 0.6, 2, 0x6a6862, wallRows);
         }
         for (const edge of [-1, 1]) {
-          setBankBlock(walls, i++, bank, edge * w * 0.88, -h - 8, d - 1, w * 0.13, 6, 2, 0xb18a41, wallRows);
+          setBankBlock(walls, i++, bank, edge * w * 0.88, -h - 8, d - 1, w * 0.13, 6, 2, 0x7b6238, wallRows);
           setBankBlock(bankLenses, j++, bank, edge * w * 0.73, -h - 3, d, 4, 1.6, 1.2);
         }
       }
@@ -2280,7 +2283,7 @@ function* createFoundrySetSteps(scene, {
           }
           fixture.surging = active;
         }
-        const hex = active ? GRATE_GLOW_HEX.surge : warning ? GRATE_GLOW_HEX.warning : hearth ? (hearthSwell > 0 ? 0xff9a58 : 0xe97043) : 0x6c231b;
+        const hex = active ? GRATE_GLOW_HEX.surge : warning ? GRATE_GLOW_HEX.warning : hearth ? (hearthSwell > 0 ? 0xe07a45 : 0xc4552e) : 0x6c231b;
         if (hex === fixture.last) continue;
         fixture.last = hex;
         color.setHex(hex);

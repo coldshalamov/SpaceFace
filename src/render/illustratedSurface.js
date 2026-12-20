@@ -19,9 +19,10 @@ import { PLOW_RIM_COLOR_UNIFORM, PLOW_RIM_GAIN, PLOW_RIM_POWER } from './forceLa
 // fresnel rim on the key side. The hull builder flags the hostile clone (userData.sfHostile =
 // true, plus sfHostileWeight 'light' | 'medium' | 'heavy' | 'boss'); every other material gets
 // zero strength and an untouched surface. Read live, so a flag set after first compile lands.
-export const HOSTILE_ALBEDO_FLOOR = 0.14;
+// The floor lifts a dark hull evenly, so it stays modest; the rim carries the heat and the facing.
+export const HOSTILE_ALBEDO_FLOOR = 0.20;
 export const HOSTILE_RIM_COLOR = 0xff6a2a;
-export const HOSTILE_RIM_STRENGTH = Object.freeze({ light: 0.35, medium: 0.30, heavy: 0.22, boss: 0.22 });
+export const HOSTILE_RIM_STRENGTH = Object.freeze({ light: 0.85, medium: 0.72, heavy: 0.54, boss: 0.54 });
 export function hostileRimParams(userData) {
   if (!userData || !userData.sfHostile) return { floor: 0, rim: 0 };
   return { floor: HOSTILE_ALBEDO_FLOOR, rim: HOSTILE_RIM_STRENGTH[userData.sfHostileWeight] ?? HOSTILE_RIM_STRENGTH.medium };
