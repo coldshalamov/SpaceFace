@@ -290,3 +290,24 @@ test('sparse field answers keep stable id order across static moves and reinsert
   publish(state, [pairA, sMulti, mover, s00, pairB]);
   assert.deepEqual(ids(q(state, 128, 128, 128)), [10, 11, 12, 13, 20, 21, 22, 23, 24]);
 });
+
+test('step grid with an infinite radius returns every published body', () => {
+  const ship = body(1, 0, 0);
+  const rock = body(2, 8, 0);
+  const farDynamic = body(3, 200_000, -200_000);
+  const farStatic = body(4, -200_000, 200_000);
+  const fixture = [ship, rock, farDynamic, farStatic];
+  const state = stateFor([ship, farDynamic], [rock, farStatic]);
+  buildStepSpatialQuery(state);
+
+  const oracle = (x, z, radius) => fixture
+    .filter((e) => Math.abs(e.pos.x - x) <= radius + e.radius && Math.abs(e.pos.z - z) <= radius + e.radius)
+    .map((e) => e.id)
+    .sort((a, b) => a - b);
+  for (const [x, z] of [[0, 0], [9999, -9999]]) {
+    assert.deepEqual(ids(q(state, x, z, Infinity)), oracle(x, z, Infinity),
+      'an infinite radius returns the whole published grid from any finite centre');
+  }
+  assert.deepEqual(ids(q(state, 0, 0, 10)), oracle(0, 0, 10),
+    'a narrow query after the infinite one answers only its own extent');
+});
