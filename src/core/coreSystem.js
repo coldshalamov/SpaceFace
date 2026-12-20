@@ -44,24 +44,22 @@ function shortLivedClockLanesEmpty(index) {
     && empty(index.snares);
 }
 
-// Only movers can run a clock. A deadline can be assigned after spawn,
-// including on the last quiet tick before the deadline itself. Any mover may
-// carry a direct data.despawnAt edit; finite ttl is admitted for the wreck and
-// asteroid types that use it, while untimed movers (and their ttl getters)
-// stay untouched on the quiet path.
-function hasMoverDeadline(movers) {
-  for (let i = 0; i < movers.length; i++) {
-    const e = movers[i];
-    if (!e || !e.alive) continue;
-    if (e.data?.despawnAt != null) return true;
-    switch (e.type) {
-      case 'wreck':
-      case 'asteroid':
-        if (e.ttl !== Infinity) return true;
-        break;
-    }
+// Only movers can run a clock, and only on their own admission: a deadline
+// can be assigned after spawn, including on the last quiet tick before the
+// deadline itself. Any mover may carry a direct data.despawnAt edit; finite
+// ttl is admitted for the wreck and asteroid types that use it. Untimed
+// movers (and their ttl getters) stay untouched — ttl is read only here for
+// an admitted wreck or asteroid, or inside advanceLifetime when a clock is
+// already running for this mover.
+function moverClockAdmitted(e) {
+  if (e.data?.despawnAt != null) return true;
+  switch (e.type) {
+    case 'wreck':
+    case 'asteroid':
+      return e.ttl !== Infinity;
+    default:
+      return false;
   }
-  return false;
 }
 
 // Resolve positions at the consumer boundary: an immediate removal may have
@@ -1100,12 +1098,19 @@ export const core = {
     // A list someone else pushed into stays unsynced here; the next preStep rebuilds it.
     if (!index.ready) reconcileEntityIndexSource(index, list, state);
     const clocks = index.movables;
-    const runClocks = !shortLivedClockLanesEmpty(index) || hasMoverDeadline(clocks);
-    const store = runClocks ? projectileStoreFor(state) : null;
-    if (runClocks && store.boundCount > 0) {
-      // Bound shots own one lifetime boundary here, directly from their live slots.
-      // Expiry hands the same entity to the ordinary removal path below, which frees
-      // its slot in corpse order; this pass never frees rows itself.
+    // One walk of the mover lane carries both clocks and pose marks. A
+    // short-lived lane runs every mover clock as before; otherwise a mover
+    // clocks only on its own admission (moverClockAdmitted), so a stationary
+    // craft still wakes on its deadline while untimed ttl stays unread.
+    const clocksRunning = !shortLivedClockLanesEmpty(index);
+    const store = projectileStoreFor(state);
+    if (store.boundCount > 0) {
+      // Bound shots own one lifetime boundary here, directly from their live slots,
+      // ahead of the mover lane. Expiry hands the same entity to the ordinary
+      // removal path below, which frees its slot in corpse order; this pass
+      // never frees rows itself. A bound shot sits in the projectiles lane, so
+      // its presence already runs the short-lived clocks; boundCount keeps the
+      // same clock for a store-only row that lane cannot see.
       store.visitOrdered((e, slot) => {
         if (slot < 0) return;
         advanceLifetime(state, e, store, slot, dt);
@@ -1115,7 +1120,9 @@ export const core = {
     for (let i = 0; i < clocks.length; i++) {
       const e = clocks[i];
       if (!e || e.id === state.playerId) continue;
-      if (runClocks) advanceLifetime(state, e, store, -1, dt);
+      if (e.alive && (clocksRunning || moverClockAdmitted(e))) {
+        advanceLifetime(state, e, store, -1, dt);
+      }
       markMovedPose(state, e, transforms);
     }
     const corpseIndices = this._lifetimeCorpseIndices || (this._lifetimeCorpseIndices = []);

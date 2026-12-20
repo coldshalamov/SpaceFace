@@ -16,6 +16,9 @@ import {
   resetActivityRuntimeForRestore,
 } from '../src/world/activityRuntime.js';
 import { getActivityFrame } from '../src/core/worldActivityManager.js';
+import { createSimulation, SIM_DT } from '../src/core/sim.js';
+import { createPresentationJournal } from '../src/core/presentationJournal.js';
+import { projectileStoreFor } from '../src/core/projectileFlight.js';
 
 function makeState(entities, extras = {}) {
   const list = entities.slice();
@@ -899,6 +902,252 @@ test('station glass membership uses its dock envelope', () => {
   const runtime = ensureActivityClassified(makeState([player, station]));
   assert.equal(station.activity.presentationTier, PRESENTATION_TIER.R0_GLASS);
   assert.ok(runtime.glassIds.has(2));
+});
+
+test('quiet sweep wakes stationary craft on their own deadlines and never reads untimed ttl', (t) => {
+  const sim = createSimulation({ seed: 23, systems: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  const core = sim.registry.get('core');
+  const player = sim.spawn({ type: 'ship', pos: { x: -100, z: 0 } });
+  state.playerId = player.id;
+  const resting = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 }, data: {} });
+  const sleeper = sim.spawn({ type: 'ship', pos: { x: 10, z: 0 }, data: {} });
+  sleeper.physicsSleeping = true;
+  sleeper.data.despawnAt = state.simTime;
+  const untimed = sim.spawn({ type: 'ship', pos: { x: 20, z: 0 } });
+  const wreck = sim.spawn({
+    type: 'wreck', pos: { x: 30, z: 0 }, ttl: SIM_DT,
+    physicsBody: { dynamic: true, mass: 10, radius: 8 },
+  });
+  assert.ok(state.entityIndex.movables.includes(wreck), 'the timed wreck rides the mover lane');
+  let ttlReads = 0;
+  const ttlLife = Object.getOwnPropertyDescriptor(untimed, 'ttl');
+  let ttlStored = ttlLife.value;
+  Object.defineProperty(untimed, 'ttl', {
+    enumerable: ttlLife.enumerable,
+    configurable: ttlLife.configurable,
+    get() { ttlReads++; return ttlStored; },
+    set(v) { ttlStored = v; },
+  });
+  const events = [];
+  sim.bus.on('entity:destroyed', ({ id }) => events.push(id));
+  ttlReads = 0;
+  core.lifetimeSweep(SIM_DT, state);
+  assert.equal(ttlReads, 0, 'quiet sweep leaves an untimed ship ttl getter untouched');
+  assert.equal(state.entities.has(sleeper.id), false, 'sleeping ship wakes on its due despawnAt');
+  assert.equal(state.entities.has(wreck.id), false, 'finite-ttl wreck expires on the quiet path');
+  assert.equal(state.entities.has(resting.id), true, 'a future deadline does not fire early');
+  resting.data.despawnAt = state.simTime + 2 * SIM_DT;
+  ttlReads = 0;
+  sim.step(SIM_DT);
+  assert.equal(state.entities.has(resting.id), true, 'resting craft is alive before its deadline');
+  sim.step(SIM_DT);
+  assert.equal(state.entities.has(resting.id), false, 'resting craft is removed on its deadline tick');
+  assert.deepEqual(
+    events.filter((id) => [sleeper.id, wreck.id, resting.id].includes(id)).length,
+    3,
+    'every due craft retires exactly once',
+  );
+  assert.equal(untimed.alive, true);
+  assert.equal(state.entities.get(player.id), player);
+  // Body removal frees the id; the next occupant starts clean, with no inherited deadline.
+  const fresh = sim.spawn({ type: 'ship', pos: { x: 40, z: 0 } });
+  if (fresh.id === resting.id) {
+    assert.notEqual(fresh.occupantGeneration, resting.occupantGeneration, 'a recycled id is a new life');
+  }
+  sim.step(SIM_DT);
+  sim.step(SIM_DT);
+  assert.equal(fresh.alive, true, 'the new occupant is not killed by its predecessor deadline');
+});
+
+test('cancelled deadlines never fire, and a deadline set on the last quiet tick does', (t) => {
+  const sim = createSimulation({ seed: 29, systems: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  const core = sim.registry.get('core');
+  const shipMover = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 }, data: {} });
+  shipMover.data.despawnAt = state.simTime;
+  delete shipMover.data.despawnAt;
+  const wreck = sim.spawn({
+    type: 'wreck', pos: { x: 10, z: 0 }, ttl: SIM_DT,
+    physicsBody: { dynamic: true, mass: 10, radius: 8 },
+  });
+  wreck.ttl = Infinity;
+  sim.step(SIM_DT);
+  sim.step(SIM_DT);
+  assert.equal(shipMover.alive, true, 'a deleted despawnAt is cancelled');
+  assert.equal(wreck.alive, true, 'a wreck restored to Infinity outlives its old ttl');
+  shipMover.data.despawnAt = state.simTime;
+  core.lifetimeSweep(SIM_DT, state);
+  assert.equal(shipMover.alive, false, 'a deadline assigned after spawn fires in that same sweep');
+  assert.equal(state.entities.has(shipMover.id), false);
+});
+
+test('quiet sweep walks the mover lane once and publishes first movement in its own step', (t) => {
+  const journal = createPresentationJournal(256);
+  const record = journal.recordTransformIfChanged;
+  const published = [];
+  const spy = { ...journal, recordTransformIfChanged(tick, entity) {
+    const sequence = record(tick, entity);
+    if (sequence) published.push(entity.id);
+    return sequence;
+  } };
+  let write = null;
+  const sim = createSimulation({
+    seed: 7, systems: [{ name: 'writer', update: () => { write?.(); write = null; } }],
+    presentationJournal: spy,
+  });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  const core = sim.registry.get('core');
+  const moved = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 } });
+  const still = sim.spawn({ type: 'ship', pos: { x: 100, z: 0 } });
+  const sleeping = sim.spawn({ type: 'ship', pos: { x: 200, z: 0 } });
+  sleeping.physicsSleeping = true;
+  for (let i = 0; i < 3; i++) sim.step(SIM_DT);
+  published.length = 0;
+  // Count mover-lane element reads across one real sweep (the step writer below
+  // moves a body between preStep and the sweep, exactly as flight does).
+  const raw = state.entityIndex.movables;
+  let laneReads = 0;
+  state.entityIndex.movables = new Proxy(raw, {
+    get(target, prop) {
+      if (prop === 'indexOf' || prop === 'splice' || prop === 'push') return (...a) => target[prop](...a);
+      if (typeof prop === 'string' && /^\d+$/.test(prop)) laneReads++;
+      return Reflect.get(target, prop);
+    },
+  });
+  core.lifetimeSweep(SIM_DT, state);
+  state.entityIndex.movables = raw;
+  assert.equal(laneReads, raw.length, 'one lane read per mover on the quiet sweep');
+  write = () => { moved.pos.x += 2; };
+  sim.step(SIM_DT);
+  assert.ok(published.includes(moved.id), 'first movement publishes in the step that made it');
+  assert.equal(published.includes(still.id), false, 'a stationary craft publishes no pose');
+  assert.equal(published.includes(sleeping.id), false, 'a sleeping stationary craft publishes no pose');
+});
+
+test('the player skips mover clocks while a due neighbour retires', (t) => {
+  const sim = createSimulation({ seed: 11, systems: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  const player = sim.spawn({ type: 'ship', ttl: 0, pos: { x: 0, z: 0 }, data: {} });
+  state.playerId = player.id;
+  player.data.despawnAt = 0;
+  const neighbour = sim.spawn({ type: 'ship', pos: { x: 10, z: 0 }, data: {} });
+  neighbour.data.despawnAt = 0;
+  sim.step(SIM_DT);
+  assert.equal(player.alive, true, 'the player hull is not a timed entity');
+  assert.equal(state.entities.get(player.id), player);
+  assert.equal(state.entities.has(neighbour.id), false, 'the due neighbour still expires');
+});
+
+test('bound shot clock expires in order and a reused slot starts a fresh life', (t) => {
+  const sim = createSimulation({ seed: 31, systems: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  const store = projectileStoreFor(state);
+  const hull = sim.spawn({ type: 'ship', pos: { x: -50, z: 0 } });
+  const timed = sim.spawn({ type: 'pickup', ttl: SIM_DT, pos: { x: 0, z: 0 } });
+  const bolt = sim.helpers.spawnGunBolt({ pos: {}, vel: {}, ttl: SIM_DT, radius: 1, data: { kind: 'bullet' } });
+  assert.equal(store.boundCount, 1);
+  const events = [];
+  sim.bus.on('entity:destroyed', ({ id }) => events.push(id));
+  sim.step(SIM_DT);
+  assert.deepEqual(events, [bolt.id, timed.id], 'same-tick expiry retires in descending list order');
+  assert.equal(store.boundCount, 0, 'the expired shot frees its store row');
+  assert.equal(state.entities.has(bolt.id), false);
+  const next = sim.helpers.spawnGunBolt({ pos: {}, vel: {}, ttl: 2 * SIM_DT, radius: 1, data: { kind: 'bullet' } });
+  assert.equal(store.boundCount, 1, 'the freed slot carries the next shot');
+  sim.step(SIM_DT);
+  assert.equal(state.entities.get(next.id), next, 'the reused slot does not inherit the old life');
+  sim.step(SIM_DT);
+  assert.equal(state.entities.has(next.id), false, 'the next shot expires on its own clock');
+  assert.equal(store.boundCount, 0);
+  assert.equal(state.entities.get(hull.id), hull);
+});
+
+test('quiet path: a finite-ttl ship does not tick on a due neighbour, while admitted wreck and asteroid expire (sim.step)', (t) => {
+  const sim = createSimulation({ seed: 41, systems: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  const player = sim.spawn({ type: 'ship', pos: { x: -100, z: 0 } });
+  state.playerId = player.id;
+  const borrower = sim.spawn({ type: 'ship', ttl: SIM_DT, pos: { x: 0, z: 0 }, data: {} });
+  const wreck = sim.spawn({
+    type: 'wreck', pos: { x: 10, z: 0 }, ttl: SIM_DT,
+    physicsBody: { dynamic: true, mass: 10, radius: 8 },
+  });
+  const asteroid = sim.spawn({
+    type: 'asteroid', pos: { x: 20, z: 0 }, ttl: SIM_DT,
+    physicsBody: { dynamic: true, mass: 10, radius: 8 },
+  });
+  const dueNeighbour = sim.spawn({ type: 'ship', pos: { x: 30, z: 0 }, data: {} });
+  dueNeighbour.data.despawnAt = state.simTime;
+  assert.equal(wreck.data?.despawnAt, undefined, 'wreck is admitted by finite ttl, not despawnAt');
+  assert.equal(asteroid.data?.despawnAt, undefined, 'asteroid is admitted by finite ttl, not despawnAt');
+  assert.equal(borrower.data?.despawnAt, undefined, 'borrower carries finite ttl only');
+  for (const e of [borrower, wreck, asteroid, dueNeighbour]) {
+    assert.ok(state.entityIndex.movables.includes(e), `${e.type} rides the mover lane`);
+  }
+  for (const lane of ['projectiles', 'fx', 'bombs', 'charges', 'pickups', 'payloads', 'mines', 'vectorMines', 'snares']) {
+    assert.equal(state.entityIndex[lane]?.length ?? 0, 0, `${lane} lane empty: quiet path`);
+  }
+  const events = [];
+  sim.bus.on('entity:destroyed', ({ id }) => events.push(id));
+  sim.step(SIM_DT);
+  assert.equal(state.entities.has(wreck.id), false, 'admitted finite-ttl wreck expires on the quiet step');
+  assert.equal(state.entities.has(asteroid.id), false, 'admitted finite-ttl asteroid expires on the quiet step');
+  assert.equal(state.entities.has(dueNeighbour.id), false, 'due despawnAt neighbour expires on the same quiet step');
+  assert.equal(borrower.alive, true, 'non-admitted finite-ttl ship does not borrow the neighbour clock');
+  assert.equal(state.entities.get(borrower.id), borrower);
+  assert.equal(borrower.ttl, SIM_DT, 'borrower ttl is untouched: advanceLifetime never ran for it');
+  sim.step(SIM_DT);
+  assert.equal(borrower.alive, true, 'borrower still does not tick once the due neighbours are gone');
+  assert.equal(borrower.ttl, SIM_DT);
+  assert.deepEqual(
+    events.filter((id) => [wreck.id, asteroid.id, dueNeighbour.id].includes(id)).sort((a, b) => a - b),
+    [wreck.id, asteroid.id, dueNeighbour.id].sort((a, b) => a - b),
+    'each due neighbour retires exactly once',
+  );
+  assert.equal(state.entities.get(player.id), player);
+});
+
+test('boundCount alone clocks a store-only bound shot on the quiet path (sim.step)', (t) => {
+  const sim = createSimulation({ seed: 43, systems: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  const store = projectileStoreFor(state);
+  const player = sim.spawn({ type: 'ship', pos: { x: -100, z: 0 } });
+  state.playerId = player.id;
+  const witness = sim.spawn({ type: 'ship', ttl: SIM_DT, pos: { x: 0, z: 0 }, data: {} });
+  const bolt = sim.helpers.spawnGunBolt({ pos: {}, vel: {}, ttl: SIM_DT, radius: 1, data: { kind: 'bullet' } });
+  assert.equal(store.boundCount, 1, 'real spawnGunBolt producer bound the shot row');
+  // Manufactured isolation (labelled): spawnGunBolt always joins the
+  // projectiles lane, which would mask boundCount by running every mover
+  // clock. Remove only that lane membership so the row is store-only and
+  // boundCount is the sole clock trigger; the row, the entity and the
+  // removal stay on the live producers.
+  const projectiles = state.entityIndex.projectiles;
+  const at = projectiles.indexOf(bolt);
+  assert.ok(at >= 0, 'spawnGunBolt joined the projectiles lane before isolation');
+  projectiles.splice(at, 1);
+  assert.equal(store.boundCount, 1, 'lane isolation leaves the bound row live');
+  for (const lane of ['projectiles', 'fx', 'bombs', 'charges', 'pickups', 'payloads', 'mines', 'vectorMines', 'snares']) {
+    assert.equal(state.entityIndex[lane]?.length ?? 0, 0, `${lane} lane empty: boundCount is the only trigger`);
+  }
+  assert.ok(state.entityIndex.movables.includes(witness), 'witness rides the mover lane');
+  assert.equal(witness.data?.despawnAt, undefined, 'witness carries finite ttl only');
+  const events = [];
+  sim.bus.on('entity:destroyed', ({ id }) => events.push(id));
+  sim.step(SIM_DT);
+  assert.equal(state.entities.has(bolt.id), false, 'store-only bound shot expires on boundCount alone');
+  assert.equal(store.boundCount, 0, 'expiry frees the store row');
+  assert.equal(witness.alive, true, 'witness finite ttl did not tick: no short lane ran the mover clocks');
+  assert.equal(witness.ttl, SIM_DT, 'witness ttl untouched proves clocksRunning was false at the sweep');
+  assert.deepEqual(events.filter((id) => id === bolt.id), [bolt.id], 'bolt retires exactly once');
+  assert.equal(state.entities.get(player.id), player);
 });
 
 test('fixed and pickup-only dormant bodies do not suspend the Swarm classify stride', () => {
