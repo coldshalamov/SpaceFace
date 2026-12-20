@@ -4,18 +4,7 @@
 
 import { survivalArenaById } from '../../data/survivalArenas.js';
 import { el, stack } from '../kit/index.js';
-import { decrypt } from '../orrery/text.js';
 import { injectCrucibleResultsSheetLayout } from '../orrery/crucible-resultsLayouts.js';
-
-// ORRERY §3.5 arrival, local to the band: labels decrypt (220 ms) after the glass
-// settles, lists follow at the 28 ms stagger — captions ride the same stagger, one
-// slot ahead of their ladder. decrypt() itself lands the final string instantly
-// under reduced motion or without a frame loop (probes, tests).
-const DECRYPT = { duration: 220 };
-const TITLE_AT = 240;
-const NAME_AT = 300;
-const LIST_AT = 360;
-const LIST_STEP = 28;
 
 /** The empty reading: it names what would be here instead of leaving dead air. */
 const EMPTY_READING = 'No stunt rounds or readings yet.';
@@ -78,6 +67,8 @@ export function resultsSheetModel({ result, overconfidenceStreak } = {}) {
  * words its list is labelled by), so the column reads without memory; and when the
  * run left no rows, no board and no streak, a quiet line says what would be here —
  * the sheet never renders as a heading over dead air.
+ *
+ * Every name and value is final the moment it is appended: nothing here scrambles or counts up.
  */
 export function renderResultsSheet(model) {
   const sheet = model && typeof model === 'object' ? model : resultsSheetModel();
@@ -95,36 +86,22 @@ export function renderResultsSheet(model) {
   bandTitle.setAttribute('role', 'heading');
   bandTitle.setAttribute('aria-level', '2');
   root.appendChild(bandTitle);
-  decrypt(bandTitle, 'Results sheet', { ...DECRYPT, delay: TITLE_AT });
+  root.appendChild(el('p', 'k-sentence k-sentence--emph sf-crres__run-name', sheet.runName));
 
-  const runName = el('p', 'k-sentence k-sentence--emph sf-crres__run-name', sheet.runName);
-  root.appendChild(runName);
-  decrypt(runName, sheet.runName, { ...DECRYPT, delay: NAME_AT });
-
-  let tick = 0;
-  const listAt = () => LIST_AT + LIST_STEP * tick++;
-
-  /** One captioned ladder: the caption takes a stagger slot, each row the next. */
+  /** One captioned ladder. */
   const ladderBlock = (caption, rows, listClass) => {
     const block = stack([], { gap: 'sm' });
     block.classList.add('sf-crres__ladder');
-    const cap = el('p', 'k-caps sf-crres__sheet-sub', caption);
-    block.appendChild(cap);
-    decrypt(cap, caption, { ...DECRYPT, delay: listAt() });
+    block.appendChild(el('p', 'k-caps sf-crres__sheet-sub', caption));
     const list = el('ul', `k-rows ${listClass}`);
     list.setAttribute('aria-label', caption);
     for (const [name, detail] of rows) {
       const li = el('li', 'k-row k-row--static');
       const left = el('div');
-      const nameSpan = el('span', 'k-row__name', name);
-      left.appendChild(nameSpan);
+      left.appendChild(el('span', 'k-row__name', name));
       li.appendChild(left);
-      const num = el('span', 'k-row__num', detail);
-      li.appendChild(num);
+      li.appendChild(el('span', 'k-row__num', detail));
       list.appendChild(li);
-      const at = { ...DECRYPT, delay: listAt() };
-      decrypt(nameSpan, name, at);
-      decrypt(num, detail, at);
     }
     block.appendChild(list);
     root.appendChild(block);
@@ -132,14 +109,10 @@ export function renderResultsSheet(model) {
 
   if (sheet.stuntRows.length) ladderBlock('Stunt rounds', sheet.stuntRows, 'sf-crres__stunt-rows');
   if (sheet.overconfidence) {
-    const note = el('p', 'k-sentence sf-crres__overconfidence', sheet.overconfidence);
-    root.appendChild(note);
-    decrypt(note, sheet.overconfidence, { ...DECRYPT, delay: listAt() });
+    root.appendChild(el('p', 'k-sentence sf-crres__overconfidence', sheet.overconfidence));
   }
   if (!sheet.stuntRows.length && !sheet.overconfidence) {
-    const empty = el('p', 'k-sentence sf-crres__sheet-empty', EMPTY_READING);
-    root.appendChild(empty);
-    decrypt(empty, EMPTY_READING, { ...DECRYPT, delay: listAt() });
+    root.appendChild(el('p', 'k-sentence sf-crres__sheet-empty', EMPTY_READING));
   }
   return root;
 }

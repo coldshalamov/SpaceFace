@@ -2,6 +2,7 @@ import { createPauseFrame } from '../views/menuFrames.js';
 // The frozen world, the pilot's choices and the current flight brief. The screen
 // manager owns aggregate pause/resume and the time-effects request.
 import { injectDeckplate } from '../deckplate/index.js';
+import { playMechanical, stopMechanical } from '../deckplate/transition.js';
 import { confirm, isConfirmOpen } from '../confirm.js';
 import { installCarriedConfirmFence } from '../../core/inputCapture.js';
 import { BINDINGS } from '../bindings.js';
@@ -1017,13 +1018,10 @@ function renderFlightBrief(ctx) {
 
 let pauseRootEl = null;
 let pauseShowToken = 0;
-let pauseSettleHandles = [];
 let pauseConfirmFence = null;
 function cancelPauseSettle() {
-  for (const h of pauseSettleHandles) { try { h.cancel?.(); } catch (_) {} }
-  pauseSettleHandles = [];
-  if (els?.title?.classList) els.title.classList.remove('k-in', 'k-in--left');
-  if (els?.stage?.classList) els.stage.classList.remove('k-in', 'k-in--left');
+  stopMechanical(els?.title);
+  stopMechanical(els?.stage);
 }
 export const pauseScreen = {
   id: 'pause',
@@ -1352,9 +1350,9 @@ export const pauseScreen = {
     }
     cancelPauseSettle();
     if (els) {
-      const hTitle = els.title && settle(els.title, { from: 'left', state: 'pause-title' });
-      const hStage = els.stage && settle(els.stage, { from: 'left', delay: 60, state: 'pause-words' });
-      pauseSettleHandles = [hTitle, hStage].filter(Boolean);
+      // One quiet settle for the whole plate. The words are readable and live from the first frame.
+      if (els.title) playMechanical(els.title, 'enter');
+      if (els.stage) playMechanical(els.stage, 'enter');
       // The manager focuses the first enabled action on entry and the opener on return.
       // A second delayed focus on Resume here could steal the selection on the way back.
       if (!isConfirmOpen() && !pauseRootEl?.inert && getManager(ctx)?.getActiveScreenDef?.() !== this) {

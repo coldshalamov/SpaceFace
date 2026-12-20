@@ -145,6 +145,20 @@ ${RF} > .sf-cru-stage:not(.orr-hull--on) .sf-cru-row.is-lit {
   box-shadow:none !important;
   color:#ffd98c !important;
 }
+/* The index tab: one gold tongue slides out of the chosen row's edge. The row, its words and its keys
+   never move. While a swap waits for the run's answer the tab is an open catch (two short stubs), and
+   it closes to a full tongue only when the answer lands. */
+${RF} > .sf-cru-stage:not(.orr-hull--on) .sf-cru-row { position:relative !important; }
+${RF} > .sf-cru-stage .sf-cru-row::before {
+  content:"" !important; display:block !important; position:absolute !important; left:0; top:6px; bottom:6px; width:4px; height:auto !important;
+  margin:0 !important; border:0 !important; border-radius:0 2px 2px 0 !important; box-shadow:none !important; pointer-events:none;
+  background:#f2b950 !important; transform:scaleX(0) !important; transform-origin:0 50%; transition:transform 80ms ease-out;
+}
+${RF} > .sf-cru-stage .sf-cru-row.is-lit::before { transform:scaleX(1) !important; }
+${RF} > .sf-cru-stage .sf-cru-rows[aria-busy="true"] .sf-cru-row.is-lit::before {
+  background:linear-gradient(180deg, #f2b950 0 25%, transparent 25% 75%, #f2b950 75% 100%) !important;
+}
+html.sf-reduce-motion ${RF} > .sf-cru-stage .sf-cru-row::before { transition:none; }
 
 /* STRIP / FIT / SELL are small keys */
 ${RF} .sf-cru-act {

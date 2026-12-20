@@ -10,6 +10,7 @@
 import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
+import { playMechanical } from '../deckplate/transition.js';
 
 const STYLE_ID = 'orr-crucible-results-style';
 const BONE = '236 230 216';
@@ -420,6 +421,8 @@ ${RESULTS_PLATE(R)}
 }
 
 
+/* final values are readable from the first frame: the shared arrival may move a band, never hide it */
+html body #screens > .k-screen.sf-crucible-results .k-in { opacity:1 !important; }
 html.sf-reduce-motion ${R} > .k-foot .k-word,
 html.sf-reduce-motion ${R} .sf-crs-btn { transition:none !important; }
 html.sf-gamepad-focus ${R} > .k-foot .k-word:focus,
@@ -520,7 +523,15 @@ ${RO} .sf-runover__take { margin:12px 0 0; font:400 14px/1.4 var(--dp-face-read,
 /* fh2-content-first-hour-run-over-build-and-again: the build panel inside the build row — the
    sayable name as the trophy line, then the draft reads quieter under it. Feats earned wear the
    lamp; the last hits stay a dim fact. All inside the plate column, wrapping freely on a phone. */
-${RO} .sf-runover__feats { margin:8px 0 0; font:600 14px/1.45 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-lamp-hot, #ffd98c); }
+/* Final values are on the plate from its first frame: the shared arrival may move a block, never hide it. */
+${RO} .k-in { opacity:1 !important; }
+/* An earned reward sits on a stencilled rule. The rule is steady; injectRunOverLayouts sprays it on
+   once, for feats if there are any, otherwise for the first beaten best. */
+${RO} :is(.sf-runover__feats, .sf-runover__delta.is-up) { position:relative; }
+${RO} :is(.sf-runover__feats, .sf-runover__delta.is-up)::after { content:""; position:absolute; left:0; right:0; bottom:-4px; height:2px;
+  pointer-events:none; transform-origin:0 50%;
+  background:repeating-linear-gradient(90deg, currentColor 0 14px, transparent 14px 17px); }
+${RO} .sf-runover__feats { width:fit-content; max-width:100%; margin:8px 0 4px; font:600 14px/1.45 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-lamp-hot, #ffd98c); }
 /* fh2-feel-swarm-curve-31: the held-ranks strip (base face in pilotCards.js) sits under the
    build row, left with the plate's column — never over the dial or the play area. */
 ${RO} .sf-held-ranks { justify-content:flex-start; margin-top:14px; }
@@ -727,4 +738,18 @@ export function injectRunOverLayouts(doc = globalThis.document) {
   const existing = doc.getElementById(RUN_OVER_STYLE_ID);
   if (existing) { if (existing.textContent !== RUN_OVER_CSS) existing.textContent = RUN_OVER_CSS; }
   else ensureStyle(doc, RUN_OVER_STYLE_ID, RUN_OVER_CSS);
+  sprayEarnedReward(doc);
+}
+
+const sprayed = new WeakSet();
+
+/** One accent per built plate, on an earned reward only. Re-showing the same plate never replays
+ * it, a plate that leaves the screen takes it along, and reduced flash keeps the steady rule. */
+function sprayEarnedReward(doc) {
+  if (typeof doc.querySelector !== 'function') return;
+  const reward = doc.querySelector('.sf-runover .sf-runover__feats') || doc.querySelector('.sf-runover .sf-runover__delta.is-up');
+  if (!reward || sprayed.has(reward)) return;
+  sprayed.add(reward);
+  if (doc.documentElement?.classList.contains('sf-reduce-flash')) return;
+  playMechanical(reward, 'accent', { pseudoElement: '::after' });
 }

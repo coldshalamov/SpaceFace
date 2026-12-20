@@ -1,64 +1,108 @@
-// Deckplate transitions — C3. Screens morph instead of cutting.
+// Deckplate transitions: the one mechanical envelope every panel, part and receipt moves on.
 //
-// Every screen change in this game has been a hard swap: one element display:none, the next
-// display:block. Console interfaces do not do that. The thing you pressed becomes the thing you
-// are looking at, and the parts that are common to both screens — the nameplate, the standing
-// column, the foot — hold their place while the rest changes under them.
+// A panel settles into a stable frame, a choice indexes sideways, a confirmed part clamps, a
+// refusal rattles and comes back, and leaving retracts. The shapes differ in direction, so they
+// read apart without colour or brightness.
 //
-// The View Transitions API does exactly that natively. `startViewTransition(fn)` screenshots the
-// old state, runs fn, screenshots the new state, and cross-fades them; any element carrying a
-// `view-transition-name` is tweened between its old and new box instead of fading. No library, no
-// animation bookkeeping, and no second clock — which matters, because Intake §0 forbids a motion
-// library on anything sim-tied.
+// THE ONE RULE: the envelope is a picture of a change that has ALREADY happened. Callers publish
+// state, focus and enabled controls first and then call playMechanical. Nothing waits on it, it
+// never reads layout, and it never snapshots the page. It animates the individual translate,
+// scale and opacity properties, so an element that already owns a CSS transform keeps it.
 //
-// THE ONE RULE: a `view-transition-name` must be unique among RENDERED elements. screenManager
-// keeps mounted screens in the DOM and hides them, and a display:none element is not rendered, so
-// two screens both carrying `--dp-vt-head` is fine as long as only one is visible. If that ever
-// stops being true the browser aborts the transition and falls back to an instant swap, which is
-// the pre-2026-09-22 behaviour: a degraded transition is never a broken screen.
+// No entry or selection fades: values stay readable on the first frame, and there is no
+// brightness change for reduced flash to remove.
 
-/** Reduced motion is a promise, not a preference: an instant swap is the correct output. The
- * game setting (html.sf-reduce-motion) is the only source — the OS hint feeds it through the
+/** Entry 100-160 ms, selection and answers 60-100 ms, exit shorter than entry. */
+export const MECHANICAL_MS = Object.freeze({
+  enter: 130, back: 110, select: 80, confirm: 100, refuse: 100, leave: 70,
+  stroke: 420, accent: 160,
+});
+
+const FRAMES = Object.freeze({
+  // Forward drops the panel onto its frame; going back seats it from the other side.
+  enter: [{ translate: '0 6px' }, { translate: '0 0' }],
+  back: [{ translate: '0 -4px' }, { translate: '0 0' }],
+  select: [{ translate: '-5px 0' }, { translate: '0 0' }],
+  confirm: [{ scale: '1.12' }, { scale: '.97', offset: 0.7 }, { scale: '1' }],
+  refuse: [{ translate: '0 0' }, { translate: '4px 0', offset: 0.3 }, { translate: '-3px 0', offset: 0.65 }, { translate: '0 0' }],
+  leave: [{ translate: '0 0', opacity: 1 }, { translate: '0 4px', opacity: 0 }],
+  // One mark drawn from its origin, held long enough to read, then gone.
+  stroke: [{ scale: '0 1', opacity: 1 }, { scale: '1 1', opacity: 1, offset: 0.3 }, { scale: '1 1', opacity: 1, offset: 0.8 }, { scale: '1 1', opacity: 0 }],
+  // A mark that stays once drawn: the resting style already shows it whole.
+  accent: [{ scale: '0 1' }, { scale: '1 1' }],
+});
+
+const live = new WeakMap();
+
+/** The game setting (html.sf-reduce-motion) is the only source: the OS hint feeds it through the
  * System preference (accessibility.js) and is never read here as well. */
 function reduced(doc) {
   return doc?.documentElement?.classList?.contains('sf-reduce-motion') === true;
 }
 
+/** Finish whatever is moving on an element now. Its onSettled still runs, exactly once. */
+export function stopMechanical(element) {
+  live.get(element)?.();
+}
+
 /**
- * Run a screen change inside a view transition where the platform has one.
+ * Play one envelope. A second call on the same element finishes the first before it starts.
+ * Reduced motion, a hidden document or a missing animation engine all settle synchronously.
  *
- * The callback MUST perform the whole DOM change synchronously — the API screenshots immediately
- * after it returns. Anything async inside it lands after the snapshot and will not be tweened.
- *
- * @param {() => void} change the synchronous DOM mutation
- * @param {string} [kind] 'push' | 'pop' | 'replace', exposed to CSS as html[data-dp-vt]
- * @param {Document} [doc]
- * @returns {void}
+ * @param {Element} element
+ * @param {'enter'|'back'|'select'|'confirm'|'refuse'|'leave'|'stroke'|'accent'} kind
+ * @param {{ pseudoElement?: string, onSettled?: () => void }} [options]
+ * @returns {() => void} settles now; safe to call late or twice
  */
-export function withScreenTransition(change, kind = 'push', doc = globalThis.document) {
+export function playMechanical(element, kind, { pseudoElement, onSettled } = {}) {
+  if (!FRAMES[kind]) throw new RangeError(`Unknown mechanical envelope: ${kind}`);
+  stopMechanical(element);
+  let animation = null;
+  let settled = false;
+  const settle = () => {
+    if (settled) return;
+    settled = true;
+    if (live.get(element) === settle) live.delete(element);
+    if (animation) {
+      animation.onfinish = null;
+      animation.oncancel = null;
+      animation.cancel();
+    }
+    onSettled?.();
+  };
+  const doc = element?.ownerDocument;
+  if (typeof element?.animate === 'function' && doc && doc.hidden !== true && !reduced(doc)) {
+    try {
+      animation = element.animate(FRAMES[kind], {
+        duration: MECHANICAL_MS[kind],
+        easing: 'cubic-bezier(.2, .8, .2, 1)',
+        ...(pseudoElement ? { pseudoElement } : {}),
+      });
+    } catch { /* an engine without this support takes the direct swap */ }
+  }
+  if (!animation) {
+    settle();
+    return settle;
+  }
+  live.set(element, settle);
+  animation.onfinish = settle;
+  animation.oncancel = settle;
+  return settle;
+}
+
+/**
+ * Run a screen change, then settle its frame. The change is synchronous and complete before any
+ * travel starts, so a press during the travel always meets the new screen.
+ *
+ * @param {() => void} change the whole DOM mutation
+ * @param {'push'|'pop'} [kind]
+ * @param {Element} [frame] the persistent element the new content sits in
+ */
+export function withScreenTransition(change, kind = 'push', frame = null) {
   if (typeof change !== 'function') return;
-  const root = doc && doc.documentElement;
-  if (!doc || typeof doc.startViewTransition !== 'function' || reduced(doc) || !root) {
-    change();
-    return;
-  }
-  // The direction is a CSS input: a push slides the column in from the leading edge, a pop sends
-  // it back the way it came. Without it every change reads the same and the stack loses its sense
-  // of depth.
-  root.dataset.dpVt = kind;
-  let transition;
-  try {
-    transition = doc.startViewTransition(() => { change(); });
-  } catch {
-    // A transition already running, or an engine that changed its mind about support.
-    delete root.dataset.dpVt;
-    change();
-    return;
-  }
-  const clear = () => { delete root.dataset.dpVt; };
-  // `finished` rejects when a transition is skipped (a second change arrives mid-flight). That is
-  // normal and must not surface as an unhandled rejection.
-  transition?.finished?.then?.(clear, clear);
+  stopMechanical(frame);
+  change();
+  if (frame) playMechanical(frame, kind === 'pop' ? 'back' : 'enter');
 }
 
 /** The CSS half. Appended to the Deckplate sheet by index.js. */

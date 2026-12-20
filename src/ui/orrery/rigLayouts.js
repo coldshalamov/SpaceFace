@@ -31,6 +31,18 @@ const CSS = `
   border-radius:50%; border:2px solid var(--brass); outline:1px solid #1e4a56; outline-offset:4px; justify-content:center;
   pointer-events:auto; box-shadow:0 0 24px rgb(244 176 62 / .28); }
 .sf-rig__mount[data-preview="1"] { border-color:#88efff; border-style:dashed; }
+/* the catch: two riveted jaws either side of the socket. Closed grips the committed part, open stands
+   clear of a part being tried, and a refusal springs one jaw away. */
+.sf-rig__mount::before, .sf-rig__mount::after { content:""; position:absolute; top:50%; width:9px; height:30px; margin-top:-15px;
+  box-sizing:border-box; border:3px solid var(--brass); pointer-events:none; transition:transform 80ms ease-out; }
+.sf-rig__mount::before { left:-12px; border-right:0; }
+.sf-rig__mount::after { right:-12px; border-left:0; }
+.sf-rig__mount:is([data-catch="open"],[data-catch="refused"])::before { transform:translateX(-9px); }
+.sf-rig__mount[data-catch="open"]::after { transform:translateX(9px); }
+.sf-rig__mount[data-catch="open"]::before, .sf-rig__mount[data-catch="open"]::after { border-color:#88efff; }
+.sf-rig__mount[data-catch="refused"]::after { transform:translate(11px,7px) rotate(24deg); }
+.sf-rig__mount[data-catch="refused"]::before, .sf-rig__mount[data-catch="refused"]::after { border-color:var(--dp-danger-hot,#ff8a70); }
+html.sf-reduce-motion .sf-rig__mount::before, html.sf-reduce-motion .sf-rig__mount::after { transition:none; }
 .sf-rig__shelf { margin:auto 0; display:grid; gap:10px; }
 .sf-rig__shelf button > span:last-child { min-width:0; }
 .sf-rig__shelf strong, .sf-rig__pilots strong { color:var(--brass); text-transform:uppercase; letter-spacing:.09em; font-size:14px; }
@@ -38,6 +50,12 @@ const CSS = `
 .sf-rig__shelf button[aria-pressed="true"]::after { content:"✓"; margin-left:auto; }
 .sf-rig__strip { font:600 14px/1.35 var(--dp-face-read, system-ui); color:#adf1ee; font-variant-numeric:tabular-nums; text-wrap:balance; }
 .sf-rig .sf-rig__strip { min-height:2.7em; order:1; }
+/* the strip's foot line repeats the catch, at home and at the yard: dashed while trying, broken on a
+   refusal, whole once the part is confirmed. It is paint inside the strip's own box, so no word moves. */
+.sf-rig__strip[data-rig-state] { background:none no-repeat left bottom / 120px 2px; }
+.sf-rig__strip[data-rig-state="preview"] { background-image:repeating-linear-gradient(90deg,#88efff 0 8px,transparent 8px 14px); }
+.sf-rig__strip[data-rig-state="refused"] { background-image:linear-gradient(90deg,var(--dp-danger-hot,#ff8a70) 0 40%,transparent 40% 60%,var(--dp-danger-hot,#ff8a70) 60%); }
+.sf-rig__strip[data-rig-state="accepted"] { background-image:linear-gradient(var(--dp-hand-hot,#ffd98c),var(--dp-hand-hot,#ffd98c)); }
 .sx-sw [data-rig="adventure"] .sf-rig__strip { flex:1 0 100%; font-size:14px; padding-block:6px 2px; min-height:2.7em; }
 .sx-sw [data-rig="adventure"] .sx-modrow .sx-modrow__buy.is-funding:disabled {
   white-space:normal!important; text-align:left!important; letter-spacing:.025em!important;

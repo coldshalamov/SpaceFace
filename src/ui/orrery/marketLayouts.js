@@ -367,9 +367,9 @@ ${M} .orr-qdial__band { stroke:rgb(${BONE} / .28); stroke-width:6; }
 ${M} .orr-qdial__track { stroke:rgb(${BONE} / .6); stroke-width:1.5; }
 ${M} .orr-qdial__ticks-min { stroke:rgb(${BONE} / .4); stroke-width:1.1; }
 ${M} .orr-qdial__ticks-maj { stroke:rgb(${BONE} / .65); stroke-width:1.5; }
-${M} .orr-qdial__fillbloom { stroke:rgb(248 244 234 / .22); stroke-width:7.5; transition:stroke-dasharray .35s cubic-bezier(.3, 1.2, .5, 1); }
-${M} .orr-qdial__fill { stroke:rgb(248 244 234); stroke-width:2.4; transition:stroke-dasharray .35s cubic-bezier(.3, 1.2, .5, 1); }
-${M} .orr-qdial__hand { transform-box:view-box; transform-origin:75px 75px; transition:transform .35s cubic-bezier(.3, 1.2, .5, 1); }
+${M} .orr-qdial__fillbloom { stroke:rgb(248 244 234 / .22); stroke-width:7.5; transition:stroke-dasharray .1s var(--dp-ease-out, ease-out); }
+${M} .orr-qdial__fill { stroke:rgb(248 244 234); stroke-width:2.4; transition:stroke-dasharray .1s var(--dp-ease-out, ease-out); }
+${M} .orr-qdial__hand { transform-box:view-box; transform-origin:75px 75px; transition:transform .1s var(--dp-ease-out, ease-out); }
 ${M} .orr-qdial__needle { stroke:rgb(248 244 234); stroke-width:1.5; }
 ${M} .orr-qdial circle.orr-qdial__bead { fill:rgb(248 244 234); }
 ${M} .sx-qty:is(:focus-within, :hover, .is-turning) :is(.orr-qdial__needle) { stroke:rgb(250 247 238); }
@@ -426,9 +426,10 @@ ${M} .sx-trade__go.orr-lampkey:is(:hover, :focus-visible, :active) { color:var(-
 /* the lit key's word is the flat sheet's own (--dp-fin-lamp-ink on every station primary); disabled keeps
    the flat sheet's muted word on its dark well */
 ${M} .sx-trade__go.orr-lampkey:disabled { color:rgb(${BONE} / .76) !important; }
-/* the verb morphs between BUY and SELL */
-${M} .orr-lampkey__word.orr-mkt-morph { display:inline-block; animation:orr-mkt-morph-in .3s var(--dp-ease-out, ease-out); }
-@keyframes orr-mkt-morph-in { from { opacity:0; transform:translateY(7px); filter:blur(3px); } to { opacity:1; transform:none; filter:none; } }
+/* the receipt stroke: one line from the traded row to the count that changed (stationApp.js draws it
+   after the trade settles). It sits over the row, moves by scale alone and never takes a press. */
+html body #screens > .sx-berth.orr-station .orr-mkt-stroke { position:absolute; z-index:5; height:2px; margin:0; pointer-events:none;
+  background:var(--dp-hand-hot, #ffd98c); transform-origin:0 50%; }
 /* the other side only switches mode: a word */
 ${M} .sx-trade__go:not([data-go]) { ${PLAIN} ${LABEL} min-height:0 !important; min-width:0 !important; height:auto !important; border-radius:0 !important;
   font-size:12px !important; letter-spacing:.22em !important; color:rgb(${BONE} / .66) !important; padding:4px 2px !important; }
@@ -470,7 +471,6 @@ ${M} .sx-decision__opt .k-row__sub { font-size:12px !important; color:rgb(${BONE
 ${M} .sx-decision__opt:is(:hover, :focus-visible) .k-row__name { color:var(--dp-hand, #f2b950) !important; }
 ${M} .sx-decision__opt:is(:hover, :focus-visible) { outline:none !important; }
 html.sf-reduce-motion ${M} :is(.orr-qdial__fill, .orr-qdial__fillbloom, .orr-qdial__hand) { transition:none; }
-html.sf-reduce-motion ${M} .orr-lampkey__word.orr-mkt-morph { animation:none; }
 html body #screens > .sx-berth.orr-station .sx-comms__count:not([hidden]) { font-size:0 !important; width:6px; height:6px; padding:0 !important; margin-left:2px;
   border-radius:50% !important; background:rgb(248 244 234) !important; display:inline-block !important; vertical-align:middle; }
 html body #screens > .sx-berth.orr-station .sx-receipt__delta { color:var(--dp-ice, #8fcbff) !important; }

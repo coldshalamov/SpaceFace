@@ -8,6 +8,7 @@ import { isConfirmOpen } from '../confirm.js';
 import { itemThumbElement } from '../icons/itemThumbnails.js';
 import { injectRigLayouts } from '../orrery/rigLayouts.js';
 import { createSlotJig } from '../orrery/slotJig.js';
+import { playMechanical, stopMechanical } from '../deckplate/transition.js';
 
 function isNodeConnected(node) {
   if (!node) return false;
@@ -134,6 +135,13 @@ export function openSwarmRig({ host, rig, guns, value, choose, close }) {
   const ship = el('div', panel, 'sf-rig__ship');
   const jig = createSlotJig({ host: ship });
   const mount = el('button', ship, 'sf-rig__mount');
+  // The catch reads by shape: closed on the committed part, open round a part being tried, one jaw
+  // sprung on a refusal. Only the part inside the socket moves, never the socket or any words.
+  let seated = null;
+  const answerMount = kind => {
+    const part = mount.firstElementChild;
+    if (part) playMechanical(part, kind);
+  };
   const onSocket = (x, y) => { mount.style.left = x + 'px'; mount.style.top = y + 'px'; };
   const shelf = el('div', panel, 'sf-rig__shelf');
   const title = el('strong', shelf);
@@ -153,9 +161,16 @@ export function openSwarmRig({ host, rig, guns, value, choose, close }) {
     paint({ gun }, trying) {
       const trial = trying && gun !== fit;
       title.textContent = 'Hardpoint ' + (gun.slotIndex + 1) + '  /  Free starting gun';
-      mount.replaceChildren(thumb(gun));
       mount.setAttribute('aria-label', gun.name + ' · Free · Choose starting gun');
       mount.dataset.preview = trial ? '1' : '0';
+      mount.dataset.catch = trial ? 'open' : 'closed';
+      if (gun !== seated) {
+        const first = !seated;
+        seated = gun;
+        stopMechanical(mount.firstElementChild);
+        mount.replaceChildren(thumb(gun));
+        if (!first) answerMount('select');
+      }
       jig.show({ hullId, slots, target: gun.slotIndex, filled: [], onSocket });
       return trial ? 'Preview · Free' : 'Fitted · Free';
     },
@@ -184,15 +199,18 @@ export function openSwarmRig({ host, rig, guns, value, choose, close }) {
       if (gun !== fit) {
         const res = choose(gun.defId);
         if (isRefusedOutcome(res)) {
-          const reason = (res && typeof res === 'object' && res.reason) || 'Could not fit ' + gun.name;
+          const reason = (res && typeof res === 'object' && res.reason) || gun.name + ' did not fit. Choose another gun.';
           panel.dataset.acceptedOutcome = 'refused';
           preview.refuse(reason);
+          mount.dataset.catch = 'refused';
+          answerMount('refuse');
           syncGunButtons();
           return;
         }
         fit = gun;
         syncGunButtons();
         preview.commit(pose(fit));
+        answerMount('confirm');
       }
       finishClose('fitted');
     });
@@ -236,10 +254,13 @@ export function openSwarmRig({ host, rig, guns, value, choose, close }) {
       if (isRefusedOutcome(res)) {
         panel.dataset.acceptedOutcome = 'refused';
         quote.textContent = (res && typeof res === 'object' && res.reason) || 'Could not change pilot';
+        playMechanical(face, 'refuse');
         return;
       }
       panel.dataset.acceptedOutcome = 'pilot';
+      const changed = selected !== look;
       select(look);
+      if (changed) playMechanical(face, 'select');
     });
     portraits.push(button);
   }
@@ -309,6 +330,7 @@ export function openSwarmRig({ host, rig, guns, value, choose, close }) {
 
   preview.focus(fit);
   committedButton().focus({ preventScroll: true });
+  playMechanical(panel, 'enter');
   return {
     dispose() {
       if (disposed) return;
@@ -318,12 +340,21 @@ export function openSwarmRig({ host, rig, guns, value, choose, close }) {
       panel.removeEventListener('keyup', onKeyUp);
       if (typeof doc.removeEventListener === 'function') doc.removeEventListener('focusin', onDocFocusIn);
       if (offWinFence) offWinFence();
-      preview.dispose();
-      jig.dispose();
-      panel.remove();
+      // The caller has the screen back now. What is left is a picture of the panel retracting: its
+      // controls are dead rather than only inert, because the caller clears inert on its children.
+      for (const stop of stops) stop.disabled = true;
+      panel.setAttribute('aria-hidden', 'true');
+      panel.style.pointerEvents = 'none';
       if (canRestoreFocus(opener)) {
         try { opener.focus({ preventScroll: true }); } catch (_) { try { opener.focus(); } catch (__) {} }
       }
+      playMechanical(panel, 'leave', {
+        onSettled() {
+          preview.dispose();
+          jig.dispose();
+          panel.remove();
+        },
+      });
     },
   };
 }
