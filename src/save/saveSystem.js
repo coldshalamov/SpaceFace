@@ -2072,6 +2072,49 @@ export const save = {
 
   restoreBackup(slot) { return this.loadAsync(slot, { backup: true }); },
 
+  // LIFE-34B pin consumption (SAVE-S2 on the live route): an attempt opened
+  // on revision R loads exactly R or refuses when an autosave moved the
+  // slot. The pin mints at slot selection from the selected card's header
+  // (generation + recovery source, presence explicit — an absent slot is
+  // distinct from a present null-generation one) and resolves by headers
+  // only before restore opens. A caller may supply its own pin via
+  // options.revisionPin (the worker restore directive forwards it); the
+  // load mints one itself when none arrives.
+  _loadRevisionPin(slot, card, backup, campaignId, supplied) {
+    if (supplied && typeof supplied === 'object') {
+      return Object.freeze({
+        slot: typeof supplied.slot === 'string' ? supplied.slot : null,
+        campaignId: supplied.campaignId ?? null,
+        present: supplied.present === true
+          || (supplied.present === undefined && supplied.generation != null),
+        generation: supplied.generation ?? null,
+        recovery: supplied.recovery === true,
+      });
+    }
+    return Object.freeze({
+      slot, campaignId, present: !!card,
+      generation: card?.generation ?? null,
+      recovery: backup === true || card?.integrity === 'recovery',
+    });
+  },
+
+  async _resolveLoadRevisionPin(pin, slot, campaignId, backup) {
+    if (!pin || pin.slot !== slot) return false;
+    if (pin.campaignId != null && pin.campaignId !== campaignId) return false;
+    let cards;
+    try {
+      cards = await this._campaignRequest({ op: 'list', campaignId });
+    } catch {
+      cards = await this.listSlots();
+    }
+    const card = cards?.[campaignId + ':' + slot];
+    const present = !!card;
+    if (present !== pin.present) return false;
+    if (!present) return true;
+    if ((card.generation ?? null) !== (pin.generation ?? null)) return false;
+    return (backup === true || card.integrity === 'recovery') === pin.recovery;
+  },
+
   async loadAsync(slot = 'quick', options = {}) {
     // A bus press arrives already stamped; a direct call is its own press.
     const pressSeq = Number.isSafeInteger(options?.pressSeq) ? options.pressSeq : this._noteLoadPress();
@@ -2100,6 +2143,7 @@ export const save = {
       const address = slotAddress(slot, this._campaignId);
       const card = cards[address.campaignId + ':' + address.slot];
       const backup = options?.backup || card?.integrity === 'recovery';
+      const pin = this._loadRevisionPin(address.slot, card, backup, address.campaignId, options?.revisionPin);
       const prepared = await this._readCampaign(slot, { backup, savedAt: options?.savedAt });
       if (stale()) return true;
       if (prepared.ok) {
@@ -2109,21 +2153,34 @@ export const save = {
         // session whose bump silently consumes the successor's pre-open
         // stamp as seq-stale (nowhere for a rollback record to rebase it).
         if (this._successorLoadPressed(pressSeq, true)) return true;
-        const skipped = latest && Object.values(cards).filter(row => row.reason
-          && compareOccupiedSlotNewestFirst(row, card) < 0).sort(compareOccupiedSlotNewestFirst)[0];
-        this.bus.emit('save:envelopePrepared', { slot, data: prepared.data });
-        const ok = await this._restorePreparedEnvelopeAsync(prepared, slot, {
-          ...request, campaignId: address.campaignId, recovered: prepared.recovery,
-          ...(skipped && { skippedNewer: { slot: skipped.slot, reason: skipped.reason } }),
-        });
-        if (ok && prepared.recovery && request.acceptEpoch === this._runEpoch
-          && this._restoreSequence === request.acceptSeq + 1) {
-          this._publishRecovery({ slot, source: 'previous_generation', promoted: false,
-            recoveredSavedAt: prepared.env.savedAt, recoveredVersion: prepared.env.version });
+        // Resolve the pinned revision by headers only, before restore opens:
+        // a concurrent autosave that moved the slot fails this attempt
+        // cleanly (save:error below, old world intact) instead of loading
+        // bytes the attempt never opened.
+        const pinned = await this._resolveLoadRevisionPin(pin, address.slot, address.campaignId, backup)
+          .catch(() => false);
+        if (stale()) return true;
+        if (!pinned) {
+          reason = 'save_changed';
+        } else {
+          if (this._successorLoadPressed(pressSeq, true)) return true;
+          const skipped = latest && Object.values(cards).filter(row => row.reason
+            && compareOccupiedSlotNewestFirst(row, card) < 0).sort(compareOccupiedSlotNewestFirst)[0];
+          this.bus.emit('save:envelopePrepared', { slot, data: prepared.data });
+          const ok = await this._restorePreparedEnvelopeAsync(prepared, slot, {
+            ...request, campaignId: address.campaignId, recovered: prepared.recovery,
+            ...(skipped && { skippedNewer: { slot: skipped.slot, reason: skipped.reason } }),
+          });
+          if (ok && prepared.recovery && request.acceptEpoch === this._runEpoch
+            && this._restoreSequence === request.acceptSeq + 1) {
+            this._publishRecovery({ slot, source: 'previous_generation', promoted: false,
+              recoveredSavedAt: prepared.env.savedAt, recoveredVersion: prepared.env.version });
+          }
+          return ok;
         }
-        return ok;
+      } else {
+        reason = prepared.reason;
       }
-      reason = prepared.reason;
     } catch (error) {
       if (stale()) return true;
       if (error.message === 'Damaged save') reason = 'checksum';

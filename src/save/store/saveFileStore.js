@@ -425,11 +425,16 @@ export function createSaveFileStore(request = createSaveFileTransport()) {
 // a concurrent autosave wrote in the meantime. The pin is the header
 // generation plus the recovery flag of the read that minted it; resolving
 // re-reads through the same campaign handle and refuses on any change.
+// Absence is its own state: an absent slot pins present:false, distinct
+// from a present slot whose legacy header carries no generation
+// (present:true, generation:null). Conflating the two let a null-generation
+// file appear behind an absent pin and resolve instead of refusing.
 export async function pinSaveRevision(handle, slot) {
   const decoded = await handle.read(slot);
-  if (!decoded) return Object.freeze({ slot, generation: null, recovery: false });
+  if (!decoded) return Object.freeze({ slot, present: false, generation: null, recovery: false });
   return Object.freeze({
     slot,
+    present: true,
     generation: decoded.header?.generation ?? null,
     recovery: decoded.recovery === true,
   });
@@ -438,12 +443,16 @@ export async function pinSaveRevision(handle, slot) {
 export async function resolvePinnedSaveRevision(handle, pin) {
   if (!pin || typeof pin !== 'object') throw new Error('Invalid save revision pin');
   const decoded = await handle.read(pin.slot);
+  // Pins minted before the present flag existed never persist across builds
+  // (they are attempt-scoped), so the fallback only guards in-flight shapes.
+  const wasPresent = pin.present === true || (pin.present === undefined && pin.generation != null);
   if (!decoded) {
-    if (pin.generation == null) return null;
+    if (!wasPresent) return null;
     throw new Error('Save revision changed');
   }
-  if ((decoded.header?.generation ?? null) !== pin.generation
-    || (decoded.recovery === true) !== pin.recovery) {
+  if (!wasPresent) throw new Error('Save revision changed');
+  if ((decoded.header?.generation ?? null) !== (pin.generation ?? null)
+    || (decoded.recovery === true) !== (pin.recovery === true)) {
     throw new Error('Save revision changed');
   }
   return decoded;

@@ -5,6 +5,8 @@ import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
 import { createWorkerRestartSession, installGameStartRecovery } from '../src/core/gameStartRecovery.js';
 import { observeSimLaneReady, SIM_WORKER_UNAVAILABLE_CODE } from '../src/core/simLaneLaunchWait.js';
 import { SimWorkerHost } from '../src/runtime/simWorkerChannel.js';
+import { campaignFlight } from './helpers/campaignStore.mjs';
+import { fnv1a } from '../src/save/checksum.js';
 
 test('a failed wait releases its claim and a superseded failure cannot retry a second launch', async () => {
   const bus = createBus(), guard = createRunTransitionGuard();
@@ -289,6 +291,51 @@ test('LIFE-34: racing Continue, Back and retry share one pending attempt slot an
   assert.equal(guard.isCurrent(continueToken), false);
   host.dispose();
   assert.equal(adapters[1].terminated, true);
+});
+
+test('LIFE-34B: a pin refusal fails the attempt without opening restore; the successor attempt loads the moved revision', async t => {
+  const { save, state, events, store } = await campaignFlight(t);
+  state.player.credits = state.economy.credits = 3131;
+  assert.equal(await save.saveAsync('quick'), true);
+  const campaignId = save._campaignId;
+  const handle = store.campaign(campaignId);
+  const env2 = JSON.parse(new TextDecoder().decode((await handle.read('quick')).payload));
+  assert.equal(typeof env2.data.player.credits, 'number');
+  env2.data.player.credits = 6464;
+  env2.checksum = fnv1a(JSON.stringify(env2.data));
+  const header2 = { kind: 'campaign', campaignId, gameVersion: 'test', schema: env2.version,
+    savedAt: env2.savedAt, playtime: env2.playtimeS || 0, generation: 2, card: { name: 'Pilot' } };
+
+  // Continue opens on generation 1; an autosave moves the slot to 2 before
+  // restore. The refusal supersedes cleanly: no restore sequence opens, the
+  // live world is untouched, and Back/retry owns the next attempt.
+  state.player.credits = state.economy.credits = 9999;
+  events.length = 0;
+  const entitiesBefore = state.entities;
+  const seqBefore = save._restoreSequence;
+  const originalList = save.listSlots;
+  let injected = false;
+  save.listSlots = async function (...args) {
+    const cards = await originalList.apply(this, args);
+    if (!injected) {
+      injected = true;
+      await handle.write('quick', header2, new TextEncoder().encode(JSON.stringify(env2)));
+    }
+    return cards;
+  };
+  t.after(() => { delete save.listSlots; });
+  assert.equal(await save.loadAsync('latest'), false);
+  assert.equal(injected, true);
+  assert.equal(events.filter(e => e.name === 'save:loaded').length, 0);
+  assert.equal(events.filter(e => e.name === 'save:error').at(-1)?.payload.reason, 'save_changed');
+  assert.equal(save._restoreSequence, seqBefore, 'refusal never opens a restore session');
+  assert.equal(state.entities, entitiesBefore);
+  assert.equal(state.player.credits, 9999);
+
+  delete save.listSlots;
+  events.length = 0;
+  assert.equal(await save.loadAsync('latest'), true, 'the successor attempt is absorbed cleanly');
+  assert.equal(events.filter(e => e.name === 'save:loaded').at(-1)?.payload.restoredEconomy?.credits, 6464);
 });
 
 test('Back cancellation leaves no timer able to resurrect the discarded checkpoint', () => {

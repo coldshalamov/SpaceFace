@@ -1249,12 +1249,14 @@ test('LIFE-34: freeze holds A at its completed tick, suppresses controls, resume
   await f.until(120);
   const runner = f.lane.runner;
   assert.equal(runner.isCandidateFrozen(), false);
+  const tickAtFreeze = f.state.tick;
   const receipt = runner.freezeForCandidate();
   await f.settle();
   assert.ok(receipt.tick > 0, 'receipt names a completed tick');
-  assert.ok(receipt.tick <= f.state.tick, 'receipt never claims unapplied steps');
-  assert.ok(receipt.commandSequence <= f.lane.getDiagnostics().workerClockLastAppliedCommandSequence,
-    'receipt confirms only commands main had applied at the freeze');
+  assert.equal(receipt.tick, tickAtFreeze, 'receipt names the exact halted tick');
+  assert.equal(receipt.tick, f.state.tick, 'no step completes behind the freeze past the receipt');
+  assert.equal(receipt.commandSequence, f.lane.getDiagnostics().workerClockLastAppliedCommandSequence,
+    'receipt confirms exactly the commands main had applied at the freeze');
   assert.equal(receipt.incarnation, f.lane.getDiagnostics().incarnation);
   assert.equal(receipt.attemptId, f.lane.getDiagnostics().attemptId);
   assert.equal(receipt.clockActive, false);
@@ -1289,4 +1291,81 @@ test('LIFE-34: freeze holds A at its completed tick, suppresses controls, resume
   const resumed = f.appliedCommands.map(({ command }) => command.p?.d)
     .filter(d => d?.code === 'KeyF' && d?.timeStamp === 600);
   assert.equal(resumed.length, 1, 'the next command after resume applies exactly once');
+});
+
+test('LIFE-34B I1: clock requests during freeze never step behind it and resume restores the latest request', async t => {
+  const f = await fixture(t, { bodies: 1 });
+  f.state.mode = 'flight';
+  f.state.timeScale = 1;
+  await f.until(120);
+  const runner = f.lane.runner;
+
+  // A veil-lift/graphics active request lands while frozen: recorded, not
+  // posted — the worker clock stays stopped behind the freeze.
+  runner.freezeForCandidate();
+  await f.settle();
+  const frozenTick = f.state.tick;
+  const frozenSteps = f.clock.stepCount;
+  assert.equal(runner.setClockActive(true), false, 'the active request records intent without waking the worker');
+  assert.equal(f.lane.getDiagnostics().workerClockRequested, false);
+  runner.prepareWithoutAdvance();
+  await f.settle();
+  await f.until(320);
+  assert.equal(f.state.tick, frozenTick, 'no step runs behind the freeze');
+  assert.equal(f.clock.stepCount, frozenSteps);
+  assert.equal(runner.resumeFromCandidate(), true, 'resume restores the latest (active) request');
+  runner.heartbeat(f.now());
+  await f.settle();
+  await f.until(520);
+  assert.ok(f.state.tick > frozenTick, 'tick continues after resume');
+
+  // A pause lands while frozen: it wins over the pre-freeze active request.
+  await f.settle();
+  runner.freezeForCandidate();
+  await f.settle();
+  const heldTick = f.state.tick;
+  const heldSteps = f.clock.stepCount;
+  assert.equal(runner.setClockActive(false), false);
+  assert.equal(runner.resumeFromCandidate(), false, 'resume restores the latest (paused) request');
+  await f.settle();
+  await f.until(720);
+  assert.equal(f.state.tick, heldTick, 'resume never un-pauses behind the player pause');
+  assert.equal(f.clock.stepCount, heldSteps);
+  runner.setClockActive(true);
+  runner.heartbeat(f.now());
+  await f.settle();
+  await f.until(920);
+  assert.ok(f.state.tick > heldTick, 'an explicit active request after resume runs again');
+});
+
+test('LIFE-34B I2: pre-freeze ring contents do not execute after the stop and the receipt is exact', async t => {
+  const f = await fixture(t, { bodies: 1 });
+  f.state.mode = 'flight';
+  f.state.timeScale = 1;
+  await f.until(120);
+  await f.settle();
+  const runner = f.lane.runner;
+  const tick0 = f.state.tick;
+  const steps0 = f.clock.stepCount;
+  const cmd0 = f.lane.getDiagnostics().workerClockLastAppliedCommandSequence;
+
+  // A motion control sits in the envelope ring unflushed at the freeze.
+  laneDomEvent({ type: 'mousemove', clientX: 321, clientY: 123, timeStamp: 700 });
+  const receipt = runner.freezeForCandidate();
+  await f.settle();
+  assert.equal(receipt.tick, tick0, 'receipt names the exact halted tick');
+  assert.equal(receipt.commandSequence, cmd0, 'receipt names the exact halted command sequence');
+  assert.equal(f.state.tick, tick0);
+  assert.equal(f.clock.stepCount, steps0, 'no step executes after the stop');
+  assert.equal(f.lane.getDiagnostics().workerClockLastAppliedCommandSequence, cmd0);
+  const queued = f.appliedCommands.map(({ command }) => command.p?.d)
+    .filter(d => d?.timeStamp === 700);
+  assert.equal(queued.length, 0, 'ring contents queued before the freeze never execute behind the stop');
+
+  assert.equal(runner.resumeFromCandidate(), true);
+  await f.settle();
+  await f.until(320);
+  const resumed = f.appliedCommands.map(({ command }) => command.p?.d)
+    .filter(d => d?.timeStamp === 700);
+  assert.equal(resumed.length, 1, 'the queued control applies exactly once on resume');
 });

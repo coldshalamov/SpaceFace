@@ -2428,6 +2428,16 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
   // simLike argument is { helpers, spawn } so the production runtime (which
   // exposes helpers/spawn but not its sim object) serves identically.
   function beginWorkerRestore(payload, admissionGeneration) {
+    // LIFE-34B: a caller-pinned revision must name the slot this restore
+    // opens; a mismatch refuses the attempt before any restore work. The
+    // load itself re-resolves the pin by headers (saveSystem loadAsync).
+    const pin = payload?.revisionPin;
+    if (pin && typeof pin === 'object' && payload.slot && payload.slot !== 'latest'
+      && pin.slot !== payload.slot) {
+      host.bus.emit('save:error', { slot: payload.slot, reason: 'save_changed',
+        continueAdmission: payload.continueAdmission ?? null });
+      return false;
+    }
     if (host.liveStep && onRestorePicture && payload?.continueAdmission != null) {
       if (payload.attemptId !== nativeReceipt.attemptId || payload.incarnation !== nativeReceipt.incarnation
           || payload.continueAdmission !== admissionGeneration) return false;
@@ -2693,7 +2703,10 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         // per RESTORE_YIELD_SLICE_MS slice, so this worker keeps answering
         // mirror/directive traffic behind the loading card instead of one long
         // task. The ack still settles only on the final verdict — same contract.
-        const result = await s.load((args && args.slot) || undefined, { preferAsync: true });
+        const result = await s.load((args && args.slot) || undefined, {
+          preferAsync: true,
+          revisionPin: args?.revisionPin && typeof args.revisionPin === 'object' ? args.revisionPin : undefined,
+        });
         return { ok: result === true, result };
       }],
       ['saveDelete', async (args) => {

@@ -7,8 +7,9 @@ import { session } from './helpers/continueFlight.mjs';
 import { createBus } from '../src/core/eventBus.js';
 import { installGameStartRecovery } from '../src/core/gameStartRecovery.js';
 import { installWorkerContinueTransition } from '../src/runtime/workerContinueTransition.js';
-import { campaignStore } from './helpers/campaignStore.mjs';
+import { campaignFlight, campaignStore } from './helpers/campaignStore.mjs';
 import { pinSaveRevision, resolvePinnedSaveRevision } from '../src/save/store/saveFileStore.js';
+import { fnv1a } from '../src/save/checksum.js';
 
 const raw = readFileSync(new URL('./fixtures/saves/continue-v27-tether.json', import.meta.url), 'utf8');
 for (const outcome of ['complete', 'superseded', 'lost pilot']) {
@@ -85,7 +86,7 @@ test('LIFE-34: a staged Continue pins its save revision and refuses the next aut
 
   await handle.write('quick', header(1), payload({ rev: 1 }));
   const pin = await pinSaveRevision(handle, 'quick');
-  assert.deepEqual({ ...pin }, { slot: 'quick', generation: 1, recovery: false });
+  assert.deepEqual({ ...pin }, { slot: 'quick', present: true, generation: 1, recovery: false });
   const resolved = await resolvePinnedSaveRevision(handle, pin);
   assert.equal(resolved.header.generation, 1);
   assert.deepEqual(JSON.parse(new TextDecoder().decode(resolved.payload)), { rev: 1 });
@@ -99,9 +100,88 @@ test('LIFE-34: a staged Continue pins its save revision and refuses the next aut
 
   // An absent slot pins to no revision and resolves absent until one lands.
   const absent = await pinSaveRevision(handle, 'manual-1');
+  assert.deepEqual({ ...absent }, { slot: 'manual-1', present: false, generation: null, recovery: false });
   assert.equal(await resolvePinnedSaveRevision(handle, absent), null);
   await handle.write('manual-1', header(1), payload({ rev: 1 }));
   await assert.rejects(resolvePinnedSaveRevision(handle, absent), /Save revision changed/);
+
+  // LIFE-34B: absent and present-but-null-generation are distinct states.
+  // The current SFS codec validates generation on write and read alike, so
+  // a legacy null-generation header reaches the pin surface only as an
+  // already-decoded handle row; exercise that seam directly. It pins
+  // present:true, resolves while unchanged, refuses once gone, and refuses
+  // behind an absent pin.
+  let legacyRow = { header: { generation: undefined }, payload: payload({ rev: 9 }), recovery: false };
+  const legacyHandle = { read: async () => legacyRow };
+  const legacy = await pinSaveRevision(legacyHandle, 'manual-9');
+  assert.deepEqual({ ...legacy }, { slot: 'manual-9', present: true, generation: null, recovery: false });
+  assert.equal((await resolvePinnedSaveRevision(legacyHandle, legacy)).header.generation ?? null, null);
+  legacyRow = null;
+  await assert.rejects(resolvePinnedSaveRevision(legacyHandle, legacy), /Save revision changed/);
+  legacyRow = { header: { generation: undefined }, payload: payload({ rev: 10 }), recovery: false };
+  const absentLegacy = await pinSaveRevision({ read: async () => null }, 'manual-10');
+  await assert.rejects(resolvePinnedSaveRevision(legacyHandle, absentLegacy), /Save revision changed/,
+    'a null-generation file appearing behind an absent pin refuses, never resolves');
+});
+
+test('LIFE-34B: Continue racing an autosave loads the pinned revision or refuses, never the newer one', async t => {
+  const { save, state, events, store } = await campaignFlight(t);
+  state.player.credits = state.economy.credits = 4242;
+  assert.equal(await save.saveAsync('quick'), true);
+  const campaignId = save._campaignId;
+  const handle = store.campaign(campaignId);
+  const key = campaignId + ':quick';
+  assert.equal((await save.listSlots())[key].generation, 1);
+  const env2 = JSON.parse(new TextDecoder().decode((await handle.read('quick')).payload));
+  assert.equal(typeof env2.data.player.credits, 'number');
+  env2.data.player.credits = 7777;
+  env2.checksum = fnv1a(JSON.stringify(env2.data));
+  const header2 = { kind: 'campaign', campaignId, gameVersion: 'test', schema: env2.version,
+    savedAt: env2.savedAt, playtime: env2.playtimeS || 0, generation: 2, card: { name: 'Pilot' } };
+  const payload2 = new TextEncoder().encode(JSON.stringify(env2));
+  const loadedCredits = () => events.filter(e => e.name === 'save:loaded').at(-1)?.payload.restoredEconomy?.credits;
+
+  // Untouched attempt: the pinned revision loads exactly.
+  state.player.credits = state.economy.credits = 9999;
+  events.length = 0;
+  assert.equal(await save.loadAsync('latest'), true, 'pinned revision loads');
+  assert.equal(loadedCredits(), 4242);
+
+  // Racing autosave: generation 2 lands after slot selection (the pin mint)
+  // and before restore opens. The attempt refuses; the live world is intact.
+  state.player.credits = state.economy.credits = 9999;
+  events.length = 0;
+  const entitiesBefore = state.entities;
+  const modeBefore = state.mode;
+  const seqBefore = save._restoreSequence;
+  const originalList = save.listSlots;
+  let injected = false;
+  save.listSlots = async function (...args) {
+    const cards = await originalList.apply(this, args);
+    if (!injected) {
+      injected = true;
+      await handle.write('quick', header2, payload2);
+    }
+    return cards;
+  };
+  t.after(() => { delete save.listSlots; });
+  assert.equal(await save.loadAsync('latest'), false, 'a moved slot refuses the attempt');
+  assert.equal(injected, true, 'the autosave landed inside the attempt window');
+  assert.equal(events.filter(e => e.name === 'save:loaded').length, 0, 'no newer revision loaded');
+  const refusal = events.filter(e => e.name === 'save:error').at(-1);
+  assert.equal(refusal?.payload.reason, 'save_changed');
+  assert.ok(String(refusal?.payload.slot).endsWith('quick'));
+  assert.equal(state.entities, entitiesBefore, 'old world intact on refusal');
+  assert.equal(state.mode, modeBefore);
+  assert.equal(state.player.credits, 9999);
+  assert.equal(save._restoreSequence, seqBefore, 'restore never opened behind the refusal');
+
+  // The successor attempt pins the moved revision and loads exactly it.
+  delete save.listSlots;
+  events.length = 0;
+  assert.equal(await save.loadAsync('latest'), true, 'successor attempt loads the new revision');
+  assert.equal(loadedCredits(), 7777);
+  assert.equal((await save.listSlots())[key].generation, 2);
 });
 
 test('exit disarms late worker success or failure before the next Continue', () => {

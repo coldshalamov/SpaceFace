@@ -3085,6 +3085,9 @@ function buildLane({
   
   function flushDirectives({ projectCursor = false, frame = false } = {}) {
     if (laneClosed || !ready) return;
+    // LIFE-34B I2: while candidate-frozen nothing posts behind the stop —
+    // ring contents and owed steps wait for resumeFromCandidate's flush.
+    if (candidateFrozen) return;
     if (frame) {
       // Sample before back pressure can defer the post. Each button transition
       // seals the previous axes even when several callbacks share a reply.
@@ -3522,6 +3525,14 @@ function buildLane({
     },
     setClockActive(active) {
       if (laneClosed) return false;
+      // LIFE-34B I1: while candidate-frozen the worker clock stays stopped.
+      // A request (pause/veil/graphics) is recorded as the latest intent
+      // without posting an active clockControl behind the freeze;
+      // resumeFromCandidate restores this latest request, never a stale one.
+      if (candidateFrozen) {
+        candidateFrozenClockRequested = active === true;
+        return false;
+      }
       workerClockRequested = active === true;
       host.clockActive = workerClockRequested;
       if (!workerClockRequested) resetFlightPictureHold();
@@ -3537,6 +3548,10 @@ function buildLane({
     // clock stops before the next step, outgoing controls are suppressed,
     // and the receipt confirms the last command sequence and completed-tick
     // prefix main has applied. World, frame and save handle stay put.
+    // LIFE-34B I2: no flush after the stop — pre-freeze ring contents and
+    // owed steps stay queued for resume (applied once, in order) instead of
+    // executing behind the freeze, so the receipt's tick/commandSequence
+    // exactly describe the completed step the worker halted at.
     freezeForCandidate() {
       if (laneClosed) return null;
       if (!candidateFrozen) {
@@ -3549,7 +3564,6 @@ function buildLane({
         if (ready) {
           try { postWorkerClockControl(); }
           catch (error) { failLane(String(error), 'clock-control'); }
-          flushDirectives();
         }
       }
       return {
