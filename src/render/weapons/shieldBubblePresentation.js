@@ -11,7 +11,7 @@
  */
 
 import { setShieldShellClock } from './shieldShell.js';
-import { hasShieldContact, shieldStrikeRecord, SHIELD_CONTACT_EPSILON, SHIELD_HIT_SLOTS } from './shieldContacts.js';
+import { sampleShieldLoad, hasShieldContact, shieldStrikeRecord, SHIELD_CONTACT_EPSILON, SHIELD_HIT_SLOTS } from './shieldContacts.js';
 import {
   clearShieldScarSeats, createShieldScarSeats, decayShieldScarSeats,
   findShieldScarSeat, noteShieldScarStrike,
@@ -21,6 +21,10 @@ import {
 export const SHIELD_BUBBLE_PRESENTATION_EPSILON = 0.015;
 
 export function shouldPresentShieldBubble(shield, flash, hasContact = false, collapseTime = 0) {
+  // FX-38 keeps the shipped contract: a broken shield retains no bubble in either lane
+  // (test/shield-bubble-quiet-latch.test.mjs pins it). Bulk depletion is still recorded
+  // as uFlash > 1 rupture for the pooled lane's restore read; local tears present
+  // through their contact seat while charge remains.
   return Number(shield) > 0 && Boolean(hasContact);
 }
 
@@ -92,13 +96,30 @@ function zeroShieldHitUniforms(uniforms, userData) {
  * brighter. Runs only on the awake path (the quiet latch returns before it), reads the live
  * record without allocating, and allocates the book exactly once per bubble on its first hit.
  */
+function syncOccupant(entity, data, uniforms) {
+  const generation = entity.occupantGeneration;
+  if (generation == null || generation === data._shieldGeneration) return;
+  if (data._shieldGeneration != null) {
+    if (data._sfShieldScarSeats) clearShieldScarSeats(data._sfShieldScarSeats);
+    zeroShieldHitUniforms(uniforms, data);
+    data._sfScarContact = data._sampleRecord = data._tear = null;
+    data._prevShield = null;
+    data._collapseTimer = 0;
+    data._sfShieldQuietLatched = data._reknit = false;
+    if (uniforms.uFlash) uniforms.uFlash.value = 0;
+  }
+  data._shieldGeneration = generation;
+  shieldStrikeRecord(entity.id, generation);
+}
+
 export function syncShieldScarSeats(entity, shieldBubble, dt, motionReduce) {
   const uniforms = shieldBubble.material && shieldBubble.material.uniforms;
   if (!entity || entity.id == null || !uniforms) return;
   const userData = shieldBubble.userData || (shieldBubble.userData = {});
-  const record = shieldStrikeRecord(entity.id);
+  syncOccupant(entity, userData, uniforms);
+  const record = shieldStrikeRecord(entity.id, entity.occupantGeneration);
   const live = record?.dirs;
-  if (!live || !(entity.shield > 0)) {
+  if (!live || !(entity.shield > 0 || uniforms.uFlash?.value > 1)) {
     if (userData._sfShieldScarSeats) clearShieldScarSeats(userData._sfShieldScarSeats);
     userData._sfScarContact = null;
     zeroShieldHitUniforms(uniforms, userData);
@@ -109,7 +130,7 @@ export function syncShieldScarSeats(entity, shieldBubble, dt, motionReduce) {
   const previous = same ? userData._sfScarCursor : 0;
   userData._sfScarContact = record;
   userData._sfScarRevision = record.revision;
-  userData._sfScarCursor = record.cursor;
+  userData._sfScarCursor = record.serial;
   record.seated = true;
   const hitValues = shieldHitValues(uniforms, userData);
   let book = userData._sfShieldScarSeats;
@@ -123,6 +144,8 @@ export function syncShieldScarSeats(entity, shieldBubble, dt, motionReduce) {
   const radius = shieldShellRadius(shieldBubble, entity);
   const boundKey = shieldBubble.uuid || 'shieldBubble';
   for (let i = 0; i < SHIELD_HIT_SLOTS; i++) {
+    const slot = record.meta[i];
+    if (slot.recovering) slot.sampleAge = slot.age;
     const o = i * 4;
     const w = live[o + 3];
     if (!(w > SHIELD_CONTACT_EPSILON)) {
@@ -133,8 +156,7 @@ export function syncShieldScarSeats(entity, shieldBubble, dt, motionReduce) {
     const len = Math.hypot(live[o], live[o + 1], live[o + 2]);
     if (!(len > 1e-4)) continue;
     const dx = live[o] / len; const dy = live[o + 1] / len; const dz = live[o + 2] / len;
-    const age = (record.cursor - 1 - i + SHIELD_HIT_SLOTS) % SHIELD_HIT_SLOTS;
-    const fresh = record.cursor - 1 - age >= previous;
+    const fresh = slot.serial > previous;
     const px = dx * radius; const py = dy * radius; const pz = dz * radius;
     if (fresh) noteShieldScarStrike(book, entity.id, boundKey, px, py, pz, radius);
     let seatedW = w;
@@ -143,7 +165,7 @@ export function syncShieldScarSeats(entity, shieldBubble, dt, motionReduce) {
     if (seatIndex >= 0) {
       const seat = book[seatIndex];
       const heat = seat.heat;
-      if (heat > 0) {
+      if (heat > 0 && !slot.broken && !slot.low) {
         seatedW = Math.min(1, w * (1 + SHIELD_SCAR_BOOST * heat));
         live[o + 3] = seatedW;
         const seatLen = Math.hypot(seat.localX, seat.localY, seat.localZ);
@@ -184,6 +206,7 @@ export function updateEntityShieldBubblePresentation(entity, shieldBubble, now, 
   }
   const userData = shieldBubble.userData || (shieldBubble.userData = {});
 
+  syncOccupant(entity, userData, shieldBubble.material.uniforms);
   if (userData._sfShieldQuietLatched) {
     if (
       entity.shield === userData._prevShield
@@ -212,15 +235,21 @@ export function updateEntityShieldBubblePresentation(entity, shieldBubble, now, 
 
   if (userData._collapseTimer == null) userData._collapseTimer = 0;
 
+  const fresh = sampleShieldLoad(entity, userData, previousShield);
   if (up) {
-    if (entity.shield < previousShield - 0.5) {
-      uniforms.uFlash.value = Math.min(1.0, uniforms.uFlash.value + 0.8);
-    }
-    // Re-online: the shell was DOWN and is back (the recharge completing through zero). One soft
-    // re-knit sweep, never overriding a hotter in-flight read (a bite that landed this frame).
     const reknit = shieldReknitFlashForTransition(previousShield, entity.shield);
     if (reknit > 0 && uniforms.uFlash.value < reknit) {
       uniforms.uFlash.value = reknit;
+      userData._reknit = true;
+    } else if (reknit > 0) {
+      // FX-38: a stale collapse flash (2.4) is not a hotter in-flight read once the
+      // shield is back up; the one restore accent takes the channel on the transition.
+      uniforms.uFlash.value = reknit;
+      userData._reknit = true;
+    }
+    if (fresh && userData._reknit) {
+      uniforms.uFlash.value = 0;
+      userData._reknit = false;
     }
     // Mid-regeneration charging stays silent: the bubble belongs to impact/collapse/re-online
     // response, not passive shield bookkeeping, so a healthy regenerating ship shows no ghost sphere.
@@ -229,6 +258,7 @@ export function updateEntityShieldBubblePresentation(entity, shieldBubble, now, 
     userData._collapseTimer = 0;
   } else {
     if (previousShield > 0) {
+      userData._reknit = false;
       userData._collapseTimer = 0.32;
       uniforms.uFlash.value = 2.4;
     }
@@ -236,7 +266,7 @@ export function updateEntityShieldBubblePresentation(entity, shieldBubble, now, 
       userData._collapseTimer -= dt;
       uniforms.uFlash.value *= Math.pow(0.1, dt);
       flash = uniforms.uFlash.value;
-    }
+    } else uniforms.uFlash.value = 0;
   }
   userData._prevShield = entity.shield;
 

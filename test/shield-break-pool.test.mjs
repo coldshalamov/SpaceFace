@@ -71,3 +71,32 @@ test('a saturated puff keeps its original hit time too', async t => {
   assert.ok(Math.abs(pool.families.puff.data[3]) < 1e-6);
   assert.ok(Math.abs(pool.families.puff.death[0] - 0.32) < 1e-6);
 });
+
+import { planPlayerShieldSplash } from '../src/render/weapons/playerSurfaceSplash.js';
+import { submitShieldHit, readShieldContacts, readShieldContactMeta, ageShieldContacts, clearShieldContacts } from '../src/render/weapons/shieldContacts.js';
+
+test('FX-38 receipt planner preserves the split and drains the outward tear', t => {
+  const { bus, target } = setup(t);
+  clearShieldContacts();
+  t.after(() => clearShieldContacts());
+  target.shieldMax = 100;
+  // Exercise the additive receipt adapter explicitly. The current VFX break
+  // branch emits debris only and never forwards the receipt to the shell.
+  bus.on('combat:damage', p => submitShieldHit(planPlayerShieldSplash(p, target)));
+  const receipt = { targetId: target.id, attackerId: 1, pos: target.pos, normal: { x: -1, z: 0 },
+    shieldAbsorbed: true, before: { shield: 12 }, shieldDamage: 12, hullDamage: 8, amount: 20 };
+  bus.emit('combat:damage', { ...receipt, brokeShield: true });
+  const [seat] = readShieldContactMeta(target.id);
+  assert.ok(seat.broken && seat.gap === 1);
+  assert.equal(seat.absorbed, 12);
+  assert.equal(seat.passed, 8);
+  const wire = readShieldContacts(target.id);
+  assert.ok(Math.hypot(wire[0],wire[1],wire[2]) >= 9);
+  const peak = wire[3];
+  ageShieldContacts(.10);
+  assert.ok(wire[3] < peak*.25);
+  clearShieldContacts();
+  bus.emit('combat:damage', { ...receipt, shieldDamage: 5, hullDamage: 0, amount: 5 });
+  assert.ok(readShieldContactMeta(target.id)[0].low);
+  assert.ok(readShieldContacts(target.id)[3] < 1);
+});

@@ -1,3 +1,5 @@
+import { shieldTangent } from '../weapons/shieldContacts.js';
+
 // The Line bites a shielded hull and the membrane answers (inf-line-shield-bite).
 //
 // The shield-contact wire (`weapons/shieldContacts.js` — the four decay slots the shield shell
@@ -71,6 +73,8 @@ export function targetShieldUp(target) {
  */
 export function resolveLatchShieldBite(target, sourceX, sourceZ, out = {}, strength = LINE_SHIELD_LATCH_STRENGTH) {
   out.live = false;
+  out.refresh = false;
+  out.entityId = null;
   out.dirX = 0;
   out.dirZ = 0;
   out.strength = 0;
@@ -79,6 +83,20 @@ export function resolveLatchShieldBite(target, sourceX, sourceZ, out = {}, stren
   if (!dir) return out;
   out.dirX = dir.x;
   out.dirZ = dir.z;
+  out.entityId = target.id;
+  out.occupantGeneration = target.occupantGeneration;
+  out.shieldCharge = target.shield;
+  out.shieldMax = target.shieldMax;
+  const origin = out.origin ||= {};
+  const incident = out.incident ||= {};
+  const scale = 1 / Math.hypot(1, 0.12);
+  origin.x = dir.x * scale;
+  origin.y = 0.12 * scale;
+  origin.z = dir.z * scale;
+  incident.x = -dir.x;
+  incident.y = 0;
+  incident.z = -dir.z;
+  out.tangent = shieldTangent(origin, incident, out.tangent);
   out.live = true;
   out.strength = Math.max(0, strength);
   return out;
@@ -95,6 +113,7 @@ export function resolveLatchShieldBite(target, sourceX, sourceZ, out = {}, stren
  * load, no cadence due — no bite.
  */
 export function resolveLineShieldSustain(now, lastBiteAt, load, whip, shieldUp, reduced = false, out = {}) {
+  out.refresh = false;
   out.bite = false;
   out.strength = 0;
   if (!shieldUp) return out;
@@ -103,6 +122,7 @@ export function resolveLineShieldSustain(now, lastBiteAt, load, whip, shieldUp, 
   if (l <= LINE_SHIELD_LOAD_FLOOR && w <= LINE_SHIELD_LOAD_FLOOR) return out;
   const at = finite(lastBiteAt, -Infinity);
   if (Number.isFinite(at) && now - at < LINE_SHIELD_SUSTAIN_S) return out;
+  out.refresh = true;
   out.bite = true;
   // Load is the answer's body; whip is its edge. A fully loaded line never reads as hard as a
   // hull hit — it is a steady carry, not a strike.

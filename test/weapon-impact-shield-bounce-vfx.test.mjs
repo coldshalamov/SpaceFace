@@ -187,11 +187,11 @@ function combatWorld(t) {
     scene.add(mesh);
     return ship;
   }
-  function strike(target, velocity, weaponId) {
-    const point = { x: target.pos.x - target.radius, z: target.pos.z };
+  function strike(target, velocity, weaponId, side = -1) {
+    const point = { x: target.pos.x + side * target.radius, z: target.pos.z };
     const bolt = helpers.spawnEntity({ type: 'projectile', ownerId: player.id, team: 0,
       pos: point, vel: velocity, radius: .1, mass: .1, rot: 0, data: { weaponId, damage: 20, damageType: 'kinetic' } });
-    const receipt = surfaceContactFromBodies(bolt, target, { point, normal: { x: -1, z: 0 } }, state.tick);
+    const receipt = surfaceContactFromBodies(bolt, target, { point, normal: { x: side, z: 0 } }, state.tick);
     const hit = projectileHitPayload(bolt, target, point, receipt);
     assert.equal(gun.resolveProjectileHit(hit).keepAlive, false, 'the live weapon terminates this bolt');
     return hit;
@@ -300,4 +300,48 @@ test('twin cutter joins real consecutive points and breaks on a miss and replace
   assert.equal(pool.slots.filter(s => s.alive && s.cutLife === next.occupantGeneration).length, 1);
   pool.update(2, w.system._weaponPresenter._scorchPoseCallback);
   assert.equal(pool.live, 0);
+});
+
+import { readShieldContactMeta, clearShieldContacts, submitShieldHit } from '../src/render/weapons/shieldContacts.js';
+import { planPlayerShieldSplash } from '../src/render/weapons/playerSurfaceSplash.js';
+import { updateEntityShieldBubblePresentation } from '../src/render/weapons/shieldBubblePresentation.js';
+
+test('FX-38 combatWorld bolts carry charge loss on opposite seats, reuse clears fallback and pool', t => {
+  const w = combatWorld(t), ship = w.receiver(100);
+  clearShieldContacts();
+  const uniforms = { uFlash: { value: 0 }, uHit0: { value: new THREE.Vector4() } };
+  const bubble = { material: { uniforms }, userData: {} };
+  const sample = () => updateEntityShieldBubblePresentation(ship, bubble, 1, 1, false, .01);
+  sample();
+  for (const side of [-1,1]) {
+    const before = ship.shield;
+    const hit = w.strike(ship, { x: -80*side, z: 10 }, 'wpn_autocannon_s', side);
+    w.bus.emit('projectile:hit', hit);
+    sample();
+    const seat = readShieldContactMeta(ship.id).at(-1);
+    assert.ok(side*seat.origin.x > .9);
+    assert.equal(seat.absorbed, before-ship.shield);
+    assert.ok(Math.abs(seat.tangent.z) > .9);
+    assert.equal(uniforms.uFlash.value, 0);
+  }
+  assert.equal(readShieldContactMeta(ship.id).length, 2);
+  assert.ok(uniforms.uHit0.value.w > 0);
+  ship.occupantGeneration = 'replacement';
+  sample();
+  assert.equal(readShieldContacts(ship.id), null);
+  assert.equal(uniforms.uHit0.value.w, 0);
+  assert.equal(bubble.visible, false);
+});
+
+test('FX-38 combatWorld split receipt supplies the incident and both damage portions to the adapter', t => {
+  const w = combatWorld(t), ship = w.receiver(2);
+  clearShieldContacts();
+  w.bus.on('combat:damage', p => submitShieldHit(planPlayerShieldSplash(p, ship)));
+  const hit = w.strike(ship, { x: 80, z: 20 }, 'wpn_autocannon_s');
+  w.bus.emit('projectile:hit', hit);
+  const [seat] = readShieldContactMeta(ship.id);
+  assert.ok(seat.broken && seat.origin.x < -.9);
+  assert.equal(seat.absorbed, 2);
+  assert.ok(Math.abs(seat.passed - (ship.hullMax - ship.hull)) < 1e-5);
+  assert.ok(seat.tangent.z > 0);
 });

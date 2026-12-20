@@ -1,3 +1,4 @@
+import { shieldTangent } from './shieldContacts.js';
 import { CONTACT_MARK_KINDS } from './contactMarks.js';
 
 /**
@@ -32,4 +33,24 @@ export function planPlayerSurfaceSplash({
   const radius = Number.isFinite(targetRadius) && targetRadius > 0 ? targetRadius : 12;
   return { markKind: surfaceResponseKind(variant), width: Math.max(2.4, Math.min(6.2, radius * .27)),
     life: q.life, quality: quality || 'med' };
+}
+
+// Receipt-aware counterpart to the presenter/vfx normal-only addShieldContact
+// path. Pass the result to submitShieldHit instead of stamping a second ring.
+export function planPlayerShieldSplash(p, target) {
+  if (!p || !(p.hitShield || p.shieldAbsorbed || p.shieldDamage > 0 || p.brokeShield)) return null;
+  const n = p.normal ?? p.receipt?.normal ?? p.originDirection;
+  const len = Math.hypot(n?.x, n?.z);
+  if (!(len > 1e-6)) return null;
+  const scale = 1 / Math.hypot(1, 0.12);
+  const origin = { x: n.x / len * scale, y: 0.12 * scale, z: n.z / len * scale };
+  const incident = p.receipt?.relativeVelocity ?? p.approach ?? p.incident ?? p.projectileVelocity;
+  const absorbed = p.shieldDamage ?? p.absorbed ?? 0;
+  return {
+    entityId: p.targetId ?? target?.id, origin, incident, tangent: shieldTangent(origin, incident),
+    absorbed, passed: p.passed ?? ((p.hullDamage ?? 0) + (p.armorDamage ?? 0)),
+    shieldCharge: p.before?.shield ?? p.shieldCharge ?? (target ? target.shield + absorbed : undefined),
+    shieldMax: target?.shieldMax ?? p.shieldMax, brokeShield: p.brokeShield,
+    occupantGeneration: p.targetGeneration ?? target?.occupantGeneration, quality: p.quality,
+  };
 }
