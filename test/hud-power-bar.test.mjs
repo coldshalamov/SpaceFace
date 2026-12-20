@@ -34,6 +34,7 @@ import {
   installSwarmTeaching, liveTeachingCardIds, releaseSwarmTeaching, resetSwarmTeachingSession, visibleTeachingCardId,
 } from '../src/ui/swarmTeaching.js';
 import { primeCoreRows } from './helpers/primeCoreRows.js';
+import { MAIN_TO_SIM_BUS_EVENTS, KNOWN_UNFORWARDED_BUS_EVENTS as KNOWN_UNFORWARDED } from '../src/core/mainToSimEventSurface.js';
 
 const FORBIDDEN_FLIGHT_WORDS = /\b(Well|Repulsor|Seed|Field|Cone|Rig|Gyre|Massline|Mass Seed)\b/i;
 
@@ -403,6 +404,8 @@ function lessonSession() {
   bus.on('hud:firstUse', (p) => taught.push(p.verbId));
   const offers = [];
   bus.on('hud:firstUse', (p) => { if (p.verbId === 'firstHostileBox') offers.push(p); });
+  const shownEvents = [];
+  bus.on('swarm:teachShown', (p) => shownEvents.push(p));
   let dom = null;
   let saves = 0;
   let returning = null;
@@ -415,6 +418,7 @@ function lessonSession() {
     bus,
     taught,
     offers,
+    shownEvents,
     mount,
     cards: () => Array.from(dom.doc.getElementById('sf-teach-lane')?.querySelectorAll('.sf-teach') || []),
     /** Fly a new game up to the moment onboarding teaches the first hostile box. */
@@ -424,15 +428,15 @@ function lessonSession() {
       taught.length = 0;
       mount(state);
       returning?.destroy();
-      returning = null;
-      const teacher = Object.create(onboarding);
-      teacher.bus = bus;
-      teacher.state = state;
-      teacher.update(0.2, state);
+      // The real init, as the sim host runs it: the lesson-shown stamp subscription must be live
+      // when the card seats, or the persisted shown flag would never be proved by this harness.
+      returning = Object.create(onboarding);
+      returning.init({ state, bus, helpers: {}, registry: null });
+      returning.update(0.2, state);
       state.input.selectEdges = [{ kind: 'tab', x: 120, z: 0 }];
       tickSelection(state);
-      teacher.update(0.2, state);
-      teacher.update(0.2, state);
+      returning.update(0.2, state);
+      returning.update(0.2, state);
       assert.equal(taught.filter((id) => id === 'firstHostileBox').length, 1, 'onboarding offered the lesson once');
       return state;
     },
@@ -519,12 +523,16 @@ test('a telekinesis lesson still queued when the run ends is taught on Continue 
     session.bus.emit('game:exitToMenu');
     assert.deepEqual(liveTeachingCardIds(), []);
     assert.equal(saved.player.hints.firstHostileBox, true, 'the save already counts the lesson as offered');
+    assert.equal(saved.player.hints.firstHostileBoxShown, undefined, 'queued is not shown');
 
     const state = session.continueSave(saved);
     assert.equal(visibleTeachingCardId(), lesson);
     assert.equal(session.cards().length, 1);
+    assert.equal(state.player.hints.firstHostileBoxShown, true, 'the seat stamped the save');
     session.bus.emit('game:exitToMenu');
+    const offersBefore = session.offers.length;
     session.continueSave(state);
+    assert.equal(session.offers.length, offersBefore, 'onboarding does not offer a shown lesson again');
     assert.deepEqual(liveTeachingCardIds(), [], 'once seen it stays taught');
   } finally { session.close(); }
 });
@@ -575,13 +583,15 @@ test('two saves typed with the same universe seed keep their own telekinesis les
     assert.ok(Number.isInteger(seenToken) && Number.isInteger(owedToken));
     assert.notEqual(seenToken, owedToken, 'onboarding told the two saves apart');
 
-    session.continueSave(seenSave);
-    assert.equal(session.offers.at(-1).reoffer, true, 'onboarding did offer it again');
-    assert.equal(session.offers.at(-1).saveToken, seenToken, 'a load keeps the token');
+    const offersBefore = session.offers.length;
+    const seenState = session.continueSave(seenSave);
+    assert.equal(session.offers.length, offersBefore, 'onboarding does not offer a shown lesson again');
+    assert.equal(seenState.player.hints.boxLessonToken, seenToken, 'a load keeps the token');
     assert.deepEqual(liveTeachingCardIds(), [], 'the pilot of that save already saw it');
     session.bus.emit('game:exitToMenu');
     session.continueSave(owed);
     assert.equal(session.offers.at(-1).saveToken, owedToken);
+    assert.equal(session.offers.at(-1).shown, false, 'the owed save was never shown');
     assert.equal(visibleTeachingCardId(), lesson);
   } finally { session.close(); }
 });
@@ -619,6 +629,66 @@ test('a save from before lesson tokens is not taught again on Continue, even whi
     assert.equal(session.offers.at(-1).reoffer, true);
     assert.equal(session.offers.at(-1).saveToken, null);
     assert.equal(state.player.hints.boxLessonToken, undefined, 'a load never mints a token');
+    assert.deepEqual(liveTeachingCardIds(), []);
+  } finally { session.close(); }
+});
+
+test('a telekinesis lesson still queued at relaunch is taught after Continue, once, and the seat stamps the save', () => {
+  const session = lessonSession();
+  const lesson = 'firstuse:firstHostileBox';
+  try {
+    assert.ok(MAIN_TO_SIM_BUS_EVENTS.has('swarm:teachShown'), 'the shown report crosses the worker lane');
+    assert.equal(KNOWN_UNFORWARDED.has('swarm:teachShown'), false, 'and is not filed as unforwarded');
+    session.mount(telekinesisFlight());
+    session.bus.emit('hud:firstUse', { verbId: 'cargo', text: 'An earlier card.' });
+    const saved = session.newGame();
+    assert.equal(visibleTeachingCardId(), 'firstuse:cargo');
+    assert.ok(liveTeachingCardIds().includes(lesson), 'the lesson is waiting behind it');
+    assert.equal(session.shownEvents.length, 0, 'a queued lesson reports nothing');
+    session.bus.emit('game:exitToMenu');
+    assert.equal(saved.player.hints.firstHostileBoxShown, undefined, 'the save knows it was offered, not shown');
+
+    resetSwarmTeachingSession(); // the page reload: lane debts and session memory are gone
+    const relaunched = session.continueSave(saved);
+    assert.equal(session.offers.at(-1).reoffer, true);
+    assert.equal(session.offers.at(-1).shown, false, 'onboarding knows the seat never happened');
+    assert.equal(visibleTeachingCardId(), lesson, 'the lesson teaches after relaunch');
+    assert.equal(session.shownEvents.length, 1, 'the seat reported exactly once');
+    assert.equal(session.shownEvents[0].verbId, 'firstHostileBox');
+    assert.equal(session.shownEvents[0].saveToken, saved.player.hints.boxLessonToken);
+    assert.equal(relaunched.player.hints.firstHostileBoxShown, true, 'the seat stamped the persisted save');
+
+    session.bus.emit('game:exitToMenu');
+    resetSwarmTeachingSession(); // another relaunch
+    const offersBefore = session.offers.length;
+    session.continueSave(relaunched);
+    assert.equal(session.offers.length, offersBefore, 'a shown lesson is never offered again');
+    assert.equal(session.shownEvents.length, 1, 'nor seated again');
+    assert.deepEqual(liveTeachingCardIds(), []);
+  } finally { session.close(); }
+});
+
+test('a save from before the shown flag re-offers once until the card seats, then never again', () => {
+  const session = lessonSession();
+  const lesson = 'firstuse:firstHostileBox';
+  try {
+    const seenSave = session.newGame();
+    assert.equal(visibleTeachingCardId(), lesson);
+    assert.equal(seenSave.player.hints.firstHostileBoxShown, true, 'today the seat stamps the flag');
+    // A save written before the flag existed: offered and (in truth) seen, but no flag on disk.
+    // Migration ruling: pre-flag saves read as emitted-but-unshown, so this save gets one repeat
+    // card — the bounded cost of never losing a queued lesson we cannot tell apart on disk.
+    delete seenSave.player.hints.firstHostileBoxShown;
+    session.bus.emit('game:exitToMenu');
+    resetSwarmTeachingSession();
+    const relaunched = session.continueSave(seenSave);
+    assert.equal(visibleTeachingCardId(), lesson, 'pre-flag saves read as emitted-but-unshown');
+    assert.equal(relaunched.player.hints.firstHostileBoxShown, true, 'the repeat seat stamps the flag');
+    session.bus.emit('game:exitToMenu');
+    resetSwarmTeachingSession();
+    const offersBefore = session.offers.length;
+    session.continueSave(relaunched);
+    assert.equal(session.offers.length, offersBefore, 'and never again');
     assert.deepEqual(liveTeachingCardIds(), []);
   } finally { session.close(); }
 });

@@ -569,8 +569,15 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       }
     } catch { /* motion is cosmetic */ }
     const remaining = Math.max(0, remainingMs);
+    const firstSeat = rec.shownAt === null;
     rec.shownAt = wallNow();
     rec.until = rec.shownAt + remaining;
+    // Only a seat proves the pilot saw the card; a queued card reports nothing. Tell the sim the
+    // telekinesis lesson seated so it can persist the shown flag — that flag is what survives a
+    // relaunch that forgets this session's in-session debt.
+    if (firstSeat && rec.card.id === FIRST_TELEKINESIS_ID) {
+      bus?.emit?.('swarm:teachShown', { verbId: 'firstHostileBox', id: rec.card.id, saveToken: rec.saveToken ?? null });
+    }
     if (rec.timer) clearTimeout(rec.timer);
     // A sticky ladder card has no read clock: only its mechanic or a round boundary ends it.
     if (rec.card.sticky) { rec.until = null; return; }
@@ -675,6 +682,9 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       },
       status: 'queued',
       el: null, timer: null, exitTimer: null, settleCancel: null, shownAt: null, until: null,
+      // On the record before the first seatNext below: a card that seats inside offer() must
+      // already carry its save's token for the lesson-shown report.
+      saveToken: raw.saveToken ?? null,
     };
     cards.set(rec.card.id, rec);
     seatNext();
@@ -887,9 +897,12 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       if (verbId === 'firstHostileLock' || verbId === 'firstHostileBox') {
         const lock = verbId === 'firstHostileLock';
         const saveToken = p.saveToken ?? null;
-        // After a load onboarding offers the lesson again without knowing whether it was ever seen.
-        // A save without a token is never owed one.
-        if (!lock && p.reoffer === true && (saveToken === null || !lessonDebts.has(saveToken))) return;
+        // After a load onboarding offers the lesson again. It takes the card when this session still
+        // owes the save one (the in-session debt), or when onboarding's persisted hints say the card
+        // never seated (`shown: false` — the relaunch path, where the debt died with the page). A
+        // save onboarding knows was shown is refused, and a save without a token is never owed one.
+        if (!lock && p.reoffer === true
+          && (saveToken === null || p.shown === true || (!lessonDebts.has(saveToken) && p.shown !== false))) return;
         const device = getPromptDevice();
         const key = verbChipKey(state, lock ? 'cycleTarget' : 'telekinesis');
         const line = lock
@@ -904,7 +917,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
         // memory, so a second new game never teaches it again to a pilot who saw it or has thrown.
         const verdict = offer({ id: lock ? `firstuse:${verbId}` : FIRST_TELEKINESIS_ID,
           mechanic: lock ? SWARM_TEACH_MECHANIC.lock : SWARM_TEACH_MECHANIC.telekinesis,
-          kicker: lock ? 'TARGET' : 'TELEKINESIS', line, sticky: true, repeat: lock });
+          kicker: lock ? 'TARGET' : 'TELEKINESIS', line, sticky: true, repeat: lock, saveToken });
         if (!lock && verdict === 'shown') {
           // 'shown' means accepted, perhaps only queued, not seated. The card carries its save's token so
           // clearGlass can owe the lesson again while shownAt === null. Any other path that silently
