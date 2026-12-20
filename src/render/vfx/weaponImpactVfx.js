@@ -1,4 +1,4 @@
-import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
+import { motionReducedFromSettings, resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 import {
   admitStructuralFxCue,
 } from '../../presentation/cueArbitration.js';
@@ -16,6 +16,7 @@ import { impactMaterialForTarget } from '../../presentation/causalVfxGrammar.js'
 import { impactForceScale, impactRadiusWU, impactSeverityForAmount } from './impactFeel.js';
 import { recipeUsesSweptMuzzle, resolveWeaponRecipe } from '../weapons/index.js';
 import { gunFamilyOf } from '../../data/gunFamilies.js';
+import { weaponEffect } from '../../data/vfxProfiles.js';
 import { weaponReceiptOwner } from '../../runtime/requiredWeaponOutcomes.js';
 import { canRepresentCombatBeam } from '../../runtime/combatBeamFrames.js';
 import { worldNowFor } from '../worldFrame.js';
@@ -34,7 +35,6 @@ function bounceKey(p) {
 // existing weapon-fire and impact pictures without a second pool or lifecycle.
 export function createWeaponImpactVfxMethods({
   IMPULSE_SHOVE_RENDER_CAP,
-  KINETIC_SPALL_VARIANTS,
   PLAYER_FACING_CONTACT_PRIORITY_FLOOR,
   SPR_COMBUSTION,
   SPR_FLASH,
@@ -157,16 +157,13 @@ export function createWeaponImpactVfxMethods({
   },
 
   // Ballistic muzzle exhaust for the presenter-live path: a sharp bore-gas punch along
-  // the shot axis plus dark propellant-carbon flecks. Energy and missile families return
+  // the shot axis plus dark propellant-carbon flecks. Recipes without bore gas return
   // immediately (their ignition is fully presenter-owned). No 3D casings: at top-down
   // distance the Mach tracer plus carbon read 100x better with zero mesh overhead.
   _emitBallisticMuzzleExhaust(origin, base, profile, burst) {
-    const family = profile && profile.family;
-    const variant = profile && profile.variant;
-    const ballistic = family === 'kinetic' || family === 'rail' || variant === 'concussion-slug';
-    if (!ballistic) return;
-    const sm = (profile && profile.sizeMul) || 1;
-    const rail = family === 'rail';
+    const muzzle = weaponEffect(profile?.variant)?.muzzle;
+    if (!muzzle) return;
+    const sm = profile.sizeMul || 1;
     const cosBase = Math.cos(base);
     const sinBase = Math.sin(base);
     const mx = origin.x + cosBase * 1.2;
@@ -181,7 +178,7 @@ export function createWeaponImpactVfxMethods({
     const flecks = Math.max(1, Math.min(3, Math.round(2 * (burst || 1))));
     for (let k = 0; k < flecks; k++) {
       const a = base + (k - (flecks - 1) * 0.5) * 0.4 + (Math.random() - 0.5) * 0.2;
-      const sp = (rail ? 16 : 11) + Math.random() * 10;
+      const sp = muzzle.gasSpeedWUS + Math.random() * 10;
       this._spawnSprite(SPR_PUFF, mx, 0.12, mz, 0.3 + Math.random() * 0.2,
         0.45 * sm, 1.3 * sm, 0.5, 0, '#14100d',
         Math.cos(a) * sp, Math.sin(a) * sp, 1.6, a);
@@ -391,11 +388,21 @@ export function createWeaponImpactVfxMethods({
       ? Math.max(admission.admissionPriority, PLAYER_FACING_CONTACT_PRIORITY_FLOOR)
       : admission.admissionPriority;
     const contact = this._contactReceipt(p);
-    // Kinetic spall: a solid slug biting armor throws 3-4 tumbling metal shards down the impact
-    // line. Cosmetic only — no gameplay entities, no colliders, half-second lives.
-    if (!hitShield && KINETIC_SPALL_VARIANTS.has(recipe && recipe.variant)) {
-      this._emitArmorSpall(pos, p, scale);
+    // A bolt life meets one point of one target once. A second delivery of that contact draws nothing.
+    if (contact && p.bolt?.slot >= 0) {
+      if (contact.boltSlot === p.bolt.slot && contact.boltGeneration === p.bolt.generation
+        && contact.boltX === pos.x && contact.boltZ === pos.z) return;
+      contact.boltSlot = p.bolt.slot;
+      contact.boltGeneration = p.bolt.generation;
+      contact.boltX = pos.x;
+      contact.boltZ = pos.z;
     }
+    const effect = weaponEffect(recipe.variant);
+    const response = effect.contact;
+    const sparkEnergy = Math.max(0, p.damage ?? p.amount ?? response.damage.fallbackHP);
+    const damageReach = response.damage.reach + sparkEnergy / response.damage.hpPerReach;
+    const struck = response.receiver === (hitShield ? 'shield' : 'hull')
+      && this._emitContactStrokes(pos, p, effect, scale, Math.min(response.damage.reachMax, damageReach));
     // Shield hits ripple and pass; only bare hull keeps the wound — and the wound names the weapon.
     if (!hitShield && tgt && tgt.pos) {
       const approach0 = p && (p.approach || p.dir) || null;
@@ -427,17 +434,8 @@ export function createWeaponImpactVfxMethods({
       let knx = n0 && Number(n0.x) || 0; let knz = n0 && Number(n0.z) || 0;
       if (n0 && !p.normal) { knx = -knx; knz = -knz; }
       if (!knx && !knz) knx = 1;
-      this._ensurePowerFx()?.gunImpact(gunFamilyOf(p && p.weaponId), pos.x, pos.z, knx, knz, hitShield, recipe && recipe.family === 'concussion', p && p.targetId, p && p.weaponId);
+      this._ensurePowerFx()?.gunImpact(gunFamilyOf(p && p.weaponId), pos.x, pos.z, knx, knz, hitShield, response.heavy, p && p.targetId, p && p.weaponId);
     }
-    const keepLegacyHit = recipe.variant === 'flak'
-      || recipe.family === 'missile'
-      || recipe.family === 'concussion'
-      || recipe.family === 'mine'
-      || recipe.family === 'beam'
-      || recipe.family === 'rail'
-      || profile.mode === 'penetration-streak'
-      || profile.mode === 'concussive-slam'
-      || profile.mode === 'radial-shove';
     const approach = p && (p.approach || p.dir) || null;
     let ax = approach && Number(approach.x) || 0;
     let az = approach && Number(approach.z) || 0;
@@ -460,21 +458,20 @@ export function createWeaponImpactVfxMethods({
     const surfaceX = pos.x + nx * 0.42 * scale;
     const surfaceZ = pos.z + nz * 0.42 * scale;
     const reducedSparks = this._isReduced();
-    const sparkEnergy = Math.max(0, p.damage ?? p.amount ?? 18);
-    const sparkCount = (2 + sparkEnergy / 8) * (recipe.hull.sparks ? 1 : 0.65) * (reducedSparks ? 0.5 : 1);
+    const sparkCount = (response.damage.sparks + sparkEnergy / response.damage.hpPerSpark) * (recipe.hull.sparks ? 1 : 0.65) * (reducedSparks ? 0.5 : 1);
     const sparkSeed = hash32(p.projectileId ?? p.ownerId, p.targetId, p.tick ?? this.state?.tick);
     // Bare hull/armor throws the pooled hot-spark fan; an intact shield is a field — the shield
     // presenter owns its contact and no hull sparks spray off it.
     if (!hitShield) {
       if (contact) contact.sparksPictured = true;
       if (!this._emitRicochetIfGrazing(pos, p, recipe, scale, hitShield, sparkCount, sparkSeed)) {
-        const reach = Math.min(1.8, (0.8 + sparkEnergy / 150) * (recipe.hull.sparkScale || 1))
+        const reach = Math.min(response.damage.reachMax, damageReach * (recipe.hull.sparkScale || 1))
           * (reducedSparks ? 0.65 : 1);
         this._impactParticleCone(surfaceX, surfaceZ, normalAngle, 1.05, 18 * reach, 60 * reach,
           sparkCount, sparkSeed, Number.isFinite(pos.y) ? pos.y + 0.3 : 0.3);
       }
     }
-    if (presenterHit && !keepLegacyHit) return;
+    if (presenterHit && !response.body) return;
     const materialColor = hitShield ? this._shieldColor(fid) : profile.accentColor;
     const burst = this._burst || 1;
 
@@ -497,7 +494,7 @@ export function createWeaponImpactVfxMethods({
       _impactOpts.serial = hashVfxId(String(p && p.ownerId) + ':m:' + String(p && p.targetId));
       _impactOpts.targetId = p && p.targetId != null ? p.targetId : null;
       _impactOpts.eventClass = undefined;
-      _impactOpts.priority = Math.max(0.42 + force * 0.18, contactPriority);
+      _impactOpts.priority = Math.max(effect.importance + force * 0.18, contactPriority);
       _impactOpts.hero = false;
       this._impactPartialAdmission = playerContact;
       const materialPictured = this._composeImpact(
@@ -552,7 +549,7 @@ export function createWeaponImpactVfxMethods({
         // Rail contact leaves a narrow axial cut fixed at the contact while a much smaller exit fan
         // departs along the surface normal. The cooler ionized scar survives the launch-white core,
         // so release frames retain a family-specific line rather than collapsing to a few points.
-        // This branch must run on the presenter-live path (keepLegacyHit includes rail) so the
+        // This branch must run on the presenter-live path (the rail recipe has a contact body) so the
         // axial family is not replaced by a generic spark cone.
         const railReduced = resolveVfxAccessibilityProfile(
           this.state && this.state.settings,
@@ -757,7 +754,8 @@ export function createWeaponImpactVfxMethods({
         break;
       }
       default: {
-        // Kinetic/autocannon: an attached incidence gouge.
+        // An attached incidence gouge, unless the recipe's own strokes already cut one.
+        if (struck) break;
         this._spawnProjectileTrailStreak(surfaceX, 0.2, surfaceZ,
           0.35, 0.30 * scale, 4.2 * scale, 0.96, profile.coreColor, 0, 0, ax, az);
         break;
@@ -827,40 +825,61 @@ export function createWeaponImpactVfxMethods({
     }
   },
 
-  // Kinetic armor spall — the signature of a solid slug meeting plate: 3-4 bright metal shards
-  // shed along the round's travel line. Tumbling reads as the slight
-  // cross-axis scatter on each streak; nothing here collides, simulates, or lives past ~0.5 s.
-  _emitArmorSpall(pos, p, scale = 1) {
-    if (!pos || !this._scene) return;
-    const approach = (p && (p.approach || p.dir)) || null;
+  // The recipe's ordered contact strokes: a cut along the flight line, plate kicked back off the
+  // surface, shards shed down the line of travel. Presentation only; nothing here collides,
+  // simulates, or lives past ~0.5 s. Returns whether a cut was drawn.
+  _emitContactStrokes(pos, p, effect, scale, reach) {
+    const strokes = effect.contact.strokes;
+    if (!strokes.length) return false;
+    const approach = p.approach || p.dir || null;
     let ax = approach && Number(approach.x) || 0;
     let az = approach && Number(approach.z) || 0;
+    let nx = p.normal && Number(p.normal.x) || 0;
+    let nz = p.normal && Number(p.normal.z) || 0;
+    const nLen = Math.hypot(nx, nz);
+    if (nLen > 1e-6) { nx /= nLen; nz /= nLen; }
     const aLen = Math.hypot(ax, az);
-    if (aLen < 1e-6) {
-      const nx = p && p.normal && Number(p.normal.x);
-      const nz = p && p.normal && Number(p.normal.z);
-      if (Number.isFinite(nx) && Number.isFinite(nz) && Math.hypot(nx, nz) > 1e-6) {
-        ax = -nx; az = -nz;
-      } else { ax = 1; az = 0; }
-    } else { ax /= aLen; az /= aLen; }
+    if (aLen > 1e-6) { ax /= aLen; az /= aLen; }
+    else if (nLen > 1e-6) { ax = -nx; az = -nz; }
+    else { ax = 1; az = 0; }
+    if (!(nLen > 1e-6)) { nx = -ax; nz = -az; }
     const reduced = this._isReduced();
-    const shards = reduced ? 2 : 4;
-    for (let k = 0; k < shards; k++) {
-      // Bias along the impact vector with a bounded tumble scatter — shards deflect, not disperse.
-      const spread = (k - (shards - 1) / 2) * 0.30 + (Math.random() - 0.5) * 0.22;
-      const ca = Math.cos(spread), sa = Math.sin(spread);
-      const dx = ax * ca - az * sa;
-      const dz = ax * sa + az * ca;
-      const speed = (26 + Math.random() * 30) * scale;
+    const settings = this.state?.settings;
+    const motion = motionReducedFromSettings(settings) ? effect.reduced.motion : 1;
+    const flash = resolveVfxAccessibilityProfile(settings).id.includes('flash') ? effect.reduced.flash : 1;
+    let cut = false;
+    for (const stroke of strokes) {
+      const count = reduced ? stroke.reducedCount : stroke.count;
+      if (stroke.path === 'spall') {
+        for (let k = 0; k < count; k++) {
+          // Bias along the impact vector with a bounded scatter — shards deflect, not disperse.
+          const spread = (k - (count - 1) / 2) * stroke.fanRad + (Math.random() - 0.5) * 0.22;
+          const ca = Math.cos(spread), sa = Math.sin(spread);
+          const dx = ax * ca - az * sa;
+          const dz = ax * sa + az * ca;
+          const speed = (stroke.speedWUS + Math.random() * stroke.speedJitterWUS) * scale;
+          this._spawnProjectileTrailStreak(
+            pos.x, stroke.yWU, pos.z,
+            reduced ? stroke.reducedLifeS : stroke.lifeS + Math.random() * stroke.lifeJitterS,
+            stroke.widthWU * scale, stroke.lengthWU * scale, stroke.opacity,
+            stroke.colors[k % stroke.colors.length],
+            dx * speed, dz * speed, dx, dz,
+          );
+        }
+        continue;
+      }
+      if (!count) continue;
+      // Seated just off the collider so the plate does not hide half the stroke; length follows damage.
+      const along = stroke.path === 'approach';
+      const speed = stroke.speedWUS * scale * motion;
       this._spawnProjectileTrailStreak(
-        pos.x, 0.35, pos.z,
-        reduced ? 0.28 : 0.42 + Math.random() * 0.1,
-        0.07 * scale, 0.55 * scale, 0.85,
-        k % 2 ? '#cfd6dd' : '#fff2d4',
-        dx * speed, dz * speed, dx, dz,
+        pos.x + nx * stroke.seatWU * scale, stroke.yWU, pos.z + nz * stroke.seatWU * scale,
+        stroke.lifeS, stroke.widthWU * scale, stroke.lengthWU * scale * reach, stroke.opacity * flash,
+        stroke.color, nx * speed, nz * speed, along ? ax : -nz, along ? az : nx,
       );
+      if (along) cut = true;
     }
-
+    return cut;
   },
 
   // Grazing kinetic skip: an acute-angle round glances off angled plate and carries on
@@ -869,10 +888,8 @@ export function createWeaponImpactVfxMethods({
   // Explicit contact geometry only: a fallen-back normal always reads head-on anyway.
   _emitRicochetIfGrazing(pos, p, recipe, scale, hitShield, sparkCount, sparkSeed) {
     if (hitShield) return false;
-    const variant = recipe && recipe.variant;
-    if (variant !== 'autocannon' && variant !== 'flak'
-      && variant !== 'railgun' && variant !== 'siege-lance'
-      && variant !== 'wedge' && variant !== 'driver-slug') return false;
+    const graze = weaponEffect(recipe?.variant)?.contact.graze;
+    if (!graze) return false;
     const approach = (p && (p.approach || p.dir)) || null;
     const normal = (p && p.normal) || null;
     if (!approach || !normal) return false;
@@ -890,8 +907,7 @@ export function createWeaponImpactVfxMethods({
     const sx = pos.x + (nx / nlen) * 0.42 * scale;
     const sz = pos.z + (nz / nlen) * 0.42 * scale;
     const reflectAngle = Math.atan2(skip.rz, skip.rx);
-    const heavy = variant === 'railgun' || variant === 'siege-lance';
-    const speedScale = (reduced ? 0.7 : 1) * (heavy ? 1.25 : 1);
+    const speedScale = (reduced ? 0.7 : 1) * graze.speedScale;
     const terminated = !(p?.bounced || p?.pierceThrough || p?.attackContinued);
     const second = ricochetSecondPath(skip.graze, terminated);
     this._impactParticleCone(sx, sz, reflectAngle, 0.42,

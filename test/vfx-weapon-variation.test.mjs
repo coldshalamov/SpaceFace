@@ -6,6 +6,120 @@ import { WeaponRibbonPool, RIBBON_PROFILE } from '../src/render/weapons/ribbonPo
 import { WeaponVfxPresenter } from '../src/render/weapons/presenter.js';
 import { collectStatusAttachedVictims, planStatusAttachedEmit } from '../src/render/statusAttachedVfx.js';
 import { ENEMY_HULL_SCORCH_MIN_LIFE_S, HullScorchPool } from '../src/render/weapons/contactMarks.js';
+import { IMPACT_KIND, SURFACE_ROLE } from '../src/render/forceLanguage/weaponDischargePool.js';
+import { createBus } from '../src/core/eventBus.js';
+import { createSimulation } from '../src/core/sim.js';
+import { physics } from '../src/core/physics.js';
+import { WEAPONS } from '../src/data/weapons.js';
+import { weaponEffect } from '../src/data/vfxProfiles.js';
+import { vfx } from '../src/render/vfx.js';
+import { snapshotCombatImpactCue } from '../src/runtime/requiredCombatOutcomes.js';
+import { weapons } from '../src/systems/weapons.js';
+
+// One autocannon round from the weapon's own spawner, swept by physics into a ship, committed the
+// way the worker commits it.
+function firedHit(t, { shield = 0, damageScale = 1 } = {}) {
+  const sim = createSimulation({ seed: 27, systems: [physics, weapons] });
+  t.after(() => sim.dispose());
+  const { state, bus } = sim;
+  state.mode = 'flight';
+  sim.helpers.combatPhysics = { applyImpulse: () => true };
+  const def = WEAPONS.find(w => w.id === 'wpn_autocannon_s');
+  const shooter = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, radius: 2 });
+  state.playerId = shooter.id;
+  const target = sim.spawn({ type: 'ship', team: 1, pos: { x: 12, z: 0 }, radius: 8, collides: true });
+  target.shield = shield;
+  const cues = [];
+  bus.observe(({ payload }) => cues.push(snapshotCombatImpactCue(state, 'projectile:hit', payload)),
+    { onlyType: 'projectile:hit' });
+  sim.registry.get('weapons')._spawnProjectile(shooter,
+    { ...def, defId: def.id, dmg: def.dmg * damageScale }, def, 0, null, false, state, {});
+  const host = sim.registry.get('physics');
+  host._integrateProjectiles(state, { world: { integrationParameters: { numSolverIterations: 4 } },
+    fixedDt: 1 / 60, _frameOrigin: { x: 0, z: 0 } }, 1);
+  host.sweepProjectiles(1 / 60, state, { record() {} });
+  assert.equal(cues.length, 1, 'one round, one confirmed contact');
+  return cues[0];
+}
+
+function contactScene(t, hit, video = {}) {
+  const canvas = { addEventListener() {}, removeEventListener() {}, dispatchEvent() { return true; } };
+  const ship = (id, x, radius) => ({ id, type: 'ship', alive: true, pos: { x, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius, shield: 0 });
+  const player = ship(hit.ownerId, 0, 2), target = ship(hit.targetId, 12, 8);
+  target.occupantGeneration = hit.targetGeneration;
+  const state = {
+    playerId: player.id, player: { targetId: target.id },
+    entities: new Map([[player.id, player], [target.id, target]]), entityList: [player, target],
+    simTime: 12, tick: 720,
+    settings: { video: { particleQuality: 'high', motionReduce: false, engineTrails: true }, accessibility: { flashReduce: false } },
+    render: { scene: new THREE.Scene(), renderer: { domElement: canvas } },
+  };
+  const bus = createBus(), system = Object.create(vfx);
+  system.init({ state, bus, helpers: { player: () => player } });
+  t.after(() => system.destroy());
+  Object.assign(state.settings.video, video);
+  const strokes = [], spawn = system._spawnProjectileTrailStreak;
+  system._spawnProjectileTrailStreak = (...args) => {
+    const [x, y, z, life, width, length, opacity, color, vx, vz, axisX, axisZ] = args;
+    strokes.push({ x, z, life, length, opacity, vx, vz, axisX, axisZ });
+    return spawn.apply(system, args);
+  };
+  return { strokes, deliver: cue => bus.emit('projectile:hit', cue),
+    surfaces: () => system._weaponPresenter.discharges.slots.filter(s => s.alive && s.role === SURFACE_ROLE.IMPACT) };
+}
+
+const near = (a, b, message) => assert.ok(Math.abs(a - b) < 1e-4, `${message}: ${a} vs ${b}`);
+
+test('a fired slug cuts along its flight and kicks plate back off the hull, once per contact', t => {
+  const hit = firedHit(t), view = contactScene(t, hit);
+  near(hit.normal.x, -1, 'the hull faces the gun');
+  assert.ok(hit.bolt.slot >= 0, 'the contact names its flight life');
+  view.deliver(hit);
+  const [surface] = view.surfaces();
+  assert.equal(view.surfaces().length, 1);
+  assert.equal(surface.kind, IMPACT_KIND.HULL);
+  assert.equal(surface.variant, 'autocannon');
+  near(Math.cos(surface.angle), hit.normal.x, 'the surface faces along the contact normal');
+  const authored = weaponEffect('autocannon').contact.strokes;
+  assert.equal(view.strokes.length, authored.reduce((n, s) => n + s.count, 0));
+  const [cut, kick] = view.strokes;
+  near(Math.abs(cut.axisX), 1, 'the cut lies on the flight line');
+  near(cut.vx, 0, 'and stays in the wound');
+  near(kick.axisX, 0, 'the kicked plate lies across it');
+  assert.ok(kick.vx < 0, 'and recoils back towards the gun');
+  assert.equal(cut.life, authored[0].lifeS);
+  view.deliver(hit);
+  assert.equal(view.strokes.length, 4, 'the same contact never replays');
+  assert.equal(view.surfaces().length, 1);
+  view.deliver({ ...hit, bolt: { ...hit.bolt, generation: hit.bolt.generation + 1 } });
+  assert.equal(view.strokes.length, 8, 'the next life in that flight slot is its own hit');
+});
+
+test('the same gun on a shield selects the field surface and sheds no metal', t => {
+  const hit = firedHit(t, { shield: 25 }), view = contactScene(t, hit);
+  view.deliver(hit);
+  const [surface] = view.surfaces();
+  assert.equal(view.surfaces().length, 1);
+  assert.equal(surface.kind, IMPACT_KIND.SHIELD);
+  near(Math.cos(surface.angle), hit.normal.x, 'the shield answers along the same normal');
+  assert.equal(view.strokes.length, 0);
+});
+
+test('damage lengthens the wound; Low, reduced motion and reduced flash each keep direction and recoil', t => {
+  const hit = firedHit(t), heavy = firedHit(t, { damageScale: 4 });
+  const draw = (cue, video) => { const view = contactScene(t, cue, video); view.deliver(cue); return view.strokes; };
+  const full = draw(hit);
+  assert.ok(heavy.damage > hit.damage);
+  assert.ok(draw(heavy)[0].length > full[0].length * 1.2, 'more damage, longer cut');
+  assert.equal(draw(hit, { particleQuality: 'low' }).length, full.length);
+  const still = draw(hit, { motionReduce: true });
+  assert.equal(still.length, 2, 'loose shards go first');
+  near(still[1].vx, 0, 'reduced motion holds the plate still');
+  assert.equal(still[0].opacity, full[0].opacity, 'without dimming it');
+  const dim = draw(hit, { flashReduce: true });
+  assert.equal(dim.length, 2);
+  assert.ok(dim[0].opacity < full[0].opacity && dim[1].vx < 0, 'reduced flash dims the cut and keeps the recoil');
+});
 
 function bolt(entityId, x) {
   return {
