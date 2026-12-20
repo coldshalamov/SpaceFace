@@ -146,6 +146,16 @@ function pod(s, r) {
   const found = podCandidates(s, r.id, e => live(s, e) && e.data?.charonSupplyPod?.id === r.id && e.data.commodityId === C.commodityId && e.data.amount === r.loose);
   return found.length === 1 ? found[0] : null;
 }
+// A ready crew starts empty. Generic freight generation during re-adoption
+// would invent a second load and prevent the crew from taking its first round.
+export function awaitingCharonSupply(s, e) {
+  const b = book(s);
+  if (!b || b.blocked || b.phase !== 'awaiting_round' || e.data.jobId || e.data.itinerary || e.data.carrying || legacyCargo(e)) return false;
+  const id = e.data.worldRecordId;
+  return (id === b.haulerId && b.haulerReady === true && e === carrier(s)) ||
+    (id === b.salvorId && b.salvorReady === true && e === recipient(s));
+}
+
 // Save has already restored canonical entities when this event runs. Bind exact
 // lives now so a queued cap removal before the first gameplay tick stays truthful.
 export function bindRestoredCharonSupply(o) {

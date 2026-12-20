@@ -12,7 +12,7 @@ export { CERES_TENDER_SLOT_ID, CERES_ACTIVITY_CAST, CERES_ACTIVITY_CAST_BY_SLOT_
   ceresActivityActorWorldRecordId } from '../data/trafficPresentationReads.js';
 import { ownsWinnowRecoveryHull, normalizeWinnowRecovery, admitWinnowRecovery, reconcileWinnowRecovery, stepWinnowRecovery, winnowPickupReceipt, winnowSpillReceipt, winnowKilledReceipt, winnowDestroyedReceipt } from '../world/vestaWinnowRecovery.js';
 import { cancelAnvilSpillRendezvous } from '../world/anvilSpillRecovery.js';
-import { bindRestoredCharonSupply, materializeCharonSupply, ownsCharonSupplyHull, charonSupplyRoundBoundary, reconcileCharonSupply, stepCharonSupply, releaseCharonSupply, normalizeCharonSupply, charonSupplyPickupReceipt, charonSupplySpillReceipt, charonSupplyDestroyed } from '../world/charonSalvageSupply.js';
+import { awaitingCharonSupply, bindRestoredCharonSupply, materializeCharonSupply, ownsCharonSupplyHull, charonSupplyRoundBoundary, reconcileCharonSupply, stepCharonSupply, releaseCharonSupply, normalizeCharonSupply, charonSupplyPickupReceipt, charonSupplySpillReceipt, charonSupplyDestroyed } from '../world/charonSalvageSupply.js';
 import { spillVulturesSpillReceipt, spillVulturesPickupReceipt, spillVulturesDestroyed, stepSpillVultures, releaseSpillVultures } from '../world/spillVultures.js';
 import { gratitudeParcelArrivalReceipt, stepGratitudeParcel, releaseGratitudeParcel } from '../world/gratitudeParcel.js';
 import { pilotPersonalityFor } from '../data/pilotPersonalities.js';
@@ -2002,7 +2002,6 @@ export const traffic = {
     this._unsubs.push(this.bus.on('surrender:secured', (p) => this._onCeresDisabledHaulerPlayerClaim(p || {})));
     this._unsubs.push(this.bus.on('freight:recovery', (p) => this._onCeresDisabledHaulerRecovery(p || {})));
     this._unsubs.push(this.bus.on('freight:recoveryAbandoned', (p) => this._onCeresDisabledHaulerAbandoned(p || {})));
-    this._unsubs.push(this.bus.on('save:loaded', () => bindRestoredCharonSupply(this)));
     this._unsubs.push(this.bus.on('npcjobs:cycle', p => charonSupplyRoundBoundary(this, p)));
     this._unsubs.push(this.bus.on('npcjobs:cycle', p => finishSweeperCycle(this, p)));
     this._unsubs.push(this.bus.on('npcjobs:complete', p => charonSupplyRoundBoundary(this, p)));
@@ -2097,6 +2096,8 @@ export const traffic = {
       // adoption pass cannot see them. Re-adopt here before the next traffic tick can refresh a
       // stable salvage point to its new numeric wreck id.
       this._adoptRematerializedTraffic(sectorId, this._sectorStations());
+      // Charon validates both the restored hull and its adopted freighter record.
+      bindRestoredCharonSupply(this);
       // lawSecurity is session-only. A saved predeparture delay cannot remain asserted after its
       // raw incident map has gone away, while a saved physical diversion remains intact.
       this._clearStalePassengerLinerDelays();
@@ -3669,7 +3670,7 @@ export const traffic = {
       // Preserve durable cargo manifest across rematerialize / continuous handoff (M2).
       let manifest = d.cargoManifest || null;
       if (!manifest || !Array.isArray(manifest.lines)) {
-        manifest = this._assignManifest(e, role, target, sectorId);
+        manifest = !manifest && awaitingCharonSupply(this.state, e) ? null : this._assignManifest(e, role, target, sectorId);
       } else {
         e.data.cargoManifest = manifest;
       }

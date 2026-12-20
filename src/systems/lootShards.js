@@ -1317,7 +1317,9 @@ export const lootShards = {
         return;
       }
       const deferJob = this.helpers && this.helpers.deferEntitySpawnJob;
-      if (typeof deferJob === 'function') {
+      // Charon reconciles the finite lot before the deferred spawn queue drains.
+      // Transfer custody while the killed hull still identifies its manifest.
+      if (typeof deferJob === 'function' && !ownsFiniteCharonSupplyManifest(state, victim)) {
         if (victim && victim.data
           && victim.data.manifestPayloadDropped !== true
           && this._civilianManifestPayloadEligible(payload, victim)) {

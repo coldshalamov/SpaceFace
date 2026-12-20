@@ -11,7 +11,7 @@ import { SECTORS } from '../src/data/sectors.js';
 import { createSimulation } from '../src/core/sim.js';
 import { spawnBudget } from '../src/systems/spawnBudget.js';
 import { TRAFFIC_ROLES, traffic } from '../src/systems/traffic.js';
-import { cargo } from '../src/systems/cargo.js';
+import { cargo, addCargo, unitsPerSlotFor } from '../src/systems/cargo.js';
 import { economy } from '../src/systems/economy.js';
 import { factions } from '../src/systems/factions.js';
 import { heat } from '../src/systems/heat.js';
@@ -129,12 +129,16 @@ test('elapsed original commission jobs retain ownership until their real boundar
   assert.equal(total(f), 6);
   assert.deepEqual(normalizeCharonSupply(b), b);
 });
+function leaveOneUnitFree(state) {
+  state.player.cargo.slotCount = 1;
+  const n = unitsPerSlotFor(state, 'cmdty_consumer_goods') - 1;
+  assert.equal(addCargo(state, 'cmdty_consumer_goods', n), n);
+}
 test('ordinary player partial scoop debits original pod without taking the crew route', () => {
   const f = enterSector('sector_charon_expanse'),
     p = source(f),
     player = f.state.entities.get(f.state.playerId);
-  f.state.player.cargo.capVolume = 1;
-  f.state.player.cargo.usedVolume = 0;
+  leaveOneUnitFree(f.state);
   assert.equal(f.sim.registry.get('mining')._collectPayload(p, player), true);
   assert.equal(p.data.amount, 5);
   assert.equal(charonSupplyFacts(f.state).player, 1);
@@ -221,8 +225,7 @@ test('real Continue retains original staged source, partial recovery and no remi
     const original = f.state.traffic.charonSalvageSupply;
     const p = f.source(),
       player = f.state.entities.get(f.state.playerId);
-    f.state.player.cargo.capVolume = 1;
-    f.state.player.cargo.usedVolume = 0;
+    leaveOneUnitFree(f.state);
     assert.equal(f.runtime.getSystem('mining')._collectPayload(p, player), true);
     assert.equal(charonSupplyFacts(f.state).player, 1);
     const envelope = f.save.serialize('charon-partial-original-air');
