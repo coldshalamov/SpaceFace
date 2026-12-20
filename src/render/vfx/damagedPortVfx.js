@@ -213,6 +213,7 @@ export function resolveDamagedPort(entity, runtime, subsystemId, options = {}) {
   const drive = subsystemId === 'subsystem_drive';
   const power = subsystemId === 'subsystem_power';
   const fault = !options.sweep && (drive || power) && ageTicks >= 18;
+  // No definition sets fuelFed yet. Assume drive and power are fed until defs carry fuel truth.
   const fuelFed = destruction && (drive || power) && subsystem.fuelFed !== false;
   const ageS = ageTicks / TICK_HZ;
   const rates = tierEmitRates(0, { subsystemId, destroyed: destruction, effectiveDisabled: dependencyDisabled,

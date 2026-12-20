@@ -1227,6 +1227,11 @@ const VFX_NPC_JOB_SIGNATURE_HZ = 12;
 // Field shapes and semantics: forceLanguage/fieldForcePresentation.js and
 // docs/visual-assets/VFX_FORCE_LANGUAGE_STANDARD_2026-09-16.md. No legacy particle fallback.
 
+function hasFittedSubsystem(subsystems) {
+  for (const id in subsystems) if (subsystems[id]) return true;
+  return false;
+}
+
 // One drive row per hull per drawn frame (vfx._engineDriveFor). Trails, the plume fleet, the
 // engine wash, ribbons and the feel puffs all read a hull's drive in the same frame; they share
 // this row instead of re-deriving it from the flight frame five times over.
@@ -1251,6 +1256,7 @@ function copyEngineDriveRow(src, dst) {
   dst.brake = src.brake;
   dst.simTime = src.simTime;
   dst.hullFrac = src.hullFrac;
+  dst.driveSubsystem = src.driveSubsystem;
   dst.paceStretch = src.paceStretch;
   dst.trailScale = src.trailScale;
   return dst;
@@ -12787,6 +12793,20 @@ export const vfx = {
         if (dx * dx + dz * dz > drawSq) continue;
       }
       const point = row.contactPoint;
+      const velX = Number.isFinite(point.vel?.x) ? point.vel.x : 0;
+      const velZ = Number.isFinite(point.vel?.z) ? point.vel.z : 0;
+      if (row.fault && row.rates.spark > 0 && this._leanEffects) {
+        const reduced = this._isReduced();
+        const seed = hash32(row.key, row.seed, 'fault');
+        const interval = this._damagedPortVfx.cadenceTicks / 60;
+        if (seed01(seed, 0, 41) < row.rates.spark * interval * (reduced ? 0.5 : 1)) {
+          const local = this._toLocalXZ(point.x, point.z, this._spawnLocalXZ);
+          const angle = row.heading + seedSigned(seed, 0, 51) * 0.8;
+          const speed = 14 + seed01(seed, 0, 61) * 22;
+          this._leanEffects.spawnSpark(local.x, point.y, local.z, velX + Math.cos(angle) * speed,
+            6, velZ + Math.sin(angle) * speed, seed, reduced ? 0.5 : 0.85);
+        }
+      }
       if (row.mode === 'rupture' && this._scene) {
         // ActionVfx owns the broad folded vent primitive. A subsystem-qualified kind keeps two
         // independent damaged ports on one hull from collapsing into one slot.
@@ -12808,6 +12828,7 @@ export const vfx = {
           x: point.x,
           y: point.y,
           z: point.z,
+          velX, velZ,
           heading: row.heading,
           severity: row.severity,
           scale: row.scale,
@@ -14045,6 +14066,8 @@ export const vfx = {
           a11y,
           player,
           worldNowFor(this.state),
+          null,
+          driveInfo.driveSubsystem,
         );
         energy.plumeDrive = driveInfo.drive;
         energy.boostBlend = driveInfo.boost;
@@ -14123,7 +14146,7 @@ export const vfx = {
           const cam = this.state.render?.camera;
           if (cam) energy.plasmaStream.setCamera?.(cam);
           energy.plasmaStream.update(dt, this._productionPlumeSocketView,
-            plumeAchievedPicture(driveInfo, this._actuatorsFor(e)), a11y, e, worldNowFor(this.state), profileId);
+            plumeAchievedPicture(driveInfo, this._actuatorsFor(e)), a11y, e, worldNowFor(this.state), profileId, driveInfo.driveSubsystem);
         } else {
           fleet.setShipSockets(ship, this._productionPlumeSocketView, socketCount);
         }
@@ -14891,6 +14914,7 @@ export const vfx = {
       };
     }
     if (!e || isCeresWorkfleetPropulsion(e)) {
+      out.driveSubsystem = null;
       out.drive = 0; out.throttle = 0; out.speed = 0; out.speedDrive = 0; out.boost = 0;
       out.cruise = 0; out.reverse = 0; out.retroOnly = false; out.brake = 0;
       out.dashFired = false;
@@ -15054,6 +15078,7 @@ export const vfx = {
       } else {
         out.hullFrac = 1;
       }
+      out.driveSubsystem = this.state.combat?.entities?.[String(e.id)]?.subsystems?.subsystem_drive ?? null;
       out.paceStretch = 1;
       // God-rank engine trail (fh2-feel-swarm-curve-25): the player's trail cap scales with
       // total held ranks (x1 -> x2.5 at GOD_RANK_TOTAL); every other hull stays authored.
@@ -16448,8 +16473,8 @@ export const vfx = {
     // opened — hull-local wound seats with a severity, an age, and the striking weapon's own
     // color. Smoke rises from those wounds, so the flank that took the fire smokes hardest and
     // the picture reads as a damage map, not a symmetric blob. A wound inside the vent window
-    // still breathes a beat of the striking weapon's tinted vapor before it greys. Ships hurt
-    // without a recorded contact (fields, DoTs) keep the legacy centre offsets below.
+    // still breathes a beat of the striking weapon's tinted vapor before it greys.
+    const fitted = hasFittedSubsystem(this.state?.combat?.entities?.[String(e.id)]?.subsystems);
     const causeLayer = this._ensureCauseMarks();
     const wounds = causeLayer
       ? collectHullWounds(causeLayer.scars, e.id, this._causeNow(), this._woundScratch || (this._woundScratch = []))
@@ -16490,6 +16515,8 @@ export const vfx = {
         else { sx = point.x; sz = point.z; }
       }
       if (!slot) {
+        // Once the wound cools, only the port planner may vent a fitted ship.
+        if (fitted) continue;
         // pick a spot on the hull: alternate rear-ish and mid-side so the smoke looks like it's
         // venting from multiple breaches, not a single exhaust.
         const off = (k === 0 ? -0.3 : 0.25) * r + (Math.random() - 0.5) * r * 0.4;

@@ -499,3 +499,94 @@ test('FX-39 restore resumes steady damage without replay, removal and slot reuse
   assert.deepEqual(planner.collect(state), []);
   assert.equal(planner._records.size, 0);
 });
+
+import { serializeCombatState } from '../src/combat/persistence.js';
+import { save } from '../src/save/saveSystem.js';
+
+function portPresentation(t, velocity = { x: 0, z: 0 }) {
+  const system = makeVfxSystem();
+  t.after(() => system.destroy());
+  const { hull, state, change } = portFixture();
+  Object.assign(hull, { type: 'ship', rot: 0, vel: velocity, data: {}, flags: {} });
+  Object.assign(system.state, state, { playerId: hull.id, entityList: [hull], simTime: 1 });
+  function destroyDrive() {
+    change('subsystem_drive');
+    system.state.tick = state.tick;
+  }
+  function vent() {
+    system.state.tick += 9;
+    system.state.simTime = system.state.tick / 60;
+    system._vfxFrameSeq++;
+    system._inVfxFrame = true;
+    try {
+      const table = system._buildPresentedSockets(0.15);
+      system._updateDamageVenting(0.15);
+      return table.damageRows.slice();
+    } finally {
+      system._inVfxFrame = false;
+    }
+  }
+  return { system, hull, destroyDrive, vent };
+}
+
+test('FX-39B save:loaded seeds steady drive flame on monotonic ticks without release or sweep', t => {
+  const { system, hull, destroyDrive, vent } = portPresentation(t);
+  const { state } = system;
+  destroyDrive();
+  const saved = JSON.parse(JSON.stringify(serializeCombatState(state)));
+  // A running planner that has seen an intact ship would treat the loaded fault as a fresh hit.
+  const runtime = state.combat.entities[hull.id];
+  const ctx = { state, catalog: { subsystems: new Map(SUBSYSTEM_DEFS.map(d => [d.id, d])) } };
+  repairSubsystem(ctx, hull, runtime, 'subsystem_drive', 200);
+  state.tick++;
+  applyPendingSubsystemTransitions(ctx, hull, runtime);
+  assert.deepEqual(vent(), []);
+  const before = state.tick;
+  const loader = Object.assign(Object.create(save), { state });
+  loader._restoreCombat(saved, new Map());
+  assert.ok(state.combat.entities[hull.id].subsystems.subsystem_drive.destroyed);
+  system.__emitForTest('save:loaded');
+  assert.equal(state.tick, before);
+  for (let i = 1; i <= 5; i++) {
+    const rows = vent();
+    assert.equal(state.tick, before + 9 * i);
+    assert.deepEqual(rows.map(row => row.phase), ['flame'], 'no missing beat, release or repair sweep');
+    assert.ok(rows[0].ageS >= 0.6 && rows[0].pulse > 0, 'resume an aged flame on the first vent');
+  }
+  assert.ok(system._gas.liveCount > 0, 'steady vents reach the live gas field');
+});
+
+test('FX-39B port gas adds world velocity to the stationary vent drift', t => {
+  function drift(velocity) {
+    const { system, destroyDrive, vent } = portPresentation(t, velocity);
+    destroyDrive();
+    const [row] = vent();
+    assert.equal(row.phase, 'flame');
+    const gas = system._gas;
+    assert.equal(gas.liveCount, 1);
+    const slot = gas._active[0];
+    return [gas._driftX[slot], gas._driftZ[slot]];
+  }
+  const [x, z] = drift({ x: 0, z: 0 });
+  assert.ok(Math.hypot(x, z) > 0, 'stationary vent keeps its outward drift');
+  const [mx, mz] = drift({ x: 42, z: -17 });
+  assert.ok(Math.abs(mx - x - 42) < 1e-5 && Math.abs(mz - z + 17) < 1e-5,
+    'heading alone used to leave gas behind a moving port');
+});
+
+test('FX-39B cooled wounds stop centre smoke only on fitted hulls', t => {
+  const { system, hull, destroyDrive, vent } = portPresentation(t);
+  destroyDrive();
+  assert.equal(vent()[0].phase, 'flame');
+  const scar = noteHullScar(system._ensureCauseMarks().scars, {
+    hullId: hull.id, hullGeneration: hull.occupantGeneration, lx: -5.8, severity: 1, now: system._causeNow(),
+  });
+  system.state.simTime += 5;
+  assert.ok(system._causeNow() - scar.born > 4);
+  const before = system.inspect().liveParticles;
+  system._emitDamageSmoke(hull, hull.hull / hull.hullMax, 0.1);
+  assert.equal(system.inspect().liveParticles, before, 'a cold scar cannot fall back to centre puffs');
+  delete system.state.combat.entities[hull.id];
+  system._emitDamageSmoke(hull, hull.hull / hull.hullMax, 0.1);
+  assert.ok(system.inspect().liveParticles > before, 'health-only hulls keep legacy smoke');
+});
