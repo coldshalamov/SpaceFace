@@ -13,7 +13,6 @@ import {
   normalizeStoryNewGamePlusRecord,
   storyNewGamePlusRecord,
 } from '../src/core/newGamePlus.js';
-import { FRESH_RUN_SYSTEMS, resetFreshRunSystems } from '../src/core/runReset.js';
 import { authoredTitleId } from '../src/data/titles.js';
 import { THREAD_B_FRAGMENT_ID } from '../src/data/narrative.js';
 import { aceMemory as aceMemoryProto } from '../src/systems/aceMemory.js';
@@ -212,13 +211,12 @@ test('save owner discovers and revalidates a completed source without exposing t
 });
 
 test('fresh New Game clears ace memory; New Run+ rebuilds deterministic unresolved pressure only', () => {
-  assert.equal(FRESH_RUN_SYSTEMS.includes('aceMemory'), true);
   const state = createGameState(9981);
   const bus = createBus();
   const aceMemory = Object.assign({}, aceMemoryProto);
   aceMemory.init({ state, bus, helpers: {}, registry: { get: () => null } });
   state.aceMemory.stale = { fled: true };
-  resetFreshRunSystems({ get: (name) => name === 'aceMemory' ? aceMemory : null });
+  aceMemory.newGame();
   assert.equal(state.aceMemory.stale, undefined);
 
   const carried = [{ aceId: 'ace_yara_no_cut', returnTier: 2, fleeCount: 3, encounterCount: 4 }];

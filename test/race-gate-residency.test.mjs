@@ -1,41 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
-import { runNewGameSimBoot } from '../src/core/newGameBoot.js';
+import { createSimTestHost } from '../src/testing/simTestHost.js';
 import { stageRacingLaunch, completeRacingLaunch } from '../src/ui/racingLaunch.js';
 import { ensureActivityClassified } from '../src/world/activityRuntime.js';
 
 const SEED = 2327391364;
 
+async function bootNewGame(host, opts, id) {
+  const reply = await host.send(0, { kind: 'mode', mode: 'loading' },
+    { kind: 'rpc', id, op: 'newGameBoot', args: { opts } });
+  const ack = reply.rpcAcks?.find(row => row.id === id);
+  assert.ok(ack?.ok && ack.result?.ok, 'new-game boot refused: ' + JSON.stringify(ack)?.slice(0, 300));
+  await host.send(0, { kind: 'mode', mode: 'flight' });
+}
+
 async function bootProductionRace() {
-  const runtime = createAuthoritativeRuntime({
-    profileId: 'production',
-    nodeSafeOnly: true,
-    seed: SEED,
-  });
   const staged = stageRacingLaunch('contract_textile_qual');
   assert.ok(staged, 'the fixed-seed production route must stage the authored circuit');
-  const registry = { get: name => runtime.getSystem(name) };
-  const boot = await runNewGameSimBoot({
-    state: runtime.state,
-    helpers: runtime.getHelpers(),
-    bus: runtime.bus,
-    registry,
-    opts: { seed: staged.seed, racingSession: true },
-    awaitPhysicsPrep: true,
-  });
-  assert.equal(boot.ok, true);
-  runtime.state.mode = 'flight';
-  const launch = await completeRacingLaunch({
-    state: runtime.state,
-    bus: runtime.bus,
-    registry,
-    helpers: runtime.getHelpers(),
-  });
-  assert.equal(launch.ok, true);
-  const mission = runtime.state.missions.active.find(row => row && row.type === 'race');
-  assert.ok(mission, 'the production route must own an active race mission');
-  return { runtime, mission };
+  const host = await createSimTestHost({ seed: SEED, boot: null });
+  try {
+    await bootNewGame(host, { seed: staged.seed, racingSession: true }, 'race-gate-new-game');
+    const launch = await completeRacingLaunch({
+      state: host.state,
+      bus: host.bus,
+      registry: host.registry,
+      helpers: host.runtime.getHelpers(),
+    });
+    assert.equal(launch.ok, true);
+    const mission = host.state.missions.active.find(row => row && row.type === 'race');
+    assert.ok(mission, 'the production route must own an active race mission');
+    return { host, mission };
+  } catch (error) {
+    host.dispose();
+    throw error;
+  }
 }
 
 function ownedRaceGates(state, missionId) {
@@ -50,9 +48,9 @@ function dynamicBodyCount(state) {
 }
 
 test('production race gates stay resident through retries and Continue-style repair', async () => {
-  const { runtime, mission } = await bootProductionRace();
-  const { state } = runtime;
-  const missions = runtime.getSystem('missions');
+  const { host, mission } = await bootProductionRace();
+  const { state } = host;
+  const missions = host.registry.get('missions');
   try {
     const initialGates = ownedRaceGates(state, mission.id);
     const initialIds = initialGates.map(entity => entity.id);
@@ -63,7 +61,7 @@ test('production race gates stay resident through retries and Continue-style rep
 
     // Missions retries run every 15 ticks. The old adoption path omitted beacons, adding a new
     // fifteen-body batch on every retry; this is a production route check over five seconds.
-    runtime.runTicks(300, 1 / 60);
+    await host.step(300);
     const afterRetries = ownedRaceGates(state, mission.id);
     const finalDynamicBodies = dynamicBodyCount(state);
     assert.equal(afterRetries.length, 15);
@@ -94,7 +92,7 @@ test('production race gates stay resident through retries and Continue-style rep
     // A malformed loaded duplicate is retired only when both missionTag and physicalRole match;
     // a foreign beacon at the same gate index remains a live world object.
     const canonical = state.entities.get(initialIds[0]);
-    const duplicate = runtime.spawn({
+    const duplicate = host.runtime.spawn({
       type: 'beacon',
       team: 2,
       pos: { ...canonical.pos },
@@ -114,7 +112,7 @@ test('production race gates stay resident through retries and Continue-style rep
         gateCount: mission.params.gates.length,
       },
     });
-    const foreign = runtime.spawn({
+    const foreign = host.runtime.spawn({
       type: 'beacon',
       team: 2,
       pos: { ...canonical.pos },
@@ -144,6 +142,6 @@ test('production race gates stay resident through retries and Continue-style rep
     assert.equal(mission.targetEntityIds[0], canonical.id);
     assert.equal(ownedRaceGates(state, mission.id).length, 15);
   } finally {
-    runtime.dispose();
+    host.dispose();
   }
 });

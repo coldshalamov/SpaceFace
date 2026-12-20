@@ -403,7 +403,7 @@ test('presentation admission waits for the current scene epoch and new-game boot
     assert.equal(h.owner.admitPresentation({ siteId: SITE.id, cycle,
       epoch: h.state.industrialDisastersAdmissionEpoch, ready: true }), true);
     h.sim.runTicks(10); assert.ok(h.record().elapsed > restoredElapsed);
-    h.bus.emit('game:newGame'); // runNewGameSimBoot's actual lane-neutral legacy lifecycle receipt.
+    h.bus.emit('game:newGame'); // the public new-game boot's lane-neutral legacy lifecycle receipt.
     assert.equal(h.owner.site.crisis, null);
     assert.deepEqual(h.owner.site.completed, []);
     assert.equal(Object.keys(h.bodies()).length, 0);
