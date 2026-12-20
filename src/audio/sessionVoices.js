@@ -222,7 +222,9 @@ export function createAudioSession() {
     _stemTargets: null,
     _stemQuietSince: null,
     _stemLandAt: 0,
-    _bandBedIntent: { active: false, reason: 'not-tuned' },
+    // The place layer only. The tuned station (`_radioBedIntent`) rides through a sector door, so
+    // sectorScoreBeds releases it at the boundaries that end a run.
+    _bandBedIntent: { active: false, reason: 'not-tuned', layer: 'place' },
     _scoreTransitionsSeen: null,
     _nextMusicScan: 0,
     _musicDirty: true,
@@ -277,10 +279,14 @@ export function cancelQueuedNotices(rt) {
   }
 }
 
-/** Silence everything the session scheduled or left sounding. */
-function cancelSessionVoices(rt, hooks) {
+/**
+ * Release every one-shot: what has not started never does, and what is sounding takes the 10 ms
+ * stolen-voice fade, so it never clicks. Sustained loops are not touched. Muting needs exactly this
+ * much: a tail cut off by the mute must not resume when the sound comes back.
+ */
+export function releaseOneShotVoices(rt, hooks = {}) {
+  if (!rt) return;
   cancelPendingVoices(rt, hooks);
-  // Already audible: 10 ms fade through the stolen-voice path, so a boundary never clicks.
   const dying = rt._dyingVoices || (rt._dyingVoices = []);
   if (Array.isArray(rt.voices)) {
     for (const voice of rt.voices) {
@@ -291,6 +297,11 @@ function cancelSessionVoices(rt, hooks) {
     }
     rt.voices.length = 0;
   }
+}
+
+/** Silence everything the session scheduled or left sounding. */
+function cancelSessionVoices(rt, hooks) {
+  releaseOneShotVoices(rt, hooks);
   // Sustained loops release through their authored tail. They stay in rt.loopVoices so
   // `_gcVoices` disposes their nodes at stopAt. A loop the pool still holds after its key was
   // dropped has no other owner left to stop it, so the pool is released too.

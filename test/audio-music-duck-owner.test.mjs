@@ -100,6 +100,35 @@ test('a pause during a duck leaves the bus silent and unpausing is not ducked', 
   assert.equal(level(rt), MUSIC_FULL, 'resumed at full level');
 });
 
+test('FX-25: overlapping causes hold the deepest duck, they never multiply', () => {
+  const { host, rt, frames } = makeHost();
+  frames(300);
+  host._duckMusic(2.0, { source: 'mission', gain: 0.5 });
+  host._duckMusic(2.0, { source: 'alarm', gain: 0.4 });
+  frames(10);
+  assert.equal(rt._musicDuckReqs.length, 2);
+  assert.ok(Math.abs(level(rt) - MUSIC_FULL * 0.4) < 1e-12, `one duck at 0.4: ${level(rt) / MUSIC_FULL}`);
+});
+
+test('FX-25: a repeated pause decision clears a duck only when the pause really changed', () => {
+  const { host, rt, frames } = makeHost();
+  host._ensureContinuousSources = () => {};
+  rt._alarmNext = { lowShield: 0, lowHull: 0 };
+  frames(300);
+  host._duckMusic(2.0, { source: 'mission', gain: 0.5 });
+  frames(10);
+  host._onPause(false); // a screen opened over live play: same answer as before
+  assert.equal(rt._musicDuckReqs.length, 1, 'the live duck stands');
+  assert.ok(Math.abs(level(rt) - MUSIC_FULL * 0.5) < 1e-9, 'and the ramp lands on the ducked level');
+
+  host._onPause(true);
+  host._onPause(true); // dock and its screen both ask for the same pause
+  host._onPause(false);
+  assert.deepEqual(rt._musicDuckReqs, []);
+  frames(120);
+  assert.equal(level(rt), MUSIC_FULL);
+});
+
 test('a wall-clock expiry releases the duck while the audio clock is frozen', () => {
   const { host, rt, ctx, setWall, getWall } = makeHost();
   for (let i = 0; i < 5; i++) host._applySettings();

@@ -466,3 +466,1120 @@ export function scoreIdentitiesAreDistinct() {
   }
   return true;
 }
+
+// ---------------------------------------------------------------------------
+// THE SCORE'S CLOCK AND ITS ONE DUCK. The audio host owns the context, the buses and the frame; it
+// hands itself in as `host`, and every step a caller may override is reached through it.
+// ---------------------------------------------------------------------------
+
+const XFADE_S = 2.5;
+const XFADE_COMBAT_S = 1.0;
+export const STATE_HOLD_S = 1.5;       // hysteresis
+export const SCHEDULE_AHEAD_S = 0.6;
+export const SCHEDULE_TICK_MS = 100;
+const STEM_STOP_FADE_S = 0.08;
+const MUSIC_DUCK_FLOOR = 0.25;
+const MUSIC_DUCK_RELEASE_S = 0.15;
+
+/**
+ * X4 P0 — one sequencer per stem key. The dispatch used to list A–D only while STEM_KEYS carried
+ * E, so a boss fight raised a gain node no oscillator fed. This map is the contract: every key in
+ * STEM_KEYS must name a real `_seq*` method, and the focused test proves each one starts voices.
+ */
+export const STEM_SEQUENCER_BY_KEY = Object.freeze({
+  A: '_seqCalm',
+  B: '_seqTense',
+  C: '_seqCombat',
+  D: '_seqDocked',
+  E: '_seqBoss',
+});
+
+export function stemSequencerName(key) {
+  return Object.prototype.hasOwnProperty.call(STEM_SEQUENCER_BY_KEY, key)
+    ? STEM_SEQUENCER_BY_KEY[key]
+    : null;
+}
+
+// A suspended audio clock must not hold a duck, so the wall clock can expire it too.
+function duckElapsed(req, nowS, wallMs) {
+  const audioS = nowS - req.endS;
+  return wallMs == null ? audioS : Math.max(audioS, (wallMs - req.endWall) / 1000);
+}
+
+// Overlapping causes never multiply: the deepest live request is the level.
+function duckDepth(reqs, nowS, wallMs) {
+  let gain = 1;
+  for (let i = 0; i < reqs.length; i++) {
+    const r = reqs[i];
+    if (!r) continue;
+    const elapsed = duckElapsed(r, nowS, wallMs);
+    if (elapsed >= (r.releaseS || 0)) continue;
+    const level = elapsed > 0 ? r.gain + (1 - r.gain) * elapsed / r.releaseS : r.gain;
+    if (level < gain) gain = level;
+  }
+  return Math.max(MUSIC_DUCK_FLOOR, gain);
+}
+
+/**
+ * Ask for the music to sit under a big moment. Files a request only; the host's `_applySettings`
+ * is the one writer of the music level and folds the live duck into its target. A re-fire from the
+ * same source extends the duck and keeps the deeper gain.
+ */
+export function duckMusic(host, seconds, opts = {}) {
+  const rt = host.rt; if (!rt || !rt.ctx) return;
+  const tag = opts.source === 'bossDown' || opts.source === 'heroWallop' ? 'hero' : opts.source;
+  const profile = rt._priorityBus?.duck?.(tag);
+  const source = profile?.source || opts.source || 'cue';
+  const dur = profile?.holdS ?? Math.max(0.05, Number.isFinite(seconds) ? seconds : 0.8);
+  const gain = profile?.gain
+    ?? (Number.isFinite(opts.gain) ? Math.max(MUSIC_DUCK_FLOOR, Math.min(1, opts.gain)) : 0.5);
+  if (profile) rt._heroMusicAt = rt.ctx.currentTime;
+  const endS = rt.ctx.currentTime + dur;
+  const endWall = host._wallClockMs() + dur * 1000;
+  const reqs = rt._musicDuckReqs || (rt._musicDuckReqs = []);
+  const own = reqs.find((r) => r.source === source);
+  if (own) {
+    own.endS = Math.max(own.endS, endS);
+    own.endWall = Math.max(own.endWall, endWall);
+    own.gain = Math.min(own.gain, gain);
+  } else {
+    reqs.push({ source, gain, endS, endWall, releaseS: profile?.releaseS || 0 });
+    if (reqs.length > 8) reqs.shift();
+  }
+  if (rt._busGainCache) delete rt._busGainCache.music;
+}
+
+/** Deepest live music duck request (floored at 0.25), pruning expired ones; 1 when none. */
+export function activeMusicDuck(host, nowS) {
+  const rt = host.rt;
+  const reqs = rt && rt._musicDuckReqs;
+  if (!reqs || reqs.length === 0) return 1;
+  const wall = host._wallClockMs();
+  for (let i = reqs.length - 1; i >= 0; i--) {
+    if (duckElapsed(reqs[i], nowS, wall) >= (reqs[i].releaseS || 0)) reqs.splice(i, 1);
+  }
+  return duckDepth(reqs, nowS, wall);
+}
+
+/** Attack straight to the requested depth; release exponentially (0.15 s) and snap when close. */
+export function stepMusicDuck(host, nowS, wallMs) {
+  const rt = host.rt;
+  const releasingHero = rt._musicDuckReqs?.some(r => r.releaseS > 0);
+  const target = host._activeMusicDuck(nowS);
+  const lastS = rt._musicDuckLastS, lastW = rt._musicDuckLastWall;
+  rt._musicDuckLastS = nowS; rt._musicDuckLastWall = wallMs;
+  // The audio clock can freeze (suspended context); the wall clock then carries the release.
+  const dt = Math.max(0, Math.min(0.25, Math.max(
+    lastS == null ? 0 : nowS - lastS,
+    lastW == null ? 0 : (wallMs - lastW) / 1000)));
+  let live = Number.isFinite(rt._musicDuckLive) ? rt._musicDuckLive : 1;
+  if (target <= live || releasingHero) live = target;
+  else {
+    live = target - (target - live) * Math.exp(-dt / MUSIC_DUCK_RELEASE_S);
+    if (target - live < 0.002) live = target;
+  }
+  rt._musicDuckLive = live;
+  return live;
+}
+
+/** The duck level right now, without stepping it: for a ramp that must not stomp a live duck. */
+export function heldMusicDuck(rt, nowS) {
+  const live = Number.isFinite(rt._musicDuckLive) ? rt._musicDuckLive : 1;
+  return Math.min(live, duckDepth(rt._musicDuckReqs || [], nowS, null));
+}
+
+/** A duck never crosses a pause: the bus goes silent, and resume starts from full level. */
+export function clearMusicDucks(rt) {
+  rt._musicDuckReqs = [];
+  rt._musicDuckLive = 1;
+}
+
+/**
+ * The procedural score: five stems, each on its own look-ahead scheduler, and the faders that move
+ * between them. The authored theme tables arrive as arguments because `themeMatrix` is built on
+ * this module; importing it back would be a load cycle.
+ */
+export function createScoreScheduler({
+  STEM_KEYS, MUSIC_STEMS, THEME_STEM_WEIGHTS, scoreStemWeights,
+  TRAVEL_MOTIF, COMBAT_MOTIF, STATION_MOTIF, WANTED_MOTIF, BOSS_MOTIF,
+  MOTIF_STEPS_PER_BAR, motifPhraseBars, noteToHz, getNoiseBuffer,
+}) {
+  // Target stem weights per music state. PQ-158.03: the adaptive matrix owns these.
+  const STEM_WEIGHTS = {
+    calm:   THEME_STEM_WEIGHTS.travel,
+    tense:  THEME_STEM_WEIGHTS.wanted,
+    combat: THEME_STEM_WEIGHTS.combat,
+    docked: THEME_STEM_WEIGHTS.station,
+    travel: THEME_STEM_WEIGHTS.travel,
+    wanted: THEME_STEM_WEIGHTS.wanted,
+    station: THEME_STEM_WEIGHTS.station,
+    boss:   THEME_STEM_WEIGHTS.boss,
+  };
+
+  function pauseMusicSchedulers(host) {
+    const stems = host.rt && host.rt.stems;
+    if (!stems) return;
+    for (const key of STEM_KEYS) {
+      const stem = stems[key];
+      if (stem && typeof stem.pauseScheduler === 'function') stem.pauseScheduler();
+    }
+  }
+
+  function resumeMusicSchedulers(host) {
+    const stems = host.rt && host.rt.stems;
+    if (!stems) return;
+    host._syncPitScore(true);
+    for (const key of STEM_KEYS) {
+      const stem = stems[key];
+      if (host.rt._stemIdle && host.rt._stemIdle[key]) continue;
+      if (stem && typeof stem.resumeScheduler === 'function') stem.resumeScheduler();
+    }
+  }
+
+  /** Land the state the host derived: ride the faders inside it, or cross to it after the hold. */
+  function landMusicState(host, desired, theme, nowWall) {
+    const rt = host.rt;
+    if (rt._pitRow) return;
+    if (desired === rt.musicState) {
+      rt._pendingState = null;
+      // THE EAR: inside a state the faders ride the director's intensity, not a fixed row.
+      // A director phase change inside one host state (arrival, threat, aftermath, departure)
+      // lands on that phase's phrase grid; plain intensity drift rides now.
+      const frame = rt.bandBed && rt.bandBed.scoreFrame;
+      const bossNow = theme.state === 'boss';
+      const bossMoved = bossNow !== (rt._bossMixLatch === true);
+      // X4 #1 — a boss arriving MID-FIGHT cannot change `desired`: the boss maps to the combat
+      // music state, so this branch is the only place its authored row can land. `scoreStemWeights`
+      // returns null for a boss frame by design, so the authored row is used instead. When the
+      // boss dies, the same branch must put the fight mix back.
+      const w = (bossNow || bossMoved)
+        ? (theme.audibleStemWeights || theme.stemWeights)
+        : scoreStemWeights(frame, theme);
+      rt._bossMixLatch = bossNow;
+      const last = rt._stemTargets;
+      const phaseMoved = !!frame && rt._scoreTransitionsSeen !== frame.transitions;
+      if (frame) rt._scoreTransitionsSeen = frame.transitions;
+      if (w && (phaseMoved || bossMoved || !last || STEM_KEYS.some((k) => Math.abs((w[k] || 0) - (last[k] || 0)) > 0.04))) {
+        rt._musicFeed = STEM_KEYS.reduce((sum, key) => sum + (w[key] || 0), 0);
+        host._applyStemTargets(w, (phaseMoved || bossMoved) ? XFADE_S / 3 : 1.2, phaseMoved ? (PHASE_QUANTIZE_BARS[frame.phase] || 1) : 0);
+      }
+      host._idleQuietStems();
+      return;
+    }
+    // hysteresis: hold the change for STATE_HOLD_S before switching (docked is immediate)
+    if (desired === 'docked' || rt.musicState === 'docked') {
+      host._setMusicState(desired);
+      rt._stateSince = nowWall; rt._pendingState = null;
+      return;
+    }
+    if (rt._pendingState !== desired) { rt._pendingState = desired; rt._pendingSince = nowWall; return; }
+    if (nowWall - rt._pendingSince >= STATE_HOLD_S) {
+      host._setMusicState(desired);
+      rt._stateSince = nowWall; rt._pendingState = null;
+    }
+  }
+
+  // THE EAR: land stem faders on the incoming stem's musical grid and keep inaudible stems from
+  // scheduling voices. `quantizeBars` 0 applies now (continuous intensity riding).
+  function applyStemTargets(host, w, timeConstant, quantizeBars) {
+    const rt = host.rt, ctx = rt && rt.ctx;
+    if (!ctx || !w) return;
+    const t = ctx.currentTime;
+    let lead = 'A';
+    for (const key of ['B', 'C', 'D', 'E']) if ((w[key] || 0) > (w[lead] || 0)) lead = key;
+    const leadStem = rt.stems && rt.stems[lead];
+    let at = t;
+    if (quantizeBars > 0 && leadStem && typeof leadStem.nextBoundary === 'function') {
+      const boundary = leadStem.nextBoundary(quantizeBars);
+      if (Number.isFinite(boundary) && boundary >= t && boundary - t <= 4) at = boundary;
+      rt._stemLandAt = at;
+    } else if (rt._stemLandAt > t) {
+      // Intensity riding never cancels a phrase-quantised change still waiting on its downbeat.
+      at = rt._stemLandAt;
+    }
+    rt._stemTargets = rt._stemTargets || {};
+    rt._stemIdle = rt._stemIdle || {};
+    rt._stemQuietSince = rt._stemQuietSince || {};
+    for (const key of STEM_KEYS) {
+      const g = rt.stemGains[key]; if (!g) continue;
+      const target = Math.max(0.0001, w[key] || 0);
+      rt._stemTargets[key] = target;
+      const stem = rt.stems && rt.stems[key];
+      if (target > 0.002) {
+        rt._stemQuietSince[key] = null;
+        if (rt._stemIdle[key]) {
+          rt._stemIdle[key] = false;
+          if (!rt._paused && stem && typeof stem.resumeScheduler === 'function') stem.resumeScheduler();
+        }
+      } else if (rt._stemQuietSince[key] == null) {
+        rt._stemQuietSince[key] = at;
+      }
+      try {
+        g.gain.cancelScheduledValues(at);
+        g.gain.setTargetAtTime(target, at, timeConstant);
+      } catch (_) { try { g.gain.value = target; } catch (__) {} }
+    }
+  }
+
+  function idleQuietStems(host) {
+    const rt = host.rt, ctx = rt && rt.ctx;
+    if (!ctx || !rt._stemQuietSince) return;
+    for (const key of STEM_KEYS) {
+      const since = rt._stemQuietSince[key];
+      if (since == null || rt._stemIdle[key] || ctx.currentTime - since < XFADE_S * 2) continue;
+      const stem = rt.stems && rt.stems[key];
+      if (stem && typeof stem.pauseScheduler === 'function') stem.pauseScheduler();
+      rt._stemIdle[key] = true;
+    }
+  }
+
+  function stopMusicSchedulers(host) {
+    const rt = host.rt;
+    const stems = rt && rt.stems;
+    if (!stems) return;
+    for (const key of STEM_KEYS) {
+      const stem = stems[key];
+      if (stem && typeof stem.stop === 'function') stem.stop();
+      stems[key] = null;
+    }
+  }
+
+  function syncPitScore(host, force = false) {
+    const rt = host.rt;
+    if (!rt?.ctx || !rt.stemGains) return;
+    const top = host.state?.ui?.screenStack?.at(-1);
+    const row = pitScoreRow(top, rt._pitPhase, rt._pitRank);
+    const last = rt._pitRow;
+    if (row === last && !force) return;
+    rt._pitRow = row;
+    rt._stemLandAt = 0;
+    if (!row) {
+      if (last) host._markMusicDirty();
+      return;
+    }
+    rt._musicFeed = STEM_KEYS.reduce((sum, key) => sum + row.weights[key], 0);
+    host._applyStemTargets(row.weights, pitFadeSeconds(last, row) / 3, 0);
+  }
+
+  function setMusicState(host, stateName, instant) {
+    const rt = host.rt, ctx = rt.ctx;
+    if (!ctx) return;
+    rt.musicState = stateName;
+    // X4 final review: the heard score is synthesized by the `_seq*` sequencers, so the lazy
+    // authored-stem fetch had no consumer and pulled a ~1 MB loop on first state use. Removed
+    // until a real listening mode asks for `theme_stem` residency.
+    const frame = rt.bandBed && rt.bandBed.scoreFrame;
+    const w = (!instant && scoreStemWeights(frame, rt._themeMatrix))
+      || (rt._themeMatrix && (rt._themeMatrix.audibleStemWeights || rt._themeMatrix.stemWeights))
+      || STEM_WEIGHTS[stateName]
+      || STEM_WEIGHTS.calm;
+    rt._musicFeed = STEM_KEYS.reduce((sum, key) => sum + (w[key] || 0), 0);
+    if (!instant) {
+      const xf = stateName === 'combat' ? XFADE_COMBAT_S : XFADE_S;
+      host._applyStemTargets(w, xf / 3, frame ? (PHASE_QUANTIZE_BARS[frame.phase] || 1) : 1);
+      return;
+    }
+    const t = ctx.currentTime;
+    for (const key of STEM_KEYS) {
+      const g = rt.stemGains[key]; if (!g) continue;
+      const target = Math.max(0.0001, w[key]);
+      try { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(target, t); }
+      catch (_) { try { g.gain.value = target; } catch (__) {} }
+    }
+  }
+
+  function buildMusic(host) {
+    const rt = host.rt, ctx = rt.ctx;
+    if (!ctx || rt._musicStarted) return;
+    rt._musicStarted = true;
+    // X4: every authored row is a stem. A=travel, B=tension, C=combat, D=station, E=boss.
+    for (let i = 0; i < STEM_KEYS.length; i++) {
+      const key = STEM_KEYS[i];
+      const def = MUSIC_STEMS[i] || MUSIC_STEMS[MUSIC_STEMS.length - 1];
+      const g = ctx.createGain();
+      g.gain.value = 0.0001;
+      g.connect(rt.musicBus);
+      rt.stemGains[key] = g;
+      rt.stems[key] = host._buildStemVoices(ctx, def, g, key);
+    }
+    rt._stateSince = ctx.currentTime;
+    host._setMusicState('calm', true);
+    host._syncPitScore(true);
+  }
+
+  // ---- Musical composition engine (Progressive House & Dynamic Electro) ----
+  // Inspired by deadmau5, Daft Punk, and cinematic space electronic music.
+  // Procedural rules govern 8-bar extended chord progressions (Am9, Fmaj9, Cmaj9, Gsus4),
+  // a pumping kick-drum sidechain gain bus, rolling 16th-note basslines, hypnotic
+  // space-delay arpeggios, and multi-bar macro phase morphing (Atmosphere -> Arp Build
+  // -> Drop / 4-on-the-floor Groove -> Climax Melodic Hook).
+
+  function noteFreq(host, note, octave) {
+    const identityRow = host.rt && host.rt._scoreIdentity;
+    return identityRow ? scoreNoteHz(note, octave, identityRow) : noteToHz(note, octave);
+  }
+
+  function musicNoteFreq(host, note, octave) {
+    return host._noteFreq(note, octave);
+  }
+
+  function playThemeMotif(host, motif, ctx, t, bar, beat, sixteenth, busNode, delayNode, vel, wave) {
+    if (!motif || !Array.isArray(motif.steps)) return false;
+    // X4 final review — `bar` is a bar COUNTER and `beat` is the sixteenth inside the current bar.
+    // A multi-bar motif plays EVERY bar: gating on `bar % phraseBars` skipped bar 1, so the boss's
+    // F#3 answer never sounded and the heard phrase was only A2/D2. One-bar motifs keep the
+    // long-standing every-four-bars hook so the Adventure stems do not turn into a jingle.
+    const phraseBars = motifPhraseBars(motif);
+    if (phraseBars <= 1 && bar % 4 !== 0) return false;
+    const stepInPhrase = ((bar % phraseBars) * MOTIF_STEPS_PER_BAR) + beat;
+    const stepRow = motif.steps.find((row) => ((Number(row.bar) || 0) * MOTIF_STEPS_PER_BAR + (Number(row.beat) || 0)) === stepInPhrase);
+    if (!stepRow) return false;
+    host._playNote(ctx, host._musicNoteFreq(stepRow.note, stepRow.oct), stepRow.dur * sixteenth, vel, wave, busNode, delayNode, t, {
+      detune: 7,
+      pluckFilter: true,
+      delayGain: 0.35,
+    });
+    return true;
+  }
+
+  // Play a rich multi-oscillator synth voice with unison detune, analog envelope,
+  // and optional dynamic resonant pluck filtering.
+  function playNote(host, ctx, freq, durS, maxGain, wave, filterNode, delayNode, t0, options = {}) {
+    if (!(freq > 10) || !(durS > 0)) return null;
+    const detuneCents = options.detune != null ? options.detune : (wave === 'sawtooth' ? 8 : wave === 'square' ? 6 : 4);
+    const useUnison = options.unison !== false && detuneCents > 0;
+
+    // Primary oscillator
+    const o1 = ctx.createOscillator();
+    o1.type = wave || 'triangle';
+    o1.frequency.setValueAtTime(freq, t0);
+    if (useUnison) o1.detune.setValueAtTime(-detuneCents, t0);
+
+    // Secondary unison oscillator for stereo/chorus width
+    let o2 = null;
+    if (useUnison) {
+      o2 = ctx.createOscillator();
+      o2.type = wave || 'triangle';
+      o2.frequency.setValueAtTime(freq, t0);
+      o2.detune.setValueAtTime(detuneCents, t0);
+    }
+
+    const g = ctx.createGain();
+    const attack = options.attack != null ? options.attack : Math.min(durS * 0.15, 0.035);
+    const release = options.release != null ? options.release : Math.min(durS * 0.45, 0.18);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(maxGain, t0 + attack);
+    g.gain.setValueAtTime(maxGain, t0 + Math.max(attack, durS - release));
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + durS);
+
+    o1.connect(g);
+    if (o2) o2.connect(g);
+
+    let targetBus = filterNode;
+    let pf = null;
+    if (options.pluckFilter) {
+      pf = ctx.createBiquadFilter();
+      pf.type = 'lowpass';
+      pf.frequency.setValueAtTime(Math.min(10000, freq * 4.5), t0);
+      pf.frequency.exponentialRampToValueAtTime(Math.max(150, freq * 1.1), t0 + durS);
+      pf.Q.setValueAtTime(options.pluckQ || 1.8, t0);
+      g.connect(pf);
+      targetBus = pf;
+    }
+
+    if (delayNode) {
+      const dg = ctx.createGain();
+      dg.gain.value = options.delayGain != null ? options.delayGain : 0.32;
+      (targetBus === filterNode ? g : targetBus).connect(dg);
+      dg.connect(delayNode);
+    }
+    (targetBus === filterNode ? g : targetBus).connect(filterNode);
+
+    try {
+      o1.start(t0);
+      o1.stop(t0 + durS + 0.05);
+      if (o2) { o2.start(t0); o2.stop(t0 + durS + 0.05); }
+    } catch (_) {}
+
+    o1.onended = () => {
+      try {
+        o1.disconnect();
+        if (o2) o2.disconnect();
+        g.disconnect();
+        if (pf) pf.disconnect();
+      } catch (_) {}
+    };
+    return o1;
+  }
+
+  // 909-style electronic kick with 160Hz -> 42Hz pitch drop + click transient
+  function playKick(host, ctx, t, parentBus, velocity = 0.16) {
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(155, t);
+    o.frequency.exponentialRampToValueAtTime(42, t + 0.075);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(velocity, t + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.20);
+
+    const click = ctx.createOscillator();
+    click.type = 'triangle';
+    click.frequency.setValueAtTime(320, t);
+    click.frequency.exponentialRampToValueAtTime(80, t + 0.015);
+    const clickG = ctx.createGain();
+    clickG.gain.setValueAtTime(velocity * 0.35, t);
+    clickG.gain.exponentialRampToValueAtTime(0.0001, t + 0.015);
+
+    o.connect(g);
+    click.connect(clickG);
+    g.connect(parentBus);
+    clickG.connect(parentBus);
+
+    try {
+      o.start(t); o.stop(t + 0.24);
+      click.start(t); click.stop(t + 0.03);
+    } catch (_) {}
+    o.onended = () => {
+      try {
+        o.disconnect(); g.disconnect(); click.disconnect(); clickG.disconnect();
+      } catch (_) {}
+    };
+  }
+
+  // French house / progressive hi-hat (closed 16th tick or off-beat open sizzle)
+  function playHiHat(host, ctx, t, parentBus, velocity = 0.045, open = false) {
+    const rt = host.rt;
+    const caches = (rt && rt._caches) || (host._fallbackCaches || (host._fallbackCaches = {}));
+    const buf = getNoiseBuffer(ctx, caches);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const hf = ctx.createBiquadFilter();
+    hf.type = 'highpass';
+    hf.frequency.value = open ? 6500 : 8500;
+    const hg = ctx.createGain();
+    const dur = open ? 0.14 : 0.04;
+    hg.gain.setValueAtTime(0.0001, t);
+    hg.gain.linearRampToValueAtTime(velocity, t + 0.002);
+    hg.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(hf);
+    hf.connect(hg);
+    hg.connect(parentBus);
+    try { src.start(t); src.stop(t + dur + 0.02); } catch (_) {}
+    src.onended = () => { try { src.disconnect(); hf.disconnect(); hg.disconnect(); } catch (_) {} };
+  }
+
+  // Crisp backbeat clap/snare (beats 4 & 12)
+  function playClap(host, ctx, t, parentBus, velocity = 0.08) {
+    const rt = host.rt;
+    const caches = (rt && rt._caches) || (host._fallbackCaches || (host._fallbackCaches = {}));
+    const buf = getNoiseBuffer(ctx, caches);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const bpf = ctx.createBiquadFilter();
+    bpf.type = 'bandpass';
+    bpf.frequency.value = 1900;
+    bpf.Q.value = 1.0;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(velocity, t + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+
+    const o = ctx.createOscillator();
+    o.type = 'triangle';
+    o.frequency.value = 180;
+    const og = ctx.createGain();
+    og.gain.setValueAtTime(velocity * 0.4, t);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+
+    src.connect(bpf); bpf.connect(g); g.connect(parentBus);
+    o.connect(og); og.connect(parentBus);
+    try { src.start(t); src.stop(t + 0.18); o.start(t); o.stop(t + 0.08); } catch (_) {}
+    src.onended = () => {
+      try { src.disconnect(); bpf.disconnect(); g.disconnect(); o.disconnect(); og.disconnect(); } catch (_) {}
+    };
+  }
+
+  // Rolling progressive house bass (punchy saw + sub-sine through resonant lowpass)
+  function playBass(host, ctx, freq, durS, velocity, t, parentBus, wave = 'sawtooth') {
+    const o1 = ctx.createOscillator();
+    o1.type = wave;
+    o1.frequency.setValueAtTime(freq, t);
+    const o2 = ctx.createOscillator();
+    o2.type = 'sine';
+    o2.frequency.setValueAtTime(freq, t);
+
+    const bpf = ctx.createBiquadFilter();
+    bpf.type = 'lowpass';
+    bpf.frequency.setValueAtTime(Math.min(650, freq * 3.5), t);
+    bpf.Q.value = 2.0;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(velocity, t + 0.006);
+    g.gain.setValueAtTime(velocity * 0.85, t + durS * 0.6);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + durS);
+
+    o1.connect(bpf);
+    o2.connect(bpf);
+    bpf.connect(g);
+    g.connect(parentBus);
+
+    try {
+      o1.start(t); o1.stop(t + durS + 0.04);
+      o2.start(t); o2.stop(t + durS + 0.04);
+    } catch (_) {}
+    o1.onended = () => {
+      try { o1.disconnect(); o2.disconnect(); bpf.disconnect(); g.disconnect(); } catch (_) {}
+    };
+  }
+
+  // Build the audio graph infrastructure for a stem (filter, delay, sidechain pump) and start
+  // the scheduling loop. Returns { nodes, lp, delay, delayFb, sidechainPump, stop() }.
+  function buildStemVoices(host, ctx, def, parentGain, key) {
+    const nodes = [];
+
+    // Shared filter for all notes in this stem
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = key === 'C' ? 2400 : key === 'D' ? 1600 : key === 'B' ? 1500 : key === 'E' ? 900 : 1300;
+    lp.Q.value = key === 'C' ? 1.6 : 0.8;
+    lp.connect(parentGain);
+
+    // Progressive house / French house sidechain pump bus:
+    // Chords, arps, and bass connect here; kick ducks it on impact!
+    const sidechainPump = ctx.createGain();
+    sidechainPump.gain.value = 1.0;
+    sidechainPump.connect(lp);
+
+    // BPM and timing: the ARRANGEMENT grid (see STEM_BPM above). The boss is the one stem whose
+    // authored tempo is also its arrangement tempo — `_seqBoss` must breathe at the same 100 BPM
+    // the WAV and the Warden motif are written in.
+    const bossRow = MUSIC_STEMS.find((row) => row && row.id === 'stem_e');
+    const BPM = key === 'C' ? 128 : key === 'B' ? 124 : key === 'D' ? 116
+      : key === 'E' ? Math.max(40, Number(bossRow && bossRow.bpm) || 100) : 122;
+    const beatS = 60 / BPM;
+    const sixteenthS = beatS / 4;
+
+    // Delay line for spacey echoes with filtered feedback loop
+    let delay = null, delayFb = null;
+    delay = ctx.createDelay(1.2);
+    delayFb = ctx.createGain();
+    delay.delayTime.value = key === 'C' ? beatS * 0.5 : beatS * 0.75; // dotted-eighth
+    delayFb.gain.value = key === 'C' ? 0.20 : key === 'A' ? 0.38 : key === 'D' ? 0.42 : key === 'E' ? 0.30 : 0.28;
+    const delayLp = ctx.createBiquadFilter();
+    delayLp.type = 'lowpass';
+    delayLp.frequency.value = 2400;
+    delay.connect(delayLp);
+    delayLp.connect(delayFb);
+    delayFb.connect(delay);
+    delay.connect(sidechainPump);
+
+    // Slow filter sweep LFO for breathing movement
+    const filterLfo = ctx.createOscillator();
+    const filterLfoGain = ctx.createGain();
+    filterLfo.frequency.value = key === 'C' ? 0.25 : key === 'B' ? 0.12 : key === 'E' ? 0.04 : 0.05;
+    filterLfoGain.gain.value = key === 'C' ? 600 : key === 'D' ? 300 : key === 'B' ? 300 : key === 'E' ? 180 : 350;
+    filterLfo.connect(filterLfoGain);
+    filterLfoGain.connect(lp.frequency);
+    try { filterLfo.start(ctx.currentTime); } catch (_) {}
+    nodes.push(filterLfo, filterLfoGain);
+
+    // Sequencer state
+    const gridOrigin = ctx.currentTime + 0.2;
+    let totalSteps = 0;
+    const seq = {
+      active: true,
+      destroyed: false,
+      timerId: 0,
+      step: 0,
+      macroBar: 0,
+      nextNoteTime: gridOrigin,
+    };
+
+    function advanceGridTo(minTime) {
+      if (seq.nextNoteTime >= minTime - 1e-9) return;
+      const skipped = Math.ceil((minTime - seq.nextNoteTime) / sixteenthS - 1e-9);
+      if (skipped > 0) {
+        totalSteps += skipped;
+        const nextStep = seq.step + skipped;
+        seq.macroBar += Math.floor(nextStep / 64);
+        seq.step = nextStep % 64;
+        seq.nextNoteTime = gridOrigin + totalSteps * sixteenthS;
+      }
+      while (seq.nextNoteTime < minTime - 1e-9) {
+        totalSteps += 1;
+        seq.step = (seq.step + 1) % 64;
+        if (seq.step === 0) seq.macroBar++;
+        seq.nextNoteTime = gridOrigin + totalSteps * sixteenthS;
+      }
+    }
+
+    function scheduleNotes() {
+      seq.timerId = 0;
+      if (!seq.active || seq.destroyed) return;
+      const now = ctx.currentTime;
+      advanceGridTo(now);
+      while (seq.nextNoteTime < now + SCHEDULE_AHEAD_S) {
+        const t = Math.max(now, seq.nextNoteTime);
+        const step = seq.step;
+
+        const sequencer = stemSequencerName(key);
+        if (sequencer && typeof host[sequencer] === 'function') {
+          host[sequencer](ctx, t, step, seq, sixteenthS, beatS, sidechainPump, delay, parentGain);
+        }
+
+        totalSteps += 1;
+        seq.step = (seq.step + 1) % 64;
+        if (seq.step === 0) seq.macroBar++;
+        seq.nextNoteTime = gridOrigin + totalSteps * sixteenthS;
+      }
+      seq.timerId = setTimeout(scheduleNotes, SCHEDULE_TICK_MS);
+    }
+
+    scheduleNotes();
+
+    const stemObj = {
+      nodes, lp, delay, delayFb, sidechainPump,
+      pauseScheduler() {
+        if (seq.destroyed || !seq.active) return;
+        seq.active = false;
+        if (seq.timerId) clearTimeout(seq.timerId);
+        seq.timerId = 0;
+      },
+      // THE EAR: the next bar (or fraction/multiple of bars) on this stem's own grid.
+      nextBoundary(bars = 1) {
+        const span = Math.max(1, Math.round(16 * bars));
+        const spanS = span * sixteenthS;
+        const anchor = seq.nextNoteTime - (seq.step % span) * sixteenthS;
+        const now = ctx.currentTime;
+        return Math.max(now, anchor + Math.ceil((now - anchor) / spanS - 1e-9) * spanS);
+      },
+      get schedulerActive() { return seq.active && !seq.destroyed; },
+      get step() { return seq.step; },
+      get macroBar() { return seq.macroBar; },
+      get nextNoteTime() { return seq.nextNoteTime; },
+      resumeScheduler() {
+        if (seq.destroyed || seq.active) return;
+        seq.active = true;
+        advanceGridTo(ctx.currentTime + 0.1);
+        scheduleNotes();
+      },
+      stop() {
+        if (seq.destroyed) return;
+        seq.destroyed = true;
+        seq.active = false;
+        if (seq.timerId) clearTimeout(seq.timerId);
+        seq.timerId = 0;
+        const now = Number.isFinite(ctx.currentTime) ? ctx.currentTime : 0;
+        const stopAt = now + STEM_STOP_FADE_S;
+        let ramped = false;
+        if (parentGain && parentGain.gain) {
+          const pg = parentGain.gain;
+          try {
+            if (typeof pg.cancelScheduledValues === 'function') pg.cancelScheduledValues(now);
+            if (typeof pg.setValueAtTime === 'function' && typeof pg.linearRampToValueAtTime === 'function') {
+              pg.setValueAtTime(Number.isFinite(pg.value) ? pg.value : 1, now);
+              pg.linearRampToValueAtTime(0, stopAt);
+              ramped = true;
+            } else {
+              pg.value = 0;
+            }
+          } catch (_) {
+            try { pg.value = 0; } catch (__) {}
+          }
+        }
+        const disconnectAll = () => {
+          for (const n of nodes) { try { n.disconnect(); } catch (_) {} }
+          if (delay) { try { delay.disconnect(); } catch (_) {} }
+          if (delayFb) { try { delayFb.disconnect(); } catch (_) {} }
+          try { delayLp.disconnect(); } catch (_) {}
+          if (sidechainPump) { try { sidechainPump.disconnect(); } catch (_) {} }
+          try { lp.disconnect(); } catch (_) {}
+        };
+        if (ramped && filterLfo && typeof filterLfo.stop === 'function') {
+          filterLfo.onended = disconnectAll;
+          try {
+            for (const n of nodes) { if (n !== filterLfo) { try { n.stop(stopAt); } catch (_) {} } }
+            filterLfo.stop(stopAt);
+          } catch (_) {
+            for (const n of nodes) { try { n.stop(); } catch (_) {} }
+            disconnectAll();
+          }
+        } else {
+          for (const n of nodes) { try { n.stop(); } catch (_) {} }
+          disconnectAll();
+        }
+      },
+    };
+    return stemObj;
+  }
+
+  // ---- Calm (Exploration): Progressive House (deadmau5 / Strobe / Faxing Berlin feel) ----
+  // Slowly evolving 8-bar extended chords in Am9/Cmaj9, 4-on-the-floor kick with sidechain pumping,
+  // rolling 16th pluck arpeggio through space delay, and 4-phase macro evolution.
+  function seqCalm(host, ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus) {
+    const N = (n, o) => host._musicNoteFreq(n, o);
+
+    // 8-bar extended progression in A minor / C major
+    const chords = [
+      // 0: Am9
+      { root: N('A', 1), bass: N('A', 2), tones: [N('A', 2), N('E', 3), N('G', 3), N('B', 3), N('C', 4), N('E', 4)] },
+      // 1: Fmaj9
+      { root: N('F', 1), bass: N('F', 2), tones: [N('F', 2), N('C', 3), N('E', 3), N('G', 3), N('A', 3), N('C', 4)] },
+      // 2: Cmaj9
+      { root: N('C', 1), bass: N('C', 2), tones: [N('C', 2), N('G', 2), N('B', 2), N('D', 3), N('E', 3), N('G', 3)] },
+      // 3: Gsus4 / Em7
+      { root: N('G', 1), bass: N('G', 2), tones: [N('G', 2), N('D', 3), N('F', 3), N('A', 3), N('B', 3), N('D', 4)] },
+      // 4: Dm9
+      { root: N('D', 1), bass: N('D', 2), tones: [N('D', 2), N('A', 2), N('C', 3), N('E', 3), N('F', 3), N('A', 3)] },
+      // 5: G7sus4
+      { root: N('G', 1), bass: N('G', 2), tones: [N('G', 2), N('D', 3), N('F', 3), N('C', 4), N('D', 4), N('G', 4)] },
+      // 6: Cmaj7
+      { root: N('C', 1), bass: N('C', 2), tones: [N('C', 2), N('G', 2), N('B', 2), N('E', 3), N('G', 3), N('C', 4)] },
+      // 7: Em7
+      { root: N('E', 1), bass: N('E', 2), tones: [N('E', 2), N('B', 2), N('D', 3), N('G', 3), N('B', 3), N('E', 4)] },
+    ];
+
+    const bar = Math.floor(step / 16);
+    const beat = step % 16;
+    const totalBar = (seq.macroBar || 0) * 4 + bar;
+    const chord = chords[totalBar % chords.length];
+
+    // Macro evolution: 4 distinct evolving phases (each lasting 8 bars)
+    // Phase 0: Ambient intro / floating space (pads + sub pulse + space plucks, no kick)
+    // Phase 1: Arp rise & rhythm building (16th plucks + shakers + rolling sub)
+    // Phase 2: Full Drop & Groove (4-on-the-floor kick + sidechain pump + rolling bass + open hat + clap)
+    // Phase 3: Climax (Filter wide open + uplifting Travel Motif hook + high sparkle)
+    const macroPhase = Math.floor(totalBar / 8) % 4;
+
+    // ---- 1. DRUMS & SIDECHAIN PUMPING ----
+    const isQuarterBeat = beat % 4 === 0;
+    if (isQuarterBeat) {
+      if (macroPhase >= 2 || (macroPhase === 1 && bar % 2 === 1)) {
+        // 4-on-the-floor punchy kick
+        host._playKick(ctx, t, parentBus, 0.16);
+        // Sidechain ducking on the harmonic/bass bus
+        sidechainPump.gain.cancelScheduledValues(t);
+        sidechainPump.gain.setValueAtTime(0.20, t);
+        sidechainPump.gain.exponentialRampToValueAtTime(1.0, t + beatS * 0.72);
+      } else if (beat === 0) {
+        // Phase 0 / early Phase 1: gentle sub kick on bar downbeat
+        host._playKick(ctx, t, parentBus, 0.08);
+      }
+    }
+
+    // Off-beat open hi-hat on the "&" of the beat (steps 2, 6, 10, 14)
+    if (macroPhase >= 2 && beat % 4 === 2) {
+      host._playHiHat(ctx, t, parentBus, 0.045, true);
+    }
+
+    // 16th-note shaker / closed hats (steps 1, 3, 5, 7, 9, 11, 13, 15)
+    if (macroPhase >= 1 && beat % 2 === 1) {
+      host._playHiHat(ctx, t, parentBus, 0.02, false);
+    }
+
+    // Backbeat clap on beats 4 and 12
+    if (macroPhase >= 2 && (beat === 4 || beat === 12)) {
+      host._playClap(ctx, t, parentBus, 0.08);
+    }
+
+    // ---- 2. ROLLING BASSLINE ----
+    if (macroPhase >= 2) {
+      // Rolling progressive bass on off-beat 16ths (steps 2, 5, 8, 10, 14)
+      if (beat === 2 || beat === 5 || beat === 8 || beat === 10 || beat === 14) {
+        host._playBass(ctx, chord.bass, sixteenth * 1.8, 0.11, t, sidechainPump, 'sawtooth');
+      }
+    } else {
+      // Ambient sub pulse on bar downbeat
+      if (beat === 0) {
+        host._playBass(ctx, chord.root, beatS * 3.6, 0.08, t, sidechainPump, 'sine');
+      }
+    }
+
+    // ---- 3. WARM PAD CHORDS ----
+    if (beat === 0) {
+      // Sustained lush pad chord tones with gentle chorus detune
+      host._playNote(ctx, chord.tones[1], beatS * 3.9, 0.055, 'triangle', sidechainPump, delayNode, t, { detune: 8, attack: 0.16, release: 0.4 });
+      host._playNote(ctx, chord.tones[3], beatS * 3.9, 0.045, 'sine', sidechainPump, delayNode, t, { detune: 6, attack: 0.16, release: 0.4 });
+      host._playNote(ctx, chord.tones[4], beatS * 3.9, 0.038, 'triangle', sidechainPump, delayNode, t, { detune: 9, attack: 0.2, release: 0.4 });
+    }
+
+    // ---- 4. PROGRESSIVE PLUCK ARPEGGIO ----
+    // 16th-note arpeggiator cycling through chord tones (deadmau5 Strobe style)
+    const arpPattern = [0, 2, 4, 3, 1, 3, 4, 2, 1, 4, 3, 2, 0, 3, 4, 1];
+    const arpTone = chord.tones[arpPattern[beat] % chord.tones.length];
+
+    // Priority to Travel Motif hook on designated bars (bar % 4 === 0)
+    let motifPlayed = false;
+    if (totalBar % 4 === 0) {
+      motifPlayed = host._playThemeMotif(TRAVEL_MOTIF, ctx, t, totalBar, beat, sixteenth, sidechainPump, delayNode, 0.15, 'triangle');
+    }
+
+    if (!motifPlayed) {
+      if (macroPhase >= 1) {
+        // Pluck runs continuously on 16ths through space delay
+        host._playNote(ctx, arpTone, sixteenth * 1.5, 0.05, 'triangle', sidechainPump, delayNode, t, {
+          detune: 7,
+          pluckFilter: true,
+          delayGain: 0.38,
+        });
+      } else if (beat % 4 === 2) {
+        // Phase 0: sparse, gentle delay plucks on off-beats
+        host._playNote(ctx, arpTone, sixteenth * 2.0, 0.035, 'sine', sidechainPump, delayNode, t, {
+          detune: 5,
+          delayGain: 0.42,
+        });
+      }
+    }
+
+    // High sparkling octave accent on off-beats
+    if (macroPhase === 3 && (beat === 2 || beat === 10)) {
+      host._playNote(ctx, chord.tones[chord.tones.length - 1] * 2, sixteenth * 1.8, 0.03, 'sine', sidechainPump, delayNode, t, {
+        detune: 4,
+        delayGain: 0.45,
+      });
+    }
+  }
+
+  // ---- Tense (Wanted / Threat approaching): Dark Progressive / Minimal Techno ----
+  // Minor key urgency, dark Phrygian chord substitutions, driving syncopated 16th bass,
+  // ticking percussive clock, and the Wanted motif (A Bb A E).
+  function seqTense(host, ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus) {
+    const N = (n, o) => host._musicNoteFreq(n, o);
+
+    // Dark Phrygian progression: Am9 -> Dm9 -> Bbmaj7 -> E7(b9)
+    const chords = [
+      { root: N('A', 1), bass: N('A', 2), tones: [N('A', 2), N('C', 3), N('E', 3), N('G', 3), N('B', 3)] },
+      { root: N('D', 1), bass: N('D', 2), tones: [N('D', 2), N('F', 2), N('A', 2), N('C', 3), N('F', 3)] },
+      { root: N('Bb', 1), bass: N('Bb', 2), tones: [N('Bb', 2), N('D', 3), N('F', 3), N('A', 3), N('D', 4)] },
+      { root: N('E', 1), bass: N('E', 2), tones: [N('E', 2), N('G#', 2), N('B', 2), N('D', 3), N('F', 3)] },
+    ];
+
+    const bar = Math.floor(step / 16);
+    const beat = step % 16;
+    const totalBar = (seq.macroBar || 0) * 4 + bar;
+    const chord = chords[totalBar % chords.length];
+
+    // Driving kick on beats 0, 4, 8, 12
+    if (beat % 4 === 0) {
+      host._playKick(ctx, t, parentBus, 0.17);
+      sidechainPump.gain.cancelScheduledValues(t);
+      sidechainPump.gain.setValueAtTime(0.22, t);
+      sidechainPump.gain.exponentialRampToValueAtTime(1.0, t + beatS * 0.70);
+    }
+
+    // Ticking hi-hat on every 16th (clock ticking tension)
+    if (beat % 2 === 1) {
+      host._playHiHat(ctx, t, parentBus, beat % 4 === 2 ? 0.04 : 0.02, beat % 4 === 2);
+    }
+
+    // Syncopated dark bassline (steps 0, 3, 6, 8, 11, 14)
+    if (beat === 0 || beat === 3 || beat === 6 || beat === 8 || beat === 11 || beat === 14) {
+      host._playBass(ctx, chord.bass, sixteenth * 1.6, 0.12, t, sidechainPump, 'sawtooth');
+    }
+
+    // Wanted motif hook on designated bars. THE EAR: a chase rides this stem too, but the law's
+    // mark is for the law — an unwanted pilot under a hunter hears the tension, not the warrant.
+    const chase = !!(host.rt && host.rt._themeMatrix && host.rt._themeMatrix.pursuit);
+    const motifPlayed = !chase && host._playThemeMotif(WANTED_MOTIF, ctx, t, totalBar, beat, sixteenth, sidechainPump, delayNode, 0.15, 'sawtooth');
+
+    // Dissonant tension pad cluster
+    if (beat === 0) {
+      host._playNote(ctx, chord.tones[1], beatS * 3.8, 0.045, 'sawtooth', sidechainPump, delayNode, t, { detune: 9, attack: 0.1, release: 0.3 });
+      host._playNote(ctx, chord.tones[2], beatS * 3.8, 0.038, 'sawtooth', sidechainPump, delayNode, t, { detune: -9, attack: 0.1, release: 0.3 });
+    }
+
+    // Urgent synth plucks on offbeats
+    if (!motifPlayed && (beat === 2 || beat === 7 || beat === 10 || beat === 15)) {
+      host._playNote(ctx, chord.tones[3] * 2, sixteenth * 1.5, 0.05, 'triangle', sidechainPump, delayNode, t, {
+        detune: 7,
+        pluckFilter: true,
+        delayGain: 0.35,
+      });
+    }
+  }
+
+  // ---- Combat: French House / Electro (Daft Punk / Justice / Alive 2007 feel) ----
+  // Driving 4-on-the-floor kick, heavy sidechain pump, chunky octave electro-saw bass,
+  // off-beat supersaw stabs, crisp backbeat clap, and aggressive Combat motif (A E A C).
+  function seqCombat(host, ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus) {
+    const N = (n, o) => host._musicNoteFreq(n, o);
+
+    // High-energy progression: Am -> F -> Dm -> E
+    const chords = [
+      { root: N('A', 1), bass: N('A', 2), oct: N('A', 3), stab: [N('A', 3), N('C', 4), N('E', 4)] },
+      { root: N('F', 1), bass: N('F', 2), oct: N('F', 3), stab: [N('F', 3), N('A', 3), N('C', 4)] },
+      { root: N('D', 1), bass: N('D', 2), oct: N('D', 3), stab: [N('D', 3), N('F', 3), N('A', 3)] },
+      { root: N('E', 1), bass: N('E', 2), oct: N('E', 3), stab: [N('E', 3), N('G#', 3), N('B', 3)] },
+    ];
+
+    const bar = Math.floor(step / 16);
+    const beat = step % 16;
+    const totalBar = (seq.macroBar || 0) * 4 + bar;
+    const chord = chords[totalBar % chords.length];
+
+    // Heavy four-on-the-floor kick
+    if (beat % 4 === 0) {
+      host._playKick(ctx, t, parentBus, 0.20);
+      sidechainPump.gain.cancelScheduledValues(t);
+      sidechainPump.gain.setValueAtTime(0.15, t);
+      sidechainPump.gain.exponentialRampToValueAtTime(1.0, t + beatS * 0.65);
+    }
+
+    // Driving off-beat open hi-hat + 16th ticks
+    if (beat % 4 === 2) {
+      host._playHiHat(ctx, t, parentBus, 0.055, true);
+    } else if (beat % 2 === 1) {
+      host._playHiHat(ctx, t, parentBus, 0.03, false);
+    }
+
+    // Snappy backbeat clap on beats 4 and 12
+    if (beat === 4 || beat === 12) {
+      host._playClap(ctx, t, parentBus, 0.11);
+    }
+
+    // Chunky octave electro bassline running on 16ths
+    const bassTone = (beat % 2 === 0) ? chord.bass : chord.oct;
+    host._playBass(ctx, bassTone, sixteenth * 1.4, (beat % 4 === 0) ? 0.07 : 0.12, t, sidechainPump, 'sawtooth');
+
+    // Combat motif hook on bar 0
+    const motifPlayed = host._playThemeMotif(COMBAT_MOTIF, ctx, t, totalBar, beat, sixteenth, sidechainPump, null, 0.16, 'sawtooth');
+
+    // Off-beat supersaw stabs on steps 2, 6, 10, 14
+    if (!motifPlayed && (beat === 2 || beat === 6 || beat === 10 || beat === 14)) {
+      host._playNote(ctx, chord.stab[0], sixteenth * 1.8, 0.08, 'sawtooth', sidechainPump, delayNode, t, { detune: 10, attack: 0.01, release: 0.08 });
+      host._playNote(ctx, chord.stab[1], sixteenth * 1.8, 0.07, 'square', sidechainPump, delayNode, t, { detune: 8, attack: 0.01, release: 0.08 });
+      host._playNote(ctx, chord.stab[2], sixteenth * 1.8, 0.07, 'sawtooth', sidechainPump, delayNode, t, { detune: -10, attack: 0.01, release: 0.08 });
+    }
+  }
+
+  // ---- Docked: Warm Deep House / Ambient Lounge (Daft Punk / deadmau5 chill feel) ----
+  // Safe harbor after space: warm Rhodes-like electric piano chords, gentle shaker,
+  // soft muted kick, space delay bell chimes, and the Station motif (C E G B).
+  function seqDocked(host, ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus) {
+    const N = (n, o) => host._musicNoteFreq(n, o);
+
+    // Warm, lush jazz-house progression: Cmaj9 -> Am9 -> Fmaj7 -> G13
+    const chords = [
+      { root: N('C', 1), bass: N('C', 2), tones: [N('C', 3), N('E', 3), N('G', 3), N('B', 3), N('D', 4)] },
+      { root: N('A', 1), bass: N('A', 2), tones: [N('A', 2), N('C', 3), N('E', 3), N('G', 3), N('B', 3)] },
+      { root: N('F', 1), bass: N('F', 2), tones: [N('F', 2), N('A', 2), N('C', 3), N('E', 3), N('A', 3)] },
+      { root: N('G', 1), bass: N('G', 2), tones: [N('G', 2), N('B', 2), N('F', 3), N('A', 3), N('E', 4)] },
+    ];
+
+    const bar = Math.floor(step / 16);
+    const beat = step % 16;
+    const totalBar = (seq.macroBar || 0) * 4 + bar;
+    const chord = chords[totalBar % chords.length];
+
+    // Soft muted kick on beats 0 & 8 (half-note laid back pulse)
+    if (beat === 0 || beat === 8) {
+      host._playKick(ctx, t, parentBus, 0.11);
+      sidechainPump.gain.cancelScheduledValues(t);
+      sidechainPump.gain.setValueAtTime(0.35, t);
+      sidechainPump.gain.exponentialRampToValueAtTime(1.0, t + beatS * 0.85);
+    }
+
+    // Soft shaker on off-beats
+    if (beat % 2 === 1) {
+      host._playHiHat(ctx, t, parentBus, 0.018, false);
+    }
+
+    // Warm sub bass on beats 0 and 8
+    if (beat === 0 || beat === 8) {
+      host._playBass(ctx, chord.root, beatS * 3.5, 0.08, t, sidechainPump, 'sine');
+    }
+
+    // Warm electric piano chord tones refreshed every bar
+    if (beat === 0) {
+      host._playNote(ctx, chord.tones[1], beatS * 3.8, 0.05, 'sine', sidechainPump, delayNode, t, { detune: 5, attack: 0.1, release: 0.4 });
+      host._playNote(ctx, chord.tones[2], beatS * 3.8, 0.04, 'triangle', sidechainPump, delayNode, t, { detune: 7, attack: 0.1, release: 0.4 });
+      host._playNote(ctx, chord.tones[3], beatS * 3.8, 0.035, 'sine', sidechainPump, delayNode, t, { detune: -5, attack: 0.1, release: 0.4 });
+    }
+
+    // Station motif hook
+    const motifPlayed = host._playThemeMotif(STATION_MOTIF, ctx, t, totalBar, beat, sixteenth, sidechainPump, delayNode, 0.13, 'sine');
+
+    // Delicate bell chime plucks through space delay
+    const bellPattern = [null, null, 2, null, null, null, 3, null, null, 1, null, null, null, null, null, 4];
+    const bellIdx = bellPattern[beat];
+    if (!motifPlayed && bellIdx != null) {
+      host._playNote(ctx, chord.tones[bellIdx % chord.tones.length] * 2, sixteenth * 3.5, 0.045, 'sine', sidechainPump, delayNode, t, {
+        detune: 4,
+        pluckFilter: true,
+        delayGain: 0.45,
+      });
+    }
+  }
+
+  // ---- Boss: the Warden's walk (X4 P0) ----
+  // A different piece, not the combat loop louder: 100 BPM against the fight's 130, half-time
+  // weight, a two-bar A-minor / D-minor phrase with real rests, and the choir/brass/strings
+  // weight `stem_e.layers` advertises. The boss fader fed a silent gain node before this method
+  // existed, so a boss fight got quieter and lost the combat lead.
+  function seqBoss(host, ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus) {
+    const N = (n, o) => host._musicNoteFreq(n, o);
+
+    // Two-bar harmonic floor: Am, then Dm. Slow enough that one chord is a place, not a bar.
+    const chords = [
+      { root: N('A', 1), bass: N('A', 2), choir: [N('A', 2), N('E', 3), N('A', 3)] },
+      { root: N('D', 1), bass: N('D', 2), choir: [N('D', 3), N('A', 3), N('D', 4)] },
+    ];
+    const bar = Math.floor(step / 16);
+    const beat = step % 16;
+    const totalBar = (seq.macroBar || 0) * 4 + bar;
+    const chord = chords[Math.floor(totalBar / 2) % chords.length];
+
+    // Drums: one weight per bar, a shallow duck so the choir keeps its body.
+    if (beat === 0 || beat === 8) {
+      host._playKick(ctx, t, parentBus, 0.22);
+      sidechainPump.gain.cancelScheduledValues(t);
+      sidechainPump.gain.setValueAtTime(0.55, t);
+      sidechainPump.gain.exponentialRampToValueAtTime(1.0, t + beatS * 1.1);
+    }
+    if (beat === 4 || beat === 12) host._playHiHat(ctx, t, parentBus, 0.018, false);
+
+    // Bass: a long low root, twice a bar and never a rolling 16th line.
+    if (beat === 0 || beat === 10) {
+      host._playBass(ctx, chord.bass, beatS * 2.6, 0.14, t, sidechainPump, 'sawtooth');
+    }
+
+    // Choir: the layer the fight does not have. Slow attack, close voicing, well under the lead.
+    if (beat === 0) {
+      for (let i = 0; i < chord.choir.length; i++) {
+        host._playNote(ctx, chord.choir[i], beatS * 3.4, 0.055 - i * 0.008, 'triangle', sidechainPump, delayNode, t, {
+          detune: 6, attack: 0.35, release: 0.6,
+        });
+      }
+    }
+
+    // Brass: the answer on the second half of the bar. Short and filtered, never a siren.
+    if (beat === 12) {
+      host._playNote(ctx, chord.choir[1], sixteenth * 3, 0.08, 'sawtooth', sidechainPump, null, t, {
+        detune: 9, attack: 0.02, release: 0.12, pluckFilter: true,
+      });
+      host._playNote(ctx, chord.choir[2], sixteenth * 3, 0.06, 'square', sidechainPump, null, t, {
+        detune: 7, attack: 0.02, release: 0.12, pluckFilter: true,
+      });
+    }
+
+    // Strings: a low pedal under every other bar.
+    if (beat === 0 && totalBar % 2 === 0) {
+      host._playNote(ctx, chord.root, beatS * 7.4, 0.045, 'sine', sidechainPump, null, t, {
+        detune: 4, attack: 0.5, release: 0.8,
+      });
+    }
+
+    // The Warden motif (A D A F#) on its own two-bar phrase. The rests are in the written steps.
+    host._playThemeMotif(BOSS_MOTIF, ctx, t, totalBar, beat, sixteenth, sidechainPump, delayNode, 0.2, 'sawtooth');
+  }
+
+  return Object.freeze({
+    buildMusic, pauseMusicSchedulers, resumeMusicSchedulers, stopMusicSchedulers,
+    landMusicState, setMusicState, syncPitScore, applyStemTargets, idleQuietStems,
+    noteFreq, musicNoteFreq, playThemeMotif, playNote, playKick, playHiHat, playClap, playBass,
+    buildStemVoices, seqCalm, seqTense, seqCombat, seqDocked, seqBoss,
+  });
+}

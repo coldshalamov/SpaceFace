@@ -22,6 +22,11 @@ import {
   TETHER_TONE_SILENCE,
 } from '../src/audio/masslineInstrument.js';
 import { THROTTLE_WINDOWS } from '../src/presentation/throttleAnswer.js';
+import { createAttachmentService } from '../src/combat/attachments.js';
+import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
+import { createBus } from '../src/core/eventBus.js';
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
+import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 
 // CV-EAR-1 / AQ-VOICE. Drives the shipped stepper, graph, and audio frame.
 // Windows and pitches come from the published constants, not a second copy of the envelope.
@@ -285,6 +290,113 @@ test('a rejected import waits for lifecycle recovery or a new context and warns 
   await settled();
   assert.equal(load.mock.callCount(), 3, 'fresh context gets its own attempt');
   assert.equal(warn.mock.callCount(), 1);
+});
+
+// The real rope system, attachment authority and audio host on one bus, initialized in game order.
+function towHost() {
+  const ship = { id: 'p1', type: 'ship', team: 0, alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
+    rot: 0, radius: 8, mass: 16, maxSpeed: 218, flags: {} };
+  const rock = { id: 'rock', type: 'asteroid', team: null, alive: true, pos: { x: 180, z: 0 },
+    vel: { x: 0, z: 0 }, rot: 0, radius: 14, mass: 640, collides: true, data: { typeId: 'ast_common_rock' } };
+  const state = {
+    mode: 'flight', tick: 200, simTime: 200 / 60, playerId: ship.id,
+    player: { heat: 0, targetId: null, tether: { active: false, targetId: null, strain: 0, load: 0,
+      attachmentId: null, restLength: 0, phase: 'slack' } },
+    entities: new Map([[ship.id, ship], [rock.id, rock]]), entityList: [ship, rock],
+    input: { aimWorld: { x: 180, z: 0 }, aimAngle: 0, tetherMode: null,
+      actions: { tetherFire: false, tetherCut: false, reelDelta: 0 } },
+    combat: null,
+  };
+  ensureCombatState(state);
+  const bus = createBus(), catalog = createCombatCatalog();
+  const helpers = { combatPhysics: {
+    createAttachment: (input) => ({ id: input.attachmentId, attachmentId: input.attachmentId,
+      ownerId: input.ownerId, targetId: input.targetId }),
+    cutAttachment: () => true, setAttachmentReel: () => true, getAttachmentTelemetry: () => null,
+  } };
+  const attachments = createAttachmentService({ state, catalog, helpers, bus });
+  const kernel = { attachments, catalog: { attachments: catalog.attachments } };
+  const system = Object.assign({}, tetherGameplay);
+  system.init({ state, bus, helpers,
+    registry: { get: (name) => (name === 'actions' || name === 'combat' ? { kernel } : null) } });
+  const host = Object.create(audio), plays = [];
+  host.init({ state, bus, helpers: {} });
+  host.play = (id) => { plays.push(id); return { id }; };
+  host.rt.ctx = { currentTime: 1, state: 'running' };
+  const step = () => { buildStepSpatialQuery(state); system.update(STEP, state); host._pushElementaryVoices(STEP); };
+  return { host, state, rock, attachments, plays, step };
+}
+
+test('FX-25: engaging a tow drives the Line voice through the live rope system', () => {
+  const { host, state, rock, attachments, plays, step } = towHost();
+  const count = (id) => plays.filter((played) => played === id).length;
+  step();
+  assert.equal(host.rt._elemVoice.ropeGain, 0, 'no line, no voice');
+
+  state.input.actions.tetherFire = true;
+  step();
+  state.input.actions.tetherFire = false;
+  const { tether } = state.player;
+  assert.equal(tether.active, true, 'the rope system latched the rock');
+  // Rest length runs hook to hook and the phase reads centres, so set the slack explicitly.
+  rock.pos.x = tether.restLength - 5;
+  step();
+  assert.equal(tether.phase, 'slack');
+  assert.equal(count('sfx.tetherLatch'), 1, 'one latch');
+  const { ropeHz: slackHz, ropeGain: slackGain } = host.rt._elemVoice;
+  assert.ok(slackGain > 0, 'the line is present as soon as it is attached');
+
+  rock.pos.x = tether.restLength + 12; // the tow comes taut
+  for (let i = 0; i < 6; i++) step();
+  assert.notEqual(tether.phase, 'slack');
+  assert.ok(host.rt._elemVoice.ropeHz > slackHz, 'a taut tow sings higher');
+  assert.ok(host.rt._elemVoice.ropeGain > slackGain, 'and louder');
+
+  attachments.breakAttachment(tether.attachmentId, 'entity_destroyed', rock.id);
+  step();
+  assert.equal(host.rt._elemVoice.ropeGain, TETHER_TONE_SILENCE, 'the voice falls within a tick of the break');
+  assert.equal(count('sfx.tetherSnap') + count('sfx_tether_crack'), 1, 'one break, one snap');
+});
+
+test('FX-25: engine gain and pitch follow the current session after a replacement', () => {
+  const ship = (over) => ({ id: 3, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
+    rot: 0, mass: 16, flags: {}, data: {}, _flightFrame: { throttle: 1 }, ...over });
+  const host = (player) => {
+    const h = Object.create(audio), bus = createBus();
+    const state = { mode: 'flight', tick: 1, simTime: 1, playerId: 3, entities: new Map([[3, player]]),
+      input: { moveZ: 1 }, player: {}, settings: { audio: { muted: false }, video: {} } };
+    h.init({ state, bus, helpers: {} });
+    h.play = () => null;
+    h.rt.ctx = { currentTime: 1, state: 'running' };
+    return { h, bus, state };
+  };
+  const { h, bus, state } = host(ship({ flags: { boosting: true } }));
+  h._pushElementaryVoices(THROTTLE_WINDOWS.grownS);
+  const old = { ...h.rt._elemVoice };
+  assert.ok(old.engineGain > 0, 'the old run was boosting');
+  const { ctx } = h.rt;
+
+  bus.emit('game:new', {});
+  assert.equal(h.rt._elemVoice, null, 'the old envelope is gone');
+  assert.equal(h.rt._engineTier, 'idle');
+  assert.equal(h.rt._engineIdentity, null);
+  assert.equal(h.rt.ctx, ctx, 'on the same unlocked context');
+
+  // The new run reuses the player id for a heavier ship at half stick.
+  const next = () => ship({ mass: 120, _flightFrame: { throttle: 0.5 } });
+  const current = next();
+  state.entities = new Map([[3, current]]);
+  state.input.moveZ = 0.5;
+  h._pushElementaryVoices(STEP);
+
+  const control = host(next()); // a host that never heard the old run
+  control.state.input.moveZ = 0.5;
+  control.h._pushElementaryVoices(STEP);
+  assert.equal(h.rt._engineIdentityEntity, current, 'the voice reads the new hull');
+  assert.ok(h.rt._elemVoice.engineGain > 0);
+  assert.equal(h.rt._elemVoice.engineGain, control.h.rt._elemVoice.engineGain);
+  assert.equal(h.rt._elemVoice.engineHz, control.h.rt._elemVoice.engineHz);
+  assert.notEqual(h.rt._elemVoice.engineHz, old.engineHz);
 });
 
 test('a rejected first graph is retired without another import on the next frame', async t => {

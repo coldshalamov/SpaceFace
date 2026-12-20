@@ -6,7 +6,11 @@
 
 import { el } from '@elemaudio/core';
 import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
-import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
+import {
+  DRIVE_FAMILIES,
+  resolveGovernedCombatSpeed,
+  resolvePropulsionProfile,
+} from '../core/flight/propulsionCatalog.js';
 import { THROTTLE_WINDOWS } from '../presentation/throttleAnswer.js';
 import {
   MASSLINE_HUM_BASE_HZ,
@@ -17,8 +21,13 @@ import {
   TETHER_TONE_MOTION_REDUCE,
   TETHER_TONE_RELEASE_S,
   TETHER_TONE_SILENCE,
+  readAttachTowMass,
+  resolveMasslineInstrument,
+  resolveReelCompleteClick,
+  resolveReelSeatStep,
   resolveTetherLineLoad,
 } from './masslineInstrument.js';
+import { readLineReleaseSpeed } from './massAwareSound.js';
 
 // Same-origin worklet module generated from @elemaudio/web-renderer (scripts/gen-audio-worklet.mjs).
 // The desktop CSP refuses blob: scripts, so WebRenderer's own Blob addModule route cannot run there.
@@ -280,4 +289,520 @@ export function collectElementaryConsts(node, out = [], seen = new Set()) {
   if (props && typeof props.key === 'string') out.push({ key: props.key, value: props.value });
   collectElementaryConsts(node.children, out, seen);
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// THE ENGINE AND THE LINE ON THE LIVE HOST. The audio shell owns the context, the buses and the
+// frame call; this section owns the mount, what the two beds say each frame, and the Line's event
+// voices. Steps a caller may override are reached through `host`.
+// ---------------------------------------------------------------------------
+
+// Propulsion is a gameplay contract, but its *voice* is presentation-only. Each family keeps the
+// spec's tier fundamentals (55/78/110/65 Hz) while changing harmonic weight, air and sub response.
+// That makes a gravimetric interceptor, a pulse-plate barge and a torch capital identifiable even
+// before their silhouette is read. The values stay inside the existing engine-bus budget.
+export const ENGINE_FAMILY_AUDIO = Object.freeze({
+  [DRIVE_FAMILIES.REACTION]: Object.freeze({
+    family: DRIVE_FAMILIES.REACTION, osc1: 'sawtooth', osc2: 'sine', harmonic: 1,
+    detune: 6, noiseMult: 1, noiseHzMult: 1, subMult: 1, humMult: 1,
+  }),
+  [DRIVE_FAMILIES.GRAVIMETRIC]: Object.freeze({
+    family: DRIVE_FAMILIES.GRAVIMETRIC, osc1: 'triangle', osc2: 'sine', harmonic: 2,
+    detune: -7, noiseMult: 0.18, noiseHzMult: 1.9, subMult: 0.55, humMult: 0.82,
+  }),
+  [DRIVE_FAMILIES.PULSE_PLATE]: Object.freeze({
+    family: DRIVE_FAMILIES.PULSE_PLATE, osc1: 'square', osc2: 'triangle', harmonic: 0.5,
+    detune: 3, noiseMult: 0.65, noiseHzMult: 0.72, subMult: 1.65, humMult: 0.74,
+  }),
+  [DRIVE_FAMILIES.TORCH]: Object.freeze({
+    family: DRIVE_FAMILIES.TORCH, osc1: 'sawtooth', osc2: 'sawtooth', harmonic: 0.5,
+    detune: 11, noiseMult: 1.8, noiseHzMult: 0.78, subMult: 1.9, humMult: 0.88,
+  }),
+  [DRIVE_FAMILIES.SAIL]: Object.freeze({
+    family: DRIVE_FAMILIES.SAIL, osc1: 'triangle', osc2: 'sine', harmonic: 1.5,
+    detune: 0, noiseMult: 0.1, noiseHzMult: 2.2, subMult: 0.35, humMult: 0.62,
+  }),
+});
+
+export function resolveEngineAudioIdentity(entity) {
+  let profile = null;
+  try { profile = resolvePropulsionProfile(entity); } catch (_) { profile = null; }
+  const family = profile && ENGINE_FAMILY_AUDIO[profile.family]
+    ? profile.family
+    : DRIVE_FAMILIES.REACTION;
+  const voice = ENGINE_FAMILY_AUDIO[family];
+  const derived = entity && entity.data && entity.data.derived;
+  const mass = Math.max(1, Number(entity && entity.mass) || Number(derived && derived.mass) || 1);
+  const massClass = mass >= 110 ? 'heavy' : mass <= 32 ? 'light' : 'medium';
+  const massNorm = clamp(mass / 120, 0.55, 1.8);
+  return { family, driveId: profile && profile.id || null, mass, massClass, massNorm, voice };
+}
+
+/** Resolve thrust tier from live flight state (read-only). */
+export function resolveEngineTier(host, player) {
+  const cruise = host.state.player && host.state.player.cruise;
+  if (cruise && cruise.phase === 'cruising') return 'cruise';
+  if (player && player.flags && player.flags.boosting) return 'boost';
+  const input = host.state.input;
+  const thrusting = !!(input && (
+    Math.abs(Number(input.moveZ) || 0) > 0.02 ||
+    Math.abs(Number(input.moveX) || 0) > 0.02
+  ));
+  return thrusting ? 'thrust' : 'idle';
+}
+
+export function engineTierRank(tier) {
+  if (tier === 'idle') return 0;
+  if (tier === 'thrust') return 1;
+  if (tier === 'boost') return 2;
+  if (tier === 'cruise') return 3;
+  return 0;
+}
+
+export function cachedEngineAudioIdentity(host, player) {
+  const rt = host.rt;
+  const data = player && player.data;
+  const derived = data && data.derived;
+  const driveId = player && player.driveId || derived && derived.driveId || data && data.driveId || null;
+  const mass = Math.max(1, Number(player && player.mass) || Number(derived && derived.mass) || 1);
+  const flightClass = player && player.flightClass || derived && derived.flightClass || null;
+  if (rt._engineIdentity && rt._engineIdentityEntity === player
+    && rt._engineIdentityDriveId === driveId && rt._engineIdentityMass === mass
+    && rt._engineIdentityFlightClass === flightClass) {
+    return rt._engineIdentity;
+  }
+  rt._engineIdentityEntity = player;
+  rt._engineIdentityDriveId = driveId;
+  rt._engineIdentityMass = mass;
+  rt._engineIdentityFlightClass = flightClass;
+  rt._engineIdentity = resolveEngineAudioIdentity(player);
+  return rt._engineIdentity;
+}
+
+export function loadElementaryRenderer() {
+  return import('@elemaudio/web-renderer');
+}
+
+export function disposeElementaryRenderer(core, node) {
+  // WebRenderer 4 starts its own event poller and exposes no dispose method.
+  // Disconnecting the node alone leaves that interval posting to a dead port.
+  if (core?._timer != null) {
+    clearInterval(core._timer);
+    core._timer = null;
+  }
+  try { node?.disconnect(); } catch (_) {}
+  try { node?.port?.close(); } catch (_) {}
+}
+
+export function retireElementaryMount(host) {
+  const rt = host.rt;
+  if (!rt) return;
+  host._disposeElementaryRenderer(rt._elemCore, rt._elemNode);
+  try { rt._elemSplit?.disconnect(); } catch (_) {}
+  rt._elemNode = null;
+  rt._elemCore = null;
+  rt._elemSplit = null;
+  rt._elemStarting = false;
+  rt._elemFailed = false;
+  rt._elemToken = null;
+  rt._elemSig = null;
+  rt._elemCtx = null;
+  rt._elemVoice = null;
+}
+
+export function failElementaryVoices(host) {
+  const rt = host.rt;
+  host._retireElementaryMount();
+  rt._elemCtx = rt.ctx;
+  rt._elemFailed = true;
+  if (!rt._elemWarned) {
+    rt._elemWarned = true;
+    console.warn('[audio] Engine and Line beds unavailable. Event sounds remain active.');
+  }
+}
+
+export async function registerElementaryWorklet(ctx) {
+  // WebRenderer's own route builds a Blob URL, which the desktop CSP refuses. Register our
+  // static same-origin module first and mark the registry entry so initialize skips the Blob.
+  // A failed load leaves the registry unset so the library's own route still runs.
+  if (ctx?._elemWorkletRegistry?.[ELEMENTARY_WORKLET_VERSION] === true) return;
+  try {
+    if (!ctx?.audioWorklet || typeof ctx.audioWorklet.addModule !== 'function') return;
+    const url = resolveElementaryWorkletUrl(import.meta.url);
+    await ctx.audioWorklet.addModule(url);
+    if (typeof ctx._elemWorkletRegistry !== 'object' || ctx._elemWorkletRegistry === null) {
+      ctx._elemWorkletRegistry = {};
+    }
+    ctx._elemWorkletRegistry[ELEMENTARY_WORKLET_VERSION] = true;
+  } catch (_) {
+    // Leave the registry unset: WebRenderer falls back to its own addModule route.
+  }
+}
+
+export async function prepareElementaryVoices(host) {
+  const rt = host.rt;
+  const ctx = rt?.ctx;
+  if (!ctx || ctx.state !== 'running' || rt._destroyed || rt._lifecycleSuspended || host._isMuted()) return;
+  if (rt._elemCtx && rt._elemCtx !== ctx) host._retireElementaryMount();
+  if (rt._elemFailed) return;
+  // A new token requests preparation even if an old addModule is still settling.
+  // Serialize those calls: WebRenderer registers the processor once per context.
+  const token = rt._elemToken || (rt._elemToken = {});
+  if (rt._elemNode || rt._elemStarting) return;
+  rt._elemCtx = ctx;
+  rt._elemStarting = true;
+  const current = () => host.rt === rt && rt.ctx === ctx && rt._elemToken === token
+    && !rt._destroyed && !rt._lifecycleSuspended && ctx.state === 'running';
+  let core, node;
+  try {
+    const mod = await host._loadElementaryRenderer();
+    if (!current()) return;
+    const WebRenderer = mod.default || mod.WebRenderer || mod;
+    // WebRenderer starts its poller before the worklet replies. Teardown must
+    // reach the renderer even if closing the device prevents that reply.
+    core = new WebRenderer();
+    rt._elemCore = core;
+    await host._registerElementaryWorklet(ctx);
+    if (!current()) return;
+    node = await core.initialize(ctx, {
+      numberOfInputs: 0,
+      numberOfOutputs: 1,
+      outputChannelCount: [2],
+    });
+    if (!current()) return;
+    if (!node) throw new Error('Elementary returned no worklet');
+    rt._elemNode = node;
+    core = null; // The mount now owns cleanup, including a failed connect or render.
+    const splitter = rt._elemSplit = ctx.createChannelSplitter(2);
+    node.connect(splitter);
+    if (rt.engineBus) splitter.connect(rt.engineBus, 0);
+    if (rt.combatBus) splitter.connect(rt.combatBus, 1);
+    host._renderElementaryGraph(SILENT_ELEMENTARY_VOICE);
+  } catch (_) {
+    if (current()) host._failElementaryVoices();
+  } finally {
+    if (core) {
+      if (rt._elemCore === core) rt._elemCore = null;
+      host._disposeElementaryRenderer(core, node);
+    }
+    if (host.rt === rt && rt._elemCtx === ctx && rt.ctx === ctx) {
+      rt._elemStarting = false;
+      if (rt._elemToken && rt._elemToken !== token) host._prepareElementaryVoices();
+    }
+  }
+}
+
+export function renderElementaryGraph(host, voice) {
+  const rt = host.rt;
+  const core = rt._elemCore;
+  if (!core) return;
+  const sig = rt._elemSig || (rt._elemSig = {});
+  if (sig.engineHz === voice.engineHz && sig.engineGain === voice.engineGain
+    && sig.ropeHz === voice.ropeHz && sig.ropeGain === voice.ropeGain && sig.duck === voice.duck
+    && sig.winchHz === voice.winchHz && sig.winchGain === voice.winchGain) return;
+  try {
+    const graph = buildElementaryVoiceGraph(voice);
+    const token = rt._elemToken;
+    const rendered = core.render(graph.left, graph.right);
+    rendered?.catch?.(() => {
+      if (host.rt === rt && rt._elemCore === core && rt._elemToken === token && rt.ctx === rt._elemCtx) {
+        host._failElementaryVoices();
+      }
+    });
+    sig.engineHz = voice.engineHz;
+    sig.engineGain = voice.engineGain;
+    sig.ropeHz = voice.ropeHz;
+    sig.ropeGain = voice.ropeGain;
+    sig.winchHz = voice.winchHz;
+    sig.winchGain = voice.winchGain;
+    sig.duck = voice.duck;
+  } catch (_) {
+    host._failElementaryVoices();
+  }
+}
+
+/** Both beds to zero now. The envelopes are kept, so a resume picks the same voices back up. */
+export function silenceElementaryVoices(host) {
+  if (host.rt && host.rt._elemNode) host._renderElementaryGraph(SILENT_ELEMENTARY_VOICE);
+}
+
+/** The context is stopping: silence the beds and drop the claim of a mount still settling. */
+export function suspendElementaryVoices(host) {
+  host.rt._elemToken = null;
+  silenceElementaryVoices(host);
+}
+
+// FB-079: the tow's mass. The mirror carries no mass field, so the body is read
+// read-only through tether.targetId — the same lookup flightV3 uses for its anchor.
+// A missing body or non-finite mass degrades to "no lift", identical to a bare line.
+export function tetherTowMass(host, tether) {
+  const entities = host.state && host.state.entities;
+  const towed = tether && tether.targetId != null && entities && typeof entities.get === 'function'
+    ? entities.get(tether.targetId)
+    : null;
+  return towed && Number.isFinite(towed.mass) ? towed.mass : undefined;
+}
+
+export function pushElementaryVoices(host, dt) {
+  const rt = host.rt;
+  if (!rt || !rt.ctx) return;
+  if (rt._paused || host.state?.mode !== 'flight') {
+    silenceElementaryVoices(host);
+    return;
+  }
+  const player = host.state.entities?.get?.(host.state.playerId);
+  const tier = host._resolveEngineTier(player);
+  host._updateEngineTier(tier);
+  if (rt._elemFailed) return;
+  const input = host.state.input || {};
+  const tetherState = host.state.player?.tether;
+  const tether = readTetherLoad(tetherState, host._tetherTowMass(tetherState));
+  const prev = rt._elemVoice || (rt._elemVoice = { engineGain: 0, ropeGain: 0 });
+  const stepDt = Math.min(Math.max(0, Number(dt) || 0), 0.25);
+  const next = stepElementaryVoices(prev, {
+    throttle: readPublishedThrottle({
+      frame: player && player._flightFrame,
+      moveZ: input.moveZ,
+      moveX: input.moveX,
+    }),
+    load: tether.load,
+    playing: tether.playing,
+    reel: tetherState,
+    sidechainDuck: rt.sidechainDuck,
+    priorityDuck: rt._priorityDuckEngine,
+    motionReduce: host._motionReduced(),
+    tier,
+    drive: player ? host._cachedEngineAudioIdentity(player).voice : null,
+    pitch: rt._bulletTimePitch || 1,
+    speed01: readDriveSpeed01(player),
+    braking: !!(input.brake || (input.actions && input.actions.brake)),
+    dt: stepDt,
+  });
+  if (rt._elemNode) host._renderElementaryGraph(next);
+}
+
+export function updateEngineTier(host, tier) {
+  const rt = host.rt;
+  const prev = rt._engineTier || 'idle';
+  const nowMs = host._wallClockMs();
+
+  // Acceleration transition motif when stepping energy UP (idle→thrust, thrust→boost).
+  // Throttled; skipped under motion-reduce (accessibility).
+  if (tier !== prev) {
+    const steppedUp = host._engineTierRank(tier) > host._engineTierRank(prev)
+      && (prev === 'idle' || prev === 'thrust')
+      && (tier === 'thrust' || tier === 'boost');
+    if (steppedUp && !host._motionReduced() && (nowMs - (rt._lastAccelTransitionMs || 0)) > 280) {
+      rt._lastAccelTransitionMs = nowMs;
+      host.play('sfx_accel_transition', { gain: tier === 'boost' ? 0.4 : 0.28 });
+    }
+    rt._engineTier = tier;
+    rt._engineTierSince = nowMs;
+  }
+}
+
+/** The strain creak's authored cadence. The shell's first-hour signature publishes this number. */
+export const LINE_STRAIN_COOLDOWN_S = 0.65;
+
+export function clearReelSeatBout(host) {
+  const rt = host.rt;
+  if (!rt) return;
+  rt._reelSeatArmed = false;
+  rt._reelSeatTravelWU = 0;
+  rt._reelSeatLastTick = NaN;
+}
+
+// fh2-mix-reel-complete-click: the hitch latch that ends a completed reel. Driven by the
+// live strain cadence (which only arrives while the line survives), so the click lands
+// after the whine's last step has fallen silent and never on a break/cut/lost line —
+// those clear the bout in their own handlers in the shell. One shot per bout: the arm clears
+// before the play, so a blocked play cannot machine-gun on later strain receipts.
+export function maybeReelCompleteClick(host) {
+  const rt = host.rt;
+  if (!rt || rt._reelSeatArmed !== true) return null;
+  const tether = host.state && host.state.player && host.state.player.tether;
+  const voice = resolveReelCompleteClick({
+    armed: true,
+    travelWU: rt._reelSeatTravelWU || 0,
+    lastReelTick: rt._reelSeatLastTick,
+    nowTick: Number(host.state && host.state.tick),
+    lineActive: !!(tether && tether.active),
+  });
+  if (!voice) return null;
+  host._clearReelSeatBout();
+  const started = host.play(voice.recipeId, {
+    gain: voice.gain,
+    rate: voice.rate,
+    captionOwned: true,
+  });
+  if (started) host._emitPresentationCaption(voice.caption, { shape: 'arc' });
+  return started || null;
+}
+
+/** Fade the Line's ringing one-shots. The loaded bridle is remembered, so a resume cannot re-speak it. */
+export function quietLineVoices(host) {
+  host._releaseMixVoice('_strainVoice');
+  host._releaseMixVoice('_bridleVoice');
+}
+
+export function releaseLineVoices(host) {
+  quietLineVoices(host);
+  host.rt._loadedBridle = null;
+}
+
+export function syncBridleChord(host) {
+  const remote = host.state.player?.remoteMassline;
+  const rt = host.rt;
+  // The twin head is a single constraint with two load-bearing endpoints.
+  // The latch alone proves neither tension nor a second share.
+  const loaded = remote?.active && remote.kind === 'twin_bridle' && remote.sourceShare > 0 && remote.targetShare > 0
+    && (remote.phase === 'loaded' || remote.phase === 'overload') && rt._masslinePlayerCutTick !== host.state.tick;
+  if (!loaded) {
+    if (rt._loadedBridle != null) host._releaseLineVoices();
+    return;
+  }
+  if (rt._loadedBridle === remote.attachmentId) return;
+  host._releaseLineVoices();
+  rt._loadedBridle = remote.attachmentId;
+  host._onMasslineInstrument('bridle', { pos: host.state.entities?.get(remote.targetId)?.pos });
+}
+
+export function onMasslineInstrument(host, event, payload) {
+  // The release voice is the chosen let-go. A break or a lost target still emits the rated
+  // receipt for the grade readout with deliberate:false — the break snap already owns that
+  // ear, so a failed line must not also sing the successful-release whoosh, hush the world
+  // as a stunt, or caption "release".
+  // Attach starts a fresh bout; break and release (chosen or failed) end it without
+  // the seat click — their own voices own those exits.
+  if (event === 'attach' || event === 'break' || event === 'release') host._clearReelSeatBout();
+  if (event === 'release' && host.rt) host._releaseLineVoices();
+  if (event === 'release' && !(payload && payload.deliberate === true)) return;
+  if (event === 'strain') {
+    host._syncBridleChord();
+    if (host.rt._loadedBridle != null) return;
+    const target = payload?.targetId ?? host.state.player?.tether?.targetId;
+    const pos = host.state.entities?.get(target)?.pos;
+    if (pos) payload = { ...payload, pos };
+  }
+  const tether = host.state && host.state.player && host.state.player.tether;
+  // fh2-mix-heavy-tow-attach: mass AT ATTACH only, resolved on this event tick (never per
+  // frame). The tether:attached payload names the body but carries no mass, so read the
+  // live target's mass first, then the mirror's FB-079 lookup; absent either is the bare
+  // line. Other events pass no towMass and keep their authored voices.
+  let towMass;
+  if (event === 'attach') {
+    towMass = readAttachTowMass({ payload }) ?? undefined;
+    if (towMass === undefined && payload && payload.targetId != null) {
+      const entities = host.state && host.state.entities;
+      const body = entities && typeof entities.get === 'function' ? entities.get(payload.targetId) : null;
+      if (body && Number.isFinite(body.mass) && body.mass > 0) towMass = body.mass;
+    }
+    if (towMass === undefined && typeof host._tetherTowMass === 'function') towMass = host._tetherTowMass(tether);
+  }
+  const voice = resolveMasslineInstrument({
+    event,
+    payload,
+    towMass,
+    tension: tether && Number(tether.load),
+    strain: tether && Number(tether.strain),
+    classification: payload && payload.classification,
+    headId: payload && (payload.headId || payload.attachmentDefId || payload.defId),
+    before: payload && payload.before,
+    after: payload && payload.after,
+    releaseSpeed: event === 'release' ? readLineReleaseSpeed(payload) : undefined,
+  });
+  if (!voice) return;
+  if (event === 'reel') {
+    const tick = Number(host.state && host.state.tick);
+    // Seat bout, folded on every live step before the whine cooldown below: reel-in
+    // travel arms it, pay-out disarms it. Player rows only; an absent actor/playerId
+    // keeps the instrument's existing bare-line behaviour.
+    if (host.rt && Number.isFinite(tick)) {
+      const playerId = host.state && host.state.playerId;
+      const mine = playerId == null || !payload || payload.actorId == null || payload.actorId === playerId;
+      if (mine) {
+        const bout = resolveReelSeatStep(
+          { armed: host.rt._reelSeatArmed === true, travelWU: host.rt._reelSeatTravelWU || 0 },
+          payload && payload.before,
+          payload && payload.after,
+        );
+        host.rt._reelSeatArmed = bout.armed;
+        host.rt._reelSeatTravelWU = bout.travelWU;
+        host.rt._reelSeatLastTick = tick;
+      }
+    }
+    const last = host.rt && host.rt._masslineReelLastTick;
+    if (Number.isFinite(tick) && Number.isFinite(last) && tick - last < 12) return;
+    if (host.rt && Number.isFinite(tick)) host.rt._masslineReelLastTick = tick;
+  }
+  if (event === 'release') {
+    host._maybeStuntHush({ classification: payload && payload.classification });
+  }
+  if (voice.play) {
+    // Strain fatigue guard: real near-break receipts can arrive every upstream dedupe
+    // window. The warning keeps the first-hour signature's authored cadence so a held
+    // overload cannot machine-gun the creak; the stamp lands only when a voice starts,
+    // so a squelched play never spends the slot.
+    let strainNowS = NaN;
+    if (event === 'strain' && host.rt) {
+      strainNowS = host.rt.ctx && Number.isFinite(host.rt.ctx.currentTime)
+        ? host.rt.ctx.currentTime
+        : Math.max(0, Number(host.state && host.state.simTime) || 0);
+      const lastStrainS = host.rt._masslineStrainLastS;
+      if (Number.isFinite(lastStrainS) && strainNowS - lastStrainS < LINE_STRAIN_COOLDOWN_S) return;
+    }
+    const started = host.play(voice.recipeId, {
+      gain: voice.gain,
+      captionOwned: !!voice.caption,
+      rate: voice.rate,
+      critical: voice.critical,
+      position: payload && payload.pos,
+      // Attach is information: kept at full gain under reduced motion, and the heavy
+      // variant's caption (voice.caption) names the weight when pitch cannot be heard.
+      ...(event === 'attach' ? {
+        reducedMotionKept: true, towMass: voice.towMass ?? undefined, attachHeaviness: voice.attachHeaviness,
+      } : {}),
+    });
+    // Latch dedupe: the player's tether:latched receipt lands the same tick as this
+    // attach, and its verb-table lock (sfx_tether_latch_lock) is already a layer inside
+    // sfx.tetherLatch. Record the tick the signature actually spoke so the verb voice
+    // stands down instead of doubling its own layer. A blocked play leaves no stamp,
+    // so the verb voice can still try its own gate.
+    if (started && event === 'attach' && host.rt) {
+      const spokeTick = Number(host.state && host.state.tick);
+      if (Number.isFinite(spokeTick)) host.rt._masslineAttachSpokeTick = spokeTick;
+    }
+    // Break dedupe, same shape as the latch stamp: gameplay emits tether:broke on the same
+    // tick as this snap (or a tick or two later on the reconcile path), and sfx.tetherSnap
+    // already carries the crack layer — the verb voice stands down on the stamp instead of
+    // doubling its own transient. A blocked play leaves no stamp, so the verb voice can
+    // still try its own gate.
+    if (started && event === 'break' && host.rt) {
+      const spokeTick = Number(host.state && host.state.tick);
+      if (Number.isFinite(spokeTick)) host.rt._masslineBreakSpokeTick = spokeTick;
+    }
+    // Doc 18 §1: a perfect release is the twang plus one clean bell-like overtone, the note
+    // players chase. Razor only; the graded pitch ladder already separates good from clean.
+    if (started && event === 'release' && payload && payload.classification === 'razor') {
+      host.play('sfx_core_bell', { gain: 0.34, rate: 1.5, position: payload.pos });
+    }
+    if (started && event === 'bridle' && host.rt) host.rt._bridleVoice = started;
+    if (started && event === 'strain' && host.rt && Number.isFinite(strainNowS)) {
+      host.rt._strainVoice = started;
+      host.rt._masslineStrainLastS = strainNowS;
+    }
+  }
+  if (voice.caption) {
+    host._emitPresentationCaption(voice.caption, { assertive: voice.warning, shape: 'arc', position: payload && payload.pos });
+  }
+}
+
+export function updateTetherCues(host) {
+  const rt = host.rt;
+  if (!rt.ctx || rt._paused) return;
+  host._syncBridleChord();
+  const tether = host.state.player && host.state.player.tether;
+  const taut = !!(tether && (tether.phase === 'capture' || tether.phase === 'loaded' || tether.phase === 'overload'));
+  if (taut && !rt._tetherWasTaut) host._playAccessibilityCue('taut');
+  rt._tetherWasTaut = taut;
 }

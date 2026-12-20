@@ -2,7 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { audio, killVoiceAdmitted } from '../src/audio/audioSystem.js';
+import { audio, killVoiceAdmitted, resolveCollisionCue } from '../src/audio/audioSystem.js';
+import { createBandBedRuntime } from '../src/audio/bandBeds.js';
+import { mountSectorBeds } from '../src/audio/sectorScoreBeds.js';
+import { bandRadio } from '../src/systems/bandRadio.js';
+import { flightV3 } from '../src/systems/flightV3.js';
 import { admitWeakPointVoice } from '../src/audio/combatVerbCues.js';
 import { audioSessionGeneration } from '../src/audio/sessionVoices.js';
 import { admitEarCue, admitAftermathHush } from '../src/audio/combatFeedbackEar.js';
@@ -351,6 +355,206 @@ test('FX-22: the arrival whoosh crosses the sector boundary but not a new run', 
   assert.equal(host.rt._jumpArrivalWhoosh, true, 'a jump lands through sector:enter');
   bus.emit('game:new', {});
   assert.equal(host.rt._jumpArrivalWhoosh, false);
+});
+
+// ---------------------------------------------------------------------------
+// FX-25 — who owns each voice across dock, undock, pause, mute and a new run. The bed runtime, the
+// loops and play() are the real ones; a bed is "still sounding" while a source has a later stop.
+// ---------------------------------------------------------------------------
+function bedEar() {
+  const ear = unlockedEar();
+  mountSectorBeds(ear.rt, createBandBedRuntime(ear.ctx, ear.rt.ambientBus));
+  const bed = ear.rt.bandBed;
+  const sounding = (graph) => !!graph && graph.sources.some((s) => s.lastStop > ear.ctx.currentTime);
+  return { ...ear, bed, sounding };
+}
+const STATION = { active: true, strength: 0.8, channelId: 'test_station', bed: { kind: 'pirate_roast' } };
+
+test('FX-25: dock then undock hands the ambient bed over with no stale bed sounding', () => {
+  const { bus, host, rt, ctx, bed, sounding } = bedEar();
+  try {
+    bus.emit('sector:enter', { sectorId: 'sector_helios_prime' });
+    const flight = bed.activeGraph;
+    assert.equal(flight && flight.profileKey, 'bed_helios', 'the place bed owns the carrier in flight');
+
+    bus.emit('dock:docked', { stationId: 'station_test' });
+    bus.emit('sim:pause', {}); // every docked screen pauses the sim
+    const berth = rt.loops.stationHum;
+    assert.ok(berth && !berth._stopped, 'the station hum is the berth bed');
+    assert.equal(bed.activeGraph, null, 'the flight bed gave up the carrier');
+    for (const s of flight.sources) {
+      assert.ok(s.lastStop <= ctx.currentTime + bed.crossfadeS, 'and every source of it has a stop time');
+    }
+    host._applyThemeMatrix();
+    assert.equal(bed.activeGraph, null, 'a theme tick behind the dock screen does not restart it');
+
+    ctx.currentTime += bed.crossfadeS + 1;
+    assert.equal(sounding(flight), false, 'the flight bed is silent for the rest of the stay');
+
+    bus.emit('dock:undocked', {});
+    bus.emit('sim:resume', {});
+    assert.equal(rt.loops.stationHum, undefined, 'the berth released its hum');
+    assert.equal(berth._stopped, true);
+    const back = bed.activeGraph;
+    assert.ok(back && back !== flight, 'a fresh bed opens on the way out');
+    assert.equal(back.profileKey, 'bed_helios');
+    assert.equal(sounding(back), true);
+    assert.equal(sounding(flight), false, 'the bed from before the dock never comes back');
+  } finally { host.destroy(); }
+});
+
+test('FX-25: a sector door crossfades one bed into the next and never stacks three', () => {
+  const { bus, host, bed } = bedEar();
+  try {
+    bus.emit('sector:enter', { sectorId: 'sector_helios_prime' });
+    const helios = bed.activeGraph;
+    bus.emit('sector:enter', { sectorId: 'sector_ceres_belt' });
+    const ceres = bed.activeGraph;
+    assert.equal(ceres.profileKey, 'bed_ceres');
+    assert.equal(bed.fadingGraph, helios, 'the old sector is the one fading');
+    assert.ok(helios.sources.every((s) => Number.isFinite(s.lastStop)));
+    bus.emit('sector:enter', { sectorId: 'sector_tethys_junction' });
+    assert.equal(bed.activeGraph.profileKey, 'bed_tethys');
+    assert.equal(bed.fadingGraph, ceres);
+    assert.equal(helios.stopped, true, 'a second door cuts the older fade instead of stacking it');
+  } finally { host.destroy(); }
+});
+
+test('FX-25: a station tuned behind a pause is heard on resume and dies with the run', () => {
+  const { bus, host, rt, bed } = bedEar();
+  try {
+    bus.emit('sector:enter', { sectorId: 'sector_helios_prime' });
+    bus.emit('sim:pause', {});
+    bus.emit('band:bed', STATION);
+    assert.equal(bed.activeGraph, null, 'nothing opens under the pause');
+    bus.emit('sim:resume', {});
+    const station = bed.activeGraph;
+    assert.equal(station && station.profileKey, 'pirate_roast', 'the station tuned meanwhile is on air');
+
+    bus.emit('game:new', {});
+    assert.equal(bed.activeGraph, null, 'the old run leaves no bed');
+    assert.ok(station.sources.every((s) => Number.isFinite(s.lastStop)));
+    bus.emit('sim:pause', {});
+    bus.emit('sim:resume', {});
+    assert.equal(bed.activeGraph, null, 'a pause in the new run cannot bring the old station back');
+    assert.equal(rt._radioBedIntent, null);
+    bus.emit('sector:enter', { sectorId: 'sector_ceres_belt' });
+    assert.equal(bed.activeGraph.profileKey, 'bed_ceres', 'the new run opens its own place');
+  } finally { host.destroy(); }
+});
+
+test('FX-25: opening a screen after a station was lost leaves the sounding place bed alone', () => {
+  const { state, bus, host, rt, ctx, bed, sounding } = bedEar();
+  const radio = Object.create(bandRadio);
+  try {
+    Object.assign(state, { mode: 'flight', simTime: 0 });
+    state.world.currentSectorId = 'sector_helios_prime';
+    radio.init({ state, bus, helpers: { voice: { say: () => true } }, registry: { get: () => null } });
+    radio.newGame();
+    bus.emit('sector:enter', { sectorId: 'sector_helios_prime' });
+
+    bus.emit('band:tune', { channelId: 'concord_bulletin' });
+    radio.update(0, state);
+    const station = bed.activeGraph;
+    assert.equal(rt._radioBedIntent.active, true, 'the receiver put the station on air');
+    assert.ok(station && station.profileKey !== 'bed_helios');
+
+    bus.emit('band:tune', { channelId: null });
+    assert.equal(rt._radioBedIntent.active, false, 'the receiver reported the station gone');
+    host._applyThemeMatrix(); // the theme tick gives the carrier back to the place
+    const place = bed.activeGraph;
+    assert.equal(place && place.profileKey, 'bed_helios');
+    assert.equal(bed.fadingGraph, station);
+
+    assert.equal(!!rt._paused, false, 'live play: the screen change is not a pause edge');
+    for (let i = 0; i < 2; i++) {
+      ctx.currentTime += 0.5;
+      bus.emit('ui:screenTop', {});
+      assert.equal(bed.activeGraph, place, 'the same place bed keeps the carrier');
+      assert.equal(bed.fadingGraph, station, 'no new fade was started');
+    }
+    assert.ok(place.sources.every((s) => s.lastStop === Infinity), 'the place bed was never told to stop');
+    assert.equal(sounding(place), true);
+  } finally { radio.destroy(); host.destroy(); }
+});
+
+test('FX-25: pause releases the drive and Line voices, and resume follows the current session', () => {
+  const { state, bus, host, rt } = unlockedEar();
+  try {
+    state.player.tether = { active: true, targetId: 9, phase: 'loaded', load: 0.9, strain: 0.9 };
+    bus.emit('cruise:engaged', {});
+    bus.emit('tether:nearBreak', { targetId: 9 });
+    const cruise = rt.loops.cruise, strain = rt._strainVoice;
+    assert.ok(cruise, 'cruise is sounding');
+    assert.ok(strain, 'the strained line is sounding');
+
+    bus.emit('sim:pause', {});
+    assert.equal(cruise._stopped, true);
+    assert.equal(rt.loops.cruise, undefined);
+    assert.equal(strain._stopped, true);
+    assert.equal(rt._strainVoice, null);
+    host._syncCruiseLoop();
+    assert.equal(rt.loops.cruise, undefined, 'no loop starts behind the pause');
+
+    bus.emit('sim:resume', {});
+    host._syncCruiseLoop(); // the frame's own restart step
+    const resumed = rt.loops.cruise;
+    assert.ok(resumed && resumed !== cruise, 'a cruise still running comes back as a new voice');
+
+    bus.emit('sim:pause', {});
+    bus.emit('game:new', {});
+    bus.emit('sim:resume', {});
+    host._syncCruiseLoop();
+    assert.equal(rt.loops.cruise, undefined, 'a run started from the pause does not inherit the cruise');
+  } finally { host.destroy(); }
+});
+
+test('FX-25: muting ends the sounding one-shot, so unmuting does not replay its tail', () => {
+  const { state, bus, host, rt, ctx, hum } = unlockedEar();
+  try {
+    Object.assign(rt, { masterGain: ctx.createGain(), musicBus: ctx.createGain() });
+    const loop = hum();
+    const shot = host.play('sfx_wpn_autocannon', { gain: 0.8 });
+    assert.ok(loop && shot);
+    state.settings.audio.muted = true;
+    bus.emit('settings:changed', { section: 'audio', key: 'muted' });
+    assert.equal(shot._stopped, true);
+    assert.equal(rt.voices.length, 0);
+    assert.notEqual(loop._stopped, true, 'a world loop stays, so the place is there on unmute');
+    assert.equal(host.play('sfx_wpn_autocannon', { gain: 0.8 }), null);
+    assert.equal(rt.ctx, ctx);
+  } finally { host.destroy(); }
+});
+
+test('FX-25: a boost stop, a line break and a metal strike each yield one cue', () => {
+  const { state, bus, played } = wire();
+  const count = (...ids) => played.filter((c) => ids.includes(c.id)).length;
+
+  // The flight owner's own stop path publishes ship:boostStop.
+  const flight = Object.assign({}, flightV3, { bus, _prevBoost: true });
+  const boosting = (id) => ({ id, boost: {}, flags: { boosting: true }, _wasBoosting: true });
+  const player = boosting(1);
+  flight._cancelPlayerBoost(player);
+  assert.equal(count('sfx_boost_whoosh'), 1, 'the boost falls off once');
+  assert.equal(played.find((c) => c.id === 'sfx_boost_whoosh').options.rate, 0.62);
+  flight._cancelPlayerBoost(player);
+  flight._cancelPlayerBoost(boosting(2));
+  assert.equal(count('sfx_boost_whoosh'), 1, 'not again once stopped, and not for another ship');
+
+  state.tick = 100;
+  bus.emit('tether:broken', { targetId: 9, attachmentId: 'a1', reason: 'overload' });
+  bus.emit('tether:broke', { targetId: 9, reason: 'overload' });
+  bus.emit('tether:releaseRated', { targetId: 9, classification: 'messy', deliberate: false });
+  assert.equal(count('sfx.tetherSnap', 'sfx_tether_crack', 'sfx_rope_release_snap'), 1, 'one snap per break');
+
+  const strike = { aId: 1, bId: 9, typeA: 'ship', typeB: 'ship', massA: 16, massB: 40,
+    materialA: 'metal', materialB: 'metal', dp: 900, impulse: 900, pos: { x: 5, z: 0 }, tick: 100 };
+  const { recipeId } = resolveCollisionCue(strike);
+  const before = count(recipeId);
+  bus.emit('physics:impact', strike);
+  bus.emit('physics:impact', { ...strike, aId: 9, bId: 1 });
+  bus.emit('physics:impact', { ...strike, tick: 101 });
+  assert.equal(count(recipeId) - before, 1, 'the solver reporting one strike again is still one clang');
 });
 
 test('routed mayday is heard on the receiver even beyond physical sound range', () => {
