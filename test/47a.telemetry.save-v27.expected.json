@@ -45,17 +45,17 @@
   "phase0ObservedTraceCounts": {
     "audio:cue": 26,
     "camera:shake": 0,
-    "combat:damage": 21,
-    "combat:fire": 17,
+    "combat:damage": 24,
+    "combat:fire": 23,
     "economy:tick": 2,
     "presentation:audioCue": 8,
     "presentation:cameraCue": 1,
     "presentation:caption": 2,
-    "presentation:cue": 32,
-    "presentation:cueApplied": 32,
+    "presentation:cue": 35,
+    "presentation:cueApplied": 35,
     "presentation:uiCue": 2,
     "presentation:vfxCue": 37,
-    "projectile:hit": 17,
+    "projectile:hit": 19,
     "scenario:actorBindings": 1,
     "scenario:beatEntered": 1,
     "scenario:dialogueLine": 0,
@@ -67,7 +67,7 @@
     "tether:attached": 2
   },
   "acceptanceCriteria": {
-    "authoritativeHash": "26d9f4fa04c3b9379f3644d99ab4acbdffaa47a17dc535281e6bb9642f87a17c",
+    "authoritativeHash": "c1667fc7636e9a5e618e991c491d7e92d02b33a0f4f9a90cc91301fad9527825",
     "firstMeaningfulSteeringTickMax": 300,
     "firstTetherAttachTickMax": 3600,
     "firstHostileShotTickMax": 5400,
@@ -298,6 +298,7 @@
     "2026-12-12 Flight, collision, crew and enemy changes through cf9bc44d68c. Twenty deterministic runs at 720 ticks including a reload at 600. Still 17 shots, 6 hits and one latch. Seven damage and 15 presentation events. Hash e9a5edd5 to 01102612.",
     "2026-12-12 Traffic, pilot schedules and formations through 738db425f44. Baseline matches adv-47a. Reload at 600 changed 01102612 to 34e6cd70. Still 17 shots, six hits and one latch, with five damage and eleven presentation events.",
     "2026-12-14 lead re-record at 9ce06356ba9: the new landing gate found the 12-12 pin (afc44773) stale. Deterministic on repeat and reload@600.",
-    "(cont.) Drift is the 12-13/14 combat and aim work: projectile:hit 6->17, combat:damage 14->23 and their cue fan-out, 13 more live entities, AI maneuvers 928->1048."
+    "(cont.) Drift is the 12-13/14 combat and aim work: projectile:hit 6->17, combat:damage 14->23 and their cue fan-out, 13 more live entities, AI maneuvers 928->1048.",
+    "2026-12-20 9e7cdaad1f. 20 deterministic reloads. Versus 5d4c0829a5 only meta.version changed (33 to 34) in both snapshots. Identical traces including 23 fires, 19 hits, 24 damage, 35 cues. Straight and resumed remain distinct (LIFE-W10)."
   ]
 }
