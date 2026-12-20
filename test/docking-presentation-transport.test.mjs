@@ -117,3 +117,35 @@ test('real wash adapter requires a visible same-life NPC and refuses docked hull
   assert.equal(owner._updateEngineWash(),false);
   assert.equal(emissions,1);
 });
+
+import { resolveDockApproachPlan } from '../src/render/dockApproachBeacons.js';
+import { createDockingCradle, updateDockingCradle, releaseDockingCradle, resetDockingCradle,
+  createDockingCradleGeometry, writeDockingCradleGeometry } from '../src/render/dockingCradle.js';
+import { resolveCollisionProxyManifest, corridorStateFor, resolveBerthWorld, resolveCorridorAxisWorld }
+  from '../src/data/collisionProxyManifests.js';
+
+test('FX-46 Helios declines a hot outbound hull, captures inbound and opens on departure',()=>{
+  const station={id:2,type:'station',alive:true,pos:{x:90,z:0},rot:0,radius:90,
+    data:{stationId:'station_helios',dockRadius:90,collisionProxy:'helios_trade_hub'}};
+  const profile=resolveCollisionProxyManifest(station),berth=resolveBerthWorld(station,profile);
+  const axis=resolveCorridorAxisWorld(station,profile);
+  const row={...station,stationId:station.data.stationId,berth,corridorBearingDeg:0,corridor:profile.docking.corridor};
+  const read=speed=>({...corridorStateFor(profile,station,berth,{x:speed*axis.x,z:speed*axis.z}),stationId:row.stationId});
+  const c=createDockingCradle(),g=createDockingCradleGeometry();
+  const hot=read(150);
+  updateDockingCradle(c,1,hot,row);
+  assert.equal(c.phase,'approach');assert.equal(c.headingOk,false);
+  assert.ok(c.hot01>0&&c.visible01>.6&&!c.engaged);
+  assert.equal(resolveDockApproachPlan(row,hot,1).mode,'caution');
+  writeDockingCradleGeometry(g,c);const open=g.positions.slice(0,48);
+  const accepted=read(-(profile.docking.capture.speedGate+profile.docking.berth.speedGate)/2);
+  updateDockingCradle(c,1,accepted,row);
+  assert.equal(c.phase,'capture');assert.equal(c.engaged,true);
+  writeDockingCradleGeometry(g,c);assert.notDeepEqual(g.positions.slice(0,48),open);
+  updateDockingCradle(c,1,read(0),row);assert.equal(c.phase,'berthed');
+  releaseDockingCradle(c);updateDockingCradle(c,.1,null,null);
+  assert.equal(c.phase,'release');assert.ok(!c.engaged&&c.visible01<1);
+  writeDockingCradleGeometry(g,c);assert.ok(g.indexCount>24);
+  updateDockingCradle(c,1,null,null);assert.equal(c.visible01,0);
+  resetDockingCradle(c);writeDockingCradleGeometry(g,c);assert.equal(g.indexCount,0);
+});

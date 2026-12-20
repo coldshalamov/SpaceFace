@@ -69,6 +69,7 @@ const ACQUIRE_GLOW_SPAN = 1 - ACQUIRE_TROUGH_GLOW;
 export const DOCK_APPROACH_COLORS = Object.freeze({
   running: 0x4dff85,
   guide: 0x4dff85,
+  caution: 0xffaf52,
   acquire: 0xd8ffe9,
   berthed: 0x5fff9a,
 });
@@ -114,18 +115,27 @@ function pulseEnvelope(u01, pulses) {
 export function resolveDockApproachPlan(row, readout, now, reduced = false, out = {}) {
   out.live = false;
   out.mode = 'running';
+  out.headingRefused = false;
   out.gateGlow01 = 0;
   out.colorHex = DOCK_APPROACH_COLORS.running;
   if (!row || !row.corridor || !row.berth
     || !row.pos || !Number.isFinite(row.pos.x) || !Number.isFinite(row.pos.z)
     || !Number.isFinite(row.rot) || !Number.isFinite(row.corridorBearingDeg)) return out;
-  const t = finite(now);
+  const t = reduced ? 0 : finite(now);
   const phase = dockApproachPhase(row.stationId);
   const mul = reduced ? DOCK_APPROACH_REDUCED_PERIOD_MUL : 1;
   const mine = !!(readout && readout.stationId != null && readout.stationId === row.stationId);
   const corridorPhase = mine ? String(readout.phase || 'none') : 'none';
 
   out.live = true;
+  if (corridorPhase === 'approach' && (readout.inCorridor || readout.inCapture)) {
+    out.mode = 'caution';
+    out.colorHex = DOCK_APPROACH_COLORS.caution;
+    // A failed heading gate breaks the symmetry of the pair, even at rest.
+    out.headingRefused = readout.headingOk === false;
+    out.gateGlow01 = 0.84;
+    return out;
+  }
   if (corridorPhase === 'berthed') {
     // Settled: the pair holds steady — no motion to read, just "you are held here".
     out.mode = 'berthed';
@@ -134,12 +144,12 @@ export function resolveDockApproachPlan(row, readout, now, reduced = false, out 
     return out;
   }
   if (corridorPhase === 'capture') {
-    // Acquisition: the fast anti-collision double-flash, slowed not silenced under reduced motion.
+    // Reduced motion holds the gate lamps steady.
     const period = DOCK_APPROACH_ACQUIRE_PERIOD_S * mul;
     const u01 = (((t / period + phase) % 1) + 1) % 1;
     out.mode = 'acquire';
     out.colorHex = DOCK_APPROACH_COLORS.acquire;
-    out.gateGlow01 = Math.max(DOCK_APPROACH_FLOOR + 0.2,
+    out.gateGlow01 = reduced ? 0.86 : Math.max(DOCK_APPROACH_FLOOR + 0.2,
       pulseEnvelope(u01, [[0.02, 0.18], [0.38, 0.54]]));
     return out;
   }
@@ -276,6 +286,7 @@ export function writeDockApproachGeometry(out, layout, plan, opts = {}) {
     const ax = axisLen > 1e-6 ? layout.axisX / axisLen : 1;
     const az = axisLen > 1e-6 ? layout.axisZ / axisLen : 0;
     for (let k = 0; k < 2; k++) {
+      const height = mode === 'caution' && plan.headingRefused && k === 1 ? gh * 0.56 : gh;
       const gx = layout.gateX[k], gz = layout.gateZ[k];
       const s = k === 0 ? -1 : 1;
       // Normal at base - s * 5° points slightly inward toward the corridor axis;
@@ -286,8 +297,8 @@ export function writeDockApproachGeometry(out, layout, plan, opts = {}) {
       emitQuad(
         gx + tx * bw, 0, gz + tz * bw,
         gx - tx * bw, 0, gz - tz * bw,
-        gx + tx * tw, gh, gz + tz * tw,
-        gx - tx * tw, gh, gz - tz * tw,
+        gx + tx * tw, height, gz + tz * tw,
+        gx - tx * tw, height, gz - tz * tw,
         baseBright,
         tipBright,
       );

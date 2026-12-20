@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { SweptSurfaceBatch } from '../forceLanguage/sweptSurfaceBatch.js';
 import { ForceParticleFlow } from './forceParticleFlow.js';
 import { ActionPrimitiveComposer } from './actionPrimitives.js';
-import { writeStationSideEventVfxFrame, createStationSideEventVfxFrameScratch } from '../stationSideEventVfx.js';
+import { resolveStationSideEventVfxProfile, writeStationSideEventVfxFrame, createStationSideEventVfxFrameScratch } from '../stationSideEventVfx.js';
 import { CERES_JOB_ACTION_VFX_PROFILES } from '../ceresJobActionVfx.js';
 import { readFrameOrigin } from '../frameCoordinates.js';
 import { shouldDrawTableVfx, tableLookAtDelta, tableVfxDrawWuFromState } from '../tabletopPolicy.js';
@@ -41,7 +41,7 @@ export class StationOperationVfx {
     this.particleOptions={reducedMotion:false,reducedFlash:false};
   }
   _measure(body,out,state){
-    out.body=body||null;out.x=finite(body?.pos?.x);out.z=finite(body?.pos?.z);out.rot=finite(body?.rot);
+    out.body=body||null;out.generation=body?.occupantGeneration;out.x=finite(body?.pos?.x);out.z=finite(body?.pos?.z);out.rot=finite(body?.rot);
     out.cx=out.cz=0;out.hx=out.hz=Math.max(1,finite(body?.radius,3));out.y=0;out.measured=false;
     const root=body?.view?.root;if(!root)return;
     root.updateWorldMatrix(true,true);this.box.setFromObject(root,true);if(this.box.isEmpty())return;
@@ -67,33 +67,52 @@ export class StationOperationVfx {
     for(let i=from;i<to;i++){
       const s=this.slots[i];if(s.alive&&s.native?.alive&&s.native!==native)continue;
       if(!s.alive)this.live++;
-      s.alive=true;s.type=type;s.key=key;s.native=native;s.seed=hash(key);s.particlePulse=-1;return s;
+      s.alive=true;s.type=type;s.key=key;s.native=native;s.seed=hash(key);s.particlePulse=-1;s._heldAge=null;
+      s.stationId=native.stationId;s.entityId=native.entityId;s.hasTarget=true;
+      return s;
     }return null;
   }
   acceptStation(native,state){
-    if(this.disposed||!native?.alive||!native.profile||!Object.hasOwn(COLORS,native.kind))return false;
+    if(this.disposed||!native?.alive||native.profile!==resolveStationSideEventVfxProfile(native.kind)||!Object.hasOwn(COLORS,native.kind))return false;
+    const station=state.entities?.get?.(native.stationId);
+    if(station?.alive===false||!Number.isFinite(native.fromX)||!Number.isFinite(native.fromZ))return false;
+    const mover=state.entities?.get?.(native.entityId);
+    if(native.entityId!=null&&(!point(mover?.pos)||mover.alive===false))return false;
     const s=this._claim('station',native.eventId??native,native);if(!s)return false;
     s.profile=native.profile;s.born=finite(worldNowFor(state))-native.age;s.last=s.born;
     s.recipe.life=native.duration;s.recipe.continuous=true;s.recipe.color.setHex(COLORS[native.kind]);
-    this._measure(state.entities?.get?.(native.stationId),s.station,state);
-    const mover=state.entities?.get?.(native.entityId);this._measure(mover,s.source,state);
+    s.sector=state.world?.currentSectorId;s.enterSerial=state.world?.enterSerial;
+    this._measure(station,s.station,state);
+    if(!station){
+      s.station.x=native.centerX;s.station.z=native.centerZ;
+      s.station.hx=s.station.hz=0;
+    }
+    s.hasTarget=Number.isFinite(native.toX)&&Number.isFinite(native.toZ)&&point(s.station);
+    this._measure(mover,s.source,state);
     s.radius=clamp(finite(mover?.radius,4),3,9);return true;
   }
   acceptJob(native,receipt,state){
     const profile=JOB_PROFILES[native?.profileIndex];
-    if(this.disposed||!native?.alive||!profile||native.receiptId!==receipt?.receiptId)return false;
+    if(this.disposed||!native?.alive||!Number.isInteger(native.profileIndex)||!profile||
+      !Number.isFinite(native.sourceX)||!Number.isFinite(native.sourceZ)||native.receiptId==null||
+      (native.profile&&native.profile!==profile)||native.receiptId!==receipt?.receiptId)return false;
+    if(state.entities?.get?.(receipt.actorId)?.alive===false)return false;
     const s=this._claim('job',native.receiptId,native);if(!s)return false;
     s.profile=profile;s.born=finite(worldNowFor(state))-native.age;s.last=s.born;
     s.recipe.life=profile.durationS;s.recipe.continuous=false;s.recipe.color.set(profile.color);
     const actor=state.entities?.get?.(receipt.actorId),target=state.entities?.get?.(receipt.targetId);
+    s.sector=state.world?.currentSectorId;s.enterSerial=state.world?.enterSerial;s.actorId=receipt.actorId;
+    s.hasTarget=(point(target?.pos)||(Number.isFinite(native.targetX)&&Number.isFinite(native.targetZ)))
+      &&(profile.id!=='transfer'||receipt.effectApplied===true);
     this._measure(actor,s.source,state);this._measure(target,s.target,state);
     // The validator's detached coordinates are the authority. Entity bounds merely move
     // an actor/receiver centre to the visible face while the synchronous receipt is live.
-    s.sx=native.sourceX;s.sz=native.sourceZ;s.x=native.targetX;s.z=native.targetZ;
+    s.sx=native.sourceX;s.sz=native.sourceZ;s.x=s.hasTarget?finite(native.targetX,target?.pos.x):s.sx;
+    s.z=s.hasTarget?finite(native.targetZ,target?.pos.z):s.sz;
     s.routeX=native.routeX;s.routeZ=native.routeZ;s.radius=clamp(finite(actor?.radius,5),3,8);
-    if(actor){this._surface(s.source,s.x,s.z,this.a);s.sx=this.a.x;s.sz=this.a.z;}
-    s.y=Math.max(s.source.y,s.target.y);
-    if(target){this._surface(s.target,s.sx,s.sz,this.a);s.x=this.a.x;s.z=this.a.z;s.angle=this.a.angle;}
+    if(actor&&s.hasTarget){this._surface(s.source,s.x,s.z,this.a);s.sx=this.a.x;s.sz=this.a.z;}
+    s.y=s.hasTarget?Math.max(s.source.y,s.target.y):s.source.y;
+    if(target&&s.hasTarget){this._surface(s.target,s.sx,s.sz,this.a);s.x=this.a.x;s.z=this.a.z;s.angle=this.a.angle;}
     else s.angle=Math.atan2(s.z-s.sz,s.x-s.sx);
     s.origin.x=s.sx;s.origin.z=s.sz;s.receiver.x=s.x;s.receiver.z=s.z;return true;
   }
@@ -107,14 +126,24 @@ export class StationOperationVfx {
     const angle=Math.atan2(tz-z,tx-x),age=Math.max(0,this.time-s.born),p=this.composer;
     for(let side=-1;side<=1;side+=2)p.piece(2,x,z,angle,0,len,width,width*.6,width*.18,0,side,side*2,
       alpha,feed,cutoff+(side+1)*.04,heat);
-    const at=this.particleOptions.reducedMotion?.43:(age*.68+s.seed*.3)%1,from=clamp(at),to=Math.min(1,from+.23);
+    if(this.particleOptions.reducedMotion||s._heldAge!=null)return;
+    const at=(age*.68+s.seed*.3)%1,from=clamp(at),to=Math.min(1,from+.23);
     p.piece(2,x,z,angle,len*from,len*to,width*.7,width*.5,0,0,0,3,
       alpha*Math.sin(Math.PI*from),feed,-.1,heat*1.25);
   }
+  _idleFace(s,angle,flash){
+    const p=this.composer;p.slot=s;
+    p.piece(3,s.x,s.z,angle+Math.PI/2,-1,1,.52,.32,0,0,0,0,flash?.25:.42,1,-.1,.35);
+  }
   _station(s,now,reduced,flash,state){
     const n=s.native;
+    if(!s.hasTarget){
+      s.x=n.fromX;s.z=n.fromZ;s.y=s.source.y;
+      if(this._visible(s,state))this._idleFace(s,finite(n.bearing),flash);
+      return;
+    }
     const motion=machineryPicture(n,state?.paused===true||state?.simTimeScale===0,reduced);
-    if(!motion.advance){if(s._heldAge==null)s._heldAge=Math.max(0,now-s.born);}
+    if(!motion.advance&&!reduced){if(s._heldAge==null)s._heldAge=Math.max(0,now-s.born);}
     else s._heldAge=null;
     const age=s._heldAge!=null?s._heldAge:now-s.born,duration=s.recipe.life,progress=clamp(age/duration);
     const held=reduced||!motion.advance;
@@ -151,8 +180,13 @@ export class StationOperationVfx {
       this._connection(s,s.x,s.z,dx,dz,w*.50,alpha,feed,cut,.8);
       for(let i=0;i<2;i++)p.piece(3,dx,dz,normal+Math.PI/2,-w*1.4,w*1.4,w*.70,w*.30,0,(i-.5)*w*.7,0,
         i*2.8,alpha,clamp(feed-i*.16),cut+i*.12,.75);
-      const scan=held?.5:.5+.5*Math.sin(age*4.2+s.seed*TAU);
-      p.piece(5,dx,dz,normal+Math.PI/2,-w+w*scan,w*.4+w*scan,w*.35,w*.3,w*.25,0,0,2,alpha,feed,cut,1.2);
+      // Opposed weld tips close on the contact once per working stroke.
+      const gap=held?.18:1-smooth((age*s.profile.cadenceHz)%1);
+      for(let side=-1;side<=1;side+=2){
+        const at=side*w*gap;
+        p.piece(5,dx,dz,normal+Math.PI/2,at-w*.22,at+w*.22,w*.32,w*.28,0,0,0,side,alpha,feed,cut,1.2);
+      }
+      if(!held&&progress<.87)p._matter(s,age,false,'repair',normal,w*1.4,dx,dz);
     }else if(n.kind==='cargo_tractor'){
       this._surface(s.station,s.x,s.z,this.a,true);this._connection(s,this.a.x,this.a.z,s.x,s.z,w*.68,alpha,feed,cut,.9);
       for(let side=-1;side<=1;side+=2)p.piece(6,s.x,s.z,a,-w,w,w*.4,w*.35,w*.4,side*w*.7,0,side,
@@ -171,7 +205,12 @@ export class StationOperationVfx {
         w*(.55-i*.10),w*(i-.5)*.40,(i-.5)*w*.6,0,i*2.5,alpha,clamp(feed-i*.12),cut+i*.08,1.15);
       p.piece(6,dx,dz,normal,-w,w,w*.45,w*.38,0,0,0,2,alpha,feed,cut,.85);
     }
-    if(n.kind!=='quiet_dock')p._matter(s,age,reduced,n.kind==='repair_drone'?'repair':'transfer',a,s.radius*2);
+    // The accepted station event owns the loader stroke. A jam or power loss
+    // retains the tether but stops the travelling packet and new material.
+    if(!held&&n.kind==='cargo_tractor'&&progress<.87){
+      const dx=s.x-this.a.x,dz=s.z-this.a.z;
+      p._matter(s,age,false,'transfer',Math.atan2(dz,dx),Math.hypot(dx,dz),this.a.x,this.a.z);
+    }
   }
   _job(s,now,reduced,flash){
     const p=this.composer,age=now-s.born,progress=clamp(age/s.recipe.life),w=clamp(s.radius*.25,1.3,2.2);
@@ -179,6 +218,7 @@ export class StationOperationVfx {
     const alpha=smooth(age/.045)*(1-smooth((progress-.56)/.44))*(flash?.64:1);
     s.x=s.receiver.x;s.z=s.receiver.z;s.sx=s.origin.x;s.sz=s.origin.z;p.slot=s;
     const a=Math.atan2(s.z-s.sz,s.x-s.sx);
+    if(!s.hasTarget){this._idleFace(s,s.source.rot,flash);return;}
     if(s.profile.id==='transfer'||s.profile.id==='ore-cut'){
       const cadence=reduced?s.profile.reducedCadenceHz:s.profile.cadenceHz;
       const bite=Math.max(0,finite(s.native.pulse,1)-1),sinceBite=Math.max(0,age-bite/cadence);
@@ -194,10 +234,18 @@ export class StationOperationVfx {
           alpha,feed,cut,1.3);
       }
     }else if(s.profile.id==='salvage'){
-      for(let i=0;i<2;i++)p.piece(3,s.x,s.z,s.angle+Math.PI/2,-w*1.8,w*1.8,w*.8,w*.32,0,
-        (i-.5)*w,0,i*2.7,alpha,clamp(feed-i*.17),cut+i*.13,.65);
-      for(let i=0;i<2;i++)p.piece(5,s.x,s.z,s.angle+Math.PI/2+(i-.5)*.65,-w*1.6,w*1.6,w*.4,w*.37,
-        w*(i?1:-1)*.45,0,0,i*2,alpha,feed,cut+i*.09,1.2);
+      const cadence=reduced?s.profile.reducedCadenceHz:s.profile.cadenceHz;
+      const pulse=finite(s.native.pulse),elapsed=Math.max(0,age-(pulse-1)/cadence);
+      const heat=pulse>0?Math.exp(-elapsed*18):0;
+      const seam=s.angle+Math.PI/2;
+      p.piece(3,s.x,s.z,seam,-w*1.6,w*1.6,w*.48,w*.24,0,0,0,0,alpha*.28,feed,cut,.38);
+      p.piece(5,s.x,s.z,seam,-w*1.5,w*1.5,w*.23,w*.25,0,0,0,1,alpha*heat,1,cut,1.6);
+      if(!reduced&&heat>.025)for(let i=-1;i<=1;i++){
+        const travel=w*elapsed*(9+i);
+        p.piece(1,s.x,s.z,a+i*.48,travel,travel+w*.44,w*.15,w*.13,0,i*w*.52,0,i,
+          alpha*Math.sqrt(heat),1,-.1,1.25);
+      }
+      return;
     }else if(s.profile.id==='survey'){
       s.x=s.sx;s.z=s.sz;
       for(let i=0;i<3;i++){const travel=reduced?.45:1-Math.exp(-age*(3.4-i*.55));
@@ -214,7 +262,8 @@ export class StationOperationVfx {
       for(let i=0;i<3;i++)p.piece(5,s.x,s.z,a+(i-1)*.48,0,w*(2.3+i*.55),w*.44,w*.40,w*(i-1)*.38,0,0,
         i*2.1,alpha,clamp(feed-i*.20),cut+i*.10,.88);
     }
-    p._matter(s,age,reduced,s.profile.id==='salvage'||s.profile.id==='ore-cut'?'heat':'transfer',a,s.radius*1.7);
+    if(s.profile.id==='transfer')p._matter(s,age,reduced,'transfer',a,Math.hypot(s.x-s.sx,s.z-s.sz),s.sx,s.sz);
+    else if(s.profile.id==='ore-cut')p._matter(s,age,reduced,'heat',a,s.radius*1.7);
   }
   update(state){
     if(this.disposed)return 0;const now=finite(worldNowFor(state),this.time),dt=Math.max(0,now-this.time);
@@ -227,7 +276,15 @@ export class StationOperationVfx {
     this.batch.begin(now,reduced,flash);this.live=0;
     for(const s of this.slots){
       if(!s.alive)continue;const n=s.native,key=s.type==='station'?(n?.eventId??n):n?.receiptId;
-      if(!n?.alive||key!==s.key||now-s.born>=s.recipe.life){s.alive=false;continue;}
+      const station=s.type==='station',source=s.source.body;
+      if(!n?.alive||key!==s.key||now-s.born>=s.recipe.life||s.sector!==state.world?.currentSectorId||
+        s.enterSerial!==state.world?.enterSerial||source?.occupantGeneration!==s.source.generation||
+        s.entityId!==n.entityId||s.stationId!==n.stationId||source?.alive===false||
+        (source&&state.entities?.get?.(station?s.entityId:s.actorId)!==source)||
+        (station?(n.profile!==s.profile||n.kind!==s.profile.id||s.station.body?.alive===false||
+          s.station.body?.occupantGeneration!==s.station.generation||
+          (s.station.body&&state.entities?.get?.(s.stationId)!==s.station.body)):
+          JOB_PROFILES[n.profileIndex]!==s.profile)){s.alive=false;continue;}
       this.live++;
       if(s.type==='station')this._station(s,now,reduced,flash,state);
       else if(this._visible(s,state))this._job(s,now,reduced,flash);

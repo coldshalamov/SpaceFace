@@ -72,3 +72,72 @@ test('operation capacity, idle sleep, reduced motion and owned disposal stay bou
     h.owner.dispose();h.owner.dispose();assert.equal(h.scene.children.length,0);
   }finally{h.close();}
 });
+
+import { CERES_JOB_ACTION_VFX_CONTRACTS as contracts } from '../src/render/ceresJobActionVfx.js';
+
+function job(h,index,withTarget=true,applied=false){
+  const contract=contracts.find(c=>c.profileIndex===index&&c.effectApplied===applied);
+  const receipt={...contract,receiptId:contract.slotId,actorId:1,targetId:withTarget?2:null};
+  const n={alive:true,receiptId:receipt.receiptId,profileIndex:index,age:0,pulse:1,sourceX:45,sourceZ:0};
+  if(withTarget)Object.assign(n,{targetX:0,targetZ:0});
+  assert.ok(h.owner.acceptJob(n,receipt,h.state));
+  assert.equal(h.owner.acceptJob(n,receipt,h.state),false);
+  return n;
+}
+
+test('FX-46 kerf cools between supplied cuts, opposed welds converge and interruption never seals',()=>{
+  const h=setup(),b=h.owner.batch.attributes;
+  const draw=t=>{h.state.simTime=10+t;h.owner.update(h.state);};
+  try{
+    const cut=job(h,3);
+    draw(.05);const hot=b[3].getW(1);
+    assert.deepEqual(Array.from({length:5},(_,i)=>b[1].getX(i)),[3,5,1,1,1]);
+    assert.ok(Math.cos(b[0].getW(2))<0,'flakes leave the right-hand cutter travelling left');
+    draw(.16);assert.ok(b[3].getW(1)<hot*.25);
+    cut.pulse++;draw(.17);assert.ok(b[3].getW(1)>hot);
+    cut.alive=false;draw(.18);assert.equal(h.owner.batch.count,0);
+    const drone=native('repair_drone');h.owner.acceptStation(drone,h.state);
+    draw(.22);const gap=()=>b[1].getY(6)-b[1].getY(5),start=gap();
+    assert.ok(start>0);draw(.39);assert.ok(gap()<start*.2);
+    assert.equal(b[1].getX(3),3);
+    drone.eventId='replacement';draw(.4);assert.equal(h.owner.batch.count,0);
+    assert.equal(h.owner.live,0);
+  }finally{h.close();}
+});
+
+test('FX-46 missing endpoint or unapplied transfer shows only source, never a neighbouring hull',()=>{
+  const h=setup();try{
+    for(const [index,target] of [[3,false],[1,true]]){
+      const n=job(h,index,target);
+      h.state.simTime+=.1;h.owner.update(h.state);
+      assert.equal(h.owner.batch.count,1);
+      assert.equal(h.owner.slots[6].x,45);
+      assert.equal(h.owner.acceptJob({...n,profileIndex:99,receiptId:'foreign'},{receiptId:'foreign'},h.state),false);
+      h.owner.clear();
+    }
+    assert.equal(h.owner.acceptStation({...native('cargo_tractor'),profile:native('slag_pour').profile},h.state),false);
+    job(h,1,true,true);h.state.simTime+=.1;h.owner.update(h.state);
+    const fullCount=h.owner.batch.count;
+    assert.equal(fullCount,5,'full motion draws two rails, the travelling packet and two receiver clamps');
+    assert.equal(h.owner.batch.attributes[1].getX(0),2);
+    assert.ok(Math.cos(h.owner.batch.attributes[0].getW(0))<0);
+    h.state.settings.video.motionReduce=true;h.owner.update(h.state);
+    assert.equal(h.owner.batch.count,fullCount-1,'reduced motion keeps both static rails and receiver clamps, suppressing only the travelling packet');
+  }finally{h.close();}
+});
+
+test('FX-46 ambient logistics expire silently and station ownership loss cancels work',()=>{
+  const h=setup();try{
+    for(const kind of ['sensor_sweep','slag_pour','patrol_launch']){
+      const n=native(kind);h.owner.acceptStation(n,h.state);
+      h.state.simTime+=.4;h.owner.update(h.state);assert.ok(h.owner.batch.count);
+      h.state.simTime+=3.5;
+      for(let i=0;i<2;i++){h.owner.update(h.state);assert.equal(h.owner.batch.count,0);}
+      h.owner.clear();h.owner.update(h.state);assert.equal(h.owner.live,0);
+    }
+    for(const change of [n=>n.stationId++,n=>n.entityId=1,()=>h.station.occupantGeneration=2,()=>h.state.world={currentSectorId:'other'},()=>h.station.alive=false]){
+      const n=native('repair_drone');assert.ok(h.owner.acceptStation(n,h.state));
+      change(n);h.owner.update(h.state);assert.equal(h.owner.live,0);
+    }
+  }finally{h.close();}
+});

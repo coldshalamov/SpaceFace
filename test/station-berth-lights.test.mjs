@@ -442,3 +442,10 @@ test('retained mast pools ride the shifted station root through gain changes and
   deck.geometry.dispose();
   deck.material.dispose();
 });
+
+test('FX-46 Helios uses numbered berth order regardless of lens traversal order',()=>{
+  const fixtures=[4,2,3,1].map(berth=>({stationId:'station_helios',berth,x:10,z:0}));
+  const selected=selectBerthFixtures(fixtures,0,0);
+  assert.deepEqual(selected.map(f=>f.berth),[1,2,3,4]);
+  assert.deepEqual(selected.map(f=>berthFloodEnvelope(0,true,1,.7,f.berth)).map(x=>Math.round(x*10)),[10,5,0,0]);
+});
