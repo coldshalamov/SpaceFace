@@ -30,7 +30,7 @@ import { isKeepGpuOpeningFoundryTap, openingLoadPolicy } from '../src/render/ope
 import { collectStartupAdmissionResourcesSteps, collectStartupGeometries, collectUnresidentInstancedDrawablesSteps } from '../src/render/residencyManager.js';
 import { currentResidencyContextGeneration, stampGeometryGpuResident } from '../src/render/residencyManager.js';
 import { retainPackageGeometryCpu } from '../src/render/packageCpuDetach.js';
-import { createOpeningLoadingAdmission, createSlicedYield, observePipelineAdmission, prepareMobileOpeningFirstPicture, renderWorkProgressMark, waitForOpeningFirstPicture } from '../src/render/pipelineReadiness.js';
+import { createOpeningLoadingAdmission, createSlicedYield, observePipelineAdmission, prepareMobileOpeningFirstPicture, publishRequirementReadiness, renderWorkProgressMark, waitForOpeningFirstPicture } from '../src/render/pipelineReadiness.js';
 import { createCatalogStationRestore } from '../src/save/catalogStationRestore.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createRunState } from '../src/core/runState.js';
@@ -46,9 +46,11 @@ import {
   createOpeningProducerCensus,
   createOpeningSubmissionPlan,
 } from '../src/render/openingSubmissionPlan.js';
-import { getLoadSession } from '../src/core/loadSession.js';
+import { getLoadRequirement, getLoadSession, watchOpeningHandles } from '../src/core/loadSession.js';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
 globalThis.getLoadSession = getLoadSession;
+globalThis.getLoadRequirement = getLoadRequirement;
+globalThis.publishRequirementReadiness = publishRequirementReadiness;
 const require = createRequire(import.meta.url);
 const { parse } = require(require.resolve('@babel/parser', { paths: [process.env.SPACEFACE_DEPS_ROOT || process.cwd()] }));
 const source = readFileSync(process.env.ENTRY_SOURCE_RENDERER || new URL('../src/render/renderer.js', import.meta.url), 'utf8');
@@ -1323,6 +1325,8 @@ function preflightFixture() {
     waitForAuthoredUpgradeQueueIdle: async () => ({ idle: true }),
     observePipelineAdmission,
     renderWorkProgressMark,
+    // LOAD-16: the extracted preflight slice registers ledger observers directly.
+    watchOpeningHandles,
   });
   const preflight = evaluate(preflightCode, f.owner, f.values);
   return { ...f, opening, preflight };
@@ -1348,16 +1352,21 @@ function mobilePreflightFixture() {
   f.values.isInitialAuthoredCompositionEntity = isInitialAuthoredCompositionEntity;
   f.values.collectFirstFlightEffectRoots = collectFirstFlightEffectRoots;
   f.owner._discardEarlyCrucibleWarm = () => f.marks.push('discard-speculative-warm');
-  f.owner._openingAdmissionPendingCount = () => {
-    assert.equal(f.state.mode, 'loading', 'the loading shell still owns the first picture');
-    f.marks.push('watch-opening-admissions');
-    return 0;
-  };
+  // LOAD-16: the deleted _openingAdmissionPendingCount poll is gone; preflight registers
+  // ledger observers directly (watchOpeningHandles), so no mark is owed here any more.
   const plan = { complete: true, firstPlayablePipelineSet: { complete: true }, drawLeaves: [{ id: 'player' }] };
   Object.assign(f.state.render, {
     prepareOpeningFirstPicture: async () => true,
-    *captureOpeningSubmissionPlanSteps() { return plan; },
-    drainOpeningSubmissionPlan: async (candidate) => { assert.equal(candidate, plan); return { materials: 1 }; },
+    *captureOpeningSubmissionPlanSteps() { getLoadSession(f.state.render).picture.plan = plan; return plan; },
+    // Mirror the real drain contract: completing a leaf stamps its unit.
+    drainOpeningSubmissionPlan: async (candidate) => {
+      assert.equal(candidate, plan);
+      const requirement = getLoadSession(f.state.render).requirement;
+      for (const leaf of plan.drawLeaves) {
+        requirement?.completeUnit(`leaf:${leaf.id}`, { contextEpoch: f.state.contextRestoreSeq ?? null });
+      }
+      return { materials: 1 };
+    },
     prepareOpeningGpuResources: async () => ({ skipped: false, openingSubmissionPlan: plan }),
   });
   return { ...f, plan, preflight: evaluate(preflightCode, f.owner, f.values) };
@@ -1370,7 +1379,7 @@ test('mobile preflight admits the exact picture and cleans up its publication gu
   assert.equal(result.plan, f.plan);
   assert.equal(f.state.render.sessionLiveSectorCookedId, 'ceres');
   assert.equal(f.state.render.liveSectorGpuAdmission, false);
-  assert.deepEqual(f.marks, ['discard-speculative-warm', 'watch-opening-admissions', 'hold', 'freeze']);
+  assert.deepEqual(f.marks, ['discard-speculative-warm', 'hold', 'freeze']);
 });
 
 test('ordinary desktop preflight admits required picture resources without a future-roster cook', async () => {
@@ -1382,7 +1391,7 @@ test('ordinary desktop preflight admits required picture resources without a fut
   assert.equal(result.mobileFirstPicture, false);
   assert.equal(result.plan, f.plan);
   assert.equal(f.state.render.sessionLiveSectorCookedId, 'ceres');
-  assert.deepEqual(f.marks, ['discard-speculative-warm', 'watch-opening-admissions', 'hold', 'freeze']);
+  assert.deepEqual(f.marks, ['discard-speculative-warm', 'hold', 'freeze']);
 });
 
 test('finite opening waits for its real player plasma admission and rests it before the picture seal', async () => {
@@ -1428,7 +1437,6 @@ test('failed or superseded player plasma admission always releases its captured 
     else await assert.rejects(run, /plasma admission failed/);
     assert.equal(released, 1);
     assert.equal(f.state.render.sessionLiveSectorCookedId, undefined);
-    assert.equal(f.marks.includes('watch-opening-admissions'), false);
   }
 });
 
@@ -1486,7 +1494,10 @@ test('finite preflight preserves the on-table spindle exception without a future
   assert.equal(isFirstFlightCookEntity(f.spindle, f.state), true);
   const result = await evaluate(preflightCode, f.owner, f.values)();
   assert.equal(result.exactFirstPicture, true);
-  assert.ok(f.marks.indexOf('admit-spindle') < f.marks.indexOf('watch-opening-admissions'));
+  // The spindle's GPU admission completes before the picture seal publishes (hold/freeze):
+  // the deleted pending-count watch that used to mark this ordering point is gone (LOAD-16).
+  assert.ok(f.marks.indexOf('admit-spindle') >= 0
+    && f.marks.indexOf('admit-spindle') < f.marks.indexOf('hold'));
 });
 
 test('New Adventure and Continue both stage the near ring and leave far traffic on the runway', async () => {

@@ -148,7 +148,10 @@ export function pushLaneCommand(ring, d) {
   if (!ring || !d || typeof d !== 'object') return null;
   switch (d.kind) {
     case 'inputFold': ring.pushInputWrite(d.path, d.value); return ring.lastSeq;
-    case 'mode': return ring.push(SIM_COMMAND_TYPES.MODE, { mode: d.mode });
+    case 'mode': return ring.push(SIM_COMMAND_TYPES.MODE, {
+      mode: d.mode, ...(d.replaySerial != null && { replaySerial: d.replaySerial }),
+      ...(d.successorGeneration != null && { successorGeneration: d.successorGeneration }),
+    });
     case 'nav': return ring.push(SIM_COMMAND_TYPES.NAV, { waypoint: d.waypoint, clear: d.clear === true });
     case 'settings': return ring.pushSettings(d.key, d.value);
     case 'timeEffects': return ring.push(SIM_COMMAND_TYPES.TIME_EFFECTS, d.snapshot);
@@ -221,7 +224,7 @@ export function applySimCommandEnvelope(env, ctx) {
       return { type: SIM_COMMAND_TYPES.NAV, ack: { ok: applyLaneNav(state, p) } };
     case SIM_COMMAND_TYPES.MODE:
       {
-        const ok = applyLaneMode(state, ctx.bus, p && p.mode);
+        const ok = applyLaneMode(state, ctx.bus, p && p.mode, p?.replaySerial, p?.successorGeneration);
         // Stage-9 remediation: the worker-side game:started receipt rides the
         // post-boot 'flight' apply — emitted once inside emitPendingGameStarted
         // (staged by the newGameBoot rpc, cleared on restore).

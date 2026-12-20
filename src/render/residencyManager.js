@@ -98,6 +98,22 @@ export function geometryGpuResident(geometry) {
   return stamped === residencyContextGeneration;
 }
 
+/**
+ * A GPU receipt for one geometry in the CURRENT residency context generation. After a context
+ * loss the generation moves, so a receipt minted before it can never satisfy
+ * `gpuReceiptIsCurrent` again (LOAD-16 stale-receipt rejection).
+ */
+export function gpuReceiptForGeometry(geometry) {
+  return {
+    contextEpoch: residencyContextGeneration,
+    resident: geometryGpuResident(geometry),
+  };
+}
+
+export function gpuReceiptIsCurrent(receipt) {
+  return !!receipt && receipt.contextEpoch === residencyContextGeneration;
+}
+
 /** Record a real upload/draw proof on the current context generation. */
 export function stampGeometryGpuResident(geometry) {
   if (!geometry) return false;
@@ -2490,6 +2506,109 @@ export function createLiveGeometryAdmissionQueue({ compile, prepare, prepareBatc
       return statsResult;
     },
   };
+}
+
+/**
+ * LOAD-16 speculative lane: future waves, optional dressing and unrelated sectors queue here,
+ * bounded, and never gate the arrival requirement. `enqueue(owner, item, process)` runs
+ * `process(item)` on `drain()`; a full queue retains the rejected entry for a later drain
+ * (counted, never silently dropped into the required path). `releaseOwner(owner)` drops only
+ * that owner's pending items, so a
+ * cancelled session releases its own interest without touching shared work or other sessions.
+ */
+export const SPECULATIVE_QUEUE_LIMIT = 64;
+// I1: retained overflow is bounded too — sustained rejection discards the
+// OLDEST retained entries (counted in `dropped`), never grows without limit.
+export const SPECULATIVE_RETAINED_LIMIT = 256;
+
+export function createSpeculativeQueue({ limit = SPECULATIVE_QUEUE_LIMIT } = {}) {
+  const cap = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : SPECULATIVE_QUEUE_LIMIT;
+  const pending = [];
+  // I1: a full queue RETAINS its rejected entries here; the drain retries them
+  // as slots free. Nothing speculative is silently dropped — `deferred` counts
+  // the rejections and `retained` the entries still held.
+  const retained = [];
+  let processed = 0;
+  let failed = 0;
+  let deferred = 0;
+  let dropped = 0;
+  let draining = null;
+
+  const snapshot = () => ({
+    queued: pending.length + retained.length,
+    draining: draining !== null,
+    processed,
+    failed,
+    deferred,
+    retained: retained.length,
+    dropped,
+    limit: cap,
+  });
+
+  function enqueue(owner, item, process) {
+    if (typeof process !== 'function') {
+      deferred += 1;
+      return false;
+    }
+    const entry = { owner, item, process, discarded: false };
+    if (pending.length >= cap) {
+      if (retained.length >= SPECULATIVE_RETAINED_LIMIT) {
+        retained.shift().discarded = true;
+        dropped += 1;
+      }
+      retained.push(entry);
+      deferred += 1;
+      return false;
+    }
+    pending.push(entry);
+    return true;
+  }
+
+  function releaseOwner(owner) {
+    let removed = 0;
+    for (const list of [pending, retained]) {
+      for (let index = list.length - 1; index >= 0; index--) {
+        if (list[index].owner === owner) {
+          list[index].discarded = true;
+          list.splice(index, 1);
+          removed += 1;
+        }
+      }
+    }
+    return removed;
+  }
+
+  function pendingFor(owner) {
+    let count = 0;
+    for (const entry of pending) if (entry.owner === owner) count += 1;
+    for (const entry of retained) if (entry.owner === owner) count += 1;
+    return count;
+  }
+
+  function drain() {
+    if (draining) return draining;
+    draining = (async () => {
+      // One entry at a time, never a whole extracted batch: `releaseOwner` can
+      // still drop every queued entry mid-drain. Only the entry currently
+      // being processed runs to completion.
+      for (;;) {
+        if (!pending.length && retained.length) pending.push(retained.shift());
+        if (!pending.length) break;
+        const entry = pending.shift();
+        if (retained.length && pending.length < cap) pending.push(retained.shift());
+        if (entry.discarded) continue;
+        try {
+          await entry.process(entry.item);
+          processed += 1;
+        } catch (_) {
+          failed += 1;
+        }
+      }
+    })().finally(() => { draining = null; });
+    return draining;
+  }
+
+  return { enqueue, drain, releaseOwner, pendingFor, snapshot };
 }
 
 // Sector precompile predicts a population. Anything admitted outside that prediction reaches

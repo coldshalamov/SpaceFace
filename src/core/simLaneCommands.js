@@ -168,10 +168,11 @@ export function reconcileLaneComponentSelection(state) {
 // state.mode — the worker applies the write AND emits mode:changed on its own bus
 // so sim-side consumers react; main-side UX emits stay local at the call sites.
 // ---------------------------------------------------------------------------
-export function applyLaneMode(state, bus, mode) {
+export function applyLaneMode(state, bus, mode, replaySerial, successorGeneration) {
   if (!state || typeof mode !== 'string' || mode.length === 0) return false;
   state.mode = mode;
-  if (bus && typeof bus.emit === 'function') bus.emit('mode:changed', { mode });
+  if (bus && typeof bus.emit === 'function') bus.emit('mode:changed', { mode, ...(replaySerial != null && { replaySerial }),
+    ...(successorGeneration != null && { successorGeneration }) });
   return true;
 }
 

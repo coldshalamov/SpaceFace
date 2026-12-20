@@ -4,6 +4,34 @@ import { createBus } from '../src/core/eventBus.js';
 import { installGameStartRecovery } from '../src/core/gameStartRecovery.js';
 import { SIM_WORKER_UNAVAILABLE_CODE } from '../src/core/simLaneLaunchWait.js';
 
+import { createLoadSession } from '../src/core/loadSession.js';
+
+test('worker replacement attaches the original token after cloning and forgets it before restart (T4)', () => {
+  const bus = createBus();
+  const launches = [], checkpoints = [];
+  let attempts = 0;
+  installGameStartRecovery(bus, {
+    retryStartingWorker: () => ++attempts === 1,
+    workerRestart: { restart(checkpoint) { checkpoints.push(checkpoint); return true; } },
+  });
+  bus.on('game:load', payload => launches.push(payload));
+  const requirement = createLoadSession().beginRequirement({ generation: 1, arrival: 'a', contextEpoch: 0 });
+  bus.emit('game:load', { slot: 'quick' });
+  const retry = () => {
+    bus.emit('game:startFailed', { code: SIM_WORKER_UNAVAILABLE_CODE });
+    requirement.fail('restore', new Error('worker unavailable'));
+    requirement.retry();
+    const replayToken = requirement.snapshot().replayToken;
+    bus.emit('game:retryStart', { replayToken });
+    return replayToken;
+  };
+  const token = retry();
+  assert.ok(token);
+  assert.equal(launches[1].replayToken, token);
+  retry();
+  assert.deepEqual(checkpoints, [{ load: { slot: 'quick' } }]);
+});
+
 test('Retry repeats the failed public intent once with its original options', () => {
   const bus = createBus();
   const dispose = installGameStartRecovery(bus);

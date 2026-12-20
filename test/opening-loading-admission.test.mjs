@@ -1,6 +1,14 @@
 import { stageOpeningMeshes } from '../src/render/openingAdmission.js';
 import { syncRepresentativeCombatActors } from '../src/render/representativeCombatActors.js';
-import { dropLoadSession, stageLoadSession } from '../src/core/loadSession.js';
+import { createLoadSession, dropLoadSession, loadReport, stageLoadSession } from '../src/core/loadSession.js';
+import { createBus } from '../src/core/eventBus.js';
+import { installGameStartRecovery } from '../src/core/gameStartRecovery.js';
+import { installSimCommandSink, laneSetMode } from '../src/core/simLaneSharedCommands.js';
+import { applySimCommandEnvelope, createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
+import { createLoadingPresenter } from '../src/ui/loadingPresenter.js';
+import { pumpUiFrame } from '../src/ui/uiFrameClock.js';
+import { PREROLL_SMOOTH_FRAMES } from '../src/ui/veilPreroll.js';
+import { fakeDom, findAll, textLines } from './helpers/fake-dom.mjs';
 import { makeGpuQueuePacer } from '../src/render/gpuQueuePace.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -25,9 +33,11 @@ import { ExplosionRupture } from '../src/render/combat/explosionRupture.js';
 import {
   checkOpeningGpuResult, createOpeningLoadingAdmission, prepareMobileOpeningFirstPicture, waitForOpeningFirstPicture,
   waitForOpeningFirstPictureWithSingleOwnerRetry, OPENING_GPU_ABORT_REASONS, openingGpuAbortReason,
-  holdOpeningPresentationUntilPaint, openingLoadingModeResetAction,
+  holdOpeningPresentationUntilPaint, openingLoadingModeResetAction, publishRequirementReadiness,
+  admitRequiredOpeningShipMeshes,
   openingFirstPictureIsReady, beginOpeningCookLedger, recordOpeningCookStep,
 } from '../src/render/pipelineReadiness.js';
+import { createFlightCook } from '../src/render/flightCook.js';
 import { ensureLoadSession, getLoadSession } from '../src/core/loadSession.js';
 import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
 import { runNewGameStartTransition } from '../src/core/newGameStartTransition.js';
@@ -51,7 +61,7 @@ const deferred = () => {
 };
 const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 
-function loadingOwnerFixture() {
+function loadingOwnerFixture(eventBus) {
   const player = { id: 1, type: 'ship', alive: true, isPlayer: true,
     pos: { x: 1205, z: -378 }, data: { defId: 'ship_kestrel' } };
   const spindle = { id: 373, type: 'payload', alive: true,
@@ -107,7 +117,9 @@ function loadingOwnerFixture() {
       () => Promise.resolve(), () => 1, isInitialAuthoredCompositionEntity, resumeAuthoredUpgradeQueueForLoadingHulls, scene,
       syncRepresentativeCombatActors, resumeAuthoredUpgradeQueueAfterOpening);
   let loadingListener;
-  const listenerStart = source.indexOf("onBus('mode:changed', ({ mode } = {}) => {");
+  // Include any listener installed immediately before mode:changed so the
+  // declined-retry reproducer also exercises the former retry slot.
+  const listenerStart = source.indexOf("\n", source.indexOf("}, 'swarm:arenaEntered'));"));
   const listenerEnd = source.indexOf("onBus('jump:arrive'", listenerStart);
   const clearPaintStart = source.indexOf('function clearFirstPlayablePaintSchedule(owner) {');
   const clearPaintEnd = source.indexOf('\nexport function scheduleFirstPlayablePaintRelease(', clearPaintStart);
@@ -116,7 +128,10 @@ function loadingOwnerFixture() {
     'openingLoadingModeResetAction', 'queueMicrotask',
     'resumeAuthoredUpgradeQueueForLoadingHulls', 'releaseOpeningGraphPublication',
     `${source.slice(clearPaintStart, clearPaintEnd)}\n${source.slice(listenerStart, listenerEnd)}`)
-    .call(owner, (_event, listener) => { loadingListener = listener; }, state,
+    .call(owner, (event, listener) => {
+      eventBus?.on(event, listener);
+      if (event === 'mode:changed') loadingListener = listener;
+    }, state,
       { clearReadyPackagedBodies() {} }, () => 'fixture', () => {},
       openingLoadingModeResetAction, queueMicrotask, () => {}, releaseOpeningGraphPublication);
   const backStart = source.indexOf("onBus('game:exitToMenu'");
@@ -125,6 +140,149 @@ function loadingOwnerFixture() {
     .call(owner, (_, callback) => callback, state, dropLoadSession);
   return { state, owner, player, spindle, pelican, distant, built, loadingListener, back };
 }
+
+async function replayRoute({ prepared = false } = {}) {
+  const bus = createBus();
+  const { state } = loadingOwnerFixture(bus);
+  const previous = getLoadSession(state);
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const section = (start, end) => {
+    const i = main.indexOf(start), j = main.indexOf(end, i + 1);
+    assert.ok(i >= 0 && j > i, start);
+    return main.slice(i, j);
+  };
+  const enter = new Function('laneSetMode', 'createTimeEffects',
+    section('function enterLoadingMode(', 'function enterFlightMode(') + '\nreturn enterLoadingMode;')(
+    laneSetMode, createTimeEffects);
+  const modes = [], launches = [], preparedTokens = [];
+  bus.on('mode:changed', payload => modes.push(payload));
+  const guard = createRunTransitionGuard();
+  const transitions = [];
+  const deps = {
+    bus, state, runTransitionGuard: guard, helpers: {}, registry: { get: () => null },
+    simulation: {}, simLaneRuntime: { runner: {} }, loadingPresenter: {}, bootMark() {},
+    SWARM_RULESET: 'swarm', observeSimLaneReady: ({ onReady }) => onReady(),
+    async startNewGame(state, helpers, bus, registry, guard, transition, opts, launch) {
+      transitions.push(transition);
+      launches.push(launch);
+      if (launches.length === 1) {
+        if (prepared) launch.onOpeningRoomFailure(() => ({ seed: 42 }));
+        return;
+      }
+      enter(state, bus, launch.replayToken);
+    },
+  };
+  const install = new Function(...Object.keys(deps),
+    'let retryPreparedOpeningRoom = null, swarmLaunchCheckpoint = null;\n' +
+    section("    bus.on('game:new', (opts)", "    bus.on('game:exitToMenu'") +
+    'return ({' + section('retryPreparedRun:', 'flightCheckpoint:') + '}).retryPreparedRun;');
+  let retryPrepared;
+  installGameStartRecovery(bus, {
+    retryPreparedRun(token) { preparedTokens.push(token); return retryPrepared(token); },
+  });
+  retryPrepared = install(...Object.values(deps));
+  bus.emit('game:new', { seed: 42 });
+  await flush(); // Let main's finally release the launch before reclaiming the same intent.
+  const failedGeneration = state.render.admissionRunGeneration;
+  assert.equal(failedGeneration, transitions[0].generation);
+  const key = { generation: failedGeneration, arrival: state.world.currentSectorId, contextEpoch: 0 };
+  const requirement = previous.beginRequirement({ ...key, units: [{ id: 'mesh' }] });
+  requirement.completeUnit('mesh', { contextEpoch: 0 });
+  state.mode = 'menu';
+  function reopen() {
+    requirement.fail('submission', new Error('upload failed'));
+    requirement.retry({ ...key, generation: state.render.admissionRunGeneration });
+    return requirement.snapshot().replayToken;
+  }
+  function retry() {
+    bus.emit('game:startFailed', { error: 'upload failed' });
+    const replayToken = reopen();
+    bus.emit('game:retryStart', { replayToken });
+    return replayToken;
+  }
+  async function check(carried) {
+    await flush();
+    assert.equal(transitions[1].generation, failedGeneration + 1);
+    assert.equal(modes.length, 1);
+    assert.equal(modes[0].successorGeneration, transitions[1].generation);
+    if (modes[0].replaySerial == null && !carried) assert.equal(modes[0].replayToken, undefined);
+    if (carried) assert.equal(requirement.snapshot().key.generation, failedGeneration);
+    const next = getLoadSession(state);
+    assert.notEqual(next, previous);
+    assert.equal(next.requirement, carried ? requirement : null);
+    assert.equal(next.requirement?.progress().completedUnits ?? 0, carried ? 1 : 0);
+    assert.equal(requirement.snapshot().transfers, carried ? 1 : 0);
+  }
+  function supersede() {
+    const newer = guard.claimNewGame({ seed: 99 });
+    state.render.admissionRunGeneration = newer.generation;
+    assert.equal(guard.isCurrent(transitions[1]), false);
+  }
+  return { bus, state, modes, launches, preparedTokens, retry, reopen, check, supersede, previous, requirement,
+    unrelated: () => bus.emit('game:new', { seed: 43 }) };
+}
+
+test('declined Retry cannot authorize the next unrelated loading replacement (T1)', async () => {
+  const route = await replayRoute();
+  route.bus.emit('game:retryStart', { replayToken: route.reopen() }); // no recovery failure
+  assert.equal(route.launches.length, 1);
+  route.unrelated();
+  await route.check(false);
+});
+
+test('accepted intent replay rebinds retained work across a real launch claim (T2)', async () => {
+  const route = await replayRoute();
+  const token = route.retry();
+  assert.equal(route.modes.length, 1);
+  assert.equal(route.modes[0].replayToken, token);
+  await route.check(true);
+});
+
+test('prepared-room recovery rebinds with the exact token after a real claim (T3)', async () => {
+  const route = await replayRoute({ prepared: true });
+  const token = route.retry();
+  assert.equal(route.preparedTokens[0], token);
+  assert.equal(route.launches[1].preparedOpeningRoom.seed, 42);
+  assert.equal(route.modes[0].replayToken, token);
+  await route.check(true);
+});
+
+test('tokenless loading cannot borrow an already reopened requirement (T5)', async () => {
+  const route = await replayRoute();
+  route.reopen();
+  route.unrelated();
+  await route.check(false);
+});
+
+test('superseding a retry before the deferred reset skips replacement (T7)', async () => {
+  const route = await replayRoute();
+  const token = route.retry();
+  assert.equal(route.modes[0].replayToken, token);
+  route.supersede();
+  await flush();
+  assert.equal(getLoadSession(route.state), route.previous);
+  assert.equal(route.requirement.snapshot().transfers, 0);
+});
+
+test('worker loading echoes require the current serial and successor generation (T6)', async () => {
+  for (const stale of [null, 'serial', 'generation']) {
+    const route = await replayRoute();
+    const ring = createSimCommandRing();
+    const uninstall = installSimCommandSink(command => pushLaneCommand(ring, command));
+    let token;
+    try { token = route.retry(); } finally { uninstall(); }
+    assert.equal(route.modes.length, 0);
+    if (stale === 'serial') assert.notEqual(route.reopen().serial, token.serial);
+    if (stale === 'generation') route.supersede();
+    for (const env of structuredClone(ring.drain())) {
+      if (env.t === 'mode') applySimCommandEnvelope(env, route);
+    }
+    assert.equal(route.modes.length, 1);
+    assert.equal(route.modes[0].replaySerial, token.serial);
+    assert.equal(route.modes[0].replayToken, undefined);
+    await route.check(!stale);
+  }
+});
 
 test('busy loading slices share film pacing and idle driver polls yield a bounded task', async () => {
   const source = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
@@ -709,6 +867,368 @@ test('a strict sector receipt admits the current picture once and still drains t
   assert.equal(getLoadSession(render).picture.ready, true);
 });
 
+// B4 (outermost-only publication): the nested strict helper inside the sector
+// cook must NOT certify `prepared` while the outer wait still owes its
+// post-opening pipelines. Publication happens only at the outer authority.
+test('a nested strict sector helper cannot publish prepared before the outer post-opening settle', async () => {
+  const { state, calls } = fixture();
+  const render = state.render;
+  const capture = render.captureOpeningSubmissionPlan;
+  render.captureOpeningSubmissionPlan = () => (getLoadSession(render).picture.plan = capture());
+  render.prepareLiveSectorBeforeFlight = async ({ isActive }) => ({
+    exactFirstPicture: true,
+    ...await prepareMobileOpeningFirstPicture(render, { state, strict: true, isActive }),
+  });
+  let finishPostOpening;
+  render.preparePostOpeningPipelines = () => new Promise((resolve) => { finishPostOpening = resolve; });
+
+  const opening = waitForOpeningFirstPicture(state);
+  // Let the nested strict drain finish; the outer wait then blocks on the
+  // still-pending post-opening pipelines.
+  for (let i = 0; i < 50 && !calls.includes('resources'); i++) await new Promise((r) => setImmediate(r));
+  assert.ok(calls.includes('resources'), 'the nested strict work ran');
+  for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));
+  const requirement = getLoadSession(render).requirement;
+  assert.equal(requirement.snapshot().prepared, false,
+    'nested strict completion must not certify prepared while outer gates remain');
+  finishPostOpening({ ok: true });
+  assert.equal(await opening, true);
+  assert.equal(requirement.snapshot().prepared, true, 'the outer authority publishes after every gate settles');
+});
+
+// B2 (replaceable membership through the production wait): attempt one
+// captures leaves a+b and dies at post-opening; the recapture names a+c.
+// The departed unit must leave, the new unit must join, and the picture must
+// be able to prepare — frozen attempt-one membership would strand it.
+test('a recapture replaces frozen membership: departed leaves leave, new leaves join (B2)', async () => {
+  const { state } = fixture();
+  const render = state.render;
+  let leaves = [{ id: 'a' }, { id: 'b' }];
+  render.captureOpeningSubmissionPlan = () => {
+    const plan = { complete: true, firstPlayablePipelineSet: { complete: true },
+      drawLeaves: leaves, compileSubjects: [] };
+    getLoadSession(render).picture.plan = plan;
+    return plan;
+  };
+  render.drainOpeningSubmissionPlan = async (plan) => {
+    const requirement = getLoadSession(render).requirement;
+    for (const leaf of plan.drawLeaves) requirement?.completeUnit(`leaf:${leaf.id}`, { contextEpoch: null });
+    requirement?.completeUnit('shadow', { contextEpoch: null });
+    return { ok: true };
+  };
+  let failPostOpening = true;
+  render.preparePostOpeningPipelines = async () => {
+    if (failPostOpening) throw new Error('post-opening refused');
+    return { ok: true };
+  };
+
+  await assert.rejects(waitForOpeningFirstPicture(state), /post-opening refused/);
+  const requirement = getLoadSession(render).requirement;
+  assert.equal(requirement.snapshot().requiredUnits, 4, 'attempt one froze a+b+shadow+sector');
+
+  leaves = [{ id: 'a' }, { id: 'c' }];
+  failPostOpening = false;
+  assert.equal(await waitForOpeningFirstPicture(state), true);
+  const view = requirement.snapshot();
+  assert.equal(view.requiredUnits, 4, 'attempt two replaced b with c (a+c+shadow+sector)');
+  assert.equal(view.completedUnits, 4);
+  assert.equal(view.prepared, true, 'the recaptured picture prepares — no departed unit strands it');
+});
+
+// B3 (exact-attempt failure binding through the production wrapper): a
+// replacement requirement installed mid-attempt must not receive the old
+// attempt's terminal failure; without a replacement, the attempt's own
+// requirement verdicts retry with the real code.
+test('the retry wrapper binds terminal failure to the exact attempt requirement (B3)', async () => {
+  const replaced = fixture();
+  const replacedRender = replaced.state.render;
+  let replacement = null;
+  replacedRender.prepareLiveSectorBeforeFlight = async () => {
+    replacement = getLoadSession(replacedRender).beginRequirement({
+      generation: 99, arrival: 'elsewhere', contextEpoch: 9, units: [{ id: 'leaf:replacement' }],
+    });
+    throw Object.assign(new Error('boom'), { code: 'BOOM_CODE' });
+  };
+  await assert.rejects(
+    waitForOpeningFirstPictureWithSingleOwnerRetry(replaced.state, { isTransitionCurrent: () => true }), /boom/);
+  assert.ok(replacement);
+  assert.equal(replacement.verdict().kind, 'pending', 'the replacement never receives the old attempt\'s failure');
+  assert.equal(replacement.snapshot().failure, null);
+
+  const plain = fixture();
+  plain.state.render.prepareLiveSectorBeforeFlight = async () => {
+    throw Object.assign(new Error('boom'), { code: 'BOOM_CODE' });
+  };
+  await assert.rejects(
+    waitForOpeningFirstPictureWithSingleOwnerRetry(plain.state, { isTransitionCurrent: () => true }), /boom/);
+  const attempt = getLoadSession(plain.state.render).requirement;
+  assert.equal(attempt.verdict().kind, 'retry');
+  assert.equal(attempt.snapshot().failure.code, 'BOOM_CODE');
+});
+
+// B3 (joined attempts): two wrapper callers join ONE run; the failure binds
+// to the run's stored requirement exactly once, and no second cook runs.
+test('joined wrapper attempts share one run and bind failure to its requirement (B3)', async () => {
+  const { state } = fixture();
+  const render = state.render;
+  let sectorCalls = 0;
+  let releaseSector;
+  const gate = new Promise((resolve) => { releaseSector = resolve; });
+  render.prepareLiveSectorBeforeFlight = async () => {
+    sectorCalls += 1;
+    await gate;
+    throw Object.assign(new Error('joined boom'), { code: 'JOINED_BOOM' });
+  };
+  const first = waitForOpeningFirstPictureWithSingleOwnerRetry(state, { isTransitionCurrent: () => true });
+  const second = waitForOpeningFirstPictureWithSingleOwnerRetry(state, { isTransitionCurrent: () => true });
+  releaseSector();
+  await assert.rejects(first, /joined boom/);
+  await assert.rejects(second, /joined boom/);
+  assert.equal(sectorCalls, 1, 'both callers joined the same sector cook');
+  const requirement = getLoadSession(render).requirement;
+  assert.equal(requirement.verdict().kind, 'retry');
+  assert.equal(requirement.snapshot().failure.code, 'JOINED_BOOM');
+});
+
+// B3 (mobile freeze ownership): a matching replacement installed while the
+// helper awaits capture is NOT this route's failure target — only a
+// requirement the route itself created may be re-bound at freeze.
+test('mobile freeze does not adopt a replacement requirement it did not create (B3)', async () => {
+  const { state } = fixture();
+  const render = state.render;
+  let replacement = null;
+  render.captureOpeningSubmissionPlan = () => {
+    replacement = getLoadSession(render).beginRequirement({
+      generation: 1, arrival: 'helios', contextEpoch: null, units: [{ id: 'leaf:replacement' }],
+    });
+    return { complete: true, firstPlayablePipelineSet: { complete: true }, drawLeaves: [] };
+  };
+  let drained = false;
+  render.drainOpeningSubmissionPlan = async () => {
+    drained = true;
+    throw Object.assign(new Error('drain boom'), { code: 'DRAIN_BOOM' });
+  };
+  await assert.rejects(
+    prepareMobileOpeningFirstPicture(render, { state, strict: true }),
+    /superseded/);
+  assert.equal(drained, false, 'the stale helper stops before draining into the replacement');
+  assert.ok(replacement);
+  assert.equal(replacement.snapshot().failure, null,
+    'the replacement never receives the old helper\'s failure');
+  assert.equal(replacement.verdict().kind, 'pending');
+  assert.equal(replacement.snapshot().requiredUnits, 1,
+    'the stale helper never recaptured/freezed the replacement\'s membership');
+});
+
+// B3 (Astra #5): a MISMATCHED replacement (different key) installed while
+// the stale helper awaits must survive untouched — ownership is established
+// BEFORE the creation branch, so the stale helper never creates over it.
+// The drain here is the REAL flightCook.submit, and a strict submit with
+// no originating owner refuses before any work.
+test('mismatched mobile replacement survives; real flightCook refuses ownerless strict submit (B3)', async () => {
+  const { state } = fixture();
+  const render = state.render;
+  const session = getLoadSession(render);
+  const flightCook = createFlightCook({ _envMap: null }, {
+    state: { mode: 'loading', contextRestoreSeq: 0, render },
+    renderer: {}, scene: new THREE.Scene(), cam: {},
+    captureLiveSectorCookStale: () => () => false,
+    rendererGenerationIsActive: () => true,
+    resolveWorldPresentationEntity: (_state, id) => ({ id, type: 'ship' }),
+    touchExactTargetSubjects: async () => ({ drawnLeafIds: [] }),
+    mintTouchDrawableSession: () => null,
+    warmOpeningShadowPipelines: async () => ({ ok: true }),
+    createOpeningSpecimenCohort: () => ({ leaves: [], dispose: () => {} }),
+    captureGpuPass: () => null,
+  });
+  let replacement = null;
+  let drainCalls = 0;
+  render.captureOpeningSubmissionPlan = () => {
+    replacement = session.beginRequirement({
+      generation: 99, arrival: 'elsewhere', contextEpoch: 9, units: [{ id: 'leaf:replacement' }],
+    });
+    return { complete: true, firstPlayablePipelineSet: { complete: true }, drawLeaves: [] };
+  };
+  render.drainOpeningSubmissionPlan = (plan, options) => {
+    drainCalls += 1;
+    return flightCook.submit(plan, options);
+  };
+  await assert.rejects(
+    prepareMobileOpeningFirstPicture(render, { state, strict: true }),
+    (error) => error?.code === 'OPENING_EXACT_OWNER_INACTIVE');
+  assert.equal(drainCalls, 0, 'the stale helper stops before the real drain');
+  assert.ok(replacement);
+  assert.equal(replacement.snapshot().cancelled, null,
+    'the mismatched replacement was NOT cancelled/superseded by stale-helper creation');
+  assert.equal(replacement.verdict().kind, 'pending');
+  assert.equal(replacement.snapshot().requiredUnits, 1,
+    'the stale helper never recaptured the replacement membership');
+  // Real submit, strict, no originating owner: refused before any work.
+  await assert.rejects(
+    flightCook.submit({
+      complete: true,
+      firstPlayablePipelineSet: { complete: true, openingProgramKeys: [] },
+      programCompileSubjects: [], drawLeaves: [], compileSubjects: [],
+    }, { strict: true }),
+    (error) => error?.code === 'OPENING_EXACT_OWNER_INACTIVE');
+});
+
+// B4 (Astra #5): standalone sector with NO pre-existing requirement — the
+// helper creates the requirement, and that ONE owner travels out on the
+// result so the renderer exit publishes it. Ownerless publication fails.
+test('standalone strict helper publishes its own created requirement (B4)', async () => {
+  const { state } = fixture();
+  const render = state.render;
+  const capture = render.captureOpeningSubmissionPlan;
+  render.captureOpeningSubmissionPlan = () => (getLoadSession(render).picture.plan = capture());
+  const admitted = await prepareMobileOpeningFirstPicture(render, { state, strict: true });
+  assert.ok(admitted.publicationRequirement, 'the helper-created owner travels out');
+  assert.equal(admitted.publicationRequirement, getLoadSession(render).requirement);
+  assert.equal(admitted.publicationRequirement.snapshot().prepared, true,
+    'standalone publication landed — never success-covered without an owner');
+  await assert.rejects(
+    publishRequirementReadiness(render, 0, null),
+    (error) => error?.code === 'OPENING_EXACT_OWNER_INACTIVE');
+});
+
+// B3 (Astra #6): REAL session rebind — the same requirement object is
+// rebound onto a replacement session mid-helper (the Retry-transfer
+// shape). Object identity alone must not pass: the stale helper stops
+// and never freezes/mutates the rebound requirement.
+test('same-object session rebind fails the helper stale check (B3)', async () => {
+  const { state } = fixture();
+  const render = state.render;
+  const session = getLoadSession(render);
+  const requirement = session.beginRequirement({
+    generation: 1, arrival: 'helios', contextEpoch: null, units: [{ id: 'leaf:entry' }],
+  });
+  // Production Retry topology: reopen with the live launch identity, then
+  // the replay's REAL session replacement carries the requirement onto
+  // the INSTALLED next session (token + generation + arrival bound).
+  requirement.fail('submission', new Error('entry failure'));
+  requirement.retry({ generation: 1, arrival: 'helios', contextEpoch: null });
+  let drainCalls = 0;
+  render.drainOpeningSubmissionPlan = async () => {
+    drainCalls += 1;
+    return { ok: true };
+  };
+  render.captureOpeningSubmissionPlan = () => {
+    replaceLoadSession(state.render, state, {
+      reason: 'mode-loading', generation: 1, carryArrival: 'helios',
+      carryToken: requirement.snapshot().replayToken,
+    });
+    return { complete: true, firstPlayablePipelineSet: { complete: true }, drawLeaves: [] };
+  };
+  await assert.rejects(
+    prepareMobileOpeningFirstPicture(render, { state, strict: true }),
+    (error) => error?.code === 'OPENING_EXACT_OWNER_INACTIVE');
+  assert.equal(drainCalls, 0, 'the stale helper never reaches the drain');
+  assert.equal(requirement.snapshot().ownerSession, getLoadSession(render),
+    'the requirement belongs to the INSTALLED live session (production carry topology)');
+  assert.equal(requirement.snapshot().frozen, false,
+    'the stale helper never recaptured/froze the rebound requirement');
+  assert.equal(requirement.verdict().kind, 'pending',
+    'the rebound successor received no stale verdict');
+  assert.equal(requirement.snapshot().cancelled, null);
+});
+
+// B4 (Astra #6): standalone strict admission WITH a populated ship cohort
+// — the helper runs the ship admission producer itself, and the deferred
+// renderer-exit publication lands on the helper's owner.
+test('standalone helper admits a populated ship cohort before publication (B4)', async () => {
+  const { state } = fixture();
+  const render = state.render;
+  const session = getLoadSession(render);
+  const root = { userData: {}, traverse(fn) { fn({ isMesh: true, geometry: {}, material: {} }); } };
+  const ship = { id: 42, type: 'ship', alive: true, occupantGeneration: 1 };
+  const cohort = {
+    entities: () => [ship], usesResidentShip: () => true, retainResidentShip: () => {},
+  };
+  session.opening.loadingAdmission = cohort;
+  const capture = render.captureOpeningSubmissionPlan;
+  render.captureOpeningSubmissionPlan = () => (session.picture.plan = capture());
+  render.prepareRequiredOpeningShipMeshes = ({ isActive }) => admitRequiredOpeningShipMeshes(cohort, {
+    render, isActive, rootFor: () => root, isBound: () => true, admit: async () => true,
+  });
+  const admitted = await prepareMobileOpeningFirstPicture(render, {
+    state, strict: true, deferPublication: true,
+  });
+  assert.ok(admitted.publicationRequirement, 'the helper owner travels out');
+  assert.equal(admitted.publicationRequirement.snapshot().prepared, false,
+    'deferred: nothing publishes before the renderer exit');
+  // The deferred renderer exit, composed exactly as production does it.
+  const published = await publishRequirementReadiness(
+    render, state.contextRestoreSeq ?? null, admitted.publicationRequirement);
+  assert.equal(published, true, 'renderer-exit publication lands');
+  assert.equal(admitted.publicationRequirement.snapshot().prepared, true,
+    'the populated standalone picture prepares — ships admitted by the producer');
+});
+
+// B3/B4 (Astra #8): a successor session must NOT join the previous
+// session's still-active outer wait after a Retry transfer — it starts
+// its own admission instead of inheriting the abandoned promise.
+test('successor session does not join the previous session outer wait (B3/B4)', async () => {
+  const { state } = fixture();
+  const render = state.render;
+  const capture = render.captureOpeningSubmissionPlan;
+  render.captureOpeningSubmissionPlan = () => (getLoadSession(render).picture.plan = capture());
+  let sectorCalls = 0;
+  let releaseSector;
+  const gate = new Promise((resolve) => { releaseSector = resolve; });
+  render.prepareLiveSectorBeforeFlight = async () => {
+    sectorCalls += 1;
+    await gate;
+    return { exactFirstPicture: true };
+  };
+  const first = waitForOpeningFirstPicture(state);
+  const firstRequirement = getLoadSession(render).requirement;
+  assert.ok(firstRequirement, 'the first wait created its requirement synchronously');
+  // Let the first wait reach (and park inside) its sector cook.
+  for (let i = 0; i < 50 && sectorCalls < 1; i++) await new Promise((r) => setImmediate(r));
+  assert.equal(sectorCalls, 1, 'the first wait is parked in its sector cook');
+  // Retry transfer: reopen under the same launch identity, then the real
+  // replacement carries it onto the installed successor session.
+  firstRequirement.fail('submission', new Error('first failure'));
+  firstRequirement.retry({ generation: 1, arrival: 'helios', contextEpoch: state.contextRestoreSeq ?? null });
+  replaceLoadSession(state.render, state, {
+    reason: 'mode-loading', generation: 1, carryArrival: 'helios',
+    carryToken: firstRequirement.snapshot().replayToken,
+  });
+  assert.equal(firstRequirement.snapshot().ownerSession, getLoadSession(render),
+    'the requirement was carried onto the successor session');
+  const second = waitForOpeningFirstPicture(state);
+  assert.notEqual(second, first, 'the successor does not join the abandoned wait');
+  releaseSector();
+  await assert.rejects(first);
+  assert.equal(await second, true, 'the successor runs its own admission to completion');
+  assert.ok(sectorCalls >= 2, 'the successor cook ran independently');
+});
+
+// B3/B5 (sector-retry recook): an exact-owner-inactive sector rejection is
+// retryable, so the wrapper recaptures — and the rejected sector promise
+// must be retired first, or attempt two re-awaits the same rejection
+// without ever recooking.
+test('a retryable rejected sector cook is retired before recapture recooks (B3)', async () => {
+  const { state } = fixture();
+  const render = state.render;
+  const capture = render.captureOpeningSubmissionPlan;
+  render.captureOpeningSubmissionPlan = () => (getLoadSession(render).picture.plan = capture());
+  let sectorCalls = 0;
+  render.prepareLiveSectorBeforeFlight = async ({ isActive }) => {
+    sectorCalls += 1;
+    if (sectorCalls === 1) {
+      throw Object.assign(new Error('owner went inactive'), { code: 'OPENING_EXACT_OWNER_INACTIVE' });
+    }
+    return {
+      exactFirstPicture: true,
+      ...await prepareMobileOpeningFirstPicture(render, { state, strict: true, isActive }),
+    };
+  };
+  const ready = await waitForOpeningFirstPictureWithSingleOwnerRetry(state, { isTransitionCurrent: () => true });
+  assert.equal(ready, true);
+  assert.equal(sectorCalls, 2, 'recapture recooked instead of reusing the rejected sector promise');
+});
+
 test('the outer gate runs its strict path for lenient, unrecognized or stale sector receipts', async () => {
   for (const reason of ['lenient', 'unrecognized', 'plan', 'context']) {
     const { state, calls } = fixture();
@@ -1236,7 +1756,7 @@ test('strict picture failure retains its capture diagnostic for teardown', async
   assert.equal(state.render.openingFirstPicturePlanFailure, detail);
 });
 
-test('an Again recaptures a drifting plan once and reveals the resident picture if it stays incomplete', async () => {
+test('an Again recaptures a drifting plan once; a plan still incomplete after the recapture verdicts retry, never a synthetic ready', async () => {
   // A restart in a populated room (an Again after real flight) stepped its plan census across
   // presents and saw a root change, so the first capture came back incomplete. The retry
   // recaptures once; the second capture is clean and the run enters flight.
@@ -1251,7 +1771,9 @@ test('an Again recaptures a drifting plan once and reveals the resident picture 
   assert.equal(captures, 2);
   assert.equal(getLoadSession(drifted.state).picture.ready, true);
 
-  // The strict receipt stays invalid. Flight still gets the resident picture.
+  // The strict receipt stays invalid: the wrapper recaptures once, gives up, and the
+  // requirement verdicts `retry` with the plan's real failure code (LOAD-16). No synthetic
+  // ready marks the resident picture ready.
   let broken = 0;
   const detail = { reason: 'incomplete-plan', emptyBlockingRootCount: 2, firstPlayableReason: 'missing-root' };
   const stuck = fixture({ captureOpeningSubmissionPlan: () => {
@@ -1259,11 +1781,13 @@ test('an Again recaptures a drifting plan once and reveals the resident picture 
     stuck.state.render.openingPlanCaptureFailure = detail;
     return { complete: false };
   } });
-  assert.equal(await waitForOpeningFirstPictureWithSingleOwnerRetry(stuck.state, options), true);
-  assert.equal(broken, 2, 'one retry, not a loop');
-  assert.equal(openingFirstPictureIsReady(stuck.state), true);
+  await assert.rejects(waitForOpeningFirstPictureWithSingleOwnerRetry(stuck.state, options), /incomplete/);
+  assert.equal(broken, 2, 'one recapture, not a loop');
+  assert.equal(openingFirstPictureIsReady(stuck.state), false);
   assert.equal(stuck.state.render.openingFirstPicturePlanFailure, detail);
-  assert.match(getLoadSession(stuck.state).census.cookLedger.at(-1).reason, /emptyRoots=2 firstPlayable=missing-root/);
+  const stuckVerdict = getLoadSession(stuck.state).requirement?.verdict();
+  assert.equal(stuckVerdict?.kind, 'retry', 'the wrapper verdicts the requirement when it gives up');
+  assert.equal(stuckVerdict?.failure?.code, 'OPENING_PLAN_INCOMPLETE', 'the real failure code reaches the pane surface');
 
   // A stale transition never retries.
   let stale = 0;
@@ -1305,9 +1829,11 @@ test('only device loss and failed allocations can abort the current opening grap
       if (result instanceof Error) throw result;
       return result;
     } });
-    assert.equal(await open(state), true, stage);
-    assert.equal(openingFirstPictureIsReady(state), true, stage);
-    assert.equal(getLoadSession(state).census.cookLedger.at(-1).step, 'opening.resident', stage);
+    // LOAD-16: a non-abort required failure is no longer papered over with a synthetic
+    // resident-ready picture. The wrapper propagates it and verdicts the requirement retry.
+    await assert.rejects(open(state), stage);
+    assert.equal(openingFirstPictureIsReady(state), false, stage);
+    assert.equal(getLoadSession(state).requirement?.verdict().kind, 'retry', stage);
   }
 });
 
@@ -1320,7 +1846,7 @@ test('a superseded world cannot use a recoverable opening error to release its r
   assert.equal(getLoadSession(state).picture.ready, false);
 });
 
-test('a stalled cook relinquishes its submissions before the resident opening is revealed', async t => {
+test('a stalled cook relinquishes its submissions and verdicts retry instead of revealing a resident picture', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let now = 0;
   t.mock.method(performance, 'now', () => now);
@@ -1331,16 +1857,20 @@ test('a stalled cook relinquishes its submissions before the resident opening is
     return cook.promise;
   } });
   const opening = waitForOpeningFirstPictureWithSingleOwnerRetry(state, { isTransitionCurrent: () => true });
+  const rejected = assert.rejects(opening, /stopped progressing/);
   await flush();
   assert.equal(owns(), true);
   now = 45000;
   t.mock.timers.tick(now);
-  assert.equal(await opening, true);
-  assert.equal(owns(), false);
-  assert.equal(openingFirstPictureIsReady(state), true);
+  await rejected;
+  assert.equal(owns(), false, 'the stalled attempt relinquishes its submission owner');
+  assert.equal(openingFirstPictureIsReady(state), false, 'no synthetic ready covers a stalled cook');
+  const verdict = getLoadSession(state).requirement?.verdict();
+  assert.equal(verdict?.kind, 'retry', 'the stall verdicts retry at its stage');
+  assert.equal(verdict?.failure?.code, 'LOAD_STALLED');
   cook.resolve({ opening: { settled: true } });
   await flush();
-  assert.deepEqual(calls, ['begin'], 'the late cook did not publish over the resident picture');
+  assert.deepEqual(calls, ['begin'], 'the late cook did not publish over the failed attempt');
 });
 
 test('world, generation and context replacement discard stale completions', async () => {
@@ -1535,4 +2065,299 @@ test('a rejected first-picture request frees the session slot for a Retry', asyn
   assert.notEqual(retry, first);
   assert.equal(await retry, true);
   assert.equal(attempts, 2);
+});
+
+// LOAD-16: the loading screen lifts on the active session's first-picture requirement. These drive
+// the live presenter; the only stand-in is the requirement object the session owner will publish.
+function fakeRequirement(fields = {}) {
+  const listeners = new Set();
+  const requirement = {
+    key: { generation: 4, arrival: 'helios', contextEpoch: 0 },
+    stage: 'openingGpuResidency', label: 'Hanging the floodlights',
+    completed: 0, total: 0, verdict: 'pending', failure: null,
+    listeners, cancelled: [],
+    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    // Idempotent like the real requirement: a second cancel records nothing.
+    cancel(reason) {
+      if (requirement._cancelled) return;
+      requirement._cancelled = true;
+      requirement.cancelled.push(reason);
+    },
+    publish(next) { Object.assign(requirement, next); for (const fn of [...listeners]) fn(requirement); },
+    // The ONE presenter surface (LOAD-16 contract): snapshot(), exactly as loadSession publishes.
+    snapshot() {
+      return {
+        kind: requirement.verdict, verdict: requirement.verdict, stage: requirement.stage,
+        label: requirement.label, completedUnits: requirement.completed,
+        requiredUnits: requirement.total, failure: requirement.failure,
+      };
+    },
+    ...fields,
+  };
+  return requirement;
+}
+
+function launchVeil(t, { requirement = null, render: renderFields = {} } = {}) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const document = fakeDom();
+  const createElement = document.createElement;
+  document.createElement = (tag) => {
+    const node = createElement(tag);
+    node.removeChild = (child) => {
+      node.children = node.children.filter((item) => item !== child);
+      child.parentNode = null;
+      return child;
+    };
+    // The failure pane finds its own body by class to add the Back button.
+    node.querySelector = (selector) => (selector.startsWith('.')
+      ? findAll(node, (item) => item !== node && item.classList.contains(selector.slice(1)))[0] || null : null);
+    return node;
+  };
+  let clock = 0;
+  document.defaultView = { requestAnimationFrame() { throw new Error('loading must use the host clock'); },
+    performance: { now: () => clock } };
+  const overlay = document.createElement('div');
+  overlay.id = 'boot-overlay';
+  overlay.style.display = 'none';
+  overlay.classList.add('hidden');
+  document.head.appendChild(overlay);
+  const detail = document.createElement('span');
+  const screen = { armory: null };
+  document.querySelector = (selector) => (selector === '[data-loading-detail]' ? detail
+    : selector.includes('[data-screen="crucibleDraft"]') ? screen.armory : null);
+  const previousDocument = globalThis.document;
+  const previousNow = performance.now;
+  globalThis.document = document;
+  performance.now = () => clock;
+  const info = { render: { frame: 10 } };
+  const state = { mode: 'loading', world: { currentSectorId: 'helios' }, contextRestoreSeq: 0, render: stageLoadSession({
+    renderer: { info }, admissionRunGeneration: 4, worldSubmittedFrames: 0, 'paint.tracked': true, ...renderFields,
+  }) };
+  if (requirement) getLoadSession(state.render).requirement = requirement;
+  const bus = createBus();
+  const events = [];
+  for (const name of ['game:startFailed', 'game:exitToMenu', 'ui:pushScreen', 'toast']) {
+    bus.on(name, (payload) => events.push({ name, payload }));
+  }
+  const presenter = createLoadingPresenter({ document, bus, state });
+  t.after(() => {
+    presenter.destroy();
+    performance.now = previousNow;
+    if (previousDocument === undefined) delete globalThis.document; else globalThis.document = previousDocument;
+  });
+  bus.emit('game:loadingProgress', { id: 'gpu-resources', progress: 0.9 });
+  return {
+    bus, detail, events, overlay, presenter, screen, state,
+    covered: () => !overlay.classList.contains('hidden'),
+    named: (name) => events.filter((event) => event.name === name).map((event) => event.payload),
+    pump(frames) { for (let i = 0; i < frames; i++) { clock += 16; pumpUiFrame(clock); } },
+    enterFlight() { state.mode = 'flight'; bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' }); },
+    submitPicture() { info.render.frame += 1; getLoadSession(state.render).paint.firstPlayableFrameAt = clock; },
+  };
+}
+
+test('pending required work holds the veil past every old drain cap, and ready lifts it after the pre-roll', (t) => {
+  const requirement = fakeRequirement();
+  const veil = launchVeil(t, { requirement });
+  const reported = loadReport.timedOutStages.length;
+  veil.enterFlight();
+  veil.submitPicture();
+  veil.pump(400);
+  assert.equal(veil.covered(), true,
+    'rule: no elapsed time promotes pending work to ready (6.4 s is past the old 500 ms and 3 s caps)');
+  assert.equal(loadReport.timedOutStages.length, reported, 'the presenter no longer runs a drain cap to expire');
+  requirement.publish({ verdict: 'ready' });
+  assert.equal(veil.covered(), true, 'ready still settles the pre-roll under cover');
+  veil.pump(PREROLL_SMOOTH_FRAMES + 1);
+  assert.equal(veil.covered(), false);
+  assert.equal(requirement.listeners.size, 0, 'a finished launch stops listening');
+  assert.deepEqual(requirement.cancelled, ['hidden']);
+});
+
+test('a ready requirement still waits for the first submitted picture', (t) => {
+  const veil = launchVeil(t, { requirement: fakeRequirement({ verdict: 'ready' }) });
+  veil.enterFlight();
+  veil.pump(60);
+  assert.equal(veil.covered(), true, 'prepared work with no submitted frame is still a covered screen');
+  veil.submitPicture();
+  veil.pump(PREROLL_SMOOTH_FRAMES + 1);
+  assert.equal(veil.covered(), false);
+});
+
+test('settled admission gauges do not lift a launch that has no requirement', (t) => {
+  const veil = launchVeil(t, { render: { pendingPipelineAdmissions: () => 0, pendingHardAdmissions: () => 0 } });
+  veil.enterFlight();
+  veil.submitPicture();
+  veil.pump(400);
+  assert.equal(veil.covered(), true, 'rule: an absent requirement is pending, never ready');
+});
+
+test('a requirement without subscribe is polled', (t) => {
+  const requirement = fakeRequirement({ subscribe: undefined, cancel: undefined });
+  const veil = launchVeil(t, { requirement });
+  veil.enterFlight();
+  veil.submitPicture();
+  veil.pump(10);
+  assert.equal(veil.covered(), true);
+  requirement.verdict = 'ready';
+  veil.pump(PREROLL_SMOOTH_FRAMES + 1);
+  assert.equal(veil.covered(), false);
+});
+
+test('retry ends the load on the Retry and Back pane, which names the stage in words', (t) => {
+  const requirement = fakeRequirement();
+  const veil = launchVeil(t, { requirement });
+  requirement.publish({ verdict: 'retry', failure: { code: 'GPU_UPLOAD_FAILED', stage: 'openingGpuResidency', message: 'texture refused' } });
+  const failures = veil.named('game:startFailed');
+  assert.equal(failures.length, 1, 'the failure goes through the event that arms Retry');
+  assert.equal(failures[0].code, 'GPU_UPLOAD_FAILED');
+  assert.equal(failures[0].error, 'texture refused');
+  assert.equal(veil.covered(), true);
+  assert.equal(veil.overlay.dataset.startupFailure, 'GPU_UPLOAD_FAILED');
+  const words = textLines(veil.overlay).join(' | ');
+  assert.match(words, /Stopped at “Hanging the floodlights”/);
+  assert.match(words, /Retry/);
+  assert.match(words, /Back to menu/);
+  // B5: the failed requirement is retained for the player's Retry/Back choice,
+  // never cancelled under them.
+  assert.deepEqual(requirement.cancelled, [], 'the failed requirement survives until Retry or Back');
+  requirement.publish({ verdict: 'ready' });
+  veil.pump(60);
+  assert.equal(veil.covered(), true, 'a late ready cannot lift a failed launch');
+  assert.equal(veil.named('game:startFailed').length, 1);
+});
+
+test('a Continue failure keeps the requirement code and stage through its own fail door', (t) => {
+  const requirement = fakeRequirement();
+  let fail = null;
+  const veil = launchVeil(t, { requirement,
+    render: { continueAdmission: { admission: 4, submittedFrame: 0, fail: () => fail() } } });
+  fail = () => veil.bus.emit('game:startFailed', { transitionGeneration: 4, code: 'RESTORED_FRAME_UNAVAILABLE',
+    stage: 'first-picture', error: 'The restored flight could not show its committed frame.' });
+  requirement.publish({ verdict: 'retry', failure: { code: 'HULL_MISSING', message: 'kestrel.glb' } });
+  assert.equal(veil.named('game:startFailed').length, 1, 'one door, one failure');
+  assert.equal(veil.overlay.dataset.startupFailure, 'HULL_MISSING');
+  assert.match(textLines(veil.overlay).join(' | '), /Stopped at “Hanging the floodlights”/);
+});
+
+test('back leaves for the menu and says which stage stopped', (t) => {
+  const requirement = fakeRequirement();
+  const veil = launchVeil(t, { requirement });
+  requirement.publish({ verdict: 'back' });
+  assert.equal(veil.named('game:exitToMenu').length, 1);
+  assert.equal(veil.named('game:exitToMenu')[0].stage, 'Hanging the floodlights');
+  assert.deepEqual(veil.named('ui:pushScreen').map(({ id }) => id), ['mainMenu']);
+  assert.match(veil.named('toast')[0].text, /Hanging the floodlights/);
+  assert.equal(veil.covered(), false, 'the menu is not left under the loading screen');
+  assert.equal(veil.named('game:startFailed').length, 0);
+  assert.deepEqual(requirement.cancelled, ['back']);
+});
+
+test('a ready verdict from another run generation never lifts this launch', (t) => {
+  const requirement = fakeRequirement({ verdict: 'ready', key: { generation: 3, arrival: 'helios', contextEpoch: 0 } });
+  const veil = launchVeil(t, { requirement });
+  veil.enterFlight();
+  veil.submitPicture();
+  veil.pump(60);
+  assert.equal(veil.covered(), true);
+  assert.equal(requirement.listeners.size, 0, 'a stale requirement is never joined');
+});
+
+for (const [name, key] of [
+  ['context epoch', { generation: 4, arrival: 'helios', contextEpoch: 99 }],
+  ['arrival', { generation: 4, arrival: 'another-sector', contextEpoch: 0 }],
+]) test(`a ready verdict from a stale ${name} never lifts this launch`, (t) => {
+  const requirement = fakeRequirement({ verdict: 'ready', key });
+  const veil = launchVeil(t, { requirement });
+  veil.enterFlight();
+  veil.submitPicture();
+  veil.pump(60);
+  assert.equal(veil.covered(), true, `stale key ${JSON.stringify(key)} cannot answer for this launch`);
+  assert.equal(requirement.listeners.size, 0, 'a stale requirement is never joined');
+});
+
+test('replacing the session drops the old requirement and its late verdict', (t) => {
+  const old = fakeRequirement();
+  const veil = launchVeil(t, { requirement: old });
+  const oldListeners = [...old.listeners];
+  assert.equal(oldListeners.length, 1);
+  veil.state.render.admissionRunGeneration = 5;
+  const next = replaceLoadSession(null, veil.state, { generation: 5 });
+  assert.deepEqual(old.cancelled, ['session-replaced']);
+  const current = next.requirement = fakeRequirement({ key: { generation: 5, arrival: 'helios', contextEpoch: 0 } });
+  veil.enterFlight();
+  veil.submitPicture();
+  old.verdict = 'ready';
+  for (const fn of oldListeners) fn(old);
+  veil.pump(60);
+  assert.equal(veil.covered(), true, 'the superseded requirement cannot answer for the new launch');
+  current.publish({ verdict: 'ready' });
+  veil.pump(PREROLL_SMOOTH_FRAMES + 1);
+  assert.equal(veil.covered(), false);
+});
+
+test('the opening armory uncovers the room without giving up the launch requirement', async (t) => {
+  const requirement = fakeRequirement();
+  const veil = launchVeil(t, { requirement });
+  veil.bus.emit('game:new', { crucibleLaunch: true });
+  veil.state.run = { kind: 'survival', ruleset: 'swarm', phase: 'draft', wave: 0 };
+  veil.screen.armory = { getClientRects: () => [{}] };
+  const review = veil.presenter.reviewOpeningArmory({ wave: 0, isCurrent: () => true });
+  assert.equal(veil.covered(), false, 'the armory is on screen');
+  assert.deepEqual(requirement.cancelled, [], 'the launch still needs its picture');
+  assert.equal(requirement.listeners.size, 0);
+  veil.screen.armory = null;
+  veil.bus.emit('run:draftResolved', { wave: 0, reason: 'skipped' });
+  assert.equal(await review, true);
+  assert.equal(veil.covered(), true);
+  assert.equal(requirement.listeners.size, 1, 'the re-cover joins the same requirement');
+});
+
+test('the session\'s own requirement drives the count, the lift and the failure pane', async (t) => {
+  // Unskipped (LOAD-16 integration): LoadSession.beginRequirement is the real surface, so
+  // this drives the live presenter with the session's own requirement object.
+  const spec = { generation: 4, arrival: 'helios', contextEpoch: 0, stage: 'openingGpuResidency',
+    units: [{ id: 'ship:1', unstampedOk: true }, { id: 'leaf:a' }] };
+  await t.test('ready', (t) => {
+    const veil = launchVeil(t);
+    const requirement = getLoadSession(veil.state.render).beginRequirement(spec);
+    veil.pump(1);
+    assert.equal(veil.detail.textContent, 'Loading ships — 0 of 2');
+    requirement.completeUnit('ship:1');
+    veil.pump(1);
+    assert.equal(veil.detail.textContent, 'Loading ships — 1 of 2');
+    requirement.completeUnit('leaf:a', { contextEpoch: 0 });
+    requirement.markAttached({ contextEpoch: 0 });
+    requirement.noteGpuReceipt({ contextEpoch: 0 });
+    veil.enterFlight();
+    veil.pump(60);
+    assert.equal(veil.covered(), true, 'prepared is not shown yet');
+    veil.submitPicture();
+    requirement.noteSubmittedFrame({ generation: 4, arrival: 'helios', contextEpoch: 0 });
+    veil.pump(PREROLL_SMOOTH_FRAMES + 1);
+    assert.equal(veil.covered(), false);
+  });
+  await t.test('failed', (t) => {
+    const veil = launchVeil(t);
+    const requirement = getLoadSession(veil.state.render).beginRequirement(spec);
+    veil.pump(1);
+    requirement.fail('texture-upload', new Error('texture refused'));
+    veil.pump(1);
+    assert.equal(veil.named('game:startFailed').length, 1);
+    assert.equal(veil.named('game:startFailed')[0].error, 'texture refused');
+    assert.match(textLines(veil.overlay).join(' | '), /Stopped at “Loading pictures”/);
+  });
+});
+
+test('the detail line counts unique required units and never counts backwards', (t) => {
+  const requirement = fakeRequirement({ completed: 10, total: 40 });
+  const veil = launchVeil(t, { requirement });
+  assert.equal(veil.detail.textContent, 'Hanging the floodlights — 10 of 40');
+  requirement.publish({ completed: 24 });
+  assert.equal(veil.detail.textContent, 'Hanging the floodlights — 24 of 40');
+  requirement.publish({ completed: 8 });
+  assert.equal(veil.detail.textContent, 'Hanging the floodlights', 'a lower count drops the number');
+  requirement.publish({ completed: 40 });
+  assert.equal(veil.detail.textContent, 'Hanging the floodlights', 'a finished count is words, not 40 of 40');
+  assert.equal(veil.covered(), true);
 });

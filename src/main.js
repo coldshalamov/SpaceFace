@@ -318,7 +318,7 @@ async function bootBody(handoff = null) {
       retryStartingWorker: () => simulation.retry(),
       workerContinue: trackWorkerContinue,
       currentGeneration: () => state.render?.admissionRunGeneration,
-      retryPreparedRun: () => retryPreparedOpeningRoom?.() === true,
+      retryPreparedRun: replayToken => retryPreparedOpeningRoom?.(replayToken) === true,
       flightCheckpoint: () => workerRecoveryCheckpoint(state, recoverySlot()),
       failRestore(payload, transitionToken) {
         const originalMessage = payload.originalMessage ?? payload.error ?? payload.message ?? payload.reason;
@@ -647,23 +647,29 @@ async function bootBody(handoff = null) {
     // gameState default). The world is created on New Game (game:new) and restored on Continue
     // (the save system handles game:load and emits save:loaded).
     bus.on('game:new', (opts) => {
+      const replayToken = opts?.replayToken;
+      if (replayToken != null) {
+        // Keep replay authority out of the world boot RPC and later prepared-room claims.
+        opts = { ...opts };
+        delete opts.replayToken;
+      }
       const pressedAt = runTransitionGuard.generation;
-      const startNewGameTransition = (transitionToken, preparedOpeningRoom = null) => {
+      const startNewGameTransition = (transitionToken, preparedOpeningRoom, tokenForLoading) => {
         if (!runTransitionGuard.isCurrent(transitionToken)) return;
         startNewGame(
           state, helpers, bus, registry, runTransitionGuard, transitionToken, opts || {},
           {
-            loadingPresenter, preparedOpeningRoom,
+            loadingPresenter, preparedOpeningRoom, replayToken: tokenForLoading,
             workerIsUsable: () => !!laneCommandSink() && !simLaneRuntime.runner.isClosed(),
             onOpeningRoomFailure(readPreparedRoom) {
-              retryPreparedOpeningRoom = () => {
+              retryPreparedOpeningRoom = (retryToken) => {
                 retryPreparedOpeningRoom = null;
                 const room = runTransitionGuard.isCurrent(transitionToken) && readPreparedRoom();
                 if (!room) return false;
                 const retry = runTransitionGuard.claimNewGame(opts || {});
                 if (!retry) return false;
                 if (state.render) state.render.admissionRunGeneration = retry.generation;
-                startNewGameTransition(retry, room);
+                startNewGameTransition(retry, room, retryToken);
                 return true;
               };
             },
@@ -698,7 +704,7 @@ async function bootBody(handoff = null) {
         const cancelWait = observeSimLaneReady({
           readyPromise: simulation.readyPromise,
           isClosed: simLaneRuntime.runner.isClosed,
-          onReady: () => startNewGameTransition(token),
+          onReady: () => startNewGameTransition(token, null, replayToken),
           onFail: () => runTransitionGuard.releaseLaunch(token),
         });
         runTransitionGuard.bindWorkerWait(token, cancelWait);
@@ -1192,7 +1198,7 @@ async function bootBody(handoff = null) {
 
 // Start a fresh game from the main menu: clear any prior world, build the new one, enter flight.
 async function startNewGame(state, helpers, bus, registry, runTransitionGuard, transitionToken, opts, {
-  loadingPresenter, preparedOpeningRoom, workerIsUsable, onOpeningRoomFailure,
+  loadingPresenter, preparedOpeningRoom, replayToken, workerIsUsable, onOpeningRoomFailure,
 }) {
   // The dynamic authority's world construction (the channel already compiled Rapier) is CPU
   // work with no dependency on authored assets or the GPU cook. Kicked at scenePrepared it
@@ -1220,7 +1226,7 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
     async prepareRun() {
       // The veil goes up before the roster clear: a populated sector's entity:destroyed fan-out
       // is a multi-hundred-ms stretch, and it must not brick on the previous screen.
-      enterLoadingMode(state, bus);
+      enterLoadingMode(state, bus, replayToken);
       if (preparedOpeningRoom) {
         // A graphics Retry gets a new admission generation over the same fitted player.
         // Await the queued loading mode on its owning lane before invoking any room gates.
@@ -1489,7 +1495,7 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
   if (!isCurrent()) return { stale: true };
   const render = state.render;
   resetCombatInputMode(state, registry);
-  enterLoadingMode(state, bus);
+  enterLoadingMode(state, bus, payload.replayToken);
   if (!isCurrent()) return { stale: true };
   Promise.resolve(render?.beginOpeningLoadingAdmission?.()).catch(() => {});
   const paintWait = { required: true, isCurrent, signal: render?.loadSession?.signal };
@@ -1685,12 +1691,13 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
 
 const _loadingClearColor = new THREE.Color();
 
-function enterLoadingMode(state, bus) {
+function enterLoadingMode(state, bus, replayToken) {
   state.render?.cancelOpeningPresentationHold?.();
   const timeEffects = createTimeEffects(state);
   timeEffects.set('runtime:loading', { scale: 0 });
   const previousMode = state.mode;
-  laneSetMode(state, bus, 'loading');
+  const successorGeneration = state.render?.admissionRunGeneration;
+  laneSetMode(state, bus, 'loading', replayToken?.serial, successorGeneration);
   try { releaseUiStage('loading-started'); } catch (_) { /* stage may not be mounted */ }
   // The frozen canvas holds its last presented frame for the whole load. If any cover lifts a
   // beat before the first flight present, that frame is what shows — so make the held frame a
@@ -1707,7 +1714,7 @@ function enterLoadingMode(state, bus) {
       renderer.setClearColor(_loadingClearColor, prevAlpha);
     }
   } catch (_) { /* best effort — the shell still covers the handoff */ }
-  if (previousMode !== state.mode) bus.emit('mode:changed', { mode: state.mode, previousMode });
+  if (previousMode !== state.mode) bus.emit('mode:changed', { mode: state.mode, previousMode, replayToken, successorGeneration });
 }
 
 function enterFlightMode(state, bus, options = {}) {

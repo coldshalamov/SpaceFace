@@ -142,6 +142,23 @@ test('one browser callback carries title input, covered film, capped flight and 
   check('controls', 'lane', 'shell');
   assert.equal(overlay.dataset.bootVisualState, 'video', 'native playback reported two distinct frames under cover');
   assert.ok(parseFloat(bar.style.transform.slice(7)) > before, 'the same bar advances while the world is covered');
+  // LOAD-16: the shell lifts on the session requirement's verdict, never on painted
+  // gauges. Publish the session's own requirement and drive it ready (LOAD-16 contract:
+  // prepared units + attachment + GPU receipt + a matching submitted frame).
+  const requirement = load.beginRequirement({
+    generation: state.render.admissionRunGeneration ?? null,
+    arrival: state.world?.currentSectorId ?? null,
+    contextEpoch: state.contextRestoreSeq ?? null,
+    stage: 'openingGpuResidency', units: [{ id: 'leaf:test' }],
+  });
+  requirement.completeUnit('leaf:test', { contextEpoch: state.contextRestoreSeq ?? null });
+  requirement.markAttached({ contextEpoch: state.contextRestoreSeq ?? null });
+  requirement.noteGpuReceipt({ contextEpoch: state.contextRestoreSeq ?? null });
+  requirement.noteSubmittedFrame({
+    generation: state.render.admissionRunGeneration ?? null,
+    arrival: state.world?.currentSectorId ?? null,
+    contextEpoch: state.contextRestoreSeq ?? null,
+  });
   switchMode('flight');
   for (let i = 0; i < 10 && !overlay.classList.contains('hidden'); i++) pump();
   assert.equal(overlay.classList.contains('hidden'), true, 'the shell reached reveal on the single queue');

@@ -44,6 +44,11 @@ export function installGameStartRecovery(bus, {
     try { return structuredClone(payload); } catch (_) { return payload; }
   };
   const remember = (event) => (payload = {}) => {
+    // A replay is itself a public intent. Never remember its authority for a later retry or reload.
+    if (payload?.replayToken != null) {
+      const { replayToken, ...options } = payload;
+      payload = options;
+    }
     intent = { event, payload: cloneIntent(payload) };
     failure = null;
     enteredFlight = false;
@@ -94,12 +99,17 @@ export function installGameStartRecovery(bus, {
       else guard?.cancelPendingLaunch();
     }),
     bus.on('game:retryStart', (request) => {
+      const replayToken = request?.replayToken;
       // The loading card also offers Retry before the starting deadline.
       if (request?.source === 'worker-wait' && intent && !failure && !workerWaitRetryPending) {
         failure = { code: SIM_WORKER_UNAVAILABLE_CODE, stage: 'sim-worker-ready' };
         armWorkerWaitRetryPending();
       }
       if (!failure || !intent || (failure.code === SIM_WORKER_UNAVAILABLE_CODE && failure.retryable === false)) return;
+      const replay = () => {
+        const payload = cloneIntent(intent.payload);
+        bus.emit(intent.event, replayToken == null ? payload : { ...payload, replayToken });
+      };
       const failed = failure;
       failure = null;
       // A latch-first worker-wait retry consumed a pre-existing failure without
@@ -118,7 +128,7 @@ export function installGameStartRecovery(bus, {
         try { replaced = retryWorker(); }
         catch (error) { replacementError = error; }
         if (replaced) {
-          bus.emit(intent.event, cloneIntent(intent.payload));
+          replay();
           return;
         }
         const retry = intent;
@@ -139,8 +149,8 @@ export function installGameStartRecovery(bus, {
         if (!workerRestart.restart(checkpoint, unavailable)) unavailable();
         return;
       }
-      if (intent.event === 'game:new' && retryPreparedRun?.() === true) return;
-      bus.emit(intent.event, cloneIntent(intent.payload));
+      if (intent.event === 'game:new' && retryPreparedRun?.(replayToken) === true) return;
+      replay();
     }),
     bus.on('game:exitToMenu', () => {
       const hadLaneFailure = laneFailure;
