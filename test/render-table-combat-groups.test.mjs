@@ -20,6 +20,8 @@ import { combat } from '../src/systems/combat.js';
 import { compileAttackSpec } from '../src/combat/attackSpec.js';
 import { createLineage } from '../src/combat/attackLineage.js';
 import { createProjectileDrawWriter } from '../src/runtime/projectileDrawFrames.js';
+import { fillCombatBeamRows } from '../src/runtime/combatBeamFrames.js';
+import { SHIPPED_WEAPONS } from '../src/data/weapons.js';
 
 // Fixture fillers stamp every cell with the tick, so a torn or mixed-tick group is visible.
 const stamp = (cells, tick) => { cells.fill(tick); };
@@ -89,38 +91,175 @@ test('beams, tether, projectiles and vitals are published with the poses of the 
   assert.equal(reader.readVitals(out.slot, 99, 0, {}), null);
 });
 
-test('a beam group that overflows publishes empty and counted; projectiles past the cap publish their first rows; poses survive', () => {
+test('LIFE-28: essential overflow holds the accepted frame byte-identical; a candidate sized to saved maxima rebuilds a complete pair', () => {
   const table = createRenderTable({ capacity: 16, shared: false });
   const writer = createRenderTableWriter(table, { groups });
   const reader = createRenderTableReader(table);
-  writer.writeTick(fixtureState(20, { beamCount: RENDER_BEAM_CAPACITY + 1, projectileCount: RENDER_PROJECTILE_CAPACITY + 1 }), 20, 20 / 60, 0);
-  const slot = reader.latest({}).slot;
-  const beams = reader.readBeams(slot);
-  assert.equal(beams.count, 0);
-  assert.equal(beams.overflowed, true);
-  const bolts = reader.readProjectiles(slot);
-  assert.equal(bolts.overflowed, false);
-  assert.equal(bolts.count, RENDER_PROJECTILE_CAPACITY);
-  assert.equal(bolts.data[0], 20, 'the first rows are this tick');
-  assert.equal(reader.readTether(slot).overflowed, false);
-  assert.equal(reader.readTether(slot).count, 1);
-  assert.ok(reader.rowOf(slot, 2, 1) >= 0);
+  writer.writeTick(fixtureState(19), 19, 19 / 60, 0);
+  const good = reader.latest({}).slot;
+  assert.equal(good.tick, 19);
+  const goodRows = good.rows.slice(0, good.rowCount * 49);
+  const goodBeams = reader.readBeams(good).data.slice();
+  const goodBolts = reader.readProjectiles(good).data.slice();
+
+  // Beam + projectile overflow on one tick: never a partial/mismatched frame.
+  const overflowState = fixtureState(20, {
+    beamCount: RENDER_BEAM_CAPACITY + 1, projectileCount: RENDER_PROJECTILE_CAPACITY + 1,
+  });
+  assert.equal(writer.writeTick(overflowState, 20, 20 / 60, 0), 0, 'held tick publishes no rows');
+  const held = reader.latest({}).slot;
+  assert.equal(held.tick, 19, 'the accepted frame is still the last good tick');
+  assert.deepEqual(held.rows.slice(0, held.rowCount * 49), goodRows, 'poses byte-identical');
+  assert.deepEqual(reader.readBeams(held).data, goodBeams, 'beams byte-identical');
+  assert.deepEqual(reader.readProjectiles(held).data, goodBolts, 'shots byte-identical');
+  assert.equal(reader.readTether(held).count, 1);
   assert.deepEqual(reader.groupDrops(), { beams: 1, tether: 0, projectiles: 1 });
-  assert.equal(RENDER_GROUP_OVERFLOW.BEAMS, slot.groupOverflow);
-  // A later tick without overflow clears the flag.
-  writer.writeTick(fixtureState(21), 21, 21 / 60, 0);
-  assert.equal(reader.readBeams(reader.latest({}).slot).overflowed, false);
+  const stats = writer.getStats();
+  assert.equal(stats.overflowHeld, 1);
+  assert.equal(stats.published, 1);
+  assert.deepEqual(writer.expansionNeed(), {
+    rows: 16, beams: RENDER_BEAM_CAPACITY + 1, tether: 2, projectiles: RENDER_PROJECTILE_CAPACITY + 1,
+  }, 'saved maxima size the candidate before activation');
+
+  // Private candidate sized to those maxima: complete rebuild, adjacent pair.
+  const need = writer.expansionNeed();
+  const candidateTable = createRenderTable({
+    capacity: need.rows, shared: false,
+    beamCapacity: need.beams, tetherCapacity: need.tether, projectileCapacity: need.projectiles,
+  });
+  const candidateWriter = createRenderTableWriter(candidateTable, { groups });
+  const candidateReader = createRenderTableReader(candidateTable);
+  candidateWriter.writeTick(overflowState, 20, 20 / 60, 0);
+  candidateWriter.writeTick(fixtureState(21, {
+    beamCount: RENDER_BEAM_CAPACITY + 1, projectileCount: RENDER_PROJECTILE_CAPACITY + 1,
+  }), 21, 21 / 60, 0);
+  const pair = candidateReader.read(0);
+  assert.equal(pair.snapshot.tick, 21);
+  assert.equal(pair.previous.tick, 20, 'replacement pair is adjacent');
+  for (const slot of [pair.previous, pair.snapshot]) {
+    assert.equal(slot.overflow, false);
+    assert.equal(slot.groupOverflow, 0);
+    assert.equal(slot.rowCount, 3, 'full roster');
+    const beams = candidateReader.readBeams(slot);
+    assert.equal(beams.count, RENDER_BEAM_CAPACITY + 1);
+    assert.equal(beams.data[0], slot.tick, 'beams belong to the slot tick');
+    const bolts = candidateReader.readProjectiles(slot);
+    assert.equal(bolts.count, RENDER_PROJECTILE_CAPACITY + 1);
+    assert.equal(bolts.data[0], slot.tick, 'shots belong to the slot tick');
+    assert.equal(candidateReader.readTether(slot).count, 1);
+    assert.equal(candidateReader.readTether(slot).data[0], slot.tick);
+    assert.equal(slot.rows[3], 1 + slot.tick, 'pose belongs to the slot tick');
+  }
+  // The former table still serves its last good frame until activation.
+  assert.equal(reader.latest({}).slot.tick, 19);
 });
 
-test('a throwing group filler becomes a counted drop, never a lost pose', () => {
+test('LIFE-28: a held tow (tether overflow) with an essential projectile group holds while the reader lags', () => {
+  const towGroups = {
+    ...groups,
+    tether: (state, { attachments, attachmentCapacity }) => {
+      if (!state.tether) return 0;
+      if (state.tether > attachmentCapacity) return state.tether;
+      stamp(attachments.subarray(0, RENDER_TETHER_STRIDE), state.tick);
+      return 1;
+    },
+  };
   const table = createRenderTable({ capacity: 16, shared: false });
-  const writer = createRenderTableWriter(table, { groups: { ...groups, beams() { throw new Error('boom'); } } });
+  const writer = createRenderTableWriter(table, { groups: towGroups });
+  const reader = createRenderTableReader(table);
+  writer.writeTick(fixtureState(30), 30, 30 / 60, 0);
+  const good = reader.latest({}).slot;
+  const goodBolts = reader.readProjectiles(good).data.slice();
+  // Two tows outstanding (cap 2 fits 2; ask 3) plus a live projectile group.
+  writer.writeTick(fixtureState(31, { tether: 3, projectileCount: 7 }), 31, 31 / 60, 0);
+  assert.equal(writer.getStats().overflowHeld, 1);
+  assert.equal(writer.expansionNeed().tether, 3);
+  const held = reader.latest({}).slot;
+  assert.equal(held.tick, 30, 'reader lag never sees the torn tow tick');
+  assert.deepEqual(reader.readProjectiles(held).data, goodBolts);
+  assert.equal(reader.groupDrops().tether, 1);
+  // Candidate with tether capacity 3: pair carries tow + shots together.
+  const need = writer.expansionNeed();
+  const candidateTable = createRenderTable({
+    capacity: need.rows, shared: false, beamCapacity: need.beams,
+    tetherCapacity: need.tether, projectileCapacity: need.projectiles,
+  });
+  const candidateWriter = createRenderTableWriter(candidateTable, { groups: towGroups });
+  const candidateReader = createRenderTableReader(candidateTable);
+  candidateWriter.writeTick(fixtureState(31, { tether: 3, projectileCount: 7 }), 31, 31 / 60, 0);
+  candidateWriter.writeTick(fixtureState(32, { tether: 3, projectileCount: 7 }), 32, 32 / 60, 0);
+  const pair = candidateReader.read(0);
+  assert.equal(pair.snapshot.tick, 32);
+  assert.equal(pair.previous.tick, 31);
+  for (const slot of [pair.previous, pair.snapshot]) {
+    assert.equal(slot.overflow, false);
+    assert.equal(slot.groupOverflow & RENDER_GROUP_OVERFLOW.TETHER, 0);
+    assert.equal(candidateReader.readProjectiles(slot).count, 7, 'essential projectile group rides the pair');
+    assert.equal(candidateReader.readProjectiles(slot).data[0], slot.tick);
+    assert.equal(candidateReader.readTether(slot).count, 1);
+    assert.equal(candidateReader.readTether(slot).data[0], slot.tick);
+  }
+});
+
+test('a throwing group filler becomes a counted drop and holds the frame, never a lost pose', () => {
+  const table = createRenderTable({ capacity: 16, shared: false });
+  const flaky = {
+    ...groups,
+    beams(state, view) {
+      if (state.beamBoom) throw new Error('boom');
+      return groups.beams(state, view);
+    },
+  };
+  const writer = createRenderTableWriter(table, { groups: flaky });
   const reader = createRenderTableReader(table);
   writer.writeTick(fixtureState(5), 5, 5 / 60, 0);
+  writer.writeTick(fixtureState(6, { beamBoom: true }), 6, 6 / 60, 0);
   const slot = reader.latest({}).slot;
-  assert.equal(reader.readBeams(slot).overflowed, true);
+  assert.equal(slot.tick, 5, 'the throwing tick is held, the last good frame stands');
   assert.equal(reader.readProjectiles(slot).count, 5);
   assert.equal(writer.getStats().groupErrors, 1);
+  assert.equal(writer.getStats().overflowHeld, 1);
+  assert.equal(reader.groupDrops().beams, 1);
+  assert.equal(writer.expansionNeed().beams, RENDER_BEAM_CAPACITY + 1,
+    'a throwing filler raises the saved maximum past the cap, so the candidate is strictly larger');
+});
+
+test('LIFE-28 B1: the REAL beam filler returns the true requested count past the cap', () => {
+  const weaponId = SHIPPED_WEAPONS.find(def => def.id !== 'wpn_incinerator_m').id;
+  const beam = i => ({
+    weaponId, sourceLife: 1, beamBurst: 1, ownerId: i + 1, beamKey: `${i + 1}:0`,
+    from: { x: 0, z: 0 }, to: { x: 1, z: 1 },
+  });
+  const many = n => Array.from({ length: n }, (_, i) => beam(i));
+  // Direct filler contract: beams >> cap + 1 still reports the true total.
+  const dest = { beams: new Float64Array(RENDER_BEAM_CAPACITY * RENDER_BEAM_STRIDE), beamCapacity: RENDER_BEAM_CAPACITY };
+  assert.equal(fillCombatBeamRows({ combat: { beams: many(200) } }, dest), 200);
+  assert.equal(dest.beams[0], 1, 'the first cap rows are written');
+  assert.equal(dest.beams[(RENDER_BEAM_CAPACITY - 1) * RENDER_BEAM_STRIDE], RENDER_BEAM_CAPACITY);
+
+  // Through the writer: saved maxima size the candidate at the true count.
+  const table = createRenderTable({ capacity: 16, shared: false });
+  const writer = createRenderTableWriter(table, { groups: { beams: fillCombatBeamRows } });
+  const reader = createRenderTableReader(table);
+  writer.writeTick(fixtureState(40), 40, 40 / 60, 0);
+  const overflow = fixtureState(41, { combat: { beams: many(200) } });
+  assert.equal(writer.writeTick(overflow, 41, 41 / 60, 0), 0, 'beam overflow holds the tick');
+  assert.equal(reader.latest({}).slot.tick, 40);
+  assert.equal(writer.expansionNeed().beams, 200, 'maxBeams is the true count, not the cap+1 sentinel');
+  const need = writer.expansionNeed();
+  const candidateTable = createRenderTable({
+    capacity: need.rows, shared: false,
+    beamCapacity: need.beams, tetherCapacity: need.tether, projectileCapacity: need.projectiles,
+  });
+  const candidateWriter = createRenderTableWriter(candidateTable, { groups: { beams: fillCombatBeamRows } });
+  const candidateReader = createRenderTableReader(candidateTable);
+  candidateWriter.writeTick(overflow, 41, 41 / 60, 0);
+  candidateWriter.writeTick(fixtureState(42, { combat: { beams: many(200) } }), 42, 42 / 60, 0);
+  const pair = candidateReader.read(0);
+  assert.equal(pair.snapshot.tick, 42);
+  assert.equal(pair.previous.tick, 41);
+  assert.equal(candidateReader.readBeams(pair.snapshot).count, 200);
+  assert.equal(candidateReader.readBeams(pair.previous).count, 200);
 });
 
 test('the projectile group carries the ordered span and bank segment into a render table slot', t => {
@@ -212,8 +351,10 @@ if (!isMainThread) {
       assert.equal(b.count, t % 64, 'beam count belongs to the same tick');
       for (let i = 0; i < b.count * b.stride; i += 37) assert.equal(b.data[i], t);
       assert.equal(p.overflowed, false);
-      if (t % 7 === 0) { overflowSeen++; assert.equal(p.count, RENDER_PROJECTILE_CAPACITY); }
-      else assert.equal(p.count, 40);
+      // Projectile-overflow ticks are held, never published: every readable
+      // slot is a complete tick (the held tick's drops are counted below).
+      if (t % 7 === 0) overflowSeen++;
+      assert.equal(p.count, 40);
       for (let i = 0; i < p.count * p.stride; i += 53) assert.equal(p.data[i], t);
       assert.equal(th.count, 1);
       assert.equal(th.data[0], t);

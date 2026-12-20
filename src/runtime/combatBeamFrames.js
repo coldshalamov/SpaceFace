@@ -16,11 +16,16 @@ export function canRepresentCombatBeam(payload) {
 
 export function fillCombatBeamRows(state, { beams, beamCapacity }) {
   let count = 0;
+  let requested = 0;
   for (const beam of state.combat?.beams ?? []) {
     const key = weaponKeys.get(beam.weaponId);
     if (!key || !Number.isSafeInteger(beam.sourceLife) || beam.sourceLife < 1
         || !Number.isSafeInteger(beam.beamBurst) || beam.beamBurst < 1) continue;
-    if (count >= beamCapacity) return count + 1;
+    // Count every representable beam (the projectile writer's precedent): the return
+    // value is the true requested total, so saved maxima can size a candidate past
+    // the cap instead of stalling at cap + 1 forever.
+    requested++;
+    if (count >= beamCapacity) continue;
     const offset = count++ * BEAM.STRIDE;
     beams[offset + BEAM.OWNER_ID] = beam.ownerId;
     beams[offset + BEAM.OWNER_GENERATION] = beam.sourceLife;
@@ -36,7 +41,7 @@ export function fillCombatBeamRows(state, { beams, beamCapacity }) {
     beams[offset + BEAM.DIR] = Math.atan2(beam.to.z - beam.from.z, beam.to.x - beam.from.x);
     beams[offset + BEAM.BURST] = beam.beamBurst;
   }
-  return count;
+  return requested;
 }
 
 export function createCombatBeamDrawView() {

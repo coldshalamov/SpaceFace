@@ -148,6 +148,116 @@ export function simInitTransferList(parts) {
   return parts?.poseChannel ? [parts.poseChannel.port2] : [];
 }
 
+/**
+ * Render-table expansion handshake (main side). The worker holds its accepted
+ * frame on essential overflow and asks, single-flight, for a larger PRIVATE
+ * candidate descriptor sized to its saved occupancy + cooked maxima. This
+ * coordinator owns that one pending generation:
+ *  - `request` validates the tag (incarnation + attemptId) and a fresh
+ *    generation, allocates the candidate BEFORE activation (shared mode: the
+ *    descriptor; transfer mode: `allocate` returns null and the worker builds
+ *    its own private table from the receipt's sizes), and answers a tagged
+ *    ready receipt — or a tagged failure receipt when allocation throws, in
+ *    which case the former frame stays active and untouched.
+ *  - `acceptCandidate` / `activate` / `fail` accept ONLY the pending
+ *    generation with the current tag. A receipt from a wrong incarnation,
+ *    attempt, or generation is stale: counted and refused, pending intact.
+ * Exactly one candidate exists at a time; there is no queue.
+ */
+export function createRenderTableExpansionCoordinator({ tag, allocate }) {
+  let pending = null;
+  let lastGeneration = -1;
+  const stats = { requests: 0, duplicates: 0, superseded: 0, staleReceipts: 0, failures: 0, activations: 0 };
+  const currentTag = () => {
+    try { return tag() ?? {}; } catch { return {}; }
+  };
+  const matches = (msg) => {
+    const t = currentTag();
+    return !!msg && msg.incarnation === t.incarnation && msg.attemptId === t.attemptId;
+  };
+  const receipt = (kind, generation, extra = {}) => {
+    const t = currentTag();
+    return { kind, generation, incarnation: t.incarnation, attemptId: t.attemptId, ...extra };
+  };
+  const sizesOf = (msg) => {
+    const need = msg?.needed ?? {};
+    const positive = (value, fallback) => Number.isSafeInteger(value) && value > 0 ? value : fallback;
+    return {
+      rows: positive(need.rows, 1), beams: positive(need.beams, 1),
+      tether: positive(need.tether, 1), projectiles: positive(need.projectiles, 1),
+    };
+  };
+  return {
+    request(msg) {
+      if (!matches(msg) || !Number.isSafeInteger(msg.generation) || msg.generation < 0
+        || msg.generation <= lastGeneration) {
+        stats.staleReceipts++;
+        return null;
+      }
+      if (pending) {
+        // A strictly newer generation proves the worker already resolved the old
+        // pending generation on its side (its terminal receipt was lost): the
+        // orphaned pending entry is superseded, never a wedge. Same-or-older
+        // generations stay duplicate refusals, and every receipt still validates
+        // the exact pending generation.
+        if (msg.generation > pending.generation) { stats.superseded++; pending = null; }
+        else { stats.duplicates++; return null; }
+      }
+      lastGeneration = msg.generation;
+      stats.requests++;
+      const needed = sizesOf(msg);
+      let descriptor = null;
+      try {
+        descriptor = allocate(needed) ?? null;
+      } catch (error) {
+        stats.failures++;
+        return receipt('renderTableExpansionFailed', msg.generation,
+          { needed, error: String(error?.message || error) });
+      }
+      pending = { generation: msg.generation, needed, descriptor, acked: false };
+      return receipt('renderTableExpansionReady', msg.generation, {
+        needed, ...(descriptor?.buffer ? { descriptor } : {}),
+      });
+    },
+    acceptCandidate(msg) {
+      if (!pending || !matches(msg) || msg.generation !== pending.generation) {
+        stats.staleReceipts++;
+        return false;
+      }
+      pending.acked = true;
+      return true;
+    },
+    activate(msg) {
+      if (!pending || !matches(msg) || msg.generation !== pending.generation) {
+        stats.staleReceipts++;
+        return false;
+      }
+      pending = null;
+      stats.activations++;
+      return true;
+    },
+    fail(msg) {
+      if (!pending || !matches(msg) || msg.generation !== pending.generation) {
+        stats.staleReceipts++;
+        return false;
+      }
+      pending = null;
+      stats.failures++;
+      return true;
+    },
+    pending() {
+      return pending
+        ? { generation: pending.generation, needed: { ...pending.needed }, acked: pending.acked, descriptor: pending.descriptor }
+        : null;
+    },
+    stats() {
+      return {
+        ...stats, pendingGeneration: pending?.generation ?? -1, acked: pending?.acked ?? false,
+      };
+    },
+  };
+}
+
 // A channel owns all resources for one Worker, including the gap before the
 // lane subscribes. Worker-local reply ids may repeat. The event target and
 // this record, never the id alone, determine which lane can consume a reply.

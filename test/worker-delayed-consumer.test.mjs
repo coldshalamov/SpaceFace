@@ -7,7 +7,9 @@ import { FixedStepClock, nextFixedStepDeadline, SIM_DT, CLOCK_WORK_BUDGET_MS, MA
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { laneDomEvent } from '../src/core/simLaneCommands.js';
-import { buildSimInitParts } from '../src/runtime/simWorkerChannel.js';
+import { buildSimInitParts, createRenderTableExpansionCoordinator } from '../src/runtime/simWorkerChannel.js';
+import { createRenderTable } from '../src/core/renderTable.js';
+import { SHIPPED_WEAPONS } from '../src/data/weapons.js';
 // Execute the production browser adapter and main transport with a deterministic scheduler.
 // Only the authoritative host is replaced: these checks isolate transport pressure from physics
 // cost, browser scheduling and hardware. No alternate clock/coalescer implementation is used.
@@ -106,10 +108,25 @@ function info(id, generation = 1, hull = 100) {
     x: 0, y: 0, z: 0, radius: 1, vitals: { hull }, data: { name: `body-${generation}` } };
 }
 
+function poseEntities(count) {
+  const entities = new Map();
+  for (let id = 1; id <= count; id++) {
+    entities.set(id, {
+      id, occupantGeneration: 1, alive: true, type: 'ship', team: 1, scale: 1,
+      pos: { x: id * 10, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 },
+      rot: 0, bank: 0, pitch: 0, angVel: 0,
+      hull: 80, hullMax: 100, shield: 10, shieldMax: 50, radius: 2, flags: {},
+    });
+  }
+  return entities;
+}
+
 async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
   journalLimit = workerImports.MAX_UNREAD_EVENT_RECORDS, holdReplies = false,
   stepCostMs = 0, wakeDelays = [], onWake, eventRingCapacity, renderTableCapacity, publishPoses = false,
+  poseBodies = 0, allocateRenderExpansion, transferMode = false, holdExpansionKinds = null,
   eventFor = id => ({ t: 'fixture:one-shot', p: { id } }) } = {}) {
+  let poseHost = null;
   let now = 1000;
   let nextTimer = 0;
   let tick = 0;
@@ -135,6 +152,15 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
   const state = createGameState(4242);
   const bus = createBus();
   const parts = buildSimInitParts({ eventRingCapacity, renderTableCapacity });
+  // Non-cross-origin-isolated deployment: no shared descriptor crosses, so the
+  // worker builds its own transfer table and poses ride transfers.
+  if (transferMode) parts.renderTableDescriptor = null;
+  const heldExpansion = [];
+  let expansionPostFailures = 0;
+  let expansionFailureKind = null;
+  let laneReceiptFailures = 0;
+  let continueHeld = false;
+  let restorePicture = null;
   bus.on('fixture:one-shot', event => seenEvents.push(event.id));
   bus.on('physics:impact', event => seenImpacts.push(event.id));
   const context = vm.createContext({
@@ -150,6 +176,11 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
     },
     clearTimeout(key) { timers.delete(key); },
     self: { postMessage(reply, transfer = []) {
+      if (reply?.kind?.startsWith('renderTableExpansion') && expansionPostFailures > 0
+        && (!expansionFailureKind || reply.kind === expansionFailureKind)) {
+        expansionPostFailures--;
+        throw new Error('fixture expansion port detached');
+      }
       // A real worker boundary transfers listed buffers: the sender's view is detached and the
       // receiver gets a structured clone owning the bytes. Spills must take that transferable path.
       const spillBytes = reply?.spill?.bytes ?? null;
@@ -171,7 +202,8 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
         });
       }
       posts.push(structuredClone(delivered));
-      if (holdReplies && (reply.kind === 'leanDurable' || reply.kind === 'error')) replies.push(delivered);
+      if (holdExpansionKinds?.includes(reply.kind)) heldExpansion.push(delivered);
+      else if (holdReplies && (reply.kind === 'leanDurable' || reply.kind === 'error')) replies.push(delivered);
       else receive?.(delivered);
     } },
     nowNs: () => BigInt(Math.floor(now * 1e6)),
@@ -181,11 +213,15 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
     FixedStepClock, nextFixedStepDeadline, SIM_DT, CLOCK_WORK_BUDGET_MS, MAX_DEBT_TICKS, MAX_DEBT_SECONDS,
     clockNowMs: () => now,
     loadModelTruthCensus: async () => {},
-    createSimHost: ({ onStep }) => {
-      const host = { state: { tick: 0 } };
+    createSimHost: ({ onStep, onRestorePicture }) => {
+      restorePicture = onRestorePicture;
+      const host = { state: { tick: 0, simTime: 0, playerId: 1, entities: poseEntities(poseBodies), entityList: [] },
+        registry: { get: () => undefined } };
+      host.state.entityList = [...host.state.entities.values()];
+      poseHost = host;
       if (publishPoses) {
         host.pendingEvents = [];
-        host.journal = { getActiveGeneration: () => 0 };
+        host.journal = { getActiveGeneration: () => 1 };
       }
       async function hostTick(message) {
         if (message.steps > 0) batches.push({ steps: message.steps, at: now });
@@ -220,8 +256,14 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
         applyPresentationTimeEffects() {}, effectiveTimeScale: () => ownerScale,
         flightStepDiagnostics: () => null, releaseFlightControls() {},
         peekFlightActionReceipts: () => null, acknowledgeFlightActions() {},
-        continueAdmissionHeld: () => false, inspectContinueAdmission: () => null,
-        resolveContinueAdmission: () => ({ status: 'rejected' }),
+        continueAdmissionHeld: () => continueHeld, inspectContinueAdmission: () => null,
+        resolveContinueAdmission: (receipt, requested) => {
+          if (continueHeld && receipt?.admission === requested && Number.isSafeInteger(receipt.tablePublish)) {
+            continueHeld = false;
+            return { status: 'accepted' };
+          }
+          return { status: 'rejected' };
+        },
         async openSimulationTurn(directive) { return { directive, reply: null }; },
         async advanceSimulationTurn(turn) {
           turn.reply = await hostTick(turn.directive);
@@ -251,7 +293,7 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
     // Use the real main command boundary so refreshLocalClockScale sees the changed authority.
     laneDomEvent({ type: 'keydown', code: 'KeyS', pressed: true });
   };
-  const lane = createSimLaneRuntime({ state, registry: {}, bus,
+  const lane = createSimLaneRuntime({ state, registry: {}, bus, allocateRenderExpansion,
     flags: { lane: 'worker', warnings: [], sab: false }, clockMode: 'worker-local',
     // Both clock origins are controlled here: the worker adapter runs on the vm
     // performance clock (timeOrigin 0, now driven by this harness) and the main
@@ -262,6 +304,10 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
     channelFactory: () => ({
       simInitParts: parts,
       post(message) {
+        if (message.kind === 'renderTableExpansionReady' && laneReceiptFailures > 0) {
+          laneReceiptFailures--;
+          throw new Error('fixture lane expansion port detached');
+        }
         if (message.kind === 'clockAck') {
           if (holdAcks) { heldAcks.push(message); return; }
           deliveredAcks++;
@@ -314,6 +360,37 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
     },
     deliverReplies() {
       for (const msg of replies.splice(0)) receive(msg);
+    },
+    // Inject a message straight into the lane (stale-receipt probes).
+    injectToLane(msg) { receive(msg); },
+    setPoseBodies(count) {
+      const entities = poseEntities(count);
+      poseHost.state.entities = entities;
+      poseHost.state.entityList = [...entities.values()];
+    },
+    setCombatBeams(beams) {
+      poseHost.state.combat = beams ? { beams } : null;
+    },
+    setExpansionPostFailures(count, kind = null) { expansionPostFailures = count; expansionFailureKind = kind; },
+    failLaneExpansionReceipts(count) { laneReceiptFailures = count; },
+    releaseExpansionMessages(kind) {
+      const due = heldExpansion.filter(m => !kind || m.kind === kind);
+      for (const m of due) heldExpansion.splice(heldExpansion.indexOf(m), 1);
+      for (const m of due) receive?.(m);
+      return due.length;
+    },
+    // Drive the worker's real restore-picture seam (the callback the sim host
+    // invokes at save:restoreCommitted) with a staged Continue identity.
+    stageContinuePicture(admission) {
+      const st = poseHost.state;
+      const player = st.entities.get(st.playerId);
+      continueHeld = true;
+      const identity = {
+        admission, tick: st.tick, playerId: st.playerId,
+        playerGeneration: player.occupantGeneration,
+        sectorId: st.world?.currentSectorId, enterSerial: st.world?.enterSerial,
+      };
+      return restorePicture(st, identity, poseHost.journal);
     },
     async releaseAcks() {
       holdAcks = false;
@@ -482,6 +559,426 @@ test('LIFE-27: a delayed spill prefix is not overtaken by newer publishes, then 
     'the same worker publications become selectable after their prefix, with no extra step');
   assert.ok(diag.lean.transport.closedThroughSeq !== null, 'the closed prefix advanced after delivery');
   assert.equal(diag.error, null);
+});
+
+test('LIFE-28 coordinator: allocation failure reports a tagged failure and stale receipts can never activate a candidate', () => {
+  const tag = { incarnation: 7, attemptId: 42 };
+  const failing = createRenderTableExpansionCoordinator({
+    tag: () => tag,
+    allocate: () => { throw new Error('candidate allocation refused'); },
+  });
+  const failed = failing.request({
+    kind: 'renderTableExpansionRequest', generation: 1, ...tag,
+    needed: { rows: 8192, beams: 128, tether: 4, projectiles: 8192 },
+  });
+  assert.equal(failed.kind, 'renderTableExpansionFailed');
+  assert.equal(failed.generation, 1);
+  assert.equal(failed.incarnation, 7);
+  assert.equal(failed.attemptId, 42);
+  assert.match(failed.error, /allocation refused/);
+  assert.equal(failing.pending(), null, 'a failed expansion leaves no candidate behind');
+  assert.equal(failing.stats().failures, 1);
+
+  const coordinator = createRenderTableExpansionCoordinator({
+    tag: () => tag,
+    allocate: need => ({ buffer: new ArrayBuffer(8), capacity: need.rows }),
+  });
+  assert.equal(coordinator.request({
+    generation: 3, incarnation: 999, attemptId: 42, needed: { rows: 10, beams: 1, tether: 1, projectiles: 1 },
+  }), null, 'wrong incarnation is rejected');
+  assert.equal(coordinator.request({
+    generation: 3, incarnation: 7, attemptId: 41, needed: { rows: 10, beams: 1, tether: 1, projectiles: 1 },
+  }), null, 'wrong attempt is rejected');
+  const ready = coordinator.request({
+    generation: 3, ...tag, needed: { rows: 10, beams: 65, tether: 3, projectiles: 5000 },
+  });
+  assert.equal(ready.kind, 'renderTableExpansionReady');
+  assert.equal(ready.descriptor.capacity, 10, 'candidate sized before activation');
+  assert.equal(coordinator.request({ generation: 3, ...tag, needed: { rows: 10, beams: 1, tether: 1, projectiles: 1 } }),
+    null, 'a same-generation replay cannot displace the single pending candidate');
+  // A strictly newer generation proves the worker already resolved gen 3 on its
+  // side (its terminal receipt was lost): gen 4 supersedes the orphaned pending.
+  const ready4 = coordinator.request({ generation: 4, ...tag, needed: { rows: 11, beams: 1, tether: 1, projectiles: 1 } });
+  assert.equal(ready4.kind, 'renderTableExpansionReady');
+  assert.equal(ready4.generation, 4);
+  assert.equal(coordinator.stats().superseded, 1);
+  assert.equal(coordinator.acceptCandidate({ generation: 4, incarnation: 8, attemptId: 42 }), false,
+    'stale incarnation ack cannot mark the candidate ready');
+  assert.equal(coordinator.acceptCandidate({ generation: 3, ...tag }), false, 'superseded generation ack refused');
+  assert.equal(coordinator.pending().acked, false);
+  assert.equal(coordinator.activate({ generation: 4, incarnation: 7, attemptId: 99 }), false,
+    'stale attempt cannot activate');
+  assert.ok(coordinator.pending(), 'pending candidate intact after stale receipts');
+  assert.equal(coordinator.acceptCandidate({ generation: 4, ...tag }), true);
+  assert.equal(coordinator.activate({ generation: 3, ...tag }), false, 'wrong generation cannot activate');
+  assert.equal(coordinator.activate({ generation: 4, ...tag }), true);
+  assert.equal(coordinator.pending(), null);
+  assert.equal(coordinator.activate({ generation: 4, ...tag }), false, 'replayed activation refused');
+  assert.ok(coordinator.stats().staleReceipts >= 4);
+});
+
+const expansionOf = d => d.lean.renderTableExpansion;
+
+async function pumpUntil(f, predicate, tries = 40) {
+  let diag = f.lane.getDiagnostics();
+  let elapsed = 0;
+  for (let i = 0; i < tries && !predicate(diag); i++) {
+    elapsed += 60;
+    await f.until(elapsed);
+    f.lane.runner.prepareWithoutAdvance();
+    await f.settle();
+    diag = f.lane.getDiagnostics();
+  }
+  return diag;
+}
+
+test('LIFE-28: essential overflow holds the last good frame through the real worker/lane, then a tagged expansion activates a complete replacement', async t => {
+  const f = await fixture(t, {
+    bodies: 0, publishPoses: true, renderTableCapacity: 4, poseBodies: 3,
+  });
+  const before = await pumpUntil(f, d => d.poseTable.rows === 3);
+  assert.equal(before.poseTable.rows, 3, `the fitting roster publishes: ${JSON.stringify({
+    poseTable: before.poseTable, expansion: expansionOf(before),
+    leanTable: before.lean?.transport?.table, steps: f.clock.stepCount,
+    posts: f.posts.filter(m => m.kind === 'renderTableExpansionRequest').length,
+  })}`);
+  assert.ok(before.poseTable.tick > 0);
+  const goodTick = before.poseTable.tick;
+
+  f.setPoseBodies(6);
+  const diag = await pumpUntil(f, d => expansionOf(d).activations === 1, 60);
+  assert.equal(diag.error, null);
+  assert.equal(expansionOf(diag).activations, 1, 'exactly one tagged activation');
+  assert.equal(diag.poseTable.rows, 6, 'the replacement pair carries the full roster');
+  assert.ok(diag.poseTable.tick > goodTick, 'publication resumed on the candidate');
+});
+
+test('LIFE-28: failed expansion (allocation refused) keeps the former frame usable and reports the failure; stale receipts are rejected', async t => {
+  const f = await fixture(t, {
+    bodies: 0, publishPoses: true, renderTableCapacity: 4, poseBodies: 3,
+    allocateRenderExpansion: () => { throw new Error('injected allocation failure'); },
+  });
+  const before = await pumpUntil(f, d => d.poseTable.rows === 3);
+  assert.equal(before.poseTable.rows, 3);
+  const goodTick = before.poseTable.tick;
+  const goodRow = before.poseTable.rows;
+
+  f.setPoseBodies(6);
+  await pumpUntil(f, d => expansionOf(d).failures >= 1, 40);
+  f.lane.runner.prepareWithoutAdvance();
+  await f.settle();
+  const diag = f.lane.getDiagnostics();
+  assert.equal(diag.error, null, 'the lane stays usable on the held frame');
+  assert.equal(diag.poseTable.tick, goodTick, 'former frame intact: no partial publish advanced it');
+  assert.equal(diag.poseTable.rows, goodRow);
+  assert.ok(expansionOf(diag).failures >= 1, 'failure is reported, not masked');
+  assert.equal(expansionOf(diag).activations, 0);
+
+  // Stale receipts from a wrong incarnation cannot activate anything.
+  f.injectToLane({ kind: 'renderTableExpansionCandidate', generation: 1, incarnation: 999999, attemptId: 1 });
+  f.send({ kind: 'renderTableExpansionReady', generation: 1, incarnation: 999999, attemptId: 1,
+    needed: { rows: 64, beams: 64, tether: 2, projectiles: 4096 } });
+  await f.settle();
+  f.lane.runner.prepareWithoutAdvance();
+  await f.settle();
+  const after = f.lane.getDiagnostics();
+  assert.equal(after.poseTable.tick, goodTick, 'stale receipts changed nothing');
+  assert.ok(expansionOf(after).staleReceipts >= 1, 'the lane counted the stale receipt');
+  assert.equal(expansionOf(after).activations, 0);
+});
+
+const beamWeaponId = SHIPPED_WEAPONS.find(def => def.id !== 'wpn_incinerator_m').id;
+const mkBeams = (n, corrupt = false) => Array.from({ length: n }, (_, i) => ({
+  weaponId: beamWeaponId, sourceLife: 1, beamBurst: 1, ownerId: i + 1, beamKey: `${i + 1}:0`,
+  from: corrupt ? null : { x: 0, z: 0 }, to: { x: 1, z: 1 },
+}));
+const expansionRequests = f => f.posts.filter(m => m.kind === 'renderTableExpansionRequest').length;
+
+test('LIFE-28 B1: beams >> cap+1 through the REAL filler activate once in the live lane (no abandon loop)', async t => {
+  const f = await fixture(t, {
+    bodies: 0, publishPoses: true, renderTableCapacity: 4, poseBodies: 3,
+  });
+  f.state.mode = 'flight';
+  const before = await pumpUntil(f, d => d.poseTable.rows === 3);
+  assert.equal(before.poseTable.rows, 3);
+  const goodTick = before.poseTable.tick;
+  f.setCombatBeams(mkBeams(200));
+  const diag = await pumpUntil(f, d => expansionOf(d).activations === 1, 80);
+  assert.equal(diag.error, null);
+  assert.equal(expansionOf(diag).activations, 1, 'exactly one tagged activation for 200 beams');
+  assert.equal(expansionRequests(f), 1, 'one expansion request: the candidate was sized to the true count');
+  assert.equal(diag.poseTable.rows, 3);
+  assert.ok(diag.poseTable.tick > goodTick, 'publication resumed on the candidate');
+  await pumpUntil(f, () => f.state.render?.combatBeams?.beams?.length === 200, 40);
+  assert.equal(f.state.render?.combatBeams?.beams?.length, 200, 'the fed beam group carries all 200 beams');
+});
+
+test('LIFE-28 B3: transfer-mode overflow activates on candidate transfers only (no poisoned reader)', async t => {
+  const f = await fixture(t, {
+    bodies: 0, publishPoses: true, poseBodies: 3, transferMode: true,
+  });
+  f.state.mode = 'flight';
+  const before = await pumpUntil(f, d => d.poseTable.rows === 3 && d.poseTable.tick > 0);
+  assert.equal(before.poseTable.rows, 3, `transfer roster publishes before overflow: ${JSON.stringify(before.poseTable)}`);
+  const goodTick = before.poseTable.tick;
+  f.setCombatBeams(mkBeams(200));
+  const diag = await pumpUntil(f, d => expansionOf(d).activations === 1, 80);
+  assert.equal(diag.error, null);
+  assert.equal(expansionOf(diag).activations, 1, 'candidate activated in transfer mode');
+  assert.equal(expansionRequests(f), 1);
+  const advanced = await pumpUntil(f, d => d.poseTable.tick > goodTick, 20);
+  assert.ok(advanced.poseTable.tick > goodTick,
+    `lane kept reading live candidate transfers (tick ${advanced.poseTable.tick} > held ${goodTick})`);
+  assert.equal(advanced.poseTable.rows, 3);
+});
+
+test('LIFE-28 I2: a throwing beam filler holds the former frame with one bounded expansion attempt', async t => {
+  const f = await fixture(t, {
+    bodies: 0, publishPoses: true, renderTableCapacity: 4, poseBodies: 3,
+  });
+  f.state.mode = 'flight';
+  const before = await pumpUntil(f, d => d.poseTable.rows === 3);
+  const goodTick = before.poseTable.tick;
+  f.setCombatBeams(mkBeams(10, true));
+  await pumpUntil(f, d => expansionOf(d).failures >= 1, 40);
+  await f.until(f.now() - 1000 + 600);
+  f.lane.runner.prepareWithoutAdvance();
+  await f.settle();
+  const diag = f.lane.getDiagnostics();
+  assert.equal(diag.error, null, 'the lane stays usable on the held frame');
+  assert.equal(diag.poseTable.tick, goodTick, 'former frame held while the filler throws');
+  assert.ok(expansionOf(diag).failures >= 1, 'the failure is reported');
+  assert.equal(expansionOf(diag).activations, 0);
+  assert.equal(expansionRequests(f), 1, 'bounded: one request, no allocate/abandon loop at the same sizes');
+});
+
+test('LIFE-28 I3: candidate reader-construction failure frees the lane pending generation', async t => {
+  let allocCalls = 0;
+  const f = await fixture(t, {
+    bodies: 0, publishPoses: true, renderTableCapacity: 4, poseBodies: 3,
+    allocateRenderExpansion: need => {
+      allocCalls++;
+      return allocCalls === 1 ? { buffer: new ArrayBuffer(8) }
+        : createRenderTable({
+          capacity: need.rows, beamCapacity: need.beams,
+          tetherCapacity: need.tether, projectileCapacity: need.projectiles,
+        });
+    },
+  });
+  f.state.mode = 'flight';
+  const before = await pumpUntil(f, d => d.poseTable.rows === 3);
+  assert.equal(before.poseTable.rows, 3);
+  f.setPoseBodies(6);
+  await pumpUntil(f, d => expansionOf(d).failures >= 1, 40);
+  const failedDiag = f.lane.getDiagnostics();
+  assert.equal(expansionOf(failedDiag).pendingGeneration, -1,
+    'reader-construction failure clears coordinator pending instead of wedging every later request');
+  assert.equal(failedDiag.poseTable.rows, 3, 'former frame intact through the failure');
+  f.setPoseBodies(7);
+  const diag = await pumpUntil(f, d => expansionOf(d).activations === 1, 60);
+  assert.equal(expansionOf(diag).activations, 1, 'a later, larger expansion still activates');
+  assert.equal(diag.poseTable.rows, 7);
+});
+
+test('LIFE-28 B2: Continue pressed during a candidate expansion completes with the correct picture', async t => {
+  const f = await fixture(t, {
+    bodies: 0, publishPoses: true, renderTableCapacity: 4, poseBodies: 3,
+    holdExpansionKinds: ['renderTableExpansionCandidate'],
+  });
+  f.state.mode = 'flight';
+  f.state.timeScale = 1;
+  const before = await pumpUntil(f, d => d.poseTable.rows === 3);
+  const goodTick = before.poseTable.tick;
+  f.state.render ??= {};
+  f.state.render.admissionRunGeneration = 7;
+  f.state.render.continueAdmission = {
+    admission: 7, receipt: null, picture: null, submittedFrame: 1, uncoveredFrame: 1,
+  };
+  f.lane.runner.setClockActive(true);
+  await f.settle();
+  await f.until(f.now() - 1000 + 120);
+  f.lane.runner.prepareWithoutAdvance();
+  await f.settle();
+  // Expansion starts; the candidate ack is held so the candidate exists
+  // worker-side (publishing into its private descriptor) but cannot activate.
+  f.setPoseBodies(6);
+  await pumpUntil(f, () => f.posts.some(m => m.kind === 'renderTableExpansionCandidate'), 60);
+  assert.ok(f.posts.some(m => m.kind === 'renderTableExpansionCandidate'),
+    'candidate ack was posted (and held): a candidate is mid-expansion');
+  // Continue is pressed now: the sealed restore publishes while admission holds
+  // autonomous stepping. It must land in the ACTIVE descriptor.
+  const receipt = f.stageContinuePicture(7);
+  assert.ok(Number.isSafeInteger(receipt.tablePublish), 'restore receipt names a publish');
+  await f.settle();
+  // Even with the ack released, activation stays suppressed while the admission
+  // receipt is unmatched; the match against the active reader then completes.
+  f.releaseExpansionMessages('renderTableExpansionCandidate');
+  await f.settle();
+  for (let i = 0; i < 5 && !f.state.render.continueAdmission.picture; i++) {
+    f.lane.runner.prepareWithoutAdvance();
+    await f.settle();
+  }
+  const matched = f.lane.getDiagnostics();
+  assert.equal(expansionOf(matched).activations, 0, 'no activation while the admission receipt was unmatched');
+  const picture = f.state.render.continueAdmission.picture;
+  assert.ok(picture, 'the Continue picture matched (no admission deadlock)');
+  assert.equal(picture.tablePublish, receipt.tablePublish, 'picture is the active-writer restore publish');
+  assert.equal(picture.tableEpoch, receipt.tableEpoch);
+  assert.equal(picture.tick, receipt.tick);
+  assert.equal(picture.playerGeneration, receipt.playerGeneration);
+  // Admission opens through the lane ready path; stepping resumes and the
+  // candidate (still building) activates normally afterwards.
+  f.lane.runner.prepareWithoutAdvance();
+  await f.settle();
+  const diag = await pumpUntil(f, d => expansionOf(d).activations === 1, 80);
+  assert.equal(diag.error, null);
+  assert.equal(expansionOf(diag).activations, 1, 'expansion completes after admission opens');
+  assert.equal(diag.poseTable.rows, 6, 'the replacement pair carries the full roster');
+  assert.ok(diag.poseTable.tick > goodTick);
+});
+
+test('LIFE-28 I1: abandon-after-pair-ready reverts the lane to the active reader', async t => {
+  const f = await fixture(t, {
+    bodies: 0, publishPoses: true, renderTableCapacity: 4, poseBodies: 3,
+    holdExpansionKinds: ['renderTableExpansionCandidate', 'renderTableExpansionFailed'],
+  });
+  f.state.mode = 'flight';
+  const before = await pumpUntil(f, d => d.poseTable.rows === 3);
+  assert.equal(before.poseTable.rows, 3);
+  const startSteps = f.clock.stepCount;
+  f.setPoseBodies(6);
+  // Pump worker ticks only (no lane prepare): the candidate (cap 6) publishes a
+  // complete adjacent pair into its private descriptor.
+  for (let elapsed = 17; elapsed <= 17 * 30; elapsed += 17) {
+    await f.until(elapsed);
+    if (f.posts.some(m => m.kind === 'renderTableExpansionCandidate')
+      && f.clock.stepCount >= startSteps + 5) break;
+  }
+  assert.ok(f.posts.some(m => m.kind === 'renderTableExpansionCandidate'), 'candidate ack posted (held)');
+  // Occupancy spikes past even the candidate: it abandons on its next tick and
+  // posts Failed (held, so the lane has not seen the abandonment yet).
+  f.setPoseBodies(7);
+  for (let elapsed = 17; elapsed <= 17 * 30; elapsed += 17) {
+    await f.until(f.now() - 1000 + 17);
+    if (f.posts.some(m => m.kind === 'renderTableExpansionFailed')) break;
+  }
+  assert.ok(f.posts.some(m => m.kind === 'renderTableExpansionFailed'), 'abandon posted Failed (held)');
+  f.setPoseBodies(3);
+  // Release only the ack: the lane sees a pair-ready candidate and activates,
+  // exactly the race window. The worker counts that activation stale.
+  f.releaseExpansionMessages('renderTableExpansionCandidate');
+  await f.settle();
+  f.lane.runner.prepareWithoutAdvance();
+  await f.settle();
+  const activated = f.lane.getDiagnostics();
+  assert.equal(expansionOf(activated).activations, 1, 'lane activated on the pair before seeing Failed');
+  const deadTick = activated.poseTable.tick;
+  assert.equal(activated.poseTable.rows, 6, 'lane is (wrongly, briefly) on the candidate pair');
+  // The held Failed now arrives: the lane must revert to the active reader the
+  // worker kept, not stay diverged on the dead candidate.
+  f.releaseExpansionMessages('renderTableExpansionFailed');
+  await f.settle();
+  f.lane.runner.prepareWithoutAdvance();
+  await f.settle();
+  const reverted = f.lane.getDiagnostics();
+  assert.ok(expansionOf(reverted).reverts >= 1, 'lane reverted to the active reader');
+  const diag = await pumpUntil(f, d => d.poseTable.tick > deadTick && d.poseTable.rows === 3, 60);
+  assert.ok(diag.poseTable.tick > deadTick, 'the active writer publishes again through the reverted reader');
+  assert.equal(diag.poseTable.rows, 3);
+  assert.equal(diag.error, null);
+});
+
+test('LIFE-28 I4: a thrown worker expansion post retries boundedly and still activates', async t => {
+  const f = await fixture(t, {
+    bodies: 0, publishPoses: true, renderTableCapacity: 4, poseBodies: 3,
+  });
+  f.state.mode = 'flight';
+  const before = await pumpUntil(f, d => d.poseTable.rows === 3);
+  assert.equal(before.poseTable.rows, 3);
+  f.setExpansionPostFailures(1);
+  f.setPoseBodies(6);
+  const diag = await pumpUntil(f, d => expansionOf(d).activations === 1, 60);
+  assert.equal(expansionOf(diag).activations, 1, 'the retried request activated the candidate');
+  assert.equal(expansionRequests(f), 1, 'the request was delivered exactly once by the retry');
+  assert.equal(diag.poseTable.rows, 6);
+});
+
+test('LIFE-28 I4: permanently failing expansion posts drop boundedly, then a healed port re-asks', async t => {
+  const f = await fixture(t, {
+    bodies: 0, publishPoses: true, renderTableCapacity: 4, poseBodies: 3,
+  });
+  f.state.mode = 'flight';
+  const before = await pumpUntil(f, d => d.poseTable.rows === 3);
+  const goodTick = before.poseTable.tick;
+  assert.equal(before.poseTable.rows, 3);
+  f.setExpansionPostFailures(1000);
+  f.setPoseBodies(6);
+  await f.until(f.now() - 1000 + 3000);
+  f.lane.runner.prepareWithoutAdvance();
+  await f.settle();
+  const heldDiag = f.lane.getDiagnostics();
+  assert.equal(heldDiag.poseTable.tick, goodTick, 'former frame held while posts fail');
+  assert.equal(expansionRequests(f), 0, 'no request ever landed while the port threw');
+  const workerExpansion = f.posts.filter(m => m.clockDiagnostics?.lean?.renderExpansion).at(-1)?.clockDiagnostics?.lean?.renderExpansion;
+  assert.ok(workerExpansion?.postDrops >= 1,
+    `bounded drops are reported (worker expansion: ${JSON.stringify(workerExpansion)})`);
+  f.setExpansionPostFailures(0);
+  const diag = await pumpUntil(f, d => expansionOf(d).activations === 1, 80);
+  assert.equal(expansionOf(diag).activations, 1, 'after the port heals the worker re-asks and activates');
+  assert.equal(diag.poseTable.rows, 6);
+});
+
+test('LIFE-28 I4: a dropped candidate ack re-posts after the port heals and transfers route', async t => {
+  const f = await fixture(t, {
+    bodies: 0, publishPoses: true, poseBodies: 3, transferMode: true,
+  });
+  f.state.mode = 'flight';
+  const before = await pumpUntil(f, d => d.poseTable.rows === 3 && d.poseTable.tick > 0);
+  assert.equal(before.poseTable.rows, 3);
+  const goodTick = before.poseTable.tick;
+  // Throw only on the candidate ack, across its whole bounded retry window.
+  // The Request still lands, so a healthy candidate is created and publishes;
+  // only its ack is lost (the sub-path the earlier I4 tests throw past).
+  f.setExpansionPostFailures(100, 'renderTableExpansionCandidate');
+  f.setCombatBeams(mkBeams(200));
+  await f.until(f.now() - 1000 + 3000);
+  f.lane.runner.prepareWithoutAdvance();
+  await f.settle();
+  const heldDiag = f.lane.getDiagnostics();
+  assert.equal(expansionOf(heldDiag).activations, 0, 'no activation while the candidate ack is dropped');
+  assert.equal(expansionRequests(f), 1, 'the healthy candidate came from the one landed request');
+  const workerExpansion = f.posts.filter(m => m.clockDiagnostics?.lean?.renderExpansion).at(-1)?.clockDiagnostics?.lean?.renderExpansion;
+  assert.ok(workerExpansion?.postDrops >= 1,
+    `the ack exhausted its bounded retries (worker expansion: ${JSON.stringify(workerExpansion)})`);
+  assert.ok((workerExpansion?.candidateGeneration ?? -1) >= 0,
+    'the candidate is still current: a dropped ack, not a dead candidate');
+  // Heal: the next candidate publish must re-post the ack (acked was reset on
+  // drop), opening both lane ack gates for the SAME candidate: activation
+  // requires the coordinator ack and transfer routing requires the lane ack.
+  f.setExpansionPostFailures(0);
+  const diag = await pumpUntil(f, d => expansionOf(d).activations === 1, 80);
+  assert.equal(diag.error, null);
+  assert.equal(expansionOf(diag).activations, 1, 'the healed ack activated the same candidate');
+  assert.equal(expansionRequests(f), 1, 'no re-ask: the healthy candidate was never orphaned');
+  assert.equal(diag.poseTable.rows, 3);
+  const advanced = await pumpUntil(f, d => d.poseTable.tick > goodTick, 20);
+  assert.ok(advanced.poseTable.tick > goodTick,
+    `lane kept reading live candidate transfers after the ack healed (tick ${advanced.poseTable.tick} > held ${goodTick})`);
+});
+
+test('LIFE-28 I4: a thrown lane expansion receipt retries from the frame pump and activates', async t => {
+  const f = await fixture(t, {
+    bodies: 0, publishPoses: true, renderTableCapacity: 4, poseBodies: 3,
+  });
+  f.state.mode = 'flight';
+  const before = await pumpUntil(f, d => d.poseTable.rows === 3);
+  assert.equal(before.poseTable.rows, 3);
+  f.failLaneExpansionReceipts(1);
+  f.setPoseBodies(6);
+  const diag = await pumpUntil(f, d => expansionOf(d).activations === 1, 80);
+  assert.equal(expansionOf(diag).activations, 1, 'the retried Ready receipt reached the worker');
+  assert.ok(expansionOf(diag).receiptPostFailures >= 1, 'the lane counted the thrown receipt post');
+  assert.equal(diag.poseTable.rows, 6);
 });
 
 test('continuous production heartbeats keep worker congestion as honest catch-up debt', async t => {

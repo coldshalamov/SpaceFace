@@ -52,7 +52,8 @@ import { clearWorldHoldPlate, prepareWorldHoldPicture, worldHoldPlateVisible,
 import { flattenEventPayload, observeBridgeTraffic, resolveEventEntityRef } from '../sim/runtime/simEventBridge.js';
 import { MAIN_TO_SIM_BUS_EVENTS, KNOWN_UNFORWARDED_BUS_EVENTS } from './mainToSimEventSurface.js';
 import {
-  buildSimInitParts, buildSimInitPayload, SimWorkerHost, simInitTransferList,
+  buildSimInitParts, buildSimInitPayload, createRenderTableExpansionCoordinator,
+  SimWorkerHost, simInitTransferList,
 } from '../runtime/simWorkerChannel.js';
 import { createLaneTouchSurface } from '../systems/mobile/laneTouchSurface.js';
 import { laneFrameChanged, sampleGamepadFrame } from '../systems/gamepad.js';
@@ -63,7 +64,7 @@ import { syncSettingToLane } from '../save/profileSettings.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 import { PRESENTATION_JOURNAL_KINDS } from './presentationJournal.js';
 import {
-  applyRenderVitals, createRenderTableReader, RENDER_ROW,
+  applyRenderVitals, createRenderTable, createRenderTableReader, RENDER_ROW,
 } from './renderTable.js';
 import { SimEventRingConsumer, EVENT_READ_INTERVAL } from './simEventRing.js';
 import { LEAN_DURABLE_KIND } from './simGameplayFactChannel.js';
@@ -342,6 +343,7 @@ export function createSimLaneRuntime(options) {
 
 function buildLane({
   state, registry, bus, flags, onInputCommandSnapshot, channelFactory, helpers, census,
+  allocateRenderExpansion,
 }, channel, host) {
   const resolved = flags || resolveSimLaneFlags();
   // The worker owns the simulation. A display clock is attached on flight,
@@ -754,6 +756,9 @@ function buildLane({
       if (data?.kind === 'requiredCombatOutcomes') receiveRequiredCombatOutcomes(data);
       if (data?.kind === 'flightActionReceipts') receiveFlightActionReceipts(data);
       if (data?.kind === 'continuePictureStaged') receiveContinuePicture(data);
+      if (data?.kind === 'renderTableExpansionRequest') handleExpansionRequest(data);
+      if (data?.kind === 'renderTableExpansionCandidate') handleExpansionCandidate(data);
+      if (data?.kind === 'renderTableExpansionFailed') handleExpansionFailure(data);
     };
   }
   const poseFeed = { active: false, snapshot: null, advanced: false, frame: 0 };
@@ -822,7 +827,18 @@ function buildLane({
 
   function receivePoseTransfer(msg) {
     if (laneClosed) return;
-    const roster = transferRoster ? renderTableReader : poseReader;
+    // While an expansion candidate is rebuilding, its transfers feed the
+    // PRIVATE candidate reader; the active reader keeps the last good frame.
+    // Routing opens only on the worker's candidate ack: the worker posts that
+    // ack right after its first candidate publish (before the turn-end transfer
+    // post on the same port), so every transfer queued before its writer switch
+    // still lands in the active reader and no candidate publish (numbers restart
+    // at 1) can regress against active publishes in the candidate reader.
+    // The ack below is unchanged: the worker's single-flight pose-transfer
+    // credit (WORKER-79 semantics) releases exactly as before.
+    const roster = transferRoster
+      ? (pendingExpansionCandidate?.acked ? pendingExpansionCandidate.reader : renderTableReader)
+      : poseReader;
     roster.acceptTransfer(msg.buffer);
     poseTransferArrivals++;
     // Credit applies only to this replaceable table. The worker keeps stepping
@@ -928,11 +944,216 @@ function buildLane({
       || (slot.epoch === renderTableFloor.epoch && slot.publish > renderTableFloor.publish);
   }
 
+  // ---- render-table expansion (private candidate, tagged handshake) -------------
+  // On essential overflow the worker holds its last published frame and asks
+  // for one larger candidate. The coordinator allocates/sizes it BEFORE any
+  // activation and rejects stale receipts (wrong incarnation/attempt/
+  // generation). Activation requires the candidate to prove a complete
+  // adjacent pair (poses, vitals, shots, beams, lines from the same ticks);
+  // until then the active reader — the last good frame — is untouched, and a
+  // failed expansion leaves it byte-identical while reporting the failure.
+  const expansionCoordinator = createRenderTableExpansionCoordinator({
+    tag: () => ({ incarnation: channel.incarnation, attemptId: channel.attemptId }),
+    allocate: allocateRenderExpansion ?? ((need) => (transferRoster
+      ? null
+      : createRenderTable({
+        capacity: need.rows, beamCapacity: need.beams,
+        tetherCapacity: need.tether, projectileCapacity: need.projectiles,
+      }))),
+  });
+  let pendingExpansionCandidate = null; // { generation, reader, acked }
+  let expansionActivations = 0;
+  let expansionHolds = 0;
+  let expansionReverts = 0;
+  let expansionPreviousReader = null;
+  let expansionLastActivatedGeneration = -1;
+
+  // Expansion receipts retry boundedly from the frame pump: a throw queues the
+  // receipt (FIFO, capped attempts) instead of wedging the single-flight pending
+  // generation forever. A dropped Ready frees the lane pending entry and answers
+  // Failed so the worker can re-ask when need grows.
+  const EXPANSION_RECEIPT_MAX_ATTEMPTS = 8;
+  const EXPANSION_RECEIPT_QUEUE_MAX = 16;
+  const pendingExpansionReceipts = [];
+  let expansionReceiptFailures = 0;
+  let expansionReceiptDrops = 0;
+
+  function tryPostExpansionReceipt(msg) {
+    if (poseChannel) poseChannel.port1.postMessage(msg);
+    else channel.post(msg);
+  }
+
+  function dropExpansionReceipt(msg) {
+    if (msg.kind !== 'renderTableExpansionReady') return;
+    expansionCoordinator.fail({
+      generation: msg.generation, incarnation: channel.incarnation, attemptId: channel.attemptId,
+    });
+    if (pendingExpansionCandidate?.generation === msg.generation) pendingExpansionCandidate = null;
+    postExpansionReceipt({
+      kind: 'renderTableExpansionFailed', generation: msg.generation,
+      incarnation: channel.incarnation, attemptId: channel.attemptId,
+    });
+  }
+
+  function flushExpansionReceipts() {
+    while (pendingExpansionReceipts.length) {
+      const item = pendingExpansionReceipts[0];
+      try {
+        tryPostExpansionReceipt(item.msg);
+        pendingExpansionReceipts.shift();
+      } catch {
+        expansionReceiptFailures++;
+        item.attempts++;
+        if (item.attempts > EXPANSION_RECEIPT_MAX_ATTEMPTS) {
+          pendingExpansionReceipts.shift();
+          expansionReceiptDrops++;
+          dropExpansionReceipt(item.msg);
+        } else break;
+      }
+    }
+  }
+
+  function postExpansionReceipt(msg) {
+    try {
+      tryPostExpansionReceipt(msg);
+    } catch {
+      expansionReceiptFailures++;
+      pendingExpansionReceipts.push({ msg: { ...msg }, attempts: 1 });
+      if (pendingExpansionReceipts.length > EXPANSION_RECEIPT_QUEUE_MAX) {
+        expansionReceiptDrops++;
+        dropExpansionReceipt(pendingExpansionReceipts.shift().msg);
+      }
+    }
+  }
+
+  function handleExpansionRequest(msg) {
+    if (laneClosed) return;
+    const receipt = expansionCoordinator.request(msg);
+    if (!receipt) return;
+    if (receipt.kind === 'renderTableExpansionReady') {
+      try {
+        const reader = transferRoster
+          ? createRenderTableReader(null, {
+            transfer: true, capacity: receipt.needed.rows, beamCapacity: receipt.needed.beams,
+            tetherCapacity: receipt.needed.tether, projectileCapacity: receipt.needed.projectiles,
+          })
+          : createRenderTableReader(receipt.descriptor);
+        reader.setPrefixReady(picturePrefixReady);
+        pendingExpansionCandidate = { generation: receipt.generation, reader, acked: false };
+      } catch {
+        pendingExpansionCandidate = null;
+        // Free the coordinator pending generation too: leaving it set would refuse
+        // every later request as a duplicate for the life of the lane.
+        expansionCoordinator.fail({
+          generation: receipt.generation, incarnation: channel.incarnation, attemptId: channel.attemptId,
+        });
+        postExpansionReceipt({
+          kind: 'renderTableExpansionFailed', generation: receipt.generation,
+          incarnation: channel.incarnation, attemptId: channel.attemptId,
+        });
+        return;
+      }
+    }
+    postExpansionReceipt(receipt);
+  }
+
+  function handleExpansionCandidate(msg) {
+    if (laneClosed) return;
+    // Always through the coordinator: a candidate ack with no pending
+    // generation (or a wrong tag) is a stale receipt and is counted there.
+    // A valid ack also confirms the worker's writer switch (it posts the ack
+    // only after accepting the candidate and publishing from it), which is
+    // what opens candidate transfer routing in receivePoseTransfer.
+    if (expansionCoordinator.acceptCandidate(msg)
+      && pendingExpansionCandidate?.generation === msg.generation) {
+      pendingExpansionCandidate.acked = true;
+    }
+  }
+
+  function handleExpansionFailure(msg) {
+    if (laneClosed) return;
+    if (expansionCoordinator.fail(msg)) { pendingExpansionCandidate = null; return; }
+    // Abandon-after-pair-ready race: this generation already activated lane-side
+    // (its pair landed before the worker's Failed task ran), and the worker
+    // re-posted the failure when its stale-activation arrived. Revert to the
+    // previous reader — the writer the worker actually kept — instead of
+    // reading the dead candidate descriptor forever.
+    if (msg.generation === expansionLastActivatedGeneration && !pendingExpansionCandidate
+      && expansionPreviousReader && renderTableReader !== expansionPreviousReader
+      && msg.incarnation === channel.incarnation && msg.attemptId === channel.attemptId) {
+      renderTableReader = expansionPreviousReader;
+      expansionPreviousReader = null;
+      expansionLastActivatedGeneration = -1;
+      expansionReverts++;
+      combatFrameView?.clear();
+      poseFacadePending = true;
+      renderTableFloor = { epoch: 0, publish: -1 };
+      acceptedPair.epoch = 0;
+      acceptedPair.publish = -1;
+      poseFeed.tableReader = rosterFromTable ? renderTableReader : null;
+      lean?.setTableReader(renderTableReader);
+    }
+  }
+
+  function probeExpansionPair(reader, now) {
+    const { snapshot, previous } = reader.read(now);
+    if (!snapshot?.valid || !previous?.valid) return false;
+    if (snapshot.overflow || previous.overflow || snapshot.groupOverflow || previous.groupOverflow) return false;
+    if (snapshot.epoch !== previous.epoch
+      || snapshot.lifecycleGeneration !== previous.lifecycleGeneration) return false;
+    if (snapshot.tick !== previous.tick + 1) return false;
+    if (!(snapshot.rowCount > 0)) return false;
+    const a = previous.combat;
+    const b = snapshot.combat;
+    if (!!a !== !!b) return false;
+    if (a && (a.epoch !== b.epoch || a.coverageTick !== b.coverageTick + 1)) return false;
+    return true;
+  }
+
+  function activateExpansionCandidate(now) {
+    const candidate = pendingExpansionCandidate;
+    if (!candidate || !expansionCoordinator.stats().acked) return false;
+    // A pending Continue admission owns the active reader until its sealed
+    // picture matches: swapping readers first would strand the restore in the
+    // retired descriptor while admission holds autonomous stepping, so the
+    // candidate could never rebuild the pair that would rescue it.
+    const restore = currentContinue();
+    if (restore && !restore.started && !restore.picture) return false;
+    if (!probeExpansionPair(candidate.reader, now)) return false;
+    if (!expansionCoordinator.activate({
+      generation: candidate.generation, incarnation: channel.incarnation, attemptId: channel.attemptId,
+    })) return false;
+    expansionPreviousReader = renderTableReader;
+    expansionLastActivatedGeneration = candidate.generation;
+    renderTableReader = candidate.reader;
+    // A fresh candidate descriptor restarts its epoch/publish numbering, which
+    // the beam/projectile views key on monotonically: clear them so the first
+    // candidate slot is adopted instead of rejected as a stale publish.
+    combatFrameView?.clear();
+    poseFacadePending = true;
+    pendingExpansionCandidate = null;
+    expansionActivations++;
+    renderTableFloor = { epoch: 0, publish: -1 };
+    acceptedPair.epoch = 0;
+    acceptedPair.publish = -1;
+    poseFeed.tableReader = rosterFromTable ? renderTableReader : null;
+    lean?.setTableReader(renderTableReader);
+    postExpansionReceipt({
+      kind: 'renderTableExpansionActivated', generation: candidate.generation,
+      incarnation: channel.incarnation, attemptId: channel.attemptId,
+    });
+    return true;
+  }
+
   function feedRenderTable(held, slot) {
     if (!renderTableFed || !renderTableReader || !combatFrameView) return;
     slot ??= renderTableReader.latest(renderTableOut).slot;
     // Only the sealed Continue picture can pass a changed admission floor.
     if (!slot?.valid || (!held && !aboveTableFloor(slot))) return;
+    // Essential overflow is never fed as a partial frame: poses/vitals/shots/
+    // beams/lines move together from the accepted pair or not at all. The
+    // sealed Continue picture (held) is the one deliberate exception.
+    if (!held && (slot.overflow || slot.groupOverflow)) { expansionHolds++; return; }
     const worldEpoch = held?.epoch ?? combatActorView.epoch;
     combatFrameView.projectiles.applyTable(slot, worldEpoch);
     combatFrameView.beams.applyTable(slot);
@@ -1203,6 +1424,11 @@ function buildLane({
       return;
     }
     const now = nowMs();
+    flushExpansionReceipts();
+    // An expansion candidate that has rebuilt a complete adjacent pair takes
+    // over here, before this frame's read; until then the active reader's
+    // last good pair is what the frame draws.
+    if (rosterFromTable) activateExpansionCandidate(now);
     const { snapshot, previous, advanced } = (rosterFromTable ? renderTableReader : poseReader).read(now);
     poseFeed.snapshot = snapshot;
     poseFeed.frame++;
@@ -1485,6 +1711,18 @@ function buildLane({
     }
     if (msg.kind === 'continuePictureStaged') {
       receiveContinuePicture(msg);
+      return;
+    }
+    if (msg.kind === 'renderTableExpansionRequest') {
+      handleExpansionRequest(msg);
+      return;
+    }
+    if (msg.kind === 'renderTableExpansionCandidate') {
+      handleExpansionCandidate(msg);
+      return;
+    }
+    if (msg.kind === 'renderTableExpansionFailed') {
+      handleExpansionFailure(msg);
       return;
     }
     if (msg.kind === LEAN_DURABLE_KIND) {
@@ -3380,6 +3618,12 @@ function buildLane({
           active: leanActive,
           ringShared: leanRingShared,
           renderTable: renderTableDescriptor ? 'shared' : null,
+      renderTableExpansion: {
+        ...expansionCoordinator.stats(), activations: expansionActivations, holds: expansionHolds,
+        reverts: expansionReverts, receiptPostFailures: expansionReceiptFailures,
+        receiptPostDrops: expansionReceiptDrops,
+        candidateGeneration: pendingExpansionCandidate?.generation ?? -1,
+      },
           transport: lean ? lean.diagnostics() : null,
         },
         msSinceLastAppliedReply: lastAppliedAtMs >= 0

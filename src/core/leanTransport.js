@@ -181,7 +181,7 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
     eventsReplayed: 0, eventSlices: 0, spawnRecords: 0, retiredRecords: 0, visualRecords: 0,
     journalSpawns: 0, journalDestroys: 0, journalVisuals: 0, journalRebuilds: 0, staleMarkers: 0,
     skippedRecords: 0, unpresentedDestroys: 0, tableCopies: 0, tableRowsCopied: 0, tableLifeMisses: 0, tableRecopies: 0,
-    completedTicks: 0, cosmeticShed: 0, tornTurnHolds: 0,
+    completedTicks: 0, cosmeticShed: 0, tornTurnHolds: 0, overflowHolds: 0,
   };
 
   // ---- presentation journal minting ---------------------------------------------------------
@@ -751,11 +751,28 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
       if (!tableReader) return null;
       tableReader.latest(tableOut);
       const slot = tableOut.slot;
+      // Essential overflow never advances the facade copy source: the last
+      // accepted slot stays the copy source until a complete replacement
+      // pair lands. (The writer already holds such ticks; this guards any
+      // directly published overflow slot.)
+      if (slot?.valid && (slot.overflow || slot.groupOverflow)) {
+        stats.overflowHolds++;
+        return null;
+      }
       tableSlot = slot || null;
       // The display may already have sampled this publication through the same reader.
       if (!slot || slot.publish === readPublish) return null;
       readPublish = slot.publish;
       return slot;
+    },
+
+    /** Swap in an activated expansion candidate's reader; copy cursors reset. */
+    setTableReader(reader) {
+      tableReader = reader ?? null;
+      tableSlot = null;
+      readPublish = -1;
+      copiedPublish = null;
+      copiedEpoch = -1;
     },
 
     prefixReady,
