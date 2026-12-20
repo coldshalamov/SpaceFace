@@ -433,7 +433,8 @@ function directFinish(row) {
   row.source = row.privateFinish;
 }
 
-function restoreDirectHit(row) {
+// A direct hit lasts one pass. End it before the next sync, refit or release.
+function endDirectHit(row) {
   if (!row.directHit) return;
   if (row.directHit === row.privateFinish) {
     row.privateFinish.emissive.copy(row.savedLight);
@@ -449,7 +450,7 @@ function restoreDirectHit(row) {
 function clearDirectFinish(row, keepEdits = false) {
   const m = row.privateFinish, base = row.original;
   if (!m) return;
-  restoreDirectHit(row);
+  endDirectHit(row);
   if (row.leaf.material === m) {
     if (keepEdits && (!m.color.equals(base.color) || !m.emissive.equals(base.emissive)
         || m.emissiveIntensity !== base.emissiveIntensity || m.roughness !== base.roughness
@@ -466,7 +467,7 @@ function clearDirectFinish(row, keepEdits = false) {
 }
 
 // Only the written prefix owns its sources. The loan is also the admission
-// bit, so a second unseat cannot replay a restore.
+// bit, so a second unseat cannot hand the sources back twice.
 function transitionSlot(row, admitted) {
   const { leaf, loan } = row;
   if (admitted === !!loan) return;
@@ -613,7 +614,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       node.removeEventListener('childremoved', actor.invalidate);
     }
     for (const row of actor.rows) {
-      restoreDirectHit(row);
+      endDirectHit(row);
       if (row.flash) flashingRows.delete(row);
       unseat(row, true);
       clearDirectFinish(row, refit);
@@ -1049,7 +1050,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
   }
 
   function finish() {
-    for (const row of directHits) restoreDirectHit(row);
+    for (const row of directHits) endDirectHit(row);
     directHits.length = 0;
   }
 
