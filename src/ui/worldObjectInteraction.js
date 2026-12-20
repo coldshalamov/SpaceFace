@@ -802,8 +802,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     if (scenery && !selected && !rawHint.text && relation !== 'Hostile'
       && !entity.data?.worldSiteTargetable) return hidePreview();
     const disabledRaider = entity.data?.onboardingRaid === true && entity.data?.ai?.passive === true;
-    const masslineVisor = document.body?.dataset?.hudSkin === 'orrery'
-      && document.documentElement?.dataset?.sfMobileFlight !== '1';
+    const masslineVisor = document.documentElement?.dataset?.sfMobileFlight !== '1';
     const desktopVisor = adventure && masslineVisor;
     const latchCue = !state.render?.linePointerAcquisition && (disabledRaider || masslineVisor || fight) && !rawHint.sling
       ? ml2LatchCueElement() : null;

@@ -444,6 +444,7 @@ function pickupFloats({ video = {}, accessibility = {}, gameplay = {}, run = { k
   const { state, player } = fakeState({ mode: 'flight', run, settings: { video, accessibility, gameplay } });
   player.pos = { x: 100, z: 50 };
   const bus = createBus();
+  const cluster = mountOrreryCluster(dom.hudRoot, state, { bus });
   const floats = createFloatingText({
     state, bus, floatLedger: createFloatLedger(), avoidRects: { get: () => [] },
     helpers: { worldToScreen: (p, out) => Object.assign(out, { x: 640 + p.x, y: 360 + p.z, onScreen: true }) },
@@ -457,7 +458,7 @@ function pickupFloats({ video = {}, accessibility = {}, gameplay = {}, run = { k
     scoop(extra = {}) {
       bus.emit('pickup:collected', { pickupId: 51, collectorId: 7, kind: 'credit_chip', amount: 5, pos: CHIP_SEAT, ...extra });
     },
-    close() { floats.destroy(); dom.restore(); },
+    close() { floats.destroy(); cluster.dispose(); dom.restore(); },
   };
 }
 
@@ -499,7 +500,7 @@ test('a credit pickup lights its own seat at every quality; reduced motion keeps
   for (let i = 1; i < calm.length; i++) assert.ok(calm[i].opacity <= calm[i - 1].opacity, 'it only ever fades');
 });
 
-test('reduced motion holds the credit word above its light', () => {
+test('reduced motion holds the desktop world receipt beside its pickup', () => {
   const view = pickupFloats({ video: { motionReduce: true } });
   try {
     view.scoop();
@@ -507,7 +508,8 @@ test('reduced motion holds the credit word above its light', () => {
     const [word] = view.words();
     assert.equal(word.querySelector('.sf-ft-text').textContent, '+5 cr');
     const seat = word.style.transform;
-    assert.match(seat, /^translate3d\(580px,382px,0\)/);
+    assert.ok(word.classList.contains('sf-ft--world-receipt'));
+    assert.match(seat, /^translate3d\(630\.5px,355px,0\)/);
     for (let i = 0; i < 10; i++) view.floats.update(.05);
     assert.equal(word.style.transform, seat);
   } finally { view.close(); }
@@ -543,7 +545,7 @@ test('only credits this pilot really banked light a seat, and a scooped pile sha
   try {
     quiet.scoop();
     assert.equal(quiet.lights().length, 1, 'the light does not depend on the floating-number setting');
-    assert.equal(quiet.words().length, 0);
+    assert.equal(quiet.words().length, 1, 'earned desktop receipts survive damage numbers off');
   } finally { quiet.close(); }
 });
 

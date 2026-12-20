@@ -1108,7 +1108,7 @@ export function createFloatingText(ctx, shared = null) {
     const spec = pickupFloatingTextSpec(p);
     if (!spec || !p.pos) return;
     if (!Number.isFinite(p.pos.x) || !Number.isFinite(p.pos.z)) return;
-    const worldReceipt = isAdventureFlight(state) && document.body?.dataset?.hudSkin === 'orrery'
+    const worldReceipt = isAdventureFlight(state)
       && document.documentElement?.dataset?.sfMobileFlight !== '1';
     const credit = spec.cls === 'sf-ft--credits';
     if (credit) lightCreditSeat(p.pos.x, p.pos.z);

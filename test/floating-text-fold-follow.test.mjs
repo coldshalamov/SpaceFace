@@ -296,3 +296,41 @@ test('a pooled hit stays at impact as a reused hull moves under a passive plate'
   bus.emit('save:loaded');
   assert.equal(text._activeCount(), 0);
 });
+
+import { installDom } from './helpers/mini-dom.mjs';
+import { mountOrreryCluster } from '../src/ui/orrery/hudAdapter.js';
+
+test('mobile flight keeps the credit word above its light and respects damage numbers off', () => {
+  const { document: doc, restore } = installDom();
+  const root = doc.createElement('div');
+  root.id = 'hud';
+  doc.body.appendChild(root);
+  doc.documentElement.dataset.sfMobileFlight = '1';
+  const state = createGameState(19);
+  state.mode = 'flight';
+  state.playerId = 1;
+  hull(state, 1, 300, 220);
+  state.settings.video.motionReduce = true;
+  state.settings.gameplay.damageNumbers = true;
+  const bus = createBus();
+  let cluster, floats;
+  try {
+    cluster = mountOrreryCluster(root, state, { bus });
+    floats = createFloatingText({ state, bus, floatLedger: createFloatLedger(), avoidRects: { get: () => [] },
+      helpers: { worldToScreen: (p, out) => Object.assign(out, { x: p.x, y: p.z, onScreen: true }) } });
+    const scoop = pickupId => bus.emit('pickup:collected', { pickupId, collectorId: 1,
+      kind: 'credit_chip', amount: 5, pos: { x: 580, z: 400 } });
+    const words = () => root.querySelectorAll('.sf-ft--credits').filter(el => el.style.display === 'block');
+    scoop(51);
+    floats.update(.02);
+    assert.equal(words().length, 1);
+    assert.equal(words()[0].classList.contains('sf-ft--world-receipt'), false);
+    assert.match(words()[0].style.transform, /^translate3d\(580px,382px,0\)/);
+    floats.update(1.3);
+    state.settings.gameplay.damageNumbers = false;
+    scoop(52);
+    floats.update(.02);
+    assert.equal(words().length, 0);
+    assert.equal(root.querySelectorAll('.sf-ft--credit-light').filter(el => el.style.display === 'block').length, 1);
+  } finally { floats?.destroy(); cluster?.dispose(); restore(); }
+});
