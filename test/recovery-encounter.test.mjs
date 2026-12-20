@@ -16,7 +16,7 @@ function boot({ seed = 4401, sourceKind = 'salvage', parentType = 'ship', cargoC
   const { state, bus } = sim;
   state.mode = 'flight';
   state.world.currentSectorId = 'sector_ceres_belt';
-  state.player.cargo.capVolume = cargoCap;
+  state.player.cargo.slotCount = cargoCap;
   const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 10, hull: 100, hullMax: 100, data: {} });
   state.playerId = player.id;
   const wreck = sim.spawn({
@@ -225,7 +225,7 @@ test('cargo-full recovery is retryable and partial grants are never duplicated',
   assert.equal(events(t, 'economy:grantCredits').length, 0);
   const firstCargo = { ...t.state.player.cargo.items };
 
-  t.state.player.cargo.capVolume = 20;
+  t.state.player.cargo.slotCount = 20;
   t.bus.emit('recovery:choose', { recoveryId: record.id, choice: 'strip' });
   assert.equal(record.phase, 'completed');
   assert.equal(t.state.player.cargo.items.cmdty_salvage_electronics, 2);
@@ -336,11 +336,20 @@ test('save sidecar preserves an in-progress decision and rebinds a new entity id
     'decision prompt resumes on the first post-load flight tick');
 });
 
-test('save and registry wiring preserve semantic sidecars before world rebuild', () => {
+test('save and registry wiring preserve semantic sidecars before world rebuild', async () => {
   const saveSource = readFileSync(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8');
   const salvageSource = readFileSync(new URL('../src/systems/salvage.js', import.meta.url), 'utf8');
-  assert.match(process.getBuiltinModule('fs').readFileSync(new URL('../src/save/sectionTable.js', import.meta.url), 'utf8'), /def\('recoveryEncounters', .*?save\._callSerialize\('recoveryEncounter'\)/);
-  assert.match(saveSource, /this\._callDeserializeChunked\('recoveryEncounter',\s*data\.recoveryEncounters\)/);
+  await import('../src/save/saveSystem.js');
+  const { saveSectionTable } = await import('../src/save/registry.js');
+  const section = saveSectionTable('slot').find(row => row.key === 'recoveryEncounters');
+  const payload = { sentinel: 1 };
+  const owner = {
+    _callSerialize(id) { assert.equal(id, 'recoveryEncounter'); return payload; },
+    _callDeserializeChunked(id, value) { assert.equal(id, 'recoveryEncounter'); return value; },
+  };
+  assert.equal(section.capture(owner, {}), payload);
+  assert.equal(section.restore(owner, payload), payload);
+  assert.ok(saveSource.includes("yield* restore('recoveryEncounters')"));
   assert.match(salvageSource, /bus\.on\('save:restoring'/);
   assert.doesNotMatch(salvageSource, /bus\.on\('save:loaded'[\s\S]{0,180}salvage\.points\s*=\s*\[\]/);
   const registryOrder = ['salvageActions', 'survivorPod', 'recoveryEncounter', 'factions']
