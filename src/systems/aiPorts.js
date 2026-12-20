@@ -1,5 +1,5 @@
 import { isSwarmSpecialistRun, swarmSpecialistKind } from '../data/swarmSpecialists.js';
-import { SensorRows, sensorRow } from '../ai/core/worldView.js';
+import { mergeObserverBins, SensorRows, sensorRow } from '../ai/core/worldView.js';
 import { swarmWardCandidateId } from '../ai/swarmSpecialistRuntime.js';
 import { currentSolidDressingRows, physicalObstacleRadius } from '../core/physicalObstacleQuery.js';
 import { entityIndexLane, entityIndexMarked } from '../core/entityIndexRead.js';
@@ -614,7 +614,7 @@ export const aiPorts = {
           requests.push(request);
         }
         if (requests.length) {
-          if (querySensorBatch(state, requests, dressing)) this._diag.sensorSplits = (this._diag.sensorSplits | 0) + 1;
+          if (querySensorBatch(state, requests, dressing, rows)) this._diag.sensorSplits = (this._diag.sensorSplits | 0) + 1;
           this._diag.sensorBatches++;
         }
       }
@@ -1542,8 +1542,8 @@ function hasActiveCloakRuntime(state, other) {
 function invalidateSensorBatch(batch) {
   batch.dirty = true;
   batch.ready = false;
-  batch.left.clear();
-  batch.right.clear();
+  for (const wing of batch.sensorWings) wing.clear();
+  batch.sensorWings.length = 0;
 }
 
 function entityContacts(state, self, range, confidenceScale, attachmentIndex, freeze, cacheOwner, row, hazardRange) {
@@ -1824,22 +1824,25 @@ function appendDressingObstacles(state, observer, range, contacts, attachmentInd
   const batch = sensor?.dressingBatch;
   const wing = batch && !batch.dirty ? sensor.request.wing : null;
   let rows = batch?.rows;
+  // A dressing revision mid-batch (a synchronous fade listener can rebuild
+  // cover) invalidates the admitted rows, radii and wing obstacle lists.
+  if (batch && batch.ready && batch.dressingVersion !== state.world?.dressing?.version) batch.ready = false;
   if (!batch || !batch.ready) {
     const admitted = currentSolidDressingRows(state);
     if (batch) {
       rows.length = admitted.length;
       batch.radii.length = admitted.length;
+      const wings = wing ? batch.sensorWings : null;
+      if (wings) for (const groupWing of wings) groupWing.obstacles.length = 0;
       for (let index = 0; index < admitted.length; index++) {
         const row = admitted[index];
         rows[index] = row;
         const radius = batch.radii[index] = physicalObstacleRadius(row);
-        // The wing bound contains each observer's hazard horizon. Preserve
+        // Each group bound contains its observers' hazard horizons. Preserve
         // source order and still test the exact circle at the observer.
-        if (wing) {
-          admitWingObstacle(batch.left, row, radius, index);
-          admitWingObstacle(batch.right, row, radius, index);
-        }
+        if (wings) for (const groupWing of wings) admitWingObstacle(groupWing, row, radius, index);
       }
+      batch.dressingVersion = state.world?.dressing?.version;
       batch.ready = true;
     } else rows = admitted;
   }
@@ -2193,44 +2196,38 @@ function nearbyEntities(state, self, range, scratch) {
 }
 
 
-// Enclose the observers' cell footprints. Candidates come back in body id order.
-// Only the scratch request list is sorted: each frame is still delivered in roster order.
-function sensorBounds(rows, start, end, cell) {
-  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, largest = 0;
-  for (let i = start; i < end; i++) {
-    const request = rows[i];
-    const r = paddedSensorRadius(request.r, cell);
-    largest = Math.max(largest, r);
-    minX = Math.min(minX, request.x - r);
-    maxX = Math.max(maxX, request.x + r);
-    minZ = Math.min(minZ, request.z - r);
-    maxZ = Math.max(maxZ, request.z + r);
-  }
-  return { x: (minX + maxX) * 0.5, z: (minZ + maxZ) * 0.5,
-    radius: Math.hypot(maxX - minX, maxZ - minZ) * 0.5, largest };
+// Circumscribed circle of a padded-disc bounding box (the enclosure the old
+// whole-wing union used, per group).
+function groupBounds(box) {
+  return { x: (box.minX + box.maxX) * 0.5, z: (box.minZ + box.maxZ) * 0.5,
+    radius: Math.hypot(box.maxX - box.minX, box.maxZ - box.minZ) * 0.5 };
 }
 
 // A circumscribed circle around the padded cell squares covers over four
 // times the live area of a compact wing. Enclose just its sensor discs.
-function gatherWing(state, batch, wing, union, center, requests, start, end) {
+// The broad query is the only shared step: bodies come back in body id order
+// and every observer then applies its own range, cloak, hazard reach and
+// confidence in entityContacts, exactly as an individual query would.
+function gatherGroup(state, batch, wing, bounds, members) {
+  const center = { x: bounds.x, z: bounds.z };
   let reach = 0;
-  for (let i = start; i < end; i++) {
-    const r = requests[i];
+  for (const r of members) {
     const distance = Math.hypot(r.x - center.x, r.z - center.z);
     reach = Math.max(reach, distance + r.r);
     wing.reach = Math.max(wing.reach, distance + r.horizon);
   }
-  const bodies = queryStepRadius(state, center, reach + 1e-6, requests[start].out);
+  const bodies = queryStepRadius(state, center, reach + 1e-6, members[0].out);
   // Preserve the original body order for an established fix even when a
-  // cloaked hull has since left this wing's live sensor discs.
+  // cloaked hull has since left this group's live sensor discs. A cloak
+  // inside any member's padded disc lies inside this group's bounds.
   for (const ship of batch.activeCloaks) {
-    const dx = ship.pos.x - union.x, dz = ship.pos.z - union.z;
-    reconcileCloakCandidate(bodies, ship, dx * dx + dz * dz <= union.radius * union.radius);
+    const dx = ship.pos.x - bounds.x, dz = ship.pos.z - bounds.z;
+    reconcileCloakCandidate(bodies, ship, dx * dx + dz * dz <= bounds.radius * bounds.radius);
   }
   wing.center = center;
-  for (let i = start; i < end; i++) {
-    requests[i].out = bodies;
-    requests[i].wing = wing;
+  for (const r of members) {
+    r.out = bodies;
+    r.wing = wing;
   }
   // Classify and read each body once, in the same order as the query. Skip
   // rocks outside every pilot's steering horizon before the observer loop.
@@ -2255,39 +2252,44 @@ function gatherWing(state, batch, wing, union, center, requests, start, end) {
   }
 }
 
-function querySensorBatch(state, requests, batch) {
+// SIM-32: bin observer requests by their current step-grid cell, traverse
+// occupied cells in first-observer order and gather once per group. A cell
+// bin merges into the first earlier group whose shared disc covers less
+// area than two separate discs, so a compact wing still takes one query and
+// a split wing takes one per cluster instead of one union disc over the gap.
+// Requests are never reordered: frames scatter back into the original slots.
+function querySensorBatch(state, requests, batch, owner) {
   const count = requests.length;
   const cell = stepSpatialCellSize(state);
-  const union = sensorBounds(requests, 0, count, cell);
-  const area = union.radius * union.radius;
-  // Compact packs take the common path without a sort or a second spatial query.
-  if (count > 1 && area > 3 * union.largest * union.largest) {
-    let bestGap = 0, cut = 0, bestAxis = 0;
-    for (let axis = 0; axis < 2; axis++) {
-      requests.sort(axis === 0 ? compareSensorRequestX : compareSensorRequestZ);
-      let edge = -Infinity;
-      for (let i = 0; i < count; i++) {
-        const row = requests[i];
-        const pos = axis === 0 ? row.x : row.z;
-        const r = paddedSensorRadius(row.r, cell);
-        const gap = pos - r - edge;
-        if (i && gap > bestGap) { bestGap = gap; cut = i; bestAxis = axis; }
-        edge = Math.max(edge, pos + r);
-      }
+  const groups = owner.groups;
+  const bins = owner.cellBins;
+  const occupied = owner.cellOrder;
+  groups.length = 0;
+  bins.clear();
+  occupied.length = 0;
+  for (let i = 0; i < count; i++) {
+    const request = requests[i];
+    const key = Math.floor(request.x / cell) + ',' + Math.floor(request.z / cell);
+    let bin = bins.get(key);
+    if (!bin) {
+      bin = { members: [], minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+      bins.set(key, bin);
+      occupied.push(bin);
     }
-    if (cut) {
-      if (bestAxis === 0) requests.sort(compareSensorRequestX);
-      const a = sensorBounds(requests, 0, cut, cell);
-      const b = sensorBounds(requests, cut, count, cell);
-      if (a.radius * a.radius + b.radius * b.radius < area) {
-        gatherWing(state, batch, batch.left, union, a, requests, 0, cut);
-        gatherWing(state, batch, batch.right, union, b, requests, cut, count);
-        return true;
-      }
-    }
+    bin.members.push(request);
+    const r = paddedSensorRadius(request.r, cell);
+    if (request.x - r < bin.minX) bin.minX = request.x - r;
+    if (request.x + r > bin.maxX) bin.maxX = request.x + r;
+    if (request.z - r < bin.minZ) bin.minZ = request.z - r;
+    if (request.z + r > bin.maxZ) bin.maxZ = request.z + r;
   }
-  gatherWing(state, batch, batch.left, union, union, requests, 0, count);
-  return false;
+  mergeObserverBins(occupied, groups);
+  for (let g = 0; g < groups.length; g++) {
+    const group = groups[g];
+    const wing = owner.nextWing();
+    gatherGroup(state, batch, wing, groupBounds(group), group.members);
+  }
+  return groups.length > 1;
 }
 
 function reconcileCloakCandidate(candidates, ship, inside) {
@@ -2309,14 +2311,6 @@ function compareSensorBodyIds(a, b) {
   if (Number.isFinite(left) && Number.isFinite(right)) return left - right;
   const ls = String(left), rs = String(right);
   return ls < rs ? -1 : (ls > rs ? 1 : 0);
-}
-
-function compareSensorRequestX(a, b) {
-  return (a.x - b.x) || (a.z - b.z) || compareSensorBodyIds(a, b);
-}
-
-function compareSensorRequestZ(a, b) {
-  return (a.z - b.z) || (a.x - b.x) || compareSensorBodyIds(a, b);
 }
 
 function addAttachment(byEntity, entityId, attachment) {

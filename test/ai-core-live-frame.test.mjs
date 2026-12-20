@@ -12,8 +12,9 @@ import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
 import { weapons } from '../src/systems/weapons.js';
 import { VENT_PRESS_RADIUS_WU } from '../src/ai/ventPress.js';
+import { engageEntityCloak } from '../src/systems/cloak.js';
 
-test('a real gun vent reaches only engaged crews inside the step grid response radius', t => {
+test('player guns cannot vent, but a vent receipt reaches only engaged crews inside the step grid response radius', t => {
   const sim = createSimulation({ seed: 82, systems: [createTacticalAISystem(), aiPorts, weapons] });
   t.after(() => sim.dispose());
   const { state } = sim;
@@ -29,7 +30,10 @@ test('a real gun vent reaches only engaged crews inside the step grid response r
   const idle = raider(100, null);
   const calls = [];
   sim.bus.on('ai:ventPress', event => calls.push(event.entityIds));
-  assert.ok(sim.registry.get('weapons')._beginVent(pilot, state, pilot.data.weapons[0]));
+  assert.equal(sim.registry.get('weapons')._beginVent(pilot, state, pilot.data.weapons[0]), false);
+  assert.deepEqual(calls, []);
+  // Exercise the tactical listener independently of the retired player vent.
+  sim.bus.emit('weapons:vent', { phase: 'start', ownerId: pilot.id, until: state.simTime + 1 });
   assert.deepEqual(calls, [[near.id]]);
   assert.equal(near.data.ai.activity.reason, 'vent_press');
   assert.ok(!far.data.ai.ventPress && !idle.data.ai.ventPress);
@@ -169,4 +173,36 @@ test('a hot pack reports pressure without spending the next champion’s wave bu
   assert.equal(director.state.phase, 'build');
   assert.equal(director.state.reinforcementBudget, director.config.maxReinforcementBudget);
   assert.equal(director.state.lastReinforceTick, null);
+});
+
+// SIM-32: through the live sensor port, a wing split over two far cells
+// gathers per cell group while each pilot keeps its own picture: the rock
+// threatens one side, the cloaked hull ghosts only for the pilot who lost it.
+test('a split live wing keeps per-pilot hazards and cloak fades across cell groups', t => {
+  const sim = createSimulation({ seed: 42, systems: [aiPorts] });
+  t.after(() => sim.dispose());
+  const { state, helpers } = sim;
+  state.mode = 'flight';
+  sim.step();
+  const pilot = (x, z = 0) => sim.spawn({ type: 'ship', team: 2, pos: { x, z }, radius: 10,
+    collides: true, data: { ai: { sensorRange: 120 } } });
+  const nearA = pilot(0), nearB = pilot(30);
+  const farA = pilot(6000), farB = pilot(6030);
+  const rock = sim.spawn({ type: 'asteroid', pos: { x: 60, z: 10 }, radius: 14, collides: true });
+  const target = sim.spawn({ type: 'ship', team: 3, pos: { x: 5965, z: 0 }, radius: 10, collides: true });
+  const ids = [farB.id, nearA.id, farA.id, nearB.id];
+  const sensors = helpers.aiSensors;
+  const frames = sensors.liveFramesFor(ids, state.tick, { ephemeral: true });
+  assert.ok(frames.get(nearA.id).contacts.some(c => c.id === rock.id), 'the near side sees the rock');
+  assert.ok(!frames.get(farA.id).contacts.some(c => c.id === rock.id), 'the far side does not borrow it');
+  assert.ok(helpers.inspectAIPorts().sensorSplits > 0, 'the batch split by cell group');
+  // farA (35 WU) stays inside the cloak ring; farB (65 WU) loses the hull to a ghost.
+  engageEntityCloak(target, 40, state.simTime);
+  sim.runTicks(6);
+  const cloaked = sensors.liveFramesFor(ids, state.tick, { ephemeral: true });
+  assert.equal(cloaked.get(farA.id).contacts.find(c => c.id === target.id)?.visible, true);
+  const ghost = cloaked.get(farB.id).contacts.find(c => c.id === target.id);
+  assert.equal(ghost.visible, false);
+  assert.equal(ghost.pos.x, 5965);
+  assert.equal(cloaked.get(nearA.id).contacts.find(c => c.id === target.id), undefined);
 });
