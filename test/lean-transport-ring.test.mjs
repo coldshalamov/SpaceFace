@@ -19,6 +19,16 @@ import {
   decodeSimEventRecords,
 } from '../src/core/simEventRing.js';
 import { createLeanTurnPublisher } from '../src/core/leanTurnPublish.js';
+import { createLeanTransport } from '../src/core/leanTransport.js';
+import {
+  createRenderTable,
+  createRenderTableReader,
+  createRenderTableWriter,
+} from '../src/core/renderTable.js';
+import {
+  createRequiredCombatOutcomeConsumer,
+  createRequiredCombatOutcomeProducer,
+} from '../src/runtime/requiredCombatOutcomes.js';
 import { buildSimInitParts, buildSimInitPayload } from '../src/runtime/simWorkerChannel.js';
 
 const MODULE_PATH = fileURLToPath(new URL('../src/core/simEventRing.js', import.meta.url));
@@ -1030,4 +1040,238 @@ test('production init ring overflow spills onto a real MessageChannel in exact F
   assert.equal(diag.staleSpillDrops, 0);
   assert.equal(diag.epochSkippedRecords, 0);
   assert.equal(receivedMessages.length, 1);
+});
+
+// ---- LIFE-27: publish each picture behind its durable event prefix --------------------------
+
+test('LIFE-27: the RTB2 word carries the last required durable sequence, not a retained count', () => {
+  const table = createRenderTable({ capacity: 8, shared: false });
+  const writer = createRenderTableWriter(table);
+  const reader = createRenderTableReader(table);
+  const body = {
+    id: 1, type: 'ship', alive: true, pos: { x: 1, y: 0, z: 2 }, vel: { x: 0, y: 0, z: 0 },
+    rot: 0, bank: 0, pitch: 0, angVel: 0, hull: 10, hullMax: 10, occupantGeneration: 3,
+  };
+  const state = { entities: new Map([[1, body]]), tick: 1, simTime: 1 / 60, playerId: 1 };
+  writer.writeTick(state, 1, 1 / 60, 0, null, { requiredDurableSequence: 7, ringSeq: 1234 });
+  let slot = reader.latest({}).slot;
+  assert.equal(slot.requiredDurableSequence, 7, 'last required durable sequence, published inside the seqlock');
+  assert.equal(slot.ringSeq, 1234, 'exclusive event cursor');
+  assert.equal(slot.retained, undefined, 'the retained-count interpretation is gone');
+  state.tick = 2;
+  state.simTime = 2 / 60;
+  writer.writeTick(state, 2, 2 / 60, 0, null, {});
+  slot = reader.latest({}).slot;
+  assert.equal(slot.requiredDurableSequence, 0, 'sequence zero requires nothing (fresh incarnation)');
+  assert.equal(slot.ringSeq, 0, 'no ring boundary stamped');
+});
+
+function life27Journal() {
+  let write = 0;
+  return {
+    applyPack(pack) { write = pack.end; },
+    applyRebuildPack({ end }) { write = end; return []; },
+    getWriteSequence: () => write,
+    getRebuildGeneration: () => 1,
+    visitRange() {},
+  };
+}
+
+function life27Rig(capacity = 1024, initialSeq = 0) {
+  const buffer = createSimEventRingBuffer({ capacity, shared: true, initialSeq });
+  const producer = new SimEventRingProducer(buffer);
+  const consumer = new SimEventRingConsumer(buffer);
+  const publisher = createLeanTurnPublisher(producer);
+  const stream = [];
+  const lane = {
+    lifecycleGeneration: () => 0,
+    applyOpen(d) { stream.push(['open', d.sequence]); },
+    applySpawnInfo(info) { stream.push(['spawn', info.entityId]); },
+    destroyEntities(ids) { stream.push(['destroy', ...ids]); },
+    retireMissingFullRebuild() {}, applyWeaponVfx() {}, applyVitals() {},
+    applyPre(d) { stream.push(['pre', d.sequence]); },
+    reconcile() {}, takeEventBatch: () => ({ skip: null, stale: 0 }),
+    beginEvents() { stream.push(['begin']); },
+    endEvents() { stream.push(['end']); },
+    replayEvent(ev) { stream.push(['event', ev.t, ev.p?.n]); },
+    applyPost(d) { stream.push(['post', d.sequence ?? `cmd:${d.commandSequence}`, d.domainUpdates?.length ?? 0]); },
+    closeTurn(arg) { stream.push(['close', arg.durable?.sequence ?? null, arg.tick]); },
+    pushCompletedTick(rec) { stream.push(['completed', rec.tick]); },
+  };
+  const transport = createLeanTransport({
+    consumer, tableReader: null, journal: life27Journal(), entities: new Map(), lane, now: () => 0,
+  });
+  return { buffer, producer, consumer, publisher, stream, transport };
+}
+
+function drainAllTransport(transport) {
+  for (let guard = 0; transport.hasPendingWork() && guard < 50; guard++) transport.drain(Infinity);
+}
+
+function life27Reply(tick, id, n, events) {
+  return {
+    tick, stateTick: tick, simTime: tick / 60, lifecycleGeneration: 0, commandSequence: n,
+    spawnInfos: [{ entityId: id, type: 'ship', alive: true, x: 0, z: 0 }],
+    events,
+    domainUpdates: [{ segs: ['fuel'], v: tick }],
+  };
+}
+
+test('LIFE-27: a slot is not ready while its turn spill is delayed, then applies exactly once', () => {
+  const rig = life27Rig();
+  const msg = rig.publisher.publish(life27Reply(7, 42, 1, [
+    { t: 'entity:killed', p: { n: 1, id: 42, blob: 'x'.repeat(900) } },
+  ]), false);
+  assert.ok(msg && msg.sequence === 1 && msg.spill && msg.spill.count >= 1,
+    'one durable turn whose kill record spilled');
+  const slot = { valid: true, requiredDurableSequence: 1, ringSeq: 0 };
+  assert.equal(rig.transport.slotReady(slot), false, 'durable not received yet');
+  const delayedSpill = msg.spill;
+  const noSpill = { ...msg };
+  delete noSpill.spill;
+  rig.transport.receiveDurable(noSpill);
+  rig.transport.drain(Infinity);
+  assert.equal(rig.transport.slotReady(slot), false, 'post still in the delayed spill');
+  assert.ok(!rig.stream.some(r => r[0] === 'event'), 'kill event not replayed early');
+  rig.transport.receiveDurable({ kind: msg.kind, sequence: 0, ringEpoch: msg.ringEpoch, spill: delayedSpill });
+  drainAllTransport(rig.transport);
+  assert.equal(rig.transport.slotReady(slot), true, 'durable prefix applied');
+  assert.deepEqual(rig.stream.filter(r => r[0] === 'event'), [['event', 'entity:killed', 1]],
+    'destruction exactly once');
+  assert.deepEqual(rig.stream.filter(r => r[0] === 'post'), [['post', 1, 1]],
+    'award-bearing post (domainUpdates) exactly once');
+  assert.equal(rig.transport.diagnostics().turns, 1);
+  assert.equal(rig.transport.diagnostics().durablesApplied, 1);
+});
+
+test('LIFE-27: slotReady waits for its own turn to close; sequence zero resets on a replacement incarnation', () => {
+  const rig = life27Rig();
+  const msg1 = rig.publisher.publish(life27Reply(7, 42, 1, [{ t: 'toast', p: { n: 1 } }]), false);
+  rig.transport.receiveDurable(msg1);
+  drainAllTransport(rig.transport);
+  assert.equal(rig.transport.diagnostics().lastPostApplied, 1);
+
+  const boundary = rig.producer.seq;
+  assert.ok(boundary > 0, 'second turn starts after the first turn records');
+  const msg2 = rig.publisher.publish(life27Reply(8, 43, 2, [{ t: 'toast', p: { n: 2 } }]), false);
+  assert.equal(msg2.sequence, 2);
+  const slot2 = { valid: true, requiredDurableSequence: 1, ringSeq: msg2.ringSeqEnd };
+  assert.equal(rig.transport.slotReady(slot2), false, 'own turn not closed yet');
+  rig.transport.receiveDurable(msg2);
+  drainAllTransport(rig.transport);
+  assert.equal(rig.transport.slotReady(slot2), true, 'own turn closed behind the slot');
+
+  // Replacement incarnation: a new producer on the used ring restarts durable sequences.
+  const producer2 = new SimEventRingProducer(rig.buffer);
+  const publisher2 = createLeanTurnPublisher(producer2);
+  const msg3 = publisher2.publish(life27Reply(9, 44, 3, [{ t: 'toast', p: { n: 3 } }]), false);
+  assert.equal(msg3.sequence, 1, 'durable sequence restarts at one');
+  assert.equal(msg3.ringEpoch, producer2.epoch);
+  rig.transport.drain(Infinity);
+  assert.ok(rig.transport.diagnostics().held, 'new marker waits when it beats its durable to main');
+  rig.transport.receiveDurable({ kind: msg3.kind, sequence: 0, ringEpoch: msg3.ringEpoch });
+  assert.equal(rig.transport.diagnostics().lastPostApplied, 0,
+    'a sequence-zero message on the new incarnation resets the durable watermark');
+  assert.equal(rig.transport.slotReady({ valid: true, requiredDurableSequence: 1, ringSeq: 0 }), false,
+    'the old incarnation watermark does not satisfy the new sequence one');
+  const appliedBefore = rig.transport.diagnostics().durablesApplied;
+  rig.transport.receiveDurable(msg3);
+  drainAllTransport(rig.transport);
+  assert.equal(rig.stream.filter(row => row[0] === 'open' && row[1] === 1).length, 2,
+    'the first open marker of each incarnation ran once');
+  assert.equal(rig.transport.diagnostics().durablesApplied, appliedBefore + 1,
+    'new incarnation sequence one applies instead of stale-skipping');
+  assert.equal(rig.transport.slotReady({ valid: true, requiredDurableSequence: 1, ringSeq: 0 }), true);
+});
+
+test('LIFE-27: a required shot outcome dispatches and acks exactly once, cosmetic damage coalesces', () => {
+  const producer = createRequiredCombatOutcomeProducer();
+  producer.reset(1);
+  assert.equal(producer.capture({ kind: 'entity:killed', tick: 7, payload: { id: 42 } }), true);
+  assert.equal(producer.seal({ epoch: 1, coverageTick: 7, gameplayCommit: 3 }), 1);
+  const dispatched = [];
+  const consumer = createRequiredCombatOutcomeConsumer({
+    dispatch(record) { dispatched.push(record); },
+  });
+  assert.equal(consumer.acceptedSequence(), 0, 'batch not arrived yet');
+  const batch = producer.pending();
+  assert.equal(consumer.accept(batch), true);
+  assert.equal(consumer.acceptedSequence(), 1, 'sealed batch reached the consumer');
+  assert.equal(dispatched.length, 0, 'nothing paints before cover');
+  assert.equal(consumer.cover({ epoch: 1, coverageTick: 7, gameplayCommit: 3, outcomeSequence: 1, presentedTick: 7, leadTick: 7 }), true);
+  assert.deepEqual(dispatched.map(r => r.kind), ['entity:killed']);
+  const ack = consumer.acknowledgement();
+  assert.deepEqual(ack, { epoch: 1, sequence: 1 });
+  assert.equal(producer.ack(ack), true);
+  assert.equal(producer.pending(), null, 'acked outcomes leave the producer retained set');
+  assert.equal(producer.ack(ack), true, 'a repeated credit is a no-op');
+  assert.equal(producer.getStats().acknowledged, 1);
+  assert.equal(consumer.accept(batch), true, 'duplicate batch is deduplicated');
+  assert.equal(consumer.cover({ epoch: 1, coverageTick: 7, gameplayCommit: 3, outcomeSequence: 1, presentedTick: 7, leadTick: 7 }), true);
+  assert.equal(dispatched.length, 1, 'no duplicate dispatch');
+
+  // Cosmetic coalescing: two damage cues on one target paint once, ack past both.
+  producer.capture({ kind: 'combat:damage', tick: 7, payload: { targetId: 9, amount: 5, pos: { x: 0, z: 0 } } });
+  producer.capture({ kind: 'combat:damage', tick: 7, payload: { targetId: 9, amount: 7, pos: { x: 2, z: 0 } } });
+  assert.equal(producer.seal({ epoch: 1, coverageTick: 7, gameplayCommit: 3 }), 2);
+  const damage = producer.pending();
+  assert.equal(consumer.accept({ ...damage, records: damage.records.slice(1) }), true);
+  assert.equal(consumer.hasPrefix(1, 3), false, 'sequence three cannot cover a missing two');
+  assert.equal(consumer.accept(damage), true);
+  assert.equal(consumer.hasPrefix(2, 3), false, 'a new world cannot spend old credit');
+  assert.equal(consumer.acceptedSequence(), 3);
+  assert.equal(consumer.cover({ epoch: 1, coverageTick: 7, gameplayCommit: 3, outcomeSequence: 3, presentedTick: 7, leadTick: 7 }), true);
+  assert.deepEqual(dispatched.map(r => r.kind), ['entity:killed', 'combat:damage'], 'damage coalesced to one paint');
+  assert.equal(dispatched[1].payload.coalescedCount, 2);
+  assert.equal(dispatched[1].payload.amount, 12);
+  assert.equal(producer.ack(consumer.acknowledgement()), true);
+  assert.equal(producer.getStats().acknowledged, 3, 'one ack past the coalesced pair, exactly once');
+  assert.equal(producer.pending(), null);
+});
+
+test('LIFE-27: one stable picture survives delayed delivery, an empty turn and a wrapped cursor', () => {
+  for (const transfer of [false, true]) {
+    const descriptor = createRenderTable({ capacity: 8, transfer });
+    const writer = createRenderTableWriter(descriptor);
+    const reader = createRenderTableReader(transfer ? null : descriptor, { transfer });
+    const rig = life27Rig(1024, 0xffffffff);
+    assert.equal(rig.transport.prefixReady(0, 0), false, 'wrapped zero is still ahead');
+    const state = { entities: new Map(), playerId: 0 };
+    reader.setPrefixReady(rig.transport.prefixReady);
+    const publish = tick => {
+      writer.beginTurn();
+      writer.writeTick(state, tick, tick / 60, 0);
+      assert.equal(reader.readFrameTicks({}).ticks[0]?.tick ?? 0, tick - 1, 'staged picture is private');
+      if (transfer) assert.equal(writer.takeTransfer(), null);
+    };
+    const seal = () => {
+      writer.sealTurn(rig.publisher.stats.durableSequence, rig.producer.seq);
+      if (transfer) assert.ok(reader.acceptTransfer(writer.takeTransfer()));
+    };
+    publish(1);
+    seal();
+    assert.equal(reader.read(0).snapshot.tick, 1);
+    publish(2);
+    const msg = rig.publisher.publish(life27Reply(2, 42, 1, [
+      { t: 'entity:killed', p: { id: 42, n: 1, blob: 'x'.repeat(1500) } },
+    ]), false);
+    assert.ok(msg.spill);
+    seal();
+    const { spill, ...durable } = msg;
+    rig.transport.receiveDurable(durable);
+    rig.transport.drain(Infinity);
+    assert.equal(reader.readFrameTicks({}).ticks[0].tick, 1);
+    assert.equal(reader.read(1).snapshot.tick, 1);
+    rig.transport.receiveDurable({ sequence: 0, spill });
+    drainAllTransport(rig.transport);
+    const unblocked = reader.read(2);
+    assert.equal(unblocked.advanced, true);
+    assert.equal(unblocked.snapshot.tick, 2, 'same publication retried after spill');
+    assert.equal(unblocked.snapshot.requiredDurableSequence, msg.sequence);
+    assert.equal(unblocked.snapshot.ringSeq, msg.ringSeqEnd);
+    publish(3);
+    seal();
+    assert.equal(reader.read(3).snapshot.tick, 3, 'no phantom next event required');
+    assert.equal(rig.transport.prefixReady(0, (rig.producer.seq + 1) >>> 0), false);
+  }
 });

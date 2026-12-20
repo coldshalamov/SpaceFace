@@ -916,10 +916,13 @@ function buildLane({
   // On only when the worker really writes the table (ready says renderTable:true); else the packet feeds.
   let renderTableFed = false;
   let renderTableFloor = { epoch: 0, publish: -1 };
-  function renderTableFloorNow() {
-    const slot = renderTableReader?.latest(renderTableOut).slot;
-    return slot?.valid ? { epoch: slot.epoch, publish: slot.publish } : { epoch: 0, publish: -1 };
+  // The reader filters candidates before any actor, clock or companion group
+  // advances. An unchanged publish is therefore retried on outcome delivery.
+  function picturePrefixReady(durable, end, epoch, outcomes) {
+    return (!leanActive || !lean || lean.prefixReady(durable, end))
+      && (!outcomes || !requiredOutcomes || requiredOutcomes.hasPrefix(epoch, outcomes));
   }
+  const acceptedPair = { epoch: 0, publish: -1 };
   function aboveTableFloor(slot) {
     return slot.epoch > renderTableFloor.epoch
       || (slot.epoch === renderTableFloor.epoch && slot.publish > renderTableFloor.publish);
@@ -934,6 +937,8 @@ function buildLane({
     combatFrameView.projectiles.applyTable(slot, worldEpoch);
     combatFrameView.beams.applyTable(slot);
     combatFrameView.line.applyTable(slot, worldEpoch);
+    acceptedPair.epoch = slot.epoch;
+    acceptedPair.publish = slot.publish;
   }
 
   // The opening can stage its cast before the next pose read. Retire the old
@@ -947,7 +952,8 @@ function buildLane({
     if (combatDrawRetiredEpoch > 0) requiredOutcomes.reset(combatDrawRetiredEpoch + 1);
     combatDrawObservation = null;
     combatFrameView.clear();
-    renderTableFloor = renderTableFloorNow();
+    renderTableFloor.epoch = acceptedPair.epoch;
+    renderTableFloor.publish = acceptedPair.publish;
     dirtyActorPoseIds.clear();
     dirtyActorAngleIds.clear();
     state.masslineAcquisition = null;
@@ -1204,7 +1210,8 @@ function buildLane({
     syncCombatDrawAdmission();
     const held = rosterFromTable && currentContinue()?.receipt ? matchContinuePicture() : null;
     const wasActive = poseFeed.active;
-    poseFeed.active = snapshot.valid === true && (snapshot.lifecycleGeneration === lifecycleGeneration || !!held)
+    poseFeed.active = snapshot.valid === true
+      && (snapshot.lifecycleGeneration === lifecycleGeneration || !!held)
       && (!snapshot.combat || snapshot.combat.admissionGeneration === combatDrawAdmissionGeneration);
     if (advanced || poseFeed.active !== wasActive) poseFacadePending = true;
     const combatDraw = rosterFromTable
@@ -1521,6 +1528,7 @@ function buildLane({
         transferRoster = msg.leanTransport?.transferRoster === true;
         if (transferRoster) renderTableReader = createRenderTableReader(null, { transfer: true });
         rosterFromTable = renderTableReader !== null && msg.leanTransport?.renderRoster === true;
+        renderTableReader?.setPrefixReady(picturePrefixReady);
         poseFeed.tableReader = rosterFromTable ? renderTableReader : null;
         combatDrawEnabled = msg.combatDrawPackets === COMBAT_DRAW_PACKET_SCHEMA;
         if (combatDrawEnabled) {
@@ -3361,7 +3369,7 @@ function buildLane({
           truncatedWrites: poseFeed.snapshot ? poseFeed.snapshot.truncated || 0 : 0,
           workerReplySequence: poseFeed.snapshot ? poseFeed.snapshot.replySequence : null,
           workerUnacked: poseFeed.snapshot ? poseFeed.snapshot.unacked : null,
-          workerRetained: poseFeed.snapshot ? poseFeed.snapshot.retained : null,
+          workerRequiredDurable: poseFeed.snapshot ? poseFeed.snapshot.requiredDurableSequence : null,
           writeErrors: poseFeed.snapshot ? poseFeed.snapshot.writeErrors || 0 : 0,
           reader: (rosterFromTable ? renderTableReader : poseReader).getStats(),
         },

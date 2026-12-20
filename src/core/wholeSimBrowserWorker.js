@@ -65,8 +65,8 @@ let transferRoster = false;
 function postPoseTableTransfer() {
   if (!poseWriter || poseWriter.shared || localClock.stopped || poseTransferInFlight) return;
   const buffer = poseWriter.takeTransfer(recycledRoster) ?? poseTransferRetry;
-  recycledRoster = null;
   if (!buffer) return;
+  recycledRoster = null;
   const sequence = ++poseTransferSequence;
   try {
     (posePort || self).postMessage({ kind: 'poseTable', sequence, buffer }, [buffer]);
@@ -133,6 +133,12 @@ function publishRenderRoster(state, journal, restore = null, combat = null) {
   const now = combat?.monotonicMs ?? localNowMs();
   localClock.rate = stamp?.rate ?? (localClock.active ? pacingRamp.value(now) : 0);
   const deadlineMs = origin + (stamp?.deadlineMs ?? now);
+  // A restore published outside a turn inherits the last fully emitted prefix.
+  // For in-turn poses sealTurn replaces these stamps before exposing any rows.
+  if (lean.publisher) {
+    localClock.requiredDurableSequence = lean.publisher.stats.durableSequence;
+    localClock.ringSeq = lean.publisher.producer.seq;
+  }
   renderTableWriter.writeTick(state, state.tick, state.simTime, deadlineMs, journal, localClock, restore, combat);
 }
 
@@ -165,6 +171,8 @@ function configureLeanTransport(msg) {
   lean.journalEnd = 0;
   lean.ackedJournalEnd = 0;
   lean.durablePosts = 0;
+  localClock.requiredDurableSequence = 0;
+  localClock.ringSeq = 0;
   lastFlightPublication = -1;
   transferRoster = localClock.enabled && !msg.renderTable && !!combatDrawTransport;
   if (localClock.enabled && (msg.renderTable || transferRoster)) {
@@ -221,6 +229,8 @@ export { buildLeanDurable, LEAN_REPLY_CARRIERS, writeLeanTurnRecords } from './l
 
 function publishLeanTurn(reply, detail) {
   const message = lean.publisher.publish(reply, detail);
+  renderTableWriter?.sealTurn(lean.publisher.stats.durableSequence, lean.publisher.producer.seq);
+  postPoseTableTransfer();
   if (Number.isSafeInteger(reply.journalEnd) && reply.journalEnd > lean.journalEnd) lean.journalEnd = reply.journalEnd;
   // Ring and spill are a single sequence. Post the whole final turn
   // before the fatal error, so even exhaustion cannot split a kill claim.
@@ -596,6 +606,9 @@ const localClock = {
   pendingCommandSequence: 0,
   // Highest main-lane command batch that completed successfully.
   appliedCommandSequence: 0,
+  // Exclusive event cursor and durable watermark of the last sealed turn.
+  requiredDurableSequence: 0,
+  ringSeq: 0,
   pendingCommands: createInputRing(() => localClock.lifecycleGeneration),
   lastHeartbeatAtMs: 0,
   // Latest production time stamped by the main thread, in epoch milliseconds.
@@ -910,6 +923,9 @@ async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmis
     generation: localClock.lifecycleGeneration,
     admissionGeneration: requestedDrawAdmission,
   };
+  // Opening drains commands, including Continue, which can publish a roster
+  // before the first simulation step.
+  renderTableWriter?.beginTurn();
   const turn = await simulation.openSimulationTurn(directive, true);
   if (ackJournalEnd > 0) lean.ackedJournalEnd = ackJournalEnd;
   localClock.scheduledSteps = hasExplicitSteps ? 0 : steps;
@@ -930,7 +946,6 @@ async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmis
       row.inputGeneration = reply.lifecycleGeneration;
     }
   }
-  postPoseTableTransfer();
   // A budget limit is a yield between steps. Restore the part of the reserved
   // debt that did not execute. The next turn still applies the normal debt cap.
   const executed = Number.isSafeInteger(reply.stepsExecuted) ? reply.stepsExecuted : steps;

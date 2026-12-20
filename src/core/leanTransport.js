@@ -133,6 +133,22 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
   const durables = new Map(); // sequence -> durable message, until its 'post' marker applies
   let lastDurableArrived = 0;
   let lastPostApplied = 0;
+  // Ring epoch of the incarnation these durable watermarks belong to. A replacement
+  // producer restarts durable sequences at 0/1, so a newer epoch resets them instead of
+  // letting the old incarnation's watermark satisfy (or stale-skip) the new one's markers.
+  let durablesEpoch = null;
+  // Last ring sequence whose turn fully closed (structural facts flushed, events replayed,
+  // post applied where there was one). A slot may be fed only once the closed prefix reaches
+  // the turn it was published in: until then a delayed spill still holds that turn's
+  // destruction/award records, and a newer slot must not overtake them.
+  let closedThroughSeq = null;
+  const initialCursor = consumer.nextSeq >>> 0;
+  function prefixReady(required, end) {
+    // Both ends are exclusive. The first empty turn and a turn ending at
+    // uint32 wrap can both carry zero; neither is an unconditional bypass.
+    const cursor = closedThroughSeq === null ? initialCursor : (closedThroughSeq + 1) >>> 0;
+    return required <= lastPostApplied && ((cursor - end) | 0) >= 0;
+  }
   let held = null; // a record taken from the consumer that has to wait (durable not here, events first)
   let heldCls = C_SKIP; // that record's class, fixed when it was taken: a waiting drain never
   // reinterprets the wire words (kind/type/phase) of a record it already consumed.
@@ -337,7 +353,9 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
     return Number.isSafeInteger(turn.lg) ? turn.lg : lane.lifecycleGeneration();
   }
 
-  function closeTurn() {
+  // `throughSeq` overrides the closed-prefix watermark when the record that triggered this
+  // close already belongs to the next turn (class drop): the prefix then ends before it.
+  function closeTurn(throughSeq = null) {
     if (!turn.open) return;
     flushStructural();
     lane.closeTurn({
@@ -361,6 +379,9 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
         fullRebuildStart: fullRebuild ? turn.fullRebuildStart : null,
       });
       stats.completedTicks++;
+    }
+    if (turn.records > 0 && Number.isSafeInteger(consumer.nextSeq)) {
+      closedThroughSeq = throughSeq !== null ? throughSeq >>> 0 : (consumer.nextSeq - 1) >>> 0;
     }
     stats.turns++;
     // Only a completed close empties the reusable scratch: the budget-stop, missing-durable
@@ -434,7 +455,11 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
       stats.skippedRecords++;
       return;
     }
-    if (turn.open && (cls < turn.cls || cls === C_OPEN)) closeTurn();
+    if (turn.open && (cls < turn.cls || cls === C_OPEN)) {
+      // The triggering record is already consumed and belongs to the next turn, so the
+      // closed prefix ends at the sequence before it.
+      closeTurn((consumer.nextSeq - 2) >>> 0);
+    }
     turn.open = true;
     turn.cls = cls;
     turn.records++;
@@ -557,9 +582,14 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
   /** True when a marker can apply now; false when its durable message has not arrived. */
   function markerReady(rec) {
     const sequence = rec.payload?.sequence;
+    // The shared ring may outrun postMessage on a worker replacement. Hold a
+    // new epoch's first marker even when its sequence was spent by the old one.
+    if (durablesEpoch !== null && Number.isSafeInteger(rec.epoch) && rec.epoch !== durablesEpoch) {
+      return ((rec.epoch - durablesEpoch) | 0) > 0 ? false : null;
+    }
     if (durables.has(sequence)) return true;
-    if (!Number.isSafeInteger(sequence) || sequence <= lastPostApplied || sequence <= lastDurableArrived) {
-      // A marker for a message already applied or never coming (an older producer epoch).
+    if (!Number.isSafeInteger(sequence) || sequence <= lastPostApplied) {
+      // A later durable may arrive first. Only a completed post proves this one stale.
       return null;
     }
     return false;
@@ -608,12 +638,35 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
     receiveDurable(msg) {
       if (!msg || typeof msg !== 'object') return;
       stats.durablesReceived++;
+      // A replacement incarnation (newer ring epoch) restarts durable sequences from zero:
+      // reset the watermarks before queueing anything of its, and drop a held marker of the
+      // old incarnation whose durable will never arrive. Messages without a ring epoch
+      // (the in-process harness) keep the single-incarnation behavior.
+      const ringEpoch = Number.isSafeInteger(msg.ringEpoch) ? msg.ringEpoch >>> 0 : null;
+      let staleIncarnation = false;
+      if (ringEpoch !== null && durablesEpoch !== null
+          && ((ringEpoch - durablesEpoch) | 0) !== 0) {
+        if (((ringEpoch - durablesEpoch) | 0) > 0) {
+          durables.clear();
+          lastDurableArrived = 0;
+          lastPostApplied = 0;
+          durablesEpoch = ringEpoch;
+          if (held && ((held.epoch - ringEpoch) | 0) < 0
+              && (heldCls === C_OPEN || heldCls === C_PRE || heldCls === C_POST)) {
+            held = null;
+            heldCls = C_SKIP;
+            stats.staleMarkers++;
+          }
+        } else staleIncarnation = true;
+      } else if (ringEpoch !== null && durablesEpoch === null) {
+        durablesEpoch = ringEpoch;
+      }
       if (msg.spill) {
         consumer.acceptSpill(msg.spill);
         stats.spills++;
       }
       const sequence = msg.sequence;
-      if (Number.isSafeInteger(sequence) && sequence > 0) {
+      if (!staleIncarnation && Number.isSafeInteger(sequence) && sequence > 0) {
         if (sequence > lastDurableArrived) lastDurableArrived = sequence;
         if (sequence > lastPostApplied) durables.set(sequence, msg);
       }
@@ -703,6 +756,11 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
       if (!slot || slot.publish === readPublish) return null;
       readPublish = slot.publish;
       return slot;
+    },
+
+    prefixReady,
+    slotReady(slot) {
+      return !!slot?.valid && prefixReady(slot.requiredDurableSequence, slot.ringSeq);
     },
 
     /**
@@ -799,6 +857,8 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
         durablesQueued: durables.size,
         lastDurableArrived,
         lastPostApplied,
+        durablesEpoch,
+        closedThroughSeq,
         held: held ? { kind: held.kind, type: held.type, seq: held.seq } : null,
         openTurnRecords: turn.records,
         bufferedEvents: turn.events.length - turn.eventIndex,

@@ -80,7 +80,7 @@ function info(id, generation = 1, hull = 100) {
 
 async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
   journalLimit = workerImports.MAX_UNREAD_EVENT_RECORDS, holdReplies = false,
-  stepCostMs = 0, wakeDelays = [], onWake, eventRingCapacity, renderTableCapacity,
+  stepCostMs = 0, wakeDelays = [], onWake, eventRingCapacity, renderTableCapacity, publishPoses = false,
   eventFor = id => ({ t: 'fixture:one-shot', p: { id } }) } = {}) {
   let now = 1000;
   let nextTimer = 0;
@@ -153,8 +153,12 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
     FixedStepClock, nextFixedStepDeadline, SIM_DT, CLOCK_WORK_BUDGET_MS, MAX_DEBT_TICKS, MAX_DEBT_SECONDS,
     clockNowMs: () => now,
     loadModelTruthCensus: async () => {},
-    createSimHost: () => {
+    createSimHost: ({ onStep }) => {
       const host = { state: { tick: 0 } };
+      if (publishPoses) {
+        host.pendingEvents = [];
+        host.journal = { getActiveGeneration: () => 0 };
+      }
       async function hostTick(message) {
         if (message.steps > 0) batches.push({ steps: message.steps, at: now });
         for (const command of message.commands) appliedCommands.push({ command,
@@ -191,7 +195,14 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
         continueAdmissionHeld: () => false, inspectContinueAdmission: () => null,
         resolveContinueAdmission: () => ({ status: 'rejected' }),
         async openSimulationTurn(directive) { return { directive, reply: null }; },
-        async advanceSimulationTurn(turn) { turn.reply = await hostTick(turn.directive); },
+        async advanceSimulationTurn(turn) {
+          turn.reply = await hostTick(turn.directive);
+          if (publishPoses && turn.directive.steps) {
+            host.state.simTime = turn.reply.simTime;
+            host.pendingEvents = turn.reply.events;
+            onStep(host.state, host.journal);
+          }
+        },
         projectSimulationTurn(turn) { return turn.reply; },
         tick: hostTick,
       };
@@ -408,6 +419,41 @@ test('ring overflow crosses the worker boundary as a transferred spill and repla
   assert.equal(ring.duplicateDrops, 0);
   assert.equal(ring.staleSpillDrops, 0);
   assert.equal(ring.epochSkippedRecords, 0);
+});
+
+test('LIFE-27: a delayed spill prefix is not overtaken by newer publishes, then applies exactly once', async t => {
+  const f = await fixture(t, {
+    bodies: 0, eventsPerTick: 24, eventRingCapacity: 1024, holdReplies: true, publishPoses: true,
+  });
+  await f.until(200);
+  const generated = f.generatedEvents();
+  assert.ok(generated >= 48, `the held run generated events across newer publishes (${generated})`);
+  const durableSeqs = f.posts.filter(m => m.kind === 'leanDurable').map(m => m.sequence).filter(s => s > 0);
+  assert.ok(durableSeqs.length > 0, 'durable turns were published while their replies were held');
+  const heldDiag = f.lane.getDiagnostics();
+  assert.equal(heldDiag.lean.transport.lastPostApplied, 0,
+    'no durable post applied while the prefix replies are held');
+  assert.equal(heldDiag.lean.transport.closedThroughSeq, null,
+    'no turn closed ahead of its delayed prefix');
+  assert.equal(f.lane.runner.readFrameTicks({}).count, 0,
+    'the live presentation clock cannot select an unconsumed picture');
+
+  await f.pause();
+  f.deliverReplies();
+  await f.settle();
+  assert.deepEqual(f.seenEvents, Array.from({ length: generated }, (_, i) => i + 1),
+    'every delayed event applied exactly once in FIFO order');
+  assert.equal(new Set(f.seenEvents).size, f.seenEvents.length, 'no duplicate acknowledgement-side replay');
+  const diag = f.lane.getDiagnostics();
+  assert.equal(diag.lean.transport.lastPostApplied, Math.max(...durableSeqs),
+    'the last required durable sequence applied');
+  assert.equal(diag.lean.transport.durablesApplied, durableSeqs.length,
+    'each durable post applied exactly once');
+  const history = f.lane.runner.readFrameTicks({});
+  assert.ok(history.count > 0 && history.ticks[0].tick > 0,
+    'the same worker publications become selectable after their prefix, with no extra step');
+  assert.ok(diag.lean.transport.closedThroughSeq !== null, 'the closed prefix advanced after delivery');
+  assert.equal(diag.error, null);
 });
 
 test('continuous production heartbeats keep worker congestion as honest catch-up debt', async t => {

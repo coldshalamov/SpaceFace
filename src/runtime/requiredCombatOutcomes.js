@@ -492,6 +492,9 @@ export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch, 
   if (typeof dispatch !== 'function') throw new TypeError('Required outcome dispatch must be a function');
   let epoch = 0;
   let sequence = 0;
+  // Received contiguous prefix. Dispatch and acknowledgements still follow
+  // the presented clock. A retry may fill a gap after a higher sequence arrives.
+  let acceptedSeq = 0;
   let coverageTick = -1;
   let gameplayCommit = 0;
   let coveredSequence = 0;
@@ -539,6 +542,7 @@ export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch, 
     doctrineScan = null;
     epoch = nextEpoch;
     sequence = 0;
+    acceptedSeq = 0;
     coverageTick = -1;
     gameplayCommit = 0;
     coveredSequence = 0;
@@ -732,6 +736,7 @@ export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch, 
         onAccept?.(record);
       }
     }
+    while (waiting.has(acceptedSeq + 1)) acceptedSeq++;
     drain();
     return true;
   }
@@ -757,6 +762,8 @@ export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch, 
   return {
     reset, accept, cover,
     acknowledgement: () => sequence ? { epoch, sequence } : null,
-    getStats: () => ({ ...stats, epoch, sequence, waiting: waiting.size }),
+    acceptedSequence: () => acceptedSeq,
+    hasPrefix: (wantedEpoch, required) => wantedEpoch === epoch && required <= acceptedSeq,
+    getStats: () => ({ ...stats, epoch, sequence, acceptedSequence: acceptedSeq, waiting: waiting.size }),
   };
 }

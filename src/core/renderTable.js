@@ -9,10 +9,11 @@
 // This module never touches the DOM or Three.js and imports nothing; both realms load it.
 //
 // Layout (one SharedArrayBuffer, or a plain ArrayBuffer when not cross-origin isolated / in-page):
-//   Int32 header [magic, version, capacity, slotCount=8, seq, newestSlot, epoch, rowsOverflowed,
+//   Int32 header [magic, version, capacity, slotCount=8, seq, sealedPublish, epoch, rowsOverflowed,
 //                 beamDrops, tetherDrops, projectileDrops, completedSteps]
 //   then slotCount slots, each Float64:
-//     slot header (tick, time, publication, journal, lifecycle and exact player heartbeat),
+//     slot header (tick, time, exclusive ring cursor, publication, journal, lifecycle, the last
+//     required durable sequence, and the exact player heartbeat),
 //     `capacity` body rows of RENDER_ROW_STRIDE f64 - see RENDER_ROW. The first sixteen
 //     cells are also the compact, non-shared pose transfer layout. The rest supply
 //     flags, scale, vitals, engine state, team and appearance,
@@ -168,7 +169,8 @@ const HEADER_BYTES = RENDER_HEADER_BYTES;
 // Float64 slot header cells.
 const S_TICK = 0;
 const S_SIM_TIME = 1;
-// Header word 2 is reserved to keep the RTB2 layout stable.
+// Exclusive ring cursor after this slot's turn. Zero is a real cursor (initial or wrapped).
+const S_RING_SEQ = 2;
 const S_ROW_COUNT = 3;
 const S_PUBLISH = 4;
 const S_EPOCH = 5;
@@ -182,7 +184,13 @@ const S_LIFECYCLE = 12;
 const S_COMMAND = 13;
 const S_STEPS = 14;
 const S_REPLY = 15;
-const S_RETAINED = 16;
+// The last durable sequence that must have applied (its 'post' record consumed, which proves
+// the contiguous ring+spill prefix through that turn applied) before this slot may be fed.
+// Replaces the old retained-durable count in the same word: a sequence, not a count, so a
+// delayed spill or durable cannot let a newer slot overtake the turn that carries its
+// destruction/award. 0 = nothing required yet (stream start, or a replacement incarnation
+// whose publisher has not assigned a durable sequence).
+const S_REQUIRED_DURABLE = 16;
 const S_PLAYER_ID = 17;
 const S_PLAYER_OCCUPANT = 18;
 const S_OVERFLOW = 19;
@@ -194,6 +202,7 @@ const COMBAT_FIELDS = [
   'epoch', 'sequence', 'admissionGeneration', 'gameplayCommit', 'physicsCommit',
   'resolvedInputSequence', 'outcomeSequence', 'timeOrigin', 'monotonicMs',
 ];
+const S_OUTCOME = S_COMBAT + COMBAT_FIELDS.indexOf('outcomeSequence');
 const S_RECIPE_KEY = S_COMBAT + COMBAT_FIELDS.length;
 const S_RECIPE_LENGTH = S_RECIPE_KEY + 1;
 const S_ACQUISITION_LENGTH = S_RECIPE_LENGTH + 1;
@@ -541,6 +550,10 @@ export function createRenderTableWriter(descriptor, options = {}) {
     for (const e of state.entities.values()) if (e !== player) yield e;
   }
 
+  // H_SEQ protects copied rows from an overwrite. H_NEWEST is the release point
+  // for a whole turn. Its final event cursor is known only after projection, so
+  // keep pending rows private without holding the seqlock across simulation.
+  let staging = false;
   function writeTick(state, tick, simTime, deadlineMs, journal = null, clock = null, restore = null, combat = null) {
     if (!state) return 0;
     const tickN = finiteOr(tick, finiteOr(state.tick));
@@ -615,7 +628,12 @@ export function createRenderTableWriter(descriptor, options = {}) {
       slots[base + S_COMMAND] = clock?.appliedCommandSequence ?? 0;
       slots[base + S_STEPS] = combat?.stepCount ?? clock?.stepCount ?? 0;
       slots[base + S_REPLY] = clock?.replySequence ?? 0;
-      slots[base + S_RETAINED] = clock?.latestReply ? 1 + (clock.durableCount | 0) : 0;
+      // Direct writes carry their current prefix. In a staged turn sealTurn fills
+      // both fields with the final cursor before releasing the rows to readers.
+      slots[base + S_REQUIRED_DURABLE] = Number.isSafeInteger(clock?.requiredDurableSequence)
+        && clock.requiredDurableSequence > 0 ? clock.requiredDurableSequence : 0;
+      slots[base + S_RING_SEQ] = Number.isSafeInteger(clock?.ringSeq) && clock.ringSeq > 0
+        ? clock.ringSeq >>> 0 : 0;
       slots[base + S_OVERFLOW] = dropped > 0 ? 1 : 0;
       slots[base + S_TRUNCATED] = stats.overflowTicks + (dropped > 0 ? 1 : 0);
       slots[base + S_WRITE_ERRORS] = stats.writeErrors;
@@ -652,7 +670,6 @@ export function createRenderTableWriter(descriptor, options = {}) {
         const total = Atomics.load(header, H_OVERFLOWED) + dropped;
         Atomics.store(header, H_OVERFLOWED, total > INT32_MAX || total < 0 ? INT32_MAX : total);
       }
-      Atomics.store(header, H_NEWEST, slot);
       lastTick = tickN;
       stats.rows = count;
       stats.membership = membership;
@@ -670,6 +687,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
     }
     // seq only ever moves forward; moving it back would let a reader validate a torn copy.
     Atomics.store(header, H_SEQ, (seq + 2) | 0);
+    if (!staging) Atomics.store(header, H_NEWEST, publish);
     stats.writes++;
     return count;
   }
@@ -698,8 +716,22 @@ export function createRenderTableWriter(descriptor, options = {}) {
   const transferBases = new Int32Array(HISTORY_TICKS);
   return {
     writeTick,
+    beginTurn() { staging = true; },
+    sealTurn(durable, ringEnd) {
+      if (!staging) return;
+      staging = false;
+      const newest = Atomics.load(header, H_SEQ) >>> 1;
+      const prior = Atomics.load(header, H_NEWEST);
+      const count = Math.min(slotCount, (newest - prior) & PUBLISH_MASK);
+      for (let i = 0; i < count; i++) {
+        const base = (((newest - i) & PUBLISH_MASK) % slotCount) * stride;
+        slots[base + S_REQUIRED_DURABLE] = durable;
+        slots[base + S_RING_SEQ] = ringEnd >>> 0;
+      }
+      if (count) Atomics.store(header, H_NEWEST, newest);
+    },
     takeTransfer(recycled) {
-      if (pendingTransfer < 0) return null;
+      if (staging || pendingTransfer < 0) return null;
       const base = pendingTransfer;
       const publish = slots[base + S_PUBLISH];
       // Normal turns send one slot. A burst carries only the missing suffix,
@@ -786,7 +818,7 @@ function createSlotCopy() {
     deadlineMs: 0,
     rowCount: 0,
     stride: RENDER_ROW_STRIDE,
-    player: {}, unacked: 0, omittedCount: 0,
+    player: {}, unacked: 0, omittedCount: 0, requiredDurableSequence: 0, ringSeq: 0,
     combat: null, frame: { layout: ACTOR_ROW, adventureSceneRevision: 0 },
     acquisition: new Uint8Array(BLOB_BYTES),
     rows: new Float64Array(64 * RENDER_ROW_STRIDE),
@@ -826,6 +858,8 @@ export function createRenderTableReader(descriptor, options = {}) {
   let sharedIndexKey = '';
   let lastLatest = null;
   let lastLatestPublish = -1;
+  let receivedPublish = -1;
+  let prefixReady = null;
   // Floor checks and the journal consumer also call latest(). They must not
   // consume the display's advancement signal or refresh a stale picture.
   const empty = { valid: false };
@@ -905,7 +939,8 @@ export function createRenderTableReader(descriptor, options = {}) {
     entry.appliedCommandSequence = slots[base + S_COMMAND];
     entry.steps = slots[base + S_STEPS];
     entry.replySequence = slots[base + S_REPLY];
-    entry.retained = slots[base + S_RETAINED];
+    entry.requiredDurableSequence = slots[base + S_REQUIRED_DURABLE];
+    entry.ringSeq = slots[base + S_RING_SEQ];
     entry.overflow = slots[base + S_OVERFLOW] !== 0;
     entry.truncated = slots[base + S_TRUNCATED];
     entry.writeErrors = slots[base + S_WRITE_ERRORS];
@@ -968,8 +1003,8 @@ export function createRenderTableReader(descriptor, options = {}) {
     const data = new Float64Array(buffer);
     const publish = data[S_PUBLISH];
     if (!Number.isSafeInteger(publish) || publish < 0 || publish > PUBLISH_MASK
-        || (lastLatest && ((publish - lastLatestPublish) & PUBLISH_MASK) > PUBLISH_MASK / 2)
-        || publish === lastLatestPublish) return false;
+        || (receivedPublish >= 0 && ((publish - receivedPublish) & PUBLISH_MASK) > PUBLISH_MASK / 2)
+        || publish === receivedPublish) return false;
     // Validate the whole message before recycling any previously accepted copy.
     let offset = 0, count = 0;
     do {
@@ -986,10 +1021,10 @@ export function createRenderTableReader(descriptor, options = {}) {
       readSlot(entry, data, candidates[i], index, q, true);
       entry.valid = true;
     }
-    lastLatest = cache[publish % slotCount];
-    lastLatestPublish = publish;
+    receivedPublish = publish;
     header[H_SEQ] = publish * 2;
-    header[H_PUBLISHED] = lastLatest.steps;
+    header[H_NEWEST] = publish;
+    header[H_PUBLISHED] = cache[publish % slotCount].steps;
     releaseDetached();
     return true;
   }
@@ -1001,7 +1036,8 @@ export function createRenderTableReader(descriptor, options = {}) {
    * writer's in-progress slot), reading only slot headers. Returns the count, or -1 when torn.
    */
   function collect(seq1) {
-    const p = ((seq1 >>> 0) >>> 1) & PUBLISH_MASK;
+    const p = Atomics.load(header, H_NEWEST);
+    if (!untorn(seq1, p)) return 0;
     let n = 0;
     let epoch = null, life = null;
     let lastTime = Infinity;
@@ -1016,6 +1052,14 @@ export function createRenderTableReader(descriptor, options = {}) {
       const t = entry ? entry.simTime : slots[base + S_SIM_TIME];
       if (epoch === null) { epoch = e; life = l; }
       else if (e !== epoch || l !== life || !(t < lastTime)) break;
+      // Gate history, interpolation and pose selection together. A delayed
+      // publication never consumes the display cursor, even after a transfer.
+      if (prefixReady) {
+        const combatEpoch = entry ? entry.combat?.epoch : slots[base + S_COMBAT];
+        if (!prefixReady(entry ? entry.requiredDurableSequence : slots[base + S_REQUIRED_DURABLE],
+            entry ? entry.ringSeq : slots[base + S_RING_SEQ], combatEpoch,
+            combatEpoch ? (entry ? entry.combat.outcomeSequence : slots[base + S_OUTCOME]) : 0)) continue;
+      }
       candidates[n] = q;
       candidateTimes[n] = t;
       lastTime = t;
@@ -1273,6 +1317,7 @@ export function createRenderTableReader(descriptor, options = {}) {
 
   return {
     latest, acceptTransfer, readFrameTicks,
+    setPrefixReady(predicate) { prefixReady = predicate; },
     // Pin both private copies before input, journal reads or an intervening
     // worker publication can recycle them. The fence reuses these at draw.
     retainFramePair(selection) { bracket(null, retained, selection); },
@@ -1342,7 +1387,7 @@ export function createRenderTableReader(descriptor, options = {}) {
       projectiles: Atomics.load(header, H_PROJECTILE_DROPS),
     }),
     /** Newest completed publish (cheap liveness probe; no copy). */
-    peekPublish: () => (((Atomics.load(header, H_SEQ) >>> 0) >>> 1) & PUBLISH_MASK),
+    peekPublish: () => Atomics.load(header, H_NEWEST),
     rowsOverflowed: () => Atomics.load(header, H_OVERFLOWED),
     getStats: () => ({ ...stats }),
   };
