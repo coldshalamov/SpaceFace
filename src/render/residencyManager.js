@@ -11535,18 +11535,25 @@ export function captureGpuResidencyPass(renderer, target, pass = 'color') {
     return ready(draw, layout)
       && gpu.attached(layout, draw, openingPreparedLeafKey(draw, options.context?.()));
   }
-  function attach(draw, life) {
+  function attach(draw, life, missing) {
     const layout = entry(draw);
-    return ready(draw, layout)
-      && gpu.attach(layout, draw, life, openingPreparedLeafKey(draw, options.context?.()));
+    if (!ready(draw, layout)) {
+      if (missing && layout && current() && life.current(draw)) missing.push(draw);
+      return false;
+    }
+    return gpu.attach(layout, draw, life, openingPreparedLeafKey(draw, options.context?.()));
   }
-  function attachSubject(root, life, touch) {
+  function attachSubject(root, life, touch, missing) {
+    if (missing) missing.length = 0;
     if (!touch?.drawnLeafIds?.length || touch.skipped || touch.contextLost || touch.incomplete
         || !current() || !life.current()) return false;
     const drawn = new Set(touch.drawnLeafIds);
     root.traverse(draw => {
-      if (drawn.has(draw.uuid) && attach(draw, life)) drawn.delete(draw.uuid);
+      if (drawn.has(draw.uuid) && attach(draw, life, missing)) drawn.delete(draw.uuid);
     });
+    // A missing owner or removed draw invalidates the receipt. Only live leaves
+    // with incomplete layout/buffer proof can be prepared for a fresh draw.
+    if (missing && drawn.size !== missing.length) missing.length = 0;
     return drawn.size === 0;
   }
   return {

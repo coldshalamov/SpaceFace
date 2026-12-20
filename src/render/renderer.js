@@ -11659,9 +11659,9 @@ export const render = {
         }
         admissionOptions.onPreparationLeg?.(leg, dedicatedUrgent);
       };
-      const prepare = async () => {
+      const prepare = async (missingLeaves = null) => {
         beginLeg('pipeline');
-        scheduleFlightShadowDepth(subject);
+        if (!missingLeaves) scheduleFlightShadowDepth(subject);
         // The broad opening census owns optional mounted roots. It will
         // attach them after the actual upload, link and target draw.
         if (state.mode === 'loading' && state.render.liveSectorGpuAdmission !== true
@@ -11672,24 +11672,27 @@ export const render = {
             return { skipped: true, exactTargetDeferred: true, reason: 'opening-scene-census-owns-mounted-root' };
           }
         }
-        await stampSubjectEnvAsync(subject);
+        if (!missingLeaves) await stampSubjectEnvAsync(subject);
         if (!ownsPackage(subject)) throw ownerInactiveTouchError();
         const urgentUpload = deadlineLane || (state.mode === 'flight'
           && Number.isFinite(getLoadSession(state).paint.firstPlayableFrameAt)
           && admissionSubjectIsOnDeadlineGlass(subject, state));
-        const pipelines = await prepareFlightPrograms(renderer, this._renderGraph.sceneTarget, cam.obj, scene, [subject], {
-          gpuPass, isActive: () => ownsPackage(subject),
+        const active = () => ownsPackage(subject) && (!missingLeaves || missingLeaves.every(draw => life.current(draw)));
+        const roots = missingLeaves || [subject];
+        const pipelines = await prepareFlightPrograms(renderer, this._renderGraph.sceneTarget, cam.obj, scene, roots, {
+          gpuPass, isActive: active, leavesOnly: !!missingLeaves,
           yieldToMain: createSlicedYield(yieldToBrowser, { sliceMs: ADMISSION_SLICE_TARGET_MS }),
           // The residency notes its uploads on this admission's pass. A pass captured later can
           // carry another key (nocturne shadows or tone mapping moved), and attachSubject would
           // then find linked rows with no upload: "missing GPU receipt" after a good draw.
           upload: (pass) => {
             beginLeg('residency');
-            return preparePipelineSubjectResidency(gpuResidencyAdmissions, subject, admissionOptions,
+            return preparePipelineSubjectResidency(gpuResidencyAdmissions, missingLeaves || subject,
+              missingLeaves ? { ...admissionOptions, isActive: active } : admissionOptions,
               urgentUpload, pass || gpuPass);
           },
         });
-        if (!ownsPackage(subject)) throw ownerInactiveTouchError();
+        if (!active()) throw ownerInactiveTouchError();
         return assertCompleteAppearanceAdmission({ pipelines, gpuResidency: pipelines.buffers });
       };
       let exactTargetReady = true;
@@ -11743,9 +11746,10 @@ export const render = {
             // state — the same touch the opening plan runs — so any residual variant links here,
             // behind the pending latch, instead of inside a presented bloom frame.
             try {
-              const touchReceipt = await submitExactSubjectTouch(
+              const touch = () => submitExactSubjectTouch(
                 subject, admissionOptions.isActive, deadlineLane, menuSliced,
               );
+              const touchReceipt = await touch();
               if (touchReceipt?.skipped || touchReceipt?.incomplete || touchReceipt?.contextLost) {
                 exactTargetReady = false;
                 exactTouchFailure = touchReceipt;
@@ -11753,7 +11757,29 @@ export const render = {
                   assertCompleteAppearanceAdmission(touchReceipt, () => exactTargetSkipBackedByInstancePool(subject));
                 }
               } else if (exactTargetReady && ownsPackage(subject)) {
-                exactTargetReady = gpuPass.attachSubject(subject, life, touchReceipt);
+                const missing = admissionOptions.strict === true ? [] : null;
+                exactTargetReady = gpuPass.attachSubject(subject, life, touchReceipt, missing);
+                // A mounted leaf can change material/layout while the two preparation
+                // lanes yield. Reconcile just those live leaves once. Never attach the
+                // old draw after compiling or accept a redraw that omitted a failed leaf.
+                if (!exactTargetReady && missing?.length) {
+                  await prepare(missing);
+                  beginLeg('exact-target');
+                  const fresh = await touch();
+                  const drawn = new Set(fresh?.drawnLeafIds);
+                  exactTargetReady = missing.every(draw => drawn.has(draw.uuid))
+                    && gpuPass.attachSubject(subject, life, fresh);
+                  if (!exactTargetReady) {
+                    const draw = missing.find(leaf => !drawn.has(leaf.uuid) || !gpuPass.ready(leaf)) || missing[0];
+                    const reason = !drawn.has(draw.uuid) ? 'not redrawn'
+                      : !gpuPass.linked(gpuPass.entry(draw)) ? 'unlinked'
+                      : !gpuPass.uploaded(draw) ? 'upload not current' : 'attachment rejected';
+                    exactTouchFailure = {
+                      attached: false, reason: fresh?.reason || ('missing GPU receipt after rebind for '
+                        + admissionSubjectLabel(subject) + ' / ' + (draw.name || draw.type) + ': ' + reason),
+                    };
+                  }
+                }
               }
             } catch (error) {
               if (isOwnerInactiveTouchError(error)) throw error;
@@ -11815,7 +11841,8 @@ export const render = {
             }
             const exactTargetCovered = exactTargetReady || exactTargetSkipBackedByInstancePool(subject);
             if (admissionOptions.strict === true && !exactTargetCovered) {
-              throw new Error('Required authored appearance has no current fitted draw: ' + (exactTouchFailure?.reason || 'missing GPU receipt'));
+              throw new Error('Required authored appearance has no current fitted draw: '
+                + (exactTouchFailure?.reason || ('missing GPU receipt for ' + admissionSubjectLabel(subject))));
             }
             return exactTouchFailure || { ...result, attached: exactTargetReady };
           });
