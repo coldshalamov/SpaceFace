@@ -5,6 +5,7 @@ import {
   shipPitchCandidates,
   updateShipPitchPresentation,
 } from '../src/render/shipPitchPresentation.js';
+import { projectHullSocket } from '../src/render/instanceLayer/poseOffsets.js';
 
 function craft(type = 'ship', overrides = {}) {
   return {
@@ -50,6 +51,113 @@ test('ship pitch uses the maintained ship-like domain and preserves exact craft 
   closeTo(cruiseDrone.pitch, -0.025 * easing, 'cruise pitch cue');
   assert.equal(unrelatedIndexedOut.pitch, 0,
     'unrelated authoritative entities are not visited once the ship-like index is available');
+});
+
+test('thrust lean loads faster than it returns, and a heavy hull takes longer', () => {
+  const lean = (mass, boosting, pitch) => {
+    const ship = craft('ship', { mass, pitch, bank: 0, flags: { boosting, docked: false } });
+    updateShipPitchPresentation({ entityList: [ship] }, 0.1);
+    return ship.pitch;
+  };
+  const loaded = -lean(24, true, 0);
+  const released = 0.13 + lean(24, false, -0.13);
+  assert.ok(loaded > released * 1.5, `load ${loaded} vs return ${released}`);
+  assert.ok(-lean(600, true, 0) < loaded * 0.7, 'heavy hulls lag');
+});
+
+test('a player shove ends on a teleport or a new occupant instead of following the new body', () => {
+  for (const change of [
+    (ship) => { ship.pos.x += 900; },
+    (ship) => { ship.occupantGeneration = 2; },
+  ]) {
+    const ship = craft('ship', { id: 1, bank: 0, pos: { x: 0, z: 0 }, occupantGeneration: 1,
+      externalShoveReceipt: '60|0|8|8' });
+    const state = { playerId: 1, tick: 60, entityList: [ship] };
+    updateShipPitchPresentation(state, 1 / 60, 1);
+    state.tick = 64;
+    updateShipPitchPresentation(state, 1 / 60, 1.05);
+    assert.ok(ship.bank > 0.02 && ship.presentation.externalShove, 'the shove is live');
+    change(ship);
+    updateShipPitchPresentation(state, 1 / 60, 1.07);
+    assert.equal(ship.presentation.externalShove, undefined);
+  }
+});
+
+// A live shove on the player, driven by the mirrored receipt the page really receives.
+function shovedPlayer(receipt) {
+  const ship = craft('ship', { id: 1, bank: 0, pos: { x: 0, z: 0 }, occupantGeneration: 1,
+    externalShoveReceipt: receipt });
+  const state = { playerId: 1, tick: 60, entityList: [ship] };
+  let now = 1;
+  const step = (frames = 1) => {
+    for (let i = 0; i < frames; i++) {
+      now += 1 / 60;
+      state.tick++;
+      updateShipPitchPresentation(state, 1 / 60, now);
+    }
+  };
+  updateShipPitchPresentation(state, 1 / 60, now);
+  step(4);
+  assert.ok(Math.abs(ship.bank) > 0.02 && ship.presentation.externalShove, 'the shove is live');
+  return { ship, step };
+}
+
+// The analytic fallback for a starboard mount, with the arguments the VFX callers pass. A mount
+// on the centre line would not move under roll.
+function starboardSocket(ship) {
+  return projectHullSocket({}, 0, 6, ship.rot, ship.presentation?.tumble || ship);
+}
+
+test('the roll of an ended shove levels, and hull sockets level with it', () => {
+  const ends = {
+    teleport: (ship) => { ship.pos.x += 900; },
+    occupant: (ship) => { ship.occupantGeneration = 2; },
+  };
+  for (const [name, end] of Object.entries(ends)) {
+    for (const receipt of ['60|0|8|8', '60|0|-8|8']) {
+      const { ship, step } = shovedPlayer(receipt);
+      const staleBank = ship.bank;
+      assert.ok(Math.abs(starboardSocket(ship).y) > 0.1, 'the live roll moves the mount');
+      end(ship);
+      step();
+      assert.equal(ship.presentation.externalShove, undefined);
+      const eased = ship.bank / staleBank;
+      assert.ok(eased > 0.8 && eased < 1, `${name}: the roll eases out instead of snapping, got ${eased}`);
+      // Even the largest shove roll (0.42) falls under 0.0005 in 1.13 s at the 6/s level rate.
+      step(69);
+      for (let i = 0; i < 30; i++) {
+        assert.equal(ship.bank, 0, `${name}: level inside the settle window, and it stays level`);
+        const socket = starboardSocket(ship);
+        assert.ok(Math.abs(socket.y) < 1e-12 && Math.abs(socket.z - 6) < 1e-12,
+          `${name}: the mount sits on the levelled hull`);
+        step();
+      }
+      assert.equal(ship.presentation.shoveBankLeft, undefined);
+    }
+  }
+});
+
+test('a shove that settles on its own leaves no roll behind', () => {
+  const { ship, step } = shovedPlayer('60|0|8|8');
+  step(150);
+  assert.equal(ship.presentation.externalShove, undefined);
+  assert.equal(ship.bank, 0);
+});
+
+test('levelling an ended shove gives way to the first bank flight writes', () => {
+  const { ship, step } = shovedPlayer('60|0|8|8');
+  ship.pos.x += 900;
+  step(3);
+  assert.ok(ship.bank > 0.02, 'still levelling');
+  ship.bank = 0.2; // the steering bank flight writes on its next step
+  step(60);
+  assert.equal(ship.bank, 0.2, 'a steady turn keeps its bank');
+
+  const steering = shovedPlayer('60|0|8|8');
+  steering.ship.bank = 0.2; // flight wrote after the last shove frame, before the teleport
+  steering.ship.pos.x += 900;
+  steering.step(60);
+  assert.equal(steering.ship.bank, 0.2, 'a bank the shove did not write is never claimed');
 });
 
 test('ship pitch keeps legacy fallback, lifecycle skips, and zero settling', () => {

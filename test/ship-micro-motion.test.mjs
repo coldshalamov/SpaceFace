@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Group, MeshStandardMaterial } from 'three';
+import { createDamageRouter, scalarHitToDamagePacket } from '../src/combat/damage.js';
+import { createCombatCatalog } from '../src/combat/runtime.js';
 import { createBus } from '../src/core/eventBus.js';
 import {
   createShipMicroMotionTracker,
@@ -112,24 +114,235 @@ test('ship micro-motion: combat damage induces impact flinch and shudder', () =>
   assert.ok(mesh.userData.hull.position.z !== 0, 'hull received lateral impact displacement');
 });
 
-test('ship micro-motion: boost throttle surge squats and idle breathing activates when stopped', () => {
+// The renderer rewrites the hull's base bank and pitch from the snapshot before every update.
+function present(tracker, entity, mesh, t, dt, options) {
+  const hull = mesh.userData.hull;
+  hull.rotation.x = entity.bank || 0;
+  hull.rotation.z = entity.pitch || 0;
+  tracker.updateCraftMicroMotion(entity, mesh, t, dt, options);
+  return hull;
+}
+
+function craft(over = {}) {
+  return { id: 101, mass: 24, radius: 12, rot: 0, pos: { x: 0, z: 0 }, vel: { x: 60, z: 0 }, flags: {}, ...over };
+}
+
+test('throttle load: braking dips the nose, power squats the tail, and a held speed is level', () => {
+  const fly = (accel) => {
+    const tracker = createShipMicroMotionTracker();
+    const mesh = createMockMesh();
+    const entity = craft({ vel: { x: 100, z: 0 } });
+    let t = 1;
+    present(tracker, entity, mesh, t, 1 / 60);
+    for (let i = 0; i < 18; i++) {
+      entity.vel.x += accel / 60;
+      present(tracker, entity, mesh, t += 1 / 60, 1 / 60);
+    }
+    const loaded = mesh.userData.hull.rotation.z;
+    for (let i = 0; i < 150; i++) present(tracker, entity, mesh, t += 1 / 60, 1 / 60);
+    return { loaded, held: tracker.peekRecord(entity.id).accelSurge };
+  };
+  const brake = fly(-160);
+  const power = fly(160);
+  assert.ok(brake.loaded < -0.02, `braking loads the nose: ${brake.loaded}`);
+  assert.ok(power.loaded > 0.008, `power loads the tail: ${power.loaded}`);
+  assert.equal(brake.held, 0, 'the load leaves once the speed holds');
+  assert.equal(power.held, 0);
+});
+
+test('throttle load: swinging the nose at constant velocity is not braking', () => {
   const tracker = createShipMicroMotionTracker();
   const mesh = createMockMesh();
+  const entity = craft({ vel: { x: 100, z: 0 } });
+  for (let i = 0; i < 30; i++) {
+    entity.rot = i * 0.05;
+    present(tracker, entity, mesh, 1 + i / 60, 1 / 60);
+  }
+  assert.equal(tracker.peekRecord(entity.id).accelSurge, 0);
+});
 
-  // Boosting craft
-  const boostingEntity = { id: 101, vel: { x: 120, z: 0 }, flags: { boosting: true } };
-  tracker.updateCraftMicroMotion(boostingEntity, mesh, 2.0, 0.016);
-  tracker.updateCraftMicroMotion(boostingEntity, mesh, 2.05, 0.05);
+test('an idle hull rests exactly and never bobs, including after a hit', () => {
+  const tracker = createShipMicroMotionTracker();
+  const mesh = createMockMesh();
+  const entity = craft({ vel: { x: 0, z: 0 } });
+  let t = 5;
+  present(tracker, entity, mesh, t, 1 / 60);
+  tracker.onDamage({ targetId: entity.id, damage: 45, approach: { x: 0, z: 1 } });
+  for (let i = 0; i < 360; i++) present(tracker, entity, mesh, t += 1 / 60, 1 / 60);
+  for (let i = 0; i < 60; i++) {
+    const hull = present(tracker, entity, mesh, t += 1 / 60, 1 / 60);
+    for (const v of [hull.position.x, hull.position.y, hull.position.z, hull.rotation.x, hull.rotation.z]) {
+      assert.ok(Math.abs(v) < 1e-12, `settled hull moved: ${v}`);
+    }
+  }
+});
 
-  // Squat pitch and powerplant vibration
-  assert.ok(mesh.userData.hull.rotation.z < 0, `boosting squats nose-up/tail-down: ${mesh.userData.hull.rotation.z}`);
+test('recoil and hit recovery read the same at 30, 60 and 144 Hz', () => {
+  const at = (hz) => {
+    const tracker = createShipMicroMotionTracker();
+    const mesh = createMockMesh();
+    const entity = craft();
+    present(tracker, entity, mesh, 1, 1 / hz);
+    tracker.onFire({ ownerId: entity.id, weaponId: 'wpn_railgun_m', hardpointIdx: 0 });
+    tracker.onDamage({ targetId: entity.id, damage: 40, approach: { x: 0, z: 1 } });
+    for (let i = 1; i <= hz / 6; i++) present(tracker, entity, mesh, 1 + i / hz, 1 / hz);
+    const rec = tracker.peekRecord(entity.id);
+    return [rec.recoilX, rec.recoilPitch, rec.flinchRoll, rec.flinchZ,
+      mesh.userData.weapons[0].userData.barrelRecoilX];
+  };
+  const reference = at(60);
+  for (const hz of [30, 144]) {
+    at(hz).forEach((v, i) => assert.ok(Math.abs(v - reference[i]) < 1e-9, `${hz} Hz channel ${i}: ${v} vs ${reference[i]}`));
+  }
+});
 
-  // Stopped craft: zero-G spatial breathing
-  const stoppedEntity = { id: 102, vel: { x: 0, z: 0 }, flags: {} };
-  const meshStopped = createMockMesh();
-  tracker.updateCraftMicroMotion(stoppedEntity, meshStopped, 5.0, 0.016);
-  assert.ok(meshStopped.userData.hull.position.y !== 0, 'idle breathing produces subtle vertical heave');
-  assert.ok(meshStopped.userData.hull.rotation.x !== 0, 'idle breathing produces subtle roll oscillation');
+test('hull weight stretches the settle and keeps the peak, with no swing past rest', () => {
+  const kick = (mass) => {
+    const tracker = createShipMicroMotionTracker();
+    const mesh = createMockMesh();
+    const entity = craft({ mass });
+    present(tracker, entity, mesh, 1, 1 / 240);
+    tracker.onFire({ ownerId: entity.id, weaponId: 'wpn_railgun_m', hardpointIdx: 0 });
+    let peak = 0, peakAt = 0, worst = -Infinity;
+    for (let i = 1; i < 480; i++) {
+      present(tracker, entity, mesh, 1 + i / 240, 1 / 240);
+      const x = tracker.peekRecord(entity.id).recoilX;
+      if (x < peak) { peak = x; peakAt = i; }
+      worst = Math.max(worst, x);
+    }
+    return { peak, peakAt, worst };
+  };
+  const light = kick(11);
+  const heavy = kick(600);
+  assert.ok(Math.abs(light.peak / heavy.peak - 1) < 0.02, 'weight does not change the authored peak');
+  assert.ok(heavy.peakAt > light.peakAt * 2, `heavy loads slower: ${heavy.peakAt} vs ${light.peakAt}`);
+  assert.ok(light.worst <= 0 && heavy.worst <= 0, 'neither swings past rest');
+});
+
+test('a hit pushes the hull along the shot in its own frame, whichever way it faces', () => {
+  for (const rot of [0, Math.PI / 2, -2.1]) {
+    const tracker = createShipMicroMotionTracker();
+    const mesh = createMockMesh();
+    const entity = craft({ rot });
+    present(tracker, entity, mesh, 1, 1 / 60);
+    // Shot travelling toward the ship's own starboard.
+    tracker.onDamage({ targetId: entity.id, damage: 45,
+      approach: { x: -Math.sin(rot), z: Math.cos(rot) } });
+    present(tracker, entity, mesh, 1 + 1 / 60, 1 / 60);
+    const rec = tracker.peekRecord(entity.id);
+    assert.ok(rec.flinchZ > 0.05, `pushed to starboard at rot ${rot}: ${rec.flinchZ}`);
+    assert.ok(Math.abs(rec.flinchX) < 1e-9, 'no false fore-aft push');
+    assert.ok(rec.flinchRoll > 0, 'and it leans with the push');
+  }
+});
+
+test('a shot through the real damage router leans the drawn hull with the push', () => {
+  const tracker = createShipMicroMotionTracker();
+  const bus = createBus();
+  const ship = (id, team) => craft({ id, team, type: 'ship', alive: true, rot: -2.1,
+    hull: 400, hullMax: 400, shield: 0, shieldMax: 0, armorHp: 0, armorMax: 0 });
+  const target = ship(3, 2);
+  const state = { tick: 1, playerId: 1, combat: { traces: [] },
+    entities: new Map([[1, ship(1, 0)], [2, ship(2, 1)], [3, target]]),
+    settings: { gameplay: { difficulty: 'veteran' } } };
+  const route = createDamageRouter({ state, catalog: createCombatCatalog(), bus, helpers: {} },
+    { schedule: () => {} });
+  tracker.bindEvents(bus);
+  try {
+    const mesh = createMockMesh();
+    present(tracker, target, mesh, 1, 1 / 60);
+    // World direction that runs toward the target's own starboard.
+    const approach = { x: -Math.sin(target.rot), z: Math.cos(target.rot) };
+    route({ attackerId: 2, targetId: 3,
+      origin: { kind: 'weapon', id: 'wpn_pulse_laser_s', weaponId: 'wpn_pulse_laser_s' },
+      packet: scalarHitToDamagePacket({ damage: 40, damageType: 'kinetic', pos: { x: 0, z: 0 },
+        approach, normal: { x: -approach.x, z: -approach.z } }) });
+    const hull = present(tracker, target, mesh, 1 + 1 / 60, 1 / 60);
+    const rec = tracker.peekRecord(target.id);
+    assert.ok(rec.flinchZ > 0.02, `the live payload pushes to starboard: ${rec.flinchZ}`);
+    assert.ok(Math.abs(rec.flinchX) < 1e-9, 'with no false fore-aft push');
+    assert.ok(hull.rotation.x > 0, 'and the drawn hull leans that way');
+    assert.deepEqual([target.pos.x, target.pos.z, target.rot], [0, 0, -2.1], 'the body itself is untouched');
+  } finally { tracker.unbindEvents(); }
+});
+
+test('a stack of heavy hits and shots stays inside the hull envelope', () => {
+  const tracker = createShipMicroMotionTracker();
+  const mesh = createMockMesh();
+  const entity = craft();
+  let t = 1;
+  present(tracker, entity, mesh, t, 1 / 60);
+  for (let i = 0; i < 40; i++) {
+    tracker.onFire({ ownerId: entity.id, weaponId: 'wpn_torpedo_l', hardpointIdx: 0 });
+    tracker.onDamage({ targetId: entity.id, damage: 500, approach: { x: 0.6, z: 0.8 } });
+    const hull = present(tracker, entity, mesh, t += 1 / 60, 1 / 60);
+    assert.ok(Math.hypot(hull.position.x, hull.position.z) < 1.1);
+    assert.ok(Math.abs(hull.rotation.x) < 0.32 && Math.abs(hull.rotation.z) < 0.22);
+  }
+});
+
+test('teleport, rewound clock and respawn drop old impulses; ordinary flight does not', () => {
+  const struck = () => {
+    const tracker = createShipMicroMotionTracker();
+    const mesh = createMockMesh();
+    const entity = craft({ isPlayer: true });
+    present(tracker, entity, mesh, 1, 1 / 60);
+    tracker.onFire({ ownerId: entity.id, weaponId: 'wpn_railgun_m', hardpointIdx: 0 });
+    tracker.onDamage({ targetId: entity.id, damage: 60, approach: { x: 0, z: 1 } });
+    present(tracker, entity, mesh, 1 + 1 / 60, 1 / 60);
+    return { tracker, mesh, entity };
+  };
+  const check = (label, act, t, kept) => {
+    const o = struck();
+    act(o);
+    present(o.tracker, o.entity, o.mesh, t, 1 / 60);
+    const rec = o.tracker.peekRecord(o.entity.id);
+    const barrel = o.mesh.userData.weapons[0].userData.barrel;
+    if (kept) {
+      assert.ok(rec.recoilX < 0 && rec.flinchRoll > 0, label);
+      return;
+    }
+    assert.equal(Math.abs(rec.recoilX), 0, label);
+    assert.equal(Math.abs(rec.flinchRoll), 0, label);
+    assert.equal(barrel.position.x, 0.5, `${label}: barrel home`);
+  };
+  const next = 1 + 2 / 60;
+  check('teleport', (o) => { o.entity.pos.x += 900; }, next, false);
+  check('rewound clock', () => {}, 0.2, false);
+  check('respawn', (o) => o.tracker.onPlayerRespawn(), next, false);
+  check('ordinary travel', (o) => { o.entity.pos.x += 1; }, next, true);
+});
+
+test('the player gives one hit one response: an admitted shove owns the roll', () => {
+  const tracker = createShipMicroMotionTracker();
+  const mesh = createMockMesh();
+  const entity = craft({ isPlayer: true, presentation: {} });
+  let t = 1;
+  present(tracker, entity, mesh, t, 1 / 60);
+  tracker.onDamage({ targetId: entity.id, damage: 60, approach: { x: 0, z: 1 } });
+  present(tracker, entity, mesh, t += 1 / 60, 1 / 60);
+  entity.presentation.externalShove = {};
+  entity.bank = 0.2;
+  for (let i = 0; i < 12; i++) present(tracker, entity, mesh, t += 1 / 60, 1 / 60);
+  assert.ok(Math.abs(mesh.userData.hull.rotation.x - 0.2) < 0.01,
+    `only the shove roll is drawn: ${mesh.userData.hull.rotation.x}`);
+});
+
+test('reduced motion keeps a short push along the hit and nothing that swings back', () => {
+  const tracker = createShipMicroMotionTracker();
+  const mesh = createMockMesh();
+  const entity = craft();
+  let t = 1;
+  present(tracker, entity, mesh, t, 1 / 60, { motionReduce: true });
+  tracker.onDamage({ targetId: entity.id, damage: 60, weaponId: 'wpn_concussion_cannon_m',
+    approach: { x: 0, z: 1 }, origin: { kind: 'weapon' } });
+  let first = null;
+  for (let i = 0; i < 90; i++) {
+    const hull = present(tracker, entity, mesh, t += 1 / 60, 1 / 60, { motionReduce: true });
+    if (first == null) first = hull.position.z;
+    assert.ok(hull.position.z >= 0 && hull.rotation.x >= -1e-9, `no rebound on frame ${i}`);
+  }
+  assert.ok(first > 0.02 && first < 0.4, `short directional push: ${first}`);
 });
 
 test('ship micro-motion: mining drill bit rotates during active extraction', () => {

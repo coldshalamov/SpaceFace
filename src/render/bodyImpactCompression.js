@@ -34,6 +34,17 @@ export function massYieldScale(massT) {
   return impactClamp(Math.sqrt(CONTACT_SQUASH_REF_MASS / m), 0.14, 1.4);
 }
 
+// How fast a hull answers a load, as a multiplier on presentation time. Live hulls run from 11 t
+// to 600 t. Scaling time keeps the peak of a kick where it was authored and only stretches how
+// long the body takes to load and settle. An unknown mass keeps the reference pace.
+const SETTLE_REF_MASS = 24;
+
+export function hullSettlePace(massT) {
+  const mass = Number(massT);
+  if (!Number.isFinite(mass) || mass <= 0) return 1;
+  return impactClamp(Math.pow(SETTLE_REF_MASS / mass, 0.25), 0.5, 1.2);
+}
+
 export function contactSquashImpulse(dv, massT) {
   const v = Number(dv);
   if (!Number.isFinite(v) || v < CONTACT_SQUASH_DV_FLOOR) return 0;
@@ -127,6 +138,14 @@ function unitXZ(nx, nz) {
   return { x: x / len, z: z / len };
 }
 
+// The occupant that took the hit. Entity ids recycle, so the id alone can hand a dead body's
+// dent to its replacement.
+function occupantOf(state, entityId) {
+  const ents = state && state.entities;
+  const body = ents && typeof ents.get === 'function' ? ents.get(entityId) : null;
+  return Number.isSafeInteger(body?.occupantGeneration) ? body.occupantGeneration : null;
+}
+
 function distSqToPlayer(state, entityId, fallbackPos) {
   const ents = state && state.entities;
   const player = state && state.playerId != null && ents && typeof ents.get === 'function'
@@ -170,7 +189,13 @@ export function createBodyImpactCompressionBook(cap = BODY_IMPACT_COMPRESSION_CA
       const nx = dir ? dir.x : 1;
       const nz = dir ? dir.z : 0;
 
-      const existing = active.get(entityId);
+      const generation = occupantOf(state, entityId);
+      let existing = active.get(entityId);
+      if (existing && generation != null && existing.generation != null
+          && existing.generation !== generation) {
+        active.delete(entityId);
+        existing = null;
+      }
       if (existing) {
         // Keep the stronger tier if already active, or refresh on equal/stronger hit.
         if (tier.comp >= existing.tier.comp || existing.elapsedS >= existing.tier.inS) {
@@ -210,6 +235,7 @@ export function createBodyImpactCompressionBook(cap = BODY_IMPACT_COMPRESSION_CA
       const eval0 = evaluateImpactCompression(tier, 0, rm);
       active.set(entityId, {
         entityId,
+        generation,
         tierName,
         tier,
         nx,
@@ -318,7 +344,11 @@ const SCALE_EPS = 1e-5;
  */
 export function applyBodyImpactCompression(entityId, mesh, book) {
   if (!mesh || !mesh.scale) return false;
-  const rec = book && entityId != null ? book.get(entityId) : null;
+  let rec = book && entityId != null ? book.get(entityId) : null;
+  if (rec && rec.generation != null) {
+    const occupant = mesh.userData?.presentationOccupantGeneration;
+    if (occupant != null && occupant !== rec.generation) rec = null;
+  }
   const swell = book && typeof book.swellFor === 'function' && typeof book.swellCount === 'function'
     && book.swellCount() > 0 ? book.swellFor(entityId) : 1;
   let state = meshScaleRecords.get(mesh);

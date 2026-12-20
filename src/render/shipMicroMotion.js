@@ -2,11 +2,12 @@
 //
 // Solves visual stiffness across combat, flight, and environmental interactions:
 //   1. Weapon Fire Mechanical Recoil: Hull kicks backward along local -X on firing, scaled by
-//      gun family, with snappy critically damped spring recovery.
+//      gun family, on a closed-form critically damped return paced by hull mass.
 //   2. Weapon Barrel Recoil Stroke: Individual weapon barrels visibly stroke backward on the ship
-//      mesh when their hardpoint discharges and spring return forward.
+//      mesh when their hardpoint discharges: compress, short hold, mechanical return along the
+//      axis the gun fired on. Another shot starts from wherever the barrel is.
 //   3. Dynamic Turret Target Tracking: Articulated weapon heads smoothly traverse toward active
-//      targets with realistic mechanical angular velocity, falling back to alert idle sweeps.
+//      targets with realistic mechanical angular velocity, then park on a watch angle and stop.
 //   4. Weapon Cooling Fins Blackbody Glow: Radiator fins transition from black to cherry-red,
 //      fiery orange, and incandescent white heat as weapons fire, cooling with convective dissipation.
 //   5. Forced Heat Venting: Overheating ships enter rapid thermal dump with lateral steam jets.
@@ -18,10 +19,12 @@
 //   9. Jump Drive Spool-Up Vibration: High-frequency reactor tremor ramps with jump charge progress,
 //      releasing with a dramatic warp-out forward snap and deceleration dive.
 //  10. Docking Clamp Contact Clonk: Magnetic berth connection delivers a crisp mechanical contact shudder.
-//  11. Flight Throttle Dynamics: Throttle acceleration produces nose-up squat; retro braking dives.
-//  12. Turn Bank Overshoot & Harmonic Settle: Rolling out of a hard turn exhibits slight inertia rebound.
+//  11. Flight Throttle Dynamics: speeding up squats the tail and braking loads the nose, from
+//      measured acceleration along the hull. It returns to zero once the speed holds; the steady
+//      thrust lean belongs to shipPitchPresentation.
+//  12. Turn Bank: the hull loads into a turn and settles out of it at its own weight's pace.
 //  13. Powerplant Boost Shudder: High-frequency micro-tremor conveys engine strain at peak boost.
-//  14. Zero-G Spatial Breathing: Subtle multi-axis attitude drift gives idle craft living presence.
+//  14. Rest: an idle hull settles to its exact pose and stays there. Nothing bobs.
 //  15. RCS Attitude Justification: Signed actuator demand resolves to Newton-correct corner-nozzle
 //      firings (translation pairs, yaw diagonal couples, retro twins); the hull kicks with the push
 //      and VFX renders razor-sharp white cold-gas puffs at the live nozzles.
@@ -71,7 +74,7 @@
 //      the solver IS turning over reads as a body rolling, never a static mannequin.
 
 import { resolveRcsFirings, resolveActuatorScale } from './rcsJets.js';
-import { massYieldScale } from './bodyImpactCompression.js';
+import { hullSettlePace, massYieldScale } from './bodyImpactCompression.js';
 import { applyLocalMotionPose, createPoseOffsetRecord } from './instanceLayer/poseOffsets.js';
 import { resolveGunHullNudge } from './feel.js';
 export { massYieldScale } from './bodyImpactCompression.js';
@@ -93,10 +96,121 @@ import {
 } from '../presentation/flightOverheadMath.js';
 
 // Quiet parked craft still paid full RCS/gimbal/bell/haul springs every closure tick.
-// Settled fast-path keeps zero-G idle breath (Massline UVP) and skips the rest.
+// The settled fast path holds the exact rest pose and skips the rest.
 
 const SETTLED_SPRING_EPS = 1e-4;
 const SETTLED_SPEED_MAX = 12;
+
+// --- Hull load response ---------------------------------------------------------------------
+// Every kick is a velocity on a critically damped spring solved in closed form, so it peaks once
+// at v / (e * rate), never swings past rest, and reads the same at any frame rate. Hull weight
+// scales the time fed to the springs (hullSettlePace), not their rates: a heavy ship takes the
+// same authored lean and is slower to load and settle.
+const DT_MAX_S = 0.25;              // the renderer's own world-step ceiling
+const RECOIL_RATE = 12.5;
+const FLINCH_RATE = 10.8;
+const IMPACT_YAW_RATE = 9.1;
+const RECOIL_SHUDDER_DECAY = 14;
+const FLINCH_SHUDDER_DECAY = 12;
+const FLINCH_TRAVEL_DECAY = 16;
+// Ceilings on the summed recoil + hit response. Loft, haul and the death slide have their own.
+const HIT_ROLL_MAX = 0.28;          // rad
+const HIT_PITCH_MAX = 0.20;         // rad
+const HIT_TRAVEL_RADII = 0.08;      // hull radii, clamped to the next two
+const HIT_TRAVEL_MIN_WU = 0.45;
+const HIT_TRAVEL_MAX_WU = 1.2;
+const REDUCED_HIT_SCALE = 0.3;
+// The player's admitted shove already rolls and pitches the hull (shipPitchPresentation). While
+// it runs this layer gives up its own roll and pitch, so one hit moves the body once.
+const SHOVE_HANDOFF_RATE = 30;
+
+// Throttle load, from acceleration along the hull. Positive pitch is nose up.
+const ACCEL_FILTER_RATE = 16;       // smooths sim-step velocity edges across display rates
+const ACCEL_DEADZONE = 12;          // wu/s^2
+const ACCEL_FULL = 200;
+const ACCEL_SQUAT_PITCH = 0.035;    // speeding up: the tail takes the load
+const BRAKE_DIVE_PITCH = -0.065;    // braking: the nose takes the load
+const LOAD_RATE = 10;
+const LOAD_RETURN_RATE = 5;         // twice as long coming back
+
+// Barrel stroke, in seconds for a medium gun.
+const BARREL_LOAD_S = 0.03;
+const BARREL_HOLD_S = 0.035;
+const BARREL_RETURN_S = 0.16;
+const TURRET_PARK_YAW = 0.22;       // rad, resting spread between mounts
+
+// A jump in position, a rewound clock or a long sleep ends every passing reaction.
+const JUMP_FLOOR_WU = 80;
+const SLEEP_GAP_S = 0.5;
+
+// One damped step. Returns the new offset and leaves the new velocity in `springVel`.
+let springVel = 0;
+function dampedStep(offset, velocity, rate, dt) {
+  const decay = Math.exp(-rate * dt);
+  const term = velocity + rate * offset;
+  springVel = (velocity - rate * term * dt) * decay;
+  return (offset + term * dt) * decay;
+}
+
+// Identity for small values, flattening toward `limit`. Never clips a moving hull to a hard stop.
+function softLimit(value, limit) {
+  return limit * Math.tanh(value / limit);
+}
+
+function resetBarrelStroke(data, barrel) {
+  data.barrelRecoilX = 0;
+  data.barrelStrokeT = -1;
+  barrel.position.x = data.barrelBaseX;
+  barrel.position.z = data.barrelBaseZ;
+}
+
+// Compress, hold, return. The base pose is captured once per fitted weapon and the stroke is a
+// function of its own age, so it cannot drift and cannot double up.
+function stepBarrelStroke(data, barrel, kick, dt, reset) {
+  if (data.barrelBaseX == null) {
+    data.barrelBaseX = barrel.position.x;
+    data.barrelRecoilX = 0;
+  }
+  if (data.barrelBaseZ == null) {
+    data.barrelBaseZ = Number.isFinite(barrel.position.z) ? barrel.position.z : 0;
+    data.barrelStrokeT = -1;
+    data.barrelFrom = 0;
+    data.barrelPeak = 0;
+    data.barrelPace = 1;
+    data.barrelAxisX = 1;
+    data.barrelAxisZ = 0;
+  }
+  if (reset) resetBarrelStroke(data, barrel);
+  if (kick) {
+    data.barrelFrom = data.barrelRecoilX || 0;
+    data.barrelPeak = Math.min(-Math.max(0.14, kick * 0.7), data.barrelFrom);
+    data.barrelPace = clamp(0.6 + kick * 1.6, 0.7, 1.4);
+    data.barrelStrokeT = 0;
+    // A turret head is its own barrel, so its offset is written in the mount's frame. Latch the
+    // line it fired on; the head may keep turning.
+    const yaw = data.turretHead === barrel && barrel.rotation ? barrel.rotation.y || 0 : 0;
+    data.barrelAxisX = Math.cos(yaw);
+    data.barrelAxisZ = -Math.sin(yaw);
+  }
+  if (!(data.barrelStrokeT >= 0)) return;
+  data.barrelStrokeT += dt;
+  const age = data.barrelStrokeT / data.barrelPace;
+  if (age < BARREL_LOAD_S) {
+    const left = 1 - age / BARREL_LOAD_S;
+    data.barrelRecoilX = data.barrelFrom + (data.barrelPeak - data.barrelFrom) * (1 - left * left);
+  } else if (age < BARREL_LOAD_S + BARREL_HOLD_S) {
+    data.barrelRecoilX = data.barrelPeak;
+  } else {
+    const u = (age - BARREL_LOAD_S - BARREL_HOLD_S) / BARREL_RETURN_S;
+    if (u >= 1) {
+      resetBarrelStroke(data, barrel);
+      return;
+    }
+    data.barrelRecoilX = data.barrelPeak * (1 - u * u * (3 - 2 * u));
+  }
+  barrel.position.x = data.barrelBaseX + data.barrelAxisX * data.barrelRecoilX;
+  barrel.position.z = data.barrelBaseZ + data.barrelAxisZ * data.barrelRecoilX;
+}
 
 function craftCosmeticSettled(rec, entity, options, speed, isBoosting) {
   if (!rec) return false;
@@ -125,6 +239,7 @@ function craftCosmeticSettled(rec, entity, options, speed, isBoosting) {
   if ((rec.lineLean || 0) > SETTLED_SPRING_EPS || (rec.lineStrain || 0) > SETTLED_SPRING_EPS) return false;
   if (Math.abs(rec.accelSurge || 0) > SETTLED_SPRING_EPS) return false;
   if (Math.abs(rec.turnBank || 0) > SETTLED_SPRING_EPS) return false;
+  if ((rec.tumbleLoft || 0) > 1e-2 || Math.abs(rec.critLean) > SETTLED_SPRING_EPS) return false;
   if (Math.abs(rec.gimbalYaw || 0) > SETTLED_SPRING_EPS || Math.abs(rec.gimbalPitch || 0) > SETTLED_SPRING_EPS) return false;
   if (options && options.tetherActive
       && (entity.id === options.playerId || entity.id === options.tetherTargetId)) {
@@ -499,7 +614,8 @@ function stepSubTumbleReaction(rec, dt, simTime, reducedMotion) {
       rec.subTumbleSpoolNow = 0;
       rec.subTumbleRcsNow = 0;
     } else {
-      const env = subTumbleEnvelope(k);
+      // Reduced motion keeps the short directional give and drops the counter-swing.
+      const env = reducedMotion ? Math.max(0, subTumbleEnvelope(k)) : subTumbleEnvelope(k);
       const helm = rec.subTumbleHelmAmp * subTumbleHelmHold(k);
       roll = rec.subTumbleRollAmp * env * poseScale;
       pitch = rec.subTumblePitchAmp * env * poseScale;
@@ -546,10 +662,10 @@ function stepSubTumbleReaction(rec, dt, simTime, reducedMotion) {
   rec.subTumbleRcsNow = Math.max(rcs, tumbleSpool * 0.7);
 }
 
-// Start (or refresh) the beat for one struck hull. `nx`/`nz` are the hit normal in ship-local
-// axes (+X forward, +Z starboard); `side` is the strike side for the heading swing. A materially
-// smaller follow-up only tops up the drive disruption — it does not restart the body beat, so a
-// burst cannot turn the reaction into a vibration.
+// Start (or refresh) the beat for one struck hull. `nx`/`nz` are the way the hull is pushed,
+// in ship-local axes (+X forward, +Z starboard), and it leans with the push; `side` is the strike
+// side for the heading swing. A materially smaller follow-up only tops up the drive disruption —
+// it does not restart the body beat, so a burst cannot turn the reaction into a vibration.
 function startSubTumbleReaction(rec, reaction, nx, nz, side) {
   if (!rec || !reaction || !(reaction.severity > 0)) return false;
   const live = rec.subTumbleT >= 0;
@@ -565,7 +681,7 @@ function startSubTumbleReaction(rec, reaction, nx, nz, side) {
   rec.subTumbleDur = reaction.recoveryS;
   rec.subTumbleSeverity = reaction.severity;
   rec.subTumbleRollAmp = nz * reaction.rollAmp * massScale;
-  rec.subTumblePitchAmp = nx * reaction.pitchAmp * massScale;
+  rec.subTumblePitchAmp = -nx * reaction.pitchAmp * massScale;
   rec.subTumbleYawAmp = side * reaction.yawAmp * massScale;
   rec.subTumbleHelmAmp = side * reaction.helmAmp * massScale;
   rec.subTumbleSpool = Math.max(reaction.spool, live ? rec.subTumbleSpool * 0.5 : 0);
@@ -804,6 +920,10 @@ export function createShipMicroMotionTracker() {
     if (!rec) {
       rec = {
         generation, localPose: createPoseOffsetRecord(),
+        presented: false,   // true once a frame has shown this body; guards the reset checks
+        pace: 1,            // hullSettlePace of the live mass
+        hitShare: 1,        // 0 while the player's admitted shove owns the roll and pitch
+        barrelReset: false,
         // Recoil state (spring damped)
         recoilX: 0,
         recoilVelX: 0,
@@ -894,15 +1014,15 @@ export function createShipMicroMotionTracker() {
         // Flight surge & settle
         prevSpeed: null,
         accelSurge: 0,
-        accelVel: 0,
-        bankOvershoot: 0,
+        fwdAccel: 0,
+        critLean: 0,
         prevBank: 0,
         turnBank: 0,
         prevVx: 0, prevVz: 0,
         bankInput: { yawRate: 0, yawCommand: 0, lateralCommand: 0, bankAuthority: 1,
           reducedMotion: false, pathTurn: 0, speedSq: 0 },
 
-        // Idle breathing phase
+        // Stable per-hull phase
         idlePhase: (Number(entityId) * 1.6180339887) % (Math.PI * 2),
 
         // Aerospace locomotion: observed-motion history for actuator fallback synthesis
@@ -1023,8 +1143,21 @@ export function createShipMicroMotionTracker() {
     const rec = getRecord(payload.targetId);
     const dmg = Number(payload.hullDamage) || Number(payload.applied)
       || Number(payload.amount) || Number(payload.damage) || 10;
-    // approach is the shot's travel; normal is the surface. Either beats a random twitch.
-    const hitNormal = payload.hitNormal || payload.approach || payload.normal || null;
+    // approach is the shot's travel, the way the hull is pushed. A bare surface normal points
+    // back at the shooter.
+    const travel = payload.hitNormal || payload.approach || null;
+    const axis = travel || payload.normal || null;
+    let pushX = axis ? (Number(axis.x) || 0) * (travel ? 1 : -1) : 0;
+    let pushZ = axis ? (Number(axis.z) || 0) * (travel ? 1 : -1) : 0;
+    const pushLen = Math.hypot(pushX, pushZ);
+    if (pushLen > 1) { pushX /= pushLen; pushZ /= pushLen; }
+    const struck = pushLen > 1e-4;
+    // The hull answers in its own frame, so a ship that has turned still gives on the struck side.
+    const rot = Number.isFinite(rec.rot) ? rec.rot : 0;
+    const cf = Math.cos(rot);
+    const sf = Math.sin(rot);
+    const pushFwd = pushX * cf + pushZ * sf;
+    const pushLat = pushX * -sf + pushZ * cf;
     const weaponId = payloadWeaponId(payload);
     const reaction = hitReactionFor(weaponId, payload.damageType);
     const originKind = payload.origin && payload.origin.kind;
@@ -1040,20 +1173,18 @@ export function createShipMicroMotionTracker() {
     // physical roll, a directional yaw swing and a local shape yield.
     const intensity = Math.min(1.9, Math.max(0.18, dmg / 32.0) * reaction.flinch);
 
-    if (hitNormal) {
-      const nx = Number(hitNormal.x) || 0;
-      const nz = Number(hitNormal.z) || 0;
-      rec.flinchVelRoll += nz * intensity * 4.6 * reaction.roll;
-      rec.flinchVelPitch += nx * intensity * 3.8 * reaction.roll;
-      rec.flinchX += nx * intensity * 0.34;
-      rec.flinchZ += nz * intensity * 0.34;
+    if (struck) {
+      rec.flinchVelRoll += pushLat * intensity * 4.6 * reaction.roll;
+      rec.flinchVelPitch -= pushFwd * intensity * 3.8 * reaction.roll;
+      rec.flinchX += pushFwd * intensity * 0.34;
+      rec.flinchZ += pushLat * intensity * 0.34;
       // Off-centre contacts twist the model as well as the solver. The sim remains the
       // sole writer of real heading; this is the visible hull child riding that response.
       if (payload.targetId !== rememberedPlayerId && payload.pos && rec.px != null && rec.pz != null) {
         const rx = (Number(payload.pos.x) || 0) - rec.px;
         const rz = (Number(payload.pos.z) || 0) - rec.pz;
         const invR = 1 / (Number.isFinite(rec.radius) && rec.radius > 0 ? rec.radius : 12);
-        const leverYaw = clamp((rx * nz - rz * nx) * invR, -1.4, 1.4);
+        const leverYaw = clamp((rx * pushZ - rz * pushX) * invR, -1.4, 1.4);
         rec.impactVelYaw += leverYaw * intensity * 1.9 * reaction.yaw;
       }
     } else {
@@ -1069,30 +1200,20 @@ export function createShipMicroMotionTracker() {
     // helm jolt, the hull rock and the drive's correction. The player's authored heading is
     // protected by the frame path (the yaw channel is simply not applied to the player hull).
     if (sub) {
-      const rot = Number.isFinite(rec.rot) ? rec.rot : 0;
-      const cf = Math.cos(rot);
-      const sf = Math.sin(rot);
       let nx;
       let nz;
-      let worldNx = 0;
-      let worldNz = 0;
-      if (hitNormal) {
-        worldNx = Number(hitNormal.x) || 0;
-        worldNz = Number(hitNormal.z) || 0;
-        // Convert the world contact axis into the hull's own frame so roll/pitch always answer
-        // the side that was struck, even after a turn.
-        nx = worldNx * cf + worldNz * sf;
-        nz = worldNx * -sf + worldNz * cf;
-        const len = Math.hypot(nx, nz);
-        if (len > 1e-4) { nx /= len; nz /= len; } else { nx = 1; nz = 0; }
+      if (struck) {
+        const len = Math.hypot(pushFwd, pushLat);
+        nx = pushFwd / len;
+        nz = pushLat / len;
       } else {
         nx = Math.sin(rec.idlePhase * 3.3);
         nz = Math.cos(rec.idlePhase * 2.1);
       }
       // The nose leaves the line toward the struck side; a player hull never reads this.
-      const leverSide = hitNormal && payload.pos && rec.px != null
-        ? Math.sign(((Number(payload.pos.x) || 0) - rec.px) * worldNz
-          - ((Number(payload.pos.z) || 0) - rec.pz) * worldNx)
+      const leverSide = struck && payload.pos && rec.px != null
+        ? Math.sign(((Number(payload.pos.x) || 0) - rec.px) * pushZ
+          - ((Number(payload.pos.z) || 0) - rec.pz) * pushX)
         : 0;
       const side = leverSide !== 0 ? leverSide : (nz !== 0 ? Math.sign(nz) : Math.sign(nx) || 1);
       startSubTumbleReaction(rec, sub, nx, nz, side);
@@ -1100,11 +1221,6 @@ export function createShipMicroMotionTracker() {
 
     // Collisions already crumple through physics:impact. A second yield here doubles the dent.
     if (!fromContact && !payload.emp) {
-      const rot = Number.isFinite(rec.rot) ? rec.rot : 0;
-      const cf = Math.cos(rot);
-      const sf = Math.sin(rot);
-      const nx = hitNormal ? (Number(hitNormal.x) || 0) : 0;
-      const nz = hitNormal ? (Number(hitNormal.z) || 0) : 0;
       // Delivered impulse sets the crumple when the receipt knows its weapon; damage alone is
       // the fallback for directionless/legacy receipts. Same law, same floor, same mass scaling:
       // momentum ÷ struck mass is a Δv, so the same shot folds a fighter and nudges a hauler.
@@ -1116,7 +1232,7 @@ export function createShipMicroMotionTracker() {
         ) * reaction.yield
         : Math.min(80, dmg * 0.55) * reaction.yield;
       // The field takes a shield hit; the hull only shivers.
-      emitContactSquash(payload.targetId, nx, nz, payload.shieldHit && !payload.hullHit ? dv * 0.3 : dv, rec.mass, payload.pos || null);
+      emitContactSquash(payload.targetId, pushX, pushZ, payload.shieldHit && !payload.hullHit ? dv * 0.3 : dv, rec.mass, payload.pos || null);
     }
   }
 
@@ -1178,7 +1294,7 @@ export function createShipMicroMotionTracker() {
     }
 
     rec.flinchVelPitch += -pushFwd * (0.55 + Math.abs(leverFwd) * 0.9) * intensity * 3.2;
-    rec.flinchVelRoll += -pushLat * (0.55 + Math.abs(leverLat) * 0.9) * intensity * 3.6;
+    rec.flinchVelRoll += pushLat * (0.55 + Math.abs(leverLat) * 0.9) * intensity * 3.6;
     // NPCs get their yaw from the solver already; this swing still helps them read the impact
     // direction — it is small beside the real angular response and shares the damped spring.
     if (id !== rememberedPlayerId) rec.impactVelYaw += leverYaw * intensity * 2.4;
@@ -1329,6 +1445,37 @@ export function createShipMicroMotionTracker() {
   // when the action applies). Max-wins: a burst of dumps reads as one firm shove.
   let pendingJettisonLoad = 1;
 
+  // Drop every passing reaction at once. Commanded state (throttle, boost edge, tether) stays.
+  function resetTransientPose(rec) {
+    rec.recoilX = rec.recoilVelX = 0;
+    rec.recoilPitch = rec.recoilVelPitch = 0;
+    rec.recoilShudder = rec.flinchShudder = 0;
+    rec.flinchX = rec.flinchZ = 0;
+    rec.flinchRoll = rec.flinchVelRoll = 0;
+    rec.flinchPitch = rec.flinchVelPitch = 0;
+    rec.impactYaw = rec.impactVelYaw = 0;
+    rec.subTumbleT = -1;
+    rec.subTumbleSpool = rec.subTumbleRcs = 0;
+    rec.subTumbleSpoolNow = rec.subTumbleRcsNow = 0;
+    rec.accelSurge = rec.fwdAccel = 0;
+    rec.turnBank = 0;
+    rec.hitShare = 1;
+    rec.prevRot = null;
+    rec.prevVx = rec.prevVz = 0;
+    rec.prevFwdV = rec.prevLatV = rec.prevYawRate = 0;
+    rec.barrelKicks.length = 0;
+    rec.barrelReset = true;
+  }
+
+  function presentationBroke(rec, entity, simTime) {
+    const gap = simTime - rec.frameSim;
+    if (gap < -1e-3 || gap > SLEEP_GAP_S) return true;
+    if (!entity.pos || !Number.isFinite(entity.pos.x) || !Number.isFinite(entity.pos.z)) return false;
+    const speed = entity.vel ? Math.hypot(entity.vel.x, entity.vel.z) : 0;
+    const reach = JUMP_FLOOR_WU + Math.max(speed || 0, rec.prevSpeed || 0) * Math.max(0, gap) * 3;
+    return Math.hypot(entity.pos.x - rec.px, entity.pos.z - rec.pz) > reach;
+  }
+
   function applyPlayerAction(rec, kind, simTime) {
     if (kind === 'docked') {
       rec.recoilVelX -= 1.4; // heavy mechanical clamp rebound
@@ -1340,6 +1487,11 @@ export function createShipMicroMotionTracker() {
       rec.flinchVelRoll += Math.cos(rec.idlePhase * 5.71) * 0.9;
       rec.flinchShudder = Math.max(rec.flinchShudder, 0.3);
     } else if (kind === 'respawn') {
+      // The new body owes nothing to the last one's final hit.
+      resetTransientPose(rec);
+      rec.deathSlideT = -1;
+      rec.deathSlideVel = null;
+      pendingDeathSlide = null;
       rec.materializeT0 = simTime;
     } else if (kind === 'cloakOn' || kind === 'cloakOff') {
       rec.cloakWaveT0 = simTime;
@@ -1421,7 +1573,7 @@ export function createShipMicroMotionTracker() {
         / (Number.isFinite(rec.radius) && rec.radius > 0 ? rec.radius : 12), -1.4, 1.4)
       : 0;
     rec.flinchVelPitch += -pushFwd * 2.2 * kick.intensity;
-    rec.flinchVelRoll += -pushLat * 2.4 * kick.intensity;
+    rec.flinchVelRoll += pushLat * 2.4 * kick.intensity;
     rec.impactVelYaw += yawKick * kick.yaw;
     rec.flinchX += pushFwd * 0.22 * kick.intensity;
     rec.flinchZ += pushLat * 0.22 * kick.intensity;
@@ -1943,6 +2095,9 @@ export function createShipMicroMotionTracker() {
     const motion = rec.localPose;
     motion.positionValid = motion.yawValid = true;
     const scaled = scaleX !== 1 || scaleY !== 1 || scaleZ !== 1;
+    motion.stretchX = scaleX;
+    motion.stretchY = scaleY;
+    motion.stretchZ = scaleZ;
     motion.scaleValid = !!hull.scale && (scaled || rec.hullScaleDirty === true);
     if (motion.scaleValid) {
       motion.sx = rec.hullScaleX * scaleX;
@@ -1959,10 +2114,15 @@ export function createShipMicroMotionTracker() {
     if (!hull) return;
 
     const reducedMotion = options.motionReduce === true;
-    const dt = Math.min(0.05, Math.max(0, Number.isFinite(frameDt) ? frameDt : 0));
+    const dt = Math.min(DT_MAX_S, Math.max(0, Number.isFinite(frameDt) ? frameDt : 0));
     if (dt <= 0) return;
     const rec = getRecord(entity.id, entity.occupantGeneration);
     const motion = rec.localPose;
+    // Compare with the last shown frame before anything below overwrites it. A record made by an
+    // event has no last frame, and its kick must survive.
+    if (rec.presented && presentationBroke(rec, entity, simTime)) resetTransientPose(rec);
+    rec.presented = true;
+    rec.pace = hullSettlePace(entity.mass);
     rec.frameSim = simTime;
     const isPlayer = options.playerId != null ? entity.id === options.playerId : entity.isPlayer === true;
     // God-rank ship look (fh2-feel-swarm-curve-25): player only, from the live run record
@@ -2022,7 +2182,7 @@ export function createShipMicroMotionTracker() {
       pendingDeathSlide = null;
     }
 
-    // Quiet settled craft: keep zero-G idle breath, skip RCS/gimbal/bell/haul springs.
+    // Quiet settled craft: hold the rest pose, skip RCS/gimbal/bell/haul springs.
     {
       const speed0 = entity.vel ? Math.hypot(entity.vel.x, entity.vel.z) : 0;
       const boosting0 = !!(entity.flags && entity.flags.boosting);
@@ -2042,6 +2202,10 @@ export function createShipMicroMotionTracker() {
           rec.prevRot = rot0;
           rec.prevBank = bank0;
         }
+        rec.prevVx = entity.vel ? entity.vel.x : 0;
+        rec.prevVz = entity.vel ? entity.vel.z : 0;
+        rec.fwdAccel = 0;
+        rec.hitShare = 1;
         rec.prevBoosting = false;
         rec.rcsMax = 0;
         rec.rcsLat = 0;
@@ -2049,92 +2213,55 @@ export function createShipMicroMotionTracker() {
         rec.rcsMain = 0;
         if (!rec.rcsFirings) rec.rcsFirings = [];
         else rec.rcsFirings.length = 0;
-        let idleBreathRoll = 0;
-        let idleBreathPitch = 0;
-        let idleBreathHeave = 0;
-        if (!reducedMotion) {
-          const bScale = Math.max(0, 1 - speed0 / SETTLED_SPEED_MAX);
-          const tBreath = simTime * 1.4 + rec.idlePhase;
-          idleBreathRoll = Math.sin(tBreath * 0.85) * 0.007 * bScale;
-          idleBreathPitch = Math.cos(tBreath * 1.15) * 0.005 * bScale;
-          idleBreathHeave = Math.sin(tBreath * 1.6) * 0.035 * bScale;
-        }
-        // Absolute writes — do not rely on pose-apply having just reset bank/pitch.
-        const baseBank = Number.isFinite(entity.bank) ? entity.bank : 0;
-        const basePitch = Number.isFinite(entity.pitch) ? entity.pitch : 0;
-        motion.x = motion.z = 0;
-        motion.y = idleBreathHeave;
-        motion.rx = baseBank + idleBreathRoll;
-        motion.rz = basePitch + idleBreathPitch;
+        // Absolute writes: do not rely on pose-apply having just reset bank/pitch. The flight bank
+        // is dropped here exactly as the full path drops it, so going to sleep cannot pop the roll.
+        const held = entity.presentation;
+        const rollOwned = !!(held && (held.externalShove || held.tumbleRecover
+          || held.tumble?.mode === 'drifting'));
+        motion.x = motion.y = motion.z = 0;
+        motion.rx = rollOwned || Math.abs(bank0) >= Math.PI * 0.5 ? bank0 : 0;
+        motion.rz = Number.isFinite(entity.pitch) ? entity.pitch : 0;
         if (rec.hullYawBase == null) rec.hullYawBase = Number.isFinite(hull.rotation.y) ? hull.rotation.y : 0;
         motion.ry = rec.hullYawBase;
         commitHullPose(hull, rec);
-        updateMountArticulation(entity, mesh, hull, simTime, dt, options, rankParams, rec, true);
+        updateMountArticulation(entity, mesh, hull, dt, options, rankParams, rec);
         return;
       }
     }
 
-    // 1. Recoil spring integration (Hooke's law + damping)
-    const kRecoil = 240.0;
-    const cRecoil = 22.0;
-    const accelRecoilX = -kRecoil * rec.recoilX - cRecoil * rec.recoilVelX;
-    rec.recoilVelX += accelRecoilX * dt;
-    rec.recoilX += rec.recoilVelX * dt;
-
-    const accelRecoilPitch = -kRecoil * rec.recoilPitch - cRecoil * rec.recoilVelPitch;
-    rec.recoilVelPitch += accelRecoilPitch * dt;
-    rec.recoilPitch += rec.recoilVelPitch * dt;
-
-    rec.recoilShudder *= Math.max(0, 1 - dt * 14.0);
-
-    // 2. Impact flinch spring integration
-    const kFlinch = 180.0;
-    const cFlinch = 19.0;
-    const accelFlinchRoll = -kFlinch * rec.flinchRoll - cFlinch * rec.flinchVelRoll;
-    rec.flinchVelRoll += accelFlinchRoll * dt;
-    rec.flinchRoll += rec.flinchVelRoll * dt;
-
-    const accelFlinchPitch = -kFlinch * rec.flinchPitch - cFlinch * rec.flinchVelPitch;
-    rec.flinchVelPitch += accelFlinchPitch * dt;
-    rec.flinchPitch += rec.flinchVelPitch * dt;
-
-    rec.flinchX *= Math.max(0, 1 - dt * 16.0);
-    rec.flinchZ *= Math.max(0, 1 - dt * 16.0);
-    rec.flinchShudder *= Math.max(0, 1 - dt * 12.0);
-
-    // Directional bounce yaw spring — slightly slower than the flinch pair so the swing reads as
-    // a swing, not a twitch. Clamped: a bounce rocks the ship, it never spins it around.
-    const kYaw = 150.0;
-    const cYaw = 15.0;
-    rec.impactVelYaw += (-kYaw * rec.impactYaw - cYaw * rec.impactVelYaw) * dt;
-    rec.impactYaw = clamp(rec.impactYaw + rec.impactVelYaw * dt, -0.38, 0.38);
-      // Sub-tumble weapon beat + live solver-tumble precession (bounded pose, retained fields).
+    // 1. Recoil, hit and bounce springs, on hull-weighted time.
+    const loadDt = dt * rec.pace;
+    rec.recoilX = dampedStep(rec.recoilX, rec.recoilVelX, RECOIL_RATE, loadDt);
+    rec.recoilVelX = springVel;
+    rec.recoilPitch = dampedStep(rec.recoilPitch, rec.recoilVelPitch, RECOIL_RATE, loadDt);
+    rec.recoilVelPitch = springVel;
+    rec.flinchRoll = dampedStep(rec.flinchRoll, rec.flinchVelRoll, FLINCH_RATE, loadDt);
+    rec.flinchVelRoll = springVel;
+    rec.flinchPitch = dampedStep(rec.flinchPitch, rec.flinchVelPitch, FLINCH_RATE, loadDt);
+    rec.flinchVelPitch = springVel;
+    // Clamped: a bounce rocks the ship, it never spins it around.
+    rec.impactYaw = clamp(dampedStep(rec.impactYaw, rec.impactVelYaw, IMPACT_YAW_RATE, loadDt), -0.38, 0.38);
+    rec.impactVelYaw = springVel;
+    const travelDecay = Math.exp(-FLINCH_TRAVEL_DECAY * loadDt);
+    rec.flinchX *= travelDecay;
+    rec.flinchZ *= travelDecay;
+    rec.recoilShudder *= Math.exp(-RECOIL_SHUDDER_DECAY * dt);
+    rec.flinchShudder *= Math.exp(-FLINCH_SHUDDER_DECAY * dt);
+    // Sub-tumble weapon beat + live solver-tumble precession (bounded pose, retained fields).
     stepSubTumbleReaction(rec, dt, simTime, reducedMotion);
 
     // 3. Environmental hazard atmospheric buffet
     if (rec.inHazard && !reducedMotion) {
       const hScale = (rec.hazardIntensity || 0.6) * 1.5;
-      rec.flinchVelRoll += (Math.sin(simTime * 37.0) + (Math.sin(simTime * 17.0))) * hScale * 4.0 * dt;
-      rec.flinchVelPitch += (Math.cos(simTime * 41.0) + (Math.cos(simTime * 19.0))) * hScale * 3.2 * dt;
+      const buffetDt = Math.min(0.05, dt);
+      rec.flinchVelRoll += (Math.sin(simTime * 37.0) + (Math.sin(simTime * 17.0))) * hScale * 4.0 * buffetDt;
+      rec.flinchVelPitch += (Math.cos(simTime * 41.0) + (Math.cos(simTime * 19.0))) * hScale * 3.2 * buffetDt;
       rec.flinchShudder = Math.max(rec.flinchShudder, hScale * 0.12);
     }
 
-    // 4. Flight throttle surge & reverse dive
     const speed = entity.vel ? Math.hypot(entity.vel.x, entity.vel.z) : 0;
-    if (rec.prevSpeed == null) rec.prevSpeed = speed;
-    const dSpeed = dt > 0 ? (speed - rec.prevSpeed) / dt : 0;
     rec.prevSpeed = speed;
-
     const isBoosting = !!(entity.flags && entity.flags.boosting);
-    let targetSurge = 0;
-    if (isBoosting) {
-      targetSurge = -0.055; // nose up squat under boost
-    } else if (dSpeed > 15) {
-      targetSurge = -Math.min(0.045, (dSpeed / 200.0) * 0.045);
-    } else if (dSpeed < -20) {
-      targetSurge = Math.min(0.065, (-dSpeed / 220.0) * 0.065); // retro dive
-    }
-    rec.accelSurge += (targetSurge - rec.accelSurge) * (1 - Math.exp(-8.0 * dt));
 
     // 5. Hyperspace drive spool-up reactor vibration
     let jumpShudderX = 0;
@@ -2154,18 +2281,6 @@ export function createShipMicroMotionTracker() {
       const vFreq = simTime * 190.0;
       boostJitterX = Math.sin(vFreq) * 0.022;
       boostJitterY = Math.cos(vFreq * 1.3) * 0.018;
-    }
-
-    // 7. Zero-G spatial breathing (at low velocities)
-    let idleBreathRoll = 0;
-    let idleBreathPitch = 0;
-    let idleBreathHeave = 0;
-    if (!reducedMotion && speed < 12 && !rec.jumpCharging) {
-      const bScale = Math.max(0, 1 - speed / 12.0);
-      const t = simTime * 1.4 + rec.idlePhase;
-      idleBreathRoll = Math.sin(t * 0.85) * 0.007 * bScale;
-      idleBreathPitch = Math.cos(t * 1.15) * 0.005 * bScale;
-      idleBreathHeave = Math.sin(t * 1.6) * 0.035 * bScale;
     }
 
     // 8. Aerospace locomotion: RCS demand, bell gimbal, boost ignition (presentation only)
@@ -2259,6 +2374,24 @@ export function createShipMicroMotionTracker() {
     bank.reducedMotion = reducedMotion;
     rec.turnBank = isTumblingPose ? 0
       : integrateHullBank(rec.turnBank, targetHullBankRad(bank), dt, bank.bankAuthority);
+
+    // Throttle load: the real velocity change along the hull. Turning the nose is not braking, and
+    // a step no drive can make is a hit, which the springs above already answer.
+    const dvx = vx - rec.prevVx;
+    const dvz = vz - rec.prevVz;
+    const driven = rec.prevRot != null && !isTumblingPose && !pose?.externalShove
+      && Math.hypot(dvx, dvz) < ACCEL_FULL * 1.3 * dt + 5;
+    const accelDecay = Math.exp(-ACCEL_FILTER_RATE * dt);
+    rec.fwdAccel = rec.fwdAccel * accelDecay
+      + (driven ? (dvx * cf + dvz * sf) / dt : 0) * (1 - accelDecay);
+    const accelLoad = clamp01((Math.abs(rec.fwdAccel) - ACCEL_DEADZONE) / (ACCEL_FULL - ACCEL_DEADZONE));
+    const surgeTarget = accelLoad * (rec.fwdAccel > 0 ? ACCEL_SQUAT_PITCH : BRAKE_DIVE_PITCH);
+    const surgeLoading = Math.abs(surgeTarget) > Math.abs(rec.accelSurge)
+      || surgeTarget * rec.accelSurge < 0;
+    rec.accelSurge += (surgeTarget - rec.accelSurge)
+      * (1 - Math.exp(-(surgeLoading ? LOAD_RATE : LOAD_RETURN_RATE) * loadDt));
+    if (accelLoad === 0 && Math.abs(rec.accelSurge) < SETTLED_SPRING_EPS) rec.accelSurge = 0;
+
     rec.prevVx = vx;
     rec.prevVz = vz;
     rec.prevBank = bankNow;
@@ -2285,7 +2418,7 @@ export function createShipMicroMotionTracker() {
       }
     }
 
-    // Critical-hull list: a dying craft carries a seeded off-axis list with periodic strain
+    // Critical-hull list: a dying craft carries a fixed seeded list with periodic strain
     // coughs and a sputtering gimbal — it reads dying before the kill lands.
     let critList = 0;
     let critCough = 0;
@@ -2294,7 +2427,7 @@ export function createShipMicroMotionTracker() {
       const frac = entity.hull / hullMax;
       if (frac < CRIT_HULL_FRAC) {
         const sev = 1 - Math.max(0, frac) / CRIT_HULL_FRAC;
-        critList = Math.sin(simTime * 0.35 + rec.idlePhase) * CRIT_LIST_MAX * sev;
+        critList = (Math.sin(rec.idlePhase) < 0 ? -1 : 1) * CRIT_LIST_MAX * sev;
         if (!reducedMotion) {
           const c = Math.sin(simTime * 1.7 + rec.idlePhase * 2.3);
           critCough = Math.pow(Math.max(0, c), 14) * 0.02 * sev;
@@ -2303,6 +2436,8 @@ export function createShipMicroMotionTracker() {
         }
       }
     }
+
+    rec.critLean += (critList - rec.critLean) * (1 - Math.exp(-3 * loadDt));
 
     // Boost rising edge: afterburner light-off punch, gimbal snap, plume flare window.
     if (isBoosting && !rec.prevBoosting) {
@@ -2512,18 +2647,36 @@ export function createShipMicroMotionTracker() {
       : Math.abs(loftTarget - loftCurrent) < 1e-4 ? loftTarget
         : loftCurrent + (loftTarget - loftCurrent) * (1 - Math.exp(-loftRate * dt));
 
-    // Apply composite displacements to the pose (local space: +X forward, +Y up, +Z lateral)
-    const surgeSquatX = rec.accelSurge * 0.8;
+    // One pose, in order: the commanded bank and pitch, then one bounded hit response, then the
+    // fitted parts (updateMountArticulation). Local space: +X forward, +Y up, +Z lateral.
+    const hitScale = reducedMotion ? REDUCED_HIT_SCALE : 1;
+    rec.hitShare += ((pose?.externalShove ? 0 : 1) - rec.hitShare)
+      * (1 - Math.exp(-SHOVE_HANDOFF_RATE * dt));
+    let hitX = (rec.recoilX + rec.flinchX) * hitScale;
+    let hitZ = rec.flinchZ * hitScale + (reducedMotion ? 0 : shudderOffset);
+    const hitTravel = Math.hypot(hitX, hitZ);
+    if (hitTravel > 1e-6) {
+      const limit = clamp(rec.radius * HIT_TRAVEL_RADII, HIT_TRAVEL_MIN_WU, HIT_TRAVEL_MAX_WU);
+      const keep = softLimit(hitTravel, limit) / hitTravel;
+      hitX *= keep;
+      hitZ *= keep;
+    }
+    const hitRoll = softLimit((rec.flinchRoll * hitScale + rec.subTumbleRoll) * rec.hitShare,
+      HIT_ROLL_MAX);
+    const hitPitch = softLimit(rec.recoilPitch * hitScale
+      + (rec.flinchPitch * hitScale + rec.subTumblePitch) * rec.hitShare, HIT_PITCH_MAX);
+    // The mass slides against the throttle: aft under power, forward under braking.
+    const surgeShiftX = rec.accelSurge * 0.8;
     if (!reducedMotion) {
-      motion.x = rec.recoilX + rec.flinchX + boostJitterX + surgeSquatX + jumpShudderX + rcsKickFwd
+      motion.x = hitX + boostJitterX - surgeShiftX + jumpShudderX + rcsKickFwd
         + haulShiftX;
-      motion.y = idleBreathHeave + boostJitterY + rec.subTumbleHeave + rec.tumbleLoft;
-      motion.z = rec.flinchZ + shudderOffset + jumpShudderZ + rcsKickLat
+      motion.y = boostJitterY + rec.subTumbleHeave + rec.tumbleLoft;
+      motion.z = hitZ + jumpShudderZ + rcsKickLat
         + haulShiftZ;
     } else {
-      motion.x = rec.recoilX * 0.3 + rcsKickFwd * 0.3 + haulShiftX;
+      motion.x = hitX + rcsKickFwd * 0.3 + haulShiftX;
       motion.y = 0;
-      motion.z = rcsKickLat * 0.3 + haulShiftZ;
+      motion.z = hitZ + rcsKickLat * 0.3 + haulShiftZ;
     }
 
     if (rec.deathSlideT >= 0 && entity.pos && mesh && mesh.position) {
@@ -2556,8 +2709,6 @@ export function createShipMicroMotionTracker() {
       }
     }
 
-    // Additive secondary angular micro-motion. The sub-tumble pose carries its own motion-reduce
-    // scale (state stays readable), so it is added after the shared channel scale.
     // CX-086: presentation-only turn banking replaces sim bank on normal flight (bounded <= 25°),
     // leaving tumble/recovery roll untouched.
     motion.rx = hull.rotation.x;
@@ -2566,11 +2717,11 @@ export function createShipMicroMotionTracker() {
       // The external impulse spring owns the base roll until it settles.
       motion.rx += rec.turnBank - (pose?.externalShove ? 0 : bankNow);
     }
-    motion.rx += (rec.flinchRoll + idleBreathRoll + rcsRoll + swingBank + rebootRock
-      + critList + critCough + rec.haulPose.bank) * (reducedMotion ? 0.3 : 1.0);
-    motion.rz += (rec.recoilPitch + rec.flinchPitch + rec.accelSurge + idleBreathPitch + rcsPitchKick) * (reducedMotion ? 0.3 : 1.0);
-    motion.rx += rec.subTumbleRoll;
-    motion.rz += rec.subTumblePitch;
+    motion.rx += (rcsRoll + swingBank + rebootRock
+      + rec.critLean + critCough + rec.haulPose.bank) * (reducedMotion ? 0.3 : 1.0);
+    motion.rz += (rec.accelSurge + rcsPitchKick) * (reducedMotion ? 0.3 : 1.0);
+    motion.rx += hitRoll;
+    motion.rz += hitPitch;
     // Impact yaw swing on the hull channel — unowned here (entity sync only resets the root yaw,
     // which is −entity.rot, so sim-frame yaw writes mirrored). Absolute set around the authored
     // base, spring-decays back to it; for the player hull that channel is the heading itself, so
@@ -2597,7 +2748,8 @@ export function createShipMicroMotionTracker() {
         rec.materializeT0 = -1;
       } else {
         const e = 1 - Math.pow(1 - k, 3);
-        const f = (0.55 + 0.45 * e) * (1 + Math.sin(k * Math.PI) * MATERIALIZE_OVERSHOOT);
+        const f = (0.55 + 0.45 * e)
+          * (1 + (reducedMotion ? 0 : Math.sin(k * Math.PI) * MATERIALIZE_OVERSHOOT));
         scaleX *= f; scaleY *= f; scaleZ *= f;
       }
     }
@@ -2634,10 +2786,10 @@ export function createShipMicroMotionTracker() {
       rec.weaponHeat = Math.max(0, rec.weaponHeat - dt * 0.22);
     }
 
-    updateMountArticulation(entity, mesh, hull, simTime, dt, options, rankParams, rec, false);
+    updateMountArticulation(entity, mesh, hull, dt, options, rankParams, rec);
   }
 
-  function updateMountArticulation(entity, mesh, hull, simTime, dt, options, rankParams, rec, settled) {
+  function updateMountArticulation(entity, mesh, hull, dt, options, rankParams, rec) {
     // 10. Mechanical weapon barrel recoil stroke & dynamic turret target tracking
     const weapons = (mesh.userData && mesh.userData.weapons)
       || (hull.userData && hull.userData.weapons);
@@ -2658,27 +2810,14 @@ export function createShipMicroMotionTracker() {
         const wProp = weapons[i];
         if (!wProp || !wProp.userData) continue;
 
-        // --- Recoil barrel stroke ---
-        const barrel = wProp.userData.barrel;
-        if (barrel) {
-          if (wProp.userData.barrelBaseX == null) {
-            wProp.userData.barrelBaseX = barrel.position.x;
-            wProp.userData.barrelRecoilX = 0;
-          }
-          const kick = rec.barrelKicks[i + 1] || rec.barrelKicks[0];
-          if (!settled && kick) wProp.userData.barrelRecoilX = -Math.max(0.14, kick * 0.7);
-          if (Math.abs(wProp.userData.barrelRecoilX) > 0.001) {
-            wProp.userData.barrelRecoilX *= Math.exp(-22.0 * dt);
-            barrel.position.x = wProp.userData.barrelBaseX + wProp.userData.barrelRecoilX;
-          } else if (wProp.userData.barrelRecoilX !== 0) {
-            wProp.userData.barrelRecoilX = 0;
-            barrel.position.x = wProp.userData.barrelBaseX;
-          }
-        }
+        const data = wProp.userData;
 
         // --- Dynamic turret tracking ---
-        if (wProp.userData.isTurret && wProp.userData.turretHead) {
-          const turretHead = wProp.userData.turretHead;
+        if (data.isTurret && data.turretHead) {
+          const turretHead = data.turretHead;
+          // The mount keeps its own aim. Reading it back off the node would pick up whatever a
+          // draw callback left there.
+          if (data.turretYaw == null) data.turretYaw = turretHead.rotation.y || 0;
           let desiredYaw = 0;
           let inArc = false;
 
@@ -2686,32 +2825,38 @@ export function createShipMicroMotionTracker() {
             const dx = targetEntity.pos.x - entity.pos.x;
             const dz = targetEntity.pos.z - entity.pos.z;
             const worldAngle = Math.atan2(dz, dx);
-            const shipRot = Number.isFinite(entity.rot) ? entity.rot : mesh.rotation.y;
+            const shipRot = Number.isFinite(entity.rot) ? entity.rot : -(mesh.rotation?.y || 0);
             const relYaw = wrapAngle(worldAngle - shipRot);
-            const mountYaw = wProp.rotation.y || 0;
-            desiredYaw = wrapAngle(relYaw - mountYaw);
+            const mountYaw = wProp.rotation?.y || 0;
+            // Headings run toward +Z; a node's rotation.y runs the other way.
+            desiredYaw = wrapAngle(-relYaw - mountYaw);
             // 150-degree turret tracking cone
             if (Math.abs(desiredYaw) <= 1.31) {
               inArc = true;
             }
           }
 
-          if (!inArc) {
-            // Idle scanning search sweep
-            desiredYaw = Math.sin(simTime * 0.85 + i * 1.6) * 0.45;
-          }
+          // No target: return to a watch angle and stay there.
+          if (!inArc) desiredYaw = Math.sin(i * 1.6) * TURRET_PARK_YAW;
 
-          const currentYaw = turretHead.rotation.y;
-          const diff = wrapAngle(desiredYaw - currentYaw);
-          const slewRate = inArc ? 3.4 : 1.6;
-          const maxStep = slewRate * dt;
-          turretHead.rotation.y += Math.sign(diff) * Math.min(Math.abs(diff), maxStep);
+          const diff = wrapAngle(desiredYaw - data.turretYaw);
+          const maxStep = (inArc ? 3.4 : 1.6) * dt;
+          data.turretYaw = Math.abs(diff) <= maxStep
+            ? desiredYaw : data.turretYaw + Math.sign(diff) * maxStep;
+          turretHead.rotation.y = data.turretYaw;
+        }
+
+        // --- Recoil barrel stroke (after the aim, so it latches the presented axis) ---
+        if (data.barrel) {
+          stepBarrelStroke(data, data.barrel, rec.barrelKicks[i + 1] || rec.barrelKicks[0],
+            dt, rec.barrelReset);
         }
 
         writeFinGlow(wProp, glow);
       }
     }
     rec.barrelKicks.length = 0;
+    rec.barrelReset = false;
 
     if (rankParams) applyRankNavLights(rec, mesh, hull, rankParams.lightScale);
 

@@ -63,14 +63,77 @@ test('dynamic turret tracking: articulates toward active target within arc and s
     tracker.updateCraftMicroMotion(entity, mesh, 1.0 + i * 0.016, 0.016, options);
   }
 
-  assert.ok(wProp.userData.turretHead.rotation.y > 0.3, `turret traversed toward target: ${wProp.userData.turretHead.rotation.y}`);
+  // A node's +X points at (cos y, -sin y), so a target toward +Z needs a negative rotation.
+  const yaw = wProp.userData.turretHead.rotation.y;
+  assert.ok(yaw < -0.3, `turret traversed toward target: ${yaw}`);
+  assert.ok(Math.abs(Math.atan2(-Math.sin(yaw), Math.cos(yaw)) - Math.atan2(57.7, 100)) < 0.02,
+    'the barrel points at the target');
 
-  // When target is removed, turret should articulate back toward idle scanning sweep
+  // With no target the head returns to its watch angle and stops there.
   options.playerTargetId = null;
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 60; i++) {
     tracker.updateCraftMicroMotion(entity, mesh, 2.0 + i * 0.016, 0.016, options);
   }
-  assert.ok(Number.isFinite(wProp.userData.turretHead.rotation.y), 'turret head retains valid rotation');
+  const parked = wProp.userData.turretHead.rotation.y;
+  wProp.userData.turretHead.rotation.y = 0.5; // another writer (the factory's draw callback)
+  for (let i = 0; i < 30; i++) {
+    tracker.updateCraftMicroMotion(entity, mesh, 3.0 + i * 0.016, 0.016, options);
+    assert.equal(wProp.userData.turretHead.rotation.y, parked, 'a parked head does not move');
+  }
+});
+
+test('barrel stroke: compresses, holds, returns home, and a second shot starts where it is', () => {
+  const tracker = createShipMicroMotionTracker();
+  const wProp = createMockWeaponProp(false);
+  const mesh = createMockShipMesh(wProp);
+  const entity = { id: 12, pos: { x: 0, z: 0 }, rot: 0, vel: { x: 40, z: 0 } };
+  const dt = 1 / 240;
+  let t = 1;
+  const step = () => {
+    tracker.updateCraftMicroMotion(entity, mesh, t += dt, dt);
+    return wProp.userData.barrelRecoilX;
+  };
+  const fire = () => tracker.onFire({ ownerId: 12, weaponId: 'wpn_concussion_cannon_m', hardpointIdx: 0 });
+  step();
+  fire();
+  const stroke = [];
+  for (let i = 0; i < 96; i++) stroke.push(step());
+  const peak = Math.min(...stroke);
+  const firstPeak = stroke.indexOf(peak);
+  const lastPeak = stroke.lastIndexOf(peak);
+  assert.ok(lastPeak - firstPeak >= 5, 'the gun holds at the back of the stroke');
+  assert.equal(stroke.at(-1), 0, 'and is fully home');
+  assert.equal(wProp.userData.barrel.position.x, 0.5);
+  const home = stroke.indexOf(0, lastPeak);
+  assert.ok(home - lastPeak > firstPeak * 2, 'the return is slower than the kick');
+  for (let i = lastPeak + 1; i < home; i++) assert.ok(stroke[i] >= stroke[i - 1], 'one clean return');
+
+  fire();
+  for (let i = 0; i < 36; i++) step();
+  const before = step();
+  assert.ok(before < -0.02 && before > peak, `mid-return: ${before}`);
+  fire();
+  const after = step();
+  assert.ok(after < before && after > peak, `refire continues from ${before}, got ${after}`);
+  let deepest = after;
+  for (let i = 0; i < 96; i++) deepest = Math.min(deepest, step());
+  assert.ok(deepest >= peak - 1e-12, 'two shots never stack past one stroke');
+});
+
+test('turret barrel strokes back along the line it fired on', () => {
+  const tracker = createShipMicroMotionTracker();
+  const wProp = createMockWeaponProp(true);
+  const mesh = createMockShipMesh(wProp);
+  const entity = { id: 13, pos: { x: 0, z: 0 }, rot: 0, vel: { x: 0, z: 0 } };
+  const options = { playerId: 13, playerTargetId: 99,
+    entities: new Map([[99, { id: 99, pos: { x: 100, z: 100 } }]]) };
+  for (let i = 0; i < 40; i++) tracker.updateCraftMicroMotion(entity, mesh, 1 + i * 0.016, 0.016, options);
+  tracker.onFire({ ownerId: 13, weaponId: 'wpn_concussion_cannon_m', hardpointIdx: 0 });
+  tracker.updateCraftMicroMotion(entity, mesh, 1.64, 0.016, options);
+  const barrel = wProp.userData.barrel;
+  const dx = barrel.position.x - 0.5;
+  const dz = barrel.position.z;
+  assert.ok(dx < -0.05 && Math.abs(dx - dz) < 1e-6, `straight back from a 45 degree shot: ${dx}, ${dz}`);
 });
 
 test('cooling fins thermal blackbody: glows on weapon fire and dumps on weapons:vent', () => {

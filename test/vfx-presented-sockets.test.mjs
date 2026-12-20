@@ -8,6 +8,8 @@ import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
 import { vfx } from '../src/render/vfx.js';
 import { createPresentedSockets } from '../src/render/vfx/presentedSockets.js';
+import { createShipMicroMotionTracker } from '../src/render/shipMicroMotion.js';
+import { projectHullSocket } from '../src/render/instanceLayer/poseOffsets.js';
 
 const DT = 1 / 60;
 
@@ -104,6 +106,43 @@ function advance(o, frames = 1) {
     o.system.update(DT);
   }
 }
+
+// A cable end or wound is placed by projectHullSocket; the hull mesh is placed by its matrix.
+// Both read the pose the live tracker committed, so they must land on the same point.
+test('a hull socket stays on the drawn hull through a hit, recoil and a stretched pose', () => {
+  const tracker = createShipMicroMotionTracker();
+  const root = new THREE.Group();
+  const hull = new THREE.Group();
+  const mark = new THREE.Object3D();
+  mark.position.set(6, 0.5, -3);
+  hull.add(mark);
+  root.add(hull);
+  root.userData.hull = hull;
+  const entity = { id: 5, type: 'ship', mass: 24, radius: 12, rot: 0.7, bank: 0, pitch: -0.05,
+    pos: { x: 0, z: 0 }, vel: { x: 60, z: 10 }, flags: {} };
+  const out = {};
+  let t = 1;
+  let moved = 0;
+  for (let i = 0; i < 40; i++) {
+    t += DT;
+    root.rotation.y = -entity.rot;
+    hull.rotation.set(entity.bank, 0, entity.pitch);
+    tracker.updateCraftMicroMotion(entity, root, t, DT, {});
+    if (i === 3) {
+      tracker.onSpawned({ id: 5, type: 'ship' }); // materialize: a scale channel
+      tracker.onFire({ ownerId: 5, weaponId: 'wpn_railgun_m', hardpointIdx: 0 });
+      tracker.onDamage({ targetId: 5, damage: 60, approach: { x: 0, z: 1 } });
+    }
+    root.updateMatrixWorld(true);
+    const drawn = mark.getWorldPosition(new THREE.Vector3());
+    const local = tracker.peekRecord(5).localPose;
+    projectHullSocket(out, 6, -3, entity.rot, entity, local, 0.5);
+    moved = Math.max(moved, Math.abs(local.stretchX - 1), Math.abs(local.x));
+    assert.ok(drawn.distanceTo(new THREE.Vector3(out.x, out.y, out.z)) < 1e-9, `frame ${i}`);
+    assert.equal(root.position.lengthSq(), 0, 'the root never moves');
+  }
+  assert.ok(moved > 0.1, 'the pose really moved');
+});
 
 test('presented socket table builds once per update and exposes socket poses', () => {
   const o = makeHarness();
