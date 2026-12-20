@@ -753,7 +753,9 @@ export class GyreSnarePresentation {
       this._glints.push({ mesh: g, t: 0 });
     }
 
-    const capacity = GYRE_SNARE.ballWatchMax + 2;
+    // One held core, watched throws, and both visible rubble pools.
+    // Allow a full turnover before end() retires old lives.
+    const capacity = 1 + GYRE_SNARE.ballWatchMax + MAX_LUMPS + 12;
     this._tracks = createTransportTracks(capacity * 2);
     const trailGeo = dynamicStripGeometry(capacity * 14);
     this._jaw = { id: null, opened: -Infinity };
@@ -1134,25 +1136,45 @@ export class GyreSnarePresentation {
     return slot;
   }
 
+  // applyMeal removes the free body. From then on the occupied point is
+  // the displayed lump's seat, including its fly-in and the coil squeeze.
+  _sampleSeats(members, pool, group, center, vx, vz, reduced) {
+    if (!members?.length || !center) return;
+    const c = Math.cos(group.rotation.y), s = Math.sin(group.rotation.y);
+    for (let i = 0; i < members.length && i < pool.length; i++) {
+      const member = members[i];
+      if (member.id == null) continue;
+      const mesh = pool[i].mesh || pool[i];
+      if (!mesh.visible) continue;
+      const x = mesh.position.x * group.scale.x, z = mesh.position.z * group.scale.z;
+      const contact = Number.isFinite(member.x) && Number.isFinite(member.z);
+      this._tracks.sample(member.id, member.occupantGeneration,
+        contact ? member.x : center.x + c*x + s*z,
+        contact ? member.z : center.z - s*x + c*z,
+        contact ? member.radius : mesh.scale.x * group.scale.x,
+        contact ? member.vx : finite(vx), contact ? member.vz : finite(vz),
+        center, reduced, this._pathLine);
+    }
+  }
+
   _transport(state, m, reduced, flash, reset) {
     const tracks = this._tracks, geo = this._trail.geometry;
     tracks.begin(reset); geo.begin();
     const held = m?.phase === 'holding' || (m?.phase === 'launching' && !m.launchBurst01);
     if (held && m.coreId != null && m.corePos) {
       const body = state.entities?.get(m.coreId);
-      tracks.sample(m.coreId, body?.occupantGeneration, m.corePos.x, m.corePos.z, m.clumpRadius,
-        finite(body?.vel?.x), finite(body?.vel?.z), m.maw, reduced, this._pathLine);
+      tracks.sample(m.coreId, m.corePos.occupantGeneration ?? body?.occupantGeneration, m.corePos.x, m.corePos.z, m.clumpRadius,
+        finite(m.corePos.vx ?? body?.vel?.x), finite(m.corePos.vz ?? body?.vel?.z), m.maw, reduced, this._pathLine);
     }
     if (m?.launchedId != null && m.ballPos && !(held && m.coreId === m.launchedId)) {
-      tracks.sample(m.launchedId, state.entities?.get(m.launchedId)?.occupantGeneration,
+      tracks.sample(m.launchedId, m.ballPos.occupantGeneration ?? state.entities?.get(m.launchedId)?.occupantGeneration,
         m.ballPos.x, m.ballPos.z, m.ballClumpRadius, finite(m.ballVx), finite(m.ballVz),
         null, reduced, this._pathLine);
     }
     if (m?.balls) for (const b of m.balls) {
-      tracks.sample(b.id, state.entities?.get(b.id)?.occupantGeneration,
+      tracks.sample(b.id, b.occupantGeneration ?? state.entities?.get(b.id)?.occupantGeneration,
         b.x,b.z,b.r,finite(b.vx),finite(b.vz),null,reduced,this._pathLine);
     }
-    tracks.end();
     // The jaws detach at their last world seat, including on interruption.
     // Only the accepted ball can turn the opening onto a launch heading.
     const jaw = this._jaw;
@@ -1166,7 +1188,8 @@ export class GyreSnarePresentation {
     const k = (this.time - jaw.opened) / 0.12;
     if (k >= 0 && k < 1) {
       const speed = Math.hypot(finite(m?.ballVx), finite(m?.ballVz));
-      if (jaw.exitId != null && jaw.exitId === m?.launchedId && speed > 0.001) {
+      if (jaw.exitId != null && jaw.exitId === m?.launchedId
+        && jaw.life === m.ballPos?.occupantGeneration && speed > 0.001) {
         jaw.ux = m.ballVx / speed; jaw.uz = m.ballVz / speed;
       }
       const arm = Math.min(10, jaw.r * 0.65);
@@ -1177,7 +1200,6 @@ export class GyreSnarePresentation {
       }
     }
     this._trailMat.uniforms.uAlpha.value = 0.65 * flash;
-    this._trail.visible = geo.finish();
     if (!held || m.coreId == null) this._grip.visible = false;
   }
 
@@ -2182,6 +2204,7 @@ export class GyreSnarePresentation {
         const tension = clamp01(0.4 * strain + 0.3 * massFrac + 0.3 * gd / (r + 12));
         const ux = gx || gz ? gx / gd : 1, uz = gz / gd;
         const jaw = this._jaw;
+        jaw.life = mirror.corePos?.occupantGeneration;
         jaw.id = mirror.coreId; jaw.x = cx; jaw.z = cz; jaw.r = r;
         jaw.ux = ux; jaw.uz = uz;
         const geo = this._grip.geometry;
@@ -2491,6 +2514,19 @@ export class GyreSnarePresentation {
         }
       }
     }
+
+    if (cx != null) {
+      const holding = phase === 'holding';
+      this._sampleSeats(mirror.members, this._lumps, this._clump,
+        holding ? mirror.corePos : mirror.ballPos,
+        holding ? mirror.corePos.vx : mirror.ballVx,
+        holding ? mirror.corePos.vz : mirror.ballVz, reducedMotion);
+    }
+    const secondary = mirror.balls?.[0];
+    if (secondary) this._sampleSeats(secondary.members, this._secLumps, this._secGroup,
+      secondary, secondary.vx, secondary.vz, reducedMotion);
+    this._tracks.end();
+    this._trail.visible = this._trail.geometry.finish();
 
     // ── phase transitions ────────────────────────────────────────────────────
     if (phase !== this._phase) {
