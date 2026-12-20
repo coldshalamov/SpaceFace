@@ -22,9 +22,7 @@ for (const phase of ['stowed', 'drifting']) {
           for (const stage of complete.call(this, options)) { stages.push(stage); yield stage; }
         };
         for (let pass = 0; pass < 2; pass++) {
-          const prepared = saves._prepareEnvelope(structuredClone(envelope));
-          assert.equal(prepared.ok, true);
-          assert.equal(await saves._restorePreparedEnvelopeAsync(prepared, 'orchard-paced'), true);
+          assert.equal(await saves.loadEnvelopeFromString(JSON.stringify(envelope), 'orchard-paced'), true);
           assert.ok(stages.includes('native-rebuild-staged'));
           assert.equal(h.facade._nativeRestorePending, false);
           assert.equal(h.sim.state.physicsRuntime.nativeRestore.mode, native ? 'body-records' : 'scalar');
@@ -42,3 +40,20 @@ for (const phase of ['stowed', 'drifting']) {
     });
   }
 }
+
+test('paced public route refuses a checksum-tampered envelope and keeps Orchard custody', async () => {
+  const h = await setup();
+  try {
+    assert.equal(h.accept(), 4);
+    const saves = h.sim.registry.get('save');
+    const expected = structuredClone(h.sim.state.sites.anvilOrchard);
+    const envelope = JSON.parse(JSON.stringify(saves.serialize('orchard-paced-tampered')));
+    envelope.data.sites.anvilOrchard.sourceRemaining += 999; // checksum intentionally left stale
+    const errors = [];
+    h.sim.bus.on('save:error', (p) => errors.push(p));
+    assert.equal(await saves.loadEnvelopeFromString(JSON.stringify(envelope), 'orchard-paced-tampered'), false,
+      'the paced public route refuses loudly instead of restoring tampered bytes');
+    assert.equal(errors.at(-1)?.reason, 'checksum');
+    assert.deepEqual(h.sim.state.sites.anvilOrchard, expected, 'a refused paced load leaves the live Orchard row untouched');
+  } finally { h.close(); }
+});

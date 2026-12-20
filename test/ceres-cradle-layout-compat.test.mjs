@@ -167,13 +167,18 @@ test('actual save owner restores an occupied unversioned cradle without merge-up
   for(const [componentId,verb,amount,requestSequence] of [['long_plate_clamp','repair',24,1],['long_plate','cut',54,2],['long_plate_clamp','cut',18,3]])
    assert.equal(sites.applyWorldSiteBeamOperation({siteId:C.siteId,componentId,verb,amount,requestStreamId:'player-industrial-beam',requestSequence}).ok,true);
   const cradle=source.spawn(ceresWorkfleetHardwareSpec('cradle'));source.registry.get('world').upsertWorldRecord(cradle);
-  let wire=clone(source.registry.get('save').serializeData());
+  // The public route legitimately requires a player entity (no_player); the private restore
+  // tolerated this playerless fixture. Give the source its pilot so the envelope is a real
+  // production-shaped save; the cradle assertions below are unchanged.
+  const pilot=source.spawn({type:'ship',isPlayer:true,team:0,pos:{x:cradle.pos.x+100,z:cradle.pos.z},vel:{x:0,z:0},rot:0,hull:100,hullMax:100,radius:6,data:{defId:'ship_kestrel'}});source.state.playerId=pilot.id;
+  let envelope=clone(source.registry.get('save').serialize('quick'));
   // A legacy wire fixture at the measured old north stop, not a live pose repair.
-  delete wire.world.records.byId[C.identities.cradle].itinerary.ceresWorkfleet.cradleLayout;
+  delete envelope.checksum;
+  delete envelope.data.world.records.byId[C.identities.cradle].itinerary.ceresWorkfleet.cradleLayout;
   const motion={pos:{x:cradle.pos.x,z:cradle.pos.z+10},vel:{x:0,z:0},rot:0,angVel:0};
-  wire.sites.worldById[C.siteId].payloads.long_plate.motion=clone(motion);
+  envelope.data.sites.worldById[C.siteId].payloads.long_plate.motion=clone(motion);
   for(let turn=0;turn<3;turn++){
-   const unchangedBytes=JSON.stringify(wire);assert.equal(destination.registry.get('save')._restore(clone(wire),'quick').restored,true);
+   const unchangedBytes=JSON.stringify(envelope);assert.equal(destination.registry.get('save').loadEnvelope(clone(envelope),'quick'),true,'the public load route restores the legacy cradle envelope');
    const state=destination.state,hardware=[...state.entities.values()].filter(e=>e.alive&&e.data?.worldRecordId===C.identities.cradle);
    const sections=[...state.entities.values()].filter(e=>e.alive&&e.data?.worldRecordId===C.identities.payload);
    assert.equal(hardware.length,1);assert.equal(sections.length,1);const e=hardware[0],section=sections[0];
@@ -183,11 +188,20 @@ test('actual save owner restores an occupied unversioned cradle without merge-up
    assert.equal(admitCeresCradleLayout(state,native,e).status,'legacy');assert.equal(readCeresCradleLayout(e),'open-v1');
    assert.equal(native.records.get(e.id).colliders.length,9);assert.equal(native.records.get(section.id).colliders.length,5);
    assert.equal(section.mass,1800);assert.equal(native.records.get(section.id).body.mass(),1800);
-   assert.equal(JSON.stringify(wire),unchangedBytes,'incoming save bytes are not rewritten by materialization');
-   wire=clone(destination.registry.get('save').serializeData());assert.equal(wire.world.records.byId[C.identities.cradle].itinerary.ceresWorkfleet.cradleLayout,'open-v1');
-   assert.deepEqual(wire.sites.worldById[C.siteId].payloads.long_plate.motion,motion);
+   assert.equal(JSON.stringify(envelope),unchangedBytes,'incoming save bytes are not rewritten by materialization');
+   envelope=clone(destination.registry.get('save').serialize('quick'));delete envelope.checksum;assert.equal(envelope.data.world.records.byId[C.identities.cradle].itinerary.ceresWorkfleet.cradleLayout,'open-v1');
+   assert.deepEqual(envelope.data.sites.worldById[C.siteId].payloads.long_plate.motion,motion);
    native.dispose();native=null;
   }
+  // Refusal: a checksum-tampered envelope is refused loudly and the restored cradle stays put.
+  const tampered=clone(destination.registry.get('save').serialize('quick'));
+  tampered.data.sites.worldById[C.siteId].payloads.long_plate.motion.pos.z+=999; // checksum intentionally left stale
+  const refusalErrors=[];destination.bus.on('save:error',p=>refusalErrors.push(p));
+  const liveCradle=[...destination.state.entities.values()].find(e=>e.alive&&e.data?.worldRecordId===C.identities.cradle);
+  assert.equal(destination.registry.get('save').loadEnvelope(tampered,'quick'),false,'the public route refuses a checksum-tampered envelope');
+  assert.equal(refusalErrors.at(-1)?.reason,'checksum');
+  assert.equal([...destination.state.entities.values()].filter(e=>e.alive&&e.data?.worldRecordId===C.identities.cradle).length,1);
+  assert.equal(destination.state.entities.get(liveCradle.id),liveCradle,'a refused load leaves the live cradle untouched');
  }finally{native?.dispose();source.dispose();destination.dispose();}
 });
 

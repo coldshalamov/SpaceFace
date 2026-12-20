@@ -2295,6 +2295,7 @@ function checkLoadDoesNotSpawnTargetsForStaleLiveMissions() {
     },
   };
   const savedData = {
+    ...currentContinuation(11),
     meta: { seed: 11, playtimeS: 9, createdAt: 'save', lastSavedAt: 'save' },
     player: {
       credits: 10,
@@ -2345,7 +2346,11 @@ function checkLoadDoesNotSpawnTargetsForStaleLiveMissions() {
   save.registry = registry;
   missions.init({ state, bus, helpers, registry });
 
-  save._restore(savedData, 'loaded');
+  const refusals = [];
+  bus.on('save:error', (p) => refusals.push(p));
+  assert.equal(save.loadEnvelope({ fmt: 'spaceface-save', version: 5, slot: 'loaded', data: savedData }, 'loaded'), false, 'the public route refuses a retired-version envelope');
+  assert.equal(refusals.at(-1)?.reason, 'older_version');
+  assert.equal(save.loadEnvelope({ fmt: 'spaceface-save', version: CURRENT_VERSION, slot: 'loaded', data: savedData }, 'loaded'), true, `the public load route restores the saved envelope (refusal: ${JSON.stringify(refusals.at(-1))})`);
 
   assert.equal(state.missions.active.length, 0, 'loaded save should restore its empty active mission list');
   assert(!state.entityList.some((e) => e.data && e.data.missionTag === 'm_stale'), 'load should not spawn targets for stale pre-load missions');
@@ -2380,6 +2385,9 @@ function checkLoadRestoresPersistentEntities() {
     economy: {},
     factions: {},
     world: { currentSectorId: 'sector_ceres_belt', sectors: {}, activeSector: {}, discovery: {}, pendingSpawns: {} },
+    jump: { state: 'IDLE', targetSectorId: null, via: null, chargeNeeded: 0, cooldownT: 0 },
+    fuel: { current: 100, max: 100 },
+    nav: { route: null, autoTravel: false },
     missions: { boards: {}, active: [], completedLog: [], nextId: 1, config: null },
     story: { beatIndex: 0, branch: null, flags: {}, chainProgress: 0 },
     automation: { drones: [], meta: {} },
@@ -2390,7 +2398,7 @@ function checkLoadRestoresPersistentEntities() {
     entityList: [],
     freeIds: [],
     nextEntityId: 1,
-    rng: () => 0.5,
+    rng: mulberry32(7),
     aiEncounter: {
       schemaVersion: AI_CONTRACT_VERSION,
       nextSeq: 99,
@@ -2432,9 +2440,10 @@ function checkLoadRestoresPersistentEntities() {
   const registry = {
     get(name) {
       return {
-        economy: { deserialize() {} },
-        factions: { deserialize() {} },
+        economy: { serialize: () => ({}), deserialize() {} },
+        factions: { serialize: () => ({}), deserialize() {} },
         world: {
+          serialize: () => ({}),
           deserialize(data) { state.world.currentSectorId = data && data.currentSectorId; },
           enterSector(sectorId) {
             for (let i = state.entityList.length - 1; i >= 0; i--) {
@@ -2448,13 +2457,13 @@ function checkLoadRestoresPersistentEntities() {
         },
         ships: { recomputeActiveShip() {} },
         cargo: { recompute() {} },
-        automation: { deserialize(data) { state.automation = data || {}; } },
-        crafting: { deserialize(data) { state.crafting = data || { queues: {} }; } },
-        sectorSim: { deserialize() {} },
+        automation: { serialize: () => ({}), deserialize(data) { state.automation = data || {}; } },
+        crafting: { serialize: () => ({}), deserialize(data) { state.crafting = data || { queues: {} }; } },
       }[name] || null;
     },
   };
   const savedData = {
+    ...currentContinuation(11),
     meta: { seed: 11, playtimeS: 9, createdAt: 'save', lastSavedAt: 'save' },
     player: {
       credits: 10,
@@ -2516,7 +2525,10 @@ function checkLoadRestoresPersistentEntities() {
   save.helpers = helpers;
   save.registry = registry;
 
-  save._restore(savedData, 'loaded');
+  const loadErrors = [];
+  bus.on('save:error', (p) => loadErrors.push(p));
+  assert.equal(save.loadEnvelope({ fmt: 'spaceface-save', version: CURRENT_VERSION, slot: 'loaded', data: savedData }, 'loaded'), true, `the public load route restores persistent entities (refusal: ${JSON.stringify(loadErrors.at(-1))})`);
+  assert.equal(state.world.currentSectorId, savedData.world.currentSectorId, 'restored sector matches the saved sector');
 
   const restored = state.entityList.find((e) => e.data && e.data.role === 'target_dummy');
   assert(restored, 'load should restore saved persistent entities');

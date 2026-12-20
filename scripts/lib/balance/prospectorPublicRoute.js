@@ -5,7 +5,7 @@
 // then freestyle mine→sell capital growth through registered authorities:
 //   careerOrigins, missions, cargo.addCargo, asteroid:destroyed -> fieldDepletion,
 //   world.enterSector, combat.onHit, economy.execute, ships.buyShip,
-//   economy ui:service repair, save.serializeData/_restore.
+//   economy ui:service repair, save.serialize/loadEnvelope.
 //
 // Travel / mine durations are labeled data-grounded adapters (cruiseSpeedRef + beam dps /
 // asteroid hp). Credit, cargo, depletion, market, and ship purchase always go through live
@@ -642,20 +642,25 @@ function captureSaveSlice(ctx) {
 }
 
 function saveRoundTrip(ctx) {
-  if (!ctx.save || typeof ctx.save.serializeData !== 'function') {
+  if (!ctx.save || typeof ctx.save.serialize !== 'function' || typeof ctx.save.loadEnvelope !== 'function') {
     return { ok: false, error: 'save_system_missing' };
   }
   const before = captureSaveSlice(ctx);
   let payload;
+  let envelope;
   try {
-    payload = withDateAllowed(() => ctx.save.serializeData());
+    envelope = withDateAllowed(() => ctx.save.serialize('prospector_public_route_mid'));
+    payload = envelope.data;
   } catch (err) {
     return { ok: false, error: `serialize_failed:${err && err.message || err}` };
   }
   const restoredCtx = bootProspectorRoute(ctx.seed);
   restoredCtx.routeHorizonS = ctx.routeHorizonS;
   try {
-    withDateAllowed(() => restoredCtx.save._restore(payload, 'prospector_public_route_mid'));
+    const loaded = withDateAllowed(() => restoredCtx.save.loadEnvelope(JSON.parse(JSON.stringify(envelope)), 'prospector_public_route_mid'));
+    if (loaded !== true) {
+      return { ok: false, error: 'restore_refused:public_load_route', payload, before };
+    }
   } catch (err) {
     return { ok: false, error: `restore_failed:${err && err.message || err}`, payload, before };
   }
@@ -774,7 +779,7 @@ export function runProspectorPublicRoute(options = {}) {
       'economy.execute sell (market stock / price impact)',
       'ships.buyShip pelican (15_000 cr)',
       'economy ui:service repair',
-      'save.serializeData → save._restore mid-route continuation',
+      'save.serialize → save.loadEnvelope mid-route continuation',
     ],
     authorityReceipts: [],
     loops: [],

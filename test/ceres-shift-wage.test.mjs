@@ -54,15 +54,23 @@ test('the real site receipt pays once and reaches the main wallet before the yar
     const saved = registry.get('save').serializeData();
     assert.equal(saved.player.credits, start + 400);
     assert.ok(saved.economy.committedIntents[WAGE]);
-    assert.equal(registry.get('save')._restore(structuredClone(saved), 'quick').restored, true);
+    const envelope = JSON.parse(JSON.stringify(registry.get('save').serialize('quick')));
+    assert.equal(registry.get('save').loadEnvelope(envelope, 'quick'), true, 'the public load route restores the wage envelope');
     assert.ok(state.economy.committedIntents[WAGE], 'Continue restores the one-time wage record');
     assert.equal(econ.settleCeresBraceWage(event).ok, false, 'a pre-restore receipt is not the current live operation');
     assert.equal(state.player.credits, start + 400, 'restored settlement cannot pay again');
-    const legacy = structuredClone(saved); delete legacy.economy.committedIntents[WAGE];
-    assert.equal(registry.get('save')._restore(legacy, 'quick').restored, true);
+    const legacy = JSON.parse(JSON.stringify(registry.get('save').serialize('quick')));
+    delete legacy.checksum;
+    delete legacy.data.economy.committedIntents[WAGE];
+    assert.equal(registry.get('save').loadEnvelope(legacy, 'quick'), true, 'the public load route restores the legacy wage envelope');
     assert.equal(state.player.credits, start + 400, 'loading an already-braced legacy save does not pay');
     state.tick++;
     assert.equal(econ.settleCeresBraceWage(event).ok, false, 'an old completion event cannot backpay a legacy record');
+    const tampered = JSON.parse(JSON.stringify(registry.get('save').serialize('quick')));
+    tampered.data.player.credits += 9999; // checksum intentionally left stale
+    assert.equal(registry.get('save').loadEnvelope(tampered, 'quick'), false,
+      'the public route refuses a checksum-tampered envelope instead of restoring it');
+    assert.equal(state.player.credits, start + 400, 'a refused load cannot invent credits');
     const forged = { ...event, receipt: { ...event.receipt, tick: state.tick, requestSequence: state.tick } };
     assert.equal(econ.settleCeresBraceWage(forged).ok, false, 'same id with forged current timing cannot authenticate');
     assert.equal(state.player.credits, start + 400);

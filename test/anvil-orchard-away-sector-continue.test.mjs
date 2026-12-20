@@ -33,11 +33,8 @@ for (const phase of ['empty', 'stowed', 'drifting']) {
         if (!native) envelope.data.physics = null;
 
         let loaded;
-        if (paced) {
-          const prepared = saves._prepareEnvelope(envelope);
-          assert.equal(prepared.ok, true);
-          loaded = await saves._restorePreparedEnvelopeAsync(prepared, 'orchard-away-sector');
-        } else loaded = saves.loadEnvelope(envelope);
+        if (paced) loaded = await saves.loadEnvelopeFromString(JSON.stringify(envelope), 'orchard-away-sector');
+        else loaded = saves.loadEnvelope(envelope);
         console.log(JSON.stringify({ phase, native, paced, loaded,
           nativeRestorePending: h.facade._nativeRestorePending,
           currentSectorId: state.world.currentSectorId }));
@@ -180,6 +177,24 @@ for (const replacement of ['ledger', 'source-data']) {
     } finally { prototype._syncRecord = adopt; h.close(); }
   });
 }
+
+test(`paced public route refuses a checksum-tampered envelope and keeps the away-sector world`, async () => {
+  const h = await setup();
+  try {
+    const state = h.sim.state, saves = h.sim.registry.get('save');
+    const expectedRow = structuredClone(state.sites.anvilOrchard);
+    state.world.currentSectorId = AWAY_SECTOR;
+    const envelope = JSON.parse(JSON.stringify(saves.serialize('orchard-away-tampered-paced')));
+    envelope.data.sites.anvilOrchard.sourceRemaining += 999; // checksum intentionally left stale
+    const errors = [];
+    h.sim.bus.on('save:error', (p) => errors.push(p));
+    assert.equal(await saves.loadEnvelopeFromString(JSON.stringify(envelope), 'orchard-away-tampered-paced'), false,
+      'the paced public route refuses loudly instead of restoring tampered bytes');
+    assert.equal(errors.at(-1)?.reason, 'checksum');
+    assert.equal(state.world.currentSectorId, AWAY_SECTOR);
+    assert.deepEqual(state.sites.anvilOrchard, expectedRow, 'a refused paced load leaves the live Orchard row untouched');
+  } finally { h.close(); }
+});
 
 test('leaving Anvil does not recapture a replaced live finite ledger as ready authority', async () => {
   const h = await ready();

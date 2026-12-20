@@ -449,7 +449,8 @@ test('attached cell metadata round-trips through the real in-memory save/restore
   const encoded = saved.entities.persistent.find(e => e.data?.payloadType === 'charge_cell');
   assert.ok(encoded, 'active attachment retains the otherwise transient payload');
   const metadata = structuredClone(encoded.data.chargeCell);
-  assert.equal(saver._restore(saved, 'quick').restored, true);
+  const envelope = JSON.parse(JSON.stringify(saver.serialize('quick')));
+  assert.equal(saver.loadEnvelope(envelope, 'quick'), true, 'the public load route restores the charge-cell envelope');
   const restored = h.state.entityList.find(e => e.data?.payloadType === 'charge_cell');
   assert.ok(restored?.alive, 'save:loaded does not delete restored cells');
   assert.deepEqual(restored.data.chargeCell, metadata);
@@ -469,8 +470,22 @@ test('attached cell metadata round-trips through the real in-memory save/restore
 
 test('older fixture and unsupported/malformed metadata cannot invent recharge', () => {
   const h = harness({ persistence: true });
+  const tampered = JSON.parse(JSON.stringify(h.sim.registry.get('save').serialize('quick')));
+  tampered.data.player.credits += 9999; // checksum intentionally left stale
+  const refusalErrors = [];
+  h.sim.bus.on('save:error', (p) => refusalErrors.push(p));
+  assert.equal(h.sim.registry.get('save').loadEnvelope(tampered, 'quick'), false,
+    'the public route refuses a checksum-tampered envelope instead of restoring it');
+  assert.equal(refusalErrors.at(-1)?.reason, 'checksum');
   const fixture = JSON.parse(readFileSync(new URL('./fixtures/saves/continue-v18-free.json', import.meta.url), 'utf8'));
-  assert.equal(h.sim.registry.get('save')._restore(fixture.data, 'quick').restored, true);
+  // Old behaviour: the private restore accepted v18 data directly, bypassing the version window.
+  // The public route legitimately refuses retired saves instead; the protected observable outcome
+  // is that the older fixture invents no recharge and leaves the live pilot untouched.
+  const liveBeforeRefusal = h.state.entities.get(h.state.playerId);
+  assert.equal(h.sim.registry.get('save').loadEnvelope(structuredClone(fixture), 'quick'), false,
+    'the public route refuses the retired v18 envelope loudly');
+  assert.equal(refusalErrors.at(-1)?.reason, 'older_version');
+  assert.equal(h.state.entities.get(h.state.playerId), liveBeforeRefusal, 'the refused v18 fixture does not replace the live pilot');
   h.player = h.state.entities.get(h.state.playerId); stopRegen(h);
   const cap = h.player.cap;
   h.owner.update(DT, h.state);

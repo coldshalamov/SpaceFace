@@ -463,13 +463,15 @@ function captureSaveSlice(ctx) {
 }
 
 function saveRoundTrip(ctx) {
-  if (!ctx.save || typeof ctx.save.serializeData !== 'function') {
+  if (!ctx.save || typeof ctx.save.serialize !== 'function' || typeof ctx.save.loadEnvelope !== 'function') {
     return { ok: false, error: 'save_system_missing' };
   }
   const before = captureSaveSlice(ctx);
   let payload;
+  let envelope;
   try {
-    payload = withDateAllowed(() => ctx.save.serializeData());
+    envelope = withDateAllowed(() => ctx.save.serialize('courier_public_route_mid'));
+    payload = envelope.data;
   } catch (err) {
     return { ok: false, error: `serialize_failed:${err && err.message || err}` };
   }
@@ -477,7 +479,10 @@ function saveRoundTrip(ctx) {
   restoredCtx.horizonS = ctx.horizonS;
   restoredCtx.transitDamageReceipts = (ctx.transitDamageReceipts || []).map((row) => ({ ...row }));
   try {
-    withDateAllowed(() => restoredCtx.save._restore(payload, 'courier_public_route_mid'));
+    const loaded = withDateAllowed(() => restoredCtx.save.loadEnvelope(JSON.parse(JSON.stringify(envelope)), 'courier_public_route_mid'));
+    if (loaded !== true) {
+      return { ok: false, error: 'restore_refused:public_load_route', payload, before };
+    }
   } catch (err) {
     return { ok: false, error: `restore_failed:${err && err.message || err}`, payload, before };
   }
@@ -763,7 +768,7 @@ export function runCourierPublicRoute(options = {}) {
       'economy.execute buy/sell (market causality + cargo authority)',
       'economy ui:service repair (SERVICE_PRICES.repairCrPerHp)',
       'hauler origin retry haircut via abandon + reoffer attempt mult',
-      'save.serializeData → save._restore careers/missions/cargo/economy/world slice',
+      'save.serialize → save.loadEnvelope careers/missions/cargo/economy/world slice',
       'missions.ensureBoard/acceptMission cargo_delivery|bulk_trade continuation',
     ],
     authorityReceipts: [],

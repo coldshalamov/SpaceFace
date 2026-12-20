@@ -705,11 +705,22 @@ test('new game retires originals and ignores stale asynchronous outcome', async 
 });
 
 test('destroy retires feature bodies and releases its save adapter', async () => {
-  const t=await saveFixture(), restore=t.save._restoreChunks;
+  const t=await saveFixture();
   const hasRow=()=>nestedSaveSections('world',t.save).some(s=>s.key==='breakwaterSpur');
   assert.equal(hasRow(),true);
   const owned=t.s.entityList.filter(e=>e.data?.persistenceOwner==='breakwaterSpur').map(e=>e.id);
-  t.owner.destroy();assert.equal(t.save._restoreChunks,restore,'unregistering a section leaves the restore owner intact');assert.equal(hasRow(),false);
+  t.owner.destroy();assert.equal(hasRow(),false,'unregistering a section leaves the public restore route intact');
+  // Observable proof the restore owner survived: a real envelope still loads through the
+  // public route after the section is gone, and the retired section stays retired.
+  const envelope=JSON.parse(JSON.stringify(t.save.serialize('quick')));
+  assert.equal(t.save.loadEnvelope(envelope,'quick'),true,'the public load route still restores after section retirement');
+  assert.equal(hasRow(),false);
+  const tampered=JSON.parse(JSON.stringify(t.save.serialize('quick')));
+  tampered.data.player.credits+=9999; // checksum intentionally left stale
+  const livePlayer=t.s.entities.get(t.s.playerId),liveCredits=t.s.player.credits;
+  assert.equal(t.save.loadEnvelope(tampered,'quick'),false,'the public route refuses a checksum-tampered envelope');
+  assert.equal(t.s.entities.get(t.s.playerId),livePlayer,'a refused load leaves the live pilot untouched');
+  assert.equal(t.s.player.credits,liveCredits,'a refused load cannot invent credits');
   assert.ok(owned.every(id=>!t.s.entities.get(id)?.alive));
   t.owner.destroy();
 });
