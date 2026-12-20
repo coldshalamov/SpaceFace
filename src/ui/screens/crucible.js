@@ -71,7 +71,11 @@ import {
   normalizeThreatIds,
   swarmThreatBountyMult,
 } from '../../data/swarmThreats.js';
-import { SWARM_CROSSOVER_CATALOG, swarmCrossoverEarned, swarmShopWindowEntries } from '../../data/swarmCrossover.js';
+import { SWARM_CROSSOVER_CATALOG, adventureRigLead, swarmCrossoverEarned, swarmShopWindowEntries } from '../../data/swarmCrossover.js';
+import { resolveAdventureRankRoute } from '../../data/pilotAdventure.js';
+import { MODULES } from '../../data/modules.js';
+import { STATION_BY_ID } from '../../data/sectors.js';
+import { techDisplayName } from '../../data/tech.js';
 import { SURVIVAL_UNLOCK_CATALOG } from '../../data/survivalUnlocks.js';
 import { createStationRow } from '../orrery/stopDial.js';
 import { createCruciblePreparation, createSwarmPlayFront } from '../orrery/cruciblePreparation.js';
@@ -4994,7 +4998,12 @@ export const crucibleResultsScreen = {
     }
     const rigLead = result.witnessedRank && profile?.crossover?.seenRanks?.includes(result.witnessedRank)
       ? heldRankEntries(lastHand).find(row => row.id === result.witnessedRank) : null;
-    if (rigLead) {
+    // This state is the Swarm run's, not the Adventure save: only the shared ledger is known here,
+    // so a ticket or research gate reads as a condition, never as this pilot's progress.
+    const sold = rigLead ? adventureRigLead(resolveAdventureRankRoute(rigLead.id, {
+      crossoverEarnedIds: Object.keys(profile.crossover.earned),
+    }), { modules: MODULES, stations: STATION_BY_ID, techName: techDisplayName }) : null;
+    if (sold) {
       const pin = el('button', 'sf-runover__detail sf-runover__bridge k-word fh-key fh-key--small');
       pin.type = 'button';
       const paint = pinned => {
@@ -5007,7 +5016,13 @@ export const crucibleResultsScreen = {
         if (pinSwarmRank(next ? rigLead.id : null)) paint(next);
         else pin.textContent = 'Couldn’t save · Retry';
       });
+      const seller = el('p', 'sf-runover__detail sf-runover__rig-lead', [
+        sold.rig.name + (sold.seller ? ' at ' + sold.seller : ''),
+        sold.price.toLocaleString('en-US') + ' cr', sold.gate].filter(Boolean).join(' · '));
+      seller.id = 'sf-runover-rig-lead';
+      pin.setAttribute('aria-describedby', seller.id);
       buildBody.appendChild(pin);
+      buildBody.appendChild(seller);
     }
     buildRow.appendChild(buildBody);
     plate.appendChild(buildRow);

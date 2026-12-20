@@ -353,6 +353,34 @@ export function swarmMilestoneBlueprintForFitting(fittingId) {
   return MILESTONE_BY_FITTING.get(fittingId) || null;
 }
 
+/**
+ * Where Adventure sells the fitting behind a witnessed rank, off a resolveAdventureRankRoute
+ * row. Both doors word their lead from this. The catalogs are passed in: pilotAdventure
+ * imports this module, so it cannot import them back. `rig` is the part that shelf sells, so
+ * name and price match the counter. Null for a rank no fitting carries. Reads only.
+ */
+export function adventureRigLead(route, { modules, stations, techName }) {
+  if (!route || route.swarmOnly) return null;
+  const { hourOne, milestone, traitId } = route;
+  const stationId = hourOne?.stationId ?? milestone?.stationId ?? null;
+  const carries = (def) => def.id === traitId || !!def.attackTraits?.includes(traitId);
+  const rig = (hourOne && modules.find((def) => carries(def) && def.shopOffers?.[stationId]))
+    || modules.find((def) => def.id === route.rigId);
+  if (!rig) return null;
+  const station = stationId ? stations.get(stationId) : null;
+  const research = route.routes.find((row) => row.kind === 'research');
+  const gate = milestone?.earned ? `stocked now for clearing Round ${milestone.round}`
+    : hourOne ? (hourOne.open ? 'on the shelf now' : 'after your first ticket')
+      : research ? `Research ${techName(research.techId)}` : null;
+  return {
+    rig,
+    stationId: station ? stationId : null,
+    seller: station ? `${station.name.replace(/ Station$/, '')} Shipworks` : null,
+    price: hourOne ? hourOne.price : rig.price,
+    gate,
+  };
+}
+
 /** The blueprints whose round a best round reached has covered, in milestone order. */
 export function swarmMilestoneBlueprintsForBestRound(bestRound) {
   const round = Number.isInteger(bestRound) && bestRound > 0 ? bestRound : 0;

@@ -17,6 +17,18 @@ import { EVIDENCE_REVISION } from '../src/combat/stuntEvidence.js';
 import { addCargo } from '../src/systems/cargo.js';
 import { applyFragileCargoImpact } from '../src/systems/fragileCargo.js';
 import { killcamRecorder, decodeKillcamTape, killcamPlaybackTime, takeKillcamTape } from '../src/sim/killcamTape.js';
+import { ships } from '../src/systems/ships.js';
+import { economy } from '../src/systems/economy.js';
+import { loadCrucibleMeta, resetCrucibleMetaForTests, settleCrucibleRun } from '../src/systems/survivalRecords.js';
+import { SWARM_RANK_BOUNCE_ID as BOUNCE, SWARM_RANK_SHOT_ID as SHOT, SWARM_RANK_FLAME_ID as FLAME,
+  SWARM_RANK_PIERCE_ID as PIERCE, SWARM_RANK_MIND_ID as MIND } from '../src/data/swarmRanks.js';
+import { adventureRigLead, migrateCrossover } from '../src/data/swarmCrossover.js';
+import { ADVENTURE_HOUR_ONE_OFFERS, resolveAdventureRankRoute } from '../src/data/pilotAdventure.js';
+import { MODULES } from '../src/data/modules.js';
+import { STATION_BY_ID } from '../src/data/sectors.js';
+import { techDisplayName } from '../src/data/tech.js';
+import { fittedRanksModel, bestSwarmRunBlock } from '../src/ui/station/screens/shipworks.js';
+import { openGalaxyMap, peekMapOpenIntent } from '../src/ui/mapAuthority.js';
 
 function pit(t, wave = 5) {
   const state = createGameState(4252591);
@@ -193,3 +205,236 @@ for (const circuit of [false, true]) {
     }
   });
 }
+
+// ---- The Adventure lead: a demonstrated trick names the shelf that sells its fitting. ----
+
+const HELIOS = 'station_helios';
+const SHELF_PRICE = ADVENTURE_HOUR_ONE_OFFERS.bankShot[HELIOS].price;
+
+/** A live Swarm run holding Bounce. `landed` fires the event a real ricochet emits. */
+function bouncePit(t, { landed = true } = {}) {
+  resetCrucibleMetaForTests();
+  t.after(resetCrucibleMetaForTests);
+  const game = pit(t);
+  game.state.run.pilot.nodes.push(BOUNCE);
+  if (landed) game.bus.emit('projectile:bounced', { ownerId: game.state.playerId, projectileId: 91, targetId: 4 });
+  return game;
+}
+
+/** Leave the run and dock a fresh Adventure pilot, on the real economy and ships owners. */
+function adventure({ state, bus, ctx }, { stationId = HELIOS, credits = 5000 } = {}) {
+  const registry = ctx.registry;
+  ctx.registry = { get: key => (key === 'economy' ? economy : registry.get(key)) };
+  if (state.run?.phase === 'ended') {
+    bus.emit('run:transitionRequested', { expectedPhase: 'ended', nextPhase: 'inactive', reason: 'left', tick: 35 });
+  }
+  // The pit's stand-in hull has no flight body for ships.js to refit.
+  state.entityList = state.entityList.filter(row => row.id !== state.playerId);
+  state.entities.delete(state.playerId);
+  economy.init(ctx);
+  ships.init(ctx);
+  economy.newGame();
+  ships.newGame();
+  state.player.credits = credits;
+  const dock = id => { state.ui.docked = !!id; state.ui.dockedStationId = id; };
+  dock(stationId);
+  const hull = () => state.player.ownedShips[state.player.activeShipIndex];
+  return { state, bus, dock, hull, lead: () => fittedRanksModel(state, hull()).lead };
+}
+
+/** The Round-10 milestone through the settlement that writes the shared ledger. */
+const clearRoundTen = () => settleCrucibleRun({
+  result: { outcome: 'defeat', ruleset: 'swarm', wavesCleared: 10, deepestWave: 11 },
+  run: { kind: 'survival', ruleset: 'swarm', wave: 11 },
+});
+// missions.js advances this bag when a starter ticket settles; that owner needs the whole mission
+// stack, so the tests place its record (as inherit-route does).
+const settleFirstTicket = state => { state.missions.starterJobStep = { starter_hitch: 1 }; };
+
+test('a loss names the real seller under the pin, and one click pins or unpins', t => {
+  const game = bouncePit(t);
+  assert.equal(game.die().witnessedRank, BOUNCE);
+  assert.deepEqual(loadCrucibleMeta().crossover.earned, {});
+  const screen = Object.create(crucibleResultsScreen);
+  const root = game.mount(screen);
+  const line = root.querySelector('.sf-runover__rig-lead');
+  assert.equal(line.textContent, 'Bank Shot at Helios Shipworks · 1,500 cr · after your first ticket');
+  assert.doesNotMatch(root.textContent, /stocked now/, 'no milestone was earned');
+  const pin = root.querySelector('.sf-runover__bridge');
+  assert.equal(pin.tagName, 'BUTTON');
+  assert.equal(pin.getAttribute('aria-describedby'), line.id);
+  assert.match(pin.textContent, /^Pin Bounce/);
+  assert.equal(pin.getAttribute('aria-pressed'), 'false');
+  pin.focus();
+  pin.click();
+  assert.equal(root.ownerDocument.activeElement, pin, 'focus stays on the pin');
+  assert.equal(loadCrucibleMeta().crossover.wantedRank, BOUNCE);
+  assert.equal(pin.getAttribute('aria-pressed'), 'true');
+  assert.match(pin.textContent, /^Unpin Bounce/);
+  pin.click();
+  assert.equal(loadCrucibleMeta().crossover.wantedRank, null);
+  assert.equal(pin.getAttribute('aria-pressed'), 'false');
+  assert.match(pin.textContent, /^Pin Bounce/);
+
+  // The plate's Enter still belongs to Play again; a focused pin keeps its own native Enter.
+  let launches = 0;
+  game.bus.on('game:new', () => launches++);
+  screen._runOverOpenedAt = -1e9;
+  const enter = target => screen._runOverKey({ key: 'Enter', target, preventDefault() {}, stopPropagation() {} });
+  enter(pin);
+  assert.equal(launches, 0);
+  enter(line);
+  assert.equal(launches, 1);
+});
+
+test('a card that never landed gets no pin and no lead', t => {
+  const game = bouncePit(t, { landed: false });
+  assert.equal(game.die().witnessedRank, undefined);
+  const root = game.mount();
+  assert.equal(root.querySelector('.sf-runover__bridge'), null);
+  assert.equal(root.querySelector('.sf-runover__rig-lead'), null);
+});
+
+test('a proven Round 10 says the shelf is stocked', t => {
+  const game = bouncePit(t);
+  clearRoundTen();
+  game.die();
+  assert.equal(game.mount().querySelector('.sf-runover__rig-lead').textContent,
+    'Bank Shot at Helios Shipworks · 1,500 cr · stocked now for clearing Round 10');
+});
+
+test('each rank leads to the part its shelf sells; a Swarm-only rank leads nowhere', () => {
+  const lead = id => adventureRigLead(resolveAdventureRankRoute(id),
+    { modules: MODULES, stations: STATION_BY_ID, techName: techDisplayName });
+  const shot = lead(SHOT);
+  assert.deepEqual([shot.rig.id, shot.price, shot.gate], ['mod_twin_mount_mk1', 1200, 'on the shelf now']);
+  assert.deepEqual([lead(FLAME).stationId, lead(FLAME).gate.startsWith('Research ')], [HELIOS, true]);
+  assert.deepEqual([lead(PIERCE).stationId, lead(PIERCE).seller], [null, null], 'no route names a seller');
+  assert.equal(lead(MIND), null);
+});
+
+test('seen or pinned, Shipworks charts the seller and states what opens it without granting anything', t => {
+  const game = bouncePit(t);
+  game.die();
+  const root = game.mount();
+  const pilot = adventure(game, { stationId: 'station_ceres' });
+  const seen = pilot.lead();
+  assert.equal(seen.name, 'Seen in Swarm');
+  assert.equal(seen.chart.stationId, HELIOS, 'a pin is not required to find the seller');
+  root.querySelector('.sf-runover__bridge').click();
+  const lead = pilot.lead();
+  const [row] = lead.rows;
+  assert.equal(lead.name, 'Pinned from Swarm');
+  assert.match(row.name, /Bank Shot/);
+  assert.equal(row.buy, null);
+  assert.match(row.route, /^Helios Shipworks · 1,500 cr · settle your first ticket/);
+  assert.match(row.route, /clear The Forge yard raid first, then The Cinder Sluice run/);
+  const block = bestSwarmRunBlock(lead, () => assert.fail('nothing to buy here'), intent => openGalaxyMap(
+    { state: game.state, screenManager: { pushScreen: () => true } }, intent));
+  const buttons = block.querySelectorAll('button');
+  assert.equal(buttons.length, 1);
+  buttons[0].focus();
+  assert.equal(block.ownerDocument.activeElement, buttons[0]);
+  assert.equal(buttons[0].textContent, 'Show Helios Shipworks on chart');
+  buttons[0].click();
+  const intent = peekMapOpenIntent(game.state);
+  assert.deepEqual([intent.stationId, intent.sectorId], [HELIOS, 'sector_helios_prime']);
+
+  // At the seller, still locked: the same truth, no chart to where the pilot already is.
+  pilot.dock(HELIOS);
+  const here = pilot.lead();
+  assert.equal(here.chart, null);
+  assert.equal(here.rows[0].buy, null);
+  assert.match(here.rows[0].route, /first ticket/);
+  // Seeing, pinning and charting granted nothing.
+  const { player } = game.state;
+  assert.equal(player.credits, 5000);
+  assert.deepEqual(player.pilot?.fitted ?? {}, {});
+  assert.ok(!player.moduleInventory.some(item => item.defId === 'mod_bank_shot'));
+  assert.ok(!pilot.hull().fittings.includes('mod_bank_shot'));
+  assert.deepEqual(loadCrucibleMeta().crossover.earned, {});
+});
+
+test('the earned shelf sells once at the offer price, then the lead reads Owned and Fitted through an undock', t => {
+  const game = bouncePit(t);
+  game.die();
+  game.mount();
+  clearRoundTen();
+  const pilot = adventure(game);
+  const { state, bus } = pilot;
+  const stocked = pilot.lead();
+  const { buy, price, status } = stocked.rows[0];
+  assert.deepEqual([status, price, stocked.chart], ['Stocked', SHELF_PRICE, null]);
+  const opened = [];
+  const [key] = bestSwarmRunBlock(stocked, (...args) => opened.push(args), () => {}).querySelectorAll('button');
+  assert.equal(key.textContent, 'Buy Bank Shot · 1,500 cr');
+  key.click();
+  assert.deepEqual(opened, [[buy.slotIndex, 'mod_bank_shot']], 'the key opens the counter; it does not buy');
+  assert.equal(state.player.credits, 5000);
+  bus.emit('ui:buyModule', { defId: buy.defId });
+  assert.equal(state.player.credits, 5000 - SHELF_PRICE);
+
+  const owned = pilot.lead();
+  assert.match(owned.rows[0].status, /^Owned/);
+  assert.equal(owned.rows[0].buy.text, 'Fit Bank Shot from your hold');
+  assert.deepEqual([owned.rows[0].price, owned.rows[0].route, owned.chart], [null, null, null]);
+  pilot.dock('station_ceres');
+  assert.equal(pilot.lead().chart, null, 'an owned part needs no seller');
+  assert.equal(pilot.lead().rows[0].route, null);
+  pilot.dock(HELIOS);
+
+  const item = state.player.moduleInventory.find(row => row.defId === 'mod_bank_shot');
+  bus.emit('ui:fitModule', { instanceId: item.instanceId, shipIndex: state.player.activeShipIndex,
+    slotIndex: owned.rows[0].buy.slotIndex });
+  pilot.dock(null);
+  bus.emit('dock:undocked', { stationId: HELIOS });
+  const fitted = pilot.lead();
+  assert.match(fitted.rows[0].status, /^Fitted.*rank 1/);
+  assert.deepEqual([fitted.rows[0].buy, fitted.rows[0].route, fitted.chart], [null, null, null]);
+  assert.ok(pilot.hull().fittings.includes('mod_bank_shot'));
+  assert.equal(state.player.credits, 5000 - SHELF_PRICE, 'fitting and undocking charge nothing more');
+});
+
+test('a short purse gets the counter’s words; a dearer counter still points at the Helios shelf', t => {
+  const game = bouncePit(t);
+  game.die();
+  game.mount();
+  const pilot = adventure(game, { credits: 500 });
+  settleFirstTicket(game.state);
+  const short = pilot.lead().rows[0];
+  assert.equal(short.buy, null);
+  assert.match(short.note, /^need 1,?000 cr$/);
+  pilot.dock('station_forge');
+  game.state.player.credits = 20000;
+  game.state.player.researchedNodes.push('tech_ricochet_ballistics');
+  const dear = pilot.lead();
+  assert.equal(dear.rows[0].price, MODULES.find(def => def.id === 'mod_bank_shot').price);
+  assert.match(dear.rows[0].route, /^Helios Shipworks · 1,500 cr · on the shelf now/);
+  assert.equal(dear.chart.stationId, HELIOS);
+});
+
+test('a pilot who never flew Swarm gets no lead and buys Bank Shot the ordinary way', t => {
+  resetCrucibleMetaForTests();
+  t.after(resetCrucibleMetaForTests);
+  const state = createGameState(7);
+  const bus = createBus();
+  t.after(() => bus.clear());
+  const pilot = adventure({ state, bus, ctx: { state, bus, helpers: {}, registry: { get: () => null } } });
+  assert.ok(!pilot.lead());
+  bus.emit('ui:buyModule', { defId: 'mod_bank_shot' });
+  assert.equal(state.player.credits, 5000, 'locked before the first ticket');
+  settleFirstTicket(state);
+  bus.emit('ui:buyModule', { defId: 'mod_bank_shot' });
+  assert.equal(state.player.credits, 5000 - SHELF_PRICE);
+  assert.ok(state.player.moduleInventory.some(item => item.defId === 'mod_bank_shot'));
+});
+
+test('the pin survives a profile reload and unknown ranks drop', t => {
+  const game = bouncePit(t);
+  game.die();
+  game.mount().querySelector('.sf-runover__bridge').click();
+  const saved = JSON.parse(JSON.stringify(loadCrucibleMeta().crossover));
+  const back = migrateCrossover({ ...saved, seenRanks: [...saved.seenRanks, 'junk'] });
+  assert.deepEqual([back.seenRanks, back.wantedRank], [[BOUNCE], BOUNCE]);
+  assert.equal(migrateCrossover({ ...saved, wantedRank: 'junk' }).wantedRank, null);
+});

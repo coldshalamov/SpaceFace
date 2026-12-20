@@ -80,7 +80,7 @@ import { SHIPS } from '../../../data/ships.js';
 import { adventureRigShelf } from '../../../data/rigShelves.js';
 import { techDisplayName } from '../../../data/tech.js';
 import { describeHullRole } from '../../../data/shipRoleLattice.js';
-import { SECTORS } from '../../../data/sectors.js';
+import { SECTORS, STATION_BY_ID, STATION_SECTOR_BY_ID } from '../../../data/sectors.js';
 import { MODULES } from '../../../data/modules.js';
 import { BOMB_DEFS, BOMB_IDS, BOMB_RACK } from '../../../data/bombs.js';
 import { TURRET_RING_OUTPUT, WEAPONS } from '../../../data/weapons.js';
@@ -140,7 +140,7 @@ import { createFittedPilotCard, injectPilotCardsCss, pilotCardFace } from '../..
 import { adventureRigQuote, attackModifiersFromFit } from '../../../combat/adventureAttackReaders.js';
 import { effectivePilotRank, normalizeAdventureFitted, resolveAdventureRankRoute } from '../../../data/pilotAdventure.js';
 import { STARTER_JOBS, starterJobStepsDone } from '../../../data/starterJobs.js';
-import { swarmRigLedger } from '../../../data/swarmCrossover.js';
+import { adventureRigLead, swarmRigLedger } from '../../../data/swarmCrossover.js';
 import { openGalaxyMap, MAP_FOCUS } from '../../mapAuthority.js';
 import { swarmRankCardIds, SWARM_RANK_TRAITS } from '../../../data/swarmRanks.js';
 import { applyFirstHourDefaults } from '../../../data/firstHourProfileKeys.js';
@@ -760,7 +760,8 @@ function discoveredRig(state, buyer, id, fitted, pinned) {
   const route = resolveAdventureRankRoute(id, buyer.routeView);
   const defs = RANK_RIGS_BY_TRAIT.get(route.traitId);
   if (!defs?.length) return null;
-  const def = defs.find(d => d.id === row.defId) || defs[0];
+  const sold = adventureRigLead(route, { modules: defs, stations: STATION_BY_ID, techName: techDisplayName });
+  const def = defs.find(d => d.id === row.defId) || sold?.rig || defs[0];
   const owned = defs.some(d => heldCopyOf(buyer.player, d.id));
   const status = fitted ? 'Fitted' : owned ? 'Owned' : row.stockPrice != null
     ? 'Stocked' : 'Seen';
@@ -771,20 +772,21 @@ function discoveredRig(state, buyer, id, fitted, pinned) {
     row.status += ' · rank ' + fitted + '/' + route.cap;
   } else if (owned) {
     row.status += ' · in hold';
-  } else if (status === 'Seen') {
-    if (route.hourOne) {
-      row.route = 'Helios · ' + fmt(route.hourOne.price) + ' cr' + (route.hourOne.open ? '' : ' after your first ticket');
-      if (row.note === 'needs research') row.note = null;
-    } else if (route.techId) {
-      row.route = 'Research ' + techDisplayName(route.techId) + ' · ' + fmt(def.price) + ' cr';
+    row.route = null;
+  } else {
+    if (status === 'Stocked' && !row.buy) row.status += ' · ' + fmt(row.stockPrice) + ' cr';
+    // The seller, its price and what opens it. Also said where this counter asks more for the part.
+    if (sold && (status === 'Seen' || sold.price < row.stockPrice)) {
+      // The route's own note already words a closed shelf's gate.
+      const gate = route.hourOne && !route.hourOne.open ? null : sold.gate;
+      row.route = [sold.seller, fmt(sold.price) + ' cr', gate, route.note].filter(Boolean).join(' · ');
       if (row.note === 'needs research') row.note = null;
     }
-  } else if (!row.buy) {
-    row.status += ' · ' + fmt(row.stockPrice) + ' cr';
   }
   // A preview has no authority to replace the tracked contract or engage a route.
-  const chart = pinned && !fitted && !owned ? { focus: MAP_FOCUS.SYSTEM, stationId: 'station_helios',
-    sectorId: 'sector_helios_prime', source: 'rig-lead', label: 'Helios Shipworks' } : null;
+  const chart = sold?.stationId && sold.stationId !== buyer.stationId && !fitted && !owned
+    ? { focus: MAP_FOCUS.SYSTEM, stationId: sold.stationId, sectorId: STATION_SECTOR_BY_ID.get(sold.stationId).id,
+      source: 'rig-lead', label: sold.seller } : null;
   return { id, name: pinned ? 'Pinned from Swarm' : 'Seen in Swarm', rows: [row], chart, discovery: true };
 }
 
@@ -860,7 +862,7 @@ export function bestSwarmRunBlock(best, openCounter, showChart) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'k-word k-word--fine fh-key fh-key--small sx-rig-fit__open';
-    button.textContent = 'Show Helios on chart';
+    button.textContent = `Show ${best.chart.label} on chart`;
     button.addEventListener('click', () => showChart(best.chart));
     block.appendChild(button);
   }
