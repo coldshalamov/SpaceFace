@@ -725,7 +725,8 @@ Each is easy to flip. They set the order of work. None removes anything from the
 1. **The shared fight comes first, in one room.** Speed, the Rope and a readable picture are made right in the Foundry
    before any other place gets time, because both doors use the same flight, Rope, guns and powers. The alternative is
    to work on Adventure's world and story at the same time.
-2. **Every batch ends with a build that is flown and timed.** The Play button moves only to a build that beats the last one.
+2. **Every batch ends with a build that is flown and timed.** The Play button stays the owner's. The director names a
+   candidate only when it beats the build on the button, and the owner moves it.
 3. **Vertical flight and the yard loop start once the fight holds its speed** in the Foundry and at Helios. The
    alternative is to start them now and accept more work on a game that is still slow.
 4. **Ranked last:** new story acts and endings, new places, phone polish and the reset-code tidy-up.

@@ -12,9 +12,10 @@ One row for each integrated batch, newest first. See the [director's order](../.
 | --- | --- | ---: | ---: | --- | --- | ---: |
 | 20 Dec 02:12 | source, hardware Chromium, 1280×720 | 20.6 s | 16.9 s | not measured | not measured | not measured |
 | 19 Dec | source c7286c5933 | 28.7 s | 19.3 s | not measured | Swarm 0.877, Adventure 0.944 | not measured |
-| 15 Dec | packaged 69e076d9ba3c, Foundry through round 6 | not measured | not measured | 20.4 average, 350 ms worst gap | 0.879 requested | loaded, not timed |
+| 19 Dec | source 143991ae7b | 31.8 s | 30.9 s | not measured | Swarm 0.828, Adventure 0.522 | not measured |
+| 15 Dec | packaged 69e076d9ba3c, Foundry through round 6 | not measured | not measured | 20.4 average, 350 ms worst gap | 0.879 | loaded, not timed |
 
-Pass line: 60 frames per second with no frame over 100 ms in two minutes, world pace 0.99 of the requested pace, a new run in 5 s and Again in 3 s.
+The source rows ran on a machine busy with builders and with different preparation. They show the range and do not show a speedup. The pass line and the loading targets are under [Target](#target).
 
 ## December 19 integration check
 

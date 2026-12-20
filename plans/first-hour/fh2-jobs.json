@@ -49153,15 +49153,18 @@
   "files": [
     "src/systems/tetherGameplay.js",
     "src/core/flight/orbitAssist.js",
-    "src/core/constraints/masslineController.js",
+    "src/core/flight/propulsionKernel.js",
     "test/rope-larger-than-life.test.mjs"
   ],
   "tests": [
-    "test/ovh-01c2-rope-power-effects.test.mjs",
-    "test/foundry-machines-catch-throws.test.mjs"
+    "test/rope-let-go-no-throw.test.mjs",
+    "test/orbit-held-spin.test.mjs",
+    "test/orbit-line-yaw-lock.test.mjs",
+    "test/tether-light-spin.test.mjs",
+    "test/night-p12.test.mjs"
   ],
   "player": "Rope a rock or a ship and the swing feels generous at once: the ship snaps into a clean circle, picks up speed while it is on the line and leaves with a launch you can aim.",
-  "design": "Owner direction 12-20 (00_RULINGS.md): the Rope is a big part of play and should be larger than life. Lead call, three changes in the existing owners, judged by flying it once. 1. Contact: when the line takes load, add one short impulse along the swing tangent in the direction the ship is already travelling, sized so a slow ship visibly picks up speed and a fast ship barely notices. 2. On the line: thrust acceleration is about 15 percent higher while attached, and the default orbit assist holds a clean circle under plain forward thrust without the pilot feathering the turn. Keep the pilot able to tighten, widen and reverse the circle. 3. Release: keep F again as an instant detach in every state (12-13 ruling). Scale the launch with the spin the pilot built, raise its ceiling above the present LINE_DETACH_BOOST_DV so a full orbit throws the ship noticeably further than a half one, and keep it along the ship's own motion. Whatever was on the line keeps its own momentum. Mass still decides who moves (R12): against a heavier body the pilot orbits, against a lighter one the load swings. No scripted throw, no release window, no hold behaviour on F, no change to who can be roped. Apply the same numbers in Swarm and Adventure. These numbers are a first proposal: state the final ones in the report.",
+  "design": "Owner direction 12-20 (00_RULINGS.md): the Rope is a big part of play and should be larger than life: easy to spin around things, a slight speed-up when it connects or a little more acceleration while connected, and a launch on letting go. Lead call, three changes in the existing owners, judged by flying it once. 1. Contact, in tetherGameplay.js where the line latches and first takes load: queue one impulse on the pilot along the swing tangent, in the direction the ship is already travelling around the anchor, through queuePhysicsImpulse as _launchOffLine does. Size it as about 12 percent of current speed, at least 8 and at most 30 metres a second. Give none when the ship is at rest relative to the anchor, or when the anchor is the lighter body (arm share under 0.5: the load swings and the pilot tows). 2. On the line, in orbitAssist.js and where propulsionKernel.js applies orbitDriveHeadroom: while the assist is engaged, forward acceleration is about 15 percent above free flight. orbitDriveHeadroom already lets the ship pass cruise speed on the tangent; keep that ceiling. Plain forward thrust on a loaded line must hold a round orbit without the pilot feathering the turn. A held turn still picks or reverses the direction. Brake and aim-steer still hand control back. 3. Release, in _launchOffLine: today the launch is the smaller of 35 percent of speed and 85 times tanh(spin / 2.8). Raise the ceiling to about 130 and the share to 45 percent, so a full fast orbit throws the ship clearly further than a lazy half turn. Keep it along the ship's own flight path and off the load. F again stays an instant detach in every state (12-13 ruling). Mass still decides who moves (R12). No scripted throw, no release window, no hold behaviour on F, no change to what can be roped. Same numbers in Swarm and Adventure. These numbers are a first proposal: state the final ones in the report. flightV3.js only calls these owners: leave it alone.",
   "check": "Through the real F press on a heavy rock, a Wasp and a light crate: speed rises on contact, a held thrust keeps a round orbit, and release speed grows with turns held up to the ceiling. F detaches at once from every state, including mid-reel, slow time and after a pause. This is meant to change simulation behaviour: run check:sim:quick, record affected replays in a private folder and name them for the director.",
   "deletes": [],
   "firmness": "direct",
@@ -49189,20 +49192,22 @@
   "serialOn": [],
   "dependsOn": [],
   "files": [
-    "src/render/tabletopPolicy.js",
-    "src/render/cameraFraming.js",
     "src/render/arenaSets/foundrySet.js",
     "src/render/arenaSets/foundryLevelArchitecture.js",
-    "test/one-chase-zoom.test.mjs",
-    "test/camera-focus-separation.test.mjs"
+    "src/render/arenaSets/foundryStencils.js",
+    "src/render/illustratedSurface.js",
+    "src/data/sectorVisualProfiles.js",
+    "src/render/look.js"
   ],
   "tests": [
-    "test/one-chase-zoom.test.mjs",
-    "test/camera-focus-separation.test.mjs"
+    "test/hostile-rim-value.test.mjs",
+    "test/hostile-warm-trims.test.mjs",
+    "test/foundry-lit-hall.test.mjs",
+    "test/foundry-first-screen.test.mjs"
   ],
   "player": "In the first second of a Foundry round a stranger can point to the pilot, count the hostiles and say which way each one is facing.",
-  "design": "Evidence: the 12-20 route frames .devshots/play-route/sf20-resume/02-swarm-flight-a.png and sf19-doors/03-swarm-flight-b-hud.png. The pilot and ten Wasps are small dark shapes on a mid-grey deck, while crates, clamps and rails carry bright edge strokes and the hot slab is the brightest thing in view. PLAY-SCENE and PLAY-GATE landed and the outcome is still open. Lead call, in this order. 1. Value plan: fixed Foundry scenery sits in a darker, narrower value band than anything that moves. The brightest and most saturated things in a fight are the pilot, the hostiles, the Rope and whatever is in hand. 2. Edge budget: take the bright edge strokes off furniture and spend that contrast on hulls through the existing hull light and material response, cool on the pilot and hot on hostiles. No rings, no outline pass, no new full-screen pass, no per-prop lights. 3. Ground the hovering hulls with a contact shadow on the deck through the existing shadow path, so height and position read. 4. Size: raise the readable-hull floor in cameraFraming from 28 px to 40 px at 720p and keep the pilot hull at least 56 px long at the widest automatic fight framing. The pilot's own zoom request still wins. Trace the presented hull material owner first and ask the director to extend the write set to it. Preserve collision, cover, navigation, density, the 74 degree overhead and the pilot-owned view switch.",
-  "check": "Shoot the same Foundry round-one frame before and after with the HUD on, at 1280x720 and 1920x1080, and open both. The pilot is found in under a second and each Wasp shows a facing. Compare draws, program variants and the slow device path against the before frame: none may rise.",
+  "design": "Evidence: the route frames of 20 December 02:12, .devshots/play-route/sf20-resume/02-swarm-flight-a.png and sf19-doors/03-swarm-flight-b-hud.png. The pilot and ten Wasps are small dark shapes on a mid-grey deck, while crates, clamps and rails carry bright edge strokes and the hot slab is the brightest thing in view. PLAY-SCENE landed on 16 December and those frames still show the fault. PLAY-GATE landed at 03:03 on 20 December, after those frames: shoot a fresh round-one still first and keep whatever it already fixed. Lead call, in this order. 1. Value plan, in foundrySet.js, foundryLevelArchitecture.js, foundryStencils.js and the Foundry's entries in sectorVisualProfiles.js and look.js: fixed scenery sits in a darker, narrower value band than anything that moves. The brightest and most saturated things in a fight are the pilot, the hostiles, the Rope and whatever is in hand. The hot slab stays hot and stops being the brightest thing on screen. 2. Edge budget: take the bright edge strokes off crates, clamps, rails and floor paint, and spend that contrast on hulls. Hostiles: raise HOSTILE_RIM_STRENGTH and the hostile albedo floor in illustratedSurface.js until each Wasp reads as a hot shape with a facing at fight zoom. Pilot: lift the hull rim and key response for the Foundry through the look profile (rimStrength, rimPower, the key and rim light levels) so the pilot's hull reads cool and bright against the deck. No rings, no outline pass, no new full-screen pass, no per-prop lights, no change to zoom or framing, and no edit to partsLibrary.js or renderer.js. If hulls still seem to float above the deck afterwards, say so in the report: grounding shadows are a separate job. Preserve collision, cover, navigation and density.",
+  "check": "Shoot the Foundry round-one and round-twelve stills with scripts/engine/world-stills.mjs before and after, at 1280x720, and open all four. The pilot is found in under a second and each Wasp shows a facing. Draws and program variants do not rise against the before frame.",
   "deletes": [],
   "firmness": "direct",
   "tagAliases": [
