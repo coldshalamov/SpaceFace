@@ -735,7 +735,9 @@ export function runChildProcess(id, variant, spec, { spawn: spawnFn = spawn, wor
       resolveRun(value);
     };
     const fail = (error) => settle({ id, variant, result: null, ms: Date.now() - t0, error });
+    // Keep the latest stack without retaining an entire replay's console output.
     let diagnostics = '';
+    const appendDiagnostic = data => { diagnostics = (diagnostics + data).slice(-32 * 1024); };
     let spawnError = null;
     try {
       mkdirSync(workDir, { recursive: true });
@@ -754,8 +756,8 @@ export function runChildProcess(id, variant, spec, { spawn: spawnFn = spawn, wor
         return;
       }
       for (const stream of [child.stdout, child.stderr]) {
-        stream?.on('data', (data) => { diagnostics += data; });
-        stream?.on('error', (error) => { diagnostics += '\n' + error.message; });
+        stream?.on('data', appendDiagnostic);
+        stream?.on('error', error => appendDiagnostic('\n' + error.message));
       }
       child.on('error', (e) => { if (!spawnError) spawnError = e; });
       // Deliberately no `exit` handling: `close` fires after stdio drains, so output
@@ -802,9 +804,10 @@ export function runChildProcess(id, variant, spec, { spawn: spawnFn = spawn, wor
 
 // Each child replay holds ~0.5-1.5 GB. Several agents run this at once on the owner's laptop, so a child starts only
 // while Windows reports room for it (owner 12-13: page-file crashes under memory bursts).
-const CHILD_FREE_FLOOR = Math.max(1, Number(process.env.SPACEFACE_REPLAY_FREE_GB || 3)) * 1024 ** 3;
+const CHILD_FREE_FLOOR = Math.max(6, Number(process.env.SPACEFACE_SLOT_MIN_FREE_GB) || 0, Number(process.env.SPACEFACE_REPLAY_FREE_GB) || 0) * 1024 ** 3;
 async function roomForChild() {
-  for (let waited = 0; os.freemem() < CHILD_FREE_FLOOR && waited < 10 * 60_000; waited += 2000) {
+  for (let waited = 0; os.freemem() < CHILD_FREE_FLOOR; waited += 2000) {
+    if (waited >= 10 * 60_000) throw new Error('Insufficient free memory for a replay child after 10 minutes');
     await new Promise((r) => setTimeout(r, 2000));
   }
 }
@@ -1058,8 +1061,6 @@ async function runAll(mode) {
   }
   const specs = picked.specs;
   mkdirSync(WORK_DIR, { recursive: true });
-  // Inside a shared heavy slot (own-tree / game-lock) other agents are running too: two children, not five.
-  const limit = Math.max(1, Number(argv.jobs) || Math.min(process.env.SPACEFACE_HEAVY_SLOT ? 2 : 5, Math.max(1, os.cpus().length - 2)));
   // Longest first for a tidy pool.
   const weight = (s) => (s.ticks || 0) * (s.boot?.kind === 'adventure' ? 2 : 1);
   const order = new Map(specs.map((s, i) => [s.id, weight(s)]));
@@ -1072,6 +1073,9 @@ async function runAll(mode) {
     }
   }
   withMeta.sort((a, b) => b.w - a.w);
+  // One child by default. Parallelism is an explicit choice on larger hosts.
+  const requested = Number(argv.jobs);
+  const limit = Number.isSafeInteger(requested) && requested > 0 ? Math.min(requested, withMeta.length) : 1;
   const sorted = withMeta.map((m) => () => runChildProcess(m.id, m.variant, m.spec));
   const t0 = Date.now();
   const done = await pool(sorted, limit);

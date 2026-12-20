@@ -572,6 +572,20 @@ test('replay child boundary: exit followed by late stderr and close keeps the th
   assert.match(row.error, /crashSite/);
 });
 
+test('replay child boundary: noisy failures keep bounded diagnostics and the last exception', async t => {
+  const { row } = await boundRun(t, child => {
+    child.stdout.emit('data', Buffer.from('verbose '.repeat(16000)));
+    child.emit('close', 1, null);
+  });
+  assert.ok(row.error.length < 34000);
+  const { row: late } = await boundRun(t, child => {
+    child.stdout.emit('data', Buffer.from('verbose '.repeat(16000)));
+    child.stderr.emit('data', Buffer.from('\nError: failed at final tick\n    at settle (child.js:7:3)\n'));
+    child.emit('close', 1, null);
+  });
+  assert.match(late.error, /failed at final tick.*settle/);
+});
+
 test('replay child boundary: error followed by close settles once as a named failure', async (t) => {
   const { row } = await boundRun(t, (child) => {
     child.emit('error', new Error('spawn fake ENOENT'));
