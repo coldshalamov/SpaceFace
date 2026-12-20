@@ -24,6 +24,7 @@
 //     the stance re-derives from persisted state (defeatStreak survives) plus fresh samples.
 
 import { PACING_INCOMING_FLOOR, PACING_OUTGOING_CAP } from '../data/difficulty.js';
+import { occupantGenerationOf } from '../core/entity.js';
 import { THRESHOLD as WANTED_HEAT } from './heat.js';
 
 // Quiet latch skips per-tick pacing eval when stance is steady, mults are settled at 1,
@@ -98,17 +99,33 @@ function defeatStreakCount(state, now) {
   return count;
 }
 
+function addDamage(bins, now, amount) {
+  const sec = Math.floor(now);
+  const last = bins[bins.length - 1];
+  if (last && last.sec === sec) last.dmg += amount;
+  else bins.push({ sec, dmg: amount });
+  while (bins[0].sec < now - DAMAGE_WINDOW_S) bins.shift();
+}
+
+function pruneEngagements(book, now) {
+  for (const [id, row] of book) {
+    if (now - row.lastAt > DAMAGE_WINDOW_S) book.delete(id);
+  }
+}
+
 function freshInternals() {
   return {
     creditSamples: [],             // [{t, v}]
-    incoming: new Map(),           // attackerId -> { firstAt, lastAt, dmg }
-    outgoing: new Map(),           // targetId   -> { firstAt, lastAt, dmg }
+    playerDamage: [],              // stress persists even if a harasser leaves or its id recycles
+    incoming: new Map(),           // attackerId -> current engagement
+    outgoing: new Map(),           // targetId   -> current engagement
+    lastPruneSec: -Infinity,
     stance: 'steady',
     stanceSince: 0,
     incomingMult: 1,
     outgoingMult: 1,
     lastCreditSampleT: -Infinity,
-    fleeHolds: new Map(),          // entityId -> until (flee holds this director stamped)
+    fleeHolds: new Map(),          // entityId -> { until, gen } (flee holds this director stamped)
   };
 }
 
@@ -187,6 +204,7 @@ export const difficultyDirector = {
     let book = null;
     let key = null;
     if (p.isPlayer === true || p.targetId === pid) {
+      addDamage(this._w.playerDamage, now, amt);
       book = this._w.incoming;
       key = p.attackerId != null ? p.attackerId : 'world';
     } else if (p.attackerId === pid) {
@@ -194,38 +212,30 @@ export const difficultyDirector = {
       key = p.targetId != null ? p.targetId : 'world';
     }
     if (!book || key == null) return;
-    const row = book.get(key) || { firstAt: now, lastAt: -Infinity, bins: [] };
-    if (now - row.lastAt > PIN_FORGET_S) { row.firstAt = now; row.bins = []; }
+    // Ids recycle (freeIds LIFO), so a bare-id row must never merge a dead occupant's
+    // engagement into the next body drawing the same number. Bind the occupant
+    // generation stamped at spawn; a mismatch rebases as a fresh engagement.
+    // Unstamped bodies (null generation) keep the legacy id-only merge.
+    const occupant = this.state.entities && typeof this.state.entities.get === 'function'
+      ? this.state.entities.get(key) : null;
+    const gen = book === this._w.outgoing && p.targetGeneration != null
+      ? p.targetGeneration
+      : occupantGenerationOf(occupant);
+    let row = book.get(key);
+    if (!row || (gen != null && row.gen !== gen) || now - row.lastAt > PIN_FORGET_S) {
+      row = { firstAt: now, lastAt: now, bins: [], gen };
+      book.set(key, row);
+    }
     row.lastAt = now;
-    // Per-second bins: the window sum is exact and memory stays bounded (~120 bins/key).
-    const sec = Math.floor(now);
-    const last = row.bins[row.bins.length - 1];
-    if (last && last.sec === sec) last.dmg += amt;
-    else row.bins.push({ sec, dmg: amt });
-    book.set(key, row);
+    addDamage(row.bins, now, amt);
   },
 
-  _rowWindowDamage(row, now) {
-    if (!row || now - row.lastAt > DAMAGE_WINDOW_S) return 0;
+  _windowDamage(bins, now) {
     const floor = now - DAMAGE_WINDOW_S;
     let total = 0;
-    const bins = row.bins;
     while (bins.length && bins[0].sec < floor) bins.shift();
     for (const b of bins) total += b.dmg;
     return total;
-  },
-
-  _windowDamage(book, now) {
-    let total = 0;
-    for (const [key, row] of book) {
-      if (now - row.lastAt > DAMAGE_WINDOW_S) { book.delete(key); continue; }
-      total += this._rowWindowDamage(row, now);
-    }
-    return total;
-  },
-
-  _outgoingTo(book, key, now) {
-    return this._rowWindowDamage(book.get(key), now);
   },
 
   _creditTrend(state, now) {
@@ -292,9 +302,16 @@ export const difficultyDirector = {
   _pinTick(state, now) {
     const w = this._w;
     // Expire flee holds this director stamped (only ours — ai._pacingFleeUntil marks the stamp).
-    for (const [id, until] of w.fleeHolds) {
-      if (now < until) continue;
+    for (const [id, hold] of w.fleeHolds) {
+      const until = hold && hold.until;
       const ent = state.entities && state.entities.get(id);
+      // A hold bound to a previous occupant of a recycled id is released outright:
+      // it must neither clear the new body's ai nor keep the quiet latch closed.
+      if (ent && hold && hold.gen != null && occupantGenerationOf(ent) !== hold.gen) {
+        w.fleeHolds.delete(id);
+        continue;
+      }
+      if (until == null || now < until) continue;
       const ai = ent && ent.data && ent.data.ai;
       if (ai && ai._pacingFleeUntil === until) {
         delete ai.forceFlee;
@@ -311,18 +328,29 @@ export const difficultyDirector = {
     for (const [attackerId, row] of w.incoming) {
       if (now - row.lastAt > PIN_FORGET_S) continue;               // went quiet on its own
       if (now - row.firstAt < PIN_ENGAGE_S) continue;              // not a sustained pin yet
-      const spanDmg = this._outgoingTo(w.incoming, attackerId, now);
+      const spanDmg = this._windowDamage(row.bins, now);
       if (spanDmg < PIN_MIN_DMG) continue;                         // pestering, not a pin
       const attacker = state.entities && state.entities.get(attackerId);
       if (!attacker || attacker.alive === false) continue;
       if (attacker.type !== 'ship' && attacker.type !== 'drone') continue;
+      // A recycled id inherits nothing: rows bound to a previous occupant's generation
+      // are dropped before they can stamp (or take resolving credit for) this body.
+      const occupantGen = occupantGenerationOf(attacker);
+      if (row.gen != null && occupantGen !== row.gen) {
+        w.incoming.delete(attackerId);
+        const staleOut = w.outgoing.get(attackerId);
+        if (staleOut && staleOut.gen != null && occupantGen !== staleOut.gen) w.outgoing.delete(attackerId);
+        continue;
+      }
+      const outRow = w.outgoing.get(attackerId);
+      if (outRow && outRow.gen != null && occupantGen !== outRow.gen) w.outgoing.delete(attackerId);
       const data = attacker.data || (attacker.data = {});
       const ai = data.ai || (data.ai = {});
       if (ai.forceFlee === true || ai.fsm === 'flee') {
         // A hold stamped before a save/load has no entry in the transient fleeHolds map —
         // adopt the marker so it still expires on time; a foreign flee reason is left alone.
         if (ai._pacingFleeUntil != null) {
-          if (ai._pacingFleeUntil > now) w.fleeHolds.set(attackerId, ai._pacingFleeUntil);
+          if (ai._pacingFleeUntil > now) w.fleeHolds.set(attackerId, { until: ai._pacingFleeUntil, gen: occupantGenerationOf(attacker) });
           else if (ai.forceFlee === true) {
             delete ai.forceFlee;
             delete ai._pacingFleeUntil;
@@ -336,7 +364,8 @@ export const difficultyDirector = {
       if (this._encounterOwned(state, attackerId)) continue;       // scripted squad resolves itself
       // Resolution check: is the player actually winning this fight? Zero outgoing means the
       // pilot won't or can't fight; a hopeless implied TTK means fighting won't end it either.
-      const outgoingDmg = this._outgoingTo(w.outgoing, attackerId, now);
+      const outgoing = w.outgoing.get(attackerId);
+      const outgoingDmg = outgoing ? this._windowDamage(outgoing.bins, now) : 0;
       const attackerPool = Math.max(1, (Number(attacker.hull) || 0) + (Number(attacker.shield) || 0));
       const outDps = outgoingDmg / Math.max(1, Math.min(DAMAGE_WINDOW_S, now - row.firstAt));
       const resolving = outgoingDmg > 0 && outDps > 0 && (attackerPool / outDps) <= PIN_TTK_S;
@@ -346,7 +375,7 @@ export const difficultyDirector = {
       ai.forceFlee = true;
       ai.moraleFleeReason = 'pacing_pin_release';
       ai._pacingFleeUntil = until;
-      w.fleeHolds.set(attackerId, until);
+      w.fleeHolds.set(attackerId, { until, gen: occupantGenerationOf(attacker) });
       if (this.bus) {
         this.bus.emit('difficulty:pinReleased', {
           attackerId, engagedForS: now - row.firstAt, windowDamage: spanDmg,
@@ -382,7 +411,12 @@ export const difficultyDirector = {
     const now = Number(state.simTime) || 0;
     const player = playerEntity(state);
     const protection = protectionOf(player);
-    const windowDmg = this._windowDamage(w.incoming, now);
+    if (w.lastPruneSec !== Math.floor(now)) {
+      w.lastPruneSec = Math.floor(now);
+      pruneEngagements(w.incoming, now);
+      pruneEngagements(w.outgoing, now);
+    }
+    const windowDmg = this._windowDamage(w.playerDamage, now);
     const creditTrend = this._creditTrend(state, now);
     const { stress, ease } = this._scores(state, now, protection, windowDmg, creditTrend);
 
@@ -426,6 +460,7 @@ export const difficultyDirector = {
     const canLatch = !inert
       && Math.abs(w.incomingMult - latchTargets.incoming) < 1e-4
       && Math.abs(w.outgoingMult - latchTargets.outgoing) < 1e-4
+      && windowDmg === 0
       && w.incoming.size === 0
       && w.outgoing.size === 0
       && w.fleeHolds.size === 0;

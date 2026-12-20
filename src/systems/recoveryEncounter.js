@@ -187,6 +187,8 @@ function entityForSalvagePoint(state, salvagePointId) {
   if (!salvagePointId) return null;
   // POI wreck markers (e.g. poi_charon_tether_wreck) are spawned as type 'fx', not 'wreck',
   // so the rebind domain is the wrecks bucket plus fx markers carrying salvagePointId.
+  // Sort-pocket bodies sharing the point id are skipped: only the host body can
+  // carry a recovery record (isRecoveryHostBody below).
   const index = state && state.entityIndex;
   const indexed = !!(entityIndexMarked(index) && index.ready === true
     && Array.isArray(index.wrecks) && Array.isArray(index.fx));
@@ -194,7 +196,7 @@ function entityForSalvagePoint(state, salvagePointId) {
   for (const list of lists) {
     for (let i = 0; i < list.length; i++) {
       const entity = list[i];
-      if (entity && entity.alive !== false
+      if (entity && entity.alive !== false && isRecoveryHostBody(entity)
         && entity.data && String(entity.data.salvagePointId || '') === String(salvagePointId)) {
         return entity;
       }
@@ -205,6 +207,37 @@ function entityForSalvagePoint(state, salvagePointId) {
 
 function recoveryIdFor(pointId) {
   return `recovery:${String(pointId).replace(/[^a-zA-Z0-9:_-]/g, '_')}`;
+}
+
+// Salvage's host test (salvage._entityForPoint's hostOnly accepts, salvage.js:310):
+// a sort core, its debris ring and its cradle share the parent point's
+// salvagePointId but none is the host — every pocket body carries sortPocketId
+// (salvage._makeSortPocket). recoveryEncounter's carrier domain extends
+// salvage's wreck-only hosts with the fx POI markers entityForSalvagePoint
+// already walks (e.g. the Lung of Charon marker), so its host test is the same
+// test over that wider domain: a wreck/fx body with no sortPocketId.
+function isRecoveryHostBody(entity) {
+  if (!entity || entity.alive === false) return false;
+  if (entity.type !== 'wreck' && entity.type !== 'fx') return false;
+  return !(entity.data && entity.data.sortPocketId);
+}
+
+// A remembered body id is not a ledger reference — ids recycle, so an occupant is this
+// record's body only while its own stamps still name the record (the same verification
+// salvage._entityForPoint applies to its point pins). A contradicting stamp on either
+// key refuses the match even when the other key agrees. A pocket body sharing the
+// point id is refused outright however its stamps read: it is never the carrier.
+function wreckMatchesRecord(wreck, record) {
+  if (!wreck || wreck.alive === false || !record) return false;
+  if (!isRecoveryHostBody(wreck)) return false;
+  const data = wreck.data || {};
+  const pointStamp = data.salvagePointId != null ? String(data.salvagePointId) : null;
+  const recordStamp = data.recoveryEncounterId != null ? String(data.recoveryEncounterId) : null;
+  const wantPoint = record.salvagePointId != null ? String(record.salvagePointId) : null;
+  const wantRecord = record.id != null ? String(record.id) : null;
+  if (pointStamp != null && wantPoint != null && pointStamp !== wantPoint) return false;
+  if (recordStamp != null && wantRecord != null && recordStamp !== wantRecord) return false;
+  return (wantPoint != null && pointStamp === wantPoint) || (wantRecord != null && recordStamp === wantRecord);
 }
 
 function sectorFaction(sectorId) {
@@ -377,6 +410,8 @@ export const recoveryEncounter = {
     const state = this.state;
     const own = ensureState(state);
     let wreck = payload.entityId != null && state.entities && state.entities.get && state.entities.get(payload.entityId);
+    if (payload.sourceKind === 'salvage' && payload.sourceId != null && payload.sourceId !== wreck?.id && wreck?.data?.salvagePointId != null
+      && String(payload.sourceId) !== String(wreck.data.salvagePointId)) wreck = null;
     const pointId = sourcePointId(payload, wreck);
     const id = recoveryIdFor(pointId);
     if (own.outcomes[id]) {
@@ -418,6 +453,11 @@ export const recoveryEncounter = {
     }
     own.activeId = id;
     this._claimSalvagePoint(record);
+    // A signal raised on pocket furniture (the debris ring is wreck-like to the
+    // scanner) names the point, not the carrier: refuse it as the body and let
+    // _materialize walk to the host instead of stamping the pocket piece.
+    if (wreck && (!isRecoveryHostBody(wreck)
+      || (wreck.data?.recoveryEncounterId != null && !wreckMatchesRecord(wreck, record)))) wreck = null;
     wreck = wreck || this._materialize(record);
     if (wreck) {
       record.entityId = wreck.id;
@@ -497,7 +537,7 @@ export const recoveryEncounter = {
 
   _vent(payload) {
     const record = this._recordFromPayload(payload);
-    if (!record || record.phase !== 'hazard' || record.entityId == null) return false;
+    if (!record || record.phase !== 'hazard' || !this._wreck(record)) return false;
     this._emit('salvage:ventReactor', { wreckId: record.entityId, targetId: record.entityId, recoveryId: record.id });
     return true;
   },
@@ -667,7 +707,14 @@ export const recoveryEncounter = {
     if (!point) return null;
     point.offered = true;
     point.recoveryEncounterId = record.id;
-    if (point.entityId != null) record.entityId = point.entityId;
+    // Adopt the point's pin only while its occupant still carries this record's stamps:
+    // a stale pin left by a recycled id names a foreign body, and overwriting the
+    // record's binding with it would aim every later scan/choose at that hull.
+    if (point.entityId != null) {
+      const pinned = this.state.entities && this.state.entities.get
+        ? this.state.entities.get(point.entityId) : null;
+      if (wreckMatchesRecord(pinned, record)) record.entityId = pinned.id;
+    }
     return point;
   },
 
@@ -696,14 +743,14 @@ export const recoveryEncounter = {
     let wreck = this._wreck(record);
     if (wreck) return wreck;
     wreck = entityForSalvagePoint(this.state, record.salvagePointId);
-    if (wreck) {
+    if (wreckMatchesRecord(wreck, record)) {
       record.entityId = wreck.id;
       record.pos = positionOf(wreck.pos);
       return wreck;
     }
     const point = this._claimSalvagePoint(record);
     if (point && point.entityId != null) wreck = this.state.entities && this.state.entities.get && this.state.entities.get(point.entityId);
-    if (wreck) {
+    if (wreckMatchesRecord(wreck, record)) {
       record.entityId = wreck.id;
       record.pos = positionOf(wreck.pos);
       return wreck;
@@ -733,14 +780,20 @@ export const recoveryEncounter = {
   },
 
   _onEntitySpawned(entity) {
+    // Spawn announcements are synchronous: salvage's Continue respawn announces
+    // the host first, then the pocket core/debris/cradle, all sharing the
+    // salvagePointId. Only the point host may be adopted — pocket bodies are
+    // never stamped, pool-cleared or mislabeled as the recovery carrier.
+    if (!isRecoveryHostBody(entity)) return;
     const data = entity && entity.data || {};
     const own = ensureState(this.state);
     const id = data.recoveryEncounterId;
     const record = id && own.records[id]
       || Object.values(own.records).find((candidate) => candidate
         && data.salvagePointId && String(candidate.salvagePointId) === String(data.salvagePointId));
-    if (record) record.entityId = entity.id;
-    if (record) this._applyRecordToWreck(record, entity);
+    if (!wreckMatchesRecord(entity, record)) return;
+    record.entityId = entity.id;
+    this._applyRecordToWreck(record, entity);
   },
 
   _applyRecordToWreck(record, wreck) {
@@ -804,8 +857,11 @@ export const recoveryEncounter = {
   },
 
   _wreck(record) {
-    return record && record.entityId != null && this.state.entities && this.state.entities.get
-      ? this.state.entities.get(record.entityId) || null : null;
+    if (record?.entityId == null) return null;
+    const body = this.state.entities?.get(record.entityId);
+    if (wreckMatchesRecord(body, record)) return body;
+    record.entityId = null;
+    return null;
   },
 
   _emitProgress(record) {
