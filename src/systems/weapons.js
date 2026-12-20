@@ -2723,9 +2723,7 @@ export const weapons = {
     if (result.children && result.children.length) {
       spawnSplitChildren(this, projectile, live.spec, result.children, payload);
     }
-    // W1 pierce visibility: the bolt punched through a live hull and flies on (tryPierce spent a
-    // pierce rank with continue:true). Tag the contact so the hit presentation draws the same
-    // entry-to-exit blow-through a mortal kill gets — a non-lethal skewer is still a skewer.
+    // Continuation is a trajectory decision. Only physics can report an exit point.
     if (result.pierce && result.pierce.reason === 'pierce' && payload) {
       payload.pierceThrough = true;
       const pv = payload.projectileVelocity || (projectile && projectile.vel) || null;
@@ -2778,6 +2776,7 @@ export const weapons = {
       const receipt = payload.receipt || null;
       const n = (receipt && receipt.normal) || payload.normal || null;
       const at = payload.pos || projectile.pos;
+      payload.bounced = true;
       this.bus.emit('projectile:bounced', {
         tick: payload.tick, bolt: payload.bolt,
         x: at ? at.x : 0, z: at ? at.z : 0,

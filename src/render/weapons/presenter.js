@@ -57,6 +57,44 @@ const _axis = new THREE.Vector3();
 const _invQuat = new THREE.Quaternion();
 const _worldQuat = new THREE.Quaternion();
 const _receiverCentre = new THREE.Vector3();
+const _scarRay = new THREE.Raycaster();
+const _scarHits = [];
+const _scarReceivers = new WeakMap();
+
+// Query only at a new strike, never in the retained pose loop. The collision
+// circle can be well outside a swept wing. Clip the seat along the measured
+// inward normal to the first opaque triangle on this side of the receiver.
+function clipScarSeat(anchor, point, nx, nz) {
+  let surfaces = _scarReceivers.get(anchor);
+  if (!surfaces) {
+    surfaces = [];
+    anchor.traverseVisible(part => {
+      if (part.isMesh && !part.isInstancedMesh && part.material?.depthWrite !== false
+        && part.material?.visible !== false) surfaces.push(part);
+    });
+    if (surfaces.length) _scarReceivers.set(anchor, surfaces);
+  }
+  if (!surfaces.length || !(Math.hypot(nx, nz) > 1e-6)) return true;
+  anchor.getWorldPosition(_receiverCentre);
+  _scarRay.ray.direction.set(-nx, 0, -nz).normalize();
+  _scarRay.ray.origin.copy(point);
+  _scarRay.far = _receiverCentre.sub(point).dot(_scarRay.ray.direction);
+  if (!(_scarRay.far > 0)) return false;
+  // An inset physics surface may already be inside the visible plating.
+  _scarRay.ray.origin.addScaledVector(_scarRay.ray.direction, -_scarRay.far);
+  _scarRay.far *= 2;
+  _scarHits.length = 0;
+  for (const part of surfaces) {
+    if (!part.visible) continue;
+    part.updateWorldMatrix(true, false);
+    part.raycast(_scarRay, _scarHits);
+  }
+  let nearest = null;
+  for (const hit of _scarHits) if (!nearest || hit.distance < nearest.distance) nearest = hit;
+  if (nearest) point.copy(nearest.point);
+  _scarHits.length = 0;
+  return !!nearest;
+}
 
 // Bank and pitch live on the hull child; the root only carries yaw. A mark stored on the
 // root slides off the plate as soon as the ship leans. LOD and refit replace that child.
@@ -338,7 +376,7 @@ export class WeaponVfxPresenter {
     const generation = payload?.ownerGeneration ?? null;
     const mount = !useLiveSocket && (generation == null
       || this._mesh(ownerId)?.userData?.presentationOccupantGeneration === generation)
-      ? this._captureTargetLocal(ownerId, pose.x, pose.y, pose.z, pose.ax, pose.ay, pose.az)
+      ? this._captureAnchorLocal(ownerId, pose.x, pose.y, pose.z, pose.ax, pose.ay, pose.az)
       : null;
     this.discharges.spawn(recipe, pose, ownerId, flash,
       ownerId === this.state?.playerId ? 1 : 0.45,
@@ -394,7 +432,7 @@ export class WeaponVfxPresenter {
     if (hitShield && recipe.shield.contact) {
       addShieldContact(payload.targetId, nx, 0.12, nz, 1);
       if (recipe.shield.surface) {
-        const captured = this._captureTargetLocal(payload.targetId, world.x, y, world.z, nx, 0.1, nz);
+        const captured = this._captureAnchorLocal(payload.targetId, world.x, y, world.z, nx, 0.1, nz);
         const impact = this._flashSpec(recipe.shield.life, 2.2, 2.2, 1.2);
         this._spawnImpactSurface(captured, IMPACT_KIND.SHIELD, recipe, impact, nx, nz, ax, az, payload.targetId);
       }
@@ -407,7 +445,7 @@ export class WeaponVfxPresenter {
         });
       }
     } else if (!hitShield && recipe.hull.surface) {
-      const captured = this._captureTargetLocal(
+      const captured = this._captureAnchorLocal(
         payload.targetId,
         world.x + nx * 0.4,
         y,
@@ -443,7 +481,7 @@ export class WeaponVfxPresenter {
       targetRadius: targetEntity?.radius,
     }) : null;
     if (splashPlan) {
-      const captured = this._captureTargetLocal(payload.targetId, world.x, y, world.z, nx, 0.08, nz);
+      const captured = this._captureAnchorLocal(payload.targetId, world.x, y, world.z, nx, 0.08, nz);
       const slot = this.scorches.spawn({
         targetId: payload.targetId, localX: captured.x, localY: captured.y, localZ: captured.z,
         nx: captured.nx, ny: captured.ny, nz: captured.nz,
@@ -461,6 +499,7 @@ export class WeaponVfxPresenter {
       // downrange, a head-on strike stays round. Resolved from the same normal + approach truth
       // the discharge fan slants with, stored hull-local, zeroed to the legacy mark on failure.
       const scorch = this._flashSpec(recipe.hull.scorchLife, 1.8, 1.15, 1);
+      const heat = heatForWeaponVariant(recipe.variant) * a11y.flashOpacityScale;
       const skid = resolveScarSkid(nx, 0.08, nz, ax, 0, az, this._scarSkid ||= {});
       const skidSize = scarSkidSize(scorch.size0, scorch.size1, skid.stretch, this._scarSkidSize ||= {});
       const captured = this._captureTargetLocal(
@@ -471,15 +510,16 @@ export class WeaponVfxPresenter {
       // instead of spawning another sibling mark: the seat widens a step, reheats under the
       // fresh hit, and creeps along the fire path. An absorbed strike never spawns and never
       // touches the history book, so the kept-slot accounting stays exact.
-      const seatIndex = findScarSeat(
+      const seatIndex = captured.attached ? findScarSeat(
         this.scorches.slots,
         payload.targetId,
         captured.boundKey,
         captured.x, captured.y, captured.z,
-      );
+      ) : -1;
       if (seatIndex >= 0) {
+        this.scorches.slots[seatIndex].heat0 = heat;
         reinforceScarSeat(this.scorches.slots[seatIndex], captured.x, captured.y, captured.z);
-      } else {
+      } else if (captured.attached) {
         // SCAR HISTORY — a hull under sustained fire keeps its last marks: once the book counts
         // SCAR_HISTORY_AFTER_HITS bare-hull strikes, this and later hits cool to charcoal and
         // stay target-bound for the fight (the pool's persistent path: evict-transient-first,
@@ -514,7 +554,7 @@ export class WeaponVfxPresenter {
           stretch: skid.stretch,
           life: history.persistent ? history.life : scorch.life,
           opacity: scorch.opacity0,
-          heat: heatForWeaponVariant(recipe.variant),
+          heat,
           persistent: history.persistent === true,
           r: _color.r,
           g: _color.g,
@@ -1051,7 +1091,22 @@ export class WeaponVfxPresenter {
     return this._socketScratch;
   }
 
-  _captureTargetLocal(targetId, worldX, worldY, worldZ, nx, ny, nz, skidX = 0, skidY = 0, skidZ = 0) {
+  _markBinding(mesh, targetId) {
+    return mesh.userData?.sfStableEntityKey ?? mesh.userData?.presentationOccupantGeneration
+      ?? this.state?.entities?.get?.(targetId)?.occupantGeneration ?? mesh.uuid;
+  }
+
+  _captureTargetLocal(targetId, x, y, z, nx, ny, nz, sx = 0, sy = 0, sz = 0) {
+    const mesh = this._mesh(targetId);
+    _offset.set(x, y, z);
+    if (mesh && !clipScarSeat(markAnchor(mesh), _offset, nx, nz)) {
+      this._targetScratch.attached = false;
+      return this._targetScratch;
+    }
+    return this._captureAnchorLocal(targetId, _offset.x, _offset.y, _offset.z, nx, ny, nz, sx, sy, sz);
+  }
+
+  _captureAnchorLocal(targetId, worldX, worldY, worldZ, nx, ny, nz, skidX = 0, skidY = 0, skidZ = 0) {
     const mesh = targetId != null ? this._mesh(targetId) : null;
     const out = this._targetScratch;
     out.boundKey = null;
@@ -1076,8 +1131,7 @@ export class WeaponVfxPresenter {
     }
     out.x = _offset.x; out.y = _offset.y; out.z = _offset.z;
     out.attached = true;
-    const key = mesh.userData && mesh.userData.sfStableEntityKey;
-    out.boundKey = key != null ? key : null;
+    out.boundKey = this._markBinding(mesh, targetId);
     return out;
   }
 
@@ -1216,7 +1270,12 @@ export class WeaponVfxPresenter {
     const data = mesh.userData;
     if (!data) return false;
     if (data.sfBoundEntityId != null && data.sfBoundEntityId !== slot.targetId) return true;
-    if (slot.boundKey != null && data.sfStableEntityKey != null && data.sfStableEntityKey !== slot.boundKey) return true;
+    if (slot.boundKey != null && this._markBinding(mesh, slot.targetId) !== slot.boundKey) return true;
+    if (slot.cutLife != null) {
+      const life = this.state?.entities?.get?.(slot.targetId)?.occupantGeneration;
+      if (life != null && life !== slot.cutLife) return true;
+      if (data.presentationOccupantGeneration != null && data.presentationOccupantGeneration !== slot.cutLife) return true;
+    }
     return false;
   }
 
@@ -1262,7 +1321,7 @@ export class WeaponVfxPresenter {
   // Mining carves a molten work-face into the rock. Coordinates are frame-local, matching
   // the presenter's internal contact space; the caller converts from galactic-global.
   stampMiningScar(targetId, localX, localY, localZ, nx, ny, nz, size = 1.7, heat = 1.0, markKind = 0, fracture = 0) {
-    const captured = this._captureTargetLocal(
+    const captured = this._captureAnchorLocal(
       targetId,
       Number.isFinite(localX) ? localX : 0,
       Number.isFinite(localY) ? localY : 0.3,
@@ -1300,7 +1359,7 @@ export class WeaponVfxPresenter {
 
   // Durable presentation of one gameplay scar. The short hit flash stays a separate slot.
   retainHullMark(targetId, worldX, worldY, worldZ, nx, ny, nz, scarId = null) {
-    const captured = this._captureTargetLocal(
+    const captured = this._captureAnchorLocal(
       targetId,
       Number.isFinite(worldX) ? worldX : 0,
       Number.isFinite(worldY) ? worldY : 0,

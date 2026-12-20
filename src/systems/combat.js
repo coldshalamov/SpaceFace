@@ -834,8 +834,22 @@ export const combat = {
       attackerId: ownerId,
       targetId,
       packet: scaleDamagePacket(damagePacketWithHit(authoredPacket, pos), weakMult),
+      projectileContact: hit.bolt ? {
+        bolt: hit.bolt, projectileId: hit.projectileId, tick: hit.tick, targetId,
+        exitPoint: hit.receipt?.exitPoint,
+      } : null,
+      beamContact: hit.beamContact,
       origin: origin || (gun ? { kind: 'weapon', id: gun } : { kind: 'projectile', id: hit.projectileId ?? null }),
     });
+    // Settle the live hit. Worker snapshots taken earlier join on the matching damage receipt.
+    // Held/rejected packets have no applied spend at this point.
+    if (hit.bolt) {
+      hit.shieldDamage = result.shieldDamage ?? 0;
+      hit.armorDamage = result.armorDamage ?? 0;
+      hit.hullDamage = result.hullDamage ?? 0;
+      hit.before = result.before;
+      hit.after = result.after;
+    }
     // Arc-wire: an energy shot into a hull the Snarl has pinned loads that chord. Kinetic
     // shots and optic rocks keep their own contact. The chord, not this hit, pays the crosser.
     if (result.ok && target && damageType === 'energy') {
@@ -1709,7 +1723,15 @@ export const combat = {
         // the ray through cover (and could hit a small hull behind a larger, nearer surface).
         beam.to.x = ax + dx * bestT;
         beam.to.z = az + dz * bestT;
+        beam.blocked = true;
+        beam.contactId = bestE.id;
+        beam.contactLife = occupantGenerationOf(bestE);
+        const yaw = Number.isFinite(bestE.rot) ? bestE.rot : 0;
+        const cx = beam.to.x - bestE.pos.x, cz = beam.to.z - bestE.pos.z;
+        beam.contactLocalX = cx * Math.cos(yaw) + cz * Math.sin(yaw);
+        beam.contactLocalZ = -cx * Math.sin(yaw) + cz * Math.cos(yaw);
         const result = this.onHit({
+          beamContact: beam.twinThermal ? null : beam,
           targetId: bestE.id,
           ownerId: beam.ownerId,
           damage: beam.dpsThisTick,
@@ -1724,17 +1746,8 @@ export const combat = {
           ...(beam.twinThermal ? { origin: { kind: 'weapon', id: beam.weaponId, beamKey: beam.beamKey } } : null),
           pos: { x: beam.to.x, z: beam.to.z },
         });
-        if (beam.twinThermal) {
-          beam.blocked = true;
-          beam.thermalContact = result?.armorDamage > 0 || result?.hullDamage > 0 || isEnvironmentalBody(bestE)
-            ? 'material' : result?.shieldDamage > 0 ? 'shield' : null;
-          beam.contactId = bestE.id;
-          beam.contactLife = occupantGenerationOf(bestE);
-          const yaw = Number.isFinite(bestE.rot) ? bestE.rot : 0;
-          const cx = beam.to.x - bestE.pos.x, cz = beam.to.z - bestE.pos.z;
-          beam.contactLocalX = cx * Math.cos(yaw) + cz * Math.sin(yaw);
-          beam.contactLocalZ = -cx * Math.sin(yaw) + cz * Math.cos(yaw);
-        }
+        beam.thermalContact = result?.armorDamage > 0 || result?.hullDamage > 0 || isEnvironmentalBody(bestE)
+          ? 'material' : result?.shieldDamage > 0 ? 'shield' : null;
       }
     }
     // Publish final geometry even for misses and blocked shots. The twin presentation must not

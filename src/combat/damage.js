@@ -834,7 +834,21 @@ export function createDamageRouter(context, statusService, options = {}) {
       dp.weaponId = weaponId;
       const collisionPresentation = packet && packet.source && packet.source.collisionPresentation;
       dp.targetGeneration = collisionPresentation?.targetGeneration ?? occupantGenerationOf(target) ?? null;
-      dp.tick = input?.hitTick ?? collisionPresentation?.tick ?? null;
+      // A redirected ward packet is not the projectile's receiving surface.
+      const contact = input?.projectileContact;
+      const direct = contact?.targetId === target.id;
+      dp.bolt = direct ? contact.bolt : null;
+      dp.projectileId = direct ? contact.projectileId : null;
+      dp.exitPoint = direct ? contact.exitPoint ?? null : null;
+      dp.tick = (direct ? contact.tick : null) ?? input?.hitTick ?? collisionPresentation?.tick ?? null;
+      const beam = input?.beamContact;
+      dp.beamContact = beam?.contactId === target.id ? {
+        beamKey: beam.beamKey, beamBurst: beam.beamBurst, ownerId: beam.ownerId,
+        sourceLife: beam.sourceLife, simTick: state.tick, blocked: true,
+        contactId: beam.contactId, contactLife: beam.contactLife,
+        contactLocalX: beam.contactLocalX, contactLocalZ: beam.contactLocalZ,
+        thermalContact: armorDamage > 0 || hullDamage > 0 ? 'material' : shieldDamage > 0 ? 'shield' : null,
+      } : null;
       dp.impactorId = collisionPresentation && collisionPresentation.otherId != null
         ? collisionPresentation.otherId : null;
       dp.impactorGeneration = collisionPresentation && collisionPresentation.otherGeneration != null
@@ -1051,6 +1065,7 @@ function createDamageEmitPayload() {
     factionId: null, factionLawful: false, targetHostileToPlayer: false,
     subsystemId: null, origin: null, weaponId: null,
     targetGeneration: null, impactorId: null, impactorGeneration: null, tick: null,
+    bolt: null, projectileId: null, exitPoint: null, beamContact: null,
   };
   // Non-enumerable so the pooled scratch never shows up in listener key scans,
   // snapshotDamagePayload spreads, or any serialized copy of the emitted record.
