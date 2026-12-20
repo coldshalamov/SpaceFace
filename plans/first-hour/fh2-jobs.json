@@ -1,5 +1,10 @@
 {
   "assignments": [
+    {"id":"director-make-it-buildable","scope":"foundation","direction":"Directors only. Storyboard the first ten minutes, name the moments worth telling, and make every open builder job small and specific.","parts":["DIRECT-FIRST-TEN-MINUTES","DIRECT-JOB-AUDIT","DIRECT-TEN-MOMENTS"]},
+    {"id":"director-the-fight","scope":"foundation","direction":"Directors only. Finished design for rounds, cards, bosses, enemies, powers and what brings a player back to the Pit.","parts":["DIRECT-ROUND-SHEETS","DIRECT-CARD-SET","DIRECT-BOSS-SHEETS","DIRECT-ENEMY-BIBLE","DIRECT-POWER-BENDS","DIRECT-SWARM-META"]},
+    {"id":"director-story-and-people","scope":"foundation","direction":"Directors only. The old technology, Contract 47-A as scenes, the cast, the lines and the strangers on the road.","parts":["DIRECT-RELIC-CANON","DIRECT-47A-SCENES","DIRECT-CAST-SHEETS","DIRECT-LINE-BANKS","DIRECT-STRANGERS","DIRECT-47A-BACK-HALF"]},
+    {"id":"director-world-and-ships","scope":"foundation","direction":"Directors only. Sectors, deep places, jobs for each view, hulls, the yard, the outlaw career, stations and a world that moves.","parts":["DIRECT-SECTOR-PLAY-SHEETS","DIRECT-DEEP-PLACES","DIRECT-TWO-VIEW-SET","DIRECT-HULL-SHEETS","DIRECT-YARD-LADDER","DIRECT-OUTLAW-SET","DIRECT-STATION-FACES","DIRECT-LIVING-WORLD"]},
+    {"id":"director-look-and-sound","scope":"foundation","direction":"Directors only. The punk layer, the motion list and the brief for real music.","parts":["DIRECT-PUNK-LAYER","DIRECT-MOTION-LIST","DIRECT-SCORE-BRIEF"]},
     {"id":"foundation-gate","scope":"foundation","direction":"Check one committed build, its replay floors and the code it replaces.","parts":["GATE-1","GATE-2","GATE-5","GATE-4","GATE-3","GATE-12","GATE-6","GATE-7","GATE-8","GATE-9","GATE-10","GATE-11","GATE-13","GATE-14","GATE-15","GATE-16","GATE-18","GATE-17","GATE-19","GATE-24","GATE-23","GATE-21","GATE-20a","GATE-20b","GATE-20c","GATE-20d","GATE-20e","GATE-20f","GATE-20g","GATE-20h","GATE-22"]},
     {"id":"foundation-time","scope":"foundation","direction":"Publish one clock and let input, camera and presentation use the same frame.","parts":["TIME-1","TIME-2","TIME-5","TIME-4","TIME-6","TIME-8","TIME-7","TIME-22","TIME-9","TIME-19","TIME-26","TIME-23","TIME-10","TIME-11","TIME-12","TIME-16","TIME-14","TIME-13","TIME-22a","TIME-24","TIME-17","TIME-18","TIME-21","TIME-27","TIME-28","TIME-3","TIME-20","TIME-25","TIME-15"]},
     {"id":"foundation-draw","scope":"foundation","direction":"Share materials, frame data and retained visible lists across passes.","parts":["DRAW-4","DRAW-7","DRAW-2","DRAW-3","DRAW-6","DRAW-5","DRAW-8","DRAW-27","DRAW-12","DRAW-9","DRAW-14","DRAW-10","DRAW-11","DRAW-13","DRAW-16","DRAW-21","DRAW-18","DRAW-26","DRAW-29","DRAW-28","DRAW-17","DRAW-20","DRAW-19","DRAW-22","DRAW-24","DRAW-15","DRAW-23","DRAW-25","RENDER-ORPHANS-1"]},
@@ -29629,8 +29634,6 @@
   "phase": "session",
   "design": "Install SimWorkerHost in simWorkerChannel and make main and the lane adopt its stable facade. Gate the early module spawn on COI and SAB and keep the full WebGL check before launch. Move early ready/error buffering, ports, handlers, timers, RPC maps and shutdown to a channel record with a never-reused incarnation. Route only the current channel. Closing a record cancels waits, unhooks listeners, closes ports and terminates once even after partial init. Preserve the existing authoritative runtime API for tools. Expose a stable runner and facade to main and presentation. Forward each call to the current record so no UI or input closure captures the first worker.",
   "deletes": [
-    "src/runtime/simWorkerChannel.js:liveSimWorkerChannel",
-    "src/core/simLaneMain.js:liveLaneRuntime",
     "src/main.js:simWorkerChannel"
   ],
   "check": "node --test --test-concurrency=1 test/sim-worker-channel.test.mjs test/boot-capability.test.mjs test/boot-sim-worker-failure.test.mjs\nAdopt the early channel through main, inject a buffered error and retry. Deliver late ready, error, RPC and bye from the discarded incarnation. Only the current worker can satisfy the lane.",
@@ -29648,7 +29651,8 @@
   "wave": 2,
   "plannedWave": 2,
   "leadNotes": [
-    "Rewritten 12-14 by the run-lifetime decision: a fresh simulation worker per run and per restore (FOUNDATION.md lead decision 11; .devshots/fleet/runs/ORACLE-SESSION-REALM.astra.2026-12-15T00-24-59/RECEIPT.md)."
+    "Rewritten 12-14 by the run-lifetime decision: a fresh simulation worker per run and per restore (FOUNDATION.md lead decision 11; .devshots/fleet/runs/ORACLE-SESSION-REALM.astra.2026-12-15T00-24-59/RECEIPT.md).",
+    "20 December 2026: 2 delete entries were already gone from the code and were taken off this list; 1 remain."
   ],
   "verify": {
     "ok": true,
@@ -33084,7 +33088,6 @@
   "phase": "instancing",
   "design": "Keep the retained actor and dense range slots. Replace paired suppress and restore helpers with one slot ownership transition that records the actual source visibility and layer state, applies carrier ownership only on successful admission and restores the right state on unseat, invalidation, failed replacement or disposal. Preserve later visibility changes from HLOD, picking and fracture. Keep the original draw visible during overflow. Split stable rows from driven rows when compiling a fitting so ordinary selection can skip repeated binding comparisons only where every mutation is covered by an invalidation. Retain checks on directly mutable rows, children and socket animation.",
   "deletes": [
-    "src/render/instanceLayer/bodyArchetypes.js:suppress",
     "src/render/instanceLayer/bodyArchetypes.js:restore"
   ],
   "check": "Run test/crowd-draw.test.mjs and test/credit-chip-instance-batch.test.mjs and test/instance-appearance-ships.test.mjs through own-tree. Through createCrowdDraw, exercise unchanged slots, single-to-multiple transition, pending replacement, culling, hit, graft, fracture and reparent. The original state is restored once, the new parent inherits no mask and a clean seated frame uploads nothing.",
@@ -33097,7 +33100,9 @@
     "A1-brief:fh2-x-crowd-draw"
   ],
   "movesReplays": false,
-  "leadNotes": [],
+  "leadNotes": [
+    "20 December 2026: 1 delete entry was already gone from the code and was taken off this list; 1 remain."
+  ],
   "verify": {
     "ok": true,
     "fix": "Membership and suppression are already retained. The remaining split ownership is in the direct and range handoff, including stale and overflow transitions."
@@ -35541,19 +35546,7 @@
   "design": "Replace calls to private restore and rollback methods in the named fixtures with a real prepared envelope through the production host. Assert observable failure by refusing a row or native result. Reacquire the promoted state. Keep focused single-owner fixtures inside their worker and pass only observations out.",
   "deletes": [
     "scripts/check-gameplay-core.mjs:_restore",
-    "scripts/lib/balance/careerCohorts.js:_restore",
-    "scripts/lib/balance/courierPublicRoute.js:_restore",
-    "scripts/lib/balance/hunterPublicRoute.js:_restore",
-    "scripts/lib/balance/prospectorPublicRoute.js:_restore",
-    "scripts/test-compost-receiver.mjs:_restoreChunks",
-    "test/adventure-restore-camera.test.mjs:_restorePreparedEnvelopeAsync",
-    "test/al-fight-3-charge-cells.test.mjs:_restore",
-    "test/anvil-orchard-away-sector-continue.test.mjs:_restorePreparedEnvelopeAsync",
-    "test/anvil-orchard-custody-restore-steps.test.mjs:_restorePreparedEnvelopeAsync",
-    "test/anvil-orchard-visual-admission-continue.test.mjs:_restorePreparedEnvelopeAsync",
-    "test/breakwater-spur.test.mjs:_restoreChunks",
-    "test/ceres-cradle-layout-compat.test.mjs:_restore",
-    "test/ceres-shift-wage.test.mjs:_restore"
+    "scripts/test-compost-receiver.mjs:_restoreChunks"
   ],
   "check": "Verify cohort scripts reach the public importer. Compare saved and restored sector and camera. Run each named test file serially in groups of at most eight. Syntax-check the named tools.",
   "dependsOn": [
@@ -35569,7 +35562,9 @@
   ],
   "wave": 25,
   "plannedWave": 25,
-  "leadNotes": [],
+  "leadNotes": [
+    "20 December 2026: 12 delete entries were already gone from the code and were taken off this list; 2 remain."
+  ],
   "verify": {
     "ok": true,
     "problems": "",
@@ -51253,7 +51248,8 @@
         "FND:CONTENT-CARD-WORDS"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Found on 20 December 2026: src/ui/pilotCards.js:136 says 'Swing wide. Fire down the Line.' and test/pitch-teeth.test.mjs:89 pins it. Say 'Fire down the Rope.' in both."
       ],
       "outcome": "A card is one sentence a player could say aloud: what happens and to what. No speeds, seconds, multipliers or internal names."
     },
@@ -51724,7 +51720,8 @@
         "FND:STRUCT-ONE-NAME"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Exact places found on 20 December 2026, each to be fixed at its source with its test: 'valid feed on your Line' and the WU and WU/s figures in src/missions/compostRoute.js:102-104 (pinned by test/charon-compost-first-feed.test.mjs:257 and test/compost-default-worker.test.mjs:96-97); 'Well deployed. Pull the scrap.' and 'Repulsor out. Everything near just got shoved.' in src/onboarding/firstUse.js:52-53 (say 'Pull placed. Scrap comes to you.' and 'Shove placed. Everything near just moved.'); 'Well the choir', 'Well the zealots' and 'Well the cluster' in src/data/survivalWaves.js:197-208 (say Pull; the answerVerb id stays 'well'). Land after PLAY-TEACH-BY-DOING, which edits the last two files."
       ],
       "outcome": "The tool is the Rope on every card, prompt, tile and lesson. Money is Scrap in Swarm and credits in Adventure. A fight is counted in rounds."
     },
@@ -53207,8 +53204,8 @@
         "test/look-moods.test.mjs",
         "test/night-x37.test.mjs"
       ],
-      "player": "A new pilot arrives to the station lit warm on one side, a giant with its bands turning behind it, traffic lamps crossing the approach, and a broken mirror array sweeping a slow band of real light across everything.",
-      "design": "Helios is the first thing an Adventure player sees and it is nearly black: sky plate luminance 0.013 to 0.017 (src/render/deepSkyPlates.js:66-72), nebula opacity 0 (src/data/sectorVisualProfiles.js:116), one giant, four authored ships. Compose the arrival like a film frame, at the spawn pose. 1. Key light: the station's sunward face in warm amber, the far side in cold fill, so the silhouette reads at once. 2. The giant sits behind the station on the frame's left third, with banding that visibly drifts. 3. The Lantern, Helios's wonder: a wrecked solar mirror array far out that turns once every ninety seconds and sweeps a soft band of light across the sector; hulls and rocks brighten as it passes (one moving light term, no shadow maps). 4. Six to ten traffic lamps crossing the approach lane on fixed paths, and two tugs working the apron. 5. Raise the sky plate to a readable deep blue with one warm estuary of gas; stars stay sparse. 6. The frame must hold at the first second of control, with the HUD on, at 1280x720 and on a phone. Smooth play over fast load: nothing here may add a hitch on arrival.",
+      "player": "A new pilot arrives to the station lit warm on one side, a giant with its bands turning behind it, the Directorate Tower lit in rows like a ledger, traffic lamps crossing the approach, and a broken mirror sweeping a slow band of real light across everything.",
+      "design": "Helios is the first thing an Adventure player sees and it is nearly black: sky plate luminance 0.013 to 0.017 (src/render/deepSkyPlates.js:66-72), nebula opacity 0 (src/data/sectorVisualProfiles.js:116), one giant, four authored ships. Compose the arrival like a film frame, at the spawn pose. 1. Key light: the station's sunward face in warm amber, the far side in cold fill, so the silhouette reads at once. 2. The giant sits behind the station on the frame's left third, with banding that visibly drifts. 3. Helios's wonder is the Directorate Tower (canon: docs/worldbuilding/sheets/worlds/sector-wonders.md): a white glass spire whose windows are lit in rows like a ledger, every light a desk. Rows change as shifts turn over, and the rows nearest a ship that flies close go dark. Far out, a wrecked solar mirror array (the Lantern) turns once every ninety seconds and sweeps a soft band of light across the sector; the Tower's glass flashes and hulls and rocks brighten as it passes (one moving light term, no shadow maps). 4. Six to ten traffic lamps crossing the approach lane on fixed paths, and two tugs working the apron. 5. Raise the sky plate to a readable deep blue with one warm estuary of gas; stars stay sparse. 6. The frame must hold at the first second of control, with the HUD on, at 1280x720 and on a phone. Smooth play over fast load: nothing here may add a hitch on arrival.",
       "check": "world-stills at the spawn pose before and after, at 1280x720 and phone, opened; frame time recorded; arrival hitch measured unchanged.",
       "deletes": [],
       "firmness": "vision",
@@ -53218,7 +53215,7 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
       ],
-      "outcome": "A new pilot arrives to the station lit warm on one side, a giant with its bands turning behind it, traffic lamps crossing the approach, and a broken mirror array sweeping a slow band of real light across everything."
+      "outcome": "A new pilot arrives to the station lit warm on one side, a giant with its bands turning behind it, the Directorate Tower lit in rows like a ledger, traffic lamps crossing the approach, and a broken mirror sweeping a slow band of real light across everything."
     },
     {
       "id": "FX-SECTOR-WONDER",
@@ -53249,8 +53246,8 @@
         "test/look-cryo.test.mjs",
         "test/look-moods.test.mjs"
       ],
-      "player": "Ceres has the Mill: mined-out rock halves grinding past each other with a gap that opens once a turn. Vesta has the Pour: a river of slag falling off the forge into the dark below the lane. Each other core sector gets its own.",
-      "design": "A world is remembered by its landmarks. Rule for a wonder: it moves, it can be seen from the arrival gate, the pilot can fly to it and touch it, and one verb does something to it. Build two now, by the place recipe (world recipe 4). Ceres, the Mill: six rock halves on a slow shared orbit that pass close enough to grind sparks; a gap opens once per turn that a ship can thread, and a roped rock fed into the grind is crushed into ore the pilot can collect. Vesta, the Pour: a wide fall of glowing slag leaving the forge's lip and dropping below the lane, lighting everything near it orange; a body thrown into it is gone, and the fall marks the way down for a later deep place. Each wonder gets a chart mark, one bark from a local, and a still. For the other core sectors, take the landmark each sector's own identity page names (design/world-identity) and give it motion and a verb by the same rule; one job per sector, copied from this row. Collision proxies and frame cost recorded.",
+      "player": "Ceres has the Cathedral, and at its mouth the Mill: mined-out rock halves grinding past each other with a gap that opens once a turn. Vesta has the Furnace Crown, and off its lip the Pour: a river of slag falling into the dark below the lane. Each other sector gets the wonder its canon names.",
+      "design": "A world is remembered by its landmarks. Rule for a wonder: it moves, it can be seen from the arrival gate, the pilot can fly to it and touch it, and one verb does something to it. The wonders are already named, one per sector, in docs/worldbuilding/sheets/worlds/sector-wonders.md: build those, never a new one. Build two now, by the place recipe (world recipe 4). Ceres, the Cathedral (an ore-hollowed rock the size of a station, cut into vaults by sixty years of crews). Its mouth is the Mill: six cut-off rock halves on a slow shared orbit that pass close enough to grind sparks; a gap opens once per turn that a ship can thread into the first vault, and a roped rock fed into the grind is crushed into ore the pilot can collect. The vaults beyond are a later deep place. Vesta, the Furnace Crown (a ring of foundry stacks venting light like a crown on fire). Off its lip runs the Pour: a wide fall of glowing slag dropping below the lane, lighting everything near it orange; a body thrown into it is gone, and the fall marks the way down for a later deep place. Each wonder gets a chart mark, one bark from a local, and a still. For the other sectors, take the wonder the canon table names and give it motion and a verb by the same rule; one job per sector, copied from this row. Collision proxies and frame cost recorded.",
       "check": "world-stills of each wonder from the gate and up close, opened; own-tree the sector anchor tests the inserter lists; frame time recorded.",
       "deletes": [],
       "firmness": "vision",
@@ -53260,7 +53257,7 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
       ],
-      "outcome": "Ceres has the Mill: mined-out rock halves grinding past each other with a gap that opens once a turn. Vesta has the Pour: a river of slag falling off the forge into the dark below the lane. Each other core sector gets its own."
+      "outcome": "Ceres has the Cathedral, and at its mouth the Mill: mined-out rock halves grinding past each other with a gap that opens once a turn. Vesta has the Furnace Crown, and off its lip the Pour: a river of slag falling into the dark below the lane. Each other sector gets the wonder its canon names."
     },
     {
       "id": "FX-STATION-LIFE",
@@ -57851,6 +57848,852 @@
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
       "outcome": "Tell a curious scan from a hostile lock warning"
+    },
+    {
+      "id": "DIRECT-FIRST-TEN-MINUTES",
+      "board": "director",
+      "title": "The first ten minutes of each door, second by second",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 5,
+      "seat": "director",
+      "budgetMin": 180,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "plans/first-hour/briefs/dir.first-ten-minutes.md"
+      ],
+      "tests": [],
+      "player": "A stranger who has never seen the game is never lost, never reading a paragraph, and has thrown something into something else inside ninety seconds, in both doors.",
+      "design": "This is where a refund happens, so it gets a storyboard. Read design/overhaul/04_SWARM.md 10A.1, 05_ADVENTURE.md 9A.2, build_map.md 'First hour at the controls', and the rows PLAY-OPEN-QUIET, PLAY-FIRST-STAKE, PLAY-FIRST-PICK, PLAY-TEACH-BY-DOING, PLAY-FIRST-DART and PLAY-ONE-OPENER. Then read the code those rows name, so the storyboard starts from what happens today. Write two storyboards, Swarm 0:00 to 10:00 and Adventure 0:00 to 10:00. One row per beat: the time, what is on screen, what the pilot's hands are doing, the one line of text if there is one (in the voice, with the live key glyph), the sound, what a stranger could misread here and what in the scene prevents it. Rules: nothing covers the fight before the pilot has moved; one new idea per minute at most; the first throw is the pilot's own idea, set up by a situation (a lone slow Dart, a loose rock beside a clustered pack) and never by an instruction to throw; every beat ends with the pilot wanting the next ten seconds. Seeds: Swarm 0:40, three Wasps line up behind a drifting crate, and the crate is the lesson. Adventure 1:30, KAEL: 'It's not heavy. It's just not yours.' Adventure 6:00, the dock clamps close and the first clerk speaks without looking up. Then compare each storyboard against the open rows and add a builder job for every beat no row builds. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.",
+      "check": "node scripts/fleet/fnd-add.mjs <your spec> --dry lists no problems; node plans/first-hour/fh2-status.mjs --lint adds no finding on your rows; node scripts/fleet/fnd-next.mjs 6 --explain reports a valid graph. Then read three of your builder rows cold, as a small model with no other context: each names its files, its numbers, its exact words and its check, and leaves the builder nothing to decide. Receipt: what was designed, and how many builder jobs were added on each board.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-FIRST-TEN-MINUTES"
+      ],
+      "leadNotes": [
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+      ],
+      "outcome": "A stranger who has never seen the game is never lost, never reading a paragraph, and has thrown something into something else inside ninety seconds, in both doors."
+    },
+    {
+      "id": "DIRECT-JOB-AUDIT",
+      "board": "director",
+      "title": "Every open builder job is small enough and specific enough to build cold",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 7,
+      "seat": "director",
+      "budgetMin": 240,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "plans/first-hour/fh2-jobs.json"
+      ],
+      "tests": [],
+      "player": "Nothing a player sees changes. Small builders stop inventing names, numbers and designs, because every job they are handed already holds them.",
+      "design": "The work list holds about 300 open builder jobs written quickly by one director. Read every open row on one board at a time (node scripts/fleet/fnd-next.mjs 40 --board=<board> --explain lists them) as a small model would: with no other context. Faults to fix. 1. Too large: a budget over 120 minutes, more than four source files, or more than one idea. Split it into steps that each end wired in; the parent gets supersededBy naming the first step, and later steps depend on earlier ones. 2. Vague: the words 'choose', 'pick', 'the builder decides', 'for example' where the example is the only guidance, 'or equivalent'. Make the call and write it in. 3. No number: a duration, distance, count, price or colour the builder would have to guess. Supply it, from the code's existing scale. 4. Stale anchor: a path:line that no longer holds the symbol. Correct it. 5. A check the builder cannot run. Replace it with a named test file or a named still. Do not change a row's design direction: where you disagree with a call, add one line to leadNotes saying so and leave it. Deal this job by name (--only=DIRECT-JOB-AUDIT), because the work list is usually being edited. Edit rows one at a time by id; never re-stringify the file. One board per sitting: engine, design, art, ui, sound, ember. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.",
+      "check": "node scripts/fleet/fnd-add.mjs <your spec> --dry lists no problems; node plans/first-hour/fh2-status.mjs --lint adds no finding on your rows; node scripts/fleet/fnd-next.mjs 6 --explain reports a valid graph. Then read three of your builder rows cold, as a small model with no other context: each names its files, its numbers, its exact words and its check, and leaves the builder nothing to decide. Receipt: what was designed, and how many builder jobs were added on each board.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-JOB-AUDIT"
+      ],
+      "leadNotes": [
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+      ],
+      "outcome": "Nothing a player sees changes. Small builders stop inventing names, numbers and designs, because every job they are handed already holds them."
+    },
+    {
+      "id": "DIRECT-TEN-MOMENTS",
+      "board": "director",
+      "title": "The ten moments a player tells a friend about each have an owner",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 6,
+      "seat": "director",
+      "budgetMin": 150,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "plans/first-hour/briefs/dir.ten-moments.md"
+      ],
+      "tests": [],
+      "player": "Inside two hours a new player has had at least six moments worth describing to someone, and each one looked and sounded like the event it was.",
+      "design": "A game is remembered as moments. Seed list, to be argued with and improved: 1. the first time an enemy is thrown into another enemy; 2. the first swing and launch off a heavy thing; 3. catching a missile and sending it home; 4. the first relic, and the Rope becoming a live wire; 5. flying down through a hatch into a place under the lane; 6. a boss's own weapon in the pilot's hands; 7. running from the law and hearing 'Lost them.'; 8. seeing the claim working from the cockpit; 9. the first hull saved up for, flown out of the yard; 10. threading the Mill into the Cathedral. For each moment write: the minute a new player should reach it (none later than the second hour for version 1), the jobs that build it (name the rows), the picture (what the frame looks like at the peak), the sound, the one line someone says, and what today would spoil it. Where no row builds part of a moment, add the builder job. Then write the two-minute shot list that shows these moments in order: it is the scene worth showing (build_map.md) and the brief for any trailer. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.",
+      "check": "node scripts/fleet/fnd-add.mjs <your spec> --dry lists no problems; node plans/first-hour/fh2-status.mjs --lint adds no finding on your rows; node scripts/fleet/fnd-next.mjs 6 --explain reports a valid graph. Then read three of your builder rows cold, as a small model with no other context: each names its files, its numbers, its exact words and its check, and leaves the builder nothing to decide. Receipt: what was designed, and how many builder jobs were added on each board.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-TEN-MOMENTS"
+      ],
+      "leadNotes": [
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+      ],
+      "outcome": "Inside two hours a new player has had at least six moments worth describing to someone, and each one looked and sounded like the event it was."
+    },
+    {
+      "id": "DIRECT-ROUND-SHEETS",
+      "board": "director",
+      "title": "Thirty rounds, each one a situation with a name, in three rooms",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 8,
+      "seat": "director",
+      "budgetMin": 240,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "plans/first-hour/briefs/dir.rounds-foundry.md",
+        "plans/first-hour/briefs/dir.rounds-lagrange.md",
+        "plans/first-hour/briefs/dir.rounds-cryo.md"
+      ],
+      "tests": [],
+      "player": "Every round of a run is something a player could name afterwards: a setup, a twist and a clever way through, different in each room.",
+      "design": "Read src/data/swarmCourse.js, src/data/swarmCourseCast.js, src/data/survivalArenas.js, design/overhaul/04_SWARM.md sections 6, 10 and 10A, and the rows CONTENT-ROOM-CASTS and PLAY-TRICK-RECEIPT. For every round in every room write one sheet row: the name (it must say what the round is), the cast with counts, the one idea it teaches or tests, the first two seconds (what the pilot sees before anything fires), the room law it leans on, the flourish (the clever way, as a plain test over facts the round publishes) with its line of six words or fewer in the past tense, three Kiln lines of eight words or fewer, and which music layers will be on. A round is room law times cast times one verb. Rounds 16 to 30 must not be rounds 6 to 15 with bigger numbers: each introduces one new relation between things already met. Seeds. Rush Hour: freight crosses the room on rails and Wasps shelter behind it; flourish, no freight struck, 'Clean through traffic.' The Choir: one singer shields six; flourish, the singer dies first, 'Shot the conductor.' Return to Sender: a missile picket; nothing the pilot fires does damage this round, so every kill is made of their own ordnance. Last Orders: the floor pads go dark one at a time and the last lit pad is the only cover. Overtime: the round's clock is a crane lowering a crate; kill fast and the crate is yours to throw at round's end. Builder jobs by fight recipe 4, one per round or per pair of rounds, on the design board. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.",
+      "check": "node scripts/fleet/fnd-add.mjs <your spec> --dry lists no problems; node plans/first-hour/fh2-status.mjs --lint adds no finding on your rows; node scripts/fleet/fnd-next.mjs 6 --explain reports a valid graph. Then read three of your builder rows cold, as a small model with no other context: each names its files, its numbers, its exact words and its check, and leaves the builder nothing to decide. Receipt: what was designed, and how many builder jobs were added on each board.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-ROUND-SHEETS"
+      ],
+      "leadNotes": [
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+      ],
+      "outcome": "Every round of a run is something a player could name afterwards: a setup, a twist and a clever way through, different in each room."
+    },
+    {
+      "id": "DIRECT-CARD-SET",
+      "board": "director",
+      "title": "The whole card set, named and worded, with every pair",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 9,
+      "seat": "director",
+      "budgetMin": 240,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "plans/first-hour/briefs/dir.card-set.md"
+      ],
+      "tests": [],
+      "player": "Every level-up offers at least one card the player wants for what it will let them do, and two cards held together are something new with a name.",
+      "design": "Read src/data/swarmRanks.js, src/data/pilotTree.js, src/data/pilotLive.js, design/overhaul/06_PROGRESSION_AND_ECONOMY.md section 2, and the rows CONTENT-CARDS-DO, CONTENT-DUO-CARDS, CONTENT-CARD-WORDS and FX-CARD-MOMENT-WHOLE. Produce the complete table. For every card: a name of one or two words; one line per rank that says what changes in the hands and never states a multiplier; the thing its last rank adds that the pilot can do or see; a one-line picture brief for its art. Then the pair matrix: which two cards make a named combination and what it does that neither does alone. Then twelve legendaries and six evolutions (fight recipe 3). Then five builds a player would name, with the eight picks that make each: the Wrecking Ball, the Gunline, the Puppeteer, the Minefield, the Kite. Test: every card is the best pick in at least one of the five builds; delete or redesign any that is not. Seeds. Bounce with Pierce is Pinball: a shot that passes through a ship, then bounces back through the line. The Rope with Flame is Fuse: the cable burns toward what it holds. Pull with Bomb is Dinner Bell: everything arrives, then the charge goes. Pin with Shove is Nail Gun: a pinned ship is fired off its stake. Words follow the voice in build_map.md: 'Your shots come back.' is a card line; '+1 bounce' is not. Builder jobs by fight recipes 1 to 3, in batches of four cards, with the card pictures on the art board. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.",
+      "check": "node scripts/fleet/fnd-add.mjs <your spec> --dry lists no problems; node plans/first-hour/fh2-status.mjs --lint adds no finding on your rows; node scripts/fleet/fnd-next.mjs 6 --explain reports a valid graph. Then read three of your builder rows cold, as a small model with no other context: each names its files, its numbers, its exact words and its check, and leaves the builder nothing to decide. Receipt: what was designed, and how many builder jobs were added on each board.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-CARD-SET"
+      ],
+      "leadNotes": [
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+      ],
+      "outcome": "Every level-up offers at least one card the player wants for what it will let them do, and two cards held together are something new with a name."
+    },
+    {
+      "id": "DIRECT-RELIC-CANON",
+      "board": "director",
+      "title": "The old technology has one story, and every relic has a home in it",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 10,
+      "seat": "director",
+      "budgetMin": 240,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "docs/worldbuilding/story/VETHARI.md",
+        "plans/first-hour/briefs/dir.relic-sites.md"
+      ],
+      "tests": [],
+      "player": "A player who finds the relics learns, piece by piece, what the old technology is and why they were handed a ship made of it, and each piece changes what one power can do.",
+      "design": "The director's spine (design/overhaul/05_ADVENTURE.md 9A.1) was written before reading the canon closely. Reconcile them and finish the design. Read docs/worldbuilding/story/VETHARI.md (the arrival two hundred years ago; hull fragments filed under REF 44-C; the 3.1 kg 'unclassified composite' planted on the pilot's own manifest), ANTAGONIST-THE-ADMINISTRATOR.md, ENDGAME-B7-REDESIGN.md, docs/worldbuilding/sheets/worlds/sector-wonders.md (the Verge machines: Gate 3's dormant Auditor, the Broken Shepherd, Ravel's loom 'a precursor gravity loom still holding the ghost of a moon together'), docs/systems/alien-ecology.md and src/data/alienEcology.js (ALIEN_UNIQUE_GRANTS). Seed proposal, to adopt or better: the Verge built machines that move mass; the Vethari came for them; what is left of both pulls toward itself, which is why the pieces weigh more near each other. The pilot's Rope core is a shuttle from a loom, and Ravel's loom is missing one. Write: the answer to the mystery in one page; a ladder of eight reveals, one per relic or Book, each a thing the pilot sees or does and never a paragraph; and a site sheet for relics two to eight. Each site: the sector, whether it is above or below the lane, the clue visible from the lane, the puzzle (solved with one verb), what the relic changes about one power (a new thing to do, never a number), and the line someone says on pickup. Seeds for the changes. The Shuttle: let go and the Rope stays strung between two bodies for four seconds as a tripwire. The Tare: what you hold weighs nothing to you and double to what it hits. The Crook: Pull bends bodies into orbit around you. The Seal: a pinned ship's guns are stamped VOID for three seconds. Keep the four already called (Filament, Coupler, Equation, Handshake). Builder jobs by fight recipe 8 and world recipes 2, 4 and 12. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.",
+      "check": "node scripts/fleet/fnd-add.mjs <your spec> --dry lists no problems; node plans/first-hour/fh2-status.mjs --lint adds no finding on your rows; node scripts/fleet/fnd-next.mjs 6 --explain reports a valid graph. Then read three of your builder rows cold, as a small model with no other context: each names its files, its numbers, its exact words and its check, and leaves the builder nothing to decide. Receipt: what was designed, and how many builder jobs were added on each board.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-RELIC-CANON"
+      ],
+      "leadNotes": [
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+      ],
+      "outcome": "A player who finds the relics learns, piece by piece, what the old technology is and why they were handed a ship made of it, and each piece changes what one power can do."
+    },
+    {
+      "id": "DIRECT-47A-SCENES",
+      "board": "director",
+      "title": "Contract 47-A, Books 0 to 3, written as scenes a pilot plays",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 11,
+      "seat": "director",
+      "budgetMin": 240,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "docs/worldbuilding/beats",
+        "plans/first-hour/briefs/dir.47a-books-0-3.md"
+      ],
+      "tests": [],
+      "player": "The story is something the player does with the ship. Each job can be said in one sentence, goes wrong in an interesting way, and ends with something in the hold or on the hull.",
+      "design": "The story exists as prose (docs/worldbuilding/sheets/chapters/B0.md to B3.md, docs/worldbuilding/story/chapter-00 to chapter-03) and as four beat files (docs/worldbuilding/beats, with TEMPLATE.beat.json). In the game it is briefs full of units and form codes (src/data/embodiedMissions.js, src/data/missionsData.js, src/data/narrative.js; the row CONTENT-BRIEFS-IN-VERBS lists the worst lines). Write every beat of Books 0 to 3 as a scene card: the place; who is on the radio; what the pilot does and with which verb; the pressure (a clock, a pursuer, a fragile load); what goes wrong; the reveal, shown and not told; the reward as a part or a person (CONTENT-STORY-PAYS); at most three radio lines per moment, sentence case, in that person's register (docs/worldbuilding/REGISTERS.md); and what it sets up. Test for every scene: it can be said as 'you [verb] the [thing] to [place] while [pressure]'. If it cannot, redesign it. Each Book ends on a decision that changes who calls the pilot next. Seed. Honest Work: tow a sealed container to Scale 4. It reads 3.1 kg heavy. Kessler, not looking up: 'Scale's fine. Scale's always fine.' Weigh it again with the pilot's own ship alongside and it reads heavier still. No unit, code or reference number reaches a beginner; the paperwork is a prop people argue over, never something the player must parse. Builder jobs by world recipes 1 and 2, one per beat, on the design board. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.",
+      "check": "node scripts/fleet/fnd-add.mjs <your spec> --dry lists no problems; node plans/first-hour/fh2-status.mjs --lint adds no finding on your rows; node scripts/fleet/fnd-next.mjs 6 --explain reports a valid graph. Then read three of your builder rows cold, as a small model with no other context: each names its files, its numbers, its exact words and its check, and leaves the builder nothing to decide. Receipt: what was designed, and how many builder jobs were added on each board.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-47A-SCENES"
+      ],
+      "leadNotes": [
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+      ],
+      "outcome": "The story is something the player does with the ship. Each job can be said in one sentence, goes wrong in an interesting way, and ends with something in the hold or on the hull."
+    },
+    {
+      "id": "DIRECT-CAST-SHEETS",
+      "board": "director",
+      "title": "Every named person has a voice a builder can write in",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 12,
+      "seat": "director",
+      "budgetMin": 180,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "docs/worldbuilding/sheets/characters"
+      ],
+      "tests": [],
+      "player": "The people a pilot meets sound like different people, notice what the pilot has done since last time, and never repeat themselves in an evening.",
+      "design": "Twenty-four character sheets exist (docs/worldbuilding/sheets/characters), with registers in docs/worldbuilding/REGISTERS.md and docs/worldbuilding/vibe/FACT_Voice_Bible.md. The code's first friend, KAEL (src/data/narrative.js:44), has no sheet: reconcile KAEL with old-crew.md and docs/worldbuilding/story/PROTAGONIST.md and give them a home in canon. For each person a pilot meets in the first shift (KAEL, Kessler at Scale 4, Wex at Bay 7, Hale and Inspector Dree at Gate 3, Drift the weigher, Slate the welder, the Helios dockmaster, the Quiet's fixer at the Helios bar, Madame Kiln, Static), add a play section to the sheet: what they want from the pilot; what they notice (the first relic, the first time the pilot is wanted, the first claim, a new hull, a death, a boss killed in the Pit); twelve lines for each thing they notice; a call sign; a portrait direction in one line; and one thing they would never say. Lines are ten words or fewer and never explain the game. Seeds. Kessler: 'Scale's fine. Scale's always fine.' Wex: 'Bay 7. Don't scratch it. It's already scratched.' The fixer: 'I don't know you. Keep it that way.' The dockmaster: 'Nobody wants it. That makes it yours.' KAEL: 'They never look down.' Kiln, on a pilot back from Adventure with a relic: 'New toy. Does it bleed?' Builder jobs on the ember board place the lines by world recipes 3 and 14; the row CONTENT-PEOPLE-RETURN builds the system that reads them. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.",
+      "check": "node scripts/fleet/fnd-add.mjs <your spec> --dry lists no problems; node plans/first-hour/fh2-status.mjs --lint adds no finding on your rows; node scripts/fleet/fnd-next.mjs 6 --explain reports a valid graph. Then read three of your builder rows cold, as a small model with no other context: each names its files, its numbers, its exact words and its check, and leaves the builder nothing to decide. Receipt: what was designed, and how many builder jobs were added on each board.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-CAST-SHEETS"
+      ],
+      "leadNotes": [
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+      ],
+      "outcome": "The people a pilot meets sound like different people, notice what the pilot has done since last time, and never repeat themselves in an evening."
+    },
+    {
+      "id": "DIRECT-BOSS-SHEETS",
+      "board": "director",
+      "title": "Five bosses and three room champions, each a fight you can describe to a friend",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 13,
+      "seat": "director",
+      "budgetMin": 240,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "plans/first-hour/briefs/dir.bosses.md"
+      ],
+      "tests": [],
+      "player": "Each boss is a machine with a job that the pilot takes apart with its own parts, in three stages that each ask for a different idea.",
+      "design": "Read src/data/arenaBossIdentities.js, src/data/encounters/capital-boss (crane, foreman, iron-maw, furnace-maw, anvil and the rest), src/data/swarmBossTricks.js if present, docs/worldbuilding/sheets/ships/iron-maw.md, design/overhaul/04_SWARM.md 10A.3 and the rows PLAY-BOSS-ENTRANCE, CONTENT-BOSS-SPOILS-FIGHT and FX-LAST-KILL-BEAT. For the five run bosses (rounds 10, 15, 20, 25, 30) and the three room champions (round 5 in each room) write a sheet: Kiln's billing line; the silhouette and its size against the pilot; three phases, where each phase turns the boss's own attack into the pilot's ammunition in a new way; every attack's tell (a shape, a sound, at least 0.6 s); the weak point as a physical act (pull the plate, feed it its own crate, rope a girder across its mouth); the spoils weapon with numbers for the pilot's one round; the four-note figure described as intervals; how it comes apart along its seams when it dies; and what the room does during the fight. Rules: no phase that is only more health; no phase the Rope cannot touch; no attack that cannot be thrown back, blocked with a held body or rolled past. Seeds. The Yardmaster: 'He's union. Mind the hook.' The hook that grabs the pilot can be roped mid-swing and aimed. Iron Maw, phase two: it inhales, and everything loose in the room goes in. The Foreman holds a mirror plate: what is thrown at it comes back, so throw something you want back. Builder jobs by fight recipe 6 on the design board, with models and motion on the art board and the figures on the sound board. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.",
+      "check": "node scripts/fleet/fnd-add.mjs <your spec> --dry lists no problems; node plans/first-hour/fh2-status.mjs --lint adds no finding on your rows; node scripts/fleet/fnd-next.mjs 6 --explain reports a valid graph. Then read three of your builder rows cold, as a small model with no other context: each names its files, its numbers, its exact words and its check, and leaves the builder nothing to decide. Receipt: what was designed, and how many builder jobs were added on each board.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-BOSS-SHEETS"
+      ],
+      "leadNotes": [
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+      ],
+      "outcome": "Each boss is a machine with a job that the pilot takes apart with its own parts, in three stages that each ask for a different idea."
+    },
+    {
+      "id": "DIRECT-ENEMY-BIBLE",
+      "board": "director",
+      "title": "Every enemy has a job, a shape, a tell and three ways to be abused",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 14,
+      "seat": "director",
+      "budgetMin": 240,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "plans/first-hour/briefs/dir.enemy-bible.md"
+      ],
+      "tests": [],
+      "player": "A player can tell what each ship in a pack is for at a glance, and has a favourite thing to do to each one.",
+      "design": "Read src/data/enemies.js, docs/systems/enemies.md, design/overhaul/03_COMBAT.md sections 9, 9A and 12, and the rows PLAY-ENEMY-TELLS and SIM-SEEKERS-ANSWERED. For each enemy kind write: its role in a pack in one word; the shape rule that makes it readable at fight distance on a 1280x720 screen (what part of the silhouette says what it will do); its tell (shape, sound, time); what each verb does to it (the Rope, telekinesis, Pull, Shove, Pin, Bomb, the roll); what it leaves behind as ammunition when it dies; one Kiln line; and one variant per room. Then find the roles the cast is missing and design five new kinds. Seeds. The Welder repairs its neighbours; rope it and it welds the two of you together until one of you breaks the seam. The Scale gets heavier the longer it is pinned, which makes it the best thing in the room to throw. The Stamp is a clerk drone that marks one hostile VALID, doubling its guns; steal the stamp with the Rope and mark your own shot. The Tug drags wrecks back into the fight as cover. The Picket launches the missiles of SIM-SEEKERS-ANSWERED and is fragile from behind. Every kind must make the fight's central idea stronger: the thing trying to kill you is your ammunition. Builder jobs by fight recipe 5 on the design board, with models on the art board and tell sounds on the sound board. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.",
+      "check": "node scripts/fleet/fnd-add.mjs <your spec> --dry lists no problems; node plans/first-hour/fh2-status.mjs --lint adds no finding on your rows; node scripts/fleet/fnd-next.mjs 6 --explain reports a valid graph. Then read three of your builder rows cold, as a small model with no other context: each names its files, its numbers, its exact words and its check, and leaves the builder nothing to decide. Receipt: what was designed, and how many builder jobs were added on each board.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-ENEMY-BIBLE"
+      ],
+      "leadNotes": [
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+      ],
+      "outcome": "A player can tell what each ship in a pack is for at a glance, and has a favourite thing to do to each one."
+    },
+    {
+      "id": "DIRECT-POWER-BENDS",
+      "board": "director",
+      "title": "Every power has four bends and a reason to pick each",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 15,
+      "seat": "director",
+      "budgetMin": 240,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "plans/first-hour/briefs/dir.power-bends.md"
+      ],
+      "tests": [],
+      "player": "A player can describe their build by what their powers now do, and two players with the same power use it differently.",
+      "design": "Read docs/systems/powers.md, docs/systems/massline.md, design/overhaul/03_COMBAT.md sections 2, 4 and 12, and the rows CONTENT-POWERS-WHOLE and CONTENT-RELIC-BENDS. For each of the seven tools (the Rope, Telekinesis, Pull, Shove, Pin, Bomb, Plow) write: what makes its plain form a toy worth playing with at the first press; four bends, each a new thing to do and never a bigger number; the answer an enemy or a room has to each bend; how it plays overhead against how it plays in the chase view; and its look and sound in one line each. Then the twelve best pairings between tools, each named. A bend granted by a Swarm card and by an Adventure relic is one piece of code granted two ways (CONTENT-RELIC-BENDS says how). Seeds. The Rope, bend Tripwire: let go and the cable stays strung between two bodies for four seconds. Telekinesis, bend Juggle: a thrown body that kills returns to the hold. Pull, bend Orbit: bodies circle the pilot instead of arriving. Shove, bend Echo: the shove repeats from the first thing it hits. Pin, bend Hinge: a pinned ship swings on its stake when struck. Bomb, bend Sticky: it rides whatever it touches. Plow, bend Snowball: what the plow gathers stays gathered. Builder jobs by fight recipe 8 on the engine and design boards, with effects on the art board. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.",
+      "check": "node scripts/fleet/fnd-add.mjs <your spec> --dry lists no problems; node plans/first-hour/fh2-status.mjs --lint adds no finding on your rows; node scripts/fleet/fnd-next.mjs 6 --explain reports a valid graph. Then read three of your builder rows cold, as a small model with no other context: each names its files, its numbers, its exact words and its check, and leaves the builder nothing to decide. Receipt: what was designed, and how many builder jobs were added on each board.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-POWER-BENDS"
+      ],
+      "leadNotes": [
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+      ],
+      "outcome": "A player can describe their build by what their powers now do, and two players with the same power use it differently."
+    },
+    {
+      "id": "DIRECT-HULL-SHEETS",
+      "board": "director",
+      "title": "Fifteen hulls, each a ship someone would save up for",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 16,
+      "seat": "director",
+      "budgetMin": 240,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "docs/worldbuilding/sheets/ships"
+      ],
+      "tests": [],
+      "player": "Every ship in the shop is wanted for what only it can do, looks like who built it, and shows what is bolted to it.",
+      "design": "Read src/data/ships.js, docs/systems/ships.md section 4, docs/worldbuilding/sheets/ships/signature-ships-index.md, docs/visual-assets/FLYABLE_SHIP_WORKFLOW.md, and the rows CONTENT-HULL-VERBS (four hulls done: Hitch, Pelican, Wasp, Hawser), CONTENT-MID-SHELF and FX-LOAD-SHOWS. For each of the fifteen hulls write a sheet: the fantasy in one line; the builder and the shape language that says so; the signature rule, which is one thing only this hull can do, stated as a verb; what on the hull shows the rule; the silhouette at fight distance; three fittings that are visible when bolted on; how damage reads on it; an engine note in words; the price and the hour a pilot can afford it; and the shop card line in the clerk's voice. Then the ladder: which hull follows which and what a pilot gives up to trade. Then three dream hulls for hour ten and later, built only with the yard's parts, each a new way to play. Seeds. The Hitch is a tug that thinks it is a fighter. Shop card: 'Pulls anything. Complains about nothing.' A dream hull, the Loom: two Rope heads, so the pilot can string a cable between any two things. Another, the Anvil: so heavy that it is the anchor, and everything it ropes swings around it. Builder jobs on the design board for the rules and on the art board for the models, by the Forge kit. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.",
+      "check": "node scripts/fleet/fnd-add.mjs <your spec> --dry lists no problems; node plans/first-hour/fh2-status.mjs --lint adds no finding on your rows; node scripts/fleet/fnd-next.mjs 6 --explain reports a valid graph. Then read three of your builder rows cold, as a small model with no other context: each names its files, its numbers, its exact words and its check, and leaves the builder nothing to decide. Receipt: what was designed, and how many builder jobs were added on each board.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-HULL-SHEETS"
+      ],
+      "leadNotes": [
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+      ],
+      "outcome": "Every ship in the shop is wanted for what only it can do, looks like who built it, and shows what is bolted to it."
+    },
+    {
+      "id": "DIRECT-SECTOR-PLAY-SHEETS",
+      "board": "director",
+      "title": "Each sector has a wonder you can touch, people who want something, a danger and a reason to return",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 17,
+      "seat": "director",
+      "budgetMin": 240,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "docs/worldbuilding/sheets/worlds"
+      ],
+      "tests": [],
+      "player": "Arriving in a new sector, a player sees something they want to fly to, meets someone who needs something, and leaves knowing where to go next.",
+      "design": "Canon names a wonder and residents for every sector (docs/worldbuilding/sheets/worlds/sector-wonders.md) and a sheet per world; design/world-identity holds the style index. What is missing is what a pilot does there. For Helios, Ceres and Vesta first, then the next five on the route, add a play section to each world sheet: how the wonder moves and which verb does something to it (the rule in FX-SECTOR-WONDER); three residents with a want each, started by flying near; how the law answers here; the sector's own danger; two jobs, one that favours the overhead view and one the chase view; one place above or below the lane; the look in three colours and one light; the sound bed in one line; what is sold only here; and the rumour that points at the next sector. Seeds. Sker Haven's Trophy Wall carries a plate for every ship the Reach has killed, plus the pilot's after a death there: rope it off the wall and take it home. In the Nereid Shoal ice loses mass in sunlight, so a tow in shadow arrives whole and a tow in the light arrives short. In the Hush every transponder goes quiet: no marks on the glass, fly by eye. At the capsized station everything is upside down and still trading, and the dock is a ceiling. Builder jobs by world recipes 1, 4, 9 and 11, by board. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.",
+      "check": "node scripts/fleet/fnd-add.mjs <your spec> --dry lists no problems; node plans/first-hour/fh2-status.mjs --lint adds no finding on your rows; node scripts/fleet/fnd-next.mjs 6 --explain reports a valid graph. Then read three of your builder rows cold, as a small model with no other context: each names its files, its numbers, its exact words and its check, and leaves the builder nothing to decide. Receipt: what was designed, and how many builder jobs were added on each board.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-SECTOR-PLAY-SHEETS"
+      ],
+      "leadNotes": [
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+      ],
+      "outcome": "Arriving in a new sector, a player sees something they want to fly to, meets someone who needs something, and leaves knowing where to go next."
+    },
+    {
+      "id": "DIRECT-PUNK-LAYER",
+      "board": "director",
+      "title": "The punk layer: stencils, sprays, decals and colour a builder can apply",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 18,
+      "seat": "director",
+      "budgetMin": 180,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "plans/first-hour/briefs/dir.punk-layer.md"
+      ],
+      "tests": [],
+      "player": "Every official surface in the world has been answered by somebody with a spray can, and each room and sector is recognisable by its colour alone.",
+      "design": "The house style is neon clockwork and spray-smiley punk, and the punk half is mostly missing from the world. Read docs/visual-assets/LOOK.md, COLOR_LIGHTING_STANDARD.md, ILLUSTRATED_GRAPHICS_STANDARD.md, docs/worldbuilding/vibe/SYMBOLISM-MOTIFS.md and docs/worldbuilding/production/ART-PROMPTS.md. Write. 1. A decal library of sixty items with where each is used: official stencils (weights, bay numbers, hazard bands, clerk notices), the sprayed replies to them, the smiley in eight moods, tally marks, faction marks. The rule: every official sign has one sprayed answer. Seeds: 'WEIGH ALL CARGO' answered with 'WEIGH ALL CLERKS'; a bay number crossed out and renumbered by hand; a smiley with a customs stamp for an eye; kill tallies on the Pit wall that grow with the player's own count. 2. A colour script for each of the three rooms and the three version-1 sectors: five swatches, the key, fill and rim light, and how much may glow. 3. An image prompt for each texture sheet, written for the image generator the owner approved. 4. The twenty places that look cheapest today, found by opening stills (node scripts/ui-bench.mjs --shot and scripts/engine/world-stills.mjs; no game boot), each with its fix. Never fantasy, never steam, never rounded dark cards. Builder jobs on the art and ui boards. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.",
+      "check": "node scripts/fleet/fnd-add.mjs <your spec> --dry lists no problems; node plans/first-hour/fh2-status.mjs --lint adds no finding on your rows; node scripts/fleet/fnd-next.mjs 6 --explain reports a valid graph. Then read three of your builder rows cold, as a small model with no other context: each names its files, its numbers, its exact words and its check, and leaves the builder nothing to decide. Receipt: what was designed, and how many builder jobs were added on each board.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-PUNK-LAYER"
+      ],
+      "leadNotes": [
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+      ],
+      "outcome": "Every official surface in the world has been answered by somebody with a spray can, and each room and sector is recognisable by its colour alone."
+    },
+    {
+      "id": "DIRECT-MOTION-LIST",
+      "board": "director",
+      "title": "Every moving thing has a named motion with timings",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 19,
+      "seat": "director",
+      "budgetMin": 180,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "plans/first-hour/briefs/dir.motion-list.md"
+      ],
+      "tests": [],
+      "player": "Ships, machines, enemies and screens move like clockwork with weight: they wind up, act and settle, and nothing slides like a web page.",
+      "design": "Animation is where the game feels cheapest and where a small builder has the least to go on. Read src/render/shipMicroMotion.js, src/render/infrastructureMotion.js, docs/visual-assets/VFX_LIFECYCLE_STANDARD.md and the rows FX-SHIP-BODY-LANGUAGE, FX-STATION-LIFE, PLAY-ENEMY-TELLS, PLAY-BOSS-ENTRANCE, FX-DOCK-APPROACH and FX-GATE-TRANSIT. Write a motion list. For each ship class: idle, thrust, brake, hit, latch, roll, death. For each enemy attack: the wind-up. For each machine: clamps, arms, cranes, doors, gates, drills. For each boss: arrival and death. For each interface plate: stamp in, slam, tick, tear off. Every motion has: milliseconds for wind-up, action and settle; the curve in words; how far it moves in hull lengths or degrees; the sound that lands on the action frame; and its reduced-motion form. The house rule is clockwork: things tick, catch, hold and release. A plate arrives like a stamp. A clamp closes in two beats with a catch between. Nothing fades in where it could be thrown in. Seeds: the round plate stamps down in 90 ms with a 40 ms overshoot and a tick; a Wasp's strafe winds up by dipping its nose 8 degrees for 600 ms. Builder jobs on the art and ui boards, each naming the one owner file for that motion. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.",
+      "check": "node scripts/fleet/fnd-add.mjs <your spec> --dry lists no problems; node plans/first-hour/fh2-status.mjs --lint adds no finding on your rows; node scripts/fleet/fnd-next.mjs 6 --explain reports a valid graph. Then read three of your builder rows cold, as a small model with no other context: each names its files, its numbers, its exact words and its check, and leaves the builder nothing to decide. Receipt: what was designed, and how many builder jobs were added on each board.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-MOTION-LIST"
+      ],
+      "leadNotes": [
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+      ],
+      "outcome": "Ships, machines, enemies and screens move like clockwork with weight: they wind up, act and settle, and nothing slides like a web page."
+    },
+    {
+      "id": "DIRECT-DEEP-PLACES",
+      "board": "director",
+      "title": "Five more places you can only reach by flying up or down",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 20,
+      "seat": "director",
+      "budgetMin": 240,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "DIRECT-RELIC-CANON"
+      ],
+      "files": [
+        "plans/first-hour/briefs/dir.deep-places.md"
+      ],
+      "tests": [],
+      "player": "The world has places a player finds by looking up or down, each built around one thing that height makes possible, with something worth the trip inside.",
+      "design": "One deep place is designed (plans/first-hour/briefs/fh2.refvid.09-lower-machinery-deck.md: read it for the standard of detail, including its cutaway with heights) on the rules in fh2.refvid.08-vertical-flight-core.md and design/overhaul/05_ADVENTURE.md 9A.5. Design five more, one brief each, to the same standard: a text cutaway with heights, the way in, the bodies (forty at most), the one puzzle, the reward, how it plays overhead against the chase view, the look and the sound. Each place teaches one thing height makes possible: a drop, a thing above that can be made to fall, a swing up and over a wall, a ceiling to pin things to, a current that lifts. Candidates from canon (docs/worldbuilding/sheets/worlds/sector-wonders.md): the vaults of the Cathedral at Ceres, entered through the Mill; below the Pour at Vesta, where the slag cools into a floor; the shaft of the Directorate Tower at Helios, flown upward past lit desks; the capsized station at Kepler Scar, flown inverted; the Blue Throat at Haumea. Use the relic sites from DIRECT-RELIC-CANON where they fit. Seeds: in the Cathedral a vault's roof is held by one pinned keystone and the relic is above it; in the Tower the lift counterweight is the only thing heavy enough to break the vault door, and it is forty floors up. Builder jobs on the engine, design and art boards, in the order the lower deck used: shell, job, look. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.",
+      "check": "node scripts/fleet/fnd-add.mjs <your spec> --dry lists no problems; node plans/first-hour/fh2-status.mjs --lint adds no finding on your rows; node scripts/fleet/fnd-next.mjs 6 --explain reports a valid graph. Then read three of your builder rows cold, as a small model with no other context: each names its files, its numbers, its exact words and its check, and leaves the builder nothing to decide. Receipt: what was designed, and how many builder jobs were added on each board.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-DEEP-PLACES"
+      ],
+      "leadNotes": [
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+      ],
+      "outcome": "The world has places a player finds by looking up or down, each built around one thing that height makes possible, with something worth the trip inside."
+    },
+    {
+      "id": "DIRECT-TWO-VIEW-SET",
+      "board": "director",
+      "title": "Twelve jobs and six fights that make each view the smart one",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 21,
+      "seat": "director",
+      "budgetMin": 180,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "plans/first-hour/briefs/dir.two-view-jobs.md"
+      ],
+      "tests": [],
+      "player": "A player changes view because the situation in front of them makes one view plainly better, and feels clever for it.",
+      "design": "The owner's direction: overhead has a strategy game's feel, with a cursor that commands the room, and the chase view has a dogfight's closeness; some jobs should ask for each. Two are designed in CONTENT-TWO-VIEW-JOBS (the Sweep and the Needle). The game never changes the view for the player. Design six jobs and three fights for each view. Overhead problems are about many bodies, timing and routing. Chase problems are about pursuit, threading, tailing and evasion. For each: the sector, the pay, the setup in one sentence, how it fails, the flourish, three lines in the voice, and why the other view would be worse. Seeds, overhead. The Herd: forty cargo pods drift toward a gate that takes them one at a time. The Switchyard: three convoys cross one junction and the pilot shoves containers onto the right rails. The Wake: a capital ship passes and everything loose follows it; pull the salvage out of its wake before it leaves. Seeds, chase. The Tail: follow a courier through the Cut without being seen, staying inside its exhaust. The Door: two missiles behind and a blast door closing ahead. The Escort: fly close under a freighter's belly through a customs line. Builder jobs by world recipe 1 on the design board. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.",
+      "check": "node scripts/fleet/fnd-add.mjs <your spec> --dry lists no problems; node plans/first-hour/fh2-status.mjs --lint adds no finding on your rows; node scripts/fleet/fnd-next.mjs 6 --explain reports a valid graph. Then read three of your builder rows cold, as a small model with no other context: each names its files, its numbers, its exact words and its check, and leaves the builder nothing to decide. Receipt: what was designed, and how many builder jobs were added on each board.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-TWO-VIEW-SET"
+      ],
+      "leadNotes": [
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+      ],
+      "outcome": "A player changes view because the situation in front of them makes one view plainly better, and feels clever for it."
+    },
+    {
+      "id": "DIRECT-OUTLAW-SET",
+      "board": "director",
+      "title": "The outlaw career as set pieces: six Runner jobs, three heists, four hunters",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 22,
+      "seat": "director",
+      "budgetMin": 240,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "plans/first-hour/briefs/dir.outlaw-set.md",
+        "docs/worldbuilding/sheets/rivals"
+      ],
+      "tests": [],
+      "player": "Breaking the law leads somewhere: named people come for the pilot, bigger jobs open, and the world treats them differently at each step.",
+      "design": "Read docs/systems/law.md, docs/systems/careers.md, src/data/fences.js, the gang, rival and faction sheets (docs/worldbuilding/sheets/gangs, rivals, factions/quiet.md), docs/worldbuilding/story/SHOP-FLOOR-CAPERS.md, and the rows PLAY-OUTLAW-HOUR and CONTENT-OUTLAW-LADDER. Write. 1. The Runner's six jobs as scenes, to the standard of DIRECT-47A-SCENES. 2. Three heists as puzzles in several steps, each solved with the verbs and each with a quiet way and a loud way. 3. Four named hunters, taken from the rival sheets, who come for the pilot as Wanted rises: for each, the ship, the one tactic that is theirs, the line they open with, what they do when beaten and what they leave behind. 4. What each Wanted level looks like in the world: who arrives, what the stations say on the loudspeaker, what the shops charge, which docks refuse. Seeds. Sable Vohn does not shoot; she ropes the pilot back. The impound break: the pilot's ship hangs on a hook, so steal the hook. A heist: the vault is the cargo, so tow the whole container out and open it somewhere quiet. The loudspeaker at Wanted two: 'Bay 7 has not seen anything. Bay 7 would like to keep it that way.' Builder jobs by world recipes 1 and 3 on the design board. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.",
+      "check": "node scripts/fleet/fnd-add.mjs <your spec> --dry lists no problems; node plans/first-hour/fh2-status.mjs --lint adds no finding on your rows; node scripts/fleet/fnd-next.mjs 6 --explain reports a valid graph. Then read three of your builder rows cold, as a small model with no other context: each names its files, its numbers, its exact words and its check, and leaves the builder nothing to decide. Receipt: what was designed, and how many builder jobs were added on each board.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-OUTLAW-SET"
+      ],
+      "leadNotes": [
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+      ],
+      "outcome": "Breaking the law leads somewhere: named people come for the pilot, bigger jobs open, and the world treats them differently at each step."
+    },
+    {
+      "id": "DIRECT-YARD-LADDER",
+      "board": "director",
+      "title": "The yard from the first drill to an empire, as a ladder a pilot can read",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 23,
+      "seat": "director",
+      "budgetMin": 240,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "plans/first-hour/briefs/dir.yard-ladder.md"
+      ],
+      "tests": [],
+      "player": "Each thing built on the claim changes what the pilot does next, and by the tenth hour the yard is paying for ships that money alone could not buy.",
+      "design": "The owner's direction: building, mining and construction is the strategic way to large funds, and it was never connected. Read docs/systems/asteroid-works.md, design/overhaul/05_ADVENTURE.md sections 3 to 6 and 9A.6, src/data/asteroidSites.js (SITE_MACHINES), src/systems/automation.js, src/systems/beltEmpireSystem.js, and the rows CONTENT-FIRST-CLAIM-HELIOS, CONTENT-WORKS-FEED-SHIPS, FX-YARD-IS-A-PLACE and PLAY-YARD-ALARM. Write. 1. Ten machines in the order a pilot builds them. For each: its body on the rock and its one motion, what goes in and out, its price, and the decision it adds (a machine that only raises a rate is cut). 2. The parts bills for the six prize fittings and the two prize hulls, named. 3. The raids: who comes at each level of yard worth, with what ships, as named rounds fought on the pilot's ground. 4. Yard defences as bodies the pilot tows into place: bring back the Fortify devices as a gravity beacon, a shove pylon, a tesla pair, a kinetic turret and a reflector fin. 5. The money curve from hour five to hour thirty, and what large funds buy at the top. Seeds: the second machine is a winch that turns the pilot's own Rope into a crane on the claim; a smelter's waste slag is ammunition; a raider's wreck feeds the smelter. Builder jobs on the design, engine and art boards. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.",
+      "check": "node scripts/fleet/fnd-add.mjs <your spec> --dry lists no problems; node plans/first-hour/fh2-status.mjs --lint adds no finding on your rows; node scripts/fleet/fnd-next.mjs 6 --explain reports a valid graph. Then read three of your builder rows cold, as a small model with no other context: each names its files, its numbers, its exact words and its check, and leaves the builder nothing to decide. Receipt: what was designed, and how many builder jobs were added on each board.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-YARD-LADDER"
+      ],
+      "leadNotes": [
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+      ],
+      "outcome": "Each thing built on the claim changes what the pilot does next, and by the tenth hour the yard is paying for ships that money alone could not buy."
+    },
+    {
+      "id": "DIRECT-STATION-FACES",
+      "board": "director",
+      "title": "Every kind of station has a face: a counter, a clerk, a loudspeaker and three signs",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 24,
+      "seat": "director",
+      "budgetMin": 180,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "docs/worldbuilding/sheets/stations"
+      ],
+      "tests": [],
+      "player": "Docking somewhere new, a player can tell what kind of place it is from who is behind the counter and what is written on the walls.",
+      "design": "Fifty-three stations share a few screens and almost no personality. Four have sheets (docs/worldbuilding/sheets/stations). Read docs/systems/stations.md, design/frontend/STATION_STANDARD.md, design/overhaul/08_INTERFACE.md section 7 and the rows CONTENT-VOICE-STATIONS and FX-STATION-LIFE. For each class of station write: who is behind the counter, by name and register; twelve loudspeaker lines; three official signs and the sprayed answer to each; what the bay behind the screen looks like; the counter's words for a sale, a refusal and a pilot who cannot pay, in the voice; and the life seen from outside. The clerks comment on what just happened with one concrete object and no instruction. Seeds. A loudspeaker: 'Bay 7 reminds pilots that Bay 7 is not responsible.' A refusal: 'Hull wash is cash up front. You're short 40 cr.' A black market counter: 'We don't have that. It's behind you.' A customs desk: 'Declare it or wear it.' Builder jobs on the ember board for the words and on the art board for the bays. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.",
+      "check": "node scripts/fleet/fnd-add.mjs <your spec> --dry lists no problems; node plans/first-hour/fh2-status.mjs --lint adds no finding on your rows; node scripts/fleet/fnd-next.mjs 6 --explain reports a valid graph. Then read three of your builder rows cold, as a small model with no other context: each names its files, its numbers, its exact words and its check, and leaves the builder nothing to decide. Receipt: what was designed, and how many builder jobs were added on each board.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-STATION-FACES"
+      ],
+      "leadNotes": [
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+      ],
+      "outcome": "Docking somewhere new, a player can tell what kind of place it is from who is behind the counter and what is written on the walls."
+    },
+    {
+      "id": "DIRECT-LINE-BANKS",
+      "board": "director",
+      "title": "Every voice has enough lines that nobody hears one twice in an evening",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 25,
+      "seat": "director",
+      "budgetMin": 240,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "DIRECT-CAST-SHEETS"
+      ],
+      "files": [
+        "docs/worldbuilding/vibe/LINE-BANKS.md"
+      ],
+      "tests": [],
+      "player": "Kiln, the clerks and the radio always have something new and dry to say about what the player just did.",
+      "design": "Three voices speak in this game (build_map.md 'The voice'): Madame Kiln, the clerks, and people on the radio. The row CONTENT-KILN-LINE-BANK builds the table; this job writes what goes in it. Write: Kiln, forty events with eight lines each; sixty loudspeaker lines for the Foundry and the stations; forty counter lines for sales and refusals; ten lines of passing radio for each faction; forty Run Over verdicts; thirty rumours, each pointing at a real place in the game. Rules. Kiln has eight words or fewer and never cheers or explains. A clerk has ten words or fewer, one concrete object and no instruction. Nobody says thanks, congratulations or successfully. Read every line aloud; cut any that sounds written. Seeds, Kiln. On a missile returned: 'Return to sender.' On a redraw: 'Picky. I like picky.' On a near miss: 'Paint's extra.' On a death by wall: 'The wall is undefeated.' On a long chain: 'Somebody's showing off. Continue.' Seeds, verdicts. 'Died as he lived. Briefly.' 'Round nine. The deposit is forfeit.' Seeds, rumours. 'Rocks hang wrong out past the Ceres side. Like washing.' Builder jobs on the ember board place them by fight recipe 10 and world recipe 14, one bank per job. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.",
+      "check": "node scripts/fleet/fnd-add.mjs <your spec> --dry lists no problems; node plans/first-hour/fh2-status.mjs --lint adds no finding on your rows; node scripts/fleet/fnd-next.mjs 6 --explain reports a valid graph. Then read three of your builder rows cold, as a small model with no other context: each names its files, its numbers, its exact words and its check, and leaves the builder nothing to decide. Receipt: what was designed, and how many builder jobs were added on each board.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-LINE-BANKS"
+      ],
+      "leadNotes": [
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+      ],
+      "outcome": "Kiln, the clerks and the radio always have something new and dry to say about what the player just did."
+    },
+    {
+      "id": "DIRECT-SCORE-BRIEF",
+      "board": "director",
+      "title": "A music and sound brief a composer could start from tomorrow",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 26,
+      "seat": "director",
+      "budgetMin": 180,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "plans/first-hour/briefs/dir.score-brief.md"
+      ],
+      "tests": [],
+      "player": "When real music arrives it fits the game on the first day, because the tempo, the layers, the motifs and the stings were all decided.",
+      "design": "The sound plan is design/overhaul/09_SOUND.md and the row FX-MUSIC-ARRANGEMENT builds the layers with synthesised stems. The owner has one decision to make, a composer or licensed tracks, and this brief is what either would need. For each of the three rooms and the three version-1 sectors write: tempo, key, the lead instrument, the feel in words (the game is punk and clockwork: struck metal, a ticking escapement as percussion, guitar through a tin radio, never an orchestra), and the stem list with lengths in bars for pulse, bass, harmony and lead. For each boss: its four-note figure as intervals, and its inversion. A list of stings with lengths: round clear, level up, a card taken, a boss arriving, death, a relic found, 'Lost them.', docking. Loudness targets and where music must get out of the way. Then the thirty hero sounds named in 09_SOUND.md, each with what it is made from in layers and the picture it belongs to. Seeds: the Foundry is 140 beats a minute on struck plate with a chain for a hi-hat; Iron Maw's figure falls a tritone, climbs a semitone, and holds. Builder jobs on the sound board by world recipes 9 and 10, and one page for the owner that states the composer decision with what each choice needs. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.",
+      "check": "node scripts/fleet/fnd-add.mjs <your spec> --dry lists no problems; node plans/first-hour/fh2-status.mjs --lint adds no finding on your rows; node scripts/fleet/fnd-next.mjs 6 --explain reports a valid graph. Then read three of your builder rows cold, as a small model with no other context: each names its files, its numbers, its exact words and its check, and leaves the builder nothing to decide. Receipt: what was designed, and how many builder jobs were added on each board.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-SCORE-BRIEF"
+      ],
+      "leadNotes": [
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+      ],
+      "outcome": "When real music arrives it fits the game on the first day, because the tempo, the layers, the motifs and the stings were all decided."
+    },
+    {
+      "id": "DIRECT-STRANGERS",
+      "board": "director",
+      "title": "Twenty roadside scenes: things that happen while you are going somewhere else",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 27,
+      "seat": "director",
+      "budgetMin": 240,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "docs/worldbuilding/story/SIDE-STORIES.md",
+        "plans/first-hour/briefs/dir.strangers.md"
+      ],
+      "tests": [],
+      "player": "Crossing a sector, a player keeps running into small odd situations that take two minutes, need the ship and not a menu, and end with a punchline.",
+      "design": "The best open worlds are remembered for strangers met on the road. The canon is full of them and almost none are playable: docs/worldbuilding/story/SIDE-STORIES.md, SHOP-FLOOR-CAPERS.md, SPACER-SUPERSTITIONS.md, NPC-ECOLOGY.md, and the residents in docs/worldbuilding/sheets/worlds/sector-wonders.md (a loose scoreboard robot, a receipt printer, Pallet Jack, the Memorial Thief, the Runaway Kiln). The row CONTENT-HELIOS-WANTS builds four on the staged-scene pattern (src/data/encounters/401-412): use that shape. Write twenty, five each for Helios, Ceres and Vesta first. Each scene: starts when the pilot flies near, never from a menu; is solved with one verb; lasts two to four minutes; has two ways to end and a punchline in the voice; and pays with a person, a part, a place or a look. Seeds. A receipt printer is loose in the lane, printing one receipt a kilometre long: rope the paper and reel it in, and what is printed on it is a rumour. Pallet Jack wants a push start: shove his sled and he overshoots into customs. The Memorial Thief is prying a plate off a wall: help, stop him, or hold the ladder. A tug pilot has locked himself out of his own airlock and is too proud to say so. Two haulers are arguing over one berth and each will pay the pilot to move the other. Builder jobs by world recipe 1 on the design board. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.",
+      "check": "node scripts/fleet/fnd-add.mjs <your spec> --dry lists no problems; node plans/first-hour/fh2-status.mjs --lint adds no finding on your rows; node scripts/fleet/fnd-next.mjs 6 --explain reports a valid graph. Then read three of your builder rows cold, as a small model with no other context: each names its files, its numbers, its exact words and its check, and leaves the builder nothing to decide. Receipt: what was designed, and how many builder jobs were added on each board.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-STRANGERS"
+      ],
+      "leadNotes": [
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+      ],
+      "outcome": "Crossing a sector, a player keeps running into small odd situations that take two minutes, need the ship and not a menu, and end with a punchline."
+    },
+    {
+      "id": "DIRECT-SWARM-META",
+      "board": "director",
+      "title": "Twenty runs of reasons to come back: unlocks, dares and the nightly",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 28,
+      "seat": "director",
+      "budgetMin": 150,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "plans/first-hour/briefs/dir.swarm-meta.md"
+      ],
+      "tests": [],
+      "player": "A player always has one more thing to try on the next run, and a reason to play the same room a different way.",
+      "design": "Read design/overhaul/04_SWARM.md sections 7 to 9 and 10A.5, src/data/survivalUnlocks.js and the row PLAY-BETWEEN-RUNS, which orders the first eight unlocks. Unlocks widen the pool and never add power. Write. 1. The first twenty unlocks in order, each shown as an object with one line: a gun for the Crate, a legendary for the deal, a hull, a room, a starting card. Each must make the next run feel different in its first minute. 2. Thirty of Kiln's dares: one-line rules a pilot can accept before a run, in her voice, each changing how the run is played and paying in something to show off, never in power. Seeds: 'No guns. I'll know.' 'Everything you kill, you must have thrown.' 'One hull point. Don't bleed on my floor.' 'Rope only. Call it a hobby.' 3. The nightly: one seed for everyone, one line on a board, what it shows and what it must never show. 4. Marks of mastery for each room that a player would want on their card. Builder jobs by fight recipe 11 on the design and ui boards. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.",
+      "check": "node scripts/fleet/fnd-add.mjs <your spec> --dry lists no problems; node plans/first-hour/fh2-status.mjs --lint adds no finding on your rows; node scripts/fleet/fnd-next.mjs 6 --explain reports a valid graph. Then read three of your builder rows cold, as a small model with no other context: each names its files, its numbers, its exact words and its check, and leaves the builder nothing to decide. Receipt: what was designed, and how many builder jobs were added on each board.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-SWARM-META"
+      ],
+      "leadNotes": [
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+      ],
+      "outcome": "A player always has one more thing to try on the next run, and a reason to play the same room a different way."
+    },
+    {
+      "id": "DIRECT-LIVING-WORLD",
+      "board": "director",
+      "title": "The world does things when you are not looking, and each is something to use",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 30,
+      "seat": "director",
+      "budgetMin": 180,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "plans/first-hour/briefs/dir.living-world.md",
+        "docs/worldbuilding/story/NPC-ECOLOGY.md"
+      ],
+      "tests": [],
+      "player": "Sectors have traffic with errands, events that start without the player, and consequences a player can see on the chart and hear on the radio.",
+      "design": "Read docs/systems/living-world.md, docs/systems/factions.md, docs/worldbuilding/story/NPC-ECOLOGY.md, CAMPAIGN-EVENTS.md, design/overhaul/05_ADVENTURE.md section 7 and src/data/sectorActivityPockets.js. For Helios, Ceres and Vesta write: what each faction's traffic is doing and how it looks different from the others; three events per sector that begin without the player and that the player can join, exploit or ignore (a convoy, a strike, a customs sweep, a salvage rush, a funeral); what each changes on the chart, on the radio and in the shop afterwards; and the one line that announces it. The rule: every event is an opportunity for the physics. A convoy is a line of things to rope. A strike leaves cranes unattended. A customs sweep is a wall of ships to run. Seeds. A funeral barge crosses Helios once a day at walking speed and everyone gives way; a pilot who does not is remembered. The Ceres workfleet changes shift on the hour and for two minutes the Mill has no one watching it. Builder jobs on the design and engine boards. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.",
+      "check": "node scripts/fleet/fnd-add.mjs <your spec> --dry lists no problems; node plans/first-hour/fh2-status.mjs --lint adds no finding on your rows; node scripts/fleet/fnd-next.mjs 6 --explain reports a valid graph. Then read three of your builder rows cold, as a small model with no other context: each names its files, its numbers, its exact words and its check, and leaves the builder nothing to decide. Receipt: what was designed, and how many builder jobs were added on each board.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-LIVING-WORLD"
+      ],
+      "leadNotes": [
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+      ],
+      "outcome": "Sectors have traffic with errands, events that start without the player, and consequences a player can see on the chart and hear on the radio."
+    },
+    {
+      "id": "DIRECT-47A-BACK-HALF",
+      "board": "director",
+      "title": "Books 4 to 7 and the ending, planned as play and tied to the relics",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 60,
+      "seat": "director",
+      "budgetMin": 240,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "DIRECT-RELIC-CANON",
+        "DIRECT-47A-SCENES"
+      ],
+      "files": [
+        "plans/first-hour/briefs/dir.47a-books-4-7.md"
+      ],
+      "tests": [],
+      "player": "The second half of the story escalates what the pilot can do, gives the yard and the outlaw life a part in it, and ends with something the player does with the ship.",
+      "design": "After version 1. Read docs/worldbuilding/sheets/chapters/B4.md to B7.md, docs/worldbuilding/story/chapter-04 to chapter-07, ENDGAME-B7-REDESIGN.md, THE-WORLD-AFTER.md and ANTAGONIST-THE-ADMINISTRATOR.md (the villain is a ledger, with no men in a room). For each Book write: the place it opens; the relic it turns on (DIRECT-RELIC-CANON); one set piece for each view; where the lawful and the outlaw routes part and meet again; what the yard is for in it; the Administrator's move, felt as a change in how the world treats the pilot (prices, berths, patrols) and never as a speech; and the decision it ends on. The ending is played with the verbs. Seed: the last act is a tow. The pilot moves the thing nobody would sign for, with every power they have collected, past everyone who wants it warehoused. Scenes to the standard of DIRECT-47A-SCENES. Builder jobs at a low rank so nothing here displaces version 1. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.",
+      "check": "node scripts/fleet/fnd-add.mjs <your spec> --dry lists no problems; node plans/first-hour/fh2-status.mjs --lint adds no finding on your rows; node scripts/fleet/fnd-next.mjs 6 --explain reports a valid graph. Then read three of your builder rows cold, as a small model with no other context: each names its files, its numbers, its exact words and its check, and leaves the builder nothing to decide. Receipt: what was designed, and how many builder jobs were added on each board.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-47A-BACK-HALF"
+      ],
+      "leadNotes": [
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+      ],
+      "outcome": "The second half of the story escalates what the pilot can do, gives the yard and the outlaw life a part in it, and ends with something the player does with the ship."
     }
   ]
 }

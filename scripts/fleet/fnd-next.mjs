@@ -62,7 +62,9 @@ export function unlockCounts(jobs, landed = new Set()) {
 
 // One selection pass for the CLI, manual packets and the live queue. A dependency has to
 // be integrated before its consumer starts. Two jobs in a proposed batch cannot unblock each other.
-const boards = ['ember', 'engine', 'art', 'ui', 'design', 'sound'];
+// 'director' holds design work for the largest creative models only (build_map.md 'Director board').
+// It is dealt only when asked for by --board=director or by name, never in an ordinary batch.
+const boards = ['ember', 'engine', 'art', 'ui', 'design', 'sound', 'director'];
 // Unknown ownership and edits crossing into presentation require a specialist.
 export function deliveryBoard(job, files) {
   const board = job.board || 'engine';
@@ -115,6 +117,7 @@ export function planBatch({ jobs, landed = new Set(), dirty = [], running = [], 
       reject('scope', files); continue;
     }
     const lane = deliveryBoard(job, files);
+    if (lane === 'director' && board !== 'director' && !only.includes(id)) { reject('director'); continue; }
     if (board && lane !== board) { reject('board', lane); continue; }
     const conflict = files.find(p => dirty.some(d => overlaps(p, d)));
     if (conflict) { reject('dirty', conflict); continue; }
@@ -200,7 +203,7 @@ async function main(args) {
     return;
   }
   if (args.some(a => !/^(?:\d+|--(?:claim|briefs|json|explain)|--only=[\w,-]+|--board=[a-z]+|--worker=(?:codex|deepseek))$/.test(a))) {
-    throw Error('Usage: fnd-next.mjs [width] [--only=id,id] [--board=ember|engine|art|ui|design|sound] [--worker=codex|deepseek] [--claim] [--briefs|--json] [--explain]');
+    throw Error('Usage: fnd-next.mjs [width] [--only=id,id] [--board=ember|engine|art|ui|design|sound|director] [--worker=codex|deepseek] [--claim] [--briefs|--json] [--explain]');
   }
   const width = Number(args.find(a => /^\d+$/.test(a)) || 3);
   const claim = args.includes('--claim');
