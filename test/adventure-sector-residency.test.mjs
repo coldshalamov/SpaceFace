@@ -124,6 +124,57 @@ function expectUniqueRequests(calls, label) {
   assert.equal(new Set(keys).size, keys.length, `${label}: each actual file and slot loads once`);
 }
 
+test('a failed replacement keeps the last completed cast across overlapping arrivals and a retry', async () => {
+  const sim = createSimulation({ seed: 4242, systems: [world], updateOrder: [] });
+  const { state } = sim;
+  const origin = 'sector_ceres_belt', destination = 'sector_helios_prime';
+  sim.registry.get('world').enterSector(origin);
+  state.run = { kind: 'adventure' };
+  const owner = { state, scene: new THREE.Scene(), renderer: { properties: {} }, _renderGraph: {} };
+  const asset = { geometry: new THREE.BoxGeometry(), material: new THREE.MeshStandardMaterial() };
+  const start = (id, source, prepare = async () => {}, approach = false) => prepareAdventureSector(owner, id, {
+    lease: source.lease, prepare, approach, yieldToMain: async () => {},
+  });
+  const original = recordingLease(asset);
+  await start(origin, original);
+  const departure = owner._adventureSector;
+  const originalReady = departure.ready;
+  sim.registry.get('world').enterSector(destination);
+
+  let finish, started;
+  const gate = new Promise(resolve => { finish = resolve; });
+  const inFlight = new Promise(resolve => { started = resolve; });
+  const stale = recordingLease(asset);
+  const earlier = start(destination, stale, () => { started(); return gate; });
+  await inFlight;
+  const failure = new Error('destination upload failed');
+  const failed = recordingLease(asset);
+  await assert.rejects(start(destination, failed, async () => { throw failure; }), e => e === failure);
+  finish();
+  assert.equal((await earlier).superseded, true);
+  assert.equal(stale.released.length, 1);
+  assert.deepEqual(failed.released, ['sector-preparation-failed']);
+  assert.equal(owner._adventureSector, departure);
+  assert.equal(departure.ready, originalReady);
+  assert.deepEqual(original.released, [], 'neither the failure nor a late finalizer retires the last good cast');
+
+  const retry = recordingLease(asset);
+  await start(destination, retry, async () => {}, true);
+  const restored = await render._prepareAdventureSector.call(owner, () => true);
+  assert.equal(restored.carried, restored.requested);
+  assert.ok(restored.carried > 0);
+  assert.equal(owner._adventureSector.report, restored);
+  assert.deepEqual(original.released, ['sector-departed']);
+  assert.deepEqual(retry.released, []);
+
+  const invalid = recordingLease(asset);
+  const lost = await start(origin, invalid, async () => { owner.renderer.properties = {}; });
+  assert.equal(lost.superseded, true);
+  assert.deepEqual(invalid.released, ['sector-superseded']);
+  assert.deepEqual(retry.released, ['sector-departed'], 'a dead device cannot supply a rollback lease');
+  assert.equal(owner._adventureSector.lease.isActive(), false);
+});
+
 test('Continue loads the exact saved fitted loadout once and reuses the completed lease', async () => {
   const sim = createSimulation({ seed: 4242, systems: [world], updateOrder: [] });
   const { state } = sim;

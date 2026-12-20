@@ -7999,6 +7999,7 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   if (contextLost) {
     try { residency?.handleContextLost?.(); } catch (_) { /* best effort */ }
   }
+  owner._adventureSector?.departure?.lease.release('renderer-destroyed');
   owner._adventureSector?.lease.release('renderer-destroyed');
   owner._adventureSector = null;
   owner._nextAdventureSector?.lease.release('renderer-destroyed');
@@ -18341,7 +18342,10 @@ export const render = {
         && world.enterSerial === serial && this.renderer?.properties === properties,
       yieldToMain,
     });
-    Object.assign(this._adventureSector, { world, serial, generation, properties, ready });
+    // A cancelled attempt can restore the previous cast before its first await.
+    if (this._adventureSector?.ready === ready) {
+      Object.assign(this._adventureSector, { world, serial, generation });
+    }
     return ready;
   },
 
@@ -18360,8 +18364,8 @@ export const render = {
   async _admitAdventureFlightStock(ownerIsActive, yieldToMain, picture) {
     const state = this.state;
     if (state.run?.kind !== 'adventure' || !ownerIsActive()) return;
-    await this._prepareAdventureSector(ownerIsActive, yieldToMain);
-    if (!ownerIsActive()) return;
+    const report = await this._prepareAdventureSector(ownerIsActive, yieldToMain);
+    if (!ownerIsActive() || report?.superseded || this._adventureSector?.report !== report) return;
     const rows = [
       ...adventureTrafficVisualReserveRows(state.world?.currentSectorId, representativeCombatActorRecipe),
       ...adventureRaidReserveRows(state, representativeCombatActorRecipe),

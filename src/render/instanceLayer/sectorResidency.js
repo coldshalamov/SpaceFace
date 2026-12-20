@@ -139,7 +139,7 @@ async function prepareAdventureSectorRun(owner, sectorId, {
   const { state, scene } = owner;
   const started = performance.now();
   const slot = approach ? '_nextAdventureSector' : '_adventureSector';
-  const prior = owner[slot];
+  let prior = owner[slot];
   const incoming = !approach && owner._nextAdventureSector;
   if (incoming) owner._nextAdventureSector = null;
   const adopt = incoming && incoming.report.sectorId === sectorId
@@ -179,11 +179,23 @@ async function prepareAdventureSectorRun(owner, sectorId, {
   const report = { sectorId, approach, requested: 0, prepared: 0, carried: 0, missing: [], ms: 0, pending: true, failed: false };
   const prepared = adopt ? incoming.prepared : new Set();
   const sector = owner[slot] = { lease, report, prepared, wreckMaterials, hulls, properties: owner.renderer?.properties };
+  // An arrival replaces the visible slot while it prepares. Only a completed
+  // cast can be restored. Transfer that single lease across overlapping arrivals
+  // so a late completion can neither release it nor reinstall its own candidate.
+  if (!approach && prior) {
+    if (prior.report.pending) {
+      sector.departure = prior.departure;
+      prior.departure = null;
+    } else if (!prior.report.failed && !prior.report.superseded && prior.lease.isActive()) {
+      sector.departure = prior;
+      prior = null;
+    }
+  }
   const history = state.render.sectorAdmissions ||= [];
   if (history.length >= 32) history.shift();
   history.push(report);
   const active = () => (owner[slot] === sector || (sector.adopted && owner._adventureSector?.lease === lease))
-    && isActive() && lease.isActive();
+    && owner.renderer?.properties === sector.properties && !owner._contextLost && isActive() && lease.isActive();
   const pace = createSlicedYield(yieldToMain, { sliceMs: 4 });
   const warm = createOpeningStandInWarmSubject();
   let failed = false;
@@ -263,6 +275,16 @@ async function prepareAdventureSectorRun(owner, sectorId, {
     report.ms = Math.round(performance.now() - started);
     report.pending = false;
     report.superseded = !active();
+    const departure = sector.departure;
+    if (departure) {
+      sector.departure = null;
+      if ((failed || report.superseded) && owner[slot] === sector && !owner._contextLost
+          && departure.properties === owner.renderer?.properties && departure.lease.isActive()) {
+        owner[slot] = departure;
+      } else {
+        departure.lease.release('sector-departed');
+      }
+    }
     // An adopted approach no longer owns release: its adopter retires the
     // shared lease on the same rejection. The wrapper makes any later
     // diversion, prior retirement or teardown a no-op after the first.

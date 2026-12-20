@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import * as THREE from 'three';
+import { render as rendererMethods } from '../src/render/renderer.js';
 import { revealSubjectWithAncestors } from '../src/render/compilePresentSlice.js';
 import { touchSubjectOnExactTarget, retryPendingExactTouch } from '../src/render/residencyManager.js';
 import { isRetiredRigidOpaqueBatch, retireDisposedRigidOpaqueBatchBeforeSceneDraw } from '../src/render/rigidOpaqueBatch.js';
@@ -54,7 +55,7 @@ const source = readFileSync(process.env.ENTRY_SOURCE_RENDERER || new URL('../src
 const ast = parse(source, { sourceType: 'module' });
 let onSectorEnteredNode;
 let subjectCompileFacadeNode;
-let cookNode, pipelineNode, enterNode, guardNode, preflightNode, gpuNode, compileNode, openingCaptureNode, loadingNode, pictureNode, ownerInactiveTouchNode, ownerInactiveTouchCheckNode, ownerActiveAdmissionNode, touchSubmitNode, touchFacadeNode, groupTouchNode, settleTouchManyNode, admitSubjectNode, unreadyPipelineNode;
+let cookNode, pipelineNode, enterNode, guardNode, preflightNode, gpuNode, compileNode, openingCaptureNode, loadingNode, pictureNode, ownerInactiveTouchNode, ownerInactiveTouchCheckNode, ownerActiveAdmissionNode, touchSubmitNode, touchFacadeNode, groupTouchNode, admitSubjectNode, unreadyPipelineNode;
 const rendererMethodNodes = new Map();
 const cookStretchNodes = new Map();
 const ownerActiveAdmissionMatches = [];
@@ -80,8 +81,7 @@ function walk(node) {
   if (node.type === 'FunctionDeclaration' && node.id?.name === 'isAdventureEntryTraffic') adventureEntryTrafficNode = node;
   if (node.type === 'VariableDeclarator' && node.id?.name === 'admitSubjectPipelines') admitSubjectNode = node.init;
   if (node.type === 'VariableDeclarator' && node.id?.name === 'withSubjectGeometryCpuLease') geometryLeaseNode = node.init;
-  if (node.type === 'ObjectMethod' && ['_shadowDepthLight', '_shadowDepthEnabled', 'prepareOpeningFirstPicture',
-    '_admitAdventureFlightStock', '_syncFoundrySet', '_touchPostRoute'].includes(node.key?.name)) {
+  if (node.type === 'ObjectMethod' && ['_admitAdventureFlightStock', '_touchPostRoute'].includes(node.key?.name)) {
     rendererMethodNodes.set(node.key.name, node);
   }
   if (node.type === 'ArrowFunctionExpression' && node.async
@@ -103,8 +103,6 @@ function walk(node) {
   if (node.type === 'VariableDeclarator' && node.id?.name === 'ownerInactiveTouchError') ownerInactiveTouchNode = node.init;
   if (node.type === 'VariableDeclarator' && node.id?.name === 'isOwnerInactiveTouchError') ownerInactiveTouchCheckNode = node.init;
   if (node.type === 'VariableDeclarator' && node.id?.name === 'touchExactTargetSubjects') groupTouchNode = node.init;
-  if (node.type === 'ObjectProperty' && node.key?.name === 'touchMany'
-      && source.slice(node.value.start, node.value.end).includes('settleDrawableSession')) settleTouchManyNode = node.value;
   if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'touchSubjectExactTarget') touchFacadeNode = node.right;
   if (node.type === 'CallExpression' && node.callee?.name === 'onBus' && node.arguments?.[0]?.value === 'sector:enter') enterNode = node.arguments[1];
   if (node.type === 'VariableDeclarator' && node.id?.name === 'onSectorEntered') onSectorEnteredNode = node.init;
@@ -141,11 +139,6 @@ const ownerInactiveTouchCode = source.slice(ownerInactiveTouchNode.start, ownerI
 const ownerInactiveTouchCheckCode = source.slice(ownerInactiveTouchCheckNode.start, ownerInactiveTouchCheckNode.end);
 const ownerActiveAdmissionCode = source.slice(ownerActiveAdmissionNode.start, ownerActiveAdmissionNode.end);
 const groupTouchCode = source.slice(groupTouchNode.start, groupTouchNode.end);
-const settleTouchManyCode = source.slice(settleTouchManyNode.start, settleTouchManyNode.end);
-const rendererMethods = Object.fromEntries([...rendererMethodNodes].map(([name, node]) => [
-  name,
-  new Function('return ({' + source.slice(node.start, node.end) + '}).' + name)(),
-]));
 for (const name of ['_shadowDepthLight', '_shadowDepthEnabled', 'prepareOpeningFirstPicture']) {
   assert.equal(typeof rendererMethods[name], 'function', `expected the actual renderer ${name} owner method`);
 }
@@ -434,12 +427,12 @@ for (const failDraw of [false, true]) {
       render() { draws.push(roots.filter(root => root.visible)); if (failDraw) throw new Error('injected grouped draw failure'); } };
     const owner = { renderer, _selectPostRoute: () => 'straight' };
     const values = { renderer, scene, cam: { obj: new THREE.PerspectiveCamera() }, revealSubjectWithAncestors,
-      stampSubjectEnvAsync: async () => stamp.promise, touchSubjectOnExactTarget, settleDrawableSession: null,
+      stampSubjectEnvAsync: async () => stamp.promise, touchSubjectOnExactTarget,
       state: { render: {} }, retireDisposedRigidOpaqueBatchBeforeSceneDraw,
       POST_PROCESS_ROUTE: { BLOOM: 'bloom', GRAPH: 'renderGraph' } };
     owner._touchPostRoute = evaluateRendererMethod('_touchPostRoute', owner, values);
-    values.touchExactTargetSubjects = evaluate(groupTouchCode, owner, values);
-    const touchMany = evaluate(settleTouchManyCode, owner, values);
+    // flightCook now calls this renderer closure directly for each exact draw group.
+    const touchMany = evaluate(groupTouchCode, owner, values);
     try {
       const first = touchMany([...rifts.map(root => root.children[0]), beams.core]);
       const second = touchMany([...rifts.map(root => root.children[2].children[0]), beams.halo]);
@@ -904,7 +897,7 @@ function fixture(providers = [], overrides = {}) {
     ...overrides,
   };
   values.isAdventureEntryTraffic = evaluate(source.slice(adventureEntryTrafficNode.start, adventureEntryTrafficNode.end), owner, values);
-  owner._syncFoundrySet = evaluateRendererMethod('_syncFoundrySet', owner, values);
+  owner._syncFoundrySet = rendererMethods._syncFoundrySet.bind(owner);
   owner._admitAdventureFlightStock = evaluateRendererMethod('_admitAdventureFlightStock', owner, values);
   if (guardCode) values.captureLiveSectorCookStale = evaluate(guardCode, owner, values);
   const cook = evaluate(cookCode, owner, values);
