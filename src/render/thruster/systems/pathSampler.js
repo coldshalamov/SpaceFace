@@ -139,7 +139,8 @@ export function createPathSampler(capacity = 40) {
       }
       sampleElapsed = 0;
     } else if (sampleElapsed >= period && distance > spacing * 0.15) {
-      appendHistory(committedX, committedZ, committedRot);
+      // Slow flight still records on the clock, at the place the nozzle is now.
+      appendHistory(x, z, rot);
       committedX = x;
       committedZ = z;
       committedRot = rot;

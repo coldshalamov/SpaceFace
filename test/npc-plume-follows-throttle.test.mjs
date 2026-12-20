@@ -5,7 +5,9 @@
 // speed only stands in when a row carries no throttle truth at all.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
 
+import { createBus } from '../src/core/eventBus.js';
 import {
   createRenderTable, createRenderTableReader, createRenderTableWriter,
 } from '../src/core/renderTable.js';
@@ -114,4 +116,91 @@ test('a row with no throttle truth at all keeps the speed stand-in', () => {
   };
   const drive = driveSystem(bare)._engineDriveFor(bare);
   assert.ok(drive.drive > 0.3, `speed fallback still answers telemetry-free rows (drive=${drive.drive})`);
+});
+
+// The NPC fleet through the live writer: flight frame -> presented row -> family plume slots.
+function liveFleet() {
+  const ship = (id, x, z) => ({
+    id, type: 'ship', alive: true, pos: { x, z }, vel: { x: 40, z: 0 }, rot: 0, radius: 12,
+    maxSpeed: 150, flags: { boosting: false }, data: { defId: 'ship_wasp' },
+    _flightFrame: { throttle: 1, maxSpeed: 150, actuators: { main: 40, reverse: 0, lateral: 0, yaw: 0 } },
+    presentation: {},
+  });
+  const scene = new THREE.Scene();
+  const player = ship(1, 0, 0);
+  const npc = ship(2, 90, 30);
+  npc.mesh = new THREE.Group();
+  scene.add(npc.mesh);
+  const state = {
+    playerId: 1, mode: 'flight', player: { cruise: { phase: 'idle' } },
+    entities: new Map([[1, player], [2, npc]]), entityList: [player, npc],
+    input: { moveZ: 1, turnIntent: 0 },
+    settings: {
+      video: { particleQuality: 'high', engineTrails: true, energyMaterials: false, motionReduce: false, bloom: false },
+      accessibility: { flashReduce: false },
+    },
+    camera: { zoom: 180 }, render: { scene }, combat: { attachments: { byId: {} } },
+  };
+  const bus = createBus();
+  const system = Object.create(vfx);
+  system.init({ state, bus, helpers: {} });
+  system._initEnergy();
+  const step = (ticks) => {
+    for (let i = 0; i < ticks; i++) {
+      for (const e of [player, npc]) {
+        e.pos.x += e.vel.x * DT;
+        e.pos.z += e.vel.z * DT;
+      }
+      system._updateEnergyPlume(DT);
+    }
+  };
+  const record = () => system._energy.fleet.findShip(2);
+  const slots = () => system._energy.fleet.familyPlume(record().profileId).pool.slots
+    .filter((s) => s.alive && s.hullId === 2);
+  return { system, bus, npc, step, record, slots };
+}
+
+/** How far down its own jet a card's root sits from the bell it belongs to. */
+function rootGap(slot, ship) {
+  const bell = ship.sockets[slot.socketIndex];
+  return -((slot.offset[0] - bell.x) * bell.ax + (slot.offset[1] - bell.y) * bell.ay
+    + (slot.offset[2] - bell.z) * bell.az);
+}
+
+test('an NPC jet sits on its fitted bell through a turn, then lets go at the source', () => {
+  const f = liveFleet();
+  try {
+    f.step(45);
+    f.npc.rot = 1.2;
+    f.step(15);
+    const bell = f.record().sockets[0];
+    assert.ok(bell.ax * Math.cos(1.2) + bell.az * Math.sin(1.2) > 0.9, 'the bell turned with the hull');
+    assert.ok(f.slots().length > 0, 'the NPC burns');
+    for (const slot of f.slots()) {
+      assert.ok(Math.abs(rootGap(slot, f.record())) < 1e-3, 'a fired jet is rooted in the bell');
+    }
+
+    Object.assign(f.npc._flightFrame, { throttle: 0, actuators: { main: 0, reverse: 0, lateral: 0, yaw: 0 } });
+    let gap = 0;
+    for (let i = 0; i < 18; i++) {
+      f.step(1);
+      for (const slot of f.slots()) gap = Math.max(gap, rootGap(slot, f.record()));
+    }
+    assert.ok(gap > 0.1, `the root leaves the bell on release (${gap.toFixed(2)} WU)`);
+    f.step(240);
+    assert.equal(f.record().driveState.sourceLift, 0, 'and the spent drive settles back');
+  } finally { f.system._disposeEnergy(); }
+});
+
+test('crossing a sector drops every jet and every recorded wake', () => {
+  const f = liveFleet();
+  try {
+    f.step(30);
+    const stream = f.system._energy.plasmaStream;
+    assert.ok(stream._trails[0].liveSampleCount() > 2 && f.record()?.alive);
+    f.bus.emit('sector:enter', {});
+    assert.ok(stream._trails.every((trail) => trail.liveSampleCount() === 0), 'no stale player wake');
+    assert.equal(stream.isDrawingJet(), false);
+    assert.equal(f.record(), null, 'no stale NPC drive');
+  } finally { f.system._disposeEnergy(); }
 });

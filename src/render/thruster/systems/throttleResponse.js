@@ -404,6 +404,49 @@ export const IGNITION_DECAY_PER_S = 3.6;
 /** Boost blend per second that counts as the taps being THROWN open rather than eased. */
 export const IGNITION_TRIGGER_RATE = 3.5;
 
+/**
+ * The boost collar closes this much faster than its family's authored boost fall. At the authored
+ * rate the white collar outlived the drive that fed it. Letting go of boost has to show at the bell
+ * first, within about 0.2 s, while the body of the jet settles behind it.
+ */
+export const COLLAR_RELEASE_GAIN = 2.5;
+
+/** Share of a released jet's reach that its root gives up before the bell settles to its ember. */
+export const SOURCE_LIFT = 0.55;
+/** Forward command at or below which a drive counts as released. */
+export const SOURCE_RELEASE_COMMAND = 0.02;
+const SOURCE_LIFT_TAU_S = 0.05;
+
+function ramp01(a, b, x) {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Release at the source. When the command goes, the gas at the nozzle stops first: the root of the
+ * jet moves off down its axis while the front holds, then the spent card settles back to the bell.
+ * Returns the fraction of the reach to lift the root by (0 while fired). Eased, so a re-press closes
+ * the gap instead of snapping it. Lives on the entity's own drive state and allocates nothing.
+ */
+export function integrateSourceLift(state, released, dt) {
+  const drive = state.plumeDrive;
+  if (!(drive > 0.001)) {
+    state.releaseFrom = 0;
+    state.sourceLift = 0;
+    return 0;
+  }
+  if (!released || !(state.releaseFrom >= drive)) state.releaseFrom = drive;
+  let target = 0;
+  if (released && state.releaseFrom > 0.1) {
+    const left = drive / state.releaseFrom;
+    target = SOURCE_LIFT * ramp01(0, 0.35, 1 - left) * ramp01(0.06, 0.35, left);
+  }
+  const from = state.sourceLift || 0;
+  const lift = from + (target - from) * (1 - Math.exp(-Math.max(0, dt || 0) / SOURCE_LIFT_TAU_S));
+  state.sourceLift = lift < 0.001 ? 0 : lift;
+  return state.sourceLift;
+}
+
 export function integrateDriveState(state, rawDrive, targetBoost, dt, rates) {
   const driveRise = rates.driveRise ?? 9.5;
   const driveFall = rates.driveFall ?? 4.2;
@@ -411,7 +454,7 @@ export function integrateDriveState(state, rawDrive, targetBoost, dt, rates) {
   const boostFall = rates.boostFall ?? 3.6;
   const d = Math.max(0, dt || 0);
   const driveRate = rawDrive > state.plumeDrive ? driveRise : driveFall;
-  const boostRate = targetBoost > state.boostBlend ? boostRise : boostFall;
+  const boostRate = targetBoost > state.boostBlend ? boostRise : boostFall * COLLAR_RELEASE_GAIN;
   const prevBoost = state.boostBlend;
   const prevDrive = state.plumeDrive;
   state.plumeDrive += (rawDrive - state.plumeDrive) * (1 - Math.exp(-driveRate * d));
