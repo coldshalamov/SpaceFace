@@ -6168,6 +6168,9 @@ function sanitizeRestoredSettings(settings) {
   s.gameplay.aiBackend = DEFAULT_AI_BACKEND;
   // Saves written before the legacy flight system was deleted carry a backend name; it is ignored.
   delete s.gameplay.flightBackend;
+  // Converge-deleted flags never resurrect from an old save.
+  delete s.gameplay.simCore;
+  if (s.video && typeof s.video === 'object' && !Array.isArray(s.video)) delete s.video.photoFilters;
   // H15: never restore runtimeProfile from save — it is selected by the runtime host.
   if (Object.prototype.hasOwnProperty.call(s.gameplay, 'runtimeProfile')) {
     delete s.gameplay.runtimeProfile;

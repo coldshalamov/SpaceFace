@@ -43,6 +43,8 @@ test('the old save loads and nothing earned is lost', () => {
   const { envelope, prepared } = loadFixture();
   assert.equal(prepared.data.player.credits, envelope.data.player.credits,
     'wallet credits survive the converge deletes');
+  assert.deepEqual(prepared.data.cargo.items, envelope.data.cargo.items,
+    'cargo items survive the converge deletes');
   assert.ok(Number.isFinite(prepared.data.entities.player.pos.x)
     && Number.isFinite(prepared.data.entities.player.pos.z), 'player position lands sane');
 });
@@ -78,6 +80,9 @@ test('removed settings keys are ignored or dropped, never thrown on or resurrect
   // The stamps land in the prepared candidate untouched (prepare does not read settings).
   assert.equal(prepared.data.settings.video.photoFilters, false, 'old photo-filter key is in the fixture');
   assert.equal(prepared.data.settings.gameplay.runtimeProfile, 'legacy-profile');
+  assert.ok(prepared.data.settings.gameplay.simCore
+    && prepared.data.settings.gameplay.simCore.telemetryDemand === false,
+  'old simCore flag overrides are in the fixture');
 
   const originalState = save.state;
   save.state = createGameState(47);
@@ -93,6 +98,8 @@ test('removed settings keys are ignored or dropped, never thrown on or resurrect
   // Legacy profile/runtime keys are deleted by the sanitizer, not restored.
   assert.equal(restored.gameplay.runtimeProfile, undefined, 'legacy runtime profile is dropped');
   assert.equal(restored.gameplay.flightBackend, undefined, 'legacy flight backend is dropped');
+  assert.equal(restored.video.photoFilters, undefined, 'old photo-filter key is dropped, not resurrected');
+  assert.equal(restored.gameplay.simCore, undefined, 'removed simCore flag overrides are dropped, not resurrected');
   // Stale stored backend names never steer the restored run.
   assert.equal(restored.gameplay.physicsBackend, 'rapier-dynamic');
   assert.equal(restored.gameplay.aiBackend, 'sg06-tactical');
