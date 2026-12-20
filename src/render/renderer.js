@@ -11534,6 +11534,8 @@ export const render = {
       // (or hidden) on a presented pass — it is on the glass by construction —
       // but a pool bucket can never self-classify there (no entity id to climb
       // to), so stamp the flight context the same way onMeshCreated does.
+      // The same renderer and pooled mesh may outlive the fitted run.
+      renderer.__sfBindingRun = () => state.render?.admissionRunGeneration;
       rendererData.spacefaceQueuePipelineAdmission = (subject) => (
         subject ? admitSubjectPipelines(subject, {
           debugBy: 'bloom-unready',

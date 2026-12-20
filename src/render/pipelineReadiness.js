@@ -12,7 +12,7 @@ import { wallNowMs as unreadyGuardNowMs } from '../core/wallNow.js';
 import { captureGpuResidencyPass, currentResidencyContextGeneration, touchSubjectOnExactTarget } from './residencyManager.js';
 import {
   LEAN_PASS_OFFSCREEN,
-  leanDrawProven,
+  leanDrawProven, previousDrawMap, publishDrawBinding, submittedDrawBinding,
   leanPassKind,
   leanPassesEnabled,
   noteGuardedDraw,
@@ -28,7 +28,7 @@ import {
   orientationHoldHidesDrawable,
   detachedGeometryUploadPending,
   packageDetachSerialNow,
-  preparePresentedDraw,
+  preparePresentedDraw, presentedGeometryBlocked,
   presentedDetachDrawsArmed,
   queuePresentedDetachRehydrate,
 } from './packageCpuDetach.js';
@@ -3942,6 +3942,7 @@ function installUnreadyDrawGuard(renderer) {
     renderer.__sfPipelineAdmissions = new WeakSet();
     drawGuardGl = renderer.getContext?.() ?? null;
     drawGuardCtxRecord = drawGuardGl && typeof drawGuardGl === 'object' ? deviceLifetime(drawGuardGl) : null;
+    renderer.__sfBindingDevice = drawGuardCtxRecord;
   };
   drawGuardContextBindings.set(renderer, bindContext);
   bindContext();
@@ -4056,12 +4057,15 @@ function installUnreadyDrawGuard(renderer) {
     // LEAN PASSES: a proven object draws plainly. No residency admission, presented-draw
     // texture-slot checks, texture-fault reads, fallback bookkeeping or noteDrawn: the proof
     // answered all of them once and its stamp is still exact for this draw.
+    const submission = presented && object && material && !renderer.__sfExactTargetTouch;
+    if (submission && drawGuardGl?.isContextLost?.()) return undefined;
+    const kind = submission ? leanPassKind(renderer) : 0;
+    const binding = submission && submittedDrawBinding(renderer, object, geometry, material, scene, group, kind);
     let leanClean = false;
     if (leanOn && presented && object && material && !renderer.__sfExactTargetTouch) {
       if (object.__sfLeanProven) {
-        const kind = leanPassKind(renderer);
         const entry = leanDrawProven(renderer, object, geometry, material, kind);
-        if (entry && !programWrapperDead(drawGuardGl, entry.variants[kind])) {
+        if (entry && binding && binding.program === entry.variants[kind] && !presentedGeometryBlocked(renderer, geometry)) {
           noteLeanDraw();
           const leanResult = admitExactTouchProgram
             ? inner.call(this, camera, scene, geometry, material, object, group, admitExactTouchProgram)
@@ -4092,7 +4096,9 @@ function installUnreadyDrawGuard(renderer) {
     // Recover available mip donors and check live upload safety in one allocation-free
     // slot pass. Released payloads keep drawing from stamp-matched GPU copies; a
     // fresh upload or orientation hold waits for real bytes before three binds them.
-    const uploadBlocked = preparePresentedDraw(renderer, geometry, material);
+    if (submission && !binding) renderer.__sfBindingScans = (renderer.__sfBindingScans | 0) + 1;
+    const uploadBlocked = binding ? presentedGeometryBlocked(renderer, geometry)
+      : preparePresentedDraw(renderer, geometry, material);
     if (uploadBlocked) {
       leanClean = false;
       queuePresentedDetachRehydrate(renderer, { geometry, material });
@@ -4113,7 +4119,7 @@ function installUnreadyDrawGuard(renderer) {
     // This runs before drawing, so a refused map cannot have submitted pixels.
     // A body already on the glass keeps its last proven material instead of
     // blinking out; a body that has never drawn simply arrives on the frame its maps are proven.
-    if (presented && !renderer.__sfExactTargetTouch && material && presentedColor && residency
+    if (!binding && presented && !renderer.__sfExactTargetTouch && material && presentedColor && residency
         && renderer.__sfTextureAdmission !== false) {
       // 'report' is the probe's before capture: the exact same census, no refusal and no
       // off-frame upload, i.e. the pre-fix path the owner saw.
@@ -4149,6 +4155,27 @@ function installUnreadyDrawGuard(renderer) {
       if (textureFault) {
         leanClean = false;
         const fallback = presentedFallbackMaterial(object, geometry, group, material, textureProps);
+        // A map-only refit may reuse the same material object. Keep the old
+        // uploaded map for this draw only, without reverting the pending refit.
+        const oldMap = textureFault.slot === 'map' && !fallback && previousDrawMap(object, material, kind);
+        if (oldMap && oldMap !== material.map && object.__sfPresentedMaterialGeometry === geometry
+            && (group ? object.__sfPresentedGroupMaterials?.get(group) : object.__sfPresentedMaterial) === material
+            && Object.getOwnPropertyDescriptor(material, 'map')?.writable) {
+          const pendingMap = material.map;
+          try {
+            material.map = oldMap;
+            if (submittedDrawBinding(renderer, object, geometry, material, scene, group, kind)
+                && !preparePresentedDraw(renderer, geometry, material)) {
+              const priorResult = inner.call(this, camera, scene, geometry, material, object, group);
+              if (priorResult !== false) {
+                material.map = pendingMap;
+                residency.noteTextureFault?.(object, material, textureFault, { drawn: false, request: true });
+                if (gated) residency.noteDrawn(object, geometry, material);
+                return priorResult;
+              }
+            }
+          } finally { material.map = pendingMap; }
+        }
         const fallbackDrawable = fallback
           && !materialTextureFault(fallback, renderer)
           && !preparePresentedDraw(renderer, geometry, fallback);
@@ -4169,6 +4196,7 @@ function installUnreadyDrawGuard(renderer) {
         residency.noteTextureFault?.(object, material, textureFault, { drawn: true, request: true });
       }
     }
+    let admittedProgram = null;
     if (presented && !renderer.__sfExactTargetTouch && material) {
       const props = renderer.properties;
       // A native renderer can identify which program missed offscreen admission.
@@ -4203,6 +4231,7 @@ function installUnreadyDrawGuard(renderer) {
             if (cachedVariant && cachedVariant.program && !programWrapperDead(drawGuardGl, cachedVariant)
                 && cachedVariant.program === (rec.__sfWarmHandles && rec.__sfWarmHandles[drawMask])) {
               compiled = true;
+              admittedProgram = cachedVariant;
             } else {
               const variant = linkedDrawProgramVariant(renderer, rec, material, object);
               // The current wrapper can still be linking when the scoped scene scan
@@ -4215,6 +4244,7 @@ function installUnreadyDrawGuard(renderer) {
                 try { compiled = programReadyForDraw(variant); } catch (_) { compiled = false; }
               }
               if (compiled && variant) {
+                admittedProgram = variant;
                 if (!cacheValid) {
                   rec.__sfWarmGl = drawGuardGl;
                   rec.__sfWarmCtxGen = ctxGen;
@@ -4310,7 +4340,12 @@ function installUnreadyDrawGuard(renderer) {
     // A clean guarded colour draw of the flight world (or of a pooled effect / opted-in owner
     // object) proves the body, or extends its proof to this material/pass, so its next draw takes
     // the plain path.
-    if (leanClean && result !== false) proveAfterCleanDraw(renderer, object, material, scene);
+    if (leanClean && admittedProgram && result !== false) {
+      const proved = proveAfterCleanDraw(renderer, object, material, scene);
+      if (!binding && (!proved || group || !presentedColor)) {
+        publishDrawBinding(renderer, object, geometry, material, scene, group, admittedProgram);
+      }
+    }
     return result;
   }
   renderer.__sfUnreadyDrawGuardInner = inner;

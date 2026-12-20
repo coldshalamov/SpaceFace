@@ -1317,3 +1317,80 @@ test('a shown pool records one inline capacity growth and still blocks detached 
     geometry.dispose();
   }
 });
+
+test('a guarded binding skips slot enumeration and hands a cold refit back only after upload', () => {
+  const { renderer } = rendererHarness();
+  const records = new Map();
+  const submitted = [];
+  const requested = [];
+  renderer.properties = { get: key => records.get(key) };
+  const maps = [];
+  renderer.renderBufferDirect = (_camera, _scene, _geometry, material) => {
+    maps.push(material.map);
+    submitted.push(material);
+  };
+  renderer.__sfResidencyManager = { admitGeometry: () => true, noteDrawn() {},
+    noteTextureFault(_object, material) { requested.push(material); } };
+  const previous = new THREE.MeshBasicMaterial();
+  const map = new THREE.Texture({ width: 1, height: 1 });
+  map.needsUpdate = true;
+  const next = new THREE.MeshBasicMaterial({ map });
+  for (const material of [previous, next]) records.set(material, {
+    currentProgram: { program: {}, isReady: () => true }, __version: material.version,
+  });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(), previous);
+  mesh.userData.sfLeanProof = false;
+  stampGeometryGpuResident(mesh.geometry);
+  const scene = new THREE.Scene();
+  let reads = 0;
+  Object.defineProperty(previous, 'bumpMap', { get() { reads++; return null; } });
+  createUnreadyDrawableGuard(renderer);
+  renderer.__sfPresentedPass = true;
+  const draw = () => renderer.renderBufferDirect(null, scene, mesh.geometry, mesh.material, mesh, null);
+  draw();
+  const first = reads;
+  assert.ok(first > 0);
+  for (let i = 0; i < 5; i++) draw();
+  assert.equal(reads, first);
+  assert.equal(renderer.__sfBindingScans, 1);
+  mesh.material = next;
+  draw();
+  assert.equal(submitted.at(-1), previous);
+  assert.deepEqual(requested, [next]);
+  records.set(map, { __version: map.version, __webglTexture: {} });
+  draw();
+  assert.equal(submitted.at(-1), next);
+  const scans = renderer.__sfBindingScans;
+  draw();
+  assert.equal(renderer.__sfBindingScans, scans);
+  map.needsUpdate = true;
+  draw();
+  assert.equal(renderer.__sfBindingScans, scans + 1);
+  assert.equal(requested.length, 2);
+  assert.equal(mesh.__sfPresentedMaterial, next);
+  records.get(map).__version = map.version;
+  draw();
+  const refit = new THREE.Texture({ width: 1, height: 1 });
+  refit.needsUpdate = true;
+  next.map = refit;
+  const count = maps.length;
+  draw();
+  assert.equal(maps.length, count + 1);
+  assert.equal(maps.at(-1), map, 'same-material refit draws the last uploaded map');
+  assert.equal(next.map, refit, 'pending refit remains attached');
+  records.set(refit, { __version: refit.version, __webglTexture: {} });
+  draw();
+  assert.equal(maps.at(-1), refit);
+
+  const shader = new THREE.ShaderMaterial({ uniforms: { uMap: { value: null } } });
+  records.set(shader, { currentProgram: { program: {}, isReady: () => true }, __version: shader.version });
+  mesh.material = shader;
+  draw();
+  const beforeUniform = renderer.__sfBindingScans;
+  draw();
+  assert.equal(renderer.__sfBindingScans, beforeUniform);
+  shader.uniforms.uMap.value = new THREE.Texture();
+  draw();
+  assert.equal(renderer.__sfBindingScans, beforeUniform + 1);
+  assert.equal(requested.at(-1), shader);
+});

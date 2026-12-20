@@ -7,6 +7,8 @@ import { detachPackageGeometry, detachedGeometryUploadPending } from './packageC
 import { isBankTextureDetached as isPackageTextureDetached } from './textureBank.js';
 import { materialTextureFault } from './residencyManager.js';
 
+import { clearLeanProof } from './leanDrawProof.js';
+
 const proofsByRenderer = new WeakMap();
 const proofMemoryByRenderer = new WeakMap();
 
@@ -180,7 +182,7 @@ function collectLeaves(root, { renderer, record }, programs = null, diagnostic =
   if (!programs) return leaves;
   // Certify each draw before settling shared CPU mirrors. A geometry can belong to multiple leaves.
   for (const { geometry } of leaves) detachPackageGeometry(geometry, renderer);
-  return leaves.map(({ leaf, ...entry }) => ({ ...entry, input: tapPreparedInput(openingPreparedLeafKey(leaf), entry.material) }));
+  return leaves.map(({ leaf, ...entry }) => ({ ...entry, attached: new WeakRef(leaf), input: tapPreparedInput(openingPreparedLeafKey(leaf), entry.material) }));
 }
 
 export function clearFoundryTapPreparation(renderer, reason = 'explicit') {
@@ -188,6 +190,11 @@ export function clearFoundryTapPreparation(renderer, reason = 'explicit') {
   if (!proof) return;
   proofMemoryByRenderer.set(renderer, { outcome: 'cleared', reason });
   proofsByRenderer.delete(renderer);
+  // Retiring preparation must never erase the last submitted colour material.
+  for (const { attached } of proof.leaves) {
+    const leaf = attached.deref();
+    if (leaf) clearLeanProof(leaf);
+  }
   proof.offStale();
   for (const resource of proof.resources) resource.removeEventListener('dispose', proof.retire);
 }

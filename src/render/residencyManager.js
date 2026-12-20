@@ -1245,7 +1245,7 @@ export function createResidencyManager(options = {}) {
     node.__sfResidencyProtected = false;
     // A lean draw proof (leanDrawProof.js) covers the old binding's presented bookkeeping too;
     // the next binding proves itself again.
-    node.__sfLeanProven = null;
+    clearLeanProof(node);
     closePresentedEpisode(node, 'cancel');
   }
 
@@ -1941,10 +1941,21 @@ export function materialTextureSlots(material) {
   return materialTextureRoster(material).slots;
 }
 
+// A refit can exchange a populated sampler without changing the shader layout.
+function sampledSlotsCurrent(material, slots) {
+  for (const { slot, texture } of slots) {
+    const live = slot.startsWith('uniform:') ? material.uniforms?.[slot.slice(8)]?.value : material[slot];
+    if (live !== texture) return false;
+  }
+  return true;
+}
+
 function materialTextureRoster(material) {
   if (!material || material.isMaterial !== true) return EMPTY_ROSTER;
   const cached = slotLists.get(material);
-  if (cached && cached.version === material.version) return cached;
+  if (cached && cached.version === material.version && cached.map === material.map
+      && cached.uniforms === material.uniforms && cached.sheet === material.uniforms?.uSheet?.value
+      && cached.uniformMap === material.uniforms?.uMap?.value && sampledSlotsCurrent(material, cached.slots)) return cached;
   const slots = [];
   for (let i = 0; i < TEXTURE_DRAW_SLOTS.length; i++) {
     const slot = TEXTURE_DRAW_SLOTS[i];
@@ -1970,7 +1981,8 @@ function materialTextureRoster(material) {
     });
     if (unique.length !== slots.length) firstSlots = unique;
   }
-  const roster = { version: material.version, slots, firstSlots };
+  const roster = { version: material.version, map: material.map, uniforms, slots, firstSlots,
+    sheet: uniforms?.uSheet?.value, uniformMap: uniforms?.uMap?.value };
   slotLists.set(material, roster);
   return roster;
 }
@@ -9845,6 +9857,16 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
     }
     const allExcluded = excluded.length === subjects.length;
     const incomplete = contextLost || !!failedResource || programMismatch || pendingPrograms.size > 0 || undrawn.length > 0 || missingRequiredGeometry;
+    if (!incomplete && !override && !allExcluded && capturePrograms) {
+      for (const [leaf, groups] of observed) {
+        if (!leafResults.get(leaf)) continue;
+        for (const [group, draw] of groups) {
+          if (draw.program?.program === draw.handle && draw.handle) {
+            publishDrawBinding(renderer, leaf, draw.geometry, draw.material, lightingScene, group, draw.program, exactTarget);
+          }
+        }
+      }
+    }
     let reason;
     if (invalidProgram) reason = 'invalid-program';
     else if (contextLost) reason = 'context-lost';
@@ -10482,7 +10504,7 @@ import {
   releaseSharedBankImageSource,
 } from './textureBank.js';
 import { pacedBootShellYield } from '../core/bootShellPacing.js';
-import { leanResourcesCurrent } from './leanDrawProof.js';
+import { clearLeanProof, leanResourcesCurrent, publishDrawBinding } from './leanDrawProof.js';
 import { wallNowMs as clockNow } from '../core/wallNow.js';
 
 const STARTUP_GEOMETRY_BATCH_DRAWABLES = 4;
@@ -10636,7 +10658,9 @@ export function leanResidencyProofCurrent(object, renderer) {
     for (let i = 0; i < entries.length; i++) {
       if (entries[i] && entries[i].material === current) { entry = entries[i]; break; }
     }
-    if (!entry || entry.version !== current.version) return false;
+    if (!entry || entry.version !== current.version || entry.map !== current.map
+        || entry.sheet !== current.uniforms?.uSheet?.value || entry.uniformMap !== current.uniforms?.uMap?.value
+        || !sampledSlotsCurrent(current, entry.slots)) return false;
     const textures = Array.isArray(entry.textures) ? entry.textures : [];
     for (let i = 0; i < textures.length; i += 2) {
       if (!textures[i] || textures[i].version !== textures[i + 1]) return false;

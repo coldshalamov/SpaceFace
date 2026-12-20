@@ -562,3 +562,33 @@ test('a warmed exemplar proves exactly its own hull entry', () => {
   assert.equal(ledger.missPending(), false);
   void shipId;
 });
+
+test('native submission reuses uploaded bindings until a refit, shadow change or device reset', () => {
+  const { renderer, residentTexture, provenMesh } = proofRenderer();
+  const mesh = provenMesh(residentTexture());
+  const scene = new THREE.Scene();
+  renderer.__sfPresentedPass = true;
+  const draw = () => renderer.renderBufferDirect(null, scene, mesh.geometry, mesh.material, mesh, null);
+  const scans = () => renderer.__sfBindingScans || 0;
+  for (let i = 0; i < 8; i++) assert.equal(draw(), 'drawn');
+  assert.equal(scans(), 0);
+  const previous = mesh.material;
+  mesh.material.map = residentTexture();
+  assert.equal(leanResidencyProofCurrent(mesh, renderer), false);
+  assert.equal(draw(), 'drawn');
+  assert.equal(scans(), 1);
+  assert.equal(draw(), 'drawn');
+  assert.equal(scans(), 1);
+  renderer.shadowMap = { enabled: true, type: THREE.PCFShadowMap };
+  assert.equal(draw(), 'drawn');
+  assert.equal(scans(), 2);
+  renderer.shadowMap.type = THREE.BasicShadowMap;
+  assert.equal(draw(), 'drawn');
+  assert.equal(scans(), 3);
+  invalidateResidencyContextGeneration();
+  assert.equal(mesh.__sfPresentedMaterial, previous);
+  stampGeometryGpuResident(mesh.geometry);
+  assert.equal(draw(), 'drawn');
+  assert.equal(scans(), 4);
+  assert.equal(mesh.__sfPresentedMaterial, previous);
+});

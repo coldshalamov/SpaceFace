@@ -1555,18 +1555,21 @@ function presentedTextureSlotBlocked(texture, hold, properties) {
   return !props || props.__version !== texture.version ? 1 : 0;
 }
 
+export function presentedGeometryBlocked(renderer, geometry) {
+  const hold = !!(renderer && orientationHolds.has(renderer));
+  const geometryMark = geometry?.userData?.spacefaceCpuDetach;
+  if (geometryMark?.kind !== 'geometry') return false;
+  const manifest = manifestForMark(geometryMark);
+  const entry = manifest && !manifest.evicted && manifest.geometryEntries[geometryMark.ordinal];
+  if (!entry?.detached || !ownsGeometry(entry, geometry)) return false;
+  if (!hold && !detachedGeometryEntryUploadPending(entry, renderer)) return false;
+  notePresentedBlock('geometry', hold ? 'orientation-hold' : 'upload-pending', geometryMark, geometry.name);
+  return true;
+}
+
 export function preparePresentedDraw(renderer, geometry, material) {
   const hold = !!(renderer && orientationHolds.has(renderer));
-  let blocked = false;
-  const geometryMark = geometry && geometry.userData && geometry.userData.spacefaceCpuDetach;
-  if (geometryMark && geometryMark.kind === 'geometry') {
-    const manifest = manifestForMark(geometryMark);
-    const entry = manifest && !manifest.evicted && manifest.geometryEntries[geometryMark.ordinal];
-    if (entry?.detached && ownsGeometry(entry, geometry)) {
-      blocked = hold || detachedGeometryEntryUploadPending(entry, renderer);
-      if (blocked) notePresentedBlock('geometry', hold ? 'orientation-hold' : 'upload-pending', geometryMark, geometry.name);
-    }
-  }
+  let blocked = presentedGeometryBlocked(renderer, geometry);
   if (!material) return blocked;
   const array = Array.isArray(material);
   const length = array ? material.length : 1;

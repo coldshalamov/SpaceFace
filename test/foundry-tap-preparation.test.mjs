@@ -269,3 +269,24 @@ test('reuse decline diagnostics name the first exact gate', (t) => {
   assert.equal(scope.recordSame, true);
 });
 
+
+test('Tap replacement retires its submitted binding only after the new proof succeeds', t => {
+  const f = fixture(t);
+  const { renderer, owner, old, next } = f;
+  const mesh = old.children[0];
+  renderer.renderBufferDirect = () => 'drawn';
+  createUnreadyDrawableGuard(renderer);
+  renderer.__sfPresentedPass = true;
+  const draw = () => renderer.renderBufferDirect(null, owner.scene, mesh.geometry, mesh.material, mesh, null);
+  assert.equal(rememberFoundryTapPreparation(old, owner, f.receipt(old)), true);
+  assert.equal(draw(), 'drawn');
+  assert.equal(draw(), 'drawn');
+  assert.equal(renderer.__sfBindingScans, 1);
+  assert.equal(rememberFoundryTapPreparation(next, owner, { nativeDrawObserved: false }), false);
+  assert.equal(draw(), 'drawn');
+  assert.equal(renderer.__sfBindingScans, 1);
+  assert.equal(rememberFoundryTapPreparation(next, owner, f.receipt(next)), true);
+  assert.equal(mesh.__sfPresentedMaterial, f.material);
+  assert.equal(draw(), 'drawn');
+  assert.equal(renderer.__sfBindingScans, 2);
+});
