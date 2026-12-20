@@ -18,6 +18,7 @@ function currentPosition(module, state) {
   return entity.mesh?.position || framePosition(entity.pos, state);
 }
 export function createShipbreakingYardRenderer({ scene, readView = state => state?.shipbreakingYardView } = {}) {
+  const modulePositions = new Map();
   const positions = new Float32Array(MAX_VERTICES * 3), colors = new Float32Array(MAX_VERTICES * 3);
   const geometry = new THREE.BufferGeometry();
   const position = new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage);
@@ -86,10 +87,12 @@ export function createShipbreakingYardRenderer({ scene, readView = state => stat
         segment(rp.x + r * .12, rp.z, rp.x + r * .35, rp.z, YARD_CUE_COLORS.receiver);
       }
       for (const job of view.jobs || []) {
+        // Couplings and brackets use the same verified pose for each body this frame.
+        for (const module of job.modules || []) modulePositions.set(module.id, currentPosition(module, state));
         for (const coupling of job.couplings || []) {
           if (coupling.status !== 'connected') continue;
-          const a = currentPosition(job.modules?.find(module => module.id === coupling.a), state) || (!state?.entities ? framePosition(coupling.posA, state) : null);
-          const b = currentPosition(job.modules?.find(module => module.id === coupling.b), state) || (!state?.entities ? framePosition(coupling.posB, state) : null);
+          const a = modulePositions.get(coupling.a) || (!state?.entities ? framePosition(coupling.posA, state) : null);
+          const b = modulePositions.get(coupling.b) || (!state?.entities ? framePosition(coupling.posB, state) : null);
           if (!a || !b) continue;
           const rgb = coupling.safe === false || coupling.strained === true ? YARD_CUE_COLORS.danger : YARD_CUE_COLORS.attached;
           segment(a.x, a.z, b.x, b.z, rgb);
@@ -109,7 +112,7 @@ export function createShipbreakingYardRenderer({ scene, readView = state => stat
           }
         }
         for (const module of job.modules || []) {
-          const pos = currentPosition(module, state); if (!pos || (module.status === 'delivered' || module.status === 'lost')) continue;
+          const pos = modulePositions.get(module.id); if (!pos || (module.status === 'delivered' || module.status === 'lost')) continue;
           const selected = (module.id === view.selectedModuleId && (!view.selectedJobId || job.id === view.selectedJobId))
             || (!!view.selectedEntityId && module.entityId === view.selectedEntityId);
           const radius = Math.max(7, Number(module.radius) + 3 || 10);
@@ -117,8 +120,16 @@ export function createShipbreakingYardRenderer({ scene, readView = state => stat
           else if (selected) brackets(pos.x, pos.z, radius, YARD_CUE_COLORS.attached);
           if (selected) brackets(pos.x, pos.z, radius + 3, YARD_CUE_COLORS.neutral);
         }
+        modulePositions.clear();
       }
-      geometry.setDrawRange(0, count); position.needsUpdate = true; color.needsUpdate = true;
+      geometry.setDrawRange(0, count);
+      if (count) {
+        position.clearUpdateRanges();
+        position.addUpdateRange(0, count * 3);
+        color.clearUpdateRanges();
+        color.addUpdateRange(0, count * 3);
+        position.needsUpdate = color.needsUpdate = true;
+      }
     },
     reset() { lines.visible = false; count = 0; geometry.setDrawRange(0, 0); },
     dispose() { if (disposed) return; disposed = true; mount(null); geometry.dispose(); material.dispose(); },
