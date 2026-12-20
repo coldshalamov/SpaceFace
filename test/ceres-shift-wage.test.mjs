@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
+import { createSimHost, createLeanWorkerHarness, pumpLane } from '../scripts/lib/simWorkerHost.mjs';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
@@ -14,18 +14,24 @@ const contract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scen
 const WAGE = 'ceres:second-measure:brace-wage';
 
 test('the real site receipt pays once and reaches the main wallet before the yard call', async () => {
-  const host = createSimHost(), main = createGameState(47), mainBus = createBus();
-  let receive, initRequest, tick = 0;
+  const stepHook = { fn: null };
+  const host = createSimHost({ onStep: state => stepHook.fn?.(state) }), main = createGameState(47), mainBus = createBus();
+  let receive, leanH, pending = Promise.resolve(), tick = 0;
   const asWorker = async fn => { const sink = laneCommandSink(); uninstallSimCommandSink();
     try { return await fn(); } finally { if (sink) installSimCommandSink(sink); } };
   const lane = createSimLaneRuntime({ state: main, bus: mainBus, registry: {}, helpers: {},
     flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
-    channelFactory: () => ({ onMessage(fn) { receive = fn; }, post(msg) { if (msg.kind === 'init') initRequest = msg; }, terminate() {} }) });
+    channelFactory: () => ({ onMessage(fn) { receive = fn; }, terminate() {}, post(message) {
+      if (message.kind === 'init') pending = pending.then(async () => {
+        leanH = createLeanWorkerHarness({ init: message, host: host.host }); stepHook.fn = leanH.onStep;
+        const reply = await asWorker(() => host.init({ ...structuredClone(message), scenarioContract: contract }));
+        receive(structuredClone({ kind: 'ready', seq: message.seq, ...reply, leanTransport: leanH.ready }));
+      });
+    } }) });
   const received = [];
   mainBus.on('comms:message', p => { if (p.sender === 'SECOND MEASURE YARD') received.push({ ...p, wallet: main.player.credits }); });
   try {
-    const init = await asWorker(() => host.init({ ...initRequest, scenarioContract: contract }));
-    receive(structuredClone({ kind: 'ready', seq: initRequest.seq, ...init })); await lane.readyPromise;
+    await lane.readyPromise; await pending;
     const { state, registry, runtime } = host.host;
     state.mode = 'flight'; registry.get('world').enterSector(C.sectorId);
     const player = runtime.spawn(makeShipEntitySpec('ship_kestrel', { isPlayer: true,
@@ -35,7 +41,7 @@ test('the real site receipt pays once and reaches the main wallet before the yar
     sites._syncWorldSites(C.sectorId);
     const start = state.player.credits;
     const step = async () => { const reply = await asWorker(() => host.tick({ tick: ++tick, steps: 0, commands: [], generation: 0 }));
-      receive(structuredClone({ kind: 'clockTick', ...reply })); return reply; };
+      reply.commandSequence = 0; leanH.publish(reply, { deliver: m => receive(structuredClone(m)) }); pumpLane(lane); return reply; };
     const operation = amount => sites.applyWorldSiteBeamOperation({ siteId: C.siteId, componentId: 'long_plate_clamp', verb: 'repair', amount,
       requestStreamId: 'player-industrial-beam', requestSequence: state.tick, tick: state.tick });
     state.tick = 10;

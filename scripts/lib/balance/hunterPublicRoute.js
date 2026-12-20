@@ -535,6 +535,49 @@ function captureSaveSlice(ctx) {
   };
 }
 
+// Tamper refusal (LIFE-40B): a checksum-stale envelope must be refused by the same
+// public importer saveRoundTrip uses, and the refused load must invent no credits.
+// ok:true means the refusal happened; route checks surface any failure as
+// save_roundtrip_failed:tamper_<error>.
+function saveTamperRefusal(ctx) {
+  if (!ctx.save || typeof ctx.save.serialize !== 'function' || typeof ctx.save.loadEnvelope !== 'function') {
+    return { ok: false, error: 'save_system_missing' };
+  }
+  let envelope;
+  try {
+    envelope = withDateAllowed(() => ctx.save.serialize('hunter_public_route_tamper'));
+  } catch (err) {
+    return { ok: false, error: `serialize_failed:${err && err.message || err}` };
+  }
+  const tampered = JSON.parse(JSON.stringify(envelope));
+  tampered.data.player.credits = (tampered.data.player.credits | 0) + 9999; // checksum intentionally stale
+  const fresh = bootHunterRoute(ctx.seed);
+  const creditsBefore = fresh.state.player.credits | 0;
+  let loaded = null;
+  let loadError = null;
+  try {
+    loaded = withDateAllowed(() => fresh.save.loadEnvelope(tampered, 'hunter_public_route_tamper'));
+  } catch (err) {
+    loadError = `restore_failed:${err && err.message || err}`;
+  }
+  const creditsAfter = fresh.state.player.credits | 0;
+  const invented = creditsAfter !== creditsBefore;
+  const ok = !loadError && loaded !== true && !invented;
+  return {
+    ok,
+    refused: loaded !== true,
+    error: ok ? null : (loadError || (loaded === true ? 'tamper_accepted' : 'tamper_invented_credits')),
+    creditsBefore,
+    creditsAfter,
+  };
+}
+
+/** Standalone tamper case: boot the route, serialize through the save authority, tamper, refuse. */
+export function runSaveTamperRefusalCase(seed) {
+  const routeSeed = (seed != null ? seed : HUNTER_PUBLIC_ROUTE_SEED) >>> 0;
+  return saveTamperRefusal(bootHunterRoute(routeSeed));
+}
+
 function saveRoundTrip(ctx) {
   if (!ctx.save || typeof ctx.save.serialize !== 'function' || typeof ctx.save.loadEnvelope !== 'function') {
     return { ok: false, error: 'save_system_missing' };
@@ -648,6 +691,7 @@ export function runHunterPublicRoute(options = {}) {
     ],
     defects: [],
     saveProof: null,
+    tamperProof: null,
     equipment: {
       activePhase: 'starter',
       roleKitId: ORIGIN_ROLE_KITS.hunter.defId,
@@ -904,6 +948,7 @@ export function runHunterPublicRoute(options = {}) {
         currentSectorId = ctx.state.world.currentSectorId;
       }
       if (receipt.saveProof) delete receipt.saveProof.restoredCtx;
+      receipt.tamperProof = saveTamperRefusal(ctx);
     }
 
     originWritIndex += 1;
@@ -1148,6 +1193,11 @@ function finalize(receipt, ctx, costs, budget, horizonS) {
     if (!receipt.saveProof.ok) fails.push(`save_roundtrip_failed:${receipt.saveProof.error}`);
   } else if (horizonS >= 30 * 60) {
     fails.push('save_proof_missing');
+  }
+  if (receipt.tamperProof) {
+    if (!receipt.tamperProof.ok) fails.push(`save_roundtrip_failed:tamper_${receipt.tamperProof.error}`);
+  } else if (horizonS >= 30 * 60) {
+    fails.push('save_tamper_proof_missing');
   }
   if (receipt.origin.attemptHaircuts.length) {
     for (const h of receipt.origin.attemptHaircuts) {

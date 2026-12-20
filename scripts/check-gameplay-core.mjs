@@ -2348,6 +2348,9 @@ function checkLoadDoesNotSpawnTargetsForStaleLiveMissions() {
 
   const refusals = [];
   bus.on('save:error', (p) => refusals.push(p));
+  // Serializer-fidelity exception (LIFE-40 I2): hand-wrapped envelope — this case
+  // stages a retired-version/minimal fixture a real serialize() never emits; the
+  // public importer still runs end-to-end below.
   assert.equal(save.loadEnvelope({ fmt: 'spaceface-save', version: 5, slot: 'loaded', data: savedData }, 'loaded'), false, 'the public route refuses a retired-version envelope');
   assert.equal(refusals.at(-1)?.reason, 'older_version');
   assert.equal(save.loadEnvelope({ fmt: 'spaceface-save', version: CURRENT_VERSION, slot: 'loaded', data: savedData }, 'loaded'), true, `the public load route restores the saved envelope (refusal: ${JSON.stringify(refusals.at(-1))})`);
@@ -2527,6 +2530,8 @@ function checkLoadRestoresPersistentEntities() {
 
   const loadErrors = [];
   bus.on('save:error', (p) => loadErrors.push(p));
+  // Serializer-fidelity exception (LIFE-40 I2): hand-wrapped envelope — savedData is
+  // staged by hand (no serialize() producer); checksum-free fixture shape under test.
   assert.equal(save.loadEnvelope({ fmt: 'spaceface-save', version: CURRENT_VERSION, slot: 'loaded', data: savedData }, 'loaded'), true, `the public load route restores persistent entities (refusal: ${JSON.stringify(loadErrors.at(-1))})`);
   assert.equal(state.world.currentSectorId, savedData.world.currentSectorId, 'restored sector matches the saved sector');
 
@@ -2599,6 +2604,8 @@ function checkLoadRejectsSaveWithoutPlayerEntity() {
   save.helpers = {};
   save.registry = { get() { return null; } };
 
+  // Serializer-fidelity exception (LIFE-40 I2): hand-wrapped playerless envelope —
+  // malformed data a real serialize() never emits; refusal runs through the importer.
   const ok = save.loadEnvelope({
     fmt: 'spaceface-save',
     version: CURRENT_VERSION,
@@ -2687,6 +2694,8 @@ function checkLoadRepairsMalformedPlayerSaveIntoPlayableShip() {
   save.helpers = helpers;
   save.registry = registry;
 
+  // Serializer-fidelity exception (LIFE-40 I2): hand-wrapped malformed-player envelope —
+  // repair case a real serialize() never emits; the importer repair path stays under test.
   const ok = save.loadEnvelope({
     fmt: 'spaceface-save',
     version: CURRENT_VERSION,
@@ -2802,6 +2811,8 @@ function checkSaveLoadDefersFlightWhenAuthoredVisualGateExists() {
   save.helpers = helpers;
   save.registry = registry;
 
+  // Serializer-fidelity exception (LIFE-40 I2): hand-wrapped envelope — visual-gate
+  // fixture data staged by hand; the deferred-flight load path stays under test.
   const ok = save.loadEnvelope({
     fmt: 'spaceface-save',
     version: CURRENT_VERSION,
@@ -2866,6 +2877,8 @@ function checkLoadRejectsUnrepairablePlayerEntityBeforeRestore() {
   };
   save.registry = { get() { throw new Error('restore should not reach registry for invalid player save'); } };
 
+  // Serializer-fidelity exception (LIFE-40 I2): hand-wrapped unrepairable-player
+  // envelope — invalid data a real serialize() never emits; refusal stays under test.
   const envelope = {
     fmt: 'spaceface-save',
     version: CURRENT_VERSION,
