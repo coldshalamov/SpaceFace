@@ -119,6 +119,10 @@ void main() {
       + sin(u * 23.0 + clockT * 4.5 + seed * 7.0) * 0.45;
     float v01 = clamp(v * 0.5 + 0.5, 0.0, 1.0);
     float rLocal = radius + (v01 - 1.0) * depth + ripple * depth * 0.045 * arch * uMotion;
+    if (isSustained && fF.w < 0.0) {
+      // Shove: a hard outer limit, full depth at the nose, torn thin flanks.
+      rLocal = radius - (1.0-v01)*depth*(0.32+0.68*arch)*(0.88+0.12*ripple);
+    }
     float yCrest = fC.z * arch * (0.14 + 0.86 * pow(max(1e-4, v01), 1.4));
     yCrest += ripple * fC.z * 0.07 * arch * uMotion;
     world = vec3(fA.x + cos(angle) * rLocal, fA.y + yCrest, fA.z + sin(angle) * rLocal);
@@ -224,6 +228,8 @@ void main() {
     vec2 tangent = vec2(-ray.y, ray.x);
     vec2 normal = normalize(ray * (radius * fC.y * (0.28 + 1.44*u)) + tangent * (fB.y-fB.z));
     float width = min(radius * 0.5, fC.x * (0.32 + 0.68*sin(PI*u)));
+    // Roll the outer bank into the footprint and narrow the inner folds.
+    width = min(width * (1.0 - 0.34*u*u), max(0.0, fB.y-radius));
     world.xz += ray * radius + normal * (width * v);
     world.y += fC.z * u + v * width * 0.11;
   } else {
@@ -332,7 +338,8 @@ void main() {
     float n2 = noise2(vec2(u * 22.0 - seed * 5.7, v * 5.6 + clock * speed * 5.2));
     float edgeWarp = (n1 - 0.5) * 0.24;
     // Razor bright leading compression lip near v = +0.87.
-    float lip = gauss(v - (0.87 + edgeWarp * 0.26), 0.085);
+    float ridgeWidth = clamp(fwidth(v)*0.78, 0.085, 0.55);
+    float lip = gauss(v - (0.87 + edgeWarp * 0.26), ridgeWidth);
     // Fine hot compression wisps immediately behind the lip.
     float subLip = gauss(v - (0.64 + edgeWarp * 0.40), 0.16) * 0.36 * (0.35 + 0.65 * n2);
     // Recessed dark trough behind the crest for genuine 3D physical thickness.
@@ -343,6 +350,7 @@ void main() {
     float breakup = smoothstep(0.05 + lifeT * 0.42, 0.90, n1 * 0.70 + n2 * 0.30 + 0.40);
     float edgeCut = smoothstep(0.0, 0.22, u + (n1 - 0.5) * 0.16) * smoothstep(1.0, 0.78, u + (n1 - 0.5) * 0.16);
     float crestLift = 0.80 + 0.38 * heightR;
+    if (strain < 0.0) crestLift *= 0.52 + 0.68 * sin(3.14159265*u);
     hot = (lip * (1.18 + 0.65 * n2) + subLip + wakeGrad * wisps * 0.34) * crestLift * edgeCut * (0.45 + 0.55 * breakup);
     darkBody = (wakeGrad * wisps * 0.60 + trough * 0.78) * breakup * endSoft * matter * 0.64;
     hdrCap = 3.6;
@@ -457,12 +465,12 @@ void main() {
       float lip = 1.0-smoothstep(0.009,0.026+aa,abs(r-rim));
       float corona = exp(-abs(r-rim)*9.0);
       float cut = smoothstep(-0.36,0.12,sin(5.0*turn+r*5.0));
-      float teeth = smoothstep(0.14,0.68,cos(ang*32.0 - clock*4.0));
+      float fold = 0.48 + 0.09*blade;
       float track = (1.0-smoothstep(0.01,0.02+aa,abs(r-0.68))) * cut;
-      float ticks = teeth * (1.0-smoothstep(0.047,0.06+aa,abs(r-0.79))) * (1.0-cut*0.68);
+      float skirt = (1.0-smoothstep(0.02,0.095+aa,abs(r-fold))) * cut;
       darkBody = (1.0-smoothstep(0.28,0.71,r))*matter;
       pigmentCol = vec3(0.007,0.002,0.025);
-      hot = lip*0.73 + corona*(0.17+0.09*blade) + track*0.44 + ticks*0.36;
+      hot = lip*0.94 + corona*(0.13+0.09*blade) + track*0.44 + skirt*0.36;
       pigmentCol += vec3(0.13,0.006,0.29)*corona;
       hdrCap = 2.6;
     } else {
@@ -484,15 +492,15 @@ void main() {
     float q = v + (eddy-0.5)*0.43 + 0.14*sin(12.0*u+seed*32.0);
     float filament = abs(q + 0.115*sin(flow*15.0+seed));
     float thread = abs(q - 0.35 + 0.16*sin(flow*11.0+2.0));
-    float aa = min(0.24, fwidth(q)*0.65);
+    float aa = clamp(fwidth(q)*0.78, 0.012, 0.48);
     float seam = 1.0-smoothstep(0.012,0.049+aa,filament);
     float lace = 1.0-smoothstep(0.006,0.025+aa,thread);
-    float pulse = smoothstep(0.24,0.82,noise2(vec2(flow*10.0,seed*42.0)));
+    float bank = (1.0-smoothstep(0.11,0.38+aa,abs(q+0.36))) * (0.3+0.7*eddy);
     float silk = noise2(vec2(flow*11.0, q*11.0+seed*31.0));
     float veil = max(0.0,1.0-q*q);
     float fade = smoothstep(0.0,0.24,u)*(1.0-smoothstep(0.91,1.0,u))*(1.0-smoothstep(0.68,1.0,abs(v)));
     float glow = veil*veil*(0.05+silk*silk*0.4);
-    hot = fade*(seam*(0.32+pulse*0.89)+lace*(0.12+0.56*eddy)+glow)*(0.52+0.59*u);
+    hot = fade*(seam*(0.72+eddy*0.49)+lace*(0.24+0.44*eddy)+bank*0.39+glow)*(0.52+0.59*u);
     darkBody = fade * veil * matter * 0.62;
     pigmentCol = vec3(0.017,0.006,0.045);
   } else {

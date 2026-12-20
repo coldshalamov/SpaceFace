@@ -1,6 +1,5 @@
-import { SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkField.js';
 import { SHEET_KIND } from './forceSheets.js';
-import { TAU, unit, emitSheet, powerLight, hasPowerDeck, powerDeckY } from './powerVisualShared.js';
+import { TAU, unit, emitSustainedSheet, powerLight, sheetLoad } from './powerVisualShared.js';
 
 export const SHOVE_LOOK = Object.freeze({ color: '#ffd9a0', pulseS: 0.12, frontS: 0.35, frontPieces: 3, arcSpan: 1.1 });
 export function shoveFrontRadius(radius, age) { return radius * Math.max(0, Math.min(1, age / SHOVE_LOOK.frontS)); }
@@ -8,9 +7,10 @@ export function shoveFrontRadius(radius, age) { return radius * Math.max(0, Math
 export function emitShovePower(fx, gx, gz, R, fieldId, state, { seed }) {
   const local = fx._toLocal(gx, gz), x = local.x, z = local.z, t = fx.time;
   fx.stats.casts++;
-  const id = String(fieldId), echo = { id, gx, gz, x, z, R, born: t, seed, alive: true, n: 0, next: t + 0.7,
+  const id = fieldId, echo = { id, gx, gz, x, z, R, born: t, seed, alive: true, n: 0, next: t + 0.7,
     light: { x: gx, y: 10, z: gz, color: SHOVE_LOOK.color, intensity: 0, radius: R * 2.5, until: t + 1 / 30 } };
   fx.echoes.set(id, echo);
+  echo.frontPieces = SHOVE_LOOK.frontPieces;
   echo.heading = unit(seed, 0) * TAU;
   const heading = echo.heading;
   echo.frontX = Math.cos(heading);
@@ -21,25 +21,13 @@ export function emitShovePower(fx, gx, gz, R, fieldId, state, { seed }) {
     const angle = heading + i * TAU / SHOVE_LOOK.frontPieces;
     if (fx.host.distortion && !fx.reduced.motion) fx.host.distortion({ x, y: 0.6, z, radius: R,
       strength: 1, life: SHOVE_LOOK.frontS, mode: 2, from: 0, speed: R / SHOVE_LOOK.frontS,
-      maxPixels: 5, width: 4, arcStart: (angle - SHOVE_LOOK.arcSpan / 2 + TAU) % TAU, arcSpan: SHOVE_LOOK.arcSpan });
-    // A thin material ridge gives the pressure front a silhouette when the floor is featureless.
-    emitSheet(fx, x, 0.8, z, t, angle, 0, R, SHOVE_LOOK.frontS,
-      9, 14, 5, SHOVE_LOOK.arcSpan / 2, 3.1, 2.15, 1.1, SHEET_KIND.BOW_WALL,
-      1.2, 0.65, 0.24, 0.42, 0.9, unit(seed, 20 + i), 1, 1);
+      maxPixels: fx.budgetActive ? 2 : 5, width: 4, arcStart: (angle - SHOVE_LOOK.arcSpan / 2 + TAU) % TAU, arcSpan: SHOVE_LOOK.arcSpan });
   }
-  // Deck admissions are sequenced by physical radius/front speed. No remote dust appears before
-  // the front reaches it. Chips and sparks retain radial velocity on the existing instanced pool.
-  const deck = hasPowerDeck(fx,state), deckY = powerDeckY(fx,state);
-  if (deck) for (let i = 0, count = fx.reduced.motion ? 16 : 64; i < count; i++) {
-    const angle = unit(seed, 100 + i) * TAU, radius = R * (0.12 + 0.8 * Math.sqrt(unit(seed, 200 + i)));
-    const ux = Math.cos(angle), uz = Math.sin(angle), birth = t + SHOVE_LOOK.frontS * radius / R;
-    const speed = 65 + unit(seed, 300 + i) * 95, spark = i % 4 === 0;
-    fx._spark(x + ux * radius, deckY + (spark ? 0.9 : 0.35), z + uz * radius, ux * speed, 0, uz * speed,
-      birth, spark ? 0.28 : 0.62, spark ? 1.2 : 2.6, spark ? 0.35 : 3.4, spark ? 0.5 : 1.6,
-      spark ? 0.09 : 0.018, spark ? 3.0 : 0.38, spark ? 1.8 : 0.31, spark ? 0.65 : 0.23,
-      0.28, 0.2, 0.13, spark ? SPARK_SHAPE.STREAK : SPARK_SHAPE.CHIP, spark ? SPARK_ADD : SPARK_MATTER);
-  }
-  sustainShovePower(fx, state);
+  // Peak the lamp on the deploy receipt. The frame owner submits the three
+  // sheets once, after contacts for this step have had a chance to arrive.
+  echo.light.intensity = 17;
+  echo.light.radius = R * 0.9;
+  powerLight(fx, `shove:${id}`, echo.light);
 }
 
 export function emitShoveEcho() { return 0; }
@@ -48,13 +36,28 @@ export function sustainShovePower(fx, state) {
   const fields = state?.fields?.active || [], t = fx.time;
   for (const [id, echo] of fx.echoes) {
     let field = null;
-    for (const candidate of fields) if (candidate && String(candidate.id) === id) { field = candidate; break; }
+    for (const candidate of fields) if (candidate?.kind === 'repulsor' && candidate.id === id && candidate.radius > 0) { field = candidate; break; }
     const age = t - echo.born;
-    if (!field && age >= 1 / 30) { fx.releasePowerLight?.(`shove:${id}`); fx.echoes.delete(id); continue; }
-    if (field?.center) { echo.gx = field.center.x; echo.gz = field.center.z; echo.R = field.radius; }
+    if (!field && (echo.published || age >= 1 / 30)) { fx.releasePowerLight?.(`shove:${id}`); fx.echoes.delete(id); continue; }
+    if (field?.center) { echo.published = true; echo.gx = field.center.x; echo.gz = field.center.z; echo.R = field.radius; }
     const u = Math.max(0, 1 - age / SHOVE_LOOK.pulseS);
     const front = shoveFrontRadius(echo.R, age);
     const fade = Math.max(0, 1 - (age / SHOVE_LOOK.frontS) ** 2);
+    // A winding field compresses the near bank. The strike is already
+    // visible at its receiver. Only the wake travels, then holds at the rim.
+    const radius = fx.reduced.motion ? echo.R : Math.min(echo.R, Math.max(4, front));
+    const travel = radius / echo.R;
+    const compression = field?.phase === 'winding' ? 0.58 : 1;
+    for (let i = 0; i < SHOVE_LOOK.frontPieces; i++) {
+      const load = sheetLoad(fx, state, echo, i);
+      const base = echo.heading + i * TAU / SHOVE_LOOK.frontPieces;
+      const angle = base + (load ? Math.sin(echo.loads[i].angle - base) * load * 0.42 : 0);
+      const span = SHOVE_LOOK.arcSpan * (0.32 + 0.18 * travel + 0.16 * load);
+      const depth = compression * (8 + 7 * travel) * (0.65 + 0.35 * fade + 0.28 * load);
+      emitSustainedSheet(fx, echo.x, 0.8, echo.z, angle, radius, radius,
+        depth, depth, 3 + 2 * fade, span, 3.1, 2.15, 1.1, SHEET_KIND.BOW_WALL,
+        1.2, 0.65, 0.24, 0.42, 0.26 + 0.64 * fade + 0.35 * load, unit(echo.seed, 20 + i), 1, -1);
+    }
     const light = echo.light;
     light.x = echo.gx + front * echo.frontX;
     light.z = echo.gz + front * echo.frontZ;

@@ -81,9 +81,11 @@ test('P4: empty Pull drains the existing current and light over .2 s without spa
   const particles=f.fx.stats.particles,sheets=f.fx.stats.sheets;
   f.state.fields.active=[];f.step(10);assert.equal(f.lights.size,1);
   assert.ok(f.fx.stats.sheets > sheets, 'the streams drain with the light');
+  const outer = f.fx.sheets.arrays[1][1];
   const start = [...f.lights.values()][0].intensity;
   for(let t=11;t<=16;t++)f.step(t);
   assert.ok([...f.lights.values()][0].intensity < start);
+  assert.ok(f.fx.sheets.arrays[1][1] < outer, 'last arc contracts toward the iris');
   for(let t=17;t<=23;t++)f.step(t);
   assert.equal(f.fx.stats.particles,particles);
   assert.equal(f.fx.wells.size,0);

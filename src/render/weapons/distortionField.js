@@ -66,7 +66,9 @@ const FRAGMENT_SHADER = /* glsl */`
       }
       // Signed half-float UV offsets are sampled by the existing post compositor. Expressing
       // the displacement in output pixels keeps a consistent bend across every render scale.
-      vec2 offset = dir * min(34.0, vShape.y) * profile * clamp(vStrength,0.0,1.0) / uResolution;
+      // Keep the lens from swallowing the folded lip at low world resolution.
+      float lensScale = vShape.x < 1.5 ? clamp(uResolution.y / 1080.0, 0.45, 1.0) : 1.0;
+      vec2 offset = dir * lensScale * min(34.0, vShape.y) * profile * clamp(vStrength,0.0,1.0) / uResolution;
       gl_FragColor = vec4(offset, 1.0, alpha);
       return;
     }

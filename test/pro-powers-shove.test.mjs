@@ -5,7 +5,7 @@ import { PowerFx } from '../src/render/vfx/kit/powerFx.js';
 import { SHOVE_LOOK, shoveFrontRadius } from '../src/render/vfx/kit/powerShove.js';
 import { DistortionField } from '../src/render/weapons/distortionField.js';
 import { applyPowerLight } from '../src/render/vfx/kit/powerVisualShared.js';
-import { FOUNDRY_FLOOR_TOP_Y } from '../src/data/foundryHall.js';
+import { SHEET_KIND } from '../src/render/vfx/kit/forceSheets.js';
 
 function fixture(count=1,foundry=true){
   const scene=new THREE.Scene(),lights=new Map(),distortion=new DistortionField();
@@ -59,16 +59,18 @@ test('P5: one warm lamp travels with the leading crest after its .12 s ignition'
   f.state.fields.active=[];f.step(23);assert.equal(f.lights.size,0);f.dispose();
 });
 
-test('P5: unrelated movement produces no contact and deck matter starts on the plating',()=>{
+test('P5: an empty cast over plating and unrelated movement shed no matter',()=>{
   const f=fixture(50),initial=f.fx.sparks.emitted;
   for(const body of f.bodies){body.vel.x=body.pos.x*2;body.vel.z=body.pos.z*2;}
   f.step(1);assert.equal(f.fx.sparks.emitted-initial,0);
-  const [A,V]=f.fx.sparks.attrs;
-  for(let i=0;i<64;i++){
-    assert.ok(A.getY(i)>=FOUNDRY_FLOOR_TOP_Y&&A.getY(i)<FOUNDRY_FLOOR_TOP_Y+1);
-    assert.ok(A.getX(i)*V.getX(i)+A.getZ(i)*V.getZ(i)>0,'outward deck velocity');
-    assert.ok(A.getW(i)>=0&&A.getW(i)<=.35,'dust birth follows the front');
-  }
+  assert.equal(initial,0,'no speculative deck births at deploy');
+  f.step(25);
+  assert.equal(f.fx.sparks.emitted,0);
+  assert.equal(f.fx.sheets.sustainedCursor,SHOVE_LOOK.frontPieces);
+  assert.equal(f.fx.sheets.arrays[3][3],SHEET_KIND.BOW_WALL);
+  assert.equal(f.fx.sheets.arrays[1][1],f.field.radius);
+  f.state.fields.active.length=0;f.step(26);
+  assert.equal(f.fx.sheets.sustainedCursor,0);
   assert.equal(f.fx.sparks.mesh.isInstancedMesh,undefined,'one instanced geometry pool, not a mesh per particle');
   assert.equal(f.fx.sparks.geometry.isInstancedBufferGeometry,true);
   assert.equal(f.fx.sparks.material.depthTest,true);
