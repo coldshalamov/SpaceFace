@@ -6,6 +6,7 @@ import { zonesForSector } from '../../data/sectorZones.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { trigger } from '../../data/encounters/8204-pro-salvage-outfits.js';
 import { SALVAGE_SITUATIONS } from './catalog.js';
+import { isSurvivalRunLive } from '../../combat/adventureAttackReaders.js';
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -17,7 +18,7 @@ export function salvageOutfitsDiscoveryId(state, zoneId) {
 export function discoverSalvageOutfits({ state, registry, helpers }) {
   const sectorId = state.world?.currentSectorId;
   if (state.mode !== 'flight' || state.ui?.docked || state.physicsVenue?.active
-    || state.run?.kind === 'survival' && state.run.phase !== 'inactive'
+    || isSurvivalRunLive(state.run)
     || !trigger.gates.sectorIds.includes(sectorId)) return { ok: false, reason: 'not_adventure' };
   const player = state.entities?.get(state.playerId);
   if (!player?.alive || !player.pos) return { ok: false, reason: 'no_pilot' };
