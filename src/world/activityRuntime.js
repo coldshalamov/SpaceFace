@@ -29,6 +29,7 @@ import {
   physicsReachWu,
   PIN_REASON,
 } from './activityClassification.js';
+import { occupantLifeOf } from '../core/entity.js';
 import { hasNearWorkSlot, shouldOwnerThink } from '../core/activityScheduler.js';
 import { isPlainBoundBullet } from '../core/projectileFlight.js';
 import { getSimStepProfiler, nowNs } from '../core/simStepProfiler.js';
@@ -392,8 +393,30 @@ function imminentCollisionFor(pass, entity, rpx, rpz, d2) {
   return t >= 0 && t <= COLLISION_LOOKAHEAD_S;
 }
 
-function makeStamp(classified, simTime) {
-  return {
+// Provenance mark for stamps this runtime established (non-enumerable, so
+// save serialization drops it): a marked stamp whose life no longer matches
+// the body is a genuine previous-life stamp and discards whole. An unmarked
+// stamp (restored from a save, or attached by a spawn/fixture path before
+// this runtime classified the body) is adopted into the body's current life
+// and carried, exactly as the pre-journal owner carried restored stamps —
+// respawn tokens never match saved stamp.life, so discarding those would
+// reset grace/wake state on every reload and move replays.
+const STAMP_OWNED = '_activityLifeOwned';
+
+function markStampOwned(stamp) {
+  if (stamp && typeof stamp === 'object' && stamp[STAMP_OWNED] !== true) {
+    try { Object.defineProperty(stamp, STAMP_OWNED, { value: true, enumerable: false, writable: true, configurable: true }); } catch { /* frozen stamp stays unowned */ }
+  }
+  return stamp;
+}
+
+function makeStamp(classified, simTime, life = null) {
+  return markStampOwned({
+    // The occupant life this stamp was established for. A stamp whose life
+    // no longer matches the body's current occupantGeneration is a previous
+    // life's stamp and must never carry grace, wake deadlines or catch-up
+    // time into its successor (see discardStaleActivityStamp).
+    life,
     simTier: classified.simTier,
     presentationTier: classified.presentationTier,
     nextEventAtT: classified.nextEventAtT != null ? classified.nextEventAtT : -1,
@@ -402,7 +425,7 @@ function makeStamp(classified, simTime) {
     lastExactT: simTime,
     lastObservedT: simTime,
     graceUntilT: -1,
-  };
+  });
 }
 
 function updateActivityPins(stable, pins) {
@@ -462,10 +485,49 @@ function attachStamp(entity, rec) {
   return rec;
 }
 
+/**
+ * Detach a previous life's stamp from a restamped body. Strict life equality
+ * (null matches only null, matching occupantLifeOf) for stamps this runtime
+ * established: discarded whole, so none of its fields carry into the new
+ * life — no demotion grace, no lastExactT for catchUpEntity, no wake
+ * deadline, no prior tier for classification hysteresis. Foreign/restored
+ * stamps (unmarked) adopt into the current life instead (see STAMP_OWNED).
+ * A fresh stamp is established by the next evaluation from that evaluation's
+ * own classified output and simTime only.
+ * Returns true when a stamp was discarded.
+ */
+function discardStaleActivityStamp(entity) {
+  if (!entity) return false;
+  const stamp = entity.activity;
+  if (!stamp || stamp.life === occupantLifeOf(entity)) return false;
+  if (stamp[STAMP_OWNED] !== true) {
+    // Foreign/restored stamp under a respawned token: adopt it into the
+    // current life (and own it from here) instead of discarding — the
+    // pre-journal owner carried restored stamps across reloads.
+    try { stamp.life = occupantLifeOf(entity); } catch { /* frozen stamp: classify discards by replacement */ }
+    markStampOwned(stamp);
+    return false;
+  }
+  try { delete entity.activity; } catch { /* non-configurable slot: overwrite below */ }
+  if (entity.activity) {
+    // Non-configurable fixture stamp: overwrite instead of detaching.
+    try { entity.activity = null; } catch { return true; }
+    if (entity.activity) return true;
+  }
+  return true;
+}
+
 function applyStamp(entity, classified, simTime, runtime, canWriteWorld) {
   let rec = entity.activity;
+  if (rec && rec.life !== occupantLifeOf(entity)) {
+    // Defense in depth: stampActivityBody discards before classifying, but a
+    // stale-life stamp reaching here must still establish a fresh one rather
+    // than carrying grace/lastExactT/wake state into the new life. Foreign
+    // stamps adopt instead (discard returns false) and are reused below.
+    if (discardStaleActivityStamp(entity)) rec = null;
+  }
   if (!rec) {
-    rec = makeStamp(classified, simTime);
+    rec = makeStamp(classified, simTime, occupantLifeOf(entity));
     attachStamp(entity, rec);
     // Fresh stamp — physics partition depends on tier/pin; fill cache for classify.
     refreshPhysicsPartition(entity);
@@ -496,6 +558,7 @@ function applyStamp(entity, classified, simTime, runtime, canWriteWorld) {
     rec.lastExactT = simTime;
     rec.graceUntilT = -1;
   }
+  rec.life = occupantLifeOf(entity);
   rec.simTier = tier;
   rec.presentationTier = classified.presentationTier;
   rec.pins = classified.pins;
@@ -679,6 +742,11 @@ function rebuildPinFacts(state, player, facts, simTime) {
   const index = state && state.entityIndex;
   const ships = index && Array.isArray(index.aiShips) ? index.aiShips : null;
   const scan = ships || (state && state.entityList) || [];
+  // Honest traversal accounting: the roster scans below are charged to the
+  // owner stats when a sink is set (owner passes and seed). The attachments
+  // walk above and the damage-trace walk in advanceDamagePins are not.
+  const visitStats = facts._ownerStats;
+  if (visitStats) visitStats.totalVisits = (visitStats.totalVisits | 0) + scan.length;
   for (let i = 0; i < scan.length; i++) {
     const e = scan[i];
     if (!e || e.alive === false) continue;
@@ -705,6 +773,7 @@ function rebuildPinFacts(state, player, facts, simTime) {
   const projectiles = index && Array.isArray(index.projectiles)
     ? index.projectiles
     : (state && state.entityList) || [];
+  if (visitStats) visitStats.totalVisits = (visitStats.totalVisits | 0) + projectiles.length;
   for (let i = 0; i < projectiles.length; i++) {
     const p = projectiles[i];
     if (!p || p.alive === false || p.type !== 'projectile') continue;
@@ -746,6 +815,7 @@ function rebuildPinFacts(state, player, facts, simTime) {
       threatScratch.push(target.id);
       gyreThreats.push(target.id);
     }
+    if (visitStats) visitStats.totalVisits = (visitStats.totalVisits | 0) + hulls.length;
   }
 
   advanceDamagePins(state, facts, playerId, simTime);
@@ -818,15 +888,44 @@ export function skipUnstampedRescan(membershipVersion, lastMembershipVersion) {
 // Wake an offscreen actor on the next pass, including an immediate physics handoff when requested.
 export function requestActivityReclassify(state, entity, options = null) {
   const runtime = state && RUNTIMES.get(state);
-  if (!runtime || !entity || entity.id == null) return;
-  runtime.requestedReclassifyIds.add(entity.id);
+  if (!runtime || !entity || entity.id == null) {
+    // Fail closed: a cause that cannot be keyed by body+id is uncovered, so the
+    // next pass runs full discovery instead of trusting the journal. Both
+    // cache-current predicates consult this flag, so a same-tick ensure can
+    // never return without discharging it.
+    if (runtime && !(state.entities && PRESENTATION_MIRRORS.has(state.entities))) {
+      (runtime.owner || (runtime.owner = newActivityOwner())).journalUncoveredPending = true;
+    } else if (runtime?.owner) runtime.owner.journalUncoveredPending = true;
+    return;
+  }
+  // Body-derived ID candidates forward only for the current occupant. A
+  // stale body (vacant id, or a successor now holds the id) must fail the
+  // drain's strict occupancy validation without leaving an independent ID
+  // candidate behind: the id sets resolve by id alone at the next pass and
+  // would resurrect the rejected id against the successor's record. The
+  // body+life journal below still queues for the sim owner, so the drain
+  // rejects the ownership mutation while touched-id resolution flags an
+  // unaccounted successor uncovered. Presentation mirrors keep their lean
+  // dirty-id path, and owners without an entity index cannot contradict
+  // occupancy, so both keep the unconditional insert.
+  const presentationMirror = !!(state.entities && PRESENTATION_MIRRORS.has(state.entities));
+  const indexed = !!(state.entities && typeof state.entities.get === 'function');
+  const currentOccupant = presentationMirror || !indexed || state.entities.get(entity.id) === entity;
+  if (currentOccupant) runtime.requestedReclassifyIds.add(entity.id);
+  // Journal the actual body+life beside the id sets so a same-tick refresh can
+  // tell a covered cause from an uncovered one (and retire a replaced life
+  // before admitting its successor). Presentation mirrors never journal: the
+  // lean pass keeps its own dirty-id path.
+  if (runtime.owner && !presentationMirror) {
+    journalOwnerLife(runtime.owner, entity, 'reclassify');
+  }
   // Same-life physical publication/withdrawal is an immediate authority boundary,
   // including loading and minimal owners without an entity index. The incremental
   // owner now discharges it by reclassifying (and re-partitioning) this one body at
   // the next ensure instead of forcing a whole-world pass; before the owner seeds,
   // the seed pass visits every body anyway. Ordinary owner wake requests keep their
   // existing next-classify cadence through requestedReclassifyIds above.
-  if (options?.physicsPublication === true) {
+  if (currentOccupant && options?.physicsPublication === true) {
     (runtime.forcePartitionIds || (runtime.forcePartitionIds = new Set())).add(entity.id);
     runtime._staticMembershipDirty = true;
   }
@@ -1201,11 +1300,15 @@ function prepareClassifyContext(runtime, player, simTime, origin, reach, facts) 
 function stampActivityBody(state, runtime, pass, ctx, entity, data, entityType, isCraft, ai, canWriteWorld) {
   const eid = entity.id;
   const simTime = pass.simTime;
+  // A restamped body's previous-life stamp must be gone BEFORE the classify
+  // context reads priorSimTier/graceUntilT from it: the new life classifies
+  // from its own facts alone and establishes a fresh stamp in applyStamp.
+  const discardedStaleStamp = discardStaleActivityStamp(entity);
   fillClassifyContext(runtime, pass, ctx, entity, data, entityType, isCraft, ai);
   const worldRec = pass.worldRec;
   const scheduledWakeDue = pass.scheduledWakeDue;
   let activityRecord = runtime.activityRecordsById.get(eid);
-  const firstActivityObservation = activityRecord?.entity !== entity;
+  const firstActivityObservation = discardedStaleStamp || activityRecord?.entity !== entity;
   if (firstActivityObservation) {
     activityRecord = { entity, pins: [], simTier: null, presentationTier: null,
       nextEventAtT: null, pinnedExact: null, changedAt: -1, wokeAt: -1, transitionedAt: -1,
@@ -1320,6 +1423,17 @@ for (let i = 0; i < visit.length; i++) {
   currentEntityIds?.add(eid);
   const stamp = stampActivityBody(state, runtime, pass, ctx, entity, data, entityType, isCraft, ai, canWriteWorld);
   const scheduledWakeDue = pass.scheduledWakeDue;
+  if (owner && isPlainBoundBullet(entity)) {
+    // Seed exclusivity: a plain bound bullet never takes an ordinary record,
+    // tier bucket or physics lane at seed. It is stamped above (readers of
+    // entity.activity keep working) and owned solely by the shotOnly lane;
+    // its seed activity record/reasons are dropped exactly as the former
+    // post-seed cleanup dropped them.
+    owner.shotOnly.add(entity);
+    runtime.activityRecordsById.delete(eid);
+    runtime.reasonsById.delete(eid);
+    continue;
+  }
   countTier(counts, stamp.simTier);
   countPresentation(counts, stamp.presentationTier);
   pushActivityIds(runtime, entity, stamp);
@@ -1427,10 +1541,21 @@ function newActivityOwner() {
     listRef: null,
     records: new Map(),
     owners: new Map(),
-    pending: new Set(),
-    pendingRetire: new Set(),
+    // Ordered producer journal: every membership/life cause keyed by the actual
+    // body reference plus its occupant life, drained in append order at the next
+    // owner pass. Pin facts are not journaled here — rebuildPinFacts diffs them
+    // centrally into the pass-local journal instead (no parallel pin journal).
+    journal: [],
+    // Set when a producer cause could not be keyed by body+id at append time
+    // (see journalOwnerLife): the next drain treats the tick as uncovered.
+    journalUncoveredPending: false,
+    // Monotonic admission stamp retained for diagnostics; walk and
+    // candidate order follow the record map (seeded in tier+id order), never
+    // this seq, so evaluation order matches the pre-journal owner exactly.
+    nextSeq: 0,
     // Plain bound bullets the owner never records: the store lane owns their
     // flight, so classifying them would only re-evaluate every moving row.
+    // Single ownership path: a body is in records XOR shotOnly, never both.
     shotOnly: new Set(),
     factBits: new Map(),
     prevFactBits: new Map(),
@@ -1444,7 +1569,28 @@ function newActivityOwner() {
     sourceEpoch: null,
     lastListLength: -1,
     lastTick: -1,
-    stats: { evaluated: 0, settled: 0, spawns: 0, despawns: 0 },
+    // Counter semantics (honest scope): evaluated = full classifications in the
+    // incremental sweep; recordVisits = records examined by that sweep (full
+    // walk roster-wide, clean journal passes candidate-only — seed not counted,
+    // classifyVisits owns seed); totalVisits = traversal charged at the
+    // measured sites only: pin-fact roster scans in rebuildPinFacts (aiShips/
+    // entityList, projectiles, Gyre hulls), fact-set collection
+    // (collectLeanFactBits) and fact-map comparison (markChangedFacts) in owner
+    // passes and seed, removeActive indexOf searches (charged at full list
+    // length), the shotOnly sweep, the occupancy pre-retire (snapshot
+    // materialization + follow loop = 2x records), the producer settled-bit
+    // examination, the discovery candidate scan, lane compaction, plus every
+    // sweep visit recordVisits counts. A clean journal pass can therefore show
+    // small recordVisits while totalVisits includes its roster pin scan.
+    // Explicitly NOT measured here: tier-list insert/remove binary search and
+    // splice shifts, candidate and seed sorts, the seed classifyWorld roster
+    // walk (classifyVisits owns it), rebuildPinFacts' attachments walk and
+    // damage-trace walk, setMatchesList/syncPinSet comparisons, and the
+    // presentation/lean lanes. journalEntries = appended producer entries
+    // after consecutive-duplicate collapse; fullReconciles = passes whose
+    // discovery ran because a journal cause was uncovered, occupancy/roster
+    // accounting mismatched, or a live shotOnly eviction needed rediscovery.
+    stats: { evaluated: 0, settled: 0, spawns: 0, despawns: 0, journalEntries: 0, fullReconciles: 0, recordVisits: 0, totalVisits: 0 },
   };
 }
 
@@ -1540,7 +1686,8 @@ function ownerLaneAdd(runtime, entity, partition) {
   }
 }
 
-function compactPendingLane(list, pending) {
+function compactPendingLane(list, pending, stats) {
+  if (stats) stats.totalVisits = (stats.totalVisits | 0) + list.length;
   let write = 0;
   for (let read = 0; read < list.length; read++) {
     const entity = list[read];
@@ -1557,19 +1704,20 @@ function compactPendingLane(list, pending) {
 
 /** Apply every removal requested during this pass, in one order-preserving sweep per lane. */
 function flushPendingLaneRemovals(runtime) {
+  const stats = runtime.owner?.stats;
   const dynamicPending = runtime._pendingDynamicRemovals;
   if (dynamicPending?.size) {
     // Compaction consumes its count map, so snapshot the mirror's counts first.
     const dynamicMirrorPending = new Map(dynamicPending);
-    compactPendingLane(runtime.physicsDynamics, dynamicPending);
-    compactPendingLane(runtime._dynamicEntities, dynamicMirrorPending);
+    compactPendingLane(runtime.physicsDynamics, dynamicPending, stats);
+    compactPendingLane(runtime._dynamicEntities, dynamicMirrorPending, stats);
     dynamicPending.clear();
   }
   const staticPending = runtime._pendingStaticRemovals;
   if (staticPending?.size) {
     const staticMirrorPending = new Map(staticPending);
-    compactPendingLane(runtime.physicsStatics, staticPending);
-    compactPendingLane(runtime._staticEntities, staticMirrorPending);
+    compactPendingLane(runtime.physicsStatics, staticPending, stats);
+    compactPendingLane(runtime._staticEntities, staticMirrorPending, stats);
     staticPending.clear();
   }
 }
@@ -1614,14 +1762,17 @@ function ownerPublish(runtime, rec, entity, stamp, partition) {
 }
 
 /** Forget a record: bucket out, maps out, and (unless the id already has a new occupant) its prune-sweep entries. */
-function removeActive(list, entity) {
+function removeActive(list, entity, stats) {
+  // indexOf scans until found (roster-sized worst case): charge the full list
+  // length so mass retirement cannot hide this search from totalVisits.
+  if (stats) stats.totalVisits = (stats.totalVisits | 0) + list.length;
   const index = list.indexOf(entity);
   if (index >= 0) list.splice(index, 1);
 }
 
 function ownerRetire(runtime, owner, rec, idReused) {
-  if (rec._aiTick === owner.lastTick) removeActive(runtime.activeAiEntities, rec.entity);
-  if (rec._trafficTick === owner.lastTick) removeActive(runtime.activeTrafficEntities, rec.entity);
+  if (rec._aiTick === owner.lastTick) removeActive(runtime.activeAiEntities, rec.entity, owner.stats);
+  if (rec._trafficTick === owner.lastTick) removeActive(runtime.activeTrafficEntities, rec.entity, owner.stats);
   const occupant = owner.owners.get(rec.id);
   const reused = idReused === true || (occupant !== undefined && occupant !== rec);
   ownerUnpublish(runtime, rec);
@@ -1636,11 +1787,30 @@ function ownerRetire(runtime, owner, rec, idReused) {
 
 function ownerEnsureRec(runtime, owner, entity) {
   let rec = owner.records.get(entity);
-  if (rec) return rec;
+  if (rec) {
+    // Validate the admitted life against the body's CURRENT generation:
+    // strict equality, so a null (genuinely tokenless) life matches only a
+    // null life — never a tokenized one, and vice versa. A restamped body
+    // (same object, new occupant life) replaces its stale record instead of
+    // inheriting the previous life's classification.
+    if (rec.life === occupantLifeOf(entity) && rec.id === entity.id) {
+      owner.shotOnly.delete(entity); // becoming/staying ordinary: XOR ownership
+      return rec;
+    }
+    ownerRetire(runtime, owner, rec, rec.id !== entity.id);
+    rec = null;
+  }
   const prior = owner.owners.get(entity.id);
   if (prior && prior.entity !== entity) ownerRetire(runtime, owner, prior, true);
+  // A newly admitted record establishes the body's activity state fresh: a
+  // previous life's stamp (grace, lastExactT, wake deadline, prior tier) is
+  // discarded here and in stampActivityBody, never carried across lives. The
+  // only carry-forward is row-justified: none — every stamp field derives
+  // from the new life's first evaluation.
+  discardStaleActivityStamp(entity);
+  owner.shotOnly.delete(entity);
   rec = {
-    entity, id: entity.id, type: entity.type, stamp: null, data: entity.data || null,
+    entity, id: entity.id, life: occupantLifeOf(entity), seq: owner.nextSeq++, type: entity.type, stamp: null, data: entity.data || null,
     bodyRef: entity.physicsBody, published: false, simTier: null, presentationTier: null,
     partition: 0, s3Mobile: false, settled: false, bands: 0, t: 0,
     untilT: Infinity, wakeAtT: Infinity, visual: 0, radius: 0, localBits: 0,
@@ -1750,6 +1920,11 @@ function ownerRecDirty(runtime, pass, rec, entity, simTime, checkShared) {
   const recId = data.worldRecordId;
   const worldWake = recId && pass.recordBag ? pass.recordBag[recId]?.nextEventAtT : null;
   if (dueAt(worldWake, simTime) != null) return true;
+  // Local pin bits (escort/follow, tether, mission, itinerary, combat flags)
+  // are not in the centrally diffed fact maps. A settled record whose bits
+  // moved is dirty even when the shared retained-stamp recheck is gated off,
+  // so a same-tick pin acquisition cannot hide behind unchanged pass inputs.
+  if (rec.settled && bodyLocalBits(entity, data, runtime, ai, pass.currentSectorId) !== rec.localBits) return true;
   if (!checkShared) return false;
   if (entity.physicsBody !== rec.bodyRef) return true;
   return settleSharedInvalidated(runtime, pass, rec, entity, simTime, ai, data, recId ? worldWake : recId);
@@ -1807,13 +1982,13 @@ function ownerSyncActive(state, runtime, rec, entity, scheduledWakeDue, tick) {
   if (ai && wake) {
     if (rec._aiTick !== tick) { runtime.activeAiEntities.push(entity); rec._aiTick = tick; }
   } else if (rec._aiTick === tick) {
-    removeActive(runtime.activeAiEntities, entity);
+    removeActive(runtime.activeAiEntities, entity, runtime.owner?.stats);
     rec._aiTick = -1;
   }
   if (data.trafficRole && wake) {
     if (rec._trafficTick !== tick) { runtime.activeTrafficEntities.push(entity); rec._trafficTick = tick; }
   } else if (rec._trafficTick === tick) {
-    removeActive(runtime.activeTrafficEntities, entity);
+    removeActive(runtime.activeTrafficEntities, entity, runtime.owner?.stats);
     rec._trafficTick = -1;
   }
 }
@@ -1837,6 +2012,7 @@ function ownerEvaluate(state, runtime, owner, pass, ctx, rec, entity, canWriteWo
   rec.forcePartition = false;
   ownerPublish(runtime, rec, entity, stamp, partition);
   rec.stamp = stamp;
+  rec.life = occupantLifeOf(entity);
   rec.type = entityType;
   rec.data = entity.data || null;
   rec.bodyRef = entity.physicsBody;
@@ -1852,6 +2028,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
     : null;
   const origin = player && player.pos ? player.pos : { x: 0, z: 0 };
   const simTime = Number.isFinite(state.simTime) ? state.simTime : tick / 60;
+  runtime.pinFacts._ownerStats = owner.stats;
   const inputs = readClassifyInputs(state, runtime, player, simTime);
   const collisionIds = authoritativeCollisionIds(state);
   const pass = fillClassifyPass(state, runtime, player, origin, simTime, inputs, collisionIds);
@@ -1880,10 +2057,10 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   swap = owner.prevFactUntilPlayer;
   owner.prevFactUntilPlayer = owner.factUntilPlayer;
   owner.factUntilPlayer = swap;
-  collectLeanFactBits(runtime, inputs.facts, pass.playerId, owner.factBits, owner.factUntilBy, owner.factUntilPlayer);
-  markChangedFacts(journalSink, owner.factBits, owner.prevFactBits);
-  markChangedFacts(journalSink, owner.factUntilBy, owner.prevFactUntilBy);
-  markChangedFacts(journalSink, owner.factUntilPlayer, owner.prevFactUntilPlayer);
+  collectLeanFactBits(runtime, inputs.facts, pass.playerId, owner.factBits, owner.factUntilBy, owner.factUntilPlayer, owner.stats);
+  markChangedFacts(journalSink, owner.factBits, owner.prevFactBits, owner.stats);
+  markChangedFacts(journalSink, owner.factUntilBy, owner.prevFactUntilBy, owner.stats);
+  markChangedFacts(journalSink, owner.factUntilPlayer, owner.prevFactUntilPlayer, owner.stats);
   if (collisionIds) {
     const curCollision = owner.collisionNext;
     curCollision.clear();
@@ -1903,8 +2080,16 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
 
   const forcePartIds = owner.forceParts;
   forcePartIds.clear();
+  // ID-only candidates must not resurrect an id the drain rejects: a vacant
+  // id can only candidate the absent record for sweep retirement, bypassing
+  // the journal's body+life validation. Departed records retire through
+  // their death/retire entries (or the boundary sweep); reclassify and
+  // forced-partition candidates re-evaluate a live occupant. Owners
+  // without an entity index cannot contradict occupancy and keep every id.
+  const idHasOccupant = (id) => !(state.entities && typeof state.entities.get === 'function')
+    || state.entities.get(id) != null;
   if (runtime.forcePartitionIds?.size) {
-    for (const id of runtime.forcePartitionIds) forcePartIds.add(id);
+    for (const id of runtime.forcePartitionIds) if (idHasOccupant(id)) forcePartIds.add(id);
     runtime.forcePartitionIds.clear();
   }
   if (runtime.requestedReclassifyIds.size) {
@@ -1912,7 +2097,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
     requestedPass.clear();
     for (const id of runtime.requestedReclassifyIds) {
       requestedPass.add(id);
-      journalAdd(id);
+      if (idHasOccupant(id)) journalAdd(id);
     }
     runtime.requestedReclassifyIds.clear();
   }
@@ -1920,24 +2105,99 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
     for (const entity of runtime.physicsInterestWithdrawals) if (entity) journalAdd(entity.id);
   }
 
-  // Retire queue first: a corpse spawned and removed inside one tick never gets a record.
-  for (const entity of owner.pendingRetire) {
-    const rec = owner.records.get(entity);
-    if (rec) ownerRetire(runtime, owner, rec, false);
-    if (entity && entity.id != null) journal.delete(entity.id);
-  }
-  owner.pendingRetire.clear();
-
-  // Spawn / type-change queue: create records now so the sweep below evaluates and
-  // publishes them (AI, traffic, wake and physics lanes included) on this same tick.
+  // Ordered producer journal, drained in append order. Death/retire entries retire
+  // the matching life's record before any later entry for the same id is admitted,
+  // so a same-ID replacement never inherits the previous life's buckets. Entries
+  // whose life no longer matches the record are stale (already replaced) and drop.
+  // An entry that cannot be placed — no body, or its body is no longer the occupant
+  // and nothing explains the current occupant — marks the tick uncovered and the
+  // discovery below runs the full reconciliation instead of trusting the journal.
   const entities = typeof state.entities?.get === 'function' ? state.entities : null;
-  for (const entity of owner.pending) {
-    if (!entity || entity.alive === false || entity.id == null) continue;
-    if (entities && entities.get(entity.id) !== entity) continue;
-    ownerEnsureRec(runtime, owner, entity);
-    journalAdd(entity.id);
+  let journalUncovered = owner.journalUncoveredPending === true;
+  owner.journalUncoveredPending = false;
+  const pendingJournal = owner.journal;
+  owner.journal = [];
+  // Every id any entry touched. After the drain, each touched id's CURRENT
+  // occupant must be accounted for (valid record under its current life, or
+  // the shotOnly lane); otherwise the tick is uncovered and discovery below
+  // runs the full candidate list. Resolving after the drain — not per exit —
+  // covers retirement and stale-life exits too, while a later entry that
+  // explains the occupant (the normal death-then-spawn order) still counts.
+  const touchedIds = new Set();
+  for (const entry of pendingJournal) {
+    const { body, id, life, cause } = entry;
+    if (!body || id == null) { journalUncovered = true; continue; }
+    touchedIds.add(id);
+    if (body.id != null && body.id !== id) touchedIds.add(body.id);
+    const byId = owner.owners.get(id);
+    let rec = owner.records.get(body) || (byId && byId.entity === body ? byId : null);
+    const occupant = entities ? entities.get(id) : body;
+    // Current-life validation (strict: null life equals only null life). A
+    // queued cause names the life at append time; the admitted record and the
+    // body itself are revalidated against the body's current generation, so
+    // a restamped body is never retired/admitted under its previous life.
+    const currentLife = occupantLifeOf(body);
+    const namesCurrentLife = life === currentLife;
+    if (cause === 'death' || cause === 'retire') {
+      if (rec && namesCurrentLife && rec.life === currentLife) {
+        if (body.alive !== false && occupant === body) {
+          journalAdd(id); // revived (or never died) same life before this pass: re-evaluate, do not retire
+        } else {
+          ownerRetire(runtime, owner, rec, occupant !== undefined && occupant !== body);
+          rec = null;
+        }
+      } else if (rec && rec.life !== currentLife) {
+        // Stale admitted record for a restamped body: replace it now. The
+        // queued cause names a previous life and must not retire the current
+        // one; the current life re-admits below when it is the live occupant.
+        ownerRetire(runtime, owner, rec, occupant !== undefined && occupant !== body);
+        rec = null;
+        if (occupant === body && body.alive !== false) {
+          if (isPlainBoundBullet(body)) owner.shotOnly.add(body);
+          else { rec = ownerEnsureRec(runtime, owner, body); journalAdd(id); }
+        }
+      }
+      continue;
+    }
+    // spawn | type | reclassify. Plain bound bullets take the single shotOnly
+    // ownership path: never a record, and any stray record for the body (or
+    // for a previous life under this id) retires first — but ONLY after the
+    // entry is validated against the body's current life and occupancy. A
+    // stale bullet note (queued under a previous life, or for a body another
+    // occupant has since replaced) must never retire the successor's record,
+    // including a different occupant's byId record; the touched-id resolution
+    // below decides coverage for the current occupant instead.
+    if (isPlainBoundBullet(body)) {
+      // Strict current occupancy before ANY bullet ownership mutation: a
+      // vacant id (occupant undefined) or a successor occupant gives this
+      // note no authority to retire rec/byId or take shotOnly ownership.
+      if (body.id !== id || occupant !== body) continue;
+      if (!namesCurrentLife) continue;
+      if (rec) ownerRetire(runtime, owner, rec, false);
+      if (byId && byId.entity !== body) { ownerRetire(runtime, owner, byId, true); journalAdd(id); }
+      if (body.alive !== false) owner.shotOnly.add(body);
+      continue;
+    }
+    if (body.alive === false) {
+      if (rec && namesCurrentLife && rec.life === currentLife) {
+        ownerRetire(runtime, owner, rec, occupant !== undefined && occupant !== body);
+      }
+      continue;
+    }
+    if (body.id !== id || occupant !== body) continue; // strict current occupancy (vacant id included): no byId retirement or admission without it; touched resolution below decides coverage
+    if (!namesCurrentLife) continue; // queued under a previous life of this body; touched resolution flags the current life uncovered
+    if (byId && byId.entity !== body) ownerRetire(runtime, owner, byId, true);
+    ownerEnsureRec(runtime, owner, body); // replaces a stale-life record itself
+    journalAdd(id);
   }
-  owner.pending.clear();
+  for (const id of touchedIds) {
+    const occ = entities ? entities.get(id) : null;
+    if (!occ || occ.alive === false) continue; // vacant, or a corpse whose retirement is the accounting
+    const occRec = owner.records.get(occ);
+    if (occRec && occRec.id === id && occRec.life === occupantLifeOf(occ)) continue;
+    if (isPlainBoundBullet(occ) && owner.shotOnly.has(occ)) continue;
+    journalUncovered = true;
+  }
 
   // Core sends every admission and retirement above. Its regular list operations preserve
   // laneEpoch, while repairing the index after a foreign write changes it. A rebuilt
@@ -1945,27 +2205,88 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   const membershipNow = entityIndexVersion(state);
   const membershipChanged = membershipNow !== owner.lastMembership || list.length !== owner.lastListLength;
   const index = state.entityIndex;
+  let shotEvictedLiveOccupant = false;
   if (owner.shotOnly.size) {
+    owner.stats.totalVisits = (owner.stats.totalVisits | 0) + owner.shotOnly.size;
     for (const shot of owner.shotOnly) {
-      if (!shot || shot.alive === false || !entities || entities.get(shot.id) !== shot) owner.shotOnly.delete(shot);
+      // Eligibility is rechecked every pass: a shotOnly body that is dead, no
+      // longer the occupant, or no longer a plain bound bullet leaves the
+      // lane here. A live current occupant that stopped being a plain bound
+      // bullet needs an ordinary record THIS pass, so its eviction forces
+      // discovery below (shotEvictedLiveOccupant) instead of stranding it
+      // recordless until a boundary; dead/replaced evictions carry no such
+      // need — their journal/occupancy accounting owns them.
+      if (!shot || shot.alive === false || !entities || entities.get(shot.id) !== shot
+        || !isPlainBoundBullet(shot)) {
+        if (shot && shot.alive !== false && entities && entities.get(shot.id) === shot
+          && !isPlainBoundBullet(shot)) shotEvictedLiveOccupant = true;
+        owner.shotOnly.delete(shot);
+      }
+    }
+  }
+  // Occupancy pre-retire (boundary, membership change, or uncovered passes —
+  // the passes that already walk or discover roster-wide, never clean
+  // candidate-only passes): an equal-size foreign replacement balances
+  // records+shotOnly against the roster, so roster accounting alone would
+  // defer its discovery by a full boundary while the sweep retires the old
+  // record. Retire records whose entity is no longer the occupant NOW, in
+  // this same pass, so the accounting below sees the gap and discovery
+  // accounts the current occupant in this pass — never another boundary.
+  let occupancyMismatch = false;
+  if (entities && (boundary || membershipChanged || journalUncovered)) {
+    // Charged honestly at 2x: materializing [...records.values()] traverses
+    // the map once and the follow loop traverses the snapshot again.
+    owner.stats.totalVisits = (owner.stats.totalVisits | 0) + owner.records.size * 2;
+    for (const rec of [...owner.records.values()]) {
+      if (owner.records.get(rec.entity) !== rec) continue;
+      if (entities.get(rec.id) !== rec.entity) {
+        ownerRetire(runtime, owner, rec, entities.get(rec.id) !== undefined);
+        occupancyMismatch = true;
+      }
     }
   }
   const covered = membershipChanged && canWriteWorld && owner.records.size + owner.shotOnly.size === list.length
     && index && index === owner.sourceIndex && index.laneEpoch === owner.sourceEpoch
     && entityIndexFresh(state);
-  if ((membershipChanged && !covered) || (boundary && membershipNow == null)) {
-    const candidates = membershipNow !== owner.lastMembership
+  // Boundary roster accounting: a foreign replacement/removal that moved no
+  // version and journaled nothing breaks records+shotOnly == roster in this
+  // pass (the occupancy pre-retire above already dropped stale records), so
+  // discovery runs this pass and accounts the current occupant.
+  const rosterMismatch = owner.records.size + owner.shotOnly.size !== list.length;
+  const forceDiscovery = journalUncovered || occupancyMismatch || shotEvictedLiveOccupant || (boundary && rosterMismatch);
+  if ((membershipChanged && !covered) || forceDiscovery || (boundary && membershipNow == null)) {
+    if (forceDiscovery) owner.stats.fullReconciles++;
+    // A bolt-only classifiable version never proves the tick is covered when the
+    // producer journal could not place every cause: only the journal's own
+    // accounting (or a clean classifiable match with no uncovered entry) may
+    // narrow discovery to the projectiles lane.
+    const candidates = !forceDiscovery && membershipNow !== owner.lastMembership
       && skipUnstampedRescan(entityIndexClassifiableVersion(state), runtime.classifiedClassifiableMembership)
       ? changedProjectiles(state, list) : list;
+    owner.stats.totalVisits = (owner.stats.totalVisits | 0) + candidates.length;
     const profile = unstampedScanProfile;
     const start = profile ? nowNs() : 0;
     const before = journal.size;
     for (let i = 0; i < candidates.length; i++) {
       const entity = candidates[i];
       if (!entity || entity.alive === false || entity.id == null) continue;
-      if (owner.records.has(entity)) continue;
-      if (isPlainBoundBullet(entity)) { owner.shotOnly.add(entity); continue; }
       if (entities && entities.get(entity.id) !== entity) continue;
+      // Single ownership path: plain bound bullets never take a record, and
+      // a stray record for one retires instead of coexisting with shotOnly.
+      if (isPlainBoundBullet(entity)) {
+        const stray = owner.records.get(entity);
+        if (stray) ownerRetire(runtime, owner, stray, false);
+        owner.shotOnly.add(entity);
+        continue;
+      }
+      const existing = owner.records.get(entity);
+      if (existing) {
+        if (existing.life === occupantLifeOf(entity) && existing.id === entity.id) {
+          owner.shotOnly.delete(entity); // ordinary record owns the body (XOR)
+          continue;
+        }
+        ownerRetire(runtime, owner, existing, false); // stale-life record: replaced by the ensure below
+      }
       ownerEnsureRec(runtime, owner, entity);
       journalAdd(entity.id);
     }
@@ -1981,18 +2302,53 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   owner.sourceEpoch = index?.laneEpoch;
   owner.lastListLength = list.length;
 
-  // Liveness + settle sweep over the published records (the active lists' union).
-  for (const rec of owner.records.values()) {
+  // Liveness + settle sweep. Boundary and non-clean passes walk every record
+  // (due clocks, local pin bits and retained stamps are re-read roster-wide).
+  // A clean journal-driven same-tick pass — no tick boundary, unchanged pass
+  // inputs, journal fully placed — visits only its candidates (pass journal
+  // ∪ forced partitions, in record-map order, plus every record the
+  // producer examination below finds HEAD-dirty). The examination candidates
+  // exactly the records the former full walk would have evaluated on this
+  // pass (due clocks and moved local bits), so deferral changes no outcome;
+  // anything else lands at the next boundary, as the former shared-check
+  // gate already deferred it within a tick. recordVisits counts every
+  // record either sweep path examines.
+  const producerPass = pendingJournal.length > 0;
+  const sharedCheck = boundary || inputs.changed || journalUncovered;
+  const visitRecord = (rec, evaluateReplacement) => {
     const entity = rec.entity;
     if (!entity || entity.alive === false || entity.id !== rec.id
       || (entities && entities.get(rec.id) !== entity)) {
       ownerRetire(runtime, owner, rec, false);
-      continue;
+      return;
+    }
+    if (rec.life !== occupantLifeOf(entity)) {
+      // Restamped body: replace the stale admitted record with the current
+      // life instead of evaluating (or retaining) the previous life's stamp.
+      ownerRetire(runtime, owner, rec, false);
+      if (isPlainBoundBullet(entity)) { owner.shotOnly.add(entity); return; }
+      const fresh = ownerEnsureRec(runtime, owner, entity);
+      journalAdd(entity.id);
+      if (evaluateReplacement) {
+        const scheduledWakeDue = ownerEvaluate(state, runtime, owner, pass, ctx, fresh, entity, canWriteWorld);
+        ownerSyncActive(state, runtime, fresh, entity, scheduledWakeDue, tick);
+      }
+      return; // walk mode: the appended record is reached later in this iteration
+    }
+    if (isPlainBoundBullet(entity)) {
+      // Same-life ordinary-to-bound transition (the body was bound after
+      // admission, with no life change): the shotOnly lane owns plain
+      // bullets exclusively — seed, discovery and the journal drain all
+      // retire the ordinary record when taking shotOnly — so retire this
+      // record instead of evaluating/publishing it alongside shotOnly.
+      ownerRetire(runtime, owner, rec, false);
+      owner.shotOnly.add(entity);
+      return;
     }
     const force = (forcePartIds.size > 0 && forcePartIds.has(rec.id))
       || (!boundary && rec.bodyRef !== entity.physicsBody);
     const dirty = force || journal.has(rec.id)
-      || ownerRecDirty(runtime, pass, rec, entity, simTime, boundary || inputs.changed);
+      || ownerRecDirty(runtime, pass, rec, entity, simTime, evaluateReplacement ? true : sharedCheck);
     if (dirty) {
       if (force) rec.forcePartition = true;
       const scheduledWakeDue = ownerEvaluate(state, runtime, owner, pass, ctx, rec, entity, canWriteWorld);
@@ -2013,6 +2369,49 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
         ownerSyncActive(state, runtime, rec, entity, false, tick);
       }
     }
+  };
+  const cleanJournalPass = !boundary && !inputs.changed && !journalUncovered && producerPass;
+  if (cleanJournalPass) {
+    // Producer examination that keeps deferral outcome-identical to the
+    // former full walk: on a clean pass the pre-journal sweep still examined
+    // every record and evaluated the HEAD-dirty subset (due clocks on any
+    // record, moved local bits on settled records — ownerRecDirty with the
+    // shared recheck gated off is exactly that predicate). Candidate every
+    // such record here, so a due wake or an unjournaled local pin write
+    // (e.g. an AI escort/follow assignment with no journal entry and no
+    // central fact diff) lands this tick exactly as the full walk landed it.
+    // Charged honestly to totalVisits; the sweep below still visits only
+    // candidates (recordVisits).
+    owner.stats.totalVisits = (owner.stats.totalVisits | 0) + owner.records.size;
+    for (const rec of owner.records.values()) {
+      const entity = rec.entity;
+      if (!entity || entity.alive === false || entity.id !== rec.id) continue;
+      if (entities && entities.get(rec.id) !== entity) continue;
+      if (ownerRecDirty(runtime, pass, rec, entity, simTime, false)) journalAdd(rec.id);
+    }
+  }
+  if (cleanJournalPass) {
+    const candidateIds = new Set(journal.keys());
+    for (const id of forcePartIds) candidateIds.add(id);
+    // Candidates visit in record-map order — the same relative order the
+    // full walk (and the pre-journal owner) evaluates them in. Sorting by
+    // admission seq would reorder evaluations and move replays.
+    const candidates = [];
+    for (const rec of owner.records.values()) {
+      if (candidateIds.has(rec.id) && owner.owners.get(rec.id) === rec) candidates.push(rec);
+    }
+    for (const rec of candidates) {
+      if (owner.owners.get(rec.id) !== rec) continue;
+      owner.stats.recordVisits++;
+      owner.stats.totalVisits = (owner.stats.totalVisits | 0) + 1;
+      visitRecord(rec, true);
+    }
+  } else {
+    for (const rec of owner.records.values()) {
+      owner.stats.recordVisits++;
+      owner.stats.totalVisits = (owner.stats.totalVisits | 0) + 1;
+      visitRecord(rec, false);
+    }
   }
 
   // Every lane removal requested during this sweep lands now, before any post-pass reader
@@ -2024,12 +2423,17 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   runtime.classifyMode = 'incremental';
 }
 
-// Seed records in scene order. Preserve tier and id order for subsequent decisions.
+// Seed records in publication (tier, then ascending id) order, exactly as
+// the pre-journal owner built them: the sweep walks the record map, so its
+// order decides active-list append order and downstream system iteration
+// order. Replays are order-sensitive, so seeding must not reorder it.
 function seedActivityOwner(state, runtime, owner) {
   owner.records.clear();
   owner.owners.clear();
-  owner.pending.clear();
-  owner.pendingRetire.clear();
+  owner.shotOnly.clear();
+  owner.journal = [];
+  owner.journalUncoveredPending = false;
+  runtime.pinFacts._ownerStats = owner.stats;
   owner.seeded = true;
   owner.sectorId = state.world ? state.world.currentSectorId : undefined;
   owner.listRef = state.entityList || null;
@@ -2039,24 +2443,34 @@ function seedActivityOwner(state, runtime, owner) {
   owner.lastListLength = (state.entityList || []).length;
   owner.lastTick = state.tick | 0;
   classifyWorld(state, runtime, owner);
-  owner.records.clear();
+  // Tier lists keep ascending-id publication order; the record map is rebuilt
+  // in that same tier+id order (the pre-journal owner's seed order) from
+  // snapshots, never by walking a tier list that unpublishing splices (the
+  // former in-place walk splice-skipped the hull after a bullet).
   for (const ids of [runtime.exactIds, runtime.nearIds, runtime.abstractIds, runtime.dormantIds]) {
     ids.sort((a, b) => a - b);
-    for (const id of ids) {
+  }
+  owner.records.clear();
+  for (const ids of [runtime.exactIds, runtime.nearIds, runtime.abstractIds, runtime.dormantIds]) {
+    for (const id of [...ids]) {
       const rec = owner.owners.get(id);
       if (!rec) continue;
       if (isPlainBoundBullet(rec.entity)) {
+        // Defensive: classifyWorld no longer admits plain bullets as records,
+        // but any stray bullet record is unpublished from a snapshot and
+        // explicitly established on the shotOnly lane.
         ownerUnpublish(runtime, rec);
-        owner.owners.delete(id);
-        runtime.activityRecordsById.delete(id);
-        runtime.reasonsById.delete(id);
+        owner.owners.delete(rec.id);
+        runtime.activityRecordsById.delete(rec.id);
+        runtime.reasonsById.delete(rec.id);
+        owner.shotOnly.add(rec.entity);
         continue;
       }
       owner.records.set(rec.entity, rec);
     }
   }
   const pass = runtime._classifyPass;
-  collectLeanFactBits(runtime, pass.facts, pass.playerId, owner.factBits, owner.factUntilBy, owner.factUntilPlayer);
+  collectLeanFactBits(runtime, pass.facts, pass.playerId, owner.factBits, owner.factUntilBy, owner.factUntilPlayer, owner.stats);
   owner.collisionPrev = new Set();
 }
 
@@ -2069,45 +2483,117 @@ function activityOwnerForEvent(state) {
 }
 
 /**
- * Spawn feed (core spawnEntity / staged-spawn commit): queue only. The next classified
- * ensure evaluates the body and publishes its bucket, owner views and physics lane, so a
- * mid-tick spawn is live for the rest of its tick without any frame version advancing here.
+ * Append one ordered journal entry keyed by the actual body plus its occupant
+ * life. Consecutive duplicates (same body, life and cause) collapse so a
+ * producer that re-asks on every refresh cannot grow the journal unboundedly;
+ * distinct causes for one body keep their order.
+ */
+function journalOwnerLife(owner, entity, cause) {
+  if (!owner) return false;
+  if (!entity || entity.id == null) {
+    // Unplaceable cause: fail closed. The next drain sees the pending flag
+    // and runs full discovery instead of silently dropping the invalidation.
+    owner.journalUncoveredPending = true;
+    return false;
+  }
+  const life = occupantLifeOf(entity);
+  const journal = owner.journal || (owner.journal = []);
+  const last = journal[journal.length - 1];
+  if (last && last.body === entity && last.life === life && last.cause === cause) return true;
+  journal.push({ body: entity, id: entity.id, life, cause });
+  owner.stats.journalEntries = (owner.stats.journalEntries | 0) + 1;
+  return true;
+}
+
+/**
+ * Spawn feed (core spawnEntity / staged-spawn commit, combat revive): journal
+ * only. The next classified ensure evaluates the body and publishes its bucket,
+ * owner views and physics lane, so a mid-tick spawn is live for the rest of its
+ * tick without any frame version advancing here.
  */
 export function noteActivityEntitySpawned(state, entity) {
-  if (!entity || entity.alive === false || entity.id == null) return false;
   const owner = activityOwnerForEvent(state);
   if (!owner) return false;
-  if (isPlainBoundBullet(entity)) { owner.shotOnly.add(entity); return false; }
-  owner.pending.add(entity);
-  return true;
+  // Fail closed BEFORE any early return reaches journalOwnerLife: a spawn
+  // cause that cannot be keyed by body+id (or names a dead body) is routed
+  // into uncovered handling, never silently dropped.
+  if (!entity || entity.id == null || entity.alive === false) {
+    owner.journalUncoveredPending = true;
+    return false;
+  }
+  // No shotOnly shortcut: a plain bullet spawn journals like every other
+  // spawn, and the drain establishes shotOnly ownership only after strict
+  // occupancy + life validation — retiring any same-life ordinary record,
+  // which is the ordinary-to-bound transition seed/discovery/drain already
+  // use. Taking shotOnly here bypassed that validation, dual-owned a body
+  // that already held an ordinary record, and let a stale note cache-hit
+  // without ever reaching the drain.
+  return journalOwnerLife(owner, entity, 'spawn');
 }
 
-/** Retire feed (core remove paths, entity:kill): queue only; the sweep drops the bucket. */
+/** Retire feed (core remove paths, entity:kill): journal only; the next pass drops the bucket. */
 export function noteActivityEntityRetired(state, entity) {
-  if (!entity || entity.id == null) return false;
   const owner = activityOwnerForEvent(state);
   if (!owner) return false;
-  if (owner.shotOnly.delete(entity)) return false;
-  if (isPlainBoundBullet(entity) && !owner.records.has(entity)) return false;
-  owner.pendingRetire.add(entity);
-  owner.pending.delete(entity);
-  return true;
+  if (!entity || entity.id == null) {
+    owner.journalUncoveredPending = true;
+    return false;
+  }
+  // No immediate shotOnly deletion and no unjournaled early return: a plain
+  // bullet's sole ownership leaves only through validated journal handling
+  // (the drain retires any stray record; the shotOnly sweep rechecks
+  // alive/occupant/plain-bullet eligibility every pass). A stale or
+  // premature retirement note for a still-live shot therefore cannot strip
+  // its ownership unscheduled — the sweep keeps a live current plain bullet.
+  return journalOwnerLife(owner, entity, 'retire');
 }
 
-/** Type-change feed (setEntityType's lane sync): queue the one flipped body. */
-export function noteActivityEntityTypeChanged(state, entity) {
-  if (!entity || entity.alive === false || entity.id == null) return false;
+/**
+ * Death feed (combat kill, core lifetime expiry): the alive flip itself, before
+ * any removal. Journaling the flip — not just the later removal — is what stops
+ * a destroyed hull steering/colliding on the correct step even when removal is
+ * deferred or a bolt spawn lands beside it in the same tick.
+ *
+ * Boundary reliance (explicit): `alive = false` flips outside combat/core
+ * (e.g. environment crumble, spent-bomb and aftermath-wreck retirements in
+ * systems outside this row's files) journal nothing here. Those bodies retire
+ * at the next boundary walk — or sooner when core's lifetime pass journals
+ * the death on the following step — so up to one tick of stale publication
+ * after the flip is the accepted net for unjournaled producers, pinned by
+ * the boundary-retirement test in test/activity-runtime.test.mjs. Journaling
+ * a new producer means calling this feed at its flip site.
+ */
+export function noteActivityEntityDied(state, entity) {
   const owner = activityOwnerForEvent(state);
   if (!owner) return false;
-  owner.pending.add(entity);
-  return true;
+  if (!entity || entity.id == null) {
+    owner.journalUncoveredPending = true;
+    return false;
+  }
+  // ShotOnly membership is left to the drain/sweep (see the retire feed):
+  // the sweep evicts dead/replaced shots every pass, so a death note for a
+  // revived same-life shot cannot strip its lane unscheduled either.
+  return journalOwnerLife(owner, entity, 'death');
+}
+
+/** Type-change feed (setEntityType's lane sync): journal the one flipped body. */
+export function noteActivityEntityTypeChanged(state, entity) {
+  const owner = activityOwnerForEvent(state);
+  if (!owner) return false;
+  if (!entity || entity.id == null || entity.alive === false) {
+    owner.journalUncoveredPending = true;
+    return false;
+  }
+  return journalOwnerLife(owner, entity, 'type');
 }
 
 /** Index-keyed entry for core's type-lane sync, which holds the index but not the state. */
 export function noteActivityEntityTypeChangedForIndex(index, entity) {
-  if (!index || !entity) return false;
+  if (!index) return false;
   const state = STATES_BY_INDEX.get(index);
-  return state ? noteActivityEntityTypeChanged(state, entity) : false;
+  if (!state) return false;
+  // A missing body routes through the state-keyed feed, setting uncovered.
+  return noteActivityEntityTypeChanged(state, entity);
 }
 
 /**
@@ -2121,7 +2607,8 @@ export function activityClassificationCurrent(state) {
   if (!runtime || !runtime.ready || !runtime.owner || runtime.owner.seeded !== true) return false;
   if (runtime.classifiedTick !== (state.tick | 0)) return false;
   const owner = runtime.owner;
-  if (owner.pending.size || owner.pendingRetire.size) return false;
+  if (owner.journal.length) return false;
+  if (owner.journalUncoveredPending) return false;
   if (runtime.requestedReclassifyIds?.size || runtime.forcePartitionIds?.size
     || runtime.physicsInterestWithdrawals?.size) return false;
   const membership = entityIndexVersion(state);
@@ -2150,9 +2637,10 @@ export function ensureActivityClassified(state) {
   const needsSeed = owner.seeded !== true || !runtime.ready
     || owner.sectorId !== sectorId || tick < owner.lastTick || owner.listRef !== list;
   if (!needsSeed) {
-    const pendingCount = owner.pending.size + owner.pendingRetire.size
+    const pendingCount = owner.journal.length
       + (runtime.requestedReclassifyIds?.size || 0) + (runtime.forcePartitionIds?.size || 0)
-      + (runtime.physicsInterestWithdrawals?.size || 0);
+      + (runtime.physicsInterestWithdrawals?.size || 0)
+      + (owner.journalUncoveredPending ? 1 : 0);
     const boundary = runtime.classifiedTick !== tick;
     const membershipMoved = membership != null && runtime.classifiedMembership !== membership;
     const listMoved = owner.lastListLength !== list.length;
@@ -2395,7 +2883,16 @@ function orBits(map, id, bit) {
  * A body whose bits and damage expiries match last pass reads the same facts; only the ids whose
  * entry moved need a fresh evaluation (an expiring damage pin is caught by its armed untilT).
  */
-function collectLeanFactBits(runtime, facts, playerId, bits, untilBy, untilPlayer) {
+function collectLeanFactBits(runtime, facts, playerId, bits, untilBy, untilPlayer, stats) {
+  // Charge every fact-set/map entry the loops below iterate (owner passes and
+  // seed pass their stats; the lean lane passes none and stays unmeasured).
+  if (stats) {
+    stats.totalVisits = (stats.totalVisits | 0)
+      + facts.tether.size + facts.aggro.size + facts.projectileThreat.size
+      + facts.tracked.size + facts.fieldDriven.size + facts.physicalInterest.size
+      + facts.damagedByPlayerUntil.size + facts.damagedPlayerUntil.size
+      + (facts._gyreThreatScratch ? facts._gyreThreatScratch.length : 0);
+  }
   bits.clear();
   untilBy.clear();
   untilPlayer.clear();
@@ -2425,7 +2922,8 @@ function collectLeanFactBits(runtime, facts, playerId, bits, untilBy, untilPlaye
 }
 
 /** Mark every id whose fact entry differs between cur and prev (appeared, vanished, changed). */
-function markChangedFacts(dirty, cur, prev) {
+function markChangedFacts(dirty, cur, prev, stats) {
+  if (stats) stats.totalVisits = (stats.totalVisits | 0) + cur.size + prev.size;
   for (const [id, v] of cur) if (prev.get(id) !== v) dirty.add(id);
   for (const id of prev.keys()) if (!cur.has(id)) dirty.add(id);
 }
@@ -2714,7 +3212,7 @@ export function resetActivityRuntimeForRestore(state) {
     for (const [id, target] of targets) refreshPhysicalInterestTarget(state, runtime, target, id);
   }
   runtime.ready = false;
-  if (runtime.owner) runtime.owner.seeded = false;
+  if (runtime.owner) { runtime.owner.seeded = false; runtime.owner.journal = []; runtime.owner.journalUncoveredPending = false; }
   runtime.classifiedTick = -1;
   runtime.classifiedStaticAuthority = null;
   runtime._staticMembershipDirty = true;

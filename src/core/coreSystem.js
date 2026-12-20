@@ -23,7 +23,7 @@ import {
   entityQueryVerifyEnabled, auditEntityQueries, bindTypeLaneSync, syncEntityListPositions,
 } from './entityQuery.js';
 import {
-  noteActivityEntityRetired, noteActivityEntitySpawned, noteActivityEntityTypeChangedForIndex,
+  noteActivityEntityDied, noteActivityEntityRetired, noteActivityEntitySpawned, noteActivityEntityTypeChangedForIndex,
 } from '../world/activityRuntime.js';
 
 // Tag lanes live on the entity index (index.byTag); the registry and query API are entityQuery.js.
@@ -456,6 +456,9 @@ function advanceLifetime(state, e, store, slot, dt) {
   }
   if (!e.alive) {
     if (e.type === 'projectile') store.retire(e);
+    // Journal the flip itself: removal follows in the sweep, but consumers later
+    // in this step must already see the hull gone from steering/collision.
+    noteActivityEntityDied(state, e);
     markDirty(state, e.id, DIRTY.MEMBERSHIP);
   }
 }

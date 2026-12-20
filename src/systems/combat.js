@@ -23,6 +23,7 @@ import { isHostileToPlayer } from './scanner.js';
 import { queryPhysicalBodies } from '../combat/physicalEffects.js';
 import { hasBlockingPanels, interceptSegment, acceptIntercept, PYLON_CONTACT } from '../combat/pylonShieldQuery.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { noteActivityEntityDied, noteActivityEntitySpawned } from '../world/activityRuntime.js';
 import { assignPilotSeat } from './shipControlTransfer.js';
 import { recoveryOperationId } from '../combat/recoveryOperation.js';
 import { isEnvironmentalBody } from '../core/physicalResponse.js';
@@ -653,7 +654,7 @@ export const combat = {
   _retireChargeCell(entity) {
     if (!entity.alive) return;
     if (typeof this.helpers?.removeEntity === 'function') this.helpers.removeEntity(entity.id);
-    else entity.alive = false; // Core's lifetime sweep owns removal from every index.
+    else { entity.alive = false; noteActivityEntityDied(this.state, entity); } // Core's lifetime sweep owns removal from every index.
     markDirty(this.state, entity.id, DIRTY.MEMBERSHIP);
   },
 
@@ -963,6 +964,7 @@ export const combat = {
       if (difficulty === 'ironman') {
         state.combat.lastPlayerDefeat = receipt;
         t.alive = false;
+        noteActivityEntityDied(state, t);
         const victimVel = deathVelocity(t);
         setVecXZ(t.vel, 0, 0);
         bus.emit('player:death', { ...receipt, recoverable: false, victimVel });
@@ -988,6 +990,9 @@ export const combat = {
       this.helpers?.removeEntity?.(t.id, { reason: 'combat_killed' });
     }
     t.alive = false;
+    // Journal the flip before entity:killed listeners run: a same-tick refresh
+    // (loot spawns, a bolt fired beside the wreck) must retire this life first.
+    noteActivityEntityDied(state, t);
     const killedByPlayer = killerId === state.playerId;
     // Mission targets settle through missions' synchronous entity:killed listener. Paying their
     // archetype bounty/loot here as well makes one contract kill resolve through two reward
@@ -1107,6 +1112,7 @@ export const combat = {
   beginPlayerDefeat(t, receipt) {
     if (!t || this._pendingPlayerRecovery) return false;
     t.alive = false;
+    noteActivityEntityDied(this.state, t);
     t.flags = t.flags || {};
     t.flags.defeated = true;
     const victimVel = deathVelocity(t);
@@ -1395,6 +1401,9 @@ export const combat = {
     if (pending && (this._pendingPlayerRecovery !== pending || state.playerId !== t.id
         || pending.body !== t || !assignPilotSeat(state, t, pending.life))) return false;
     t.alive = true;
+    // Same body+life revived: journal the re-admission so the next refresh
+    // re-evaluates it instead of leaving the death retirement in force.
+    noteActivityEntitySpawned(state, t);
     t.hull = t.hullMax;
     t.armorHp = t.armorMax;
     t.shield = t.shieldMax;

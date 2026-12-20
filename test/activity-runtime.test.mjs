@@ -14,11 +14,20 @@ import {
   requestActivityPhysicsInterest,
   releaseActivityPhysicsInterest,
   resetActivityRuntimeForRestore,
+  activityClassificationCurrent,
+  noteActivityEntityDied,
+  noteActivityEntityRetired,
+  noteActivityEntitySpawned,
+  noteActivityEntityTypeChanged,
+  noteActivityEntityTypeChangedForIndex,
+  requestActivityReclassify,
+  getActivityWakeEvents,
 } from '../src/world/activityRuntime.js';
+import { combat } from '../src/systems/combat.js';
 import { getActivityFrame } from '../src/core/worldActivityManager.js';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { createPresentationJournal } from '../src/core/presentationJournal.js';
-import { projectileStoreFor } from '../src/core/projectileFlight.js';
+import { bindBoltColumns, freeProjectileSlot, isPlainBoundBullet, projectileStoreFor } from '../src/core/projectileFlight.js';
 
 function makeState(entities, extras = {}) {
   const list = entities.slice();
@@ -1163,4 +1172,947 @@ test('fixed and pickup-only dormant bodies do not suspend the Swarm classify str
   }));
   assert.ok(runtime.counts.s3 >= 3, 'the far bodies are dormant');
   assert.equal(runtime.s3MobileCount, 1, 'only the dynamic rock can move itself');
+});
+
+// SIM-33: the death producer journals the alive flip itself (body + life), so a
+// same-tick refresh retires the hull even when removal is deferred and a bolt
+// lands beside it. The shot below is appended foreign-style (list/map/lane +
+// version bump, classifiableVersion unmoved, no spawn note) on purpose: the
+// journal, not the bolt-only version change, must carry the retirement. The
+// live store-bound route is covered by the next test; this fixture proves the
+// unchanged-classifiableVersion narrowing cannot hide the death.
+test('kill without removal then a foreign bolt append retires the hull the same tick', () => {
+  const player = ship(1, 0, { isPlayer: true, team: 0 });
+  const victim = ship(2, 60, { team: 1, data: { ai: { combatant: true } }, rest: { occupantGeneration: 41 } });
+  const bystander = ship(3, 120, { team: 1 });
+  const state = makeState([player, victim, bystander], {
+    runtime: { profileId: 'production' },
+    entityIndex: { __spacefaceEntityIndexV1: true, version: 4, classifiableVersion: 4, ready: true,
+      shipLike: [player, victim, bystander], asteroids: [], projectiles: [] },
+  });
+  const first = ensureActivityClassified(state);
+  const s0Before = first.counts.s0; // by value: the runtime object mutates in place
+  assert.equal(victim.activity.simTier, SIM_TIER.S0_EXACT);
+  assert.ok(first.physicsDynamics.includes(victim));
+  assert.ok(first.activeAiEntities.includes(victim));
+
+  // Combat's ship-kill producer: flip only, removal deferred to the sweep.
+  victim.alive = false;
+  noteActivityEntityDied(state, victim);
+  // A bound-style shot append beside the corpse (no spawn note, version only).
+  const shot = { id: 9002, type: 'projectile', alive: true, collides: true, radius: 1,
+    pos: { x: 62, z: 0 }, vel: { x: 40, z: 0 }, data: {}, flags: {} };
+  state.entityList.push(shot);
+  state.entities.set(shot.id, shot);
+  state.entityIndex.projectiles.push(shot);
+  state.entityIndex.version++;
+
+  const after = ensureActivityClassified(state); // same tick
+  assert.equal(after.classifyMode, 'incremental');
+  assert.equal(after.physicsDynamics.includes(victim), false, 'corpse leaves the dynamics lane');
+  assert.equal(after.exactIds.includes(victim.id), false, 'corpse leaves the exact bucket');
+  assert.equal(after.activeAiEntities.includes(victim), false, 'corpse stops steering');
+  assert.equal(entityNeedsPhysics(victim), false);
+  assert.equal(entityNeedsAiThink(victim, state), false);
+  assert.equal(state.entityIndex.classifiableVersion, 4, 'classifiableVersion never moved: narrowing could not prove coverage');
+  assert.ok(after.physicsDynamics.includes(shot), 'the fresh shot enters physics this tick');
+  assert.equal(after.counts.s0, s0Before, 'the shot replaces the dead life in the exact count (by-value snapshot)');
+});
+
+test('live route: combat kill then a real bound bolt retires the hull the same tick', (t) => {
+  const sim = createSimulation({ seed: 33, systems: [combat] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  const store = projectileStoreFor(state);
+  const player = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 } });
+  state.playerId = player.id;
+  const victim = sim.spawn({ type: 'ship', pos: { x: 60, z: 0 }, data: { ai: { combatant: true } } });
+  sim.step(SIM_DT);
+  const classified = ensureActivityClassified(state);
+  assert.ok(classified.physicsDynamics.includes(victim), 'victim classified into physics before the kill');
+  const s0Before = classified.counts.s0; // by value
+  const classifiableBefore = state.entityIndex.classifiableVersion;
+  const combatSys = sim.registry.get('combat');
+  assert.ok(combatSys, 'combat system registered');
+  // Live producer: for a ship, combat.kill flips alive and journals the death
+  // before entity:killed; removal stays deferred to core's sweep.
+  combatSys.kill(victim, null);
+  assert.equal(victim.alive, false);
+  assert.equal(state.entities.get(victim.id), victim, 'removal deferred: corpse still the occupant, journal must carry retirement');
+  const bolt = sim.helpers.spawnGunBolt({ pos: { x: 62, z: 0 }, vel: { x: 40, z: 0 }, ttl: 5, radius: 1, data: { kind: 'bullet' } });
+  assert.equal(store.boundCount, 1, 'real projectile-store binding via the live spawn path, not a plain object');
+  assert.equal(state.entityIndex.classifiableVersion, classifiableBefore, 'bolt-only append leaves classifiableVersion unmoved');
+  const after = ensureActivityClassified(state); // same tick
+  assert.equal(after.physicsDynamics.includes(victim), false, 'corpse leaves the dynamics lane same tick');
+  assert.equal(after.exactIds.includes(victim.id), false, 'corpse leaves the exact bucket');
+  assert.equal(after.activeAiEntities.includes(victim), false, 'corpse stops steering');
+  assert.equal(entityNeedsPhysics(victim), false);
+  assert.equal(after.counts.s0, s0Before - 1, 'exact count drops by the dead life only (by-value snapshot)');
+  assert.equal(after.exactIds.includes(bolt.id), false, 'store admission is not activity-bucket admission: the plain bound bullet takes the shotOnly lane');
+  assert.equal(store.boundCount, 1, 'store row still bound after the pass');
+});
+
+test('kill after the tick classify, with no version move at all, still retires same-tick', () => {
+  const player = ship(1, 0, { isPlayer: true, team: 0 });
+  const victim = ship(2, 60, { team: 1, rest: { occupantGeneration: 7 } });
+  const state = makeState([player, victim], {
+    runtime: { profileId: 'production' },
+    entityIndex: { __spacefaceEntityIndexV1: true, version: 3, classifiableVersion: 3, ready: true,
+      shipLike: [player, victim], asteroids: [], projectiles: [] },
+  });
+  const first = ensureActivityClassified(state);
+  assert.ok(first.physicsDynamics.includes(victim));
+  // Bolt first (consumed by a same-tick refresh), then the kill: nothing but the
+  // death journal may force the next refresh to run.
+  const shot = { id: 9003, type: 'projectile', alive: true, collides: true, radius: 1,
+    pos: { x: 2, z: 0 }, vel: { x: 40, z: 0 }, data: {}, flags: {} };
+  state.entityList.push(shot);
+  state.entities.set(shot.id, shot);
+  state.entityIndex.projectiles.push(shot);
+  state.entityIndex.version++;
+  noteActivityEntitySpawned(state, shot);
+  assert.ok(ensureActivityClassified(state).physicsDynamics.includes(shot));
+  const version = state.entityIndex.version;
+  victim.alive = false;
+  noteActivityEntityDied(state, victim);
+  const after = ensureActivityClassified(state); // same tick, version unmoved since
+  assert.equal(state.entityIndex.version, version);
+  assert.equal(state.entityIndex.classifiableVersion, 3, 'classifiableVersion unchanged throughout: only the journal carried the death');
+  assert.equal(after.physicsDynamics.includes(victim), false, 'no bolt-only version inference hides the death');
+  assert.equal(after.exactIds.includes(victim.id), false);
+});
+
+test('same-ID replacement retires the previous life before admitting the new one', () => {
+  const player = ship(1, 0, { isPlayer: true, team: 0 });
+  const oldLife = ship(7, 80, { team: 1, rest: { occupantGeneration: 1 } });
+  const state = makeState([player, oldLife], {
+    runtime: { profileId: 'production' },
+    entityIndex: { __spacefaceEntityIndexV1: true, version: 3, classifiableVersion: 3, ready: true,
+      shipLike: [player, oldLife], asteroids: [], projectiles: [] },
+  });
+  const first = ensureActivityClassified(state);
+  const s0Before = first.counts.s0; // by value
+  assert.ok(first.physicsDynamics.includes(oldLife));
+
+  const newLife = ship(7, 90, { team: 1, rest: { occupantGeneration: 2 } });
+  oldLife.alive = false;
+  noteActivityEntityDied(state, oldLife);
+  state.entityList[1] = newLife;
+  state.entities.set(7, newLife);
+  state.entityIndex.shipLike[1] = newLife;
+  state.entityIndex.version++;
+  noteActivityEntitySpawned(state, newLife);
+
+  const after = ensureActivityClassified(state); // same tick
+  assert.equal(after.physicsDynamics.includes(oldLife), false, 'previous life leaves physics');
+  assert.ok(after.physicsDynamics.includes(newLife), 'replacement life enters physics');
+  assert.deepEqual(after.exactIds.filter((id) => id === 7), [7], 'one occupant of id 7 in the exact bucket');
+  assert.equal(after.counts.s0, s0Before, 'exact count unchanged across the swap (by-value snapshot)');
+
+  newLife.alive = false;
+  noteActivityEntityDied(state, newLife);
+  const gone = ensureActivityClassified(state);
+  assert.equal(gone.physicsDynamics.includes(newLife), false);
+  assert.equal(gone.exactIds.includes(7), false);
+});
+
+test('a wake lease falling due reclassifies the body on the due tick', () => {
+  const player = ship(1, 0, { isPlayer: true, team: 0 });
+  const sleeper = ship(2, 6000, { team: 1,
+    data: { ai: { passive: true }, nextEventAtT: 10.5 }, rest: { occupantGeneration: 3 } });
+  const state = makeState([player, sleeper], {
+    runtime: { profileId: 'production' },
+    world: { currentSectorId: 'ceres' },
+    entityIndex: { __spacefaceEntityIndexV1: true, version: 3, ready: true,
+      shipLike: [player, sleeper], asteroids: [], projectiles: [] },
+  });
+  ensureActivityClassified(state);
+  assert.equal(entityNeedsAiThink(sleeper, state), false, 'far sleeper does not think before its lease');
+  state.tick++;
+  state.simTime = 10.5; // lease due
+  const runtime = ensureActivityClassified(state);
+  assert.ok(runtime.wakeCandidates.includes(sleeper), 'due wake names the body this tick');
+  const wakes = getActivityWakeEvents(state); // the owner boundary that consumes wakes
+  assert.ok(wakes.has(sleeper.id), 'owner boundary resolves the due wake event');
+  assert.equal(entityNeedsAiThink(sleeper, state), true, 'due wake admits one think');
+});
+
+test('clean refresh evaluates almost no records (journal-covered tick)', () => {
+  const player = ship(1, 0, { isPlayer: true, team: 0 });
+  const farRocks = [];
+  for (let i = 0; i < 40; i++) farRocks.push(rock(100 + i, 4000 + i * 10));
+  const state = makeState([player, ...farRocks], {
+    runtime: { profileId: 'production' },
+    entityIndex: { __spacefaceEntityIndexV1: true, version: 3, ready: true,
+      shipLike: [player], asteroids: farRocks, projectiles: [] },
+  });
+  const ownerOf = () => state.activityRuntime && ensureActivityClassified(state);
+  const first = ensureActivityClassified(state);
+  assert.equal(first.classifyMode, 'full');
+  assert.equal(first.classifyVisits, state.entityList.length, 'seed visits every record once');
+  const owner = ownerOf();
+  const evaluatedAfterSeed = owner.owner.stats.evaluated;
+  const visitsAfterSeed = owner.owner.stats.recordVisits;
+  state.tick++;
+  state.simTime += 1 / 60;
+  const clean = ensureActivityClassified(state);
+  assert.equal(clean.classifyMode, 'incremental');
+  assert.ok(clean.classifyVisits < state.entityList.length / 10,
+    `clean boundary refresh evaluated ${clean.classifyVisits} of ${state.entityList.length} records`);
+  assert.ok(owner.owner.stats.evaluated - evaluatedAfterSeed < state.entityList.length / 10,
+    'owner evaluated only the dirty minority on a clean tick');
+  // Honest scope: a boundary pass still walks the roster for due clocks and
+  // local pin bits (recordVisits proves it); only full evaluations shrink.
+  assert.equal(owner.owner.stats.recordVisits - visitsAfterSeed, state.entityList.length,
+    'boundary pass examines every record once (due/local-bit safety net)');
+  const evaluatedAfterClean = owner.owner.stats.evaluated;
+  const visitsAfterClean = owner.owner.stats.recordVisits;
+  ensureActivityClassified(state);
+  ensureActivityClassified(state);
+  assert.equal(owner.owner.stats.evaluated, evaluatedAfterClean,
+    'same-tick clean refresh is a pure cache hit: zero evaluations');
+  assert.equal(owner.owner.stats.recordVisits, visitsAfterClean,
+    'same-tick cache hit examines zero records');
+});
+
+test('journal-driven clean pass visits only its candidates, not the roster', () => {
+  const player = ship(1, 0, { isPlayer: true, team: 0 });
+  const victim = ship(2, 60, { team: 1, rest: { occupantGeneration: 9 } });
+  const farRocks = [];
+  for (let i = 0; i < 38; i++) farRocks.push(rock(100 + i, 4000 + i * 10));
+  const state = makeState([player, victim, ...farRocks], {
+    runtime: { profileId: 'production' },
+    entityIndex: { __spacefaceEntityIndexV1: true, version: 3, classifiableVersion: 3, ready: true,
+      shipLike: [player, victim], asteroids: farRocks, projectiles: [] },
+  });
+  const first = ensureActivityClassified(state);
+  const owner = first.owner;
+  const visitsBefore = owner.stats.recordVisits;
+  const evaluatedBefore = owner.stats.evaluated;
+  victim.alive = false;
+  noteActivityEntityDied(state, victim); // producer journal only; same tick, inputs unchanged
+  const after = ensureActivityClassified(state);
+  assert.equal(after.physicsDynamics.includes(victim), false, 'journaled death retires same tick');
+  const visits = owner.stats.recordVisits - visitsBefore;
+  assert.ok(visits < state.entityList.length / 10,
+    `journal-driven clean pass examined ${visits} of ${state.entityList.length} records`);
+  assert.ok(owner.stats.evaluated - evaluatedBefore < state.entityList.length / 10,
+    'journal-driven clean pass evaluated only the candidate minority');
+});
+
+test('stale death entry cannot hide a foreign same-ID replacement (full discovery)', () => {
+  const player = ship(1, 0, { isPlayer: true, team: 0 });
+  const oldLife = ship(7, 80, { team: 1, rest: { occupantGeneration: 1 } });
+  const state = makeState([player, oldLife], {
+    runtime: { profileId: 'production' },
+    entityIndex: { __spacefaceEntityIndexV1: true, version: 5, classifiableVersion: 5, ready: true,
+      shipLike: [player, oldLife], asteroids: [], projectiles: [] },
+  });
+  const first = ensureActivityClassified(state);
+  const s0Before = first.counts.s0; // by value
+  const fullBefore = first.owner.stats.fullReconciles; // by value
+  assert.ok(first.physicsDynamics.includes(oldLife));
+  // A dies (journaled). B then takes id 7 foreign-style: list/map/lane swap +
+  // version bump only — no spawn note — and a bolt append keeps
+  // classifiableVersion unmoved so narrowed discovery would miss B.
+  oldLife.alive = false;
+  noteActivityEntityDied(state, oldLife);
+  const replacement = ship(7, 90, { team: 1, rest: { occupantGeneration: 2 } });
+  state.entityList[1] = replacement;
+  state.entities.set(7, replacement);
+  state.entityIndex.shipLike[1] = replacement;
+  const shot = { id: 9010, type: 'projectile', alive: true, collides: true, radius: 1,
+    pos: { x: 92, z: 0 }, vel: { x: 40, z: 0 }, data: {}, flags: {} };
+  state.entityList.push(shot);
+  state.entities.set(shot.id, shot);
+  state.entityIndex.projectiles.push(shot);
+  state.entityIndex.version++; // classifiableVersion stays 5 on purpose
+  const after = ensureActivityClassified(state); // same tick
+  assert.equal(after.physicsDynamics.includes(oldLife), false, 'dead life leaves physics');
+  assert.ok(after.physicsDynamics.includes(replacement), 'foreign replacement is discovered into physics same tick');
+  assert.deepEqual(after.exactIds.filter((id) => id === 7), [7], 'exactly one occupant of id 7 in the exact bucket');
+  assert.equal(after.counts.s0, s0Before + 1, 'replacement joins the exact count; the appended shot shares the bucket too');
+  assert.ok(after.owner.stats.fullReconciles > fullBefore, 'uncovered occupant forced a counted full reconciliation');
+});
+
+test('restamped body replaces its stale admitted life; null life matches only null', () => {
+  const player = ship(1, 0, { isPlayer: true, team: 0 });
+  const body = ship(7, 80, { team: 1, data: { ai: { passive: true } }, rest: { occupantGeneration: 1 } });
+  const state = makeState([player, body], {
+    runtime: { profileId: 'production' },
+    entityIndex: { __spacefaceEntityIndexV1: true, version: 3, classifiableVersion: 3, ready: true,
+      shipLike: [player, body], asteroids: [], projectiles: [] },
+  });
+  const first = ensureActivityClassified(state);
+  assert.equal(first.owner.owners.get(7).life, 1, 'admitted under generation 1');
+  assert.equal(body.activity.simTier, SIM_TIER.S0_EXACT);
+  // Death queued under generation 1, then the SAME body is restamped to
+  // generation 2, revived and moved far away (foreign move) with a spawn note.
+  body.alive = false;
+  noteActivityEntityDied(state, body);
+  body.occupantGeneration = 2;
+  body.alive = true;
+  body.pos.x = 9000;
+  noteActivityEntitySpawned(state, body);
+  const evaluatedBefore = first.owner.stats.evaluated;
+  const after = ensureActivityClassified(state); // same tick
+  assert.equal(after.owner.owners.get(7).life, 2, 'stale generation-1 record replaced by generation 2');
+  assert.ok(after.owner.stats.evaluated > evaluatedBefore,
+    'current life re-evaluated on the drain pass');
+  // A new life establishes a FRESH stamp: it must not inherit the previous
+  // life's demotion grace (tier held), wake deadline or catch-up clock.
+  assert.notEqual(body.activity.simTier, SIM_TIER.S0_EXACT,
+    'generation 2 moved far: demoted on its own facts in the same pass, no inherited grace holding exact');
+  assert.equal(body.activity.graceUntilT, -1, 'no demotion grace carried from generation 1');
+  assert.equal(body.activity.life, 2, 'stamp established for generation 2');
+  // Catch-up: a predecessor stamp with an old lastExactT and a wake deadline
+  // must not move this life by the predecessor's elapsed time, nor keep its
+  // deadline, when generation 3 comes back near.
+  body.activity.lastExactT = 0;
+  body.activity.nextEventAtT = 999;
+  body.vel.x = 60;
+  body.occupantGeneration = 3;
+  body.pos.x = 80;
+  noteActivityEntitySpawned(state, body);
+  ensureActivityClassified(state); // same tick
+  assert.equal(body.pos.x, 80, 'no catchUpEntity drift from the predecessor timestamp');
+  assert.notEqual(body.activity.nextEventAtT, 999, 'predecessor wake deadline does not carry into generation 3');
+  assert.equal(body.activity.life, 3, 'stamp established for generation 3');
+  assert.equal(body.activity.graceUntilT, -1, 'still no inherited grace');
+  // Token stripped entirely: null life must not wildcard-match the tokenized
+  // record; the record is replaced under null with its own fresh stamp.
+  delete body.occupantGeneration;
+  body.pos.x = 80;
+  requestActivityReclassify(state, body);
+  const stripped = ensureActivityClassified(state);
+  assert.equal(stripped.owner.owners.get(7).life, null, 'null life admitted only as null, replacing the tokenized record');
+  assert.equal(body.activity.life, null, 'stamp established for the tokenless life');
+  assert.equal(body.activity.simTier, SIM_TIER.S0_EXACT, 'tokenless current life evaluated on its own facts');
+  // Non-configurable stamp slot (fixture-only shape; live stamps are
+  // configurable): restamping must not throw — the discard falls back to
+  // overwriting the slot and establishes a fresh stamp for the new life.
+  Object.defineProperty(body, 'activity', { configurable: false });
+  body.occupantGeneration = 4;
+  body.pos.x = 9000;
+  noteActivityEntitySpawned(state, body);
+  ensureActivityClassified(state); // same tick, must not throw
+  assert.equal(body.activity.life, 4, 'fresh stamp established for generation 4 despite the locked slot');
+  assert.notEqual(body.activity.simTier, SIM_TIER.S0_EXACT, 'generation 4 far: demoted, no inherited grace');
+  // Foreign/restored stamp (unmarked, saved-token life): adoption carries
+  // its hysteresis into the current life instead of discarding — exactly
+  // how the pre-journal owner carried restored stamps across reloads, whose
+  // respawn tokens never match the saved stamp.life. Once adopted, the
+  // stamp is owned: the NEXT genuine restamp discards it whole.
+  const foreignTier = body.activity.presentationTier;
+  body.activity = { life: 999, simTier: SIM_TIER.S0_EXACT, presentationTier: foreignTier,
+    nextEventAtT: -1, pins: [], pinnedExact: false, lastExactT: 0, lastObservedT: 0, graceUntilT: -1 };
+  body.occupantGeneration = 5;
+  noteActivityEntitySpawned(state, body);
+  ensureActivityClassified(state); // same tick
+  assert.equal(body.activity.life, 5, 'foreign stamp adopted into generation 5');
+  assert.equal(body.activity.simTier, SIM_TIER.S0_EXACT, 'adopted stamp hysteresis carried (exact held by grace)');
+  assert.ok(body.activity.graceUntilT >= 0, 'demotion grace applied from the adopted stamp');
+  body.occupantGeneration = 6;
+  noteActivityEntitySpawned(state, body);
+  ensureActivityClassified(state); // same tick
+  assert.equal(body.activity.life, 6, 'stamp established for generation 6');
+  assert.equal(body.activity.graceUntilT, -1, 'owned stamp discarded whole on genuine restamp');
+  assert.notEqual(body.activity.simTier, SIM_TIER.S0_EXACT, 'generation 6 far: demoted on its own facts');
+});
+
+test('plain bound bullets never take records through reclassify or type notes', (t) => {
+  const sim = createSimulation({ seed: 47, systems: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  const store = projectileStoreFor(state);
+  const player = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 } });
+  state.playerId = player.id;
+  sim.step(SIM_DT);
+  const bolt = sim.helpers.spawnGunBolt({ pos: { x: 30, z: 0 }, vel: { x: 40, z: 0 }, ttl: 5, radius: 1, data: { kind: 'bullet' } });
+  assert.equal(store.boundCount, 1);
+  let runtime = ensureActivityClassified(state);
+  const s0Before = runtime.counts.s0; // by value
+  assert.equal(runtime.exactIds.includes(bolt.id), false, 'bound bullet starts on the shotOnly lane');
+  // Competing ownership paths: both notes journal the body; the drain must
+  // funnel them to shotOnly instead of admitting a record beside it.
+  requestActivityReclassify(state, bolt);
+  noteActivityEntityTypeChanged(state, bolt);
+  runtime = ensureActivityClassified(state); // same tick
+  assert.equal(runtime.exactIds.includes(bolt.id), false, 'reclassify/type notes do not admit a plain bound bullet');
+  assert.equal(runtime.physicsDynamics.includes(bolt), false, 'no record, no physics-lane admission through activity');
+  assert.equal(runtime.counts.s0, s0Before, 'exact count undistorted by the shot (by-value snapshot)');
+  assert.equal(store.boundCount, 1, 'store binding untouched');
+});
+
+test('same-tick pin acquisition lands on the death-forced pass', () => {
+  const player = ship(1, 0, { isPlayer: true, team: 0 });
+  const sleeper = ship(2, 6000, { team: 1, data: { ai: { passive: true } }, rest: { occupantGeneration: 3 } });
+  const victim = ship(3, 60, { team: 1, rest: { occupantGeneration: 4 } });
+  const state = makeState([player, sleeper, victim], {
+    runtime: { profileId: 'production' },
+    entityIndex: { __spacefaceEntityIndexV1: true, version: 3, classifiableVersion: 3, ready: true,
+      shipLike: [player, sleeper, victim], asteroids: [], projectiles: [] },
+  });
+  ensureActivityClassified(state);
+  assert.notEqual(sleeper.activity.simTier, SIM_TIER.S0_EXACT, 'far sleeper starts unpinned (aggregate/dormant)');
+  // Central pin fact (aggro on the player) acquired same tick, plus a journaled
+  // death forcing the pass: the pin diff must candidate the sleeper.
+  sleeper.data.ai.securityTargetId = 1; // a fact rebuildPinFacts centrally diffs into aggro
+  victim.alive = false;
+  noteActivityEntityDied(state, victim);
+  const after = ensureActivityClassified(state); // same tick
+  assert.equal(after.physicsDynamics.includes(victim), false, 'journaled death still retires on the forced pass');
+  assert.equal(sleeper.activity.simTier, SIM_TIER.S0_EXACT, 'aggro pin admits the sleeper to exact on the same tick');
+  assert.ok(after.physicsDynamics.includes(sleeper), 'pinned sleeper enters physics same tick');
+});
+
+test('missing-body notifications fail closed into uncovered discovery, never a cache hit', () => {
+  const player = ship(1, 0, { isPlayer: true, team: 0 });
+  const hull = ship(7, 80, { team: 1, rest: { occupantGeneration: 1 } });
+  const state = makeState([player, hull], {
+    runtime: { profileId: 'production' },
+    entityIndex: { __spacefaceEntityIndexV1: true, version: 3, classifiableVersion: 3, ready: true,
+      shipLike: [player, hull], asteroids: [], projectiles: [] },
+  });
+  const first = ensureActivityClassified(state);
+  const owner = first.owner;
+  // Every notify feed, handed a missing body/id, must route into uncovered
+  // handling BEFORE its early return: both cache-current predicates refuse,
+  // and the same-tick ensure runs full discovery instead of returning stale.
+  const attempts = [
+    () => noteActivityEntitySpawned(state, null),
+    () => noteActivityEntityRetired(state, { alive: true }),
+    () => noteActivityEntityDied(state, undefined),
+    () => noteActivityEntityTypeChanged(state, null),
+    () => noteActivityEntityTypeChangedForIndex(state.entityIndex, null),
+    () => requestActivityReclassify(state, null),
+  ];
+  for (const attempt of attempts) {
+    const fullBefore = owner.stats.fullReconciles; // by value
+    attempt();
+    assert.equal(owner.journalUncoveredPending, true, 'failed notify sets uncovered pending');
+    assert.equal(activityClassificationCurrent(state), false, 'cache-current predicate consults uncovered pending');
+    ensureActivityClassified(state); // same tick: must not cache-hit past the cause
+    assert.equal(owner.journalUncoveredPending, false, 'uncovered pending discharged by the pass');
+    assert.ok(owner.stats.fullReconciles > fullBefore, 'uncovered cause forced a counted full discovery same tick');
+    assert.equal(activityClassificationCurrent(state), true, 'frame current again after discharge');
+  }
+  // A foreign same-ID replacement swapped in behind a missing-body note is
+  // discovered into physics on that same tick.
+  const replacement = ship(7, 90, { team: 1, rest: { occupantGeneration: 2 } });
+  state.entityList[1] = replacement;
+  state.entities.set(7, replacement);
+  state.entityIndex.shipLike[1] = replacement;
+  noteActivityEntitySpawned(state, null);
+  const after = ensureActivityClassified(state); // same tick, no version move
+  assert.ok(after.physicsDynamics.includes(replacement), 'replacement discovered same tick behind the failed note');
+  assert.equal(after.physicsDynamics.includes(hull), false, 'previous occupant leaves physics');
+  assert.deepEqual(after.exactIds.filter((id) => id === 7), [7], 'exactly one occupant of id 7');
+});
+
+test('equal-size foreign replacement at a boundary is accounted in the same pass', () => {
+  const player = ship(1, 0, { isPlayer: true, team: 0 });
+  const oldLife = ship(7, 80, { team: 1, rest: { occupantGeneration: 1 } });
+  const state = makeState([player, oldLife], {
+    runtime: { profileId: 'production' },
+    entityIndex: { __spacefaceEntityIndexV1: true, version: 5, classifiableVersion: 5, ready: true,
+      shipLike: [player, oldLife], asteroids: [], projectiles: [] },
+  });
+  const first = ensureActivityClassified(state);
+  const fullBefore = first.owner.stats.fullReconciles; // by value
+  const totalBefore = first.owner.stats.totalVisits; // by value
+  const recordsBefore = first.owner.records.size; // by value
+  assert.ok(first.physicsDynamics.includes(oldLife));
+  // Equal-size foreign swap: list/map/lane replaced, NO version move, NO journal.
+  const replacement = ship(7, 90, { team: 1, rest: { occupantGeneration: 2 } });
+  state.entityList[1] = replacement;
+  state.entities.set(7, replacement);
+  state.entityIndex.shipLike[1] = replacement;
+  state.tick++;
+  state.simTime += 1 / 60;
+  const after = ensureActivityClassified(state); // boundary pass
+  assert.ok(after.physicsDynamics.includes(replacement),
+    'replacement accounted at the FIRST boundary, not the next one');
+  assert.equal(after.physicsDynamics.includes(oldLife), false, 'previous occupant leaves physics');
+  assert.deepEqual(after.exactIds.filter((id) => id === 7), [7], 'exactly one occupant of id 7');
+  assert.ok(after.owner.stats.fullReconciles > fullBefore, 'occupancy gap forced a counted full discovery');
+  // Honest occupancy accounting: the pre-retire snapshot materialization plus
+  // its follow loop traverse the record map twice (2x roster), on top of the
+  // entityList pin scan this boundary pass also charges.
+  const occupancyCharge = 2 * recordsBefore + state.entityList.length;
+  assert.ok(after.owner.stats.totalVisits - totalBefore >= occupancyCharge,
+    `boundary totalVisits delta includes 2x occupancy traversal (${after.owner.stats.totalVisits - totalBefore} >= ${occupancyCharge})`);
+});
+
+test('a stale plain-bullet note cannot retire the successor hull record', (t) => {
+  const sim = createSimulation({ seed: 48, systems: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  const player = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 } });
+  state.playerId = player.id;
+  sim.step(SIM_DT);
+  const bolt = sim.helpers.spawnGunBolt({ pos: { x: 30, z: 0 }, vel: { x: 40, z: 0 }, ttl: 5, radius: 1, data: { kind: 'bullet' } });
+  let runtime = ensureActivityClassified(state);
+  assert.ok(runtime.owner.shotOnly.has(bolt), 'real bound bolt starts on the shotOnly lane');
+  // A foreign successor hull takes the bolt's id (list/map slot swap).
+  const hull = sim.spawn({ type: 'ship', pos: { x: 80, z: 0 } });
+  const hullId = hull.id;
+  state.entityList.splice(state.entityList.indexOf(hull), 1);
+  state.entityList[state.entityList.indexOf(bolt)] = hull;
+  state.entities.delete(bolt.id);
+  state.entities.delete(hullId);
+  hull.id = bolt.id;
+  state.entities.set(bolt.id, hull);
+  noteActivityEntitySpawned(state, hull);
+  runtime = ensureActivityClassified(state);
+  const hullRec = runtime.owner.owners.get(bolt.id);
+  assert.ok(hullRec && hullRec.entity === hull, 'successor hull admitted under the bolt id');
+  assert.ok(runtime.physicsDynamics.includes(hull), 'successor hull in physics');
+  const spawnsBefore = runtime.owner.stats.spawns; // by value
+  const despawnsBefore = runtime.owner.stats.despawns; // by value
+  const fullBefore = runtime.owner.stats.fullReconciles; // by value
+  // Stale TYPE note for the replaced plain bullet (the core type-lane sync
+  // seam): it journals, so the ensure below drains it for real. Drain
+  // validation — strict current occupancy plus life — must reject it
+  // BEFORE any record retires, including the successor's byId record.
+  // (The spawn feed used to shortcut straight into shotOnly and cache-hit
+  // past this drain entirely, which is how the old version passed vacuously.)
+  assert.equal(noteActivityEntityTypeChanged(state, bolt), true, 'stale type note journals for the drain');
+  assert.equal(runtime.owner.journal.length, 1, 'stale note is queued in the journal, not shortcut');
+  runtime = ensureActivityClassified(state); // same tick, drain runs
+  assert.equal(runtime.owner.journal.length, 0, 'journal drained by the pass');
+  assert.equal(runtime.owner.owners.get(bolt.id), hullRec, 'successor record object untouched by the stale bullet note');
+  assert.equal(runtime.owner.stats.spawns, spawnsBefore, 'no replacement record spawned for the successor');
+  assert.equal(runtime.owner.stats.despawns, despawnsBefore, 'no successor retirement from the stale bullet note');
+  assert.equal(runtime.owner.stats.fullReconciles, fullBefore, 'covered stale note triggers no uncovered discovery');
+  assert.equal(runtime.owner.shotOnly.has(bolt), false, 'stale bolt never (re)takes shotOnly ownership');
+  assert.ok(runtime.physicsDynamics.includes(hull), 'successor hull stays in physics');
+  assert.deepEqual(runtime.exactIds.filter((id) => id === bolt.id), [bolt.id], 'one occupant of the id in exact');
+});
+
+test('a stale bullet note on a vacant id cannot retire the absent record', (t) => {
+  const sim = createSimulation({ seed: 48, systems: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  const player = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 } });
+  state.playerId = player.id;
+  sim.step(SIM_DT);
+  const bolt = sim.helpers.spawnGunBolt({ pos: { x: 30, z: 0 }, vel: { x: 40, z: 0 }, ttl: 5, radius: 1, data: { kind: 'bullet' } });
+  ensureActivityClassified(state);
+  // Foreign successor hull takes the bolt id, exactly as the stale-note
+  // regression above manufactures it, plus its spawn note admission.
+  const hull = sim.spawn({ type: 'ship', pos: { x: 80, z: 0 } });
+  const hullId = hull.id;
+  state.entityList.splice(state.entityList.indexOf(hull), 1);
+  state.entityList[state.entityList.indexOf(bolt)] = hull;
+  state.entities.delete(bolt.id);
+  state.entities.delete(hullId);
+  hull.id = bolt.id;
+  state.entities.set(bolt.id, hull);
+  noteActivityEntitySpawned(state, hull);
+  let runtime = ensureActivityClassified(state);
+  const hullRec = runtime.owner.owners.get(bolt.id);
+  assert.ok(hullRec && hullRec.entity === hull, 'successor hull admitted under the bolt id');
+  const spawnsBefore = runtime.owner.stats.spawns; // by value
+  const despawnsBefore = runtime.owner.stats.despawns; // by value
+  // Vacate the id entirely: no occupant remains to authorize the stale
+  // bolt. Strict occupant validation must stop the drain from retiring
+  // the absent successor's byId record (occupant === undefined used to
+  // pass validation and retire it).
+  state.entities.delete(bolt.id);
+  assert.equal(noteActivityEntityTypeChanged(state, bolt), true, 'stale type note journals for the drain');
+  runtime = ensureActivityClassified(state); // same tick, drain runs
+  assert.equal(runtime.owner.owners.get(bolt.id), hullRec, 'vacant stale bullet note retires no byId record');
+  assert.equal(runtime.owner.stats.despawns, despawnsBefore, 'no retirement from the vacant stale note');
+  assert.equal(runtime.owner.stats.spawns, spawnsBefore, 'no replacement record from the vacant stale note');
+  assert.equal(runtime.owner.shotOnly.has(bolt), false, 'stale bolt takes no shotOnly ownership on a vacant id');
+});
+
+test('a stale ordinary note on a vacant id cannot retire the absent successor record', (t) => {
+  const sim = createSimulation({ seed: 48, systems: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  const player = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 } });
+  state.playerId = player.id;
+  sim.step(SIM_DT);
+  const old = sim.spawn({ type: 'ship', pos: { x: 30, z: 0 } });
+  const oldId = old.id;
+  ensureActivityClassified(state);
+  // Foreign successor hull takes the old hull's id (list/map slot swap).
+  const hull = sim.spawn({ type: 'ship', pos: { x: 80, z: 0 } });
+  const hullId = hull.id;
+  state.entityList.splice(state.entityList.indexOf(hull), 1);
+  state.entityList[state.entityList.indexOf(old)] = hull;
+  state.entities.delete(oldId);
+  state.entities.delete(hullId);
+  hull.id = oldId;
+  state.entities.set(oldId, hull);
+  noteActivityEntitySpawned(state, hull);
+  let runtime = ensureActivityClassified(state);
+  const hullRec = runtime.owner.owners.get(oldId);
+  assert.ok(hullRec && hullRec.entity === hull, 'successor hull admitted under the old id');
+  const spawnsBefore = runtime.owner.stats.spawns; // by value
+  const despawnsBefore = runtime.owner.stats.despawns; // by value
+  // Vacate the id entirely, then journal a stale TYPE note for the replaced
+  // ordinary hull (live body, matching queued life). Strict occupant
+  // validation must stop the ordinary admission branch from retiring the
+  // absent successor's record or admitting the stale body (occupant ===
+  // undefined used to pass and do both).
+  state.entities.delete(oldId);
+  assert.equal(noteActivityEntityTypeChanged(state, old), true, 'stale ordinary type note journals for the drain');
+  runtime = ensureActivityClassified(state); // same tick, drain runs
+  assert.equal(runtime.owner.owners.get(oldId), hullRec, 'vacant stale ordinary note retires no byId record');
+  assert.equal(runtime.owner.records.has(old), false, 'stale ordinary body gains no record on a vacant id');
+  assert.equal(runtime.owner.stats.despawns, despawnsBefore, 'no retirement from the vacant stale note');
+  assert.equal(runtime.owner.stats.spawns, spawnsBefore, 'no replacement record from the vacant stale note');
+});
+
+test('a stale bullet reclassify on a vacant id leaves no independent candidate', (t) => {
+  const sim = createSimulation({ seed: 48, systems: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  const player = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 } });
+  state.playerId = player.id;
+  sim.step(SIM_DT);
+  const bolt = sim.helpers.spawnGunBolt({ pos: { x: 30, z: 0 }, vel: { x: 40, z: 0 }, ttl: 5, radius: 1, data: { kind: 'bullet' } });
+  ensureActivityClassified(state);
+  // Foreign successor hull takes the bolt id, exactly as the vacant-ID
+  // regression above manufactures it, plus its spawn note admission.
+  const hull = sim.spawn({ type: 'ship', pos: { x: 80, z: 0 } });
+  const hullId = hull.id;
+  state.entityList.splice(state.entityList.indexOf(hull), 1);
+  state.entityList[state.entityList.indexOf(bolt)] = hull;
+  state.entities.delete(bolt.id);
+  state.entities.delete(hullId);
+  hull.id = bolt.id;
+  state.entities.set(bolt.id, hull);
+  noteActivityEntitySpawned(state, hull);
+  let runtime = ensureActivityClassified(state);
+  const hullRec = runtime.owner.owners.get(bolt.id);
+  assert.ok(hullRec && hullRec.entity === hull, 'successor hull admitted under the bolt id');
+  const spawnsBefore = runtime.owner.stats.spawns; // by value
+  const despawnsBefore = runtime.owner.stats.despawns; // by value
+  // Vacate the id, then request a stale reclassify (forced partition) for
+  // the replaced plain bullet. Body occupancy validation must run BEFORE
+  // the raw id enters either candidate set, so the owner-pass id copy
+  // cannot resurrect the drain-rejected id against the absent successor's
+  // record (the sweep would retire it through the vacant map entry).
+  state.entities.delete(bolt.id);
+  requestActivityReclassify(state, bolt, { physicsPublication: true });
+  assert.equal(runtime.requestedReclassifyIds.has(bolt.id), false, 'stale reclassify queues no requested id');
+  assert.equal(runtime.forcePartitionIds?.has(bolt.id) ?? false, false, 'stale reclassify queues no forced partition');
+  assert.equal(runtime.owner.journal.length, 1, 'body+life journal still queues for strict drain validation');
+  runtime = ensureActivityClassified(state); // same tick, drain runs
+  assert.equal(runtime.owner.owners.get(bolt.id), hullRec, 'successor record object untouched by the stale reclassify');
+  assert.equal(runtime.owner.stats.despawns, despawnsBefore, 'no retirement from the vacant stale reclassify');
+  assert.equal(runtime.owner.stats.spawns, spawnsBefore, 'no replacement record from the vacant stale reclassify');
+  assert.equal(runtime.owner.shotOnly.has(bolt), false, 'stale bolt takes no shotOnly ownership on a vacant id');
+});
+
+test('a premature retirement note for a live shot cannot strip shotOnly ownership unscheduled', (t) => {
+  const sim = createSimulation({ seed: 48, systems: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  const player = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 } });
+  state.playerId = player.id;
+  sim.step(SIM_DT);
+  const bolt = sim.helpers.spawnGunBolt({ pos: { x: 30, z: 0 }, vel: { x: 40, z: 0 }, ttl: 5, radius: 1, data: { kind: 'bullet' } });
+  let runtime = ensureActivityClassified(state);
+  const owner = runtime.owner;
+  assert.ok(owner.shotOnly.has(bolt), 'real bound bolt starts on the shotOnly lane');
+  assert.equal(owner.records.has(bolt), false, 'bound bolt holds no ordinary record');
+  const despawnsBefore = owner.stats.despawns; // by value
+  // Premature/stale retirement notification: the bolt is still live, still
+  // the occupant, still a plain bound bullet. Retirement must journal
+  // (scheduled validated handling like the death feed), never delete
+  // shotOnly inline and return unjournaled.
+  assert.equal(noteActivityEntityRetired(state, bolt), true, 'retirement note journals instead of shortcutting');
+  assert.equal(owner.journal.length, 1, 'retirement queued for the drain');
+  assert.ok(owner.shotOnly.has(bolt), 'feed itself strips no ownership');
+  runtime = ensureActivityClassified(state); // same tick, drain runs
+  assert.ok(owner.shotOnly.has(bolt), 'live shot keeps sole shotOnly ownership after the drain');
+  assert.equal(owner.records.has(bolt), false, 'no ordinary record conjured by the note');
+  assert.equal(owner.stats.despawns, despawnsBefore, 'no retirement performed for the live shot');
+  // The aligned death feed behaves the same for a still-live shot.
+  assert.equal(noteActivityEntityDied(state, bolt), true, 'premature death note journals');
+  runtime = ensureActivityClassified(state); // same tick, drain runs
+  assert.ok(owner.shotOnly.has(bolt), 'live shot keeps shotOnly ownership after a premature death note');
+  assert.equal(owner.stats.despawns, despawnsBefore, 'still no retirement performed for the live shot');
+  // A genuine retirement (body dead) still leaves the lane through the
+  // same validated path.
+  bolt.alive = false;
+  assert.equal(noteActivityEntityRetired(state, bolt), true, 'genuine retirement journals');
+  runtime = ensureActivityClassified(state); // same tick, drain + sweep run
+  assert.equal(owner.shotOnly.has(bolt), false, 'dead shot leaves the shotOnly lane at the pass');
+});
+
+test('unjournaled alive flips retire at the next boundary; premature hull retire does not churn', () => {
+  const player = ship(1, 0, { isPlayer: true, team: 0 });
+  const hull = ship(7, 80, { team: 1, rest: { occupantGeneration: 1 } });
+  const state = makeState([player, hull], {
+    runtime: { profileId: 'production' },
+    entityIndex: { __spacefaceEntityIndexV1: true, version: 3, classifiableVersion: 3, ready: true,
+      shipLike: [player, hull], asteroids: [], projectiles: [] },
+  });
+  const first = ensureActivityClassified(state);
+  assert.ok(first.physicsDynamics.includes(hull), 'hull seeded into physics');
+  const recBefore = first.owner.owners.get(7);
+  const despawnsBefore = first.owner.stats.despawns; // by value
+  // Phase 1: premature retire note for the LIVE hull journals and the drain
+  // re-evaluates it in place — no retire/respawn churn, same record object.
+  assert.equal(noteActivityEntityRetired(state, hull), true, 'premature retire note journals');
+  const afterNote = ensureActivityClassified(state); // same tick, drain runs
+  assert.equal(afterNote.owner.owners.get(7), recBefore, 'live hull record preserved, not retired and respawned');
+  assert.equal(afterNote.owner.stats.despawns, despawnsBefore, 'no retirement churn for the live hull');
+  assert.ok(afterNote.physicsDynamics.includes(hull), 'live hull stays in physics');
+  // Phase 2: foreign alive flip with NO journal note (the unjournaled
+  // producers outside combat/core): the same-tick ensure cache-hits with the
+  // corpse still published (the accepted boundary net), and the next
+  // boundary walk retires it.
+  hull.alive = false;
+  const sameTick = ensureActivityClassified(state); // same tick, nothing queued
+  assert.ok(sameTick.physicsDynamics.includes(hull), 'unjournaled flip still published same tick (boundary net)');
+  state.tick++;
+  state.simTime += 1 / 60;
+  const boundary = ensureActivityClassified(state); // next boundary walk
+  assert.equal(boundary.physicsDynamics.includes(hull), false, 'retired at the next boundary walk');
+  assert.equal(boundary.owner.records.has(hull), false, 'record dropped at the boundary');
+});
+
+test('unjournaled local pin write lands same tick on a producers journaled death pass', () => {
+  const player = ship(1, 0, { isPlayer: true, team: 0 });
+  const sleeper = ship(2, 6000, { team: 1, data: { ai: { passive: true } }, rest: { occupantGeneration: 3 } });
+  const victim = ship(3, 60, { team: 1, rest: { occupantGeneration: 4 } });
+  const state = makeState([player, sleeper, victim], {
+    runtime: { profileId: 'production' },
+    entityIndex: { __spacefaceEntityIndexV1: true, version: 3, classifiableVersion: 3, ready: true,
+      shipLike: [player, sleeper, victim], asteroids: [], projectiles: [] },
+  });
+  const first = ensureActivityClassified(state);
+  assert.notEqual(sleeper.activity.simTier, SIM_TIER.S0_EXACT, 'far sleeper starts unpinned');
+  assert.equal(first.owner.records.get(sleeper).settled, true, 'sleeper stamp is settled (producer scan precondition)');
+  // REAL unjournaled pin write: ai.follow is a settled local bit only — no
+  // note, no journal entry, and rebuildPinFacts does not centrally diff it
+  // (unlike the aggro/securityTargetId route above). Only the producer
+  // pass settled-bit examination can candidate the sleeper this tick.
+  sleeper.data.ai.follow = true;
+  victim.alive = false;
+  noteActivityEntityDied(state, victim); // journaled death forces the producer pass
+  const after = ensureActivityClassified(state); // same tick, no boundary
+  assert.equal(after.physicsDynamics.includes(victim), false, 'journaled death still retires on the forced pass');
+  assert.equal(sleeper.activity.simTier, SIM_TIER.S0_EXACT, 'follow pin admits the sleeper to exact same tick');
+  assert.ok(after.physicsDynamics.includes(sleeper), 'pinned sleeper enters physics same tick');
+});
+
+test('seed never admits a plain bound bullet as a record and no hull is splice-skipped', (t) => {
+  const sim = createSimulation({ seed: 49, systems: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  const player = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 } });
+  state.playerId = player.id;
+  const bolt = sim.helpers.spawnGunBolt({ pos: { x: 10, z: 0 }, vel: { x: 40, z: 0 }, ttl: 10, radius: 1, data: { kind: 'bullet' } });
+  const hull1 = sim.spawn({ type: 'ship', pos: { x: 20, z: 0 } });
+  const hull2 = sim.spawn({ type: 'ship', pos: { x: 30, z: 0 } });
+  // Force a fresh seed with the bolt and both hulls already present: the
+  // former cleanup walked the bolt tier list while unpublishing spliced it,
+  // skipping the hull that followed the bullet.
+  if (!state.world) state.world = {};
+  state.world.currentSectorId = 'reseed-sector';
+  let runtime = ensureActivityClassified(state);
+  const owner = runtime.owner;
+  assert.ok(owner.shotOnly.has(bolt), 'seed explicitly establishes shotOnly membership');
+  assert.equal(owner.records.has(bolt), false, 'plain bound bullet takes no ordinary record at seed');
+  assert.equal(owner.owners.has(bolt.id), false, 'plain bound bullet takes no by-id record at seed');
+  assert.ok(owner.records.has(hull1), 'hull following the bullet in the seeded tier keeps its record');
+  assert.ok(owner.records.has(hull2), 'second following hull keeps its record');
+  assert.ok(runtime.physicsDynamics.includes(hull1) && runtime.physicsDynamics.includes(hull2), 'seeded hulls in physics');
+  assert.equal(runtime.exactIds.includes(bolt.id), false, 'bullet in no tier bucket');
+  // Reseed again: shotOnly is cleared and re-established, never accumulated.
+  state.world.currentSectorId = 'reseed-sector-2';
+  runtime = ensureActivityClassified(state);
+  assert.ok(owner.shotOnly.has(bolt), 'shotOnly re-established across reseed');
+  assert.equal(owner.shotOnly.size, 1, 'shotOnly cleared across reseed (no stale accumulation)');
+  assert.ok(owner.records.has(hull1) && owner.records.has(hull2), 'hull records survive reseed');
+});
+
+test('ordinary admission and the shotOnly sweep both evict non-bullet shotOnly membership', () => {
+  const player = ship(1, 0, { isPlayer: true, team: 0 });
+  const hull = ship(7, 80, { team: 1, rest: { occupantGeneration: 1 } });
+  const state = makeState([player, hull], {
+    runtime: { profileId: 'production' },
+    entityIndex: { __spacefaceEntityIndexV1: true, version: 3, classifiableVersion: 3, ready: true,
+      shipLike: [player, hull], asteroids: [], projectiles: [] },
+  });
+  const first = ensureActivityClassified(state);
+  const owner = first.owner;
+  // Manufactured dual membership: becoming ordinary through ensureRec must
+  // remove the body from shotOnly (records XOR shotOnly).
+  owner.shotOnly.add(hull);
+  requestActivityReclassify(state, hull);
+  ensureActivityClassified(state); // same tick
+  assert.equal(owner.shotOnly.has(hull), false, 'ownerEnsureRec removes shotOnly on ordinary admission');
+  assert.ok(owner.records.has(hull), 'hull keeps its ordinary record');
+  // Sweep eligibility recheck: an ordinary hull parked in shotOnly is
+  // evicted by the next boundary pass.
+  owner.shotOnly.add(hull);
+  state.tick++;
+  state.simTime += 1 / 60;
+  const after = ensureActivityClassified(state);
+  assert.equal(owner.shotOnly.has(hull), false, 'shotOnly sweep rechecks plain-bullet eligibility');
+  assert.ok(after.physicsDynamics.includes(hull), 'hull stays in physics as an ordinary record');
+});
+
+test('spawn-journal drain transitions a same-life ordinary record to shotOnly without dual ownership', () => {
+  const player = ship(1, 0, { isPlayer: true, team: 0 });
+  const shot = { id: 9101, type: 'projectile', alive: true, collides: true, radius: 1,
+    pos: { x: 30, z: 0 }, vel: { x: 40, z: 0 }, ttl: 5, team: 0, ownerId: 1, data: { kind: 'bullet' }, flags: {} };
+  const state = makeState([player, shot], {
+    runtime: { profileId: 'production' },
+    entityIndex: { __spacefaceEntityIndexV1: true, version: 3, classifiableVersion: 3, ready: true,
+      shipLike: [player], asteroids: [], projectiles: [shot] },
+  });
+  let runtime = ensureActivityClassified(state); // seed: unbound, so an ordinary record
+  const owner = runtime.owner;
+  assert.ok(owner.records.has(shot), 'unbound projectile starts with an ordinary record');
+  assert.equal(owner.shotOnly.has(shot), false, 'unbound projectile is not on the shotOnly lane');
+  assert.ok(runtime.exactIds.includes(shot.id), 'ordinary shot starts in a tier bucket');
+  // Bind it as a plain bullet in the SAME life, then a spawn note: the feed
+  // journals (no shortcut), and the drain must retire the ordinary record —
+  // tier bucket, counts, lanes — when taking exclusive shotOnly ownership.
+  // The old shortcut simply added shotOnly beside the live record (dual own).
+  bindBoltColumns(shot, state.tick, projectileStoreFor(state));
+  assert.ok(isPlainBoundBullet(shot), 'shot is now a plain bound bullet in the same life');
+  noteActivityEntitySpawned(state, shot);
+  runtime = ensureActivityClassified(state); // same tick, drain transitions
+  assert.equal(owner.records.has(shot), false, 'ordinary record retired on ordinary-to-bound transition');
+  assert.equal(owner.owners.has(shot.id), false, 'by-id record retired with it');
+  assert.ok(owner.shotOnly.has(shot), 'bound bullet owns the shotOnly lane exclusively');
+  assert.equal(runtime.exactIds.includes(shot.id), false, 'tier bucket membership withdrawn with the record');
+});
+
+test('ordinary sweep transitions a same-life bound body to shotOnly at the boundary', () => {
+  const player = ship(1, 0, { isPlayer: true, team: 0 });
+  const shot = { id: 9102, type: 'projectile', alive: true, collides: true, radius: 1,
+    pos: { x: 30, z: 0 }, vel: { x: 40, z: 0 }, ttl: 5, team: 0, ownerId: 1, data: { kind: 'bullet' }, flags: {} };
+  const state = makeState([player, shot], {
+    runtime: { profileId: 'production' },
+    entityIndex: { __spacefaceEntityIndexV1: true, version: 3, classifiableVersion: 3, ready: true,
+      shipLike: [player], asteroids: [], projectiles: [shot] },
+  });
+  let runtime = ensureActivityClassified(state);
+  const owner = runtime.owner;
+  assert.ok(owner.records.has(shot), 'unbound projectile starts with an ordinary record');
+  assert.ok(runtime.exactIds.includes(shot.id), 'ordinary shot starts in a tier bucket');
+  // Bound after admission, same life, NO journal note for the shot: only the
+  // ordinary record sweep sees it. It must still transition exclusively to
+  // shotOnly instead of evaluating/publishing the record alongside.
+  bindBoltColumns(shot, state.tick, projectileStoreFor(state));
+  assert.ok(isPlainBoundBullet(shot), 'shot is now a plain bound bullet in the same life');
+  state.tick++;
+  state.simTime += 1 / 60;
+  runtime = ensureActivityClassified(state); // boundary walk visits the record
+  assert.equal(owner.records.has(shot), false, 'ordinary sweep retires the same-life record on binding');
+  assert.equal(owner.owners.has(shot.id), false, 'by-id record retired with it');
+  assert.ok(owner.shotOnly.has(shot), 'bound bullet owns the shotOnly lane exclusively');
+  assert.equal(runtime.exactIds.includes(shot.id), false, 'tier bucket membership withdrawn with the record');
+});
+
+test('a shotOnly body that stops being a plain bullet regains a record on the same producer pass', (t) => {
+  const sim = createSimulation({ seed: 52, systems: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  const player = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 } });
+  state.playerId = player.id;
+  sim.step(SIM_DT);
+  const bolt = sim.helpers.spawnGunBolt({ pos: { x: 30, z: 0 }, vel: { x: 40, z: 0 }, ttl: 5, radius: 1, data: { kind: 'bullet' } });
+  const victim = sim.spawn({ type: 'ship', pos: { x: 60, z: 0 } });
+  let runtime = ensureActivityClassified(state);
+  const owner = runtime.owner;
+  // Manufactured from genuine shotOnly state (no ordinary record ever held):
+  // the dual-membership fixture above cannot prove rediscovery from here.
+  assert.ok(owner.shotOnly.has(bolt), 'bolt starts shotOnly-owned');
+  assert.equal(owner.records.has(bolt), false, 'bolt starts with no ordinary record');
+  assert.ok(owner.records.has(victim), 'victim has an ordinary record');
+  const fullBefore = owner.stats.fullReconciles; // by value
+  const tickBefore = state.tick | 0;
+  // Stop being a plain bound bullet (store row freed) with NO note for the
+  // bolt, then journal an unrelated death: this same-tick producer pass
+  // must evict it from shotOnly AND rediscover its ordinary record — not
+  // strand it recordless until a later boundary.
+  freeProjectileSlot(bolt);
+  assert.equal(isPlainBoundBullet(bolt), false, 'freed bolt no longer matches the plain-bullet lane');
+  victim.alive = false;
+  noteActivityEntityDied(state, victim);
+  runtime = ensureActivityClassified(state); // same tick, no boundary
+  assert.equal(state.tick | 0, tickBefore, 'rediscovery happened without a tick boundary');
+  assert.equal(owner.shotOnly.has(bolt), false, 'no-longer-bullet body leaves the shotOnly lane');
+  assert.ok(owner.records.has(bolt), 'formerly shotOnly body regains an ordinary record same pass');
+  assert.ok(runtime.exactIds.includes(bolt.id), 'rediscovered body is bucketed same pass');
+  assert.ok(owner.stats.fullReconciles > fullBefore, 'eviction forced a counted discovery same pass');
+  assert.equal(owner.records.has(victim), false, 'journaled death still retires on the forced pass');
+});
+
+test('journal-pass totalVisits honestly includes the pin scan (aiShips fixture)', () => {
+  const player = ship(1, 0, { isPlayer: true, team: 0 });
+  const sleeper = ship(2, 6000, { team: 1, data: { ai: { passive: true } }, rest: { occupantGeneration: 3 } });
+  const victim = ship(3, 60, { team: 1, data: { ai: {} }, rest: { occupantGeneration: 9 } });
+  const farRocks = [];
+  for (let i = 0; i < 37; i++) farRocks.push(rock(100 + i, 4000 + i * 10));
+  const shots = [9011, 9012].map((id) => ({ id, type: 'projectile', alive: true, collides: true, radius: 1,
+    pos: { x: 5000, z: 0 }, vel: { x: 0, z: 0 }, data: {}, flags: {} }));
+  const aiShips = [player, sleeper, victim];
+  const state = makeState([player, sleeper, victim, ...shots, ...farRocks], {
+    runtime: { profileId: 'production' },
+    entityIndex: { __spacefaceEntityIndexV1: true, version: 3, classifiableVersion: 3, ready: true,
+      aiShips, shipLike: [player, sleeper, victim], asteroids: farRocks, projectiles: shots },
+  });
+  const first = ensureActivityClassified(state);
+  const owner = first.owner;
+  const visitsBefore = owner.stats.recordVisits; // by value
+  const totalBefore = owner.stats.totalVisits; // by value
+  const activeBefore = first.activeAiEntities.length; // by value: victim's removeActive search charges this length
+  victim.alive = false;
+  noteActivityEntityDied(state, victim); // producer journal only; same tick
+  const after = ensureActivityClassified(state);
+  assert.equal(after.physicsDynamics.includes(victim), false, 'journaled death retires same tick');
+  const recordDelta = owner.stats.recordVisits - visitsBefore;
+  const totalDelta = owner.stats.totalVisits - totalBefore;
+  assert.ok(recordDelta < state.entityList.length / 10,
+    `sweep visits only candidates (${recordDelta} of ${state.entityList.length})`);
+  // Honest total: pin scans (aiShips + projectiles), the producer
+  // settled-bit examination (every record), fact-set collection, fact-map
+  // comparison and the victim retirement's removeActive search are all
+  // counted in totalVisits even though the sweep itself visited almost
+  // nothing. Post-pass pin-fact/fact-map sizes equal the sizes charged at
+  // collection/comparison time in this pass (nothing mutates them after).
+  const facts = after.pinFacts;
+  const collectCharge = facts.tether.size + facts.aggro.size + facts.projectileThreat.size
+    + facts.tracked.size + facts.fieldDriven.size + facts.physicalInterest.size
+    + facts.damagedByPlayerUntil.size + facts.damagedPlayerUntil.size
+    + (facts._gyreThreatScratch ? facts._gyreThreatScratch.length : 0);
+  const compareCharge = owner.factBits.size + owner.prevFactBits.size
+    + owner.factUntilBy.size + owner.prevFactUntilBy.size
+    + owner.factUntilPlayer.size + owner.prevFactUntilPlayer.size;
+  const minimum = aiShips.length + shots.length + owner.records.size + collectCharge + compareCharge + activeBefore;
+  assert.ok(totalDelta >= minimum,
+    `totalVisits delta ${totalDelta} includes pin scan + producer examination + fact collection/comparison + removeActive (>= ${minimum})`);
+  assert.ok(totalDelta > recordDelta, 'total traversal strictly exceeds sweep-only visits');
+});
+
+test('seed record-map order is tier+id publication order, not scene order', () => {
+  const player = ship(1, 0, { isPlayer: true, team: 0 });
+  const farHull = ship(30, 6000, { team: 1, data: { ai: { passive: true } }, rest: { occupantGeneration: 5 } });
+  const nearRock = rock(20, 80);
+  const nearHull = ship(40, 90, { team: 1, rest: { occupantGeneration: 6 } });
+  const farRock = rock(10, 7000);
+  const scene = [player, farHull, nearRock, nearHull, farRock];
+  const state = makeState(scene, {
+    runtime: { profileId: 'production' },
+    entityIndex: { __spacefaceEntityIndexV1: true, version: 3, classifiableVersion: 3, ready: true,
+      shipLike: [player, farHull, nearHull], asteroids: [nearRock, farRock], projectiles: [] },
+  });
+  const runtime = ensureActivityClassified(state);
+  const ids = [...runtime.owner.records.keys()].map((entity) => entity.id);
+  assert.deepEqual(ids, [1, 20, 40, 10, 30],
+    'records walk in tier+id publication order (the pre-journal seed order replays depend on)');
 });
