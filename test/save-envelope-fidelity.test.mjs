@@ -223,6 +223,108 @@ test('v32 migrates above deleted ids still named by receipts, including a BigInt
   }
 });
 const w10Clone = (v) => JSON.parse(JSON.stringify(v ?? null));
+// LIFE-63R: Continue renumbers entity ids and the scanner rebinds custody on
+// save:loaded (and sector:enter for late materializers), so the saved
+// signalInvestigation section reappears under the new numeric ids — identity
+// modulo that renumbering is the invariant. Transient entity-keyed records the
+// sweep cannot prove are purged fail-closed at load, so the byte comparison
+// covers stable custody (poi rows + durable records) and bounds the rest.
+function renumberSignalSection(section, remap) {
+  const out = w10Clone(section);
+  const mapId = (n) => {
+    if (n == null || !remap || typeof remap.get !== 'function') return n;
+    const mapped = remap.get(String(n));
+    return mapped == null ? n : mapped;
+  };
+  const mapSignalId = (id) => (typeof id === 'string' && id.startsWith('signal:entity:')
+    ? `signal:entity:${mapId(id.slice('signal:entity:'.length))}` : id);
+  for (const [id, row] of Object.entries(out.records || {})) {
+    const freshId = mapSignalId(id);
+    if (freshId !== id) { out.records[freshId] = row; delete out.records[id]; }
+    row.id = freshId;
+    if (id.startsWith('signal:entity:')) {
+      row.entityId = mapId(row.entityId);
+      if (row.sourceId != null && Number(row.sourceId) === Number(id.slice('signal:entity:'.length))) {
+        row.sourceId = mapId(row.sourceId);
+      }
+    }
+    if (row.entityStable) {
+      if (row.entityStable.entityId != null) row.entityStable.entityId = mapId(row.entityStable.entityId);
+      if (typeof row.entityStable.key === 'string' && row.entityStable.key.startsWith('entity:')) {
+        row.entityStable.key = `entity:${mapId(row.entityStable.key.slice('entity:'.length))}`;
+      }
+    }
+    if (row.clue && typeof row.clue.subjectId === 'string' && row.clue.subjectId.startsWith('manifest:')) {
+      row.clue.subjectId = `manifest:${mapId(row.clue.subjectId.slice('manifest:'.length))}`;
+    }
+  }
+  for (const [id, row] of Object.entries(out.completed || {})) {
+    const freshId = mapSignalId(id);
+    if (freshId !== id) { out.completed[freshId] = row; delete out.completed[id]; }
+    row.signalId = freshId;
+    if (id.startsWith('signal:entity:')) row.entityId = mapId(row.entityId);
+  }
+  for (const row of out.receipts || []) {
+    row.signalId = mapSignalId(row.signalId);
+    if (typeof row.id === 'string' && row.id.startsWith('signal-receipt:')) row.id = `signal-receipt:${row.signalId}`;
+    if (typeof row.signalId === 'string' && row.signalId.startsWith('signal:entity:')) row.entityId = mapId(row.entityId);
+  }
+  out.trackedId = mapSignalId(out.trackedId);
+  const clueSubjects = out.clues && out.clues.subjects;
+  if (clueSubjects) {
+    for (const [subjectId, row] of Object.entries(clueSubjects)) {
+      if (!subjectId.startsWith('manifest:')) continue;
+      const freshId = `manifest:${mapId(subjectId.slice('manifest:'.length))}`;
+      if (freshId !== subjectId) {
+        clueSubjects[freshId] = row;
+        delete clueSubjects[subjectId];
+        if (typeof row.subjectId === 'string') row.subjectId = freshId;
+      }
+    }
+  }
+  const discoverySubjects = out.discoveryMemory && out.discoveryMemory.subjects;
+  if (discoverySubjects) {
+    for (const [subjectId, row] of Object.entries(discoverySubjects)) {
+      const n = row && row.entityId;
+      if (n == null) continue;
+      const fresh = mapId(n);
+      if (fresh === n) continue;
+      row.entityId = fresh;
+      if (typeof row.subjectId === 'string' && row.subjectId.endsWith(`:${n}`)) {
+        row.subjectId = `${row.subjectId.slice(0, row.subjectId.length - String(n).length)}${fresh}`;
+      }
+      const freshKey = typeof subjectId === 'string' && subjectId.endsWith(`:${n}`)
+        ? `${subjectId.slice(0, subjectId.length - String(n).length)}${fresh}` : subjectId;
+      if (freshKey !== subjectId) { discoverySubjects[freshKey] = row; delete discoverySubjects[subjectId]; }
+    }
+  }
+  return out;
+}
+
+function stableCustodyView(section) {
+  const records = {};
+  const durableIds = new Set();
+  for (const [id, row] of Object.entries(section.records || {})) {
+    if (!id.startsWith('signal:entity:') || row?.entityStable?.durable === true) {
+      records[id] = row;
+      if (row?.entityStable?.durable === true) durableIds.add(id);
+    }
+  }
+  const keepSignal = (signalId) => !String(signalId).startsWith('signal:entity:') || durableIds.has(signalId);
+  const completed = {};
+  for (const [id, row] of Object.entries(section.completed || {})) {
+    if (keepSignal(id)) completed[id] = row;
+  }
+  return {
+    records,
+    completed,
+    receipts: (section.receipts || []).filter((row) => row && keepSignal(row.signalId)),
+    triangulations: section.triangulations || {},
+    trackedId: section.trackedId && keepSignal(section.trackedId) ? section.trackedId : null,
+    clues: section.clues,
+    discoveryMemory: section.discoveryMemory,
+  };
+}
 function w10ScanRealm(seed, scripted) {
   const sim = createSimulation({ seed, systems: [lossLedger, scanner, scanReveal, spectrum, world, save] });
   const { state } = sim;
@@ -322,9 +424,14 @@ test('LIFE-W10 scan straight run: player pulses, survey receipts and spectrum ow
       );
       const resumedSectionAtLoad = w10Clone(resumed.sim.registry.get('save').serializeData().signalInvestigation);
       assert.deepEqual(
-        resumedSectionAtLoad, w10Clone(slot.data.signalInvestigation),
-        'signalInvestigation section is byte-identical save-load-save',
+        stableCustodyView(resumedSectionAtLoad),
+        stableCustodyView(renumberSignalSection(slot.data.signalInvestigation, resumed.state.sessionEntityIdRemap)),
+        'signalInvestigation stable custody is identical save-load-save modulo Continue renumbering (transient records rebind or purge fail-closed at load)',
       );
+      for (const [id, row] of Object.entries(resumedSectionAtLoad.records || {})) {
+        if (!id.startsWith('signal:entity:') || !row.entityStable) continue;
+        assert.equal(row.entityStable.entityId, row.entityId, 'no stale stamp survives the load rebind');
+      }
       const resumedResult = w10ScanContinue(resumed);
       assert.deepEqual(
         resumedResult.grants, straightResult.grants,
@@ -344,6 +451,271 @@ test('LIFE-W10 scan straight run: player pulses, survey receipts and spectrum ow
       assert.equal(straightResult.seqs.length, 1);
       assert.equal(resumedResult.seqs.length, 1, 'one player pulse after cooldown');
       assert.equal(resumedResult.spectrumResolved, straightResult.spectrumResolved);
+    } finally {
+      resumed.sim.dispose();
+    }
+  } finally {
+    straight.sim.dispose();
+  }
+});
+
+// LIFE-63: a scanned target stays known across Continue and the next valid pulse earns
+// exactly its own discovery. Scan A1 (tracked) and A2 (completed) through the real scanner
+// input, save, then compare uninterrupted play against a fresh realm loaded from the slot:
+// A1's earned scan count and tracking follow the renumbered entity, A2's completed custody
+// is neither lost nor re-earned, no custody stays under the recycled numeric id, a held
+// pulse input earns exactly one post-load pulse, and a new target B earns its own record.
+function life63Realm(seed, scripted) {
+  const sim = createSimulation({ seed, systems: [lossLedger, scanner, scanReveal, spectrum, world, save] });
+  const { state } = sim;
+  state.mode = 'flight';
+  const seqs = [];
+  sim.bus.on('scan:pulse', (p) => { if (p?.source === 'player-scanner') seqs.push(p.seq); });
+  const addRecordWreck = (recordId, x) => sim.spawn({
+    type: 'wreck', team: 2, radius: 10, hull: 1, pos: { x, z: 0 },
+    data: { worldRecordId: recordId, wreckClass: 'hauler', salvagePool: { cmdty_ore_iron: 4 } },
+  });
+  let wrecks = null;
+  if (scripted) {
+    state.run = { kind: 'adventure' };
+    sim.registry.get('world').enterSector(SECTOR);
+    state.playerId = sim.spawn({
+      type: 'ship', team: 0, radius: 10, hull: 100, hullMax: 100, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, data: {},
+    }).id;
+    wrecks = { a1: addRecordWreck('record_life63_a1', 400), a2: addRecordWreck('record_life63_a2', 300) };
+  }
+  return { sim, state, seqs, addRecordWreck, wrecks };
+}
+
+function life63SpectrumSamples(state) {
+  const model = state.spectrum;
+  return model ? Object.values(model.tracks || {}).reduce((n, t) => n + (t.samples?.length || 0), 0) : null;
+}
+
+test('LIFE-63 scan A, save, Continue, scan B: known targets stay known, B earns its own discovery', () => {
+  const straight = life63Realm(4242, true);
+  try {
+    const { sim, state, seqs } = straight;
+    const sigOf = (entity) => `signal:entity:${entity.id}`;
+    w10Pulse(sim);
+    const a1Sig = sigOf(straight.wrecks.a1);
+    const a2Sig = sigOf(straight.wrecks.a2);
+    assert.equal(state.signalInvestigation.records[a1Sig]?.scanCount, 1, 'fixture: A1 scanned once pre-save');
+    sim.bus.emit('signal:track', { signalId: a1Sig, source: 'test' });
+    assert.equal(state.signalInvestigation.trackedId, a1Sig, 'fixture: A1 tracked pre-save');
+    const investigated = [];
+    sim.bus.on('signal:investigated', (r) => investigated.push(r.signalId));
+    sim.bus.emit('signal:surveyFiled', { signalId: a2Sig });
+    assert.ok(state.signalInvestigation.completed[a2Sig], 'fixture: A2 completed pre-save');
+    assert.deepEqual(investigated, [a2Sig], 'fixture: A2 investigation filed once pre-save');
+
+    const slot = JSON.parse(JSON.stringify(sim.registry.get('save').serialize('quick')));
+    investigated.length = 0;
+
+    // Uninterrupted play: second pulse keeps A1 known, A2 stays completed, B earns its own.
+    sim.runTicks(540);
+    w10Pulse(sim);
+    const straightA1 = state.signalInvestigation.records[a1Sig];
+    assert.equal(straightA1.scanCount, 2, 'straight: second pulse carries A1 to two scans');
+    assert.equal(state.signalInvestigation.trackedId, a1Sig, 'straight: A1 still tracked');
+    assert.deepEqual(investigated, [], 'straight: completed A2 is not re-earned');
+    const wreckB = straight.addRecordWreck('record_life63_b', 600);
+    sim.runTicks(540);
+    w10Pulse(sim);
+    assert.equal(state.signalInvestigation.records[sigOf(wreckB)]?.scanCount, 1, 'straight: B earns exactly its own first scan');
+    assert.deepEqual(seqs, [1, 2, 3], 'straight: three valid pulses');
+    const straightSpectrum = life63SpectrumSamples(state);
+
+    // Continue into a fresh realm through the public envelope route.
+    const resumed = life63Realm(4242, false);
+    try {
+      const leaked = [];
+      for (const name of ['spectrum:resolved', 'signal:investigated', 'economy:grantCredits']) {
+        resumed.sim.bus.on(name, () => leaked.push(name));
+      }
+      assert.equal(resumed.sim.registry.get('save').loadEnvelope(w10Clone(slot), 'quick'), true);
+      assert.deepEqual(leaked, [], 'the load itself emits no outgoing scan timeline events');
+      const rState = resumed.state;
+      const a1Back = rState.entityList.find((e) => e.data?.worldRecordId === 'record_life63_a1');
+      const a2Back = rState.entityList.find((e) => e.data?.worldRecordId === 'record_life63_a2');
+      assert.ok(a1Back && a2Back, 'both scanned wrecks respawn after Continue');
+      assert.notEqual(a1Back.id, straight.wrecks.a1.id, 'fixture: Continue renumbers A1');
+      assert.notEqual(a2Back.id, straight.wrecks.a2.id, 'fixture: Continue renumbers A2');
+      const rInvestigated = [];
+      resumed.sim.bus.on('signal:investigated', (r) => rInvestigated.push(r.signalId));
+
+      // Held pulse input from the first post-load tick: exactly one valid pulse earns,
+      // because the discarded cooldown lets it fire now and the seq gate drops held repeats.
+      rState.input.actions = rState.input.actions || {};
+      for (let i = 0; i < 30; i++) { rState.input.actions.scanPulse = true; resumed.sim.runTicks(1); }
+      assert.deepEqual(resumed.seqs, [1], 'held input earns exactly one post-Continue pulse');
+
+      const rOwn = rState.signalInvestigation;
+      const rA1 = rOwn.records[sigOf(a1Back)];
+      assert.equal(rA1?.scanCount, straightA1.scanCount, 'A1 stays known: scan count survives renumbering');
+      assert.equal(rA1?.stage, straightA1.stage, 'A1 stays known: classification stage survives');
+      assert.equal(rOwn.trackedId, sigOf(a1Back), 'tracking follows A1 to its current id');
+      assert.equal(rOwn.records[a1Sig], undefined, 'no record custody remains under the recycled numeric id');
+      assert.equal(rOwn.completed[a1Sig], undefined, 'no completed custody remains under the recycled numeric id');
+      assert.ok(rOwn.completed[sigOf(a2Back)], 'completed A2 custody follows the renumbered entity');
+      assert.equal(rOwn.completed[sigOf(a2Back)].signalId, sigOf(a2Back), 'A2 receipt repoints at the current signal id');
+      assert.deepEqual(rInvestigated, [], 'completed A2 is not re-earned after Continue');
+
+      const wreckBBack = resumed.addRecordWreck('record_life63_b', 600);
+      resumed.sim.runTicks(540);
+      w10Pulse(resumed.sim);
+      assert.equal(rOwn.records[sigOf(wreckBBack)]?.scanCount, 1, 'B earns exactly its own first scan after Continue');
+      assert.deepEqual(resumed.seqs, [1, 2], 'the second valid pulse after Continue is seq 2');
+      assert.equal(life63SpectrumSamples(rState), straightSpectrum, 'spectrum samples continue identically');
+      assert.equal(rState.spectrum?.resolved === true, state.spectrum?.resolved === true, 'spectrum resolution state matches uninterrupted play');
+    } finally {
+      resumed.sim.dispose();
+    }
+  } finally {
+    straight.sim.dispose();
+  }
+});
+
+// LIFE-63R transient leg: a persistent-flagged ship (no durable key) scanned twice and
+// tracked pre-save must rebind through the session remap on save:loaded — proven before
+// any pulse by finishing it on arrival under its NEW signal id. A sparse-stamped
+// persistent ship ({type, occupantGeneration} only) fails the remap descriptor gate and
+// its custody purges fail-closed instead of migrating to the renumbered body.
+test('LIFE-63R transient persistent target rebinds via remap; sparse stamp fails closed', () => {
+  const straight = life63Realm(4242, true);
+  try {
+    const { sim, state } = straight;
+    const sigOf = (entity) => `signal:entity:${entity.id}`;
+    const rich = sim.spawn({
+      type: 'ship', team: 2, radius: 10, hull: 100, pos: { x: 350, z: 0 },
+      factionId: 'faction_quiet', flags: { persistent: true },
+      data: { role: 'hauler', name: 'MV Rich', destPos: { x: 900, z: 0 } },
+    });
+    const sparse = sim.spawn({
+      type: 'ship', team: 2, radius: 10, hull: 100, pos: { x: 250, z: 0 },
+      flags: { persistent: true }, data: { fixtureTag: 'life63_sparse' },
+    });
+    w10Pulse(sim);
+    sim.runTicks(540);
+    w10Pulse(sim);
+    const richSig = sigOf(rich);
+    const sparseSig = sigOf(sparse);
+    assert.equal(state.signalInvestigation.records[richSig]?.scanCount, 2, 'fixture: rich target scanned twice pre-save');
+    assert.equal(state.signalInvestigation.records[sparseSig]?.scanCount, 2, 'fixture: sparse target scanned twice pre-save');
+    assert.equal(state.signalInvestigation.records[sparseSig]?.entityStable?.durable, false, 'fixture: sparse stamp is transient');
+    assert.deepEqual(
+      Object.keys(state.signalInvestigation.records[sparseSig].entityStable.stamp).sort(),
+      ['occupantGeneration', 'type'],
+      'fixture: sparse stamp carries no non-type descriptor',
+    );
+    sim.bus.emit('signal:track', { signalId: richSig, source: 'test' });
+    assert.equal(state.signalInvestigation.trackedId, richSig, 'fixture: rich target tracked pre-save');
+    const slot = JSON.parse(JSON.stringify(sim.registry.get('save').serialize('quick')));
+
+    const resumed = life63Realm(4242, false);
+    try {
+      const investigated = [];
+      resumed.sim.bus.on('signal:investigated', (r) => investigated.push(r));
+      assert.equal(resumed.sim.registry.get('save').loadEnvelope(w10Clone(slot), 'quick'), true);
+      assert.deepEqual(investigated, [], 'the load itself emits no investigation');
+      const rState = resumed.state;
+      const richBack = rState.entityList.find((e) => e.data?.name === 'MV Rich');
+      const sparseBack = rState.entityList.find((e) => e.data?.fixtureTag === 'life63_sparse');
+      assert.ok(richBack && sparseBack, 'both persistent targets respawn after Continue');
+      assert.notEqual(richBack.id, rich.id, 'fixture: Continue renumbers the rich target');
+      assert.notEqual(sparseBack.id, sparse.id, 'fixture: Continue renumbers the sparse target');
+      const rOwn = rState.signalInvestigation;
+      // save:loaded already rebound the rich target — no pulse has run in this realm yet.
+      assert.equal(rOwn.records[sigOf(richBack)]?.scanCount, 2, 'rich custody rebinds via remap at save:loaded');
+      assert.equal(rOwn.records[richSig], undefined, 'no rich custody remains under the old number');
+      assert.equal(rOwn.trackedId, sigOf(richBack), 'rich tracking follows the renumbering');
+      assert.equal(rOwn.records[sparseSig], undefined, 'sparse custody purges fail-closed instead of migrating');
+      assert.equal(rOwn.records[sigOf(sparseBack)], undefined, 'sparse body starts unrecorded in the new realm');
+
+      // Arrival finish runs on the rebound identity, never the stale pre-sweep id.
+      const player = rState.entities.get(rState.playerId);
+      player.pos = { x: richBack.pos.x, y: richBack.pos.y || 0, z: richBack.pos.z };
+      resumed.sim.runTicks(2);
+      assert.equal(investigated.length, 1, 'tracked rich target finishes once on arrival');
+      assert.equal(investigated[0].signalId, sigOf(richBack), 'finish receipt names the current signal id');
+      assert.equal(investigated[0].entityId, richBack.id, 'finish receipt names the current entity');
+
+      player.pos = { x: 0, z: 0 };
+      w10Pulse(resumed.sim);
+      assert.equal(rOwn.records[sigOf(richBack)]?.scanCount, 2, 'completed rich target is not rescanned into a fresh record');
+      assert.equal(rOwn.records[sigOf(sparseBack)]?.scanCount, 1, 'sparse body earns exactly its own first scan');
+      assert.equal(investigated.length, 1, 'no second investigation is earned after Continue');
+    } finally {
+      resumed.sim.dispose();
+    }
+  } finally {
+    straight.sim.dispose();
+  }
+});
+
+// LIFE-63R late-materializer leg (Review C IMPORTANT-2): a sector-regenerated durable
+// wreck scanned in sector B, saved while in sector A (its body is not envelope-carried),
+// must keep custody through Continue and the later travel back — scan count and
+// completed custody follow the rematerialized body and never re-complete.
+test('LIFE-63R durable wreck scanned in sector B keeps custody after Continue and travel back', () => {
+  const SECTOR_B = 'sector_ceres_belt';
+  const straight = life63Realm(4242, false);
+  try {
+    const { sim, state } = straight;
+    state.run = { kind: 'adventure' };
+    const world = sim.registry.get('world');
+    world.enterSector(SECTOR_B);
+    state.playerId = sim.spawn({
+      type: 'ship', team: 0, radius: 10, hull: 100, hullMax: 100, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, data: {},
+    }).id;
+    const homeWreck = state.entityList.find((e) => e.type === 'wreck' && e.data?.worldRecordId);
+    assert.ok(homeWreck, 'fixture: sector B regenerates a durable record wreck');
+    const b1 = homeWreck;
+    const sigOf = (entity) => `signal:entity:${entity.id}`;
+    const player = state.entities.get(state.playerId);
+    player.pos = { x: b1.pos.x - 400, z: b1.pos.z };
+    w10Pulse(sim);
+    const b1Sig = sigOf(b1);
+    assert.equal(state.signalInvestigation.records[b1Sig]?.scanCount, 1, 'fixture: B wreck scanned once in sector B');
+    assert.equal(state.signalInvestigation.records[b1Sig]?.sectorId, SECTOR_B, 'fixture: B record stamped with sector B');
+    assert.equal(state.signalInvestigation.records[b1Sig]?.entityStable?.durable, true, 'fixture: B record stamps durable');
+    sim.bus.emit('signal:surveyFiled', { signalId: b1Sig });
+    assert.ok(state.signalInvestigation.completed[b1Sig], 'fixture: B wreck completed pre-save');
+    world.enterSector(SECTOR);
+    const slot = JSON.parse(JSON.stringify(sim.registry.get('save').serialize('quick')));
+    assert.equal(
+      (slot.data.entities.persistent || []).some((e) => e.id === b1.id), false,
+      'fixture: the regen body is not envelope-carried across the save',
+    );
+
+    const resumed = life63Realm(4242, false);
+    try {
+      const investigated = [];
+      resumed.sim.bus.on('signal:investigated', (r) => investigated.push(r.signalId));
+      assert.equal(resumed.sim.registry.get('save').loadEnvelope(w10Clone(slot), 'quick'), true);
+      assert.deepEqual(investigated, [], 'the load itself earns nothing');
+      const rState = resumed.state;
+      assert.equal(rState.world.currentSectorId, SECTOR, 'Continue restores into sector A');
+      const rOwn = rState.signalInvestigation;
+
+      resumed.sim.registry.get('world').enterSector(SECTOR_B);
+      const b1Back = rState.entityList.find((e) => e.data?.worldRecordId === b1.data.worldRecordId);
+      assert.ok(b1Back, 'the sector B wreck materializes/rematerializes for the travel back');
+      assert.notEqual(b1Back.id, b1.id, 'fixture: Continue renumbers the B wreck');
+      assert.equal(rOwn.records[sigOf(b1Back)]?.scanCount, 1, 'B scan count follows it onto the body through sector:enter');
+      assert.equal(rOwn.records[sigOf(b1Back)]?.stage, state.signalInvestigation.records[b1Sig].stage, 'B stage follows it too');
+      assert.ok(rOwn.completed[sigOf(b1Back)], 'B completed custody follows the travel back');
+      assert.equal(rOwn.completed[sigOf(b1Back)].entityId, b1Back.id, 'B receipt repoints at the current entity');
+      assert.equal(rOwn.records[b1Sig], undefined, 'no B custody remains under the saved key');
+      assert.equal(resumed.sim.registry.get('scanner')._signalRebindUnresolved.size, 0,
+        'the sector:enter sweep drains the unresolved set');
+      assert.deepEqual(investigated, [], 'entry itself earns nothing');
+
+      const rPlayer = rState.entities.get(rState.playerId);
+      rPlayer.pos = { x: b1Back.pos.x - 400, z: b1Back.pos.z };
+      w10Pulse(resumed.sim);
+      assert.deepEqual(investigated, [], 'completed B wreck does not complete a second time after travel');
+      assert.equal(rOwn.records[sigOf(b1Back)]?.scanCount, 1, 'completed B wreck is not rescanned into a fresh record');
     } finally {
       resumed.sim.dispose();
     }

@@ -177,3 +177,210 @@ test('published-grid pulse retains off-grid service POI once, dedups indexed wre
   assert.deepEqual(state.entityList.map((entity) => entity.id), rosterBefore,
     'borrowed roster order and length are untouched by supplemental appends');
 });
+
+test('a recycled numeric id never inherits the dead holder scan or completed custody', () => {
+  const t = boot();
+  const first = t.sim.spawn({
+    type: 'ship', team: 2, pos: { x: 400, z: 0 }, radius: 10, mass: 0, collides: false, data: {},
+  });
+  pulse(t);
+  const signalId = `signal:entity:${first.id}`;
+  assert.equal(t.state.signalInvestigation.records[signalId]?.scanCount, 1, 'fixture: first holder scanned once');
+  t.bus.emit('signal:surveyFiled', { signalId });
+  assert.ok(t.state.signalInvestigation.completed[signalId], 'fixture: first holder completed before dying');
+  t.events.investigated.length = 0; // the staging completion itself legitimately filed once
+
+  // Death hands the numeric id back to the allocator; the next spawn takes it (LIFO reuse).
+  first.alive = false;
+  t.sim.runTicks(2);
+  const second = t.sim.spawn({
+    type: 'ship', team: 2, pos: { x: 400, z: 0 }, radius: 10, mass: 0, collides: false, data: {},
+  });
+  assert.equal(second.id, first.id, 'fixture: allocator recycled the dead holder numeric id');
+  assert.notEqual(second.occupantGeneration, first.occupantGeneration,
+    'fixture: the recycled holder is a different body (fresh occupant generation)');
+
+  t.sim.runTicks(Math.ceil(8.1 / SIM_DT));
+  pulse(t);
+  const record = t.state.signalInvestigation.records[signalId];
+  assert.equal(record?.scanCount, 1, 'second holder earns its own first scan, not the dead holder count');
+  assert.equal(record?.status, 'detected');
+  assert.equal(t.state.signalInvestigation.completed[signalId], undefined,
+    'dead holder completed custody does not suppress the new body');
+  assert.equal(t.events.investigated.length, 0, 'no investigation receipt is replayed for the new body');
+});
+
+test('descriptor gain and a later durable binding never purge the same body custody', () => {
+  const t = boot();
+  const done = t.sim.spawn({
+    type: 'ship', team: 2, pos: { x: 400, z: 0 }, radius: 10, mass: 0, collides: false, data: {},
+  });
+  const live = t.sim.spawn({
+    type: 'ship', team: 2, pos: { x: 500, z: 0 }, radius: 10, mass: 0, collides: false, data: {},
+  });
+  pulse(t);
+  const doneSig = `signal:entity:${done.id}`;
+  const liveSig = `signal:entity:${live.id}`;
+  assert.equal(t.state.signalInvestigation.records[liveSig]?.scanCount, 1, 'fixture: live holder scanned once');
+  t.bus.emit('signal:surveyFiled', { signalId: doneSig });
+  assert.ok(t.state.signalInvestigation.completed[doneSig], 'fixture: holder completed pre-mutation');
+  t.events.investigated.length = 0;
+  // Descriptors the mint-time stamp never captured appear on both live bodies.
+  for (const ship of [done, live]) {
+    ship.data.role = 'hauler';
+    ship.data.displayName = 'MV Gain';
+  }
+  t.sim.runTicks(Math.ceil(8.1 / SIM_DT));
+  pulse(t);
+  assert.equal(t.state.signalInvestigation.records[liveSig]?.scanCount, 2,
+    'descriptor gain carries the scan count instead of purging the same body');
+  assert.ok(t.state.signalInvestigation.completed[doneSig], 'completed custody survives descriptor gain');
+  assert.equal(t.events.investigated.length, 0, 'no second investigation for the completed holder');
+  // A transient→durable flip (worldRecordId binds after minting) is the same body too.
+  live.data.worldRecordId = 'record_gain_flip';
+  t.sim.runTicks(Math.ceil(8.1 / SIM_DT));
+  pulse(t);
+  assert.equal(t.state.signalInvestigation.records[liveSig]?.scanCount, 3,
+    'durable flip carries the scan count instead of purging');
+  assert.equal(t.state.signalInvestigation.records[liveSig]?.entityStable?.durable, true,
+    'fixture: the carried record now stamps durable');
+});
+
+test('a recycled-id purge clears receipts, clue, discovery and tracking together', () => {
+  const t = boot();
+  const rich = t.sim.spawn({
+    type: 'ship', team: 2, pos: { x: 400, z: 0 }, radius: 10, mass: 0, collides: false,
+    data: { role: 'hauler', name: 'MV Rich', destPos: { x: 900, z: 0 }, falseManifest: { cargoHint: 'declared bulk ore freight' } },
+  });
+  const plain = t.sim.spawn({
+    type: 'ship', team: 2, pos: { x: 500, z: 0 }, radius: 10, mass: 0, collides: false, data: {},
+  });
+  pulse(t);
+  const richSig = `signal:entity:${rich.id}`;
+  const plainSig = `signal:entity:${plain.id}`;
+  const own = () => t.state.signalInvestigation;
+  assert.equal(own().records[richSig]?.scanCount, 1, 'fixture: rich holder scanned');
+  assert.ok(own().clues.subjects[`manifest:${rich.id}`], 'fixture: shipment clue subject filed for rich holder');
+  assert.ok(Object.values(own().discoveryMemory.subjects).some((row) => row.entityId === rich.id),
+    'fixture: discovery subject filed for rich holder');
+  t.bus.emit('signal:track', { signalId: plainSig, source: 'test' });
+  assert.equal(own().trackedId, plainSig, 'fixture: plain holder tracked');
+  t.bus.emit('signal:surveyFiled', { signalId: richSig });
+  assert.ok(own().completed[richSig], 'fixture: rich holder completed');
+  assert.ok(own().receipts.some((row) => row.signalId === richSig), 'fixture: rich receipt filed');
+  t.events.investigated.length = 0;
+
+  rich.alive = false;
+  plain.alive = false;
+  t.sim.runTicks(2);
+  const richNext = t.sim.spawn({
+    type: 'ship', team: 2, pos: { x: 400, z: 0 }, radius: 10, mass: 0, collides: false, data: {},
+  });
+  const plainNext = t.sim.spawn({
+    type: 'ship', team: 2, pos: { x: 500, z: 0 }, radius: 10, mass: 0, collides: false, data: {},
+  });
+  assert.equal(richNext.id, rich.id, 'fixture: rich number recycled first (free pool order)');
+  assert.equal(plainNext.id, plain.id, 'fixture: plain number recycled second (free pool order)');
+  assert.notEqual(plainNext.occupantGeneration, plain.occupantGeneration, 'fixture: plain holder is a fresh body');
+  assert.notEqual(richNext.occupantGeneration, rich.occupantGeneration, 'fixture: rich holder is a fresh body');
+
+  t.sim.runTicks(Math.ceil(8.1 / SIM_DT));
+  pulse(t);
+  assert.equal(own().records[richSig]?.scanCount, 1, 'rich number starts its own first scan');
+  assert.equal(own().records[richSig]?.status, 'detected');
+  assert.equal(own().completed[richSig], undefined, 'dead holder completed custody purged');
+  assert.equal(own().receipts.some((row) => row.signalId === richSig), false, 'dead holder receipt leaves the ledger');
+  assert.equal(own().clues.subjects[`manifest:${rich.id}`], undefined, 'dead holder clue subject purged');
+  assert.equal(Object.values(own().discoveryMemory.subjects).some((row) => row.entityId === rich.id), false,
+    'dead holder discovery subjects purged');
+  assert.equal(own().records[plainSig]?.scanCount, 1, 'plain number starts its own first scan');
+  assert.equal(own().trackedId, null, 'tracked pointer purged with the dead holder, not aliased to the new body');
+  assert.equal(t.events.investigated.length, 0, 'no investigation is replayed for recycled holders');
+});
+
+test('a legacy unstamped tracked record fails closed in deserialize instead of following the numeric holder', () => {
+  const t = boot();
+  const ship = t.sim.spawn({
+    type: 'ship', team: 2, pos: { x: 400, z: 0 }, radius: 10, mass: 0, collides: false, data: {},
+  });
+  pulse(t);
+  const signalId = `signal:entity:${ship.id}`;
+  t.bus.emit('signal:track', { signalId, source: 'test' });
+  assert.equal(t.state.signalInvestigation.trackedId, signalId, 'fixture: tracked pre-serialize');
+  // Pre-stamp legacy bytes: the same saved slice with entityStable stripped, as a save
+  // written before stamps existed would carry it, fed through the real owner restore.
+  const slice = JSON.parse(JSON.stringify(t.sim.registry.get('scanner').serialize()));
+  delete slice.records[signalId].entityStable;
+  t.sim.registry.get('scanner').deserialize(slice);
+  assert.equal(t.state.signalInvestigation.trackedId, null, 'unstamped tracked custody fails closed at deserialize');
+  assert.equal(t.state.signalInvestigation.records[signalId]?.scanCount, 1, 'the legacy record itself still restores');
+  t.player.pos.x = ship.pos.x - 50;
+  t.sim.runTicks(3);
+  assert.equal(t.events.investigated.length, 0, 'the bare numeric holder is never finished by legacy tracking');
+});
+
+test('a renumber swap cycle keeps each body custody on its own hull', () => {
+  const wreckSpec = (recordId, x, id) => ({
+    type: 'wreck', team: 2, ...(id ? { id } : {}), pos: { x, z: 0 }, radius: 10, hull: 1, mass: 0,
+    collides: false, data: { worldRecordId: recordId, wreckClass: 'hauler', salvagePool: { cmdty_ore_iron: 4 } },
+  });
+  const first = boot();
+  const aBody = first.sim.spawn(wreckSpec('record_swap_a', 400));
+  const bBody = first.sim.spawn(wreckSpec('record_swap_b', 300));
+  pulse(first);
+  const aSig = `signal:entity:${aBody.id}`;
+  const bSig = `signal:entity:${bBody.id}`;
+  first.bus.emit('signal:track', { signalId: aSig, source: 'test' });
+  first.bus.emit('signal:surveyFiled', { signalId: bSig });
+  assert.equal(first.state.signalInvestigation.trackedId, aSig, 'fixture: A tracked pre-save');
+  assert.ok(first.state.signalInvestigation.completed[bSig], 'fixture: B completed pre-save');
+  const slice = JSON.parse(JSON.stringify(first.sim.registry.get('scanner').serialize()));
+
+  // Fresh realm: the A body now holds B's old number, the B body holds A's (id reservations).
+  const second = boot();
+  const aAtB = second.sim.spawn(wreckSpec('record_swap_a', 400, bBody.id));
+  const bAtA = second.sim.spawn(wreckSpec('record_swap_b', 300, aBody.id));
+  assert.equal(aAtB.id, bBody.id, 'fixture: A body now holds B old number');
+  assert.equal(bAtA.id, aBody.id, 'fixture: B body now holds A old number');
+  second.sim.registry.get('scanner').deserialize(slice);
+  second.bus.emit('save:loaded', { slot: 'quick' });
+  const own = second.state.signalInvestigation;
+  assert.equal(own.records[bSig]?.entityStable?.key, 'record:record_swap_a', 'A custody lands on the A body at B old number');
+  assert.equal(own.records[bSig]?.scanCount, 1, 'A scan count intact across the swap');
+  assert.equal(own.trackedId, bSig, 'A tracking follows the swap');
+  assert.equal(own.records[aSig]?.entityStable?.key, 'record:record_swap_b', 'B custody lands on the B body at A old number');
+  assert.ok(own.completed[aSig], 'B completed custody intact across the swap');
+  assert.equal(own.completed[aSig].entityId, aBody.id, 'B receipt repoints at the B body current number');
+  assert.equal(own.receipts.some((row) => row.signalId === bSig), false, 'no receipt claims the wrong side of the swap');
+  second.events.investigated.length = 0;
+  pulse(second);
+  assert.equal(own.records[bSig]?.scanCount, 2, 'A earns its carried second scan after the swap');
+  assert.deepEqual(second.events.investigated, [], 'completed B is not re-earned after the swap');
+});
+
+test('Continue preserves both scanned manifests when the two haulers swap numeric IDs', () => {
+  const ship = (record, x, id) => ({
+    type: 'ship', team: 2, ...(id == null ? {} : { id }), pos: { x, z: 0 }, radius: 10,
+    mass: 0, collides: false, data: { worldRecordId: record, role: 'hauler', name: record,
+      destPos: { x: 900, z: 0 }, falseManifest: { cargoHint: 'declared bulk ore freight' } },
+  });
+  const first = boot();
+  const a = first.sim.spawn(ship('a', 400));
+  const b = first.sim.spawn(ship('b', 500));
+  pulse(first);
+  const before = first.state.signalInvestigation.clues.subjects;
+  const saved = JSON.parse(JSON.stringify(first.sim.registry.get('scanner').serialize()));
+  const next = boot();
+  next.sim.spawn(ship('a', 400, b.id));
+  next.sim.spawn(ship('b', 500, a.id));
+  next.sim.registry.get('scanner').deserialize(saved);
+  next.bus.emit('save:loaded', { slot: 'quick' });
+  const own = next.state.signalInvestigation;
+  for (const [from, to] of [[a.id, b.id], [b.id, a.id]]) {
+    const original = before['manifest:' + from];
+    assert.ok(original);
+    const key = 'manifest:' + to;
+    assert.deepEqual(own.clues.subjects[key], { ...original, subjectId: key });
+    assert.equal(own.records['signal:entity:' + to].entityStable.key, 'record:' + (from === a.id ? 'a' : 'b'));
+  }
+});
