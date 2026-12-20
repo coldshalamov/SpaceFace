@@ -5923,7 +5923,7 @@ export const vfx = {
     const scaledRadius = scaleDeathExplosionRadius(victim.radius, death.tier);
     // The ONE kill beat: flash core + hull white-out now, the explosion at event time + the
     // class offset. The resolved record is the one decision point for how this death presents.
-    this._fireKillBeat(p, death.classId, scaledRadius, death.cause, death.mass);
+    this._fireKillBeat(p, death.classId, scaledRadius, death.cause, death.mass, live, !!kraken);
   },
 
   /**
@@ -5931,7 +5931,7 @@ export const vfx = {
    * event's own frame; the phased explosion starts now for small hulls and at event time + the
    * class offset for larger ones. No overload window, no second detonation. Presentation only.
    */
-  _fireKillBeat(p, classId, scaledRadius, cause, mass) {
+  _fireKillBeat(p, classId, scaledRadius, cause, mass, live = p?.entity || this.state?.entities?.get(p?.id), krakenPieces) {
     const presented = worldNowFor(this.state);
     const now = Number.isFinite(presented) ? presented : (this._t || 0);
     const pos = this._posFrom(p, p && p.id);
@@ -5944,15 +5944,20 @@ export const vfx = {
     }
     if (pos && this._scene) {
       // Snapshot before the offset can outlive the victim's slot.
-      const live = p.entity || this.state?.entities?.get(p.id);
       const materialId = explosionSourceMaterial(p, live);
       const input = this._destructionInput(p, pos, scaledRadius, materialId, live);
+      input.breach = { ...input.breach };
+      if (input.direction) input.direction = { ...input.direction };
+      if (input.normal) input.normal = { ...input.normal };
       if (input.targetVelocity) input.targetVelocity = { ...input.targetVelocity };
+      input.angVel = Number.isFinite(live?.angVel) ? live.angVel : 0;
+      input.rot = Number.isFinite(live?.rot) ? live.rot : NaN;
+      input.krakenPieces = krakenPieces ?? !!ironKrakenDeathProfile(p, live);
       if (materialId === 'fuel' || materialId === 'reactor') {
         this._emitKillFlash(input.breach, input.extent, input);
       }
       this._noteKillHandoff(p, pos);
-      p = { ...p, destructionInput: input };
+      p = { ...p, pos: { ...pos }, destructionInput: input };
     }
     const contact = Number.isFinite(p?.simTime) ? p.simTime : now;
     const at = contact + killBeatRecipe(classId).offsetS;
@@ -6230,23 +6235,25 @@ export const vfx = {
 
   _queueExplosion(p, classId, radiusOverride, causeOverride, mass, kill = false) {
     if (!this._scene || !this._explosions) return false;
-    const entity = p?.entity || this._ent(p?.id);
+    // A delayed beat belongs to the dead hull, even if its id was reused.
+    const captured = kill && p?.destructionInput;
+    const entity = captured ? null : p?.entity || this._ent(p?.id);
     const center = p?.pos || this._posFrom(p, p?.id) || p?.presentation?.position;
     if (!center) return false;
     const radius = Number.isFinite(radiusOverride)
       ? Math.max(2, radiusOverride)
       : Math.max(2, Number(p?.radius) || 6);
-    const input = (kill && p.destructionInput) || this._destructionInput(p, center, radius,
+    const input = captured || this._destructionInput(p, center, radius,
       explosionSourceMaterial(p || {}, entity), entity);
     const { materialId } = input;
     const { breach: pos, direction, targetVelocity } = input;
-    const angVel = Number.isFinite(entity?.angVel) ? entity.angVel : 0;
-    const rot = Number.isFinite(entity?.rot) ? entity.rot : NaN;
+    const angVel = input.angVel ?? (Number.isFinite(entity?.angVel) ? entity.angVel : 0);
+    const rot = input.rot ?? (Number.isFinite(entity?.rot) ? entity.rot : NaN);
     // Both thermal families own their ejecta. Use the fuel exclusion below for
     // generic hull debris while retaining the actual substance in the lifecycle.
     const sourceMaterial = input.combustible ? 'fuel' : materialId;
     const mineralSource = sourceMaterial === 'rock' || sourceMaterial === 'ice';
-    const krakenPieces = !!ironKrakenDeathProfile(p, entity);
+    const krakenPieces = input.krakenPieces ?? !!ironKrakenDeathProfile(p, entity);
     const admission = deriveVfxAdmissionMetadata(p || {}, this.state);
     if (kill) admission.admissionPriority = 1;
     const entry = this._explosions.start({

@@ -257,23 +257,29 @@ test('FX-41 reactor and burning fuel retain their breach after delayed victim re
   for (const evidence of [{ materialId:'reactor' }, { burningFuel:true }, { payload:{materialId:'fuel'} }, { ignition:true }]) {
     const {system:h,pool,surfaces}=fixture();
     t.after(()=>pool.dispose());
-    const victim={id:5,type:'ship',radius:50,mass:300,vel:{x:20,z:0},data:evidence};
+    const victim={id:5,type:'ship',radius:50,mass:300,vel:{x:20,z:0},rot:1.25,angVel:-2,data:evidence};
     Object.assign(h,{
       _explosions:new PhasedExplosionLifecycle(),_pendingDetonations:[],_detonationCount:0,
       _noteKillHandoff(){}, _eventLight(){}, _killBreachHeat(){}, _admitAndSpawnArcadeStructural(){},
       bus:{emit(){}}, _ensurePowerFx:()=>assert.fail('stacked ship blast'),
     });
     h.state.entities=new Map([[5,victim]]);
+    const position = {x:8,z:1};
     h._onKilled({id:5,type:'ship',pos:{x:0,z:0},capital:true, ...evidence,
-      presentation:{position:{x:8,z:1},normal:{x:0,z:1}}});
+      presentation:{position,normal:{x:0,z:1}}});
     assert.deepEqual(surfaces.map(a=>[a[0],a[1],a[3]]),[[0,8,1]]);
     victim.vel.x=0;
+    position.x=300;
     h.state.entities.clear();
+    if (evidence.ignition) h.state.entities.set(5, {id:5,rot:3,angVel:8});
     h.state.simTime+=1;
     h._updatePendingDetonations();
     h._explosions.update(0,h._emitExplosionPhase.bind(h));
     assert.deepEqual(surfaces.map(a=>[a[0],a[10]]),[[0,20],[4,20]]);
     assert.equal(h._explosions.entries[0].extent,50);
+    assert.equal(h._explosions.entries[0].x,8);
+    assert.equal(h._explosions.entries[0].rot,1.25);
+    assert.equal(h._explosions.entries[0].angVel,-2);
   }
 });
 
