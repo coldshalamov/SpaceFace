@@ -114,13 +114,15 @@ test('swing-trace boundary reset clears quiet latch', () => {
 
 test('a delayed release grade paints only its own presented trail and clears on relatch', () => {
   const { system, state, bus, target } = makeHarness();
-  state.player.tether = { active: true, targetId: target.id };
+  state.player.tether = { active: true, targetId: target.id, phase: 'loaded', restLength: 30 };
+  system._updateTetherCable(DT);
   system._updateMasslineSwingTrace(DT);
   target.pos.z += 6;
   system._updateMasslineSwingTrace(DT);
   const { trace, scratch } = system._masslineSwingTrace;
   const grade = { sourceId: PLAYER_ID, targetId: target.id, classification: 'messy' };
   state.player.tether.active = false;
+  bus.emit('tether:released', { targetId: target.id });
   bus.emit('tether:releaseRated', { ...grade, targetId: 50 });
   assert.equal(trace.releaseColor, null);
   bus.emit('tether:releaseRated', grade);
@@ -143,10 +145,10 @@ test('VFX destroy retires strip and seam owners before the next scene setup', ()
     system.destroy();
     for (const owner of owners) assert.equal(owner.disposed, true);
     assert.equal(system._routeRibbon, null);
-    assert.equal(oldLine.parent, null);
+    assert.ok(oldLine.parent === null);
     const { system: next } = makeHarness(scene);
     next._writeWorldSegment('_routeRibbon', 0xffffff, 2, 3, 12, 3, 1);
-    assert.notEqual(next._routeRibbon.mesh, oldLine);
+    assert.ok(next._routeRibbon.mesh !== oldLine);
     assert.equal(oldLine.geometry.attributes.position.getX(2), 8);
     for (const slot of slots) assert.equal(next[slot].dynamicBufferOwner.disposed, false);
     next.destroy();

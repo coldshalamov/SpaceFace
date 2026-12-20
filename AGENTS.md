@@ -46,7 +46,11 @@ each other while they do that.
 
 - The owner's laptop crashes under bursts of heavy processes (page-file and SSD bugchecks). Never burst.
 - Every test or heavy command goes through `node scripts/test-kit/own-tree.mjs --own=<files> -- <cmd>` or
-  `node scripts/fleet/game-lock.mjs run -- <cmd>`. Both take a machine-wide slot. Never run the whole suite.
+  `node scripts/fleet/game-lock.mjs run -- <cmd>`. Named Node tests can run in parallel under a shared
+  Windows memory budget. Keep heavy runs serialized. Never run the whole suite.
+- Compare scene references with `assert.ok(mesh.parent === expected, 'wrong parent')` or compare
+  scalar IDs. Passing a connected scene to an assertion formatter exhausted Windows commit on an
+  expected test failure. Keep failure output small even when testing against old code.
 - Builders check the sim with `npm run -s check:sim:quick`. The 20-repeat `npm run check:sim` is the lead's, once per batch.
 - Never start more than one game. Anything that boots the game runs inside game-lock.
 - `scripts/fleet/host-guard.ps1` kills runaway processes; the fleet runner starts it.

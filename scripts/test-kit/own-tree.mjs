@@ -27,7 +27,7 @@ if (sep < 0 || sep === argv.length - 1) {
 }
 // Put the overlay builder, test runner and every fork in one bounded Windows
 // job before reading any blobs. A nested invocation already inherits that job.
-if (process.platform === 'win32' && !inheritedOwnerHoldsLock()) {
+if (process.platform === 'win32' && !process.env.SPACEFACE_TEST_JOB && !inheritedOwnerHoldsLock()) {
   process.argv = [process.execPath, join(here, '../fleet/game-lock.mjs'), 'run', '--',
     process.execPath, fileURLToPath(import.meta.url), ...argv];
   await import('../fleet/game-lock.mjs');

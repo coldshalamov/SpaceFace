@@ -1038,18 +1038,18 @@ test('one cooked Rig binds independent lives and keeps the outgoing fit mounted 
     const second = roots.get(b.id);
     const meshName = 'LOD0_MOTION_HULL_CORE_Hull';
     const mesh = root => root.getObjectByName(meshName);
-    assert.equal(pkg.hullBindings, plan);
-    assert.notEqual(mesh(first), mesh(second));
-    assert.equal(mesh(first).geometry, mesh(second).geometry);
-    assert.equal(mesh(first).geometry, record.primitives.find(p => p.name === meshName).geometry);
+    assert.ok(pkg.hullBindings === plan);
+    assert.ok(mesh(first) !== mesh(second));
+    assert.ok(mesh(first).geometry === mesh(second).geometry);
+    assert.ok(mesh(first).geometry === record.primitives.find(p => p.name === meshName).geometry);
     assert.equal(first.userData.authoredMotionControllers.length, 1);
     assert.equal(second.userData.authoredMotionControllers.length, 1);
     const peer = second.userData.authoredMotionControllers[0];
     const assertIndependent = root => {
       assertCompiledOnce();
-      assert.equal(mesh(root).geometry, mesh(second).geometry);
+      assert.ok(mesh(root).geometry === mesh(second).geometry);
       const [driver] = root.userData.authoredMotionControllers;
-      assert.notEqual(driver, peer);
+      assert.ok(driver !== peer);
       assert.equal(driver.groupNodeCount('hull_core'), target.nodes.length);
       const pivot = root.getObjectByName('MOTION_HULL_CORE');
       assert.equal(hasBoundRigidMotionNode(driver, pivot, 'hull_core'), true);
@@ -1069,7 +1069,7 @@ test('one cooked Rig binds independent lives and keeps the outgoing fit mounted 
     first.userData.updateLod('lod0');
     const socket = 'SOCKET_Utility_Dorsal';
     const mount = 'GLTFKit_Module_mod_winch_hd_' + socket + '_FIXTURE_pods/pod_utility.glb';
-    assert.equal(first.getObjectByName(mount), undefined);
+    assert.ok(first.getObjectByName(mount) === undefined);
     a.data.fittings.push('mod_winch_hd');
     markAuthoredBoundaryForReadmission(a.mesh, 'refit');
     const gate = Promise.withResolvers();
@@ -1079,15 +1079,15 @@ test('one cooked Rig binds independent lives and keeps the outgoing fit mounted 
       assert.equal(mounted.length, 1);
       assert.equal(mounted[0].visible, true);
       assert.ok(mounted[0].isMesh || mounted[0].userData.spacefaceInstanceProxy);
-      assert.equal(second.parent, b.mesh);
+      assert.ok(second.parent === b.mesh);
     };
     await admit(a, {
       prepareAuthoredGpuResidency() { waiting = true; return gate.promise; },
     }, () => {
       checkFrame();
       if (waiting && !gateReleased) {
-        assert.equal(first.parent, a.mesh);
-        assert.equal(roots.get(a.id), first);
+        assert.ok(first.parent === a.mesh);
+        assert.ok(roots.get(a.id) === first);
         gateReleased = true;
         gate.resolve({ skipped: false });
       }
@@ -1095,8 +1095,8 @@ test('one cooked Rig binds independent lives and keeps the outgoing fit mounted 
     assert.equal(gateReleased, true);
     const fitted = roots.get(a.id);
     assertIndependent(fitted);
-    assert.equal(first.parent, null);
-    assert.equal(fitted.parent, a.mesh);
+    assert.ok(first.parent === null);
+    assert.ok(fitted.parent === a.mesh);
     assert.equal(fitted.getObjectsByProperty('name', socket).length, 1);
     const anchor = fitted.getObjectByName(socket);
     assert.equal(plan.rows[plan.sockets[socket]].name, socket);
@@ -1104,22 +1104,22 @@ test('one cooked Rig binds independent lives and keeps the outgoing fit mounted 
     assert.equal(anchor.userData.role, 'utility');
     const local = fitted.userData.hull.worldToLocal(anchor.getWorldPosition(new THREE.Vector3()));
     assert.ok(fitted.getObjectByName(mount).position.distanceTo(local) < 1e-6);
-    assert.equal(second.getObjectByName(mount), undefined);
-    assert.equal(pkg.hullBindings, plan);
+    assert.ok(second.getObjectByName(mount) === undefined);
+    assert.ok(pkg.hullBindings === plan);
     canvas.dispatchEvent(new Event('webglcontextlost'));
     assert.equal(originalDevice.current(), false);
     canvas.dispatchEvent(new Event('webglcontextrestored'));
     const restored = residencyDevice(renderer);
-    assert.notEqual(restored.gpu, originalDevice.gpu);
+    assert.ok(restored.gpu !== originalDevice.gpu);
     assert.equal(originalDevice.gpu.live, false);
     markAuthoredBoundaryForReadmission(a.mesh, 'context-restored');
     await admit(a, {}, checkFrame);
     const rebound = roots.get(a.id);
-    assert.notEqual(rebound, fitted);
+    assert.ok(rebound !== fitted);
     assertIndependent(rebound);
     assert.ok(rebound.getObjectByName(mount));
-    assert.equal(mesh(rebound).geometry, mesh(second).geometry);
-    assert.equal(pkg.hullBindings, plan);
+    assert.ok(mesh(rebound).geometry === mesh(second).geometry);
+    assert.ok(pkg.hullBindings === plan);
     assert.equal(decodes, 1);
   } finally {
     for (const root of roots.values()) {

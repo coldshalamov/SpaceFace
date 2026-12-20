@@ -87,15 +87,23 @@ public static class SpaceFaceGameJob
                 File.WriteAllText(jobPath, "");
                 try
                 {
-                    IntPtr command = StartInJob(job, commandLine);
+                    // A shared outer job bounds combined memory while each child
+                    // job keeps its own teardown and individual ceiling.
+                    IntPtr budget = CreateJobObjectW(IntPtr.Zero, @"Local\SpaceFaceWorkBudget");
+                    if (budget == IntPtr.Zero) throw LastError("open the shared memory budget");
                     try
                     {
-                        return WaitForCommand(owner, command, job, stopPath, volumes);
+                        var aggregate = new LimitInformation();
+                        aggregate.Basic.Flags = JobMemoryLimit;
+                        ulong hostMiB = ToMiB(memory.PhysicalTotal, memory.PageSize);
+                        aggregate.JobMemory = new UIntPtr(Math.Max(1024UL, hostMiB / 3) * MiB);
+                        Check(SetInformationJobObject(budget, ExtendedLimitInformation, ref aggregate,
+                            Marshal.SizeOf(aggregate)), "set the shared memory budget");
+                        IntPtr command = StartInJob(budget, job, commandLine);
+                        try { return WaitForCommand(owner, command, job, stopPath, volumes); }
+                        finally { CloseHandle(command); }
                     }
-                    finally
-                    {
-                        CloseHandle(command);
-                    }
+                    finally { CloseHandle(budget); }
                 }
                 finally
                 {
@@ -144,14 +152,14 @@ public static class SpaceFaceGameJob
         return "Local\\SpaceFaceGameJob-" + nonce;
     }
 
-    private static IntPtr StartInJob(IntPtr job, string commandLine)
+    private static IntPtr StartInJob(IntPtr budget, IntPtr job, string commandLine)
     {
         IntPtr size = IntPtr.Zero;
         InitializeProcThreadAttributeList(IntPtr.Zero, 2, 0, ref size);
         if (size == IntPtr.Zero) throw LastError("size the process attributes");
 
         IntPtr attributes = Marshal.AllocHGlobal(size);
-        IntPtr jobList = Marshal.AllocHGlobal(IntPtr.Size);
+        IntPtr jobList = Marshal.AllocHGlobal(2 * IntPtr.Size);
         var streams = new IntPtr[3];
         IntPtr handleList = Marshal.AllocHGlobal(streams.Length * IntPtr.Size);
         try
@@ -159,8 +167,9 @@ public static class SpaceFaceGameJob
             Check(InitializeProcThreadAttributeList(attributes, 2, 0, ref size), "initialize process attributes");
             try
             {
-                Marshal.WriteIntPtr(jobList, job);
-                Check(UpdateProcThreadAttribute(attributes, 0, JobListAttribute, jobList, new IntPtr(IntPtr.Size),
+                Marshal.WriteIntPtr(jobList, budget);
+                Marshal.WriteIntPtr(jobList, IntPtr.Size, job);
+                Check(UpdateProcThreadAttribute(attributes, 0, JobListAttribute, jobList, new IntPtr(2 * IntPtr.Size),
                     IntPtr.Zero, IntPtr.Zero), "attach the job at process creation");
                 streams[0] = InheritableStream(-10, 0x80000000); // stdin, GENERIC_READ
                 streams[1] = InheritableStream(-11, 0x40000000); // stdout, GENERIC_WRITE

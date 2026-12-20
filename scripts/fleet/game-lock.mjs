@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // One game at a time on this machine (owner, 2026-11-11: the laptop crashed twice under several
-// simultaneous game/browser boots). Anything that starts the game, a browser or Electron â€”
-// check:playable, player-truth, probes, ui-bench, the gate â€” runs under this lock:
+// simultaneous game/browser boots). Anything that starts the game, a browser or Electron —
+// check:playable, player-truth, probes, ui-bench, the gate — runs under this lock:
 //
 //   node scripts/fleet/game-lock.mjs run -- <command> [args...]   (waits for the lock, runs, releases)
 //   node scripts/fleet/game-lock.mjs status
@@ -268,8 +268,14 @@ const label = cmd.join(' ').slice(0, 120);
 // Unix keeps the separate lightweight routes. On Windows every command
 // needs kernel accounting, including bench captures and headless tests.
 const serverOnlyBench = !windows && cmd[0] === 'node' && cmd[1] === 'scripts/ui-bench.mjs';
-const testCommand = isHeadlessCommand(cmd);
-const headless = !windows && !serverOnlyBench && testCommand;
+// The overlay itself is a Node entry point. Classify the command inside it,
+// keeping replays, cooks, browsers and arbitrary scripts in the heavy lane.
+const overlay = /(?:^|[\\/])own-tree\.mjs$/.test(cmd[1] || '') && cmd.includes('--');
+const inner = overlay ? cmd.slice(cmd.indexOf('--') + 1) : cmd;
+const testCommand = isHeadlessCommand(inner);
+const focused = windows && testCommand && inner.includes('--test')
+  && inner.some(a => /\.(?:test|spec)\.[cm]?js$/.test(a)) && !cmd.includes('--snapshot-src');
+const headless = windows ? focused : !serverOnlyBench && testCommand;
 // Windows always bounds the command tree. A caller can request a tighter limit.
 const requestedCommitLimit = process.env.SF_LOCK_MAX_COMMIT_MIB;
 const commitLimitMiB = requestedCommitLimit === undefined ? 0 : Number(requestedCommitLimit);
@@ -278,7 +284,7 @@ if (requestedCommitLimit !== undefined &&
   console.error('[game-lock] SF_LOCK_MAX_COMMIT_MIB must be a positive integer in MiB.');
   process.exit(2);
 }
-if (commitLimitMiB > 0 && (!windows || serverOnlyBench || headless)) {
+if (commitLimitMiB > 0 && !windows) {
   console.error('[game-lock] SF_LOCK_MAX_COMMIT_MIB requires a Windows job.');
   process.exit(2);
 }
@@ -322,7 +328,7 @@ if (headless) {
 // well so a browser, shader cook or bench cannot overlap a heavy replay.
 try {
   const { acquireHeavySlot } = await import('./host-slots.mjs');
-  await acquireHeavySlot('game-lock:' + label);
+  if (!focused) await acquireHeavySlot('game-lock:' + label);
 } catch (error) {
   if (!headless && !serverOnlyBench) release();
   throw error;
@@ -337,7 +343,10 @@ let executionCmd = cmd;
 let stopPath;
 let jobPath;
 let held;
-if (!serverOnlyBench && !headless) {
+if (focused) {
+  held = { pid: process.pid, at: Date.now(), nonce: randomUUID() };
+  childEnv.SPACEFACE_TEST_JOB = held.nonce;
+} else if (!serverOnlyBench && !headless) {
   held = readLock();
   if (!held || held.pid !== process.pid) {
     console.error('[game-lock] ownership changed before the command could start.');
@@ -368,7 +377,8 @@ if (windows && held) {
   const commandLine = needsShell
     ? [quoteWindowsArg(shell), '/d /s /c', '"' + executionCmd.map(q).join(' ') + '"'].join(' ')
     : [executable, ...executionCmd.slice(1)].map(quoteWindowsArg).join(' ');
-  childEnv[WINDOWS_ENV] = JSON.stringify({ path: LOCK, owner: held, stopPath, jobPath, commandLine, commitLimitMiB });
+  childEnv[WINDOWS_ENV] = JSON.stringify({ path: focused ? null : LOCK, owner: held, stopPath, jobPath, commandLine,
+    commitLimitMiB: focused ? Math.min(4096, commitLimitMiB || 4096) : commitLimitMiB });
   child = spawn(WINDOWS_HOST, WINDOWS_ARGS, childOptions);
 } else {
   if (windows) childOptions.detached = true;
