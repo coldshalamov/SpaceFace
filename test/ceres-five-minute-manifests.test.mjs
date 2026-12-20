@@ -103,7 +103,7 @@ test('checker preflight and paired evidence command cannot relaunch a runtime', 
     /runCeresFiveMinuteAcceptance|preflightCeresFiveMinuteRuntime|launchCeres(?:Browser|Electron)Runtime/,
   );
 
-  const pairCommand = packageJson.scripts['check:ceres:five-minute:pair'];
+  const pairCommand = packageJson.scripts['check:ceres:five-minute'];
   assert.equal(pairCommand, 'node scripts/check-ceres-five-minute.mjs');
   assert.doesNotMatch(
     pairCommand,

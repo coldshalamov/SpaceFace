@@ -3,19 +3,22 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { createBus } from '../src/core/eventBus.js';
-import { Masks } from '../src/core/entity.js';
+import { Masks, SimVector3 } from '../src/core/entity.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { core, VOLATILE_INDEX_PERIOD_TICKS } from '../src/core/coreSystem.js';
 import { physics } from '../src/core/physics.js';
-import { queryNearbyEntities } from '../src/core/spatialQuery.js';
+import { buildStepSpatialQuery, flushStepSpatialCounters, hasStepSpatialQuery, queryNearbyEntities, queryStepRadius, syncStepSpatialQuery } from '../src/core/spatialQuery.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { PROJECTILE_FLIGHT_SECONDS } from '../src/combat/projectileFlight.js';
 import { AI_CONTRACT_VERSION } from '../src/ai/contracts.js';
 import { hash32, mulberry32, wrapAngle } from '../src/core/rng.js';
 import { audioNearbyHostileCount } from '../src/audio/audioSystem.js';
 import { save } from '../src/save/saveSystem.js';
-import { cargo, addCargo } from '../src/systems/cargo.js';
+import { CURRENT_VERSION } from '../src/data/saveVersion.js';
+import { captureRunIds } from '../src/core/runIdentity.js';
+import { captureEntropy } from '../src/save/sectionRegistry.js';
+import { cargo, addCargo, slotFitFor } from '../src/systems/cargo.js';
 import { mining } from '../src/systems/mining.js';
 import { combat, UNDOCK_INVULN_S } from '../src/systems/combat.js';
 import { weapons } from '../src/systems/weapons.js';
@@ -25,7 +28,6 @@ import { crafting } from '../src/systems/crafting.js';
 import { economy } from '../src/systems/economy.js';
 import { factions } from '../src/systems/factions.js';
 import { tickProgram } from '../src/systems/alphabet.js';
-import { flightV3 as flight } from '../src/systems/flightV3.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { resolveHudNavStation } from '../src/ui/hud.js';
 import { createUiInput } from '../src/ui/input.js';
@@ -37,14 +39,16 @@ import { sectorSim } from '../src/systems/sectorSim.js';
 import { drill, drillTierReqForOre } from '../src/systems/drill.js';
 import { claims } from '../src/systems/claims.js';
 import { traffic } from '../src/systems/traffic.js';
-import * as FlightDynamics from '../src/core/flightDynamics.js';
+import { resolveFlightProfile } from '../src/core/flightDynamics.js';
+import { SANE_MAX_YAW_RATE } from '../src/core/physics/bodyRecord.js';
 import { heat } from '../src/systems/heat.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { createSimulation } from '../src/core/sim.js';
 import { missions } from '../src/systems/missions.js';
 import { input as inputSystem } from '../src/systems/input.js';
-import { DEFAULTS as INPUT_DEFAULTS } from '../src/data/inputBindingLabels.js';
+import { activeScheme, binding } from '../src/data/inputBindingLabels.js';
 import { autoTargetAssist } from '../src/systems/autoTargetAssist.js';
+import { resolveAimPoint } from '../src/combat/aimPoint.js';
 import {
   toggleAutoTarget,
   createAutoTargetRuntime,
@@ -438,9 +442,9 @@ function checkDrillInputAcceptsLiveTetherStandard() {
 
   const originalDocument = globalThis.document;
   const originalWindow = globalThis.window;
-  let keydown = null;
+  const keydown = [];
   globalThis.document = {
-    addEventListener(type, fn) { if (type === 'keydown') keydown = fn; },
+    addEventListener(type, fn) { if (type === 'keydown') keydown.push(fn); },
     removeEventListener() {},
   };
   globalThis.window = {
@@ -449,14 +453,16 @@ function checkDrillInputAcceptsLiveTetherStandard() {
   };
   try {
     const router = createUiInput({ state, bus, registry: { get: () => null } }, screenManager);
-    assert.equal(typeof keydown, 'function', 'UI input router should register a keydown handler');
-    keydown({
+    assert.ok(keydown.length, 'UI router listens for keydown');
+    // Capture records the owner on this exact event before bubble routes it.
+    const event = {
       key: 'b',
       code: 'KeyB',
       target: null,
       preventDefault() {},
       stopPropagation() {},
-    });
+    };
+    for (const handler of keydown) handler(event);
     router.dispose();
   } finally {
     if (originalDocument === undefined) delete globalThis.document;
@@ -474,7 +480,7 @@ function checkDrillInputAcceptsLiveTetherStandard() {
 }
 checkDrillInputAcceptsLiveTetherStandard();
 
-function checkMiningPickupMagnetUsesSpatialHashForCrowdedScenes() {
+function checkMiningPickupMagnetUsesStepQueryForCrowdedScenes() {
   const state = createGameState(90);
   state.entities.clear();
   state.entityList.length = 0;
@@ -537,19 +543,19 @@ function checkMiningPickupMagnetUsesSpatialHashForCrowdedScenes() {
   bus.on('pickup:collected', (payload) => events.push(payload));
 
   mining.init({ state, bus, helpers: {}, registry: { get() { return null; } } });
-  state.spatialHash.rebuild(state.entityList);
+  buildStepSpatialQuery(state);
   mining._updatePickups(1 / 60, state);
 
   assert(pulled.vel.x < 0, 'nearby pickup should still magnetize toward the player');
   assert.equal(collected.alive, false, 'overlapping pickup should still collect');
   assert.equal(pickups[2].vel.x, 0, 'far pickup should not be touched by magnet updates');
   assert.equal(events.length, 1, 'magnet collection should still emit exactly one pickup event');
-  assert.equal(state.miningRuntime.diagnostics.pickupSpatialQueries, 1, 'crowded pickup magnet should query the spatial hash once');
+  assert.equal(state.miningRuntime.diagnostics.pickupSpatialQueries, 1, 'crowded pickup magnet should query the step grid once');
   assert(state.miningRuntime.diagnostics.pickupCandidates < pickups.length,
     'crowded pickup magnet should avoid scanning every pickup in the sector');
 }
 
-function checkMiningBeamTargetUsesSpatialHashForCrowdedFields() {
+function checkMiningBeamTargetUsesStepQueryForCrowdedFields() {
   const state = createGameState(91);
   state.entities.clear();
   state.entityList.length = 0;
@@ -599,7 +605,7 @@ function checkMiningBeamTargetUsesSpatialHashForCrowdedFields() {
   };
 
   mining.init({ state, bus: createBus(), helpers: {}, registry: { get() { return null; } } });
-  state.spatialHash.rebuild(state.entityList);
+  buildStepSpatialQuery(state);
   const picked = mining._acquireTarget(player, 240, state);
 
   assert.equal(picked, target, 'mining beam should still pick the aimed nearby asteroid');
@@ -858,7 +864,7 @@ function checkAutoTargetPublishesLeadWithoutPursuit() {
     };
     const hostile = {
       id: 2, type: 'ship', alive: true, team: 1,
-      pos: { x: 220, z: 0 }, vel: { x: 0, z: 0 },
+      pos: { x: 220, z: 0 }, vel: { x: 0, z: 25 },
       data: { ai: { fsm: 'attack' }, combat: { targetId: 1 } },
     };
     state.entities.set(1, player);
@@ -875,9 +881,9 @@ function checkAutoTargetPublishesLeadWithoutPursuit() {
       'G owner must select the current ship target');
     runShippedAutoTargetTick(state, 1 / 60, ctx);
 
-    const hostileAim = Math.atan2(hostile.pos.z - player.pos.z, hostile.pos.x - player.pos.x);
-    assert(Math.abs(wrapAngle(state.input.aimAngle - hostileAim)) < 0.02,
-      'auto-target must publish weapon aim at the locked hostile lead point');
+    const aim = resolveAimPoint(state);
+    assert.equal(aim.targetId, hostile.id);
+    assert(aim.lead && aim.z > hostile.pos.z, 'the weapon must lead a crossing hostile');
     assert.equal(state.input.autoFire, true);
     assert.equal(state.input.pursuitSlot?.active || false, false);
     assert.equal(state.input.moveX, 0, 'auto-target without a drawn path must not synthesize strafe');
@@ -887,7 +893,7 @@ function checkAutoTargetPublishesLeadWithoutPursuit() {
       'auto-target uses the player-nearest hostile contract, not cursor-nearest');
     assert.equal(state.player.targetId, hostile.id, 'enabling auto-target must lock a hostile');
 
-    console.log(`[PASS] shipped-auto-target lead=${state.input.aimAngle.toFixed(3)} pursuit=false`);
+    console.log(`[PASS] shipped-auto-target leadZ=${aim.z.toFixed(3)} pursuit=false`);
   } finally {
     restoreBrowserStubs(saved);
   }
@@ -1001,7 +1007,8 @@ function checkAutoTargetRefreshPreservesPlayerSelectedLock() {
       allEmits.push({ event, payload });
       return origEmit(event, payload);
     };
-    state.player.targetId = nearHostile.id;
+    tab(state);
+    assert.equal(state.player.targetId, nearHostile.id, 'first Tab acquires the nearest hostile');
     tab(state);
     assert.equal(state.player.targetId, farHostile.id, 'Tab should advance from nearest to farther hostile');
 
@@ -1011,8 +1018,10 @@ function checkAutoTargetRefreshPreservesPlayerSelectedLock() {
     assert.equal(state.player.targetId, farHostile.id,
       'quiet auto-target refreshes must preserve a live Tab-selected hostile');
     assert.equal(state.input.pursuitSlot?.active || false, false);
-    assert.equal(state.input.aimWorld.x, farHostile.pos.x,
-      'weapon aim must follow the selected hostile lead point');
+    const aim = resolveAimPoint(state);
+    assert.equal(aim.targetId, farHostile.id);
+    assert.equal(aim.x, farHostile.pos.x, 'weapon aim must follow the selected hostile lead point');
+    assert.equal(aim.z, farHostile.pos.z);
     assert.equal(emitsCount(allEmits, 'ui:targetNearestHostileToCursor'), 0,
       'auto-target must never emit cursor-nearest acquisition');
     console.log(`[PASS] auto-target-preserves-tab targetId=${state.player.targetId}`);
@@ -1133,20 +1142,20 @@ function checkSharedSpatialQueryUsesActiveHashAndFallback() {
     pos: { x: 800, z: 0 },
   };
   state.entityList.push(near, far);
-  state.spatialHash.rebuild(state.entityList);
+  buildStepSpatialQuery(state);
   const out = [];
 
   const spatial = queryNearbyEntities(state, { x: 0, z: 0 }, 32, out, state.entityList);
-  assert.equal(spatial, out, 'shared spatial query should reuse caller scratch when the hash is active');
+  assert.equal(spatial, out, 'shared spatial query should reuse caller scratch when the step grid is active');
   assert(spatial.includes(near), 'shared spatial query should include nearby collidables');
-  assert(!spatial.includes(far), 'shared spatial query should exclude far collidables when the hash is active');
+  assert(!spatial.includes(far), 'shared spatial query should exclude far collidables when the step grid is active');
 
-  state.spatialHash.deactivate();
+  state.tick++;
   const fallback = queryNearbyEntities(state, { x: 0, z: 0 }, 32, out, state.entityList);
-  assert.equal(fallback, state.entityList, 'shared spatial query should return the fallback source when the hash is inactive');
+  assert.equal(fallback, state.entityList, 'shared spatial query should return the fallback source when the step grid is inactive');
 }
 
-function checkSpatialHashCachesStaticLayer() {
+function checkStepQueryCachesStaticLayer() {
   function vec(x, z) {
     return {
       x, y: 0, z,
@@ -1173,6 +1182,7 @@ function checkSpatialHashCachesStaticLayer() {
   }
 
   const state = createGameState(95);
+  state.mode = 'flight';
   state.entities.clear();
   state.entityList.length = 0;
   state.nextEntityId = 4;
@@ -1187,28 +1197,31 @@ function checkSpatialHashCachesStaticLayer() {
   const helpers = {};
   core.init({ state, bus: createBus(), helpers });
   core.preStep(1 / 60, state);
-  physics._rebuildSpatialHash(state);
-  const hash = state.spatialHash;
-  const staticRebuilds = hash.diagnostics.rebuilds;
-  const dynamicRebuilds = hash.diagnostics.dynamicRebuilds;
-  const staticBuckets = hash.diagnostics.staticBuckets;
-  assert(staticBuckets > 0, 'spatial hash should build a static layer for asteroids/stations');
-  assert(hash.diagnostics.dynamicBuckets > 0, 'spatial hash should build a dynamic layer for ships/projectiles/pickups');
-
+  function counters() {
+    let result;
+    flushStepSpatialCounters(state, { recordSpatialQuery(counts) { result = { ...counts }; } });
+    return result;
+  }
+  assert(hasStepSpatialQuery(state), 'flight prelude must publish the step grid');
+  assert.equal(counters().coverRebuilds, 1, 'first step builds static cover');
+  assert(state.entityIndex.spatialStatics.includes(asteroid) && state.entityIndex.spatialStatics.includes(station),
+    'landmark and station should populate static cover');
   const out = [];
-  hash.queryRadius(0, 0, 180, out, { countDiagnostics: false });
+  const origin = { x: 0, z: 0 };
+  queryStepRadius(state, origin, 180, out);
   assert(out.includes(ship), 'layered spatial query should include dynamic ships');
   assert(out.includes(asteroid), 'layered spatial query should include static asteroids');
   assert(out.includes(station), 'layered spatial query should include static stations');
 
-  ship.pos.x = 24;
-  physics._rebuildSpatialHash(state);
-  assert.equal(hash.diagnostics.rebuilds, staticRebuilds,
-    'unchanged static colliders should not rebuild the static broadphase layer each tick');
-  assert.equal(hash.diagnostics.dynamicRebuilds, dynamicRebuilds + 1,
-    'dynamic broadphase layer should still refresh moving colliders');
-  assert.equal(hash.diagnostics.staticBuckets, staticBuckets,
-    'static broadphase bucket count should stay cached across dynamic refreshes');
+  ship.pos.x = 320;
+  syncStepSpatialQuery(state);
+  assert(queryStepRadius(state, ship.pos, 1, out).includes(ship), 'refitted ship should be found across cells');
+  assert(!queryStepRadius(state, origin, 1, out).includes(ship), 'old ship pose should be vacant');
+  const motion = counters();
+  assert.equal(motion.refits, 1, 'motion refreshes dynamic bounds');
+  assert.equal(motion.coverRebuilds, 0, 'motion should reuse the static layer');
+  core.preStep(1 / 60, state);
+  assert.equal(counters().coverRebuilds, 0, 'unchanged cover stays cached across steps');
 
   const spawned = helpers.spawnEntity({
     type: 'asteroid',
@@ -1222,11 +1235,8 @@ function checkSpatialHashCachesStaticLayer() {
     data: { typeId: 'ast_test', oreHP: 20, isLandmarkRock: true },
   });
   core.preStep(1 / 60, state);
-  physics._rebuildSpatialHash(state);
-  assert(hash.diagnostics.rebuilds > staticRebuilds,
-    'adding a static collider should invalidate and rebuild the static broadphase layer');
-  out.length = 0;
-  hash.queryRadius(0, 0, 180, out, { countDiagnostics: false });
+  assert.equal(counters().coverRebuilds, 1, 'adding a static collider should invalidate cover once');
+  queryStepRadius(state, origin, 180, out);
   assert(out.includes(spawned), 'layered spatial query should include newly spawned static colliders after invalidation');
 }
 
@@ -1378,12 +1388,12 @@ function checkAutomationNearestAsteroidUsesSpatialCandidates() {
   };
 
   automation.init({ state, bus: createBus(), helpers: {}, registry: { get() { return null; } } });
-  state.spatialHash.rebuild(state.entityList);
+  buildStepSpatialQuery(state);
   const picked = automation._nearestAsteroid({ x: 0, z: 0 }, 450);
 
   assert.equal(picked, near, 'automation nearest asteroid should still pick the nearby rock');
   assert.equal(automation._diag.asteroidSpatialQueries, 1,
-    'crowded automation asteroid lookup should query nearby asteroids through the spatial hash');
+    'crowded automation asteroid lookup should query nearby asteroids through the step grid');
   assert(automation._diag.asteroidCandidates < asteroids.length,
     'crowded automation asteroid lookup should avoid scanning every asteroid in the sector');
 }
@@ -1446,16 +1456,10 @@ function checkAlphabetProgramBeaconResolutionUsesIndexedSpatialCandidates() {
     asteroids,
     byStationId: new Map([[depot.data.stationId, depot]]),
   };
-  state.spatialHash.rebuild(state.entityList);
+  buildStepSpatialQuery(state);
 
-  const originalEntityList = state.entityList;
-  state.entityList = {
-    length: originalEntityList.length,
-    [Symbol.iterator]() {
-      throw new Error('alphabet beacon resolution should not iterate the full entityList');
-    },
-  };
-
+  // Replacing the list would invalidate the published grid before this check.
+  state.entityList[Symbol.iterator] = () => { throw new Error('alphabet beacon resolution must avoid a full list scan'); };
   try {
     const diagnostics = {};
     const group = {
@@ -1477,7 +1481,7 @@ function checkAlphabetProgramBeaconResolutionUsesIndexedSpatialCandidates() {
     assert.equal(steeredBeacon && steeredBeacon.entity, nearRock,
       'program field beacon should still resolve to the nearby asteroid');
     assert.equal(diagnostics.alphabetSpatialQueries, 1,
-      'program field beacon should query nearby asteroid candidates through the spatial hash');
+      'program field beacon should query nearby asteroid candidates through the step grid');
     assert(diagnostics.alphabetCandidates < asteroids.length,
       'program field beacon should avoid scanning every asteroid in the sector');
 
@@ -1495,7 +1499,7 @@ function checkAlphabetProgramBeaconResolutionUsesIndexedSpatialCandidates() {
     assert.equal(steeredBeacon && steeredBeacon.entity, depot,
       'program depot beacon should use the indexed dock station list');
   } finally {
-    state.entityList = originalEntityList;
+    delete state.entityList[Symbol.iterator];
   }
 }
 
@@ -1612,7 +1616,7 @@ function checkAudioThreatScanUsesSpatialShipCandidates() {
     __spacefaceEntityIndexV1: true,
     ships,
   };
-  state.spatialHash.rebuild(state.entityList);
+  const audioGrid = buildStepSpatialQuery(state);
   // Audio threat residency is gated on the world-activity presentation tier (dormancy pass).
   // In production the registered world classifier stamps every entity each tick before audio
   // runs; drive the same sanctioned seam here so nearby live hostiles read as exact voices.
@@ -1622,23 +1626,23 @@ function checkAudioThreatScanUsesSpatialShipCandidates() {
     .every((e) => e.activity && e.activity.presentationTier === 'R0_GLASS'),
   'nearby live hostiles should be stamped as glass-tier exact audio voices before the scan');
 
-  const originalEntityList = state.entityList;
-  state.entityList = nonIterableEntityList(originalEntityList.length,
-    'audio threat scan should use spatial/indexed ship candidates instead of iterating entityList');
+  // Replacing the list would invalidate the published grid before this check.
+  state.entityList[Symbol.iterator] = () => { throw new Error('audio threat scan must avoid a full list scan'); };
   try {
     const scratch = [];
+    const beforeQueries = audioGrid.counts.queries;
     assert.equal(audioNearbyHostileCount(state, player, 1200, scratch, 3), 3,
       'audio threat scan should still count nearby live hostiles');
     assert(scratch.length < ships.length,
       'audio threat scan should keep the active spatial candidate list smaller than all ships');
-    assert.equal(state.spatialHash.diagnostics.queries, 1,
-      'audio threat scan should query the spatial hash when it is active');
+    assert.equal(audioGrid.counts.queries - beforeQueries, 1,
+      'audio threat scan should query the step grid when it is active');
 
-    state.spatialHash.deactivate();
+    state.tick++;
     assert.equal(audioNearbyHostileCount(state, player, 1200, scratch, 3), 3,
       'audio threat scan should fall back to the indexed ship bucket without scanning entityList');
   } finally {
-    state.entityList = originalEntityList;
+    delete state.entityList[Symbol.iterator];
   }
 }
 
@@ -2585,7 +2589,7 @@ function checkLoadRejectsSaveWithoutPlayerEntity() {
 
   const ok = save.loadEnvelope({
     fmt: 'spaceface-save',
-    version: 1,
+    version: CURRENT_VERSION,
     slot: 'bad',
     data: {
       meta: { seed: 9, playtimeS: 9, createdAt: 'bad', lastSavedAt: 'bad' },
@@ -2605,6 +2609,12 @@ function checkLoadRejectsSaveWithoutPlayerEntity() {
   assert.equal(state.playerId, 1, 'rejected playerless save should not clear the live player id');
   assert.equal(state.entities.get(1), player, 'rejected playerless save should leave live entities untouched');
   assert(events.some((e) => e.event === 'save:error' && e.payload.reason === 'no_player'), 'playerless save should emit no_player');
+}
+
+// Supply current continuation records so these cases isolate player repair.
+function currentContinuation(seed) {
+  const state = createGameState(seed);
+  return { runIds: captureRunIds(state), barkDirector: null, entropy: captureEntropy({ state }) };
 }
 
 function checkLoadRepairsMalformedPlayerSaveIntoPlayableShip() {
@@ -2667,9 +2677,10 @@ function checkLoadRepairsMalformedPlayerSaveIntoPlayableShip() {
 
   const ok = save.loadEnvelope({
     fmt: 'spaceface-save',
-    version: 5,
+    version: CURRENT_VERSION,
     slot: 'bad-latest',
     data: {
+      ...currentContinuation(44),
       meta: { seed: 44, playtimeS: 0, createdAt: 'bad', lastSavedAt: 'bad' },
       player: { credits: 123, ownedShips: [], activeShipIndex: 99 },
       cargo: { items: {}, capVolume: 0, capMass: 0 },
@@ -2701,7 +2712,7 @@ function checkLoadRepairsMalformedPlayerSaveIntoPlayableShip() {
     },
   }, 'bad-latest');
 
-  assert.equal(ok, true, 'repairable malformed player save should load');
+  assert.equal(ok, true, 'repairable malformed player save should load: ' + JSON.stringify(events.filter(e => e.event === 'save:error')));
   const player = state.entities.get(state.playerId);
   assert(player, 'repaired save should create a player entity');
   assert.equal(player.alive, true, 'repaired player entity should be alive');
@@ -2781,9 +2792,10 @@ function checkSaveLoadDefersFlightWhenAuthoredVisualGateExists() {
 
   const ok = save.loadEnvelope({
     fmt: 'spaceface-save',
-    version: 5,
+    version: CURRENT_VERSION,
     slot: 'visual-gated',
     data: {
+      ...currentContinuation(44),
       meta: { seed: 44, playtimeS: 0, createdAt: 'gate', lastSavedAt: 'gate' },
       player: { credits: 123, ownedShips: [], activeShipIndex: 99 },
       cargo: { items: {}, capVolume: 0, capMass: 0 },
@@ -2815,7 +2827,7 @@ function checkSaveLoadDefersFlightWhenAuthoredVisualGateExists() {
     },
   }, 'visual-gated');
 
-  assert.equal(ok, true, 'visual-gated repaired save should load');
+  assert.equal(ok, true, 'visual-gated repaired save should load: ' + JSON.stringify(events.filter(e => e.event === 'save:error')));
   assert.deepEqual(finalizePayload, { slot: 'visual-gated' }, 'save restore should hand the slot to the authored visual finalizer');
   assert.equal(state.mode, 'loading', 'visual-gated load should not enter flight before the finalizer releases it');
   assert.equal(state.timeScale, 0, 'visual-gated load should keep simulation frozen before authored visuals are ready');
@@ -2842,9 +2854,9 @@ function checkLoadRejectsUnrepairablePlayerEntityBeforeRestore() {
   };
   save.registry = { get() { throw new Error('restore should not reach registry for invalid player save'); } };
 
-  const ok = save.loadEnvelope({
+  const envelope = {
     fmt: 'spaceface-save',
-    version: 5,
+    version: CURRENT_VERSION,
     slot: 'bad-station',
     data: {
       meta: { seed: 55 },
@@ -2856,7 +2868,10 @@ function checkLoadRejectsUnrepairablePlayerEntityBeforeRestore() {
       automation: {},
       settings: {},
     },
-  }, 'bad-station');
+  };
+  assert.equal(save.loadEnvelope({ ...envelope, version: 5 }), false, 'retired saves should be refused before restoration');
+  assert(events.some(e => e.event === 'save:error' && e.payload.reason === 'older_version'));
+  const ok = save.loadEnvelope(envelope, 'bad-station');
 
   assert.equal(ok, false, 'unrepairable non-ship player save should be rejected');
   assert.equal(state.playerId, 77, 'rejected invalid save should not clear player id');
@@ -3099,6 +3114,7 @@ function checkDifficultyScalesPlayerOutgoingDamage() {
 
 function checkBeamDamageUsesSpatialCandidatesForCrowdedScenes() {
   const state = createGameState(95);
+  state.mode = 'flight';
   state.entities.clear();
   state.entityList.length = 0;
   state.combat = { beams: [], threatTables: new Map() };
@@ -3191,12 +3207,12 @@ function checkBeamDamageUsesSpatialCandidatesForCrowdedScenes() {
     helpers: {},
     registry: { get() { return null; } },
   });
-  state.spatialHash.rebuild(state.entityList);
+  buildStepSpatialQuery(state);
   combat.update(1 / 60, state);
 
   assert(target.hull < target.hullMax, 'beam damage should still hit the closest target on the ray');
   assert.equal(state.combatRuntime.diagnostics.beamSpatialQueries, 1,
-    'crowded beam damage should query nearby damageables through the spatial hash');
+    'crowded beam damage should query nearby damageables through the step grid');
   assert(state.combatRuntime.diagnostics.beamCandidates < damageables.length,
     'crowded beam damage should avoid scanning every damageable entity in the sector');
   assert(events.some((e) => e.event === 'combat:damage' && e.payload.targetId === target.id),
@@ -3505,7 +3521,7 @@ function checkRespawnUsesReachableSectorStationWhenLastDockIsElsewhere() {
         state.world.activeSector = {
           stations: [{ stationId: 'station_helios', pos: { x: 320, z: -80 } }],
         };
-        return true;
+        return state.world.activeSector;
       },
     } : null),
   };
@@ -3627,34 +3643,23 @@ function checkAmmoServiceOnlyChargesAcceptedCargo() {
   economy.state = state;
   economy.bus = bus;
 
+  // Capacity is measured in stack slots. Leave one unit free in the final stack.
+  const initial = slotFitFor(state, 'cmdty_munitions') - 1;
+  assert.equal(addCargo(state, 'cmdty_munitions', initial), initial);
+  assert.equal(slotFitFor(state, 'cmdty_munitions'), 1);
+  events.length = 0;
   economy.handleService({ type: 'ammo', amount: 5 });
 
-  assert.equal(state.player.cargo.items.cmdty_munitions, 1, 'ammo service should add only units that fit');
+  assert.equal(state.player.cargo.items.cmdty_munitions, initial + 1, 'ammo service should add only units that fit');
   assert.equal(state.player.credits, 988, 'ammo service should charge only accepted munitions');
   assert(events.some((e) => e.event === 'cargo:full'), 'partial ammo service should report a full hold');
 
-  const fullState = {
-    ui: { docked: true, dockedStationId: 'station_helios' },
-    playerId: 1,
-    player: {
-      credits: 1000,
-      cargo: { items: {}, usedVolume: 0, usedMass: 0, capVolume: 0, capMass: 999 },
-    },
-  };
-  const fullEvents = [];
-  const fullBus = {
-    on() {},
-    emit(event, payload) { fullEvents.push({ event, payload }); },
-  };
-  cargo.init({ state: fullState, bus: fullBus, helpers: {}, registry: { get: (name) => (name === 'cargo' ? cargo : null) } });
-  economy.state = fullState;
-  economy.bus = fullBus;
-
+  assert.equal(slotFitFor(state, 'cmdty_munitions'), 0);
+  events.length = 0;
   economy.handleService({ type: 'ammo', amount: 5 });
-
-  assert.equal(fullState.player.cargo.items.cmdty_munitions, undefined, 'full hold should not receive ammo');
-  assert.equal(fullState.player.credits, 1000, 'full hold should not be charged for rejected ammo');
-  assert(fullEvents.some((e) => e.event === 'toast' && e.payload.kind === 'error'), 'rejected ammo service should notify the player');
+  assert.equal(state.player.cargo.items.cmdty_munitions, initial + 1, 'full hold should not receive ammo');
+  assert.equal(state.player.credits, 988, 'full hold should not be charged for rejected ammo');
+  assert(events.some((e) => e.event === 'toast' && e.payload.kind === 'error'), 'rejected ammo service should notify the player');
 }
 
 function checkRefuelServiceOnlyChargesAffordableFuel() {
@@ -3750,9 +3755,11 @@ function checkEconomyRngFollowsCurrentSaveSeed() {
   assert.equal(state.economy.rng, economy.rng, 'new game should attach RNG to the replacement economy state');
 
   economy._rng();
-  economy._eventAccumulator = 37.25;
+  // Event edges now share the five-second market sweep.
+  state.simTime = 3.25;
+  economy.update(3.25, state);
   const saved = economy.serialize();
-  assert.equal(saved.eventAccumulator, 37.25, 'save should include the economy event scheduler accumulator');
+  assert.equal(saved.econClock.accumulator, 3.25, 'save should include the partial economy sweep');
   const expectedNext = economy._rng();
 
   const restoredState = makeState(22);
@@ -3761,7 +3768,7 @@ function checkEconomyRngFollowsCurrentSaveSeed() {
   economy.bus = { emit() {} };
   economy.deserialize(saved);
   assert.equal(economy._rng(), expectedNext, 'load should continue the serialized economy RNG stream');
-  assert.equal(economy.serialize().eventAccumulator, 37.25, 'load should continue the economy event scheduler accumulator');
+  assert.equal(economy.serialize().econClock.accumulator, 3.25, 'load should continue the partial economy sweep');
   assert.equal(restoredState.economy.rng, economy.rng, 'load should attach RNG to restored economy state');
 
   const legacyState = makeState(33);
@@ -3769,12 +3776,11 @@ function checkEconomyRngFollowsCurrentSaveSeed() {
   economy.deserialize({
     markets: {},
     econEvents: [],
-    econClock: { accumulator: 0, lastTickT: 0, ticksElapsed: 0 },
     marketIntel: {},
     nextEventId: 9,
   });
   assert.equal(typeof economy.rng.seed, 'number', 'legacy load should seed an economy RNG stream');
-  assert.equal(economy.serialize().eventAccumulator, 0, 'legacy load should default missing economy event accumulator to zero');
+  assert.equal(economy.serialize().econClock.accumulator, 0, 'legacy load should default a missing sweep clock to zero');
   assert.equal(legacyState.economy.rng, economy.rng, 'legacy load should attach RNG to restored economy state');
 }
 
@@ -3863,106 +3869,60 @@ function checkGateTollRequiresCredits() {
   assert(paidEvents.some((e) => e.event === 'economy:chargeCredits' && e.payload.reason === 'gate_toll'), 'affordable gate toll should charge through economy');
 }
 
-function makeFlightHarness(overrides = {}) {
-  const state = {
-    mode: 'flight',
-    settings: { controls: { flightMode: 'assisted' }, gameplay: { physicsBackend: 'custom' } },
-    ui: { screenStack: [] },
-    nav: { route: null, autoTravel: false, waypoint: null, autopilot: { active: false, target: null, targetEntityId: null, label: '', arrivalRadius: 36, status: 'idle' } },
-    input: {
-      turnIntent: 0,
-      moveX: 0,
-      moveZ: 0,
-      boost: false,
-      fire: false,
-      fireGroup: null,
-      aimWorld: { x: 0, z: 0 },
-      aimAngle: 0,
-      mouseNdc: { x: 0, y: 0 },
-    },
-    playerId: 1,
-    entities: new Map(),
-    entityList: [],
-  };
-  const ship = {
-    id: 1,
-    type: 'ship',
-    alive: true,
-    rot: 0,
-    pos: { x: 0, z: 0 },
-    angVel: 0,
-    bank: 0,
-    bankVel: 0,
-    turnRate: 3.0,
-    thrust: 120,
-    drag: 1.8,
-    maxSpeed: 140,
-    bankFactor: 1,
-    vel: { x: 0, z: 0 },
-    flags: {},
-    boost: { energy: 0, max: 0, drainRate: 40, regenRate: 18, dashImpulse: 0, dashCd: 3, dashCdT: 0 },
+let activeFlightPhysics;
+async function makeFlightHarness(overrides = {}) {
+  activeFlightPhysics?._disableSg02DynamicAuthority();
+  const state = createGameState(77);
+  state.mode = 'flight';
+  const bus = createBus();
+  const helpers = {};
+  const systems = { core: Object.create(core), physics: Object.create(physics), flight: Object.create(flightV3) };
+  const ctx = { state, bus, helpers, registry: { get: name => systems[name] || null } };
+  systems.core.init(ctx);
+  const ship = helpers.spawnEntity({
+    ...makeShipEntitySpec(NEW_GAME.shipId, { isPlayer: true, team: 0, pos: { x: 0, z: 0 }, rot: 0 }),
     ...overrides,
-  };
-  state.entities.set(ship.id, ship);
-  state.entityList.push(ship);
+  });
+  state.playerId = ship.id;
   const events = [];
-  const listeners = {};
-  const bus = {
-    emit(event, payload) {
-      events.push({ event, payload });
-      for (const fn of listeners[event] || []) fn(payload);
-    },
-    on(event, fn) {
-      if (!listeners[event]) listeners[event] = [];
-      listeners[event].push(fn);
-    },
-  };
-  flight.init({ state, bus });
-  flight._prevBoost = false;
-  return { state, ship, bus, events };
-}
-
-function tickPlayerFlight(h, frames = 1, dt = 1 / 60) {
-  for (let i = 0; i < frames; i++) flight.applyPlayerIntent(h.ship, dt);
+  for (const event of ['ship:thrust', 'ship:dash', 'ship:boostStart', 'ship:boostStop']) {
+    bus.on(event, payload => events.push({ event, payload: structuredClone(payload) }));
+  }
+  activeFlightPhysics = systems.physics;
+  systems.physics.init(ctx);
+  systems.flight.init(ctx);
+  assert.ok(await systems.physics.prepareBackend(state), 'flight needs live Rapier authority');
+  return { ...ctx, ...systems, ship, events };
 }
 
 function tickFlightSystem(h, frames = 1, dt = 1 / 60) {
-  for (let i = 0; i < frames; i++) flight.update(dt, h.state);
+  for (let i = 0; i < frames; i++) {
+    h.core.preStep(dt, h.state);
+    h.flight.update(dt, h.state);
+    h.physics.update(dt, h.state);
+    h.core.lifetimeSweep(dt, h.state);
+  }
 }
 
-function checkFlightLoopsUseShipLikeIndex() {
-  const h = makeFlightHarness();
-  const npc = makeDynamicFlightShip({ id: 2, data: {}, flags: {}, vel: { x: 25, z: 0 } });
-  h.state.entities.set(npc.id, npc);
-  h.state.entityIndex = {
-    __spacefaceEntityIndexV1: true,
-    shipLike: [h.ship, npc],
-  };
-  const originalLegacyList = h.state.entityList;
-  h.state.entityList = nonIterableEntityList(originalLegacyList.length);
+async function checkFlightLoopsUseShipLikeIndex() {
+  const h = await makeFlightHarness();
+  const npc = h.helpers.spawnEntity(makeShipEntitySpec('ship_wasp', { pos: { x: 100, z: 0 }, team: 1 }));
+  npc.vel.x = 25;
+  npc.bank = 0.4;
+  const dt = 1 / 60;
+  h.core.preStep(dt, h.state);
+  assert(h.state.entityIndex.shipLike.includes(npc));
+  const list = h.state.entityList;
+  h.state.entityList = nonIterableEntityList(list.length);
   try {
-    flight.update(1 / 60, h.state);
+    h.flight.update(dt, h.state);
   } finally {
-    h.state.entityList = originalLegacyList;
+    h.state.entityList = list;
   }
-  assert(npc.vel.x < 25, 'legacy flight should still damp indexed NPC craft');
-
-  const v3Craft = makeDynamicFlightShip({ id: 3, bank: 0.4, data: {}, flags: {} });
-  const v3State = {
-    mode: 'flight',
-    settings: { gameplay: { physicsBackend: 'custom' } },
-    entities: new Map(),
-    playerId: 99,
-    entityList: nonIterableEntityList(1),
-    entityIndex: {
-      __spacefaceEntityIndexV1: true,
-      shipLike: [v3Craft],
-    },
-  };
-  flightV3.init({ state: v3State, bus: { on() {}, emit() {} } });
-  flightV3._warnedBackend = true;
-  flightV3.update(1 / 60, v3State);
-  assert(v3Craft.bank < 0.4, 'flight V3 fallback banking should settle indexed craft');
+  assert(npc.bank < 0.4, 'indexed craft should level while coasting');
+  assert.equal(npc.vel.x, 25, 'flight must leave velocity to Rapier');
+  h.physics.update(dt, h.state);
+  assert(npc.vel.x < 25, 'native physics should damp the indexed coasting craft');
 }
 
 function nonIterableEntityList(length, message = 'system should use entity indexes instead of iterating entityList') {
@@ -3974,91 +3934,74 @@ function nonIterableEntityList(length, message = 'system should use entity index
   };
 }
 
-function checkPlayerBankDoesNotSteerAfterRelease() {
-  const h = makeFlightHarness({ bank: 0.45, bankVel: 0 });
+async function checkPlayerBankDoesNotSteerAfterRelease() {
+  const h = await makeFlightHarness({ bank: 0.45, bankVel: 0 });
   h.state.input.turnIntent = 0;
 
-  tickPlayerFlight(h, 30);
+  tickFlightSystem(h, 30);
 
   assert(Math.abs(h.ship.rot) < 0.0001, 'decorative bank should not keep yawing the ship after input release');
   assert(Math.abs(h.ship.bank) < 0.45, 'bank should settle toward level while idle');
 }
 
-function checkBankPoseCannotChangePhysicsState() {
-  const ship = makeDynamicFlightShip({
-    rot: 0.7,
-    bank: 0.4,
-    bankVel: 0,
-    vel: { x: 42, z: -17 },
-  });
-  const before = { rot: ship.rot, vx: ship.vel.x, vz: ship.vel.z };
-
-  for (let i = 0; i < 30; i++) FlightDynamics.stepBankPose(ship, -1, 1 / 60);
-  for (let i = 0; i < 30; i++) FlightDynamics.settleBankPose(ship, 1 / 60);
-
-  assert.equal(ship.rot, before.rot, 'bank pose integration must not alter heading');
-  assert.equal(ship.vel.x, before.vx, 'bank pose integration must not alter velocity x');
-  assert.equal(ship.vel.z, before.vz, 'bank pose integration must not alter velocity z');
-}
-
-function checkPlayerTurnBrakesOnRelease() {
-  const h = makeFlightHarness();
+async function checkPlayerTurnBrakesOnRelease() {
+  const h = await makeFlightHarness();
   h.state.input.turnIntent = 1;
-  tickPlayerFlight(h, 24);
+  tickFlightSystem(h, 24);
   const rotAtRelease = h.ship.rot;
   assert(h.ship.angVel > 0.5, 'turn input should build a positive yaw rate');
   assert(h.ship.bank > 0, 'right turn should bank right');
 
   h.state.input.turnIntent = 0;
-  tickPlayerFlight(h, 36);
+  tickFlightSystem(h, 36);
 
   assert(Math.abs(h.ship.angVel) < 0.01, 'yaw rate should damp nearly to zero after release');
   assert(h.ship.rot - rotAtRelease < 0.12, 'ship should not keep whipping around after release');
   assert(Math.abs(h.ship.bank) < 0.03, 'bank should return to level without lingering list');
 }
 
-function checkPlayerBankSignFollowsTurnDirection() {
-  const right = makeFlightHarness();
+async function checkPlayerBankSignFollowsTurnDirection() {
+  const right = await makeFlightHarness();
   right.state.input.turnIntent = 1;
-  tickPlayerFlight(right, 18);
+  tickFlightSystem(right, 18);
   assert(right.ship.bank > 0, 'right turn should produce positive bank');
 
-  const left = makeFlightHarness();
+  const left = await makeFlightHarness();
   left.state.input.turnIntent = -1;
-  tickPlayerFlight(left, 18);
+  tickFlightSystem(left, 18);
   assert(left.ship.bank < 0, 'left turn should produce negative bank');
 }
 
-function checkPlayerTurnRateIsCappedForReadableControl() {
-  const h = makeFlightHarness({ turnRate: 99 });
+async function checkPlayerTurnRateIsCappedForReadableControl() {
+  const h = await makeFlightHarness({ turnRate: 99 });
   h.state.input.turnIntent = 1;
-  tickPlayerFlight(h, 90);
+  tickFlightSystem(h, 90);
 
-  assert(h.ship.angVel <= 3.81, 'extreme ship stats should still respect the player turn-rate cap');
+  assert(h.ship.angVel > 0 && h.ship.angVel <= SANE_MAX_YAW_RATE, 'extreme ship stats should still respect the player turn-rate cap');
 }
 
-function checkFlightAssistDampsLateralSlip() {
-  const h = makeFlightHarness({ rot: 0, vel: { x: 80, z: 80 } });
+async function checkFlightAssistDampsLateralSlip() {
+  const h = await makeFlightHarness({ rot: 0, vel: { x: 80, z: 80 } });
   h.state.input.moveZ = 1;
-  tickPlayerFlight(h, 60);
+  tickFlightSystem(h, 60);
 
   assert(Math.abs(h.ship.vel.z) < 24, 'flight assist should strongly damp sideways slip while thrusting');
   assert(h.ship.vel.x > 50, 'flight assist should preserve forward momentum instead of killing all motion');
 }
 
-function checkReverseInputActsAsBrake() {
-  const h = makeFlightHarness({ rot: 0, vel: { x: 100, z: 0 } });
+async function checkReverseInputActsAsBrake() {
+  const h = await makeFlightHarness({ rot: 0, vel: { x: 100, z: 0 } });
   h.state.input.moveZ = -1;
-  tickPlayerFlight(h, 60);
+  tickFlightSystem(h, 60);
 
   assert(h.ship.vel.x < 0, 'holding reverse should brake through forward speed into controlled reverse thrust');
   assert(Math.abs(h.ship.vel.z) < 0.001, 'reverse braking should not introduce lateral drift');
 }
 
-function checkReverseThrustCueHasAngledNozzles() {
-  const h = makeFlightHarness({ rot: 0, vel: { x: 80, z: 0 } });
+async function checkReverseThrustCueHasAngledNozzles() {
+  const h = await makeFlightHarness({ rot: 0, vel: { x: 80, z: 0 } });
   h.state.input.moveZ = -1;
-  tickPlayerFlight(h, 1);
+  tickFlightSystem(h, 1);
 
   const cue = h.events.find((entry) => entry.event === 'ship:thrust');
   assert(cue, 'reverse input should emit a ship:thrust cue for VFX');
@@ -4071,8 +4014,8 @@ function checkReverseThrustCueHasAngledNozzles() {
   assert(Math.abs(right.angle + Math.PI * 0.75) < 0.001, 'right reverse nozzle should use the 45-degree forward-right primitive angle');
 }
 
-function checkAutopilotBoostsTowardClearCourse() {
-  const h = makeFlightHarness({
+async function checkAutopilotBoostsTowardClearCourse() {
+  const h = await makeFlightHarness({
     boost: { energy: 100, max: 100, drainRate: 20, regenRate: 18, dashImpulse: 0, dashCd: 3, dashCdT: 0 },
   });
   h.state.nav.autopilot = {
@@ -4091,8 +4034,8 @@ function checkAutopilotBoostsTowardClearCourse() {
   assert.equal(h.ship.flags.boosting, true, 'autopilot boost should flow through the normal boost resource path');
 }
 
-function checkAutopilotCounterThrustsBeforeArrival() {
-  const h = makeFlightHarness({ pos: { x: 455, z: 0 }, vel: { x: 125, z: 0 } });
+async function checkAutopilotCounterThrustsBeforeArrival() {
+  const h = await makeFlightHarness({ pos: { x: 455, z: 0 }, vel: { x: 125, z: 0 } });
   h.state.nav.autopilot = {
     active: true,
     target: { x: 520, z: 0 },
@@ -4109,8 +4052,8 @@ function checkAutopilotCounterThrustsBeforeArrival() {
   assert(h.ship.vel.x < 125, 'autopilot counter-thrust should reduce closing speed instead of flying through the fix');
 }
 
-function checkAutopilotAvoidsBlockingObstacle() {
-  const h = makeFlightHarness();
+async function checkAutopilotAvoidsBlockingObstacle() {
+  const h = await makeFlightHarness();
   h.state.nav.autopilot = {
     active: true,
     target: { x: 1000, z: 0 },
@@ -4127,8 +4070,7 @@ function checkAutopilotAvoidsBlockingObstacle() {
     vel: { x: 0, z: 0 },
     radius: 90,
   };
-  h.state.entities.set(rock.id, rock);
-  h.state.entityList.push(rock);
+  h.helpers.spawnEntity(rock);
 
   tickFlightSystem(h, 1);
 
@@ -4137,9 +4079,9 @@ function checkAutopilotAvoidsBlockingObstacle() {
   assert.notEqual(h.state.nav.autopilot.status, 'cruising', 'autopilot status should expose active obstacle avoidance');
 }
 
-function checkAutopilotWorksAcrossFlightModes() {
+async function checkAutopilotWorksAcrossFlightModes() {
   for (const mode of ['assisted', 'drift', 'newtonian']) {
-    const cruise = makeFlightHarness({
+    const cruise = await makeFlightHarness({
       boost: { energy: 100, max: 100, drainRate: 20, regenRate: 18, dashImpulse: 0, dashCd: 3, dashCdT: 0 },
     });
     cruise.state.settings.controls.flightMode = mode;
@@ -4158,7 +4100,7 @@ function checkAutopilotWorksAcrossFlightModes() {
     assert(cruise.state.input.moveZ > 0, `autopilot should apply forward thrust in ${mode}`);
     assert(cruise.ship.vel.x > 0, `autopilot should accelerate toward the target in ${mode}`);
 
-    const brake = makeFlightHarness({ pos: { x: 455, z: 0 }, vel: { x: 125, z: 0 } });
+    const brake = await makeFlightHarness({ pos: { x: 455, z: 0 }, vel: { x: 125, z: 0 } });
     brake.state.settings.controls.flightMode = mode;
     brake.state.nav.autopilot = {
       active: true,
@@ -4178,205 +4120,99 @@ function checkAutopilotWorksAcrossFlightModes() {
   }
 }
 
-function checkDiagonalVelocityIsNotAHeadingAttractor() {
+async function checkDiagonalVelocityIsNotAHeadingAttractor() {
   const startRot = Math.PI / 7;
-  const h = makeFlightHarness({ rot: startRot, bank: 0.42, vel: { x: 90, z: 90 } });
+  const h = await makeFlightHarness({ rot: startRot, bank: 0.42, vel: { x: 90, z: 90 } });
   h.state.input.turnIntent = 0;
   h.state.input.moveZ = 0;
 
-  tickPlayerFlight(h, 120);
+  tickFlightSystem(h, 120);
 
   assert(Math.abs(h.ship.rot - startRot) < 0.0001, 'diagonal drift and bank should not steer the nose toward a hidden attractor');
   assert(Math.abs(h.ship.bank) < 0.001, 'bank should fully settle instead of listing indefinitely');
 }
 
-function checkHoldBoostDoesNotSpendDashEnergy() {
-  const baseline = makeFlightHarness({
-    boost: { energy: 100, max: 100, drainRate: 38, regenRate: 22, dashImpulse: 150, dashCd: 2, dashCdT: 0 },
+function dashHarness() {
+  return makeFlightHarness({
+    boost: { energy: 100, max: 100, drainRate: 38, regenRate: 22, dashImpulse: 150, dashCost: 28, dashCd: 2, dashCdT: 0 },
   });
+}
+
+function dashCount(h) {
+  return h.events.filter(e => e.event === 'ship:dash').length;
+}
+
+async function checkBoostPressAndHold() {
+  const baseline = await dashHarness();
   baseline.state.input.moveZ = 1;
-  tickPlayerFlight(baseline, 40);
+  tickFlightSystem(baseline, 40);
   const baselineSpeed = Math.hypot(baseline.ship.vel.x, baseline.ship.vel.z);
 
-  const h = makeFlightHarness({
-    boost: { energy: 100, max: 100, drainRate: 38, regenRate: 22, dashImpulse: 150, dashCd: 2, dashCdT: 0 },
-  });
+  const h = await dashHarness();
   h.state.input.moveZ = 1;
   h.state.input.boost = true;
-
-  tickPlayerFlight(h, 40);
-
-  assert.equal(h.ship.flags.boosting, true, 'holding boost should keep sustained boost active while energy remains');
-  assert.equal(h.ship.boost.dashCdT, 0, 'holding boost should not trigger the tap-dash cooldown');
-  assert(h.ship.boost.energy > 70 && h.ship.boost.energy < 80, 'holding boost should spend sustained drain, not the dash energy chunk');
-  assert(Math.hypot(h.ship.vel.x, h.ship.vel.z) > baselineSpeed * 1.45, 'holding boost should produce an obvious sustained speed gain');
+  tickFlightSystem(h);
+  assert.equal(dashCount(h), 1, 'the press itself delivers the dash');
+  assert(h.ship.boost.dashCdT > 1.8);
+  assert(h.ship.boost.energy <= 72 && h.ship.boost.energy >= 71, 'one dash and one tick of burn');
+  assert(Math.hypot(h.ship.vel.x, h.ship.vel.z) > 100, 'Rapier should apply the dash impulse');
+  tickFlightSystem(h, 39);
+  assert.equal(h.ship.flags.boosting, true);
+  assert.equal(dashCount(h), 1, 'holding the key does not spend a second dash');
+  assert(Math.abs(h.ship.boost.energy - (100 - 28 - 38 * 40 / 60)) < 1e-6, 'sustained drain follows one press cost');
+  assert(Math.hypot(h.ship.vel.x, h.ship.vel.z) > baselineSpeed * 1.45, 'boost raises sustained speed');
 }
 
-function checkTapBoostStillDashes() {
-  const h = makeFlightHarness({
-    boost: { energy: 100, max: 100, drainRate: 38, regenRate: 22, dashImpulse: 150, dashCd: 2, dashCdT: 0 },
-  });
-  h.state.input.boost = true;
-  tickPlayerFlight(h, 4);
-  h.state.input.boost = false;
-  tickPlayerFlight(h, 1);
-
-  assert.equal(h.ship.flags.boosting, false, 'released boost should not leave sustained boost active');
-  assert(h.ship.boost.dashCdT > 1.8, 'quick boost tap should trigger dash cooldown on release');
-  assert(h.ship.boost.energy < 10, 'quick boost tap should pay the dash energy cost');
-  assert(Math.hypot(h.ship.vel.x, h.ship.vel.z) > 100, 'quick boost tap should apply a visible dash impulse');
+async function checkBoostInterruptions() {
+  for (const edge of ['tap', 'dock', 'pause', 'held-pause', 'save:loaded', 'game:started']) {
+    const h = await dashHarness();
+    h.state.input.boost = true;
+    tickFlightSystem(h, 4);
+    assert.equal(dashCount(h), 1, edge + ': a fresh press fired once');
+    const speed = Math.hypot(h.ship.vel.x, h.ship.vel.z);
+    // Make a phantom second press observable even before the first cooldown expires.
+    h.ship.boost.dashCdT = 0;
+    if (edge === 'dock') h.ship.flags.docked = true;
+    if (edge.endsWith('pause')) h.state.ui.screenStack.push('pause');
+    const restore = edge === 'save:loaded' || edge === 'game:started';
+    if (restore) h.bus.emit(edge, {});
+    h.state.input.boost = restore;
+    tickFlightSystem(h);
+    h.ship.flags.docked = false;
+    h.state.ui.screenStack.length = 0;
+    h.state.input.boost = edge === 'held-pause';
+    tickFlightSystem(h);
+    h.state.input.boost = false;
+    tickFlightSystem(h);
+    assert.equal(h.ship.flags.boosting, false, edge + ': no stuck boost');
+    assert.equal(h.ship.boost.dashCdT, 0, edge + ': no phantom cooldown');
+    assert.equal(dashCount(h), 1, edge + ': no delayed second dash');
+    assert(Math.hypot(h.ship.vel.x, h.ship.vel.z) < speed + 12, edge + ': no delayed impulse');
+    h.state.input.boost = true;
+    tickFlightSystem(h);
+    assert.equal(dashCount(h), 2, edge + ': a new press works after release');
+  }
 }
 
-function checkInterruptedBoostTapDoesNotDashAfterDocking() {
-  const h = makeFlightHarness({
-    boost: { energy: 100, max: 100, drainRate: 38, regenRate: 22, dashImpulse: 150, dashCd: 2, dashCdT: 0 },
-  });
-  h.state.input.boost = true;
-  tickPlayerFlight(h, 4);
-  const speedBeforeInterrupt = Math.hypot(h.ship.vel.x, h.ship.vel.z);
-
-  h.ship.flags.docked = true;
-  h.state.input.boost = false;
-  tickFlightSystem(h, 1);
-  h.ship.flags.docked = false;
-  tickFlightSystem(h, 1);
-
-  assert.equal(h.ship.boost.dashCdT, 0, 'interrupted boost tap should not arm a delayed dash cooldown');
-  assert.equal(h.ship.boost._dashCandidate, false, 'interrupted boost tap should clear the dash candidate');
-  assert.equal(flight._prevBoost, false, 'interrupted boost tap should clear the held-boost edge state');
-  assert(Math.hypot(h.ship.vel.x, h.ship.vel.z) < speedBeforeInterrupt + 10, 'interrupted boost tap should not apply a delayed dash impulse');
-  assert(!h.events.some((e) => e.event === 'ship:dash'), 'interrupted boost tap should not emit a delayed dash event');
-}
-
-function checkInterruptedBoostTapDoesNotDashWhenControlsBlocked() {
-  const h = makeFlightHarness({
-    boost: { energy: 100, max: 100, drainRate: 38, regenRate: 22, dashImpulse: 150, dashCd: 2, dashCdT: 0 },
-  });
-  h.state.input.boost = true;
-  tickPlayerFlight(h, 4);
-  const speedBeforeInterrupt = Math.hypot(h.ship.vel.x, h.ship.vel.z);
-
-  h.state.ui.screenStack.push('pause');
-  h.state.input.boost = false;
-  tickFlightSystem(h, 1);
-  h.state.ui.screenStack.length = 0;
-  tickFlightSystem(h, 1);
-
-  assert.equal(h.ship.boost.dashCdT, 0, 'blocked controls should not arm a delayed dash cooldown');
-  assert.equal(h.ship.boost._dashCandidate, false, 'blocked controls should clear boost tap candidates');
-  assert.equal(flight._prevBoost, false, 'blocked controls should clear held-boost edge state');
-  assert(Math.hypot(h.ship.vel.x, h.ship.vel.z) < speedBeforeInterrupt + 10, 'blocked controls should not apply a delayed dash impulse');
-  assert(!h.events.some((e) => e.event === 'ship:dash'), 'blocked controls should not emit a delayed dash event');
-}
-
-function checkHeldBoostThroughBlockedControlsDoesNotDashOnRelease() {
-  const h = makeFlightHarness({
-    boost: { energy: 100, max: 100, drainRate: 38, regenRate: 22, dashImpulse: 150, dashCd: 2, dashCdT: 0 },
-  });
-  h.state.input.boost = true;
-  tickPlayerFlight(h, 4);
-  const speedBeforeInterrupt = Math.hypot(h.ship.vel.x, h.ship.vel.z);
-
-  h.state.ui.screenStack.push('pause');
-  h.state.input.boost = false; // input system zeros controls while a modal owns the keyboard
-  tickFlightSystem(h, 1);
-
-  h.state.ui.screenStack.length = 0;
-  h.state.input.boost = true; // physical key is still held when the modal closes
-  tickFlightSystem(h, 1);
-  h.state.input.boost = false;
-  tickFlightSystem(h, 1);
-
-  assert.equal(h.ship.boost.dashCdT, 0, 'holding boost through blocked controls should not create a fresh tap-dash cooldown on release');
-  assert.equal(h.ship.boost._dashCandidate, false, 'holding boost through blocked controls should keep dash candidates cleared');
-  assert.equal(flight._prevBoost, false, 'releasing a suppressed boost hold should clear held-boost edge state');
-  assert(Math.hypot(h.ship.vel.x, h.ship.vel.z) < speedBeforeInterrupt + 12, 'holding boost through blocked controls should not apply a delayed dash impulse');
-  assert(!h.events.some((e) => e.event === 'ship:dash'), 'holding boost through blocked controls should not emit a delayed dash event');
-}
-
-function checkSaveLoadClearsBoostTapGesture() {
-  const h = makeFlightHarness({
-    boost: { energy: 100, max: 100, drainRate: 38, regenRate: 22, dashImpulse: 150, dashCd: 2, dashCdT: 0 },
-  });
-  h.state.input.boost = true;
-  tickPlayerFlight(h, 4);
-  const speedBeforeLoad = Math.hypot(h.ship.vel.x, h.ship.vel.z);
-
-  h.bus.emit('save:loaded', { slot: 'regression' });
-  h.state.input.boost = false;
-  tickPlayerFlight(h, 1);
-
-  assert.equal(h.ship.boost.dashCdT, 0, 'save load should not convert a stale boost tap into a dash');
-  assert.equal(h.ship.boost._dashCandidate, false, 'save load should clear stale boost tap candidates');
-  assert.equal(flight._prevBoost, false, 'save load should clear stale held-boost edge state');
-  assert(Math.hypot(h.ship.vel.x, h.ship.vel.z) < speedBeforeLoad + 10, 'save load should not apply a delayed dash impulse');
-  assert(!h.events.some((e) => e.event === 'ship:dash'), 'save load should not emit a delayed dash event');
-}
-
-function checkFlightRuntimeResetClearsBoostSuppression() {
-  flight._prevBoost = true;
-  flight._suppressBoostUntilRelease = true;
-
-  const h = makeFlightHarness({
-    boost: { energy: 100, max: 100, drainRate: 38, regenRate: 22, dashImpulse: 150, dashCd: 2, dashCdT: 0 },
-  });
-  h.state.input.boost = true;
-  tickPlayerFlight(h, 4);
-  h.state.input.boost = false;
-  tickPlayerFlight(h, 1);
-
-  assert(h.ship.boost.dashCdT > 1.8, 'flight init should clear stale boost suppression so fresh sessions can dash');
-  assert(h.events.some((e) => e.event === 'ship:dash'), 'flight init should not inherit stale no-dash state');
-
-  h.ship.boost.dashCdT = 0;
-  h.ship.boost.energy = 100;
-  h.state.input.boost = true;
-  tickPlayerFlight(h, 4);
-  h.bus.emit('game:started', {});
-  h.state.input.boost = false;
-  tickPlayerFlight(h, 1);
-
-  assert.equal(h.ship.boost.dashCdT, 0, 'game start should clear in-progress boost gestures before flight resumes');
-  assert.equal(flight._suppressBoostUntilRelease, false, 'game start should leave boost suppression reset');
-}
-
-function checkFlightSystemNormalizesMissingRuntimeBags() {
-  const h = makeFlightHarness({ flags: undefined, vel: undefined, boost: undefined });
+async function checkFlightSystemNormalizesMissingRuntimeBags() {
+  const h = await makeFlightHarness({ flags: undefined, vel: undefined, boost: undefined });
+  const npc = h.helpers.spawnEntity({ type: 'ship', pos: { x: 150, z: 0 }, data: { intent: { moveZ: 1, boost: true } } });
+  const drifter = h.helpers.spawnEntity({ type: 'ship', pos: { x: -150, z: 0 } });
   h.state.input.turnIntent = 1;
   h.state.input.moveZ = 1;
-
-  tickPlayerFlight(h, 1);
-
-  assert(h.ship.flags && typeof h.ship.flags === 'object', 'player flight should recreate a missing flags bag');
-  assert.equal(h.ship.flags.boosting, false, 'player flight should write a normalized boosting flag');
-  assert(Number.isFinite(h.ship.vel.x) && Number.isFinite(h.ship.vel.z), 'player flight should recreate a finite velocity vector');
-  assert(h.ship.boost && typeof h.ship.boost === 'object', 'player flight should recreate a missing boost resource bag');
-
-  const npc = makeDynamicFlightShip({ id: 2, flags: undefined, vel: undefined });
-  assert.doesNotThrow(
-    () => flight.applyIntent(npc, { aimAngle: 0.5, moveX: 0.2, moveZ: 1, boost: true }, 1 / 60),
-    'NPC flight should not crash if an older spawned ship lacks runtime flags or velocity',
-  );
-  assert(npc.flags && npc.flags.boosting === true, 'NPC flight should normalize and update the boosting flag');
-  assert(Number.isFinite(npc.vel.x) && Number.isFinite(npc.vel.z), 'NPC flight should normalize missing velocity');
-
-  const drifter = makeDynamicFlightShip({ id: 3, flags: undefined, vel: undefined });
-  assert.doesNotThrow(
-    () => flight.applyDrag(drifter, 1 / 60),
-    'intent-less drifting ships should normalize missing velocity instead of crashing',
-  );
-  assert(drifter.flags && typeof drifter.flags === 'object', 'intent-less drifting ships should recreate a missing flags bag');
-  assert(Number.isFinite(drifter.vel.x) && Number.isFinite(drifter.vel.z), 'intent-less drifting ships should normalize finite velocity');
-
-  const partialBoost = makeFlightHarness({ boost: { energy: 20 } });
-  partialBoost.state.input.moveZ = 1;
-  tickPlayerFlight(partialBoost, 2);
-
-  assert(Number.isFinite(partialBoost.ship.boost.energy), 'partial boost resources should not poison energy with NaN');
-  assert(Number.isFinite(partialBoost.ship.boost.max), 'partial boost resources should get a finite max');
-  assert(Number.isFinite(partialBoost.ship.boost.regenRate), 'partial boost resources should get a finite regen rate');
-  assert(Number.isFinite(partialBoost.ship.boost.drainRate), 'partial boost resources should get a finite drain rate');
-  assert(Number.isFinite(partialBoost.ship.boost.dashCdT), 'partial boost resources should get a finite dash cooldown timer');
+  tickFlightSystem(h);
+  for (const craft of [h.ship, npc, drifter]) {
+    assert(craft.flags && typeof craft.flags === 'object');
+    assert(Number.isFinite(craft.vel.x) && Number.isFinite(craft.vel.z), 'spawn and native flight produce finite velocity');
+  }
+  assert.equal(h.ship.flags.boosting, false);
+  assert.equal(npc.flags.boosting, true);
+  assert(h.ship.boost && typeof h.ship.boost === 'object');
+  h.ship.boost = { energy: 20 };
+  tickFlightSystem(h, 2);
+  for (const key of ['energy', 'max', 'regenRate', 'drainRate', 'dashCdT']) {
+    assert(Number.isFinite(h.ship.boost[key]), 'finite partial boost ' + key);
+  }
 }
 
 function checkDefaultProfessionalFlightSettings() {
@@ -4385,12 +4221,17 @@ function checkDefaultProfessionalFlightSettings() {
   assert.equal(state.settings.controls.flightMode, 'assisted', 'assisted flight mode should be the default');
   assert.equal(state.settings.gameplay.physicsBackend, 'rapier-dynamic', 'SG-02 dynamic physics should be the default backend');
   assert.equal(state.settings.gameplay.aiBackend, 'sg06-tactical', 'SG-06 tactical AI should be the default backend');
-  assert.deepEqual(INPUT_DEFAULTS.BINDINGS.strafeLeft, ['KeyQ'], 'Q should default to left lateral thruster');
-  assert.deepEqual(INPUT_DEFAULTS.BINDINGS.strafeRight, ['KeyE'], 'E should default to right lateral thruster');
-  assert.deepEqual(INPUT_DEFAULTS.SCHEMES['helm-assist'].forward, ['KeyW', 'ArrowUp'], 'Helm Assist ArrowUp should fly forward');
-  assert.deepEqual(INPUT_DEFAULTS.SCHEMES['helm-assist'].reverse, ['KeyS', 'ArrowDown'], 'Helm Assist ArrowDown should fly reverse');
-  assert.deepEqual(INPUT_DEFAULTS.SCHEMES['helm-assist'].strafeLeft, ['KeyA', 'ArrowLeft'], 'Helm Assist ArrowLeft should strafe left by default');
-  assert.deepEqual(INPUT_DEFAULTS.SCHEMES['helm-assist'].strafeRight, ['KeyD', 'ArrowRight'], 'Helm Assist ArrowRight should strafe right by default');
+  for (const scheme of ['pilot', 'classic', 'helm-assist']) {
+    state.settings.gameplay.controlScheme = scheme;
+    assert.equal(activeScheme(state), scheme === 'classic' ? 'classic' : 'pilot', 'retired helm assist resolves to pilot');
+    assert.deepEqual(binding(state, 'forward'), ['KeyW', 'ArrowUp']);
+    assert.deepEqual(binding(state, 'reverse'), ['KeyS', 'ArrowDown']);
+    assert.deepEqual(binding(state, 'yawLeft'), ['KeyA', 'ArrowLeft']);
+    assert.deepEqual(binding(state, 'yawRight'), ['KeyD', 'ArrowRight']);
+    assert.deepEqual(binding(state, 'strafeLeft'), ['Comma']);
+    assert.deepEqual(binding(state, 'strafeRight'), ['Period']);
+    assert.deepEqual(binding(state, 'contextWheel'), ['KeyQ']);
+  }
 }
 
 function checkLegacySettingsRestoreKeepsFlightDefaults() {
@@ -4427,7 +4268,7 @@ function checkSettingsRestoreSanitizesFlightOptions() {
   assert.equal(state.settings.controls.flightMode, 'assisted', 'invalid saved flight mode should fall back to assisted');
   assert.deepEqual(state.settings.controls.bindings.forward, ['KeyI'], 'string saved bindings should normalize to arrays');
   assert.deepEqual(state.settings.controls.bindings.reverse, ['KeyK'], 'saved bindings should drop non-string entries');
-  assert.equal(state.settings.controls.bindings.strafeLeft, undefined, 'empty saved bindings should reset that action to default');
+  assert.deepEqual(binding(state, 'strafeLeft'), [], 'a saved explicit unbind must stay unbound');
 
   const pollutedBefore = Object.prototype.spacefacePolluted;
   save._restoreSettings(JSON.parse('{"__proto__":{"spacefacePolluted":true},"controls":{"flightMode":"drift","bindings":{"__proto__":["KeyP"],"constructor":["KeyC"],"forward":"KeyI"}},"gameplay":{"physicsBackend":"custom"}}'));
@@ -4452,6 +4293,7 @@ function checkSettingsRestoreSanitizesFlightOptions() {
   // `forward: KeyI` / `reverse: KeyK` in this same fixture have to be gone. That is the real
   // contract, and asserting the null literal was hiding a cross-slot binding leak in _restoreSettings.
   const restoredBindings = state.settings.controls.bindings;
+  assert.deepEqual(binding(state, 'strafeLeft'), ['Comma'], 'a new slot with null bindings restores stock strafe');
   assert.equal(restoredBindings === null || typeof restoredBindings === 'object', true, 'bindings must be null or a map');
   if (restoredBindings) {
     assert.equal(restoredBindings.forward, undefined, 'a save with null bindings must not inherit a previous restore\'s forward rebind');
@@ -4467,12 +4309,6 @@ function checkSettingsRestoreSanitizesFlightOptions() {
   });
   assert.equal(state.settings.gameplay.physicsBackend, 'rapier-dynamic', 'valid saved SG-02 dynamic backend should restore');
   assert.equal(state.settings.gameplay.aiBackend, 'sg06-tactical', 'valid saved SG-06 tactical AI backend should restore');
-}
-
-function checkProfessionalFlightApiExists() {
-  for (const name of ['resolveFlightProfile', 'stepPlayerFlight', 'stepNpcFlight', 'computeFlightFrame']) {
-    assert.equal(typeof FlightDynamics[name], 'function', `flightDynamics.${name} should be exported`);
-  }
 }
 
 function checkFlightProfileExposesCanonicalStats() {
@@ -4498,7 +4334,7 @@ function checkFlightProfileExposesCanonicalStats() {
       bankFactor: 0.5,
     },
   });
-  const profile = FlightDynamics.resolveFlightProfile(ship, modeState('assisted'));
+  const profile = resolveFlightProfile(ship, modeState('assisted'));
 
   for (const key of [
     'mass',
@@ -4522,14 +4358,10 @@ function checkFlightProfileExposesCanonicalStats() {
 
   assert.equal(profile.mass, 123, 'flight profile should expose authored mass without callers digging into profile.model');
   assert.equal(profile.inertia, 456, 'flight profile should expose authored inertia without callers digging into profile.model');
-  const frame = FlightDynamics.computeFlightFrame(ship, profile);
-  assert.equal(frame.mass, 123, 'flight frame should carry profile mass for diagnostics/camera/VFX consumers');
-  assert.equal(frame.inertia, 456, 'flight frame should carry profile inertia for diagnostics/camera/VFX consumers');
-  assert.equal(frame.assistStrength, 0.9, 'flight frame should carry assist strength for diagnostics');
 }
 
 function checkFlightDynamicsRejectsNonFiniteInputs() {
-  const nullProfile = FlightDynamics.resolveFlightProfile(null, modeState('assisted'));
+  const nullProfile = resolveFlightProfile(null, modeState('assisted'));
   assert(Number.isFinite(nullProfile.mainAccel), 'missing flight entity should resolve a finite fallback profile');
   assert(Number.isFinite(nullProfile.bankFactor), 'missing flight entity should resolve finite fallback bank tuning');
 
@@ -4565,7 +4397,7 @@ function checkFlightDynamicsRejectsNonFiniteInputs() {
     vel: { x: Number.NaN, z: Number.NaN },
     flightModel: badModel,
   });
-  const profile = FlightDynamics.resolveFlightProfile(ship, modeState('assisted'));
+  const profile = resolveFlightProfile(ship, modeState('assisted'));
 
   for (const key of [
     'mass',
@@ -4589,29 +4421,6 @@ function checkFlightDynamicsRejectsNonFiniteInputs() {
   ]) {
     assert(Number.isFinite(profile[key]), `malformed flight stats should resolve finite profile.${key}`);
   }
-
-  const diagnostics = FlightDynamics.stepPlayerFlight(
-    ship,
-    { turnIntent: Number.NaN, moveX: Number.NaN, moveZ: Number.NaN, boost: false },
-    1 / 60,
-    profile,
-  );
-  assert(Number.isFinite(ship.rot), 'malformed player turn input should not poison heading');
-  assert(Number.isFinite(ship.angVel), 'malformed player turn input should not poison yaw velocity');
-  assert(Number.isFinite(ship.vel.x) && Number.isFinite(ship.vel.z), 'malformed player thrust input should not poison velocity');
-  assert(Number.isFinite(ship.bank), 'malformed player turn input should not poison bank pose');
-  assert(Number.isFinite(diagnostics.speed), 'malformed player input should still produce finite diagnostics');
-
-  const npc = makeDynamicFlightShip({ vel: { x: 20, z: Number.NaN } });
-  const npcProfile = FlightDynamics.resolveFlightProfile(npc, modeState('assisted'));
-  FlightDynamics.stepNpcFlight(
-    npc,
-    { aimAngle: Number.NaN, moveX: Number.NaN, moveZ: Number.NaN, boost: true },
-    1 / 60,
-    npcProfile,
-  );
-  assert(Number.isFinite(npc.rot), 'malformed NPC aim should not poison heading');
-  assert(Number.isFinite(npc.vel.x) && Number.isFinite(npc.vel.z), 'malformed NPC thrust input should not poison velocity');
 }
 
 function makeDynamicFlightShip(overrides = {}) {
@@ -4643,46 +4452,6 @@ function modeState(mode) {
       gameplay: { physicsBackend: 'custom' },
     },
   };
-}
-
-function runProfileSlip(mode) {
-  const ship = makeDynamicFlightShip({ rot: 0, vel: { x: 0, z: 90 } });
-  const profile = FlightDynamics.resolveFlightProfile(ship, modeState(mode));
-  const input = { moveX: 0, moveZ: 0, turnIntent: 0, boost: false };
-  for (let i = 0; i < 60; i++) FlightDynamics.stepPlayerFlight(ship, input, 1 / 60, profile);
-  return Math.abs(ship.vel.z);
-}
-
-function checkFlightModesHaveDistinctAssist() {
-  const assisted = runProfileSlip('assisted');
-  const drift = runProfileSlip('drift');
-  const newtonian = runProfileSlip('newtonian');
-
-  assert(assisted < drift, 'assisted mode should damp sideways slip more than drift mode');
-  assert(drift < newtonian, 'drift mode should damp sideways slip more than newtonian mode');
-  assert(assisted < 35, 'assisted mode should converge strongly toward the intended heading');
-  assert(newtonian > 60, 'newtonian mode should preserve most lateral inertia');
-}
-
-function checkStrafeThrustersUseMoveXWithoutYaw() {
-  const ship = makeDynamicFlightShip({ rot: 0 });
-  const profile = FlightDynamics.resolveFlightProfile(ship, modeState('assisted'));
-  const input = { moveX: 1, moveZ: 0, turnIntent: 0, boost: false };
-  for (let i = 0; i < 45; i++) FlightDynamics.stepPlayerFlight(ship, input, 1 / 60, profile);
-
-  assert(Math.abs(ship.rot) < 0.0001, 'lateral thrusters should not rotate the nose');
-  assert(ship.vel.z > 12, 'moveX should accelerate along the ship-local right axis');
-}
-
-function checkFlightFrameReportsLocalMotion() {
-  const ship = makeDynamicFlightShip({ rot: 0, vel: { x: 50, z: 20 } });
-  const profile = FlightDynamics.resolveFlightProfile(ship, modeState('assisted'));
-  const frame = FlightDynamics.computeFlightFrame(ship, profile);
-
-  assert.equal(Math.round(frame.speed), 54, 'flight frame should report scalar speed');
-  assert.equal(Math.round(frame.forwardSpeed), 50, 'flight frame should report ship-local forward speed');
-  assert.equal(Math.round(frame.lateralSpeed), 20, 'flight frame should report ship-local lateral speed');
-  assert(frame.slipAngle > 0.35 && frame.slipAngle < 0.45, 'flight frame should report slip angle');
 }
 
 function checkShipDerivedStatsIncludeFlightModelOrdering() {
@@ -4722,7 +4491,7 @@ function checkAuthoredFlightModelIsNotClassTunedTwice() {
       bankFactor: 0.75,
     },
   });
-  const profile = FlightDynamics.resolveFlightProfile(ship, modeState('assisted'));
+  const profile = resolveFlightProfile(ship, modeState('assisted'));
 
   assert.equal(profile.mainAccel, 101, 'authored flightModel mainAccel should not get a second class multiplier');
   assert.equal(profile.angularAccel, 33, 'authored flightModel angularAccel should not get a second class multiplier');
@@ -4751,7 +4520,7 @@ function checkAuthoredFlightModelPreservesExplicitZeroes() {
       bankMax: 0,
     },
   });
-  const profile = FlightDynamics.resolveFlightProfile(ship, modeState('assisted'));
+  const profile = resolveFlightProfile(ship, modeState('assisted'));
 
   assert.equal(profile.maxYawRate, 0, 'authored maxYawRate:0 should not fall back to turnRate');
   assert.equal(profile.mainAccel, 0, 'authored mainAccel:0 should disable main thrust');
@@ -4762,22 +4531,6 @@ function checkAuthoredFlightModelPreservesExplicitZeroes() {
   assert.equal(profile.boostMaxSpeedMult, 0, 'authored boostMaxSpeedMult:0 should not fall back to boost defaults');
   assert.equal(profile.normalMaxSpeedMult, 0, 'authored normalMaxSpeedMult:0 should not fall back to defaults');
   assert.equal(profile.bankMax, 0, 'authored bankMax:0 should disable bank pose');
-
-  FlightDynamics.stepPlayerFlight(ship, { turnIntent: 1, moveX: 1, moveZ: 1, boost: false }, 1 / 60, profile);
-  assert.equal(ship.bank, 0, 'bankMax:0 should keep visual bank disabled under turn input');
-}
-
-function checkNpcFlightPreservesExplicitZeroControllerTuning() {
-  const ship = makeDynamicFlightShip({ rot: 0 });
-  const profile = FlightDynamics.resolveFlightProfile(ship, modeState('assisted'));
-  const diagnostics = FlightDynamics.stepNpcFlight(ship, { aimAngle: 0.1, moveX: 0, moveZ: 0, boost: false }, 1 / 60, profile, { softAngle: 0 });
-
-  assert.equal(diagnostics.turnIntent, 1, 'explicit NPC softAngle:0 should request a full-rate correction instead of falling back');
-  assert.equal(diagnostics.targetYawRate, profile.maxYawRate, 'explicit NPC softAngle:0 should use the profile yaw limit');
-
-  const bankShip = makeDynamicFlightShip({ angVel: 0.05 });
-  FlightDynamics.npcBankPose(bankShip, 0, 1);
-  assert(bankShip.bank > 0.3, 'explicit NPC bank turnRate:0 should use the epsilon denominator instead of falling back to 3');
 }
 
 function checkDockAndGateRangeTransitionsAreIndependent() {
@@ -4896,7 +4649,7 @@ function checkSweptProjectileCannotHitPastMaxDistance() {
     'expired projectile should clamp to its maxDistance boundary');
 }
 
-function checkPickupCollectionUsesSpatialHashForCrowdedScenes() {
+function checkPickupCollectionUsesStepQueryForCrowdedScenes() {
   const events = [];
   const state = createGameState(89);
   state.entities.clear();
@@ -4971,14 +4724,14 @@ function checkPickupCollectionUsesSpatialHashForCrowdedScenes() {
   };
 
   physics.init({ state, bus: { emit(event, payload) { events.push({ event, payload }); } } });
-  state.spatialHash.rebuild(state.entityList);
+  buildStepSpatialQuery(state);
   physics.collectPickups(state);
 
   assert.equal(nearPlayer.alive, false, 'near player pickup should still collect through the spatial path');
   assert.equal(nearDrone.alive, false, 'near drone pickup should still collect through the spatial path');
   assert.equal(pickups[2].alive, true, 'far pickups should remain uncollected');
   assert.equal(events.filter((e) => e.event === 'pickup:collected').length, 2, 'spatial pickup path should emit one event per collected pickup');
-  assert(physics._diag.pickupSpatialQueries > 0, 'crowded pickup collection should use spatial hash queries');
+  assert(physics._diag.pickupSpatialQueries > 0, 'crowded pickup collection should use step grid queries');
   assert(physics._diag.pickupPairChecks < pickups.length * shipLike.length, 'spatial pickup collection should avoid the full pickup x collector scan');
 }
 
@@ -5095,7 +4848,8 @@ function checkAmbientHostileSpawnSafetyContract() {
   const bus = createBus();
   const helpers = {
     spawnEntity(spec) {
-      const ent = { id: 2000 + spawned.length, alive: true, pos: spec.pos || { x: 0, z: 0 }, data: spec.data || {}, ...spec };
+      const ent = { id: 2000 + spawned.length, alive: true, data: spec.data || {}, ...spec,
+        pos: new SimVector3(spec.pos?.x ?? 0, spec.pos?.y ?? 0, spec.pos?.z ?? 0) };
       state.entities.set(ent.id, ent);
       state.entityList.push(ent);
       spawned.push(ent);
@@ -5311,11 +5065,11 @@ checkPickupSingleWriter();
 checkEventBusUsesPooledDispatchSnapshots();
 checkCoreBuildsRadarContactIndex();
 checkCoreSnapshotsOnlyMovableEntities();
-checkMiningPickupMagnetUsesSpatialHashForCrowdedScenes();
-checkMiningBeamTargetUsesSpatialHashForCrowdedFields();
+checkMiningPickupMagnetUsesStepQueryForCrowdedScenes();
+checkMiningBeamTargetUsesStepQueryForCrowdedFields();
 checkNpcFireAtPlayerRequiresRadarVisibility();
 checkSharedSpatialQueryUsesActiveHashAndFallback();
-checkSpatialHashCachesStaticLayer();
+checkStepQueryCachesStaticLayer();
 checkCoreBuildsPhysicsBodyIndexForSg02Layers();
 checkSg02ProductionSyncUsesActivityBodyLayers();
 checkAutomationNearestAsteroidUsesSpatialCandidates();
@@ -5355,45 +5109,40 @@ checkEconomyRngFollowsCurrentSaveSeed();
 checkAutomationRngContinuesAfterDeserialize();
 checkCreditWritersRejectNegativeAmounts();
 checkGateTollRequiresCredits();
-checkFlightLoopsUseShipLikeIndex();
-checkPlayerBankDoesNotSteerAfterRelease();
-checkBankPoseCannotChangePhysicsState();
-checkPlayerTurnBrakesOnRelease();
-checkPlayerBankSignFollowsTurnDirection();
-checkPlayerTurnRateIsCappedForReadableControl();
-checkFlightAssistDampsLateralSlip();
-checkReverseInputActsAsBrake();
-checkReverseThrustCueHasAngledNozzles();
-checkAutopilotBoostsTowardClearCourse();
-checkAutopilotCounterThrustsBeforeArrival();
-checkAutopilotAvoidsBlockingObstacle();
-checkAutopilotWorksAcrossFlightModes();
-checkDiagonalVelocityIsNotAHeadingAttractor();
-checkHoldBoostDoesNotSpendDashEnergy();
-checkTapBoostStillDashes();
-checkInterruptedBoostTapDoesNotDashAfterDocking();
-checkInterruptedBoostTapDoesNotDashWhenControlsBlocked();
-checkHeldBoostThroughBlockedControlsDoesNotDashOnRelease();
-checkSaveLoadClearsBoostTapGesture();
-checkFlightRuntimeResetClearsBoostSuppression();
-checkFlightSystemNormalizesMissingRuntimeBags();
+const flightChecks = [
+  checkFlightLoopsUseShipLikeIndex,
+  checkPlayerBankDoesNotSteerAfterRelease,
+  checkPlayerTurnBrakesOnRelease,
+  checkPlayerBankSignFollowsTurnDirection,
+  checkPlayerTurnRateIsCappedForReadableControl,
+  checkFlightAssistDampsLateralSlip,
+  checkReverseInputActsAsBrake,
+  checkReverseThrustCueHasAngledNozzles,
+  checkAutopilotBoostsTowardClearCourse,
+  checkAutopilotCounterThrustsBeforeArrival,
+  checkAutopilotAvoidsBlockingObstacle,
+  checkAutopilotWorksAcrossFlightModes,
+  checkDiagonalVelocityIsNotAHeadingAttractor,
+  checkBoostPressAndHold,
+  checkBoostInterruptions,
+  checkFlightSystemNormalizesMissingRuntimeBags,
+];
+for (const check of flightChecks) {
+  try { await check(); }
+  finally { activeFlightPhysics?._disableSg02DynamicAuthority(); activeFlightPhysics = null; }
+}
 checkDefaultProfessionalFlightSettings();
 checkLegacySettingsRestoreKeepsFlightDefaults();
 checkSettingsRestoreSanitizesFlightOptions();
-checkProfessionalFlightApiExists();
 checkFlightProfileExposesCanonicalStats();
 checkFlightDynamicsRejectsNonFiniteInputs();
-checkFlightModesHaveDistinctAssist();
-checkStrafeThrustersUseMoveXWithoutYaw();
-checkFlightFrameReportsLocalMotion();
 checkShipDerivedStatsIncludeFlightModelOrdering();
 checkAuthoredFlightModelIsNotClassTunedTwice();
 checkAuthoredFlightModelPreservesExplicitZeroes();
-checkNpcFlightPreservesExplicitZeroControllerTuning();
 checkDockAndGateRangeTransitionsAreIndependent();
 checkSweptProjectileCollisionHitsAlongSegment();
 checkSweptProjectileCannotHitPastMaxDistance();
-checkPickupCollectionUsesSpatialHashForCrowdedScenes();
+checkPickupCollectionUsesStepQueryForCrowdedScenes();
 checkSpawnRequestAmbushContract();
 checkAmbientHostileSpawnSafetyContract();
 check47aLiveColdStartCombatantsAreDormant();
@@ -5654,13 +5403,13 @@ function checkCountermeasureEffectsUseSpatialProjectileQueries() {
   };
 
   countermeasures.init({ state, bus: { emit() {} }, helpers: {} });
-  state.spatialHash.rebuild(state.entityList);
+  buildStepSpatialQuery(state);
   countermeasures.update(1 / 60, state);
 
   assert.equal(nearMissile.data.turnRate, 0, 'near missile should still be jammed by ECM');
   assert.equal(projectiles[1].data.turnRate, 3, 'far missiles should not be touched by the local ECM effect');
   assert.equal(state.countermeasureRuntime.diagnostics.effectSpatialQueries, 1,
-    'countermeasure effect should query nearby projectiles through the spatial hash');
+    'countermeasure effect should query nearby projectiles through the step grid');
   assert(state.countermeasureRuntime.diagnostics.projectileCandidates < projectiles.length,
     'countermeasure effect should avoid scanning every projectile in the sector');
 }
