@@ -1139,6 +1139,10 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
   }
   await page.mouse.move(routeOnly ? (viewport.width / 2 + 8) : 520, routeOnly ? (viewport.height / 2 + 2) : 290);
   if (!sourceRoot) await page.evaluate(armControlWitness).catch(() => null);
+  // The picture readback can take several frames. Measure from the actual
+  // key press, then keep the acceleration evidence if we hit scenery.
+  const burnStart = sourceRoot ? await page.evaluate(readFlightState) : null;
+  const burnSamples = [];
   await page.keyboard.down('KeyW');
   const pressedAtMs = await page.evaluate(() => performance.now()).catch(() => null);
   let after;
@@ -1146,9 +1150,15 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
   let thrust = null;
   try {
     if (sourceRoot) {
-      await page.waitForTimeout(T(1600));
-      after = await page.evaluate(readFlightState);
-      controlTraces.push({ door, before: before.control, after: after.control });
+      const startMs = performance.now();
+      for (const offset of [400, 900, 1600]) {
+        await page.waitForTimeout(T(Math.max(0, startMs + offset - performance.now())));
+        after = await page.evaluate(readFlightState);
+        const move = burnStart.player && after.player
+          ? Math.hypot(after.player.x - burnStart.player.x, after.player.z - burnStart.player.z) : null;
+        burnSamples.push({ ms: Math.round(after.wallAtMs - burnStart.wallAtMs), move, speed: after.player?.speed });
+      }
+      controlTraces.push({ door, before: burnStart.control, beforeSpeed: burnStart.player?.speed, burnSamples, after: after.control });
     } else {
       thrust = await watchThrust(door, before, pressedAtMs);
       after = thrust.after;
@@ -1170,8 +1180,6 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
     ? `${image.texturedBefore}/${image.texturedAfter} textured tiles, ${(image.changedFraction * 100).toFixed(1)}% canvas change`
     : pictureErrors.join(' | '));
   if (sourceRoot) {
-    const move = before.player && after.player
-      ? Math.hypot(after.player.x - before.player.x, after.player.z - before.player.z) : null;
     const simSeconds = start.time !== null && before.time !== null ? before.time - start.time : null;
     const wallSeconds = (before.wallAtMs - start.wallAtMs) / 1000;
     const pace = simSeconds !== null && wallSeconds > 0 ? simSeconds / wallSeconds : null;
@@ -1179,8 +1187,10 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
       `player=${Boolean(before.player)}, bodies=${before.bodies}`);
     record(`${door}_SIM`, pace !== null && pace >= (routeOnly ? 0.75 : 1 / 3),
       `advanced ${simSeconds?.toFixed(2) ?? 'unknown'} sim seconds in ${wallSeconds.toFixed(2)} wall seconds (${pace?.toFixed(3) ?? 'unknown'}×)`);
-    record(`${door}_THRUST`, move !== null && move > 1 && after.player.speed > before.player.speed + 0.5,
-      `moved ${move?.toFixed(2) ?? 'unknown'}, speed ${before.player?.speed.toFixed(1)} → ${after.player?.speed.toFixed(1)}`);
+    const response = burnSamples.find(s => s.move > 1 && s.speed > burnStart.player.speed + 0.5);
+    record(`${door}_THRUST`, Boolean(response && after.player),
+      `speed ${burnStart.player?.speed.toFixed(1)} → ${burnSamples.map(s => s.speed?.toFixed(1)).join(' → ')}, `
+      + (response ? `moved ${response.move.toFixed(2)} by ${response.ms} ms` : 'no acceleration with displacement'));
   } else {
     const pass = Number.isFinite(before.speed) && thrust.onLine;
     const frames = thrust.series.at(-1)?.frames;
