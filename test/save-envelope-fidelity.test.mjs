@@ -31,6 +31,11 @@ import { encounterDirector } from '../src/systems/encounterDirector.js';
 import { salvage } from '../src/systems/salvage.js';
 import { missions } from '../src/systems/missions.js';
 import { world } from '../src/systems/world.js';
+import { lossLedger } from '../src/systems/lossLedger.js';
+import { scanner } from '../src/systems/scanner.js';
+import { scanReveal } from '../src/systems/scanReveal.js';
+import { spectrum } from '../src/systems/spectrum/index.js';
+import { createWreckCourtSystem } from '../src/systems/wreckCourt.js';
 import { save } from '../src/save/saveSystem.js';
 
 const SECTOR = 'sector_helios_prime';
@@ -215,5 +220,233 @@ test('v32 migrates above deleted ids still named by receipts, including a BigInt
     assert.equal(saver._prepareEnvelope(disk).reason, 'invalid_runIds');
   } finally {
     sim.dispose();
+  }
+});
+const w10Clone = (v) => JSON.parse(JSON.stringify(v ?? null));
+function w10ScanRealm(seed, scripted) {
+  const sim = createSimulation({ seed, systems: [lossLedger, scanner, scanReveal, spectrum, world, save] });
+  const { state } = sim;
+  state.mode = 'flight';
+  const grants = [];
+  sim.bus.on('economy:grantCredits', (p) => grants.push(w10Clone(p)));
+  const seqs = [];
+  sim.bus.on('scan:pulse', (p) => { if (p?.source === 'player-scanner') seqs.push(p.seq); });
+  const addWreck = (lossId, x) => {
+    sim.bus.emit('automation:assetLost', { kind: 'trader', id: lossId, value: 10, sectorId: SECTOR });
+    const actual = state.lossLedger.entries[0].lossId;
+    return sim.spawn({
+      type: 'wreck', team: 2, radius: 10, hull: 1, pos: { x, z: 0 },
+      data: { provenance: { lossId: actual }, salvagePool: { cmdty_scrap_metal: 1 } },
+    });
+  };
+  if (scripted) {
+    state.run = { kind: 'adventure' };
+    sim.registry.get('world').enterSector(SECTOR);
+    state.lossLedger = { bySector: { [SECTOR]: [] } };
+    state.playerId = sim.spawn({
+      type: 'ship', team: 0, radius: 10, hull: 100, hullMax: 100, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, data: {},
+    }).id;
+    for (let i = 0; i < 3; i++) addWreck(`w10-survey-${i}`, 100 + i * 20);
+    sim.bus.emit('scan:pulse', { pos: { x: 0, z: 0 } });
+  }
+  return { sim, state, grants, seqs, addWreck };
+}
+
+function w10Pulse(sim) {
+  const { state } = sim;
+  state.input.actions = state.input.actions || {};
+  state.input.actions.scanPulse = true;
+  sim.runTicks(1);
+}
+
+function w10SpectrumSection(data) {
+  const section = w10Clone(data?.spectrum);
+  if (section && Array.isArray(section.liveBodies)) {
+    section.liveBodies = section.liveBodies
+      .map((b) => (b.missing ? { key: b.key, missing: true } : { key: b.key, pos: b.pos, vel: b.vel }))
+      .sort((a, b) => (a.key < b.key ? -1 : 1));
+  }
+  return section;
+}
+
+function w10ScanContinue(realm) {
+  const { sim, state, grants, seqs, addWreck } = realm;
+  grants.length = 0;
+  const seqsBefore = seqs.length;
+  addWreck('w10-post-survey-loss', 140);
+  sim.bus.emit('scan:pulse', { pos: { x: 0, z: 0 } });
+  sim.runTicks(540); // clear the 8 s scanner pulse cooldown (plus margin) in both realms alike
+  w10Pulse(sim);
+  sim.runTicks(60);
+  const model = state.spectrum;
+  return {
+    grants: grants.map((g) => ({ reason: g.reason, amount: g.amount })),
+    seqs: seqs.slice(seqsBefore),
+    investigatedCount: Object.keys(state.scanReveal?.investigated || {}).length,
+    milestones: w10Clone(state.scanReveal?.milestones || {}),
+    spectrumSamples: model ? Object.values(model.tracks || {}).reduce((n, t) => n + (t.samples?.length || 0), 0) : null,
+    spectrumResolved: model?.resolved === true,
+  };
+}
+
+test('LIFE-W10 scan straight run: player pulses, survey receipts and spectrum ownership continue after save/load', () => {
+  const seed = 4242;
+  const straight = w10ScanRealm(seed, true);
+  try {
+    const { sim, state, grants, seqs } = straight;
+    assert.equal(grants.filter((g) => g.reason === 'survey_cartography').length, 3, 'fixture: three surveys paid pre-save');
+    assert.equal(grants.filter((g) => g.reason === 'survey_chart_bonus').length, 1, 'fixture: chart milestone paid pre-save');
+    w10Pulse(sim);
+    assert.deepEqual(seqs, [1], 'fixture: one real scanner pulse issued pre-save');
+    assert.ok(state.spectrum?.liveBound, 'fixture: spectrum case live at save point');
+
+    const scanAtSave = w10Clone(state.scanReveal);
+    const surveyedAt = Object.fromEntries(
+      Object.entries(scanAtSave.investigated).map(([lossId, row]) => [lossId, row.at]),
+    );
+    const slot = JSON.parse(JSON.stringify(sim.registry.get('save').serialize('quick')));
+    const straightResult = w10ScanContinue(straight);
+    const straightSection = w10SpectrumSection(sim.registry.get('save').serializeData());
+
+    const resumed = w10ScanRealm(seed, false);
+    try {
+      const leaked = [];
+      for (const name of ['spectrum:resolved', 'signal:investigated', 'economy:grantCredits']) {
+        resumed.sim.bus.on(name, () => leaked.push(name));
+      }
+      assert.equal(resumed.sim.registry.get('save').loadEnvelope(w10Clone(slot), 'quick'), true);
+      assert.deepEqual(leaked, [], 'the load itself emits no outgoing scan/court timeline events');
+      assert.deepEqual(
+        w10Clone(resumed.state.scanReveal), scanAtSave,
+        'wreck-survey memory (paid receipts + milestones) restores byte-identical',
+      );
+      const resumedSectionAtLoad = w10Clone(resumed.sim.registry.get('save').serializeData().signalInvestigation);
+      assert.deepEqual(
+        resumedSectionAtLoad, w10Clone(slot.data.signalInvestigation),
+        'signalInvestigation section is byte-identical save-load-save',
+      );
+      const resumedResult = w10ScanContinue(resumed);
+      assert.deepEqual(
+        resumedResult.grants, straightResult.grants,
+        'post-load survey pays exactly once (no repaid pre-save surveys, no lost new survey)',
+      );
+      for (const [lossId, at] of Object.entries(surveyedAt)) {
+        assert.equal(
+          resumed.state.scanReveal.investigated[lossId]?.at, at,
+          `pre-save survey receipt for ${lossId} survives the reload`,
+        );
+      }
+      assert.equal(resumedResult.spectrumSamples, straightResult.spectrumSamples, 'spectrum track samples continue identically');
+      assert.equal(resumedResult.investigatedCount, straightResult.investigatedCount, 'survey custody count continues identically');
+      assert.deepEqual(resumedResult.milestones, straightResult.milestones, 'survey milestones continue identically');
+      const resumedSection = w10SpectrumSection(resumed.sim.registry.get('save').serializeData());
+      assert.deepEqual(resumedSection, straightSection, 'spectrum section is byte-identical save-load-save (live bodies normalized by key)');
+      assert.equal(straightResult.seqs.length, 1);
+      assert.equal(resumedResult.seqs.length, 1, 'one player pulse after cooldown');
+      assert.equal(resumedResult.spectrumResolved, straightResult.spectrumResolved);
+    } finally {
+      resumed.sim.dispose();
+    }
+  } finally {
+    straight.sim.dispose();
+  }
+});
+
+// Court lane: a live wreck-court session (notebook, revealed bodies, failures ledger) must
+// restore from the envelope and then file identically to uninterrupted play.
+function w10CourtRealm(seed, scripted) {
+  const sim = createSimulation({ seed, systems: [world, createWreckCourtSystem(), save] });
+  const { state } = sim;
+  state.mode = 'flight';
+  state.world.currentSectorId = 'sector_ceres_belt';
+  if (scripted) {
+    // Proven live-court staging (wreck-court-live scan tests): the host scan range is 600
+    // from session.player, and wc_faked_collision bodies land near the origin after
+    // present-integration — staging the player at (400, 200) keeps every body in range.
+    state.playerId = sim.spawn({
+      type: 'ship', team: 0, radius: 10, hull: 100, hullMax: 100, pos: { x: 400, z: 200 }, vel: { x: 0, z: 0 }, data: {},
+    }).id;
+  }
+  return sim;
+}
+
+function w10CourtSummary(sim) {
+  const host = sim.registry.get('wreckCourt');
+  const s = host.session;
+  if (!s) return null;
+  return {
+    caseId: s.caseId, uid: s.uid, live: s.live === true,
+    bodies: s.bodies.map((b) => {
+      const e = sim.state.entities.get(b.entityId);
+      return {
+        id: b.id, x: b.x, z: b.z, vx: b.vx, vz: b.vz, destroyed: b.destroyed === true,
+        custody: !!(e?.alive && e.data?.wreckCourt?.uid === s.uid && e.data?.wreckCourt?.bodyId === b.id),
+      };
+    }),
+    measurements: Object.keys(s.notebook?.measurements || {}).sort(),
+    ruling: s.ruling ? { hypothesisId: s.ruling.hypothesisId, status: s.ruling.status } : null,
+    receipt: s.receipt || null,
+  };
+}
+
+function w10CourtSection(data) {
+  const section = w10Clone(data?.wreckCourt);
+  const session = section?.court?.session;
+  if (session) {
+    for (const b of session.bodies || []) b.entityId = `entity:${b.id}`;
+    for (const a of session.assayPoints || []) a.entityId = `entity:assay:${a.id}`;
+  }
+  return section;
+}
+
+test('LIFE-W10 court straight run: live session, notebook and filing continue identically after save/load', () => {
+  const seed = 41002;
+  const straight = w10CourtRealm(seed, true);
+  try {
+    const hostA = straight.registry.get('wreckCourt');
+    const opened = hostA.open({ caseId: 'wc_faked_collision', seed: 5, origin: { x: 0, z: 0 } });
+    assert.equal(opened.ok, true, `fixture: court opens (${JSON.stringify(opened)})`);
+    for (const b of hostA.session.bodies) {
+      assert.equal(hostA.action({ verb: 'scan', targetId: b.id, mode: 'visual' }).ok, true, `fixture: visual scan ${b.id}`);
+    }
+    assert.equal(hostA.action({ verb: 'scan', targetId: hostA.session.bodies[0].id, mode: 'trajectory' }).ok, true,
+      'fixture: trajectory sample recorded pre-save');
+    const summaryAtSave = w10CourtSummary(straight);
+    assert.equal(summaryAtSave.bodies.every((b) => b.custody === true), true, 'fixture: straight court bodies carry custody at save');
+    const slot = JSON.parse(JSON.stringify(straight.registry.get('save').serialize('quick')));
+    assert.deepEqual(w10CourtSection(slot.data), w10CourtSection(straight.registry.get('save').serializeData()),
+      'fixture: court section captured at save point');
+
+    const fileAndSummarize = (sim) => {
+      const host = sim.registry.get('wreckCourt');
+      const events = [];
+      sim.bus.on('wreckCourt:ruled', (p) => events.push({ name: 'ruled', payload: w10Clone(p) }));
+      sim.bus.on('economy:grantCredits', (p) => events.push({ name: 'grant', payload: w10Clone(p) }));
+      const result = host.action({ verb: 'file', hypothesisId: 'mutual_impact' });
+      return { result: w10Clone(result), events, summary: w10CourtSummary(sim) };
+    };
+    const straightOutcome = fileAndSummarize(straight);
+    assert.equal(straightOutcome.result.ruling?.status, 'accepted', 'fixture: filing is accepted uninterrupted');
+
+    const resumed = w10CourtRealm(seed, false);
+    try {
+      const leaked = [];
+      resumed.bus.on('wreckCourt:ruled', () => leaked.push('ruled'));
+      resumed.bus.on('wreckCourt:opened', () => leaked.push('opened'));
+      assert.equal(resumed.registry.get('save').loadEnvelope(w10Clone(slot), 'quick'), true);
+      assert.deepEqual(leaked, [], 'the load itself emits no outgoing court timeline events');
+      const resumedSummary = w10CourtSummary(resumed);
+      assert.deepEqual(resumedSummary, summaryAtSave, 'live custody and notebook restored');
+      assert.deepEqual(
+        w10CourtSection(resumed.registry.get('save').serializeData()), w10CourtSection(slot.data),
+        'wreckCourt section is byte-identical save-load-save (entity ids normalized by body)',
+      );
+      const resumedOutcome = fileAndSummarize(resumed);
+      assert.deepEqual(resumedOutcome, straightOutcome, 'filing preserves verdict, custody, receipt and events');
+    } finally {
+      resumed.dispose();
+    }
+  } finally {
+    straight.dispose();
   }
 });
