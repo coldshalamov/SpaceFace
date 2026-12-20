@@ -1,3 +1,5 @@
+import { motionReducedFromSettings } from './vfxAccessibility.js';
+
 // Veil Step presentation clock. Pure numbers — the shader copies these curves.
 // A slit is already a wound or it races open from the middle. It never grows
 // as one ball and then shrinks back. Material exhales or is swallowed, then
@@ -28,28 +30,11 @@ export function wantedRange(charge) {
   return VEIL_MIN_RANGE + (VEIL_MAX_RANGE - VEIL_MIN_RANGE) * clamp01(charge);
 }
 
-/**
- * One clock sample. `simTime` wins over wall dt so a pause (frozen sim) holds
- * the picture. A backwards clock is a rewind. A stall longer than a quarter
- * second means the moment already passed offscreen — drop residue rather than
- * play it late in slow motion. Ordinary hitches advance at most 50 ms so the
- * ignition is not skipped inside one long frame.
- */
-export function integrateClock(prev, simTime, wallDt) {
-  const sim = Number(simTime);
-  if (Number.isFinite(sim)) {
-    if (!Number.isFinite(prev)) return { step: 0, next: sim, rewind: false, drop: false };
-    const delta = sim - prev;
-    if (delta < -0.02) return { step: 0, next: sim, rewind: true, drop: false };
-    if (delta > 0.25) return { step: 0, next: sim, rewind: false, drop: true };
-    return { step: Math.min(delta, 0.05), next: sim, rewind: false, drop: false };
-  }
-  const wall = Number(wallDt);
-  if (!Number.isFinite(wall) || wall <= 0) {
-    return { step: 0, next: prev, rewind: false, drop: false };
-  }
-  if (wall > 0.25) return { step: 0, next: prev, rewind: false, drop: true };
-  return { step: Math.min(wall, 0.05), next: prev, rewind: false, drop: false };
+// Never clip a presented interval or substitute interface time.
+export function integrateClock(prev, now) {
+  const next = Number.isFinite(now) ? now : prev;
+  const delta = Number.isFinite(prev) ? next - prev : 0;
+  return { next, step: Math.max(0, delta), rewind: delta < 0 };
 }
 
 /** Free slot, else the residue closest to finished. A new step is never silent. */
@@ -230,7 +215,7 @@ export function accessFlags(state) {
   const video = settings && settings.video;
   const access = settings && settings.accessibility;
   return {
-    motionReduce: !!((video && video.motionReduce) || (access && access.motionReduce)),
-    flashReduce: !!((video && video.flashReduce) || (access && access.flashReduce)),
+    motionReduce: motionReducedFromSettings(settings) || !!(access?.motionReduce || access?.reducedMotion),
+    flashReduce: !!(video?.flashReduce || access?.flashReduce || access?.reducedFlash),
   };
 }

@@ -252,7 +252,7 @@ export class WeaponVfxPresenter {
     this._dischargePose = { x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 };
     this._impactPoseScratch = { x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0, targetId: null, attached: false, slant: 0 };
     this.ribbons = new WeaponRibbonPool(this.scene);
-    this.distortion = new DistortionField();
+    this.distortion = new DistortionField({ world: this.scene });
     this.wellDistortion = new DistortionField({ capacity: WELL_DISTORTION_CAPACITY });
     this.wellDistortion.mesh.name = 'SF_WellDistortion';
     this.wellDistortion.scene.name = 'SF_WellDistortionScene';
@@ -377,7 +377,7 @@ export class WeaponVfxPresenter {
       ownerId === this.state?.playerId ? 1 : 0.45,
       generation, payload?.hardpointIdx ?? null, useLiveSocket, mount);
     const a11y = this._a11y();
-    if (muzzle.haze > 0 && a11y.id === 'full') {
+    if (muzzle.haze > 0 && !reducedMotionProfile(a11y)) {
       this.distortion.spawn({
         x: pose.x, y: pose.y, z: pose.z,
         radius: 3.2 + muzzle.haze * 2,
@@ -439,7 +439,7 @@ export class WeaponVfxPresenter {
         const impact = this._flashSpec(recipe.shield.life, 2.2, 2.2, 1.2);
         this._spawnImpactSurface(captured, IMPACT_KIND.SHIELD, recipe, impact, nx, nz, ax, az, payload.targetId);
       }
-      if (recipe.shield.haze > 0 && a11y.id === 'full') {
+      if (recipe.shield.haze > 0 && !reducedMotionProfile(a11y)) {
         this.distortion.spawn({
           x: world.x, y, z: world.z,
           radius: 4.5,
@@ -638,6 +638,7 @@ export class WeaponVfxPresenter {
     this.ribbons.clear();
     this.scorches.releaseTransient();
     this.scorches.update(0, this._scorchPoseCallback);
+    this._worldSample = undefined;
     this.distortion.clear();
     this.wellDistortion.clear();
     this.lights.clear();
@@ -675,6 +676,12 @@ export class WeaponVfxPresenter {
     // The owner reads the shared exceptional scalar once per update and hands it down;
     // standalone presenters fall back to reading it themselves in _syncBolts.
     this._contextExceptionalSpeed = context.exceptionalSpeed;
+    const now = this.state && worldNowFor(this.state);
+    if (Number.isFinite(now)) {
+      if (now < this._worldSample) this.resetTransientMatter();
+      dt = Number.isFinite(this._worldSample) ? now - this._worldSample : 0;
+      this._worldSample = now;
+    }
     // Composite quiet latch: skip residual when every weapon surface is idle.
     // Soft-GPU fps not claimed.
     if (this._presenterQuietEmpty && !this._presenterQuietMaybeAwake()) {
@@ -696,7 +703,7 @@ export class WeaponVfxPresenter {
     ageShieldContacts(dt);
     const accessibilityProfile = this._a11y();
     this.discharges.update(dt, this._dischargePoseResolver, accessibilityProfile);
-    this.heavyImpacts.update(Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state)
+    this.heavyImpacts.update(Number.isFinite(now) ? now
       : this.heavyImpacts.time + Math.max(0, dt), this._dischargePoseResolver, accessibilityProfile);
     this.bolts.setCamera(camera, viewportHeight);
     this.bolts.setDepthTexture(
@@ -707,7 +714,9 @@ export class WeaponVfxPresenter {
     this._syncBolts(entities, alpha, camera, dt, accessibilityProfile);
     this.scorches.update(dt, this._scorchPoseCallback);
     this._syncWellDistortion();
-    this.distortion.update(dt);
+    if (reducedMotionProfile(accessibilityProfile)) {
+      if (this.distortion.hasLive) this.distortion.clear();
+    } else this.distortion.update(dt, now);
     this.lights.update(dt);
     const vfxBudgetOn = isVfxBudgetActive(this.state);
     this.ribbons.setBudgetActive(vfxBudgetOn);
@@ -799,7 +808,7 @@ export class WeaponVfxPresenter {
     let checkNearMiss = this._nearMissAcc >= 0.05;
     if (checkNearMiss) {
       this._nearMissAcc = 0;
-      checkNearMiss = accessibilityProfile.id === 'full' && !!player?.pos;
+      checkNearMiss = !reducedMotionProfile(accessibilityProfile) && !!player?.pos;
     }
     const nearPlayer = checkNearMiss && this.toLocalXZ(player.pos.x, player.pos.z, this._nearMissPlayerLocal);
     const playerX = nearPlayer && nearPlayer.x, playerZ = nearPlayer && nearPlayer.z;

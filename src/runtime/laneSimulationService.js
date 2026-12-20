@@ -422,6 +422,7 @@ function vitalFieldsFromCapture(e, krakenFrame, state, capture) {
     if (capture.specialistFrame !== VITAL_SHADOW_MISSING) fields.swarmSpecialistFrame = capture.specialistFrame;
     if (capture.riderTell !== VITAL_SHADOW_MISSING) fields.swarmRideTell = capture.riderTell;
     if (capture.ruckusPose) fields.ruckusVisualPose = { ...capture.ruckusPose };
+    if (capture.phaseBlink) fields.phaseBlink = { ...capture.phaseBlink };
     if (capture.scanLabel !== VITAL_SHADOW_MISSING) fields.dataScanLabel = capture.scanLabel;
     if (capture.scanned !== VITAL_SHADOW_MISSING) fields.dataScanned = capture.scanned;
     if (capture.beaconExpireAt !== VITAL_SHADOW_MISSING) fields.dataBeaconExpireAt = capture.beaconExpireAt;
@@ -529,6 +530,9 @@ function writeColdVitals(e, krakenFrame, state, set, previous = null) {
     if (riderTell !== VITAL_SHADOW_MISSING) set('swarmRideTell', riderTell);
     const ruckusPose = data.ruckusPart ? ruckusVisualPoseValue(e, previous?.ruckusVisualPose) : null;
     if (ruckusPose) set('ruckusVisualPose', ruckusPose);
+    const blinkPose = phaseBlinkPublicValue(e, previous?.phaseBlink);
+    if (blinkPose) set('phaseBlink', blinkPose);
+    else if (previous?.phaseBlink != null) set('phaseBlink', null);
     if (typeof data.scanLabel === 'string') set('dataScanLabel', data.scanLabel);
     // Wreck concealment reads data.scanned — it flips after spawn, so it rides vitals like scanLabel.
     if (data.scanned !== undefined) set('dataScanned', data.scanned === true);
@@ -775,6 +779,28 @@ function krakenMotionFrame(state, e) {
       .map(p => ({ id: p.id, attached: p.attached !== false })) : [] });
 }
 
+// Copy-only blink presentation state: publish the sim's own spool/active facts
+// so the renderer never reconstructs blink outcomes from input.
+function phaseBlinkPublicValue(entity, previous) {
+  const rt = entity?._phaseBlink;
+  if (!rt || typeof rt !== 'object') return null;
+  const aim = {
+    aiming: rt.aiming === true,
+    active: rt.active === true,
+    charge: finite(rt.charge),
+    dist: finite(rt.dist),
+    x: finite(rt.x),
+    z: finite(rt.z),
+    rot: finite(rt.rot),
+    readyAt: finite(rt.readyAt),
+  };
+  if (previous && previous.aiming === aim.aiming && previous.active === aim.active
+      && previous.charge === aim.charge && previous.dist === aim.dist
+      && previous.x === aim.x && previous.z === aim.z
+      && previous.rot === aim.rot && previous.readyAt === aim.readyAt) return previous;
+  return aim;
+}
+
 // Ship discrete rig controls. The render clock supplies the in-between phase and pulse age.
 function ruckusVisualPoseValue(entity, previous) {
   const pose = entity.data?.ruckusPose;
@@ -803,6 +829,7 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired, captur
   retired.specialist = false;
   retired.rider = false;
   retired.maw = false;
+  retired.phaseBlink = false;
 
   const type = e.type;
   const data = e.data && typeof e.data === 'object' ? e.data : null;
@@ -816,6 +843,14 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired, captur
       record.ruckusPose = pose;
       changed = true;
     }
+  }
+  capture.phaseBlink = null;
+  const blinkPose = phaseBlinkPublicValue(e, record.phaseBlink);
+  capture.phaseBlink = blinkPose;
+  if (blinkPose !== (record.phaseBlink ?? null)) {
+    record.phaseBlink = blinkPose;
+    changed = true;
+    if (!blinkPose) retired.phaseBlink = true;
   }
   const faunaLife = type === 'fauna' && data && data.ecology ? faunaVisualLife(e) : null;
   const machineLife = type === 'machine' && data && data.machine ? machineVisualLife(e) : null;
@@ -1163,7 +1198,7 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired, captur
   return changed;
 }
 
-const VITAL_RETIRED_SCRATCH = { kraken: false, specialist: false, rider: false, maw: false };
+const VITAL_RETIRED_SCRATCH = { kraken: false, specialist: false, rider: false, maw: false, phaseBlink: false };
 
 export function entityInfoBlock(state, entityId, host) {
   const e = resolveWorldPresentationEntity(state, entityId);
@@ -1325,6 +1360,7 @@ function appendChangedVitals(out, state, entity, vitalShadow, capture, indexMap 
   if (VITAL_RETIRED_SCRATCH.specialist) fields.swarmSpecialistFrame = null;
   if (VITAL_RETIRED_SCRATCH.rider && Number.isSafeInteger(generation) && generation > 0) fields.swarmRideTell = -generation;
   if (VITAL_RETIRED_SCRATCH.maw) fields.mawPresentationRadius = null;
+  if (VITAL_RETIRED_SCRATCH.phaseBlink) fields.phaseBlink = null;
   out.push([id, fields]);
   // Fused membership index for this append's ceres stage: built at push time
   // (row index only, never the row), so the next stage need not rescan rows.
@@ -1710,7 +1746,7 @@ function collectProbeBlock(state) {
 const BRIDGE_EVENTS = [
   'entity:spawned', 'entity:killed', 'combat:fire', 'combat:damage', 'projectile:hit',
   'economy:tick', 'tether:attached', 'tether:reel', 'tether:broken',
-  'presentation:cue', 'ship:thrust', 'ship:boostStart', 'ship:boostStop',
+  'presentation:cue', 'ship:thrust', 'ship:boostStart', 'ship:boostStop', 'ship:phaseBlink',
   'scenario:loaded', 'scenario:beatEntered', 'scenario:factsInitialized',
   'scenario:factChanged', 'scenario:branchResolved', 'game:started',
   'presentation:vfxCue', 'presentation:audioCue', 'presentation:uiCue',

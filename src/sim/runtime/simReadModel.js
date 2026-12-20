@@ -155,6 +155,31 @@ function foldRuckusVisualPose(row, fields, life = row.occupantGeneration) {
   pose.workerClock = true;
 }
 
+// Copy-only blink facts land where the presentation already reads them:
+// row._phaseBlink (aim preview) and row.phaseBlink (explicit public name).
+function foldPhaseBlink(row, fields) {
+  if (!Object.hasOwn(fields, 'phaseBlink')) return;
+  const pb = fields.phaseBlink;
+  if (!pb || typeof pb !== 'object') {
+    delete row._phaseBlink;
+    delete row.phaseBlink;
+    return;
+  }
+  const num = (v) => (Number.isFinite(v) ? v : 0);
+  const next = {
+    aiming: pb.aiming === true,
+    active: pb.active === true,
+    charge: num(pb.charge),
+    dist: num(pb.dist),
+    x: num(pb.x),
+    z: num(pb.z),
+    rot: num(pb.rot),
+    readyAt: num(pb.readyAt),
+  };
+  row._phaseBlink = next;
+  row.phaseBlink = next;
+}
+
 // Revelation changes labels and the sail's silhouette after its spawn.
 function foldEcologyVitals(row, fields) {
   if (fields.ecologyDisguised === undefined) return;
@@ -513,6 +538,7 @@ export function applySpawnInfos(readModel, spawnInfos, state = null, worldGenera
       foldNemesisHullVitals(row, info.vitals);
       const copiedVitals = canonicalClone(info.vitals);
       delete copiedVitals.ruckusVisualPose;
+      delete copiedVitals.phaseBlink;
       if (Object.hasOwn(info.vitals, 'ecologyVisualLife') || Object.hasOwn(info.vitals, 'machineVisualLife')) {
         for (const key of CREATURE_VISUAL_VITAL_KEYS) delete copiedVitals[key];
       }
@@ -525,6 +551,7 @@ export function applySpawnInfos(readModel, spawnInfos, state = null, worldGenera
       foldRiderTell(row, info.vitals, info.occupantGeneration);
       foldScanLabel(row, info.vitals);
       foldRuckusVisualPose(row, info.vitals, info.occupantGeneration);
+      foldPhaseBlink(row, info.vitals);
       foldEcologyVitals(row, info.vitals);
       foldFaunaVisualVitals(row, info.vitals);
       foldCountermeasureVitals(row, info.vitals);
@@ -708,13 +735,14 @@ const VITAL_FOLD_MACHINE_VISUAL = 1 << 20;
 const VITAL_FOLD_ECOLOGY_VISUAL = 1 << 21;
 const VITAL_FOLD_SWARM_SPECIALIST = 1 << 22;
 const VITAL_FOLD_CERES_WORKFLEET = 1 << 23;
+const VITAL_FOLD_PHASE_BLINK = 1 << 24;
 const VITAL_FOLD_ALL = VITAL_FOLD_BOOST | VITAL_FOLD_MACHINE | VITAL_FOLD_MINE | VITAL_FOLD_SWARM_RIDER
   | VITAL_FOLD_DATA_SCAN | VITAL_FOLD_RUCKUS | VITAL_FOLD_ECOLOGY | VITAL_FOLD_CM | VITAL_FOLD_AI
   | VITAL_FOLD_SEEKER | VITAL_FOLD_PALLAS | VITAL_FOLD_HELIOS | VITAL_FOLD_LANTERN | VITAL_FOLD_NINTH
   | VITAL_FOLD_ORCHARD_POD | VITAL_FOLD_CERES_CRADLE | VITAL_FOLD_VELOCITY
   | VITAL_FOLD_MACHINE_VISUAL | VITAL_FOLD_ECOLOGY_VISUAL | VITAL_FOLD_SWARM_SPECIALIST
-  | VITAL_FOLD_CERES_WORKFLEET;
-const VITAL_FOLD_ONLY = new Set(['ceresCradlePublic', 'ceresWorkfleetPublic', 'orchardPodPublic', 'ruckusVisualPose',
+  | VITAL_FOLD_CERES_WORKFLEET | VITAL_FOLD_PHASE_BLINK;
+const VITAL_FOLD_ONLY = new Set(['ceresCradlePublic', 'ceresWorkfleetPublic', 'orchardPodPublic', 'ruckusVisualPose', 'phaseBlink',
   'heliosCuttingActive', 'heliosCuttingLife', 'heliosCuttingJobId', 'heliosCuttingRecordId',
   'heliosCuttingSlotId', ...NINTH_MOUTH_LIGHT_VITAL_KEYS, ...CREATURE_VISUAL_VITAL_KEYS]);
 const LANTERN_WARD_VITAL_SET = new Set(LANTERN_WARD_VITAL_KEYS);
@@ -744,6 +772,7 @@ function classifyVitalKey(key) {
   if (VITAL_FOLD_ONLY.has(key)) {
     // Membership above vetted the exact key; the prefix only picks its family.
     if (key === 'ruckusVisualPose') return 2 | VITAL_FOLD_RUCKUS;
+    if (key === 'phaseBlink') return 2 | VITAL_FOLD_PHASE_BLINK;
     if (key === 'orchardPodPublic') return 2 | VITAL_FOLD_ORCHARD_POD;
     if (key === 'ceresCradlePublic') return 2 | VITAL_FOLD_CERES_CRADLE;
     if (key === 'ceresWorkfleetPublic') return 2 | VITAL_FOLD_CERES_WORKFLEET;
@@ -812,6 +841,7 @@ export function applyEntityVitals(readModel, vitals, state = null, worldGenerati
     if (foldMask & VITAL_FOLD_SWARM_RIDER) foldRiderTell(row, fields);
     if (foldMask & VITAL_FOLD_DATA_SCAN) foldScanLabel(row, fields);
     if (foldMask & VITAL_FOLD_RUCKUS) foldRuckusVisualPose(row, fields);
+    if (foldMask & VITAL_FOLD_PHASE_BLINK) foldPhaseBlink(row, fields);
     if (foldMask & VITAL_FOLD_ECOLOGY) foldEcologyVitals(row, fields);
     if (foldMask & VITAL_FOLD_ECOLOGY_VISUAL) foldFaunaVisualVitals(row, fields);
     if (foldMask & VITAL_FOLD_CM) foldCountermeasureVitals(row, fields);

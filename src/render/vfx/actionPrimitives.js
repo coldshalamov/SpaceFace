@@ -243,14 +243,15 @@ export class ActionPrimitiveComposer {
   _matter(s,age,reduced,kind,angle,reach,x=s.x,z=s.z){
     if(reduced||age<.045)return;
     const continuous=s.recipe.continuous;
-    const pulse=Math.floor(age/(continuous?.16:.19));
+    const period=continuous?.16:.19;
+    const pulse=Math.floor(age/period);
     if(pulse<=s.particlePulse||(!continuous&&age>s.recipe.life*.58))return;
     s.particlePulse=pulse;
     const p=this.burst;
     if(this.toLocal)this.toLocal(x,z,this.local);else{this.local.x=x;this.local.z=z;}
     p.x=this.local.x;p.y=s.y+1.3;p.z=this.local.z;p.dx=Math.cos(angle);p.dz=Math.sin(angle);
     p.kind=kind;p.radius=reach;p.seed=s.seed+pulse*.381966;p.count=kind==='heat'?7:5;
-    p.life=Math.min(.78,s.recipe.life*.86);p.strength=.84;p.age=0;
+    p.life=Math.min(.78,s.recipe.life*.86);p.strength=.84;p.age=Math.max(0,age-Math.max(.045,pulse*period));
     this.particles.emit(p);
   }
   renderCommittedLane(s, origin, flash=false) {

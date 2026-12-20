@@ -88,8 +88,28 @@ function dynamicAttribute(length, itemSize) {
   return attribute;
 }
 
+// The hull shares the existing scene-colour producer and its raster size.
+const worldFields = new WeakMap();
+export function presentHullRefraction(world, mesh, enabled) {
+  const field = worldFields.get(world);
+  mesh.visible = !!(field && enabled);
+  if (!mesh.visible) {
+    mesh.removeFromParent();
+    return;
+  }
+  if (field.hull !== mesh) {
+    field.hull?.removeFromParent();
+    field.hull = mesh;
+    mesh.material.uniforms.uResolution = field.material.uniforms.uResolution;
+    mesh.onBeforeRender = field.mesh.onBeforeRender;
+  }
+  if (mesh.parent !== field.scene) field.scene.add(mesh);
+}
+
 export class DistortionField {
   constructor(options = {}) {
+    this.world = options.world;
+    if (this.world) worldFields.set(this.world, this);
     this.capacity = Math.max(1, options.capacity || DISTORTION_CAPACITY);
     this.slots = Array.from({ length: this.capacity }, () => ({
       alive: 0, x: 0, y: 0, z: 0, radius: 2, strength: 1, life: 0.12, age: 0,
@@ -164,12 +184,16 @@ export class DistortionField {
     this.mesh.visible = live > 0; return live;
   }
 
-  get hasLive() { return this.live > 0; }
+  get hasLive() { return this.live > 0 || !!(this.hull?.visible && this.hull.parent === this.scene); }
   clear() {
+    if (this.hull) this.hull.visible = false;
     for (const slot of this.slots) slot.alive=0;
     this._cursor=0; this.live=0; this.mesh.count=0; this.mesh.visible=false;
   }
   dispose() {
+    if (worldFields.get(this.world) === this) worldFields.delete(this.world);
+    this.hull?.removeFromParent();
+    this.hull = null;
     this.geometry.dispose(); this.material.dispose(); this.live=0;
     for (const s of this.slots) s.alive=0;
   }
