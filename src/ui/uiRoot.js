@@ -245,7 +245,8 @@ export function padAimReticlePosition(host, state, width, height) {
   const inV = host._padAimProjIn || (host._padAimProjIn = { x: 0, y: 0, z: 0 });
   const outV = host._padAimProjOut || (host._padAimProjOut = { x: 0, y: 0, onScreen: false });
   inV.x = aim.x; inV.y = 0; inV.z = aim.z;
-  const projected = host.helpers.worldToScreen(inV, outV);
+  const frame = host.hud?.projections;
+  const projected = frame?.active ? frame.project(inV, outV) : host.helpers.worldToScreen(inV, outV);
   if (!projected || !Number.isFinite(projected.x) || !Number.isFinite(projected.y)) return null;
   if (input.viewAimHeld && (projected.behind || projected.onScreen === false)) {
     const edge = resolveFlightEdgePlacement(width, height, projected, 12);
@@ -1390,8 +1391,9 @@ export const ui = {
     const syncFlightCursor = (visible, reticleAlive = visible) => {
       const st = this.state;
       const autoTarget = !!(visible && st && st.input && st.input.autoFire);
-      const viewW = typeof innerWidth === 'number' ? innerWidth : 0;
-      const viewH = typeof innerHeight === 'number' ? innerHeight : 0;
+      const frame = this.hud?.projections;
+      const viewW = frame?.active ? frame.width : (typeof innerWidth === 'number' ? innerWidth : 0);
+      const viewH = frame?.active ? frame.height : (typeof innerHeight === 'number' ? innerHeight : 0);
       // CONTROLLER-1: a live pad-aim stick outranks any parked mouse pointer — the sight
       // tracks the projected aimWorld the sim already authored.
       const padPosition = autoTarget ? null : padAimReticlePosition(this, st, viewW, viewH);
@@ -2331,6 +2333,7 @@ export const ui = {
         this.screenManager.syncHudAccessibility(modalChromeOpen || liveOverlay || docked || !st || st.mode !== 'flight');
       }
       const hudVisible = !!(st && st.mode === 'flight' && !modalChromeOpen && !docked);
+      this.hud?.projections?.begin(this.helpers?.worldToScreen, st);
       // The independent target cursor owns the pointer in flight. Screens restore their
       // native pointer; the aim marker stays alive under live overlays (second arg).
       if (this._syncFlightCursor) this._syncFlightCursor(hudVisible && !modalOpen, hudVisible);
@@ -2423,6 +2426,8 @@ export const ui = {
     } catch (err) {
       this._fe = (this._fe || 0) + 1;
       if (this._fe <= 10) console.error('[ui] frame error:', err);
+    } finally {
+      this.hud?.projections?.end();
     }
   },
 

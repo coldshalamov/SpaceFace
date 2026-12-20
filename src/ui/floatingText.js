@@ -23,6 +23,7 @@ import { isAdventureFlight } from './attentionGlass.js';
 import { nearestSwarmFloorPad } from '../data/swarmFloor.js';
 import { getPromptDevice, promptLabel } from './bindings.js';
 import { entityIndexObject } from '../core/entityIndexRead.js';
+import { readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
 import { createScreenProjectionMemo } from './flightViewProjection.js';
 
 const POOL = 56;
@@ -354,9 +355,9 @@ export function floatingTextPlayerRelevant(cls, opts = {}) {
   return /credit|pickup|bounty|salvage|weak|player|earn|loot/.test(c);
 }
 
-export function createFloatingText(ctx) {
+export function createFloatingText(ctx, shared = null) {
   const { state, helpers, bus } = ctx;
-  const projectionMemo = createScreenProjectionMemo();
+  const projectionMemo = shared || createScreenProjectionMemo();
   const ledger = ctx.floatLedger || floatLedger;
   const avoid = ctx.avoidRects || createAvoidRects(typeof document !== 'undefined' ? document : null,
     { exclude: (el) => !!(el.closest && el.closest('#sf-floattext, #sf-floorpads')) });
@@ -485,8 +486,7 @@ export function createFloatingText(ctx) {
     padStatics.phoneDeck = document.documentElement?.getAttribute?.('data-sf-mobile-flight') === '1';
     padStatics.stale = false;
   };
-  const padDimCache = new Map();
-  const markPadStaticsStale = () => { padStatics.stale = true; padDimCache.clear(); };
+  const markPadStaticsStale = () => { padStatics.stale = true; };
   const padStaticsWin = document.defaultView;
   padStaticsWin?.addEventListener?.('resize', markPadStaticsStale);
   const padStaticsObserver = typeof MutationObserver !== 'undefined' && document.documentElement
@@ -616,6 +616,7 @@ export function createFloatingText(ctx) {
         const stale = padNodes.get(e.id);
         if (stale) {
           stale.el.parentNode && stale.el.parentNode.removeChild(stale.el);
+          if (observedWords.delete(stale.el)) wordObserver.unobserve(stale.el);
           padNodes.delete(e.id);
         }
         continue;
@@ -627,6 +628,10 @@ export function createFloatingText(ctx) {
         padLayer.appendChild(el);
         node = { el, lastText: '', denied: null, w: 0, h: 0, seat: { x: 0, y: 0, w: 0, h: 0 } };
         padNodes.set(e.id, node);
+        if (wordObserver) {
+          observedWords.set(el, node);
+          wordObserver.observe(el, { box: 'border-box' });
+        }
       }
       node.seen = true;
       const formatted = formatFloorPadLabelCached(rec);
@@ -646,11 +651,14 @@ export function createFloatingText(ctx) {
         node.el.textContent = [text, fit, hint].filter(Boolean).join('\n');
         if (fit || hint) node.el.setAttribute?.('data-fit-preview', '1');
         else node.el.removeAttribute?.('data-fit-preview');
-        node.w = 0;
-        node.h = 0;
+        if (!wordObserver) {
+          const lines = node.el.textContent.split('\n');
+          node.w = 20 + 8 * Math.max(...lines.map(line => line.length));
+          node.h = 10 + 16 * lines.length;
+        }
       }
-      _padWorld.x = e.pos.x; _padWorld.z = e.pos.z;
-      const s = helpers.worldToScreen(_padWorld, _padScreen);
+      readPresentedWorldPosition(state, e, _padWorld);
+      const s = projectionMemo.project(_padWorld, _padScreen, e);
       let near = false;
       if (priced) {
         near = e.id === expandedPadId;
@@ -666,7 +674,7 @@ export function createFloatingText(ctx) {
       const far = !near && priced;
       const ambient = !priced;
       if (node.far !== far || node.denied !== denied || node.ambient !== ambient) {
-        node.far = far; node.denied = denied; node.ambient = ambient; node.w = 0; node.h = 0;
+        node.far = far; node.denied = denied; node.ambient = ambient;
         node.el.className = 'sf-fp' + (ambient ? ' sf-fp--ambient' : '') + (denied ? ' sf-fp--deny' : '') + (far ? ' sf-fp--far' : '');
       }
       const quiet = !near && !priced;
@@ -693,31 +701,14 @@ export function createFloatingText(ctx) {
     for (const [id, node] of padNodes) {
       if (node.seen) { node.seen = false; continue; }
       node.el.parentNode && node.el.parentNode.removeChild(node.el);
+      if (observedWords.delete(node.el)) wordObserver.unobserve(node.el);
       padNodes.delete(id);
     }
     if (!visiblePads.length) return;
 
-    // Read layout together after text/visibility changes. Placing one chip
-    // before measuring the next can force the HUD to lay out repeatedly.
+    // Observer boxes are delivered after layout. Never measure during placement.
     if (padStatics.stale) refreshPadStatics();
     const padW = padStatics.w;
-    for (const node of visiblePads) {
-      if (!node.far && !node.w) {
-        const dimKey = `${node.el.className}|${node.lastText || ''}|${node.lastFit || ''}|${node.lastHint || ''}`;
-        const hit = padDimCache.get(dimKey);
-        if (hit) {
-          node.w = hit.w;
-          node.h = hit.h;
-        } else {
-          node.w = node.el.offsetWidth || 0;
-          node.h = node.el.offsetHeight || 0;
-          if (node.w > 0 && node.h > 0) {
-            if (padDimCache.size >= 128) padDimCache.clear();
-            padDimCache.set(dimKey, { w: node.w, h: node.h });
-          }
-        }
-      }
-    }
     collectPadHudObstacles();
     const phoneDeck = padStatics.phoneDeck;
 
@@ -732,6 +723,10 @@ export function createFloatingText(ctx) {
         continue;
       }
 
+      if (wordObserver && !node.w) {
+        node.el.style.opacity = node.op = '0';
+        continue;
+      }
       // Expanded priced shop card: strictly anchor near its pad (<= 72 px displacement) and NEVER
       // float beside the gauges or under headlines. If no clean seat exists near the pad, hide it.
       if (node.priced && node.w > 0 && node.h > 0) {
@@ -810,9 +805,9 @@ export function createFloatingText(ctx) {
     const isPip = /sf-ft--(?:pip|credit-light)/.test(cls);
     if (!opts.controlReceipt && !isPip) {
       let sx = 0, sy = 0;
-      if (helpers.worldToScreen) {
-        _ftWorld.x = wx; _ftWorld.z = wz;
-        const p = helpers.worldToScreen(_ftWorld, _ftScreen);
+      if (helpers.worldToScreen && !opts.damage) {
+        _ftWorld.x = wx; _ftWorld.y = opts.y || 0; _ftWorld.z = wz;
+        const p = shared?.active ? shared.project(_ftWorld, _ftScreen) : helpers.worldToScreen(_ftWorld, _ftScreen);
         if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) { sx = p.x; sy = p.y; }
       }
       // An Adventure world receipt ("+1 Salvage Electronics") is the same receipt as a pickup
@@ -861,6 +856,8 @@ export function createFloatingText(ctx) {
     n.offScreen = false;
     n.targetId = targetId != null ? targetId : null;
     n.entity = targetId != null ? state.entities.get(targetId) : null;
+    n.generation = opts.generation ?? n.entity?.occupantGeneration;
+    n.wy = opts.y || 0;
     n.damage = opts.damage || 0;
     n.damageClass = opts.damageClass || null;
     n.chipValue = opts.chipValue === true;
@@ -871,7 +868,7 @@ export function createFloatingText(ctx) {
     n.credit = false;
     n.wx = wx; n.wz = wz;
     n.vy = -(opts.vy != null ? opts.vy : 48);      // px/s rise
-    n.vx = n.chipValue || n.scrap || n.light || opts.controlReceipt === 'hitmark' ? 0 : (Math.random() - 0.5) * 26;
+    n.vx = isPip || n.chipValue || n.scrap || n.light || opts.controlReceipt === 'hitmark' ? 0 : (Math.random() - 0.5) * 26;
     n.oy = opts.oy || 0;                            // birth offset — a callout can open clear of the hit number
     // Control receipts are flat marks — the rise animation belongs to damage numbers.
     n.el.className = 'sf-ft ' + cls + (n.worldReceipt ? ' sf-ft--world-receipt' : '');
@@ -903,7 +900,7 @@ export function createFloatingText(ctx) {
   // by the same 40 ms per-target gap the layer voice uses so eye and ear agree. It answers its
   // own gameplay.hitPips key and stays lit when damage numbers are off. flashReduce holds the
   // mark longer at lower brightness instead of flashing it.
-  const pipBook = Object.create(null);
+  const pipBook = new Map();
   const hitMarkBook = Object.create(null);
   on('combat:damage', (p) => {
     if (!p) return;
@@ -914,18 +911,27 @@ export function createFloatingText(ctx) {
     if (onPlayer && amount > 0 && Number.isFinite(state.simTime)) {
       lastPlayerDamageAt = state.simTime;
     }
+    const occupant = p.targetId != null ? state.entities.get(p.targetId) : null;
+    const generation = p.targetGeneration ?? occupant?.occupantGeneration;
+    const e = generation === occupant?.occupantGeneration ? occupant : null;
+    const impact = p.pos || p.hitPoint || e?.pos;
+    if (!impact) return;
+    const { x: wx, z: wz, y = 0 } = impact;
     if (playerCaused && !onPlayer && p.targetId != null) {
       const layerWord = damageLayer(p) || (p.brokeShield ? 'shield' : null);
-      if (layerWord && admitLayerVoice(pipBook, p.targetId, layerWord, (state.simTime || 0) * 1000)) {
-        const e = state.entities.get(p.targetId);
-        const wx = e ? e.pos.x : (p.pos && p.pos.x); const wz = e ? e.pos.z : (p.pos && p.pos.z);
+      let life = pipBook.get(p.targetId);
+      if (!life || life.generation !== generation) {
+        life = { generation, layers: Object.create(null) };
+        pipBook.set(p.targetId, life);
+      }
+      if (layerWord && admitLayerVoice(life.layers, 'pip', layerWord, (state.simTime || 0) * 1000)) {
         if (wx != null) {
           const calm = state.settings?.accessibility?.flashReduce === true;
           // The shape rides the class (sf-ft--pip-shield/armor/hull reveals the matching drawn
           // mark); the pip itself carries no words.
           spawn('', `sf-ft--pip sf-ft--pip-${layerWord}${calm ? ' sf-ft--pip-calm' : ''}`,
-            wx, wz, p.targetId,
-            { life: calm ? 0.18 : 0.12, vy: 0, controlReceipt: 'pip' });
+            wx, wz, null,
+            { life: calm ? 0.18 : 0.12, vy: 0, y, controlReceipt: 'pip' });
         }
       }
     }
@@ -942,11 +948,9 @@ export function createFloatingText(ctx) {
       }
     }
     if (amount <= 0 || state.settings?.gameplay?.damageNumbers === false) return;
-    const e = p.targetId != null ? state.entities.get(p.targetId) : null;
     const playerHit = p.targetId === state.playerId;
     if (state.run?.ruleset === 'swarm' && !playerHit && p.attackerId !== state.playerId
       && p.provenance?.actorId !== state.playerId) return;
-    const wx = e ? e.pos.x : (p.pos && p.pos.x); const wz = e ? e.pos.z : (p.pos && p.pos.z);
     if (wx == null) return;
     const cls = playerHit ? 'sf-ft--player' : dmgColor(p);
     // Shotgun pellets and rapid hits share one burst total per hull/layer. The initial hit
@@ -957,31 +961,31 @@ export function createFloatingText(ctx) {
     // a hit after a 0.45 s lull starts the next number.
     for (const n of nodes) {
       if (!n.alive || n.damageClass !== cls || n.age > 0.45 || !n.damage) continue;
-      // One predicate: the same live hull, or a hull swept before this event drained. A swept
-      // hull's id may already belong to a new occupant, so it only takes a hit at its last seat.
-      let fx = wx; let fz = wz;
-      if (!(e && n.entity === e)) {
-        if (p.targetId == null || n.targetId !== p.targetId || !n.entity || n.entity.alive !== false) continue;
-        const px = p.pos && p.pos.x != null ? p.pos.x : wx; const pz = p.pos && p.pos.z != null ? p.pos.z : wz;
-        if (Math.abs(px - n.wx) + Math.abs(pz - n.wz) > 2 * (n.entity.radius || 40) + 40) continue;
-        fx = px; fz = pz;
+      // Without a generation, match the same object or a hit near the swept hull's
+      // final position. The label stays at the previous impact as the hull moves.
+      if (p.targetId == null || n.targetId !== p.targetId || n.generation !== generation) continue;
+      if (generation == null && !(e && n.entity === e)) {
+        if (e || !n.entity || n.entity.alive !== false) continue;
+        const last = n.entity.pos;
+        if (Math.abs(wx - (last?.x ?? n.wx)) + Math.abs(wz - (last?.z ?? n.wz)) > 2 * (n.entity.radius || 40) + 40) continue;
       }
       n.damage += amount;
       n.label.textContent = String(Math.round(n.damage));
       n.el.className = 'sf-ft ' + cls + (n.damage >= 25 ? ' sf-ft--big' : '');
       if (!wordObserver) n.sizePending = true;
       n.age = 0;
-      n.wx = fx; n.wz = fz;
+      // A new hit advances the burst total. Motion alone never moves an impact.
+      n.wx = wx; n.wy = y; n.wz = wz;
       if (n.entry) ledger.touch?.(n.entry);
       return;
     }
     const big = amount >= 25 || p.killing;
     spawn(String(Math.round(amount)), cls + (big ? ' sf-ft--big' : ''), wx, wz, p.targetId,
-      { life: big ? 0.95 : 0.72, vy: big ? 58 : 42, damage: amount, damageClass: cls,
+      { life: big ? 0.95 : 0.72, vy: big ? 58 : 42, damage: amount, damageClass: cls, generation, y,
         playerHit, playerCaused });
   }, { presentation: true });
   // Weak-point hit (BP-02): a player shot landed in the target's exposed subsystem arc. Callout at the
-  // hit so the bonus reads as skill, not noise. targetId lets it ride the target's screen motion.
+  // captured hit point so the bonus reads as skill even after the victim moves.
   // The callout rises faster than the damage numbers (42-58 px/s) so the two never stack on the
   // same hull — the skill read climbs clear of the arithmetic.
   on('combat:weakPointHit', (p) => {
@@ -989,7 +993,7 @@ export function createFloatingText(ctx) {
     if (!spec) return;
     // Accent the existing callout; combat:damage remains the sole damage-number receipt.
     // The -16 px birth offset plus the faster rise keep the skill read clear of the number.
-    spawn(spec.text, spec.cls, p.pos.x, p.pos.z, p.targetId, { life: 1.0, vy: 66, vx: 18, oy: -16 });
+    spawn(spec.text, spec.cls, p.pos.x, p.pos.z, null, { y: p.pos.y, life: 1.0, vy: 66, vx: 18, oy: -16 });
   });
   // Direct-to-cargo mining never fires pickup:collected, so this is the only on-screen yield
   // receipt — always name the commodity (bare "+1" is opaque; cargo hold is the real ledger).
@@ -1056,7 +1060,7 @@ export function createFloatingText(ctx) {
       if (score < best) { best = score; selected = e; value = amount; }
     }
     if (chipLabel?.alive && chipLabel.chipValue) {
-      if (selected && chipLabel.entity === selected) { chipLabel.age = 0; return; }
+      if (selected && chipLabel.entity === selected && chipLabel.generation === selected.occupantGeneration) { chipLabel.age = 0; return; }
       retire(chipLabel);
     }
     chipLabel = selected && spawn(value + ' Scrap', 'sf-ft--credits sf-ft--chip-value',
@@ -1153,10 +1157,11 @@ export function createFloatingText(ctx) {
   // over the restored scene at stale world anchors.
   for (const name of ['save:loaded', 'game:new', 'game:newGame']) {
     on(name, () => {
+      projectionMemo.invalidate();
       lastPlayerDamageAt = -Infinity;
       padMembership = NaN;
       chipEntities.length = 0;
-      for (const key of Object.keys(pipBook)) delete pipBook[key];
+      pipBook.clear();
       delete hitMarkBook['aim:hit'];
       for (const n of nodes) retire(n);
     });
@@ -1194,15 +1199,15 @@ export function createFloatingText(ctx) {
   }
 
   function update(dt) {
-    projectionMemo.begin(helpers?.worldToScreen);
+    if (!shared) projectionMemo.begin(helpers?.worldToScreen, state);
     // Pad labels are persistent furniture — they keep reading while the transient pool is
     // empty, so this pass is never gated on activeCount.
     syncPadLabels();
     if (activeCount <= 0) return;
     if (!helpers.worldToScreen) return;
     // Viewport for the edge-overshoot fade — the same measures worldToScreen maps NDC against.
-    const vw = typeof window !== 'undefined' && Number.isFinite(window.innerWidth) ? window.innerWidth : 1280;
-    const vh = typeof window !== 'undefined' && Number.isFinite(window.innerHeight) ? window.innerHeight : 720;
+    const { width: vw, height: vh } = projectionMemo;
+    const obstacles = avoid.get();
     const reduced = motionReduced();
     for (let i = 0; i < POOL; i++) {
       const n = nodes[i];
@@ -1212,14 +1217,18 @@ export function createFloatingText(ctx) {
       // follow the entity if it still exists, else stay at the world point. A dead or
       // recycled entity must not carry the float — entities.get confirms it is still the
       // live occupant for its id, and a stripped pos falls back to the recorded anchor.
-      let wx = n.wx, wz = n.wz;
-      if (n.entity && n.entity.alive !== false && n.entity.pos
-        && state.entities.get(n.targetId) === n.entity) { wx = n.entity.pos.x; wz = n.entity.pos.z; n.wx = wx; n.wz = wz; }
-      // Suppress a swept or recycled body even if the loading shell paused the label pass.
-      if (n.chipValue && (!n.entity || n.entity.alive === false || state.entities.get(n.targetId) !== n.entity)) { retire(n); continue; }
-      _ftWorld.x = wx; _ftWorld.z = wz;
-      const s = projectionMemo.project(_ftWorld, _ftScreen);
+      const live = !n.damage && n.entity?.pos && n.entity.alive !== false
+        && n.entity.occupantGeneration === n.generation && state.entities.get(n.targetId) === n.entity;
+      if (n.chipValue && !live) { retire(n); continue; }
+      if (live) {
+        readPresentedWorldPosition(state, n.entity, _ftWorld);
+        n.wx = _ftWorld.x; n.wz = _ftWorld.z;
+      } else {
+        _ftWorld.x = n.wx; _ftWorld.y = n.wy; _ftWorld.z = n.wz;
+      }
+      const s = projectionMemo.project(_ftWorld, _ftScreen, live ? n.entity : null);
       n.offScreen = !s || s.onScreen === false;
+      if (!s) { n.el.style.opacity = n._sfOpacity = '0'; continue; }
       const t = n.age / n.life;
       // Reduced motion: a fold rewinds age on every hit, so a damage total holds still instead of creeping and snapping back.
       // A credit pickup's word holds at its seat too, just above its light.
@@ -1230,11 +1239,10 @@ export function createFloatingText(ctx) {
       const sc = n.worldReceipt || n.chipValue || n.calm || reduced ? 1 : popScale(n.age);
       // G16-04: a word never sits in the Swarm centre column or over a HUD corner panel — slide it to
       // the nearest clear seat, or dim it to 35% when there is none.
-      // A host without an observer has no post-layout notification. Fixed hit pips never
-      // request a box, so they stay immediate on both paths.
+      // Hosts without ResizeObserver reserve a conservative text box.
       if (!wordObserver && n.sizePending) {
-        n.w = n.el.offsetWidth || 0;
-        n.h = n.el.offsetHeight || 0;
+        n.w = 12 + 9 * n.label.textContent.length;
+        n.h = 22;
         n.sizePending = false;
       }
       const side = n.worldReceipt && s.x + n.w + 28 > vw ? -1 : 1;
@@ -1243,7 +1251,7 @@ export function createFloatingText(ctx) {
       let px = s.x + across, py = s.y + riseY, seatFade = 1;
       if (n.entry) { n.entry.x = px; n.entry.y = py; }
       if (n.w > 0 && n.h > 0) {
-        const seat = seatOutOfRects({ x: px - n.w / 2, y: py - n.h / 2, w: n.w, h: n.h }, avoid.get(), { w: vw, h: vh });
+        const seat = seatOutOfRects({ x: px - n.w / 2, y: py - n.h / 2, w: n.w, h: n.h }, obstacles, { w: vw, h: vh });
         px = seat.x + n.w / 2; py = seat.y + n.h / 2; seatFade = seat.fade;
       }
       // Written only after a half-pixel move or a visible scale step; the string is built then.
@@ -1296,7 +1304,7 @@ export function createFloatingText(ctx) {
         const glow = n.calm ? 0.5 * Math.min(1, (1 - t) / 0.3) : 1 - t * t;
         nextOpacity = String(over >= 1 ? 0 : glow * (1 - over) * seatFade);
       }
-      if (n.sizePending) nextOpacity = '0';
+      if (n.sizePending || s.behind) nextOpacity = '0';
       // Lean: opacity to the hundredth a pixel can show, so a fading word is not a new string a frame.
       if (nextOpacity !== '0') nextOpacity = String(Math.round(Number(nextOpacity) * 100) / 100);
       if (n._sfOpacity !== nextOpacity) {

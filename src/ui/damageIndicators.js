@@ -229,6 +229,7 @@ export function createDamageIndicators() {
     for (const marker of markers) {
       if (marker.age < Infinity
         && marker.cue
+        && marker.sourceId === payload.attackerId && marker.sourceLife === payload.attackerGeneration
         && marker.cue.sourceKey === cue.sourceKey
         && marker.cue.layer === cue.layer
         && angularDistance(marker.angle, angle) <= MERGE_ANGLE_RAD) {
@@ -238,17 +239,16 @@ export function createDamageIndicators() {
       if (marker.age > oldest.age) oldest = marker;
     }
     if (!selected) selected = oldest;
-    if (selected.age === Infinity) activeCount++;
-    selected.cue = cue;
-    selected.angle = angle;
-    selected.age = 0;
-    selected.dirX = NaN; // a stolen slot must not inherit the previous hit's direction
-    selected.dirY = NaN;
-    paintCue(selected, cue);
+    selected.sourceId = payload.attackerId;
+    selected.sourceLife = payload.attackerGeneration;
+    place(selected, cue, angle, selected.age === Infinity, sourcePos);
     return true;
   }
 
-  function place(marker, cue, angle, isNew) {
+  function place(marker, cue, angle, isNew, source) {
+    marker.sourcePoint.x = source.x;
+    marker.sourcePoint.y = Number.isFinite(source.y) ? source.y : 0;
+    marker.sourcePoint.z = source.z;
     if (isNew) activeCount++;
     marker.cue = cue;
     marker.angle = angle;
@@ -270,17 +270,17 @@ export function createDamageIndicators() {
     const angle = angleToSource(player.pos, payload.pos);
     for (const marker of markers) {
       if (marker.age < Infinity && marker.cue && marker.cue.sourceKey === cue.sourceKey) {
-        place(marker, cue, angle, false);
+        place(marker, cue, angle, false, payload.pos);
         return true;
       }
     }
     const free = markers.find((marker) => marker.age === Infinity);
     if (!free) return false;
-    place(free, cue, angle, true);
+    place(free, cue, angle, true, payload.pos);
     return true;
   }
 
-  function tick(dt, helpers) {
+  function tick(dt, helpers, shared = null, pilot = null) {
     if (activeCount <= 0) return;
     const player = this._player && this._player();
     const worldToScreen = helpers && helpers.worldToScreen;
@@ -288,10 +288,11 @@ export function createDamageIndicators() {
       for (const marker of markers) retire(marker);
       return;
     }
-    projectionMemo.begin(worldToScreen);
-
-    const width = window.innerWidth;
-    const height = window.innerHeight;
+    const projections = shared || projectionMemo;
+    if (!shared) projections.begin(worldToScreen);
+    const { width, height } = projections;
+    const originX = pilot?.onScreen ? pilot.x : width * 0.5;
+    const originY = pilot?.onScreen ? pilot.y : height * 0.5;
     const extentX = width * 0.36;
     const extentY = height * 0.36;
     const reduced = getFlashReduced() || getMotionReduced();
@@ -305,17 +306,15 @@ export function createDamageIndicators() {
         continue;
       }
 
-      marker.sourcePoint.x = player.pos.x + Math.cos(marker.angle) * 600;
-      marker.sourcePoint.z = player.pos.z - Math.sin(marker.angle) * 600;
-      const projected = projectionMemo.project(marker.sourcePoint, _diScreen);
+      const projected = projections.project(marker.sourcePoint, _diScreen);
       // A failed or behind-camera projection returns the {0,0} sentinel or mirrored coords; the
       // old `|| half-viewport` fallback turned the sentinel into a dead-centre marker and the
       // mirrored coords flipped the wedge 180°. Latch the last valid on-screen direction and
       // hold it across bad ticks — never feed either failure through the direction math.
-      if (projected && projected.onScreen !== false
+      if (projected && !projected.behind && projected.onScreen !== false
         && Number.isFinite(projected.x) && Number.isFinite(projected.y)) {
-        const rawDx = projected.x - width * 0.5;
-        const rawDy = projected.y - height * 0.5;
+        const rawDx = projected.x - originX;
+        const rawDy = projected.y - originY;
         const length = Math.hypot(rawDx, rawDy);
         if (length > 0) { // a dead-centre projection carries no direction; keep the last latch
           marker.dirX = rawDx / length;
@@ -325,7 +324,19 @@ export function createDamageIndicators() {
       let dx = marker.dirX;
       let dy = marker.dirY;
       if (!Number.isFinite(dx) || !Number.isFinite(dy)) {
-        // No valid projection yet this marker's life. The chase camera never yaws (camera.js),
+        // On the first sample undo the perspective mirror. Subsequent behind
+        // samples keep the last trustworthy direction through the crossing.
+        if (projected?.behind && (projected.x || projected.y)) {
+          const rx = width - projected.x - originX, ry = height - projected.y - originY;
+          const len = Math.hypot(rx, ry);
+          if (Number.isFinite(len) && len > 0) {
+            dx = marker.dirX = rx / len;
+            dy = marker.dirY = ry / len;
+          }
+        }
+      }
+      if (!Number.isFinite(dx) || !Number.isFinite(dy)) {
+        // No usable camera sample yet. Use the default chase orientation,
         // so the fixed ground→screen mapping — +X reads screen-left, +Z reads screen-up —
         // approximates the wedge from the world angle alone. angleToSource is atan2(-dz, dx),
         // which makes (−cos a, sin a) exactly that mapping.
@@ -374,6 +385,8 @@ export function createDamageIndicators() {
     onDamage,
     onNearMiss,
     tick,
+    active() { return activeCount > 0; },
+    clear() { for (const marker of markers) retire(marker); },
     _activeCount() { return activeCount; },
     _player: null,
     _playerId: null,

@@ -1130,7 +1130,8 @@ export function paintFlightMarkers(layer, source = {}) {
   // Lean families keep their old stacking: floor-pad dots sat under the HUD (z0), the Massline
   // layer under the markers (z6), the threat halo over them (z13).
   if (source.floorPads) drawFloorPadDots(ctx, layer, source.floorPads);
-  if (source.massline && source.worldToScreen) drawMasslineMarks(ctx, layer, source.massline, source.worldToScreen, now);
+  const project = source.projections?.active ? source.projections.project : source.worldToScreen;
+  if (source.massline && project) drawMasslineMarks(ctx, layer, source.massline, project, now);
   drawThreatRing(ctx, layer, source.threatRing, layer.width, layer.height);
   if (source.contactMarkRecs) {
     const recs = source.contactMarkRecs;

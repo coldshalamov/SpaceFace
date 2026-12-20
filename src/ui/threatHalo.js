@@ -1455,6 +1455,7 @@ export function createThreatHalo(root, bus) {
   // re-projects that roster and writes the edge marks, so the marks still track the picture.
   let lastSelection, lastGun, lastPlayerLife;
   const hostileRoster = [];
+  const rosterLives = new Map();
   let hostileRosterCount = 0;
   let hostileRosterVersion = undefined;
   let hostileRosterPlayer = null;
@@ -1487,6 +1488,7 @@ export function createThreatHalo(root, bus) {
   }
   function rebuildHostileRoster(player, state) {
     hostileRosterCount = 0;
+    rosterLives.clear();
     // Ship-like contacts + hostility come from the shared per-tick census
     // (src/ui/contactCensus.js) instead of a private bucket walk: the combat HUD's contact
     // marks and the roster scan the same set this frame. Rows are treated as id hints exactly
@@ -1516,6 +1518,9 @@ export function createThreatHalo(root, bus) {
       // checked the resolved entity too).
       const hostile = entity === row.e ? row.hostile : isHostileToPlayer(entity, player.team, state);
       if (!hostile) continue;
+      // Multiple index hints can resolve to the same current shooter.
+      if (rosterLives.has(entity.id) && rosterLives.get(entity.id) === entity.occupantGeneration) continue;
+      rosterLives.set(entity.id, entity.occupantGeneration);
       const occRule = resolveEntityOccupationalRule(entity);
       let slot = hostileRoster[hostileRosterCount];
       if (!slot) hostileRoster[hostileRosterCount] = slot = { entity: null, indexed: false, tier: 0, role: '', token: '', faction: null, mineLayer: false };
@@ -1535,7 +1540,7 @@ export function createThreatHalo(root, bus) {
 
   const winnerById = new Map();
   let lastRankTick;
-  function collectHostiles(player, state, worldToScreen, rank) {
+  function collectHostiles(player, state, worldToScreen, rank, projections) {
     tetherPass += 1;
     if (hostileRosterDue(player, state) || hostileRosterStale(state)) rank = true;
     if (rank) rebuildHostileRoster(player, state);
@@ -1553,7 +1558,9 @@ export function createThreatHalo(root, bus) {
       if (distSq > HALO_RANGE_SQ) continue;
 
       readPresentedWorldPosition(state, entity, projectionWorld);
-      const projected = worldToScreen(projectionWorld, projectionScreen);
+      const projected = projections
+        ? projections.project(projectionWorld, projectionScreen, entity)
+        : worldToScreen(projectionWorld, projectionScreen);
       const pending = entity.data?.ai?._attackTelegraph;
       if (Number.isFinite(pending?.until) && pending.until > state.simTime
           && (pending.until !== slot.pendingUntil || !cueForIds(entity.id, null, entity.occupantGeneration))) {
@@ -1650,7 +1657,7 @@ export function createThreatHalo(root, bus) {
 
   const seekers = [];
   const nearest = [];
-  function collectMissiles(player, state, worldToScreen, rank) {
+  function collectMissiles(player, state, worldToScreen, rank, projections) {
     let count = 0;
     const index = state.entityIndex;
     const projectiles = entityIndexMarked(index) && Array.isArray(index.projectiles)
@@ -1663,10 +1670,10 @@ export function createThreatHalo(root, bus) {
       const data = entity.data;
       if (!data || data.kind !== 'missile' || data.targetId !== player.id) continue;
 
-      projectionWorld.x = entity.pos.x;
-      projectionWorld.y = 0;
-      projectionWorld.z = entity.pos.z;
-      const projected = worldToScreen(projectionWorld, projectionScreen);
+      readPresentedWorldPosition(state, entity, projectionWorld);
+      const projected = projections
+        ? projections.project(projectionWorld, projectionScreen, entity)
+        : worldToScreen(projectionWorld, projectionScreen);
       if (!projected || projected.onScreen) continue;
 
       // Same behind-camera un-mirror as the hostile arcs (see collectHostiles).
@@ -1762,7 +1769,7 @@ export function createThreatHalo(root, bus) {
     for (let i = 0; i < HOSTILE_LIMIT; i++) {
       const rec = hostileRecords[i];
       if (i >= hostileCount || !resolvePlacement(hostileX[i], hostileY[i], false)) {
-        if (i < hostileCount && rec.show && rec.id != null && String(rec.id) === String(hostileId[i])
+        if (i < hostileCount && rec.show && rec.id != null && rec.id === hostileId[i]
           && rec._sfPlacementRead?.generation === hostileLife[i] && slotInGrace(rec, publicationAt)) {
           rec._sfPlacementRead.frame = haloPublication;
           rec._sfPlacementRead.checkedAt = publicationAt;
@@ -1855,7 +1862,7 @@ export function createThreatHalo(root, bus) {
       return rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null;
     },
     update(player, state, worldToScreen, obstacles = null, scheduled = false,
-      selected = state?.player?.targetId, gun = null) {
+      selected = state?.player?.targetId, gun = null, projections = null) {
       if (state) refreshWardScreenPublication(state);
       applyWardScreenMark(layer, state);
       if (!player || !state || typeof worldToScreen !== 'function' || !player.pos) {
@@ -1877,18 +1884,14 @@ export function createThreatHalo(root, bus) {
       expireTelegraphCues(tick, state);
       haloPlayer = player;
       haloState = state;
-      const width = (typeof window !== 'undefined' && Number.isFinite(window.innerWidth))
-        ? window.innerWidth
-        : 1280;
-      const height = (typeof window !== 'undefined' && Number.isFinite(window.innerHeight))
-        ? window.innerHeight
-        : 720;
+      const width = projections?.width ?? (globalThis.window?.innerWidth || 1280);
+      const height = projections?.height ?? (globalThis.window?.innerHeight || 720);
       // The HUD's drawn size from the saved settings (pure, no layout read); phone flight keeps its own
       // geometry, so the size is 1 there.
       const mobileFlight = typeof document !== 'undefined' && !!document.documentElement
         && document.documentElement.getAttribute('data-sf-mobile-flight') === '1';
       refreshLayout(width, height, flightHudSize(state && state.settings, width, height, mobileFlight), obstacles);
-      updateObjectiveReservation(state, worldToScreen, width, height);
+      updateObjectiveReservation(state, projections?.project || worldToScreen, width, height);
       updateTeachReservation();
       resetOccupancy();
       // Dim the incoming wind-up only. Lock, countermeasure and missile
@@ -1898,8 +1901,8 @@ export function createThreatHalo(root, bus) {
       incomingCue = false;
       lastSelection = selected;
       lastGun = gun;
-      const missileChange = collectMissiles(player, state, worldToScreen, rank);
-      const reranked = collectHostiles(player, state, worldToScreen, rank || missileChange);
+      const missileChange = collectMissiles(player, state, worldToScreen, rank, projections);
+      const reranked = collectHostiles(player, state, worldToScreen, rank || missileChange, projections);
       // The countermeasure read is bound to the missile slots: it exists only while an inbound
       // seeker holds a halo slot AND a CM is fitted (countermeasureReadiness → null otherwise),
       // so it is a contextual instrument over the exact threat the verb answers.

@@ -94,25 +94,71 @@ export function clampSelectedTargetMarkerY(marker, height) {
   return marker;
 }
 
-// Adjacent labels on the same hull often share a point. Keep only the last
-// projection in this synchronous pass. Each surface uses one output scratch
-// and consumes the result before the next call.
-export function createScreenProjectionMemo() {
-  let projector, last, x, y, z;
-  return {
-    begin(project) {
-      projector = project;
-      last = null;
+// Each synchronous presentation is a fresh namespace for the session, selected
+// sample, committed camera and viewport, even on a paused tick or after restore.
+// Only scalar copies survive a call. The renderer and readers both lend scratch.
+export function createScreenProjectionMemo(initialProjector = null) {
+  const fixed = new Map(), live = new Map(), pool = [];
+  const scratch = {};
+  let projector = initialProjector, state, used = 0, ox, oz;
+  function invalidate() {
+    fixed.clear();
+    live.clear();
+    used = 0;
+    ox = state?.world?.frameOrigin?.x;
+    oz = state?.world?.frameOrigin?.z;
+    if (globalThis.window?.innerWidth > 0 && window.innerHeight > 0) {
+      frame.width = window.innerWidth;
+      frame.height = window.innerHeight;
+    }
+  }
+  function project(point, out = {}, entity = null, dx = 0, dz = 0, dy = 0) {
+    if (!projector) return null;
+    if (!frame.active || !point) return projector(point, out);
+    const origin = state?.world?.frameOrigin;
+    if (origin?.x !== ox || origin?.z !== oz) invalidate();
+    const { x, z } = point;
+    const y = Number.isFinite(point.y) ? point.y : 0;
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return projector(point, out);
+    // Keep ids typed. A hull usually has only centre and radius samples.
+    // Compare the final point too so a refit cannot inherit a previous seat.
+    const map = entity ? live : fixed;
+    const key = entity ? entity.id : x;
+    const generation = entity?.occupantGeneration;
+    const head = map.get(key);
+    let row = head;
+    while (row && (row.x !== x || row.y !== y || row.z !== z || row.generation !== generation
+      || row.dx !== dx || row.dy !== dy || row.dz !== dz)) row = row.next;
+    if (!row) {
+      scratch.x = scratch.y = undefined;
+      scratch.behind = false;
+      scratch.onScreen = undefined;
+      const result = projector(point, scratch);
+      row = pool[used] || (pool[used] = {});
+      used++;
+      row.next = head;
+      row.x = x; row.y = y; row.z = z;
+      row.generation = generation;
+      row.dx = dx; row.dy = dy; row.dz = dz;
+      row.valid = !!result;
+      row.sx = result?.x; row.sy = result?.y;
+      row.onScreen = result?.onScreen; row.behind = result?.behind === true;
+      map.set(key, row);
+    }
+    if (!row.valid) return null;
+    out.x = row.sx; out.y = row.sy;
+    out.onScreen = row.onScreen; out.behind = row.behind;
+    return out;
+  }
+  const frame = {
+    width: 1280, height: 720, active: false, project, invalidate,
+    begin(callback, currentState) {
+      projector = callback;
+      state = currentState;
+      frame.active = true;
+      invalidate();
     },
-    project(point, out) {
-      if (!projector) return null;
-      if (last && last === out && x === point.x && y === point.y && z === point.z
-        && Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) return last;
-      x = point.x;
-      y = point.y;
-      z = point.z;
-      last = projector(point, out);
-      return last;
-    },
+    end() { frame.active = false; },
   };
+  return frame;
 }

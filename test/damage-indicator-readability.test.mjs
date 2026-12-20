@@ -183,3 +183,29 @@ class FakeDocument {
     return null;
   }
 }
+
+test('damage copies its source and holds the last bearing behind the camera', t => {
+  const doc = globalThis.document, win = globalThis.window;
+  globalThis.document = new FakeDocument();
+  globalThis.window = { innerWidth: 1280, innerHeight: 720 };
+  t.after(() => { globalThis.document = doc; globalThis.window = win; });
+  const pilot = { id: 1, pos: { x: 10, z: 5 } };
+  const indicators = createDamageIndicators().bind(() => pilot, 1);
+  const source = { x: 81, y: 3, z: 24 };
+  indicators.onDamage({ targetId: 1, attackerId: 2, attackerPos: source, amount: 5 });
+  source.x = -200;
+  pilot.pos.x = 30;
+  const calls = [];
+  const helpers = { worldToScreen(point, out) {
+    calls.push({ ...point });
+    const behind = calls.length > 1;
+    return Object.assign(out, { x: behind ? 100 : 900, y: 360, onScreen: !behind, behind });
+  } };
+  indicators.tick(.1, helpers);
+  const wedge = indicators.el.children.find(el => el.style.display === 'flex');
+  const first = wedge.style.transform;
+  assert.match(first, /translate3d\(1101px,360px/);
+  indicators.tick(.1, helpers);
+  assert.equal(wedge.style.transform, first);
+  assert.deepEqual(calls, [{ x: 81, y: 3, z: 24 }, { x: 81, y: 3, z: 24 }]);
+});

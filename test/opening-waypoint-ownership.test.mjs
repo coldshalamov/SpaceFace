@@ -330,3 +330,47 @@ test('the berth objective measures to the dock anchor, and the [E] chip agrees',
   assert.equal(target.stationId, 'station_helios');
   assert.equal(target.targetEntityId, undefined);
 });
+
+import { createScreenProjectionMemo } from '../src/ui/flightViewProjection.js';
+import { padAimReticlePosition } from '../src/ui/uiRoot.js';
+import { createThreatHalo } from '../src/ui/threatHalo.js';
+import { fakeDom } from './helpers/fake-dom.mjs';
+
+test('opening waypoint reservation and stick aim agree through zoom and resize', t => {
+  const { state, bus, beacon } = harness();
+  const doc = globalThis.document, win = globalThis.window;
+  globalThis.document = fakeDom();
+  globalThis.window = { innerWidth: 1280, innerHeight: 720 };
+  t.after(() => { globalThis.document = doc; globalThis.window = win; });
+  const root = document.createElement('div');
+  root.removeChild = child => {
+    root.children.splice(root.children.indexOf(child), 1);
+    child.parentNode = null;
+  };
+  const halo = createThreatHalo(root, bus);
+  t.after(() => halo.destroy());
+  const pilot = state.entities.get(state.playerId);
+  state.nav.waypoint = buildOnboardingObjectiveWaypoint(
+    { key: 'beacon', line: 'Fly to the beacon.' },
+    { pos: beacon.pos, label: 'Beacon' });
+  state.input.aimFromStick = true;
+  state.input.aimWorld = { ...state.nav.waypoint.pos };
+  const projections = createScreenProjectionMemo();
+  let calls = 0, zoom = 1;
+  const worldToScreen = (p, out) => {
+    calls++;
+    return Object.assign(out, { x: window.innerWidth / 2 + zoom * p.x,
+      y: window.innerHeight / 2 + zoom * p.z, onScreen: true });
+  };
+  const host = { helpers: { worldToScreen }, hud: { projections } };
+  for (const [w, h, scale] of [[1280, 720, 1], [1920, 1080, 2]]) {
+    window.innerWidth = w; window.innerHeight = h; zoom = scale; calls = 0;
+    projections.begin(worldToScreen, state);
+    halo.update(pilot, state, worldToScreen, null, false, null, null, projections);
+    assert.equal(calls, 1);
+    assert.deepEqual(padAimReticlePosition(host, state, projections.width, projections.height),
+      { x: w / 2 + zoom * beacon.pos.x, y: h / 2 + zoom * beacon.pos.z });
+    assert.equal(calls, 1, 'aim consumes the same sampled point as the reservation');
+    projections.end();
+  }
+});

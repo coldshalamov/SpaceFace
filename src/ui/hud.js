@@ -109,7 +109,8 @@ import { ensureFirstBeatCentre, releaseFirstBeatCentre } from './firstBeatCentre
 import { settle as kitSettle, cue as kitCue, reducedMotion as kitReducedMotion } from './kit/index.js';
 import { createThreatHalo } from './threatHalo.js';
 import { isSwarmGlass, isSwarmHudActive } from './swarmGlass.js';
-import { clampSelectedTargetMarkerY, flightBearingAngle, resolveFlightEdgePlacement, resolveSelectedTargetMarker, resolveTargetEdgeLockClass } from './flightViewProjection.js';
+import { readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
+import { createScreenProjectionMemo, clampSelectedTargetMarkerY, flightBearingAngle, resolveFlightEdgePlacement, resolveSelectedTargetMarker, resolveTargetEdgeLockClass } from './flightViewProjection.js';
 import { flightViewYaw } from '../systems/racingSteer.js';
 import {
   createObjectiveRecall,
@@ -1908,8 +1909,8 @@ export function resolveDoctrineTellPlacement(
   const edgeAnchor = !!(opts && opts.edgeAnchor === true);
   const originX = edgeAnchor && Number.isFinite(opts?.origin?.x) ? opts.origin.x : centerX;
   const originY = edgeAnchor && Number.isFinite(opts?.origin?.y) ? opts.origin.y : centerY;
-  let dx = px - originX;
-  let dy = py - originY;
+  let dx = (projected?.behind ? w - px : px) - originX;
+  let dy = (projected?.behind ? h - py : py) - originY;
   const length = Math.hypot(dx, dy);
   if (length < 0.001) {
     dx = 0;
@@ -2084,9 +2085,12 @@ export function presentedEntityAnchorPos(state, entity, out, requireCurrentLife 
   if (!meshes || typeof meshes.get !== 'function') return entity.pos || null;
   const mesh = entity.id != null ? meshes.get(entity.id) : null;
   if (mesh) {
-    if (requireCurrentLife && mesh.userData?.presentationOccupantGeneration !== entity.occupantGeneration) return null;
+    if (mesh.userData?.presentationEntityId != null && mesh.userData.presentationEntityId !== entity.id) return null;
+    if ((requireCurrentLife || mesh.userData?.presentationOccupantGeneration != null)
+      && mesh.userData?.presentationOccupantGeneration !== entity.occupantGeneration) return null;
     const pos = mesh.position;
     if (mesh.visible !== true || !pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return null;
+    if (!requireCurrentLife && mesh.userData?.asteroidInstanceBody) return readPresentedWorldPosition(state, entity, out);
     const origin = state.world && state.world.frameOrigin;
     out.x = pos.x + (origin && Number.isFinite(origin.x) ? origin.x : 0);
     out.y = requireCurrentLife && Number.isFinite(pos.y) ? pos.y + (Number.isFinite(origin?.y) ? origin.y : 0) : 0;
@@ -2096,8 +2100,17 @@ export function presentedEntityAnchorPos(state, entity, out, requireCurrentLife 
   return !requireCurrentLife && entity._noMesh === true && entity.pos ? entity.pos : null;
 }
 
+// The warning and pilot gap use the same drawn life (including instanced
+// bodies) as the halo. The caller may borrow world for the radius sample.
+export function projectPresentedHudAnchor(state, projections, entity, world, screen, offsetX = 0) {
+  readPresentedWorldPosition(state, entity, world);
+  world.x += offsetX;
+  return projections.project(world, screen, entity, offsetX);
+}
+
 export function createHud(ctx, alerts) {
   const { state, helpers } = ctx;
+  const projections = createScreenProjectionMemo(helpers.worldToScreen);
   const root = document.getElementById('hud');
   // The HUD is rebuilt when the UI system is re-initialised (for example after a runtime
   // recovery). Keep every bus subscription owned by this instance so a detached HUD cannot
@@ -2567,7 +2580,7 @@ export function createHud(ctx, alerts) {
   const urgentLaw = () => !!(existingSectorLaw && !existingSectorLaw.hidden
     && (existingSectorLaw.classList.contains('sf-law--danger') || existingSectorLaw.dataset.flightCritical === 'true'));
   const flightHelm = createFlightHelm(root, state, {
-    worldToScreen: (w, o) => (helpers && typeof helpers.worldToScreen === 'function' ? helpers.worldToScreen(w, o) : null),
+    worldToScreen: projections.project,
     tracker: missionTracker,
     trackerVisible: () => trackerOwnsGoal,
     interact: () => ctx.bus.emit('touch:uiAction', { action: 'dock' }),
@@ -2576,7 +2589,7 @@ export function createHud(ctx, alerts) {
     attention: () => root.getAttribute('data-hud-attention') || 'calm',
   });
   if (typeof window !== 'undefined' && window.addEventListener) {
-    const resizeFlightHelm = () => flightHelm.resize();
+    const resizeFlightHelm = () => { projections.invalidate(); flightHelm.resize(); };
     hudUnsubscribers.push(ownListener(window, 'resize', resizeFlightHelm));
   }
   rightDock.append(targetPanel.el, elOverview, minimap.el);
@@ -2614,14 +2627,17 @@ export function createHud(ctx, alerts) {
   };
 
   // floating combat text (damage numbers, ore yield, credits, kills)
-  const floatingText = createFloatingText(ctx);
+  const floatingText = createFloatingText(ctx, projections);
 
-  // directional damage indicators (red arcs at screen edge showing where hits came from)
+  // Directional damage wedges retain their captured source until expiry or restore.
   const dmgInd = createDamageIndicators().bind(
     () => state.entities.get(state.playerId),
     state.playerId,
   );
   root.appendChild(dmgInd.el);
+  for (const event of ['save:restoring', 'save:loaded', 'game:new', 'game:newGame']) {
+    on(event, () => { projections.invalidate(); dmgInd.clear(); });
+  }
 
   // WSA: the quiet combat kill feed — four rows max, ticked by the HUD frame. In a live Swarm
   // round the receipt lane is the one owner: kills ride it (and so they merge, queue and stay
@@ -2745,7 +2761,7 @@ export function createHud(ctx, alerts) {
     });
     if (travel < 0) { setDisplay(awardLightEl, false); return; }
     if (waiting) {
-      const ship = helpers.worldToScreen(presentedEntityAnchor(p) || p.pos);
+      const ship = projections.project(presentedEntityAnchor(p) || p.pos, undefined, p);
       awardTo.x = hold.left + 4;
       awardTo.y = hold.top + hold.height / 2;
       awardFrom.x = Number.isFinite(ship && ship.x) ? ship.x : awardTo.x;
@@ -3010,27 +3026,16 @@ export function createHud(ctx, alerts) {
     '<path d="M14 8.5 19.5 14 14 19.5 8.5 14Z"/>' +
     '</g>' +
     '</svg></div>';
-  // Hold the selection center for the lock and bars within this frame only. Other markers
-  // can reuse the projection scratch between those reads, and legacy helpers lend their result.
-  const selectionCenter = { x: 0, y: 0, onScreen: false };
-  let selectionProjected = false;
   const targetProjectionWorld = { x: 0, y: 0, z: 0 };
   const targetProjectionScreen = { x: 0, y: 0, onScreen: false };
   const targetRadiusWorld = { x: 0, y: 0, z: 0 };
   const targetRadiusScreen = { x: 0, y: 0, onScreen: false };
 
-  function projectTargetCenter(pos) {
-    if (pos === selectionAnchor && selectionProjected) return selectionCenter;
+  function projectTargetCenter(pos, entity) {
     targetProjectionWorld.x = pos.x;
     targetProjectionWorld.y = 0;
     targetProjectionWorld.z = pos.z;
-    const projected = helpers.worldToScreen(targetProjectionWorld, targetProjectionScreen);
-    if (pos !== selectionAnchor || !projected) return projected;
-    selectionCenter.x = projected.x;
-    selectionCenter.y = projected.y;
-    selectionCenter.onScreen = projected.onScreen;
-    selectionProjected = true;
-    return selectionCenter;
+    return projections.project(targetProjectionWorld, targetProjectionScreen, entity);
   }
 
   // The nose's screen bearing in degrees (0 = screen right, 90 = screen down), published for play
@@ -3039,22 +3044,24 @@ export function createHud(ctx, alerts) {
   const noseProjectionScreen = { x: 0, y: 0, onScreen: false };
   function noseScreenBearing(p) {
     if (!p || !p.pos || !Number.isFinite(p.rot) || typeof helpers.worldToScreen !== 'function') return '';
-    noseProjectionWorld.x = p.pos.x; noseProjectionWorld.y = 0; noseProjectionWorld.z = p.pos.z;
-    const a = helpers.worldToScreen(noseProjectionWorld, noseProjectionScreen);
+    const anchor = presentedEntityAnchor(p) || p.pos;
+    noseProjectionWorld.x = anchor.x; noseProjectionWorld.y = 0; noseProjectionWorld.z = anchor.z;
+    const a = projections.project(noseProjectionWorld, noseProjectionScreen, p);
     if (!a || !Number.isFinite(a.x) || !Number.isFinite(a.y)) return '';
     const ax = a.x, ay = a.y;
-    noseProjectionWorld.x = p.pos.x + Math.cos(p.rot) * 40;
-    noseProjectionWorld.z = p.pos.z + Math.sin(p.rot) * 40;
-    const b = helpers.worldToScreen(noseProjectionWorld, noseProjectionScreen);
+    const dx = Math.cos(p.rot) * 40, dz = Math.sin(p.rot) * 40;
+    noseProjectionWorld.x = anchor.x + dx;
+    noseProjectionWorld.z = anchor.z + dz;
+    const b = projections.project(noseProjectionWorld, noseProjectionScreen, p, dx, dz);
     if (!b || !Number.isFinite(b.x) || !Number.isFinite(b.y)) return '';
     return String(Math.round(Math.atan2(b.y - ay, b.x - ax) * 180 / Math.PI));
   }
 
-  function targetPixelRadius(pos, worldRadius, center) {
+  function targetPixelRadius(pos, worldRadius, center, entity) {
     targetRadiusWorld.x = pos.x + worldRadius;
     targetRadiusWorld.y = 0;
     targetRadiusWorld.z = pos.z;
-    const edge = helpers.worldToScreen(targetRadiusWorld, targetRadiusScreen);
+    const edge = projections.project(targetRadiusWorld, targetRadiusScreen, entity, worldRadius);
     if (!edge.onScreen) return worldRadius * 3;
     return Math.max(1, Math.abs(edge.x - center.x));
   }
@@ -3104,7 +3111,7 @@ export function createHud(ctx, alerts) {
     if (anchor && helpers.worldToScreen) {
       overlayProjectionWorld.x = anchor.x;
       overlayProjectionWorld.z = anchor.z;
-      const projected = helpers.worldToScreen(overlayProjectionWorld, overlayProjectionScreen);
+      const projected = projections.project(overlayProjectionWorld, overlayProjectionScreen, entity);
       if (projected.onScreen) {
         mark.x = Math.round(projected.x * 10) / 10;
         mark.y = Math.round(projected.y * 10) / 10;
@@ -3193,7 +3200,7 @@ export function createHud(ctx, alerts) {
       const distSq = dx * dx + dz * dz;
       if (!Number.isFinite(distSq) || (n === sensePips.length && distSq >= sensePips[n - 1].distSq)) continue;
       const spot = pip === 2;
-      const proj = projectTargetCenter(e.pos);
+      const proj = projectTargetCenter(presentedEntityAnchor(e) || e.pos, e);
       if (!proj || proj.onScreen === false) continue;
       const x = Math.round(proj.x);
       const y = Math.round(proj.y);
@@ -3268,7 +3275,7 @@ export function createHud(ctx, alerts) {
     let y = (typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 720) / 2;
     if (anchor && helpers && typeof helpers.worldToScreen === 'function') {
       tabCueWorld.x = anchor.x; tabCueWorld.y = 0; tabCueWorld.z = anchor.z;
-      const at = helpers.worldToScreen(tabCueWorld, tabCueScreen);
+      const at = projections.project(tabCueWorld, tabCueScreen, player);
       if (at && at.onScreen) { x = at.x; y = at.y; }
     }
     setText(tabCueText, text);
@@ -3350,6 +3357,7 @@ export function createHud(ctx, alerts) {
     floorPads: floatingText.floorPadDots || null,
     massline: masslineMarkRecord,
     worldToScreen: (world, out) => helpers.worldToScreen(world, out),
+    projections,
   };
 
   // ---- death / respawn feedback banner ----
@@ -3798,10 +3806,10 @@ export function createHud(ctx, alerts) {
 
   function updateDoctrineTells(frameDt, swarm) {
     if (!tellSlots.some(slot => slot.age < Infinity)) return;
-    const w2s = helpers && helpers.worldToScreen;
+    const canProject = typeof helpers.worldToScreen === 'function';
     const tick = Number.isInteger(state.tick) ? state.tick : 0;
-    const w = (typeof window !== 'undefined' && window.innerWidth) || 1280;
-    const h = (typeof window !== 'undefined' && window.innerHeight) || 720;
+    const w = projections.width;
+    const h = projections.height;
     const html = document.documentElement;
     const phoneTells = html?.getAttribute?.('data-sf-mobile-flight') === '1';
     const scope = `${w}x${h}|${document.defaultView?.devicePixelRatio ?? 1}|${phoneTells}|${html?.lang || ''}|${state.settings?.locale || ''}`;
@@ -3868,12 +3876,15 @@ export function createHud(ctx, alerts) {
     // floating threat boxes and never drawing a red stabbing wire across the ship.
     const playerEnt = state.entities?.get?.(state.playerId);
     let playerOrigin = null;
-    if (w2s && playerEnt && playerEnt.pos) {
-      tellProjectionWorld.x = playerEnt.pos.x;
-      tellProjectionWorld.z = playerEnt.pos.z;
-      const pp = w2s(tellProjectionWorld, { x: 0, y: 0, onScreen: false });
-      if (pp && Number.isFinite(pp.x) && Number.isFinite(pp.y)) playerOrigin = { x: pp.x, y: pp.y };
+    if (canProject && playerEnt && playerEnt.pos) {
+      const pp = projectPresentedHudAnchor(state, projections, playerEnt, tellProjectionWorld, tellProjectionScreen);
+      if (pp && Number.isFinite(pp.x) && Number.isFinite(pp.y)) {
+        playerOrigin = { x: pp.x, y: pp.y };
+        const gap = Math.max(24, targetPixelRadius(tellProjectionWorld, playerEnt.radius || 8, pp, playerEnt) + 12);
+        reserved.push(tellBlockerAt(reserved.length, pp.x - gap, pp.y - gap, gap * 2, gap * 2));
+      }
     }
+    const phoneAvoid = phoneTells ? tellPhoneAvoid.get() : null;
     for (let slotIndex = 0; slotIndex < tellSlots.length; slotIndex++) {
       const slot = tellSlots[slotIndex];
       if (slot.age >= Infinity) continue;
@@ -3888,20 +3899,18 @@ export function createHud(ctx, alerts) {
         setText(slot.kindEl, label);
         setText(slot.hintEl, DOCTRINE_TELL_HINT[slot.tellId] || '');
       }
-      if (!w2s) {
+      if (!canProject) {
         // The shared live-region announcement remains available, but a visual chip without an
         // authoritative projection would lie about direction and therefore stays hidden.
         setDisplay(slot.el, false);
         setHidden(slot.linkEl, true); // binder-guarded: a direct `hidden =` re-set queued a mutation record a frame per live tell
         continue;
       }
-      tellProjectionWorld.x = ent.pos.x;
-      tellProjectionWorld.z = ent.pos.z;
-      const proj = w2s(tellProjectionWorld, tellProjectionScreen);
+      const proj = projectPresentedHudAnchor(state, projections, ent, tellProjectionWorld, tellProjectionScreen);
       let subjectRect = null;
       if (proj && Number.isFinite(proj.x) && Number.isFinite(proj.y)) {
         const worldRadius = Number.isFinite(ent.radius) && ent.radius > 0 ? ent.radius : 8;
-        const radiusPx = Math.max(18, targetPixelRadius(ent.pos, worldRadius, proj) + 12);
+        const radiusPx = Math.max(18, targetPixelRadius(tellProjectionWorld, worldRadius, proj, ent) + 12);
         tellSubjectScreenRect.x = proj.x - radiusPx;
         tellSubjectScreenRect.y = proj.y - radiusPx;
         tellSubjectScreenRect.width = radiusPx * 2;
@@ -3912,7 +3921,7 @@ export function createHud(ctx, alerts) {
       if (phoneTells) {
         // Phone: seat clear of the deck, shrink to the kind word, else hide (MOB-08).
         // Same list as `reserved.concat(tellPhoneAvoid.get())` produced, refilled in place.
-        const avoid = tellPhoneAvoid.get();
+        const avoid = phoneAvoid;
         tellPhoneBlockers.length = 0;
         for (let i = 0; i < reserved.length; i++) tellPhoneBlockers.push(reserved[i]);
         for (let i = 0; i < avoid.length; i++) tellPhoneBlockers.push(tellBlockerRect(avoid[i]));
@@ -4206,10 +4215,9 @@ export function createHud(ctx, alerts) {
       const anchor = presentedEntityAnchor(e);
       if (!anchor) continue;
       contactMarkWorld.x = anchor.x; contactMarkWorld.y = 0; contactMarkWorld.z = anchor.z;
-      const c = helpers.worldToScreen(contactMarkWorld, contactMarkScreen);
+      const c = projections.project(contactMarkWorld, contactMarkScreen, e);
       if (!c.onScreen) continue;
-      contactMarkEdgeWorld.x = anchor.x + (Number(e.radius) || 8); contactMarkEdgeWorld.y = 0; contactMarkEdgeWorld.z = anchor.z;
-      const edge = helpers.worldToScreen(contactMarkEdgeWorld, contactMarkEdgeScreen);
+      const edge = projectPresentedHudAnchor(state, projections, e, contactMarkEdgeWorld, contactMarkEdgeScreen, Number(e.radius) || 8);
       const px = edge.onScreen ? Math.max(1, Math.abs(edge.x - c.x)) : 0;
       const markX = c.x;
       const markY = c.y - px - 11;
@@ -4353,14 +4361,14 @@ export function createHud(ctx, alerts) {
       // The held target and its hull share, so play checks can prove shots land and kill.
       setAttr(root, 'data-target-id', String(tid));
       setAttr(root, 'data-target-hull', tgt.hullMax ? String(Math.round(100 * Math.max(0, Number(tgt.hull) || 0) / tgt.hullMax)) : '');
-      const proj = projectTargetCenter(cueAnchor);
+      const proj = projectTargetCenter(cueAnchor, tgt);
       // Use the camera's fit verdict for HUD insets. Until the target actually enters the
       // viewport, the pilot still needs the arrow even if the camera predicts a fit.
       const framingDiag = state.camera && typeof state.camera.zoomDiagnostics === 'function'
         ? state.camera.zoomDiagnostics() : null;
       const targetOffFrame = framingDiag && framingDiag.framing
         ? framingDiag.framing.targetOffFrame === true : undefined;
-      const marker = resolveSelectedTargetMarker(p, tgt, proj, window.innerWidth, window.innerHeight, targetMarkerRecord, targetOffFrame);
+      const marker = resolveSelectedTargetMarker(p, tgt, proj, projections.width, projections.height, targetMarkerRecord, targetOffFrame);
       if (!marker || !marker.offscreen || guidance?.goal?.station === tgt || guidance?.berth?.station === tgt) {
         // Framed (or no edge placement): the world pointer (render/targetReticle.js) is the one
         // marker — the selection circle under the hull. The HUD only draws the off-frame arrow.
@@ -4372,7 +4380,7 @@ export function createHud(ctx, alerts) {
         if (lockedMass && proj.onScreen) {
           lockMassTagText = lockedMass.text;
           lockMassX = proj.x; lockMassY = proj.y;
-          lockMassHullPx = Math.max(16, targetPixelRadius(cueAnchor, Number(tgt.radius) || 8, proj)) + 8;
+          lockMassHullPx = Math.max(16, targetPixelRadius(cueAnchor, Number(tgt.radius) || 8, proj, tgt)) + 8;
         }
       } else {
         setClass(lockDiamond, 'visible', false);
@@ -4436,10 +4444,10 @@ export function createHud(ctx, alerts) {
       const effEnt = effId === tid ? tgt : resolveWorldPresentationEntity(state, effId);
       const effAnchor = effEnt && effEnt.alive ? presentedEntityAnchor(effEnt) : null;
       if (effAnchor) {
-        const effProj = projectTargetCenter(effAnchor);
+        const effProj = projectTargetCenter(effAnchor, effEnt);
         if (effProj.onScreen) {
           const effX = effProj.x;
-          const hullPx = Math.max(16, targetPixelRadius(effAnchor, Number(effEnt.radius) || 8, effProj)) + 8;
+          const hullPx = Math.max(16, targetPixelRadius(effAnchor, Number(effEnt.radius) || 8, effProj, effEnt)) + 8;
           const tagW = WORLD_TAG_PAD_PX + lineTagWords.length * WORLD_TAG_CHAR_PX;
           const below = effProj.y + hullPx;
           const above = effProj.y - hullPx - WORLD_TAG_H_PX;
@@ -4486,7 +4494,7 @@ export function createHud(ctx, alerts) {
     if (!massTagShown) setClass(lockMassTag, 'visible', markStillLive(lockMassTag));
     // Project on every displayed frame. An urgent change bypasses the scheduled ranking pass.
     const reranked = threatHalo.update(p, state, helpers.worldToScreen, getFlightTextObstacles(),
-      rankContacts, truth.selectedId, truth.effectiveGunTargetId);
+      rankContacts, truth.selectedId, truth.effectiveGunTargetId, projections);
     if (rankContacts || reranked || contactMarkLifeLost()) solveContactMarks();
     rankContacts = false;
     if (overlayTick) updateSensePips(p);
@@ -5166,12 +5174,12 @@ export function createHud(ctx, alerts) {
       targetBars.visible = false;
       return;
     }
-    const center = projectTargetCenter(selectionAnchor);
+    const center = projectTargetCenter(selectionAnchor, tgt);
     if (!center.onScreen) {
       if (!markStillLive(targetBars)) targetBars.visible = false;
       return;
     }
-    const rHull = Math.round(targetPixelRadius(selectionAnchor, tgt.radius + 6, center));
+    const rHull = Math.round(targetPixelRadius(selectionAnchor, tgt.radius + 6, center, tgt));
     if (rHull <= 0) {
       if (!markStillLive(targetBars)) targetBars.visible = false;
       return;
@@ -5737,7 +5745,6 @@ export function createHud(ctx, alerts) {
     projectHudContact(state, truth, frameContact);
     const { selection, subject: target, engaged } = frameContact;
     selectionAnchor = selection ? presentedEntityAnchorPos(state, selection, selectionWorld) : null;
-    selectionProjected = false;
     v.targetId = frameContact.subjectId;
     v.targetGunId = engaged ? truth.effectiveGunTargetId : null;
     v.targetDivergent = truth.divergent === true;
@@ -5810,6 +5817,16 @@ export function createHud(ctx, alerts) {
   }
 
   function frame(dt, deferReceiptPlacement = false, visible = true, enteringHidden = true) {
+    const ownFrame = !projections.active;
+    if (ownFrame) projections.begin(helpers.worldToScreen, state);
+    try {
+      paintFrame(dt, deferReceiptPlacement, visible, enteringHidden);
+    } finally {
+      if (ownFrame) projections.end();
+    }
+  }
+
+  function paintFrame(dt, deferReceiptPlacement, visible, enteringHidden) {
     if (visible && !flightVisible) frameTasks.rebaseDeadlines();
     flightVisible = visible;
     if (visible) paintFlight(dt);
@@ -5945,8 +5962,8 @@ export function createHud(ctx, alerts) {
           progradeWorldB.x = pAnchor.x + ux * k;
           progradeWorldB.y = 0;
           progradeWorldB.z = pAnchor.z + uz * k;
-          const A = helpers.worldToScreen(progradeWorldA, progradeScreenA);
-          const B = helpers.worldToScreen(progradeWorldB, progradeScreenB);
+          const A = projections.project(progradeWorldA, progradeScreenA, p);
+          const B = projections.project(progradeWorldB, progradeScreenB, p, ux * k, uz * k);
           let dx = B.x - A.x, dy = B.y - A.y;
           const dl = Math.hypot(dx, dy);
           if (A.onScreen && dl > 0.001) {
@@ -5988,7 +6005,11 @@ export function createHud(ctx, alerts) {
     if (anyLiveTell()) updateDoctrineTells(frameDt, hudLeanView.swarmGlass);
 
     // directional damage indicators advance + reposition on the overlay cadence.
-    if (overlayTick) dmgInd.tick(overlayPassDt || frameDt, helpers);
+    if (overlayTick && dmgInd.active()) {
+      const pilot = p?.pos && helpers.worldToScreen
+        ? projectPresentedHudAnchor(state, projections, p, tellProjectionWorld, tellProjectionScreen) : null;
+      dmgInd.tick(overlayPassDt || frameDt, helpers, projections, pilot);
+    }
 
     // --- off-screen objective arrow ---
     if (overlayTick || slow || guidanceChanged) updateObjectiveArrow(guidance);
@@ -6064,10 +6085,10 @@ export function createHud(ctx, alerts) {
     objectiveProjectionWorld.x = wp.x;
     objectiveProjectionWorld.y = station?.pos.y || 0;
     objectiveProjectionWorld.z = wp.z;
-    const proj = helpers.worldToScreen(objectiveProjectionWorld, objectiveProjectionScreen);
+    const proj = projections.project(objectiveProjectionWorld, objectiveProjectionScreen);
     if (!proj) { setDisplay(arrow, false); return; }
     if (station && proj.onScreen) {
-      const ship = helpers.worldToScreen(pilot.pos, guidanceShipScreen);
+      const ship = projections.project(presentedEntityAnchor(pilot) || pilot.pos, guidanceShipScreen, pilot);
       if (ship?.onScreen && Math.hypot(proj.x - ship.x, proj.y - ship.y) < 36) {
         setDisplay(arrow, false);
         return;
@@ -7784,7 +7805,7 @@ export function createHud(ctx, alerts) {
     if (w >= 840 && document.documentElement.dataset.sfMobileFlight !== '1') {
       const station = followed?.station || resolveDockStation(stationId);
       const pilot = state.entities?.get?.(state.playerId);
-      const at = station ? visorDockCue.project(station, pilot, helpers.worldToScreen) : null;
+      const at = station ? visorDockCue.project(station, pilot, projections.project) : null;
       if (at && at.y >= 64 && at.y <= h * .80) {
         const wide = w >= 1400 && h >= 680;
         const reach = wide ? 86 : 48;
@@ -7799,7 +7820,7 @@ export function createHud(ctx, alerts) {
           if (!followed) trackedDockCue = { dock, station, decision };
           setAttr(dock, 'data-visor-anchored', 'true');
           placeFlightBox(dock, anchorBox, true);
-          visorDockCue.draw(at, anchorBox, w, h, pilot, helpers.worldToScreen);
+          visorDockCue.draw(at, anchorBox, w, h, pilot, projections.project);
           return;
         }
       }
@@ -7909,7 +7930,7 @@ export function createHud(ctx, alerts) {
   refreshLeftContextClasses();
 
   return {
-    frame, frameTasks, flushReceiptLane, flushReceiptLaneAfterLayout, tickHidden, forceRefresh, setVisible, arrive,
+    frame, frameTasks, projections, flushReceiptLane, flushReceiptLaneAfterLayout, tickHidden, forceRefresh, setVisible, arrive,
     registerExternalFlightCaption, refreshExternalFlightCaption, releaseExternalFlightCaption,
     getFlightTextObstacles, cargoBag,
     getFloorPadLabelRects: floatingText.getFloorPadLabelRects,

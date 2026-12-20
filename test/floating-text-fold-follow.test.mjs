@@ -8,7 +8,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createFloatingText } from '../src/ui/floatingText.js';
 import { createFloatLedger } from '../src/ui/floatingTextRules.js';
 
-function setup(t, ledger, { defaultView, avoidRects } = {}) {
+function setup(t, ledger, { defaultView, avoidRects, projections, worldToScreen } = {}) {
   const prev = globalThis.document;
   const made = [];
   const doc = {
@@ -33,8 +33,8 @@ function setup(t, ledger, { defaultView, avoidRects } = {}) {
   const seen = [];
   const text = createFloatingText({
     state, bus, floatLedger: ledger, avoidRects,
-    helpers: { worldToScreen: (p, out) => { seen.push({ x: p.x, z: p.z }); const o = out || {}; o.x = p.x; o.y = p.z; o.onScreen = true; return o; } },
-  });
+    helpers: { worldToScreen: worldToScreen || ((p, out) => { seen.push({ x: p.x, z: p.z }); const o = out || {}; o.x = p.x; o.y = p.z; o.onScreen = true; return o; }) },
+  }, projections);
   t.after(() => { text.destroy(); if (prev === undefined) delete globalThis.document; else globalThis.document = prev; });
   return { state, bus, text, seen };
 }
@@ -196,7 +196,7 @@ test('on the played route the hull is swept before the drain, and the total stil
   const e = hull(state, 21, 100, 100);
   const hit = (extra) => bus.emit('combat:damage', { amount: 5, targetId: 21, attackerId: state.playerId, pos: { x: e.pos.x, z: e.pos.z }, ...extra });
   bus.claimPresentationDrain();
-  // Frame 1: the first hit drains while the hull is alive, and the label follows it.
+  // Frame 1 drains while the hull is alive. Only another hit advances the total.
   hit();
   bus.drainPresentationTail();
   text.update(0.05);
@@ -246,4 +246,53 @@ test('adjacent pip, number and weak-point words share one projection within an u
   text.update(0.05);
   assert.deepEqual(seen, [{ x: 100, z: 100 }],
     'consecutive words use the same projection');
+});
+
+import { createScreenProjectionMemo } from '../src/ui/flightViewProjection.js';
+import { projectPresentedHudAnchor } from '../src/ui/hud.js';
+
+test('a pooled hit stays at impact as a reused hull moves under a passive plate', t => {
+  const win = globalThis.window;
+  globalThis.window = { innerWidth: 1280, innerHeight: 720 };
+  t.after(() => { globalThis.window = win; });
+  const projections = createScreenProjectionMemo();
+  const calls = [];
+  let zoom = 1, reads = 0;
+  const worldToScreen = (point, out) => {
+    calls.push([point.x, point.z]);
+    return Object.assign(out, { x: projections.width / 2 + point.x * zoom,
+      y: projections.height / 2 + point.z * zoom, onScreen: true });
+  };
+  const plate = { x: 0, y: 0, w: 120, h: 80 };
+  const { state, bus, text } = setup(t, createFloatLedger(), { projections, worldToScreen,
+    avoidRects: { get() { reads++; return [plate]; } } });
+  state.playerId = 1;
+  const old = hull(state, 17, 10, 10);
+  old.occupantGeneration = 4;
+  const pos = { x: 24, z: 12 };
+  bus.emit('combat:damage', { attackerId: 1, targetId: 17, targetGeneration: 4, amount: 8, pos });
+  pos.x = 900;
+  old.alive = false;
+  const next = hull(state, 17, 150, 20);
+  next.occupantGeneration = 5;
+  const pool = document.getElementById('sf-floattext').children;
+  const pip = pool.find(el => el.className.includes('sf-ft--pip '));
+  assert.ok(pip);
+  for (const [width, height, scale] of [[1280, 720, 1], [1920, 1080, 2]]) {
+    window.innerWidth = width; window.innerHeight = height; zoom = scale;
+    projections.begin(worldToScreen, state);
+    plate.x = width / 2 + 150 * scale - 60;
+    plate.y = height / 2 + 20 * scale - 40;
+    const warning = projectPresentedHudAnchor(state, projections, next, {}, {});
+    assert.equal(warning.x, plate.x + 60);
+    calls.length = 0;
+    reads = 0;
+    text.update(.025);
+    assert.deepEqual(calls, [[24, 12]], 'one fixed projection for pip and number');
+    assert.equal(reads, 1);
+    assert.ok(pip.style.transform.startsWith(`translate3d(${width / 2 + 24 * scale}px,${height / 2 + 12 * scale}px,0)`));
+    projections.end();
+  }
+  bus.emit('save:loaded');
+  assert.equal(text._activeCount(), 0);
 });
