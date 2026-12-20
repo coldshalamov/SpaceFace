@@ -13,7 +13,7 @@ import { setImmediate as nextTurn } from 'node:timers/promises';
 import * as THREE from 'three';
 import { render as rendererMethods } from '../src/render/renderer.js';
 import { revealSubjectWithAncestors } from '../src/render/compilePresentSlice.js';
-import { touchSubjectOnExactTarget, retryPendingExactTouch } from '../src/render/residencyManager.js';
+import { createExactSubjectSubmitter, touchSubjectOnExactTarget, retryPendingExactTouch } from '../src/render/residencyManager.js';
 import { isRetiredRigidOpaqueBatch, retireDisposedRigidOpaqueBatchBeforeSceneDraw } from '../src/render/rigidOpaqueBatch.js';
 import { createPhaseBlinkPresentation } from '../src/render/phaseBlinkPresentation.js';
 import { PersistentCombatBeamPool } from '../src/render/combat/persistentBeams.js';
@@ -29,7 +29,8 @@ import * as lifecycleHelpers from '../src/core/sectorEnterDefer.js';
 import { isKeepGpuOpeningFoundryTap, openingLoadPolicy } from '../src/render/openingLoadPolicy.js';
 import { collectStartupAdmissionResourcesSteps, collectStartupGeometries, collectUnresidentInstancedDrawablesSteps } from '../src/render/residencyManager.js';
 import { currentResidencyContextGeneration, stampGeometryGpuResident } from '../src/render/residencyManager.js';
-import { retainPackageGeometryCpu } from '../src/render/packageCpuDetach.js';
+import { textureUploadLeased } from '../src/render/imageSourceDedupe.js';
+import { retainPackageGeometryCpu, retainPresentedTextureLeases } from '../src/render/packageCpuDetach.js';
 import { createOpeningLoadingAdmission, createSlicedYield, observePipelineAdmission, prepareMobileOpeningFirstPicture, publishRequirementReadiness, renderWorkProgressMark, waitForOpeningFirstPicture } from '../src/render/pipelineReadiness.js';
 import { createCatalogStationRestore } from '../src/save/catalogStationRestore.js';
 import { createBus } from '../src/core/eventBus.js';
@@ -82,7 +83,7 @@ function walk(node) {
   if (node.type === 'FunctionDeclaration' && node.id?.name === 'appearanceAdmissionHasUnreadyPipeline') unreadyPipelineNode = node;
   if (node.type === 'FunctionDeclaration' && node.id?.name === 'isAdventureEntryTraffic') adventureEntryTrafficNode = node;
   if (node.type === 'VariableDeclarator' && node.id?.name === 'admitSubjectPipelines') admitSubjectNode = node.init;
-  if (node.type === 'VariableDeclarator' && node.id?.name === 'withSubjectGeometryCpuLease') geometryLeaseNode = node.init;
+  if (node.type === 'VariableDeclarator' && node.id?.name === 'withSubjectUploadLease') geometryLeaseNode = node.init;
   if (node.type === 'ObjectMethod' && ['_admitAdventureFlightStock', '_touchPostRoute'].includes(node.key?.name)) {
     rendererMethodNodes.set(node.key.name, node);
   }
@@ -153,13 +154,29 @@ function bindRendererOwnerMethods(owner) {
   owner.prepareOpeningFirstPicture = rendererMethods.prepareOpeningFirstPicture.bind(owner);
   owner._runRigidOpaqueBatchSpecimenWarm = async () => {};
 }
-const withSubjectGeometryCpuLease = new Function('retainPackageGeometryCpu', 'collectStartupGeometries',
-  `return (${source.slice(geometryLeaseNode.start, geometryLeaseNode.end)});`)(retainPackageGeometryCpu, collectStartupGeometries);
+const withSubjectUploadLease = new Function('retainPackageGeometryCpu', 'collectStartupGeometries', 'retainPresentedTextureLeases',
+  `return (${source.slice(geometryLeaseNode.start, geometryLeaseNode.end)});`)(retainPackageGeometryCpu, collectStartupGeometries, retainPresentedTextureLeases);
+
+test('paced admission retains shared texture bytes until the last draw settles even on cancellation', async () => {
+  const map = new THREE.Texture();
+  const root = new THREE.Group();
+  await withSubjectUploadLease(root, async hold => {
+    hold([map]);
+    await assert.rejects(withSubjectUploadLease(root, async holdSecond => {
+      holdSecond([map]);
+      await nextTurn();
+      assert.ok(textureUploadLeased(map));
+      throw new Error('superseded');
+    }), /superseded/);
+    assert.ok(textureUploadLeased(map));
+  });
+  assert.equal(textureUploadLeased(map), false);
+});
 function evaluate(code, owner, values) {
   const env = new Proxy(values, {
-    has: (target, key) => key === 'withSubjectGeometryCpuLease' || key in target || key in globalThis,
+    has: (target, key) => key === 'withSubjectUploadLease' || key in target || key in globalThis,
     get: (target, key) => key === Symbol.unscopables ? undefined
-      : key in target ? target[key] : key === 'withSubjectGeometryCpuLease' ? withSubjectGeometryCpuLease : globalThis[key],
+      : key in target ? target[key] : key === 'withSubjectUploadLease' ? withSubjectUploadLease : globalThis[key],
   });
   return new Function('env', 'with (env) { return (' + code + '); }').call(owner, env);
 }
@@ -267,16 +284,16 @@ function queuedTouchFixture({ detached = false, failTouch = false, serialPacer =
   const jobs = [], draws = [], warnings = [];
   const owner = { scene };
   const values = { renderer: {}, revealSubjectWithAncestors, cam: { obj: {} }, state: { mode: 'flight' },
-    makeGpuQueuePacer: () => serialPacer ? ({ submit: (work, admission = {}) => new Promise((resolve, reject) => {
-      jobs.push({
-        work: () => typeof admission.isActive === 'function' && admission.isActive() !== true
-          ? { skipped: true, reason: 'owner-inactive' }
-          : work(),
-        resolve,
-        reject,
-      });
-    }) }) : null,
-    postTaskAtBackgroundPriorityBounded() {},
+    captureGpuResidencyPass: () => ({
+      life: () => ({ current: () => true }), current: () => true, attachSubject: () => true,
+    }),
+    createExactSubjectSubmitter(renderer, options) {
+      const submit = createExactSubjectSubmitter(renderer, options);
+      // Pause before the real submitter so each owner may retire while queued.
+      return serialPacer ? (...args) => new Promise((resolve, reject) => {
+        jobs.push({ work: () => submit(...args), resolve, reject });
+      }) : submit;
+    },
     touchExactTargetSubject(subject) {
       assert.equal(root.visible, true); assert.equal(leaf.visible, true);
       assert.equal(leaf.count, 1); assert.ok(leaf.geometry.drawRange.count > 0);

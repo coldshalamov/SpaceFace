@@ -1002,7 +1002,9 @@ export function waitForOpeningFirstPicture(state, options = {}) {
         // stalled stage; the row names the stage it gave up on and the work still pending.
         // In loud mode the note's throw rejects this wait instead of leaving it hanging.
         try {
-          noteLoadTimerExpired('opening-idle', { stage: phase?.stage || null }, LOAD_STALL_MS / 2);
+          const { picture, opening, veil } = getLoadSession(render);
+          const pending = picture.pendingStep?.() ?? opening.currentActor ?? veil.work.pending?.();
+          noteLoadTimerExpired('opening-idle', { stage: phase?.stage || null, ...pending }, LOAD_STALL_MS / 2);
         } catch (error) {
           reject(error);
           return;

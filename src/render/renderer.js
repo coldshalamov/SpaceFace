@@ -11113,16 +11113,20 @@ export const render = {
       const receipt = await rehydrateDetachedGeometries(pending, { yieldToMain: admissionPaceYield });
       return assertPackageGeometryRefillReady(pending, receipt);
     };
-    const withSubjectGeometryCpuLease = (subjects, work) => {
-      // The residency lane already holds this lease from its refill through upload. Exact-target
-      // admission has a longer async suffix (compressed texture refill + paced draw), so keep the
-      // same detached package bytes attached until that actual draw has finished too.
-      const releaseCpu = retainPackageGeometryCpu(collectStartupGeometries(subjects));
+    // A paced draw can wait behind another upload that releases shared CPU
+    // bytes. Hold geometry throughout and textures from refill through rebind.
+    const withSubjectUploadLease = async (subjects, work) => {
+      const releaseGeometry = retainPackageGeometryCpu(collectStartupGeometries(subjects));
+      let releaseTextures;
+      const holdTextures = textures => {
+        releaseTextures = retainPresentedTextureLeases(textures);
+        return textures;
+      };
       try {
-        return Promise.resolve(work()).finally(releaseCpu);
-      } catch (error) {
-        releaseCpu();
-        throw error;
+        return await work(holdTextures);
+      } finally {
+        releaseTextures?.();
+        releaseGeometry();
       }
     };
     // Shader readiness belongs to the context. Only shadow policy and
@@ -11748,7 +11752,7 @@ export const render = {
             throw ownerInactiveTouchError();
           }
           if (isRetiredRigidOpaqueBatch(subject)) throw ownerInactiveTouchError();
-          return withSubjectGeometryCpuLease(subject, async () => {
+          return withSubjectUploadLease(subject, async holdTextures => {
             beginLeg('exact-target');
             // A cpu-detached package texture this draw would force-upload reads an emptied mip
             // chain inside uploadTexture and throws — the touch exists to keep exactly that work
@@ -11771,7 +11775,7 @@ export const render = {
               throw error;
             }
             try {
-              await refillPresentedCompressedUploads(collectStartupTextures(subject), renderer);
+              await refillPresentedCompressedUploads(holdTextures(collectStartupTextures(subject)), renderer);
             } catch (error) {
               exactTargetReady = false;
               laneWarn(this, 'admissionTouch', '[render] admission touch compressed refill failed', error);
@@ -12030,7 +12034,7 @@ export const render = {
       // draw would force-upload reads emptied mipmaps inside the draw and throws
       // (D150) — for that subject only, re-attach the payloads first and run the
       // identical reveal+touch in the continuation.
-      return withSubjectGeometryCpuLease(subject, () => detachedSubjectUploadsPendingAsync(subject)
+      return withSubjectUploadLease(subject, holdTextures => detachedSubjectUploadsPendingAsync(subject)
         .catch((error) => {
           laneWarn(this, 'admissionTouch', '[render] exact-target pending-texture scan failed', error);
           return null;
@@ -12057,34 +12061,17 @@ export const render = {
             }
           }
           if (detachedPendingUpload.length > 0) {
-            return rehydrateDetachedTextures(detachedPendingUpload, { yieldToMain: admissionPaceYield })
-              .catch((error) => {
-                laneWarn(this, 'admissionTouch', '[render] exact-target touch texture reattach failed', error);
-              })
-              .then(async () => {
-                try {
-                  await refillPresentedCompressedUploads(collectStartupTextures(subject), renderer);
-                } catch (error) {
-                  laneWarn(this, 'admissionTouch', '[render] exact-target compressed refill failed', error);
-                }
-                try {
-                  return await submitTouch();
-                } catch (error) {
-                  // The returned promise must never land an unhandled rejection
-                  // on a best-effort caller.
-                  if (isOwnerInactiveTouchError(error)) {
-                    return { skipped: true, reason: 'owner-inactive' };
-                  }
-                  laneWarn(this, 'admissionTouch', '[render] exact-target admission touch failed', error, emptyCompressedTextureIdentity(subject));
-                  return { skipped: true, reason: 'touch-failed' };
-                }
-              });
+            try {
+              await rehydrateDetachedTextures(detachedPendingUpload, { yieldToMain: admissionPaceYield });
+            } catch (error) {
+              laneWarn(this, 'admissionTouch', '[render] exact-target touch texture reattach failed', error);
+            }
           }
           // The boundary itself can still be hidden ('authored-prepared' substrates are), so the
           // reveal must cover ancestors as well as the subject subtree — a hidden ancestor makes
           // the draw a silent no-op and leaves the exact variant cold for the presented pass.
           try {
-            await refillPresentedCompressedUploads(collectStartupTextures(subject), renderer);
+            await refillPresentedCompressedUploads(holdTextures(collectStartupTextures(subject)), renderer);
           } catch (error) {
             laneWarn(this, 'admissionTouch', '[render] exact-target compressed refill failed', error);
           }
@@ -25703,6 +25690,9 @@ export const render = {
     // Diagnostic only: this does not change admission, deadlines or authored quality.
     let preparationStage = 'mesh-staging', preparationPass = -1, pendingCount = null;
     let preparationPendingEvidence = [];
+    const picture = getLoadSession(this).picture;
+    const pendingStep = () => ({ leg: preparationStage, pass: preparationPass, pendingCount });
+    picture.pendingStep = pendingStep;
     // Freeze the render-owned root set at the same boundary as the exact census. Existing visible
     // roots may finish their authored child swap below; no new residency/build pass can introduce a
     // different root after capture and before the first draw.
@@ -25983,6 +25973,7 @@ export const render = {
       }
       throw error;
     } finally {
+      if (picture.pendingStep === pendingStep) delete picture.pendingStep;
       if (!succeeded && ownerIsCurrent()) {
         resumeAuthoredUpgradeQueueAfterOpening(this.scene);
         getLoadSession(this).holds.deferMeshStreaming = previousDefer;
