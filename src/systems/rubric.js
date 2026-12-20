@@ -16,6 +16,7 @@ import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { hash32 } from '../core/rng.js';
 import { isHostileToPlayer } from './scanner.js';
 import { farActorTableRadius } from '../world/farActorTable.js';
+import { queryLane } from '../core/entityQuery.js';
 import { finiteXZ, clamp, distanceXZ, speedOf, stillness, playerHoldsLine, mooringGoal, boundedServo,
   workPoint, truthFacts, truthLine, markStyle, scoreTarget, hostileNear } from '../characters/rubricRules.js';
 
@@ -98,6 +99,7 @@ export function createRubric() {
       this._mode = m?.last === 'done' ? 'dark' : m?.last === 'offered' ? 'offer' : 'idle';
       this._target = null; this._paintT = 0; this._smearAt = -100; this._smear = 0;
       this._workMark = null; this._marks = new Map();
+      this._wreckKeys = new Map(); this._wreckRows = [];
       this._fleeUntil = 0; this._hurtUntil = 0; this._reloadUntil = 0; this._lastVoice = -100; this._lastHostile = null;
       this._syncAt = 0; this._retargetAt = 0; this._nudgeAt = 0; this._nearSince = null;
       this._inside = false; this._discovered = false; this._quietSeq = 0; this._streaming = false;
@@ -138,6 +140,7 @@ export function createRubric() {
     _removeOwned() {
       for (const e of this.state?.entityList || []) if (e?.alive && e.data?.rubricPart) this.helpers?.removeEntity?.(e.id);
       this._bodyRef = null; this._hullRef = null; this._marks.clear(); this._workMark = null;
+      this._wreckKeys.clear(); this._wreckRows.length = 0;
     },
     // ----- census: adopt what exists, mint what is missing ----------------------------------
     _sync() { for (const _ of this._syncSteps()) { /* drained inline */ } },
@@ -179,12 +182,16 @@ export function createRubric() {
     },
     // ----- mark entities --------------------------------------------------------------------
     _wrecksByKey() {
-      const out = new Map();
-      for (const e of this.state.entityList || []) {
-        if (!e?.alive || e.type !== 'wreck' || e.data?.rubricPart) continue;
-        const k = e.data?.markerId || e.data?.aftermath?.markerId || e.data?.provenance?.markerId;
-        if (k) out.set(String(k), e);
+      // Removing any entity can swap a wreck to the front of the list without
+      // changing wreck membership. Reuse storage, but resolve ties in live order.
+      const out = this._wreckKeys;
+      out.clear();
+      for (const e of queryLane(this.state, 'wrecks', this._wreckRows)) {
+        if (!e.alive || e.data?.rubricPart) continue;
+        const key = e.data?.markerId || e.data?.aftermath?.markerId || e.data?.provenance?.markerId;
+        if (key) out.set(String(key), e);
       }
+      this._wreckRows.length = 0;
       return out;
     },
     _markTarget(key, wrecks) { return key === F41 ? this._hull() : wrecks.get(key) || null; },
@@ -199,7 +206,7 @@ export function createRubric() {
       for (const rec of m.marks) {
         if (rec.k === SELF) continue;
         const tgt = this._markTarget(rec.k, wrecks);
-        if (!tgt) continue;
+        if (!tgt?.alive) continue;
         if (tgt.data && tgt.data.rubricTruth !== rec.x && rec.k !== F41) this._enrichLabel(tgt, rec);
         live.push({ rec, tgt, d: player ? distanceXZ(tgt.pos, player.pos) : 0 });
       }
@@ -231,6 +238,7 @@ export function createRubric() {
         : rec.c === 'l' ? 'ledger loss' : 'cause unlogged'}${coMarked}`.slice(0, 64);
     },
     _followMarks() {
+      if (!this._marks.size) return;
       const wrecks = this._wrecksByKey();
       for (const [key, ent] of this._marks) {
         const tgt = this._markTarget(key, wrecks);
@@ -388,6 +396,7 @@ export function createRubric() {
       let best = null, bestScore = -Infinity;
       const player = this._player(), roam = this._exitRadius() - C.roamMargin;
       const consider = (e, key) => {
+        if (!e?.alive) return;
         if (player && distanceXZ(e.pos, player.pos) > roam) return; // beyond the far-actor table: out of the marker's reach
         const facts = key === F41 ? { isPlayerHull: false, byPlayer: false, ageSeconds: null } : truthFacts(e, this.state);
         const s = scoreTarget(e, facts, RUBRIC_GLOBAL_ANCHOR, playerHoldsLine(this.state, e), this._tagged.has(key));
@@ -454,7 +463,7 @@ export function createRubric() {
       this.bus.emit('rubric:marked', { key, style, cause, text, witness: m.witness });
       // SP2-120 — after ten witnessed marks, the player's own hull takes the stencil,
       // unasked: "HM-11 ✕ [callsign]", dated the day of the first sighting, not today.
-      if (facts.isPlayerHull && m.witness >= SIGNATURE_WITNESS) this._signPlayerHull(tgt);
+      if (facts?.isPlayerHull && m.witness >= SIGNATURE_WITNESS) this._signPlayerHull(tgt);
       if (m.paint < C.lowPaint) this._startReload(now);
     },
 
