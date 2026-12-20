@@ -2,20 +2,6 @@
 // ephemeral vectors inside the substep. Rounding order and returned-vector
 // mutability are unchanged (bit-identical motion + resource deltas).
 //
-// Derivations (BEFORE code, instrumented getters on a stamped reaction profile
-// through stepPropulsion, one solve each; AFTER = this change):
-//   C1 assisted+vectoring:  mainAccel 4->1, combatSpeed 5->1, maxYawRate 2->1,
-//                           deadInput 6->1, deadSpeed 3->1 (reverse/strafe/boostSpeed 1->1)
-//   C2 assisted+boost+vec:  mainAccel 7->1, reverseAccel 2->1, strafeAccel 2->1,
-//                           combatSpeed 5->1, boostSpeedMult 4->1, deadInput 6->1,
-//                           deadSpeed 3->1, maxYawRate 2->1
-//   C3 assisted brake:      mainAccel 8->1, reverse/strafe 2->1, combatSpeed 2->1,
-//                           deadInput 4->1 (deadSpeed/maxYawRate 1->1)
-//   C4 manualReverse:       mainAccel 4->1, combatSpeed 3->1, deadInput 4->1
-//   C5 newtonian boost:     mainAccel 7->1, reverse/strafe 2->1, combatSpeed 2->1,
-//                           deadInput 2->1 (deadSpeed 0->0, boostSpeedMult 1->1)
-//   C6 drift throttle:      mainAccel 4->1, combatSpeed 2->1, deadInput 3->1
-// The count assertions below pin the AFTER values, so C1-C6 fail on BEFORE code.
 // Numeric rows below are BEFORE-code literals (probe through the live kernel /
 // flightV3 _stepCraft route, integrating vel += force/mass*dt then pos += vel*dt
 // and clamping to result.maxSpeed exactly as travel-latch's flyBurn does);
@@ -215,82 +201,58 @@ test('pulse-plate parity: charge, fired impulse, autoFlip brake (manualInput scr
   ], 'D2');
 });
 
-// ---- invariant-derivation counts (fail on BEFORE, pass after) ----
-
-function countedProfile() {
-  const counts = {};
-  const backing = { mainAccel: 100, reverseAccel: 78, strafeAccel: 68, combatSpeed: 195, boostSpeedMult: 2.0, boostAccelMult: 2.05, maxYawRate: 2.45 };
-  const assistCounts = {};
-  const assist = {
-    settleTimeConstantS: 12, settleFloorAccel: 1.5, lateralKillFraction: 0.32, commandedAxisDamping: 0.07,
-    stopHorizonS: 4.0, driftStopHorizonS: 8.5, governorResponseS: 0.30,
-  };
-  Object.defineProperty(assist, 'deadInput', { get() { assistCounts.deadInput = (assistCounts.deadInput || 0) + 1; return 0.025; } });
-  Object.defineProperty(assist, 'deadSpeed', { get() { assistCounts.deadSpeed = (assistCounts.deadSpeed || 0) + 1; return 0.20; } });
-  const profile = {
-    schemaVersion: 1, id: 'drive_reaction_m', label: 'Counted', family: 'reaction', solverSpeedLimit: Infinity,
+function reactionProfile() {
+  return {
+    schemaVersion: 1, id: 'drive_reaction_m', label: 'Reaction', family: 'reaction', solverSpeedLimit: Infinity,
+    mainAccel: 100, reverseAccel: 78, strafeAccel: 68, combatSpeed: 195, boostSpeedMult: 2, boostAccelMult: 2.05,
     travelCeiling: 438.75, maxSpeed: 320, precisionSpeed: 115, reverseMaxSpeed: 68.25,
-    yawAccel: 8.8, yawBrake: 14, brakeAccel: 105, brakeStrafeAccel: 90,
-    assist, resources: { energyPerAccel: 0.009, heatPerAccel: 0.012, boostHeatMult: 1.8, coolingPerS: 3.0 },
+    maxYawRate: 2.45, yawAccel: 8.8, yawBrake: 14, brakeAccel: 105, brakeStrafeAccel: 90,
+    assist: {
+      deadInput: 0.025, deadSpeed: 0.20, settleTimeConstantS: 12, settleFloorAccel: 1.5,
+      lateralKillFraction: 0.32, commandedAxisDamping: 0.07,
+      stopHorizonS: 4.0, driftStopHorizonS: 8.5, governorResponseS: 0.30,
+    },
+    resources: { energyPerAccel: 0.009, heatPerAccel: 0.012, boostHeatMult: 1.8, coolingPerS: 3.0 },
   };
-  for (const k of Object.keys(backing)) {
-    Object.defineProperty(profile, k, { get() { counts[k] = (counts[k] || 0) + 1; return backing[k]; } });
-  }
-  return { profile, counts, assistCounts, backing };
 }
 
-function countSolve(input) {
-  const { profile, counts, assistCounts } = countedProfile();
+function reactionSolve(input) {
+  const profile = reactionProfile();
   const runtime = createPropulsionRuntime(profile);
-  for (const k of Object.keys(counts)) counts[k] = 0;
-  assistCounts.deadInput = 0; assistCounts.deadSpeed = 0;
   const body = { pos: { x: 0, z: 0 }, vel: { x: 30, z: 10 }, rot: 0.2, angVel: 0, mass: 28, inertia: 90 };
   const r = stepPropulsion({ dt: DT, body, input, profile, runtime });
-  const snap = {
-    mainAccel: counts.mainAccel || 0, reverseAccel: counts.reverseAccel || 0,
-    strafeAccel: counts.strafeAccel || 0, combatSpeed: counts.combatSpeed || 0,
-    boostSpeedMult: counts.boostSpeedMult || 0, boostAccelMult: counts.boostAccelMult || 0,
-    maxYawRate: counts.maxYawRate || 0,
-    deadInput: assistCounts.deadInput || 0, deadSpeed: assistCounts.deadSpeed || 0,
-  };
-  return { snap, force: [r.force.x, r.force.z], maxSpeed: r.maxSpeed };
+  return { force: [r.force.x, r.force.z], maxSpeed: r.maxSpeed };
 }
 
-test('invariant derivations are read once per reaction solve (before: 2-8x)', () => {
-  const c1 = countSolve({ throttle: 1, strafe: 0.3, turn: 0.2, boost: false, assistMode: 'assisted', velocityVectoring: true });
-  assert.deepEqual(c1.snap, { mainAccel: 1, reverseAccel: 1, strafeAccel: 1, combatSpeed: 1, boostSpeedMult: 1, boostAccelMult: 0, maxYawRate: 1, deadInput: 1, deadSpeed: 1 });
+test('reaction force and speed limits follow boost, braking, reverse and assist mode', () => {
+  const c1 = reactionSolve({ throttle: 1, strafe: 0.3, turn: 0.2, boost: false, assistMode: 'assisted', velocityVectoring: true });
   assert.ok(c1.force[0] === 2200.7765351351136 && c1.force[1] === 2351.0186259836223 && c1.maxSpeed === 195, 'C1 values');
 
-  const c2 = countSolve({ throttle: 1, strafe: 0.3, turn: 0.2, boost: true, assistMode: 'assisted', velocityVectoring: true });
-  assert.deepEqual(c2.snap, { mainAccel: 1, reverseAccel: 1, strafeAccel: 1, combatSpeed: 1, boostSpeedMult: 1, boostAccelMult: 1, maxYawRate: 1, deadInput: 1, deadSpeed: 1 });
+  const c2 = reactionSolve({ throttle: 1, strafe: 0.3, turn: 0.2, boost: true, assistMode: 'assisted', velocityVectoring: true });
   assert.ok(c2.force[0] === 5065.081250266308 && c2.force[1] === 2982.3674730218795 && c2.maxSpeed === 390, 'C2 values');
 
-  const c3 = countSolve({ throttle: 0, strafe: 0, turn: 0, boost: false, brake: true, assistMode: 'assisted' });
-  assert.deepEqual(c3.snap, { mainAccel: 1, reverseAccel: 1, strafeAccel: 1, combatSpeed: 1, boostSpeedMult: 0, boostAccelMult: 0, maxYawRate: 1, deadInput: 1, deadSpeed: 1 });
+  const c3 = reactionSolve({ throttle: 0, strafe: 0, turn: 0, boost: false, brake: true, assistMode: 'assisted' });
   assert.ok(c3.force[0] === -1166.6666666666667 && c3.force[1] === -388.8888888888889 && c3.maxSpeed === Infinity, 'C3 values');
 
-  const c4 = countSolve({ throttle: -1, strafe: 0.2, turn: 0, boost: false, assistMode: 'assisted', manualReverse: true });
-  assert.deepEqual(c4.snap, { mainAccel: 1, reverseAccel: 1, strafeAccel: 1, combatSpeed: 1, boostSpeedMult: 0, boostAccelMult: 0, maxYawRate: 1, deadInput: 1, deadSpeed: 1 });
+  const c4 = reactionSolve({ throttle: -1, strafe: 0.2, turn: 0, boost: false, assistMode: 'assisted', manualReverse: true });
   assert.ok(c4.force[0] === -2214.4095523396772 && c4.force[1] === -69.11589244573048 && c4.maxSpeed === 68.25, 'C4 values');
 
-  const c5 = countSolve({ throttle: 1, strafe: 0, turn: 0, boost: true, assistMode: 'newtonian' });
-  assert.deepEqual(c5.snap, { mainAccel: 1, reverseAccel: 1, strafeAccel: 1, combatSpeed: 1, boostSpeedMult: 1, boostAccelMult: 1, maxYawRate: 0, deadInput: 1, deadSpeed: 0 });
+  const c5 = reactionSolve({ throttle: 1, strafe: 0, turn: 0, boost: true, assistMode: 'newtonian' });
   assert.ok(c5.force[0] === 5625.582156808727 && c5.force[1] === 1140.3619587636513, 'C5 values');
 
-  const c6 = countSolve({ throttle: 1, strafe: 0.2, turn: 0, boost: false, assistMode: 'drift' });
-  assert.deepEqual(c6.snap, { mainAccel: 1, reverseAccel: 1, strafeAccel: 1, combatSpeed: 1, boostSpeedMult: 0, boostAccelMult: 0, maxYawRate: 1, deadInput: 1, deadSpeed: 1 });
+  const c6 = reactionSolve({ throttle: 1, strafe: 0.2, turn: 0, boost: false, assistMode: 'drift' });
   assert.ok(c6.force[0] === 2669.131333980041 && c6.force[1] === 926.5324796771747, 'C6 values');
 });
 
 test('fit change between solves is re-read (no stale per-solve context)', () => {
-  const { profile, backing } = countedProfile();
+  const profile = reactionProfile();
   const body = { pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, angVel: 0, mass: 28, inertia: 90 };
   let r = stepPropulsion({ dt: DT, body, input: { throttle: 1, assistMode: 'newtonian' }, profile, runtime: createPropulsionRuntime(profile) });
   assert.ok(r.force.x === 2800 && r.force.z === 0, `main100 force ${r.force.x}`);
-  backing.mainAccel = 50;
+  profile.mainAccel = 50;
   r = stepPropulsion({ dt: DT, body, input: { throttle: 1, assistMode: 'newtonian' }, profile, runtime: createPropulsionRuntime(profile) });
   assert.ok(r.force.x === 1400 && r.force.z === 0, `main50 force ${r.force.x}`);
-  backing.combatSpeed = 100;
+  profile.combatSpeed = 100;
   r = stepPropulsion({ dt: DT, body, input: { throttle: 1, assistMode: 'assisted' }, profile, runtime: createPropulsionRuntime(profile) });
   assert.ok(r.maxSpeed === 100 && r.force.x === 1400, `combat100 maxSpeed ${r.maxSpeed} force ${r.force.x}`);
 });

@@ -191,129 +191,6 @@ const TAU = Math.PI * 2;
 // treats 0 as "missing" and substitutes the catalog fallback.
 let stepAuthority = null;
 let stepResult = null;
-// Per-solve invariant context: profile/input derivations that several stages of ONE
-// stepPropulsion solve re-read (limits bases, combat/boost speed scalars, assist
-// dead-band scalars) are computed once per solve
-// and shared. The kernel is synchronous and non-reentrant (same assumption as
-// stepAuthority/stepResult and the _packet* scratch below), and no stage writes to
-// the profile or the normalized input packet during a solve — writes go to the
-// derived torch/rcs profiles, which never match _solveCtx.profile — so every shared
-// value is provably identical at each read point. Each group fills lazily on first
-// demand, tagged by profile identity, and the context is cleared when the solve
-// returns: nothing is cached across solves, so a fit change between solves is always
-// re-read. Helpers called outside a solve (previews, HUD reads) miss on the null
-// identity and keep their original per-call derivations.
-const _solveCtx = {
-  profile: null, input: null, assistMode: null,
-  limitsReady: false, main: 0, reverseBase: 0, strafeBase: 0,
-  deadInputReady: false, deadInput: 0.025,
-  deadSpeedReady: false, deadSpeed: 0.18,
-  combatReady: false, combatRaw: 0, combat0: 0, maxSpeedRaw: 0,
-  boostSpeedReady: false, boostSpeedMult: 1.55,
-  maxYawReady: false, maxYawRate: 0,
-};
-function resetSolveCtx(profile, input) {
-  const c = _solveCtx;
-  c.profile = profile; c.input = input; c.assistMode = input.assistMode;
-  c.limitsReady = false; c.deadInputReady = false; c.deadSpeedReady = false;
-  c.combatReady = false; c.boostSpeedReady = false; c.maxYawReady = false;
-}
-function clearSolveCtx() {
-  const c = _solveCtx;
-  c.profile = null; c.input = null; c.assistMode = null;
-}
-function solveCtxFor(profile) { return _solveCtx.profile === profile ? _solveCtx : null; }
-function limitsBaseFor(profile) {
-  const c = solveCtxFor(profile);
-  if (!c) return null;
-  if (!c.limitsReady) {
-    c.main = positive(profile.mainAccel, 40);
-    c.reverseBase = positive(profile.reverseAccel, c.main * 0.5);
-    c.strafeBase = positive(profile.strafeAccel, c.main * 0.45);
-    c.limitsReady = true;
-  }
-  return c;
-}
-function mainAccelFor(profile) {
-  const c = limitsBaseFor(profile);
-  return c ? c.main : positive(profile.mainAccel, 40);
-}
-function deadInputFor(profile) {
-  const c = solveCtxFor(profile);
-  if (c) {
-    if (!c.deadInputReady) {
-      const a = profile.assist;
-      c.deadInput = positive(a && a.deadInput, 0.025);
-      c.deadInputReady = true;
-    }
-    return c.deadInput;
-  }
-  return positive(profile.assist && profile.assist.deadInput, 0.025);
-}
-function deadSpeedFor(profile) {
-  const c = solveCtxFor(profile);
-  if (c) {
-    if (!c.deadSpeedReady) {
-      const a = profile.assist;
-      c.deadSpeed = positive(a && a.deadSpeed, 0.18);
-      c.deadSpeedReady = true;
-    }
-    return c.deadSpeed;
-  }
-  return positive(profile.assist && profile.assist.deadSpeed, 0.18);
-}
-function combatScalarsFor(profile) {
-  const c = solveCtxFor(profile);
-  if (!c) return null;
-  if (!c.combatReady) {
-    c.combatRaw = profile.combatSpeed;
-    c.combat0 = positive(c.combatRaw, 0);
-    c.maxSpeedRaw = profile.maxSpeed;
-    c.combatReady = true;
-  }
-  return c;
-}
-function combat0For(profile) {
-  const c = combatScalarsFor(profile);
-  return c ? c.combat0 : positive(profile.combatSpeed, 0);
-}
-function boostSpeedMultFor(profile) {
-  const c = solveCtxFor(profile);
-  if (c) {
-    if (!c.boostSpeedReady) {
-      c.boostSpeedMult = positive(profile.boostSpeedMult, 1.55);
-      c.boostSpeedReady = true;
-    }
-    return c.boostSpeedMult;
-  }
-  return positive(profile.boostSpeedMult, 1.55);
-}
-function maxYawRateFor(profile) {
-  const c = solveCtxFor(profile);
-  if (c) {
-    if (!c.maxYawReady) { c.maxYawRate = profile.maxYawRate; c.maxYawReady = true; }
-    return c.maxYawRate;
-  }
-  return profile.maxYawRate;
-}
-function manualReverseForwardFor(profile) {
-  const c = combatScalarsFor(profile);
-  if (!c) return positive(profile.combatSpeed, positive(profile.maxSpeed, positive(profile.precisionSpeed, 150)));
-  return positive(c.combatRaw, positive(c.maxSpeedRaw, positive(profile.precisionSpeed, 150)));
-}
-function travelCeilingFor(profile) {
-  const c = solveCtxFor(profile);
-  if (!c) return null;
-  const s = combatScalarsFor(profile);
-  const base = s.combat0 > 0 ? s.combat0 : positive(s.maxSpeedRaw, 150);
-  const mult = positive(TRAVEL_CEILING_FAMILY_MULT[profile.family], TRAVEL_CEILING_FAMILY_MULT[DRIVE_FAMILIES.REACTION]);
-  const authored = positive(profile.travelCeiling, 0);
-  const raw = authored > 0 ? authored : base * mult;
-  return Math.min(raw, finiteOrInfinity(profile.solverSpeedLimit), TRAVEL_CEILING_ABSOLUTE_WU_S);
-}
-function assistModeOf(input) {
-  return _solveCtx.input === input ? _solveCtx.assistMode : normalizeAssistMode(input.assistMode);
-}
 const SAMPLE_LAYOUT = Symbol('propulsion telemetry layout');
 
 function channelScale(channel) {
@@ -340,7 +217,6 @@ export function stepPropulsion(args = {}) {
 
   stepAuthority = channelAuthorityIsFull(args.authority) ? null : args.authority;
   stepResult = args.out || {};
-  resetSolveCtx(profile, input);
   try {
     // The normalized input has already been captured. A live craft may therefore
     // write its next runtime directly into its own saved record. Standalone calls
@@ -373,7 +249,6 @@ export function stepPropulsion(args = {}) {
   } finally {
     stepAuthority = null;
     stepResult = null;
-    clearSolveCtx();
   }
 }
 
@@ -450,10 +325,6 @@ export function previewBrakeStop(bodyLike, profileLike, assistMode = 'assisted')
  * solver refuses to integrate — and by the absolute engineering bound.
  */
 export function resolveTravelCeiling(profileLike) {
-  // Inside a solve the caller passes the already-normalized profile the solve
-  // context is tagged with; answer from the per-solve memo instead of
-  // re-normalizing and re-deriving the ceiling for this tick.
-  if (_solveCtx.profile && _solveCtx.profile === profileLike) return travelCeilingFor(profileLike);
   const profile = normalizeProfile(profileLike || {});
   const base = positive(profile.combatSpeed, positive(profile.maxSpeed, 150));
   const mult = positive(TRAVEL_CEILING_FAMILY_MULT[profile.family], TRAVEL_CEILING_FAMILY_MULT[DRIVE_FAMILIES.REACTION]);
@@ -656,7 +527,7 @@ function stepReaction(body, input, profile, runtime, environment, dt) {
   const demand = resourceDemand(profile, accel, input.boost, dt);
   const nextRuntime = coolRuntime(runtime, profile, demand, dt);
   const vectoring = velocityVectoringAcceleration(body, input, profile, limits, governor, dt,
-    mainAccelFor(profile) * positive(boostMult, 1));
+    positive(profile.mainAccel, 40) * positive(boostMult, 1));
   if (vectoring && vectoring.active) {
     accel.x += vectoring.ax;
     accel.z += vectoring.az;
@@ -716,15 +587,15 @@ function applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, 
     return { cap: reverseCap, baseCap: reverseCap, engaged: governed < requested - EPS,
       overspeed: err < 0, physicsEarned: !!input.physicsEarnedMomentum };
   }
-  if (assistModeOf(input) !== 'assisted') return null;
+  if (input.assistMode !== 'assisted') return null;
   const settings = profile.assist || {};
-  const deadInput = deadInputFor(profile);
+  const deadInput = positive(settings.deadInput, 0.025);
   const commandFraction = clamp(Math.hypot(Math.max(0, input.throttle), input.strafe), 0, 1);
   if (!(commandFraction > deadInput)) return null;
-  const governedSpeed = combat0For(profile);
+  const governedSpeed = positive(profile.combatSpeed, 0);
   if (!(governedSpeed > 0)) return null;
 
-  const boostMult = input.boost ? boostSpeedMultFor(profile) : 1;
+  const boostMult = input.boost ? positive(profile.boostSpeedMult, 1.55) : 1;
   const rated = commandFraction * governedSpeed * boostMult;
   const speed = Math.hypot(localVelocity.forward, localVelocity.lateral);
   // Powered boost has a diminishing reserve past rated speed. Earned
@@ -830,13 +701,10 @@ function applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, 
 }
 
 function manualReverseCap(input, profile) {
-  let value = 0;
-  if (!(!input.manualReverse || input.brake || !(input.throttle < -deadInputFor(profile)))) {
-    const forward = manualReverseForwardFor(profile);
-    const reverse = positive(profile.reverseMaxSpeed, forward * 0.35);
-    value = reverse * clamp(Math.hypot(input.throttle, input.strafe), 0, 1);
-  }
-  return value;
+  if (!input.manualReverse || input.brake || !(input.throttle < -positive(profile.assist?.deadInput, 0.025))) return 0;
+  const forward = positive(profile.combatSpeed, positive(profile.maxSpeed, positive(profile.precisionSpeed, 150)));
+  const reverse = positive(profile.reverseMaxSpeed, forward * 0.35);
+  return reverse * clamp(Math.hypot(input.throttle, input.strafe), 0, 1);
 }
 
 /**
@@ -860,7 +728,7 @@ function poweredTurnLead(body, input, profile, dt) {
   if (!profile.turnLeadS || !input.turn || input.throttle <= 0.025 || input.strafe
     || input.aimSteered || input.physicsEarnedMomentum || input.anchoredOrbit
     || input.orbitYawRate != null) return 0;
-  const demand = input.turn * maxYawRateFor(profile);
+  const demand = input.turn * profile.maxYawRate;
   const step = profile.yawAccel * channelScale('yaw') * dt;
   const rate = body.angVel + clamp(demand - body.angVel, -step, step);
   // Never lead the old turn through a reversal or amplify a collision spin.
@@ -1195,9 +1063,9 @@ function stepFieldSail(body, input, profile, runtime, environment, dt) {
 const _assistScratch = { accel: { x: 0, z: 0 }, local: { forward: 0, lateral: 0 }, reason: '' };
 const _assistLimits = { forward: 0, reverse: 0, strafe: 0 };
 function reactionAssistAcceleration(body, axes, input, profile, forceBrake, available = null) {
-  const mode = assistModeOf(input);
+  const mode = input.assistMode;
   const settings = profile.assist || {};
-  const deadInput = deadInputFor(profile);
+  const deadInput = positive(settings.deadInput, 0.025);
   // Steering counts as flying: holding a turn with the throttle released takes the slip-assist
   // branch, not neutral counterthrust, so carving a line never reads as braking (Gap Report F1).
   const hasManual = Math.abs(input.throttle) > deadInput
@@ -1210,8 +1078,8 @@ function reactionAssistAcceleration(body, axes, input, profile, forceBrake, avai
     : 1;
   // Above the governed cap the assist lets go (OVERCAP_ASSIST_BLEND_WU_S). The pilot brake is
   // exempt: braking is always the pilot spending speed on purpose.
-  const capSpeed = combat0For(profile)
-    * (input.boost ? boostSpeedMultFor(profile) : 1);
+  const capSpeed = positive(profile.combatSpeed, 0)
+    * (input.boost ? positive(profile.boostSpeedMult, 1.55) : 1);
   const overCapScale = (forceBrake || input.brake || !(capSpeed > 0))
     ? 1
     : 1 - smoothstep(capSpeed, capSpeed + OVERCAP_ASSIST_BLEND_WU_S, body.speed);
@@ -1262,7 +1130,7 @@ function reactionAssistAcceleration(body, axes, input, profile, forceBrake, avai
     reason = 'slip-assist';
   }
 
-  const deadSpeed = deadSpeedFor(profile);
+  const deadSpeed = positive(settings.deadSpeed, 0.18);
   if (Math.abs(localVelocity.forward) < deadSpeed && Math.abs(input.throttle) <= deadInput) forward = 0;
   if (Math.abs(localVelocity.lateral) < deadSpeed && Math.abs(input.strafe) <= deadInput) lateral = 0;
 
@@ -1288,20 +1156,21 @@ function reactionAssistAcceleration(body, axes, input, profile, forceBrake, avai
 function velocityVectoringAcceleration(body, input, profile, limits, governor, dt, nominalForward = 0) {
   const tuning = input.velocityVectoring;
   if (!tuning) return null;
-  const deadInput = deadInputFor(profile);
-  if (assistModeOf(input) !== 'assisted') return vectoringIdle('mode');
+  const settings = profile.assist || {};
+  const deadInput = positive(settings.deadInput, 0.025);
+  if (input.assistMode !== 'assisted') return vectoringIdle('mode');
   if (input.brake) return vectoringIdle('brake');
   // Vectored MAIN thrust: no main-drive command, no vectoring. Coast-and-yaw (the flip), pure
   // strafe and the pilot brake keep their existing meaning.
   if (!(input.throttle > deadInput)) return vectoringIdle('no-throttle');
   const speed = body.speed;
-  if (!(speed > deadSpeedFor(profile))) return vectoringIdle('dead-speed');
+  if (!(speed > positive(settings.deadSpeed, 0.18))) return vectoringIdle('dead-speed');
   // The governed cap is only the rate schedule's reference: boost raises it, and an engaged
   // travel burn raises it further (the burn cap IS the reference while it is on). Overspeed —
   // from the ship's own boost/dash or an external sling — is NOT a release: a pure rotation can
   // never spend the speed that made it. Earned momentum is likewise not muted here — muting a
   // speed-preserving steer only reintroduces the switch-on/switch-off boundary the pilot feels.
-  let cap = combat0For(profile) * (input.boost ? boostSpeedMultFor(profile) : 1);
+  let cap = positive(profile.combatSpeed, 0) * (input.boost ? positive(profile.boostSpeedMult, 1.55) : 1);
   if (governor && governor.travel && governor.travel.state === 'engaged') {
     cap = Math.max(cap, finite(governor.cap, 0));
   }
@@ -1348,9 +1217,9 @@ function velocityVectoringAcceleration(body, input, profile, limits, governor, d
  * scaled by the drive's share of its nominal forward authority.
  */
 function vectoringYawFracRate(speed, profile, tuning, limits, nominalForward, cap, dt) {
-  const maxYaw = positive(maxYawRateFor(profile), 2.5);
-  const combat = combat0For(profile);
-  const boostCap = combat * Math.max(1, boostSpeedMultFor(profile));
+  const maxYaw = positive(profile.maxYawRate, 2.5);
+  const combat = positive(profile.combatSpeed, 0);
+  const boostCap = combat * Math.max(1, positive(profile.boostSpeedMult, 1.55));
   const rest = nonNegative(tuning.restYawFrac, VELOCITY_VECTORING_DEFAULTS.restYawFrac);
   const cruise = nonNegative(tuning.cruiseYawFrac, VELOCITY_VECTORING_DEFAULTS.cruiseYawFrac);
   const boost = nonNegative(tuning.boostYawFrac, VELOCITY_VECTORING_DEFAULTS.boostYawFrac);
@@ -1403,19 +1272,20 @@ function assistedTurnBound(body, input, profile, accel, dt) {
   if (input.anchoredOrbit === true) return null;
   const tuning = input.velocityVectoring;
   if (!tuning && !input.unvectoredCruiseSteering) return null;
-  const deadInput = deadInputFor(profile);
-  if (assistModeOf(input) !== 'assisted') return null;
+  const settings = profile.assist || {};
+  const deadInput = positive(settings.deadInput, 0.025);
+  if (input.assistMode !== 'assisted') return null;
   if (input.brake) return null;
   if (!(input.throttle > deadInput)) return null;
   const speed = body.speed;
-  if (!(speed > deadSpeedFor(profile))) return null;
+  if (!(speed > positive(settings.deadSpeed, 0.18))) return null;
   // The unvectored assisted cruise governor applies at every speed above the dead band. It used
   // to wait for the closing-speed window near combat cruise, but a held W+A from rest crossed
   // 90 degrees of slip before that window and thrust pointed backwards — the ship could never
   // reach the window it was waiting for. The bound adds no vectoring force; it only keeps the
   // nose from leading past the physical path-follow rate.
   if (!tuning) {
-    const cap = combat0For(profile);
+    const cap = positive(profile.combatSpeed, 0);
     if (!(cap > 0)) return null;
   }
   const pathHeading = Math.atan2(body.vel.z, body.vel.x);
@@ -1478,7 +1348,7 @@ function coastHelmYawMultiplier(input, profile) {
   // Aim-steered turns get the coast-helm authority whether or not the drive is lit, so holding W
   // never makes the nose slower (ruling 2026-11-20).
   if (input.aimSteered === true) return COAST_HELM_YAW_MULT;
-  const dead = deadInputFor(profile);
+  const dead = positive(profile.assist && profile.assist.deadInput, 0.025);
   if (Math.abs(finite(input.throttle, 0)) > dead) return 1;
   return COAST_HELM_YAW_MULT;
 }
@@ -1493,14 +1363,14 @@ function yawResponse(rate, acceleration, coast, bounded = false) {
 }
 
 function computeYawControl(body, input, profile, dt, turnBound = null) {
-  const mode = assistModeOf(input);
+  const mode = input.assistMode;
   const turn = clamp(finite(input.turn, 0), -1, 1);
   const orbitYawRate = input.orbitYawRate;
   if (mode === 'newtonian' && orbitYawRate == null && Math.abs(turn) < 0.001) {
     return yawResponse(body.angVel, 0, false);
   }
   const helm = coastHelmYawMultiplier(input, profile);
-  const baseYaw = positive(maxYawRateFor(profile), 2.5);
+  const baseYaw = positive(profile.maxYawRate, 2.5);
   const maxYaw = baseYaw * helm;
   // The Line already specifies a physical yaw rate. The helm multiplier still applies to
   // torque authority, while the target rate stays matched to the swing.
@@ -1541,7 +1411,7 @@ function computeYawControl(body, input, profile, dt, turnBound = null) {
 function computeHeadingControl(body, desiredHeading, profile, dt, input = null) {
   const helm = input ? coastHelmYawMultiplier(input, profile) : COAST_HELM_YAW_MULT;
   const error = wrapAngle(desiredHeading - body.rot);
-  const maxRate = positive(maxYawRateFor(profile), 2) * helm;
+  const maxRate = positive(profile.maxYawRate, 2) * helm;
   const targetYawRate = clamp(error * 3.8, -maxRate, maxRate);
   const rateError = targetYawRate - body.angVel;
   const yawScale = channelScale('yaw');
@@ -1558,15 +1428,6 @@ function computeHeadingControl(body, desiredHeading, profile, dt, input = null) 
 const _driveLimits = { forward: 0, reverse: 0, strafe: 0 };
 const _brakeLimits = { forward: 0, reverse: 0, strafe: 0 };
 function reactionLimitsUnscaled(profile, boostMult, out = {}) {
-  const base = limitsBaseFor(profile);
-  if (base) {
-    out.forward = base.main * positive(boostMult, 1);
-    out.reverse = base.reverseBase;
-    out.strafe = base.strafeBase;
-    return out;
-  }
-  // Outside a solve (or on a derived profile): one mainAccel read feeds all three
-  // fallbacks instead of re-reading it per eager fallback argument.
   const main = positive(profile.mainAccel, 40);
   out.forward = main * positive(boostMult, 1);
   out.reverse = positive(profile.reverseAccel, main * 0.5);
@@ -1579,7 +1440,7 @@ function reactionLimits(profile, boostMult, out = _driveLimits) {
 }
 
 function manualThrustLocal(input, limits, profile, out = {}) {
-  const deadInput = deadInputFor(profile);
+  const deadInput = positive(profile.assist?.deadInput, 0.025);
   let throttle = input.throttle;
   let strafe = input.strafe;
 
