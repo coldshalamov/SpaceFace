@@ -276,6 +276,11 @@ const testCommand = isHeadlessCommand(inner);
 const focused = windows && testCommand && inner.includes('--test')
   && inner.some(a => /\.(?:test|spec)\.[cm]?js$/.test(a)) && !cmd.includes('--snapshot-src');
 const headless = windows ? focused : !serverOnlyBench && testCommand;
+// Node otherwise starts one process per CPU *per agent*. A single gameplay
+// fixture can commit over 1 GiB. Leave room for the runner and overlay.
+if (focused && !inner.some(a => a.startsWith('--test-concurrency') || a.startsWith('--test-isolation'))) {
+  cmd.splice(cmd.indexOf('--test') + 1, 0, '--test-concurrency=2');
+}
 // Windows always bounds the command tree. A caller can request a tighter limit.
 const requestedCommitLimit = process.env.SF_LOCK_MAX_COMMIT_MIB;
 const commitLimitMiB = requestedCommitLimit === undefined ? 0 : Number(requestedCommitLimit);

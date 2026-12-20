@@ -22,7 +22,7 @@ function copyGameLock(root) {
   mkdirSync(lib, { recursive: true });
   const entry = join(scripts, 'game-lock.mjs');
   copyFileSync(new URL('../scripts/fleet/game-lock.mjs', import.meta.url), entry);
-  for (const name of ['game-lock-win.ps1', 'game-lock-win.cs']) {
+  for (const name of ['game-lock-win.ps1', 'game-lock-win.cs', 'host-slots.mjs']) {
     const source = new URL(`../scripts/fleet/${name}`, import.meta.url);
     if (existsSync(source)) copyFileSync(source, join(scripts, name));
   }
@@ -238,8 +238,10 @@ public static class CommitProbe {
 }
 '@
 if (-not [CommitProbe]::Commit(4)) { throw 'small commit unexpectedly refused' }
-$claim = Get-Content -Raw -LiteralPath '.devshots/fleet/game.lock' | ConvertFrom-Json
-$limit = [CommitProbe]::JobLimitMiB($claim.nonce)
+$nonce = if (Test-Path -LiteralPath '.devshots/fleet/game.lock') {
+    (Get-Content -Raw -LiteralPath '.devshots/fleet/game.lock' | ConvertFrom-Json).nonce
+} else { $env:SPACEFACE_TEST_JOB }
+$limit = [CommitProbe]::JobLimitMiB($nonce)
 Write-Output "kernel commit limit $limit MiB"
 if ($DefaultOnly) { exit 0 }
 if ([CommitProbe]::Commit(416)) { throw 'large commit escaped the job limit' }
@@ -267,6 +269,24 @@ Write-Output '4 MiB allowed, 416 MiB denied'
   assert.match(result.stdout, /kernel commit limit 384 MiB/);
   assert.match(result.stdout, /4 MiB allowed, 416 MiB denied/);
   assert.equal(existsSync(f.lock), false);
+
+  // A test worker used to bypass the Windows job entirely. Probe native
+  // commit in its descendant without allocating a large JS object.
+  const spec = join(f.root, 'native-budget.test.cjs');
+  writeFileSync(spec, `
+    if (require('node:fs').existsSync('.devshots/fleet/game.lock')) throw Error('test took the game lock');
+    require('node:child_process').execFileSync(${JSON.stringify(powershell)}, [
+      '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', ${JSON.stringify(probe)}
+    ], { stdio: 'inherit', windowsHide: true, timeout: 20000 });
+  `);
+  const testEnv = { ...f.env, SF_LOCK_MAX_COMMIT_MIB: '384' };
+  delete testEnv.NODE_TEST_CONTEXT;
+  delete testEnv.SPACEFACE_TEST_JOB;
+  const testRun = spawnSync(process.execPath, [f.entry, 'run', '--', process.execPath, '--test', spec],
+    { ...spawnOptions, env: testEnv });
+  assert.equal(testRun.status, 0, testRun.stderr + testRun.stdout);
+  assert.match(testRun.stdout, /kernel commit limit 384 MiB/);
+  assert.match(testRun.stdout, /4 MiB allowed, 416 MiB denied/);
 });
 
 for (const mode of ['forced wrapper death', 'forced guardian death', 'normal command exit', 'host pressure']) {
