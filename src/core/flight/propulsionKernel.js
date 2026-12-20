@@ -191,6 +191,14 @@ const TAU = Math.PI * 2;
 // treats 0 as "missing" and substitutes the catalog fallback.
 let stepAuthority = null;
 let stepResult = null;
+// SIM-34 maneuver-owned step: the same-step helm resolution (flightV3 npcFlightHelmOwner)
+// already decided another authority writes this hull's control, so this solve's force,
+// torque and impulse are discarded at the physics membrane. The flag branches each family
+// AFTER its resource-demand calculation — the last point common to both paths, because
+// demand prices fuel/heat from the solved acceleration and feeds the saved runtime — and
+// skips only the force-only work past it. Bookkeeping (demand, runtime, telemetry fields,
+// transition events) is computed identically on both paths; see makeResult.
+let stepManeuverOwned = false;
 const SAMPLE_LAYOUT = Symbol('propulsion telemetry layout');
 
 function channelScale(channel) {
@@ -217,6 +225,7 @@ export function stepPropulsion(args = {}) {
 
   stepAuthority = channelAuthorityIsFull(args.authority) ? null : args.authority;
   stepResult = args.out || {};
+  stepManeuverOwned = args.maneuverOwned === true;
   try {
     // The normalized input has already been captured. A live craft may therefore
     // write its next runtime directly into its own saved record. Standalone calls
@@ -249,6 +258,7 @@ export function stepPropulsion(args = {}) {
   } finally {
     stepAuthority = null;
     stepResult = null;
+    stepManeuverOwned = false;
   }
 }
 
@@ -526,13 +536,22 @@ function stepReaction(body, input, profile, runtime, environment, dt) {
   // vectoring assist below redirects that thrust rather than burning more, so it adds no cost.
   const demand = resourceDemand(profile, accel, input.boost, dt);
   const nextRuntime = coolRuntime(runtime, profile, demand, dt);
-  const vectoring = velocityVectoringAcceleration(body, input, profile, limits, governor, dt,
-    positive(profile.mainAccel, 40) * positive(boostMult, 1));
+  // SIM-34: past demand+runtime the force solve is discarded for a maneuver-owned hull.
+  // No vectoring solve runs when the packet never opted in (it would only return null);
+  // with an opt-in it still runs because telemetry.vectoring is observable (shared
+  // dependency, kept — not a claimed skip).
+  const vectoring = stepManeuverOwned && !input.velocityVectoring ? null
+    : velocityVectoringAcceleration(body, input, profile, limits, governor, dt,
+      positive(profile.mainAccel, 40) * positive(boostMult, 1));
   if (vectoring && vectoring.active) {
     accel.x += vectoring.ax;
     accel.z += vectoring.az;
   }
-  const turnBound = assistedTurnBound(body, input, profile, accel, dt);
+  // Same branch: with no vectoring opt-in and no unvectored-cruise bound the bound solve
+  // can only return null, so it is not run. Yaw below is NOT skipped — targetYawRate,
+  // coastHelm and angularAcceleration are observable telemetry (shared dependency).
+  const turnBound = stepManeuverOwned && !input.velocityVectoring && !input.unvectoredCruiseSteering
+    ? null : assistedTurnBound(body, input, profile, accel, dt);
   const yaw = computeYawControl(body, input, profile, dt, turnBound);
   if (vectoring) {
     vectoring.slipRad = turnBound ? turnBound.slip : null;
@@ -898,7 +917,10 @@ function stepPulsePlate(body, input, profile, runtime, environment, dt) {
       positive(profile.maxImpulseDv, 200),
       Math.pow(fraction, curve)
     ) * channelScale('forward');
-    impulse = {
+    // SIM-34: a maneuver-owned hull never queues this impulse. firedDv above still
+    // prices pulse heat into demand and publishes telemetry/cooldown below; only the
+    // discarded vector itself is not built.
+    impulse = stepManeuverOwned ? null : {
       x: axes.fx * firedDv * body.mass,
       y: 0,
       z: axes.fz * firedDv * body.mass,
@@ -973,14 +995,18 @@ function stepTorch(body, input, profile, runtime, environment, dt) {
   const demand = resourceDemand(profile, accel, input.boost, dt, spool > 0 ? positive(profile.resources && profile.resources.idleFuelPerS, 0) : 0);
   const nextRuntime = coolRuntime(runtime, profile, demand, dt, { spool });
   // Same opt-in vectoring as the reaction drive; `limits.forward` carries the spool, so a cold
-  // torch vectors as little as it pushes.
-  const vectoring = velocityVectoringAcceleration(body, input, effective, limits, governor, dt,
-    positive(profile.mainAccel, 40) * positive(effective.boostAccelMult, 1));
+  // torch vectors as little as it pushes. SIM-34: past demand+runtime above, a
+  // maneuver-owned hull skips this discarded solve when the packet never opted in, and
+  // skips the turn bound when no bound can engage (see stepReaction).
+  const vectoring = stepManeuverOwned && !input.velocityVectoring ? null
+    : velocityVectoringAcceleration(body, input, effective, limits, governor, dt,
+      positive(profile.mainAccel, 40) * positive(effective.boostAccelMult, 1));
   if (vectoring && vectoring.active) {
     accel.x += vectoring.ax;
     accel.z += vectoring.az;
   }
-  const turnBound = assistedTurnBound(body, input, effective, accel, dt);
+  const turnBound = stepManeuverOwned && !input.velocityVectoring && !input.unvectoredCruiseSteering
+    ? null : assistedTurnBound(body, input, effective, accel, dt);
   const yaw = computeYawControl(body, input, profile, dt, turnBound);
   if (vectoring) {
     vectoring.slipRad = turnBound ? turnBound.slip : null;
@@ -1563,8 +1589,18 @@ function makeResult(body, profile, input, runtime, acceleration, angularAccelera
   const resourceDelta = result.resourceDelta || (result.resourceDelta = {});
   const t = result.telemetry;
   const accelerationOut = t.acceleration;
-  force.x = finite(acceleration.x, 0) * body.mass; force.y = 0; force.z = finite(acceleration.z, 0) * body.mass;
-  torque.x = 0; torque.y = finite(angularAcceleration, 0) * body.inertia; torque.z = 0;
+  // SIM-34: a maneuver-owned hull's force/torque are discarded at the authority membrane,
+  // so the assembly past each family's demand calculation is skipped here and the retained
+  // vectors are zeroed — never left stale from a previous writing tick on the same slot.
+  // acceleration/angularAcceleration telemetry below stay identical either way: those are
+  // the observable fields (nozzle presentation reads them), these vectors are not.
+  if (stepManeuverOwned) {
+    force.x = 0; force.y = 0; force.z = 0;
+    torque.x = 0; torque.y = 0; torque.z = 0;
+  } else {
+    force.x = finite(acceleration.x, 0) * body.mass; force.y = 0; force.z = finite(acceleration.z, 0) * body.mass;
+    torque.x = 0; torque.y = finite(angularAcceleration, 0) * body.inertia; torque.z = 0;
+  }
   result.schemaVersion = PROPULSION_RUNTIME_SCHEMA_VERSION;
   result.driveId = profile.id; result.family = profile.family; result.impulse = impulse;
   result.maxSpeed = finiteOrInfinity(maxSpeed); result.runtime = runtime;

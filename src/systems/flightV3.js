@@ -365,7 +365,10 @@ export const flightV3 = {
       if (helm === 'none') continue;
       const intent = entity.data && entity.data.intent;
       // AI-owned hulls are driven once by the maneuver port after this phase; flight still
-      // advances their shared hull side effects but does not write a competing control.
+      // advances their shared hull side effects (resources, bank, saved runtime) but does
+      // not write a competing control. SIM-34: that same-step resolution rides into
+      // stepPropulsion as maneuverOwned, so the discarded force solve is skipped there
+      // instead of computed and thrown away here.
       const writeControl = helm === 'intent';
       if (intent) this._stepCraft(entity, intent, dt, state, false, writeControl);
       else this._stepCraft(entity, neutralInput(), dt, state, false, writeControl);
@@ -675,6 +678,12 @@ export const flightV3 = {
     // Composed once above, including for the dash. Applied once in the kernel.
     // Recorded on the command so physics does not scale the force again.
     _stepArgs.authority = driveAuthority;
+    // SIM-34: maneuver ownership was resolved for this same step in update()
+    // (npcFlightHelmOwner, before any drive computes). A maneuver-owned hull still
+    // steps here for bookkeeping — resource ledger below, bank, flags, saved runtime —
+    // but the kernel branches after its demand calculation and skips the discarded
+    // force solve. The player always writes (saucer included), so this is false there.
+    _stepArgs.maneuverOwned = !writeControl;
     resultSlot.runtime = runtime;
     _stepArgs.out = resultSlot;
     const result = stepPropulsion(_stepArgs);
@@ -1417,7 +1426,7 @@ const _stepInputNpc = {
   throttle: 0, strafe: 0, turn: 0, boost: false, boostPressed: false, boostReleased: false,
   brake: false, assistMode: 'assisted',
 };
-const _stepArgs = { dt: 0, body: null, input: null, profile: null, runtime: null, environment: _stepEnv };
+const _stepArgs = { dt: 0, body: null, input: null, profile: null, runtime: null, environment: _stepEnv, maneuverOwned: false };
 const _diagBody = { pos: null, vel: null, rot: 0, angVel: 0, mass: 1, inertia: 1, radius: 0 };
 const _diagControl = { telemetry: null };
 const _diagArgs = { body: null, profile: null, control: _diagControl };
