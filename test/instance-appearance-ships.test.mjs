@@ -10,6 +10,7 @@ import { warmHullHitFlash, syncHullHitFlash, hullHitFlashBook, HULL_COOLING_S }
   from '../src/render/hullHitFlash.js';
 import { installLampBus, instanceLampPhase } from '../src/render/lampBus.js';
 import { sharedMaterialForProbe } from '../src/render/partsLibrary.js';
+import { submitResidentPicture } from '../src/render/instanceLayer/residentPicture.js';
 
 function hull(base) {
   const root = new THREE.Group(), geo = new THREE.BoxGeometry();
@@ -290,6 +291,31 @@ test('DRAW-8 failed rebind preserves both loans and an external zero survives de
   assert.deepEqual(writes, [0, 1]);
   crowd.dispose();
   assert.deepEqual(writes, [0, 1], 'disposal cannot return the same loan twice');
+});
+
+test('DRAW-8 a resident arrival draw over a seated hull leaves the loan and its later return intact', t => {
+  const scene = new THREE.Scene(), crowd = createCrowdDraw(scene);
+  t.after(() => crowd.dispose());
+  const root = hull(new THREE.MeshStandardMaterial());
+  const [plate, wing] = root.children;
+  scene.add(root);
+  crowd.bind(root, null, 21, 2, 'ship');
+  assert.equal(crowd.sync([root]).instances, 2);
+  assert.equal(plate.layers.mask, 0, 'the seated leaf is borrowed by its carrier');
+  const renderer = { info: { render: { calls: 0 } } };
+  const owner = { scene, renderer, cam: { obj: new THREE.PerspectiveCamera() } };
+  const masks = [];
+  const drawn = submitResidentPicture(owner, root, node => {
+    masks.push(node.layers.mask);
+    renderer.info.render.calls++;
+  });
+  assert.ok(drawn);
+  assert.deepEqual(masks, [1, 1], 'the cover draw sees layer zero');
+  assert.equal(plate.layers.mask, 0);
+  assert.equal(crowd.sync([root]).instances, 2, 'a bracketed cover draw is not an external hide');
+  crowd.release(root, 21);
+  assert.equal(plate.layers.mask, 1, 'release returns the original layer');
+  assert.equal(wing.layers.mask, 1);
 });
 
 test('rigid copies share resource checks but still follow individual paint, LOD and socket edits', t => {

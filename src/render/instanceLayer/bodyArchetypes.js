@@ -488,8 +488,18 @@ function transitionSlot(row, admitted) {
       layers.mask = state.writtenMask = 0;
       if (descriptor?.configurable && (descriptor.writable || descriptor.set)) {
         state.descriptor = descriptor;
+        let hidden = false, changed = false;
         state.setMask = function (value) {
-          state.external = true;
+          const current = descriptor.get ? descriptor.get.call(this) : descriptor.value;
+          // A resident cover draw lights layer zero for one submission and
+          // writes the loan's zero back. Only a lasting change or a fresh
+          // zero over the loan's own zero belongs to another owner.
+          if (value !== state.writtenMask) changed = true;
+          else {
+            if (current === state.writtenMask) hidden = true;
+            changed = false;
+          }
+          state.external = hidden || changed;
           if (descriptor.set) descriptor.set.call(this, value);
           else descriptor.value = value;
         };
