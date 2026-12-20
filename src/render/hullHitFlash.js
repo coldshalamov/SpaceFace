@@ -16,7 +16,7 @@
 import { createHitFlashBook } from './vfx/bodyHitRead.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 import { INSTANCE_FLASH_COLOR, INSTANCE_FLASH_INTENSITY as HULL_FLASH_INTENSITY,
-  createAppearance, isInstanceFlashable, setSurfaceFlash, surfaceTakesFlash } from './instanceLayer/instanceAppearance.js';
+  createAppearance, isInstanceFlashable, setSurfaceFlash, hasSurfaceRow } from './instanceLayer/instanceAppearance.js';
 import { setRockHitFlash } from './forceLanguage/plowRim.js';
 
 /** One book for the renderer's lifetime; vfx.js feeds it, the renderer pass reads it. */
@@ -25,6 +25,11 @@ export const hullHitFlashBook = createHitFlashBook(64);
 export { HULL_FLASH_INTENSITY };
 
 const records = new WeakMap();
+const directSources = new WeakMap();
+
+export function isDirectHullFlash(material, source) {
+  return !!source && directSources.get(material) === source;
+}
 
 // ---- the rank-up flare (fh2-feel-verbs-rank-up-moment) -----------------------------------------
 
@@ -112,10 +117,7 @@ function prepare(group, rec, activate) {
     }
     count += paint.parts.length;
     for (const part of paint.parts) {
-      if (surfaceTakesFlash(part, activate)) {
-        if (activate) setSurfaceFlash(part, paint);
-        continue;
-      }
+      if (activate ? setSurfaceFlash(part, paint) : hasSurfaceRow(part)) continue;
       const finish = paint.privateFinish(base);
       if (activate) part.material = finish;
     }
@@ -128,12 +130,32 @@ function swapOut(rec) {
   for (const [base, paint] of rec.paints) {
     for (const mesh of paint.parts) {
       setSurfaceFlash(mesh, null);
-      if (paint.clone && (mesh.material === paint.clone || mesh.material?.userData?.sfHitFlashClone === true)) {
+      if (paint.clone && mesh.material === paint.clone) {
         mesh.material = base;
       }
     }
   }
   rec.active = false;
+}
+
+// Strip only our own paint before classification. Refit reuses the sampled
+// appearance, including reduced decay, without reading or restarting the book.
+export function detachHullFlash(group, refit = false) {
+  const rec = records.get(group);
+  if (!rec) return null;
+  const active = rec.active;
+  if (active) swapOut(rec);
+  if (refit && rec.generation === group.userData?.presentationOccupantGeneration) {
+    return active ? rec : null;
+  }
+  for (const paint of rec.paints.values()) paint.clone?.dispose();
+  records.delete(group);
+  return null;
+}
+
+export function rebindHullFlash(group, rec) {
+  prepare(group, rec, true);
+  rec.paints.forEach(paintMaterial, rec.appearance);
 }
 
 // Borrow the live, bounded dying-trail clock. A rupture sheds real debris but
@@ -172,6 +194,7 @@ function privateFinish(base) {
   if (!this.clone) {
     this.clone = cloneMaterialPreservingShaderHooks(base);
     this.clone.userData.sfHitFlashClone = true;
+    directSources.set(this.clone, base);
     writePrivateFinish(this.clone, base, this);
   }
   return this.clone;

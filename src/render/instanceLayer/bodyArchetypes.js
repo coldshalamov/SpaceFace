@@ -10,6 +10,7 @@ import {
   assertPackageGeometryRefillReady, isPackageGeometryDetached, rehydrateDetachedGeometries, retainPackageGeometryCpu,
 } from '../packageCpuDetach.js';
 import { createCrowdRange, crowdPoseChanged, writeCrowdPart } from './instanceLayer.js';
+import { detachHullFlash, isDirectHullFlash, rebindHullFlash } from '../hullHitFlash.js';
 import { bindSurfaceRow } from './instanceAppearance.js';
 import {
   cloneSurfaceSource, createSurfaceMaterialLease, createSurfaceResolver, registerSurfaceMaterialLease,
@@ -354,7 +355,8 @@ function classify(row) {
 function bindingChanged(row) {
   const leaf = row.leaf;
   if (row.mesh !== leaf.isMesh || leaf.geometry !== row.geometry
-      || leaf.material !== (row.privateFinish || row.material)
+      || (leaf.material !== (row.privateFinish || row.material)
+        && (row.range || !isDirectHullFlash(leaf.material, row.material)))
       || leaf.layers.mask !== (row.submitted && !row.adopt ? 0 : row.mask)
       || (row.checkVersion && row.material.version !== row.version)
       || (row.checkRange && (row.geometry.drawRange.start !== 0 || row.geometry.drawRange.count !== Infinity))
@@ -414,12 +416,23 @@ function directFinish(row) {
   row.source = row.privateFinish;
 }
 
+function restoreDirectHit(row) {
+  if (!row.directHit) return;
+  if (row.directHit === row.privateFinish) {
+    row.privateFinish.emissive.copy(row.savedLight);
+    row.privateFinish.emissiveIntensity = row.savedGain;
+  } else if (row.leaf.material === row.directHit) {
+    row.leaf.material = row.source;
+  }
+  row.directHit = null;
+}
+
 // Drivers can repaint a direct leaf. Keep such a finish local through a
 // refit, but return unchanged loans as soon as the carrier can draw again.
 function clearDirectFinish(row, keepEdits = false) {
   const m = row.privateFinish, base = row.original;
   if (!m) return;
-  if (row.leaf.material === row.flash?.clone) row.leaf.material = m;
+  restoreDirectHit(row);
   if (row.leaf.material === m) {
     if (keepEdits && (!m.color.equals(base.color) || !m.emissive.equals(base.emissive)
         || m.emissiveIntensity !== base.emissiveIntensity || m.roughness !== base.roughness
@@ -497,6 +510,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
   const active = [];
   const visibleActors = new Set();
   const directHits = [];
+  const flashingRows = new Set();
   const buckets = new Array(partCount).fill(null);
   const stats = { chips: 0, instances: 0, drawCalls: 0, skipped: 0, capacity: 0 };
   let disposed = false;
@@ -532,6 +546,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     row.range = range;
     if (fitting) {
       row.surface = true;
+      row.flashingRows = flashingRows;
       bindSurfaceRow(leaf, row);
     }
     range.refs++;
@@ -541,6 +556,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
   }
 
   function forget(actor, refit = false) {
+    if (!refit) detachHullFlash(actor.root);
     visibleActors.delete(actor);
     actor.root.removeEventListener('removed', actor.invalidate);
     for (const node of actor.groups) {
@@ -548,6 +564,8 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       node.removeEventListener('childremoved', actor.invalidate);
     }
     for (const row of actor.rows) {
+      restoreDirectHit(row);
+      if (row.flash) flashingRows.delete(row);
       unseat(row, true);
       clearDirectFinish(row, refit);
       if (row.privateFinish) {
@@ -570,6 +588,9 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
   // occupant, installing listeners or overwriting a live hit-flash owner.
   function compile(actor, demand = null) {
     const { root } = actor;
+    // Hardware streams have no finish attribute and classify the private
+    // hit material itself. Surface fittings must classify the clean source.
+    const hit = !demand && !actor.hardware && !actor.pickup && detachHullFlash(root, true);
     if (!demand) {
       forget(actor, true);
       root.addEventListener('removed', actor.invalidate);
@@ -685,6 +706,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       for (const row of actor.edits.values()) clearDirectFinish(row);
       actor.edits.clear();
     }
+    if (hit) rebindHullFlash(root, hit);
     actor.dirty = false;
   }
 
@@ -952,16 +974,26 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
   // Only direct hits belong to a single pass. Instance seats and any
   // borrowed parts of a live collection sweep survive finish().
   function keepHitVisible(row) {
-    if (row.flash && row.leaf.material === row.source) {
-      row.leaf.material = row.flash.privateFinish(row.source);
-      directHits.push(row);
+    if (!row.flash || row.leaf.material !== row.source || row.directHit) return;
+    const m = row.privateFinish;
+    if (m) {
+      // DRAW-13 already lent this leaf a private finish. Preserve its
+      // driver edits and add the contact once, only for the direct draw.
+      const saved = row.savedLight ??= m.emissive.clone();
+      saved.copy(m.emissive);
+      row.savedGain = m.emissiveIntensity;
+      m.emissive.setRGB(saved.r * row.savedGain + row.flash.r,
+        saved.g * row.savedGain + row.flash.g, saved.b * row.savedGain + row.flash.b);
+      m.emissiveIntensity = 1;
+      row.directHit = m;
+    } else {
+      row.directHit = row.leaf.material = row.flash.privateFinish(row.source);
     }
+    directHits.push(row);
   }
 
   function finish() {
-    for (const row of directHits) {
-      if (row.leaf.material === row.flash?.clone) row.leaf.material = row.source;
-    }
+    for (const row of directHits) restoreDirectHit(row);
     directHits.length = 0;
   }
 
@@ -975,6 +1007,8 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     }
     active.length = 0;
     visibleActors.clear();
+    // The renderer can draw the original graph without a sync/finish pair.
+    if (!releasing) for (const row of flashingRows) keepHitVisible(row);
   }
 
   function sync(roots, ghosts, origin, state = null) {

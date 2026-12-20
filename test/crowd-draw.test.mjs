@@ -1003,6 +1003,88 @@ test('a hung carrier admission returns its sector reservation to live growth', {
   assert.ok(carriers.length > staged && carriers.at(-1).parent === scene, 'the claimed traffic grows its own carrier');
 });
 
+test('DRAW11 cold, submitted and overflow hull hits survive admission, refit and dense slot reuse', async t => {
+  const scene = new THREE.Scene(), camera = new THREE.Camera();
+  const geometry = new THREE.BoxGeometry();
+  const steel = new THREE.MeshStandardMaterial({ emissive: 0x241508, emissiveIntensity: .4 });
+  const pending = [];
+  const crowd = createCrowdDraw(scene, {
+    onMeshCreated: () => new Promise(resolve => pending.push(resolve)),
+  });
+  t.after(() => { crowd.dispose(); geometry.dispose(); steel.dispose(); });
+  const roots = [];
+  function add(id) {
+    const root = new THREE.Group();
+    root.userData.presentationOccupantGeneration = id;
+    root.position.x = id;
+    root.add(new THREE.Mesh(geometry, steel));
+    roots.push(root);
+    scene.add(root);
+    crowd.bind(root, null, id, id, 'ship');
+    return root;
+  }
+  function draw(count) {
+    assert.equal(crowd.sync(roots).instances, count);
+    try { return submissions(scene, camera).parts; }
+    finally { crowd.finish(); }
+  }
+  for (let i = 0; i < 16; i++) add(600 + i);
+  const first = roots[0], base = draw(0);
+  const coldFinish = first.children[0].material;
+  assert.notEqual(coldFinish, steel);
+  for (const strength of [.3, .5, .8]) hullHitFlashBook.noteHit(600, 9, strength, 600);
+  assert.ok(syncHullHitFlash(600, first, 9, true) > 0);
+  assert.equal(first.children[0].material, coldFinish, 'cold handoff needs no second private material');
+  const cold = draw(0);
+  assert.equal(cold.filter(part => !base.includes(part)).length, 1);
+  pending.shift()();
+  await Promise.resolve();
+  assert.deepEqual(draw(16), cold);
+  assert.equal(first.children[0].material, steel);
+  const last = add(616);
+  const before = draw(16);
+  for (const id of [600, 616]) {
+    hullHitFlashBook.noteHit(id, 10, .5, id);
+    hullHitFlashBook.noteHit(id, 10, 1, id);
+    syncHullHitFlash(id, roots[id - 600], 10, true);
+  }
+  const peak = draw(16);
+  assert.equal(peak.filter(part => !before.includes(part)).length, 2, 'only the two burst targets change');
+  assert.equal(first.children[0].material, steel);
+  assert.notEqual(last.children[0].material, steel);
+  for (const id of [600, 616]) syncHullHitFlash(id, roots[id - 600], 10.06, true);
+  const fading = draw(16);
+  assert.equal(fading.filter(part => !peak.includes(part)).length, 2);
+  pending.shift()();
+  await Promise.resolve();
+  assert.deepEqual(draw(17), fading);
+  assert.equal(last.children[0].material, steel);
+  const replacement = new THREE.Mesh(geometry, steel);
+  last.remove(last.children[0]);
+  last.add(replacement);
+  assert.deepEqual(draw(17), fading, 'refit keeps the current sample without a second hit');
+  // Retire the damaged first slot while the tail is clean. Keep the
+  // same root and numeric ID for the next generation.
+  assert.equal(syncHullHitFlash(616, last, 10.13, true), 0);
+  hullHitFlashBook.noteHit(600, 10.13, .5, 600);
+  syncHullHitFlash(600, first, 10.13, true);
+  const justFirst = draw(17);
+  assert.equal(justFirst.filter(part => !base.includes(part)).length, 2);
+  crowd.release(first);
+  scene.remove(first);
+  roots.shift();
+  const survivors = draw(16);
+  assert.equal(survivors.filter(part => !justFirst.includes(part)).length, 0, 'tail inherits no light');
+  first.userData.presentationOccupantGeneration = 800;
+  scene.add(first);
+  roots.push(first);
+  crowd.bind(first, null, 600, 800, 'ship');
+  assert.equal(syncHullHitFlash(600, first, 10.14, true), 0);
+  const resting = draw(17);
+  assert.equal(resting.filter(part => !base.includes(part)).length, 1, 'only the added hull differs');
+  assert.equal(steel.emissive.getHex(), 0x241508);
+});
+
 test('a hit stays on the last arrival while the resident carrier grows', async t => {
   let admit;
   const { bind, draw } = liveScene(t, mesh => {

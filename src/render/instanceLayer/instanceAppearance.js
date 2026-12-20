@@ -152,20 +152,13 @@ export function installInstanceAppearance(material, { glowColor = DEFAULT_GLOW }
 export const SURFACE_ATTRIBUTES = ['sfBodyPaint', 'sfBodyLight', 'sfBodyFinish', 'sfBodyMark', 'sfBodyWear'];
 export const SURFACE_STRIDE = SURFACE_ATTRIBUTES.length * 4;
 const surfaceRows = new WeakMap();
-const surfaceFlashes = new WeakMap();
 export function bindSurfaceRow(leaf, row) {
-  if (row) {
-    row.flash = surfaceFlashes.get(leaf);
-    surfaceRows.set(leaf, row);
-  }
+  if (row) surfaceRows.set(leaf, row);
   else surfaceRows.delete(leaf);
 }
 
-export function surfaceTakesFlash(leaf, active) {
-  const row = surfaceRows.get(leaf);
-  if (!active) return !!row;
-  return !!(row?.range?.mesh && row.source === leaf.material && row.range.mesh.parent
-    && !row.range.mesh.userData.pipelinesPending);
+export function hasSurfaceRow(leaf) {
+  return surfaceRows.has(leaf);
 }
 
 // Accent rgb per hull layout, parsed once. Rows only read r/g/b (writeSurface),
@@ -231,13 +224,14 @@ export function writeSurface(values, slot, row) {
 }
 
 export function setSurfaceFlash(leaf, flash) {
-  // Map and any bound row are written together (bindSurfaceRow copies the
-  // map value), so an identical flash is already recorded on both.
-  if (surfaceFlashes.get(leaf) === flash) return;
   const row = surfaceRows.get(leaf);
-  if (flash) surfaceFlashes.set(leaf, flash);
-  else surfaceFlashes.delete(leaf);
-  if (row) row.flash = flash;
+  if (!row) return false;
+  // reserve() decides which rows draw directly. A live carrier alone
+  // says nothing about this leaf's place in the written prefix.
+  if (flash) row.flashingRows.add(row);
+  else row.flashingRows.delete(row);
+  row.flash = flash;
+  return true;
 }
 
 // Lamp phase and deck layout belong to disjoint material families. The phase
