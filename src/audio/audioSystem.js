@@ -221,7 +221,8 @@ import {
   bumpAudioSessionGeneration,
   cancelPendingVoices,
   cancelQueuedNotices,
-  resetAudioSession,
+  createAudioSession,
+  replaceAudioSession,
 } from './sessionVoices.js';
 
 // Sync-read options for the 0.1 s / 0.05 s cadence loops — entityNeedsExactAudio reads
@@ -370,6 +371,9 @@ export const COMMS_DUCK = Object.freeze({
   defaultS: 1.5,
   releasePadS: 0.45,
 });
+// Bus events that end one run and open the next (or the menu). The state they fire over still
+// describes the outgoing run.
+const RUN_BOUNDARIES = Object.freeze(['game:new', 'game:newGame', 'game:exitToMenu']);
 // target stem weights per music state. PQ-158.03: the adaptive matrix owns these.
 const STEM_WEIGHTS = {
   calm:   THEME_STEM_WEIGHTS.travel,
@@ -2955,6 +2959,11 @@ export const audio = {
 
     // Runtime container (transient, never serialized — ARCHITECTURE §3.14).
     const rt = this.state.audioRuntime = this.state.audioRuntime || {};
+    // Everything one run owns starts from the same record a session boundary assigns. The bag can
+    // be reused across a re-init, so work captured by the previous runtime is retired too.
+    bumpAudioSessionGeneration(rt);
+    Object.assign(rt, createAudioSession());
+    this._minimalActionLastTick = null;
     rt.ctx = null;
     rt.masterGain = null; rt.limiter = null; rt.sfxBus = null; rt.musicBus = null;
     rt.voices = [];               // active one-shot voices (cap = the preset's one-shot pool)
@@ -2980,9 +2989,6 @@ export const audio = {
     rt._shellPool = new Map();
     rt.stems = { A: null, B: null, C: null, D: null, E: null };
     rt.stemGains = { A: null, B: null, C: null, D: null, E: null };
-    rt.musicState = 'calm';
-    rt.threat = 0;
-    rt.alarms = { lowShield: false, lowHull: false };
     rt._caches = {};              // noise buffer + distortion curves
     // A re-init replaces the sample runtime wholesale; dispose the old one first so in-flight
     // fetch/decode work from the previous generation cannot populate a dead store.
@@ -2992,17 +2998,9 @@ export const audio = {
     rt._threatEar = null;
     rt._samples = createSampleRuntime(); // PQ-158.00 sample library (promise-driven, never per-frame)
     rt._nextVoiceId = 1;
-    rt._lastDamageT = -1e9;       // sim-time of last player damage (for inCombatRecent)
-    rt._stateSince = 0;          // wallclock when current music state started
-    rt._pendingState = null; rt._pendingSince = 0;
     rt._musicStarted = false;
-    rt._musicDuckReqs = [];       // live music duck requests {source, gain, endS, endWall}; folded in by _applySettings
-    rt._musicDuckLive = 1;        // smoothed duck level _applySettings multiplies into the music target
     rt._paused = false;           // set by sim:pause, cleared by sim:resume (gate sim-driven audio)
-    rt._alarmNext = { lowShield: 0, lowHull: 0 }; // next scheduled beep time (ctx.currentTime)
-    rt._alarmFlip = { lowShield: false };
     rt._listenerPose = { x: 0, z: 0, rot: 0 };
-    rt._listenerId = null;
     rt._lifecycleSuspended = false;
     rt._lifecycleReason = null;
     rt._resumeAfterLifecycle = false;
@@ -3010,12 +3008,7 @@ export const audio = {
     rt._resumePromise = null;
     rt._contextEverRan = false;
     rt._contextStateChangeHandler = null;
-    rt._wantBeam = {};            // owners desiring a beam loop (started on resume)
-    rt._wantBeamLife = {};
-    rt._wantMining = null;        // { minerId, targetId } desired mining loop
     rt._pickupHoldFull = pickupHoldIsFull(this.state.player && this.state.player.cargo);
-    rt._pickupHoldRefusedUnit = 0;
-    rt._wantDrillGrind = false;   // state-derived deep-drill bed (survives AudioContext resume)
     rt._docked = false;           // station-interior latch (set by dock:docked; reconciled at boundaries)
     rt._dockStationId = null;
     // Wall-clock cue offsets (dock/respawn/vent chimes, hum teardown) ride _defer() so a session
@@ -3037,58 +3030,23 @@ export const audio = {
     rt._mineHeatCritical = false; // latched so the whine/relief fire once per transition
     rt._mineMachineState = Object.create(null); // machineId -> last starved-ness (once per transition)
     rt._mineVoices = [];          // synthesized mine one-shots awaiting GC
-    rt._musicDirty = true;
-    rt._nextMusicScan = 0;
-    rt._loopPositionDirty = true;
-    rt._nextLoopPositionUpdate = 0;
     rt._musicThreatScratch = [];
     rt._musicWorkScratch = [];
     // SF-297 committed-threat ledger: the last observed hostile commitment to the player, so the
     // committed-clear release fires only after a poll actually saw a commitment (fresh loads,
     // quiet sectors, and sector changes never exhale).
     rt._musicCommitScratch = [];
-    rt._committedHostiles = 0;
-    rt._committedArmed = false;
     // First-hour identity + mix hierarchy (cosmetic audio only — never mutates gameplay).
     rt._priorityBus = createCuePriorityBus();
     rt._priorityEngineProbe = { role: 'engineLoop', loop: true };
     rt._priorityWeaponProbe = { role: 'weaponLoop', loop: true };
     rt._priorityDuckEngine = 1;
     rt._priorityDuckWeapon = 1;
-    rt._criticalSquelchUntilMs = 0;
-    rt._playerCriticalSquelchUntilMs = 0;
-    rt._engineTier = 'idle';
-    rt._engineTierSince = 0;
-    rt._engineIdentityEntity = null;
-    rt._engineIdentityDriveId = null;
-    rt._engineIdentityMass = NaN;
-    rt._engineIdentityFlightClass = null;
-    rt._engineIdentity = null;
-    rt._activeCombatEncounters = new Set();
-    rt._doctrineThreatUntil = -1e9;
-    rt._lastDoctrineCueAt = -1e9;
-    rt._lastAccelTransitionMs = 0;
-    rt._lastTrafficBlipAt = 0;
-    rt._lastMachineryAt = 0;
-    rt._signatureLastAt = Object.create(null);
-    rt._shieldBlipLastAtS = -Infinity;
-    rt._shieldBlipLastTick = -Infinity;
-    rt._lastSquelchEndTime = 0;
-    rt._themeSectorId = null;
-    rt._themeFactionId = null;
-    rt._themeMatrix = null;
-    rt._weightDuckEnvelope = null;
-    rt._masslineReelLastTick = -1e9;
     rt._environmentClass = 'void';
     // Hull occlusion stub: one shared lowpass per physical bus; `_syncEnvironmentMix` owns the
     // cutoff. Voices route through it only when positional AND the listener is interior.
     rt._occlusionFilters = null;
     rt._occlusionCutHz = 19000;
-    // Critical comms own the ear: world buses bow for the phrase (audio-clock envelope).
-    rt._commsDuckUntilS = 0;
-    rt._commsDuckGain = COMMS_DUCK.gain;
-    rt._commsDuckLive = 1;
-    rt._commsPhrases = [];
     // The pressure bed stays attached to the combat bus throughout flight.
     rt._pressureNoise = null; rt._pressureFilter = null; rt._pressureGain = null;
     rt._pressureSub = null; rt._pressureSubGain = null;
@@ -3098,9 +3056,6 @@ export const audio = {
     rt._busLevels = null;
     rt._busFeed = { engine: 0, ambient: 0, combat: 0, ui: 0, comms: 0, music: 0, sfx: 0 };
     rt._mixLedger = { cap: PRESSURE_MIX.ledgerCap, head: 0, n: 0, nextAt: 0, entries: null };
-    rt._heardAudioTick = -1;
-    rt._heardRecipes = new Set();
-    rt._impactVoiceMarks = new Map();
     rt.sidechainDuck = 1;
     rt._busGainCache = null;      // last settings-derived bus gain written per bus
     rt._bedTargetCache = null;    // last brake/tether bed target written per param
@@ -3108,23 +3063,12 @@ export const audio = {
     rt._bulletTimePitch = 1;
     rt._bulletTimeMusicMult = 1;
     rt._bulletTimeFilters = [];
-    // --- psychoacoustic drama layer ---
-    rt._hush = null;               // active breathless-moment envelope (see HUSH / hushGainAt)
-    rt._lastWhipMs = -1e9;         // wallclock of last near-miss whip-crack (min-gap collapse)
-    rt._breachActive = false;      // hysteresis latch for resolveBreachState
-    rt._breachIntensity = 0;       // smoothed 0..1 muffle depth
+    // --- psychoacoustic drama layer (graph side; its latches are session state) ---
     rt._breachCutHz = HULL_BREACH_MIX.openHz; // last low-pass target written (skip rewrites)
-    rt._breachNextGroanS = 0;      // ctx.currentTime of next scheduled stress groan
     rt._breachFilters = [];        // per-bus low-pass nodes, built with the graph
     rt._breachBed = null;          // {noise, noiseGain, sub, subGain} conduction bed
-    rt._chargeWhineUntilS = 0;     // ctx.currentTime: one heavy spool at a time
-    rt._railgunSpoolVoices = null; // live spool voices (whine + ready + reduced-rate railgun)
-    rt._railgunSpoolOwnerId = null;
-    rt._railgunSpoolWeaponId = null;
-    rt._fireHeldPrev = false;      // input.fire edge detect for the dead-trigger clack
     if (rt.bandBed && typeof rt.bandBed.destroy === 'function') rt.bandBed.destroy();
     rt.bandBed = null;
-    rt._bandBedIntent = { active: false, reason: 'not-tuned' };
     this.rt = rt;
     // Fixed per picture preset: the pool table is read once here (and again on an explicit
     // preset change), never re-sized under load.
@@ -3616,9 +3560,7 @@ export const audio = {
       this._emitNamedCaption(saleCaption(p));
     });
     const onSectorEnter = (p) => {
-      rt._activeCombatEncounters.clear();
-      rt._doctrineThreatUntil = -1e9;
-      this._sessionBoundaryReset();
+      this._replaceSession('sector:enter');
       this._applyThemeMatrix(p && p.sectorId);
       this._markMusicDirty();
     };
@@ -3998,23 +3940,17 @@ export const audio = {
     // must be reconciled from the restored state or the station hum follows the player into
     // open space for the rest of the session.
     bus.on('save:loaded', () => {
-      rt._activeCombatEncounters.clear();
-      rt._doctrineThreatUntil = -1e9;
-      this._sessionBoundaryReset();
+      this._replaceSession('save:loaded');
       // A save restored mid-boss has no spawn event to replay: seed the latch from the live
       // entities once, so the boss stem follows the fight across the load.
       this._seedBossLatchFromState();
       this._applySettings();
       this._markMusicDirty();
     });
-    // A fresh run can never begin docked; these fire while the previous session's (possibly
-    // docked) state is still live, so force the latch open rather than reconcile from state.
-    bus.on('game:new', () => this._sessionBoundaryReset({ forceUndock: true }));
-    bus.on('game:newGame', () => this._sessionBoundaryReset({ forceUndock: true }));
-    // Quit-to-menu leaves state.ui.docked stale (nothing emits dock:undocked and nothing clears
-    // it until the next run) — force the latch open so the station hum cannot follow the player
-    // onto the main menu.
-    bus.on('game:exitToMenu', () => this._sessionBoundaryReset({ forceUndock: true }));
+    // These fire while the previous session's (possibly docked, possibly cruising) state is still
+    // live, so `_replaceSession` forces both latches open rather than reading them back from it.
+    // game:newGame is the older alias of game:new; replaceAudioSession collapses the pair.
+    for (const event of RUN_BOUNDARIES) bus.on(event, () => this._replaceSession(event));
     bus.on('game:started', () => { /* context already (or soon) created on gesture */ });
     bindMinimalActionAudio(this, bus);
     bindBombAudio(this, bus);
@@ -4051,10 +3987,7 @@ export const audio = {
   },
 
   destroy() {
-    this._instructorLastText = '';
-    this._instructorLastAtS = -Infinity;
-    this._instructorClearAt = -Infinity;
-    this._instructorChain = Promise.resolve();
+    this._dropInstructorQueue();
     const rt = this.rt;
     if (!rt || rt._destroyed) return;
     rt._lifecycleSuspended = true;
@@ -7220,15 +7153,11 @@ export const audio = {
       this.rt._commsChatterUntilS = 0;
       this.rt._commsImmediateUntilS = 0;
     }
-    // Mirrored from the session boundary: the 4 instructor fields above plus the
-    // 2 comms windows. The boundary's duck/squelch envelopes (_commsDuckUntilS/
-    // Gain/Live, _criticalSquelchUntilMs, _playerCriticalSquelchUntilMs,
-    // _lastSquelchEndTime) and _commsContext deliberately survive death — they
-    // are decaying same-run envelopes, not session state.
-    this._instructorLastText = '';
-    this._instructorLastAtS = -Infinity;
-    this._instructorClearAt = -Infinity;
-    this._instructorChain = Promise.resolve();
+    // Death is not a session boundary: only the open mic and its queue close here. The
+    // duck/squelch envelopes (_commsDuckUntilS/Gain/Live, _criticalSquelchUntilMs,
+    // _playerCriticalSquelchUntilMs, _lastSquelchEndTime) and _commsContext deliberately
+    // survive — they are decaying same-run envelopes.
+    this._dropInstructorQueue();
     this._resetPitCues(true);
     // FX-22 death boundary (same run, so cooldowns survive): cues scheduled into
     // the future and notices queued before the death must not sound after respawn.
@@ -8300,67 +8229,52 @@ export const audio = {
     }
   },
 
-  /**
-   * FX-22 — the single session boundary. Every piece of transient audio state is
-   * replaced through `sessionVoices.js` (one record: scheduled voices, active
-   * voices, queued notices, cooldowns, transient music); this wrapper keeps only
-   * the host-owned tails that need `this` — pit-cue/line/spool voice release, the
-   * deferred-timer generation, duck envelopes, the docked-latch reconcile and the
-   * score reset. The unlocked context, its graph and all preferences are reused
-   * untouched. Each boundary invalidates work scheduled by the preceding session.
-   */
-  _sessionBoundaryReset({ forceUndock = false } = {}) {
-    const rt = this.rt;
-    if (!rt) return;
-    if (rt._elemNode) this._renderElementaryGraph(SILENT_ELEMENTARY_VOICE);
-    this._resetPitCues();
-    rt._pitPhase = null;
-    rt._pitRank = 0;
-    this._releaseRailgunSpool();
-    rt._chargeWhineUntilS = 0;
-    this._releaseMixVoice('_shieldRestoreVoice');
-    this._releaseLineVoices();
-    this.resetAudioSessionVoices({ forceUndock });
-    // FX-22 R2: a save/sector boundary keeps the cruise desire through the session
-    // reset, but the desire must describe the RESTORED state, not the outgoing
-    // session — a docked load while cruising would otherwise resurrect the cruise
-    // loop under the dock and after undock. Genuine mid-cruise restores keep it.
-    if (!forceUndock) {
-      rt._wantCruise = !!(this.state?.player?.cruise?.phase === 'cruising');
-    }
-    this._clearDeferred();
-    this._teardownMine();
-    // The instructor's promise chain is host state, not rt state: drop its repeat
-    // latch and queued lines so a pre-boundary lesson cannot key the mic afterwards.
+  /** Close the instructor's mic: its repeat latch and promise chain live on the host, not in `rt`. */
+  _dropInstructorQueue() {
     this._instructorLastText = '';
     this._instructorLastAtS = -Infinity;
     this._instructorClearAt = -Infinity;
     this._instructorChain = Promise.resolve();
-    rt._commsDuckUntilS = 0;
-    rt._commsDuckGain = COMMS_DUCK.gain;
-    rt._commsDuckLive = 1;
-    if (rt._musicDuckReqs) rt._musicDuckReqs.length = 0;
-    rt._musicDuckLive = 1;
-    rt._musicDuckLastS = undefined;
-    rt._musicDuckLastWall = undefined;
-    invalidateBusGainCache(rt, 'music');
-    // After loop cancellation: a docked restore re-starts the station hum, an
-    // undocked one keeps it stopped.
-    this._reconcileDockedState(forceUndock);
-    rt._pickupHoldRefusedUnit = 0;
-    rt._pickupHoldRefusedCommodity = null;
-    rt._pickupHoldFull = pickupHoldIsFull(this.state && this.state.player && this.state.player.cargo);
-    // THE EAR: the next run's score opens fresh — no inherited fight, aftermath or phrase anchor.
-    if (rt.bandBed && typeof rt.bandBed.resetScore === 'function') rt.bandBed.resetScore();
   },
 
-  /** Session replacement with this host's voice-cancellation hooks (FX-22). */
-  resetAudioSessionVoices({ forceUndock = false } = {}) {
-    return resetAudioSession(this.rt, {
+  /**
+   * FX-22 — the one session boundary. `replaceAudioSession` cancels the outgoing voices and
+   * assigns a fresh record; what follows is only work on things that outlive a session (timers,
+   * graph nodes, the priority bus, the score) or that must be read from live state. A new field
+   * that belongs to a run goes in `createAudioSession`, never here. The unlocked context, its
+   * output device and every preference are reused untouched.
+   */
+  _replaceSession(boundary) {
+    const rt = this.rt;
+    if (!replaceAudioSession(rt, boundary, {
       fadeVoice: (v) => this._fadeOutVoice(v),
       stopVoiceNow: (v) => this._stopVoiceNow(v),
       endLoopVoice: (v) => this._endLoopVoice(v),
-    }, { forceUndock });
+    })) return false;
+    const runBoundary = RUN_BOUNDARIES.includes(boundary);
+    this._clearDeferred();
+    this._dropInstructorQueue();
+    // Sim-tick cooldowns for the rope and drill voices. Their gap test has no rewind guard, so the
+    // old run's stamps would mute them until the new clock caught up.
+    this._minimalActionLastTick = null;
+    this._teardownMine();
+    if (rt._elemNode) this._renderElementaryGraph(SILENT_ELEMENTARY_VOICE);
+    rt._threatEar?.update(this.state, null, false);
+    rt._priorityBus?.clear();
+    invalidateBusGainCache(rt, 'music');
+    // Armed by jump:start and spent by the arrival chord, so it has to cross the sector boundary.
+    if (boundary !== 'sector:enter') rt._jumpArrivalWhoosh = false;
+    // A run quit in slow time never sends bulletTime:end.
+    if (runBoundary && rt._bulletTimeAudioActive) this._setBulletTimeAudio(false);
+    // A restore or sector entry describes its own cruise; a run boundary never begins cruising.
+    rt._wantCruise = !runBoundary && this.state?.player?.cruise?.phase === 'cruising';
+    // After loop cancellation: a docked restore re-starts the station hum, an
+    // undocked one keeps it stopped.
+    this._reconcileDockedState(runBoundary);
+    rt._pickupHoldFull = pickupHoldIsFull(this.state && this.state.player && this.state.player.cargo);
+    // THE EAR: the next run's score opens fresh — no inherited fight, aftermath or phrase anchor.
+    if (rt.bandBed && typeof rt.bandBed.resetScore === 'function') rt.bandBed.resetScore();
+    return true;
   },
 
   /**

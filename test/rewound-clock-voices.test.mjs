@@ -87,8 +87,15 @@ test('save:loaded keeps current voice windows and releases old combat, hail, sca
   init(lossLedger);
   const heard = [];
   bus.on('barkDirector:voice', line => heard.push(line.situation));
+  const miner = ship(60, 2, { trafficRole: 'miner', ai: {} });
+  // An early save. The telegraph lull refuses this hail, so the sector has a radio row but no
+  // voice window has been spent. serialize() hands back live references; the save owner copies them.
+  state.simTime = 5;
+  bus.emit('ai:telegraph', {});
+  assert.equal(director._speak(miner, 'patrol-greeting', 'state'), false);
+  assert.deepEqual(deadlines(), [0, 0, 0, 0], 'the early save holds no voice window');
+  const earlySave = JSON.parse(JSON.stringify(director.serialize()));
   state.simTime = 900;
-  ship(60, 2, { trafficRole: 'miner', ai: {} });
   ship(80, 2, { ai: { lawful: true, fsm: 'scan' } });
   ship(30, 2, { ai: {} }); // A nearby witness who has not already spoken.
   director.update(DT, state);
@@ -112,8 +119,11 @@ test('save:loaded keeps current voice windows and releases old combat, hail, sca
   loaded(bus);
   assert.deepEqual(deadlines(), before, 'Continue keeps the remaining five seconds of silence and all voice gaps');
   state.simTime = 10;
+  // Same order as the save owner: restore('barkDirector'), then save:loaded.
+  director.deserialize(earlySave);
   loaded(bus);
-  assert.deepEqual(deadlines(), [0, 0, 0, 0]);
+  assert.deepEqual(deadlines(), [0, 0, 0, 0],
+    'restore replaces bark state on load, so no discarded-timeline deadline survives; a bare save:loaded clears nothing by design (LIFE-15)');
 });
 
 test('a scan takes the speaker’s turn on Continue but cannot block its greeting after a rewind', () => {

@@ -153,7 +153,7 @@ test('X4 P0: the boss latch reads the canonical boss marks', () => {
   try {
     assert.equal(audio._seedBossLatchFromState(), 1);
     assert.equal(audio.rt._bossActive, true);
-    audio._sessionBoundaryReset();
+    assert.equal(audio._replaceSession('game:new'), true);
     assert.equal(audio.rt._bossIds.size, 0);
     assert.equal(audio.rt._bossActive, false);
   } finally {

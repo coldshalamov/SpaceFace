@@ -393,7 +393,7 @@ test('fix 3: music duck holds its full window across _applySettings and slow-tim
   applySettingsFrames(h, 5);
   assert.ok(rt.musicBus.gain.scheduled <= full * 0.55,
     'death duck is active before session reset');
-  audio._sessionBoundaryReset();
+  h.bus.emit('game:newGame', {});
   applySettingsFrames(h, 5);
   assert.equal(rt._musicDuckReqs.length, 0, 'session reset clears stale duck requests');
   assert.ok(Math.abs(rt.musicBus.gain.scheduled - full) < 1e-9,

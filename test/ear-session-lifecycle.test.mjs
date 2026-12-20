@@ -187,6 +187,172 @@ test('FX-22 R3b: real instructor/bark continuations captured before death drop a
   assert.ok(w.played.some(c => c.id === 'sfx_death_sting'), 'death sting still plays');
 });
 
+// ---------------------------------------------------------------------------
+// FX-22 — quit and restart through the live bus, with the real play(), loop and bark paths.
+// Only Web Audio is a mock: every source logs when it was told to start and stop, so "never
+// sounds" is read off the audio clock. What a speaker emits cannot be observed here.
+// ---------------------------------------------------------------------------
+function unlockedEar(audioSettings = {}) {
+  const param = () => ({ value: 0, cancelScheduledValues() {}, setValueAtTime() {},
+    linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {} });
+  const node = () => ({ gain: param(), frequency: param(), detune: param(), Q: param(), pan: param(),
+    playbackRate: param(), connect() {}, disconnect() {} });
+  const sources = [];
+  const source = () => {
+    const s = { ...node(), startedAt: null, lastStop: Infinity,
+      start(t = 0) { s.startedAt = t; }, stop(t = 0) { s.lastStop = t; } };
+    sources.push(s);
+    return s;
+  };
+  const state = createGameState(4242), bus = createBus(), host = { ...audio };
+  state.playerId = 1;
+  state.entities.set(1, { id: 1, alive: true, type: 'ship', pos: { x: 0, z: 0 }, rot: 0 });
+  state.settings = { ...state.settings,
+    audio: { ...(state.settings && state.settings.audio), muted: false, master: 0.41, ...audioSettings } };
+  host.init({ state, bus, helpers: {} });
+  const ctx = { currentTime: 1, state: 'running', sampleRate: 1000,
+    createGain: node, createBiquadFilter: node, createStereoPanner: node, createWaveShaper: node,
+    createOscillator: source, createBufferSource: source,
+    createBuffer(channels, length, sampleRate) {
+      const data = Array.from({ length: channels }, () => new Float32Array(length));
+      return { length, sampleRate, getChannelData(i) { return data[i]; } };
+    },
+    close() { this.state = 'closed'; return Promise.resolve(); } };
+  Object.assign(host.rt, { ctx, sfxBus: node(), combatBus: node(), uiBus: node(),
+    ambientBus: node(), engineBus: node(), commsBus: node(), _samples: null, _bakeDisabled: true });
+  const heard = [];
+  host.play = (id, options) => {
+    const voice = audio.play.call(host, id, options);
+    if (voice) heard.push(id);
+    return voice;
+  };
+  const hum = () => {
+    bus.emit('hazard:totemHum', { coilId: 7, on: true, recipeId: 'sfx_hazard_coil_hum',
+      gain: 0.5, position: { x: 30, z: 0 } });
+    return host.rt.loops.sustained_hazard_totem_7;
+  };
+  const barks = () => heard.filter((id) => id === 'sfx_bark_radio').length;
+  return { state, bus, host, rt: host.rt, ctx, sources, heard, hum, barks };
+}
+const bufferWait = () => new Promise((resolve) => setTimeout(resolve, 300));
+
+test('FX-22: quit mid-loop with a notice pending, restart with the same ids: the old run is silent and the new cue sounds once', async () => {
+  const { state, bus, host, rt, ctx, sources, hum, barks } = unlockedEar();
+  try {
+    const oldHum = hum();
+    assert.ok(oldHum, 'the old run has a loop sounding');
+    bus.emit('barkDirector:voice', { voiceId: 5, situation: 'patrol-greeting' });
+    bus.emit('voice:surface', { id: 5 });
+    await bufferWait();
+    assert.equal(barks(), 1, 'one notice is scheduled on the audio clock');
+    assert.ok(rt._pendingVoices.length > 0, 'and its body has not started yet');
+    bus.emit('barkDirector:voice', { voiceId: 7, situation: 'patrol-greeting' });
+    assert.equal(rt._pendingBarkVoices.size, 1, 'a second notice waits for its turn');
+    bus.emit('barkDirector:voice', { situation: 'warn' }); // a third is waiting on its voice buffer
+    const oldSources = sources.slice();
+    const settings = state.settings, before = structuredClone(state.settings.audio);
+
+    bus.emit('game:exitToMenu', {});
+    bus.emit('game:new', {});
+    bus.emit('game:newGame', {});
+
+    assert.equal(oldHum._stopped, true);
+    assert.equal(rt.loops.sustained_hazard_totem_7, undefined, 'the loop key is free again');
+    for (const s of oldSources) {
+      assert.ok(s.lastStop <= ctx.currentTime + 1, 'every old source has a stop on the clock');
+    }
+    const scheduled = oldSources.filter((s) => s.startedAt > ctx.currentTime + 0.05);
+    assert.ok(scheduled.length > 0, 'the old run had sources scheduled ahead');
+    for (const s of scheduled) assert.ok(s.lastStop <= s.startedAt, 'stopped before it could start');
+
+    const minted = sources.length;
+    bus.emit('voice:surface', { id: 7 }); // the old notice's turn arrives in the new run
+    await bufferWait();
+    assert.equal(barks(), 1, 'neither the queued nor the buffering notice speaks in the new run');
+    assert.equal(sources.length, minted, 'the old run builds no further sound');
+
+    assert.equal(rt.ctx, ctx, 'the unlocked context is reused');
+    assert.equal(ctx.state, 'running');
+    assert.equal(state.settings, settings);
+    assert.deepEqual(state.settings.audio, before, 'volume and mute are untouched');
+
+    // Same coil id, same voice id: this is the new run's own sound.
+    const newHum = hum();
+    assert.ok(newHum && newHum !== oldHum, 'the recycled id starts a fresh loop');
+    assert.notEqual(newHum._stopped, true);
+    bus.emit('barkDirector:voice', { voiceId: 7, situation: 'patrol-greeting' });
+    bus.emit('voice:surface', { id: 7 });
+    await bufferWait();
+    assert.equal(barks(), 2, 'the new notice speaks exactly once');
+  } finally { host.destroy(); }
+});
+
+test('FX-22: a muted player stays muted across the boundary', () => {
+  const { state, bus, host, sources, hum } = unlockedEar({ muted: true });
+  try {
+    for (const event of ['game:exitToMenu', 'game:new', 'game:newGame']) bus.emit(event, {});
+    assert.equal(state.settings.audio.muted, true);
+    assert.equal(host.play('sfx_ui_click', {}), null);
+    assert.equal(sources.length, 0);
+    state.settings.audio.muted = false;
+    assert.ok(hum(), 'unmuting in the new run is heard on the same context');
+  } finally { host.destroy(); }
+});
+
+test('FX-22: overlapping new-game and exit events replace the session once', () => {
+  const { bus, host, rt, hum } = unlockedEar();
+  try {
+    const start = audioSessionGeneration(rt);
+    bus.emit('game:new', {});
+    assert.equal(audioSessionGeneration(rt), start + 1);
+    const click = host.play('sfx_ui_click', {});
+    assert.ok(click);
+    bus.emit('game:newGame', {});
+    assert.equal(audioSessionGeneration(rt), start + 1, 'the alias does not replace again');
+    assert.ok(rt.voices.includes(click) && !click._stopped, 'and does not cut the launch click');
+
+    bus.emit('game:exitToMenu', {});
+    bus.emit('game:exitToMenu', {});
+    assert.equal(audioSessionGeneration(rt), start + 2, 'a repeated exit is one boundary');
+
+    // The duplicate is only free when the outgoing world stayed quiet in between.
+    bus.emit('game:new', {});
+    const straggler = hum();
+    assert.ok(straggler);
+    bus.emit('game:newGame', {});
+    assert.equal(straggler._stopped, true, 'a straggler never rides the alias into the new run');
+    assert.equal(rt.loops.sustained_hazard_totem_7, undefined);
+
+    // A second New Game is a real boundary, not a duplicate of the first.
+    const second = audioSessionGeneration(rt);
+    bus.emit('game:new', {});
+    assert.equal(audioSessionGeneration(rt), second + 1);
+  } finally { host.destroy(); }
+});
+
+test('FX-22: the rope refusal speaks on the new run\'s first ticks', () => {
+  const { state, bus, played } = wire();
+  const denials = () => played.filter((c) => c.options && c.options.refusalSource === 'latchDenied').length;
+  state.tick = 36000;
+  bus.emit('tether:latchDenied', { reason: 'range' });
+  bus.emit('tether:latchDenied', { reason: 'range' });
+  assert.equal(denials(), 1, 'the cooldown holds inside one run');
+  bus.emit('game:new', {});
+  bus.emit('game:newGame', {});
+  state.tick = 3;
+  bus.emit('tether:latchDenied', { reason: 'range' });
+  assert.equal(denials(), 2, 'the old run\'s tick stamp does not mute the new run');
+});
+
+test('FX-22: the arrival whoosh crosses the sector boundary but not a new run', () => {
+  const { bus, host } = wire();
+  bus.emit('jump:start', {});
+  bus.emit('sector:enter', { sectorId: 'sector_helios_prime' });
+  assert.equal(host.rt._jumpArrivalWhoosh, true, 'a jump lands through sector:enter');
+  bus.emit('game:new', {});
+  assert.equal(host.rt._jumpArrivalWhoosh, false);
+});
+
 test('routed mayday is heard on the receiver even beyond physical sound range', () => {
   const { state, bus, played } = wire();
   state.tick = 10;
