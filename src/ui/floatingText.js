@@ -49,6 +49,7 @@ const FT_MARK_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
   + '<path class="sf-ft-shape sf-ft-shape-armor" stroke="currentColor" stroke-width="2.6" d="M12 3.9 L20.1 12 L12 20.1 L3.9 12 Z"/>'
   + '<rect class="sf-ft-shape sf-ft-shape-hull" x="4.9" y="4.9" width="14.2" height="14.2" fill="currentColor"/>'
   + '<path class="sf-ft-shape sf-ft-shape-crit" stroke="currentColor" stroke-width="2.0" d="M2.5 7.5 V2.5 H7.5 M16.5 2.5 H21.5 V7.5 M21.5 16.5 V21.5 H16.5 M7.5 21.5 H2.5 V16.5"/>'
+  + '<path class="sf-ft-shape sf-ft-shape-credit" fill="currentColor" stroke="#07131b" stroke-width="1" d="M12 7 L17 12 L12 17 L7 12 Z M10.6 1 H13.4 V5 H10.6 Z M19 10.6 H23 V13.4 H19 Z M10.6 19 H13.4 V23 H10.6 Z M1 10.6 H5 V13.4 H1 Z"/>'
   + '</svg>';
 
 // Market alerts are for traders. Before the pilot's first dock the market is not yet part of
@@ -806,7 +807,7 @@ export function createFloatingText(ctx) {
     // G16-04: pip marks and control receipts are flat marks; every other word goes through the
     // shared ledger — identical words merge, four at most, lowest priority gives way.
     let entry = null;
-    const isPip = /sf-ft--pip/.test(cls);
+    const isPip = /sf-ft--(?:pip|credit-light)/.test(cls);
     if (!opts.controlReceipt && !isPip) {
       let sx = 0, sy = 0;
       if (helpers.worldToScreen) {
@@ -865,15 +866,18 @@ export function createFloatingText(ctx) {
     n.chipValue = opts.chipValue === true;
     n.scrap = opts.scrap || 0;
     n.worldReceipt = opts.worldReceipt === true;
+    n.light = opts.controlReceipt === 'credit';
+    n.calm = opts.calm === true;
+    n.credit = false;
     n.wx = wx; n.wz = wz;
     n.vy = -(opts.vy != null ? opts.vy : 48);      // px/s rise
-    n.vx = n.chipValue || n.scrap || opts.controlReceipt === 'hitmark' ? 0 : (Math.random() - 0.5) * 26;
+    n.vx = n.chipValue || n.scrap || n.light || opts.controlReceipt === 'hitmark' ? 0 : (Math.random() - 0.5) * 26;
     n.oy = opts.oy || 0;                            // birth offset — a callout can open clear of the hit number
     // Control receipts are flat marks — the rise animation belongs to damage numbers.
     n.el.className = 'sf-ft ' + cls + (n.worldReceipt ? ' sf-ft--world-receipt' : '');
     n.label.textContent = text;
     n.el.style.display = 'block';
-    n.el.style.opacity = n.worldReceipt || (wordObserver && !isPip) ? '0' : '1';
+    n.el.style.opacity = n.worldReceipt || n.light || (wordObserver && !isPip) ? '0' : '1';
     if (wordObserver && !isPip) {
       observedWords.set(n.el, n);
       wordObserver.observe(n.el, { box: 'border-box' });
@@ -1074,6 +1078,23 @@ export function createFloatingText(ctx) {
       { controlReceipt: 'scrap', scrap: Math.floor(p.credits), life: 0.55, oy: -28, vy: 16 / 0.55 });
   });
 
+  // The light where credits were picked up. It is its own flat mark, not part of the '+N cr' word: the
+  // word can merge into a neighbour, lose its seat or be switched off, and the pickup still landed
+  // here. It costs one pooled mark with no blur, so it is the same at every graphics quality.
+  // Reduced flash holds it dim and even for longer; the envelope lives in update().
+  const CREDIT_SEAT_WU = 12;
+  function lightCreditSeat(x, z) {
+    const calm = state.settings?.accessibility?.flashReduce === true;
+    // Chips landing on one spot share one light, so a scooped pile never stacks into a glare.
+    for (const n of nodes) {
+      if (!n.alive || !n.light || Math.hypot(n.wx - x, n.wz - z) > CREDIT_SEAT_WU) continue;
+      n.wx = x; n.wz = z; n.age = 0;
+      return;
+    }
+    spawn('', 'sf-ft--credit-light', x, z, null,
+      { life: calm ? 0.6 : 0.34, vy: 0, calm, controlReceipt: 'credit' });
+  }
+
   // ---- pickup collected (ore / cargo / module) ----------------------------------------------
   on('pickup:collected', (p) => {
     if (!p || p.collectorId !== state.playerId) return;
@@ -1085,9 +1106,12 @@ export function createFloatingText(ctx) {
     if (!Number.isFinite(p.pos.x) || !Number.isFinite(p.pos.z)) return;
     const worldReceipt = isAdventureFlight(state) && document.body?.dataset?.hudSkin === 'orrery'
       && document.documentElement?.dataset?.sfMobileFlight !== '1';
-    spawn(spec.text, spec.cls, p.pos.x, p.pos.z, null, {
-      worldReceipt, life: worldReceipt ? 2.2 : 1.2, vy: 38,
+    const credit = spec.cls === 'sf-ft--credits';
+    if (credit) lightCreditSeat(p.pos.x, p.pos.z);
+    const word = spawn(spec.text, spec.cls, p.pos.x, p.pos.z, null, {
+      worldReceipt, life: worldReceipt ? 2.2 : 1.2, vy: 38, oy: credit && !worldReceipt ? -18 : 0,
     });
+    if (word && credit) word.credit = true;
   });
 
   // ---- faction rep changes ------------------------------------------------------------------
@@ -1198,11 +1222,12 @@ export function createFloatingText(ctx) {
       n.offScreen = !s || s.onScreen === false;
       const t = n.age / n.life;
       // Reduced motion: a fold rewinds age on every hit, so a damage total holds still instead of creeping and snapping back.
-      const still = reduced && n.damage > 0;
+      // A credit pickup's word holds at its seat too, just above its light.
+      const still = reduced && (n.damage > 0 || (n.credit && !n.worldReceipt));
       const rise = n.worldReceipt ? -45 : n.vy * n.age + n.oy;
       const riseY = still ? n.oy : rise;
       const drift = n.worldReceipt || still ? 0 : n.vx * n.age;
-      const sc = n.worldReceipt || n.chipValue || reduced ? 1 : popScale(n.age);
+      const sc = n.worldReceipt || n.chipValue || n.calm || reduced ? 1 : popScale(n.age);
       // G16-04: a word never sits in the Swarm centre column or over a HUD corner panel — slide it to
       // the nearest clear seat, or dim it to 35% when there is none.
       // A host without an observer has no post-layout notification. Fixed hit pips never
@@ -1268,7 +1293,8 @@ export function createFloatingText(ctx) {
         const overX = Math.max(0, Math.abs(ex - vw * 0.5) - vw * 0.5) / (vw * 0.12);
         const overY = Math.max(0, Math.abs(ey - vh * 0.5) - vh * 0.5) / (vh * 0.12);
         const over = Math.max(overX, overY);
-        nextOpacity = String(over >= 1 ? 0 : (1 - t * t) * (1 - over) * seatFade);
+        const glow = n.calm ? 0.5 * Math.min(1, (1 - t) / 0.3) : 1 - t * t;
+        nextOpacity = String(over >= 1 ? 0 : glow * (1 - over) * seatFade);
       }
       if (n.sizePending) nextOpacity = '0';
       // Lean: opacity to the hundredth a pixel can show, so a fading word is not a new string a frame.
@@ -1359,6 +1385,9 @@ function injectStyle() {
      exotic=phos, credits/bounty=lamp. */
   .sf-ft--ore { color:var(--dp-ink-dim, #b7b4a6); }
   .sf-ft--credits { color:var(--dp-lamp, #f2b950); font-size:15px; }
+  .sf-ft--credit-light { color:var(--dp-lamp-hot, #ffd98c); line-height:0; }
+  .sf-ft--credit-light .sf-ft-mark { display:block; width:26px; height:26px; }
+  .sf-ft--credit-light .sf-ft-shape-credit { display:block; }
   .sf-ft--chip-value { font-size:13px; opacity:.92; }
   .sf-ft--hitmark { color:#fff3d6; }
   .sf-ft--hitmark .sf-ft-mark { width:20px; height:20px; margin-right:0; }

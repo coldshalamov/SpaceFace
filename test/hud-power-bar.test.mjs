@@ -21,6 +21,15 @@ import { LINE } from '../src/ui/orrery/insignia.js';
 import { resolveHudAttention } from '../src/ui/hudAttention.js';
 import { hasNearbyClaimableOrOwnedBody } from '../src/ui/fieldBuild/fieldBuildMode.js';
 import { createBus } from '../src/core/eventBus.js';
+import { createTimeEffects } from '../src/core/timeEffects.js';
+import { onboarding } from '../src/systems/onboarding.js';
+import { telekinesis } from '../src/systems/telekinesis.js';
+import { tickSelection } from '../src/combat/targetSelect.js';
+import { setPromptDevice } from '../src/ui/bindings.js';
+import {
+  installSwarmTeaching, liveTeachingCardIds, releaseSwarmTeaching, resetSwarmTeachingSession, visibleTeachingCardId,
+} from '../src/ui/swarmTeaching.js';
+import { primeCoreRows } from './helpers/primeCoreRows.js';
 
 const FORBIDDEN_FLIGHT_WORDS = /\b(Well|Repulsor|Seed|Field|Cone|Rig|Gyre|Massline|Mass Seed)\b/i;
 
@@ -332,6 +341,177 @@ test('a refused power opens its notch for a moment of game time; a miss does not
     assert.equal(bar.shove.classList.contains('is-refused'), false);
     assert.equal(bar.accents.length, 0, 'a refusal never plays the ready accent');
   } finally { bar.close(); }
+});
+
+// A fresh Adventure flight: a pilot who owns Telekinesis, one hostile in reach, no hint taught yet.
+function telekinesisFlight() {
+  const state = baseState({
+    tick: 0,
+    run: { kind: 'adventure' },
+    onboarding: undefined,
+    player: {
+      cargo: { items: {} }, massSeed: { cooldownUntil: 0 }, hints: {},
+      targetId: null, targetKind: null, pilot: { nodes: ['conjurer_telekinesis'] },
+    },
+    input: { actions: {}, selectEdges: [], aimWorld: { x: 120, z: 0 } },
+    settings: { controls: { bindings: null }, gameplay: {} },
+    ui: { screenStack: [] },
+  });
+  const enemy = { id: 9, type: 'ship', team: 3, alive: true, pos: { x: 120, y: 0, z: 0 }, data: { ai: { huntPlayer: true } } };
+  state.entities.set(9, enemy);
+  state.entityList.push(enemy);
+  state.entityIndex = { shipLike: state.entityList, ships: state.entityList, projectiles: [], wrecks: [] };
+  for (const e of state.entityList) {
+    Object.assign(e, {
+      occupantGeneration: e.id, collides: true, mass: 16, hull: 100, radius: 12, vel: { x: 0, y: 0, z: 0 },
+      physicsBody: { schemaVersion: 1, dynamic: true, mass: 16, radius: 12, inertiaY: 40, shape: 'ball', material: 'ship' },
+    });
+  }
+  return state;
+}
+
+// One box around the hostile and one throw, through the real telekinesis system.
+function throwHostile(state, bus, afterEdge = () => {}) {
+  const system = Object.create(telekinesis);
+  system.init({ state, bus, helpers: {}, registry: null, timeEffects: createTimeEffects(state) });
+  for (const [kind, pressed, x, z] of [
+    ['right', true, 80, -40], ['right', false, 160, 40], ['left', true, 0, 0], ['left', false, 100, 0],
+  ]) {
+    state.tick += 1;
+    state.simTime += 1 / 60;
+    state.input.telekinesisEdges = [{ kind, pressed, x, z }];
+    primeCoreRows(state);
+    system.update(1 / 60, state);
+    afterEdge();
+  }
+  state.input.telekinesisEdges = [];
+  assert.deepEqual(state.player.telekinesis.lastCast.ids, [9], 'the real cast threw the hostile');
+  return system;
+}
+
+// One page session on one bus. Every new game gets a fresh document, state and hint bag, as uiRoot gives it.
+function lessonSession() {
+  resetSwarmTeachingSession();
+  setPromptDevice('kbm');
+  const bus = createBus();
+  const taught = [];
+  bus.on('hud:firstUse', (p) => taught.push(p.verbId));
+  let dom = null;
+  const mount = (state) => {
+    dom?.restore();
+    dom = installDom();
+    installSwarmTeaching({ bus, state, ttlMs: 60_000 });
+  };
+  return {
+    bus,
+    taught,
+    mount,
+    cards: () => Array.from(dom.doc.getElementById('sf-teach-lane')?.querySelectorAll('.sf-teach') || []),
+    /** Fly a new game up to the moment onboarding teaches the first hostile box. */
+    newGame() {
+      const state = telekinesisFlight();
+      taught.length = 0;
+      mount(state);
+      const teacher = Object.create(onboarding);
+      teacher.bus = bus;
+      teacher.state = state;
+      teacher.update(0.2, state);
+      state.input.selectEdges = [{ kind: 'tab', x: 120, z: 0 }];
+      tickSelection(state);
+      teacher.update(0.2, state);
+      teacher.update(0.2, state);
+      assert.equal(taught.filter((id) => id === 'firstHostileBox').length, 1, 'onboarding offered the lesson once');
+      return state;
+    },
+    close() {
+      releaseSwarmTeaching();
+      resetSwarmTeachingSession();
+      dom?.restore();
+      setPromptDevice('kbm');
+    },
+  };
+}
+
+test('the first telekinesis lesson shows once, survives a HUD remount as one card, clears on the real throw and never returns', () => {
+  const session = lessonSession();
+  let system;
+  try {
+    const state = session.newGame();
+    assert.equal(visibleTeachingCardId(), 'firstuse:firstHostileBox');
+    session.mount(state);
+    const [card, ...extra] = session.cards();
+    assert.equal(extra.length, 0, 'a remount carries the one card and adds none');
+    assert.equal(card.querySelector('.sf-teach__kicker').textContent, 'TELEKINESIS');
+    assert.equal(card.querySelector('.sf-teach__line').textContent, 'Right-drag around enemies');
+
+    system = throwHostile(state, session.bus);
+    assert.deepEqual(liveTeachingCardIds(), [], 'the throw it taught takes it off');
+
+    session.newGame();
+    assert.deepEqual(liveTeachingCardIds(), [], 'a second new game does not teach it again');
+  } finally { system?.destroy(); session.close(); }
+});
+
+test('a telekinesis lesson that was read but never used stays taught; one that never reached the glass is still owed', () => {
+  const session = lessonSession();
+  try {
+    session.newGame();
+    assert.equal(visibleTeachingCardId(), 'firstuse:firstHostileBox');
+    session.bus.emit('game:exitToMenu');
+    session.newGame();
+    assert.deepEqual(liveTeachingCardIds(), [], 'it was on the glass once');
+  } finally { session.close(); }
+
+  const queued = lessonSession();
+  try {
+    const state = telekinesisFlight();
+    queued.mount(state);
+    queued.bus.emit('hud:firstUse', { verbId: 'cargo', text: 'Your hold is on the left.' });
+    queued.newGame();
+    assert.equal(visibleTeachingCardId(), 'firstuse:cargo', 'the earlier card keeps the seat');
+    assert.ok(liveTeachingCardIds().includes('firstuse:firstHostileBox'), 'the lesson waits its turn');
+    queued.bus.emit('game:exitToMenu');
+    assert.deepEqual(liveTeachingCardIds(), []);
+    queued.newGame();
+    assert.equal(visibleTeachingCardId(), 'firstuse:firstHostileBox', 'an unseen lesson is taught in the next game');
+  } finally { queued.close(); }
+});
+
+test('a real telekinesis cast reads spent until the exact frame its charge is back, then accents once', () => {
+  const dom = installDom();
+  const bus = createBus();
+  const state = telekinesisFlight();
+  const player = state.entities.get(state.playerId);
+  const hud = mountOrreryCluster(dom.hudRoot, state, { bus });
+  const frame = (dt = 0) => { state.simTime += dt; hud.update(state, player, false, dt, false, false); };
+  let system;
+  try {
+    frame();
+    const socket = hud.host.querySelector('[data-slot="9"]');
+    assert.ok(socket.classList.contains('is-ready'));
+    const accents = [];
+    socket.querySelector('.orr-cluster__shine').animate = (_frames, { pseudoElement }) => {
+      accents.push(pseudoElement);
+      return { cancel() {} };
+    };
+    const spent = () => {
+      assert.ok(socket.classList.contains('is-cooldown'));
+      assert.equal(socket.classList.contains('is-ready'), false);
+      assert.deepEqual(accents, [], 'nothing celebrates a spent power');
+    };
+    system = throwHostile(state, bus, () => frame());
+    spent();
+    const { readyAt } = state.player.telekinesis;
+    assert.ok(readyAt > state.simTime, 'the cast spent the charge');
+    while (state.simTime + .2 < readyAt - .01) { frame(.2); spent(); }
+    frame((readyAt - state.simTime) / 2);
+    spent();
+    frame(readyAt - state.simTime + 1e-6);
+    assert.ok(socket.classList.contains('is-ready'), 'ready on the refill frame, with no slow pass');
+    assert.deepEqual(accents, ['::after', '::before']);
+    for (let i = 0; i < 5; i++) frame(.1);
+    assert.equal(accents.length, 2, 'a ready power stays still');
+  } finally { system?.destroy(); hud.dispose(); dom.restore(); }
 });
 
 test('HUD-POWER-BAR: planetary scoop never claims the independent Plow socket', () => {

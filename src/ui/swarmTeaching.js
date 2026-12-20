@@ -91,6 +91,9 @@ export const SWARM_TEACHING_LANE_ID = 'sf-teach-lane';
 /** How long the exit fade runs once a card retires. The seat is free at once; the fade is cosmetic. */
 export const SWARM_TEACHING_EXIT_MS = 180;
 
+/** The card Adventure's first telekinesis moment offers (onboarding's firstHostileBox hint). */
+const FIRST_TELEKINESIS_ID = 'firstuse:firstHostileBox';
+
 /** Re-exported so a caller names a mechanic from the same table the lane retires it with. */
 export { SWARM_TEACH_MECHANIC };
 
@@ -698,7 +701,10 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
 
   /** A run boundary empties the glass but keeps the session memory — that is what makes Again quiet. */
   const clearGlass = () => {
-    for (const id of [...cards.keys()]) retireCard(id, true);
+    // A first lesson still waiting its turn was never on the glass: it has not been taught yet.
+    if (cards.get(FIRST_TELEKINESIS_ID)?.shownAt === null) seen.delete(FIRST_TELEKINESIS_ID);
+    // Newest first, so clearing the glass never seats a waiting card for an instant on its way out.
+    for (const id of [...cards.keys()].reverse()) retireCard(id, true);
   };
 
   // A re-mount (ui.init on a new game) puts every carried card back in the wait list with the read
@@ -882,8 +888,11 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
             : device === 'gamepad' ? (key ? `Press ${key} to box targets, then release ${verbChipKey(state, 'fire') || 'Fire'} to throw.` : 'Box targets, then aim and throw.')
               : telekinesisStagePrompt('enemies', device) || `Drag ${key} to box targets. Drag left mouse and release to throw.`);
         if (!lock) retireMechanics([SWARM_TEACH_MECHANIC.lock, SWARM_TEACH_MECHANIC.power('target')]);
-        offer({ id: `firstuse:${verbId}`, mechanic: lock ? SWARM_TEACH_MECHANIC.lock : SWARM_TEACH_MECHANIC.telekinesis,
-          kicker: lock ? 'TARGET' : 'TELEKINESIS', line, sticky: true, repeat: true });
+        // The save's hint flag only covers one save. The telekinesis lesson also keeps the session
+        // memory, so a second new game never teaches it again to a pilot who saw it or has thrown.
+        offer({ id: lock ? `firstuse:${verbId}` : FIRST_TELEKINESIS_ID,
+          mechanic: lock ? SWARM_TEACH_MECHANIC.lock : SWARM_TEACH_MECHANIC.telekinesis,
+          kicker: lock ? 'TARGET' : 'TELEKINESIS', line, sticky: true, repeat: lock });
         return;
       }
       offer({ id: `firstuse:${verbId}`, kicker: 'FIRST USE', line: p.text });

@@ -20,6 +20,11 @@ import {
   AWARD_TRAVEL_S, awardOutranked, createAwardLight, noteAward, stepAwardLight, struckSide,
 } from '../src/ui/hudAttention.js';
 import { successfulPickupAmount } from '../src/core/pickupAcceptance.js';
+import { createFloatingText } from '../src/ui/floatingText.js';
+import { createFloatLedger } from '../src/ui/floatingTextRules.js';
+import {
+  installSwarmTeaching, releaseSwarmTeaching, resetSwarmTeachingSession, visibleTeachingCardId,
+} from '../src/ui/swarmTeaching.js';
 
 function fakeState(extra = {}) {
   const entities = new Map();
@@ -430,6 +435,162 @@ test('awards landing together share one light with their exact sum; a refused pi
     assert.equal(stepAwardLight(light, 20.5), -1, 'it is dropped, not queued for later');
   }
   assert.equal(awardOutranked({ seat: 'feed', lastHitAt: 10, now: 20 }), false);
+});
+
+// The live floating layer on the real bus. The ship sits at screen (740, 410); the chip below at (580, 400).
+const CHIP_SEAT = { x: -60, z: 40 };
+function pickupFloats({ video = {}, accessibility = {}, gameplay = {}, run = { kind: 'adventure' } } = {}) {
+  const dom = installHudDom();
+  const { state, player } = fakeState({ mode: 'flight', run, settings: { video, accessibility, gameplay } });
+  player.pos = { x: 100, z: 50 };
+  const bus = createBus();
+  const floats = createFloatingText({
+    state, bus, floatLedger: createFloatLedger(), avoidRects: { get: () => [] },
+    helpers: { worldToScreen: (p, out) => Object.assign(out, { x: 640 + p.x, y: 360 + p.z, onScreen: true }) },
+  });
+  const live = (cls) => dom.doc.getElementById('sf-floattext').children
+    .filter((el) => el.style.display === 'block' && el.classList.contains(cls));
+  return {
+    floats, live,
+    lights: () => live('sf-ft--credit-light'),
+    words: () => live('sf-ft--credits'),
+    scoop(extra = {}) {
+      bus.emit('pickup:collected', { pickupId: 51, collectorId: 7, kind: 'credit_chip', amount: 5, pos: CHIP_SEAT, ...extra });
+    },
+    close() { floats.destroy(); dom.restore(); },
+  };
+}
+
+// The light's place, size and brightness over its whole life.
+function lightFrames(options) {
+  const view = pickupFloats(options);
+  try {
+    view.scoop();
+    assert.equal(view.lights().length, 1, 'one pickup, one light');
+    const frames = [];
+    for (let i = 0; i < 60; i++) {
+      view.floats.update(1 / 50);
+      const [light] = view.lights();
+      if (!light) break;
+      const [, x, y, scale] = /translate3d\((-?[\d.]+)px,(-?[\d.]+)px,0\).*scale\(([\d.]+)\)/.exec(light.style.transform);
+      frames.push({ x: Number(x), y: Number(y), scale: Number(scale), opacity: Number(light.style.opacity) });
+    }
+    assert.equal(view.lights().length, 0, 'the light goes out by itself');
+    return frames;
+  } finally { view.close(); }
+}
+
+test('a credit pickup lights its own seat at every quality; reduced motion keeps it still and reduced flash keeps it dim', () => {
+  const normal = lightFrames();
+  assert.ok(normal.length > 0);
+  for (const frame of normal) assert.deepEqual([frame.x, frame.y], [580, 400], 'the light stays where the chip was, not on the ship');
+  assert.ok(normal[0].opacity > .9, 'it opens bright');
+  assert.ok(normal[0].scale > 1, 'and lands with the shared pop');
+  assert.deepEqual(lightFrames({ video: { qualityPreset: 'low', particleQuality: 'low' } }), normal, 'Low shows the same light');
+
+  const still = lightFrames({ video: { motionReduce: true } });
+  assert.ok(still[0].opacity > .9, 'reduced motion still lights the seat');
+  for (const frame of still) assert.deepEqual([frame.x, frame.y, frame.scale], [580, 400, 1], 'nothing travels or pops');
+
+  const calm = lightFrames({ accessibility: { flashReduce: true } });
+  assert.ok(calm.length > normal.length, 'the calm light holds longer instead of peaking');
+  assert.ok(calm.every((frame) => frame.opacity <= .5 && frame.scale === 1));
+  assert.ok(calm.slice(0, 20).every((frame) => frame.opacity === .5), 'one even level, no sweep');
+  for (let i = 1; i < calm.length; i++) assert.ok(calm[i].opacity <= calm[i - 1].opacity, 'it only ever fades');
+});
+
+test('reduced motion holds the credit word above its light', () => {
+  const view = pickupFloats({ video: { motionReduce: true } });
+  try {
+    view.scoop();
+    view.floats.update(.02);
+    const [word] = view.words();
+    assert.equal(word.querySelector('.sf-ft-text').textContent, '+5 cr');
+    const seat = word.style.transform;
+    assert.match(seat, /^translate3d\(580px,382px,0\)/);
+    for (let i = 0; i < 10; i++) view.floats.update(.05);
+    assert.equal(word.style.transform, seat);
+  } finally { view.close(); }
+});
+
+test('only credits this pilot really banked light a seat, and a scooped pile shares one light', () => {
+  for (const [why, options, payload] of [
+    ['a refused pickup', {}, { acceptedAmount: 0, rejectedAmount: 5 }],
+    ['another ship collecting', {}, { collectorId: 8 }],
+    ['a Swarm scrap chip, whose receipt is the confirmed award', { run: { kind: 'survival', ruleset: 'swarm', phase: 'active' } }, {}],
+  ]) {
+    const view = pickupFloats(options);
+    try {
+      view.scoop(payload);
+      view.floats.update(.02);
+      assert.equal(view.lights().length, 0, `${why} adds no light`);
+      assert.equal(view.words().length, 0, `${why} claims no money`);
+    } finally { view.close(); }
+  }
+
+  const pile = pickupFloats();
+  try {
+    pile.scoop();
+    pile.scoop({ pickupId: 52, amount: 7 });
+    assert.equal(pile.lights().length, 1, 'one spot, one light');
+    assert.equal(pile.words().length, 1, 'and one total');
+    assert.match(pile.words()[0].querySelector('.sf-ft-text').textContent, /12/);
+    pile.scoop({ pickupId: 53, pos: { x: 260, z: -120 } });
+    assert.equal(pile.lights().length, 2, 'a chip elsewhere lights its own seat');
+  } finally { pile.close(); }
+
+  const quiet = pickupFloats({ gameplay: { damageNumbers: false } });
+  try {
+    quiet.scoop();
+    assert.equal(quiet.lights().length, 1, 'the light does not depend on the floating-number setting');
+    assert.equal(quiet.words().length, 0);
+  } finally { quiet.close(); }
+});
+
+test('a shield trail, a credit light and the telekinesis lesson never rewrite or move the flight counters', () => {
+  resetSwarmTeachingSession();
+  const dom = installHudDom({ countWrites: true });
+  const { state, player } = fakeState({ mode: 'flight', run: { kind: 'adventure' },
+    settings: { video: {}, accessibility: {}, gameplay: {}, controls: { bindings: null } } });
+  player.pos = { x: 0, z: 0 };
+  player.shield = 48;
+  const bus = createBus();
+  const hud = mountOrreryCluster(dom.hudRoot, state, { bus });
+  const floats = createFloatingText({
+    state, bus, floatLedger: createFloatLedger(), avoidRects: { get: () => [] },
+    helpers: { worldToScreen: (p, out) => Object.assign(out, { x: 640 + p.x, y: 360 + p.z, onScreen: true }) },
+  });
+  installSwarmTeaching({ bus, state, ttlMs: 60_000 });
+  const frame = (dt) => { state.simTime += dt; hud.update(state, player, false, dt, false, false); floats.update(dt); };
+  const inCluster = () => dom.writes.filter((write) => hud.host.contains(write.el));
+  try {
+    frame(1 / 64);
+    frame(1 / 64);
+    dom.resetWrites();
+    bus.emit('pickup:collected', { pickupId: 51, collectorId: 7, kind: 'credit_chip', amount: 5, pos: CHIP_SEAT });
+    bus.emit('hud:firstUse', { verbId: 'firstHostileBox', text: 'Hold to box targets.', entityId: 9 });
+    assert.equal(visibleTeachingCardId(), 'firstuse:firstHostileBox');
+    for (let i = 0; i < 4; i++) frame(.05);
+    assert.ok(dom.writes.length > 0, 'the light and the lesson did draw');
+    assert.deepEqual(inCluster().map((write) => `${write.kind}:${write.detail}`), [], 'neither touches the instrument');
+
+    player.shield = 30;
+    frame(1 / 64); // the real value lands here; only its trail moves from now on
+    dom.resetWrites();
+    for (let i = 0; i < 10; i++) frame(.05);
+    const trail = inCluster();
+    assert.ok(trail.some((write) => write.el.classList?.contains('orr-visor__meter-ghost')), 'the lost band is moving');
+    assert.deepEqual(trail.filter((write) => /text|innerHTML|structure|hidden/i.test(write.kind)).map((write) => write.kind), [],
+      'no counter is rewritten by its own trail');
+    assert.deepEqual(trail.filter((write) => /style|class/i.test(write.kind) && write.el.textContent !== '')
+      .map((write) => `${write.kind}:${write.detail}`), [], 'no element that carries text is restyled');
+  } finally {
+    releaseSwarmTeaching();
+    resetSwarmTeachingSession();
+    floats.destroy();
+    hud.dispose();
+    dom.restore();
+  }
 });
 
 test('every flight power group carries its tint: GROUP_NAME keys and GROUP_POWER keys cannot drift (the Rope lost its tint once)', () => {
