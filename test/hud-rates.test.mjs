@@ -25,6 +25,10 @@ test('the table pins the owner rates: every frame, 10 Hz scope, 4-5 Hz everythin
   // Two families the packet leaves to taste, pinned here so a later pass has to argue with a test:
   // the target card is read while shooting (10 Hz), and world-anchored overlay geometry moves with
   // the picture (30 Hz) — putting either on the text clock would be a visible stutter.
+  assert.equal(HUD_RATES.contactMarks, 10);
+  assert.equal(HUD_RATES.derelict, 8);
+  assert.equal(HUD_RATES.openScreen, 3);
+  assert.equal(HUD_RATES.watchlist, 1);
   assert.equal(HUD_RATES.targetCard, 10);
   assert.equal(HUD_RATES.overlayGeometry, 30);
 });

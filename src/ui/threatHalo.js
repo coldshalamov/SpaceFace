@@ -5,7 +5,6 @@ import { nameThreatFromVisibleRead, specialistPlanByDoctrine, specialistPlanById
 import { contactThreatTier, isHostileToPlayer, SCANNER_CONTACT_RANGE } from '../systems/scannerReadModel.js';
 import { contactCensus } from './contactCensus.js';
 import { readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
-import { HUD_RATES } from './hudRates.js';
 import { countermeasureReadiness } from '../systems/countermeasures.js';
 import { countArmedOwnerMines } from '../systems/mines.js';
 import { resolveWaypointPresentationPosition } from './navigationWaypoint.js';
@@ -130,7 +129,6 @@ export const TELEGRAPH_PAIR_MAX_TICKS = 66;
 export const CONTINUOUS_TELEGRAPH_KINDS = new Set(['wake_mines', 'attach_spool', 'detonator_fuse']);
 
 const TELEGRAPH_KIND_SET = new Set(LEFTOVER_TELEGRAPH_KINDS);
-const HARVEST_HEARTBEAT_S = 0.2;
 const COMPAT_ATTACK_KINDS = new Set(['attackRun', 'alphaStrike']);
 const TETHER_CUT_DOCTRINE = 'tether_control_raider';
 const TETHER_CUT_PHASES = new Set(['spool_cue', 'attach_window']);
@@ -669,6 +667,7 @@ export function createThreatHalo(root, bus) {
   const hostileMines = new Int16Array(HOSTILE_LIMIT);
   let hostileCount = 0;
   const telegraphCues = [];
+  let incomingCue = false;
   let busUnsub = null;
   let phaseUnsub = null;
   let huntUnsub = null;
@@ -771,12 +770,10 @@ export function createThreatHalo(root, bus) {
     return fits(x, beside) ? 'in' : '';
   }
   let lastHarvestIndexVersion = null;
-  let lastHarvestAtS = -Infinity;
 
 
   const missileX = new Float64Array(MISSILE_LIMIT);
   const missileY = new Float64Array(MISSILE_LIMIT);
-  const missileDist = new Float64Array(MISSILE_LIMIT);
   let missileCount = 0;
   let telegraphOpacity = 1;
 
@@ -1041,49 +1038,39 @@ export function createThreatHalo(root, bus) {
     // reconcile, and repairEntityIndex can reset ready mid-run — scanning those empty buckets
     // would drop live hazards entityList still holds.
     const buckets = entityIndexReady(state)
-      ? [index.mines, index.vectorMines, index.snares, index.shipLike, index.projectiles]
+      ? [index.mines, index.vectorMines, index.snares, index.projectiles]
       : [state && state.entityList];
     for (let b = 0; b < buckets.length; b++) {
       const list = buckets[b];
       if (!Array.isArray(list)) continue;
       for (let i = 0; i < list.length; i++) {
         const entity = list[i];
-      if (!entity || entity.alive === false) continue;
-      const data = entity.data || {};
-      if (entity.type === 'mine' || data.kind === 'mine' || data.mine === true) {
-        if (data.triggered) continue;
-        const placedTick = placedTickFromSimTime(state, data.placedAt);
-        noteTelegraph({
-          entityId: data.ownerId != null ? data.ownerId : entity.ownerId,
-          mineId: entity.id,
-          kind: 'wake_mines',
-          durationTicks: liveHazardDurationTicks(tick, placedTick),
-          tick: placedTick,
-        }, tick);
-        continue;
-      }
-      if (data.kind === 'transverse_snare_hazard') {
-        const placedTick = Number.isInteger(data.spawnTick)
-          ? data.spawnTick
-          : placedTickFromSimTime(state, data.placedAt);
-        noteTelegraph({
-          entityId: data.ownerId != null ? data.ownerId : entity.ownerId,
-          kind: 'attach_spool',
-          durationTicks: liveHazardDurationTicks(tick, placedTick),
-          tick: placedTick,
-        }, tick);
-        continue;
-      }
-      const pending = data.ai && data.ai._attackTelegraph;
-      if (pending && Number.isFinite(pending.until) && Number.isFinite(state.simTime)
-          && state.simTime < pending.until) {
-        noteTelegraph({
-          entityId: entity.id,
-          kind: pending.kind || 'engine_flare',
-          durationTicks: TELEGRAPH_CUE_TICKS,
-          tick,
-        }, tick);
-      }
+        if (!entity || entity.alive === false) continue;
+        const data = entity.data || {};
+        if (entity.type === 'mine' || data.kind === 'mine' || data.mine === true) {
+          if (data.triggered) continue;
+          const placedTick = placedTickFromSimTime(state, data.placedAt);
+          noteTelegraph({
+            entityId: data.ownerId != null ? data.ownerId : entity.ownerId,
+            mineId: entity.id,
+            kind: 'wake_mines',
+            durationTicks: liveHazardDurationTicks(tick, placedTick),
+            tick: placedTick,
+          }, tick);
+          continue;
+        }
+        if (data.kind === 'transverse_snare_hazard') {
+          const placedTick = Number.isInteger(data.spawnTick)
+            ? data.spawnTick
+            : placedTickFromSimTime(state, data.placedAt);
+          noteTelegraph({
+            entityId: data.ownerId != null ? data.ownerId : entity.ownerId,
+            kind: 'attach_spool',
+            durationTicks: liveHazardDurationTicks(tick, placedTick),
+            tick: placedTick,
+          }, tick);
+          continue;
+        }
       }
     }
   }
@@ -1091,7 +1078,7 @@ export function createThreatHalo(root, bus) {
   if (bus) {
     busUnsub = bus.on('ai:telegraph', (payload) => {
       const tick = payload && Number.isInteger(payload.tick) ? payload.tick : 0;
-      noteTelegraph(payload || {}, tick);
+      if (noteTelegraph(payload || {}, tick)) incomingCue = true;
     }, { committedPresentation: true });
     phaseUnsub = bus.on('ai:doctrinePhase', (payload) => {
       const tick = payload && Number.isInteger(payload.tick) ? payload.tick : haloTick;
@@ -1221,6 +1208,20 @@ export function createThreatHalo(root, bus) {
     let maxAlong = axisLimit - Math.max(halfAlong + EDGE_GAP_PX, alongReach);
     if (!(maxAlong > minAlong)) return false;
     along = clamp(along, minAlong, maxAlong);
+
+    // A hard stop at the radar pins every lower-right bearing to the same pixel
+    // on short screens. Ease into the last two arc widths above the dock, leaving
+    // the normal obstacle and neighbour checks in charge of the final seat.
+    if (!missile && edge === EDGE_RIGHT && viewportW - EDGE_CENTER_PX + halfCross > reservedRects[1].x) {
+      const limit = reservedRects[1].y - halfAlong - EDGE_GAP_PX - 0.25;
+      const reach = Math.min(2 * ARC_SPAN_PX, limit - minAlong);
+      const start = limit - reach;
+      if (reach > 0) {
+        // A neighbouring arc must pack above us if the other seat is inside the dock.
+        maxAlong = Math.min(maxAlong, limit);
+        if (along > start) along = limit - reach * reach / (reach + along - start);
+      }
+    }
 
     // The utility row can run into the centre voice strip. Keep that bearing
     // just below the buttons instead of bouncing between two adjacent boxes.
@@ -1379,26 +1380,6 @@ export function createThreatHalo(root, bus) {
     hostileMines[worst] = armedMines;
   }
 
-  function pushMissileCandidate(x, y, dist) {
-    if (missileCount < MISSILE_LIMIT) {
-      const i = missileCount++;
-      missileX[i] = x;
-      missileY[i] = y;
-      missileDist[i] = dist;
-      return;
-    }
-
-    let worst = 0;
-    for (let i = 1; i < MISSILE_LIMIT; i++) {
-      if (missileDist[i] > missileDist[worst]) worst = i;
-    }
-    if (dist >= missileDist[worst]) return;
-
-    missileX[worst] = x;
-    missileY[worst] = y;
-    missileDist[worst] = dist;
-  }
-
   function sortHostileCandidates() {
     for (let i = 0; i < hostileCount - 1; i++) {
       let best = i;
@@ -1451,25 +1432,6 @@ export function createThreatHalo(root, bus) {
     }
   }
 
-  function sortMissileCandidates() {
-    for (let i = 0; i < missileCount - 1; i++) {
-      let best = i;
-      for (let j = i + 1; j < missileCount; j++) {
-        if (missileDist[j] < missileDist[best]) best = j;
-      }
-      if (best === i) continue;
-      const tx = missileX[i];
-      const ty = missileY[i];
-      const td = missileDist[i];
-      missileX[i] = missileX[best];
-      missileY[i] = missileY[best];
-      missileDist[i] = missileDist[best];
-      missileX[best] = tx;
-      missileY[best] = ty;
-      missileDist[best] = td;
-    }
-  }
-
   // Indexed buckets are a derived presentation cache. A same-length entity replacement can
   // leave an old object in `ships` until the next index rebuild, and a worker mirror can briefly
   // expose a row before its transported occupant token lands. Treat the bucket entry as an ID
@@ -1491,11 +1453,10 @@ export function createThreatHalo(root, bus) {
   // reads: tier, role, silhouette, faction, armed-mine count) is rebuilt at the HUD contact-marks
   // rate (hudRates.js) or the moment the entity index changes membership. Every frame only
   // re-projects that roster and writes the edge marks, so the marks still track the picture.
-  const HOSTILE_ROSTER_INTERVAL_S = 1 / HUD_RATES.contactMarks;
+  let lastSelection, lastGun, lastPlayerLife;
   const hostileRoster = [];
   let hostileRosterCount = 0;
   let hostileRosterVersion = undefined;
-  let hostileRosterAtS = -Infinity;
   let hostileRosterPlayer = null;
   function hostileRosterDue(player, state) {
     const index = state.entityIndex;
@@ -1504,13 +1465,12 @@ export function createThreatHalo(root, bus) {
     // under fire the global key forced a full census rebuild on every frame.
     const marked = entityIndexMarked(index);
     const lanes = marked ? index.laneVersions : null;
-    const version = lanes ? `${index.laneEpoch | 0}:${lanes.shipLike | 0}` : marked ? index.version : null;
-    const simT = Number.isFinite(state.simTime) ? state.simTime : 0;
-    if (player !== hostileRosterPlayer || version !== hostileRosterVersion
-      || simT - hostileRosterAtS >= HOSTILE_ROSTER_INTERVAL_S || simT < hostileRosterAtS) {
+    const version = lanes ? `${index.laneEpoch | 0}:${lanes.shipLike | 0}` : marked ? index.version : state.entityList?.length;
+    if (player !== hostileRosterPlayer || player.occupantGeneration !== lastPlayerLife
+        || version !== hostileRosterVersion) {
       hostileRosterPlayer = player;
+      lastPlayerLife = player.occupantGeneration;
       hostileRosterVersion = version;
-      hostileRosterAtS = simT;
       return true;
     }
     return false;
@@ -1520,6 +1480,7 @@ export function createThreatHalo(root, bus) {
   function hostileRosterStale(state) {
     for (let i = 0; i < hostileRosterCount; i++) {
       const slot = hostileRoster[i];
+      if (slot.entity.alive === false || slot.life !== slot.entity.occupantGeneration) return true;
       if (slot.indexed && resolveIndexedHostileEntity(state, slot.entity) !== slot.entity) return true;
     }
     return false;
@@ -1559,7 +1520,9 @@ export function createThreatHalo(root, bus) {
       let slot = hostileRoster[hostileRosterCount];
       if (!slot) hostileRoster[hostileRosterCount] = slot = { entity: null, indexed: false, tier: 0, role: '', token: '', faction: null, mineLayer: false };
       hostileRosterCount += 1;
+      if (slot.entity !== entity || slot.life !== entity.occupantGeneration) slot.pendingUntil = null;
       slot.entity = entity;
+      slot.life = entity.occupantGeneration;
       slot.indexed = !!(census.indexed || indexedShips);
       slot.tier = contactThreatTier(entity, true);
       slot.role = occRule ? occRule.role : (entity.role || (entity.data && (entity.data.role || entity.data.trafficRole)) || 'unknown');
@@ -1570,15 +1533,19 @@ export function createThreatHalo(root, bus) {
     for (let i = hostileRosterCount; i < hostileRoster.length; i++) hostileRoster[i].entity = null;
   }
 
-  function collectHostiles(player, state, worldToScreen) {
-    hostileCount = 0;
+  const winnerById = new Map();
+  let lastRankTick;
+  function collectHostiles(player, state, worldToScreen, rank) {
     tetherPass += 1;
-    if (hostileRosterDue(player, state) || hostileRosterStale(state)) rebuildHostileRoster(player, state);
+    if (hostileRosterDue(player, state) || hostileRosterStale(state)) rank = true;
+    if (rank) rebuildHostileRoster(player, state);
     const playerVelX = player.vel && Number.isFinite(player.vel.x) ? player.vel.x : 0;
     const playerVelZ = player.vel && Number.isFinite(player.vel.z) ? player.vel.z : 0;
     for (let i = 0; i < hostileRosterCount; i++) {
       const slot = hostileRoster[i];
       const entity = slot.entity;
+      slot.wasEligible = slot.eligible;
+      slot.eligible = false;
       if (!entity || entity.alive === false || !entity.pos) continue;
       const dx = entity.pos.x - player.pos.x;
       const dz = entity.pos.z - player.pos.z;
@@ -1587,6 +1554,13 @@ export function createThreatHalo(root, bus) {
 
       readPresentedWorldPosition(state, entity, projectionWorld);
       const projected = worldToScreen(projectionWorld, projectionScreen);
+      const pending = entity.data?.ai?._attackTelegraph;
+      if (Number.isFinite(pending?.until) && pending.until > state.simTime
+          && (pending.until !== slot.pendingUntil || !cueForIds(entity.id, null, entity.occupantGeneration))) {
+        noteTelegraph({ entityId: entity.id, kind: pending.kind || 'engine_flare',
+          durationTicks: TELEGRAPH_CUE_TICKS, tick: haloTick }, haloTick);
+      }
+      slot.pendingUntil = pending?.until;
       const cue = cueForIds(entity.id, null, entity.occupantGeneration);
       const telegraphed = !!cue;
       if (!projected) continue;
@@ -1621,23 +1595,63 @@ export function createThreatHalo(root, bus) {
       const closing = -((relX * dx + relZ * dz) / Math.max(1, dist));
       const closure = clamp(closing / HOSTILE_CLOSING_FOR_MAX, 0, 1);
       const opacity = HOSTILE_OPACITY_BASE + closure * (HOSTILE_OPACITY_MAX - HOSTILE_OPACITY_BASE);
-      pushHostileCandidate(
-        sx, sy, slot.tier,
-        telegraphed ? 1 : 0, closingBucketOf(closing), Math.floor(dist / DIST_BAND_WU),
-        opacity, slot.role, slot.token, slot.faction, entity.id, entity.occupantGeneration ?? null, projected.behind === true,
-        // FIGHT-11 — the layer's live screen, counted where the label is read: armed
-        // hulls only, and only for the mine-layer doctrine. Every other hull passes 0,
-        // so its label never carries a count.
-        slot.mineLayer ? countArmedOwnerMines(state, entity.id) : 0,
-      );
+      const bucket = closingBucketOf(closing);
+      const band = Math.floor(dist / DIST_BAND_WU);
+      // A stationary same-tick pose correction only moves the mark. Compare with
+      // the last solve so a crossing still counts on the next simulation tick.
+      const crossed = band !== slot.rankedBand && (haloTick !== lastRankTick || closing !== 0);
+      if (crossed || slot.tele !== telegraphed || (bucket === 2 && slot.bucket !== 2)) rank = true;
+      slot.eligible = true;
+      slot.x = sx;
+      slot.y = sy;
+      slot.behind = projected.behind === true;
+      slot.opacity = opacity;
+      slot.tele = telegraphed;
+      slot.bucket = bucket;
+      slot.band = band;
     }
 
-    sortHostileCandidates();
+    // A disappearing winner frees its slot immediately. Between solves only update geometry
+    // and live readings, keeping the selected order through intra-band jitter.
+    for (let i = 0; !rank && i < hostileRosterCount; i++) {
+      const slot = hostileRoster[i];
+      if (slot.wasEligible !== slot.eligible) rank = true;
+    }
+    if (rank) hostileCount = 0;
+    for (let i = 0; i < hostileRosterCount; i++) {
+      const slot = hostileRoster[i];
+      if (!slot.eligible) continue;
+      const entity = slot.entity;
+      const winner = rank ? -1 : winnerById.get(entity.id);
+      if (winner === undefined) continue;
+      const mines = slot.mineLayer ? countArmedOwnerMines(state, entity.id) : 0;
+      if (rank) {
+        slot.rankedBand = slot.band;
+        pushHostileCandidate(slot.x, slot.y, slot.tier, slot.tele ? 1 : 0, slot.bucket, slot.band,
+          slot.opacity, slot.role, slot.token, slot.faction, entity.id, slot.life ?? null, slot.behind, mines);
+      } else {
+        hostileX[winner] = slot.x;
+        hostileY[winner] = slot.y;
+        hostileOpacity[winner] = slot.opacity;
+        hostileBucket[winner] = slot.bucket;
+        hostileBehind[winner] = slot.behind ? 1 : 0;
+        hostileMines[winner] = mines;
+      }
+    }
+    if (rank) {
+      lastRankTick = haloTick;
+      sortHostileCandidates();
+      winnerById.clear();
+      for (let i = 0; i < hostileCount; i++) winnerById.set(hostileId[i], i);
+    }
     pruneTetherCutLatches();
+    return rank;
   }
 
-  function collectMissiles(player, state, worldToScreen) {
-    missileCount = 0;
+  const seekers = [];
+  const nearest = [];
+  function collectMissiles(player, state, worldToScreen, rank) {
+    let count = 0;
     const index = state.entityIndex;
     const projectiles = entityIndexMarked(index) && Array.isArray(index.projectiles)
       ? index.projectiles
@@ -1661,10 +1675,33 @@ export function createThreatHalo(root, bus) {
       const dx = entity.pos.x - player.pos.x;
       const dz = entity.pos.z - player.pos.z;
       const dist = Math.hypot(dx, dz);
-      pushMissileCandidate(sx, sy, dist);
+      const row = seekers[count] ??= {};
+      if (row.id !== entity.id || row.life !== entity.occupantGeneration) rank = true;
+      row.id = entity.id;
+      row.life = entity.occupantGeneration;
+      row.x = sx;
+      row.y = sy;
+      row.dist = dist;
+      count++;
     }
-
-    sortMissileCandidates();
+    if (count !== seekers.length) rank = true;
+    seekers.length = count;
+    if (rank) {
+      nearest.length = 0;
+      for (const row of seekers) {
+        let at = nearest.length;
+        while (at && nearest[at - 1].dist > row.dist) at--;
+        if (at >= MISSILE_LIMIT) continue;
+        nearest.splice(at, 0, row);
+        if (nearest.length > MISSILE_LIMIT) nearest.pop();
+      }
+    }
+    missileCount = nearest.length;
+    for (let i = 0; i < missileCount; i++) {
+      missileX[i] = nearest[i].x;
+      missileY[i] = nearest[i].y;
+    }
+    return rank;
   }
 
   // Solver-failure grace: a reserved rect sweeping through an arc's only viable band made the
@@ -1817,10 +1854,12 @@ export function createThreatHalo(root, bus) {
       const rect = reservedRects[index];
       return rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null;
     },
-    update(player, state, worldToScreen, obstacles = null) {
+    update(player, state, worldToScreen, obstacles = null, scheduled = false,
+      selected = state?.player?.targetId, gun = null) {
       if (state) refreshWardScreenPublication(state);
       applyWardScreenMark(layer, state);
       if (!player || !state || typeof worldToScreen !== 'function' || !player.pos) {
+        hostileRosterPlayer = null;
         hideAllSlots();
         return;
       }
@@ -1828,19 +1867,12 @@ export function createThreatHalo(root, bus) {
       haloTick = tick;
       haloSim = Number.isFinite(state.simTime) ? state.simTime : tick / 60;
       expireTelegraphCues(tick, state);
-      // Hazard harvest is a fallback for silently-stamped telegraph data, so it only needs to
-      // run when entity membership changed or on a slow heartbeat (in-place _attackTelegraph
-      // stamps do not bump the index version). Skipping it between those moments removes a
-      // five-bucket entity scan from the steady overlay cadence.
+      // The same contact pass covers leftover hazards. Live windups are read on the hull below.
       const index = state.entityIndex;
       const version = entityIndexMarked(index) ? index.version : null;
-      const simT = Number.isFinite(state.simTime) ? state.simTime : tick / 60;
-      if (version !== lastHarvestIndexVersion
-        || simT - lastHarvestAtS >= HARVEST_HEARTBEAT_S
-        || simT < lastHarvestAtS) {
+      if (scheduled || player !== hostileRosterPlayer || version !== lastHarvestIndexVersion) {
         harvestLeftoverTelegraphs(state, tick);
         lastHarvestIndexVersion = version;
-        lastHarvestAtS = simT;
       }
       expireTelegraphCues(tick, state);
       haloPlayer = player;
@@ -1862,13 +1894,18 @@ export function createThreatHalo(root, bus) {
       // Dim the incoming wind-up only. Lock, countermeasure and missile
       // warnings keep their own contrast when the room fills with shots.
       telegraphOpacity = state.render?.projectilePressure ? .4 : 1;
-      collectHostiles(player, state, worldToScreen);
-      collectMissiles(player, state, worldToScreen);
+      const rank = scheduled || incomingCue || selected !== lastSelection || gun !== lastGun;
+      incomingCue = false;
+      lastSelection = selected;
+      lastGun = gun;
+      const missileChange = collectMissiles(player, state, worldToScreen, rank);
+      const reranked = collectHostiles(player, state, worldToScreen, rank || missileChange);
       // The countermeasure read is bound to the missile slots: it exists only while an inbound
       // seeker holds a halo slot AND a CM is fitted (countermeasureReadiness → null otherwise),
       // so it is a contextual instrument over the exact threat the verb answers.
       const cmState = countermeasureSlotState(countermeasureReadiness(player), missileCount > 0);
       applySlots(cmState);
+      return reranked;
     },
     destroy() {
       if (typeof busUnsub === 'function') {

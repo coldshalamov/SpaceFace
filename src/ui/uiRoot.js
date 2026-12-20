@@ -274,6 +274,7 @@ import { createStage } from './stage.js';
 import { installSwarmTeaching } from './swarmTeaching.js';
 import { createSwarmRunHud } from './swarmHudLayer.js';
 import { survivalHud } from './survivalHud.js';
+import { registerRootHudTasks } from './hudRates.js';
 import { createWatchlistHud } from './watchlistHud.js';
 import { createGlobalFind } from './globalFind.js';
 import { createDiscoveryPlate } from './discoveryPlate.js';
@@ -1312,6 +1313,7 @@ export const ui = {
     if (this.markerCanvas) ctx.markerCanvas = this.markerCanvas;
     else delete ctx.markerCanvas;
     this.hud = createHud(ctx, this.alerts);
+    this._derelictTask = registerRootHudTasks(this);
     this.bandHud = createBandHud(ctx);
     this.fieldBuild = createFieldBuildMode(ctx);
     const offFieldToggle = this.bus.on('ui:toggleFieldBuild', () => this.fieldBuild?.toggle());
@@ -2332,23 +2334,42 @@ export const ui = {
       // The independent target cursor owns the pointer in flight. Screens restore their
       // native pointer; the aim marker stays alive under live overlays (second arg).
       if (this._syncFlightCursor) this._syncFlightCursor(hudVisible && !modalOpen, hudVisible);
+      // BLACKBOX RUNS: the low-chrome expedition instrument mounts once the
+      // registry can hand over its system (real same-lane, mirrored facade in
+      // the worker lane), then repaints at 8 Hz under the shared flight gate.
+      // Off-sector or behind chrome it hides on the very frame the gate closes.
+      if (!this.derelictExpeditionHud && !this._derelictHudFailed) {
+        const bbSystem = this.ctx?.registry?.get?.('derelictExpedition');
+        if (bbSystem) {
+          try {
+            this.derelictExpeditionHud = createDerelictExpeditionHud({
+              root: document.getElementById('ui-root'), system: bbSystem, helpers: this.helpers,
+            });
+          } catch (err) {
+            this._derelictHudFailed = true;
+            try { console.warn('[ui] BLACKBOX RUNS HUD mount failed:', err); } catch (_) {}
+          }
+        }
+      }
+      const derelictVisible = hudVisible && st.world?.currentSectorId === BLACKBOX_RUNS_SITE.sectorId;
+      if (!derelictVisible && this._derelictHidden !== true) {
+        this.derelictExpeditionHud?.update({ visible: false });
+      }
+      if (derelictVisible && this._derelictHidden !== false) this._derelictTask?.request();
+      this._derelictHidden = !derelictVisible;
       if (this.hud) {
         if (hudVisible) {
           if (!this._hudVisibleLast && this.hud.forceRefresh) {
-            // Title, loading and dock time cannot make a second cold HUD job
-            // starved enough to run past the first visible frame's budget.
-            this.hud.frameTasks?.rebaseDeadlines();
             this.hud.forceRefresh();
             // Moment 3 (Task B §2.3): the HUD arrives on undock — only when the HUD was hidden by
             // the dock, not by a pause screen or a menu.
             if (this._hudHiddenByDock && typeof this.hud.arrive === 'function') this.hud.arrive();
           }
           this._hudHiddenByDock = false;
-          this.hud.frame(dt, true);
         } else {
           this._hudHiddenByDock = docked;
-          if (this.hud.tickHidden) this.hud.tickHidden(dt, this._hudVisibleLast !== false);
         }
+        this.hud.frame(dt, true, hudVisible, this._hudVisibleLast !== false);
         this._hudVisibleLast = hudVisible;
       }
       // Not gated on hudVisible: a paused, docked or finished Swarm run still has one current plate.
@@ -2389,42 +2410,6 @@ export const ui = {
         if (this.towjawOverlay && towjawReal) towjawReal.setPresentation(this.towjawOverlay);
       }
       if (this.towjawOverlay && presenterWants(this.towjawOverlay)) this.towjawOverlay.draw();
-      // BLACKBOX RUNS: the low-chrome expedition instrument mounts once the
-      // registry can hand over its system (real same-lane, mirrored facade in
-      // the worker lane), then repaints at 8 Hz under the shared flight gate.
-      // Off-sector or behind chrome it hides on the very frame the gate closes.
-      if (!this.derelictExpeditionHud && !this._derelictHudFailed) {
-        const bbSystem = this.ctx?.registry?.get?.('derelictExpedition');
-        if (bbSystem) {
-          try {
-            this.derelictExpeditionHud = createDerelictExpeditionHud({
-              root: document.getElementById('ui-root'), system: bbSystem, helpers: this.helpers,
-            });
-          } catch (err) {
-            this._derelictHudFailed = true;
-            try { console.warn('[ui] BLACKBOX RUNS HUD mount failed:', err); } catch (_) {}
-          }
-        }
-      }
-      const derelictVisible = hudVisible && st.world?.currentSectorId === BLACKBOX_RUNS_SITE.sectorId;
-      this._derelictHudElapsed = (this._derelictHudElapsed || 0) + Math.max(0, Number.isFinite(dt) ? dt : 0);
-      this._derelictHudFrames = (this._derelictHudFrames || 0) + 1;
-      if (!derelictVisible) {
-        // The hide pass needs one call on the visible→hidden edge, not one per hidden frame.
-        if (this._derelictHidden !== true) this.derelictExpeditionHud?.update({ visible: false });
-        this._derelictHidden = true;
-        this._derelictHudElapsed = 0.125;
-        this._derelictHudFrames = 0;
-      } else {
-        this._derelictHidden = false;
-        // The elapsed gate collapses to every frame once frames run slower than 0.125 s; the
-        // frame count keeps the repaint at every other presented frame in that regime.
-        if (this._derelictHudElapsed >= 0.125 && this._derelictHudFrames >= 2) {
-          this._derelictHudElapsed = 0;
-          this._derelictHudFrames = 0;
-          this.derelictExpeditionHud?.update({ visible: true });
-        }
-      }
       // An empty deck's tick() is a no-op; only fan it out while entries can expire or lay out.
       if (this.promptDeck && typeof this.promptDeck.tick === 'function'
           && (typeof this.promptDeck.size !== 'number' || this.promptDeck.size > 0)) this.promptDeck.tick();
@@ -2435,12 +2420,6 @@ export const ui = {
       else this.comms?.tickLines();
       // Coalesce this paint's receipt, prompt, alert and caption mutations after their owners tick.
       if (hudVisible) (this.hud?.flushReceiptLaneAfterLayout || this.hud?.flushReceiptLane)?.();
-      // refresh the active modal screen at a low cadence (event-driven screens also self-update)
-      this._rt = (this._rt || 0) + 1;
-      if ((this._rt % 18) === 0 && this.screenManager && this.screenManager.isOpen()) {
-        const def = this.screenManager.getActiveScreenDef && this.screenManager.getActiveScreenDef();
-        if (def && def.refresh) def.refresh(this.ctx, { periodic: true });
-      }
     } catch (err) {
       this._fe = (this._fe || 0) + 1;
       if (this._fe <= 10) console.error('[ui] frame error:', err);

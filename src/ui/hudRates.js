@@ -24,6 +24,9 @@ export const HUD_RATES = Object.freeze({
   hitFlash: 0,
   // The scope keeps its sensor sweep at 10 Hz.
   scope: 10,
+  derelict: 8,
+  openScreen: 3,
+  watchlist: 1,
   // Everything else the owner named.
   readouts: 5,
   tetherBlock: 5,
@@ -46,9 +49,23 @@ export const HUD_RATES = Object.freeze({
 /** A stable name for each rate group, in the order the frame should run them. */
 export const HUD_RATE_GROUPS = Object.freeze([
   'speedGauge', 'reticle', 'lock', 'lineState', 'hitFlash',
-  'scope',
+  'scope', 'derelict', 'openScreen', 'watchlist',
   'overlayGeometry',
   'readouts', 'tetherBlock', 'counters', 'objectiveText',
   'missionTracker', 'contextRow', 'targetCard', 'contactRoster', 'contactMarks',
   'glanceChrome',
 ]);
+
+// These jobs outlive flight visibility. Resolve the current mounts at execution time.
+export function registerRootHudTasks(ui) {
+  const tasks = ui.hud.frameTasks;
+  const derelict = tasks.register('derelict', () => {
+    if (ui._derelictHidden === false) ui.derelictExpeditionHud?.update({ visible: true });
+  }, { hz: HUD_RATES.derelict });
+  tasks.register('open-screen', () => {
+    const manager = ui.screenManager;
+    if (manager?.isOpen()) manager.getActiveScreenDef?.()?.refresh?.(ui.ctx, { periodic: true });
+  }, { hz: HUD_RATES.openScreen });
+  tasks.register('watchlist', () => ui.watchlistHud?.refresh(), { hz: HUD_RATES.watchlist });
+  return derelict;
+}

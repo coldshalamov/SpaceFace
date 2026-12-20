@@ -27,11 +27,7 @@ import { createSelectorRects } from './hudAvoidRects.js';
 import { displayedPlayerLine } from '../core/inputCapture.js';
 import { filamentCurrent } from '../core/fields/fieldReadModel.js';
 import { liveSwarmIronMaw } from '../combat/capitalBossGeometry.js';
-import {
-  clearHudSignature,
-  clearHudSignatures,
-  hudFieldsUnchanged,
-} from './hudSkipUnchanged.js';
+import { createHudLeanSlice } from './hudLeanInputs.js';
 // Massline Cadence v1 overlay: the pre-release instrument (phase, ON VECTOR status, conditional
 // coast-window strip, exit speed / signed clearance / line length). This module is the mount
 // owner per the delivery's INTEGRATION-NOTES §6: we create it in _ensureDom, feed it state in
@@ -893,8 +889,14 @@ function writeMasslineHudFields(fields, state, player) {
   return index;
 }
 
+const lineSlices = new WeakMap();
 export function masslineHudInputsUnchanged(state, player) {
-  return hudFieldsUnchanged(state, 'masslineHud', writeMasslineHudFields, player);
+  let changed = lineSlices.get(state);
+  if (!changed) {
+    changed = createHudLeanSlice(writeMasslineHudFields);
+    lineSlices.set(state, changed);
+  }
+  return !changed(state, player);
 }
 
 // An earned cue that rides the drawn load, even on the quiet flight glass.
@@ -1136,7 +1138,7 @@ export const masslineHud = {
       this.state.masslineDenial = null;
       this.state.masslineReleaseVerdict = null;
     }
-    clearHudSignature(this.state, 'masslineHud');
+    lineSlices.delete(this.state);
   },
 
   destroy() {
@@ -1159,7 +1161,7 @@ export const masslineHud = {
       this.state.masslineDenial = null;
       this.state.masslineReleaseVerdict = null;
     }
-    clearHudSignatures(this.state);
+    lineSlices.delete(this.state);
   },
 
   update(dt, state) {
@@ -2177,7 +2179,7 @@ export const masslineHud = {
     // Visibility gates are outside the normal signature (there is no player/projection payload to
     // hash there). Forget the last visible signature so re-entering flight repaints a recreated or
     // previously hidden tree even when the underlying values happen to be unchanged.
-    clearHudSignature(this.state, 'masslineHud');
+    lineSlices.delete(this.state);
     setStyle(dom.threatMark, 'display', 'none');
     setStyle(dom.snagMark, 'display', 'none');
     setStyle(dom.ringSvg, 'display', 'none');
@@ -2372,7 +2374,7 @@ export const masslineHud = {
     };
     // A recreated DOM tree must receive its first complete paint even when the state object was
     // reused across a route/new-run boundary and its previous signature happens to match.
-    clearHudSignatures(this.state);
+    lineSlices.delete(this.state);
     return this._dom;
   },
 };

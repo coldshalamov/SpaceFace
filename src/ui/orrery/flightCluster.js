@@ -5,6 +5,7 @@ import { ensureStyle } from '../kit/style.js';
 import { clearAttr, setAttr, setClass, setCssVar, setHidden, setStyle, setText } from '../kit/bind.js';
 import { reducedMotion } from './motion.js';
 import { createLineRatchet } from './lineRatchet.js';
+import { createHudLeanSlice } from '../hudLeanInputs.js';
 import { nextFlightDecision, NEXT_DECISION_CLASS } from './nextDecision.js';
 import { ringLegendText } from './ringLegend.js';
 import { arsenalIcon } from './arsenalGlyphs.js';
@@ -345,7 +346,18 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
 
   let rigMirror = false;
   let lastOrdnance = null;
-  let lastCaption;
+  const labelsChanged = createHudLeanSlice((out, d) => {
+    out[0] = d.moreKey;
+    out[1] = d.powerCaption?.name;
+    out[2] = d.powerCaption?.text ?? d.powerCaption;
+    out[3] = d.hull;
+    out[4] = d.shield;
+    out[5] = d.hullMax;
+    out[6] = d.shieldMax;
+    out[7] = d.swarm;
+    out[8] = d.ordnance;
+    return 9;
+  });
   const rail = groups.flatMap(group => group.slots).filter(slot => !['0', '7', '8'].includes(String(slot.id)));
   const keyText = key => key === '—' ? '' : String(key || '').replace(/^Tap\s+/i, '');
 
@@ -474,15 +486,17 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
     if (!d) return;
     ratchet.update({ line: d.line, boost: d.boost, boosting: d.boosting === true, drive: d.driveActive === true });
     if (d.ordnance && d.ordnance !== lastOrdnance) paintOrdnance(d.ordnance, motionReduced || reducedMotion(), flashReduced);
-    if (moreKeyEl && typeof d.moreKey === 'string' && d.moreKey) {
-      setText(moreKeyEl, d.moreKey);
-      setAttr(moreBtn, 'aria-label', `More actions, key ${d.moreKey}`);
-      setAttr(moreBtn, 'data-why', `More actions — open the context wheel (${d.moreKey})`);
-      setAttr(moreBtn, 'data-why-brief', `More · ${d.moreKey}\nOpen the context wheel: countermeasures, bombs, cloak, cruise, travel burn, beacons and more`);
-    }
-    if (lastCaption !== d.powerCaption) {
-      lastCaption = d.powerCaption;
-      setPowerCaption(lastCaption);
+    if (labelsChanged(d)) {
+      if (moreKeyEl && typeof d.moreKey === 'string' && d.moreKey) {
+        setText(moreKeyEl, d.moreKey);
+        setAttr(moreBtn, 'aria-label', `More actions, key ${d.moreKey}`);
+        setAttr(moreBtn, 'data-why', `More actions — open the context wheel (${d.moreKey})`);
+        setAttr(moreBtn, 'data-why-brief', `More · ${d.moreKey}\nOpen the context wheel: countermeasures, bombs, cloak, cruise, travel burn, beacons and more`);
+      }
+      setPowerCaption(d.powerCaption);
+      const decision = nextFlightDecision(d, { swarm: d.swarm === true });
+      setText(nextEl, decision);
+      setHidden(nextEl, decision === '');
     }
 
     const tethered = !!d.tether && d.tether.state !== 'Idle';
@@ -504,9 +518,6 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
       setCssVar(strainFill, '--cable', (1 - .6 * reach).toFixed(2));
       if (limit !== null) setStyle(strainNotch, 'transform', `translateX(${Math.round(reach * 100)}%)`);
     }
-    const decision = nextFlightDecision(d, { swarm: d.swarm === true });
-    setText(nextEl, decision);
-    setHidden(nextEl, decision === '');
   }
 
   function arrive() {
@@ -514,14 +525,23 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
   }
 
   // Keep the ship identity accessible without a second status dial.
+  const legendChanged = createHudLeanSlice((out, next) => {
+    out[0] = next.defName;
+    out[1] = next.classLine;
+    out[2] = next.customName;
+    return 3;
+  });
+  let legend;
   function setRingLegend(next = {}) {
+    if (!legendChanged(next)) return legend;
     const text = ringLegendText({
       defName: next.defName != null ? next.defName : name,
       classLine: next.classLine != null ? next.classLine : classLine,
       customName: next.customName,
     });
     setAttr(root, 'aria-label', `Ship status · ${text}`);
-    return text;
+    legend = text;
+    return legend;
   }
   setRingLegend();
   return {

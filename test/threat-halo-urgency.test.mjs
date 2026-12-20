@@ -154,6 +154,8 @@ test('a telegraphed attacker is favored inside its tier, then the cue expires qu
     const calm = hostile('calm', { x: 600, z: 0 }, { x: 0, z: 0 });
     const announced = hostile('announced', { x: 900, z: 0 }, { x: 0, z: 0 });
     const state = { tick: 10, simTime: 10 / 60, playerId: p.id, entityList: [p, calm, announced] };
+    halo.update(p, state, projectorFor(0.2));
+    assert.deepEqual(visibleIds(halo), ['calm', 'announced']);
     bus.emit('ai:telegraph', {
       entityId: 'announced', mineId: null, kind: 'engine_flare',
       durationTicks: TELEGRAPH_CUE_TICKS, tick: 10,
@@ -215,6 +217,43 @@ test('no arc lands on the projected objective marker', () => {
       assert.ok(!overridesObjective(rec.x, rec.y, box), 'arc pushed off the objective marker');
     }
   } finally {
+    globalThis.document = oldDoc;
+  }
+});
+
+test('between contact passes the halo tracks motion and reranks on imminent closure, target and life loss', () => {
+  const oldDoc = globalThis.document;
+  const mock = mockDocument();
+  globalThis.document = mock.document;
+  const halo = createThreatHalo(mock.document.createElement('div'), busOf());
+  try {
+    const p = player();
+    const a = hostile('a', { x: 750, z: 0 });
+    const b = hostile('b', { x: 950, z: 0 });
+    const state = { tick: 1, simTime: 1 / 60, player: {}, playerId: p.id, entityList: [p, a, b] };
+    const project = projectorFor();
+    halo.update(p, state, project);
+    assert.deepEqual(visibleIds(halo), ['a', 'b']);
+    const y = shownHostiles(halo)[0].y;
+    a.pos.z = 300;
+    b.pos.x = 500;
+    assert.equal(halo.update(p, state, project), false);
+    assert.deepEqual(visibleIds(halo), ['a', 'b']);
+    assert.notEqual(shownHostiles(halo)[0].y, y);
+    b.vel.x = -150;
+    assert.equal(halo.update(p, state, project), true);
+    assert.deepEqual(visibleIds(halo), ['b', 'a']);
+    b.vel.x = 0;
+    b.pos.x = 1500;
+    state.player.targetId = 'a';
+    assert.equal(halo.update(p, state, project), true);
+    assert.deepEqual(visibleIds(halo), ['a', 'b']);
+    a.alive = false;
+    state.tick++;
+    assert.equal(halo.update(p, state, project), true);
+    assert.deepEqual(visibleIds(halo), ['b']);
+  } finally {
+    halo.destroy();
     globalThis.document = oldDoc;
   }
 });

@@ -6,11 +6,7 @@ import {
   captureSaveSnapshotBoundary,
   createSaveDirtyJournal,
 } from '../src/save/saveDirtyJournal.js';
-import {
-  clearHudSignatures,
-  hudFieldsUnchanged,
-  hudSignatureUnchanged,
-} from '../src/ui/hudSkipUnchanged.js';
+import { createHudLeanSlice } from '../src/ui/hudLeanInputs.js';
 import { masslineHudInputsUnchanged } from '../src/ui/masslineHud.js';
 import { entityNeedsAudioUpdate, entityNeedsExactAudio } from '../src/audio/audioActiveSet.js';
 import { PRESENTATION_TIER } from '../src/world/activityClassification.js';
@@ -32,11 +28,13 @@ test('save journal snapshots dirty facts at a boundary without serializing durin
 
 test('HUD signature cache skips only equivalent inputs and does not pollute saves', () => {
   const state = {};
-  assert.equal(hudSignatureUnchanged(state, 'massline', 'idle'), false);
-  assert.equal(hudSignatureUnchanged(state, 'massline', 'idle'), true);
-  assert.equal(hudSignatureUnchanged(state, 'massline', 'changed'), false);
+  const changed = createHudLeanSlice((out, input) => { out[0] = input.mode; return 1; });
+  state.mode = 'idle';
+  assert.equal(changed(state), true);
+  assert.equal(changed(state), false);
+  state.mode = 'changed';
+  assert.equal(changed(state), true);
   assert.equal(Object.hasOwn(state, '_hudSignatures'), false);
-  clearHudSignatures(state);
 });
 
 test('Massline HUD compares a reusable scalar block and notices movement', () => {
@@ -60,12 +58,11 @@ test('Massline HUD compares a reusable scalar block and notices movement', () =>
   assert.equal(masslineHudInputsUnchanged(state, player), true);
   player.pos.x = 2;
   assert.equal(masslineHudInputsUnchanged(state, player), false);
-  let value = 1;
-  assert.equal(hudFieldsUnchanged(state, 'scalar-test', (fields) => { fields[0] = value; return 1; }), false);
-  assert.equal(hudFieldsUnchanged(state, 'scalar-test', (fields) => { fields[0] = value; return 1; }), true);
-  value = 2;
-  assert.equal(hudFieldsUnchanged(state, 'scalar-test', (fields) => { fields[0] = value; return 1; }), false);
-  clearHudSignatures(state);
+  const moved = createHudLeanSlice((out, ship) => { out[0] = ship.pos.x; return 1; });
+  assert.equal(moved(player), true);
+  assert.equal(moved(player), false);
+  player.pos.x++;
+  assert.equal(moved(player), true);
 });
 
 test('audio active set keeps player/glass/combat voices and drops remote metadata updates', () => {

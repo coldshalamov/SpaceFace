@@ -2556,8 +2556,6 @@ export function createHud(ctx, alerts) {
   
   let guidance = null;
   let trackerOwnsGoal = false;
-  let deliveryPlace = '';
-  let trackerDeadline = '';
   const minimap = createFlightMinimap(ctx, () => guidance);
   // The full chart's symbol key and objective bracket live as long as the HUD does.
   const mapParityTeardown = installMapParityBridge();
@@ -4141,6 +4139,14 @@ export function createHud(ctx, alerts) {
   for (let i = 0; i < CONTACT_MARK_POOL; i++) contactMarkSpecs.push({ e: null, cls: null });
   let contactMarkSpecCount = 0;
 
+  function contactMarkLifeLost() {
+    for (let i = 0; i < contactMarkSpecCount; i++) {
+      const { e, life } = contactMarkSpecs[i];
+      if (e.alive === false || e.occupantGeneration !== life || state.entities.get(e.id) !== e) return true;
+    }
+    return false;
+  }
+
   function solveContactMarks() {
     contactMarkSpecCount = 0;
     const p = framePlayer;
@@ -4168,6 +4174,7 @@ export function createHud(ctx, alerts) {
       if (!contactMarkClass.living || !contactMarkClass.observed || contactMarkClass.selected) continue;
       const spec = contactMarkSpecs[contactMarkSpecCount++];
       spec.e = e;
+      spec.life = e.occupantGeneration;
       spec.cls = Object.assign(spec.cls || (spec.cls = {}), contactMarkClass);
     }
   }
@@ -4477,13 +4484,12 @@ export function createHud(ctx, alerts) {
       }
     }
     if (!massTagShown) setClass(lockMassTag, 'visible', markStillLive(lockMassTag));
-    // Edge-of-screen threat indicators live on the overlay cadence: their inputs (hostile set,
-    // projected edge placement) are refreshed at 30 Hz alongside the other world-anchored DOM.
-    if (overlayTick) {
-      threatHalo.update(p, state, helpers.worldToScreen, getFlightTextObstacles());
-      updateSensePips(p);
-    }
-    // Marks solve on the 'contact-marks' job; their transforms track the presented hulls every frame.
+    // Project on every displayed frame. An urgent change bypasses the scheduled ranking pass.
+    const reranked = threatHalo.update(p, state, helpers.worldToScreen, getFlightTextObstacles(),
+      rankContacts, truth.selectedId, truth.effectiveGunTargetId);
+    if (rankContacts || reranked || contactMarkLifeLost()) solveContactMarks();
+    rankContacts = false;
+    if (overlayTick) updateSensePips(p);
     paintContactMarks(p, truth.selectedId, truth.effectiveGunTargetId);
   }
 
@@ -5224,7 +5230,15 @@ export function createHud(ctx, alerts) {
   // HUD-RATE-1: the wanted rates are read from src/ui/hudRates.js, the one table that says how
   // often each part of the HUD may repaint. A scheduler job is only the carrier (it adds the time
   // budget and starvation protection); the rate itself is written down in exactly one place.
-  const hudTasks = createFrameTaskScheduler({ name: 'hud' });
+  const frameTasks = createFrameTaskScheduler({ name: 'hud' });
+  let flightVisible = false;
+  const hudTasks = {
+    register(name, paint, spec) {
+      return frameTasks.register(name, (elapsed) => {
+        if (flightVisible) paint(elapsed);
+      }, spec);
+    },
+  };
   let targetPanelSlowDue = true;
   let targetPanelRuns = 0;
   let lastBudgetedTargetId;
@@ -5272,8 +5286,8 @@ export function createHud(ctx, alerts) {
   // block splits into three small jobs — readouts, mission tracker, context row — so each pays
   // only its own cost inside the shared frame-task budget. Contact marks solve at their own rate
   // while their transforms keep being written every frame.
-  const readoutsTask = hudTasks.register('hud-readouts', (elapsedS) => {
-    runSlowReadouts(elapsedS);
+  const readoutsTask = hudTasks.register('hud-readouts', () => {
+    runSlowReadouts();
   }, { hz: HUD_RATES.readouts });
   const missionTrackerTask = hudTasks.register('mission-tracker', () => {
     runMissionTrackerTick();
@@ -5281,8 +5295,9 @@ export function createHud(ctx, alerts) {
   const contextRowTask = hudTasks.register('context-row', () => {
     runContextRowTick();
   }, { hz: HUD_RATES.contextRow });
-  const contactMarksTask = hudTasks.register('contact-marks', () => {
-    solveContactMarks();
+  let rankContacts = true;
+  hudTasks.register('contact-marks', () => {
+    rankContacts = true;
   }, { hz: HUD_RATES.contactMarks });
 
   // The bodies below are the exact statements the `slow` gate used to run inline; the jobs
@@ -5294,7 +5309,7 @@ export function createHud(ctx, alerts) {
     setHidden(heavyStopEl, !line);
   }
 
-  function runSlowReadouts(dtS) {
+  function runSlowReadouts() {
     updateFlightCargoBarFamily();
     forkInstrument.update(state);
     ionStormHud.update();
@@ -5304,12 +5319,13 @@ export function createHud(ctx, alerts) {
     // socket is live (cooldown, held, firing, running) or when its inputs moved; a settled rail
     // keeps the 2 Hz safety refresh. The per-frame cluster pass (speed, drift, flashes) is untouched.
     if (orreryCluster && typeof orreryCluster.updateSlow === 'function'
-      && leanFamilyDue(HUD_FAMILY.POWER_RAIL, flightClusterLive(orreryClusterEl))) {
+      && leanFamilyDue(HUD_FAMILY.POWER_RAIL,
+        leanFamilyDue(HUD_FAMILY.ORRERY_LABELS) || flightClusterLive(orreryClusterEl))) {
       orreryCluster.updateSlow(state, p);
     }
     updateHeavyHoldWarning(p);
     if (!p) return;
-    runSlowTetherBlock(p, dtS);
+    runSlowTetherBlock(p);
   }
 
   // The family gate: true when the family's inputs moved, its own animation is live, or its safety refresh came.
@@ -5319,47 +5335,26 @@ export function createHud(ctx, alerts) {
     return true;
   }
 
-  function runSlowTetherBlock(p, dtS) {
-    // Tether readout: status + target while latched. Control chips paint separately so the
-    // instrument value never becomes a rebind encyclopedia that overflows the deck.
-    const localTether = state.player && state.player.tether;
-    const remoteTether = state.player && state.player.remoteMassline;
-    const tether = localTether && localTether.active ? localTether : remoteTether;
-    const ml = masslineInstrumentReadout(tether);
-    const latching = masslineInstrumentVisible(tether);
-    if (Number.isFinite(p.hull)) {
-      if (lastObservedPlayerHull !== null && p.hull < lastObservedPlayerHull && Number.isFinite(state.simTime)) {
-        lastPlayerHullHitAt = state.simTime;
-      }
-      lastObservedPlayerHull = p.hull;
-    }
-    {
-      // Hull-hit tracking above steps on every tick; the chip
-      // adoption keeps its own once-a-second count. The attention, job, chrome and tether paint
-      // runs when its inputs moved, while the line is held (its load animates), or at 2 Hz.
-      if (++adoptCommsTicks % 10 === 1) adoptCommsChrome();
-      const now = Number(state.simTime);
-      hudLean.put(HUD_SLOT.hullHitRecent, Number.isFinite(now) && Number.isFinite(lastPlayerHullHitAt)
-        && now >= lastPlayerHullHitAt && now - lastPlayerHullHitAt <= HUD_ATTENTION_HULL_HIT_WINDOW_S ? 1 : 0);
-      // The attention word is resolved on every readouts tick (as the legacy paint does) so a
-      // hostile closing to weapons range flips the HUD into its fight state on time.
-      const hudAttention = resolveHudAttention(state, { lastPlayerHullHitAt });
-      hudLean.put(HUD_SLOT.attention, hudLean.intern(hudAttention));
-      // Bottom-third calm dim: ticked here on every readouts pass (not inside the lean-gated
-      // paint below) so the dim rises/falls on the slow clock, never on the lean cadence.
-      setAttr(root, 'data-sf-quiet', resolveHudQuiet(state, hudQuietTracker, { lastPlayerHullHitAt }) ? '1' : '0');
-      // Only a held Telekinesis cast lights its socket. Ordinary pacing keeps the HUD steady.
-      setAttr(root, 'data-sf-timestop', resolveHudTimeStop(state) ? '1' : '0');
-      // The ship's speed in m/s as a plain attribute: the speed dial left the deck (Field Hardware),
-      // and the player build has no debug hook, so play checks read motion here (slow pass, 10 Hz).
-      const v = p.vel;
-      setAttr(root, 'data-speed', v ? String(Math.round(Math.hypot(Number(v.x) || 0, Number(v.z) || 0))) : '0');
-      setAttr(root, 'data-nose', noseScreenBearing(p));
-      if (leanFamilyDue(HUD_FAMILY.READOUTS, !!latching)) paintSlowTetherReadouts(tether, latching, ml, hudAttention);
-    }
+  function runSlowTetherBlock(p) {
+    if (++adoptCommsTicks % 10 === 1) adoptCommsChrome();
+    const now = Number(state.simTime);
+    hudLean.put(HUD_SLOT.hullHitRecent, Number.isFinite(now) && Number.isFinite(lastPlayerHullHitAt)
+      && now >= lastPlayerHullHitAt && now - lastPlayerHullHitAt <= HUD_ATTENTION_HULL_HIT_WINDOW_S ? 1 : 0);
+    // The attention word is resolved on every readouts tick (as the legacy paint does) so a
+    // hostile closing to weapons range flips the HUD into its fight state on time.
+    const hudAttention = resolveHudAttention(state, { lastPlayerHullHitAt });
+    hudLean.put(HUD_SLOT.attention, hudLean.intern(hudAttention));
+    // Bottom-third calm dim: ticked here on every readouts pass (not inside the lean-gated
+    // paint below) so the dim rises/falls on the slow clock, never on the lean cadence.
+    setAttr(root, 'data-sf-quiet', resolveHudQuiet(state, hudQuietTracker, { lastPlayerHullHitAt }) ? '1' : '0');
+    // Only a held Telekinesis cast lights its socket. Ordinary pacing keeps the HUD steady.
+    setAttr(root, 'data-sf-timestop', resolveHudTimeStop(state) ? '1' : '0');
+    setAttr(root, 'data-nose', noseScreenBearing(p));
+    if (leanFamilyDue(HUD_FAMILY.READOUTS)) paintSlowTetherReadouts(hudAttention);
   }
 
-  function paintSlowTetherReadouts(tether, latching, ml, resolvedAttention) {
+  function paintSlowTetherReadouts(resolvedAttention) {
+    const tether = state.player?.tether?.active ? state.player.tether : state.player?.remoteMassline;
     const hudAttention = resolvedAttention !== undefined
       ? resolvedAttention : resolveHudAttention(state, { lastPlayerHullHitAt });
     setAttr(root, 'data-hud-attention', hudAttention);
@@ -5405,7 +5400,6 @@ export function createHud(ctx, alerts) {
       // the same predicate every other Swarm rule in this file uses.
       syncSwarmGlanceChrome(hudLeanView.swarmGlass);
     }
-    updateTetherFeedback(tether, latching, ml);
   }
 
   let leanTrackerWp = null;
@@ -5490,8 +5484,6 @@ export function createHud(ctx, alerts) {
       const marker = destination && ` to ${destination}. `;
       const split = marker && /^Deliver\s/i.test(action) ? action.indexOf(marker) : -1;
       const delivery = split > 0 && document.documentElement.dataset.sfMobileFlight !== '1';
-      deliveryPlace = delivery ? destination : '';
-      trackerDeadline = dest.deadline || '';
       setClass(missionTracker, 'sf-mt--port', !!station);
       setClass(missionTracker, 'sf-mt--delivery', delivery);
       setClass(missionTracker, 'sf-mt--has-caption', showCaption);
@@ -5499,7 +5491,7 @@ export function createHud(ctx, alerts) {
       setHidden(mtDelivery, !delivery);
       if (delivery) {
         setTextSwap(mtDeliveryTitle, action.slice(0, split).replace(/^(Deliver\s+[\d,.]+)u\b/i, '$1'));
-        setText(mtDeliveryPlace, station ? destination + ' · ' + guidance.goal.travel.distanceText : destination);
+        setText(mtDeliveryPlace, (station || trackerOwnsGoal) ? destination + ' · ' + guidance.goal.travel.distanceText : destination);
         setTextSwap(mtDeliveryStep, action.slice(split + marker.length).replace(/\.$/, ''));
       }
       const actionLine = words.action.replace(/\. · /g, ' — ');
@@ -5514,7 +5506,15 @@ export function createHud(ctx, alerts) {
       const compactReadings = bearingDeg != null
         ? readings.map((line, idx) => (idx === 0 ? line.replace(/^[↑↗→↘↓↙←↖•]\s*/, '') : line))
         : readings;
-      setText(mtReadings, compactReadings.join('\n'));
+      // Pose still follows the overlay. Only the tracker slice formats the distance and ETA.
+      const travel = guidance.goal?.travel;
+      const compactTravel = trackerOwnsGoal && !delivery && travel && (station || (
+        !mtRouteGuidance(state, guidance.waypoint) && !crackerRunEntryGuidance(state, guidance.waypoint)
+        && !(command?.mission && (command.mission.deadline_s != null || command.mission.type === 'tender_haul'))
+        && travel.distanceText !== 'ROUTE PENDING'));
+      setText(mtReadings, compactTravel
+        ? mtReadingsLine('', travel.distanceText, objectiveMarkerEtaText(travel), dest.deadline || '')
+        : compactReadings.join('\n'));
       setText(mtDetailsText, [actFull, objective, showCaption ? mtTime.textContent : ''].filter(Boolean).join('\n\n'));
       setDisplay(missionTracker, true);
     }
@@ -5700,6 +5700,15 @@ export function createHud(ctx, alerts) {
   }
   function captureLeanFrame(p, frameDt) {
     hudLean.tick(frameDt);
+    if (Number.isFinite(p?.hull)) {
+      if (lastObservedPlayerHull !== null && p.hull < lastObservedPlayerHull) {
+        rankContacts = true;
+        if (Number.isFinite(state.simTime)) lastPlayerHullHitAt = state.simTime;
+      }
+      lastObservedPlayerHull = p.hull;
+    } else {
+      lastObservedPlayerHull = null;
+    }
     const v = hudLeanView;
     const pl = state.player;
     const localTether = pl && pl.tether;
@@ -5710,6 +5719,8 @@ export function createHud(ctx, alerts) {
     // One code for what the tether readout paints: latched, acquisition ready, or idle.
     v.tetherActive = latching ? 1 : (selected && selected.status === 'ready' ? 2 : 0);
     v.tetherLatching = latching;
+    updateTetherFeedback(tether, latching, latching ? masslineInstrumentReadout(tether) : null);
+
     v.tetherTarget = latching ? (tether.targetId ?? tether) : (selected || null);
     v.swarmGlass = isSwarmGlass(state);
     const index = state.entityIndex;
@@ -5750,6 +5761,9 @@ export function createHud(ctx, alerts) {
     const body = typeof document !== 'undefined' ? document.body : null;
     v.decisionOpen = !!(body && body.classList && body.classList.contains('sf-flight-decision-open'));
     captureHudLeanInputs(hudLean, state, p, target, v);
+    if (leanFamilyDue(HUD_FAMILY.FLIGHT_TEXT)) {
+      setAttr(root, 'data-speed', String(hudLean.values[HUD_SLOT.speedText]));
+    }
   }
   // G-LOC: `active` 0 = no player or reduced motion (vignette off), 1 = live build-up. The slot
   // also records which side of zero the raw fraction is on (1 clear, 2 showing): a last fade frame
@@ -5795,7 +5809,16 @@ export function createHud(ctx, alerts) {
     }
   }
 
-  function frame(dt, deferReceiptPlacement = false) {
+  function frame(dt, deferReceiptPlacement = false, visible = true, enteringHidden = true) {
+    if (visible && !flightVisible) frameTasks.rebaseDeadlines();
+    flightVisible = visible;
+    if (visible) paintFlight(dt);
+    else tickHidden(dt, enteringHidden);
+    frameTasks.run();
+    if (visible && !deferReceiptPlacement) flushReceiptLane();
+  }
+
+  function paintFlight(dt) {
     // Read dirty obstacle geometry before this frame's HUD writes (the Swarm class toggle below is
     // one of them: run first it made this read lay the whole page out on the spot).
     if (objectiveEdgeBoxes.stale) objectiveEdgeObstacles();
@@ -5824,17 +5847,6 @@ export function createHud(ctx, alerts) {
       minimapTask.request();
     } else if (overlayTick && (guidance.goal || guidance.berth)) {
       refreshFlightPose(guidance, p);
-      if (trackerOwnsGoal && guidance.goal) {
-        const travel = guidance.goal.travel;
-        if (deliveryPlace) setText(mtDeliveryPlace, deliveryPlace + ' · ' + travel.distanceText);
-        else if (guidance.goal.station || (!mtRouteGuidance(state, guidance.waypoint)
-          && !crackerRunEntryGuidance(state, guidance.waypoint)
-          && !(guidance.command?.mission && (guidance.command.mission.deadline_s != null
-            || guidance.command.mission.type === 'tender_haul'))
-          && travel.distanceText !== 'ROUTE PENDING')) {
-          setText(mtReadings, mtReadingsLine('', travel.distanceText, objectiveMarkerEtaText(travel), trackerDeadline));
-        }
-      }
     }
 
     // --- Optical G-force lag & G-LOC simulation (Blueprint Category D) ---
@@ -5994,8 +6006,6 @@ export function createHud(ctx, alerts) {
     flightMarkerSource.reducedMotion = isMotionReduced || getFlashReduced() || !!(state.settings && state.settings.video && state.settings.video.flashReduce);
     paintFlightMarkers(markerCanvas, flightMarkerSource);
 
-    hudTasks.run();
-    if (!deferReceiptPlacement) flushReceiptLane();
   }
 
   function tickHidden(dt, entering = true) {
@@ -7852,7 +7862,7 @@ export function createHud(ctx, alerts) {
     readoutsTask.request();
     missionTrackerTask.request();
     contextRowTask.request();
-    contactMarksTask.request();
+    rankContacts = true;
     slowPassArmed = true;
     overlayPassArmed = true;
     slowPassTask.request();
@@ -7899,7 +7909,7 @@ export function createHud(ctx, alerts) {
   refreshLeftContextClasses();
 
   return {
-    frame, frameTasks: hudTasks, flushReceiptLane, flushReceiptLaneAfterLayout, tickHidden, forceRefresh, setVisible, arrive,
+    frame, frameTasks, flushReceiptLane, flushReceiptLaneAfterLayout, tickHidden, forceRefresh, setVisible, arrive,
     registerExternalFlightCaption, refreshExternalFlightCaption, releaseExternalFlightCaption,
     getFlightTextObstacles, cargoBag,
     getFloorPadLabelRects: floatingText.getFloorPadLabelRects,

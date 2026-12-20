@@ -19,7 +19,7 @@
 // Engineering contracts:
 //   - Read-only presentation: never writes state.run, never emits gameplay intents.
 //   - Zero layout reads (getBoundingClientRect, offsetWidth...) and zero querySelector in update().
-//   - Writes DOM only on change via hudFieldsUnchanged (src/ui/hudSkipUnchanged.js) + slot caches.
+//   - Writes DOM only on change via a lean view slice + slot caches.
 //   - All bar fills move by transform: scaleX(...) / translateX(...), never style.width.
 //   - Reduced motion (sf-reduce-motion, sf-reduce-flash, prefers-reduced-motion, arcadeEffects=reduced):
 //     no flash, pulse, or climb pop; all words still update immediately.
@@ -29,7 +29,7 @@ import { swarmCourseFor } from '../data/swarmCourse.js';
 import { SWARM_ROOM_KILL_PAY, swarmRoomPayForPhrase } from '../data/swarmJuice.js';
 import { isSwarmDeepRun } from '../systems/survivalSwarm.js';
 import { CIRCUIT_ROUNDS_PER_STAGE, CIRCUIT_STAGE_COUNT } from '../systems/survivalCircuit.js';
-import { hudFieldsUnchanged } from './hudSkipUnchanged.js';
+import { createHudLeanSlice } from './hudLeanInputs.js';
 import { requestUiFrame } from './uiFrameClock.js';
 
 export const SWARM_HUD_STYLE_ID = 'sf-swhud-css';
@@ -113,6 +113,64 @@ export function createSwarmHudLayer() {
   let dom = null;
   const cache = Object.create(null);
   let lastStateRef = null;
+  const viewChanged = createHudLeanSlice((out, v) => {
+    let i = 0;
+    out[i++] = v.reduced;
+    out[i++] = v.level;
+    out[i++] = v.xpFracQ;
+    out[i++] = v.xpFlashAt;
+    out[i++] = v.xpFlashing;
+    out[i++] = v.levelRideText;
+    out[i++] = v.look;
+    out[i++] = v.pilotQuip;
+    out[i++] = v.banked;
+    out[i++] = v.pickText;
+    out[i++] = v.pickPulsing;
+    out[i++] = v.pickPulseAt;
+    out[i++] = v.bannerOwnsTop;
+    out[i++] = v.subCallActive;
+    out[i++] = v.bossVisible;
+    out[i++] = v.bossKicker;
+    out[i++] = v.bossName;
+    out[i++] = v.bossPctText;
+    out[i++] = v.bossFracQ;
+    out[i++] = v.bossAria;
+    out[i++] = v.bossPips;
+    out[i++] = v.bossTicks;
+    out[i++] = v.bossBuildName;
+    out[i++] = v.bossInst;
+    out[i++] = v.roundKicker;
+    out[i++] = v.roundName;
+    out[i++] = v.roundNum;
+    out[i++] = v.roundUnit;
+    out[i++] = v.roundMode;
+    out[i++] = v.chainVisible;
+    out[i++] = v.chainMult;
+    out[i++] = v.chainCount;
+    out[i++] = v.chainLine;
+    out[i++] = v.chainTier;
+    out[i++] = v.chainOverdrive;
+    out[i++] = v.chainUrgency;
+    out[i++] = v.chainDepleteQ;
+    out[i++] = v.chainAria;
+    out[i++] = v.scrapVal;
+    out[i++] = v.scoreVal;
+    out[i++] = v.scrapText;
+    out[i++] = v.scoreText;
+    out[i++] = v.roomMultText;
+    out[i++] = v.roomFlashAt;
+    out[i++] = v.awardText;
+    out[i++] = v.awardAt;
+    out[i++] = v.castSig;
+    out[i++] = v.guidanceText;
+    out[i++] = v.guidanceWarn;
+    out[i++] = v.twistText;
+    out[i++] = v.heroCueText;
+    out[i++] = v.heroCueState;
+    out[i++] = v.modsText;
+    out[i++] = v.deathText;
+    return i;
+  });
   let lastChainBump = 0;
   let chainBumpPhase = '';
   let lastPickPulseAt = -Infinity;
@@ -520,67 +578,7 @@ export function createSwarmHudLayer() {
     lastStateRef = state;
     setHidden(d.root, false);
 
-    // Fast path: compare every scalar field with zero allocations through hudSkipUnchanged.
-    // Force repaint on fresh mount or reconnect.
-    const unchanged = !freshMount && hudFieldsUnchanged(state, 'swarmHudLayer', (out, _st, v) => {
-      let i = 0;
-      out[i++] = v.reduced;
-      out[i++] = v.level;
-      out[i++] = v.xpFracQ;
-      out[i++] = v.xpFlashAt;
-      out[i++] = v.xpFlashing;
-      out[i++] = v.levelRideText;
-      out[i++] = v.look;
-      out[i++] = v.pilotQuip;
-      out[i++] = v.banked;
-      out[i++] = v.pickText;
-      out[i++] = v.pickPulsing;
-      out[i++] = v.pickPulseAt;
-      out[i++] = v.bannerOwnsTop;
-      out[i++] = v.subCallActive;
-      out[i++] = v.bossVisible;
-      out[i++] = v.bossKicker;
-      out[i++] = v.bossName;
-      out[i++] = v.bossPctText;
-      out[i++] = v.bossFracQ;
-      out[i++] = v.bossAria;
-      out[i++] = v.bossPips;
-      out[i++] = v.bossTicks;
-      out[i++] = v.bossBuildName;
-      out[i++] = v.bossInst;
-      out[i++] = v.roundKicker;
-      out[i++] = v.roundName;
-      out[i++] = v.roundNum;
-      out[i++] = v.roundUnit;
-      out[i++] = v.roundMode;
-      out[i++] = v.chainVisible;
-      out[i++] = v.chainMult;
-      out[i++] = v.chainCount;
-      out[i++] = v.chainLine;
-      out[i++] = v.chainTier;
-      out[i++] = v.chainOverdrive;
-      out[i++] = v.chainUrgency;
-      out[i++] = v.chainDepleteQ;
-      out[i++] = v.chainAria;
-      out[i++] = v.scrapVal;
-      out[i++] = v.scoreVal;
-      out[i++] = v.scrapText;
-      out[i++] = v.scoreText;
-      out[i++] = v.roomMultText;
-      out[i++] = v.roomFlashAt;
-      out[i++] = v.awardText;
-      out[i++] = v.awardAt;
-      out[i++] = v.castSig;
-      out[i++] = v.guidanceText;
-      out[i++] = v.guidanceWarn;
-      out[i++] = v.twistText;
-      out[i++] = v.heroCueText;
-      out[i++] = v.heroCueState;
-      out[i++] = v.modsText;
-      out[i++] = v.deathText;
-      return i;
-    }, view);
-    if (unchanged) return;
+    if (!viewChanged(view) && !freshMount) return;
 
     setData(d.root, 'reduced', view.reduced ? '1' : '');
 

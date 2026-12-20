@@ -15,8 +15,6 @@
 import { openingInstructionSolo } from './hudAttention.js';
 import { resolveWatchlist, watchKindWord, checkWatchlistAlerts, WATCHLIST_MAX } from './watchlist.js';
 
-const REFRESH_MS = 1000;
-
 export function createWatchlistHud(ctx) {
   const state = ctx && ctx.state;
   const bus = ctx && ctx.bus;
@@ -42,7 +40,7 @@ export function createWatchlistHud(ctx) {
       }
       return;
     }
-    const signature = pins.map((p) => `${p.ref}|${p.detail}|${p.tone}`).join('\n');
+    const signature = pins.map((p) => `${p.ref}|${p.label}|${p.detail}|${p.tone}`).join('\n');
     if (signature === lastSignature) return;
     lastSignature = signature;
     const rows = pins.map((p) => {
@@ -84,8 +82,6 @@ export function createWatchlistHud(ctx) {
     }
     if (hits.length) render();
   };
-  const timer = setInterval(render, REFRESH_MS);
-  if (timer && typeof timer.unref === 'function') timer.unref();
   const off = bus && bus.on ? bus.on('watch:changed', render) : null;
   const offDock = bus && bus.on ? bus.on('dock:docked', announce) : null;
   const offEnter = bus && bus.on ? bus.on('sector:enter', announce) : null;
@@ -95,7 +91,6 @@ export function createWatchlistHud(ctx) {
     refresh: render,
     destroy() {
       destroyed = true;
-      clearInterval(timer);
       if (typeof off === 'function') off();
       if (typeof offDock === 'function') offDock();
       if (typeof offEnter === 'function') offEnter();
