@@ -1416,10 +1416,8 @@ export function createGpuResidencyAdmissionTracker(prepare) {
   // so a duplicate's deadline or supersede gate is never inherited from another waiter.
   const inflightPlainWaits = new WeakMap();
   let nextAdmissionId = 0;
-  // Live-change generation for the current requirement view. It moves only at the two
-  // pending mutation sites (prepare() add, completion settle-delete), so an unchanged
-  // wake reuses the same frozen plan and only a live change pays a recapture scan.
-  let requirementGeneration = 0;
+  // Drop the strong plan reference on mutation, including the last settlement.
+  // A waiter retaining an earlier plan still has its own captured entries.
   let currentPendingView = null;
 
   function captureEntries(entries, pendingCount, extra = {}) {
@@ -1433,14 +1431,7 @@ export function createGpuResidencyAdmissionTracker(prepare) {
   }
 
   function capturePending() {
-    if (currentPendingView && currentPendingView.generation === requirementGeneration) {
-      return currentPendingView.plan;
-    }
-    const watermark = nextAdmissionId;
-    const entries = [...pending].filter((entry) => entry.id <= watermark);
-    const plan = captureEntries(entries, entries.length);
-    currentPendingView = { generation: requirementGeneration, plan };
-    return plan;
+    return currentPendingView ??= captureEntries([...pending], pending.size);
   }
 
   function captureSubjects(subjects) {
@@ -1546,7 +1537,7 @@ export function createGpuResidencyAdmissionTracker(prepare) {
         completion: null,
       };
       entry.completion = preparation.finally(() => {
-        if (pending.delete(entry)) requirementGeneration += 1;
+        if (pending.delete(entry)) currentPendingView = null;
         const entries = pendingBySubject.get(subject);
         if (entries) {
           entries.delete(entry);
@@ -1554,7 +1545,7 @@ export function createGpuResidencyAdmissionTracker(prepare) {
         }
       });
       pending.add(entry);
-      requirementGeneration += 1;
+      currentPendingView = null;
       let entries = pendingBySubject.get(subject);
       if (!entries) {
         entries = new Set();
