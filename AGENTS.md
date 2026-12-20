@@ -129,6 +129,8 @@ Several agents edit this one folder at the same time.
 | Repo map and how the docs fit together | [`docs/ORIENTATION.md`](docs/ORIENTATION.md) |
 | Module owners | [`docs/MODULE_MAP.md`](docs/MODULE_MAP.md), then the nearest `AGENTS.md` |
 | How the engine fits together | [`ARCHITECTURE.md`](ARCHITECTURE.md) |
+| How to add a card, round, enemy, boss, job, place, screen, sound or saved field, step by step | [`docs/BUILD_RECIPES.md`](docs/BUILD_RECIPES.md) |
+| The whole-game direction, the voice, the glossary and the director board | [`build_map.md`](build_map.md#the-whole-game-area-by-area) |
 | What the game should be | [`design/overhaul/`](design/overhaul/README.md) |
 | How a system works (flight, rope, powers, swarm, economy …) | [`docs/systems/`](docs/systems/) — 33 pages, one per system: what the player meets, how it works, the numbers, the traps |
 | Where the work is | [`plans/first-hour/`](plans/first-hour/README.md): `fh2-jobs.json` (assignments and delivery details), `briefs/` (reference by part id) |

@@ -730,3 +730,28 @@ Each is easy to flip. They set the order of work. None removes anything from the
 3. **Vertical flight and the yard loop start once the fight holds its speed** in the Foundry and at Helios. The
    alternative is to start them now and accept more work on a game that is still slow.
 4. **Ranked last:** new story acts and endings, new places, phone polish and the reset-code tidy-up.
+5. **Version 1 is Swarm complete plus Adventure's first shift:** Helios and its two neighbours, Contract 47-A through
+   Book 3, the first relic, the outlaw first hour, one claim and one deep place. Cut and deleted: the Circuits racing
+   board, the kinetic league, the orbital gallery, the Swarm Hangar, Fortify and the older Boss Circuit. Everything
+   later stays on the list at a lower rank.
+6. **Where the powers come from.** The old technology is matter that weighs more near other pieces of itself. The ship's
+   Rope core is a piece. A relic is a found piece and changes what one power does. After the first, a relic is never on
+   the lane, which is the story reason the world has places above and below ([Adventure](05_ADVENTURE.md), 9A.1).
+7. **The break roll and the two views.** The owner suggested a rail-shooter roll for the chase view on 20 December. The
+   director's numbers: double-tap a turn key, 0.45 s, 1.2 hull widths, a missile's lock breaks in the middle 0.25 s,
+   1.2 s between rolls. It works in both views and the game never switches view ([Combat](03_COMBAT.md), 12).
+8. **Height exists only inside marked places.** The lane stays flat, so no existing fight or replay changes.
+9. **The first hour holds an outlaw's door and a builder's door:** a fence at the Helios bar and a first claim for 600 cr
+   from the Helios dockmaster. Today both are a sector away.
+10. **Kiln's bet moves out of round one** to the breath between rounds, as one line with one key.
+11. **One name for each thing.** The glossary and the three voices in [the build map](../../build_map.md#the-whole-game-area-by-area)
+    bind every string a player reads. Line and Massline never appear on screen.
+12. **The code diet deletes by rule,** not one file at a time: tests that only pin a document's wording, scripts with no
+    live caller, and documents that are old orders. History keeps all of it.
+13. **A director board.** Jobs marked for directors go only to the largest creative models (Fable, Opus, GPT Astra,
+    Gemini Neon). Their output is finished design detail and the builder jobs that follow from it.
+
+### One decision that is the owner's
+
+The music is synthesised. The arrangement being built is what a real score plugs into. A game at this bar needs a
+composer or licensed tracks. Nothing waits on the answer.

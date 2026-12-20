@@ -140,7 +140,7 @@ Rebuild list (`03` §4, §6, §7 have the physics):
 | Pin | landing flash, taut glowing cable to space, the victim's thrusters fighting |
 | Bomb | blinking lamp lighting its hull; a room-lighting flash; a shockwave on the surfaces around it; debris |
 | Rig (plough) | arcs from bow prongs to each captured rock; grinding sparks; refracting leading edge |
-| The Line | the rope as a diagram (doc 18 §2.3): thickness by class, colour by tension, taut or slack, a fray before a catastrophic break |
+| The Rope | the rope as a diagram (doc 18 §2.3): thickness by class, colour by tension, taut or slack, a fray before a catastrophic break |
 | Guns | Hose: instanced gold threads, one muzzle light per stream; Thump: a fat slug with a shockwave on what it lands on; Needle: a white line that lingers; Burn: metal goes orange then white |
 | Hits | the target-local flash, spark spray and shield ripple of `03` §6.1 |
 | Explosions | a fireball 2–4× the hull (VFX LOOK-05C) that **lights the room for a quarter second**, a shockwave on the surfaces below and around it, debris that keeps momentum, soot capped per VFX-02 |
@@ -153,6 +153,69 @@ The board (`05` §3) is the purest case of this page: darkness, a lamp, and mate
 differently — wet-looking ore veins catch it, ice refracts it, gas pockets glint, basalt drinks it,
 machines throw their own coloured light into the tunnels. Strata are drawn as geology (bands following
 the rock's curve, branching veins), not a repeated photographic tile with grid seams (`02` C6).
+
+## 8A. Director's pass · 20 December 2026: depth, motion and life
+
+A review of the picture against this page. The light recipe is right. The picture is still flat,
+still and empty, for three reasons that each have a fix. Jobs are in
+[the work list](../../plans/first-hour/fh2-jobs.json), on the `art` board, built with the Forge kit
+([visual assets](../../docs/visual-assets/README.md)).
+
+### 8A.1 Depth is in the asset
+
+Ships cast no real shadow on the default preset, and the game never lowers quality at run time, so a
+hull has to read as solid by itself. One bake that every hull, rock and deck passes through at load:
+a crease pass that darkens concave seams and joins; a cooler, darker underside; a thin lit line on the
+upper silhouette in the faction's colour. One function, not per-ship art. (FX-HULL-DEPTH-BAKE)
+
+### 8A.2 Things move like they have mass
+
+| What | Motion | Job |
+|---|---|---|
+| Every ship | nose dips on a hard brake; recoil on heavy guns; a swing toward the anchor when the Rope bites; a flinch on the side that was hit | FX-SHIP-BODY-LANGUAGE |
+| A struck body | holds 50 ms, snaps along the hit, eases back over 120 ms, flashes on the struck side | FX-HIT-WEIGHT |
+| Speed | dust that streaks above cruise speed; two parallax layers of debris; plume length by thrust | FX-SPEED-READ |
+| Damage | scorch at the real struck points; glowing seams; plates hanging open | FX-DAMAGE-SHOWS |
+| Load | pod racks that fill in quarters; a loaded hull rolls slower into a turn and settles longer | FX-LOAD-SHOWS |
+| A throw | a dotted path before; a tail in the pilot's colour after | FX-THROW-READS |
+
+All of it is drawn pose and effects only. The simulation does not change. Motion has dwell: wind up,
+act, settle. Reduced motion keeps the information and shrinks the movement.
+
+### 8A.3 Places have something alive in them
+
+- **The first frame of Adventure is a picture.** Helios is nearly black today. Compose the arrival at
+  the spawn pose like a film frame: the station's sunward face in warm amber and its far side in cold
+  fill; the giant behind it on the left third with banding that drifts; the Directorate Tower lit in rows
+  like a ledger; a wrecked solar mirror far out sweeping a slow band of light across all of it.
+  (FX-HELIOS-FIRST-FRAME)
+- **Every sector has one wonder,** named in the canon
+  ([sector wonders](../../docs/worldbuilding/sheets/worlds/sector-wonders.md)). Each is built to move,
+  to be seen from the gate, to be flown to and touched, and to answer one verb. Ceres has the
+  Cathedral, entered through the Mill: six rock halves on a slow shared orbit that grind sparks, with
+  a gap a ship can thread once per turn. Vesta has the Furnace Crown and its Pour: a fall of glowing
+  slag off the lip, dropping below the lane. (FX-SECTOR-WONDER)
+- **Stations look inhabited from outside:** cargo sleds on apron paths that stop for the pilot's hull,
+  one arm carrying a crate between two marks, a welder's intermittent spark, window rows that change.
+  (FX-STATION-LIFE)
+- **The claim is a place:** the drill turns, the smelter pulses, the winch reels, cable lanes are lit
+  and a starved lane is dark. (FX-YARD-IS-A-PLACE)
+- **The room watches:** gallery lamps, figures of light on the freight platform. (FX-ARENA-REACTS)
+- **The lower deck looks like somebody worked there:** a dark floor under the cradle, lit rims on the
+  hatch edges, a bright slot of lane light overhead, stencil numerals on the clamps, one sprayed
+  handprint beside the handle, cold work lamps with one failing. (FX-UNDERDECK-LOOK)
+
+### 8A.4 Travel is seen
+
+A jump is ridden down a lane of ribs with the destination's sky growing ahead (FX-GATE-TRANSIT).
+Docking is an approach with guide lamps and two clamps, and the station screen is composed over the
+still-running bay with no black veil (FX-DOCK-APPROACH).
+
+### 8A.5 Rules that hold for all of it
+
+No rings as markers. No routine screen shake. No forced camera move. Nothing is made sparser or
+plainer to pay for an effect: record its frame cost in a crowd and build it so it fits. House style
+is gear teeth, riveted plate, stencil and spray lit by neon.
 
 ## 9. Who builds what
 

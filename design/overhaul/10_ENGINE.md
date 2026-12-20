@@ -164,3 +164,74 @@ leaves one playable owner. Preserve the previous good save if writing fails.
    injected events timed to submission. Watch the player, Rope target and nearby
    threats together. Report the worst visible interruption, lost actions and any
    route left unverified alongside the frame and pace readings.
+
+## Built the way a studio would build it (director, 20 December 2026)
+
+The owner, 20 December: the repo holds tangled, oversized implementations that confuse the agents
+working in it, and the game should be built the way a professional studio would build it. Measured
+that day:
+
+| What | Number |
+|---|---|
+| Source files | about 4,000, holding 1.7 million lines |
+| Files over 3,000 lines | 63 |
+| The largest | `renderer.js` 28,900 · `partsLibrary.js` 21,400 · `vfx.js` 17,700 · `residencyManager.js` 13,200 · `audioSystem.js` 10,600 · `chartScreen.js` 10,000 · `world.js` 9,700 |
+| Test files | about 7,500; some 180 only pin the wording of documents |
+| Scripts | about 1,700; 512 checks, 177 probes, 62 captures; 767 npm scripts |
+| Markdown files | about 2,500; 1,200 under the first-hour plans |
+
+Most of the giant files are one object or one factory function holding dozens of handlers. That shape
+is why work queues: two builders may never write one file, so every job that touches `vfx.js` waits
+behind every other. It is also why agents get lost: nobody can hold a 17,000-line object in mind.
+
+### The rules
+
+1. **One owner per idea.** Where two implementations of one idea exist, keep the better, move its
+   callers and delete the other in the same change. Named cases: four collision laws
+   (STRUCT-ONE-COLLISION-LAW), three spellings of a job's pay (STRUCT-ONE-PAY-FIELD), five tables for a
+   sector (STRUCT-ONE-SECTOR-CARD), two ways ore is made (STRUCT-ONE-ORE-PATH), four names for the Rope
+   (STRUCT-ONE-NAME), nine systems that can speak (STRUCT-ONE-VOICE).
+2. **Everything belongs to a door.** A system or interface module declares Adventure, Swarm or both,
+   and is never loaded for the wrong one and hidden. (STRUCT-DOOR-UI, SIM-DOOR-SYSTEMS)
+3. **No door, no code.** A mode with no way in on the ordinary route is deleted, with its tests,
+   scripts and documents: the Circuits board, the kinetic league, the orbital gallery, the Swarm
+   Hangar, Fortify, the older Boss Circuit. (STRUCT-CUT-DOORLESS-MODES, STRUCT-SWARM-LEFTOVERS)
+4. **A file is something a person can read.** A host keeps init, the per-frame or per-tick order,
+   dispose and its public surface, top to bottom. Families of handlers live in modules beside it.
+5. **A test can fail for a reason a player would care about.** Tests that pin a document's wording or
+   exercise code no page reaches are deleted. (STRUCT-TEST-DIET)
+6. **A script has a live caller,** or it is deleted. (STRUCT-SCRIPT-DIET)
+7. **A document describes the game or is deleted.** Old orders to wait, hold or queue leave the repo;
+   history keeps them. (STRUCT-DOCS-DIET)
+
+### The file splits
+
+Each split is a move with zero behaviour change, one family per commit, by the recipe in
+[the build recipes](../../docs/BUILD_RECIPES.md#splitting-a-giant-file). The seams were measured, so a
+builder does not have to find them.
+
+| File | Lines | Cut along | Job |
+|---|---|---|---|
+| `src/render/vfx.js` | 17,700 | 67 event handlers by domain, 59 update passes by effect family, 31 builders | STRUCT-SPLIT-VFX |
+| `src/audio/audioSystem.js` | 10,600 | 69 event handlers by domain | STRUCT-SPLIT-AUDIO |
+| `src/save/saveSystem.js` | 6,400 | each serialize and restore pair into one module per saved area, walked from one ordered table | STRUCT-SPLIT-SAVE |
+| `src/systems/world.js` | 9,700 | 30 spawners by kind; sector change and the jump; 32 event handlers; 15 tick passes | STRUCT-SPLIT-WORLD |
+| `src/systems/lawSecurity.js` | 9,400 | witnesses and reports; scans and customs; pursuit and response | STRUCT-SPLIT-LAW |
+| `src/systems/missions.js` | 6,700 | accept, settle and receipt; destination finding; restore | STRUCT-SPLIT-MISSIONS |
+| `src/systems/economy.js` | 6,400 | freight comparers; market save and load; quotes and settlement | STRUCT-SPLIT-ECONOMY |
+| `src/ui/chart/chartScreen.js` | 10,000 | 4,200 lines of model builders as pure functions; input handling; tracked work | STRUCT-SPLIT-CHART |
+| `src/render/residencyManager.js` | 13,200 | its three factories | STRUCT-SPLIT-RESIDENCY |
+| `src/systems/npcJobsRuntime.js` | 7,800 | one module per job kind (haul, mine, patrol, salvage, tug); place tables into data | STRUCT-SPLIT-NPCJOBS |
+| `src/ui/asteroid/asteroidRenderer3d.js` | 9,400 | its 44 bannered sections | STRUCT-SPLIT-ROCKVIEW |
+| `src/ui/station/screens/shipworks.js` | 6,600 | the exploded view and slot layout; row and card builders; stage dressing | STRUCT-SPLIT-SHIPWORKS |
+| `renderer.js`, `partsLibrary.js`, `hud.js`, `crucible.js` | 28,900 · 21,400 · 8,000 · 6,000 | already planned | STRUCT-21, STRUCT-22, STRUCT-25, STRUCT-26 |
+
+The three that unblock the most parallel work go first: the effects file, the audio file and the save
+file. The architecture check already refuses growth in any file over 3,500 lines; each split lowers
+that file's recorded count in the same commit.
+
+### Why this is also the speed plan
+
+A split is not a speed-up by itself. It is what makes the speed work in the sections above possible
+to do in parallel and to review: a readiness owner, an instance table and a crowd core cannot be
+built by several builders inside one 28,900-line file.

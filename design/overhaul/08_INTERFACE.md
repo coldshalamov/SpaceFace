@@ -36,14 +36,14 @@ This page says what each screen must become. Follow `docs/UI_VISUAL_ITERATION.md
 | Floor pads | a lamp, a price sign readable across the room at the default zoom, a radar mark (doc 12) |
 | The Bench (rounds 10, 20) | refit, change ship, cash out — the one menu in a run |
 | Run Over | `04` §8 |
-| Hangar | starting options, records, the Pilot Tree reference, Kiln's Dares, the Nightly |
+| Change ship | hull, room and Kiln's mood, with records beside them. The Swarm Hangar is cut (`04` §5): nothing persistent is bought between runs |
 | Retired | the between-round Armory/"Ship equipment" screen, Browse all, Fortify (`04` §2, §5) |
 
 ## 4. The flight HUD (both doors)
 
 **Layout — four corners and one lane:**
 
-- **Bottom-left:** speed, hull/shield, energy/heat, and the verbs you own: 1–5 powers, the Line, boost.
+- **Bottom-left:** speed, hull/shield, energy/heat, and the verbs you own: 1–5 powers, the Rope, boost.
   No empty sockets, no unbound slots (Gyre and Cloak today, `02` B9), no truncated labels ("Tap 5 C.").
 - **Bottom-right:** the radar.
 - **Top-left:** Adventure — one objective line with distance; Swarm — round name, hostiles left, Scrap.
@@ -113,6 +113,73 @@ contacts and their yields; drilling a contact warns; Heat and Charge as diegetic
 Not yet looked at by the director (`02` A8, A9). Doc 19's floor applies: text ≥ 12 px at 1280×720,
 reduced motion and flash honoured, colour never the only signal, every action rebindable, every control
 reachable by pad.
+
+## 10A. Director's pass · 20 December 2026
+
+A review of every screen and the flight glass against this page. Three structural faults produce most
+of what looks wrong, and fixing them is cheaper than fixing each screen. Jobs are in
+[the work list](../../plans/first-hour/fh2-jobs.json). World recipes 5 to 8 and 14 in
+[the build recipes](../../docs/BUILD_RECIPES.md) show how a screen, a HUD element, a prompt and a
+string are wired.
+
+### 10A.1 Every module belongs to a door
+
+Today the interface is Adventure by default and Swarm hides pieces one file at a time, so Adventure
+panels leak into the Pit. Every mount declares its door: Adventure, Swarm or both. A module is mounted
+at run start for that run's door and torn down at run end. Unmounted means no elements and no frame
+callback, never hidden with a style. One function answers "is this a Swarm run". (STRUCT-DOOR-UI)
+
+### 10A.2 One owner decides what speaks
+
+Nine systems can put words on the glass on two clocks. Keep three surfaces and one arbiter:
+
+| Surface | Holds | Rule |
+|---|---|---|
+| The Voice | one line: Kiln, radio, a lesson | one at a time |
+| The Deck | one timed decision | never in a fight's first seconds |
+| The Tally | receipts: Scrap, kills, pickups | collapsed into counts |
+
+Rank, highest first: danger to the pilot; a lesson about the thing in front of them; Kiln and radio;
+receipts. A lower rank waits or is dropped, never stacked. In a fight a line is eight words or fewer.
+(STRUCT-ONE-VOICE)
+
+### 10A.3 The fight glass says five things
+
+Hull and shield. The round and ships left. Scrap. The power rail. The aim tag, which carries the one
+mass word: ANCHOR (it holds, you swing), TOW (you pull it), TUG (even). Everything else leaves the
+fight: braking readouts in metres, mass multipliers, doctrine chips, scanner lists. A blocked shot
+says "No shot" beside the reticle while fire is held. No world units in a fight. (FX-HUD-FIGHT-TIER,
+PLAY-READ)
+
+### 10A.4 New glass this pass adds
+
+- **The chase sight:** a boresight tick, a lead mark, edge ticks for threats out of frame, a clamp
+  that closes on an incoming missile. (PLAY-CHASE-SIGHT, PLAY-BREAK-ROLL)
+- **The height read:** a short row of ticks beside the sight, shown only inside a deep place.
+  (PLAY-FLY-TO-SIGHT)
+- **The throw path:** a dotted stencil line to the first thing a throw would strike. (FX-THROW-READS)
+- **The build strip** above the level-up hand. (FX-CARD-MOMENT-WHOLE)
+- **The boss bar**, notched at each phase. (PLAY-BOSS-ENTRANCE)
+- **The breath plate:** the round result, one stamp for a flourish, Kiln's one-line bet.
+  (PLAY-TRICK-RECEIPT, PLAY-OPEN-QUIET, and the follow-up on the between-round plate)
+- **The goal line** on the Rig and the dock receipt: "Winch: 3,400 to go". (CONTENT-MID-SHELF)
+- **The parts bill** on a shipworks card: "Plate 4 of 6". (CONTENT-WORKS-FEED-SHIPS)
+
+None of these is a ring, a bracket around a whole target or a panel over the fight.
+
+### 10A.5 Words
+
+Section 5's banned list stands and grows. The glossary and the three voices are in
+[the build map](../../build_map.md#the-whole-game-area-by-area) and bind every string a player reads.
+The label check fails a build on Massline, world units in a fight, Well and Repulsor as power names,
+"Select a", "Mission complete", "successfully" and "Tutorial". (STRUCT-ONE-NAME,
+CONTENT-VOICE-STATIONS, CONTENT-BRIEFS-IN-VERBS)
+
+### 10A.6 Teaching
+
+A lesson is one line beside the thing it is about, with the live key glyph, retired the moment the
+pilot does it. Never a panel, never two at once, never a lesson for something not on screen.
+(PLAY-TEACH-BY-DOING)
 
 ## 11. Acceptance for every screen
 

@@ -1,7 +1,7 @@
 # 06 — Progression and economy: one tree, one rope, one wallet per door
 
 **Director, 2026-11-18.** Ruling R1 gives three ladders a player can name: **the Pilot Tree** (how I
-fight), **Line Class** (what my rope can take), **ship and gear** (what I fly and carry). This page
+fight), **Rope Class** (what my rope can take), **ship and gear** (what I fly and carry). This page
 specifies the tree, restates the rope, and sets the money targets both doors are tuned to.
 
 ## 1. The one-breath sentence
@@ -50,13 +50,11 @@ failed (doc 10 §5.5, doc 17 sentence test).
 | Tier | Node | What changes |
 |---|---|---|
 | 1 | Steady Hands | Your fire does not spread while you move. |
-| 1 | Quick Vent | The amber feathering band is twice as wide. |
 | 1 | Hollow Point | Shots tear unshielded hulls 50 % faster. |
 | 2 | Shred | A target under your fire for a full second starts shedding armour plates — throwable debris. |
 | 2 | Spin-Up | Hose guns fire faster the longer you hold, up to ×1.8 at two seconds. |
-| 2 | Drum | Your heat bar is twice as long. |
+| 2 | Drum | Every fifth shot from a direct projectile gun fires one extra round. |
 | 3 | Ricochet | Your bullets bounce once off rock and walls. |
-| 3 | Both Hands | Both weapon groups fire together without extra heat. |
 | 3 | Execution | A hull below 20 % dies to your next hit and bursts into chunks. |
 | ★ | **Gold Thread** | Your Hose stream pierces everything in a line; held for three seconds it becomes a beam that lights the room. |
 
@@ -171,7 +169,7 @@ as the Pilot Tree — seven sectors, rings as tiers, the capstone at the rim. Re
 credits column go. In Swarm the same nodes appear as cards; the full tree is shown on Run Over (your
 run's path lit) and in the Hangar.
 
-## 3. Line Class (unchanged ladder, new meaning)
+## 3. Rope Class (unchanged ladder, new meaning)
 
 Earned by tonnes moved in either door (`src/data/lineProgression.js`, thresholds kept). Under R12 the
 class no longer limits what you can latch; it sets the rope's **budget** — the tension it holds, the
@@ -201,7 +199,7 @@ Starting targets (`05` §0 stages; doc 17 §2's table, with the yard moved earli
 
 | When | Cumulative earned (approx.) | The purchase that should be in reach |
 |---|---|---|
-| 20 min | 8 k | the first Line head (≤ 5 k) — it must change what your hands do |
+| 20 min | 8 k | the first Rope head (≤ 5 k) — it must change what your hands do |
 | hour 1 | 15 k | a second gun family, or the Pelican |
 | hour 2 | 35 k | a second hull that moves differently |
 | hour 3–4 | 60 k | **the first claim** and its first machines |
@@ -276,9 +274,86 @@ Unfitted guns and modules live in the same bag; fitting is dragging to a hardpoi
 Shipyard. Old saves migrate into slots, and anything that no longer fits goes to station storage
 at the last dock, never lost.
 
+## 5A. Director's pass · 20 December 2026: always something to want next
+
+A review of progression against this page. The tree and the money model are sound. What is missing
+is the thing a sandbox career runs on: at every hour the pilot should be able to name what they are
+saving for, and getting it should change what they can do. Jobs are in
+[the work list](../../plans/first-hour/fh2-jobs.json).
+
+### 5A.1 Four kinds of getting stronger, and none is a bare number
+
+| Kind | Where it comes from | What it changes | Jobs |
+|---|---|---|---|
+| A card | a Swarm level-up | this run only; its last rank adds a thing to do | CONTENT-CARDS-DO, CONTENT-DUO-CARDS |
+| A relic | found in Adventure, off the lane; a legendary in Swarm | what one power does, for good | CONTENT-RELIC-SPINE, CONTENT-RELIC-BENDS |
+| A fitting or a hull | bought, or built from the yard's parts | a behaviour, and it shows on the ship | CONTENT-MID-SHELF, CONTENT-HULL-VERBS, FX-LOAD-SHOWS |
+| An unlock | one per Swarm run | widens the pool; never adds power | PLAY-BETWEEN-RUNS |
+
+A discovery pays with a place, a part, a person or a look, and credits only as the last resort
+(CONTENT-FINDS-OPEN-DOORS). A story beat hands over the part it promised, with a reveal
+(CONTENT-STORY-PAYS).
+
+### 5A.2 The purchase ladder has no gap
+
+Today a pilot starts with 5,000 cr, can buy the Pelican at 12,000 after about an hour, and then has
+nothing to buy until the Wasp at 28,000, four to five hours later.
+
+| Price | What | Why a pilot wants it |
+|---|---|---|
+| 600 | the first claim, at Helios | a rock that earns, visible from the cockpit |
+| 12,000 | the Pelican | pods you can drop one at a time as weights, wedges or bait |
+| 14,000 · 18,000 · 23,000 | three fittings that change behaviour: a faster winch, a rear turret mount, a burner | each is visible on the hull |
+| 28,000 | the Wasp | a 1.5 s afterburner |
+| 78,000 | the Hornet | the long save; a working claim's parts cut its price by a third |
+
+The pilot can mark one item as the goal. The goal shows on the Rig and on every dock receipt: "Winch:
+3,400 to go". The earning rate does not change.
+
+### 5A.3 Each hull does one thing no other hull does
+
+Fifteen hulls differ by numbers and slots. The four a new pilot can reach each get a signature rule,
+stated in one line on the shop card and shown by something on the hull.
+
+| Hull | Only it can | Shown by |
+|---|---|---|
+| Hitch | reel the Rope thirty percent faster, with a latch kick a third stronger | a bigger spool |
+| Pelican | release cargo pods one at a time as physical bodies, and collect them again | pod racks |
+| Wasp | burn for 1.5 s on a 6 s cooldown | a burner can |
+| Hawser | tow two bodies on two lines | twin winches |
+
+The rule lives in the hull's data row and is read by the system that owns the verb. Every later hull
+gets its rule the same way before it is sold.
+
+### 5A.4 The yard is the way to large funds
+
+The owner's vision, connected without a new currency. Three goods the yard's machines already make
+(plate, coil, a refined core) become build parts. A larger fitting or a better hull lists a parts
+bill beside its price. Bring the parts and the price drops by a third. Without them the pilot pays
+full price as today, so nothing is locked. The six strongest behaviour-changing fittings and the two
+largest hulls can only be built with parts: these are the yard's prizes, shown on the shelf from the
+start with their bill. Target: a pilot with one working claim reaches the Wasp in about three hours
+instead of five. (CONTENT-WORKS-FEED-SHIPS, CONTENT-FIRST-CLAIM-HELIOS)
+
+### 5A.5 Careers
+
+A fourth career, the Runner, is the outlaw's ladder (`05` section 9A.3). Each rung states what it does
+to the pilot's Wanted level on the offer and pays 1.6 times the hunter's rung. The lawful ladders are
+rebalanced so no career pays more than twice another at the same rung. (CONTENT-OUTLAW-LADDER)
+
+### 5A.6 What a pilot wants, hour by hour
+
+| Hour | Wants | Gets it by |
+|---|---|---|
+| 1 | the first relic; a rock | flying out to the line of hanging rocks; 600 cr |
+| 2 to 3 | the Pelican; a second relic | tickets and the fence's crates; flying down under the Morrowglass |
+| 3 to 5 | the fittings on the mid shelf; a working claim | jobs, salvage by hand, the first machine |
+| 5 to 10 | the Wasp, built with the yard's parts; the Runner's or a day job's top rung | the claim, defended |
+| 10 and on | the yard's prizes; the last relics; the story's back half | this is designed by the director jobs on the build map's director board |
+
 ## 6. Ledgers — fewer things to track
 
-A player of Adventure should see exactly these: **credits**, **pilot level and points**, **Line Class
+A player of Adventure should see exactly these: **credits**, **pilot level and points**, **Rope Class
 and tonnes**, **standing with four or five factions**, **Pit record**, and **marks** (cosmetic history
 on the ship). Everything else in the code either becomes one of these or stops being shown:
 
@@ -291,7 +366,7 @@ on the ship). Everything else in the code either becomes one of these or stops b
 
 ## 7. Tests and saves
 
-- Saves: old Adventure saves keep credits, Line tonnage, gear and standing (folded); research points
+- Saves: old Adventure saves keep credits, Rope tonnage, gear and standing (folded); research points
   become a one-time refund of Pilot Tree points by a fixed rate; nothing earned is lost.
 - Tests that pin research costs, tech gates on basic gear, the run-XP announcer-only behaviour or the
   removed ledgers are rewritten or retired with "superseded by `design/overhaul/06`".

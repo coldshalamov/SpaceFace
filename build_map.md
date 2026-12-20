@@ -18,14 +18,162 @@ That is the pitch. Put a wrench in a nice orderly machine and let the player dis
 2. **Give speed an owner at each boundary.** After each scoreboard row the director writes at most three construction jobs against the three largest measured costs in that flight, with the design call made, and ranks them first. Repeat until the [laptop pass line and loading targets](plans/first-hour/PERFORMANCE-PLAN.md#target) hold. Keep WebGL2, Rapier, the enemy count and the art. No engine port and no density cut.
 3. **Make the Rope larger than life** (owner, 20 December). PLAY-SWING gives a kick on contact, an easy clean orbit, more thrust on the line and a launch that grows with the spin. FX-27, FX-33, FX-34 and FX-37 then carry grip, strain, release and impact, so a swing into a pack is an event the pilot wants to repeat.
 4. **Make the pilot and the threat the first things the eye finds.** PLAY-READ first, then FX-49 for enemy tells, FX-43 and FX-44 for hull weight and thrust, FX-20 and FX-53 for the run display and results. The painted title sets the bar. The Foundry is the one room that must meet it before another place gets art time.
-5. **Then open the world downward** (owner, 20 December). The smooth zoom from overhead into third person is a pillar of the game: parts of the world are reached only by flying down or up into them. Build [vertical flight](plans/first-hour/briefs/fh2.refvid.08-vertical-flight-core.md) and [the lower machinery deck](plans/first-hour/briefs/fh2.refvid.09-lower-machinery-deck.md) as one expedition. The director writes its job rows when the pass line holds in the Foundry and at Helios.
-6. **Then connect the yard to the money** (owner, 20 December). Build one thin loop end to end before any breadth. Claim a rock, build one machine in the Works, let it earn, send a shuttle with the load, defend it from a raider, and spend the payout on a fitting the pilot met in Swarm. Start from the homestead salvage, machine hull and shuttle escort references below.
+5. **Then open the world downward** (owner, 20 December). The smooth zoom from overhead into third person is a pillar of the game: parts of the world are reached only by flying down or up into them. Build [vertical flight](plans/first-hour/briefs/fh2.refvid.08-vertical-flight-core.md) and [the lower machinery deck](plans/first-hour/briefs/fh2.refvid.09-lower-machinery-deck.md) as one expedition. Its jobs are written, smallest step first: SIM-HEIGHT-STATE, PLAY-RISE-DESCEND, SIM-HEIGHT-COMBAT, PLAY-FLY-TO-SIGHT, CONTENT-UNDERDECK-SHELL, CONTENT-UNDERDECK-JOB, FX-UNDERDECK-LOOK. The first step changes nothing on the open lane, so it can start now.
+6. **Then connect the yard to the money** (owner, 20 December). Build one thin loop end to end before any breadth. Claim a rock, build one machine in the Works, let it earn, send a shuttle with the load, defend it from a raider, and spend the payout on a fitting the pilot met in Swarm. Start from the homestead salvage, machine hull and shuttle escort references below. Jobs: CONTENT-FIRST-CLAIM-HELIOS, CONTENT-WORKS-FEED-SHIPS, FX-YARD-IS-A-PLACE, PLAY-YARD-ALARM and the `review-the-yard` group.
 
 **Ranked last on purpose.** New story acts and endings, places beyond the Foundry and Helios, phone polish, the reset-listener sweeps (LIFE-52a to l, LIFE-53 to 59, LIFE-62) and the test archive triage. A crash, a lost input, a lost save or a broken route still goes first wherever it is found.
 
 This is the decision map. The [job rows](plans/first-hour/fh2-jobs.json) supply the write sets, real dependencies, tests and board labels. [Foundation](plans/first-hour/foundation/FOUNDATION.md) describes engineering outcomes. [First hour](plans/first-hour/README.md) supplies authored situations. A dated brief, campaign receipt, reference video or INFERENCE idea supplies context only. Follow [owner rulings](design/overhaul/00_RULINGS.md) on conflict. Change a decision here and its implementing row together. Retire an obsolete row by naming its successor. A landed tag says which code shipped locally. Only play can settle whether a scene works.
 
 **The promise.** Make the most dangerous thing in view the most interesting thing to grab. A spectator should be able to point to the attacker, see the pilot turn it into a weapon and know why the other ship broke. A pilot should immediately imagine a better shot. Swarm offers another chance to try it. Adventure asks what else you can do with the same skill when the load belongs to someone.
+
+### The whole game, area by area
+
+Director's pass, 20 December 2026. Sixteen reviewers read every system against its plan, and eleven more read 225 design briefs against the code. This section is what that pass decided. It covers the whole game, and each area names the jobs that carry it. A builder reads the row in the [work list](plans/first-hour/fh2-jobs.json), which holds the design call, the files and the check; the step-by-step for each kind of work is in [the build recipes](docs/BUILD_RECIPES.md). Where an older table on this page or an older brief disagrees with this section, this section wins.
+
+**What the pass found.** The verbs are good and the engine is sound. The game around them is thin, repeats itself, and talks like a form. Of the 225 briefs, 173 had shipped and 52 had not. Of the shipped ones, 75 need more work to be right and now have a follow-up job each (the `review-*` groups). Of the unbuilt ones, 46 are now jobs, 4 are folded into new jobs and 2 are cut. With 97 new jobs for what no brief covered, the list holds 308 jobs a builder can be handed, and 26 more for directors only (see the Director board below).
+
+**Hooks. These sell the game; every job should make one of them stronger.**
+
+1. *The thing trying to kill you is your ammunition.* Rope it, grab it, throw it back. This holds at every scale: a Dart, a missile, a boss's own gun.
+2. *One ship that can move anything.* Mass decides who moves. A bigger thing to swing is always a better idea.
+3. *Two ways to see the same fight.* Overhead you command the room with the cursor. Behind the ship you dogfight and fly down into places. The pilot chooses; the game never switches for them.
+4. *The power comes from somewhere.* The old technology weighs wrong, the ship is made of it, and each piece found changes what one power does.
+5. *An outlaw career with a clerk's paperwork.* Punk on one side of the counter, stamps on the other.
+
+**The voice.** Three registers, and nothing else speaks.
+
+- *Madame Kiln* runs the Pit. A fight promoter who has seen everything: dry, never cheering, never explaining. Eight words or fewer. "Return to sender." "That's coming out of your deposit."
+- *The clerks* run everything in Adventure: docks, shops, the law. Someone with a stamp or a spanner commenting on what just happened, in under ten words, with one concrete object and no instruction. Money, weight and filing are the metaphors. "Hull wash is cash up front. You're short 40 cr." "REF 44-C is not a rule. It is a drawer."
+- *People on the radio* (KAEL, Kessler, pilots) talk in sentence case, like a person, with a face. Three short lines at most.
+
+Never: thanks, congratulations, "successfully", "Select a…", "Mission complete", advice, capitals for shouting, internal ids, units in a fight. Wall art is sprayed stencil and smileys. The game may be rude; it is never cute.
+
+**The glossary. One name for each thing, everywhere the player reads** (STRUCT-ONE-NAME enforces it).
+
+| Say | Never say | What it is |
+|---|---|---|
+| the Rope, "rope it", Rope Class | Line, Massline, Tether (except the enemy name Tether Raider) | the tool on F: attach, swing, let go with a launch |
+| Pull, Shove, Pin, Bomb, Plow, Telekinesis | Well, Repulsor, Gyre | the powers |
+| round | wave | one Swarm fight |
+| Scrap | funds, credits (in Swarm) | Swarm's money, gone at Run Over |
+| credits, cr | funds, Scrap (in Adventure) | Adventure's money |
+| the Pit, the Foundry, Lagrange, Cryo | arena, level | Swarm and its rooms |
+| Run Over | game over, results | the screen after a run |
+| the Rig | hangar, loadout, fit screen | where a ship is fitted, in both doors |
+| the breath | intermission | the pause after a round, where cards, bets and stamps happen |
+| Wanted | heat (on screen) | what the law thinks of you; guns never have heat |
+| relic | artifact, alien module | a piece of the old technology; it changes one power |
+| the lane; above, below; a deep place | the plane, Y, altitude | where traffic flies, and the places off it |
+| the claim, the yard, the Works | base, homestead | the pilot's rock, what is built on it, and the screen that builds |
+| Pilot Buoy | Tutorial Beacon | the first marker outside Helios |
+
+**Faults that repeat. Recognise them and fix them the same way everywhere.**
+
+- *Two of a thing.* Two openers, two surveys, four collision laws, three spellings of pay, five tables for a sector. Keep the better one, move its callers, delete the other in the same change.
+- *Adventure by default.* Interface and systems mount for both doors and Swarm hides them one file at a time. Every module declares its door (STRUCT-DOOR-UI, SIM-DOOR-SYSTEMS).
+- *Everything speaks at once.* Nine systems can put text on the glass. One owner, one line at a time, by rank (STRUCT-ONE-VOICE).
+- *A number going up.* Cards, careers and discoveries that pay a figure. Pay with a thing the pilot can do, see or go to.
+- *Told, not shown.* A lesson as a panel, a job as a paragraph, a ship's cargo as a HUD note. Teach by putting the thing in front of the pilot; show state on the body.
+- *A menu where the verbs should be.* Salvage by holding a beam, a claim managed in a screen, a jump as a blackout. If the Rope or a power could do it, it should.
+- *Built and never met.* Systems with no door on the ordinary route, flags written and never read. Wire it into the route a player takes, or delete it.
+- *One giant file.* Two builders may never write the same file, so a 17,000-line file makes many jobs wait in line. Cut it along its seams (the STRUCT-SPLIT jobs).
+- *Dead quiet.* A room, a dock or a sector with nothing moving and nobody wanting anything. Every place gets something that moves and someone who reacts.
+- *Process as product.* Tests of documents, probes nobody runs, plans that say wait. Delete them (the diet jobs).
+
+**Version 1.** In: Swarm complete (three rooms, thirty rounds, five bosses, cards, pairs, legendaries, unlock per run); Adventure's first shift (Helios and its two neighbours, Contract 47-A through Book 3, the first relic, the outlaw first hour, one claim, one deep place). Out, and deleted: the Circuits racing board, the kinetic league, the orbital gallery, the Swarm Hangar, Fortify, the older Boss Circuit. Kept: the six speed jobs and stunts. Everything after version 1 stays on the list at a lower rank; nothing is thrown away.
+
+**Seven boards, by skill.** Every job carries a `board`. Deal work with `node scripts/fleet/fnd-next.mjs <n> --board=<board>`. An ordinary deal never hands out a director job.
+
+| Board | Who | Kind of work | Open now |
+|---|---|---|---|
+| `engine` | strongest coders | simulation, saves, loading, structure, file splits | 138 |
+| `design` | builders with judgment | rounds, cards, jobs, story, economy, enemies | 55 |
+| `art` | 3D and effects specialists (Codex, Sonnet) | models, light, motion, effects, stills | 48 |
+| `ui` | interface builders | glass, screens, input reach | 30 |
+| `sound` | audio builders | cues, mix, music arrangement | 11 |
+| `ember` | fast grunt workers | words, tables, deletions, mechanical sweeps | 24 |
+| `director` | the largest creative models only | finished design detail, and the builder jobs that follow from it | 26 |
+
+**The areas.** The bar names who does it best today. Borrow the idea, not the look.
+
+| Area | The bar | Where it stands | The call | Jobs |
+|---|---|---|---|---|
+| Speed and loading | 60 frames on the laptop, control in ten seconds | 20 frames in the Foundry, 17 to 21 seconds to control on the last flown build | Speed has an owner at every batch; nothing is made emptier or uglier to get it | GATE-15, GATE-16, GATE-23, STRUCT-SPLIT-RESIDENCY |
+| Flight and the two views | Star Fox 64's roll, Rocket League's weight | No roll, dodge or dash exists; the chase view has no sight of its own | The wheel glides into chase; a roll shakes a missile; chase gets a gunsight and powers aim at it | CAM-WHEEL-TO-CHASE, PLAY-BREAK-ROLL, PLAY-CHASE-SIGHT, FX-SHIP-BODY-LANGUAGE, FX-SPEED-READ |
+| The Rope | Spider-Man's swing, Just Cause's grapple | Thin and quiet; refusals are silent | Larger than life: kick, easy orbit, launch; tension you can see and hear; what you hold is a shield | PLAY-SWING, PLAY-ROPE-TELLS, PLAY-ROPE-NO-SILENT-NO, SIM-HELD-BODY-BLOCKS, FX-27, FX-33, FX-34, FX-37 |
+| Powers and the throw | Control's Launch, the gravity gun, StarCraft's box | Each power has one form; a throw is hard to follow | Every power has its bends; the path shows before the throw and the tail after | CONTENT-POWERS-WHOLE, FX-THROW-READS, `review-throws-and-guns` |
+| Guns and hits | Doom Eternal's feedback | Hits land without weight; walls stop the ship dead | Weight on the struck body; walls bank; damage shows on the hull; one collision law | FX-HIT-WEIGHT, SIM-WALL-BANK, FX-DAMAGE-SHOWS, STRUCT-ONE-COLLISION-LAW, `review-wrecks-and-hits` |
+| Enemies | Hades' readable attacks, Halo's roles | Tells are faint; nothing fires a missile at the pilot | Every attack has a wind-up you can see; missiles join the cast and every tool answers them | PLAY-ENEMY-TELLS, SIM-SEEKERS-ANSWERED, PLAY-FIRST-DART, `review-enemy-passes` |
+| The Swarm run | Hades' boons and pairs, Vampire Survivors' evolutions, Crimsonland's perks | Round one opens on a bet panel; many cards are a number; pairs are rare | Open on the fight; cards do things; pairs are new verbs; the hand shows what you have and gain | SIM-ROUND-HONEST, PLAY-OPEN-QUIET, PLAY-FIRST-STAKE, PLAY-FIRST-PICK, CONTENT-CARDS-DO, CONTENT-CARD-WORDS, CONTENT-DUO-CARDS, FX-CARD-MOMENT-WHOLE, PLAY-TRICK-RECEIPT, `review-card-deal`, `review-after-the-round` |
+| Rooms and bosses | Hades' and Cuphead's entrances | Bosses arrive like any wave; rooms are empty sets | An entrance, a bar with notches, a held kill, the boss's weapon for a round, a room that watches | CONTENT-ROOM-CASTS, PLAY-BOSS-ENTRANCE, CONTENT-BOSS-SPOILS-FIGHT, FX-LAST-KILL-BEAT, FX-ARENA-REACTS, `review-late-rounds`, `review-other-rooms` |
+| Between runs | Hades' house, Dead Cells' unlocks | Run Over points at screens that no longer exist; nothing changes the next run | Verdict, killer, best moment, build as a sentence; one unlock per run; rooms are earned | PLAY-BETWEEN-RUNS, STRUCT-SWARM-LEFTOVERS |
+| Teaching | Portal: the room is the lesson | Lessons are panels and stack up | One thing per round, beside what it is about, retired the moment it is done | PLAY-TEACH-BY-DOING, PLAY-FIRST-DART, PLAY-ONE-OPENER |
+| Glass and screens | Doom Eternal's five-second read | Adventure panels mount in Swarm; four names for the Rope | Five things in a fight; one door per module; one interface kit | FX-HUD-FIGHT-TIER, STRUCT-DOOR-UI, STRUCT-ONE-VOICE, PLAY-READ, `review-screens-and-jobs` |
+| Words | Hades' reactivity, Papers, Please's counter | Shop text reads like a form; radio shouts in capitals | The glossary and the voice above, everywhere | STRUCT-ONE-NAME, CONTENT-VOICE-STATIONS, CONTENT-BRIEFS-IN-VERBS, CONTENT-KILN-LINE-BANK |
+| Look | Homeworld's light and scale | Helios opens nearly black; hulls are flat without shadows; stations look empty | Depth baked into every body; a composed first frame; one wonder per sector; stations with life | FX-HULL-DEPTH-BAKE, FX-HELIOS-FIRST-FRAME, FX-SECTOR-WONDER, FX-STATION-LIFE, `review-ship-and-dock-look` |
+| Sound and music | DOOM's music that follows the fight | Good mixer, synthesised content, rooms sound alike | Every verb has a voice; four music layers driven by the fight; each room its own air | FX-VERB-SOUNDS-WHOLE, FX-MUSIC-ARRANGEMENT, FX-ROOM-SOUND-IDENTITY, `review-the-mix` |
+| Adventure's first shift | Red Dead Redemption 2's strangers, Freelancer's first hour | Two openers at once; four offers at the first dock; story rewards never arrive | One opener, one job, one thread; rewards arrive with a reveal; people remember | PLAY-ONE-OPENER, CONTENT-STORY-PAYS, CONTENT-PEOPLE-RETURN, CONTENT-HELIOS-WANTS |
+| The old technology | Metroid: an item changes a verb | The story is paperwork; relics are stat modules far from the start | The first relic in the first hour; each relic bends one power; carrying them makes you interesting to the law | CONTENT-RELIC-SPINE, CONTENT-RELIC-BENDS, SIM-RELIC-VARIANCE, CONTENT-RELIC-BELOW |
+| Outlaw life and the law | Grand Theft Auto's stars and escape | No fence before the second tier; three ships in a second for a first offence; no payoff for escaping | A fence in Helios, a stepped response, "Lost them.", a fourth career | PLAY-OUTLAW-HOUR, CONTENT-OUTLAW-LADDER, STRUCT-SPLIT-LAW |
+| World, travel, discovery | No Man's Sky's wonder, Outer Wilds' finds | A jump is a blackout; a find pays 150 cr | Ride the jump; a find opens a place, a part or a person; docking is an approach | FX-GATE-TRANSIT, CONTENT-FINDS-OPEN-DOORS, FX-DOCK-APPROACH, STRUCT-ONE-SECTOR-CARD |
+| Places above and below | Star Fox, Descent, Subnautica's depth | Designed in two briefs, none of it built | Height exists only inside marked places; the first is under the Morrowglass; relics are hidden off the lane | SIM-HEIGHT-STATE, PLAY-RISE-DESCEND, SIM-HEIGHT-COMBAT, PLAY-FLY-TO-SIGHT, CONTENT-UNDERDECK-SHELL, CONTENT-UNDERDECK-JOB, FX-UNDERDECK-LOOK, CONTENT-TWO-VIEW-JOBS |
+| Ships and money | Escape Velocity's next ship | Hulls differ by numbers; nothing to buy between 12,000 and 28,000 cr | Each hull has one thing only it does; always something to save for; cargo and fittings show | CONTENT-HULL-VERBS, CONTENT-MID-SHELF, FX-LOAD-SHOWS |
+| Salvage and cargo | Hardspace: Shipbreaker | Salvage is holding a beam for eight seconds | Crack it, pull it apart, carry it | PLAY-SALVAGE-BY-HAND, STRUCT-ONE-ORE-PATH |
+| The yard | Factorio's first machine, Mindustry's defence | The first claim is a sector away; raids are a dice roll; goods end in a sale | First claim at Helios; raids are fights on your ground; what the yard makes goes into ships | CONTENT-FIRST-CLAIM-HELIOS, CONTENT-WORKS-FEED-SHIPS, FX-YARD-IS-A-PLACE, PLAY-YARD-ALARM, `review-the-yard` |
+| Code built properly | A studio's codebase: one owner per idea, files a person can read | 1.7 million lines; 63 files over 3,000 lines; about 7,500 test files for 4,000 source files; 1,700 scripts | Delete doorless modes; one of each; cut the giant files; diet the tests, scripts and documents | STRUCT-CUT-DOORLESS-MODES, STRUCT-SWARM-LEFTOVERS, STRUCT-ONE-SECTOR-CARD, STRUCT-ONE-PAY-FIELD, the twelve STRUCT-SPLIT jobs with STRUCT-21, STRUCT-22, STRUCT-25 and STRUCT-26, STRUCT-TEST-DIET, STRUCT-SCRIPT-DIET, STRUCT-DOCS-DIET |
+
+**Order.** Inside each board the priority number on the row decides. Across boards the order of the Director's order above holds: speed, the Rope, the read, then down, then the yard. What the picker deals first on each board today: `engine` GATE-23, then SIM-ROUND-HONEST and STRUCT-DOOR-UI; `design` CONTENT-CARDS-DO, PLAY-TEACH-BY-DOING; `ui` the between-round plate (FX-R-GAP-BETWEEN-ROUND-PLATE), FX-HUD-FIGHT-TIER; `art` FX-HIT-WEIGHT, FX-HELIOS-FIRST-FRAME, FX-HULL-DEPTH-BAKE; `sound` FX-VERB-SOUNDS-WHOLE; `ember` PLAY-FIRST-STAKE, STRUCT-TEST-DIET.
+
+**One thing only the owner can settle.** The music is synthesised. FX-MUSIC-ARRANGEMENT builds the layers and rules a real score plugs into. A game at this bar needs a composer or licensed tracks for that score.
+
+### Director board
+
+**For directors only: Fable, Opus, GPT Astra, Gemini Neon.** (Owner, 20 December 2026.) One planning pass cannot hold every specific, and small builders should never be left to invent names, numbers, scenes or art direction. The director board holds the jobs where more creative detail is needed before building starts. A director's output is finished design and the builder jobs cut from it. The seeds, examples and voice in each job come from the lead director; the job extends them.
+
+Deal them with `node scripts/fleet/fnd-next.mjs 3 --board=director --briefs`, or one by name with `--only=<id>`.
+
+**How a director works a job.**
+
+1. Read the job. Read the canon and the code it names before writing a word. The game's fiction is in [docs/worldbuilding](docs/worldbuilding/README.md) and is richer than the game shows: use it, do not replace it.
+2. Keep every call already made on this page and in [design/overhaul](design/overhaul/README.md). Where you disagree, say so in one line in the job's notes and build on the call anyway.
+3. Write finished specifics: names, numbers, lines, layouts, timings, art direction. Never options, never questions, never "the builder picks". Put them where the job says: a canon sheet, or one design brief under `plans/first-hour/briefs`.
+4. Cut the result into builder jobs and add them with `node scripts/fleet/fnd-add.mjs <spec> --dry`, then without `--dry`. Each job is one thing a small builder can finish in 90 minutes, on the right board, with its files, its numbers, its exact words, its recipe from [the build recipes](docs/BUILD_RECIPES.md) and a check the builder can run.
+5. Read three of your builder jobs cold, as a small model with no other context. If one would make its builder decide, guess or search, fix the job.
+6. Do not boot the game. Stills and code are enough to design from.
+
+**What makes a builder job good enough.** It says what the player gets in one sentence. It makes the call. It names the files and the owner of each piece of state. It gives every number. It gives every line of text in the voice. It names the recipe. It names the test or the still that proves it. It says what to delete.
+
+| Job | A director designs | Then builders build |
+|---|---|---|
+| DIRECT-FIRST-TEN-MINUTES | both doors' first ten minutes, second by second | every beat no job builds yet |
+| DIRECT-TEN-MOMENTS | the ten moments a player tells a friend about, and the two-minute shot list | what each moment is missing |
+| DIRECT-JOB-AUDIT | every open builder job, read cold: split the large, fill the vague, fix stale anchors | nothing new: the same jobs, buildable |
+| DIRECT-ROUND-SHEETS | thirty rounds in three rooms: name, cast, twist, the clever way, Kiln's lines | the rounds |
+| DIRECT-CARD-SET | every card, every pair, twelve legendaries, six evolutions, five named builds | the cards and their pictures |
+| DIRECT-BOSS-SHEETS | five bosses and three room champions: phases, tells, weak points, spoils | the fights, models and figures |
+| DIRECT-ENEMY-BIBLE | every enemy's role, shape, tell and abuse, and five missing kinds | the cast |
+| DIRECT-POWER-BENDS | four bends for each of the seven tools, and the twelve best pairings | the bends |
+| DIRECT-SWARM-META | twenty unlocks, thirty of Kiln's dares, the nightly | reasons to run again |
+| DIRECT-RELIC-CANON | the old technology's one story, reconciled with canon, and sites for relics two to eight | relics and their places |
+| DIRECT-47A-SCENES | Contract 47-A, Books 0 to 3, as scenes a pilot plays | the story jobs |
+| DIRECT-CAST-SHEETS | a play section for every person met in the first shift, with lines for what they notice | the lines, placed |
+| DIRECT-LINE-BANKS | Kiln, the clerks, the radio, verdicts and rumours, by the hundred | the banks, placed |
+| DIRECT-STRANGERS | twenty roadside scenes solved with one verb | the scenes |
+| DIRECT-47A-BACK-HALF | Books 4 to 7 and an ending played with the verbs (after version 1) | later story jobs |
+| DIRECT-SECTOR-PLAY-SHEETS | what a pilot does in each sector: the wonder's verb, wants, danger, jobs | sector content by board |
+| DIRECT-DEEP-PLACES | five more places reached only by flying up or down | each place: shell, job, look |
+| DIRECT-TWO-VIEW-SET | twelve jobs and six fights that make each view the smart one | the jobs |
+| DIRECT-HULL-SHEETS | fifteen hulls and three dream hulls: fantasy, signature verb, look | rules and models |
+| DIRECT-YARD-LADDER | ten machines, the parts bills, the raids, towable defences, the money curve to hour thirty | the yard |
+| DIRECT-OUTLAW-SET | six Runner jobs, three heists, four named hunters, what Wanted looks like | the outlaw career |
+| DIRECT-STATION-FACES | each kind of station's clerk, loudspeaker, signs and bay | words and bays |
+| DIRECT-LIVING-WORLD | traffic with errands and events that start without the player | the events |
+| DIRECT-PUNK-LAYER | sixty decals, the sprayed answer to every official sign, colour scripts, the twenty cheapest-looking places | art jobs |
+| DIRECT-MOTION-LIST | a named motion with timings for every ship, machine, enemy, boss and plate | motion jobs |
+| DIRECT-SCORE-BRIEF | tempo, layers, boss figures, stings and the thirty hero sounds; one page for the composer decision | sound jobs |
+
+**Start with** DIRECT-FIRST-TEN-MINUTES, DIRECT-TEN-MOMENTS and DIRECT-JOB-AUDIT: they make everything already on the list land better. Then the fight sheets, because Swarm is the half of version 1 closest to done.
 
 ### What to build together
 
