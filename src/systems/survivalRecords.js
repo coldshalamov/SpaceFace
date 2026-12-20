@@ -90,31 +90,28 @@ const memoryStore = new Map();
 
 let injectedStorage = null;
 let injectedNow = null;
-// T12: settleCrucibleRun writes that failed and whose settlements are still owed,
-// keyed by settle identity (the same key the hangar spends) — survivalResults
-// retains the exact result+run snapshots in its oldest-first queue and retries
-// them (duplicate end notification, update tick, or the run:started flush in its
-// _reset); until the last retry lands durably this set also holds
-// clearSwarmResume (see below), so the interrupted-run checkpoint survives a
-// failed settlement instead of being cleared in the same fan-out that lost the
-// purse. Identity-keyed, not a bare boolean or count: a tick retry that fails
-// again re-notes the same key idempotently, and a landed win must not lift the
-// gate while its queued deep ending is still owed — queue non-empty == flag.
-const owedSettlements = new Set();
+// The purse outlives Again, but the checkpoint belongs to just one run.
+// A retry keeps its original owner even if the new run has the same seed.
+const owedSettlements = new Map();
+let checkpointOwner = 0;
+
+export function beginCrucibleSettlementRun() {
+  return ++checkpointOwner;
+}
 
 function noteSettlementOwed(key) {
-  owedSettlements.add(key);
+  if (!owedSettlements.has(key)) owedSettlements.set(key, checkpointOwner);
 }
 
 function noteSettlementLanded(key) {
   owedSettlements.delete(key);
 }
 
-export function pendingCrucibleSettlement() {
-  return owedSettlements.size > 0;
+export function pendingCrucibleSettlement(entry) {
+  return entry ? owedSettlements.has(settlementKeyFor(entry)) : owedSettlements.size > 0;
 }
 
-/** Forget pending settlements the caller has abandoned (results _reset/destroy). */
+/** Forget pending settlements on session teardown. */
 export function clearPendingCrucibleSettlement() {
   owedSettlements.clear();
 }
@@ -130,11 +127,15 @@ export function clearPendingCrucibleSettlement() {
  * noteSettlementLanded deletes this very key and queue==flag holds on the
  * throw path too, keeping clearSwarmResume gated through the same fan-out.
  */
-export function noteCrucibleSettlementOwed({ result, run } = {}) {
+function settlementKeyFor({ result, run }) {
   const bankInput = hangarBankInput(result || {}, run || {});
-  const key = result && result.stopReason === 'player_retired'
+  return result && result.stopReason === 'player_retired'
     ? settleKey({ ...bankInput, outcome: 'aborted', cashOut: false })
     : settleKey(bankInput);
+}
+
+export function noteCrucibleSettlementOwed(entry = {}) {
+  const key = settlementKeyFor(entry);
   noteSettlementOwed(key);
   return key;
 }
@@ -1069,7 +1070,9 @@ export function clearSwarmResume(storage = liveStorage(), options = {}) {
   // (schedule init ranks 50 < 190), so this gate is what keeps a failed write from
   // taking the checkpoint with it. `onlySeed` additionally refuses to clear a slot
   // that now belongs to a different (newer) run.
-  if (owedSettlements.size > 0 && !(options && options.force === true)) return false;
+  if (options?.force !== true) {
+    for (const owner of owedSettlements.values()) if (owner === checkpointOwner) return false;
+  }
   if (options && options.onlySeed != null) {
     const current = swarmResumeFor(loadCrucibleMeta(storage), storage);
     const wanted = Number(options.onlySeed) >>> 0;
@@ -2176,7 +2179,7 @@ function hangarEndedAt(value) {
 export function nextSwarmBankOrdinal(hangar) {
   let latest = 0;
   const settled = hangar && Array.isArray(hangar.settledKeys) ? hangar.settledKeys : [];
-  for (const key of [...settled, ...owedSettlements]) {
+  for (const key of [...settled, ...owedSettlements.keys()]) {
     const ordinal = Number(/^run:swarm-purse:(\d+):[01]$/.exec(key)?.[1]);
     if (Number.isSafeInteger(ordinal)) latest = Math.max(latest, ordinal);
   }

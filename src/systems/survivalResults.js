@@ -19,7 +19,7 @@ import { SURVIVAL_ARC_LENGTH } from '../data/survivalActs.js';
 import { swarmRigLedger } from '../data/swarmCrossover.js';
 import { attackModifiersFromFit } from '../combat/adventureAttackReaders.js';
 import { pinSwarmRank, noteAdventureDeath, noteCrucibleSettlementOwed, recordRulesFor, settleCrucibleRun,
-  clearPendingCrucibleSettlement, clearSwarmResume, pendingCrucibleSettlement } from './survivalRecords.js';
+  beginCrucibleSettlementRun, clearPendingCrucibleSettlement, clearSwarmResume, pendingCrucibleSettlement } from './survivalRecords.js';
 import { circuitSummaryFor } from './survivalCircuit.js';
 import { challengeFromRun } from './survivalMutators.js';
 import { currentStuntRunRules, recordSimulationAssistProfile } from '../combat/stuntRunRules.js';
@@ -721,25 +721,14 @@ export const survivalResults = {
   },
 
   _reset() {
-    // T12: settlements whose profile writes failed are retained, not dropped with
-    // the run. Flush the queue oldest-first against the snapshots taken at publish
-    // (the live run is already the NEXT run by the time run:started lands here);
-    // if storage is still down, abandon what remains explicitly so its checkpoint
-    // gate cannot wedge the fresh launch's own slot clear for the rest of the
-    // session. Each flushed entry spends its own settle key; runSession already
-    // minted the fresh run's purse ordinal past every owed one at begin.
-    if (this._pendingSettlements && this._pendingSettlements.length) {
-      this._retryPendingSettlement();
-      if (this._pendingSettlements.length) {
-        this._pendingSettlements = [];
-        clearPendingCrucibleSettlement();
-      }
-    }
+    // run:started already owns the new slot. Pay earlier runs when storage
+    // returns, without releasing this run's checkpoint or changing its plate.
+    this._runEpoch = beginCrucibleSettlementRun();
+    this._resultIdentity = null;
+    this._settledRows = new Map();
     this._settleRetryWait = 0;
     this._settleRetryFailures = 0;
-    this._runEpoch = (this._runEpoch || 0) + 1;
-    this._resultIdentity = null;
-    if (!this._settledRows) this._settledRows = new Map();
+    if (this._pendingSettlements?.length) this._retryPendingSettlement();
     this._highestEntered=0;this._stuntRules=null;
     this._planFailure = null;
     this._stopReason = null;
@@ -1350,9 +1339,8 @@ export const survivalResults = {
   },
 
   _recordSettledIdentity(identity, settled) {
-    if (!this._settledRows) this._settledRows = new Map();
-    if (this._settledRows.size > 64) this._settledRows.clear();
-    this._settledRows.set(identity, settled || { result: null, unlocksEarned: [] });
+    // Only the figures on this run's results plate can be needed again.
+    this._settledRows.set(identity, { result: settled?.result, unlocksEarned: settled?.unlocksEarned });
   },
 
   _snapshotRun(run) {
@@ -1403,7 +1391,7 @@ export const survivalResults = {
   _enqueuePendingSettlement(entry) {
     if (!Array.isArray(this._pendingSettlements)) this._pendingSettlements = [];
     if (this._pendingSettlements.some((queued) => queued && queued.identity === entry.identity)) return false;
-    this._pendingSettlements.push(entry);
+    this._pendingSettlements.push({ ...entry, epoch: this._runEpoch });
     // A fresh ending gets its first tick retry at once; the backoff is per outage.
     this._settleRetryWait = 0;
     this._settleRetryFailures = 0;
@@ -1455,13 +1443,15 @@ export const survivalResults = {
         return false;
       }
       if (!settled) {
-        if (pendingCrucibleSettlement()) return false;
+        if (pendingCrucibleSettlement(pending)) return false;
         // The records layer declined without a failed write (nothing-to-pay shape):
         // nothing is owed — drop the snapshot rather than retry forever.
-        this._recordSettledIdentity(pending.identity, null);
+        if (pending.epoch === this._runEpoch) this._recordSettledIdentity(pending.identity, null);
         this._removePendingSettlement(pending.identity);
         continue;
       }
+      this._removePendingSettlement(pending.identity);
+      if (pending.epoch !== this._runEpoch) continue;
       this._recordSettledIdentity(pending.identity, settled);
       const retired = pending.result.stopReason === 'player_retired';
       this._applySettlement(pending.result, settled, retired);
@@ -1471,7 +1461,6 @@ export const survivalResults = {
       if (this._result && (this._result === pending.result || this._resultIdentity === pending.identity)) {
         this._resultSeq = (this._resultSeq || 0) + 1;
       }
-      this._removePendingSettlement(pending.identity);
       // The records gate stays up while later entries are still owed, so this
       // per-entry release only lands once the queue's last entry has settled —
       // unless that entry is the win a live deep run continued from: the slot
@@ -1734,7 +1723,7 @@ export const survivalResults = {
           // Durable now: the checkpoint may go (survivalRun also clears it on this
           // fan-out; the seed guard keeps a newer run's slot safe on retries).
           clearSwarmResume(undefined, { onlySeed: result.seed });
-        } else if (pendingCrucibleSettlement()) {
+        } else if (pendingCrucibleSettlement({ result, run })) {
           this._enqueuePendingSettlement({
             identity: this._resultIdentity,
             result,

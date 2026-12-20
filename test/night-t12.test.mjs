@@ -730,3 +730,34 @@ test('T12(x) failed save, Again, flush lands: runSession mints past the owed pur
     assert.ok(profile.hangar.settledKeys.includes('run:swarm-purse:2:0'));
   } finally { teardown(); }
 });
+
+test('Again during storage failure retains both purses and protects the same-seed replacement checkpoint', () => {
+  const storage = memoryStorage();
+  storage.failMetaWrites = true;
+  const h = boot(storage);
+  try {
+    beginActive(h);
+    writeCheckpointSlot(storage);
+    h.bus.emit('run:awardRequested', { credits: 250, xp: 0, score: 0 });
+    dieAt(h);
+    assert.ok(swarmResumeFor(), 'failure protects the ended run until replaced');
+    h.bus.emit('game:exitToMenu', { source: 'exit_to_menu' });
+    beginActive(h);
+    assert.equal(h.state.run.telemetry.swarmBankOrdinal, 2);
+    assert.equal(pendingCrucibleSettlement(), true, 'Again cannot discard an unpaid purse');
+    assert.equal(swarmResumeFor(), null, 'the previous slot is replaced on a fresh launch');
+    writeCheckpointSlot(storage);
+    storage.failMetaWrites = false;
+    survivalResults.update();
+    assert.equal(loadCrucibleMeta(storage).hangar.bounty, 125);
+    assert.equal(survivalResults.lastResult(), null, 'the previous result stays off the new plate');
+    assert.ok(swarmResumeFor(), 'the old payment cannot clear the new checkpoint');
+    h.bus.emit('run:awardRequested', { credits: 250, xp: 0, score: 0 });
+    dieAt(h);
+    assert.equal(swarmResumeFor(), null);
+    const profile = loadCrucibleMeta(storage);
+    assert.equal(profile.hangar.bounty, 250);
+    assert.equal(profile.history.length, 2);
+    assert.equal(pendingCrucibleSettlement(), false);
+  } finally { teardown(); }
+});
