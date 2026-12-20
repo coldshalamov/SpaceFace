@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import vm from 'node:vm';
-import { getLoadSession } from '../src/core/loadSession.js';
+import * as readiness from '../src/render/pipelineReadiness.js';
+import { freezeOpeningGraphPublication, releaseOpeningGraphPublication,
+  armSectorArrivalPublishRelease } from '../src/render/renderer.js';
+import { syncRepresentativeCombatActors } from '../src/render/representativeCombatActors.js';
+import { stageOpeningMeshes } from '../src/render/openingAdmission.js';
+import { getLoadRequirement, getLoadSession } from '../src/core/loadSession.js';
 import { stageLoadSession } from '../src/core/loadSession.js';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
 globalThis.getLoadSession = getLoadSession;
 
 const renderer = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-const pipeline = readFileSync(new URL('../src/render/pipelineReadiness.js', import.meta.url), 'utf8');
-
 function between(source, start, end) {
   const a = source.indexOf(start), b = source.indexOf(end, a);
   assert.ok(a >= 0 && b > a, `missing production owner: ${start}`);
@@ -17,23 +19,12 @@ function between(source, start, end) {
   return source.slice(a, b);
 }
 
-// Execute the complete production readiness module with browser/GPU imports removed. These
-// cases exercise its actual deadlines, deduplication, cancellation and classification, while
-// the graphics ports remain controlled. No copied implementation of the admission guard.
-const readinessSource = pipeline.replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
-const releaseSource = between(renderer, 'export function freezeOpeningGraphPublication(owner) {',
-  '\nfunction afterBrowserPaint(').replace(/^export /gm, '');
+// Use the live module so the renderer and recovery share the same requirement registry.
+const api = { ...readiness, freezeOpeningGraphPublication, releaseOpeningGraphPublication };
 const loadingSource = between(renderer, '    state.render.beginOpeningLoadingAdmission = () => {',
   '    let openingCohort = createOpeningAdmissionCohort();');
 
 function fixture() {
-  const context = vm.createContext({ setTimeout, clearTimeout, performance,
-    reportBootWork() {}, yieldToBrowser: () => Promise.resolve(), getLoadSession });
-  vm.runInContext(`${readinessSource}\n${releaseSource}\n`
-    + 'globalThis.api = { waitForOpeningFirstPicture, '
-    + 'createOpeningLoadingAdmission, observePipelineAdmission, '
-    + 'freezeOpeningGraphPublication, releaseOpeningGraphPublication };', context);
-  const { api } = context;
   const calls = [];
   const state = { mode: 'loading', simTime: 0,
     world: { currentSectorId: 'helios', enterSerial: 1 }, contextRestoreSeq: 0,
@@ -49,12 +40,14 @@ function fixture() {
     'rendererGenerationIsActive', 'releaseOpeningGraphPublication', 'createOpeningLoadingAdmission',
     'enqueueMissingMeshBuildsSteps', 'observePipelineAdmission', 'yieldToBrowser',
     'entityVisualCullRadius', 'isInitialAuthoredCompositionEntity',
-    'resumeAuthoredUpgradeQueueForLoadingHulls', 'scene', loadingSource)
+    'resumeAuthoredUpgradeQueueForLoadingHulls', 'scene', 'syncRepresentativeCombatActors',
+    'stageOpeningMeshes', 'admitRequiredOpeningShipMeshes', 'renderer', loadingSource)
     .call(owner, state, { follow() { calls.push('begin'); }, obj: { updateMatrixWorld() {} } },
       { Sphere: class { constructor(center, radius) { this.center = center; this.radius = radius; } }, Vector3: class {} },
       () => null, {}, () => true, api.releaseOpeningGraphPublication, api.createOpeningLoadingAdmission,
       function* () {}, api.observePipelineAdmission, () => Promise.resolve(), () => 1, () => false,
-      () => false, null);
+      () => false, null, syncRepresentativeCombatActors, stageOpeningMeshes,
+      api.admitRequiredOpeningShipMeshes, state.render.renderer);
   Object.assign(state.render, {
     prepareOpeningFirstPicture: async () => { calls.push('seal'); return true; },
     captureOpeningSubmissionPlan: () => {
@@ -116,3 +109,82 @@ test('overlapping launch callers still join the same queued mesh entry', async (
   assert.equal(f.calls.filter(call => call === 'begin').length, 1);
   assert.equal(f.calls.filter(call => call === 'seal').length, 1);
 });
+
+
+test('a queued arrival belongs to the captured sector, session and recovery epoch', () => {
+  for (const change of ['exit', 'replacement', 'context', 'epoch', 'serial', 'replaced-recovery', 'recovery', 'none']) {
+    const { state, owner } = fixture();
+    state.mode = 'flight';
+    const resumed = [];
+    state.render.resumeDeferredPipelineAdmissions = options => resumed.push(options);
+    armSectorArrivalPublishRelease(owner);
+    const session = getLoadSession(owner);
+    const req = session.currentRequirement();
+    const key = req.snapshot().key;
+    if (change === 'exit') state.mode = 'menu';
+    if (change === 'replacement') session.beginRequirement({ ...key, arrival: 'next' });
+    if (change === 'context') state.render.contextLost = true;
+    if (change === 'epoch') state.contextRestoreSeq++;
+    if (change === 'serial') state.world.enterSerial++;
+    if (change === 'replaced-recovery') state.render.contextRecovery = {};
+    if (change === 'recovery') {
+      session.invalidateRequirementReceipts(++state.contextRestoreSeq);
+      assert.equal(api.republishRequirementAfterContextReconstruction(state.render, state.contextRestoreSeq), true);
+      api.armOpeningPublication(state, session, req);
+      assert.equal(req.noteSubmittedFrame(key), false);
+      assert.equal(resumed.length, 0);
+      req.noteSubmittedFrame(req.snapshot().key);
+    }
+    req.noteSubmittedFrame(key);
+    req.noteSubmittedFrame(key);
+    assert.equal(resumed.length, change === 'none' || change === 'recovery' ? 1 : 0, change);
+  }
+});
+
+const arrivalSource = between(renderer, '    state.render.runArrivalMaterialization = async (...args) => {',
+  '    state.render.prepareOpeningGpuResources');
+
+for (const outcome of ['success', 'throw-after-mint', 'skip', 'superseded', 'epoch-changed']) {
+  test('arrival materialization release ownership on ' + outcome, async () => {
+    const { state, owner } = fixture();
+    state.mode = 'flight';
+    owner._liveSectorCookGeneration = 0;
+    const session = getLoadSession(owner);
+    const error = new Error('webgl-context-lost during materialization');
+    const result = outcome === 'skip' ? { skipped: true, reason: 'not-flight' }
+      : { liveScene: true, skipped: false };
+    let resumed = 0;
+    state.render.resumeDeferredPipelineAdmissions = () => { resumed++; };
+    const materializeArrival = async () => {
+      if (outcome === 'skip') return result;
+      owner._liveSectorCookGeneration++;
+      await Promise.resolve();
+      if (outcome === 'superseded') owner._liveSectorCookGeneration++;
+      if (outcome === 'epoch-changed') state.contextRestoreSeq++;
+      // residencyManager.js:13179 calls the renderer's hold shim even on rejection.
+      session.holds.firstFlightDeferred = true;
+      if (outcome !== 'success') throw error;
+      return result;
+    };
+    new Function('state', 'materializeArrival', 'getLoadSession', 'getLoadRequirement',
+      'armSectorArrivalPublishRelease', 'captureLiveSectorCookStale', arrivalSource)
+      .call(owner, state, materializeArrival, getLoadSession, getLoadRequirement,
+        armSectorArrivalPublishRelease, () => cook => cook !== owner._liveSectorCookGeneration);
+    const pending = state.render.runArrivalMaterialization();
+    if (outcome === 'success' || outcome === 'skip') assert.equal(await pending, result);
+    else await assert.rejects(pending, caught => caught === error);
+    assert.equal(resumed, 0);
+    const req = getLoadRequirement(session);
+    if (outcome !== 'success' && outcome !== 'throw-after-mint') {
+      assert.equal(req, null);
+      return;
+    }
+    const { key, deferredRelease } = req.snapshot();
+    assert.equal(deferredRelease, 'unclaimed');
+    assert.equal(session.holds.firstFlightDeferred, true);
+    req.noteSubmittedFrame(key);
+    assert.equal(session.holds.firstFlightDeferred, false);
+    req.noteSubmittedFrame(key);
+    assert.equal(resumed, 1);
+  });
+}

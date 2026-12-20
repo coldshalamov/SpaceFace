@@ -17,6 +17,7 @@ import {
 } from './precompile.js';
 import {
   assertMobileOpeningGraphicsHealthy,
+  captureDeferredArrival,
   createSlicedYield,
   openingFailureIsRetryable,
   prepareFlightPrograms,
@@ -108,17 +109,10 @@ export function createFlightCook(owner, {
 }) {
   // LOAD-16: optional pooled dressing warms on this bounded lane; it never gates the
   // arrival requirement and its failures never fail the required picture.
-  const speculative = createSpeculativeQueue();
-  // I1: a superseded session releases its speculative interest (queued entries
-  // included) instead of warming dressing for a launch that is gone.
-  const speculativeHookedSessions = new WeakSet();
-  const hookSpeculativeRelease = (session) => {
-    if (!session || typeof session !== 'object' || speculativeHookedSessions.has(session)) return;
-    speculativeHookedSessions.add(session);
-    if (typeof session.onAbort === 'function') {
-      session.onAbort(() => speculative.releaseOwner(session));
-    }
-  };
+  // A drain can still be awaiting a GPU slice when a new attempt enqueues.
+  // Never let that old drain consume the next attempt's unsubmitted entries.
+  let speculative = createSpeculativeQueue();
+  let queueAttempt = null;
   const run = async (roots, { isActive, upload, leavesOnly, yieldToMain, bodies, gpuPass }) => {
     let crowd, restore;
     try {
@@ -238,6 +232,7 @@ export function createFlightCook(owner, {
     const invalidateFit = () => {
       try { requirement?.invalidateReceipts?.(); } catch (_) { /* metering only */ }
     };
+    const arrival = requirement && captureDeferredArrival(state, loadSession, requirement);
     const receiptEpoch = state.contextRestoreSeq ?? null;
     const lives = new Map();
     const delta = [];
@@ -271,7 +266,6 @@ export function createFlightCook(owner, {
     // pooled subjects, whose first draw lands on the opening picture itself:
     // those compile as required work here. The rest warms on the bounded lane;
     // its failure or deferral never gates or fails the required picture.
-    hookSpeculativeRelease(loadSession);
     // LOAD-21: pooled dressing whose exact layout row is already linked and
     // uploaded under this pass joins that receipt on every route — retry and
     // door swap never re-warm it. ready() implies attached() proof strength
@@ -287,15 +281,28 @@ export function createFlightCook(owner, {
         bodies: immediatePooled, gpuPass, upload: uploadImmediate });
       assertActive();
     }
-    if (speculativePooled.length) {
-      speculative.enqueue(loadSession, speculativePooled, async (drawsToWarm) => {
+    if (speculativePooled.length && arrival && requirement.isCurrent()
+        && requirement.deferredActive(arrival.attempt) && requirement.matchesKey(arrival.key)
+        && !requirement.deferredStarted('speculative')) {
+      if (queueAttempt !== arrival.attempt) {
+        speculative = createSpeculativeQueue();
+        queueAttempt = arrival.attempt;
+      }
+      const queue = speculative;
+      const drop = () => queue.releaseOwner(loadSession);
+      const warmActive = () => arrival.current() && !owner._contextLost && !stale()
+        && rendererGenerationIsActive() && gpuPass?.current() !== false
+        && requirement.deferredActive(arrival.attempt);
+      queue.enqueue(loadSession, speculativePooled, async (drawsToWarm) => {
+        if (!warmActive()) return;
         const uploadPooled = () => prepareStartupGpuResidency(renderer, drawsToWarm, {
-          gpuPass, includeEmpty: true, isActive: active, yieldToMain: pace,
+          gpuPass, includeEmpty: true, isActive: warmActive, yieldToMain: pace,
         });
-        await run(drawsToWarm, { isActive: active, leavesOnly: true, yieldToMain: pace,
+        await run(drawsToWarm, { isActive: warmActive, leavesOnly: true, yieldToMain: pace,
           bodies: drawsToWarm, gpuPass, upload: uploadPooled });
       });
-      void speculative.drain();
+      requirement.armDeferredRelease(loadSession, arrival.key, 'speculative',
+        () => { void queue.drain(); }, drop, warmActive);
     }
     // Reconcile already-attached required leaves before enqueueing any touch work: their GPU
     // proof already exists in this context, so no completion is owed a second time.
@@ -802,5 +809,5 @@ export function createFlightCook(owner, {
     return pending;
   }
 
-  return { cook, submit, finish, speculative };
+  return { cook, submit, finish, get speculative() { return speculative; } };
 }

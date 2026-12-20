@@ -601,6 +601,7 @@ import {
   observePipelineAdmission,
   createVeilReadiness,
   pendingHardAdmissionGates,
+  armOpeningPublication, captureDeferredArrival, liveArrivalKey,
   publishRequirementReadiness,
   recordOpeningCookStep,
   republishRequirementAfterContextReconstruction,
@@ -15297,7 +15298,9 @@ export const render = {
     FIRST_FLIGHT_ROCK_COOK_CAP,
     PACED_FRAME_BUDGET_MS,
     RUNTIME_MESH_BUILD_BUDGET,
-    armSectorArrivalPublishRelease,
+    // The materializer calls this in finally, including on failure. Only
+    // its successful result below may receipt the destination.
+    armSectorArrivalPublishRelease: owner => { getLoadSession(owner).holds.firstFlightDeferred = true; },
     asteroidFirstFlightCookKey,
     beginOpeningCookLedger,
     bindEnvironmentToStandardMaterials,
@@ -15349,6 +15352,35 @@ export const render = {
     warmNearbyLedgerRowsSteps,
     yieldToBrowser,
     });
+    const materializeArrival = state.render.runArrivalMaterialization;
+    state.render.runArrivalMaterialization = async (...args) => {
+      const session = getLoadSession(this);
+      const prior = getLoadRequirement(session);
+      const attempt = prior?.deferredAttempt();
+      const epoch = state.contextRestoreSeq;
+      const generation = state.render.admissionRunGeneration;
+      const stale = captureLiveSectorCookStale();
+      const before = this._liveSectorCookGeneration;
+      const current = cook => !stale(cook)
+        && getLoadRequirement(session) === prior && prior?.deferredAttempt() === attempt
+        && generation === state.render.admissionRunGeneration && epoch === state.contextRestoreSeq;
+      const pending = materializeArrival(...args);
+      const cook = this._liveSectorCookGeneration;
+      let result;
+      try {
+        result = await pending;
+      } catch (error) {
+        // A current minted cook holds publication in its finally even on rejection.
+        try {
+          if (cook !== before && current(cook)) armSectorArrivalPublishRelease(this);
+        } catch (_) { /* preserve the materializer's original error */ }
+        throw error;
+      }
+      if (result?.liveScene && !result.skipped && current(cook)) {
+        armSectorArrivalPublishRelease(this);
+      }
+      return result;
+    };
     state.render.prepareOpeningGpuResources = async (options = {}) => {
       // Flight admission waits behind the loading presenter, so every subsequently streamed common
       // rock receives its final PBR maps on its first and only visual publication. The opening plan
@@ -25970,7 +26002,6 @@ export const render = {
     if (state.mode !== 'flight' || !Number.isFinite(load.paint.firstPlayableFrameAt)) {
       this._flightMaintenance = null;
       serviceCounterweightGeometryPreparation(this);
-      releaseDeferredPipelineAdmissionsAfterVeil(this);
       const tick = Number.isInteger(state.tick) ? state.tick : -1;
       if (state.mode !== 'flight' && !load.picture.prepared) invalidateActivityFrame(this);
       else if (state.mode !== 'flight' || this._activityFrame == null
@@ -26002,7 +26033,6 @@ export const render = {
             || !Number.isFinite(load.paint.firstPlayableFrameAt)) return;
         const now = performance.now();
         serviceCounterweightGeometryPreparation(this);
-        releaseDeferredPipelineAdmissionsAfterVeil(this);
         const elapsed = now - task.servicedAt;
         const first = task.checkedAt === -Infinity;
         const mounted = task.meshes !== this._meshesVersion;
@@ -26556,6 +26586,7 @@ export const render = {
     let dynamicBufferEpoch = null;
     let openingFirstDraw = false;
     let requirementDraw = false;
+    let submissionOwner = null;
     let openingFirstDrawObserver = null;
     try {
       dynamicBufferEpoch = this._dynamicBuffers.arm();
@@ -26591,9 +26622,18 @@ export const render = {
         // of this gate: a wedge is the stall watch's Retry/Back screen, never a timed release.
         // Stage handles still feed the boot ledger here, for progress spans only.
         watchOpeningHandles(getLoadSession(this));
-        const requirement = getLoadRequirement(getLoadSession(this));
-        const requirementVerdict = requirement ? requirement.verdict() : null;
-        const requirementSnapshot = requirement ? requirement.snapshot() : null;
+        const session = getLoadSession(this);
+        const requirement = getLoadRequirement(session);
+        const requirementVerdict = requirement?.verdict();
+        const key = liveArrivalKey(this.state);
+        if (requirement?.isCurrent()) {
+          const arrival = captureDeferredArrival(this.state, session, requirement);
+          submissionOwner = () => {
+            if (this._contextLost || !arrival.current()) return;
+            requirement.noteSubmittedFrame({ ...arrival.key, frame: this.state.render.worldSubmittedFrames });
+          };
+          armOpeningPublication(this.state, session, requirement);
+        }
         const pendingPipeline = (!openingFirstPictureIsReady(this.state)
             && typeof this.state.render.pendingPipelineAdmissions === 'function'
             ? Number(this.state.render.pendingPipelineAdmissions()) || 0
@@ -26604,7 +26644,9 @@ export const render = {
         // prepared picture — it survives only as the drain kick below. Without
         // a requirement (the legacy route) the gauge remains the gate.
         const pendingAdmission = terminalRefusal ? 1
-          : (requirementSnapshot ? (requirementSnapshot.prepared ? 0 : 1) : pendingPipeline);
+          : (requirement
+            ? (session.preparedForRun(key.generation, key.arrival, key.contextEpoch) ? 0 : 1)
+            : pendingPipeline);
         if (pendingAdmission > 0) {
           const refusals = (getLoadSession(this).picture.preSubmitRefusals || 0) + 1;
           getLoadSession(this).picture.preSubmitRefusals = refusals;
@@ -27031,40 +27073,13 @@ export const render = {
     if (contextSubmission) {
       if (!commitContextRecoverySubmission(this, contextSubmission)) return false;
       this.bus.emit('toast', { text: 'Graphics recovered.', kind: 'good', ttl: 3 });
-      // I4: the recovery submission branch notes the requirement frame
-      // identically to the ordinary branch — a recovered picture must be able
-      // to complete the reveal verdict on this very submission.
-      if (openingFirstDraw || requirementDraw) {
-        try {
-          const requirement = getLoadRequirement(getLoadSession(this));
-          if (requirement?.isCurrent()) requirement.noteSubmittedFrame({
-            generation: this.state.render.admissionRunGeneration ?? null,
-            arrival: this.state.world?.currentSectorId ?? null,
-            contextEpoch: this.state.contextRestoreSeq ?? null,
-            frame: this.state.render.worldSubmittedFrames,
-          });
-        } catch (_) { /* metering must not fail a submitted frame */ }
-      }
     } else {
       this._lastWorldRasterPath = this._lastRenderPath;
       this.state.render.worldSubmittedFrames = (this.state.render.worldSubmittedFrames || 0) + 1;
       this.state.render.presentedContextGeneration = this._contextRecovery?.generation ?? 0;
-      // LOAD-16: the first submitted frame matching the requirement key completes the reveal
-      // verdict. A stale key (replaced fit, restored context, new arrival) is rejected inside.
-      // Blocker 1: this is not gated on openingFirstDraw — a carried Again picture submits
-      // through requirementDraw instead (its diagnostics arm already fired last run).
-      if (openingFirstDraw || requirementDraw) {
-        try {
-          const requirement = getLoadRequirement(getLoadSession(this));
-          if (requirement?.isCurrent()) requirement.noteSubmittedFrame({
-            generation: this.state.render.admissionRunGeneration ?? null,
-            arrival: this.state.world?.currentSectorId ?? null,
-            contextEpoch: this.state.contextRestoreSeq ?? null,
-            frame: this.state.render.worldSubmittedFrames,
-          });
-        } catch (_) { /* metering must not fail a submitted frame */ }
-      }
     }
+    // Both ordinary and recovery draws settle only the owner captured before raster.
+    submissionOwner?.();
     // A refused world pass never reaches here. Keep the last real picture
     // as the comparison baseline across such a frame.
     this._noteFlightPicture?.();
@@ -27072,8 +27087,11 @@ export const render = {
     submitWorldHoldPicture();
     const restore = this.state.render.continueAdmission;
     const picture = restore?.picture;
-    if (picture && !restore.uncoveredFrame && picture.admission === this.state.render.admissionRunGeneration
-        && picture.sectorId === this.state.world?.currentSectorId && picture.enterSerial === this.state.world?.enterSerial) {
+    const restoredRequirement = picture && !restore.uncoveredFrame && getLoadRequirement(getLoadSession(this));
+    if (restoredRequirement && picture.enterSerial === this.state.world?.enterSerial
+        && restoredRequirement.matchesKey(liveArrivalKey(this.state))
+        && restoredRequirement.matchesKey({ generation: picture.admission, arrival: picture.sectorId,
+          contextEpoch: this.state.contextRestoreSeq }) && restoredRequirement.verdict().kind === 'ready') {
       const player = this._meshes.get(picture.playerId);
       if (player?.parent && player.visible && player.userData?.presentationOccupantGeneration === picture.playerGeneration
           && rebuildBridgeDrawable(player)) restore.submittedFrame = this.state.render.worldSubmittedFrames;
@@ -28067,22 +28085,30 @@ export const render = {
 
 Object.assign(render, rendererFoundrySet, rendererShadows);
 
-/** Short publication settle for sector arrivals that take place during flight. */
+/** Retained for the separate mesh residency hold and existing importers. */
 export const SECTOR_ARRIVAL_PUBLISH_HOLD_SECONDS = 1.5;
 
-/** Release the opening's publication queues once a flight frame can run without the veil. */
+/** Compatibility entry for explicit publication callers. Live draws own submission. */
 export function releaseDeferredPipelineAdmissionsAfterVeil(owner) {
   const state = owner?.state;
-  const render = state?.render;
-  if (state?.mode !== 'flight' || typeof render?.resumeDeferredPipelineAdmissions !== 'function') return false;
-  const { holds, veil } = getLoadSession(owner);
-  if (holds.firstFlightDeferred === false || veil.holdsSim === true) return false;
-  // Only an in-flight sector arrival has a relative publication deadline.
-  // Loading owns the deferral and its corresponding release.
-  if (holds.firstFlightDeferredUntil != null && sourceSampleSeconds(state) < holds.firstFlightDeferredUntil) return false;
-  holds.firstFlightDeferred = false;
-  holds.firstFlightDeferredUntil = null;
-  void render.resumeDeferredPipelineAdmissions({ force: true });
+  if (state?.mode !== 'flight' || owner._contextLost || state.render?.contextLost) return false;
+  const session = getLoadSession(owner);
+  if (session.aborted || session.holds.firstFlightDeferred === false) return false;
+  const requirement = getLoadRequirement(session);
+  if (requirement) {
+    armOpeningPublication(state, session, requirement);
+    return !session.holds.firstFlightDeferred;
+  }
+  // Standalone render hosts without a world have no launch requirement.
+  if (state.world || session.veil.holdsSim || !state.render?.resumeDeferredPipelineAdmissions) return false;
+  // A worldless host explicitly services the queue. Its first service
+  // after a jump arms the next frame, without consulting a clock.
+  if (session.holds.firstFlightDeferred === null) {
+    session.holds.firstFlightDeferred = true;
+    return false;
+  }
+  session.holds.firstFlightDeferred = false;
+  void state.render.resumeDeferredPipelineAdmissions({ force: true });
   return true;
 }
 
@@ -28164,14 +28190,29 @@ export function scheduleFirstPlayablePaintRelease(owner) {
   return true;
 }
 
-export function armSectorArrivalPublishRelease(owner, holdSeconds = SECTOR_ARRIVAL_PUBLISH_HOLD_SECONDS) {
-  const state = owner && owner.state;
-  const render = state && state.render;
-  if (!render) return owner;
-  const hold = Math.max(0, Number(holdSeconds) || 0);
-  // Loading records this deadline against the source world.
-  getLoadSession(render).holds.firstFlightDeferredUntil = sourceSampleSeconds(state) + hold;
-  getLoadSession(owner).holds.firstFlightDeferred = true;
+export function armSectorArrivalPublishRelease(owner) {
+  const state = owner?.state;
+  if (!state?.render || owner._contextLost || state.render.contextLost) return owner;
+  const session = getLoadSession(owner);
+  if (session.aborted || (state.mode !== 'flight' && state.mode !== 'paused')) return owner;
+  if (!state.world) {
+    session.holds.firstFlightDeferred = null;
+    return owner;
+  }
+  const key = liveArrivalKey(state);
+  let requirement = getLoadRequirement(session);
+  if (!requirement?.matchesKey(key)) {
+    // A jump's materializer owns the destination composition. Its successful
+    // return receipts that sector only, never an opening's ship or leaf units.
+    const id = 'sector:' + key.arrival;
+    requirement = session.beginRequirement({ ...key, units: [{ id }], frozen: true });
+    requirement.completeUnit(id, key);
+    requirement.markAttached(key);
+    requirement.noteGpuReceipt(key);
+  } else if (requirement.submittedKey()) {
+    requirement.beginArrivalFrame();
+  }
+  armOpeningPublication(state, session, requirement);
   return owner;
 }
 
@@ -28241,8 +28282,8 @@ export function applyFirstPlayablePaintRelease(owner) {
 export function releaseOpeningMeshDefer(owner, mode, options = {}) {
   if (!owner) return owner;
   if (options.keepGraphFrozen !== true) releaseOpeningGraphPublication(owner);
-  // The VFX hold covers census -> first submit only. keepGraphFrozen keeps leftover authored
-  // publications held until the veil lifts, while the preroll can already draw VFX.
+  // Flight publication belongs to the accepted submission. Paint releases
+  // the mesh defer independently, even if the graph was already published.
   if (owner.state && owner.state.render) getLoadSession(owner.state).holds.vfxFrozen = false;
   getLoadSession(owner).holds.deferMeshStreaming = false;
   requestMeshReconcile(owner);

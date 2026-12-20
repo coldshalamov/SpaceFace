@@ -40,6 +40,8 @@ import {
 import { createFlightCook } from '../src/render/flightCook.js';
 import { ensureLoadSession, getLoadSession } from '../src/core/loadSession.js';
 import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
+import { resolveWorkerIntent } from '../src/runtime/simWorkerChannel.js';
+import { newGameDoor } from '../src/core/newGameBoot.js';
 import { runNewGameStartTransition } from '../src/core/newGameStartTransition.js';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
 globalThis.getLoadSession = getLoadSession;
@@ -154,13 +156,15 @@ async function replayRoute({ prepared = false } = {}) {
   const enter = new Function('laneSetMode', 'createTimeEffects',
     section('function enterLoadingMode(', 'function enterFlightMode(') + '\nreturn enterLoadingMode;')(
     laneSetMode, createTimeEffects);
-  const modes = [], launches = [], preparedTokens = [];
+  const modes = [], launches = [], preparedTokens = [], accepted = [];
   bus.on('mode:changed', payload => modes.push(payload));
   const guard = createRunTransitionGuard();
   const transitions = [];
   const deps = {
     bus, state, runTransitionGuard: guard, helpers: {}, registry: { get: () => null },
-    simulation: {}, simLaneRuntime: { runner: {} }, loadingPresenter: {}, bootMark() {},
+    resolveWorkerIntent, newGameDoor,
+    simulation: { accept(intent) { accepted.push(intent.seed); } },
+    simLaneRuntime: { runner: {} }, loadingPresenter: {}, bootMark() {},
     SWARM_RULESET: 'swarm', observeSimLaneReady: ({ onReady }) => onReady(),
     async startNewGame(state, helpers, bus, registry, guard, transition, opts, launch) {
       transitions.push(transition);
@@ -174,6 +178,7 @@ async function replayRoute({ prepared = false } = {}) {
   };
   const install = new Function(...Object.keys(deps),
     'let retryPreparedOpeningRoom = null, swarmLaunchCheckpoint = null;\n' +
+    section('function resolveRunIntent(', 'const pageSimHost =') +
     section("    bus.on('game:new', (opts)", "    bus.on('game:exitToMenu'") +
     'return ({' + section('retryPreparedRun:', 'flightCheckpoint:') + '}).retryPreparedRun;');
   let retryPrepared;
@@ -219,7 +224,10 @@ async function replayRoute({ prepared = false } = {}) {
     assert.equal(guard.isCurrent(transitions[1]), false);
   }
   return { bus, state, modes, launches, preparedTokens, retry, reopen, check, supersede, previous, requirement,
-    unrelated: () => bus.emit('game:new', { seed: 43 }) };
+    unrelated() {
+      bus.emit('game:new', { seed: 43 });
+      assert.deepEqual(accepted, [42, 43]);
+    } };
 }
 
 test('declined Retry cannot authorize the next unrelated loading replacement (T1)', async () => {
@@ -320,10 +328,26 @@ test('busy loading slices share film pacing and idle driver polls yield a bounde
   }
 });
 
+import { idlePacedFrames, PACED_FRAME_BUDGET_MS } from '../src/core/pacedSlice.js';
+
 function backgroundOnly(t) {
   const tasks = [];
+  const { setTimeout, clearTimeout } = globalThis;
+  // With no display ticks the paced queue wakes on an idle timer instead
+  // of posting a scheduler task. Drive both, leaving retry deadlines alone.
   const host = {
     scheduler: { postTask(callback) { tasks.push(callback); } },
+    setTimeout(callback, delay, ...args) {
+      if (delay !== 0 && delay !== PACED_FRAME_BUDGET_MS) return setTimeout(callback, delay, ...args);
+      const task = () => callback(...args);
+      tasks.push(task);
+      return task;
+    },
+    clearTimeout(handle) {
+      const index = tasks.indexOf(handle);
+      if (index >= 0) tasks.splice(index, 1);
+      else clearTimeout(handle);
+    },
     requestAnimationFrame() { throw new Error('the covered load requested a display callback'); },
   };
   for (const [key, value] of Object.entries(host)) {
@@ -334,6 +358,8 @@ function backgroundOnly(t) {
       else delete globalThis[key];
     });
   }
+  idlePacedFrames();
+  t.after(idlePacedFrames);
   return {
     tasks,
     async drain() {
@@ -447,8 +473,8 @@ test('Continue rekeys a resident, reconciles and admits hulls without presenting
 });
 
 test('a faulted residency pass during loading is asked again instead of stranding the load', async t => {
-  const { drain } = backgroundOnly(t);
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const { drain } = backgroundOnly(t);
   const warn = t.mock.method(console, 'warn', () => {});
   const { state, owner } = loadingOwnerFixture();
   state.run = { kind: 'adventure' };
@@ -1926,24 +1952,70 @@ test('actual paint releases only the main hold and preserves pause or worker slo
   effects.clear('runtime:pause'); assert.equal(state.timeScale, .35);
 });
 
-test('a completed exact first picture keeps publication deferred until the veil lifts', async () => {
+async function prepareDeferredPicture() {
   const { state } = fixture();
-  await waitForOpeningFirstPicture(state);
+  const scene = new THREE.Scene();
+  const pooled = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  scene.add(pooled);
+  const owner = { state, _renderGraph: {}, _shadowDepthEnabled: () => false, _shadowDepthLight: () => null };
+  const session = ensureLoadSession(owner, state);
+  const cook = createFlightCook(owner, {
+    state, renderer: {}, scene, cam: { obj: new THREE.PerspectiveCamera() },
+    captureLiveSectorCookStale: () => () => false, rendererGenerationIsActive: () => true,
+    captureGpuPass: () => null, warmOpeningShadowPipelines: async () => ({ ok: true }),
+  });
+  const calls = [];
+  state.render.resumeDeferredPipelineAdmissions = options => calls.push(options);
+  state.render.captureOpeningSubmissionPlan = () => ({
+    complete: true, firstPlayablePipelineSet: { complete: true, openingProgramKeys: [] },
+    programCompileSubjects: [], drawLeaves: [], compileSubjects: [], pooledResourceSubjects: [pooled],
+  });
+  state.render.drainOpeningSubmissionPlan = cook.submit;
+  const pending = waitForOpeningFirstPicture(state);
+  assert.equal(session.preparedForRun(1, 'helios', null), false);
+  assert.equal(await pending, true);
+  assert.equal(session.preparedForRun(1, 'helios', null), true);
+  assert.equal(cook.speculative.pendingFor(session), 1);
+  return { state, owner, session, cook, calls, requirement: session.currentRequirement() };
+}
+
+test('accepted submission replaces the veil deadline without releasing the paint or simulation hold', async () => {
+  const { state, owner, session, cook, calls, requirement } = await prepareDeferredPicture();
+  const effects = createTimeEffects(state);
+  holdOpeningPresentationUntilPaint(state, effects);
   state.mode = 'flight';
-  const resumeCalls = [];
-  state.render.resumeDeferredPipelineAdmissions = (...options) => { resumeCalls.push(options); };
-  const owner = { state };
-  const held = ensureLoadSession(owner, state);
-  held.opening.loadingAdmission = {};
-  held.picture.preparedLeaves = new WeakMap();
-  held.veil.holdsSim = true;
-  applyFirstPlayablePaintRelease(owner);
+  session.veil.holdsSim = true;
+  session.holds.deferMeshStreaming = true;
+  const key = requirement.snapshot().key;
+  assert.equal(requirement.noteSubmittedFrame({ ...key, generation: 2 }), false);
   assert.equal(releaseDeferredPipelineAdmissionsAfterVeil(owner), false);
-  assert.deepEqual(resumeCalls, []);
-  held.veil.holdsSim = false;
-  assert.equal(releaseDeferredPipelineAdmissionsAfterVeil(owner), true);
-  assert.deepEqual(resumeCalls, [[{ force: true }]]);
-  assert.equal(getLoadSession(owner).opening.loadingAdmission, null);
+  assert.deepEqual(calls, []);
+  assert.equal(cook.speculative.pendingFor(session), 1);
+  state.render.worldSubmittedFrames = 1;
+  requirement.noteSubmittedFrame({ ...key, frame: 1 });
+  requirement.noteSubmittedFrame({ ...key, frame: 2 });
+  assert.equal(cook.speculative.pendingFor(session), 0);
+  assert.equal(cook.speculative.snapshot().draining, true);
+  assert.deepEqual(calls, [{ force: true }]);
+  assert.equal(state.mode, 'flight');
+  assert.equal(session.veil.holdsSim, true);
+  assert.equal(effects.describeRequests()['runtime:first-picture'].scale, 0);
+  assert.equal(session.holds.deferMeshStreaming, true);
+  assert.equal(Number.isFinite(session.paint.firstPlayableFrameAt), false);
+  applyFirstPlayablePaintRelease(owner);
+  assert.equal(session.holds.deferMeshStreaming, false);
+  assert.equal(effects.describeRequests()['runtime:first-picture'], undefined);
+  assert.equal(session.opening.loadingAdmission, null);
+});
+
+test('a retired picture drops queued dressing before any drain', async () => {
+  for (const retire of [r => r.cancel('back'), r => r.invalidateReceipts(2), r => r.cancelDeferredRelease()]) {
+    const { requirement, cook, calls, session } = await prepareDeferredPicture();
+    retire(requirement);
+    assert.equal(cook.speculative.pendingFor(session), 0);
+    assert.equal(cook.speculative.snapshot().draining, false);
+    assert.deepEqual(calls, []);
+  }
 });
 
 test('explicit cancellation retires its stale generation/world without clearing a replacement hold', () => {
@@ -2083,7 +2155,7 @@ function fakeRequirement(fields = {}) {
       requirement._cancelled = true;
       requirement.cancelled.push(reason);
     },
-    publish(next) { Object.assign(requirement, next); for (const fn of [...listeners]) fn(requirement); },
+    publish(next) { Object.assign(requirement, next); for (const fn of [...listeners]) fn(requirement.snapshot()); },
     // The ONE presenter surface (LOAD-16 contract): snapshot(), exactly as loadSession publishes.
     snapshot() {
       return {
@@ -2171,7 +2243,7 @@ test('pending required work holds the veil past every old drain cap, and ready l
   veil.pump(PREROLL_SMOOTH_FRAMES + 1);
   assert.equal(veil.covered(), false);
   assert.equal(requirement.listeners.size, 0, 'a finished launch stops listening');
-  assert.deepEqual(requirement.cancelled, ['hidden']);
+  assert.deepEqual(requirement.cancelled, [], 'reveal detaches the listener but preserves deferred work until submission');
 });
 
 test('a ready requirement still waits for the first submitted picture', (t) => {
@@ -2298,8 +2370,12 @@ test('replacing the session drops the old requirement and its late verdict', (t)
 
 test('the opening armory uncovers the room without giving up the launch requirement', async (t) => {
   const requirement = fakeRequirement();
-  const veil = launchVeil(t, { requirement });
+  const veil = launchVeil(t);
   veil.bus.emit('game:new', { crucibleLaunch: true });
+  // The press supersedes the previous launch. Its own requirement arrives afterwards.
+  getLoadSession(veil.state.render).requirement = requirement;
+  veil.pump(1);
+  assert.equal(requirement.listeners.size, 1);
   veil.state.run = { kind: 'survival', ruleset: 'swarm', phase: 'draft', wave: 0 };
   veil.screen.armory = { getClientRects: () => [{}] };
   const review = veil.presenter.reviewOpeningArmory({ wave: 0, isCurrent: () => true });

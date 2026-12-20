@@ -12,6 +12,8 @@ import {
   getLoadRequirement,
   getLoadSession,
   loadReport,
+  loadTimeoutThrows,
+  setLoadTimeoutThrows,
   loadRequirementSnapshot,
   loadRequirementVerdict,
   noteLoadTimerExpired,
@@ -1553,3 +1555,96 @@ test('geometry GPU receipts go stale with the residency context generation', () 
   assert.equal(gpuReceiptIsCurrent(receipt), false, 'the old receipt no longer proves anything');
 });
 
+
+
+test('deferred lanes claim once at ready, including late joins, and retry owes a fresh submission', () => {
+  const session = createLoadSession();
+  const key = { generation: 7, arrival: 's', contextEpoch: 1 };
+  const req = session.beginRequirement({ ...key, units: [{ id: 'sector:s' }] });
+  const calls = [];
+  const arm = (name, stamp = key) => req.armDeferredRelease(session, stamp, name, () => calls.push(name));
+  assert.equal(arm('wrong', { ...key, contextEpoch: 0 }), false);
+  assert.equal(arm('publication'), true);
+  assert.equal(req.noteSubmittedFrame({ ...key, generation: 6 }), false);
+  req.completeUnit('sector:s', key);
+  req.markAttached(key);
+  req.noteSubmittedFrame(key);
+  assert.equal(req.snapshot().deferredRelease, 'unclaimed');
+  assert.deepEqual(calls, []);
+  req.noteGpuReceipt(key);
+  assert.equal(req.snapshot().deferredRelease, 'done');
+  assert.equal(arm('publication'), false);
+  assert.equal(arm('speculative'), true);
+  req.noteSubmittedFrame(key);
+  assert.deepEqual(calls, ['publication', 'speculative']);
+  req.fail('draw', new Error('retry'));
+  req.retry();
+  assert.equal(arm('publication'), true);
+  req.markAttached(key);
+  req.noteGpuReceipt(key);
+  assert.equal(calls.length, 2);
+  req.noteSubmittedFrame(key);
+  assert.deepEqual(calls, ['publication', 'speculative', 'publication']);
+});
+
+test('back, silent supersession, abort, rebind and receipt invalidation retire queued releases', () => {
+  for (const reason of ['back', 'superseded', 'abort', 'rebind', 'context']) {
+    const session = createLoadSession();
+    const key = { generation: 1, arrival: 's', contextEpoch: 0 };
+    const req = session.beginRequirement(key);
+    let ran = 0, dropped = 0;
+    req.armDeferredRelease(session, key, 'speculative', () => ran++, () => dropped++);
+    if (reason === 'abort') session.abort();
+    else if (reason === 'rebind') req.rebind(createLoadSession());
+    else if (reason === 'context') req.invalidateReceipts(1);
+    else req.cancel(reason);
+    assert.equal(dropped, 1, reason);
+    assert.equal(req.armDeferredRelease(session, key, 'publication', () => ran++), false);
+    const live = req.snapshot().key;
+    req.markAttached(live);
+    req.noteGpuReceipt(live);
+    req.noteSubmittedFrame(live);
+    assert.equal(ran, 0, reason);
+  }
+});
+
+test('a dropped capture can rejoin the same accepted attempt exactly once', () => {
+  const session = createLoadSession();
+  const key = { generation: 7, arrival: 's', contextEpoch: 1 };
+  const req = session.beginRequirement({ ...key, units: [{ id: 'sector:s' }] });
+  const attempt = req.deferredAttempt();
+  let ran = 0, dropped = 0;
+  const arm = (owner = session, stamp = key, valid = () => true) =>
+    req.armDeferredRelease(owner, stamp, 'publication', () => ran++, () => dropped++, valid);
+  assert.equal(arm(session, key, () => false), true);
+  assert.equal(arm(), false, 'already armed');
+  req.completeUnit('sector:s', key);
+  req.markAttached(key);
+  req.noteGpuReceipt(key);
+  const loud = loadTimeoutThrows();
+  const previous = loadReport.droppedReleases.at(-1);
+  try {
+    setLoadTimeoutThrows(true);
+    req.noteSubmittedFrame(key);
+  } finally {
+    setLoadTimeoutThrows(loud);
+  }
+  const row = loadReport.droppedReleases.at(-1);
+  assert.notEqual(row, previous);
+  assert.deepEqual(row, { lane: 'publication', reason: 'valid-failed' });
+  assert.equal(req.snapshot().deferredRelease, 'unclaimed');
+  assert.equal(req.deferredStarted('publication'), false);
+  assert.equal(dropped, 1);
+  assert.equal(ran, 0);
+  assert.equal(arm(createLoadSession()), false);
+  assert.equal(arm(session, { ...key, contextEpoch: 0 }), false);
+  assert.equal(arm(), true);
+  assert.equal(req.deferredAttempt(), attempt);
+  assert.equal(ran, 1, 'ready attempt flushes immediately on re-arm');
+  assert.equal(req.deferredStarted('publication'), true);
+  assert.equal(req.snapshot().deferredRelease, 'done');
+  assert.equal(arm(), false, 'already ran');
+  req.noteSubmittedFrame(key);
+  assert.equal(ran, 1);
+  assert.equal(dropped, 1);
+});

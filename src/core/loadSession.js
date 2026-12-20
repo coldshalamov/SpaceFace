@@ -353,7 +353,71 @@ export function createLoadRequirement(session, spec = {}) {
   };
   const subscriptions = new Set();
   const listeners = new Set();
+  // One submission unlocks both lanes. A late provider joins the same attempt,
+  // even if the other lane already ran. Tokens also distinguish same-key retries.
+  const newRelease = () => ({ token: {}, state: 'unclaimed', lanes: new Map() });
+  let release = newRelease();
+
+  function cancelDeferredRelease() {
+    if (release.state === 'cancelled') return;
+    release.state = 'cancelled';
+    for (const lane of release.lanes.values()) {
+      try { lane.drop?.(); } catch (_) { /* optional work */ }
+    }
+    release.lanes.clear();
+  }
+
+  function resetRelease() {
+    cancelDeferredRelease();
+    release = newRelease();
+  }
+
+  function flushRelease() {
+    const attempt = release;
+    if (!attempt.lanes.size || attempt.state === 'cancelled' || attempt.state === 'running') return;
+    if (!requirement.isCurrent() || verdictKind() !== 'ready') return;
+    for (const lane of attempt.lanes.values()) {
+      if (lane.state !== 'armed' || !lane.current()) continue;
+      const { run, valid } = lane;
+      lane.run = lane.valid = null;
+      let accepted = !valid;
+      try { if (valid) accepted = valid(); } catch (_) { /* invalid capture */ }
+      if (!accepted) {
+        lane.state = 'dropped';
+        const drop = lane.drop;
+        lane.drop = null;
+        noteDroppedRelease(lane.name);
+        try { drop?.(); } catch (_) { /* optional work */ }
+        continue;
+      }
+      lane.state = 'done';
+      try {
+        if (attempt.state === 'unclaimed') attempt.state = 'running';
+        run();
+      } catch (_) { /* optional work cannot fail reveal */ }
+    }
+    if (attempt.state === 'running') attempt.state = 'done';
+    // A drop-only flush stays unclaimed for a fresh draw-time capture.
+  }
+
+  function armDeferredRelease(session, capturedKey, name, run, drop, valid) {
+    const attempt = release;
+    const existing = attempt.lanes.get(name);
+    if (!session || session !== owner || !requirement.isCurrent() || record.failure
+        || !requirementKeysMatch(key, capturedKey) || attempt.state === 'cancelled'
+        || (existing && existing.state !== 'dropped')) return false;
+    const expected = { ...key };
+    const current = () => attempt === release && attempt.state !== 'cancelled'
+      && owner === session && requirement.isCurrent() && requirementKeysMatch(key, expected)
+      && !record.failure && !!record.submitted;
+    attempt.lanes.set(name, { name, state: 'armed', run, drop, current, valid });
+    flushRelease();
+    return true;
+  }
+
   const notifyListeners = () => {
+    if (record.failure || record.cancelled) cancelDeferredRelease();
+    else if (record.submitted) flushRelease();
     if (!listeners.size) return;
     const view = snapshot();
     for (const fn of [...listeners]) {
@@ -417,6 +481,7 @@ export function createLoadRequirement(session, spec = {}) {
     return {
       kind,
       verdict: kind,
+      deferredRelease: release.state,
       stage: record.failure ? record.failure.stage : record.stage,
       label: currentLabel(),
       completedUnits,
@@ -745,6 +810,7 @@ export function createLoadRequirement(session, spec = {}) {
   }
 
   function invalidateReceipts(contextEpoch) {
+    resetRelease();
     if (contextEpoch !== undefined) key.contextEpoch = requirementKeyField(contextEpoch);
     let reverted = revertedByEpoch(key.contextEpoch);
     // B6: invalidation is effective in the SAME epoch too (a replaced fit in the
@@ -812,6 +878,7 @@ export function createLoadRequirement(session, spec = {}) {
     // adoption reuses same-epoch receipts.
     const identityChanged = requirementKeyField(nextKey.generation) !== requirementKeyField(key.generation)
       || requirementKeyField(nextKey.arrival) !== requirementKeyField(key.arrival);
+    if (!identityChanged && requirementKeyField(nextKey.contextEpoch) !== key.contextEpoch) resetRelease();
     key.generation = requirementKeyField(nextKey.generation);
     key.arrival = requirementKeyField(nextKey.arrival);
     key.contextEpoch = requirementKeyField(nextKey.contextEpoch);
@@ -864,6 +931,7 @@ export function createLoadRequirement(session, spec = {}) {
 
   function retry(options = {}) {
     if (record.cancelled || !record.failure) return 0;
+    resetRelease();
     const previousGeneration = key.generation;
     const previousArrival = key.arrival;
     if (options.generation !== undefined) key.generation = requirementKeyField(options.generation);
@@ -919,6 +987,7 @@ export function createLoadRequirement(session, spec = {}) {
   function cancel(reason = 'back') {
     if (record.cancelled) return false;
     record.cancelled = String(reason || 'back');
+    cancelDeferredRelease();
     // B1: supersession is a SILENT retire, never a player Back. The replacement
     // is published before this runs (below), and no listener hears a `back`
     // verdict from an internal ownership swap. `snapshot().superseded` is how a
@@ -962,6 +1031,19 @@ export function createLoadRequirement(session, spec = {}) {
     markAttached,
     noteGpuReceipt,
     noteSubmittedFrame,
+    armDeferredRelease,
+    cancelDeferredRelease,
+    deferredAttempt() { return release.token; },
+    deferredActive(token) { return token === release.token && release.state !== 'cancelled'; },
+    deferredStarted(name) { return release.lanes.get(name)?.state === 'done'; },
+    // A same-sector jump can reuse the prepared assets but owes a fresh draw.
+    beginArrivalFrame() {
+      if (!requirement.isCurrent() || verdictKind() !== 'ready') return false;
+      resetRelease();
+      record.submitted = null;
+      notifyListeners();
+      return true;
+    },
     invalidateReceipts,
     recompleteRevertedUnits,
     revertUnit,
@@ -987,6 +1069,7 @@ export function createLoadRequirement(session, spec = {}) {
       // replacements before establishment cannot re-carry this requirement.
       record.transfers += 1;
       const previous = owner;
+      resetRelease();
       if (previous && previous !== nextOwner && previous.requirement === requirement) {
         previous.requirement = null;
       }
@@ -1017,7 +1100,7 @@ export function createLoadRequirement(session, spec = {}) {
   return requirement;
 }
 
-// ---- The load report: the one record of load-stage timers that gave up ----
+// ---- The load report: expired stage timers and dropped deferred releases ----
 //
 // A launch has no wall-clock ceiling; total load time is unbounded while work moves, and the one
 // exit for a launch that can never finish is the load stall watch. Stage timers survive only until
@@ -1027,10 +1110,19 @@ export function createLoadRequirement(session, spec = {}) {
 // Dev builds log it; the test runner turns the throw on to prove a wedged stage is loud.
 const LOAD_REPORT_CAPACITY = 64;
 const timedOutStages = [];
+const droppedReleases = [];
 export const loadReport = Object.freeze({
   /** Timed-out load stages, oldest first, capped so a wedged loop cannot grow the page forever. */
   timedOutStages,
+  droppedReleases,
 });
+
+function noteDroppedRelease(lane) {
+  try {
+    droppedReleases.push({ lane, reason: 'valid-failed' });
+    if (droppedReleases.length > LOAD_REPORT_CAPACITY) droppedReleases.shift();
+  } catch (_) { /* metering must never fail reveal, even in timeout loud mode */ }
+}
 
 let throwOnLoadTimeout = false;
 /** Test-only loud mode: a timed-out stage throws instead of continuing. Never on in a shipped or
@@ -1200,6 +1292,7 @@ function createPromises() {
 
 function createHolds() {
   return {
+    // Legacy diagnostic readers still sample the deadline. It stays null.
     deferMeshStreaming: false, firstFlightDeferred: true, firstFlightDeferredUntil: null,
     firstFlightResidencyUntil: null, graphPublicationGate: null, graphPublicationFrozen: false,
     vfxFrozen: false, waitForGraphPublicationRelease: null, sectorShellAdmission: false,

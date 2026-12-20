@@ -737,7 +737,21 @@ async function bootBody(handoff = null) {
       startWhenSimLaneReady();
     });
 
+    bus.on('mode:changed', ({ mode, previousMode } = {}) => {
+      if (previousMode !== 'flight' || mode === 'flight') return;
+      // Worker echoes temporarily replay the old mode during dispatch.
+      const load = state.render?.loadSession;
+      const requirement = load?.requirement;
+      const attempt = requirement?.deferredAttempt();
+      queueMicrotask(() => {
+        if (state.mode !== 'flight' && state.render?.loadSession === load
+            && requirement && load.requirement === requirement && requirement.deferredAttempt() === attempt) {
+          requirement.cancelDeferredRelease();
+        }
+      });
+    });
     bus.on('game:exitToMenu', () => {
+      state.render?.loadSession?.requirement?.cancelDeferredRelease();
       retryPreparedOpeningRoom = null;
       swarmLaunchCheckpoint = null;
       state.render?.cancelOpeningPresentationHold?.();
@@ -1830,6 +1844,7 @@ function enterFlightMode(state, bus, options = {}) {
 
 function failGameStart(state, bus, error, text, runTransitionGuard = null, transitionToken = null, failure = null) {
   if (runTransitionGuard && !runTransitionGuard.isCurrent(transitionToken)) return false;
+  state.render?.loadSession?.requirement?.cancelDeferredRelease();
   state.render?.cancelOpeningPresentationHold?.();
   const timeEffects = createTimeEffects(state);
   timeEffects.set('runtime:start-failed', { scale: 0 });

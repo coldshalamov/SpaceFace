@@ -577,6 +577,43 @@ export function createPrivateSessionOwner() {
   return { _loadSession: null };
 }
 
+export function liveArrivalKey(state) {
+  return {
+    generation: state.render.admissionRunGeneration ?? null,
+    arrival: state.world?.currentSectorId ?? null,
+    contextEpoch: state.contextRestoreSeq ?? null,
+  };
+}
+
+// Loading ends before the first draw. Deferred providers own the captured
+// arrival through that submission and any subsequent queue yields.
+export function captureDeferredArrival(state, session, requirement) {
+  const { render, world } = state;
+  const { renderer, contextRecovery } = render;
+  const serial = world?.enterSerial;
+  const key = liveArrivalKey(state);
+  const attempt = requirement.deferredAttempt();
+  const current = () => state.mode === 'flight' && state.render === render && state.world === world
+    && world?.enterSerial === serial && render.renderer === renderer && !render.contextLost && !render._contextLost
+    && render.contextRecovery === contextRecovery && !contextRecovery?.pending
+    && getLoadSession(render) === session && getLoadRequirement(session) === requirement
+    && requirement.isCurrent() && requirement.deferredAttempt() === attempt
+    && requirement.matchesKey(key) && requirement.matchesKey(liveArrivalKey(state));
+  return { key, attempt, current };
+}
+
+export function armOpeningPublication(state, session, requirement) {
+  if (!requirement?.isCurrent()) return false;
+  const { key, current } = captureDeferredArrival(state, session, requirement);
+  const armed = requirement.armDeferredRelease(session, key, 'publication', () => {
+    session.holds.firstFlightDeferred = false;
+    const work = state.render.resumeDeferredPipelineAdmissions?.({ force: true });
+    work?.catch?.(() => {}); // optional admission does not own the reveal
+  }, null, current);
+  if (armed && !requirement.submittedKey()) session.holds.firstFlightDeferred = true;
+  return armed;
+}
+
 /** Both launch routes join one exact-picture preparation owned by this renderer/run/context. */
 export function waitForOpeningFirstPicture(state, options = {}) {
   const render = state?.render;
@@ -593,7 +630,9 @@ export function waitForOpeningFirstPicture(state, options = {}) {
   // B3/B4: joining is SESSION-specific — a successor session (Retry
   // transfer) never joins the previous session's wait, settled or not;
   // same-session callers keep joining (including cached success).
-  if (prior && prior.session === waitSession && matchesOpeningPictureOwner(prior, owner) && !gpuContextIsLost(state)) return prior.promise;
+  if (prior && prior.session === waitSession && prior.requirement === getLoadRequirement(waitSession)
+      && prior.requirement?.isCurrent() && prior.attempt === prior.requirement.deferredAttempt()
+      && matchesOpeningPictureOwner(prior, owner) && !gpuContextIsLost(state)) return prior.promise;
   let active = true;
   const ownsLoadingWorld = () => state.mode === 'loading' && state.render === render && state.world === world
     && render.admissionRunGeneration === generation && world?.enterSerial === serial && world?.currentSectorId === sector
@@ -692,6 +731,7 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       } else {
         requirement.acknowledgeReopen?.();
       }
+      armOpeningPublication(state, session, requirement);
     }
     // The direct keep-GPU route never opens the older GPU-resource wait's ledger. Pin this
     // attempt before either mesh staging or the resident sector work can record its phases.
@@ -1004,7 +1044,8 @@ export function waitForOpeningFirstPicture(state, options = {}) {
   // B3/B4: the run carries its ORIGINATING requirement (created/reused
   // synchronously inside `work` above) so joined callers and the wrapper bind
   // failures to this run's requirement, never to a later current one.
-  const run = { ...owner, promise, requirement, session: waitSession, settled: false };
+  const run = { ...owner, promise, requirement, session: waitSession,
+    attempt: requirement?.deferredAttempt(), settled: false };
   openingFirstPictureRuns.set(render, run);
   // B4: completed runs retire from ACTIVE authority on success too — a
   // fulfilled run stays joinable by exact-owner callers (same promise), but
@@ -2007,12 +2048,9 @@ export async function publishRequirementReadiness(render, contextEpoch, requirem
   // needs BOTH the requirement identity and a tuple matching its key.
   const activeRun = activeOpeningRun(render);
   if (activeRun && activeRun.requirement === requirement) {
-    const runKey = requirement.snapshot?.()?.key;
-    const tupleMatches = !runKey
-      || ((activeRun.generation ?? null) === (runKey.generation ?? null)
-        && (activeRun.sector ?? null) === (runKey.arrival ?? null)
-        && (activeRun.context ?? null) === (runKey.contextEpoch ?? null));
-    if (tupleMatches) return false;
+    if (requirement.matchesKey({
+      generation: activeRun.generation, arrival: activeRun.sector, contextEpoch: activeRun.context,
+    })) return false;
   }
   const session = sessionAtEntry;
   if (getLoadRequirement(session) !== requirement || !requirement.isCurrent?.()) {
@@ -2034,7 +2072,7 @@ export async function publishRequirementReadiness(render, contextEpoch, requirem
       { code: 'OPENING_EXACT_OWNER_INACTIVE' },
     ));
   }
-  const keyBefore = `${view.key?.generation ?? ''}|${view.key?.arrival ?? ''}|${view.key?.contextEpoch ?? ''}`;
+  const keyBefore = view.key;
   // Every required gate of THIS publication settles first — including
   // fatal hard gates the deferred path previously skipped. A fatal
   // rejection routes through entry-bound failure attribution (the
@@ -2052,7 +2090,7 @@ export async function publishRequirementReadiness(render, contextEpoch, requirem
   const stillOurs = getLoadRequirement(session) === requirement
     && requirement.isCurrent?.()
     && after && !after.cancelled && !after.failure
-    && `${after.key?.generation ?? ''}|${after.key?.arrival ?? ''}|${after.key?.contextEpoch ?? ''}` === keyBefore
+    && requirement.matchesKey(keyBefore)
     && after.requiredUnits > 0 && after.completedUnits === after.requiredUnits;
   if (!stillOurs) {
     return failPublication(Object.assign(

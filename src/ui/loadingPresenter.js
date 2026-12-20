@@ -1020,7 +1020,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
   }
   function joinRequirement(requirement) {
     const joiningSession = getLoadSession(renderOwner());
-    const watch = { requirement, unsubscribe: null, offAbort: null, done: -1, total: 0, joiningSession };
+    const watch = { requirement, unsubscribe: null, offAbort: null, done: -1, total: 0, joiningSession, max: 0 };
     requirementWatch = watch;
     // Every callback checks it still belongs to the joined requirement: one can arrive late.
     const live = () => requirementWatch === watch;
@@ -1051,7 +1051,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       return;
     }
     const done = Math.max(0, Math.min(total, view.completed));
-    setText(detail, countedWords(words, done, total));
+    setText(detail, done === total ? words : countedWords(words, done, total, watch));
     const changed = done !== watch.done || total !== watch.total;
     watch.done = done;
     watch.total = total;
