@@ -8,7 +8,7 @@ and photo views, and the camera's answer to impacts. Read this before changing a
 The overhead camera looks down 74 degrees from horizontal with a 50 degree vertical field of view.
 It holds a fixed heading so turns stay readable. Backslash or R3 switches between overhead and
 third person in Adventure and Swarm. The camera follows the hull through the turn and eases into
-the new view over 0.66 to 0.98 seconds, allowing longer for a half turn. The ship stays on the
+the new view, allowing longer for a half turn (see §7 for timing). The ship stays on the
 same flight plane. Speed and boost open the frame. In a fight the camera widens to include
 attackers and keep a rope swing on screen.
 
@@ -202,3 +202,30 @@ hull hit, kill and tether snap, and hit-stop on kills. Impacts are felt on the b
   `src/systems/racingSteer.js`.
 - Photo mode: the photo block of `src/render/camera.js` (`PHOTO_*`, `createPhotoModeState`).
 - Foundry opening shot: `src/render/foundryOpeningCamera.js`.
+
+## 7. Reference-game comparison (2026-12-17)
+
+Source session: owner + Codex analysis of a 20 s reference clip (owner's Downloads
+`Fz0BTgzowZzXJgVv.mp4`, frame-extracted and read directly), with a comparable SpaceFace
+Foundry capture. The first camera pass already landed as commit `4492465bb9` (overhead
+60°→74°, stern rig 80/42→60/24, eased arc that tracks the hull's screen position through
+the switch, `\`/R3 switch fixed in Swarm). The remaining proposals are grouped under their existing owners in the [build map](../../build_map.md#flight-and-combat-decisions).
+
+Measured from the reference clip (estimates from frames):
+- Chase: pitch ≈15° down, ship ≈25–30% of frame width, camera follows heading and rolls
+  partially with the ship. SpaceFace keeps its zero-roll law (CX-019) — deliberate non-copy.
+- Overhead: pitch ≈72–80°, NOT 90° — near wall faces and slight foreshortening stay visible.
+  Ship ≈5% of frame width. SpaceFace overhead is 74° (already in that band).
+- Overhead→chase transition ≈0.7 s, ease-in-out (slow–fast–slow), road/avenue stays aligned
+  under the ship; horizon and planet are revealed as it settles. Altitude readout RISES
+  during the switch (≈117→135 m) — the "drop" is camera, not ship, in the reference.
+- View switches are manual (SPACE VIEW cycles chase → cockpit → overhead). No altitude or
+  proximity auto-trigger was observed. SpaceFace: manual `\`/R3 + race auto; no auto-switch
+  was converged on (see jobs).
+
+The established overhead view is 74° with a fixed south offset. The earlier rig used 60 back, 24 up, 28 ahead and 0.66 s plus up to 0.32 s for turning. Ember's working draft tries 45/18/21 and 0.60 s plus the same turn allowance. These values alone cannot settle input alignment. The camera publishes the pose the player sees. Aim, steering transforms, grabs and markers must use it until the transition actually ends, including a reversal. Preserve custom settings.
+
+[Current decisions](../../build_map.md#flight-and-combat-decisions) distinguish the [camera contract](../../plans/first-hour/briefs/fh2.refvid.05-chase-closer-transition.md) from [later deliberate vertical flight](../../plans/first-hour/briefs/fh2.refvid.08-vertical-flight-core.md). Roof clearance may move the eye. Only flight input moves the ship.
+
+Historical session record and design cross-references
+`plans/first-hour/briefs/fh2.refvid.00-session-digest.md`.

@@ -8,6 +8,27 @@ That is the pitch. Put a wrench in a nice orderly machine and let the player dis
 
 This map describes the intended game and links to the original briefs. Its priority numbers describe the design cut of 12 December. For current work use the [foundation checklist](plans/first-hour/foundation/FOUNDATION.md). The brief families and INFERENCE entries supply context for the assigned change.
 
+## Flight and combat decisions
+
+**Keep the trigger dependable and the pilot in control.** The player can fire through the Foundry door as it opens, follow a target into chase view and make the next shot without waiting on a heat bar. Later, the same close view can reveal a passage under a wreck. Flying down is a deliberate action. The view button alone never changes the ship's position.
+
+**Read this table before the session notes.** The foundation jobs own the existing game. The linked briefs supply design and examples. No row here marks an implementation complete. A proposed number, scene or reward stays a proposal until selected for that change.
+
+| Decision | What to keep or try | Where it belongs |
+| --- | --- | --- |
+| **Owner rule** | Hold ordinary fire at the fitted rate in both modes. No heat lock, vent, substitute ammo wait, empty-capacitor stall or random ion interruption. Keep power cooldowns, Line limits, special equipment and enemy rules. | [R5](design/overhaul/00_RULINGS.md) · PLAY-AIM · [weapon exceptions and old saves](plans/first-hour/briefs/fh2.refvid.01-gun-reliability.md) |
+| **Preserve** | 74° tactical view, manual view choice, stable horizon, saved custom settings. Keep aiming, steering, markers and grabs continuous even when the player changes their mind halfway. | TIME-28 · [one displayed pose](plans/first-hour/briefs/fh2.refvid.05-chase-closer-transition.md) · PLAY-FRAME · [one comparable flight](plans/first-hour/briefs/fh2.refvid.10-camera-capture.md) |
+| **Review in the working draft** | 45 back, 18 up, 21 ahead and a 0.60–0.92 s switch. Try the closer framing separately from fixing aim. Face the real gate once on fresh standard Foundry starts. Let the pilot interrupt the opening immediately. | PLAY-FRAME · PLAY-SWARM · [gate and door timing](plans/first-hour/briefs/fh2.refvid.04-foundry-opening.md) |
+| **Balance candidates** | Pulse 7.5, Auto 4 and Concussion 1.5 shots/s. Keep the heavy gun's 240 range for the trial. Do not automatically extend perks to missiles, fields, whole fans or enemies. | PLAY-AIM · [tuning and saved upgrades](plans/first-hour/briefs/fh2.refvid.02-starter-guns.md) |
+| **Readable action** | Connect each real muzzle to its impact. Show the right grab control, an actual hit, a collected chip and a settled payment as distinct events. Boost dies away while drift continues. | FX-36 · [shots](plans/first-hour/briefs/fh2.refvid.03-shot-presentation.md) · PLAY-INSTRUMENTS, FX-51, FX-44 and PLAY-SWARM · [feedback and payout](plans/first-hour/briefs/fh2.refvid.07-combat-information.md) |
+| **Scenery proposal** | Match numbered bays from roof to street. Signal the real approaching train. Keep the lane, collision and timing. | PLAY-SCENE · [freight road and skyline](plans/first-hour/briefs/fh2.refvid.06-foundry-landscape.md) |
+| **Later Adventure** | Follow the ivory fingers under Morrowglass. Climb over a conveyor, free a rotor and tow it back through the maze or open the roof. The main recorder job stays playable if the rotor is lost. | One expedition · [controls, shots and Line](plans/first-hour/briefs/fh2.refvid.08-vertical-flight-core.md) · [room, exits, save and three future locations](plans/first-hour/briefs/fh2.refvid.09-lower-machinery-deck.md) |
+| **Open ideas** | Make money visible and confirm collection first. Rings conflict with CX-093. Wider attraction, automatic repair and removing receipts each need a separate design choice. No loot changes bundled here. | [Loot alternatives](plans/first-hour/briefs/fh2.refvid.11-loot-readability.md) · outside current assignments |
+
+**What could still go wrong.** Ember's handoff describes uncommitted work. A faster bolt can leave the lead indicator behind. A fifth shot can copy a whole spread. A new opening bearing can skip the encounter a replay was meant to exercise. Resolve those specific cases before treating a changed replay as expected. The handoff reports movement in `47a`, `swarm-r1`, `swarm-chain`, `swarm-restart` and `swarm-tether-throw`, including a missing required event in `swarm-r1`. A deterministic repeat alone does not explain the loss. The closer framing, opening and HUD still need a look in ordinary play.
+
+[Scenes, source observations and original alternatives](plans/first-hour/briefs/fh2.refvid.00-session-digest.md) preserve the reasoning. Cockpit view, a dive triggered by proximity, an automatic camera switch and a new capture utility are outside this cut.
+
 ## Assign work by player outcome
 
 Under load, spend effort in this order. Reduce the material and geometry work the opening actually requests. Keep one publication for each fixed tick. Share candidate lists and decision work across each pack. Preserve collision, aim and presentation ownership throughout. A lower entity count or a shorter loading message cannot settle a performance question.

@@ -11,6 +11,7 @@
 | [Owner rulings](../../../design/overhaul/00_RULINGS.md) and [the game](../../../design/overhaul/01_THE_GAME.md) | Player intent, controls, identity and authored physical interactions |
 | [Engine target](../../../design/program/engine/TARGET.md), [invariants](../../../design/program/engine/INVARIANTS.md) and [performance](../PERFORMANCE-PLAN.md) | Timing, ownership, hardware and budgets |
 | [Build map](../../../build_map.md), [first hour](../README.md) and [INFERENCE](../../../design/program/INFERENCE_IDEAS.md) | Existing encounters, locations, progression, art direction and defects. Each current design group has one engineering owner in the job list under `references`. Search with `node plans/first-hour/fh2-status.mjs --job=first-tow`. |
+| [Flight and combat decisions](../../../build_map.md#flight-and-combat-decisions) | The gun ruling, camera and Foundry changes, candidate tuning and exact exceptions. Use the named owners in the existing jobs. Vertical locations and loot options stay outside current foundation work. |
 | [Save standard](SAVE-STANDARD.md) | Stable identifiers, migration, refusal and recovery. Prove continuity using an isolated profile. |
 | [VFX and animation](#vfx-and-animation) | What to build now, which runtime costs need headroom, and where to find the exact implementation briefs. |
 

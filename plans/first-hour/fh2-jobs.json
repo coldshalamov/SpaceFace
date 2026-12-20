@@ -19,7 +19,7 @@
     {"id":"graphics-recovery","scope":"foundation","direction":"Admit one complete package per device epoch. Resolve a stale compile after graphics loss, verify it cannot publish, then rebind the same fitted ship. Remove redundant per-draw validation only after this owner covers it.","parts":["fh2-resident-link","fh2-resident-epoch","fh2-engine-render-draw-guards-delete"]},
     {"id":"nearby-ships","scope":"foundation","direction":"Share the resident set across approach, Continue and dock. Move one raider into view during a delayed upload. Its first hostile tick needs a lit hull, correct trail and readable tell. Keep Helios detail through docking.","parts":["fh2-resident-dock","fh2-resident-raider","fh2-resident-cinder","fh2-picture-arrival"]},
     {"id":"frame-truth","scope":"foundation","direction":"Project bolts, contact effects and anchored station detail from the same presented origin. Turn across a sector edge during a breakup. Keep the next incoming warning and hit aligned.","parts":["fh2-picture-anchor","fh2-picture-edge","fh2-picture-burst"]},
-    {"id":"starter-flight","scope":"foundation","direction":"Fly the Hitch, Wasp, Mule and yellow Hornet under power and on release. A curved trail loads the inside wing. Keep the freely aimed coast, recoil and collision center. Compare actual socket binds on ordinary and cached hulls.","parts":["fh2-helm-fleet","fh2-helm-turn","fh2-helm-bank","fh2-helm-airframes"]},
+    {"id":"starter-flight","scope":"foundation","direction":"Fly the Hitch, Wasp, Mule and yellow Hornet under power and on release. A curved trail loads the inside wing. Keep the freely aimed coast, recoil and collision center. Compare actual socket binds on ordinary and cached hulls.","parts":["fh2-helm-fleet","fh2-helm-turn","fh2-helm-bank","fh2-helm-airframes","fh2-refvid-10-camera-capture"]},
     {"id":"steel-cover","scope":"foundation","direction":"Batch permanent Foundry geometry only. Preserve the eight marked failing repairs as individually hittable cover. Fire, ram and drag one half through a pursuing pack. Check contact identity and reset on the real room.","parts":["fh2-helm-breach","fh2-perf-static-solids"]},
     {"id":"opening-cast","scope":"foundation","direction":"Reveal the three bay seats through the roof. Keep the door and seven owed arrivals. Give round three a line to bowl through. The third kill sends existing Scrap down the last flight path. End the chase without teleporting the straggler.","parts":["fh2-feel-environment-foundry-first-frame","fh2-gap-rounds-1-5-table","fh2-pressure-parade","fh2-pressure-windfall","fh2-pressure-exit"]},
     {"id":"slot-recovery","scope":"foundation","direction":"Select a slot while an old write finishes, then run out of space. Keep the last verified body, visible slot identity, bindings and recovery action. Never acknowledge a failed write.","parts":["fh2-checkpoint-handover","fh2-checkpoint-identity","fh2-checkpoint-space","fh2-checkpoint-settings","fh2-engine-boot-save-input-storage-health-persist"]},
@@ -31,7 +31,7 @@
     {"id":"phone-flight","scope":"foundation","direction":"Use a single reachable phone deck. Complete thrust, grab, drag, release and pause across touch cancellation. Delete old callers with their duplicate deck.","parts":["fh2-gap-touch-verbs-and-phone-preset","fh2-converge-legacy-touch-delete"]},
     {"id":"worker-roster","scope":"foundation","direction":"Apply one frame of stable actor rows, including held Continue. Publish once per step. Recycle an id between adjacent frames and require the new occupant to replace pose, appearance and attachments together.","parts":["fh2-engine-render-rtb2-roster-applier","fh2-engine-render-rtb2-continue-receipt","fh2-engine-render-worker-single-publish"]},
     {"id":"display-time","scope":"foundation","direction":"Sample two committed snapshots on the shared clock. Stall presentation and drain the bounded simulation debt. Match camera, pilot, muzzle and input time. No extra timer, extrapolated combat result or hidden debt reset. (Open display-clock parts superseded 12-15 by the TIME foundation jobs: the worker free-runs its clock and main's DisplayClock samples the presented moment; TIME-2.)","parts":["fh2-engine-render-fence-delete","fh2-engine-render-facade-copy-delete"]},
-    {"id":"pointer-truth","scope":"foundation","direction":"Invert the presented camera once for aim, Line and telekinesis. Share the resulting ray and one mark pass. Pan while charging beside a screen edge and check the grabbed body under the cursor.","parts":["fh2-feel-frame-19-pointer-ray-core","fh2-feel-frame-20-pointer-ray-render-adopt","fh2-feel-frame-21-verb-marks-one-draw","fh2-feel-frame-22-verb-marks-tk-preview"]},
+    {"id":"pointer-truth","scope":"foundation","direction":"Invert the presented camera once for aim, Line and telekinesis. Share the resulting ray and one mark pass. Pan while charging beside a screen edge and check the grabbed body under the cursor.","parts":["fh2-feel-frame-19-pointer-ray-core","fh2-feel-frame-20-pointer-ray-render-adopt","fh2-feel-frame-21-verb-marks-one-draw","fh2-feel-frame-22-verb-marks-tk-preview","fh2-refvid-05-chase-closer-transition"]},
     {"id":"worker-retire","scope":"foundation","direction":"Retire the duplicate frame pump after replacement. Keep headless replay and a player-visible recoverable worker failure. Exercise a stalled reply during pause and a genuinely lost worker in flight.","parts":["fh2-engine-render-transport-misc-delete","fh2-engine-boot-save-input-05d-main-lane-runners-delete","fh2-engine-boot-save-input-17-worker-heartbeat-restart"]},
     {"id":"worker-input","scope":"foundation","direction":"Stage held axes and ordered action edges through one input queue. Delete each old sender with its last reader. Replay mixed devices, pause and focus loss once. Preserve fast press and release pairs through backpressure.","parts":["fh2-engine-boot-save-input-20-input-ring-kbm-sampler","fh2-engine-boot-save-input-20b-input-ring-kbm-delete-emitters","fh2-engine-boot-save-input-21-input-ring-pad-touch","fh2-engine-boot-save-input-22-input-edge-latch-tape","fh2-engine-boot-save-input-22b-input-edge-golden-rerecord","fh2-engine-boot-save-input-23-input-dom-forward-delete","fh2-engine-boot-save-input-24-input-loose-messages"]},
     {"id":"worker-vitals","scope":"foundation","direction":"Split hot numeric columns from infrequent events in the same publication. A disappearing target cannot donate health to the next. Test slot reuse and bounded retained capacity during a busy fight. Reserve extended soak for integration.","parts":["fh2-perf-binary-vitals-columns","fh2-perf-binary-vitals","fh2-engine-sim-60"]},
@@ -67,11 +67,11 @@
     {"id":"chart","scope":"first-hour","direction":"Follow the actual objective beyond each edge with an inset bearing from the ship. Distinguish hidden layers, straight guesses and known routes. Pan back and remove the arrow. Support both the live chart and its minimap.","parts":["fh2-wayfinding-chart-offscreen-objective-arrow","fh2-wayfinding-chart-legend-on-hidden-words","fh2-wayfinding-chart-estimate-basis-label"]},
     {"id":"log","scope":"first-hour","direction":"Show one actionable step for the tracked job, concrete progress and a short expandable history. Verify the change from collecting to returning to paid against a real delivery.","parts":["fh2-wayfinding-log-tracked-work-return-verb","fh2-wayfinding-log-receipts-collapse-after-three","fh2-wayfinding-log-progress-fraction-words"]},
     {"id":"first-berth","scope":"first-hour","direction":"At first dock name the work completed, the next departure blocker and the exact control that fixes it. A return from that control refreshes the quote and returns focus. Zero blockers means launch.","parts":["fh2-wayfinding-departure-chip-opens-remedy","fh2-wayfinding-first-dock-handoff-done-next","fh2-gap-hitch-readout"]},
-    {"id":"threat-read","scope":"first-hour","direction":"Reserve one danger band for the current attacker, urgent hull state and boss tell. A lost contact fades by identity and cannot borrow another pilot’s health. Verify through a crowded crossing.","parts":["fh2-wayfinding-hull-critical-words-percentage","fh2-wayfinding-target-lost-panel-holds-briefly","fh2-wayfinding-combat-lock-names-attacker","fh2-gap-boss-hud-god-budget-b"]},
+    {"id":"threat-read","scope":"first-hour","direction":"Reserve one danger band for the current attacker, urgent hull state and boss tell. A lost contact fades by identity and cannot borrow another pilot’s health. Verify through a crowded crossing.","parts":["fh2-wayfinding-hull-critical-words-percentage","fh2-wayfinding-target-lost-panel-holds-briefly","fh2-wayfinding-combat-lock-names-attacker","fh2-gap-boss-hud-god-budget-b","fh2-refvid-07-combat-information"]},
     {"id":"throw-tech","scope":"first-hour","direction":"Carry the actual fitted trait through bounce, pierce, relay and recatch. Track impact source and reuse generation. One solved impact can award one result even when another pilot catches the body.","parts":["fh2-carry-bank","fh2-carry-pierce","fh2-carry-relay","fh2-carry-catch"]},
     {"id":"room-tricks","scope":"first-hour","direction":"Pin a heavy anchor, draw a pack around it and hand off a live fuse. Preserve its remaining time when it changes hands. Resolve from contact facts, with one readable warning before commitment.","parts":["fh2-bends-anchor","fh2-bends-lure","fh2-bends-fuse"]},
     {"id":"mass-tricks","scope":"first-hour","direction":"Use a carried body as cover. Let a skilled pilot catch two and spend one to brake. Preserve mass limits, recoil and an escape input when either end breaks.","parts":["fh2-bends-screen","fh2-bends-double","fh2-bends-brake"]},
-    {"id":"guns","scope":"first-hour","direction":"A burst sets up a shove, sustained fire shapes a lane and a precise hit prises a grip loose. Teach the heat cost by cadence and recovery. Verify the same result on a newly fitted hull.","parts":["fh2-arsenal-punch","fh2-arsenal-hose","fh2-arsenal-needle","fh2-arsenal-cool"]},
+    {"id":"guns","scope":"first-hour","direction":"A burst sets up a shove, sustained fire shapes a lane and a precise hit prises a grip loose. Ordinary player guns sustain their fitted rate without heat, venting or substitute lockouts. Keep power cooldowns. Verify the same result on a newly fitted hull.","parts":["fh2-arsenal-punch","fh2-arsenal-hose","fh2-arsenal-needle","fh2-arsenal-cool","fh2-refvid-01-gun-reliability","fh2-refvid-02-starter-guns"]},
     {"id":"bank-shots","scope":"first-hour","direction":"Read the ricochet, fork and rack by their path and impact. Use one bolt lineage for damage and trails. A slot reused during a split cannot turn the next shot into a branch.","parts":["fh2-arsenal-bank","fh2-arsenal-fork","fh2-arsenal-rack","fh2-metal-projectile-trail-family-identity"]},
     {"id":"starter-role","scope":"first-hour","direction":"Let a pilot make a living from positioning. Pull a load across hostile fire or turn mine spoil into an escape route. A rescue pays for the recovered object. Keep unarmed starts viable.","parts":["fh2-identity-hitch","fh2-identity-prospector","fh2-strike-crossfire","fh2-strike-rescue"]},
     {"id":"breakup","scope":"first-hour","direction":"Break the struck seam into a bounded number of useful bodies. Transfer a held socket, cargo and impact credit once. Crush a loaded hull in the press, tow a surviving half and recover exactly the surviving goods.","parts":["fh2-break-seam","fh2-break-carry","fh2-break-budget","fh2-break-crush","fh2-break-scatter"]},
@@ -111,7 +111,7 @@
     {"id":"player-build","scope":"foundation","direction":"The player bundle boots with zero console errors and flies on the real GPU in Electron; a worker never reaches DOM code.","parts":["fh2-x-player-build-flies"]},
     {"id":"free-run","scope":"foundation","direction":"The worker owns time on its fixed step; presentation reads the newest pose pair and interpolates; nothing waits on the main thread inside a tick; facts stay reliable.","parts":["fh2-x-free-run"]},
     {"id":"load","scope":"foundation","direction":"One program table compiled once in parallel; cooked shared geometry; one GPU memory budget set at the preset; Swarm first-playable under 20 s in the player bundle.","parts":["fh2-x-load-programs","fh2-x-load-memory"]},
-    {"id":"fair-start","scope":"first-hour","direction":"Grace ends only when the player accepts a job; one grace predicate; blame follows the causal hull; harbour traffic yields; the scenario speaks on beats.","parts":["fh2-x-fair-start"]},
+    {"id":"fair-start","scope":"first-hour","direction":"Grace ends only when the player accepts a job; one grace predicate; blame follows the causal hull; harbour traffic yields; the scenario speaks on beats.","parts":["fh2-x-fair-start","fh2-refvid-04-foundry-opening"]},
     {"id":"foundry-works","scope":"first-hour","direction":"The crane runs from round 1 with a stencilled drop and a ropeable steel billet; the Escapement kill machine stands in the kept room.","parts":["fh2-x-foundry-works"]},
     {"id":"read-the-enemy","scope":"first-hour","direction":"Hostile is red/amber and never cyan; bolts are smaller than hulls; one camera zoom per door with a hostile-size floor.","parts":["fh2-x-read-the-enemy"]},
     {"id":"title-and-run-over","scope":"first-hour","direction":"Freight-bay title doors and a spray-moment Run Over in Field Hardware with a stencil hero face and punk copy; one smiley.","parts":["fh2-x-title-and-run-over"]},
@@ -136,10 +136,12 @@
     {"id":"w2-docs-current","scope":"foundation","direction":"One performance page and one rulings ledger. Design call in the brief (Astra R6-corrected).","parts":["fh2-x-docs-current"]},
     {"id":"w2-route-journeys","scope":"foundation","direction":"Both doors' first hour walk end to end on the real worker host. Design call in the brief (Astra R6-corrected).","parts":["fh2-x-route-journeys"]},
     {"id":"traffic-brain","scope":"foundation","direction":"Migrate civilians and patrols as one vertical pass. Carry threat policy through the shared motor and firing decision, then delete the final private perception and doctrine loops. Try an escorted trader under attack. (Open parts superseded 12-13 by the w2- assignments.)","parts":["fh2-engine-sim-26","fh2-engine-sim-26b","fh2-engine-sim-27"]},
-    {"id":"w2-art-foundry","scope":"first-hour","direction":"Foundry gets its scuffed deck, toothed press and distant cranes.","parts":["fh2-x-art-foundry"]},
+    {"id":"w2-art-foundry","scope":"first-hour","direction":"Foundry gets its scuffed deck, toothed press and distant cranes.","parts":["fh2-x-art-foundry","fh2-refvid-06-foundry-landscape"]},
     {"id":"w2-art-skies-helios","scope":"first-hour","direction":"Helios and Cryo get their own skies; the Helios dock and rescue rock get real surfaces.","parts":["fh2-x-art-skies-helios"]},
     {"id":"w2-art-screens","scope":"first-hour","direction":"The title doors, Run Over lift, legendary cards and the 47-A release wear the new art.","parts":["fh2-x-art-screens"]},
-    {"id":"w2-read-the-enemy-2","scope":"first-hour","direction":"The camera never hitches and bolts never strobe; heavy guns keep their weight; hostile engines burn hot.","parts":["fh2-x-read-the-enemy-2"]}
+    {"id":"w2-read-the-enemy-2","scope":"first-hour","direction":"The camera never hitches and bolts never strobe; heavy guns keep their weight; hostile engines burn hot.","parts":["fh2-x-read-the-enemy-2"]},
+    {"id":"reference-video-flight","scope":"first-hour","direction":"Read an actual shot from muzzle to impact. The other flight decisions are part of their existing design groups in the build map.","parts":["fh2-refvid-03-shot-presentation"]},
+    {"id":"vertical-underdeck","scope":"later","direction":"Later Adventure design only. Fly the Morrowglass service wing, recover the optional rotor and save the changed wreck. Both parts form one playable route.","parts":["fh2-refvid-08-vertical-flight-core","fh2-refvid-09-lower-machinery-deck"]}
   ],
   "briefs": [
   {
@@ -20362,7 +20364,7 @@
   },
   {
     "id": "fh2-wayfinding-weapon-overheat-seconds-wording",
-    "title": "Overheated guns count down seconds in plain words",
+    "title": "Retire the overheat countdown",
     "area": "wayfinding",
     "side": "feel",
     "kind": "fix",
@@ -20370,7 +20372,6 @@
     "lane": "screens",
     "seat": "lane",
     "files": [
-      "src/ui/weaponHeat.js",
       "src/ui/weaponClips.js",
       "src/ui/views/flightInstruments.js",
       "test/wayfinding-weapon-overheat-seconds-wording.test.mjs"
@@ -20380,7 +20381,9 @@
     "wave": 3,
     "playerValue": 4,
     "risk": 2,
-    "riskOverride": 2
+    "riskOverride": 2,
+    "absorbedInto": "PLAY-INSTRUMENTS",
+    "supersededBy": "PLAY-INSTRUMENTS"
   },
   {
     "id": "fh2-wayfinding-target-lost-panel-holds-briefly",
@@ -22840,7 +22843,7 @@
   },
   {
     "id": "fh2-arsenal-cool",
-    "title": "Heat is a reason to switch tools",
+    "title": "Sustain ordinary fire while changing tools",
     "area": "arsenal",
     "side": "feel",
     "kind": "fix",
@@ -22850,7 +22853,6 @@
     "files": [
       "src/systems/weapons.js",
       "src/systems/playerModifiers.js",
-      "src/ui/weaponHeat.js",
       "test/arsenal-cool.test.mjs"
     ],
     "dependsOn": [],
@@ -22858,7 +22860,9 @@
     "wave": 3,
     "playerValue": 4,
     "risk": 3,
-    "riskOverride": 3
+    "riskOverride": 3,
+    "absorbedInto": "PLAY-AIM",
+    "supersededBy": "PLAY-AIM"
   },
   {
     "id": "fh2-identity-hitch",
@@ -31007,9 +31011,9 @@
   "title": "Pointer aim and press ownership on the displayed frame",
   "wave": 13,
   "phase": "input",
-  "design": "Capture the presented world ray, pick id and occupant generation on the input edge. Carry them through the existing cursorWorld payload to the real action owner. Validate lifetime and range in the solver. Respect interactive controls while keeping passive HUD plates transparent to world aim. Release remains available after focus changes.",
+  "design": "Capture the presented world ray, pick id and occupant generation on the input edge. Carry them through the existing cursorWorld payload to the real action owner. Validate lifetime and range in the solver. Respect interactive controls while keeping passive HUD plates transparent to world aim. Release remains available after focus changes. plans/first-hour/briefs/fh2.refvid.05-chase-closer-transition.md — Use the same presented pose for steering transforms, shots, Line, telekinesis and bearings during both directions of a switch.",
   "deletes": [],
-  "check": "Use F and fire over a passive radar edge and then over an actual control. Replace or retire the picked life before the worker consumes the command. Never silently choose the next life or fire into a modal.",
+  "check": "Use F and fire over a passive radar edge and then over an actual control. Replace or retire the picked life before the worker consumes the command. Never silently choose the next life or fire into a modal. Reverse mid-turn while aiming beside a pillar. A held action stays on the intended side.",
   "dependsOn": [
     "TIME-27",
     "TIME-13",
@@ -31043,7 +31047,9 @@
     "src/ui/worldObjectInteraction.js",
     "src/render/frameView.js",
     "test/tether-presented-pointer-worker.test.mjs",
-    "test/f-aim-over-hud.test.mjs"
+    "test/f-aim-over-hud.test.mjs",
+    "src/ui/flightViewProjection.js",
+    "test/third-person-controls.test.mjs"
   ],
   "serialOn": [
     "replays",
@@ -31060,7 +31066,8 @@
   "priority": 14,
   "tests": [
     "test/f-aim-over-hud.test.mjs",
-    "test/tether-presented-pointer-worker.test.mjs"
+    "test/tether-presented-pointer-worker.test.mjs",
+    "test/third-person-controls.test.mjs"
   ],
   "retire": "Remove competing re-picks after a newer view arrives. Keep the pointer descriptor and its cancellation path.",
   "references": [
@@ -43662,9 +43669,9 @@
   "title": "Give every shipped weapon a continuous muzzle, flight and termination signature",
   "wave": 9,
   "phase": "effects",
-  "design": "1. Enumerate actual equipped definitions through the existing identity lookup in the focused test. Preserve each delivery and current numeric packet id. Resolve muzzle, moving core, tail, cutoff and impact handoff once per shot or held channel. Sample the displayed socket and muzzle forward. Use true shot positions for the rest. Never connect a new shot to the last occupant of its slot.\n2. Use a sharp expanding muzzle wedge and tapered streak for kinetic, needle, rail and driver, varying weight by taper, width and recoil timing. Give bolts and plasma a contained emissive core and swept sheath. For beams and hoses keep the path connected, carry an asymmetric travelling highlight to the true endpoint and stop at the real cut. Missiles, mines, bombs, discs, tumblers and glaives keep their physical silhouette, spin, arming state or engine wake.\n3. Keep spray, flame and cone boundaries continuous at the origin, then break the far edge into directional matter. Show tethers, primer, webs and fields with their own contact or sustained carrier. Keep specialist shipped variants distinct by attack, path and end shape. Any unmapped shipped identity must be explicitly routed to its actual delivery before completion. Unknown future content gets the existing conservative fallback.\n4. Resample trails by distance with a bounded time tail. Use connected antialiased strips with tapered ends and clipped joins, preserving subpixel coverage through zoom. Stop sampling on cut or despawn and drain history. Reuse existing instancing and prepared materials. Reduce halo before core width. Never change rate of fire or reach.",
+  "design": "1. Enumerate actual equipped definitions through the existing identity lookup in the focused test. Preserve each delivery and current numeric packet id. Resolve muzzle, moving core, tail, cutoff and impact handoff once per shot or held channel. Sample the displayed socket and muzzle forward. Use true shot positions for the rest. Never connect a new shot to the last occupant of its slot.\n2. Use a sharp expanding muzzle wedge and tapered streak for kinetic, needle, rail and driver, varying weight by taper, width and recoil timing. Give bolts and plasma a contained emissive core and swept sheath. For beams and hoses keep the path connected, carry an asymmetric travelling highlight to the true endpoint and stop at the real cut. Missiles, mines, bombs, discs, tumblers and glaives keep their physical silhouette, spin, arming state or engine wake.\n3. Keep spray, flame and cone boundaries continuous at the origin, then break the far edge into directional matter. Show tethers, primer, webs and fields with their own contact or sustained carrier. Keep specialist shipped variants distinct by attack, path and end shape. Any unmapped shipped identity must be explicitly routed to its actual delivery before completion. Unknown future content gets the existing conservative fallback.\n4. Resample trails by distance with a bounded time tail. Use connected antialiased strips with tapered ends and clipped joins, preserving subpixel coverage through zoom. Stop sampling on cut or despawn and drain history. Reuse existing instancing and prepared materials. Reduce halo before core width. Never change rate of fire or reach. plans/first-hour/briefs/fh2.refvid.03-shot-presentation.md — Follow the actual displayed mount and emitted projectile through impact. Preserve combat timing.",
   "deletes": [],
-  "check": "Drive representative equipped fire through each real delivery, including a turning dual mount, sustained beam, miss, burst, despawn and id reuse. Check packet identity across the full definition table. At flight zoom read the core and end without bloom.",
+  "check": "Drive representative equipped fire through each real delivery, including a turning dual mount, sustained beam, miss, burst, despawn and id reuse. Check packet identity across the full definition table. At flight zoom read the core and end without bloom. Fire through a turn. A miss, shield hit and hull hit give different truthful results.",
   "dependsOn": [
     "FX-27"
   ],
@@ -43696,7 +43703,10 @@
     "test/weapon-variant-visuals.test.mjs",
     "test/weapon-ribbon-frame-truth.test.mjs",
     "test/combat-beam-frames.test.mjs",
-    "test/muzzle-structural-vfx.test.mjs"
+    "test/muzzle-structural-vfx.test.mjs",
+    "src/render/vfx/weaponImpactVfx.js",
+    "src/render/renderer.js",
+    "src/audio/audioSystem.js"
   ],
   "serialOn": [],
   "tagAliases": [
@@ -43712,7 +43722,10 @@
   "player": "The pilot can match a travelling shot to its firing port and recognise a sustained cut, a heavy slug and an incoming missile before the hit.",
   "retire": "Remove duplicated muzzle sources, dotted trajectory substitutes, repeated full-length beam flashes and redundant ribbon updates for stationary endpoints.",
   "outcome": "feedback",
-  "priority": 34
+  "priority": 34,
+  "references": [
+    "reference-video-flight"
+  ]
 },
 {
   "id": "FX-37",
@@ -44103,9 +44116,9 @@
   "title": "Make thrust, retro braking, side jets and drift preserve flight history",
   "wave": 9,
   "phase": "effects",
-  "design": "1. Read the same presented ports and accepted throttle, boost, brake and manoeuvre channels on player and nearby NPCs. Use speed only to transport the existing wake. Light the throat immediately on thrust, narrow the hot core at the nozzle, shear the outer flow and dissipate into a spreading cool tail. Boost extends the pressure structure along the real exhaust axis. Release collapses at the source first.\n2. Keep the existing flow material, shaped plume and capped path history. Sample by travelled distance with a time bound at low speed. Connect successive samples into a continuous tapered wake with age-based width, no circles at the sampling frequency. Leave detached exhaust in its own motion during a sharp turn. Do not stretch across a discontinuity or reapply the ship rotation to history.\n3. Fire only appropriate retro and side sockets for the actual command or allocation. Keep asymmetric opposed pairs for yaw. A drift shows diminishing residue without thrust. Use shared analytic phase per engine family, never synchronous fleet pulsing. Give a failed port to the existing damage owner.\n4. Scale down outer folds, secondary wisps and glow first. Keep the throat, direction and change of thrust on Low. Emit once per active nozzle without per-jet lights. On resume preserve age and clear stale samples across travel and teardown.",
+  "design": "1. Read the same presented ports and accepted throttle, boost, brake and manoeuvre channels on player and nearby NPCs. Use speed only to transport the existing wake. Light the throat immediately on thrust, narrow the hot core at the nozzle, shear the outer flow and dissipate into a spreading cool tail. Boost extends the pressure structure along the real exhaust axis. Release collapses at the source first.\n2. Keep the existing flow material, shaped plume and capped path history. Sample by travelled distance with a time bound at low speed. Connect successive samples into a continuous tapered wake with age-based width, no circles at the sampling frequency. Leave detached exhaust in its own motion during a sharp turn. Do not stretch across a discontinuity or reapply the ship rotation to history.\n3. Fire only appropriate retro and side sockets for the actual command or allocation. Keep asymmetric opposed pairs for yaw. A drift shows diminishing residue without thrust. Use shared analytic phase per engine family, never synchronous fleet pulsing. Give a failed port to the existing damage owner.\n4. Scale down outer folds, secondary wisps and glow first. Keep the throat, direction and change of thrust on Low. Emit once per active nozzle without per-jet lights. On resume preserve age and clear stale samples across travel and teardown. plans/first-hour/briefs/fh2.refvid.07-combat-information.md — use thrust and boost state for the live plume and world travel for its trail.",
   "deletes": [],
-  "check": "Use real flight and NPC allocation for idle, throttle, boost, hard turn, drift and brake. Turn almost in place, pause, shift origin and cross sectors. Verify old samples stay behind, active ports match the fitted pose, no join across teleport and no emitter updates after fade.",
+  "check": "Use real flight and NPC allocation for idle, throttle, boost, hard turn, drift and brake. Turn almost in place, pause, shift origin and cross sectors. Verify old samples stay behind, active ports match the fitted pose, no join across teleport and no emitter updates after fade. Release boost into a slide. The bright collar dies away while the old trail stays put.",
   "dependsOn": [],
   "parallelSafe": true,
   "firmness": "direct",
@@ -44141,7 +44154,8 @@
     "test/thruster-history-contract.test.mjs",
     "test/thruster-propulsion-vocabulary.test.mjs",
     "test/rcs-jet-mapping.test.mjs",
-    "test/npc-plume-follows-throttle.test.mjs"
+    "test/npc-plume-follows-throttle.test.mjs",
+    "src/render/thruster/ribbon/driveEnvelope.js"
   ],
   "serialOn": [],
   "tagAliases": [
@@ -44490,9 +44504,9 @@
   "title": "Give flight instruments readable travel, warning priority and one reward response",
   "wave": 9,
   "phase": "effects",
-  "design": "1. Read the existing displayed HUD model, projected anchors and accepted results. Commit actual charge, count, range, target, cost and warning text immediately. Animate only the secondary track. A gauge leaves a short trailing difference, a power advances its escapement from real cooldown and an available transition seats the last tooth once. No readiness pulse on a restored already-ready save.\n2. Make shield loss travel away from the struck side when known. Close the repaired section on actual restoration. Narrow the cable gauge and move its load notch toward the true limit. For unavailable or immune show an open notch and the existing reason. Use shape, thickness and direction in addition to colour.\n3. Give attack and actionable warning priority over reward, status and ambient motion. Use existing attention and avoidance logic. One accepted award moves a restrained light toward its instrument, aggregating simultaneous awards without changing their value. Keep authoritative counters still and aligned. Swarm’s banner and results stay with FX-20.\n4. Use the shared UI frame clock, cached geometry and changed transforms, opacity or existing canvas draws. Freeze gameplay tracks with game time. No new polling, forced layout, live text tween, perpetual ready pulse or hidden subscriber. Reduced motion snaps tracks to values, reduced flash removes the sweep peak.",
+  "design": "1. Read the existing displayed HUD model, projected anchors and accepted results. Commit actual charge, count, range, target, cost and warning text immediately. Animate only the secondary track. A gauge leaves a short trailing difference, a power advances its escapement from real cooldown and an available transition seats the last tooth once. No readiness pulse on a restored already-ready save.\n2. Make shield loss travel away from the struck side when known. Close the repaired section on actual restoration. Narrow the cable gauge and move its load notch toward the true limit. For unavailable or immune show an open notch and the existing reason. Use shape, thickness and direction in addition to colour.\n3. Give attack and actionable warning priority over reward, status and ambient motion. Use existing attention and avoidance logic. One accepted award moves a restrained light toward its instrument, aggregating simultaneous awards without changing their value. Keep authoritative counters still and aligned. Swarm’s banner and results stay with FX-20.\n4. Use the shared UI frame clock, cached geometry and changed transforms, opacity or existing canvas draws. Freeze gameplay tracks with game time. No new polling, forced layout, live text tween, perpetual ready pulse or hidden subscriber. Reduced motion snaps tracks to values, reduced flash removes the sweep peak. plans/first-hour/briefs/fh2.refvid.07-combat-information.md — drive one response per accepted power or wallet event. Never show a gun heat countdown.",
   "deletes": [],
-  "check": "Spend, exhaust, refuse and refill a power, load a Line, take a shield hit and an award under a simultaneous warning. Check unchanged text bounds, actual availability on the same frame, one accent per transition, large text, pause, remount and hidden idle.",
+  "check": "Spend, exhaust, refuse and refill a power, load a Line, take a shield hit and an award under a simultaneous warning. Check unchanged text bounds, actual availability on the same frame, one accent per transition, large text, pause, remount and hidden idle. A denied pickup adds no money. A real power cooldown remains readable.",
   "dependsOn": [],
   "parallelSafe": true,
   "firmness": "direct",
@@ -46460,9 +46474,9 @@
   "scope": "foundation",
   "priority": 12,
   "player": "My ship and incoming danger stay prominent even on the bright side of a station.",
-  "design": "Group hull, shield and heat into one legible instrument and bind small power slots to their actual ready, held or cooling state. Preserve the toothed Line instrument and the existing punk stencil identity. Highlight strain and imminent threats. Give the radar one footprint, trim idle chrome and the permanent legend, and align the chart and survey controls. Use a shared baseline, text scale and spacing. Reserve the active play area with measured HUD geometry. Avoid heavy filters, added per-frame layout or opacity tricks. Leave ship scale and physical aim alone.",
+  "design": "Group hull and shield into one legible instrument and bind small power slots to their actual ready, held or cooling state. Preserve the toothed Line instrument and the existing punk stencil identity. Highlight strain and imminent threats. Give the radar one footprint, trim idle chrome and the permanent legend, and align the chart and survey controls. Use a shared baseline, text scale and spacing. Reserve the active play area with measured HUD geometry. Avoid heavy filters, added per-frame layout or opacity tricks. Leave ship scale and physical aim alone. plans/first-hour/briefs/fh2.refvid.07-combat-information.md — Show accepted hits and payouts, real power readiness and device-correct throw hints. Keep the gun heat meter retired.",
   "retire": "Remove duplicated status furniture and conflicting layout overrides. Maintain keyboard, touch, pad, high contrast and reduced motion. Never dim the entire HUD.",
-  "check": "At 1280×720 and 1920×1080 verify steering room, no overlays on the pilot, visible radar contacts and one unmistakable active slot at rest, under strain and in a crowded fight. Check actual layout owners before changing a skin.",
+  "check": "At 1280×720 and 1920×1080 verify steering room, no overlays on the pilot, visible radar contacts and one unmistakable active slot at rest, under strain and in a crowded fight. Check actual layout owners before changing a skin. Test a denied reward, a real pickup and a device change mid-grab.",
   "files": [
     "src/ui/orrery/flightCluster.js",
     "src/ui/orrery/hudAdapter.js",
@@ -46472,7 +46486,12 @@
     "src/ui/orrery/flight-radialsLayouts.js",
     "test/hud-power-bar.test.mjs",
     "test/flight-minimap-instrument.test.mjs",
-    "test/camera-hud-clearance.test.mjs"
+    "test/camera-hud-clearance.test.mjs",
+    "src/ui/swarmTeaching.js",
+    "src/ui/controlPrompts.js",
+    "src/ui/hud.js",
+    "src/ui/floatingText.js",
+    "src/ui/orrery/visorInstruments.js"
   ],
   "tests": [
     "test/hud-power-bar.test.mjs",
@@ -46507,9 +46526,9 @@
   "scope": "foundation",
   "priority": 6,
   "player": "Boosting out of a dock or a pack never leaves a tiny image in the upper left, black strips, a camera jump or a displaced aim point.",
-  "design": "Carry one frame extent through camera projection, world raster, postprocessing viewport, scissor, final composite and pointer conversion. Zoom only changes projection. Coalesce window, display-scale and restore events before drawing. Keep the last valid output during a zero-size transition. Restore all temporary render state after offscreen passes and publish size changes only as a complete frame. Preserve the current size coalescing and pause behavior. Make overlay clearance read the same viewport.",
+  "design": "Carry one frame extent through camera projection, world raster, postprocessing viewport, scissor, final composite and pointer conversion. Zoom only changes projection. Coalesce window, display-scale and restore events before drawing. Keep the last valid output during a zero-size transition. Restore all temporary render state after offscreen passes and publish size changes only as a complete frame. Preserve the current size coalescing and pause behavior. Make overlay clearance read the same viewport. plans/first-hour/briefs/fh2.refvid.10-camera-capture.md — Keep 74 degrees overhead, pilot-owned switch and saved rig choices. Use the existing flight for comparison.",
   "retire": "Remove competing buffer-size writes and stale viewport restoration. No quality switches or forced recentering on ordinary zoom.",
-  "check": "Use the live resize path through rapid zoom, a rescale between draws, pause, minimize and return. Check all four corners and pointer to world alignment on the next presented frame. Repeat during the shared Foundry and berth flights.",
+  "check": "Use the live resize path through rapid zoom, a rescale between draws, pause, minimize and return. Check all four corners and pointer to world alignment on the next presented frame. Repeat during the shared Foundry and berth flights. Switch, reverse, settle and boost beside the same landmark. No new capture tool is required.",
   "files": [
     "src/render/renderer.js",
     "src/render/camera.js",
@@ -46519,12 +46538,18 @@
     "src/ui/hudGeometry.js",
     "test/renderer-orientation-resize.test.mjs",
     "test/render-buffer-resize.test.mjs",
-    "test/camera-steady-flight.test.mjs"
+    "test/camera-steady-flight.test.mjs",
+    "src/systems/racingSteer.js",
+    "src/render/racingCameraBlend.js",
+    "test/racing-refinement.test.mjs",
+    "test/racing-render.test.mjs"
   ],
   "tests": [
     "test/renderer-orientation-resize.test.mjs",
     "test/render-buffer-resize.test.mjs",
-    "test/camera-steady-flight.test.mjs"
+    "test/camera-steady-flight.test.mjs",
+    "test/racing-refinement.test.mjs",
+    "test/racing-render.test.mjs"
   ],
   "dependsOn": [],
   "movesReplays": false,
@@ -46551,9 +46576,9 @@
   "scope": "foundation",
   "priority": 11,
   "player": "I can distinguish my moving hull, interactable traffic, fixed port structures and distant sky without relying on labels.",
-  "design": "Start at the White Side Rim and the Helios approach. Identify the actual mesh and lighting owner for each competing silhouette before editing. Use consistent key light, value separation, material roughness, hull scale cues and background depth. Keep the hero readable against both void and bright station. Keep repeated lights subordinate to real action, and the authored industrial geometry, traffic and distant sky. Judge the working distance and a tight flyby together. Carry the material rules into the Foundry under its own lighting.",
+  "design": "Start at the White Side Rim and the Helios approach. Identify the actual mesh and lighting owner for each competing silhouette before editing. Use consistent key light, value separation, material roughness, hull scale cues and background depth. Keep the hero readable against both void and bright station. Keep repeated lights subordinate to real action, and the authored industrial geometry, traffic and distant sky. Judge the working distance and a tight flyby together. Carry the material rules into the Foundry under its own lighting. plans/first-hour/briefs/fh2.refvid.06-foundry-landscape.md — Keep active lanes, real train timing and clearance intact. Separate scenery ideas from collision changes.",
   "retire": "Retire duplicate special-case glow and mismatched lighting or LOD variants wherever replaced. Avoid per-prop lights, geometry inflation or hiding playable bodies.",
-  "check": "Compare the ship silhouette and motion cues during approach, normal travel, combat and a level transition. Check for pop between distances and retain contact alignment. The director judges the actual scene on the same settings as the performance check.",
+  "check": "Compare the ship silhouette and motion cues during approach, normal travel, combat and a level transition. Check for pop between distances and retain contact alignment. The director judges the actual scene on the same settings as the performance check. Recognise the same numbered bay during a pass. A cancelled train clears its warning.",
   "files": [
     "src/render/lanternWardVisuals.js",
     "src/data/lanternWardHardware.js",
@@ -46564,7 +46589,9 @@
     "src/render/arenaSets/foundrySet.js",
     "test/lantern-ward-visuals.test.mjs",
     "test/foundry-lit-hall.test.mjs",
-    "test/foundry-first-screen.test.mjs"
+    "test/foundry-first-screen.test.mjs",
+    "src/render/arenaSets/foundryLevelArchitecture.js",
+    "src/render/arenaSets/foundryStencils.js"
   ],
   "tests": [
     "test/lantern-ward-visuals.test.mjs",
@@ -46652,9 +46679,9 @@
   "scope": "foundation",
   "priority": 13,
   "player": "My shots travel where I aim. Tab cycles real enemies and never follows a reused id. Steering stays independent of the pointer.",
-  "design": "Use the displayed camera and hull identities at press time through target selection, weapon fire and swept collision. Pin lock identity through incoming replies, release it on death, and show confirmation from accepted impacts only. Keep projectile speed, lead, cover, range and the authored turn limits. Exercise both modes with passive UI under the pointer and a moving target beside an occluder.\n\nPublish the existing accepted target and aim positions to the current mark owners. The animation must not request a target, steer aim or change hit geometry. Distinguish passive overlays from real interactive controls.",
+  "design": "Use the displayed camera and hull identities at press time through target selection, weapon fire and swept collision. Pin lock identity through incoming replies, release it on death, and show confirmation from accepted impacts only. Keep projectile speed, lead, cover, range and the authored turn limits. Exercise both modes with passive UI under the pointer and a moving target beside an occluder.\n\nPublish the existing accepted target and aim positions to the current mark owners. The animation must not request a target, steer aim or change hit geometry. Distinguish passive overlays from real interactive controls. Apply R5 through plans/first-hour/briefs/fh2.refvid.01-gun-reliability.md and plans/first-hour/briefs/fh2.refvid.02-starter-guns.md. Preserve uninterrupted manual fire on working direct weapons, including empty capacitor and stale saves. Keep ordnance, field costs and NPC profiles separate. Review tuning as a distinct decision.",
   "retire": "Retire alternative screen-space picks and render-only hits. Preserve the single authoritative damage and reward order.",
-  "check": "At changing zoom check quick press, held fire, obstruction, target death and replacement. Compare actual contact, damage, target bracket and feedback. Keep Tab away from text entry and modals. Cycle targets across a death while holding an action. Aim, selected life and actual shot agree before any settling animation.",
+  "check": "At changing zoom check quick press, held fire, obstruction, target death and replacement. Compare actual contact, damage, target bracket and feedback. Keep Tab away from text entry and modals. Cycle targets across a death while holding an action. Aim, selected life and actual shot agree before any settling animation. Compare effective lead and actual travel, verify fifth-shot eligibility and real cadence across a save. Never bless a missing replay event as a tuning change.",
   "files": [
     "src/combat/targetSelect.js",
     "src/combat/aimPoint.js",
@@ -46665,12 +46692,19 @@
     "src/ui/targetPanel.js",
     "test/tab-target-worker-roundtrip.test.mjs",
     "test/player-guns-kill-enemies.test.mjs",
-    "test/powers-aim-lock.test.mjs"
+    "test/powers-aim-lock.test.mjs",
+    "src/data/weapons.js",
+    "src/data/swarmMods.js",
+    "src/data/modules.js",
+    "src/data/pilotTree.js",
+    "src/systems/ships.js",
+    "test/starter-weapon-runtime.test.mjs"
   ],
   "tests": [
     "test/tab-target-worker-roundtrip.test.mjs",
     "test/player-guns-kill-enemies.test.mjs",
-    "test/powers-aim-lock.test.mjs"
+    "test/powers-aim-lock.test.mjs",
+    "test/starter-weapon-runtime.test.mjs"
   ],
   "dependsOn": [
     "TIME-28"
@@ -46757,9 +46791,9 @@
   "scope": "foundation",
   "priority": 17,
   "player": "The pack attacks as a group, every valid boss hit matters, choices affect the next fight, and Play Again starts clean.",
-  "design": "Use the actual Foundry course and round owners. Check attacker activation, prop collisions, enemy arrivals, card application and boss phases across rounds 1 through 6. The current first boss arrives in round 5. Include Corsair Wing damage transfer on its actual encounter. Resolve death, retire, win, reward and new-run ownership once. Keep changing pressure and the authored time dilation. Confirm screen, audio, card and input state agree on return.\n\nPass real wind-up, commitment, cancellation, phase and ending facts through the existing presentation path. A repeated phase sample is not a second transition. Keep the first upgrade, actual reward amount and accepted next-round state available without delaying play for the celebration.",
+  "design": "Use the actual Foundry course and round owners. Check attacker activation, prop collisions, enemy arrivals, card application and boss phases across rounds 1 through 6. The current first boss arrives in round 5. Include Corsair Wing damage transfer on its actual encounter. Resolve death, retire, win, reward and new-run ownership once. Keep changing pressure and the authored time dilation. Confirm screen, audio, card and input state agree on return.\n\nPass real wind-up, commitment, cancellation, phase and ending facts through the existing presentation path. A repeated phase sample is not a second transition. Keep the first upgrade, actual reward amount and accepted next-round state available without delaying play for the celebration. plans/first-hour/briefs/fh2.refvid.04-foundry-opening.md — Resolve heading once from the actual opening. Use the door clock and real blocking geometry. Use the existing reward owner for the credit delta in plans/first-hour/briefs/fh2.refvid.07-combat-information.md.",
   "retire": "Remove duplicate progression and stale fight-state writers. Keep authored phases and density. No debug skips, artificial health caps or empty waves.",
-  "check": "Drive ordinary damage through the active boss and settle one payout. Confirm retirement, loss, title return and fresh replay have new ids, no carryovers except intended progression, and no leftover audio or warnings. Observe one actual boss change and a rapid restart. Old attack guides and payout effects never survive into the new fight.",
+  "check": "Drive ordinary damage through the active boss and settle one payout. Confirm retirement, loss, title return and fresh replay have new ids, no carryovers except intended progression, and no leftover audio or warnings. Observe one actual boss change and a rapid restart. Old attack guides and payout effects never survive into the new fight. Compare first start with practice, resume and round two. Retain the opening encounter. A kill, a loose chip and a settled payment remain distinct.",
   "files": [
     "src/systems/survivalWavePlanner.js",
     "src/systems/survivalRun.js",
@@ -46774,7 +46808,9 @@
     "test/swarm-depth.test.mjs",
     "test/run-over-again.test.mjs",
     "src/ai/corsairWing.js",
-    "test/swarm-corsair-climax.test.mjs"
+    "test/swarm-corsair-climax.test.mjs",
+    "src/render/foundryOpeningCamera.js",
+    "src/data/foundryHall.js"
   ],
   "tests": [
     "test/swarm-rounds-ladder.test.mjs",
@@ -48343,6 +48379,280 @@
       "remaining": "Remove the stale geology hold and site-signature warning. The travel lane debug prints and renderPath override are gone."
     }
   ]
-}
+},
+  {
+    "id": "fh2-refvid-01-gun-reliability",
+    "title": "Keep ordinary player guns firing in both modes",
+    "area": "reference-video",
+    "side": "feel",
+    "kind": "build",
+    "brief": "plans/first-hour/briefs/fh2.refvid.01-gun-reliability.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/systems/weapons.js",
+      "src/data/weapons.js",
+      "src/data/swarmMods.js",
+      "src/data/modules.js",
+      "src/data/pilotTree.js",
+      "src/systems/ships.js"
+    ],
+    "dependsOn": [],
+    "budgetMin": 150,
+    "wave": 1,
+    "playerValue": 5,
+    "risk": 3,
+    "movesReplays": true,
+    "design": "Classify fitted weapons by delivery and owner. Preserve locks, deployment costs, powers and enemy balance.",
+    "check": "Hold through zero capacitor, ionization, a view reversal and a target death. Load an old hot mount.",
+    "absorbedInto": "PLAY-AIM",
+    "supersededBy": "PLAY-AIM"
+  },
+  {
+    "id": "fh2-refvid-02-starter-guns",
+    "title": "Preserve starter roles, fitted upgrades and actual firing intervals",
+    "area": "reference-video",
+    "side": "feel",
+    "kind": "build",
+    "brief": "plans/first-hour/briefs/fh2.refvid.02-starter-guns.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/systems/weapons.js",
+      "src/data/weapons.js",
+      "src/data/swarmMods.js",
+      "src/data/modules.js",
+      "src/data/pilotTree.js",
+      "src/systems/ships.js",
+      "src/combat/aimPoint.js"
+    ],
+    "dependsOn": [],
+    "budgetMin": 60,
+    "wave": 1,
+    "playerValue": 4,
+    "risk": 3,
+    "movesReplays": true,
+    "design": "Review candidate tuning separately from reliability. Use one effective speed for lead and travel.",
+    "check": "Compare real discharges, a fifth fan shot, a beam, an old purchase and an NPC copy.",
+    "absorbedInto": "PLAY-AIM",
+    "supersededBy": "PLAY-AIM"
+  },
+  {
+    "id": "fh2-refvid-03-shot-presentation",
+    "title": "Make each shot traceable from barrel to contact",
+    "area": "reference-video",
+    "side": "feel",
+    "kind": "polish",
+    "brief": "plans/first-hour/briefs/fh2.refvid.03-shot-presentation.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/vfx/weaponImpactVfx.js",
+      "src/render/renderer.js",
+      "src/audio/audioSystem.js"
+    ],
+    "dependsOn": [],
+    "budgetMin": 120,
+    "wave": 1,
+    "playerValue": 4,
+    "risk": 2,
+    "movesReplays": false,
+    "design": "Follow the actual displayed mount and emitted projectile through impact. Preserve combat timing.",
+    "check": "Fire through a turn. A miss, shield hit and hull hit give different truthful results.",
+    "absorbedInto": "FX-36",
+    "supersededBy": "FX-36"
+  },
+  {
+    "id": "fh2-refvid-04-foundry-opening",
+    "title": "Face the Foundry gate on a fresh ordinary start",
+    "area": "reference-video",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.refvid.04-foundry-opening.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/systems/survivalRun.js",
+      "src/render/foundryOpeningCamera.js",
+      "src/data/foundryHall.js"
+    ],
+    "dependsOn": [],
+    "budgetMin": 90,
+    "wave": 1,
+    "playerValue": 4,
+    "risk": 3,
+    "movesReplays": true,
+    "design": "Resolve heading once from the actual opening. Use the door clock and real blocking geometry.",
+    "check": "Compare first start with practice, resume and round two. Retain the opening encounter.",
+    "absorbedInto": "PLAY-SWARM",
+    "supersededBy": "PLAY-SWARM"
+  },
+  {
+    "id": "fh2-refvid-05-chase-closer-transition",
+    "title": "Keep aim and markers on the displayed view",
+    "area": "reference-video",
+    "side": "feel",
+    "kind": "build",
+    "brief": "plans/first-hour/briefs/fh2.refvid.05-chase-closer-transition.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/systems/input.js",
+      "src/ui/flightViewProjection.js",
+      "src/render/frameView.js",
+      "test/third-person-controls.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 90,
+    "wave": 1,
+    "playerValue": 4,
+    "risk": 3,
+    "movesReplays": true,
+    "design": "Use the same presented pose for steering transforms, shots, Line, telekinesis and bearings during both directions of a switch.",
+    "check": "Reverse mid-turn while aiming beside a pillar. A held action stays on the intended side.",
+    "absorbedInto": "TIME-28",
+    "supersededBy": "TIME-28"
+  },
+  {
+    "id": "fh2-refvid-06-foundry-landscape",
+    "title": "Recognise the same Foundry crossing from both heights",
+    "area": "reference-video",
+    "side": "feel",
+    "kind": "content",
+    "brief": "plans/first-hour/briefs/fh2.refvid.06-foundry-landscape.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/arenaSets/foundryLevelArchitecture.js",
+      "src/render/arenaSets/foundryStencils.js"
+    ],
+    "dependsOn": [],
+    "budgetMin": 150,
+    "wave": 1,
+    "playerValue": 4,
+    "risk": 2,
+    "movesReplays": false,
+    "design": "Keep active lanes, real train timing and clearance intact. Separate scenery ideas from collision changes.",
+    "check": "Recognise the same numbered bay during a pass. A cancelled train clears its warning.",
+    "absorbedInto": "PLAY-SCENE",
+    "supersededBy": "PLAY-SCENE"
+  },
+  {
+    "id": "fh2-refvid-07-combat-information",
+    "title": "Read the fight without leaving the target",
+    "area": "reference-video",
+    "side": "feel",
+    "kind": "build",
+    "brief": "plans/first-hour/briefs/fh2.refvid.07-combat-information.md",
+    "lane": "screens",
+    "seat": "lane",
+    "files": [
+      "src/ui/swarmTeaching.js",
+      "src/ui/controlPrompts.js",
+      "src/ui/hud.js",
+      "src/ui/floatingText.js",
+      "src/ui/orrery/visorInstruments.js",
+      "src/ui/orrery/flightCluster.js"
+    ],
+    "dependsOn": [],
+    "budgetMin": 120,
+    "wave": 1,
+    "playerValue": 4,
+    "risk": 2,
+    "movesReplays": false,
+    "design": "Show accepted hits and payouts, real power readiness and device-correct throw hints. Keep the gun heat meter retired.",
+    "check": "Test a denied reward, a real pickup and a device change mid-grab.",
+    "absorbedInto": "PLAY-INSTRUMENTS",
+    "supersededBy": "PLAY-INSTRUMENTS"
+  },
+  {
+    "id": "fh2-refvid-08-vertical-flight-core",
+    "title": "Fly deliberately above and below the normal plane",
+    "area": "reference-video",
+    "side": "feel",
+    "kind": "build",
+    "brief": "plans/first-hour/briefs/fh2.refvid.08-vertical-flight-core.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/systems/flightV3.js",
+      "src/render/camera.js",
+      "src/render/cameraGlide.js",
+      "src/render/cameraClearanceGuard.js",
+      "src/systems/input.js",
+      "src/core/physics.js",
+      "src/core/projectileFlight.js",
+      "src/systems/weapons.js",
+      "src/systems/combat.js",
+      "src/ui/flightViewProjection.js"
+    ],
+    "dependsOn": [
+      "TIME-28",
+      "PLAY-FRAME"
+    ],
+    "budgetMin": 240,
+    "wave": null,
+    "playerValue": 5,
+    "risk": 3,
+    "movesReplays": true,
+    "design": "One height model shared by control, camera, collision, shots, Line and persistence. Deliver with 09 at Morrowglass.",
+    "check": "Switch without moving. Fly to sight and release. A rope catches the lip and an upper shot passes above a lower hull."
+  },
+  {
+    "id": "fh2-refvid-09-lower-machinery-deck",
+    "title": "Bring the No. 4 drive rotor out of Morrowglass",
+    "area": "reference-video",
+    "side": "feel",
+    "kind": "content",
+    "brief": "plans/first-hour/briefs/fh2.refvid.09-lower-machinery-deck.md",
+    "lane": "life",
+    "seat": "lane",
+    "files": [
+      "src/features/derelictExpedition/layout.js",
+      "src/features/derelictExpedition/site.js",
+      "src/features/derelictExpedition/runtime.js",
+      "src/features/derelictExpedition/model.js",
+      "src/features/derelictExpedition/presentation.js",
+      "src/features/derelictExpedition/hud.js",
+      "src/features/derelictExpedition/encounterRuntime.js"
+    ],
+    "dependsOn": [
+      "fh2-refvid-08-vertical-flight-core"
+    ],
+    "budgetMin": 180,
+    "wave": null,
+    "playerValue": 5,
+    "risk": 3,
+    "movesReplays": true,
+    "design": "Use the existing Blackbox Runs wreck and local transform. Keep the recorder independent and the roof physically open once released.",
+    "check": "Recover by either exit, lose the cargo, and reload across payment. Preserve a single rotor and a single payout."
+  },
+  {
+    "id": "fh2-refvid-10-camera-capture",
+    "title": "Frame the ship and compare the same manoeuvre",
+    "area": "reference-video",
+    "side": "feel",
+    "kind": "build",
+    "brief": "plans/first-hour/briefs/fh2.refvid.10-camera-capture.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/systems/racingSteer.js",
+      "src/render/racingCameraBlend.js",
+      "src/render/camera.js",
+      "test/racing-refinement.test.mjs",
+      "test/racing-render.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 90,
+    "wave": 1,
+    "playerValue": 3,
+    "risk": 1,
+    "movesReplays": false,
+    "design": "Keep 74 degrees overhead, pilot-owned switch and saved rig choices. Use the existing flight for comparison.",
+    "check": "Switch, reverse, settle and boost beside the same landmark. No new capture tool is required.",
+    "absorbedInto": "PLAY-FRAME",
+    "supersededBy": "PLAY-FRAME"
+  }
   ]
 }

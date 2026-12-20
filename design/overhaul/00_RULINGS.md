@@ -108,6 +108,8 @@ Authority, highest first:
   starter gun stops being deliberately weak. The pinned test is rewritten with this sentence in its
   message, per FEEL_CONTRACT D2. (`03_COMBAT.md` §3)
 
+**Owner correction · 17 December 2026.** A working ordinary player gun keeps firing at its actual fitted rate while the trigger is held. Remove weapon heat and forced venting. Do not replace them with a reload wait, an empty-capacitor stall or a random misfire. Cooldowns on powers stay. This applies in Swarm and Adventure. It leaves the damage and kick trade intact. See [weapon boundaries](../../plans/first-hour/briefs/fh2.refvid.01-gun-reliability.md). Starter numbers and perk replacements are separate balance proposals.
+
 ### R6 — Planning documents
 
 - **Was:** doc 10 §8 — "From here there are no new plan documents."

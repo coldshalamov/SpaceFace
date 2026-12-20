@@ -118,10 +118,10 @@ Heavies shrug at Hose and Pew and fear thrown bodies, Thump and hazards (doc 11 
 
 ### 3.2 Rules
 
-- **The starter is a competent pistol.** Pulse Laser S stops being deliberately weak: damage up to
-  the Pew target, and the forced all-weapon vent goes. Heat becomes rhythm: let go of the trigger while
-  the heat bar is in its amber band and the gun cools at once (**feathering**); hold through red and it
-  locks out for 1.2 s. Overheat is a mistake you made, not a timer the game imposed.
+- **The starter is a dependable pistol.** Holding the trigger fires every due ordinary shot.
+  Use the fitted rate, spread, impulse and travel time. No heat gauge, vent, feathering bonus
+  or substitute resource interruption. Preserve power cooldowns and special launch conditions.
+  [R5 and the weapon exceptions](../../plans/first-hour/briefs/fh2.refvid.01-gun-reliability.md) govern both modes.
 - **Rocks take kick.** Thump, Needle and Boom carry `environmentImpulsePerHit` so a loose rock becomes
   a cue ball. With a Kick gun equipped, the rock under the cursor shows a thin chalk line of where one
   hit will send it (1.5 s horizon, the one rock only). This is the "free to blast at asteroids to knock

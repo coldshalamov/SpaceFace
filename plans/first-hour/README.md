@@ -2,6 +2,8 @@
 
 [Engineering priorities and assignments](foundation/FOUNDATION.md) · [Build map](../../build_map.md) · [Build jobs](fh2-jobs.json) · [Frame and loading plan](PERFORMANCE-PLAN.md) · [Finishing ideas](../../design/program/INFERENCE_IDEAS.md)
 
+[Flight and combat decisions](../../build_map.md#flight-and-combat-decisions) gather the gun, camera, Foundry, feedback and later exploration briefs by owner. Use the status there to separate current work from proposed tuning.
+
 ## First-hour design • 12 December 2026
 
 The original cut links the [worker boundary](briefs/fh2-rush-adapters.md), the [crowd simulation](briefs/fh2-rush-split.md) and the [three enemy tells](../../build_map.md#second-pass--what-the-game-showed-us). Keep the moment when the pilot can turn a failed enemy attack into a successful throw.

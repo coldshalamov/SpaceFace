@@ -4,9 +4,9 @@ How guns, beams, missiles, mines and the drift-bomb bay work.
 
 ## 1. What the player meets
 
-Every ship starts with a competent gun. The starter is Pulse Laser S: about six seconds of steady fire, then a short forced vent. Each gun trades damage for kick. A stream gun soaks a target and barely moves it; a cannon sends a light hull across the room so the collision does the killing. A heavy kick gun moves a small or mid rock but not a huge one.
+**Design rule under [R5](../../design/overhaul/00_RULINGS.md).** A working ordinary player gun fires at its fitted cadence while held. Power cooldowns stay. A stream soaks a target with little displacement. A cannon can throw a light hull across the room. A heavy kick can move a small or mid rock.
 
-Guns heat as they fire. Peg the gauge and that one gun locks for a moment. Release the trigger in the amber band and the gun dumps its heat at once, so the player feathers the trigger for rhythm. Guns also draw on the capacitor.
+See the [working-draft review](../../build_map.md#flight-and-combat-decisions) for the distinction between the intended behavior and unverified implementation. The [weapon table](../../plans/first-hour/briefs/fh2.refvid.01-gun-reliability.md) separates direct fire, guided ordnance and special deployment rules.
 
 Beyond guns there are missile racks, beams, mines, wells and tools that act on one body (snare, marker, shunt, tumbler). The Bomb power (key 4) drops drift bombs from a fitted rack: two sockets at the start, loaded with Frag and Goo.
 
@@ -16,12 +16,12 @@ In Swarm guns are bought on the floor, the Forge upgrades the gun in hand, and r
 
 ### Owners
 
-- `src/systems/weapons.js`, export `weapons`, is the one owner of fire. It runs after AI and flight and before physics. Each tick it cools weapon instances, steers homing rounds, builds and decays missile locks, then fires for the player (`state.input.fire`) and for NPC ships whose AI wrote an intent to fire. It spends capacitor (`e.cap`) and adds heat to the mount instance (`w._heat`, `w._lockUntil`, `w._feathering`), and spawns projectile entities. Beams push a transient ray into `state.combat.beams`. It does not apply damage.
+- `src/systems/weapons.js`, export `weapons`, is the one owner of fire. It runs after AI and flight and before physics. Each tick it cools weapon instances, steers homing rounds, builds and decays missile locks, then fires for the player (`state.input.fire`) and for NPC ships whose AI wrote an intent to fire. It handles branch-specific costs and spawns projectile entities. Beams push a transient ray into `state.combat.beams`. It does not apply damage.
 - Damage belongs to `src/systems/combat.js` with `src/combat/damage.js` (`scalarHitToDamagePacket`); `buildWeaponDamagePacket` and `beamDamagePacket` in `weapons.js` build the packets.
 - `src/core/physics.js` sweeps projectiles and emits `projectile:hit`. Projectiles are not Rapier bodies; they fly in `src/core/projectileFlight.js`. `src/combat/projectileFlight.js` owns the flight budget (`projectileFlightPlan`, `reserveProjectileCapacity`).
 - Hit impulse goes through `src/combat/impulseKernel.js` (`resolveWeaponImpulseForHit`) and `src/core/physicsAuthority.js` (`queuePhysicsImpulse`).
 - `src/combat/attackSpec.js` (`compileAttackSpec`) compiles a weapon plus fitted traits into the volley, bounce and pierce spec.
-- Gun heat is a different thing from WANTED heat. `src/systems/heat.js`, export `heat`, owns `state.player.heat` (the law's hunt). Gun heat lives on each mount in `weapons.js`. `src/ui/weaponHeat.js` (`weaponHeatSummary`) reads gun heat for the HUD.
+- `src/systems/heat.js` owns WANTED heat. Keep it independent of weapon state. Remove stale player gun locks on restore without clearing real power cooldowns or enemy heat.
 - `src/systems/bombs.js`, export `bombs`, owns the bay: `state.bombs` (rack, stock, selection, cooldowns), bomb entities (type `bomb`) and their fields. Bombs write their own kinematics (`physicsBody: false`); blast math is in `src/combat/bombDynamics.js` and `src/combat/shockwaveSweep.js`.
 - `src/systems/mines.js`, export `mines`, owns entities of type `mine` (laid by mine-layer AI, thrown by the player, or placed on `mines:placeRequest`). The Vector Mine and Gravity Well weapons are separate: `weapons.js` spawns type `vectormine` entities (`_spawnVectorMine`, `_tickVectorMines`) and runs the mortar and debris orbit itself.
 - AI side: `src/ai/gunnery.js` (lead pip, wraps `solveLeadAngle` from `src/combat/leadAngle.js`), `src/ai/fireDiscipline.js`, `src/systems/aiFireIntent.js`, `src/ai/mineLayerVerb.js`, `src/ai/npcBombMirror.js`.
@@ -60,12 +60,10 @@ Bomb verbs are the actions `dropBomb`, `cycleBomb` and `chargeDetonate` (labels 
 
 ## 3. Rules and numbers in force
 
-Heat and vent (`weapons.js`, active only with the `weaponHeatVent` flag: on in production, off in the legacy 47-A replay profile, both in `src/runtime/runtimeProfiles.js`):
+The former player vent, feathering band and heat gauge are retired by R5. Existing enemy rules and thermal fields on shared definitions do not authorize a player lockout. [Starter values](../../plans/first-hour/briefs/fh2.refvid.02-starter-guns.md) are trial balance, separate from the firing rule.
 
-- `WEAPON_RECHARGE_MULT` 1.15: player cap and heat recover this much faster than authored.
-- Player gun: pegs `heatMax`, locks for `PLAYER_GUN_LOCK_S` 1.2 s, only that gun. `FEATHER_BAND` 0.6 of `heatMax`; release the trigger above it and the gun dumps in `FEATHER_DUMP_S` 0.35 s.
 - NPC bank: `WEAPON_VENT_S` (2 / 1.15 s) ship-wide lock, dump rate `WEAPON_VENT_DUMP` (1.6 x 1.15).
-- Starter Pulse Laser S: dmg 10, rof 5.5, dps 55, heat 6 per shot, `heatMax` 100, dissipation 16, impulse 84, range 240. NPC copies use its `npcProfile` (dmg 5, heat 8 per shot).
+- Pulse Laser S uses an explicit enemy profile. Preserve enemy rate, damage, travel and spread when player tuning changes.
 - `TURRET_RING_OUTPUT` 0.75 (damage and splash an aimed gun keeps on a ring), `TURRET_SLEW_RAD_S` 1.5, `STAGGER_MIN_KICK_IMPULSE` 140, `SHOVE_METRIC_MIN` 10 (smallest impulse the shop shows as kick).
 - Rock kick scale (`ROCK_SIZE_CLASS`): radius to 14 is 1.6, to 26 is 1, to 45 is 0.2, larger is 0.
 - Missiles (`missileV2`, on in production): fuel 6 s, seeker cone 100 deg, seeker range 2000, coast drag 16 (`MISSILE_*` in `weapons.js`).
@@ -109,11 +107,11 @@ Bombs (`src/data/bombs.js`, `src/systems/bombs.js`):
 - One blast backend shared by bombs and impulse charges (`gameplay.combat-ordnance`), with previews on the power rail (`rc.power-state-a`).
 - Projectiles become core rows swept against the grid (`engine.proj-cutover`).
 
-Dropped: the old CX-115 and CX-092 family table (Concussion shotgun, charged Tumbler, "no overheat lockout ever"), because the code keeps a per-gun lock and the `GUN_FAMILIES` above (R5). The old Armory screen is gone from Swarm (R3: gear is bought on the floor), and its hero names lost to `SWARM_FORGE_HERO_FORMS`.
+Keep the current `GUN_FAMILIES` and the R5 damage and kick trade. The old Armory screen is gone from Swarm (R3: gear is bought on the floor), and its hero names lost to `SWARM_FORGE_HERO_FORMS`.
 
 ## 5. Traps
 
-- NPC guns read `npcProfile` and `dmgOverride`; retuning the player's row does not change what enemies fire. `src/data/wasteHeat.js` is ecology, not gun heat.
+- NPC guns read `npcProfile` and `dmgOverride`. Fields missing from a partial profile may inherit player tuning. Pin the original enemy values for every changed field. `src/data/wasteHeat.js` is ecology, not gun heat.
 - Weapon rows are copied into local `Map`s in several files (for example `src/ai/tumbleRake.js`); a new row field must reach every copy.
 - Any change to fire rate, heat, spread or projectile flight moves the `check:sim` hash; say so and name the moved replay; the lead re-records.
 - Two mine implementations exist (`mines.js` `mine`, `weapons.js` `vectormine` and gravity well); a fix to one does not reach the other.
@@ -123,7 +121,7 @@ Dropped: the old CX-115 and CX-092 family table (Concussion shotgun, charged Tum
 ## 6. Where to change X
 
 - A gun: its row in `src/data/weapons.js` and its family in `src/data/gunFamilies.js` (a test keeps the two in step). What enemies fire: `npcProfile` and `dmgOverride`.
-- Heat, vent and feathering: `_tickPlayerGunHeat`, `_tickVent`, `_beginVent` in `weapons.js`; HUD gauge `src/ui/weaponHeat.js`.
+- Sustain, release, old saves and firing exceptions follow [the firing brief](../../plans/first-hour/briefs/fh2.refvid.01-gun-reliability.md).
 - A fire behaviour: `_serviceBeam`, `_serviceDeployWeapon`, `_serviceProjectileWeapon` in `weapons.js`; volley shape in `src/combat/attackSpec.js`.
 - A bomb payload or the rack economy: `src/data/bombs.js` (`BOMB_DEFS`, `BOMB_RACK`); behaviour in `src/systems/bombs.js`; blast and field math in `src/combat/bombDynamics.js`.
 - Swarm Forge and rate levels: `src/data/swarmMods.js`, `src/data/swarmWeaponLevels.js`.
