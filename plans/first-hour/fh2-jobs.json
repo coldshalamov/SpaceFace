@@ -31568,7 +31568,9 @@
     "C-reads:R4-F2"
   ],
   "movesReplays": false,
-  "leadNotes": [],
+  "leadNotes": [
+    "Implement the arrival requirement end to end under one LoadSession owner. Key by run generation, arrival and context epoch. Freeze required membership from the live arrival recipe and its immediate interaction closure. Replacing the fit or GPU context invalidates stale receipts. Subscribe before enqueue and reconcile already completed units. A cancelled join releases only this session’s interest. LOAD-21 and LOAD-18 consume this contract, never duplicate its readiness logic."
+  ],
   "verify": {
     "ok": true,
     "fix": "Replaced a nonexistent scheduler module and a whole-sector blocking requirement with the current task queue and an explicit first-picture owner."
@@ -48953,7 +48955,8 @@
   "movesReplays": false,
   "serialOn": [],
   "dependsOn": [
-    "SIM-13"
+    "SIM-13",
+    "SIM-35"
   ],
   "files": [
     "src/world/activityRuntime.js",
@@ -48968,7 +48971,7 @@
     "test/world-activityRuntime.review.test.mjs"
   ],
   "player": "A destroyed hull stops steering and colliding on the correct step, including when a bolt is spawned beside it.",
-  "design": "Trace activity owner records through kill, killed, alive=false, type, body replacement, physics interest, AI pin and wake expiry. Journal the actual body plus life on each producer. Reconcile ordered dirty entries on same-tick refresh only when all causes are covered. Keep the boundary and foreign/restore reconstruction. Never infer safety from a bolt-only version change.",
+  "design": "Trace activity owner records through kill, killed, alive=false, type, body replacement, physics interest, AI pin and wake expiry. Journal the actual body plus life on each producer. Reconcile ordered dirty entries on same-tick refresh only when all causes are covered. Keep the boundary and foreign/restore reconstruction. Never infer safety from a bolt-only version change. Cover death (including alive flip before removal), retirement, type or body replacement, physics interest added or withdrawn, AI pin changes, wake and deadline expiry, membership rebuild and restore. Diff pin facts centrally in activityRuntime. Key each entry by actual body reference and occupantGeneration. A same-ID replacement retires the previous life first. If a producer is uncovered or its event order is ambiguous, run the full reconciliation for that tick. No second clock or parallel journal for pins.",
   "check": "Kill without removal then append a bound shot, swap a body under a recycled ID and expire a wake lease. Compare all published lanes, active counts and replay. Require fewer record visits on clean refresh.",
   "deletes": [],
   "firmness": "direct",
@@ -48999,14 +49002,14 @@
   ],
   "files": [
     "src/systems/flightV3.js",
-    "src/core/flightDynamics.js",
+    "src/core/flight/propulsionKernel.js",
     "test/flightV3.spec.mjs"
   ],
   "tests": [
     "test/flightV3.spec.mjs"
   ],
   "player": "A hard turn or a stolen hull keeps velocity, bank, fuel, heat and the next command.",
-  "design": "At the non-writing branch of stepPropulsion split resource, telemetry, bank and runtime effects from the force solve. Skip only discarded force calculations after resolving same-step maneuver ownership. Preserve controller handoff, external impulses, and saved runtime.",
+  "design": "At the non-writing branch of stepPropulsion split resource, telemetry, bank and runtime effects from the force solve. Skip only discarded force calculations after resolving same-step maneuver ownership. Preserve controller handoff, external impulses, and saved runtime. The previous skipForce option still ran acceleration and torque and zeroed output fields. Do not repeat it. Trace the last common demand calculation and branch before genuinely unused work. Preserve observable telemetry and tug previews. If the same calculation feeds an observable result, keep it and report the shared dependency instead of claiming a skipped solve.",
   "check": "Compare player and AI turn, coast, override, cancel, and restored first step. Require unchanged outputs and fewer discarded solves.",
   "deletes": [],
   "firmness": "direct",
@@ -49337,6 +49340,96 @@
     "See build_map.md for the player sequence and shared constraints."
   ],
   "outcome": "A deal survives the next launch along with its price, ceasefire and outstanding obligation."
+},
+{
+  "id": "LIFE-65",
+  "board": "engine",
+  "title": "Retain the remaining salvage after a field unloads",
+  "domain": "LIFE",
+  "lane": "life",
+  "phase": "checkpoint",
+  "wave": 40,
+  "priority": 12,
+  "seat": "codex",
+  "budgetMin": 60,
+  "parallelSafe": true,
+  "movesReplays": true,
+  "serialOn": [
+    "save-schema"
+  ],
+  "dependsOn": [
+    "LIFE-64"
+  ],
+  "files": [
+    "src/systems/salvage.js",
+    "src/systems/mining.js",
+    "src/world/farActorTable.js",
+    "src/save/sectionTable.js",
+    "src/save/saveSystem.js",
+    "src/save/migrations.js",
+    "src/data/saveVersion.js",
+    "src/save/migrations/v34ToV35.js",
+    "test/salvage-sort-custody.test.mjs",
+    "test/save-fixture-ladder.test.mjs"
+  ],
+  "tests": [
+    "test/salvage-sort-custody.test.mjs",
+    "test/save-fixture-ladder.test.mjs"
+  ],
+  "player": "Deliver a core, leave the sector and Continue. Only the genuinely uncollected material is still there.",
+  "design": "Use the existing campaign salvage owner. Identify authored points by sector, zone and deterministic point identity. Store only changed quantities and settled or lost core claims. Reconcile the live far actor before constructing a point. Mint transfers stock once, failed cradle creation transfers nothing, and refused cargo remains on its core. Restore with a supported migration and preserve the authored RNG schedule. Do not tombstone the whole wreck on a partial pickup.",
+  "check": "Compare uninterrupted, A to B to A, and Continue after a partial pickup, full drain, lost core and partial delivery. Paid plus held plus remaining plus lost units must equal the original pool. Verify an unrelated field is untouched.",
+  "deletes": [],
+  "firmness": "direct",
+  "tagAliases": [
+    "FND:LIFE-65"
+  ],
+  "leadNotes": [
+    "See build_map.md for the player sequence and shared constraints."
+  ],
+  "outcome": "Deliver a core, leave the sector and Continue. Only the genuinely uncollected material is still there."
+},
+{
+  "id": "LIFE-66",
+  "board": "engine",
+  "title": "Keep scan history independent of temporary contact numbers",
+  "domain": "LIFE",
+  "lane": "life",
+  "phase": "checkpoint",
+  "wave": 40,
+  "priority": 12,
+  "seat": "codex",
+  "budgetMin": 60,
+  "parallelSafe": true,
+  "movesReplays": true,
+  "serialOn": [
+    "save-schema"
+  ],
+  "dependsOn": [
+    "LIFE-63"
+  ],
+  "files": [
+    "src/systems/scanner.js",
+    "src/systems/scanReveal.js",
+    "test/scanner-answered-returns.test.mjs",
+    "test/save-envelope-fidelity.test.mjs"
+  ],
+  "tests": [
+    "test/scanner-answered-returns.test.mjs",
+    "test/save-envelope-fidelity.test.mjs"
+  ],
+  "player": "Survey two ships and return after their runtime IDs change. The manifest, map pin and earned history still belong to the original hull.",
+  "design": "Use the existing stable selection identity for durable records and derive live numeric lookup only at the scanner boundary. Preserve the saved numeric projection for compatibility until all public consumers use the stable owner. Never infer identity from name or type alone. Keep an absent remote subject dormant. Distinguish a recovered subject from a new occupant. Preserve the current save format in this slice.",
+  "check": "Exercise two swapped manifests, an unresolved remote subject whose numeric ID is reused locally, a later sector entry and a subsequent save. Check the chart and discovery consumer, payments and absence of a second reward.",
+  "deletes": [],
+  "firmness": "direct",
+  "tagAliases": [
+    "FND:LIFE-66"
+  ],
+  "leadNotes": [
+    "See build_map.md for the player sequence and shared constraints."
+  ],
+  "outcome": "Survey two ships and return after their runtime IDs change. The manifest, map pin and earned history still belong to the original hull."
 }
   ]
 }
