@@ -15,6 +15,11 @@ import { resolveImpulseChargeCapacity } from '../src/systems/impulseCharges.js';
 import { DEFAULTS } from '../src/data/inputBindingLabels.js';
 import { findAll } from './helpers/fake-dom.mjs';
 import { installDom } from './helpers/mini-dom.mjs';
+import { installDom as installHudDom } from './helpers/hud-fake-dom.mjs';
+import {
+  AWARD_TRAVEL_S, awardOutranked, createAwardLight, noteAward, stepAwardLight, struckSide,
+} from '../src/ui/hudAttention.js';
+import { successfulPickupAmount } from '../src/core/pickupAcceptance.js';
 
 function fakeState(extra = {}) {
   const entities = new Map();
@@ -296,6 +301,135 @@ test('a settled Cluster frame writes nothing: springs at rest ignore a repeat ta
   } finally {
     globalThis.requestAnimationFrame = saved;
   }
+});
+
+test('the cable gauge keeps its working load and marks the true limit by place, width and word', () => {
+  const dom = installHudDom();
+  const { state, player } = fakeState();
+  state.entities.set(8, { id: 8, mass: 40 });
+  state.player.tether = { active: true, targetId: 8, load: .2, tensionEstimate: .5 };
+  const hud = mountOrreryCluster(dom.hudRoot, state);
+  const at = (selector) => hud.host.querySelector(selector);
+  try {
+    hud.update(state, player, true, 1 / 60, false, false);
+    assert.equal(at('.orr-cluster__notch').hidden, false);
+    assert.equal(at('.orr-cluster__notch').style.transform, 'translateX(50%)');
+    assert.equal(at('.orr-cluster__payload').classList.contains('is-near-limit'), false);
+
+    state.player.tether.tensionEstimate = .9;
+    hud.update(state, player, false, 1 / 60, false, false);
+    assert.equal(at('.orr-cluster__pulse').style.transform, 'scaleX(0.20)', 'the working load is not restated as danger');
+    assert.equal(at('.orr-cluster__notch').style.transform, 'translateX(90%)');
+    assert.equal(at('.orr-cluster__pulse').style['--cable'], '0.46', 'the cable thins');
+    assert.ok(at('.orr-cluster__payload').classList.contains('is-near-limit'));
+    assert.equal(at('.orr-cluster__weight').textContent, 'Strain');
+
+    state.player.tether.active = false;
+    hud.update(state, player, false, 1 / 60, false, false);
+    assert.equal(at('.orr-cluster__payload').hidden, true, 'letting go takes the gauge away at once');
+  } finally { hud.dispose(); dom.restore(); }
+});
+
+test('a hit has a side only when it lands across the ship', () => {
+  const ship = { pos: { x: 100, z: 50 }, rot: 0 }; // nose along +X
+  assert.equal(struckSide(ship, { x: 100, z: 90 }), 1);
+  assert.equal(struckSide(ship, { x: 100, z: 10 }), -1);
+  assert.equal(struckSide(ship, { x: 140, z: 50 }), 0, 'a hit on the nose has no side');
+  assert.equal(struckSide(ship, ship.pos), 0, 'a contact at the centre has no side');
+  assert.equal(struckSide(ship, null), 0);
+  assert.equal(struckSide({ ...ship, rot: Math.PI }, { x: 100, z: 90 }), -1, 'the side turns with the ship');
+});
+
+test('shield loss shows its real value at once while the lost band leaves from the struck side in game time', () => {
+  for (const [side, name] of [[1, 'starboard'], [-1, 'port']]) {
+    const dom = installHudDom();
+    const { state, player } = fakeState();
+    player.shield = 60;
+    const hud = mountOrreryCluster(dom.hudRoot, state);
+    const frame = (dt) => { state.simTime += dt; hud.update(state, player, false, dt || 1 / 60, false, false); };
+    const condition = hud.host.querySelector('.orr-visor__integrity');
+    const fill = hud.host.querySelector('.sf-integrity__bar-fill--shield');
+    const ghost = hud.host.querySelectorAll('.orr-visor__meter-ghost')[1];
+    const band = () => {
+      const [, from, width] = /translateX\(([\d.]+)%\) scaleX\(([\d.]+)\)/.exec(ghost.style.transform);
+      return { from: Number(from), to: Number(from) + Number(width) * 100 };
+    };
+    try {
+      frame(0);
+      hud.noteShieldHit(side);
+      player.shield = 30;
+      frame(1 / 64);
+      assert.equal(fill.style.transform, 'translateX(-50.0%)', 'the value is the value on the same frame');
+      assert.deepEqual(band(), { from: 50, to: 100 });
+      assert.equal(condition.getAttribute('data-struck'), name);
+
+      frame(.2);
+      const moving = band();
+      if (side > 0) {
+        assert.equal(moving.from, 50);
+        assert.ok(moving.to < 95, 'a starboard hit draws the band to port');
+      } else {
+        assert.ok(Math.abs(moving.to - 100) < .2);
+        assert.ok(moving.from > 55, 'a port hit draws the band to starboard');
+      }
+      for (let i = 0; i < 30; i++) frame(0);
+      assert.deepEqual(band(), moving, 'a pause holds the band where it is');
+
+      for (let i = 0; i < 5; i++) frame(.2);
+      assert.equal(ghost.style.opacity, '0.00');
+      assert.equal(condition.getAttribute('data-struck'), null);
+
+      player.shield = 45;
+      frame(1 / 64);
+      const seam = hud.host.querySelectorAll('.orr-visor__meter-seam')[1];
+      assert.equal(fill.style.transform, 'translateX(-25.0%)');
+      assert.equal(seam.style.opacity, '0.80', 'an actual restoration opens the closing seam');
+      for (let i = 0; i < 5; i++) frame(.2);
+      assert.equal(seam.style.opacity, '0.00');
+    } finally { hud.dispose(); dom.restore(); }
+  }
+});
+
+test('reduced motion snaps the lost band to the value', () => {
+  const dom = installHudDom();
+  const { state, player } = fakeState();
+  const hud = mountOrreryCluster(dom.hudRoot, state);
+  try {
+    hud.update(state, player, false, 1 / 60, true, false);
+    hud.noteShieldHit(1);
+    player.shield = 15;
+    state.simTime += 1 / 64;
+    hud.update(state, player, false, 1 / 64, true, false);
+    assert.equal(hud.host.querySelector('.sf-integrity__bar-fill--shield').style.transform, 'translateX(-75.0%)');
+    assert.equal(hud.host.querySelectorAll('.orr-visor__meter-ghost')[1].style.opacity, '0.00');
+    assert.equal(hud.host.querySelector('.orr-visor__integrity').getAttribute('data-struck'), null);
+  } finally { hud.dispose(); dom.restore(); }
+});
+
+test('awards landing together share one light with their exact sum; a refused pickup and a live warning light nothing', () => {
+  const light = createAwardLight();
+  const pickup = (receipt, now) => noteAward(light, successfulPickupAmount(receipt), now);
+  assert.equal(pickup({ amount: 5, acceptedAmount: 0, rejectedAmount: 5 }, 10), false);
+  assert.equal(stepAwardLight(light, 11), -1, 'a full hold accepted nothing');
+
+  pickup({ amount: 5 }, 10);
+  pickup({ amount: 9, acceptedAmount: 3 }, 10.0625);
+  assert.equal(light.amount, 8);
+  assert.equal(stepAwardLight(light, 10.0625), -1, 'the light waits for its neighbours');
+  assert.equal(stepAwardLight(light, 10.25), 0);
+  const half = stepAwardLight(light, 10.25 + AWARD_TRAVEL_S / 2);
+  assert.ok(Math.abs(half - .5) < 1e-6);
+  assert.equal(stepAwardLight(light, 10.25 + AWARD_TRAVEL_S / 2), half, 'a pause holds it');
+  assert.equal(stepAwardLight(light, 10.25 + AWARD_TRAVEL_S * 1.01), -1);
+  assert.equal(light.openedAt, null, 'one light, once');
+
+  for (const warning of [{ tell: true }, { lowHull: true }, { lineNearLimit: true }, { seat: 'danger' },
+    { lastHitAt: 19.5, now: 20 }]) {
+    pickup({ amount: 5 }, 20);
+    assert.equal(stepAwardLight(light, 20.25, { outranked: awardOutranked(warning) }), -1);
+    assert.equal(stepAwardLight(light, 20.5), -1, 'it is dropped, not queued for later');
+  }
+  assert.equal(awardOutranked({ seat: 'feed', lastHitAt: 10, now: 20 }), false);
 });
 
 test('every flight power group carries its tint: GROUP_NAME keys and GROUP_POWER keys cannot drift (the Rope lost its tint once)', () => {

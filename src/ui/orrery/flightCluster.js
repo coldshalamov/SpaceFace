@@ -22,6 +22,7 @@ export function flightClusterLive(el) {
   return entry ? entry.live === true : false;
 }
 
+const COOLDOWN_TEETH = 12; // drawn by the twelve-part ring mask in visorInstruments.js
 const STYLE_ID = 'sf-orrery-cluster-style';
 const ICON_ROOT = new URL('../../../assets/ui/kit/icons/48/', import.meta.url).href;
 const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
@@ -149,7 +150,8 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
   const weightEl = el('span', 'orr-cluster__weight');
   const strainTrack = el('span', 'orr-cluster__strain');
   const strainFill = el('i', 'orr-cluster__pulse');
-  strainTrack.appendChild(strainFill);
+  const strainNotch = el('i', 'orr-cluster__notch');
+  strainTrack.append(strainFill, strainNotch);
   payload.append(weightEl, strainTrack);
   payload.hidden = true;
   readouts.el.appendChild(payload);
@@ -268,19 +270,36 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
       k.appendChild(orbitPips);
     }
     const socket = { el: k, count, orbitPips, orbitSig: '', label, iconEl: ic, cdWipe, cdNum, shine,
-      pressed: false, arsenalId: '', labelNode, keyNode, slot, power };
+      pressed: false, arsenalId: '', labelNode, keyNode, slot, power, seating: [], rebased: false };
     return socket;
   };
 
-  const readyBeat = (sk) => {
-    if (reducedMotion() || !sk.shine || typeof sk.shine.animate !== 'function') return;
+  // A completed cooldown drops its twelfth tooth home, once. Reduced flash keeps the tooth and
+  // loses the bright sweep over it; spending the power again takes both away at once.
+  const clearSeating = (sk) => {
+    for (const animation of sk.seating) animation?.cancel?.();
+    sk.seating.length = 0;
+  };
+  const seatLastTooth = (sk, flashReduced) => {
+    if (typeof sk.shine.animate !== 'function') return;
+    clearSeating(sk);
     try {
-      sk.shine.animate([{ transform: 'translateX(-110%)', opacity: 1 }, { transform: 'translateX(110%)', opacity: 1 }],
-        { duration: 300, easing: 'ease-out', pseudoElement: '::before' });
-      sk.iconEl.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.06)', offset: .4 }, { transform: 'scale(1)' }],
-        { duration: 180, easing: 'ease-out' });
+      sk.seating.push(sk.shine.animate([
+        { transform: 'rotate(-17deg) translateY(-6px)', opacity: 1 },
+        { transform: 'rotate(-17deg)', opacity: 1, offset: .35 },
+        { transform: 'rotate(-17deg)', opacity: 0 },
+      ], { duration: 300, easing: 'ease-out', pseudoElement: '::after' }));
+      if (!flashReduced) {
+        sk.seating.push(sk.shine.animate([{ transform: 'translateX(-110%)', opacity: 1 }, { transform: 'translateX(110%)', opacity: 1 }],
+          { duration: 300, easing: 'ease-out', pseudoElement: '::before' }));
+      }
     } catch (_) { /* a host without pseudo-element animation keeps the plain state change */ }
   };
+  // A restored save or a long gap off the glass is a new starting point, not a transition: the next
+  // reading is taken as found and nothing celebrates it.
+  function rebase() {
+    for (const sk of sockets) { clearSeating(sk); sk.rebased = true; }
+  }
 
   // ---- the press, shown on the glass -----------------------------------------------------------
   // The audience should see which key the pilot hit. The cluster listens to the same key and mouse
@@ -329,7 +348,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
   const rail = groups.flatMap(group => group.slots).filter(slot => !['0', '7', '8'].includes(String(slot.id)));
   const keyText = key => key === '—' ? '' : String(key || '').replace(/^Tap\s+/i, '');
 
-  function paintOrdnance(slots, quiet) {
+  function paintOrdnance(slots, motionReduced, flashReduced) {
     const current = currentPowerSlot(slots, String(restSlot));
     let live = false;
     let plow = false;
@@ -341,6 +360,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
       if (!st || st.hidden) {
         if (sk?.slot === slot) {
           clearWait(sk);
+          clearSeating(sk);
           sockets.splice(index, 1)[0].el.remove();
         }
         continue;
@@ -375,7 +395,9 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
         setClass(sk.iconEl, 'has-arsenal', authored);
         setAttr(sk.iconEl, 'data-glyph-source', authored ? 'authored' : 'family');
       }
-      if (!quiet && sk.state === 'cooldown' && state === 'ready') readyBeat(sk);
+      if (!motionReduced && !sk.rebased && sk.state === 'cooldown' && state === 'ready') seatLastTooth(sk, flashReduced);
+      else if (state !== 'ready' && sk.seating.length) clearSeating(sk);
+      sk.rebased = false;
       if (sk.state === 'cooldown' && state !== 'cooldown') clearWait(sk);
       if (sk.state && sk.state !== state) setClass(sk.el, `is-${sk.state}`, false);
       sk.state = state;
@@ -386,15 +408,20 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
       setClass(sk.el, 'is-detonate', detonate);
       setClass(sk.el, 'is-held', held);
       setClass(sk.el, 'is-firing', firing);
+      setClass(sk.el, 'is-refused', st.refused === true);
       const engaged = state === 'armed' || active || running || detonate || firing || held;
       setAttr(sk.el, 'aria-pressed', engaged ? 'true' : 'false');
-      if (engaged || state === 'cooldown' || st.live || st.orbitPlates?.length) live = true;
+      if (engaged || state === 'cooldown' || st.live || st.refused || st.orbitPlates?.length) live = true;
       if (id === '5') plow = running;
       const rem = state === 'cooldown' ? Math.max(0, Math.min(1, 1 - (Number(st.cooldown) || 0))) : 0;
       setCssVar(sk.cdWipe, '--cd-rem', rem.toFixed(3));
       // fh2-refvid-07 §A7: the same remaining fraction drives the icon's colour return on the
       // socket itself (the wipe inherits it), so colour fills back as the cooldown recovers.
       setCssVar(sk.el, '--cd-rem', rem.toFixed(3));
+      // The escapement: a tooth shows only once the real cooldown has earned it. Counted from the
+      // rounded reading above, so a still cooldown never flips between two teeth.
+      const seated = Math.floor((1 - Number(rem.toFixed(3))) * COOLDOWN_TEETH + 1e-6);
+      setCssVar(sk.cdWipe, '--cd-tooth', (seated / COOLDOWN_TEETH).toFixed(4));
       const seconds = state === 'cooldown' && st.cooldownSec > 0 ? `${Math.ceil(st.cooldownSec)}s` : '';
       setText(sk.cdNum, seconds);
       const plowLoaded = Number.isFinite(st.plowCount) && st.plowCount > 0;
@@ -437,11 +464,10 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
   }
 
   function update(d, entity, dt, motionReduced, flashReduced) {
-    readouts.updateCondition(entity, dt, motionReduced, flashReduced, d?.speed);
+    readouts.updateCondition(entity, dt, motionReduced, flashReduced, d?.speed, d?.struck || 0);
     if (!d) return;
-    const quiet = motionReduced || flashReduced;
     ratchet.update({ line: d.line, boost: d.boost, boosting: d.boosting === true, drive: d.driveActive === true });
-    if (d.ordnance && d.ordnance !== lastOrdnance) paintOrdnance(d.ordnance, quiet);
+    if (d.ordnance && d.ordnance !== lastOrdnance) paintOrdnance(d.ordnance, motionReduced || reducedMotion(), flashReduced);
     if (moreKeyEl && typeof d.moreKey === 'string' && d.moreKey) {
       setText(moreKeyEl, d.moreKey);
       setAttr(moreBtn, 'aria-label', `More actions, key ${d.moreKey}`);
@@ -455,14 +481,22 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
 
     const tethered = !!d.tether && d.tether.state !== 'Idle';
     const load = tethered ? Math.max(0, Math.min(1, Number(d.tether.strain) || 0)) : 0;
-    const strained = load >= .85;
+    // `limit` is the line's share of its true rating (1 parts it); `strain` is only the working load.
+    const limit = tethered && Number.isFinite(d.tether.limit) ? Math.max(0, Math.min(1, d.tether.limit)) : null;
+    const nearLimit = tethered && d.tether.nearLimit === true;
+    const strained = load >= .85 || nearLimit;
     setHidden(payload, !tethered);
+    setClass(payload, 'is-near-limit', nearLimit);
     setClass(payload, 'is-strained', strained);
     setClass(root, 'is-strained', strained);
     if (tethered) {
       const weight = d.quietTelemetry ? '' : d.tether.weight;
       setText(weightEl, strained ? 'Strain' : weightReadoutText(weight));
       setStyle(strainFill, 'transform', `scaleX(${load.toFixed(2)})`);
+      setHidden(strainNotch, limit === null);
+      const reach = Number((limit ?? 0).toFixed(2));
+      setCssVar(strainFill, '--cable', (1 - .6 * reach).toFixed(2));
+      if (limit !== null) setStyle(strainNotch, 'transform', `translateX(${Math.round(reach * 100)}%)`);
     }
     const decision = nextFlightDecision(d, { swarm: d.swarm === true });
     setText(nextEl, decision);
@@ -490,8 +524,9 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
     arrive,
     setRingLegend,
     setPowerCaption,
+    rebase,
     dispose() {
-      for (const sk of sockets) clearWait(sk);
+      for (const sk of sockets) { clearWait(sk); clearSeating(sk); }
       if (rigMirror) clearAttr(document.body, 'data-sf-rig-active');
       ratchet.dispose();
       if (pressHost) {

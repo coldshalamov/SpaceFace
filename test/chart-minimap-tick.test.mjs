@@ -388,6 +388,144 @@ test('a steady minimap tick reuses cached name sprites and composed chart bands;
   }
 });
 
+test('crowded contact numbers never overlap: the nearest attacker seats first and its pip and the loose rock stay uncovered', () => {
+  const dom = installDom();
+  try {
+    const run = bootFlight();
+    run.player.data = { ...run.player.data, weapons: [{ range: 900 }] };
+    const ship = (dx, dz, ai) => run.helpers.spawnEntity({
+      type: 'ship', team: 3, pos: { x: run.player.pos.x + dx, z: run.player.pos.z + dz },
+      radius: 4, mass: 10, hull: 50, hullMax: 50, data: ai ? { ai } : {},
+    });
+    ship(0, 200, { forcePlayerTarget: true });
+    ship(0, 200.01);
+    ship(0, 200.02);
+    for (let row = 0; row < 6; row += 1) {
+      for (let col = -5; col <= 5; col += 1) ship(col * 20, 220 + row * 20);
+    }
+    const rockDx = -200;
+    run.helpers.spawnEntity({
+      type: 'asteroid', pos: { x: run.player.pos.x + rockDx, z: run.player.pos.z }, radius: 14, mass: 24,
+    });
+
+    const minimap = createFlightMinimap({ state: run.state, bus: run.bus });
+    const screen = minimap.el.querySelector('.sf-flight-chart');
+    const numbers = () => screen._log
+      .filter((call) => call[0] === 'drawImage' && call.length === 6 && /^\d+\+?$/.test(call[1]?._spriteText || ''))
+      .map((call) => ({ text: call[1]._spriteText, x: call[2], y: call[3], w: call[4], h: call[5] }));
+    minimap.draw(true);
+    const boxes = numbers();
+    const [rock] = drawnRockPolygons(screen);
+    assert.ok(rock, 'the loose rock is on the scope');
+    assert.ok(boxes.length >= 2, `a crowd still shows its sizes (${boxes.length} numbers)`);
+    // The 66-ship block straddles two traffic cells: columns 0..5 (36 ships) and -5..-1 (30 ships).
+    assert.deepEqual(boxes.map((b) => b.text).sort(), ['30', '36'], 'both clusters show their exact size');
+
+    // Each sprite carries a clear margin around its digits; only the digits may not touch.
+    const ink = (b) => ({ left: b.x + 1.5, right: b.x + b.w - 1.5, top: b.y + 2.5, bottom: b.y + b.h - 2.5 });
+    const covers = (b, x, y) => { const r = ink(b); return x > r.left && x < r.right && y > r.top && y < r.bottom; };
+    for (let i = 0; i < boxes.length; i += 1) {
+      for (let j = i + 1; j < boxes.length; j += 1) {
+        const a = ink(boxes[i]);
+        const b = ink(boxes[j]);
+        assert.ok(a.left >= b.right || b.left >= a.right || a.top >= b.bottom || b.top >= a.bottom,
+          `numbers ${boxes[i].text} and ${boxes[j].text} overlap`);
+      }
+    }
+
+    // The rock's drawn mark gives the scope's scale; +X reads left and +Z reads up.
+    const scale = (rock.cx - 180) / -rockDx;
+    const attacker = { x: 180, y: 102 - 200 * scale };
+    const own = boxes.find((b) => Number.parseInt(b.text, 10) >= 3
+      && Math.abs(b.y + b.h / 2 - attacker.y) <= 9
+      && Math.max(b.x - attacker.x, attacker.x - (b.x + b.w)) <= 14);
+    assert.ok(own, 'the nearest attacker keeps the number beside it');
+    assert.ok(!boxes.some((b) => covers(b, attacker.x, attacker.y)), 'no number covers the nearest attacker');
+    assert.ok(!boxes.some((b) => covers(b, rock.cx, rock.cy)), 'no number covers the loose rock');
+    // Each block's pip is its first ship: column 0 and column -5 of the nearest row.
+    for (const dx of [0, -100]) {
+      const pip = { x: 180 - dx * scale, y: 102 - 220 * scale };
+      assert.ok(!boxes.some((b) => covers(b, pip.x, pip.y)), `no number covers the cluster pip at dx ${dx}`);
+    }
+
+    dom.clearLogs();
+    run.state.simTime += 0.1;
+    minimap.draw(true);
+    assert.deepEqual(numbers(), boxes, 'still contacts keep their numbers in the same seats');
+
+    // Three more close right in. Their pip lies inside the clearing around the player's own mark, so
+    // the number steps out beside the clearing instead of vanishing or covering the heading.
+    for (const step of [0, 0.01, 0.02]) ship(0, 60 + step, { forcePlayerTarget: true });
+    dom.clearLogs();
+    run.state.simTime += 0.3;
+    minimap.draw(true);
+    const close = numbers();
+    const pipY = 102 - 60 * scale;
+    assert.ok(close.some((b) => b.text === '3' && Math.abs(b.y + b.h / 2 - pipY) <= 2
+      && (Math.abs(b.x - 195) <= 1 || Math.abs(b.x + b.w - 165) <= 6)), 'an attacker on top of the ship keeps its number');
+    assert.ok(!close.some((b) => covers(b, 180, 102)), 'no number covers the player heading');
+    minimap.destroy();
+  } finally {
+    dom.restore();
+  }
+});
+
+test('a boss and the selected target stay uncovered beside counted clusters, and every cluster keeps its number', () => {
+  const dom = installDom();
+  try {
+    const run = bootFlight();
+    run.player.data = { ...run.player.data, weapons: [{ range: 900 }] };
+    // Ships are placed by scope pixel. A 900 gun fights at the 760 range cap; the drawn glyphs below
+    // prove the scale. +X reads left and +Z reads up.
+    const scale = (204 * 0.43) / 760;
+    const shipAt = ([px, py], data = {}) => run.helpers.spawnEntity({
+      type: 'ship', team: 3, pos: { x: run.player.pos.x - (px - 180) / scale, z: run.player.pos.z - (py - 102) / scale },
+      radius: 4, mass: 10, hull: 50, hullMax: 50, data,
+    });
+    const hunter = () => ({ ai: { forcePlayerTarget: true } });
+    const boss = () => ({ ...hunter(), boss: { kind: 'sector' } });
+
+    // Each guarded mark sits up and right of a cluster's pip, where that cluster's number seats first.
+    // The nearest attacker opens a cell of three; the boss draws its own mark inside that same cell.
+    const attackerPip = [226, 64];
+    for (const at of [attackerPip, [227, 63], [228, 62]]) shipAt(at, hunter());
+    const bossInCell = [236, 58];
+    shipAt(bossInCell, boss());
+    // Four traffic ships share a cell with the selected one, which draws its own mark there.
+    const trafficPip = [110, 146];
+    for (const at of [trafficPip, [112, 148], [108, 150], [112, 144]]) shipAt(at);
+    const selectedPip = [121, 140];
+    run.state.player.targetId = shipAt(selectedPip).id;
+    // A boss that opens its own cell, beside five traffic ships.
+    const crowdPip = [108, 66];
+    for (const at of [crowdPip, [107, 68], [109, 70], [110, 68], [108, 72]]) shipAt(at);
+    const bossHolder = [119, 60];
+    shipAt(bossHolder, boss());
+
+    const minimap = createFlightMinimap({ state: run.state, bus: run.bus });
+    const screen = minimap.el.querySelector('.sf-flight-chart');
+    minimap.draw(true);
+
+    const boxes = screen._log
+      .filter((call) => call[0] === 'drawImage' && call.length === 6 && /^\d+\+?$/.test(call[1]?._spriteText || ''))
+      .map((call) => ({ text: call[1]._spriteText, x: call[2], y: call[3], w: call[4], h: call[5] }));
+    assert.deepEqual(boxes.map((b) => b.text).sort(), ['3', '4', '5'], 'every cluster shows its exact size');
+
+    const ink = (b) => ({ left: b.x + 1.5, right: b.x + b.w - 1.5, top: b.y + 2.5, bottom: b.y + b.h - 2.5 });
+    const covers = (b, x, y) => { const r = ink(b); return x > r.left && x < r.right && y > r.top && y < r.bottom; };
+    const glyphs = screen._log.filter((call) => call[0] === 'translate');
+    for (const [name, [x, y]] of Object.entries({
+      attackerPip, bossInCell, trafficPip, selectedPip, crowdPip, bossHolder,
+    })) {
+      assert.ok(glyphs.some((call) => Math.hypot(call[1] - x, call[2] - y) < 0.1), `${name} draws its own mark`);
+      assert.ok(!boxes.some((b) => covers(b, x, y)), `no number covers ${name}`);
+    }
+    minimap.destroy();
+  } finally {
+    dom.restore();
+  }
+});
+
 test('moving and retiring a rock updates its mark from the retained indexed view and keeps the ground cache separate from moving marks', () => {
   const dom = installDom();
   try {

@@ -20,6 +20,7 @@ import { arsenalIcon } from '../src/ui/orrery/arsenalGlyphs.js';
 import { LINE } from '../src/ui/orrery/insignia.js';
 import { resolveHudAttention } from '../src/ui/hudAttention.js';
 import { hasNearbyClaimableOrOwnedBody } from '../src/ui/fieldBuild/fieldBuildMode.js';
+import { createBus } from '../src/core/eventBus.js';
 
 const FORBIDDEN_FLIGHT_WORDS = /\b(Well|Repulsor|Seed|Field|Cone|Rig|Gyre|Massline|Mass Seed)\b/i;
 
@@ -228,6 +229,109 @@ test('a held Line wins over simultaneous effects until release and cooldown expi
     mounted.dispose();
     deck.restore();
   }
+});
+
+// The mounted bar on the real bus, with the Shove socket's accent animations recorded.
+function shoveBar({ motionReduced = false, flashReduced = false } = {}) {
+  const dom = installDom();
+  const state = baseState();
+  const player = state.entities.get(state.playerId);
+  const bus = createBus();
+  const hud = mountOrreryCluster(dom.hudRoot, state, { bus });
+  const frame = (dt = 0) => {
+    state.simTime += dt;
+    hud.update(state, player, false, dt, motionReduced, flashReduced);
+  };
+  frame();
+  const shove = hud.host.querySelector('[data-slot="2"]');
+  const accents = [];
+  shove.querySelector('.orr-cluster__shine').animate = (_frames, { pseudoElement }) => {
+    const accent = { pseudoElement, cancelled: false, cancel() { this.cancelled = true; } };
+    accents.push(accent);
+    return accent;
+  };
+  const answer = (result, accepted) => bus.emit('presentation:powerOutcome',
+    { ownerId: state.playerId, power: 'shove', result, accepted });
+  return {
+    state, player, hud, shove, accents, frame, answer,
+    spend(seconds) {
+      state.fields.cooldowns.repulsor = state.simTime + seconds;
+      answer('hit', true);
+      frame();
+    },
+    slow() { hud.updateSlow(state, player); },
+    close() { hud.dispose(); dom.restore(); },
+  };
+}
+
+test('a spent power counts its teeth from the real cooldown, reads ready on the frame it ends and seats the last tooth once', () => {
+  const bar = shoveBar();
+  try {
+    assert.ok(bar.shove.classList.contains('is-ready'));
+    bar.spend(.5);
+    assert.ok(bar.shove.classList.contains('is-cooldown'), 'the spend shows on its own frame');
+    const wipe = bar.shove.querySelector('.orr-cluster__cdwipe');
+    assert.equal(wipe.style['--cd-tooth'], '0.0000');
+    bar.frame(.25);
+    bar.slow();
+    bar.frame();
+    assert.equal(wipe.style['--cd-tooth'], '0.5000', 'half the cooldown has earned six of twelve teeth');
+    assert.equal(bar.accents.length, 0);
+
+    bar.frame(.25);
+    assert.ok(bar.shove.classList.contains('is-ready'), 'no slow pass is needed to show the power is back');
+    assert.deepEqual(bar.accents.map(a => a.pseudoElement), ['::after', '::before']);
+    for (let i = 0; i < 8; i++) { bar.frame(.1); bar.slow(); }
+    assert.equal(bar.accents.length, 2, 'a ready power stays still');
+
+    bar.spend(.5);
+    assert.ok(bar.accents.every(a => a.cancelled), 'spending it again takes the accent off at once');
+  } finally { bar.close(); }
+});
+
+test('a restored save finds a ready power ready, without an accent', () => {
+  const bar = shoveBar();
+  try {
+    bar.spend(4);
+    bar.frame(100);
+    assert.ok(bar.shove.classList.contains('is-ready'));
+    bar.frame(.1);
+    assert.equal(bar.accents.length, 0);
+  } finally { bar.close(); }
+});
+
+test('reduced motion drops the ready accent and reduced flash drops only its sweep', () => {
+  for (const [options, expected] of [
+    [{ motionReduced: true }, []],
+    [{ flashReduced: true }, ['::after']],
+  ]) {
+    const bar = shoveBar(options);
+    try {
+      bar.spend(.2);
+      bar.frame(.2);
+      bar.frame(.1);
+      assert.ok(bar.shove.classList.contains('is-ready'), 'the actual state changes either way');
+      assert.deepEqual(bar.accents.map(a => a.pseudoElement), expected);
+    } finally { bar.close(); }
+  }
+});
+
+test('a refused power opens its notch for a moment of game time; a miss does not', () => {
+  const bar = shoveBar();
+  try {
+    bar.answer('miss', false);
+    bar.frame();
+    assert.equal(bar.shove.classList.contains('is-refused'), false, 'a miss was a real attempt');
+    bar.answer('immune', false);
+    bar.frame();
+    assert.ok(bar.shove.classList.contains('is-refused'));
+    assert.match(bar.hud.host.querySelector('.orr-visor__caption').textContent, /Immune/, 'the reason is in words');
+    for (let i = 0; i < 20; i++) bar.frame(0);
+    assert.ok(bar.shove.classList.contains('is-refused'), 'a pause holds it');
+    for (let i = 0; i < 4; i++) bar.frame(.25);
+    assert.equal(bar.shove.classList.contains('is-refused'), false);
+    assert.equal(bar.accents.length, 0, 'a refusal never plays the ready accent');
+  } finally { bar.close(); }
 });
 
 test('HUD-POWER-BAR: planetary scoop never claims the independent Plow socket', () => {

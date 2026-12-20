@@ -1,4 +1,5 @@
 import { ensureStyle } from '../kit/style.js';
+import { clearAttr, setAttr, setOpacity, setStyle } from '../kit/bind.js';
 import { shipConditionMarkup, updateShipCondition } from '../views/hullIntegrity.js';
 import { formatSpeed } from '../units.js';
 import { HUD_COMPACT_MAX_HEIGHT, HUD_COMPACT_TIGHT_MAX_HEIGHT } from '../hudSize.js';
@@ -70,7 +71,16 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-cluster__weight:not(:empty) { background:var(--backing); padding-inline:5px; }
 .orr-cluster__strain { display:block; margin:3px auto 0; width:78%; height:5px;
   background:#142838; outline:1px solid #03080c; transform:skewX(-30deg); }
-.orr-cluster__pulse { display:block; height:100%; background:currentColor; transform-origin:0 50%; }
+/* The cable thins as it nears its rating, and its notch closes on the fixed stop at the end of the
+   track. Width, place and the gap to the stop carry the danger without the colour. */
+.orr-cluster__pulse { display:block; height:100%; background:currentColor; transform-origin:0 50%; scale:1 var(--cable,1); }
+.orr-cluster__strain::after { content:""; position:absolute; top:-3px; bottom:-3px; right:-2px; width:2px;
+  background:#f2f3ee; box-shadow:0 0 0 1px #03080c; }
+.orr-cluster__notch { position:absolute; inset:-3px 0; }
+.orr-cluster__notch[hidden] { display:none; }
+.orr-cluster__notch::before { content:""; position:absolute; top:0; bottom:0; left:-1px; width:2px;
+  background:#f2f3ee; box-shadow:0 0 0 1px #03080c; }
+.orr-cluster__payload.is-near-limit .orr-cluster__notch::before { left:-4px; width:4px; }
 .orr-cluster--visor .orr-cluster__payload.is-strained { color:var(--dp-danger-hot,#ff947e); }
 .orr-cluster--visor.is-strained .orr-cluster__key[data-power="line"] { --orr-power-col:#ff7356; }
 
@@ -152,13 +162,20 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-visor__integrity[data-shield="offline"] .sf-integrity__shield-value { color:var(--dp-danger-hot,#ff947e); }
 .orr-visor__meter { position:relative; height:var(--vital-bar); margin:0 5px 0 4px; overflow:hidden;
   clip-path:polygon(3px 0,100% 0,calc(100% - 3px) 100%,0 100%); background:rgb(170 193 192 / .24); box-shadow:0 1px 4px #010609; }
-.orr-visor__meter-fill, .orr-visor__meter-ghost { position:absolute; inset:0; transform:translateX(-100%); }
+.orr-visor__meter-fill, .orr-visor__meter-ghost, .orr-visor__meter-seam { position:absolute; inset:0; }
 .orr-visor__meter-fill { box-sizing:border-box; border-right:2px solid var(--dp-fin-lead, rgb(255 255 255 / .85));
-  background:linear-gradient(90deg, rgb(3 13 18 / .21),transparent 75%),var(--visor-fill);
-  transition:transform 180ms var(--dp-ease-out, ease-out); }
-.orr-visor__meter-ghost { background:#f4fbff; opacity:0; }
-.orr-visor__meter-glint { position:absolute; inset:0 0 0 auto; width:22px; opacity:0;
-  background:linear-gradient(90deg, rgb(255 255 255 / 0), rgb(255 255 255 / .95)); }
+  background:linear-gradient(90deg, rgb(3 13 18 / .21),transparent 75%),var(--visor-fill); transform:translateX(-100%); }
+/* The fill is the real amount on this frame, so it never eases, calm flight included. Only the two
+   secondary tracks move: the loss band leaves after the fill, the seam closes over what came back. */
+.orr-cluster--visor .orr-visor__meter-fill { transition-property:opacity !important; }
+.orr-visor__meter-ghost, .orr-visor__meter-seam { transform-origin:0 50%; opacity:0; }
+.orr-visor__meter-ghost { background:#f4fbff; }
+.orr-visor__meter-seam { bottom:50%; background:#061018; }
+/* A known hit side: the struck wall of the shield is cut thick, the far wall stays a hairline. */
+.orr-visor__integrity[data-struck="port"] .sf-integrity__envelope-echo,
+.orr-visor__integrity[data-struck="starboard"] .sf-integrity__envelope-echo + .sf-integrity__envelope-echo { stroke-width:7; }
+.orr-visor__integrity[data-struck="starboard"] .sf-integrity__envelope-echo,
+.orr-visor__integrity[data-struck="port"] .sf-integrity__envelope-echo + .sf-integrity__envelope-echo { stroke-width:1.4; }
 /* Keep the tracks quiet. Only armour has breaks. */
 .orr-visor__reading[data-meter="hull"] .orr-visor__meter::after {
   content:""; position:absolute; inset:0; pointer-events:none;
@@ -204,12 +221,20 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-cluster__key:is(.is-empty,.is-locked) .orr-cluster__ring::after {
   content:""; position:absolute; inset:50% 0 auto; height:2px; background:#ff9574; transform:rotate(-45deg);
 }
+/* A power that cannot answer breaks its bearing open: a notch, not only a hue. The same break shows
+   for a moment on a refused press (immune, empty, busy) while the caption above gives the reason. */
+.orr-cluster__key:is(.is-empty,.is-locked,.is-refused)::before { height:2px; transform:none;
+  background:linear-gradient(90deg,#8b9da5 0 32%,transparent 32% 68%,#8b9da5 68%); }
+.orr-cluster__key.is-refused::before { height:4px; background:linear-gradient(90deg,#ff9574 0 32%,transparent 32% 68%,#ff9574 68%); }
 /* fh2-refvid-07 §A7: full colour at ready; on cooldown the colour returns progressively as
    --cd-rem (remaining fraction) falls — dim when just spent, full again at ready. */
 .orr-cluster__key.is-cooldown .orr-cluster__icon { color:color-mix(in srgb, var(--visor-ice, #a9edf4) calc((1 - var(--cd-rem, 1)) * 100%), #658193); }
 .orr-cluster__shine { border-radius:50%; overflow:hidden; }
 .orr-cluster--visor .orr-cluster__shine::before { content:""; position:absolute; inset:-4px; opacity:0; transform:translateX(-110%);
   background:linear-gradient(105deg, rgb(255 255 255 / 0) 30%, rgb(255 255 255 / .55) 50%, rgb(255 255 255 / 0) 70%); }
+/* The twelfth tooth. It rests unseen and drops into its seat once when a real cooldown completes. */
+.orr-cluster--visor .orr-cluster__shine::after { content:""; position:absolute; top:0; left:50%; width:5px; height:5px;
+  margin-left:-2.5px; opacity:0; transform:rotate(-17deg); transform-origin:50% calc(var(--socket) / 2); background:var(--visor-ice); }
 /* A real key or button press shows on the glass: the cap goes down a pixel and the socket presses
    in, for as long as the key is held. Driven by the input event itself, never a timer. */
 .orr-cluster--visor .orr-cluster__key.is-pressed .orr-cluster__ring,
@@ -219,22 +244,25 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-cluster__key.is-detonate .orr-cluster__keyword { color:#ffd99c; font-weight:700; }
 .orr-cluster__key.is-detonate :is(.arsenal-fuse-lamp,.arsenal-fuse-rays) { fill:#ff8f3d; stroke:#ff8f3d; }
 /* Cooldown wipe + whole-second numeral right inside the tile. */
-/* Cooldown is a clockwise sweep inside the socket: the shaded part is the time still to wait, and it
-   closes up clockwise from twelve. Two half-discs, each turned by transform alone from the one
-   --cd-rem value the cluster already writes. */
+/* Cooldown is an escapement: twelve teeth seat clockwise from twelve, and the shaded ones are the
+   time still to wait. Two half-discs, each turned by transform alone from --cd-tooth, the share of
+   teeth the real cooldown has seated. */
 .orr-cluster--visor .orr-cluster__cdwipe {
   display:none;
   border-radius:50%; overflow:hidden; pointer-events:none;
-  background:var(--visor-ice); mask-image:radial-gradient(closest-side,transparent calc(100% - 2.4px),black calc(100% - 1.6px),black calc(100% - .8px),transparent);
+  background:var(--visor-ice);
+  mask-image:radial-gradient(closest-side,transparent calc(100% - 4.2px),black calc(100% - 3.4px),black calc(100% - .8px),transparent),
+    repeating-conic-gradient(from 3deg,black 0 22deg,transparent 22deg 30deg);
+  mask-composite:intersect;
 }
 .orr-cluster--visor .orr-cluster__cdwipe > i { position:absolute; top:0; bottom:0; width:50%; overflow:hidden; }
 .orr-cluster--visor .orr-cluster__cdwipe > i::before { content:""; position:absolute; inset:0; background:rgb(4 10 16 / .74); }
 .orr-cluster--visor .orr-cluster__cdwipe > i:first-child { left:50%; }
 .orr-cluster--visor .orr-cluster__cdwipe > i:first-child::before { transform-origin:0 50%;
-  transform:rotate(clamp(0deg, calc((1 - var(--cd-rem, 0)) * 360deg), 180deg)); }
+  transform:rotate(clamp(0deg, calc(var(--cd-tooth, 1) * 360deg), 180deg)); }
 .orr-cluster--visor .orr-cluster__cdwipe > i:last-child { left:0; }
 .orr-cluster--visor .orr-cluster__cdwipe > i:last-child::before { transform-origin:100% 50%;
-  transform:rotate(clamp(0deg, calc((1 - var(--cd-rem, 0)) * 360deg - 180deg), 180deg)); }
+  transform:rotate(clamp(0deg, calc(var(--cd-tooth, 1) * 360deg - 180deg), 180deg)); }
 .orr-cluster--visor .orr-cluster__key.is-cooldown .orr-cluster__cdwipe { display:block; }
 /* Keep the power recognizable while its progress ring fills. Long bindings
    retain their full row and take the compact timer inside the ring. */
@@ -330,6 +358,10 @@ html.sf-reduce-motion .orr-cluster--visor *::after { transition:none !important;
   .orr-visor__meter, .orr-cluster__strain { background:Canvas; border:1px solid CanvasText; }
   .orr-visor__meter::after { display:none; }
   .orr-visor__meter-fill, .orr-cluster__pulse { background:Highlight; forced-color-adjust:none; }
+  .orr-visor__meter-ghost, .orr-cluster__strain::after, .orr-cluster__notch::before { background:CanvasText; forced-color-adjust:none; }
+  .orr-visor__meter-seam { background:Canvas; forced-color-adjust:none; }
+  .orr-cluster__key:is(.is-empty,.is-locked,.is-refused)::before { forced-color-adjust:none;
+    background:linear-gradient(90deg,CanvasText 0 32%,transparent 32% 68%,CanvasText 68%); }
 }
 `;
 
@@ -337,6 +369,41 @@ function el(tag, className) {
   const node = document.createElement(tag);
   node.className = className;
   return node;
+}
+
+const REPAIR_CLOSE_S = 0.72; // hullIntegrity's own repair/recharge window
+const REPAIR_SPAN = 0.12;
+const SIDE_NAME = { '-1': 'port', 1: 'starboard' };
+
+// The two secondary tracks of one meter. The fill beneath them belongs to hullIntegrity.
+function createMeterTrack(fill) {
+  const meter = fill?.parentNode;
+  if (!meter) return null;
+  const seam = el('span', 'orr-visor__meter-seam');
+  const ghost = el('span', 'orr-visor__meter-ghost');
+  meter.append(seam, ghost);
+  return { seam, ghost, from: 0 };
+}
+
+function paintBand(node, from, to, opacity) {
+  const left = Math.round(from * 1000);
+  const width = Math.round(to * 1000) - left;
+  if (!(width > 0)) { setOpacity(node, 0); return; }
+  setStyle(node, 'transform', `translateX(${(left / 10).toFixed(1)}%) scaleX(${(width / 1000).toFixed(3)})`);
+  setOpacity(node, opacity);
+}
+
+// `trail` is hullIntegrity's retained loss reading, `start` where that loss began, `closing` the
+// time left on an actual restoration. A hit from port runs the band to starboard and the other way
+// round; an unknown side simply lets it fall back to the new value.
+function paintTrack(track, value, trail, start, closing, side, motion, flashReduced) {
+  if (!track) return;
+  const lost = trail - value;
+  const from = side < 0 ? start - lost : value;
+  paintBand(track.ghost, from, side < 0 ? start : trail, flashReduced ? .45 : .85);
+  track.from = closing > 0 ? Math.max(track.from, value - REPAIR_SPAN) : value;
+  const open = motion ? Math.max(0, value - track.from) * Math.min(1, closing / REPAIR_CLOSE_S) : 0;
+  paintBand(track.seam, value - open, value, .8);
 }
 
 export function createVisorReadouts(instrument, shipId) {
@@ -349,18 +416,30 @@ export function createVisorReadouts(instrument, shipId) {
   const velocity = el('span', 'orr-visor__velocity');
   condition.appendChild(velocity);
   root.append(instrument, condition);
+  const hullTrack = createMeterTrack(condition.querySelector('.sf-integrity__bar-fill--hull'));
+  const shieldTrack = createMeterTrack(condition.querySelector('.sf-integrity__bar-fill--shield'));
   let lastSpeed;
+  let lastStruck = '';
 
   return {
     el: root,
-    updateCondition(entity, dt, motionReduced, flashReduced, speed) {
+    // `struck` is the side the last shield hit landed on: -1 port, 1 starboard, 0 not known.
+    updateCondition(entity, dt, motionReduced, flashReduced, speed, struck = 0) {
       // Share the drift sample. A steady reading needs neither a string nor a DOM write.
       const rounded = Number.isFinite(speed) ? Math.round(speed) : null;
       if (rounded !== lastSpeed) {
         velocity.textContent = rounded === null ? '' : formatSpeed(rounded);
         lastSpeed = rounded;
       }
-      updateShipCondition(condition, entity, dt, motionReduced, flashReduced);
+      const m = updateShipCondition(condition, entity, dt, motionReduced, flashReduced);
+      if (!m) return;
+      paintTrack(hullTrack, m.hull, m.hullTrail, m.hStart, m.repair, 0, m.motion, flashReduced);
+      paintTrack(shieldTrack, m.shield, m.shieldTrail, m.sStart, m.recharge, struck, m.motion, flashReduced);
+      const side = m.shieldTrail > m.shield ? SIDE_NAME[struck] || '' : '';
+      if (side === lastStruck) return;
+      lastStruck = side;
+      if (side) setAttr(condition, 'data-struck', side);
+      else clearAttr(condition, 'data-struck');
     },
   };
 }

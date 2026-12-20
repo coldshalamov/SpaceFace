@@ -20,7 +20,8 @@ import { ALL_SLOTS, BOMB_SLOT_INDEX, FLIGHT_POWER_COPY, TK_SLOT_INDEX, readRailM
 import { gamepadGlyphForAction, getPromptDevice } from '../bindings.js';
 import { controlPrompt, telekinesisPrompt } from '../controlPrompts.js';
 import { createArsenalPresentation, readArsenalBindings } from '../../data/arsenalPresentation.js';
-import { masslineInstrumentReadout } from '../hudAttention.js';
+import { masslineEnvelopeReading, masslineInstrumentReadout } from '../hudAttention.js';
+import { LINE_ENVELOPE } from '../../core/constraints/masslineController.js';
 import { isSwarmGlass } from '../swarmGlass.js';
 import { getSwarmTeaching } from '../swarmTeaching.js';
 import { SWARM_TEACH_MECHANIC } from '../../data/swarmTeaching.js';
@@ -224,6 +225,7 @@ function readTelekinesisEntry(state, device) {
   if (cooling) {
     entry.cooldown = fill;
     entry.cooldownSec = Math.max(1, Math.ceil(remainingS));
+    entry.readyAt = (Number(state.simTime) || 0) + remainingS;
   }
   if (phase === 'aim') { entry.active = true; entry.running = true; entry.held = true; }
   if (!telekinesisOwned(state)) entry.hidden = true;
@@ -288,6 +290,7 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
       entry.cooldown = progress ?? 0;
       const ms = Math.max(0, Number(r.cooldownMs) || 0);
       entry.cooldownSec = ms > 0 ? Math.max(1, Math.ceil(ms / 1000)) : 0;
+      if (ms > 0) entry.readyAt = nowS + ms / 1000;
     }
     if (r.absent === true || r.unowned === true) entry.hidden = true;
 
@@ -303,6 +306,7 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
 
     if (isHeld) entry.held = true;
     if (isFiring) entry.firing = true;
+    if (options.refusedUntil?.has(slot.index)) entry.refused = true;
     if (r.running === true) entry.running = true;
     if (isHeld || isFiring || r.running === true) entry.active = true;
 
@@ -441,10 +445,15 @@ export function readClusterModel(state, p, { tracker = null, ordnance = null, bi
       else if (Number.isFinite(mwMass) && mwMass > 0) mass = mwMass;
     }
     const shownMass = mass != null && mass > 0 ? Math.round(mass) : null;
+    // `strain` is the working load; `limit` is the share of the rating the line parts at. Both the
+    // rope ring and this gauge call it near where the rope itself sings (LINE_ENVELOPE.warnRatio).
+    const limit = masslineEnvelopeReading(tether);
     tetherModel = {
       state: 'Payload',
       mass: shownMass,
       strain: ml.load,
+      limit,
+      nearLimit: limit >= LINE_ENVELOPE.warnRatio,
       // One plain word. A declared load stays blank until the rope has actually weighed it.
       weight: lineWeightWord(shownMass, lineBodyMassT(p), !decl && lineBodyFixed(body)),
     };
@@ -520,7 +529,7 @@ function bindTouchInstruments(root) {
   return {
     root,
     update(model) {
-      setClass(root, 'is-strained', model.tether?.strain >= .85);
+      setClass(root, 'is-strained', model.tether?.strain >= .85 || model.tether?.nearLimit === true);
       if (model.ordnance === last) return;
       last = model.ordnance;
       const current = currentPowerSlot(last);
@@ -568,6 +577,30 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
 
   const firingUntil = new Map();
   const FLASH_DURATION_MS = 400;
+  // A refused press holds its socket's notch open for this much game time.
+  const refusedUntil = new Map();
+  const REFUSED_S = 0.8;
+  // The meters' trails run on game time, so a pause or a time-stop holds them. A clock that runs
+  // back or leaps (a restored save, a new run, a long stay in dock) is a new starting point: the
+  // trails settle and a power found ready is simply ready.
+  const CLOCK_LEAP_S = 0.25;
+  let lastSimTime = null;
+  // The side stands for one loss trail, so a later drain with no attacker never inherits it.
+  const STRUCK_S = 0.8;
+  let struck = 0;
+  let struckAt = -Infinity;
+  const gameStep = (liveState, dt) => {
+    const now = liveState?.simTime;
+    if (!Number.isFinite(now)) return dt;
+    const step = lastSimTime === null ? 0 : now - lastSimTime;
+    lastSimTime = now;
+    if (step >= 0 && step <= CLOCK_LEAP_S) return step;
+    refusedUntil.clear();
+    struckAt = -Infinity;
+    ordnance = null;
+    cluster.rebase();
+    return 1; // longer than any trail: hullIntegrity settles instead of replaying a stale hit
+  };
   let lastActiveSig = '';
   // First-use power caption strip: 2.5 s one-shot timer (no rAF loop).
   let activeCaption = null;
@@ -695,11 +728,22 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
   const ORDNANCE_LIVE_MS = 100; // 10 Hz refresh while a flash or aimed grip is live; edges rebuild at once
   let lastOrdnanceWall = -Infinity;
   let lastClaimedDigits = null;
+  // The game time the soonest cooldown on the glass ends: its socket reads ready on that frame
+  // instead of waiting for the next slow pass.
+  let nextReadyAt = Infinity;
+  const noteNextReady = () => {
+    nextReadyAt = Infinity;
+    for (const id in ordnance) {
+      const at = ordnance[id].readyAt;
+      if (at < nextReadyAt) nextReadyAt = at;
+    }
+  };
   // Refusals the matter tools publish reach the pilot as a toast and as the Pull tip's last line.
   const offOutcome = bus?.on?.('presentation:powerOutcome', p => {
     const slot = VERB_TO_SLOT[p?.power];
     if (!slot || p.ownerId !== state.playerId) return;
     ordnance = null; // publish the outcome on this frame, even if no input is held
+    refusedUntil.delete(slot);
     if (p.accepted) {
       if (slot !== 5) firingUntil.set(slot, performance.now() + FLASH_DURATION_MS);
       triggerPowerCaption(state, slot);
@@ -707,6 +751,8 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
       firingUntil.delete(slot);
       const text = { miss: 'Miss', immune: 'Immune', cooldown: 'Recharging',
         empty: 'Out of ammo', full: 'Bay full', busy: 'Unavailable' }[p.result];
+      // A miss was a real attempt; everything else here is a power that could not answer.
+      if (text && p.result !== 'miss' && Number.isFinite(state.simTime)) refusedUntil.set(slot, state.simTime + REFUSED_S);
       if (text) showPowerCaption({ power: p.power, name: FLIGHT_POWER_COPY[slot].name, text });
     }
   });
@@ -727,11 +773,14 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
   let touch = null;
   return {
     host,
+    /** The side the last shield hit landed on: -1 port, 1 starboard, 0 not known. */
+    noteShieldHit(side) { struck = side; struckAt = state.simTime; },
     update(liveState, p, slow, dt, motionReduced, flashReduced) {
       if (slow) syncLegend(liveState, p);
+      const step = gameStep(liveState, dt);
 
       if (!p) {
-        cluster.update(null, null, dt, motionReduced, flashReduced);
+        cluster.update(null, null, step, motionReduced, flashReduced);
         return;
       }
 
@@ -758,6 +807,12 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
           firingExpired = true;
         }
       }
+      for (const [idx, until] of refusedUntil) {
+        if (liveState.simTime >= until) {
+          refusedUntil.delete(idx);
+          firingExpired = true;
+        }
+      }
 
       const lineHeld = acts?.massline?.held === true || acts?.massline?.source != null;
       const activeSig = `${liveState.player?.telekinesis?.phase || ''}|${liveState.input?.promptDevice || ''}|${held || ''}|${lineHeld}|${!!displayedPlayerLine(liveState)}`;
@@ -767,8 +822,9 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
 
       const liveDue = (firingUntil.size > 0 || held != null) && nowWall - lastOrdnanceWall >= ORDNANCE_LIVE_MS;
       if (slow || !ordnance || activeChanged || firingEdge || firingExpired || liveDue
-        || claimedDigits !== lastClaimedDigits) {
-        ordnance = readOrdnanceModel(liveState, tracker, undefined, { denial: lastDenial, firingUntil, held, nowWall, claimedDigits });
+        || claimedDigits !== lastClaimedDigits || liveState.simTime >= nextReadyAt) {
+        ordnance = readOrdnanceModel(liveState, tracker, undefined, { denial: lastDenial, firingUntil, refusedUntil, held, nowWall, claimedDigits });
+        noteNextReady();
         lastOrdnanceWall = nowWall;
         lastClaimedDigits = claimedDigits;
       }
@@ -778,7 +834,8 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
         model.moreKey = device === 'touch' ? 'TAP' : device === 'gamepad'
           ? gamepadGlyphForAction('contextWheel') || '—' : resolveActionLabel(liveState, 'contextWheel') || 'Q';
         model.powerCaption = liveState?._uiBenchPowerCaption || activeCaption;
-        cluster.update(model, p, dt, motionReduced, flashReduced);
+        model.struck = liveState.simTime - struckAt < STRUCK_S ? struck : 0;
+        cluster.update(model, p, step, motionReduced, flashReduced);
         if (document.documentElement?.dataset?.sfMobileFlight === '1') {
           if (!touch || touch.root.isConnected === false) {
             touch?.dispose();
@@ -799,7 +856,8 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
         ? performance.now() : Date.now();
       const claimedDigits = getPromptDeck()?.claimedDigits ?? null;
       ordnance = readOrdnanceModel(liveState, tracker, undefined,
-        { denial: lastDenial, firingUntil, held, nowWall, claimedDigits });
+        { denial: lastDenial, firingUntil, refusedUntil, held, nowWall, claimedDigits });
+      noteNextReady();
       lastOrdnanceWall = nowWall;
       lastClaimedDigits = claimedDigits;
     },

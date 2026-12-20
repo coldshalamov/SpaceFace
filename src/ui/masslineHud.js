@@ -578,8 +578,7 @@ export const MASSLINE_HUD_CSS = `
   background:linear-gradient(90deg,rgba(6,10,14,0.95),rgba(6,10,14,0.91));
   clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,8px 100%,0 calc(100% - 8px));
   color:var(--dp-ink-hi, #f4f1ea); text-shadow:0 1px 2px #02060b, 0 0 7px rgb(2 6 11 / .82); white-space:nowrap;
-  font:650 12px/1.28 var(--dp-face-read, system-ui), sans-serif; letter-spacing:.1em; text-transform:uppercase;
-  animation:ml2preview 1.3s ease-in-out infinite; }
+  font:650 12px/1.28 var(--dp-face-read, system-ui), sans-serif; letter-spacing:.1em; text-transform:uppercase; }
 #sf-ml2 .ml2-preview.ml2-preview-blocked,
 #sf-ml2 .ml2-preview.ml2-preview-protected,
 #sf-ml2 .ml2-preview.ml2-preview-out-of-range,
@@ -591,11 +590,10 @@ export const MASSLINE_HUD_CSS = `
 #sf-ml2 .ml2-preview.ml2-preview-offscreen { border-style:dashed; }
 #hud #sf-ml2 .ml2-preview.ml2-ready-detonator {
   color:var(--dp-phos, #dfeeff); font-weight:700; text-shadow:0 1px 4px #02060b, 0 0 5px #02060b;
-  animation:none; opacity:1;
 }
-/* CV-THROW-1 — a release verdict is a result, not a prompt: steady (no attention pulse),
-   solid frame. Earned grades take the cadence mint; a messy cut stays warn-amber. */
-#sf-ml2 .ml2-preview.ml2-preview-verdict { border-style:solid; animation:none; }
+/* CV-THROW-1 — a release verdict is a result, not a prompt: solid frame. Earned grades take the
+   cadence mint; a messy cut stays warn-amber. */
+#sf-ml2 .ml2-preview.ml2-preview-verdict { border-style:solid; }
 #sf-ml2 .ml2-preview.ml2-verdict-razor { color:#85e9ca; border-color:rgba(133,233,202,0.8); }
 #sf-ml2 .ml2-preview.ml2-verdict-clean { color:#a9e8d0; }
 #sf-ml2 .ml2-preview.ml2-verdict-good { color:var(--dp-ink, #e8e2d4); }
@@ -606,7 +604,6 @@ export const MASSLINE_HUD_CSS = `
 #sf-ml2 .ml2-preview-mark.ml2-verdict-good { color:var(--dp-ink, #e8e2d4); }
 #sf-ml2 .ml2-preview-mark.ml2-verdict-messy { color:#ffd08a; }
 #sf-ml2 .ml2-preview-mark.ml2-verdict-break { color:#ff8d7a; }
-@keyframes ml2preview { 0%,100% { opacity:0.78; } 50% { opacity:1; } }
 /* PB-MASS-A SF-023: the cutter-commit mark sits ON the player's rope at the bite point. A bare
    hot X with no enclosing shape — an X inside a diamond already means "denied", so the bite mark
    must not wear that silhouette. */
@@ -659,10 +656,9 @@ export const MASSLINE_HUD_CSS = `
 }
 #sf-ml2.ml2-reduced-motion .ml2-mark,
 #sf-ml2.ml2-reduced-motion .ml2-preview-mark { transition:none; }
-#sf-ml2.ml2-reduced-motion .ml2-preview { animation:none; opacity:1; }
 
   html.sf-reduce-motion #sf-ml2 .ml2-mark, html.sf-reduce-motion #sf-ml2 .ml2-preview-mark { transition:none; }
-  html.sf-reduce-motion #sf-ml2 .ml2-preview { animation:none; opacity:1; }
+  html.sf-reduce-motion #sf-ml2 .ml2-preview { animation:none; }
 
 @media (forced-colors: active) {
   #sf-ml2 .ml2-preview { color:CanvasText; background:Canvas; border-color:CanvasText; forced-color-adjust:auto; }

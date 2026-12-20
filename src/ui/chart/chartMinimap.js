@@ -183,6 +183,22 @@ const CLUSTER_CELL_PX = 14;
 const NEUTRAL_CLUSTER_CELL_PX = 26;
 const NEUTRAL_COUNT_MIN = 3;
 const NEUTRAL_COUNT_INK = '#c9d6dc';
+// Half the clearing kept around the player's own heading mark at the scope's centre.
+const HULL_CLEAR_PX = 15;
+// Where a merged pip's number may sit, in the order tried: the four corners, then level with the pip,
+// centred over or under it, then one number-height past the corners so stacked numbers clear each
+// other. `side` is right (1), left (-1) or centred (0); the number's centre sits `px` plus `rows`
+// number-heights below the pip. It stops there: further out, a number reads as another pip's.
+const COUNT_CORNER_SEATS = 4;
+const COUNT_HULL_SEATS = 2;
+const COUNT_SEATS = Object.freeze([
+  { side: 1, px: -6, rows: 0 }, { side: -1, px: -6, rows: 0 },
+  { side: 1, px: 6, rows: 0 }, { side: -1, px: 6, rows: 0 },
+  { side: 1, px: 0, rows: 0 }, { side: -1, px: 0, rows: 0 },
+  { side: 0, px: -5, rows: -0.5 }, { side: 0, px: 5, rows: 0.5 },
+  { side: 1, px: -7, rows: -1 }, { side: -1, px: -7, rows: -1 },
+  { side: 1, px: 7, rows: 1 }, { side: -1, px: 7, rows: 1 },
+]);
 // Sensor ping: a thin ring leaves the ship every PING_PERIOD_MS, crosses the scope in the first
 // PING_TRAVEL_FRAC of the period, then rests. Contacts brighten as it passes and settle back.
 export const PING_PERIOD_MS = 3800;
@@ -779,6 +795,16 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
   // never prints over a count (pooled objects, no per-frame allocation).
   const countRects = [];
   let countRectN = 0;
+  // Retained scratch for seating the cluster numbers: the numbers asked for, their order, and the
+  // pips no number may cover (the nearest attacker, bosses, the selected contact, the rock in hand and
+  // every pip that carries a number of its own).
+  const countQueue = [];
+  let countQueueN = 0;
+  const countOrder = [];
+  const countPips = [];
+  let countPipN = 0;
+  const byCountRank = (a, b) => a.rank - b.rank || a.d2 - b.d2 || a.y - b.y || a.x - b.x;
+  const rectHits = (r, x, y, w, h) => r.x < x + w && r.x + r.w > x && r.y < y + h && r.y + r.h > y;
   const hitFlashes = [];
   const hoverTargets = [];
   let drawHalo = createHaloCache(doc, dpr);
@@ -1732,19 +1758,77 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     // Contacts that overlap on the scope merge into one glyph with a count beside it, so a busy
     // harbour reads as a few marks instead of confetti. No glyph wears a ring: the selected one
     // reads by its bright edge and soft glow alone.
-    const drawClusterCount = (x, y, count, color) => {
-      if (!(count > 1)) return;
-      const text = count > 99 ? '99+' : String(count);
-      drawCountGlyph(ctx, text, x + 7, y - 6, color, canvasFont(700, textPx, 'data'));
-      const rect = countRects[countRectN] || (countRects[countRectN] = { x: 0, y: 0, w: 0, h: 0 });
-      countRectN += 1;
-      rect.x = x + 5;
-      rect.y = y - 6 - textPx * 0.5 - 1;
-      rect.w = text.length * textPx * 0.64 + 5;
-      rect.h = textPx + 2;
+    // Numbers are only gathered while the pips are drawn. They are seated together afterwards, so
+    // the one that matters most picks its place first and the rest work around it.
+    const queueClusterCount = (cell, color, rank) => {
+      if (!(cell.count > 1)) return;
+      // `kept` marks a pip already registered when it was drawn.
+      if (!cell.kept) keepPipClear(cell.x, cell.y);
+      const c = countQueue[countQueueN] || (countQueue[countQueueN] = {});
+      countQueueN += 1;
+      c.x = cell.x;
+      c.y = cell.y;
+      c.count = cell.count;
+      c.color = color;
+      c.rank = rank;
+      c.d2 = (cell.x - cx) ** 2 + (cell.y - cy) ** 2;
+    };
+    const countSeatFree = (rect) => {
+      if (rect.x < 0 || rect.y < 0 || rect.x + rect.w > width || rect.y + rect.h > height) return false;
+      // The player's own hull keeps the heading it draws at the centre.
+      if (rectHits(rect, cx - HULL_CLEAR_PX, cy - HULL_CLEAR_PX, HULL_CLEAR_PX * 2, HULL_CLEAR_PX * 2)) return false;
+      for (let i = 0; i < countPipN; i += 1) {
+        if (rectHits(rect, countPips[i].x - 4.5, countPips[i].y - 4.5, 9, 9)) return false;
+      }
+      for (let i = 0; i < countRectN; i += 1) {
+        const r = countRects[i];
+        if (rectHits(rect, r.x, r.y, r.w, r.h)) return false;
+      }
+      return true;
+    };
+    const keepPipClear = (x, y) => {
+      const pip = countPips[countPipN] || (countPips[countPipN] = { x: 0, y: 0 });
+      countPipN += 1;
+      pip.x = x;
+      pip.y = y;
+    };
+    // Up and right of the pip as before; then the other three corners. A contact close enough to sit
+    // in the hull's own clearing has none, so its number steps out beside the clearing, on its own
+    // side first. In a crowd the corners fill up, so the rest of COUNT_SEATS steps a little further
+    // out. A number with no free seat is left out for this paint. Its pip always stays.
+    const seatClusterCounts = () => {
+      countOrder.length = countQueueN;
+      for (let i = 0; i < countQueueN; i += 1) countOrder[i] = countQueue[i];
+      countOrder.sort(byCountRank);
+      for (let i = 0; i < countQueueN; i += 1) {
+        const c = countOrder[i];
+        const text = c.count > 99 ? '99+' : String(c.count);
+        const rect = countRects[countRectN] || (countRects[countRectN] = { x: 0, y: 0, w: 0, h: 0 });
+        rect.w = text.length * textPx * 0.64 + 5;
+        rect.h = textPx + 2;
+        const atHull = Math.abs(c.x - cx) < HULL_CLEAR_PX + 5 && Math.abs(c.y - cy) < HULL_CLEAR_PX + 5;
+        for (let seat = 0; seat < COUNT_SEATS.length + COUNT_HULL_SEATS; seat += 1) {
+          const hullSeat = seat - COUNT_CORNER_SEATS;
+          if (hullSeat >= 0 && hullSeat < COUNT_HULL_SEATS) {
+            if (!atHull) continue;
+            rect.x = (hullSeat === 0) === (c.x >= cx) ? cx + HULL_CLEAR_PX : cx - HULL_CLEAR_PX - rect.w;
+            rect.y = c.y - rect.h * 0.5;
+          } else {
+            const at = COUNT_SEATS[hullSeat < 0 ? seat : seat - COUNT_HULL_SEATS];
+            rect.x = at.side > 0 ? c.x + 5 : at.side < 0 ? c.x - 5 - rect.w : c.x - rect.w * 0.5;
+            rect.y = c.y + at.px + at.rows * rect.h - rect.h * 0.5;
+          }
+          if (!countSeatFree(rect)) continue;
+          countRectN += 1;
+          drawCountGlyph(ctx, text, rect.x + 2, rect.y + rect.h * 0.5, c.color, canvasFont(700, textPx, 'data'));
+          break;
+        }
+      }
     };
 
     countRectN = 0;
+    countQueueN = 0;
+    countPipN = 0;
     hoverTargets.length = 0;
     activeContactIds.clear();
     // `hostile` is the contact's stance toward the player; the caption ladder prefers an enemy.
@@ -1880,11 +1964,26 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
         alpha,
         selected,
       });
-      if (!held) neutralCells.set(cell, { x: at.x, y: at.y, color, count: 1 });
+      if (selected) keepPipClear(at.x, at.y);
+      if (!held) neutralCells.set(cell, { x: at.x, y: at.y, color, count: 1, kept: selected });
       registerHoverable(entity, role, at.x, at.y, color, Math.sqrt(mark.distanceSq || 0), stance === 'hostile');
     }
+    // The loose rock the pilot is working: the one on the line, else the selected one, else the
+    // nearest that can be thrown. Its chip stays uncovered and the number beside it seats early.
+    const ropedId = state?.player?.tether?.active ? state.player.tether.targetId : null;
+    let looseRock = null;
+    let looseRockRank = Infinity;
+    for (let i = 0; i < liveRockScratch.length; i += 1) {
+      const pick = liveRockScratch[i];
+      if (isMonolithRock(pick.rock)) continue;
+      const rank = pick.rock.id === ropedId ? -2 : pick.rock.id === targetId ? -1 : pick.d2;
+      if (rank < looseRockRank) { looseRock = pick; looseRockRank = rank; }
+    }
+    if (looseRock) keepPipClear(looseRock.x, looseRock.y);
     for (const c of neutralCells.values()) {
-      if (c.count >= NEUTRAL_COUNT_MIN) drawClusterCount(c.x, c.y, c.count, NEUTRAL_COUNT_INK);
+      if (c.count < NEUTRAL_COUNT_MIN) continue;
+      const atRock = !!looseRock && Math.hypot(c.x - looseRock.x, c.y - looseRock.y) < NEUTRAL_CLUSTER_CELL_PX;
+      queueClusterCount(c, NEUTRAL_COUNT_INK, atRock ? 1 : 3);
     }
 
     // 9. Hostiles (12-role silhouettes + velocity tails + sweep phosphor + off-edge rim pins)
@@ -1968,11 +2067,16 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
         selected,
         boss: isBoss,
       });
-      if (!held) hostileCells.set(cell, { x: at.x, y: at.y, color, count: 1 });
+      // The attacker sorts first, so it always opens its own cell and the cell answers for it.
+      // A boss or the selected ship may draw inside a cell another ship opened, so each answers for itself.
+      const kept = urgent || selected || isBoss;
+      if (kept) keepPipClear(at.x, at.y);
+      if (!held) hostileCells.set(cell, { x: at.x, y: at.y, color, count: 1, urgent, kept });
       visibleHostiles.push({ x: at.x - cx, y: at.y - cy });
       registerHoverable(entity, role, at.x, at.y, color, distW, true);
     }
-    for (const c of hostileCells.values()) drawClusterCount(c.x, c.y, c.count, c.color);
+    for (const c of hostileCells.values()) queueClusterCount(c, c.color, c.urgent ? 0 : 2);
+    seatClusterCounts();
 
     // Add off-range hostiles collected beyond the sensor radius
     for (let i = 0; i < offRangeHostiles.length; i += 1) {
@@ -2210,7 +2314,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     if (castRect) occupiedRects.push(castRect);
     // Reserve: center player hull, top-center North mark, bottom-right range numeral, top-left blind banner
     occupiedRects.push(
-      { x: cx - 15, y: cy - 15, w: 30, h: 30 },
+      { x: cx - HULL_CLEAR_PX, y: cy - HULL_CLEAR_PX, w: HULL_CLEAR_PX * 2, h: HULL_CLEAR_PX * 2 },
       { x: width * 0.5 - 16, y: 2, w: 32, h: 24 },
     );
     if (showNames) occupiedRects.push({ x: width - 78, y: height - 26, w: 72, h: 22 });

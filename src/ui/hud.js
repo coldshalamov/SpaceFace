@@ -59,6 +59,7 @@ import { glyphSvg, hasGlyph } from './glyphs.js';
 import { suspicionLineText, wantedAlertText, wantedKindText } from './wantedReason.js';
 import { formatCount } from './numberFormat.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';
+import { successfulPickupAmount } from '../core/pickupAcceptance.js';
 import { laneInputWrite } from '../core/simLaneCommands.js';
 import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
 import { SECTORS, SECTOR_NAME_BY_ID } from '../data/sectors.js';
@@ -150,6 +151,13 @@ import {
   shouldShowFirstUseHint,
   flightInstrumentRects,
   bingoFuelLine,
+  awardOutranked,
+  clearAwardLight,
+  createAwardLight,
+  noteAward,
+  stepAwardLight,
+  struckSide,
+  masslineEnvelopeReading,
   masslineInstrumentReadout,
   masslineInstrumentVisible,
   openingInstructionSolo,
@@ -1471,18 +1479,8 @@ const MASSLINE_HEAD_LABELS = Object.freeze({
   twin_bridle: 'TWIN BRIDLE',
 });
 
-/**
- * The line's ONE load envelope as the HUD reads it: the player mirror's tensionEstimate
- * (attachments.js loadRatio, smoothed for display — measured tension and stored blade/brace load
- * against the rating the break uses, fitted spool and Line Class included). 1 is the rating, the
- * point past which the line fails. The remote snare/bridle mirror publishes no estimate and keeps
- * its own strain read.
- */
-export function masslineEnvelopeReading(tether) {
-  const reading = tether && Number.isFinite(tether.tensionEstimate) ? tether.tensionEstimate
-    : (tether && tether.strain);
-  return Number.isFinite(reading) ? Math.max(0, reading) : 0;
-}
+// The rope ring and the cluster's cable gauge read the same envelope (hudAttention.js).
+export { masslineEnvelopeReading };
 
 /**
  * Resolve the truthful Massline status copy from the gameplay-owned tether mirror.
@@ -2712,6 +2710,56 @@ export function createHud(ctx, alerts) {
   }
   updateFlightCargoBar();
 
+  // One light answers one accepted haul: it runs from the ship to the hold line that counts it.
+  // Swarm's rewards belong to its own banner, so a run lights nothing here. Later listeners write
+  // a pickup's accepted amount, so receipts are read on the next frame, once they are settled.
+  const awardLight = createAwardLight();
+  const awardReceipts = [];
+  const awardFrom = { x: 0, y: 0 };
+  const awardTo = { x: 0, y: 0 };
+  const awardLightEl = document.createElement('div');
+  awardLightEl.className = 'sf-award-light';
+  awardLightEl.setAttribute('aria-hidden', 'true');
+  awardLightEl.style.cssText = 'position:absolute;left:0;top:0;width:5px;height:11px;pointer-events:none;'
+    + 'background:var(--dp-lamp-hot,#ffd98c);box-shadow:0 0 0 1px #07131b;';
+  root.appendChild(awardLightEl);
+  setDisplay(awardLightEl, false);
+  on('pickup:collected', (p) => {
+    if (!p || p.collectorId !== state.playerId || (state.run && state.run.kind === 'survival')) return;
+    if (COMMODITY_BY_ID.get(p.commodityId) && awardReceipts.length < 32) awardReceipts.push(p);
+  });
+  function dropAwardLight() {
+    awardReceipts.length = 0;
+    clearAwardLight(awardLight);
+    setDisplay(awardLightEl, false);
+  }
+  function updateAwardLight(p, motionReduced, flashReduced) {
+    if (!awardReceipts.length && awardLight.openedAt === null) return;
+    const now = state.simTime;
+    for (const receipt of awardReceipts) noteAward(awardLight, successfulPickupAmount(receipt), now);
+    awardReceipts.length = 0;
+    const waiting = awardLight.startedAt === null;
+    const hold = waiting && !elCargoBar.hidden ? plateBox(elCargoBar) : null;
+    const travel = stepAwardLight(awardLight, now, {
+      outranked: awardOutranked({ seat: lastVoiceSeat, tell: anyLiveTell(), lowHull: lowHullActive,
+        lineNearLimit: threatRing.tether === 'strain', lastHitAt: lastPlayerHitAt, now }),
+      ready: !waiting || (!!hold && !!p && typeof helpers.worldToScreen === 'function'),
+    });
+    if (travel < 0) { setDisplay(awardLightEl, false); return; }
+    if (waiting) {
+      const ship = helpers.worldToScreen(presentedEntityAnchor(p) || p.pos);
+      awardTo.x = hold.left + 4;
+      awardTo.y = hold.top + hold.height / 2;
+      awardFrom.x = Number.isFinite(ship && ship.x) ? ship.x : awardTo.x;
+      awardFrom.y = Number.isFinite(ship && ship.y) ? ship.y : awardTo.y;
+    }
+    // Reduced motion shows the light already at its instrument; reduced flash halves its peak.
+    const along = motionReduced ? 1 : travel * travel * (3 - 2 * travel);
+    setHudScreenTransform(awardLightEl, awardFrom.x + (awardTo.x - awardFrom.x) * along,
+      awardFrom.y + (awardTo.y - awardFrom.y) * along);
+    setOpacity(awardLightEl, (flashReduced ? .45 : .9) * Math.min(1, (1 - travel) * 4));
+    setDisplay(awardLightEl, true);
+  }
 
   const arrow = document.createElement('div');
   arrow.className = 'sf-objarrow';
@@ -2888,6 +2936,7 @@ export function createHud(ctx, alerts) {
   }
 
   let lastPlayerHullHitAt = -Infinity;
+  let lastPlayerHitAt = -Infinity; // shield or hull
   let lastObservedPlayerHull = null;
   const hudQuietTracker = createHudQuietTracker();
 
@@ -2902,6 +2951,15 @@ export function createHud(ctx, alerts) {
           || (!p.shieldHit && Number(p.damage) > 0);
         if (hullHit && Number.isFinite(state.simTime)) {
           lastPlayerHullHitAt = state.simTime;
+        }
+        const shieldHit = Number(p.shieldDamage) > 0;
+        if ((hullHit || shieldHit) && Number.isFinite(state.simTime)) lastPlayerHitAt = state.simTime;
+        if (shieldHit && orreryCluster) {
+          // The receipt is pooled: take the side now and keep nothing else. A contact with no point
+          // of its own carries the ship's centre, so the attacker's bearing answers instead.
+          const player = state.entities?.get?.(state.playerId);
+          const attacker = p.attackerId != null ? state.entities?.get?.(p.attackerId) : null;
+          orreryCluster.noteShieldHit(struckSide(player, p.pos) || struckSide(player, attacker && attacker.pos));
         }
       }
       if (p.targetId === state.playerId && (p.brokeShield || p.damageType === 'emp' || p.emp)) {
@@ -5841,6 +5899,7 @@ export function createHud(ctx, alerts) {
         Number.isFinite(dt) && dt > 0 ? dt : frameDt, isMotionReduced,
         getFlashReduced() || state.settings?.video?.flashReduce === true, objectiveEdgeBoxes);
     }
+    updateAwardLight(p, isMotionReduced, getFlashReduced() || state.settings?.video?.flashReduce === true);
     travelVectorHud.update(p);
 
     // Safety alerts stay live independently of the visual instrument owner.
@@ -5946,6 +6005,7 @@ export function createHud(ctx, alerts) {
     if (wantedActive || ((state.player && state.player.heat) || 0) >= 0.15) syncWantedAlert();
     if (alerts && alerts.tick) alerts.tick();
     if (!entering) return;
+    dropAwardLight();
     flightHelm.suspend();
     // Lean: whatever changed while the flight HUD was off the glass, every family repaints on
     // the first frame back.
