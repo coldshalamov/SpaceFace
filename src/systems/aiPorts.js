@@ -33,7 +33,7 @@ import { clearAITrigger, recheckStagedAIFiringIntent } from './aiFireIntent.js';
 import { resolvePilotHelm } from '../ai/core/helm.js';
 import { resolveFlightProfile } from '../core/flightDynamics.js';
 import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
-import { queryStepRadius } from '../core/spatialQuery.js';
+import { queryStepRadius, stepSpatialCellSize } from '../core/spatialQuery.js';
 import { projectileStoreFor } from '../core/projectileFlight.js';
 import { steerManeuverRequest } from '../ai/steeringMotor.js';
 import { cloakHidesEntityFrom, cloakRuntimeFor, cloakTimeS } from './cloak.js';
@@ -1570,7 +1570,7 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
   // role, so invalidate both groups before processing any more contacts.
   // Smaller sectors originally delivered ghosts outside each observer's
   // padded footprint at the tail, in track order. Keep their old slots.
-  const fadeRadius = wing && dressingBatch.localFades ? paddedSensorRadius(state, range) : Infinity;
+  const fadeRadius = wing && dressingBatch.localFades ? paddedSensorRadius(range, stepSpatialCellSize(state)) : Infinity;
   const fadeSq = fadeRadius * fadeRadius;
   const rows = cacheOwner._contactRows;
   for (let i = 0; i < (wing ? wing.indices.length : candidates.length); i++) {
@@ -2179,16 +2179,16 @@ function tagsFor(entity, runtime, freeze = Object.freeze) {
   return freeze(tags.sort());
 }
 
-function paddedSensorRadius(state, range) {
-  return Math.SQRT2 * (range + (state.spatialHash?.cell ?? 64));
+function paddedSensorRadius(range, cell) {
+  return Math.SQRT2 * (range + cell);
 }
 
 function nearbyEntities(state, self, range, scratch) {
   // The center query already tests the exact range. Only established tracks
-  // can emit a ghost from the old cell corners before another visible contact.
+  // can emit a ghost from the padded cell corners before another visible contact.
   const tracks = state.massline2?.cloakTracks?.get(self.id);
   const radius = tracks?.size
-    ? paddedSensorRadius(state, range) : range;
+    ? paddedSensorRadius(range, stepSpatialCellSize(state)) : range;
   return queryStepRadius(state, self.pos, radius, scratch || []);
 }
 
@@ -2199,7 +2199,7 @@ function sensorBounds(rows, start, end, cell) {
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, largest = 0;
   for (let i = start; i < end; i++) {
     const request = rows[i];
-    const r = Math.SQRT2 * (request.r + cell);
+    const r = paddedSensorRadius(request.r, cell);
     largest = Math.max(largest, r);
     minX = Math.min(minX, request.x - r);
     maxX = Math.max(maxX, request.x + r);
@@ -2257,7 +2257,7 @@ function gatherWing(state, batch, wing, union, center, requests, start, end) {
 
 function querySensorBatch(state, requests, batch) {
   const count = requests.length;
-  const cell = state.spatialHash?.cell ?? 64;
+  const cell = stepSpatialCellSize(state);
   const union = sensorBounds(requests, 0, count, cell);
   const area = union.radius * union.radius;
   // Compact packs take the common path without a sort or a second spatial query.
@@ -2269,7 +2269,7 @@ function querySensorBatch(state, requests, batch) {
       for (let i = 0; i < count; i++) {
         const row = requests[i];
         const pos = axis === 0 ? row.x : row.z;
-        const r = Math.SQRT2 * (row.r + cell);
+        const r = paddedSensorRadius(row.r, cell);
         const gap = pos - r - edge;
         if (i && gap > bestGap) { bestGap = gap; cut = i; bestAxis = axis; }
         edge = Math.max(edge, pos + r);

@@ -18,7 +18,7 @@
 //   One uniform grid of all live ships is built per tick (counting-sort into flat Int32Arrays);
 //   flights (data.ai.wingId) get one centroid/flow row per tick; thrown bodies are collected once
 //   per tick and only if a dodging kind is present. Each unit re-picks its hazards on a staggered
-//   3-tick cadence from one filtered view of the world's spatial hash that the step's pilots share.
+//   3-tick cadence from the shared step grid, moving obstacles before fixed cover.
 //
 // LEVEL OF DETAIL
 //   Near the player every unit thinks every tick. Farther units think every 2nd / 6th tick on an
@@ -29,6 +29,7 @@
 
 import { AI_CONTRACT_VERSION, ManeuverKind, wrapAngle, hashUnit, TraceLayer, assertAIPorts, stableId } from '../contracts.js';
 import { createCsrGrid } from '../../core/csrGrid.js';
+import { queryStepObstacles } from '../../core/spatialQuery.js';
 import { SIM_DT } from '../../core/clock.js';
 import { createPackPilot, planPackPilot } from '../enemyMind/runtime.js';
 import { ENEMY_MIND_TUNING } from '../../data/enemyMindTuning.js';
@@ -106,7 +107,6 @@ const RECOVER_PHASE_NAME = 'extend';
 
 const NEAR_WU = 900;
 const MID_WU = 1800;
-const GRID_CELL = 160;
 const NEIGHBOR_WU = 170;
 // The query reaches past the lookahead far enough to catch a big station whose skin is already
 // close.
@@ -140,15 +140,6 @@ const EMPTY = Object.freeze([]);
 
 function finite(v, d = 0) { return Number.isFinite(v) ? v : d; }
 function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
-
-// The bodies a pilot may have to steer round. Hulls belong to the ship grid; the rest never
-// block one.
-function isSteeringSolid(b) {
-  if (!b?.pos) return false;
-  const t = b.type;
-  return t !== 'ship' && t !== 'drone' && t !== 'projectile' && t !== 'pickup'
-    && t !== 'fieldEmitter' && t !== 'fx';
-}
 
 /** Is this live hull one the core brain should own? Pure; the caller supplies the state. */
 export function isCorePackCandidate(entity, state) {
@@ -519,13 +510,13 @@ export class AICoreBrain {
     this.hazardSlot = 0;
     this.cap = 0;
     this._grow(64);
-    this.shipGrid = createCsrGrid({ cellSize: GRID_CELL, capacity: 64 });
+    this.shipGrid = createCsrGrid({ capacity: 64 });
     this.shipGridVersion = 0;
     this.flightKeys = new Map();
     this.flightCount = 0;
     this.flightSum = new Float64Array(64 * 5); // x, z, vx, vz, n
     this.dodgers = [];
-    this.hazardView = null;
+    this.hazardScratch = [];
     this.hazardGaps = new Float64Array(HAZARD_SLOTS);
     this.interest = new Float32Array(CONTEXT_SLOTS);
     this.danger = new Float32Array(CONTEXT_SLOTS);
@@ -1068,7 +1059,7 @@ export class AICoreBrain {
     this.doctrineRows.length = this.sensorIds.length = this.thinkSlot = 0;
     this.flightHeads.length = this.pilotSlot = 0;
     this.hazardSlot = 0;
-    this.hazardView = null;
+    this.hazardScratch.length = 0;
     this.flightKeys.clear();
   }
 
@@ -1198,8 +1189,6 @@ export class AICoreBrain {
     let thinks = 0;
     let hazardQueries = 0;
     this.planBudget = ENEMY_MIND_TUNING.maxThinksPerUpdate;
-    // Cover, spawns, cell crossings and an origin rebase all reach the hash between steps.
-    this.hazardView?.reset();
     for (const rec of units) {
       const e = rec.entity;
       const dx = e.pos.x - px;
@@ -1385,12 +1374,8 @@ export class AICoreBrain {
   _refreshHazards(state, rec, tick) {
     rec.hzTick = tick;
     rec.hzCount = 0;
-    const hash = state.spatialHash;
-    if (typeof hash?.createStepView !== 'function') return;
     const e = rec.entity;
-    let view = this.hazardView;
-    if (view?.hash !== hash) view = this.hazardView = hash.createStepView(isSteeringSolid);
-    const solids = view.query(e.pos.x, e.pos.z, HAZARD_QUERY_WU);
+    const solids = queryStepObstacles(state, e.pos, HAZARD_QUERY_WU, this.hazardScratch);
     // keep the nearest HAZARD_SLOTS solid non-ship bodies
     const hz = rec.hz;
     const bodies = rec.hzBodies ||= new Array(HAZARD_SLOTS);
@@ -1401,7 +1386,7 @@ export class AICoreBrain {
     let worstGap = -Infinity;
     for (let i = 0; i < solids.length; i++) {
       const b = solids[i];
-      if (b === e || b.alive === false || b.collides === false) continue;
+      if (b.type === 'pickup' || b.type === 'fieldEmitter' || b.type === 'fx') continue;
       // A fixed level piece (a wall, a press, a rack row) is a box: steer off its nearest surface
       // point, not a disc round its corners (the disc sealed the lanes through a machine bay).
       const box = b.data && (b.data.foundryHallBox || b.data.levelSolidBox);
@@ -2250,8 +2235,9 @@ export class AICoreBrain {
     // cross a cell edge while its centre stays put. All motion stays live below.
     const x0 = ex - NEIGHBOR_WU, x1 = ex + NEIGHBOR_WU;
     const z0 = ez - NEIGHBOR_WU, z1 = ez + NEIGHBOR_WU;
-    const left = Math.floor(x0 / GRID_CELL), right = Math.floor(x1 / GRID_CELL);
-    const top = Math.floor(z0 / GRID_CELL), bottom = Math.floor(z1 / GRID_CELL);
+    const cell = this.shipGrid.cellSize;
+    const left = Math.floor(x0 / cell), right = Math.floor(x1 / cell);
+    const top = Math.floor(z0 / cell), bottom = Math.floor(z1 / cell);
     if (rec.neighborVersion !== this.shipGridVersion || rec.left !== left || rec.right !== right
         || rec.top !== top || rec.bottom !== bottom) {
       if (!rec.neighbors || rec.neighbors.length < this.shipGrid.count) rec.neighbors = new Int32Array(this.cap);

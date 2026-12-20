@@ -205,6 +205,7 @@ function buildGrid(state, snapshotMovers) {
     // Pending perf counters; core flushes them into state.perfRuntime once per step.
     query.counts = { builds: 0, rebuilds: 0, coverRebuilds: 0, refits: 0, queries: 0, candidates: 0 };
     query.byListPosition = (a, b) => entityListPosition(query.source, a) - entityListPosition(query.source, b);
+    query.byLayer = (a, b) => query.cover.members.has(a) - query.cover.members.has(b) || compareBodies(a, b);
     query.admitPose = (body, x, z) => {
       if (Number.isFinite(x) && Number.isFinite(z)) {
         binBody(body.type === 'projectile' ? query.shots : query, body, x, z);
@@ -250,6 +251,10 @@ function currentGrid(state) {
 
 export function hasStepSpatialQuery(state) {
   return currentGrid(state)?.published === true;
+}
+
+export function stepSpatialCellSize(state) {
+  return (currentGrid(state) ?? stepSpatialQuery(state)).grid.cellSize;
 }
 
 function stepSpatialQuery(state) {
@@ -388,13 +393,33 @@ function gatherLayer(query, layer, request, out) {
 }
 
 // A point queries a disc. A segment queries its padded box, leaving the exact
-// time of contact to the proxy or mine owner. All routes share one stable order.
-export function queryStepCandidates(state, pos, radius, out, mask, end = null, stepS = 0) {
+// time of contact to the proxy or mine owner. Select the order after gathering
+// so a steering query doesn't have to sort its neighbours twice.
+function collectStepCandidates(state, pos, radius, out, mask, end, stepS) {
   out.length = 0;
-  if (!pos || !hasFinitePose(pos) || !(radius >= 0) || (end && !hasFinitePose(end))) return out;
+  if (!pos || !hasFinitePose(pos) || !(radius >= 0) || (end && !hasFinitePose(end))) return;
   const query = stepSpatialQuery(state);
   gatherCandidates(query, pos, radius, out, mask, end, stepS);
+  return query;
+}
+
+export function queryStepCandidates(state, pos, radius, out, mask, end = null, stepS = 0) {
+  const query = collectStepCandidates(state, pos, radius, out, mask, end, stepS);
   return out.length > 1 ? orderBodies(out, query.byOffset) : out;
+}
+
+// Cohorts order their own steering records by string id. Only live physical
+// neighbours enter that sort, including coasting hulls but excluding ordinary bolts.
+export function gatherStepNeighbors(state, pos, radius, out) {
+  collectStepCandidates(state, pos, radius, out, ENTITIES | COLLIDABLE | EXCLUDE_BOLTS);
+  return out;
+}
+
+// Hulls have their own reciprocal steering grid. Keep moving obstacles (including
+// new arrivals) ahead of fixed cover on equal gaps, then break ties by stable id.
+export function queryStepObstacles(state, pos, radius, out) {
+  const query = collectStepCandidates(state, pos, radius, out, (MASS | OTHER) | SOLID | FOOTPRINT);
+  return out.length > 1 ? out.sort(query.byLayer) : out;
 }
 
 function gatherCandidates(query, pos, radius, out, mask, end = null, stepS = 0) {
@@ -472,7 +497,7 @@ export function queryStepColliders(state, pos, radius, out) {
 }
 
 export function queryStepStrikeCandidates(state, pos, radius, out) {
-  return queryStepCandidates(state, pos, radius + (state.spatialHash?.cell ?? 64), out, ENTITIES | FOOTPRINT);
+  return queryStepCandidates(state, pos, radius + stepSpatialCellSize(state), out, ENTITIES | FOOTPRINT);
 }
 
 function compareStableIds(left, right) {

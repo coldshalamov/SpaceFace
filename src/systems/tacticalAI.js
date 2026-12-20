@@ -882,7 +882,9 @@ export function createTacticalAISystem({
       // fleeing hulls the 960 WU exit, and the pass is cadence-gated and cheap.
       stepEgressExits(state, shipLikeList, ctxRef && ctxRef.bus);
       if (productionPortDefaults) {
-        if (!hasCounterplay && !anyNonPlayerNeedsAiThink(state, shipLikeList)) {
+        // Staggered sensor turns can leave a tick with no new decisions.
+        // A live pack still owes steering and its announced attack or breakaway.
+        if (!hasCounterplay && !cast.pack.length && !anyNonPlayerNeedsAiThink(state, shipLikeList)) {
           brain?.releaseAll(state);
           if (!quietLatch) resetFlights(flights);
           bodyLaunchRt.clear();
@@ -1623,8 +1625,9 @@ function stampFodder(entity, plan, cohort) {
   stamp.disrupted = !!(plan && plan.disrupted);
   stamp.coast = !!(plan && plan.coast);
   stamp.neighborCount = plan && Number.isFinite(plan.neighborCount) ? plan.neighborCount : 0;
-  stamp.usedSpatialHash = !!(plan && plan.usedSpatialHash);
-  stamp.queryMode = plan && plan.queryMode ? plan.queryMode : (stamp.usedSpatialHash ? 'spatial_hash' : 'cohort_radius');
+  // Motion Lab reads both fields, including on a hull that just left a cohort.
+  stamp.usedSpatialHash = false;
+  stamp.queryMode = plan?.queryMode ?? 'none';
   stamp.laneId = plan ? plan.laneId : null;
 }
 
