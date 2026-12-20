@@ -1300,23 +1300,35 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
   }
   function releaseHoldAfterWorldSubmit() {
     if (pendingRelease) return;
-    const continueAdmission = currentContinueAdmission();
-    const render = renderOwner();
-    const owner = getLoadSession(render);
-    const base = render.worldSubmittedFrames ?? 0;
+    let continueAdmission = currentContinueAdmission();
+    let render = renderOwner();
+    let owner = getLoadSession(render);
+    let base = render.worldSubmittedFrames ?? 0;
     const release = { raf: null };
     pendingRelease = release;
     const check = () => {
       if (pendingRelease !== release) return;
-      if (render !== renderOwner() || owner !== getLoadSession(render) || owner.aborted
-          || (continueAdmission && currentContinueAdmission() !== continueAdmission)) {
+      const current = renderOwner();
+      const load = current && getLoadSession(current);
+      if (!load || load.aborted || load.veil.opaque || !load.veil.holdsSim || visible()) {
         pendingRelease = null;
         return;
+      }
+      const admission = currentContinueAdmission();
+      if (render !== current || owner !== load || continueAdmission !== admission) {
+        // Keep a matching submit that arrived after hide but before this poll on the same counter.
+        if (render !== current || owner !== load || !(admission?.submittedFrame > base)) {
+          base = current.worldSubmittedFrames ?? 0;
+        }
+        render = current;
+        owner = load;
+        continueAdmission = admission;
       }
       const frame = continueAdmission ? continueAdmission.submittedFrame : render.worldSubmittedFrames;
       if (frame > base) {
         if (continueAdmission) continueAdmission.uncoveredFrame = frame;
         releaseHoldNow();
+        bus.emit('ui:loadingHoldReleased');
       } else release.raf = requestUiFrame(check);
     };
     release.raf = requestUiFrame(check);

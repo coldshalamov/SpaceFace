@@ -768,6 +768,7 @@ async function bootBody(handoff = null) {
           && requirement.verdict().kind === 'ready') finishWorkerRestart();
     };
     bus.on('ui:loadingHidden', finishPresentedRecovery);
+    bus.on('ui:loadingHoldReleased', finishPresentedRecovery);
     bus.on('game:exitToMenu', () => { resumingCheckpoint = false; });
     const recoverWorkerFailure = (failure) => {
       if (workerFailureHandled || workerRestart.reloading) return;

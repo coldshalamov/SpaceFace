@@ -537,7 +537,7 @@ test('flight reveal requires the first world draw even after its pre-roll cap', 
         pumpUiFrame(i * 16.7);
       }
     };
-    const run = () => {
+    const run = (restore = null) => {
       const bus = createBus();
       const overlay = fakeElement();
       const document = { getElementById: () => overlay, querySelector: () => null };
@@ -545,6 +545,7 @@ test('flight reveal requires the first world draw even after its pre-roll cap', 
       const state = { mode: 'loading', render: trackedRender({ renderer: { info }, worldSubmittedFrames: 0 }) };
       const presenter = createLoadingPresenter({ document, bus, state });
       const hiddenReceipts = [];
+      if (restore) Object.assign(state.render, { admissionRunGeneration: restore.admission, continueAdmission: restore, worldSubmittedFrames: 1 });
       bus.on('ui:loadingHidden', receipt => hiddenReceipts.push(receipt));
       bus.emit('game:loadingProgress', { id: 'entering-flight', progress: 0.96 });
       state.mode = 'flight';
@@ -556,6 +557,25 @@ test('flight reveal requires the first world draw even after its pre-roll cap', 
     };
 
     const a = run();
+    const recovery = [];
+    const workerRestart = { clear: () => recovery.push('clear') };
+    const failurePresenter = { setReconnecting: (...args) => recovery.push(args) };
+    // main.js keeps finishPresentedRecovery private. Mirror its flight gates and subscriptions.
+    const finishPresentedRecovery = () => {
+      const { state } = a;
+      const { veil, requirement } = getLoadSession(state.render);
+      if (state.mode === 'flight' && veil.liftReason === 'first-draw' && !veil.opaque && !veil.holdsSim
+          && requirement?.matchesKey({ generation: state.render.admissionRunGeneration,
+            arrival: state.world?.currentSectorId, contextEpoch: state.contextRestoreSeq })
+          && requirement.verdict().kind === 'ready') {
+        workerRestart.clear();
+        failurePresenter.setReconnecting('worker', false);
+      }
+    };
+    a.bus.on('ui:loadingHidden', finishPresentedRecovery);
+    a.bus.on('ui:loadingHoldReleased', finishPresentedRecovery);
+    const holds = [];
+    a.state.render.onFlightVeilHoldChanged = held => holds.push(held);
     assert.equal(a.overlay.classList.contains('hidden'), false,
       'a presented frame before the first playable paint must keep the veil up');
     assert.equal(a.overlay.dataset.firstPlayableFrameAt, undefined);
@@ -571,11 +591,16 @@ test('flight reveal requires the first world draw even after its pre-roll cap', 
     assert.equal(getLoadSession(a.state.render).veil.holdsSim, true,
       'the sim stays held until a world picture has been submitted after visual reveal');
     assert.deepEqual(a.hiddenReceipts, [{ mode: 'flight' }], 'DOM removal is synchronous');
+    assert.equal(getLoadSession(a.state.render).veil.openingSubmitted, false);
+    assert.deepEqual(recovery, []);
     t.mock.timers.tick(5000);
     assert.equal(getLoadSession(a.state.render).veil.holdsSim, true, 'elapsed time cannot release the hold');
     a.state.render.renderer.info.render.frame += 1; pump(1);
     assert.equal(getLoadSession(a.state.render).veil.holdsSim, true, 'an unrelated renderer draw cannot release the sim');
+    assert.deepEqual(recovery, []);
     a.state.render.worldSubmittedFrames += 1; pump(1);
+    assert.deepEqual(holds, [false]);
+    assert.deepEqual(recovery, ['clear', ['worker', false]]);
     assert.equal(getLoadSession(a.state.render).veil.holdsSim, false, 'the first uncovered world submit releases the sim');
     assert.equal(a.overlay.style.display, 'none');
     assert.deepEqual(a.hiddenReceipts, [{ mode: 'flight' }]);
@@ -597,6 +622,27 @@ test('flight reveal requires the first world draw even after its pre-roll cap', 
     assert.equal(b.overlay.classList.contains('hidden'), true, 'the late world frame lifts the veil after its smooth pre-roll');
     assert.equal(getLoadSession(b.state.render).veil.liftReason, 'first-draw');
     b.presenter.destroy();
+
+    const previous = { admission: 5, submittedFrame: 1, uncoveredFrame: 0 };
+    const swapped = run(previous);
+    const render = swapped.state.render;
+    const changes = [];
+    render.onFlightVeilHoldChanged = held => changes.push(held);
+    getLoadSession(render).paint.firstPlayableFrameAt = 1;
+    pump(PREROLL_SMOOTH_FRAMES + 1);
+    assert.equal(swapped.overlay.style.display, 'none');
+    const next = render.continueAdmission = {
+      admission: render.admissionRunGeneration, submittedFrame: 0, uncoveredFrame: 0,
+    };
+    pump(1);
+    assert.equal(getLoadSession(render).veil.holdsSim, true);
+    next.submittedFrame = ++render.worldSubmittedFrames;
+    pump(1);
+    assert.equal(getLoadSession(render).veil.holdsSim, false);
+    assert.deepEqual(changes, [false]);
+    assert.equal(next.uncoveredFrame, 2);
+    assert.equal(previous.uncoveredFrame, 0);
+    swapped.presenter.destroy();
 
     const c = run();
     getLoadSession(c.state.render).paint.firstPlayableFrameAt = 1;
@@ -831,6 +877,9 @@ for (const restoring of [false, true]) test(restoring
     state.mode = 'loading';
     bus.emit('mode:changed', { previousMode: 'menu', mode: 'loading' });
     const load = replaceLoadSession(render, state, { kind: restoring ? 'restore' : 'launch' });
+    const reveals = [];
+    bus.on('ui:loadingHidden', () => reveals.push(load.veil.holdsSim));
+    bus.on('ui:loadingHoldReleased', () => reveals.push('deferred'));
     load.picture.diagnosticsDeferred = true;
     state.world = { currentSectorId: 'helios', enterSerial: 2 };
     state.render.admissionRunGeneration = 5;
@@ -893,6 +942,7 @@ for (const restoring of [false, true]) test(restoring
     assert.equal(load.requirement.verdict().kind, 'ready');
     t.mock.timers.tick(2000); // The next animation frame arrives after the old reveal timeout.
     assert.equal(failures, 0, 'a slow next draw must not turn a playable Continue into startup failure');
+    assert.deepEqual(reveals, [false], 'one synchronous reveal with controls live and no deferred release');
     if (restoring) assert.equal(restore.uncoveredFrame, state.render.worldSubmittedFrames);
     assert.equal(load.veil.holdsSim, false);
     assert.equal(loop.getDiagnostics().frameErrorCount, 0);
@@ -1260,7 +1310,7 @@ function fixture(mode = 'loading') {
 
 async function makePresenter(f, stall = {}) {
   const { createLoadingPresenter } = await import('../src/ui/loadingPresenter.js');
-  return createLoadingPresenter({ document: f.doc, bus: f.bus, state: f.state, hideDelayMs: 5, stall });
+  return createLoadingPresenter({ document: f.doc, bus: f.bus, state: f.state, stall });
 }
 
 test('only a new Adventure or Swarm picture releases a short, non-interactive launch wave', async t => {
