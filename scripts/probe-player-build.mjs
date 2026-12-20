@@ -402,6 +402,7 @@ function readFlightState() {
   const body = document.body;
   const active = document.activeElement;
   const control = {
+    tick: state?.tick ?? null,
     timestop: hudRoot?.getAttribute('data-sf-timestop') ?? null,
     // A held lock's screen point moves with the world: it shows a live sim while the speed reads 0.
     target: hudRoot?.getAttribute('data-target-xy') || null,
@@ -1147,6 +1148,7 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
     if (sourceRoot) {
       await page.waitForTimeout(T(1600));
       after = await page.evaluate(readFlightState);
+      controlTraces.push({ door, before: before.control, after: after.control });
     } else {
       thrust = await watchThrust(door, before, pressedAtMs);
       after = thrust.after;
