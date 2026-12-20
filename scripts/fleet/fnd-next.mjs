@@ -62,10 +62,20 @@ export function unlockCounts(jobs, landed = new Set()) {
 
 // One selection pass for the CLI, manual packets and the live queue. A dependency has to
 // be integrated before its consumer starts. Two jobs in a proposed batch cannot unblock each other.
+const boards = ['ember', 'engine', 'art', 'ui', 'design', 'sound'];
+// Unknown ownership and edits crossing into presentation require a specialist.
+export function deliveryBoard(job, files) {
+  const board = job.board || 'engine';
+  if (!boards.includes(board)) throw Error('Unknown board on ' + job.id);
+  if (board !== 'ember') return board;
+  return files.some(p => /^(?:src\/(?:ui|render|art|audio|presentation|systems\/mobile)|styles|assets|public)(?:\/|$)|\.(?:css|html|glsl|glb)$/i.test(p)) ? 'engine' : board;
+}
+
 export function planBatch({ jobs, landed = new Set(), dirty = [], running = [], queued = [],
-  claims = [], width = 3, only = [], worker, packet = () => [] }) {
+  claims = [], width = 3, only = [], worker, board, packet = () => [] }) {
   if (!Number.isSafeInteger(width) || width < 1) throw Error('Width must be a positive integer');
   if (worker && !['codex', 'deepseek'].includes(worker)) throw Error('Use --worker=codex or --worker=deepseek');
+  if (board && !boards.includes(board)) throw Error("Unknown board " + board);
   validateGraph(jobs);
   const byId = new Map(jobs.map(j => [j.id, j]));
   for (const id of only) if (!byId.has(id)) throw Error('Unknown job ' + id);
@@ -104,6 +114,8 @@ export function planBatch({ jobs, landed = new Set(), dirty = [], running = [], 
     if (!files.length || files.some(p => !p || /(^|\/)\.\.(\/|$)|^\/|:/.test(p))) {
       reject('scope', files); continue;
     }
+    const lane = deliveryBoard(job, files);
+    if (board && lane !== board) { reject('board', lane); continue; }
     const conflict = files.find(p => dirty.some(d => overlaps(p, d)));
     if (conflict) { reject('dirty', conflict); continue; }
     const alone = job.parallelSafe === false;
@@ -115,7 +127,7 @@ export function planBatch({ jobs, landed = new Set(), dirty = [], running = [], 
     const frontend = files.some(p => /^(?:src\/(?:ui|render|art|presentation|systems\/mobile)|styles|assets|public)(?:\/|$)|\.(?:css|html|glsl)$/i.test(p));
     const role = job.seat === 'deepseek' && !frontend ? 'deepseek' : 'codex';
     if (worker && role !== worker) { reject('owner', role); continue; }
-    picks.push({ id, files, resources: keys, exclusive: alone, role, job });
+    picks.push({ id, files, resources: keys, exclusive: alone, role, board: lane, job });
     hold(id, keys, alone);
   }
   return { active, picks, blocked, decisions };
@@ -151,14 +163,14 @@ export function changeClaims(path, update) {
   }
 }
 
-export function pickLive({ width, only = [], claim = false, worker }) {
+export function pickLive({ width, only = [], claim = false, worker, board }) {
   const head = gitHead();
   const jobs = readFoundationJobs().filter(j => !j.packetId && !j.absorbedInto && !j.supersededBy);
   const checker = landingChecker(jobs);
   const landed = new Set(jobs.filter(checker.isLanded).map(j => j.id));
   const pick = claims => {
     const result = planBatch({ jobs, landed, dirty: dirtyFiles(), ...activeWork(jobs), claims,
-      width, only, worker, packet: packetChangesPaths });
+      width, only, worker, board, packet: packetChangesPaths });
     if (gitHead() !== head) throw Error('HEAD changed during selection. Run the picker again.');
     return { head, integrated: landed.size, open: jobs.length - landed.size, ...result };
   };
@@ -187,24 +199,24 @@ async function main(args) {
     console.log('Released ' + release.join(', '));
     return;
   }
-  if (args.some(a => !/^(?:\d+|--(?:claim|briefs|json|explain)|--only=[\w,-]+|--worker=(?:codex|deepseek))$/.test(a))) {
-    throw Error('Usage: fnd-next.mjs [width] [--only=id,id] [--worker=codex|deepseek] [--claim] [--briefs|--json] [--explain]');
+  if (args.some(a => !/^(?:\d+|--(?:claim|briefs|json|explain)|--only=[\w,-]+|--board=[a-z]+|--worker=(?:codex|deepseek))$/.test(a))) {
+    throw Error('Usage: fnd-next.mjs [width] [--only=id,id] [--board=ember|engine|art|ui|design|sound] [--worker=codex|deepseek] [--claim] [--briefs|--json] [--explain]');
   }
   const width = Number(args.find(a => /^\d+$/.test(a)) || 3);
   const claim = args.includes('--claim');
   const { formatBrief } = await import('./fnd-packet.mjs');
-  const result = pickLive({ width, only: val('--only')?.split(','), claim, worker: val('--worker') });
+  const result = pickLive({ width, only: val('--only')?.split(','), claim, board: val('--board'), worker: val('--worker') });
   if (args.includes('--json')) { console.log(JSON.stringify({ ...result, claimed: claim })); return; }
   const { active, picks, blocked, decisions } = result;
   console.log(result.open + ' open · active ' + (active.join(', ') || 'none') + ' · ' + (claim ? 'assigned' : 'preview'));
   for (const p of picks) {
     console.log(args.includes('--briefs') || claim ? formatBrief(p, result.head) :
-      [p.id, p.role, p.job.outcome || p.job.domain, p.job.title].join('\t'));
+      [p.id, board ? p.board : p.role, p.job.outcome || p.job.domain, p.job.title].join('\t'));
   }
   if (decisions.length) console.log('Lead must correct the brief before assignment: ' + decisions.map(d => d.id).join(', '));
   if (args.includes('--explain') || val('--only') || !picks.length) {
     for (const row of [...blocked, ...decisions]) {
-      if (!['needs', 'owner'].includes(row.reason) || val('--only')) console.log(row.id, row.reason, row.detail || row.fix || '');
+      if (!['needs', 'owner', 'board'].includes(row.reason) || val('--only')) console.log(row.id, row.reason, row.detail || row.fix || '');
     }
   }
 }

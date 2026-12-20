@@ -4,6 +4,21 @@ This page holds the reference targets, the laptop pass line and dated readings.
 The [work list](fh2-jobs.json) sets dependencies. See the [engine map](../../design/program/engine/TARGET.md)
 for live ownership and [playable flight](../../design/overhaul/10_ENGINE.md) for the actions to observe.
 
+## December 19 integration check
+
+Source 143991ae7b, hardware Chromium, Intel 7D45 D3D11, 1280×720, one session. Both doors accepted thrust, produced moving frames and paused. Swarm retired to title. No console warnings or errors. Canvas comparisons suppress the HUD. These are source observations, not retail FPS or physical-phone acceptance.
+
+| Door | Launch | Render pipelines span | Simulation over 20.04 s | Thrust speed |
+| --- | ---: | ---: | ---: | ---: |
+| Swarm | 31.81 s | 25.2 s | 16.58 s (0.828×) | 10.6 → 193.9 |
+| Adventure | 30.86 s | 22.5 s | 10.45 s (0.522×) | 0.3 → 182.4 |
+
+At c7286c5933, the same hardware route with an added HUD frame after each timed window passed movement, pause and Swarm return in both launches. Swarm revealed in 28.67 s (21.4 s pipelines), advanced 17.60 s in 20.06 s (0.877×) and reached 191.2. Adventure revealed in 19.31 s (15.0 s pipelines), advanced 18.93 s in 20.06 s (0.944×) and reached 192.9. No console or page errors. The first probe attempt read a missing adapter before initialization. The later failure frame identified native D3D11, so the probe now allows the renderer to initialize and still strictly verifies the adapter. HUD frames show the Foundry gate competing with the hull and coincident Adventure minimap labels. Use PLAY-GATE and FX-51. Host conditions and preparation differ. These samples do not isolate a speedup.
+
+Adventure still falls behind. Keep authored time scale separate from lost steps. LOAD-16/21/22 should split enumeration, environment, upload, shadows and compile before blaming shader links. Compare retry reuse and replacement-device invalidation. Keep first-use variants ready.
+
+The short Adventure fight profile at 47c9cc3a54 averaged 20.09 ms, p95 32.48 ms, with 109 of 180 steps over 16.7 ms. Physics 4.63 ms includes native solve 0.94 ms. Tactical AI 3.88 ms includes classification 1.37 ms. Flight 1.25 ms. Snapshot packing 0.05 ms. Profiled step timings and transient allocations are diagnostic, not retail cadence or a leak. Prioritize SIM-32–35. A membership-only shortcut loses unstamped deaths and body swaps. Keep the sweep until writers publish those changes. Existing traffic, law and job offsets are already staggered.
+
 ## Target
 
 Measure the **retail build** in the desktop shell on the **Core Ultra 7 155U**

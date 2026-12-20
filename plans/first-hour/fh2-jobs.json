@@ -3,13 +3,13 @@
     {"id":"foundation-gate","scope":"foundation","direction":"Check one committed build, its replay floors and the code it replaces.","parts":["GATE-1","GATE-2","GATE-5","GATE-4","GATE-3","GATE-12","GATE-6","GATE-7","GATE-8","GATE-9","GATE-10","GATE-11","GATE-13","GATE-14","GATE-15","GATE-16","GATE-18","GATE-17","GATE-19","GATE-24","GATE-23","GATE-21","GATE-20a","GATE-20b","GATE-20c","GATE-20d","GATE-20e","GATE-20f","GATE-20g","GATE-20h","GATE-22"]},
     {"id":"foundation-time","scope":"foundation","direction":"Publish one clock and let input, camera and presentation use the same frame.","parts":["TIME-1","TIME-2","TIME-5","TIME-4","TIME-6","TIME-8","TIME-7","TIME-22","TIME-9","TIME-19","TIME-26","TIME-23","TIME-10","TIME-11","TIME-12","TIME-16","TIME-14","TIME-13","TIME-22a","TIME-24","TIME-17","TIME-18","TIME-21","TIME-27","TIME-28","TIME-3","TIME-20","TIME-25","TIME-15"]},
     {"id":"foundation-draw","scope":"foundation","direction":"Share materials, frame data and retained visible lists across passes.","parts":["DRAW-4","DRAW-7","DRAW-2","DRAW-3","DRAW-6","DRAW-5","DRAW-8","DRAW-27","DRAW-12","DRAW-9","DRAW-14","DRAW-10","DRAW-11","DRAW-13","DRAW-16","DRAW-21","DRAW-18","DRAW-26","DRAW-29","DRAW-28","DRAW-17","DRAW-20","DRAW-19","DRAW-22","DRAW-24","DRAW-15","DRAW-23","DRAW-25","RENDER-ORPHANS-1"]},
-    {"id":"foundation-life","scope":"foundation","direction":"Give each run a fresh worker and transfer a coherent frame and save at its boundaries.","parts":["LIFE-1","LIFE-20","LIFE-3","LIFE-4","LIFE-2","LIFE-12","LIFE-5","LIFE-6","LIFE-13","LIFE-9","LIFE-7","LIFE-10","LIFE-11","LIFE-15","LIFE-23","LIFE-16","LIFE-21","LIFE-14","LIFE-8","LIFE-17","LIFE-29","LIFE-22","LIFE-31","LIFE-25","LIFE-19","LIFE-18","LIFE-32","LIFE-24","LIFE-26","LIFE-27","LIFE-34","LIFE-40","LIFE-41","LIFE-28","LIFE-42","LIFE-36","LIFE-37","LIFE-35","LIFE-38","LIFE-39","LIFE-33","LIFE-43","LIFE-30","LIFE-44","LIFE-45","LIFE-46","LIFE-47","LIFE-49","LIFE-48","LIFE-50","LIFE-51","LIFE-56","LIFE-57","LIFE-53","LIFE-54","LIFE-55","LIFE-58","LIFE-59","LIFE-61","LIFE-60","LIFE-52a","LIFE-52b","LIFE-52c","LIFE-52d","LIFE-52e","LIFE-52f","LIFE-52g","LIFE-52h","LIFE-52i","LIFE-52j","LIFE-52k","LIFE-52l","LIFE-52","LIFE-62","LIFE-W1","LIFE-W4","LIFE-W3","LIFE-W2","LIFE-W5","LIFE-W6","LIFE-W7","LIFE-W8","LIFE-W9","LIFE-W10","LIFE-W11"]},
-    {"id":"foundation-sim","scope":"foundation","direction":"Use one world journal, query and simulation step for every actor.","parts":["SIM-1","SIM-27","SIM-4","SIM-5","SIM-6","SIM-11","SIM-22","SIM-15","SIM-26","SIM-3","SIM-14","SIM-7","SIM-17","SIM-18","SIM-19","SIM-8","SIM-9","SIM-10","SIM-23","SIM-20a","SIM-20","SIM-16","SIM-2","SIM-24","SIM-21","SIM-25","SIM-12a","SIM-12b","SIM-12","SIM-13a","SIM-13b","SIM-13c","SIM-13","SIM-28","SIM-30a","SIM-30b","SIM-30c","SIM-30d","SIM-30e","SIM-30","SIM-29a","SIM-29b","SIM-29c","SIM-29","SIM-31a","SIM-31b","SIM-31"]},
+    {"id":"foundation-life","scope":"foundation","direction":"Give each run a fresh worker and transfer a coherent frame and save at its boundaries.","parts":["LIFE-1","LIFE-20","LIFE-3","LIFE-4","LIFE-2","LIFE-12","LIFE-5","LIFE-6","LIFE-13","LIFE-9","LIFE-7","LIFE-10","LIFE-11","LIFE-15","LIFE-23","LIFE-16","LIFE-21","LIFE-14","LIFE-8","LIFE-17","LIFE-29","LIFE-22","LIFE-31","LIFE-25","LIFE-19","LIFE-18","LIFE-32","LIFE-24","LIFE-26","LIFE-27","LIFE-34","LIFE-40","LIFE-41","LIFE-28","LIFE-42","LIFE-36","LIFE-37","LIFE-35","LIFE-38","LIFE-39","LIFE-33","LIFE-43","LIFE-30","LIFE-44","LIFE-45","LIFE-46","LIFE-47","LIFE-49","LIFE-48","LIFE-50","LIFE-51","LIFE-56","LIFE-57","LIFE-53","LIFE-54","LIFE-55","LIFE-58","LIFE-59","LIFE-61","LIFE-60","LIFE-52a","LIFE-52b","LIFE-52c","LIFE-52d","LIFE-52e","LIFE-52f","LIFE-52g","LIFE-52h","LIFE-52i","LIFE-52j","LIFE-52k","LIFE-52l","LIFE-52","LIFE-62","LIFE-W1","LIFE-W4","LIFE-W3","LIFE-W2","LIFE-W5","LIFE-W6","LIFE-W7","LIFE-W8","LIFE-W9","LIFE-W10","LIFE-W11","LIFE-63","LIFE-64"]},
+    {"id":"foundation-sim","scope":"foundation","direction":"Use one world journal, query and simulation step for every actor.","parts":["SIM-1","SIM-27","SIM-4","SIM-5","SIM-6","SIM-11","SIM-22","SIM-15","SIM-26","SIM-3","SIM-14","SIM-7","SIM-17","SIM-18","SIM-19","SIM-8","SIM-9","SIM-10","SIM-23","SIM-20a","SIM-20","SIM-16","SIM-2","SIM-24","SIM-21","SIM-25","SIM-12a","SIM-12b","SIM-12","SIM-13a","SIM-13b","SIM-13c","SIM-13","SIM-28","SIM-30a","SIM-30b","SIM-30c","SIM-30d","SIM-30e","SIM-30","SIM-29a","SIM-29b","SIM-29c","SIM-29","SIM-31a","SIM-31b","SIM-31","SIM-32","SIM-33","SIM-34","SIM-35"]},
     {"id":"foundation-struct","scope":"foundation","direction":"Consolidate ownership, documentation and the work list. Remove obsolete paths.","parts":["STRUCT-20","STRUCT-14","STRUCT-15","STRUCT-18","STRUCT-16","STRUCT-12","STRUCT-3","STRUCT-4","STRUCT-9","STRUCT-8","STRUCT-10","STRUCT-1","STRUCT-2","STRUCT-5","STRUCT-6","STRUCT-7","STRUCT-29","STRUCT-30","STRUCT-32","STRUCT-22","STRUCT-17","STRUCT-26","STRUCT-21","STRUCT-25","STRUCT-33","STRUCT-19","STRUCT-34","STRUCT-31","STRUCT-35","STRUCT-36"]},
     {"id":"foundation-load","scope":"foundation","direction":"Prepare each place behind one loading promise and track its residency in one ledger.","parts":["LOAD-5","LOAD-6","LOAD-10","LOAD-7","LOAD-9","LOAD-12","LOAD-15","LOAD-11","LOAD-8","LOAD-16","LOAD-17","LOAD-14","LOAD-25","LOAD-20","LOAD-32","LOAD-13","LOAD-27","LOAD-18","LOAD-21","LOAD-33","LOAD-19","LOAD-26","LOAD-22","LOAD-23","LOAD-28","LOAD-34","LOAD-30","LOAD-35","LOAD-36","LOAD-24","LOAD-37","LOAD-31","LOAD-1","LOAD-2","LOAD-3","LOAD-4","LOAD-5B"]},
     {"id":"foundation-fx","scope":"foundation","direction":"Share the graphics context and schedule HUD, effects and audio from the displayed frame. Build physical VFX and animation through the existing owners. See the VFX and animation section in foundation/FOUNDATION.md for integration order and performance decisions.","parts":["FX-17","FX-2","FX-1","FX-14","FX-16","FX-3","FX-15","FX-8","FX-9","FX-10","FX-11","FX-21","FX-12","FX-18","FX-13","FX-22","FX-19","FX-4","FX-20","FX-5","FX-7","FX-6","FX-23","FX-25","FX-24","FX-26","FX-27","FX-28","FX-29","FX-30","FX-31","FX-32","FX-33","FX-34","FX-35","FX-36","FX-37","FX-38","FX-39","FX-40","FX-41","FX-42","FX-43","FX-44","FX-45","FX-46","FX-47","FX-48","FX-49","FX-50","FX-51","FX-52","FX-53","FX-54"]},
     {"id":"foundation-save","scope":"foundation","direction":"Keep verified saves and racing results durable across runs and upgrades.","parts":["SAVE-S1","SAVE-S2","SAVE-S3","SAVE-S4","SAVE-S5","SAVE-S6"]},
-    {"id":"foundation-play","scope":"foundation","direction":"Close the existing playable game through its real controls, physical outcome, picture, sound and repeat session.","parts":["PLAY-VIEW","PLAY-HOVER","PLAY-INSTRUMENTS","PLAY-FRAME","PLAY-SCENE","PLAY-POWERS","PLAY-AIM","PLAY-LINE","PLAY-SWARM","PLAY-WORK","PLAY-SHELL"]},
+    {"id":"foundation-play","scope":"foundation","direction":"Close the existing playable game through its real controls, physical outcome, picture, sound and repeat session.","parts":["PLAY-VIEW","PLAY-HOVER","PLAY-INSTRUMENTS","PLAY-FRAME","PLAY-SCENE","PLAY-POWERS","PLAY-AIM","PLAY-LINE","PLAY-SWARM","PLAY-WORK","PLAY-SHELL","PLAY-REEL","PLAY-GATE","PLAY-DEAL","PLAY-LEAD","PLAY-TARE"]},
     {"id":"foundation-content","scope":"foundation","direction":"Give the ships, powers and places already in the game one definition each. Keep new content out of this pass.","parts":["CONTENT-1","CONTENT-2","CONTENT-3"]},
     {"id":"foundation-cam","scope":"foundation","direction":"Keep the ship readable and steady through flight and loading.","parts":["CAM-1","CAM-2"]},
     {"id":"launch-retry","scope":"foundation","direction":"Retry the same ship or save after a worker dies. Back cancels every waiter. On a jump keep the tow and old frame until one committed arrival can accept control.","parts":["fh2-launch-worker","fh2-launch-continue","fh2-launch-abandon","fh2-launch-crossing","fh2-launch-berth"]},
@@ -30083,7 +30083,7 @@
   "priority": 72,
   "tests": [
     "test/reference-append-only-safety.test.mjs",
-    "test/test-tiers.test.mjs"
+    "test/replay-fingerprint.test.mjs"
   ],
   "retire": "Remove redundant recording code only after all callers and older save fixtures have moved.",
   "outcome": "release"
@@ -30286,7 +30286,8 @@
   "player": "During a quiet coasting interval unchanged text causes no DOM writes. A new warning appears without waiting for the next ranking pass. A paused screen still refreshes and a market crossing announces once after reopening.",
   "retire": "Remove the derelict counters, frame-modulo screen refresh, watchlist timer and duplicate HUD comparison helper. Reuse the returned frameTasks scheduler.",
   "outcome": "feedback",
-  "priority": 12
+  "priority": 12,
+  "board": "ui"
 },
 {
   "id": "GATE-9",
@@ -31308,7 +31309,8 @@
     "room-cook"
   ],
   "outcome": "streaming",
-  "priority": 35
+  "priority": 35,
+  "board": "engine"
 },
 {
   "id": "STRUCT-8",
@@ -31460,7 +31462,7 @@
   "title": "Reveal only the required first picture owned by the active loading session",
   "wave": 14,
   "phase": "reveal",
-  "design": "Create one cancellable requirement in LoadSession for the selected arrival, current fitted roster and immediate hazards. Feed it from actual preparation completions, weighted by unique units, and the first submitted matching picture. Frame-independent preparation must settle without rendering. Require current attachment and matching GPU receipts, then the submitted frame before reveal. Keep future waves, optional dressing and unrelated sectors on the bounded speculative queue. Route required failure and stall to Retry or Back with the stage label. Preserve the loading video and existing under-cover first-frame settling.",
+  "design": "Create one cancellable requirement in LoadSession for the selected arrival, current fitted roster and immediate hazards. Feed it from actual preparation completions, weighted by unique units, and the first submitted matching picture. Frame-independent preparation must settle without rendering. Require current attachment and matching GPU receipts, then the submitted frame before reveal. Keep future waves, optional dressing and unrelated sectors on the bounded speculative queue. Route required failure and stall to Retry or Back with the stage label. Preserve the loading video and existing under-cover first-frame settling. Tag reveal dependencies with the actual first camera, fitted ship and immediate input. Separate root enumeration, texture upload, shadow and compile time within the pipeline span. Do not charge all of it to shaders. A first shot, grab, pickup, impact or death cannot trigger a cold fallback.",
   "deletes": [],
   "check": "Run test/load-session.test.mjs and test/boot-stage-ledger.test.mjs and test/opening-loading-admission.test.mjs and test/swarm-again-session-recook.test.mjs through own-tree. With presentation paused, preparation completes but reveal waits for the matching submission. Test stale submission, fatal unit, stalled work, Back and Again reusing unchanged resources.",
   "dependsOn": [
@@ -31495,7 +31497,7 @@
   "budgetMin": 120,
   "files": [
     "src/core/loadSession.js",
-    "src/render/residency/require.js",
+    "src/render/residencyManager.js",
     "src/render/flightCook.js",
     "src/render/pipelineReadiness.js",
     "src/render/renderer.js",
@@ -31519,7 +31521,8 @@
   ],
   "retire": "End independent decisions from polling OPENING_ADMISSION_HANDLES and elapsed-time promotion to ready. Keep individual stage handles for cancellation and progress only.",
   "outcome": "streaming",
-  "priority": 35
+  "priority": 5,
+  "board": "engine"
 },
 {
   "id": "STRUCT-1",
@@ -31845,7 +31848,8 @@
   ],
   "retire": "Retire duplicate admission drain deadlines as reveal owners. Preserve the visual settling interval and unrelated boot failure handling.",
   "outcome": "streaming",
-  "priority": 35
+  "priority": 35,
+  "board": "ui"
 },
 {
   "id": "LIFE-23",
@@ -32442,7 +32446,8 @@
   ],
   "retire": "Remove the second rigid submission owner and bench toggles while retaining actual carrier admission and native shadow coverage.",
   "outcome": "rendering",
-  "priority": 35
+  "priority": 35,
+  "board": "art"
 },
 {
   "id": "DRAW-11",
@@ -32491,7 +32496,8 @@
   ],
   "retire": "Eliminate temporary private hit material swaps for submitted rows. Retain the direct fallback until its last unsupported consumer moves.",
   "outcome": "rendering",
-  "priority": 35
+  "priority": 35,
+  "board": "art"
 },
 {
   "id": "GATE-11",
@@ -32562,7 +32568,7 @@
   "priority": 40,
   "tests": [
     "test/finish-factory.test.mjs",
-    "test/test-tiers.test.mjs",
+    "test/agent-loop.test.mjs",
     "test/station-walk-route-coverage.test.mjs"
   ],
   "outcome": "release"
@@ -32664,7 +32670,8 @@
   ],
   "retire": "Remove unnecessary per-colour material allocation for carrier-backed hulls while preserving map and shader distinctions and direct-draw ownership.",
   "outcome": "rendering",
-  "priority": 35
+  "priority": 35,
+  "board": "art"
 },
 {
   "id": "LIFE-8",
@@ -32761,7 +32768,8 @@
   "tests": [
     "test/pose-table-combat-coverage.test.mjs",
     "test/live-pose-publication.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "LIFE-17",
@@ -33238,7 +33246,8 @@
     "src/render/shaderLinkReporter.js",
     "test/shader-link-reporter.test.mjs",
     "test/flight-start-residency-program.test.mjs",
-    "test/urgent-serial-pipeline-admission.test.mjs"
+    "test/urgent-serial-pipeline-admission.test.mjs",
+    "src/render/flightCook.js"
   ],
   "serialOn": [],
   "tagAliases": [
@@ -33439,7 +33448,7 @@
     "src/render/titlePipelineWarm.js",
     "src/render/crucibleWarmPackageResidency.js",
     "src/render/flightCook.js",
-    "src/render/residency/require.js",
+    "src/render/residencyManager.js",
     "test/swarm-menu-scene-warm.test.mjs",
     "test/d21-crucible-warm-package-residency.test.mjs",
     "test/swarm-again-session-recook.test.mjs"
@@ -33455,7 +33464,8 @@
   ],
   "retire": "Replace separate menu and early roster starts that build the same holders. Keep the downstream flightCook and carrier preparation callers on one shared result.",
   "outcome": "streaming",
-  "priority": 35
+  "priority": 35,
+  "board": "engine"
 },
 {
   "id": "LOAD-13",
@@ -33870,7 +33880,8 @@
   "player": "Start, shorten, cull, reveal and release a swing and a chain. No stale tail or missing first segment appears. A still line uploads nothing, a moving segment updates its own span and a seam keeps pulsing.",
   "retire": "Replace unconditional full position and color uploads in the four strip writers. Keep the existing seam publisher and test upload behavior through real geometry.",
   "outcome": "feedback",
-  "priority": 15
+  "priority": 15,
+  "board": "art"
 },
 {
   "id": "DRAW-21",
@@ -34184,7 +34195,8 @@
     "test/launch-abandon.test.mjs",
     "test/launch-continue.test.mjs",
     "test/worker-delayed-consumer.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "LIFE-40",
@@ -34260,7 +34272,8 @@
     "test/adventure-restore-camera.test.mjs",
     "test/al-fight-3-charge-cells.test.mjs",
     "test/anvil-orchard-away-sector-continue.test.mjs"
-  ]
+  ],
+  "board": "ember"
 },
 {
   "id": "LIFE-41",
@@ -34333,7 +34346,8 @@
     "test/ceres-workfleet-attachment-save.test.mjs",
     "test/checkpoint-tow.test.mjs",
     "test/cinderglass-inspection-extension.test.mjs"
-  ]
+  ],
+  "board": "ember"
 },
 {
   "id": "LIFE-28",
@@ -34391,7 +34405,8 @@
     "test/worker-delayed-consumer.test.mjs",
     "test/continue-picture-admission.test.mjs",
     "test/render-table-combat-groups.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "LIFE-42",
@@ -34460,7 +34475,8 @@
     "test/live-sector-cook-owner-runtime.test.mjs",
     "test/nemesis-enemy-mind-save.test.mjs",
     "test/pro-experiences-integration.test.mjs"
-  ]
+  ],
+  "board": "ember"
 },
 {
   "id": "LIFE-36",
@@ -34544,9 +34560,7 @@
     "test/career-ladders-new-game-reset.test.mjs:resetRunState",
     "test/career-ladders-new-game-reset.test.mjs:FRESH_RUN_SYSTEMS",
     "test/career-ladders-new-game-reset.test.mjs:resetFreshRunSystems",
-    "test/cinderglass-job-assembly.test.mjs:FRESH_RUN_SYSTEMS",
     "test/cinderglass-job-combined-worker.test.mjs:resetFreshRunSystems",
-    "test/cloak-new-game-reset.test.mjs:FRESH_RUN_SYSTEMS",
     "test/crew-446.test.mjs:resetRunState",
     "test/crucible-run-state.test.mjs:FRESH_RUN_SYSTEMS",
     "test/crucible-run-state.test.mjs:resetFreshRunSystems",
@@ -34576,7 +34590,9 @@
   ],
   "wave": 25,
   "plannedWave": 25,
-  "leadNotes": [],
+  "leadNotes": [
+    "Keep the cloak and Cinderglass ordering tests while reset is live. Their FRESH_RUN_SYSTEMS reads are assertions, not private boot calls. Migrate the assertions with the actual retained-host removal."
+  ],
   "verify": {
     "ok": true,
     "problems": "",
@@ -34613,7 +34629,8 @@
     "test/career-ladders-new-game-reset.test.mjs",
     "test/cinderglass-job-assembly.test.mjs",
     "test/cinderglass-job-combined-worker.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "LIFE-35",
@@ -34689,7 +34706,8 @@
     "test/launch-continue.test.mjs",
     "test/launch-abandon.test.mjs",
     "test/continue-picture-admission.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "LIFE-38",
@@ -34698,20 +34716,16 @@
   "design": "Move only private reset and boot callers in these tools and fixtures to simTestHost using real launch options. Compare independent run observations through the public host. Keep single-system setup local and preserve behavioral assertions. Remove stale implementation pins.",
   "deletes": [
     "test/load-drops-abandoned-timeline.test.mjs:resetRunState",
-    "test/m4-regional-ecology.test.mjs:FRESH_RUN_SYSTEMS",
     "test/material-systems-new-game.test.mjs:resetFreshRunSystems",
     "test/new-game-drops-yard-jobs.test.mjs:runNewGameSimBoot",
     "test/new-game-plus.test.mjs:FRESH_RUN_SYSTEMS",
     "test/new-game-plus.test.mjs:resetFreshRunSystems",
     "test/one-chase-zoom.test.mjs:resetRunState",
     "test/payload-transition-boundary.test.mjs:resetRunState",
-    "test/physics-venue-new-game-boot.test.mjs:runNewGameSimBoot",
     "test/post-ending-replay-chains.test.mjs:FRESH_RUN_SYSTEMS",
     "test/post-ending-replay-chains.test.mjs:resetFreshRunSystems",
     "test/pro-experiences-industrialDisasters.test.mjs:runNewGameSimBoot",
     "test/race-gate-residency.test.mjs:runNewGameSimBoot",
-    "test/racing-launch-lifecycle.test.mjs:resetRunState",
-    "test/racing-refinement.test.mjs:resetRunState",
     "test/rc-felt-475-4242.test.mjs:resetRunState"
   ],
   "check": "Switch campaign to venue and back. Preserve only NG+ benefits and the selected starter. Run each named test file serially in groups of at most eight. Syntax-check the named tools.",
@@ -34729,7 +34743,9 @@
   ],
   "wave": 25,
   "plannedWave": 25,
-  "leadNotes": [],
+  "leadNotes": [
+    "The venue test injects a failing owner and must continue to exercise rejection. Retain that seam and the two racing quarantine tests against the real retained host until LIFE-46. Never emulate a successful boot by replacing three state bags."
+  ],
   "verify": {
     "ok": true,
     "problems": "",
@@ -34766,7 +34782,8 @@
     "test/load-drops-abandoned-timeline.test.mjs",
     "test/m4-regional-ecology.test.mjs",
     "test/material-systems-new-game.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "LIFE-39",
@@ -34839,7 +34856,8 @@
     "test/run-cycle-flat-counts.test.mjs",
     "test/save-restore-hardening.test.mjs",
     "test/scissorwake.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "LIFE-33",
@@ -34908,7 +34926,8 @@
     "test/save-fixture-ladder.test.mjs",
     "test/save-tether-reference-restore.test.mjs",
     "test/save-temporary-load-continuity.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "LIFE-43",
@@ -35018,7 +35037,8 @@
     "test/pro-06-exit-to-menu-autosave.test.mjs",
     "test/run-reset-production-coverage.test.mjs",
     "test/fresh-run-reset-owners.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "TIME-20",
@@ -35135,7 +35155,8 @@
   "player": "Cross the apron, rebase and change station while docking. The same berth remains lit and animated without re-uploading unchanged geometry. Moving wash and salvage cues follow their own endpoints and retire on departure.",
   "retire": "Remove repeated world-to-local vertex rewrites for stable cue geometry. Reuse existing programs and retain genuinely moving geometry.",
   "outcome": "feedback",
-  "priority": 35
+  "priority": 35,
+  "board": "art"
 },
 {
   "id": "LIFE-30",
@@ -35313,11 +35334,12 @@
     "FND:LIFE-44"
   ],
   "outcome": "run continuity",
-  "priority": 35,
+  "priority": 5,
   "tests": [
     "test/launch-intent.test.mjs",
     "test/new-game-start-transition.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "LIFE-45",
@@ -35422,12 +35444,13 @@
     "worker-save"
   ],
   "outcome": "run continuity",
-  "priority": 25,
+  "priority": 5,
   "tests": [
     "test/restore-session-open-failure.test.mjs",
     "test/save-staged-validate-swap.test.mjs",
     "test/save-tether-reference-restore.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "SIM-3",
@@ -35560,7 +35583,8 @@
   "player": "Saturate lights with distant flashes, thrust and take a close hit. The contact stays readable, the plume follows throttle and both fade without leaking across restart.",
   "retire": "Retire private VFX light slots and independent decay. Preserve the callable _decayEventLights entry to the shared owner, including the unchanged lab.",
   "outcome": "feedback",
-  "priority": 35
+  "priority": 35,
+  "board": "art"
 },
 {
   "id": "FX-21",
@@ -35727,7 +35751,8 @@
     "particles"
   ],
   "outcome": "feedback",
-  "priority": 35
+  "priority": 35,
+  "board": "art"
 },
 {
   "id": "SIM-14",
@@ -35892,7 +35917,8 @@
   "player": "Two live readers of the same point perform one projection. Turn, resize, rebase and reuse a target id. The warning follows the new hull while the old hit stays at impact and a behind-camera indicator retains its direction.",
   "retire": "Remove duplicate projections at actual call sites. Leave consumers of already-projected marks untouched and preserve the public worldToScreen callback.",
   "outcome": "feedback",
-  "priority": 35
+  "priority": 35,
+  "board": "ui"
 },
 {
   "id": "LIFE-46",
@@ -35927,7 +35953,9 @@
   ],
   "wave": 29,
   "plannedWave": 29,
-  "leadNotes": [],
+  "leadNotes": [
+    "When the last retained worker is gone, migrate its ecology, cloak and Cinderglass order pins to actual first decisions, the venue stub to failed handoff, and racing to real slot isolation across two complete hosts. Keep rejection and quarantine checks."
+  ],
   "verify": {
     "ok": true,
     "problems": "",
@@ -35951,7 +35979,14 @@
     "test/traffic-restore-roster.test.mjs",
     "test/save-capture-detached.test.mjs",
     "test/save-temporary-load-continuity.test.mjs",
-    "test/save-old-version-continue-matrix.test.mjs"
+    "test/save-old-version-continue-matrix.test.mjs",
+    "test/physics-venue-new-game-boot.test.mjs",
+    "test/racing-launch-lifecycle.test.mjs",
+    "test/racing-refinement.test.mjs",
+    "test/cinderglass-job-assembly.test.mjs",
+    "test/cloak-new-game-reset.test.mjs",
+    "test/m4-regional-ecology.test.mjs",
+    "scripts/check-m4-regional-ecology.mjs"
   ],
   "serialOn": [
     "replays",
@@ -35966,12 +36001,13 @@
     "FND:LIFE-46"
   ],
   "outcome": "run continuity",
-  "priority": 25,
+  "priority": 5,
   "tests": [
     "test/save-restore-atomicity.test.mjs",
     "test/save-worker-async-restore.test.mjs",
     "test/save-stale-restore-error.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "SIM-17",
@@ -36114,7 +36150,8 @@
   "player": "A force burst transports matter across a surface, collides once, changes material correctly and expires through pause and rebase. The next session starts empty.",
   "retire": "Remove ForceParticleFlow, duplicate parcel loops and unused shipping imports. Keep unchanged VFX lab and demo entry points working.",
   "outcome": "feedback",
-  "priority": 35
+  "priority": 35,
+  "board": "art"
 },
 {
   "id": "GATE-15",
@@ -36174,7 +36211,8 @@
   "tests": [
     "test/check-retail-boot.test.mjs"
   ],
-  "outcome": "release"
+  "outcome": "release",
+  "board": "engine"
 },
 {
   "id": "LIFE-47",
@@ -36255,7 +36293,8 @@
     "test/launch-abandon.test.mjs",
     "test/load-stall-watch.test.mjs",
     "test/launch-worker.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "SIM-18",
@@ -36493,7 +36532,8 @@
   "tests": [
     "test/check-ci-report.test.mjs"
   ],
-  "outcome": "release"
+  "outcome": "release",
+  "board": "engine"
 },
 {
   "id": "LIFE-49",
@@ -36764,12 +36804,12 @@
     "src/ai/core/brain.js",
     "src/core/spatialQuery.js",
     "src/core/csrGrid.js",
-    "src/core/spatialHash.js",
     "test/pack-hazard-gaps.test.mjs",
     "test/ai-core-live-frame.test.mjs",
     "test/ai-sensor-cloak-edge.test.mjs",
     "test/ai-core-orders-formations.test.mjs",
-    "test/csr-grid.test.mjs"
+    "test/csr-grid.test.mjs",
+    "src/systems/aiPorts.js"
   ],
   "serialOn": [],
   "tagAliases": [
@@ -36989,7 +37029,8 @@
     "test/pro-06-exit-to-menu-autosave.test.mjs",
     "test/save-unload-home.test.mjs",
     "test/save-exit-quota.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "SIM-16",
@@ -37103,7 +37144,8 @@
   "player": "Quit during a loop and a pending station notice. Start another run with the same entity id. Neither old voice plays, mute and device settings persist and the new cue sounds once.",
   "retire": "Replace the hand-maintained _sessionBoundaryReset field list with cancellation and one session replacement.",
   "outcome": "feedback",
-  "priority": 35
+  "priority": 35,
+  "board": "sound"
 },
 {
   "id": "LOAD-18",
@@ -37157,7 +37199,8 @@
   ],
   "retire": "Retire the independent firstFlightDeferred time window and its duplicate checks once the current submission and queued work have explicit owners. Keep exact resource and submission capture producers used by recovery.",
   "outcome": "streaming",
-  "priority": 35
+  "priority": 35,
+  "board": "engine"
 },
 {
   "id": "GATE-18",
@@ -37215,7 +37258,8 @@
   ],
   "priority": 72,
   "tests": [],
-  "outcome": "release"
+  "outcome": "release",
+  "board": "engine"
 },
 {
   "id": "SIM-2",
@@ -37333,14 +37377,15 @@
   "player": "Show a hover label, tension percentage and hit receipt, then open settings and return. The miniature stays scoped and no duplicate chrome appears in flight.",
   "retire": "Remove the three redundant skin-name branches. Keep the mounted skin and preview contract.",
   "outcome": "feedback",
-  "priority": 35
+  "priority": 35,
+  "board": "ui"
 },
 {
   "id": "LOAD-21",
   "title": "Remove duplicate flight warm passes for already admitted layouts",
   "wave": 34,
   "phase": "reveal",
-  "design": "During flightCook preparation and finish, join outstanding work by exact material, geometry, program, pass, target and device layout. Feed newly discovered first-flight effects and post or shadow variants as deltas into the same preparation. Reuse a matching verified receipt instead of reissuing the table or touching every subject again. Preserve first actual target binding, attachment and fallback confirmation for unsupported variants. Keep independent Works and UI contexts scoped to their devices.",
+  "design": "During flightCook preparation and finish, join outstanding work by exact material, geometry, program, pass, target and device layout. Feed newly discovered first-flight effects and post or shadow variants as deltas into the same preparation. Reuse a matching verified receipt instead of reissuing the table or touching every subject again. Preserve first actual target binding, attachment and fallback confirmation for unsupported variants. Keep independent Works and UI contexts scoped to their devices. Share completion by renderer/device epoch, actual material variant, pass and target. Include attached descendants once, retain detached roots. A new context or changed leaf needs fresh proof. Check cold launch, retry and door swap.",
   "deletes": [],
   "check": "Run test/flight-program-table.test.mjs and test/opening-effect-warm.test.mjs and test/flight-start-residency-program.test.mjs through own-tree. Open a scene with a shared hull layout and a distinct late effect, then repeat on a second target. The former joins existing work, only missing pass bindings issue, and a failed variant cannot be reported ready.",
   "dependsOn": [
@@ -37378,7 +37423,6 @@
     "src/render/programCanon.js",
     "src/render/openingEffectWarm.js",
     "src/render/post/spaceRenderGraph.js",
-    "src/render/residency/require.js",
     "test/flight-program-table.test.mjs",
     "test/opening-effect-warm.test.mjs",
     "test/flight-start-residency-program.test.mjs"
@@ -37394,7 +37438,8 @@
   ],
   "retire": "Remove the second full compile, post-process warm and per-subject target touch for verified unchanged bindings. Keep program identity and required first touches.",
   "outcome": "streaming",
-  "priority": 35
+  "priority": 5,
+  "board": "engine"
 },
 {
   "id": "LOAD-33",
@@ -37432,7 +37477,7 @@
     "src/render/load/warmShared.js",
     "src/render/renderer.js",
     "src/render/deferredAdventureStock.js",
-    "src/render/residency/require.js",
+    "src/render/residencyManager.js",
     "src/render/instanceLayer/sectorResidency.js",
     "src/core/loadSession.js",
     "src/main.js",
@@ -37451,7 +37496,8 @@
   ],
   "retire": "Remove repeated saved-roster construction and a second request for an already prepared sector. Keep keepGpu where existing cross-run recovery still consumes it.",
   "outcome": "streaming",
-  "priority": 35
+  "priority": 35,
+  "board": "engine"
 },
 {
   "id": "LIFE-51",
@@ -37523,7 +37569,8 @@
   "tests": [
     "test/run-state-tick-gate.test.mjs",
     "test/launch-intent.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "SIM-24",
@@ -37711,7 +37758,8 @@
   ],
   "retire": "Remove the independent first-picture retry wrapper and elapsed-time release decision. Keep the sector-entry resume operation until its caller migrates.",
   "outcome": "streaming",
-  "priority": 35
+  "priority": 35,
+  "board": "engine"
 },
 {
   "id": "FX-4",
@@ -37759,7 +37807,8 @@
   "player": "Resize and scroll with a corner cell selected. Its overlay and pick remain aligned, including after closing and reopening Works.",
   "retire": "Remove layout reads inside pickCell and duplicate pointer handlers. Keep the one invalidation-time measurement.",
   "outcome": "feedback",
-  "priority": 35
+  "priority": 35,
+  "board": "ui"
 },
 {
   "id": "GATE-17",
@@ -37884,7 +37933,8 @@
   "player": "Send live boss HP and chain events during flight, pause and victory. Exactly one current bar and chain appear, transient banners still play and the next non-Swarm run inherits neither.",
   "retire": "Remove the competing survival and juice layer mounts and bridge ownership writes. Preserve transient effects and the existing visual design.",
   "outcome": "feedback",
-  "priority": 35
+  "priority": 35,
+  "board": "ui"
 },
 {
   "id": "LOAD-26",
@@ -37946,7 +37996,8 @@
   ],
   "retire": "Remove recollection, merging and frame-driven composition for complete cooked hulls. Do not delete shared upgrade or fallback functions still needed for partial assets.",
   "outcome": "streaming",
-  "priority": 35
+  "priority": 35,
+  "board": "engine"
 },
 {
   "id": "SIM-25",
@@ -38166,7 +38217,8 @@
     "sector-index"
   ],
   "outcome": "crowded flight",
-  "priority": 35
+  "priority": 35,
+  "board": "engine"
 },
 {
   "id": "TIME-25",
@@ -38250,7 +38302,8 @@
     "test/input-modal-release-boundary.test.mjs",
     "test/input-device-robustness.test.mjs"
   ],
-  "outcome": "input and motion"
+  "outcome": "input and motion",
+  "board": "ui"
 },
 {
   "id": "STRUCT-5",
@@ -38515,7 +38568,8 @@
   "movesReplays": false,
   "firmness": "direct",
   "outcome": "crowded flight",
-  "priority": 35
+  "priority": 35,
+  "board": "engine"
 },
 {
   "id": "SIM-13",
@@ -38590,14 +38644,15 @@
   "player": "Start from an initialized state, restore, replace a room and query on the first step. No stale cover, missed pickup or reference to a deleted module remains.",
   "retire": "Delete SpatialHash and the old physics sync only after all gameplay, page, script and fixture imports have moved.",
   "outcome": "crowded flight",
-  "priority": 35
+  "priority": 35,
+  "board": "engine"
 },
 {
   "id": "LOAD-22",
   "title": "Replace duplicate opening scene enumeration with the attached resource roster",
   "wave": 37,
   "phase": "reveal",
-  "design": "Build first-picture subjects from the accepted actor and place attachments plus required effect, pooled, depth and shadow entries. Feed those same records into createOpeningSubmissionPlan and its receipt instead of recapturing identical roots on each phase. Rebuild the affected record when the fitting, generation, target or lifetime changes and support a full rebuild after invalidation. Keep stampOpeningSubmissionPackage, openingProgramSubjectKey, cancellation and the existing identity checks for other consumers.",
+  "design": "Build first-picture subjects from the accepted actor and place attachments plus required effect, pooled, depth and shadow entries. Feed those same records into createOpeningSubmissionPlan and its receipt instead of recapturing identical roots on each phase. Rebuild the affected record when the fitting, generation, target or lifetime changes and support a full rebuild after invalidation. Keep stampOpeningSubmissionPackage, openingProgramSubjectKey, cancellation and the existing identity checks for other consumers. Use the admission roster for Adventure as well as Swarm. Preserve detached owners while eliminating duplicate scene plus child traversal and environment binding.",
   "deletes": [],
   "check": "Run test/opening-submission-plan.test.mjs and test/opening-admission.test.mjs and test/opening-frame-admission-order.test.mjs through own-tree. Exercise a changed mount between planning and first submit, a shadow-only caster and a stale generation. The changed binding is detected without recollecting unchanged roots and the old receipt cannot release control.",
   "dependsOn": [
@@ -38631,7 +38686,7 @@
     "src/render/openingAdmission.js",
     "src/render/flightCook.js",
     "src/render/renderer.js",
-    "src/render/residency/require.js",
+    "src/render/residencyManager.js",
     "src/render/pipelineReadiness.js",
     "test/opening-submission-plan.test.mjs",
     "test/opening-admission.test.mjs",
@@ -38648,7 +38703,8 @@
   ],
   "retire": "Remove repeated full-scene census for unchanged admitted roots. Keep unrelated asyncAdmission and body-family classification and the tests that cover them.",
   "outcome": "streaming",
-  "priority": 35
+  "priority": 5,
+  "board": "engine"
 },
 {
   "id": "DRAW-18",
@@ -38766,7 +38822,8 @@
   "player": "Open Works, pick and drill at the edge, resize, close and return to flight. The board stays lit in the right rectangle and leaves no clipped world draw or second renderer.",
   "retire": "Remove the private WebGL context, its guard, resize and teardown, local environment bake and shadow-mode mutation together.",
   "outcome": "feedback",
-  "priority": 35
+  "priority": 35,
+  "board": "ui"
 },
 {
   "id": "GATE-19",
@@ -38822,7 +38879,8 @@
   ],
   "priority": 72,
   "tests": [],
-  "outcome": "release"
+  "outcome": "release",
+  "board": "engine"
 },
 {
   "id": "LOAD-23",
@@ -38904,7 +38962,8 @@
   ],
   "retire": "Remove repeated texture and geometry readiness walks for admitted unchanged draws. Keep protection for unsupported and recovering submissions.",
   "outcome": "streaming",
-  "priority": 35
+  "priority": 35,
+  "board": "engine"
 },
 {
   "id": "FX-7",
@@ -38969,7 +39028,8 @@
   "player": "Switch hull and loadout while the first preview is pending, then open the crew card. Only the current hull appears, its berth stays visible and Back releases the preview.",
   "retire": "Remove private preview renderers and the hardware-specific refusal of a second context. Keep the loading plate.",
   "outcome": "feedback",
-  "priority": 35
+  "priority": 35,
+  "board": "ui"
 },
 {
   "id": "DRAW-26",
@@ -39099,7 +39159,7 @@
   "title": "Hand the existing approach lease to the destination without reacquiring the cast",
   "wave": 39,
   "phase": "prefetch",
-  "design": "Use the existing _nextAdventureSector lease and adoption in prepareAdventureSector. Attach its prepared resource set to the destination requirement and admit only the delta for changed fittings, drops, wreck state and tow endpoints. Validate destination, active session, device and recipe identity before committing. Hold the departure assets until destination submission. Release stale diversions and cancellation exactly once while preserving shared resources.",
+  "design": "Use the existing _nextAdventureSector lease and adoption in prepareAdventureSector. Attach its prepared resource set to the destination requirement and admit only the delta for changed fittings, drops, wreck state and tow endpoints. Validate destination, active session, device and recipe identity before committing. Hold the departure assets until destination submission. Release stale diversions and cancellation exactly once while preserving shared resources. The last good lease now survives prepare failure. Keep it until successful destination submission, handle supersession and device loss. Do not rebuild adoption or add a competing cache.",
   "deletes": [],
   "check": "Run test/adventure-sector-residency.test.mjs and test/asset-residency-sector-claims.test.mjs and test/sector-cast-manifest.test.mjs through own-tree. Start a crossing, divert it and then successfully jump with a tow and changed gear. Only the changed resources re-enter work, the old view remains usable on failure, and both endpoints stay visible.",
   "dependsOn": [
@@ -39131,7 +39191,7 @@
     "src/render/instanceLayer/sectorResidency.js",
     "src/render/renderer.js",
     "src/render/flightCook.js",
-    "src/render/residency/require.js",
+    "src/render/residencyManager.js",
     "test/adventure-sector-residency.test.mjs",
     "test/asset-residency-sector-claims.test.mjs",
     "test/sector-cast-manifest.test.mjs"
@@ -39147,7 +39207,8 @@
   ],
   "retire": "Remove duplicate claim and preparation for the same bank cast during handoff. Keep the existing sector bank and entry points.",
   "outcome": "streaming",
-  "priority": 35
+  "priority": 35,
+  "board": "engine"
 },
 {
   "id": "GATE-24",
@@ -39322,7 +39383,8 @@
   "player": "Approach and open twice. The board appears complete, a drilled cell updates without a full-board upload and context restoration prepares a fresh board once.",
   "retire": "Retire warmWorksOpeningPrograms after moving its caller to the stage preparation owner. Keep readiness until actual submission.",
   "outcome": "feedback",
-  "priority": 35
+  "priority": 35,
+  "board": "ui"
 },
 {
   "id": "LOAD-30",
@@ -39374,7 +39436,8 @@
   ],
   "retire": "Remove recurring Box3.setFromObject measurement and stale-radius service for converted hulls only.",
   "outcome": "streaming",
-  "priority": 35
+  "priority": 35,
+  "board": "engine"
 },
 {
   "id": "DRAW-28",
@@ -39438,14 +39501,15 @@
   ],
   "retire": "Remove competing hull decision clocks and premature removal on a pending tier. Keep retry and proxy construction where needed.",
   "outcome": "rendering",
-  "priority": 35
+  "priority": 35,
+  "board": "art"
 },
 {
   "id": "LOAD-35",
   "title": "Reserve real overlap bytes before admitting incoming sectors and temporary uploads",
   "wave": 40,
   "phase": "load-exit",
-  "design": "Extend the current memoryUnits accounting and resource governor. Account for old and incoming place leases, shared buffers, mip chains and layers, depth and colour targets, decode scratch and in-flight uploads by actual backing storage. Consume or release reservations atomically on completion, cancellation and device loss. Reclaim unpinned speculative and least-recently-used resources before admitting more optional work. Preserve the live pilot, both tow ends, pending restoration and the last complete frame.",
+  "design": "Extend the current memoryUnits accounting and resource governor. Account for old and incoming place leases, shared buffers, mip chains and layers, depth and colour targets, decode scratch and in-flight uploads by actual backing storage. Consume or release reservations atomically on completion, cancellation and device loss. Reclaim unpinned speculative and least-recently-used resources before admitting more optional work. Preserve the live pilot, both tow ends, pending restoration and the last complete frame. Count unique overlap bytes including decoded but unsubmitted work before one-ahead requests. Release reservations on failure, diversion and device loss. Deny speculative work before sacrificing current quality.",
   "deletes": [],
   "check": "Run test/asset-residency-accounting.test.mjs and test/resource-governor.test.mjs and test/asset-residency-sector-claims.test.mjs through own-tree. Exercise overlapping sectors, a shared texture, decode cancellation and target replacement. Count shared allocations once, bound speculation, release temporary bytes and retain the current flight throughout.",
   "dependsOn": [
@@ -39496,7 +39560,8 @@
   ],
   "retire": "Replace independent entry-count and estimated-size decisions for allocations with known byte and ownership records. Keep the remaining live residency services and yield helpers in their current owner.",
   "outcome": "streaming",
-  "priority": 35
+  "priority": 35,
+  "board": "engine"
 },
 {
   "id": "LOAD-36",
@@ -39593,7 +39658,8 @@
     "release-paper",
     "runtime-choice"
   ],
-  "outcome": "release"
+  "outcome": "release",
+  "board": "engine"
 },
 {
   "id": "DRAW-17",
@@ -39699,7 +39765,8 @@
   ],
   "retire": "Remove repeated deferred-link decisions on a current admitted binding. Keep the existing native queue and dedicated Tap admission callback.",
   "outcome": "streaming",
-  "priority": 35
+  "priority": 35,
+  "board": "engine"
 },
 {
   "id": "STRUCT-6",
@@ -39968,7 +40035,8 @@
     "test/new-game-seed-input.test.mjs",
     "test/load-drops-abandoned-timeline.test.mjs",
     "test/swarm-again-session-recook.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "LIFE-57",
@@ -40081,7 +40149,8 @@
     "test/new-game-seed-input.test.mjs",
     "test/load-drops-abandoned-timeline.test.mjs",
     "test/swarm-again-session-recook.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "DRAW-20",
@@ -40243,7 +40312,8 @@
     "test/new-game-seed-input.test.mjs",
     "test/load-drops-abandoned-timeline.test.mjs",
     "test/swarm-again-session-recook.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "STRUCT-29",
@@ -40299,7 +40369,8 @@
     "test/practice-yard-board.test.mjs",
     "test/practice-yard-place.test.mjs"
   ],
-  "outcome": "maintenance"
+  "outcome": "maintenance",
+  "board": "design"
 },
 {
   "id": "LIFE-54",
@@ -40403,7 +40474,8 @@
     "test/new-game-seed-input.test.mjs",
     "test/load-drops-abandoned-timeline.test.mjs",
     "test/swarm-again-session-recook.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "DRAW-19",
@@ -40456,7 +40528,8 @@
   ],
   "retire": "Remove duplicate role and hook resolution and equivalent material clones for compatible direct or carrier layouts. Keep distinct substances and independent mutable states.",
   "outcome": "rendering",
-  "priority": 35
+  "priority": 35,
+  "board": "art"
 },
 {
   "id": "LIFE-55",
@@ -40552,7 +40625,8 @@
     "test/new-game-seed-input.test.mjs",
     "test/load-drops-abandoned-timeline.test.mjs",
     "test/swarm-again-session-recook.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "STRUCT-30",
@@ -40603,7 +40677,8 @@
     "test/pq-029-01-elastic-whip.test.mjs",
     "test/pq-029-range-throw.test.mjs"
   ],
-  "outcome": "maintenance"
+  "outcome": "maintenance",
+  "board": "design"
 },
 {
   "id": "DRAW-22",
@@ -40657,7 +40732,8 @@
   ],
   "retire": "Stop splitting eligible carrier materials solely by wrapper object IDs for the same canonical maps. Do not change the sampler type on unrelated families.",
   "outcome": "rendering",
-  "priority": 35
+  "priority": 35,
+  "board": "art"
 },
 {
   "id": "LOAD-31",
@@ -40809,7 +40885,8 @@
     "test/new-game-seed-input.test.mjs",
     "test/load-drops-abandoned-timeline.test.mjs",
     "test/swarm-again-session-recook.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "LIFE-59",
@@ -40908,7 +40985,8 @@
     "test/new-game-seed-input.test.mjs",
     "test/load-drops-abandoned-timeline.test.mjs",
     "test/swarm-again-session-recook.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "DRAW-24",
@@ -41284,7 +41362,8 @@
     "test/launch-intent.test.mjs",
     "test/ear-session-lifecycle.test.mjs",
     "test/presentation-registry.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "STRUCT-32",
@@ -41421,7 +41500,8 @@
   "references": [
     "display-time"
   ],
-  "outcome": "input and motion"
+  "outcome": "input and motion",
+  "board": "engine"
 },
 {
   "id": "SIM-30a",
@@ -41837,14 +41917,15 @@
   "tests": [
     "test/render-package-pilots.test.mjs"
   ],
-  "outcome": "maintenance"
+  "outcome": "maintenance",
+  "board": "engine"
 },
 {
   "id": "GATE-21",
   "title": "Retire replaced scripts and migrate their callers",
   "wave": 10,
   "phase": "check-sprawl",
-  "design": "Retire obsolete script families together with their internal callers. Include launchers, CI, docs, skills, manual art tools and Python consumers when deciding reachability. Require exact files before deleting anything. Keep external tools until an actual replacement exists.",
+  "design": "Retire obsolete script families together with their internal callers. Include launchers, CI, docs, skills, manual art tools and Python consumers when deciding reachability. Require exact files before deleting anything. Keep external tools until an actual replacement exists. Keep the optional inventory behind --census, stream the inputs, and leave it out of routine CI. A tool used by a human may have no static callers. Never infer deletion from a missing match.",
   "deletes": [],
   "check": "Run the surviving command against fixtures and confirm its callers resolve. Preserve manual tools and unsupported-but-still-used launchers.",
   "dependsOn": [
@@ -41880,7 +41961,8 @@
   ],
   "priority": 72,
   "tests": [],
-  "outcome": "release"
+  "outcome": "release",
+  "board": "engine"
 },
 {
   "id": "LIFE-60",
@@ -42008,7 +42090,8 @@
     "test/launch-intent.test.mjs",
     "test/ear-session-lifecycle.test.mjs",
     "test/presentation-registry.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "LIFE-52a",
@@ -42061,7 +42144,8 @@
   "readTests": [
     "test/plants-activation.test.mjs",
     "test/plants-world-reacts-life.test.mjs"
-  ]
+  ],
+  "board": "ember"
 },
 {
   "id": "LIFE-52b",
@@ -42114,7 +42198,8 @@
   "readTests": [
     "test/plants-activation.test.mjs",
     "test/plants-world-reacts-life.test.mjs"
-  ]
+  ],
+  "board": "ember"
 },
 {
   "id": "LIFE-52c",
@@ -42167,7 +42252,8 @@
   "readTests": [
     "test/plants-activation.test.mjs",
     "test/plants-world-reacts-life.test.mjs"
-  ]
+  ],
+  "board": "ember"
 },
 {
   "id": "LIFE-52d",
@@ -42220,7 +42306,8 @@
   "readTests": [
     "test/plants-activation.test.mjs",
     "test/plants-world-reacts-life.test.mjs"
-  ]
+  ],
+  "board": "ember"
 },
 {
   "id": "LIFE-52e",
@@ -42273,7 +42360,8 @@
   "readTests": [
     "test/plants-activation.test.mjs",
     "test/plants-world-reacts-life.test.mjs"
-  ]
+  ],
+  "board": "ember"
 },
 {
   "id": "LIFE-52f",
@@ -42326,7 +42414,8 @@
   "readTests": [
     "test/plants-activation.test.mjs",
     "test/plants-world-reacts-life.test.mjs"
-  ]
+  ],
+  "board": "ember"
 },
 {
   "id": "LIFE-52g",
@@ -42379,7 +42468,8 @@
   "readTests": [
     "test/plants-activation.test.mjs",
     "test/plants-world-reacts-life.test.mjs"
-  ]
+  ],
+  "board": "ember"
 },
 {
   "id": "LIFE-52h",
@@ -42432,7 +42522,8 @@
   "readTests": [
     "test/plants-activation.test.mjs",
     "test/plants-world-reacts-life.test.mjs"
-  ]
+  ],
+  "board": "ember"
 },
 {
   "id": "LIFE-52i",
@@ -42485,7 +42576,8 @@
   "readTests": [
     "test/plants-activation.test.mjs",
     "test/plants-world-reacts-life.test.mjs"
-  ]
+  ],
+  "board": "ember"
 },
 {
   "id": "LIFE-52j",
@@ -42538,7 +42630,8 @@
   "readTests": [
     "test/plants-activation.test.mjs",
     "test/plants-world-reacts-life.test.mjs"
-  ]
+  ],
+  "board": "ember"
 },
 {
   "id": "LIFE-52k",
@@ -42591,7 +42684,8 @@
   "readTests": [
     "test/plants-activation.test.mjs",
     "test/plants-world-reacts-life.test.mjs"
-  ]
+  ],
+  "board": "ember"
 },
 {
   "id": "LIFE-52l",
@@ -42629,7 +42723,8 @@
   "readTests": [
     "test/plants-activation.test.mjs",
     "test/plants-world-reacts-life.test.mjs"
-  ]
+  ],
+  "board": "ember"
 },
 {
   "id": "LIFE-52",
@@ -42689,7 +42784,8 @@
     "test/plants-activation.test.mjs",
     "test/plants-tug-and-pod-after-reset.test.mjs",
     "test/plants-world-reacts-life.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "STRUCT-17",
@@ -42773,7 +42869,8 @@
     "test/physics-writer-audit.test.mjs",
     "test/kilnback-route.test.mjs",
     "test/red-kite.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "STRUCT-26",
@@ -42821,7 +42918,8 @@
   "tests": [
     "test/crucible-results.test.mjs"
   ],
-  "outcome": "maintenance"
+  "outcome": "maintenance",
+  "board": "ui"
 },
 {
   "id": "FX-23",
@@ -42877,7 +42975,8 @@
   "player": "Enter a berth with a live tow, release and return to title. The rope and lights wake and retire at the same moment and cannot reappear on the next run.",
   "retire": "Remove duplicate updater bodies from the shell while keeping existing external entry points.",
   "outcome": "feedback",
-  "priority": 35
+  "priority": 35,
+  "board": "engine"
 },
 {
   "id": "STRUCT-21",
@@ -42952,14 +43051,15 @@
     "test/renderer-orientation-resize.test.mjs",
     "test/render-buffer-resize.test.mjs"
   ],
-  "outcome": "maintenance"
+  "outcome": "maintenance",
+  "board": "engine"
 },
 {
   "id": "FX-25",
   "title": "Separate score, ambience and Elementary voice lifetimes",
   "wave": 49,
   "phase": "audio",
-  "design": "Move procedural composition and score scheduling to musicComposer and bed ownership to ambienceBeds. Extend existing elementaryVoices with engine and Line handling. Preserve callable methods on audioSystem and shared session access. Keep gesture unlock, context lifecycle, frame subscription and bus routing in the shell.",
+  "design": "Move procedural composition and score scheduling to scoreDirector and bed ownership to sectorScoreBeds. Extend existing elementaryVoices with engine and Line handling. Preserve callable methods on audioSystem and shared session access. Keep gesture unlock, context lifecycle, frame subscription and bus routing in the shell. Use audioSystem, sessionVoices, scoreDirector, sectorScoreBeds and elementaryVoices. An actual boost stop, line break or metal strike yields one cue. Pause, mute, retry and door change release prior voices. Preserve dialogue priority, caption and non-audio threat cues.",
   "deletes": [],
   "check": "test/audio-spine-1.test.mjs test/audio-music-duck-owner.test.mjs test/cv-ear-1-elementary-voices.test.mjs test/ear-session-lifecycle.test.mjs — Dock, undock, engage a tow and pause. Music ducks once, ambient beds hand over cleanly and engine voices follow the current session.",
   "dependsOn": [
@@ -42991,13 +43091,14 @@
   "budgetMin": 110,
   "files": [
     "src/audio/audioSystem.js",
-    "src/audio/musicComposer.js",
     "src/audio/elementaryVoices.js",
-    "src/audio/ambienceBeds.js",
     "test/audio-spine-1.test.mjs",
     "test/audio-music-duck-owner.test.mjs",
     "test/cv-ear-1-elementary-voices.test.mjs",
-    "test/ear-session-lifecycle.test.mjs"
+    "test/ear-session-lifecycle.test.mjs",
+    "src/audio/sessionVoices.js",
+    "src/audio/scoreDirector.js",
+    "src/audio/sectorScoreBeds.js"
   ],
   "serialOn": [],
   "tagAliases": [
@@ -43012,7 +43113,8 @@
   "player": "Dock, undock, engage a tow and pause. Music ducks once, ambient beds hand over cleanly and engine voices follow the current session.",
   "retire": "Remove the moved method bodies from audioSystem. Retain the existing voice API and a single scheduler.",
   "outcome": "feedback",
-  "priority": 35
+  "priority": 5,
+  "board": "sound"
 },
 {
   "id": "FX-26",
@@ -43069,7 +43171,8 @@
     "w2-destruction"
   ],
   "outcome": "feedback",
-  "priority": 35
+  "priority": 35,
+  "board": "engine"
 },
 {
   "id": "STRUCT-25",
@@ -43120,7 +43223,8 @@
     "test/episode-goal-marker.test.mjs",
     "test/hud-flight-helm.test.mjs"
   ],
-  "outcome": "maintenance"
+  "outcome": "maintenance",
+  "board": "ui"
 },
 {
   "id": "FX-24",
@@ -43183,7 +43287,8 @@
   "player": "An impact, delayed detonation and simultaneous power retain their timing and visibility. A restored run shows no stale trail or explosion.",
   "retire": "Remove migrated combat and event implementations from the shell. Leave trail harness ownership unchanged.",
   "outcome": "feedback",
-  "priority": 35
+  "priority": 35,
+  "board": "engine"
 },
 {
   "id": "FX-27",
@@ -43238,7 +43343,8 @@
   "player": "Pull stays recognisable without a victim. A kinetic hit still reads by direction, local damage and recoil when hue and decorative particles are removed.",
   "retire": "Remove duplicated family defaults and parallel classification in the migrated callers. Preserve the existing table and its consumers. No additional effect registry.",
   "outcome": "feedback",
-  "priority": 24
+  "priority": 24,
+  "board": "art"
 },
 {
   "id": "FX-28",
@@ -43289,7 +43395,8 @@
   "player": "In a smoke-filled fight the player, threat path, field edge, cable, incoming shot and first contact remain distinct. A quiet scene retains its full designed image.",
   "retire": "Retire duplicate coverage charges, independent admissions for layers of the same birth and count-only decisions for broad translucent work. Keep capacity guards.",
   "outcome": "feedback",
-  "priority": 25
+  "priority": 25,
+  "board": "art"
 },
 {
   "id": "FX-29",
@@ -43336,7 +43443,8 @@
   "player": "Even one burst at flight size has a torn luminous edge, a turning dark interior and an identifiable transition into smoke. There is no tiled seam, double exposure or final-frame pop.",
   "retire": "Replace obsolete tiles in place and remove redundant interpolation or second billboard used only to hide a bad frame. No live fluid solver, new texture set or runtime bake.",
   "outcome": "feedback",
-  "priority": 25
+  "priority": 25,
+  "board": "art"
 },
 {
   "id": "FX-30",
@@ -43394,7 +43502,8 @@
   "player": "Pull looks like space draining through an aperture. Shove reads as a pressure surface leaving the source. With several fields the pilot can see which force catches which surface.",
   "retire": "Remove any remaining velocity-inferred receiver pass, contact echoes from an independent ring emitter and evenly spaced sprite chains doing the work of a surface.",
   "outcome": "feedback",
-  "priority": 29
+  "priority": 29,
+  "board": "art"
 },
 {
   "id": "FX-31",
@@ -43448,7 +43557,8 @@
   "player": "A struck anchor braces against a competing load. The loaded scoop opens along the true launch axis. A rejected target never looks gripped.",
   "retire": "Retire duplicate centre rings, proxy targets inferred from range and release streaks based on the current cursor rather than the committed axis.",
   "outcome": "feedback",
-  "priority": 30
+  "priority": 30,
+  "board": "art"
 },
 {
   "id": "FX-32",
@@ -43501,7 +43611,8 @@
   "player": "A swinging payload stays identifiable against its host. Its discharge has the same physical identity as its fuse and leaves the appropriate aftermath.",
   "retire": "Remove generic second detonation, independent fuse clocks and rings shared unchanged across distinct payloads.",
   "outcome": "feedback",
-  "priority": 30
+  "priority": 30,
+  "board": "art"
 },
 {
   "id": "FX-33",
@@ -43554,14 +43665,15 @@
   "player": "The selected body feels heavy at the grip. Each orbiting object has its own track and exits on the tangent it really took.",
   "retire": "Remove cosmetic duplicate orbits, fixed dotted lassos, duplicate selection marks and synthetic launch fans disconnected from released bodies.",
   "outcome": "feedback",
-  "priority": 31
+  "priority": 31,
+  "board": "art"
 },
 {
   "id": "FX-34",
   "title": "Transfer Massline tension through latch, swing, release and the next real collision",
   "wave": 9,
   "phase": "effects",
-  "design": "1. Retain one thin blue cable on the actual endpoints, slack curve and existing red strain. Drive longitudinal illumination by distance along the cable. Start a travelling bite at acceptance, reflect a diminishing pulse at the loaded attachment and narrow the core as measured tension rises. Give slack a clear curve. No second rope, motion from colour cycling alone or motion imposed on the ship.\n2. On ordinary detach, loaded release and true snap choose distinct outcomes. Open the hook, collapse stored light toward its ends or fray the broken ends respectively. Seed a short tapered unload wake from the last presented shape. Let existing release matter inherit actual velocity. On blocked acquisition use the existing short refusal without a cable or fake throw.\n3. Use the existing bounded cause link and life identity through the later collision. The receiving shield or hull owner handles one contact at its real location. Never reserve a predicted explosion or keep drawing a cable until impact. End ownership on expiry, reclaim, superseding capture, deletion and restart. Reduced motion keeps the strain profile and bite point.",
+  "design": "1. Retain one thin blue cable on the actual endpoints, slack curve and existing red strain. Drive longitudinal illumination by distance along the cable. Start a travelling bite at acceptance, reflect a diminishing pulse at the loaded attachment and narrow the core as measured tension rises. Give slack a clear curve. No second rope, motion from colour cycling alone or motion imposed on the ship.\n2. On ordinary detach, loaded release and true snap choose distinct outcomes. Open the hook, collapse stored light toward its ends or fray the broken ends respectively. Seed a short tapered unload wake from the last presented shape. Let existing release matter inherit actual velocity. On blocked acquisition use the existing short refusal without a cable or fake throw.\n3. Use the existing bounded cause link and life identity through the later collision. The receiving shield or hull owner handles one contact at its real location. Never reserve a predicted explosion or keep drawing a cable until impact. End ownership on expiry, reclaim, superseding capture, deletion and restart. Reduced motion keeps the strain profile and bite point. Read the strain from spacing and silhouette as well as colour. Make the release tangent visible before directional breakup at the receiver. Keep weapon, victim and scar readable through overlap.",
   "deletes": [],
   "check": "Latch, swing a bomb-bearing rock, detach under load and resolve a real shield hit. Also try slack drop, failed acquisition, snap, recapture and a reused id. Check event order, two seated endpoints, one unloading wake, retained bomb, one contact and a clean next life.",
   "dependsOn": [
@@ -43607,7 +43719,8 @@
   "player": "The cable bites at both ends, takes weight and unloads. A thrown body keeps its momentum visually until its own shield or material contact takes over.",
   "retire": "Remove extra latch and impact bursts that repeat the cable or contact owner. Preserve gameplay attachment rules, controls, aim priority and collision attribution.",
   "outcome": "feedback",
-  "priority": 31
+  "priority": 5,
+  "board": "art"
 },
 {
   "id": "FX-35",
@@ -43661,7 +43774,8 @@
   "player": "A cloaking hull bends the image at its edge. A phase crossing separates old and new positions. An interruption tears the shroud in the direction of the real break.",
   "retire": "Remove independent phase timers, redundant post copies, whole-screen flashes and echoes attached to a recycled entity.",
   "outcome": "feedback",
-  "priority": 32
+  "priority": 32,
+  "board": "art"
 },
 {
   "id": "FX-36",
@@ -43724,7 +43838,8 @@
   "priority": 34,
   "references": [
     "reference-video-flight"
-  ]
+  ],
+  "board": "art"
 },
 {
   "id": "FX-37",
@@ -43783,7 +43898,8 @@
   "player": "Grazes skip along the plate. A deep hit drives inward. A sustained beam leaves a hot travelling seam. A shield interception cannot scorch undamaged armour.",
   "retire": "Retire centre-of-body hit blooms, duplicate shield and hull marks for the same absorbed portion, and claims based on ray proximity or visual speed.",
   "outcome": "feedback",
-  "priority": 35
+  "priority": 35,
+  "board": "art"
 },
 {
   "id": "FX-38",
@@ -43836,7 +43952,8 @@
   "player": "The hit bends the facing side of a shield, a crack runs away from the load and recovery closes the damaged area. The opposite side remains quiet.",
   "retire": "Remove blanket bubble flashes for local hits, repeated restore celebrations and duplicate Line or weapon shock rings on the shell.",
   "outcome": "feedback",
-  "priority": 35
+  "priority": 35,
+  "board": "art"
 },
 {
   "id": "FX-39",
@@ -43890,7 +44007,8 @@
   "player": "A wounded ship keeps the damaged side as it turns. A lost drive sputters at the port. A repaired subsystem comes back visibly without looking hit again.",
   "retire": "Retire global undifferentiated hull smoke, redundant drive sparks and any full-health or hidden ship emitter that continues ticking.",
   "outcome": "feedback",
-  "priority": 36
+  "priority": 36,
+  "board": "art"
 },
 {
   "id": "FX-40",
@@ -43945,7 +44063,8 @@
   "player": "A mineral face splits along a seam, ice throws bright blades, armour tears into curled sheets and a machine sheds recognisable components. Their travel carries the parent’s movement.",
   "retire": "Replace same-shape recoloured chunks and generic combustion on inert breakup. Keep existing native fracture and real gameplay fragments.",
   "outcome": "feedback",
-  "priority": 36
+  "priority": 36,
+  "board": "art"
 },
 {
   "id": "FX-41",
@@ -44000,7 +44119,8 @@
   "player": "The first breach reveals the source, fire rolls away from it and dark smoke exposes cooling metal. A second blast has a visible cause.",
   "retire": "Remove coincident generic balls, independent second flashes and interchangeable radial smoke stacks at the destruction owner.",
   "outcome": "feedback",
-  "priority": 37
+  "priority": 37,
+  "board": "art"
 },
 {
   "id": "FX-42",
@@ -44056,7 +44176,8 @@
   "player": "A large hull visibly loses structure from the first failed section to the last moving wreck. A small craft dies promptly. The player can read the moment danger ends.",
   "retire": "Remove duplicate event and picture death shows, global size-only fireballs and delayed decorative beats following an unrelated respawn.",
   "outcome": "feedback",
-  "priority": 38
+  "priority": 38,
+  "board": "art"
 },
 {
   "id": "FX-43",
@@ -44108,14 +44229,15 @@
   "player": "Heavy ships settle through turns, a braking nose takes load, a barrel returns from recoil and the hull reacts where it was struck. Equipment and lights stay on the ship.",
   "retire": "Remove duplicate pitch or recoil offsets, independently timed socket motions and oscillation after the hull has settled.",
   "outcome": "feedback",
-  "priority": 39
+  "priority": 39,
+  "board": "art"
 },
 {
   "id": "FX-44",
   "title": "Make thrust, retro braking, side jets and drift preserve flight history",
   "wave": 9,
   "phase": "effects",
-  "design": "1. Read the same presented ports and accepted throttle, boost, brake and manoeuvre channels on player and nearby NPCs. Use speed only to transport the existing wake. Light the throat immediately on thrust, narrow the hot core at the nozzle, shear the outer flow and dissipate into a spreading cool tail. Boost extends the pressure structure along the real exhaust axis. Release collapses at the source first.\n2. Keep the existing flow material, shaped plume and capped path history. Sample by travelled distance with a time bound at low speed. Connect successive samples into a continuous tapered wake with age-based width, no circles at the sampling frequency. Leave detached exhaust in its own motion during a sharp turn. Do not stretch across a discontinuity or reapply the ship rotation to history.\n3. Fire only appropriate retro and side sockets for the actual command or allocation. Keep asymmetric opposed pairs for yaw. A drift shows diminishing residue without thrust. Use shared analytic phase per engine family, never synchronous fleet pulsing. Give a failed port to the existing damage owner.\n4. Scale down outer folds, secondary wisps and glow first. Keep the throat, direction and change of thrust on Low. Emit once per active nozzle without per-jet lights. On resume preserve age and clear stale samples across travel and teardown. plans/first-hour/briefs/fh2.refvid.07-combat-information.md — use thrust and boost state for the live plume and world travel for its trail.",
+  "design": "1. Read the same presented ports and accepted throttle, boost, brake and manoeuvre channels on player and nearby NPCs. Use speed only to transport the existing wake. Light the throat immediately on thrust, narrow the hot core at the nozzle, shear the outer flow and dissipate into a spreading cool tail. Boost extends the pressure structure along the real exhaust axis. Release collapses at the source first.\n2. Keep the existing flow material, shaped plume and capped path history. Sample by travelled distance with a time bound at low speed. Connect successive samples into a continuous tapered wake with age-based width, no circles at the sampling frequency. Leave detached exhaust in its own motion during a sharp turn. Do not stretch across a discontinuity or reapply the ship rotation to history.\n3. Fire only appropriate retro and side sockets for the actual command or allocation. Keep asymmetric opposed pairs for yaw. A drift shows diminishing residue without thrust. Use shared analytic phase per engine family, never synchronous fleet pulsing. Give a failed port to the existing damage owner.\n4. Scale down outer folds, secondary wisps and glow first. Keep the throat, direction and change of thrust on Low. Emit once per active nozzle without per-jet lights. On resume preserve age and clear stale samples across travel and teardown. plans/first-hour/briefs/fh2.refvid.07-combat-information.md — use thrust and boost state for the live plume and world travel for its trail. Keep thrust at the nozzle and the wake in world space. Coast, reverse and sideslip must read differently. Hold ship contrast above the trail.",
   "deletes": [],
   "check": "Use real flight and NPC allocation for idle, throttle, boost, hard turn, drift and brake. Turn almost in place, pause, shift origin and cross sectors. Verify old samples stay behind, active ports match the fitted pose, no join across teleport and no emitter updates after fade. Release boost into a slide. The bright collar dies away while the old trail stays put.",
   "dependsOn": [],
@@ -44170,7 +44292,8 @@
   "player": "The nozzle lights first, exhaust accelerates out and the old wake keeps the curve the ship actually flew. A coasting ship, a boost and reverse thrust are unmistakable.",
   "retire": "Remove any simultaneous legacy and native plume, speed-triggered thrust during drift and multiple writers of the same manoeuvring jet.",
   "outcome": "feedback",
-  "priority": 39
+  "priority": 39,
+  "board": "art"
 },
 {
   "id": "FX-45",
@@ -44224,7 +44347,8 @@
   "player": "The cutter holds a moving work face, a valuable seam is revealed by the cut and ore visibly leaves for the correct hold. The pilot can distinguish a dry rock from a full hold.",
   "retire": "Remove duplicate centre sparks, pickup arcs on mere proximity and completion pulses keyed to elapsed beam time.",
   "outcome": "feedback",
-  "priority": 39
+  "priority": 39,
+  "board": "art"
 },
 {
   "id": "FX-46",
@@ -44282,7 +44406,8 @@
   "player": "The pilot sees which end is working, what is moving and whether the operation completed, stalled or was interrupted. The dock agrees with the actual berth.",
   "retire": "Retire the common success flare for unrelated services, stale operation beams and duplicate dock announcements at the visual owner.",
   "outcome": "feedback",
-  "priority": 40
+  "priority": 40,
+  "board": "art"
 },
 {
   "id": "FX-47",
@@ -44339,14 +44464,15 @@
   "player": "The danger footprint stays clear through turbulence. A charged storm connects actual conductors, a corrosive coating clings to the hull and heat vents away from it.",
   "retire": "Remove decorative arcs that imply false links, unbounded status clouds, coincident warning rings and residual particles following a new occupant.",
   "outcome": "feedback",
-  "priority": 40
+  "priority": 40,
+  "board": "art"
 },
 {
   "id": "FX-48",
   "title": "Animate inhabited sectors, loaded machinery and the handoff across travel",
   "wave": 9,
   "phase": "effects",
-  "design": "1. Use the current sector and installed machinery descriptors. Build stable local pivots, axes, limits and phase offsets when a visible assembly mounts. Animate a piston from its guide, a rotor at its shaft and linked work lights in working order. Load or recoil comes from actual activity. Keep gameplay contact surfaces and hazard envelopes fixed. If a part has no pivot, animate its existing emission mask only.\n2. On bright Foundry decking keep low-value idle mechanisms behind the real strike tell. At stations stagger bay lamps, existing traffic and service exhaust around their actual paths. In asteroid fields let dust stream past slowly turning mineral faces. Open space uses directional solar wind and depth-separated sparse dust. Existing planetary or alien regions vary flow, silhouette and light phase from their region descriptors. Never spawn fake traffic, loot or threats.\n3. Start travel compression from real preparation. Align streaks to the committed travel vector, relax on cancellation and reset previous-sector histories at the coherent destination picture. Resolve the destination silhouette before decorative trails restart. Reduced motion replaces large parallax and streaks with a short edge illumination. Never mask a loading failure or seize input.\n4. Use existing shared material time, stored transforms, visible membership and retained buffers. Sleep hidden assemblies, avoid individual timers and update changed spans only. Keep background motion outside the pilot and warning contrast range.",
+  "design": "1. Use the current sector and installed machinery descriptors. Build stable local pivots, axes, limits and phase offsets when a visible assembly mounts. Animate a piston from its guide, a rotor at its shaft and linked work lights in working order. Load or recoil comes from actual activity. Keep gameplay contact surfaces and hazard envelopes fixed. If a part has no pivot, animate its existing emission mask only.\n2. On bright Foundry decking keep low-value idle mechanisms behind the real strike tell. At stations stagger bay lamps, existing traffic and service exhaust around their actual paths. In asteroid fields let dust stream past slowly turning mineral faces. Open space uses directional solar wind and depth-separated sparse dust. Existing planetary or alien regions vary flow, silhouette and light phase from their region descriptors. Never spawn fake traffic, loot or threats.\n3. Start travel compression from real preparation. Align streaks to the committed travel vector, relax on cancellation and reset previous-sector histories at the coherent destination picture. Resolve the destination silhouette before decorative trails restart. Reduced motion replaces large parallax and streaks with a short edge illumination. Never mask a loading failure or seize input.\n4. Use existing shared material time, stored transforms, visible membership and retained buffers. Sleep hidden assemblies, avoid individual timers and update changed spans only. Keep background motion outside the pilot and warning contrast range. At Helios differentiate repeated berth spans with clamp endpoints, crane travel and occupied loading lamps on shared geometry. Preserve collision and docking coordinates.",
   "deletes": [],
   "check": "Watch a real machine respond to load, a station approach and an empty field. Prepare, cancel, cross a sector and return. Confirm no history bridge or resurrected lights, unchanged work and danger alignment, quiet idle and no motion jump after resume.",
   "dependsOn": [],
@@ -44393,7 +44519,8 @@
   "player": "Foundry machinery, a working berth and open space have different rhythms. Travel builds, carries direction into arrival and leaves no streak pointing back across the sector.",
   "retire": "Retire world-space ambient loops that run while hidden, unrelated white transition washes and decoration mistaken for docking, attack or pickup receipts.",
   "outcome": "feedback",
-  "priority": 40
+  "priority": 40,
+  "board": "art"
 },
 {
   "id": "FX-49",
@@ -44445,14 +44572,15 @@
   "player": "The pilot sees the loaded part, firing direction and moment the threat commits. A cancelled wind-up visibly relaxes. A boss phase change cannot hide a live attack.",
   "retire": "Remove lagging all-purpose rings, cosmetic lanes that continue tracking after commitment and repeated phase bursts from polling the same state.",
   "outcome": "feedback",
-  "priority": 40
+  "priority": 40,
+  "board": "art"
 },
 {
   "id": "FX-50",
   "title": "Carry the free pointer into the selected mechanism without an aim jump",
   "wave": 9,
   "phase": "effects",
-  "design": "1. Preserve the free pointer’s pixel-stable analytic bezel, escapement and ink underlay. Use the existing aim, lock and hold priority, current screen projections and cursor visibility state. Keep true aim instantaneous. A selection may be elsewhere. Never move the input origin or interpolate its hit test.\n2. Use the last actual pointer samples for a continuous, tapered neon stroke. Within the same bounded effect shear fine illuminated flecks off its leading edge, vary lengths and fade so they read as flowing metal dust. On acquisition assemble the selected target’s existing teeth from that stroke. Advance one short capture wave on the receiver. Use the same line weights, phase, dark keyline and highlight direction on both marks.\n3. On switch, unlock, failed hold, lost life or return from a menu collapse the old decoration and immediately expose the current mark. Avoid duplicate full reticles. Do not draw a target trajectory through a menu or hide a legitimate tool cursor. Clamp decorative travel to about 120 ms, restarting from the present state on rapid changes. Preserve focus for pad, touch and keyboard.\n4. Keep the same pooled shader or retained mark geometry. No DOM trail, per-particle nodes, layout reads or new animation driver. With reduced motion select instantly using the closed mechanism. With reduced flash retain a steady centre and dark edge.",
+  "design": "1. Preserve the free pointer’s pixel-stable analytic bezel, escapement and ink underlay. Use the existing aim, lock and hold priority, current screen projections and cursor visibility state. Keep true aim instantaneous. A selection may be elsewhere. Never move the input origin or interpolate its hit test.\n2. Use the last actual pointer samples for a continuous, tapered neon stroke. Within the same bounded effect shear fine illuminated flecks off its leading edge, vary lengths and fade so they read as flowing metal dust. On acquisition assemble the selected target’s existing teeth from that stroke. Advance one short capture wave on the receiver. Use the same line weights, phase, dark keyline and highlight direction on both marks.\n3. On switch, unlock, failed hold, lost life or return from a menu collapse the old decoration and immediately expose the current mark. Avoid duplicate full reticles. Do not draw a target trajectory through a menu or hide a legitimate tool cursor. Clamp decorative travel to about 120 ms, restarting from the present state on rapid changes. Preserve focus for pad, touch and keyboard.\n4. Keep the same pooled shader or retained mark geometry. No DOM trail, per-particle nodes, layout reads or new animation driver. With reduced motion select instantly using the closed mechanism. With reduced flash retain a steady centre and dark edge. Use the same displayed pose for the pointer, F candidate, tag, line and real release, including a device swap mid-hold. Preserve the difference between aimed throw and letting go of a moving tether.",
   "deletes": [],
   "check": "Exercise free flight, Tab on a mover, cycle after a kill, every held tool, a blocked attempt, pause, pointer release and pad return. Verify active aim coordinates throughout, one selected life, no path across hidden frames and legibility on bright metal.",
   "dependsOn": [],
@@ -44496,14 +44624,15 @@
   "player": "The same neon instrument moves from free aim to target lock and back. It always tells the truth about the active aim point, even when the selected body is moving.",
   "retire": "Retire simultaneous competing decorative cursors, equal-size round point trails and any opacity or transition gate that delays aim visibility.",
   "outcome": "feedback",
-  "priority": 41
+  "priority": 5,
+  "board": "ui"
 },
 {
   "id": "FX-51",
   "title": "Give flight instruments readable travel, warning priority and one reward response",
   "wave": 9,
   "phase": "effects",
-  "design": "1. Read the existing displayed HUD model, projected anchors and accepted results. Commit actual charge, count, range, target, cost and warning text immediately. Animate only the secondary track. A gauge leaves a short trailing difference, a power advances its escapement from real cooldown and an available transition seats the last tooth once. No readiness pulse on a restored already-ready save.\n2. Make shield loss travel away from the struck side when known. Close the repaired section on actual restoration. Narrow the cable gauge and move its load notch toward the true limit. For unavailable or immune show an open notch and the existing reason. Use shape, thickness and direction in addition to colour.\n3. Give attack and actionable warning priority over reward, status and ambient motion. Use existing attention and avoidance logic. One accepted award moves a restrained light toward its instrument, aggregating simultaneous awards without changing their value. Keep authoritative counters still and aligned. Swarm’s banner and results stay with FX-20.\n4. Use the shared UI frame clock, cached geometry and changed transforms, opacity or existing canvas draws. Freeze gameplay tracks with game time. No new polling, forced layout, live text tween, perpetual ready pulse or hidden subscriber. Reduced motion snaps tracks to values, reduced flash removes the sweep peak. plans/first-hour/briefs/fh2.refvid.07-combat-information.md — drive one response per accepted power or wallet event. Never show a gun heat countdown.",
+  "design": "1. Read the existing displayed HUD model, projected anchors and accepted results. Commit actual charge, count, range, target, cost and warning text immediately. Animate only the secondary track. A gauge leaves a short trailing difference, a power advances its escapement from real cooldown and an available transition seats the last tooth once. No readiness pulse on a restored already-ready save.\n2. Make shield loss travel away from the struck side when known. Close the repaired section on actual restoration. Narrow the cable gauge and move its load notch toward the true limit. For unavailable or immune show an open notch and the existing reason. Use shape, thickness and direction in addition to colour.\n3. Give attack and actionable warning priority over reward, status and ambient motion. Use existing attention and avoidance logic. One accepted award moves a restrained light toward its instrument, aggregating simultaneous awards without changing their value. Keep authoritative counters still and aligned. Swarm’s banner and results stay with FX-20.\n4. Use the shared UI frame clock, cached geometry and changed transforms, opacity or existing canvas draws. Freeze gameplay tracks with game time. No new polling, forced layout, live text tween, perpetual ready pulse or hidden subscriber. Reduced motion snaps tracks to values, reduced flash removes the sweep peak. plans/first-hour/briefs/fh2.refvid.07-combat-information.md — drive one response per accepted power or wallet event. Never show a gun heat countdown. One current-device lesson. First show Telekinesis on the attacking Wasp and clear on the real action. A threat, stalled line or low hull outranks the lesson. Check reduced motion, colour-independent tension and a HUD-visible hard turn. In chartMinimap.js retain each contact pip but resolve overlapping number labels at the Adventure heading cluster, prioritizing the current loose rock and nearest danger. Use the real F binding and preserve the direction at screen edges.",
   "deletes": [],
   "check": "Spend, exhaust, refuse and refill a power, load a Line, take a shield hit and an award under a simultaneous warning. Check unchanged text bounds, actual availability on the same frame, one accent per transition, large text, pause, remount and hidden idle. A denied pickup adds no money. A real power cooldown remains readable.",
   "dependsOn": [],
@@ -44535,7 +44664,9 @@
     "test/hud-power-bar.test.mjs",
     "test/orrery-hud-adapter.test.mjs",
     "test/flight-minimap-instrument.test.mjs",
-    "test/camera-hud-clearance.test.mjs"
+    "test/camera-hud-clearance.test.mjs",
+    "src/ui/chart/chartMinimap.js",
+    "test/chart-minimap-tick.test.mjs"
   ],
   "serialOn": [],
   "tagAliases": [
@@ -44550,7 +44681,8 @@
   "player": "At a glance a pilot can tell whether a power is ready, a cable is close to failure or a shot was absorbed. Rewards never cover an urgent decision.",
   "retire": "Remove competing readiness pulses and repeated equal-value rewards. Do not reintroduce per-frame HUD rebuilding or independent cooldown countdowns.",
   "outcome": "feedback",
-  "priority": 41
+  "priority": 5,
+  "board": "ui"
 },
 {
   "id": "FX-52",
@@ -44601,14 +44733,15 @@
   "player": "The original title feels like working machinery. Swarm loads like a spring and Adventure sends a path through the plate. Both doors respond on the first input.",
   "retire": "Remove redundant hover timers and repeated decorative entrances. Keep the actual title, route handlers, attract asset loader and first usable frame.",
   "outcome": "feedback",
-  "priority": 42
+  "priority": 42,
+  "board": "ui"
 },
 {
   "id": "FX-53",
   "title": "Give menus, inventory, station work, upgrades and results a distinct mechanical response",
   "wave": 9,
   "phase": "effects",
-  "design": "1. Use the existing deckplate transition and screen manager. Keep a common fixed frame, heading and controls. Begin with 100-160 ms of local mechanical travel on entry, 60-100 ms for selection and a shorter retract on exit. These are visual envelopes only. Publish state, focus and enabled controls immediately. No full-screen snapshot for a frequently changing row. Use local transforms and opacity with a direct swap when unsupported.\n2. For inventory or Rig seat the selected part at the actual socket, show an open catch on a refused fit and close the clamp only on confirmed equipment. At market or station move one receipt stroke between the source row and changed quantity. In industry advance existing milestones from real job state. Upgrade selection indexes a mechanical tab and confirmation locks the chosen item once. Keep prices and text stationary.\n3. Pause settles a quiet plate without continuing world motion. On death carry the actual cause into the existing result surface. Show the final values immediately, then one short stencil or spray accent on earned rewards. On Play Again, departure, dismiss or title return stop previous accents, restore the real caller and preserve focus order. Skip all travel under reduced motion. Replace brightness spikes with a steady inset for reduced flash.\n4. Use unique transition names only among rendered elements. On interruption finish the existing state change exactly once and discard stale visual callbacks. Stop hidden animation and release snapshots and subscriptions. Never delay load, save, retry or unpause.",
+  "design": "1. Use the existing deckplate transition and screen manager. Keep a common fixed frame, heading and controls. Begin with 100-160 ms of local mechanical travel on entry, 60-100 ms for selection and a shorter retract on exit. These are visual envelopes only. Publish state, focus and enabled controls immediately. No full-screen snapshot for a frequently changing row. Use local transforms and opacity with a direct swap when unsupported.\n2. For inventory or Rig seat the selected part at the actual socket, show an open catch on a refused fit and close the clamp only on confirmed equipment. At market or station move one receipt stroke between the source row and changed quantity. In industry advance existing milestones from real job state. Upgrade selection indexes a mechanical tab and confirmation locks the chosen item once. Keep prices and text stationary.\n3. Pause settles a quiet plate without continuing world motion. On death carry the actual cause into the existing result surface. Show the final values immediately, then one short stencil or spray accent on earned rewards. On Play Again, departure, dismiss or title return stop previous accents, restore the real caller and preserve focus order. Skip all travel under reduced motion. Replace brightness spikes with a steady inset for reduced flash.\n4. Use unique transition names only among rendered elements. On interruption finish the existing state change exactly once and discard stale visual callbacks. Stop hidden animation and release snapshots and subscriptions. Never delay load, save, retry or unpause. Keep primary Again focus and fitted ship identity on results. The dealer, hold and helm must agree on actual cash and capacity. Give a failed sale or locked rig one actionable reason.",
   "deletes": [],
   "check": "Exercise a rapid selection, rejected then accepted fit or purchase, station return, actual Swarm refit and results, immediate restart and interrupted dismissal. Verify one transaction, stable text and hit boxes, focus return and no stale transition on reopening.",
   "dependsOn": [],
@@ -44657,7 +44790,8 @@
   "player": "A panel settles into a stable frame. Selecting, confirming, refusing and leaving feel different. Input, price, quantity and resulting equipment are correct even if the pilot acts twice quickly.",
   "retire": "Remove duplicate confirmation flashes, timers that assume success, recurring layout reads and outgoing overlays that capture input after navigation.",
   "outcome": "feedback",
-  "priority": 42
+  "priority": 42,
+  "board": "ui"
 },
 {
   "id": "FX-54",
@@ -44702,7 +44836,8 @@
   "player": "A developer can follow a real power, shot, fuel breakup or service from authoritative input to the final disappearing pixel and extend it in the same system.",
   "retire": "Replace obsolete ownership diagrams, fake sample APIs and stale package references in this guide only. No new guide, tool, editor, lab change or duplicate job list.",
   "outcome": "feedback",
-  "priority": 46
+  "priority": 46,
+  "board": "art"
 },
 {
   "id": "STRUCT-33",
@@ -44812,7 +44947,8 @@
   ],
   "priority": 72,
   "tests": [],
-  "outcome": "maintenance"
+  "outcome": "maintenance",
+  "board": "engine"
 },
 {
   "id": "SIM-29a",
@@ -45122,7 +45258,8 @@
     "FND:STRUCT-34"
   ],
   "outcome": "maintenance",
-  "priority": 76
+  "priority": 76,
+  "board": "engine"
 },
 {
   "id": "SIM-31a",
@@ -45356,7 +45493,8 @@
     "cleanup"
   ],
   "outcome": "maintenance",
-  "priority": 76
+  "priority": 76,
+  "board": "engine"
 },
 {
   "id": "LIFE-62",
@@ -45444,7 +45582,8 @@
     "test/launch-continue.test.mjs",
     "test/main-to-sim-forward-covers-subscribers.test.mjs",
     "test/run-reset-production-coverage.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "GATE-20a",
@@ -45519,7 +45658,8 @@
     "FND:GATE-20a"
   ],
   "priority": 90,
-  "outcome": "release"
+  "outcome": "release",
+  "board": "engine"
 },
 {
   "id": "GATE-20b",
@@ -45591,7 +45731,8 @@
     "FND:GATE-20b"
   ],
   "priority": 90,
-  "outcome": "release"
+  "outcome": "release",
+  "board": "engine"
 },
 {
   "id": "GATE-20c",
@@ -45663,7 +45804,8 @@
     "FND:GATE-20c"
   ],
   "priority": 90,
-  "outcome": "release"
+  "outcome": "release",
+  "board": "engine"
 },
 {
   "id": "GATE-20d",
@@ -45735,7 +45877,8 @@
     "FND:GATE-20d"
   ],
   "priority": 90,
-  "outcome": "release"
+  "outcome": "release",
+  "board": "engine"
 },
 {
   "id": "GATE-20e",
@@ -45807,7 +45950,8 @@
     "FND:GATE-20e"
   ],
   "priority": 90,
-  "outcome": "release"
+  "outcome": "release",
+  "board": "engine"
 },
 {
   "id": "GATE-20f",
@@ -45879,7 +46023,8 @@
     "FND:GATE-20f"
   ],
   "priority": 90,
-  "outcome": "release"
+  "outcome": "release",
+  "board": "engine"
 },
 {
   "id": "GATE-20g",
@@ -45951,7 +46096,8 @@
     "FND:GATE-20g"
   ],
   "priority": 90,
-  "outcome": "release"
+  "outcome": "release",
+  "board": "engine"
 },
 {
   "id": "GATE-20h",
@@ -46024,7 +46170,8 @@
     "FND:GATE-20h"
   ],
   "priority": 90,
-  "outcome": "release"
+  "outcome": "release",
+  "board": "engine"
 },
 {
   "id": "GATE-22",
@@ -46076,7 +46223,8 @@
   "tests": [
     "test/check-ci-report.test.mjs"
   ],
-  "outcome": "release"
+  "outcome": "release",
+  "board": "engine"
 },
 {
   "phase": "save",
@@ -47409,7 +47557,8 @@
     "test/boot-capability.test.mjs",
     "test/sim-lane-default-selection.test.mjs",
     "test/worker-delayed-consumer.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "LIFE-W5",
@@ -47493,7 +47642,8 @@
     "test/authoritative-manifest.test.mjs",
     "test/sim-worker-channel.test.mjs",
     "test/dev-sim-worker-bundle.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "LIFE-W6",
@@ -47563,7 +47713,8 @@
     "test/render-entity-frame.test.mjs",
     "test/presentation-world.test.mjs",
     "test/ear-session-lifecycle.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "LIFE-W7",
@@ -47645,7 +47796,8 @@
     "test/killcam-tape.test.mjs",
     "test/swarm-keep-going.test.mjs",
     "test/swarm-run-over.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "LIFE-W8",
@@ -47705,7 +47857,8 @@
     "test/run-over-again.test.mjs",
     "test/fh2-run-over-enter-share.test.mjs",
     "test/swarm-run-over-early-feats.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "LIFE-W9",
@@ -47774,13 +47927,14 @@
     "test/game-start-recovery.test.mjs",
     "test/game-start-recovery-manual-save.test.mjs",
     "test/boot-sim-worker-failure.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "LIFE-W10",
   "title": "Preserve exact straight-run continuation across real workers",
   "phase": "session",
-  "design": "Use the SAVE-S5 straight comparison with separate production realms for the reload branch. Rebind observers after swap. Restore live pirate and court state, scan sequence and resolved-case ownership from registered rows where they affect subsequent ticks. Use explicit neutral defaults for absent supported sections and SAVE-S6 fixtures. Preserve entity allocation, RNG draws, scheduler debt, pending commands, motion and tow order. Suppress outgoing timeline events. Keep volatile exclusions restricted to presentation and wall timestamps.",
+  "design": "Use the SAVE-S5 straight comparison with separate production realms for the reload branch. Rebind observers after swap. Restore live pirate and court state, scan sequence and resolved-case ownership from registered rows where they affect subsequent ticks. Use explicit neutral defaults for absent supported sections and SAVE-S6 fixtures. Preserve entity allocation, RNG draws, scheduler debt, pending commands, motion and tow order. Suppress outgoing timeline events. Keep volatile exclusions restricted to presentation and wall timestamps. Never skip a failed continuation, compare every number as an entity ID or erase ownership. Remap only documented identity fields. Compare the next real action, custody, prices, ticks and due events on the two timelines. Treat purely transient pulse counters separately.",
   "deletes": [],
   "check": "Require save-load-save canonical byte identity and tick-by-tick state, input, event and custody equality against uninterrupted play through the next encounter. Include prior supported version, repeated F9 and first commands after cancellation. A deterministic but different reload fails.",
   "dependsOn": [
@@ -47789,7 +47943,9 @@
     "LIFE-49",
     "LIFE-50",
     "SAVE-S5",
-    "SAVE-S6"
+    "SAVE-S6",
+    "LIFE-64",
+    "LIFE-63"
   ],
   "parallelSafe": true,
   "movesReplays": true,
@@ -47857,7 +48013,8 @@
     "test/save-envelope-fidelity.test.mjs",
     "test/load-drops-abandoned-timeline.test.mjs",
     "test/checkpoint-tow.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "LIFE-W11",
@@ -47917,7 +48074,8 @@
     "test/sim-worker-channel.test.mjs",
     "test/run-cycle-flat-counts.test.mjs",
     "test/electron-shell-lifecycle.test.mjs"
-  ]
+  ],
+  "board": "engine"
 },
 {
   "id": "CAM-1",
@@ -48652,6 +48810,448 @@
     "check": "Switch, reverse, settle and boost beside the same landmark. No new capture tool is required.",
     "absorbedInto": "PLAY-FRAME",
     "supersededBy": "PLAY-FRAME"
-  }
+  },
+{
+  "id": "SIM-32",
+  "board": "ember",
+  "title": "Gather wing sensor candidates once per occupied cell",
+  "domain": "SIM",
+  "lane": "sim",
+  "phase": "checkpoint",
+  "wave": 40,
+  "priority": 2,
+  "seat": "deepseek",
+  "budgetMin": 60,
+  "parallelSafe": true,
+  "movesReplays": false,
+  "serialOn": [],
+  "dependsOn": [
+    "SIM-12"
+  ],
+  "files": [
+    "src/systems/aiPorts.js",
+    "src/ai/core/brain.js",
+    "test/ai-sensor-cloak-edge.test.mjs",
+    "test/pack-hazard-gaps.test.mjs",
+    "test/ai-core-live-frame.test.mjs"
+  ],
+  "tests": [
+    "test/ai-sensor-cloak-edge.test.mjs",
+    "test/pack-hazard-gaps.test.mjs",
+    "test/ai-core-live-frame.test.mjs"
+  ],
+  "player": "A split wing should evade a rock on one side while the other side loses sight of a cloaked pilot.",
+  "design": "In aiPorts sensor batch, bin observer indices in retained scratch by current cell. Traverse occupied cells in first-observer order. Share the broad query only. Scatter into original pilot slots, keep distance, field, cloak, ghost age, hazard reach and tie order per observer. Invalidate on an immediate split, removal or obstacle revision. No global cache, new cadence or throttle.",
+  "check": "Compare ordered sensor output against individual queries on split/rejoin, same-tick death and revealed cloak. Show fewer redundant candidate visits in the existing fight profile and identical replay.",
+  "deletes": [],
+  "firmness": "direct",
+  "tagAliases": [
+    "FND:SIM-32"
+  ],
+  "leadNotes": [
+    "See build_map.md for the player sequence and shared constraints."
+  ],
+  "outcome": "A split wing should evade a rock on one side while the other side loses sight of a cloaked pilot."
+},
+{
+  "id": "SIM-33",
+  "board": "engine",
+  "title": "Move activity invalidation to the actual body owners",
+  "domain": "SIM",
+  "lane": "sim",
+  "phase": "checkpoint",
+  "wave": 40,
+  "priority": 3,
+  "seat": "codex",
+  "budgetMin": 60,
+  "parallelSafe": true,
+  "movesReplays": false,
+  "serialOn": [],
+  "dependsOn": [
+    "SIM-13"
+  ],
+  "files": [
+    "src/world/activityRuntime.js",
+    "src/core/coreSystem.js",
+    "src/systems/combat.js",
+    "src/core/entity.js",
+    "test/activity-runtime.test.mjs",
+    "test/world-activityRuntime.review.test.mjs"
+  ],
+  "tests": [
+    "test/activity-runtime.test.mjs",
+    "test/world-activityRuntime.review.test.mjs"
+  ],
+  "player": "A destroyed hull stops steering and colliding on the correct step, including when a bolt is spawned beside it.",
+  "design": "Trace activity owner records through kill, killed, alive=false, type, body replacement, physics interest, AI pin and wake expiry. Journal the actual body plus life on each producer. Reconcile ordered dirty entries on same-tick refresh only when all causes are covered. Keep the boundary and foreign/restore reconstruction. Never infer safety from a bolt-only version change.",
+  "check": "Kill without removal then append a bound shot, swap a body under a recycled ID and expire a wake lease. Compare all published lanes, active counts and replay. Require fewer record visits on clean refresh.",
+  "deletes": [],
+  "firmness": "direct",
+  "tagAliases": [
+    "FND:SIM-33"
+  ],
+  "leadNotes": [
+    "See build_map.md for the player sequence and shared constraints."
+  ],
+  "outcome": "A destroyed hull stops steering and colliding on the correct step, including when a bolt is spawned beside it."
+},
+{
+  "id": "SIM-34",
+  "board": "engine",
+  "title": "Separate maneuver authority from flight bookkeeping",
+  "domain": "SIM",
+  "lane": "sim",
+  "phase": "checkpoint",
+  "wave": 40,
+  "priority": 4,
+  "seat": "codex",
+  "budgetMin": 60,
+  "parallelSafe": true,
+  "movesReplays": false,
+  "serialOn": [],
+  "dependsOn": [
+    "STRUCT-17"
+  ],
+  "files": [
+    "src/systems/flightV3.js",
+    "src/core/flightDynamics.js",
+    "test/flightV3.spec.mjs"
+  ],
+  "tests": [
+    "test/flightV3.spec.mjs"
+  ],
+  "player": "A hard turn or a stolen hull keeps velocity, bank, fuel, heat and the next command.",
+  "design": "At the non-writing branch of stepPropulsion split resource, telemetry, bank and runtime effects from the force solve. Skip only discarded force calculations after resolving same-step maneuver ownership. Preserve controller handoff, external impulses, and saved runtime.",
+  "check": "Compare player and AI turn, coast, override, cancel, and restored first step. Require unchanged outputs and fewer discarded solves.",
+  "deletes": [],
+  "firmness": "direct",
+  "tagAliases": [
+    "FND:SIM-34"
+  ],
+  "leadNotes": [
+    "See build_map.md for the player sequence and shared constraints."
+  ],
+  "outcome": "A hard turn or a stolen hull keeps velocity, bank, fuel, heat and the next command."
+},
+{
+  "id": "SIM-35",
+  "board": "ember",
+  "title": "Fuse the quiet mover and deadline walks",
+  "domain": "SIM",
+  "lane": "sim",
+  "phase": "checkpoint",
+  "wave": 40,
+  "priority": 5,
+  "seat": "deepseek",
+  "budgetMin": 60,
+  "parallelSafe": true,
+  "movesReplays": false,
+  "serialOn": [],
+  "dependsOn": [
+    "SIM-13"
+  ],
+  "files": [
+    "src/core/coreSystem.js",
+    "test/activity-runtime.test.mjs"
+  ],
+  "tests": [
+    "test/activity-runtime.test.mjs"
+  ],
+  "player": "A resting encounter wakes on time even when every visible craft is stationary.",
+  "design": "Trace hasMoverDeadline and pose publication. Walk the existing mover lane once on the quiet path. Preserve previous pose, immediate player exception, sleeping bodies, deadline order, bound shot clock and expiry. Do not read untimed TTL accessors or expand to entityList. If one pass cannot preserve the deadline-before-pose contract, use a producer-maintained earliest deadline with exact invalidation or return the conflict to engine.",
+  "check": "Exercise quiet, due and cancelled TTL, first movement, body removal and slot reuse. Count reads in the real step. Verify expiry order and replay.",
+  "deletes": [],
+  "firmness": "direct",
+  "tagAliases": [
+    "FND:SIM-35"
+  ],
+  "leadNotes": [
+    "See build_map.md for the player sequence and shared constraints."
+  ],
+  "outcome": "A resting encounter wakes on time even when every visible craft is stationary."
+},
+{
+  "id": "PLAY-REEL",
+  "board": "ember",
+  "title": "Keep one best physics replay alive until results",
+  "domain": "PLAY",
+  "lane": "play",
+  "phase": "checkpoint",
+  "wave": 40,
+  "priority": 6,
+  "seat": "deepseek",
+  "budgetMin": 60,
+  "parallelSafe": true,
+  "movesReplays": false,
+  "serialOn": [],
+  "dependsOn": [],
+  "files": [
+    "src/sim/killcamTape.js",
+    "src/systems/survivalResults.js",
+    "test/killcam-tape.test.mjs",
+    "test/run-over-best-moment.test.mjs"
+  ],
+  "tests": [
+    "test/killcam-tape.test.mjs",
+    "test/run-over-best-moment.test.mjs"
+  ],
+  "player": "Watch a round-one carom after winning or losing several rounds later, then hit Again immediately.",
+  "design": "Use the existing best-relay comparator and tape. When the winning incident’s aftermath is available, retain a single detached clip with the same actor lives and time range. A stronger pending event may replace it only with a complete matching clip. Never replay an unrelated death under a new label. Free at run replacement or exit. No second recorder, save field or always-on frame copy.",
+  "check": "Drive the live scorer, roll the ring beyond that event, then end both ways. Check ties, missing footage, early skip, retry, memory release and text fallback.",
+  "deletes": [],
+  "firmness": "direct",
+  "tagAliases": [
+    "FND:PLAY-REEL"
+  ],
+  "leadNotes": [
+    "See build_map.md for the player sequence and shared constraints."
+  ],
+  "outcome": "Watch a round-one carom after winning or losing several rounds later, then hit Again immediately."
+},
+{
+  "id": "PLAY-GATE",
+  "board": "art",
+  "title": "Read the bow and the first threat against Foundry steel",
+  "domain": "PLAY",
+  "lane": "play",
+  "phase": "checkpoint",
+  "wave": 40,
+  "priority": 7,
+  "seat": "codex",
+  "budgetMin": 60,
+  "parallelSafe": true,
+  "movesReplays": false,
+  "serialOn": [],
+  "dependsOn": [],
+  "files": [
+    "src/render/arenaSets/foundryLevelArchitecture.js",
+    "src/render/arenaSets/foundryStencils.js",
+    "src/render/arenaSets/foundrySet.js",
+    "test/swarm-course-cast.test.mjs"
+  ],
+  "tests": [
+    "test/swarm-course-cast.test.mjs"
+  ],
+  "player": "See the direction of the ship, first attacker and open throw lane at the same time.",
+  "design": "Use existing material channels, baked recesses, edge wear and working lamps. Lower local contrast of giant threshold paint under the flight line. Break repetition with existing instance variants. Preserve cover, occupancy, navigation, camera and silhouettes. No extra full-screen pass or per-prop lights.",
+  "check": "Compare the first gate and a hard turn at normal zoom with HUD visible. Check against the same geometry, draws, program variants and slow device path.",
+  "deletes": [],
+  "firmness": "direct",
+  "tagAliases": [
+    "FND:PLAY-GATE"
+  ],
+  "leadNotes": [
+    "See build_map.md for the player sequence and shared constraints."
+  ],
+  "outcome": "See the direction of the ship, first attacker and open throw lane at the same time."
+},
+{
+  "id": "PLAY-DEAL",
+  "board": "design",
+  "title": "Make the early deals teach two distinct physical answers",
+  "domain": "PLAY",
+  "lane": "play",
+  "phase": "checkpoint",
+  "wave": 40,
+  "priority": 8,
+  "seat": "codex",
+  "budgetMin": 60,
+  "parallelSafe": true,
+  "movesReplays": true,
+  "serialOn": [
+    "replays"
+  ],
+  "dependsOn": [],
+  "files": [
+    "src/data/swarmCourseCast.js",
+    "src/data/swarmBossTricks.js",
+    "src/systems/swarmBossTricks.js",
+    "src/systems/runSession.js",
+    "src/ui/pilotCards.js",
+    "test/swarm-course-cast.test.mjs",
+    "test/swarm-bank-native-line.test.mjs"
+  ],
+  "tests": [
+    "test/swarm-course-cast.test.mjs",
+    "test/swarm-bank-native-line.test.mjs"
+  ],
+  "player": "Choose a banking shot or stronger grip and immediately see why that choice changes the next encounter.",
+  "design": "Review real opening deals and fitted output together. Keep the first Wasp throwable, a clean gun lane, and the round-four armor/rock or bare-stern solution. Let the Iron Maw broadside and trailing Bruiser expose bank versus displacement. Preserve seeded offers, authored counterplay, accessible fallback and no adaptive enemy cheating. Change composition only where the two paths collapse.",
+  "check": "Follow each choice through the same seeded waves. Identify the read, response, consequence and counterplay on a miss. Check first defeat, cash-out and Again. Director owns any moved replay.",
+  "deletes": [],
+  "firmness": "direct",
+  "tagAliases": [
+    "FND:PLAY-DEAL"
+  ],
+  "leadNotes": [
+    "See build_map.md for the player sequence and shared constraints."
+  ],
+  "outcome": "Choose a banking shot or stronger grip and immediately see why that choice changes the next encounter."
+},
+{
+  "id": "PLAY-LEAD",
+  "board": "ui",
+  "title": "Turn a demonstrated Swarm trick into an honest Adventure lead",
+  "domain": "PLAY",
+  "lane": "play",
+  "phase": "checkpoint",
+  "wave": 40,
+  "priority": 9,
+  "seat": "codex",
+  "budgetMin": 60,
+  "parallelSafe": true,
+  "movesReplays": false,
+  "serialOn": [],
+  "dependsOn": [],
+  "files": [
+    "src/ui/screens/crucible.js",
+    "src/ui/station/screens/shipworks.js",
+    "src/data/swarmCrossover.js",
+    "src/data/adventureTraitMap.js",
+    "test/swarm-run-over-teach.test.mjs",
+    "test/run-over-again.test.mjs"
+  ],
+  "tests": [
+    "test/swarm-run-over-teach.test.mjs",
+    "test/run-over-again.test.mjs"
+  ],
+  "player": "After a loss a pilot can find and earn a real fitting, or retry with one action.",
+  "design": "Trace the existing rank pin from results to Shipworks. For Bank Shot surface the actual seller, prerequisite or episode from the same offer owner through existing navigation. No free unlocks, new progression currency, required Swarm run or extra results modal. Give an unavailable offer a truthful next action.",
+  "check": "Lose without a milestone, pin, open Adventure, earn or buy the fit, undock and bank. Check direct Adventure, already owned, locked, pad focus, touch, resume and Again.",
+  "deletes": [],
+  "firmness": "direct",
+  "tagAliases": [
+    "FND:PLAY-LEAD"
+  ],
+  "leadNotes": [
+    "See build_map.md for the player sequence and shared constraints."
+  ],
+  "outcome": "After a loss a pilot can find and earn a real fitting, or retry with one action."
+},
+{
+  "id": "PLAY-TARE",
+  "board": "design",
+  "title": "Make Kessler’s knowledge of the load matter",
+  "domain": "PLAY",
+  "lane": "play",
+  "phase": "checkpoint",
+  "wave": 40,
+  "priority": 10,
+  "seat": "codex",
+  "budgetMin": 60,
+  "parallelSafe": true,
+  "movesReplays": true,
+  "serialOn": [
+    "replays"
+  ],
+  "dependsOn": [],
+  "files": [
+    "src/story/campaign47a/campaignReceipts.js",
+    "src/story/campaign47a/storySpine.js",
+    "src/systems/missionStoryOps.js",
+    "src/systems/morrow.js",
+    "test/story-campaign47a-live.test.mjs",
+    "test/story-campaign47a-embodied-save.test.mjs"
+  ],
+  "tests": [
+    "test/story-campaign47a-live.test.mjs",
+    "test/story-campaign47a-embodied-save.test.mjs"
+  ],
+  "player": "A pilot who skips dialogue still understands the suspicious weight, who paid and where the sample went.",
+  "design": "Use the existing scale slip and receipt. Let Kessler know the impossible weight before the public reading. Keep one custody source from coupling or strainer to cable sliver and grip. A stolen sample settles only the report and leaves one Ceres recovery. Use existing log, berth and payout surfaces. No parallel quest flags.",
+  "check": "Play intact and stolen paths across Save/Continue and repeated docking. Verify one payment, one recovery, provenance, an actionable destination and usable grip on the next ordinary job.",
+  "deletes": [],
+  "firmness": "direct",
+  "tagAliases": [
+    "FND:PLAY-TARE"
+  ],
+  "leadNotes": [
+    "See build_map.md for the player sequence and shared constraints."
+  ],
+  "outcome": "A pilot who skips dialogue still understands the suspicious weight, who paid and where the sample went."
+},
+{
+  "id": "LIFE-63",
+  "board": "ember",
+  "title": "Keep the next earned scan after Continue",
+  "domain": "LIFE",
+  "lane": "life",
+  "phase": "checkpoint",
+  "wave": 40,
+  "priority": 11,
+  "seat": "deepseek",
+  "budgetMin": 60,
+  "parallelSafe": true,
+  "movesReplays": false,
+  "serialOn": [],
+  "dependsOn": [],
+  "files": [
+    "src/systems/scanner.js",
+    "src/systems/scanReveal.js",
+    "src/systems/spectrum/index.js",
+    "test/scanner-answered-returns.test.mjs",
+    "test/save-envelope-fidelity.test.mjs"
+  ],
+  "tests": [
+    "test/scanner-answered-returns.test.mjs",
+    "test/save-envelope-fidelity.test.mjs"
+  ],
+  "player": "A previously scanned target stays known and a second valid pulse earns exactly its own discovery.",
+  "design": "Follow the earned survey, reveal and spectrum consumers through the current public worker save and restore. Separate persistent discoveries from transient pulse IDs and discarded cooldown. Reattach existing saved state before first input. Never equate numeric IDs indiscriminately or add a save format change here. Escalate a missing durable owner to LIFE-W10.",
+  "check": "Scan A, save, Continue, scan B and compare discovery, reward and spectrum with uninterrupted play. Include a held input and recycled ID. No skip on mismatch.",
+  "deletes": [],
+  "firmness": "direct",
+  "tagAliases": [
+    "FND:LIFE-63"
+  ],
+  "leadNotes": [
+    "See build_map.md for the player sequence and shared constraints."
+  ],
+  "outcome": "A previously scanned target stays known and a second valid pulse earns exactly its own discovery."
+},
+{
+  "id": "LIFE-64",
+  "board": "engine",
+  "title": "Carry pirate outcomes across Continue without replaying payment",
+  "domain": "LIFE",
+  "lane": "life",
+  "phase": "checkpoint",
+  "wave": 40,
+  "priority": 12,
+  "seat": "codex",
+  "budgetMin": 60,
+  "parallelSafe": true,
+  "movesReplays": true,
+  "serialOn": [
+    "replays"
+  ],
+  "dependsOn": [],
+  "files": [
+    "src/save/sectionTable.js",
+    "src/save/migrations.js",
+    "src/systems/pirateDisengage.js",
+    "src/systems/pirateParley.js",
+    "src/systems/pirateRumor.js",
+    "src/data/saveVersion.js",
+    "test/save-envelope-fidelity.test.mjs",
+    "test/save-migration-chain.test.mjs"
+  ],
+  "tests": [
+    "test/save-envelope-fidelity.test.mjs",
+    "test/save-migration-chain.test.mjs"
+  ],
+  "player": "A deal survives the next launch along with its price, ceasefire and outstanding obligation.",
+  "design": "Find the canonical runtime for each earned pirate consequence. Reconstruct derived information from existing durable facts. Where facts are absent, persist minimal authored values and remaining sim deadlines via the section table with migration and an old-save case. Rebind by stable saved identities. Keep presentation and ephemeral actors out.",
+  "check": "Compare accept, decline, attack and expiry across the real save boundary. Verify exact credits, hostility, rumour and next event. Exercise a supported older slot and a refused corrupt slot.",
+  "deletes": [],
+  "firmness": "direct",
+  "tagAliases": [
+    "FND:LIFE-64"
+  ],
+  "leadNotes": [
+    "See build_map.md for the player sequence and shared constraints."
+  ],
+  "outcome": "A deal survives the next launch along with its price, ceasefire and outstanding obligation."
+}
   ]
 }

@@ -34,7 +34,7 @@ export function formatBrief(pick, head) {
   const { id, job, files, role } = pick;
   const sections = [
     '# FND-' + id + ' · ' + job.title,
-    'Base ' + head + ' · ' + (role === 'deepseek' ? 'OpenCode Go DeepSeek Flash max, bounded backend task' : 'Codex owner'),
+    'Base ' + head + ' · ' + (pick.board === 'ember' ? 'Ember · bounded implementation' : job.board ? job.board + ' · specialist owner' : role === 'deepseek' ? 'OpenCode Go DeepSeek Flash max, bounded backend task' : 'Codex owner'),
     'Changes: ' + files.join(', '),
     'Read AGENTS.md and plans/first-hour/foundation/BUILD-RULES.md. Other people are editing this checkout. Preserve their work. Use only the paths above. The director integrates by path.',
     job.player && '## What the player should experience\n' + job.player,

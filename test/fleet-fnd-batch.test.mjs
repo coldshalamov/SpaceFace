@@ -184,3 +184,18 @@ test('the live foundation resolves every current gameplay group once and each de
     }
   }
 });
+
+test('board selection shares locks, prerequisites and replay serialization across specialists', () => {
+  const jobs = [
+    job('VIS', ['src/render/light.js'], { board: 'ember' }),
+    job('GEN', ['src/sim.js']),
+    job('OWN', ['src/ui/work.js'], { board: 'ui', serialOn: ['world'] }),
+    job('A', ['src/a.js'], { board: 'ember', movesReplays: true }),
+    job('B', ['src/b.js'], { board: 'ember', movesReplays: true }),
+    job('C', ['src/c.js'], { board: 'ember', dependsOn: ['OWN'] }),
+    job('D', ['src/d.js'], { board: 'ember', serialOn: ['world'] }),
+  ];
+  assert.deepEqual(ids(planBatch({ jobs, board: 'ember', running: ['OWN'], width: 7 })), ['A']);
+  assert.deepEqual(ids(planBatch({ jobs, board: 'ember', landed: new Set(['OWN']), width: 7 })), ['A','C','D']);
+  assert.throws(() => planBatch({ jobs, board: 'typo' }), /Unknown board/);
+});

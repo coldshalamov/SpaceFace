@@ -1163,7 +1163,7 @@ test('a capture that completes does not throw on its own bookkeeping', () => {
 // ------------------------------------------------- one universe, not four hundred and eighty
 
 test('every reference frame is photographed in the SAME universe, and the boot proves it', () => {
-  // The defect this pins was invisible and total. `resetRunState` seeds a new game with
+  // The defect this pins was invisible and total. The new-game boot seeds a new game with
   // `Date.now() ^ Math.random()` when the seed field is blank (src/main.js), so every boot built a
   // different galaxy — different market prices, different contracts, different traffic, different
   // missions. Every reference frame was therefore a photograph of a universe no later run would
