@@ -13,6 +13,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { inheritedOwnerHoldsLock } from '../lib/gameLockOwnership.mjs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -24,6 +25,17 @@ if (sep < 0 || sep === argv.length - 1) {
   console.error('usage: node scripts/test-kit/own-tree.mjs [--base=<commit>] --own=<path>[,<path>...] -- <command> [args...]');
   process.exit(2);
 }
+// Put the overlay builder, test runner and every fork in one bounded Windows
+// job before reading any blobs. A nested invocation already inherits that job.
+if (process.platform === 'win32' && !inheritedOwnerHoldsLock()) {
+  process.argv = [process.execPath, join(here, '../fleet/game-lock.mjs'), 'run', '--',
+    process.execPath, fileURLToPath(import.meta.url), ...argv];
+  await import('../fleet/game-lock.mjs');
+} else {
+  await runOverlay();
+}
+
+async function runOverlay() {
 const opts = argv.slice(0, sep);
 const cmd = argv.slice(sep + 1);
 let ownArg = '';
@@ -110,3 +122,4 @@ child.on('exit', (code, signal) => {
   cleanup();
   process.exit(code ?? (signal ? 1 : 0));
 });
+}

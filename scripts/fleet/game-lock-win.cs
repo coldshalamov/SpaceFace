@@ -27,12 +27,10 @@ public static class SpaceFaceGameJob
     private const int MemorySampleMemberLimit = 64;
     private const int HostPressureExit = 75;
     private const ulong MiB = 1024UL * 1024UL;
-    private const ulong CommitReserveMiB = 512; // 2026-12-01 lead: was 4096. Real exhaustion only; see PagefileGrowthMiB.
-    // The pagefile here is system-managed: Windows extends it on demand (measured 2026-12-01: the limit tracked a
-    // 10 GiB commit-only allocation from 41 to 50 GiB with ~1 GiB headroom throughout). A job cap taken from the
-    // headroom at start starved a capture's page reload at 4425 MiB, so the cap counts this much growth room too.
-    private const ulong PagefileGrowthMiB = 12288;
-    private const ulong PhysicalReserveMiB = 1024;
+    // Only count currently backed commit. The laptop's fixed page file cannot
+    // supply speculative growth, and paging under pressure has caused bugchecks.
+    private const ulong CommitReserveMiB = 6144;
+    private const ulong PhysicalReserveMiB = 6144;
     private const ulong DiskReserveMiB = 12288;
     private static readonly IntPtr JobListAttribute = new IntPtr(0x2000d);
     private static readonly IntPtr HandleListAttribute = new IntPtr(0x20002);
@@ -67,7 +65,9 @@ public static class SpaceFaceGameJob
             ulong availableCommit = AvailableCommitMiB(memory);
             ulong requested = commitLimitMiB > 0 ? (ulong)commitLimitMiB :
                 Math.Min(8192UL, Math.Max(1024UL, ToMiB(memory.PhysicalTotal, memory.PageSize) / 4));
-            ulong safeCommit = availableCommit + PagefileGrowthMiB - CommitReserveMiB;
+            ulong safeCommit = Math.Min(availableCommit - CommitReserveMiB,
+                ToMiB(memory.PhysicalAvailable, memory.PageSize) - PhysicalReserveMiB);
+            requested = Math.Min(requested, 8192UL);
             if (safeCommit < Math.Min(1024UL, requested))
                 return ReportHostPressure("only " + safeCommit + " MiB of job commit above the host reserve");
             ulong jobCommitMiB = Math.Min(safeCommit, requested);

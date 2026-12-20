@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // One game at a time on this machine (owner, 2026-11-11: the laptop crashed twice under several
-// simultaneous game/browser boots). Anything that starts the game, a browser or Electron —
-// check:playable, player-truth, probes, ui-bench, the gate — runs under this lock:
+// simultaneous game/browser boots). Anything that starts the game, a browser or Electron â€”
+// check:playable, player-truth, probes, ui-bench, the gate â€” runs under this lock:
 //
 //   node scripts/fleet/game-lock.mjs run -- <command> [args...]   (waits for the lock, runs, releases)
 //   node scripts/fleet/game-lock.mjs status
@@ -265,14 +265,11 @@ if (args[0] !== 'run' || args[1] !== '--' || !args[2]) {
 }
 const cmd = args.slice(2);
 const label = cmd.join(' ').slice(0, 120);
-// The no-argument bench serves static pages indefinitely and starts no browser.
-// A bench capture (--shot) still launches its browser under the same gate.
-// 2026-12-01 lead: every ui-bench run passes straight through. The bench is DOM over a still image, never a game
-// boot, and lanes that wrapped `ui-bench --list` or one shot waited 27 min in the queue behind real captures.
-const serverOnlyBench = cmd[0] === 'node' && cmd[1] === 'scripts/ui-bench.mjs';
-// 2026-12-07 lead: replays, the sim check and node --test start no game and no browser. They take one of two
-// headless slots instead of queueing single file behind boots (scripts/lib/headlessSlots.mjs).
-const headless = !serverOnlyBench && isHeadlessCommand(cmd);
+// Unix keeps the separate lightweight routes. On Windows every command
+// needs kernel accounting, including bench captures and headless tests.
+const serverOnlyBench = !windows && cmd[0] === 'node' && cmd[1] === 'scripts/ui-bench.mjs';
+const testCommand = isHeadlessCommand(cmd);
+const headless = !windows && !serverOnlyBench && testCommand;
 // Windows always bounds the command tree. A caller can request a tighter limit.
 const requestedCommitLimit = process.env.SF_LOCK_MAX_COMMIT_MIB;
 const commitLimitMiB = requestedCommitLimit === undefined ? 0 : Number(requestedCommitLimit);
@@ -331,7 +328,7 @@ try {
   throw error;
 }
 const childEnv = { ...process.env, SPACEFACE_HEAVY_SLOT: '1' };
-if (headless) {
+if (testCommand) {
   const { withHeapCap } = await import(new URL('./host-slots.mjs', import.meta.url).href);
   childEnv.NODE_OPTIONS = withHeapCap(childEnv.NODE_OPTIONS);
 }
@@ -364,19 +361,7 @@ function quoteWindowsArg(value) {
 }
 const commandIsNode = executionCmd[0] === 'node' || executionCmd[0] === process.execPath;
 const executable = commandIsNode ? process.execPath : executionCmd[0];let child;
-// SF_LOCK_NO_JOB=1 runs the command under this lock's exclusivity but outside the Windows job object.
-//
-// The job exists to stop one test from committing the host into swap. Its guard samples every second
-// and aborts the whole command when *host-wide* commit headroom falls under a fixed reserve - so a
-// neighbour process spiking 24-36 GiB for a second kills a capture that itself peaks near 1.4 GiB.
-// That is the wrong instrument for a long read-only capture on a shared machine: the capture is not
-// the consumer, and aborting it only means re-running it into the same spike.
-//
-// This is deliberately not the default and not a weakening of the guard: every boot, probe and gate
-// still runs inside the job. A caller asks for it explicitly, keeps the queue and the exclusive lock
-// (nothing else may boot a game meanwhile), and still gets the hold cap below.
-const noJob = process.env.SF_LOCK_NO_JOB === '1' && !serverOnlyBench;
-if (windows && held && !noJob) {
+if (windows && held) {
   stopPath = stopPathFor(held);
   jobPath = jobPathFor(held);
   const shell = process.env.ComSpec || join(SYSTEM32, 'cmd.exe');
