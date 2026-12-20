@@ -23,6 +23,10 @@ function harness({ sliced = false, deferred = false } = {}) {
     bus.setEmitSliceBudget('sector:enter', 1);
   }
   state.render.sectorEnterCookWillRun = () => deferred;
+  state.render.armSectorShellAdmission = serial => {
+    assert.ok(deferred);
+    assert.equal(serial, state.world.enterSerial);
+  };
   const spawned = [];
   // Production world exposes this seam for residency observers. Keep its actual
   // departure, serial, current-sector, and sector:enter ordering; replace only
