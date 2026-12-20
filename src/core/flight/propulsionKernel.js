@@ -29,7 +29,7 @@
 //      as `input.travelDrive` and only ever SHAPES the governor's cap. The kernel stays pure —
 //      the latch, its timers and its bindings live with the input owner.
 
-import { orbitDriveHeadroom } from './orbitAssist.js';
+import { ORBIT_ON_LINE_ACCEL_MULT, orbitDriveHeadroom } from './orbitAssist.js';
 import { channelAuthorityIsFull } from './driveAuthority.js';
 import { DRIVE_FAMILIES, normalizeProfile } from './propulsionCatalog.js';
 
@@ -519,7 +519,10 @@ function stepReaction(body, input, profile, runtime, environment, dt) {
     // joint. An anchor in translation must not steal the pilot's thrust.
     // Ease off as the line's rotation approaches the hull's tracking rate.
     const headroom = orbitDriveHeadroom(orbit, profile, input.boost);
-    const drive = Math.min(manualLocal.forward, headroom / .38);
+    // PLAY-SWING: on a loaded line the forward drive runs ~15% above free
+    // flight; the headroom/ceiling cap below is unchanged, so the bonus only
+    // spends room the ceiling already allowed.
+    const drive = Math.min(manualLocal.forward * ORBIT_ON_LINE_ACCEL_MULT, headroom / .38);
     const alignment = Math.max(0, Math.cos(orbit.headingError));
     const thrust = drive * alignment;
     const tangent = orbit.tangent;

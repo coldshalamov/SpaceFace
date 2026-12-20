@@ -21,6 +21,13 @@ export const ORBIT_ASSIST_STRENGTH = Object.freeze({
   off: 0,
 });
 
+// PLAY-SWING (director 12-20): while the assist is engaged the forward drive runs
+// this much above free flight, so a held plain thrust holds a round orbit on a
+// loaded line. The headroom ceiling in orbitDriveHeadroom is unchanged — the
+// bonus spends headroom up to the same limit, never past it. Brake or aim-steer
+// disengages the assist upstream, so the bonus leaves with it.
+export const ORBIT_ON_LINE_ACCEL_MULT = 1.15;
+
 export const ORBIT_LINE_YAW_LOCK = Object.freeze({
   absoluteYawCap: 6.0, // SANE_MAX_YAW_RATE in sg02DynamicBodyOwner
   governorMargin: 0.95,
@@ -99,6 +106,7 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
     input: { ...input, turn, orbitYawRate: desiredYawRate },
     telemetry: {
       reason: 'engaged', strength, direction, tangent, radius, armShare, radialSpeed, tangentialSpeed,
+      onLineAccelMult: ORBIT_ON_LINE_ACCEL_MULT,
       desiredHeading, headingError, tilt, orbitalYawRate, alignmentYawRate, desiredYawRate,
       hullMaxYawRate, yawCeiling, maxYawRate: yawCeiling, saturated: request !== desiredYawRate,
     },

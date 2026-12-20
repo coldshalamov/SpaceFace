@@ -128,9 +128,20 @@ const NPC_ACE_BRIDLE_CUT_PHASES = new Set([
   'engine_flare', 'strike', 'commit', 'control', 'anchor_hold', 'broadside_fire', 'screen_hold', 'fire_window',
 ]);
 const STRAIN_EVENT_INTERVAL_S = 0.2;
-// Release adds at most 85 m/s, rising with actual orbital angular speed.
-const LINE_DETACH_BOOST_DV = 85;
+// PLAY-SWING (director 12-20): release adds at most 130 m/s along the flight
+// path, capped at 45% of speed, rising with actual orbital angular speed — a
+// full fast orbit throws clearly further than a lazy half turn.
+const LINE_DETACH_BOOST_DV = 130;
+const LINE_DETACH_SHARE = 0.45;
 const LINE_DETACH_MIN_SPEED = 8;
+// PLAY-SWING contact kick: the latch itself gives the pilot a small push along
+// the swing tangent — 12% of the relative tangential speed, clamped [8, 30]
+// m/s. No kick at relative rest (nothing to swing along), and none when the
+// anchor is the lighter body (arm share under 0.5: the load swings instead).
+const CONTACT_KICK_SHARE = 0.12;
+const CONTACT_KICK_MIN_DV = 8;
+const CONTACT_KICK_MAX_DV = 30;
+const CONTACT_KICK_MIN_TANGENTIAL = 1;
 const CAST_WINDOW_S = .2;
 const RELATCH_COOLDOWN_S = 0.25;   // after cut/break — prevents same-press ghost re-latches
 const CAPTURE_SLACK_S = 0.1;
@@ -694,6 +705,7 @@ export const tetherGameplay = {
       targetId: target.id,
       type: TETHER_DEF_ID,
     };
+    this._contactKick(player, target);
     this._resetPhaseMirror();
     this._lastStrainT = -Infinity;
     // Publish before any latch listener runs. The next press, first solved
@@ -2254,6 +2266,39 @@ export const tetherGameplay = {
     return { lineActionReceipt: { sequence: receipt.sequence, tick: receipt.tick, phase } };
   },
 
+  // PLAY-SWING contact kick (director 12-20): one impulse on the pilot along
+  // the swing tangent — the direction the ship is already travelling around
+  // the anchor — queued through the same physics authority _launchOffLine
+  // uses. Sized from the relative tangential speed: 12%, clamped [8, 30] m/s.
+  // No kick at (near) relative rest, where there is no tangent of travel, and
+  // none when the anchor is the lighter body (arm share under 0.5: the load
+  // swings and the pilot tows). Mass still decides who moves (R12).
+  _contactKick(player, anchor) {
+    if (!player?.pos || !player?.vel || !anchor?.pos || !anchor?.vel) return;
+    const anchorMass = positive(anchor.physicsBody?.mass, positive(anchor.mass, 0));
+    const playerMass = positive(player.physicsBody?.mass, positive(player.mass, 1));
+    const armShare = anchor.physicsBody?.dynamic === false || !anchorMass
+      ? 1 : anchorMass / (anchorMass + playerMass);
+    if (!(armShare >= 0.5)) return;
+    const rx = finite(player.pos.x) - finite(anchor.pos.x);
+    const rz = finite(player.pos.z) - finite(anchor.pos.z);
+    const radius = Math.hypot(rx, rz);
+    if (!(radius > 1e-6)) return;
+    const rvx = finite(player.vel.x) - finite(anchor.vel.x);
+    const rvz = finite(player.vel.z) - finite(anchor.vel.z);
+    const cross = rx * rvz - rz * rvx;
+    const tangentialSpeed = Math.abs(cross) / radius;
+    if (!(tangentialSpeed > CONTACT_KICK_MIN_TANGENTIAL)) return;
+    const sign = Math.sign(cross);
+    const dv = Math.min(CONTACT_KICK_MAX_DV,
+      Math.max(CONTACT_KICK_MIN_DV, CONTACT_KICK_SHARE * tangentialSpeed));
+    queuePhysicsImpulse(player, {
+      x: playerMass * dv * (-rz / radius * sign),
+      y: 0,
+      z: playerMass * dv * (rx / radius * sign),
+    });
+  },
+
   // Use the relative orbit, not hull yaw or cruise speed. Release along
   // the actual flight path, without rotating the ship or kicking its load.
   _launchOffLine(player, anchor, snapshot = null) {
@@ -2278,7 +2323,7 @@ export const tetherGameplay = {
     const cross = x * (vz - finite(geometry ? geometry.bvz : anchor.vel?.z))
       - z * (vx - finite(geometry ? geometry.bvx : anchor.vel?.x));
     const omega = Math.abs(cross) / Math.max(1, x * x + z * z);
-    const dv = Math.min(speed * .35, LINE_DETACH_BOOST_DV * Math.tanh(omega / 2.8));
+    const dv = Math.min(speed * LINE_DETACH_SHARE, LINE_DETACH_BOOST_DV * Math.tanh(omega / 2.8));
     if (!(dv > 0)) return;
     const mass = positive(player.physicsBody?.mass, positive(player.mass, 1));
     queuePhysicsImpulse(player, { x: mass * dv * vx / speed, y: 0, z: mass * dv * vz / speed });
