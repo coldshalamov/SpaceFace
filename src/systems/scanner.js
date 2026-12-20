@@ -121,7 +121,8 @@ function purgeSignalCustody(own, signalId, entityNum) {
     own.receipts = own.receipts.filter((row) => !row || row.signalId !== signalId);
   }
   if (own.trackedId === signalId) own.trackedId = null;
-  if (entityNum == null) return;
+  // A parked record carries its own subjects. Its old number can now belong to a live hull.
+  if (entityNum == null || isParkedSignalKey(signalId)) return;
   const clueSubjects = own.clues && own.clues.subjects;
   if (clueSubjects) delete clueSubjects[`manifest:${entityNum}`];
   const discoverySubjects = own.discoveryMemory && own.discoveryMemory.subjects;
@@ -370,7 +371,14 @@ function rebindRestoredSignalRecords(state, own, unresolved = null, allowTermina
     if (freshStamp) record.entityStable = freshStamp;
     let occupant = own.records[freshId] || null;
     if (occupant && occupant !== record && recordEntity(state, occupant) !== entity) {
-      purgeSignalCustody(own, freshId, newId);
+      // A saved hull may move onto the number of a second hull that has yet to
+      // materialize. Move that hull's books before attaching the incoming ones.
+      if (parkSignalCustody(state, own, freshId)) {
+        unresolved?.delete(freshId);
+        unresolved?.add(occupant.id);
+      } else {
+        purgeSignalCustody(own, freshId, newId);
+      }
       occupant = null;
     }
     const repoint = (row) => {

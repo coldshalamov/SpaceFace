@@ -385,6 +385,34 @@ test('Continue preserves both scanned manifests when the two haulers swap numeri
   }
 });
 
+test('Continue parks a displaced remote scan before another saved hull takes its number', () => {
+  const ship = (record, x, id) => ({
+    type: 'ship', team: 2, ...(id == null ? {} : { id }), pos: { x, z: 0 }, radius: 10,
+    mass: 0, collides: false, data: { worldRecordId: record, role: 'hauler', name: record,
+      destPos: { x: 900, z: 0 }, falseManifest: { cargoHint: 'declared bulk ore freight' } },
+  });
+  const first = boot('sector_ceres_belt');
+  const remote = first.sim.spawn(ship('remote', 400));
+  const mover = first.sim.spawn(ship('mover', 500));
+  pulse(first);
+  first.bus.emit('signal:surveyFiled', { signalId: 'signal:entity:' + remote.id });
+  const saved = JSON.parse(JSON.stringify(first.sim.registry.get('scanner').serialize()));
+  const second = boot('sector_life66_a');
+  second.sim.spawn(ship('mover', 500, remote.id));
+  second.sim.registry.get('scanner').deserialize(saved);
+  second.bus.emit('save:loaded', { slot: 'quick' });
+  const own = second.state.signalInvestigation;
+  assert.equal(own.records['signal:entity:' + remote.id]?.entityStable.key, 'record:mover');
+  assert.ok(own.completed['signal:record:remote'], 'displaced remote survey remains filed');
+  assert.ok(own.records['signal:record:remote'].parkedManifest);
+  const manifest = own.clues.subjects['manifest:' + remote.id];
+  assert.ok(manifest);
+  second.state.world.currentSectorId = 'sector_ceres_belt';
+  second.bus.emit('sector:enter', { sectorId: 'sector_ceres_belt' });
+  assert.equal(own.records['signal:record:remote'], undefined);
+  assert.equal(own.clues.subjects['manifest:' + remote.id], manifest, 'retiring the remote preserves the live manifest');
+});
+
 test('dormant remote custody survives local numeric reuse, sector entry and a subsequent save', () => {
   const SECTOR_B = 'sector_ceres_belt';
   const SECTOR_A = 'sector_life66_a';
