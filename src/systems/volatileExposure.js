@@ -499,7 +499,7 @@ export const volatileExposure = {
       });
       this.bus.emit('audio:cue', { id: 'alert' });
     }
-    announceVolatile(this, `Volatile load venting: ${ventQty} units boiled off — handle it gently`);
+    announceVolatile(this, `Volatile load venting. ${ventQty} ${ventQty === 1 ? 'unit' : 'units'} boiled off. Handle it gently.`);
   },
 
   // RUPTURE — the abused lot cooks off through the ORDINARY damage owner. The cue publishes
@@ -573,7 +573,9 @@ export const volatileExposure = {
       });
       this.bus.emit('audio:cue', { id: 'sfx_explosion_small', gain: 0.45 });
     }
-    announceVolatile(this, `Volatile load ruptured: the remaining ${amount} units are gone`);
+    announceVolatile(this, amount === 1
+      ? 'Volatile load ruptured. The last unit is gone.'
+      : `Volatile load ruptured. All ${amount} remaining units are gone.`);
   },
 };
 
