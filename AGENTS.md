@@ -51,6 +51,25 @@ each other while they do that.
 - Never start more than one game. Anything that boots the game runs inside game-lock.
 - `scripts/fleet/host-guard.ps1` kills runaway processes; the fleet runner starts it.
 
+### Clean up as you go
+
+- Whoever starts a job owns its temporary files and processes. The lead takes over cleanup when
+  a child stops or runs out of quota. On resume, check the previous run before starting replacements.
+- Put disposable output in a job-specific folder under the OS temp directory. When a tool requires
+  `.devshots/`, use a dedicated run folder there. Git ignores do not protect against every search
+  or file watcher. Never export a copy of the game into the repo to run a comparison. Use `own-tree`.
+- Reuse scratch space between iterations. Rotate logs and discard superseded captures, extracted
+  assets and temporary browser profiles as soon as they're no longer needed. Keep the useful
+  before/after views, failure cases and anything needed to review, reproduce or resume the work.
+- Scope searches to the source paths you need. Stream large logs or read their tails. If a job's
+  memory use or output keeps growing unexpectedly, stop that job and fix the cause before retrying.
+  Never launch another copy to see if it finishes faster.
+- On success, failure or cancellation, close your browsers, servers and workers and remove your
+  disposable output. Put cleanup in `finally` or an exit trap for unattended tools. Before deleting
+  anything, verify the exact path and ownership. Never sweep shared folders, delete game assets,
+  or assume old or untracked files are disposable. If ownership is unclear, leave the files intact
+  and name the path in the handoff.
+
 ## Who runs the work
 
 The **director** is the owner-appointed lead session (2026-11-20). It assigns work, reviews it and
