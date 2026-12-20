@@ -67,7 +67,7 @@
     "tether:attached": 2
   },
   "acceptanceCriteria": {
-    "authoritativeHash": "c1667fc7636e9a5e618e991c491d7e92d02b33a0f4f9a90cc91301fad9527825",
+    "authoritativeHash": "d7a89c82a7d3e897f6d1c5cb99ee908d1ea2db422a1c98c56effa1168802ec96",
     "firstMeaningfulSteeringTickMax": 300,
     "firstTetherAttachTickMax": 3600,
     "firstHostileShotTickMax": 5400,
@@ -299,6 +299,7 @@
     "2026-12-12 Traffic, pilot schedules and formations through 738db425f44. Baseline matches adv-47a. Reload at 600 changed 01102612 to 34e6cd70. Still 17 shots, six hits and one latch, with five damage and eleven presentation events.",
     "2026-12-14 lead re-record at 9ce06356ba9: the new landing gate found the 12-12 pin (afc44773) stale. Deterministic on repeat and reload@600.",
     "(cont.) Drift is the 12-13/14 combat and aim work: projectile:hit 6->17, combat:damage 14->23 and their cue fan-out, 13 more live entities, AI maneuvers 928->1048.",
-    "2026-12-20 9e7cdaad1f. 20 deterministic reloads. Versus 5d4c0829a5 only meta.version changed (33 to 34) in both snapshots. Identical traces including 23 fires, 19 hits, 24 damage, 35 cues. Straight and resumed remain distinct (LIFE-W10)."
+    "2026-12-20 9e7cdaad1f. 20 deterministic reloads. Versus 5d4c0829a5 only meta.version changed (33 to 34) in both snapshots. Identical traces including 23 fires, 19 hits, 24 damage, 35 cues. Straight and resumed remain distinct (LIFE-W10).",
+    "2026-12-20 0ca2ba8aba versus 603c7171c2 (c1667fc7). LIFE-65 salvage migration changes only meta.version (34 to 35) in each final snapshot. Trace counts unchanged. FX-37 enriches impact payloads."
   ]
 }
