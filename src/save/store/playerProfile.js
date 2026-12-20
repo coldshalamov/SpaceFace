@@ -53,8 +53,10 @@ function view(rows, publish, flush) {
       if (!field || typeof raw !== 'string') throw new Error('Invalid player record');
       if (field === 'resume' && JSON.parse(raw).data === null) raw = null;
       if ((rows[field] ?? null) === raw) return;
-      rows[field] = raw;
+      // A rejected send must leave the old value visible so an identical
+      // retry still publishes to the page that owns persistence.
       publish(field, raw);
+      rows[field] = raw;
     },
     flush,
   };
@@ -76,11 +78,19 @@ export function installPlayerProfile({ port, rows }) {
     for (const resolve of drains.values()) resolve({ ok: false, reason: 'profile_closed' });
     drains.clear();
   });
-  active = view(rows, (field, raw) => port.postMessage({ type: 'record', field, raw }),
+  active = view(rows, (field, raw) => {
+    if (closed) throw new Error('profile_closed');
+    port.postMessage({ type: 'record', field, raw });
+  },
     () => new Promise(resolve => {
       if (closed) return resolve({ ok: false, reason: 'profile_closed' });
-      drains.set(++serial, resolve);
-      port.postMessage({ type: 'drain', id: serial });
+      const id = ++serial;
+      drains.set(id, resolve);
+      try { port.postMessage({ type: 'drain', id }); }
+      catch (error) {
+        drains.delete(id);
+        resolve({ ok: false, reason: error?.message || 'profile_send_failed' });
+      }
     }));
   active.publishRace = (key, value, base) => port.postMessage({ type: 'race', key, value, base });
   return active;

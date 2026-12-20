@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { campaignStore } from './helpers/campaignStore.mjs';
-import { openPlayerProfile } from '../src/save/store/playerProfile.js';
+import { installPlayerProfile, openPlayerProfile } from '../src/save/store/playerProfile.js';
 import { openRacingProfile } from '../src/save/store/racingProfile.js';
 import { RACING_RECORD_STORAGE_KEY } from '../src/save/store/racingStorage.js';
 import { PROFILE_SETTINGS_KEY as key } from '../src/core/graphicsProfileBootstrap.js';
@@ -518,4 +518,30 @@ test('player: pre-ready queued fields win newest, untouched stored fields surviv
   assert.equal(fresh.getItem(crucibleKey), queuedCrucible);
   assert.equal(fresh.getItem(achievementsKey), storedAchievements);
   assert.equal(fresh.getItem(resumeKey), storedResume);
+});
+
+test('an unsent profile change stays retryable and a closed worker cannot claim a write', async () => {
+  let fail = true, close;
+  const sent = [];
+  const port = {
+    addEventListener(type, fn) { if (type === 'close') close = fn; },
+    postMessage(message) {
+      if (fail) throw new Error('profile transport unavailable');
+      sent.push(message);
+      if (message.type === 'drain') queueMicrotask(() =>
+        port.onmessage({ data: { type: 'drained', id: message.id, result: { ok: true } } }));
+    },
+  };
+  const worker = installPlayerProfile({ port, rows: { crucible: 'before' } });
+  assert.throws(() => worker.setItem(crucibleKey, 'after'), /unavailable/);
+  assert.equal(worker.getItem(crucibleKey), 'before');
+  assert.equal((await worker.flush()).ok, false);
+  fail = false;
+  worker.setItem(crucibleKey, 'after');
+  assert.deepEqual(sent, [{ type: 'record', field: 'crucible', raw: 'after' }]);
+  assert.equal((await worker.flush()).ok, true);
+  close();
+  assert.throws(() => worker.setItem(crucibleKey, 'newer'), /profile_closed/);
+  assert.equal(worker.getItem(crucibleKey), 'after');
+  assert.equal((await worker.flush()).ok, false);
 });
