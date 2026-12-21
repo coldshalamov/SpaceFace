@@ -87,7 +87,7 @@ export const PACK_ARCHETYPES = Object.freeze({
     danger: { hazard: 1, body: 0 },
   }),
   detonator_dart: row({
-    doctrineId: 'detonator_run', windupPhase: 'fuse_cue', windupKind: 'detonator_fuse', strikePhase: 'commit',
+    doctrineId: 'detonator_run', adventure: true, windupPhase: 'fuse_cue', windupKind: 'detonator_fuse', strikePhase: 'commit',
     attack: 'ram_fuse', speed: 170, strikeSpeedMult: 1.05, ringWU: 190, ingressWU: 240,
     windupTicks: 40, strikeMinTicks: 20, strikeMaxTicks: 90, recoverTicks: 75, cooldownTicks: 60,
     separationWU: 60, dodgeTier: 'fodder',

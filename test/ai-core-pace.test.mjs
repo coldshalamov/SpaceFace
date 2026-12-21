@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { combat } from '../src/systems/combat.js';
+import { combat, makeEnemySpawnSpec } from '../src/systems/combat.js';
+import { activityForEncounterSpawn, setEntityDoctrine } from '../src/ai/doctrine.js';
 import { createProductionCapitalBossEncounters } from '../src/systems/capitalBossRuntime.js';
 import { capitalBossOrder } from '../src/ai/capitalBossOrders.js';
-import { AICoreBrain } from '../src/ai/core/brain.js';
+import { AICoreBrain, PACK_PHASE, isCorePackCandidate } from '../src/ai/core/brain.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { advanceFixedTimestep } from '../src/core/simulationRunner.js';
@@ -185,4 +186,143 @@ test('a moving pilot sees a new collision course even when neither ship changes 
   ships[0].vel.x = 0;
   assert.ok(closingDanger() > 0, 'a neighbor changing cells enters an unchanged query');
   assert.notEqual(brain.shipGridVersion, membership);
+});
+
+// The Dart's promise: the fuse cue is the pilot's chance to sidestep, the lane is fixed
+// once at the fuse transition on the last visible lead, and after commit nothing steers —
+// no live tracking, no cloak tracking, no torque. Driven through the real pack producer.
+test('a Dart fixes its lane at the fuse transition and cuts steering on commit', () => {
+  function dartWorld() {
+    const brain = new AICoreBrain({ seed: 7 });
+    const ctx = { bus: createBus() };
+    const player = { id: 1, occupantGeneration: 1, type: 'ship', alive: true, team: 0,
+      pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 12, rot: 0, data: {} };
+    const dart = { id: 2, occupantGeneration: 2, type: 'ship', alive: true, team: 1,
+      pos: { x: 200, z: 0 }, vel: { x: 0, z: 0 }, radius: 12, rot: Math.PI,
+      hull: 34, hullMax: 34,
+      data: { runCohort: 'survival', lootTableId: 'detonator_dart', ai: {}, weapons: [], combat: {} } };
+    const ships = [player, dart];
+    const state = { playerId: player.id, entities: new Map(ships.map(e => [e.id, e])), entityList: ships,
+      tick: 0, simTime: 0, input: { actions: {} }, run: { kind: 'survival', phase: 'active' } };
+    const step = () => {
+      state.tick += 1;
+      state.simTime = state.tick / 60;
+      brain.step(state, ctx, ships, state.tick);
+      assert.equal(brain.units.length, 1, 'the Dart is admitted to the pack');
+      return brain.units[0];
+    };
+    const toPhase = (phase) => {
+      let rec;
+      for (let i = 0; i < 400; i++) {
+        rec = step();
+        if (rec.phase === phase) return rec;
+      }
+      assert.fail(`dart never reached phase ${phase}`);
+    };
+    return { state, player, dart, step, toPhase };
+  }
+
+  // Sidestep during the lit cue: the lane must reflect the position at the transition,
+  // not the stale fix from when the fuse lit.
+  {
+    const w = dartWorld();
+    w.toPhase(PACK_PHASE.WINDUP);
+    w.player.pos.z = 140;
+    const rec = w.toPhase(PACK_PHASE.STRIKE);
+    assert.ok(rec.strikeZ > 0.4, `lane fixed at the transition aims at the sidestep, got ${rec.strikeX},${rec.strikeZ}`);
+    const laneX = rec.strikeX; const laneZ = rec.strikeZ;
+    // Dodge after commit: the lane is frozen and the helm burns along the nose only.
+    w.player.pos.z = 500;
+    for (let i = 0; i < 5; i++) {
+      const r = w.step();
+      assert.equal(r.phase, PACK_PHASE.STRIKE, 'a late dodge does not cancel the commit');
+      assert.equal(r.strikeX, laneX, 'committed lane does not chase the dodge');
+      assert.equal(r.strikeZ, laneZ, 'committed lane does not chase the dodge');
+      assert.equal(r.req.reason, 'dart_committed');
+      assert.equal(r.req.forceLocal.right, 0, 'no lateral steering after commit');
+      assert.equal(r.req.torqueYaw, 0, 'no torque after commit');
+    }
+  }
+
+  // Cloak during the cue: the lane locks to the last seen position and the run commits
+  // blind instead of tracking the live hull or aborting to recovery.
+  {
+    const w = dartWorld();
+    w.toPhase(PACK_PHASE.WINDUP);
+    w.player.pos.z = 140;
+    w.step(); w.step(); // let the shared fix settle on the sidestep
+    w.state.massline2 = { cloak: { active: true, radius: 50 } };
+    w.player.pos.z = 600;
+    const rec = w.toPhase(PACK_PHASE.STRIKE);
+    assert.ok(rec.strikeZ > 0.4 && rec.strikeZ < 0.7,
+      `lane locked to the last seen lead, not the cloaked hull, got z=${rec.strikeZ}`);
+    const laneX = rec.strikeX; const laneZ = rec.strikeZ;
+    for (let i = 0; i < 8; i++) {
+      const r = w.step();
+      assert.equal(r.phase, PACK_PHASE.STRIKE, 'cloak does not abort a committed Dart');
+      assert.equal(r.strikeX, laneX, 'cloaked commit holds its lane');
+      assert.equal(r.strikeZ, laneZ, 'cloaked commit holds its lane');
+    }
+  }
+});
+
+// The same promise on the Adventure route: a Dart spawned by the real spawn spec and
+// committed by the encounter director's own ambush assignment flies on a pack row, fixes
+// its lane at the fuse transition, and keeps its helm (lane frozen, engine only) even
+// after the pursuit reading lapses — it is never handed back to the squad planner
+// mid-commit to re-solve an intercept against the live pilot.
+test('an Adventure Dart commits on a fixed lane through the live tactical route', (t) => {
+  const sim = createSimulation({ seed: 87, systems: [createTacticalAISystem(), aiPorts] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  state.mode = 'flight';
+  state.run = { kind: 'adventure' };
+  state.tick = 120;
+  state.simTime = 2;
+  state.world.currentSectorId = 'sector_ceres_belt';
+  const pilot = sim.spawn({ type: 'ship', team: 0, isPlayer: true, pos: { x: 0, z: 0 },
+    hull: 100, hullMax: 100, radius: 12, mass: 38 });
+  state.playerId = pilot.id;
+  const dart = sim.spawn(makeEnemySpawnSpec('detonator_dart', 3, { x: 200, z: 0 }, { startedTick: state.tick }));
+  assert.equal(dart.data.runCohort, undefined, 'Adventure dart carries no Swarm cohort stamp');
+  const row = () => sim.helpers.aiFighterCast.rows.get(dart);
+  dart.rot = Math.PI;
+  setEntityDoctrine(dart, { activity: activityForEncounterSpawn(
+    { id: 'snare', phase: 'conflict', shapeId: 'ambush_snare',
+      anchor: { x: dart.pos.x, z: dart.pos.z } },
+    { targetId: pilot.id, role: 'squad' }, { tick: state.tick }) });
+  sim.runTicks(3);
+  assert.equal(isCorePackCandidate(dart, state), true, 'Adventure dart is a pack candidate');
+  assert.equal(sim.helpers.aiCore.has(dart.id), true, 'the pack brain claims the Adventure dart');
+  assert.equal(row().owner, 'pack', 'the dart sits on a pack pilot row');
+
+  const toPhase = (phase) => {
+    for (let i = 0; i < 1500; i++) {
+      sim.runTicks(1);
+      if (row()?.phase === phase) return row();
+    }
+    assert.fail(`Adventure dart never reached phase ${phase} (owner ${row()?.owner})`);
+  };
+  toPhase(PACK_PHASE.WINDUP);
+  pilot.pos.z += 140; // sidestep during the lit cue: the lane must follow this lead
+  const rec = toPhase(PACK_PHASE.STRIKE);
+  assert.ok(rec.strikeZ > 0.3, `lane fixed at the transition aims at the sidestep, got ${rec.strikeX},${rec.strikeZ}`);
+  const laneX = rec.strikeX; const laneZ = rec.strikeZ;
+
+  // Break the pursuit reading outright (hold-fire order through the real doctrine setter:
+  // the pursuit no longer reads weapons-free, so admission lapses): the committed dart
+  // keeps its helm and its lane; only grip, death or the tumble exits may take it now.
+  pilot.pos.z += 4000;
+  setEntityDoctrine(dart, { activity: dart.data.ai.activity, roe: 'hold_fire' });
+  for (let i = 0; i < 6; i++) {
+    sim.runTicks(1);
+    const r = row();
+    assert.equal(r.owner, 'pack', 'a committed Adventure dart is not handed back mid-run');
+    assert.equal(r.phase, PACK_PHASE.STRIKE, 'the commit survives the lapsed pursuit');
+    assert.equal(r.strikeX, laneX, 'committed lane does not chase the dodge');
+    assert.equal(r.strikeZ, laneZ, 'committed lane does not chase the dodge');
+    assert.equal(r.req.reason, 'dart_committed');
+    assert.equal(r.req.forceLocal.right, 0, 'no lateral steering after commit');
+    assert.equal(r.req.torqueYaw, 0, 'no torque after commit');
+  }
 });
