@@ -38034,8 +38034,9 @@
     "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): not fixed in the audit, needs a lead call: Most of the promise already exists at HEAD. check-ci-report.mjs classifies child_signal, timeouts, browser launch failure and orphan processes (classifyBaseFailure ~line 665), and the four CI groups partition exactly (test/check-ci-report.test.mjs:342). What remains is 'remove redundant orchestration' and 'keep the historical inventory separate', across 14 files (check-all.mjs, check-non-graphics-ci.mjs, archive-census.mjs, check-m1-tether-mass-grounding.mjs, package.json). Choosing which runner is redundant needs a CI-wide audit, not a 15-minute split. Suggest retiring the row, or re-cutting it as one deletion row per runner, each with its package.json callers named."
   ],
   "verify": {
-    "ok": true,
-    "fix": "Revised for the current producer and its consumers."
+    "ok": false,
+    "problems": "21 December: the review overturned this design (springs, weights and kill rule). The corrected row lands within the hour.",
+    "fix": "Wait for the corrected text; do not build the old one."
   },
   "plannedWave": 13,
   "domain": "GATE",
@@ -77939,7 +77940,12 @@
       "leadNotes": [
         "Lead director (21 Dec): every ship reads against its room at the default Swarm zoom."
       ],
-      "outcome": "In the Foundry a stranger sees at once where their ship is and where every enemy is: each hull sits on its own sharp shadow on the deck, the pilot's ship is the brightest thing on the floor, and every hostile is a dark hull with hot running lights, readable at the default zoom and when the fight camera pulls out."
+      "outcome": "In the Foundry a stranger sees at once where their ship is and where every enemy is: each hull sits on its own sharp shadow on the deck, the pilot's ship is the brightest thing on the floor, and every hostile is a dark hull with hot running lights, readable at the default zoom and when the fight camera pulls out.",
+      "verify": {
+        "ok": false,
+        "problems": "21 December: the review overturned this design (springs, weights and kill rule). The corrected row lands within the hour.",
+        "fix": "Wait for the corrected text; do not build the old one."
+      }
     },
     {
       "id": "CONTENT-CARDS-DO-TABLE",
@@ -83231,7 +83237,12 @@
         "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: it holds the calls these jobs follow. Anchor on function names; line numbers drift."
       ],
       "outcome": "In a fight your ship is nearly twice as big on the glass as before, and you can tell a Wasp from a Dart by its shape.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "verify": {
+        "ok": false,
+        "problems": "21 December: the review overturned this design (springs, weights and kill rule). The corrected row lands within the hour.",
+        "fix": "Wait for the corrected text; do not build the old one."
+      }
     },
     {
       "id": "FX-THREATS-OFF-GLASS",
@@ -83317,7 +83328,12 @@
         "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: it holds the calls these jobs follow. Anchor on function names; line numbers drift."
       ],
       "outcome": "Swing a wreck into a ship and the dead ship sticks to it. Keep swinging and it grows.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "verify": {
+        "ok": false,
+        "problems": "21 December: the review overturned this design (springs, weights and kill rule). The corrected row lands within the hour.",
+        "fix": "Wait for the corrected text; do not build the old one."
+      }
     },
     {
       "id": "SIM-HAUL-HITS",
@@ -83365,7 +83381,12 @@
         "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: it holds the calls these jobs follow. Anchor on function names; line numbers drift."
       ],
       "outcome": "A swing kills. One wreck breaks Wasps; a pile of them breaks a Bruiser.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "verify": {
+        "ok": false,
+        "problems": "21 December: the review overturned this design (springs, weights and kill rule). The corrected row lands within the hour.",
+        "fix": "Wait for the corrected text; do not build the old one."
+      }
     },
     {
       "id": "SIM-HAUL-LET-GO",
@@ -83410,7 +83431,12 @@
         "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: it holds the calls these jobs follow. Anchor on function names; line numbers drift."
       ],
       "outcome": "Press F and the lump sails off in one piece, hits something big, and blows apart into everything around it.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "verify": {
+        "ok": false,
+        "problems": "21 December: the review overturned this design (springs, weights and kill rule). The corrected row lands within the hour.",
+        "fix": "Wait for the corrected text; do not build the old one."
+      }
     },
     {
       "id": "FX-HAUL-LOOK",
@@ -83672,7 +83698,12 @@
         "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: it holds the calls these jobs follow. Anchor on function names; line numbers drift."
       ],
       "outcome": "Your first fight has three things to learn, not nine. Each breath hands you one more toy.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "verify": {
+        "ok": false,
+        "problems": "21 December: the review overturned this design (springs, weights and kill rule). The corrected row lands within the hour.",
+        "fix": "Wait for the corrected text; do not build the old one."
+      }
     },
     {
       "id": "PLAY-TOOL-ARRIVES",

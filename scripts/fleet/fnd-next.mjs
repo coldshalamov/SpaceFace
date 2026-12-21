@@ -60,6 +60,21 @@ export function unlockCounts(jobs, landed = new Set()) {
   return new Map(open.map(j => [j.id, reach(j.id).size]));
 }
 
+// The best (lowest) priority among a job and every open job that waits on it.
+export function inheritedPriority(jobs, landed = new Set()) {
+  const open = new Map(jobs.filter(j => !landed.has(j.id)).map(j => [j.id, j]));
+  const best = new Map([...open.values()].map(j => [j.id, j.priority ?? 100]));
+  const raise = (id, to) => {
+    for (const dep of open.get(id).dependsOn || []) {
+      if (!open.has(dep) || best.get(dep) <= to) continue;
+      best.set(dep, to);
+      raise(dep, to);
+    }
+  };
+  for (const j of open.values()) raise(j.id, j.priority ?? 100);
+  return best;
+}
+
 // One selection pass for the CLI, manual packets and the live queue. A dependency has to
 // be integrated before its consumer starts. Two jobs in a proposed batch cannot unblock each other.
 // 'director' holds design work for the largest creative models only (build_map.md 'Director board').
@@ -94,13 +109,13 @@ export function planBatch({ jobs, landed = new Set(), dirty = [], running = [], 
   }
   for (const c of claims) hold(c.id, c.resources, c.exclusive);
   const picks = [], blocked = [], decisions = [];
-  // A job that sits at the head of a long chain frees every job behind it, so with only a few builder
-  // slots it ranks ahead of a same-priority leaf. Priority is the planner's number; unlock weight is
-  // 0.4 per open job downstream, capped at 40 jobs, so it nudges the order and never overturns it.
-  const downstream = unlockCounts(jobs, landed);
-  const rank = j => (j.priority ?? 100) - 0.4 * Math.min(downstream.get(j.id) || 0, 40);
+  // Priority is the planner's number and decides the order. A job inherits the best priority of
+  // anything waiting on it, so a prerequisite is never dealt after the work that needs it. Between
+  // equals, the one more open jobs are waiting on goes first.
+  const downstream = unlockCounts(jobs, landed), urgency = inheritedPriority(jobs, landed);
   const candidates = only.length ? only.map(id => byId.get(id)) :
-    jobs.filter(j => !landed.has(j.id)).sort((a, b) => rank(a) - rank(b));
+    jobs.filter(j => !landed.has(j.id)).sort((a, b) => urgency.get(a.id) - urgency.get(b.id)
+      || downstream.get(b.id) - downstream.get(a.id));
   for (const job of candidates) {
     const { id } = job;
     const reject = (reason, detail) => blocked.push({ id, reason, detail });
@@ -172,7 +187,9 @@ export function pickLive({ width, only = [], claim = false, worker, board }) {
   const checker = landingChecker(jobs);
   const landed = new Set(jobs.filter(checker.isLanded).map(j => j.id));
   const pick = claims => {
-    const result = planBatch({ jobs, landed, dirty: dirtyFiles(), ...activeWork(jobs), claims,
+    // A landed job holds no file and no replay turn, even when its run folder was never closed.
+    const { running, queued } = activeWork(jobs.filter(j => !landed.has(j.id)));
+    const result = planBatch({ jobs, landed, dirty: dirtyFiles(), running, queued, claims,
       width, only, worker, board, packet: packetChangesPaths });
     if (gitHead() !== head) throw Error('HEAD changed during selection. Run the picker again.');
     return { head, integrated: landed.size, open: jobs.length - landed.size, ...result };

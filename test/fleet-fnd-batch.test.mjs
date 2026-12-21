@@ -3,8 +3,9 @@ import test from 'node:test';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { changeClaims, planBatch, validateGraph } from '../scripts/fleet/fnd-next.mjs';
+import { changeClaims, inheritedPriority, planBatch, validateGraph } from '../scripts/fleet/fnd-next.mjs';
 import { formatBrief } from '../scripts/fleet/fnd-packet.mjs';
+import { planEdit } from '../scripts/fleet/fnd-edit.mjs';
 import { assignmentsFor } from '../plans/first-hour/fh2-status.mjs';
 
 const job = (id, files, extra = {}) => ({ id, title: id, design: `Build ${id}`, check: `Check ${id}`, files, ...extra });
@@ -67,6 +68,28 @@ test('a job at the head of a long chain outranks a same-priority leaf, but never
     ...chain(12),
   ] });
   assert.deepEqual(ids(out), ['URGENT', 'HEAD', 'LEAF']);
+});
+
+test('priority beats a crowd of dependents, and a prerequisite inherits the priority of what waits on it', () => {
+  const crowd = Array.from({ length: 60 }, (_, i) => job(`WAIT${i}`, [`src/w${i}.js`], { priority: 90, dependsOn: ['HUB'] }));
+  const jobs = [
+    job('HUB', ['src/hub.js'], { priority: 5 }), job('FIRST', ['src/first.js'], { priority: 1 }),
+    job('BURIED', ['src/buried.js'], { priority: 80 }), job('MIDDLE', ['src/middle.js'], { priority: 40, dependsOn: ['BURIED'] }),
+    job('WANTED', ['src/wanted.js'], { priority: 2, dependsOn: ['MIDDLE'] }), ...crowd,
+  ];
+  assert.deepEqual(ids(planBatch({ width: 3, jobs })), ['FIRST', 'BURIED', 'HUB']);
+  assert.equal(inheritedPriority(jobs, new Set(['WANTED'])).get('BURIED'), 40, 'a landed job stops pulling');
+});
+
+test('fnd-edit changes the named fields as text, keeps each row its own indent and refuses a held row', () => {
+  const list = '{\n  "assignments": [],\n  "briefs": [\n    {\n      "id": "ONE",\n      "priority": 4,\n      "dependsOn": []\n    },\n{\n  "id": "TWO",\n  "dependsOn": [\n    "ONE"\n  ],\n  "design": "old"\n}\n  ]\n}\n';
+  const out = planEdit(list, { ONE: { priority: 1, dependsOn: ['TWO'] }, TWO: { design: d => d + ' and new', dependsOn: [], supersededBy: 'ONE' } });
+  assert.deepEqual([out.changed, out.problems], [['ONE', 'TWO'], []]);
+  assert.deepEqual(JSON.parse(out.text).briefs, [{ id: 'ONE', priority: 1, dependsOn: ['TWO'] },
+    { id: 'TWO', dependsOn: [], design: 'old and new', supersededBy: 'ONE' }]);
+  assert.ok(out.text.includes('\n  "design": "old and new"'), 'the second row keeps its own indent');
+  assert.deepEqual(planEdit(list, { ONE: { priority: 1 } }, new Set(['ONE'])).problems, ['ONE: a builder holds it']);
+  assert.deepEqual(planEdit(list, { TWO: { dependsOn: ['GONE'] } }).problems, ['TWO: unknown dependsOn GONE']);
 });
 
 test('verify.ok false returns a decision and does not assign', () => {
