@@ -38,6 +38,11 @@ function stationOffsetS(stationId) {
   return stationId ? (hash32('shift-offset', String(stationId)) % CAL_DAY_S) : 0;
 }
 
+/** World-day second when this berth's first watch begins. */
+export function stationFirstWatchOffsetS(stationId) {
+  return (CAL_DAY_S - stationOffsetS(stationId)) % CAL_DAY_S;
+}
+
 /** Which watch a berth is on right now. Pure. */
 export function stationShiftAt(stationId, simTime) {
   const berthTime = (Number(simTime) || 0) + stationOffsetS(stationId);
@@ -266,6 +271,6 @@ export function calendarAt({ simTime = 0, sectorId = null, stationId = null, sta
 export default {
   CAL_DAY_S, CAL_WEEK_DAYS, CAL_YEAR_DAYS, CALENDAR_WEEKDAY_NAMES,
   STATION_SHIFTS, RUSH_BEFORE_S, RUSH_AFTER_S, STORM_KINDS, FESTIVALS,
-  calendarDay, calendarAt, stationShiftAt, rushHourAt, barPressureAt,
+  calendarDay, calendarAt, stationFirstWatchOffsetS, stationShiftAt, rushHourAt, barPressureAt,
   stationMarketWeekday, marketDayAt, marketDayMults, festivalForDayOfYear, festivalAt, stormSeasonAt,
 };
