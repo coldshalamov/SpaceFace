@@ -51,7 +51,10 @@ export function yardWorth(site) {
 }
 
 function rockPosition(state, site) {
-  return state.entities.get(site.asteroidId)?.pos ?? site.anchor;
+  const rock = state.entities.get(site.asteroidId);
+  // Continue can recycle the old entity id before the anchor repair pass.
+  if (site.yardRaid && rock?.data?.siteId !== site.id) return site.anchor;
+  return rock?.pos ?? site.anchor;
 }
 
 function crewSize(round) {
@@ -61,6 +64,7 @@ function crewSize(round) {
 export function startYardRaid({ state, director }, siteId, { roundId = null } = {}) {
   const site = state.sites?.byId?.[siteId];
   if (!site) return { ok: false, reason: 'no_site' };
+  if (site.yardRaid) return { ok: false, reason: 'in_progress' };
   if (Number.isFinite(site.lastRaidAt) && state.simTime - site.lastRaidAt < YARD_RAID_RULES.cooldownS) {
     return { ok: false, reason: 'cooldown' };
   }
@@ -68,22 +72,77 @@ export function startYardRaid({ state, director }, siteId, { roundId = null } = 
     ? YARD_RAID_ROUNDS.find(r => r.id === roundId)
     : pickYardRound(yardWorth(site), { wanted: isPlayerWanted(state) });
   if (!round) return { ok: false, reason: 'too_small' };
+  return requestRaid(director, state, site, round, `yard-raid:${siteId}:${Math.floor(state.simTime)}`);
+}
+
+function requestRaid(director, state, site, round, encounterId) {
   const anchor = rockPosition(state, site);
   if (!anchor) return { ok: false, reason: 'no_site' };
   // The director normally admits a squad with just one free slot. Wait for the whole crew.
-  if (director.helpers?.spawnBudget?.available?.() < crewSize(round)) {
+  const needed = crewSize(round) - (site.yardRaid?.defeated.length ?? 0);
+  if (director.helpers?.spawnBudget?.available?.() < needed) {
     return { ok: false, reason: 'spawn_cap' };
   }
-  const result = director.requestAuthoredEncounter({
+  return director.requestAuthoredEncounter({
     shapeId: round.shapeId,
-    encounterId: `yard-raid:${siteId}:${Math.floor(state.simTime)}`,
+    encounterId,
     sectorId: site.sectorId,
     anchor,
-    data: { siteId, roundId: round.id },
+    data: { siteId: site.id, roundId: round.id },
     force: true,
   });
-  if (result.ok && !result.reused) site.lastRaidAt = state.simTime;
-  return result;
+}
+
+// Validate once on Continue. Only roster slots, never live ship ids, survive a load.
+export function restoredYardRaids(state) {
+  const pending = new Map();
+  for (const id of state.sites?.order || []) {
+    const site = state.sites.byId[id];
+    const raid = site?.yardRaid;
+    if (!raid) continue;
+    const round = YARD_RAID_ROUNDS.find(r => r.id === raid?.roundId);
+    const count = round && crewSize(round);
+    if (!round || !Number.isFinite(raid.startedAt) || raid.startedAt < 0 || raid.startedAt > state.simTime
+        || raid.encounterId !== `yard-raid:${id}:${Math.floor(raid.startedAt)}`
+        || !Array.isArray(raid.defeated) || raid.defeated.length > count
+        || raid.defeated.some(slot => !Number.isInteger(slot) || slot < 0 || slot >= count)
+        || new Set(raid.defeated).size !== raid.defeated.length) {
+      delete site.yardRaid;
+      continue;
+    }
+    pending.set(id, round);
+  }
+  return pending;
+}
+
+// Re-admit the original round even if the stock that qualified it has since moved.
+export function resumeYardRaids(state, director, pending) {
+  if (!director || state.mode !== 'flight' || state.player?.flags?.docked || state.ui?.docked
+      || !director.player()?.alive) return;
+  for (const [id, round] of pending) {
+    const site = state.sites?.byId?.[id];
+    if (!site?.yardRaid) {
+      pending.delete(id);
+      continue;
+    }
+    if (state.world?.currentSectorId !== site.sectorId) continue;
+    const result = requestRaid(director, state, site, round, site.yardRaid.encounterId);
+    if (result.ok || !site.yardRaid) pending.delete(id);
+  }
+}
+
+// One route per director, looking up the current live set rather than retaining
+// a pre-Continue encounter. Recovery can revive the player before the next tick.
+const deathRoutes = new WeakSet();
+
+function routePlayerDeath(director) {
+  if (deathRoutes.has(director)) return;
+  deathRoutes.add(director);
+  director.bus.on('player:death', () => {
+    for (const live of Object.values(director.state.encounterDirector?.live || {})) {
+      if (live.script === 'yardRaid') director.resolve(live, 'destroyed');
+    }
+  });
 }
 
 export const yardRaid = {
@@ -94,19 +153,28 @@ export const yardRaid = {
     if (!rock) return d.abort(live, 'no_site');
     const round = YARD_RAID_ROUNDS.find(r => r.shapeId === live.shapeId);
     if (!round) return d.abort(live, 'no_round');
+    const raid = site.yardRaid ?? {
+      encounterId: live.id, roundId: round.id, startedAt: d.now(), defeated: [], awaySince: null,
+    };
+    if (raid.encounterId !== live.id) return d.abort(live, 'in_progress');
     live.anchor = { x: rock.x, z: rock.z };
     const offset = d.stream(live, 'yard')() * 2 * Math.PI;
     const step = 2 * Math.PI / crewSize(round);
+    const staging = d.now() < raid.startedAt + YARD_RAID_RULES.telegraphS;
     const ships = [];
+    const slots = [];
+    let slot = 0;
     for (const [archetype, count] of round.ships) {
-      for (let i = 0; i < count; i++) {
-        const angle = offset + ships.length * step;
+      for (let i = 0; i < count; i++, slot++) {
+        if (raid.defeated.includes(slot)) continue;
+        slots.push(slot);
+        const angle = offset + slot * step;
         ships.push({
           ...live.plan.ships[0],
           archetype,
           combatDoctrineId: ENEMY_BY_ID.get(archetype)?.combatDoctrineId || null,
-          compositionRole: ships.length === 0 ? 'identity_anchor' : 'light',
-          passive: true,
+          compositionRole: slot === 0 ? 'identity_anchor' : 'light',
+          passive: staging,
           pos: {
             x: rock.x + YARD_RAID_RULES.spawnRingWu * Math.cos(angle),
             z: rock.z + YARD_RAID_RULES.spawnRingWu * Math.sin(angle),
@@ -116,15 +184,34 @@ export const yardRaid = {
     }
     const ids = d.spawnShips(live, ships);
     if (ids.length !== ships.length) return d.abort(live, 'no_budget');
-    live.phase = 'staging';
-    live.data.initialCount = ids.length;
-    live.data.telegraphEndsAt = d.now() + YARD_RAID_RULES.telegraphS;
-    live.data.awaySince = null;
-    live.deadlineAt = d.now() + YARD_RAID_RULES.deadlineS;
-    d.say(live, 'alert', round.arrivalLine, null, { primary: true, literal: true });
+    live.phase = staging ? 'staging' : 'conflict';
+    live.data.initialCount = crewSize(round);
+    live.data.slotById = Object.fromEntries(ids.map((id, i) => [id, slots[i]]));
+    live.data.telegraphEndsAt = raid.startedAt + YARD_RAID_RULES.telegraphS;
+    live.data.awaySince = Number.isFinite(raid.awaySince) ? raid.awaySince : null;
+    live.deadlineAt = raid.startedAt + YARD_RAID_RULES.deadlineS;
+    routePlayerDeath(d);
+    if (!site.yardRaid) {
+      site.yardRaid = raid;
+      d.say(live, 'alert', round.arrivalLine, null, { primary: true, literal: true });
+    }
+  },
+  event(d, live, state, name, payload) {
+    if (name !== 'squadKill') return;
+    const raid = state.sites.byId[live.data.siteId]?.yardRaid;
+    const slot = live.data.slotById[payload.id];
+    if (raid?.encounterId === live.id && slot != null && !raid.defeated.includes(slot)) raid.defeated.push(slot);
+  },
+  retire(d, live, state, reason) {
+    const site = state.sites?.byId?.[live.data.siteId];
+    if (reason !== 'terminal' || !live.data.initialCount || site?.yardRaid?.encounterId !== live.id) return;
+    delete site.yardRaid;
+    site.lastRaidAt = d.now();
   },
   tick(d, live, state, now) {
-    return tickClaimDefense(d, live, now, YARD_RAID_RULES.retreatR, YARD_RAID_RULES.retreatHoldS);
+    tickClaimDefense(d, live, now, YARD_RAID_RULES.retreatR, YARD_RAID_RULES.retreatHoldS);
+    const raid = state.sites.byId[live.data.siteId]?.yardRaid;
+    if (raid?.encounterId === live.id) raid.awaySince = live.data.awaySince;
   },
 };
 
