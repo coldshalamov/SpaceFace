@@ -213,7 +213,6 @@ const ROUTE_TIER = [
   'test/alpha-live-baseline-electron-contract.test.mjs',
   'test/playwright-csp-polling.test.mjs',
   'test/playwright-electron-startup-waiters.test.mjs',
-  'test/h1-electron-e2e.test.mjs',
   'test/electron-shell-lifecycle.test.mjs',
   'test/electron-launcher-reliability.test.mjs',
   'test/electron-packaged-startup-contract.test.mjs',
