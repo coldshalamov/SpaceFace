@@ -1,5 +1,7 @@
 # Boss sheets · five run bosses and three room champions
 
+> **21 December 2026.** The numbers, words and order in [the hit game](dir.hit-game.md) win over this sheet. The Iron Maw eats hauls and the Corsair Wing is caught on one Rope (its section 5); B1 and B4 below give the staging, the job rows give the rules.
+
 **What the player gets.** Every boss is a working machine with a job. The pilot takes it apart with its own
 parts, in three stages that each ask for a different idea. You could describe each fight to a friend in one
 sentence, and no two of the eight sound, move or ask for the same thing.

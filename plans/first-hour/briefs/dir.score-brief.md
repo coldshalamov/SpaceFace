@@ -1,5 +1,7 @@
 # Score brief · tempo, layers, figures, stings and the thirty hero sounds
 
+> **21 December 2026.** The numbers, words and order in [the hit game](dir.hit-game.md) win over this sheet. The band follows the haul: bass at one aboard, drums at three, guitar at five, and only the bass for two bars after a burst.
+
 **What the player gets.** Each place has its own music: the Foundry hammers in straight punk eighths, Lagrange
 swings like something in orbit, Cryo plays a broken skating-rink waltz on glass. Helios sounds like a dock radio
 at shift change, Ceres like a miners' dirge, Tethys like a freight train. Drums come in with danger and leave with

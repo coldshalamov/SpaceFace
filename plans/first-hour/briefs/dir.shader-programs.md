@@ -1,5 +1,7 @@
 # Shader programs: the Swarm door stops linking shaders after Launch
 
+> **21 December 2026.** The numbers, words and order in [the hit game](dir.hit-game.md) win over this sheet. The room's caps are 16 programs in the world pass, 24 in all and 24 material changes. They keep launches short and are not the frame-rate plan.
+
 **What the player gets.** A pilot who reads the title for a few seconds and presses Swarm gets control far sooner than
 33.6 s on the Intel laptop, because the run's roster is instanced and linked while the title is up, as Adventure already
 does. The Foundry hall compiles once instead of twice. The fight has no new hitch. After this round the rest of the wait is

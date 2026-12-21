@@ -1,5 +1,7 @@
 # Round sheets · Lagrange
 
+> **21 December 2026.** The numbers, words and order in [the hit game](dir.hit-game.md) win over this sheet. The heaviest ship of a round arrives last, when ten are left.
+
 **What the player gets.** In Lagrange every round is a gravity problem: the same enemies you met in the Foundry, asked
 a different question by a collapsed core that pulls, a band that slings and a throat that swallows. A pilot who wins
 here wins by letting go at the right moment.

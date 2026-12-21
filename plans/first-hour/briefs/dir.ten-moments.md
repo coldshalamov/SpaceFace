@@ -1,5 +1,7 @@
 # The ten moments a player tells a friend about
 
+> **21 December 2026.** The numbers, words and order in [the hit game](dir.hit-game.md) win over this sheet. The first haul let go, the Maw's last mouthful and the house ball coming down belong in the ten.
+
 **Player gets:** ten scenes, all inside the first two hours, each built so a new pilot reaches it on the ordinary route and it looks, sounds and reads like the best thing in the game.
 
 **Files:** this brief touches no source. Its eight new jobs (group `ten-moments`) name their own files; every other moment is built by rows already on the board, with the changes listed at the bottom.

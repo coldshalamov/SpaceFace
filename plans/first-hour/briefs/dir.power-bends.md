@@ -1,5 +1,7 @@
 # Power bends: every tool learns four new tricks, and any two tools make a named move
 
+> **21 December 2026.** The numbers, words and order in [the hit game](dir.hit-game.md) win over this sheet. The Bomb has no fuse: it goes off when the key is pressed again or when the haul it is stuck to bursts.
+
 **What the player gets.** Each of the seven tools (the Rope, Telekinesis, Pull, Shove, Pin, Bomb, Plow) is
 a toy on the first press. Later the pilot bends it: one of four new things to do with that tool, never a
 bigger number. In Swarm a bend arrives as a card in five fixed hands; in Adventure it is a pilot-tree node,

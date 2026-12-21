@@ -1,5 +1,7 @@
 # Round sheets · the Cryo Graveyard
 
+> **21 December 2026.** The numbers, words and order in [the hit game](dir.hit-game.md) win over this sheet. The heaviest ship of a round arrives last, when ten are left.
+
 **What the player gets.** In the Cryo Graveyard every round is a temperature problem. Cold channels freeze helms and
 keep momentum, so whatever slides in keeps sliding. Warm wrecks are shelter. Frozen plus burning shatters. The same
 enemies you met in the Foundry ask you to bring the cold to them, then bring the heat.

@@ -1,5 +1,7 @@
 # The enemy bible
 
+> **21 December 2026.** The numbers, words and order in [the hit game](dir.hit-game.md) win over this sheet. Bruiser weighs 150 in Swarm. Lancers debut in round 7. Read weights from the live ship.
+
 **Player gets:** a pilot can tell what each ship in a pack is for at a glance, and has a favourite thing to do to each one. Five new kinds (Picket, Tug, Stamp, Scale, Welder) each fill a role nothing else fills, and each one hands the pilot a new way to turn the thing trying to kill them into ammunition.
 
 **Files:** this brief touches no source. Its seventeen new jobs (group `enemy-bible`) name their own files. The fixes to the existing cast go through rows already on the board; the changes are listed at the bottom.

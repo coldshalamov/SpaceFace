@@ -1,5 +1,7 @@
 # The card set · every card, every pair, twelve legendaries, six evolutions, five builds
 
+> **21 December 2026.** The numbers, words and order in [the hit game](dir.hit-game.md) win over this sheet. A tool's card lands with the trick it changes. Pairs that name a fuse mean the second press.
+
 **What the player gets.** Every level-up hand holds a card the pilot wants for what it lets them do next, and two
 cards held together are a third thing with its own name. After ten rounds a pilot can say their build out loud:
 "I'm running Minefield, I just got Dinner Bell."
