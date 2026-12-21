@@ -39,3 +39,51 @@ export function pilotInterruptsHeliosArrival(input, inputSequence) {
   }
   return !!input.actions?.reelDelta;
 }
+
+export const VESTA_SECTOR_ID = 'sector_vesta_forge';
+export const CROWN_POI_ID = 'poi_vesta_furnace_crown';
+// The Crown's authored visual radius (sectorAnchors poi_vesta_furnace_crown): the beat
+// distance keeps the whole 440 WU crown inside a 16:9 frame with margin, verified by
+// projection in test/vesta-crown-arrival-frame.test.mjs.
+export const CROWN_ARRIVAL_DISTANCE_WU = 620;
+// The ~3300 WU ride home after the hold gets its own slow swoop instead of the framing
+// kind's 0.35 s settle, which would whip across the sector.
+export const CROWN_ARRIVAL_RETURN_S = 1.6;
+
+/**
+ * Furnace Crown arrival reveal: a Helios gate arrival seats the pilot ~3300 WU from the
+ * Crown (world.js stamps state.render.vestaCrownGateArrivalEpoch for exactly this enter),
+ * so the ordinary chase framing never shows it. Hold one framing look centred on the
+ * Crown, then return to ordinary flight camera. The renderer tail calls this once, after
+ * the player snap; the look is the same director framing kind as the Helios arrival,
+ * pilot input cancels it the same way, and each later gate arrival earns its own beat.
+ */
+export function vestaCrownArrivalFraming(state, { sectorId, enterEpoch }, camera) {
+  const render = state.render;
+  if (sectorId !== VESTA_SECTOR_ID || state.run?.kind !== 'adventure'
+    || !render || render.vestaCrownGateArrivalEpoch !== enterEpoch
+    || enterEpoch !== state.world?.enterSerial
+    || render.vestaCrownArrival?.enterEpoch === enterEpoch
+    || (Number.isSafeInteger(render.continueRestoreLoadingGeneration)
+      && render.continueRestoreLoadingGeneration === render.admissionRunGeneration)) return false;
+
+  const crown = state.entityList.find((entity) =>
+    entity.alive !== false && entity.data?.poiId === CROWN_POI_ID
+    && entity.data?.sectorId === VESTA_SECTOR_ID && entity.pos
+    && Number.isFinite(entity.pos.x) && Number.isFinite(entity.pos.z));
+  if (!crown) return false;
+  if (!camera.requestLook({
+    kind: 'framing',
+    returnS: CROWN_ARRIVAL_RETURN_S,
+    subject: {
+      pos: { x: crown.pos.x, z: crown.pos.z },
+      screenX: 0.5,
+      focusZOffset: 0,
+      distance: CROWN_ARRIVAL_DISTANCE_WU,
+      inputSequence: state.input?._activitySeq ?? 0,
+    },
+  })) return false;
+
+  render.vestaCrownArrival = { enterEpoch };
+  return true;
+}

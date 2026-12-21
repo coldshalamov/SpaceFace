@@ -116,7 +116,7 @@ export {
 };
 import { createLiveGeometryAdmissionQueue } from './residencyManager.js';
 import { applyMasslineReleaseCameraCue, createChaseCamera, PHOTO_EXPOSURE_MIN, PHOTO_EXPOSURE_MAX } from './camera.js';
-import { HELIOS_ARRIVAL_PLANET_SCREEN_X, heliosArrivalFraming } from '../runtime/adventureArrival.js';
+import { HELIOS_ARRIVAL_PLANET_SCREEN_X, heliosArrivalFraming, vestaCrownArrivalFraming } from '../runtime/adventureArrival.js';
 import { createCameraGate } from './shakeAdmission.js';
 import { registerTimeBeats } from './timeBeats.js';
 import {
@@ -16260,6 +16260,7 @@ export const render = {
         // (headed reattach run68 TDR / CONTEXT_LOST ~0.5s after instant enter).
         if (cam.snapToPlayer) cam.snapToPlayer();
         heliosArrivalFraming(state, { sectorId: exactSectorId, enterEpoch }, cam);
+        vestaCrownArrivalFraming(state, { sectorId: exactSectorId, enterEpoch }, cam);
         getLoadSession(this).opening.pendingPostOpeningSector = null;
         reattachResidentGpuMeshes(this);
         // Keep the reconcile armed: restore reissues entity ids, so the kept set may not cover
@@ -16302,6 +16303,7 @@ export const render = {
       // spatial runway so a whole-sector decode/shader batch cannot compete with the crossing frame.
       this._applySectorLook(sector);
       heliosArrivalFraming(state, { sectorId: exactSectorId, enterEpoch }, cam);
+      vestaCrownArrivalFraming(state, { sectorId: exactSectorId, enterEpoch }, cam);
       this._updateHazardVisuals(sector);
       if (state.mode === 'loading' && sector) getLoadSession(this).opening.pendingPostOpeningSector = sector;
       if (state.mode !== 'loading' && continuous !== true && exactSectorId) {

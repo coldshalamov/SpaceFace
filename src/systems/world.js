@@ -1564,6 +1564,15 @@ export const world = {
     // A membership listener may have started a newer route; the serial mint and the
     // sector:enter tail below belong to this producer only while it still owns the world.
     if (superseded()) return null;
+    // Furnace Crown arrival beat: a Helios gate arrival lands ~3300 WU from the Crown,
+    // outside every flight framing, so the promised first reveal never reaches the glass.
+    // Stamp this enter's epoch for the chase camera's framing look (adventureArrival.js);
+    // gate jumps only — boot, restore, drive jumps and continuous crossings never stamp.
+    if (sectorId === 'sector_vesta_forge' && prevSectorId === 'sector_helios_prime'
+      && opts.fromJump === true && opts.via === 'gate' && placePlayer
+      && state.render && typeof state.render === 'object') {
+      state.render.vestaCrownGateArrivalEpoch = producerEpoch;
+    }
     // A per-emit serial lets replay-suppression (traffic's cook dedupe) distinguish the
     // sliced re-dispatch of THIS emit from a genuinely new same-sector enter under a
     // frozen simTime — the replay carries this payload verbatim, a new enter mints +1.
