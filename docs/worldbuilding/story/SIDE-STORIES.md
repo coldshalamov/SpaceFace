@@ -293,3 +293,22 @@ the wheel.
 Receipt law holds: standing in the scene marks `story.flags.interlude_<id>` and a sidecar ledger
 row; an unread scene stays owed and finds the pilot on a later quiet pass — the log object is lane
 furniture, and the lane is wherever the pilot is.
+
+## 13. ROADSIDE STRANGERS (canon, DIRECT-STRANGERS — 2026-12-21)
+
+People and machines met in passing, never through a board.
+
+- **Helios:** Customs Printer 7 (fell off its pylon; prints the Scale 4 rumour), the Candle
+  Fleet scavenger at the Array (one more plate), Bay 7's smell ticket 4471, Hasp of Second
+  Rinse (free rinse, star freshener), the Choir-Tender's relief hymn.
+- **Ceres:** Brass Neck (tug pilot, "just out stretching"), Ore Skip 12 and the Meridian belt
+  scale, Drill Rig 4, a Drift crew's last-shift cask, the flare tech.
+- **Vesta:** the Rivet Gang ("heavy is honest"), the cooling-bath tender, Crown Feed and Skip
+  Nine, the Tagger and the Cantor, Ore Chute 3.
+- **Tethys:** Pallet Jack's push start into customs, Berth Buoy 6 between a Meridian and a
+  Frontier hauler, Customs 2 and the No Name Skiff, the Old Spacer's lane shrine ("leave one
+  credit"), Meridian PR's brochure and Meridian Legal.
+
+Each wants one thing done with one verb. Each ends two ways. None repeats once finished.
+
+The scenes, their two endings and their letters: plans/first-hour/briefs/dir.strangers.md.

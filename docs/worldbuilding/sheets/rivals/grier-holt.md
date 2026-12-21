@@ -59,3 +59,12 @@ Grier's code is the most interesting thing about her, because the code is *almos
 ## Coercion hook
 
 Grier and the player cross on contracts — sometimes competing, sometimes on opposite sides of a contested tag. Grier will not shoot first if the contract doesn't specify. Grier will shoot last if it does. The player who reads the same contracts Grier reads (the authorization lines) can predict her. The player who doesn't is surprised when the Hornet drops out of the lane.
+
+## Play
+
+- **Comes for the pilot:** the first time Wanted reaches 3.
+- **Ship:** *Honest Wage*, a Hornet. White, never scorched, one gold stripe `#F2C14E`.
+- **The tactic:** never fires first. She flies 160 wu off the wing, and while she sees the pilot the search circle stays on them. Lose her in the rocks for 8 s, or shoot first and meet a flawless interceptor.
+- **Opens:** "Grier Holt. Licensed. I don't fire first. Line four says you will."
+- **Beaten:** "Drive's out. I'll bill the repair to your file." **Lost:** "No contact. The contract doesn't say rocks."
+- **Leaves:** her license page. "Grier's license was signed out of Drawer 44." Her clean license is the conspiracy's paper.
