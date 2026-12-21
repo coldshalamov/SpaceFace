@@ -10,6 +10,7 @@ One row for each integrated batch, newest first. See the [director's order](../.
 
 | Date | Build | Swarm Launch to control | Adventure Launch to control | Frames per second, average and worst | World pace | Again |
 | --- | --- | ---: | ---: | --- | --- | ---: |
+| 20 Dec 21:20 | source 6d0a22e80e (frozen overlay), hardware Chromium, Intel 7D45, 1280×720, six builders running | 33.6 s (render pipelines 27.6 s: 69-program table 18.5 s) | 26.5 s (render pipelines 16.8 s, sim worker 7.0 s) | not measured; world draw 10.7/21.7 ms (Swarm) and 14.1/27.6 ms (Adventure) p50/p95, Adventure 157 draws and 124 material switches a frame | Swarm 0.884, Adventure 0.887 | not measured |
 | 20 Dec 02:12 | source, hardware Chromium, 1280×720 | 20.6 s | 16.9 s | not measured | not measured | not measured |
 | 19 Dec | source c7286c5933 | 28.7 s | 19.3 s | not measured | Swarm 0.877, Adventure 0.944 | not measured |
 | 19 Dec | source 143991ae7b | 31.8 s | 30.9 s | not measured | Swarm 0.828, Adventure 0.522 | not measured |
