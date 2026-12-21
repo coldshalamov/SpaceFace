@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"hull-halves","scope":"foundation","direction":"A ship that splits comes apart into pieces of itself: the pieces are chosen by the body the ship was, and the Dart, the Rig and the Lode get their own front and back.","parts":["STRUCT-FRAG-BY-BODY","FX-DART-HALVES","FX-RIG-HALVES","FX-LODE-HALVES"]},
     {"id":"row-edits-4","scope":"foundation","direction":"One name per place: the Eunomia planet stops sharing \"the Hush\" with Nyx March.","parts":["CONTENT-QUIET-MOON-NAME"]},
     {"id":"yard-ladder-loop","scope":"foundation","direction":"The yard's thin loop: ladder names, the Winch that turns the Rope into a crane, slag as ammunition, and the first raid fought on the pilot's ground (plans/first-hour/briefs/dir.yard-ladder.md).","parts":["CONTENT-YARD-LADDER-NAMES","PLAY-YARD-LADDER-PALETTE","SIM-YARD-WINCH","SIM-YARD-SLAG","FX-YARD-WINCH-BODY","SIM-YARD-RAID-ROUND","SIM-YARD-RAID-LOSS","FX-YARD-SOUNDS"]},
     {"id":"yard-ladder-top","scope":"foundation","direction":"The yard grows: every crew a different raid, the Gantry that builds the prizes, the gas trap and the mass-driver line, defences towed into place, and the rate-only machines retired.","parts":["CONTENT-YARD-RAID-ROSTER","PLAY-YARD-CONDEMNED","SIM-YARD-GANTRY","FX-YARD-GANTRY-FRAME","SIM-YARD-GAS-FLARE","FX-YARD-GAS-FLARE-JET","SIM-YARD-MASS-DRIVER-SLUG","SIM-YARD-TOTEM-SHOVE-TURRET","SIM-YARD-TOTEM-FIN-TESLA","SIM-YARD-DEFENCE-PLACE","PLAY-YARD-DEFENCE-ORDER","FX-YARD-TOTEM-BODIES","FX-YARD-PROP-BODIES","STRUCT-YARD-RETIRE-SAVES","STRUCT-YARD-RETIRE-READERS","STRUCT-YARD-RETIRE-READERS-2","STRUCT-YARD-RETIRE-PUZZLE"]},
@@ -27492,6 +27493,8 @@
   },
   {
     "id": "fh2-x-destruction",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): most of this landed elsewhere: the admission ledger (SIM-15), every piece producer paying through it (SIM-16), the struck-seam break and the loaded socket (fh2 break-seam, break-carry), the boss seams (SIM-BOSS-SEAMS, open) and the rope staying on the piece (PLAY-R-BREAK-CARRY, open). What the player still sees wrong is that a split ship does not split into pieces of itself: the hull-halves group (STRUCT-FRAG-BY-BODY, FX-DART-HALVES, FX-RIG-HALVES, FX-LODE-HALVES) finishes it. The strain tell before the break is not cut: low-hull damage smoke already warns (vfx.js _emitDamageSmoke)."],
+    "absorbedInto": "STRUCT-FRAG-BY-BODY",
     "board": "art",
     "title": "Ships and marked structures break into pieces you can rope and throw",
     "area": "feel",
@@ -27581,6 +27584,8 @@
   },
   {
     "id": "fh2-x-route-journeys",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): the innocent first minute is PLAY-R-X-FAIR-START's open work; the two whole-route tests are covered by the lead's check:play-route (the two title doors) run once per landed batch, so a second route harness would be two systems for one check."],
+    "supersededBy": "PLAY-R-X-FAIR-START",
     "board": "engine",
     "title": "Both doors' first hour walk end to end on the real worker host",
     "area": "tooling",
@@ -74367,6 +74372,183 @@
         "Row edit 21 Dec (lead): two places never share a name; the Eunomia planet becomes the Quiet Moon (sector-play.md Disagreements)."
       ],
       "outcome": "The silent planet in Eunomia Gulf is named the Quiet Moon on the chart, its discovery plate, the band radio and its local signs, so \"the Hush\" always means the place in Nyx March."
+    },
+    {
+      "id": "STRUCT-FRAG-BY-BODY",
+      "board": "engine",
+      "title": "A split ship picks its pieces by the body it was, not by its stat sheet",
+      "domain": "STRUCT",
+      "lane": "struct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 26,
+      "seat": "codex",
+      "budgetMin": 75,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/render/bodyAdmissionFamilies.js",
+        "src/render/visualFactory.js",
+        "src/render/load/warmShared.js",
+        "src/render/sectorArchetypeBank.js",
+        "scripts/build-archetype-table.mjs",
+        "src/data/archetypeNames.generated.js",
+        "test/resident-breaks.test.mjs",
+        "test/ani08-wasp-frag-bank.test.mjs",
+        "test/fracture-pieces-by-body.test.mjs"
+      ],
+      "tests": [
+        "test/ani08-wasp-frag-bank.test.mjs",
+        "test/resident-breaks.test.mjs",
+        "test/picture-arrival.test.mjs",
+        "test/night-l06.test.mjs"
+      ],
+      "player": "A Wasp Swarmer that splits no longer breaks into a Lancer Sniper's nose and tail: the Lancer keeps its own pieces, and every other hull draws as its own dead hulk until its pieces are made (FX-DART-HALVES, FX-RIG-HALVES, FX-LODE-HALVES).",
+      "design": "Why: a ship you overkill splits along a seam (src/systems/hullFracture.js, pieceSpec ~:693; each piece carries data.fracturePiece 'seam' or 'remainder', data.fractureSeamId and data.fractureVisual, a copy of the victim's visual identity, ~:723). The renderer picks each piece's body in src/render/visualFactory.js wreckPackagedFile (~:4660) through fractureFragmentSpecForEntity (~:4618) and the table WRECK_FRAGMENT_FILES in src/render/bodyAdmissionFamilies.js (~:62). Only one pair of pieces exists, place_wasp_frag_bow/aft, cut from wholeships/wasp_production_v1.glb (the Lancer Sniper), and the table is keyed by ship def. Def ship_wasp is shared by wasp_swarmer, detonator_dart, choir_zealot, quiet_ghost and lancer_sniper (src/data/enemies.js shipId), so the Wasp Swarmer, the commonest Swarm enemy, which looks like wholeships/ashline_dart.glb (src/data/wholeShipVisualIdentity.js ~:136), breaks into a Lancer's nose and tail. Every other hull has no entry: both of its pieces fall through to hulkPackagedFileForEntity and draw as two shrunken copies of the whole dead ship.\n1. src/render/bodyAdmissionFamilies.js: key WRECK_FRAGMENT_FILES (~:62) by the intact body's whole-ship file instead of the def. Replace the key `ship_wasp:` with `'wholeships/wasp_production_v1.glb':`; its seam and remainder entries stay exactly as they are. Rename `fractureFragmentFilesForDef(defId)` (~:91) to `fractureFragmentFilesForBody(file)`; the `fractureFiles` Map (~:84) is built the same way and is now keyed by file. Update the re-export in src/render/visualFactory.js (~:130).\n2. src/render/visualFactory.js: add and export `function fractureBodyFileForEntity(e)` above fractureFragmentSpecForEntity. For an entity whose data.fracturePiece is 'seam' or 'remainder' and whose data.fractureVisual is an object without a partId, it returns `wholeHulkVisualForEntity({ type: 'wreck', data: { hulkVisual: data.fractureVisual, hulkFactionId: data.fractureVisual.factionId ?? null } }, wholeShipVisualForEntity)?.file || null`, the same selector hulkPackagedFileForEntity (~:4652) uses for a kill hulk; otherwise null. In fractureFragmentSpecForEntity (~:4618) replace the defId lookup with `const body = fractureBodyFileForEntity(e); const table = body && WRECK_FRAGMENT_FILES[body];`. The rest of the function is unchanged.\n3. Same file, the hidden exemplar loop (~:4787): `const fragTable = data.defId && WRECK_FRAGMENT_FILES[data.defId];` becomes `const fragTable = file && WRECK_FRAGMENT_FILES[file];` (`file` is the hulk file computed a few lines above at ~:4769).\n4. src/render/load/warmShared.js (~:217): replace the defId lines with `for (const fragmentFile of fractureFragmentFilesForBody(file) || [])` (`file` is the hulk file this function already warms). src/render/sectorArchetypeBank.js: `addFractureFiles(byKey, file)` takes a body file and calls fractureFragmentFilesForBody; the caller at ~:179 passes `WHOLE_SHIP_FILE_BY_DEF_ID?.[defId]` (the file it already adds on the line above) and the caller at ~:219 passes `file`.\n5. scripts/build-archetype-table.mjs (:143 and :257): iterate the file keys; the archetype id is the file stem (`file.split('/').pop().replace(/\\.glb$/, '')`, as :141 already does), so the row reads `breakage|wasp_production_v1` instead of `breakage|ship_wasp`. Regenerate src/data/archetypeNames.generated.js with node scripts/build-archetype-table.mjs (read its header for the write flag) and include the regenerated file.\n6. Tests. test/fracture-pieces-by-body.test.mjs (new): build a seam piece `{ id: 'p1', type: 'wreck', data: { fracturePiece: 'seam', fractureSeamId: 'light_forward_canopy', fractureVictimRadius: 10, fractureVisual: <the visual a lancer_sniper spawn carries> } }` and assert wreckPackagedFile returns 'places/place_wasp_frag_bow.glb'; the same piece with a wasp_swarmer's visual must NOT return a wasp_frag file and fractureBodyFileForEntity of it must equal the file the intact Dart draws, wholeShipVisualForEntity(<that wasp_swarmer spawn entity>, { requiredWholeShip: true })?.file ('wholeships/ashline_dart.glb' unless a faction kit swaps it). Get each visual from makeEnemySpawnSpec(enemyId, 1, { x: 0, z: 0 }).data (scripts/build-archetype-table.mjs :251 shows the import), copying the fields hullFracture.js puts in victimVisual (~:837). Update test/resident-breaks.test.mjs and test/ani08-wasp-frag-bank.test.mjs only where they name the def key or the old function name.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=<changed files> -- node --test --test-concurrency=1 test/fracture-pieces-by-body.test.mjs test/ani08-wasp-frag-bank.test.mjs test/resident-breaks.test.mjs test/picture-arrival.test.mjs test/night-l06.test.mjs; git grep -n fractureFragmentFilesForDef -- src scripts test returns nothing.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:STRUCT-FRAG-BY-BODY"
+      ],
+      "leadNotes": [
+        "DIRECT-OLD-ROWS-SWEEP (2026-12-21): cut from the old row fh2-x-destruction (plans/first-hour/briefs/fh2-x-destruction.md); the seam ledger, the break and the rope carry already landed, this is the part the player still sees wrong."
+      ],
+      "outcome": "A Wasp Swarmer that splits no longer breaks into a Lancer Sniper's nose and tail: the Lancer keeps its own pieces, and every other hull draws as its own dead hulk until its pieces are made (FX-DART-HALVES, FX-RIG-HALVES, FX-LODE-HALVES)."
+    },
+    {
+      "id": "FX-DART-HALVES",
+      "board": "art",
+      "title": "A Wasp Swarmer splits into its own nose and its own tail",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 27,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "STRUCT-FRAG-BY-BODY"
+      ],
+      "files": [
+        "tools/blender/forge/ships/dart_frag_bow.py",
+        "tools/blender/forge/ships/dart_frag_aft.py",
+        "tools/blender/forge/fleet.json",
+        "src/render/bodyAdmissionFamilies.js",
+        "src/render/assetIndex.json",
+        "test/fracture-pieces-by-body.test.mjs"
+      ],
+      "tests": [
+        "test/resident-breaks.test.mjs",
+        "test/ani08-wasp-frag-bank.test.mjs",
+        "test/flight-visibility.test.mjs",
+        "test/body-admission-families.test.mjs"
+      ],
+      "player": "Overkill a Wasp Swarmer (the Dart the Swarm throws at you most) and it comes apart behind the cockpit into its real front and back, a white-hot cut on each, and either half can be roped and thrown.",
+      "design": "Why: a ship you overkill splits along a seam (src/systems/hullFracture.js, pieceSpec ~:693; each piece carries data.fracturePiece 'seam' or 'remainder', data.fractureSeamId and data.fractureVisual, a copy of the victim's visual identity, ~:723). The renderer picks each piece's body in src/render/visualFactory.js wreckPackagedFile (~:4660) through fractureFragmentSpecForEntity (~:4618) and the table WRECK_FRAGMENT_FILES in src/render/bodyAdmissionFamilies.js (~:62). Only one pair of pieces exists, place_wasp_frag_bow/aft, cut from wholeships/wasp_production_v1.glb (the Lancer Sniper), and the table is keyed by ship def. Def ship_wasp is shared by wasp_swarmer, detonator_dart, choir_zealot, quiet_ghost and lancer_sniper (src/data/enemies.js shipId), so the Wasp Swarmer, the commonest Swarm enemy, which looks like wholeships/ashline_dart.glb (src/data/wholeShipVisualIdentity.js ~:136), breaks into a Lancer's nose and tail. Every other hull has no entry: both of its pieces fall through to hulkPackagedFileForEntity and draw as two shrunken copies of the whole dead ship.\nHow the Wasp pieces were made, the model to copy: tools/blender/forge/ships/wasp_frag_bow.py and wasp_frag_aft.py (commit bd501fa01d). Each is authored in the intact hull's own coordinate frame, so it sits exactly where that part of the ship was: the bow keeps the nose and cockpit lofts forward of a cut plane CUT_X, the aft keeps everything behind it; both close the cut with a torn-alloy collar (material 'paint2.torn', '#4a3226'), three to five crumpled frame ribs leaning outward and ember edge strips. Build the new pieces from the same loft stations, plates and parts as the intact hull's forge script (copy the numbers; never eyeball a new shape). No MOTION_ groups and no motion bank in this job: the pieces are static bodies, and the torn-edge glow already comes from the kill-time ember pass (data.killedAt). Register each piece in tools/blender/forge/fleet.json beside \"wasp_frag_bow\"/\"wasp_frag_aft\" (~:1199) with layout \"place\", file \"place_<id>\", asset_id \"SF_<ID>\", part_id \"<id>\" and a one-line note. Look: blender -b --python tools/blender/forge/ships/<id>.py, then node scripts/fleet-look.mjs --file=assets/ships/forge/preview/place_<id>.glb --views=inspect,close,top and open the PNGs: the two pieces side by side must read as the front and back of that ship, cut cleanly, and nothing else. Publish: node tools/blender/forge/publish.mjs <id> for each piece (tools/blender/forge/FORGE.md, \"Build, look, publish\"); it writes the release part, render package and src/render/assetIndex.json entry. lengthShare for the table = the piece's length along x divided by the intact hull's length along x, both from their src/render/assetIndex.json \"bounds\" (index 0 and 3), rounded to three places. House style: worn neon-clockwork plate; the cut is white-hot metal fading to dull torn alloy, never flame.\n1. The intact body is tools/blender/forge/ships/ashline_dart.py (wholeships/ashline_dart.glb). Write dart_frag_bow.py and dart_frag_aft.py (ids dart_frag_bow, dart_frag_aft) from its parts. Put CUT_X at the station just behind the cockpit canopy's rear edge in ashline_dart.py, so the bow holds the canopy and nose and the aft holds the drive, wings and fins.\n2. src/render/bodyAdmissionFamilies.js WRECK_FRAGMENT_FILES: add `'wholeships/ashline_dart.glb': { seam: { light_forward_canopy: { file: 'places/place_dart_frag_bow.glb', lengthShare: <bow share> } }, remainder: { '*': { file: 'places/place_dart_frag_aft.glb', lengthShare: <aft share> } } }` (ship_wasp mass 11 is the light class, src/data/hullFractureSeams.js). The Choir Zealot's ashline_dart_choir body is a different shape and keeps its plain hulk.\n3. Extend test/fracture-pieces-by-body.test.mjs: a wasp_swarmer seam piece on light_forward_canopy now returns 'places/place_dart_frag_bow.glb' and its remainder returns 'places/place_dart_frag_aft.glb'.",
+      "check": "Open the fleet-look PNGs of both pieces (inspect, close, top) and judge them against the intact Dart. Then node scripts/test-kit/own-tree.mjs --own=<changed files> -- node --test --test-concurrency=1 test/fracture-pieces-by-body.test.mjs test/resident-breaks.test.mjs.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-DART-HALVES"
+      ],
+      "leadNotes": [
+        "DIRECT-OLD-ROWS-SWEEP (2026-12-21): cut from the old row fh2-x-destruction (plans/first-hour/briefs/fh2-x-destruction.md); the seam ledger, the break and the rope carry already landed, this is the part the player still sees wrong."
+      ],
+      "outcome": "Overkill a Wasp Swarmer (the Dart the Swarm throws at you most) and it comes apart behind the cockpit into its real front and back, a white-hot cut on each, and either half can be roped and thrown."
+    },
+    {
+      "id": "FX-RIG-HALVES",
+      "board": "art",
+      "title": "A Reaver pirate splits into its own prow and its own drive section",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 28,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "STRUCT-FRAG-BY-BODY"
+      ],
+      "files": [
+        "tools/blender/forge/ships/rig_frag_bow.py",
+        "tools/blender/forge/ships/rig_frag_aft.py",
+        "tools/blender/forge/fleet.json",
+        "src/render/bodyAdmissionFamilies.js",
+        "src/render/assetIndex.json",
+        "test/fracture-pieces-by-body.test.mjs"
+      ],
+      "tests": [
+        "test/resident-breaks.test.mjs",
+        "test/ani08-wasp-frag-bank.test.mjs",
+        "test/flight-visibility.test.mjs",
+        "test/body-admission-families.test.mjs"
+      ],
+      "player": "The pirates of the first Adventure fights (Reaver Pirate, the tether raiders and the reaver tugs all fly the Ashline Rig) come apart at the prow into their real front and back instead of two little copies of the whole ship.",
+      "design": "Why: a ship you overkill splits along a seam (src/systems/hullFracture.js, pieceSpec ~:693; each piece carries data.fracturePiece 'seam' or 'remainder', data.fractureSeamId and data.fractureVisual, a copy of the victim's visual identity, ~:723). The renderer picks each piece's body in src/render/visualFactory.js wreckPackagedFile (~:4660) through fractureFragmentSpecForEntity (~:4618) and the table WRECK_FRAGMENT_FILES in src/render/bodyAdmissionFamilies.js (~:62). Only one pair of pieces exists, place_wasp_frag_bow/aft, cut from wholeships/wasp_production_v1.glb (the Lancer Sniper), and the table is keyed by ship def. Def ship_wasp is shared by wasp_swarmer, detonator_dart, choir_zealot, quiet_ghost and lancer_sniper (src/data/enemies.js shipId), so the Wasp Swarmer, the commonest Swarm enemy, which looks like wholeships/ashline_dart.glb (src/data/wholeShipVisualIdentity.js ~:136), breaks into a Lancer's nose and tail. Every other hull has no entry: both of its pieces fall through to hulkPackagedFileForEntity and draw as two shrunken copies of the whole dead ship.\nHow the Wasp pieces were made, the model to copy: tools/blender/forge/ships/wasp_frag_bow.py and wasp_frag_aft.py (commit bd501fa01d). Each is authored in the intact hull's own coordinate frame, so it sits exactly where that part of the ship was: the bow keeps the nose and cockpit lofts forward of a cut plane CUT_X, the aft keeps everything behind it; both close the cut with a torn-alloy collar (material 'paint2.torn', '#4a3226'), three to five crumpled frame ribs leaning outward and ember edge strips. Build the new pieces from the same loft stations, plates and parts as the intact hull's forge script (copy the numbers; never eyeball a new shape). No MOTION_ groups and no motion bank in this job: the pieces are static bodies, and the torn-edge glow already comes from the kill-time ember pass (data.killedAt). Register each piece in tools/blender/forge/fleet.json beside \"wasp_frag_bow\"/\"wasp_frag_aft\" (~:1199) with layout \"place\", file \"place_<id>\", asset_id \"SF_<ID>\", part_id \"<id>\" and a one-line note. Look: blender -b --python tools/blender/forge/ships/<id>.py, then node scripts/fleet-look.mjs --file=assets/ships/forge/preview/place_<id>.glb --views=inspect,close,top and open the PNGs: the two pieces side by side must read as the front and back of that ship, cut cleanly, and nothing else. Publish: node tools/blender/forge/publish.mjs <id> for each piece (tools/blender/forge/FORGE.md, \"Build, look, publish\"); it writes the release part, render package and src/render/assetIndex.json entry. lengthShare for the table = the piece's length along x divided by the intact hull's length along x, both from their src/render/assetIndex.json \"bounds\" (index 0 and 3), rounded to three places. House style: worn neon-clockwork plate; the cut is white-hot metal fading to dull torn alloy, never flame.\n1. The intact body is tools/blender/forge/ships/ashline_rig.py (wholeships/ashline_rig.glb; used by reaver_pirate, tether_control_raider and the enemy_reaver_* asset refs, src/data/wholeShipVisualIdentity.js). Write rig_frag_bow.py and rig_frag_aft.py (ids rig_frag_bow, rig_frag_aft). Put CUT_X at the station where the forward cabin or prow block meets the main hull in ashline_rig.py, so roughly a third of the hull length goes with the bow.\n2. WRECK_FRAGMENT_FILES: add `'wholeships/ashline_rig.glb': { seam: { medium_forward_prow: { file: 'places/place_rig_frag_bow.glb', lengthShare: <bow share> } }, remainder: { '*': { file: 'places/place_rig_frag_aft.glb', lengthShare: <aft share> } } }` (ship_drifter mass 48 is the medium class). The Corsair's ashline_rig_corsair_blade and the Quiet ashline_rig_quiet are different shapes and keep their plain hulk.\n3. Extend test/fracture-pieces-by-body.test.mjs: a reaver_pirate seam piece on medium_forward_prow returns 'places/place_rig_frag_bow.glb', its remainder 'places/place_rig_frag_aft.glb'.",
+      "check": "Open the fleet-look PNGs of both pieces (inspect, close, top) and judge them against the intact Rig. Then node scripts/test-kit/own-tree.mjs --own=<changed files> -- node --test --test-concurrency=1 test/fracture-pieces-by-body.test.mjs test/resident-breaks.test.mjs.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-RIG-HALVES"
+      ],
+      "leadNotes": [
+        "DIRECT-OLD-ROWS-SWEEP (2026-12-21): cut from the old row fh2-x-destruction (plans/first-hour/briefs/fh2-x-destruction.md); the seam ledger, the break and the rope carry already landed, this is the part the player still sees wrong."
+      ],
+      "outcome": "The pirates of the first Adventure fights (Reaver Pirate, the tether raiders and the reaver tugs all fly the Ashline Rig) come apart at the prow into their real front and back instead of two little copies of the whole ship."
+    },
+    {
+      "id": "FX-LODE-HALVES",
+      "board": "art",
+      "title": "A Bruiser splits into its armoured prow and its heavy stern",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 42,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "STRUCT-FRAG-BY-BODY"
+      ],
+      "files": [
+        "tools/blender/forge/ships/lode_frag_bow.py",
+        "tools/blender/forge/ships/lode_frag_aft.py",
+        "tools/blender/forge/fleet.json",
+        "src/render/bodyAdmissionFamilies.js",
+        "src/render/assetIndex.json",
+        "test/fracture-pieces-by-body.test.mjs"
+      ],
+      "tests": [
+        "test/resident-breaks.test.mjs",
+        "test/ani08-wasp-frag-bank.test.mjs",
+        "test/flight-visibility.test.mjs",
+        "test/body-admission-families.test.mjs"
+      ],
+      "player": "Overkill a Bruiser Brawler or a Point-Defense Screen and its armoured prow shears off as a heavy, throwable slab of that ship, with the stern drifting on behind it.",
+      "design": "Why: a ship you overkill splits along a seam (src/systems/hullFracture.js, pieceSpec ~:693; each piece carries data.fracturePiece 'seam' or 'remainder', data.fractureSeamId and data.fractureVisual, a copy of the victim's visual identity, ~:723). The renderer picks each piece's body in src/render/visualFactory.js wreckPackagedFile (~:4660) through fractureFragmentSpecForEntity (~:4618) and the table WRECK_FRAGMENT_FILES in src/render/bodyAdmissionFamilies.js (~:62). Only one pair of pieces exists, place_wasp_frag_bow/aft, cut from wholeships/wasp_production_v1.glb (the Lancer Sniper), and the table is keyed by ship def. Def ship_wasp is shared by wasp_swarmer, detonator_dart, choir_zealot, quiet_ghost and lancer_sniper (src/data/enemies.js shipId), so the Wasp Swarmer, the commonest Swarm enemy, which looks like wholeships/ashline_dart.glb (src/data/wholeShipVisualIdentity.js ~:136), breaks into a Lancer's nose and tail. Every other hull has no entry: both of its pieces fall through to hulkPackagedFileForEntity and draw as two shrunken copies of the whole dead ship.\nHow the Wasp pieces were made, the model to copy: tools/blender/forge/ships/wasp_frag_bow.py and wasp_frag_aft.py (commit bd501fa01d). Each is authored in the intact hull's own coordinate frame, so it sits exactly where that part of the ship was: the bow keeps the nose and cockpit lofts forward of a cut plane CUT_X, the aft keeps everything behind it; both close the cut with a torn-alloy collar (material 'paint2.torn', '#4a3226'), three to five crumpled frame ribs leaning outward and ember edge strips. Build the new pieces from the same loft stations, plates and parts as the intact hull's forge script (copy the numbers; never eyeball a new shape). No MOTION_ groups and no motion bank in this job: the pieces are static bodies, and the torn-edge glow already comes from the kill-time ember pass (data.killedAt). Register each piece in tools/blender/forge/fleet.json beside \"wasp_frag_bow\"/\"wasp_frag_aft\" (~:1199) with layout \"place\", file \"place_<id>\", asset_id \"SF_<ID>\", part_id \"<id>\" and a one-line note. Look: blender -b --python tools/blender/forge/ships/<id>.py, then node scripts/fleet-look.mjs --file=assets/ships/forge/preview/place_<id>.glb --views=inspect,close,top and open the PNGs: the two pieces side by side must read as the front and back of that ship, cut cleanly, and nothing else. Publish: node tools/blender/forge/publish.mjs <id> for each piece (tools/blender/forge/FORGE.md, \"Build, look, publish\"); it writes the release part, render package and src/render/assetIndex.json entry. lengthShare for the table = the piece's length along x divided by the intact hull's length along x, both from their src/render/assetIndex.json \"bounds\" (index 0 and 3), rounded to three places. House style: worn neon-clockwork plate; the cut is white-hot metal fading to dull torn alloy, never flame.\n1. The intact body is tools/blender/forge/ships/ashline_lode.py (wholeships/ashline_lode.glb; used by bruiser_brawler and pd_screen_escort). Write lode_frag_bow.py and lode_frag_aft.py (ids lode_frag_bow, lode_frag_aft). Put CUT_X at the station just behind the forward armour block in ashline_lode.py, so about a quarter of the hull length goes with the bow (the heavy class prow seam takes a quarter of the mass).\n2. WRECK_FRAGMENT_FILES: add `'wholeships/ashline_lode.glb': { seam: { heavy_prow_cleave: { file: 'places/place_lode_frag_bow.glb', lengthShare: <bow share> } }, remainder: { '*': { file: 'places/place_lode_frag_aft.glb', lengthShare: <aft share> } } }` (ship_bastion mass 80 is the heavy class). ashline_lode_vael is a different shape and keeps its plain hulk.\n3. Extend test/fracture-pieces-by-body.test.mjs: a bruiser_brawler seam piece on heavy_prow_cleave returns 'places/place_lode_frag_bow.glb', its remainder 'places/place_lode_frag_aft.glb'.",
+      "check": "Open the fleet-look PNGs of both pieces (inspect, close, top) and judge them against the intact Lode. Then node scripts/test-kit/own-tree.mjs --own=<changed files> -- node --test --test-concurrency=1 test/fracture-pieces-by-body.test.mjs test/resident-breaks.test.mjs.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-LODE-HALVES"
+      ],
+      "leadNotes": [
+        "DIRECT-OLD-ROWS-SWEEP (2026-12-21): cut from the old row fh2-x-destruction (plans/first-hour/briefs/fh2-x-destruction.md); the seam ledger, the break and the rope carry already landed, this is the part the player still sees wrong."
+      ],
+      "outcome": "Overkill a Bruiser Brawler or a Point-Defense Screen and its armoured prow shears off as a heavy, throwable slab of that ship, with the stern drifting on behind it."
     }
   ]
 }
