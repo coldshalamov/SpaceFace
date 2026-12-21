@@ -2036,6 +2036,9 @@ function worldEventChartTargets(state, sectorId) {
 
 export function buildSystemModel(state, sectorId, options = {}) {
   const sid = sectorId || currentSectorId(state);
+  // The legend keys the world-events layer to the Events switch; the model
+  // answers to the same switch so an off layer leaves no points behind.
+  const showWorldEvents = !(options && options.events === false);
   const record = sectorRecordById(state, sid);
   const sectorName = (record && record.name) || sid || 'System';
   const confidence = mapConfidenceForSector(state, record || { id: sid });
@@ -2216,7 +2219,7 @@ export function buildSystemModel(state, sectorId, options = {}) {
   }
   const ceresArrival = ceresArrivalChartTarget(state, sid);
   if (ceresArrival) points.push(ceresArrival);
-  points.push(...breakwaterChartTargets(state, sid), ...counterweightChartTargets(state, sid), ...cinderglassChartTargets(state, sid), ...switchbackChartTargets(state, sid), ...worldEventChartTargets(state, sid));
+  points.push(...breakwaterChartTargets(state, sid), ...counterweightChartTargets(state, sid), ...cinderglassChartTargets(state, sid), ...switchbackChartTargets(state, sid), ...(showWorldEvents ? worldEventChartTargets(state, sid) : []));
   // Orrin's accepted original resolves through the ordinary station target/click/course path.
   // The case reader deliberately supplies no nav state; this only gives the existing Customs
   // Gate point a persistent reason to be selected after the one-shot referral intent is gone.
@@ -2361,6 +2364,7 @@ export function ghostChartMarks(state, sectorId, overrideMarks = null) {
 }
 
 export function buildLocalModel(state, isHostile, options = {}) {
+  const showWorldEvents = !(options && options.events === false);
   const player = playerEntity(state);
   const sectorId = currentSectorId(state);
   const contacts = [];
@@ -2474,7 +2478,7 @@ export function buildLocalModel(state, isHostile, options = {}) {
     sectorId,
     player: player ? { id: player.id, x: player.pos.x, z: player.pos.z, rot: player.rot || 0 } : null,
     contacts: filterSalvageTenderMapContacts(state, contacts),
-    circuitSites: [...breakwaterChartTargets(state, sectorId), ...counterweightChartTargets(state, sectorId), ...cinderglassChartTargets(state, sectorId), ...switchbackChartTargets(state, sectorId), ...worldEventChartTargets(state, sectorId)],
+    circuitSites: [...breakwaterChartTargets(state, sectorId), ...counterweightChartTargets(state, sectorId), ...cinderglassChartTargets(state, sectorId), ...switchbackChartTargets(state, sectorId), ...(showWorldEvents ? worldEventChartTargets(state, sectorId) : [])],
     ownership: buildClaimOwnershipMarkers(state, sectorId, options.claimsSystem || null),
     bearings: discoveryBearingReadouts(state, sectorId),
     rumorCorroborations: frontierRumorCorroborations(state, sectorId),
@@ -4034,7 +4038,7 @@ export function computePreviewRoute(state, startSectorId, targetSectorId) {
 // Search Target Gathering Helper
 // ---------------------------------------------------------------------------------------------
 
-export function getSearchTargets(state, level, curSecId, claimsSystem = null, isHostile = null) {
+export function getSearchTargets(state, level, curSecId, claimsSystem = null, isHostile = null, events = true) {
   const targets = [];
   // 1. Sectors
   const galaxyModel = buildGalaxyModel(state);
@@ -4056,7 +4060,7 @@ export function getSearchTargets(state, level, curSecId, claimsSystem = null, is
     }
   }
   // 2. Stations / Gates / POIs
-  const systemModel = buildSystemModel(state, curSecId, { claimsSystem });
+  const systemModel = buildSystemModel(state, curSecId, { claimsSystem, events });
   const knownStationIds = new Set();
   for (const p of systemModel.points) {
     if (Number.isFinite(p.x) && Number.isFinite(p.z)) {
@@ -4196,7 +4200,7 @@ export function getSearchTargets(state, level, curSecId, claimsSystem = null, is
     // Search results must carry the same scanner classification as the painted LOCAL layer.
     // Falling back to data.hostile here made named accepted warrants inspect as `Hostile NO`
     // even while targeting and the canvas correctly treated the entity as hostile.
-    const localModel = buildLocalModel(state, isHostile, { claimsSystem });
+    const localModel = buildLocalModel(state, isHostile, { claimsSystem, events });
     for (const c of localModel.contacts) {
       targets.push({
         id: c.id,
@@ -4771,7 +4775,7 @@ export const chartScreen = {
     this._locateGoalButton?.addEventListener('click', () => {
       const state = this._ctx?.state;
       if (!state) return;
-      const goal = getSearchTargets(state, 'system', currentSectorId(state), this._claimsSystem())
+      const goal = getSearchTargets(state, 'system', currentSectorId(state), this._claimsSystem(), null, this._layers.events)
         .find((target) => target.id === 'active-map-goal');
       if (goal) this._selectSearchTarget(goal);
     });
@@ -5227,6 +5231,7 @@ export const chartScreen = {
         sectorId,
         this._claimsSystem(),
         this._isHostile,
+        this._layers.events,
       );
       const anchor = (q && activeMapGoal(state)?.pos) || playerEntity(state)?.pos;
       const filtered = targets
@@ -6821,7 +6826,7 @@ _stepAnimation(now, dtSec = 0) {
     }
 
     // 3. Ensure system stations/gates and bearings are represented even if not in immediate local contacts
-    const sysModel = buildSystemModel(state, sectorId, { claimsSystem: this._claimsSystem() });
+    const sysModel = buildSystemModel(state, sectorId, { claimsSystem: this._claimsSystem(), events: this._layers.events });
     for (const p of (sysModel && sysModel.points) || []) {
       if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
       const pid = String(p.id);
@@ -9603,7 +9608,7 @@ _draw() {
     const ch = this._canvas ? this._canvas.height / (this._dpr || 1) : 0;
     if (!state || !(cw > 0 && ch > 0)) return null;
     let model = null;
-    try { model = buildSystemModel(state, this._surveyedSectorId(state), { claimsSystem: this._claimsSystem() }); } catch (_) { return null; }
+    try { model = buildSystemModel(state, this._surveyedSectorId(state), { claimsSystem: this._claimsSystem(), events: this._layers.events }); } catch (_) { return null; }
     const radii = [];
     for (const pnt of (model && model.points) || []) {
       if (pnt.kind === 'gate' && pnt.drawPos) radii.push(Math.hypot(pnt.drawPos.x, pnt.drawPos.z));
@@ -9635,7 +9640,7 @@ _draw() {
   _localModelForState(state) {
     const simTime = Math.max(0, Number(state && state.simTime) || 0);
     const sectorId = currentSectorId(state);
-    const key = `${simTime}|${sectorId || ''}|${this._localIntelSyncedAtS}`;
+    const key = `${simTime}|${sectorId || ''}|${this._localIntelSyncedAtS}|${this._layers.events === false ? 0 : 1}`;
     if (!this._localModelDirty
       && this._localModelCache
       && this._localModelCacheState === state
@@ -9646,6 +9651,7 @@ _draw() {
       claimsSystem: this._claimsSystem(),
       intel: this._localIntel,
       ghostMarks: this._ghostStatusMarks || null,
+      events: this._layers.events,
     });
     this._localModelCache = model;
     this._localModelCacheState = state;

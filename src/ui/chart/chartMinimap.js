@@ -18,7 +18,7 @@ export function createChartGroundViewport({ model, view }) {
   let marks = null;
   let marksRevision = NaN;
   return {
-    draw(g, { pose, sizePx, headingUp = false, spanWU = 5000, state = null, pixelRatio = 0 }) {
+    draw(g, { pose, sizePx, headingUp = false, spanWU = 5000, state = null, pixelRatio = 0, events = true }) {
       const width = typeof sizePx === 'number' ? sizePx : sizePx.width;
       const height = typeof sizePx === 'number' ? sizePx : sizePx.height;
       const pos = pose?.pos || pose || {};
@@ -29,10 +29,11 @@ export function createChartGroundViewport({ model, view }) {
       // World events creep on the sector clock, so their tick joins the cache
       // key: the static three still ride the ground revision, the event mark
       // re-collects once a sim second instead of freezing at first sight.
-      const tickKey = `${revision}|${state ? Math.floor(Number(state.simTime) || 0) : 0}`;
+      const eventsOn = events !== false;
+      const tickKey = `${revision}|${eventsOn ? 1 : 0}|${state ? Math.floor(Number(state.simTime) || 0) : 0}`;
       if (!marks || tickKey !== marksRevision || !Number.isFinite(revision)) {
         marks = Object.freeze(collectChartMarks(model, 'local', camera, {
-          layerIds: STATIC_LAYERS,
+          layerIds: eventsOn ? STATIC_LAYERS : STATIC_LAYERS.filter((id) => id !== 'world-events'),
           state,
           sectorId: model && model.sectorId,
         }));
@@ -48,6 +49,25 @@ export function createChartGroundViewport({ model, view }) {
         g.translate(-width / 2, -height / 2);
       }
       view.draw(g, { model, camera, viewport, liveMarks: false, rangeRings: false, pixelRatio });
+      // Sector-clock events ride the collected static set instead of the view's
+      // live pass, so paint them here through the same projection, inside the
+      // clip (and heading rotation) — the objective ring the chart's live
+      // paint gives a world-event mark, at scope size.
+      if (eventsOn) {
+        g.globalAlpha = 1;
+        for (const mark of marks) {
+          if (!mark || mark.layerId !== 'world-events') continue;
+          const p = camera.worldToScreen({ x: mark.x, z: mark.z }, viewport);
+          if (p.x < -48 || p.x > width + 48 || p.y < -48 || p.y > height + 48) continue;
+          g.strokeStyle = COLOR_COURSE;
+          g.fillStyle = `rgba(${hexToRgb(COLOR_COURSE)},0.35)`;
+          g.lineWidth = 1.4;
+          g.beginPath();
+          g.arc(p.x, p.y, 5, 0, TAU);
+          g.fill();
+          g.stroke();
+        }
+      }
       g.restore();
       return marks;
     },

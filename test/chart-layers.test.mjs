@@ -23,6 +23,7 @@ import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import {
   assertChartLegendComplete, buildChartLegend, chartLegendGaps, chartLegendHtml, chartLegendRowsForBand,
 } from '../src/ui/chart/chartLegend.js';
+import { buildLocalModel, buildSystemModel } from '../src/ui/chart/chartScreen.js';
 
 const HELIOS = 'sector_helios_prime';
 
@@ -310,4 +311,39 @@ test('the chart view paints the world-event live mark when the caller state cloc
   const withState = view.draw(stubContext(), { model, camera, viewport, state });
   assert.equal(withState.liveMarks, withoutState.liveMarks + 1,
     'the clock mark paints beside traffic/wrecks only when state reaches the collector');
+});
+
+test('the Events switch gates the world-event live mark in the chart view paint', () => {
+  const { state, model } = seededChart(7);
+  state.simTime = 1420;
+  const view = new ChartView();
+  const viewport = { x: 0, y: 0, width: 1200, height: 800 };
+  const at = sectorLocalToGlobalForSector(
+    worldEventLeadPos(WORLD_EVENT_BY_ID.helios_candle_barge, 1420), HELIOS);
+  const camera = new ChartCamera({ focusGlobal: { x: at.x, z: at.z }, spanWU: 3000, reducedMotion: true });
+
+  const on = view.draw(stubContext(), { model, camera, viewport, state, layers: { events: true } });
+  const off = view.draw(stubContext(), { model, camera, viewport, state, layers: { events: false } });
+  assert.equal(on.liveMarks, off.liveMarks + 1,
+    'Events on paints the clock mark; Events off leaves the same paint without it');
+});
+
+test('the Events switch gates world-event points in the system and local models', () => {
+  const { state } = seededChart(7);
+  state.simTime = 1420;
+  const isWorldEvent = (p) => p && p.poiType === 'world_event';
+
+  const sysOn = buildSystemModel(state, HELIOS);
+  const sysOff = buildSystemModel(state, HELIOS, { events: false });
+  assert.ok((sysOn.points || []).some(isWorldEvent),
+    'system model carries the world-event point by default (Events on)');
+  assert.ok(!(sysOff.points || []).some(isWorldEvent),
+    'system model drops the world-event point when Events is off');
+
+  const localOn = buildLocalModel(state, null);
+  const localOff = buildLocalModel(state, null, { events: false });
+  assert.ok((localOn.circuitSites || []).some(isWorldEvent),
+    'local model carries the world-event site by default (Events on)');
+  assert.ok(!(localOff.circuitSites || []).some(isWorldEvent),
+    'local model drops the world-event site when Events is off');
 });

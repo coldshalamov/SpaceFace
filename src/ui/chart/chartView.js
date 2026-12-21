@@ -216,7 +216,7 @@ export class ChartView {
 
     // Live marks: only the local band carries moving things.
     if (liveMarks && weights.local > 0.02) {
-      stats.liveMarks += this._drawLiveMarks(g, model, weights.local, project, viewport, selectedId, state);
+      stats.liveMarks += this._drawLiveMarks(g, model, weights.local, project, viewport, selectedId, state, layers);
     }
 
     // Holder names over their basins, wide band only, behind the screen's tokens
@@ -597,15 +597,19 @@ export class ChartView {
     g.restore();
   }
 
-  _drawLiveMarks(g, model, weight, project, viewport, selectedId, state = null) {
+  _drawLiveMarks(g, model, weight, project, viewport, selectedId, state = null, layers = {}) {
     let drawn = 0;
     // Live marks come from the layer table (chartLayers.js): traffic,
     // wrecks-and-pickups and sector-clock world events at the local band,
     // stance included. Remembered contacts stay the screen's local draw
     // (it owns their fading memory marks). World events read the caller's
     // state clock; without one they stay off, every other layer unchanged.
+    // The screen's Events switch keys the world-events layer (chartLegend's
+    // toggle map), so the live paint answers to the same switch.
+    const layerIds = ['traffic', 'wrecks-pickups'];
+    if (!layers || layers.events !== false) layerIds.push('world-events');
     const marks = collectChartMarks(model, 'local', null, {
-      layerIds: ['traffic', 'wrecks-pickups', 'world-events'],
+      layerIds,
       state,
       sectorId: model && model.sectorId,
     });
