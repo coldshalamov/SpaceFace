@@ -56,7 +56,7 @@ export const SHIPPED_WEAPONS = [
   // --- SMALL (S slot) ---
   {
     id: 'wpn_pulse_laser_s', name: 'Pulse Laser S', slotType: 'weapon', size: 'S', tier: 1, mass: 2, price: 4500,
-    sentence: 'Quick, precise bolts that nudge light hulls. Keep the nose on target.',
+    sentence: 'Quick, precise bolts that nudge light hulls. Hold fire and lead the target through its turn.',
     // Player starter. Sustained direct fire is uninterrupted. The 84 impulse
     // walks a light hull back while the heavier cannon throws it.
     dmg: 10, rof: 7.5, dps: 75, damageType: 'energy', energyCost: 2,
