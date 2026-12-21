@@ -13,7 +13,11 @@ const output = join(root, 'test/fixtures/landing-profile');
 const campaignId = 'helios';
 // At the replay's reload (450) the wing can be locked but only the passive raider
 // survives a save. Ten normal steps later both ships are durable combat participants.
-const tick = 460;
+// The save is taken at the first tick from there on where Continue has something to do: a hostile
+// in lock range and a Rope target ready (a pilot already holding a line has none). The bot's route
+// timing moves with the opening, so a fixed tick went stale (lead, 21 Dec).
+const MIN_TICK = 460;
+const MAX_TICK = 1500;
 const slots = ['auto', 'quick'];
 const campaignFile = slot => `campaigns/${campaignId}/${slot}.sfs`;
 const settingsFile = 'profile/settings.sfs';
@@ -70,7 +74,10 @@ async function capture(dir, spec) {
     const settings = await store.profile().read('settings');
     const bot = createPilotBot({ persona: spec.driver.persona, seed });
     const bridge = new BotInputBridge({ state, getSystem: name => registry.get(name) });
-    for (let step = 0; step < tick; step++) {
+    const ropeReady = () => state.masslineAcquisition?.selected?.status === 'ready';
+    const ready = () => state.tick >= MIN_TICK && collectSelectable(state, 'hostile').length && ropeReady()
+      && state.entities.get(state.playerId)?.alive && !state.ui.dockedStationId;
+    for (let step = 0; step < MAX_TICK && !ready(); step++) {
       const snapshot = createBotWorldSnapshot(state);
       const intent = route.controls(snapshot) ?? bot.decide(snapshot);
       if (intent?.verbPress) bridge.pressOneShot(intent.verbPress);
@@ -78,7 +85,7 @@ async function capture(dir, spec) {
       await host.step(1);
       bridge.drainActionReceipts();
     }
-    assert.equal(state.tick, tick);
+    assert.ok(ready(), `no tick in ${MIN_TICK}-${MAX_TICK} with a hostile in range and a ready rope target`);
     assert.equal(state.mode, 'flight');
     assert.ok(state.entities.get(state.playerId)?.alive && !state.ui.dockedStationId);
     // The tutorial diamond is transient. Plot the real station as a manual course
@@ -113,6 +120,7 @@ async function capture(dir, spec) {
       assert.ok(result.ok, result.reason);
       assert.equal(result.slot, slot);
     }
+    return state.tick;
   } finally {
     route.dispose();
     host.dispose();
@@ -131,7 +139,7 @@ async function write() {
   // An empty store gives every rebuild generation one, with no backups or autosave rotation.
   const dir = await mkdtemp(join(tmpdir(), 'spaceface-landing-'));
   try {
-    await capture(dir, spec);
+    const tick = await capture(dir, spec);
     for (const path of [...slots.map(campaignFile), settingsFile]) {
       await mkdir(dirname(join(output, path)), { recursive: true });
       await copyFile(join(dir, path), join(output, path));
@@ -140,7 +148,8 @@ async function write() {
       replay: spec.id, seed: spec.boot.seed, tick };
     await writeFile(join(output, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    // The Swarm profile's background write can still land in dir after the host is disposed (Windows ENOTEMPTY).
+    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 }
 
