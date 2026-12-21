@@ -1,5 +1,12 @@
 {
   "assignments": [
+    {"id":"fh2-feel-swarm-curve-20-steps","scope":"foundation","direction":"Mirrorjaw fires your volley back, ranks and all (in steps, from the 21 December job audit)","parts":["fh2-feel-swarm-curve-20-VOLLEY","fh2-feel-swarm-curve-20-RANKS"]},
+    {"id":"DRAW-10-steps","scope":"foundation","direction":"Retire the obsolete rigid cohort and its bench hooks after the last fitted caller moves (in steps, from the 21 December job audit)","parts":["DRAW-10-STOP","DRAW-10-READERS","DRAW-10-DELETE"]},
+    {"id":"LIFE-8-steps","scope":"foundation","direction":"Retire PSE1 and read one accepted frame (in steps, from the 21 December job audit)","parts":["LIFE-8-HOME","LIFE-8-RETIRE"]},
+    {"id":"FX-23-steps","scope":"foundation","direction":"Give world and Line effects explicit resource owners (in steps, from the 21 December job audit)","parts":["FX-23-LINE","FX-23-WORLD"]},
+    {"id":"FX-7-steps","scope":"foundation","direction":"Present fitted ships and crew previews on the shared UI stage (in steps, from the 21 December job audit)","parts":["FX-7-MOUNT","FX-7-CREW"]},
+    {"id":"FX-24-steps","scope":"foundation","direction":"Separate combat presentation from transient event effects (in steps, from the 21 December job audit)","parts":["FX-24-COMBAT","FX-24-EVENT"]},
+    {"id":"LIFE-W2-steps","scope":"foundation","direction":"Require shared RTB2 on both player shells (in steps, from the 21 December job audit)","parts":["LIFE-W2-INIT","LIFE-W2-WORKER"]},
     {"id":"CONTENT-BOSS-SPOILS-FIGHT-steps","scope":"foundation","direction":"Kill a boss and its weapon is yours for the next round (in steps, from the 21 December job audit)","parts":["CONTENT-BOSS-SPOILS-FIGHT-JAW","CONTENT-BOSS-SPOILS-FIGHT-PICKUP"]},
     {"id":"CONTENT-MID-SHELF-steps","scope":"foundation","direction":"There is always something to buy next (in steps, from the 21 December job audit)","parts":["CONTENT-MID-SHELF-STOCK","CONTENT-MID-SHELF-GOAL","CONTENT-MID-SHELF-RECEIPTS"]},
     {"id":"SIM-HEIGHT-COMBAT-steps","scope":"foundation","direction":"Guns, blasts, powers and the Rope work in depth (in steps, from the 21 December job audit)","parts":["SIM-HEIGHT-COMBAT-SHOTS","SIM-HEIGHT-COMBAT-BLASTS","SIM-HEIGHT-COMBAT-ROPE"]},
@@ -2395,6 +2402,7 @@
   },
   {
     "id": "fh2-feel-swarm-curve-20",
+    "supersededBy": "fh2-feel-swarm-curve-20-VOLLEY",
     "board": "engine",
     "title": "Mirrorjaw fires your volley back, ranks and all",
     "area": "feel-swarm-curve",
@@ -2437,7 +2445,8 @@
       "fh2:feel-swarm-curve-20"
     ],
     "leadNotes": [
-      "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins."
+      "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins.",
+      "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): split into fh2-feel-swarm-curve-20-VOLLEY, fh2-feel-swarm-curve-20-RANKS (The director's note says the mirror_echo beat has no consumer, but at HEAD capitalBossEncounters.js:731-741 records r.mirrorEcho and capitalBossScore.js:257 fires it. What is missing is real bolts and ranks. That needs capitalBossScore, capitalBossEncounters and weapons.js, which the row did not name, so it becomes two wired steps). Your review said 'no volley is fired back'. In fact the copied gun already lands as a shape-hit damage packet worth 1 s of its fire (weaponBurst, MIRROR_ECHO_BURST_SECONDS). The steps keep your call that it should fire real bolts."
     ],
     "outcome": "Mirrorjaw fires your volley back, ranks and all"
   },
@@ -18143,10 +18152,11 @@
       "src/data/swarmBossTricks.js",
       "src/data/swarmCourse.js",
       "src/systems/weapons.js",
-      "test/main-event-mirror.test.mjs"
+      "src/data/encounters/capital-boss/foreman.js",
+      "+test/main-event-mirror.test.mjs"
     ],
     "dependsOn": [
-      "fh2-feel-swarm-curve-20"
+      "fh2-feel-swarm-curve-20-RANKS"
     ],
     "budgetMin": 90,
     "wave": 4,
@@ -18168,8 +18178,8 @@
       "test/main-event-wing.test.mjs"
     ],
     "player": "Make Mirrorjaw sign its own death warrant",
-    "design": "Design brief: plans/first-hour/briefs/fh2-main-event-mirror.md (read it first; it is the design). Start at src/systems/swarmBossTricks.js:904 and src/data/encounters/capital-boss/foreman.js:68. Director's review, 20 December 2026 (build it with these changes): Depends on curve-20, which is not built: nothing fires the copied volley yet. Commit at the windup end needs foreman.js, which the brief doesn't name. Reflected rounds' bank and owner-return rules live in src/systems/weapons.js (29 hits for the terms). Merge ordering with curve-20 is the main risk. Director 20 Dec (plans/first-hour/briefs/dir.bosses.md Part E): version 1 work; the mirror echo is the Mirrorjaw Foreman's stage I (plans/first-hour/briefs/dir.bosses.md C2).",
-    "check": "own-tree: node --test on the job's tests; npm run -s check:sim:quick; behaviour-lock in a private folder; name any moved replay.",
+    "design": "Design brief: plans/first-hour/briefs/fh2-main-event-mirror.md (read it first; it is the design). Builds on fh2-feel-swarm-curve-20-RANKS, where the Foreman's mirror_echo fires the copied gun's real bolts through the 'capitalBoss:mirrorVolley' handler in src/systems/weapons.js. Build three things. (1) Commit at the windup end: in src/data/encounters/capital-boss/foreman.js the mirror_echo beat (~line 68) has trackTicks 0, so its bearing is fixed when the tell starts. Set trackTicks: 126, equal to its tellTicks, so the aim follows the pilot through the visible windup and locks when it ends. The volley then flies down that locked bearing and a pilot who moves at the end dodges it. (2) Reflected rounds: echo bolts ride the ordinary bank rules in weapons.js (tryGunnerRicochet / the 'mod_bank_shot' stack from the copied ranks, capped at 3). After a bank, an echo bolt that strikes the Foreman damages it at full weight and credits the player as attacker (owner-return). It is never recorded as a new copy, so add no recursion through the capitalBossEncounters.js:731 listener: skip records whose origin is the boss's own echo. (3) Barrels cool: for the beat's recoverTicks (180 ticks = 3 s) after mirror_echo, gun hits on the Foreman are not recorded as a new copy. A plain gun is a safe opening. Change the Foreman round tip in src/data/swarmCourse.js:100 from 'Hit it with a rock, never guns.' to 'Rocks always work. Guns only while its barrels cool.'. Resolve the round's win through the ordinary round owner, even on simultaneous kills.",
+    "check": "own-tree: node --test test/main-event-mirror.test.mjs test/ai-core-pace.test.mjs test/main-event-regent-feed.test.mjs test/fb-027-swarm-champion-tricks.test.mjs test/main-event-wing.test.mjs. The new test/main-event-mirror.test.mjs drives the live Foreman fight. The echo bearing tracks during ticks 0-125 of the tell and is fixed from tick 126. A banked echo bolt that hits the boss credits the player and writes no new copy. A gun hit during the 180-tick recovery leaves r.mirrorEcho.weaponId unchanged. Then npm run -s check:sim:quick and behaviour-lock in a private folder; name any moved replay.",
     "deletes": [],
     "firmness": "direct",
     "tagAliases": [
@@ -18177,7 +18187,8 @@
       "fh2:main-event-mirror"
     ],
     "leadNotes": [
-      "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins."
+      "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins.",
+      "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): The new round tip wording is my call, made from the brief's 'safe opening for a plain gun'. Replace it if you have a canon line. foreman.js is a one-value data change, so 5 src files is tolerable."
     ],
     "outcome": "Make Mirrorjaw sign its own death warrant"
   },
@@ -18247,8 +18258,8 @@
       "src/systems/swarmBossTricks.js",
       "src/data/swarmBossTricks.js",
       "src/systems/tetherGameplay.js",
-      "test/main-event-anvil.test.mjs",
-      "src/data/encounters/capital-boss/anvil.js"
+      "src/data/encounters/capital-boss/anvil.js",
+      "+test/main-event-anvil.test.mjs"
     ],
     "dependsOn": [],
     "budgetMin": 90,
@@ -18271,8 +18282,8 @@
       "test/main-event-wing.test.mjs"
     ],
     "player": "The Anvil is the best anchor in the game",
-    "design": "Design brief: plans/first-hour/briefs/fh2-main-event-anvil.md (read it first; it is the design). Start at src/data/encounters/capital-boss/anvil.js:61-77 (beats plate_volley, rivet_sweep, bulwark_ring, last_weight). Director's review, 20 December 2026 (build it with these changes): There is no \"hammer\" beat on the Anvil, only on the Crane (crane.js:73). The recovery beat is `rivet_sweep`'s recovery (the brief's \"hammer recovery\"); anvil.js is in the files. swarmBossTricks.js:325-326 already keeps the Anvil at 8% gun damage and heavy; keep that. Director 20 Dec (plans/first-hour/briefs/dir.bosses.md Part E): build stage I exactly as written; SIM-ANVIL-WALKS builds on it.",
-    "check": "own-tree: node --test on the job's tests; npm run -s check:sim:quick; behaviour-lock in a private folder; name any moved replay.",
+    "design": "Design brief: plans/first-hour/briefs/fh2-main-event-anvil.md (read it first; it is the design). Anchors: src/data/encounters/capital-boss/anvil.js beats plate_volley, rivet_sweep, bulwark_ring and last_weight (~lines 61-80). The Anvil has no 'hammer' beat (only the Crane does, crane.js:73). The brief's 'hammer recovery' is rivet_sweep's recovery: recoverTicks 180 = 3 s, with expose THROW_WINDOW (status_unmoored, 90 ticks, encounters/capital-boss/shared.js:44). Keep swarmBossTricks.js:325-326 (ANVIL_GUN_DAMAGE_MULT 0.08) and the heavy hull. Build: (1) The seam. During the 180 recovery ticks after rivet_sweep, the bow and stern quarters stay open between its two flank sectors (±π/2, half-width 0.5 rad). A thrown body or roped ship whose contact bearing on the Anvil is within 0.5 rad of the stern (heading + π) takes the thrown-momentum path at swarmBossTricks.js:693 (anvilThrownDamage) times a new ANVIL_SEAM_DAMAGE_MULT = 2 in src/data/swarmBossTricks.js, next to ANVIL_MOMENTUM_DAMAGE_SCALE (line 67). The cap stays ANVIL_MOMENTUM_CAP_FRACTION 0.25 of hullMax, applied before the multiplier. (2) The anchor. In src/systems/tetherGameplay.js, a Rope from the player to a hull stamped boss.data.swarmBossTrick === 'anvil' treats the Anvil as a fixed endpoint, so the rope moves only the player and a light ship swings round the hull. A heavy tow cannot pull the Anvil the way it pulls a Wasp. Loose cargo collisions resolve normally. Resolve victory through the ordinary round owner, even on simultaneous kills. Director 20 Dec (plans/first-hour/briefs/dir.bosses.md Part E): build stage I exactly as written; SIM-ANVIL-WALKS builds on it.",
+    "check": "own-tree: node --test test/main-event-anvil.test.mjs test/ai-core-pace.test.mjs test/main-event-regent-feed.test.mjs test/fb-027-swarm-champion-tricks.test.mjs test/main-event-wing.test.mjs. The new test/main-event-anvil.test.mjs drives the live Anvil fight. A stern-quarter thrown contact during rivet_sweep recovery deals 2x anvilThrownDamage. The same contact outside recovery, or on a flank, deals 1x. A player roped to the Anvil for 120 ticks while thrusting tangentially leaves the Anvil's position unchanged. A gun hit still deals 8%. Then npm run -s check:sim:quick and behaviour-lock in a private folder; name any moved replay.",
     "deletes": [],
     "firmness": "direct",
     "tagAliases": [
@@ -18280,7 +18291,8 @@
       "fh2:main-event-anvil"
     ],
     "leadNotes": [
-      "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins."
+      "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins.",
+      "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): The stern-quarter seam (0.5 rad) and the 2x seam multiplier are my reading of 'inside lane' and 'seam'. Swap the geometry if the brief meant the gap between the flank rakes."
     ],
     "outcome": "The Anvil is the best anchor in the game"
   },
@@ -21574,14 +21586,8 @@
     "lane": "play",
     "seat": "astra-high",
     "files": [
-      "src/systems/siteLogistics.js",
-      "src/systems/worldSiteRuntime.js",
-      "src/systems/fieldDepletion.js",
-      "src/systems/trafficConvoyOps.js",
-      "test/homestead-site-export-shuttle-needs-escort-window.test.mjs",
-      "src/save/migrations.js",
-      "src/data/saveVersion.js",
-      "src/save/registry.js"
+      "src/systems/asteroidSites.js",
+      "+test/homestead-site-export-shuttle-needs-escort-window.test.mjs"
     ],
     "dependsOn": [
       "SIM-YARD-RAID-ROUND"
@@ -21601,13 +21607,13 @@
     ],
     "tests": [
       "test/asteroid-sites.test.mjs",
-      "test/inf-lane-spill-4242.test.mjs",
+      "test/u-shuttle-drones.test.mjs",
       "test/ceres-active-pockets.test.mjs",
-      "test/ceres-section-residency-lease.test.mjs"
+      "test/inf-lane-spill-4242.test.mjs"
     ],
     "player": "Give a loaded export shuttle a fighting chance",
-    "design": "Design brief: plans/first-hour/briefs/fh2-homestead-site-export-shuttle-needs-escort-window.md (read it first; it is the design). Start at src/systems/siteLogistics.js:300. Director's review, 20 December 2026 (build it with these changes): Shuttle loss today is a seeded roll (`shuttleLossChance`). Replace it with a raid fought as a small Swarm round on your ground. Settle only the surviving lot. If the pilot is elsewhere, show the result beside the shuttle and never destroy it unseen. Also covers shuttlePositionAt (:349). Save a pending-flight record.\nDirector 21 Dec (plans/first-hour/briefs/dir.yard-ladder.md): The small Swarm round that replaces the shuttle-loss roll is `startYardRaid({ state, director }, siteId, { roundId: 'yard_knock_knock' })` (src/systems/yardRaid.js, SIM-YARD-RAID-ROUND) on the shuttle's home claim.",
-    "check": "own-tree: node --test on the job's tests; npm run -s check:sim:quick; behaviour-lock in a private folder; name any moved replay.",
+    "design": "Design brief: plans/first-hour/briefs/fh2-homestead-site-export-shuttle-needs-escort-window.md (read it first; it is the design). Director's review, 20 December 2026, and Director 21 Dec (plans/first-hour/briefs/dir.yard-ladder.md): shuttle loss today is a seeded roll; replace it with a raid fought as the small Swarm round startYardRaid({ state, director }, siteId, { roundId: 'yard_knock_knock' }) from src/systems/yardRaid.js (built by SIM-YARD-RAID-ROUND) on the shuttle's home claim. Settle only the surviving lot. Never destroy the shuttle unseen. All edits are in src/systems/asteroidSites.js. (1) _tryLaunchShuttle (:4946): keep the seeded roll (:4987-4989, shuttleLossChance plus weather minus defences) but read it as raiders on the lane: when seededLost is true, add flight.raid = { state: 'waiting', encounterId: null, holdT: state.simTime } and write the ledger line 'Jumpers on the shuttle lane. The shuttle waits on the pad until you clear them.', and set shuttle.status = 'held' (the site drawer reads status through asteroidSiteReadModel.js:908) (2) _resolveShuttle (:5139): while flight.raid exists the shuttle holds on its pad: skip the arrival branch at :5166, and _updateShuttleVisual (:5286) passes flight.raid.holdT instead of state.simTime to shuttlePositionAt. When flight.raid.state is 'waiting' and state.world.currentSectorId === site.sectorId, call startYardRaid with director = this._registry?.get('encounterDirector') (the claims.js:1814 pattern); on ok set state 'fighting' and encounterId = 'yard-raid:' + site.id + ':' + Math.floor(state.simTime) (the id startYardRaid builds); on reason 'cooldown' clear the raid as defended. The pilot away never loses the shuttle: it waits. (3) Subscribe once to 'encounter:resolved' in the system init (the claims.js:381 pattern) and find the site whose shuttle.flight.raid.encounterId matches payload.encounterId. Outcome 'defended': clear. 'partial': keep floor(qty / 2) of each outboundCargo item, takeFromShipment(site, '_pod', removedUnits), ledger 'Jumpers cut the lot: {removed}u gone, {kept}u still flying.', then clear. Outcome starting 'aborted:': back to state 'waiting'. Any other outcome (timeout, retreated, destroyed): _loseShuttle(site, state, flight, 'raided'), whose message branch reads 'Jumpers took the shuttle: {lostU}u gone with the hull. The dock needs a replacement.' Clearing a raid shifts flight.launchT, arriveStationT and arriveHomeT forward by (state.simTime - holdT), sets seededLost false, deletes flight.raid, sets shuttle.status back to 'outbound' and writes 'Lane clear. Shuttle away with {units}u.'; the flight then settles exactly its outboundCargo through the existing _sealPodOutcome path. (4) Old saves: a loaded outbound flight with seededLost true and no raid gets raid = { state: 'waiting', encounterId: null, holdT: state.simTime } on its first resolve, so it is never lost unseen. Line numbers are HEAD on 2026-12-21; find each symbol by name.",
+    "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=src/systems/asteroidSites.js -- node --test test/homestead-site-export-shuttle-needs-escort-window.test.mjs test/u-shuttle-drones.test.mjs test/asteroid-sites.test.mjs test/ceres-active-pockets.test.mjs test/yard-raid.test.mjs. New test, through the live producer: launch a full shuttle through _tryLaunchShuttle with a site seed whose roll lands under shuttleLossChance (loop seeds in the test to find one); with the pilot in another sector the flight holds on the pad for 600 ticks with cargo intact and status 'held'; move the pilot into the sector and assert one yard_knock_knock encounter starts; emit a real 'encounter:resolved' with outcome 'defended' and assert the flight settles its full lot; repeat with 'partial' and assert exactly floor(half) of each item is credited; with 'timeout' assert the shuttle is lost and lost goes up by 1. npm run -s check:sim:quick; behaviour-lock in a private folder (--dir=.devshots/lock/escort-window); name any moved replay.",
     "deletes": [],
     "firmness": "direct",
     "tagAliases": [
@@ -21616,7 +21622,8 @@
     ],
     "leadNotes": [
       "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins.",
-      "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.yard-ladder.md section 7 (Changes to existing rows)."
+      "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.yard-ladder.md section 7 (Changes to existing rows).",
+      "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Audit O1: to honour never destroy unseen, an absent pilot's raided shuttle waits loaded on its pad (status held, ledger line) until the pilot comes home; cargo is conserved but the export stalls. Raider word is Jumpers, matching yard_knock_knock."
     ],
     "outcome": "Give a loaded export shuttle a fighting chance"
   },
@@ -22071,13 +22078,8 @@
     "seat": "astra-high",
     "files": [
       "src/shipjack/yardOperations.js",
-      "src/shipjack/market.js",
-      "src/systems/shipjack.js",
       "src/ui/station/screens/market.js",
-      "test/homestead-lawful-or-fence-yard-price-choice.test.mjs",
-      "src/save/migrations.js",
-      "src/data/saveVersion.js",
-      "src/save/registry.js"
+      "+test/homestead-lawful-or-fence-yard-price-choice.test.mjs"
     ],
     "dependsOn": [],
     "budgetMin": 90,
@@ -22089,10 +22091,8 @@
     "phase": "checkpoint",
     "priority": 29,
     "parallelSafe": true,
-    "movesReplays": true,
-    "serialOn": [
-      "replays"
-    ],
+    "movesReplays": false,
+    "serialOn": [],
     "tests": [
       "test/black-flag-market.test.mjs",
       "test/black-flag-save-loop.test.mjs",
@@ -22100,8 +22100,8 @@
       "test/black-flag-components.test.mjs"
     ],
     "player": "Compare clean title money against fast fence money at dock",
-    "design": "Design brief: plans/first-hour/briefs/fh2-homestead-lawful-or-fence-yard-price-choice.md (read it first; it is the design). Start at src/shipjack/yardOperations.js:30. Director's review, 20 December 2026 (build it with these changes): Lawful versus fence logic exists (`fenceForStation`, :30). The new work is the side-by-side quote and a fingerprint refusal after reload. Put the quote on the market screen. Fence price needs lien risk shown as a clerk line, not numbers in a fight. Credits only.",
-    "check": "node scripts/ui-bench.mjs --shot of the changed screen, opened; --walk it; own-tree: node --test on the job's tests.",
+    "design": "Design brief: plans/first-hour/briefs/fh2-homestead-lawful-or-fence-yard-price-choice.md (read it first; it is the design). Director's review, 20 December 2026 (build it with these changes): the new work is the side-by-side quote on the market screen and the refusal of a stale quote after reload. Credits only. What exists: yardOperations.js factorsFor (:15) sets illicit from fenceAppearedAt (:34) and saturation from yardDemand; market.js valuationBreakdown (:31) prices a hull with legalFactor 1 for clean title, 0.48 at a fence, 0 lawful-but-not-clean, demandFactor max(0.45, 1 - 0.08 x saturation), minus the lien, and also returns registrationCost (max 300, 6% of hullBase) and titleSettlementCost (claimant compensation plus max 300, 10%); createYardQuote (:104) fingerprints vessel, dock and saturation and expires 45 s of sim time later; validateYardQuote (:117) refuses a changed fingerprint with 'Vessel or market changed — revised quote required'. Build: (1) yardOperations.js: export compareSalePrices(state, { vesselId }), read-only, built on factorsFor(state, { vesselId, action: 'sell' }). Fence money = valuationBreakdown(vessel, owned, { illicit: true, saturation }).intact. Clean-title money = valuationBreakdown({ ...vessel, title: 'clean' }, owned, { illicit: false, saturation }).intact minus the cost of making the title clean: 0 for 'clean', registrationCost for 'salvage', titleSettlementCost for 'disputed'; any other title has no lawful route (blocked). Return { ok, here: 'lawful' | 'fence', lawful: { amount, blocked }, fence: { amount }, lienCr, saturation, demandPct } with demandPct = round((1 - demandFactor) x 100). (2) src/ui/station/screens/market.js: a 'Yard offers' section inserted before .sx-mkt__quote the same way surveysEl is (:1071-1074), shown only in a Black Flag Adventure when at least one vessel in player custody is berthed at this dock (vessel.location.kind 'berth' and stationId equal to state.ui.dockedStationId; never the active ship). One block per vessel: its hull name, then 'Clean title: {lawful} cr after paperwork.' and 'Fence: {fence} cr, cash today.'; when title is already clean one line 'Clean title: registry and fence both pay {lawful} cr.'; when blocked 'Clean title: no lawful route. Return it to its owner.'. Clerk lines, each only when it applies: title not clean: 'Clerk: Fence pays cash today. The owner claim stays on the frame, and so does your name.'; lienCr > 0: 'Clerk: The lender takes {lienCr} cr off either price.'; saturation > 0: 'Clerk: Yard has seen {saturation} of these lately. Price is down {demandPct}%.'. Last line: 'Sell or file paperwork at Shipworks.' Selling still goes through the existing Shipworks quote and executeYardOperation, so a fence sale settles only at a fence dock. (3) The stale-quote refusal already exists; prove it in the new test rather than adding code.",
+    "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=src/shipjack/yardOperations.js,src/ui/station/screens/market.js -- node --test test/homestead-lawful-or-fence-yard-price-choice.test.mjs test/black-flag-market.test.mjs test/black-flag-save-loop.test.mjs test/black-flag-registry-extraction-worker.test.mjs test/black-flag-components.test.mjs. New test cases, through compareSalePrices on a real Black Flag state: a disputed hull shows fence = floor((shell + componentValue) x 0.48 x demandFactor - lien) and lawful = clean-title intact minus titleSettlementCost, two different numbers; a clean hull shows the same number twice; a sell quote taken at a fence dock, then the save round-tripped the way black-flag-save-loop does and the ship docked at another station, is refused by executeYardOperation with credits unchanged. Look: node scripts/ui-bench.mjs --shot=station-market --walk, open the PNG.",
     "deletes": [],
     "firmness": "direct",
     "tagAliases": [
@@ -22109,7 +22109,8 @@
       "fh2:homestead-lawful-or-fence-yard-price-choice"
     ],
     "leadNotes": [
-      "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins."
+      "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins.",
+      "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Audit O1: every yard quote today shows in the Shipworks registry lens (src/ui/blackFlagRegistry.js, mounted at shipworks.js:1005), not the commodity market; the director asked for the market screen, so the comparison goes there and selling stays in Shipworks. Consider moving it to the registry lens instead."
     ],
     "outcome": "Compare clean title money against fast fence money at dock"
   },
@@ -33859,6 +33860,7 @@
 },
 {
   "id": "DRAW-10",
+  "supersededBy": "DRAW-10-STOP",
   "title": "Retire the obsolete rigid cohort and its bench hooks after the last fitted caller moves",
   "wave": 18,
   "phase": "instancing",
@@ -33883,7 +33885,9 @@
     "A1:hulls"
   ],
   "movesReplays": false,
-  "leadNotes": [],
+  "leadNotes": [
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): split into DRAW-10-STOP, DRAW-10-READERS, DRAW-10-DELETE (11 src files plus scripts; rigid-batch references also live in src/render/flightVisibility.js:275, scripts/check-hitch-budget.mjs:895 and scripts/engine/inventory.mjs:193, which the row missed. DRAW-9 landed (307473519f) and the cohort controller is now bench-only (_enableRigidOpaqueBatch :24646 is reached only from setRigidOpaqueBatchForBench), but the renderer still builds rigid specimen twins in the opening warm (_runRigidOpaqueBatchSpecimenWarm :24908, called at :13291 and :17016). So the producer stops first, then readers lose their guards, then the modules go. The last step lists 3 deleted modules and 2 generated graph files beside its one hand-edited src file)."
+  ],
   "verify": {
     "ok": true,
     "fix": "Added the warm paths, precompile, graph and actual supporting tool and test callers of the old modules."
@@ -34184,6 +34188,7 @@
 },
 {
   "id": "LIFE-8",
+  "supersededBy": "LIFE-8-HOME",
   "title": "Retire PSE1 and read one accepted frame",
   "phase": "transport",
   "design": "Move scalar helpers and omitted-life handling to renderTable with explicit stride. Switch presentationWorld, renderer, pose recorder, tools and imports together. Delete PSE1 codec selection while preserving the committed picture host and all groups. Leave input and outcome receipts on their ordered channels.",
@@ -34219,7 +34224,8 @@
   "leadNotes": [
     "2026-12-16: links that existed only because two rows edit the same file were removed; the picker file lock serialises them.",
     "DRAW-7 deletes feedFromPoseTable.js, the last tool importer of the PSE1 pose table, first. The TIME-21 link was only the shared poseAgeRecorder.js, now serialised by file.",
-    "Lands after the STRUCT-20 renderer.js carve (shadow policy and Foundry set move first)."
+    "Lands after the STRUCT-20 renderer.js carve (shadow policy and Foundry set move first).",
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): split into LIFE-8-HOME, LIFE-8-RETIRE (7 src files plus the graph; the readers and the writer can move separately because simPoseTable.js can re-export the moved names for one step. All twelve dependencies have landed. LIFE-8-HOME touches 5 src files because simPoseTable.js only gains one-line re-exports; LIFE-8-RETIRE edits 2 src files by hand, deletes simPoseTable.js and regenerates the 2 graph files)."
   ],
   "verify": {
     "ok": true,
@@ -35575,7 +35581,7 @@
   "dependsOn": [
     "TIME-27",
     "LIFE-25",
-    "LIFE-W2"
+    "LIFE-W2-WORKER"
   ],
   "parallelSafe": true,
   "movesReplays": false,
@@ -35778,7 +35784,7 @@
   "id": "LIFE-41",
   "title": "Tow, workfleet and worker handoffs use the public load route",
   "phase": "transitions",
-  "design": "Replace calls to private restore and rollback methods in the named fixtures with a real prepared envelope through the production host. Assert observable failure by refusing a row or native result. Reacquire the promoted state. Keep focused single-owner fixtures inside their worker and pass only observations out.",
+  "design": "Test-only change. Replace each direct call of the save system's private `_restore(data, slot)` with the public load route `saveSystem.loadEnvelope(envelope, slot)` (src/save/saveSystem.js:2310; validates through _prepareEnvelope, then _restorePreparedEnvelope; returns true/false and emits 'save:error' {slot, reason} on refusal). Take the envelope from the source run's public `saveSystem.serialize(slot)` (saveSystem.js:818) cloned with JSON.parse(JSON.stringify(...)) instead of hand-picking `.data`. Where a test asserted `_restore(...).restored === true`, assert `loadEnvelope(...) === true`; where it expected a throw from an injected failure, assert `false` plus one 'save:error' event and an unchanged prior run. After a load, re-read `sim.state` / `registry.get(...)` rather than reusing objects captured before the load. Fixtures that already run inside a worker (impound-lot-worker-handoff, ledger-worker-board-handoff) keep their worker harness and only swap the call. Call sites at HEAD: ceres-workfleet-attachment-save.test.mjs (13 `_restore(` calls; leave its `_restoreCombat` / `_ceresEntityReferenceRestore` unit calls), checkpoint-tow.test.mjs:70, cinderglass-inspection-extension.test.mjs:113, cinderglass-job-fixture.mjs:61, cinderglass-job-operation.test.mjs:70, fixtures/save-capture-scenarios.mjs:68, fixtures/save-loaded-completion-child.mjs:127 (`_restorePreparedEnvelopeAsync(prepared, slot)` -> public `loadEnvelopeFromString(raw, slot)` at saveSystem.js:2246), impound-lot-worker-handoff.test.mjs:190, inf-berth-remembers.test.mjs:42 (already holds the envelope), last-shift-fairlead-collision.test.mjs:127 and :204, last-shift.test.mjs:192 and :224, ledger-worker-board-handoff.test.mjs:158. Leave latch-nine-runtime.test.mjs:187 alone: it walks `_restoreChunks` on a stub context to prove the latchNine owner deserializes before sector entry, which no public route can observe.",
   "deletes": [
     "test/ceres-workfleet-attachment-save.test.mjs:_restore",
     "test/checkpoint-tow.test.mjs:_restore",
@@ -35791,10 +35797,9 @@
     "test/inf-berth-remembers.test.mjs:_restore",
     "test/last-shift-fairlead-collision.test.mjs:_restore",
     "test/last-shift.test.mjs:_restore",
-    "test/latch-nine-runtime.test.mjs:_restoreChunks",
     "test/ledger-worker-board-handoff.test.mjs:_restore"
   ],
-  "check": "Restore a held tow, wages and job handoff. Assert one surviving owner and no duplicate event. Run each named test file serially in groups of at most eight. Syntax-check the named tools.",
+  "check": "own-tree (--own= the edited test files): node --test --test-concurrency=1 test/ceres-workfleet-attachment-save.test.mjs test/checkpoint-tow.test.mjs test/cinderglass-inspection-extension.test.mjs test/cinderglass-job-operation.test.mjs test/impound-lot-worker-handoff.test.mjs test/inf-berth-remembers.test.mjs test/last-shift-fairlead-collision.test.mjs test/last-shift.test.mjs; then node --test --test-concurrency=1 test/ledger-worker-board-handoff.test.mjs test/save-capture-bytes-identical.test.mjs test/save-loaded-completion.test.mjs test/cinderglass-job-beacon.test.mjs. Then `git grep -n \"\\._restore(\\|_restorePreparedEnvelopeAsync\" -- <edited files>` returns nothing.",
   "dependsOn": [
     "LIFE-26",
     "LIFE-35"
@@ -35808,7 +35813,9 @@
   ],
   "wave": 25,
   "plannedWave": 25,
-  "leadNotes": [],
+  "leadNotes": [
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Dropped latch-nine-runtime:_restoreChunks (a deliberate owner-order unit test on a stub context) and counterweight-circuit-persistence (no private restore call at HEAD) from this row."
+  ],
   "verify": {
     "ok": true,
     "problems": "",
@@ -35818,21 +35825,19 @@
   "domain": "LIFE",
   "lane": "life",
   "seat": "deepseek",
-  "budgetMin": 60,
+  "budgetMin": 80,
   "files": [
     "test/ceres-workfleet-attachment-save.test.mjs",
     "test/checkpoint-tow.test.mjs",
     "test/cinderglass-inspection-extension.test.mjs",
     "test/cinderglass-job-fixture.mjs",
     "test/cinderglass-job-operation.test.mjs",
-    "test/counterweight-circuit-persistence.test.mjs",
     "test/fixtures/save-capture-scenarios.mjs",
     "test/fixtures/save-loaded-completion-child.mjs",
     "test/impound-lot-worker-handoff.test.mjs",
     "test/inf-berth-remembers.test.mjs",
     "test/last-shift-fairlead-collision.test.mjs",
     "test/last-shift.test.mjs",
-    "test/latch-nine-runtime.test.mjs",
     "test/ledger-worker-board-handoff.test.mjs"
   ],
   "serialOn": [],
@@ -35844,7 +35849,16 @@
   "tests": [
     "test/ceres-workfleet-attachment-save.test.mjs",
     "test/checkpoint-tow.test.mjs",
-    "test/cinderglass-inspection-extension.test.mjs"
+    "test/cinderglass-inspection-extension.test.mjs",
+    "test/cinderglass-job-operation.test.mjs",
+    "test/impound-lot-worker-handoff.test.mjs",
+    "test/inf-berth-remembers.test.mjs",
+    "test/last-shift-fairlead-collision.test.mjs",
+    "test/last-shift.test.mjs",
+    "test/ledger-worker-board-handoff.test.mjs",
+    "test/save-capture-bytes-identical.test.mjs",
+    "test/save-loaded-completion.test.mjs",
+    "test/cinderglass-job-beacon.test.mjs"
   ],
   "board": "ember"
 },
@@ -35911,21 +35925,19 @@
   "id": "LIFE-42",
   "title": "Save fidelity and refusal routes use the public load route",
   "phase": "transitions",
-  "design": "Replace calls to private restore and rollback methods in the named fixtures with a real prepared envelope through the production host. Assert observable failure by refusing a row or native result. Reacquire the promoted state. Keep focused single-owner fixtures inside their worker and pass only observations out.",
+  "design": "Test-only change. Replace each direct call of the save system's private `_restore(data, slot[, options])` with the public load route `saveSystem.loadEnvelope(envelope, slot)` (src/save/saveSystem.js:2310; returns true/false and emits 'save:error' {slot, reason} on refusal). Take the envelope from the source run's `saveSystem.serialize(slot)` (saveSystem.js:818), cloned with JSON.parse(JSON.stringify(...)). A `_restore(...).restored === true` assertion becomes `loadEnvelope(...) === true`. A test that injects a failure (for example time-effects.test.mjs:494 `save._restoreMeta = () => { throw ... }`, then `assert.throws(() => _restore(...))`) keeps its injection but asserts the public result instead: `loadEnvelope` returns false, exactly one 'save:error' event, and the previous run's player position, hull and entity ids are unchanged (the prior controls still answer). After a successful load, re-read state from `sim.state` / the registry rather than reusing pre-load references. Worker fixtures (recovery-policy-worker.test.mjs, shipworks-worker-unfit.test.mjs) keep their worker harness and only swap the call. Call sites at HEAD: nemesis-enemy-mind-save.test.mjs:139 and :155, pro-experiences-integration.test.mjs:235, recovery-policy-worker.test.mjs:90, red-kite.test.mjs:177, save-envelope-fidelity.test.mjs:133, sf-271-interleaved-route-wins.test.mjs (5 calls), shipworks-worker-unfit.test.mjs:173, time-effects.test.mjs (20 calls), u-totem-combos.test.mjs:227. Leave live-sector-cook-owner-runtime.test.mjs (it stubs `_restoreChunks`/`_restoreAsync` to isolate the cook owner) and sfq-b228-error-exits.test.mjs (already loads a serialize() envelope; '_restoreChunks' there is a comment) unchanged.",
   "deletes": [
-    "test/live-sector-cook-owner-runtime.test.mjs:_restoreChunks",
     "test/nemesis-enemy-mind-save.test.mjs:_restore",
     "test/pro-experiences-integration.test.mjs:_restore",
     "test/recovery-policy-worker.test.mjs:_restore",
     "test/red-kite.test.mjs:_restore",
     "test/save-envelope-fidelity.test.mjs:_restore",
     "test/sf-271-interleaved-route-wins.test.mjs:_restore",
-    "test/sfq-b228-error-exits.test.mjs:_restoreChunks",
     "test/shipworks-worker-unfit.test.mjs:_restore",
     "test/time-effects.test.mjs:_restore",
     "test/u-totem-combos.test.mjs:_restore"
   ],
-  "check": "Inject an invalid section. The prior worker and controls stay usable. Verify successful recovery once. Run each named test file serially in groups of at most eight. Syntax-check the named tools.",
+  "check": "own-tree (--own= the edited test files): node --test --test-concurrency=1 test/nemesis-enemy-mind-save.test.mjs test/pro-experiences-integration.test.mjs test/recovery-policy-worker.test.mjs test/red-kite.test.mjs test/save-envelope-fidelity.test.mjs test/sf-271-interleaved-route-wins.test.mjs test/shipworks-worker-unfit.test.mjs test/time-effects.test.mjs; then node --test test/u-totem-combos.test.mjs. Then `git grep -n \"\\._restore(\" -- <edited files>` returns nothing.",
   "dependsOn": [
     "LIFE-26",
     "LIFE-35"
@@ -35939,7 +35951,9 @@
   ],
   "wave": 25,
   "plannedWave": 25,
-  "leadNotes": [],
+  "leadNotes": [
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Dropped live-sector-cook-owner-runtime (deliberate stubs), sfq-b228-error-exits (already public; the named symbol is a comment) and w2a-recovery-promotion-race (no private call) from this row."
+  ],
   "verify": {
     "ok": true,
     "problems": "",
@@ -35949,20 +35963,17 @@
   "domain": "LIFE",
   "lane": "life",
   "seat": "deepseek",
-  "budgetMin": 60,
+  "budgetMin": 90,
   "files": [
-    "test/live-sector-cook-owner-runtime.test.mjs",
     "test/nemesis-enemy-mind-save.test.mjs",
     "test/pro-experiences-integration.test.mjs",
     "test/recovery-policy-worker.test.mjs",
     "test/red-kite.test.mjs",
     "test/save-envelope-fidelity.test.mjs",
     "test/sf-271-interleaved-route-wins.test.mjs",
-    "test/sfq-b228-error-exits.test.mjs",
     "test/shipworks-worker-unfit.test.mjs",
     "test/time-effects.test.mjs",
-    "test/u-totem-combos.test.mjs",
-    "test/w2a-recovery-promotion-race.test.mjs"
+    "test/u-totem-combos.test.mjs"
   ],
   "serialOn": [],
   "tagAliases": [
@@ -35971,9 +35982,15 @@
   "outcome": "run continuity",
   "priority": 35,
   "tests": [
-    "test/live-sector-cook-owner-runtime.test.mjs",
     "test/nemesis-enemy-mind-save.test.mjs",
-    "test/pro-experiences-integration.test.mjs"
+    "test/pro-experiences-integration.test.mjs",
+    "test/recovery-policy-worker.test.mjs",
+    "test/red-kite.test.mjs",
+    "test/save-envelope-fidelity.test.mjs",
+    "test/sf-271-interleaved-route-wins.test.mjs",
+    "test/shipworks-worker-unfit.test.mjs",
+    "test/time-effects.test.mjs",
+    "test/u-totem-combos.test.mjs"
   ],
   "board": "ember"
 },
@@ -36366,7 +36383,7 @@
   "deletes": [
     "src/save/saveSystem.js:_restoreChunks"
   ],
-  "check": "Load supported old saves and a broken late row. Check motion, attachment remap and setup order. No competing section list, double feature restore or sleep per section.",
+  "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=<edited files> -- node --test test/save-fixture-ladder.test.mjs test/save-tether-reference-restore.test.mjs test/save-temporary-load-continuity.test.mjs test/save-section-failure.test.mjs (add a case: a slot whose last section is corrupt fails with the existing load error). npm run -s check:sim:quick.",
   "dependsOn": [
     "LIFE-26",
     "LIFE-29",
@@ -36386,7 +36403,9 @@
   ],
   "wave": 26,
   "plannedWave": 26,
-  "leadNotes": [],
+  "leadNotes": [
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Audit O1: first seam found: registry.js accepts afterRestore (:34-55) but nothing calls it, and finishSalvageTenderRestore (salvageTender/saveAdapter.js:15, which calls the system afterContinue) is called nowhere at HEAD; a small step can run afterRestore hooks once in table order at the end of _restoreChunks and register salvage tender on it (first check whether salvageTender already runs afterContinue on save:loaded). The ordering rewrite should wait for LIFE-41/42 and be cut by section groups."
+  ],
   "verify": {
     "ok": true,
     "problems": "",
@@ -36437,7 +36456,7 @@
     "src/core/runReset.js",
     "src/core/newGameBoot.js:resetRunState"
   ],
-  "check": "Compare cold and prepared first input, first deadline and 600 tick digests for Again, NG+ and campaign to Swarm to campaign. Two fresh plant groups and capital boss start without collision. Check the main import graph.",
+  "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=<edited files> -- node --test test/pro-06-exit-to-menu-autosave.test.mjs test/run-reset-production-coverage.test.mjs test/fresh-run-reset-owners.test.mjs test/new-game-seed-input.test.mjs test/new-game-plus.test.mjs test/swarm-again-session-recook.test.mjs (add cases: cold and prepared launches give the same first input tick, first deadline and 600-tick digest for Again, NG+ and campaign to Swarm to campaign). npm run -s check:sim:quick; behaviour-lock in a private folder; name any moved replay.",
   "dependsOn": [
     "LIFE-14",
     "LIFE-35",
@@ -36461,7 +36480,9 @@
   ],
   "wave": 26,
   "plannedWave": 26,
-  "leadNotes": [],
+  "leadNotes": [
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Audit O1: split after LIFE-W6/LIFE-41/LIFE-42 land, along these seams: (1) newGameBoot.js consumes a prepared worker once or spawns one with the full seed/door/starter/difficulty/campaign/NG+/retry/ghost intent; (2) first construction replaces runReset.js wipe and the entity-destroy fan-out (transformTable, coreTransformTable, gameState); (3) isScanDue callers in bandRadio/faction_choir/survival* move to schedule.js cadence; (4) two-slot prepare beside a playable incumbent (runTransitionGuard, laneSimulationService, crucibleLaunch)."
+  ],
   "verify": {
     "ok": true,
     "problems": "",
@@ -37164,7 +37185,7 @@
   "deletes": [
     "src/render/vfx/kit/sparkField.js"
   ],
-  "check": "test/gpu-particle-spark-ember.test.mjs test/gpu-particle-cover-budget.test.mjs test/vfx-kit-force-sheets.test.mjs test/vfx-kit-shove.test.mjs test/sprites-idle-commit-skip.test.mjs — Trigger each power, pause, rebase and resume. The ring, flash and sparks keep their distinct motion and timing with no per-frame upload of unchanged births or stale particles on restart. Compare a zero-delta birth and subsequent age through the live shell and unchanged fixture calls. The dormant pool must issue neither uploads nor draws.",
+  "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=<edited files> -- node --test test/gpu-particle-spark-ember.test.mjs test/gpu-particle-cover-budget.test.mjs test/vfx-kit-force-sheets.test.mjs test/vfx-kit-shove.test.mjs test/sprites-idle-commit-skip.test.mjs test/vfx-priority-admission.test.mjs test/vfx-save-restore-destroy.test.mjs test/context-resource-lifecycle.test.mjs (add one case: a zero-delta _integrateSprites call flushes pending births without ageing them, and a dormant pool issues no upload and no draw). Look: node scripts/ui-bench.mjs --shot=power-rail-tk-ready, open the PNG.",
   "dependsOn": [],
   "parallelSafe": true,
   "firmness": "direct",
@@ -37177,7 +37198,9 @@
     "C-critique:#32"
   ],
   "movesReplays": false,
-  "leadNotes": [],
+  "leadNotes": [
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Audit O1: needs a split before dispatch: (1) birth records in gpuParticlePool.js + vfx.js _integrateSprites + one emitter (powerShove.js) wired; (2) powerPull/powerPlow; (3) powerPinBomb/powerFx/forceSheets; (4) delete sparkField.js and drop SparkField from vfxBudget.js, powerVisualShared.js, instancedSpritePool.js, gameGraphModules.js. Each step must keep every power drawing."
+  ],
   "verify": {
     "ok": true,
     "fix": "Remove the old CPU sprite walk and SparkField after migrating its emitters. Preserve _integrateSprites as a live shared pool entry, with no second integration loop or empty stub."
@@ -37582,7 +37605,7 @@
   "deletes": [
     "src/render/vfx/forceParticleFlow.js"
   ],
-  "check": "test/living-vfx.test.mjs test/vfx-modern-runtime.test.mjs test/vfx-particle-transport.test.mjs test/vfx-radiance-upgrade.test.mjs — A force burst transports matter across a surface, collides once, changes material correctly and expires through pause and rebase. The next session starts empty. Check the real import path and existing unmodified fixture hooks with the migrated production callers. No second update on pooled or exiting parcels.",
+  "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=<edited files> -- node --test test/living-vfx.test.mjs test/vfx-modern-runtime.test.mjs test/vfx-particle-transport.test.mjs test/vfx-radiance-upgrade.test.mjs (add a case: a force burst parcel collides once, changes material, and a new session starts with zero live parcels). The Grep tool finds three.quarks only in the VFX lab, demos and fixtures, not under src/ outside credits. Look: node scripts/ui-bench.mjs --shot=power-rail-tk, open the PNG.",
   "dependsOn": [
     "FX-12"
   ],
@@ -37593,7 +37616,9 @@
     "reads:0 F12"
   ],
   "movesReplays": false,
-  "leadNotes": [],
+  "leadNotes": [
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Audit O1: after FX-12, split by caller group, each step wired: (1) bounded contact pass in materialFlow.js + gpuParticlePool.js hand-off, migrating actionVfx.js; (2) bombPresentation.js, bombDetonationVfx.js, statusMatterVfx.js; (3) forceLanguage/emergentPrimitivePools.js, fieldForcePresentation.js, stationOperationVfx.js, livingVfxCatalog.js; (4) delete forceParticleFlow.js, drop three.quarks from package.json/lock, credits and the shipping HTML import maps."
+  ],
   "verify": {
     "ok": true,
     "fix": "Remove ForceParticleFlow, duplicate parcel loops and unused shipping imports. Keep unchanged VFX lab and demo entry points working."
@@ -40466,6 +40491,7 @@
 },
 {
   "id": "FX-7",
+  "supersededBy": "FX-7-MOUNT",
   "title": "Present fitted ships and crew previews on the shared UI stage",
   "wave": 38,
   "phase": "one-context",
@@ -40492,7 +40518,9 @@
   "absorbed": [
     "STRUCT-28"
   ],
-  "leadNotes": [],
+  "leadNotes": [
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): split into FX-7-MOUNT, FX-7-CREW (6 src files and three preview hosts. The Shipworks berth path previewThroughSharedStage (shipworks.js:1706) sends only hull and decal, and the berth scene in src/render/uiStage.js draws no fittings, so moving Shipworks onto it first would lose the loadout preview. Instead the preview mount stops owning a renderer and draws in a scoped viewport of the shared stage (precedent: presentWorksBoard and worksBufferRect, uiStage.js:441-496, from FX-5); Shipworks and stageHull then keep their mount unchanged, and the crew card follows). Audit O1: the row said to use previewThroughSharedStage for the docked berth; that path draws no fittings, so the split keeps Shipworks on the (now renderer-less) mount and leaves previewThroughSharedStage as the in-flight fallback."
+  ],
   "verify": {
     "ok": true,
     "fix": "Remove private preview renderers and the hardware-specific refusal of a second context. Keep the loading plate."
@@ -41109,11 +41137,11 @@
   "title": "The Play pin moves only to a release-gate-green build",
   "wave": 6,
   "phase": "landing-gate",
-  "design": "Give the director one reproducible packaged client, worker and matching shell. Validate the same digest, worker, save protocol, storage location and asset manifest at selection and rollback. Failed checks leave the previous choice usable. Keep the public Play launcher singular. Reuse the tested bytes. No silent promotion, duplicate build, separate mode pins or old shell plus new client.",
+  "design": "Most of the pin is built: selectDesktopRelease(revision) in scripts/release-rollback.mjs:81 finds build/rc-<sha12>, checks it with readVerifiedCandidate, verifyReleaseHost and assertBundleBytes, then writes build/player-release.json through a staged file and renameReleasePathWithRetry, so a failed check leaves the previous selection in place. Build two things. (1) Gate-green selection: before the staged write, read the gate receipt `.devshots/fleet/gate/green/<candidate.sourceCommit>.json` (written by runGate in scripts/fleet/gate.mjs:588). Export the existing private readRecord (gate.mjs:48, checksum check) and use it with validateResult(record, commit, 'release') (gate.mjs:55). Require record.verdict === 'PASS' and record.releaseDigest === candidate.buildDigest. Otherwise throw `Release <sha12> has no green release gate` and leave player-release.json untouched. readSelectedDesktopPair stays read-only at launch and does not re-check the receipt. (2) Reuse the tested bytes: in buildCommittedHead's publish path (scripts/release-candidate.mjs ~line 167), replace the loop over webReleaseVerificationSteps with the same receipt check against `digest`, then push {name: 'release gate', outcome: 'passed'} into `verified`. In scripts/deploy-web.mjs:140 the required check list accepts either the legacy list ['clean bundle', ...webReleaseVerificationSteps names, 'bundle digest'] or the new ['clean bundle', 'release gate', 'bundle digest'], so existing rc-* folders stay valid rollback targets. The Play launcher stays one launcher reading player-release.json. Leave webReleaseVerificationSteps itself in place, because gate.mjs:367 and deploy-web.mjs still call it.",
   "deletes": [
     "scripts/release-candidate.mjs:webReleaseVerificationSteps"
   ],
-  "check": "Use candidate and rollback fixtures for wrong host, malformed pair, interrupted selection and successful restoration. The director compares ordinary flight, admission, retry, title, repeat and resource recovery on one release. A clean launch alone does not warrant promotion.",
+  "check": "own-tree: node --test test/release-candidate.test.mjs test/release-rollback.test.mjs test/deploy-web-identity.test.mjs. Add cases to test/release-rollback.test.mjs on a temp project folder: no receipt, a receipt with a bad checksum, and a receipt whose releaseDigest differs each refuse, and player-release.json keeps its previous bytes. A matching PASS release receipt selects. A legacy candidate whose checks list is the old one still selects when its receipt is green. Then node --check scripts/fleet/gate.mjs scripts/deploy-web.mjs. Do not run the gate or a real build.",
   "dependsOn": [
     "GATE-24"
   ],
@@ -41125,7 +41153,9 @@
     "R5:f1"
   ],
   "movesReplays": false,
-  "leadNotes": [],
+  "leadNotes": [
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Step (2) means release:candidate needs a release-depth gate pass for the same commit first. That matches 'no duplicate build', but it changes the director's release order."
+  ],
   "verify": {
     "ok": true,
     "fix": "Revised for the current producer and its consumers."
@@ -41134,10 +41164,12 @@
   "domain": "GATE",
   "lane": "gate",
   "seat": "astra-high",
-  "budgetMin": 70,
+  "budgetMin": 90,
   "files": [
-    "scripts/release-candidate.mjs",
     "scripts/release-rollback.mjs",
+    "scripts/release-candidate.mjs",
+    "scripts/deploy-web.mjs",
+    "scripts/fleet/gate.mjs",
     "test/release-candidate.test.mjs",
     "test/release-rollback.test.mjs"
   ],
@@ -41150,7 +41182,8 @@
   "priority": 4,
   "tests": [
     "test/release-candidate.test.mjs",
-    "test/release-rollback.test.mjs"
+    "test/release-rollback.test.mjs",
+    "test/deploy-web-identity.test.mjs"
   ],
   "references": [
     "player-build",
@@ -42772,7 +42805,7 @@
     "LIFE-30",
     "TIME-25",
     "SIM-26",
-    "FX-7",
+    "FX-7-CREW",
     "FX-20",
     "LIFE-W6"
   ],
@@ -43353,7 +43386,7 @@
   "check": "Use real material and package fixture coverage. Verify a production hull can be instantiated with test hooks absent and its fittings survive a pilot swap.",
   "dependsOn": [
     "LOAD-5",
-    "DRAW-10",
+    "DRAW-10-DELETE",
     "DRAW-13",
     "LOAD-19",
     "LOAD-26",
@@ -44422,6 +44455,7 @@
 },
 {
   "id": "FX-23",
+  "supersededBy": "FX-23-LINE",
   "title": "Give world and Line effects explicit resource owners",
   "wave": 49,
   "phase": "effects",
@@ -44441,7 +44475,9 @@
     "reads:6 P9"
   ],
   "movesReplays": false,
-  "leadNotes": [],
+  "leadNotes": [
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): split into FX-23-LINE, FX-23-WORLD (Two ideas (line effects and station world cues), 120 min, prose with no method names. The repo already has the mixin pattern for this (createTetherCableEventMethods spread into vfx at vfx.js:10509, createWeaponImpactVfxMethods at :1541/:4529), so each group moves as one module of methods with its init, update, reset and dispose together). Audit O1: steps follow the existing ...createXxxMethods({deps}) mixin, which keeps method names on the shell so the wake registry and fixtures need no thin wrappers; FX-24 dependents should point at FX-23-WORLD."
+  ],
   "verify": {
     "ok": true,
     "fix": "Remove duplicate updater bodies from the shell while keeping existing external entry points."
@@ -44500,8 +44536,8 @@
     "DRAW-8",
     "DRAW-27",
     "DRAW-9",
-    "DRAW-10",
-    "LIFE-8",
+    "DRAW-10-DELETE",
+    "LIFE-8-RETIRE",
     "LOAD-18",
     "LOAD-21",
     "LOAD-26",
@@ -44727,6 +44763,7 @@
 },
 {
   "id": "FX-24",
+  "supersededBy": "FX-24-COMBAT",
   "title": "Separate combat presentation from transient event effects",
   "wave": 50,
   "phase": "effects",
@@ -44734,7 +44771,7 @@
   "deletes": [],
   "check": "test/trail-streak-instancing.test.mjs test/vfx-save-restore-destroy.test.mjs test/combat-contact-admission.test.mjs test/power-feedback-worker.test.mjs — An impact, delayed detonation and simultaneous power retain their timing and visibility. A restored run shows no stale trail or explosion. Verify both immediate contact and delayed effects across reset. No duplicate subscription, byte upload or second time advance.",
   "dependsOn": [
-    "FX-23",
+    "FX-23-WORLD",
     "FX-12"
   ],
   "parallelSafe": true,
@@ -44753,7 +44790,9 @@
   "absorbed": [
     "STRUCT-23"
   ],
-  "leadNotes": [],
+  "leadNotes": [
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): split into FX-24-COMBAT, FX-24-EVENT (Two new modules (combat and event effects), 120 min, no method names. Projectile hits already live in src/render/vfx/weaponImpactVfx.js and explosion bodies in explosionPresentationVfx.js, so the steps move only what is still in the shell, with the same mixin pattern FX-23 uses)."
+  ],
   "verify": {
     "ok": true,
     "fix": "Remove migrated combat and event implementations from the shell. Leave trail harness ownership unchanged."
@@ -46085,7 +46124,7 @@
 {"id":"LIFE-35B","title":"Give the staged candidate a production caller through the private-renderer contract","wave":9,"phase":"effects","design":"Continuation of FND-LIFE-35 (tagged one-shot publish + fencing landed; LIFE35-reviewA.md BLOCKING-1 landing-shape ruling). Today the candidate install site (simWorkerChannel publish swaps), private projection staging and abort rollback are fixture-only: no production caller reaches them, and the ordinary browser path still reuses the adopted channel. Build: (1) PRIVATE-RENDERER CONTRACT — pipelineReadiness.js/renderer.js expose the private renderer/table-reader surface a staged candidate needs so buildLane can construct a candidate lane privately (own channel, table reader, mirror) with NO external effects until commit; (2) PRODUCTION CALLER — the title Continue/replacement route stages B privately through that contract and commits via the LIFE-35 frame-boundary install; abort-before-commit leaves A intact through the REAL lane (not fixture); (3) PUBLISH-THROW ATOMICITY (IMPORTANT-1) — an exception inside publish after the swaps must roll back to the pre-commit generation (no half-installed channel/lease); (4) ORDINARY-ROUTE MUTATION GAP (IMPORTANT-2) — close or explicitly bound the known in-place mutation before admission on the ordinary route. Preserve LIFE-34 slot semantics and LOAD-16 contracts. Determinism preserved; lead batch behaviour-lock resolves the moved-replay attribution (IMPORTANT-3).","deletes":[],"check":"Through the REAL lane (not contract fixtures): title Continue stages B privately (A keeps ticking with controls suppressed per LIFE-34B freeze or current route), commits at one frame boundary with session:started exactly once, abort leaves A intact, publish-throw rolls back fully; ordinary browser Continue reaches the staged-install path (trace + test on the real route); LIFE-35 regression set (launch-continue, launch-abandon, continue-picture-admission) stays green; lead batch gate names any moved replays.","dependsOn":[],"parallelSafe":true,"firmness":"direct","sources":["design/program/fleet/packets/ORACLE-SESSION-REALM.md","plans/first-hour/foundation/FOUNDATION.md"],"movesReplays":false,"leadNotes":["Continuation row created 2026-12-20 by campaign director from LIFE35-reviewA.md BLOCKING-1/IMPORTANT-1/2/3/4. Finish through picker; do not re-tag LIFE-35. Sequencing: LIFE-34B freeze interlock fixes should land before or with the first production freeze caller here."],"plannedWave":12,"domain":"LIFE","lane":"life","seat":"ember-high","budgetMin":90,"files":["src/render/pipelineReadiness.js","src/render/renderer.js","src/runtime/simWorkerChannel.js","src/runtime/laneSimulationService.js","src/core/simLaneMain.js","src/sim/runtime/simReadModel.js","test/launch-continue.test.mjs","test/continue-picture-admission.test.mjs"],"serialOn":[],"tagAliases":["FND:LIFE-35B"],"tests":["test/launch-continue.test.mjs","test/continue-picture-admission.test.mjs"],"player":"Continue swaps worlds atomically: new world publishes once, or the old world never noticed.","retire":"Remove the fixture-only candidate path as a standalone claim; staging protects the live route or it does not ship as protection.","outcome":"The staged-candidate install runs on the ordinary Continue route with rollback-safe publication.","priority":6,"board":"engine"},
 {"id":"LOAD-26B","title":"Precompute motion bindings per package; end per-life validate and name-map collect on packaged binds","wave":9,"phase":"effects","design":"Continuation of FND-LOAD-26 (base landed; LOAD26-reviewA.md motion-bind ruling). Immutable node/tier/socket/geometry bindings landed, but motion bindings still do per-life work at bind: partsLibrary.js:17786 validates and collects a name-map per life into src/contracts/motionBank.js:648-651 (authoredMotion.js consumption). Build: precompute motion bindings once per package alongside the other immutable bindings (same package-keyed store, same scoped invalidation: refit/device change invalidates only affected motion bindings); per-bind path applies only per-life drivers (pose/phase) against the precomputed binding — no per-life validate scan, no name-map collect. Non-packaged/mirrored/procedural exceptions keep the authored queue and its validation. Preserve LOAD-26/DRAW-13 semantics: outgoing hull intact until incoming ready, submitted carrier = admitted carrier, no duplicate composition.","deletes":[],"check":"Through real producers: binding one complete hull for two lives performs the motion validate/name-map collect exactly once (countable), second bind applies drivers only; mount change + device restore keep shared motion geometry with independent per-life drivers; exceptions still validate per bind; LOAD-26 regression set (live-ship-visual-package-coverage, live-whole-ship-admission, render-package-consumer-retention) stays green.","dependsOn":[],"parallelSafe":true,"firmness":"direct","sources":["plans/first-hour/foundation/FOUNDATION.md#loading-and-residency","plans/first-hour/PERFORMANCE-PLAN.md"],"movesReplays":false,"leadNotes":["Continuation row created 2026-12-20 by campaign director from LOAD26-reviewA.md motion-bind ruling. Finish through picker; do not re-tag LOAD-26."],"plannedWave":12,"domain":"LOAD","lane":"load","seat":"astra-high","budgetMin":60,"files":["src/render/partsLibrary.js","src/render/renderPackageLoader.js","src/contracts/motionBank.js","src/render/authoredMotion.js","test/live-ship-visual-package-coverage.test.mjs","test/live-whole-ship-admission.test.mjs"],"serialOn":[],"tagAliases":["FND:LOAD-26B"],"tests":["test/live-ship-visual-package-coverage.test.mjs","test/live-whole-ship-admission.test.mjs"],"player":"Ships still appear complete and correct, now without per-life motion revalidation work at bind.","retire":"Remove per-life motion validate + name-map collect from the packaged bind path.","outcome":"Motion bindings are immutable per package like every other binding; packaged binds do drivers only.","priority":7,"board":"engine"},
 {"id":"LIFE-40B","title":"Give compost a real-host restore passage, balance tamper refusals, and the shift-wage transport unblock","wave":9,"phase":"transitions","design":"Continuation of FND-LIFE-40 (13/14 surfaces migrated; LIFE40-reviewA.md I1/I2/I3 + compost/transport rulings). (1) COMPOST REAL-LOAD HOME — resolve the test-compost-receiver authored-biomass drift at :57 (52->54; owning src outside LIFE-40 write set, fix in its owner) so the probe reaches the save section, then exercise understory deserialize ordering through a real createAuthoritativeRuntime-style loadEnvelope passage instead of the choreographed restore() helper; keep helper-choreography honesty note until then. (2) BALANCE TAMPER REFUSALS — one tamper case per balance route (careerCohorts/courier/hunter/prospector) asserting save_roundtrip_failed end-to-end through the public importer (old private _restore ignored results silently). (3) SHIFT-WAGE TRANSPORT UNBLOCK — ceres-shift-wage host init throws 'sim worker lean transport unavailable' (src/core/simLaneMain.js, scripts/lib/simWorkerHost.mjs) before migrated lines execute; once transport init works in the harness, run the file green so its new ===true importer asserts actually execute. (4) I2 exception note — gameplay-core hand-wrapped envelopes named at both sites (scripts/check-gameplay-core.mjs) as serializer-fidelity exceptions, or replaced by full-runtime serialize() variants.","deletes":[],"check":"Compost probe passes :57 and exercises restore order through real loadEnvelope; balance x4 tamper cases refuse via public importer (save_roundtrip_failed); test/ceres-shift-wage.test.mjs runs green end-to-end (init + migrated asserts execute); LIFE-40 regression set (8 named test files + gameplay-core exit 0) stays green; counts vs LIFE-40 landing improve or match with named pre-existing reds only.","dependsOn":[],"parallelSafe":true,"firmness":"direct","sources":["design/program/fleet/packets/ORACLE-SESSION-REALM.md","plans/first-hour/foundation/FOUNDATION.md"],"movesReplays":false,"leadNotes":["Continuation row created 2026-12-20 by campaign director from LIFE40-reviewA.md (APPROVE-PARTIAL ruling). Finish through picker; do not re-tag LIFE-40."],"plannedWave":12,"domain":"LIFE","lane":"life","seat":"ember-high","budgetMin":90,"files":["scripts/test-compost-receiver.mjs","scripts/lib/balance/careerCohorts.js","scripts/lib/balance/courierPublicRoute.js","scripts/lib/balance/hunterPublicRoute.js","scripts/lib/balance/prospectorPublicRoute.js","scripts/check-gameplay-core.mjs","test/ceres-shift-wage.test.mjs","src/core/simLaneMain.js","scripts/lib/simWorkerHost.mjs"],"serialOn":["scripts/check-gameplay-core.mjs"],"tagAliases":["FND:LIFE-40B"],"tests":["test/ceres-shift-wage.test.mjs","test/adventure-restore-camera.test.mjs"],"player":"Every saved world loads through the same public door, compost gardens included, and tampered saves are refused everywhere.","retire":"Remove the compost choreographed-restore claim; restore order is proven by the real host or not claimed.","outcome":"Compost, balance and shift-wage surfaces all load and refuse through the public route with executed assertions.","priority":6,"board":"ember"},
-{"id":"DRAW-11B","title":"Pass the hull portion to the hit-flash share in the VFX damage producer","wave":9,"phase":"effects","design":"Continuation of FND-DRAW-11 (base landed; DRAW11-reviewA.md IMPORTANT-1). src/render/vfx.js:4331 computes the surface flash share from p.amount with shield absorption included (share = min(1, 0.45 + (p.amount / maxHull) * 4)) and passes only the scaled scalar to noteHit (:4336), so hull-flash consumers can never recover the hull portion of a mixed receipt. p.hullDamage is present on the receipt (used at vfx.js:4296, 4313). Build: compute the share from the hull portion at that one producer line; shield-only and hull-only receipts keep current values. No consumer-side change needed.","deletes":[],"check":"Through the real producer (vfx._onDamage): a mixed shield+hull receipt flashes the hull portion share only (shield absorbed amount does not raise hull flash); shield-only receipt reaches the shield without lighting the hull; hull-only receipt unchanged; DRAW-11 regression set (test/crowd-draw.test.mjs, test/instance-appearance.test.mjs) stays green.","dependsOn":[],"parallelSafe":true,"firmness":"direct","sources":["plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation","plans/first-hour/PERFORMANCE-PLAN.md"],"movesReplays":false,"leadNotes":["Continuation row created 2026-12-20 by campaign director from DRAW11-reviewA.md IMPORTANT-1 (vfx.js outside DRAW-11 write set). Finish through picker; do not re-tag DRAW-11."],"plannedWave":12,"domain":"DRAW","lane":"draw","seat":"astra-high","budgetMin":45,"files":["src/render/vfx.js","test/crowd-draw.test.mjs"],"serialOn":[],"tagAliases":["FND:DRAW-11B"],"tests":["test/crowd-draw.test.mjs"],"player":"A hit that mostly splashes off the shield does not make the hull flare like a killing blow.","retire":"Remove shield-inclusive amount from the hull flash share computation.","outcome":"Mixed receipts flash the hull by their hull portion only.","priority":7,"board":"art"},
+{"id":"DRAW-11B","title":"Pass the hull portion to the hit-flash share in the VFX damage producer","wave":9,"phase":"effects","design":"Continuation of FND-DRAW-11 (base landed; DRAW11-reviewA.md IMPORTANT-1). In src/render/vfx.js _onDamage (method starts ~line 4602), the non-ship branch `else if (!ship && tgt && layer !== 'shield' && !p.bolt && !p.beamContact && p.weaponId !== 'wpn_incinerator_m')` (~line 4666) computes `share = tgt.hullMax > 0 ? Math.min(1, .45 + (p.amount || 0) / tgt.hullMax * 4) : .7` and passes `share * sizeScale` to hullHitFlashBook.noteHit (~line 4669). p.amount includes what the shield absorbed, so a mostly-shielded mixed receipt flares the plates like a full hit. Build: in that one expression replace `(p.amount || 0)` with the solid portion: `solid = (Number.isFinite(p.hullDamage) || Number.isFinite(p.armorDamage)) ? (p.hullDamage || 0) + (p.armorDamage || 0) : (p.amount || 0)`. Keep .45, the x4 factor, the .7 fallback and sizeScale unchanged. Shield-only receipts already skip this branch through damageLayer (src/render/feel.js:65) returning 'shield'; hull-only receipts (hullDamage === amount) give the same value as today. No consumer-side change.","deletes":[],"check":"own-tree: node --test test/adversarial-combat-feel.test.mjs test/crowd-draw.test.mjs test/instance-appearance.test.mjs. Add one case to test/adversarial-combat-feel.test.mjs using its makeVfxHarness(): drive system._onDamage with a non-ship target (a rock with hullMax 100) three times — {amount: 40, shieldDamage: 36, hullDamage: 4}, {amount: 40, shieldDamage: 40, hullDamage: 0, armorDamage: 0}, {amount: 4, hullDamage: 4} — and assert via hullHitFlashBook (src/render/hullHitFlash.js) that the mixed receipt's flash strength equals the hull-only one and the shield-only receipt notes no hit.","dependsOn":[],"parallelSafe":true,"firmness":"direct","sources":["plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation","plans/first-hour/PERFORMANCE-PLAN.md"],"movesReplays":false,"leadNotes":["Continuation row created 2026-12-20 by campaign director from DRAW11-reviewA.md IMPORTANT-1 (vfx.js outside DRAW-11 write set). Finish through picker; do not re-tag DRAW-11."],"plannedWave":12,"domain":"DRAW","lane":"draw","seat":"astra-high","budgetMin":45,"files":["src/render/vfx.js","test/adversarial-combat-feel.test.mjs"],"serialOn":[],"tagAliases":["FND:DRAW-11B"],"tests":["test/adversarial-combat-feel.test.mjs","test/crowd-draw.test.mjs","test/instance-appearance.test.mjs"],"player":"A hit that mostly splashes off the shield does not make the hull flare like a killing blow.","retire":"Remove shield-inclusive amount from the hull flash share computation.","outcome":"Mixed receipts flash the hull by their hull portion only.","priority":7,"board":"art"},
 {"id":"LOAD-17B","title":"Re-drive the sim-hold release when the submitted path is missed","wave":9,"phase":"reveal","design":"Continuation of FND-LOAD-17 (base landed; LOAD17-reviewA.md IMPORTANT-1, 2 triggers one root cause). releaseHoldAfterWorldSubmit (src/ui/loadingPresenter.js:1301-1323) now releases only on a later submitted frame and silently drops pendingRelease on identity mismatch; hide() emits ui:loadingHidden synchronously before that release on the non-submitted path. Trigger (a): on the non-submitted reveal path, main finishPresentedRecovery (main.js:765-768) never retires the worker-restart budget/reconnecting state because no second loadingHidden fires. Trigger (b): if continueAdmission/session identity changes between hide() and the next RAF check on the same session, pendingRelease is nulled (:1311-1314) without releasing or rescheduling — veil lifted but holdsSim stays true (frozen picture, no controls) until a later launch. Build: re-drive finishPresentedRecovery when the hold actually releases (emit/recheck at release), and on RAF identity mismatch release-or-rearm for the CURRENT admission instead of dropping. Cleanup from review NIT-3: delete dead hideDelayMs arguments (test/startup-loading-presentation.test.mjs:1263, test/helpers/startup-failure-presenter.mjs:33). Preserve LOAD-16/17 contracts.","deletes":[],"check":"Through the real presenter/session/main path: non-submitted reveal (submitOpeningPicture refusing) retires recovery budget on actual hold release; admission swap inside the hide-to-RAF window releases or rearms for the current admission (holdsSim false, controls live); submitted-path behavior unchanged; LOAD-17 regression set (startup-loading-presentation, loading-launch-screen-admission, load-session) stays green.","dependsOn":[],"parallelSafe":true,"firmness":"direct","sources":["plans/first-hour/foundation/FOUNDATION.md#loading-and-residency","plans/first-hour/PERFORMANCE-PLAN.md"],"movesReplays":false,"leadNotes":["Continuation row created 2026-12-20 by campaign director from LOAD17-reviewA.md IMPORTANT-1 + NIT-3. Finish through picker; do not re-tag LOAD-17."],"plannedWave":12,"domain":"LOAD","lane":"load","seat":"astra-high","budgetMin":60,"files":["src/ui/loadingPresenter.js","src/main.js","test/startup-loading-presentation.test.mjs","test/helpers/startup-failure-presenter.mjs"],"serialOn":[],"tagAliases":["FND:LOAD-17B"],"tests":["test/startup-loading-presentation.test.mjs"],"player":"A recovered run never leaves the picture frozen with the sim still held: release always re-drives the finish.","retire":"Remove the silent pendingRelease drop; hold release is driven to completion or re-armed, never discarded.","outcome":"Sim-hold release completes on every reveal path, submitted or not.","priority":7,"board":"engine"},
 {"id":"FX-38B","title":"Wire shield break seats and rich hit receipts through the live producers","wave":9,"phase":"effects","design":"Continuation of FND-FX-38 (shell-local deformation landed; FX38-reviewA.md BLOCKING B2/B4 + IMPORTANT I2/I4). (1) PRESENTER RING RETIREMENT — src/render/weapons/presenter.js:437-440 still calls _spawnImpactSurface whenever recipe.shield.surface (true alongside contact:true for most families), so bolt hits draw shell ring + presenter impact surface (shell-side duplicates merge, presenter-side does not). Retire the presenter surface spawn for shield.socket/contact families so one authored ring per hit remains. (2) BREAK SEAT — the VFX break branch (src/render/vfx.js:4595-4635) spawns shards for brokeShield but never submits a contact (addShieldContact sits in the else-if non-break branch); non-projectile breaks (thrown/beam) get no seat and stay shell-wide only. Submit the break seat through submitShieldHit at the break branch. (3) RICH ADAPTERS LIVE — planPlayerShieldSplash (playerSurfaceSplash.js:40) and rich Line latch plan fields (lineShieldBite.js:86-99) are additive only; live callers still use legacy five-argument addShieldContact discarding origin/tangent/incident/absorbed/passed. Wire live producers to submit rich receipts (with occupant generation stamps, closing I2 unstamped-record adoption ghost and I4 reduced-motion latch misclassification at shieldContacts.js:91-96/:178). Preserve FX-38 merge/absorbed/overload semantics and exact gameplay radius.","deletes":[],"check":"Through real producers: bolt hit draws exactly one ring (shell only, no presenter surface); thrown/beam break opens a seat at the real hit point (not shell-wide only); player splash and Line latch rich receipts reach submitShieldHit with tangent/absorbed intact on the live route (no hand-wired adapters in tests); unstamped legacy seat does not survive occupant recycle; reduced-flash Line latch on aged seat gets fresh-bite semantics; FX-38 regression set (vfx-shield-shell-and-field-material, shield-restored-event, shield-break-pool, weapon-impact-shield-bounce-vfx, shield-bubble-quiet-latch) stays green.","dependsOn":[],"parallelSafe":true,"firmness":"direct","sources":["plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation","plans/first-hour/PERFORMANCE-PLAN.md"],"movesReplays":false,"leadNotes":["Continuation row created 2026-12-20 by campaign director from FX38-reviewA.md B2/B4/I2/I4. Finish through picker; do not re-tag FX-38."],"plannedWave":12,"domain":"FX","lane":"fx","seat":"astra-high","budgetMin":90,"files":["src/render/vfx.js","src/render/weapons/presenter.js","src/render/weapons/playerSurfaceSplash.js","src/render/vfx/lineShieldBite.js","src/render/weapons/shieldContacts.js","test/vfx-shield-shell-and-field-material.test.mjs","test/shield-break-pool.test.mjs"],"serialOn":[],"tagAliases":["FND:FX-38B"],"tests":["test/shield-break-pool.test.mjs","test/vfx-shield-shell-and-field-material.test.mjs"],"player":"Every shield break dents where it was struck and every hit draws one clean ring.","retire":"Remove the duplicate presenter impact-surface ring on shield hits and the legacy five-argument submit path.","outcome":"Break seats and rich receipts flow through the live producers; one ring per hit.","priority":7,"board":"art"},
 {"id":"FX-39B","title":"Retire the centre-smoke fallback and wire drive-fault presentation live","wave":9,"phase":"effects","design":"Continuation of FND-FX-39 (port-truth damage presentation landed; FX39-reviewA.md B3/I1-I6). (1) CENTRE SMOKE RETIREMENT — vfx.js _emitDamageSmoke still emits grey puffs from Math.random centre offsets when bodyDamageTier>0 and no hot wound slot is available; woundHeat returning 0 at age>=4s (woundSmoke.js:35) routes old wounds into it MORE often. Retire the centre fallback for ships with tracked port state (health-only fallback only where no fitted subsystem exists), and decide the old-wound heat tail so venting persists from the port instead of centre smoke. (2) SECOND DRIVE-STUTTER OWNER — familyFleet.js:564 still multiplies effectiveDrive by plumeStutter(entityId, sputterPhase, dmgTier) for hull tier>=2 with no subsystem check: a hull-only critical ship with intact drive still stutters (generic hit names the drive). Gate it on actual drive condition or retire it in favor of the damagedPortVfx dying record. (3) DYING-DRIVE PLUME WIRING — record.dying (damagedPortVfx) has no live reader; continuousPlume.js:440 and plasmaStream.js:571 call sputter without the subsystem argument so `failed` is always falsy live. Pass actual drive state so the intermittent fault interrupts the real plume. (4) INHERITED VELOCITY AT EMIT — point.vel recorded (damagedPortVfx.js:59,228) but _updateDamageVenting emitVent (vfx.js) and GasVolumeField.emit carry no velocity/drift input; apply inherited velocity to emitted port gas or remove the dead record field. (5) SPIT BEAT + SPARK — spit01 compression beat was deleted as unreadable in FX-39 repair; if the compression→panel progression needs the beat, wire it in vfx.js consumer. rates.spark returned for fault sources has no live producer; wire a fault spark or drop the field. (6) LOAD STEADY STATE LIVE — prove via the real save-load path + _resetDamagedPortVfx hook (vfx.js:2980) that a loaded destroyed port reconstructs steady without replaying a release pulse (monotonic tick, no reset). fuelFed has no producer (I5): sustained flame currently burns for every destroyed drive/power after 0.6s — either add fuel truth to subsystem defs or record the accepted default in the row outcome. Preserve FX-39 semantics: ports are truth, generic hits never name subsystems, pilot nose clear.","deletes":[],"check":"Through real producers: old wound (>4s) vents from the port with no centre-offset smoke; hull-only critical ship with intact drive shows no drive stutter on fleet route; destroyed drive sputters the live plume (continuousPlume/plasmaStream) intermittently; emitted port gas carries inherited velocity; save/load of a destroyed drive reconstructs steady flame/vent with no release pulse and no sweep replay; FX-39 regression set (fb-condition-tells-you, vfx-presented-sockets, vfx-material-aftermath, vfx-save-restore-destroy) + migrated neighbours (damage-stages, ovh-06b, inf-dying-drive, damaged-port-vfx, inf-wound-smoke) stay green.","dependsOn":[],"parallelSafe":true,"firmness":"direct","sources":["plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation","plans/first-hour/PERFORMANCE-PLAN.md"],"movesReplays":false,"leadNotes":["Continuation row created 2026-12-20 by campaign director from FX39-reviewA.md B3/I1-I6 (vfx.js/familyFleet/plume/gas files outside FX-39 write set). Finish through picker; do not re-tag FX-39."],"plannedWave":12,"domain":"FX","lane":"fx","seat":"astra-high","budgetMin":90,"files":["src/render/vfx.js","src/render/familyFleet.js","src/render/thruster/continuousPlume.js","src/render/thruster/plasmaStream.js","src/render/vfx/gasVolumeField.js","src/render/vfx/damagedPortVfx.js","test/fb-condition-tells-you.test.mjs","test/vfx-save-restore-destroy.test.mjs"],"serialOn":[],"tagAliases":["FND:FX-39B"],"tests":["test/vfx-save-restore-destroy.test.mjs","test/fb-condition-tells-you.test.mjs"],"player":"Damage smokes from the wound itself, a healthy drive never stutters for a dented hull, and a dead drive sputters where the plume is born.","retire":"Remove centre-offset damage smoke for port-tracked ships and the subsystem-blind fleet stutter.","outcome":"Port truth is the only damage voice: no centre smoke, no phantom drive faults, faults reach the plume.","priority":7,"board":"art"},
@@ -46324,7 +46363,7 @@
     "FX-37",
     "FX-41",
     "FX-46",
-    "FX-24"
+    "FX-24-EVENT"
   ],
   "parallelSafe": true,
   "firmness": "direct",
@@ -46963,7 +47002,7 @@
     "STRUCT-8",
     "STRUCT-6",
     "STRUCT-32",
-    "FX-24",
+    "FX-24-EVENT",
     "STRUCT-21",
     "STRUCT-22",
     "FX-25",
@@ -47122,7 +47161,7 @@
     "GATE-16",
     "GATE-17",
     "GATE-19",
-    "FX-7",
+    "FX-7-CREW",
     "GATE-24",
     "LOAD-31",
     "DRAW-15",
@@ -47198,7 +47237,7 @@
     "GATE-16",
     "GATE-17",
     "GATE-19",
-    "FX-7",
+    "FX-7-CREW",
     "GATE-24",
     "LOAD-31",
     "DRAW-15",
@@ -47271,7 +47310,7 @@
     "GATE-16",
     "GATE-17",
     "GATE-19",
-    "FX-7",
+    "FX-7-CREW",
     "GATE-24",
     "LOAD-31",
     "DRAW-15",
@@ -47344,7 +47383,7 @@
     "GATE-16",
     "GATE-17",
     "GATE-19",
-    "FX-7",
+    "FX-7-CREW",
     "GATE-24",
     "LOAD-31",
     "DRAW-15",
@@ -47417,7 +47456,7 @@
     "GATE-16",
     "GATE-17",
     "GATE-19",
-    "FX-7",
+    "FX-7-CREW",
     "GATE-24",
     "LOAD-31",
     "DRAW-15",
@@ -47490,7 +47529,7 @@
     "GATE-16",
     "GATE-17",
     "GATE-19",
-    "FX-7",
+    "FX-7-CREW",
     "GATE-24",
     "LOAD-31",
     "DRAW-15",
@@ -47563,7 +47602,7 @@
     "GATE-16",
     "GATE-17",
     "GATE-19",
-    "FX-7",
+    "FX-7-CREW",
     "GATE-24",
     "LOAD-31",
     "DRAW-15",
@@ -47636,7 +47675,7 @@
     "GATE-16",
     "GATE-17",
     "GATE-19",
-    "FX-7",
+    "FX-7-CREW",
     "GATE-24",
     "LOAD-31",
     "DRAW-15",
@@ -48996,6 +49035,7 @@
 },
 {
   "id": "LIFE-W2",
+  "supersededBy": "LIFE-W2-INIT",
   "title": "Require shared RTB2 on both player shells",
   "phase": "transport",
   "design": "Remove simSab selection and the nonisolated roster, buffer recycle and spill-only browser modes. Boot must explain missing COI, SAB or WebGL2 before allocating player state. Assert shared table and ring for worker-local play. Preserve headless explicit-step adapters, transferred overflow bytes, input edges, outcome credit and control ports. Keep both shells on the same headers. TIME-27 can keep both transports until this cutover. Here its ordered-edge guarantees move with the shared-only consumer.",
@@ -49011,7 +49051,7 @@
   ],
   "check": "Exercise isolated and rejected launch environments, all input modalities through ring wrap, spill and delayed outcome acknowledgement. No second player roster path.",
   "dependsOn": [
-    "LIFE-8",
+    "LIFE-8-RETIRE",
     "LIFE-W1",
     "TIME-27"
   ],
@@ -49024,7 +49064,9 @@
   ],
   "wave": 20,
   "plannedWave": 20,
-  "leadNotes": [],
+  "leadNotes": [
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): split into LIFE-W2-INIT, LIFE-W2-WORKER (10 src files, but the boot gate it asks for already exists (main.js:217-229 throws BootCapabilityError from readBootCapability before player state), so main.js, bootCapability.js and runtimeWorkerUrls.js need no edit; the real work is choosing shared-only at init, then deleting the worker and lane transfer paths)."
+  ],
   "verify": {
     "ok": true,
     "problems": "",
@@ -82362,6 +82404,719 @@
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
       "outcome": "The drive rotor sits in its clamps like the prize it is, an ivory ring with copper windings, and every hard knock the pilot gives it shows as a dent, so a careless tow is visible on the thing they are paid for."
+    },
+    {
+      "id": "fh2-feel-swarm-curve-20-VOLLEY",
+      "board": "engine",
+      "title": "Mirrorjaw's echo fires the copied gun's real bolts",
+      "domain": "fh2",
+      "lane": "fh2",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 30,
+      "seat": "astra-high",
+      "budgetMin": 75,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [],
+      "files": [
+        "src/combat/capitalBossScore.js",
+        "src/systems/capitalBossEncounters.js",
+        "src/systems/weapons.js",
+        "test/swarm-boss-tricks.test.mjs"
+      ],
+      "tests": [
+        "test/swarm-boss-tricks.test.mjs",
+        "test/ai-core-pace.test.mjs",
+        "test/main-event-regent-feed.test.mjs",
+        "test/lwf-iron-kraken.test.mjs"
+      ],
+      "player": "When the Foreman's MIRROR ECHO goes off, your own gun's rounds fly back at you down the mirror line.",
+      "design": "Design brief: plans/first-hour/briefs/fh2.feel-swarm-curve.20-mirrorjaw-copies-ranks.md. Today the copy record is written at src/systems/capitalBossEncounters.js:731-741 (r.mirrorEcho = {weaponId, name, packet}) and spent at src/combat/capitalBossScore.js:257, where a beat with packetSource 'mirror' (foreman.js mirror_echo: tellTicks 126, activeTicks 24, recoverTicks 180) swaps r.mirrorEcho.packet into its shape-hit 'damage' emit. Build: on the mirror_echo cast's first active tick, when r.mirrorEcho exists, the score emits emit('mirrorVolley', {castId: c.id, weaponId: r.mirrorEcho.weaponId, heading: c.heading}) and skips the shape-hit damage for that cast. capitalBossEncounters already forwards every score emit as bus `capitalBoss:${type}` (line 609), so the bus carries 'capitalBoss:mirrorVolley' with bossId. weapons.js subscribes to it and spawns the copied weapon's projectile volley from the boss hull along `heading` through _emitProjectileVolley (weapons.js:2259), using the same transient mount shape _serviceProjectileWeapon passes. The attacker is the boss, so the hit is not a player weapon hit and is never re-copied. With no gun hit yet (no r.mirrorEcho), the beat keeps its authored packet({kinetic: 10}) shape hit as today. On-screen words stay as they are: 'MIRROR ECHO' and the toast 'The Foreman mirrors your <gun name>.'. Say 'Rope', never 'Line'.",
+      "check": "own-tree: node --test test/swarm-boss-tricks.test.mjs test/ai-core-pace.test.mjs test/main-event-regent-feed.test.mjs. Add a case to test/swarm-boss-tricks.test.mjs through the live Foreman fight: hit the boss with wpn_* (a projectile gun), step to mirror_echo active, and assert projectiles with ownerId = boss id and that weapon's def appear, and that no 'swarmBoss:mirrorCopied' fires for their hits. Then npm run -s check:sim:quick and behaviour-lock in a private folder; name any moved replay.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:fh2-feel-swarm-curve-20-VOLLEY"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "When the Foreman's MIRROR ECHO goes off, your own gun's rounds fly back at you down the mirror line.",
+      "brief": "plans/first-hour/briefs/fh2.feel-swarm-curve.20-mirrorjaw-copies-ranks.md"
+    },
+    {
+      "id": "fh2-feel-swarm-curve-20-RANKS",
+      "board": "engine",
+      "title": "Mirrorjaw fires your volley back, ranks and all",
+      "domain": "fh2",
+      "lane": "fh2",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 30,
+      "seat": "astra-high",
+      "budgetMin": 55,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [
+        "fh2-feel-swarm-curve-20-VOLLEY"
+      ],
+      "files": [
+        "src/combat/adventureAttackReaders.js",
+        "src/systems/capitalBossEncounters.js",
+        "src/systems/weapons.js",
+        "test/swarm-boss-tricks.test.mjs"
+      ],
+      "tests": [
+        "test/swarm-boss-tricks.test.mjs",
+        "test/ai-core-pace.test.mjs",
+        "test/main-event-regent-feed.test.mjs",
+        "test/adventure-hour-one-purchase.test.mjs"
+      ],
+      "player": "Mirrorjaw fires your volley back with your upgrades, up to three ranks of each, so what you show it is what you face.",
+      "design": "Design brief: plans/first-hour/briefs/fh2.feel-swarm-curve.20-mirrorjaw-copies-ranks.md. Add an exported mirrorAttackStacks(state, playerEntity, weapon, cap = 3) to src/combat/adventureAttackReaders.js. It returns collectAttackModifiers(state, playerEntity, weapon) (line 103) with each [traitId, rank] clamped to Math.min(rank, 3). The cap is a fixed 3, not the trait maxRank. When capitalBossEncounters.js:731-741 records r.mirrorEcho, also store `stacks: mirrorAttackStacks(...)` for the player, the attacker of that hit. The mirrorVolley handler in weapons.js compiles the copied weapon with SHARED_ATTACK_COMPILER({weapon, modifiers: r.mirrorEcho.stacks}), the same path as compileFittedAttackSpec at adventureAttackReaders.js:121, and passes that spec to _emitProjectileVolley. Example: '+1 Shot' (SWARM_RANK_SHOT_ID 'gunner_plus_shot') at rank 5 echoes as 1 + 3 = 4 bolts. Never show 'x3' or any rank number on screen. The 3x thrown-body collision trick (MIRRORJAW_COLLISION_MULT) is unchanged. The stacks live only on the fight record, not in the save shape beyond the existing r.mirrorEcho, so add no migration.",
+      "check": "own-tree: node --test test/swarm-boss-tricks.test.mjs test/ai-core-pace.test.mjs test/main-event-regent-feed.test.mjs test/adventure-hour-one-purchase.test.mjs. Add a case through the live fight: a Swarm run with gunner_plus_shot rank 5 hits the Foreman, then the echo spawns exactly 4 boss-owned bolts. Rank 2 spawns 3. Then npm run -s check:sim:quick and behaviour-lock in a private folder; name any moved replay.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:fh2-feel-swarm-curve-20-RANKS"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Mirrorjaw fires your volley back with your upgrades, up to three ranks of each, so what you show it is what you face.",
+      "brief": "plans/first-hour/briefs/fh2.feel-swarm-curve.20-mirrorjaw-copies-ranks.md"
+    },
+    {
+      "id": "DRAW-10-STOP",
+      "board": "art",
+      "title": "The renderer stops building the rigid opaque cohort, its specimen warm and its bench hooks",
+      "domain": "DRAW",
+      "lane": "draw",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 35,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "DRAW-9"
+      ],
+      "files": [
+        "src/render/renderer.js",
+        "src/render/precompile.js",
+        "test/crowd-draw.test.mjs",
+        "test/ashline-hull-submission.test.mjs",
+        "test/rigid-batch-shadow-gate.test.mjs",
+        "test/rigid-motion-batch-ownership.test.mjs",
+        "test/rigid-opaque-ashline-retro-cohort.test.mjs",
+        "test/rigid-opaque-batch-retention.test.mjs",
+        "test/rigid-opaque-batch.test.mjs",
+        "test/rigid-opaque-ship-cohort.test.mjs",
+        "test/again-second-opening.test.mjs",
+        "test/buffer-resize-diagnostic.test.mjs",
+        "test/live-sector-cook-owner-runtime.test.mjs"
+      ],
+      "tests": [
+        "test/crowd-draw.test.mjs",
+        "test/ashline-hull-submission.test.mjs",
+        "test/again-second-opening.test.mjs",
+        "test/buffer-resize-diagnostic.test.mjs",
+        "test/live-sector-cook-owner-runtime.test.mjs"
+      ],
+      "player": "A fitted player ship still draws through the crowd submission with recoil, stencils and its own shadow; the opening warm stops compiling a ship batch that never draws.",
+      "design": "renderer.js: delete _runRigidOpaqueBatchSpecimenWarm (:24908) and its two calls in the opening warm (:13291 inside openingWarm, :17016 over _rosterPrewarmRoots) without touching the other warm calls beside them (keyed asteroid and place-prop specimen warms stay); delete _enableRigidOpaqueBatch (:24646), setRigidOpaqueBatchForBench and getRigidOpaqueBatchDiagnosticsForBench and their names in the bench list at :7713 (with 'rigidOpaqueBatch'); createRigidOpaqueBatchProbe (:8737) and _syncRigidOpaqueBatchProbe; the functions from emptyRigidOpaqueBatchDiagnostics (:8406) through isRigidOpaqueShipCohortRoot (:8660); the isRetiredRigidOpaqueBatch guard at :6015; disableRigidOpaqueBatchProbe and the _rigidOpaqueBatchScene reset at :7961-7962; every owner._rigidOpaqueBatch* field and state.render.rigidOpaqueBatch; the imports at :9 (rigidBatchDepthProvenOff, subscribeRigidBatchShadowWarm) and :536. precompile.js: delete the beginRigidBatchShadowWarm import (:54) and the two begin/end wrappers (:1140-1145, :1147-1160), keeping the warm calls inside them: the only listener of that fence was the renderer subscription removed above (src/render/rigidBatchShadowGate.js is a depth counter plus listeners). Keep crowd submission, carrier admission and native shadow coverage. Move pose, shadow and material assertions that describe live behaviour from the rigid-* tests into test/crowd-draw.test.mjs and test/ashline-hull-submission.test.mjs, then delete the rigid-* tests listed here and drop rigid-batch expectations from the other three. Line numbers are HEAD on 2026-12-21; find each symbol by name if an earlier step moved it.",
+      "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=src/render/renderer.js,src/render/precompile.js -- node --test test/crowd-draw.test.mjs test/ashline-hull-submission.test.mjs test/again-second-opening.test.mjs test/buffer-resize-diagnostic.test.mjs test/live-sector-cook-owner-runtime.test.mjs. node --check src/render/renderer.js src/render/precompile.js. The Grep tool finds no RigidOpaqueBatch, rigidOpaqueBatch or RigidBatchShadow in either file.",
+      "deletes": [
+        "src/render/renderer.js:createRigidOpaqueBatchProbe"
+      ],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DRAW-10-STOP"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "A fitted player ship still draws through the crowd submission with recoil, stencils and its own shadow; the opening warm stops compiling a ship batch that never draws."
+    },
+    {
+      "id": "DRAW-10-READERS",
+      "board": "art",
+      "title": "Stop warm, readiness, residency and visibility code from reading the retired rigid batch",
+      "domain": "DRAW",
+      "lane": "draw",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 35,
+      "seat": "astra-high",
+      "budgetMin": 75,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "DRAW-10-STOP"
+      ],
+      "files": [
+        "src/render/load/warmPaths.js",
+        "src/render/pipelineReadiness.js",
+        "src/render/residencyManager.js",
+        "src/render/flightVisibility.js",
+        "test/foundry-batch-warm-key.test.mjs",
+        "test/render-motion-batching.test.mjs"
+      ],
+      "tests": [
+        "test/crowd-draw.test.mjs",
+        "test/ashline-hull-submission.test.mjs",
+        "test/foundry-batch-warm-key.test.mjs",
+        "test/render-motion-batching.test.mjs"
+      ],
+      "player": "Nothing visible changes: fitted ships keep drawing through the crowd renderer with their recoil, stencils and shadows, and loading no longer walks a ship batch that never switches on.",
+      "design": "After DRAW-10-STOP nothing builds rigid batches or specimen twins. Remove every reader of it outside the renderer. warmPaths.js: delete the import of clearRigidOpaqueBatchWarmedKeys (:47) and its call (:1963). pipelineReadiness.js: delete the import of isRetiredRigidOpaqueBatch (:9) and the two isRetiredRigidOpaqueBatch guards (:3768, :3777), keeping the ordinary path they guarded. residencyManager.js: delete the import (:3022), the spacefaceRigidOpaqueBatch early return (:2822), the spacefaceRigidOpaqueBatchSpecimen skip (:9251) and every isRetiredRigidOpaqueBatch branch (:4660, :9413, :9910, :13196, :13212, :13218), keeping the non-batch path each guarded. flightVisibility.js: delete the owner._rigidOpaqueBatchController?.visitActiveSources?.(markRigid) call (:275) and markRigid if it becomes unused. Move any useful pose, shadow or material assertion out of the two edited tests into test/crowd-draw.test.mjs; delete bench-only assertions about the rigid batch. Line numbers are HEAD on 2026-12-21; find each symbol by name if an earlier step moved it.",
+      "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=src/render/load/warmPaths.js,src/render/pipelineReadiness.js,src/render/residencyManager.js,src/render/flightVisibility.js -- node --test test/crowd-draw.test.mjs test/ashline-hull-submission.test.mjs test/foundry-batch-warm-key.test.mjs test/render-motion-batching.test.mjs. git grep -n \"RigidOpaqueBatch\\|rigidOpaqueBatch\" HEAD -- the four files returns nothing after the edit (check the working tree with the Grep tool).",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DRAW-10-READERS"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Nothing visible changes: fitted ships keep drawing through the crowd renderer with their recoil, stencils and shadows, and loading no longer walks a ship batch that never switches on."
+    },
+    {
+      "id": "DRAW-10-DELETE",
+      "board": "art",
+      "title": "Delete the three rigid-batch modules once nothing imports them",
+      "domain": "DRAW",
+      "lane": "draw",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 35,
+      "seat": "astra-high",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "DRAW-10-READERS"
+      ],
+      "files": [
+        "src/render/partsLibrary.js",
+        "src/render/rigidOpaqueBatch.js",
+        "src/render/rigidOpaqueBatchPolicy.js",
+        "src/render/rigidBatchShadowGate.js",
+        "src/ui/gameGraphModules.js",
+        "src/ui/gameGraphWaves.js",
+        "scripts/probe-authored-assets-live.mjs",
+        "scripts/create-source-baseline.mjs",
+        "scripts/check-hitch-budget.mjs",
+        "scripts/engine/inventory.mjs",
+        "test/rigid-opaque-batch-policy.test.mjs",
+        "test/authored-live-probe-contract.test.mjs",
+        "test/foundry-bank-surface.test.mjs",
+        "test/hull-stencil-decals.test.mjs"
+      ],
+      "tests": [
+        "test/crowd-draw.test.mjs",
+        "test/ashline-hull-submission.test.mjs",
+        "test/authored-live-probe-contract.test.mjs",
+        "test/foundry-bank-surface.test.mjs",
+        "test/hull-stencil-decals.test.mjs"
+      ],
+      "player": "Nothing visible changes; the game loads three fewer modules and authored part pools keep batching by material.",
+      "design": "partsLibrary.js imports isRigidOpaqueBatchableSurface from rigidOpaqueBatchPolicy.js (:179-180) and calls it at :17753 and :17897 for the authored part pools: move that predicate (and only the helpers it needs) into partsLibrary.js as a local function with the same name, keeping materialBatchKey.js (the authored part pools use it). Then git rm src/render/rigidOpaqueBatch.js, rigidOpaqueBatchPolicy.js and rigidBatchShadowGate.js, regenerate the module graph with node scripts/gen-game-graph-waves.mjs, and repoint tools: scripts/probe-authored-assets-live.mjs and scripts/create-source-baseline.mjs stop reading the rigid batch; scripts/check-hitch-budget.mjs:895 drops state.render.rigidOpaqueBatch; scripts/engine/inventory.mjs:193 drops the 'rigidOpaqueBatch' seed. Delete test/rigid-opaque-batch-policy.test.mjs after moving any surface-eligibility case it holds into test/hull-stencil-decals.test.mjs; drop rigid-batch expectations from the other listed tests. Line numbers are HEAD on 2026-12-21; find each symbol by name if an earlier step moved it.",
+      "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=src/render/partsLibrary.js,src/ui/gameGraphModules.js,src/ui/gameGraphWaves.js -- node --test test/crowd-draw.test.mjs test/ashline-hull-submission.test.mjs test/authored-live-probe-contract.test.mjs test/foundry-bank-surface.test.mjs test/hull-stencil-decals.test.mjs. node scripts/gen-game-graph-waves.mjs --check passes; the Grep tool finds no rigidOpaqueBatch, RigidOpaqueBatch or rigidBatchShadowGate under src/ and scripts/.",
+      "deletes": [
+        "src/render/rigidOpaqueBatch.js",
+        "src/render/rigidOpaqueBatchPolicy.js",
+        "src/render/rigidBatchShadowGate.js"
+      ],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DRAW-10-DELETE"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Nothing visible changes; the game loads three fewer modules and authored part pools keep batching by material."
+    },
+    {
+      "id": "LIFE-8-HOME",
+      "board": "engine",
+      "title": "Give the render-table module the pose row constants and the active feed",
+      "domain": "LIFE",
+      "lane": "life",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 35,
+      "seat": "astra-high",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "STRUCT-20",
+        "TIME-4",
+        "DRAW-7",
+        "GATE-5",
+        "LOAD-6",
+        "TIME-11",
+        "LIFE-7",
+        "TIME-14",
+        "LOAD-7",
+        "LOAD-9",
+        "DRAW-8",
+        "RENDER-ORPHANS-1"
+      ],
+      "files": [
+        "src/core/renderTable.js",
+        "src/core/simPoseTable.js",
+        "src/render/presentationWorld.js",
+        "src/render/poseAgeRecorder.js",
+        "src/render/renderer.js",
+        "test/live-pose-publication.test.mjs"
+      ],
+      "tests": [
+        "test/pose-table-combat-coverage.test.mjs",
+        "test/live-pose-publication.test.mjs",
+        "test/night-t05.test.mjs",
+        "test/picture-rope.test.mjs"
+      ],
+      "player": "Nothing visible changes: the world keeps drawing the frame the lane accepted, now read through one module.",
+      "design": "Move these from src/core/simPoseTable.js into src/core/renderTable.js: POSE_ROW_STRIDE (16) and POSE_OMITTED_STRIDE (2, id plus exact occupant generation) as RENDER_POSE_ROW_STRIDE and RENDER_POSE_OMITTED_STRIDE (RENDER_POSE_ROW already lives there; simPoseTable.js:5 re-exports it), POSE_PLAYER_FIELDS and applyPosePlayerScalars (simPoseTable.js:6, :16), and the active feed holder setActivePoseFeed/getActivePoseFeed (simPoseTable.js:433-435) renamed setActiveRenderFeed/getActiveRenderFeed. Repoint the readers: presentationWorld.js:5, poseAgeRecorder.js:13, renderer.js:388 (getActivePoseFeed used at :2553, :23258, :26249 becomes getActiveRenderFeed). simPoseTable.js keeps its writer/reader and re-exports the moved names under their old names (one line each) so simLaneMain.js and wholeSimBrowserWorker.js are untouched until LIFE-8-RETIRE. Input and outcome receipts stay on their ordered channels. Line numbers are HEAD on 2026-12-21; find each symbol by name if an earlier step moved it.",
+      "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=src/core/renderTable.js,src/core/simPoseTable.js,src/render/presentationWorld.js,src/render/poseAgeRecorder.js,src/render/renderer.js -- node --test test/pose-table-combat-coverage.test.mjs test/live-pose-publication.test.mjs. The Grep tool finds no import of simPoseTable.js in src/render/.",
+      "deletes": [
+        "src/render/renderer.js:getActivePoseFeed"
+      ],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:LIFE-8-HOME"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Nothing visible changes: the world keeps drawing the frame the lane accepted, now read through one module."
+    },
+    {
+      "id": "LIFE-8-RETIRE",
+      "board": "engine",
+      "title": "Retire the PSE1 pose table: the lane reads one accepted frame from the render table",
+      "domain": "LIFE",
+      "lane": "life",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 35,
+      "seat": "astra-high",
+      "budgetMin": 85,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "LIFE-8-HOME"
+      ],
+      "files": [
+        "src/core/simLaneMain.js",
+        "src/core/wholeSimBrowserWorker.js",
+        "src/core/simPoseTable.js",
+        "src/ui/gameGraphModules.js",
+        "src/ui/gameGraphWaves.js",
+        "scripts/engine/inventory.mjs",
+        "scripts/lib/wallTimeGuard.mjs",
+        "scripts/engine/ratchets.json",
+        "test/pose-table-combat-coverage.test.mjs",
+        "test/live-pose-publication.test.mjs"
+      ],
+      "tests": [
+        "test/pose-table-combat-coverage.test.mjs",
+        "test/live-pose-publication.test.mjs",
+        "test/night-t05.test.mjs",
+        "test/check-arch.test.mjs"
+      ],
+      "player": "A held frame (pause, focus loss, a delayed worker publication) keeps showing exactly the pair of ticks the lane admitted; there is one picture codec instead of two.",
+      "design": "simLaneMain.js: import RENDER_POSE_ROW_STRIDE, applyPosePlayerScalars and setActiveRenderFeed from ./renderTable.js instead of simPoseTable.js (:44-49); delete poseReader = createPoseTableReader() (:789) and every codec choice that falls back to it: (rosterFromTable ? renderTableReader : poseReader) at :888-889, :1485 and :3832 always read renderTableReader. wholeSimBrowserWorker.js: delete the createPoseTableWriter import (:24) and the PSE1 fallback writer at :1603-1604; delete the poseWriter variable (:42): in transfer-roster mode it only ever aliased renderTableWriter (:230, :273, :285, :1603), so the transfer pump (:73-83), the write at :313 and poseTableOwnsTransforms at :746 use renderTableWriter directly (guarded by transferRoster where they were). git rm src/core/simPoseTable.js; regenerate the graph with node scripts/gen-game-graph-waves.mjs; drop 'simPoseTable' from the snapshot-publication seeds in scripts/engine/inventory.mjs:199, its row in scripts/lib/wallTimeGuard.mjs:64 and its entry in scripts/engine/ratchets.json:1043. Preserve the committed picture host and all render-table groups (beams, tether, projectiles). Update the two tests to drive the render-table path and add one case: a delayed publication keeps the exact admitted pair. Line numbers are HEAD on 2026-12-21; find each symbol by name if an earlier step moved it.",
+      "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=src/core/simLaneMain.js,src/core/wholeSimBrowserWorker.js,src/ui/gameGraphModules.js,src/ui/gameGraphWaves.js -- node --test test/pose-table-combat-coverage.test.mjs test/live-pose-publication.test.mjs test/worker-delayed-consumer.test.mjs. node scripts/gen-game-graph-waves.mjs --check passes; the Grep tool finds no simPoseTable, PSE1 or createPoseTableWriter under src/.",
+      "deletes": [
+        "src/core/simPoseTable.js",
+        "src/core/wholeSimBrowserWorker.js:poseWriter"
+      ],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:LIFE-8-RETIRE"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "A held frame (pause, focus loss, a delayed worker publication) keeps showing exactly the pair of ticks the lane admitted; there is one picture codec instead of two."
+    },
+    {
+      "id": "FX-23-LINE",
+      "board": "engine",
+      "title": "Move the rope cable and Massline readouts into one line-presentation module",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 35,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "FX-9",
+        "FX-10"
+      ],
+      "files": [
+        "src/render/vfx.js",
+        "src/render/vfx/linePresentation.js",
+        "src/render/vfx/vfxWakeRegistry.js",
+        "test/swing-trace-quiet-idle-skip.test.mjs",
+        "test/massline-chain-readout.test.mjs",
+        "test/lean-effects-wake.test.mjs"
+      ],
+      "tests": [
+        "test/lean-effects-wake.test.mjs",
+        "test/swing-trace-quiet-idle-skip.test.mjs",
+        "test/massline-chain-readout.test.mjs",
+        "test/dynamic-buffer-ranges.test.mjs"
+      ],
+      "player": "Tow something into a berth, release it and return to title: the rope, swing trace and chain readout wake and retire together and never reappear on the next run.",
+      "design": "Create src/render/vfx/linePresentation.js exporting createLinePresentationMethods(deps), the same shape as createTetherCableEventMethods (src/render/vfx/tetherCableEventMethods.js), spread into the vfx object in vfx.js. Move these bodies whole, with the retained buffers they create: _onRopeLaunch (:7471), _initTetherCable (:7492), _updateTetherCable (:10045), _tetherCableActive (:13208), _initMasslineReleaseArc (:8088), _resetMasslineReleaseArc (:8121), _resetMasslineReleaseToken (:8143), _masslineReleaseArcActive (:8152), _updateMasslineReleaseArc (:8164), _initMasslineSwingTrace (:8241), _initMasslineLatchRim (:8285), _updateMasslineLatchRim (:8297), _resetMasslineSwingTrace (:8421), _swingTraceQuietMaybeAwake (:8433), _updateMasslineSwingTrace (:8443), _initMasslineChainReadout (:8536), _resetMasslineChainReadout (:8589), _updateMasslineChainReadout (:8597), _liveChainContact, _onChainContactPayload, _onChainPhysicsImpact, _onChainEntityKilled, _onChainWreckRecorded, _onChainEntitySpawned (:8648-8743), _masslineAttachmentActive (:13427). Module-level constants they use move with them or arrive through deps. Their dispose code moves too, and runs once on scene replacement from the shell's existing teardown. Event subscriptions stay in the shell's init in their current order. vfxWakeRegistry.js entries keep calling the same method names; change it only if an entry reached into a moved private field. One movement history per cable; presented clock and origin come from the shell as today. Line numbers are HEAD on 2026-12-21; find each symbol by name if an earlier step moved it.",
+      "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=src/render/vfx.js,src/render/vfx/linePresentation.js,src/render/vfx/vfxWakeRegistry.js -- node --test test/lean-effects-wake.test.mjs test/swing-trace-quiet-idle-skip.test.mjs test/massline-chain-readout.test.mjs test/dynamic-buffer-ranges.test.mjs (add one case to lean-effects-wake: after scene replacement the line buffers are disposed once and no wake callback for them remains). node --check src/render/vfx.js.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-23-LINE"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Tow something into a berth, release it and return to title: the rope, swing trace and chain readout wake and retire together and never reappear on the next run."
+    },
+    {
+      "id": "FX-23-WORLD",
+      "board": "engine",
+      "title": "Move the station and berth world cues into one world-cue module",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 35,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "FX-23-LINE"
+      ],
+      "files": [
+        "src/render/vfx.js",
+        "src/render/vfx/worldCues.js",
+        "src/render/vfx/vfxWakeRegistry.js",
+        "test/station-berth-lights.test.mjs",
+        "test/lean-effects-wake.test.mjs"
+      ],
+      "tests": [
+        "test/station-berth-lights.test.mjs",
+        "test/lean-effects-wake.test.mjs",
+        "test/inf-apron-flood.test.mjs",
+        "test/inf-dock-approach-beacons.test.mjs",
+        "test/inf-engine-wash.test.mjs",
+        "test/inf-salvage-lamp.test.mjs"
+      ],
+      "player": "Dock, undock and return to title: berth lights, apron flood, approach beacons, the docking cradle and the salvage lamp light and go dark at the right moment and stay correct across an origin shift.",
+      "design": "Create src/render/vfx/worldCues.js exporting createWorldCueMethods(deps), spread into the vfx object like createLinePresentationMethods. Move these bodies whole with their retained buffers and lights: _updateStationNightLights (:6962) and _stationNightLightsDispose (:6968) (they keep using src/render/vfx/stationNightLights.js), _updateBeaconLampLife (:6978), _beaconLampLifeDispose (:7002), _updateCustomsWeirLines (:8019), _initDockingCradle (:8792), _releaseDockingCradle (:8835), _resetDockingCradle (:8844), _dockingCradleQuietMaybeAwake (:8854), _updateDockingCradle (:8861), _initDockApproach (:9219), _updateDockApproach (:9260), _initApronFlood (:9395), _updateApronFlood (:9436), _initBerthSplat (:9462), _hideBerthSplat (:9507), _syncStationBerthLights (:9511), _initSalvageLamp (:9676), _updateSalvageLamp (:9717), _updateEngineWash (:9918). Light and coverage reservations, history invalidation and wake membership move with the bodies; disposal runs once on scene replacement from the shell's teardown. Remove nothing else from the shell. Line numbers are HEAD on 2026-12-21; find each symbol by name if an earlier step moved it.",
+      "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=src/render/vfx.js,src/render/vfx/worldCues.js,src/render/vfx/vfxWakeRegistry.js -- node --test test/station-berth-lights.test.mjs test/lean-effects-wake.test.mjs test/inf-apron-flood.test.mjs test/inf-dock-approach-beacons.test.mjs test/inf-engine-wash.test.mjs test/inf-salvage-lamp.test.mjs (add one case to station-berth-lights: an occupied berth keeps its lights across an origin shift and none remain after scene replacement).",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-23-WORLD"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Dock, undock and return to title: berth lights, apron flood, approach beacons, the docking cradle and the salvage lamp light and go dark at the right moment and stay correct across an origin shift."
+    },
+    {
+      "id": "FX-7-MOUNT",
+      "board": "ui",
+      "title": "Ship previews draw in a scoped viewport of the shared stage instead of their own graphics context",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 35,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "FX-5"
+      ],
+      "files": [
+        "src/render/uiStage.js",
+        "src/ui/shipPreviewMount.js",
+        "src/ui/screens/stageHull.js",
+        "src/ui/station/screens/shipworks.js",
+        "test/ship-preview-resource-lifetime.test.mjs",
+        "test/secondary-preview-webgl.test.mjs",
+        "test/shipworks-dock-composition.test.mjs"
+      ],
+      "tests": [
+        "test/ship-preview-resource-lifetime.test.mjs",
+        "test/secondary-preview-webgl.test.mjs",
+        "test/shipworks-dock-composition.test.mjs",
+        "test/night-r004.test.mjs"
+      ],
+      "player": "In Shipworks, switch hull and loadout while the first preview is still loading: only the current fitted hull appears, it keeps its camera, fit, lighting, turntable and reveal, Back releases it, and the new-game and save screens show their hull the same way; no second graphics context opens, so machines that refused one now get the picture instead of a plate.",
+      "design": "uiStage.js: add a scoped preview view beside presentWorksBoard (:496): each frame, draw every live preview submission { id, scene, camera, hostRect } with the shared renderer into its host rectangle, using worksBufferRect (:441) for the buffer rectangle, setViewport plus setScissor with the scissor test on, and restore viewport and scissor after the draw; releaseUiStage and the context-loss and restore hooks (:615-704) drop and rebuild submissions. shipPreviewMount.js: createShipPreviewMount keeps its scene, camera, fit, lighting, turntable, reveal and fittings but stops owning a renderer: delete new THREE.WebGLRenderer (:521), secondaryPreviewWebGlBlocked (:67) and its gate (:517); it submits to the uiStage preview view each frame with its canvas host rect and releases by mount id and renderer epoch on dispose. Its loading plate stays until the first stage frame. stageHull.js (used by newGame.js and saveLoad.js) needs only the host change. shipworks.js: delete the secondaryPreviewWebGlBlocked import (:99) and the gate in ensureMount (:1611); previewThroughSharedStage stays for the in-flight host with no berth request. Rewrite the second-context test cases: the mount never constructs a WebGLRenderer. Line numbers are HEAD on 2026-12-21; find each symbol by name if an earlier step moved it.",
+      "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=src/render/uiStage.js,src/ui/shipPreviewMount.js,src/ui/screens/stageHull.js,src/ui/station/screens/shipworks.js -- node --test test/ship-preview-resource-lifetime.test.mjs test/secondary-preview-webgl.test.mjs test/shipworks-dock-composition.test.mjs (add one case: two previews requested before the first is ready leave only the second submitted). Controls: node scripts/ui-bench.mjs --shot=station-shipworks,station-shipworks-fit,new-game --walk (the bench is DOM over a still and does not draw the hull; it proves Back and the hull controls stay reachable).",
+      "deletes": [
+        "src/ui/shipPreviewMount.js:THREE.WebGLRenderer",
+        "src/ui/shipPreviewMount.js:secondaryPreviewWebGlBlocked"
+      ],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-7-MOUNT"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "In Shipworks, switch hull and loadout while the first preview is still loading: only the current fitted hull appears, it keeps its camera, fit, lighting, turntable and reveal, Back releases it, and the new-game and save screens show their hull the same way; no second graphics context opens, so machines that refused one now get the picture instead of a plate."
+    },
+    {
+      "id": "FX-7-CREW",
+      "board": "ui",
+      "title": "The crew card draws Pip Spanner through the shared stage",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 35,
+      "seat": "astra-high",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "FX-7-MOUNT"
+      ],
+      "files": [
+        "src/ui/orrery/pipSpannerPreview.js",
+        "src/ui/orrery/pipSpannerCrew.js",
+        "src/render/uiStage.js",
+        "test/pip-spanner-preview-lifecycle.test.mjs"
+      ],
+      "tests": [
+        "test/pip-spanner-preview-lifecycle.test.mjs",
+        "test/one-tone-curve.test.mjs",
+        "test/dynamic-light-pool.test.mjs",
+        "test/pip-spanner-ui.test.mjs"
+      ],
+      "player": "Open the crew card: Pip Spanner animates in the card as before, closing it releases the view, and no extra graphics context opens.",
+      "design": "pipSpannerPreview.js: createPipSpannerPreview (:113) stops creating a renderer: delete the rendererFactory option and new THREE.WebGLRenderer (:114-120); it keeps buildPipSpannerRig and createPipSpannerMotion and submits its scene and camera to the uiStage scoped preview view added by FX-7-MOUNT, with the card's canvas host rect. pipSpannerCrew.js (:58) passes the host element instead of a private canvas and disposes the preview on close. uiStage.js changes only if the crew card needs something the preview view lacks. Replace rendererFactory fixtures in the test with stage submissions. Line numbers are HEAD on 2026-12-21; find each symbol by name if an earlier step moved it.",
+      "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=src/ui/orrery/pipSpannerPreview.js,src/ui/orrery/pipSpannerCrew.js,src/render/uiStage.js -- node --test test/pip-spanner-preview-lifecycle.test.mjs test/ship-preview-resource-lifetime.test.mjs. Controls: node scripts/ui-bench.mjs --shot=crucible-refit --walk (DOM only; proves the crew card opens and closes).",
+      "deletes": [
+        "src/ui/orrery/pipSpannerPreview.js:WebGLRenderer",
+        "src/ui/orrery/pipSpannerPreview.js:rendererFactory"
+      ],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-7-CREW"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Open the crew card: Pip Spanner animates in the card as before, closing it releases the view, and no extra graphics context opens."
+    },
+    {
+      "id": "FX-24-COMBAT",
+      "board": "engine",
+      "title": "Move impacts, kills, pending detonations and damage venting into one combat-effects module",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 35,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "FX-23-WORLD",
+        "FX-12"
+      ],
+      "files": [
+        "src/render/vfx.js",
+        "src/render/vfx/combatEffects.js",
+        "test/vfx-save-restore-destroy.test.mjs"
+      ],
+      "tests": [
+        "test/combat-contact-admission.test.mjs",
+        "test/vfx-save-restore-destroy.test.mjs",
+        "test/trail-streak-instancing.test.mjs",
+        "test/action-vfx.test.mjs"
+      ],
+      "player": "An impact, a kill and a delayed detonation keep their timing and look; a restored run shows no stale explosion.",
+      "design": "Create src/render/vfx/combatEffects.js exporting createCombatEffectsMethods(deps), spread into the vfx object like createWeaponImpactVfxMethods (vfx.js:1541, :4529). Move whole, with their pools' reset and release: _noteWeaponHitScar (:5710), _noteKillHandoff (:5746), _composeImpact (:5900), _onPhysicsImpact (:5962), _onKilled (:5994), _fireKillBeat (:6020), _startKillFireball (:6065), _emitKillFlash (:6079), _updatePendingDetonations (:6086), _resetPendingDetonations (:6242), _isCapitalKill (:6277), _queueExplosion (:6330), _updateDamageVenting (:12866). _commitBoltHit and _onProjectileHit stay where they are (weaponImpactVfx). Event subscriptions stay in the shell's init in their current order; source and receiver life, event id, accepted step and first contact pass through unchanged. Trail harness ownership is unchanged. Line numbers are HEAD on 2026-12-21; find each symbol by name if an earlier step moved it.",
+      "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=src/render/vfx.js,src/render/vfx/combatEffects.js -- node --test test/combat-contact-admission.test.mjs test/vfx-save-restore-destroy.test.mjs test/trail-streak-instancing.test.mjs (add a case: a detonation queued before a restore never fires after it).",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-24-COMBAT"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "An impact, a kill and a delayed detonation keep their timing and look; a restored run shows no stale explosion."
+    },
+    {
+      "id": "FX-24-EVENT",
+      "board": "engine",
+      "title": "Move verb marks, power effects, bombs and weapon vents into one event-effects module",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 35,
+      "seat": "astra-high",
+      "budgetMin": 75,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "FX-24-COMBAT",
+        "FX-12"
+      ],
+      "files": [
+        "src/render/vfx.js",
+        "src/render/vfx/eventEffects.js",
+        "test/power-feedback-worker.test.mjs"
+      ],
+      "tests": [
+        "test/power-feedback-worker.test.mjs",
+        "test/vfx-save-restore-destroy.test.mjs",
+        "test/action-vfx.test.mjs",
+        "test/vanquish-1.test.mjs"
+      ],
+      "player": "Fire two powers at once and drop a bomb: each keeps its timing and light, and a restored run shows none of them stale.",
+      "design": "Create src/render/vfx/eventEffects.js exporting createEventEffectsMethods(deps), spread into the vfx object. Move whole: _initPowerPreview (:8341), _updateVerbMarks (:8384), _updatePowerPreview (:8401), _onChargeDetonated (:10565), _emitBombMaterial (:10579), _bombFlashDropped (:10587), _onBombDetonated (:10600), _onEnvironmentDetonated (:11444), _onWeaponVent (:11477), _setPowerLight (:12009), _ensurePowerFx (:12015), _updatePowerFx (:12045), _syncFieldPowerLights (:12126), including whatever force, impact and death work FX-12 left in them. Subscriptions stay in the shell's init in their current order; callable shell method names stay for the unmodified lab. No duplicate subscription, buffer upload or second time advance. Line numbers are HEAD on 2026-12-21; find each symbol by name if an earlier step moved it.",
+      "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=src/render/vfx.js,src/render/vfx/eventEffects.js -- node --test test/power-feedback-worker.test.mjs test/vfx-save-restore-destroy.test.mjs (add a case: two powers fired on the same step each emit once).",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-24-EVENT"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Fire two powers at once and drop a bomb: each keeps its timing and light, and a restored run shows none of them stale."
+    },
+    {
+      "id": "LIFE-W2-INIT",
+      "board": "engine",
+      "title": "Worker-local play always launches on the shared render table and shared event ring",
+      "domain": "LIFE",
+      "lane": "life",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 35,
+      "seat": "astra-high",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "LIFE-8-RETIRE",
+        "LIFE-W1",
+        "TIME-27"
+      ],
+      "files": [
+        "src/runtime/simWorkerChannel.js",
+        "src/core/simLaneMain.js",
+        "test/sim-lane-default-selection.test.mjs",
+        "test/boot-capability.test.mjs"
+      ],
+      "tests": [
+        "test/boot-capability.test.mjs",
+        "test/sim-lane-default-selection.test.mjs",
+        "test/lean-transport-ring.test.mjs",
+        "test/input-ring.test.mjs"
+      ],
+      "player": "Every player launch runs on the one shared transport; a browser without isolation, shared memory or WebGL2 gets the existing plain recovery panel before anything loads.",
+      "design": "simLaneMain.js (:252-260): delete the simSab URL parameter and sabExplicit; sab = sabCapable, and the 'transfer channel' warning goes. simWorkerChannel.js buildSimInitParts (:44-60): for worker-local play assert canShare (throw an Error named BootCapabilityError with blocking ['shared-array-buffer'], the same shape main.js:224-227 throws) and always mint the shared render table and shared ring; at :136-139 eventRing is always the shared leanRingBuffer (delete { spillOnly: true }) and combatDrawTransport is always 'shared'. Headless explicit-step adapters keep their own non-worker path; transferred overflow bytes, input edges, outcome credit and control ports are unchanged. Line numbers are HEAD on 2026-12-21; find each symbol by name if an earlier step moved it.",
+      "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=src/runtime/simWorkerChannel.js,src/core/simLaneMain.js -- node --test test/boot-capability.test.mjs test/sim-lane-default-selection.test.mjs test/lean-transport-ring.test.mjs test/input-ring.test.mjs (rewrite the simSab=0 case: it no longer selects transfer). npm run -s check:sim:quick.",
+      "deletes": [
+        "src/core/simLaneMain.js:sabExplicit",
+        "src/runtime/simWorkerChannel.js:spillOnly"
+      ],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:LIFE-W2-INIT"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Every player launch runs on the one shared transport; a browser without isolation, shared memory or WebGL2 gets the existing plain recovery panel before anything loads."
+    },
+    {
+      "id": "LIFE-W2-WORKER",
+      "board": "engine",
+      "title": "Delete the worker's transfer roster and the lane's pose-transfer receiver",
+      "domain": "LIFE",
+      "lane": "life",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 35,
+      "seat": "astra-high",
+      "budgetMin": 75,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "LIFE-W2-INIT"
+      ],
+      "files": [
+        "src/core/wholeSimBrowserWorker.js",
+        "src/core/simLaneMain.js",
+        "test/worker-delayed-consumer.test.mjs"
+      ],
+      "tests": [
+        "test/worker-delayed-consumer.test.mjs",
+        "test/sim-lane-default-selection.test.mjs",
+        "test/input-ring.test.mjs",
+        "test/lean-transport-ring.test.mjs"
+      ],
+      "player": "Nothing visible changes: the second, unused player roster path is gone, so input through ring wrap, spill and a delayed outcome acknowledgement runs on one path.",
+      "design": "wholeSimBrowserWorker.js: delete poseTransferInFlight and poseTransferInFlightStep (:61-62), recycledRoster (:66), transferRoster (:67) and its assignment (:400), postPoseTableTransfer (:72) and its callers, and every if (transferRoster) branch (:230, :273, :285 and the writer choice near :1603); the transfer-only createRenderTable({ transfer: true }) fallback at :224 goes with it (the descriptor always arrives shared). simLaneMain.js: delete the poseTable message route (:803) and receivePoseTransfer (:876), and the transfer reader at :1827; rosterFromTable is always true for worker-local play. The TIME-27 ordered-edge guarantees stay on the shared consumer. Line numbers are HEAD on 2026-12-21; find each symbol by name if an earlier step moved it.",
+      "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=src/core/wholeSimBrowserWorker.js,src/core/simLaneMain.js -- node --test test/worker-delayed-consumer.test.mjs test/sim-lane-default-selection.test.mjs test/input-ring.test.mjs test/lean-transport-ring.test.mjs. The Grep tool finds no transferRoster, recycledRoster or receivePoseTransfer under src/. npm run -s check:sim:quick.",
+      "deletes": [
+        "src/core/wholeSimBrowserWorker.js:transferRoster",
+        "src/core/wholeSimBrowserWorker.js:recycledRoster",
+        "src/core/wholeSimBrowserWorker.js:poseTransferInFlight",
+        "src/core/wholeSimBrowserWorker.js:postPoseTableTransfer",
+        "src/core/simLaneMain.js:receivePoseTransfer",
+        "src/core/simLaneMain.js:transferRoster"
+      ],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:LIFE-W2-WORKER"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Nothing visible changes: the second, unused player roster path is gone, so input through ring wrap, spill and a delayed outcome acknowledgement runs on one path."
     }
   ]
 }
