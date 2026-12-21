@@ -134,7 +134,9 @@ export function planBatch({ jobs, landed = new Set(), dirty = [], running = [], 
     const lane = deliveryBoard(job, files);
     if (lane === 'director' && board !== 'director' && !only.includes(id)) { reject('director'); continue; }
     if (board && lane !== board) { reject('board', lane); continue; }
-    const conflict = files.find(p => dirty.some(d => overlaps(p, d)));
+    // A landing row (landsDirty) exists to commit work that already lies unfinished in the shared folder, so its
+    // files being dirty is the point. Everything else still holds: running jobs, claims and replay turns.
+    const conflict = job.landsDirty === true ? undefined : files.find(p => dirty.some(d => overlaps(p, d)));
     if (conflict) { reject('dirty', conflict); continue; }
     const alone = job.parallelSafe === false;
     if (exclusive || (alone && (active.length || picks.length))) { reject('solo'); continue; }

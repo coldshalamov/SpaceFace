@@ -32,6 +32,15 @@ test('dirty rename pair is held with case and backslash normalization', () => {
   ]);
 });
 
+test('a landing row is dealt although its files are dirty, and still waits for whoever holds them', () => {
+  const jobs = [job('LAND', ['src/value.js'], { priority: 1, landsDirty: true }), job('NEXT', ['src/value.js'], { priority: 2 })];
+  const out = planBatch({ dirty: ['src/value.js'], jobs });
+  assert.deepEqual(ids(out), ['LAND']);
+  assert.deepEqual(blockedRows(out), [['NEXT', 'dirty']]);
+  const held = planBatch({ dirty: ['src/value.js'], jobs, claims: [{ id: 'OTHER', resources: ['src/value.js'] }] });
+  assert.deepEqual(blockedRows(held), [['LAND', 'owned'], ['NEXT', 'dirty']]);
+});
+
 test('two replay-moving jobs cannot share a batch', () => {
   const out = planBatch({ jobs: [
     job('REPLAY-A', ['scripts/a.mjs'], { movesReplays: true, priority: 1 }),
