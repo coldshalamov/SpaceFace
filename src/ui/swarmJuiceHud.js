@@ -31,7 +31,7 @@ import { getStage } from './stage.js';
 import { floatLedger, FT_PRIORITY } from './floatingTextRules.js';
 import { arcadeEffectsLevel, kilnMomentLine, kilnSilentFor } from '../data/swarmJuice.js';
 import { KILN_ZONE_BARKS } from '../data/barks.js';
-import { visibleTeachingCardId } from './swarmTeaching.js';
+import { holdSwarmTeachingLane, visibleTeachingCardId } from './swarmTeaching.js';
 import { IMPACT_CHAIN } from '../data/killBeat.js';
 import { worldNowFor } from '../render/worldFrame.js';
 import { injectOrrery } from './orrery/tokens.js';
@@ -376,6 +376,7 @@ export const swarmJuiceHud = {
     seatAdventureInstruction(this._dom, false);
     this._clearImpactPopups();
     this._releaseStageBanner();
+    this._syncTeachingVoice(false);
     for (const off of this._unsubs || []) if (typeof off === 'function') off();
     this._unsubs = [];
     if (this._dom && this._dom.root && this._dom.root.parentNode) {
@@ -397,6 +398,7 @@ export const swarmJuiceHud = {
     // The bridge is a singleton: a fresh run must not inherit the previous run's boss, banner or
     // "clear owns the beat" state (a retry would hide the first chain).
     resetSwarmChainBridge({ keepBoss });
+    this._syncTeachingVoice(false);
     this._chain = 0;
     this._chainBest = 0;
     this._overdriveRate = 0;
@@ -514,6 +516,7 @@ export const swarmJuiceHud = {
       swarmChainBridge.bannerActive = false;
       swarmChainBridge.subCallActive = false;
       swarmChainBridge.clearActive = false;
+      this._syncTeachingVoice(false);
       const reduced = !!(st.settings?.video?.motionReduce || st.settings?.accessibility?.flashReduce);
       setHidden(dom.championPlate, true);
       this._paintImpactPopups(worldNowFor(st), reduced);
@@ -596,6 +599,8 @@ export const swarmJuiceHud = {
     // The clear summary owns the one beat under the header; a level-up card waits for it
     // (DEMO-SWARM-UX-2: summary first, card second, never both at once).
     swarmChainBridge.clearActive = beat === 'clear';
+    // #1361: the slam asking the round's question is the one teaching voice while it is up.
+    this._syncTeachingVoice(beat === 'slam' && !!this._slam?.answer);
     if (dom.col.dataset.beat !== beat) dom.col.dataset.beat = beat;
     if (dom.col.dataset.subcall !== (subCallActive ? '1' : '0')) {
       dom.col.dataset.subcall = subCallActive ? '1' : '0';
@@ -1065,6 +1070,8 @@ export const swarmJuiceHud = {
       at: now,
       until: now + (banner.chapter ? SWARM_ZONE_PLATE_S : banner.answer ? SLAM_ANSWER_S : SLAM_MAX_S),
     };
+    // Take the teaching voice at receipt, before the round's own lane card can seat beside it.
+    if (banner.answer) this._syncTeachingVoice(true);
     this._fightWord = 'FIGHT';
     this._fightUntil = 0;
     // Retire a tally the player already saw. One still waiting behind BOSS DOWN gets its turn.
@@ -1206,6 +1213,13 @@ export const swarmJuiceHud = {
     swarmChainBridge.bannerActive = false;
     swarmChainBridge.subCallActive = false;
     swarmChainBridge.clearActive = this._clear?.wave === 1;
+    this._syncTeachingVoice(false);
+  },
+
+  /** #1361: publish whether the centre banner is teaching, and make the left lane yield to it. */
+  _syncTeachingVoice(on) {
+    swarmChainBridge.teachingBanner = !!on;
+    holdSwarmTeachingLane(!!on);
   },
 
   _show(dom) {

@@ -1037,7 +1037,12 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     if (!shown || popOpen || isConfirmOpen()) return;
     const active = typeof document !== 'undefined' ? document.activeElement : null;
     if (active && active !== document.body && active !== document.documentElement && app.contains(active) && isFocusableControl(active)) return;
-    const target = (screenEl && screenEl.querySelector && screenEl.querySelector('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), [tabindex="0"]'))
+    // A screen names the control its arrival should land on (the concourse's one next step, else its
+    // first door); without one the first control in DOM order takes it. Never an inline eyebrow link:
+    // a focus ring on the station's faction word reads as the selection on a screen of doors.
+    const named = screenEl && screenEl.querySelector && screenEl.querySelector('[data-arrival-focus]');
+    const target = (isFocusableControl(named) ? named : null)
+      || (screenEl && screenEl.querySelector && screenEl.querySelector('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), [tabindex="0"]'))
       || (dock.el && dock.el.querySelector('.sx-tile.is-active'))
       || launchEl;
     if (isFocusableControl(target)) {

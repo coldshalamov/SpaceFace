@@ -59,7 +59,7 @@ import {
   formatSwarmRoundKicker,
   formatSwarmRoundName,
 } from './swarmHudLayer.js';
-import { getSwarmTeaching, SWARM_TEACH_MECHANIC, repeatsLiveTeachingVerb } from './swarmTeaching.js';
+import { getSwarmTeaching, SWARM_TEACH_MECHANIC, repeatsLiveTeachingVerb, visibleTeachingCardId } from './swarmTeaching.js';
 import { SWARM_TEACHING_LADDER_ROUNDS } from '../data/swarmTeaching.js';
 import { championNameplateFor } from './hudBrackets.js';
 
@@ -297,6 +297,8 @@ export const swarmChainBridge = {
   bannerActive: false,
   subCallActive: false,
   clearActive: false,
+  /** #1361: the centre banner is asking the round's question, the one teaching voice on the glass. */
+  teachingBanner: false,
   bossHp: null,
   bossMove: '',
   bossInstruction: '',
@@ -312,6 +314,7 @@ export function resetSwarmChainBridge({ keepBoss = false } = {}) {
   swarmChainBridge.bannerActive = false;
   swarmChainBridge.subCallActive = false;
   swarmChainBridge.clearActive = false;
+  swarmChainBridge.teachingBanner = false;
   if (keepBoss) return;
   swarmChainBridge.bossHp = null;
   swarmChainBridge.bossMove = '';
@@ -1308,7 +1311,10 @@ export const survivalHud = {
     this._readAward(v, simTime, inFlight && !terminal && !flightWarningByState.get(st)?.placement);
 
     // Quiet top-left contextual notes (cast announcement, Foundry guidance, twist, hero cue, bought mods, death)
-    const castLive = !!(this._cast && simTime <= this._castUntil
+    // #1361 one teaching voice: while the lane holds a card or the centre banner asks the round's
+    // question, the cast note (and its counter hint) waits: never two teaching cards on one edge.
+    const teachingVoice = !!visibleTeachingCardId() || !!swarmChainBridge.teachingBanner;
+    const castLive = !teachingVoice && !!(this._cast && simTime <= this._castUntil
       && (this._cast.wave == null || this._cast.wave === run.wave));
     if (castLive) {
       const sig = `${this._cast.jobs.join(',')}|${this._cast.line}|${this._cast.answer}`;

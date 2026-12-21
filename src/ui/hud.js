@@ -2269,9 +2269,17 @@ export function createHud(ctx, alerts) {
     const rect = geometry.rect(leftContext);
     const style = document.documentElement.style;
     const value = rect?.height > 1 ? `${Math.ceil(rect.bottom)}px` : '';
-    if (style.getPropertyValue?.('--sf-leftcontext-bottom') === value) return;
-    if (value) style.setProperty('--sf-leftcontext-bottom', value);
-    else style.removeProperty('--sf-leftcontext-bottom');
+    // The column's left edge and width ride along, so a panel seated under it lines up with the
+    // objective plate's edges instead of floating on an edge and width of its own.
+    const left = value ? `${Math.round(rect.left)}px` : '';
+    const width = value ? `${Math.round(rect.width)}px` : '';
+    if (style.getPropertyValue?.('--sf-leftcontext-bottom') === value
+      && style.getPropertyValue?.('--sf-leftcontext-left') === left
+      && style.getPropertyValue?.('--sf-leftcontext-width') === width) return;
+    for (const [name, v] of [['--sf-leftcontext-bottom', value], ['--sf-leftcontext-left', left], ['--sf-leftcontext-width', width]]) {
+      if (v) style.setProperty(name, v);
+      else style.removeProperty(name);
+    }
   };
   if (typeof window !== 'undefined' && window.addEventListener) {
     hudUnsubscribers.push(ownListener(window, 'resize', publishLeftReserve));
