@@ -40,7 +40,8 @@ Rewritten 21 December 2026 for [the hit game](dir.hit-game.md), whose numbers wi
 the first core, and every round has one job for the haul.
 
 The setting is the Foundry.
-- The pilot starts in the start pocket at hall (0, 260). The camera rests at 160, so about 180 WU show to each side.
+- The pilot starts in the start pocket at hall (0, 260). The camera rests at 160, so about 133 WU show to
+  each side, 90 up and 68 down.
 - A **spill crate** rests on the deck at hall (-95, 248), beside the ship and on the pack's way in. It is a riveted olive
   parts crate, 29 WU across, with amber corner straps. It is stencilled `KILN & DAUGHTERS · THIS SIDE UP`. Someone has
   sprayed a magenta line through `UP` and added a magenta smiley.
@@ -70,7 +71,7 @@ The setting is the Foundry.
 | 8:20 | Round 8, mines. **Plow** stamps on | Gather and let go | "{key} — gather. Let it go." | Mine chirp | "Mines are only traps" | The first are laid away from the pilot |
 | 9:10 | Round 9, Raiders with Ropes of their own. Target lock's slot | Pull harder | "{key} — your guns lead it." | A lower Rope clack | "I'm stuck" | It is a fight of thrust the pilot can win |
 | 10:00 | Round 10, **the Corsair Wing.** Five aces, one Rope | Catch them one at a time | "Full set." | Five voices, one fewer each time | "These are all the same" | Each one caught flies worse and complains more |
-| 11:00 | **Kiln opens the door.** Walk out with a third of the deposit, or stay on the floor | Choose | "Walk out" / "Stay on the floor" | The door's motor | "The game is over" | It says what each one keeps |
+| 11:00 | **Kiln opens the door.** Walk out with a third of the deposit, or stay on the floor and risk it | Choose | "Walk out" / "Stay on the floor" | The door's motor | "The game is over" | It says what each one keeps |
 | any | **Death.** The charge sheet: what you did, "SENTENCE: 41 YEARS. SERVED: 4:12." | Again | One verdict | Stamp | "I lost everything" | It is funny, and Again is under the thumb |
 
 The times are for a pilot who has never seen it. They say what order things happen in. Nobody tunes to them.

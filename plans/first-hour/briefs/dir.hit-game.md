@@ -19,6 +19,10 @@ if there is one haul design and a person plays it before anything is built on to
 unproven until someone does. Owner rulings win over anything here. **Where a job row and this sheet disagree about a
 number, this sheet is right and the row is a mistake: use the sheet and say so in the receipt.**
 
+Changed at 17:00 on 21 December after a last check against the code: fight distances (section 3), the pilot's launch and
+the length of a let-go haul's flight, wrecks that cannot be damaged while they stick, the Rope at a round's start, guns
+against the Maw, the deposit in thirds, the Arc Coil, where the house ball lands, and shops that sell in a fight.
+
 ---
 
 ## 1. Five milestones
@@ -46,7 +50,7 @@ its store pictures are milestone 2 and 3 rows for that reason.
 One design. Every other version, in any file, is void.
 
 **The rule.** The body on the pilot's Rope is the **core**. A hostile ship the core breaks sticks to it. So does any
-loose wreck of a hostile ship it touches, whoever killed it. The whole lump is **the haul**. The player never reads the
+loose wreck of a hostile ship it touches, whoever killed it or froze it. The whole lump is **the haul**. The player never reads the
 words core, member or combo.
 
 | Thing | Exactly |
@@ -62,12 +66,13 @@ words core, member or combo.
 | Strength, let go | the same core figure plus **all** of it |
 | After a break | the haul keeps 0.85 of the speed it had. One swing clears a line |
 | Its own pilot | takes no damage from it, on the Rope or for 90 ticks after. The bump stays |
+| Picking up | a haul and a loose wreck that may stick to it never damage each other, and neither do two bodies of one haul. A stuck wreck cannot be damaged by anything until the burst. After it, it is an ordinary fragile wreck again |
 | Cover | shots stop on it. In milestone 1 nothing can shoot a piece off |
 | Knocks | on the Rope, meeting a wall, a machine, a boss or a ship too heavy for it at 90 WU/s or more shakes off the three outermost wrecks, at most once every 30 ticks |
-| Letting go | F, always, at once. The haul leaves with the speed it has and takes its full true weight. The pilot gets no launch from it; a bare anchor still launches them as today |
+| Letting go | F, always, at once. The haul leaves with the speed it has and takes its full true weight. The pilot gets the same small, capped launch as always, haul or no haul. Nothing is added to the haul's own speed |
 | In flight | it breaks what its full strength allows and flies on |
-| **The burst** | at the first of: a wall, a machine, a boss or a ship too heavy for it; **190 WU from the pilot** (240 in a boss round), so it is always on the glass; 150 ticks. Every wreck leaves along its seat direction at the haul's speed plus 90 WU/s. On a hard contact use the speed from before the contact, so the pile carries on into what it hit |
-| Between rounds | the haul stays on the Rope through the breath. You open the next round by throwing it |
+| **The burst** | at the first of: a wall, a machine, a boss or a ship too heavy for it; **300 WU from the pilot to the side, or 190 above or below**, so it crosses the glass and still ends on it; 150 ticks. Test the pair with `Math.hypot(dx / 300, dz / 190) >= 1`. Every wreck leaves along its seat direction at the haul's speed plus 90 WU/s. On a hard contact use the speed from before the contact, so the pile carries on into what it hit |
+| Between rounds | the haul stays on the Rope through the breath. You open the next round by throwing it. The Rope is cut at a round's start only when it is tied to the room or to something heavier than four pilots, because that held the ship still |
 | Not kept | never saved. A cut, a new room or the end of the run drops it with no burst |
 
 Live Swarm masses, read from the entity and never from `enemies.js`: Wasp 16, Dart 20, Lancer 24, Corsair 36, Reaver
@@ -110,15 +115,25 @@ in open space with the pilot pinned passes on a haul that is broken.
 | Moment | Camera |
 |---|---|
 | Swarm at rest | 160 |
-| A pack near | up to 200 |
+| Any living hostile within 260 WU | at least 200, and no more for a pack |
 | Something on the Rope | up to 240 |
-| From letting go until 0.4 s after the burst, and for the whole of a boss fight | up to 300 |
+| From letting go until 0.4 s after the burst, and for the whole of a boss fight | up to 300. The frame holds the pilot and the lump together until it lands |
 | Adventure, the wheel, the third-person view | unchanged |
 
+- **The glass is wide and short, so every fight distance is a pair:** to the side, and above or below. At 200 a player
+  sees 166 WU to each side, 112 up and 86 down. At 160 it is 133, 90 and 68. The simulation uses these fixed pairs and
+  never reads the camera.
+
+| In Swarm, measured from the pilot | To the side | Above or below |
+|---|---|---|
+| Wasps and other small ships wait here, and dive in from here | 120 | 70 |
+| Small guns fire only inside | 150 | 80 |
+| A small ship outside this for 3 s turns back | 180 | 110 |
+
 - **The pack comes to the picture.** The hall stays its size. A pack enters as one clump no wider than 120 WU, by a door
-  within 600 WU of the pilot. Wasps wait at 120 WU and dive in from there. Small guns fire only inside 150. A small ship
-  more than 180 WU out for 3 s turns back. A bare crate reaches 108, so a new pilot has to chase; a full haul reaches
-  130, so a good one is paid in full.
+  within 600 WU of the pilot. Snipers, Bruisers, Wardens and bosses keep their own ranges, and the edge arrows cover them.
+  A bare crate on the Rope reaches 108, so a new pilot meets the pack above and below and has to chase it to the side. A
+  full haul reaches 130, so a good one is paid in full.
 - **Three things in every frame:** you are the one pale, cool ship. They are dark bodies with hot lights and hot rims.
   A dead one keeps its paint and loses its lights, so a haul reads as a pile of ships and not a pile of coal.
 - **The picture test.** Any fight frame, shrunk to 320 pixels wide, still shows the pilot, the Rope and the nearest
@@ -150,8 +165,13 @@ stays, for good, on that profile. No tool ever costs a card.
 - Damage to a new pilot is gentle for three runs, counted in rounds reached, not in launches.
 - The first breath shows one hand of three cards and nothing else.
 - A round-1 banner is the round's name. No banner in the first 20 seconds is longer than five words.
-- Space dodges: a short roll, a quarter-second safe. Shift is speed only.
+- Space dodges, one press: a short roll toward the turn key you are holding, a quarter-second safe, and the Rope stays on.
+  Space never skips a radio line in flight. Shift is speed only.
 - On a pad, telekinesis is LB on its own.
+- The Arc Coil near the start of the Foundry arrives in round 6. On the Rope it kills small ships before you can hit them,
+  and it would teach the wrong lesson first. From round 6 it is a core like any other, and wrecks stick to it.
+- The shops on the floor sell during a fight. The pad you are over always opens its card: press once, fly across it,
+  it is yours. The first time you can afford something out of sight, one amber tag at the edge of the glass points to it.
 - If a launch fails, the message is the only thing on the screen, in plain words, with Try again.
 
 ## 5. The question, at three sizes
@@ -162,18 +182,28 @@ The whole game asks one thing: **one more, or let go?**
 |---|---|---|
 | Seconds | the haul: grow it or throw it | a wall takes three back |
 | A round | Kiln's bet, on the ledge in the breath | the stake |
-| A run | after rounds 10 and 20 Kiln opens the door: **walk out with your deposit so far, or stay on the floor** | die later and she keeps half |
+| A run | after rounds 10 and 20 Kiln opens the door: **walk out with your deposit so far, or stay on the floor** | die later and she keeps the last third |
 
-The deposit is Kiln's own joke and already on her sheet. **Thirty rounds gets your deposit back.** Walking out at 10 or
-20 is a win, with its own ending. The free edition ends at 10, where the only choice is the door.
+The deposit is Kiln's own joke and already on her sheet. **Thirty rounds gets your deposit back.** It is three thirds, and
+every ten rounds cleared earns one. Walk out and you keep every third you earned. Die on the floor and she keeps the last
+one. Each third you keep opens one more thing for good, on top of the one every finished run opens:
+
+| Die at 8 | Walk out at 10 | Die at 14 | Walk out at 20 | Die at 24 | Clear 30 |
+|---|---|---|---|---|---|
+| 1 | 2 | 1 | 3 | 2 | 4 |
+
+Walking out is a win, with its own ending. Both keys say what they keep before you press them. The old "Bank half, keep
+flying" key goes. The free edition ends at 10, where the only choice is the door.
 
 **Rounds 1 to 10** each have one job for the haul. The heaviest ship of a round arrives last, by name, when ten are
 left. Round 2 is all fodder: it exists so a haul of five happens. Round 4's Bruiser is the first thing too heavy until
 you have eight. Round 7 brings the Lancers.
 
 **Round 5, the Iron Maw.** It is big enough to be frightening and it eats. It breathes in; you feed it a haul. Three
-aboard opens its jaw, three more breaks its teeth, five ends it. Guns hurt it and cannot skip a stage. Its jaw is the
-spoil: a heavy core for the next round.
+aboard opens its jaw, three more breaks its teeth, five ends it. Its hull is three parts, ending at 68 percent, 30 percent
+and nothing. A mouthful finishes a part. Guns do half damage and can finish a part too, and damage never carries over into
+the next. Feeding it is much the faster way; a pilot who only shoots can still win. Its jaw is the spoil: a heavy core for
+the next round.
 
 **Round 10, the Corsair Wing.** Five aces in formation. Catch them one at a time on one Rope. When the fifth sticks:
 "Full set."
@@ -185,8 +215,8 @@ start, taller than any ship in the room, with a smiley sprayed on it. It shows w
 
 - It is solid. Anything knocked into it hurts itself. It does not move.
 - It hangs by three links. **A haul of three or more, let go into it, breaks one link.** The link falls and rings.
-- On the third it drops onto your Rope if you are near, or to the deck if you are not. It is a full haul, eight aboard,
-  once a run.
+- On the third it drops to the deck 60 WU from you, on the side away from the nearest wall. F ropes it, like anything else.
+  It is a full haul, eight aboard, once a run.
 - Kiln, once: "That's mine. That's coming off the deposit."
 - Lagrange and Cryo get their own answer later. It does not have to be a ball.
 
@@ -219,6 +249,9 @@ Run Over becomes the charge sheet, in the frame it already has: the ship in its 
 > **SENTENCE: 412 YEARS.** SERVED: 4:12.
 > KNOWN ASSOCIATES: Dez, Marge, Little Dez and five others.
 > Deposit: forfeit.
+
+The last line is one of: "Deposit: forfeit." "Deposit: a third, returned." "Deposit: two thirds, returned." "Deposit:
+returned in full."
 
 - At most five charges, the heaviest first, each from something that really happened, with its count. The first three
   runs show two.

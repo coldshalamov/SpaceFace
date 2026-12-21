@@ -768,13 +768,18 @@ punk and edgy, "vaguely cyberpunk mixed with the tv show Firefly", "maybe Cowboy
    round teaches it or the pilot presses its key. Hidden, never locked.
 5. **The fight is seen from closer:** 160 at rest, 200 for a pack, 240 on the Rope, 300 for a let-go haul or a boss.
 6. **The score is a prison sentence,** shown in years, on a charge sheet. The stored score does not change.
-7. **Walking out.** After rounds 10 and 20 the pilot may leave with the deposit so far. It counts as a win.
+7. **Walking out.** After rounds 10 and 20 the pilot may leave with the deposit so far. It counts as a win and opens more than
+   dying does. The deposit is three thirds, one for each ten rounds.
 8. **Space dodges.** This changes call 7 above from a double tap of a turn key. The roll is short and works in both views.
    Shift is speed only.
 9. **The freight talks.** Pilots stuck to a haul complain, in text with a radio squawk. Nobody dies in the Pit. No machine
    voice reads anything aloud.
 10. **Foundation-first (14 December) is replaced** as the order of work. About twenty-six engine and tidying jobs that no
     player meets wait at the back of the list.
+11. **English only until a language is really done.** The other four are one percent checked, so players are not offered them.
+    Swarm is translated first, because it is short.
+12. **The Arc Coil near the Foundry's start arrives in round 6.** From the first second it would do the haul's job for it. The
+    coils and fire in the far wings stay.
 
 ### One decision that is the owner's
 
