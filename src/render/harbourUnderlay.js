@@ -1,23 +1,20 @@
-// Helios harbour depth: gantries, berth decks and tug lights below the play plane.
-//
-// Render-only dressing for the Helios opening: looking past the fight you see the
-// harbour has depth — a deterministic ring of authored gantry / shuttle-dock /
-// dock-interior parts 40–120 WU under the play plane at 240–720 WU around
-// Helios Station, slowly sweeping gantry arms and ten tug lights travelling
-// three closed loops. One InstancedMesh per part (one draw each) plus one
-// Points draw for the tugs. No entity, no collision, no presented-body row:
-// the group is plain scene dressing (the rc.dressing-placement path), so it
-// can never block a shot or swallow a ship.
+// Three authored dock batches and one instanced batch for the Directorate,
+// Lantern and moving lane traffic. All sit below the play plane. No collision,
+// pick targets or new world records.
 //
 // Placement is a data row per sector (HARBOUR_UNDERLAY_BY_SECTOR); Helios is
 // the only filled row today — a second harbour sector adds a row, not code.
 import * as THREE from 'three';
 
 import { globalToFrame } from '../core/coordinates.js';
+import { queryTypes } from '../core/entityQuery.js';
 import { hash32, mulberry32 } from '../core/rng.js';
+import { HELIOS_HARBOUR_ROUTES } from '../data/sectorActivityPockets.js';
 import { SECTOR_ANCHORS } from '../data/sectorAnchors.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
+import { nocturneForScene } from './nocturne/bridge.js';
+import { installNocturneProbeShader } from './nocturne/probes.js';
 import { freezeStaticTransformRoot } from './staticChildMatrices.js';
 import { createStaticWorldCells } from './staticWorldCells.js';
 
@@ -126,6 +123,7 @@ export function fitHarbourSpan(geometry, targetSpan) {
 export const HARBOUR_UNDERLAY_BY_SECTOR = Object.freeze({
   sector_helios_prime: Object.freeze({
     stationAnchorId: 'station_helios',
+    routes: HELIOS_HARBOUR_ROUTES,
     parts: Object.freeze(Object.keys(HARBOUR_UNDERLAY_PARTS)),
     count: 24,
     // 240–720 WU out, clear of the station's ~125 WU hub envelope. The brief's
@@ -165,8 +163,8 @@ function stationCentreFor(sectorId, row) {
 /**
  * Deterministic placement for one sector: a ring of `row.count` instances
  * (part = parts[i % parts.length], angle/radius/depth/yaw from
- * mulberry32(hash32(sectorId, i))) plus three closed tug loops with ten
- * lights on them. Pure plan data — building the meshes reads it, nothing
+ * mulberry32(hash32(sectorId, i))) and fixed traffic paths below the apron.
+ * Pure plan data — building the meshes reads it, nothing
  * mutates it. Returns null for sectors without an underlay row.
  */
 export function planHarbourUnderlay(sectorId, centreOverride = null) {
@@ -193,36 +191,10 @@ export function planHarbourUnderlay(sectorId, centreOverride = null) {
       z: centre.z + Math.sin(angle) * radius,
     }));
   }
-  const loopRng = mulberry32(hash32(sectorId, 'harbour-tug-loops'));
-  const loops = [];
-  for (let k = 0; k < 3; k++) {
-    const loopAngle = (k / 3) * Math.PI * 2 + loopRng() * 0.7;
-    const centreDistance = 300 + loopRng() * 350;
-    loops.push(Object.freeze({
-      x: centre.x + Math.cos(loopAngle) * centreDistance,
-      z: centre.z + Math.sin(loopAngle) * centreDistance,
-      y: yMin + 18 + loopRng() * (yMax - yMin - 36),
-      radius: 110 + loopRng() * 150,
-    }));
-  }
-  const tugRng = mulberry32(hash32(sectorId, 'harbour-tug-lights'));
-  const seenPerLoop = [0, 0, 0];
-  const tugs = [];
-  for (let i = 0; i < 10; i++) {
-    const loopIndex = i % 3;
-    const phase = (seenPerLoop[loopIndex] / 4) * Math.PI * 2 + tugRng() * 0.5;
-    seenPerLoop[loopIndex] += 1;
-    tugs.push(Object.freeze({
-      loopIndex, phase,
-      speed: 6 + tugRng() * 8,
-    }));
-  }
   return Object.freeze({
     sectorId, row,
     centre: Object.freeze(centre),
     instances: Object.freeze(instances),
-    loops: Object.freeze(loops),
-    tugs: Object.freeze(tugs),
   });
 }
 
@@ -549,41 +521,197 @@ function setInstanceMatrix(scratch, centre, mesh, index, inst, scale, sweepYaw) 
   mesh.setMatrixAt(index, scratch.matrix);
 }
 
-/** Soft round sprite for the tug lights (bare Points render as flat squares up close). */
-function tugSpriteTexture() {
-  const size = 64;
-  const data = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const dx = (x + 0.5) / size - 0.5;
-      const dy = (y + 0.5) / size - 0.5;
-      const r = Math.min(1, Math.hypot(dx, dy) * 2);
-      const a = Math.max(0, 1 - r);
-      const i = (y * size + x) * 4;
-      data[i] = 255;
-      data[i + 1] = 255;
-      data[i + 2] = 255;
-      data[i + 3] = Math.round(255 * a * a);
+const TAU = 2 * Math.PI;
+const LANTERN_PERIOD = 90;
+const TOWER_X = -116;
+const TOWER_Z = -12;
+const TOWER_PITCH = -0.42;
+const LANTERN_LIGHT = Object.freeze({
+  color: 0xffe1ab, ambient: 0x513624, intensity: 2.8, specular: 7, sharpness: 15,
+  // Reflect toward the chase view from the inclined glass face.
+  direction: Object.freeze([0.04, 0.85, -0.525]),
+});
+
+// Every piece is a cut of the same stock. Store each moving assembly in its
+// own local coordinates so one rigid pose moves the hull and all its lamps.
+function buildHarbourDetails(plan, root) {
+  const pieces = [];
+  const rows = [];
+  const traffic = [];
+  const white = 0xe4f4ff, steel = 0x40536a, glass = 0x325575, brass = 0xee9a40;
+  function bar(x, y, z, w, h, d, color, glow = 0, yaw = 0) {
+    const local = new THREE.Matrix4().makeRotationY(yaw);
+    local.scale(new THREE.Vector3(w, h, d)).setPosition(x, y, z);
+    pieces.push({ local, color, glow });
+  }
+
+  // The tower leans out from the deep quay. White fins flank a recessed
+  // glass ledger, stepped back twice before the split crown and needle.
+  bar(0, 0, 0, 47, 10, 14, steel);
+  bar(0, 5, 0, 39, 2, 9, white);
+  bar(0, 7, 0, 31, 2, 2, brass, 0.5);
+  for (let tier = 0; tier < 3; tier++) {
+    const z = 22 + tier * 31;
+    const width = 32 - tier * 6;
+    bar(0, 0, z, width, 8, 31, glass);
+    bar(0, 4, z + 14, width, 2, 2.4, white);
+    for (const side of [-1, 1]) {
+      bar(side * (width / 2 - 1), 4, z, 2.3, 4, 32, white, 0.12);
+      bar(side * (width / 2 + 1), 1, z - 2, 1.5, 3, 27, steel);
+    }
+    for (let floor = 0; floor < 5; floor++) {
+      const along = z - 12 + 5.7 * floor;
+      const first = pieces.length;
+      const desks = 8 - tier * 2;
+      for (let i = 0; i < desks; i++) {
+        bar((i - (desks - 1) / 2) * 3.5, 4.4, along, 2.6, 1, 2, 0xffde95, 1.75);
+      }
+      rows.push({ first, desks });
     }
   }
-  const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
-  texture.needsUpdate = true;
-  return texture;
+  bar(0, 0, 106, 12, 7, 14, white);
+  bar(0, 4, 108, 4, 2, 22, glass);
+  bar(-3, 3, 119, 2.4, 3, 32, white, 0.2);
+  bar(4, 3, 116, 1.6, 3, 20, white);
+  bar(-3, 3, 135, 2.5, 3, 2, 0x86faff, 2);
+  const tower = { first: 0, end: pieces.length };
+
+  // Broken solar wings. Lost panels expose the spine, one rack hangs
+  // askew, and a detached sliver still turns with the array.
+  const mirror = { first: pieces.length };
+  bar(0, 0, 0, 112, 2, 3, brass);
+  bar(0, 2, 0, 12, 6, 11, steel);
+  bar(0, 6, 0, 6, 2, 6, white, 0.75);
+  for (let i = -4; i <= 4; i++) {
+    if (i === 0 || i === 3) continue;
+    for (const side of [-1, 1]) {
+      if ((i === -2 && side < 0) || (i === 4 && side > 0)) continue;
+      const yaw = i === 4 ? 0.45 : 0;
+      bar(i * 13, 0, side * 10, 12, 1, 17, steel, 0, yaw);
+      bar(i * 13, 0.8, side * 10, 10, 0.8, 15, i % 2 ? 0x8fbed9 : 0x6392b5, 0.08, yaw);
+    }
+  }
+  bar(62, -4, 16, 8, 1, 10, 0x96b7cb, 0, -0.74);
+  mirror.end = pieces.length;
+
+  for (const route of plan.row.routes) {
+    for (let i = 0; i < route.count; i++) {
+      const first = pieces.length;
+      if (route.tug) {
+        bar(0, 0, 0, 10, 5, 6, brass);
+        bar(1, 3, 0, 5, 2, 4, white);
+        bar(3, 4, 0, 1.5, 1, 4, 0x7adfff, 1.8);
+        for (const side of [-1, 1]) {
+          bar(1, 0, side * 4, 15, 3, 2.4, steel);
+          bar(8, 0, side * 4, 2, 4, 3, brass);
+          bar(-6, 0, side * 4, 2, 3, 2, 0xff9f37, 2.5);
+        }
+      } else {
+        bar(0, 0, 0, 6, 2, 2.6, steel);
+        bar(1.6, 1, 0, 2.5, 2, 2.6, route.speed > 0 ? 0xffb552 : 0x70e9ff, 3);
+        bar(-3, 0, 0, 1.4, 1.5, 1.6, white, 1);
+      }
+      traffic.push({ first, end: pieces.length, route, phase: route.phase + i * TAU / route.count });
+    }
+  }
+
+  const geometry = new THREE.BoxGeometry();
+  geometry.setAttribute('lampGain', new THREE.InstancedBufferAttribute(
+    Float32Array.from(pieces, p => p.glow), 1));
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.28, metalness: 0.42, fog: false });
+  material.name = 'SF_HarbourGlass';
+  material.customProgramCacheKey = () => 'sf-harbour-glass-v1';
+  material.onBeforeCompile = shader => {
+    installNocturneProbeShader(shader);
+    shader.vertexShader = 'attribute float lampGain; varying float vLamp;\n' + shader.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLamp = lampGain;');
+    shader.fragmentShader = 'varying float vLamp;\n' + shader.fragmentShader
+      .replace('#include <color_fragment>', '#include <color_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vLamp;');
+  };
+  const mesh = new THREE.InstancedMesh(geometry, material, pieces.length);
+  mesh.name = 'Helios_Directorate_Lantern_Traffic';
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const tint = new THREE.Color();
+  for (let i = 0; i < pieces.length; i++) mesh.setColorAt(i, tint.setHex(pieces[i].color));
+  mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+  // Bound the full swept paths, including the rotating mirror.
+  mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(-110, -100, 0), 340);
+  root.add(mesh);
+  const details = {
+    mesh, pieces, rows, traffic, mirror, pose: new THREE.Matrix4(), matrix: new THREE.Matrix4(),
+    ships: [], lastLedger: -Infinity, tint,
+    field: { root, center: new THREE.Vector3(), radii: new THREE.Vector3(134, 2400, 6500), profile: LANTERN_LIGHT },
+  };
+  details.pose.makeRotationX(TOWER_PITCH).setPosition(TOWER_X, -90, TOWER_Z);
+  poseAssembly(details, tower);
+  // Read the pitched desks once, in station space, from the same transforms we draw.
+  for (const row of rows) {
+    mesh.getMatrixAt(row.first, details.matrix);
+    const m = details.matrix.elements;
+    row.z = m[14];
+    row.halfSpan = TOWER_X - m[12] + m[0] * 0.5;
+  }
+  return details;
 }
 
-function writeTugPositions(handle) {
-  const { plan } = handle;
-  const attribute = handle.tugGeometry.getAttribute('position');
-  const values = attribute.array;
-  for (let i = 0; i < plan.tugs.length; i++) {
-    const tug = plan.tugs[i];
-    const loop = plan.loops[tug.loopIndex];
-    const angle = tug.phase + handle.elapsed * (tug.speed / loop.radius);
-    values[i * 3] = loop.x - plan.centre.x + Math.cos(angle) * loop.radius;
-    values[i * 3 + 1] = loop.y;
-    values[i * 3 + 2] = loop.z - plan.centre.z + Math.sin(angle) * loop.radius;
+function poseAssembly(details, assembly) {
+  for (let i = assembly.first; i < assembly.end; i++) {
+    details.mesh.setMatrixAt(i, details.matrix.multiplyMatrices(details.pose, details.pieces[i].local));
   }
-  attribute.needsUpdate = true;
+}
+
+// Sample the live ship lane at 10 Hz. A passing hull closes only the desks
+// below its track, independently of the rolling shift change.
+function updateLedger(handle, state) {
+  const { plan, details, elapsed } = handle;
+  const { rows, ships, mesh, tint } = details;
+  if (elapsed >= details.lastLedger && elapsed - details.lastLedger < 0.1) return;
+  details.lastLedger = elapsed;
+  if (state?.entityList) queryTypes(state, 'ship', ships);
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    let clearance = Infinity;
+    for (let j = 0; j < ships.length; j++) {
+      const ship = ships[j];
+      if (!ship.pos || ship.docked || ship.alive === false) continue;
+      const dx = Math.max(0, Math.abs(ship.pos.x - plan.centre.x - TOWER_X) - row.halfSpan);
+      const dz = ship.pos.z - plan.centre.z - row.z;
+      const radius = ship.radius || 0;
+      if (dx > radius + 22 || Math.abs(dz) > radius + 22) continue;
+      clearance = Math.min(clearance, Math.sqrt(dx * dx + dz * dz) - radius);
+    }
+    const shift = (elapsed / 32 + i * 0.137) % 1;
+    const duty = THREE.MathUtils.smoothstep(shift, 0.18, 0.24) * (1 - THREE.MathUtils.smoothstep(shift, 0.94, 1));
+    const light = duty * THREE.MathUtils.smoothstep(clearance, 10, 22);
+    tint.setHex(0xffde95).multiplyScalar(light);
+    for (let j = 0; j < row.desks; j++) mesh.setColorAt(row.first + j, tint);
+  }
+  ships.length = 0;
+  mesh.instanceColor.needsUpdate = true;
+}
+
+function updateHarbourDetails(handle, state) {
+  const { details, elapsed, group } = handle;
+  const { pose, mesh, field, mirror, traffic } = details;
+  const turn = (elapsed / LANTERN_PERIOD) % 1;
+  pose.makeRotationY(turn * TAU + 0.35).setPosition(-236, -168, 170);
+  poseAssembly(details, mirror);
+  // One long, feathered reflection traverses the entire sector per turn.
+  // Wrap beyond the world edge. Only the existing Nocturne pass lights solids.
+  const sweep = ((turn + 0.5) % 1 - 0.5) * 10400 - 172;
+  field.center.set(group.position.x + sweep, 0, group.position.z);
+  for (let i = 0; i < traffic.length; i++) {
+    const craft = traffic[i];
+    const r = craft.route;
+    const a = craft.phase + elapsed * r.speed / r.rx;
+    const c = Math.cos(a), s = Math.sin(a);
+    const dx = -r.rx * s, dz = r.rz * c + dx * r.slope;
+    pose.makeRotationY(Math.atan2(-dz * r.speed, dx * r.speed));
+    pose.setPosition(r.x + c * r.rx, r.y, r.z + s * r.rz + c * r.rx * r.slope);
+    poseAssembly(details, craft);
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+  updateLedger(handle, state);
 }
 
 /**
@@ -631,6 +759,7 @@ export function buildHarbourUnderlay(sectorId, options = {}) {
   if (!plan) return null;
   const { material, fadeUniform } = createUnderlayMaterial(options.backgroundColor);
   const group = new THREE.Group();
+  group.visible = options.state?.run?.kind !== 'survival';
   group.name = `HarbourUnderlay_${sectorId}`;
   group.userData = { harbourUnderlay: true, sectorId };
   // Frame-local root placement happens in placeHarbourGroupInFrame once the
@@ -659,23 +788,11 @@ export function buildHarbourUnderlay(sectorId, options = {}) {
     meshes.set(partId, mesh);
     group.add(mesh);
   }
-  const tugGeometry = new THREE.BufferGeometry();
-  tugGeometry.setAttribute('position', new THREE.BufferAttribute(
-    new Float32Array(plan.tugs.length * 3), 3).setUsage(THREE.DynamicDrawUsage));
-  const tugMaterial = new THREE.PointsMaterial({
-    color: 0xffc06a, size: 7, sizeAttenuation: true, transparent: true, opacity: 0.9,
-    map: tugSpriteTexture(),
-    blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
-  });
-  tugMaterial.name = 'SF_HarbourTugLights';
-  const tugLights = new THREE.Points(tugGeometry, tugMaterial);
-  tugLights.name = 'HarbourUnderlay_tug-lights';
-  tugLights.frustumCulled = false;
-  group.add(tugLights);
+  const details = buildHarbourDetails(plan, group);
   const handle = {
     sectorId, plan, group, meshes, material, fadeUniform,
     staticCells: fixedHarbourCells(group, meshes),
-    tugGeometry, tugMaterial, tugLights,
+    details,
     elapsed: 0, disposed: false, authoredParts: new Set(),
     frameOrigin: { x: NaN, z: NaN }, _frameScratch: { x: 0, z: 0 },
     _scratch: scratch, gantryRows: Object.freeze(gantryRows),
@@ -685,14 +802,14 @@ export function buildHarbourUnderlay(sectorId, options = {}) {
     dispose() { disposeHarbourUnderlay(this); },
   };
   placeHarbourGroupInFrame(handle, options.frameOrigin || null);
-  // The gantry and tugs animate their buffers, never the carrier transforms.
+  // All motion lives in instance buffers, never the carrier transforms.
   for (const carrier of group.children) {
     carrier.matrixAutoUpdate = false;
     carrier.updateMatrix();
     carrier.sfOwnStaticWorld?.();
   }
   freezeStaticTransformRoot(group);
-  writeTugPositions(handle);
+  updateHarbourDetails(handle, options.state);
   return handle;
 }
 
@@ -703,13 +820,14 @@ export function buildHarbourUnderlay(sectorId, options = {}) {
  * globalToFrame, so a frame-origin rebase lands it on the station in the
  * same presented frame instead of a frame displaced by the rebase delta.
  */
-export function updateHarbourUnderlay(handle, dtSeconds, backgroundColor = null, frameOrigin = null) {
+export function updateHarbourUnderlay(handle, dtSeconds, backgroundColor = null, frameOrigin = null, state = null, worldTime = null) {
   if (!handle || handle.disposed) return handle;
   const dt = Number.isFinite(dtSeconds) ? Math.min(0.25, Math.max(0, dtSeconds)) : 0;
-  handle.elapsed += dt;
+  const previous = handle.elapsed;
+  handle.elapsed = Number.isFinite(worldTime) ? worldTime : previous + dt;
   if (frameOrigin) placeHarbourGroupInFrame(handle, frameOrigin);
   if (backgroundColor) setUnderlayBackground(handle.fadeUniform, backgroundColor);
-  if (dt > 0 && handle.gantryRows.length) {
+  if (handle.elapsed !== previous && handle.gantryRows.length) {
     const mesh = handle.meshes.get('place_maintenance_gantry');
     const scale = HARBOUR_UNDERLAY_PARTS.place_maintenance_gantry.scale;
     const sweep = handle.elapsed * HARBOUR_GANTRY_SWEEP_RAD_S;
@@ -718,7 +836,7 @@ export function updateHarbourUnderlay(handle, dtSeconds, backgroundColor = null,
     }
     mesh.instanceMatrix.needsUpdate = true;
   }
-  writeTugPositions(handle);
+  updateHarbourDetails(handle, state);
   return handle;
 }
 
@@ -774,10 +892,17 @@ export function syncHarbourUnderlay(scene, sectorId, options = {}) {
   const handle = buildHarbourUnderlay(sectorId, options);
   if (!handle) return null;
   scene.add(handle.group);
+  const lighting = nocturneForScene(scene)?.content;
+  if (lighting) {
+    handle.lighting = lighting;
+    lighting.sectorProbe = handle.details.field;
+  }
   if (typeof options.loadPart === 'function') {
     loadHarbourUnderlayTemplates(sectorId, options.loadPart).then((geometries) => {
       if (!handle.disposed && handle.group.parent === scene) {
         applyHarbourUnderlayGeometries(handle, geometries);
+      } else {
+        for (const geometry of Object.values(geometries)) geometry.dispose();
       }
     }).catch(() => {});
   }
@@ -793,8 +918,9 @@ export function disposeHarbourUnderlay(handle) {
     mesh.dispose();
     if (mesh.geometry) mesh.geometry.dispose();
   }
-  handle.tugGeometry.dispose();
-  if (handle.tugMaterial.map) handle.tugMaterial.map.dispose();
-  handle.tugMaterial.dispose();
+  if (handle.lighting?.sectorProbe === handle.details.field) handle.lighting.sectorProbe = null;
+  handle.details.mesh.dispose();
+  handle.details.mesh.geometry.dispose();
+  handle.details.mesh.material.dispose();
   handle.material.dispose();
 }

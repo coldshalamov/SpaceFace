@@ -41,15 +41,18 @@ test('harbour underlay data row is Helios-only and its plan is a deterministic r
   assert.deepEqual(perPart, {
     place_maintenance_gantry: 8, place_shuttle_dock: 8, place_dock_interior: 8,
   });
-  assert.equal(plan.loops.length, 3);
-  assert.equal(plan.tugs.length, 10);
-  for (const loop of plan.loops) assert.ok(loop.y >= -120 && loop.y <= -40);
-  for (const tug of plan.tugs) assert.ok(tug.speed >= 6 && tug.speed <= 14);
+  const routes = plan.row.routes;
+  assert.equal(routes.length, 3);
+  assert.equal(routes.reduce((sum, r) => sum + (r.tug ? 0 : r.count), 0), 8);
+  assert.equal(routes.find(r => r.tug).count, 2);
+  for (const route of routes) {
+    assert.ok(route.y >= -120 && route.y <= -40);
+    assert.ok(Math.abs(route.speed) >= 6 && Math.abs(route.speed) <= 14);
+  }
 
   const again = planHarbourUnderlay('sector_helios_prime');
   assert.deepEqual(again.instances, plan.instances, 'same sector id, same ring');
-  assert.deepEqual(again.loops, plan.loops);
-  assert.deepEqual(again.tugs, plan.tugs);
+  assert.deepEqual(again.row.routes, routes);
 });
 
 test('mounted Helios scene pays four draws, moves its tugs and sweeps its gantries', t => {
@@ -64,16 +67,17 @@ test('mounted Helios scene pays four draws, moves its tugs and sweeps its gantri
   assert.deepEqual({ x: handle.group.position.x, z: handle.group.position.z }, { x: 1280, z: -420 });
 
   const cost = countScene(scene);
-  assert.equal(cost.drawCalls, 4, 'three instanced parts plus one tug points draw');
-  assert.equal(cost.instancedMeshes, 3);
+  assert.equal(cost.drawCalls, 4, 'the landmarks and traffic share the fourth draw');
+  assert.equal(cost.instancedMeshes, 4);
   assert.equal(cost.pointLights, 0);
   for (const mesh of handle.meshes.values()) {
     assert.equal(mesh.count, 8);
     assert.equal(mesh.castShadow, false);
     assert.equal(mesh.receiveShadow, false);
   }
-  assert.equal(handle.tugLights.isPoints, true);
-  assert.equal(handle.tugGeometry.getAttribute('position').count, 10);
+  const { traffic, mesh } = handle.details;
+  assert.equal(traffic.length, 10);
+  assert.equal(mesh.isInstancedMesh, true);
 
   // Fade wiring: material off scene fog, linear 1400-2400 mix after the fog chunk.
   assert.equal(harbourFadeAt(0), 0);
@@ -104,12 +108,16 @@ test('mounted Helios scene pays four draws, moves its tugs and sweeps its gantri
   assert.equal(shader.uniforms.uShoulderPlate, harbourShoulderPlateCell(), 'one plate cell for every harbour material');
   assert.match(handle.material.customProgramCacheKey(), /v2$/, 'the shoulder shader has its own program key');
 
-  const tugBefore = [...handle.tugGeometry.getAttribute('position').array];
+  const before = mesh.instanceMatrix.array.slice();
   const gantry = handle.meshes.get('place_maintenance_gantry');
   const matrixBefore = [...gantry.instanceMatrix.array];
   for (let i = 0; i < 4; i++) updateHarbourUnderlay(handle, 0.25, scene.fog.color);
-  const tugAfter = [...handle.tugGeometry.getAttribute('position').array];
-  assert.ok(tugBefore.some((v, i) => Math.abs(v - tugAfter[i]) > 0.1), 'tug lights travel their loops');
+  for (const craft of traffic) {
+    const i = craft.first * 16 + 12;
+    const after = mesh.instanceMatrix.array;
+    assert.ok(Math.hypot(before[i] - after[i], before[i + 2] - after[i + 2]) > 0.1,
+      'each hull travels its own circuit');
+  }
   const matrixAfter = [...gantry.instanceMatrix.array];
   const maxDelta = matrixBefore.reduce((m, v, i) => Math.max(m, Math.abs(v - matrixAfter[i])), 0);
   assert.ok(maxDelta > 1e-5, 'gantry instances sweep at 0.01 rad/s');
