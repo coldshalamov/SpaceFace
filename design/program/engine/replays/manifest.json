@@ -3,7 +3,7 @@
  "replays": [
   {
    "id": "swarm-r2",
-   "ticks": 600,
+   "ticks": 2400,
    "interval": 100,
    "boot": {
     "kind": "swarm",
@@ -352,7 +352,7 @@
   },
   {
    "id": "swarm-r1",
-   "ticks": 900,
+   "ticks": 2400,
    "interval": 100,
    "boot": {
     "kind": "swarm",
