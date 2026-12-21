@@ -1795,8 +1795,10 @@ function enterFlightMode(state, bus, options = {}) {
   const load = getLoadSession(state.render);
   if (!load.preparedForRun(transitionToken.generation, state.world?.currentSectorId, state.contextRestoreSeq)) {
     const failure = load.requirement?.verdict().failure;
-    throw new GameStartReadinessError(failure?.code || 'FIRST_PICTURE_UNAVAILABLE',
+    const readinessError = new GameStartReadinessError(failure?.code || 'FIRST_PICTURE_UNAVAILABLE',
       failure?.stage || 'first-picture', failure?.message || 'The opening picture is no longer prepared.');
+    if (failure?.bytes) readinessError.bytes = failure.bytes;
+    throw readinessError;
   }
   let lateFailureHandled = false;
   const handleLateFailure = (error) => {

@@ -77,13 +77,40 @@ test('pressure reclaims unused stock and refuses excess before changing the live
     attempts++;
     budget.release(stock);
   })();
-  const map = new THREE.Texture({ width: 8192, height: 8192 });
-  map.generateMipmaps = false;
-  budget.reserve(stock, map);
-  budget.reserve({}, map);
+  const big = () => {
+    const map = new THREE.Texture({ width: 8192, height: 8192 });
+    map.generateMipmaps = false;
+    return map;
+  };
+  const first = big();
+  budget.reserve(stock, first);
+  assert.equal(budget.used, 256 * 1024 * 1024);
+  // The same texture under a second sampler-variant slot is the same allocation: charged once,
+  // and freed only when its last slot releases.
+  const variant = {};
+  budget.reserve(variant, first);
+  assert.equal(budget.used, 256 * 1024 * 1024);
+  budget.release(variant);
+  assert.equal(budget.used, 256 * 1024 * 1024);
+  // A distinct texture would exceed the low limit, so reclaim frees the stock slot first.
+  budget.reserve({}, big());
   assert.equal(attempts, 1);
   assert.equal(budget.used, 256 * 1024 * 1024);
-  assert.throws(() => budget.reserve({}, map), { code: 'SF_TEXTURE_BUDGET' });
+  assert.throws(() => budget.reserve({}, big()), { code: 'SF_TEXTURE_BUDGET' });
   assert.equal(budget.used, budget.peak);
   assert.ok(budget.peak <= budget.limit);
+});
+
+test('unrecognised formats charge at RGBA8 cost, not the old x16/x32 bound', () => {
+  const budget = flightTextureBudgetFactory({ tier: 'integrated' }, 'low')();
+  const plain = new THREE.Texture({ width: 1024, height: 1024 });
+  plain.format = 0xdead;
+  plain.generateMipmaps = false;
+  budget.reserve({}, plain);
+  assert.equal(budget.used, 1024 * 1024 * 4);
+  const mipmapped = new THREE.Texture({ width: 1024, height: 1024 });
+  mipmapped.format = 0xdead;
+  mipmapped.generateMipmaps = true;
+  budget.reserve({}, mipmapped);
+  assert.equal(budget.used, 1024 * 1024 * 4 + Math.ceil(1024 * 1024 * 16 / 3));
 });

@@ -8388,38 +8388,80 @@ export function flightTextureBudgetFactory(gpu, preset, reclaim) {
   if (gpu?.tier !== 'integrated' && gpu?.tier !== 'software') return null;
   const limit = (preset === 'high' ? 1024 : preset === 'low' ? 384 : 640) * 1024 * 1024;
   return () => {
-    const charges = new WeakMap();
+    // One physical allocation can be held by several sampler-variant slots at once (a params
+    // flip reserves the new variant before the old one is released). Charge each accounting
+    // identity once, at the largest live holder's bytes, however many slots reference it.
+    const slotUnits = new WeakMap();
+    const identities = new Map();
     let used = 0;
     let peak = 0;
-    function reserve(slot, resource, layout) {
-      const previous = charges.get(slot) || 0;
-      const options = layout ? { renderTargetMultisampleLayout: layout } : {};
-      const accounting = resourceMemoryAccounting(resource, options);
-      let bytes = 0;
-      for (const unit of accounting.units) bytes += unit.bytes;
-      if (!accounting.known || !bytes) {
-        // Conservative bound for unrecognised image formats, including mips.
+    function chargeUnits(resource, accounting) {
+      let total = 0;
+      for (const unit of accounting.units) total += Number(unit.bytes) || 0;
+      if (!accounting.known || !total) {
+        // Unrecognised formats charge at true RGBA8 cost: 4 B/px, plus a third for generated
+        // mips (16/3 B/px total). The old x16/x32 bound billed up to 12x a real upload.
         const image = resource.image || resource;
         const face = Array.isArray(image) ? image[0]?.image || image[0] : image;
         const faces = Array.isArray(image) ? image.length : 1;
         const pixels = (face?.width || 1) * (face?.height || 1) * (face?.depth || 1) * faces;
-        bytes = Math.max(bytes, pixels * (resource.generateMipmaps ? 32 : 16));
+        const fallback = Math.ceil(pixels * (resource.generateMipmaps ? 16 / 3 : 4));
+        return [{ identity: resource, bytes: Math.max(total, fallback) }];
       }
-      const delta = bytes - previous;
-      if (used + delta > limit) reclaim?.();
-      if (used + delta > limit) {
-        const error = new Error('GPU texture allocation exceeds the selected graphics preset');
-        error.code = 'SF_TEXTURE_BUDGET';
-        error.bytes = { used, requested: delta, limit };
-        throw error;
+      const byIdentity = new Map();
+      for (const unit of accounting.units) {
+        const bytes = Number(unit.bytes) || 0;
+        if (bytes > 0) byIdentity.set(unit.identity, (byIdentity.get(unit.identity) || 0) + bytes);
       }
-      charges.set(slot, bytes);
-      used += delta;
+      return [...byIdentity].map(([identity, bytes]) => ({ identity, bytes }));
+    }
+    function planSlot(slot, units) {
+      const touched = new Map();
+      const entryFor = (identity) => {
+        let entry = touched.get(identity);
+        if (!entry) {
+          const live = identities.get(identity);
+          entry = { before: live ? live.bytes : 0, holders: live ? new Map(live.holders) : new Map(), after: 0 };
+          touched.set(identity, entry);
+        }
+        return entry;
+      };
+      for (const unit of slotUnits.get(slot) || []) entryFor(unit.identity).holders.delete(slot);
+      for (const unit of units) entryFor(unit.identity).holders.set(slot, unit.bytes);
+      let delta = 0;
+      for (const entry of touched.values()) {
+        for (const bytes of entry.holders.values()) entry.after = Math.max(entry.after, bytes);
+        delta += entry.after - entry.before;
+      }
+      return { delta, touched };
+    }
+    function applyPlan(slot, units, plan) {
+      for (const [identity, entry] of plan.touched) {
+        if (entry.holders.size === 0) identities.delete(identity);
+        else identities.set(identity, { holders: entry.holders, bytes: entry.after });
+      }
+      if (units.length > 0) slotUnits.set(slot, units);
+      else slotUnits.delete(slot);
+      used += plan.delta;
       peak = Math.max(peak, used);
     }
+    function reserve(slot, resource, layout) {
+      const options = layout ? { renderTargetMultisampleLayout: layout } : {};
+      const units = chargeUnits(resource, resourceMemoryAccounting(resource, options));
+      let plan = planSlot(slot, units);
+      if (used + plan.delta > limit) reclaim?.();
+      plan = planSlot(slot, units);
+      if (used + plan.delta > limit) {
+        const error = new Error('GPU texture allocation exceeds the selected graphics preset');
+        error.code = 'SF_TEXTURE_BUDGET';
+        error.bytes = { used, requested: plan.delta, limit };
+        throw error;
+      }
+      applyPlan(slot, units, plan);
+    }
     function release(slot) {
-      used -= charges.get(slot) || 0;
-      charges.delete(slot);
+      if (!slotUnits.has(slot)) return;
+      applyPlan(slot, [], planSlot(slot, []));
     }
     return { reserve, release, get used() { return used; }, get peak() { return peak; }, limit };
   };

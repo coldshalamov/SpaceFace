@@ -460,6 +460,7 @@ export function createLoadRequirement(session, spec = {}) {
     stage: record.failure.stage,
     unitId: record.failure.unitId,
     message: record.failure.error?.message || String(record.failure.error || 'required work failed'),
+    bytes: record.failure.error?.bytes ?? null,
   } : null);
 
   function verdictKind() {

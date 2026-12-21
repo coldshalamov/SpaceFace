@@ -244,12 +244,14 @@ export function describeGameStartFailure(error) {
   }
   const causes = [];
   const seen = new Set();
+  let bytes = null;
   for (let cause = error; cause != null && causes.length < 4 && !seen.has(cause); cause = cause?.cause) {
     seen.add(cause);
+    if (bytes == null && cause?.bytes && typeof cause.bytes === 'object') bytes = cause.bytes;
     const message = String(cause?.message || cause).slice(0, 2000);
     if (!causes.includes(message)) causes.push(message);
   }
-  return { code, stage, retryable, text, error: causes[0] || text, causes };
+  return { code, stage, retryable, text, error: causes[0] || text, causes, bytes };
 }
 
 function requireTransitionDependencies({ guard, prepareRun, waitForLibrary, waitForVisuals, enterFlight }) {

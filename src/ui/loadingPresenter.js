@@ -1127,8 +1127,9 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     // work that carried no code defaults here, the one documented default for this pane.
     const code = trimmed(failure.code) || 'FIRST_PICTURE_FAILED';
     const error = trimmed(failure.message) || `${stageLabel || 'Loading'} could not finish.`;
-    requirementFailure = { generation: state?.render?.admissionRunGeneration, code, stage, stageLabel, error };
-    raiseLoadFailure(code, stage, error, stageLabel);
+    const bytes = failure.bytes ?? null;
+    requirementFailure = { generation: state?.render?.admissionRunGeneration, code, stage, stageLabel, error, bytes };
+    raiseLoadFailure(code, stage, error, stageLabel, bytes);
   }
   function exitToMenu(source, extra = {}) {
     bus.emit('game:exitToMenu', { source, ...extra });
@@ -1207,11 +1208,11 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
   readinessWaiters.add(onReadinessInstalled);
   // The one door to the existing "Startup could not finish" screen from inside the presenter: the
   // Continue launch's own `fail` path when it owns the launch, `game:startFailed` otherwise. Never both.
-  function raiseLoadFailure(code, stage, message, stageLabel = '') {
+  function raiseLoadFailure(code, stage, message, stageLabel = '', bytes = null) {
     if (disposed || startupFailure) return;
     const continueAdmission = currentContinueAdmission();
     if (continueAdmission && typeof continueAdmission.fail === 'function') { continueAdmission.fail(); return; }
-    bus.emit('game:startFailed', { code, stage, error: message, ...(stageLabel ? { stageLabel } : {}) });
+    bus.emit('game:startFailed', { code, stage, error: message, ...(stageLabel ? { stageLabel } : {}), bytes });
   }
 
   /** The stage a load shows before any progress event names one, chosen by why we are loading. */
@@ -1650,7 +1651,21 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     // The one line a code owns on the pane. Other codes keep the general Retry sentence.
     const text = code === 'SIM_WORKER_UNAVAILABLE' && typeof payload.text === 'string' ? payload.text : '';
     const stageLabel = trimmed(payload.stageLabel) || (code === 'LOAD_STALLED' ? requirementWords({ stage }) : '');
-    return { code, stage, message, text, stageLabel };
+    // SF_TEXTURE_BUDGET carries { used, requested, limit }: keep it on the pane so the probe
+    // log shows how far over the preset the ledger was, not just that it refused.
+    let bytes = null;
+    for (const source of [payload.bytes, failure.bytes, payload.error, failure.error,
+      payload.originalMessage, failure.originalMessage, payload.causes?.[0]]) {
+      // Direct shape first: payload.bytes (and the raised requirementFailure spread) IS
+      // { used, requested, limit }; an Error object carries it on source.bytes.
+      const candidate = source && typeof source === 'object' ? (source.bytes ?? source) : null;
+      if (candidate && Number.isFinite(candidate.used) && Number.isFinite(candidate.requested)
+        && Number.isFinite(candidate.limit)) {
+        bytes = { used: candidate.used, requested: candidate.requested, limit: candidate.limit };
+        break;
+      }
+    }
+    return { code, stage, message, text, stageLabel, bytes };
   }
   function showStartupFailure(payload = {}) {
     if (disposed || !eventMatchesCurrentGeneration(payload)) return false;
@@ -1727,6 +1742,16 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     pane.setAttribute('data-startup-stage', startupFailure.stage);
     pane.setAttribute('data-startup-code', startupFailure.code);
     pane.setAttribute('data-startup-diagnostic', startupFailure.message);
+    if (startupFailure.bytes) {
+      pane.setAttribute('data-startup-bytes-used', String(startupFailure.bytes.used));
+      pane.setAttribute('data-startup-bytes-requested', String(startupFailure.bytes.requested));
+      pane.setAttribute('data-startup-bytes-limit', String(startupFailure.bytes.limit));
+    }
+    const gpu = state?.render?.gpu;
+    if (gpu?.tier) pane.setAttribute('data-gpu-tier', String(gpu.tier));
+    if (gpu?.renderer) pane.setAttribute('data-gpu-renderer', String(gpu.renderer));
+    const qualityPreset = state?.settings?.video?.qualityPreset;
+    if (qualityPreset) pane.setAttribute('data-quality-preset', String(qualityPreset));
     const body = pane.querySelector?.('.sf-state__body');
     const back = backOnly ? pane.sfStateVerb : document.createElement('button');
     if (!backOnly) {

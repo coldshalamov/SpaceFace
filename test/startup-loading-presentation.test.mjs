@@ -2014,6 +2014,37 @@ test('real unit steps paint immediately and a stalled actor replaces the waiting
   } finally { presenter.destroy(); globalThis.document = f.priorDocument; }
 });
 
+test('a texture-budget unit failure reaches the failure pane with its bytes, GPU tier and preset', async () => {
+  const f = fixture();
+  f.doc.defaultView = { requestAnimationFrame: privateFrame, performance: { now: () => 0 } };
+  f.doc.documentElement = new FakeElement();
+  f.state.render.gpu = { tier: 'software', renderer: 'SwiftShader' };
+  f.state.settings = { video: { qualityPreset: 'low' } };
+  const load = getLoadSession(f.state.render);
+  const req = load.beginRequirement({ generation: 3, stage: 'texture-upload',
+    units: [{ id: 'tex', unstampedOk: true }] });
+  const presenter = await makePresenter(f);
+  try {
+    presenter.show({ id: 'gpu-resources', progress: .85 });
+    const bytes = { used: 402653184, requested: 67108864, limit: 402653184 };
+    const error = new Error('GPU texture allocation exceeds the selected graphics preset');
+    error.code = 'SF_TEXTURE_BUDGET';
+    error.bytes = bytes;
+    assert.equal(req.failUnit('tex', error, 'texture-upload'), true);
+    assert.deepEqual(req.snapshot().failure.bytes, bytes,
+      'failureView surfaces error.bytes at the source, through the real requirement');
+    const pane = f.overlay.querySelector('[data-startup-failure]');
+    assert.ok(pane, 'the retry verdict raises the failure pane');
+    assert.equal(pane.getAttribute('data-startup-code'), 'SF_TEXTURE_BUDGET');
+    assert.equal(pane.getAttribute('data-startup-bytes-used'), String(bytes.used));
+    assert.equal(pane.getAttribute('data-startup-bytes-requested'), String(bytes.requested));
+    assert.equal(pane.getAttribute('data-startup-bytes-limit'), String(bytes.limit));
+    assert.equal(pane.getAttribute('data-gpu-tier'), 'software');
+    assert.equal(pane.getAttribute('data-gpu-renderer'), 'SwiftShader');
+    assert.equal(pane.getAttribute('data-quality-preset'), 'low');
+  } finally { presenter.destroy(); globalThis.document = f.priorDocument; }
+});
+
 test('Retry carries the requirement, rejects late work and reveals only the new submission', async () => {
   const f = fixture();
   f.doc.defaultView.requestAnimationFrame = privateFrame;
