@@ -21,6 +21,7 @@
 // nothing but its own DOM. Runs late in UPDATE_ORDER; updates exit immediately when the DOM is absent.
 import { ensureStyle } from './kit/style.js';
 import { setAttr, setClass, setStyle, setText } from './kit/bind.js';
+import { fightGlassOn } from './fightGlass.js';
 import { createSelectorRects } from './hudAvoidRects.js';
 import { displayedPlayerLine } from '../core/inputCapture.js';
 import { filamentCurrent } from '../core/fields/fieldReadModel.js';
@@ -1622,7 +1623,9 @@ export const masslineHud = {
     const asked = denial.asked === true;
     const outOfReach = denial.reason === 'out-of-range' && Number.isFinite(denial.distance) && Number.isFinite(denial.reach);
     const paint = read.state === 'OUT OF RANGE' && aim?.pickId != null ? OUT_OF_REACH
-      : outOfReach ? `${OUT_OF_REACH} · ${denied && targetDisplayName(denied) || 'Target'} ${formatDistance(denial.distance)} · rope ${formatDistance(denial.reach)}`
+      : outOfReach ? (fightGlassOn(state)
+        ? `${OUT_OF_REACH} · ${denied && targetDisplayName(denied) || 'Target'}`
+        : `${OUT_OF_REACH} · ${denied && targetDisplayName(denied) || 'Target'} ${formatDistance(denial.distance)} · rope ${formatDistance(denial.reach)}`)
       : asked || aim?.active ? denialPillPaintText(read, false) : bracketPaintText(read);
     const text = paint || bracketReadText(read);
     resetPreviewStyles(dom, false, false, 'denial');

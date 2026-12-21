@@ -113,7 +113,9 @@ test('the exported halo-tag blocker matches the painted tag geometry and is padd
   assert.ok(box.x < 1240 && box.x + box.width < 1240,
     'a right-edge inward tag sits left of its arrow');
   assert.equal(box.height, 20, 'the marker canvas halo plate is 20 px tall');
-  assert.ok(box.width >= 100, 'pack count and distance words widen the plate');
+  assert.equal(box.width, Math.ceil(8 + rec.tagKind.length * 8 + 8), 'the kind word alone sizes the plate');
+  assert.equal(haloEdgeTagScreenBox({ ...rec, tagDist: '9999 m' }).width, box.width,
+    'the deleted distance word no longer widens the plate');
   const padded = haloEdgeTagScreenBox(rec, 4);
   assert.ok(padded.x < box.x && padded.y < box.y
     && padded.x + padded.width > box.x + box.width
@@ -211,7 +213,7 @@ test('the live HUD clears the painted Wasp edge tag with the FLYBY tell chip', (
       assert.ok(tell, `${width}x${height}: the FLYBY chip mounts`);
       assert.equal(tell.hidden, false);
       assert.equal(tell.classList.contains('is-on'), true);
-      assert.equal(tell.textContent.trim(), 'Slide off its line', 'the chip is the answer alone: no kind word, no count');
+      assert.equal(tell.textContent.trim(), 'Slide off', 'the chip is the answer alone: no kind word, no count');
       const placed = /translate3d\((-?[\d.]+)px,(-?[\d.]+)px,0\)/.exec(tell.style.transform || '');
       assert.ok(placed, `${width}x${height}: the chip carries a screen seat`);
       const chip = {
@@ -340,6 +342,8 @@ test('ordinary objectives keep their step and distance, hide unknown ETA, and Sw
   assert.equal(line, 'GOAL · ORE SILO · 600 m');
   assert.deepEqual(parts, { name: 'GOAL · ORE SILO', readings: ' · 600 m' });
   assert.equal(objectiveMarkerAria(state, 'Ore Silo', travel), 'Current objective: ORE SILO, 600 m');
+  assert.equal(objectiveMarkerAria(state, 'Ore Silo', travel, true), 'Current objective: ORE SILO',
+    'in a fight the spoken goal is the name only: no distance, no ETA');
   assert.equal(
     objectiveMarkerLine(
       { ...state, run: { kind: 'survival', ruleset: 'swarm', phase: 'active' } },

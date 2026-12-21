@@ -109,6 +109,7 @@ import { ensureFirstBeatCentre, releaseFirstBeatCentre } from './firstBeatCentre
 import { settle as kitSettle, cue as kitCue, reducedMotion as kitReducedMotion } from './kit/index.js';
 import { createThreatHalo } from './threatHalo.js';
 import { isSwarmGlass, isSwarmHudActive } from './swarmGlass.js';
+import { fightGlassOn, RANGE_PIP_CLOSING_FAST, gunRangeWu, ropeReachWu, rangePipCount } from './fightGlass.js';
 import { readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
 import { createScreenProjectionMemo, clampSelectedTargetMarkerY, flightBearingAngle, resolveFlightEdgePlacement, resolveSelectedTargetMarker, resolveTargetEdgeLockClass } from './flightViewProjection.js';
 import { flightViewYaw } from '../systems/racingSteer.js';
@@ -907,9 +908,11 @@ export function objectiveMarkerLine(state, label, travel, parts = null) {
 }
 
 /** Accessible name for the same step, distance and closing-only ETA the strip paints. */
-export function objectiveMarkerAria(state, label, travel) {
+export function objectiveMarkerAria(state, label, travel, fightGlass = false) {
   if (isSwarmGlass(state)) return '';
   const step = objectiveMarkerLabel(objectiveMarkerStep(state, label));
+  // In a fight the spoken goal is the name only: no distance, no ETA.
+  if (fightGlass) return `Current objective: ${step}`;
   const etaText = objectiveMarkerEtaText(travel);
   return `Current objective: ${step}, ${objectiveMarkerDistanceText(travel)}${etaText ? `, ${etaText}` : ''}`;
 }
@@ -1619,7 +1622,7 @@ const DOCTRINE_TELL_BY_ID = Object.freeze({
 // The chip is the answer, never the name of the attack: the tell itself lives on the enemy's hull
 // (actionVfx's committed lanes, wind-ups and flares). Three words or fewer, sentence case.
 const DOCTRINE_TELL_HINT = Object.freeze({
-  FLYBY: 'Slide off its line',
+  FLYBY: 'Slide off',
   TETHER: 'Break away hard',
   CHARGE: 'Get behind cover',
   LAUNCH: 'Move, mass incoming',
@@ -1746,9 +1749,8 @@ export function haloEdgeTagScreenBox(rec, pad = 0) {
   const y = Number(rec.y);
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
   const kind = String(rec.tagKind || '');
-  const dist = String(rec.tagDist || '');
-  // drawHaloTag width is ceil(8 + kw + 6 + dw + 8); 8 px/char over-estimates 12px bold text.
-  const w = Math.ceil(8 + kind.length * HALO_TAG_CHAR_W + 6 + dist.length * HALO_TAG_CHAR_W + 8);
+  // The tag plate carries the kind word only; 8 px/char over-estimates 12px bold text.
+  const w = Math.ceil(8 + kind.length * HALO_TAG_CHAR_W + 8);
   const side = rec.tagSide || 'in';
   const edge = rec.edge || 'top';
   let left;
@@ -4450,7 +4452,11 @@ export function createHud(ctx, alerts) {
         // trick beside its name, the same short words the hull plate wears.
         const championPlate = championNameplateFor(tgt);
         const prefix = `TARGET${marker.aft ? ' AFT' : ''} · `;
-        const suffix = `${championPlate ? ` · ${championPlate.trick}` : ''} · ${formatDistance(marker.distance)}`;
+        // No units in a fight: the lock chevron drops its distance (the trick word stays).
+        const suffixParts = [];
+        if (championPlate) suffixParts.push(championPlate.trick);
+        if (!fightGlassOn(state, root)) suffixParts.push(formatDistance(marker.distance));
+        const suffix = suffixParts.length ? ` · ${suffixParts.join(' · ')}` : '';
         const text = prefix + name + suffix;
         setText(targetEdgeLabel, text);
         setAttr(targetEdge, 'aria-label', name === fullName ? text : prefix + fullName + suffix);
@@ -4847,7 +4853,7 @@ export function createHud(ctx, alerts) {
       stamp: 0,
       // Last value written to each field. A write happens only when one of these changes.
       name: '', iffColor: '', icon: '', glyph: '', stateWord: '', stateCls: '',
-      tier: -1, dist: null, distText: null, speed: '', detail: '', selected: false, unscanned: false,
+      tier: -1, dist: null, distText: null, pipKey: null, speed: '', detail: '', selected: false, unscanned: false,
       objectiveGeneration: null,
     };
 
@@ -4876,6 +4882,7 @@ export function createHud(ctx, alerts) {
 
   /** Write only the fields of a retained row whose value actually changed this sample. */
   function syncOverviewRow(rec, c, playerTeam, player, targetId) {
+    const fight = fightGlassOn(state, root);
     const e = c.e;
     rec.objectiveGeneration = c.cinderObjective ? e.occupantGeneration : null;
     const iff = getIffData(e, playerTeam);
@@ -4950,18 +4957,54 @@ export function createHud(ctx, alerts) {
       rec.stateCls = stateCls;
     }
     if (rec.tier !== c.threatTier) { paintTierSegments(rec.tierEl, c.threatTier); rec.tier = c.threatTier; }
-    // SHIFT-58: a contact docked at the player's own berth is not "0 m away" — drop the
-    // distance suffix (and its spoken form) until it undocks. Keyed on the displayed
-    // text so docking/undocking rewrites the row even at an unchanged range.
-    const distText = contactDockedAtPlayerBerth(state, e, player) ? '' : formatDistance(dist);
-    if (rec.distText !== distText) {
-      rec.distEl.textContent = distText;
-      if (distText) applyDistanceSpeech(rec.distEl, distText);
-      else { setTitle(rec.distEl, ''); clearAttr(rec.distEl, 'aria-label'); }
-      rec.distText = distText;
+    if (fight) {
+      // No units in a fight: range is pips, and no closing-speed number. Three filled pips
+      // mean the guns reach it, two mean it is inside twice the Rope, one means far; the
+      // pips turn red on a fast close. distText stays null so the calm path below rewrites
+      // the text the moment the fight ends.
+      const count = rangePipCount(c.dist, gunRangeWu(player), ropeReachWu(player, state));
+      const fast = closingSpeed > RANGE_PIP_CLOSING_FAST;
+      const pipKey = `${count}|${fast}`;
+      if (rec.pipKey !== pipKey) {
+        rec.distEl.textContent = '';
+        rec.distEl.style.setProperty('color', fast ? 'var(--dp-danger, #ff5038)' : '');
+        for (let i = 0; i < 3; i++) {
+          const pip = document.createElement('span');
+          pip.style.setProperty('display', 'inline-block');
+          pip.style.setProperty('width', '6px');
+          pip.style.setProperty('height', '6px');
+          pip.style.setProperty('border', '1px solid currentColor');
+          pip.style.setProperty('border-radius', '50%');
+          pip.style.setProperty('margin-left', '2px');
+          if (i < count) pip.style.setProperty('background', 'currentColor');
+          rec.distEl.appendChild(pip);
+        }
+        setTitle(rec.distEl, '');
+        setAttr(rec.distEl, 'aria-label', count === 3 ? 'In gun range' : count === 2 ? 'In Rope reach' : 'Far');
+        rec.pipKey = pipKey;
+      }
+      rec.distText = null;
+    } else {
+      // Leaving a fight: drop the pips' inline danger colour so the calm distance
+      // text inherits the row colour again instead of staying red.
+      if (rec.pipKey !== null) {
+        rec.pipKey = null;
+        rec.distEl.style.setProperty('color', '');
+      }
+      // SHIFT-58: a contact docked at the player's own berth is not "0 m away" — drop the
+      // distance suffix (and its spoken form) until it undocks. Keyed on the displayed
+      // text so docking/undocking rewrites the row even at an unchanged range.
+      const distText = contactDockedAtPlayerBerth(state, e, player) ? '' : formatDistance(dist);
+      if (rec.distText !== distText) {
+        rec.distEl.textContent = distText;
+        if (distText) applyDistanceSpeech(rec.distEl, distText);
+        else { setTitle(rec.distEl, ''); clearAttr(rec.distEl, 'aria-label'); }
+        rec.distText = distText;
+      }
     }
     rec.dist = dist;
-    if (rec.speed !== speedText) { rec.speedEl.textContent = speedText; rec.speed = speedText; }
+    const shownSpeedText = fight ? '' : speedText;
+    if (rec.speed !== shownSpeedText) { rec.speedEl.textContent = shownSpeedText; rec.speed = shownSpeedText; }
     if (rec.detail !== detail) {
       if (detail) {
         if (!rec.detailEl) {
@@ -5581,7 +5624,7 @@ export function createHud(ctx, alerts) {
         !mtRouteGuidance(state, guidance.waypoint) && !crackerRunEntryGuidance(state, guidance.waypoint)
         && !(command?.mission && (command.mission.deadline_s != null || command.mission.type === 'tender_haul'))
         && travel.distanceText !== 'ROUTE PENDING'));
-      setText(mtReadings, compactTravel
+      setText(mtReadings, fightGlassOn(state, root) ? '' : compactTravel
         ? mtReadingsLine('', travel.distanceText, objectiveMarkerEtaText(travel), dest.deadline || '')
         : compactReadings.join('\n'));
       setText(mtDetailsText, [actFull, objective, showCaption ? mtTime.textContent : ''].filter(Boolean).join('\n\n'));
@@ -6159,18 +6202,22 @@ export function createHud(ctx, alerts) {
         return;
       }
     }
-    const objectiveSig = view.key + '|' + travel.distanceText + '|' + travel.etaText + '|' + bearingOnly;
+    const fight = fightGlassOn(state, root);
+    const objectiveSig = view.key + '|' + travel.distanceText + '|' + travel.etaText + '|' + bearingOnly + '|' + fight;
     if (objectiveSig !== lastObjectiveSig) {
       lastObjectiveSig = objectiveSig;
       setTitle(arrow, label);
-      setAttr(arrow, 'aria-label', objectiveMarkerAria(state, label, travel));
+      setAttr(arrow, 'aria-label', objectiveMarkerAria(state, label, travel, fight));
       setStyle(arrowLabel, 'display', bearingOnly ? 'none' : '');
       const markerText = bearingOnly ? '' : objectiveMarkerLine(state, label, travel, goalParts);
-      if (markerText !== lastObjectiveMarkerText) {
+      // In a fight the arrow shows the goal's name only; shownMarkerText carries that
+      // choice into the repaint guard so entering/leaving a fight repaints at once.
+      const shownMarkerText = fight && markerText ? (goalParts.name || markerText) : markerText;
+      if (shownMarkerText !== lastObjectiveMarkerText) {
         setText(goalName, bearingOnly ? '' : goalParts.name);
-        setText(goalReadings, bearingOnly ? '' : goalParts.readings);
-        if (!bearingOnly) applyDistanceSpeech(arrowLabel, travel.distanceText);
-        lastObjectiveMarkerText = markerText;
+        setText(goalReadings, bearingOnly || fight ? '' : goalParts.readings);
+        if (!bearingOnly && !fight) applyDistanceSpeech(arrowLabel, travel.distanceText);
+        lastObjectiveMarkerText = shownMarkerText;
         remeasureGoalLabel();
       }
     }

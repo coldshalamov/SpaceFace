@@ -40,6 +40,7 @@ import { isBeamTargetEligible, beamRangeFor } from '../systems/miningBeamTargeti
 import { initialMouseToolLane, isHeldPointerTarget, pointerWorkLane } from './pointerToolLane.js';
 import { resolveActionLabel } from '../data/inputBindingLabels.js';
 import { formatDistance } from './units.js';
+import { fightGlassOn } from './fightGlass.js';
 import { throwActionCue } from './throwCue.js';
 import { finiteWholePickupAmount } from '../core/pickupAcceptance.js';
 import { oreTableByWeight, oreTableForAsteroidType } from '../data/mining.js';
@@ -1466,7 +1467,10 @@ export function createTargetPanel(ctx) {
       const rangeFrac = Math.max(0, Math.min(1, 1 - dist / SCANNER_CONTACT_RANGE));
       const rangeScale = 'scaleX(' + rangeFrac.toFixed(3) + ')';
       if (rangeScale !== lastRangeScale) { elRangeFill.style.transform = rangeScale; lastRangeScale = rangeScale; }
-      const distText = formatDistance(dist);
+      // No units in a fight: the card drops its metres and closing number (the range
+      // bar still reads as a proportion). Calm Adventure keeps both numbers.
+      const fight = fightGlassOn(state);
+      const distText = fight ? '' : formatDistance(dist);
       if (distText !== lastDistText) { elDist.textContent = distText; lastDistText = distText; }
       // closing speed = -dot(relVel, normalize(relPos)); positive = approaching
       const tv = t.vel || ZERO_VEL;
@@ -1474,7 +1478,7 @@ export function createTargetPanel(ctx) {
       const rvx = tv.x - pv.x, rvz = tv.z - pv.z;
       const inv = dist > 0.001 ? 1 / dist : 0;
       const closing = -((rvx * dx + rvz * dz) * inv);
-      const closeText = String(Math.abs(Math.round(closing)));
+      const closeText = fight ? '' : String(Math.abs(Math.round(closing)));
       const closeGlyph = closing >= 0 ? 'closing' : 'opening';
       // Direction is carried twice already (the arrow glyph + the signed read); colour stays a
       // bone reading, never an alarm — red is threat only, and an approached asteroid is not a

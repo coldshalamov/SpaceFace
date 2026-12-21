@@ -18,7 +18,6 @@ import {
 } from '../src/ui/chart/chartMinimap.js';
 import { ChartView } from '../src/ui/chart/chartView.js';
 import { CHART_STYLE, rgbaStr } from '../src/ui/chart/chartStyle.js';
-import { formatDistance } from '../src/ui/units.js';
 
 const TEXT_WORK = new Set(['fillText', 'strokeText', 'measureText', 'set:font', 'set:letterSpacing', 'set:fontStretch']);
 const GROUND_CACHE_W = 360 + 68;
@@ -195,7 +194,7 @@ function rasterisedTexts(canvases) {
 }
 
 // The row-0 blits of text sprites on the minimap canvas, in paint order: the steady name is one
-// sprite, the changing distance is one cached glyph sprite per non-space character.
+// sprite; radar labels carry no distance, so no per-character changing glyphs follow it.
 function labelBlits(screen) {
   const out = [];
   for (const call of screen._log) {
@@ -257,7 +256,7 @@ function bakedGroundRockFills(canvases) {
   return count;
 }
 
-test('a steady minimap tick reuses cached name sprites and composed chart bands; distance stays live', () => {
+test('a steady minimap tick reuses cached name sprites and composed chart bands; radar labels carry no distance', () => {
   const dom = installDom();
   const baked = ChartView.prototype._drawBandBaked;
   let bandBakeCalls = 0;
@@ -288,12 +287,22 @@ test('a steady minimap tick reuses cached name sprites and composed chart bands;
     const firstBlits = labelBlits(screen);
     const nameAt = firstBlits.findIndex((b) => b.text === 'Raider');
     assert.ok(nameAt >= 0, 'the hostile is captioned by name');
-    const firstDistance = formatDistance(Math.hypot(hostile.pos.x - run.player.pos.x, hostile.pos.z - run.player.pos.z));
     const firstTail = firstBlits.slice(nameAt + 1);
-    assert.equal(firstTail.map((b) => b.text).join(''), [...`· ${firstDistance}`].filter((c) => c !== ' ').join(''),
-      'the changing distance follows the name as live glyph blits');
-    assert.ok(firstTail.every((b) => b.x > firstBlits[nameAt].x), 'the distance stays left-aligned after the name');
-    assert.ok(firstTail.every((b) => b.y === firstBlits[nameAt].y), 'the distance keeps the name mid-line alignment');
+    const firstGlyphs = [];
+    for (const b of firstTail) { if (b.text.length !== 1) break; firstGlyphs.push(b.text); }
+    assert.equal(firstGlyphs.join(''), '', 'no distance glyphs follow the name on the radar');
+
+    // Calm keeps the scope's own range counter; a fight drops it (never units in a fight).
+    const rangeCounter = (texts) => texts.filter((t) => /^\d+(?:\.\d+)?\s*(?:m|km)$/.test(t));
+    assert.ok(rangeCounter(rasterisedTexts(dom.canvases)).length > 0, 'calm paints the radar range counter');
+    dom.doc.body.setAttribute('data-hud-attention', 'fight');
+    dom.clearLogs();
+    run.state.simTime += 0.1;
+    minimap.draw(true);
+    assert.deepEqual(rangeCounter(rasterisedTexts(dom.canvases)), [], 'a fight paints no metres counter on the radar');
+    dom.doc.body.setAttribute('data-hud-attention', 'calm');
+    run.state.simTime += 0.1;
+    minimap.draw(true);
 
     // Second tick: same contacts, same zoom, same focus.
     dom.clearLogs();
@@ -312,7 +321,7 @@ test('a steady minimap tick reuses cached name sprites and composed chart bands;
     const secondBlits = labelBlits(screen);
     assert.deepEqual(secondBlits, firstBlits, 'the same picture is blitted from the cached sprites');
 
-    // The contact moves: the steady name sprite is reused, the distance updates live.
+    // The contact moves: the steady name sprite is reused, and no distance follows it.
     dom.clearLogs();
     hostile.pos.x = run.player.pos.x + 420;
     run.state.simTime += 0.25;
@@ -323,16 +332,13 @@ test('a steady minimap tick reuses cached name sprites and composed chart bands;
     const movedBlits = labelBlits(screen);
     const movedAt = movedBlits.findIndex((b) => b.text === 'Raider');
     assert.ok(movedAt >= 0, 'the steady name still blits from its cached sprite');
-    const movedDistance = formatDistance(Math.hypot(hostile.pos.x - run.player.pos.x, hostile.pos.z - run.player.pos.z));
-    assert.notEqual(movedDistance, firstDistance);
     const movedTail = movedBlits.slice(movedAt + 1);
-    assert.equal(movedTail.map((b) => b.text).join(''), [...`· ${movedDistance}`].filter((c) => c !== ' ').join(''),
-      'the new distance is drawn live after the cached name');
-    assert.ok(movedTail.every((b) => b.x > movedBlits[movedAt].x), 'the updated distance stays aligned after the name');
-    assert.ok(movedTail.every((b) => b.y === movedBlits[movedAt].y), 'the updated distance keeps the same vertical alignment');
+    const movedGlyphs = [];
+    for (const b of movedTail) { if (b.text.length !== 1) break; movedGlyphs.push(b.text); }
+    assert.equal(movedGlyphs.join(''), '', 'no distance glyphs follow the moved name');
     const newGlyphs = rasterisedTexts(dom.canvases);
     assert.ok(!newGlyphs.includes('Raider'), 'the unchanged steady name sprite is not rasterised again');
-    assert.ok(newGlyphs.includes('4') && newGlyphs.includes('2'), 'only the new distance glyphs are rasterised');
+    assert.ok(!newGlyphs.includes('·'), 'no distance separator is rasterised for the radar label');
 
     // Scrolling inside the focus cell reuses the composed chart image and shifts its blit.
     const beforeScroll = groundCacheBlit(screen);

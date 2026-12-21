@@ -23,6 +23,7 @@ import { createArsenalPresentation, readArsenalBindings } from '../../data/arsen
 import { masslineEnvelopeReading, masslineInstrumentReadout } from '../hudAttention.js';
 import { LINE_ENVELOPE } from '../../core/constraints/masslineController.js';
 import { isSwarmGlass } from '../swarmGlass.js';
+import { fightGlassOn } from '../fightGlass.js';
 import { getSwarmTeaching } from '../swarmTeaching.js';
 import { SWARM_TEACH_MECHANIC } from '../../data/swarmTeaching.js';
 import { loadCrucibleMeta } from '../../systems/survivalRecords.js';
@@ -835,6 +836,7 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
           ? gamepadGlyphForAction('contextWheel') || '—' : resolveActionLabel(liveState, 'contextWheel') || 'Q';
         model.powerCaption = liveState?._uiBenchPowerCaption || activeCaption;
         model.struck = liveState.simTime - struckAt < STRUCK_S ? struck : 0;
+        if (fightGlassOn(liveState, root)) model.speed = null;
         cluster.update(model, p, step, motionReduced, flashReduced);
         if (document.documentElement?.dataset?.sfMobileFlight === '1') {
           if (!touch || touch.root.isConnected === false) {

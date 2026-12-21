@@ -190,6 +190,57 @@ test('a contact arriving adds one row and leaves the surviving rows untouched', 
   }
 });
 
+test('in a fight a contact row shows range pips and no speed, then calm restores its distance text', () => {
+  const fx = mountHudFixture();
+  try {
+    fx.state.settings.ui.overviewOpen = true;
+    fx.step(24);
+    const calmRow = rowsByName(fx).get('Threat One');
+    assert.ok(calmRow, 'baseline calm row mounts');
+    assert.match(distanceOf(calmRow), /^(?:\d+(?:\.\d+)?)\s*(?:m|km)$/, 'calm row carries its distance text');
+
+    // A hostile closing inside weapons range makes the glass a fight: the row must swap
+    // its metres and closing-speed numbers for three filled pips, red on the fast close.
+    const threat = fx.entity('threat-1');
+    threat.pos.x = 200;
+    threat.pos.z = 0;
+    threat.vel = { x: -80, z: 0 };
+    fx.step(60);
+
+    const fightRow = rowsByName(fx).get('Threat One');
+    assert.ok(fightRow === calmRow, 'the retained row is repainted in place, not rebuilt');
+    const right = fightRow.querySelector('.sf-overview-row__right');
+    const distEl = right.children.find((child) => child.getAttribute('aria-label') === 'In gun range');
+    assert.ok(distEl, 'fight row carries the pip aria-label instead of a metres aria-label');
+    assert.equal(distEl.textContent, '', 'no distance text paints in a fight');
+    assert.equal(distEl.childElementCount, 3, 'three pip circles paint');
+    for (const pip of distEl.children) {
+      assert.equal(pip.style.display, 'inline-block');
+      assert.equal(pip.style.width, '6px');
+      assert.equal(pip.style.height, '6px');
+      assert.equal(pip.style.border, '1px solid currentColor');
+      assert.equal(pip.style['border-radius'], '50%');
+      assert.equal(pip.style.background, 'currentColor', 'inside gun range every pip is filled');
+    }
+    assert.match(String(distEl.style.color || ''), /--dp-danger/, 'a fast close turns the pips red');
+    assert.equal(right.children.at(-1).textContent, '', 'no closing-speed number paints in a fight');
+
+    // The fight ends: the same retained row rewrites its calm distance text.
+    threat.pos.x = 3100;
+    threat.pos.z = 0;
+    threat.vel = { x: 20, z: 0 };
+    fx.step(60);
+    const calmAgain = rowsByName(fx).get('Threat One');
+    assert.ok(calmAgain === calmRow, 'the row survives the fight round-trip');
+    assert.match(distanceOf(calmAgain), /^(?:\d+(?:\.\d+)?)\s*(?:m|km)$/,
+      'calm restores the live distance text after pips');
+    assert.equal(distEl.style.color || '', '',
+      'the calm row drops the fight danger colour instead of staying red');
+  } finally {
+    fx.restore();
+  }
+});
+
 test('clicking a row reorders retained nodes and moves the selected class', () => {
   const fx = mountHudFixture();
   try {

@@ -51,7 +51,8 @@ export function createChartGroundViewport({ model, view }) {
 import { resolveCollisionProxyManifest, proxyWorldPrimitives } from '../../data/collisionProxyManifests.js';
 import { canvasFont } from '../canvasFonts.js';
 import { flightHudSize, hudCanvasTextPx, RADAR_NAMES_MIN_BOX_PX } from '../hudSize.js';
-import { formatDistance, travelFromPose } from '../units.js';
+import { travelFromPose } from '../units.js';
+import { fightGlassOn } from '../fightGlass.js';
 import { projectFlightGuidance } from '../berthOffer.js';
 import { ENEMY_KIND_WORD_BY_ID } from '../../data/enemies.js';
 import { isRockRecord } from '../map/rockFieldRegion.js';
@@ -1207,7 +1208,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
   observer?.observe(canvas);
 
   function paintStaticLayer({
-    cx, cy, scale, range, gunRange, lineReach, blind, cut,
+    cx, cy, scale, range, gunRange, lineReach, blind, cut, showRangeLabel = true,
   }) {
     const g = staticCtx;
     if (!g) return;
@@ -1258,7 +1259,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
 
     // The pocket scope announces range instead of covering contacts with text.
     const rangeLabel = formatMinimapDistance(range);
-    if (rangeLabel && showNames) {
+    if (rangeLabel && showNames && showRangeLabel) {
       g.font = canvasFont(600, textPx, 'data');
       g.textAlign = 'right';
       g.textBaseline = 'bottom';
@@ -1519,9 +1520,10 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     // 1. Static Layer (well + rings + N + range) — quantized to displayed resolution (100m at km scale, 25m below)
     const rangeStep = range >= 1000 ? 100 : 25;
     const rangeKey = Math.max(100, Math.round(range / rangeStep) * rangeStep);
-    const nextStaticKey = `${width}|${height}|${dpr}|${rangeKey}|${Math.round(gunRange / 10)}|${Math.round(lineReach / 10)}|${blind ? 1 : 0}|${isSwarm ? 1 : 0}|${expanded ? 1 : 0}|${textPx.toFixed(2)}`;
+    const fight = isSwarm || fightGlassOn(state, doc?.body);
+    const nextStaticKey = `${width}|${height}|${dpr}|${rangeKey}|${Math.round(gunRange / 10)}|${Math.round(lineReach / 10)}|${blind ? 1 : 0}|${isSwarm ? 1 : 0}|${expanded ? 1 : 0}|${textPx.toFixed(2)}|${fight ? 1 : 0}`;
     if (nextStaticKey !== staticKey) {
-      paintStaticLayer({ cx, cy, scale, range: rangeKey, gunRange, lineReach, blind, cut });
+      paintStaticLayer({ cx, cy, scale, range: rangeKey, gunRange, lineReach, blind, cut, showRangeLabel: !fight });
       staticKey = nextStaticKey;
       staticRebuilds += 1;
     }
@@ -2370,7 +2372,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
 
     // Label priority 1: Objective (names are for boxes wide enough to hold them; the phone's shows icons only)
     if (showNames && objectiveAnchor && objectiveText) {
-      drawSmartLabel(objectiveText, objectiveRange ? ` · ${objectiveRange}` : '', objectiveAnchor, COLOR_COURSE, { tagged: true, markRadius: 11 });
+      drawSmartLabel(objectiveText, '', objectiveAnchor, COLOR_COURSE, { tagged: true, markRadius: 11 });
     }
 
     // Label priority 2: exactly ONE contact caption. The ladder lives in `resolveContactCaption`
@@ -2450,9 +2452,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       }
       if (!sameAsObjective) {
         const name = captionWords(focusContact);
-        const distStr = focusContact.entity === objective?.station
-          ? objectiveRange : formatDistance(focusContact.distWorld);
-        if (name) drawSmartLabel(name, distStr ? ` · ${distStr}` : '', focusContact, COLOR_FRAME_INK, { tagged: false, markRadius: 11 });
+        if (name) drawSmartLabel(name, '', focusContact, COLOR_FRAME_INK, { tagged: false, markRadius: 11 });
       }
     }
 

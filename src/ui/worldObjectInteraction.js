@@ -1,4 +1,5 @@
 import { isSwarmGlass } from './swarmGlass.js';
+import { fightGlassOn } from './fightGlass.js';
 import { isAdventureFlight } from './attentionGlass.js';
 import { throwActionCue } from './throwCue.js';
 import { verbChip } from './controlPrompts.js';
@@ -709,7 +710,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     if (denial?.targetId === entity.id) {
       const read = resolveMasslineBracketRead('invalid', denial.reason);
       if (read.state !== 'OUT OF RANGE') return bracketPaintText(read);
-      return Number.isFinite(denial.reach) ? `${OUT_OF_REACH} · rope ${formatDistance(denial.reach)}` : OUT_OF_REACH;
+      return Number.isFinite(denial.reach) && !fightGlassOn(state) ? `${OUT_OF_REACH} · rope ${formatDistance(denial.reach)}` : OUT_OF_REACH;
     }
     const lineWord = ropeVerdictWord(state, entity, player);
     if (!lineWord) return '';
