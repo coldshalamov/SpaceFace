@@ -59,6 +59,21 @@ test('the Swarm door lists Swarm, Daily and Ghost and no Gauntlet', () => {
   assert.equal(practiceLaunchFor(line)?.ruleset, SWARM_RULESET, 'a stored scored best line folds to Swarm');
 });
 
+test('the Swarm door card speaks in Kiln billing, not genre', () => {
+  const swarm = CRUCIBLE_MODE_CARDS.find((c) => c.ruleset === SWARM_RULESET);
+  assert.ok(swarm, 'the Swarm card is on the door');
+  assert.equal(swarm.blurb, 'Madame Kiln presents: thirty rounds, no refunds.',
+    'the Swarm card blurb is Kiln billing');
+  assert.equal(swarm.sub, 'Kills pay Scrap. Every level, a card.',
+    'the Swarm card sub states the house rule');
+  for (const card of CRUCIBLE_MODE_CARDS) {
+    for (const value of Object.values(card)) {
+      if (typeof value !== 'string') continue;
+      assert.ok(!/wave/i.test(value), `no door-card string says wave: ${value}`);
+    }
+  }
+});
+
 // ------------------------------------------------------------------- item 2: purse ----
 
 import { createPilotCardsView } from '../src/ui/pilotCards.js';

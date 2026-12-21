@@ -40,8 +40,8 @@ import { readPageProfileItem, writePageProfileItem } from '../../save/store/save
 
 // PQ-156.00: the catalog owns the three starter hulls; Hitch stays the default pick so a
 // Launch with no interaction emits the exact legacy ship_kestrel payload.
-/** The New Game screen's one line: what Adventure is. */
-export const NEW_GAME_PITCH = 'Adventure: start as hired labor in the Helios harbor. Rope rocks, take jobs, own asteroids.';
+/** The New Game screen's one line: the game's own hook. */
+export const NEW_GAME_PITCH = "I went to prison for moving things I shouldn't. They gave me a ship that can move anything.";
 const DEFAULT_STARTER = starterById(DEFAULT_STARTER_ID) || NEW_GAME_STARTERS[0];
 const SHIP_BY_ID = new Map(SHIPS.map((def) => [def.id, def]));
 const FITTABLE_BY_ID = new Map();

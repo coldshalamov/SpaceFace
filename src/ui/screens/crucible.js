@@ -715,8 +715,8 @@ export const CRUCIBLE_MODE_CARDS = Object.freeze([
     ruleset: SWARM_RULESET,
     label: 'Swarm',
     verb: 'Launch Swarm',
-    blurb: 'Build a ship and survive waves of enemies.',
-    sub: 'Thirty rounds. Kills pay Scrap for guns on the floor; every level up is a card.',
+    blurb: 'Madame Kiln presents: thirty rounds, no refunds.',
+    sub: 'Kills pay Scrap. Every level, a card.',
   },
 ]);
 
