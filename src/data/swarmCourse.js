@@ -119,8 +119,8 @@ export const SWARM_COURSE = Object.freeze([
   // Required by the lesson: the lane-close room salts the flight path with mines to return.
   courseRound(8, 'Breadcrumbs', 'Their mines are yours. Throw them back.', 'mine_drift',
     'Dinner is served. Mind your feet.', roomSpec('shutter_lane_close')),
-  // The drag cushion keeps hooked bodies close enough for the pull-and-throw lesson.
-  courseRound(9, 'Tug of War', 'They hook you. Pull harder. Throw them.', null,
+  // The drag cushion keeps latched bodies close enough for the pull-and-throw lesson.
+  courseRound(9, 'Tug of War', 'They latch on. Pull harder. Throw them.', null,
     'Attached already? Pull, darling. Pull.', roomSpec('absorbent_screen')),
   // The wing breaks into the crusher corridor named by the twist.
   courseRound(10, 'Corsair Wing', 'Break the wing. Then mind the crusher.', null,

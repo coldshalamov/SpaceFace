@@ -49,7 +49,7 @@ const AUTHORED = [
   [6, 'The Charge', 'They charge straight. Be somewhere else.'],
   [7, 'Long Shots', 'Hide behind rocks. Pick off the edges.'],
   [8, 'Breadcrumbs', 'Their mines are yours. Throw them back.'],
-  [9, 'Tug of War', 'They hook you. Pull harder. Throw them.'],
+  [9, 'Tug of War', 'They latch on. Pull harder. Throw them.'],
   [10, 'Corsair Wing', 'Break the wing. Then mind the crusher.'],
   [11, 'The Umbrella', 'Kill the Warden. The rest go bare.'],
   [12, 'Delivery', 'Cut the container loose before it stops.'],
