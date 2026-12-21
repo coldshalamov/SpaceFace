@@ -279,9 +279,11 @@ test('the explicit optional opening cook retains the intro species profile', asy
   const block = cook.toString();
   assert.match(block, /resources\.add\(roster\.root\)/);
   assert.match(block, /const roots = \[\.\.\.resources\]/);
-  assert.match(block, /prepareStartupGpuResidency\(renderer, options\.skipBuffers \? roots : \[scene, \.\.\.roots\]/);
-  assert.match(block, /const tableRoots = .*roots/);
-  assert.match(block, /await run\(tableRoots,/);
+  // The roster root reaches upload and the program table as leaves selected from the
+  // one opening attachment index, not as a second subtree walk.
+  assert.match(block, /const uploadDraws = frame\.select\(roots\)/);
+  assert.match(block, /const tableDraws = frame\.select\(\[\.\.\.roots, \.\.\.extras\]\)/);
+  assert.match(block, /prepareOpeningDrawBatches\(frame, tableDraws, uploadDraws,/);
 });
 
 test('ordinary opening keeps its live/embark hull set and releases the warm after first paint', () => {

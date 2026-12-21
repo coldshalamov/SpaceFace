@@ -2754,6 +2754,18 @@ export function bindEnvironmentToStandardMaterials(root, envMap) {
   return step.value;
 }
 
+export function bindOpeningEnvironment(draw, envMap) {
+  if (!envMap) return 0;
+  let count = 0;
+  for (const material of materialList(draw)) {
+    if (material.isMeshStandardMaterial !== true || material.envMap === envMap) continue;
+    material.envMap = envMap;
+    material.needsUpdate = true;
+    count++;
+  }
+  return count;
+}
+
 /** Chunked twin of bindEnvironmentToStandardMaterials: iterative pre-order walk
  * with the same node order as Object3D.traverse, yielding every `nodesPerSlice`
  * visited nodes so a cook can drive the stamp walk on its own slice clock. */
@@ -2772,16 +2784,7 @@ export function* bindEnvironmentToStandardMaterialsSteps(root, envMap, nodesPerS
     }
     if (object && !visited.has(object)) {
       visited.add(object);
-      const materials = Array.isArray(object.material)
-        ? object.material
-        : (object.material ? [object.material] : []);
-      for (const material of materials) {
-        if (!material || material.isMeshStandardMaterial !== true) continue;
-        if (material.envMap === envMap) continue;
-        material.envMap = envMap;
-        material.needsUpdate = true;
-        count += 1;
-      }
+      count += bindOpeningEnvironment(object, envMap);
     }
     sinceYield += 1;
     if (sinceYield >= every) {
@@ -2792,7 +2795,7 @@ export function* bindEnvironmentToStandardMaterialsSteps(root, envMap, nodesPerS
   return count;
 }
 
-function isLiveFirstFlightEffect(object) {
+export function isLiveFirstFlightEffect(object) {
   const name = String(object && object.name || '');
   const data = (object && object.userData) || {};
   if (data.precompileStaging === true) return false;
@@ -3499,7 +3502,7 @@ export function collectPotentialShadowCastSubjects(roots, nodeBudget = null) {
 // next), identical drawable/geometry/userData/material verdicts and nodeBudget
 // debit — the boot cook's depth ceremony drives this instead of paying one
 // atomic subtree census per pass.
-export function* collectPotentialShadowCastSubjectsSteps(roots, nodeBudget = null, yieldEvery = 512) {
+export function* collectPotentialShadowCastSubjectsSteps(roots, nodeBudget = null, yieldEvery = 512, leavesOnly = false) {
   const list = Array.isArray(roots) ? roots : [roots];
   const casting = [];
   const seen = new Set();
@@ -3527,7 +3530,7 @@ export function* collectPotentialShadowCastSubjectsSteps(roots, nodeBudget = nul
           }
         }
       }
-      const children = object && object.children;
+      const children = !leavesOnly && object && object.children;
       if (children) {
         for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
       }
@@ -10741,8 +10744,8 @@ export function collectStartupTextures(subjects) {
  * visited objects so an async admission driver paces a cohort's collect
  * instead of paying the whole traverse inside one task.
  */
-export function* collectStartupTexturesSteps(subjects, sliceEvery = 256) {
-  const resources = yield* collectStartupResourcesSteps(subjects, sliceEvery, true, false);
+export function* collectStartupTexturesSteps(subjects, sliceEvery = 256, leavesOnly = false) {
+  const resources = yield* collectStartupResourcesSteps(subjects, sliceEvery, true, false, null, leavesOnly);
   return resources.textures;
 }
 
@@ -10751,7 +10754,7 @@ export function* collectStartupAdmissionResourcesSteps(subjects, { includeTextur
   return yield* collectStartupResourcesSteps(subjects, sliceEvery, includeTextures, true);
 }
 
-function* collectStartupResourcesSteps(subjects, sliceEvery, includeTextures, includeGeometries, skipTextures = null) {
+function* collectStartupResourcesSteps(subjects, sliceEvery, includeTextures, includeGeometries, skipTextures = null, leavesOnly = false) {
   const textures = includeTextures ? new Set() : null;
   const seenMaterials = includeTextures ? new Set() : null;
   const geometries = includeGeometries ? new Set() : null;
@@ -10805,7 +10808,7 @@ function* collectStartupResourcesSteps(subjects, sliceEvery, includeTextures, in
         }
       }
       collectGeometry?.(object);
-      const children = object.children;
+      const children = !leavesOnly && object.children;
       if (children) for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
     }
   }
@@ -10915,7 +10918,7 @@ export function* collectStartupGeometryDrawablesSteps(subjects, options = {}, sl
         strideAt = clockNow();
       }
       visit(object);
-      const children = object.children;
+      const children = !options.leavesOnly && object.children;
       if (children) for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
     }
   }
@@ -11686,14 +11689,16 @@ export function captureGpuResidencyPass(renderer, target, pass = 'color') {
     }
     return gpu.attach(layout, draw, life, openingPreparedLeafKey(draw, options.context?.()));
   }
-  function attachSubject(root, life, touch, missing) {
+  function attachSubject(root, life, touch, missing, openingDraws) {
     if (missing) missing.length = 0;
     if (!touch?.drawnLeafIds?.length || touch.skipped || touch.contextLost || touch.incomplete
         || !current() || !life.current()) return false;
     const drawn = new Set(touch.drawnLeafIds);
-    root.traverse(draw => {
+    const accept = draw => {
       if (drawn.has(draw.uuid) && attach(draw, life, missing)) drawn.delete(draw.uuid);
-    });
+    };
+    if (openingDraws) openingDraws.forEach(accept);
+    else root.traverse(accept);
     // A missing owner or removed draw invalidates the receipt. Only live leaves
     // with incomplete layout/buffer proof can be prepared for a fresh draw.
     if (missing && drawn.size !== missing.length) missing.length = 0;
@@ -11779,7 +11784,7 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
       assertCurrent();
     }
   } else if (typeof collectStartupTexturesSteps === 'function') {
-    const collectIt = collectStartupTexturesSteps(subjects);
+    const collectIt = collectStartupTexturesSteps(subjects, 256, options.leavesOnly);
     for (;;) {
       const collectStep = collectIt.next();
       if (collectStep.done) { textures = collectStep.value; break; }

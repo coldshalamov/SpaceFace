@@ -323,9 +323,9 @@ function leafContribution(object, frustum, options = {}) {
 // pays a fresh walk. Yields every 512 visited nodes so a ~21k-node live walk
 // can pace under a slice clock. Children are iterated from the recorded copy,
 // so the leaf list and its snapshot always describe the same graph state.
-function* recordOpeningNodeSteps(node, snapshot, leaves, pace) {
+function* recordOpeningNodeSteps(node, snapshot, leaves, pace, inventory) {
   if (!node) return;
-  if (node.visible === false) {
+  if (!inventory && node.visible === false) {
     snapshot.push({
       node, parent: node.parent || null, visible: node.visible,
       drawable: isDrawable(node), children: null,
@@ -334,15 +334,26 @@ function* recordOpeningNodeSteps(node, snapshot, leaves, pace) {
   }
   pace.count += 1;
   if (pace.count % 512 === 0) yield;
-  const drawable = isDrawable(node);
+  const drawable = isDrawable(node) || (!!inventory && node.isInstancedMesh === true);
   const children = Array.from(node.children || []);
-  snapshot.push({
+  const row = {
     node, parent: node.parent || null, visible: node.visible, drawable, children,
-  });
+  };
+  if (inventory) {
+    row.start = leaves.length;
+    inventory.ranges.set(node, row);
+    if (inventory.isEffect?.(node)) inventory.effects.push(node);
+    if (node.addEventListener && inventory.watch) {
+      node.addEventListener('childadded', inventory.changed);
+      node.addEventListener('childremoved', inventory.changed);
+    } else inventory.needsCheck = true;
+  }
+  snapshot.push(row);
   if (drawable) leaves.push(node);
   for (const child of children) {
-    yield* recordOpeningNodeSteps(child, snapshot, leaves, pace);
+    yield* recordOpeningNodeSteps(child, snapshot, leaves, pace, inventory);
   }
+  if (inventory) row.end = leaves.length;
 }
 
 function* enumerateOpeningRootSteps(root) {
@@ -355,14 +366,14 @@ function* enumerateOpeningRootSteps(root) {
 // Exact reuse check: every recorded field must still compare equal against
 // the live node. Reads identities only — no traversal into unrecorded nodes,
 // no predicates, no hash of any manifest.
-function* openingLeafSnapshotValidSteps(snapshot) {
+function* openingLeafSnapshotValidSteps(snapshot, inventory = false) {
   let visited = 0;
   for (const record of snapshot) {
     if ((++visited % 512) === 0) yield;
     const node = record.node;
     if ((node.parent || null) !== record.parent) return false;
-    if (node.visible !== record.visible) return false;
-    if (isDrawable(node) !== record.drawable) return false;
+    if (!inventory && node.visible !== record.visible) return false;
+    if ((isDrawable(node) || (inventory && node.isInstancedMesh === true)) !== record.drawable) return false;
     if (record.children !== null) {
       const live = node.children;
       const liveLength = live && typeof live.length === 'number' ? live.length : 0;
@@ -390,6 +401,175 @@ function* openingRawLeavesSteps(root, force = false) {
   };
   openingLeafCache.set(root, entry);
   return entry.leaves;
+}
+
+// One opening owns the attachment index. Index each outer owner, including hidden
+// layers, once. A nested effect is a range in its owner's draw list. A detached
+// specimen is its own owner. Only a changed attachment rebuilds its index.
+export function createOpeningResourceRoster({ scene, isEffect, captureLife, current = () => true }) {
+  let entries = new WeakMap();
+  let records = new WeakMap();
+  let epoch = 0;
+  let released = false;
+  const watched = new Set();
+  function unwatch(entry) {
+    if (!entry?.watch) return;
+    watched.delete(entry);
+    for (const { node } of entry.snapshot) {
+      node.removeEventListener?.('childadded', entry.changed);
+      node.removeEventListener?.('childremoved', entry.changed);
+    }
+    entry.watch = false;
+    entry.needsCheck = true;
+  }
+  function clearWatches() {
+    for (const entry of watched) unwatch(entry);
+  }
+  function invalidate(root) {
+    if (root) {
+      unwatch(entries.get(ownerOf(root)));
+      entries.delete(ownerOf(root));
+      return;
+    }
+    ++epoch;
+    clearWatches();
+    entries = new WeakMap();
+    records = new WeakMap();
+  }
+  function ownerOf(node) {
+    while (node.parent && node.parent !== scene) node = node.parent;
+    return node;
+  }
+  function attached(root, entry) {
+    if (!entry?.current() || entries.get(ownerOf(root)) !== entry) return false;
+    if (entry.checked === entry.revision && !entry.needsCheck) return true;
+    // A graft during a yield must not reach the GPU under an older plan.
+    // A depth pass can also borrow and restore the same children.
+    const check = openingLeafSnapshotValidSteps(entry.snapshot, true);
+    let step;
+    do { step = check.next(); } while (!step.done);
+    if (step.value) entry.checked = entry.revision;
+    return step.value;
+  }
+  function* refreshSteps(extraRoots = [], includeScene = true) {
+    const version = epoch;
+    const owners = new Map();
+    const roots = new Set(includeScene ? scene?.children : []);
+    for (const root of extraRoots) if (root && root !== scene) roots.add(ownerOf(root));
+    const effects = [];
+    const drawables = [];
+    // Three publishes grafts on their immediate parent. A temporary depth
+    // stage may have restored exactly the old children, so verify a dirty
+    // owner before replacing it. Unchanged owners never scan their nodes.
+    if (includeScene) {
+      for (const entry of watched) if (!roots.has(entry.root)) unwatch(entry);
+    }
+    let visited = 0;
+    for (const root of roots) {
+      if ((++visited % 64) === 0) yield;
+      let entry = entries.get(root);
+      if (entry && (entry.checked !== entry.revision || entry.needsCheck)) {
+        // A cancelled iterator must never acknowledge an unfinished check.
+        // A second graft while suspended still owes its own validation.
+        const revision = entry.revision;
+        const valid = yield* openingLeafSnapshotValidSteps(entry.snapshot, true);
+        if (valid) entry.checked = revision;
+        else if (entries.get(root) === entry) invalidate(root);
+        entry = entries.get(root);
+      }
+      if (!entry || !entry.current()) {
+        unwatch(entry);
+        const life = captureLife?.(root);
+        const parent = root.parent;
+        const data = root.userData;
+        const generation = data?.presentationOccupantGeneration;
+        const fit = data?.loadoutFingerprint;
+        const fitted = data?.playerFlightPackage;
+        entry = {
+          root, watch: !released && parent === scene, checked: 0, revision: 0,
+          changed: () => { entry.revision++; },
+          snapshot: [], leaves: [], effects: [], ranges: new WeakMap(), isEffect,
+          current: () => root.parent === parent && root.userData === data
+            && data?.presentationOccupantGeneration === generation && data?.loadoutFingerprint === fit
+            && data?.playerFlightPackage === fitted && life?.current() !== false,
+        };
+        openingRepeatWork.leafWalks++;
+        let published = false;
+        if (entry.watch) watched.add(entry);
+        try {
+          yield* recordOpeningNodeSteps(root, entry.snapshot, entry.leaves, { count: 0 }, entry);
+          if (!released && version === epoch && current()) {
+            unwatch(entries.get(root));
+            entries.set(root, entry);
+            published = true;
+          }
+        } finally {
+          if (!published) unwatch(entry);
+        }
+      }
+      owners.set(root, entry);
+      if (root.parent === scene) {
+        for (const leaf of entry.leaves) drawables.push(leaf);
+        for (const effect of entry.effects) effects.push(effect);
+      }
+    }
+    function entryFor(root) { return owners.get(ownerOf(root)); }
+    function changedRoots() {
+      const changed = new Set();
+      // Direct scene mounts are outside the individual subtree watches.
+      // Removals of required owners are checked by the plan's own stamps.
+      if (includeScene) {
+        for (const root of scene?.children || []) {
+          if (!owners.has(root) && (isDrawable(root) || root.children?.length || isEffect?.(root))) changed.add(root);
+        }
+      }
+      for (const [root, entry] of owners) {
+        if ((entry.checked !== entry.revision || entry.needsCheck || entries.get(root) !== entry)
+            && !attached(root, entry) && (!entry.watch || root.parent === scene)) changed.add(root);
+      }
+      return changed;
+    }
+    function draws(root) {
+      if (root === scene) return drawables;
+      const entry = entryFor(root);
+      const range = entry?.ranges.get(root);
+      if (!range) return [];
+      return range.start === 0 && range.end === entry.leaves.length
+        ? entry.leaves : entry.leaves.slice(range.start, range.end);
+    }
+    function select(roots) {
+      const selected = new Set();
+      for (const root of roots) if (root) for (const leaf of draws(root)) selected.add(leaf);
+      return [...selected];
+    }
+    function visible(root, camera, includeOffscreen = false, shadowCamera = null) {
+      const frustum = includeOffscreen ? null : makeFrustum(camera);
+      const shadow = makeFrustum(shadowCamera);
+      return draws(root).filter(leaf => {
+        if (!hasDrawableInstance(leaf)) return false;
+        for (let node = leaf; node; node = node.parent) if (node.visible === false) return false;
+        return leafContribution(leaf, frustum, { camera, includeOffscreen })
+          || (shadowCamera && leaf.castShadow === true && leafContribution(leaf, shadow, { camera: shadowCamera }));
+      });
+    }
+    return {
+      drawables, effects, select, visible, entryFor, refreshSteps, changedRoots,
+      current: () => !released && version === epoch && current(),
+      attached,
+      record(leaf) {
+        let record = records.get(leaf);
+        if (!record || !openingBindingMatches(leaf, record)) {
+          record = buildOpeningLeafRecord(leaf);
+          records.set(leaf, record);
+        }
+        return record;
+      },
+    };
+  }
+  return {
+    current: () => !released && current(), refreshSteps, invalidate,
+    release() { released = true; invalidate(); },
+  };
 }
 
 // Per-view pass predicate over the shared enumeration: instance presence and
@@ -825,9 +1005,7 @@ function planDeclaredProgramKey(material, customKey) {
 
 // One leaf's admitted record: geometry identity/descriptor inputs, per-material
 // texture refs/ids and program keys, and the shadow-pass extras. Built once per
-// leaf per plan build and passed explicitly to that build's consumers (census,
-// plan, resource sets) within the same synchronous call — never cached across
-// calls, so a later call always reads the leaf as it then is.
+// leaf and shared across the census, plan and receipt while the binding matches.
 function buildOpeningLeafRecord(leaf) {
   const geometry = leaf.geometry || null;
   const materials = [];
@@ -843,6 +1021,7 @@ function buildOpeningLeafRecord(leaf) {
     }
     materials.push({
       material,
+      version: material.version,
       stableIdNoFallback: stableId(material, ''),
       refs,
       ids,
@@ -853,6 +1032,10 @@ function buildOpeningLeafRecord(leaf) {
     materialTextureIds.push(...ids);
   }
   return {
+    parent: leaf.parent,
+    castShadow: leaf.castShadow === true,
+    depth: leaf.customDepthMaterial,
+    distance: leaf.customDistanceMaterial,
     geometry,
     geometryName: geometry ? String(geometry.name || '') : '',
     geometryBytes: geometry ? geometryByteLength(geometry) : 0,
@@ -862,6 +1045,42 @@ function buildOpeningLeafRecord(leaf) {
     materialTextureIds,
     shadow: null,
   };
+}
+
+// Materials can be replaced without changing a program key, and texture slots
+// can be edited without a needsUpdate. Compare the actual bindings, including
+// the two shadow passes, before sharing a previously captured resource record.
+// A record is only reused at the same material version. Plan staleness ignores
+// the version: a needsUpdate that changes the program is caught by the receipt's
+// program-binding check and compiles behind the held frame instead.
+function openingBindingMatches(leaf, record, sameVersion = true) {
+  if (leaf.parent !== record.parent || leaf.geometry !== record.geometry
+      || (leaf.castShadow === true) !== record.castShadow
+      || leaf.customDepthMaterial !== record.depth || leaf.customDistanceMaterial !== record.distance) return false;
+  const materials = materialList(leaf);
+  if (materials.length !== record.materials.length) return false;
+  for (let i = 0; i < materials.length; i++) {
+    const entry = record.materials[i];
+    if (materials[i] !== entry.material || (sameVersion && materials[i].version !== entry.version)
+        || !texturesMatch(materials[i], entry.refs)) return false;
+  }
+  return !record.shadow || texturesMatch(record.depth, record.shadow.textureRefs, record.distance);
+}
+
+function texturesMatch(material, refs, distance) {
+  let index = 0;
+  for (const value of [material, distance]) {
+    if (!value) continue;
+    for (const name in value) {
+      const texture = value[name];
+      if (texture?.isTexture && texture !== refs[index++]) return false;
+    }
+    for (const name in value.uniforms) {
+      const texture = value.uniforms[name]?.value;
+      if (texture?.isTexture && texture !== refs[index++]) return false;
+    }
+  }
+  return index === refs.length;
 }
 
 function buildOpeningLeafShadowRecord(record, leaf) {
@@ -887,22 +1106,19 @@ function buildOpeningLeafShadowRecord(record, leaf) {
   };
 }
 
-// Fresh record per call: no cross-call cache and no revalidation. Within one
-// synchronous plan build the same record object is shared by that build's
-// consumers, so each leaf is still enumerated once there.
+// Standalone callers without an opening roster always sample live resources.
 function openingLeafRecordFor(leaf) {
   if (!leaf || typeof leaf !== 'object') return null;
   return buildOpeningLeafRecord(leaf);
 }
 
-// Lazy field of the ephemeral per-build record: built on first use within the
-// build and reused by that build's later consumers, with no revalidation.
+// Non-casters never pay for a shadow record.
 function openingLeafShadowFor(record, leaf) {
   if (!record.shadow) record.shadow = buildOpeningLeafShadowRecord(record, leaf);
   return record.shadow;
 }
 
-function collectResourceIdentitySets(leaves, route, explicitTextures = []) {
+function collectResourceIdentitySets(leaves, route, explicitTextures = [], recordFor = openingLeafRecordFor) {
   const geometryBufferIds = new Set();
   const blockingTextureIds = new Set();
   const shadowResourceIds = new Set();
@@ -913,7 +1129,7 @@ function collectResourceIdentitySets(leaves, route, explicitTextures = []) {
   }
   for (const leaf of leaves || []) {
     if (!leaf) continue;
-    const record = openingLeafRecordFor(leaf);
+    const record = recordFor(leaf);
     if (!record) continue;
     if (record.geometryId) geometryBufferIds.add(record.geometryId);
     for (const id of record.materialTextureIds) blockingTextureIds.add(id);
@@ -964,7 +1180,7 @@ function producerCensusForLeaves(root, boundary, leaves, options, records = null
   for (const record of leafRecords) {
     if (!record) continue;
     for (const entry of record.materials) {
-      const key = openingProgramSubjectKey(entry.material);
+      const key = entry.subjectKey ??= openingProgramSubjectKey(entry.material);
       if (!key || seenPrograms.has(key)) continue;
       seenPrograms.add(key);
       programs.push({
@@ -1058,7 +1274,7 @@ export function combineOpeningProducerCensuses(censuses = []) {
   });
 }
 
-function packageInfoFor(root) {
+function packageInfoFor(root, attachment) {
   let found = null;
   const chain = [];
   for (let cursor = root; cursor; cursor = cursor.parent) chain.push(cursor);
@@ -1082,7 +1298,7 @@ function packageInfoFor(root) {
   // Some package adapters stamp the immutable package on a leaf rather than the owning boundary.
   // Inspect descendants only as a fallback; the returned value is copied into metadata below.
   if (root && typeof root.traverse === 'function') {
-    root.traverse((node) => {
+    const inspect = (node) => {
       if (found && found.packageInfo
         && (found.packageInfo.contentHash || found.packageInfo.hash)) return;
       const data = node && node.userData || {};
@@ -1099,14 +1315,20 @@ function packageInfoFor(root) {
         const fallback = packageInfos.find((value) => value && typeof value === 'object');
         if (fallback) found = { node, packageInfo: fallback };
       }
-    });
+    };
+    if (attachment) {
+      for (const { node } of attachment.snapshot) {
+        if (root === node || objectReachesScene(node, root)) inspect(node);
+        if (found?.packageInfo.contentHash || found?.packageInfo.hash) break;
+      }
+    } else root.traverse(inspect);
   }
   return found;
 }
 
-function productionBoundary(root) {
+function productionBoundary(root, attachment) {
   const data = root && root.userData || {};
-  const packageRecord = packageInfoFor(root);
+  const packageRecord = packageInfoFor(root, attachment);
   const packageInfo = packageRecord && packageRecord.packageInfo || null;
   const contract = data.renderContract || data.authoredRenderContract || null;
   const contentHash = packageInfo && (packageInfo.contentHash || packageInfo.hash) || null;
@@ -1333,12 +1555,43 @@ function reconcileOpeningCensus(options, liveRoots, subjects, resources, route, 
   return { producerCensus, producerResources, matches, pipeline, diagnostics };
 }
 
+// The live owner and its validation stamps stay out of the serializable manifest.
+const planAttachments = new WeakMap();
+
+export function openingPlanIsCurrent(plan) {
+  const stamp = planAttachments.get(plan);
+  if (!stamp) return true;
+  const { frame, mounted, bindings } = stamp;
+  if (!frame.current()) return false;
+  // Only what this plan promised can make it stale. A root mounted after
+  // planning (a spawn, a streamed rock) is an extra for the receipt to report,
+  // never a reason to fail the launch; the cook admits it in its next batch.
+  for (const [root, entry] of mounted) if (!frame.attached(root, entry)) return false;
+  for (const [leaf, record] of bindings) {
+    if (!openingBindingMatches(leaf, record, false)) return false;
+  }
+  return true;
+}
+
+export function openingTouchDrawables(plan) {
+  return planAttachments.get(plan)?.frame.drawables;
+}
+
+// The submit observation owns immutable identities after the first frame.
+// Drop the index so the picture doesn't retain dormant or retired owners.
+export function releaseOpeningPlan(plan) {
+  planAttachments.delete(plan);
+}
+
 /**
  * Build and freeze the exact first-picture manifest. `candidates` are real live production roots;
  * `textures` may include scene.background/environment textures that have no Object3D leaf.
  */
 export function createOpeningSubmissionPlan(options = {}) {
   const route = routeMetadata(options);
+  const frame = options.frame;
+  const mounted = new Map();
+  const bindings = new Map();
   const candidates = arrayFrom(options.candidates || options.roots).map(normalizeCandidate);
   const liveRoots = [];
   const roots = [];
@@ -1358,15 +1611,20 @@ export function createOpeningSubmissionPlan(options = {}) {
     // A pool or entity selected before a yield may have left the scene with the previous run.
     const detached = options.scene && !objectReachesScene(root, options.scene);
     if (detached && candidate.role !== 'player') return;
-    const leaves = detached ? [] : collectOpeningSubmissionLeaves(root, {
+    const offscreen = candidate.includeOffscreen === true || options.includeOffscreen === true;
+    const leaves = detached ? [] : frame
+      ? frame.visible(root, options.camera, offscreen, options.shadowCamera)
+      : collectOpeningSubmissionLeaves(root, {
       camera: options.camera,
-      includeOffscreen: candidate.includeOffscreen === true || options.includeOffscreen === true,
+      includeOffscreen: offscreen,
     });
     // Pools that went dormant still warm through pooledResourceSubjects. They no longer
     // owe a visible draw. A missing player must still hold the picture for recapture.
     if (!leaves.length && (candidate.role === 'firstFrameDerivedPool' || candidate.role === 'vfx')) return;
     const rootId = stableId(root, `root:${candidateIndex}`);
-    const boundary = productionBoundary(root);
+    const attachment = frame?.entryFor(root);
+    if (frame) mounted.set(root, attachment);
+    const boundary = productionBoundary(root, attachment);
     const rootDescriptor = {
       id: rootId,
       name: String(root.name || ''),
@@ -1380,7 +1638,13 @@ export function createOpeningSubmissionPlan(options = {}) {
     // One record per leaf feeds the descriptor, subjects, texture set,
     // captured carriers, resource sets, and any census rebuild below — the leaf is
     // enumerated once here, not once per consumer.
-    const rootRecords = leaves.map((leaf) => openingLeafRecordFor(leaf));
+    const rootRecords = leaves.map(leaf => {
+      if (!bindings.has(leaf)) {
+        options.prepareDraw?.(leaf);
+        bindings.set(leaf, frame ? frame.record(leaf) : openingLeafRecordFor(leaf));
+      }
+      return bindings.get(leaf);
+    });
     liveRoots.push({ root, boundary, leaves, records: rootRecords, descriptor: rootDescriptor });
     roots.push(rootDescriptor);
     for (let leafIndex = 0; leafIndex < leaves.length; leafIndex += 1) {
@@ -1406,7 +1670,7 @@ export function createOpeningSubmissionPlan(options = {}) {
         });
         materialRefs.push(materialId);
         for (const texture of entry.refs) textureRefs.add(texture);
-        const openingProgramSubjectKeyValue = openingProgramSubjectKey(material);
+        const openingProgramSubjectKeyValue = entry.subjectKey = openingProgramSubjectKey(material);
         programCompileSubjects.push({
           id: `${leafId}:${materialId}`,
           leafId,
@@ -1512,20 +1776,22 @@ export function createOpeningSubmissionPlan(options = {}) {
       shadowResourceIds: [...shadowResourceIds].sort(),
     };
   })();
+  const inventory = frame && combineOpeningProducerCensuses(liveRoots.map(({ root, boundary, leaves, records }) =>
+    producerCensusForLeaves(root, boundary, leaves, { route, textures: explicitTextures }, records)));
   const {
     producerCensus, producerResources, matches: resourceIdentityCensusMatches,
     pipeline: firstPlayablePipelineSet, diagnostics,
   } = reconcileOpeningCensus({
     contentHash: packageHash,
-    requiredContentHashes: options.requiredContentHashes
+    requiredContentHashes: inventory?.requiredContentHashes || options.requiredContentHashes
       || (requiredContentHashes.length > 0
         ? requiredContentHashes
         : packageHash ? [{ contentHash: packageHash, verified: options.contentHashVerified === true }] : []),
-    contentHashVerified: options.contentHashVerified,
-    globalProgramKeys: options.globalProgramKeys,
-    openingProgramKeys,
-    producerCensus: options.producerCensus,
-    producerResourceIdentitySets: options.producerResourceIdentitySets,
+    contentHashVerified: inventory?.contentHashesVerified ?? options.contentHashVerified,
+    globalProgramKeys: inventory?.globalProgramKeys || options.globalProgramKeys,
+    openingProgramKeys: inventory?.openingProgramKeys || openingProgramKeys,
+    producerCensus: inventory || options.producerCensus,
+    producerResourceIdentitySets: inventory?.resourceIdentitySets || options.producerResourceIdentitySets,
   }, liveRoots, programCompileSubjects, resourceIdentitySets, route, explicitTextures);
   const uncoveredLeaf = drawLeaves.find(({ materialIds }) => materialIds.length === 0);
   const uncoveredProgramLeaf = uncoveredLeaf ? {
@@ -1547,7 +1813,16 @@ export function createOpeningSubmissionPlan(options = {}) {
   // captured producer while a genuinely new mid-flight object still fails the gate.
   const pooledResourceSubjects = arrayFrom(options.pooledResourceSubjects);
   const pooledResourceIdentitySets = pooledResourceSubjects.length > 0
-    ? collectResourceIdentitySets(pooledResourceSubjects, route, [])
+    ? collectResourceIdentitySets(pooledResourceSubjects, route, [], leaf => {
+      if (bindings.has(leaf)) return bindings.get(leaf);
+      options.prepareDraw?.(leaf);
+      const record = frame ? frame.record(leaf) : openingLeafRecordFor(leaf);
+      if (frame && leaf.userData?.spacefaceOpeningImmediateFirstUse === true) {
+        bindings.set(leaf, record);
+        mounted.set(leaf, frame.entryFor(leaf));
+      }
+      return record;
+    })
     : null;
   const shadowResources = resourceIdentitySets.shadowResourceIds.map((id) => ({
     id,
@@ -1626,6 +1901,7 @@ export function createOpeningSubmissionPlan(options = {}) {
     options.scene,
     options.camera,
   ].filter(Boolean));
+  if (frame) planAttachments.set(plan, { frame, mounted, bindings });
   return freeze(plan, new Set(), liveReferences);
 }
 
@@ -1636,10 +1912,8 @@ export function createOpeningSubmissionReceipt(renderer, plan, options = {}) {
   return step.value;
 }
 
-// Stepped twin: the receipt pays a live full-scene leaf walk and an
-// O(subjects×materials) binding probe twice per boot — yields split the legs so
-// async callers can pace it under their slice clocks. The sync driver above
-// exhausts it inline for identical receipt content.
+// The receipt inherits the plan's admitted identities. Only driver bindings
+// need a fresh sample after compilation.
 export function* createOpeningSubmissionReceiptSteps(renderer, plan, options = {}) {
   const info = renderer && renderer.info || {};
   const memory = info.memory || {};
@@ -1660,11 +1934,9 @@ export function* createOpeningSubmissionReceiptSteps(renderer, plan, options = {
     ? plan.firstPlayablePipelineSet.admittedProgramKeys.map((entry) => String(entry.key || '')).filter(Boolean)
     : [];
   const pooled = plan && plan.pooledResourceIdentitySets || {};
-  // Live walk at receipt time: loading admission can attach textures/geometries after the
-  // plan's frozen resourceIdentitySets were captured. Validation re-walks the live scene, so
-  // `before` must name those already-resident identities or the first-draw gate reports
-  // uncaptured-first-draw-resource and fail-opens. Required stays plan-bound (exact leaves).
-  const liveResources = yield* currentPlanResourceIdentitySetsSteps(plan);
+  // A rehearsal can add linked programs, but must never bless a changed
+  // mount by collecting its replacement into the old plan's receipt.
+  const liveResources = planAttachments.has(plan) ? {} : yield* currentPlanResourceIdentitySetsSteps(plan);
   const before = {
     programCacheKeys: rendererProgramKeys(renderer),
     geometryBufferIds: [...unionSet(
@@ -1750,19 +2022,24 @@ function difference(actual, allowed) {
 
 function* currentPlanResourceIdentitySetsSteps(plan, camera = undefined) {
   const leaves = new Set(Array.isArray(plan && plan.compileSubjects) ? plan.compileSubjects : []);
+  const stamp = planAttachments.get(plan);
+  const view = camera === undefined ? plan?.camera : camera;
+  const frame = stamp && (yield* stamp.frame.refreshSteps());
   if (plan && plan.scene) {
-    const sceneLeaves = yield* collectOpeningSubmissionLeavesSteps(plan.scene, {
-      camera: camera === undefined ? plan.camera : camera,
-      live: true,
-    });
-    for (const leaf of sceneLeaves) leaves.add(leaf);
+    if (frame) {
+      for (const leaf of frame.visible(plan.scene, view)) leaves.add(leaf);
+    } else {
+      for (const root of plan.scene.children || []) {
+        for (const leaf of yield* collectOpeningSubmissionLeavesSteps(root, { camera: view })) leaves.add(leaf);
+      }
+    }
   }
   const explicitTextures = [
     plan && plan.scene && plan.scene.background,
     plan && plan.scene && plan.scene.environment,
     ...(Array.isArray(plan && plan.textureRefs) ? plan.textureRefs : []),
   ].filter((texture) => texture && texture.isTexture === true);
-  return collectResourceIdentitySets([...leaves], plan && plan.route || {}, explicitTextures);
+  return collectResourceIdentitySets(leaves, plan && plan.route || {}, explicitTextures, frame?.record);
 }
 
 function currentPlanResourceIdentitySets(plan, camera = undefined) {
@@ -1968,8 +2245,9 @@ export function validateOpeningSubmissionReceipt(receipt, renderer, firstDrawCen
     required.programBindingFailures,
   ].every((value) => Array.isArray(value));
   const missingProgramBindings = bindingRevalidation.failures;
+  const staleAttachment = !observation && !openingPlanIsCurrent(receipt?.plan);
   return freeze({
-    ok: !!(planComplete && exactReceipt && (!observation || observation.complete === true)
+    ok: !!(!staleAttachment && planComplete && exactReceipt && (!observation || observation.complete === true)
       && receipt.planSchema === OPENING_SUBMISSION_PLAN_SCHEMA
       && missingProgramBindings.length === 0 && uncaptured.length === 0),
     baseline,
@@ -1986,7 +2264,8 @@ export function validateOpeningSubmissionReceipt(receipt, renderer, firstDrawCen
     missingTextureIds,
     missingShadowResourceIds,
     missingProgramBindings,
-    reason: observation && observation.complete !== true
+    reason: staleAttachment ? 'stale-opening-attachment'
+      : observation && observation.complete !== true
       ? 'incomplete-first-draw-observation'
       : !planComplete
       ? 'incomplete-opening-submission-plan'

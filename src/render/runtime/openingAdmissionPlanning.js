@@ -1,7 +1,7 @@
 // Opening submission census and exact compile/upload identity planning.
 import { openingProgramSubjectKey, openingSubmissionLeafExists } from '../openingSubmissionPlan.js';
 
-function shouldSkipPendingOpeningRoot(root, entity) {
+export function shouldSkipPendingOpeningRoot(root, entity) {
   const data = root.userData;
   const state = data?.authoredAssetState;
   if (state !== 'awaiting-authored-admission' && state !== 'loading') return false;
@@ -30,6 +30,7 @@ export function collectOpeningEntityRootCandidates(meshes, entities, options = {
 // predicates, and output shape to the sync collector.
 export function* collectOpeningEntityRootCandidatesSteps(meshes, entities, options = {}) {
   const candidates = [];
+  const casters = [];
   const playerId = options.playerId;
   const scene = options.scene || null;
   const camera = options.camera || null;
@@ -45,7 +46,8 @@ export function* collectOpeningEntityRootCandidatesSteps(meshes, entities, optio
   // present per yield resumes a frame later, and a clock stamped before that wait reads over the 2 ms limit on
   // the next row, so each following row would yield too.
   let censusStrideAt = censusNow();
-  for (const [id, mesh] of meshes) {
+  const attachments = options.admission?.attachments?.(meshes, entities) || meshes;
+  for (const [id, mesh, accepted] of attachments) {
     if ((++censusVisited % 32) === 0 || censusNow() - censusStrideAt >= 2) {
       yield;
       censusStrideAt = censusNow();
@@ -54,12 +56,16 @@ export function* collectOpeningEntityRootCandidatesSteps(meshes, entities, optio
     // _meshes is the entity ownership map, but a prepared/deferred boundary may still be mounted in
     // the scene without becoming an entity root. Only direct live roots belong to this census.
     if (scene && mesh.parent !== scene) continue;
-    const entity = entities && typeof entities.get === 'function' ? entities.get(id) : null;
+    const entity = accepted || entities?.get?.(id);
     if (!entity || entity.alive === false || entity._noMesh) continue;
     if (shouldSkipPendingOpeningRoot(mesh, entity)) continue;
-    // Emptiness is all this census needs: stop at the first contributing leaf
-    // instead of enumerating the whole subtree (the plan walks it once, later).
-    if (!openingSubmissionLeafExists(mesh, { camera })) continue;
+    if (options.frame) {
+      if (!options.frame.visible(mesh, camera).length) {
+        if (options.shadowCamera && options.frame.visible(mesh, options.shadowCamera)
+          .some(leaf => leaf.castShadow === true)) casters.push(shadowCandidate(mesh));
+        continue;
+      }
+    } else if (!openingSubmissionLeafExists(mesh, { camera })) continue;
     candidates.push({
       root: mesh,
       entityId: id,
@@ -69,7 +75,18 @@ export function* collectOpeningEntityRootCandidatesSteps(meshes, entities, optio
       reason: 'currently-visible-first-picture-entity-root',
     });
   }
-  return candidates;
+  return candidates.concat(casters);
+}
+
+function shadowCandidate(root) {
+  return {
+    root,
+    role: 'firstFrameShadowCaster',
+    startupRole: 'first-shadow-pass-caster',
+    blocking: true,
+    reason: 'first-shadow-pass-caster-outside-main-camera',
+    includeOffscreen: true,
+  };
 }
 
 /**
@@ -115,14 +132,7 @@ export function* collectOpeningShadowCasterRootCandidatesSteps(meshes, entities,
     if (!entity || entity.alive === false || entity._noMesh) continue;
     if (shouldSkipPendingOpeningRoot(root, entity)) continue;
     if (!openingSubmissionLeafExists(root, { camera }, (leaf) => leaf.castShadow === true)) continue;
-    candidates.push({
-      root,
-      role: 'firstFrameShadowCaster',
-      startupRole: 'first-shadow-pass-caster',
-      blocking: true,
-      reason: 'first-shadow-pass-caster-outside-main-camera',
-      includeOffscreen: true,
-    });
+    candidates.push(shadowCandidate(root));
   }
   return candidates;
 }

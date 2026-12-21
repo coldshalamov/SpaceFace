@@ -42,6 +42,7 @@ import { beginBootWork, reportBootWork } from '../core/bootWork.js';
 import { armCallbackAfterPresent } from './compilePresentSlice.js';
 import { dedupWarn } from '../core/warnDedup.js';
 import { cookLiveSceneGpu } from './liveSceneCook.js';
+import { openingPlanIsCurrent } from './openingSubmissionPlan.js';
 import { settleOpeningCompositionTail } from './precompile.js';
 import { yieldToBrowser } from './residencyManager.js';
 import { wallNowMs as ledgerNow } from '../core/wallNow.js';
@@ -144,6 +145,25 @@ export function createOpeningLoadingAdmission({ entities = [], isRequired = () =
       currentActor = resolve;
     },
     ownsFirstFlightActor,
+    // Adventure can publish an exact presentation actor absent from the
+    // structural snapshot. Resolve the accepted life before falling back
+    // to ordinary mounted places and entities that entered the camera.
+    *attachments(meshes, entities) {
+      const seen = new Set();
+      for (const entity of actors?.keys() || []) {
+        if (!ownsFirstFlightActor(entity)) continue;
+        seen.add(entity.id);
+        yield [entity.id, meshes.get(entity.id), entity];
+      }
+      for (const entity of required) {
+        if (seen.has(entity.id) || entities?.get(entity.id) !== entity) continue;
+        seen.add(entity.id);
+        yield [entity.id, meshes.get(entity.id), entity];
+      }
+      for (const [id, root] of meshes) {
+        if (!seen.has(id)) yield [id, root, entities?.get(id)];
+      }
+    },
     get hasResidentShips() { return !!residentShips; },
     retainResidentShip(root) {
       residentShips ??= new WeakSet();
@@ -904,7 +924,7 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       const currentReceipt = sectorReceipt?.state === state && sectorReceipt.render === render
         && matchesOpeningPictureOwner(sectorReceipt.owner, owner)
         && sectorReceipt.plan === getLoadSession(render).picture.plan && sectorReceipt.plan.complete === true
-        && sectorReceipt.plan.firstPlayablePipelineSet?.complete === true;
+        && sectorReceipt.plan.firstPlayablePipelineSet?.complete === true && openingPlanIsCurrent(sectorReceipt.plan);
       if (currentReceipt) startPhase('residency');
       const resources = currentReceipt ? sectorReceipt.resources : await prepareExactPicture();
       checkOpeningGpuResult(resources);
@@ -952,6 +972,11 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       assertActive();
       if (currentReceipt && getLoadSession(render).picture.plan !== sectorReceipt.plan) {
         throw new Error('opening submission plan changed after strict sector admission');
+      }
+      if (!openingPlanIsCurrent(getLoadSession(render).picture.plan)) {
+        requirement?.invalidateReceipts();
+        throw Object.assign(new Error('Opening attachment changed before publication'),
+          { code: OPENING_PLAN_INCOMPLETE });
       }
       getLoadSession(render).picture.owner = owner;
       getLoadSession(render).picture.ready = true;
