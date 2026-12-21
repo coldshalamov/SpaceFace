@@ -1,0 +1,49 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { KILN_LINES, kilnLinesFor, kilnRowMatches } from '../src/data/kilnLines.js';
+
+const BANNED = /\b(thanks?|congratulations|successfully|select|mission complete|line|lines|massline|tether|waves?|arena|level|credits)\b|!/i;
+const SHOUTY = /\b[A-Z]{4,}\b/;
+const MY_ROOM_FLOOR = /\bmy (room|floor)\b/i;
+
+function normalize(s) {
+  return s.toLowerCase().replace(/[^\w\s]/g, '').trim().replace(/\s+/g, ' ');
+}
+
+function wordCount(s) {
+  const filled = s.replaceAll('{item}', 'Hull wash').replaceAll('{short}', '40');
+  return filled.split(/\s+/).filter(Boolean).length;
+}
+
+test('every kiln row is well formed', () => {
+  const acrossRows = new Set();
+  for (const [key, row] of Object.entries(KILN_LINES)) {
+    assert.equal(typeof row.on, 'string', key);
+    assert.ok(Number.isInteger(row.perRun) && row.perRun >= 1, key);
+    assert.equal(typeof row.foundryOnly, 'boolean', key);
+    assert.equal(row.lines.length, 8, key);
+    const withinRow = new Set();
+    for (const line of row.lines) {
+      assert.ok(wordCount(line) <= 8, `${key}: ${line}`);
+      assert.ok(!BANNED.test(line), `${key}: ${line}`);
+      assert.ok(!SHOUTY.test(line), `${key}: ${line}`);
+      assert.ok(!MY_ROOM_FLOOR.test(line), `${key}: ${line}`);
+      const n = normalize(line);
+      assert.ok(!withinRow.has(n), `${key} repeats a line: ${line}`);
+      withinRow.add(n);
+      assert.ok(!acrossRows.has(n), `line repeats across rows: ${line}`);
+      acrossRows.add(n);
+    }
+  }
+});
+
+test('seed lines and row matching', () => {
+  assert.equal(kilnLinesFor('seeker:returned')[0], 'Return to sender.');
+  assert.equal(kilnLinesFor('throw:carom')[0], 'They do your work for you.');
+  assert.equal(kilnRowMatches(KILN_LINES['rope:razor'], { classification: 'razor' }), true);
+  assert.equal(kilnRowMatches(KILN_LINES['rope:razor'], { classification: 'clean' }), false);
+  assert.equal(kilnRowMatches(KILN_LINES['throw:plough'], {}), true);
+  const row = { when: { cue: { not: 'a' } } };
+  assert.equal(kilnRowMatches(row, { cue: 'a' }), false);
+  assert.equal(kilnRowMatches(row, { cue: 'b' }), true);
+});
