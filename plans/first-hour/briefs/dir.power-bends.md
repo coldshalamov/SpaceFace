@@ -41,6 +41,8 @@ hull you Pulled and then Shoved: "Accordion" shows in the stunt callout and on R
    no executor calls `pilotHas` for a bend id. `PILOT_BEND_GROUPS`, the bend nodes in the pilot tree and the
    live list are derived from the table. A Swarm card and an Adventure relic that grant the same bend are one
    row with two grant fields: one piece of code, granted two ways.
+   *Lead 20 Dec: superseded — a relic runs beside the chosen bend, never instead of it.* (`bendFor` returns only the
+   pilot's head or node; `relicBendOn(state, key)` says whether a relic or its Swarm legendary is on; STRUCT-BEND-TABLE.)
 3. **Rope bends are Rope heads; there is no third list.** In Adventure a Rope bend is a head module on a shop
    shelf (the fifteen heads in `LINE_HEADS` stay the Adventure shelf). In Swarm the same head arrives as a
    card. `ropeHeadOf(state, entity)` returns the fitted head, or for the player in Swarm the head their Rope
@@ -188,7 +190,7 @@ ledger `fields.js` already keeps for Combo (`_notePowerComboTouch`), which now r
   and Sinker nodes into rows in `src/data/bends/pin.js` and `src/data/bends/bomb.js`. Chain absorbs Hinge: struck or roped, the staked ship swings round its stake on a 110 WU chain. Drop
   the Shockwave cooldown fix: SIM-SHOVE-KNOCKON-SKITTLES deletes that line.
 - **CONTENT-RELIC-BENDS**: the Equation's Pull bend is named **Catapult**, not Avalanche. Handshake's bend is
-  **Stack**. Relic bends are rows in the per-tool bend files with `relicModule`, read through `bendFor`.
+  **Stack**. Relic bends are rows in the per-tool bend files with `relicModule`, read through `relicBendOn` beside the chosen bend (lead, 20 Dec).
 - **CONTENT-RELIC-SPINE**: Filament registers as the Rope's Live Wire row in `src/data/bends/rope.js`. Live
   Wire keeps the 0.8 s stun and drops its per-0.25 s damage, which is Cheese Wire's (the card-set).
 - **CONTENT-CARDS-DO**: Implode, Heavy Shove, Vortex, Shockwave, Deep Scoop and High Sluice are re-authored by

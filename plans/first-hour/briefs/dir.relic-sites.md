@@ -71,7 +71,7 @@ Same-power pairs stack (a later row, not this brief's jobs): Filament + Eye make
 - The seed's Shuttle is renamed **The Eye**: the pilot already carries the shuttle, so the eighth relic is the shuttle's eye, which lays the thread.
 - The seed's Tare is renamed **The Counterweight**: TARE is the robot that guards it, and two things named Tare in one place would confuse the pilot.
 - "Double to what it hits" is dropped from the Counterweight: a heavy body launched at full speed already hits with its own mass, and a damage multiplier would add a number, not a new thing to do.
-- The Crook rides a ship instead of "bending Pull into orbit", because orbiting is already the Equation's move (Avalanche).
+- The Crook rides a ship instead of "bending Pull into orbit", because orbiting is already the Equation's move (Avalanche). *(Lead 20 Dec: the Equation's bend is Catapult, renamed from Avalanche; Orbit is an ordinary Pull bend.)*
 - Relics take no slot, overriding "fitted" in CONTENT-RELIC-SPINE and CONTENT-RELIC-BENDS (see section 4).
 
 ## 6. Changes to existing rows
@@ -82,6 +82,6 @@ Same-power pairs stack (a later row, not this brief's jobs): Filament + Eye make
 | CONTENT-RELIC-BENDS | Depends on SIM-RELIC-TABLE. Reads ownership with `hasRelic`. The Equation and Handshake grant beats move to CONTENT-RELIC-SITE-EQUATION and CONTENT-RELIC-SITE-HANDSHAKE, so delete "move one authored site within reach of the core route" (CONTENT-RELIC-BELOW covers the hour-3 relic). Retire the four old module stat effects (`precursorHandshake` hold halving in precursorMachines.js `holdWindowS`, `quietEquation`, `latticeCoupler`, `resonantMassline`). The Rig lists relics with `relicsForPower`. |
 | CONTENT-RELIC-BELOW | Depends on SIM-RELIC-TABLE. The Coupler sits in a crate stencilled `REF 44-C · LONG-TERM STOWAGE · DO NOT WEIGH` and is a `relicBodySpec` that creeps to the ship. |
 | SIM-RELIC-VARIANCE | Variance = `relicCount(state)` (relics owned, not fitted). |
-| DIRECT-POWER-BENDS | The Rope "Tripwire" bend is The Eye's code (PLAY-RELIC-EYE), granted two ways. Pull "Orbit" is the Equation. A Swarm card for any relic bend calls the same function. |
+| DIRECT-POWER-BENDS | The Rope "Tripwire" bend is The Eye's code (PLAY-RELIC-EYE), granted two ways. Pull "Orbit" is the Equation. *(Lead 20 Dec: superseded — the Equation bends Pull as Catapult; Orbit stays an ordinary Pull bend, SIM-PULL-ORBIT.)* A Swarm card for any relic bend calls the same function. |
 | DIRECT-DEEP-PLACES | The relic pits are deep-place candidates: the Dione scale pit, the Gate 3 crown, the Revoked gate underside, the Orcus cage and the Pallas race. |
 | Order on `src/data/alienEcology.js` | Writers land in this order: SIM-RELIC-TABLE, then SPINE, then BENDS, then BELOW. Never two at once. SIM-RELIC-TABLE stops the four old grants from adding modules, so their old stat effects go quiet; land it in the same batch as SPINE and BENDS so no build ships with three relics that do nothing. |

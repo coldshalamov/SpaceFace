@@ -52,14 +52,18 @@ Each enemy debuts on the same round in every room, so the enemy lessons and the 
 | 3 | Detonator Dart |
 | 4 | Bruiser |
 | 6 | Choir Zealot |
-| 8 | Mine-Layer Jackal; enemy seekers on Lancers (SIM-SEEKERS-ANSWERED) |
+| 8 | Mine-Layer Jackal; Picket (the seeker pair) |
 | 9 | Tether-Control Raider |
 | 11 | Warden Escort |
 | 12 | Corsair Raider, Reaver Pirate |
 | 13 | Quiet Ghost |
 | 14 | Anchor Controller |
+| 16 | Tug |
 | 17 | Point-Defense Screen |
+| 18 | Stamp |
 | 19 | Patrol Lawman, Customs Cutter |
+| 21 | Scale |
+| 24 | Welder |
 
 Boss rounds are shared: 5 (the room champion: Iron Maw, Tidal Engine, Manifold Warden), 10 Corsair Wing, 15 Mirrorjaw
 Foreman, 20 The Yardmaster, 25 The Anvil, 30 The Forge Regent. A boss's phases, tells and spoils belong to
@@ -386,10 +390,10 @@ Rounds 16 to 30 each add one **new relation** between things already met. None i
 ### 26 · Return to Sender (new; replaces The Umbrella, Again)
 - **New relation:** their ordnance is your only damage.
 - **The rule:** for this round the pilot's guns fire paint: player gun projectiles deal 0 damage and 0 impulse, and each hit leaves a pink (#ff3fd4) spray-smiley splat for 1.2 s. Paint cannot shoot a missile down either. The Rope, Telekinesis, the powers, thrown bodies and the room kill as normal. A seeker that runs out of fuel drifts dead and can be roped and thrown as a bomb (SIM-SEEKERS-ANSWERED's law).
-- **Cast (38):** the picket: 8 Lancers staged at tick 0 in a line on the front gate, `distance: 600`, one package each, the first `role: 'elite'`; each carries the seeker pair SIM-SEEKERS-ANSWERED gives the Lancer. Opening also Wasp 7 (rear, tick 12) and Dart 4 (diagonal_b, tick 24) = 19 (the round's opening pressure). Stream Wasp 7 : Bruiser 2 (about 15 / 4).
+- **Cast (38):** the picket: 8 Pickets staged at tick 0 in a line on the front gate, `distance: 600`, one package each, the first `role: 'elite'`; each carries their seeker pair. Opening also Wasp 7 (rear, tick 12) and Dart 4 (diagonal_b, tick 24) = 19 (the round's opening pressure). Stream Wasp 7 : Bruiser 2 (about 15 / 4).
 - **Law:** banks: a redirected missile blows on whatever it meets.
-- **First two seconds:** eight Lancers along the north wall, two missile pods glowing on each; your first trigger pull splashes pink smileys on the deck.
-- **Flourish:** `f => f.killOrder.filter(k => k.loot === 'lancer_sniper' && k.by === 'missile').length === 8` · "Returned the picket's mail." (`by: 'missile'` when the impactor is an enemy seeker body)
+- **First two seconds:** eight Pickets along the north wall, two missile pods glowing on each; your first trigger pull splashes pink smileys on the deck.
+- **Flourish:** `f => f.killOrder.filter(k => k.loot === 'picket' && k.by === 'missile').length === 8` · "Returned the picket's mail." (`by: 'missile'` when the impactor is an enemy seeker body)
 - **Kiln:** Open "Guns fire paint tonight. Use their mail." · Turn (`twist`: the first `swarm:returnToSender`) "Return to sender." · Clear "All post delivered. None signed for."
 - **Music:** open pulse · turn lead.
 - **Deletes:** the course row 'The Umbrella, Again'. `fh2-backhalf-twenty-six` retires (see Changes).
@@ -437,7 +441,7 @@ Rounds 16 to 30 each add one **new relation** between things already met. None i
 ## Part C · Changes to existing rows (the lead applies these)
 
 - **PLAY-TRICK-RECEIPT:** add `dependsOn: ['SIM-ROUND-LEDGER']`. It evaluates `course.flourish.test(facts)` on `swarm:roundFacts` (A4) and pays a tenth of the round's base pay. Its proving cases are rounds 16 (Rush Hour) and 23 (The Choir) exactly as written above; the other flourishes land in CONTENT-ROUNDS-FOUNDRY-1-15 and -16-30 and the room sheet jobs, which depend on it.
-- **SIM-SEEKERS-ANSWERED:** the "Reach-job fighter" that carries the seeker pair from round 8 is `lancer_sniper` (round 26's picket is built on that). When a seeker the pilot redirected (roped, shoved, thrown, or drifted dead and struck) kills a hostile, emit `swarm:returnToSender { victimId, missileId }`; enemy seeker bodies carry `data.seeker = true` so the ledger's `by` reads `'missile'`. Kiln's event line "Return to sender." is skipped in round 26, where the turn line says it.
+- **SIM-SEEKERS-ANSWERED:** the seeker pair from round 8 is carried by the Picket (`picket`, CONTENT-PICKET-KIND; dir.enemy-bible.md), not the Lancer; round 26's eight launchers are Pickets. When a seeker the pilot redirected (roped, shoved, thrown, or drifted dead and struck) kills a hostile, emit `swarm:returnToSender { victimId, missileId }`; enemy seeker bodies carry `data.seeker = true` so the ledger's `by` reads `'missile'`. Kiln's event line "Return to sender." is skipped in round 26, where the turn line says it.
 - **CONTENT-ROOM-CASTS:** add `dependsOn: ['STRUCT-ROOM-COURSE-TABLES']` (both edit `src/data/swarmCourse.js`); files unchanged. Its room casts for rounds 1 to 5 of Lagrange and Cryo go in one per-room override table in `src/data/swarmCourseCast.js`, `SWARM_ROOM_CASTS = { lagrange_crucible: { [round]: cast }, cryo_drift: { … } }`, that `swarmCastFor(wave, arenaId)` (`:530`) reads before the Foundry rows (CONTENT-ROUNDS-ROOM-CASTS-LATE adds four more rounds to it), built exactly as the `groups` in `dir.rounds-lagrange.md` and `dir.rounds-cryo.md`; the round words, flourishes and music for those rounds are CONTENT-ROUNDS-LAGRANGE-1-15 and CONTENT-ROUNDS-CRYO-1-15, so it writes none. Lagrange and Cryo round 2 are rope rounds like the Foundry's (the lock lesson stays at round 7). Rename Cryo's `signatureTrick` `ore_shotgun` to `shatter_shot` (word: "Shatter shot"). Its secrets and the past-30 recombination stay as written.
 - **CONTENT-KILN-LINE-BANK:** round-keyed lines (`twist`, `kiln.turn`, `kiln.clear`) stay on the round rows; the bank holds event-keyed lines only. Do not move them.
 - **fh2-backhalf-twenty-one, fh2-backhalf-twenty-six, fh2-backhalf-twenty-eight:** retire. Their rounds are replaced by Overtime, Return to Sender and Last Orders.
