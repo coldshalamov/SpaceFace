@@ -3080,10 +3080,11 @@ function programDraws(subject) {
   return draws;
 }
 
-function issueTargetPrograms(renderer, gl, target, subject, camera, scene, programs, active, native, pace) {
+function issueTargetPrograms(renderer, gl, target, subject, camera, scene, programs, active, native, pace, stats = null) {
   const draws = native && subject.traverse ? programDraws(subject) : null;
   let first = 0;
   return issueProgramSlices(gl, turn => {
+    if (stats) stats.issueTurns++;
     if (!active()) return true;
     let chunk = subject;
     if (draws?.length) {
@@ -3169,17 +3170,20 @@ export async function prepareFlightPrograms(renderer, target, camera, scene, roo
   }
   if (!active()) return superseded;
   const view = gpuPass ? flightBindings([...missing.keys()], true) : flightBindings(roots, leavesOnly);
-  const bind = (bindings, selected) => bindings.draws.length
+  const bind = (bindings, selected, counts = null) => bindings.draws.length
     ? issueTargetPrograms(renderer, gl, target ?? null, bindings, camera, scene, selected, active,
-      !!declared || renderer.compile.collectsPrograms, yieldToMain)
+      !!declared || renderer.compile.collectsPrograms, yieldToMain, counts)
     : Promise.resolve();
   const fallbacks = new Set();
+  const offTable = new Set();
+  const stats = { issueTurns: 0, issueMs: 0, linkWaitMs: 0 };
   const prepare = async (programs, recovery = false) => {
     const ready = await declared;
     const pending = [];
     for (const program of programs) {
       if (!ready?.has(program) || programWrapperDead(gl, program)) pending.push(program);
     }
+    if (!recovery) for (const program of pending) offTable.add(program);
     if (!pending.length || !active()) return;
     const options = { isActive: active };
     const outcomes = await prepareProgramsCooperatively(renderer, pending, options);
@@ -3191,10 +3195,10 @@ export async function prepareFlightPrograms(renderer, target, camera, scene, roo
     }
   };
   const link = async () => {
-    await bind(view, selectedPrograms);
+    const t0 = performance.now(); await bind(view, selectedPrograms, stats); stats.issueMs += performance.now() - t0;
     if (!active()) return;
     if (gpuPass && view.draws.length && !selectedPrograms.size) throw new Error('No flight program selected');
-    await prepare(selectedPrograms);
+    const t1 = performance.now(); await prepare(selectedPrograms); stats.linkWaitMs += performance.now() - t1;
     if (!active()) return;
     // A failed shared link is never reflected. Rebind its draws on the
     // original target and finish the stock programs before releasing the cook.
@@ -3222,9 +3226,23 @@ export async function prepareFlightPrograms(renderer, target, camera, scene, roo
   // the verified buffers and maps through the producer for the new variant.
   const buffers = gpuPass && upload && fallbacks.size ? await upload(gpuPass) : uploaded.value;
   if (!active()) return superseded;
+  const fresh = new Set((info.programs || []).slice(before));
+  const offTableNew = [...offTable].filter(program => fresh.has(program));
+  const unnamed = new Set(offTableNew); const offTableNames = [];
+  for (const draw of view.draws) {
+    if (!unnamed.size || offTableNames.length === 40) break;
+    for (const material of Array.isArray(draw.material) ? draw.material : [draw.material]) {
+      const program = material && renderer.properties.get(material)?.currentProgram;
+      if (!program || !unnamed.delete(program)) continue;
+      offTableNames.push(`${material.type}:${material.name || '-'}:${draw.name || draw.parent?.name || '-'}:${draw.isBatchedMesh ? 'batched' : draw.isInstancedMesh ? 'instanced' : 'native'}`);
+    }
+  }
+  for (const program of unnamed) if (offTableNames.length < 40) offTableNames.push(`${program.type || 'program'}:${program.name || '-'}:-:-`);
   return { skipped: false, table: selectedPrograms.size, bindings: view.draws.length,
     materials: view.materials, issued: Math.max(0, (info.programs?.length || 0) - before),
-    incomplete: 0, buffers, fallbacks: fallbacks.size };
+    incomplete: 0, buffers, fallbacks: fallbacks.size,
+    offTable: offTable.size, offTableNew: offTableNew.length, offTableNames,
+    issueTurns: stats.issueTurns, issueMs: Math.round(stats.issueMs), linkWaitMs: Math.round(stats.linkWaitMs) };
 }
 
 const reportedFallbacks = new WeakSet();

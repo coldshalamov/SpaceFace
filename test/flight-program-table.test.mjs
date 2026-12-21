@@ -1197,6 +1197,7 @@ test('a missing recipe is attributed to its exact source and the loading owner p
   assert.equal(p.flightProgramMiss.fragmentShader, fragmentShader);
 
   const fixture = loadFixture();
+  const issue = fixture.renderer.compile; fixture.renderer.compile = function (view, camera, lights, selected) { view.traverse(draw => { if (draw.material) fixture.renderer.properties.set(draw.material, { currentProgram: fixture.program }); }); return issue.call(this, view, camera, lights, selected); }; fixture.renderer.compile.collectsPrograms = true;
   const scene = new THREE.Scene();
   scene.add(new THREE.Mesh(new THREE.PlaneGeometry(), material));
   const receipt = await prepareFlightPrograms(fixture.renderer, 'flight', {}, scene, [scene], {
@@ -1213,6 +1214,11 @@ test('a missing recipe is attributed to its exact source and the loading owner p
   assert.equal(receipt.table, 1);
   assert.equal(receipt.bindings, 1);
   assert.equal(receipt.buffers.textures, 4);
+  assert.equal(receipt.offTable, 1);
+  assert.equal(receipt.offTableNew, 1);
+  assert.deepEqual(receipt.offTableNames, ['ShaderMaterial:-:-:native']);
+  assert.ok(receipt.issueTurns >= 1);
+  assert.ok(Number.isFinite(receipt.issueMs) && Number.isFinite(receipt.linkWaitMs));
 });
 
 test('the declared flight table reissues after a context generation change before the next first use', async () => {

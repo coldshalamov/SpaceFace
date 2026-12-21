@@ -706,6 +706,9 @@ export function createFlightCook(owner, {
         bindings: programs.bindings, issued: programs.issued, programs: programs.table,
         textures: buffers.textures, geometries: buffers.geometryResidency?.geometryWorkItems,
         uploadMs: Math.round(cookUploadMs), compileMs: Math.round(cookCompileMs),
+        offTable: programs.offTable, offTableNew: programs.offTableNew,
+        offTableNames: programs.offTableNames?.length ? programs.offTableNames.join(' | ') : undefined,
+        issueTurns: programs.issueTurns, issueMs: programs.issueMs, linkWaitMs: programs.linkWaitMs,
       });
       try {
         // B3: attempt-bound only — no late current lookup on success either.
