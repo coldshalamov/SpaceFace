@@ -313,13 +313,13 @@ ${W} .sx-sw-verb:disabled { color:rgb(${BONE} / .45) !important; }
    stands down so bay glow no longer runs through the module list. Densify radius 8→6. Panel stays PLAIN. */
 ${W} .sx-sw__chooser { position:relative; isolation:isolate; box-sizing:border-box;
   border-image:none !important; box-shadow:none !important; clip-path:none !important;
-  border:1px solid rgb(${BONE} / .18) !important; border-radius:10px;
+  border:1px solid rgb(${BONE} / .18) !important; border-radius:2px;
   background:linear-gradient(rgb(${BONE} / .025), rgb(${BONE} / .025)), rgb(${POOL} / .9) !important;
   padding:12px 14px; }
 ${W} .sx-sw__chooser::before { content:none; display:none; }
-@media (max-height:820px) { ${W} .sx-sw__chooser { border-radius:8px; } }
-@media (max-height:400px) { ${W} .sx-sw__chooser { border-radius:6px; } }
-@media (max-width:760px) { ${W} .sx-sw__chooser { border-radius:8px; } }
+@media (max-height:820px) { ${W} .sx-sw__chooser { border-radius:2px; } }
+@media (max-height:400px) { ${W} .sx-sw__chooser { border-radius:2px; } }
+@media (max-width:760px) { ${W} .sx-sw__chooser { border-radius:2px; } }
 @media (max-height:519px) { ${W} .sx-sw__chooser { padding:10px 12px; } }
 @media (max-width:560px) { ${W} .sx-sw__chooser { padding:12px 14px; } }
 /* review261: on phones the dock panel is a ~262px scroller and the chooser (flex 0 1 auto, last child)
@@ -402,13 +402,13 @@ ${W} .sx-modrow.is-eq .sx-modrow__name::after { content:"  fitted"; font-family:
    edges let bay glow run through the circuit readings. Densify radius 8→6 on short/narrow,
    matching .sx-sw__stats. Existing padding stays (PLAIN does not reset it). */
 ${W} .sx-sw__side { ${PLAIN} position:relative; isolation:isolate; box-sizing:border-box;
-  border:1px solid rgb(${BONE} / .18) !important; border-radius:10px;
+  border:1px solid rgb(${BONE} / .18) !important; border-radius:2px;
   background:linear-gradient(rgb(${BONE} / .025), rgb(${BONE} / .025)), rgb(${POOL} / .9) !important; }
 ${W} .sx-sw__side::before { content:none; display:none; }
-@media (max-height:820px) { ${W} .sx-sw__side { border-radius:8px; } }
-@media (max-height:400px) { ${W} .sx-sw__side { border-radius:6px; } }
-@media (max-width:820px) { ${W} .sx-sw__side { border-radius:8px; } }
-@media (max-width:760px) { ${W} .sx-sw__side { border-radius:8px; } }
+@media (max-height:820px) { ${W} .sx-sw__side { border-radius:2px; } }
+@media (max-height:400px) { ${W} .sx-sw__side { border-radius:2px; } }
+@media (max-width:820px) { ${W} .sx-sw__side { border-radius:2px; } }
+@media (max-width:760px) { ${W} .sx-sw__side { border-radius:2px; } }
 ${W} .sx-sw-circuit__identity { ${LABEL} font-size: 12px !important; letter-spacing:.22em !important; color:rgb(${BONE} / .72) !important; }
 ${W} .sx-sw-circuit__sub { color:rgb(${BONE} / .55) !important; text-transform:none; letter-spacing:.04em; }
 /* the core borrows the side's padding: the dial's words ride past the drawing, so the box must be
@@ -1009,13 +1009,13 @@ ${W} .orr-power.is-over .orr-power__lit-bloom { stroke:rgb(255 80 56 / .24); }
 ${W} .orr-power__bead { fill:rgb(252 249 240); } ${W} .orr-power__bead-bloom { fill:rgb(255 240 214 / .26); }
 ${W} .orr-power__sys { stroke-width:1.5px !important; }
 /* the handling scales: a luminous band with an edge and weighted ticks; the value lit over its bloom, a bead at its end */
-${W} .sx-sw-bar__track { position:relative !important; overflow:visible !important; height:9px !important; border-radius:5px !important;
+${W} .sx-sw-bar__track { position:relative !important; overflow:visible !important; height:9px !important; border-radius:2px !important;
   background:linear-gradient(rgb(${BONE} / .46), rgb(${BONE} / .46)) 0 50% / 100% 1.5px no-repeat,
     repeating-linear-gradient(90deg, rgb(${BONE} / .42) 0 1.5px, transparent 1.5px 10%) 0 50% / 100% 9px no-repeat,
     rgb(${BONE} / .085) !important; }
 ${W} .sx-sw-bar__track > .k-bar__fill { position:absolute !important; left:0 !important; top:50% !important; height:3.5px !important; margin-top:-1.75px !important; border-radius:2px;
   background:rgb(248 244 234) !important; overflow:visible !important; }
-${W} .sx-sw-bar__track > .k-bar__fill::before { content:""; position:absolute; left:-2px; right:-2px; top:50%; height:11px; margin-top:-5.5px; border-radius:6px;
+${W} .sx-sw-bar__track > .k-bar__fill::before { content:""; position:absolute; left:-2px; right:-2px; top:50%; height:11px; margin-top:-5.5px; border-radius:2px;
   background:rgb(255 240 214 / .24); translate:none; scale:none; pointer-events:none; }
 ${W} .sx-sw-bar__track > .k-bar__fill::after { content:""; position:absolute; right:-4px; top:50%; width:8px; height:8px; margin-top:-4px; border-radius:50%;
   background:rgb(252 249 240); box-shadow:0 0 0 4px rgb(255 240 214 / .26); translate:none; scale:none; pointer-events:none; }

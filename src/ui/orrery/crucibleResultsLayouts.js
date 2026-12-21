@@ -79,7 +79,7 @@ ${R} .sf-crs-btn {
   font:600 13px var(--dp-face-read, "Instrument Sans") !important; letter-spacing:0 !important; text-transform:none !important;
   color:#ffffff !important;
   background:rgb(23 23 24 / .96) !important;
-  border:1px solid rgb(255 255 255 / .34) !important; border-radius:8px !important;
+  border:1px solid rgb(255 255 255 / .34) !important; border-radius:2px !important;
   box-shadow:none !important;
   transition:background var(--dp-d-cut, 80ms) linear, border-color var(--dp-d-cut, 80ms) linear, color var(--dp-d-cut, 80ms) linear;
 }
@@ -95,14 +95,14 @@ ${R} .sf-crs-btn--primary {
   font:700 14px var(--dp-face-read, "Instrument Sans") !important; letter-spacing:0 !important; text-transform:none !important;
   color:#121213 !important;
   background:var(--dp-lamp, #f2b950) !important;
-  border:0 !important; border-radius:8px !important;
+  border:0 !important; border-radius:2px !important;
   box-shadow:none !important;
 }
 ${R} > .k-foot .k-word.k-word--primary::after, ${RP} > .k-foot .k-word.k-word--primary::after {
   color:#121213 !important;
   box-shadow:inset 0 0 0 1px rgb(18 18 19 / .38) !important;
   background:rgb(18 18 19 / .14) !important;
-  border-radius:8px !important;
+  border-radius:2px !important;
 }
 ${R} > .k-foot .k-word.k-word--primary:is(:hover, :focus-visible), ${RP} > .k-foot .k-word.k-word--primary:is(:hover, :focus-visible),
 ${R} .sf-crs-btn--primary:is(:hover, :focus-visible) {
@@ -118,7 +118,7 @@ ${R} > .k-title {
   padding:8px 14px !important;
   max-width:min(620px, 46vw) !important;
   border:1px solid rgb(255 255 255 / .32) !important;
-  border-radius:8px !important;
+  border-radius:2px !important;
   background:
     rgb(22 22 23 / .98) !important;
   box-shadow:0 8px 20px rgb(0 0 1 / .5) !important;
@@ -140,7 +140,7 @@ ${R} > .sf-crres-celebrate {
   margin:0 0 6px !important;
   padding:7px 12px !important;
   border:1px solid rgb(255 255 255 / .28) !important;
-  border-radius:8px !important;
+  border-radius:2px !important;
   background:
     rgb(17 17 18 / .97) !important;
   box-shadow:0 6px 16px rgb(0 0 1 / .45) !important;
@@ -178,7 +178,7 @@ ${R} .orr-crres-figure,
 ${R} .sf-crs-stat {
   padding:6px 10px !important;
   border:1px solid rgb(255 255 255 / .30) !important;
-  border-radius:8px !important;
+  border-radius:2px !important;
   background:
     rgb(17 17 18 / .98) !important;
   box-shadow:0 6px 16px rgb(0 0 1 / .48) !important;
@@ -208,14 +208,14 @@ ${R} .sf-crres__band[data-band="story"] { order:2; }
   ${RD} .sf-crres__stage {
     position:relative; z-index:2;
     border:1px solid rgb(255 255 255 / .32) !important;
-    border-radius:8px !important;
+    border-radius:2px !important;
     background:rgb(19 19 20 / .97) !important;
     box-shadow:0 12px 30px rgb(0 0 1 / .62) !important;
   }
   ${RD} > .sf-crres__dial,
   ${RD} .sf-crs-dial-col {
     border:1px solid rgb(255 255 255 / .30) !important;
-    border-radius:8px !important;
+    border-radius:2px !important;
     background:
       rgb(17 17 18 / .96) !important;
     box-shadow:0 12px 28px rgb(0 0 1 / .58) !important;
@@ -241,7 +241,7 @@ ${R} .sf-crres__story > details.sf-crres__band { order:7; }
 ${R} :is(.sf-crres__band:not([data-band="ledger"]):not([data-band="kill_chain"]):not([data-band="last_seconds"]), .sf-crres__sheet, .sf-crres__share, .sf-crs-band) {
   padding:6px 11px !important;
   border:1px solid rgb(255 255 255 / .26) !important;
-  border-radius:8px !important;
+  border-radius:2px !important;
   background:
     rgb(17 17 18 / .97) !important;
   box-shadow:0 6px 16px rgb(0 0 1 / .45) !important;
@@ -271,7 +271,7 @@ ${R} .sf-crres__share > a.k-word {
   font:600 12.5px/1.2 var(--dp-face-read, "Instrument Sans") !important;
   letter-spacing:0 !important; text-transform:none !important;
   color:#ffd98c !important;
-  border:1px solid rgb(230 202 143 / .62) !important; border-radius:8px !important;
+  border:1px solid rgb(230 202 143 / .62) !important; border-radius:2px !important;
   background:rgb(224 181 94 / .18) !important;
   box-shadow:none !important;
   text-decoration:none !important;
@@ -283,12 +283,12 @@ ${R} .sf-crres__share-note { position:absolute !important; width:1px !important;
 ${R} .sf-crres__share-item { margin:0 0 4px !important; max-width:100%; }
 ${R} .sf-crres__share-row { display:grid !important; grid-template-columns:86px minmax(0, 1fr) auto; align-items:center; column-gap:10px; }
 ${R} .sf-crres__share-cap { font-size:12px !important; letter-spacing:0 !important; color:rgb(255 255 255 / .66) !important; white-space:nowrap; }
-${R} .sf-crres__share-code { width:100% !important; min-width:0; height:24px; box-sizing:border-box; padding:0 8px !important; border:1px solid rgb(255 255 255 / .30) !important; border-radius:8px !important;
+${R} .sf-crres__share-code { width:100% !important; min-width:0; height:24px; box-sizing:border-box; padding:0 8px !important; border:1px solid rgb(255 255 255 / .30) !important; border-radius:2px !important;
   background:rgb(15 15 16 / .92) !important; box-shadow:none !important; color:#ffffff !important;
   font-size:12px !important; text-overflow:ellipsis; outline:none; }
 ${R} .sf-crres__share-code:focus-visible { border-color:#ffd98c !important; box-shadow:0 0 0 2px rgb(242 185 80 / .22) !important; }
 ${R} .sf-crres__share-link { white-space:nowrap; font-size:12px !important; letter-spacing:0 !important; color:#ffd98c !important;
-  border:1px solid rgb(230 202 143 / .55) !important; border-radius:8px !important; background:rgb(224 181 94 / .16) !important; padding:2px 8px !important; min-height:24px !important; display:inline-flex !important; align-items:center !important; }
+  border:1px solid rgb(230 202 143 / .55) !important; border-radius:2px !important; background:rgb(224 181 94 / .16) !important; padding:2px 8px !important; min-height:24px !important; display:inline-flex !important; align-items:center !important; }
 ${R} .sf-crres__share-link:is(:hover, :focus-visible) { color:#ffffff !important; border-color:#ffd98c !important; outline:none !important;
   background:rgb(224 181 94 / .28) !important; }
 ${R} .sf-crres__share-actions { display:flex; flex-wrap:wrap; gap:4px 10px; margin:4px 0 0; max-width:100%; }
@@ -499,7 +499,7 @@ ${RO} .sf-runover__figures { margin-top:20px; display:grid; grid-auto-flow:colum
 ${RO} .sf-runover__figure { margin:0; padding:12px 16px; display:flex; flex-direction:column; gap:4px;
   /* the finish: each figure sits in a recessed well (shared --dp-fin-* vocabulary) on a
      hall-shadow plate with a furnace-warm rim */
-  background:color-mix(in srgb, var(--hall-shadow, #2a190d) 88%, black); border:1px solid color-mix(in srgb, var(--hall-warm, #ff8439) 22%, transparent); border-radius:8px;
+  background:color-mix(in srgb, var(--hall-shadow, #2a190d) 88%, black); border:1px solid color-mix(in srgb, var(--hall-warm, #ff8439) 22%, transparent); border-radius:2px;
   box-shadow:var(--dp-fin-well); }
 ${RO} .sf-runover__fig-head { display:flex; align-items:baseline; gap:6px; min-width:0; }
 ${RO} .sf-runover__n { font:800 40px/1 var(--dp-face-display, "Archivo", sans-serif); font-variant-numeric:tabular-nums;
@@ -533,7 +533,7 @@ ${RO} .sf-runover__foot { position:sticky; bottom:0; z-index:1; flex-shrink:0; m
   display:flex; flex-wrap:wrap; gap:8px; align-items:stretch;
   background:color-mix(in srgb, var(--hall-shadow, #2a190d) 92%, black); border-top:1px solid color-mix(in srgb, var(--hall-warm, #ff8439) 26%, transparent); }
 ${RO} .sf-runover__again { flex:1 1 240px; height:56px; margin:0; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; column-gap:16px; row-gap:4px;
-  cursor:pointer; border:0; border-radius:8px; color:#121213; background:#f2b950;
+  cursor:pointer; border:0; border-radius:2px; color:#121213; background:#f2b950;
   font:700 20px/1 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0; text-transform:none;
   /* a lit, outdented key: top-lit gold fill, bright lip, a 2px step down and one static warm cast.
      Hover lifts it 1px and brightens the fill; press seats it. Transform only — no animated shadow or filter. */
@@ -548,13 +548,13 @@ ${RO} .sf-runover__again:focus-visible,
 html.sf-gamepad-focus ${RO} .sf-runover__again:focus { outline:2px solid #ffffff; outline-offset:2px; }
 ${RO} .sf-runover__again:active { transform:translateY(1px); background-color:#e9ae45; box-shadow:var(--dp-fin-key-down), 0 4px 12px rgb(242 185 80 / .2); }
 ${RO} .sf-runover__again:disabled { filter:saturate(.4) brightness(.8); cursor:default; }
-${RO} .sf-runover__key { display:inline-flex; align-items:center; height:24px; padding:0 8px; border-radius:6px;
+${RO} .sf-runover__key { display:inline-flex; align-items:center; height:24px; padding:0 8px; border-radius:2px;
   border:1px solid rgb(18 18 19 / .4); font:600 12px/1 var(--dp-face-code, "Spline Sans Mono", ui-monospace, monospace);
   letter-spacing:0; text-transform:none;
   background:rgb(255 255 255 / .22); box-shadow:inset 0 1px 0 rgb(255 255 255 / .45), 0 1px 0 rgb(18 18 19 / .35); }
 ${RO} .sf-runover__key::before { content:attr(data-keycap); }
 ${RO} .sf-runover__quiet { height:56px; margin:0; padding:0 20px; cursor:pointer; background:rgb(17 17 18 / .86);
-  border:1px solid rgb(255 255 255 / .18); border-radius:8px; color:var(--dp-ink, #ffffff);
+  border:1px solid rgb(255 255 255 / .18); border-radius:2px; color:var(--dp-ink, #ffffff);
   background-image:var(--dp-fin-key-face); box-shadow:var(--dp-fin-key);
   font:600 15px/1 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0; text-transform:none;
   transition:border-color 140ms ease-out, background-color 140ms ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, ease-out); }
@@ -586,7 +586,7 @@ ${RO} .sf-cabinet-entry__cell:focus { border-color:var(--dp-lamp, #f2b950) !impo
 ${RO} .sf-cabinet-entry .k-words { flex:0 0 auto; display:flex; flex-wrap:wrap; gap:8px; margin:0; }
 ${RO} .sf-cabinet-entry :is(.k-t-fine[role="status"], .sf-cabinet-board) { flex:0 0 100%; }
 ${RO} .sf-cabinet-entry .k-word { min-height:32px; margin:0; padding:0 13px; display:inline-flex; align-items:center;
-  border:1px solid rgb(255 255 255 / .18) !important; border-radius:8px !important;
+  border:1px solid rgb(255 255 255 / .18) !important; border-radius:2px !important;
   background:rgb(17 17 18 / .86) !important; box-shadow:none !important; cursor:pointer;
   color:var(--dp-ink, #ffffff) !important; font:600 15px/1 var(--dp-face-read, "Instrument Sans", sans-serif) !important;
   letter-spacing:0 !important; text-transform:none !important; }
@@ -598,7 +598,7 @@ ${RO} .sf-cabinet-entry .k-t-fine[role="status"]:empty { display:none; }
 /* DEMO-SWARM-UX-2: Share opens the run code / ghost register in place of the short rows, so the
    ordinary Run Over plate never carries internal codes and the panel still fits the frame. */
 ${RO} .sf-runover__share { margin-top:20px; padding:12px 16px; box-sizing:border-box; max-height:46vh; overflow:auto;
-  border-radius:8px; background:var(--dp-fin-sheen), rgb(14 15 18 / .9); border:1px solid rgb(255 255 255 / .1);
+  border-radius:2px; background:var(--dp-fin-sheen), rgb(14 15 18 / .9); border:1px solid rgb(255 255 255 / .1);
   border-top:2px solid var(--dp-lamp, #f2b950); box-shadow:var(--dp-fin-plate); }
 ${RO} .sf-runover__share[hidden] { display:none !important; }
 ${RO} .sf-runover__plate.is-sharing :is(.sf-runover__rows, .sf-runover__figures, .sf-runover__row--build, .sf-runover__take, .sf-held-ranks) {
@@ -610,7 +610,7 @@ ${RO} .sf-runover__share .sf-crres__share-row { display:grid; grid-template-colu
 ${RO} .sf-runover__share .sf-crres__share-cap { font:600 12px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif);
   letter-spacing:0; color:rgb(255 255 255 / .66); white-space:nowrap; }
 ${RO} .sf-runover__share .sf-crres__share-code { width:100%; min-width:0; height:26px; box-sizing:border-box; padding:0 8px;
-  border:1px solid rgb(255 255 255 / .16); border-radius:6px; background:var(--dp-fin-well-bg); color:var(--dp-ink, #fff);
+  border:1px solid rgb(255 255 255 / .16); border-radius:2px; background:var(--dp-fin-well-bg); color:var(--dp-ink, #fff);
   box-shadow:var(--dp-fin-well); font:500 12px/1 var(--dp-face-code, "Spline Sans Mono", ui-monospace, monospace); }
 ${RO} .sf-runover__share .sf-crres__share-link { white-space:nowrap; font:600 12px/1 var(--dp-face-read, "Instrument Sans", sans-serif);
   letter-spacing:0; color:#ffd98c; border-bottom:1px solid rgb(255 217 140 / .4); text-decoration:none; cursor:pointer; }

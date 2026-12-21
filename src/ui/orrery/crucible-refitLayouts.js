@@ -75,7 +75,7 @@ ${RF} > .k-title,
 ${RF} .sf-cru-strip--refit {
   padding:8px 16px !important;
   border:1px solid rgb(255 255 255 / .34) !important;
-  border-radius:8px !important;
+  border-radius:2px !important;
   background:
     rgb(22 22 23 / .98) !important;
   box-shadow:0 10px 24px rgb(0 0 1 / .55) !important;
@@ -86,7 +86,7 @@ ${RF} > .k-title h1 {
 }
 ${RF} :is(.sf-cru-bay, .sf-cru-rail) {
   border:1px solid rgb(255 255 255 / .30) !important;
-  border-radius:8px !important;
+  border-radius:2px !important;
   background:
     rgb(17 17 18 / .97) !important;
   box-shadow:0 12px 28px rgb(0 0 1 / .58) !important;
@@ -103,7 +103,7 @@ ${RF} > .sf-cru-stage.orr-hull--on::before {
   z-index:0 !important;
   pointer-events:none !important;
   border:1px solid rgb(255 255 255 / .30) !important;
-  border-radius:8px !important;
+  border-radius:2px !important;
   background:
     linear-gradient(rgb(255 255 255 / .04) 1px, transparent 1px) 0 0 / 32px 32px,
     linear-gradient(90deg, rgb(255 255 255 / .04) 1px, transparent 1px) 0 0 / 32px 32px,
@@ -126,7 +126,7 @@ ${RF} > .sf-cru-stage.orr-hull--on > * {
 ${RF} > .sf-cru-stage.orr-hull--on .sf-cru-row,
 ${RF} > .sf-cru-stage:not(.orr-hull--on) .sf-cru-row {
   border:1px solid rgb(255 255 255 / .28) !important;
-  border-radius:8px !important;
+  border-radius:2px !important;
   background:
     linear-gradient(90deg, rgb(255 255 255 / .42) 0 20px, transparent 20px 100%) top left / 100% 1px no-repeat,
     rgb(18 18 19 / .96) !important;
@@ -163,7 +163,7 @@ html.sf-reduce-motion ${RF} > .sf-cru-stage .sf-cru-row::before { transition:non
 /* STRIP / FIT / SELL are small keys */
 ${RF} .sf-cru-act {
   border:1px solid rgb(255 255 255 / .35) !important;
-  border-radius:8px !important;
+  border-radius:2px !important;
   background:rgb(35 35 36 / .92) !important;
   box-shadow:none !important;
   padding:3px 8px !important;
@@ -189,7 +189,7 @@ ${RF} .orr-hp__spares { white-space:normal !important; gap:4px 8px !important; }
 ${RF} .orr-hp__spare {
   display:inline-flex !important; flex-wrap:wrap !important; align-items:center !important; gap:2px 8px !important;
   padding:4px 9px 4px 5px !important; border:1px solid rgb(255 255 255 / .28) !important;
-  border-radius:8px !important;
+  border-radius:2px !important;
   background:rgb(22 22 23 / .92) !important; box-shadow:none !important;
 }
 ${RF} .orr-hp__spare-name { white-space:nowrap !important; }
@@ -233,7 +233,7 @@ ${RF} > .sf-cru-stage.orr-hull--on .is-open .sf-cru-act { margin-top:4px !import
 /* 3 — keycaps inside foot buttons */
 ${RF} .k-foot .sf-cru-kbd,
 ${RF} > .sf-cru-stage.orr-hull--on .sf-cru-row.is-lit .sf-cru-act:not(:disabled)::after {
-  background:rgb(20 20 21 / .85) !important; border:1px solid rgb(255 255 255 / .4) !important; border-radius:8px !important;
+  background:rgb(20 20 21 / .85) !important; border:1px solid rgb(255 255 255 / .4) !important; border-radius:2px !important;
   box-shadow:none !important; padding:2px 6px !important; color:rgb(255 255 255 / .66) !important;
 }
 ${RF} .k-foot .sf-cru-kbd { margin-left:10px !important; }
@@ -242,7 +242,7 @@ ${RF} .k-foot .sf-cru-kbd { margin-left:10px !important; }
 ${RF} .sf-cru-launch,
 ${RF} .k-foot .k-word.k-word--primary,
 ${RF} .k-foot .k-word.k-word--primary:not(.is-lamp) {
-  border-radius:8px !important;
+  border-radius:2px !important;
   border:0 !important;
   background:var(--dp-lamp, #f2b950) !important;
   box-shadow:none !important;

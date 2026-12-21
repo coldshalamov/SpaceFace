@@ -28,13 +28,13 @@ const CSS = `
 ${TAB} .sx-dossier {
   box-sizing:border-box !important; isolation:isolate;
   background:rgb(${BONE} / .025) !important; border:1px solid rgb(${BONE} / .18) !important;
-  border-radius:10px; box-shadow:none !important; padding:16px 18px !important;
+  border-radius:2px; box-shadow:none !important; padding:16px 18px !important;
   /* the card stands off the stage frame's right edge instead of doubling its hairline */
   margin-right:14px !important; }
 ${TAB} .sx-dossier::before { content:none !important; display:none !important; }
-@media (max-height:820px) { ${TAB} .sx-dossier { border-radius:8px; } }
-@media (max-width:820px) { ${TAB} .sx-dossier { border-radius:8px; } }
-@media (max-height:400px) { ${TAB} .sx-dossier { border-radius:6px; } }
+@media (max-height:820px) { ${TAB} .sx-dossier { border-radius:2px; } }
+@media (max-width:820px) { ${TAB} .sx-dossier { border-radius:2px; } }
+@media (max-height:400px) { ${TAB} .sx-dossier { border-radius:2px; } }
 @media (max-height:600px) { ${TAB} .sx-dossier { padding:12px 14px !important; } }
 @media (max-height:540px) { ${TAB} .sx-dossier { padding:6px 8px !important; margin-right:6px !important; } }
 /* a phone's one-scroll sheet: the card keeps its width so the title holds one line and ACCEPT its first-paint seat */

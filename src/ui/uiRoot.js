@@ -11,6 +11,7 @@
 // is missing or throws on import/register does NOT break the HUD or the other screens.
 
 import { createScreenManager } from './screenManager.js';
+import { installUiFeel } from './uiFeel.js';
 import { registerScreenHandler } from '../core/inputCapture.js';
 import { pickBuildName, SWARM_BUILD_NAMES, swarmRankCapFor, swarmRankCardIds, swarmRunRank } from '../data/swarmRanks.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
@@ -1052,6 +1053,7 @@ export const ui = {
     this._cinematicTeardown = null;
     if (this.entityLinks && typeof this.entityLinks.destroy === 'function') this.entityLinks.destroy();
     this.entityLinks = null;
+    this._uiFeelOff?.(); this._uiFeelOff = null;
     if (this.whyReveal && typeof this.whyReveal.destroy === 'function') this.whyReveal.destroy();
     this.whyReveal = null;
     if (this.watchlistHud && typeof this.watchlistHud.destroy === 'function') this.watchlistHud.destroy();
@@ -1175,9 +1177,10 @@ export const ui = {
     if (this.whyReveal && typeof this.whyReveal.destroy === 'function') this.whyReveal.destroy();
     this.whyReveal = mountWhyReveal(() => openingQuiet(this.state));
 
-    // No sound on mouse hover (frontend direction sheet §7 / Task D §4.1): the kit's `move` cue
-    // fires on keyboard focus movement only. The `sfx_ui_hover` recipe stays — commsRadial and the
-    // audio system's kill-confirm chirp still play it.
+    // How every screen answers the pointer: a quiet, rate-limited tick, paint flecks off a commit key,
+    // and the lean of a card. One delegate for all of them (uiFeel.js).
+    this._uiFeelOff?.();
+    this._uiFeelOff = installUiFeel({ bus: this.bus });
 
     // DEV: arm the sandbox game:started hook (no-op unless a sandbox launch is pending). Resolved via
     // a thunk because ctx continues to be enriched after init(); the hook reads ctx at fire time.
@@ -1605,7 +1608,7 @@ export const ui = {
     dockWord.hidden = true;
     dockWord.setAttribute('role', 'status');
     dockWord.style.cssText = 'position:absolute;left:0;right:0;top:44%;text-align:center;'
-      + 'font:600 28px/1.2 var(--dp-font-display, system-ui, sans-serif);letter-spacing:0.28em;'
+      + 'font:600 28px/1.2 var(--dp-face-display, "Archivo", "SpaceFace Symbols", system-ui, sans-serif);letter-spacing:0.28em;'
       + 'text-transform:uppercase;color:var(--dp-lamp, #f2b950);pointer-events:none;';
     dockFade.appendChild(dockWord);
     let dockWordSaid = false;

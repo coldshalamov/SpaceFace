@@ -16,6 +16,7 @@ import { createTimeEffects } from '../core/timeEffects.js';
 import { registerScreenHandler } from '../core/inputCapture.js';
 import { createScreenMemory } from './screenMemory.js';
 import { requestUiFrame, cancelUiFrame } from './uiFrameClock.js';
+import { markArrival } from './uiFeel.js';
 
 // Known inventory retained as an auditable product contract and for audio-policy probes. Runtime
 // pause ownership is deliberately based on stack occupancy, so a newly registered future screen
@@ -446,6 +447,7 @@ export function createScreenManager(ctx) {
           if (destroyed || rec.el !== enterEl || stack[stack.length - 1] !== id) return;
           enterEl.classList.remove('sf-screen--entering');
           enterEl.classList.add('sf-screen--visible');
+          markArrival(enterEl);
         });
       } else {
         cancelPendingEnter(rec);

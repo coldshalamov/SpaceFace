@@ -84,7 +84,7 @@ export function endingMeterModel(state) {
 // quantity; amber only says a gate is met. All color through the shared --dp tokens.
 const CSS = ''
     + '.dust-em{border:1px solid color-mix(in srgb,var(--dp-ink,#e8e4d8) 18%,transparent);'
-    + 'border-radius:6px;padding:10px 12px;margin-top:10px;max-width:34ch}'
+    + 'border-radius:2px;padding:10px 12px;margin-top:10px;max-width:34ch}'
     + '.dust-em__head{margin:0;font:600 14px/1.3 var(--dp-face-ui,inherit);letter-spacing:.04em;'
     + 'text-transform:uppercase;color:var(--dp-ink,#e8e4d8)}'
     + '.dust-em__note{margin:2px 0 8px;font:400 13px/1.4 var(--dp-face-ui,inherit);'

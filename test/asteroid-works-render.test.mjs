@@ -462,12 +462,12 @@ test('law §3.3/§11.4: no glyph under the 12px floor', () => {
   assert.deepEqual(bad, [], `glyphs below the law's 12px floor:\n  ${bad.join('\n  ')}`);
 });
 
-test('law §3.4: shape vocabulary — 8px keys, pill chips, nothing rounder than a card', () => {
+test('law §3.4: shape vocabulary — square 2px keys like every other screen, pill chips, nothing rounder than a card', () => {
   const keyRule = LAW_CSS_CLEAN.match(/\.aw-build-key\s*\{([^}]*)\}/);
   assert.ok(keyRule, '.aw-build-key missing — the build palette key is law §6.3');
   assert.match(keyRule[1], /width:\s*46px/, 'build keys are 46px square');
   assert.match(keyRule[1], /height:\s*46px/, 'build keys are 46px square');
-  assert.match(keyRule[1], /border-radius:\s*8px/, 'keys carry the law\'s 8px radius');
+  assert.match(keyRule[1], /border-radius:\s*2px/, 'keys are the house plate, cut square (2px), not a rounded card');
   // Every literal radius on the surface: a px corner no rounder than the 10px card, or a
   // pill (50% / 999px). Anything else is a shape the law never drew.
   for (const m of LAW_CSS_CLEAN.matchAll(/border-radius\s*:\s*([^;}]+)/g)) {
@@ -475,7 +475,7 @@ test('law §3.4: shape vocabulary — 8px keys, pill chips, nothing rounder than
       assert.ok(
         part === '0' || /^50%$/.test(part) || /^9{2,}(px|em|%)?$/.test(part)
           || (/^\d+(?:\.\d+)?px$/.test(part) && parseFloat(part) <= 10),
-        `border-radius ${m[1].trim()} — law §3.4 only draws 8px keys, 10px cards, pill chips`,
+        `border-radius ${m[1].trim()} — law §3.4 only draws 2px keys, 10px cards, pill chips`,
       );
     }
   }

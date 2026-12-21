@@ -230,7 +230,7 @@ html.sf-reduce-motion .con-lens { transition:none; }
    crosses are covered by one clean edge. The dial is not masked round the words. A mask cut in the words' own
    shape left ragged bites and tick fragments beside every name, and went on cutting under names that were
    hidden. Labels stand at least 8 px apart (solveLabels), so no plate ever covers a neighbour's words. */
-.con-label::before { content:""; position:absolute; z-index:-1; inset:-${PLATE_Y}px -${PLATE_X}px; border-radius:5px; pointer-events:none; background:rgb(4 6 9 / .93); }
+.con-label::before { content:""; position:absolute; z-index:-1; inset:-${PLATE_Y}px -${PLATE_X}px; border-radius:2px; pointer-events:none; background:rgb(4 6 9 / .93); }
 .con-label.is-w, .con-label.is-nw, .con-label.is-sw { text-align:right; }
 .con-label.is-n, .con-label.is-s { text-align:center; }
 .con-label.is-dropped { display:none; }

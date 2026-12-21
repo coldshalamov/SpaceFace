@@ -67,7 +67,7 @@ ${T} .con-dossier {
   display:flex; flex-direction:column; gap:clamp(6px, 1.1vh, 14px);
   box-sizing:border-box;
   border:1px solid rgb(${BONE} / .3);
-  border-radius:10px;
+  border-radius:2px;
   background:var(--sf-face, rgb(8 11 16 / .8));
   box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5));
   padding:clamp(10px, 1.2vh, 16px) clamp(12px, 1.2vw, 18px);
@@ -75,16 +75,16 @@ ${T} .con-dossier {
 ${T} .con-dossier > * { margin:0; }
 /* short frames: compress card chrome with the shared densify bands */
 @media (max-height:820px) {
-  ${T} .con-dossier { border-radius:8px; }
+  ${T} .con-dossier { border-radius:2px; }
 }
 @media (max-height:460px) {
-  ${T} .con-dossier { border-radius:8px; }
+  ${T} .con-dossier { border-radius:2px; }
 }
 @media (max-height:400px) {
-  ${T} .con-dossier { border-radius:6px; }
+  ${T} .con-dossier { border-radius:2px; }
 }
 @media (max-width:760px) {
-  ${T} .con-dossier { border-radius:8px; }
+  ${T} .con-dossier { border-radius:2px; }
 }
 ${T} .con-dossier__kicker { ${LABEL} font-size:clamp(12px, .62vw, 13px); letter-spacing:.24em; color:rgb(${BONE} / .82); }
 ${T} .con-dossier__kicker span { margin:0 .3em; }
@@ -371,7 +371,7 @@ ${T} .con-cost dt { align-self:end; }
   ${T} > .k-corner.con-corner { display:grid !important; grid-template-columns:repeat(3, auto); justify-content:stretch; align-items:stretch;
     column-gap:clamp(6px, .6vw, 10px) !important; row-gap:0 !important; text-align:left; }
   ${T} > .k-corner.con-corner .con-read { box-sizing:border-box; align-items:flex-start; justify-content:flex-start; gap:2px;
-    padding:clamp(4px, .6vh, 9px) clamp(7px, .6vw, 12px); border:1px solid rgb(${BONE} / .16); border-radius:6px;
+    padding:clamp(4px, .6vh, 9px) clamp(7px, .6vw, 12px); border:1px solid rgb(${BONE} / .16); border-radius:2px;
     background:rgb(12 12 14 / .62); }
   ${T} > .k-corner.con-corner .con-read__n { font-size:clamp(20px, min(1.6vw, 3.4vh), 40px); line-height:1.05; text-shadow:none; }
   ${T} > .k-corner.con-corner .con-read__w { font-size:12px; max-width:none; white-space:nowrap; text-align:left; letter-spacing:0; line-height:1.2; text-shadow:none; }
@@ -633,10 +633,10 @@ html body #screens#screens > #sf-pilottree.con-research > .con-side {
 ${R2} { font-synthesis:none; font-variant-numeric:tabular-nums; }
 ${R2} :is(h1, .k-t-title, .con-title) { font-stretch:normal !important; text-shadow:var(--dp-fin-ink-drop) !important; }
 ${R2} > .k-corner.con-corner .con-read {
-  padding:8px 12px !important; border:1px solid rgb(255 255 255 / .09) !important; border-radius:8px !important;
+  padding:8px 12px !important; border:1px solid rgb(255 255 255 / .09) !important; border-radius:2px !important;
   background:rgb(13 14 18 / .92) !important; box-shadow:var(--dp-fin-well) !important; }
 ${RD} { gap:0 !important; padding:20px 20px 18px !important; background:var(--dp-fin-sheen), #141416 !important;
-  border:1px solid rgb(255 255 255 / .12) !important; border-radius:10px !important;
+  border:1px solid rgb(255 255 255 / .12) !important; border-radius:2px !important;
   box-shadow:var(--dp-fin-plate) !important; }
 /* reading order: label, name, tagline, state, what it does, the facts, the key last */
 ${RD} > * { order:5; margin-top:8px !important; }
@@ -650,7 +650,7 @@ ${RD} > .con-dossier__cost { margin-top:16px !important; }
 ${RD} > .con-caps { margin-top:20px !important; }
 ${RD} > .con-caps + * { margin-top:3px !important; }
 ${RD} > .con-actions { order:9; margin:18px 0 0 !important; }
-${RD} .con-why { display:inline-flex; align-items:center; width:auto; padding:6px 12px 6px 26px; border-radius:6px;
+${RD} .con-why { display:inline-flex; align-items:center; width:auto; padding:6px 12px 6px 26px; border-radius:2px;
   background:var(--dp-fin-well-bg); border:1px solid rgb(255 255 255 / .09); box-shadow:var(--dp-fin-well); }
 ${RD} .con-why::before { left:10px; top:6px; }
 ${RD} :is(.con-dossier__kicker, .con-caps, .con-cost dt, .con-cost__sub) {
@@ -661,13 +661,13 @@ ${RD} .con-cost dd { font-family:var(--dp-face-display, "Archivo"), sans-serif !
 ${RD} .con-sentence { color:#c9cbcf !important; font-size:15px !important; line-height:1.45 !important; }
 /* the gold key: normal width, shared top-lit outdented key finish */
 ${RD} .con-actions .orr-lampkey { font-stretch:normal !important; font-variation-settings:normal !important; font-weight:700 !important; font-size:15px !important;
-  height:44px !important; min-height:44px !important; border-radius:8px !important; }
-${RD} .con-actions .orr-lampkey::before { border-radius:8px !important; }
+  height:44px !important; min-height:44px !important; border-radius:2px !important; }
+${RD} .con-actions .orr-lampkey::before { border-radius:2px !important; }
 ${RD} .con-actions .orr-lampkey:focus-visible { outline:2px solid #ffffff !important; outline-offset:2px !important; }
 /* ‹ Back: outdented tactile key with recessed Esc keycap */
 ${R2} > .k-foot .con-back.sf-back.k-word {
   align-items:center !important; padding:8px 14px 8px 12px !important; min-height:40px !important;
-  border:1px solid rgb(255 255 255 / .12) !important; border-radius:8px !important;
+  border:1px solid rgb(255 255 255 / .12) !important; border-radius:2px !important;
   background:var(--dp-fin-key-face), #1a1a1d !important; box-shadow:var(--dp-fin-key) !important;
   text-transform:none !important; letter-spacing:0 !important;
   font-family:var(--dp-face-read, "Instrument Sans"), system-ui, sans-serif !important; font-variation-settings:normal !important; font-stretch:normal !important;

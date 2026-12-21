@@ -3424,7 +3424,8 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         if (w * k <= bandR - bandL) cx = (bandL + bandR) / 2;
       }
     }
-    const top = ringShort() && host !== 'dock' ? sr.bottom - (rh - 4) * k : sr.top + verbRowTop(g.W, g.H) * k;
+    // In flight the ring's own band crosses the hull's nose, so the row stands at the stage's foot.
+    const top = host === 'dock' ? sr.top + verbRowTop(g.W, g.H) * k : sr.bottom - (ringShort() ? rh - 4 : rh + 4) * k;
     placeFixed(rack, cx - (w * k) / 2, top);
     // centre the words on the dial, not the box: an empty slot's gap or the last word's tracking must not
     // pull the row off the ring's axis

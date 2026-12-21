@@ -105,12 +105,12 @@ const CSS = `
 /* promise-scale hairline card (ui-polish-399): one quiet edge round legend + instrument, no shade pool.
    The first alphas (.18/.025) vanished against the lit backdrop — the Records Wall finding —
    so the face sits on the house E0 tokens (bench 2026-11-15). */
-.orr-set-preview { border:1px solid rgb(${BONE} / .3); border-radius:10px; background:var(--sf-face, rgb(8 11 16 / .8)); padding:16px 18px;
+.orr-set-preview { border:1px solid rgb(${BONE} / .3); border-radius:2px; background:var(--sf-face, rgb(8 11 16 / .8)); padding:16px 18px;
   box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5));
   box-sizing:border-box; isolation:isolate; }
 .orr-set-preview::before { content:none; display:none; }
-@media (max-width:820px), (max-height:460px), (max-width:760px) { .orr-set-preview { border-radius:8px; } }
-@media (max-height:400px) { .orr-set-preview { border-radius:6px; } }
+@media (max-width:820px), (max-height:460px), (max-width:760px) { .orr-set-preview { border-radius:2px; } }
+@media (max-height:400px) { .orr-set-preview { border-radius:2px; } }
 @media (max-height:600px) { .orr-set-preview { padding:12px 14px; row-gap:10px; } }
 @media (max-height:540px) { .orr-set-preview { padding:10px 12px; row-gap:6px; } }
 /* the legend: the row being worked, and what it does */

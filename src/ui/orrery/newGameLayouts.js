@@ -45,7 +45,7 @@ ${NG} > .sf-ng-header > p {
    opens (it was a plain box in sentence case beside two made keys) */
 ${NG} .sf-ng-options { margin:0; }
 ${NG} .sf-ng-options > summary { list-style:none; cursor:pointer; display:inline-flex; align-items:center; gap:10px; min-height:44px; padding:0 12px 0 16px;
-  border:1px solid rgb(255 255 255 / .12); border-radius:8px;
+  border:1px solid rgb(255 255 255 / .12); border-radius:2px;
   ${LABEL} font-size:13.5px !important; letter-spacing:.08em !important; color:rgb(255 253 248) !important;
   background:var(--dp-fin-key-face), #1a1a1d !important; box-shadow:var(--dp-fin-key) !important;
   text-shadow:none !important; text-decoration:none !important;
@@ -85,7 +85,7 @@ ${NG} .orr-ng-input {
   box-sizing:border-box;
   padding:5px 10px !important;
   border:1px solid rgb(255 255 255 / .12) !important;
-  border-radius:6px !important;
+  border-radius:2px !important;
   background:var(--dp-fin-well-bg) !important;
   background-image:none !important;
   background-size:auto !important;
@@ -117,7 +117,7 @@ ${NG} .orr-stoparc .k-word-sub {
 ${NG} .orr-ng-key--small,
 ${NG} .orr-ng-key--legend {
   display:inline-flex !important; align-items:center !important; justify-content:center !important;
-  padding:6px 12px !important; border-radius:6px !important;
+  padding:6px 12px !important; border-radius:2px !important;
   border:1px solid rgb(255 255 255 / .12) !important;
   background:var(--dp-fin-key-face), #1a1a1d !important;
   box-shadow:var(--dp-fin-key) !important;
@@ -195,10 +195,10 @@ ${NG} .sf-ng-sheet .sfs__stat.is-active .sfs__name { color:rgb(${WARM}) !importa
    (the deckplate ship sheet paints them in --dp-face-num, which is the mono) */
 ${NG} .sfs__num { font-family:var(--dp-face-read, "Instrument Sans"), system-ui, sans-serif !important; font-weight:600 !important;
   font-variant-numeric:tabular-nums lining-nums !important; }
-${NG} .sf-ng-sheet .sfs__pip { height:5px !important; border-radius:1.5px;
+${NG} .sf-ng-sheet .sfs__pip { height:7px !important; border-radius:0;
   background:var(--dp-fin-well-bg) !important; box-shadow:var(--dp-fin-well); }
 ${NG} .sf-ng-sheet .sfs__pip.is-lit {
-  background:var(--dp-fin-lit), #f4f1ea !important; box-shadow:0 0 0 1px rgb(255 255 255 / .16); }
+  background:var(--dp-hand, #f2b950) !important; box-shadow:none; }
 
 /* Remove decorative circular turntable rings around the ship; keep subtle grounded floor shadow
    and crisp Deckplate hull selector framing. */
@@ -252,7 +252,7 @@ ${NG} > .sf-ng-footer.k-foot { display:flex !important; align-items:center !impo
 ${NG} > .sf-ng-footer .k-word.sf-back {
   all:unset !important; box-sizing:border-box !important; cursor:pointer !important;
   display:inline-flex !important; align-items:center !important; gap:0 !important;
-  padding:8px 14px 8px 12px !important; min-height:44px !important; border-radius:8px !important;
+  padding:8px 14px 8px 12px !important; min-height:44px !important; border-radius:2px !important;
   border:1px solid rgb(255 255 255 / .12) !important;
   ${LABEL} font-size:13.5px !important; letter-spacing:.08em !important; color:rgb(255 253 248) !important;
   background:var(--dp-fin-key-face), #1a1a1d !important;

@@ -206,7 +206,7 @@ html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-
   background:radial-gradient(closest-side, rgb(6 6 7 / .66), rgb(6 6 7 / .38) 64%, transparent); }
 /* the foot: STATION_STANDARD §5 keys — the one amber primary (an 8px rounded field), the rest secondary
    hairline keys (this sheet is the last word on these feet, so the treatment lives here). */
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-foot .k-word, html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-foot .k-word { background:rgb(255 255 255 / .05) !important; border:1px solid rgb(255 255 255 / .34) !important; border-image:none !important; border-radius:8px; box-shadow:none !important;
+html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-foot .k-word, html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-foot .k-word { background:rgb(255 255 255 / .05) !important; border:1px solid rgb(255 255 255 / .34) !important; border-image:none !important; border-radius:2px; box-shadow:none !important;
   min-height:36px !important; padding:0 14px !important; display:inline-flex !important; align-items:center; font-family:var(--dp-face-read, "Instrument Sans"); font-stretch:100%; font-variation-settings:normal; font-weight:600;
   font-size:14px !important; letter-spacing:0; text-transform:none; color:rgb(255 255 255 / .88) !important;
   transition:background var(--dp-d-cut, 80ms) linear, border-color var(--dp-d-cut, 80ms) linear, color var(--dp-d-cut, 80ms) linear; }
@@ -214,7 +214,7 @@ html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-
 html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-foot .k-word.k-word--primary { color:var(--dp-metal-0, #0d0d0e) !important; font-family:var(--dp-face-read, "Instrument Sans");
   font-variation-settings:normal; font-weight:700; font-size:15px !important; letter-spacing:0; text-shadow:none !important; min-height:42px !important; padding:0 20px !important;
   background:var(--dp-lamp, #f2b950) !important; background-image:none !important; border-color:rgb(242 185 80 / .9) !important;
-  border-radius:8px !important; clip-path:none; box-shadow:inset 0 1px 0 rgb(255 255 255 / .45), 0 1px 2px rgb(0 0 1 / .35) !important; }
+  border-radius:2px !important; clip-path:none; box-shadow:inset 0 1px 0 rgb(255 255 255 / .45), 0 1px 2px rgb(0 0 1 / .35) !important; }
 /* !important on that shadow: the shared foot rule above sets box-shadow:none !important on every foot key, so without
    it the primary's top-light + 1px lift never painted. Same weight, higher specificity, so it wins only on the primary. */
 html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-foot .k-word.k-word--primary:is(:hover, :focus-visible) { color:var(--dp-metal-0, #0d0d0e) !important; background:var(--dp-lamp-hot, #ffd98c) !important; text-shadow:none !important; box-shadow:inset 0 1px 0 rgb(255 255 255 / .55), 0 0 14px rgb(242 185 80 / .24) !important; }
@@ -402,7 +402,7 @@ html body #screens > .k-screen.orr-crucible.sf-crucible-results.has-deathdial .s
 /* the forward key names its key */
 html body #screens > .k-screen.orr-crucible.sf-crucible-results.has-deathdial .k-foot .k-word.k-word--primary::after { content:"Enter" !important; position:static !important; display:inline-grid !important; place-items:center;
   transform:none !important; width:auto !important; height:17px !important; margin-left:12px; padding:0 5px; vertical-align:4px;
-  border:0 !important; box-shadow:inset 0 0 0 1px rgb(21 21 22 / .4) !important; border-radius:8px; background:none !important;
+  border:0 !important; box-shadow:inset 0 0 0 1px rgb(21 21 22 / .4) !important; border-radius:2px; background:none !important;
   font-family:var(--dp-face-read, "Instrument Sans"); font-size: 12px !important; letter-spacing:0; color:rgb(21 21 22 / .74) !important; text-shadow:none; }
 html body #screens > .k-screen.orr-crucible.sf-crucible-results.has-deathdial .sf-crres__band:is([data-band="kill_chain"], [data-band="last_seconds"]) { position:absolute !important; width:1px; height:1px; overflow:hidden;
   clip:rect(0 0 0 0); white-space:nowrap; margin:0 !important; }
@@ -768,7 +768,7 @@ html.sf-reduce-motion #screens .orr-newgame .sf-ng-launch::after { animation:non
 #screens .orr-newgame .sf-ng-launch:has(> .orr-lampkey__word) { color:#1c1406 !important; background-image:none !important; text-shadow:none !important;
   padding:0 34px 0 26px !important; min-height:52px !important; font-size:17px !important; letter-spacing:.16em; }
 #screens .orr-newgame .sf-ng-launch:has(> .orr-lampkey__word):is(:hover, :focus-visible) { color:#1c1406 !important; text-shadow:none !important; background-image:none !important; }
-#screens .orr-newgame .sf-ng-launch:has(> .orr-lampkey__word)::after { left:0 !important; top:0 !important; width:auto !important; height:auto !important; margin:0 !important; border-radius:8px !important;
+#screens .orr-newgame .sf-ng-launch:has(> .orr-lampkey__word)::after { left:0 !important; top:0 !important; width:auto !important; height:auto !important; margin:0 !important; border-radius:2px !important;
   box-shadow:none !important; animation:orr-lampkey-sheen 6s linear infinite !important; }
 #screens .orr-newgame .sf-ng-launch:has(> .orr-lampkey__word)[aria-disabled="true"] { color:rgb(28 20 6 / .55) !important; }
 html.sf-reduce-motion #screens .orr-newgame .sf-ng-launch:has(> .orr-lampkey__word)::after { animation:none !important; display:block !important; background-position:-80% 0 !important; }

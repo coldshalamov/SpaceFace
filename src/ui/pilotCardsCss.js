@@ -36,7 +36,7 @@ export const PILOT_CARDS_CSS = `
   position:relative; box-sizing:border-box; flex:1 1 0; min-width:0; max-width:var(--k-grid-min, calc(21rem * var(--ui-scale, 1))); min-height:0;
   display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto 1fr auto; row-gap:0; justify-items:stretch; text-align:left;
   padding:0; overflow:hidden; cursor:pointer; color:inherit; font:inherit;
-  border:1px solid rgb(242 240 234 / .15); border-radius:6px;
+  border:1px solid rgb(242 240 234 / .15); border-radius:2px;
   background:linear-gradient(180deg, color-mix(in srgb, var(--pc) 9%, #1d2028) 0%, #14161c 42%, #0f1116 100%);
   box-shadow:inset 0 1px 0 rgb(255 255 255 / .1), 0 0 0 1px var(--dp-fin-edge, rgb(0 0 0 / .45)), 0 18px 44px rgb(0 0 0 / .62), 0 4px 12px rgb(0 0 0 / .42);
   transition:border-color 140ms ease-out, opacity 160ms ease-out; }
@@ -51,7 +51,7 @@ export const PILOT_CARDS_CSS = `
 html body #screens .pc__card:focus-visible,
 html body .pc__card:focus-visible {
   border-color:color-mix(in srgb, var(--pc) 38%, rgb(242 240 234 / .2)) !important;
-  border-radius:6px !important;
+  border-radius:2px !important;
   outline:2px solid #f2b950 !important; outline-offset:2px !important; }
 .pc__card:active {
   box-shadow:inset 0 1px 0 rgb(255 255 255 / .08), 0 0 0 1px var(--pc), 0 10px 24px rgb(0 0 0 / .55); }
@@ -89,7 +89,7 @@ html body .pc__card:focus-visible {
   padding:14px 16px 10px; box-sizing:border-box; }
 .pc__icon { flex:0 0 auto; display:grid; place-items:center; width:34px; height:34px; color:var(--pc);
   background:color-mix(in srgb, var(--pc) 12%, #0d0f14);
-  border:1px solid color-mix(in srgb, var(--pc) 42%, transparent); border-radius:5px;
+  border:1px solid color-mix(in srgb, var(--pc) 42%, transparent); border-radius:2px;
   box-shadow:var(--dp-fin-well); }
 .pc__icon .dp-icon { display:block; }
 .pc__where { display:flex; flex-direction:column; gap:4px; min-width:0; }
@@ -120,7 +120,7 @@ html body .pc__card:focus-visible {
 
 /* Band 2: bespoke tactical schematic art stage — fixed height gives presence and level rhythm. */
 .pc__art { display:block; margin:0 16px; height:clamp(78px, 11.4vh, 96px); box-sizing:border-box;
-  border-radius:5px; overflow:hidden; color:var(--pc);
+  border-radius:2px; overflow:hidden; color:var(--pc);
   background:linear-gradient(180deg, color-mix(in srgb, var(--pc) 8%, #0c0e13) 0%, #090b0f 100%);
   border:1px solid color-mix(in srgb, var(--pc) 28%, rgb(255 255 255 / .08));
   box-shadow:var(--dp-fin-well, inset 0 1px 2px rgb(0 0 0 / .5), 0 1px 0 rgb(255 255 255 / .07)); }
@@ -144,13 +144,13 @@ html body .pc__card:focus-visible {
 .pc__composes { font-size:13.5px; line-height:1.35; letter-spacing:0; text-transform:none; font-weight:600; color:var(--pc); }
 /* Power-bend note sits inside the body below the description so it never breaks the header row or clips into siblings. */
 /* The power this card bends: its icon, its name and the key it is on. */
-.pc__power { display:inline-flex; align-items:center; gap:8px; margin:2px 0 0; padding:3px 4px 3px 8px; border-radius:5px;
+.pc__power { display:inline-flex; align-items:center; gap:8px; margin:2px 0 0; padding:3px 4px 3px 8px; border-radius:2px;
   background:color-mix(in srgb, var(--pc) 10%, #0e1016); border:1px solid color-mix(in srgb, var(--pc) 30%, transparent);
   font-family:var(--dp-face-read, "Instrument Sans", sans-serif); font-size:12.5px; font-weight:600; color:var(--pc-ink); }
 .pc__power-icon { display:inline-grid; place-items:center; color:var(--pc); }
 .pc__power-icon svg { width:16px; height:16px; }
 .pc__power-key { min-width:24px; height:22px; padding:0 7px; box-sizing:border-box; display:inline-grid; place-items:center;
-  font-family:var(--dp-face-mono, "Spline Sans Mono", monospace); font-size:12px; font-weight:600; color:var(--pc-ink);
+  font-family:var(--dp-face-code, "Spline Sans Mono", "SpaceFace Symbols", ui-monospace, Consolas, monospace); font-size:12px; font-weight:600; color:var(--pc-ink);
   background:#181b23; border:1px solid rgb(242 240 234 / .22); border-radius:4px; }
 .pc__tag--bend { margin:4px 0 0; align-self:flex-start;
   padding:4px 9px; border-radius:4px;
@@ -185,14 +185,14 @@ html body .pc__card:focus-visible {
 .pc__key2 { display:inline-flex; align-items:center; gap:10px; min-height:42px; padding:0 16px; box-sizing:border-box; cursor:pointer;
   font-family:var(--dp-face-read, "Instrument Sans"), sans-serif; font-weight:600; font-variation-settings:normal;
   font-size:14px; letter-spacing:0; text-transform:none; color:var(--pc-ink);
-  border:1px solid rgb(242 240 234 / .16); border-radius:5px;
+  border:1px solid rgb(242 240 234 / .16); border-radius:2px;
   background:var(--dp-fin-key-face, none), #1a1d24; box-shadow:var(--dp-fin-key, inset 0 1px 0 rgb(255 255 255 / .06));
   transition:background-color 140ms ease-out, border-color 140ms ease-out, transform var(--dp-d-press, 80ms) ease-out; }
 .pc__key2:hover { background:var(--dp-fin-key-face, none), #252933; border-color:rgb(242 240 234 / .32); transform:translateY(-1px); }
 .pc__key2:active { transform:translateY(1px); box-shadow:var(--dp-fin-key-down, inset 0 1px 0 rgb(255 255 255 / .06)); }
 .pc__key2[aria-disabled="true"]:is(:hover, :active) { transform:none; }
 html body #screens .pc__key2:focus-visible,
-html body .pc__key2:focus-visible { outline:2px solid #f2b950 !important; outline-offset:2px !important; border-color:rgb(242 185 80 / .6) !important; border-radius:5px !important; }
+html body .pc__key2:focus-visible { outline:2px solid #f2b950 !important; outline-offset:2px !important; border-color:rgb(242 185 80 / .6) !important; border-radius:2px !important; }
 .pc__key2[aria-disabled="true"] { color:rgb(242 240 234 / .5); cursor:not-allowed; background:#13151b;
   border-color:rgb(255 255 255 / .1); box-shadow:none; }
 .pc__key2 kbd { font-family:var(--dp-face-code, "Spline Sans Mono", ui-monospace, monospace); font-size:12px; font-weight:700; padding:3px 6px; line-height:1;

@@ -91,7 +91,7 @@ ${CHART} .gm-places-btn { position:absolute; top:4px; right:4px; bottom:4px; pad
 ${CHART} .gm-places-btn:hover, ${CHART} .gm-places-btn[aria-expanded="true"] { border-color:var(--dp-line-hi); color:var(--dp-hand-hot); }
 ${CHART} .gm-search-results { left:auto !important; right:0; top:calc(100% + 7px) !important; width:min(390px, calc(100vw - 28px));
   max-height:min(490px, 65dvh); box-sizing:border-box; overflow:auto; overscroll-behavior:contain; padding:12px;
-  border:1px solid var(--dp-rule-hi) !important; border-radius:8px !important; background:var(--dp-metal-1) !important;
+  border:1px solid var(--dp-rule-hi) !important; border-radius:2px !important; background:var(--dp-metal-1) !important;
   scrollbar-width:thin; box-shadow:0 14px 32px rgb(0 0 0 / .5) !important; }
 ${CHART} .gm-search-results[hidden] { display:none !important; }
 ${CHART} .gm-place-filters { display:flex; flex-wrap:wrap; gap:5px; padding-bottom:12px; }

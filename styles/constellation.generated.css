@@ -49,7 +49,7 @@ html body #screens > :is(#sf-techtree, #sf-pilottree).con-research .con-dossier 
   display:flex; flex-direction:column; gap:clamp(6px, 1.1vh, 14px);
   box-sizing:border-box;
   border:1px solid rgb(236 230 216 / .3);
-  border-radius:10px;
+  border-radius:2px;
   background:var(--sf-face, rgb(8 11 16 / .8));
   box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5));
   padding:clamp(10px, 1.2vh, 16px) clamp(12px, 1.2vw, 18px);
@@ -57,16 +57,16 @@ html body #screens > :is(#sf-techtree, #sf-pilottree).con-research .con-dossier 
 html body #screens > :is(#sf-techtree, #sf-pilottree).con-research .con-dossier > * { margin:0; }
 /* short frames: compress card chrome with the shared densify bands */
 @media (max-height:820px) {
-  html body #screens > :is(#sf-techtree, #sf-pilottree).con-research .con-dossier { border-radius:8px; }
+  html body #screens > :is(#sf-techtree, #sf-pilottree).con-research .con-dossier { border-radius:2px; }
 }
 @media (max-height:460px) {
-  html body #screens > :is(#sf-techtree, #sf-pilottree).con-research .con-dossier { border-radius:8px; }
+  html body #screens > :is(#sf-techtree, #sf-pilottree).con-research .con-dossier { border-radius:2px; }
 }
 @media (max-height:400px) {
-  html body #screens > :is(#sf-techtree, #sf-pilottree).con-research .con-dossier { border-radius:6px; }
+  html body #screens > :is(#sf-techtree, #sf-pilottree).con-research .con-dossier { border-radius:2px; }
 }
 @media (max-width:760px) {
-  html body #screens > :is(#sf-techtree, #sf-pilottree).con-research .con-dossier { border-radius:8px; }
+  html body #screens > :is(#sf-techtree, #sf-pilottree).con-research .con-dossier { border-radius:2px; }
 }
 html body #screens > :is(#sf-techtree, #sf-pilottree).con-research .con-dossier__kicker { font-family:var(--dp-face-label, "Archivo"), "Archivo", system-ui, sans-serif; font-stretch:112%; font-weight:650; text-transform:uppercase; font-variation-settings:normal; font-size:clamp(12px, .62vw, 13px); letter-spacing:.24em; color:rgb(236 230 216 / .82); }
 html body #screens > :is(#sf-techtree, #sf-pilottree).con-research .con-dossier__kicker span { margin:0 .3em; }
@@ -356,7 +356,7 @@ html body #screens > :is(#sf-techtree, #sf-pilottree).con-research .con-cost dt 
   html body #screens > :is(#sf-techtree, #sf-pilottree).con-research > .k-corner.con-corner { display:grid !important; grid-template-columns:repeat(3, auto); justify-content:stretch; align-items:stretch;
     column-gap:clamp(6px, .6vw, 10px) !important; row-gap:0 !important; text-align:left; }
   html body #screens > :is(#sf-techtree, #sf-pilottree).con-research > .k-corner.con-corner .con-read { box-sizing:border-box; align-items:flex-start; justify-content:flex-start; gap:2px;
-    padding:clamp(4px, .6vh, 9px) clamp(7px, .6vw, 12px); border:1px solid rgb(236 230 216 / .16); border-radius:6px;
+    padding:clamp(4px, .6vh, 9px) clamp(7px, .6vw, 12px); border:1px solid rgb(236 230 216 / .16); border-radius:2px;
     background:rgb(12 12 14 / .62); }
   html body #screens > :is(#sf-techtree, #sf-pilottree).con-research > .k-corner.con-corner .con-read__n { font-size:clamp(20px, min(1.6vw, 3.4vh), 40px); line-height:1.05; text-shadow:none; }
   html body #screens > :is(#sf-techtree, #sf-pilottree).con-research > .k-corner.con-corner .con-read__w { font-size:12px; max-width:none; white-space:nowrap; text-align:left; letter-spacing:0; line-height:1.2; text-shadow:none; }
@@ -618,10 +618,10 @@ html body #screens#screens > #sf-pilottree.con-research > .con-side {
 html body #screens#screens > .k-screen.con-research.con-research.con-research { font-synthesis:none; font-variant-numeric:tabular-nums; }
 html body #screens#screens > .k-screen.con-research.con-research.con-research :is(h1, .k-t-title, .con-title) { font-stretch:normal !important; text-shadow:var(--dp-fin-ink-drop) !important; }
 html body #screens#screens > .k-screen.con-research.con-research.con-research > .k-corner.con-corner .con-read {
-  padding:8px 12px !important; border:1px solid rgb(255 255 255 / .09) !important; border-radius:8px !important;
+  padding:8px 12px !important; border:1px solid rgb(255 255 255 / .09) !important; border-radius:2px !important;
   background:rgb(13 14 18 / .92) !important; box-shadow:var(--dp-fin-well) !important; }
 html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier { gap:0 !important; padding:20px 20px 18px !important; background:var(--dp-fin-sheen), #141416 !important;
-  border:1px solid rgb(255 255 255 / .12) !important; border-radius:10px !important;
+  border:1px solid rgb(255 255 255 / .12) !important; border-radius:2px !important;
   box-shadow:var(--dp-fin-plate) !important; }
 /* reading order: label, name, tagline, state, what it does, the facts, the key last */
 html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier > * { order:5; margin-top:8px !important; }
@@ -635,7 +635,7 @@ html body #screens#screens > .k-screen.con-research.con-research.con-research .c
 html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier > .con-caps { margin-top:20px !important; }
 html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier > .con-caps + * { margin-top:3px !important; }
 html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier > .con-actions { order:9; margin:18px 0 0 !important; }
-html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier .con-why { display:inline-flex; align-items:center; width:auto; padding:6px 12px 6px 26px; border-radius:6px;
+html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier .con-why { display:inline-flex; align-items:center; width:auto; padding:6px 12px 6px 26px; border-radius:2px;
   background:var(--dp-fin-well-bg); border:1px solid rgb(255 255 255 / .09); box-shadow:var(--dp-fin-well); }
 html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier .con-why::before { left:10px; top:6px; }
 html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier :is(.con-dossier__kicker, .con-caps, .con-cost dt, .con-cost__sub) {
@@ -646,13 +646,13 @@ html body #screens#screens > .k-screen.con-research.con-research.con-research .c
 html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier .con-sentence { color:#c9cbcf !important; font-size:15px !important; line-height:1.45 !important; }
 /* the gold key: normal width, shared top-lit outdented key finish */
 html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier .con-actions .orr-lampkey { font-stretch:normal !important; font-variation-settings:normal !important; font-weight:700 !important; font-size:15px !important;
-  height:44px !important; min-height:44px !important; border-radius:8px !important; }
-html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier .con-actions .orr-lampkey::before { border-radius:8px !important; }
+  height:44px !important; min-height:44px !important; border-radius:2px !important; }
+html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier .con-actions .orr-lampkey::before { border-radius:2px !important; }
 html body #screens#screens > .k-screen.con-research.con-research.con-research .con-dossier.con-dossier.con-dossier .con-actions .orr-lampkey:focus-visible { outline:2px solid #ffffff !important; outline-offset:2px !important; }
 /* ‹ Back: outdented tactile key with recessed Esc keycap */
 html body #screens#screens > .k-screen.con-research.con-research.con-research > .k-foot .con-back.sf-back.k-word {
   align-items:center !important; padding:8px 14px 8px 12px !important; min-height:40px !important;
-  border:1px solid rgb(255 255 255 / .12) !important; border-radius:8px !important;
+  border:1px solid rgb(255 255 255 / .12) !important; border-radius:2px !important;
   background:var(--dp-fin-key-face), #1a1a1d !important; box-shadow:var(--dp-fin-key) !important;
   text-transform:none !important; letter-spacing:0 !important;
   font-family:var(--dp-face-read, "Instrument Sans"), system-ui, sans-serif !important; font-variation-settings:normal !important; font-stretch:normal !important;

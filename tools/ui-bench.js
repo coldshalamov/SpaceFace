@@ -51,9 +51,11 @@ import { MOBILE_CSS_PATH } from '../src/systems/mobile/styles.js';
 import { loadCssSidecar } from '../src/ui/orrery/cssSidecar.js';
 import { applyTextScaleFromSettings } from '../src/ui/accessibility.js';
 import { startBrowserFrameHost } from '../src/ui/uiFrameClock.js';
+import { installUiFeel, markArrival } from '../src/ui/uiFeel.js';
 
 // Exercise the same shell clock as cold boot without loading the game graph.
 startBrowserFrameHost(window);
+installUiFeel();
 
 window.__BENCH_READY = false;
 // This tool bypasses main.boot(), so it owns the same data-ready boundary before fixture mounts.
@@ -1714,6 +1716,7 @@ async function goto(rawId) {
       // drill screen's `height:100vh` selector and the range's scrim rule key on. Mounting bare
       // divs left `.ast-screen` with nothing to size against — a 40px screen and a 0px stage.
       root.className = 'screen sf-screen--visible';
+      markArrival(root);
       root.dataset.screen = shot.screen || id;
       root.setAttribute('role', 'dialog');
       root.setAttribute('aria-modal', 'true');

@@ -1102,7 +1102,7 @@ html[data-sf-mobile="1"] #sf-sector-postcard :is(.sf-postcard__way, .sf-postcard
 .k-card {
   box-sizing: border-box; display: flex; align-items: flex-start; gap: var(--dp-sp-4);
   padding: var(--dp-pad-card); margin: 0; min-width: 0; text-align: left;
-  border: 1px solid var(--dp-rule-hi); border-radius: var(--dp-sp-2);
+  border: 1px solid var(--dp-rule-hi); border-radius: 2px;
   background-color: var(--dp-field); background-image: none; box-shadow: none;
   color: var(--dp-text-1); font: inherit;
 }
@@ -1132,7 +1132,7 @@ html[data-sf-mobile="1"] #sf-sector-postcard :is(.sf-postcard__way, .sf-postcard
 
 .k-pill {
   display: inline-flex; align-items: center; box-sizing: border-box; min-height: 32px;
-  padding: var(--dp-sp-2) var(--dp-sp-3); border-radius: var(--dp-sp-2);
+  padding: var(--dp-sp-2) var(--dp-sp-3); border-radius: 2px;
   background: var(--dp-field); border: 1px solid var(--dp-rule); font-size: var(--dp-fs-data); white-space: nowrap;
 }
 .k-pill[hidden] { display: none; }

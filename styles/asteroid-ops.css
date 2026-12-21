@@ -22,9 +22,9 @@
   --aw-coral: #ff6242;
   --aw-sky: #5cc8f2;
   --aw-heat: #9a6f4a;
-  --aw-font: "Instrument Sans", system-ui, "Segoe UI", sans-serif;
-  --aw-mono: "Spline Sans Mono", ui-monospace, Consolas, monospace;
-  --aw-name-font: "Bricolage Grotesque", var(--aw-font);
+  --aw-font: "Instrument Sans", "SpaceFace Symbols", system-ui, "Segoe UI", sans-serif;
+  --aw-mono: "Spline Sans Mono", "SpaceFace Symbols", ui-monospace, Consolas, monospace;
+  --aw-name-font: "Bricolage Grotesque", var(--aw-font), "SpaceFace Symbols";
 
   /* ORRERY Surface 1 — the instrument light. Bone at rest, one amber verb, red only
      for threat. Deckplate tokens where the route provides them, literals where not. */
@@ -89,7 +89,7 @@
   padding: 0;
   cursor: pointer;
 }
-.ast-screen button:focus-visible { outline: 2px solid var(--k-bone, #eae6df); outline-offset: 2px; border-radius: 8px; }
+.ast-screen button:focus-visible { outline: 2px solid var(--k-bone, #eae6df); outline-offset: 2px; border-radius: 2px; }
 .ast-screen button:disabled { cursor: default; opacity: 0.45; }
 
 /* ============================================================================
@@ -283,7 +283,7 @@
 }
 .aw-credits {
   /* A reading, in the reading voice: thin Archivo numerals, ice-white. */
-  font-family: "Archivo", var(--aw-font);
+  font-family: var(--dp-face-display, "Archivo", "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   font-weight: 250;
   font-stretch: 100%;
   font-size: 15px;
@@ -522,7 +522,7 @@
   box-sizing: border-box;
   background: var(--orr-hand);
   color: var(--orr-hand-ink);
-  font-family: "Archivo", var(--aw-font);
+  font-family: var(--dp-face-display, "Archivo", "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   font-weight: 800;
   font-stretch: 125%;
   font-size: 20px;
@@ -580,7 +580,7 @@
   /* A hairline card edge (bone ~20%, radius 10) like the rest of the menus' cards. The four bone
      corner ticks it used to wear read as loose brackets floating over the stage. */
   border: 1px solid rgb(236 230 216 / .2);
-  border-radius: 10px;
+  border-radius: 2px;
   box-shadow: none;
 }
 .aw-gauge { display: flex; align-items: center; gap: 10px; }
@@ -646,7 +646,7 @@
   flex: 0 0 auto;
   min-width: 46px;
   text-align: right;
-  font-family: "Archivo", var(--aw-font);
+  font-family: var(--dp-face-display, "Archivo", "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   font-weight: 250;
   font-stretch: 100%;
   font-size: 16px;
@@ -704,7 +704,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
+  border-radius: 2px;
   background-color: rgb(8 11 16 / .88);
   background-image: linear-gradient(180deg, rgb(236 230 216 / .5) 0 2px, transparent 2px);
   background-size: 100% 100%;
@@ -822,6 +822,21 @@
 }
 .aw-build-tip-cost:empty { display: none; }
 
+/* The yard ladder's next rung (dir.yard-ladder §1): a 2px sodium-amber underline under the
+   glyph. A bar, not a ring, so it reads beside the armed ring instead of fighting it. */
+.ast-screen .aw-build-key.aw-build-next::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 10px;
+  height: 2px;
+  background: #ffb45e;
+  pointer-events: none;
+}
+/* A machine whose need is missing greys at 40% and says why in its tip; it stays selectable. */
+.ast-screen .aw-build-key.aw-build-dim { opacity: .4; }
+
 /* law §9 — the first Core makes the interface visibly grow: one settle, once. Frontend Task D §2
    reconciled the duration and easing to the kit's motion floor (spec §7: settles ≤ 160 ms, --k-ease). */
 @keyframes aw-palette-settle {
@@ -889,7 +904,7 @@
   flex: 0 0 auto;
   width: 22px;
   height: 22px;
-  border-radius: 7px;
+  border-radius: 2px;
 }
 .aw-lens-swatch[hidden] { display: none; }
 /* Claim-formation membership, wordless: a solid bone ring is committed to the claim
@@ -1050,7 +1065,7 @@
   box-shadow: var(--sf-pop-shadow);
 }
 .ast-summary-box .title {
-  font-family: "Archivo", var(--aw-font, sans-serif);
+  font-family: var(--dp-face-display, "Archivo", "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   font-weight: 800;
   font-stretch: 125%;
   font-size: 24px;
@@ -1851,7 +1866,7 @@ html.sf-reduce-motion .aw-verb-step:hover { transform: none; }
   padding: 0 10px;
   background: #1a1a1d;
   border: 1px solid rgb(255 255 255 / .13);
-  border-radius: 6px;
+  border-radius: 2px;
   letter-spacing: normal;
   color: rgb(242 240 234 / .8);
 }
@@ -1862,7 +1877,7 @@ html.sf-reduce-motion .aw-verb-step:hover { transform: none; }
   background: #1a1a1d;
   background-image: none;
   border: 1px solid rgb(255 255 255 / .13);
-  border-radius: 6px;
+  border-radius: 2px;
   box-shadow: none;
   clip-path: none;
   color: #f2f0ea;
@@ -1894,7 +1909,7 @@ html.sf-reduce-motion .aw-verb-step:hover { transform: none; }
   background: #141416;
   background-image: none;
   border: 1px solid rgb(255 255 255 / .13);
-  border-radius: 8px;
+  border-radius: 2px;
   box-shadow: none;
 }
 .ast-screen .aw-stake-key {
@@ -1906,7 +1921,7 @@ html.sf-reduce-motion .aw-verb-step:hover { transform: none; }
   text-transform: none;
   clip-path: none;
   border: 1px solid #f2b950;
-  border-radius: 8px;
+  border-radius: 2px;
   overflow: hidden;
 }
 .ast-screen .aw-stake-key:is(:hover, :focus-visible) { background: #ffcf5c; border-color: #ffcf5c; }
@@ -1916,21 +1931,21 @@ html.sf-reduce-motion .aw-verb-step:hover { transform: none; }
   background: #141416;
   background-image: none;
   border: 1px solid rgb(255 255 255 / .13);
-  border-radius: 10px;
+  border-radius: 2px;
   box-shadow: none;
 }
 .ast-screen .aw-palette {
   background: #141416;
   background-image: none;
   border: 1px solid rgb(255 255 255 / .13);
-  border-radius: 10px;
+  border-radius: 2px;
   box-shadow: none;
 }
 .ast-screen .aw-build-key {
   background: transparent;
   background-image: none;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 2px;
   box-shadow: none;
 }
 .ast-screen .aw-build-key:is(:hover, :focus-visible) {

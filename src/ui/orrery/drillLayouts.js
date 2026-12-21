@@ -21,9 +21,9 @@ const DRILL_LAYOUTS_CSS = `
   box-sizing: border-box;
   background: #1a1a1d;
   border: 1px solid rgb(255 255 255 / .13);
-  border-radius: 6px;
+  border-radius: 2px;
   color: #f2f0ea;
-  font: 600 13px/1 "Instrument Sans", system-ui, sans-serif;
+  font: 600 13px/1 var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   letter-spacing: 0; text-transform: none;
   box-shadow: none;
   cursor: pointer; pointer-events: auto;
@@ -42,10 +42,10 @@ const DRILL_LAYOUTS_CSS = `
   color-scheme: dark;
   background: #141416;
   border: 1px solid rgb(255 255 255 / .13);
-  border-radius: 12px;
+  border-radius: 2px;
   box-shadow: none;
   color: rgb(242 240 234 / .64);
-  font: 400 14px/1.5 "Instrument Sans", system-ui, sans-serif;
+  font: 400 14px/1.5 var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   text-transform: none;
 }
 #aw-industry-planner::backdrop { background: rgb(5 7 10 / .55); }
@@ -58,7 +58,7 @@ const DRILL_LAYOUTS_CSS = `
 .aw-plan-head { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
 .aw-plan-title {
   margin: 0 0 12px;
-  font-family: "Archivo", "Instrument Sans", system-ui, sans-serif;
+  font-family: var(--dp-face-display, "Archivo", "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   font-weight: 800; font-stretch: 125%; font-size: 22px; line-height: 1.15;
   letter-spacing: -0.01em; text-transform: none;
   color: #ece6d8;
@@ -69,7 +69,7 @@ const DRILL_LAYOUTS_CSS = `
   min-width: 44px; min-height: 44px;
   background: none; border: 0;
   color: #b7b4a6;
-  font: 400 18px/1 "Instrument Sans", system-ui, sans-serif;
+  font: 400 18px/1 var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   cursor: pointer;
   transition: color 120ms var(--dp-ease-out, ease-out);
 }
@@ -80,17 +80,17 @@ const DRILL_LAYOUTS_CSS = `
 .aw-plan-controls { display: grid; grid-template-columns: minmax(0, 1fr) 88px; gap: 12px; }
 .aw-plan-field {
   display: block;
-  font: 600 12px/1.2 "Archivo", "Instrument Sans", system-ui, sans-serif;
+  font: 600 12px/1.2 var(--dp-face-display, "Archivo", "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   font-stretch: 112%; letter-spacing: 0.02em; text-transform: none;
   color: #b7b4a6;
 }
 .aw-plan-input {
   display: block; width: 100%; box-sizing: border-box;
   min-height: 44px; margin-top: 6px; padding: 0 10px;
-  font: 500 13px/1.2 "Instrument Sans", system-ui, sans-serif;
+  font: 500 13px/1.2 var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   background: #0c0c0d;
   color: #f2f0ea;
-  border: 1px solid rgb(255 255 255 / .13); border-radius: 6px;
+  border: 1px solid rgb(255 255 255 / .13); border-radius: 2px;
 }
 .aw-plan-input:focus-visible { outline: 2px solid #f2b950; outline-offset: 1px; background: #0c0c0d; }
 .aw-plan-input:disabled { color: rgb(242 240 234 / .38); background: transparent; border-color: rgb(255 255 255 / .08); }
@@ -98,7 +98,7 @@ const DRILL_LAYOUTS_CSS = `
 
 .aw-plan-subtitle {
   margin: 14px 0 4px;
-  font: 600 12px/1.3 "Archivo", "Instrument Sans", system-ui, sans-serif;
+  font: 600 12px/1.3 var(--dp-face-display, "Archivo", "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   font-stretch: 112%; letter-spacing: 0.02em; text-transform: none;
   color: #ece6d8;
 }
@@ -113,7 +113,7 @@ const DRILL_LAYOUTS_CSS = `
 .aw-plan-row dt { overflow-wrap: anywhere; }
 .aw-plan-row dd {
   margin: 0;
-  font: 500 13px/1.4 "Spline Sans Mono", ui-monospace, Consolas, monospace;
+  font: 500 13px/1.4 var(--dp-face-code, "Spline Sans Mono", "SpaceFace Symbols", ui-monospace, Consolas, monospace);
   font-variant-numeric: tabular-nums;
   color: #ece6d8;
 }
@@ -125,7 +125,7 @@ const DRILL_LAYOUTS_CSS = `
 .aw-plan-summary {
   display: flex; align-items: center; gap: 8px;
   min-height: 44px; cursor: pointer;
-  font: 600 12px/1.2 "Archivo", "Instrument Sans", system-ui, sans-serif;
+  font: 600 12px/1.2 var(--dp-face-display, "Archivo", "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   font-stretch: 112%; letter-spacing: 0.02em; text-transform: none;
   color: #b7b4a6;
   transition: color 120ms var(--dp-ease-out, ease-out);
@@ -141,10 +141,10 @@ const DRILL_LAYOUTS_CSS = `
   box-sizing: border-box;
   background: #f2b950;
   color: #141414;
-  font: 700 15px/1 "Instrument Sans", system-ui, sans-serif;
+  font: 700 15px/1 var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   letter-spacing: 0; text-transform: none;
   border: 1px solid #f2b950;
-  border-radius: 8px;
+  border-radius: 2px;
   clip-path: none;
   cursor: pointer;
   transition: background-color 120ms var(--dp-ease-out, ease-out);

@@ -35,7 +35,7 @@ ${W} .sx-sw__rail { ${PLAIN} }
    faint fill / padded); shade-pool ::before stands down. Densify radius 8→6 on short/narrow. */
 ${W} .sx-sw__stats { position:relative; z-index:4 !important; isolation:isolate; box-sizing:border-box;
   border-image:none !important; box-shadow:none !important; clip-path:none !important;
-  border:1px solid rgb(${BONE} / .18) !important; border-radius:10px;
+  border:1px solid rgb(${BONE} / .18) !important; border-radius:2px;
   background:rgb(${BONE} / .025) !important; padding:16px 18px; }
 ${W} .sx-sw__stats::before { content:none; display:none; }
 /* the plate is a scroll rail when the viewport squeezes it: the window dissolves in the inter-row
@@ -47,10 +47,10 @@ ${W} .sx-sw__stats > .orr-extent { display:block; }
 /* the cursor rides the card's side margin (14-18px), not the text column: at left:0 it drew through the first
    letter of every Details row ("Built", "Mass", "Hull"; bench 1920x1080, Details open) */
 ${W} .sx-sw__stats > .orr-extent::before { left:-10px; width:2px; }
-@media (max-height:820px) { ${W} .sx-sw__stats { border-radius:8px; } }
-@media (max-height:460px) { ${W} .sx-sw__stats { border-radius:8px; } }
-@media (max-height:400px) { ${W} .sx-sw__stats { border-radius:6px; } }
-@media (max-width:760px) { ${W} .sx-sw__stats { border-radius:8px; } }
+@media (max-height:820px) { ${W} .sx-sw__stats { border-radius:2px; } }
+@media (max-height:460px) { ${W} .sx-sw__stats { border-radius:2px; } }
+@media (max-height:400px) { ${W} .sx-sw__stats { border-radius:2px; } }
+@media (max-width:760px) { ${W} .sx-sw__stats { border-radius:2px; } }
 /* short bands (651x461, 960x500): trim padding so the card stays clear of nameplate/gauges */
 @media (max-height:519px) { ${W} .sx-sw__stats { padding:10px 14px; } }
 @media (max-width:560px) { ${W} .sx-sw__stats { padding:14px 16px; } }
@@ -62,13 +62,13 @@ ${W} .sx-sw__stats > .orr-extent::before { left:-10px; width:2px; }
    Densify radius 8→6 on short/narrow, matching .sx-sw__stats. */
 ${W} .sx-sw__side { position:relative; isolation:isolate; box-sizing:border-box;
   border-image:none !important; box-shadow:none !important; clip-path:none !important;
-  border:1px solid rgb(${BONE} / .18) !important; border-radius:10px;
+  border:1px solid rgb(${BONE} / .18) !important; border-radius:2px;
   background:linear-gradient(rgb(${BONE} / .025), rgb(${BONE} / .025)), rgb(${POOL} / .9) !important; }
 ${W} .sx-sw__side::before { content:none; display:none; }
 @media (min-width:761px) { ${W} .sx-sw__side { align-self:start; max-height:100%; } }
-@media (max-height:820px) { ${W} .sx-sw__side { border-radius:8px; } }
-@media (max-height:400px) { ${W} .sx-sw__side { border-radius:6px; } }
-@media (max-width:760px) { ${W} .sx-sw__side { border-radius:8px; } }
+@media (max-height:820px) { ${W} .sx-sw__side { border-radius:2px; } }
+@media (max-height:400px) { ${W} .sx-sw__side { border-radius:2px; } }
+@media (max-width:760px) { ${W} .sx-sw__side { border-radius:2px; } }
 
 /* ---- the fleet rail: inspect-only, one row, the Hand at the active hull ----------------------- */
 ${W} .sx-sw__carousel { ${PLAIN} }
@@ -99,13 +99,13 @@ ${W} .sx-sw-row .sx-sw-row__flag { ${LABEL} font-size:12px !important; letter-sp
    glow run through the crest. Densify radius 8→6 on short/narrow, matching the sibling cards. */
 ${W} .sx-sw__nameplate { isolation:isolate; box-sizing:border-box; width:fit-content; max-width:100%;
   border-image:none !important; box-shadow:none !important; clip-path:none !important;
-  border:1px solid rgb(${BONE} / .18) !important; border-radius:10px;
+  border:1px solid rgb(${BONE} / .18) !important; border-radius:2px;
   background:linear-gradient(rgb(${BONE} / .025), rgb(${BONE} / .025)), rgb(${POOL} / .9) !important;
   padding:14px 18px 16px !important; }
 ${W} .sx-sw__nameplate::before { content:none; display:none; }
-@media (max-height:820px) { ${W} .sx-sw__nameplate { border-radius:8px; } }
-@media (max-height:400px) { ${W} .sx-sw__nameplate { border-radius:6px; } }
-@media (max-width:760px) { ${W} .sx-sw__nameplate { border-radius:8px; } }
+@media (max-height:820px) { ${W} .sx-sw__nameplate { border-radius:2px; } }
+@media (max-height:400px) { ${W} .sx-sw__nameplate { border-radius:2px; } }
+@media (max-width:760px) { ${W} .sx-sw__nameplate { border-radius:2px; } }
 @media (max-height:519px) { ${W} .sx-sw__nameplate { padding:10px 14px 12px !important; } }
 @media (max-width:560px) { ${W} .sx-sw__nameplate { padding:12px 14px 14px !important; } }
 ${W} .sx-sw__name { font-family:var(--dp-face-display, "Archivo") !important; font-stretch:125%; font-variation-settings:"wdth" 125, "wght" 800 !important;
@@ -135,13 +135,13 @@ ${W} .sx-sw__gauges { position:relative; isolation:isolate; box-sizing:border-bo
   gap:0 26px !important; justify-content:center !important; flex-wrap:nowrap !important;
   white-space:nowrap; width:fit-content; max-width:100%; margin-inline:auto;
   border-image:none !important; box-shadow:none !important; clip-path:none !important;
-  border:1px solid rgb(${BONE} / .18) !important; border-radius:10px;
+  border:1px solid rgb(${BONE} / .18) !important; border-radius:2px;
   background:linear-gradient(rgb(${BONE} / .025), rgb(${BONE} / .025)), rgb(${POOL} / .9) !important;
   padding:10px 28px !important; }
 ${W} .sx-sw__gauges::before { content:none; display:none; }
-@media (max-height:820px) { ${W} .sx-sw__gauges { border-radius:8px; } }
-@media (max-height:400px) { ${W} .sx-sw__gauges { border-radius:6px; } }
-@media (max-width:760px) { ${W} .sx-sw__gauges { border-radius:8px; } }
+@media (max-height:820px) { ${W} .sx-sw__gauges { border-radius:2px; } }
+@media (max-height:400px) { ${W} .sx-sw__gauges { border-radius:2px; } }
+@media (max-width:760px) { ${W} .sx-sw__gauges { border-radius:2px; } }
 @media (max-height:519px) { ${W} .sx-sw__gauges { padding:8px 20px !important; } }
 @media (max-width:560px) { ${W} .sx-sw__gauges { padding:8px 16px !important; } }
 ${W} .sx-sw-gauge { ${PLAIN} padding:0 !important; min-height:0 !important; gap:8px !important; }
@@ -240,10 +240,13 @@ ${W} .sx-sw-preset--save:disabled::before { background:rgb(${BONE} / .26) !impor
 ${W} .sx-sw-preset--save .sx-sw-preset__sub, ${W} .sx-sw-preset--save .k-word-sub { color:var(--dp-fin-lamp-ink, #1a1104) !important; margin-left:8px; }
 ${W} .sx-sw-preset--save.is-dim .sx-sw-preset__sub { color:rgb(${BONE} / .5) !important; }
 
+/* the dial and the ladder under it already name every system; the dock shows this legend only when its
+   dial is too short to letter */
+${W} .sx-sw-circuit__legend { display:none; }
 /* ---- the screen's verbs: chevron words; disabled reads dim; a live verb lights ----------------- */
 ${W} .sx-sw-verbs { ${PLAIN} gap:2px 24px !important; align-items:center; width:fit-content !important;
-  background:rgba(11, 14, 19, 0.76) !important; border:1px solid rgba(255,255,255,0.12) !important; border-radius:6px !important; padding:6px 14px !important; }
-${W} .sx-sw-verb { ${PLAIN} ${LABEL} min-height:0 !important; height:auto !important; padding:4px 0 !important; font-size:12px !important;
+  background:rgba(11, 14, 19, 0.76) !important; border:1px solid rgba(255,255,255,0.12) !important; border-radius:2px !important; padding:6px 8px !important; }
+${W} .sx-sw-verb { ${PLAIN} ${LABEL} min-height:0 !important; height:auto !important; padding:4px 12px 4px 8px !important; font-size:12px !important;
   letter-spacing:.18em !important; color:rgb(${BONE} / .8) !important; text-decoration:none !important;
   text-shadow:0 1px 5px rgb(${POOL} / .85), 0 0 12px rgb(${POOL} / .4) !important; }
 ${W} .sx-sw-verb::after { display:none !important; }
@@ -354,7 +357,7 @@ ${W} .sx-sw__slotfield:not(.is-board) .sx-hardpoint__copy { ${PLAIN} padding:0 !
    The old mask-dissolved pool faded to nothing exactly where a label crossed the hull's lit nose or the
    yard's white scaffold panels ("Weapon / Open S" on the barrels, bench 1920x1080). */
 ${W} .sx-sw__slotfield:not(.is-board) .sx-hardpoint__copy::before { content:"" !important; display:block !important; position:absolute !important;
-  z-index:-1 !important; inset:0 !important; pointer-events:none !important; border-radius:5px !important;
+  z-index:-1 !important; inset:0 !important; pointer-events:none !important; border-radius:2px !important;
   background:rgb(${POOL} / .86) !important; border:1px solid rgb(255 255 255 / .12) !important; box-shadow:0 2px 8px rgb(0 0 0 / .35) !important;
   -webkit-mask-image:none !important; mask-image:none !important; }
 ${W} .sx-sw__slotfield:not(.is-board) .sx-hardpoint__copy::after { display:none !important; }
@@ -395,13 +398,13 @@ ${W} .sx-sw__dragcue { color:rgb(${BONE} / .5) !important; }
    Densify radius 8→6 on short/narrow, matching the sibling cards. Panel stays PLAIN inside. */
 ${W} .sx-sw__chooser { position:relative; isolation:isolate; box-sizing:border-box;
   border-image:none !important; box-shadow:none !important; clip-path:none !important;
-  border:1px solid rgb(${BONE} / .18) !important; border-radius:10px;
+  border:1px solid rgb(${BONE} / .18) !important; border-radius:2px;
   background:linear-gradient(rgb(${BONE} / .025), rgb(${BONE} / .025)), rgb(${POOL} / .9) !important;
   padding:12px 14px; }
 ${W} .sx-sw__chooser::before { content:none; display:none; }
-@media (max-height:820px) { ${W} .sx-sw__chooser { border-radius:8px; } }
-@media (max-height:400px) { ${W} .sx-sw__chooser { border-radius:6px; } }
-@media (max-width:760px) { ${W} .sx-sw__chooser { border-radius:8px; } }
+@media (max-height:820px) { ${W} .sx-sw__chooser { border-radius:2px; } }
+@media (max-height:400px) { ${W} .sx-sw__chooser { border-radius:2px; } }
+@media (max-width:760px) { ${W} .sx-sw__chooser { border-radius:2px; } }
 @media (max-height:519px) { ${W} .sx-sw__chooser { padding:10px 12px; } }
 @media (max-width:560px) { ${W} .sx-sw__chooser { padding:12px 14px; } }
 ${W} .sx-chooser__panel { ${PLAIN} }

@@ -80,12 +80,12 @@ ${PF} .sf-play__panel { position:absolute; left:0; top:0; bottom:0; transform:no
 ${PF} .sf-play__room { pointer-events:none; position:absolute; right:32px; bottom:28px; margin:0; max-width:40%; text-align:right;
   font:600 13px/1.2 var(--dp-face-read, "Instrument Sans"); letter-spacing:0; text-transform:none;
   color:rgb(255 255 255 / .84); background:var(--dp-fin-sheen), rgb(12 12 13 / .92); border:1px solid rgb(255 255 255 / .1);
-  padding:8px 12px; border-radius:8px;
+  padding:8px 12px; border-radius:2px;
   box-shadow:var(--dp-fin-bevel), 0 6px 16px rgb(0 0 0 / .35); }
 /* THE POWER STRIP: an opaque plate on the floor of the key art, under the ship ring and clear of the
    ship's sheet on the right and the room tag. Two columns; Telekinesis leads. */
 ${PF} .sf-play__powers { position:absolute; left:calc(var(--sf-play-panel-width) + 32px); bottom:28px; right:max(380px, 22vw); box-sizing:border-box;
-  margin:0; padding:14px 16px 12px; border-radius:8px; max-height:40%; overflow:auto;
+  margin:0; padding:14px 16px 12px; border-radius:2px; max-height:40%; overflow:auto;
   background:var(--dp-fin-sheen), rgb(12 12 13 / .94); border:1px solid rgb(255 255 255 / .1);
   box-shadow:var(--dp-fin-bevel), 0 6px 16px rgb(0 0 0 / .35); }
 ${PF} .sf-play__powers[hidden] { display:none !important; }
@@ -93,8 +93,8 @@ ${PF} .sf-play__powers-title { margin:0 0 8px; font:600 14px/1.3 var(--dp-face-r
 ${PF} .sf-play__powers-list { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px 22px; }
 ${PF} .sf-play__power { display:grid; grid-template-columns:52px minmax(0, 1fr); grid-template-areas:"key name" "key line"; column-gap:10px; row-gap:1px; align-items:center; }
 ${PF} .sf-play__power-key { grid-area:key; justify-self:start; min-width:44px; height:28px; padding:0 8px; box-sizing:border-box; display:grid; place-items:center;
-  font:600 12px/1 var(--dp-face-mono, "Spline Sans Mono", monospace); letter-spacing:0; color:#f4f5f7; white-space:nowrap;
-  background:var(--dp-fin-key-face), #1c1c1f; border:1px solid rgb(255 255 255 / .2); border-radius:5px; box-shadow:var(--dp-fin-key); }
+  font:600 12px/1 var(--dp-face-code, "Spline Sans Mono", "SpaceFace Symbols", ui-monospace, Consolas, monospace); letter-spacing:0; color:#f4f5f7; white-space:nowrap;
+  background:var(--dp-fin-key-face), #1c1c1f; border:1px solid rgb(255 255 255 / .2); border-radius:2px; box-shadow:var(--dp-fin-key); }
 ${PF} .sf-play__power-name { grid-area:name; font:700 14px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif); color:#ffffff; }
 ${PF} .sf-play__power-line { grid-area:line; font:400 12.5px/1.35 var(--dp-face-read, "Instrument Sans", sans-serif); color:#a3a6ad; }
 /* narrower or shorter windows: the plate keeps every key and name, and the sentence stays for Telekinesis only */
@@ -119,7 +119,7 @@ ${PF} .sf-play__picks { display:flex; flex-direction:column; gap:8px; }
 ${PF} .sf-play-pick { display:grid; grid-template-columns:104px minmax(0, 1fr) 32px 32px;
   grid-template-areas:"label face prev next" "label line line line"; align-items:center; column-gap:8px; row-gap:0;
   /* the finish (shared --dp-fin-* vocabulary): each pick is a raised plate — top-lit sheen, crisp bevel */
-  padding:10px 10px 10px 16px; background:var(--dp-fin-sheen), #141416; border:1px solid rgb(255 255 255 / .08); border-radius:8px;
+  padding:10px 10px 10px 16px; background:var(--dp-fin-sheen), #141416; border:1px solid rgb(255 255 255 / .08); border-radius:2px;
   box-shadow:var(--dp-fin-bevel), 0 4px 12px rgb(0 0 0 / .3);
   transition:border-color 140ms ease-out, background-color 140ms ease-out; }
 ${PF} .sf-play-pick:hover { border-color:rgb(255 255 255 / .18); }
@@ -129,7 +129,7 @@ ${PF} .sf-play-pick__label { grid-area:label; font:500 13px/1.3 var(--dp-face-re
   letter-spacing:0; text-transform:none; color:#9a9da4; }
 /* the steppers are keys a player can see they can press */
 ${PF} .sf-play-pick__step { width:32px; height:32px; margin:0; padding:0; display:grid; place-items:center; cursor:pointer;
-  background:var(--dp-fin-key-face), #1c1c1f; border:1px solid rgb(255 255 255 / .12); border-radius:6px; color:#e6e7ea; box-shadow:var(--dp-fin-key);
+  background:var(--dp-fin-key-face), #1c1c1f; border:1px solid rgb(255 255 255 / .12); border-radius:2px; color:#e6e7ea; box-shadow:var(--dp-fin-key);
   transition:color 140ms ease-out, background-color 140ms ease-out, border-color 140ms ease-out, transform var(--dp-d-press, 80ms) ease-out; }
 ${PF} .sf-play-pick__step:first-of-type { grid-area:prev; }
 ${PF} .sf-play-pick__step:last-of-type { grid-area:next; }
@@ -143,7 +143,7 @@ ${PF} .sf-play-pick__thumb { width:28px; height:28px; flex:none; object-fit:cont
 ${PF} .sf-play-pick__thumb[hidden] { display:none !important; }
 ${PF} .sf-play-pick__opts { min-width:0; flex:1; }
 ${PF} .sf-play-pick__opt { display:block; width:100%; min-height:28px; margin:0; padding:2px 4px; text-align:left; cursor:pointer;
-  background:none; border:0; border-radius:6px; box-shadow:none; outline:none;
+  background:none; border:0; border-radius:2px; box-shadow:none; outline:none;
   font:600 16px/1.3 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0; text-transform:none;
   color:#ffffff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; transition:color 140ms ease-out; }
 ${PF} .sf-play-pick__opt[hidden] { display:none !important; }
@@ -157,7 +157,7 @@ ${PF} .sf-play-pick--sub { padding:10px 10px 10px 16px; background:var(--dp-fin-
 ${PF} .sf-play-pick--sub .sf-play-pick__opt { font-size:15px; min-height:28px; }
 ${PF} .sf-play-pick--sub .sf-play-pick__label { letter-spacing:0; }
 ${PF} .sf-play__go { margin:20px 0 0; height:52px; width:100%; display:flex; align-items:center; justify-content:center; gap:12px;
-  cursor:pointer; border:0; border-radius:8px; color:#141414;
+  cursor:pointer; border:0; border-radius:2px; color:#141414;
   /* the one lit key on the door: top-lit gold, bright lip, a 2px step down and one static warm cast */
   background:var(--dp-fin-lit), #f2b950;
   font:700 17px/1 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0; text-transform:none;
@@ -172,7 +172,7 @@ ${PF} .sf-door-goal[hidden] { display:none !important; }
 ${PF} .sf-door-goal__line { margin:0; font:400 13px/1.45 var(--dp-face-read, "Instrument Sans", sans-serif);
   letter-spacing:0; text-transform:none; color:#9a9da4; }
 ${PF} .sf-door-goal__line + .sf-door-goal__line { margin-top:2px; }
-${PF} .sf-play__key { display:inline-flex; align-items:center; height:24px; padding:0 8px; border-radius:6px;
+${PF} .sf-play__key { display:inline-flex; align-items:center; height:24px; padding:0 8px; border-radius:2px;
   border:0; background:rgb(0 0 0 / .12); font:600 12px/1 var(--dp-face-code, "Spline Sans Mono", ui-monospace, monospace);
   letter-spacing:0; text-transform:none; }
 /* On the gold key the cap is an outline in the key's own ink. (A 12% black chip on the gold was a second,
@@ -181,7 +181,7 @@ ${PF} .sf-play__go .sf-play__key { border:1px solid rgb(20 20 20 / .58); backgro
   box-shadow:inset 0 1px 0 rgb(255 255 255 / .45), 0 1px 0 rgb(20 20 20 / .35); }
 ${PF} .sf-play__alt { margin-top:12px; display:flex; flex-wrap:wrap; gap:8px; }
 ${PF} .sf-play__quiet { height:40px; margin:0; padding:0 14px; display:inline-flex; align-items:center; gap:10px; cursor:pointer;
-  background:var(--dp-fin-key-face), #1a1a1d; border:1px solid rgb(255 255 255 / .12); border-radius:8px; box-shadow:var(--dp-fin-key);
+  background:var(--dp-fin-key-face), #1a1a1d; border:1px solid rgb(255 255 255 / .12); border-radius:2px; box-shadow:var(--dp-fin-key);
   color:#f4f5f7; font:600 14px/1 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0;
   text-transform:none; transition:border-color 140ms ease-out, background-color 140ms ease-out, transform var(--dp-d-press, 80ms) ease-out; }
 ${PF} .sf-play__quiet:hover { border-color:rgb(255 255 255 / .3); background:var(--dp-fin-key-face), #242428; transform:translateY(-1px); }
@@ -208,9 +208,9 @@ ${PF} .sf-play-ship__yard { grid-area:yard; position:relative; align-self:stretc
 ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__yard { top:-22vh; }
 ${PF} .sf-play-ship__stage { position:absolute; inset:0; }
 ${PF} .sf-play-ship__hero { position:absolute; left:15%; width:70%; top:29%; height:27%; }
-/* each name sits on a dark pill (the title door scrim family) so it never reads bare over bright art */
+/* each name sits on a dark plate (the title door scrim family) so it never reads bare over bright art */
 ${PF} .sf-play-ship .k-word { display:block; padding:5px 14px 6px; margin:0; background:rgb(12 12 13 / .72) !important; border:0 !important;
-  border-radius:999px; box-shadow:none !important; color:rgb(255 255 255 / .92); text-align:center;
+  border-radius:2px; box-shadow:none !important; color:rgb(255 255 255 / .92); text-align:center;
   font:600 17px/1.1 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0; text-transform:none;
   text-shadow:0 1px 2px rgb(0 0 0 / .9), 0 2px 12px rgb(0 0 0 / .7); cursor:pointer; }
 ${PF} .sf-play-ship .k-word:is(:hover, :focus-visible) { color:#ffffff; outline:none; }
@@ -226,7 +226,7 @@ ${PF} .sf-play-ship .orr-yard .orr-edge { stroke:rgb(255 240 214 / .55) !importa
 ${PF} .sf-play-ship .orr-yard .orr-band { fill:rgb(255 240 214 / .035) !important; }
 ${PF} .sf-play-ship .orr-yard .orr-tick { stroke:rgb(255 244 226 / .4) !important; }
 ${PF} .sf-play-ship__sheet { grid-area:sheet; position:relative; z-index:140; align-self:center; padding:16px 16px 14px;
-  background:var(--dp-fin-sheen), rgb(12 12 13 / .9); border:1px solid rgb(255 255 255 / .1); border-radius:10px;
+  background:var(--dp-fin-sheen), rgb(12 12 13 / .9); border:1px solid rgb(255 255 255 / .1); border-radius:2px;
   box-shadow:var(--dp-fin-bevel), 0 18px 48px rgb(0 0 0 / .45); pointer-events:auto; }
 ${PF} .sf-play-ship__hull { margin:0 0 3px; font:700 21px/1.05 var(--dp-face-display, "Archivo", sans-serif);
   letter-spacing:-.01em; text-transform:none; color:#ffffff; }
@@ -243,8 +243,8 @@ ${PF} .sf-play-ship__sheet .sfs__stat { border-bottom-color:rgb(255 255 255 / .1
 ${PF} .sf-play-ship__sheet .sfs__name { color:rgb(255 255 255 / .62); font-size:12px; }
 ${PF} .sf-play-ship__sheet .sfs__num { color:#ffffff; font-family:var(--dp-face-read, "Instrument Sans", sans-serif);
   font-weight:600; font-variant-numeric:tabular-nums; }
-${PF} .sf-play-ship__sheet .sfs__pip { height:5px; border-radius:1.5px; background:var(--dp-fin-well-bg); box-shadow:var(--dp-fin-well); }
-${PF} .sf-play-ship__sheet .sfs__pip.is-lit { background:var(--dp-fin-lit), rgb(255 253 248); box-shadow:0 0 0 1px rgb(255 255 255 / .18); }
+${PF} .sf-play-ship__sheet .sfs__pip { height:7px; border-radius:0; background:var(--dp-fin-well-bg); box-shadow:var(--dp-fin-well); }
+${PF} .sf-play-ship__sheet .sfs__pip.is-lit { background:var(--dp-hand, #f2b950); box-shadow:none; }
 ${PF} .sf-play-ship__sheet .sfs__meaning { display:none; }
 ${PF} .sf-play-ship__exotic { margin-top:12px; padding-top:10px; border-top:1px solid rgb(255 255 255 / .12); }
 ${PF} .sf-play-ship__exotic[hidden] { display:none; }
@@ -441,7 +441,7 @@ ${D} .orr-prep-settings.orr-prep-settings { gap:8px !important; }
 ${D} .sf-crd-zones .sf-crd-zone-pick {
   min-height:32px !important; padding:4px 10px !important;
   justify-content:center !important;
-  border:1px solid rgb(255 255 255 / .26) !important; border-radius:8px !important;
+  border:1px solid rgb(255 255 255 / .26) !important; border-radius:2px !important;
   background:rgb(21 21 22 / .96) !important;
   box-shadow:none !important;
 }
@@ -539,7 +539,7 @@ ${RA} .sf-cru-wallet { font-family:var(--dp-face-read, "Instrument Sans") !impor
   color:#f2b950 !important; }
 /* --- the foot keycaps ---------------------------------------------------------------------- */
 ${FOOT} :is(.k-kbd, .dp-kbd, .sf-cru-kbd) { background:rgb(20 20 21 / .85) !important; border:1px solid rgb(255 255 255 / .38) !important; box-shadow:none !important;
-  border-radius:8px !important; padding:2px 6px !important; margin-left:8px !important; color:rgb(255 255 255 / .66) !important;
+  border-radius:2px !important; padding:2px 6px !important; margin-left:8px !important; color:rgb(255 255 255 / .66) !important;
   font-size:12px !important; letter-spacing:0 !important; }
 ${FOOT} :is(.k-kbd, .dp-kbd, .sf-cru-kbd) .k-kbd__paren { color:rgb(255 255 255 / .45) !important; }
 /* TRAINING / QUICK PLAY are keys */
@@ -547,7 +547,7 @@ ${D} .sf-crd-foot .k-words > li > button.k-word.orr-key:not(.k-word--primary) {
   display:inline-flex !important; align-items:center; box-sizing:border-box; min-height:38px !important; height:auto !important; padding:0 14px !important;
   font:600 13px/1 var(--dp-face-read, "Instrument Sans", system-ui, sans-serif) !important; letter-spacing:0 !important; text-transform:none;
   color:#ffffff !important; background:rgb(23 23 24 / .96) !important;
-  border:1px solid rgb(255 255 255 / .34) !important; border-radius:8px !important;
+  border:1px solid rgb(255 255 255 / .34) !important; border-radius:2px !important;
   box-shadow:none !important; }
 ${D} .sf-crd-foot .k-words > li > button.k-word.orr-key:not(.k-word--primary):is(:hover, :focus-visible) {
   color:#ffd98c !important; background:rgb(30 30 31 / .98) !important; border-color:#ffd98c !important; }
@@ -607,13 +607,13 @@ html body #screens > .k-screen.orr-crucible .sf-cru-filters { gap:6px clamp(14px
 html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory .sf-cru-stage > .sf-cru-cards { width:100% !important; margin:0 !important; }
 html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory .sf-cru-stage > .sf-cru-cards > .sf-cru-card {
   flex:1 1 0 !important; min-width:0 !important; max-width:none !important; padding:16px 18px !important;
-  border:1px solid rgb(255 255 255 / .12) !important; border-radius:10px !important; }
+  border:1px solid rgb(255 255 255 / .12) !important; border-radius:2px !important; }
 html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory .sf-cru-stage > .sf-cru-cards > .sf-cru-card:is(:hover, :focus-visible) { border-color:rgb(255 255 255 / .32) !important; }
 /* the card's name is its title: the brightest words on it */
 html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory .sf-cru-name { color:#ffffff !important; }
 /* the thumbnail is a plain picture: no blue rim, no glow, and none of the 2px pips and 8px crest that
    could not be read at this size */
-html body #screens > .k-screen.orr-crucible.orr-visual-armory .orr-rearm-card-thumb { border:1px solid rgb(255 255 255 / .14) !important; border-radius:8px !important;
+html body #screens > .k-screen.orr-crucible.orr-visual-armory .orr-rearm-card-thumb { border:1px solid rgb(255 255 255 / .14) !important; border-radius:2px !important;
   background:#1a1a1d !important; background-image:none !important; }
 html body #screens > .k-screen.orr-crucible.orr-visual-armory .orr-rearm-card-thumb .sf-thumb__pips { display:none !important; }
 /* the catalog's words start where the header's and the footer's do (the plates inset their text 18px), and
@@ -623,12 +623,12 @@ html body #screens > .k-screen.orr-crucible.orr-visual-armory .orr-rearm-card-th
 html body #screens > .k-screen.orr-crucible.sf-crucible-draft.sf-crucible-draft.orr-armory.orr-armory.orr-visual-armory.orr-visual-armory .sf-cru-filters.sf-cru-filters { gap:8px clamp(14px, 1.5vw, 28px) !important; }
 html body #screens > .k-screen.orr-crucible.sf-crucible-draft.sf-crucible-draft.orr-armory.orr-armory.orr-visual-armory.orr-visual-armory .sf-cru-stage.sf-cru-stage:has(.sf-cru-search) { padding-left:0 !important; padding-right:0 !important; }
 html body #screens > .k-screen.orr-crucible.sf-crucible-draft.sf-crucible-draft.orr-armory.orr-armory.orr-visual-armory.orr-visual-armory .orr-armory-clear.orr-armory-clear {
-  min-height:36px !important; padding:0 14px !important; border-radius:8px !important; border:1px solid rgb(255 255 255 / .14) !important;
+  min-height:36px !important; padding:0 14px !important; border-radius:2px !important; border:1px solid rgb(255 255 255 / .14) !important;
   background:#1a1a1d !important; color:#f4f5f7 !important; font:600 14px/1 var(--dp-face-read, "Instrument Sans") !important; }
 html body #screens > .k-screen.orr-crucible.sf-crucible-draft.sf-crucible-draft.orr-armory.orr-armory.orr-visual-armory.orr-visual-armory .orr-armory-clear.orr-armory-clear:hover { background:#242428 !important; border-color:rgb(255 255 255 / .3) !important; }
 /* the purse is a plain card like the others: one hairline all round, the figure in gold */
 html body #screens > .k-screen.orr-crucible.sf-crucible-draft.sf-crucible-draft.orr-armory.orr-armory.orr-visual-armory.orr-visual-armory .orr-armory-wallet.orr-armory-wallet {
-  border:1px solid rgb(255 255 255 / .14) !important; border-radius:10px !important; background:#1a1a1d !important; background-image:none !important; box-shadow:none !important; }
+  border:1px solid rgb(255 255 255 / .14) !important; border-radius:2px !important; background:#1a1a1d !important; background-image:none !important; box-shadow:none !important; }
 ${SWARM_FRONT_CSS}`;
 
 export function injectCrucibleDoorLayouts(doc = globalThis.document) {

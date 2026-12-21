@@ -102,14 +102,14 @@ ${S} .so-command-trigger:focus-visible { color:var(--dp-hand, #f2b950) !importan
 /* ui-polish-400: crown readings wear the promise-scale hairline card (1px bone ~18% / radius 10 /
    faint fill / padded); shade-pool ::before stands down. Densify radius 8→6 on short/narrow. */
 ${S} .sxb-crown { position:relative !important; isolation:isolate; box-sizing:border-box !important;
-  background:rgb(${BONE} / .025) !important; border:1px solid rgb(${BONE} / .18) !important; border-radius:10px;
+  background:rgb(${BONE} / .025) !important; border:1px solid rgb(${BONE} / .18) !important; border-radius:2px;
   box-shadow:none !important; padding:16px 18px !important; }
 ${S} .sxb-crown::before { content:none; display:none; }
-@media (max-height:820px) { ${S} .sxb-crown { border-radius:8px; } }
-@media (max-height:460px) { ${S} .sxb-crown { border-radius:8px; } }
-@media (max-height:400px) { ${S} .sxb-crown { border-radius:6px; } }
-@media (max-width:760px) { ${S} .sxb-crown { border-radius:8px; } }
-@media (max-width:820px) { ${S} .sxb-crown { border-radius:8px; } }
+@media (max-height:820px) { ${S} .sxb-crown { border-radius:2px; } }
+@media (max-height:460px) { ${S} .sxb-crown { border-radius:2px; } }
+@media (max-height:400px) { ${S} .sxb-crown { border-radius:2px; } }
+@media (max-width:760px) { ${S} .sxb-crown { border-radius:2px; } }
+@media (max-width:820px) { ${S} .sxb-crown { border-radius:2px; } }
 @media (max-width:1100px) { ${S} .sxb-crown { padding:12px 10px !important; } }
 @media (max-height:600px) { ${S} .sxb-crown { padding:10px 10px !important; } }
 @media (max-height:540px) { ${S} .sxb-crown { padding:4px 6px !important; } }

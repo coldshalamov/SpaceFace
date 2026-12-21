@@ -11,6 +11,7 @@
 import { MENU_PRINT_CSS } from './menuPrint.js';
 import { ensureStyle } from '../kit/style.js';
 import { injectConsoleStandard } from './consoleStandard.js';
+import { HOUSE_FINISH_CSS } from './houseFinish.js';
 
 export const ORRERY_STYLE_ID = 'sf-orrery-style';
 
@@ -237,4 +238,5 @@ export function injectOrrery(doc = globalThis.document) {
   // it lands before this sheet and before any screen's layout sheet, so every screen out-specifies it.
   injectConsoleStandard(doc);
   ensureStyle(doc, ORRERY_STYLE_ID, ORRERY_CSS);
+  ensureStyle(doc, 'sf-house-finish', HOUSE_FINISH_CSS);
 }

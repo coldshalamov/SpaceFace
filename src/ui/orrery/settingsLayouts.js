@@ -244,7 +244,7 @@ ${S} #sf-settings-pane select.k-select { display:inline-block !important; align-
   /* one line inside its frame: the first rule's all:unset !important beat its own nowrap, so a long option
      wrapped and its second line hung under the box (Gameplay: Camera view) */
   white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important;
-  border:1px solid rgb(255 255 255 / .12) !important; border-radius:6px !important; box-shadow:var(--dp-fin-well) !important;
+  border:1px solid rgb(255 255 255 / .12) !important; border-radius:2px !important; box-shadow:var(--dp-fin-well) !important;
   background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='rgb(236 230 216 / .7)' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 11px center / 10px 6px,
     var(--dp-fin-well-bg, #0f1012) !important; }
 ${S} #sf-settings-pane select.k-select:hover { border-color:rgb(255 255 255 / .26) !important; }
@@ -264,7 +264,7 @@ ${S} #sf-settings-pane select.k-select::picker-icon { display:none; }
 ${S} #sf-settings-pane select.k-select > button.k-select__face { all:unset; display:block; min-width:0; max-width:100%;
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap; pointer-events:none; }
 ${S} #sf-settings-pane select.k-select selectedcontent { display:inline; }
-${S} #sf-settings-pane select.k-select::picker(select) { border:1px solid rgb(255 255 255 / .14); border-radius:8px; padding:10px 0; margin-top:6px; margin-left:-12px; width:max-content; min-width:240px; max-width:440px; right:auto;
+${S} #sf-settings-pane select.k-select::picker(select) { border:1px solid rgb(255 255 255 / .14); border-radius:2px; padding:10px 0; margin-top:6px; margin-left:-12px; width:max-content; min-width:240px; max-width:440px; right:auto;
   background:linear-gradient(90deg, transparent 13px, rgb(${BONE} / .34) 13px 15px, transparent 15px), var(--dp-fin-sheen), #14161b;
   box-shadow:var(--dp-fin-plate); color:rgb(${HOT}); }
 ${S} #sf-settings-pane select.k-select option { position:relative; display:flex; align-items:center; min-height:36px; padding:0 30px 0 34px;
@@ -283,7 +283,7 @@ ${S} #sf-settings-pane .sf-bind-btn { all:unset !important; box-sizing:border-bo
   font-family:var(--dp-face-code, "Spline Sans Mono", monospace) !important; font-size:12.5px !important; font-weight:600 !important; letter-spacing:.08em !important; line-height:1.1 !important;
   color:rgb(${HOT}) !important;
   background:var(--dp-fin-key-face), #1a1a1d !important;
-  border:1px solid rgb(255 255 255 / .15) !important; border-radius:6px !important;
+  border:1px solid rgb(255 255 255 / .15) !important; border-radius:2px !important;
   box-shadow:var(--dp-fin-key) !important; white-space:nowrap !important; text-shadow:var(--dp-fin-ink-drop);
   transition:color var(--dp-d-press, 80ms) ease-out, border-color var(--dp-d-press, 80ms) ease-out,
     background-color var(--dp-d-press, 80ms) ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
@@ -325,7 +325,7 @@ ${S} #sf-settings-pane > .k-words > .k-word { all:unset !important; box-sizing:b
   padding:12px 14px !important; ${LABEL} font-size: 12px !important; letter-spacing:.08em !important; line-height:1 !important;
   color:#f4f5f7 !important;
   background:var(--dp-fin-key-face), #1a1a1d !important;
-  border:1px solid rgb(255 255 255 / .15) !important; border-radius:6px !important;
+  border:1px solid rgb(255 255 255 / .15) !important; border-radius:2px !important;
   box-shadow:var(--dp-fin-key) !important;
   transition:color var(--dp-d-press, 80ms) ease-out, border-color var(--dp-d-press, 80ms) ease-out,
     background-color var(--dp-d-press, 80ms) ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
@@ -515,7 +515,7 @@ ${S} > .k-foot .sf-settings-next:focus-visible { outline:2px solid var(--menu-ye
     background:linear-gradient(90deg, #f7b83d1c, #f7b83d09) !important; }
   ${S}[data-tab="audio"] #sf-settings-pane [data-sf-row="master"] label { color:var(--menu-yellow) !important; }
   ${S}[data-tab="audio"] #sf-settings-pane .k-row > div.k-words--row {
-    grid-template-columns:minmax(0,1fr) 4.6ch !important; gap:10px !important; min-width:0; }
+    grid-template-columns:minmax(0,1fr) 5.4ch !important; gap:10px !important; min-width:0; }
   ${S}[data-tab="audio"] #sf-settings-pane .k-row > div.k-words--row > span { font-size:clamp(15px,2vh,20px) !important; }
 }
 ${S} .sf-tabbar { scroll-padding-inline:12px; }

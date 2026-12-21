@@ -224,7 +224,7 @@ html.sf-reduce-motion ${R} .pv-lane .k-row { transition:none !important; }
    The Hand keeps its geometry: the cards start just past its tip. */
 ${R} .pv-lane .k-rows { padding-left:36px !important; }
 ${R} .pv-lane .k-row { margin:0 0 6px !important; padding:9px 104px 9px 14px !important;
-  border:1px solid rgb(${BONE} / .14) !important; border-radius:8px !important;
+  border:1px solid rgb(${BONE} / .14) !important; border-radius:2px !important;
   background:rgb(${BONE} / .025) !important;
   transition:border-color 140ms linear, background-color 140ms linear; }
 ${R} .pv-lane .k-row::before { left:-33.5px !important; width:12px !important; }
@@ -237,7 +237,7 @@ ${R} .pv-lane .k-row[aria-selected="true"] { border-color:rgb(${BONE} / .5) !imp
 ${R} .pv-lane .k-row[aria-disabled="true"] { border-style:dashed !important; border-color:rgb(${BONE} / .14) !important; background:none !important; }
 ${R} .pv-lane .k-row .k-row__num { right:14px !important; }
 ${R} .pv-tools > button { gap:12px !important; padding:5px 6px 5px 14px !important; min-height:34px !important;
-  border:1px solid rgb(${BONE} / .26) !important; border-radius:6px !important; background:rgb(${BONE} / .03) !important; }
+  border:1px solid rgb(${BONE} / .26) !important; border-radius:2px !important; background:rgb(${BONE} / .03) !important; }
 ${R} .pv-tools > button::before { display:none !important; }
 ${R} .pv-tools > button::after { content:"Esc" / "" !important; display:inline-block !important; ${LABEL} font-size:12px !important;
   letter-spacing:.06em !important; line-height:1 !important; padding:3px 6px 4px !important; margin:0 !important;
@@ -326,11 +326,11 @@ ${RV} :is(.pv-lane__name, .pv-lane__count small, .pv-tools .k-word, .pv-lane .k-
 ${RV} :is(.pv-lane__name, .pv-lane__count small) { color:rgb(242 240 234 / .64) !important; font-size:12px !important; font-weight:600 !important; }
 ${RV} .pv-lane__count { color:#f2f0ea !important; }
 ${RV} .pv-tools .k-word { background:#1a1a1d !important; background-image:none !important; border:1px solid rgb(255 255 255 / .13) !important;
-  border-radius:6px !important; clip-path:none !important; box-shadow:none !important; color:#f2f0ea !important; text-decoration:none !important;
+  border-radius:2px !important; clip-path:none !important; box-shadow:none !important; color:#f2f0ea !important; text-decoration:none !important;
   font-size:13px !important; font-weight:600 !important; padding:0 14px !important; }
 ${RV} .pv-tools .k-word:is(:hover, :focus-visible) { background:#26262a !important; color:#f2f0ea !important; }
 ${RV} .pv-lane .k-row { background:#141416 !important; background-image:none !important; border:1px solid rgb(255 255 255 / .08) !important;
-  border-radius:8px !important; box-shadow:none !important; }
+  border-radius:2px !important; box-shadow:none !important; }
 ${RV} .pv-lane .k-row:not([aria-selected="true"]):not([aria-disabled="true"]):is(:hover, :focus-visible) { background:#1a1a1d !important; border-color:rgb(255 255 255 / .13) !important; }
 ${RV} .pv-lane .k-row[aria-selected="true"] { background:rgb(242 185 80 / .14) !important; border-color:#f2b950 !important; }
 ${RV} .pv-lane .k-row[aria-selected="true"]::before { background:#f2b950 !important; box-shadow:none !important; }
@@ -352,7 +352,7 @@ ${RV} > .pv-foot { background:linear-gradient(rgb(255 255 255 / .13), rgb(255 25
   ${RV} > .pv-foot::before { background:linear-gradient(180deg, rgb(8 10 13 / 0), rgb(8 10 13 / .92) 55%, rgb(8 10 13)) !important; }
 }
 ${RV} > .pv-foot .orr-extent--foot::before, ${RV} .pv-lane .orr-extent--foot::before { background:#1a1a1d !important; border:1px solid rgb(255 255 255 / .13) !important;
-  border-radius:6px !important; color:rgb(242 240 234 / .7) !important; box-shadow:none !important; text-transform:none !important; letter-spacing:0 !important; }
+  border-radius:2px !important; color:rgb(242 240 234 / .7) !important; box-shadow:none !important; text-transform:none !important; letter-spacing:0 !important; }
 `;
 
 

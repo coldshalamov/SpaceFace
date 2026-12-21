@@ -39,7 +39,7 @@ ${GO} .sf-go-foot .k-word.sf-go-verb {
   font-size:max(12px, calc(13px * var(--sv))) !important; letter-spacing:.01em !important; color:rgb(250 247 240) !important;
   /* sentence case, like the amber key beside them and the no-record state's keys (were tracked caps) */
   text-transform:none !important; font-weight:600 !important;
-  border:1px solid rgb(255 255 255 / .14) !important; border-radius:8px !important;
+  border:1px solid rgb(255 255 255 / .14) !important; border-radius:2px !important;
   background:var(--dp-fin-key-face), rgb(22 23 27 / .9) !important;
   box-shadow:var(--dp-fin-key) !important;
   transition:color 140ms ease-out, border-color 140ms ease-out, background-color 140ms ease-out,
@@ -98,7 +98,7 @@ ${GO} > .sf-go-tape .orr-tape__empty { fill:rgb(${BONE} / .8); }
 @media (min-width:641px) {
   ${GO} .sf-go-grid { flex-wrap:nowrap !important; align-items:stretch !important; gap:clamp(6px, .6vw, 10px) !important; max-width:min(100%, 640px); }
   ${GO} .sf-go-grid .k-hero { flex:1 1 0; box-sizing:border-box; justify-content:space-between; gap:6px;
-    padding:12px 14px !important; border:1px solid rgb(255 255 255 / .12); border-radius:8px;
+    padding:12px 14px !important; border:1px solid rgb(255 255 255 / .12); border-radius:2px;
     background:var(--dp-fin-sheen), var(--dp-metal-1, #12151a); box-shadow:var(--dp-fin-plate); }
   ${GO} .sf-go-grid .k-hero__w { letter-spacing:.08em !important; line-height:1.25; }
   ${GO} .sf-go-grid .k-hero__n { overflow-wrap:break-word; }
@@ -228,7 +228,7 @@ ${GO} .sf-go-grid .sf-entity-link:focus-visible, ${GO} .sf-go-recovery .sf-entit
   ${GO} .sf-go-grid { display:grid !important; grid-template-columns:repeat(2, minmax(0, 1fr)); align-items:stretch !important; gap:8px !important; }
   ${GO} .sf-go-grid .k-hero { box-sizing:border-box; justify-content:flex-end; gap:6px; padding:10px 12px !important;
     flex:none !important; min-height:calc(var(--k-touch, 2.75rem) * 1.75);
-    border:1px solid rgb(255 255 255 / .12); border-radius:8px; background:var(--dp-fin-sheen), #14161b;
+    border:1px solid rgb(255 255 255 / .12); border-radius:2px; background:var(--dp-fin-sheen), #14161b;
     box-shadow:var(--dp-fin-plate); }
   ${GO} .sf-go-grid:not(:has(> .k-hero[hidden])) > .k-hero:nth-child(3):last-child { grid-column:1 / -1; }
   ${GO} .sf-go-grid .k-hero__w { letter-spacing:.12em !important; line-height:1.25; }

@@ -72,7 +72,7 @@ export function injectMissionLogLayouts(doc = globalThis.document) {
   ${ML} .sf-mlog-card {
     box-sizing: border-box;
     border: 1px solid rgb(${BONE} / .18);
-    border-radius: 10px;
+    border-radius: 2px;
     background: rgb(${BONE} / .025);
     padding: 20px 24px 22px;
   }
@@ -95,7 +95,7 @@ export function injectMissionLogLayouts(doc = globalThis.document) {
      the base selector's specificity, so the phone rule above (<=639w) and the archive sheet's
      per-band route margins (4/6/18/30px) still win where they apply. */
   @media (max-height: 820px) {
-    ${ML} .sf-mlog-card { border-radius: 8px; }
+    ${ML} .sf-mlog-card { border-radius: 2px; }
   }
   /* short desktop frames: 8/16/10 inset */
   @media (min-width: 640px) and (max-height: 820px) {
@@ -155,10 +155,10 @@ export function injectMissionLogLayouts(doc = globalThis.document) {
     ${ML} .sf-mlog-card .sf-mlog-terms > .k-row:not(#_) { grid-template-columns: minmax(0, 1fr) !important; row-gap: 1px; }
   }
   @media (max-height: 460px) {
-    ${ML} .sf-mlog-card { border-radius: 8px; }
+    ${ML} .sf-mlog-card { border-radius: 2px; }
   }
   @media (max-height: 400px) {
-    ${ML} .sf-mlog-card { border-radius: 6px; }
+    ${ML} .sf-mlog-card { border-radius: 2px; }
   }
   @media (min-width: 640px) and (max-height: 400px) {
     ${ML} .sf-mlog-card { padding: 8px 8px 10px; }

@@ -133,7 +133,7 @@ ${C} .gm-rail-sum { position:relative; padding:3px 0 3px 34px !important; min-he
   ${LABEL} font-stretch:100% !important; font-variation-settings:"wdth" 100, "wght" 650 !important; font-size:12px !important; letter-spacing:.12em !important; color:rgb(${BONE} / .8) !important; }
 ${C} .gm-rail-sum::after { ${RESET_PSEUDO} }
 ${C} .gm-rail-sum-t { white-space:normal !important; line-height:1.25 !important; }
-${C} .gm-rail-sum-n { font-family:"Archivo", system-ui, sans-serif !important; font-stretch:100% !important; font-variation-settings:"wdth" 100, "wght" 300 !important; font-weight:300 !important;
+${C} .gm-rail-sum-n { font-family:var(--dp-face-numeral, "Archivo", "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif) !important; font-stretch:100% !important; font-variation-settings:"wdth" 100, "wght" 300 !important; font-weight:300 !important;
   font-size:17px !important; letter-spacing:0 !important; }
 ${C} .gm-rail-sum::before { ${TICK(18, 0.72)} }
 ${C} .gm-rail-sec[open] > .gm-rail-sum::before { background:rgb(248 244 234) !important; }
@@ -296,13 +296,13 @@ html.sf-reduce-motion ${C} .gm-ins-plate__art { transition:none; transform:none;
 ${C} .gm-ov-wp-box { border-left:2px solid var(--dp-hand, #f2b950); background:linear-gradient(90deg, rgb(242 185 80 / .1), rgb(242 185 80 / .01) 88%); padding:6px 8px 6px 10px; margin:4px 0 8px; }
 ${C} .gm-ov-wp-head { display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-bottom:2px; }
 ${C} .gm-ov-wp-kind { ${LABEL} font-size:12px !important; letter-spacing:.12em !important; color:var(--dp-hand-hot, #ffd98c) !important; }
-${C} .gm-ov-wp-dist { font-family:var(--dp-face-mono, "JetBrains Mono", monospace); font-size:12px; font-weight:600; color:var(--dp-phos, #dfeeff); font-variant-numeric:tabular-nums; }
+${C} .gm-ov-wp-dist { font-family:var(--dp-face-num, "Spline Sans Mono", "SpaceFace Symbols", ui-monospace, Consolas, monospace); font-size:12px; font-weight:600; color:var(--dp-phos, #dfeeff); font-variant-numeric:tabular-nums; }
 ${C} .gm-ov-wp-name { font-size:14px; font-weight:700; color:rgb(252 249 240); line-height:1.25; margin-bottom:2px; }
 ${C} .gm-ov-wp-reason { font-size:12px; color:rgb(${BONE} / .78); line-height:1.35; }
 ${C} .gm-ov-contract { padding:6px 0 4px; margin-top:4px; border-top:1px solid rgb(${BONE} / .16); }
 ${C} .gm-ov-contract-head { display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-bottom:2px; }
 ${C} .gm-ov-contract-tag { ${LABEL} font-size:12px !important; letter-spacing:.12em !important; color:rgb(${BONE} / .72) !important; }
-${C} .gm-ov-contract-prog { font-family:var(--dp-face-mono, "JetBrains Mono", monospace); font-size:12px; font-weight:600; color:var(--dp-phos, #dfeeff); }
+${C} .gm-ov-contract-prog { font-family:var(--dp-face-num, "Spline Sans Mono", "SpaceFace Symbols", ui-monospace, Consolas, monospace); font-size:12px; font-weight:600; color:var(--dp-phos, #dfeeff); }
 ${C} .gm-ov-contract-title { font-size:14px; font-weight:700; color:rgb(252 249 240); line-height:1.25; margin-bottom:4px; }
 ${C} .gm-ov-contract-bar { height:3px; background:rgb(${BONE} / .16); margin:4px 0 6px; overflow:hidden; }
 ${C} .gm-ov-contract-bar > span { display:block; height:100%; background:linear-gradient(90deg, var(--dp-hand, #f2b950), var(--dp-hand-hot, #ffd98c)); }
@@ -331,7 +331,7 @@ ${C} .gm-ov-marker-row[data-marker-tone="hostile"] :is(.gm-ov-marker-g, .gm-ov-m
 ${C} .gm-ov-marker-g { font-size:13px; text-align:center; color:rgb(248 244 234); }
 ${C} .gm-ov-marker-n { font-weight:600; color:rgb(252 249 240); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 ${C} .gm-ov-marker-k { font-size:12px; color:rgb(${BONE} / .64); white-space:nowrap; }
-${C} .gm-ov-marker-d { font-family:var(--dp-face-mono, "JetBrains Mono", monospace); font-size:12px; color:var(--dp-phos, #dfeeff); font-variant-numeric:tabular-nums; white-space:nowrap; }
+${C} .gm-ov-marker-d { font-family:var(--dp-face-num, "Spline Sans Mono", "SpaceFace Symbols", ui-monospace, Consolas, monospace); font-size:12px; color:var(--dp-phos, #dfeeff); font-variant-numeric:tabular-nums; white-space:nowrap; }
 
 /* ============================ THE FOOT: ONE TAPE ==================================== */
 ${C} .gm-navfoot { position:relative; padding-top:24px !important; border:0 !important;
@@ -379,7 +379,7 @@ ${C} .gm-ribbon-haz[data-haz="watched"] { color:rgb(${BONE} / .86) !important; }
 
 /* the course locking in: one ice pulse runs the tape as the chart hands over to the flight */
 ${C} .gm-navfoot.is-locking::after { content:""; position:absolute; left:0; top:2px; height:10px; width:18%; pointer-events:none;
-  background:linear-gradient(90deg, rgb(143 203 255 / 0), rgb(214 236 255 / .9)); border-radius:5px; animation:orr-chart-lock .5s var(--dp-ease-out) forwards; }
+  background:linear-gradient(90deg, rgb(143 203 255 / 0), rgb(214 236 255 / .9)); border-radius:2px; animation:orr-chart-lock .5s var(--dp-ease-out) forwards; }
 @keyframes orr-chart-lock { from { transform:translateX(-20%); opacity:.2; } 70% { opacity:1; } to { transform:translateX(455%); opacity:0; } }
 html.sf-reduce-motion ${C} .gm-navfoot.is-locking::after { animation:none; display:none; }
 
@@ -532,7 +532,7 @@ ${C}[data-layout="narrow"] .gm-layer-bank {
    field under the spine, a hairline edge and a 10px radius. */
 ${C}[data-layout="compact"] .gm-left-rail {
   background:${SPINE}, rgb(8 11 18 / .82) !important;
-  border:1px solid rgb(${BONE} / .16); border-radius:10px;
+  border:1px solid rgb(${BONE} / .16); border-radius:2px;
   -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px);
   /* When the dock scrolls, the row under its foot fades out rather than being sliced by the edge;
      the bottom pad lets the last lens clear the fade at the end of the scroll. */
@@ -658,14 +658,14 @@ ${F} :is(button, .k-word, summary, input, select, a, [role="button"], [role="lin
   outline:2px solid ${GOLD} !important; outline-offset:2px !important; }
 
 /* the four plates */
-${F} .gm-head { background:${PANEL} !important; border:1px solid ${LINE} !important; border-radius:10px !important; padding:12px 18px 12px !important; }
-${F} .gm-left-rail { background:${PANEL} !important; border:1px solid ${LINE} !important; border-radius:10px !important; }
-${F} .gm-right-inspector { background:${PANEL} !important; border:1px solid ${LINE} !important; border-radius:10px !important; padding:14px !important; }
-${F} .gm-navfoot { background:${PANEL} !important; border:1px solid ${LINE} !important; border-radius:10px !important; padding:12px 18px 10px !important; }
+${F} .gm-head { background:${PANEL} !important; border:1px solid ${LINE} !important; border-radius:2px !important; padding:12px 18px 12px !important; }
+${F} .gm-left-rail { background:${PANEL} !important; border:1px solid ${LINE} !important; border-radius:2px !important; }
+${F} .gm-right-inspector { background:${PANEL} !important; border:1px solid ${LINE} !important; border-radius:2px !important; padding:14px !important; }
+${F} .gm-navfoot { background:${PANEL} !important; border:1px solid ${LINE} !important; border-radius:2px !important; padding:12px 18px 10px !important; }
 ${F} .gm-navfoot .gm-nav-row { background:none !important; box-shadow:none !important; }
 ${F} .gm-navfoot .gm-nav-row::before, ${F} .gm-navfoot .gm-nav-row::after { content:none !important; display:none !important; }
 ${F} .gm-navfoot .gm-nav-row + .gm-nav-row { border-left:1px solid ${LINE_SOFT} !important; padding-left:18px !important; }
-${F} .gmh-tools { background:${PANEL} !important; border:1px solid ${LINE} !important; border-radius:10px !important; box-shadow:none !important; }
+${F} .gmh-tools { background:${PANEL} !important; border:1px solid ${LINE} !important; border-radius:2px !important; box-shadow:none !important; }
 
 /* ==== words =================================================================================== */
 /* keys and labels read in sentence case, untracked */
@@ -679,18 +679,18 @@ ${F} .gm-stamp { color:${MUTE} !important; font-size:13px !important; }
 
 /* ==== the head ================================================================================ */
 ${F} :is(.gm-hint-btn, .gm-close, .gm-places-btn) {
-  background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:6px !important; color:${INK} !important;
+  background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:2px !important; color:${INK} !important;
   font-size:13px !important; font-weight:600 !important; min-height:32px !important; padding:5px 12px !important; justify-content:center !important; }
 ${F} :is(.gm-hint-btn, .gm-close, .gm-places-btn):not(:disabled):is(:hover, :focus-visible) { background:${KEY_HOT} !important; }
 ${F} .gm-hint-btn::after, ${F} .gm-hint-btn::before { content:none !important; display:none !important; }
 ${F} .gm-close.k-word::after { content:"Esc" !important; display:inline-flex !important; align-items:center !important; margin-left:10px !important; padding:0 6px !important;
-  border:1px solid ${LINE} !important; border-radius:5px !important; background:#0c0c0d !important; color:${MUTE} !important;
-  font:600 12px "Instrument Sans", system-ui, sans-serif !important; letter-spacing:0 !important; line-height:18px !important; }
-${F} .gm-search-input.k-input { background:#0c0c0d !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:8px !important; }
+  border:1px solid ${LINE} !important; border-radius:2px !important; background:#0c0c0d !important; color:${MUTE} !important;
+  font:600 12px "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif !important; letter-spacing:0 !important; line-height:18px !important; }
+${F} .gm-search-input.k-input { background:#0c0c0d !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:2px !important; }
 ${F} .gm-search-input.k-input:focus { background-image:none !important; border-color:${LINE} !important; }
 /* the scale words are a key strip: the current one by its gold edge */
 ${F} .gm-scale-buttons.k-words { gap:0 6px !important; padding:0 0 6px !important; }
-${F} .gm-scale-btn.k-word { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:6px !important; color:${INK} !important;
+${F} .gm-scale-btn.k-word { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:2px !important; color:${INK} !important;
   font-size:13px !important; font-weight:600 !important; padding:3px 12px !important; min-height:28px !important; justify-content:center !important; }
 ${F} .gm-scale-btn.k-word:is(:hover) { background:${KEY_HOT} !important; }
 ${F} .gm-scale-btn.k-word:is([aria-pressed="true"], .is-current) { background:${GOLD_TINT} !important; border-color:${GOLD} !important; color:${GOLD_TEXT} !important; }
@@ -699,46 +699,46 @@ ${F} .gm-scale-btn.k-word::after { content:none !important; display:none !import
 ${F} .gmh-wire__bar { background:none !important; border:0 !important; box-shadow:none !important; }
 ${F} .gmh-wire__text { color:${MUTE} !important; font-size:12px !important; font-weight:600 !important; }
 ${F} .gmh-lamp { box-shadow:none !important; border-radius:50% !important; }
-${F} .gmh-tool { background:transparent !important; border:0 !important; border-radius:8px !important; color:${INK} !important; box-shadow:none !important; }
+${F} .gmh-tool { background:transparent !important; border:0 !important; border-radius:2px !important; color:${INK} !important; box-shadow:none !important; }
 ${F} .gmh-tool::before, ${F} .gmh-tool::after { content:none !important; display:none !important; }
 ${F} .gmh-tool:is(:hover, :focus-visible) { background:${KEY_HOT} !important; }
 ${F} .gmh-tool:is([aria-pressed="true"], .is-active, .active) { background:${GOLD_TINT} !important; color:${GOLD_TEXT} !important; }
 
 /* ==== the rail ================================================================================ */
-${F} .gm-locate-goal { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:8px !important; color:${MUTE} !important; }
+${F} .gm-locate-goal { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:2px !important; color:${MUTE} !important; }
 ${F} .gm-locate-goal::before, ${F} .gm-locate-goal::after { content:none !important; display:none !important; }
 ${F} .gm-locate-action { color:${GOLD_TEXT} !important; }
 /* the four lenses: on is the gold edge, off a dark key */
-${F} .gm-lens-chip { border-radius:6px !important; font-weight:600 !important; }
+${F} .gm-lens-chip { border-radius:2px !important; font-weight:600 !important; }
 ${F} .gm-lens-chip[aria-pressed="true"] { background:${GOLD_TINT} !important; border:1px solid ${GOLD} !important; color:${GOLD_TEXT} !important; }
 ${F} .gm-lens-chip:not([aria-pressed="true"]) { background:${KEY} !important; border:1px solid ${LINE} !important; color:${INK} !important; }
 ${F} .gm-lens-chip:not([aria-pressed="true"]):is(:hover, :focus-visible) { background:${KEY_HOT} !important; }
 ${F} .gm-lens-chip::before, ${F} .gm-lens-chip::after { content:none !important; display:none !important; }
 /* a section and a row keep their tick, in a 16px gutter of its own (it stood 10px into the first word) */
-${F} .gm-rail-sum { padding-left:16px !important; border-radius:6px !important; }
+${F} .gm-rail-sum { padding-left:16px !important; border-radius:2px !important; }
 ${F} .gm-rail-sum::before { left:2px !important; width:8px !important; height:2px !important; margin-top:-1px !important; background:rgb(255 255 255 / .3) !important; }
 ${F} .gm-rail-sec[open] > .gm-rail-sum::before { background:${GOLD} !important; }
 ${F} .gm-rail-sum:is(:hover, :focus-visible) { background:rgb(255 255 255 / .05) !important; color:${INK} !important; }
-${F} .gm-rail-item { padding-left:16px !important; border-radius:6px !important; }
+${F} .gm-rail-item { padding-left:16px !important; border-radius:2px !important; }
 ${F} .gm-rail-item::before { top:13px !important; margin-top:0 !important; left:2px !important; width:8px !important; height:2px !important; background:rgb(255 255 255 / .24) !important; }
 ${F} .gm-rail-item:is(.is-tracked, .is-current)::before { background:${GOLD} !important; }
 ${F} .gm-rail-item:is(:hover, :focus-visible) { background:rgb(255 255 255 / .05) !important; }
 ${F} .gm-rail-item-tag { color:${GOLD_TEXT} !important; }
 ${F} .gm-rail-item-s, ${F} .gm-ins-note { color:${MUTE} !important; }
 ${F} .gm-rail-legend, ${F} .gm-hint-text, ${F} .gm-rail-add { margin-left:16px !important; }
-${F} .gm-layer-btn.k-word { padding-left:16px !important; border-radius:6px !important; color:${MUTE} !important; }
+${F} .gm-layer-btn.k-word { padding-left:16px !important; border-radius:2px !important; color:${MUTE} !important; }
 ${F} .gm-layer-btn.k-word::before { left:5px !important; width:6px !important; height:6px !important; margin-top:-3px !important; border-radius:50% !important; background:rgb(255 255 255 / .3) !important; }
 ${F} .gm-layer-btn.k-word:is([aria-pressed="true"], .active) { color:${INK} !important; background:${KEY} !important; }
 ${F} .gm-layer-btn.k-word:is([aria-pressed="true"], .active)::before { width:6px !important; height:6px !important; margin-top:-3px !important; background:${GOLD} !important; }
 ${F} .gm-layer-btn.k-word:hover { background:${KEY_HOT} !important; color:${INK} !important; }
 ${F} .gm-layer-state { display:none !important; }
 ${F} .gm-rail-commodity { padding-left:16px !important; }
-${F} .gm-rail-commodity :is(select, .sf-select__field) { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:6px !important; padding:2px 8px !important; min-height:26px !important; }
+${F} .gm-rail-commodity :is(select, .sf-select__field) { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:2px !important; padding:2px 8px !important; min-height:26px !important; }
 ${F} .gm-rail-commodity .sf-select__field::before { box-shadow:none !important; background:${GOLD} !important; }
 
 /* ==== the inspector =========================================================================== */
 ${F} .gm-tabs.k-words { padding:0 0 10px !important; }
-${F} .gm-tab.k-word { padding:4px 10px !important; border-radius:6px !important; color:${MUTE} !important; font-size:13px !important; font-weight:600 !important; min-height:24px !important; }
+${F} .gm-tab.k-word { padding:4px 10px !important; border-radius:2px !important; color:${MUTE} !important; font-size:13px !important; font-weight:600 !important; min-height:24px !important; }
 ${F} .gm-tab.k-word:is(:hover, :focus-visible) { color:${INK} !important; background:rgb(255 255 255 / .05) !important; }
 ${F} .gm-tab.k-word[aria-selected="true"], ${F} .gm-tab.k-word[aria-selected="true"]:is(:hover, :focus-visible) {
   background:${GOLD_TINT} !important; box-shadow:inset 0 0 0 1px ${GOLD} !important; color:${GOLD_TEXT} !important; }
@@ -749,29 +749,29 @@ ${F} .gm-tab.k-word[aria-selected="true"]:focus-visible { box-shadow:none !impor
 /* A holder named in an inspector row is a door: a full 24 px target, with room under it so its focus
    ring does not lie on the words wrapped below. */
 ${F} .gm-ins-row-val [data-entity] { display:inline-block; padding-block:2px; margin-bottom:6px; }
-${F} .gm-frame-group .gm-frame-btn { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:6px !important; color:${INK} !important;
+${F} .gm-frame-group .gm-frame-btn { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:2px !important; color:${INK} !important;
   font-size:13px !important; font-weight:600 !important; padding:5px 12px !important; }
 ${F} .gm-frame-group .gm-frame-btn:not(:disabled):is(:hover, :focus-visible) { background:${KEY_HOT} !important; border-color:${LINE} !important; }
 ${F} .gm-frame-group .gm-frame-btn:disabled { color:${MUTE} !important; border-color:${LINE_SOFT} !important; background:${KEY} !important; }
 ${F} :is(.gm-frame-reason, .gm-plot-reason, .gm-engage-reason, .gm-ribbon-reason) { color:${MUTE} !important; }
-${F} :is(#gm-set-course-btn, .gm-plot-btn) { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:6px !important; color:${GOLD_TEXT} !important;
+${F} :is(#gm-set-course-btn, .gm-plot-btn) { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:2px !important; color:${GOLD_TEXT} !important;
   font-size:14px !important; font-weight:650 !important; padding:6px 14px !important; }
 ${F} :is(#gm-set-course-btn, .gm-plot-btn):not(:disabled):is(:hover, :focus-visible) { background:${KEY_HOT} !important; color:${GOLD_TEXT} !important; }
 ${F} :is(#gm-set-course-btn, .gm-plot-btn):disabled { color:${MUTE} !important; }
-${F} .gm-place-btn { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:6px !important; color:${INK} !important;
+${F} .gm-place-btn { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:2px !important; color:${INK} !important;
   font-size:13px !important; font-weight:600 !important; padding:4px 12px !important; }
 /* Engage route: the one filled key */
-${F} #gm-engage-route-btn.orr-lampkey { background:${GOLD} !important; border:1px solid ${GOLD} !important; border-radius:8px !important; color:#141414 !important;
+${F} #gm-engage-route-btn.orr-lampkey { background:${GOLD} !important; border:1px solid ${GOLD} !important; border-radius:2px !important; color:#141414 !important;
   font-size:15px !important; font-weight:700 !important; padding:0 18px !important; min-height:40px !important; }
 ${F} #gm-engage-route-btn .orr-lampkey__word { text-transform:none !important; letter-spacing:0 !important; font-size:15px !important; font-weight:700 !important;
-  font-family:"Instrument Sans", system-ui, sans-serif !important; text-shadow:none !important; }
+  font-family:var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif) !important; text-shadow:none !important; }
 ${F} #gm-engage-route-btn.orr-lampkey::before, ${F} #gm-engage-route-btn.orr-lampkey::after, ${F} #gm-engage-route-btn .orr-lampkey__rim,
 ${F} #gm-engage-route-btn.orr-lampkey.is-locking::before { content:none !important; display:none !important; }
 ${F} #gm-engage-route-btn.orr-lampkey:not(:disabled):is(:hover, :focus-visible) { background:${GOLD_HOT} !important; color:#141414 !important; }
 ${F} #gm-engage-route-btn.orr-lampkey:disabled { background:${KEY} !important; border-color:${LINE} !important; color:${MUTE} !important; }
 ${F} #gm-engage-route-btn.orr-lampkey.is-locking { background:${GOLD_HOT} !important; color:#141414 !important; }
 ${F} #gm-engage-route-btn.orr-lampkey[data-engage-state="nav:abortRoute"] { background:#ff7b6e !important; border-color:#ff7b6e !important; }
-${F} .gm-ribbon-btn { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:6px !important; color:${INK} !important;
+${F} .gm-ribbon-btn { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:2px !important; color:${INK} !important;
   font-size:13px !important; font-weight:600 !important; padding:4px 12px !important; min-height:28px !important; }
 ${F} .gm-ribbon-btn:not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) { background:${KEY_HOT} !important; }
 ${F} .gm-ribbon-btn:is(:disabled, [aria-disabled="true"]) { color:${MUTE} !important; border-color:${LINE_SOFT} !important; }
@@ -785,19 +785,19 @@ ${F} .gm-ins-target-name .sf-entity-link:is(:hover, :focus-visible) { text-decor
 ${F} .gm-ins-row { color:${MUTE} !important; }
 ${F} .gm-ins-row-val, ${F} .gm-ov-wp-dist, ${F} .gm-ov-contract-prog, ${F} .gm-ov-contract-loc { color:${INK} !important; }
 ${F} .gm-ins-section { background-image:linear-gradient(${LINE_SOFT}, ${LINE_SOFT}) !important; background-size:100% 1px !important; }
-${F} .gm-ov-wp-box { background:${GOLD_TINT} !important; border:1px solid ${GOLD} !important; border-radius:6px !important; }
+${F} .gm-ov-wp-box { background:${GOLD_TINT} !important; border:1px solid ${GOLD} !important; border-radius:2px !important; }
 ${F} .gm-ov-contract, ${F} .gm-ov-mission-switch { border-top:1px solid ${LINE_SOFT} !important; }
 ${F} .gm-ov-contract-bar { background:${LINE_SOFT} !important; border-radius:2px !important; }
 ${F} .gm-ov-contract-bar > span { background:${GOLD} !important; border-radius:2px !important; }
-${F} .gm-ov-mission-pill { border-radius:6px !important; color:${INK} !important; }
+${F} .gm-ov-mission-pill { border-radius:2px !important; color:${INK} !important; }
 ${F} .gm-ov-mission-pill.is-active { background:${GOLD_TINT} !important; border:0 !important; box-shadow:inset 0 0 0 1px ${GOLD} !important; color:${GOLD_TEXT} !important; }
 ${F} .gm-ov-mission-pill:is(:hover, :focus-visible) { background:${KEY_HOT} !important; }
 ${F} .gm-ov-mission-pill.is-active:is(:hover, :focus-visible) { background:${GOLD_TINT} !important; }
-${F} .gm-ov-marker-row { border-bottom:1px solid ${LINE_SOFT} !important; color:${INK} !important; border-radius:6px !important; }
+${F} .gm-ov-marker-row { border-bottom:1px solid ${LINE_SOFT} !important; color:${INK} !important; border-radius:2px !important; }
 ${F} .gm-ov-marker-row[data-marker-tone="goal"] { background:${GOLD_TINT} !important; }
 ${F} .gm-ov-marker-row:not([data-marker-tone="goal"]):is(:hover, :focus-visible) { background:rgb(255 255 255 / .05) !important; }
 ${F} .gm-ov-marker-k { color:${MUTE} !important; font-size:12px !important; }
-${F} .gm-ov-marker-d { color:${MUTE} !important; font-family:"Instrument Sans", system-ui, sans-serif !important; font-size:12px !important; }
+${F} .gm-ov-marker-d { color:${MUTE} !important; font-family:var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif) !important; font-size:12px !important; }
 ${F} .gm-ins-plate__art { background:#0c0c0d !important; box-shadow:none !important; border:1px solid ${LINE} !important; }
 
 /* ==== the foot ================================================================================ */

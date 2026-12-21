@@ -58,7 +58,7 @@ ${R} > .k-title > .k-sentence:last-child { ${READ} font-size:clamp(13.5px, .95vw
 /* ---------- fit rail: labelled fields + toggles, Back at the far end ---------- */
 ${R} > .race-board-tools { display:flex !important; flex-wrap:wrap !important; align-items:flex-end !important;
   gap:12px 14px !important; margin:0 0 10px !important; padding:14px 16px !important; box-sizing:border-box;
-  background:rgb(14 17 22 / .82) !important; border:1px solid rgb(${BONE} / .1) !important; border-radius:8px; }
+  background:rgb(14 17 22 / .82) !important; border:1px solid rgb(${BONE} / .1) !important; border-radius:2px; }
 ${R} .race-board-tools > label.k-sentence,
 ${R} .race-board-result > label.k-sentence { display:flex !important; flex-direction:column !important; gap:6px !important;
   ${ETCH} font-size:12px !important; line-height:1 !important; letter-spacing:.14em !important;
@@ -69,7 +69,7 @@ ${R} select.k-word { appearance:none !important; -webkit-appearance:none !import
   width:100% !important; min-height:40px !important; margin:0 !important; padding:8px 32px 8px 14px !important;
   ${READ} font-size:15px !important; font-weight:500 !important; line-height:1.2 !important; color:var(--dp-ink, #e8e2d4) !important;
   background:rgb(6 8 11 / .72) ${CHEVRON} no-repeat right 12px center / 10px 6px !important;
-  border:1px solid rgb(${BONE} / .2) !important; border-radius:6px !important; cursor:pointer; }
+  border:1px solid rgb(${BONE} / .2) !important; border-radius:2px !important; cursor:pointer; }
 ${R} select.k-word option { background:#12161c; color:#e8e2d4; }
 ${R} select.k-word:hover:not(:disabled) { border-color:rgb(${BONE} / .42) !important; }
 ${R} select.k-word:disabled { opacity:.5 !important; cursor:not-allowed; }
@@ -79,7 +79,7 @@ ${R} .race-board-result > button.k-word { display:inline-flex !important; align-
   min-height:40px !important; margin:0 !important; padding:0 16px !important; white-space:nowrap !important;
   ${ETCH} font-size:12.5px !important; letter-spacing:.12em !important; line-height:1 !important;
   color:var(--dp-ink, #e8e2d4) !important; background:rgb(6 8 11 / .55) !important;
-  border:1px solid rgb(${BONE} / .2) !important; border-radius:6px !important; box-shadow:none !important; text-shadow:none !important; }
+  border:1px solid rgb(${BONE} / .2) !important; border-radius:2px !important; box-shadow:none !important; text-shadow:none !important; }
 ${R} .race-board-tools > button.k-word:hover,
 ${R} .race-board-result > button.k-word:hover { border-color:rgb(${BONE} / .45) !important; }
 ${R} .race-board-tools > button.k-word[aria-pressed="true"] { color:var(--dp-lamp-hot, #ffd98c) !important; border-color:rgb(242 185 80 / .55) !important; }
@@ -98,7 +98,7 @@ ${R} > p.k-sentence:last-child { margin:6px 0 0 !important; color:rgb(${BONE} / 
 ${R} > .race-board-grid { display:grid !important; grid-template-columns:repeat(auto-fit, minmax(min(100%, 280px), 1fr)) !important;
   gap:16px !important; margin:0 0 16px !important; }
 ${R} .race-board-course { display:flex !important; flex-direction:column !important; padding:18px 18px 8px !important; box-sizing:border-box;
-  background:rgb(14 17 22 / .86) !important; border:1px solid rgb(${BONE} / .1) !important; border-radius:8px; }
+  background:rgb(14 17 22 / .86) !important; border:1px solid rgb(${BONE} / .1) !important; border-radius:2px; }
 ${R} .race-board-course > p.k-sentence:first-child { ${ETCH} font-size:12px !important; letter-spacing:.18em !important;
   color:var(--dp-lamp, #f2b950) !important; margin:0 0 4px !important; }
 ${R} .race-board-course > h2.k-t-sub, ${R} .race-board-result > h2.k-t-sub { font-family:var(--dp-face-display, "Archivo"), sans-serif !important;
@@ -124,7 +124,7 @@ ${R} .race-board-contract > button.k-word { display:inline-flex !important; alig
   min-height:38px !important; margin:0 !important; padding:0 16px !important; white-space:nowrap !important;
   ${ETCH} font-size:12.5px !important; letter-spacing:.12em !important; line-height:1 !important;
   color:var(--dp-lamp-hot, #ffd98c) !important; background:rgb(242 185 80 / .06) !important;
-  border:1px solid rgb(242 185 80 / .5) !important; border-radius:6px !important; box-shadow:none !important; text-shadow:none !important; }
+  border:1px solid rgb(242 185 80 / .5) !important; border-radius:2px !important; box-shadow:none !important; text-shadow:none !important; }
 ${R} .race-board-contract > button.k-word:hover:not(:disabled) { background:rgb(242 185 80 / .14) !important; border-color:var(--dp-lamp, #f2b950) !important; }
 ${R} .race-board-contract:not(.race-board-contract ~ .race-board-contract) > button.race-board-launch {
   color:#17120a !important; background:var(--dp-lamp, #f2b950) !important; border-color:var(--dp-lamp, #f2b950) !important; }
@@ -155,7 +155,7 @@ ${R} .race-board-course > h2.k-t-sub + p.k-sentence { margin:6px 0 4px !importan
 
 /* ---------- results / paint / recognition panels: two up, after the cards ---------- */
 ${R} > .race-board-result { padding:18px !important; margin:0 0 16px !important; box-sizing:border-box;
-  background:rgb(14 17 22 / .86) !important; border:1px solid rgb(${BONE} / .1) !important; border-radius:8px; }
+  background:rgb(14 17 22 / .86) !important; border:1px solid rgb(${BONE} / .1) !important; border-radius:2px; }
 ${R} > .race-board-grid ~ .race-board-result { grid-column:auto !important; grid-area:auto !important; }
 ${R} .race-board-result > p.k-sentence { ${READ} font-size:13.5px !important; line-height:1.45 !important;
   color:rgb(${BONE} / .78) !important; margin:6px 0 0 !important; max-width:none !important; }
@@ -228,7 +228,7 @@ ${R}:has(> .race-board-start) { scroll-padding-top:128px; }
      other phone screens' Back, and the fit rail ends at its last control. */
   ${R} .race-board-tools:not(:has(> button:only-child)) > button.k-word:last-child { position:absolute !important;
     top:12px; right:16px; min-height:32px !important; padding:0 16px !important;
-    border-color:rgb(${BONE} / .26) !important; border-radius:6px !important; background:rgb(${BONE} / .03) !important; }
+    border-color:rgb(${BONE} / .26) !important; border-radius:2px !important; background:rgb(${BONE} / .03) !important; }
 }
 /* 1080p band: lift the whole flow (no getBoundingClientRect positioning on this board). */
 @media (min-width: 1800px) and (max-width: 2199px) and (min-height: 900px) { ${R} > * { zoom:1.14; } ${R} > .race-board-start { top:calc(-1 * clamp(26px, 6vh, 72px) / 1.14) !important; } ${R}:has(> .race-board-start) { scroll-padding-top:148px; } }
@@ -250,9 +250,9 @@ ${RF} :is(.race-board-course > p.k-sentence:first-child, .race-board-course > .r
   font-stretch:100% !important; font-variation-settings:"wdth" 100, "wght" 600 !important; font-size:12px !important; }
 ${RF} :is(.race-board-course > .race-map + p + p, .race-board-tools label) { color:rgb(242 240 234 / .64) !important; }
 ${RF} :is(.race-board-tools, .race-board-result) { background:#141416 !important; background-image:none !important; border:1px solid rgb(255 255 255 / .13) !important;
-  border-radius:10px !important; box-shadow:none !important; }
+  border-radius:2px !important; box-shadow:none !important; }
 ${RF} .race-board-tools :is(select.k-word, button.k-word) { background:#1a1a1d !important; background-image:none !important; border:1px solid rgb(255 255 255 / .13) !important;
-  border-radius:6px !important; clip-path:none !important; box-shadow:none !important; color:#f2f0ea !important; font-size:14px !important; font-weight:600 !important;
+  border-radius:2px !important; clip-path:none !important; box-shadow:none !important; color:#f2f0ea !important; font-size:14px !important; font-weight:600 !important;
   min-height:36px !important; padding:0 16px !important; text-decoration:none !important; }
 ${RF} .race-board-tools select.k-word { padding-left:14px !important; padding-right:34px !important; appearance:none !important;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23f2f0ea' stroke-opacity='.7' stroke-width='1.6'/%3E%3C/svg%3E") !important;
@@ -270,7 +270,7 @@ ${RF} .race-board-tools :is(select.k-word, button.k-word):is(:hover, :focus-visi
 ${RF} .race-board-tools button.k-word[aria-pressed="true"]:is(:hover, :focus-visible) { background-color:rgb(242 185 80 / .14) !important; color:#ffd98c !important; }
 ${RF} .race-board-tools .k-word kbd { background:#0c0c0d !important; border:1px solid rgb(255 255 255 / .13) !important; border-radius:4px !important; color:rgb(242 240 234 / .7) !important;
   box-shadow:none !important; }
-${RF} .race-board-course { background:#141416 !important; background-image:none !important; border:1px solid rgb(255 255 255 / .13) !important; border-radius:10px !important;
+${RF} .race-board-course { background:#141416 !important; background-image:none !important; border:1px solid rgb(255 255 255 / .13) !important; border-radius:2px !important;
   box-shadow:none !important; }
 ${RF} .race-board-course:has(.dp-lit__item[aria-pressed="true"]) { border-color:#f2b950 !important; }
 ${RF} .race-board-event .dp-lit__item { color:#ffd98c !important; }

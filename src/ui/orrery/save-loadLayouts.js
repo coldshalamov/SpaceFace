@@ -50,20 +50,20 @@ html body #screens > .k-screen.of-saveload > .k-foot .k-word > .dp-kbd { margin-
    so the face sits on the house E0 tokens (bench 2026-11-15). */
 ${SL} > .k-stage__foot.sf-save-ledger {
   border:1px solid rgb(${BONE} / .3) !important;
-  border-radius:10px !important;
+  border-radius:2px !important;
   background:var(--sf-face, rgb(8 11 16 / .8)) !important;
   box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5)) !important;
 }
 
 /* short frames: compress card chrome with the shared densify bands */
 @media (max-height:820px) {
-  ${SL} > .k-stage__foot.sf-save-ledger { border-radius:8px !important; }
+  ${SL} > .k-stage__foot.sf-save-ledger { border-radius:2px !important; }
 }
 @media (max-height:460px) {
-  ${SL} > .k-stage__foot.sf-save-ledger { border-radius:8px !important; }
+  ${SL} > .k-stage__foot.sf-save-ledger { border-radius:2px !important; }
 }
 @media (max-height:400px) {
-  ${SL} > .k-stage__foot.sf-save-ledger { border-radius:6px !important; }
+  ${SL} > .k-stage__foot.sf-save-ledger { border-radius:2px !important; }
 }
 
 /* ui-polish-452 (#1027 review): the hull record's STANDING line now reads. On an ordinary save it is short
@@ -122,7 +122,7 @@ ${SL} > .k-stage__foot.sf-save-ledger {
    card's verbs are flat dark keys. SLF carries one class more than the shared sheet and the filmstrip's. */
 ${SLF} :where(*) { text-shadow:none !important; }
 ${SLF} > .k-stage__foot.sf-save-ledger { background:#141416 !important; background-image:none !important; border:1px solid rgb(255 255 255 / .13) !important;
-  box-shadow:none !important; border-radius:10px !important; }
+  box-shadow:none !important; border-radius:2px !important; }
 ${SLF} > .k-title > .k-t-title { text-transform:none !important; letter-spacing:-.02em !important; font-variation-settings:"wdth" 115, "wght" 800 !important;
   font-size:clamp(30px, 2.8vw, 40px) !important; line-height:1.05 !important; }
 ${SLF} :is(.sf-slot-context, .sf-slot-context__part, .sf-slot-card-title, .sf-ledger-facts dt, .sf-ledger-head, .sf-ledger-k, .sf-slot-name,
@@ -132,7 +132,7 @@ ${SLF} :is(.sf-slot-context__part, .sf-ledger-facts dt, .sf-ledger-head, .sf-led
 ${SLF} .sf-slot-card-title { font-variation-settings:"wdth" 115, "wght" 800 !important; }
 ${SLF} .sf-slot-name { font-weight:600 !important; }
 ${SLF} :is(.k-foot, .sf-save-actions) .k-word:not(.orr-lampkey) { background:#1a1a1d !important; background-image:none !important;
-  border:1px solid rgb(255 255 255 / .13) !important; border-radius:6px !important; clip-path:none !important; box-shadow:none !important;
+  border:1px solid rgb(255 255 255 / .13) !important; border-radius:2px !important; clip-path:none !important; box-shadow:none !important;
   color:#f2f0ea !important; text-decoration:none !important; padding:4px 12px !important; min-height:30px !important; font-size:13px !important; font-weight:600 !important; }
 ${SLF} :is(.k-foot, .sf-save-actions) .k-word:not(.orr-lampkey):is(:hover, :focus-visible) { background:#26262a !important; color:#f2f0ea !important; }
 ${SLF} .k-word--danger { color:#ff7b6e !important; }

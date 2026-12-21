@@ -167,7 +167,7 @@
 :is(#screens .sx-observatory, .sx-observatory) .sx-stat__k { font-size: 12px; color: var(--so-muted); }:is(#screens .sx-observatory, .sx-observatory) .sx-stat__k .k-row__sub { display: none; }:is(#screens .sx-observatory, .sx-observatory) .sx-stat__v { font-size: 15px; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-mkt-tracked { grid-column: 1/-1; margin: 0; border-left: 2px solid var(--so-warn); padding: 8px 12px; background: #60482122; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-mkt__console { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; margin-top: 24px; padding: 0; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-trade { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 14px 16px; border: 1px solid #414852; border-radius: 6px; padding: 16px; background: linear-gradient(125deg,#21252ab3,#1a1d2180); }
+:is(#screens .sx-observatory, .sx-observatory) .sx-trade { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 14px 16px; border: 1px solid #414852; border-radius: 2px; padding: 16px; background: linear-gradient(125deg,#21252ab3,#1a1d2180); }
 :is(#screens .sx-observatory, .sx-observatory) .sx-qty { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-qty__k { flex-basis: 100%; margin: 0; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-qty__in { width: 68px; min-width: 0; height: 35px; text-align: center; font-size: 17px; padding: 4px; }
@@ -198,7 +198,7 @@
 :is(#screens .sx-observatory, .sx-observatory) .sx-ct-heroes .k-hero__n { font-size: 42px; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-fac-heroes { gap: 24px; margin-top: 22px; }:is(#screens .sx-observatory, .sx-observatory) .sx-fac__detail { gap: 24px; margin-top: 24px; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-talk__avatar { width: 144px; height: 144px; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-bar__rows { gap: 8px; }:is(#screens .sx-observatory, .sx-observatory) .sx-bar-row { width: 100%; justify-content: flex-start; text-align: left; border-radius: 5px; }
+:is(#screens .sx-observatory, .sx-observatory) .sx-bar__rows { gap: 8px; }:is(#screens .sx-observatory, .sx-observatory) .sx-bar-row { width: 100%; justify-content: flex-start; text-align: left; border-radius: 2px; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-bar__leads { margin-top: 24px; }:is(#screens .sx-observatory, .sx-observatory) .sx-talk> * + * { margin-top: 18px; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-fab-heroes { gap: 24px; }:is(#screens .sx-observatory, .sx-observatory) .sx-fab-heroes .k-hero__n { font-size: 40px; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-screen__body>.sx-sw { grid-template-columns: 230px minmax(0,1fr) 285px; grid-template-areas: 'hang stage side'; }
@@ -221,10 +221,10 @@
 :is(#screens .sx-observatory, .sx-observatory) .sx-comms__count { font-size: 12px; color: var(--so-accent); padding: 0 4px; }
 :is(#screens .sx-observatory, .sx-observatory) .sxb-launch-seat { flex: 0 0 auto; }
 :is(#screens .sx-observatory, .sx-observatory) .sxb-launch>.so-icon { width: 18px; height: 18px; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-receipt { position: absolute; bottom: calc(100% + 12px); left: 20px; right: 20px; display: flex; align-items: center; gap: 8px; padding: 12px 18px; border: 1px solid #535c69; border-radius: 6px; background: #1e2227; box-shadow: 0 10px 35px #0008; z-index: 4; width: auto; max-width: none; font-size: 12px; flex-wrap: wrap; }
+:is(#screens .sx-observatory, .sx-observatory) .sx-receipt { position: absolute; bottom: calc(100% + 12px); left: 20px; right: 20px; display: flex; align-items: center; gap: 8px; padding: 12px 18px; border: 1px solid #535c69; border-radius: 2px; background: #1e2227; box-shadow: 0 10px 35px #0008; z-index: 4; width: auto; max-width: none; font-size: 12px; flex-wrap: wrap; }
 :is(#screens .sx-observatory, .sx-observatory) .so-transfer { width: 46px; height: 24px; color: var(--so-accent); }:is(#screens .sx-observatory, .sx-observatory) .so-transfer path { stroke-width: 1.6; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-receipt__kind { color: var(--so-accent); text-transform: uppercase; font-size: 12px; letter-spacing: .06em; }:is(#screens .sx-observatory, .sx-observatory) .sx-receipt__delta { color: #c9c4b6; margin-left: auto; }
-:is(#screens .sx-observatory, .sx-observatory) .sx-comms__history { position: absolute; right: 210px; bottom: 100%; width: min(520px,calc(100vw - 40px)); max-height: 50vh; overflow: auto; padding: 20px; border: 1px solid #4f5864; border-radius: 6px; background: #1a1d21; box-shadow: 0 15px 60px #0008; z-index: 8; }
+:is(#screens .sx-observatory, .sx-observatory) .sx-comms__history { position: absolute; right: 210px; bottom: 100%; width: min(520px,calc(100vw - 40px)); max-height: 50vh; overflow: auto; padding: 20px; border: 1px solid #4f5864; border-radius: 2px; background: #1a1d21; box-shadow: 0 15px 60px #0008; z-index: 8; }
 :is(#screens .sx-observatory, .sx-observatory) .sx-comms__history :is(ol,ul) { list-style: none; padding: 0; }:is(#screens .sx-observatory, .sx-observatory) .sx-comms__history li { padding: 10px 0; border-bottom: 1px solid var(--so-line-soft); }
 /* Floating UI still owns popover coordinates. A bounded dialog, not a permanently open card. */
 :is(#screens .sx-observatory, .sx-observatory) .sx-pop { position: fixed; z-index: 30; width: min(460px,calc(100vw - 28px)); overflow: auto; opacity: 0; transform: translateY(4px); transition: opacity 150ms,transform 180ms var(--so-ease); }
@@ -298,7 +298,7 @@
 :is(#screens .sx-observatory, .sx-observatory) .so-trade-breakdown { grid-column: 1/-1; position: relative; border-top: 1px solid var(--so-line-soft); }
 :is(#screens .sx-observatory, .sx-observatory) .so-trade-breakdown summary, .so-route-disclosure summary { padding: 8px 0; cursor: pointer; color: var(--so-accent); font-size: 12px; }
 :is(#screens .sx-observatory, .sx-observatory) .so-trade-breakdown summary span { float: right; color: var(--so-muted); font-size: 12px; }
-:is(#screens .sx-observatory, .sx-observatory) .so-trade-breakdown[open] .sx-trade__rows { position: absolute; z-index: 7; bottom: 100%; width: 100%; max-height: min(370px,45vh); overflow: auto; padding: 12px 18px; background: #1e2126; border: 1px solid #545e6c; border-radius: 6px; box-shadow: 0 -12px 50px #0006; }
+:is(#screens .sx-observatory, .sx-observatory) .so-trade-breakdown[open] .sx-trade__rows { position: absolute; z-index: 7; bottom: 100%; width: 100%; max-height: min(370px,45vh); overflow: auto; padding: 12px 18px; background: #1e2126; border: 1px solid #545e6c; border-radius: 2px; box-shadow: 0 -12px 50px #0006; }
 :is(#screens .sx-observatory, .sx-observatory) .so-trade-breakdown .sx-trade__rows .k-row { display: flex; justify-content: space-between; }
 :is(#screens .sx-observatory, .sx-observatory) .so-route-disclosure { margin-top: 14px; border-top: 1px solid var(--so-line-soft); }
 :is(#screens .sx-observatory, .sx-observatory) .sx-mkt__quote { gap: 8px 20px; }

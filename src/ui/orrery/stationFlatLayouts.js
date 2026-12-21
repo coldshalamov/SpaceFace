@@ -66,7 +66,7 @@ ${S} ${CTRL}::after { background-image:none !important; }
 /* ==== keys ==================================================================================== */
 /* a dark key: outdented keycap face, crisp top bevel, 2px step down, subtle hover lift & press */
 ${S} :is(button, .k-word):not(${PRIMARY}):not(${ON}):not(.k-row)${BOXED} {
-  background:var(--dp-fin-key-face), ${KEY} !important; border:1px solid ${LINE} !important; border-radius:8px !important;
+  background:var(--dp-fin-key-face), ${KEY} !important; border:1px solid ${LINE} !important; border-radius:2px !important;
   color:${INK} !important; box-shadow:var(--dp-fin-key) !important;
   transition:color ${D_KEY} ${E_KEY}, border-color ${D_KEY} ${E_KEY}, background-color ${D_KEY} ${E_KEY},
     transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
@@ -79,14 +79,14 @@ ${S} :is(button, .k-word):not(${PRIMARY}):not(.k-row)${BOXED}:is(:disabled, [ari
   background:#141519 !important; box-shadow:var(--dp-fin-well) !important; transform:none !important; }
 /* switched on: a 1px gold edge on a top-lit gold tint with crisp bevel */
 ${S} :is(button, .k-word):not(${PRIMARY}):not(.k-row):is(${ON}) {
-  background:var(--dp-fin-sheen), ${GOLD_TINT} !important; border:1px solid ${GOLD} !important; border-radius:8px !important;
+  background:var(--dp-fin-sheen), ${GOLD_TINT} !important; border:1px solid ${GOLD} !important; border-radius:2px !important;
   color:${GOLD_TEXT} !important;
   box-shadow:0 0 0 1px rgb(242 185 80 / .32), inset 0 1px 0 rgb(255 236 196 / .22), 0 4px 12px rgb(0 0 0 / .35) !important; }
 /* the one filled key: top-lit gold, outdented bevel, static warm cast, hover lift & press. Its word wears the
    finish layer's warm ink, not a neutral grey on the lamp (the bar's reply key and the board's Accept read
    GREY ON LAMP until this followed the Lamp Key) */
 ${S} :is(button, .k-word)${PRIMARY} {
-  background:var(--dp-fin-lit), ${GOLD} !important; border:1px solid ${GOLD} !important; border-radius:8px !important;
+  background:var(--dp-fin-lit), ${GOLD} !important; border:1px solid ${GOLD} !important; border-radius:2px !important;
   color:var(--dp-fin-lamp-ink, #1c1406) !important; box-shadow:var(--dp-fin-key), 0 8px 20px rgb(242 185 80 / .22) !important;
   transition:background-color ${D_KEY} ${E_KEY}, transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
 ${S} :is(button, .k-word)${PRIMARY}:not(:disabled):is(:hover, :focus-visible) {
@@ -115,7 +115,7 @@ ${S} :is(button, .k-word)${PRIMARY}:focus-visible { outline-color:#fff !importan
 
 /* a list row: chosen is the 1px gold edge on a top-lit tint with crisp bevel */
 ${S} .k-row:is(.is-active, .is-selected, [aria-selected="true"], [aria-current="true"]) {
-  background:var(--dp-fin-sheen), ${GOLD_TINT} !important; border-radius:8px !important; border-bottom-color:transparent !important;
+  background:var(--dp-fin-sheen), ${GOLD_TINT} !important; border-radius:2px !important; border-bottom-color:transparent !important;
   outline:1px solid ${GOLD} !important; outline-offset:-1px !important;
   box-shadow:inset 0 1px 0 rgb(255 236 196 / .18) !important; }
 ${S} .k-row:not(.k-row--static):not(.is-active):not(.is-selected):is(:hover, :focus-visible) { background:rgb(255 255 255 / .05) !important; }
@@ -125,20 +125,20 @@ ${S} .k-row:is(.is-active, .is-selected) :is(button, .k-word)${ON} {
   background:var(--dp-fin-key-face), ${KEY} !important; border-color:${LINE} !important; color:${GOLD_TEXT} !important;
   box-shadow:var(--dp-fin-key) !important; }
 /* the bar's contacts are keys shaped like rows */
-${S} .sx-bar-row { border-radius:8px !important; }
+${S} .sx-bar-row { border-radius:2px !important; }
 
 /* the rim cue over a list that continues */
-${S} .orr-extent--foot::before { content:"More ▾"; font:600 12px "Instrument Sans", system-ui, sans-serif; letter-spacing:0; color:${INK};
-  background:var(--dp-fin-key-face), ${KEY}; border:1px solid ${LINE}; border-radius:6px; padding:3px 9px;
+${S} .orr-extent--foot::before { content:"More ▾"; font:600 12px "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif; letter-spacing:0; color:${INK};
+  background:var(--dp-fin-key-face), ${KEY}; border:1px solid ${LINE}; border-radius:2px; padding:3px 9px;
   box-shadow:var(--dp-fin-key); }
 
 /* ==== the shell =============================================================================== */
 ${S}:not([data-operation="concourse"]) .dp-veil.sxb-veil { background:rgb(6 7 10 / .84) !important; }
 ${S} .sx-dh, ${S}:not([data-operation="concourse"]) footer.sxb-ops {
-  background:var(--dp-fin-sheen), ${PANEL} !important; border:1px solid ${LINE} !important; border-radius:10px !important;
+  background:var(--dp-fin-sheen), ${PANEL} !important; border:1px solid ${LINE} !important; border-radius:2px !important;
   box-shadow:var(--dp-fin-plate) !important; }
 ${S}:not([data-operation="concourse"]) .dp-frame__body > .sx-screen__body {
-  background:${WELL} !important; outline:1px solid ${LINE_SOFT}; outline-offset:-1px; border-radius:10px;
+  background:${WELL} !important; outline:1px solid ${LINE_SOFT}; outline-offset:-1px; border-radius:2px;
   box-shadow:var(--dp-fin-well) !important; }
 ${S}:not([data-operation="concourse"]) .dp-frame__body > .sx-screen__body > .k-panel { background:transparent !important; border:0 !important; border-radius:0 !important; }
 ${S} :is(.dp-work__index, .dp-work__stage).dp-frame__scroll { background:transparent !important; border-radius:0 !important; box-shadow:none !important; }
@@ -184,21 +184,21 @@ ${S} .orr-ct-scales text.orr-ct-scale__key { fill:${MUTE} !important; }
 
 /* ==== the plates the tabs draw inside the shell ================================================ */
 ${S} ${PLATE} { background:var(--dp-fin-sheen), ${PANEL} !important; box-shadow:var(--dp-fin-plate) !important;
-  border-color:${LINE} !important; border-radius:8px !important; }
+  border-color:${LINE} !important; border-radius:2px !important; }
 ${S} ${PLATE}::before, ${S} ${PLATE}::after { background-image:none !important; box-shadow:none !important; }
 /* the ledger's column is the index itself: no second plate inside it */
 ${S} .st-panel { background:transparent !important; border:0 !important; box-shadow:none !important; }
-${S} .sx-fac-reading, ${S} .sx-talk__id, ${S} .orr-fac-orbit, ${S} .sx-fab { border-radius:10px !important; }
+${S} .sx-fac-reading, ${S} .sx-talk__id, ${S} .orr-fac-orbit, ${S} .sx-fab { border-radius:2px !important; }
 
 /* a thumb: recessed dark well with crisp edge */
-${S} .sf-thumb { background:#0c0d10 !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:6px !important;
+${S} .sf-thumb { background:#0c0d10 !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:2px !important;
   box-shadow:var(--dp-fin-well) !important; }
 ${S} .sf-thumb__img { filter:none !important; }
 ${S} img.sx-sw__poster { filter:none !important; }
 /* an input: the same well. The ship's name field is not one: it is renamed in place on an underline under
    the display-size name (the tab sheet draws it), and a dark empty well there read as a disabled input
    (bench rig-adventure 1280x720) */
-${S} input.k-input:not(.sx-sw__nameEdit) { background:#0c0d10 !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:8px !important;
+${S} input.k-input:not(.sx-sw__nameEdit) { background:#0c0d10 !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:2px !important;
   box-shadow:var(--dp-fin-well) !important; }
 ${S} input.k-input:not(.sx-sw__nameEdit):focus { border-color:${GOLD} !important; box-shadow:var(--dp-fin-well), 0 0 0 1px rgb(242 185 80 / .32) !important; }
 
@@ -212,7 +212,7 @@ ${S} .sx-mkt-table th { background:transparent !important; background-image:none
 ${S} .sx-mkt-row td { background:transparent !important; background-image:none !important; box-shadow:none !important; }
 ${S} .sx-mkt-row.is-active td { background:${GOLD_TINT} !important; }
 ${S} .sx-mkt-row.is-active td:first-child { box-shadow:inset 2px 0 0 ${GOLD} !important; }
-${S} .sx-mkt-brief__cell { background:#0c0d10 !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:6px !important;
+${S} .sx-mkt-brief__cell { background:#0c0d10 !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:2px !important;
   box-shadow:var(--dp-fin-well) !important; }
 /* the trade ticket's two price cells: the side being traded wears the chosen mark (a 1px gold edge on a flat
    gold tint), so the price the key acts on is the lit one */
@@ -232,11 +232,11 @@ ${S} .orr-ind-chain > .orr-chain__label:has(.orr-chain__wayout) { top:8px !impor
 ${S} .sx-fac-crest { opacity:.05 !important; }
 
 /* ==== concourse =============================================================================== */
-${S} .sx-cc__hero { border-radius:10px !important; }
-${S} .sx-cc__purse { background:#0c0d10 !important; background-image:none !important; border-radius:8px !important;
+${S} .sx-cc__hero { border-radius:2px !important; }
+${S} .sx-cc__purse { background:#0c0d10 !important; background-image:none !important; border-radius:2px !important;
   box-shadow:var(--dp-fin-well) !important; }
-${S} .sx-cc__service { background:var(--dp-fin-sheen), ${PANEL} !important; border-radius:10px !important; }
-${S} .sx-cc-door { border:1px solid ${LINE} !important; border-radius:8px !important;
+${S} .sx-cc__service { background:var(--dp-fin-sheen), ${PANEL} !important; border-radius:2px !important; }
+${S} .sx-cc-door { border:1px solid ${LINE} !important; border-radius:2px !important;
   transition:border-color ${D_KEY} ${E_KEY}, transform var(--dp-d-pop, 180ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
 ${S} .sx-cc-door:is(:hover, :focus-visible) { border-color:rgb(255 255 255 / .28) !important; transform:translateY(-2px); }
 ${S} .sx-cc-door:active { transform:translateY(1px); }
@@ -250,13 +250,13 @@ html.sf-reduce-motion ${S} :is(button, .k-word, .sx-cc-door):is(:hover, :focus-v
 /* the portrait is the reading's other half: it starts on the identity card's top line */
 ${D} .sx-talk__avatar { align-self:start !important; }
 /* a contact with no picture gets the drawn stand-in: shown whole as a flat card, not faded to an empty frame */
-${S} .sx-talk__avatar:has(> canvas) { border-radius:8px !important; overflow:hidden !important; -webkit-mask-image:none !important; mask-image:none !important; }
+${S} .sx-talk__avatar:has(> canvas) { border-radius:2px !important; overflow:hidden !important; -webkit-mask-image:none !important; mask-image:none !important; }
 ${S} .sx-talk__avatar:has(> canvas)::before, ${S} .sx-talk__avatar:has(> canvas)::after { content:none !important; display:none !important; }
 ${S} .sx-talk__avatar:has(> canvas) > canvas { -webkit-mask-image:none !important; mask-image:none !important; }
-${S} .sx-bar .k-word.k-word--fine:not(.fh-key) { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:6px !important; color:${INK} !important; }
+${S} .sx-bar .k-word.k-word--fine:not(.fh-key) { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:2px !important; color:${INK} !important; }
 /* a name that has to wrap breaks evenly ("Captain Maera / Vols" left one word alone) */
 ${S} .sx-talk__name { text-wrap:balance !important; }
-${S} .sx-bar-offer { background:${PANEL} !important; border-radius:8px !important; }
+${S} .sx-bar-offer { background:${PANEL} !important; border-radius:2px !important; }
 
 /* ==== ledger ================================================================================== */
 /* an empty ledger says so once, in the middle of its column, not at the top of a blank one */
@@ -293,10 +293,10 @@ ${S} .sx-sw__rail .orr-extent--foot { display:none !important; }
   ${D} .sxb-law-fine:not([hidden]) { position:absolute !important; left:352px !important; right:auto !important; top:50% !important;
     transform:translateY(-50%) !important; width:max-content !important; max-width:min(640px, calc(100% - 640px)) !important;
     flex-wrap:wrap !important; align-items:center !important; gap:4px !important; margin:0 !important; padding:4px 4px 4px 12px !important;
-    border:1px solid ${LINE} !important; border-radius:8px !important; background:#0c0c0d !important; }
+    border:1px solid ${LINE} !important; border-radius:2px !important; background:#0c0c0d !important; }
   ${D} .sxb-law-fine > [role='status'] { flex:0 0 auto !important; margin:0 8px 0 0 !important; white-space:nowrap; text-transform:none !important;
     letter-spacing:0 !important; font-size:13px !important; font-weight:600 !important; font-stretch:100% !important; color:${GOLD_TEXT} !important; }
-  ${D} .sxb-law-fine > button { flex:0 0 auto !important; padding:4px 10px !important; border:1px solid ${LINE} !important; border-radius:6px !important;
+  ${D} .sxb-law-fine > button { flex:0 0 auto !important; padding:4px 10px !important; border:1px solid ${LINE} !important; border-radius:2px !important;
     background:${KEY} !important; text-transform:none !important; letter-spacing:0 !important; font-size:13px !important; font-weight:600 !important;
     font-stretch:100% !important; color:${INK} !important; }
   ${D} .sxb-law-fine > button::before { content:none !important; }
@@ -307,7 +307,7 @@ ${S} .sx-sw__rail .orr-extent--foot { display:none !important; }
 /* ==== the in-flight Shipworks (.sf-ship): the same component over the hangar ===================== */
 /* its readings fill their plate: five ran down a 340px column and left the plate's right half empty, and the
    column ran under the plate's foot; in rows of cells the plate holds them whole */
-${S} .sx-sw--flight .sx-sw__stats { background:${WELL} !important; border:1px solid ${LINE} !important; border-radius:10px !important; }
+${S} .sx-sw--flight .sx-sw__stats { background:${WELL} !important; border:1px solid ${LINE} !important; border-radius:2px !important; }
 ${D} .sx-sw--flight .sx-sw__stats .sfs { max-width:none !important; }
 /* six readings, always (shipStats.js): an auto-fill track count gave five at 1920 and stranded Ram power alone on a
    second row. Six across where the plate holds them, three by two below that */

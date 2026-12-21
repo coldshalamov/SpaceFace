@@ -194,7 +194,7 @@ ${T} .sx-ct-commit.orr-lampkey { padding:0 26px 0 20px !important; min-height:44
 ${T} .sx-ct-commit.orr-lampkey:is(:hover, :focus-visible, :active) { color:#1c1406 !important; background-image:none !important; text-shadow:none !important; }
 /* Accept's reset above squares the key (border-radius:0, 1,4,2) and outranks lampKey.js's #screens .orr-lampkey:focus-visible
    radius, so consoleStandard's focus outline drew square across the hold track; on focus it follows the 8px field. */
-${T} .sx-ct-commit.orr-lampkey:focus-visible { border-radius:8px !important; }
+${T} .sx-ct-commit.orr-lampkey:focus-visible { border-radius:2px !important; }
 ${T} .sx-ct-commit.orr-lampkey:disabled { color:rgb(${BONE} / .55) !important; }
 ${T} .sx-dossier__foot { padding-left:0 !important; }
 ${T} .sx-dossier__foot > li { display:flex; align-items:center; gap:16px; }
@@ -695,7 +695,7 @@ ${TI} .sx-fab-into__list { display:grid; grid-template-columns:repeat(auto-fit, 
 ${TI} .sx-fab-into__list > li { min-width:0; margin:0; }
 ${TI} .sx-fab-into__row { display:flex !important; align-items:center !important; gap:8px !important; width:100% !important; min-height:40px !important;
   padding:0 12px !important; text-align:left !important; font-family:var(--dp-face-read, "Archivo") !important; font-size:13px !important;
-  font-weight:520 !important; letter-spacing:0 !important; cursor:pointer; }
+  font-weight:520 !important; letter-spacing:0 !important; cursor:pointer; color:rgb(${BONE} / .92) !important; }
 ${TI} .sx-fab-into__name { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 ${TI} .sx-fab-into__qty { flex:none; color:rgb(${BONE} / .55); font-size:12px; font-variant-numeric:tabular-nums; }
 ${TI} .sx-fab-into__why { flex:0 1 auto; min-width:0; margin-left:auto; overflow:hidden; text-overflow:ellipsis; font-size:12px; white-space:nowrap; color:rgb(${BONE} / .55); }
@@ -2283,7 +2283,7 @@ ${T} .sx-bar__hang:is(:hover, :focus-within)::after { background:${SPINE(3, .62)
 /* the case-board head broke one word, TOGETHER, onto its own line at 960–1920; the two lines now split evenly */
 ${T} .sx-ledger .st-ledger-board-head { text-wrap:balance; }
 /* the case-board head wore a key plate with a sharp chamfered corner and no edge; it now reads as a rounded hairline caption */
-${T} .sx-ledger .st-ledger-board-head.fh-key { background:rgb(232 226 212 / .06) !important; border:1px solid rgb(236 230 216 / .16) !important; border-radius:6px !important; padding-inline:16px !important; align-content:center !important; }
+${T} .sx-ledger .st-ledger-board-head.fh-key { background:rgb(232 226 212 / .06) !important; border:1px solid rgb(236 230 216 / .16) !important; border-radius:2px !important; padding-inline:16px !important; align-content:center !important; }
 
 /* Ledger at 800×600-class (651–900 wide, ≤640 tall): the prior 140px purse starved the ring so
    BOUGHT / SOLD / NET · CR clipped. Restore ~200px for the purse and narrow the list to ~34%

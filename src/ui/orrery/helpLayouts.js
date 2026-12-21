@@ -269,12 +269,12 @@ ${H} .orr-help-ladder ~ .orr-extent, ${H} .orr-help-ladder > .orr-extent { }
    (var(--sf-face) / var(--sf-edge), bench 2026-11-15). */
 ${H} .orr-help-reading { position:relative; z-index:2; max-width:clamp(420px, 26vw, 640px);
   box-sizing:border-box; padding:20px 24px;
-  border:1px solid rgb(${BONE} / .3); border-radius:10px; background:var(--sf-face, rgb(8 11 16 / .8)); box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5)); }
+  border:1px solid rgb(${BONE} / .3); border-radius:2px; background:var(--sf-face, rgb(8 11 16 / .8)); box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5)); }
 ${H} .orr-help-reading::before { content:none; display:none; }
-@media (max-height:820px) { ${H} .orr-help-reading { border-radius:8px; } }
-@media (max-height:460px) { ${H} .orr-help-reading { border-radius:8px; } }
-@media (max-height:400px) { ${H} .orr-help-reading { border-radius:6px; } }
-@media (max-width:760px) { ${H} .orr-help-reading { border-radius:8px; } }
+@media (max-height:820px) { ${H} .orr-help-reading { border-radius:2px; } }
+@media (max-height:460px) { ${H} .orr-help-reading { border-radius:2px; } }
+@media (max-height:400px) { ${H} .orr-help-reading { border-radius:2px; } }
+@media (max-width:760px) { ${H} .orr-help-reading { border-radius:2px; } }
 ${H} .orr-help-reading__kicker { margin:0 0 6px; ${LABEL} font-size:clamp(12px, .6vw, 15px) !important; letter-spacing:.24em; color:rgb(${BONE} / .88); }
 ${H} .orr-help-reading__name { margin:0 0 6px; font-family:var(--dp-face-display, "Archivo"); font-stretch:125%; font-variation-settings:"wdth" 125, "wght" 800; font-weight:800;
   font-size:clamp(24px, 2.1vw, 40px); line-height:1; letter-spacing:.02em; text-transform:uppercase; color:rgb(${HOT}); }
@@ -317,7 +317,7 @@ html.sf-gamepad-focus ${H} .orr-help-ladder__item:focus:not([aria-selected="true
 html.sf-gamepad-focus ${H} .orr-hrig__st:focus .orr-hrig__verb { color:rgb(255 255 255); }
 html.sf-gamepad-focus ${H} .orr-hrig__st:focus .orr-hrig__glyph::before { background:rgb(248 244 234 / .3); }
 html.sf-gamepad-focus ${H} :is(.orr-hrig__devword, .orr-hreg__secword):focus { color:rgb(255 255 255); }
-html.sf-gamepad-focus ${H} :is(.orr-hrig__devword, .orr-hreg__secword):focus::after { height:3px; background:rgb(255 255 255); }
+html.sf-gamepad-focus ${H} .orr-hreg__secword:focus::after { height:3px; background:rgb(255 255 255); }
 html.sf-gamepad-focus ${H} .orr-help__close:focus { color:var(--dp-hand-hot, #ffd98c) !important; }
 html.sf-gamepad-focus ${H} .orr-help__close:focus .orr-help__close-word { color:inherit; text-shadow:none; }
 html.sf-gamepad-focus ${H} .orr-help__close:focus::after { color:rgb(255 253 248) !important; border-color:rgb(255 253 248 / .45) !important; }
@@ -413,21 +413,21 @@ ${H} .orr-hmix__lbl:focus-visible { outline:none; }
   ${HD} .orr-help-list--ores .orr-help-list__stage { grid-template-columns:minmax(0, 1fr); }
   ${HD} .orr-help-list--ores .orr-help-list__hero { display:none; }
   ${HD} .orr-help-list--ores .orr-help-list__stage > .orr-help-reading { justify-self:center; width:100%; max-width:440px; }
-  ${HD} .orr-help-list--ores .orr-help-terms { margin:10px 0 0; padding:2px 12px; column-gap:0; border:1px solid rgb(${BONE} / .3); border-radius:6px; background:var(--sf-face, rgb(8 11 16 / .8)); box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5)); }
+  ${HD} .orr-help-list--ores .orr-help-terms { margin:10px 0 0; padding:2px 12px; column-gap:0; border:1px solid rgb(${BONE} / .3); border-radius:2px; background:var(--sf-face, rgb(8 11 16 / .8)); box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5)); }
   ${HD} .orr-help-list--ores .orr-help-terms dt { padding:4px 18px 4px 0; border-top:1px solid rgb(${BONE} / .09); }
   ${HD} .orr-help-list--ores .orr-help-terms dd { padding:2px 0; border-top:1px solid rgb(${BONE} / .09); }
   ${HD} .orr-help-list--ores .orr-help-terms > .orr-help-terms__row:first-child > * { border-top:0; }
   ${HD} .orr-help-list:not(.orr-help-list--ores) .orr-help-list__stage { grid-template-columns:minmax(0, 1fr); }
   ${HD} .orr-help-list:not(.orr-help-list--ores) .orr-help-list__hero { display:none; }
   ${HD} .orr-help-list:not(.orr-help-list--ores) .orr-help-list__stage > .orr-help-reading { justify-self:center; width:100%; max-width:440px; }
-  ${HD} .orr-help-list:not(.orr-help-list--ores) .orr-help-terms { margin:10px 0 0; padding:2px 12px; column-gap:0; border:1px solid rgb(${BONE} / .3); border-radius:6px; background:var(--sf-face, rgb(8 11 16 / .8)); box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5)); }
+  ${HD} .orr-help-list:not(.orr-help-list--ores) .orr-help-terms { margin:10px 0 0; padding:2px 12px; column-gap:0; border:1px solid rgb(${BONE} / .3); border-radius:2px; background:var(--sf-face, rgb(8 11 16 / .8)); box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5)); }
   ${HD} .orr-help-list:not(.orr-help-list--ores) .orr-help-terms dt { padding:4px 18px 4px 0; border-top:1px solid rgb(${BONE} / .09); }
   ${HD} .orr-help-list:not(.orr-help-list--ores) .orr-help-terms dd { padding:2px 0; border-top:1px solid rgb(${BONE} / .09); }
   ${HD} .orr-help-list:not(.orr-help-list--ores) .orr-help-terms > .orr-help-terms__row:first-child > * { border-top:0; }
-  ${HD} .orr-help-list:not(.orr-help-list--ores) .orr-help-reading__legal { margin:8px 0 0; padding:8px 12px; gap:20px; border:1px solid rgb(${BONE} / .3); border-radius:6px; background:var(--sf-face, rgb(8 11 16 / .8)); box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5)); }
+  ${HD} .orr-help-list:not(.orr-help-list--ores) .orr-help-reading__legal { margin:8px 0 0; padding:8px 12px; gap:20px; border:1px solid rgb(${BONE} / .3); border-radius:2px; background:var(--sf-face, rgb(8 11 16 / .8)); box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5)); }
   /* ui-polish-341: Factions terms at 761-870 still float bare (Factions uses .orr-help-factions, not
      .orr-help-list). Match the Ores hairline card in this band so the ledger reads as one sheet. */
-  ${HD} .orr-help-factions .orr-help-terms { margin:10px 0 0; padding:2px 12px; column-gap:0; border:1px solid rgb(${BONE} / .3); border-radius:6px; background:var(--sf-face, rgb(8 11 16 / .8)); box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5)); }
+  ${HD} .orr-help-factions .orr-help-terms { margin:10px 0 0; padding:2px 12px; column-gap:0; border:1px solid rgb(${BONE} / .3); border-radius:2px; background:var(--sf-face, rgb(8 11 16 / .8)); box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5)); }
   ${HD} .orr-help-factions .orr-help-terms dt { padding:4px 18px 4px 0; border-top:1px solid rgb(${BONE} / .09); }
   ${HD} .orr-help-factions .orr-help-terms dd { padding:2px 0; border-top:1px solid rgb(${BONE} / .09); }
   ${HD} .orr-help-factions .orr-help-terms > .orr-help-terms__row:first-child > * { border-top:0; }
@@ -436,7 +436,7 @@ ${H} .orr-hmix__lbl:focus-visible { outline:none; }
    1201+ wear the hairline-framed sheet. Box the mid-band ledger the same way so the terms read as one
    card beside the mix; type, colours and the one-pair-per-row grid are unchanged. */
 @media (min-width:871px) and (max-width:1200px) and (min-height:461px) {
-  ${HD} .orr-help-list--ores .orr-help-terms { margin:10px 0 0; padding:2px 12px; column-gap:0; border:1px solid rgb(${BONE} / .3); border-radius:6px; background:var(--sf-face, rgb(8 11 16 / .8)); box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5)); }
+  ${HD} .orr-help-list--ores .orr-help-terms { margin:10px 0 0; padding:2px 12px; column-gap:0; border:1px solid rgb(${BONE} / .3); border-radius:2px; background:var(--sf-face, rgb(8 11 16 / .8)); box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5)); }
   ${HD} .orr-help-list--ores .orr-help-terms dt { padding:4px 18px 4px 0; border-top:1px solid rgb(${BONE} / .09); }
   ${HD} .orr-help-list--ores .orr-help-terms dd { padding:2px 0; border-top:1px solid rgb(${BONE} / .09); }
   ${HD} .orr-help-list--ores .orr-help-terms > .orr-help-terms__row:first-child > * { border-top:0; }
@@ -446,11 +446,11 @@ ${H} .orr-hmix__lbl:focus-visible { outline:none; }
    (and Commodities' Legality line its frame), rows kept compact so the scrolling reading grows by only the frame.
    The Ores rules above are more specific, so its 335 sheet is untouched. */
 @media (min-width:871px) and (max-width:1200px) and (min-height:461px) {
-  ${HD} .orr-help-terms { margin:12px 0 0; padding:2px 12px; column-gap:0; border:1px solid rgb(${BONE} / .3); border-radius:6px; background:var(--sf-face, rgb(8 11 16 / .8)); box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5)); }
+  ${HD} .orr-help-terms { margin:12px 0 0; padding:2px 12px; column-gap:0; border:1px solid rgb(${BONE} / .3); border-radius:2px; background:var(--sf-face, rgb(8 11 16 / .8)); box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5)); }
   ${HD} .orr-help-terms dt { padding:6px 16px 6px 0; border-top:1px solid rgb(${BONE} / .09); }
   ${HD} .orr-help-terms dd { padding:4px 0; border-top:1px solid rgb(${BONE} / .09); }
   ${HD} .orr-help-terms > .orr-help-terms__row:first-child > * { border-top:0; }
-  ${HD} .orr-help-reading__legal { margin:8px 0 0; padding:8px 12px; border:1px solid rgb(${BONE} / .3); border-radius:6px; background:var(--sf-face, rgb(8 11 16 / .8)); box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5)); }
+  ${HD} .orr-help-reading__legal { margin:8px 0 0; padding:8px 12px; border:1px solid rgb(${BONE} / .3); border-radius:2px; background:var(--sf-face, rgb(8 11 16 / .8)); box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5)); }
 }
 /* ...and on a 461-540 tall screen the Ships reading already scrolls, so its rows close up the way Ores' did in 324 */
 @media (min-width:871px) and (max-width:1200px) and (min-height:461px) and (max-height:540px) {
@@ -477,7 +477,7 @@ ${H} .orr-hmix__lbl:focus-visible { outline:none; }
    section list. The ledger now sits in one hairline-framed sheet on a faint fill, a rule between rows,
    and the Legality line under it wears the same frame; type, colours and the row data are unchanged. */
 @media (min-width:1201px) and (min-height:461px) {
-  ${HD} .orr-help-terms { margin:16px 0 0; padding:2px 12px; column-gap:0; border:1px solid rgb(${BONE} / .3); border-radius:6px; background:var(--sf-face, rgb(8 11 16 / .8)); box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5)); }
+  ${HD} .orr-help-terms { margin:16px 0 0; padding:2px 12px; column-gap:0; border:1px solid rgb(${BONE} / .3); border-radius:2px; background:var(--sf-face, rgb(8 11 16 / .8)); box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5)); }
   ${HD} .orr-help-terms dt { padding:9px 18px 9px 0; border-top:1px solid rgb(${BONE} / .09); }
   ${HD} .orr-help-terms dd { padding:7px 0; border-top:1px solid rgb(${BONE} / .09); }
   ${HD} .orr-help-terms > .orr-help-terms__row:first-child > * { border-top:0; }
@@ -486,7 +486,7 @@ ${H} .orr-hmix__lbl:focus-visible { outline:none; }
   ${HD} .orr-help-list--ores .orr-help-terms dt { padding-right:12px; }
   ${HD} .orr-help-list--ores .orr-help-terms > .orr-help-terms__row:nth-child(2) > * { border-top:0; }
   ${HD} .orr-help-list--ores .orr-help-terms > .orr-help-terms__row:nth-child(odd) > dd { padding-right:14px; }
-  ${HD} .orr-help-reading__legal { margin:8px 0 0; padding:8px 12px; gap:20px; border:1px solid rgb(${BONE} / .3); border-radius:6px; background:var(--sf-face, rgb(8 11 16 / .8)); box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5)); }
+  ${HD} .orr-help-reading__legal { margin:8px 0 0; padding:8px 12px; gap:20px; border:1px solid rgb(${BONE} / .3); border-radius:2px; background:var(--sf-face, rgb(8 11 16 / .8)); box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5)); }
 }
 /* ui-polish-331: at 1201+ wide and 461-599 tall the Ores hero (stage minus the reading under it) is 170-250px, but the mix
    keeps its 300px min-height, so its ring spilled over the reading's ledger and the rock's name. Here the reading stands beside
@@ -684,7 +684,7 @@ ${H} .orr-hmix__lbl:focus-visible { outline:none; }
    Controls, bone elsewhere), and a framed focus ring for keyboard and pad. */
 @media (min-width:1201px) and (min-height:461px) {
   ${HD} > .k-hang { -webkit-mask-image:none !important; mask-image:none !important; } /* six rows always fit; the kit fade only ate the frame's bottom edge */
-  ${HD} .orr-help__tabs { background:rgb(${BONE} / .025) !important; border:1px solid rgb(${BONE} / .2) !important; border-radius:6px !important; padding:4px !important; gap:2px !important; }
+  ${HD} .orr-help__tabs { background:rgb(${BONE} / .025) !important; border:1px solid rgb(${BONE} / .2) !important; border-radius:2px !important; padding:4px !important; gap:2px !important; }
   ${HD} .orr-help__tabs > li::before { display:none !important; }
   ${HD} .orr-help__tabs > li + li { border-top:1px solid rgb(${BONE} / .09) !important; padding-top:2px !important; }
   ${HD} .orr-help__tabs .sf-tab { min-height:clamp(36px, 4.4vh, 48px) !important; padding:0 12px 0 18px !important; border-radius:4px !important; color:rgb(${BONE} / .78) !important; transition:color .16s linear, background-color .16s linear; }
@@ -752,7 +752,7 @@ ${HF} .orr-help__tabs .sf-tab::before, ${HF} .orr-help__tabs .sf-tab::after { di
 ${HF} .orr-hrig__devword { padding:8px 12px !important; font-size:14px !important; }
 ${HF} .orr-hreg__title { font-variation-settings:"wdth" 115, "wght" 800 !important; font-size:20px !important; }
 ${HF} .orr-hreg__secword { padding:9px 10px !important; font-size:13px !important; font-weight:600 !important; color:rgb(242 240 234 / .74) !important;
-  border:1px solid transparent !important; border-radius:6px !important;
+  border:1px solid transparent !important; border-radius:2px !important;
   transition:color 140ms ease-out, border-color 140ms ease-out, background-color 140ms ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
 ${HF} .orr-hreg__secword::after { content:none !important; display:none !important; }
 ${HF} .orr-hreg__secword[aria-current="true"] { color:#ffd98c !important; background:var(--dp-fin-sheen), rgb(242 185 80 / .16) !important;
@@ -784,7 +784,7 @@ ${HF} .orr-help-reading__lore { font-style:normal !important; }
 /* Close key: outdented tactile button with recessed mono ESC keycap */
 ${HF} .orr-help__close.sf-back.k-word {
   align-items:center !important; padding:10px 14px 10px 12px !important; min-height:44px !important;
-  border:1px solid rgb(255 255 255 / .12) !important; border-radius:8px !important;
+  border:1px solid rgb(255 255 255 / .12) !important; border-radius:2px !important;
   background:var(--dp-fin-key-face), #1a1a1d !important; box-shadow:var(--dp-fin-key) !important;
   transition:color 140ms ease-out, border-color 140ms ease-out, background-color 140ms ease-out,
     transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
