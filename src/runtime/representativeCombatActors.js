@@ -17,6 +17,7 @@ import { foundryPlateShape } from '../data/foundryPlate.js';
 import { ARENA_BOSS_IDS, arenaBossIdentityFor } from '../data/arenaBossIdentities.js';
 import { COMBAT_LAB_STARTER_PACKAGES } from '../data/combatLabSetups.js';
 import { ENEMY_TYPES } from '../data/enemies.js';
+import { CAPITAL_BOSS_ENCOUNTERS } from '../data/encounters/capital-boss.js';
 import { SHIPS } from '../data/ships.js';
 import { offerDraft } from '../data/survivalDraft.js';
 import { swarmCharacterFor, swarmCharacterStamp } from '../data/swarmCharacter.js';
@@ -58,6 +59,10 @@ const bossDressings = [undefined,
     return kind ? [Object.freeze({ kind, law })] : [];
   }),
   ...ENEMY_TYPES.flatMap(({ bossDressing }) => bossDressing ? [Object.freeze({ ...bossDressing })] : []),
+  // FX-BOSS-HULL-ROUTE: appended after every existing entry so prior codes keep their numbers;
+  // a capital score's own dressing kind crosses the worker like any other boss dressing.
+  ...Object.values(CAPITAL_BOSS_ENCOUNTERS).flatMap(({ dressing }) =>
+    typeof dressing === 'string' ? [Object.freeze({ kind: dressing })] : []),
 ];
 const bossDressingCodes = new Map(bossDressings.slice(1).map(({ kind }, index) => [kind, index + 1]));
 const recipes = [];
