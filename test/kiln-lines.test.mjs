@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { KILN_LINES, kilnLinesFor, kilnRowMatches } from '../src/data/kilnLines.js';
+import { KILN_CRANE_LINE } from '../src/data/barks.js';
 
 const BANNED = /\b(thanks?|congratulations|successfully|select|mission complete|line|lines|massline|tether|waves?|arena|level|credits)\b|!/i;
 const SHOUTY = /\b[A-Z]{4,}\b/;
@@ -57,5 +58,16 @@ test('seed lines and row matching', () => {
   assert.equal(kilnLinesFor('boss:spoil')[0], "Wear it. It's still warm.");
   assert.equal(kilnRowMatches(KILN_LINES['breath:skip'], { reason: 'skipped' }), true);
   assert.equal(kilnRowMatches(KILN_LINES['breath:skip'], { reason: 'draftless' }), false);
-  assert.equal(Object.keys(KILN_LINES).length, 33);
+  assert.equal(Object.keys(KILN_LINES).length, 40);
+  assert.equal(Object.values(KILN_LINES).filter((r) => r.foundryOnly).length, 1);
+  assert.equal(KILN_LINES['room:crane'].foundryOnly, true);
+  for (const row of Object.values(KILN_LINES)) {
+    assert.ok(!row.lines.includes(KILN_CRANE_LINE), 'kiln row repeats the first crane drop line');
+  }
+  const onValues = new Set(Object.values(KILN_LINES).map((r) => r.on));
+  assert.ok(onValues.has('swarmArena:debrisFractured'));
+  assert.ok(onValues.has('swarm:arenaLights'));
+  assert.ok(onValues.has('foundry:craneRelease'));
+  assert.equal(kilnRowMatches(KILN_LINES['room:cryoWeather'], { cue: 'thermal_shock' }), false);
+  assert.equal(kilnRowMatches(KILN_LINES['room:cryoWeather'], { cue: 'freeze', role: 'x' }), true);
 });
