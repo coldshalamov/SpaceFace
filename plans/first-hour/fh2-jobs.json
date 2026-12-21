@@ -25301,6 +25301,8 @@
   },
   {
     "id": "fh2-doors-price",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): a set piece for the three doors that open Book 4. Absorbed into DIRECT-47A-BACK-HALF, which designs Books 4 to 7 and the ending as scenes; this brief is a seed idea for that director, not a build order, because Book 3 now ends on how the Foreman fell and who calls next (plans/first-hour/briefs/dir.47a-books-0-3.md, Who calls)."],
+    "absorbedInto": "DIRECT-47A-BACK-HALF",
     "board": "design",
     "title": "Show what each faction wants you to move",
     "area": "doors",
@@ -25325,6 +25327,8 @@
   },
   {
     "id": "fh2-doors-spine",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): a set piece for the three doors that open Book 4. Absorbed into DIRECT-47A-BACK-HALF, which designs Books 4 to 7 and the ending as scenes; this brief is a seed idea for that director, not a build order, because Book 3 now ends on how the Foreman fell and who calls next (plans/first-hour/briefs/dir.47a-books-0-3.md, Who calls)."],
+    "absorbedInto": "DIRECT-47A-BACK-HALF",
     "board": "design",
     "title": "Steal the middle of a moving train",
     "area": "doors",
@@ -25348,6 +25352,8 @@
   },
   {
     "id": "fh2-doors-weir",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): a set piece for the three doors that open Book 4. Absorbed into DIRECT-47A-BACK-HALF, which designs Books 4 to 7 and the ending as scenes; this brief is a seed idea for that director, not a build order, because Book 3 now ends on how the Foreman fell and who calls next (plans/first-hour/briefs/dir.47a-books-0-3.md, Who calls)."],
+    "absorbedInto": "DIRECT-47A-BACK-HALF",
     "board": "design",
     "title": "Catch a lie at the customs scale",
     "area": "doors",
@@ -25371,6 +25377,8 @@
   },
   {
     "id": "fh2-doors-frame",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): a set piece for the three doors that open Book 4. Absorbed into DIRECT-47A-BACK-HALF, which designs Books 4 to 7 and the ending as scenes; this brief is a seed idea for that director, not a build order, because Book 3 now ends on how the Foreman fell and who calls next (plans/first-hour/briefs/dir.47a-books-0-3.md, Who calls)."],
+    "absorbedInto": "DIRECT-47A-BACK-HALF",
     "board": "design",
     "title": "Build a refuge out of confiscated steel",
     "area": "doors",
@@ -25395,6 +25403,8 @@
   },
   {
     "id": "fh2-doors-signature",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): a set piece for the three doors that open Book 4. Absorbed into DIRECT-47A-BACK-HALF, which designs Books 4 to 7 and the ending as scenes; this brief is a seed idea for that director, not a build order, because Book 3 now ends on how the Foreman fell and who calls next (plans/first-hour/briefs/dir.47a-books-0-3.md, Who calls)."],
+    "absorbedInto": "DIRECT-47A-BACK-HALF",
     "board": "ui",
     "title": "The same hand signed all three orders",
     "area": "doors",
@@ -25420,6 +25430,8 @@
   },
   {
     "id": "fh2-doors-proof",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): a set piece for the three doors that open Book 4. Absorbed into DIRECT-47A-BACK-HALF, which designs Books 4 to 7 and the ending as scenes; this brief is a seed idea for that director, not a build order, because Book 3 now ends on how the Foreman fell and who calls next (plans/first-hour/briefs/dir.47a-books-0-3.md, Who calls)."],
+    "absorbedInto": "DIRECT-47A-BACK-HALF",
     "board": "design",
     "title": "Proving Ground asks for mastery, not another commute",
     "area": "doors",
@@ -25443,6 +25455,8 @@
   },
   {
     "id": "fh2-doors-splice",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): a set piece for the three doors that open Book 4. Absorbed into DIRECT-47A-BACK-HALF, which designs Books 4 to 7 and the ending as scenes; this brief is a seed idea for that director, not a build order, because Book 3 now ends on how the Foreman fell and who calls next (plans/first-hour/briefs/dir.47a-books-0-3.md, Who calls)."],
+    "absorbedInto": "DIRECT-47A-BACK-HALF",
     "board": "design",
     "title": "Claim a permanent bend at the end of the job",
     "area": "doors",
