@@ -209,12 +209,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8'));
   const report = auditReachability(scripts, baseline);
   // Inventory only (see header): candidates for grep-proofed retirement, never a failure here.
-  if (process.argv.includes('--census')) {
-    try {
-      report.scriptCensus = collectScriptCensus(ROOT);
-    } catch (error) {
-      report.scriptCensus = { error: error instanceof Error ? error.message : String(error) };
-    }
+  try {
+    report.scriptCensus = collectScriptCensus(ROOT);
+  } catch (error) {
+    report.scriptCensus = { error: error instanceof Error ? error.message : String(error) };
   }
 
   const artifact = resolve(ROOT, 'scratch/gate-reachability/report.json');

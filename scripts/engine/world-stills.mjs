@@ -92,6 +92,7 @@ export const STILLS = [
   { id: 'foundry-cold-beds', replay: 'swarm-r1', tick: 300, covers: 'Foundry press beds at rest at the ordinary flight camera: two static presses and the crusher bed, cold steel under their slats', look: { pilotAt: { hall: { x: 480, z: -60 } } } },
   { id: 'foundry-start-press-warning', replay: 'swarm-r1', tick: 300, covers: 'Foundry start press three quarters into its warning: its bed heating red through the slats, the static beds cold', look: { pilotAt: { hall: { x: -60, z: 380 } }, press: 'warning' } },
   { id: 'foundry-start-press-fire', replay: 'swarm-r1', tick: 300, covers: 'Foundry start press on its stroke: the toothed ram down in the white-hot bed', look: { pilotAt: { hall: { x: -60, z: 380 } }, press: 'fire' } },
+  { id: 'foundry-press-shop', replay: 'swarm-r1', tick: 1200, covers: 'A full Foundry press shop from above: four toothed rams over slatted beds, chevrons and KEEP CLEAR at each throat, four sodium pools', look: { pilotAt: { hall: { x: -2225, z: -1060 } } } },
   { id: 'boss-arena-iron-maw-entry', replay: 'boss-iron_maw', tick: 700, covers: 'Iron Maw boss live in the hall, boss mouth lower-centre (tick 700)', look: { follow: 'boss' } },
   { id: 'helios-apron-t300', replay: 'adv-sector-traffic', tick: 300, covers: 'Helios apron from Adventure flight (tick 300)' },
   { id: 'helios-berth', replay: 'adv-sector-traffic', tick: 500, covers: 'Helios station berths, camera centred on the station', look: { follow: 'station' } },

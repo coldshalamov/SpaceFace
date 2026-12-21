@@ -112,6 +112,7 @@ if (!packetId || !backend) {
 }
 const packetPath = join(PACKETS, `${packetId}.md`);
 let generatedHere = false;
+let generatedText = null;
 if (!existsSync(packetPath)) {
   // STRUCT-7: no packet file on disk — generate it from the job row, then fall through to
   // the same header validation below as a hand-written packet. The file is written because
@@ -123,10 +124,10 @@ if (!existsSync(packetPath)) {
       const plan = JSON.parse(readFileSync(join(REPO, 'plans', 'first-hour', 'fh2-jobs.json'), 'utf8'));
       const jobs = Array.isArray(plan) ? plan : plan.briefs;
       const job = jobForPacket(jobs, packetId);
-      // Mirror the fh2-status --packet guard: a landed or absorbed row is terminal, so a
+      // Mirror the fh2-status --packet guard: a landed, absorbed or superseded row is terminal, so a
       // retired packet file must never regenerate here and launch a worker on landed work.
       // Claimed-not-landed rows still generate (isLanded stays false until deletes/ratchets hold).
-      if (job && !job.absorbedInto && !landingChecker(jobs).isLanded(job)) generated = packetTextForJob(job, {
+      if (job && !job.absorbedInto && !job.supersededBy && !landingChecker(jobs).isLanded(job)) generated = packetTextForJob(job, {
         packetId,
         readBrief: (brief) => { try { return readFileSync(join(REPO, brief), 'utf8'); } catch { return null; } },
       });
@@ -134,9 +135,17 @@ if (!existsSync(packetPath)) {
   }
   if (!generated) { console.error(`no packet ${packetPath}`); process.exit(2); }
   mkdirSync(PACKETS, { recursive: true });
-  writeFileSync(packetPath, generated);
-  generatedHere = true;
-  console.error(`[fleet] generated packet ${packetId}.md from its job row`);
+  try {
+    writeFileSync(packetPath, generated, { flag: 'wx' });
+    generatedHere = true;
+    generatedText = generated;
+    console.error(`[fleet] generated packet ${packetId}.md from its job row`);
+  } catch (error) {
+    if (!error || error.code !== 'EEXIST') throw error;
+    // Lost the generation race: another launch (or a hand-written packet) created the
+    // file while this one was generating. generatedHere stays false, so the file below
+    // is read as hand-written and a deferred loser never unlinks what it did not create.
+  }
 }
 // Owner 2026-12-04: no measure-only jobs. A packet must say what it changes, the number it moves and its budget,
 // so a worker can never spend days capturing without changing the game. READ-ONLY investigation packets for the
@@ -210,7 +219,23 @@ const deferred = await reserveWorker();
 if (deferred) {
   // A deferred first launch leaves no generated packet behind: the relaunch must
   // regenerate from the (possibly amended) row, not read this stale file as hand-written.
-  if (generatedHere) { try { unlinkSync(packetPath); } catch { /* already gone */ } }
+  // Only bytes this launch still owns may go: a hand edit made while admission waited
+  // owns the file now, and a live marker for this packet means a duplicate launch on
+  // another backend reserved successfully and its worker may still read the packet.
+  if (generatedHere) {
+    let untouched = false;
+    try { untouched = generatedText !== null && readFileSync(packetPath, 'utf8') === generatedText; } catch { /* already gone */ }
+    let liveMarker = false;
+    if (untouched) {
+      try {
+        for (const name of readdirSync(ACTIVE)) {
+          if (!name.startsWith(`${packetId}.`) || !name.endsWith('.json')) continue;
+          if (!stale(readClaim(join(ACTIVE, name))?.owner)) { liveMarker = true; break; }
+        }
+      } catch { /* no readable active dir: no live marker */ }
+    }
+    if (untouched && !liveMarker) { try { unlinkSync(packetPath); } catch { /* already gone */ } }
+  }
   console.error(`[fleet] launch deferred · ${deferred} Try again after headroom or a slot frees up.`);
   process.exit(4);
 }
