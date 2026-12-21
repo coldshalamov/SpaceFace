@@ -41,7 +41,8 @@ import { SWARM_TEACHING_LADDER_ROUNDS } from '../src/data/swarmTeaching.js';
 import { foundryGatehouseBay, planFoundryHall, FOUNDRY_HALL_START } from '../src/data/foundryHall.js';
 import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { planFoundryRockStockpiles } from '../src/data/foundryArenaPlan.js';
-import { planSwarmLessonObjects } from '../src/data/swarmOpeningTerrain.js';
+import { planSwarmLessonObjects, SWARM_ANSWER_ROCK } from '../src/data/swarmOpeningTerrain.js';
+import { ENEMY_JOB_WORDS, enemyJobFor } from '../src/data/enemyJobs.js';
 import {
   OPENING_POCKET_FLY_WU, SWARM_ARENA_LADDER, planOpeningThrowables,
 } from '../src/data/swarmArenaLadder.js';
@@ -308,6 +309,37 @@ test('one debut clock: the course cast debuts each kind, and the sheet carries n
 
 function dist(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
 
+// Rounds 6-9 (content-first-hour-rounds-6-9-answer-rocks): each round names its answer in the
+// cast, Kiln asks the brief's question, and the room hands over the tool — an authored rock
+// inside rope reach (rounds 6, 7, 9) or the drifting mines (round 8) — even with the pile spent.
+const ANSWER_ROUND_QUESTIONS = Object.freeze({
+  6: 'Straight lines, darling. Stand sideways.',
+  7: 'Rocks are cover. Use every one.',
+  8: 'Dinner is served. Mind your feet.',
+  9: 'Attached already? Pull, darling. Pull.',
+});
+function assertRound6To9Words(wave, arenaId) {
+  const castRow = SWARM_COURSE_CAST[wave - 1];
+  assert.ok(castRow.round === wave && typeof castRow.answer === 'string' && castRow.answer.length > 0,
+    `round ${wave} names its answer in the cast`);
+  assert.equal(swarmCourseFor(wave, arenaId)?.question, ANSWER_ROUND_QUESTIONS[wave],
+    `round ${wave} Kiln question in ${arenaId}`);
+  if (wave === 9) {
+    // Tug of War's plain answer rides the seize job words — no new mechanic.
+    assert.equal(enemyJobFor('tether_control_raider')?.job, 'seize');
+    assert.ok(ENEMY_JOB_WORDS.seize.one.length > 0 && ENEMY_JOB_WORDS.seize.answer.length > 0);
+  }
+}
+function spendPile(sim, state, pilot) {
+  for (const e of state.entityList.filter(e => e.alive && e.data?.[SWARM_DEBRIS_TAG]
+    && dist(pilot.pos, e.pos) <= ROPE_REACH_WU)) sim.helpers.removeEntity(e.id);
+}
+function authoredAnswerRock(state, pilot, wave) {
+  return state.entityList.find(e => e.alive && e.data?.[SWARM_DEBRIS_TAG]
+    && e.data.lessonObject === SWARM_ANSWER_ROCK[wave]
+    && e.physicsBody?.mass <= 20 && e.radius >= 10 && dist(pilot.pos, e.pos) <= ROPE_REACH_WU);
+}
+
 test('Foundry: a latchable rock sits inside rope reach of the spawn in every round 1-5', () => {
   const hall = planFoundryHall({ at: { x: 720, z: -980 } });
   const gate = planFoundryRockStockpiles(hall).find((p) => p.id === 'gate_court');
@@ -357,6 +389,9 @@ for (const arenaId of ['helios_core', 'lagrange_crucible', 'cryo_drift']) {
         const warden = ENEMY_BY_ID.get('warden_escort');
         assert.ok(warden.hull >= 420 && warden.hull > volley);
       }
+      if (wave >= 6 && wave <= 9) assertRound6To9Words(wave, arenaId);
+      // Rounds 6, 7 and 9 must bring their own answer rock: spend the pile first, then plan.
+      if (wave === 6 || wave === 7 || wave === 9) spendPile(sim, state, pilot);
       bus.emit('run:wavePlanned', { wave, plan });
       bus.emit('run:waveStarted', { wave });
       if (wave === 8) {
@@ -366,6 +401,12 @@ for (const arenaId of ['helios_core', 'lagrange_crucible', 'cryo_drift']) {
         const drift = state.entityList.filter(e => e.type === 'mine' && e.alive && e.data.armedAt > state.simTime);
         assert.ok(drift.length > 0);
         assert.ok(drift.every(e => dist(pilot.pos, e.pos) <= ROPE_REACH_WU));
+      } else if (wave === 6 || wave === 7 || wave === 9) {
+        const rock = authoredAnswerRock(state, pilot, wave);
+        assert.ok(rock, `the authored '${SWARM_ANSWER_ROCK[wave]}' answer rock in round ${wave} (${arenaId}) among ` +
+          state.entityList.filter(e => e.alive && e.data?.[SWARM_DEBRIS_TAG]).length + ' rocks, lessonObjects: ' +
+          state.entityList.filter(e => e.alive && e.data?.lessonObject).map(e => e.data.lessonObject).join(','));
+        sim.helpers.removeEntity(rock.id);
       } else {
         const rock = state.entityList.find(e => e.alive && e.data?.[SWARM_DEBRIS_TAG]
           && e.physicsBody?.mass <= 20 && e.radius >= 10 && dist(pilot.pos, e.pos) <= ROPE_REACH_WU);
@@ -377,3 +418,42 @@ for (const arenaId of ['helios_core', 'lagrange_crucible', 'cryo_drift']) {
     }
   });
 }
+
+test('Foundry: rounds 6 to 9 hand over their counter even with the pile spent', t => {
+  const seed = 73311;
+  const sim = createSimulation({ seed, systems: [mines, survivalArena, swarmArena], updateOrder: [] });
+  t.after(() => sim.dispose());
+  const { state, bus } = sim;
+  state.mode = 'flight';
+  const pilot = sim.spawn({ type: 'ship', team: 0, isPlayer: true, radius: 14,
+    pos: { x: 720, z: -980 }, vel: { x: 0, z: 0 }, hull: 300, hullMax: 300 });
+  state.playerId = pilot.id;
+  const run = state.run = { ...createRunState({ kind: 'survival', ruleset: 'swarm', seed }), arenaId: FOUNDRY_ARENA_ID, phase: 'active' };
+  for (const wave of [6, 7, 8, 9]) {
+    run.wave = wave;
+    const plan = planWave({ seed, arenaId: FOUNDRY_ARENA_ID, wave, mode: 'swarm', playerOrigin: pilot.pos });
+    const cast = new Set(plan.schedule.map(p => p.enemyId));
+    assert.deepEqual(cast, new Set(swarmCastIdsFor(wave)), 'cast in round ' + wave);
+    for (const id of cast) assert.ok(swarmCastFirstWaveFor(id) <= wave, `${id} fielded in round ${wave} before its debut`);
+    assertRound6To9Words(wave, FOUNDRY_ARENA_ID);
+    // The authored answer must arrive even with the gate-court pile spent.
+    if (wave === 6 || wave === 7 || wave === 9) spendPile(sim, state, pilot);
+    bus.emit('run:wavePlanned', { wave, plan });
+    bus.emit('run:waveStarted', { wave });
+    if (wave === 8) {
+      state.simTime += 5.1;
+      sim.registry.get('survivalArena').update(1 / 60, state);
+      const drift = state.entityList.filter(e => e.type === 'mine' && e.alive && e.data.armedAt > state.simTime);
+      assert.ok(drift.length > 0, 'round 8 Foundry drift mines among ' +
+        state.entityList.filter(e => e.type === 'mine' && e.alive).length + ' mines');
+      assert.ok(drift.every(e => dist(pilot.pos, e.pos) <= ROPE_REACH_WU), 'round 8 drift mines in reach');
+    } else {
+      const rock = authoredAnswerRock(state, pilot, wave);
+      assert.ok(rock, `the authored '${SWARM_ANSWER_ROCK[wave]}' answer rock in Foundry round ${wave} among ` +
+        state.entityList.filter(e => e.alive && e.data?.[SWARM_DEBRIS_TAG]).length + ' rocks, lessonObjects: ' +
+        state.entityList.filter(e => e.alive && e.data?.lessonObject).map(e => e.data.lessonObject).join(','));
+      sim.helpers.removeEntity(rock.id);
+    }
+    bus.emit('run:waveCleared', { wave });
+  }
+});
