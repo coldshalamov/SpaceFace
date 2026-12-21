@@ -142,5 +142,7 @@
     "doesNotRecutLiveSettle": true,
     "leftoverWhipContactNotThrowRelease": true,
     "chapterSheetIsProse": "docs/worldbuilding/sheets/chapters/B1.md"
-  }
+  },
+  "scale4Read": "Scale 4 (step `scale_4`, Tethys): the Book 1 crate reads over its stamp, and further over with the pilot's ship alongside. When the pilot enters the ring the plate lamp pulses slow red; stopped alongside the crate it double-flashes red. Ordinary freight keeps the light skim and a steady amber lamp. No unit reaches the glass. KESSLER: \"Scale's fine. Scale's always fine.\" then \"Your ship's on my plate.\" (plans/first-hour/briefs/dir.47a-books-0-3.md, Book 1).",
+  "whoCallsNext": "Into Book 2 (plans/first-hour/briefs/dir.47a-books-0-3.md, Who calls): any pod lost (and old saves): ROOK \"Heard the furnace came up short. I pay people like that.\" All three burned: KESSLER \"I gave Rook your name. Said you weigh honest.\" Book 1 ends at the Ceres furnace (`spine.solved['1'].furnaceOutcome`)."
 }

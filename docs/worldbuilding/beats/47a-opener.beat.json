@@ -142,14 +142,14 @@
     {
       "id": "dialogue.47a.kessler.drop",
       "speaker": "KESSLER",
-      "line": "Kestrel, that pulse is the job. Tag the sealed mass. Do not open it.",
+      "line": "Hitch, that pulse is the job. Tag the sealed mass. Do not open it.",
       "consequence": "Player steers to the pulse. No tutorial wall.",
       "cite": "src/data/scenarios/47a.scenario.json#dialogue.47a.kessler.drop"
     },
     {
       "id": "dialogue.47a.kessler.spindle",
       "speaker": "KESSLER",
-      "line": "Massline only. If the spool lies, believe the spool.",
+      "line": "Rope it. If the gauge lies, trust the strain.",
       "consequence": "Player hitches. False mass loads the spool.",
       "cite": "src/data/scenarios/47a.scenario.json#dialogue.47a.kessler.spindle"
     },
@@ -210,5 +210,6 @@
     ],
     "leftoverArenaVerbNotARequiredSolution": "massline.sling",
     "campaignSidecarB0StillMineThenDock": "src/story/campaign47a/embodiedMissions.js#cold_start remains mining:yield then dock:docked. That sidecar is leftover chapter wiring, not this opener."
-  }
+  },
+  "whoCallsNext": "Into Book 1 (plans/first-hour/briefs/dir.47a-books-0-3.md, Who calls): sample held on the tug: KESSLER \"You held it. I've a sealed crate for Tethys.\" Sample lost, or the pilot let go: MIRA \"Kessler won't call you. I will. Sealed crate, Tethys.\" Book 0 ends on the tug (`contract_47a_tug_outcome`)."
 }

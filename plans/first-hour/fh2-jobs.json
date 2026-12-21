@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"row-edits-3","scope":"foundation","direction":"Brief changes that land on rows already built: the punk layer's plate skin for the results and industry screens (dir.punk-layer.md).","parts":["FX-RESULTS-PLATE-SKIN"]},
     {"id":"motion-list","scope":"foundation","direction":"Everything that moves winds up, acts on one frame you can hear, and settles with one catch; nothing fades in where it could be thrown (plans/first-hour/briefs/dir.motion-list.md). These eight jobs build the motions no open row owns; the rest ride existing rows through that brief's changes.","parts":["FX-SWARM-PLATE-STAMP","FX-SWARM-PLATE-TEAR","FX-WINDUP-POSES","FX-PRESS-RATCHET","FX-DOOR-RATCHET","FX-BOSS-SETDOWN","FX-KIT-THROWN-IN","FX-MACHINE-CATCH"]},
     {"id":"punk-layer","scope":"foundation","direction":"Every official sign has one sprayed answer: one 60-mark decal atlas and kit (stencils, answers, eight smiley moods, tallies, faction marks) painted into the Foundry, the Pit's kill tally, the Lagrange and Cryo sills, Run Over and the Tethys yard (dir.punk-layer.md).","parts":["FX-PUNK-SMILEY-SHEETS","FX-PUNK-MARK-SHEETS","FX-PUNK-DECAL-ATLAS","FX-PUNK-DECAL-KIT","FX-PUNK-SMILEY-KIT","FX-PUNK-FOUNDRY-ANSWERS","FX-PUNK-PIT-TALLY","FX-PUNK-ROOM-ANSWERS","FX-PUNK-LAGRANGE-RIM","FX-PUNK-RUN-OVER-MOOD","FX-PUNK-TETHYS-YARD","STRUCT-PUNK-MARKINGS-DELETE"]},
     {"id":"sector-play-sheets","scope":"foundation","direction":"Eight sectors each get a wonder that moves and answers one verb, three residents started by flying near, two board jobs (one overhead, one chase), one Rope head sold only there and a rumour pointing onward (docs/worldbuilding/sheets/worlds/sector-play.md). Helios and the shared shelf and rumour rows are version 1; the five frontier sectors are later and rank last.","parts":["PLAY-SOLD-ONLY-HERE","CONTENT-NEXT-SECTOR-RUMORS","SIM-TOWER-POST-LIFT","FX-DIRECTORATE-TOWER","CONTENT-CORE-VIEW-PAIR","SIM-SHOAL-MELT","CONTENT-NEREID-RESIDENTS","FX-SHOAL-LOOK","CONTENT-NEREID-JOBS","SIM-LOOM-STONES","CONTENT-PALLAS-RESIDENTS","FX-LOOM-GHOST-MOON","CONTENT-PALLAS-JOBS","SIM-THE-HUSH","PLAY-HUSH-GLASS","CONTENT-NYX-RESIDENTS","FX-HUSH-CURTAIN","CONTENT-NYX-JOBS","SIM-SCAR-HOOK","FX-CAPSIZED-BAZAAR","CONTENT-KEPLER-RESIDENTS","CONTENT-KEPLER-JOBS","FX-KEPLER-LOOK","SIM-SKER-PILOT-PLATE","FX-SKER-TROPHY-WALL","CONTENT-SKER-RESIDENTS","CONTENT-SKER-JOBS","FX-SECTOR-PLAY-SOUNDS"]},
@@ -51561,6 +51562,7 @@
         "test/helm-bank.test.mjs"
       ],
       "player": "A hit makes the struck ship jolt, flash on the side that was hit and throw sparks; a kill hangs for an instant before the ship breaks. The camera stays still.",
+      "supersededBy": "FX-HIT-SIDE-FLASH",
       "design": "Owner law: no routine screen shake, and impact is felt on the body that was hit (design/overhaul/01_THE_GAME.md law 5). Today a hit shows a pip and a number; the only hit-pause in src/render is on hero beats, so the guns read as a hose of numbers. Build per-body hit response in presentation only; the simulation does not change. On a damaging hit the struck hull's drawn pose holds for 50 ms, snaps 0.15 hull-lengths along the impulse, and eases back over 120 ms; it flashes its layer colour (shield, armour or hull) on the struck side only and throws sparks along the reflected direction. A heavy hit (impulse above a Concussion shot) doubles the snap. A kill holds the victim and the killing shot for 90 ms, then the breakup starts. The pilot's own hull gets the same response on its struck side plus the existing edge flash, and no camera motion. Hero beats (a throw kill on a heavy, a plough launch that kills five, a boss phase break) keep the 40 to 60 ms whole-scene pause from 03_COMBAT §6. Fold DRAW-11B in: a hit the shield absorbed must not flare the hull. The Screen Shake slider (settings.js:161, 208) drives only the hero kick (src/render/camera.js:909): relabel it 'Hero moments'. No rings, no sprites pasted over hulls.",
       "check": "world-stills or a short clip of one Wasp taking three hits and dying, before and after, opened and looked at; own-tree the listed test; frame cost recorded on the Foundry round-12 still.",
       "deletes": [],
@@ -51569,7 +51571,9 @@
         "FND:FX-HIT-WEIGHT"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Row edit 21 Dec: plans/first-hour/briefs/dir.motion-list.md keeps this row's numbers unchanged (50 ms hold, 0.15 HL snap, 120 ms back, x 2 above a Concussion shot, 90 ms kill hold); they are its section 2 hit row.",
+        "Lead 21 Dec: landed in part; the struck-side glow moves to FX-HIT-SIDE-FLASH"
       ],
       "outcome": "A hit makes the struck ship jolt, flash on the side that was hit and throw sparks; a kill hangs for an instant before the ship breaks. The camera stays still."
     },
@@ -52082,7 +52086,7 @@
         "test/gap-comms-line.test.mjs"
       ],
       "player": "Finishing a story beat puts the named part in your hold with a reveal, the pay matches what the job said, and Kessler hands over the charges the next job needs.",
-      "design": "The beat unlocks are written as flags that nothing reads (src/systems/missionStoryOps.js:2699-2702 writes story.flags.unlock_*; module_unlock, trade_tutorial, passive_income and newgame_plus are excluded outright), so B0's mining laser, B2's pulse laser and B5's module never arrive. Build: each unlock grants the module through the same ships:grantModule seam the alien grants use (grantAlienUnique in src/data/alienEcology.js shows the pattern), once per save, with the discovery plate (src/ui/discoveryPlate.js) naming the part and one line from the giver. Book 1 asks for frag charges nobody gave the pilot ('Buy frag and Load it in Shipworks', embodiedMissions.js:167): Kessler hands six with the job. One reward table: STORY_BEATS (missionsData.js:2833) and the CAMPAIGN_BEATS reward document (campaignData.js) disagree (B0 400 against 450, B7 0 against 5,000): keep STORY_BEATS and delete the other figures. After Book 7 the story currently says 'The contracts continue. The count never ends.' (missionShared.js:1561-1570): leave the line, and make sure the ending the pilot chose is named on the Log.",
+      "design": "The beat unlocks are written as flags that nothing reads (src/systems/missionStoryOps.js:2699-2702 writes story.flags.unlock_*; module_unlock, trade_tutorial, passive_income and newgame_plus are excluded outright), so B0's mining laser, B2's pulse laser and B5's module never arrive. Build: each unlock grants the module through the same ships:grantModule seam the alien grants use (grantAlienUnique in src/data/alienEcology.js shows the pattern), once per save, with the discovery plate (src/ui/discoveryPlate.js) naming the part and one line from the giver. Book 1 asks for frag charges nobody gave the pilot ('Buy frag and Load it in Shipworks', embodiedMissions.js:167): Kessler hands six with the job. One reward table: STORY_BEATS (missionsData.js:2833) and the CAMPAIGN_BEATS reward document (campaignData.js) disagree (B0 400 against 450, B7 0 against 5,000): keep STORY_BEATS and delete the other figures. After Book 7 the story currently says 'The contracts continue. The count never ends.' (missionShared.js:1561-1570): leave the line, and make sure the ending the pilot chose is named on the Log.\nDirector 21 Dec (plans/first-hour/briefs/dir.47a-books-0-3.md): No change of scope. Name the rewards the Book cards promise: the mining laser at the B0 dock step, six frag charges with the B1 `infested` post, and the pulse laser at B2 `cinder_board`.",
       "check": "own-tree: node --test test/story-campaign47a-live.test.mjs test/story-spine-route.test.mjs; npm run -s check:sim:quick; name any moved replay.",
       "deletes": [],
       "firmness": "direct",
@@ -52090,7 +52094,8 @@
         "FND:CONTENT-STORY-PAYS"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.47a-books-0-3.md (Changes to existing rows)."
       ],
       "outcome": "Finishing a story beat puts the named part in your hold with a reveal, the pay matches what the job said, and Kessler hands over the charges the next job needs."
     },
@@ -52115,7 +52120,11 @@
         "src/story/campaign47a/embodiedMissions.js",
         "src/data/narrative.js",
         "src/systems/missionShared.js",
-        "src/data/missionsData.js"
+        "src/data/missionsData.js",
+        "src/story/campaign47a/embodiedDialogue.js",
+        "docs/worldbuilding/beats/47a-honest-work.beat.json",
+        "docs/worldbuilding/beats/47a-first-blood.beat.json",
+        "docs/worldbuilding/beats/47a-bigger-boat.beat.json"
       ],
       "tests": [
         "test/cinder-desk-ui.test.mjs",
@@ -52124,7 +52133,7 @@
         "test/new-game-plus.test.mjs"
       ],
       "player": "A job brief is three short lines in the giver's voice: what to bring, where, and what will try to stop you. Radio messages read like a person talking, with a face.",
-      "design": "Rewrite the Contract 47-A briefs and comms. Faults to remove: units and codes in a beginner's first hour ('Dock at 8 m/s or slower' embodiedMissions.js:150; 'at rest (8 m/s or less)' :201; 'within 70 m below 18 m/s' :262; 'sample the 12.4t mass discrepancy' missionsData.js:2834; 'REF 44-C, approved by Vale, D., Mid-Sector Admin, code VALE-ALA-47A' narrative.js:566); a 90-word brief using 'frag blasts', 'Casket worms', 'CR-FEED ring', 'fValue' (embodiedMissions.js:167) and 'mawStunsNeeded' (:278); one sentence naming three places (:299); radio in capitals ('THE ASSAY SAMPLE IS ON YOUR MANIFEST AND THE BAY 7 SHELF IS STILL EMPTY', narrative.js:651, :659) under senders like 'D. VALE / ADMIN / PRIORITY' (:646-675). Rules: three lines, each under twelve words; speeds become 'dead slow' or 'walking pace' and the HUD shows the bar; reference numbers appear only on paperwork the player can open, never in speech; sentence case; the sender is a name and a portrait. Keep the paperwork conspiracy's best lines ('REF 44-C is not a rule. It is a drawer.'). The voice: build_map.md 'The voice'. Text only: change no ids, conditions or numbers the simulation reads.",
+      "design": "Rewrite the Contract 47-A briefs and comms. Faults to remove: units and codes in a beginner's first hour ('Dock at 8 m/s or slower' embodiedMissions.js:150; 'at rest (8 m/s or less)' :201; 'within 70 m below 18 m/s' :262; 'sample the 12.4t mass discrepancy' missionsData.js:2834; 'REF 44-C, approved by Vale, D., Mid-Sector Admin, code VALE-ALA-47A' narrative.js:566); a 90-word brief using 'frag blasts', 'Casket worms', 'CR-FEED ring', 'fValue' (embodiedMissions.js:167) and 'mawStunsNeeded' (:278); one sentence naming three places (:299); radio in capitals ('THE ASSAY SAMPLE IS ON YOUR MANIFEST AND THE BAY 7 SHELF IS STILL EMPTY', narrative.js:651, :659) under senders like 'D. VALE / ADMIN / PRIORITY' (:646-675). Rules: three lines, each under twelve words; speeds become 'dead slow' or 'walking pace' and the HUD shows the bar; reference numbers appear only on paperwork the player can open, never in speech; sentence case; the sender is a name and a portrait. Keep the paperwork conspiracy's best lines ('REF 44-C is not a rule. It is a drawer.'). The voice: build_map.md 'The voice'. Text only: change no ids, conditions or numbers the simulation reads.\nDirector 21 Dec (plans/first-hour/briefs/dir.47a-books-0-3.md): Use these exact briefs (`stepId`: title / brief, one string with a space between lines; titles as given). `alloy_run`: Sealed crate for Tethys / \"Sealed crate for Tethys. Kessler's desk wants it whole. Dock at walking pace or the seal cracks. A cracked seal still pays, just less.\" `infested`: Furnace detail / \"Three pods off a dead hauler at Ceres. Burn them. Repair mites weld them back. Blast the mites first. Six frag charges ride in your hold.\" `cinder_board`: Cinder marks / \"Three wasps hold the Charon lane. Clear them. Rope one hull home to Rook's ring at Expanse. Bring it in dead slow. A wreck in pieces pays nothing.\" `elroy`: Registry writ / \"A marked ship holds off the Ashfall approach. Scan it before you shoot. The register decides the pay. Kill it, or reel it in on the Rope.\" `delivery`: Tow the slag core / \"Slate staged a slag core northwest of Ceres. A gantry blocks the straight run. Swing wide. Let go early when the core points at the beacon.\" `feed_the_maw`: Feed the Maw / \"Three hot-slag pods sit beside the Furnace Maw. Swing a pod into it three times. Then Rope the Maw and drag it to the west beacon.\" `foreman`: The Foreman / \"The Foreman runs Vesta Forge's yard. Guns slide off its prow. Cross its charge and work the stern. Pull the yard's ballast slow and let go early.\" The `infested` line \"Six frag charges ride in your hold.\" is true only after CONTENT-STORY-PAYS lands its frag grant; if this row lands first, use \"Frag charges are on the Tethys shelf.\" until then. Default caller lines (the primary comms text in src/story/campaign47a/embodiedDialogue.js): `comms.47a.b0.primary` KESSLER \"The sample's bolted to a marker rock.\"; `comms.47a.b1.primary` KESSLER \"You held it. I've a sealed crate for Tethys.\"; `comms.47a.b2.primary` ROOK \"Heard the furnace came up short. I pay people like that.\"; `comms.47a.b3.primary` SLATE \"Heard about the register. My yard has a bigger boat.\" In src/data/narrative.js BEAT_CONTENT, replace the told `hint` lines for beats 1, 2 and 3 with the matching default caller line, so the hint never explains the reveal. src/story/beatStandard.js checks each beat sheet's `barks[].line` against the live comms text: in the same change, copy the new b1, b2 and b3 primary lines into the `barks` rows of docs/worldbuilding/beats/47a-honest-work.beat.json, 47a-first-blood.beat.json and 47a-bigger-boat.beat.json (only the `line` strings) and run test/pq-178-01-beats.test.mjs.",
       "check": "npm run -s check:player-facing-labels; own-tree: node --test test/story-campaign47a-live.test.mjs; read every changed line aloud once.",
       "deletes": [],
       "firmness": "direct",
@@ -52132,7 +52141,8 @@
         "FND:CONTENT-BRIEFS-IN-VERBS"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.47a-books-0-3.md (Changes to existing rows). The default comms lines live in embodiedDialogue.js and are pinned by the beat sheets, so both were added to files."
       ],
       "outcome": "A job brief is three short lines in the giver's voice: what to bring, where, and what will try to stop you. Radio messages read like a person talking, with a face."
     },
@@ -52151,7 +52161,8 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "CONTENT-BRIEFS-IN-VERBS"
+        "CONTENT-BRIEFS-IN-VERBS",
+        "SIM-CAST-NOTICES"
       ],
       "files": [
         "src/data/narrative.js",
@@ -52166,7 +52177,7 @@
         "test/foundry-works.test.mjs"
       ],
       "player": "KAEL, who handed over the ship, calls after your first strange find and meets you in Book 3. Kessler has a new line every time the story moves. Nobody repeats themselves inside one visit.",
-      "design": "KAEL is the one friend and the emotional hook of the opening and never appears again (src/data/narrative.js:44). Named contacts speak from registers of six lines (src/data/barks.js:1589-1601), so a second visit repeats the first, and one person is described in five files (Kessler: stationResidents.js, narrative.js, embodiedDialogue.js CONTACT_CARDS, barks.js, CHARACTER_INTERRUPTS). Build. 1. One sheet per named character in src/data/stationResidents.js (who they are, what they want, their register, their portrait); the other four files read it. 2. State-keyed lines: for Kessler, KAEL, the Helios dockmaster and the first fence, one line per story beat reached and one per notable thing the pilot did (first kill in Helios, first fine, first relic, first claim), chosen before any register line; a line is not reused within a visit. 3. KAEL's arc in three calls: after the first relic ('You found one. Don't weigh it at a station.'), a warning before Book 2's customs scale, and a meeting at the bar in Book 3 where the pilot learns what happened to the last crew. 4. The seven encounter characters (Morrow, Vesper, Bracket, Ravel, Solstice, Rubric, Ruckus) each get one line that ties them to the weight conspiracy. Lines follow the voice in build_map.md; character recipe: docs/BUILD_RECIPES.md world recipe 3.\nDirector 20 Dec (plans/first-hour/briefs/dir.ten-moments.md): the Helios dockmaster's first-claim line (item 2) is said on the first undock after the pilot's claim starts running: \"That's your rock lit up. Keep it that way.\"",
+      "design": "KAEL is the one friend and the emotional hook of the opening and never appears again (src/data/narrative.js:44). Named contacts speak from registers of six lines (src/data/barks.js:1589-1601), so a second visit repeats the first, and one person is described in five files (Kessler: stationResidents.js, narrative.js, embodiedDialogue.js CONTACT_CARDS, barks.js, CHARACTER_INTERRUPTS). Build. 1. One sheet per named character in src/data/stationResidents.js (who they are, what they want, their register, their portrait); the other four files read it. 2. State-keyed lines: for Kessler, KAEL, the Helios dockmaster and the first fence, one line per story beat reached, chosen before any register line; a line is not reused within a visit. 3. KAEL's arc in three calls: after the first relic ('You found one. Don't weigh it at a station.', spoken by SIM-CAST-NOTICES as KAEL relics line 0, not written here); the Scale 4 warning, said once on the first undock after the `scale_4` step: 'Your ship weighed in too. Don't stop on plates.' (it is the customs scale in play; plans/first-hour/briefs/dir.47a-books-0-3.md); and the Book 3 meeting at the Ceres Refinery bar (`station_ceres`) where the pilot learns what happened to the last crew, with KAEL's three lines in order: 'Five crew. Boarded at Waypoint 9. The ship came home.' / 'They hauled for the Quiet. Nobody tells you that.' / 'I held her berth fourteen months. Nobody asked why.' (plans/first-hour/briefs/dir.cast-sheets.md section 2). KAEL's lines use sender `KAEL` and category `personal`, so they share the cast face. 4. The seven encounter characters (Morrow, Vesper, Bracket, Ravel, Solstice, Rubric, Ruckus) each get one line that ties them to the weight conspiracy. Lines follow the voice in build_map.md; character recipe: docs/BUILD_RECIPES.md world recipe 3.\nDirector 21 Dec (plans/first-hour/briefs/dir.cast-sheets.md): the people-notice-what-you-did half of this row is now group `cast-sheets`. The six deeds and every per-person deed line (first kill in Helios, first fine, first relic, first claim) live in src/data/cast/ and SIM-CAST-NOTICES speaks them; do not write them here. The Helios dockmaster's \"That's your rock lit up. Keep it that way.\" is `helios_dockmaster` claims line 0 there, spoken on the next undock from Helios after the claim; do not write it a second time. This row keeps the story beats, the Scale 4 warning and the Book 3 meeting.",
       "check": "own-tree: the bark and resident tests the inserter lists; npm run -s check:player-facing-labels.",
       "deletes": [],
       "firmness": "vision",
@@ -52174,7 +52185,9 @@
         "FND:CONTENT-PEOPLE-RETURN"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.cast-sheets.md (section 6, Changes to existing rows).",
+        "Row edit 21 Dec: KAEL's second call moved to the Scale 4 crate read by plans/first-hour/briefs/dir.47a-books-0-3.md (Changes to existing rows)."
       ],
       "outcome": "KAEL, who handed over the ship, calls after your first strange find and meets you in Book 3. Kessler has a new line every time the story moves. Nobody repeats themselves inside one visit."
     },
@@ -52210,7 +52223,7 @@
         "test/r2-vig-03.test.mjs"
       ],
       "player": "In the first ten minutes outside the dock a hauler with a snapped tow asks for a pull, a miner is being leaned on by a pirate skiff, and the patrol greets you by name after your first job. Help, ignore or rob them: each remembers.",
-      "design": "Helios holds four authored working ships and up to four ambient (src/data/sectorActivityPockets.js:829-926); none reacts to the pilot beyond fleeing gunfire, staged scenes do not start during the opening settle, and no ship in the first sector has a want the pilot can change. Build four small scenes on the staged-scene tech the lived rotations use (src/data/encounters/401-412), each started by flying near it, never by a menu. 1. The opener's dropped pod: the load is the pod PLAY-DROPPED-POD drops (`data.raidRole === 'pod'`) and its hauler is Orla Fenn of the Lark. Roped to the Helios dock arm it pays 200 cr with the receipt \"Orla's load. 200 cr.\" and standing with the Drift; keeping the pod stays legal. Do not spawn a second snapped-tow load. 2. A Crimson Reach skiff is taking a toll from the miner at the far rock field: drive it off (the first optional fight in Adventure), pay the toll for him, or take a cut. 3. The Concord patrol hails the pilot by ship name after the first turned-in job; after a first offence the same pilot says so. 4. The salvor races the pilot to the first wreck and drops half its cut if pressed (the scavenger rule already exists in salvage). Three named pilots recur across these, with one line keyed to what the pilot last did to them (src/systems/aceMemory.js). Rename the 'Tutorial Beacon' place to the Pilot Buoy. Ashfall, Veil and Orcus have zero ambient traffic (src/data/sectors.js:1296, 1407): give each one hand-placed resident crew. This moves Adventure replays.",
+      "design": "Helios holds four authored working ships and up to four ambient (src/data/sectorActivityPockets.js:829-926); none reacts to the pilot beyond fleeing gunfire, staged scenes do not start during the opening settle, and no ship in the first sector has a want the pilot can change. Build four small scenes on the staged-scene tech the lived rotations use (src/data/encounters/401-412), each started by flying near it, never by a menu. 1. The opener's dropped pod: the load is the pod PLAY-DROPPED-POD drops (`data.raidRole === 'pod'`) and its hauler is Orla Fenn of the Lark. Roped to the Helios dock arm it pays 200 cr with the receipt \"Orla's load. 200 cr.\" and standing with the Drift; keeping the pod stays legal. Do not spawn a second snapped-tow load. 2. A Crimson Reach skiff is taking a toll from the miner at the far rock field: drive it off (the first optional fight in Adventure), pay the toll for him, or take a cut. 3. The Concord patrol hails the pilot by ship name after the first turned-in job; after a first offence the same pilot says so. 4. The salvor races the pilot to the first wreck and drops half its cut if pressed (the scavenger rule already exists in salvage). Three named pilots recur across these, with one line keyed to what the pilot last did to them (src/systems/aceMemory.js). Rename the 'Tutorial Beacon' place to the Pilot Buoy. Ashfall, Veil and Orcus have zero ambient traffic (src/data/sectors.js:1296, 1407): give each one hand-placed resident crew. This moves Adventure replays.\nDirector 21 Dec (docs/worldbuilding/sheets/worlds/sector-play.md): The miner the Crimson Reach skiff tolls (item 2) is Dace Holm, and the salvor who races the pilot to the first wreck (item 4) is Ketty Brask, so the sector sheet and the scenes agree.",
       "check": "own-tree: the encounter tests the inserter lists; npm run -s check:sim:quick; name the moved replays.",
       "deletes": [],
       "firmness": "vision",
@@ -52218,7 +52231,8 @@
         "FND:CONTENT-HELIOS-WANTS"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Row edit 21 Dec: changed by docs/worldbuilding/sheets/worlds/sector-play.md section 4 (Changes to existing rows)."
       ],
       "outcome": "In the first ten minutes outside the dock a hauler with a snapped tow asks for a pull, a miner is being leaned on by a pirate skiff, and the patrol greets you by name after your first job. Help, ignore or rob them: each remembers."
     },
@@ -52471,7 +52485,9 @@
       "serialOn": [
         "replays"
       ],
-      "dependsOn": [],
+      "dependsOn": [
+        "FX-MACHINE-CATCH"
+      ],
       "files": [
         "src/systems/world.js",
         "src/render/vfx.js",
@@ -52484,7 +52500,7 @@
         "test/vfx-trails.test.mjs"
       ],
       "player": "Flying into a gate, its clockwork catches the ship, winds, and throws it down a lit lane with the next sector's sky ahead. The pilot keeps the stick the whole way and comes out fast. There is no black screen.",
-      "design": "Travel between sectors is a 1.2 s blackout and a 6 s cooldown (src/systems/world.js:7391-7466, tunnel time at :402): nothing marks the crossing and the way is not a place. Owner rule R27: smooth play over fast load. Build the transit as the cover the loading hides behind, in the house style. 1. Catch: on entering the gate the escapement arms close on the hull with a clack and the gate winds for one second. 2. Throw: the ship is fired down a lane of instanced ribs with the destination's sky colour and largest body growing ahead; the pilot may roll and slide inside the lane (no fail state); the transit lasts until the destination is ready, never less than four seconds, never more than ten. 3. Arrival: the ship leaves the far gate at 1.3 times cruise with the same launch streak the Rope uses, into a frame composed on the sector's landmark. 4. A ship under tow or carrying a roped body brings it along. 5. Sound: wind, release, lane rush, arrival crack; captions for each. The simulation's sector change stays one owner; only the tunnel's duration changes from fixed to ready-gated, which moves Adventure replays. No new loading screen may appear on a gate jump.",
+      "design": "Travel between sectors is a 1.2 s blackout and a 6 s cooldown (src/systems/world.js:7391-7466, tunnel time at :402): nothing marks the crossing and the way is not a place. Owner rule R27: smooth play over fast load. Build the transit as the cover the loading hides behind, in the house style. 1. Catch: on entering the gate the escapement arms close on the hull with a clack and the gate winds for one second. 2. Throw: the ship is fired down a lane of instanced ribs with the destination's sky colour and largest body growing ahead; the pilot may roll and slide inside the lane (no fail state); the transit lasts until the destination is ready, never less than four seconds, never more than ten. 3. Arrival: the ship leaves the far gate at 1.3 times cruise with the same launch streak the Rope uses, into a frame composed on the sector's landmark. 4. A ship under tow or carrying a roped body brings it along. 5. Sound: wind, release, lane rush, arrival crack; captions for each. The simulation's sector change stays one owner; only the tunnel's duration changes from fixed to ready-gated, which moves Adventure replays. No new loading screen may appear on a gate jump.\nDirector 21 Dec (plans/first-hour/briefs/dir.motion-list.md; the words COCK, CATCH, DROP, STAMP and RATCHET are its section 0): The catch is two escapement arms, 70 degrees each, closing in an 80 ms DROP 120 ms apart, one `ui_latch` clack at gain 0.8 per arm. The wind is 1.0 s, with the gate's ring 2 stepping at 4x its escapement rate through `escapementAngle` (exported from src/render/infrastructureMotion.js by FX-MACHINE-CATCH). The throw: the arms open in one 60 ms step on the launch frame.",
       "check": "world-stills or a short clip of one Helios to Ceres jump, opened: no black frame, sky ahead, arrival composed; own-tree the world tests the inserter lists; npm run -s check:sim:quick; name the moved replays.",
       "deletes": [],
       "firmness": "vision",
@@ -52492,7 +52508,8 @@
         "FND:FX-GATE-TRANSIT"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.motion-list.md (Changes to existing rows). dependsOn FX-MACHINE-CATCH added because the ring uses its escapementAngle."
       ],
       "outcome": "Flying into a gate, its clockwork catches the ship, winds, and throws it down a lit lane with the next sector's sky ahead. The pilot keeps the stick the whole way and comes out fast. There is no black screen."
     },
@@ -52512,7 +52529,9 @@
       "serialOn": [
         "replays"
       ],
-      "dependsOn": [],
+      "dependsOn": [
+        "CONTENT-NEXT-SECTOR-RUMORS"
+      ],
       "files": [
         "src/data/researchGrants.js",
         "src/data/scanReveal.js",
@@ -52526,7 +52545,7 @@
         "test/cv-so-kill-record.test.mjs"
       ],
       "player": "A find pays with a place, a part or a person: a route to a fogged sector, a blueprint, a fence who will now talk to you, a paint. Each core gate carries a rumour that names what lies beyond it.",
-      "design": "Discovery pays 150 cr per claim and three research points (src/data/scanReveal.js, src/data/researchGrants.js), only six points of interest are hidden in src/data/sectors.js, and thirteen of fourteen frontier sectors begin fogged with no clue toward them. Build. 1. A reward table for finds, in this order of preference: a place (a chart route, a gate rumour resolved, a hidden berth), a part (a blueprint that puts a module on a shop shelf), a person (an introduction to a fence or a named pilot), a look (a paint). Credits only as the last resort. 2. Assign each of the six hidden points of interest and the twelve Spectrum survey cases one reward from the table, so the first hour's finds each change the chart or the ship. 3. At each core gate that touches the frontier, place a beacon whose text names the fogged sector beyond and one thing said to be there. 4. One find in Helios points at the first relic (CONTENT-RELIC-SPINE). 5. Past Vesta the only survey is 'ping three times from three places', which docs/systems/exploration.md:137 itself says to avoid: delete that route and give each frontier region one authored survey case in the Spectrum system. Veil's refusal cites the internal id tech:tech_long_range_survey (sectors.js:1298): say what the pilot needs in words.",
+      "design": "Discovery pays 150 cr per claim and three research points (src/data/scanReveal.js, src/data/researchGrants.js), only six points of interest are hidden in src/data/sectors.js, and thirteen of fourteen frontier sectors begin fogged with no clue toward them. Build. 1. A reward table for finds, in this order of preference: a place (a chart route, a gate rumour resolved, a hidden berth), a part (a blueprint that puts a module on a shop shelf), a person (an introduction to a fence or a named pilot), a look (a paint). Credits only as the last resort. 2. Assign each of the six hidden points of interest and the twelve Spectrum survey cases one reward from the table, so the first hour's finds each change the chart or the ship. 3. At each core gate that touches the frontier, place a beacon whose text names the fogged sector beyond and one thing said to be there. 4. One find in Helios points at the first relic (CONTENT-RELIC-SPINE). 5. Past Vesta the only survey is 'ping three times from three places', which docs/systems/exploration.md:137 itself says to avoid: delete that route and give each frontier region one authored survey case in the Spectrum system. Veil's refusal cites the internal id tech:tech_long_range_survey (sectors.js:1298): say what the pilot needs in words.\nDirector 21 Dec (docs/worldbuilding/sheets/worlds/sector-play.md): The gate beacons in item 3 that name the next sector reuse the CONTENT-NEXT-SECTOR-RUMORS lines verbatim (src/data/frontierRumors.js): one wording per place, never a second one.",
       "check": "own-tree: the scan and survey tests the inserter lists; npm run -s check:sim:quick; name any moved replay.",
       "deletes": [],
       "firmness": "vision",
@@ -52534,7 +52553,8 @@
         "FND:CONTENT-FINDS-OPEN-DOORS"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Row edit 21 Dec: changed by docs/worldbuilding/sheets/worlds/sector-play.md section 4 (Changes to existing rows)."
       ],
       "outcome": "A find pays with a place, a part or a person: a route to a fogged sector, a blueprint, a fence who will now talk to you, a paint. Each core gate carries a rumour that names what lies beyond it."
     },
@@ -52565,7 +52585,7 @@
         "test/feel-feedback.test.mjs"
       ],
       "player": "The last three seconds into a berth are flown for you: the bay lights lead the ship in, clamps catch the hull, and the station screens rise out of the bay itself. Leaving plays it backward and hands the stick over already moving.",
-      "design": "Docking today is a 900 ms veil and a cut to a screen. Build the approach on the displayed frame only. 1. On dock accept, the camera eases to a three-quarter view of the berth while the ship is drawn along a short authored path into the bay; guide lamps chase along the approach; two clockwork clamps close on the hull with a clack and a small settle of the hull. 2. The station screen is composed over the still-running bay, lit by it; no black veil. 3. Undock: clamps release, the hull drifts clear, and control returns with the ship already moving at walking pace along the exit line. 4. A black-market berth uses the same beats with its lamps dark and one hand lamp. 5. The whole approach may be skipped by holding the confirm key; it never runs longer than three seconds; it must not delay the screen becoming usable past that. The simulation's dock state and timing do not change: this is presentation.",
+      "design": "Docking today is a 900 ms veil and a cut to a screen. Build the approach on the displayed frame only. 1. On dock accept, the camera eases to a three-quarter view of the berth while the ship is drawn along a short authored path into the bay; guide lamps chase along the approach; two clockwork clamps close on the hull with a clack and a small settle of the hull. 2. The station screen is composed over the still-running bay, lit by it; no black veil. 3. Undock: clamps release, the hull drifts clear, and control returns with the ship already moving at walking pace along the exit line. 4. A black-market berth uses the same beats with its lamps dark and one hand lamp. 5. The whole approach may be skipped by holding the confirm key; it never runs longer than three seconds; it must not delay the screen becoming usable past that. The simulation's dock state and timing do not change: this is presentation.\nDirector 21 Dec (plans/first-hour/briefs/dir.motion-list.md; the words COCK, CATCH, DROP, STAMP and RATCHET are its section 0): The clamps swing 60 degrees in an 80 ms DROP. Clamp 2 lands 220 ms after clamp 1, matching `DOCK_CLAMP_SECOND_S` in src/render/shipMicroMotion.js, so the hull's two-beat clonk and the drawn clamps agree. Play `ui_dock` on clamp 1 and `ui_latch` on clamp 2. Undock: both clamps open together in 120 ms (COCK), and the hull drifts clear.",
       "check": "A short clip or four stills through one Helios dock and undock, opened; --walk the station front screen; frame time held on the approach.",
       "deletes": [],
       "firmness": "vision",
@@ -52574,7 +52594,8 @@
       ],
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
-        "Director 20 Dec (plans/first-hour/briefs/dir.first-ten-minutes.md): priority 27 becomes 14; this is the 5:00 beat of the first ten minutes."
+        "Director 20 Dec (plans/first-hour/briefs/dir.first-ten-minutes.md): priority 27 becomes 14; this is the 5:00 beat of the first ten minutes.",
+        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.motion-list.md (Changes to existing rows)."
       ],
       "outcome": "The last three seconds into a berth are flown for you: the bay lights lead the ship in, clamps catch the hull, and the station screens rise out of the bay itself. Leaving plays it backward and hands the stick over already moving."
     },
@@ -52598,7 +52619,8 @@
       "files": [
         "src/data/ships.js",
         "src/systems/flightV3.js",
-        "src/systems/tetherGameplay.js"
+        "src/systems/tetherGameplay.js",
+        "src/systems/ships.js"
       ],
       "tests": [
         "test/night-l07.test.mjs",
@@ -52607,7 +52629,7 @@
         "test/night-p08.test.mjs"
       ],
       "player": "The Hitch reels faster than anything. The Pelican drops its cargo pods as weights and wedges. The Wasp has a short burn that others lack. Buying a ship changes how you fight, not only how much you carry.",
-      "design": "Fifteen hulls differ by numbers and slot layout; docs/systems/ships.md section 4 lists 'one signature rule per hull' as decided and not built, and the first purchase (the Pelican, 12,000) is only a bigger hold. Build the signature rule for the four hulls a new pilot can reach, taking each rule from ships.md section 4 where one is written. Where none is written, use these. Hitch: the Rope reels thirty percent faster and the latch kick is a third stronger. Pelican: cargo pods can be released one at a time as physical bodies (a dropped pod is a weight to rope, a wedge in a gap, or bait), and re-collected. Wasp: a 1.5 s afterburner on a 6 s cooldown. Hawser: tows two bodies on two lines. Each rule is one line on the ship's shop card in plain words and is shown by something on the hull (a bigger spool, pod racks, a burner can, twin winches). The rule lives in the hull's row in src/data/ships.js and is read by the system that owns the verb; no hull-id checks scattered through systems. This moves replays for the hulls changed.\nDirector 20 Dec (plans/first-hour/briefs/dir.ten-moments.md): each of the four hulls this row gives a rule also gets a `signatureLine` string on its row in src/data/ships.js (eight words or fewer, said by the hull's maker over the radio), exactly: Pelican \"Mouth open. Feed her rocks.\"; Hitch \"Short Rope, strong pull.\"; Wasp \"Light. Mean. Don't look back.\"; Hawser \"She tows what you can't.\" PLAY-HULL-ROLLOUT reads it and says nothing for a hull without one.",
+      "design": "Fifteen hulls differ by numbers and slot layout; docs/systems/ships.md section 4 lists 'one signature rule per hull' as decided and not built, and the first purchase (the Pelican, 12,000) is only a bigger hold. Build the signature rule for the four hulls a new pilot can reach, using these four rules (hull-sheets.md section 2 is the source; where docs/systems/ships.md section 4 differs, the hull sheet wins). Hitch: the Rope reels thirty percent faster and the latch kick is a third stronger. Pelican: cargo pods can be released one at a time as physical bodies (a dropped pod is a weight to rope, a wedge in a gap, or bait), and re-collected. Wasp: a 1.5 s afterburner on a 6 s cooldown. Hawser: tows two bodies on two lines. Each rule's shop card line is the `shopLine` field CONTENT-HULL-SIGNATURES writes; this row writes no shop card text. The rule is shown on the hull by FX-HITCH-DRUM, FX-SHIV-BURNER, FX-HAWSER-TWIN-WINCH and FX-LOAD-SHOWS (the Pelican's pod racks); this row does no Forge work. The rule lives in the hull's row in src/data/ships.js and is read by the system that owns the verb; no hull-id checks scattered through systems. This moves replays for the hulls changed.\nDirector 20 Dec (plans/first-hour/briefs/dir.ten-moments.md): each of the four hulls this row gives a rule also gets a `signatureLine` string on its row in src/data/ships.js (eight words or fewer, said by the hull's maker over the radio), exactly: Pelican \"Mouth open. Feed her rocks.\"; Hitch \"Short Rope, strong pull.\"; Wasp \"Light. Mean. Don't look back.\"; Hawser \"She tows what you can't.\" PLAY-HULL-ROLLOUT reads it and says nothing for a hull without one.\nDirector 21 Dec (docs/worldbuilding/sheets/ships/hull-sheets.md): Write the four rules as a `signature` block on each hull row in src/data/ships.js, exactly: Hitch (`ship_kestrel`) `signature: { verb: 'Reel', reelRateMult: 1.3, latchKickMult: 1.33 }`; Pelican `{ verb: 'Drop', podDrop: true }`; Wasp (`ship_wasp`) `{ verb: 'Burn', afterburnS: 1.5, afterburnCdS: 6 }`; Hawser `{ verb: 'Two lines', lines: 2 }` (frozen objects). Add the one pass-through `signature: shipDef.signature || null` to the `computeDerivedStats` return (src/systems/ships.js, the `return {` at ~:1778). Each owning system reads `player.data.derived.signature` and checks its own key, only where `entity.id === state.playerId`; no system compares a hull id. The Wasp rule is the afterburner, not ships.md's no-collision dash.",
       "check": "own-tree: the ship and flight tests the inserter lists plus one case per rule; npm run -s check:sim:quick; name the moved replays.",
       "deletes": [],
       "firmness": "direct",
@@ -52615,7 +52637,8 @@
         "FND:CONTENT-HULL-VERBS"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Row edit 21 Dec: changed by docs/worldbuilding/sheets/ships/hull-sheets.md section 7 (Changes to existing rows)."
       ],
       "outcome": "The Hitch reels faster than anything. The Pelican drops its cargo pods as weights and wedges. The Wasp has a short burn that others lack. Buying a ship changes how you fight, not only how much you carry."
     },
@@ -52687,7 +52710,7 @@
         "test/combat-read-2.test.mjs"
       ],
       "player": "A loaded hauler wears its cargo as pods along the hull and handles like it. A fitted winch, turret or relic is a part you can point at. An enemy with a full hold is visibly worth robbing.",
-      "design": "Cargo has weight and no picture: the only sign of a full hold is a HUD note '-N% thrust', and fittings are invisible (docs/systems/cargo.md section 4 lists 'pods clipped to the hull' and docs/systems/ships.md lists visible fittings as not built). Build with the Forge kit (the forge-graphics skill; docs/visual-assets/README.md). 1. Pod racks on each hull's flanks fill in steps of a quarter of the hold; pods are instanced; a full Pelican carries eight. 2. The hull's drawn motion shows load: slower roll into turns, a longer settle after braking, pods swaying a few degrees on their clamps. 3. Each fitted module family has one visible part at a named hull socket (winch drum, turret ring, burner can, sensor mast, relic housing). 4. NPC haulers use the same racks, so cargo worth stealing can be seen from a distance. 5. Replace the '-N% thrust' note with nothing in a fight and with 'Heavy' on the Rig. Presentation only; the mass law does not change. Frame cost recorded on a Helios still with eight ships.",
+      "design": "Cargo has weight and no picture: the only sign of a full hold is a HUD note '-N% thrust', and fittings are invisible (docs/systems/cargo.md section 4 lists 'pods clipped to the hull' and docs/systems/ships.md lists visible fittings as not built). Build with the Forge kit (the forge-graphics skill; docs/visual-assets/README.md). 1. Pod racks on each hull's flanks fill in steps of a quarter of the hold; pods are instanced; a full Pelican carries eight. 2. The hull's drawn motion shows load: slower roll into turns, a longer settle after braking, pods swaying a few degrees on their clamps. 3. Each fitted module family has one visible part at a named hull socket (winch drum, turret ring, burner can, sensor mast, relic housing). 4. NPC haulers use the same racks, so cargo worth stealing can be seen from a distance. 5. Replace the '-N% thrust' note with nothing in a fight and with 'Heavy' on the Rig. Presentation only; the mass law does not change. Frame cost recorded on a Helios still with eight ships.\nDirector 21 Dec (docs/worldbuilding/sheets/ships/hull-sheets.md): Read that file's section 6. Each hull sheet's \"Fittings that show\" line is the part set for that hull, in that order of priority. The Pelican's eight pods are its Drop rule's picture (CONTENT-HULL-VERBS): a dropped pod empties its cradle. This row builds the Pelican's pod racks that show the Drop rule.",
       "check": "world-stills of an empty and a full Pelican side by side, opened; forge review of the new parts; frame time recorded.",
       "deletes": [],
       "firmness": "direct",
@@ -52695,7 +52718,8 @@
         "FND:FX-LOAD-SHOWS"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Row edit 21 Dec: changed by docs/worldbuilding/sheets/ships/hull-sheets.md section 7 (Changes to existing rows)."
       ],
       "outcome": "A loaded hauler wears its cargo as pods along the hull and handles like it. A fitted winch, turret or relic is a part you can point at. An enemy with a full hold is visibly worth robbing."
     },
@@ -53152,18 +53176,19 @@
         "test/crowd-draw.test.mjs",
         "test/tumble-anim-1.test.mjs"
       ],
-      "player": "The pilot's ship banks into a turn, dips its nose on a hard brake, kicks back from a heavy shot and settles after a latch. A struck enemy rocks away from the hit, a held one thrashes, and no two ships die in the same pose.",
-      "design": "Animation is where the game feels cheapest. All of this is drawn pose only, in src/render/shipMicroMotion.js, which already owns bank, pitch, lever arms and tumble; add no second owner and touch no simulation value. 1. Brake dip: nose down up to 6 degrees for the length of a hard brake, with a settle. 2. Recoil: heavy guns push the drawn hull back along the barrel a fraction of a hull length and return in 120 ms; hose guns only shiver. 3. Latch settle: when the Rope bites, the hull swings a few degrees toward the anchor and damps. 4. Hit reaction on every hostile: rock away from the struck side in proportion to the hit, wing drop on a flank hit, opposite handedness for left and right (the seed is idlePhase today, shipMicroMotion.js:1335: seed it from the hit side). 5. Held enemy: while roped, pinned or carried, a live ship thrashes against the hold with its jets firing against the pull; a dead hulk hangs limp. 6. Death pose: a ship killed mid-pass keeps its roll and pitch into the breakup, so a strafing Wasp dies banked. 7. Reduced motion keeps every read at smaller amplitude (poseScale exists at :599). Still frames for each.",
-      "check": "world-stills or a short clip for each of the six reads, opened; own-tree: node --test test/lean-effects-thrusters.test.mjs plus the listed tests.",
+      "player": "The pilot's ship banks into a turn, dips its nose on a hard brake, kicks back from a heavy shot and settles after a latch. A held enemy thrashes, and no two ships die in the same pose.",
+      "design": "Animation is where the game feels cheapest. All of this is drawn pose only, in src/render/shipMicroMotion.js, which already owns bank, pitch, lever arms and tumble; add no second owner and touch no simulation value. 1. Brake dip: nose down up to 6 degrees for the length of a hard brake, with a settle. 2. Recoil: heavy guns push the drawn hull back along the barrel a fraction of a hull length and return in 120 ms; hose guns only shiver. 3. Latch settle: when the Rope bites, the hull swings a few degrees toward the anchor and damps. 4. Moved: hit reaction and its handedness belong to FX-R-VISCERAL-AXIS (and the hit snap to FX-HIT-WEIGHT); do not write them here, so two rows never write the same seed. 5. Held enemy: while roped, pinned or carried, a live ship thrashes against the hold with its jets firing against the pull; a dead hulk hangs limp. 6. Death pose: a ship killed mid-pass keeps its roll and pitch into the breakup, so a strafing Wasp dies banked. 7. Reduced motion keeps every read at smaller amplitude (poseScale exists at :599). Still frames for each.\nDirector 21 Dec (plans/first-hour/briefs/dir.motion-list.md; the words COCK, CATCH, DROP, STAMP and RATCHET are its section 0): Use section 2's numbers. Item 1: set `BRAKE_DIVE_PITCH` to -0.105 (6.0 degrees); change the assert in test/ship-micro-motion.test.mjs \"throttle load: braking dips the nose...\" only if it pins the old value (today it asserts `< -0.02`, which still holds). Item 3, the latch: yaw toward the anchor by hull class (`hullClassForMass`): light 9, medium 6, heavy 3, capital 0 degrees, with 70 ms COCK, 50 ms CATCH and 260 ms ease-out (each divided by `rec.pace`), on an authored start time with its own `craftCosmeticSettled` guard line. Item 5, held alive: yaw +/-10 degrees at 2.5 Hz and roll +/-6 degrees at 1.7 Hz, both sampled in 0.1 s steps (`Math.floor(simTime * 10) / 10`), with one RCS puff on the pull side every 0.18 s through `emitRcsPulse`. Reduced motion: x 0.3, puffs kept.",
+      "check": "world-stills or a short clip for each of the five reads, opened; own-tree: node --test test/lean-effects-thrusters.test.mjs plus the listed tests.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
         "FND:FX-SHIP-BODY-LANGUAGE"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.motion-list.md (Changes to existing rows)."
       ],
-      "outcome": "The pilot's ship banks into a turn, dips its nose on a hard brake, kicks back from a heavy shot and settles after a latch. A struck enemy rocks away from the hit, a held one thrashes, and no two ships die in the same pose."
+      "outcome": "The pilot's ship banks into a turn, dips its nose on a hard brake, kicks back from a heavy shot and settles after a latch. A held enemy thrashes, and no two ships die in the same pose."
     },
     {
       "id": "FX-DAMAGE-SHOWS",
@@ -53193,7 +53218,7 @@
         "test/ruckus.test.mjs"
       ],
       "player": "A ship that has taken hits wears them: scorch where it was struck, then glowing seams, then plates peeled open and a smoke trail. The pilot reads a wounded enemy across the room, and their own hull tells the same story.",
-      "design": "Hull state today is a bar on the glass; the ship in the world never changes until it dies. Build three wear stages driven by hull fraction (below 70, 40 and 15 percent), for the pilot and every hostile, with no new HUD. 1. Scorch decals at the actual struck points (the hit record already carries the local impact point used by seam fracture). 2. Below 40 percent, seams near the damage glow and spit sparks on a slow escapement tick. 3. Below 15 percent, one or two plates hang open on the struck side, the engine note is rough (sound plan: FX-VERB-SOUNDS-WHOLE), and a thin smoke line trails the hull. 4. Repair at a dock or by a pickup clears stages with a short reverse. 5. Wear carries onto wreck pieces so debris looks like the ship that died. 6. Instanced decals and existing particle pools only; the pool evicts oldest non-hero first. 7. No density cut: the three stages show on every ship in a sixty-ship round; record frame cost there.",
+      "design": "Hull state today is a bar on the glass; the ship in the world never changes until it dies. Build three wear stages driven by hull fraction (below 70, 40 and 15 percent), for the pilot and every hostile, with no new HUD. 1. Scorch decals at the actual struck points (the hit record already carries the local impact point used by seam fracture). 2. Below 40 percent, seams near the damage glow and spit sparks on a slow escapement tick. 3. Below 15 percent, one or two plates hang open on the struck side, the engine note is rough (sound plan: FX-VERB-SOUNDS-WHOLE), and a thin smoke line trails the hull. 4. Repair at a dock or by a pickup clears stages with a short reverse. 5. Wear carries onto wreck pieces so debris looks like the ship that died. 6. Instanced decals and existing particle pools only; the pool evicts oldest non-hero first. 7. No density cut: the three stages show on every ship in a sixty-ship round; record frame cost there.\nDirector 21 Dec (docs/worldbuilding/sheets/ships/hull-sheets.md): Read that file's section 6. Each hull sheet's \"Damage reads\" line names that hull's first part to go at the 70 percent stage.",
       "check": "world-stills of one hull at the three stages and of a late-round crowd, opened; own-tree the listed tests; frame time recorded in a crowd.",
       "deletes": [],
       "firmness": "direct",
@@ -53201,7 +53226,8 @@
         "FND:FX-DAMAGE-SHOWS"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Row edit 21 Dec: changed by docs/worldbuilding/sheets/ships/hull-sheets.md section 7 (Changes to existing rows)."
       ],
       "outcome": "A ship that has taken hits wears them: scorch where it was struck, then glowing seams, then plates peeled open and a smoke trail. The pilot reads a wounded enemy across the room, and their own hull tells the same story."
     },
@@ -53315,7 +53341,7 @@
         "test/look-moods.test.mjs"
       ],
       "player": "Ceres has the Cathedral, and at its mouth the Mill: mined-out rock halves grinding past each other with a gap that opens once a turn. Vesta has the Furnace Crown, and off its lip the Pour: a river of slag falling into the dark below the lane. Each other sector gets the wonder its canon names.",
-      "design": "A world is remembered by its landmarks. Rule for a wonder: it moves, it can be seen from the arrival gate, the pilot can fly to it and touch it, and one verb does something to it. The wonders are already named, one per sector, in docs/worldbuilding/sheets/worlds/sector-wonders.md: build those, never a new one. Build Vesta now, by the place recipe (world recipe 4). The Ceres wonder is split out (director 20 Dec, plans/first-hour/briefs/dir.ten-moments.md): SIM-THE-MILL builds the Mill, FX-MILL-HALVES-LOOK dresses its six halves and CONTENT-ONE-CATHEDRAL gives the place its one name, the Cathedral; do not build Ceres here. Vesta, the Furnace Crown (a ring of foundry stacks venting light like a crown on fire). Off its lip runs the Pour: a wide fall of glowing slag dropping below the lane, lighting everything near it orange; a body thrown into it is gone, and the fall marks the way down for a later deep place. Each wonder gets a chart mark, one bark from a local, and a still. For the other sectors, take the wonder the canon table names and give it motion and a verb by the same rule; one job per sector, copied from this row. Collision proxies and frame cost recorded.",
+      "design": "A world is remembered by its landmarks. Rule for a wonder: it moves, it can be seen from the arrival gate, the pilot can fly to it and touch it, and one verb does something to it. The wonders are already named, one per sector, in docs/worldbuilding/sheets/worlds/sector-wonders.md: build those, never a new one. Build Vesta now, by the place recipe (world recipe 4). The Ceres wonder is split out (director 20 Dec, plans/first-hour/briefs/dir.ten-moments.md): SIM-THE-MILL builds the Mill, FX-MILL-HALVES-LOOK dresses its six halves and CONTENT-ONE-CATHEDRAL gives the place its one name, the Cathedral; do not build Ceres here. Vesta, the Furnace Crown (a ring of foundry stacks venting light like a crown on fire). Off its lip runs the Pour: a wide fall of glowing slag dropping below the lane, lighting everything near it orange; a body thrown into it is gone, and the fall marks the way down for a later deep place. Each wonder gets a chart mark, one bark from a local, and a still. Helios, Nereid, Pallas, Nyx, Kepler and Sker are built by group `sector-play-sheets` (docs/worldbuilding/sheets/worlds/sector-play.md); do not copy this row for them. Collision proxies and frame cost recorded.",
       "check": "world-stills of each wonder from the gate and up close, opened; own-tree the sector anchor tests the inserter lists; frame time recorded.",
       "deletes": [],
       "firmness": "vision",
@@ -53323,7 +53349,8 @@
         "FND:FX-SECTOR-WONDER"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Row edit 21 Dec: changed by docs/worldbuilding/sheets/worlds/sector-play.md section 4 (Changes to existing rows)."
       ],
       "outcome": "Ceres has the Cathedral, and at its mouth the Mill: mined-out rock halves grinding past each other with a gap that opens once a turn. Vesta has the Furnace Crown, and off its lip the Pour: a river of slag falling into the dark below the lane. Each other sector gets the wonder its canon names."
     },
@@ -53341,7 +53368,9 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [],
+      "dependsOn": [
+        "FX-PUNK-DECAL-KIT"
+      ],
       "files": [
         "src/render/infrastructureMotion.js",
         "src/render/apronFloodlights.js",
@@ -53355,7 +53384,7 @@
         "test/look-cost-ledger.test.mjs"
       ],
       "player": "Around a dock, cargo sleds cross the apron, an arm swings a crate, a welder sparks on the hull, windows are lit in uneven rows, and a signboard scrolls the next departure in the clerks’ voice.",
-      "design": "Fifty-three stations have no interiors and almost no visible life. Give every station class a small loop of authored ambient motion, drawn only, on the existing infrastructure motion owner (src/render/infrastructureMotion.js: arms already unfold with dwell). 1. Two or three cargo sleds on fixed apron paths per station, instanced, that stop for the pilot's hull. 2. One arm cycle that carries a crate between two marks. 3. A welder: an intermittent spark point on the hull with a matching glow on nearby plate. 4. Window rows as emissive strips with a slow random on and off, seeded per station. 5. A stencil signboard near the berth showing one rotating line from the station's clerk register. 6. A black-market berth has the same loop with lamps dark and one hand lamp moving. 7. Wanted at level two or higher, the apron floods switch to hard white and the sleds clear the lane. No new dynamic lights: the apron is one additive quad mesh (apronFloodlights.js:94). Frame cost recorded at Helios.",
+      "design": "Fifty-three stations have no interiors and almost no visible life. Give every station class a small loop of authored ambient motion, drawn only, on the existing infrastructure motion owner (src/render/infrastructureMotion.js: arms already unfold with dwell). 1. Two or three cargo sleds on fixed apron paths per station, instanced, that stop for the pilot's hull. 2. One arm cycle that carries a crate between two marks. 3. A welder: an intermittent spark point on the hull with a matching glow on nearby plate. 4. Window rows as emissive strips with a slow random on and off, seeded per station. 5. A stencil signboard near the berth showing one rotating line from the station's clerk register. 6. A black-market berth has the same loop with lamps dark and one hand lamp moving. 7. Wanted at level two or higher, the apron floods switch to hard white and the sleds clear the lane. No new dynamic lights: the apron is one additive quad mesh (apronFloodlights.js:94). Frame cost recorded at Helios.\nDirector 21 Dec (plans/first-hour/briefs/dir.punk-layer.md): Item 5, the berth signboard: the board's words are atlas cells built with `buildPunkDecalGeometry` and `punkDecalMaterial({ lit: true })` from src/render/punkDecals.js, not canvas text. At Helios (`sector_helios_prime`) the board shows O13, O14 and O15 in turn (one per 90 s), each with its answer from `answeredPair` in `PUNK_PAINT.helios` (official `0xe8dcc0`, answer `0x2fb7c9`) on the board's lower lip, F1 beside O14, and `smiley-crying` (size 0.6 x the board height) at the lip's right end. Other stations show the official alone: graffiti is a Helios-lip and crew-place thing.\nDirector 21 Dec (plans/first-hour/briefs/dir.motion-list.md; the words COCK, CATCH, DROP, STAMP and RATCHET are its section 0): Item 1, the sleds: a cargo sled stops for the pilot's hull with a 120 ms DROP to rest and a 4 % nose dip, waits, and starts again with a 200 ms COCK. Sleds move at 18 WU/s.",
       "check": "world-stills of Helios Station and one black-market berth, opened; frame time recorded.",
       "deletes": [],
       "firmness": "direct",
@@ -53363,7 +53392,9 @@
         "FND:FX-STATION-LIFE"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.punk-layer.md (Changes to existing rows).",
+        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.motion-list.md (Changes to existing rows)."
       ],
       "outcome": "Around a dock, cargo sleds cross the apron, an arm swings a crate, a welder sparks on the hull, windows are lit in uneven rows, and a signboard scrolls the next departure in the clerks’ voice."
     },
@@ -53437,7 +53468,7 @@
         "test/hit-voice.test.mjs"
       ],
       "player": "The Rope launch has its own crack and whoosh. Stopping time pulls the whole mix under water and lets it back with a snap. An incoming missile is a rising tone from its bearing. A hit sounds different on plate, rock and hull.",
-      "design": "Sound plan: design/overhaul/09_SOUND.md. Build the missing voices by the sound cue recipe (world recipe 9); every one carries a caption. 1. Rope: a release crack and a whoosh scaled by the stored launch, distinct from the latch. 2. Telekinesis: on stop, a half-second downward sweep and a low-pass over everything but the pilot's own cues; on resume, a snap back; held bodies hum by mass. 3. Seeker inbound: a positional rising tone from the missile's bearing whose pitch tracks time to impact, peaking in the break window (PLAY-BREAK-ROLL). On `'seeker:turned' { missileId, verb, pos }` (SIM-SEEKERS-ANSWERED) the inbound tone for that missile stops at once and a falling two-note chirp plays at `pos`, caption 'Missile turned'. 4. Impacts by surface: plate rings, rock cracks dull, hull thuds with a short metallic tail; a thrown body scraping a wall grinds for as long as the contact lasts. 5. A damaged engine below 15 percent hull runs rough (FX-DAMAGE-SHOWS). 6. Being pulled out of a jump: 'jump:interdictionWarning' is SILENT today (combatVerbCues.js:189); give it a groan from the pull's direction. 7. Leave the other SILENT rows silent: their reasons are sound (each would double a voice). Voice budget: these are 'player' or 'hero' class (src/audio/voiceBudget.js:38) and may never be stolen by ambience.",
+      "design": "Sound plan: design/overhaul/09_SOUND.md. Build the missing voices by the sound cue recipe (world recipe 9); every one carries a caption. 1. Rope: a release crack and a whoosh scaled by the stored launch, distinct from the latch. 2. Telekinesis: on stop, a half-second downward sweep and a low-pass over everything but the pilot's own cues; on resume, a snap back; held bodies hum by mass. 3. Seeker inbound: a positional rising tone from the missile's bearing whose pitch tracks time to impact, peaking in the break window (PLAY-BREAK-ROLL). On `'seeker:turned' { missileId, verb, pos }` (SIM-SEEKERS-ANSWERED) the inbound tone for that missile stops at once and a falling two-note chirp plays at `pos`, caption 'Missile turned'. 4. Impacts by surface: plate rings, rock cracks dull, hull thuds with a short metallic tail; a thrown body scraping a wall grinds for as long as the contact lasts. 5. A damaged engine below 15 percent hull runs rough (FX-DAMAGE-SHOWS). 6. Being pulled out of a jump: 'jump:interdictionWarning' is SILENT today (combatVerbCues.js:189); give it a groan from the pull's direction. 7. Leave the other SILENT rows silent: their reasons are sound (each would double a voice). Voice budget: these are 'player' or 'hero' class (src/audio/voiceBudget.js:38) and may never be stolen by ambience.\nDirector 21 Dec (docs/worldbuilding/sheets/ships/hull-sheets.md): Each hull sheet's \"Engine\" line is that hull's character inside its drive family (`ENGINE_FAMILY_AUDIO`, src/audio/elementaryVoices.js:304); where this row voices a hull's engine, use it.",
       "check": "own-tree: node --test test/fb-every-cue-captioned.test.mjs test/audio-recipe-integrity.test.mjs test/combat-verb-cues.test.mjs; listen once to each cue.",
       "deletes": [],
       "firmness": "direct",
@@ -53445,7 +53476,8 @@
         "FND:FX-VERB-SOUNDS-WHOLE"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Row edit 21 Dec: note from docs/worldbuilding/sheets/ships/hull-sheets.md section 6 (rows that already own a part of this)."
       ],
       "outcome": "The Rope launch has its own crack and whoosh. Stopping time pulls the whole mix under water and lets it back with a snap. An incoming missile is a rising tone from its bearing. A hit sounds different on plate, rock and hull."
     },
@@ -53505,7 +53537,8 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "STRUCT-ONE-VOICE"
+        "STRUCT-ONE-VOICE",
+        "SIM-FOUNDRY-PRESS-SHOPS"
       ],
       "files": [
         "src/data/barks.js",
@@ -53520,7 +53553,7 @@
         "test/swarm-course.test.mjs"
       ],
       "player": "Kiln comments on what the pilot actually did: a missile thrown back, a redraw, a skipped card, a near miss, a bank shot kill, a boss dropped with its own gun. Eight words or fewer, never the same line twice in a run.",
-      "design": "Kiln's lines live in at least seven owners with no single table (swarmBossTricks, swarmCourse, survivalAnnounce, plants, survivalArena, swarmJuice, voiceArbiter). Build one table in src/data/barks.js keyed by event, with at least six lines per event, and move every existing event-keyed Kiln line into it; the owners ask the table. Round-keyed lines (a round row's twist, kiln.turn and kiln.clear in src/data/swarmCourse.js) stay on the round rows: do not move them. Voice (build_map.md 'The voice'): a fight promoter who has seen everything, dry, never cheering, never explaining. Eight words or fewer. New events to cover: missile returned ('Return to sender.', one row keyed on both swarm:returnToSender and the run's first thrown Dart kill; skipped in Swarm round 26, whose turn line says it), redraw ('Picky. I like picky.'), skipped card ('Suit yourself.'), near miss ('Closer than your lawyer got.'), bank kill ('Off the wall. Counted.'), thrown enemy kills enemy ('They do your work for you.'), boss killed with its own weapon ('Killed by its own gun. Poetry.'), boss spoil bolted on ('Wear it. It's still warm.'), first relic card, pilot at one hull pip, a clean round, a round won without firing. No line repeats within a run (seeded pick from state.rng, remembered on the run). One line at a time through the single attention owner (STRUCT-ONE-VOICE). Text only; change no ids.\nDirector 20 Dec (plans/first-hour/briefs/dir.first-ten-minutes.md, plans/first-hour/briefs/dir.ten-moments.md, plans/first-hour/briefs/dir.card-set.md, plans/first-hour/briefs/dir.rounds-foundry.md): (a) The run's first thrown kill, keyed by what was thrown, each spoken once per run: crate 'Shipping and handling.'; rock 'Rocks are free. Hulls aren't.'; Wasp 'That was his friend.'; Dart 'Return to sender.' (the same bank row as the missile line above, not a second one). (b) 'They do your work for you.' stays on the carom (hero:beat cause caromKill, SIM-CAROM-HERO-BEAT) but never on the run's first thrown Wasp kill, which says 'That was his friend.' (c) Under a `legendaryTaken` key: the twelve 'Kiln, on the pick' lines and the Deposit use line written in plans/first-hour/briefs/dir.card-set.md Part D, each spoken once, when that card is taken.\nDirector 20 Dec (plans/first-hour/briefs/dir.enemy-bible.md and plans/first-hour/briefs/dir.bosses.md Part E): (d) Key the run's first-thrown-kill rows by the thrown body's enemy id (`wasp_swarmer`, `detonator_dart`; crate and rock keep their own keys), as the round ledger's `by` field does (plans/first-hour/briefs/dir.rounds-foundry.md A4), so CONTENT-KILN-KIND-LINES adds one row per kind with no code change. (e) The table's owner subscribes once to every event key in the table, so a row added later is heard without a code change. (f) Boss event lines (CONTENT-BOSS-QUIET adds them) are authored once-per-fight lines and do not need six variants. (g) The spoil bolt-on line 'Wear it. It's still warm.' is keyed on `swarm:spoilBolted` (CONTENT-BOSS-SPOILS-FIGHT emits it).",
+      "design": "Kiln's lines live in at least seven owners with no single table (swarmBossTricks, swarmCourse, survivalAnnounce, plants, survivalArena, swarmJuice, voiceArbiter). Build one table in src/data/barks.js keyed by event, with at least six lines per event, and move every existing event-keyed Kiln line into it; the owners ask the table. Round-keyed lines (a round row's twist, kiln.turn and kiln.clear in src/data/swarmCourse.js) stay on the round rows: do not move them. Voice (build_map.md 'The voice'): a fight promoter who has seen everything, dry, never cheering, never explaining. Eight words or fewer. New events to cover: missile returned ('Return to sender.', one row keyed on both swarm:returnToSender and the run's first thrown Dart kill; skipped in Swarm round 26, whose turn line says it), redraw ('Picky. I like picky.'), skipped card ('Suit yourself.'), near miss ('Closer than your lawyer got.'), bank kill ('Off the wall. Counted.'), thrown enemy kills enemy ('They do your work for you.'), boss killed with its own weapon ('Killed by its own gun. Poetry.'), boss spoil bolted on ('Wear it. It's still warm.'), first relic card, pilot at one hull pip, a clean round, a round won without firing. No line repeats within a run (seeded pick from state.rng, remembered on the run). One line at a time through the single attention owner (STRUCT-ONE-VOICE). Text only; change no ids.\nDirector 20 Dec (plans/first-hour/briefs/dir.first-ten-minutes.md, plans/first-hour/briefs/dir.ten-moments.md, plans/first-hour/briefs/dir.card-set.md, plans/first-hour/briefs/dir.rounds-foundry.md): (a) The run's first thrown kill, keyed by what was thrown, each spoken once per run: crate 'Shipping and handling.'; rock 'Rocks are free. Hulls aren't.'; Wasp 'That was his friend.'; Dart 'Return to sender.' (the same bank row as the missile line above, not a second one). (b) 'They do your work for you.' stays on the carom (hero:beat cause caromKill, SIM-CAROM-HERO-BEAT) but never on the run's first thrown Wasp kill, which says 'That was his friend.' (c) Under a `legendaryTaken` key: the twelve 'Kiln, on the pick' lines and the Deposit use line written in plans/first-hour/briefs/dir.card-set.md Part D, each spoken once, when that card is taken.\nDirector 20 Dec (plans/first-hour/briefs/dir.enemy-bible.md and plans/first-hour/briefs/dir.bosses.md Part E): (d) Key the run's first-thrown-kill rows by the thrown body's enemy id (`wasp_swarmer`, `detonator_dart`; crate and rock keep their own keys), as the round ledger's `by` field does (plans/first-hour/briefs/dir.rounds-foundry.md A4), so CONTENT-KILN-KIND-LINES adds one row per kind with no code change. (e) The table's owner subscribes once to every event key in the table, so a row added later is heard without a code change. (f) Boss event lines (CONTENT-BOSS-QUIET adds them) are authored once-per-fight lines and do not need six variants. (g) The spoil bolt-on line 'Wear it. It's still warm.' is keyed on `swarm:spoilBolted` (CONTENT-BOSS-SPOILS-FIGHT emits it).\nDirector 21 Dec (plans/first-hour/briefs/dir.foundry-works.md): Move `KILN_SHOP_PRESS_LINE` ('Shop floor's open. Mind the hands.') into the bank as the first line of the event `foundry:shopPress:first`, beside the crane's 'Mind the load, darling.' SIM-FOUNDRY-PRESS-SHOPS writes src/data/barks.js too, so this row lands after it.\nDirector 21 Dec (plans/first-hour/briefs/dir.cast-sheets.md): Kiln's between-doors lines (what she says about the pilot's Adventure) live in src/data/cast/kiln.js and are spoken at the first breath by PLAY-CAST-WEIR-AND-FLOOR; they do not move into barks.js. Her first breath belongs to the cast notice only when she has one; otherwise her round lines run as the bank decides.\nDirector 21 Dec (plans/first-hour/briefs/dir.punk-layer.md): Add Kiln's line for the Pit tally's first hundred: \"You've outdrawn the house.\", keyed `pitTally:firstHundred` and said once per run when the run's kills first reach 100, counted by the same rule as Run Over's Kills line (src/systems/survivalResults.js: the pilot's kills of run ships plus brood kills), so it lands as FX-PUNK-PIT-TALLY's roof draws its first hundred mark.",
       "check": "npm run -s check:player-facing-labels; own-tree: the bark tests the inserter lists plus a no-repeat case; read every new line aloud once.",
       "deletes": [],
       "firmness": "direct",
@@ -53528,7 +53561,10 @@
         "FND:CONTENT-KILN-LINE-BANK"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Row edit 21 Dec: design and dependsOn changed by plans/first-hour/briefs/dir.foundry-works.md (Changes to existing rows).",
+        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.cast-sheets.md (section 6, Changes to existing rows).",
+        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.punk-layer.md (Changes to existing rows)."
       ],
       "outcome": "Kiln comments on what the pilot actually did: a missile thrown back, a redraw, a skipped card, a near miss, a bank shot kill, a boss dropped with its own gun. Eight words or fewer, never the same line twice in a run."
     },
@@ -53547,7 +53583,8 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "PLAY-HULL-ROLLOUT"
+        "PLAY-HULL-ROLLOUT",
+        "SIM-FOUNDRY-PRESS-SHOPS"
       ],
       "files": [
         "src/audio/audioSystem.js",
@@ -53561,7 +53598,7 @@
         "test/next-wave-nxi-208.test.mjs"
       ],
       "player": "The Foundry hums and drips sparks with a loudspeaker clerk somewhere far off. Cryo creaks and the cold front cracks like a lake. Lagrange has a pull you can hear grow as you drift toward the core. Helios dock is radio chatter and clamps.",
-      "design": "Rooms differ to the eye and sound the same. Build one ambient bed and two or three positional details per place, by the sound cue recipe (world recipe 9), all in the 'ambience' voice class so a fight always wins the budget. Foundry: low plant hum, spark showers off the crane rail between drops, a distant loudspeaker reading clerk lines every forty seconds (text from the clerk register, captioned). Cryo: ice creak bed, a sharp crack that travels along the cold front as it advances, the hot wreck's tick. Lagrange: a tone whose pitch and loudness follow the pilot's distance to the core, so the pull is heard before it is felt. Helios dock: clamp clacks, tug radio, a signal chime on each departure. Each bed fades over one second on a room change and ducks 6 dB under any hero cue.\nDirector 20 Dec (plans/first-hour/briefs/dir.ten-moments.md): Claim accent: within 700 wu of the pilot's claimed rock while its machine runs, a drill-grind accent every 5 s played at the rock's position (`play(id, { position })`), silent when the works starve. On `hull:rollout { defId }` (PLAY-HULL-ROLLOUT emits it on the first undock in a newly bought hull) play a two-tone yard horn instead of the undock clunk.",
+      "design": "Rooms differ to the eye and sound the same. Build one ambient bed and two or three positional details per place, by the sound cue recipe (world recipe 9), all in the 'ambience' voice class so a fight always wins the budget. Foundry: low plant hum, spark showers off the crane rail between drops, a distant loudspeaker reading clerk lines every forty seconds (text from the clerk register, captioned). Cryo: ice creak bed, a sharp crack that travels along the cold front as it advances, the hot wreck's tick. Lagrange: a tone whose pitch and loudness follow the pilot's distance to the core, so the pull is heard before it is felt. Helios dock: clamp clacks, tug radio, a signal chime on each departure. Each bed fades over one second on a room change and ducks 6 dB under any hero cue.\nDirector 20 Dec (plans/first-hour/briefs/dir.ten-moments.md): Claim accent: within 700 wu of the pilot's claimed rock while its machine runs, a drill-grind accent every 5 s played at the rock's position (`play(id, { position })`), silent when the works starve. On `hull:rollout { defId }` (PLAY-HULL-ROLLOUT emits it on the first undock in a newly bought hull) play a two-tone yard horn instead of the undock clunk.\nDirector 21 Dec (plans/first-hour/briefs/dir.foundry-works.md): Foundry: the bed carries no beat. The hall's clock is the Escapement's 3 s click-click-CLACK and the press shops' stamps 2 s apart (the existing `audio:foundryPress` cue, 600 WU hearing). Duck the plant hum 3 dB under a press stroke within 300 WU.\nDirector 21 Dec (docs/worldbuilding/sheets/ships/hull-sheets.md): Each hull sheet's \"Engine\" line is that hull's character inside its drive family (`ENGINE_FAMILY_AUDIO`, src/audio/elementaryVoices.js:304); where this row voices a hull's engine, use it.",
       "check": "own-tree: node --test test/audio-recipe-integrity.test.mjs test/fb-every-cue-captioned.test.mjs; listen once in each place.",
       "deletes": [],
       "firmness": "direct",
@@ -53569,7 +53606,9 @@
         "FND:FX-ROOM-SOUND-IDENTITY"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Row edit 21 Dec: design and dependsOn changed by plans/first-hour/briefs/dir.foundry-works.md (Changes to existing rows).",
+        "Row edit 21 Dec: note from docs/worldbuilding/sheets/ships/hull-sheets.md section 6 (rows that already own a part of this)."
       ],
       "outcome": "The Foundry hums and drips sparks with a loudspeaker clerk somewhere far off. Cryo creaks and the cold front cracks like a lake. Lagrange has a pull you can hear grow as you drift toward the core. Helios dock is radio chatter and clamps."
     },
@@ -53601,7 +53640,7 @@
         "test/swarm-hud-2.test.mjs"
       ],
       "player": "When a boss enters, the room dims, its name slams on in stencil with one line from Kiln, and its bar shows notches where it changes. When a weak point is open, that stretch of the bar is lit.",
-      "design": "Rounds 10, 15, 20, 25 and 30 (and the round 5 room champions) are the peaks of a run and arrive like any other wave. Build one entrance and one bar for all of them. 1. Entrance, two seconds, skippable by any input: room lights drop a third, the boss's name in stencil plate with its one-line billing (CONTENT-BOSS-WORDS puts it on the plate), its four-note figure (FX-BOSS-FIGURES), then lights up and control never left the pilot. No screen shake. 2. The bar: one bar at the top, notched at each phase boundary read from the boss's phase table (never typed by hand), with the next phase's notch pulsing as it nears. 3. While a recovery or weak-point window is open (the tricks already publish these), the bar's current stretch is lit and a short word names the answer: the live act's `callout` from the boss's score (the Corsair Wing's comes from its `phases` table, SIM-WING-PHASES). Today the Iron Maw, Mirrorjaw Foreman, Yardmaster, Anvil and Regent scores carry a `callout` on every phase (src/data/encounters/capital-boss/iron-maw.js, foreman.js, crane.js, anvil.js, regent.js); a live act with no callout shows no word. 4. It counts as one of the five things on the fight glass (FX-HUD-FIGHT-TIER): it replaces the round counter while a boss lives. 5. Champions at round 5 use the same entrance at half length.\nDirector 20 Dec (plans/first-hour/briefs/dir.bosses.md Part E): add `bossId: planned?.bossId ?? swarmBossFor(wave, run.arenaId)?.id ?? null` (the rotation row id; the same expression CONTENT-BOSS-WORDS uses) to both `swarm:bossIntro` emits (src/systems/swarmJuice.js ~:657 and ~:715) and the `swarm:bossDown` emit (~:1306), and to the payload comments at the top of that file (:17, :19); FX-BOSS-FIGURES and CONTENT-BOSS-WORDS read it.",
+      "design": "Rounds 10, 15, 20, 25 and 30 (and the round 5 room champions) are the peaks of a run and arrive like any other wave. Build one entrance and one bar for all of them. 1. Entrance, two seconds, skippable by any input: room lights drop a third, the boss's name in stencil plate with its one-line billing (CONTENT-BOSS-WORDS puts it on the plate), its four-note figure (FX-BOSS-FIGURES), then lights up and control never left the pilot. No screen shake. 2. The bar: one bar at the top, notched at each phase boundary read from the boss's phase table (never typed by hand), with the next phase's notch pulsing as it nears. 3. While a recovery or weak-point window is open (the tricks already publish these), the bar's current stretch is lit and a short word names the answer: the live act's `callout` from the boss's score (the Corsair Wing's comes from its `phases` table, SIM-WING-PHASES). Today the Iron Maw, Mirrorjaw Foreman, Yardmaster, Anvil and Regent scores carry a `callout` on every phase (src/data/encounters/capital-boss/iron-maw.js, foreman.js, crane.js, anvil.js, regent.js); a live act with no callout shows no word. 4. It counts as one of the five things on the fight glass (FX-HUD-FIGHT-TIER): it replaces the round counter while a boss lives. 5. Champions at round 5 use the same entrance at half length.\nDirector 20 Dec (plans/first-hour/briefs/dir.bosses.md Part E): add `bossId: planned?.bossId ?? swarmBossFor(wave, run.arenaId)?.id ?? null` (the rotation row id; the same expression CONTENT-BOSS-WORDS uses) to both `swarm:bossIntro` emits (src/systems/swarmJuice.js ~:657 and ~:715) and the `swarm:bossDown` emit (~:1306), and to the payload comments at the top of that file (:17, :19); FX-BOSS-FIGURES and CONTENT-BOSS-WORDS read it.\nDirector 21 Dec (plans/first-hour/briefs/dir.motion-list.md; the words COCK, CATCH, DROP, STAMP and RATCHET are its section 0): The entrance's timing (its section 6 boss entrance row): the lights drop a third in 3 teeth over 300 ms, each tooth one `ui_latch` at gain 0.6. The name plate STAMPs at 300 ms (90 ms, scale 1.14 to 0.97 to 1.015 to 1.0, no fade). The billing line STAMPs 120 ms later. The lights snap up in one 60 ms step at 1.7 s. The bar's notches TICK in left to right, 40 ms apart, from 600 ms. Reduced motion: the lights step once and the plates cut in.",
       "check": "ui-bench shot of the boss bar mid-phase and of the entrance plate, opened; --walk the Swarm HUD; own-tree the boss trick tests the inserter lists.",
       "deletes": [],
       "firmness": "direct",
@@ -53609,7 +53648,8 @@
         "FND:PLAY-BOSS-ENTRANCE"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.motion-list.md (Changes to existing rows)."
       ],
       "outcome": "When a boss enters, the room dims, its name slams on in stencil with one line from Kiln, and its bar shows notches where it changes. When a weak point is open, that stretch of the bar is lit."
     },
@@ -53843,7 +53883,10 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [],
+      "dependsOn": [
+        "FX-FOUNDRY-PENDANTS",
+        "FX-FOUNDRY-PRESS-SHOP-MOTION"
+      ],
       "files": [
         "src/render/arenaSets/foundrySet.js",
         "src/systems/swarmJuice.js",
@@ -53856,7 +53899,7 @@
         "test/swarm-juice.test.mjs"
       ],
       "player": "A chain of kills lights the stands in a wave. A shot that misses by a hair gets a gasp. When freight piles up, the yard crew scatters. When a boss falls, every lamp in the hall comes on.",
-      "design": "The arenas are sets with nobody in them. Add reaction, drawn and heard only, driven by events the run already emits. 1. Stands: the Foundry's upper gallery is rows of small lamps (instanced); a chain or combo runs a wave of light along them, longer for a longer chain. 2. Near miss: a hostile shot or body passing within a hull width of the pilot at speed draws a short crowd gasp and a spark flick off the hull; Run Over counts 'Close calls'. No time slow, no shake. 3. Crew: small figures of light on the freight platform that scatter on a pileup and return after. 4. Boss down: every lamp in the hall on for two seconds, then the house lights settle for the breath. 5. Silence is a reaction too: at one hull pip the crowd bed drops out and only the pilot's ship is heard. 6. Cryo and Lagrange get the same events on their own fixtures (rim lights, pylon lamps). Crowd voices are 'ambience' class.",
+      "design": "The arenas are sets with nobody in them. Add reaction, drawn and heard only, driven by events the run already emits. 1. Stands: the Foundry's upper gallery is rows of small lamps (instanced); a chain or combo runs a wave of light along them, longer for a longer chain. 2. Near miss: a hostile shot or body passing within a hull width of the pilot at speed draws a short crowd gasp and a spark flick off the hull; Run Over counts 'Close calls'. No time slow, no shake. 3. Crew: small figures of light on the freight platform that scatter on a pileup and return after. 4. Boss down: every pendant and door flood lens (the `Foundry machinery` lamp rows) at full white `0xfff2d8` for two seconds, then back to their sodium tint over 1.5 s, then the house lights settle for the breath. 5. Silence is a reaction too: at one hull pip the crowd bed drops out and only the pilot's ship is heard. 6. Cryo and Lagrange get the same events on their own fixtures (rim lights, pylon lamps). Crowd voices are 'ambience' class.\nDirector 21 Dec (plans/first-hour/briefs/dir.foundry-works.md): The upper gallery lamps sit on the south and side wall caps, never on the far wall's cap in front of the skyline (test/foundry-render-set.test.mjs:371). FX-FOUNDRY-PENDANTS and FX-FOUNDRY-PRESS-SHOP-MOTION also write foundrySet.js, so this row lands after them.",
       "check": "world-stills of the gallery mid-wave and at boss down, opened; own-tree the listed tests; frame time recorded.",
       "deletes": [],
       "firmness": "direct",
@@ -53864,7 +53907,8 @@
         "FND:FX-ARENA-REACTS"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Row edit 21 Dec: design and dependsOn changed by plans/first-hour/briefs/dir.foundry-works.md (Changes to existing rows)."
       ],
       "outcome": "A chain of kills lights the stands in a wave. A shot that misses by a hair gets a gasp. When freight piles up, the yard crew scatters. When a boss falls, every lamp in the hall comes on."
     },
@@ -53883,7 +53927,6 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "FX-HIT-WEIGHT",
         "SIM-BOSS-SEAMS"
       ],
       "files": [
@@ -53906,7 +53949,8 @@
         "FND:FX-LAST-KILL-BEAT"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Lead 21 Dec: FX-HIT-WEIGHT landed in part (bc15703227, the hit-pause hold this row builds on) and is superseded by FX-HIT-SIDE-FLASH, so it leaves dependsOn."
       ],
       "outcome": "The final ship of a round dies in a short hold: sound drops, the wreck tumbles clean through the frame, then the room exhales. A boss gets the long version, with its hull coming apart along its seams."
     },
@@ -53942,7 +53986,7 @@
         "test/night-r010.test.mjs"
       ],
       "player": "After the second job in Helios, the dockmaster offers a worked-out rock nobody wants: stake it, set one drill, and it pays a little while you fly. It is the pilot's first piece of ground.",
-      "design": "The building game's first door is 'Stake Your First Claim' at Belt Outpost (src/data/worksContracts.js:121), a sector away, and Helios only offers the one-off 'First Cut' for 450 cr; most pilots never find the yard. Build: 1. Move the first claim offer to Helios Station, from the dockmaster, live once the second ticket is turned in (PLAY-ONE-OPENER orders the first dock). 2. The rock is authored and close: two minutes from the dock, already bored, with one free drill socket. 3. The offer is one decision in the voice: 'Nobody wants it. That makes it yours.' Stake it for 600 cr or leave it; leaving keeps the offer. 4. The first machine is given with the claim and placed by flying it there on the Rope (the verbs, not a menu), then the site screen opens once to show what it makes. 5. The first return is small and honest: enough to notice on the next dock receipt, named on the receipt as the claim's. 6. 'First Cut' stays as the lesson that precedes it. 7. Belt Outpost keeps a second, better claim. This moves Adventure replays that reach the second job.",
+      "design": "The building game's first door is 'Stake Your First Claim' at Belt Outpost (src/data/worksContracts.js:121), a sector away, and Helios only offers the one-off 'First Cut' for 450 cr; most pilots never find the yard. Build: 1. Move the first claim offer to Helios Station, from the dockmaster, live once the second ticket is turned in (PLAY-ONE-OPENER orders the first dock). 2. The rock is authored and close: two minutes from the dock, already bored, with one free drill socket. 3. The offer is one decision in the voice: 'Nobody wants it. That makes it yours.' Stake it for 600 cr or leave it; leaving keeps the offer. 4. The first machine is given with the claim and placed by flying it there on the Rope (the verbs, not a menu), then the site screen opens once to show what it makes. 5. The first return is small and honest: enough to notice on the next dock receipt, named on the receipt as the claim's. 6. 'First Cut' stays as the lesson that precedes it. 7. Belt Outpost keeps a second, better claim. This moves Adventure replays that reach the second job.\nDirector 21 Dec (plans/first-hour/briefs/dir.cast-sheets.md): The dockmaster's offer stays 'Nobody wants it. That makes it yours.', sent with sender `HELIOS DOCKMASTER` and category `personal`, so the new face (FX-CAST-PORTRAITS, portrait_helios_dockmaster) shows on it. The dockmaster is Abel Mott (docs/worldbuilding/sheets/characters/helios-dockmaster.md).",
       "check": "own-tree: the works contract and site tests the inserter lists, through the live offer; npm run -s check:sim:quick; name the moved replays.",
       "deletes": [],
       "firmness": "direct",
@@ -53950,7 +53994,8 @@
         "FND:CONTENT-FIRST-CLAIM-HELIOS"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.cast-sheets.md (section 6, Changes to existing rows)."
       ],
       "outcome": "After the second job in Helios, the dockmaster offers a worked-out rock nobody wants: stake it, set one drill, and it pays a little while you fly. It is the pilot's first piece of ground."
     },
@@ -53987,7 +54032,7 @@
         "test/ship-stats.test.mjs"
       ],
       "player": "The best fittings and the big hulls take parts as well as credits. A yard that smelts plate and winds coil cuts their price by a third and is the only source of a few. The claim is how a pilot affords the ship they want.",
-      "design": "Owner, 20 December: the building and mining game was meant to be the strategic way to large funds and was never connected. Today modules cost credits only and the site chain ends in a sale (asteroidSites.js:4465 to automation.js:2472). Connect it without a new currency. 1. Three yard goods already produced by SITE_MACHINES become build parts: plate, coil and a refined core (use the existing commodity ids). 2. Every module of size M or larger and every hull above 28,000 cr lists a parts bill beside its price. Bring the parts and the credit price drops by a third; without them the pilot pays full price as today, so nothing is locked. 3. Six top fittings (the builder picks the six strongest behaviour-changing modules) and the two largest hulls can only be built with parts: these are the yard's prizes, shown from the start on the shipworks shelf with their bill. 4. Parts held at a claimed rock can be called to any station with a yard for a haul fee, or flown in for nothing. 5. The shipworks card shows the bill as 'Plate 4 of 6' with the claim that makes it named. 6. Balance target: a pilot with one working claim reaches the Wasp in about three hours instead of five. Saved shape: bills are data; parts are existing cargo. This moves Adventure replays that buy fittings.",
+      "design": "Owner, 20 December: the building and mining game was meant to be the strategic way to large funds and was never connected. Today modules cost credits only and the site chain ends in a sale (asteroidSites.js:4465 to automation.js:2472). Connect it without a new currency. 1. Three yard goods already produced by SITE_MACHINES become build parts: plate, coil and a refined core (use the existing commodity ids). 2. Every module of size M or larger and every hull above 28,000 cr lists a parts bill beside its price. Bring the parts and the credit price drops by a third; without them the pilot pays full price as today, so nothing is locked. 3. Six top fittings (the builder picks the six strongest behaviour-changing modules) can only be built with parts: these are the yard's prizes, shown from the start on the shipworks shelf with their bill. No existing hull is parts-only; build the parts-only mechanism (a hull row with a bill and no credit price) and leave it unused: the three dream hulls in docs/worldbuilding/sheets/ships/hull-sheets.md section 5 (CONTENT-LOOM-HULL, CONTENT-ANVIL-HULL, CONTENT-TALLY-HULL) use it when their rows land. The Colossus and the Leviathan keep a credit price and take the ordinary one-third-off bill. 4. Parts held at a claimed rock can be called to any station with a yard for a haul fee, or flown in for nothing. 5. The shipworks card shows the bill as 'Plate 4 of 6' with the claim that makes it named. 6. Balance target: a pilot with one working claim reaches the Wasp in about three hours instead of five. Saved shape: bills are data; parts are existing cargo. This moves Adventure replays that buy fittings.\nDirector 21 Dec (docs/worldbuilding/sheets/ships/hull-sheets.md): Every hull above 28,000 cr still takes the one-third-off bill. Field names on a ship row: `partsBill: { <commodity id>: <count> }` for the goods, and for a parts-only hull `partsOnly: true` with `yardFee: <credits>` (price 0). The dream-hull rows write these names.",
       "check": "ui-bench shot of a shipworks card with a parts bill, opened; own-tree the shipworks and module tests the inserter lists; npm run -s check:sim:quick; name any moved replay.",
       "deletes": [],
       "firmness": "vision",
@@ -53995,7 +54040,8 @@
         "FND:CONTENT-WORKS-FEED-SHIPS"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Row edit 21 Dec: changed by docs/worldbuilding/sheets/ships/hull-sheets.md section 7 (Changes to existing rows)."
       ],
       "outcome": "The best fittings and the big hulls take parts as well as credits. A yard that smelts plate and winds coil cuts their price by a third and is the only source of a few. The claim is how a pilot affords the ship they want."
     },
@@ -54029,7 +54075,7 @@
         "test/red-kite.test.mjs"
       ],
       "player": "A claimed rock wears what the pilot built: the drill turning, cable runs lit, a shuttle on its pad, drones crossing between machines, floodlamps on at the bore. A bigger yard is visibly bigger and brighter.",
-      "design": "The yard exists only inside a menu; a flying game needs it in the world. Build the world-side presence of a claimed site from the site record (read only; the site owner keeps the state). 1. Each machine kind in SITE_MACHINES gets a world body at its socket on the rock, built with the Forge kit (the forge-graphics skill), with one working motion: the drill turns, the smelter glows on a slow pulse, the winch reels. 2. Cable lanes are lit runs along the rock between machines; a starved lane is dark. 3. One to four drones on fixed paths, instanced. 4. The export shuttle sits on a pad and is seen leaving and arriving. 5. Tiers show: a tier-two machine is larger with a second lamp row; the yard's lamp count follows its output. 6. The claim's stencil number and the pilot's mark are sprayed on the rock face. 7. From the gate, a working claim is a small cluster of lamps on the chart side of the sector that the pilot can point at. Frame cost recorded with a twelve-machine yard.",
+      "design": "The yard exists only inside a menu; a flying game needs it in the world. Build the world-side presence of a claimed site from the site record (read only; the site owner keeps the state). 1. Each machine kind in SITE_MACHINES gets a world body at its socket on the rock, built with the Forge kit (the forge-graphics skill), with one working motion: the drill turns, the smelter glows on a slow pulse, the winch reels. 2. Cable lanes are lit runs along the rock between machines; a starved lane is dark. 3. One to four drones on fixed paths, instanced. 4. The export shuttle sits on a pad and is seen leaving and arriving. 5. Tiers show: a tier-two machine is larger with a second lamp row; the yard's lamp count follows its output. 6. The claim's stencil number and the pilot's mark are sprayed on the rock face. 7. From the gate, a working claim is a small cluster of lamps on the chart side of the sector that the pilot can point at. Frame cost recorded with a twelve-machine yard.\nDirector 21 Dec (plans/first-hour/briefs/dir.punk-layer.md): The Ceres yard station keeps emissive only on hopper mouths and dock lips (the Ceres glow budget, that brief's section 2); its window rows drop to one in four lit.",
       "check": "world-stills of a one-machine and a twelve-machine claim, opened; forge review; frame time recorded.",
       "deletes": [],
       "firmness": "vision",
@@ -54037,7 +54083,8 @@
         "FND:FX-YARD-IS-A-PLACE"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.punk-layer.md (Changes to existing rows)."
       ],
       "outcome": "A claimed rock wears what the pilot built: the drill turning, cable runs lit, a shuttle on its pad, drones crossing between machines, floodlamps on at the bore. A bigger yard is visibly bigger and brighter."
     },
@@ -55178,7 +55225,7 @@
         "test/crowd-draw.test.mjs"
       ],
       "player": "Keep direction and impact with reduced motion",
-      "design": "This shipped once (commit tag [fh2:visceral-comfort]). The director's review of the built game on 20 December 2026 found work left. Design brief: plans/first-hour/briefs/fh2-visceral-comfort.md (read it first; it is the design, except where this note or build_map.md 'The whole game, area by area' says otherwise). Start at src/render/shipMicroMotion.js:599. Left to do: A reduced-motion path already exists (poseScale 0.3 at :599, options.motionReduce at :2116). Tune it, do not add a path. Keep the directional flash in hullHitFlash.js. No camera motion either way, and no routine screen shake. Build only what is left. Do not rebuild what already works, and say in the receipt what you found already done.",
+      "design": "This shipped once (commit tag [fh2:visceral-comfort]). The director's review of the built game on 20 December 2026 found work left. Design brief: plans/first-hour/briefs/fh2-visceral-comfort.md (read it first; it is the design, except where this note or build_map.md 'The whole game, area by area' says otherwise). Start at src/render/shipMicroMotion.js:599. Left to do: A reduced-motion path already exists (poseScale 0.3 at :599, options.motionReduce at :2116). Tune it, do not add a path. Keep the directional flash in hullHitFlash.js. No camera motion either way, and no routine screen shake. Build only what is left. Do not rebuild what already works, and say in the receipt what you found already done.\nDirector 21 Dec (plans/first-hour/briefs/dir.motion-list.md; the words COCK, CATCH, DROP, STAMP and RATCHET are its section 0): The reduced-motion factor stays 0.3 everywhere (`poseScale`), matching that brief's section 0, so this row and FX-WINDUP-POSES agree: tune what reads at 0.3, never the factor.",
       "check": "One still before and after (world-stills or ui-bench), opened and looked at; own-tree: node --test on the job's tests; frame cost recorded.",
       "deletes": [],
       "firmness": "direct",
@@ -55186,7 +55233,8 @@
         "FND:FX-R-VISCERAL-COMFORT"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md.",
+        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.motion-list.md (Changes to existing rows)."
       ],
       "outcome": "Keep direction and impact with reduced motion"
     },
@@ -56661,7 +56709,12 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [],
+      "dependsOn": [
+        "FX-FOUNDRY-FLOOR-PAINT",
+        "FX-FOUNDRY-PENDANTS",
+        "FX-FOUNDRY-PRESS-SHOP-MOTION",
+        "FX-PUNK-DECAL-KIT"
+      ],
       "files": [
         "src/render/arenaSets/foundryLevelArchitecture.js",
         "src/render/arenaSets/foundryStencils.js"
@@ -56672,7 +56725,7 @@
         "test/backbeat-return.test.mjs"
       ],
       "player": "Recognise the same Foundry crossing from both heights",
-      "design": "This shipped once (inside PLAY-SCENE). The director's review of the built game on 20 December 2026 found work left. Design brief: plans/first-hour/briefs/fh2.refvid.06-foundry-landscape.md (read it first; it is the design, except where this note or build_map.md 'The whole game, area by area' says otherwise). Start at src/render/arenaSets/foundryLevelArchitecture.js:430. Left to do: Paint only: freightRows (:430) and bay extents (:470) exist, but the numbered bays, landmarks and slot recipe are not built. Cut the new solids, the hall plan, collision and the train-warning timing. Those are simulation and sound, so they would be replay-moving (y) and belong in separate jobs. Build only what is left. Do not rebuild what already works, and say in the receipt what you found already done.",
+      "design": "This shipped once (inside PLAY-SCENE). The director's review of the built game on 20 December 2026 found work left. Design brief: plans/first-hour/briefs/fh2.refvid.06-foundry-landscape.md (read it first; it is the design, except where this note or build_map.md 'The whole game, area by area' says otherwise). Start at src/render/arenaSets/foundryLevelArchitecture.js:430. Left to do: Paint only: freightRows (:430) and bay extents (:470) exist, but the numbered bays, landmarks and slot recipe are not built. Cut the new solids, the hall plan, collision and the train-warning timing. Those are simulation and sound, so they would be replay-moving (y) and belong in separate jobs. Build only what is left. Do not rebuild what already works, and say in the receipt what you found already done.\nDirector 21 Dec (plans/first-hour/briefs/dir.foundry-works.md): The freight-strip edges are tape (FX-FOUNDRY-FLOOR-PAINT), never dashes. The slot recipe sits between the rails, inside the tape. Numbered-bay floor stencils sit clear of the corner brackets. FX-FOUNDRY-FLOOR-PAINT, FX-FOUNDRY-PENDANTS and FX-FOUNDRY-PRESS-SHOP-MOTION also write foundryLevelArchitecture.js and foundryStencils.js, so this row lands after them.\nDirector 21 Dec (plans/first-hour/briefs/dir.punk-layer.md): The patched piles' red X is drawn as two `tally-stroke` decals from src/render/punkDecals.js in magenta `0xd22f78`, crossed at 70 degrees, not as primitive bars.",
       "check": "One still before and after (world-stills or ui-bench), opened and looked at; own-tree: node --test on the job's tests; frame cost recorded.",
       "deletes": [],
       "firmness": "direct",
@@ -56680,7 +56733,9 @@
         "FND:FX-R-REFVID-06-FOUNDRY-LANDSCAPE"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md.",
+        "Row edit 21 Dec: design and dependsOn changed by plans/first-hour/briefs/dir.foundry-works.md (Changes to existing rows).",
+        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.punk-layer.md (Changes to existing rows)."
       ],
       "outcome": "Recognise the same Foundry crossing from both heights"
     },
@@ -57553,7 +57608,7 @@
         "test/audio-audit-1.test.mjs"
       ],
       "player": "Let experts deal again without reading the ceremony",
-      "design": "This shipped once (commit tag [fh2:pitch-tempo]). The director's review of the built game on 20 December 2026 found work left. Design brief: plans/first-hour/briefs/fh2-pitch-tempo.md (read it first; it is the design, except where this note or build_map.md 'The whole game, area by area' says otherwise). Start at src/ui/pilotCards.js:881. Left to do: Only the key-repeat refusal exists. Still to build: skip the entrance flourish on a repeat deal, and require neutral input before accepting the next pick. Cover touch drag-away, and keep pointer hit areas at the final card bounds. Its dependency fh2-deal-surplus has landed. Add the missing test. Build only what is left. Do not rebuild what already works, and say in the receipt what you found already done.",
+      "design": "This shipped once (commit tag [fh2:pitch-tempo]). The director's review of the built game on 20 December 2026 found work left. Design brief: plans/first-hour/briefs/fh2-pitch-tempo.md (read it first; it is the design, except where this note or build_map.md 'The whole game, area by area' says otherwise). Start at src/ui/pilotCards.js:881. Left to do: Only the key-repeat refusal exists. Still to build: skip the entrance flourish on a repeat deal, and require neutral input before accepting the next pick. Cover touch drag-away, and keep pointer hit areas at the final card bounds. Its dependency fh2-deal-surplus has landed. Add the missing test. Build only what is left. Do not rebuild what already works, and say in the receipt what you found already done.\nDirector 21 Dec (plans/first-hour/briefs/dir.motion-list.md; the words COCK, CATCH, DROP, STAMP and RATCHET are its section 0): First deal of a breath: the cards STAMP left to right 70 ms apart (scale 1.10 to 0.98 in 50 ms, 1.0 at 90 ms, no fade). A repeat deal shows the cards at rest (this row's \"skip the entrance flourish\"). Pick: the chosen card lifts 8 px in 60 ms; the others drop 12 px and cut at 120 ms.",
       "check": "node scripts/ui-bench.mjs --shot of the changed screen, opened; --walk it; own-tree: node --test on the job's tests.",
       "deletes": [],
       "firmness": "direct",
@@ -57561,7 +57616,8 @@
         "FND:FX-R-PITCH-TEMPO"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md.",
+        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.motion-list.md (Changes to existing rows)."
       ],
       "outcome": "Let experts deal again without reading the ceremony"
     },
@@ -58599,7 +58655,7 @@
       ],
       "tests": [],
       "player": "Kiln, the clerks and the radio always have something new and dry to say about what the player just did.",
-      "design": "Three voices speak in this game (build_map.md 'The voice'): Madame Kiln, the clerks, and people on the radio. The row CONTENT-KILN-LINE-BANK builds the table; this job writes what goes in it. Write: Kiln, forty events with eight lines each; sixty loudspeaker lines for the Foundry and the stations; forty counter lines for sales and refusals; ten lines of passing radio for each faction; forty Run Over verdicts; thirty rumours, each pointing at a real place in the game. Rules. Kiln has eight words or fewer and never cheers or explains. A clerk has ten words or fewer, one concrete object and no instruction. Nobody says thanks, congratulations or successfully. Read every line aloud; cut any that sounds written. Seeds, Kiln. On a missile returned: 'Return to sender.' On a redraw: 'Picky. I like picky.' On a near miss: 'Paint's extra.' On a death by wall: 'The wall is undefeated.' On a long chain: 'Somebody's showing off. Continue.' Seeds, verdicts. 'Died as he lived. Briefly.' 'Round nine. The deposit is forfeit.' Seeds, rumours. 'Rocks hang wrong out past the Ceres side. Like washing.' Builder jobs on the ember board place them by fight recipe 10 and world recipe 14, one bank per job. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.",
+      "design": "Three voices speak in this game (build_map.md 'The voice'): Madame Kiln, the clerks, and people on the radio. The row CONTENT-KILN-LINE-BANK builds the table; this job writes what goes in it. Write: Kiln, forty events with eight lines each; sixty loudspeaker lines for the Foundry and the stations; forty counter lines for sales and refusals; ten lines of passing radio for each faction; forty Run Over verdicts; thirty rumours, each pointing at a real place in the game. Rules. Kiln has eight words or fewer and never cheers or explains. A clerk has ten words or fewer, one concrete object and no instruction. Nobody says thanks, congratulations or successfully. Read every line aloud; cut any that sounds written. Seeds, Kiln. On a missile returned: 'Return to sender.' On a redraw: 'Picky. I like picky.' On a near miss: 'Paint's extra.' On a death by wall: 'The wall is undefeated.' On a long chain: 'Somebody's showing off. Continue.' Seeds, verdicts. 'Died as he lived. Briefly.' 'Round nine. The deposit is forfeit.' Seeds, rumours. 'Rocks hang wrong out past the Ceres side. Like washing.' Builder jobs on the ember board place them by fight recipe 10 and world recipe 14, one bank per job. Work the director's way (build_map.md 'Director board'): read the canon and code named here before writing; keep every call already made in build_map.md and design/overhaul; write finished specifics, never options or questions; then cut the result into builder jobs with scripts/fleet/fnd-add.mjs, each small enough for 90 minutes, on the right skill board, and specific enough to build cold. Do not boot the game.\nDirector 21 Dec (plans/first-hour/briefs/dir.cast-sheets.md): The bank starts from section 4 of that brief: 792 lines across eleven people (KAEL, Kessler, Wex, Hale, Dree, Drift, Slate, the Helios dockmaster, Maren Vell, Kiln, the Static), copied to the character sheets. Do not rewrite them; add banks only for the people that brief does not cover.",
       "check": "node scripts/fleet/fnd-add.mjs <your spec> --dry lists no problems; node plans/first-hour/fh2-status.mjs --lint adds no finding on your rows; node scripts/fleet/fnd-next.mjs 6 --explain reports a valid graph. Then read three of your builder rows cold, as a small model with no other context: each names its files, its numbers, its exact words and its check, and leaves the builder nothing to decide. Receipt: what was designed, and how many builder jobs were added on each board.",
       "deletes": [],
       "firmness": "direct",
@@ -58607,7 +58663,8 @@
         "FND:DIRECT-LINE-BANKS"
       ],
       "leadNotes": [
-        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon.",
+        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.cast-sheets.md (section 6, Changes to existing rows)."
       ],
       "outcome": "Kiln, the clerks and the radio always have something new and dry to say about what the player just did."
     },
@@ -59183,7 +59240,8 @@
         "FND:PLAY-HULL-ROLLOUT"
       ],
       "leadNotes": [
-        "DIRECT-TEN-MOMENTS (2026-12-20): one of the ten moments; read plans/first-hour/briefs/dir.ten-moments.md for the minute, the picture and the line."
+        "DIRECT-TEN-MOMENTS (2026-12-20): one of the ten moments; read plans/first-hour/briefs/dir.ten-moments.md for the minute, the picture and the line.",
+        "Row edit 21 Dec: docs/worldbuilding/sheets/ships/hull-sheets.md section 7 makes no change here: it reads `signatureLine`, and CONTENT-HULL-SIGNATURES gives every hull one."
       ],
       "outcome": "The first time a pilot undocks in a hull they saved for, the yard clerk signs it over and the hull's maker says its line.",
       "brief": "plans/first-hour/briefs/dir.ten-moments.md"
@@ -61880,7 +61938,8 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "SIM-THE-MILL"
+        "SIM-THE-MILL",
+        "FX-PUNK-DECAL-KIT"
       ],
       "files": [
         "src/render/visualFactory.js",
@@ -61895,7 +61954,7 @@
         "test/action-vfx.test.mjs"
       ],
       "player": "The Mill looks like what it is: six great rock halves sliced flat by old crews, work lamps still burning on the cut faces, and a spray of sparks wherever two halves grind past each other. The one open gap is dark and clear.",
-      "design": "Why: moment 8 of plans/first-hour/briefs/dir.ten-moments.md. SIM-THE-MILL spawns six halves as `type: 'asteroid'`, `radius: 85`, `data: { typeId: 'ast_common_rock', siteAnchored: true, millHalf: k (0..5), millId: 'ceres_the_mill', sectorId: 'sector_ceres_belt' }` on a 187 wu ring (src/data/environmentalMachinery.js `THE_MILL`, `THE_MILL_GLOBAL_POS`, `theMillSlotAngle(k, simTime)`), with 6 wu seams between halves k and k + 1 (k = 0..4) and one 68.5 wu open gap between half 5 and half 0. Each half's `rot` is its ring angle, and the renderer sets `mesh.rotation.y = -rot`, so a half's local +X points away from the Mill centre and local -X faces the vault inside.\n1. src/render/visualFactory.js `buildAsteroid(e, ownedRockSurface)` (~:3126): as its first statement add `if (e.data && e.data.millId && Number.isInteger(e.data.millHalf)) return buildMillHalf(e, ownedRockSurface);`. Write `buildMillHalf` beside it. Geometry: a module-level `MILL_HALF_GEOMETRY = new Map()` keyed by variant (`e.data.millHalf % 5`); on a miss, clone `astDisplacedGeometry('ast_common_rock', AST_TYPE.ast_common_rock, variant)`, clamp every vertex with x < -0.35 to x = -0.35 (a flat cut face looking at the vault), call `computeVertexNormals()`, cache it. Mesh: that geometry with `astMaterial('ast_common_rock', AST_TYPE.ast_common_rock, null, variant, e.data.substance, e.data.material, ownedRockSurface, false)`, `mesh.scale.setScalar(e.radius / ASTEROID_COLLIDER_SCALE.ast_common_rock)` (85 / 1.16 = 73.3: the displaced rock's outer bumps reach 1.16 x its scale, so this draws the rock at radius 85, the collider SIM-THE-MILL sets; scaling by R would close every seam). Import `ASTEROID_COLLIDER_SCALE` from '../data/asteroidColliders.js'. Lamps: three `BoxGeometry(0.02, 0.05, 0.12)` meshes (one shared geometry and one shared `MeshBasicMaterial({ color: 0xffb347, toneMapped: false })`, both module-level) parented to the rock mesh at local (-0.36, 0.28, -0.25), (-0.36, 0.28, 0) and (-0.36, 0.28, 0.25). Group: copy the main path's group setup (`g.userData.asteroidBody = mesh`, `asteroidInstanceBody = mesh`, `animated` flags, cast and receive shadow) but never set `asteroidInstanceTypeId` or `asteroidInstanceVariant` (the five pooled common-rock buckets hold the uncut shape).\n2. Seam sparks, src/render/vfx.js and src/render/vfx/vfxWakeRegistry.js. Register an updater `millSeams` in the registry list (beside `miningBeam`, ~:248): `{ id: 'millSeams', wakeWhile: ['lane:asteroids'], active: (host) => host._millSeamsActive(), run: (host, dt) => host._emitMillSeamSparks(dt), idle: (host) => !host._millSeamsActive() }`. In vfx.js: `_millSeamsActive()` is true only when `this.state.world?.currentSectorId === THE_MILL_SECTOR_ID` and the player (`this._ent(this.state.playerId)`) is within `THE_MILL.retireRadius` of `THE_MILL_GLOBAL_POS`. `_emitMillSeamSparks(dt)`: at most once per second of visual time refresh `this._millHalfIds` (an array of 6, index = millHalf) by walking `this.state.entityIndex?.asteroids` for `data.millId === THE_MILL.id` (never every frame, never the whole entity map); then accumulate `this._millSeamAcc += dt` and every 0.12 s, for each k in 0..4 whose halves k and k + 1 are both present, spawn sparks at the midpoint of their two centres (the narrow seam): count 2 (1 under `this._isReduced()`), each with `pool.spawnSpark(local.x, 0.2, local.z, vx, 2 + i, vz, seed)` exactly as `_onMiningTick` (~:10937) does (`this._leanEffects`, `this._toLocalXZ`, `this._tableVfxCulled`), direction perpendicular to the line between the two centres (alternate sides by i), +/- 0.35 rad jitter and speed 18 to 40 wu/s from `hash32(idK, k, this.state.tick, i)`. No sparks in the open 5-0 gap. Import `THE_MILL`, `THE_MILL_GLOBAL_POS`, `THE_MILL_SECTOR_ID` from '../data/environmentalMachinery.js'.\nDraw only. No simulation file changes, no new mesh per frame, no light objects (the lamps are emissive and bloom carries them).",
+      "design": "Why: moment 8 of plans/first-hour/briefs/dir.ten-moments.md. SIM-THE-MILL spawns six halves as `type: 'asteroid'`, `radius: 85`, `data: { typeId: 'ast_common_rock', siteAnchored: true, millHalf: k (0..5), millId: 'ceres_the_mill', sectorId: 'sector_ceres_belt' }` on a 187 wu ring (src/data/environmentalMachinery.js `THE_MILL`, `THE_MILL_GLOBAL_POS`, `theMillSlotAngle(k, simTime)`), with 6 wu seams between halves k and k + 1 (k = 0..4) and one 68.5 wu open gap between half 5 and half 0. Each half's `rot` is its ring angle, and the renderer sets `mesh.rotation.y = -rot`, so a half's local +X points away from the Mill centre and local -X faces the vault inside.\n1. src/render/visualFactory.js `buildAsteroid(e, ownedRockSurface)` (~:3126): as its first statement add `if (e.data && e.data.millId && Number.isInteger(e.data.millHalf)) return buildMillHalf(e, ownedRockSurface);`. Write `buildMillHalf` beside it. Geometry: a module-level `MILL_HALF_GEOMETRY = new Map()` keyed by variant (`e.data.millHalf % 5`); on a miss, clone `astDisplacedGeometry('ast_common_rock', AST_TYPE.ast_common_rock, variant)`, clamp every vertex with x < -0.35 to x = -0.35 (a flat cut face looking at the vault), call `computeVertexNormals()`, cache it. Mesh: that geometry with `astMaterial('ast_common_rock', AST_TYPE.ast_common_rock, null, variant, e.data.substance, e.data.material, ownedRockSurface, false)`, `mesh.scale.setScalar(e.radius / ASTEROID_COLLIDER_SCALE.ast_common_rock)` (85 / 1.16 = 73.3: the displaced rock's outer bumps reach 1.16 x its scale, so this draws the rock at radius 85, the collider SIM-THE-MILL sets; scaling by R would close every seam). Import `ASTEROID_COLLIDER_SCALE` from '../data/asteroidColliders.js'. Lamps: three `BoxGeometry(0.02, 0.05, 0.12)` meshes (one shared geometry and one shared `MeshBasicMaterial({ color: 0xffb347, toneMapped: false })`, both module-level) parented to the rock mesh at local (-0.36, 0.28, -0.25), (-0.36, 0.28, 0) and (-0.36, 0.28, 0.25). Group: copy the main path's group setup (`g.userData.asteroidBody = mesh`, `asteroidInstanceBody = mesh`, `animated` flags, cast and receive shadow) but never set `asteroidInstanceTypeId` or `asteroidInstanceVariant` (the five pooled common-rock buckets hold the uncut shape).\n2. Seam sparks, src/render/vfx.js and src/render/vfx/vfxWakeRegistry.js. Register an updater `millSeams` in the registry list (beside `miningBeam`, ~:248): `{ id: 'millSeams', wakeWhile: ['lane:asteroids'], active: (host) => host._millSeamsActive(), run: (host, dt) => host._emitMillSeamSparks(dt), idle: (host) => !host._millSeamsActive() }`. In vfx.js: `_millSeamsActive()` is true only when `this.state.world?.currentSectorId === THE_MILL_SECTOR_ID` and the player (`this._ent(this.state.playerId)`) is within `THE_MILL.retireRadius` of `THE_MILL_GLOBAL_POS`. `_emitMillSeamSparks(dt)`: at most once per second of visual time refresh `this._millHalfIds` (an array of 6, index = millHalf) by walking `this.state.entityIndex?.asteroids` for `data.millId === THE_MILL.id` (never every frame, never the whole entity map); then accumulate `this._millSeamAcc += dt` and every 0.12 s, for each k in 0..4 whose halves k and k + 1 are both present, spawn sparks at the midpoint of their two centres (the narrow seam): count 2 (1 under `this._isReduced()`), each with `pool.spawnSpark(local.x, 0.2, local.z, vx, 2 + i, vz, seed)` exactly as `_onMiningTick` (~:10937) does (`this._leanEffects`, `this._toLocalXZ`, `this._tableVfxCulled`), direction perpendicular to the line between the two centres (alternate sides by i), +/- 0.35 rad jitter and speed 18 to 40 wu/s from `hash32(idK, k, this.state.tick, i)`. No sparks in the open 5-0 gap. Import `THE_MILL`, `THE_MILL_GLOBAL_POS`, `THE_MILL_SECTOR_ID` from '../data/environmentalMachinery.js'.\nDraw only. No simulation file changes, no new mesh per frame, no light objects (the lamps are emissive and bloom carries them).\nDirector 21 Dec (plans/first-hour/briefs/dir.punk-layer.md): After FX-PUNK-DECAL-KIT lands, the Mill's two vault faces carry O19/R19 plus F4 and its hopper lips carry O20/R20 (that brief's section 3.6), built with `buildPunkDecalGeometry` from src/render/punkDecals.js, official slate `0xa8b0a8`, answer gold `0xd9a23a`.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/render/visualFactory.js,src/render/vfx.js,src/render/vfx/vfxWakeRegistry.js,test/mill-halves-look.test.mjs -- node --test test/mill-halves-look.test.mjs test/lean-effects-wake.test.mjs test/audit-l-field-ore-look.test.mjs. The new test uses the document stub and `createVisualFactory().build(...)` pattern of test/audit-l-field-ore-look.test.mjs: a half `{ id: 'h0', type: 'asteroid', radius: 85, pos: { x: 0, y: 0, z: 0 }, data: { typeId: 'ast_common_rock', millHalf: 0, millId: 'ceres_the_mill' } }` builds a group whose rock mesh scale is 85 / 1.16 (within 1e-6), whose geometry has no vertex with x < -0.35 - 1e-6 and at least 20 vertices at x = -0.35, that carries exactly three lamp meshes, and whose rock mesh has no `userData.asteroidInstanceTypeId`; an ordinary rock (no millHalf) still has scale 85 and the instance tag. Then the lead looks at the Mill once in play (Ceres, local 300, 2150).",
       "deletes": [],
       "firmness": "direct",
@@ -61903,7 +61962,8 @@
         "FND:FX-MILL-HALVES-LOOK"
       ],
       "leadNotes": [
-        "DIRECTOR-CALLS-1 (2026-12-20): a director call or a follow-up to a director brief; the brief this row names says why."
+        "DIRECTOR-CALLS-1 (2026-12-20): a director call or a follow-up to a director brief; the brief this row names says why.",
+        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.punk-layer.md (Changes to existing rows)."
       ],
       "outcome": "The Mill looks like what it is: six great rock halves sliced flat by old crews, work lamps still burning on the cut faces, and a spray of sparks wherever two halves grind past each other. The one open gap is dark and clear.",
       "brief": "plans/first-hour/briefs/dir.ten-moments.md"
@@ -63601,7 +63661,7 @@
         "test/swarm-specialist-presentation.test.mjs"
       ],
       "player": "The pilot sees the Tug's amber tow bar on its barge, the Welder's white weld beam on its patient (or on the pilot), the Scale's brass chain to its ballasted packmate and its weight dial filling while held, and a pink VALID stencil riding over whichever ship holds the stamp.",
-      "design": "Presentation only. The sim writes the view `data.swarmSpecialist` (kind, phase, phaseStartedAt, phaseEndsAt, targetId, targetX, targetZ). The Stamp adds validTargetId, validActive and validEnding; the Scale adds massRatio. The render file already reads the view for the warden, jackal and anchor (`attachSwarmSpecialistVisual`, :149). This row lands before CONTENT-WORK-KINDS, so each kind shows its tell on the round it debuts.\n0. The worker ships the view to the renderer through src/data/swarmSpecialistPresentation.js. Today that file drops every kind but warden, jackal and anchor, and every field not in its list. Add `'tug', 'stamp', 'scale', 'welder'` to `KINDS` (:11) and `'validTargetId', 'validActive', 'validEnding', 'massRatio'` to the end of `FIELDS` (:3). Without this step nothing below reaches the screen in the worker build.\n1. src/render/swarmSpecialistVisuals.js `NODES` (:3): add `tug: ['MOTION_TUG_JAW_PORT', 'MOTION_TUG_JAW_STARBOARD']`, `stamp: ['MOTION_STAMP_ARM']`, `scale: ['MOTION_SCALE_PAN']` and `welder: ['MOTION_WELDER_ARM_PORT', 'MOTION_WELDER_ARM_STARBOARD']`. In `KINDS` (:8) add `tug: 'tug', stamp: 'stamp', scale: 'scale', welder: 'welder'`. Replace the two-way `emitterName` (:155) with the lookup `{ warden: 'SOCKET_LINK_EMITTER', jackal: 'SOCKET_MINE_EJECTOR', anchor: 'SOCKET_MINE_EJECTOR', tug: 'SOCKET_TOW_EMITTER', stamp: 'SOCKET_STAMP_BLOCK', scale: 'SOCKET_PAN_HOOK', welder: 'SOCKET_TORCH' }`; the anchor keeps today's value. In the same `traverse` that finds the emitter, also keep the first node whose upper-case name ends with 'SOCKET_DIAL' as `dialSocket` (the Scale only).\n2. Pivots. Today every node turns about UP by a per-kind angle. Add a per-kind axis and angle. The GLB is Y-up with the nose on +X and port on -Z, so a positive turn about +Z lifts the +X end.\n   - Tug jaws: about UP, +30 port and -30 starboard, x weight (they open while reaching).\n   - Welder arms: about UP, -18 port and +18 starboard, x weight (they converge on the work).\n   - Stamp arm: about `SIDE = new THREE.Vector3(0, 0, 1)`, +70 x weight (it raises to vertical).\n   - Scale pan: about SIDE, +25 x weight (the trailing pan drops).\n   `phaseWeight` already gives windup 0..1, active 1 and recovery 1..0.\n3. Links. Give `buildLink(root, color = 0x59cbbd, name = 'SF_SWARM_WARDEN_LINK')` colour and name parameters; the warden call keeps its values. Each link draws from the emitter to (targetX, targetZ) through `writeLink`.\n   - Tug: `buildLink(root, 0xffb02e, 'SF_SWARM_TUG_TOW')`, strength 1 while active, weight x .35 in windup and 0 otherwise.\n   - Welder: `buildLink(root, 0xf4fbff, 'SF_SWARM_WELDER_BEAM')`, strength `0.6 + 0.4 * Math.abs(Math.sin(now * 40))` while active (a torch flicker on the presentation clock `now`, in seconds) and 0 otherwise.\n   - Scale: `buildLink(root, 0xc9a227, 'SF_SWARM_SCALE_CHAIN')`, strength 1 while active and 0 otherwise.\n4. Stamp VALID. Build one plane per root: `new THREE.Mesh(new THREE.PlaneGeometry(26, 10), material)` named `SF_SWARM_STAMP_VALID`, added to root.\n   - Material: MeshBasicMaterial({ color: 0xff2d6f, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }).\n   - Texture: when `typeof document !== 'undefined'`, draw a module-level CanvasTexture once and set it as `map` with color 0xffffff. The canvas is 256 x 100, transparent, with the word VALID in bold 72px monospace in #ff2d6f, centred, and a 4 px #ff2d6f border. Node tests have no DOM, and there the plane keeps the plain pink material.\n   - It shows while `view.validActive === true && view.validTargetId != null`.\n   - Position: the valid target's live position `state?.entities?.get(view.validTargetId)?.pos` when present, else (targetX, targetZ). Place it through `localSimPoint(root, live, x, z, plane.position, 3)`.\n   - It lies flat in the world: `root.getWorldQuaternion(Q); plane.quaternion.copy(Q).invert().multiply(FLAT)`, with the module constant `FLAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, -8 * Math.PI / 180))`. Undo the root scale as the ring does: `root.getWorldScale(DELTA); plane.scale.setScalar(1 / Math.max(Math.abs(DELTA.x), .0001))`.\n   - While `view.validEnding === true` (the last 60 ticks) it blinks at 4 Hz: visible when `Math.floor(now * 8) % 2 === 0`.\n5. Scale dial, only when `kind === 'scale'` and `dialSocket` exists. Build a group `SF_SWARM_SCALE_DIAL` once, as a child of root, holding 8 boxes. Size it in the hull's own units: `root.getWorldScale(U); dialSocket.getWorldScale(V); const k = V.x / U.x`.\n   - Each box is `BoxGeometry(.22 * k, .08 * k, .22 * k)` with its own MeshBasicMaterial({ color: 0xc9a227, transparent: true }). Box i sits at `(Math.cos(i * Math.PI / 4) * .8 * k, 0, Math.sin(i * Math.PI / 4) * .8 * k)`.\n   - Each frame, set the group position to the socket's root-local point: `dialSocket.getWorldPosition(POINT); root.worldToLocal(POINT)`, plus .08 * k on y.\n   - Set `lit = Math.round(clamp01(view.massRatio) * 8)`. Boxes with index < lit have opacity 1, the rest .15. The dial is visible in every phase of a scale view.\n6. `clear()` hides every new mesh and group, as it does the link, wake and ring.\n7. New test/work-kind-looks.test.mjs, in the style of test/swarm-specialist-presentation.test.mjs:26-36 (a bare THREE.Group root, `attachSwarmSpecialistVisual(root, actor)`, then `root.userData.swarmSpecialistVisual.update(actor, 1)`). Assert:\n   - Stamp: a root holds an Object3D `MOTION_STAMP_ARM` with a child Object3D at (2, 0, 0), plus an Object3D `SOCKET_STAMP_BLOCK`. The actor has `data.lootTableId = 'stamp'` and the view `{ kind: 'stamp', phase: 'active', validActive: true, validTargetId: 9, targetX: 40, targetZ: 0 }`. `SF_SWARM_STAMP_VALID` is visible, and the arm child's world y is above 1 (the arm raised).\n   - With `validActive: false`, the plane is hidden.\n   - Scale: a root holding an Object3D `SOCKET_DIAL` and the view `{ kind: 'scale', phase: 'idle', massRatio: .5 }` shows exactly 4 dial boxes at opacity 1.\n   - Worker round trip: `const frame = swarmSpecialistPresentationFrame({ kind: 'stamp', phase: 'active', validActive: true, validTargetId: 9 }); const row = {}; foldSwarmSpecialistPresentation(row, { swarmSpecialistFrame: frame });` leaves `row.data.swarmSpecialist.validActive === true` and `.validTargetId === 9`.",
+      "design": "Presentation only. The sim writes the view `data.swarmSpecialist` (kind, phase, phaseStartedAt, phaseEndsAt, targetId, targetX, targetZ). The Stamp adds validTargetId, validActive and validEnding; the Scale adds massRatio. The render file already reads the view for the warden, jackal and anchor (`attachSwarmSpecialistVisual`, :149). This row lands before CONTENT-WORK-KINDS, so each kind shows its tell on the round it debuts.\n0. The worker ships the view to the renderer through src/data/swarmSpecialistPresentation.js. Today that file drops every kind but warden, jackal and anchor, and every field not in its list. Add `'tug', 'stamp', 'scale', 'welder'` to `KINDS` (:11) and `'validTargetId', 'validActive', 'validEnding', 'massRatio'` to the end of `FIELDS` (:3). Without this step nothing below reaches the screen in the worker build.\n1. src/render/swarmSpecialistVisuals.js `NODES` (:3): add `tug: ['MOTION_TUG_JAW_PORT', 'MOTION_TUG_JAW_STARBOARD']`, `stamp: ['MOTION_STAMP_ARM']`, `scale: ['MOTION_SCALE_PAN']` and `welder: ['MOTION_WELDER_ARM_PORT', 'MOTION_WELDER_ARM_STARBOARD']`. In `KINDS` (:8) add `tug: 'tug', stamp: 'stamp', scale: 'scale', welder: 'welder'`. Replace the two-way `emitterName` (:155) with the lookup `{ warden: 'SOCKET_LINK_EMITTER', jackal: 'SOCKET_MINE_EJECTOR', anchor: 'SOCKET_MINE_EJECTOR', tug: 'SOCKET_TOW_EMITTER', stamp: 'SOCKET_STAMP_BLOCK', scale: 'SOCKET_PAN_HOOK', welder: 'SOCKET_TORCH' }`; the anchor keeps today's value. In the same `traverse` that finds the emitter, also keep the first node whose upper-case name ends with 'SOCKET_DIAL' as `dialSocket` (the Scale only).\n2. Pivots. Today every node turns about UP by a per-kind angle. Add a per-kind axis and angle. The GLB is Y-up with the nose on +X and port on -Z, so a positive turn about +Z lifts the +X end.\n   - Tug jaws: about UP, +30 port and -30 starboard, x weight (they open while reaching).\n   - Welder arms: about UP, -18 port and +18 starboard, x weight (they converge on the work).\n   - Stamp arm: about `SIDE = new THREE.Vector3(0, 0, 1)`, +70 x weight (it raises to vertical).\n   - Scale pan: about SIDE, +25 x weight (the trailing pan drops).\n   `phaseWeight` already gives windup 0..1, active 1 and recovery 1..0.\n3. Links. Give `buildLink(root, color = 0x59cbbd, name = 'SF_SWARM_WARDEN_LINK')` colour and name parameters; the warden call keeps its values. Each link draws from the emitter to (targetX, targetZ) through `writeLink`.\n   - Tug: `buildLink(root, 0xffb02e, 'SF_SWARM_TUG_TOW')`, strength 1 while active, weight x .35 in windup and 0 otherwise.\n   - Welder: `buildLink(root, 0xf4fbff, 'SF_SWARM_WELDER_BEAM')`, strength `0.6 + 0.4 * Math.abs(Math.sin(now * 40))` while active (a torch flicker on the presentation clock `now`, in seconds) and 0 otherwise.\n   - Scale: `buildLink(root, 0xc9a227, 'SF_SWARM_SCALE_CHAIN')`, strength 1 while active and 0 otherwise.\n4. Stamp VALID. Build one plane per root: `new THREE.Mesh(new THREE.PlaneGeometry(26, 10), material)` named `SF_SWARM_STAMP_VALID`, added to root.\n   - Material: MeshBasicMaterial({ color: 0xff2d6f, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }).\n   - Texture: when `typeof document !== 'undefined'`, draw a module-level CanvasTexture once and set it as `map` with color 0xffffff. The canvas is 256 x 100, transparent, with the word VALID in bold 72px monospace in #ff2d6f, centred, and a 4 px #ff2d6f border. Node tests have no DOM, and there the plane keeps the plain pink material.\n   - It shows while `view.validActive === true && view.validTargetId != null`.\n   - Position: the valid target's live position `state?.entities?.get(view.validTargetId)?.pos` when present, else (targetX, targetZ). Place it through `localSimPoint(root, live, x, z, plane.position, 3)`.\n   - It lies flat in the world: `root.getWorldQuaternion(Q); plane.quaternion.copy(Q).invert().multiply(FLAT)`, with the module constant `FLAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, -8 * Math.PI / 180))`. Undo the root scale as the ring does: `root.getWorldScale(DELTA); plane.scale.setScalar(1 / Math.max(Math.abs(DELTA.x), .0001))`.\n   - While `view.validEnding === true` (the last 60 ticks) it blinks at 4 Hz: visible when `Math.floor(now * 8) % 2 === 0`.\n5. Scale dial, only when `kind === 'scale'` and `dialSocket` exists. Build a group `SF_SWARM_SCALE_DIAL` once, as a child of root, holding 8 boxes. Size it in the hull's own units: `root.getWorldScale(U); dialSocket.getWorldScale(V); const k = V.x / U.x`.\n   - Each box is `BoxGeometry(.22 * k, .08 * k, .22 * k)` with its own MeshBasicMaterial({ color: 0xc9a227, transparent: true }). Box i sits at `(Math.cos(i * Math.PI / 4) * .8 * k, 0, Math.sin(i * Math.PI / 4) * .8 * k)`.\n   - Each frame, set the group position to the socket's root-local point: `dialSocket.getWorldPosition(POINT); root.worldToLocal(POINT)`, plus .08 * k on y.\n   - Set `lit = Math.round(clamp01(view.massRatio) * 8)`. Boxes with index < lit have opacity 1, the rest .15. The dial is visible in every phase of a scale view.\n6. `clear()` hides every new mesh and group, as it does the link, wake and ring.\n7. New test/work-kind-looks.test.mjs, in the style of test/swarm-specialist-presentation.test.mjs:26-36 (a bare THREE.Group root, `attachSwarmSpecialistVisual(root, actor)`, then `root.userData.swarmSpecialistVisual.update(actor, 1)`). Assert:\n   - Stamp: a root holds an Object3D `MOTION_STAMP_ARM` with a child Object3D at (2, 0, 0), plus an Object3D `SOCKET_STAMP_BLOCK`. The actor has `data.lootTableId = 'stamp'` and the view `{ kind: 'stamp', phase: 'active', validActive: true, validTargetId: 9, targetX: 40, targetZ: 0 }`. `SF_SWARM_STAMP_VALID` is visible, and the arm child's world y is above 1 (the arm raised).\n   - With `validActive: false`, the plane is hidden.\n   - Scale: a root holding an Object3D `SOCKET_DIAL` and the view `{ kind: 'scale', phase: 'idle', massRatio: .5 }` shows exactly 4 dial boxes at opacity 1.\n   - Worker round trip: `const frame = swarmSpecialistPresentationFrame({ kind: 'stamp', phase: 'active', validActive: true, validTargetId: 9 }); const row = {}; foldSwarmSpecialistPresentation(row, { swarmSpecialistFrame: frame });` leaves `row.data.swarmSpecialist.validActive === true` and `.validTargetId === 9`.\nDirector 21 Dec (plans/first-hour/briefs/dir.motion-list.md; the words COCK, CATCH, DROP, STAMP and RATCHET are its section 0): Part motions on the wind-up, over the `data.swarmSpecialist` windup phase (`phaseStartedAt` to `phaseEndsAt`); these replace item 2's angles and timing. Tug jaws `MOTION_TUG_JAW_PORT/STARBOARD`: RATCHET 2 open to 35 degrees each, then CATCH; on active the jaws DROP shut in 80 ms. Stamp arm `MOTION_STAMP_ARM`: RATCHET 3 up from 0 to 90 degrees, then on active a DROP from 90 to 0 degrees in 80 ms, a 6 degree bounce over 60 ms, and rest; the \"ka-chunk\" lands on the drop. Scale pan `MOTION_SCALE_PAN`: DROP 25 degrees down in 300 ms, then two pendulum swings of +/-6 and then +/-3 degrees at 1.6 Hz, and rest. Welder arms `MOTION_WELDER_ARM_PORT/STARBOARD`: COCK 15 degrees down over the wind-up, held while active. Reduced motion: x 0.3, no swings. Item 7's Stamp test follows: the raised-arm check (arm child's world y above 1) is taken at the end of the wind-up, and a second check 200 ms into active finds the arm back at rest; the VALID plane checks keep phase 'active'.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/data/swarmSpecialistPresentation.js,src/render/swarmSpecialistVisuals.js,test/work-kind-looks.test.mjs -- node --test test/work-kind-looks.test.mjs test/swarm-specialist-presentation.test.mjs. One still is the lead's at the batch play: round 18's Stamp with its VALID on a Reaver.",
       "deletes": [],
       "firmness": "direct",
@@ -63609,7 +63669,8 @@
         "FND:FX-WORK-KIND-LOOKS"
       ],
       "leadNotes": [
-        "DIRECT-ENEMY-BIBLE (2026-12-20): read plans/first-hour/briefs/dir.enemy-bible.md for the kind's role, tell, verbs and Kiln line; a new kind always replaces a body in a round, never adds one."
+        "DIRECT-ENEMY-BIBLE (2026-12-20): read plans/first-hour/briefs/dir.enemy-bible.md for the kind's role, tell, verbs and Kiln line; a new kind always replaces a body in a round, never adds one.",
+        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.motion-list.md (Changes to existing rows)."
       ],
       "outcome": "The pilot sees the Tug's amber tow bar on its barge, the Welder's white weld beam on its patient (or on the pilot), the Scale's brass chain to its ballasted packmate and its weight dial filling while held, and a pink VALID stencil riding over whichever ship holds the stamp.",
       "brief": "plans/first-hour/briefs/dir.enemy-bible.md"
@@ -66761,7 +66822,8 @@
         "FND:FX-FOUNDRY-PRESS-SHOP-MOTION"
       ],
       "leadNotes": [
-        "DIRECT-FOUNDRY-WORKS (2026-12-20): read plans/first-hour/briefs/dir.foundry-works.md for the light, deck, machine rhythm and shot list."
+        "DIRECT-FOUNDRY-WORKS (2026-12-20): read plans/first-hour/briefs/dir.foundry-works.md for the light, deck, machine rhythm and shot list.",
+        "Row edit 21 Dec: plans/first-hour/briefs/dir.motion-list.md makes no change here: its shop presses use `sampleFoundryStartPressMotion`, so FX-PRESS-RATCHET's teeth reach them for free."
       ],
       "outcome": "Every press in the seven press shops is drawn and painted as a working machine: a toothed ram raised over a slatted bed, chevron bands and KEEP CLEAR at each throat, an amber work-light and two column lamps. When SIM-FOUNDRY-PRESS-SHOPS switches them on, they stamp on screen with the start press's look, never as invisible killers.",
       "brief": "plans/first-hour/briefs/dir.foundry-works.md"
@@ -69142,9 +69204,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "FX-HIT-WEIGHT"
-      ],
+      "dependsOn": [],
       "files": [
         "src/render/hullHitFlash.js",
         "src/render/instanceLayer/instanceAppearance.js",
@@ -71383,6 +71443,42 @@
       ],
       "outcome": "A dock arm swings out, stops dead, then finishes its reach, and comes home the same way. On every station the second ring steps round in 3 degree ticks, about one a second or two, while the first ring turns smoothly. The place reads as a mechanism.",
       "brief": "plans/first-hour/briefs/dir.motion-list.md"
+    },
+    {
+      "id": "FX-RESULTS-PLATE-SKIN",
+      "board": "ui",
+      "title": "Run Over and the station industry screen are riveted plate, not dark rounded cards",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 24,
+      "seat": "codex",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/ui/orrery/crucibleResultsLayouts.js",
+        "src/ui/orrery/station-industryLayouts.js"
+      ],
+      "tests": [
+        "test/crucible-results.test.mjs",
+        "test/inf-shift-crucible.test.mjs"
+      ],
+      "player": "The results after a run and the industry tab at a station look like the rest of the game: square riveted plate with stencilled headings, not soft dark web cards.",
+      "design": "FX-53 landed the mechanical motion for these screens (0cb40c9105); the punk-layer brief (plans/first-hour/briefs/dir.punk-layer.md, Changes to existing rows) sets their skin. In src/ui/orrery/crucibleResultsLayouts.js and src/ui/orrery/station-industryLayouts.js every panel and card uses the plate skin: `border-radius: 0`; a 2 px riveted border in `#3a3631` with a 4 px rivet at each corner (four small square or round dots in the border colour, drawn in CSS, no image); each section heading set as a stencil (uppercase, letter-spacing 0.12em, bone `#e9e2cf`). No dark rounded card remains in either file (today crucibleResultsLayouts.js has 24 border-radius uses and station-industryLayouts.js 7; set every one to 0 or remove it). Keep text, values, layout sizes, focus order and hit areas unchanged; this is the skin only. Reduced motion and reduced flash are untouched.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/orrery/crucibleResultsLayouts.js,src/ui/orrery/station-industryLayouts.js -- node --test --test-concurrency=1 test/crucible-results.test.mjs; node scripts/ui-bench.mjs --shot=crucible-results and --shot=station-industry, open both PNGs and look; --walk both screens.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-RESULTS-PLATE-SKIN"
+      ],
+      "leadNotes": [
+        "Row edit 21 Dec: follow-up from plans/first-hour/briefs/dir.punk-layer.md for the landed FX-53 (results and industry layouts)."
+      ],
+      "outcome": "The results after a run and the industry tab at a station look like the rest of the game: square riveted plate with stencilled headings, not soft dark web cards."
     }
   ]
 }

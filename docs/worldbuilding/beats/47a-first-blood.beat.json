@@ -150,5 +150,6 @@
     "elroyIsNotAFieldActor": true,
     "leftoverStoryLatchDockNot700Wu": true,
     "chapterSheetIsProse": "docs/worldbuilding/sheets/chapters/B2.md"
-  }
+  },
+  "whoCallsNext": "Into Book 3 (plans/first-hour/briefs/dir.47a-books-0-3.md, Who calls): force (and old saves): SLATE \"Heard about the register. My yard has a bigger boat.\" Custody: WEX \"Your reel's in my bay. Helios has a hull.\" Book 2 plays at Charon (`sector_charon_expanse`) and ends on Elroy."
 }

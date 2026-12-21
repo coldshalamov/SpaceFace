@@ -131,5 +131,7 @@
     "leftoverStoryTowInIsDestDock": true,
     "leftoverSlingInStill700Wu": false,
     "chapterSheetIsProse": "docs/worldbuilding/sheets/chapters/B3.md"
-  }
+  },
+  "bookEnd": "Book 3 ends on how the Foreman fell, not on a purchase: thrown into the yard's ballast (`throw_the_capital`) or gunned down (`outgun_the_capital`), logged once as its own `spine_foreman` choice-log row. VARIANCE ADJUSTMENT is moored off the Vesta Forge apron; hail it and its record reads RASK, BIMA, SLATE. Buying a hull is Book 4 or later (plans/first-hour/briefs/dir.47a-books-0-3.md, Book 3).",
+  "whoCallsNext": "Into Book 4 (plans/first-hour/briefs/dir.47a-books-0-3.md, Who calls): gunned (and old saves): V. DIRECTOR \"Three doors. Each runs its own operation. Choose.\" Thrown: CALLUM \"You moved a capital with its own ballast. Meridian noticed.\" Vale's \"Your recent work has been noted.\" arrives either way."
 }
