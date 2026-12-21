@@ -45,7 +45,7 @@ function wireDocument(doc) {
   };
 }
 
-test('the first Escape during a live Swarm round opens Pause even with the Kiln wager cancel choice up', () => {
+test('the first Escape during a live Swarm round opens Pause even with a wager decision up', () => {
   const previousDocument = globalThis.document;
   const previousWindow = globalThis.window;
   const doc = promptDeckDocument(1280, 720);
@@ -74,17 +74,21 @@ test('the first Escape during a live Swarm round opens Pause even with the Kiln 
   const verdicts = [];
   bus.on('swarm:eventVerdict', (payload) => verdicts.push(payload));
   try {
-    // The real round-start emitter payload: { wave, tick, kilnOffer: { runToken, deadlineAt } }.
-    bus.emit('run:waveStarted', {
-      wave: 1, tick: 0, kilnOffer: { runToken: 'tidy3-run', deadlineAt: 22 },
+    // The real round-start emitter payload carries no Kiln offer any more: the bet moved
+    // to the between-round breath and raises no card in flight.
+    bus.emit('run:waveStarted', { wave: 1, tick: 0, runToken: 'tidy3-run' });
+    assert.equal(deck.hasDecision('swarm:kiln'), false, 'no Kiln card in flight');
+    // A live deck decision of the kind the deck still owns (an arena-event wager):
+    bus.emit('swarm:eventTelegraphed', {
+      eventId: 'tidy3-event', wave: 1, name: 'Tidy3', telegraph: 'Hold fast.', wager: { score: 10 },
     });
-    assert.equal(deck.hasDecision('swarm:kiln'), true, 'the round-start wager is live');
+    assert.equal(deck.hasDecision('swarm:event-wager'), true, 'a wager decision is live');
     assert.equal(deck.el.hidden, false);
 
     dispatchKey();
 
     assert.deepEqual(screens, ['pause'], 'the first Escape opens Pause exactly once');
-    assert.equal(deck.hasDecision('swarm:kiln'), true, 'Escape must not pass the wager or resolve the decision');
+    assert.equal(deck.hasDecision('swarm:event-wager'), true, 'Escape must not pass the wager or resolve the decision');
     assert.deepEqual(verdicts, [], 'no wager verdict is emitted by Escape');
   } finally {
     input.dispose();

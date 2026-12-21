@@ -254,6 +254,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'crucible-draft', screen: 'crucibleDraft', backdrop: 'world' },
   { id: 'crucibleDraft', screen: 'crucibleDraft', backdrop: 'world' },
   { id: 'crucible-rearm', screen: 'crucibleDraft', backdrop: 'world', ruleset: 'scored' },
+  { id: 'crucible-draft-kiln', screen: 'crucibleDraft', backdrop: 'world', kiln: true },
   // OVH-01b: the Pilot Tree cards over the between-round draft (a seeded hand; `pilot` picks which).
   { id: 'pilot-cards', screen: 'pilotCards', backdrop: 'world' },
   { id: 'pilot-cards-short', screen: 'pilotCards', backdrop: 'world', pilot: 'short' },
@@ -265,6 +266,8 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'pilot-cards-legendary', screen: 'pilotCards', backdrop: 'world', pilot: 'legendary' },
   // fh2-x-god-deck: the first earned hand (+1 Shot / Long Reel / a Mind card), then the new pairs.
   { id: 'pilot-cards-deal', screen: 'pilotCards', backdrop: 'world', pilot: 'deal' },
+  // FX-R-GAP-BETWEEN-ROUND-PLATE: Kiln's one bet for the next round, on its line under the hand.
+  { id: 'pilot-cards-kiln', screen: 'pilotCards', backdrop: 'world', pilot: 'kiln' },
   { id: 'crucible-refit', screen: 'crucibleRefit', backdrop: 'world' },
   { id: 'crucibleRefit', screen: 'crucibleRefit', backdrop: 'world' },
   { id: 'crucible-refit-swarm', screen: 'crucibleRefit', backdrop: 'world', ruleset: 'swarm' },

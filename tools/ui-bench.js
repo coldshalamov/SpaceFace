@@ -511,7 +511,8 @@ function seedCrucibleRun(gameState, { ruleset, phase, wave, credits, score, fitt
  *   pilot: 'full' (capstone + evolution + a tier card) | 'short' (purse under the re-roll price) |
  *          'two' (a hand of two) | 'capstone' (the longest sentence in the tree) |
  *          'ranked' (fh2-feel-swarm-curve-05: three rank-2 picks that compose with each other) |
- *          'legendary' (a rare-framed room legendary in the hand, as job 12 will deal it)
+ *          'legendary' (a rare-framed room legendary in the hand, as job 12 will deal it) |
+ *          'kiln' (the full hand with Kiln's bet for round 4 standing, as the run owner offers it)
  */
 function seedPilotCardsShot(shot) {
   const variant = shot.pilot || 'full';
@@ -554,6 +555,7 @@ function seedPilotCardsShot(shot) {
     banked: 2,
     offer: { cards: sequence.shift(), rerolls: 0 },
   };
+  if (variant === 'kiln') run.telemetry = { ...(run.telemetry || {}), kilnOffer: { id: 'clean', forWave: run.wave + 1 } };
   state.run = run;
   state.ui.pilotBreathHold = true;
   const commit = (event, payload) => bus.emit(event, payload);
@@ -760,6 +762,8 @@ function seedCrucibleShot(screenId, shot) {
     seedCrucibleRun(state, ruleset === 'scored'
       ? { ruleset: 'scored', phase: 'draft', wave: 3, credits: 64, score: 1180 }
       : { ruleset: 'swarm', phase: 'draft', wave: 10, credits: 64, score: 1180 });
+    // FX-R-GAP-BETWEEN-ROUND-PLATE: the armory carries Kiln's standing bet for the next round.
+    if (shot.kiln && state.run) state.run.telemetry = { ...(state.run.telemetry || {}), kilnOffer: { id: 'chain', forWave: state.run.wave + 1 } };
     return;
   }
   if (screenId === 'crucibleRefit') {

@@ -642,7 +642,7 @@ function castIssuesFor(cast) {
 // Madame Kiln's illegal-gameshow wagers. (Run Over's line is said to the pilot, in
 // src/data/barks.js runOverLine.)
 export const KILN_WAGERS = Object.freeze([
-  Object.freeze({ id: 'clean', label: 'Round 1 · no hull hits' }),
+  Object.freeze({ id: 'clean', label: 'No hull hits' }),
   Object.freeze({ id: 'chain', label: 'Chain 10 kills' }),
-  Object.freeze({ id: 'sigil', label: 'Lock boss 1 until it dies' }),
+  Object.freeze({ id: 'sigil', label: 'Boss locked till dead' }),
 ]);

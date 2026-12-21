@@ -1,3 +1,7 @@
+// Kiln's bet lives in the between-round breath, never in flight
+// (FND-FX-R-GAP-BETWEEN-ROUND-PLATE merging PLAY-OPEN-QUIET): no card, no clock and no
+// digit keys during a round; one offered bet for the next round answered while the hand
+// is paused; a win pays that round's Scrap again, a loss costs nothing.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
@@ -34,97 +38,186 @@ function play(t) {
   bus.emit('run:openingPrepareRequested', { retryEquipmentReady: true });
   state.mode = 'flight';
   tick();
-  assert.equal(state.run.phase, 'active');
-  assert.equal(deck.raisedId, 'swarm:kiln');
-  function clear() {
+  assert.equal(state.run.phase, 'active', 'round 1 opens in flight');
+  assert.equal(state.run.wave, 1);
+  function award(wave, credits) {
+    bus.emit('run:awardRequested', { wave, reason: 'sweep:round_clear', credits });
+  }
+  function clear(credits = 120) {
     const wave = state.run.wave;
-    bus.emit('run:awardRequested', { wave, reason: 'sweep:round_clear', credits: 120 });
+    award(wave, credits);
     bus.emit('run:waveCleared', { wave, runWave: wave });
     tick();
     assert.equal(state.run.phase, 'cleanup');
-    assert.equal(deck.size, 0);
+    assert.equal(deck.size, 0, 'no wager card over the clear');
   }
-  function next() {
+  function untilPhase(phase, wave) {
+    for (let i = 0; i < 2000; ++i) {
+      if (state.run.phase === phase && (wave == null || state.run.wave === wave)) return true;
+      tick();
+    }
+    return state.run.phase === phase && (wave == null || state.run.wave === wave);
+  }
+  // Clear the current round and stop on the first tick the breath (draft) is observable,
+  // before the tick machine carries on without a hand to hold it.
+  function breath() {
     clear();
-    for (let i = 0; i < 500 && state.run.phase !== 'active'; ++i) tick();
-    assert.equal(state.run.phase, 'active');
+    assert.ok(untilPhase('draft'), `breath draft reached after round ${state.run.wave}`);
+    return state.run.telemetry.kilnOffer;
   }
-  return { state, bus, document, deck, clear, next, tick };
+  function takeBet(choice) {
+    const offer = state.run.telemetry.kilnOffer;
+    assert.ok(offer, 'a Kiln offer is on the table in the breath');
+    bus.emit('swarm:eventVerdict', { eventId: 'kiln', wave: offer.forWave, runToken: state.run.retireToken, choice: choice || offer.id });
+    return offer;
+  }
+  function nextRound() {
+    // No input: an unanswered bet never holds the breath (ignoring it is the default), so the
+    // ordinary cadence alone must carry the run into the next round.
+    for (let i = 0; i < 2000 && state.run.phase !== 'active'; ++i) tick();
+    assert.equal(state.run.phase, 'active', 'next round reaches flight');
+  }
+  return { state, bus, document, deck, clear, award, breath, takeBet, nextRound, tick, untilPhase, owner };
 }
 
-test('an untouched hull earns one tenth of the round on top, never a second grant', t => {
-  const { state, bus, document, clear, tick } = play(t);
-  document.dispatch('keydown', { code: 'Digit6' });
-  assert.equal(state.run.telemetry.kilnWager.id, 'clean');
-  const before = state.run.credits;
-  bus.emit('combat:damage', { targetId: 1, shieldDamage: 100, hullDamage: 0 });
-  clear();
-  assert.equal(state.run.credits - before, 132);
-  assert.equal(state.run.telemetry.kilnWager.paid, 12);
-  bus.emit('run:waveCleared', { wave: 1 });
+test('round 1 flies quiet: no bet card, no clock, and a flight-side verdict lands nothing', t => {
+  const { state, bus, deck, clear, tick } = play(t);
+  assert.equal(deck.size, 0);
+  assert.equal(state.run.telemetry.kilnOffer, undefined, 'never offered in round 1');
+  const start = state.run.credits;
+  for (let i = 0; i < 1800; ++i) tick(); // thirty seconds of flight: no auto-pass exists to fire
+  assert.equal(state.run.phase, 'active');
+  assert.equal(deck.size, 0);
+  bus.emit('swarm:eventVerdict', { eventId: 'kiln', wave: 1, runToken: state.run.retireToken, choice: 'clean' });
   tick();
-  assert.equal(state.run.credits - before, 132);
+  assert.equal(state.run.telemetry.kilnWager, undefined);
+  clear();
+  assert.equal(state.run.credits, start + 120, 'only the round sweep lands');
 });
 
-test('damage before acceptance still counts, and an explicit pass incurs no penalty', t => {
-  const round = play(t);
-  round.bus.emit('combat:damage', { targetId: 1, hullDamage: 1 });
-  round.deck.gamepadCapture({ accept: { pressed: true } });
-  round.clear();
-  assert.equal(round.state.run.telemetry.kilnWager.status, 'lost');
-  const pass = play(t);
-  pass.document.dispatch('keydown', { key: 'Escape' });
-  assert.equal(pass.deck.hasDecision('swarm:kiln'), true, 'Escape no longer passes the wager; ui/input.js opens Pause');
-  assert.equal(pass.deck.size, 1);
-  assert.equal(pass.deck.choose('swarm:kiln', 'pass', 'keyboard'), true, 'the explicit Pass choice still answers');
-  assert.equal(pass.deck.size, 0);
-  pass.clear();
-  assert.equal(pass.state.run.telemetry.kilnWager, undefined);
-  assert.equal(pass.state.run.credits, round.state.run.credits);
-});
-
-test('chain terms survive a quiet opening but only pay the matching round', t => {
+test('the round-1 breath carries the first card only; the first bet is after round 2, and winning it doubles the round', t => {
   const game = play(t);
-  game.deck.gamepadNav('down');
-  game.deck.gamepadCapture({ accept: { pressed: true } });
-  game.next();
-  assert.equal(game.state.run.credits, 120);
-  game.bus.emit('swarm:chain', { chain: 10, best: 10, wave: 2 });
-  game.clear();
-  assert.equal(game.state.run.credits, 252);
+  assert.equal(game.breath() ?? null, null, 'no bet in the breath after round 1');
+  game.nextRound();
+  assert.equal(game.state.run.wave, 2);
+  const offer = game.breath(); // after round 2
+  assert.deepEqual(offer, { id: 'clean', forWave: 3 });
+  // A different bet than the one offered is not on the books.
+  game.bus.emit('swarm:eventVerdict', { eventId: 'kiln', wave: 3, runToken: game.state.run.retireToken, choice: 'chain' });
+  assert.equal(game.state.run.telemetry.kilnWager, undefined);
+  game.takeBet();
+  assert.deepEqual(game.state.run.telemetry.kilnWager, { id: 'clean', status: 'open', forWave: 3 });
+  assert.equal(game.state.run.telemetry.kilnOffer, null);
+  game.nextRound();
+  assert.equal(game.state.run.wave, 3);
+  const before = game.state.run.credits;
+  game.clear(); // 120 sweep, no hull hit: the bet pays the same 120 again
+  assert.equal(game.state.run.credits - before, 240);
+  assert.equal(game.state.run.telemetry.kilnWager.status, 'won');
+  assert.equal(game.state.run.telemetry.kilnWager.paid, 120);
 });
 
-for (const drop of [true, false]) test('boss lock ' + (drop ? 'broken on a live boss forfeits the bonus' : 'cleared by the kill pays the bonus'), t => {
+test('a hull hit loses the bet and costs nothing; an explicit pass leaves no bet at all', t => {
+  const lost = play(t);
+  lost.breath(); // after round 1: no bet yet
+  lost.nextRound();
+  lost.breath(); // after round 2: the first bet, for round 3
+  lost.takeBet();
+  lost.nextRound();
+  const beforeLost = lost.state.run.credits;
+  lost.bus.emit('combat:damage', { targetId: 1, shieldDamage: 100, hullDamage: 1 });
+  lost.clear();
+  assert.equal(lost.state.run.credits - beforeLost, 120, 'the round still pays its own sweep');
+  assert.equal(lost.state.run.telemetry.kilnWager.status, 'lost');
+  assert.equal(lost.state.run.telemetry.kilnWager.paid, 0);
+
+  const passed = play(t);
+  passed.breath(); // after round 1: no bet yet
+  passed.nextRound();
+  passed.breath(); // after round 2: the first bet, for round 3
+  passed.takeBet('pass');
+  assert.equal(passed.state.run.telemetry.kilnWager, undefined);
+  passed.nextRound();
+  const beforePass = passed.state.run.credits;
+  passed.clear();
+  assert.equal(passed.state.run.credits - beforePass, 120);
+  assert.equal(passed.state.run.telemetry.kilnWager, undefined);
+});
+
+test('the breath offer lapses unanswered when the round starts, and a late verdict is refused', t => {
   const game = play(t);
-  game.document.dispatch('keydown', { code: 'Digit8' });
-  for (let i = 1; i < 5; ++i) game.next();
+  game.breath(); // after round 1: no bet yet
+  game.nextRound();
+  const offer = game.breath(); // after round 2: the first bet
+  game.nextRound(); // sends the breath away unanswered, as Later does in play
+  assert.equal(game.state.run.telemetry.kilnOffer, null, 'the unanswered offer lapses with the breath');
+  game.bus.emit('swarm:eventVerdict', { eventId: 'kiln', wave: offer.forWave, runToken: game.state.run.retireToken, choice: offer.id });
+  game.tick();
+  assert.equal(game.state.run.telemetry.kilnWager, undefined);
+});
+
+test('the boss lock is the round-5 bet, and chain is the round-7 bet', t => {
+  const game = play(t);
+  game.breath(); // after round 1: no bet yet
+  game.nextRound();
+  game.breath(); // after round 2: clean for 3, let it lapse
+  game.nextRound();
+  game.breath(); // after round 3: clean for 4, let it lapse
+  game.nextRound();
+  // Round 4 passes unanswered; the offer in its breath covers boss round 5.
+  const offer5 = game.breath(); // clears round 4
+  assert.deepEqual(offer5, { id: 'sigil', forWave: 5 });
+  game.takeBet();
+  game.nextRound();
+  assert.equal(game.state.run.wave, 5);
   const boss = { id: 2, alive: true, hull: 100, data: { boss: { kind: 'swarm', wave: 5 } } };
   game.state.entities.set(2, boss);
   game.state.player.targetId = 2;
-  game.tick();
-  game.state.player.targetId = null;
-  if (drop) game.tick();
+  game.tick(); // locks the boss
   boss.alive = false;
   game.bus.emit('entity:killed', { id: 2, killerId: 1 });
+  const beforeBoss = game.state.run.credits;
   game.clear();
-  assert.equal(game.state.run.credits, drop ? 600 : 612);
+  assert.equal(game.state.run.credits - beforeBoss, 240);
+  assert.equal(game.state.run.telemetry.kilnWager.status, 'won');
+
+  // Round 6's bet (clean) lapses; the breath after round 6 offers chain for round 7.
+  game.nextRound();
+  game.breath(); // clears round 6
+  const offer7 = game.state.run.telemetry.kilnOffer;
+  assert.deepEqual(offer7, { id: 'chain', forWave: 7 });
+  game.takeBet();
+  game.nextRound();
+  assert.equal(game.state.run.wave, 7);
+  const beforeChain = game.state.run.credits;
+  game.bus.emit('swarm:chain', { chain: 10, best: 10, wave: 7 });
+  game.clear();
+  assert.equal(game.state.run.credits - beforeChain, 240);
+  assert.equal(game.state.run.telemetry.kilnWager.status, 'won');
 });
 
-test('12 seconds of flight automatically pass the wager and a late answer cannot debit or award Scrap', t => {
-  const { state, deck, tick, bus, clear } = play(t);
-  const late = { eventId: 'kiln', runToken: state.run.retireToken, choice: 'clean', wave: 1 };
-  const start = state.run.credits;
-  state.simTime = 11.9;
-  tick();
-  assert.equal(deck.raisedId, 'swarm:kiln');
-  state.simTime = 12 + 1 / 60;
-  bus.emit('swarm:eventVerdict', late); // Input can arrive before the sim step retires the offer.
-  tick();
-  assert.equal(deck.size, 0);
-  assert.equal(state.run.credits, start);
-  assert.equal(state.run.phase, 'active');
-  bus.emit('swarm:eventVerdict', late);
-  clear();
-  assert.equal(state.run.telemetry.kilnWager, undefined);
-  assert.equal(state.run.credits, start + 120);
+test('a saved unanswered offer answers after resume: the tracker rebuilds from telemetry', t => {
+  const game = play(t);
+  game.breath(); // after round 1: no bet yet
+  game.nextRound();
+  const offer = game.breath(); // after round 2: the first bet, left open in the saved draft
+  assert.deepEqual(offer, { id: 'clean', forWave: 3 });
+  game.owner._kiln = null; // resume restores telemetry wholesale, with no live tracker
+  game.takeBet();
+  assert.deepEqual(game.state.run.telemetry.kilnWager, { id: 'clean', status: 'open', forWave: 3 });
+});
+
+test('a checkpoint opening armory offers no bet before its first round is flown', t => {
+  const game = play(t);
+  const run = game.state.run;
+  run.telemetry.kilnOffer = null;
+  run.telemetry.kilnWager = undefined;
+  run.telemetry.startWave = 11;
+  run.wave = 10; // parked one below the bought entry, as runSession leaves it
+  game.owner._offerKilnBreathBet(run);
+  assert.equal(run.telemetry.kilnOffer, null, 'no bet in the Round 11 opening armory');
+  run.wave = 11; // round 11 flown in this run: its breath offers the round-12 bet
+  game.owner._offerKilnBreathBet(run);
+  assert.deepEqual(run.telemetry.kilnOffer, { id: 'clean', forWave: 12 });
+  game.owner._kiln = null;
 });

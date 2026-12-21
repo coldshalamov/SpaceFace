@@ -11,7 +11,6 @@
 // Headless safety: promptDeck.js is importable without a DOM, and with no live deck instance
 // (node tests, probes) the adapter's verbs simply no-op.
 
-import { KILN_WAGERS } from '../data/swarmCourseCast.js';
 import { getPromptDeck } from './promptDeck.js';
 
 export function createEncounterChoicePrompt(ctx = {}) {
@@ -134,27 +133,8 @@ export function createEncounterChoicePrompt(ctx = {}) {
   // `wager.timeout`) — this adapter renders the offer and returns exactly one
   // `swarm:eventVerdict`, never a second clock and never a guess at the stakes.
   const SWARM_WAGER_DECK_ID = 'swarm:event-wager';
-  const kilnId = 'swarm:kiln';
-  const closeKiln = () => getPromptDeck()?.resolveDecision(kilnId);
-  function openKiln(p) {
-    const deck = getPromptDeck();
-    if (!deck || !p?.kilnOffer) return;
-    const { runToken, deadlineAt } = p.kilnOffer;
-    if (ctx.state?.simTime >= deadlineAt) return;
-    deck.offerDecision({
-      id: kilnId, sender: 'MADAME KILN', headline: 'Clear for +10% Scrap',
-      statusFlag: 'FREE BET', detail: 'Auto-pass', deadlineAt,
-      // This offer has no outstanding settlement to wait for. Retire it at
-      // the same instant as the sim, without the usual reply grace period.
-      onTick() { if (ctx.state?.simTime >= deadlineAt) closeKiln(); },
-      choices: [...KILN_WAGERS, { id: 'pass', label: 'Pass', cancel: true }],
-      onChoose(choice) {
-        closeKiln();
-        bus.emit('swarm:eventVerdict', { eventId: 'kiln', wave: 1, runToken, choice });
-      },
-    });
-  }
-  const kilnOffs = [bus.on('run:waveStarted', openKiln), bus.on('run:waveCleared', closeKiln), bus.on('run:ended', closeKiln)];
+  // Kiln's own bet is gone from this deck: it is offered in the between-round breath
+  // (src/ui/pilotCards.js) with no flight clock, never as a card over a live round.
 
   const swarmWagerOffered = (payload) => {
     if (!payload || !payload.eventId || !payload.wager) return false;
@@ -215,7 +195,6 @@ export function createEncounterChoicePrompt(ctx = {}) {
     choose: () => false,
     tick: () => {},
     destroy: () => {
-      for (const off of kilnOffs) off?.();
       warnedDefenseIds.clear();
       try { bus.off && bus.off('encounter:choiceOffered', offered); } catch (_) {}
       try { bus.off && bus.off('encounter:resolved', resolved); } catch (_) {}
