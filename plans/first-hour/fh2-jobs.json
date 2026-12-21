@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"lead-1220-load-and-tools","scope":"foundation","direction":"From the 20 Dec evening clean flight: the shader program table is most of the Swarm wait, and the world-still tool does not show the game players see.","parts":["DIRECT-SHADER-PROGRAMS","FX-WORLD-STILLS-MATCH-GAME"]},
     {"id":"lead-1220-director","scope":"foundation","direction":"Director gaps found by the lead on 20 Dec by looking at the game: the Foundry has no identity yet, and 547 first-hour designs sit outside the work list.","parts":["DIRECT-FOUNDRY-WORKS","DIRECT-OLD-ROWS-SWEEP"]},
     {"id":"director-briefs-followups","scope":"foundation","direction":"Follow-ups for the director briefs of 20 Dec (first ten minutes, ten moments, card set) where the change lands on a row already built or in flight. Each rides behind the row it changes.","parts":["PLAY-KESSLER-WEIGHS-IT","PLAY-ROPE-RAZOR-RELEASE","PLAY-ESCAPE-RADIO-BELL","PLAY-FIXER-POINTS-AT-MILL","DIRECT-BENDS-NAME-CHECK","FX-MILL-HALVES-LOOK","CONTENT-ONE-CATHEDRAL"]},
     {"id":"fight-glass-no-units","scope":"foundation","direction":"Director call C1: the fight glass carries no units. Swarm always and an engaged Adventure fight show range as pips and arrow size, never metres, m/s or ETA; calm travel keeps its numbers.","parts":["FX-HUD-NO-UNITS-GLASS","FX-HUD-NO-UNITS-EDGES","FX-HUD-NO-UNITS-TIDY"]},
@@ -62072,7 +62073,7 @@
       "lane": "direct",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 6,
+      "priority": 14,
       "seat": "director",
       "budgetMin": 240,
       "parallelSafe": true,
@@ -62083,8 +62084,8 @@
         "plans/first-hour/briefs/dir.foundry-works.md"
       ],
       "tests": [],
-      "player": "The first room every Swarm pilot sees is a working foundry: heat and machine light on the deck, machines that move and can be used, a hall with a far end, and a reason to look around. Today it reads as an empty dark parking lot of blank navy plates with white road dashes.",
-      "design": "What the lead saw (20 Dec, .devshots/world-stills/verb-gunhit-foundry.png and foundry-r1-t*.png): a flat, evenly dark navy plate grid; flat white freight-lane dashes that read as road paint; no machinery in frame; no warm working light; nothing to look at; the pilot readable only by its own cyan light pool. Ships are small against the plates.\nCanon: 01_THE_GAME.md and the owner ruling \"the Foundry is a factory with gravity, an enclosed hall\" (memory 12-08). build_map.md look rules: every glow has a source and lands on surfaces; warm key light, deep blue shadows; no rings around anything.\nOpen design references that no foundation row owns, all unbuilt (read each brief by id with node plans/first-hour/fh2-status.mjs --job=<id>): fh2-x-foundry-works (\"a working machine from the first second\"), fh2-x-art-foundry (scuffed deck, toothed press, distant cranes), fh2-look-world-foundry-gate-light-shafts, fh2-feel-environment-foundry-bridge-crane (a billet falls where the siren says), fh2-gap-round-backdrops (each round opens onto a different vista past the wall), fh2-refvid-04-foundry-opening, fh2-refvid-06-foundry-landscape. Their owning design group w2-art-foundry points at PLAY-SCENE, which landed 6a139878c3 with a port-finish change only.\nAlso read what has landed so you build on it, not beside it: the shipped light bake (0d2cc426f5), scorch decals (e74a736752), PLAY-SCENE (6a139878c3), the Foundry machines catching throws, and DIRECT-ROUND-SHEETS dir.rounds-foundry.md (thirty round sheets, which name what each round puts on the floor).\nWrite dir.foundry-works.md: the Foundry as one place with its own identity, distinct from Helios, Lagrange and Cryo. It must not look like the other places in different paint. Cover: (1) the light (what makes it, where it lands, the warm-to-cold value structure that makes the pilot and enemies read; no rings); (2) the deck (material, wear, markings that are stencil and hazard paint, never road paint, at a scale that gives ships a size); (3) the machines on the floor and their rhythm across a round (press, crane, furnace, conveyor; what each does to a body thrown into it, timed in seconds); (4) the walls and the far end (what is past the wall each round); (5) its sound air (hand to FX-ROOM-SOUND-IDENTITY as one line, not a design); (6) a shot list of four frames that prove it.\nTRADEOFFS to name and settle with numbers: detail versus frame time on an Intel-graphics laptop (instanced props, baked light, no per-frame scene walks; budget the draw calls); spectacle versus reading the fight (the deck must stay darker than every ship and every threat; machines move on telegraphed rhythms, never randomly); density versus room to fly and throw (the floor stays mostly open; machines sit on the walls and in named bays).\nThen cut it into builder jobs with fnd-add (art board on astra for models, light and materials; engine for machine behaviour; ember for placements and data), each at most 90 minutes and four source files, each with a world still id the builder takes and opens. Mark each fh2 reference row it absorbs with supersededBy or absorbedInto by a targeted edit, one row at a time.",
+      "player": "The first room every Swarm pilot sees is a working foundry: heat and machine light on the deck, machines that move and can be used, a hall with a far end, and a reason to look around. Today the hall has character but flat even light, and the pilot is the hardest thing on screen to find.",
+      "design": "What the lead saw (20 Dec). CORRECTION: the world-still tool renders the Foundry far darker and emptier than the game (compare .devshots/world-stills/verb-gunhit-foundry.png with the real flight frame .devshots/play-route/dir-2door-6d0a22e80e/03-swarm-flight-b.png); judge only from real flight frames or world stills after FX-WORLD-STILLS-MATCH-GAME. The real frame already has identity: worn warm-grey steel deck, hazard chevrons, a press bay with a hot orange mouth, a sprayed grin on the wall, crates and rocks. What is wrong in it: the pilot is small and low in contrast against the grey deck (the hardest thing to find on screen); the light is flat and even, with no warm key against deep blue shadow and no pools; the grey zebra bars read as a road crossing; the far end and the hall above are not seen. Canon: 01_THE_GAME.md and the owner ruling \"the Foundry is a factory with gravity, an enclosed hall\" (memory 12-08). build_map.md look rules: every glow has a source and lands on surfaces; warm key light, deep blue shadows; no rings around anything.\nOpen design references that no foundation row owns, all unbuilt (read each brief by id with node plans/first-hour/fh2-status.mjs --job=<id>): fh2-x-foundry-works (\"a working machine from the first second\"), fh2-x-art-foundry (scuffed deck, toothed press, distant cranes), fh2-look-world-foundry-gate-light-shafts, fh2-feel-environment-foundry-bridge-crane (a billet falls where the siren says), fh2-gap-round-backdrops (each round opens onto a different vista past the wall), fh2-refvid-04-foundry-opening, fh2-refvid-06-foundry-landscape. Their owning design group w2-art-foundry points at PLAY-SCENE, which landed 6a139878c3 with a port-finish change only.\nAlso read what has landed so you build on it, not beside it: the shipped light bake (0d2cc426f5), scorch decals (e74a736752), PLAY-SCENE (6a139878c3), the Foundry machines catching throws, and DIRECT-ROUND-SHEETS dir.rounds-foundry.md (thirty round sheets, which name what each round puts on the floor).\nWrite dir.foundry-works.md: the Foundry as one place with its own identity, distinct from Helios, Lagrange and Cryo. It must not look like the other places in different paint. Cover: (1) the light (what makes it, where it lands, the warm-to-cold value structure that makes the pilot and enemies read; no rings); (2) the deck (material, wear, markings that are stencil and hazard paint, never road paint, at a scale that gives ships a size); (3) the machines on the floor and their rhythm across a round (press, crane, furnace, conveyor; what each does to a body thrown into it, timed in seconds); (4) the walls and the far end (what is past the wall each round); (5) its sound air (hand to FX-ROOM-SOUND-IDENTITY as one line, not a design); (6) a shot list of four frames that prove it.\nTRADEOFFS to name and settle with numbers: detail versus frame time on an Intel-graphics laptop (instanced props, baked light, no per-frame scene walks; budget the draw calls); spectacle versus reading the fight (the deck must stay darker than every ship and every threat; machines move on telegraphed rhythms, never randomly); density versus room to fly and throw (the floor stays mostly open; machines sit on the walls and in named bays).\nThen cut it into builder jobs with fnd-add (art board on astra for models, light and materials; engine for machine behaviour; ember for placements and data), each at most 90 minutes and four source files, each with a world still id the builder takes and opens. Mark each fh2 reference row it absorbs with supersededBy or absorbedInto by a targeted edit, one row at a time.",
       "check": "node scripts/fleet/fnd-add.mjs <spec> --dry lists no problems; three rows read cold leave the builder nothing to decide; each art row names a world still that shows its change.",
       "deletes": [],
       "firmness": "direct",
@@ -62127,6 +62128,71 @@
         "Lead director (20 Dec): added after looking at the Foundry frame and finding 547 open first-hour rows outside the foundation picker."
       ],
       "outcome": "Designs the first-hour pass wrote down (cranes, light shafts, chart arrows, worker restart, particle cleanup) either get built or are retired on purpose, instead of sitting invisible to every builder."
+    },
+    {
+      "id": "DIRECT-SHADER-PROGRAMS",
+      "board": "director",
+      "title": "The Swarm door reaches control in seconds, not half a minute, because the game needs few shader programs and never compiles one twice",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 3,
+      "seat": "director",
+      "budgetMin": 240,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "plans/first-hour/briefs/dir.shader-programs.md"
+      ],
+      "tests": [],
+      "player": "Press Swarm and fly within the target (Launch to control 5 s, title 10 s; PERFORMANCE-PLAN.md Target) instead of 33.6 s, on this Intel-graphics laptop, with no new hitch in the fight.",
+      "design": "Measured (20 Dec 21:20, report.json openingEvidence, busy machine): Swarm Launch to control 33.6 s, of which render-pipelines 27.6 s; ledger step cook.programTable 18.5 s for 69 programs (~270 ms each on Intel 7D45 through ANGLE D3D11); exact.cast-decode 3.1 s; exact.submission 3.6 s. Program census: 62 programs exist at title-cache-begin, 109 at first-playable. titleSwarmWarm is null (the probe clicks Swarm at once, as an eager player does). Adventure: 26.5 s, render-pipelines 16.8 s, sim-worker-ready 7.0 s.\nOwner ruling (00_RULINGS.md ~line 434): loading gets faster only by doing the same work better: parallel shader compiles, warm caches across launches, preparing the next run while the player sits on the title or Run Over, smaller assets, better ordering; never by deferring work into the fight (no new gameplay hitch).\nCode to read first: src/render/pipelineReadiness.js (compileFlightPrograms, prepareFlightPrograms ~2980-3220, issueProgramSlices), the program factory behind renderer.spacefaceProgramFactory.declaredPrograms(), src/render/gpuQueuePace.js (makeGpuQueuePacer: parallel route), src/render/compilePipelinesSafely.js, src/render/openingEffectWarm.js, the title cache that reaches 62 programs, and LOAD-22 (bfd8e16009, 890753708f) which just changed opening admission.\nAnswer with numbers, then decide: (1) list all 109 programs by recipe (material family plus the defines that make it unique) and say which differ only in defines an A-list engine would carry as uniforms or a small fixed permutation set; set a target program count for the Swarm opening and for Adventure; (2) is KHR_parallel_shader_compile present on this ANGLE build, and are the 69 programs actually issued together and polled, or linked one at a time; (3) does a second launch reuse the browser and Electron GPU program cache (Chromium persists ANGLE program binaries per profile; check the packaged Electron profile keeps it and nothing clears it); (4) what of the Swarm table can be compiled during the title and setup screens, where the player spends seconds, and why titleSwarmWarm never ran.\nTRADEOFFS to settle with numbers: fewer, larger uber-shaders cost some GPU time per pixel on an Intel iGPU (Adventure world draw is already 14.1 ms p50); warming on the title must never stutter the title screen; a cache is worth nothing on first launch, which is the launch reviewers time.\nThen cut the plan into builder jobs with fnd-add (engine board, render work goes to astra by board art where it is a shader or material change), each at most 90 minutes and four source files, each with the probe line that shows its effect (node scripts/fleet/game-lock.mjs run -- node scripts/probe-player-build.mjs --route-only --chromium-hardware --baseline-source=<overlay> and the openingEvidence ledger), first job the largest cut.",
+      "check": "node scripts/fleet/fnd-add.mjs <spec> --dry lists no problems; the brief gives the program list with counts and the four answers; three rows read cold leave the builder nothing to decide.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-SHADER-PROGRAMS"
+      ],
+      "leadNotes": [
+        "Lead director (20 Dec 21:20 flight): the Swarm load is mostly shader programs; world stills do not show what the player sees."
+      ],
+      "outcome": "Press Swarm and fly within the target (Launch to control 5 s, title 10 s; PERFORMANCE-PLAN.md Target) instead of 33.6 s, on this Intel-graphics laptop, with no new hitch in the fight."
+    },
+    {
+      "id": "FX-WORLD-STILLS-MATCH-GAME",
+      "board": "art",
+      "title": "A world still shows the same picture the player sees",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 4,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "scripts/engine/world-stills.mjs",
+        "scripts/engine/world-stills"
+      ],
+      "tests": [],
+      "player": "No player change. Every art and look builder judges its work from world stills; today a Foundry still is a dark navy, near-empty floor with a light pool around the pilot, while the real flight frame of the same hall is a warm-grey worn deck with hazard paint and no pool. Builders and reviewers are tuning against a picture players never see.",
+      "design": "Evidence: .devshots/world-stills/verb-gunhit-foundry.png (still host) against .devshots/play-route/dir-2door-6d0a22e80e/03-swarm-flight-b.png (the live game, hardware Chromium, quality preset medium, 1280x720). Deck albedo, exposure, tone, the baked Foundry light (assets/background/foundry-light-bake.*, shipped by 0d2cc426f5) and the camera height differ.\nMake the still host render through the same path as the live game: the same quality preset (medium) and resolution, the same render graph and post (HDR, tone map, exposure), the same shipped light bake and environment, the same default camera zoom as the door the stage is in. Find each difference by comparing what the still host sets up with what the live launch sets up (the live path starts from the ordinary launch in src/main.js); remove the still-only setup rather than adding a second copy of the live setup, so there is one way to build the scene.\nWhere the still host must differ (world time frozen, no HUD), say so in one comment line at that place.\nDo not change any game look file. Only the still host and its stages change.",
+      "check": "Inside game-lock: node scripts/engine/world-stills.mjs show foundry-r1-t100 and adv-helios-station-t500; open both PNGs and the two play-route frames .devshots/play-route/dir-2door-6d0a22e80e/02-swarm-flight-a.png and 05-adventure-flight-a.png; deck colour, exposure and camera height match by eye. Put the four images side by side in the receipt.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-WORLD-STILLS-MATCH-GAME"
+      ],
+      "leadNotes": [
+        "Lead director (20 Dec 21:20 flight): the Swarm load is mostly shader programs; world stills do not show what the player sees."
+      ],
+      "outcome": "No player change. Every art and look builder judges its work from world stills; today a Foundry still is a dark navy, near-empty floor with a light pool around the pilot, while the real flight frame of the same hall is a warm-grey worn deck with hazard paint and no pool. Builders and reviewers are tuning against a picture players never see."
     }
   ]
 }
