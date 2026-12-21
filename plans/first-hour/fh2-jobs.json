@@ -14398,6 +14398,8 @@
   },
   {
     "id": "fh2-u-quiet-sabotage",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): retired; a stealth mode would be a second way to play the outlaw life beside the one PLAY-OUTLAW-HOUR builds."],
+    "closed": "Cut on 21 December 2026 (DIRECT-OLD-ROWS-SWEEP): it asks for a temporary stealth mode, a new verb nobody ruled in (owner, 13 December: core verbs must work, never invent verbs). The unseen play the game already offers is the Quiet Passage job (src/data/heatLure.js buildQuietPassageOffer) and slipping the law after a crime, which PLAY-OUTLAW-HOUR and PLAY-ESCAPE-RADIO-BELL finish in the first hour.",
     "board": "design",
     "title": "An undetected sabotage run: slip in quiet and finish a reactor job unseen",
     "lane": "sim",
@@ -14680,6 +14682,8 @@
   },
   {
     "id": "fh2-u-faction-strike-chains",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): retired; covered by the front-tilt rules already in factions.js."],
+    "closed": "Cut on 21 December 2026 (DIRECT-OLD-ROWS-SWEEP): the game already has fronts you can tilt by fighting on them (src/systems/factions.js, PQ-170: a kill on the contested sector of a warring pair banks FRONT_KILL_MOMENTUM, blockade and siege kills bank more). A separate strike-chain offer would be a second system for the same idea, and its payoff, the front moving a little on the chart, is a number rather than a fight.",
     "board": "design",
     "title": "Push a faction war with strike chains at tense moments",
     "lane": "sim",
@@ -15176,6 +15180,8 @@
   },
   {
     "id": "fh2-d-practice-yard-retire-dione",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): built; checked at HEAD."],
+    "built": "496151bfdc deleted src/missions/dioneTargetPractice.js and its test; saved boards that still hold the old offer drop it on load (src/systems/missionBoardOps.js, the dione_target_practice_offer splice), and the practice yard beside Helios landed with fh2-d-practice-yard-place.",
     "board": "design",
     "title": "The Dione target-practice offer is retired and points to the yard beside Helios",
     "lane": "sim",
