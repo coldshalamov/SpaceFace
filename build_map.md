@@ -102,11 +102,11 @@ Never: thanks, congratulations, "successfully", "Select a…", "Mission complete
 - *Dead quiet.* A room, a dock or a sector with nothing moving and nobody wanting anything. Every place gets something that moves and someone who reacts.
 - *Process as product.* Tests of documents, probes nobody runs, plans that say wait. Delete them (the diet jobs).
 
-**Version 1.** In: Swarm complete (three rooms, thirty rounds, five bosses, cards, pairs, legendaries, unlock per run); Adventure's first shift (Helios and its two neighbours, Contract 47-A through Book 3, the first relic, the outlaw first hour, one claim, one deep place). Out, and deleted: the Circuits racing board, the kinetic league, the orbital gallery, the Swarm Hangar, Fortify, the older Boss Circuit. Kept: the six speed jobs and stunts. Everything after version 1 stays on the list at a lower rank; nothing is thrown away.
+**Version 1** comes in two sales: Swarm first, then Adventure's first shift for people who already own it. In: Swarm complete (three rooms, thirty rounds, five bosses, cards, pairs, legendaries, unlock per run); Adventure's first shift (Helios and its two neighbours, Contract 47-A through Book 3, the first relic, the outlaw first hour, one claim, one deep place). Out, and deleted: the Circuits racing board, the kinetic league, the orbital gallery, the Swarm Hangar, Fortify, the older Boss Circuit. Kept: the six speed jobs and stunts. Everything after version 1 stays on the list at a lower rank; nothing is thrown away.
 
 **Seven boards, by skill.** Every job carries a `board`. Deal work with `node scripts/fleet/fnd-next.mjs <n> --board=<board>`. An ordinary deal never hands out a director job.
 
-| Board | Who | Kind of work | Open now |
+| Board | Who | Kind of work | Open on 20 December |
 |---|---|---|---|
 | `engine` | strongest coders | simulation, saves, loading, structure, file splits | 138 |
 | `design` | builders with judgment | rounds, cards, jobs, story, economy, enemies | 55 |
@@ -120,9 +120,9 @@ Never: thanks, congratulations, "successfully", "Select a…", "Mission complete
 
 | Area | The bar | Where it stands | The call | Jobs |
 |---|---|---|---|---|
-| Speed and loading | 60 frames on the laptop, control in ten seconds | 20 frames in the Foundry, 17 to 21 seconds to control on the last flown build | Speed has an owner at every batch; nothing is made emptier or uglier to get it | GATE-15, GATE-16, GATE-23, STRUCT-SPLIT-RESIDENCY |
+| Speed and loading | 60 frames on the laptop, control in ten seconds | 20 frames in the Foundry, 17 to 21 seconds to control on the last flown build | The fight itself runs at 60 on the laptop because the room is built to a budget; nothing is made emptier or uglier to get it | GATE-15 and the room budget jobs in the `hit` groups |
 | Flight and the two views | Star Fox 64's roll, Rocket League's weight | No roll, dodge or dash exists; the chase view has no sight of its own | The wheel glides into chase; a roll shakes a missile; chase gets a gunsight and powers aim at it | CAM-WHEEL-TO-CHASE, PLAY-BREAK-ROLL, PLAY-CHASE-SIGHT, FX-SHIP-BODY-LANGUAGE, FX-SPEED-READ |
-| The Rope | Spider-Man's swing, Just Cause's grapple | Thin and quiet; refusals are silent | Larger than life: kick, easy orbit, launch; tension you can see and hear; what you hold is a shield | PLAY-SWING, PLAY-ROPE-TELLS, PLAY-ROPE-NO-SILENT-NO, SIM-HELD-BODY-BLOCKS, FX-27, FX-33, FX-34, FX-37 |
+| The Rope and the haul | Spider-Man's swing, Katamari's ball | The Rope swings one thing at a time | A dead ship sticks to what you swing. Grow it, let it go, watch it burst. Numbers in [the hit game](plans/first-hour/briefs/dir.hit-game.md) | the `hit-haul` jobs, PLAY-ROPE-TELLS, PLAY-ROPE-NO-SILENT-NO, SIM-HELD-BODY-BLOCKS, FX-27, FX-33, FX-34, FX-37 |
 | Powers and the throw | Control's Launch, the gravity gun, StarCraft's box | Each power has one form; a throw is hard to follow | Every power has its bends; the path shows before the throw and the tail after | CONTENT-POWERS-WHOLE, FX-THROW-READS, `review-throws-and-guns` |
 | Guns and hits | Doom Eternal's feedback | Hits land without weight; walls stop the ship dead | Weight on the struck body; walls bank; damage shows on the hull; one collision law | FX-HIT-WEIGHT, SIM-WALL-BANK, FX-DAMAGE-SHOWS, STRUCT-ONE-COLLISION-LAW, `review-wrecks-and-hits` |
 | Enemies | Hades' readable attacks, Halo's roles | Tells are faint; nothing fires a missile at the pilot | Every attack has a wind-up you can see; missiles join the cast and every tool answers them | PLAY-ENEMY-TELLS, SIM-SEEKERS-ANSWERED, PLAY-FIRST-DART, `review-enemy-passes` |
@@ -146,7 +146,7 @@ Never: thanks, congratulations, "successfully", "Select a…", "Mission complete
 
 **Order.** The priority number on the row decides, on every board. It is the milestone in the Director's order above. A prerequisite inherits the best number of anything waiting on it.
 
-**One thing only the owner can settle.** The music is synthesised. FX-MUSIC-ARRANGEMENT builds the layers and rules a real score plugs into. A game at this bar needs a composer or licensed tracks for that score.
+**One thing only the owner can settle.** The music is synthesised. FX-MUSIC-ARRANGEMENT builds the layers and rules a real score plugs into. A game at this bar needs a composer or licensed tracks for that score. The first purchase is one short track that follows the haul, because it is under every clip.
 
 ### Director board
 

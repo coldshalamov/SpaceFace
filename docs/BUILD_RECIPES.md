@@ -128,8 +128,9 @@ export const groups = [{ id: 'rounds-foundry', direction: 'The Foundry, round by
    the job will really edit.
 5. `node plans/first-hour/fh2-status.mjs --lint` must add no finding on your rows, and
    `node scripts/fleet/fnd-next.mjs 6 --explain` must still report a valid graph.
-6. The id's first word is the domain: PLAY, SIM, CONTENT, FX, STRUCT. Priorities: 5 to 20 is first-hour
-   critical, 20 to 40 is version 1, 40 and up is later.
+6. The id's first word is the domain: PLAY, SIM, CONTENT, FX, STRUCT. Priority is the milestone: 1 to 9 the
+   first swing, 10 to 19 five strangers, 20 to 39 the free ten rounds, 40 to 59 Swarm on sale, 60 to 89 Adventure, 90 up
+   tidying. Change a row that already exists with `scripts/fleet/fnd-edit.mjs`, never by hand.
 
 ## Fight recipes
 
