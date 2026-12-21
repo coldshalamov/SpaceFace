@@ -1058,6 +1058,16 @@ export function createLoadRequirement(session, spec = {}) {
     /** The key of the frame already noted as submitted, or null. O(1): the draw loop reads
      *  it every frame and must not snapshot the whole membership to do so. */
     submittedKey() { return record.submitted ? { ...record.submitted.key } : null; },
+    /** Up to `limit` units still owed (`id:state`), for a refusal receipt. Never on a draw path. */
+    pendingUnitIds(limit = 8) {
+      const ids = [];
+      for (const unit of units.values()) {
+        if (unit.state === 'complete') continue;
+        ids.push(`${unit.id}:${unit.state}`);
+        if (ids.length >= limit) break;
+      }
+      return ids;
+    },
     subscribe,
     isCurrent() {
       return sessionActive() && !record.cancelled && (!owner || owner.requirement === requirement);
@@ -1415,12 +1425,31 @@ export class LoadSession {
   // Flight entry precedes the first uncovered submission. Require the assets
   // here, leaving the submitted-frame condition to the veil's reveal verdict.
   preparedForRun(generation, arrival, contextEpoch) {
-    if (this.aborted || this.disposed) return false;
+    return this.preparedForRunRefusal(generation, arrival, contextEpoch) === null;
+  }
+
+  // Why preparedForRun is false (null when it holds). A refused launch hand-over
+  // carries this verdict instead of a bare false, so its failure names the cause.
+  preparedForRunRefusal(generation, arrival, contextEpoch) {
+    if (this.aborted || this.disposed) {
+      return { reason: 'session-retired', abortReason: this.abortReason == null ? null : String(this.abortReason) };
+    }
     const requirement = this.requirement;
-    if (!requirement?.isCurrent()) return false;
+    if (!requirement) return { reason: 'requirement-missing' };
+    if (!requirement.isCurrent()) return { reason: 'requirement-retired' };
     const view = requirement.snapshot();
-    return view.prepared && !view.failure && !view.cancelled
-      && requirementKeysMatch(view.key, { generation, arrival, contextEpoch });
+    if (view.failure) return { reason: 'requirement-failed', failure: view.failure.code || view.failure.message };
+    if (view.cancelled) return { reason: 'requirement-cancelled', cancelled: view.cancelled };
+    const asked = { generation, arrival, contextEpoch };
+    if (!requirementKeysMatch(view.key, asked)) return { reason: 'key-mismatch', key: { ...view.key }, asked };
+    if (!view.prepared) {
+      return {
+        reason: 'unprepared', completed: view.completedUnits, required: view.requiredUnits,
+        attached: view.attached, receiptsReady: view.receiptsReady,
+        pending: requirement.pendingUnitIds?.() ?? [],
+      };
+    }
+    return null;
   }
 
   currentRequirement() {
