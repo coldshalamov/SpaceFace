@@ -106,16 +106,18 @@ test('Continue resumes the claimed rail without building a page panel and re-spe
   assert.equal(owner.spoken.at(-1), ob.beatAction);
 });
 
-test('Continue resumes a side rail without mounting a page panel', () => {
-  const { state, owner } = host('thrust');
+test('an older save parked on the retired rescue shove resumes at the raider beat, reopened and staged', () => {
+  const { state, owner } = host('rope');
+  const record = owner.serialize();
+  // The retired second rail's record, as an older build wrote it.
+  record.rescue = { active: true, completed: false, current: 'shove', beats: { shove: { state: 'current' } } };
+  owner.deserialize(record);
   const ob = state.onboarding;
-  ob.currentBeat = -1; // saved before the main rail ever spoke
-  ob.rescue = { active: true, completed: false, current: 'shove', beats: { shove: { state: 'current' } } };
-  owner._spawnRescueCast = () => {};
-  assert.equal(owner._resumeSavedRail(), true);
-  assert.equal(owner._buildPanel, undefined, 'no page panel is built on a side-rail resume');
-  assert.equal(ob.active, true);
-  assert.equal(ob.rescue.beats.shove.state, 'current');
+  assert.equal(BEATS[ob.currentBeat].key, 'raider', 'the shove folded into the raider beat');
+  assert.equal(ob.beatDoneAt.raider, undefined, 'the raider beat is reopened, never silently done');
+  assert.equal(ob.castStaged, true, 'the raider beat stages its cast on resume');
+  assert.equal(ob.rescue, undefined, 'the retired record is not carried forward');
+  assert.equal(owner._buildPanel, undefined, 'no page panel is built on resume');
 });
 
 test('a raid beat with no live raider restages the lesson instead of waiting forever', () => {

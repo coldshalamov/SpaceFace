@@ -24,7 +24,7 @@ import { STORY_BEATS } from '../src/data/missions.js';
 import { BEAT_CONTENT, COLD_START } from '../src/data/narrative.js';
 import { BINDINGS } from '../src/ui/bindings.js';
 import { CONTROL_PROMPTS, controlPrompt } from '../src/ui/controlPrompts.js';
-import { onboarding } from '../src/systems/onboarding.js';
+import { BEATS as LIVE_BEATS, onboarding } from '../src/systems/onboarding.js';
 import { missionLogScreen } from '../src/ui/screens/missionLog.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -357,6 +357,22 @@ check('the opening has two radio voices beside the rail: KAEL at 0 s, then the d
   // Tracked-mission nav still yields to the opening beat's own marker.
   assert.match(MISSION_STORY_OPS_SRC, /_tutorialOwnsOpening\(\)/,
     'missions must not force story waypoint/toast over the tutorial opening');
+});
+
+check('the ticket beat is Kessler\'s job and the second rail is gone', () => {
+  // PLAY-ONE-OPENER: one opening, one voice, one job at the first dock. The
+  // swing folded into the rope beat; the ticket beat turns in 47-A.
+  const ticket = LIVE_BEATS.find((b) => b.key === 'ticket');
+  assert.ok(ticket, 'ticket beat exists');
+  assert.equal(ticket.line, "Take Kessler's job.");
+  assert.equal(ticket.done, 'mission:completed', 'turning in 47-A ends the rail');
+  const ropeBeat = LIVE_BEATS.find((b) => b.key === 'rope');
+  const latch = (ropeBeat.followups || []).find((f) => f.on === 'tether:latched');
+  assert.equal(latch.line, 'Rope again — let go.', 'the let-go line carries the verb, glyph added live');
+  assert.doesNotMatch(ONBOARDING_SRC, /_maybeStartRescueBeat|_rescueCurrentKey|_setRescueWaypoint|rescue:started/,
+    'no second rail runs beside the five beats');
+  assert.doesNotMatch(ONBOARDING_SRC, /Press the Rope key again to let go\./,
+    'the typed-key let-go line is deleted');
 });
 
 check('story objective longform is distinct from the B0 flight verb', () => {

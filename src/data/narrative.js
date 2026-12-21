@@ -138,9 +138,6 @@ export const COMMS = {
   // Ghost-ship entries: seeded into the normal rotation. The Tessera is known.
   // Players who aren't paying attention will miss them. That's fine.
   ambient: [
-    { id: 'amb_ghost_vhl', sender: 'FREE FRONTIER RELAY',
-      text: 'VESSEL SIGHTING: VHL-4471-T — TESSERA. OPERATOR: UNKNOWN. INCIDENT 7741. CAUTION ADVISED.',
-      note: "Auto-flag on registry ping. The Tessera is on a watch-list that technically closed 14 months ago. The flag was never cleared because the transfer was never filed." },
     { id: 'amb_berth_avoid', sender: 'HELIOS DOCKMASTER — BERTH 4',
       text: 'NOTICE TO VHL-4471-T: ADJACENT BERTH CREW REQUESTS ALTERNATE ASSIGNMENT.',
       note: "Spacers. Standard superstition. They moved before you could respond. You don't blame them." },

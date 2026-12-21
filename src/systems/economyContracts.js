@@ -56,6 +56,7 @@ import {
   massDeclarationForTarget, massDiscrepancy, normalizeMassScaleState, physicalMassT,
 } from './cargoCustody.js';
 import { slotFitFor } from './cargo.js';
+import { openingTicketSettled } from '../data/starterJobs.js';
 
 const TYPE_BY_ID = new Map(MISSION_TYPES.map((t) => [t.type, t]));
 
@@ -417,6 +418,13 @@ export const economyContracts = {
       const own = this._ensureState();
       const epoch = this._epoch();
       const emittedClasses = new Set();
+
+      // FND-PLAY-ONE-OPENER: at the Helios first dock Kessler's ticket is the
+      // only live offer — no economy row (first-trade included) posts until
+      // it is turned in. Every latch stays open, so the same rows post on
+      // the next dock after the turn-in.
+      if (stationId === FIRST_TRADE_CONTRACT_STATION_ID
+        && isOnboardingActive(this.state) && !openingTicketSettled(this.state)) return;
 
       // G06: one authored first-trade teaching contract at Helios on/after first dock.
       // Emit-only — missions boards the offer via mission:offered. Once per run AND ONLY once

@@ -13,7 +13,6 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { makeEntity } from '../src/core/entity.js';
 import { RESCUE_PROOF_SEED } from '../src/onboarding/rescueOpening.js';
-import { freshRescueState } from '../src/onboarding/rescueOpening.js';
 import { freshStoreSentenceState } from '../src/onboarding/storeSentence.js';
 import { onboarding } from '../src/systems/onboarding.js';
 import { save } from '../src/save/saveSystem.js';
@@ -118,15 +117,12 @@ function boot() {
   return { bus, state, sys, helpers, spawned, seen };
 }
 
-// A mid-rail record: the rescue opening complete and the claimed gate stamped.
+// A mid-rail record from an older build: its retired rescue record is complete (the
+// load drops it) and the claimed gate stamped.
 function midRailState() {
-  const rescue = freshRescueState();
-  rescue.completed = true;
-  rescue.completedAt = 35;
-  for (const key of Object.keys(rescue.beats)) {
-    rescue.beats[key].state = 'done';
-    rescue.beats[key].doneAt = 30;
-  }
+  const done = { state: 'done', doneAt: 30 };
+  const rescue = { active: false, completed: true, completedAt: 35, current: null,
+    beats: { swing: { ...done }, shove: { ...done }, grab: { ...done } } };
   return {
     active: true,
     finished: false,

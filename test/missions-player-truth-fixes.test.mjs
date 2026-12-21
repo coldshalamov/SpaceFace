@@ -71,22 +71,22 @@ test('the Drift rank contract is titled for the mining quota it actually is', ()
   assert.doesNotMatch(drift.title, /haul/i);
 });
 
-test('47-A turn-in: the toast and debrief name the withheld pay and the balance credit that lands', () => {
+test('47-A turn-in: the ticket pays on return — toast and debrief name the paid credit that lands', () => {
   const h = harness();
   const missionId = b0(h).id;
   h.bus.emit('mining:yield', { commodityId: 'cmdty_ore_iron', qty: 1, minerId: 1, pos: { ...h.asteroid.pos } });
   h.bus.emit('dock:docked', { stationId: 'station_helios' });
   const beatCredits = STORY_BEATS[0].reward.credits;
   const landed = h.credits.reduce((sum, row) => sum + row.amount, 0);
-  assert.equal(landed, beatCredits, 'the only credits that land are the beat-0 balance grant');
-  assert.ok(h.credits.every((row) => row.reason === 'story:cold_start'));
+  assert.equal(landed, beatCredits, 'the only credits that land are the 47-A ticket pay');
+  assert.ok(h.credits.every((row) => row.reason === `mission:${missionId}`));
   const done = h.toasts.find((row) => /^Mission complete: Contract 47-A/.test(row.text));
   assert.ok(done, 'completion toast posts');
-  assert.match(done.text, /contract pay withheld/);
-  assert.match(done.text, new RegExp(`\\+${beatCredits} cr posted for balance`));
-  const debrief = h.comms.find((row) => row.note && /withheld/i.test(row.note));
-  assert.ok(debrief, 'the debrief payday note does not say "Paid"');
-  assert.doesNotMatch(debrief.note, /^Paid /);
+  assert.match(done.text, new RegExp(`\\+${beatCredits} cr`));
+  assert.doesNotMatch(done.text, /withheld|posted for balance/);
+  const debrief = h.comms.find((row) => row.note && /cr paid for the sample/.test(row.note));
+  assert.ok(debrief, 'the debrief payday note names the paid sample credit');
+  assert.doesNotMatch(debrief.note, /withheld/i);
   const receipt = h.state.missions.receipts.find((row) => row.missionId === missionId);
   assert.equal(receipt.rewardCr, landed, 'the receipt records what actually landed');
 });

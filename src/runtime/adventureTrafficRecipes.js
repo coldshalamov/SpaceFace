@@ -33,7 +33,7 @@ const firstRaidKey = FIRST_ADVENTURE_TRAFFIC_KEY + stockLayouts.length;
 export function adventureRaidReserveRows(state, recipeForKey) {
   const ob = state.onboarding;
   if (state.world?.currentSectorId !== HELIOS_ACTIVITY_SECTOR_ID || !ob
-      || ob.finished || ob.beatDoneAt?.raider != null || (!ob.rescue && !ob.raid?.active)) return emptyReserve;
+      || ob.finished || ob.beatDoneAt?.raider != null || (ob.castStaged !== true && !ob.raid?.active)) return emptyReserve;
   const rows = [];
   for (let i = 0; i < (ob.raid?.wingDone ? 1 : 2); i++) {
     const key = firstRaidKey + i;

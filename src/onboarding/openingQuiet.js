@@ -16,6 +16,17 @@ export function openingQuiet(state) {
   return true;
 }
 
+// The five-beat rail's current beat key (FND-PLAY-ONE-OPENER folded the old
+// rescue rail into it). The index mirrors BEATS order in systems/onboarding.js,
+// which this light read module does not import (the Range screen reads it).
+const OPENING_BEAT_KEYS = ['rope', 'raider', 'dock', 'ticket', 'free'];
+
+export function openingBeatKey(state) {
+  const ob = state && state.onboarding;
+  if (!ob || typeof ob !== 'object' || !Number.isInteger(ob.currentBeat)) return null;
+  return OPENING_BEAT_KEYS[ob.currentBeat] || null;
+}
+
 // The mission `source` the story stamps on a contract it installs itself (the 47-A cold-start job
 // every New Game carries in the background). The pilot never took it, so it never ends the grace.
 export const STORY_INSTALLED_MISSION_SOURCE = 'storyInstalled';
@@ -64,7 +75,9 @@ export function openingHoldsBerthOffer(state) {
   const done = ob.beatDoneAt || {};
   if (done.dock != null) return false;
   if (done.rope == null) return true;
-  return !!(ob.rescue && ob.rescue.current === 'swing');
+  // The swing folded into the rope beat: once the rope beat is DONE the
+  // throw has landed and the berth chip returns with the next instruction.
+  return openingBeatKey(state) === 'rope' && done.rope == null;
 }
 
 // DEMO-ADV-2 (opening speaks with one voice): the swing lesson is the opening's throw — the authored
@@ -76,26 +89,28 @@ export function openingHoldsBerthOffer(state) {
 export function openingThrowLessonCurrent(state) {
   const ob = state && state.onboarding;
   if (!ob || ob.active !== true || ob.finished === true) return false;
-  const rescue = ob.rescue;
-  return !!(rescue && rescue.current === 'swing');
+  // The folded swing IS the rope beat: latch → reel → let go, current until
+  // the rope beat's DONE lands.
+  return openingBeatKey(state) === 'rope'
+    && !(ob.beatDoneAt && ob.beatDoneAt.rope != null);
 }
 
 // DEMO-ADV-2 (item 2, review): a payoff waits for the whole moment, not only the beat flag. The
-// throw clears `rescue.current` in the same dispatch that unlocks the deed it earned, so every
+// throw completes the rope beat in the same dispatch that unlocks the deed it earned, so every
 // listener that runs after the throw handler — the achievements ledger, then the caption and
 // fanfare — saw the lesson already closed and spoke over the sentence asking for the throw. The
 // wait therefore lasts until the instruction that asked for it has left the glass: onboarding
-// leaves the `rescue:swing` marker standing through the throw and writes the next objective on its
-// following tick. Both callers cap the hold (audio OPENING_PAYOFF_HOLD_MS, toast
-// OPENING_HELD_HOLD_MS), so a stuck marker can never swallow a receipt. Pure read.
+// leaves the rope beat's `onboarding:tether` marker standing through the throw and writes the
+// next objective on its following tick. Both callers cap the hold (audio OPENING_PAYOFF_HOLD_MS,
+// toast OPENING_HELD_HOLD_MS), so a stuck marker can never swallow a receipt. Pure read.
 export function openingThrowPayoffWait(state) {
   if (openingThrowLessonCurrent(state)) return true;
   const ob = state && state.onboarding;
   if (!ob || ob.active !== true || ob.finished === true) return false;
-  const rescue = ob.rescue;
-  if (!rescue || !rescue.beats || !rescue.beats.swing || rescue.beats.swing.state !== 'done') return false;
+  if (!(ob.beatDoneAt && ob.beatDoneAt.rope != null)) return false;
   const wp = state.nav && state.nav.waypoint;
-  return !!(wp && wp.onboarding === true && wp.markerId === 'rescue:swing');
+  return !!(wp && wp.onboarding === true
+    && wp.markerId === 'onboarding:tether');
 }
 
 // OPENING-1b: until the raid is done no NPC tractor may take a body the pilot is latched to, nor work

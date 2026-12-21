@@ -88,9 +88,7 @@ for (const [kind, id, systemName] of [
     const spoken = [];
     helpers.voice = { say(line) { spoken.push(line); return true; } };
     const tutorialLines = [];
-    const rescueStarts = [];
     run.bus.on('tutorial:say', line => tutorialLines.push(line));
-    run.bus.on('rescue:started', payload => rescueStarts.push(payload));
     const unhook = installPhysicsVenueHooks(run.bus, () => ({ state: run.state }));
     let boot;
     const newGame = opts => {
@@ -106,7 +104,7 @@ for (const [kind, id, systemName] of [
       assert.equal(run.state.physicsVenueSession, true);
       assert.equal(adventureActors(run.state).length, 0,
         'loading never installs the 47-A cast or tutorial rescue bodies');
-      assert.equal(tutorial._preparedRescue, null);
+      assert.equal(tutorial._preparedCast, null);
       assert.equal(tutorial.prepareStartingScene(), false);
 
       // This is the same readiness handoff the launcher uses, with no scenario bypass.
@@ -117,7 +115,7 @@ for (const [kind, id, systemName] of [
       await Promise.resolve();
       assert.equal(run.state.physicsVenuePublic.kind, kind);
       assert.equal(adventureActors(run.state).length, 0);
-      assert.equal(rescueStarts.length, 0);
+      assert.notEqual(run.state.onboarding.castStaged, true, 'no opening tableau stages for a temporary venue');
       tutorial._sayTutorial('Adventure-only contextual hint');
       assert.equal(tutorialLines.length, 0, 'the tutorial event voice remains closed');
       assert.equal(spoken.filter(line => line.channel === 'tutorial').length, 0);
@@ -139,11 +137,13 @@ for (const [kind, id, systemName] of [
         'the next ordinary Adventure does not inherit temporary-session suppression');
       assert(adventureActors(run.state).some(entity => entity.data?.scenarioActorId),
         'ordinary New Game retains its authored 47-A opening');
-      assert.equal(run.state.entityList.filter(entity => entity.data?.rescue === true).length, 6);
+      // The one opening tableau: lesson rock, derelict, asteroid wall.
+      assert.equal(run.state.entityList.filter(entity => entity.data?.rescue === true).length, 3);
       run.state.mode = 'flight';
       run.bus.emit('game:started', {});
       assert.equal(run.state.onboarding.active, true);
-      assert.equal(rescueStarts.length, 1, 'Adventure adopts its prepared rescue once');
+      assert.equal(run.state.onboarding.castStaged, true, 'Adventure adopts its prepared opening tableau');
+      assert.ok(run.state.onboarding.openingCast?.rock != null, 'the lesson rock is the adopted prepared body');
       const lineCount = tutorialLines.length;
       tutorial._sayTutorial('Adventure contextual hint');
       assert.equal(tutorialLines.length, lineCount + 1);

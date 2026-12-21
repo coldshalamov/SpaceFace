@@ -39,7 +39,7 @@ import { ADVENTURE_SPEED_CONTRACTS } from '../data/adventureSpeedContracts.js';
 import { RED_KITE } from '../data/redKite.js';
 import { shedNestScrap } from './nestVisit.js';
 import { nestOutcomeReceipt } from '../data/nestVisit.js';
-import { BEAT_HINT, BEAT_TRIGGER, BRANCH_CHAIN_COUNT, BRANCH_CHAIN_TYPE, BRANCH_FACTION, BRANCH_INTRO_BY_BRANCH, CONTRACT_47A_B0_TAG, CONTRACT_47A_B1_TAG, CONTRACT_47A_B2_TAG, CONTRACT_47A_B3_TAG, CONTRACT_47A_SAMPLE_ID, CONTRACT_CLAIM_CUT_PERIOD_S, CONTRACT_CLAIM_FLEE_RANGE_WU, CONTRACT_CLAIM_ORBIT_RAD_PER_S, CONTRACT_CLAIM_PLAYER_RANGE_WU, CONTRACT_CLAIM_SCAN_LABEL, CONTRACT_CLAIM_WORK_RANGE_WU, HOME_FACTION, MISSION_WRECK_COLLISION_MASK, SECTOR_BY_ID, STATION_INFO, STORY_SIGNAL_BY_KIND, TYPE_BY_ID, campaign47aOutcomeKey, campaign47aRouteKind, contractClaimSiteMission, isCapitalBossMission, isStoryBranchIntroOffer, missionHostileSpawnPos, mulberryLocal, normalizeMissionReceipts, normalizeSetPieceSettlements, salvagePoolUnits, setPieceCauseOf, setPieceEventFields } from './missionShared.js';
+import { BEAT_HINT, BEAT_TRIGGER, BRANCH_CHAIN_COUNT, BRANCH_CHAIN_TYPE, BRANCH_FACTION, BRANCH_INTRO_BY_BRANCH, CONTRACT_47A_B0_TAG, CONTRACT_47A_B1_TAG, CONTRACT_47A_B2_TAG, CONTRACT_47A_B3_TAG, CONTRACT_47A_SAMPLE_ID, CONTRACT_CLAIM_CUT_PERIOD_S, CONTRACT_CLAIM_FLEE_RANGE_WU, CONTRACT_CLAIM_ORBIT_RAD_PER_S, CONTRACT_CLAIM_PLAYER_RANGE_WU, CONTRACT_CLAIM_SCAN_LABEL, CONTRACT_CLAIM_WORK_RANGE_WU, HOME_FACTION, MISSION_WRECK_COLLISION_MASK, SECTOR_BY_ID, STATION_INFO, STORY_SIGNAL_BY_KIND, TYPE_BY_ID, campaign47aOutcomeKey, campaign47aRouteKind, contractClaimSiteMission, isCapitalBossMission, isStoryBranchIntroOffer, missionHostileSpawnPos, mulberryLocal, normalizeMissionReceipts, normalizeSetPieceSettlements, salvagePoolUnits, setPieceCauseOf, setPieceEventFields, CONTRACT_47A_REWARD_CR } from './missionShared.js';
 import { crucibleScreenIsLive } from '../missions/corridorOpeningReadModel.js';
 import { QUIET_BERTH_TUNING, QUIET_BERTH_TYPE, SPLIT_MANIFEST_LOTS, SPLIT_MANIFEST_TUNING, SPLIT_MANIFEST_TYPE, YARD_CUES, splitManifestNetOffset, splitManifestWreckOffset, yardSinkPos } from '../data/yardContracts.js';
 import { missionIdentityOf } from '../world/worldRecords.js';
@@ -2317,6 +2317,9 @@ export const missionStoryOps = {
     story.flags = story.flags || {};
     story.flags.contract_47a_skimmed = true;
     const outcome = m.params.blackLineTug?.phase;
+    // The ticket carries the pay now: a lost tug settles at the same 60% the
+    // completion receipt displays (CONTRACT_47A_REWARD_CR * 0.6).
+    if (outcome === 'lost') m.reward_cr = Math.round(CONTRACT_47A_REWARD_CR * 0.6);
     const salvageWreckCount = outcome ? 0 : this._spawnContract47aSkimWrecks(m, where);
     // The sample has reached the berth; the strain reading gives its recovered mass.
     this.bus.emit('comms:popup', {
@@ -2661,7 +2664,10 @@ export const missionStoryOps = {
     const fromIndex = story.beatIndex;
     // Grant beat reward (credits + rep + research + unlock flag).
     if (beat.reward) {
-      if (beat.reward.credits && !options.skipCredits) {
+      // Beat 0 pays on the ticket itself now (reward_cr = CONTRACT_47A_REWARD_CR
+      // at install; the tug-lost 60% scales there too). Posting the story
+      // grant as well paid the first job twice.
+      if (beat.reward.credits && !options.skipCredits && beat.beat !== 0) {
         const amount = beat.beat === 0 && story.flags?.contract_47a_tug_outcome === 'lost'
           ? Math.round(beat.reward.credits * 0.6) : beat.reward.credits;
         this.bus.emit('economy:grantCredits', { amount, reason: `story:${beat.id}` });
@@ -2944,7 +2950,10 @@ export const missionStoryOps = {
         code: CONTRACT_47A_B0_BODY.code,
         contractId: CONTRACT_47A_B0_BODY.contractId,
       },
-      reward_cr: 0,
+      // FND-PLAY-ONE-OPENER: the first ticket pays. The figure's one source is
+      // the story table (STORY_BEATS[0].reward.credits via CONTRACT_47A_REWARD_CR);
+      // the beat-0 story grant no longer posts it a second time (_advanceStory).
+      reward_cr: CONTRACT_47A_REWARD_CR,
       collateral_cr: 0,
       riskTier: 0,
       destStationId: 'station_helios',
@@ -3651,6 +3660,14 @@ export const missionStoryOps = {
       // Saves from before the fair start carry the story-installed 47-A cold-start job with no
       // source. It is the only producer of that tag, so stamp it: a mid-opening save keeps its grace.
       if (row.storyTag === CONTRACT_47A_B0_TAG && row.source == null) row.source = STORY_INSTALLED_MISSION_SOURCE;
+      // Migration (FND-PLAY-ONE-OPENER): saves written while the cold-start
+      // ticket carried reward_cr 0 gain the paying figure on restore — the
+      // story grant that used to post it no longer fires for beat 0. A lost
+      // tug keeps its 60%.
+      if (row.storyTag === CONTRACT_47A_B0_TAG && !(Number(row.reward_cr) > 0)) {
+        row.reward_cr = Math.round(CONTRACT_47A_REWARD_CR
+          * (row.params?.blackLineTug?.phase === 'lost' ? 0.6 : 1));
+      }
       if (row.type === 'tow_recovery') {
         // Old tickets can lack the deferred-spawn bit and carry the previous
         // run's raw latch handle. Reconstruct the job, never infer a delivery.

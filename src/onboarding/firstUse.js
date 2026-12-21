@@ -40,7 +40,7 @@ export const FIRST_USE_LINE = Object.freeze({
   get masslineThrow() {
     const device = getPromptDevice();
     const key = controlPrompt('tether', device);
-    return key ? `Press ${key} again to let go.` : 'Press the Rope key again to let go.';
+    return key ? `Press ${key} again to let go.` : 'Rope again — let go.';
   },
   masslineHitchhiking: 'Ride, then cut.',
   masslineSelfSling: 'Cut to sling.',
@@ -67,20 +67,6 @@ export const FIRST_USE_LINE = Object.freeze({
 
 export function firstUseLine(verbId) {
   return FIRST_USE_LINE[verbId] || '';
-}
-
-// Rescue-opening verb lines (PQ-163.00). The rescue rail teaches its three verbs by doing, one
-// line each, through the single tutorial voice — never as text walls and never as mentor dialogue.
-// Copy lives here (presentation owner); the rail in src/onboarding/rescueOpening.js owns order,
-// gating, and completion. Each line names ONE verb and stays on the ≤12-word drill budget.
-export const RESCUE_BEAT_LINES = Object.freeze({
-  swing: 'Swing the rock through the wreck.',
-  shove: 'Put the scout into the asteroid.',
-  grab: 'Grab the pod. Run for the beacon.',
-});
-
-export function rescueBeatLine(verbId) {
-  return RESCUE_BEAT_LINES[verbId] || '';
 }
 
 // Range pointer copy (PQ-163.01 — "The Range is the door"). After the first latch, onboarding points

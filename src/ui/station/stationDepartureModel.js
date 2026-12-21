@@ -14,6 +14,7 @@ import { activeMissionCount, deskJobCount } from './stationMissionModel.js';
 import { activeJobs, trackedJob } from '../trackedJob.js';
 import { playerYardSummary } from './serviceQuotes.js';
 import { firstDockHandoffVisible as showFirstDockHandoff } from '../../presentation/stationBerthStage.js';
+import { openingTicketSettled } from '../../data/starterJobs.js';
 
 
 function clamp01(value, fallback) {
@@ -328,6 +329,10 @@ export function firstDockHandoffSteps(state = {}) {
   const activeJobs = activeMissionCount(state);
   // The Jobs step asks for a job from the desk; the installed 47-A does not answer it.
   const missionDone = deskJobCount(state) > 0 || beatDoneAt.ticket != null || ob.finished === true;
+  // FND-PLAY-ONE-OPENER: before Kessler's ticket is turned in it is the one
+  // live job — the strip must not send the pilot to the board for an easy job.
+  const openingPending = ob.active === true && ob.finished !== true
+    && beatDoneAt.ticket == null && !openingTicketSettled(state);
   const departureChips = departureReadinessChips(state);
   const departure = departureReadinessSummary(departureChips);
   const hold = departureChips.find(c => c.label === 'Hold');
@@ -358,12 +363,14 @@ export function firstDockHandoffSteps(state = {}) {
     Array.isArray(state.missions?.active) && {
       key: 'missions', verb: 'Choose a job',
       label: 'Jobs',
-      title: missionDone ? 'Job on the board' : 'Take one easy job',
+      title: missionDone ? 'Job on the board' : openingPending ? "Kessler's job" : 'Take one easy job',
       text: missionDone
         ? (activeJobs === 1
             ? 'One job active and already on your nav.'
             : activeJobs + ' jobs active. Track the one you want next.')
-        : 'Accept a low-risk contract. Track puts it on your nav.',
+        : openingPending
+          ? 'Turn in the 47-A sample. Your next job posts after that.'
+          : 'Accept a low-risk contract. Track puts it on your nav.',
       kind: missionDone ? 'ok' : 'warn',
       done: missionDone,
       targetTab: 'missions',
