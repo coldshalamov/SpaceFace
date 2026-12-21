@@ -342,7 +342,7 @@ test('reentrant residency retirement rejects the load without an orphan detach m
     'loader disposal remains idempotent after the cache entry was evicted');
 });
 
-test('rehydrate refills released arrays from an ordinal-paired donor and bumps versions', async () => {
+test('rehydrate refills released arrays from an ordinal-paired donor without advancing versions', async () => {
   const decoded = decodedFixture();
   let decodes = 0;
   const loader = freshLoader(async () => {
@@ -369,8 +369,8 @@ test('rehydrate refills released arrays from an ordinal-paired donor and bumps v
     restoredGeometries: 1,
     unrelatedEvidence: { geometryMismatches: [], errors: [] },
   }, 'an exact shape donor clears the admission gate normally');
-  assert.equal(decoded.sharedBuffer.version, bufferVersionAfterDetach + 1,
-    'the refilled shared buffer version bumps once so live records re-upload real bytes');
+  assert.equal(decoded.sharedBuffer.version, bufferVersionAfterDetach,
+    'refill must not advance the shared buffer version: donor bytes are identical, and advancing strands a live full-size GPU cache behind the next re-emptied array (FIRST_PICTURE_FAILED)');
   loader.dispose();
 });
 
@@ -618,7 +618,8 @@ test('residency uploads refilled bytes when a shadow pass already visited the sa
     assert.equal(detachPackageGeometry(decoded.geometry, renderer), true);
     await rehydrateDetachedGeometries([decoded.geometry], { yieldToMain: async () => {} });
     const normal = decoded.geometry.getAttribute('normal');
-    assert.equal(attributes.get(normal).version, normal.data.version - 1);
+    assert.equal(attributes.get(normal).version, normal.data.version,
+      'the live cache already holds the identical bytes at the current version; refill must not strand it');
     const result = await prepareStartupGeometryResidency(renderer, mesh, { yieldToMain: async () => {}, paceQueue: async () => {} });
     assert.equal(result.skipped, false);
     assert.equal(normal.data.array.byteLength, 0, 'the CPU mirror is retired again');
@@ -672,7 +673,7 @@ test('dormant instanced residency uploads a refilled attribute before sealing it
   assert.equal(detachPackageGeometry(decoded.geometry, renderer), true);
   await rehydrateDetachedGeometries([decoded.geometry], { yieldToMain: async () => {} });
   const buffer = decoded.geometry.getAttribute('uv').data;
-  assert.equal(buffer.version, 1, 'refill advances the real shared record');
+  assert.equal(buffer.version, 0, 'refill restores identical bytes without advancing the record version (advancing strands live GPU caches behind a re-emptied array: FIRST_PICTURE_FAILED)');
   const pool = new THREE.InstancedMesh(decoded.geometry, decoded.material, 4); pool.count = 0;
   await prepareStartupGeometryResidency(renderer, pool, { includeEmpty: true,
     yieldToMain: async () => {}, paceQueue: async () => {} });
@@ -780,7 +781,7 @@ test('real Wasp LOD0 armor flap survives a dormant pool refill and activation on
   assert.equal(detachPackageGeometry(armor.geometry, renderer), true);
   await rehydrateDetachedGeometries([armor.geometry], { yieldToMain: async () => {} });
   const uv = armor.geometry.getAttribute('uv');
-  assert.equal(uv.version, 1);
+  assert.equal(uv.version, 0, 'refill does not advance the version (see dormant-residency test)');
   const pool = new THREE.InstancedMesh(armor.geometry, armor.material, 4); pool.count = 0;
   await prepareStartupGeometryResidency(renderer, pool, { includeEmpty: true, yieldToMain: async () => {}, paceQueue: async () => {} });
   assert.equal(uploaded, 1);
