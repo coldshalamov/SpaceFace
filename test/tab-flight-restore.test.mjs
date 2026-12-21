@@ -2,34 +2,58 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
-import { createSimTestHost } from '../src/testing/simTestHost.js';
+import { campaignHost } from './helpers/campaignStore.mjs';
 
 const dom = (d) => ({ kind: 'domEvent', d });
 const down = (state, code, repeat = false) => dom(flightKeyDownDescriptor(state, { code, repeat }));
 const up = (code) => dom(flightKeyUpDescriptor({ code }));
 
-async function restore(host, slot, version) {
+async function restore(host, seed, slot, version, generation = 1) {
   const bytes = readFileSync(new URL(`./fixtures/saves/continue-v${version}-free.json`, import.meta.url), 'utf8');
-  const committed = new Promise((resolve, reject) => {
-    const remove = () => { offCommit(); offError(); };
-    const offCommit = host.bus.on('save:restoreCommitted', (p) => { remove(); resolve(p.slot); });
-    const offError = host.bus.on('save:error', (p) => { remove(); reject(new Error(JSON.stringify(p))); });
-  });
-  await host.send(0, { kind: 'mode', mode: 'loading' },
-    { kind: 'busEmit', emit: 'game:load', payload: { slot, __laneStorage: { [`sf.save.${slot}`]: bytes } } });
-  assert.equal(await committed, slot);
-  assert.equal(await host.registry.get('physics').prepareBackend(host.state), true);
+  const envelope = JSON.parse(bytes);
+  // SAVE-S2 retired the flat __laneStorage staging: Continue reads the campaign
+  // file store over the save port, so seed the envelope there and load its
+  // qualified slot the way the title screen does (game:load, loadSlotIntent).
+  await seed('copy', slot, envelope, generation);
+  const qualified = `copy:${slot}`;
+  const loaded = [];
+  const committed = [];
+  const offLoaded = host.bus.on('save:loaded', (p) => loaded.push(p && p.slot));
+  const offCommitted = host.bus.on('save:restoreCommitted', (p) => committed.push(p && p.slot));
+  const offError = host.bus.on('save:error', (p) => loaded.push('error:' + JSON.stringify(p)));
+  try {
+    await host.send(0, { kind: 'mode', mode: 'loading' },
+      { kind: 'busEmit', emit: 'game:load', payload: { slot: qualified, savedAt: envelope.savedAt } });
+    // Generous waits: the load, the restore and the physics prep run on wall time, and a busy
+    // machine slows all three.
+    for (let i = 0; i < 6000 && !loaded.length; i++) { await host.send(0); await new Promise((r) => setTimeout(r, 5)); }
+    assert.deepEqual(loaded, [qualified], 'Continue loads the save');
+    // The worker publishes save:loaded while the paced physics restore is still running; main
+    // waits for save:restoreCommitted before it sends physicsPrep, and waiting on the same
+    // event keeps the restore lease from refusing preparation.
+    for (let i = 0; i < 6000 && !committed.length; i++) { await host.send(0); await new Promise((r) => setTimeout(r, 5)); }
+    assert.deepEqual(committed, [qualified], 'the restore commits before physics preparation');
+  } finally { offLoaded(); offCommitted(); offError(); }
+  // finalizeLoadedGame on main: physics.prepareBackend -> lane facade -> rpc physicsPrep.
+  let reply = await host.send(0, { kind: 'rpc', id: 'continue-prep', op: 'physicsPrep', args: { backend: 'rapier-dynamic' } });
+  for (let i = 0; i < 3000 && !((reply && reply.rpcAcks) || []).some((a) => a.id === 'continue-prep'); i++) {
+    await new Promise((r) => setTimeout(r, 10));
+    reply = await host.send(0);
+  }
+  assert.equal(host.state.physicsRuntime?.diagnostics?.sg02Ready, true, 'the physics world is live after Continue');
 }
 
-test('Continue twice and F9 discard outgoing commands, then held and fresh W fly the restored ship', async () => {
-  const host = await createSimTestHost({ seed: 4242, boot: null });
+test('Continue twice and F9 discard outgoing commands, then held and fresh W fly the restored ship', async (t) => {
+  const { h: host, seed } = await campaignHost(t, { seed: 4242, boot: null });
   const s = host.state;
   const flight = { kind: 'mode', mode: 'flight' };
   try {
-    for (const [label, slot, version] of [
-      ['Continue', 'auto', 32], ['second Continue', 'auto', 32], ['F9', 'quick', 15],
+    // The F9 leg is the oldest supported save version: v15 is below the supported
+    // window (floor 26) and is refused as older_version by design.
+    for (const [label, slot, version, generation] of [
+      ['Continue', 'auto', 32, 1], ['second Continue', 'auto', 32, 2], ['F9', 'quick', 26, 1],
     ]) {
-      await restore(host, slot, version);
+      await restore(host, seed, slot, version, generation);
       const p = s.entities.get(s.playerId);
       const { x, z } = p.pos;
       const forward = () => p.vel.x * Math.cos(p.rot) + p.vel.z * Math.sin(p.rot);
