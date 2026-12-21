@@ -842,7 +842,10 @@ export function createLoadRequirement(session, spec = {}) {
   // B6: after an actual context reconstruction rebuilt the GPU set, re-complete
   // exactly the stamped units invalidation reverted — under the live epoch.
   // Never-completed or departed units are not invented here.
-  function recompleteRevertedUnits(contextEpoch) {
+  // `ships: true` is for a reconstruction after the opening was presented: its
+  // cohort has retired, so no ship producer will run again, and the caller's
+  // whole-live-scene rebuild is the only admission left to re-earn them.
+  function recompleteRevertedUnits(contextEpoch, { ships = false } = {}) {
     if (record.cancelled || record.failure) return 0;
     const epoch = requirementKeyField(contextEpoch);
     let completed = 0;
@@ -851,10 +854,10 @@ export function createLoadRequirement(session, spec = {}) {
     for (const id of [...record.revertedUnitIds]) {
       const unit = units.get(id);
       if (!unit) continue;
-      // B6: ships are never re-completed by epoch alone — their admission
-      // evidence (occupant + fitted root) is re-earned through the ship
-      // producer, not reconstruction. Drop the stale credit instead.
-      if (unit.unstampedOk === true) continue;
+      // B6: during the opening, ships are never re-completed by epoch alone —
+      // their admission evidence (occupant + fitted root) is re-earned through
+      // the ship producer, not reconstruction. Drop the stale credit instead.
+      if (unit.unstampedOk === true && ships !== true) continue;
       if (unit.state === 'complete') continue;
       if (completeUnit(id, { contextEpoch: epoch })) {
         completed += 1;

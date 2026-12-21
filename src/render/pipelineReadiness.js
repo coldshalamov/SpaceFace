@@ -2161,14 +2161,24 @@ export function republishRequirementAfterContextReconstruction(render, liveEpoch
     // marker from an earlier loss never qualifies a new reconstruction.
     if ((view.invalidatedEpoch ?? null) !== epoch) return false;
     if (typeof requirement.recompleteRevertedUnits !== 'function') return false;
-    // B6: valid STAMPED ships regain completion through current binding
-    // evidence FIRST — reconciliation re-completes ships whose recorded
-    // occupant/root still binds (stamped receipt under the live epoch)
-    // and revokes credit for those whose binding no longer validates.
-    // Only then do epoch-receipt units re-complete; ships never credit
-    // by epoch alone, and revoked ships stay pending.
-    try { reconcileRecordedShipUnits(requirement, render, epoch); } catch (_) { /* metering only */ }
-    requirement.recompleteRevertedUnits(epoch);
+    // The first playable paint retires the opening cohort that ship evidence
+    // is checked against (applyFirstPlayablePaintRelease). A restore after
+    // that is mid-flight: there is no roster to validate a binding against
+    // and no ship producer left to re-earn one, so reconciliation would read
+    // every recorded ship as departed and strand the restored picture behind
+    // the pre-submit gate. The reconstruction that just re-uploaded and
+    // warmed the whole live scene is those ships' admission.
+    const openingCohortLive = !!getLoadSession(render)?.opening?.loadingAdmission;
+    // B6: during the opening, valid STAMPED ships regain completion through
+    // current binding evidence FIRST — reconciliation re-completes ships
+    // whose recorded occupant/root still binds (stamped receipt under the
+    // live epoch) and revokes credit for those whose binding no longer
+    // validates. Only then do epoch-receipt units re-complete; ships never
+    // credit by epoch alone, and revoked ships stay pending.
+    if (openingCohortLive) {
+      try { reconcileRecordedShipUnits(requirement, render, epoch); } catch (_) { /* metering only */ }
+    }
+    requirement.recompleteRevertedUnits(epoch, { ships: !openingCohortLive });
     const after = requirement.snapshot();
     if (!after.requiredUnits || after.completedUnits !== after.requiredUnits) return false;
     const attached = requirement.markAttached?.({ contextEpoch: epoch }) === true;
