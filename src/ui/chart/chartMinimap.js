@@ -7,13 +7,14 @@ export function flightChartFraming(state) {
   return state && flightFramings.get(state) || null;
 }
 
-const STATIC_LAYERS = ['rock-fields', 'stations', 'hazards'];
+const STATIC_LAYERS = ['rock-fields', 'stations', 'hazards', 'world-events'];
 
 /** The flight well uses the chart's projection and terrain at the ship's position. */
 export function createChartGroundViewport({ model, view }) {
   let camera = null;
   // The static marks (rock fields, stations, hazards at the local band) read no camera: they are a
-  // function of the model's ground alone, so they are collected once per ground revision.
+  // function of the model's ground alone, so they are collected once per ground revision. World
+  // events join that set but also read the sector clock the caller passes in.
   let marks = null;
   let marksRevision = NaN;
   return {
@@ -25,9 +26,17 @@ export function createChartGroundViewport({ model, view }) {
       if (state) flightFramings.set(state, { focusGlobal: { ...camera.focusGlobal }, spanWU: camera.spanWU });
       const viewport = { x: 0, y: 0, width, height };
       const revision = model && Number.isFinite(model.staticRevision) ? model.staticRevision : NaN;
-      if (!marks || revision !== marksRevision || !Number.isFinite(revision)) {
-        marks = Object.freeze(collectChartMarks(model, 'local', camera, { layerIds: STATIC_LAYERS }));
-        marksRevision = revision;
+      // World events creep on the sector clock, so their tick joins the cache
+      // key: the static three still ride the ground revision, the event mark
+      // re-collects once a sim second instead of freezing at first sight.
+      const tickKey = `${revision}|${state ? Math.floor(Number(state.simTime) || 0) : 0}`;
+      if (!marks || tickKey !== marksRevision || !Number.isFinite(revision)) {
+        marks = Object.freeze(collectChartMarks(model, 'local', camera, {
+          layerIds: STATIC_LAYERS,
+          state,
+          sectorId: model && model.sectorId,
+        }));
+        marksRevision = tickKey;
       }
       g.save();
       g.beginPath();

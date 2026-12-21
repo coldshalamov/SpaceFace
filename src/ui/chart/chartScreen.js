@@ -60,7 +60,7 @@ import { pallasHiddenCacheMapReadouts, pallasHiddenCacheMapTarget } from './char
 import { worldSiteMapMarkers } from '../worldSiteMapLayer.js';
 import { getCounterweightCircuitMapMarkers } from '../../features/counterweightCircuit/readModel.js';
 import { getBreakwaterSpurMapMarkers } from '../../features/breakwaterSpur/readModel.js';
-import { getSwitchbackMapMarkers } from './chartLayers.js';
+import { chartLayerById, getSwitchbackMapMarkers } from './chartLayers.js';
 import { ceresArrivalChartTarget, ceresArrivalMapTarget } from '../../story/ceresArrivalStory.js';
 import { orrinWitnessMapTarget } from '../../data/orrinWitnessCase.js';
 import { sectorExplorationProgress } from '../../world/explorationJournal.js';
@@ -141,7 +141,7 @@ export { buildCargoDeckTradeLanesModel as buildTradeLanesModel };
 // Static catalogs (pure — safe at import time).
 // ---------------------------------------------------------------------------------------------
 
-const FONT_DISPLAY = (weight, px) => `${weight} ${floorPx(px)}px "Bricolage Grotesque", "Instrument Sans", system-ui, sans-serif`;
+const FONT_DISPLAY = (weight, px) => `${weight} ${floorPx(px)}px "Bricolage Grotesque", "SpaceFace Symbols", "Instrument Sans", system-ui, sans-serif`;
 
 // Continuous zoom is a single scalar; these thresholds pick which "level" the model builder emits.
 // Zoom grows as you zoom IN (LOCAL is the most zoomed-in). Kept exported so the screen + tests agree.
@@ -2020,6 +2020,20 @@ function switchbackChartTargets(state, sectorId) {
   }));
 }
 
+// Sector-clock events (world-events layer): the same band-gated producer the
+// collectors read, painted as a named place so the clock words show on the
+// chart and creep toward the event's place as simTime advances.
+function worldEventChartTargets(state, sectorId) {
+  const layer = chartLayerById('world-events');
+  if (!layer) return [];
+  return layer.marksFor(null, 'system', null, { state, sectorId }).map((mark) => ({
+    id: mark.featureId, kind: 'poi', poiType: 'world_event', name: mark.label,
+    x: mark.x, z: mark.z,
+    drawPos: globalToSectorLocalForSector({ x: mark.x, z: mark.z }, sectorId), sectorId,
+    entityId: null, named: true, searchText: mark.label,
+  }));
+}
+
 export function buildSystemModel(state, sectorId, options = {}) {
   const sid = sectorId || currentSectorId(state);
   const record = sectorRecordById(state, sid);
@@ -2202,7 +2216,7 @@ export function buildSystemModel(state, sectorId, options = {}) {
   }
   const ceresArrival = ceresArrivalChartTarget(state, sid);
   if (ceresArrival) points.push(ceresArrival);
-  points.push(...breakwaterChartTargets(state, sid), ...counterweightChartTargets(state, sid), ...cinderglassChartTargets(state, sid), ...switchbackChartTargets(state, sid));
+  points.push(...breakwaterChartTargets(state, sid), ...counterweightChartTargets(state, sid), ...cinderglassChartTargets(state, sid), ...switchbackChartTargets(state, sid), ...worldEventChartTargets(state, sid));
   // Orrin's accepted original resolves through the ordinary station target/click/course path.
   // The case reader deliberately supplies no nav state; this only gives the existing Customs
   // Gate point a persistent reason to be selected after the one-shot referral intent is gone.
@@ -2460,7 +2474,7 @@ export function buildLocalModel(state, isHostile, options = {}) {
     sectorId,
     player: player ? { id: player.id, x: player.pos.x, z: player.pos.z, rot: player.rot || 0 } : null,
     contacts: filterSalvageTenderMapContacts(state, contacts),
-    circuitSites: [...breakwaterChartTargets(state, sectorId), ...counterweightChartTargets(state, sectorId), ...cinderglassChartTargets(state, sectorId), ...switchbackChartTargets(state, sectorId)],
+    circuitSites: [...breakwaterChartTargets(state, sectorId), ...counterweightChartTargets(state, sectorId), ...cinderglassChartTargets(state, sectorId), ...switchbackChartTargets(state, sectorId), ...worldEventChartTargets(state, sectorId)],
     ownership: buildClaimOwnershipMarkers(state, sectorId, options.claimsSystem || null),
     bearings: discoveryBearingReadouts(state, sectorId),
     rumorCorroborations: frontierRumorCorroborations(state, sectorId),
@@ -9374,6 +9388,7 @@ _onCanvasDblClick(ev) {
         viewport: this._cameraViewport(w, h),
         layers: this._layers,
         factionNameOf,
+        state,
         // Fog comes from this screen's own charted check (the token layer's
         // law): uncharted sectors get ghost basins only. The terrain key
         // changes when discovery does, so baked tiles never serve stale fog.
