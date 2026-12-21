@@ -429,12 +429,18 @@ export function createFlightCook(owner, {
         // is adopted by the real touch below, so no completion or rejection can
         // land before its subscription exists. A retryable rejection stays with
         // the retry owner instead of terminally failing the unit here.
+        // A representative the touch EXCLUDED (settled: it draws nothing in
+        // this pass — invisible instances/material, hidden fallback) owes
+        // no draw proof either: its unit settles on the exclusion verdict.
+        // Before this, drawn-or-nothing acceptance left such leaves pending
+        // forever while the submission reported success (gate2 hand-over).
         let settleTouch;
         const touchPromise = new Promise((resolve) => { settleTouch = resolve; });
         if (requirement) {
           for (const draw of representatives) {
             requirement.subscribeUnit(`leaf:${leafIdByDraw.get(draw)}`, touchPromise, {
-              accept: (value) => Array.isArray(value?.drawnLeafIds) && value.drawnLeafIds.includes(draw.uuid),
+              accept: (value) => (Array.isArray(value?.drawnLeafIds) && value.drawnLeafIds.includes(draw.uuid))
+                || (Array.isArray(value?.excludedLeafIds) && value.excludedLeafIds.includes(draw.uuid)),
               receipt: () => ({ contextEpoch: receiptEpoch }),
               isRetryable: openingFailureIsRetryable,
               originatingSession: loadSession,

@@ -66,7 +66,7 @@ const { createFlightCook } = await import('../src/render/flightCook.js');
 const { mountWarmIslandShimmer } = await import('../src/render/arenaSets/spaceArenaKit.js');
 const { createFoundryStoredLight, makeFoundryStoredLightMaterial } = await import('../src/render/arenaSets/foundryStoredLightMaterial.js');
 const { spacefaceProgramSourceKey } = await import('../vendor/three.module.js');
-const { getLoadSession } = await import('../src/core/loadSession.js');
+const { getLoadSession, createLoadRequirement } = await import('../src/core/loadSession.js');
 
 test('both native composites bypass the pyramid family and its filter inputs', async t => {
   const { SpaceRenderGraph } = await import('../src/render/post/spaceRenderGraph.js');
@@ -863,6 +863,91 @@ test('submit touches one leaf per admitted layout, then joins receipts on retry 
   assert.equal(failPass().attached(hullA), false);
   assert.equal(failPass().attached(hullB), false, 'a failed variant cannot be reported ready for its sibling');
   assert.equal(failPass().attached(effect), false);
+});
+
+// Gate2 hand-over regression: a representative the exact touch EXCLUDES
+// (settled — it draws nothing this pass) used to pend its leaf unit forever
+// while submit resolved success, so the launch died at first-picture
+// hand-over with leaf uuids pending. The exclusion verdict now settles the
+// unit; the sibling still defers to its own drawn touch, and the excluded
+// leaf honestly holds no attachment receipt.
+test('submit settles a touch-excluded representative leaf unit instead of pending it', async () => {
+  const target = { uuid: 'excluded-cook-target', samples: 0, texture: { uuid: 'excluded-cook-target-tex', format: 1023, type: 1009, colorSpace: 'srgb' } };
+  const gl = { isContextLost: () => false };
+  let currentTarget = 'presented';
+  const renderer = {
+    domElement: new EventTarget(), info: { programs: [] }, properties: new WeakMap(),
+    extensions: { get: () => ({}) }, toneMapping: 0, shadowMap: { type: 1, enabled: true },
+    getContext: () => gl, getRenderTarget: () => currentTarget, setRenderTarget: value => { currentTarget = value; },
+    compile(view, camera, lights, selected) {
+      view.traverse(draw => {
+        if (!draw.material) return;
+        const program = { program: {}, isReady: () => true, getUniforms() {} };
+        renderer.info.programs.push(program);
+        selected.add(program);
+      });
+    },
+  };
+  renderer.compile.collectsPrograms = true;
+  const table = createResidencyPlanTable();
+  bindResidencyDevice(renderer, table, {
+    state: { settings: { video: { qualityPreset: 'high' } } },
+    getTarget: () => target, resolveEntity: () => null,
+    context: () => 0, shadows: () => false, rendererGeneration: 1, isActive: () => true,
+  });
+  const pass = () => captureGpuResidencyPass(renderer, target);
+  const hullGeometry = new THREE.BoxGeometry();
+  const hullMaterial = new THREE.MeshStandardMaterial(); hullMaterial.name = 'hull';
+  const effectMaterial = new THREE.MeshBasicMaterial(); effectMaterial.name = 'effect';
+  const hullA = new THREE.Mesh(hullGeometry, hullMaterial); hullA.name = 'excluded-rep';
+  const hullB = new THREE.Mesh(hullGeometry, hullMaterial); hullB.name = 'sibling';
+  const effect = new THREE.Mesh(new THREE.BoxGeometry(), effectMaterial); effect.name = 'effect';
+  const scene = new THREE.Scene();
+  scene.add(hullA, hullB, effect);
+  for (const mesh of [hullA, hullB, effect]) {
+    stampGeometryGpuResident(mesh.geometry);
+    pass().noteGeometry(mesh.geometry);
+    pass().noteUploaded(mesh);
+  }
+  const meshes = [hullA, hullB, effect];
+  const touches = [];
+  let calls = 0;
+  const state = { mode: 'loading', run: { kind: 'swarm' }, render: {}, contextRestoreSeq: 0 };
+  const owner = { state, _shadowDepthEnabled: () => false, _shadowDepthLight: () => null,
+    _renderGraph: { sceneTarget: target } };
+  const cook = createFlightCook(owner, { state, scene, cam: { obj: {} }, renderer,
+    captureLiveSectorCookStale: () => () => false, rendererGenerationIsActive: () => true,
+    mintTouchDrawableSession: () => ({}), warmOpeningShadowPipelines: () => ({}),
+    captureGpuPass: () => pass(),
+    touchExactTargetSubjects(group) {
+      touches.push(group.map(mesh => mesh.uuid));
+      calls++;
+      if (calls === 1) return { drawnLeafIds: [effect.uuid], excludedLeafIds: [hullA.uuid] };
+      return { drawnLeafIds: group.map(mesh => mesh.uuid), excludedLeafIds: [] };
+    },
+  });
+  const requirement = createLoadRequirement(getLoadSession(state), {
+    generation: null, arrival: null, contextEpoch: 0,
+    units: [...meshes.map(m => ({ id: `leaf:${m.id}`, weight: 1 })), { id: 'shadow', weight: 1 }],
+    stage: 'submission',
+  });
+  await cook.submit({
+    complete: true,
+    firstPlayablePipelineSet: { complete: true, openingProgramKeys: meshes.map(m => ({ key: `k:${m.material.name}` })) },
+    drawLeaves: meshes.map(m => ({ id: m.id })),
+    compileSubjects: meshes,
+    programCompileSubjects: meshes.map(m => ({ programKey: `k:${m.material.name}`, leafId: m.id })),
+    pooledResourceSubjects: [],
+  });
+  assert.deepEqual(touches, [[hullA.uuid, effect.uuid], [hullB.uuid]],
+    'the sibling defers to its own touch because its representative drew nothing');
+  const view = requirement.snapshot();
+  assert.equal(view.completedUnits, view.requiredUnits,
+    `every leaf unit settles through submit (pending: ${requirement.pendingUnitIds().join(',')})`);
+  assert.deepEqual(requirement.pendingUnitIds(), []);
+  assert.equal(pass().attached(hullA), false,
+    'an excluded leaf settles by exclusion proof, never by a borrowed attachment');
+  assert.equal(pass().attached(hullB), true, 'the sibling attaches from its own drawn touch');
 });
 
 test('standalone opening program table reuses its verified receipt for the same keys and device', async () => {

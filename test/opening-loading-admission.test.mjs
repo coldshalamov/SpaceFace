@@ -855,11 +855,20 @@ function fixture(overrides = {}, seed = null) {
       beginOpeningLoadingAdmission: async () => { calls.push('begin'); },
       prepareOpeningFirstPicture: async () => { calls.push('seal'); return true; },
       captureOpeningSubmissionPlan: () => {
-        calls.push('capture'); return { complete: true, firstPlayablePipelineSet: { complete: true } };
+        calls.push('capture');
+        return { complete: true, firstPlayablePipelineSet: { complete: true }, drawLeaves: [], compileSubjects: [] };
       },
-      drainOpeningSubmissionPlan: async (_plan, options) => {
+      drainOpeningSubmissionPlan: async (plan, options) => {
         assert.equal(options.strict, true); assert.equal(options.isActive(), true);
-        calls.push('submission'); return { ok: true };
+        calls.push('submission');
+        // The real flightCook settles every leaf it touches plus the shadow
+        // warm on this requirement; the fixture stands in for that producer.
+        const epoch = options.originatingRequirement?.snapshot?.()?.key?.contextEpoch ?? null;
+        for (const leaf of plan.drawLeaves || []) {
+          options.originatingRequirement?.completeUnit(`leaf:${leaf.id}`, { contextEpoch: epoch });
+        }
+        options.originatingRequirement?.completeUnit('shadow', { contextEpoch: epoch });
+        return { ok: true };
       },
       prepareOpeningGpuResources: async (options) => {
         assert.equal(options.required, true); assert.equal(options.isActive(), true);
@@ -1789,7 +1798,7 @@ test('an Again recaptures a drifting plan once; a plan still incomplete after th
   const drifted = fixture({ captureOpeningSubmissionPlan: () => {
     captures += 1;
     if (captures === 1) return { complete: false };
-    return { complete: true, firstPlayablePipelineSet: { complete: true } };
+    return { complete: true, firstPlayablePipelineSet: { complete: true }, drawLeaves: [], compileSubjects: [] };
   } });
   const options = { isActive: () => true, isTransitionCurrent: () => true };
   assert.equal(await waitForOpeningFirstPictureWithSingleOwnerRetry(drifted.state,  options), true);
@@ -1820,6 +1829,19 @@ test('an Again recaptures a drifting plan once; a plan still incomplete after th
   await assert.rejects(waitForOpeningFirstPictureWithSingleOwnerRetry(gone.state, 
     { isActive: () => true, isTransitionCurrent: () => false }), /incomplete/);
   assert.equal(stale, 1);
+});
+
+test('publication refuses a picture whose submission left a unit pending, after one recapture', async () => {
+  let submissions = 0;
+  const { state } = fixture({
+    drainOpeningSubmissionPlan: async () => { submissions += 1; return { ok: true }; },
+  });
+  const options = { isActive: () => true, isTransitionCurrent: () => true };
+  await assert.rejects(
+    waitForOpeningFirstPictureWithSingleOwnerRetry(state, options),
+    error => error.code === 'OPENING_PLAN_INCOMPLETE' && /shadow/.test(error.message));
+  assert.equal(submissions, 2, 'one recapture under the same requirement, then give up');
+  assert.equal(getLoadSession(state).picture.ready, false);
 });
 
 test('only device loss and failed allocations can abort the current opening graphics gate', async () => {

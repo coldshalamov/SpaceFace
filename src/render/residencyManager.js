@@ -9767,11 +9767,24 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
     const drawn = [];
     const undrawn = [];
     const excluded = [];
+    // Excluded leaves by uuid, for strict callers that must settle every
+    // required leaf: a subject this touch legitimately does not draw (no
+    // selected leaf reaches the result — hidden fallback, invisible
+    // instances/material, wrong layer, no color group) is settled proof,
+    // not a missing draw. Labels alone cannot bind that verdict to a leaf.
+    const excludedLeafIds = new Set();
     for (const item of subjects) {
       const leaves = (leavesBySubject.get(item) || []).filter((leaf) => leafResults.has(leaf));
-      if (leaves.length === 0) excluded.push(objectLabel(item));
+      if (leaves.length === 0) {
+        excluded.push(objectLabel(item));
+        if (item?.uuid) excludedLeafIds.add(item.uuid);
+        for (const leaf of leavesBySubject.get(item) || []) if (leaf?.uuid) excludedLeafIds.add(leaf.uuid);
+      }
       else if (leaves.every((leaf) => leafResults.get(leaf))) drawn.push(objectLabel(item));
       else undrawn.push(objectLabel(item));
+    }
+    for (const leaf of selectedLeaves) {
+      if (!leafResults.has(leaf) && leaf?.uuid) excludedLeafIds.add(leaf.uuid);
     }
     const allExcluded = excluded.length === subjects.length;
     const incomplete = contextLost || !!failedResource || programMismatch || pendingPrograms.size > 0 || undrawn.length > 0 || missingRequiredGeometry;
@@ -9805,6 +9818,7 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
       drawn: drawn.length,
       drawnSubjects: drawn,
       drawnLeafIds,
+      excludedLeafIds: [...excludedLeafIds],
       ...(programLeaves ? { exactPrograms: { target: exactTarget, scene: lightingScene, leaves: programLeaves },
         reusedExactPrograms: !!requiredPrograms && !incomplete && !allExcluded } : {}),
       excludedSubjects: excluded,

@@ -1009,6 +1009,24 @@ export function waitForOpeningFirstPicture(state, options = {}) {
           requirement.noteGpuReceipt({ contextEpoch: context });
         }
       } catch (_) { /* metering must not fail a ready picture */ }
+      // Publication owes every required unit, exactly like
+      // publishRequirementReadiness: an incomplete snapshot here means a
+      // producer silently dropped a leaf (its completion returned false or
+      // its touch verdict was never accepted). Never publish that as a
+      // ready picture — the hand-over would refuse it as unprepared with
+      // only uuids named. Fail as a stale plan instead: the single-owner
+      // wrapper recaptures once under this same requirement.
+      if (requirement) {
+        const published = requirement.snapshot?.();
+        if (!published || !published.requiredUnits
+            || published.completedUnits !== published.requiredUnits) {
+          getLoadSession(render).picture.ready = false;
+          try { requirement.invalidateReceipts?.(); } catch (_) { /* metering only */ }
+          throw Object.assign(new Error(
+            `Opening picture still has pending leaves at publication (${(requirement.pendingUnitIds?.() ?? []).join(',')})`),
+            { code: OPENING_PLAN_INCOMPLETE });
+        }
+      }
       finishPhase('resolved');
       return true;
     })();
