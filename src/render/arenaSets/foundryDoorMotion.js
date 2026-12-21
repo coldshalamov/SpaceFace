@@ -1,6 +1,25 @@
 import { Color, Object3D } from 'three';
 import { FOUNDRY_FLOOR_TOP_Y, FOUNDRY_GATE_GRIND_S, FOUNDRY_GATE_LAMP_S } from '../../data/foundryHall.js';
 
+export function foundryDoorStroke(open, opening) {
+  const o = Math.max(0, Math.min(1, open));
+  if (o === 0) return 0;
+  if (o === 1) return 1;
+  if (opening) {
+    const k = Math.min(2, Math.floor(o * 3));
+    const f = Math.min(1, (o * 3 - k) / 0.6);
+    return o >= 1 ? 1 : (k + (1 - (1 - f) ** 3)) / 3;
+  }
+  const c = 1 - o;
+  if (c < 2 / 3) {
+    const k = Math.floor(c * 3);
+    const f = Math.min(1, (c * 3 - k) / 0.6);
+    return 1 - (k + (1 - (1 - f) ** 3)) / 3;
+  }
+  if (c < 0.8) return 1 / 3;
+  const u = (c - 0.8) / 0.2;
+  return (1 / 3) * (1 - u * u);
+}
 /** Keep each blast door's four leaf rows and two lamp rows until their inputs change. */
 export function createFoundryDoorMotion({ doors, leaves, doorLamps, leafColor, hazardColor }) {
   const pose = new Object3D();
@@ -44,7 +63,7 @@ export function createFoundryDoorMotion({ doors, leaves, doorLamps, leafColor, h
       if (yawChanged || state.open !== prior.open || settled) {
         prior.open = state.open;
         leavesChanged = true;
-        const eased = state.open * state.open * (3 - 2 * state.open);
+        const eased = foundryDoorStroke(state.open, state.target === 1);
         const h = state.top - FOUNDRY_FLOOR_TOP_Y - 8;
         const alongX = Math.abs(door.along.x) > 0.5;
         let slot = index * 4;
