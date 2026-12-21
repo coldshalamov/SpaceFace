@@ -1,7 +1,9 @@
 // OWNER RULING 2026-12-13: F is a plain attach / detach toggle. A press on a free line latches the body under the
 // cursor; the next press detaches it that same tick, on a rock, an enemy, a body too heavy to move, mid-reel, and
-// after a pause that swallowed the key-up. The pilot gets a small capped boost along its travel (nose when
-// nearly stopped); the body on the line keeps its own momentum. No hold, no reel, no scripted throw on F.
+// after a pause that swallowed the key-up. Superseded the same day (rope-ruling): letting go never throws and
+// earns no boost — a slack line at rest just drops (PLAY-ROPE-TELLS); a launch exists only off a loaded swing
+// (PLAY-SWING, pinned in rope-larger-than-life). The body on the line keeps its own momentum. No hold, no reel,
+// no scripted throw on F.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -40,7 +42,7 @@ const KINDS = {
 };
 
 for (const [label, spec] of Object.entries(KINDS)) {
-  test(`F attaches ${label}; F again detaches it next tick and boosts the pilot`, async () => {
+  test(`F attaches ${label}; F again detaches it next tick, with no boost at rest`, async () => {
     const f = await flight(spec);
     try {
       f.press(); f.release(); f.step(10);
@@ -49,7 +51,7 @@ for (const [label, spec] of Object.entries(KINDS)) {
       f.press(); f.release(); f.step(2);
       assert.equal(f.s.player.tether.active, false, 'the second F detaches the line');
       const v1 = Math.hypot(f.player.vel.x, f.player.vel.z);
-      assert.ok(v1 > v0 + 5 && v1 < v0 + 120, `a modest boost (${v0} -> ${v1})`);
+      assert.ok(v1 <= v0 + 1, `letting go at rest launches nothing (${v0} -> ${v1})`);
     } finally { f.rt.dispose(); }
   });
 }

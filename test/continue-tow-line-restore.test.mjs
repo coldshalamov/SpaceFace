@@ -3,12 +3,14 @@
 // stable key; restore collapsed them into the first-listed shard and re-bound his line to a rock ~1 km away
 // at the saved rest length, which flung the ship to 700-1,300 u/s. This drives the worker's own host
 // (createSimTestHost = what wholeSimBrowserWorker runs): real cursor + F input to latch, the save owner's
-// serialize, then Continue as main sends it (game:load with the staged bytes, physicsPrep, flight), and
+// serialize, then Continue as main sends it (the envelope seeded in the campaign store, game:load on its
+// qualified slot, physicsPrep, flight), and
 // measures from the first tick after load. The save is rewritten into the old shape (one shared boulder
 // key on every shard row and physics row), because that is what the owner's autosave holds.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimTestHost } from '../src/testing/simTestHost.js';
+import { campaignHost } from './helpers/campaignStore.mjs';
 import { captureDisplayedLineIdentity } from '../src/core/inputCapture.js';
 import { fnv1a } from '../src/save/checksum.js';
 
@@ -102,33 +104,44 @@ function legacyShape(envelope, { dropSavedId = null } = {}) {
   return envelope;
 }
 
-async function continueSave(envelope) {
-  const host = await createSimTestHost({ seed: 4242, boot: null });
-  const loaded = [];
-  const committed = [];
-  host.bus.on('save:loaded', (p) => loaded.push(p && p.slot));
-  host.bus.on('save:restoreCommitted', (p) => committed.push(p && p.slot));
-  host.bus.on('save:error', (p) => loaded.push('error:' + JSON.stringify(p)));
-  await host.send(0, { kind: 'mode', mode: 'loading' },
-    { kind: 'busEmit', emit: 'game:load', payload: { slot: 'auto', __laneStorage: { 'sf.save.auto': JSON.stringify(envelope) } } });
-  // Generous waits: the load, the restore and the physics prep run on wall time, and a busy
-  // machine slows all three.
-  for (let i = 0; i < 6000 && !loaded.length; i++) { await host.send(0); await new Promise((r) => setTimeout(r, 5)); }
-  assert.deepEqual(loaded, ['auto'], 'Continue loads the autosave');
-  // The worker publishes save:loaded while the paced physics restore is still running; main
-  // (workerContinueTransition) waits for save:restoreCommitted before it finalizes and sends
-  // physicsPrep. Waiting on the same event keeps the restore lease from refusing preparation.
-  for (let i = 0; i < 6000 && !committed.length; i++) { await host.send(0); await new Promise((r) => setTimeout(r, 5)); }
-  assert.deepEqual(committed, ['auto'], 'the restore commits before physics preparation');
-  // finalizeLoadedGame on main: physics.prepareBackend -> lane facade -> rpc physicsPrep.
-  let reply = await host.send(0, { kind: 'rpc', id: 'continue-prep', op: 'physicsPrep', args: { backend: 'rapier-dynamic' } });
-  for (let i = 0; i < 3000 && !((reply && reply.rpcAcks) || []).some((a) => a.id === 'continue-prep'); i++) {
-    await new Promise((r) => setTimeout(r, 10));
-    reply = await host.send(0);
+async function continueSave(t, envelope) {
+  // SAVE-S2 retired the flat __laneStorage staging: Continue reads the campaign
+  // file store over the save port, so seed the envelope there and load its
+  // qualified slot the way the title screen does (game:load, loadSlotIntent).
+  const { h: host, seed } = await campaignHost(t, { seed: 4242, boot: null });
+  try {
+    await seed('copy', 'auto', envelope);
+    const loaded = [];
+    const committed = [];
+    host.bus.on('save:loaded', (p) => loaded.push(p && p.slot));
+    host.bus.on('save:restoreCommitted', (p) => committed.push(p && p.slot));
+    host.bus.on('save:error', (p) => loaded.push('error:' + JSON.stringify(p)));
+    await host.send(0, { kind: 'mode', mode: 'loading' },
+      { kind: 'busEmit', emit: 'game:load', payload: { slot: 'copy:auto', savedAt: envelope.savedAt } });
+    // Generous waits: the load, the restore and the physics prep run on wall time, and a busy
+    // machine slows all three.
+    for (let i = 0; i < 6000 && !loaded.length; i++) { await host.send(0); await new Promise((r) => setTimeout(r, 5)); }
+    assert.deepEqual(loaded, ['copy:auto'], 'Continue loads the autosave');
+    // The worker publishes save:loaded while the paced physics restore is still running; main
+    // (workerContinueTransition) waits for save:restoreCommitted before it finalizes and sends
+    // physicsPrep. Waiting on the same event keeps the restore lease from refusing preparation.
+    for (let i = 0; i < 6000 && !committed.length; i++) { await host.send(0); await new Promise((r) => setTimeout(r, 5)); }
+    assert.deepEqual(committed, ['copy:auto'], 'the restore commits before physics preparation');
+    // finalizeLoadedGame on main: physics.prepareBackend -> lane facade -> rpc physicsPrep.
+    let reply = await host.send(0, { kind: 'rpc', id: 'continue-prep', op: 'physicsPrep', args: { backend: 'rapier-dynamic' } });
+    for (let i = 0; i < 3000 && !((reply && reply.rpcAcks) || []).some((a) => a.id === 'continue-prep'); i++) {
+      await new Promise((r) => setTimeout(r, 10));
+      reply = await host.send(0);
+    }
+    await host.send(0, { kind: 'mode', mode: 'flight' });
+    assert.equal(host.state.physicsRuntime?.diagnostics?.sg02Ready, true, 'the physics world is live after Continue');
+    return host;
+  } catch (error) {
+    // A failed Continue must still free the lane: the next test's host claims
+    // the same crowd transform columns.
+    try { host.dispose(); } catch { /* teardown */ }
+    throw error;
   }
-  await host.send(0, { kind: 'mode', mode: 'flight' });
-  assert.equal(host.state.physicsRuntime?.diagnostics?.sg02Ready, true, 'the physics world is live after Continue');
-  return host;
 }
 
 // Real keyboard frames through the live input system: hold one key for n ticks, then release it.
@@ -156,9 +169,9 @@ async function watch(host, ticks = 120) {
   return { maxSpeed, slots: [...slots], ticks: s.tick - tick0, moved: Math.hypot(ship.pos.x - pos0.x, ship.pos.z - pos0.z) };
 }
 
-test('Continue mid-tow on an old-shape save: the line holds the same shard, the ship is not slung, F lets go', async () => {
+test('Continue mid-tow on an old-shape save: the line holds the same shard, the ship is not slung, F lets go', async (t) => {
   const { envelope, saved } = await towShardAndSave();
-  const host = await continueSave(legacyShape(envelope));
+  const host = await continueSave(t, legacyShape(envelope));
   try {
     const s = host.state;
     const ship = s.entities.get(s.playerId);
@@ -193,9 +206,9 @@ test('Continue mid-tow on an old-shape save: the line holds the same shard, the 
 // The missing case from the brief: a Continue from a save the test itself took (current shape,
 // real cursor + F latch), then the pilot's hands on the restored hull. W and A/D must move the
 // ship the crew just reloaded, and one F tap must drop the line still on it.
-test('Continue from the synthetic mid-tow save: W and A/D fly the ship, one F press lets the line go', async () => {
+test('Continue from the synthetic mid-tow save: W and A/D fly the ship, one F press lets the line go', async (t) => {
   const { envelope } = await towShardAndSave();
-  const host = await continueSave(envelope);
+  const host = await continueSave(t, envelope);
   try {
     const s = host.state;
     const ship = s.entities.get(s.playerId);
@@ -235,9 +248,9 @@ test('Continue from the synthetic mid-tow save: W and A/D fly the ship, one F pr
   } finally { host.dispose(); }
 });
 
-test('Continue when the towed shard did not come back: the line is cut cleanly, never re-bound', async () => {
+test('Continue when the towed shard did not come back: the line is cut cleanly, never re-bound', async (t) => {
   const { envelope, saved } = await towShardAndSave();
-  const host = await continueSave(legacyShape(envelope, { dropSavedId: saved.savedTowedId }));
+  const host = await continueSave(t, legacyShape(envelope, { dropSavedId: saved.savedTowedId }));
   try {
     const s = host.state;
     assert.equal(playerLines(s).length, 0, 'no line record on the ship');
