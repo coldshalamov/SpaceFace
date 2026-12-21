@@ -3262,6 +3262,99 @@ export function buildFoundryBillet(e) {
   return g;
 }
 
+/** Kiln's loose freight. The same spray tag reads from above and from either end. */
+export function buildFoundrySpillCrate(e) {
+  const R = Math.max(6, Number(e.radius) || 18);
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(getGeometry('foundry:kiln', () => machinedBoxGeometry()),
+    getMaterial('foundrytoy:spill-crate-plate', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+      color: 0x3f4a3a, roughness: 0.7, metalness: 0.45,
+    }), SHARED_MATERIAL_ROLE.STATION)));
+  body.scale.set(1.6 * R, 1.2 * R, 1.6 * R);
+  body.castShadow = true;
+  body.receiveShadow = true;
+  g.add(body);
+
+  const straps = getGeometry('foundry:spill-crate-straps:' + R, () => {
+    const corner = (x, z) => new THREE.BoxGeometry(0.12 * R, 1.22 * R, 0.12 * R).translate(x, 0, z);
+    const h = 0.8 * R;
+    return mergeCompatibleGeometries([corner(h, h), corner(h, -h), corner(-h, h), corner(-h, -h)]);
+  });
+  g.add(new THREE.Mesh(straps,
+    getMaterial('foundrytoy:spill-crate-strap', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+      color: 0xd9a23a, roughness: 0.5, metalness: 0.6,
+    }), SHARED_MATERIAL_ROLE.STATION))));
+
+  const decal = getMaterial('foundrytoy:spill-crate-decal', () => {
+    const tex = getTexture('foundrytoy:spill-crate-decal', buildSpillCrateDecal);
+    return stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+      map: tex, alphaTest: 0.5, roughness: 0.8,
+      emissive: 0x5a0f4c, emissiveMap: tex, emissiveIntensity: 0.6,
+      // The paint rides 0.01R off the plate; pull it forward so it never flickers at full zoom-out.
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+    }), SHARED_MATERIAL_ROLE.STATION);
+  });
+  const lid = new THREE.Mesh(getGeometry('foundry:spill-crate-lid:' + R,
+    () => new THREE.PlaneGeometry(1.4 * R, 1.4 * R)), decal);
+  lid.rotation.x = -Math.PI / 2;
+  lid.position.y = 0.61 * R;
+  const side = getGeometry('foundry:spill-crate-side:' + R, () => new THREE.PlaneGeometry(1.4 * R, R));
+  const front = new THREE.Mesh(side, decal);
+  front.position.z = 0.81 * R;
+  const back = new THREE.Mesh(side, decal);
+  back.position.z = -0.81 * R;
+  back.rotation.y = Math.PI;
+  g.add(lid, front, back);
+  g.userData.kind = 'prop';
+  g.userData.roomToy = 'spill_crate';
+  return g;
+}
+
+function buildSpillCrateDecal() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#e9e2cf';
+  ctx.font = 'bold 26px sans-serif';
+  ctx.fillText('KILN & DAUGHTERS', 128, 64, 236);
+  ctx.font = 'bold 24px sans-serif';
+  ctx.fillText('THIS SIDE UP', 128, 104, 236);
+
+  const w = ctx.measureText('THIS SIDE UP').width;
+  const u = ctx.measureText('UP').width;
+  const x1 = 128 + w / 2 - u - 4, x2 = 128 + w / 2 + 4;
+  ctx.strokeStyle = ctx.fillStyle = '#ff2bd6';
+  function sprayTag() {
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(x1, 110);
+    ctx.lineTo(x2, 98);
+    ctx.stroke();
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(196, 196, 35, 0, 2 * Math.PI);
+    ctx.stroke();
+    for (const x of [184, 208]) {
+      ctx.beginPath();
+      ctx.arc(x, 186, 4, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.arc(196, 198, 18, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+  }
+  sprayTag();
+  ctx.translate(2, 2);
+  ctx.globalAlpha = 0.5;
+  sprayTag();
+  ctx.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function foundryEmberMaterial() {
   return getMaterial('foundry:ember', () => new THREE.MeshBasicMaterial({ color: foundryCoreColor() }));
 }
@@ -8937,9 +9030,13 @@ export function createVisualFactory({
           case 'beacon': return stampBuiltVisual(buildSiteBankPlateVisual(e) || buildSwarmFortifyVisual(e) || buildBeacon(e));
           case 'freighter': return stampBuiltVisual(optimizeStaticBatches(buildShipMesh(laneTrafficVisualEntity(e), resolvePalette(laneTrafficVisualEntity(e)))));
           case 'fx': return null; // fx entities are handled by the vfx particle system, not meshed
-          // The Foundry crane's billet is room furniture drawn here; other props wear their package.
-          case 'prop': return stampBuiltVisual(e.data?.propRole === 'billet' && e.data.roomOwner === 'survival-arena'
-            ? buildFoundryBillet(e) : buildFallback(e));
+          // The Foundry billet and loose freight are procedural. Other props wear their package.
+          case 'prop':
+            if (e.data?.roomOwner === 'survival-arena') {
+              if (e.data.propRole === 'billet') return stampBuiltVisual(buildFoundryBillet(e));
+              if (e.data.propRole === 'spill_crate') return stampBuiltVisual(buildFoundrySpillCrate(e));
+            }
+            return stampBuiltVisual(buildFallback(e));
           default: return stampBuiltVisual(buildFallback(e));
         }
       } catch (err) {
