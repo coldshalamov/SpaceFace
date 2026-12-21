@@ -53,6 +53,7 @@ export const AUDIO_CUE_TO_RECIPE = Object.freeze({
   // bus like every established warning: the alarm cuts through squelch as a priority voice
   // ('alert' substring in _isPriorityVoice); the clear sting survives via its critical importance.
   wanted_escalate: 'sfx_wanted_alert', wanted_clear: 'sfx_wanted_clear',
+  escape_bell: 'sfx_escape_bell',
   [FIRST_HOUR_AUDIO_SIGNATURES.masslineLatch.semanticId]: FIRST_HOUR_AUDIO_SIGNATURES.masslineLatch.recipeId,
   [FIRST_HOUR_AUDIO_SIGNATURES.masslineStrain.semanticId]: FIRST_HOUR_AUDIO_SIGNATURES.masslineStrain.recipeId,
   [FIRST_HOUR_AUDIO_SIGNATURES.masslineBreak.semanticId]: FIRST_HOUR_AUDIO_SIGNATURES.masslineBreak.recipeId,
@@ -137,6 +138,12 @@ export const AUDIO_CUE_TO_RECIPE = Object.freeze({
   'presentation.mining.field_settle': 'sfx_mining_field_settle',
   'presentation.mining.heat_warning': 'sfx_mining_heat_warning',
   'world.foghorn': 'sfx_hauler_foghorn',
+  // World-event announcement bells (worldEventsPlant kit.cue): the toll for Helios/Io
+  // traffic, the refinery hooter for Ceres, the forge bell for Vesta. Existing recipes —
+  // each cue gets its own voice, never the generic click.
+  'world.toll': 'sfx_eighth_bell_toll',
+  'world.hooter': 'sfx_hauler_foghorn',
+  'world.forgeBell': 'sfx_core_bell',
   // The rescue delivery (survivorPod station handoff): the berth takes someone in — its own
   // receiving chime, never the player hull's dock clunk and never a UI confirm blip.
   'rescue.delivery': 'sfx_rescue_delivery_chime',

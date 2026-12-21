@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
-import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { WORLD_EVENT_DAY_S, WORLD_EVENTS } from '../src/data/worldEvents.js';
 import { bindPlants, FLIGHT_PLANT_STRIDE, loadPlants } from '../src/runtime/plantRuntime.js';
-import { worldEventsPlant } from '../src/systems/plants/worldEventsPlant.js';
+import { AUDIO_RECIPE_BY_ID, resolveAudioCueRecipeId } from '../src/audio/audioSystem.js';
+import { WORLD_EVENT_STAGERS, worldEventsPlant } from '../src/systems/plants/worldEventsPlant.js';
 
 const HELIOS = 'sector_helios_prime';
 const CERES = 'sector_ceres_belt';
@@ -68,10 +68,15 @@ test('the Adventure flight door rings once for the Candle barge; Swarm omits the
   assert.deepEqual(cues.map(p => p.id), ['world.toll']);
 });
 
-test('each timetable row announces at its own lead, cues in global space and closes once', t => {
+test('each timetable row announces at its own lead, cues at the pilot and closes once', t => {
   for (const row of WORLD_EVENTS) {
-    const { at, inst, messages, cues } = harness(t, row.sectorId);
+    const { at, inst, state, messages, cues } = harness(t, row.sectorId);
     inst.stagers = {}; // Radio and clock work independently of any cast dialogue.
+    // Park the pilot thousands of world units from the anchor/path start: a
+    // positional cue there is culled past ~1140wu, so the bell must ride at d=0.
+    const player = state.entities.get(1);
+    player.pos.x = 9999;
+    player.pos.z = -8888;
     const start = row.firstDay * WORLD_EVENT_DAY_S + row.offsetS;
     const announce = start - row.announceS;
     at(announce - DT);
@@ -81,7 +86,7 @@ test('each timetable row announces at its own lead, cues in global space and clo
     assert.equal(messages[0].sender, row.sender);
     assert.equal(messages[0].text, row.announce);
     assert.equal(cues[0].id, row.cue);
-    assert.deepEqual(cues[0].position, sectorLocalToGlobalForSector(row.anchor ?? row.path[0], row.sectorId));
+    assert.deepEqual(cues[0].position, { x: 9999, z: -8888 }, `${row.id} bell cued at the pilot, not the site`);
     at(announce + 1);
     at(start + row.liveS - DT);
     assert.equal(messages.length, 1, row.id);
@@ -180,4 +185,105 @@ test('Mill residents hear grinds outside their shift; only the live row receives
   bus.emit('mill:ground', { id: 3 });
   assert.equal(heard.length, 4);
   assert.equal(state.entityList.length, 1);
+});
+
+test('the registered stagers physically stage the Candle barge at 1320s, announced at 1300s', t => {
+  const { at, inst, state, messages } = harness(t);
+  assert.equal(inst.stagers, WORLD_EVENT_STAGERS);
+  at(1300);
+  assert.deepEqual(messages.map(p => p.text), ["Candle barge out of Coalition for the Array. All lanes hold still till it's by."]);
+  at(1320);
+  const staged = state.entityList.filter(b => b.data?.worldEvent === 'helios_candle_barge:2');
+  assert.ok(staged.length >= 2, `barge convoy staged, got ${staged.length}`);
+  assert.ok(staged.some(b => b.type === 'ship' && b.data.defId === 'ship_atlas'), 'atlas lead');
+  assert.ok(staged.some(b => b.data.payloadType === 'world_event_casket'), 'casket payload');
+  at(1535);
+  assert.equal(state.entities.has(staged[0].id), false, 'convoy retired at live end');
+});
+
+test('every timetable row has a stager that puts bodies on the live clock', t => {
+  for (const row of WORLD_EVENTS) {
+    const stager = WORLD_EVENT_STAGERS[row.id];
+    assert.ok(stager?.start && stager?.update, row.id);
+    const { at, state } = harness(t, row.sectorId);
+    const start = row.firstDay * WORLD_EVENT_DAY_S + row.offsetS;
+    at(start);
+    at(start + 1);
+    // Rock rain disowns its stones on purpose, so count bodies either way.
+    const bodies = state.entityList.filter(b => b.id !== 1
+      && (typeof b.data?.worldEvent === 'string' && b.data.worldEvent.includes(row.id)
+        || b.data?.worldEvent === undefined));
+    assert.ok(bodies.length >= 1 && state.entityList.length > 1, `${row.id} staged bodies`);
+  }
+});
+
+test('each announcement cue resolves to a playable audio recipe', () => {
+  for (const cueId of ['world.toll', 'world.hooter', 'world.forgeBell']) {
+    const recipeId = resolveAudioCueRecipeId(cueId);
+    assert.ok(recipeId, `${cueId} resolves`);
+    assert.ok(AUDIO_RECIPE_BY_ID[recipeId], `${cueId} -> ${recipeId} is a real recipe`);
+  }
+  for (const row of WORLD_EVENTS) assert.ok(resolveAudioCueRecipeId(row.cue), row.id);
+  // The hooter is the established layered foghorn stack, not its lone 68Hz fundamental.
+  assert.equal(resolveAudioCueRecipeId('world.hooter'), 'sfx_hauler_foghorn');
+  assert.deepEqual(AUDIO_RECIPE_BY_ID.sfx_hauler_foghorn.layers,
+    ['sfx_hauler_horn_fund', 'sfx_hauler_horn_fifth', 'sfx_hauler_horn_breath']);
+});
+
+test('loading an earlier save re-announces the occurrence it rolled back', t => {
+  const { at, inst, bus, messages } = harness(t);
+  inst.stagers = {};
+  at(1300);
+  assert.equal(messages.length, 1);
+  at(1310);
+  assert.equal(messages.length, 1);
+  bus.emit('save:loaded', {});
+  at(1301);
+  assert.equal(messages.length, 2);
+  assert.equal(messages[1].text, messages[0].text);
+  at(1302);
+  assert.equal(messages.length, 2, 'still only once in the restored world');
+});
+
+test('the scrap bell pays once per occurrence across a save taken after the pay', t => {
+  const VESTA = 'sector_vesta_forge';
+  const row = WORLD_EVENTS.find(r => r.id === 'vesta_scrap_bell');
+  const start = row.firstDay * WORLD_EVENT_DAY_S + row.offsetS; // 2200, key ...:3
+  const { at, inst, state, bus, messages } = harness(t, VESTA);
+  assert.equal(inst.stagers, WORLD_EVENT_STAGERS);
+  const pays = [];
+  bus.on('economy:grantCredits', p => pays.push(p.amount));
+  const bellLine = 'That bell\'s paid plate. Tow it clean, it\'s yours.';
+  const hitFreighter = () => {
+    const freighter = inst.kit.residentsOf(row.id)[0];
+    assert.ok(freighter, 'dead freighter resident staged');
+    bus.emit('physics:impact', { aId: 1, bId: freighter.id });
+  };
+
+  at(start);
+  hitFreighter();
+  hitFreighter();
+  assert.deepEqual(pays, [250], 'one pay in the live occurrence');
+  assert.equal(messages.filter(m => m.text === bellLine).length, 1);
+  assert.equal(state.story.flags['we_scrapPaid:vesta_scrap_bell:3'], true, 'pay gate is a durable story flag');
+
+  // A save taken now carries the flag whole; loading it re-stages the occurrence
+  // in the restored world but must not pay a second time.
+  const savedFlags = JSON.parse(JSON.stringify(state.story.flags));
+  bus.emit('save:loaded', {});
+  state.story.flags = savedFlags; // what saveSystem restores from the save
+  at(start);
+  hitFreighter();
+  assert.deepEqual(pays, [250], 'no second pay after load of a post-pay save');
+  assert.equal(messages.filter(m => m.text === bellLine).length, 2,
+    'flavour history reset with the world, so the hint line speaks again');
+
+  // A fresh game starts with empty flags and a cleared spoken history: the bell
+  // pays and speaks again, through the game:newGame alias seam.
+  state.story.flags = {};
+  bus.emit('game:newGame', {});
+  at(start);
+  hitFreighter();
+  assert.deepEqual(pays, [250, 250], 'a new game pays its own occurrence once');
+  assert.equal(messages.filter(m => m.text === bellLine).length, 3);
 });

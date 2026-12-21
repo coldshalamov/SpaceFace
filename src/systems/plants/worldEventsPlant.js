@@ -1,8 +1,217 @@
-import { WORLD_EVENT_SECTORS, worldEventOccurrence, worldEventsForSector } from '../../data/worldEvents.js';
+import {
+  WORLD_EVENT_SECTORS, worldEventLeadPos, worldEventOccurrence, worldEventPathHeading, worldEventsForSector,
+} from '../../data/worldEvents.js';
 import { makeWorldEventKit } from '../worldEvents/kit.js';
 
-// The timetable owns the radio, even for rows without a physical scene yet.
-export const WORLD_EVENT_STAGERS = Object.freeze({});
+const LAMP = Object.freeze({ color: 0xF2E6C8, pattern: 'slow' });
+const FACTION = 'faction_scn';
+
+function spawnLead(kit, occ, hull, faction) {
+  const row = occ.row;
+  occ.mem.lead = kit.ship(hull, faction, kit.at(worldEventLeadPos(row, kit.now())), {
+    scanLabel: row.name.toUpperCase(), lamp: LAMP,
+  });
+  return occ.mem.lead;
+}
+
+function followUp(kit, occ, spec) {
+  const leader = occ.mem.lead;
+  if (!leader) return null;
+  const body = spec.payload
+    ? kit.payload(spec.payload, { pos: leader.pos, mass: spec.mass ?? 40, radius: spec.radius ?? 9 })
+    : kit.ship(spec.hull, FACTION, leader.pos, { scanLabel: occ.row.name.toUpperCase(), lamp: LAMP });
+  if (body) (occ.mem.followers ||= []).push({ body, gap: spec.gap });
+  return body;
+}
+
+// A convoy on the row's path: the lead flies the timetable line, followers string out behind it.
+function pathConvoy(leadHull, faction, followers = []) {
+  return {
+    start(kit, occ) {
+      spawnLead(kit, occ, leadHull, faction);
+      for (const spec of followers) followUp(kit, occ, spec);
+    },
+    update(kit, occ) {
+      if (occ.mem.lead) kit.track(occ.mem.lead, occ.row);
+      for (const f of occ.mem.followers || []) if (f.body.alive && occ.mem.lead) kit.follow(f.body, occ.mem.lead, f.gap);
+    },
+  };
+}
+
+function giveWayNearLead(kit, occ, radius) {
+  const lead = occ.mem.lead;
+  if (!lead) return;
+  for (const t of kit.traffic()) {
+    if (!kit.givenWay.has(t.id) && kit.dist(t, lead.pos) < radius) kit.giveWay(t);
+  }
+}
+
+// Ships that take station around an anchored row and hold it for the live window.
+function anchorHolders(ships) {
+  return {
+    start(kit, occ) {
+      const a = kit.at(occ.row.anchor);
+      occ.mem.holders = [];
+      for (const s of ships) {
+        const body = kit.ship(s.hull, FACTION, { x: a.x + s.dx, z: a.z + s.dz }, {
+          scanLabel: occ.row.name.toUpperCase(), lamp: LAMP,
+        });
+        if (body) occ.mem.holders.push({ body, x: a.x + s.dx, z: a.z + s.dz });
+      }
+    },
+    update(kit, occ) {
+      for (const h of occ.mem.holders || []) if (h.body.alive) kit.hold(h.body, h, 30);
+    },
+  };
+}
+
+// A body that lives at the anchor between occurrences (dead freighter, Mill watch, forge stacks).
+function residentAt(kind, opts = {}) {
+  return (kit, row) => {
+    if (kit.residentsOf(row.id).length) return;
+    const pos = kit.at(row.anchor);
+    if (kind === 'ship') {
+      kit.ship(opts.hull, FACTION, pos, { resident: row.id, scanLabel: row.name.toUpperCase(), lamp: LAMP });
+    } else {
+      kit.wreck({ resident: row.id, pos, mass: opts.mass ?? 200, radius: opts.radius ?? 24 });
+    }
+  };
+}
+
+const candleBarge = pathConvoy('ship_atlas', FACTION, [
+  { payload: 'world_event_casket', mass: 40, radius: 9, gap: 90 },
+  { hull: 'ship_hawser', gap: 190 },
+]);
+const customsComb = pathConvoy('ship_warden', FACTION, [
+  { hull: 'ship_wasp', gap: 140 },
+  { hull: 'ship_wasp', gap: 280 },
+]);
+const ingotTrain = pathConvoy('ship_atlas', FACTION, [
+  { payload: 'world_event_sled', mass: 60, radius: 10, gap: 70 },
+  { payload: 'world_event_sled', mass: 60, radius: 10, gap: 140 },
+  { payload: 'world_event_sled', mass: 60, radius: 10, gap: 210 },
+  { payload: 'world_event_sled', mass: 60, radius: 10, gap: 280 },
+]);
+const ioWake = pathConvoy('ship_colossus', FACTION, [
+  { hull: 'ship_bastion', gap: 220 },
+  { hull: 'ship_hornet', gap: 380 },
+]);
+
+// The timetable's rows, staged for real: every announced event puts bodies in the sector.
+export const WORLD_EVENT_STAGERS = Object.freeze({
+  helios_candle_barge: {
+    ...candleBarge,
+    start(kit, occ) {
+      candleBarge.start(kit, occ);
+      occ.mem.casket = occ.mem.followers?.[0]?.body ?? null;
+    },
+    onImpact(kit, occ, p) {
+      if (occ.mem.casket && (p.aId === occ.mem.casket.id || p.bId === occ.mem.casket.id)) {
+        kit.sayOnce('casket', occ.row.sender, "Mind the casket — it's lit for the Array.");
+      }
+    },
+  },
+  helios_customs_comb: {
+    ...customsComb,
+    update(kit, occ, dt) {
+      customsComb.update(kit, occ, dt);
+      giveWayNearLead(kit, occ, 700);
+    },
+  },
+  helios_spine_grab: {
+    resident: residentAt('wreck', { mass: 320, radius: 30 }),
+    ...anchorHolders([
+      { hull: 'ship_hornet', dx: -260, dz: -160 },
+      { hull: 'ship_hornet', dx: 240, dz: 180 },
+    ]),
+  },
+  ceres_long_change: {
+    resident: residentAt('ship', { hull: 'ship_pelican' }),
+    ...anchorHolders([{ hull: 'ship_pelican', dx: 200, dz: -140 }]),
+    onEvent(kit, occ, name) {
+      if (name === 'mill:ground' && occ?.row.id === 'ceres_long_change') {
+        kit.sayOnce('grind', occ.row.sender, "Mill's grinding unwatched. Watch is off till the turn.");
+      }
+    },
+  },
+  ceres_rock_rain: {
+    start(kit, occ) { occ.mem.next = 0; occ.mem.n = 0; },
+    update(kit, occ, dt) {
+      occ.mem.next -= dt;
+      if (occ.mem.next > 0) return;
+      occ.mem.next = 4;
+      const row = occ.row;
+      const heading = worldEventPathHeading(row, kit.now()) || { x: 0, z: 1 };
+      const radii = [8, 12, 10, 14];
+      const rock = kit.rock({
+        radius: radii[occ.mem.n++ % radii.length],
+        pos: kit.at(worldEventLeadPos(row, kit.now())),
+        vel: { x: heading.x * row.speedWuS, z: heading.z * row.speedWuS },
+      });
+      // Rain that has fallen stays fallen: the stones outlive the announcement.
+      if (rock) kit.disown(rock.id);
+    },
+  },
+  ceres_walkout: {
+    resident: residentAt('wreck', { mass: 260, radius: 28 }),
+    ...anchorHolders([
+      { hull: 'ship_mule', dx: -220, dz: 0 },
+      { hull: 'ship_hawser', dx: 220, dz: -120 },
+      { hull: 'ship_pelican', dx: 0, dz: 240 },
+    ]),
+  },
+  vesta_ingot_train: ingotTrain,
+  vesta_blow_down: {
+    resident: residentAt('wreck', { mass: 400, radius: 34 }),
+    start(kit, occ) {
+      const a = kit.at(occ.row.anchor);
+      const player = kit.player();
+      for (const b of kit.near(a, 500)) {
+        if (!kit.loose(b) || (player && b.id === player.id)) continue;
+        const dx = b.pos.x - a.x;
+        const dz = b.pos.z - a.z;
+        const d = Math.hypot(dx, dz) || 1;
+        kit.push(b, dx / d * 30, dz / d * 30);
+      }
+      occ.mem.next = 10;
+    },
+    update(kit, occ, dt) {
+      occ.mem.next -= dt;
+      if (occ.mem.next > 0) return;
+      occ.mem.next = 15;
+      const a = kit.at(occ.row.anchor);
+      kit.payload('world_event_vent', { pos: a, vel: { x: 0, z: -24 }, mass: 12, radius: 7 });
+    },
+  },
+  vesta_scrap_bell: {
+    resident: residentAt('wreck', { mass: 340, radius: 32 }),
+    ...anchorHolders([
+      { hull: 'ship_hawser', dx: -180, dz: 120 },
+      { hull: 'ship_pelican', dx: 200, dz: -100 },
+    ]),
+    onImpact(kit, occ, p) {
+      const freighter = kit.residentsOf(occ.row.id)[0];
+      if (freighter && (p.aId === freighter.id || p.bId === freighter.id)) {
+        kit.sayOnce('bell', occ.row.sender, 'That bell\'s paid plate. Tow it clean, it\'s yours.');
+        // Pay-once must survive a save taken after the pay: gate on the durable
+        // story flag (serialized whole), not per-occurrence mem. Rolling back to
+        // a pre-pay save restores the flag too, so the bell can pay again there.
+        const flagKey = 'scrapPaid:' + occ.key;
+        if (!kit.flag(flagKey)) {
+          kit.setFlag(flagKey, true);
+          kit.pay(250, 'world_event:vesta_scrap_bell');
+        }
+      }
+    },
+  },
+  io_the_wake: {
+    ...ioWake,
+    update(kit, occ, dt) {
+      ioWake.update(kit, occ, dt);
+      giveWayNearLead(kit, occ, 900);
+    },
+  },
+});
 
 export const worldEventsPlant = {
   modes: ['flight'],
@@ -25,10 +234,24 @@ export const worldEventsPlant = {
       if (typeof off === 'function') this._unsubs.push(off);
     };
     on('sector:exit', () => this._leave());
-    on('save:loaded', () => this._leave());
+    // A loaded save replaces the world: its clock may sit before an announcement this
+    // session already spoke, so the spoken history goes with the old world.
+    on('save:loaded', () => {
+      this._leave();
+      this._spoke.clear();
+      this.kit?.resetSpoken();
+    });
     on('game:new', () => {
       this._leave();
       this._spoke.clear();
+      this.kit?.resetSpoken();
+    });
+    // Same world replacement, other spelling: peers subscribe this alias too, so a
+    // fresh run never inherits stale spoken keys whose occurrence keys repeat.
+    on('game:newGame', () => {
+      this._leave();
+      this._spoke.clear();
+      this.kit?.resetSpoken();
     });
     on('physics:impact', p => this._live?.stager?.onImpact?.(this.kit, this._live.occ, p));
     on('mill:ground', p => {
@@ -61,7 +284,10 @@ export const worldEventsPlant = {
       if (!occ) continue;
       if (now >= occ.liveStartT - row.announceS && now < occ.liveEndT && this._first(occ.key + ':a')) {
         kit.say(row.sender, row.announce);
-        kit.cue(row.cue, kit.at(row.path ? row.path[0] : row.anchor));
+        // The radio call is sector-wide and lanes run thousands of world units:
+        // positional voices are culled past ~1140wu, so the bell is cued at the
+        // pilot or the common case never hears it.
+        kit.cue(row.cue, kit.player()?.pos ?? kit.at(row.path ? row.path[0] : row.anchor));
       }
       if (occ.phase === 'live') {
         if (this._live?.key !== occ.key) {

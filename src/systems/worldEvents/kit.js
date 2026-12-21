@@ -211,6 +211,9 @@ export function makeWorldEventKit(host) {
       spoken.add(key);
       kit.say(sender, text);
     },
+    // A replaced world (loaded save / new game) replays its clocks from the top:
+    // the flavour history of the old world must not swallow its lines.
+    resetSpoken() { spoken.clear(); },
     cue(id, pos) { kit.emit('audio:cue', { id, position: pos, gain: 0.8, rate: 1 }); },
     pay(amount, reason) { kit.emit('economy:grantCredits', { amount, reason }); },
     stand(factionId, delta, reason) { kit.emit('faction:repDelta', { factionId, delta, reason }); },
