@@ -1767,6 +1767,90 @@ function makeSaveState() {
   };
 }
 
+// Section restores run through the one public door a player's Continue and Import use:
+// a CURRENT_VERSION envelope with a living player, prepared and restored by save.loadEnvelope.
+// `sections` replaces whole save sections (missions, automation, crafting, settings ...);
+// `systems` supplies the owners whose deserialize hooks the case observes. Returns the
+// restored state, or throws with the refusal the importer emitted.
+// Serializer-fidelity exception (LIFE-40 I2): the envelope is hand-wrapped because every
+// caller stages an old or malformed section (legacy wrappers, a missing section, invalid
+// or hostile settings) that the current serializer never writes.
+function loadSectionsThroughPublicRoute({ seed = 501, state = createGameState(seed), sections = {}, systems = {} } = {}) {
+  state.mode = 'menu';
+  createTimeEffects(state).set('fixture:menu', { scale: 0 });
+  const makeVec = (x = 0, z = 0) => ({
+    x, y: 0, z,
+    set(nx, ny, nz) { this.x = nx; this.y = ny || 0; this.z = nz; return this; },
+    copy(pos) { this.x = pos.x || 0; this.y = pos.y || 0; this.z = pos.z || 0; return this; },
+  });
+  const helpers = {
+    spawnEntity(spec) {
+      const ent = {
+        id: state.nextEntityId++,
+        ...spec,
+        alive: spec.alive !== false,
+        flags: Object.assign({}, spec.flags || {}),
+        data: spec.data || {},
+        pos: makeVec(spec.pos && spec.pos.x, spec.pos && spec.pos.z),
+        prevPos: makeVec(spec.pos && spec.pos.x, spec.pos && spec.pos.z),
+        vel: makeVec(spec.vel && spec.vel.x, spec.vel && spec.vel.z),
+        rot: spec.rot || 0,
+        prevRot: spec.rot || 0,
+      };
+      state.entities.set(ent.id, ent);
+      state.entityList.push(ent);
+      return ent;
+    },
+    getEntity(id) { return state.entities.get(id); },
+    player() { return state.entities.get(state.playerId); },
+  };
+  const stubs = {
+    economy: { deserialize() {} },
+    factions: { deserialize() {} },
+    world: {
+      deserialize(data) { state.world.currentSectorId = data && data.currentSectorId; },
+      enterSector(sectorId) { state.world.currentSectorId = sectorId; },
+    },
+    ships: { recomputeActiveShip() {} },
+    cargo: { recompute() {} },
+  };
+  const refusals = [];
+  save.state = state;
+  save.bus = { emit(event, payload) { if (event === 'save:error') refusals.push(payload); } };
+  save.helpers = helpers;
+  save.registry = { get: (name) => systems[name] || stubs[name] || null };
+
+  const data = {
+    ...currentContinuation(seed),
+    meta: { seed, playtimeS: 30, createdAt: 'fixture', lastSavedAt: 'fixture' },
+    player: { credits: 10, ownedShips: [{ defId: NEW_GAME.shipId, fittings: [] }], activeShipIndex: 0, moduleInventory: [] },
+    cargo: { items: {}, capVolume: 10, capMass: 10 },
+    economy: {},
+    factions: {},
+    world: { currentSectorId: NEW_GAME.startingSectorId },
+    entities: {
+      player: {
+        type: 'ship', alive: true, pos: { x: 4, z: -6 }, vel: { x: 0, z: 0 }, rot: 0,
+        flags: {}, data: { defId: NEW_GAME.shipId },
+        hull: 100, hullMax: 100, shield: 20, shieldMax: 20, cap: 30, capMax: 30,
+      },
+      persistent: [],
+      simTime: 30,
+      tick: 1800,
+    },
+    missions: { boards: {}, active: [], completedLog: [], nextId: 1, story: { beatIndex: 0 } },
+    automation: {},
+    crafting: { queues: {} },
+    settings: {},
+    ...sections,
+  };
+  for (const [key, value] of Object.entries(sections)) if (value === undefined) delete data[key];
+  const ok = save.loadEnvelope({ fmt: 'spaceface-save', version: CURRENT_VERSION, slot: 'sections', data }, 'sections');
+  assert.equal(ok, true, `the public load route should accept the section fixture (refusal: ${JSON.stringify(refusals.at(-1))})`);
+  assert.equal(state.world.currentSectorId, NEW_GAME.startingSectorId, 'the loaded run stands in its saved sector');
+  return state;
+}
+
 function checkSaveDelegatesSystemHooks() {
   const state = makeSaveState();
   let missionPayload = null;
@@ -1813,16 +1897,39 @@ function checkSaveDelegatesSystemHooks() {
   assert.equal(data.automation.nextId, 4, 'save should use automation.serialize');
   assert.equal(data.aiEncounter, undefined, 'save should not persist transient SG-06 encounter state');
 
-  save._restoreMissions({
-    missions: { boards: { legacy: true }, active: [], completedLog: [], nextId: 9 },
-    story: { beatIndex: 3 },
+  // Load an older save whose missions still ride the legacy { missions, story } wrapper.
+  missionPayload = null;
+  automationPayload = null;
+  const loaded = createGameState(502);
+  loadSectionsThroughPublicRoute({
+    state: loaded,
+    seed: 502,
+    sections: {
+      missions: {
+        missions: { boards: { legacy: true }, active: [], completedLog: [], nextId: 9 },
+        story: { beatIndex: 3 },
+      },
+      automation: { drones: [{ id: 'd2', entityIds: [99] }], meta: { rngSeed: 8 }, nextId: 5 },
+    },
+    systems: {
+      missions: { deserialize: (data) => { missionPayload = data; } },
+      automation: {
+        deserialize: (data) => {
+          automationPayload = data;
+          loaded.automation = { ...data, rng: () => 0.25 };
+        },
+      },
+    },
   });
+  assert(missionPayload, 'loading a save should hand its missions to missions.deserialize');
   assert.equal(missionPayload.boards.legacy, true, 'legacy mission payload should be unwrapped');
+  assert.equal(missionPayload.nextId, 9, 'legacy mission numbering should survive the load');
   assert.equal(missionPayload.story.beatIndex, 3, 'legacy story payload should be preserved');
 
-  save._restoreAutomation({ drones: [{ id: 'd2', entityIds: [99] }], meta: { rngSeed: 8 }, nextId: 5 });
+  assert(automationPayload, 'loading a save should hand its drones to automation.deserialize');
   assert.equal(automationPayload.nextId, 5, 'automation restore should use automation.deserialize');
-  assert.equal(typeof state.automation.rng, 'function', 'automation deserialize should rebuild rng function');
+  assert.deepEqual(automationPayload.drones.map((d) => d.id), ['d2'], 'the saved drone roster should reach its owner');
+  assert.equal(typeof loaded.automation.rng, 'function', 'automation deserialize should rebuild rng function');
 }
 
 function checkSaveDelegatesCraftingHooks() {
@@ -1849,16 +1956,31 @@ function checkSaveDelegatesCraftingHooks() {
   assert.equal(data.crafting.queues.station_alpha.bpId, 'bp_build_pulse_laser_s', 'save should use crafting.serialize');
   assert.equal(data.crafting.queues.station_alpha.elapsed, 5, 'save should preserve queued crafting progress');
 
-  save._restoreCrafting({
-    queues: {
-      station_beta: { bpId: 'bp_build_cargopod_m', elapsed: 3, total: 20, done: false, stationId: 'station_beta' },
+  // Load the saved queue back through the public route into a fresh run; the real crafting
+  // owner deserializes it.
+  const loaded = createGameState(503);
+  crafting.state = loaded;
+  loaded.crafting = { queues: { station_stale: { bpId: 'bp_build_pulse_laser_s', elapsed: 1, total: 20, done: false } } };
+  loadSectionsThroughPublicRoute({
+    state: loaded,
+    seed: 503,
+    sections: {
+      crafting: {
+        queues: {
+          station_beta: { bpId: 'bp_build_cargopod_m', elapsed: 3, total: 20, done: false, stationId: 'station_beta' },
+        },
+      },
     },
+    systems: { crafting },
   });
-  assert.equal(state.crafting.queues.station_beta.bpId, 'bp_build_cargopod_m', 'crafting restore should use crafting.deserialize');
-  assert.equal(state.crafting.queues.station_beta.elapsed, 3, 'crafting restore should preserve queue progress');
+  assert.equal(loaded.crafting.queues.station_beta.bpId, 'bp_build_cargopod_m', 'crafting restore should use crafting.deserialize');
+  assert.equal(loaded.crafting.queues.station_beta.elapsed, 3, 'crafting restore should preserve queue progress');
+  assert.equal(loaded.crafting.queues.station_stale, undefined, 'a loaded save should not keep the previous run\'s build queue');
 
-  save._restoreCrafting(undefined);
-  assert.deepEqual(state.crafting.queues, {}, 'missing legacy crafting payload should clear live crafting queues');
+  // An older save written before crafting was persisted carries no crafting section at all.
+  loaded.crafting.queues.station_stale = { bpId: 'bp_build_pulse_laser_s', elapsed: 1, total: 20, done: false };
+  loadSectionsThroughPublicRoute({ state: loaded, seed: 503, sections: { crafting: undefined }, systems: { crafting } });
+  assert.deepEqual(loaded.crafting.queues, {}, 'missing legacy crafting payload should clear live crafting queues');
 }
 
 // Claims own the bodies. The run owns the next number, even after a body disappears.
@@ -4260,11 +4382,9 @@ function checkDefaultProfessionalFlightSettings() {
 }
 
 function checkLegacySettingsRestoreKeepsFlightDefaults() {
-  const state = createGameState(321);
-  save.state = state;
-  save._restoreSettings({
-    gameplay: { difficulty: 'veteran' },
-    controls: { bindings: null },
+  const state = loadSectionsThroughPublicRoute({
+    seed: 321,
+    sections: { settings: { gameplay: { difficulty: 'veteran' }, controls: { bindings: null } } },
   });
 
   assert.equal(state.settings.gameplay.difficulty, 'veteran', 'legacy settings restore should still apply known gameplay fields');
@@ -4275,8 +4395,8 @@ function checkLegacySettingsRestoreKeepsFlightDefaults() {
 
 function checkSettingsRestoreSanitizesFlightOptions() {
   const state = createGameState(322);
-  save.state = state;
-  save._restoreSettings({
+  const loadSettings = (settings) => loadSectionsThroughPublicRoute({ state, seed: 322, sections: { settings } });
+  loadSettings({
     gameplay: { physicsBackend: 'raw-rigidbody', aiBackend: 'stringly-ghost' },
     controls: {
       flightMode: 'diagonal-attractor',
@@ -4296,14 +4416,14 @@ function checkSettingsRestoreSanitizesFlightOptions() {
   assert.deepEqual(binding(state, 'strafeLeft'), [], 'a saved explicit unbind must stay unbound');
 
   const pollutedBefore = Object.prototype.spacefacePolluted;
-  save._restoreSettings(JSON.parse('{"__proto__":{"spacefacePolluted":true},"controls":{"flightMode":"drift","bindings":{"__proto__":["KeyP"],"constructor":["KeyC"],"forward":"KeyI"}},"gameplay":{"physicsBackend":"custom"}}'));
+  loadSettings(JSON.parse('{"__proto__":{"spacefacePolluted":true},"controls":{"flightMode":"drift","bindings":{"__proto__":["KeyP"],"constructor":["KeyC"],"forward":"KeyI"}},"gameplay":{"physicsBackend":"custom"}}'));
   assert.equal(Object.prototype.spacefacePolluted, pollutedBefore, 'settings restore should ignore prototype mutation keys');
   assert.equal(Object.prototype.hasOwnProperty.call(state.settings.controls.bindings, '__proto__'), false, 'control bindings should not preserve __proto__ entries');
   assert.equal(Object.prototype.hasOwnProperty.call(state.settings.controls.bindings, 'constructor'), false, 'control bindings should not preserve constructor entries');
   assert.equal(state.settings.gameplay.physicsBackend, 'rapier-dynamic', 'saved legacy physics backend should canonicalize to SG-02 dynamic');
   assert.equal(state.settings.gameplay.aiBackend, 'sg06-tactical', 'missing saved AI backend should canonicalize to SG-06 tactical');
 
-  save._restoreSettings({
+  loadSettings({
     gameplay: { physicsBackend: 'rapier' },
     controls: { flightMode: 'newtonian', bindings: null },
   });
@@ -4316,7 +4436,7 @@ function checkSettingsRestoreSanitizesFlightOptions() {
   // that predate it, so the post-restore map is legitimately non-null. What must NOT survive is any
   // rebind from a PREVIOUS restore: binding maps are atomic per save slot, so the earlier
   // `forward: KeyI` / `reverse: KeyK` in this same fixture have to be gone. That is the real
-  // contract, and asserting the null literal was hiding a cross-slot binding leak in _restoreSettings.
+  // contract, and asserting the null literal was hiding a cross-slot binding leak in the settings restore.
   const restoredBindings = state.settings.controls.bindings;
   assert.deepEqual(binding(state, 'strafeLeft'), ['Comma'], 'a new slot with null bindings restores stock strafe');
   assert.equal(restoredBindings === null || typeof restoredBindings === 'object', true, 'bindings must be null or a map');
@@ -4328,7 +4448,7 @@ function checkSettingsRestoreSanitizesFlightOptions() {
     }
   }
 
-  save._restoreSettings({
+  loadSettings({
     gameplay: { physicsBackend: 'rapier-dynamic', aiBackend: 'sg06-tactical' },
     controls: { flightMode: 'assisted', bindings: null },
   });

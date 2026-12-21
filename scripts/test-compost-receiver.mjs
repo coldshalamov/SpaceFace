@@ -103,7 +103,7 @@ function capture(h){const so=saveOwner(h),sync=plain(so.serializeData()),plan=Ob
 // Capture side above stays VM-exact (byte parity). Restore ordering is proven by the
 // real-host passage below: a production runtime serializes, a fresh production
 // runtime loadEnvelope()s, and the understory deserialize runs in production
-// _restoreChunks order. No choreographed restore helper remains.
+// restore order the player's Continue takes. No choreographed restore helper remains.
 const open=method('_emitRestoreStarted');
 assert(open.includes("this.bus.emit('save:restoring'"));
 test('actual save capture-plan/synchronous/stepped byte parity; persistent row retains first growth partial run',()=>{const h=boot();h.feed();const saved=capture(h);const row=saved.entities.persistent.find(e=>e.data && e.data.gardenId===R.UNDERSTORY_RECEIVER.gardenId);assert(row);assert.equal(row.data.compostFedMass,16);assert.equal(row.data.gardenBiomass,authoredBiomass+16*0.6);assert.equal(saved.understoryGardens.authoredReceiver.status,'live');capture(h)});
@@ -187,7 +187,7 @@ async function realPassage(source){
     passed++; console.log('PASS real-host passage adopts legacy garden visual identity at reconstruction spawn');
   } finally { dst.dispose(); }
 }
-console.log(`PASS ${passed} owner/save integration groups; VM capture byte parity plus real-host loadEnvelope passage (production _restoreChunks order); not full scheduler/native-physics acceptance.`);
+console.log(`PASS ${passed} owner/save integration groups; VM capture byte parity plus real-host loadEnvelope passage (production restore order); not full scheduler/native-physics acceptance.`);
 
 test('non-Adventure modes cannot create, feed or regrow the authored receiver',()=>{for(const kind of ['survival','race','lab']){const h=boot();h.state.run.kind=kind;h.state.entities.clear();h.state.entityList=[];h.state.understory=undefined;h.bus.emit('sector:enter',{});h.owner.update(1/60,h.state);assert.equal(G.gardenEntities(h.state).length,0,'no receiver is created outside Adventure');const p=h.helpers.spawnEntity({type:'wreck',mass:100,pos:{...h.garden.pos},radius:1,data:{}});h.state.player.tether={active:true,targetId:p.id};h.owner.update(1/60,h.state);assert.equal(p.alive,true);assert.equal(G.gardenEntities(h.state).length,0)}});
 console.log(`PASS ${passed} final receiver/save groups.`);
