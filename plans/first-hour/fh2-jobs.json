@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"lead-1220-new-pilot","scope":"foundation","direction":"After the first-visit stake moved to House Rules, the newcomer grace follows the new pilot, in one curve.","parts":["SIM-NEW-PILOT-ONE-GRACE"]},
     {"id":"lead-1220-load-and-tools","scope":"foundation","direction":"From the 20 Dec evening clean flight: the shader program table is most of the Swarm wait, and the world-still tool does not show the game players see.","parts":["DIRECT-SHADER-PROGRAMS","FX-WORLD-STILLS-MATCH-GAME"]},
     {"id":"lead-1220-director","scope":"foundation","direction":"Director gaps found by the lead on 20 Dec by looking at the game: the Foundry has no identity yet, and 547 first-hour designs sit outside the work list.","parts":["DIRECT-FOUNDRY-WORKS","DIRECT-OLD-ROWS-SWEEP"]},
     {"id":"director-briefs-followups","scope":"foundation","direction":"Follow-ups for the director briefs of 20 Dec (first ten minutes, ten moments, card set) where the change lands on a row already built or in flight. Each rides behind the row it changes.","parts":["PLAY-KESSLER-WEIGHS-IT","PLAY-ROPE-RAZOR-RELEASE","PLAY-ESCAPE-RADIO-BELL","PLAY-FIXER-POINTS-AT-MILL","DIRECT-BENDS-NAME-CHECK","FX-MILL-HALVES-LOOK","CONTENT-ONE-CATHEDRAL"]},
@@ -62193,6 +62194,51 @@
         "Lead director (20 Dec 21:20 flight): the Swarm load is mostly shader programs; world stills do not show what the player sees."
       ],
       "outcome": "No player change. Every art and look builder judges its work from world stills; today a Foundry still is a dark navy, near-empty floor with a light pool around the pilot, while the real flight frame of the same hall is a warm-grey worn deck with hazard paint and no pool. Builders and reviewers are tuning against a picture players never see."
+    },
+    {
+      "id": "SIM-NEW-PILOT-ONE-GRACE",
+      "board": "engine",
+      "title": "A new pilot gets one gentle opening in Swarm, whatever the stake",
+      "domain": "SIM",
+      "lane": "sim",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 5,
+      "seat": "ember",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [],
+      "files": [
+        "src/data/swarmFeelProfile.js",
+        "src/systems/swarmSafety.js",
+        "src/combat/damage.js",
+        "src/data/difficulty.js"
+      ],
+      "tests": [
+        "test/gap-new-pilot-ramp.test.mjs",
+        "test/swarm-survive-easy.test.mjs",
+        "test/cw-ai-pilots.test.mjs",
+        "test/hazard-tow-1.test.mjs"
+      ],
+      "player": "A stranger's first Swarm run eases the damage they take over the first five rounds (35%, 55%, 75%, 90%, then full) on any stake, so the full room of House Rules is a lesson, not a wall. The room's own teeth (the rim slam, the crusher jaws) still hit at full strength, so the room teaches. Matinee goes back to its contract: fewer ships and half score, never a damage slider.",
+      "design": "Today two eases exist for one idea. (a) src/systems/swarmSafety.js `swarmNewcomerIncomingScale` (with SWARM_NEWCOMER_STAKE = 'exhibition', SWARM_NEWCOMER_LAST_ROUND = 3, SWARM_NEWCOMER_INCOMING_BY_ROUND = [0.35, 0.55, 0.75]) applies only on the exhibition (Matinee) stake. Since d3045cfd1e a first-timer starts on House Rules (standard), so it never reaches them. (b) src/data/swarmFeelProfile.js `newPilot.damageTaken` = [0.65, 0.65, 0.8, 0.9, 1], applied through src/data/difficulty.js `difficultyDamageScale` (survival branch, `newPilotSwarmScale(state, 'damageTaken')`) when run.telemetry.newPilot is true. src/combat/damage.js (~:351-366) takes min(diffScale, newcomerScale).\n1. src/data/swarmFeelProfile.js: change `damageTaken: Object.freeze([0.65, 0.65, 0.8, 0.9, 1])` to `damageTaken: Object.freeze([0.35, 0.55, 0.75, 0.9, 1])`. Leave shieldRegenDelay as it is.\n2. src/systems/swarmSafety.js: delete the SWARM-SURVIVE-1 block: the doc comment, SWARM_NEWCOMER_LAST_ROUND, SWARM_NEWCOMER_STAKE, SWARM_NEWCOMER_INCOMING_BY_ROUND and `swarmNewcomerIncomingScale`. Add in its place: `/** The Swarm room's own teeth hit a new pilot at full strength, so the room still teaches. */ export function isSwarmRoomTooth(origin) { const kind = origin && typeof origin.kind === 'string' ? origin.kind : ''; return kind === 'arena_slam' || kind === 'crusher_jaws'; }`\n3. src/combat/damage.js: change the import of `swarmNewcomerIncomingScale` to `isSwarmRoomTooth`. Replace the newcomerScale block and its comment (from \"// SWARM-SURVIVE-1\" through the `const incomingScale = ...` line) with: `// The first-run Swarm ramp rides inside diffScale (difficulty.js, newPilot.damageTaken). The room's teeth bypass it.` and `const incomingScale = (playerIsDamageTarget(state, target) && isSwarmRoomTooth(input && input.origin) && state.run && state.run.kind === 'survival') ? 1 : diffScale;`. Keep the loop that applies incomingScale unchanged.\n4. src/data/difficulty.js: no logic change; update the comment above the survival branch to: \"Survival ignores the general profile and pacing; a new pilot's first Swarm run has its one round-based incoming ramp (swarmFeelProfile newPilot.damageTaken). Outgoing and NPC damage stay at the arena baseline.\"\n5. Grep src/ and test/ for swarmNewcomerIncomingScale and SWARM_NEWCOMER_ and move every caller; nothing else may import them.\nTests: rewrite test/swarm-survive-easy.test.mjs to the new rule (its title becomes \"a new pilot's first rounds ease incoming damage on any stake; the room's teeth do not\"): drive real damage through the live damage path the file already uses, with run.telemetry.newPilot = true and swarmStake = 'standard', and assert the scales 0.35, 0.55, 0.75, 0.9, 1 for waves 1-5; an arena_slam origin takes scale 1 at wave 1; with newPilot false and swarmStake 'exhibition' the scale is 1 (Matinee is composition only). Update test/gap-new-pilot-ramp.test.mjs expectations from the old table to [0.35, 0.55, 0.75, 0.9, 1].",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/swarmFeelProfile.js,src/systems/swarmSafety.js,src/combat/damage.js,src/data/difficulty.js,test/gap-new-pilot-ramp.test.mjs,test/swarm-survive-easy.test.mjs -- node --test --test-concurrency=1 test/gap-new-pilot-ramp.test.mjs test/swarm-survive-easy.test.mjs; then npm run -s check:sim:quick and name any replay whose event digest moved (the replays do not set newPilot, so none should).",
+      "deletes": [
+        "src/systems/swarmSafety.js:SWARM_NEWCOMER_STAKE",
+        "src/systems/swarmSafety.js:swarmNewcomerIncomingScale"
+      ],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:SIM-NEW-PILOT-ONE-GRACE"
+      ],
+      "leadNotes": [
+        "Lead director (20 Dec): one newcomer grace, keyed to the new pilot, never to a stake."
+      ],
+      "outcome": "A stranger's first Swarm run eases the damage they take over the first five rounds (35%, 55%, 75%, 90%, then full) on any stake, so the full room of House Rules is a lesson, not a wall. The room's own teeth (the rim slam, the crusher jaws) still hit at full strength, so the room teaches. Matinee goes back to its contract: fewer ships and half score, never a damage slider."
     }
   ]
 }
