@@ -1,5 +1,7 @@
 {
   "assignments": [
+    {"id":"lead-1221-ships-read","scope":"foundation","direction":"Readability first: a stranger finds their ship and every threat at a glance in a floored room.","parts":["FX-SHIPS-READ-ON-THE-DECK"]},
+    {"id":"lead-1221-title-stream","scope":"foundation","direction":"Swarm load time: the title warm streams build into compile and finishes inside a real title dwell.","parts":["STRUCT-SWARM-TITLE-STREAM"]},
     {"id":"row-edits-5","scope":"foundation","direction":"Batch 3 follow-ups: the lawful-ladder pay rebalance split from the Runner row, and the fixer's name back to canon.","parts":["CONTENT-CAREER-PAY-BALANCE","CONTENT-FIXER-NAME-MAREN"]},
     {"id":"swarm-meta-unlocks","scope":"foundation","direction":"Every finished run opens one new thing to try at the door or on the floor, and none of it adds power (dir.swarm-meta.md Parts A and B).","parts":["CONTENT-META-QUEUE","SIM-SWARM-TERMS","PLAY-CRATE-DEAL-POOLS","SIM-START-CARD","SIM-ROOM-RULE","PLAY-DOOR-HULLS","PLAY-DOOR-TERMS","PLAY-RUN-OVER-OBJECT"]},
     {"id":"swarm-meta-dares","scope":"foundation","direction":"Madame Kiln's dares change how a run is played and pay only in marks; the Nightly is one fair run for everyone (dir.swarm-meta.md Parts C, D and E).","parts":["CONTENT-DARES-THIRTY","SIM-DARE-WATCH","SIM-DARE-STAMP","PLAY-KILN-DARE-SLIP","PLAY-KILN-DARE-BREATH","CONTENT-MARKS","FX-MARK-CARD","PLAY-NIGHTLY","SIM-NIGHTLY-RECORDS"]},
@@ -77682,6 +77684,87 @@
         "Row edit 21 Dec (batch 3): the lawful-ladder pay rebalance as its own row, and the fixer's name back to canon (Maren Vell)."
       ],
       "outcome": "The fixer at the Helios bar introduces herself as Maren Vell, the name in every brief and the cast, so she is no longer confused with Ilsa Greve, the Kepler Scar fence."
+    },
+    {
+      "id": "STRUCT-SWARM-TITLE-STREAM",
+      "board": "engine",
+      "title": "The Swarm title warm compiles as it builds and is done before a normal pilot presses Launch",
+      "domain": "STRUCT",
+      "lane": "struct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 3,
+      "seat": "codex",
+      "budgetMin": 110,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "STRUCT-SWARM-TITLE-COOK"
+      ],
+      "files": [
+        "src/render/renderer.js",
+        "src/render/load/warmPaths.js",
+        "test/opening-species-warm.test.mjs"
+      ],
+      "tests": [
+        "test/opening-species-warm.test.mjs",
+        "test/title-swarm-intent-warm.test.mjs",
+        "test/swarm-menu-scene-warm.test.mjs",
+        "test/bounded-warm-root-park.test.mjs"
+      ],
+      "player": "A pilot who looks at the title for ten seconds and presses Swarm reaches control well under twenty seconds later, because the enemy roster was built and its shaders linked while they looked; one who presses at once still gets every unit already done.",
+      "design": "Today (renderer.js `_stageSwarmProgramCache`, the menu branch ~:17425): the title warm awaits `_finishCrucibleBoundedRosterWarm(warm, ...)` for the WHOLE roster, then calls `_compileMenuOpeningWarm(warm, ...)` over `warm.root.children`. The build is paced one resume per 4 ms runner tick and took 27 s on the batch play, so Launch (19 s into the title) always arrives before any compile, record.outcome is \"left-title\" with units 0, and the cook recompiles 66 programs in 17.9 s.\n1. Stream: compile each roster unit as soon as it is attached to warm.root. Run the build and a compile consumer side by side: the consumer awaits the next built child (a small queue the build pushes to when it attaches a unit) and calls `state.render.compileObjectPipelines(unit, ...)` with the same options `_compileMenuOpeningWarm` uses today. `_compileMenuOpeningWarm` becomes that consumer; there is one compile path, not two.\n2. Budget: on the title (state.mode === \"menu\", no flight running) give the roster build a slice budget of 8 ms per animation frame instead of one resume per 4 ms tick (the title draws a still scene; 8 ms keeps it at 60 fps on this laptop). Leave the in-flight and Crucible budgets as they are.\n3. Launch mid-warm: the cook already awaits `warm.menuCensusPromise` (flightCook.js ~:613). Make it adopt every unit whose compile settled and compile only the rest; never redo a settled unit. When Launch arrives, record.outcome becomes \"partial\" with units and compiledUnits as of that moment (keep \"compiled\" when all are done and \"left-title\" only when the build had produced nothing).\n4. Record for the probe: add buildMs and compileMs to state.render.titleSwarmWarm.\n5. Tests (opening-species-warm): (a) a fake roster of 6 units built over several slices: compiles start before the build finishes (the first compile call happens after unit 1 attaches, not after unit 6); (b) Launch after 3 units: the cook compiles only the remaining 3 and record.outcome === \"partial\", compiledUnits === 3; (c) no unit is compiled twice. Fix the tidy nit the last review named: the fake warm in test/swarm-menu-scene-warm.test.mjs lacks pendingAttachments.\nDo not reveal early or move work into the first flight frames: anything not compiled at Launch is still compiled behind the loading screen exactly as today.",
+      "check": "own-tree with the changed files over the four tests (--test-concurrency=1). The lead measures the route in the next batch play: titleSwarmWarm.outcome \"compiled\" or \"partial\" with compiledUnits > 0 after a 19 s dwell, cook.programTable compileMs under 9 s, Swarm Launch-to-control under 25 s.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:STRUCT-SWARM-TITLE-STREAM"
+      ],
+      "leadNotes": [
+        "Lead director (21 Dec): the Swarm title warm must stream: compile each unit as it is built, and finish inside a normal title dwell."
+      ],
+      "outcome": "A pilot who looks at the title for ten seconds and presses Swarm reaches control well under twenty seconds later, because the enemy roster was built and its shaders linked while they looked; one who presses at once still gets every unit already done."
+    },
+    {
+      "id": "FX-SHIPS-READ-ON-THE-DECK",
+      "board": "art",
+      "title": "Every ship over a floor sits on a crisp shadow, and hostiles read dark-and-hot against the deck",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 4,
+      "seat": "codex",
+      "budgetMin": 120,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/render/renderer.js",
+        "src/render/contactShadowReceivers.js",
+        "src/render/instanceLayer/instanceAppearance.js",
+        "test/contact-shadow-dirty-ranges.test.mjs"
+      ],
+      "tests": [
+        "test/contact-shadow-dirty-ranges.test.mjs",
+        "test/lamp-bus.test.mjs",
+        "test/night-l06.test.mjs",
+        "test/hazard-totem-floor-law.test.mjs"
+      ],
+      "player": "In the Foundry a stranger sees at once where their ship is and where every enemy is: each hull sits on its own sharp shadow on the deck, the pilot's ship is the brightest thing on the floor, and every hostile is a dark hull with hot running lights, readable at the default zoom and when the fight camera pulls out.",
+      "design": "Seen on the 21 Dec batch play: at Swarm's opening zoom (184, pulling toward 528 in a fight) a Wasp is a thin red sliver and the player hull a pale sliver on the warm-grey deck; no ship visibly sits on the floor.\nThere is ONE contact-shadow system and this job improves it; add no second one. It is the pooled instanced ink in renderer.js (getContactShadowTex ~:6216, getContactShadowMat, attachContactShadow, createContactShadowPool, syncContactShadowPool ~:6410), fed by renderEntityFrame contactShadowEligible and contactShadowReceivers.js (arenaFloorShadowY gives the Foundry floor). Today its ink peaks at alpha 0.66 x material opacity 0.55 = 0.36 with a long soft falloff, which vanishes on the lit deck.\n1. Floored ink: when pool.floorY is set (a floored arena), use a second shared texture/material pair made the same way but crisp: stops (0, alpha 0.85), (0.70, 0.75), (0.92, 0.25), (1, 0); material opacity 0.62; radius = hull radius x 1.05 (not the open-space x 1.4 and min 16, which stay for stations and open space). Swap the pool mesh material when floorY changes between null and a number; no new mesh, no per-frame allocation. Open space keeps today's soft ink exactly.\n2. Key-light offset on floors: shift each floored shadow by 0.18 x radius along the room key light's ground direction (read the direction the Foundry set already uses for its directional light; a fixed (+0.6, -0.8) normalized fallback when absent), so the hull visibly floats a little above its shadow.\n3. Membership: every ship the player can see on a floor casts one, including instance-layer hostiles (Wasps, Pickets) and the player. If instance-layer hulls never get userData.hasContactShadow (attachContactShadow is called on classic meshes), set the flag where the instance proxy userData is built for ships, so contactShadowEligible admits them. Test it through renderEntityFrame with a ship record built the way the live instance path builds it, not with the flag set by hand.\n4. Hostile value (instanceAppearance.js): hostile hull albedo multiplied by 0.62 in floored rooms only, so hostiles sit darker than the deck; their existing emissive running-light terms scale by clamp(currentZoom / 184, 1, 2.2) so the lights grow brighter as the fight camera pulls out. Faction colours stay their own. The player hull is untouched apart from its shadow.\n5. Variety: a family rule, not one look. Open-space places keep the soft ink; Cryo (if its arena declares a floor law) uses floored ink at opacity 0.42 for the pale ice. Each room keeps its own value.\n6. Tests (extend test/contact-shadow-dirty-ranges.test.mjs): floored pool uses the crisp material and radius x 1.05 with the light offset; floorY null keeps the soft material and today's radius; switching floorY swaps the material without a new mesh; an instance-path Wasp record is admitted.\nCheck by looking: one Foundry world still at default zoom (stills now render through the live path), opened: the player and every Wasp are findable in under a second, and each sits on its own shadow.",
+      "check": "own-tree with the changed files over test/contact-shadow-dirty-ranges.test.mjs; one Foundry world still at default zoom, opened and judged.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-SHIPS-READ-ON-THE-DECK"
+      ],
+      "leadNotes": [
+        "Lead director (21 Dec): every ship reads against its room at the default Swarm zoom."
+      ],
+      "outcome": "In the Foundry a stranger sees at once where their ship is and where every enemy is: each hull sits on its own sharp shadow on the deck, the pilot's ship is the brightest thing on the floor, and every hostile is a dark hull with hot running lights, readable at the default zoom and when the fight camera pulls out."
     }
   ]
 }
