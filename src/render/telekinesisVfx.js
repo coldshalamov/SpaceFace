@@ -52,6 +52,7 @@ import {
   telekinesisDirection,
   telekinesisEligible,
 } from '../data/telekinesis.js';
+import { hasRelic } from '../data/relics.js';
 
 export { SLOW_TIME_POST_UNIFORMS, SLOW_TIME_GREY };
 
@@ -373,6 +374,7 @@ export function createTelekinesisVfx({
   // The caught set is the sim's: the same spatial query (so dormant field rocks count), then the
   // rulebook's own eligibility and contains tests, once per body across all boxes.
   function gatherCaught(state) {
+    const weightless = hasRelic(state, 'relic_counterweight');
     bodies.n = 0;
     const reserved = masking ? resetMaskBodies(state) : 0;
     for (let b = 0; b < boxes.length && (masking || bodies.n < MAX_BODIES); b++) {
@@ -397,7 +399,7 @@ export function createTelekinesisVfx({
         }
         bodies.x[i] = body.pos.x; bodies.z[i] = body.pos.z;
         bodies.r[i] = Number.isFinite(body.radius) && body.radius > 0 ? body.radius : 6;
-        bodies.dv[i] = telekinesisDeltaV(frame.level, boxes, body);
+        bodies.dv[i] = telekinesisDeltaV(frame.level, boxes, body, weightless);
       }
       queryOut.length = 0;
     }

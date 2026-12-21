@@ -47,6 +47,7 @@ import {
 import { balanceFracture, inheritFractureCredit, reserveFracture } from './hullFracture.js';
 import { stampCargoIdentity } from './lootShards.js';
 import { applyCryoLock } from '../combat/cryoLock.js';
+import { hasRelic } from '../data/relics.js';
 
 const LAST_CAST_IDS_MAX = 32;
 // While a body stays boxed its hold has no end of its own: a far 'until' and a long tick budget, both
@@ -736,6 +737,7 @@ export const telekinesis = {
     };
     const ids = [];
     let blocked = false;
+    const weightless = hasRelic(state, 'relic_counterweight');
     for (const { body, generation, orbit, lateral } of salvo) {
       if (state.entities.get(body.id) !== body || body.occupantGeneration !== generation
         || !telekinesisEligible(body, state.playerId)) continue;
@@ -746,7 +748,7 @@ export const telekinesis = {
       if (offset == null) { blocked = true; continue; }
       const stopping = this._boxLives.get(body.id)?.tick === state.tick && telekinesisHasColdGrip(state);
       const launch = !stopping && (salvo.length > 1 || orbit || mine) ? salvoImpulse : telekinesisImpulse;
-      launch(tk.level, boxes, body, dir, _impulse);
+      launch(tk.level, boxes, body, dir, _impulse, weightless);
       const delivery = deliverPhysicalImpulseDetailed(state, body, _impulse, evidence, _impulseOptions);
       if (!delivery.accepted) continue;
       if (offset > 0) {
