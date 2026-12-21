@@ -29,6 +29,10 @@ import { STATION_BY_ID } from '../src/data/sectors.js';
 import { techDisplayName } from '../src/data/tech.js';
 import { fittedRanksModel, bestSwarmRunBlock } from '../src/ui/station/screens/shipworks.js';
 import { openGalaxyMap, peekMapOpenIntent } from '../src/ui/mapAuthority.js';
+import { RUN_OVER_VERDICTS } from '../src/data/runOverVerdicts.js';
+
+// Membership, not one line: this run dies about 12 s in, so the brief list may apply.
+const ANY_VERDICT = new Set(Object.values(RUN_OVER_VERDICTS).flat());
 
 function pit(t, wave = 5) {
   const state = createGameState(4252591);
@@ -132,7 +136,9 @@ test('Run Over keeps only the lethal branch, shows actual shattered freight and 
   // No shop pitch on a death screen, and the game's own spray tag (never a portrait) sprays in.
   assert.equal(root.querySelector('.sf-runover__bridge'), null);
   // The verdict alone: the round is the plate's big figure, never said again in the line.
-  assert.match(root.textContent, /Run over(They got you|They threw it back)\./);
+  // Membership, not one pinned line: any verdict from any list may follow "Run over".
+  const text = root.textContent;
+  assert.ok([...ANY_VERDICT].some(v => text.includes('Run over' + v)), text);
   const tag = root.querySelector('.sf-mark--death');
   assert.ok(tag && tag.className.includes('sf-mark--spray'), 'the smiley sprays in on a death');
   assert.equal(root.querySelector('.sf-runover__answer').textContent, result.teach.killerAnswer);

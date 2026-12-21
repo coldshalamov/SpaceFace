@@ -1,6 +1,7 @@
 // src/data/barks.js — per-faction radio VOICE corpus + deterministic selector.
 import { topUpBarkSituationCells } from './barkSituationFill.js';
 import { pluralWord } from '../core/plural.js';
+import { runOverVerdictFrom, RUN_OVER_BRIEF_S } from './runOverVerdicts.js';
 //
 // "The story is in the paperwork." Each of the fourteen code factions speaks in a DISTINCT
 // register so a scan/warn/attack line instantly reads as who is talking, without an
@@ -3626,8 +3627,8 @@ export function otherDoorHint(door, bestBuild) {
 // The plate's one line, said to the pilot: the verdict, second person, short, no clerk words
 // ("unranked", "ranked score") and no sales pitch. The round is the plate's big figure, so the line
 // never says it again. It reads only what the settled result recorded (`result.defeat`'s
-// physicalLabel / weapon / source.kind, kills and clock); an unrecorded cause is "They got you.",
-// never an invented one.
+// physicalLabel / weapon / source.kind, kills and clock); an unrecorded cause reads from the
+// "other" verdict list, never an invented one.
 const RUN_OVER_NUMBER_WORDS = Object.freeze([
   'Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
   'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen',
@@ -3664,40 +3665,46 @@ function runOverKillWords(kills) {
   return `${runOverCountWords(k)} ${pluralWord(k, 'kill')}`;
 }
 
-// What got you, by the death the receipt recorded (the defeat receipt's physicalLabel or weapon).
-const RUN_OVER_DEATH_VERDICTS = Object.freeze({
-  'arena impact': 'You hit the wall.',
-  'thrown mass': 'They threw it back.',
-  'hull ram': 'They rammed you.',
-  blast: 'They blew you open.',
-  crush: 'You got crushed.',
-  self: 'You did that yourself.',
-  other: 'They got you.',
+// What got you, by the death the receipt recorded (the defeat receipt's physicalLabel or weapon):
+// the receipt names a verdict list key in src/data/runOverVerdicts.js, never a line itself.
+const RUN_OVER_DEATH_CAUSE = Object.freeze({
+  'arena impact': 'wall',
+  'thrown mass': 'thrown',
+  'hull ram': 'rammed',
+  blast: 'blast',
+  crush: 'crush',
+  self: 'self',
+  other: 'other',
 });
 
-function runOverDeathVerdict(defeat) {
+function runOverDeathCause(defeat) {
   const physical = defeat?.physicalLabel || defeat?.weapon;
-  if (typeof physical === 'string' && Object.hasOwn(RUN_OVER_DEATH_VERDICTS, physical)) return RUN_OVER_DEATH_VERDICTS[physical];
-  if (defeat?.source?.kind === 'self') return RUN_OVER_DEATH_VERDICTS.self;
-  if (/missile|torpedo|mine|rocket|blast/i.test(physical || '')) return RUN_OVER_DEATH_VERDICTS.blast;
-  return RUN_OVER_DEATH_VERDICTS.other;
+  if (typeof physical === 'string' && Object.hasOwn(RUN_OVER_DEATH_CAUSE, physical)) return RUN_OVER_DEATH_CAUSE[physical];
+  if (defeat?.source?.kind === 'self') return 'self';
+  if (/missile|torpedo|mine|rocket|blast/i.test(physical || '')) return 'blast';
+  return 'other';
 }
 
 /**
- * Run Over's line for one ending (`kind` from crucible.js swarmPlateKind):
- *   defeat     "They got you." / "You hit the wall." / "They rammed you."
+ * Run Over's line for one ending (`kind` from crucible.js swarmPlateKind). Defeat, extracted
+ * and win read one line from their verdict list in src/data/runOverVerdicts.js, picked by the
+ * run's seed and deepest wave, so the same run always shows the same line:
+ *   defeat     "They got you." / "You hit the wall." / "Died as you lived. Briefly." (under 45 s)
  *   retired    "Twenty seconds. No kills. You walked." ("No kills. You walked." with no clock)
  *   extracted  "You took the money and ran."
  *   win        "Still standing."
  */
 export function runOverLine(result, kind = 'defeat') {
-  if (kind === 'win') return 'Still standing.';
+  if (kind === 'win') return runOverVerdictFrom('win', result);
   if (kind === 'retired') {
     const span = runOverSpan(result?.durationS);
     return [span, runOverKillWords(result?.kills), 'You walked.'].filter(Boolean).join('. ');
   }
-  if (kind === 'extracted') return 'You took the money and ran.';
-  return runOverDeathVerdict(result?.defeat);
+  if (kind === 'extracted') return runOverVerdictFrom('extracted', result);
+  if (Number(result?.durationS) > 0 && Number(result?.durationS) < RUN_OVER_BRIEF_S) {
+    return runOverVerdictFrom('brief', result);
+  }
+  return runOverVerdictFrom(runOverDeathCause(result?.defeat), result);
 }
 
 /** The one practice note, on whichever plate a practice run settles: it did not count. */

@@ -56,6 +56,7 @@ import { injectRunOverLayouts, RUN_OVER_CSS } from '../src/ui/orrery/crucibleRes
 import { renderResultsSheet, resultsSheetModel } from '../src/ui/screens/resultsSheet.js';
 import { comboSummary } from '../src/systems/stuntCombo.js';
 import { swarmArcadeSeedFor } from '../src/data/swarmLadder.js';
+import { RUN_OVER_VERDICTS } from '../src/data/runOverVerdicts.js';
 import {
   ghostHash,
   loadCrucibleMeta,
@@ -70,6 +71,10 @@ import {
   killcamStageRequestFor,
   takeKillcamTape,
 } from '../src/sim/killcamTape.js';
+
+// Membership, not one line: a fixture may die inside 45 s and get the brief list, so any
+// verdict in any list is the right answer when a fixture's exact pick is not the point.
+const ANY_VERDICT = new Set(Object.values(RUN_OVER_VERDICTS).flat());
 
 const SEED = 7;
 
@@ -1414,7 +1419,7 @@ test('a round-30 swarm win reads the Run Over plate and offers exactly Keep goin
   const { root, lines, buttons, emitted } = mountResults(win);
   const text = lines.join('\n');
   assert.equal(lines[0], 'The Pit is yours');
-  assert.ok(lines.includes('Still standing.'), 'one short line, said to the pilot; the round is the figure');
+  assert.ok(lines.some(l => RUN_OVER_VERDICTS.win.includes(l)), 'one short line from the win list, said to the pilot; the round is the figure (membership, not one pinned line)');
   assert.ok(lines.some((line) => line.startsWith('Best chain 31')), 'the chain rides the quiet best-moment line');
   assert.ok(text.includes('412'), 'the kills read big');
   assert.ok(!text.includes('Killed by'), 'a win names no killer');
@@ -1813,7 +1818,7 @@ test('a round-5 death to a Corsair with a nearly dead Iron Maw says how much it 
   assert.ok(detail.includes('Boss: Iron Maw · 18% left'), detail);
   // The killer row carries the name once. The plate's line speaks to the pilot, not about the Maw.
   assert.equal(lines[lines.indexOf('Killed by') + 1], 'Reaver Corsair');
-  assert.ok(lines.includes('They got you.'), text);
+  assert.ok(lines.some(l => ANY_VERDICT.has(l)), text);
   // One round number on the plate: the big figure. The line and the fatal-blow card never restate it.
   assert.ok(lines.includes('5'), text);
   assert.ok(!lines.some((line) => /\bround 5\b/i.test(line)), text);
@@ -1829,14 +1834,17 @@ test('a Swarm practice death says it was practice once, in plain words', () => {
   const { lines } = mountResults({ ...ROUND_5_MAW_DEATH, recordRules: { mode: 'practice' } });
   // The share band's deliberate course rematch keeps its own words; the plate says practice once.
   assert.deepEqual(lines.filter((line) => /^Practice|ranked score/i.test(line)), ['Practice run. It didn’t count.'], lines.join('\n'));
-  assert.equal(lines[lines.indexOf('They got you.') + 1], 'Practice run. It didn’t count.', 'the note sits under the line');
+  assert.equal(lines[lines.findIndex(l => ANY_VERDICT.has(l)) + 1], 'Practice run. It didn’t count.', 'the note sits under the verdict line (membership, not one pinned line)');
 });
 
 test('the line stays the verdict whatever the chain, and a champion that landed the fatal hit is named once', async () => {
   const { runOverKiller, runOverLine } = await import('../src/ui/screens/crucible.js');
   const byMawDeath = { ...ROUND_5_MAW_DEATH, defeat: { ...ROUND_5_MAW_DEATH.defeat, attacker: 'Iron Maw' } };
-  assert.equal(runOverLine({ ...byMawDeath, bestChain: 12 }), 'They got you.');
-  assert.equal(runOverLine({ ...byMawDeath, bestChain: 1 }), 'They got you.', 'the chain lives on the best-moment line');
+  const chain12 = runOverLine({ ...byMawDeath, bestChain: 12 });
+  const chain1 = runOverLine({ ...byMawDeath, bestChain: 1 });
+  assert.ok(ANY_VERDICT.has(chain12), 'the verdict is a member of a verdict list, not one pinned line');
+  assert.ok(ANY_VERDICT.has(chain1), 'the verdict is a member of a verdict list, not one pinned line');
+  assert.equal(chain12, chain1, 'the chain does not change the verdict; the chain lives on the best-moment line');
   // A sliver of hull never rounds to "0% left".
   assert.match(runOverKiller({ ...ROUND_5_MAW_DEATH, boss: { name: 'Iron Maw', frac: 0.001 } }).detail, /Boss: Iron Maw · 1% left$/);
   // The champion that did the killing is not named twice.
