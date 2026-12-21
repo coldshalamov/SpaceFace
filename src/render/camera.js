@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { createTrailerStaging } from './trailerStaging.js';
 import { frameViewOf } from './frameView.js';
 import { getWorldFrame } from './worldFrame.js';
-import { presentedAlpha } from './presentedFrameRecord.js';
+import { presentedAlpha, readPresentedRot } from './presentedFrameRecord.js';
 import { motionReducedFromSettings } from './vfxAccessibility.js';
 import { beatEffectsAllowed } from './timeBeats.js';
 import { screenShakeScale } from './feel.js';
@@ -30,7 +30,7 @@ import {
 } from '../data/cameraFraming.js';
 import { entityWeaponBlocked } from '../combat/runtime.js';
 import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
-import { resolveSteeringView, racingRigOf } from '../systems/racingSteer.js';
+import { activeSteerLock, resolveSteeringView, racingRigOf } from '../systems/racingSteer.js';
 import { createRacingCameraBlend, stepRacingCameraBlend } from './racingCameraBlend.js';
 import {
   clampFocusOffsetToScreenFraction,
@@ -71,6 +71,7 @@ import {
   LOOKAHEAD_LEAD_MAX_WU,
   LOOKAHEAD_LEAD_SMOOTHING_S,
   resolveDoorZoom,
+  resolvePinchZoomTarget,
 } from './tabletopPolicy.js';
 export {
   SWARM_CHASE_ZOOM,
@@ -505,7 +506,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   // StarCraft-instant: when the requested base moves, the displayed distance carries the
   // same ratio immediately, so the ease below only handles AUTOMATIC drift (speed,
   // context, boost) and never lags the player's own hand. Direct state.camera.zoom
-  // writes (mobile pinch, swarm level sets) ride the same path — no setZoom bypass.
+  // writes (phone layout, swarm level sets) ride the same path.
   let _lastBaseZoom = _dynamicZoom;
   let _speedZoomFactor = SPEED_ZOOM_MIN;
   let _speedZoomSpeedEma = 0;
@@ -536,6 +537,10 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   // Predictive obstacle glide (cameraGlide.js). Owns clearance via the column-addressable roof query.
   const _glide = createCameraGlide();
   const _racingBlend = createRacingCameraBlend();
+  // Zoom pushed past a view stop (+ inward at the closest overhead stop, - outward behind
+  // the ship). The view crosses at VIEW_PUSH.
+  const VIEW_PUSH = 0.06;
+  let _viewPush = 0;
   const _racingRig = {};
   const _racingMotion = { vx: NaN, vz: NaN };
   const _overheadPose = {};
@@ -687,6 +692,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       return;
     }
     const leaving = _door;
+    if (leaving != null) c.zoomView = null;
     _door = door;
     if (leaving != null && !newRun) _doorRequest[leaving] = c.zoom;
     // The first door keeps the request the camera was built with (a restored or phone-seeded
@@ -710,6 +716,14 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     return noteThrowRelease(_framing, state, candidates);
   }
   if (eventBus && typeof eventBus.on === 'function') {
+    eventBus.on('settings:changed', ({ section, key } = {}) => {
+      if (section === 'gameplay' && key === 'steeringView') { c.zoomView = null; _viewPush = 0; }
+    });
+    // The zoom-chosen view belongs to one flight. A new game or a load opens on the saved view
+    // (state.meta keeps its identity on the mirrored presentation lane, so syncDoorZoom cannot see it).
+    for (const event of ['game:started', 'save:loaded']) {
+      eventBus.on(event, () => { c.zoomView = null; _viewPush = 0; });
+    }
     eventBus.on('run:started', (payload) => {
       if (payload?.swarmResumed) foundryOpening.dismiss({ retireToken: payload.runToken });
     }, { presentation: true });
@@ -738,8 +752,10 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     getFramingOptions() {
       return resolveCameraFramingOptions(state);
     },
-    setZoom(z, pilotControlled = true) {
-      const next = Math.max(CAMERA_ZOOM_MIN, Math.min(CAMERA_ZOOM_MAX, finiteOr(z, c.zoom || DEFAULT_ZOOM)));
+    setZoom(z, pilotControlled = true, pinchDefault = null) {
+      const next = pinchDefault > 0
+        ? resolvePinchZoomTarget(c.zoom, z / c.zoom, pinchDefault)
+        : resolveInitialChaseZoom(finiteOr(z, c.zoom));
       if (next !== c.zoom) _industrialZoomRevision++;
       if (pilotControlled) {
         cameraDirector.cancelLookKind('framing');
@@ -748,11 +764,38 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       c.zoom = next;
       lastOpeningZoomRequest = next;
     },
-    applyZoomCommand({ level, delta } = {}) {
-      // The wheel, keys and trackpad send deltas: always a pilot command. An absolute level is a
-      // capture/tool request on the same record. Door defaults are the camera's own (syncDoorZoom).
-      if (level != null) this.setZoom(level, false);
-      else if (delta) this.setZoom(c.zoom + delta);
+    applyZoomCommand({ level, delta, pinchDefault } = {}) {
+      // Absolute requests (captures and restores) never select a view.
+      if (level != null) return this.setZoom(level, false);
+      if (!Number.isFinite(delta) || !delta) return;
+      const flight = state.mode === 'flight' && !state.ui?.docked && !state.render?.photoMode?.active
+        && !_deathCam && !_fieldBuildActive && readPlayerEntity(state)?.alive !== false;
+      const stern = flight && resolveSteeringView(state) === 'racing';
+      const previous = c.zoom;
+      // Push against the stop, as a share of the distance. One wheel notch or key step is
+      // more than VIEW_PUSH, so it crosses at once; finger and trackpad jitter of a few
+      // percent never flickers the view in and out.
+      const push = -delta / Math.max(1, previous);
+      // Stay at the last overhead distance while behind the ship. The first outward
+      // notch spends itself climbing back to that exact frame, even during the glide.
+      if (stern) {
+        if (delta < 0 || activeSteerLock(state)) { _viewPush = 0; return; }
+        _viewPush = Math.min(0, _viewPush) + push;
+      } else {
+        // A reciprocal wheel step can leave 45.00000000000001. Snap that
+        // residue to the stop so a round trip never costs another notch.
+        const target = previous + delta;
+        this.setZoom(target < CAMERA_ZOOM_MIN + 1e-9 ? CAMERA_ZOOM_MIN : target, true, pinchDefault);
+        // The first step to reach the stop is ordinary zoom. Pushing on past it requests chase,
+        // including at a phone's aspect-dependent close stop.
+        _viewPush = flight && delta < 0 && c.zoom === previous ? Math.max(0, _viewPush) + push : 0;
+      }
+      if (flight && Math.abs(_viewPush) >= VIEW_PUSH) {
+        _viewPush = 0;
+        const view = stern ? 'overhead' : 'racing';
+        c.zoomView = null;
+        if (resolveSteeringView(state) !== view) c.zoomView = view;
+      }
     },
     snapToPlayer() {
       return snapToEntity(readPlayerEntity(state));
@@ -988,7 +1031,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       }
       trailerStaging.step(this);
       syncDoorZoom();
-      // Phone pinch writes the request directly so it can use the phone's wider zoom range.
+      // A phone layout or run setup can seed the request outside the pilot controls.
       if (c.zoom !== lastOpeningZoomRequest && state.mode === 'flight') {
         cameraDirector.cancelLookKind('framing');
         if (state.render && getLoadSession(state.render).veil.liftCost?.release === true) foundryOpening.dismiss(state.run);
@@ -1130,7 +1173,9 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         const currentBaseZoom = resolveBaseZoom();
         // Manual-zoom fast path: carry explicit wheel/pinch/level ratio straight onto both
         // _dynamicZoom and the framing zoom spring so manual zoom never lags the player's hand.
-        if (Number.isFinite(currentBaseZoom) && currentBaseZoom > 0
+        // While climbing out, feed further scroll into the existing spring. An instant
+        // change to the overhead endpoint would yank the eye sideways mid-orbit.
+        if (_racingBlend.mix === 0 && Number.isFinite(currentBaseZoom) && currentBaseZoom > 0
           && Number.isFinite(_lastBaseZoom) && _lastBaseZoom > 0
           && currentBaseZoom !== _lastBaseZoom) {
           const manualRatio = currentBaseZoom / _lastBaseZoom;
@@ -1511,8 +1556,11 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       _racingRig.height = Math.max(_racingRig.height, hullRadius * 0.8);
       _racingMotion.vx = p && p.vel ? p.vel.x : NaN;
       _racingMotion.vz = p && p.vel ? p.vel.z : NaN;
+      // Follow the heading drawn with this anchor, including while climbing back out.
+      const heading = p && (stern || _racingBlend.mix > 0)
+        ? readPresentedRot(p, playerPoseAlpha, -1, state) : 0;
       const pose = stepRacingCameraBlend(_racingBlend, frameDt, stern,
-        p ? _playerLocalScratch : c.focus, p && p.rot, playerSpeed,
+        p ? _playerLocalScratch : c.focus, heading, playerSpeed,
         _racingRig, _overheadPose, reduced, _racingPose,
         _deathCam || !!(photo && photo.active) || _fieldBuildBlend > 0.05, _racingMotion);
       // BOTH views use the same predictive solid-clearance solver. The stern rig is anchored
@@ -1532,7 +1580,8 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         cam, camX, camY, camZ,
         pose.lookX,
         pose.lookZ,
-        _lookAtCache,
+        // The close orbit needs the exact look ray, even on its first sub-cell step.
+        _racingBlend.mix > 0 ? null : _lookAtCache,
       );
       // CX-019 hard law: zero camera rotation — no bank counter-lean roll, no rotational shake.
       camRoll = 0;

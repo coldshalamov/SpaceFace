@@ -180,7 +180,9 @@ test('G18-02: the flight help card teaches the wheel', () => {
 
 test('G18-02: the Swarm card matches the unified table', () => {
   const verbs = Object.fromEntries(SWARM_HELP_ROWS.map(([k, v]) => [v, k]));
-  assert.equal(verbs['Move'], 'W A S D');
+  assert.equal(verbs['Thrust'], 'W S');
+  assert.equal(verbs['Turn'], 'A D');
+  assert.equal(verbs['Brake / full stop'], 'X');
   assert.equal(verbs['Aim'], 'Mouse');
   assert.equal(verbs['Fire'], 'LMB');
   assert.equal(verbs['Rope: tap to latch, tap again to let go'], 'F', 'the Rope is F; right mouse is telekinesis');

@@ -30,10 +30,9 @@ import { staticVerbSentence } from '../../data/arsenalWords.js';
 import { TARGET_LINE, TARGET_KEY_HOSTILE, TARGET_KEY_OBJECT } from '../targetKeys.js';
 import { readCloakState, resolveArsenalPresentation } from '../../data/arsenalPresentation.js';
 import { resolveGamepadBindings, GAMEPAD_DEFAULT_BINDINGS, GAMEPAD_BUTTON_LABELS, gamepadButtonNames, gamepadButtonLabels } from '../../systems/gamepad.js';
-import { gamepadGlyphForAction } from '../bindings.js';
+import { BINDINGS, gamepadGlyphForAction, steeringViewKeys } from '../bindings.js';
 import { SLICES } from '../contextWheel.js';
-import { BINDINGS } from '../bindings.js';
-import { isSwarmControls } from '../../data/swarmControls.js';
+import { FLIGHT_ZOOM_HELP, isSwarmControls } from '../../data/swarmControls.js';
 import { contextActionAllowed, contextHelpRows, contextUiAllowed, inputContextFor } from '../../data/inputContexts.js';
 import { el, words, settle, cue, stack, panel, grid, row } from '../kit/index.js';
 import { decorateEntityNode } from '../entityResolver.js';
@@ -289,7 +288,8 @@ function cloakFitted(state) {
 export function controlSections(state) {
   // S5: a live Swarm run's Help is the compact arcade set only — nothing Adventure on the card.
   if (isSwarmControls(state)) {
-    return [['Controls', contextHelpRows(state, action => resolveActionLabel(state, action))
+    return [['Controls', contextHelpRows(state, action => action === 'steeringView'
+      ? steeringViewKeys(resolveGamepadBindings(state.settings)) : resolveActionLabel(state, action))
       .map(([keys, verb]) => [verb, null, keys])]];
   }
   // The words for the powers, the fitted weapons and the combination come from the arsenal presentation
@@ -401,6 +401,7 @@ export function controlSections(state) {
       ['Chart', null, BINDINGS.starmap.label],
       ['Local system map', null, BINDINGS.localmap.label],
       ['Pilot Tree', null, BINDINGS.techTree.label],
+      [FLIGHT_ZOOM_HELP[1], null, FLIGHT_ZOOM_HELP[0]],
       ['Chase / overhead camera', null, BINDINGS.steeringView.label],
       ['Restart time trial', null, BINDINGS.raceRestart.label],
       ['Mission log', null, BINDINGS.missionLog.label],

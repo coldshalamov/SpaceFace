@@ -23,6 +23,7 @@ import { resolveActionCodes, resolveActionLabel } from '../src/data/inputBinding
 import { openGalaxyMap } from '../src/ui/mapAuthority.js';
 import { chartScreen } from '../src/ui/chart/chartScreen.js';
 import { contextWheelSlices } from '../src/ui/contextWheel.js';
+import { controlSections } from '../src/ui/screens/help.js';
 
 const player = (extra = {}) => ({ id: 1, team: 0, hull: 100, hullMax: 100, ...extra });
 const enemy = (extra = {}) => ({ id: 2, team: 1, alive: true, ...extra });
@@ -140,7 +141,7 @@ test('station and map have no flight verbs', () => {
   assert.equal(contextUiAllowed(station, 'undock'), true, 'the station card teaches E Undock');
 });
 
-test('the Swarm set is S5 unchanged', () => {
+test('Swarm admits the shared camera switch alongside the arcade actions', () => {
   const st = state({ run: { kind: 'survival', phase: 'active', ruleset: 'swarm' } });
   for (const action of FLIGHT_ACTIONS) {
     assert.equal(
@@ -149,6 +150,7 @@ test('the Swarm set is S5 unchanged', () => {
       action,
     );
   }
+  assert.equal(contextActionAllowed(st, 'steeringView'), true);
   for (const action of SWARM_FLIGHT_ACTIONS) {
     assert.equal(contextActionAllowed(st, action), true, action);
   }
@@ -225,8 +227,8 @@ test('X5 #5: every context has a short Help card, and the card is derived from l
   for (const st of states) {
     const rows = contextHelpRows(st, (action) => resolveActionLabel(st, action, { sep: ' ' }));
     // G18-02 added the Wheel row to the flight/combat cards — one line teaches every slice.
-    // Per-context cap: Swarm returns the full 12-row SWARM_HELP_ROWS table; non-Swarm cards are <= 11 by construction.
-    const cap = inputContextFor(st) === 'swarm' ? 12 : 11;
+    // Swarm has one sheet including the camera controls and separate thrust, turn and brake rows.
+    const cap = inputContextFor(st) === 'swarm' ? 16 : 11;
     assert.ok(rows.length > 0 && rows.length <= cap, `${inputContextFor(st)} rows ${rows.length} (cap ${cap})`);
     for (const row of rows) {
       assert.equal(row.length, 2);
@@ -244,6 +246,23 @@ test('X5 #5: every context has a short Help card, and the card is derived from l
   // wheel for it — the same fallback the Help screen passes (help.js wheelKey).
   assert.ok(contextHelpRows(wounded, (a) => resolveActionLabel(wounded, a) || 'Q wheel')
     .some(([keys, verb]) => /Flee/.test(verb) && /wheel/i.test(keys)), 'flee row names the wheel');
+});
+
+test('both live Help sheets teach the zoom crossing and the view toggle', () => {
+  const swarm = state({ run: { kind: 'survival', phase: 'active', ruleset: 'swarm' } });
+  for (const st of [state(), swarm]) {
+    const rows = controlSections(st).flatMap(([, list]) => list);
+    assert.ok(rows.some(([verb, , keys]) => /zoom in to chase.*out to overhead/i.test(verb)
+      && /wheel.*pinch/i.test(keys)));
+    const toggles = rows.filter(([verb]) => verb === 'Chase / overhead camera').map(([, , keys]) => keys);
+    assert.ok(toggles.join(' ').includes('\\') && toggles.join(' ').includes('R3'));
+  }
+  swarm.settings.controls = { bindings: { brake: ['KeyJ'] }, gamepad: { bindings: { steeringView: ['l1+home'] } } };
+  const rows = controlSections(swarm)[0][1];
+  assert.deepEqual(rows.slice(0, 3), [
+    ['Thrust', null, 'W S'], ['Turn', null, 'A D'], ['Brake / full stop', null, 'J'],
+  ]);
+  assert.equal(rows.find(([verb]) => verb === 'Chase / overhead camera')[2], '\\ / LB + Home');
 });
 
 test('X5 #5: a saved rebind moves the Help card', () => {

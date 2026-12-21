@@ -13,7 +13,7 @@ export function isSwarmControls(state) {
 // ordnance cycle, cloak, gyre, or mine tool reaches the ship.
 export const SWARM_FLIGHT_ACTIONS = Object.freeze([
   'forward', 'reverse', 'yawLeft', 'yawRight', 'strafeLeft', 'strafeRight', 'brake',
-  'boost', 'fire',
+  'boost', 'fire', 'steeringView',
   'pull', 'shove', 'pin', 'bomb', 'rig',
   'tether', 'reelIn', 'reelOut',
   'telekinesis', // right mouse: slow time, boxes, a throw (owned from round 1)
@@ -44,9 +44,13 @@ export const SWARM_RAIL_SLOTS = Object.freeze([1, 2, 3, 4, 5, 6]);
 export function swarmRailSlotAllowed(state, slotIndex) {
   return !isSwarmControls(state) || SWARM_RAIL_SLOTS.includes(slotIndex);
 }
+export const FLIGHT_ZOOM_HELP = Object.freeze(['Wheel / pinch', 'Zoom in to chase · zoom out to overhead']);
+
 // The whole Swarm Help card. Flight actions optionally supply a live key label.
 export const SWARM_HELP_ROWS = Object.freeze([
-  ['W A S D', 'Move'],
+  ['W S', 'Thrust'],
+  ['A D', 'Turn'],
+  ['X', 'Brake / full stop', 'brake'],
   ['Mouse', 'Aim'],
   ['LMB', 'Fire'],
   ['RMB', 'Telekinesis: RIGHT-drag a box, LEFT-drag to aim, let go to throw', 'telekinesis'],
@@ -56,6 +60,8 @@ export const SWARM_HELP_ROWS = Object.freeze([
   ['Q', 'Wheel — hold · aim · release'],  // Call-in lives on the wheel (G18-02b)
   ['E', 'Interact'],
   ['Tab', 'Pick an enemy · Shift-Tab a rock or wreck'],
+  FLIGHT_ZOOM_HELP,
+  ['\\ / R3', 'Chase / overhead camera', 'steeringView'],
   ['C', 'Scoreboard'],
   ['Esc', 'Pause'],
 ]);

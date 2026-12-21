@@ -4,7 +4,7 @@ import { telekinesisBox, telekinesisOwned } from '../../data/telekinesis.js';
 import { isThrowArmPayload } from '../masslineThrow.js';
 import { isPhoneLayout } from '../../ui/phoneLayout.js';
 import { seatNote } from './noteSeat.js';
-import { CAMERA_ZOOM_MAX, DEFAULT_ZOOM, resolvePhoneDefaultZoom, resolvePinchZoomTarget } from '../../render/tabletopPolicy.js';
+import { CAMERA_ZOOM_MAX, DEFAULT_ZOOM, resolvePhoneDefaultZoom } from '../../render/tabletopPolicy.js';
 import { ALL_POWERS, POWER_PAGES, icon } from './catalog.js';
 import { MOBILE_CSS_PATH } from './styles.js';
 import { deferCssVisibility, loadCssSidecar } from '../../ui/orrery/cssSidecar.js';
@@ -510,21 +510,19 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
     for (const sample of (e.getCoalescedEvents?.() || [])) model.move(e.pointerId, sample.clientX, sample.clientY, sample.timeStamp);
     model.move(e.pointerId, e.clientX, e.clientY, e.timeStamp);
     if (p.role === 'stick') teach('stick');
-    // A live pinch owns the camera distance: it writes the same requested-zoom field the wheel's
-    // camera:zoom consumer resolves against (cam.setZoom's desktop band can't carry a phone's
-    // aspect-scaled default), and the chase rig eases it every frame — no jumps. Bus reach never crosses
-    // view.js; state.camera.zoom IS the owner's request record on the main lane.
+    // Incremental ratios let a reversal leave chase immediately, even if the
+    // fingers kept closing after the stop. The camera owns both stops and the view.
     if (model.pinch && pinchZoom?.g !== model.pinch) {
-      pinchZoom = { g: model.pinch, zoom0: Number.isFinite(state.camera?.zoom) && state.camera.zoom > 0
-        ? state.camera.zoom : (phoneDefaultZoom() || DEFAULT_ZOOM) };
+      pinchZoom = { g: model.pinch, distance: model.pinch.d0 };
       stickUI.release({ immediate: true });
     }
-    if (model.pinch && pinchZoom && state.camera) {
+    if (model.pinch && pinchZoom && state.render?.cameraCtrl) {
       const d = model.pinchDistance();
-      if (d) {
-        const target = resolvePinchZoomTarget(pinchZoom.zoom0, d / Math.max(1, model.pinch.d0),
-          phoneDefaultZoom() || DEFAULT_ZOOM);
-        if (state.camera.zoom !== target) { state.camera.zoom = target; zoomTouched = true; }
+      if (d && d !== pinchZoom.distance) {
+        const delta = state.camera.zoom * (d / Math.max(1, pinchZoom.distance) - 1);
+        pinchZoom.distance = d;
+        state.render.cameraCtrl.applyZoomCommand({ delta, pinchDefault: phoneDefaultZoom() || DEFAULT_ZOOM });
+        zoomTouched = true;
       }
     }
     schedule();

@@ -133,6 +133,11 @@ const TOUCH_LABEL_FOR = Object.freeze({
   steeringView: 'View',
 });
 
+/** The compact flight card shows both toggle seats even before a pad is connected. */
+export function steeringViewKeys(padMap) {
+  return [BINDINGS.steeringView.label, ...gamepadButtonLabels('steeringView', padMap)].join(' / ');
+}
+
 let _promptDevice = 'kbm';
 let _padRevision = 0;
 let _padMap = null;            // resolved gamepad action -> [std button names]

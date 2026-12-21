@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MobileGestures, PINCH_GESTURE_MIN_PX } from '../src/systems/mobile/model.js';
 import { mountMobileView } from '../src/systems/mobile/view.js';
+import { createChaseCamera } from '../src/render/camera.js';
 import {
   CAMERA_ZOOM_MAX,
   DEFAULT_ZOOM,
@@ -247,6 +248,7 @@ function mount({ width = 390, height = 844 } = {}) {
     camera: { tilt: 60, zoom: DEFAULT_ZOOM }, settings: { video: { fov: 50 } },
   };
   const model = new MobileGestures();
+  state.render = { cameraCtrl: createChaseCamera(state, win) };
   const calls = { reset: [] };
   const view = mountMobileView({
     state, model, win, doc, config: () => ({}),
@@ -293,6 +295,35 @@ test('real pointer events pinch the camera out and back; releasing a finger ends
     w.finger.move(2, 380, 600); // a lone contact moving afterwards does not zoom
     assert.equal(w.state.camera.zoom, final);
     assert.equal(w.model.stick?.id, 2, 'the survivor owns the stick again');
+  } finally { w.dispose(); }
+});
+
+test('a squeeze past the phone stop enters chase and the first spread reverses the orbit', () => {
+  const w = mount({ width: 844, height: 390 });
+  try {
+    const { state, finger } = w;
+    state.entities.set(1, { id: 1, alive: true, pos: { x: 0, z: 0 }, rot: 0, radius: 8 });
+    const follow = () => state.render.cameraCtrl.follow({ gameDt: 1/60, steerDt: 1/60, wallDt: 1/60 });
+    follow();
+    const stop = state.camera.zoom * MOBILE_PINCH_ZOOM_MIN_FACTOR;
+    finger.down(1, 60, 200);
+    finger.down(2, 300, 200);
+    finger.move(2, 260, 200);
+    finger.move(2, 150, 200);
+    follow();
+    assert.equal(state.camera.zoom, stop);
+    assert.equal(state.camera.viewMix, 0);
+    finger.move(2, 140, 200);
+    finger.move(2, 120, 200);
+    for (let i = 0; i < 12; i++) follow();
+    const mix = state.camera.viewMix;
+    assert.ok(mix > 0 && mix < 1);
+    finger.move(2, 125, 200);
+    follow();
+    assert.ok(state.camera.viewMix < mix && state.camera.viewMix > 0);
+    assert.equal(state.camera.zoom, stop);
+    finger.move(2, 155, 200);
+    assert.ok(state.camera.zoom > stop);
   } finally { w.dispose(); }
 });
 
