@@ -167,7 +167,7 @@ test('a quiet desk stays exactly as quiet as before — two bands, no news claus
   assert.equal(greeting.titleSeenId, undefined);
   // the pilot's name is its own address ("Pilot. The counter is open. ..."), not a clause of the desk
   const clauses = greeting.text.replace(/^[^.]*\.\s*/, '').split(/\.\s*/).filter(Boolean);
-  assert.ok(clauses.length <= 3, `keeper + recognition only: ${greeting.text}`);
+  assert.ok(clauses.length <= 4, `keeper + recognition only: ${greeting.text}`);
 });
 
 test('every named house in a greeting text resolves to a kit name or the honest noun', () => {

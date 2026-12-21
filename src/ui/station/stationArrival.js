@@ -8,6 +8,8 @@ import { hash32 } from '../../core/rng.js';
 import { dockIntentStatus } from '../../core/dockIntent.js';
 import { generateContacts } from './barContacts.js';
 import { FACTION_KITS } from '../../data/factions/index.js';
+import { firstDockHandoffVisible } from '../../presentation/stationBerthStage.js';
+import { SHIP } from '../../data/narrative.js';
 
 const RECOGNITION = Object.freeze({
   new: { label: 'New arrival', reaction: 'They look up from the counter.' },
@@ -16,10 +18,10 @@ const RECOGNITION = Object.freeze({
   wary: { label: 'Guarded', reaction: 'They keep the paperwork between you.' },
 });
 const ARRIVAL_LINES = Object.freeze({
-  new: 'Good to see a new face.',
-  recognized: 'I remember you. Welcome back.',
-  trusted: 'You are always welcome here.',
-  wary: 'Keep your paperwork close. We are watching.',
+  new: 'New face. Same fees.',
+  recognized: "You again. Your tab's where you left it.",
+  trusted: "Your usual berth's clear. Nobody touched it.",
+  wary: "Your paperwork's thin. So's my patience.",
 });
 
 // inf-title-greeting — the barkeep's one spoken acknowledgment of a NEW title. The world news
@@ -136,6 +138,9 @@ export function buildStationArrivalGreeting(state, stationId) {
   const pilot = Array.from(String(state?.player?.name || '').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
     .replace(/\s+/g, ' ').trim()).slice(0, 20).join('') || 'Pilot';
   const { band } = stationRegularRecognition(state, host);
+  if (stationId === 'station_helios' && state?.onboarding?.active === true && state.onboarding.finished !== true && band === 'new' && firstDockHandoffVisible(state, stationId)) {
+    return { stationId, contactId: 'wex', speakerName: 'Wex', factionId: 'faction_scn', band: 'new', text: `${SHIP.name}. Bay 7. Filed before you got here.`, firstClerk: true, receiptLabel: 'Bay 7' };
+  }
   const body = host.canonicalKey || host.depthProgram
     ? host.line
     : barGreetingBarkFor(host.factionId, host.role, hash32(`${host.id}_arrival`)) || host.line;
@@ -158,7 +163,7 @@ export function buildStationArrivalGreeting(state, stationId) {
     : (conflict ? { kind: 'conflict', line: conflict } : null);
   // The keeper's line is a whole sentence with its own capital, so the name stands as its own address
   // ("Pilot. The counter is open."): after a comma it read "Pilot, The counter is open."
-  const text = `${pilot}. ${body || 'Welcome aboard.'} ${ARRIVAL_LINES[band]}${newsBand ? ` ${newsBand.line}` : ''}`;
+  const text = `${pilot}. ${body || "Counter's open."} ${ARRIVAL_LINES[band]}${newsBand ? ` ${newsBand.line}` : ''}`;
   return {
     stationId, contactId: host.id, speakerName: host.name, factionId: host.factionId,
     band, text,
@@ -208,7 +213,12 @@ export function createStationArrivalPresenter(ctx, options = {}) {
     v.delivered = true;
     v.waiting = false;
     cancel();
-    showReceipt(v.greeting.speakerName, v.greeting.text, 'Bar');
+    if (v.greeting.firstClerk) {
+      bus.emit('audio:cue', { id: 'sfx_feat_stamp', gain: 0.35, rate: 1 });
+      showReceipt(v.greeting.speakerName, v.greeting.text, v.greeting.receiptLabel);
+    } else {
+      showReceipt(v.greeting.speakerName, v.greeting.text, 'Bar');
+    }
     // The line actually spoke: the titles system stamps greetedAt (its bag, its writer), so the
     // same title is never greeted twice even across stations and saves.
     if (v.greeting.titleSeenId) {
