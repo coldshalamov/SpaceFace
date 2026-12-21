@@ -25470,6 +25470,8 @@
   },
   {
     "id": "fh2-deep-seed",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): a set piece for the Deep Reach, after Book 3. Absorbed into DIRECT-47A-BACK-HALF, which designs Books 4 to 7 and the ending as scenes; this brief is a seed idea for that director, not a build order, because the story around it moved with DIRECT-47A-SCENES."],
+    "absorbedInto": "DIRECT-47A-BACK-HALF",
     "board": "design",
     "title": "Pick where your Empire Seed can actually work",
     "area": "deep",
@@ -25497,6 +25499,8 @@
   },
   {
     "id": "fh2-deep-return",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): a set piece for the Deep Reach, after Book 3. Absorbed into DIRECT-47A-BACK-HALF, which designs Books 4 to 7 and the ending as scenes; this brief is a seed idea for that director, not a build order, because the story around it moved with DIRECT-47A-SCENES."],
+    "absorbedInto": "DIRECT-47A-BACK-HALF",
     "board": "design",
     "title": "Bring one old favour into the last fight",
     "area": "deep",
@@ -25524,6 +25528,8 @@
   },
   {
     "id": "fh2-deep-wake",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): a set piece for the Deep Reach, after Book 3. Absorbed into DIRECT-47A-BACK-HALF, which designs Books 4 to 7 and the ending as scenes; this brief is a seed idea for that director, not a build order, because the story around it moved with DIRECT-47A-SCENES."],
+    "absorbedInto": "DIRECT-47A-BACK-HALF",
     "board": "design",
     "title": "The filament points into the last gravity shear",
     "area": "deep",
@@ -25551,6 +25557,8 @@
   },
   {
     "id": "fh2-deep-blockade",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): a set piece for the Deep Reach, after Book 3. Absorbed into DIRECT-47A-BACK-HALF, which designs Books 4 to 7 and the ending as scenes; this brief is a seed idea for that director, not a build order, because the story around it moved with DIRECT-47A-SCENES."],
+    "absorbedInto": "DIRECT-47A-BACK-HALF",
     "board": "design",
     "title": "Park a dead frigate or swing it through the patrol",
     "area": "deep",
@@ -25580,6 +25588,8 @@
   },
   {
     "id": "fh2-deep-siege",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): a set piece for the Deep Reach, after Book 3. Absorbed into DIRECT-47A-BACK-HALF, which designs Books 4 to 7 and the ending as scenes; this brief is a seed idea for that director, not a build order, because the story around it moved with DIRECT-47A-SCENES."],
+    "absorbedInto": "DIRECT-47A-BACK-HALF",
     "board": "design",
     "title": "Put the tower's own counterweight through its throat",
     "area": "deep",
@@ -25609,6 +25619,8 @@
   },
   {
     "id": "fh2-deep-evidence",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): a set piece for the Deep Reach, after Book 3. Absorbed into DIRECT-47A-BACK-HALF, which designs Books 4 to 7 and the ending as scenes; this brief is a seed idea for that director, not a build order, because the story around it moved with DIRECT-47A-SCENES."],
+    "absorbedInto": "DIRECT-47A-BACK-HALF",
     "board": "design",
     "title": "Smuggle the evidence past the last inspection",
     "area": "deep",
@@ -25638,6 +25650,8 @@
   },
   {
     "id": "fh2-deep-reckoning",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): a set piece for the Deep Reach, after Book 3. Absorbed into DIRECT-47A-BACK-HALF, which designs Books 4 to 7 and the ending as scenes; this brief is a seed idea for that director, not a build order, because the story around it moved with DIRECT-47A-SCENES."],
+    "absorbedInto": "DIRECT-47A-BACK-HALF",
     "board": "design",
     "title": "The final throw clears the way back to the desk",
     "area": "deep",
@@ -25669,6 +25683,8 @@
   },
   {
     "id": "fh2-deep-desk",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): a set piece for the Deep Reach, after Book 3. Absorbed into DIRECT-47A-BACK-HALF, which designs Books 4 to 7 and the ending as scenes; this brief is a seed idea for that director, not a build order, because the story around it moved with DIRECT-47A-SCENES."],
+    "absorbedInto": "DIRECT-47A-BACK-HALF",
     "board": "design",
     "title": "The desk knows a pilot who was still inside",
     "area": "deep",
@@ -58857,7 +58873,8 @@
         "FND:DIRECT-47A-BACK-HALF"
       ],
       "leadNotes": [
-        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon.",
+        "Old rows sweep, 21 Dec 2026: twenty older set-piece ideas for this half are absorbed here as seeds. Read them before writing (each is one page): plans/first-hour/briefs/fh2-doors-price, -spine, -weir, -frame, -signature, -proof and -splice.md (the three doors); fh2-deep-seed, -return, -wake, -blockade, -siege, -evidence, -reckoning and -desk.md (the Deep Reach and the desk); fh2-after-uniform, -silence, -passage, -shift and -loop.md (the world after each ending). Keep the ones the pilot solves with mass and the Rope (the dead frigate swung through the patrol, the tower's own counterweight put through its throat, the evidence core towed under the moving scan, the middle of a moving train stolen); drop any that is only a changed line of text."
       ],
       "outcome": "The second half of the story escalates what the pilot can do, gives the yard and the outlaw life a part in it, and ends with something the player does with the ship."
     },
