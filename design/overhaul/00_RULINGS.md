@@ -751,6 +751,31 @@ Each is easy to flip. They set the order of work. None removes anything from the
 13. **A director board.** Jobs marked for directors go only to the largest creative models (Fable, Opus, GPT Astra,
     Gemini Neon). Their output is finished design detail and the builder jobs that follow from it.
 
+### Director's calls of 12-21 that the owner may want to overrule
+
+On 21 December the owner asked for the game to be turned round: "do not stop tweaking and adding to the plans until you're
+confident the work described would create a smash hit game, at least a viral hit, and fix any bad ideas", in a style that is
+punk and edgy, "vaguely cyberpunk mixed with the tv show Firefly", "maybe Cowboy Bebop sort of". The answer is
+[the hit-game sheet](../../plans/first-hour/briefs/dir.hit-game.md). Its calls, each easy to flip:
+
+1. **The Rope is the star, and one sentence sells it:** every wreck sticks to your wrecking ball. The other tools feed it.
+   It is the October direction (chained wrecks; what you can move grows) made into the base rule instead of a late card.
+2. **The owner plays it before anything is built on it.** Ten minutes, one question. If the answer is no after two goes,
+   Telekinesis becomes the headline.
+3. **Swarm is finished first and can be sold alone.** Adventure's new work waits until five strangers have played. Its door
+   keeps opening and its saves keep loading. This moves calls 3, 5 and 6 above later; it cancels none of them.
+4. **R7 stands: every tool works from the first second.** On a new profile a tool's slot is absent from the glass until a
+   round teaches it or the pilot presses its key. Hidden, never locked.
+5. **The fight is seen from closer:** 160 at rest, 200 for a pack, 240 on the Rope, 300 for a let-go haul or a boss.
+6. **The score is a prison sentence,** shown in years, on a charge sheet. The stored score does not change.
+7. **Walking out.** After rounds 10 and 20 the pilot may leave with the deposit so far. It counts as a win.
+8. **Space dodges.** This changes call 7 above from a double tap of a turn key. The roll is short and works in both views.
+   Shift is speed only.
+9. **The freight talks.** Pilots stuck to a haul complain, in text with a radio squawk. Nobody dies in the Pit. No machine
+   voice reads anything aloud.
+10. **Foundation-first (14 December) is replaced** as the order of work. About twenty-six engine and tidying jobs that no
+    player meets wait at the back of the list.
+
 ### One decision that is the owner's
 
 The music is synthesised. The arrangement being built is what a real score plugs into. A game at this bar needs a

@@ -6,7 +6,7 @@ for live ownership and [playable flight](../../design/overhaul/10_ENGINE.md) for
 
 ## Batch scoreboard
 
-One row for each integrated batch, newest first. See the [director's order](../../build_map.md#directors-order--20-december-2026). Fly the Foundry to round 6 and Helios on one build. Write "not measured" where a reading is missing. A packaged build on the target laptop is the only row that answers the pass line. A source row locates faults.
+One row for each integrated batch, newest first. See the [director's order](../../build_map.md#directors-order--21-december-2026). Fly the Foundry to round 6 and Helios on one build. Write "not measured" where a reading is missing. A packaged build on the target laptop is the only row that answers the pass line. A source row locates faults.
 
 | Date | Build | Swarm Launch to control | Adventure Launch to control | Frames per second, average and worst | World pace | Again |
 | --- | --- | ---: | ---: | --- | --- | ---: |

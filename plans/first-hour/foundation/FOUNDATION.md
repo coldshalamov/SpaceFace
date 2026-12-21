@@ -1,6 +1,6 @@
 # SpaceFace foundation and release
 
-**15 December 2026 · existing game first.** A pilot should be able to learn a short game, master its physical interactions and return tomorrow to the same working game. Finish both modes on the one Play button before adding story, ships, levels, powers or another progression system. The director owns the result across systems and builds. The boxes below describe what a player can rely on. Only the director changes them after playing the combined product.
+**21 December 2026 · how the engine should be built.** The order of work is the [director's order](../../../build_map.md#directors-order--21-december-2026) and [the hit-game sheet](../briefs/dir.hit-game.md). This page describes the engineering a player relies on across jobs: one Play button, saves that hold, motion that does not judder. It gives no order of its own. Only the director changes the boxes below, after playing the combined product.
 
 ## Start here
 
@@ -13,7 +13,7 @@ Use the [build map boards](../../../build_map.md#production-boards) for product 
 | [Owner rulings](../../../design/overhaul/00_RULINGS.md) and [the game](../../../design/overhaul/01_THE_GAME.md) | Player intent, controls, identity and authored physical interactions |
 | [Engine target](../../../design/program/engine/TARGET.md), [invariants](../../../design/program/engine/INVARIANTS.md) and [performance](../PERFORMANCE-PLAN.md) | Timing, ownership, hardware and budgets |
 | [Build map](../../../build_map.md), [first hour](../README.md) and [INFERENCE](../../../design/program/INFERENCE_IDEAS.md) | Existing encounters, locations, progression, art direction and defects. Each current design group has one engineering owner in the job list under `references`. Search with `node plans/first-hour/fh2-status.mjs --job=first-tow`. |
-| [Flight and combat decisions](../../../build_map.md#flight-and-combat-decisions) | The gun ruling, camera and Foundry changes, candidate tuning and exact exceptions. Use the named owners in the existing jobs. Vertical flight and its first lower deck enter once the pass line holds, under the [director's order of 20 December](../../../build_map.md#directors-order--20-december-2026). Loot options stay outside current foundation work. |
+| [Flight and combat decisions](../../../build_map.md#flight-and-combat-decisions) | The gun ruling, camera and Foundry changes, candidate tuning and exact exceptions. Use the named owners in the existing jobs. Vertical flight and its first lower deck enter once the pass line holds, under the [director's order of 21 December](../../../build_map.md#directors-order--21-december-2026). Loot options stay outside current foundation work. |
 | [Save standard](SAVE-STANDARD.md) | Stable identifiers, migration, refusal and recovery. Prove continuity using an isolated profile. |
 | [VFX and animation](#vfx-and-animation) | What to build now, which runtime costs need headroom, and where to find the exact implementation briefs. |
 
