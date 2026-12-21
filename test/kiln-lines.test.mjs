@@ -46,4 +46,11 @@ test('seed lines and row matching', () => {
   const row = { when: { cue: { not: 'a' } } };
   assert.equal(kilnRowMatches(row, { cue: 'a' }), false);
   assert.equal(kilnRowMatches(row, { cue: 'b' }), true);
+  assert.equal(kilnLinesFor('pilot:nearMiss')[0], "Paint's extra.");
+  assert.equal(kilnLinesFor('chain:big')[0], "Somebody's showing off. Continue.");
+  assert.equal(kilnRowMatches(KILN_LINES['chain:small'], { at: 25 }), true);
+  assert.equal(kilnRowMatches(KILN_LINES['chain:small'], { at: 50 }), false);
+  assert.equal(kilnRowMatches(KILN_LINES['chain:shatter'], { chain: 9 }), false);
+  assert.equal(kilnRowMatches(KILN_LINES['chain:shatter'], { chain: 10 }), true);
+  assert.equal(Object.keys(KILN_LINES).length, 25);
 });
