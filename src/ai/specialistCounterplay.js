@@ -381,6 +381,7 @@ export function applySpecialistCounterplay({
   tick,
   attachments,
   fields,
+  bus = null,
 }) {
   const id = enemyId
     || (specialist && specialist.data && (specialist.data.lootTableId || specialist.data.enemyTypeId))
