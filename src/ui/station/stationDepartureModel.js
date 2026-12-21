@@ -361,7 +361,7 @@ export function firstDockHandoffSteps(state = {}) {
       tradeMode: hasCargo ? 'sell' : null, commodityId: hold?.commodityId, verb: hold?.verb,
     },
     Array.isArray(state.missions?.active) && {
-      key: 'missions', verb: 'Choose a job',
+      key: 'missions', verb: openingPending ? 'See the job' : 'Choose a job',
       label: 'Jobs',
       title: missionDone ? 'Job on the board' : openingPending ? "Kessler's job" : 'Take one easy job',
       text: missionDone
