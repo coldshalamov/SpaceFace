@@ -10,7 +10,7 @@ import { clinicFreightReadout } from '../../data/clinicFreightReadout.js';
 import { SECTORS } from '../../data/sectors.js';
 import { deniableBoardEpoch } from '../../data/deniableAftermath.js';
 import {
-  FENCE_BY_ID, FENCE_ROUTE_LEGS, fenceContactId, fenceForStation, fenceLine, fenceRowOf,
+  FENCE_BY_ID, FENCE_ROUTE_LEGS, fenceAppearsAt, fenceContactId, fenceForStation, fenceLine, fenceRowOf,
   fenceScrubCostCr, fenceSituation,
 } from '../../data/fences.js';
 import { heatLevelFor, isPlayerWanted } from '../../systems/heat.js';
@@ -33,9 +33,15 @@ const SCRUB_REFUSALS = Object.freeze({
 export function fenceBarContact(stationId, state) {
   const fence = fenceForStation(stationId);
   if (!fence) return null;
+  // OUTLAW-HOUR: Maren Vell has not appeared at the Helios bar until the 47-A slip is in.
+  if (!fenceAppearsAt(state, fence)) return null;
   const row = fenceRowOf(state, fence.id);
   const wanted = isPlayerWanted(state);
-  if (!wanted && row.trust < 1 && fence.id !== 'fence_hesper_quill') return null;
+  // OUTLAW-HOUR: Maren appeared BECAUSE this pilot filed the lying slip, so she shows
+  // herself to that clean pilot at the bar — the wanted/trusted gate would otherwise keep
+  // her invisible until they commit a second crime.
+  const scaleLiarIntro = fence.quirk.appearsAfter47A === true;
+  if (!wanted && row.trust < 1 && fence.id !== 'fence_hesper_quill' && !scaleLiarIntro) return null;
   const level = heatLevelFor(state && state.player && state.player.heat);
   const choices = [
     { id: 'fence_work', label: 'Any work?' },

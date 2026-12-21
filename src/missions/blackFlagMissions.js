@@ -3,7 +3,7 @@ import { BLACK_FLAG_ENCOUNTER_BY_ID } from '../data/blackFlag.js';
 import { SECTORS } from '../data/sectors.js';
 import { isBlackFlagAdventure, peekShipjack } from '../shipjack/model.js';
 import { componentDefinition, componentCondition } from '../shipjack/market.js';
-import { fenceForStation } from '../data/fences.js';
+import { fenceAppearedAt } from '../data/fences.js';
 
 const STATIONS = new Map(SECTORS.flatMap(s => (s.stations || []).map(st => [st.id, { ...st, sectorId: s.id }])));
 const LIMIT = 96;
@@ -72,7 +72,7 @@ function entry(state,id) {
   return {sj,v,row,f,attempt,owned,yards,scanned,returned,piloted,extracted,
     action:a=>f.actions[a]===true||v.history?.some(h=>h.action===a)||yards.some(r=>r.action===a),
     safe:v.crewSafe===true,sold:v.location.kind==='sold'&&yards.some(r=>r.action==='sell'),
-    illicitSold:v.location.kind==='sold'&&yards.some(r=>r.action==='sell'&&fenceForStation(r.stationId)),
+    illicitSold:v.location.kind==='sold'&&yards.some(r=>r.action==='sell'&&fenceAppearedAt(state,r.stationId)),
     recovered:(sj.fleetReceipts || []).some(r=>r.vesselId===id&&r.ok&&r.status==='arrived')};
 }
 function targetComponent(e) {

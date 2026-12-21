@@ -1,6 +1,6 @@
 // Imported by shipjack; no second inventory, wallet, heat, or reward owner.
 import { SECTORS } from '../data/sectors.js';
-import { fenceForStation } from '../data/fences.js';
+import { fenceAppearedAt } from '../data/fences.js';
 import { BLACK_FLAG_YARD_BY_STATION } from '../data/blackFlag.js';
 import { ensureShipjack, isBlackFlagAdventure } from './model.js';
 import { createYardQuote, validateYardQuote, componentDefinition } from './market.js';
@@ -27,7 +27,9 @@ function factorsFor(state, payload) {
   const active = state.player.ownedShips[state.player.activeShipIndex] === owned;
   const atBerth = vessel.location?.kind === 'berth' && vessel.location.stationId === stationId;
   if (!active && !atBerth) return bad('Deliver this vessel to this yard before requesting work');
-  const illicit = !!fenceForStation(stationId);
+  // Appearance-gated: Helios only counts as an illicit yard once Maren has actually
+  // appeared (after the 47-A turn-in); before that she hosts nothing here.
+  const illicit = fenceAppearedAt(state, stationId);
   if (!(station.services || []).some((s) => s === 'shipyard' || s === 'repair') && !illicit) return bad('This port has no receiving yard');
   const saturation = Number((state.shipjack || state.player?.shipjack)?.yardDemand?.[`${stationId}:${owned.defId}`]) || 0;
   return { ok: true, vessel, owned, station, stationId, action: payload.action,

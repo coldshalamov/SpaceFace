@@ -19,7 +19,7 @@ export const WANTED_KIND_LABELS = Object.freeze({
   payload_theft: 'CARGO THEFT',
   vessel_theft: 'SHIP THEFT',
   unlawful_kill: 'KILL',
-  lawful_kill: 'LAW KILL',
+  lawful_kill: 'Killed a patrol',
   reckless_kill: 'RECKLESS KILL',
 });
 
@@ -189,7 +189,12 @@ export function wantedDockedHead(reason) {
   if (raw.startsWith('killed ')) return `Wanted for killing ${raw.slice('killed '.length)}`;
   if (raw.startsWith('stole ')) return `Wanted for stealing ${raw.slice('stole '.length)}`;
   if (raw === 'RECKLESS KILL') return 'Wanted for ramming';
-  if (raw === 'KILL' || raw === 'LAW KILL') return 'Wanted for killing';
+  // The lawful-kill label is sentence case ('Killed a patrol'); compare folded so the
+  // real producer path (wantedKindText with no readable victim) reads the same way.
+  // An unnamed ordinary kill stays 'Wanted for killing': it was not a patrol.
+  const folded = raw.toUpperCase();
+  if (folded === 'KILL') return 'Wanted for killing';
+  if (folded === 'LAW KILL' || folded === 'KILLED A PATROL') return 'Wanted for killing a patrol';
   return `Wanted for ${raw.toLowerCase()}`;
 }
 

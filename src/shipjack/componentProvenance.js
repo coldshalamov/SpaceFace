@@ -1,7 +1,7 @@
 // Read-only component evidence and shop quotations. Inventory and settlement belong to ships.
 import { MODULES } from '../data/modules.js';
 import { WEAPONS } from '../data/weapons.js';
-import { fenceForStation, fenceSituation } from '../data/fences.js';
+import { fenceAppearedAt, fenceForStation, fenceSituation } from '../data/fences.js';
 import { deniableBoardEpoch, isFenceBurned } from '../data/deniableAftermath.js';
 import { SECTORS } from '../data/sectors.js';
 import { hash32 } from '../core/rng.js';
@@ -56,7 +56,9 @@ export function quoteModuleSale(state, { instanceId } = {}) {
   if (!isBlackFlagAdventure(state)) return bad('Component resale is available in Adventure only');
   const stationId = state?.ui?.docked === true ? state.ui.dockedStationId : null;
   const station = STATIONS.get(stationId);
-  const fence = fenceForStation(stationId);
+  // Appearance-gated: an unappeared fence (Maren pre-47-A) quotes nothing — the lawful
+  // yard path alone decides, exactly as at a station with no fence.
+  const fence = fenceAppearedAt(state, stationId) ? fenceForStation(stationId) : null;
   if (!station || (!(station.services || []).some(service => service === 'shipyard' || service === 'repair') && !fence)) {
     return bad('Dock at a shipworks counter or named fence first');
   }

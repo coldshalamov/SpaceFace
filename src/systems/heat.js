@@ -24,6 +24,9 @@ import { isRunSealed } from '../core/runSeal.js';
 import { LAWFUL_STATION_FACTIONS } from '../data/factions.js';
 import { SHIPS } from '../data/ships.js';
 import { openingContactGrace } from '../onboarding/openingQuiet.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
+import { LAW_DOCK_FINE_BASE_CR, LAW_DOCK_FINE_PER_LEVEL_CR } from '../data/lawDeskTariff.js';
+import { fenceForStation, fenceAppearsAt } from '../data/fences.js';
 
 const HEAT_MAX = 1;
 const KILL_NONHOSTILE = 0.28;      // piracy kill of a clean ship
@@ -136,6 +139,24 @@ export const SCRUB_COOL_LEVELS = 1;
 export const SCRUB_COOLDOWN_S = 3600;
 export const SCRUB_NETS_FLOOR_LEVEL = 3;
 const SCRUB_LEDGER_CAP = 12;
+
+// OUTLAW-HOUR — getting away is an event, and hiding is a verb:
+//  - Inside a rock field, unseen by any lawful hull for HIDDEN_ROCK_S continuous seconds, the
+//    search timer starts even inside the search circle: the rocks break the line of sight the
+//    zone's outside-clock otherwise requires.
+//  - When the search then expires (heat decays to clean) with the pilot still unseen, the
+//    escape is announced once — 'Lost them.' over the existing wanted-clear sting, which the
+//    audio owner already plays off the heat:changed clean edge — and the fence's NEXT job
+//    pays HEAT_ESCAPE_FENCE_PAY_MULT (a tenth more), consumed by economyContracts when that
+//    offer boards. The pending mark lives on state.player like every other heat ledger here.
+export const HIDDEN_ROCK_S = 8;
+export const HEAT_ESCAPE_FENCE_PAY_MULT = 1.1;
+// A witnessed assault prices ONE offence per episode: hits inside this gap of the last applied
+// assault hit are one continuous act, a fresh volley after the gap is a new offence.
+export const ASSAULT_EPISODE_GAP_S = 8;
+export const HEAT_UNSEEN_RADIUS_WU = 450; // the law's own witness radius (lawSecurity)
+export const HEAT_ROCK_FIELD_RADIUS_WU = 350;
+export const HEAT_ROCK_FIELD_MIN_ROCKS = 3;
 
 function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
@@ -267,6 +288,8 @@ function defaultHeatZone() {
     radius: 0,
     level: 0,
     outsideS: 0,
+    // hiddenS is deliberately ABSENT until hiding starts: a run that never hides serializes
+    // byte-identically to before this field existed (same lazy split as the heat ledgers).
     clearAfterS: 0,
     sectorId: null,
   };
@@ -279,6 +302,8 @@ function heatZoneSnapshot(zone) {
     radius: zone.radius || 0,
     level: zone.level || 0,
     outsideS: zone.outsideS || 0,
+    // Only while hiding: a pilot who never hides sends the same packet as before.
+    ...(zone.hiddenS > 0 ? { hiddenS: zone.hiddenS } : {}),
     clearAfterS: zone.clearAfterS || 0,
     sectorId: typeof zone.sectorId === 'string' && zone.sectorId ? zone.sectorId : null,
   } : defaultHeatZone();
@@ -294,6 +319,7 @@ function ensureHeatZone(player) {
   if (!Number.isFinite(zone.radius)) zone.radius = 0;
   if (!Number.isFinite(zone.level)) zone.level = 0;
   if (!Number.isFinite(zone.outsideS)) zone.outsideS = 0;
+  if (zone.hiddenS !== undefined && !Number.isFinite(zone.hiddenS)) zone.hiddenS = 0;
   if (!Number.isFinite(zone.clearAfterS)) zone.clearAfterS = 0;
   if (typeof zone.sectorId !== 'string' || !zone.sectorId) zone.sectorId = null;
   player.heatZone = zone;
@@ -331,6 +357,57 @@ function outsideHeatZone(entity, zone) {
   const dx = entity.pos.x - zone.center.x;
   const dz = entity.pos.z - zone.center.z;
   return dx * dx + dz * dz > zone.radius * zone.radius;
+}
+
+/** The current sector's security value: authored sector data first, the runtime sector stamp second. */
+function sectorSecurityFor(state) {
+  const id = activeSectorId(state);
+  const authored = id ? SECTOR_BY_ID.get(id) : null;
+  if (authored && Number.isFinite(Number(authored.security))) return Number(authored.security);
+  const runtime = id && state && state.world && state.world.sectors ? state.world.sectors[id] : null;
+  return runtime && Number.isFinite(Number(runtime.security)) ? Number(runtime.security) : 0;
+}
+
+/**
+ * One bounded near scan for the escape verb (only ever run while WANTED, in live flight):
+ * is any lawful hull close enough to see the pilot (`lawfulNear`), and is the pilot inside a
+ * rock field (`inRocks`) — either inside an authored field's cluster, or among enough real
+ * asteroid bodies. Both read false when there is no player entity to measure from.
+ */
+function nearPlayerScan(state, entity) {
+  if (!entity || !entity.pos || !Number.isFinite(entity.pos.x) || !Number.isFinite(entity.pos.z)) {
+    return { lawfulNear: false, inRocks: false };
+  }
+  const px = entity.pos.x, pz = entity.pos.z;
+  let lawfulNear = false;
+  let rocksNear = 0;
+  const list = Array.isArray(state && state.entityList) ? state.entityList : [];
+  for (const other of list) {
+    if (!other || other === entity || other.alive === false || !other.pos) continue;
+    const dx = other.pos.x - px;
+    const dz = other.pos.z - pz;
+    const d2 = dx * dx + dz * dz;
+    if (!lawfulNear && d2 <= HEAT_UNSEEN_RADIUS_WU * HEAT_UNSEEN_RADIUS_WU
+      && other.data && other.data.ai && other.data.ai.lawful === true) {
+      lawfulNear = true;
+    }
+    if (rocksNear < HEAT_ROCK_FIELD_MIN_ROCKS && other.type === 'asteroid'
+      && d2 <= HEAT_ROCK_FIELD_RADIUS_WU * HEAT_ROCK_FIELD_RADIUS_WU) {
+      rocksNear += 1;
+    }
+    if (lawfulNear && rocksNear >= HEAT_ROCK_FIELD_MIN_ROCKS) break;
+  }
+  let inRocks = rocksNear >= HEAT_ROCK_FIELD_MIN_ROCKS;
+  if (!inRocks) {
+    const sector = activeSectorId(state) ? SECTOR_BY_ID.get(activeSectorId(state)) : null;
+    for (const field of (sector && sector.fields) || []) {
+      if (!field || !field.center || !Number.isFinite(field.clusterRadius) || field.clusterRadius <= 0) continue;
+      const dx = px - field.center.x;
+      const dz = pz - field.center.z;
+      if (dx * dx + dz * dz <= field.clusterRadius * field.clusterRadius) { inRocks = true; break; }
+    }
+  }
+  return { lawfulNear, inRocks };
 }
 
 function heatValueForLevel(level) {
@@ -464,6 +541,12 @@ export const heat = {
     // U-B: a fixer fence's scrub intent; the verdict is written onto `payload.result`.
     bus.on('heat:scrubRequested', (p) => this._onScrubRequested(p));
 
+    // OUTLAW-HOUR: a fence's berth is always open to a hot pilot, and a job done clean for
+    // her cools the record one level — the encounter director's thanked receipt is the fact,
+    // this listener is the only heat write it earns. Same floors as a scrub: impound is never
+    // papered over, and a live nets band keeps its checkpoint floor.
+    bus.on('deniable:fenceThanked', (p) => this._onFenceJobDone(p));
+
     // ONE LAW LADDER (2026-12-06): a witnessed assault inside a protection ring, reported by
     // lawSecurity per damage tick. Unlike the dead-space hit chips in _onDamage — suspicion that
     // plateaus just under WANTED because nobody saw it — an assault inside the ring is witnessed
@@ -573,6 +656,20 @@ export const heat = {
     };
 
     this._raise(delta, `law incident (${receipt.kind})`);
+
+    // OUTLAW-HOUR offence ladder: a PRICED offence is one validated receipt this owner just
+    // applied (a witnessed-assault episode prices the same way in _onWitnessedAssault). The
+    // durable count lives on the player (serialized with the heat ledgers above) and
+    // lawSecurity reads it into authorityResponse's ladder. On the FIRST priced offence in
+    // a >=0.9 sector, with a live warrant, the fine is offered on the spot (see
+    // _offerLadderFine). Heat never charges it: the law desk owns assessment and payment.
+    // A kill that ends a live witnessed-assault episode is the same act as the shots that
+    // opened it: one offence, so a first fight in Helios still meets the hail, not a patrol.
+    const lastAssaultT = Number.isFinite(this._lastAssaultT) ? this._lastAssaultT : -1e9;
+    const closesAssault = !discovered && /_kill$/.test(String(receipt.kind || ''))
+      && (Number(this.state.simTime) || 0) - lastAssaultT <= ASSAULT_EPISODE_GAP_S;
+    if (!closesAssault) this._countPricedOffence();
+    this._offerLadderFine(receipt.stationId);
     return { applied: true, reason: null, incidentReceiptId, delta };
   },
 
@@ -591,10 +688,47 @@ export const heat = {
     return this._victimIsHostile(payload && payload.factionId);
   },
 
+  // One priced offence on the durable ledger shared by validated receipts and
+  // witnessed-assault episodes. Returns the new count (0 when the run seal holds).
+  _countPricedOffence() {
+    const player = this.state && this.state.player;
+    if (!player || isRunSealed(this.state)) return 0;
+    const n = Math.max(0, Math.floor(Number(player.heatOffenceCount) || 0)) + 1;
+    player.heatOffenceCount = n;
+    return n;
+  },
+
+  // OUTLAW-HOUR rung 1: the first priced offence in a >=0.9 sector, once the warrant is
+  // live (heatLevel >= 1), offers the fine on the spot. Heat only NAMES the offer on the
+  // ladder channel; the law desk (lawSecurity) materializes the payable fineOffer row and
+  // emits the standard offer packet the prompt card answers. Below the WANTED gate there
+  // is no warrant and nothing to offer — the latch (`heatLadderFineOfferedFor`, lazy and
+  // serialized with the other heat ledgers) keeps one toast per first offence.
+  _offerLadderFine(stationId) {
+    const player = this.state && this.state.player;
+    if (!player || !this.bus || typeof this.bus.emit !== 'function') return false;
+    const offenceCount = Math.floor(Number(player.heatOffenceCount) || 0);
+    if (offenceCount !== 1 || sectorSecurityFor(this.state) < 0.9) return false;
+    const level = heatLevelFor(player.heat || 0);
+    if (level < 1) return false;
+    if (Math.floor(Number(player.heatLadderFineOfferedFor) || 0) === offenceCount) return false;
+    player.heatLadderFineOfferedFor = offenceCount;
+    this.bus.emit('law:ladderFineOffer', {
+      stationId: shortText(stationId, 48) || null,
+      amount: LAW_DOCK_FINE_BASE_CR + LAW_DOCK_FINE_PER_LEVEL_CR * level,
+      heatLevel: level,
+      wantedTier: wantedTierFor(player.heat || 0),
+      offenceCount,
+      ladder: 'hail_fine',
+    });
+    return true;
+  },
+
   _resetTransientTiming() {
     this._lastHitT = -1e9;
     this._lastEmit = -1e9;
     this._burstAccrued = 0;
+    this._lastAssaultT = -1e9;
   },
 
   _onWitnessedAssault(p) {
@@ -612,10 +746,20 @@ export const heat = {
     }
     this._burstAccrued = (this._burstAccrued || 0) + HIT_NONHOSTILE;
     this._lastHitT = now;
+    // OUTLAW-HOUR: shooting first is a priced offence too. The first applied hit of an
+    // episode (a gap of ASSAULT_EPISODE_GAP_S since the last applied assault hit) counts
+    // once on the same ledger a validated receipt writes, so the >=0.9 ladder — hail and
+    // fine first, one patrol second — governs the ordinary assault path, not only kills
+    // and thefts the law adjudicated after the fact.
+    if (now - (Number.isFinite(this._lastAssaultT) ? this._lastAssaultT : -1e9) > ASSAULT_EPISODE_GAP_S) {
+      this._countPricedOffence();
+    }
+    this._lastAssaultT = now;
     this._raise(HIT_NONHOSTILE, 'witnessed assault', {
       victimId: p.victimId,
       stationId: p.stationId,
     });
+    this._offerLadderFine(p.stationId);
   },
 
   _onDamage(p) {
@@ -720,19 +864,51 @@ export const heat = {
     // Inactive covers "clean" and "the search circle is in another sector".
     // Leaving the sector must not zero the escape clock or count as time outside.
     if (!zone.active) return;
+    // OUTLAW-HOUR hiding: inside the circle but unseen among the rocks, the search timer
+    // starts after HIDDEN_ROCK_S of broken line of sight and then runs like being outside.
+    // Seen again (a lawful hull inside the witness radius) or out of the rocks, both clocks
+    // reset — hiding is a place you stay in, not a banked credit.
+    const near = nearPlayerScan(state, entity);
     if (!outsideHeatZone(entity, zone)) {
-      zone.outsideS = 0;
-      return;
+      if (!near.lawfulNear && near.inRocks && wantedTierFor(player.heat) !== WANTED_TIER.IMPOUND) {
+        zone.hiddenS = Math.max(0, zone.hiddenS || 0) + Math.max(0, dt || 0);
+        if (zone.hiddenS < HIDDEN_ROCK_S) {
+          zone.outsideS = 0;
+          return;
+        }
+      } else {
+        zone.hiddenS = 0;
+        zone.outsideS = 0;
+        return;
+      }
+    } else {
+      zone.hiddenS = 0;
     }
     // The pound is a place, not a cone. Flying away does not drop the impound band.
     if (wantedTierFor(player.heat) === WANTED_TIER.IMPOUND) {
       zone.outsideS = 0;
+      zone.hiddenS = 0;
       return;
     }
+    const levelBeforeDecay = heatLevelFor(player.heat);
     zone.outsideS += Math.max(0, dt || 0);
     while (zone.active && zone.outsideS >= zone.clearAfterS && heatLevelFor(player.heat) > 0) {
       zone.outsideS -= zone.clearAfterS;
       this._dropOneLevel();
+    }
+    // OUTLAW-HOUR escape event: the search expired to clean with the pilot unseen. The
+    // wanted-clear sting rides the heat:changed clean edge _dropOneLevel just emitted; here
+    // the voice line speaks and the fence's next job earns its tenth. Seen escapes (a lawful
+    // hull still in witness range at the clean edge) keep today's silent cool.
+    if (levelBeforeDecay > 0 && heatLevelFor(player.heat) <= 0 && !near.lawfulNear
+      && this.bus && typeof this.bus.emit === 'function') {
+      player.heatEscapeBonus = { at: Number.isFinite(state.simTime) ? state.simTime : 0 };
+      this.bus.emit('heat:escaped', {
+        heatLevel: levelBeforeDecay, unseen: true, fencePayMult: HEAT_ESCAPE_FENCE_PAY_MULT,
+      });
+      this.bus.emit('voice:say', {
+        channel: 'alert', id: 'heat:escaped', text: 'Lost them.', ttl: 4,
+      });
     }
   },
 
@@ -912,6 +1088,25 @@ export const heat = {
     return payload.result;
   },
 
+  // One clean fence delivery cools one heat level (see the listener above). Returns the
+  // cooled levels actually dropped (0 when the receipt earns nothing) for tests/journals.
+  _onFenceJobDone(payload) {
+    const state = this.state;
+    const player = state && state.player;
+    if (!player || !payload || typeof payload !== 'object' || !payload.stationId) return 0;
+    const fence = fenceForStation(payload.stationId);
+    if (!fence || !fenceAppearsAt(state, fence)) return 0;
+    const before = Number(player.heat) || 0;
+    const level = heatLevelFor(before);
+    if (level < 1) return 0;
+    const tier = wantedTierFor(before);
+    if (tier === WANTED_TIER.IMPOUND) return 0;
+    if (tier === WANTED_TIER.NETS && level - 1 < SCRUB_NETS_FLOOR_LEVEL) return 0;
+    this._dropOneLevel('fence job done');
+    const after = Number(player.heat) || 0;
+    return heatLevelFor(before) - heatLevelFor(after);
+  },
+
   _dropOneLevel(reason = 'escaped heat radius') {
     const player = this.state.player;
     if (!player) return;
@@ -946,6 +1141,7 @@ export const heat = {
     zone.radius = 0;
     zone.level = 0;
     zone.outsideS = 0;
+    if ('hiddenS' in zone) zone.hiddenS = 0;
     zone.clearAfterS = 0;
     zone.sectorId = null;
   },

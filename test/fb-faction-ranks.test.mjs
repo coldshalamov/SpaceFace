@@ -8,10 +8,21 @@ import { RANK_GATED_CONTRACTS } from '../src/data/missions.js';
 import { FACTION_META } from '../src/data/factions.js';
 import {
   factions,
-  missionAvailable,
   rankFromRep,
   rankServiceDiscount,
 } from '../src/systems/factions.js';
+import { missionOfferMinRep } from '../src/systems/missionShared.js';
+
+// The board's own standing gate (missions accept preflight): the rep floor from
+// missionOfferMinRep plus the authored rank step. The deleted missionAvailable
+// helper held a second copy of this rule; the board is the one implementation.
+function boardAccepts(mission, state) {
+  const rep = state.factions[mission.factionId].rep;
+  if (rep < missionOfferMinRep(mission, state)) return false;
+  if (Number.isInteger(mission.minRankStep)
+    && rankFromRep(rep, mission.factionId).step < mission.minRankStep) return false;
+  return true;
+}
 import { serviceQuote } from '../src/ui/station/serviceQuotes.js';
 
 const SEED = 4242;
@@ -82,10 +93,10 @@ test('each faction hides its rank contract below the first named step', () => {
   assert.equal(RANK_GATED_CONTRACTS.length, FACTION_META.length);
   for (const mission of RANK_GATED_CONTRACTS) {
     state.factions[mission.factionId].rep = -100;
-    assert.equal(missionAvailable(mission), false, mission.id);
+    assert.equal(boardAccepts(mission, state), false, mission.id);
     state.factions[mission.factionId].rep = 0;
     const rank = rankFromRep(0, mission.factionId);
-    const open = rank.step >= mission.minRankStep && 0 >= mission.minRep;
-    assert.equal(missionAvailable(mission), open, mission.id);
+    const open = rank.step >= mission.minRankStep && 0 >= missionOfferMinRep(mission, state);
+    assert.equal(boardAccepts(mission, state), open, mission.id);
   }
 });

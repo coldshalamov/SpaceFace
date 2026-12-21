@@ -1,7 +1,7 @@
 // fences.js - THE WORLD REMEMBERS (U-B): fences with faces.
 //
 // WANTED is a career with people in it. The deniable job (C11) is no longer an anonymous crate:
-// six outlaw-friendly berths each have an AUTHORED fence - a named person with a quirk that shapes
+// seven outlaw-friendly berths each have an AUTHORED fence - a named person with a quirk that shapes
 // the jobs they post, a ledger of what the pilot did with their work, and a voice in their
 // faction's register. The cast is STABLE: a fence can be burned for a long while (trust -3, the
 // existing deniable burn window) but is never deleted, and trust forgives slowly with board time.
@@ -202,6 +202,34 @@ const FENCE_LIST = [
       unknown: 'I never saw you. At that heat I never see anyone. Go on, shoo, before the bins get nervous.',
     },
   },
+  {
+    // OUTLAW-HOUR: the seventh fence works out of Helios Station's bar — a lawful Concord hub —
+    // and only once the scale has lied to you: she appears after the first 47-A manifest job is
+    // turned in (see fenceAppearsAt). Her signature job is one sealed crate to Ceres.
+    id: 'fence_maren_vell',
+    name: 'Maren Vell',
+    stationId: 'station_helios',
+    factionId: 'faction_quiet',
+    title: 'Fixer',
+    quirk: {
+      id: 'quiet_fix', summary: 'One sealed crate to Ceres. No manifest, no questions.',
+      fixer: true, sealedCrate: true, destStationId: 'station_ceres',
+      cargo: ['cmdty_narcotics'], appearsAfter47A: true,
+    },
+    route: {
+      cargo: 'cmdty_narcotics',
+      legs: ['station_ceres', 'station_helios', 'station_ceres'],
+      reward: { kind: 'credits', amount: 4800, label: 'the sealed-crate fee' },
+    },
+    lines: {
+      first: 'You filed that weight slip. Twenty tonnes on the papers, forty on the rope — I heard the stamp from here. Sit down, pilot. Somebody should show you what a lie like that is worth.',
+      trusted: 'The scale liar. My favorite customer, and the bar\'s worst-kept secret. What are we moving today?',
+      burned: 'You walked out of my welcome party. At Helios, of all places. The bar remembers that, Maren remembers that.',
+      lost: 'That crate is gone and the paperwork says it never existed. Convenient for both of us, except my fee.',
+      thanks: 'Sealed, delivered, unopened. That is how a crate should travel through Helios.',
+      unknown: 'I do not know that hull. Nobody at this bar does. Walk on before the desk looks over.',
+    },
+  },
 ];
 
 const TAKEN_FACES = new Set();
@@ -224,7 +252,7 @@ export const FENCES = Object.freeze(FENCE_LIST.map((fence) => Object.freeze({
   route: Object.freeze({ ...fence.route, legs: Object.freeze([...fence.route.legs]), reward: Object.freeze({ ...fence.route.reward }) }),
   lines: Object.freeze({ ...fence.lines }),
   // The face: a smuggler-role local. The slot starts at a hash32 pick (never RNG) and probes on to
-  // the first face no earlier fence wears, so the six always read as six people.
+  // the first face no earlier fence wears, so the roster always reads as distinct people.
   portraitSlot: pickFaceSlot(fence),
 })));
 
@@ -233,6 +261,30 @@ export const FENCE_BY_STATION = new Map(FENCES.map((fence) => [fence.stationId, 
 
 export function fenceForStation(stationId) {
   return stationId ? FENCE_BY_STATION.get(stationId) || null : null;
+}
+
+/**
+ * OUTLAW-HOUR: when a fence has appeared in the world yet. Every fence is present from the
+ * first dock except one gated by `quirk.appearsAfter47A` — Maren Vell at Helios, who only
+ * shows herself once the first 47-A manifest job has been turned in: the weight-audit case
+ * completed, or its slip filed at Helios customs (economyContracts owns that durable slice;
+ * this is a pure read of it). A bare harness state with no such record reads "not yet" for
+ * her and "present" for everyone else.
+ */
+export function fenceAppearsAt(state, fence) {
+  if (!fence || !fence.quirk || fence.quirk.appearsAfter47A !== true) return !!fence;
+  const ms = state && state.economyContracts && state.economyContracts.massScale;
+  if (!ms || typeof ms !== 'object') return false;
+  if (ms.completed && ms.completed['eco_mass_scale_weight_audit_station_helios'] === true) return true;
+  const slips = ms.slips && typeof ms.slips === 'object' ? Object.values(ms.slips) : [];
+  return slips.some((slip) => slip && slip.kind === 'weight_audit'
+    && slip.filedAtStations && slip.filedAtStations['station_helios']);
+}
+
+/** True when this station's fence (if any) has appeared yet. Stations without a fence: false. */
+export function fenceAppearedAt(state, stationId) {
+  const fence = fenceForStation(stationId);
+  return !!fence && fenceAppearsAt(state, fence);
 }
 
 export function fenceContactId(fence) {
@@ -331,8 +383,14 @@ export function fenceDealShape(fence, trust) {
     deadlineMult: q.deadlineMult || 1,
     cargoPool: Array.isArray(q.cargo) && q.cargo.length ? q.cargo : null,
     lawfulDestOnly: !!q.lawfulDestOnly,
-    longLeg: big,
+    // A sealed-crate pin (Maren: Ceres, one hop) beats the trusted two-hop leg: at trust >= 1
+    // the far pool would never contain her berth and she would post nothing.
+    longLeg: big && !q.sealedCrate,
     noSetup: !!q.noSetup,
+    // OUTLAW-HOUR: a sealed-crate fence (Maren) always posts ONE preloaded unit to a fixed
+    // berth — the destination pin is hers, not the board's roll.
+    sealedCrate: !!q.sealedCrate,
+    destStationId: typeof q.destStationId === 'string' && q.destStationId ? q.destStationId : null,
   };
 }
 

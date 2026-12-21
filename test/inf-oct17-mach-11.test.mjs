@@ -91,7 +91,8 @@ test('seed 4242: capped memories fit the named UTF-8 envelope budget without cha
     assert.equal(Object.keys(h.state.encounterDirector.stats.fences.byId).length, FENCES.length);
 
     const envelope = h.saver.serialize('quick');
-    assert.equal(saveOwner.SAVE_MEMORY_SOAK_MAX_BYTES, 6744064, 'pin the cap-derived envelope budget');
+    // OUTLAW-HOUR: the seventh fence adds its 1024-byte fence allowance to the envelope budget.
+    assert.equal(saveOwner.SAVE_MEMORY_SOAK_MAX_BYTES, 6745088, 'pin the cap-derived envelope budget');
     console.log(`MACH-11 capped envelope: ${bytes(envelope)} UTF-8 bytes; budget ${saveOwner.SAVE_MEMORY_SOAK_MAX_BYTES}`);
     assert.ok(bytes(envelope) <= saveOwner.SAVE_MEMORY_SOAK_MAX_BYTES,
       `capped envelope ${bytes(envelope)} must fit named budget ${saveOwner.SAVE_MEMORY_SOAK_MAX_BYTES}`);

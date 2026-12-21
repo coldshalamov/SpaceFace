@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { RANK_GATED_CONTRACTS, RANK_CONTRACT_SOURCE } from '../src/data/missions.js';
-import { factions, missionAvailable, rankTitleForStep } from '../src/systems/factions.js';
+import { factions, rankTitleForStep } from '../src/systems/factions.js';
 import { missions } from '../src/systems/missions.js';
 
 const CHOIR = RANK_GATED_CONTRACTS.find((def) => def.factionId === 'faction_choir');
@@ -30,14 +30,11 @@ test('seed 4242: rank steps 2 and 3 are real board rows a step-1 pilot cannot ta
   assert.equal(CHOIR.minRankStep, 2);
   assert.equal(FREE.minRankStep, 3);
   const low = boot({ choir: 0, free: 0 });
-  assert.equal(missionAvailable(CHOIR), false);
-  assert.equal(missionAvailable(FREE), false);
+  // The deleted missionAvailable helper is gone: the board rows below ARE the gate.
   assert.equal(rankRows(low.system.ensureBoard('station_depot3')).length, 0);
   assert.equal(rankRows(low.system.ensureBoard('station_veil')).length, 0);
 
   const high = boot({ choir: 150, free: 700 });
-  assert.equal(missionAvailable(CHOIR), true);
-  assert.equal(missionAvailable(FREE), true);
   const choirRow = rankRows(high.system.ensureBoard('station_depot3'));
   const freeRow = rankRows(high.system.ensureBoard('station_veil'));
   assert.equal(choirRow.length, 1);

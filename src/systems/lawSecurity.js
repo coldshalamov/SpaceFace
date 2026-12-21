@@ -78,9 +78,11 @@ import { makeEnemySpawnSpec } from './combat.js';
 import { patrolCanInitiateScan } from './encounterScripts.js';
 import { effectiveRegionalSecurity } from './regionalEcology.js';
 import {
+  authorityOffenceLadder,
   authorityResponsePolicy,
   lawResponseTierFor,
   LAW_RESPONSE_TIER,
+  OFFENCE_LADDER_RUNG,
   rankLawfulResponders,
   reserveArrivalPoint,
   RESERVE_STATION_LAUNCH_CLEARANCE_WU,
@@ -395,6 +397,7 @@ export const lawSecurity = {
     };
     this._onDockedLawfulClearance = (payload) => this._handleDockedLawfulClearance(payload);
     this._onFineChoice = (payload) => this._chooseFine(payload || {});
+    this._onLadderFineOffer = (payload) => this._materializeLadderFineOffer(payload || {});
     this._onPlayerSurrender = (payload) => this._beginPlayerSurrender(payload || {});
     this._onRecordAudit = (payload) => this.auditBuiltRecord(payload || {});
     this._onHeatChanged = () => {
@@ -452,6 +455,7 @@ export const lawSecurity = {
       this.bus.on('cargo:jettisoned', this._onScanDumpJettison);
       this.bus.on('contraband:scanned', this._onScanDumpResolved);
       this.bus.on('law:fineChoice', this._onFineChoice);
+      this.bus.on('law:ladderFineOffer', this._onLadderFineOffer);
       this.bus.on('law:playerSurrender', this._onPlayerSurrender);
       this.bus.on('law:audit', this._onRecordAudit);
     }
@@ -1770,7 +1774,10 @@ export const lawSecurity = {
       status: 'distress',
       victimAnchor: null,
     };
-    const policy = authorityResponsePolicy(effectiveLawSecurity(state));
+    // OUTLAW-HOUR ladder: the heat owner's priced-offence count shapes the response in
+    // >=0.9 sectors (first offence hail+fine, second one patrol, third full).
+    const policy = authorityResponsePolicy(effectiveLawSecurity(state),
+      state.player ? state.player.heatOffenceCount : null);
     const patrolResponse = scaleBySector(currentSectorId(state), 'patrolResponse', 1);
     incident.security = policy.security;
     incident.dispatchDelayS = policy.dispatchDelayS * patrolResponse;
@@ -1781,7 +1788,8 @@ export const lawSecurity = {
     // no heat ledger.
     incident.playerLadder = attacker && attacker.id === state.playerId ? true : undefined;
     if (incident.playerLadder) {
-      incident.responseTier = lawResponseTierFor(state.player && state.player.heat);
+      incident.responseTier = lawResponseTierFor(state.player && state.player.heat,
+        { security: policy.security, offenceCount: state.player ? state.player.heatOffenceCount : null });
       incident.dispatchAt = null;
     } else {
       incident.dispatchAt = incident.startedAt + incident.dispatchDelayS;
@@ -2399,7 +2407,15 @@ export const lawSecurity = {
     // below it (bounty settled, heat cleared) withdraws the countdown. The hail transition is
     // announced once per entry so the presenter and comms can show the middle rung.
     if (incident.playerLadder) {
-      const tier = lawResponseTierFor(state.player && state.player.heat);
+      // OUTLAW-HOUR ladder: re-read the tier AND the responder cap from the live offence
+      // count each tick, so a second priced offence mid-incident raises this same response
+      // from hail to one patrol (and a third to the full cap) instead of a frozen snapshot.
+      const offenceCount = state.player ? state.player.heatOffenceCount : null;
+      const tier = lawResponseTierFor(state.player && state.player.heat,
+        { security: incident.security, offenceCount });
+      const ladderPolicy = authorityResponsePolicy(incident.security, offenceCount);
+      incident.responderCap = ladderPolicy.responderCap;
+      incident.reserveAllowed = ladderPolicy.reserveAllowed;
       const prevTier = incident.responseTier;
       incident.responseTier = tier;
       if (tier === LAW_RESPONSE_TIER.INTERCEPT) {
@@ -3012,7 +3028,8 @@ export const lawSecurity = {
     // Responders are RANKED FROM WHAT ALREADY EXISTS. `rankLawfulResponders` is a pure filter over
     // the live entity list; it cannot create a hull. An empty result is a first-class recorded
     // outcome, not a reason to manufacture a patrol.
-    const policy = authorityResponsePolicy(effectiveLawSecurity(state));
+    const policy = authorityResponsePolicy(effectiveLawSecurity(state),
+      state.player ? state.player.heatOffenceCount : null);
     const responders = rankLawfulResponders(this._livingActors(state), pos, {
       aggressorId: request.offenderEntityId,
       cap: policy.responderCap,
@@ -3774,6 +3791,74 @@ export const lawSecurity = {
     const carrier = active && active.rapSheet ? active : ships.find((row) => row && row.rapSheet);
     if (!carrier) return;
     this._fileHullPapers({ rapSheet: carrier.rapSheet, rapSheetLine: carrier.rapSheetLine });
+  },
+
+  // OUTLAW-HOUR ladder gate for the SPAWNED hunters: on rung 1 (hail + fine) and rung 2
+  // (one patrol) in a >=0.9 sector the incident roster above IS the whole response — the
+  // bounty warrant hunter, the sweep pair and the high-security coverage hunter stay
+  // holstered. Only the full rung (third offence and after) posts them, exactly as the
+  // standing bounty band does today. No count (nil ledger) never holds: standing response.
+  _ladderHoldsSpawnedHunters(state) {
+    const ladder = authorityOffenceLadder(effectiveLawSecurity(state),
+      state && state.player ? state.player.heatOffenceCount : null);
+    return ladder.applies && ladder.rung !== OFFENCE_LADDER_RUNG.FULL;
+  },
+
+  // OUTLAW-HOUR rung 1, made real: heat names the first-offence fine on
+  // `law:ladderFineOffer`; this desk materializes the payable fineOffer row (the same row
+  // a lawful dock writes, minus the production-dock stamp — the pilot is still flying)
+  // and emits the standard offer packet, so the lane card's pay/work/leave answers resolve
+  // through _chooseFine against live heat. Re-derived from live heat, never the packet's
+  // hinted amount; a settled cause or a non-live warrant writes nothing.
+  _materializeLadderFineOffer(payload) {
+    const state = this.state;
+    if (!state || !payload || !state.player || state.playerId == null) return;
+    if (state.run && state.run.kind === 'survival' && state.run.phase !== 'inactive') return;
+    const heatValue = Number(state.player.heat) || 0;
+    const tier = wantedTierFor(heatValue);
+    if (tier !== WANTED_TIER.SCAN && tier !== WANTED_TIER.BOUNTY) return;
+    let stationId = typeof payload.stationId === 'string' && payload.stationId ? payload.stationId : null;
+    let station = stationId ? (entityById(state, stationId) || stationByPublicId(state, stationId)) : null;
+    if (!station) {
+      // A discovered-crime receipt may name no berth: the nearest lawful desk in your
+      // sector is the one that offers the spot fine.
+      const playerEnt = entityById(state, state.playerId);
+      const near = playerEnt && playerEnt.pos ? nearestLawfulStation(state, playerEnt.pos) : null;
+      if (!near) return;
+      stationId = near.stationId;
+      station = entityById(state, stationId) || stationByPublicId(state, stationId);
+    }
+    if (!stationId || !station || !isLawful(station)) return;
+    const level = heatLevelFor(heatValue);
+    const fine = LAW_DOCK_FINE_BASE_CR + LAW_DOCK_FINE_PER_LEVEL_CR * level;
+    const causeId = `wanted:${stationId}:${tier}`;
+    const own = ensureState(state);
+    if (own.fineSettled && own.fineSettled[causeId]) return;
+    this.noteComposedObligation({
+      kind: 'warrant',
+      causeId,
+      amountCr: fine,
+      label: `fine at ${stationDisplayName(stationId)}`,
+    });
+    const priorOffer = own.fineOffer && own.fineOffer.causeId === causeId ? own.fineOffer : null;
+    if (!priorOffer || priorOffer.status === 'paid' || priorOffer.status === 'left') {
+      this._fineOfferSerial = Math.max(Number(this._fineOfferSerial) || 0,
+        Number(own.fineOffer?.offerSerial) || 0) + 1;
+      own.fineOffer = {
+        stationId, amount: fine, causeId, status: 'offered', choice: null,
+        offerSerial: this._fineOfferSerial,
+        heatLevel: level, wantedTier: tier,
+      };
+    }
+    const credits = Math.max(0, Math.round(Number(state.player.credits) || 0));
+    this._lawResponse('fine_assessed', {
+      stationId, fineCr: fine, heatLevel: level, wantedTier: tier,
+    });
+    this._emit('law:fineAssessed', {
+      stationId, amount: fine, paid: false, offer: true,
+      working: own.fineOffer.status === 'working' || undefined,
+      credits, heatLevel: level, wantedTier: tier,
+    });
   },
 
   _handleDockedLawfulClearance(payload) {
@@ -4636,6 +4721,13 @@ export const lawSecurity = {
     const liveHunter = !!(hunter && hunter.alive !== false
       && hunter.data && hunter.data.missionTag === 'wanted_warrant');
 
+    // OUTLAW-HOUR rung 1/2: hail (+fine) or the one incident patrol is the whole response;
+    // a posted hunter stands down and none posts until the full rung.
+    if (this._ladderHoldsSpawnedHunters(state)) {
+      if (warrant) this._releaseWantedWarrant(state, warrant, liveHunter ? hunter : null);
+      return;
+    }
+
     if (tier !== WANTED_TIER.BOUNTY) {
       if (warrant) this._releaseWantedWarrant(state, warrant, liveHunter ? hunter : null);
       return;
@@ -5137,6 +5229,11 @@ export const lawSecurity = {
       if (own.wantedSweep) this._releaseWantedSweep(state, tier !== WANTED_TIER.BOUNTY ? 'tier_changed' : 'run_sealed');
       return;
     }
+    // OUTLAW-HOUR rung 1/2: no sweep pair behind a hail or a single patrol.
+    if (this._ladderHoldsSpawnedHunters(state)) {
+      if (own.wantedSweep) this._releaseWantedSweep(state, 'ladder_hold');
+      return;
+    }
     let sweep = own.wantedSweep;
     if (!sweep || typeof sweep !== 'object') {
       const seed = state.meta && state.meta.seed || 1;
@@ -5501,6 +5598,14 @@ export const lawSecurity = {
     const wanted = isPlayerWanted(state);
 
     if (!wanted) {
+      if (warrant) this._releaseHighSecWarrant(state, warrant, liveHunter ? hunter : null);
+      own.highSecWantedS = 0;
+      return;
+    }
+
+    // OUTLAW-HOUR rung 1/2: the exposure clock does not run behind a hail or one patrol;
+    // a posted coverage hunter stands down until the full rung.
+    if (this._ladderHoldsSpawnedHunters(state)) {
       if (warrant) this._releaseHighSecWarrant(state, warrant, liveHunter ? hunter : null);
       own.highSecWantedS = 0;
       return;
@@ -7147,6 +7252,7 @@ export const lawSecurity = {
       if (this._onScanDumpJettison) this.bus.off('cargo:jettisoned', this._onScanDumpJettison);
       if (this._onScanDumpResolved) this.bus.off('contraband:scanned', this._onScanDumpResolved);
       if (this._onFineChoice) this.bus.off('law:fineChoice', this._onFineChoice);
+      if (this._onLadderFineOffer) this.bus.off('law:ladderFineOffer', this._onLadderFineOffer);
       if (this._onPlayerSurrender) this.bus.off('law:playerSurrender', this._onPlayerSurrender);
       if (this._onRecordAudit) this.bus.off('law:audit', this._onRecordAudit);
     }
@@ -7178,6 +7284,7 @@ export const lawSecurity = {
     this._onScanDumpResolved = null;
     this._scanDumpWatch = null;
     this._onFineChoice = null;
+    this._onLadderFineOffer = null;
     this._onPlayerSurrender = null;
     this._onRecordAudit = null;
     if (this._podConeDwell) this._podConeDwell.clear();

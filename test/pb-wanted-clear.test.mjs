@@ -43,6 +43,10 @@ test('seed 4242 wanted alert follows real level drops and evidence expiry withou
   }, sim.helpers);
   const packets = [];
   bus.on('heat:changed', (p) => packets.push(p));
+  const escapes = [];
+  bus.on('heat:escaped', (p) => escapes.push(p));
+  const voices = [];
+  bus.on('voice:say', (p) => voices.push(p));
   try {
     bus.emit('pickup:collected', {
       collectorId: player.id, pickupId: pod.id, acceptedAmount: 1, pos: { ...pod.pos },
@@ -74,6 +78,16 @@ test('seed 4242 wanted alert follows real level drops and evidence expiry withou
       assert.doesNotMatch(line, /HUNTERS INBOUND/);
     }
     assert.equal(wantedAlertText(0, '', false, state).includes('clears in'), false);
+
+    // OUTLAW-HOUR escape event: the search expired with the pilot far outside the zone and
+    // no lawful hull in witness range, so getting away is announced — 'Lost them.' once,
+    // with the fence-bonus mark set. (The clean sting itself rides the heat:changed edge
+    // the audio owner already keys on.)
+    assert.equal(heatLevelFor(state.player.heat), 0, 'the search fully expired in the run window');
+    assert.equal(escapes.length, 1, 'one escape announcement for one expired search');
+    assert.equal(escapes[0].unseen, true);
+    assert.equal(voices.filter((v) => v.text === 'Lost them.').length, 1);
+    assert.ok(state.player.heatEscapeBonus, 'the fence next job pays a tenth more');
   } finally {
     sim.dispose();
   }
