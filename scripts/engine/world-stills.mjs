@@ -60,6 +60,7 @@ export const STILLS = [
   // over them, so a look job can name a frame. Stage events fire inside capture(), after settle (host.mjs).
   { id: 'verb-slowtime-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'slowtime', covers: 'Slow time: aiming, one box over three bodies, Tab target set, grey-out at full depth' },
   { id: 'verb-tumble-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'tumble', covers: 'The nearest enemy hull tumbling end over end' },
+  { id: 'verb-gunhit-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'gunhit', covers: 'An ordinary gun hit: the struck hull holds, its flank lights and sparks leave on the reflection' },
   { id: 'verb-herobeat-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'herobeat', covers: 'A thrown-heavy kill: collision consequence and hero beat at the nearest hull' },
   { id: 'verb-shatter-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'shatter', covers: 'A crystal body shattering into its burst' },
   // Wreck pile-up (fh2-engine-sim-49b): two hulls crushed together shedding a 60-chip spray under
