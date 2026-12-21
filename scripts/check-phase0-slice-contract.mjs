@@ -50,6 +50,10 @@ const allowedRandomFiles = new Map([
   ['src/core/newGameBoot.js', 'boot seed generation before an explicit run seed exists (worker-lane extraction)'],
   ['src/audio/synth.js', 'cosmetic procedural noise buffer'],
   ['src/audio/audioSystem.js', 'cosmetic audio variation'],
+  // Passes split out of audioSystem.js (FND-STRUCT-SPLIT-AUDIO), with the same cosmetic draws:
+  // hull-breach groan spacing, and station murmur / radio / traffic-blip timing and pitch.
+  ['src/audio/engineBedUpdates.js', 'cosmetic hull-breach groan spacing (audio presentation only)'],
+  ['src/audio/musicHandoffUpdates.js', 'cosmetic station murmur, radio tick and traffic blip timing and pitch (audio presentation only)'],
   ['src/render/camera.js', 'cosmetic camera shake offset'],
   ['src/render/feel.js', 'cosmetic warp streak variation'],
   ['src/render/vfx.js', 'cosmetic particle variation'],

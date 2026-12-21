@@ -331,15 +331,17 @@ assert.equal(hits.length, 1, 'a true collision must remain a hit, not a near mis
 assert.equal(nearMisses.length, 1);
 
 const vfxSource = readFileSync(resolve(ROOT, 'src/render/vfx.js'), 'utf8');
-const audioSource = readFileSync(resolve(ROOT, 'src/audio/audioSystem.js'), 'utf8');
+// The doctrine telegraph handler lives in the combat handler module audioSystem.js delegates to.
+const audioSource = readFileSync(resolve(ROOT, 'src/audio/handlers/combat.js'), 'utf8');
 assert(vfxSource.includes("id === 'combat.near_miss'"), 'VFX needs a bounded near-miss style');
 assert(!vfxSource.includes('} else if (p.armorHit)'), 'penetrating damage must be able to show shield and armor layers');
 assert(!vfxSource.includes('} else if (p.hullHit)'), 'penetrating damage must be able to show armor and hull layers');
 const rawTelegraphBody = audioSource.slice(
-  audioSource.indexOf('  _onDoctrineTelegraphAudio(p) {'),
-  audioSource.indexOf('  _onEncounterTelegraphAudio(p) {'),
+  audioSource.indexOf('export function onDoctrineTelegraphAudio(host, p) {'),
+  audioSource.indexOf('export function onCommittedClearRelease(host) {'),
 );
-assert(!rawTelegraphBody.includes('this.play('),
+assert(rawTelegraphBody.length > 0, 'the doctrine telegraph handler must be found in src/audio/handlers/combat.js');
+assert(!rawTelegraphBody.includes('host.play('),
   'raw ai:telegraph may maintain encounter pressure but presentation must own its only audible voice');
 for (const rel of ['src/presentation/combatChoreography.js', 'src/systems/presentationOrchestrator.js']) {
   const source = readFileSync(resolve(ROOT, rel), 'utf8');
