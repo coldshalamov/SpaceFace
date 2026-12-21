@@ -270,6 +270,7 @@ import { walkingLunchPlant } from '../systems/plants/walkingLunch.js';
 import { weldersSparksPlant } from '../systems/plants/weldersSparksPlant.js';
 import { windowWarmerPlant } from '../systems/plants/windowWarmer.js';
 import { yourWakePlant } from '../systems/plants/yourWake.js';
+import { worldEventsPlant } from '../systems/plants/worldEventsPlant.js';
 
 export default Object.freeze({
   0: pl02FenderBender,
@@ -543,4 +544,5 @@ export default Object.freeze({
   306: weldersSparksPlant,
   307: windowWarmerPlant,
   308: yourWakePlant,
+  309: worldEventsPlant,
 });
