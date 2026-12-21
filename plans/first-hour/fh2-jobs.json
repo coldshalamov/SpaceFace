@@ -25728,6 +25728,8 @@
   },
   {
     "id": "fh2-after-uniform",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): a beat of the world after one of the five endings. Absorbed into DIRECT-47A-BACK-HALF, which designs Books 4 to 7 and the ending as scenes (it reads THE-WORLD-AFTER.md); this brief is a seed idea for that director, not a build order."],
+    "absorbedInto": "DIRECT-47A-BACK-HALF",
     "board": "design",
     "title": "Fly the first patrol in the uniform that locked you up",
     "area": "after",
@@ -25755,6 +25757,8 @@
   },
   {
     "id": "fh2-after-silence",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): a beat of the world after one of the five endings. Absorbed into DIRECT-47A-BACK-HALF, which designs Books 4 to 7 and the ending as scenes (it reads THE-WORLD-AFTER.md); this brief is a seed idea for that director, not a build order."],
+    "absorbedInto": "DIRECT-47A-BACK-HALF",
     "board": "design",
     "title": "Carry freight with your own name missing",
     "area": "after",
@@ -25782,6 +25786,8 @@
   },
   {
     "id": "fh2-after-passage",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): a beat of the world after one of the five endings. Absorbed into DIRECT-47A-BACK-HALF, which designs Books 4 to 7 and the ending as scenes (it reads THE-WORLD-AFTER.md); this brief is a seed idea for that director, not a build order."],
+    "absorbedInto": "DIRECT-47A-BACK-HALF",
     "board": "ui",
     "title": "Recognise the last outgoing weight",
     "area": "after",
@@ -25805,6 +25811,8 @@
   },
   {
     "id": "fh2-after-shift",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): a beat of the world after one of the five endings. Absorbed into DIRECT-47A-BACK-HALF, which designs Books 4 to 7 and the ending as scenes (it reads THE-WORLD-AFTER.md); this brief is a seed idea for that director, not a build order."],
+    "absorbedInto": "DIRECT-47A-BACK-HALF",
     "board": "design",
     "title": "Your first day back at work has changed",
     "area": "after",
@@ -25832,6 +25840,8 @@
   },
   {
     "id": "fh2-after-loop",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): a beat of the world after one of the five endings. Absorbed into DIRECT-47A-BACK-HALF, which designs Books 4 to 7 and the ending as scenes (it reads THE-WORLD-AFTER.md); this brief is a seed idea for that director, not a build order."],
+    "absorbedInto": "DIRECT-47A-BACK-HALF",
     "board": "ui",
     "title": "The next courier sees your mark",
     "area": "after",
