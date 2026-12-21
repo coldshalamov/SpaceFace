@@ -12,8 +12,6 @@ import { pirateDisguise } from '../systems/pirateDisguise.js';
 import { pirateParley } from '../systems/pirateParley.js';
 import { dockingCorridor } from '../systems/dockingCorridor.js';
 import { latchNine } from '../systems/latchNine.js';
-import { orbitalGallery } from '../gallery/orbital/system.js';
-import { createKineticLeague } from '../sports/kineticLeague/system.js';
 import { cruise } from '../systems/cruise.js';
 import { createStormChaseSystem } from '../features/stormChase/index.js';
 import { environmentalMachinery } from '../systems/environmentalMachinery.js';
@@ -110,8 +108,6 @@ export function getNodeSystemFactoryTable(options = {}) {
     pirateParley: pirateParley,
     dockingCorridor: dockingCorridor,
     latchNine: latchNine,
-    orbitalGallery: orbitalGallery,
-    kineticLeague: createKineticLeague,
     cruise: cruise,
     stormChase: createStormChaseSystem,
     environmentalMachinery: environmentalMachinery,

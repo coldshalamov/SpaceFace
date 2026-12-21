@@ -40,6 +40,8 @@ import { createTacticalAISystem } from '../systems/tacticalAI.js';
 import { physics } from '../core/physics.js';
 import { aiPorts } from '../systems/aiPorts.js';
 import { reactiveMatter } from '../systems/reactiveMatter.js';
+import { orbitalGallery } from '../gallery/orbital/system.js';
+import { createKineticLeague } from '../sports/kineticLeague/system.js';
 import { tumbleStates } from '../systems/tumbleStates.js';
 import { collisionConsequences } from '../systems/collisionConsequences.js';
 import { stuntGrammar } from '../systems/stuntGrammar.js';
@@ -178,8 +180,6 @@ const doorImports = {
     import('../systems/pirateParley.js').then(m => ['pirateParley', m.pirateParley]),
     import('../systems/dockingCorridor.js').then(m => ['dockingCorridor', m.dockingCorridor]),
     import('../systems/latchNine.js').then(m => ['latchNine', m.latchNine]),
-    import('../gallery/orbital/system.js').then(m => ['orbitalGallery', m.orbitalGallery]),
-    import('../sports/kineticLeague/system.js').then(m => ['kineticLeague', m.createKineticLeague]),
     import('../systems/cruise.js').then(m => ['cruise', m.cruise]),
     import('../features/stormChase/index.js').then(m => ['stormChase', m.createStormChaseSystem]),
     import('../systems/environmentalMachinery.js').then(m => ['environmentalMachinery', m.environmentalMachinery]),
@@ -319,8 +319,8 @@ function createLookup(options) {
     ...(!options.door || options.door === 'flight' ? [['latchNine', options.latchNine]] : []),
     ['aiPorts', aiPorts],
     ['reactiveMatter', reactiveMatter],
-    ...(!options.door || options.door === 'flight' ? [['orbitalGallery', options.orbitalGallery]] : []),
-    ...(!options.door || options.door === 'flight' ? [['kineticLeague', options.kineticLeague()]] : []),
+    ['orbitalGallery', orbitalGallery],
+    ['kineticLeague', createKineticLeague()],
     ['tumbleStates', tumbleStates],
     ['collisionConsequences', collisionConsequences],
     ['stuntGrammar', stuntGrammar],
