@@ -1,5 +1,12 @@
 {
   "assignments": [
+    {"id":"CONTENT-BOSS-SPOILS-FIGHT-steps","scope":"foundation","direction":"Kill a boss and its weapon is yours for the next round (in steps, from the 21 December job audit)","parts":["CONTENT-BOSS-SPOILS-FIGHT-JAW","CONTENT-BOSS-SPOILS-FIGHT-PICKUP"]},
+    {"id":"CONTENT-MID-SHELF-steps","scope":"foundation","direction":"There is always something to buy next (in steps, from the 21 December job audit)","parts":["CONTENT-MID-SHELF-STOCK","CONTENT-MID-SHELF-GOAL","CONTENT-MID-SHELF-RECEIPTS"]},
+    {"id":"SIM-HEIGHT-COMBAT-steps","scope":"foundation","direction":"Guns, blasts, powers and the Rope work in depth (in steps, from the 21 December job audit)","parts":["SIM-HEIGHT-COMBAT-SHOTS","SIM-HEIGHT-COMBAT-BLASTS","SIM-HEIGHT-COMBAT-ROPE"]},
+    {"id":"FX-MUSIC-ARRANGEMENT-steps","scope":"foundation","direction":"The music follows the fight (in steps, from the 21 December job audit)","parts":["FX-MUSIC-ARRANGEMENT-ROUND","FX-MUSIC-ARRANGEMENT-ROOMS","FX-MUSIC-ARRANGEMENT-ADVENTURE"]},
+    {"id":"CONTENT-TWO-VIEW-JOBS-steps","scope":"foundation","direction":"Two jobs that each belong to one view (in steps, from the 21 December job audit)","parts":["CONTENT-TWO-VIEW-JOBS-SWEEP","CONTENT-TWO-VIEW-JOBS-NEEDLE"]},
+    {"id":"PLAY-FLY-TO-SIGHT-steps","scope":"foundation","direction":"Fly to sight: hold one button and the ship goes where you look (in steps, from the 21 December job audit)","parts":["PLAY-FLY-TO-SIGHT-INPUT","PLAY-FLY-TO-SIGHT-TICKS"]},
+    {"id":"FX-UNDERDECK-LOOK-steps","scope":"foundation","direction":"The lower deck looks like a place somebody worked in (in steps, from the 21 December job audit)","parts":["FX-UNDERDECK-LOOK-DECK","FX-UNDERDECK-LOOK-ROTOR"]},
     {"id":"CONTENT-UNDERDECK-SHELL-steps","scope":"foundation","direction":"The Morrowglass has a lower deck: the shell, the hatch and the way down (in steps, from the 21 December job audit)","parts":["CONTENT-UNDERDECK-SHELL-GEOMETRY","CONTENT-UNDERDECK-SHELL-HATCH"]},
     {"id":"STRUCT-SPLIT-SAVE-steps","scope":"foundation","direction":"saveSystem.js becomes a short host and a folder of owners (in steps, from the 21 December job audit)","parts":["STRUCT-SPLIT-SAVE-SANITIZE","STRUCT-SPLIT-SAVE-WRITER","STRUCT-SPLIT-SAVE-SECTIONS"]},
     {"id":"CONTENT-ROOM-CASTS-steps","scope":"foundation","direction":"Each room has its own opening and its own trick (in steps, from the 21 December job audit)","parts":["CONTENT-ROOM-CASTS-OPENINGS","CONTENT-ROOM-CASTS-PAST-THIRTY"]},
@@ -52090,6 +52097,7 @@
     },
     {
       "id": "CONTENT-TWO-VIEW-JOBS",
+      "supersededBy": "CONTENT-TWO-VIEW-JOBS-SWEEP",
       "board": "design",
       "title": "Two jobs that each belong to one view",
       "domain": "CONTENT",
@@ -52129,7 +52137,8 @@
       ],
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
-        "Row edit 21 Dec: plans/first-hour/briefs/dir.two-view-jobs.md seeds: The Door (two missiles behind, a closing gap ahead) is The Needle built here; it is not built a second time anywhere."
+        "Row edit 21 Dec: plans/first-hour/briefs/dir.two-view-jobs.md seeds: The Door (two missiles behind, a closing gap ahead) is The Needle built here; it is not built a second time anywhere.",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): split into CONTENT-TWO-VIEW-JOBS-SWEEP, CONTENT-TWO-VIEW-JOBS-NEEDLE (Two jobs in one 120-min row with no bodies' file, no positions, no win test, no brief text and no Vesta board (station_forge has no 'missions'; station_depot3 does): split into The Sweep and The Needle, each a plant plus its board row; the 5th src file in each is the generated flightPlants.js). The Needle moves from Vesta Forge to station_depot3 (the only Vesta berth with a mission board at HEAD); both lanes were moved off existing pois (Ceres z 1100 -> -1600, Vesta z -900 -> -1500). SIM-WALL-BANK is a Swarm arena rule and is dropped here: rock walls collide on their own. Dependents CONTENT-CORE-VIEW-PAIR and CONTENT-TETHYS-VIEW-JOBS should depend on -NEEDLE."
       ],
       "outcome": "On the Ceres board, The Sweep is won from overhead by clearing a drifting minefield with boxes and throws before a convoy arrives. On the Vesta board, The Needle is won from behind the ship: chase a courier down the slag trench, roll off two missiles, and take the gap."
     },
@@ -52673,8 +52682,8 @@
         "test/cv-so-kill-record.test.mjs"
       ],
       "player": "A find pays with a place, a part or a person: a route to a fogged sector, a blueprint, a fence who will now talk to you, a paint. Each core gate carries a rumour that names what lies beyond it.",
-      "design": "Discovery pays 150 cr per claim and three research points (src/data/scanReveal.js, src/data/researchGrants.js), only six points of interest are hidden in src/data/sectors.js, and thirteen of fourteen frontier sectors begin fogged with no clue toward them. Build. 1. A reward table for finds, in this order of preference: a place (a chart route, a gate rumour resolved, a hidden berth), a part (a blueprint that puts a module on a shop shelf), a person (an introduction to a fence or a named pilot), a look (a paint). Credits only as the last resort. 2. Assign each of the six hidden points of interest and the twelve Spectrum survey cases one reward from the table, so the first hour's finds each change the chart or the ship. 3. At each core gate that touches the frontier, place a beacon whose text names the fogged sector beyond and one thing said to be there. 4. One find in Helios points at the first relic (CONTENT-RELIC-SPINE). 5. Past Vesta the only survey is 'ping three times from three places', which docs/systems/exploration.md:137 itself says to avoid: delete that route and give each frontier region one authored survey case in the Spectrum system. Veil's refusal cites the internal id tech:tech_long_range_survey (sectors.js:1298): say what the pilot needs in words.\nDirector 21 Dec (docs/worldbuilding/sheets/worlds/sector-play.md): The gate beacons in item 3 that name the next sector reuse the CONTENT-NEXT-SECTOR-RUMORS lines verbatim (src/data/frontierRumors.js): one wording per place, never a second one.",
-      "check": "own-tree: the scan and survey tests the inserter lists; npm run -s check:sim:quick; name any moved replay.",
+      "design": "Discovery pays 150 cr per claim and three research points (src/data/scanReveal.js, src/data/researchGrants.js), seventeen points of interest are hidden in src/data/sectors.js (the six on the first-hour route: poi_blackmkt Tethys :533, poi_vesta_ore_cache Vesta :689, poi_hcache Pallas :830, poi_stash Sker :1184, poi_anomaly Veil :1310, poi_vault Ashfall :1446; eleven more in the frontier sectors), and thirteen of fourteen frontier sectors begin fogged with no clue toward them. Build. 1. A reward table for finds, in this order of preference: a place (a chart route, a gate rumour resolved, a hidden berth), a part (a blueprint that puts a module on a shop shelf), a person (an introduction to a fence or a named pilot), a look (a paint). Credits only as the last resort. 2. Assign each of the six first-hour hidden points of interest above and the twelve Spectrum survey cases (SPECTRUM_CASES, src/data/spectrum/scenarios.js) one reward from the table, so the first hour's finds each change the chart or the ship. 3. At each core gate that touches the frontier, place a beacon whose text names the fogged sector beyond and one thing said to be there. 4. One find in Helios points at the first relic (CONTENT-RELIC-SPINE). 5. Past Vesta the only survey is 'ping three times from three places' (poi_anomaly's `triangulation: { requiredPings: 3 }`, sectors.js:1311), which docs/systems/exploration.md:137 itself says to avoid: delete that route and give each frontier region one authored survey case in the Spectrum system. Veil's refusal cites the internal id tech:tech_long_range_survey (sectors.js:1298): say what the pilot needs in words.\nDirector 21 Dec (docs/worldbuilding/sheets/worlds/sector-play.md): The gate beacons in item 3 that name the next sector reuse the CONTENT-NEXT-SECTOR-RUMORS lines verbatim (src/data/frontierRumors.js): one wording per place, never a second one.\nWhere a find is paid today: src/systems/world.js `_tickPOIScan` (:7819) emits `poi:identified { poiId, type, name, sectorId, reward }` (:7856) and, on the first identify, `_openSealedCache` and `_fileSectorChart` (the chart bounty, :5767). A find reward listens to `poi:identified` once per poiId; it is not a second credit path.",
+      "check": "own-tree: node --test test/research-grants.test.mjs test/seam-scan-reveal.test.mjs test/grok-econ-02.test.mjs test/cv-so-kill-record.test.mjs (+ a new case: identifying each of the six first-hour hidden POIs grants its table reward once and no credits); npm run -s check:sim:quick; name any moved replay.",
       "deletes": [],
       "firmness": "vision",
       "tagAliases": [
@@ -52682,7 +52691,8 @@
       ],
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
-        "Row edit 21 Dec: changed by docs/worldbuilding/sheets/worlds/sector-play.md section 4 (Changes to existing rows)."
+        "Row edit 21 Dec: changed by docs/worldbuilding/sheets/worlds/sector-play.md section 4 (Changes to existing rows).",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Needs a director pass before a builder: name each of the six POIs' and twelve Spectrum cases' reward (which sector route, which module blueprint, which fence, which paint), then split into reward owner (poi:identified listener + table), gate beacons (reusing frontierRumors.js lines), and the frontier survey cases replacing the triangulation."
       ],
       "outcome": "A find pays with a place, a part or a person: a route to a fogged sector, a blueprint, a fence who will now talk to you, a paint. Each core gate carries a rumour that names what lies beyond it."
     },
@@ -52775,6 +52785,7 @@
     },
     {
       "id": "CONTENT-MID-SHELF",
+      "supersededBy": "CONTENT-MID-SHELF-STOCK",
       "board": "design",
       "title": "There is always something to buy next",
       "domain": "CONTENT",
@@ -52810,7 +52821,8 @@
         "FND:CONTENT-MID-SHELF"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): split into CONTENT-MID-SHELF-STOCK, CONTENT-MID-SHELF-GOAL, CONTENT-MID-SHELF-RECEIPTS (\"Choose three modules ... or equivalent\" left the pick open, and the goal needs a saved field, a sim handler, the Rig, the dock receipt and the sale receipt, none of which were in files. Helios already stocks fittings at 4,200-16,000 (modules.js shopOffers); the Hitch, Pelican and Wasp carry one S utility slot each, so the three picks are S-size and change what the ship does). No rear turret mount or S-size burner exists: the picks are the Heavy-Duty Winch (faster Rope), Pinball Rush (a charged ramming dash, the burner's job) and the Point-Defense Servo (a turret that shoots down incoming fire). ships.js needed no change."
       ],
       "outcome": "Between the first ship at 12,000 and the next at 28,000 the Helios yard sells three fittings that each change what the ship does, and the Rig shows the one you are saving for with how far you have to go."
     },
@@ -52991,6 +53003,7 @@
     },
     {
       "id": "SIM-HEIGHT-COMBAT",
+      "supersededBy": "SIM-HEIGHT-COMBAT-SHOTS",
       "board": "engine",
       "title": "Guns, blasts, powers and the Rope work in depth",
       "domain": "SIM",
@@ -53029,12 +53042,14 @@
         "FND:SIM-HEIGHT-COMBAT"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): split into SIM-HEIGHT-COMBAT-SHOTS, SIM-HEIGHT-COMBAT-BLASTS, SIM-HEIGHT-COMBAT-ROPE (Five systems in 120 min (guns, line of sight, blasts and fields, the Rope, telekinesis, whose file was not listed) with no symbols; the 3D aim needs PLAY-CHASE-SIGHT, which was not a dependency)."
       ],
       "outcome": "In a deep place a shot goes where the sight points, up or down; a blast is a ball, not a disc; the Rope reaches a body above or below; and a floor or roof blocks all of them."
     },
     {
       "id": "PLAY-FLY-TO-SIGHT",
+      "supersededBy": "PLAY-FLY-TO-SIGHT-INPUT",
       "board": "ui",
       "title": "Fly to sight: hold one button and the ship goes where you look",
       "domain": "PLAY",
@@ -53073,7 +53088,8 @@
         "FND:PLAY-FLY-TO-SIGHT"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): split into PLAY-FLY-TO-SIGHT-INPUT, PLAY-FLY-TO-SIGHT-TICKS (110 min, five files and three ideas (the hold on three devices, the height read, a roof cut-away); 'roofAt' is not in cameraClearanceGuard.js (it is cameraRoofAt, a camera-column query, not the box's floor and roof), the pad chords live in src/systems/gamepad.js, the rebind tables in src/data/inputBindingLabels.js and src/ui/screens/settings.js, and no clearance tone or bench id was named. The INPUT step's fifth src file, settings.js, is a one-line REBINDABLE and label registration of the same verb). Item 6 (cut away a roof between the overhead camera and the ship) is not in either step: no depth box has a roof mesh at HEAD and plans/first-hour/briefs/dir.deep-places.md section 9 says the Morrowglass deck roof is 'not required' until SIM-DEPTH-BANDS; give the cut-away to the row that gives a box its roof."
       ],
       "outcome": "From behind the ship, hold the side mouse button (or both bumpers, or the lift strip on a phone) and the ship climbs or dives toward the sight. A row of ticks beside the sight shows height, and a tick turns red when a roof or floor is close."
     },
@@ -53141,7 +53157,7 @@
       ],
       "dependsOn": [
         "CONTENT-UNDERDECK-SHELL-HATCH",
-        "SIM-HEIGHT-COMBAT"
+        "SIM-HEIGHT-COMBAT-ROPE"
       ],
       "files": [
         "src/features/derelictExpedition/runtime.js",
@@ -53167,6 +53183,7 @@
     },
     {
       "id": "FX-UNDERDECK-LOOK",
+      "supersededBy": "FX-UNDERDECK-LOOK-DECK",
       "board": "art",
       "title": "The lower deck looks like a place somebody worked in",
       "domain": "FX",
@@ -53202,7 +53219,8 @@
         "FND:FX-UNDERDECK-LOOK"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): split into FX-UNDERDECK-LOOK-DECK, FX-UNDERDECK-LOOK-ROTOR (120 min, five ideas (lighting, dressing, the rotor's three states, three motions, a frame measurement) with no part sizes, no file names for the new bodies and a check that needs a boot; split into the deck set and the rotor set, each Forge-built and wired through INTERACTIVE_ASSETS (layout.js:24), the map every expedition body reads its packagedPropFile from. Three of each step's src files are publish and generator output (assetIndex.json, modelTruthCensus.json, archetypeNames.generated.js), not hand edits). Not carried into the steps because their owners are not at HEAD: the rotor's gleam when the sight crosses it, and the clamp-break and handle-pull motions (CONTENT-UNDERDECK-JOB owns those bodies and how they move); the frame-cost reading inside the deck is the lead's batch play. Clamps carry numerals '1' and '2' because the brief has two clamps, not four."
       ],
       "outcome": "Flying down through the hatch, the light changes: work lamps, a dead control booth, a painted handprint by the release handle, the rotor glinting in its clamps, and the lane a bright slot overhead."
     },
@@ -53635,6 +53653,7 @@
     },
     {
       "id": "FX-MUSIC-ARRANGEMENT",
+      "supersededBy": "FX-MUSIC-ARRANGEMENT-ROUND",
       "board": "sound",
       "title": "The music follows the fight",
       "domain": "FX",
@@ -53670,7 +53689,8 @@
         "FND:FX-MUSIC-ARRANGEMENT"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): split into FX-MUSIC-ARRANGEMENT-ROUND, FX-MUSIC-ARRANGEMENT-ROOMS, FX-MUSIC-ARRANGEMENT-ADVENTURE (Three ideas in 120 min (Swarm round layers, room lead instruments, the Adventure danger layer); entry rules lacked numbers and events, and the check was \"listen through one round\"). Boss figures stay with FX-BOSS-FIGURES and FX-BOSS-FIGURE-FALL (item 4 of the old row). The receipt keeps the note for the owner: a composer or licensed tracks are the next step, and this arrangement is what they plug into."
       ],
       "outcome": "A round opens on drums alone, the bass comes in when the room fills, the lead arrives with the pilot’s first chain, a boss brings its own figure, and the round ends on a fill and a held chord through the breath."
     },
@@ -53812,6 +53832,7 @@
     },
     {
       "id": "CONTENT-BOSS-SPOILS-FIGHT",
+      "supersededBy": "CONTENT-BOSS-SPOILS-FIGHT-JAW",
       "board": "design",
       "title": "Kill a boss and its weapon is yours for the next round",
       "domain": "CONTENT",
@@ -53852,7 +53873,8 @@
         "FND:CONTENT-BOSS-SPOILS-FIGHT"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): split into CONTENT-BOSS-SPOILS-FIGHT-JAW, CONTENT-BOSS-SPOILS-FIGHT-PICKUP (Two ideas in 110 min with no render file: the owner plus the Jaw's fight, and the breakable pickup body plus the lit fitting the player sees. swarm:bossDown carries no bossId at HEAD (swarmJuice.js:1306, { name, wave }; PLAY-BOSS-ENTRANCE adds it), and how a slug replaces a shot or a ship is swallowed had no symbol. The JAW step hand-edits four src files (two new, schedule.js, survivalDraft.js); the factory tables and game-graph files are generator output). Step 1 fires the slug beside the gun's own round (on combat:fire) instead of replacing it, so weapons.js stays out of this row; a true replacement is one consult in weapons.js that CONTENT-SPOILS-HULL (which already edits weapons.js) can add. Step 1 shows no fitting on the hull; the jaw plate and teeth lamps arrive with PICKUP."
       ],
       "outcome": "After the Iron Maw dies its jaw breaks off the wreck. Rope it or fly into it in the breath and it bolts onto the pilot's nose for the next round: ram a small ship to swallow it, and each ship swallowed fires back out of the gun as a slug. The jaw burns out when that round ends."
     },
@@ -54089,19 +54111,20 @@
         "SIM-BOSS-SEAMS"
       ],
       "files": [
+        "src/render/timeBeats.js",
         "src/systems/swarmJuice.js",
-        "src/render/camera.js",
-        "src/render/vfx.js"
+        "src/render/vfx.js",
+        "src/audio/feelVerbCues.js"
       ],
       "tests": [
-        "test/swarm-brood.test.mjs",
+        "test/time-beats.test.mjs",
         "test/swarm-juice.test.mjs",
-        "test/inf-006-014.test.mjs",
-        "test/feel-feedback.test.mjs"
+        "test/feel-feedback.test.mjs",
+        "test/inf-006-014.test.mjs"
       ],
       "player": "The final ship of a round dies in a short hold: sound drops, the wreck tumbles clean through the frame, then the room exhales. A boss gets the long version, with its hull coming apart along its seams.",
-      "design": "Every kill has the same weight, including the ones that end things. Build two holds on the hit-pause owner FX-HIT-WEIGHT creates (one owner of slowed presentation; the simulation step is untouched and the pilot keeps control). 1. Round's last kill: 0.35 s at a quarter presentation speed on the killing contact, the mix ducked except the impact, the wreck's tumble continuing through the hold, then the round-clear fill. 2. Boss kill: 0.9 s, the seams of the pieces SIM-BOSS-SEAMS spawns lit at the pieces' anchors, lamps up (FX-ARENA-REACTS). The falling figure is FX-BOSS-FIGURE-FALL's (it plays on `swarm:bossDown`): this row plays no figure. 3. The camera does not move unless the pilot moves it; no forced cut, no shake. 4. If the pilot dies in the same instant, Run Over wins and no hold plays. 5. Skippable by any input. 6. Reduced motion shortens both holds by half and keeps the sound.\nDirector 20 Dec (plans/first-hour/briefs/dir.first-ten-minutes.md, plans/first-hour/briefs/dir.ten-moments.md): 7. A third hold: the run's first thrown kill, meaning the first kill of the run whose killing body the pilot released from telekinesis or the Rope (a body carrying the throw stamp `stampPlayerThrow` writes, src/systems/collisionConsequences.js:164). 0.25 s at a quarter presentation speed, drawn only (the simulation step is untouched), centred on the thrown body. Once per run; it obeys R10's 0.8 s cooldown between holds and never stacks with the round's last-kill hold (when both are due on one kill, the last-kill hold plays). SIM-CAROM-HERO-BEAT's 60 ms hero hold and this hold never add: while both live the slower one wins (timeEffects keeps one hold per source, src/render/timeBeats.js), so the first thrown kill reads as one 0.25 s hold. Kiln's words for it are CONTENT-KILN-LINE-BANK's.",
-      "check": "A short clip of each hold, opened; own-tree the listed tests including the pilot-dies-too case.",
+      "design": "Every kill has the same weight today, including the ones that end things. Build three holds on the one presentation-time owner, src/render/timeBeats.js (TIME_BEAT_ROWS :7; `timeEffects.holdFor(source, { scale, holdMs, easeOutMs })` keeps one hold per source and the lowest scale wins while two live). FX-HIT-WEIGHT landed the per-hit hold (bc15703227); this row adds no second time path, and the simulation step and the pilot's control are untouched by these rows exactly as the existing hero, death and boss rows are.\n1. Round's last kill. Add row `lastKill: { scale: 0.25, holdMs: 350, easeOutMs: 100 }` and source `'beat:lastKill'`. Trigger: `swarm:roundClear` with `lastOne === true` (src/systems/swarmJuice.js:697; lastOne means the final kill landed within SWARM_LAST_ONE_WINDOW_S = 1.0 s of the clear). Not on a boss round: when `swarm:bossDown` fired in the same round, the boss hold plays instead.\n2. Boss kill. The existing `boss` row (:15, 0.35 / 600 ms / 150 ms on `swarm:bossDown`) becomes `{ scale: 0.35, holdMs: 900, easeOutMs: 150 }`. In the same handler, src/render/vfx.js lights the seams: for every live entity with `data.swarmBossChunk === true` (the flag planSwarmBossChunks writes, src/systems/capitalBossRuntime.js:128; SIM-BOSS-SEAMS spawns its pieces with the same chunk data), spawn one SPR_FLASH sprite at the piece's pos, size piece.radius * 1.2, colour 0xffb35c, life 0.9 s. Lamps up and the falling figure belong to FX-ARENA-REACTS and FX-BOSS-FIGURE-FALL: this row plays no figure and lights no room lamp.\n3. The run's first thrown kill. In src/systems/swarmJuice.js `_onKilled` (:361) the kill already knows `thrown` (:390, `playerThrowKind(payload, st.playerId) !== null`, the stamp stampPlayerThrow writes, src/systems/collisionConsequences.js:164). The first time per run that `thrown` is true, emit `swarm:firstThrownKill { pos: payload.pos || null }` (a run-local flag reset on `run:started`; never saved). timeBeats.js adds row `firstThrow: { scale: 0.25, holdMs: 250, easeOutMs: 60 }` on that event. SIM-CAROM-HERO-BEAT's 60 ms hero hold and this one never add: they are separate sources and the lower scale wins, so the kill reads as one 0.25 s hold. When the first thrown kill is also the round's last kill, only the lastKill hold plays.\n4. The sound. src/audio/feelVerbCues.js: on `swarm:roundClear` with lastOne true, duck the music 4 dB (gain 0.631) for 0.35 s through the host's existing `_duckMusic(seconds, { source: 'lastKill', gain })` contribution (the boss-down duck at :92-94 and :346 is the pattern). The impact voice is not ducked. No new duck path.\n5. Rules for all three: the camera is never moved (no cut, no shake, no camera request). If the player is dead or the death beat is live (`readTimeEffectScale(state, DEATH_TIME_BEAT_SOURCE)` < 1) no hold starts: Run Over wins. A new hold never starts within 0.8 s of the last one of these three started (R10's cooldown, design/overhaul/00_RULINGS.md:581). Any keydown that is not a key repeat (`event.repeat` false), any pointerdown on `document` (guarded by `typeof document`), or any gamepad button newly pressed this frame clears a live lastKill, boss or firstThrow hold with `timeEffects.clear(source)`. Gate: these three rows play when `arcadeEffectsLevel(state.settings) === 'full'`; under reduced motion they play at half holdMs (the hero and death rows keep today's gate) and the duck keeps full length.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/timeBeats.js,src/systems/swarmJuice.js,src/render/vfx.js,src/audio/feelVerbCues.js -- node --test test/time-beats.test.mjs test/swarm-juice.test.mjs test/feel-feedback.test.mjs test/inf-006-014.test.mjs. Add to test/time-beats.test.mjs, driving the bus with a stub timeEffects that records holdFor/clear: swarm:roundClear { lastOne: true } asks lastKill at 350 ms; a bossDown asks boss at 900 ms and a lastOne roundClear in that round asks nothing; swarm:firstThrownKill asks firstThrow at 250 ms; a second hold within 0.8 s is refused; a dead player gets no hold; reduced motion halves holdMs. Add to test/swarm-juice.test.mjs: two thrown kills in one run emit swarm:firstThrownKill once. npm run -s check:sim:quick stays green (swarmJuice only emits).",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -54109,7 +54132,8 @@
       ],
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
-        "Lead 21 Dec: FX-HIT-WEIGHT landed in part (bc15703227, the hit-pause hold this row builds on) and is superseded by FX-HIT-SIDE-FLASH, so it leaves dependsOn."
+        "Lead 21 Dec: FX-HIT-WEIGHT landed in part (bc15703227, the hit-pause hold this row builds on) and is superseded by FX-HIT-SIDE-FLASH, so it leaves dependsOn.",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Rulings :581 caps a timeEffects world stop at 60 ms; these rows slow (scale 0.25-0.35) for up to 900 ms as the existing boss row already does. Also: run:waveCleared can trail the last kill by up to 1.0 s, so the lastKill hold may land on the clear rather than the contact, and \"skippable by any input\" means a fire press ends the hold. Confirm both when you land it."
       ],
       "outcome": "The final ship of a round dies in a short hold: sound drops, the wreck tumbles clean through the frame, then the room exhales. A boss gets the long version, with its hull coming apart along its seams."
     },
@@ -56963,9 +56987,7 @@
       "budgetMin": 15,
       "parallelSafe": true,
       "movesReplays": false,
-      "serialOn": [
-        "replays"
-      ],
+      "serialOn": [],
       "dependsOn": [],
       "files": [
         "src/data/swarmCourse.js",
@@ -59176,7 +59198,9 @@
       "budgetMin": 75,
       "parallelSafe": true,
       "movesReplays": true,
-      "serialOn": [],
+      "serialOn": [
+        "replays"
+      ],
       "dependsOn": [
         "PLAY-ONE-OPENER"
       ],
@@ -59556,7 +59580,8 @@
         "src/data/audioRecipes.js",
         "src/audio/recipeCaptions.js",
         "src/audio/combatVerbCues.js",
-        "src/audio/musicHandoffUpdates.js"
+        "src/audio/musicHandoffUpdates.js",
+        "test/audio-mix-direction.test.mjs"
       ],
       "tests": [
         "test/combat-verb-cues.test.mjs",
@@ -59565,7 +59590,7 @@
         "test/audio-mix-direction.test.mjs"
       ],
       "player": "When the pilot sinks through Morrowglass's hatch the open lane drops away to a muffle and the hull rings like a room, and the hatch itself grinds open.",
-      "design": "SIM-HEIGHT-STATE keeps a body's height on `entity.pos.y` (wu, negative below the lane), which already rides the render table (src/runtime/laneSimulationService.js, src/sim/runtime/simReadModel.js), so the main thread reads it in the worker build. There is no `entity.alt` and no `data.depthBoxId`: a body is only ever below the lane inside a depth box (src/core/physics/floorLaw.js clamps everything else back to 0), so height alone says the pilot is under the deck; CONTENT-UNDERDECK-SHELL emits `underdeck:hatchOpened { siteId, pos }` once when the hatch opens for the pilot (both per the ten-moments brief).\n1. src/audio/musicHandoffUpdates.js `updatePlaceContext(host, now)` (:89; audioSystem.js `_updatePlaceContext` at ~:7060 only forwards to it): directly after `const rt = host.rt, ctx = rt.ctx;` and BEFORE the `if (!ctx || rt._paused || host._motionReduced()) return;` line at :91 (every later line returns early in combat, when docked, under reduced motion and outside Helios, and the room must change in all of those) add: `const pl = host.state && host.state.entities && host.state.entities.get(host.state.playerId); const below = !!(pl && Number(pl.pos && pl.pos.y) < -20); if (below !== (rt._belowLane === true)) { rt._belowLane = below; host._syncEnvironmentMix(!!rt._docked); }`. FX-DEEP-PLACE-AIR builds on this check.\n2. src/audio/audioSystem.js `_syncEnvironmentMix(docked)` (:9197): add `class: (!docked && rt._belowLane === true) ? 'hangar' : undefined,` to the object passed to `resolveEnvironmentClass` (src/audio/environmentMix.js :76 returns `input.class` first when it names a room), so below the lane gets the hangar room reverb and the hangar occlusion lowpass already wired below it; once `_belowLane` is false the next call resolves void again. Every other caller of `_syncEnvironmentMix` (docking, undocking) keeps the below-lane room for free because the read is inside it.\n3. src/data/audioRecipes.js, three recipes directly after the `sfx_tether_latch_wave` recipe (~:2185): `{ id: 'sfx_hatch_grind_body', category: 'impact', type: 'noise_filtered', noiseColor: 'brown', baseFreq: 380, filterType: 'lowpass', filterFreq: 380, filterQ: 0.8, gainMult: 0.8, gainEnvelope: { attack: 0.05, decay: 0.6, sustain: 0.6, release: 0.5 } }`, `{ id: 'sfx_hatch_grind_tone', category: 'impact', type: 'oscillator', wave: 'sawtooth', baseFreq: 55, freqSweep: [55, 41], sweepTimeS: 1.1, gainMult: 0.35, filterType: 'lowpass', filterFreq: 600, gainEnvelope: { attack: 0.05, decay: 0.6, sustain: 0.5, release: 0.5 } }`, and `{ id: 'sfx_hatch_grind', twin: 'underdeck:hatchOpened', category: 'impact', type: 'layered', layers: ['sfx_hatch_grind_body', 'sfx_hatch_grind_tone'], gainMult: 1.0 }` (the layered shape `sfx.tetherLatch` ~:2199 uses).\n4. src/audio/combatVerbCues.js `PLAYER_ACTION_CUES` (:88; the event-keyed rows, beside `'tether:latched'` ~:216): add `'underdeck:hatchOpened': 'sfx_hatch_grind',`. Not `COMBAT_VERB_CUES` (:68): test/combat-verb-cues.test.mjs pins that table to its verbs. Do not add it to `VERB_CUE_OWNED_BY`: the table dispatcher (`installCombatVerbCueDispatch`) subscribes it and `playAuthoredVerbCue` plays it at the payload `pos`.\n5. src/audio/recipeCaptions.js `HERO_RECIPE_CAPTIONS` (:22): add `sfx_hatch_grind: Object.freeze({ text: 'A heavy hatch grinds open.', urgency: 'normal', event: 'underdeck:hatchOpened' }),`.",
+      "design": "SIM-HEIGHT-STATE keeps a body's height on `entity.pos.y` (wu, negative below the lane), which already rides the render table (src/runtime/laneSimulationService.js, src/sim/runtime/simReadModel.js), so the main thread reads it in the worker build. There is no `entity.alt` and no `data.depthBoxId`: a body is only ever below the lane inside a depth box (src/core/physics/floorLaw.js clamps everything else back to 0), so height alone says the pilot is under the deck; CONTENT-UNDERDECK-SHELL emits `underdeck:hatchOpened { siteId, pos }` once when the hatch opens for the pilot (both per the ten-moments brief).\n1. src/audio/musicHandoffUpdates.js `updatePlaceContext(host, now)` (:89; audioSystem.js `_updatePlaceContext` at ~:7060 only forwards to it): directly after `const rt = host.rt, ctx = rt.ctx;` and BEFORE the `if (!ctx || rt._paused || host._motionReduced()) return;` line at :91 (every later line returns early in combat, when docked, under reduced motion and outside Helios, and the room must change in all of those) add: `const pl = host.state && host.state.entities && host.state.entities.get(host.state.playerId); const below = !!(pl && Number(pl.pos && pl.pos.y) < -20); if (below !== (rt._belowLane === true)) { rt._belowLane = below; host._syncEnvironmentMix(!!rt._docked); }`. FX-DEEP-PLACE-AIR builds on this check.\n2. src/audio/audioSystem.js `_syncEnvironmentMix(docked)` (:6248): add `class: (!docked && rt._belowLane === true) ? 'hangar' : undefined,` to the object passed to `resolveEnvironmentClass` (src/audio/environmentMix.js :76 returns `input.class` first when it names a room), so below the lane gets the hangar room reverb and the hangar occlusion lowpass already wired below it; once `_belowLane` is false the next call resolves void again. Every other caller of `_syncEnvironmentMix` (docking, undocking) keeps the below-lane room for free because the read is inside it.\n3. src/data/audioRecipes.js, three recipes directly after the `sfx_tether_latch_wave` recipe (~:2185): `{ id: 'sfx_hatch_grind_body', category: 'impact', type: 'noise_filtered', noiseColor: 'brown', baseFreq: 380, filterType: 'lowpass', filterFreq: 380, filterQ: 0.8, gainMult: 0.8, gainEnvelope: { attack: 0.05, decay: 0.6, sustain: 0.6, release: 0.5 } }`, `{ id: 'sfx_hatch_grind_tone', category: 'impact', type: 'oscillator', wave: 'sawtooth', baseFreq: 55, freqSweep: [55, 41], sweepTimeS: 1.1, gainMult: 0.35, filterType: 'lowpass', filterFreq: 600, gainEnvelope: { attack: 0.05, decay: 0.6, sustain: 0.5, release: 0.5 } }`, and `{ id: 'sfx_hatch_grind', twin: 'underdeck:hatchOpened', category: 'impact', type: 'layered', layers: ['sfx_hatch_grind_body', 'sfx_hatch_grind_tone'], gainMult: 1.0 }` (the layered shape `sfx.tetherLatch` ~:2199 uses).\n4. src/audio/combatVerbCues.js `PLAYER_ACTION_CUES` (:88; the event-keyed rows, beside `'tether:latched'` ~:216): add `'underdeck:hatchOpened': 'sfx_hatch_grind',`. Not `COMBAT_VERB_CUES` (:68): test/combat-verb-cues.test.mjs pins that table to its verbs. Do not add it to `VERB_CUE_OWNED_BY`: the table dispatcher (`installCombatVerbCueDispatch`) subscribes it and `playAuthoredVerbCue` plays it at the payload `pos`.\n5. src/audio/recipeCaptions.js `HERO_RECIPE_CAPTIONS` (:30): add `sfx_hatch_grind: Object.freeze({ text: 'A heavy hatch grinds open.', urgency: 'normal', event: 'underdeck:hatchOpened' }),`.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/audio/musicHandoffUpdates.js,src/audio/audioSystem.js,src/data/audioRecipes.js,src/audio/recipeCaptions.js,src/audio/combatVerbCues.js,test/audio-mix-direction.test.mjs -- node --test test/combat-verb-cues.test.mjs test/audio-recipe-integrity.test.mjs test/fb-every-cue-captioned.test.mjs test/audio-mix-direction.test.mjs. Add one test to test/audio-mix-direction.test.mjs using its `boot()` and `frame(h, 6)` (its `makeState` player is entity id 1): `audio._syncEnvironmentMix(false)` reads 'void'; set `h.state.entities.get(1).pos.y = -40`, call `audio._updatePlaceContext(1)`: `h.rt._environmentClass` is 'hangar' and `h.rt._occlusionFilters.combat.frequency.value` equals `environmentOcclusion('hangar').cutoffHz`; set `pos.y = 0`, call `audio._updatePlaceContext(2)`: the class is 'void' again. Also assert `combatVerbRecipe('underdeck:hatchOpened')` is 'sfx_hatch_grind' (import it from src/audio/combatVerbCues.js).",
       "deletes": [],
       "firmness": "direct",
@@ -61221,7 +61246,7 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "FX-MUSIC-ARRANGEMENT",
+        "FX-MUSIC-ARRANGEMENT-ADVENTURE",
         "SIM-ROUND-LEDGER"
       ],
       "files": [
@@ -63368,7 +63393,10 @@
         "src/data/modelTruthCensus.json",
         "src/data/archetypeNames.generated.js",
         "src/data/wholeShipVisualIdentity.js",
-        "test/fleet-npc-wholeship-routing.test.mjs"
+        "test/fleet-npc-wholeship-routing.test.mjs",
+        "tools/blender/forge/fleet.json",
+        "assets/ships/parts/parts_manifest.json",
+        "assets/ships/render-packages/pilots.json"
       ],
       "tests": [
         "test/fleet-npc-wholeship-routing.test.mjs",
@@ -63378,8 +63406,8 @@
         "test/place-set-closure.test.mjs"
       ],
       "player": "At round 17 the flak ship reads as a gun platform, not a ram: two flak drums on its shoulders and no plough prow, so the pilot knows it shoots what they throw and will not charge.",
-      "design": "Today pd_screen_escort and bruiser_brawler both render wholeships/ashline_lode.glb (src/data/wholeShipVisualIdentity.js:142-143). The Bruiser keeps it.\n1. New tools/blender/forge/ships/ashline_lode_flak.py: copy tools/blender/forge/ships/ashline_lode.py whole. Set `SHIP_ID = 'ashline_lode_flak'`, COLORS paint '#5a2a10' and stripe '#e8590c' (the sheet hue). Keep the other keys.\n2. In its build(), delete these parts:\n   - The plough prow: the `Ram` loft, its three `chevron(s, 'Ram', …)` calls, the `RamEdge` plate and the `RamLamp` light.\n   - The Bruiser's twin guns: `GunHouse`, `GunJacket`, `GunBarrel`, `MuzzleBrake` and `GunCradle`.\n   Keep the Deck, Keel, Shoulder, Pauldron, Bridge, Visor, engine, vents and every other light.\n3. Add the flak drums where the gun houses sat. For `side, label in ((1, 'Port'), (-1, 'Starboard'))`:\n   - Drum: `F.cylinder(s, 'FlakDrum'+label, (-1.9, 3.5*side, 1.95), (-1.9, 3.5*side, 2.95), 1.0, material='gunmetal', segments=24, cap_material='dark')`, with the band `F.band(s, 'FlakDrum'+label, (-1.9, 3.5*side, 2.45), (0, 0, 1), .25, 'stripe')`.\n   - Twin barrels, for i in (-1, 1): `F.cylinder(s, 'FlakBarrel'+label+str(i), (-1.0, (3.5 + .3*i)*side, 2.55), (3.0, (3.5 + .3*i)*side, 2.55), .12, material='bare', segments=12)`.\n4. Add the radar mast at the stern. Name it RadarMast, because 'Mast' is already the antenna: `F.box(s, 'RadarMast', (-6.2, 0, 2.6), (.3, .3, 1.6), 'gunmetal', bevel=.06)`, `F.box(s, 'RadarDish', (-6.2, 0, 3.2), (.15, 1.4, .5), 'bare', bevel=.03)` and `F.light(s, 'RadarLamp', (-6.2, 0, 3.5), 'glow_amber', size=.14)`. There are no motion groups.\n5. tools/blender/forge/fleet.json: add the entry \"ashline_lode_flak\", copied from the \"ashline_lode\" entry (:112), with file ashline_lode_flak, asset_id SF_WHOLESHIP_ASHLINE_LODE_FLAK, part_id wholeship_ashline_lode_flak and npc_root SF_M4_ASHLINE_LODE_FLAK_ROOT.\n6. Look before publishing. `blender -b --python tools/blender/forge/ships/ashline_lode_flak.py` writes the preview. Then run `node scripts/fleet-look.mjs --file=assets/ships/forge/preview/ashline_lode_flak.glb --views=chase,inspect,close,top` and open all four PNGs under .devshots/fleet-look/ yourself. Name every defect you see: a floating part, a clipped stripe, a blown value or an unreadable silhouette. Fix each one and shoot again. You are done when the named part reads in the chase PNG and the hull holds its own beside swarm_jackal. The LOD0 triangle count is 10k-45k.\n7. Register the new body before the first publish (publish.mjs:105 throws for a hull with no pilot). In assets/ships/parts/parts_manifest.json, copy the row `\"id\": \"wholeship_ashline_lode\"` and set `id: \"wholeship_ashline_lode_flak\"`, `file: \"wholeships/ashline_lode_flak.glb\"` and a one-line `note` naming the hull. Publish's own `check-parts-manifest --sync` rewrites tris, bytes, bounds and sockets. In assets/ships/render-packages/pilots.json, copy the pilot `\"key\": \"ashline-lode\"` and set `key: \"ashline-lode-flak\"`, `assetId: \"sf.render.ashline-lode-flak\"`, `runtimeAssetId: \"SF_WHOLESHIP_ASHLINE_LODE_FLAK\"`, `releaseAssetId: \"wholeship_ashline_lode_flak\"`, `sourceUrl: \"assets/ships/release/parts/wholeships/ashline_lode_flak.glb\"`, `outputDir: \"assets/ships/release/render-packages/ashline-lode-flak\"` and `metadataUrl: \"assets/ships/release/render-packages/ashline-lode-flak/render-package.json\"`. Delete `releaseSha256` and `releaseBytes`, which publish refreshes. Keep `sharedKtx2Hashes` and `dynamicNameIncludes` as copied.\n8. Publish: `node tools/blender/forge/publish.mjs ashline_lode_flak`. It writes the live GLB, the release, every render package and the census. Forge publishes run one at a time, which is why the hull rows are chained.\n9. src/data/wholeShipVisualIdentity.js: add `'wholeships/ashline_lode_flak.glb',` to WHOLE_SHIP_IN_FILE_TIER_FILES (:17, alphabetical). Point `pd_screen_escort` (:143) at 'wholeships/ashline_lode_flak.glb' and its asset id (:160) at 'SF_WHOLESHIP_ASHLINE_LODE_FLAK'. In test/fleet-npc-wholeship-routing.test.mjs HOSTILES, the pd_screen_escort row (:18) takes the new file and asset id.\n10. Index it: `node scripts/test-kit/own-tree.mjs --own=src/data/wholeShipVisualIdentity.js -- npm run generate -- --only=asset-index,archetypes` (it takes several minutes; writes assets/cooked/archetypes.*.json, assets/cooked/places/*.json and src/data/archetypeNames.generated.js, plus src/render/assetIndex.json and src/data/wholeShipReleases.json). If it also rewrites src/render/flightPrograms.generated.js, leave that file out of the receipt: this row changes no flight code. Without this the loading plan never fetches the new hull, and the ship draws empty in the game.",
-      "check": "Run `node tools/blender/forge/glbinfo.cjs assets/ships/parts/wholeships/ashline_lode_flak.glb` and confirm the node names below. Then node scripts/test-kit/own-tree.mjs --own=src/data/wholeShipVisualIdentity.js,test/fleet-npc-wholeship-routing.test.mjs,src/render/assetIndex.json,src/data/wholeShipReleases.json -- node --test test/fleet-npc-wholeship-routing.test.mjs test/whole-ship-lod-policy.test.mjs test/content-manifest-closed.test.mjs test/content-manifest-tiers.test.mjs test/place-set-closure.test.mjs. Then open the four fleet-look PNGs: beside ashline_lode's, the drums up top and the missing prow must read in the chase PNG.",
+      "design": "Today pd_screen_escort and bruiser_brawler both render wholeships/ashline_lode.glb (src/data/wholeShipVisualIdentity.js:143-144). The Bruiser keeps it.\n1. New tools/blender/forge/ships/ashline_lode_flak.py: copy tools/blender/forge/ships/ashline_lode.py whole. Set `SHIP_ID = 'ashline_lode_flak'`, COLORS paint '#5a2a10' and stripe '#e8590c' (the sheet hue). Keep the other keys.\n2. In its build(), delete these parts:\n   - The plough prow: the `Ram` loft, its three `chevron(s, 'Ram', …)` calls, the `RamEdge` plate and the `RamLamp` light.\n   - The Bruiser's twin guns: `GunHouse`, `GunJacket`, `GunBarrel`, `MuzzleBrake` and `GunCradle`.\n   Keep the Deck, Keel, Shoulder, Pauldron, Bridge, Visor, engine, vents and every other light.\n3. Add the flak drums where the gun houses sat. For `side, label in ((1, 'Port'), (-1, 'Starboard'))`:\n   - Drum: `F.cylinder(s, 'FlakDrum'+label, (-1.9, 3.5*side, 1.95), (-1.9, 3.5*side, 2.95), 1.0, material='gunmetal', segments=24, cap_material='dark')`, with the band `F.band(s, 'FlakDrum'+label, (-1.9, 3.5*side, 2.45), (0, 0, 1), .25, 'stripe')`.\n   - Twin barrels, for i in (-1, 1): `F.cylinder(s, 'FlakBarrel'+label+str(i), (-1.0, (3.5 + .3*i)*side, 2.55), (3.0, (3.5 + .3*i)*side, 2.55), .12, material='bare', segments=12)`.\n4. Add the radar mast at the stern. Name it RadarMast, because 'Mast' is already the antenna: `F.box(s, 'RadarMast', (-6.2, 0, 2.6), (.3, .3, 1.6), 'gunmetal', bevel=.06)`, `F.box(s, 'RadarDish', (-6.2, 0, 3.2), (.15, 1.4, .5), 'bare', bevel=.03)` and `F.light(s, 'RadarLamp', (-6.2, 0, 3.5), 'glow_amber', size=.14)`. There are no motion groups.\n5. tools/blender/forge/fleet.json: add the entry \"ashline_lode_flak\", copied from the \"ashline_lode\" entry (:112), with file ashline_lode_flak, asset_id SF_WHOLESHIP_ASHLINE_LODE_FLAK, part_id wholeship_ashline_lode_flak and npc_root SF_M4_ASHLINE_LODE_FLAK_ROOT.\n6. Look before publishing. `blender -b --python tools/blender/forge/ships/ashline_lode_flak.py` writes the preview. Then run `node scripts/fleet-look.mjs --file=assets/ships/forge/preview/ashline_lode_flak.glb --views=chase,inspect,close,top` and open all four PNGs under .devshots/fleet-look/ yourself. Name every defect you see: a floating part, a clipped stripe, a blown value or an unreadable silhouette. Fix each one and shoot again. You are done when the named part reads in the chase PNG and the hull holds its own beside swarm_jackal. The LOD0 triangle count is 10k-45k.\n7. Register the new body before the first publish (publish.mjs:105 throws for a hull with no pilot). In assets/ships/parts/parts_manifest.json, copy the row `\"id\": \"wholeship_ashline_lode\"` and set `id: \"wholeship_ashline_lode_flak\"`, `file: \"wholeships/ashline_lode_flak.glb\"` and a one-line `note` naming the hull. Publish's own `check-parts-manifest --sync` rewrites tris, bytes, bounds and sockets. In assets/ships/render-packages/pilots.json, copy the pilot `\"key\": \"ashline-lode\"` and set `key: \"ashline-lode-flak\"`, `assetId: \"sf.render.ashline-lode-flak\"`, `runtimeAssetId: \"SF_WHOLESHIP_ASHLINE_LODE_FLAK\"`, `releaseAssetId: \"wholeship_ashline_lode_flak\"`, `sourceUrl: \"assets/ships/release/parts/wholeships/ashline_lode_flak.glb\"`, `outputDir: \"assets/ships/release/render-packages/ashline-lode-flak\"` and `metadataUrl: \"assets/ships/release/render-packages/ashline-lode-flak/render-package.json\"`. Delete `releaseSha256` and `releaseBytes`, which publish refreshes. Keep `sharedKtx2Hashes` and `dynamicNameIncludes` as copied.\n8. Publish: `node tools/blender/forge/publish.mjs ashline_lode_flak`. It writes the live GLB, the release, every render package and the census. Forge publishes run one at a time, which is why the hull rows are chained.\n9. src/data/wholeShipVisualIdentity.js: add `'wholeships/ashline_lode_flak.glb',` to WHOLE_SHIP_IN_FILE_TIER_FILES (:17, alphabetical). Point `pd_screen_escort` (:144) at 'wholeships/ashline_lode_flak.glb' and its asset id (:162) at 'SF_WHOLESHIP_ASHLINE_LODE_FLAK'. In test/fleet-npc-wholeship-routing.test.mjs HOSTILES, the pd_screen_escort row (:18) takes the new file and asset id.\n10. Index it: `node scripts/test-kit/own-tree.mjs --own=src/data/wholeShipVisualIdentity.js -- npm run generate -- --only=asset-index,archetypes` (it takes several minutes; writes assets/cooked/archetypes.*.json, assets/cooked/places/*.json and src/data/archetypeNames.generated.js, plus src/render/assetIndex.json and src/data/wholeShipReleases.json). If it also rewrites src/render/flightPrograms.generated.js, leave that file out of the receipt: this row changes no flight code. Without this the loading plan never fetches the new hull, and the ship draws empty in the game.",
+      "check": "Run `node tools/blender/forge/glbinfo.cjs assets/ships/parts/wholeships/ashline_lode_flak.glb` and confirm FlakDrumPort, FlakDrumStarboard, FlakBarrelPort1, RadarMast and RadarLamp are present and Ram, RamEdge, RamLamp and GunHouse are absent. Then node scripts/test-kit/own-tree.mjs --own=src/data/wholeShipVisualIdentity.js,test/fleet-npc-wholeship-routing.test.mjs,src/render/assetIndex.json,src/data/wholeShipReleases.json -- node --test test/fleet-npc-wholeship-routing.test.mjs test/whole-ship-lod-policy.test.mjs test/content-manifest-closed.test.mjs test/content-manifest-tiers.test.mjs test/place-set-closure.test.mjs. Then open the four fleet-look PNGs: beside ashline_lode's, the drums up top and the missing prow must read in the chase PNG.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -64766,7 +64794,7 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "CONTENT-BOSS-SPOILS-FIGHT"
+        "CONTENT-BOSS-SPOILS-FIGHT-PICKUP"
       ],
       "files": [
         "src/data/swarmSpoils.js",
@@ -67921,7 +67949,7 @@
       "serialOn": [],
       "dependsOn": [
         "CONTENT-HULL-SIGNATURES",
-        "CONTENT-MID-SHELF"
+        "CONTENT-MID-SHELF-RECEIPTS"
       ],
       "files": [
         "src/ui/station/screens/shipworks.js"
@@ -69818,7 +69846,7 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "CONTENT-TWO-VIEW-JOBS",
+        "CONTENT-TWO-VIEW-JOBS-NEEDLE",
         "FX-SECTOR-WONDER-POUR"
       ],
       "files": [
@@ -69864,10 +69892,10 @@
         "SIM-TOWER-POST-LIFT"
       ],
       "files": [
-        "src/systems/plants/nereidShoal.js",
+        "+src/systems/plants/nereidShoal.js",
         "scripts/lib/plantOrder.mjs",
         "src/runtime/flightPlants.js",
-        "test/nereid-shoal.test.mjs"
+        "+test/nereid-shoal.test.mjs"
       ],
       "tests": [
         "test/plants-sector-frame.test.mjs",
@@ -69875,8 +69903,8 @@
         "test/retail-chunk-fold.test.mjs"
       ],
       "player": "At Nereid a block of ice on the Rope shrinks while it is in the sun and keeps its weight in a berg's shadow; the waystation scale pays by what arrives. The pilot learns to fly shade to shade.",
-      "design": "Plant shape: copy src/systems/plants/pl98MirrorRock.js (whole file, 70 lines): `export const <name> = { modes: ['flight'], sectors: Object.freeze([SECTOR]), name, init(ctx), update(dt, state), destroy() }`; positions are sector-local in the sheet and become live with `sectorLocalToGlobalForSector({ x, z }, SECTOR)` (src/data/sectorCoordinates.js:112); spawn with `this.helpers.spawnEntity({ type, mass, radius, collides: true, pos, vel, data })`; remove with `this.helpers.removeEntity(id)`; pay with `this.bus.emit('economy:grantCredits', { amount, reason })` (src/systems/economy.js:1717 listens and is the only credit writer); speak with `this.bus.emit('comms:popup', { id, sender, category: 'traffic', text, ttl: 6 })` (every \"radio\", \"say\", \"toast\" or \"line\" in these rows means this call); remember once-only facts in `state.story.flags.<key>` (saved already; no new saved shape, no migration). Cadence: flight plants run at 6 Hz, each handed the summed dt of the ticks since its last turn (FLIGHT_PLANT_STRIDE in src/runtime/plantRuntime.js), so every \"each tick\" below means each update() call: integrate timers and drift with the dt you are given and never count calls. Sector guard: update() opens exactly like pl98MirrorRock.js:31-34 (mode, survival run, `state.world.currentSectorId !== SECTOR` → return before any write); because of the `sectors` declaration update() is never called outside SECTOR, so any cleanup on leaving goes in a `this.bus.on('sector:exit', …)` listener subscribed in init() (pattern: src/systems/plants/anselsDish.js:111), whose unsubscribe destroy() calls; test/plants-activation.test.mjs enforces this. Physics contacts: `physics:impact` carries `aId` and `bId` (src/core/physics.js:2612-2613); the payload object is reused, so copy the ids, never keep the payload. \"Roped by the pilot\" is the test at heistWarshipPourPlate.js:73-75: some `state.combat.attachments.byId` value has `targetId === body.id` and `ownerId === state.playerId`. Ropeable bodies carry `data.tetherable: true, nonHostile: true, scanLabel`. NEVER write a body's `pos` after spawn (heistWarshipPourPlate.js:76-81 does; do not copy that): steer by writing `vel` only, so the Rope, collisions and throws act on the same body. Deterministic: `state.simTime` and `state.rng` only, never Math.random or Date. Tests: copy `boot()` from test/town-jobs-heists-part2.test.mjs:40-65 and add `removeEntity(id) { const e = state.entities.get(id); if (e) e.alive = false; state.entities.delete(id); }` to its helpers (the copy has none); a fake Rope is `state.combat.attachments.byId.t1 = { targetId: body.id, ownerId: state.playerId }`.\nSECTOR = 'sector_nereid_shoal'; export the plant as `nereidShoal` and its numbers as `SHOAL_TUNING` (every number below in it).\n1. Bergs: on first approach within 2500 wu of (-300, -500), spawn three bergs. Fixed body spec (use exactly, with the row's radius r, label and part): `{ type: 'asteroid', radius: r, physicsBody: { radius: r }, mass: r * r * 40, vel: { x: 0, z: 0 }, collides: true, hull: 100000, hullMax: 100000, data: { typeId: 'ast_common_rock', oreHP: 100000, oreHPMax: 100000, nonHostile: true, scanLabel, wonderPart } }`: no `despawnAt` and no `terrainAnchor` flag (terrainAnchors.js:182 and :400 would claim a body carrying it), so guns and mining never break it and no sweep removes it. Matron (-700, -900) r150, Bishop (-300, -150) r120, Ledger (-150, -420) r130; scanLabel THE MATRON / THE BISHOP / THE LEDGER, wonderPart 'shoal_berg'.\n2. Floes: 24 `type: 'prop'` bodies, masses `200 + i * 70` (i = 0..23), radius `8 + sqrt(mass) * 0.5`, floe i at sector-local `(-300 + d * cos(a), -500 + d * sin(a))` with `a = i * 2.39996`, `d = 120 + 780 * sqrt((i + 0.5) / 24)` (a golden-angle spiral, no rng; while that point is within berg radius + 40 of any berg, add 60 to d), `data: { tetherable: true, nonHostile: true, shoalIce: true, cutMass: mass, scanLabel: 'SHOAL ICE', wonderPart: 'shoal_floe' }`. Tide: every tick, an unroped floe gets `vel.z += (tideZ - vel.z) * 0.2 * dt` with `tideZ = (Math.floor(simTime / 300) % 2 === 0) ? 0.6 : -0.6`.\n3. Sun and shade: the star is at -x. Export `inShoalShadow(localPos)` (sector-local; convert a live pos with `globalToSectorLocalForSector(pos, SECTOR)`, src/data/sectorCoordinates.js:125): true when for some berg b, `0 <= localPos.x - b.x <= 1400` and `|localPos.z - b.z| <= b.radius`. Melt: a body with `data.shoalIce` that is roped by the pilot and not in shadow loses `0.012 * cutMass * dt` of mass, floor `0.4 * cutMass`. Accumulate the loss on the plant and write it only in steps of 1 % of cutMass (about one write a second per towed body, so the physics record is not rebuilt every tick): set `body.mass` and `body.radius`, then `syncDerivedPhysicsMass(body, mass, inertiaY, radius)` (src/core/physicsAuthority.js:748; inertiaY = 0.5 × mass × radius², radius = base radius × sqrt(mass / cutMass)), the same pair of writes capitalBossEncounters.js:1131-1132 makes. Also emit `shoal:melting { id, inSun: true }` only on the change sun↔shade (for the sound and look rows).\n4. Scale pad at (800, -460): a shoal ice body within 80 wu of it under 20 wu/s for 2 s is weighed: pay `Math.round(mass / 2)` cr (reason 'nereid_scale'), remove it, set `state.world.shoalLastDelivery = { mass, cutMass, t: simTime }`, emit `shoal:weighed { id, mass, cutMass, kept: mass / cutMass }` (id = the weighed body's id, read before removing it), radio as sender 'Nereid scale': `${massInWords(mass)} on the pad. ${kept < 0.95 ? 'Sun took the rest.' : 'Shade run.'}`. Export `massInWords(n)`: round n to the nearest 10; h = Math.floor(n / 100), t = n % 100; words for 1-99 are the plain English cardinals (one … nineteen, twenty, twenty-one … ninety-nine); h = 0 → the word for t; t = 0 → \"<h> hundred\"; otherwise \"<h>-<t>\"; capitalise the first letter. So 1240 → \"Twelve-forty\", 1800 → \"Eighteen hundred\", 230 → \"Two-thirty\", 60 → \"Sixty\". Test those four.\n5. Register the plant: append `['<module basename without .js>', '<export>']` (so the row for nereidShoal.js is `['nereidShoal', 'nereidShoal']`) as the last row of `plantOrder` in scripts/lib/plantOrder.mjs, then run `node scripts/generate-system-bindings.mjs`, which rewrites src/runtime/flightPlants.js; `node scripts/generate-system-bindings.mjs --check` must then pass, `git diff --stat -- src/runtime` must show only flightPlants.js changed by you, and `node --test test/plants-activation.test.mjs test/plants-sector-frame.test.mjs` must pass.\n6. +test/nereid-shoal.test.mjs: boot in Nereid (copy `boot()` from test/town-jobs-heists-part2.test.mjs); 3 bergs + 24 floes spawn; `inShoalShadow` is true at (400, -420) and false at (400, 0); a roped floe in sun for 10 s loses 12 % of cutMass, one in shade loses 0; one parked on the pad for 2 s emits `economy:grantCredits` with amount mass/2 and is removed.\nTradeoff: the rule only bites on bodies the pilot is towing, so the Shoal never melts away on its own and costs no work when nobody is there.",
-      "check": "node --test test/nereid-shoal.test.mjs test/plants-sector-frame.test.mjs test/plants-activation.test.mjs test/sector-wonders-4242.test.mjs; npm run -s check:sim:quick.",
+      "design": "Plant shape: copy src/systems/plants/pl98MirrorRock.js (whole file, 72 lines): `export const <name> = { modes: ['flight'], sectors: Object.freeze([SECTOR]), name, init(ctx), update(dt, state), destroy() }`; positions are sector-local in the sheet and become live with `sectorLocalToGlobalForSector({ x, z }, SECTOR)` (src/data/sectorCoordinates.js:112); spawn with `this.helpers.spawnEntity({ type, mass, radius, collides: true, pos, vel, data })`; remove with `this.helpers.removeEntity(id)`; pay with `this.bus.emit('economy:grantCredits', { amount, reason })` (src/systems/economy.js:1717 listens and is the only credit writer); speak with `this.bus.emit('comms:popup', { id, sender, category: 'traffic', text, ttl: 6 })` (every \"radio\", \"say\", \"toast\" or \"line\" in these rows means this call); remember once-only facts in `state.story.flags.<key>` (saved already; no new saved shape, no migration). Cadence: flight plants run at 6 Hz, each handed the summed dt of the ticks since its last turn (FLIGHT_PLANT_STRIDE in src/runtime/plantRuntime.js), so every \"each tick\" below means each update() call: integrate timers and drift with the dt you are given and never count calls. Sector guard: update() opens exactly like pl98MirrorRock.js:31-34 (mode, survival run, `state.world.currentSectorId !== SECTOR` → return before any write); because of the `sectors` declaration update() is never called outside SECTOR, so any cleanup on leaving goes in a `this.bus.on('sector:exit', …)` listener subscribed in init() (pattern: src/systems/plants/anselsDish.js:111), whose unsubscribe destroy() calls; test/plants-activation.test.mjs enforces this. Physics contacts: `physics:impact` carries `aId` and `bId` (src/core/physics.js:2612-2613); the payload object is reused, so copy the ids, never keep the payload. \"Roped by the pilot\" is the test at heistWarshipPourPlate.js:73-75: some `state.combat.attachments.byId` value has `targetId === body.id` and `ownerId === state.playerId`. Ropeable bodies carry `data.tetherable: true, nonHostile: true, scanLabel`. NEVER write a body's `pos` after spawn (heistWarshipPourPlate.js:76-81 does; do not copy that): steer by writing `vel` only, so the Rope, collisions and throws act on the same body. Deterministic: `state.simTime` and `state.rng` only, never Math.random or Date. Tests: copy `boot()` from test/town-jobs-heists-part2.test.mjs:40-65 and add `removeEntity(id) { const e = state.entities.get(id); if (e) e.alive = false; state.entities.delete(id); }` to its helpers (the copy has none); a fake Rope is `state.combat.attachments.byId.t1 = { targetId: body.id, ownerId: state.playerId }`.\nSECTOR = 'sector_nereid_shoal'; export the plant as `nereidShoal` and its numbers as `SHOAL_TUNING` (every number below in it).\n1. Bergs: on first approach within 2500 wu of (-300, -500), spawn three bergs. Fixed body spec (use exactly, with the row's radius r, label and part): `{ type: 'asteroid', radius: r, physicsBody: { radius: r }, mass: r * r * 40, vel: { x: 0, z: 0 }, collides: true, hull: 100000, hullMax: 100000, data: { typeId: 'ast_common_rock', oreHP: 100000, oreHPMax: 100000, nonHostile: true, scanLabel, wonderPart } }`: no `despawnAt` and no `terrainAnchor` flag (terrainAnchors.js:182 and :400 would claim a body carrying it), so guns and mining never break it and no sweep removes it. Matron (-700, -900) r150, Bishop (-300, -150) r120, Ledger (-150, -420) r130; scanLabel THE MATRON / THE BISHOP / THE LEDGER, wonderPart 'shoal_berg'.\n2. Floes: 24 `type: 'prop'` bodies, masses `200 + i * 70` (i = 0..23), radius `8 + sqrt(mass) * 0.5`, floe i at sector-local `(-300 + d * cos(a), -500 + d * sin(a))` with `a = i * 2.39996`, `d = 120 + 780 * sqrt((i + 0.5) / 24)` (a golden-angle spiral, no rng; while that point is within berg radius + 40 of any berg, add 60 to d), `data: { tetherable: true, nonHostile: true, shoalIce: true, cutMass: mass, scanLabel: 'SHOAL ICE', wonderPart: 'shoal_floe' }`. Tide: every tick, an unroped floe gets `vel.z += (tideZ - vel.z) * 0.2 * dt` with `tideZ = (Math.floor(simTime / 300) % 2 === 0) ? 0.6 : -0.6`.\n3. Sun and shade: the star is at -x. Export `inShoalShadow(localPos)` (sector-local; convert a live pos with `globalToSectorLocalForSector(pos, SECTOR)`, src/data/sectorCoordinates.js:125): true when for some berg b, `0 <= localPos.x - b.x <= 1400` and `|localPos.z - b.z| <= b.radius`. Melt: a body with `data.shoalIce` that is roped by the pilot and not in shadow loses `0.012 * cutMass * dt` of mass, floor `0.4 * cutMass`. Accumulate the loss on the plant and write it only in steps of 1 % of cutMass (about one write a second per towed body, so the physics record is not rebuilt every tick): set `body.mass` and `body.radius`, then `syncDerivedPhysicsMass(body, mass, inertiaY, radius)` (src/core/physicsAuthority.js:748; inertiaY = 0.5 × mass × radius², radius = base radius × sqrt(mass / cutMass)), the same pair of writes capitalBossEncounters.js:1099-1100 makes. Also emit `shoal:melting { id, inSun: true }` only on the change sun↔shade (for the sound and look rows).\n4. Scale pad at (800, -460): a shoal ice body within 80 wu of it under 20 wu/s for 2 s is weighed: pay `Math.round(mass / 2)` cr (reason 'nereid_scale'), remove it, set `state.world.shoalLastDelivery = { mass, cutMass, t: simTime }`, emit `shoal:weighed { id, mass, cutMass, kept: mass / cutMass }` (id = the weighed body's id, read before removing it), radio as sender 'Nereid scale': `${massInWords(mass)} on the pad. ${kept < 0.95 ? 'Sun took the rest.' : 'Shade run.'}`. Export `massInWords(n)`: round n to the nearest 10; h = Math.floor(n / 100), t = n % 100; words for 1-99 are the plain English cardinals (one … nineteen, twenty, twenty-one … ninety-nine); h = 0 → the word for t; t = 0 → \"<h> hundred\"; otherwise \"<h>-<t>\"; capitalise the first letter. So 1240 → \"Twelve-forty\", 1800 → \"Eighteen hundred\", 230 → \"Two-thirty\", 60 → \"Sixty\". Test those four.\n5. Register the plant: append `['<module basename without .js>', '<export>']` (so the row for nereidShoal.js is `['nereidShoal', 'nereidShoal']`) as the last row of `plantOrder` in scripts/lib/plantOrder.mjs, then run `node scripts/generate-system-bindings.mjs`, which rewrites src/runtime/flightPlants.js; `node scripts/generate-system-bindings.mjs --check` must then pass, `git diff --stat -- src/runtime` must show only flightPlants.js changed by you, and `node --test test/plants-activation.test.mjs test/plants-sector-frame.test.mjs` must pass.\n6. +test/nereid-shoal.test.mjs: boot in Nereid (copy `boot()` from test/town-jobs-heists-part2.test.mjs); 3 bergs + 24 floes spawn; `inShoalShadow` is true at (400, -420) and false at (400, 0); a roped floe in sun for 10 s loses 12 % of cutMass, one in shade loses 0; one parked on the pad for 2 s emits `economy:grantCredits` with amount mass/2 and is removed.\nTradeoff: the rule only bites on bodies the pilot is towing, so the Shoal never melts away on its own and costs no work when nobody is there.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/plants/nereidShoal.js,scripts/lib/plantOrder.mjs,src/runtime/flightPlants.js,test/nereid-shoal.test.mjs -- node --test --test-concurrency=1 test/nereid-shoal.test.mjs test/plants-sector-frame.test.mjs test/plants-activation.test.mjs test/sector-wonders-4242.test.mjs; then the same own-tree prefix -- npm run -s check:sim:quick.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -71805,7 +71833,7 @@
         "replays"
       ],
       "dependsOn": [
-        "CONTENT-TWO-VIEW-JOBS",
+        "CONTENT-TWO-VIEW-JOBS-NEEDLE",
         "CONTENT-CORE-VIEW-PAIR",
         "CONTENT-ESCORT-ANN"
       ],
@@ -72124,7 +72152,7 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "SIM-HEIGHT-COMBAT"
+        "SIM-HEIGHT-COMBAT-ROPE"
       ],
       "files": [
         "src/data/collisionProxyManifests.js",
@@ -72382,7 +72410,7 @@
       "serialOn": [],
       "dependsOn": [
         "CONTENT-DEEP-PLACES-OWNER",
-        "SIM-HEIGHT-COMBAT"
+        "SIM-HEIGHT-COMBAT-ROPE"
       ],
       "files": [
         "src/systems/deepPlaces/ledgerCore.js",
@@ -72623,7 +72651,7 @@
       "dependsOn": [
         "CONTENT-CHOIR-SHELL",
         "CONTENT-COLD-FLOOR-JOB",
-        "SIM-HEIGHT-COMBAT"
+        "SIM-HEIGHT-COMBAT-ROPE"
       ],
       "files": [
         "src/systems/deepPlaces/choir.js",
@@ -72743,7 +72771,7 @@
       "dependsOn": [
         "CONTENT-UPSIDE-MARKET-SHELL",
         "CONTENT-CHOIR-JOB",
-        "SIM-HEIGHT-COMBAT"
+        "SIM-HEIGHT-COMBAT-ROPE"
       ],
       "files": [
         "src/systems/deepPlaces/upsideMarket.js",
@@ -72863,7 +72891,7 @@
       "dependsOn": [
         "CONTENT-BLUE-THROAT-SHELL",
         "CONTENT-UPSIDE-MARKET-JOB",
-        "SIM-HEIGHT-COMBAT"
+        "SIM-HEIGHT-COMBAT-ROPE"
       ],
       "files": [
         "src/systems/deepPlaces/blueThroat.js",
@@ -74565,8 +74593,8 @@
         "test/model-truth-census.test.mjs"
       ],
       "player": "Overkill a Wasp Swarmer (the Dart the Swarm throws at you most) and it comes apart behind the cockpit into its real front and back, a white-hot cut on each, and either half can be roped and thrown.",
-      "design": "Why: a ship you overkill splits along a seam (src/systems/hullFracture.js, pieceSpec ~:693; each piece carries data.fracturePiece 'seam' or 'remainder', data.fractureSeamId and data.fractureVisual, a copy of the victim's visual identity, ~:723). The renderer picks each piece's body in src/render/visualFactory.js wreckPackagedFile (~:4660) through fractureFragmentSpecForEntity (~:4618) and the table WRECK_FRAGMENT_FILES in src/render/bodyAdmissionFamilies.js (~:62). Only one pair of pieces exists, place_wasp_frag_bow/aft, cut from wholeships/wasp_production_v1.glb (the Lancer Sniper), and the table is keyed by ship def. Def ship_wasp is shared by wasp_swarmer, detonator_dart, choir_zealot, quiet_ghost and lancer_sniper (src/data/enemies.js shipId), so the Wasp Swarmer, the commonest Swarm enemy, which looks like wholeships/ashline_dart.glb (src/data/wholeShipVisualIdentity.js ~:136), breaks into a Lancer's nose and tail; so do the Choir Zealot (ashline_dart_choir) and the Quiet Ghost (wasp_quiet_ghost). Every other hull has no entry: its seam piece draws as a generic aftermath engine section and its remainder as the whole dead ship at a smaller size (checked 21 Dec by calling wreckPackagedFile on a reaver_pirate seam piece and remainder).\nHow the Wasp pieces were made, the model to copy: tools/blender/forge/ships/wasp_frag_bow.py and wasp_frag_aft.py (commit bd501fa01d). Each is authored in the intact hull's own coordinate frame, so it sits exactly where that part of the ship was: the bow keeps the nose and cockpit lofts forward of a cut plane CUT_X, the aft keeps everything behind it; both close the cut with a torn-alloy collar (material 'paint2.torn', '#4a3226'), three to five crumpled frame ribs leaning outward and ember edge strips. Build the new pieces from the same loft stations, plates and parts as the intact hull's forge script (copy the numbers; never eyeball a new shape). No MOTION_ groups and no motion bank in this job: the pieces are static bodies, and the torn-edge glow already comes from the kill-time ember pass (data.killedAt). Register each piece in tools/blender/forge/fleet.json beside \"wasp_frag_bow\"/\"wasp_frag_aft\" (~:1199) with layout \"place\", file \"place_<id>\", asset_id \"SF_<ID>\", part_id \"<id>\" and a one-line note. Look: blender -b --python tools/blender/forge/ships/<id>.py, then node scripts/fleet-look.mjs --file=assets/ships/forge/preview/place_<id>.glb --views=inspect,close,top and open the PNGs: the two pieces side by side must read as the front and back of that ship, cut cleanly, and nothing else. Publish: node tools/blender/forge/publish.mjs <id> for each piece (tools/blender/forge/FORGE.md, \"Build, look, publish\"); it writes the release part, render package and src/render/assetIndex.json entry. lengthShare for the table = the piece's length along x divided by the intact hull's length along x, both from their src/render/assetIndex.json \"bounds\" (index 0 and 3), rounded to three places. Publish rewrites the parts and release manifests, pilots.json, every render package, src/render/assetIndex.json and the census src/data/modelTruthCensus.json (the bd501fa01d commit shows the full set); commit them all. After adding the table entry, regenerate the archetype key table with node scripts/build-archetype-table.mjs (it rewrites src/data/archetypeNames.generated.js; --check verifies) because each body key is a breakage row. House style: worn neon-clockwork plate; the cut is white-hot metal fading to dull torn alloy, never flame.\n1. The intact body is tools/blender/forge/ships/ashline_dart.py (wholeships/ashline_dart.glb). Write dart_frag_bow.py and dart_frag_aft.py (ids dart_frag_bow, dart_frag_aft) from its parts. Put CUT_X at the station just behind the cockpit canopy's rear edge in ashline_dart.py, so the bow holds the canopy and nose and the aft holds the drive, wings and fins.\n2. src/render/bodyAdmissionFamilies.js WRECK_FRAGMENT_FILES: replace the WASP_FRAGMENTS value that STRUCT-FRAG-BY-BODY gave `'wholeships/ashline_dart.glb'` and `'wholeships/ashline_dart_choir.glb'` with one `DART_FRAGMENTS = Object.freeze({ seam: { light_forward_canopy: { file: 'places/place_dart_frag_bow.glb', lengthShare: <bow share> } }, remainder: { '*': { file: 'places/place_dart_frag_aft.glb', lengthShare: <aft share> } } })` (ship_wasp mass 11 is the light class, src/data/hullFractureSeams.js). The Choir Zealot shares the Dart hull (tools/blender/forge/ships/ashline_dart_choir.py is a paint variant), so both keys take DART_FRAGMENTS. The Quiet Ghost (wasp_quiet_ghost) stays on WASP_FRAGMENTS.\n3. Extend test/fracture-pieces-by-body.test.mjs: a wasp_swarmer seam piece on light_forward_canopy now returns 'places/place_dart_frag_bow.glb' and its remainder returns 'places/place_dart_frag_aft.glb'; a lancer_sniper piece still returns the wasp pieces.",
-      "check": "Open the fleet-look PNGs of both pieces (inspect, close, top) and judge them against the intact Dart. Then node scripts/test-kit/own-tree.mjs --own=<changed files> -- node --test --test-concurrency=1 test/fracture-pieces-by-body.test.mjs test/resident-breaks.test.mjs.",
+      "design": "Why: a ship you overkill splits along a seam (src/systems/hullFracture.js, pieceSpec ~:693; each piece carries data.fracturePiece 'seam' or 'remainder', data.fractureSeamId and data.fractureVisual, a copy of the victim's visual identity, ~:723). The renderer picks each piece's body in src/render/visualFactory.js wreckPackagedFile (~:4660) through fractureFragmentSpecForEntity (~:4618) and the table WRECK_FRAGMENT_FILES in src/render/bodyAdmissionFamilies.js (~:62). Only one pair of pieces exists, place_wasp_frag_bow/aft, cut from wholeships/wasp_production_v1.glb (the Lancer Sniper), and the table is keyed by ship def. Def ship_wasp is shared by wasp_swarmer, detonator_dart, choir_zealot, quiet_ghost and lancer_sniper (src/data/enemies.js shipId), so the Wasp Swarmer, the commonest Swarm enemy, which looks like wholeships/ashline_dart.glb (src/data/wholeShipVisualIdentity.js ~:136), breaks into a Lancer's nose and tail; so do the Choir Zealot (ashline_dart_choir) and the Quiet Ghost (wasp_quiet_ghost). Every other hull has no entry: its seam piece draws as a generic aftermath engine section and its remainder as the whole dead ship at a smaller size (checked 21 Dec by calling wreckPackagedFile on a reaver_pirate seam piece and remainder).\nHow the Wasp pieces were made, the model to copy: tools/blender/forge/ships/wasp_frag_bow.py and wasp_frag_aft.py (commit bd501fa01d). Each is authored in the intact hull's own coordinate frame, so it sits exactly where that part of the ship was: the bow keeps the nose and cockpit lofts forward of a cut plane CUT_X, the aft keeps everything behind it; both close the cut with a torn-alloy collar (material 'paint2.torn', '#4a3226'), three to five crumpled frame ribs leaning outward and ember edge strips. Build the new pieces from the same loft stations, plates and parts as the intact hull's forge script (copy the numbers; never eyeball a new shape). No MOTION_ groups and no motion bank in this job: the pieces are static bodies, and the torn-edge glow already comes from the kill-time ember pass (data.killedAt). Register each piece in tools/blender/forge/fleet.json beside \"wasp_frag_bow\"/\"wasp_frag_aft\" (~:1199) with layout \"place\", file \"place_<id>\", asset_id \"SF_<ID>\", part_id \"<id>\" and a one-line note. Look: blender -b --python tools/blender/forge/ships/<id>.py, then node scripts/fleet-look.mjs --file=assets/ships/forge/preview/place_<id>.glb --views=inspect,close,top and open the PNGs: the two pieces side by side must read as the front and back of that ship, cut cleanly, and nothing else. Publish: node tools/blender/forge/publish.mjs <id> for each piece (tools/blender/forge/FORGE.md, \"Build, look, publish\"); it writes the release part, render package and src/render/assetIndex.json entry. lengthShare for the table = the piece's length along x divided by the intact hull's length along x, both from their src/render/assetIndex.json \"bounds\" (index 0 and 3), rounded to three places. Publish rewrites the parts and release manifests, pilots.json, every render package, src/render/assetIndex.json and the census src/data/modelTruthCensus.json (the bd501fa01d commit shows the full set); commit them all. After adding the table entry, regenerate the archetype key table with node scripts/build-archetype-table.mjs (it rewrites src/data/archetypeNames.generated.js; --check verifies) because each body key is a breakage row. House style: worn neon-clockwork plate; the cut is white-hot metal fading to dull torn alloy, never flame.\n1. The intact body is tools/blender/forge/ships/ashline_dart.py (wholeships/ashline_dart.glb). Write dart_frag_bow.py and dart_frag_aft.py (ids dart_frag_bow, dart_frag_aft) from its parts. Set CUT_X = -1.4 (0.2 behind the canopy's rear edge x0=-1.2, `F.canopy(s, 'Canopy', x0=-1.2, x1=1.4, ...)` ashline_dart.py:109; +x is the nose), so the bow holds the canopy and nose and the aft holds the drive, wings and fins.\n2. src/render/bodyAdmissionFamilies.js WRECK_FRAGMENT_FILES: replace the WASP_FRAGMENTS value that STRUCT-FRAG-BY-BODY gave `'wholeships/ashline_dart.glb'` and `'wholeships/ashline_dart_choir.glb'` with one `DART_FRAGMENTS = Object.freeze({ seam: { light_forward_canopy: { file: 'places/place_dart_frag_bow.glb', lengthShare: <bow share> } }, remainder: { '*': { file: 'places/place_dart_frag_aft.glb', lengthShare: <aft share> } } })` (ship_wasp mass 11 is the light class, src/data/hullFractureSeams.js). The Choir Zealot shares the Dart hull (tools/blender/forge/ships/ashline_dart_choir.py is a paint variant), so both keys take DART_FRAGMENTS. The Quiet Ghost (wasp_quiet_ghost) stays on WASP_FRAGMENTS.\n3. Extend test/fracture-pieces-by-body.test.mjs: a wasp_swarmer seam piece on light_forward_canopy now returns 'places/place_dart_frag_bow.glb' and its remainder returns 'places/place_dart_frag_aft.glb'; a lancer_sniper piece still returns the wasp pieces.",
+      "check": "Open the fleet-look PNGs of both pieces (inspect, close, top) and judge them against the intact Dart. Then node scripts/test-kit/own-tree.mjs --own=src/render/bodyAdmissionFamilies.js,src/render/assetIndex.json,src/data/modelTruthCensus.json,src/data/archetypeNames.generated.js,test/fracture-pieces-by-body.test.mjs -- node --test --test-concurrency=1 test/fracture-pieces-by-body.test.mjs test/resident-breaks.test.mjs test/body-admission-families.test.mjs test/model-truth-census.test.mjs; node scripts/build-archetype-table.mjs --check.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -74615,8 +74643,8 @@
         "test/model-truth-census.test.mjs"
       ],
       "player": "The pirates of the first Adventure fights (Reaver Pirate, the tether raiders and the reaver tugs all fly the Ashline Rig) come apart at the prow into their real front and back instead of two little copies of the whole ship.",
-      "design": "Why: a ship you overkill splits along a seam (src/systems/hullFracture.js, pieceSpec ~:693; each piece carries data.fracturePiece 'seam' or 'remainder', data.fractureSeamId and data.fractureVisual, a copy of the victim's visual identity, ~:723). The renderer picks each piece's body in src/render/visualFactory.js wreckPackagedFile (~:4660) through fractureFragmentSpecForEntity (~:4618) and the table WRECK_FRAGMENT_FILES in src/render/bodyAdmissionFamilies.js (~:62). Only one pair of pieces exists, place_wasp_frag_bow/aft, cut from wholeships/wasp_production_v1.glb (the Lancer Sniper), and the table is keyed by ship def. Def ship_wasp is shared by wasp_swarmer, detonator_dart, choir_zealot, quiet_ghost and lancer_sniper (src/data/enemies.js shipId), so the Wasp Swarmer, the commonest Swarm enemy, which looks like wholeships/ashline_dart.glb (src/data/wholeShipVisualIdentity.js ~:136), breaks into a Lancer's nose and tail; so do the Choir Zealot (ashline_dart_choir) and the Quiet Ghost (wasp_quiet_ghost). Every other hull has no entry: its seam piece draws as a generic aftermath engine section and its remainder as the whole dead ship at a smaller size (checked 21 Dec by calling wreckPackagedFile on a reaver_pirate seam piece and remainder).\nHow the Wasp pieces were made, the model to copy: tools/blender/forge/ships/wasp_frag_bow.py and wasp_frag_aft.py (commit bd501fa01d). Each is authored in the intact hull's own coordinate frame, so it sits exactly where that part of the ship was: the bow keeps the nose and cockpit lofts forward of a cut plane CUT_X, the aft keeps everything behind it; both close the cut with a torn-alloy collar (material 'paint2.torn', '#4a3226'), three to five crumpled frame ribs leaning outward and ember edge strips. Build the new pieces from the same loft stations, plates and parts as the intact hull's forge script (copy the numbers; never eyeball a new shape). No MOTION_ groups and no motion bank in this job: the pieces are static bodies, and the torn-edge glow already comes from the kill-time ember pass (data.killedAt). Register each piece in tools/blender/forge/fleet.json beside \"wasp_frag_bow\"/\"wasp_frag_aft\" (~:1199) with layout \"place\", file \"place_<id>\", asset_id \"SF_<ID>\", part_id \"<id>\" and a one-line note. Look: blender -b --python tools/blender/forge/ships/<id>.py, then node scripts/fleet-look.mjs --file=assets/ships/forge/preview/place_<id>.glb --views=inspect,close,top and open the PNGs: the two pieces side by side must read as the front and back of that ship, cut cleanly, and nothing else. Publish: node tools/blender/forge/publish.mjs <id> for each piece (tools/blender/forge/FORGE.md, \"Build, look, publish\"); it writes the release part, render package and src/render/assetIndex.json entry. lengthShare for the table = the piece's length along x divided by the intact hull's length along x, both from their src/render/assetIndex.json \"bounds\" (index 0 and 3), rounded to three places. Publish rewrites the parts and release manifests, pilots.json, every render package, src/render/assetIndex.json and the census src/data/modelTruthCensus.json (the bd501fa01d commit shows the full set); commit them all. After adding the table entry, regenerate the archetype key table with node scripts/build-archetype-table.mjs (it rewrites src/data/archetypeNames.generated.js; --check verifies) because each body key is a breakage row. House style: worn neon-clockwork plate; the cut is white-hot metal fading to dull torn alloy, never flame.\n1. The intact body is tools/blender/forge/ships/ashline_rig.py (wholeships/ashline_rig.glb; used by reaver_pirate, tether_control_raider and the enemy_reaver_* asset refs, src/data/wholeShipVisualIdentity.js). Write rig_frag_bow.py and rig_frag_aft.py (ids rig_frag_bow, rig_frag_aft). Put CUT_X at the station where the forward cabin or prow block meets the main hull in ashline_rig.py, so roughly a third of the hull length goes with the bow.\n2. WRECK_FRAGMENT_FILES: add `'wholeships/ashline_rig.glb': { seam: { medium_forward_prow: { file: 'places/place_rig_frag_bow.glb', lengthShare: <bow share> } }, remainder: { '*': { file: 'places/place_rig_frag_aft.glb', lengthShare: <aft share> } } }` (ship_drifter mass 48 is the medium class). The Corsair's ashline_rig_corsair_blade and the Quiet ashline_rig_quiet are different shapes and keep today's look.\n3. Extend test/fracture-pieces-by-body.test.mjs: a reaver_pirate seam piece on medium_forward_prow returns 'places/place_rig_frag_bow.glb', its remainder 'places/place_rig_frag_aft.glb'.",
-      "check": "Open the fleet-look PNGs of both pieces (inspect, close, top) and judge them against the intact Rig. Then node scripts/test-kit/own-tree.mjs --own=<changed files> -- node --test --test-concurrency=1 test/fracture-pieces-by-body.test.mjs test/resident-breaks.test.mjs.",
+      "design": "Why: a ship you overkill splits along a seam (src/systems/hullFracture.js, pieceSpec ~:693; each piece carries data.fracturePiece 'seam' or 'remainder', data.fractureSeamId and data.fractureVisual, a copy of the victim's visual identity, ~:723). The renderer picks each piece's body in src/render/visualFactory.js wreckPackagedFile (~:4660) through fractureFragmentSpecForEntity (~:4618) and the table WRECK_FRAGMENT_FILES in src/render/bodyAdmissionFamilies.js (:69; STRUCT-FRAG-BY-BODY re-keys it by the intact body file). Only one pair of pieces exists, place_wasp_frag_bow/aft, cut from wholeships/wasp_production_v1.glb (the Lancer Sniper), and the table is keyed by ship def. Def ship_wasp is shared by wasp_swarmer, detonator_dart, choir_zealot, quiet_ghost and lancer_sniper (src/data/enemies.js shipId), so the Wasp Swarmer, the commonest Swarm enemy, which looks like wholeships/ashline_dart.glb (src/data/wholeShipVisualIdentity.js ~:136), breaks into a Lancer's nose and tail; so do the Choir Zealot (ashline_dart_choir) and the Quiet Ghost (wasp_quiet_ghost). Every other hull has no entry: its seam piece draws as a generic aftermath engine section and its remainder as the whole dead ship at a smaller size (checked 21 Dec by calling wreckPackagedFile on a reaver_pirate seam piece and remainder).\nHow the Wasp pieces were made, the model to copy: tools/blender/forge/ships/wasp_frag_bow.py and wasp_frag_aft.py (commit bd501fa01d). Each is authored in the intact hull's own coordinate frame, so it sits exactly where that part of the ship was: the bow keeps the nose and cockpit lofts forward of a cut plane CUT_X, the aft keeps everything behind it; both close the cut with a torn-alloy collar (material 'paint2.torn', '#4a3226'), three to five crumpled frame ribs leaning outward and ember edge strips. Build the new pieces from the same loft stations, plates and parts as the intact hull's forge script (copy the numbers; never eyeball a new shape). No MOTION_ groups and no motion bank in this job: the pieces are static bodies, and the torn-edge glow already comes from the kill-time ember pass (data.killedAt). Register each piece in tools/blender/forge/fleet.json beside \"wasp_frag_bow\"/\"wasp_frag_aft\" (~:1199) with layout \"place\", file \"place_<id>\", asset_id \"SF_<ID>\", part_id \"<id>\" and a one-line note. Look: blender -b --python tools/blender/forge/ships/<id>.py, then node scripts/fleet-look.mjs --file=assets/ships/forge/preview/place_<id>.glb --views=inspect,close,top and open the PNGs: the two pieces side by side must read as the front and back of that ship, cut cleanly, and nothing else. Publish: node tools/blender/forge/publish.mjs <id> for each piece (tools/blender/forge/FORGE.md, \"Build, look, publish\"); it writes the release part, render package and src/render/assetIndex.json entry. lengthShare for the table = the piece's length along x divided by the intact hull's length along x, both from their src/render/assetIndex.json \"bounds\" (index 0 and 3), rounded to three places. Publish rewrites the parts and release manifests, pilots.json, every render package, src/render/assetIndex.json and the census src/data/modelTruthCensus.json (the bd501fa01d commit shows the full set); commit them all. After adding the table entry, regenerate the archetype key table with node scripts/build-archetype-table.mjs (it rewrites src/data/archetypeNames.generated.js; --check verifies) because each body key is a breakage row. House style: worn neon-clockwork plate; the cut is white-hot metal fading to dull torn alloy, never flame.\n1. The intact body is tools/blender/forge/ships/ashline_rig.py (wholeships/ashline_rig.glb; used by reaver_pirate, tether_control_raider and the enemy_reaver_* asset refs, src/data/wholeShipVisualIdentity.js). Write rig_frag_bow.py and rig_frag_aft.py (ids rig_frag_bow, rig_frag_aft). CUT_X = 4.6, the aft edge of the ClawHead plate (ashline_rig.py:108). The bow keeps ClawHead, ClawPivot, both Jaw plates and their hazard bands, JawTeeth, JawRam, the Fairlead, the frame rail and KeelTube ends forward of x 4.6 (FRAME_X1 is 5.2) and the Cab loft stations at x 4.8 and 5.0; the aft keeps everything behind x 4.6, including the Cab cut at 4.6 and the Tether cable cut at the plane. The intact bounds run x -8.72 to 9.64 (src/render/assetIndex.json \"ashline-rig\"), so the bow is about 27% of the length.\n2. WRECK_FRAGMENT_FILES: add `'wholeships/ashline_rig.glb': { seam: { medium_forward_prow: { file: 'places/place_rig_frag_bow.glb', lengthShare: <bow share> } }, remainder: { '*': { file: 'places/place_rig_frag_aft.glb', lengthShare: <aft share> } } }` (ship_drifter mass 48 is the medium class). The Corsair's ashline_rig_corsair_blade and the Quiet ashline_rig_quiet are different shapes and keep today's look.\n3. Extend test/fracture-pieces-by-body.test.mjs: a reaver_pirate seam piece on medium_forward_prow returns 'places/place_rig_frag_bow.glb', its remainder 'places/place_rig_frag_aft.glb'.",
+      "check": "Open .devshots/fleet-look/place_rig_frag_bow_inspect.png, _close.png and _top.png and the same three for place_rig_frag_aft beside the intact Rig (node scripts/fleet-look.mjs --file=wholeships/ashline_rig.glb --views=inspect,top): the two pieces read as the claw-head front and the rail-and-engine back, cut cleanly. Then node tools/blender/forge/glbinfo.cjs assets/ships/parts/places/place_rig_frag_bow.glb lists ClawHead and no EngineBlock, and place_rig_frag_aft.glb lists EngineBlock and no ClawHead. Then node scripts/build-archetype-table.mjs --check, and node scripts/test-kit/own-tree.mjs --own=src/render/bodyAdmissionFamilies.js,src/data/archetypeNames.generated.js,src/render/assetIndex.json,src/data/modelTruthCensus.json,test/fracture-pieces-by-body.test.mjs -- node --test --test-concurrency=1 test/fracture-pieces-by-body.test.mjs test/resident-breaks.test.mjs test/ani08-wasp-frag-bank.test.mjs test/body-admission-families.test.mjs test/model-truth-census.test.mjs test/flight-visibility.test.mjs (the new case: a reaver_pirate seam piece on medium_forward_prow resolves 'places/place_rig_frag_bow.glb' and its remainder 'places/place_rig_frag_aft.glb').",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -74687,7 +74715,7 @@
       "wave": 40,
       "priority": 22,
       "seat": "codex",
-      "budgetMin": 100,
+      "budgetMin": 90,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
@@ -74697,7 +74725,9 @@
       "files": [
         "src/render/hullHitFlash.js",
         "src/render/instanceLayer/instanceAppearance.js",
-        "src/render/vfx.js"
+        "src/render/shipMicroMotion.js",
+        "src/render/vfx.js",
+        "+test/hull-strain.test.mjs"
       ],
       "tests": [
         "test/crowd-draw.test.mjs",
@@ -74706,8 +74736,8 @@
         "test/action-vfx.test.mjs"
       ],
       "player": "A ship near breaking reads as near breaking without any number: its seams glow hot along the panel lines and brighten as it weakens, and it shudders when it is hit, dragged or rammed. A pilot sees the moment to finish it, or to throw it while it still holds together.",
-      "design": "Read the presentation state the renderer already has for each hull (hull fraction from the entity snapshot the hit flash reads). No new sim state.\n1. Seams. Below 35% hull, add an emissive seam term in the same hull material path hullHitFlash.js owns: `seam = smoothstep(0.35, 0.0, hullFrac)`, drawn only where the hull has panel-line detail (use the existing normal/edge detail the hull shader has; if no edge mask exists, use a cheap world-space line pattern aligned to the hull axis, 3-4 lines per hull length). Colour: the hull's own engine-heat colour (warm amber for most, the faction tint where one exists), never white. Pulse at 1.2 Hz with 30% depth below 15% hull. Instanced hulls get it through instanceAppearance.js in the same attribute slot FX-HIT-SIDE-FLASH uses (one value; no material clone).\n2. Shudder under load. When a hull below 35% takes a hit, is on a Rope under tension, or scrapes a wall, offset its drawn transform by a 40 ms shake of amplitude 0.04 of its radius (render-only, never the sim pose). Ride the existing hit-hold/jolt path FX-HIT-WEIGHT built in vfx.js / shipMicroMotion; do not add a second jitter system.\n3. Reduced motion: no shudder, seams steady (no pulse). Reduced flash: seam intensity halved.\n4. Bosses: the same seam rule per boss piece, so a piece about to come off glows at its joints.\nSound (a creak at low hull) is a separate Astra audio row later; this row is look only.\nCheck: one world still of a Foundry hull at 20% hull at default zoom (world-stills now render through the live path), opened and judged: the seams read at fight distance and do not read as a shield or a pickup.",
-      "check": "node --check on changed files; one world still at 20% hull, opened.",
+      "design": "Read the presentation state the renderer already has for each hull (hull / hullMax from the entity snapshot the hit flash reads). No new sim state.\n1. Seams. Export a pure `hullStrainLevel(hullFrac, nowS, { reducedMotion, reducedFlash })` from src/render/hullHitFlash.js: 0 at hullFrac >= 0.35; else `seam = smoothstep(0.35, 0.0, hullFrac)`; below 0.15 it pulses at 1.2 Hz with 30% depth (`seam * (0.85 + 0.15 * Math.sin(2 * Math.PI * 1.2 * nowS))`); reducedMotion: no pulse; reducedFlash: halved. The hull shader has no panel-line or edge mask today, so the seam is a world-space line pattern along the hull's long axis: 4 lines per hull length, each 6% of the spacing wide (`step(0.94, fract(axisCoord * 4 / hullLength))`), emissive colour amber [1.0, 0.55, 0.18] (never white) times the level. Private draws get it on the material hullHitFlash already clones (the per-entity pass `syncHullHitFlash`); instanced hulls get the level in the spare `aInstParams2.z` slot of src/render/instanceLayer/instanceAppearance.js (the header :12-14 marks z and w spare; one value, no material clone), read in the same emissive patch that applies the flash.\n2. Shudder under load. When a hull below 35% takes a hit, is the target of a live tether under tension, or scrapes a wall, its drawn transform takes a 40 ms shake of amplitude 0.04 x its radius (render only, never the sim pose). Add it to the existing strike shudder in src/render/shipMicroMotion.js (the hit hold/jolt FX-HIT-WEIGHT built, :16 and :462); vfx.js feeds the trigger the way it feeds the hit book. No second jitter system.\n3. Reduced motion: no shudder, seams steady. Reduced flash: seam level halved.\n4. Bosses: the same seam rule per boss piece (each piece is its own hull), so a piece about to come off glows.\nSound (a creak at low hull) is a separate audio row later; this row is look only.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/hullHitFlash.js,src/render/instanceLayer/instanceAppearance.js,src/render/shipMicroMotion.js,src/render/vfx.js,test/hull-strain.test.mjs -- node --test test/hull-strain.test.mjs test/instance-appearance.test.mjs test/crowd-draw.test.mjs test/action-vfx.test.mjs. New test/hull-strain.test.mjs: hullStrainLevel is 0 at 0.35 and above, rises toward 1 at 0, pulses only below 0.15 and not under reducedMotion, halves under reducedFlash. Look: node scripts/engine/world-stills.mjs show foundry-r12-t300 and open .devshots/world-stills/foundry-r12-t300.png: full-hull ships look unchanged. The lead judges the seams on a weakened hull in the next play.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -77122,7 +77152,7 @@
       "dependsOn": [
         "SIM-START-CARD",
         "SIM-PILOT-DEEDS",
-        "CONTENT-BOSS-SPOILS-FIGHT"
+        "CONTENT-BOSS-SPOILS-FIGHT-PICKUP"
       ],
       "files": [
         "src/systems/runSession.js",
@@ -81584,6 +81614,754 @@
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
       "outcome": "When a card you turned down last hand is dealt again, its corner carries a small cut notch, so a repeat reads as a repeat."
+    },
+    {
+      "id": "CONTENT-BOSS-SPOILS-FIGHT-JAW",
+      "board": "design",
+      "title": "Kill the Iron Maw and its jaw rides your nose next round",
+      "domain": "CONTENT",
+      "lane": "content",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 20,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [
+        "PLAY-BOSS-ENTRANCE-PLATE"
+      ],
+      "files": [
+        "src/data/swarmSpoils.js",
+        "src/systems/swarmSpoils.js",
+        "src/sim/schedule.js",
+        "src/systems/survivalDraft.js",
+        "src/runtime/nodeSystemFactoryTable.js",
+        "src/runtime/workerSystemFactoryTable.js",
+        "src/ui/gameGraphModules.js",
+        "src/ui/gameGraphWaves.js",
+        "test/swarm-spoils.test.mjs"
+      ],
+      "tests": [
+        "test/night-x10.test.mjs",
+        "test/swarm-win.test.mjs",
+        "test/night-x19.test.mjs",
+        "test/ai-core-pace.test.mjs"
+      ],
+      "player": "After the Iron Maw dies, the next round opens with the glass saying \"Maw's jaw. Ram the small ones.\" Ram a small ship to swallow it; each one swallowed fires back out with the next shot as a heavy slug that punches through. It burns out when that round ends.",
+      "design": "Brief plans/first-hour/briefs/dir.bosses.md D2 (the owner and its row contract) and B1 (the Jaw). Director 20 Dec (Part E): build the spoils owner and the Iron Maw's Jaw; CONTENT-SPOILS-THROWS, -HULL and -ARMS build the other spoils against this contract. The pickup body is the next step (CONTENT-BOSS-SPOILS-FIGHT-PICKUP); here the spoil arms itself at the next round's start.\n1. New src/data/swarmSpoils.js exports `SWARM_SPOILS`, a frozen map of rows `{ id, bossId, glass, fitting, ...numbers }`; first row `jaw: Object.freeze({ id: 'jaw', bossId: 'iron_maw', glass: \"Maw's jaw. Ram the small ones.\", fitting: 'jaw', coneWu: 110, halfAngle: 0.61, closeSpeed: 60, swallowMaxMass: 40, store: 3, slugMass: 40, slugSpeed: 460, slugKillHull: 200, slugLifeS: 2.5 })`.\n2. New src/systems/swarmSpoils.js, the one owner, a system object like the others in the factory tables. On `swarm:bossDown` (src/systems/swarmJuice.js:1306; PLAY-BOSS-ENTRANCE adds `bossId`) in a Swarm run whose bossId has a SWARM_SPOILS row it writes `state.run.swarmSpoil = { id, wave: payload.wave + 1, armed: false, stored: 0 }` (one at a time; a newer boss replaces an unspent spoil). On `run:waveStarted` (src/systems/survivalRun.js:507) whose wave equals spoil.wave it arms: calls the handler's arm, sets armed, and emits `swarm:announce { kind: 'spoil', text: row.glass, count: 1 }` (src/ui/swarmJuiceHud.js `_onAnnounce` :1012 shows any kind). On `run:waveCleared` for that wave, on `run:ended`, or on `player:death`, it disarms: handler disarm, emits `swarm:spoilBurnedOut { id }`, and clears state.run.swarmSpoil. Handlers are keyed by row id with `arm(host, state, spoil)`, `step(host, state, spoil)` (every fixed tick while armed), `disarm(host, state, spoil)` and `onEvent(host, state, spoil, event, payload)`; the owner subscribes once to `tether:released`, `telekinesis:cast`, `physics:impact` and `combat:fire` and forwards them only to the armed spoil. Register it with one row in src/sim/schedule.js beside swarmElites (:326): `system(175, 'swarmSpoils', table(SWARM), { events: SWARM, cap: RUN }),`, then run `npm run generate -- --only=system-bindings,game-graph` (scripts/generated.mjs): it rewrites the generated blocks of src/runtime/nodeSystemFactoryTable.js and src/runtime/workerSystemFactoryTable.js (never hand-edit them) and src/ui/gameGraphModules.js / gameGraphWaves.js; keep any other file it rewrites in the receipt. Then `registry.get('swarmSpoils')` reaches it. Deterministic: state.simTime and state.tick only; the spoil rides state.run and is never saved outside the run.\n3. The Jaw handler. step: for each live hostile ship (team differs from the player's) with mass <= 40 whose centre is within 110 WU ahead of the player's nose and within 0.61 rad of the nose heading, while the pilot's closing speed on it (relative velocity along the line between them) is >= 60 WU/s and stored < 3: swallow it by routing a killing packet so the round counts the kill (`getCombatKernel(ctx).routeDamage({ attackerId: state.playerId, targetId, packet: scalarHitToDamagePacket({ damage: target.hull, damageType: 'kinetic', pos: target.pos, source: { kind: 'boss_spoil', spoilId: 'jaw' } }), origin: { kind: 'boss_spoil', id: state.playerId } })`, the pattern at src/systems/hazardTotems.js:507-513) and then `host.ctx.helpers.removeEntity(targetId, { immediate: true })` so no wreck is left; stored += 1. onEvent `combat:fire` with ownerId === state.playerId (weapons.js:1650 and :2140; payload origin and dir) while stored > 0: stored -= 1 and launch a slug with `spawnPayloadEntity(state, { payloadType: 'jaw_slug', pos: origin, vel: dir * 460, mass: 40, radius: 6, ownerId: state.playerId }, host.ctx.helpers)` (src/combat/industrialBeam.js:172); until the next step gives it a look it draws as the default payload body. onEvent `physics:impact` involving a slug: the other body, if alive, not a boss and hull <= 200, gets the same killing packet (source spoilId 'jaw_slug'); the slug's first kill leaves it flying, its second contact of any kind or 2.5 s of life removes it.\n4. src/systems/survivalDraft.js: delete the bench's BOSS SPOILS take (:336-342): the `const spoils = wave === 10 && this.state.stunts?.rewards?.clearedWaves?.[10];` line, the `(spoils && item.id === 'snarl')` skip in the gear loop and `if (spoils) take(['snarl', 'incinerator', 'sticky'], 'BOSS SPOILS');`.\n5. A run resumed from the breath after a boss round starts without its spoil: a note, not a fix. A spoil never appears in Adventure. This moves Swarm replays past round 5.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/swarmSpoils.js,src/systems/swarmSpoils.js,src/sim/schedule.js,src/systems/survivalDraft.js,src/runtime/nodeSystemFactoryTable.js,src/runtime/workerSystemFactoryTable.js,src/ui/gameGraphModules.js,src/ui/gameGraphWaves.js,test/swarm-spoils.test.mjs -- node --test test/swarm-spoils.test.mjs test/night-x10.test.mjs test/swarm-win.test.mjs. New test/swarm-spoils.test.mjs: an Iron Maw swarm:bossDown { bossId: 'iron_maw', wave: 5 } records { id: 'jaw', wave: 6 }; run:waveStarted { wave: 6 } arms it and announces the glass line; a 30 t hostile closing at 70 WU/s inside the cone is swallowed (stored 1); the next player combat:fire launches a 40 t jaw_slug at 460 WU/s; the slug kills a 150-hull hostile and keeps flying; run:waveCleared { wave: 6 } disarms and clears it. Remove any BOSS SPOILS bench case from test/night-x10.test.mjs. Then the same own-tree prefix -- npm run -s check:sim:quick; node scripts/generated.mjs --check --only=system-bindings,game-graph; name the moved replays.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:CONTENT-BOSS-SPOILS-FIGHT-JAW"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "After the Iron Maw dies, the next round opens with the glass saying \"Maw's jaw. Ram the small ones.\" Ram a small ship to swallow it; each one swallowed fires back out with the next shot as a heavy slug that punches through. It burns out when that round ends.",
+      "brief": "plans/first-hour/briefs/dir.bosses.md"
+    },
+    {
+      "id": "CONTENT-BOSS-SPOILS-FIGHT-PICKUP",
+      "board": "design",
+      "title": "The Maw's jaw breaks off the wreck, and you bolt it on",
+      "domain": "CONTENT",
+      "lane": "content",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 20,
+      "seat": "astra-high",
+      "budgetMin": 75,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [
+        "CONTENT-BOSS-SPOILS-FIGHT-JAW"
+      ],
+      "files": [
+        "src/systems/swarmSpoils.js",
+        "src/render/visualFactory.js",
+        "src/render/vfx.js",
+        "test/swarm-spoils.test.mjs"
+      ],
+      "tests": [
+        "test/content-manifest-closed.test.mjs",
+        "test/ruud.test.mjs",
+        "test/ruckus.test.mjs",
+        "test/action-vfx.test.mjs"
+      ],
+      "player": "After the Iron Maw dies its jaw breaks off the wreck. Rope it or fly into it in the breath and it bolts onto the pilot's nose, lit, with three teeth lamps that light one per ship swallowed. Leave it and it flies to the pilot at the next round's start.",
+      "design": "Brief plans/first-hour/briefs/dir.ten-moments.md moment 3 (a body broken off the wreck that the pilot bolts on in the breath) and dir.bosses.md D2.\n1. src/systems/swarmSpoils.js: when it records a spoil it also spawns the body at the boss's last position with `spawnPayloadEntity(state, { payloadType: 'boss_spoil', pos, vel: { x: 0, z: 0 }, mass: 120, radius: 14, ownerId: null, salvagePool: {} }, host.ctx.helpers)` and writes `data.spoilId = spoil.id` on it. It bolts on (removes the body, sets `spoil.bolted = true`, emits `swarm:spoilBolted { id, bossId }`, which Kiln answers with 'Wear it. It's still warm.' through CONTENT-KILN-LINE-BANK) on `tether:latched` whose target is that body, or when the player's hull touches it (`physics:impact` between the player and the body). An unbolted body is pulled to the player at 300 WU/s when spoil.wave starts and bolts on contact; arming still happens on run:waveStarted as step 1 built. The body is transient (never saved).\n2. The fitting the player sees. While armed, the owner mirrors `{ id, stored }` onto `player.data.swarmSpoil` (the owner is the only writer; it deletes the field on disarm). src/render/vfx.js draws it like `_lineHardware` (:2728, updated each frame with the player entity): a gunmetal jaw plate on the nose (box 0.6 x radius wide, 0.35 x radius deep, at the nose) with three amber teeth lamps (0xffb35c) across its front edge, lamp i lit when i < stored, and a burn-out puff (the existing spark spawn, 12 sparks, colour 0xffb35c) on `swarm:spoilBurnedOut`.\n3. src/render/visualFactory.js: the `boss_spoil` body draws as the same jaw plate at body scale with all three lamps lit, and the `jaw_slug` body (step 1) as a short gunmetal slug with an amber tip lamp, both following the survivor pod's pattern (`isSurvivorPodEntity` branch, :8695).",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/swarmSpoils.js,src/render/visualFactory.js,src/render/vfx.js,test/swarm-spoils.test.mjs -- node --test test/swarm-spoils.test.mjs test/content-manifest-closed.test.mjs. Add to test/swarm-spoils.test.mjs: bossDown spawns exactly one boss_spoil body; tether:latched on it emits swarm:spoilBolted once and removes it; an untouched body is pulled in and bolted at the next round's start; player.data.swarmSpoil.stored follows swallows and the field is gone after disarm. npm run -s check:sim:quick; name the moved replays. The lead looks at the jaw in the next play past round 5.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:CONTENT-BOSS-SPOILS-FIGHT-PICKUP"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "After the Iron Maw dies its jaw breaks off the wreck. Rope it or fly into it in the breath and it bolts onto the pilot's nose, lit, with three teeth lamps that light one per ship swallowed. Leave it and it flies to the pilot at the next round's start.",
+      "brief": "plans/first-hour/briefs/dir.bosses.md"
+    },
+    {
+      "id": "CONTENT-MID-SHELF-STOCK",
+      "board": "design",
+      "title": "The Helios yard stocks three fittings between the Pelican and the Wasp",
+      "domain": "CONTENT",
+      "lane": "content",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 20,
+      "seat": "astra-high",
+      "budgetMin": 45,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "CONTENT-HULL-VERBS-REEL"
+      ],
+      "files": [
+        "src/data/modules.js",
+        "test/mid-shelf.test.mjs"
+      ],
+      "tests": [
+        "test/ship-stats.test.mjs",
+        "test/night-l07.test.mjs",
+        "test/hull-burst.test.mjs"
+      ],
+      "player": "Between the Pelican at 12,000 and the Wasp at 28,000 the Helios yard sells a faster winch, a ramming dash and a point-defense turret, each changing what the ship does.",
+      "design": "The money curve: 5,000 cr start, Pelican 12,000 at Helios (src/data/ships.js:132), Wasp 28,000, Hornet 78,000 (ships.js:509); the design rate is 6,000 cr an hour (src/economy/economyModel.js:21-27). Do not change the earning rate or any other price. In src/data/modules.js add a `shopOffers` field (the shape the Helios rows already use: `shopOffers: { station_helios: { price: 12000 } }`) to three existing S-size utility rows, which fit the one S utility slot of the Hitch, the Pelican and the Wasp: mod_winch_hd (:607, reel 1.8x, spool 1.5x) `{ station_helios: { price: 14000 } }`; mod_pinball_rush (:649, hold Boost and release for a charged ramming dash) `{ station_helios: { price: 18000 } }`; mod_pds_servo_s (:491, knocks down a close shot or missile) `{ station_helios: { price: 23000 } }`. A shop offer stocks the item without its research (stationShopOffer, src/systems/ships.js:119-136); no afterStarterTicket key. Each must be visible on the hull (FX-LOAD-SHOWS). New test/mid-shelf.test.mjs: `stationShopOffer(def, 'station_helios')` returns 14,000, 18,000 and 23,000 for the three, and null for each at station_ceres.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/modules.js,test/mid-shelf.test.mjs -- node --test test/mid-shelf.test.mjs test/ship-stats.test.mjs test/night-l07.test.mjs. Look: node scripts/ui-bench.mjs --shot=station-shipworks and open the PNG: the three are on the Helios rack at 14,000, 18,000 and 23,000.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:CONTENT-MID-SHELF-STOCK"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Between the Pelican at 12,000 and the Wasp at 28,000 the Helios yard sells a faster winch, a ramming dash and a point-defense turret, each changing what the ship does."
+    },
+    {
+      "id": "CONTENT-MID-SHELF-GOAL",
+      "board": "design",
+      "title": "Mark one thing to save for, and the Rig counts down to it",
+      "domain": "CONTENT",
+      "lane": "content",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 20,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "CONTENT-MID-SHELF-STOCK"
+      ],
+      "files": [
+        "src/ui/station/screens/shipworks.js",
+        "src/systems/ships.js",
+        "src/core/gameState.js",
+        "src/core/mainToSimEventSurface.js",
+        "test/shop-goal.test.mjs"
+      ],
+      "tests": [
+        "test/r2-crt-03.test.mjs",
+        "test/hull-burst.test.mjs",
+        "test/ship-stats.test.mjs",
+        "test/ilex-ark.test.mjs"
+      ],
+      "player": "In shipworks the pilot marks one fitting or hull as the goal, and the Rig shows 'Heavy-Duty Winch: 3,400 to go'.",
+      "design": "1. Saved field: `shopGoal: null` in defaultPlayer (src/core/gameState.js:14); when set it is `{ kind: 'module' | 'ship', id }`. The player record is saved whole and restored key by key over the defaults (src/save/saveSystem.js ~:4273-4294), so older saves load with null and need no migration. One goal at a time; marking another replaces it; buying the goal (`module:purchased` / `ship:purchased` with that id) clears it.\n2. The writer: shipworks emits `ui:setShopGoal { kind, id }` (id null clears) the way it emits `ui:buyModule` (src/ui/station/screens/shipworks.js:5140-5172); src/systems/ships.js handles it beside the `ui:buyModule` handler (:2154) and is the one writer of `state.player.shopGoal`. Add the event to the main-to-sim surface by running `npm run generate -- --only=event-surface` (it rewrites src/core/mainToSimEventSurface.js, where `ui:buyModule` sits at :187).\n3. src/ui/station/screens/shipworks.js: each rack item and hull card gets a toggle 'Save for this' / 'Saving for this', reachable by keyboard, pad and touch like Buy. The Rig (shipworks rig 'adventure', ui-bench id rig-adventure) shows one line under the credits: `${name}: ${(price - credits).toLocaleString('en-US')} to go`, or `${name}: in reach` when credits >= price; price is the Helios offer when docked at Helios (stationShopOffer), else the catalog price. Export the line builder as `shopGoalLine(def, price, credits)` for the next step.\n4. New test/shop-goal.test.mjs: defaultPlayer().shopGoal is null; ui:setShopGoal through the ships system sets and clears it; buying the goal clears it; shopGoalLine reads 'Heavy-Duty Winch: 3,400 to go' at 10,600 credits against 14,000 and 'Heavy-Duty Winch: in reach' at 14,000.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/station/screens/shipworks.js,src/systems/ships.js,src/core/gameState.js,src/core/mainToSimEventSurface.js,test/shop-goal.test.mjs -- node --test test/shop-goal.test.mjs test/r2-crt-03.test.mjs test/ship-stats.test.mjs; node scripts/generated.mjs --check --only=event-surface. Look: node scripts/ui-bench.mjs --shot=station-shipworks,rig-adventure and open both PNGs; then node scripts/ui-bench.mjs --shot=station-shipworks --walk.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:CONTENT-MID-SHELF-GOAL"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "In shipworks the pilot marks one fitting or hull as the goal, and the Rig shows 'Heavy-Duty Winch: 3,400 to go'."
+    },
+    {
+      "id": "CONTENT-MID-SHELF-RECEIPTS",
+      "board": "design",
+      "title": "The dock and the sale receipt say what the money is for",
+      "domain": "CONTENT",
+      "lane": "content",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 20,
+      "seat": "astra-high",
+      "budgetMin": 45,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "CONTENT-MID-SHELF-GOAL"
+      ],
+      "files": [
+        "src/ui/dockArrival.js",
+        "src/ui/station/tradeReceipt.js",
+        "test/shop-goal.test.mjs"
+      ],
+      "tests": [
+        "test/long-berth-445.test.mjs",
+        "test/inf-quiet-berth.test.mjs",
+        "test/pb-wire-trade.test.mjs",
+        "test/pb-trade-residue.test.mjs"
+      ],
+      "player": "With a goal set, every dock shows 'Heavy-Duty Winch: 3,400 to go' and a sale receipt ends 'For the Heavy-Duty Winch: 3,400 to go.'",
+      "design": "1. src/ui/dockArrival.js `buildDockArrival`: when `state.player.shopGoal` is set, add the goal line from `shopGoalLine` (shipworks.js, CONTENT-MID-SHELF-GOAL). 2. src/ui/station/tradeReceipt.js: a sale receipt adds `For the ${name}: ${n} to go.` (or `For the ${name}: in reach.`) after the sale total when a goal is set. No new currency; the earning rate is unchanged. Refusal lines follow CONTENT-VOICE-STATIONS. 3. Add to test/shop-goal.test.mjs: buildDockArrival carries the goal line with a goal and not without one; the sale receipt text ends with the goal sentence.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/dockArrival.js,src/ui/station/tradeReceipt.js,test/shop-goal.test.mjs -- node --test test/shop-goal.test.mjs. Look: node scripts/ui-bench.mjs --shot=station-dock,station-market and open both PNGs.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:CONTENT-MID-SHELF-RECEIPTS"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "With a goal set, every dock shows 'Heavy-Duty Winch: 3,400 to go' and a sale receipt ends 'For the Heavy-Duty Winch: 3,400 to go.'"
+    },
+    {
+      "id": "SIM-HEIGHT-COMBAT-SHOTS",
+      "board": "engine",
+      "title": "In a deep place a shot goes where the sight points, and floors stop it",
+      "domain": "SIM",
+      "lane": "sim",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 30,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [
+        "PLAY-RISE-DESCEND",
+        "PLAY-CHASE-SIGHT-GRAB"
+      ],
+      "files": [
+        "src/systems/weapons.js",
+        "src/combat/lineOfSight.js",
+        "test/height-combat-shots.test.mjs"
+      ],
+      "tests": [
+        "test/r2-rw-02.test.mjs",
+        "test/mothlight.test.mjs",
+        "test/r2-air-02.test.mjs",
+        "test/kilnback-route.test.mjs"
+      ],
+      "player": "Inside a deep place a shot climbs or dives along the sight line, and a floor, roof or closed hatch leaf stops it.",
+      "design": "Inside a depth box only: the box test is `depthBoxAt(owner, x, z, y)` (src/core/physics/floorLaw.js:31) on the body height read by `bodyHeight(rec)` (src/core/physics/floorLaw.js:39; SIM-HEIGHT-STATE puts height on entity.pos.y). Outside a box every change keeps today's planar math exactly: gate on the box test, never on the camera. 1. src/systems/weapons.js `_spawnProjectile` (:2389): when the shooter is in a box, the projectile carries y (the muzzle at the shooter's height) and vy from the three-dimensional aim (the chase sight, PLAY-CHASE-SIGHT; in overhead the aim is level at the ship's own height, so overhead stays a level fight) and advances y with vy; it dies when y leaves the box's floorY..ceilingY. 2. src/combat/lineOfSight.js: `segmentHitsProxy` (:64) and `witnessLineOfSight` (:297) take endpoint heights when both ends are in a box and treat the box floor and ceiling as blocking. Hatch leaves do not exist at HEAD (CONTENT-UNDERDECK-SHELL adds them); when they land, a closed leaf blocks the same way. Name the moved replays (box routes only).",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/weapons.js,src/combat/lineOfSight.js,test/height-combat-shots.test.mjs -- node --test test/height-combat-shots.test.mjs test/r2-rw-02.test.mjs test/mothlight.test.mjs (new: a shot aimed 20 degrees up inside a box gains height; the same shot outside a box stays at y 0 with today's path; a segment through the box floor is blocked). Same own-tree prefix -- npm run -s check:sim:quick; behaviour-lock in a private folder; name any moved replay.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:SIM-HEIGHT-COMBAT-SHOTS"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Inside a deep place a shot climbs or dives along the sight line, and a floor, roof or closed hatch leaf stops it."
+    },
+    {
+      "id": "SIM-HEIGHT-COMBAT-BLASTS",
+      "board": "engine",
+      "title": "In a deep place a blast is a ball, not a disc",
+      "domain": "SIM",
+      "lane": "sim",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 30,
+      "seat": "astra-high",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [
+        "SIM-HEIGHT-COMBAT-SHOTS"
+      ],
+      "files": [
+        "src/systems/weapons.js",
+        "src/systems/fields.js",
+        "test/height-combat-blasts.test.mjs"
+      ],
+      "tests": [
+        "test/ruud.test.mjs",
+        "test/rubric.test.mjs",
+        "test/r2-rw-02.test.mjs",
+        "test/mothlight.test.mjs"
+      ],
+      "player": "Inside a deep place a blast or a field reaches a body by its true distance, so a ship above or below the blast is hit less or not at all.",
+      "design": "Inside a depth box only: the box test is `depthBoxAt(owner, x, z, y)` (src/core/physics/floorLaw.js:31) on the body height read by `bodyHeight(rec)` (src/core/physics/floorLaw.js:39; SIM-HEIGHT-STATE puts height on entity.pos.y). Outside a box every change keeps today's planar math exactly: gate on the box test, never on the camera. 1. src/systems/weapons.js blast falloff (:2894-2903, `falloff = 1 - (dist - body.radius) / blastR`) and the gravity-well pull (:2867-2872): when blast and body are both in a box, dist includes the height difference. 2. src/systems/fields.js: the distance read of the field kernel (the `this._kernel` it registers fields with) and `_applyPressureFront` (:2606, `r = Math.hypot(dx, dz)` :2618) use the same true distance inside a box. Name the moved replays (box routes only).",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/weapons.js,src/systems/fields.js,test/height-combat-blasts.test.mjs -- node --test test/height-combat-blasts.test.mjs test/ruud.test.mjs test/rubric.test.mjs (new: a body 30 WU above a blast inside a box takes less impulse than one level with it at the same planar distance; outside a box both take today's value). Same prefix -- npm run -s check:sim:quick; behaviour-lock in a private folder.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:SIM-HEIGHT-COMBAT-BLASTS"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Inside a deep place a blast or a field reaches a body by its true distance, so a ship above or below the blast is hit less or not at all."
+    },
+    {
+      "id": "SIM-HEIGHT-COMBAT-ROPE",
+      "board": "engine",
+      "title": "In a deep place the Rope and telekinesis reach up and down",
+      "domain": "SIM",
+      "lane": "sim",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 30,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [
+        "SIM-HEIGHT-COMBAT-BLASTS"
+      ],
+      "files": [
+        "src/systems/tetherGameplay.js",
+        "src/systems/telekinesis.js",
+        "test/height-combat-rope.test.mjs"
+      ],
+      "tests": [
+        "test/r2-rw-02.test.mjs",
+        "test/mothlight.test.mjs",
+        "test/ruud.test.mjs",
+        "test/rubric.test.mjs"
+      ],
+      "player": "Inside a deep place the Rope latches the nearest body above or below inside its reach, its cable is solved in three dimensions so a swing can carry the ship up and over, and telekinesis takes the body under the sight and throws it along the sight line.",
+      "design": "Inside a depth box only: the box test is `depthBoxAt(owner, x, z, y)` (src/core/physics/floorLaw.js:31) on the body height read by `bodyHeight(rec)` (src/core/physics/floorLaw.js:39; SIM-HEIGHT-STATE puts height on entity.pos.y). Outside a box every change keeps today's planar math exactly: gate on the box test, never on the camera. 1. src/systems/tetherGameplay.js `_acquireCommandTarget` (:598): inside a box the nearest valid body is measured in three dimensions within the same reach; the cable length and tension use the 3D separation, so the pull has a vertical part. 2. src/systems/telekinesis.js: inside a box `_coldGrip` (:321) takes the single body under the chase sight and `_fire` (:432) throws along the sight line including its vertical part. Name the moved replays (box routes only).",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/tetherGameplay.js,src/systems/telekinesis.js,test/height-combat-rope.test.mjs -- node --test test/height-combat-rope.test.mjs test/r2-rw-02.test.mjs test/mothlight.test.mjs (new: inside a box the Rope latches a body 40 WU above over a nearer-in-plan body 80 WU away in 3D; a latch across the box floor is refused; outside a box the pick is today's). Same prefix -- npm run -s check:sim:quick; behaviour-lock in a private folder.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:SIM-HEIGHT-COMBAT-ROPE"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Inside a deep place the Rope latches the nearest body above or below inside its reach, its cable is solved in three dimensions so a swing can carry the ship up and over, and telekinesis takes the body under the sight and throws it along the sight line."
+    },
+    {
+      "id": "FX-MUSIC-ARRANGEMENT-ROUND",
+      "board": "sound",
+      "title": "A Swarm round builds from drums alone to the full band",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 23,
+      "seat": "codex",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/audio/scoreDirector.js",
+        "src/audio/audioSystem.js",
+        "test/pit-round-layers.test.mjs"
+      ],
+      "tests": [
+        "test/x4-boss-stem.test.mjs",
+        "test/cv-ear-stunt-chain.test.mjs",
+        "test/ear-score-director.test.mjs",
+        "test/swarm-worker-score-control.test.mjs"
+      ],
+      "player": "A round opens on drums alone, the bass comes in as the room fills, the harmony arrives once the pilot holds two cards, the lead rides every chain, and the round ends on a one-bar fill into a chord held through the breath.",
+      "design": "The pit score today picks one of four whole-mix rows by rank (PIT_ROUNDS, src/audio/scoreDirector.js:276; pitScoreRow :280; syncPitScore :747) over stems whose schedulers call playKick/playHiHat/playClap, playBass and playNote (scoreDirector.js :916-1582). Add four layer gains inside a round, each 0 or 1, applied as a multiplier on the velocity of that role's calls in every stem scheduler: pulse = kick, hi-hat, clap; bass = playBass; harmony = chord and pad notes; lead = melody notes and playThemeMotif.\n1. Export a pure `pitRoundLayers({ alive, peakAlive, cards, chainLive, barsSinceChain })` from scoreDirector.js: pulse 1 always; bass 1 when alive >= Math.max(3, Math.ceil(peakAlive / 2)) where peakAlive is the most hostiles alive at once so far this round; harmony 1 when cards >= 2; lead 1 while chainLive or barsSinceChain < 4.\n2. The facts (src/audio/audioSystem.js, presentation only): alive = entities with `type === 'ship'`, `team === 2` and `alive !== false`, counted once a bar (no round owner publishes a live count at HEAD); peakAlive resets on `swarm:roundSlam` (:2671); cards = `swarmRankTotal(state.run)` (kept on `run:primitiveRanked`, :2667); chainLive from `swarm:chain` / `swarm:chainBroken` (:2649-2652). Never a timer.\n3. Every gain change lands on the next bar line (nextPhraseBoundary, :214, bars = 1); no layer cuts mid-note.\n4. Round clear (`swarm:roundClear`): one bar of drum fill (kick on every eighth, then a clap on beat 4), then the round's current chord (scoreChordForBar, :201) held as a pad through the breath; the next round's pulse enters on the downbeat after `swarm:roundSlam`.\n5. Boss rounds keep PIT_BOSS (:277) and its figures (FX-BOSS-FIGURES); the layers apply to ordinary rounds only. Adventure is untouched.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/audio/scoreDirector.js,src/audio/audioSystem.js,test/pit-round-layers.test.mjs -- node --test test/pit-round-layers.test.mjs test/ear-score-director.test.mjs test/x4-boss-stem.test.mjs test/swarm-worker-score-control.test.mjs. New test: pitRoundLayers gives pulse only at alive 1 of peak 10; bass at alive 5 of peak 10; harmony at cards 2; lead while a chain is live and for 3 more bars, off at the 4th.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-MUSIC-ARRANGEMENT-ROUND"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "A round opens on drums alone, the bass comes in as the room fills, the harmony arrives once the pilot holds two cards, the lead rides every chain, and the round ends on a one-bar fill into a chord held through the breath."
+    },
+    {
+      "id": "FX-MUSIC-ARRANGEMENT-ROOMS",
+      "board": "sound",
+      "title": "Each room plays its lead on its own instrument",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 23,
+      "seat": "codex",
+      "budgetMin": 45,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "FX-MUSIC-ARRANGEMENT-ROUND"
+      ],
+      "files": [
+        "src/audio/scoreDirector.js",
+        "src/data/audioRecipes.js",
+        "test/pit-round-layers.test.mjs"
+      ],
+      "tests": [
+        "test/ear-score-room-tone.test.mjs",
+        "test/x4-boss-stem.test.mjs",
+        "test/cv-ear-stunt-chain.test.mjs",
+        "test/kit.test.mjs"
+      ],
+      "player": "The Foundry's lead is struck metal, the Cryo room's is glass, Lagrange's is a bowed tone.",
+      "design": "The lead layer (FX-MUSIC-ARRANGEMENT-ROUND) picks its voice by the run's arenaId: helios_core struck metal (fast attack, 0.6 s ring, inharmonic partials at 1, 2.76 and 5.4), cryo_drift glass (sine pair 1 and 3.01 with a 1.2 s decay), lagrange_crucible a bowed tone (sawtooth through a 900 Hz low-pass, 80 ms swell). cinder_sluice and any other room keep today's lead. The three voices are synth recipes in MUSIC_STEMS (src/data/audioRecipes.js:5289) and are chosen in the lead's playNote call in scoreDirector.js.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/audio/scoreDirector.js,src/data/audioRecipes.js,test/pit-round-layers.test.mjs -- node --test test/pit-round-layers.test.mjs test/ear-score-room-tone.test.mjs (new case: the lead voice for helios_core, cryo_drift and lagrange_crucible is three different recipes; cinder_sluice gets the default).",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-MUSIC-ARRANGEMENT-ROOMS"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "The Foundry's lead is struck metal, the Cryo room's is glass, Lagrange's is a bowed tone."
+    },
+    {
+      "id": "FX-MUSIC-ARRANGEMENT-ADVENTURE",
+      "board": "sound",
+      "title": "In Adventure a danger layer comes in with heat or a gun in range, and leaves eight seconds after",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 23,
+      "seat": "codex",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "PLAY-OUTLAW-HOUR",
+        "FX-MUSIC-ARRANGEMENT-ROOMS"
+      ],
+      "files": [
+        "src/audio/scoreDirector.js",
+        "src/audio/audioSystem.js",
+        "test/adventure-danger-layer.test.mjs"
+      ],
+      "tests": [
+        "test/ear-score-director.test.mjs",
+        "test/bellhop.test.mjs",
+        "test/hit-voice.test.mjs",
+        "test/x4-boss-stem.test.mjs"
+      ],
+      "player": "Flying in Adventure, a danger layer joins the sector bed when the pilot has heat or a hostile is inside gun range, and leaves eight seconds after both are gone. Shaking the law drops it at once: the bed plays alone for four bars.",
+      "design": "1. In the Adventure score (createScoreDirector, src/audio/scoreDirector.js:331; phaseStemWeights :241), the danger layer is the fight stem C at weight 0.35 on top of whatever phase plays, entering on the next bar when heat is above zero (`heat:changed`, audioSystem.js:2812) or a hostile is within the player's longest fitted gun range, and leaving on the next bar after 8 s with neither.\n2. On `heat:escaped` (PLAY-OUTLAW-HOUR) the danger layer cuts at the next bar and only the sector bed (applyPlaceBed, sectorScoreBeds.js) plays for 4 bars before the arrangement returns.\n3. Everything is bar-quantised; no layer cuts mid-note. Swarm is untouched.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/audio/scoreDirector.js,src/audio/audioSystem.js,test/adventure-danger-layer.test.mjs -- node --test test/adventure-danger-layer.test.mjs test/ear-score-director.test.mjs test/bellhop.test.mjs (new: the layer enters on heat > 0 at the next bar, stays 8 s after heat and range clear, and heat:escaped cuts it and holds the bed alone for 4 bars).",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-MUSIC-ARRANGEMENT-ADVENTURE"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Flying in Adventure, a danger layer joins the sector bed when the pilot has heat or a hostile is inside gun range, and leaves eight seconds after both are gone. Shaking the law drops it at once: the bed plays alone for four bars."
+    },
+    {
+      "id": "CONTENT-TWO-VIEW-JOBS-SWEEP",
+      "board": "design",
+      "title": "The Sweep: thirty loose mines into a hulk before the convoy comes through",
+      "domain": "CONTENT",
+      "lane": "content",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 30,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [
+        "PLAY-BREAK-ROLL",
+        "PLAY-CHASE-SIGHT-GRAB"
+      ],
+      "files": [
+        "src/systems/plants/ceresSweep.js",
+        "scripts/lib/plantOrder.mjs",
+        "src/runtime/flightPlants.js",
+        "src/story/campaign47a/embodiedMissions.js",
+        "src/data/missionsData.js",
+        "src/systems/missionBoardOps.js",
+        "test/ceres-sweep.test.mjs"
+      ],
+      "tests": [
+        "test/story-campaign47a-live.test.mjs",
+        "test/mission-preflight-mirrors-accept.test.mjs",
+        "test/plants-activation.test.mjs",
+        "test/plants-sector-frame.test.mjs"
+      ],
+      "player": "On the Ceres board, The Sweep is won from overhead: thirty mines drift in the lane, a convoy is due in three minutes, and the pilot boxes and throws them into a derelict hulk before it arrives. Every mine the convoy meets costs 100.",
+      "design": "Board job by world recipe 1 (docs/BUILD_RECIPES.md :346): a non-spine job gets its own `_syncViewJobOffers(info, board, epoch)` in src/systems/missionBoardOps.js, called from `ensureBoard` (:90) beside `_syncQuietPassageOffer` (:121); its rows go in src/story/campaign47a/embodiedMissions.js EMBODIED_MISSIONS and src/data/missionsData.js (authored type: proceduralWeight 0, no _rollParams case; comms lines 12 words max). The bodies live in a new flight plant, shape and rules exactly as SIM-SHOAL-MELT's design states them (copy src/systems/plants/pl98MirrorRock.js; 6 Hz dt-integrated update; `sector:exit` listener; steer by `vel` only, never write `pos` after spawn; state.simTime and state.rng only), registered by appending its row to scripts/lib/plantOrder.mjs and running `node scripts/generate-system-bindings.mjs` (rewrites src/runtime/flightPlants.js; `--check` must pass). The contract every view job uses (CONTENT-TETHYS-VIEW-JOBS and CONTENT-CORE-VIEW-PAIR copy it): accepting the job emits `bus.emit('viewJob:start', { jobId })`; the plant answers exactly once with `viewJob:result { jobId, outcome, count }`; missionBoardOps settles on it (outcome 'returned' puts the job back on the board with no pay and no penalty; on `save:loaded` with the job active, return it the same way, because the plant keeps no saved state). Positions are sector-local; convert with sectorLocalToGlobalForSector (src/data/sectorCoordinates.js:112). The positions below were checked against every field, poi, station and hazard of both sectors at HEAD: nothing sits within 400 wu of either lane. The game never switches the view; the brief never names one.\nThe Sweep: jobId 'ceres_sweep', offered at station_ceres (sector_ceres_belt, station at (-1100, 620)), pays 900. Brief: 'Mines loose in the lane. Convoy's due. Bin them in the hulk.' Plant `ceresSweep`, SECTOR 'sector_ceres_belt', numbers in exported `SWEEP_TUNING`. On viewJob:start: (1) the hulk: the static rock spec of SIM-SHOAL-MELT step 1 (hull 100000, nonHostile, no despawnAt, no terrainAnchor) with radius 40, scanLabel 'DEAD HULK', at (-1100, -2200). (2) 30 mines: `type: 'prop'`, mass 60, radius 7, `data: { tetherable: true, nonHostile: true, sweepMine: true, scanLabel: 'LOOSE MINE' }`, mine i at (-1100 + d cos a, -1600 + d sin a) with a = i * 2.39996, d = 60 + 390 * sqrt((i + 0.5) / 30) (no rng), and every tick an unroped mine gets `vel.x += (5 - vel.x) * 0.2 * dt` (a slow drift down the lane). (3) The convoy: one hauler `type: 'ship', team: 0`, mass 4000, radius 30, `data: { nonHostile: true, scanLabel: 'CONVOY' }`, spawned 180 s after start at (-2600, -1600) and steered by vel at 40 wu/s along +x to (400, -1600). A mine within 30 + 7 + 10 wu of the hauler is removed and counts one hit; a mine within 40 + 7 + 20 wu of the hulk is removed and counts swept. Radio (`comms:popup`, sender 'Ceres traffic', category 'traffic', ttl 6) at convoy spawn: 'Convoy's moving. Lane's yours for a minute.'; on each hit: 'Mine on the convoy.'. When the hauler reaches x 400, remove it and every mine left and emit `viewJob:result { jobId: 'ceres_sweep', outcome: 'settled', count: hits }`; pay `Math.max(0, 900 - 100 * hits)` cr through the seam's payout. The pilot dying or leaving the sector before then: outcome 'returned'.\nNew test/ceres-sweep.test.mjs (boot() as test/town-jobs-heists-part2.test.mjs:40-65 plus removeEntity): viewJob:start spawns 1 hulk + 30 mines; a mine moved within 60 wu of the hulk is removed; at 180 s the convoy spawns; a mine parked on its path counts one hit; when it reaches x 400 viewJob:result carries count 1. Add a case to test/story-campaign47a-live.test.mjs: offered at station_ceres with the exact brief; accepting emits viewJob:start { jobId: 'ceres_sweep' }; viewJob:result count 1 pays 800, count 0 pays 900, 'returned' puts it back on the board.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/plants/ceresSweep.js,scripts/lib/plantOrder.mjs,src/runtime/flightPlants.js,src/story/campaign47a/embodiedMissions.js,src/data/missionsData.js,src/systems/missionBoardOps.js,test/ceres-sweep.test.mjs,test/story-campaign47a-live.test.mjs -- node --test --test-concurrency=1 test/ceres-sweep.test.mjs test/story-campaign47a-live.test.mjs test/mission-preflight-mirrors-accept.test.mjs test/plants-activation.test.mjs test/plants-sector-frame.test.mjs; then the same own-tree prefix -- npm run -s check:sim:quick; name any moved replay.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:CONTENT-TWO-VIEW-JOBS-SWEEP"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "On the Ceres board, The Sweep is won from overhead: thirty mines drift in the lane, a convoy is due in three minutes, and the pilot boxes and throws them into a derelict hulk before it arrives. Every mine the convoy meets costs 100.",
+      "brief": "plans/first-hour/briefs/dir.two-view-jobs.md"
+    },
+    {
+      "id": "CONTENT-TWO-VIEW-JOBS-NEEDLE",
+      "board": "design",
+      "title": "The Needle: chase a courier down a slag trench, shake two missiles, take the gap",
+      "domain": "CONTENT",
+      "lane": "content",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 30,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [
+        "CONTENT-TWO-VIEW-JOBS-SWEEP"
+      ],
+      "files": [
+        "src/systems/plants/vestaNeedle.js",
+        "scripts/lib/plantOrder.mjs",
+        "src/runtime/flightPlants.js",
+        "src/story/campaign47a/embodiedMissions.js",
+        "src/data/missionsData.js",
+        "src/systems/missionBoardOps.js",
+        "test/vesta-needle.test.mjs"
+      ],
+      "tests": [
+        "test/story-campaign47a-live.test.mjs",
+        "test/mission-preflight-mirrors-accept.test.mjs",
+        "test/plants-activation.test.mjs",
+        "test/plants-sector-frame.test.mjs"
+      ],
+      "player": "On the Vesta board, The Needle is won from behind the ship: a courier runs a walled slag trench, two missiles launch from a picket halfway, and the pilot takes the narrow gap at the end close on the courier's tail. Losing him fails nothing; the job goes back on the board.",
+      "design": "Same path, contract and plant rules as CONTENT-TWO-VIEW-JOBS-SWEEP (read its landed commit first: `git log -1 --format=%h --grep=CONTENT-TWO-VIEW-JOBS-SWEEP`); add `vestaNeedle` the same way and settle on its viewJob:result in the same `_syncViewJobOffers` path.\nThe Needle: jobId 'vesta_needle', offered at station_depot3 (sector_vesta_forge, station at (1120, -560); the only Vesta berth with 'missions'), pays 1,100. Brief: 'Courier's running the slag cut with our papers. Be on him at the gap.' Plant `vestaNeedle`, SECTOR 'sector_vesta_forge', numbers in exported `NEEDLE_TUNING`. On viewJob:start: (1) the trench: two walls of 14 static rocks each (SIM-SHOAL-MELT step 1 spec, radius 45, scanLabel 'SLAG'), at x = 1500 + 100 * k (k = 0..13) and z = -1500 ± 90; (2) the gap: two static rocks radius 30 at (2950, -1500 ± 55), leaving a 50 wu slot, and above it the crane arm, a static `type: 'prop'` radius 20 at (2950, -1500), `collides: false`, `data: { nonHostile: true, scanLabel: 'CRANE ARM', wonderPart: 'needle_crane' }`; (3) the picket: a static body (same rock spec, radius 20, scanLabel 'PICKET') at (2200, -1300) outside the north wall; (4) the courier: `type: 'ship', team: 0`, mass 300, radius 12, `data: { nonHostile: true, scanLabel: 'COURIER', viewJobRunner: true }`, spawned at (1400, -1500) once the pilot is within 600 wu of it, steered by vel along z = -1500 at 150 wu/s to (3300, -1500). When the courier passes x 2200 the plant launches two missiles at the pilot 1 s apart through the weapons system's own projectile path: `const w = registry.get('weapons'); w._spawnProjectile(picket, row, row, dir, player, true, state)` with `row = WEAPONS.find(x => x.id === 'wpn_missile_rack_m')` (src/data/weapons.js:237, WEAPONS :655; `_spawnProjectile` src/systems/weapons.js:2389) and dir the picket-to-player angle. Done: the pilot's centre crosses x 2950 with |z + 1500| < 25 while within 300 wu of the courier: emit `viewJob:result { jobId: 'vesta_needle', outcome: 'done', count: 0 }`, pay 1,100, radio (sender 'Depot traffic', category 'traffic', ttl 6) 'Papers back. Clean through.'. The courier reaching x 3300 first, the pilot dying, or leaving the sector: outcome 'returned' (back on the board, no cost), radio 'He's through. Board's still open.'. Remove every Needle body on result.\nNew test/vesta-needle.test.mjs (same boot()): start spawns 28 wall rocks, 2 gap rocks, the arm, the picket; the courier spawns when the player is within 600 wu; at x 2200 two `wpn_missile_rack_m` projectiles exist (stub registry.get('weapons') with a recording _spawnProjectile); a player moved through the slot 200 wu behind the courier gets outcome 'done'; a player 400 wu behind gets 'returned'. Add a case to test/story-campaign47a-live.test.mjs: offered at station_depot3 with the exact brief; done pays 1,100; returned puts it back on the board.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/plants/vestaNeedle.js,scripts/lib/plantOrder.mjs,src/runtime/flightPlants.js,src/story/campaign47a/embodiedMissions.js,src/data/missionsData.js,src/systems/missionBoardOps.js,test/vesta-needle.test.mjs,test/story-campaign47a-live.test.mjs -- node --test --test-concurrency=1 test/vesta-needle.test.mjs test/story-campaign47a-live.test.mjs test/mission-preflight-mirrors-accept.test.mjs test/plants-activation.test.mjs test/plants-sector-frame.test.mjs; then the same own-tree prefix -- npm run -s check:sim:quick; name any moved replay.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:CONTENT-TWO-VIEW-JOBS-NEEDLE"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "On the Vesta board, The Needle is won from behind the ship: a courier runs a walled slag trench, two missiles launch from a picket halfway, and the pilot takes the narrow gap at the end close on the courier's tail. Losing him fails nothing; the job goes back on the board.",
+      "brief": "plans/first-hour/briefs/dir.two-view-jobs.md"
+    },
+    {
+      "id": "PLAY-FLY-TO-SIGHT-INPUT",
+      "board": "ui",
+      "title": "Fly to sight: hold one button and the ship climbs or dives toward the sight",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 31,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "PLAY-RISE-DESCEND",
+        "PLAY-CHASE-SIGHT-GRAB"
+      ],
+      "files": [
+        "src/data/inputBindingLabels.js",
+        "src/systems/input.js",
+        "src/systems/gamepad.js",
+        "src/systems/touch.js",
+        "src/ui/screens/settings.js",
+        "test/fly-to-sight.test.mjs"
+      ],
+      "tests": [
+        "test/b0-one-verb.test.mjs",
+        "test/night-x26.test.mjs",
+        "test/gap-touch-verbs-and-phone-preset.test.mjs",
+        "test/travel-latch.test.mjs"
+      ],
+      "player": "From behind the ship inside a deep place, hold the side mouse button, both bumpers, or the lift strip on a phone, and the ship climbs or dives toward where the sight points; let go and it holds its height.",
+      "design": "Step four of vertical flight, the hold. It feeds the same vertical axis PLAY-RISE-DESCEND writes for Page Up and Page Down (input.js), so flightV3.js and its 32 wu/s climb, 64 wu/s2 rise, 80 wu/s2 brake and 24 degree pitch need no change. Active only in the chase view and only inside a depth box (`depthBoxAt(boxes, x, z, y)`, src/core/physics/floorLaw.js:31); elsewhere the hold does nothing and PLAY-RISE-DESCEND's 'Nothing above or below here.' line covers the explanation.\n1. The value while held: vertical = clamp(sin(sightPitch) / sin(24 deg), -1, 1), where sightPitch is the elevation of the chase sight ray from the ship (the one projection PLAY-CHASE-SIGHT keeps in src/ui/flightViewProjection.js; read it, do not add a second). Released: vertical 0, which holds altitude. Page Up/Page Down still win when pressed.\n2. Mouse: in `domMouseDownEvent`/`domMouseUpEvent` (input.js:1249/:1323) DOM button 3 (the back side button, 'Mouse 4') sets and clears `host._flyToSightHeld`, the way button 1 sets `host._m1` (:1288/:1338); `cancelMouseGesture` (:1316) clears it.\n3. Keyboard, rebindable: add `flyToSight: []` to VERB_BINDINGS in src/data/inputBindingLabels.js (:14), unbound by default like `siteBeam` (keyboard pilots climb with Page Up/Page Down); in src/ui/screens/settings.js add 'flyToSight' to REBINDABLE (:282) and `flyToSight: 'Fly to sight (hold)'` to REBIND_LABELS.\n4. Pad: in GAMEPAD_DEFAULT_BINDINGS (src/systems/gamepad.js:103) add `flyToSight: Object.freeze(['l1+r1'])` (both bumpers held) and give it the 'flight' context in the context table beside `gyreSnare: 'flight'` (~:393). RB alone still boosts; LB alone still toggles the Plow on release; LB+R3 still cycles the target.\n5. Touch: in src/systems/touch.js, a lift strip 48 px wide and 40% of the viewport tall, centred on the right edge, shown only inside a depth box and only in the chase view. Drag up from the touch point to climb, down to dive: vertical = clamp(dy / (stripHeight / 2), -1, 1); lift the finger and it returns to 0. It sits inside the existing touch layout (TOUCH_LAYOUTS standard, lefty mirrors it to the left edge, compact keeps 48 px).\n6. New test test/fly-to-sight.test.mjs: mouse button 3 down/up sets and clears the hold; with a sight pitched up 24 degrees the vertical axis is 1, 12 degrees about 0.51, level 0; outside a box the hold writes 0; the pad chord 'l1+r1' resolves flyToSight while 'l1+r3' still resolves cycleTarget and 'r1' alone still resolves boost; 'flyToSight' is in REBINDABLE with a label.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/inputBindingLabels.js,src/systems/input.js,src/systems/gamepad.js,src/systems/touch.js,src/ui/screens/settings.js,test/fly-to-sight.test.mjs -- node --test --test-concurrency=1 test/fly-to-sight.test.mjs test/b0-one-verb.test.mjs test/night-x26.test.mjs test/gap-touch-verbs-and-phone-preset.test.mjs; node scripts/ui-bench.mjs --shot=settings-controls, open the PNG (the 'Fly to sight (hold)' row is there and nothing overlaps), then node scripts/ui-bench.mjs --shot=settings-controls --walk.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-FLY-TO-SIGHT-INPUT"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "From behind the ship inside a deep place, hold the side mouse button, both bumpers, or the lift strip on a phone, and the ship climbs or dives toward where the sight points; let go and it holds its height."
+    },
+    {
+      "id": "PLAY-FLY-TO-SIGHT-TICKS",
+      "board": "ui",
+      "title": "A row of ticks beside the sight shows height, and an end tick turns red near a roof or floor",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 31,
+      "seat": "astra-high",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "PLAY-FLY-TO-SIGHT-INPUT"
+      ],
+      "files": [
+        "src/ui/hud.js",
+        "test/fly-to-sight-ticks.test.mjs"
+      ],
+      "tests": [
+        "test/demo-hud-3.test.mjs",
+        "test/shots-hit.test.mjs",
+        "test/hud-g-lag.test.mjs",
+        "test/check-arch.test.mjs"
+      ],
+      "player": "Inside a deep place, a short row of ticks beside the sight shows where the ship sits between floor and roof and where the lane is; when a roof or floor is close, its end tick turns red and a soft tick sounds once.",
+      "design": "src/ui/hud.js, chase view only and only while the player is inside a depth box (`depthBoxAt(state.depthBoxes, p.pos.x, p.pos.z, p.pos.y)`, src/core/physics/floorLaw.js:31, returns the box with floorY and ceilingY; if the page's read model does not carry state.depthBoxes, read the box the way PLAY-RISE-DESCEND's 'Nothing above or below here.' check finds it and name the field in the receipt). It replaces nothing on the fight glass: it is part of the sight (FX-HUD-FIGHT-TIER's five-things rule).\n1. A vertical column of 9 ticks, 14 px right of the chase sight's centre, each 4 px wide and 2 px tall, 6 px apart, in the sight's own colour at 40% opacity. The ship's tick is lit at full opacity: index = round(8 * (y - floorY) / (ceilingY - floorY)). The lane level (y = 0) gets a 10 px wide notch when 0 is inside [floorY, ceilingY]; otherwise none. No numbers, no metres, no rings.\n2. Clearance: when ceilingY - y < 20 the top tick turns red ('#FF4A3A'); when y - floorY < 20 the bottom tick turns red. On entering either band emit `bus.emit('audio:cue', { id: 'sfx_swarm_alert_tick' })` once (an edge: it sounds again only after the ship has been out of that band for 1 s). 20 wu is under PLAY-RISE-DESCEND's 12 wu brake zone plus one second of 8 wu/s.\n3. Hidden in overhead, outside a box, and in Swarm.\n4. New test test/fly-to-sight-ticks.test.mjs through the hud's own update with a stub box { floorY: -80, ceilingY: -24 }: at y -52 the lit index is 4 and no tick is red; at y -30 the top tick is red and one audio:cue fired; staying there fires no second cue; at y 0 outside the box the column is hidden; in overhead it is hidden.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/hud.js,test/fly-to-sight-ticks.test.mjs -- node --test --test-concurrency=1 test/fly-to-sight-ticks.test.mjs test/demo-hud-3.test.mjs test/shots-hit.test.mjs; node scripts/ui-bench.mjs --shot=flight and open the PNG: outside a box the flight glass is unchanged (no tick column).",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-FLY-TO-SIGHT-TICKS"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Inside a deep place, a short row of ticks beside the sight shows where the ship sits between floor and roof and where the lane is; when a roof or floor is close, its end tick turns red and a soft tick sounds once."
+    },
+    {
+      "id": "FX-UNDERDECK-LOOK-DECK",
+      "board": "art",
+      "title": "The lower deck looks like a place somebody worked in: lit hatch, work lamps, a handprint",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 34,
+      "seat": "codex",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "CONTENT-UNDERDECK-SHELL-HATCH"
+      ],
+      "files": [
+        "tools/blender/forge/ships/underdeck_hatch_leaf.py",
+        "tools/blender/forge/ships/underdeck_floor.py",
+        "tools/blender/forge/fleet.json",
+        "src/features/derelictExpedition/layout.js",
+        "src/render/assetIndex.json",
+        "src/data/modelTruthCensus.json",
+        "src/data/archetypeNames.generated.js"
+      ],
+      "tests": [
+        "test/pro-five-derelictExpedition.test.mjs",
+        "test/body-admission-families.test.mjs",
+        "test/model-truth-census.test.mjs",
+        "test/asset-index.test.mjs"
+      ],
+      "player": "Flying down through the hatch, the light changes: a cyan-rimmed freight hatch with a big painted 4, work lamps in the corners with one gone dark, a dark cradle pit under the rotor and a sprayed handprint by the release handle.",
+      "design": "Forge kit (the forge-graphics skill). Sizes are the cutaway table in plans/first-hour/briefs/fh2.refvid.09-lower-machinery-deck.md section 10 (room floor 180 x 180 at h -80, hatch 120 x 120 at h -24 to -20 split into two 60 wide leaves, rotor at d 432, release handle at d 460, a +48). Ships cast no real shadow in the default preset, so depth is painted into the parts. House style: riveted plate, gear teeth, stencil, neon lamps; no rings as markers.\n1. tools/blender/forge/ships/underdeck_hatch_leaf.py (id underdeck_hatch_leaf; both leaves use it, the second yawed 180 degrees): a 60 x 120 x 4 plate in 'paint2' with a 'gunmetal' frame and rivet rows, a 12-tooth gear rack in 'gunmetal' along the outer slide edge, the left or right half of a handwritten '4' (stencil, 'paint.white', 40 tall) at the seam so the closed leaves read '4', and a 0.6 wide 'glow_cyan' rim strip along the seam edge.\n2. tools/blender/forge/ships/underdeck_floor.py (id underdeck_floor, the room floor 180 x 180 x 8): plate in 'dark' with 'gunmetal' seams every 30; a 40 x 40 cradle pit under the rotor centre in a darker 'dark' with 'paint2.torn' scuffs; four work-lamp posts at the room corners (box 1.2 x 1.2 x 14, 'gunmetal') with 'glow_warm' lamp heads named WorkLamp0, WorkLamp1 and WorkLamp3, and WorkLamp2's head a cracked 'dark' lens (the failing one); a sprayed handprint decal plate in 'hazard' yellow beside the handle position; and a scraped 'stripe' maintenance band running from the handprint toward the entrance.\n3. Register each in tools/blender/forge/fleet.json beside \"wasp_frag_bow\" (~:1199) with layout \"place\", file \"place_<id>\", asset_id \"SF_<ID>\", part_id \"<id>\" and a one-line note. Look: blender -b --python tools/blender/forge/ships/<id>.py, then node scripts/fleet-look.mjs --file=assets/ships/forge/preview/place_<id>.glb --views=inspect,close,top and open the PNGs; name every defect (a floating part, a clipped band, a lamp lost against the plate) and fix it, two rounds at most. Publish one at a time: node tools/blender/forge/publish.mjs <id> (tools/blender/forge/FORGE.md, 'Build, look, publish'); it writes the release part, the render package, src/render/assetIndex.json and src/data/modelTruthCensus.json; then node scripts/build-archetype-table.mjs (rewrites src/data/archetypeNames.generated.js). Other agents have uncommitted edits in these generated files: stage nothing outside this row's list. Ids: underdeck_hatch_leaf, underdeck_floor.\n4. src/features/derelictExpedition/layout.js: in INTERACTIVE_ASSETS (:24) point the hatch-leaf and room-floor rows CONTENT-UNDERDECK-SHELL adds at 'places/place_underdeck_hatch_leaf.glb' and 'places/place_underdeck_floor.glb'. No new body: the count stays the number SHELL reported under MAX_EXPEDITION_BODIES = 40 (:6). The leaves' slide is SHELL's body motion; this row only draws them. LOD0 triangle count per part: 2k to 15k.",
+      "check": "Open the six fleet-look PNGs (inspect, close, top for each part). Then node tools/blender/forge/glbinfo.cjs assets/ships/parts/places/place_underdeck_floor.glb lists WorkLamp0 and WorkLamp3. Then node scripts/build-archetype-table.mjs --check and node scripts/test-kit/own-tree.mjs --own=src/features/derelictExpedition/layout.js,src/render/assetIndex.json,src/data/modelTruthCensus.json,src/data/archetypeNames.generated.js -- node --test --test-concurrency=1 test/pro-five-derelictExpedition.test.mjs test/body-admission-families.test.mjs test/model-truth-census.test.mjs.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-UNDERDECK-LOOK-DECK"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Flying down through the hatch, the light changes: a cyan-rimmed freight hatch with a big painted 4, work lamps in the corners with one gone dark, a dark cradle pit under the rotor and a sprayed handprint by the release handle."
+    },
+    {
+      "id": "FX-UNDERDECK-LOOK-ROTOR",
+      "board": "art",
+      "title": "The No. 4 rotor is the hero object of the lower deck, and it shows its dents",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 34,
+      "seat": "codex",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "FX-UNDERDECK-LOOK-DECK",
+        "CONTENT-UNDERDECK-JOB"
+      ],
+      "files": [
+        "tools/blender/forge/ships/underdeck_rotor.py",
+        "tools/blender/forge/ships/underdeck_rotor_dented.py",
+        "tools/blender/forge/ships/underdeck_rotor_wrecked.py",
+        "tools/blender/forge/ships/underdeck_clamp_1.py",
+        "tools/blender/forge/ships/underdeck_clamp_2.py",
+        "tools/blender/forge/ships/underdeck_handle.py",
+        "tools/blender/forge/fleet.json",
+        "src/features/derelictExpedition/layout.js",
+        "src/features/derelictExpedition/runtime.js",
+        "src/render/assetIndex.json",
+        "src/data/modelTruthCensus.json",
+        "src/data/archetypeNames.generated.js"
+      ],
+      "tests": [
+        "test/pro-five-derelictExpedition.test.mjs",
+        "test/body-admission-families.test.mjs",
+        "test/model-truth-census.test.mjs",
+        "test/pro-five-expeditions-offered-in-vesta.test.mjs"
+      ],
+      "player": "The drive rotor sits in its clamps like the prize it is, an ivory ring with copper windings, and every hard knock the pilot gives it shows as a dent, so a careless tow is visible on the thing they are paid for.",
+      "design": "Forge kit (the forge-graphics skill); sizes from plans/first-hour/briefs/fh2.refvid.09-lower-machinery-deck.md section 10.\n1. One script per id: tools/blender/forge/ships/underdeck_rotor.py (intact) exports its build(dents) and underdeck_rotor_dented.py and underdeck_rotor_wrecked.py import it and pass their dents: underdeck_rotor (intact), underdeck_rotor_dented (three 1.5 deep dents on the ring and one bent winding) and underdeck_rotor_wrecked (six dents, two windings torn loose, a crack across the hub). The rotor: radius 9 ring in 'paint.ivory' (brushed), four interrupted copper windings ('bare.copper'), a 'gunmetal' hub with a stencil 'No. 4'.\n2. underdeck_clamp_1.py and underdeck_clamp_2.py (ids underdeck_clamp_1 and underdeck_clamp_2; the second imports the first's build(numeral)), each 6 target radius:: a 'gunmetal' housing with gear teeth on its crown, a bright 'hazard' stripe on the face toward the entrance, and a stencil numeral: clamp A '1', clamp B '2'.\n3. underdeck_handle.py (id underdeck_handle): an upright 'hazard' yellow pull loop on a 12 long 'gunmetal' rail running toward the entrance.\n4. Register each in tools/blender/forge/fleet.json beside \"wasp_frag_bow\" (~:1199) with layout \"place\", file \"place_<id>\", asset_id \"SF_<ID>\", part_id \"<id>\" and a one-line note. Look: blender -b --python tools/blender/forge/ships/<id>.py, then node scripts/fleet-look.mjs --file=assets/ships/forge/preview/place_<id>.glb --views=inspect,close,top and open the PNGs; name every defect (a floating part, a clipped band, a lamp lost against the plate) and fix it, two rounds at most. Publish one at a time: node tools/blender/forge/publish.mjs <id> (tools/blender/forge/FORGE.md, 'Build, look, publish'); it writes the release part, the render package, src/render/assetIndex.json and src/data/modelTruthCensus.json; then node scripts/build-archetype-table.mjs (rewrites src/data/archetypeNames.generated.js). Other agents have uncommitted edits in these generated files: stage nothing outside this row's list. Ids: underdeck_rotor, underdeck_rotor_dented, underdeck_rotor_wrecked, underdeck_clamp_1, underdeck_clamp_2, underdeck_handle.\n5. src/features/derelictExpedition/layout.js INTERACTIVE_ASSETS (:24): point the rotor, clamp A, clamp B and handle rows CONTENT-UNDERDECK-JOB adds at their new files. src/features/derelictExpedition/runtime.js: the rotor body's data.packagedPropFile follows its hull (100 per the brief): above 66 the intact file, 34 to 66 the dented file, 33 or less the wrecked file; it only ever moves toward worse, and it is set wherever JOB already writes the rotor's hull. LOD0 triangle count per part: 2k to 15k.",
+      "check": "Open the fleet-look PNGs of all six parts (inspect, close, top): the three rotor states read as one rotor getting worse. Then node scripts/build-archetype-table.mjs --check and node scripts/test-kit/own-tree.mjs --own=src/features/derelictExpedition/layout.js,src/features/derelictExpedition/runtime.js,src/render/assetIndex.json,src/data/modelTruthCensus.json,src/data/archetypeNames.generated.js -- node --test --test-concurrency=1 test/pro-five-derelictExpedition.test.mjs test/body-admission-families.test.mjs test/model-truth-census.test.mjs, plus one new case in the JOB row's test file: a rotor at hull 50 carries 'places/place_underdeck_rotor_dented.glb' and healing it to 80 does not bring the intact file back.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-UNDERDECK-LOOK-ROTOR"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "The drive rotor sits in its clamps like the prize it is, an ivory ring with copper windings, and every hard knock the pilot gives it shows as a dent, so a careless tow is visible on the thing they are paid for."
     }
   ]
 }
