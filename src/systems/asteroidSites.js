@@ -1,5 +1,6 @@
 import { builderAdjacencyMult, builderBonusDroneSlots, builderMachineLock, builderStorageMult } from '../data/pilotWork.js';
 import { asteroidSiteReadMethods } from './asteroidSiteReadModel.js';
+import { ensureWinchHook, removeWinchHook, resetYardWinches, stepYardWinches, winchStatus } from './yardWinch.js';
 export { getAsteroidSiteFromState, findAsteroidSiteFromState, projectAsteroidSiteFromState, canInstallAsteroidSiteFromState, canPackFillAsteroidSiteFromState } from './asteroidSiteReadModel.js';
 import { readOrchardSaveSection } from '../data/anvilOrchard.js';
 import { validateCeresWorkfleetOperation, ceresWorkfleetContactRetained, CERES_WORKFLEET_REQUEST_STREAM, CERES_WORKFLEET_JOB_ID } from './ceresWorkfleet.js';
@@ -855,6 +856,7 @@ export const asteroidSites = {
   saveSnapshotOwned: true,
 
   init(ctx) {
+    resetYardWinches(this);
     this.state = ctx.state;
     this.bus = ctx.bus;
     this.ctx = ctx;
@@ -1068,6 +1070,7 @@ export const asteroidSites = {
       if (!this._worldRestoreActive && !staleEnter) this._repairAnchors();
     });
     this.bus.on('sector:exit', ({ sectorId } = {}) => {
+      if (sectorId === state.world?.currentSectorId) resetYardWinches(this);
       // SF-294: snapshot each anchored claim's consequence counters as the player leaves — the
       // return line on rematerialize diffs against this so it reports what actually changed
       // while they were away, never a standing inventory restated as news.
@@ -1142,6 +1145,7 @@ export const asteroidSites = {
   },
 
   newGame() {
+    resetYardWinches(this);
     this.state.sites = makeDefaultSites();
     this._ensureWorldSiteRecords();
     this._rt = new Map();
@@ -1201,6 +1205,7 @@ export const asteroidSites = {
   // Generator twin: each site clone and each manifest normalize is record-atomic, so yields sit
   // only at record and section boundaries — order and RNG consumption stay identical.
   *deserializeChunked(data) {
+    resetYardWinches(this);
     const next = makeDefaultSites();
     next.anvilOrchard = readOrchardSaveSection(data);
     const fossil = copyMotionFossilState(data?.motionFossil);
@@ -1845,9 +1850,9 @@ export const asteroidSites = {
 
     this._stampStructures(site);
     this._ledger(site, 'good', `${def.name} installed at ${col},${row}.`);
-    // A Bank Plate is also an exterior body beside the rock — materialize it now when the
-    // rock is in the live sector (sector entry re-ensures it, like the defense props).
+    // Exterior hardware appears immediately on a live rock and again on sector entry.
     if (defId === 'sm_bank_plate') this._ensureBankPlate(site, machine);
+    if (defId === 'sm_winch') ensureWinchHook(this, site, machine);
     this.bus.emit('site:machineInstalled', { siteId: site.id, machineId: machine.id, defId, col, row });
     return { ok: true, reason: null, machineId: machine.id, siteId: site.id };
   },
@@ -2202,8 +2207,9 @@ export const asteroidSites = {
 
     site.machines.splice(idx, 1);
 
-    // The exterior Bank Plate body leaves with its machine record.
+    // Exterior hardware leaves with its machine record.
     if (machine.defId === 'sm_bank_plate') this._removeBankPlateEntity(machine.id);
+    if (machine.defId === 'sm_winch') removeWinchHook(this, machine.id, site.id);
 
     // Dismantling the Shuttle Dock cancels any flight cleanly (cargo settled there,
     // body retired, record dropped) — never a sale or a hull charge after the dock is gone.
@@ -3325,6 +3331,11 @@ export const asteroidSites = {
     return true;
   },
 
+  // Reel once per physics tick, including between the 2 Hz site calendar updates.
+  drainTick(dt, state) {
+    stepYardWinches(this, state, dt);
+  },
+
   update(dt, state) {
     if (!Number.isFinite(dt) || dt <= 0 || state.timeScale === 0) return;
     const world = this._registry?.get('world');
@@ -3333,6 +3344,7 @@ export const asteroidSites = {
     this._captureWorldSitePayloads();
     if (this._worldSyncWanted) this._syncWorldSites();
     reconcileWorldSiteResidency(state, this.ctx && this.ctx.helpers);
+    stepYardWinches(this, state, dt);
     this._accum += dt;
     if (this._accum < SITE_BALANCE.tickS) return;
     const step = SITE_BALANCE.tickS;
@@ -3444,11 +3456,11 @@ export const asteroidSites = {
       if (site && site.anchored && site.sectorId === sectorId && Array.isArray(site.defenses)) {
         for (const def of site.defenses) this._ensureDefenseProp(site, def);
       }
-      // Bank Plates are real exterior bodies, not dressing: re-ensure (or re-aim) each
-      // installed plate beside its rock on every entry to its sector.
+      // Restore the collidable exterior hardware beside each rock on sector entry.
       if (site && site.anchored && site.sectorId === sectorId && Array.isArray(site.machines)) {
         for (const m of site.machines) {
           if (m.defId === 'sm_bank_plate') this._ensureBankPlate(site, m);
+          if (m.defId === 'sm_winch') ensureWinchHook(this, site, m);
         }
       }
       yield;
@@ -3994,6 +4006,8 @@ export const asteroidSites = {
           }
           status.ratePerMin.bite = round3(clamp01(powerRatio) * 60 / SITE_BALANCE.autoDrillBiteS);
         }
+      } else if (def.id === 'sm_winch') {
+        winchStatus(this, site, powerRatio, status);
       } else if (def.id === 'sm_relay' || def.id === 'sm_cryo_condenser' || def.id === 'sm_seismic_brace'
         || def.id === 'sm_capacitor_bank' || def.id === 'sm_mass_driver' || def.id === 'sm_harmonic_resonator'
         || def.id === 'sm_radiator_mast' || def.id === 'sm_coolant_loop' || def.id === 'sm_battery_bank') {

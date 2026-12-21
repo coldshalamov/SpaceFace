@@ -110,6 +110,23 @@ export const SITE_MACHINES = [
     installS: 6,
   },
   {
+    id: 'sm_winch',
+    name: 'Winch',
+    short: 'Winch',
+    verb: 'haul',
+    ladder: 2,
+    unique: true,
+    desc: 'A drum and hook on the rock lip. Let go of a chunk or a wreck near the hook and it reels the load into the yard stock.',
+    power: -2,
+    usesGeology: false,
+    cost: { cmdty_regocrete: 2, cmdty_control_unit: 1, cmdty_refined_metals: 1 },
+    installS: 5,
+    winch: {
+      hookOffsetWu: 30, catchWu: 140, maxCatchSpeed: 220, reelSpeed: 70, takeWu: 20,
+      scanEveryTicks: 6, maxReels: 2, wreckScrapPerMass: 0.25, wreckScrapMax: 40,
+    },
+  },
+  {
     id: 'sm_gas_tap',
     name: 'Gas Tap',
     short: 'Gas Tap',
