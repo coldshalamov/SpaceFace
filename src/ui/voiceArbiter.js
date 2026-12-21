@@ -56,6 +56,16 @@ export const CHANNEL_PRIORITY = {
 /** Life-critical danger floor override (alerts.js announce). Tops even story. */
 export const DANGER_PRIORITY = 110;
 
+/**
+ * Centre callouts (stunt names, Swarm announcer words, first-beat words) claim the floor at
+ * CENTRE_PRIORITY_BASE + their 1..5 call priority (51..55): above barks (50), below comms (55)
+ * and everything that must be heard over them — objective 60, tutorial 70, alert 80, story 100,
+ * danger 110. The presentation lane sends the claim as `voice:centre` { key, priority, ttlS };
+ * while it lives, lower `say()` lines queue behind it and higher arrivals take the floor at
+ * once. The arbiter reports the effective floor back as `voice:floor` { priority, untilS }.
+ */
+export const CENTRE_PRIORITY_BASE = 50;
+
 const DEFAULT_TTL_MS = 4000;         // matches toasts.js normalizeTtlMs default
 const BARK_MIN_GAP_MS = 1500;        // min gap between surfaced barks (firefight anti-spam)
 
@@ -287,6 +297,16 @@ export class VoiceQueue {
       this._active = null;
       if (now < suspended.expireAt && suspended.resume !== false) this._items.push(suspended);
     }
+    // A live centre claim (voice:centre) holds the floor against everything at or below its
+    // priority: an equal-or-lower holder suspends back into the queue under its original TTL,
+    // and only a strictly higher arrival may take the floor while the claim lives.
+    const centreLive = Number.isFinite(policy.centrePriority) && policy.centrePriority > 0
+      && Number.isFinite(policy.centreUntilMs) && now < policy.centreUntilMs;
+    if (centreLive && this._active && this._active.priority <= policy.centrePriority) {
+      const suspended = this._active;
+      this._active = null;
+      if (now < suspended.expireAt && suspended.resume !== false) this._items.push(suspended);
+    }
     if (!this._items.length) return null;
 
     const active = this._active;
@@ -296,6 +316,7 @@ export class VoiceQueue {
     // Best candidate that may take the floor under interrupt policy + bark rate-limit.
     let best = this._pickBest((e) => {
       if (!canHoldFloor(e, policy)) return false;
+      if (centreLive && e.priority <= policy.centrePriority) return false;
       if (active && !canInterrupt(active, e, policy)) return false;
       if (barkBlocked(e)) return false;
       return true;
@@ -307,6 +328,7 @@ export class VoiceQueue {
       // If there are only bark-blocked items that could otherwise interrupt, hold.
       const anyEligibleIgnoringBark = this._pickBest((e) => {
         if (!canHoldFloor(e, policy)) return false;
+        if (centreLive && e.priority <= policy.centrePriority) return false;
         if (active && !canInterrupt(active, e, policy)) return false;
         return true;
       });
@@ -314,6 +336,7 @@ export class VoiceQueue {
       // Prefer a non-bark that can interrupt.
       best = this._pickBest((e) => {
         if (!canHoldFloor(e, policy)) return false;
+        if (centreLive && e.priority <= policy.centrePriority) return false;
         if (e.channel === 'bark') return false;
         if (active && !canInterrupt(active, e, policy)) return false;
         return true;
@@ -382,8 +405,14 @@ export const voiceArbiter = {
       this._voiceCancelUnsub();
       this._voiceCancelUnsub = null;
     }
+    if (this._voiceCentreUnsub) {
+      this._voiceCentreUnsub();
+      this._voiceCentreUnsub = null;
+    }
     this.state = ctx.state;
     this.queue = new VoiceQueue();
+    this._centre = null;                               // live centre claim { key, priority, untilS }
+    this._floorSig = null;                             // last emitted voice:floor (dedupe)
     this._passThrough = false;                        // guards against re-arbitrating our own toasts
     this._activeKey = null;                           // presentation key of the current floor holder
     this._presentSig = null;                          // id+text of the presented floor (dedupe re-emit)
@@ -438,6 +467,20 @@ export const voiceArbiter = {
       const removed = this.queue.cancel(p && p.id);
       if (removed) this._flushPresentation(null);
     });
+    // Centre callouts (calloutVoice.js, presentation lane) claim through the bus: plain scalars
+    // only, so the claim crosses the lane bridge. The presentation side already arbitrated
+    // centre-vs-centre; here a lower claim arriving over a live higher one is ignored anyway.
+    this._voiceCentreUnsub = this.bus.on('voice:centre', (p) => {
+      if (!p || typeof p.key !== 'string' || !p.key) return;
+      const priority = Number(p.priority);
+      const ttlS = Number(p.ttlS);
+      if (!Number.isFinite(priority) || !Number.isFinite(ttlS) || ttlS <= 0) return;
+      const nowS = this._now() / 1000;
+      const cur = this._centre;
+      if (cur && nowS < cur.untilS && cur.key !== p.key && priority < cur.priority) return;
+      this._centre = { key: p.key, priority, untilS: nowS + ttlS };
+      this._emitFloor();
+    });
     this.bus.on('voice:dismiss', () => {
       if (!this.queue) return;
       if (isCriticalSquelchLine(this.queue.active)) return;
@@ -456,9 +499,13 @@ export const voiceArbiter = {
   newGame() {
     const prevKey = this._activeKey || null;
     this.queue = new VoiceQueue();
+    this._centre = null;
+    this._floorSig = null;
     this._lastSurfacedId = null;
     this._activeKey = null;
     this._presentSig = null;
+    // A fresh run starts on an empty floor: tell the centre lane now, not a tick later.
+    this._emitFloor();
     // Dropping the queue does not un-present the old floor by itself: retract it so the presenter
     // never leaves the last fight's alert pill and live-region line on screen for the new session.
     if (prevKey && this.bus) this.bus.emit('voice:clear', { id: prevKey });
@@ -473,6 +520,11 @@ export const voiceArbiter = {
       this._voiceCancelUnsub();
       this._voiceCancelUnsub = null;
     }
+    if (this._voiceCentreUnsub) {
+      this._voiceCentreUnsub();
+      this._voiceCentreUnsub = null;
+    }
+    this._centre = null;
   },
 
   _now() {
@@ -482,10 +534,43 @@ export const voiceArbiter = {
   },
 
   _policy() {
+    const centre = this._liveCentre();
     return {
       tutorialProtect: isOnboardingTeaching(this.state),
       openingSolo: openingInstructionSolo(this.state),
+      ...(centre ? { centrePriority: centre.priority, centreUntilMs: centre.untilS * 1000 } : {}),
     };
+  },
+
+  /** The live centre claim on the sim clock, or null once its ttl has passed. */
+  _liveCentre() {
+    const c = this._centre;
+    if (!c) return null;
+    return (this._now() / 1000) < c.untilS ? c : null;
+  },
+
+  /**
+   * Report the effective floor to the centre lane whenever it changes: the active voice entry,
+   * or the centre claim while it outranks (or replaces) that entry. `untilS` is the sim-second
+   * deadline presentation compares its own sim clock against; 0/0 means the floor is empty.
+   */
+  _emitFloor() {
+    if (!this.bus) return;
+    const active = this.queue && this.queue.active;
+    const centre = this._liveCentre();
+    let priority = 0;
+    let untilS = 0;
+    if (active && (!centre || active.priority >= centre.priority)) {
+      priority = active.priority;
+      untilS = active.expireAt / 1000;
+    } else if (centre) {
+      priority = centre.priority;
+      untilS = centre.untilS;
+    }
+    const sig = `${priority}@${untilS}`;
+    if (sig === this._floorSig) return;
+    this._floorSig = sig;
+    this.bus.emit('voice:floor', { priority, untilS });
   },
 
   // ── Hull Ghost commentary (session-only) ─────────────────────────────────────────────────────
@@ -975,6 +1060,7 @@ export const voiceArbiter = {
     } else if (!active && prevKey) {
       // Dismiss with empty queue: presentation already cleared above.
     }
+    this._emitFloor();
   },
 
   update(dt, state) {
@@ -1032,5 +1118,8 @@ export const voiceArbiter = {
       });
       this._passThrough = false;
     }
+    // The floor (or the centre claim over it) may have changed this tick — including a claim
+    // expiring — so the centre lane hears the new effective floor before it draws again.
+    this._emitFloor();
   },
 };

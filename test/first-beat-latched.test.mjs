@@ -65,7 +65,7 @@ test('the centre word steps below overlapping helm guidance', async () => {
 
 test('the centre presenter shows a first-beat word, claims the one voice, and hands back', async () => {
   const { ensureFirstBeatCentre, releaseFirstBeatCentre } = await import('../src/ui/firstBeatCentre.js');
-  const { resetCalloutVoice, claimCalloutVoice } = await import('../src/ui/calloutVoice.js');
+  const { bindCalloutVoice, resetCalloutVoice, claimCalloutVoice, unbindCalloutVoice } = await import('../src/ui/calloutVoice.js');
   const made = [];
   const el = () => ({ style: {}, hidden: true, className: '', textContent: '', offsetWidth: 0,
     setAttribute() {}, appendChild(c) { made.push(c); }, parentNode: null });
@@ -74,13 +74,16 @@ test('the centre presenter shows a first-beat word, claims the one voice, and ha
   const handlers = {};
   const bus = { on(ev, cb) { handlers[ev] = cb; return () => {}; } };
   resetCalloutVoice();
+  // Bound centre lane (STRUCT-ONE-VOICE-CENTRE): claims arbitrate on the sim clock, so the
+  // presenter's priority-4 claim holds the voice against a lower kill word.
+  bindCalloutVoice({ bus, state: { simTime: 0 } });
   const presenter = ensureFirstBeatCentre({ bus, doc });
   try {
     handlers['callout:firstBeat']({ text: 'ROPED' });
     assert.equal(presenter.node.hidden, false);
     assert.equal(presenter.node.textContent, 'ROPED');
     assert.equal(claimCalloutVoice('sj:collateral', 3, 1000), false, 'a kill word waits for the first beat');
-  } finally { presenter.destroy(); resetCalloutVoice(); releaseFirstBeatCentre(); }
+  } finally { presenter.destroy(); unbindCalloutVoice(); resetCalloutVoice(); releaseFirstBeatCentre(); }
 });
 
 const mountSwarm = makeCalloutMount({ createStuntCallout, seed: 4242,
