@@ -33,6 +33,7 @@ export function planEdit(before, edits, held = new Set()) {
       let value;
       try { value = typeof to === 'function' ? to(row[field]) : to; } catch (e) { problems.push(`${id}.${field}: ${e.message}`); continue; }
       if (value === undefined) { problems.push(`${id}.${field}: no value`); continue; }
+      if (field === 'files') value = value.map(f => f.replace(/^\+/, ''));   // '+path' marks a file the row creates
       if (JSON.stringify(value) === JSON.stringify(row[field])) continue;
       next[field] = value;
       text = splice(text, id, field, value, row[field]);

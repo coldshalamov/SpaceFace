@@ -106,7 +106,7 @@ async function main() {
   if (!specs.length) throw Error('Usage: fnd-add.mjs <spec.mjs> [<spec.mjs> ...] [--dry]');
   const file = 'plans/first-hour/fh2-jobs.json';
   const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 256 << 20 });
-  const tracked = git('ls-files', 'src', 'scripts', 'test', 'docs', 'electron', 'design', 'plans', 'styles').split('\n').filter(Boolean);
+  const tracked = git('ls-files', 'src', 'scripts', 'test', 'docs', 'electron', 'design', 'plans', 'styles', 'assets', 'tools').split('\n').filter(Boolean);
   const findTests = src => {
     try { return git('grep', '-l', '-F', src.split('/').slice(-2).join('/'), '--', 'test').split('\n').filter(t => t.endsWith('.test.mjs')).sort((a, b) => a.length - b.length); }
     catch { return []; }
