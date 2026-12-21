@@ -525,6 +525,16 @@ test('OUTLAW-HOUR: shooting a ship and then killing it is one offence, not two',
   } finally { sim.dispose(); }
 });
 
+test('OUTLAW-HOUR: caught with contraband on a Helios scan is a first offence: hail and fine', () => {
+  const { sim, state, fines } = boot(SEED_SCAN);
+  try {
+    sim.bus.emit('contraband:scanned', { found: true, stationId: 'station_helios' });
+    assert.equal(state.player.heatOffenceCount, 1, 'the bust prices an offence on the ladder');
+    assert.ok(state.player.heat >= THRESHOLD, 'a bust is a live warrant');
+    assert.ok(fines.some((f) => f.offer === true), 'the fine is offered on the spot');
+  } finally { sim.dispose(); }
+});
+
 test('OUTLAW-HOUR: a seventh fence at Helios, gated on the 47-A turn-in, posting one sealed crate to Ceres', () => {
   assert.equal(FENCES.length, 7);
   const maren = fenceForStation('station_helios');

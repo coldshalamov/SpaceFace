@@ -207,7 +207,7 @@ const FENCE_LIST = [
     // and only once the scale has lied to you: she appears after the first 47-A manifest job is
     // turned in (see fenceAppearsAt). Her signature job is one sealed crate to Ceres.
     id: 'fence_maren_vell',
-    name: 'Maren Vell',
+    name: 'Ilsa Dunne',
     stationId: 'station_helios',
     factionId: 'faction_quiet',
     title: 'Fixer',
@@ -224,7 +224,7 @@ const FENCE_LIST = [
     lines: {
       first: 'You filed that weight slip. Twenty tonnes on the papers, forty on the rope — I heard the stamp from here. Sit down, pilot. Somebody should show you what a lie like that is worth.',
       trusted: 'The scale liar. My favorite customer, and the bar\'s worst-kept secret. What are we moving today?',
-      burned: 'You walked out of my welcome party. At Helios, of all places. The bar remembers that, Maren remembers that.',
+      burned: 'You walked out of my welcome party. At Helios, of all places. The bar remembers that. So do I.',
       lost: 'That crate is gone and the paperwork says it never existed. Convenient for both of us, except my fee.',
       thanks: 'Sealed, delivered, unopened. That is how a crate should travel through Helios.',
       unknown: 'I do not know that hull. Nobody at this bar does. Walk on before the desk looks over.',

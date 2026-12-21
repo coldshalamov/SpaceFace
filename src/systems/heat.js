@@ -462,6 +462,10 @@ export const heat = {
       if (p.surrendered === true) return;
       if (p.evidenceOwnerId != null && p.evidenceOwnerId !== this.state.playerId) return;
       this._raise(BUST_CONTRABAND, 'smuggling bust');
+      // OUTLAW-HOUR: a bust is a priced offence on the same ladder as a kill or a theft, so a
+      // pilot caught with a fixer's crate in Helios meets the hail and the fine first.
+      this._countPricedOffence();
+      this._offerLadderFine(p.stationId);
     });
 
     // The customs weir's own first-party observation: a hull crossed the gate without
