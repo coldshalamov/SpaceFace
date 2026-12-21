@@ -9,14 +9,13 @@
 //   node scripts/engine/world-stills.mjs show   <id>          (one still to .devshots/world-stills/<id>.png)
 //   node scripts/engine/world-stills.mjs show <id|all> --compare=<flagsA>,<flagsB>   (same tick under two settings: A | B | difference)
 //        e.g. --compare=SF_RENDER_PATH=legacy,SF_RENDER_PATH=instance   (join several with +; bare NAME means NAME=1)
-//        --mean-tolerance=N asserts bloom vs graph parity in 8-bit RGB on the selected stills.
+//        --mean-tolerance=N compares submitted graph frames in 8-bit RGB on the selected stills.
 //   node scripts/engine/world-stills.mjs time [--only=id,id] [--resolution=720,1080]
 //        (fh2-perf-frame-bench: 240 frozen presented frames per still at the Balanced preset,
 //         1920x1080 viewport unless WS_VIEWPORT says otherwise; p50/p95 prepare+draw ms, draw
 //         calls, opaque program switches, scene objects, matrixWorld updates, heap/frame;
 //         JSON to .devshots/world-stills/time-bench.json, one TIME line per still)
 //   node scripts/engine/world-stills.mjs gpu [<id>] [--hide=particles|actors|deck|atmosphere]
-//        WS_GRAPH=1 measures the graph with the same Balanced scene and warmup.
 //        (Balanced at 1920x1080; WS_RESOLUTION=720 or 1080 restricts the default two rows per still)
 //        (per-pass and same-frame total GPU p50/p95 in .devshots/world-stills/gpu-bench.json)
 //   node scripts/engine/world-stills.mjs scan   <replay> --step=100   (facts per tick, no render; mawJaw = open|closed|null)
@@ -26,7 +25,7 @@
 //
 // USAGE NOTES. Loads only the real renderer (scripts/engine/world-stills/host.html) over a replayed simulation state; no
 // title, menus or loading screens. Pixels are pinned to this machine's GPU (headless Chromium, ANGLE/D3D11), so record and
-// check on the same machine, close together. Flags: --jobs=N (parallel browsers, default 4), --delta, --threshold (% of
+// check on the same machine, close together. Flags: --jobs=N (parallel browsers, default 1), --delta, --threshold (% of
 // pixels). Env: WS_NORENDER=1 (population digest only), WS_VERBOSE=1 (facts + scene diagnostics), WS_SOFTWARE=1 (SwiftShader).
 // A FAIL line with "SIM MOVED" means the simulation changed under the still (re-record); a machine busy with other work can
 // leave a scene unfinished at the load cap, in which case the still is retried once. Expected PNGs live in
@@ -277,6 +276,7 @@ async function shootGroup(server, pw, replay, stills, log, flags = {}) {
         continue;
       }
       const cap = await page.evaluate(() => window.__WS__.capture());
+      if (!cap.submittedFrame) throw new Error('Renderer did not submit the capture frame');
       if (process.env.WS_VERBOSE) console.log('diag', still.id, JSON.stringify(await page.evaluate(() => window.__WS__.diag())), createHash('sha1').update(Buffer.from(cap.png.split(',')[1], 'base64')).digest('hex').slice(0, 8));
       if (process.env.WS_SHOT) await page.screenshot({ path: join(WORK, `${still.id}.page.png`) });
       const sources = flags.census ? await page.evaluate(async () => {
@@ -371,7 +371,7 @@ async function runAll(wanted, flags = {}) {
   const pw = await loadPlaywright();
   const groups = new Map();
   for (const s of wanted) groups.set(s.id, [s]);
-  const limit = flags.census ? 1 : Math.max(1, Number(argv.jobs) || 4);
+  const limit = flags.census ? 1 : Math.max(1, Number(argv.jobs) || 1);
   const queue = [...groups]; const results = [];
   const worker = async () => { while (queue.length) { const [, stills] = queue.shift();
     // The checkout is shared and source files change under the server; one retry rides out a half-written file.
@@ -379,7 +379,11 @@ async function runAll(wanted, flags = {}) {
       try {
         const got = await shootGroup(server, pw, stills[0].replay, stills, console.log, { ...flags, ...(stills[0].look || {}) });
         // A scene that never finished loading inside the cap (machine busy) is not a picture to judge; try once more.
-        if (attempt < 2 && got.some((g) => g.settle && g.settle.settled === false)) { console.log(`  retry ${stills[0].id}: scene still loading at the cap`); continue; }
+        if (got.some((g) => g.settle?.settled === false)) {
+          if (attempt < 2) { console.log(`  retry ${stills[0].id}: scene still loading at the cap`); continue; }
+          results.push({ still: stills[0], error: 'scene still loading at the cap' });
+          break;
+        }
         results.push(...got); break;
       }
       catch (error) {
@@ -443,9 +447,9 @@ async function compare(specA, specB, wanted) {
     const dl = ['calls', 'triangles', 'programs'].map((k) => `${k} ${x.draw[k]}->${y.draw[k]}`).join(', ');
     console.log(`${id}  ${x.postPath}->${y.postPath}, ${c.pct.toFixed(3)}% px changed, mean delta ${c.mean.toFixed(3)}, max ${c.max}  [${dl}]${same ? '' : '  SIM DIFFERS between settings'}  ${file}`);
     if (tolerance !== null && (!x.settle.settled || !y.settle.settled || !x.submittedFrame || !y.submittedFrame || !same
-        || x.postPath !== 'bloom' || y.postPath !== 'renderGraph' || c.mean > tolerance)) {
+        || x.postPath !== 'renderGraph' || y.postPath !== 'renderGraph' || c.mean > tolerance)) {
       bad++;
-      console.error(`FAIL ${id}: expected submitted bloom and graph frames from the same replay with mean RGB delta <= ${tolerance}`);
+      console.error(`FAIL ${id}: expected submitted graph frames from the same replay with mean RGB delta <= ${tolerance}`);
     }
   }
   console.log(`COMPARE ${specA} vs ${specB}: ${ra.length} stills, ${bad} errors, ${((Date.now() - t0) / 1000).toFixed(0)}s wall. Panels are A | B | difference.`);
@@ -468,9 +472,7 @@ async function runGpuBench() {
   const stills = (id ? [id] : GPU_IDS).map(stillForTimeId);
   const rows = [];
   for (const res of resolution ? [resolution] : ['720', '1080']) {
-    const results = await runAll(stills, { gpu: true, preset: 'medium', resolution: res, hide,
-      ...(process.env.WS_GRAPH === '1' ? { graph: true } : {}),
-    });
+    const results = await runAll(stills, { gpu: true, resolution: res, hide });
     for (const result of results) {
       const { still, bench, error } = result;
       const row = { id: still.id, tick: still.tick, resolution: res, viewport: process.env.WS_VIEWPORT,
@@ -551,7 +553,7 @@ async function flightCensus() {
   // Plain `programs` (and --coverage/--out/--sources) still captures the two
   // openings as coverage examples. They never define the generated inventory.
   if (bake && !argv.coverage && !argv.out && !argv.sources) return;
-  const results = await runAll(openings, { census: true, preset: 'balanced' });
+  const results = await runAll(openings, { census: true });
   const errors = results.flatMap(r => r.gpuErrors);
   if (errors.length) throw new Error(errors.join('\n'));
   const union = new Set();
@@ -595,12 +597,11 @@ async function main() {
     const resolutions = typeof argv.resolution === 'string' ? argv.resolution.split(',').map((s) => s.trim()).filter(Boolean)
       : process.env.WS_RESOLUTION ? [process.env.WS_RESOLUTION] : [null];
     const frames = Number(argv.frames) > 0 ? Number(argv.frames) : 240;
-    // Serial only (review fix): the default --jobs=4 runs four browsers at once, and their
-    // shared CPU/iGPU queue contaminates every prepare/draw millisecond. One still at a time.
+    // Keep bench runs serial even when the caller opts into parallel captures.
     argv.jobs = 1;
     const rows = [];
     for (const resolution of resolutions) {
-      const flags = { time: true, preset: 'medium', frames, ...(resolution ? { resolution } : {}) };
+      const flags = { time: true, frames, ...(resolution ? { resolution } : {}) };
       const results = await runAll(timeWanted, flags);
       for (const r of results) {
         const row = {
@@ -624,11 +625,11 @@ async function main() {
     return;
   }
   const t0 = Date.now();
-  const lookFlags = { ...(process.env.WS_DECAL ? { decal: process.env.WS_DECAL } : {}), ...(process.env.WS_GRAPH ? { graph: true } : {}), ...(process.env.WS_RESOLUTION ? { resolution: process.env.WS_RESOLUTION } : {}), ...(argv.follow === 'boss' || (command === 'show' && /^(toy:.+|station|scene:.+)$/.test(argv.follow)) ? { follow: argv.follow } : {}), ...(argv.maw === 'open' && command === 'show' ? { maw: 'open' } : {}) };
+  const lookFlags = { ...(process.env.WS_DECAL ? { decal: process.env.WS_DECAL } : {}), ...(process.env.WS_RESOLUTION ? { resolution: process.env.WS_RESOLUTION } : {}), ...(argv.follow === 'boss' || (command === 'show' && /^(toy:.+|station|scene:.+)$/.test(argv.follow)) ? { follow: argv.follow } : {}), ...(argv.maw === 'open' && command === 'show' ? { maw: 'open' } : {}) };
   const results = await runAll(wanted, lookFlags);
   if (command === 'show') {
     for (const r of results) {
-      if (r.error) { console.log(`${r.still.id}: ERROR ${r.error}`); continue; }
+      if (r.error) { process.exitCode = 1; console.log(`${r.still.id}: ERROR ${r.error}`); continue; }
       writeFileSync(join(WORK, `${r.still.id}.png`), r.png);
       console.log(`${r.still.id}: pop ${r.pop.digest} n=${r.pop.n} settled=${r.settle.settled} frames=${r.settle.frames} draw: ${drawText(r.draw)} fallbacks=${r.fallbacks} ms=${JSON.stringify(r.ms)}\n  ${join(WORK, `${r.still.id}.png`)}`);
     }
