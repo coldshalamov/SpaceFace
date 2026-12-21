@@ -9,7 +9,9 @@ import { applyLaneSetting } from '../src/core/simLaneCommands.js';
 import { createScreenManager } from '../src/ui/screenManager.js';
 import { allocateEntityId, makeEntity } from '../src/core/entity.js';
 import { save as saveDefinition } from '../src/save/saveSystem.js';
-import { feel as feelDefinition } from '../src/render/feel.js';
+import { feel as feelDefinition, screenShakeScale } from '../src/render/feel.js';
+import { registerTimeBeats } from '../src/render/timeBeats.js';
+import { shakeRow } from '../src/ui/screens/settings.js';
 import { resolveAggregateCommand } from '../scripts/lib/ciGateGraph.mjs';
 
 const timeEffectsModule = await import('../src/core/timeEffects.js').catch(() => null);
@@ -350,6 +352,37 @@ function testScreenManagerComposition(createEffects) {
 }
 
 function testFeelComposition(createEffects) {
+  {
+    const { state, bus, feel } = makeFeelFixture(createEffects, 2);
+    const kicks = [], holds = [], edges = [];
+    const controls = {
+      slider(label, read, min, max, step, format, write) {
+        assert.equal(label, 'Hero moments');
+        write(25, true);
+      },
+      shortcut(label, value) {
+        assert.equal(label, 'Hero moments');
+        assert.equal(value, '25%');
+      },
+    };
+    shakeRow(controls, state.settings, true, (group, key, value) => { state.settings[group][key] = value; });
+    shakeRow(controls, state.settings, false);
+    state.entities.get(1).hullMax = 100;
+    state.render.cameraCtrl = { kickForHeroBeat() { kicks.push(screenShakeScale(state.settings)); } };
+    feel._edgePulse = fx => edges.push(fx.nx);
+    const off = registerTimeBeats({ state, bus,
+      timeEffects: { holdFor(_, row) { holds.push(row.holdMs); }, clear() {} } });
+    bus.emit('combat:damage', { targetId: 1, hullDamage: 15, hullHit: true, amount: 15,
+      normal: { x: -1, z: 0 }, before: { hull: 100 }, after: { hull: 85 } });
+    assert.deepEqual(edges, [-1], 'hard hit reads on the struck edge');
+    assert.deepEqual(kicks, []);
+    assert.deepEqual(holds, []);
+    bus.emit('hero:beat', { cause: 'throwKillHeavy', impactNormal: { x: 1, z: 0 } });
+    assert.deepEqual(holds, [45]);
+    assert.deepEqual(kicks, [.25]);
+    off();
+    feel.destroy();
+  }
   // Presentation beats never write the world clock: 'feel:hit-stop' is a retired source name
   // that init/reset/destroy only ever clear. Explicit owners — Focus, pauses, restore —
   // compose exactly as before, untouched by anything a beat does.

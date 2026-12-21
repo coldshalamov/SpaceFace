@@ -176,7 +176,8 @@ import {
 const CRUSH_SPARK_FAN = Object.freeze([-0.7, -0.25, 0.2, 0.65]);
 // The ghost melt's fixed dissolve drift directions (radians) — no per-event randomness.
 const GHOST_MELT_FAN = Object.freeze([0.4, 1.9, 3.4, 4.9]);
-import { collisionThrowRead, impactAxisAngle, impactRead, readWeaponContact } from './combat/impactRead.js';
+import { damageLayer, KILL_HOLD_S, strikeAxes } from './feel.js';
+import { collisionThrowRead, readWeaponContact } from './combat/impactRead.js';
 import {
   collisionDisplayDeltaV,
   collisionImpactLight,
@@ -520,6 +521,8 @@ import { WOUND_METAL_HEAT_S } from './vfx/woundSmoke.js';
 import { DAMAGE_EMIT_CAP, bodyDamageTier, tierEmitRates, seed01, seedSigned, reflectAxis, BODY_TIER_SPARKS, BODY_TIER_FIRE } from './vfx/bodyHitRead.js';
 import { bindHullRupture, hullHitFlashBook, HULL_COOLING_S, noteRankUpFlash } from './hullHitFlash.js';
 const _bodyReflectOut = { x: 0, z: 0 };
+const _strike = {};
+const _flankLight = { x: 0, z: 0 };
 import { resolveLineShieldSustain, resolveLatchShieldBite } from './vfx/lineShieldBite.js';
 import { BeaconLampLayer } from './beaconLampLife.js';
 import {
@@ -991,8 +994,96 @@ const TETHER_CAPTURE_FLOOR = 0.35;
 // stay out — they have their own contact grammar and no metal-on-metal read.
 const KINETIC_SPALL_VARIANTS = new Set(['autocannon', 'railgun', 'siege-lance', 'concussion-slug', 'flak']);
 
-const KILL_BEAT_POOL = 48;
 const KILL_BEAT_POOL_MAX = 256;
+
+// A departing actor can be returned to flight stock before its first explosion
+// frame. Borrow only the drawn solids and their last matrices. No cloned trees,
+// disposal rights, target references or live attachment to a recycled boundary.
+function createKillBeatSlot(index) {
+  const pos = { x: 0, y: 0, z: 0 };
+  return {
+    at: 0, p: null, classId: null, radius: 0, cause: null, mass: 0,
+    first: null, showShot: false,
+    shot: { type: 'projectile', alive: true, terminal: true, id: -2 - index,
+      pos, latestPos: pos, sweepFrom: {}, vel: {} },
+  };
+}
+
+export function createKillHoldPool() {
+  const free = [];
+  const empty = new THREE.BufferGeometry();
+  for (let i = 0; i < KILL_BEAT_POOL_MAX; i++) {
+    const part = new THREE.Mesh(empty, null);
+    part.matrixAutoUpdate = false;
+    part.name = 'KillHold';
+    part.nextHeld = null;
+    free.push(part);
+  }
+  return free;
+}
+
+function releaseKillHold(rec, free) {
+  while (rec.first) {
+    const part = rec.first;
+    rec.first = part.nextHeld;
+    part.removeFromParent();
+    part.geometry = part.material = part.nextHeld = null;
+    free.push(part);
+  }
+  rec.showShot = false;
+  rec.p = null;
+}
+
+function holdKillPicture(host, rec, p) {
+  const body = globalShipMicroMotion.peekRecord(p.id);
+  const generation = p.occupantGeneration ?? p.cueTargetGeneration;
+  if (generation != null && body?.generation != null && body.generation !== generation) return;
+  const root = body?.mountMesh;
+  const free = host._freeKillParts;
+  if (root?.visible && root.parent === host._scene && free?.length) {
+    const parts = body.solidParts;
+    for (let i = 0; i < parts.length && free.length; i++) {
+      const source = parts[i];
+      if (!(source.userData.poolLeafVisible ?? source.visible) || !source.geometry || !source.material) continue;
+      const part = free.pop();
+      part.geometry = source.geometry;
+      part.material = source.material;
+      part.matrix.copy(source.matrixWorld);
+      part.matrixWorldNeedsUpdate = true;
+      part.nextHeld = rec.first;
+      rec.first = part;
+      host._scene.add(part);
+    }
+  }
+
+  // Damage receipts are pooled and may already be gone. The kill's immutable
+  // weapon provenance and contact geometry also survive a worker retirement.
+  const hit = body?.strike.lethal && body.strike.active ? body.strike : null;
+  const weapon = hit?.weaponId ?? (p.provenance?.kind === 'weapon'
+    ? p.provenance.weaponId ?? p.provenance.id : null);
+  const x = hit?.contactX ?? p.presentation?.position?.x;
+  const z = hit?.contactZ ?? p.presentation?.position?.z;
+  const dx = hit?.ax ?? p.presentation?.direction?.x;
+  const dz = hit?.az ?? p.presentation?.direction?.z;
+  const len = Math.hypot(dx, dz);
+  if (!weapon || !(len > 0) || !Number.isFinite(x) || !Number.isFinite(z)) return;
+  const shot = rec.shot;
+  shot.visualRecipe = resolveWeaponRecipe(weapon);
+  if (!(shot.visualRecipe.flight.dashLength > 0)) return;
+  shot.projectileId = hit?.projectileId;
+  shot.ownerId = hit?.attacker ?? p.killerId;
+  shot.team = host.state.entities?.get(shot.ownerId)?.team ?? p.killerTeam;
+  shot.pos.x = x;
+  shot.pos.y = hit?.contactY ?? .35;
+  shot.pos.z = z;
+  const dash = shot.visualRecipe.flight.dashLength / len;
+  shot.sweepFrom.x = x - dx * dash;
+  shot.sweepFrom.z = z - dz * dash;
+  shot.vel.x = dx / len;
+  shot.vel.z = dz / len;
+  rec.showShot = true;
+}
+
 // Fallback trail window when the begin event carries none.
 const DYING_TRAIL_FALLBACK_S = 0.4;
 const DYING_TRAIL_CADENCE_S = 0.034;
@@ -1795,12 +1886,9 @@ export const vfx = {
     // Raised from 24. Eviction is now class-aware (a small death cannot interrupt a capital
     // breakup), but headroom is still what keeps a genuine massacre from clipping its own tail.
     this._explosions = new PhasedExplosionLifecycle({ capacity: 40 });
-    // Kill beats with a non-zero class offset wait here for their due time (event time + offset).
-    // Records are pooled — kills must not allocate in the render loop — and keyed to the presented
-    // sim clock so a paused sim holds them. The pool grows (never evicts early) under a massacre.
-    this._pendingDetonations = Array.from({ length: KILL_BEAT_POOL }, () => ({
-      at: 0, p: null, classId: null, radius: 0, cause: null, mass: 0,
-    }));
+    this._pendingDetonations = Array.from({ length: KILL_BEAT_POOL_MAX }, (_, i) => createKillBeatSlot(i));
+    this._freeKillParts = createKillHoldPool();
+    this._heldShots = [];
     this._detonationCount = 0;
     // Smoke/vent trail state for hulls in their failure window.
     this._dyingHulls = [];
@@ -2179,6 +2267,7 @@ export const vfx = {
   destroy() {
     if (this._destroyed === true) return false;
     this._destroyed = true;
+    this._resetPendingDetonations();
 
     invokeVfxCall(this._restorePerfVfxRoots, this, 'performance VFX restore');
     for (const unsubscribe of this._subs || []) {
@@ -3117,7 +3206,10 @@ export const vfx = {
       if (!p || p.section !== 'video') return;
       if (p.key === 'particleQuality' || p.key === 'qualityPreset' || p.key == null) this._syncParticleQuality();
     });
-    add('player:death', (p) => { this._resetMomentumSinkPresentation(); this._explode({ pos: p && p.pos, radius: 12 }, true); });
+    add('player:death', (p) => {
+      this._resetMomentumSinkPresentation();
+      this._fireKillBeat({ id: this.state.playerId, pos: p?.pos, radius: 12, playerDeath: true }, 'ordinary', 12);
+    });
     add('mining:start', (p) => this._onMiningStart(p));
     add('mining:stop', () => this._onMiningStop());
     add('mining:tick', (p) => this._onMiningTick(p));
@@ -3339,6 +3431,13 @@ export const vfx = {
       this._masslineReleaseArc?.matter?.reproject(ox, oz);
       this._apexFlare?.reproject(ox, oz);
       this._targetReticle?.reproject(ox, oz);
+      for (let i = 0; i < this._detonationCount; i++) {
+        for (let part = this._pendingDetonations[i].first; part; part = part.nextHeld) {
+          part.matrix.elements[12] += ox;
+          part.matrix.elements[14] += oz;
+          part.matrixWorldNeedsUpdate = true;
+        }
+      }
       // A frame-origin jump is a discontinuity for a camera-prominent wake. Clear/reseed at the
       // current nozzle on the next update instead of risking one frame that joins two coordinate
       // spaces with a screen-crossing strip.
@@ -3745,6 +3844,7 @@ export const vfx = {
   },
 
   _clearWorldTransientMatter() {
+    this._resetPendingDetonations();
     this._clearSeekerTells();
     // A new world can reuse the same scene-local coordinates while the sim is paused. Retire
     // all residents and publish empty draws immediately to keep old matter off the new scene.
@@ -4520,44 +4620,54 @@ export const vfx = {
     if (!pos) return;
     const tgt = collisionVisualEntity(this, p.targetId, p.targetGeneration);
     if (p.beamContact && !this.state.render?.combatBeams?.active) this._seatCut(p.beamContact);
-    // OVH-06b: the struck hull flashes for two frames (a hit on bare hull or armor; a held shield
-    // answers with its own ripple instead). One slot write, no allocation.
-    if (!p.bolt && !p.beamContact && tgt && (p.hullHit || p.armorHit) && p.weaponId !== 'wpn_incinerator_m') {
-      const maxHull = Number(tgt.hullMax) || 0;
-      const share = maxHull > 0 ? Math.min(1, 0.45 + ((Number(p.amount) || 0) / maxHull) * 4) : 0.7;
-      // One bolt on a hull the size of a building does not light the whole building: the flash
-      // fades with body size (radius past ~40 WU), so heavies and big plates only warm.
-      const radius = Number(tgt.radius) || 0;
-      const sizeScale = radius > 40 ? Math.max(0.25, 40 / radius) : 1;
-      hullHitFlashBook.noteHit(tgt.id, Number(this.state && worldNowFor(this.state)) || 0, share * sizeScale, tgt.occupantGeneration);
-    }
-    const fid = (tgt && tgt.factionId) || p.factionId || null;
-    const impactProfile = resolveImpactPresentationProfile(p && p.weaponId, p);
-    let nx = p && p.normal && Number(p.normal.x);
-    let nz = p && p.normal && Number(p.normal.z);
-    if (!Number.isFinite(nx) || !Number.isFinite(nz) || Math.hypot(nx, nz) < 1e-6) {
-      const approach = p && p.approach;
-      nx = approach && Number.isFinite(approach.x) ? -approach.x : 0;
-      nz = approach && Number.isFinite(approach.z) ? -approach.z : 0;
-    }
-    if (!Number.isFinite(nx) || !Number.isFinite(nz) || Math.hypot(nx, nz) < 1e-6) {
-      // SFQ-B183 — the packet carries no measured direction (a DoT, a field tick). The receipt's
-      // own contact point relative to the struck body is the honest placement hint; an invented
-      // +X is not. When even that is degenerate the axis stays zero and the read draws unaimed.
-      if (tgt && tgt.pos && p && p.pos) {
-        nx = Number(p.pos.x) - Number(tgt.pos.x);
-        nz = Number(p.pos.z) - Number(tgt.pos.z);
-      }
-    }
-    const normalLength = Math.hypot(nx, nz);
-    // A measured axis is signed; the degenerate all-zero case (no normal, no approach, no usable
-    // pos offset) is not, and normalAngle's atan2(0,0) = 0 must never aim a cone at +X.
-    const normalSigned = normalLength > 1e-6;
-    nx /= normalLength || 1;
-    nz /= normalLength || 1;
+    const layer = damageLayer(p);
+    if (!layer) return;
+    const fid = tgt?.factionId || p.factionId || null;
+    const impactProfile = resolveImpactPresentationProfile(p.weaponId, p);
+    const { nx, nz, ax, az } = strikeAxes(p,
+      p.presentedTargetX ?? tgt?.pos?.x ?? p.cueTargetX, p.presentedTargetZ ?? tgt?.pos?.z ?? p.cueTargetZ, _strike);
+    const normalSigned = !!(nx || nz);
     const normalAngle = Math.atan2(nz, nx);
-    const hitRead = impactRead(p);
-    const impulseAngle = impactAxisAngle(hitRead);
+    const ship = tgt?.type === 'ship' || tgt?.type === 'drone' || tgt?.type === 'freighter'
+      || p.isPlayer || (!tgt && p.cueTargetId != null);
+    if (ship && normalSigned) {
+      const r = tgt?.radius || p.cueTargetRadius || p.targetRadius || 8;
+      const cx = p.presentedTargetX ?? tgt?.pos?.x ?? p.cueTargetX ?? (pos.x - nx * r);
+      const cz = p.presentedTargetZ ?? tgt?.pos?.z ?? p.cueTargetZ ?? (pos.z - nz * r);
+      // The receipt's contact sits on the drawn plate. A long hull struck on its beam is far
+      // narrower than its bounding radius, so the flank read starts there whenever the receipt
+      // carries a real surface point, and falls back to the radius only for a centre-seated tick.
+      const onPlate = Math.hypot(pos.x - cx, pos.z - cz) > r * .3;
+      // The shield owns its glass. Solid hits light the actual shaded plates
+      // (including instanced parts), with a range that ends before the midline.
+      if (layer !== 'shield') {
+        _flankLight.x = onPlate ? pos.x + nx * r * .1 : cx + nx * r * .74;
+        _flankLight.z = onPlate ? pos.z + nz * r * .1 : cz + nz * r * .74;
+        const scale = resolveVfxAccessibilityProfile(this.state.settings).flashOpacityScale;
+        this._emitContactLight(contact, _flankLight, 'impact', {
+          color: layer === 'armor' ? '#ffd16b' : '#ff5736', severity: layer,
+          height: r * .32, distance: r * .72, peak: scale * r * r * 1.4 / EVENT_LIGHT_GAIN,
+          decay: 80, ttl: .095,
+        }, p.isPlayer || p.attackerId === this.state.playerId ? 1 : .65);
+      }
+      // A projectile can arrive on either side of its settled damage. Whichever
+      // draws the measured fan first consumes this contact's one spark budget.
+      if (!contact?.sparksPictured) {
+        if (contact) contact.sparksPictured = true;
+        reflectAxis(ax, az, nx, nz, _bodyReflectOut);
+        const reach = this._isReduced() ? .6 : 1;
+        const seat = layer === 'shield' ? r : r * .8;
+        const solidOnPlate = onPlate && layer !== 'shield';
+        this._impactParticleCone(solidOnPlate ? pos.x : cx + nx * seat, solidOnPlate ? pos.z : cz + nz * seat,
+          Math.atan2(_bodyReflectOut.z, _bodyReflectOut.x), .75, 22 * reach, 68 * reach,
+          Math.min(10, 3 + (p.applied || p.amount || 0) / 8) * reach,
+          hash32(p.attackerId, p.targetId, p.tick ?? this.state.tick));
+      }
+    } else if (!ship && tgt && layer !== 'shield' && !p.bolt && !p.beamContact && p.weaponId !== 'wpn_incinerator_m') {
+      const share = tgt.hullMax > 0 ? Math.min(1, .45 + (p.amount || 0) / tgt.hullMax * 4) : .7;
+      const sizeScale = tgt.radius > 40 ? Math.max(.25, 40 / tgt.radius) : 1;
+      hullHitFlashBook.noteHit(tgt.id, worldNowFor(this.state), share * sizeScale, tgt.occupantGeneration);
+    }
     if (impactProfile.family === 'beam') {
       if (this._combatBeams && p.weaponId !== 'wpn_incinerator_m') this._combatBeams.retarget(p, this._t);
       const cueKey = p.weaponId === 'wpn_incinerator_m' && p.origin?.beamKey
@@ -4585,23 +4695,10 @@ export const vfx = {
     // Damage dispatch nests inside the projectile event. Reserve the solid
     // picture for that bolt even when damage arrives first or the mesh is absent.
     const primaryPicture = !p.bolt && !p.beamContact && p.weaponId !== 'wpn_incinerator_m';
-    if (primaryPicture && p.weaponId && (p.hullHit || p.armorHit || p.shieldAbsorbed)
-      && impactProfile.family === 'beam' && (!contact || !contact.sparksPictured)) {
-      if (contact) contact.sparksPictured = true;
-      const reduced = this._isReduced();
-      const count = (2 + Math.max(0, p.amount || 0) / 8) * (reduced ? 0.5 : 1);
-      const seed = hash32(p.attackerId, p.targetId, p.tick ?? this.state?.tick);
-      const lateral = Math.hypot(nx, nz) > 1e-6;
-      if (lateral && p.approach) reflectAxis(p.approach.x || 0, p.approach.z || 0, nx, nz, _bodyReflectOut);
-      const angle = lateral && p.approach ? Math.atan2(_bodyReflectOut.z, _bodyReflectOut.x) : normalAngle;
-      const reach = reduced ? 0.65 : 1;
-      this._impactParticleCone(pos.x + nx * 0.4, pos.z + nz * 0.4, angle, lateral ? 1.05 : Math.PI * 2,
-        18 * reach, 55 * reach, count, seed);
-    }
     // NOTE: on combat:damage, `p.type` is the DAMAGE type (kinetic/energy/…), not a shield flag — so
     // the shield branch keys off `shieldAbsorbed` (authoritative: true when any shield HP absorbed
     // damage this hit) plus `brokeShield` (shield HP just hit zero). Both trigger shield VFX.
-    if (p.shieldAbsorbed || p.brokeShield) {
+    if (p.shieldAbsorbed || p.brokeShield || layer === 'shield') {
       this._emitJuiceCue('combat.damage.shield', p, p.brokeShield ? 2 : 1);
       const col = this._shieldColor(fid);
       const r = (tgt && tgt.radius) || 8;
@@ -4610,12 +4707,13 @@ export const vfx = {
 
       // Bulk depletion without a measured direction has no local strike.
       if (tgt && normalSigned) {
-        const splash = planPlayerShieldSplash(p, tgt, { x: nx, z: nz }, p.approach);
+        const splash = planPlayerShieldSplash(p, tgt, { x: nx, z: nz }, { x: ax, z: az });
         addShieldContact(tgt.id, nx, 0.12, nz, 1, splash);
       }
       if (p.brokeShield) {
-        // Five fixed tangent tears accompany the local break.
-        if (primaryPicture) {
+        // Ships tear at the struck flank only. Reserve the bulk discharge
+        // for non-craft shields.
+        if (primaryPicture && !ship) {
           if (!reducedFlash) {
             this._emitContactLight(
               contact, { x: cx, z: cz }, 'shield', { severity: 'break' },
@@ -4654,7 +4752,7 @@ export const vfx = {
             0.28, 0.12, r * (0.45 + Math.random() * 0.28), 0.58, col,
             0, 0, tx, tz);
         }
-      } else if (tgt) {
+      } else if (tgt && !ship) {
         // Ordinary shield receipt is the contact scar only. A second streak reads as a second hit.
         if (!reducedFlash) {
           this._emitContactLight(
@@ -4664,6 +4762,7 @@ export const vfx = {
         }
       }
     }
+    if (layer === 'shield') return;
     if (p.armorHit) this._emitJuiceCue('combat.damage.armor', p, 1);
     if (p.armorHit && primaryPicture) {
       // IMPACTS: armour is the hard-surface case. A signed normal is legitimate here — a projectile
@@ -4689,7 +4788,7 @@ export const vfx = {
         impactRadiusWU((tgt && tgt.radius) || 6, armorAmount, impactProfile), _impactOpts,
       );
       this._impactPartialAdmission = false;
-      if (!armored && !playerContact && normalSigned && !contact?.sparksPictured) {
+      if (!ship && !armored && !playerContact && normalSigned && !contact?.sparksPictured) {
         // The cone is the mount-unavailable fallback; with no measured axis it would aim at a
         // fabricated +X, so a directionless armor tick refuses it (SFQ-B183). A player contact
         // never falls back to this fixed-palette cone: its own group admission keeps the primary
@@ -4700,7 +4799,7 @@ export const vfx = {
       }
       this._spawnProjectileTrailStreak(pos.x, 0.16, pos.z, 0.17, 0.18, 2.2,
         0.44, '#b7aa96', 0, 0, nx, nz);
-      if (!this._isReduced()) {
+      if (!ship && !this._isReduced()) {
         this._emitContactLight(
           contact, { x: pos.x, z: pos.z }, 'graze', undefined,
           playerContact ? contactPriority : undefined,
@@ -4735,12 +4834,9 @@ export const vfx = {
         impactRadiusWU((tgt && tgt.radius) || 6, hullAmount, impactProfile), _impactOpts,
       );
       this._impactPartialAdmission = false;
-      if (!breached && !playerContact && normalSigned && !contact?.sparksPictured) {
-        // An aimed cone needs a measured direction: the impulse axis when the hit carries one,
-        // else the contact axis rebuilt above from the receipt geometry. With neither, no cone
-        // draws — atan2(0,0) = 0 would aim one at a fabricated +X (SFQ-B183). Player contacts are
-        // exempt: a refused player contact must never be replaced by this generic cone.
-        const coneAngle = hitRead.signed ? impulseAngle : normalAngle;
+      if (!ship && !breached && !playerContact && normalSigned && !contact?.sparksPictured) {
+        reflectAxis(ax, az, nx, nz, _bodyReflectOut);
+        const coneAngle = Math.atan2(_bodyReflectOut.z, _bodyReflectOut.x);
         this._impactParticleCone(pos.x, pos.z, coneAngle, 0.95, 9, 24,
           Math.max(3, Math.round(5 * (this._burst || 1))), hash32(p.attackerId, p.targetId, p.tick ?? this.state?.tick));
       }
@@ -4769,13 +4865,7 @@ export const vfx = {
             playerContact ? contactPriority : undefined);
         }
       }
-      if (mortal && !this._isReduced()) {
-        // The breach core hands off to the overload flare even when the bolt stopped.
-        this._spawnSprite(SPR_FLASH, pos.x, 0.26, pos.z, _mortalBlowPlan.flashLife,
-          _mortalBlowPlan.flashSize, _mortalBlowPlan.flashSize * 0.72, 0.92, 0,
-          '#eaf6ff', 0, 0, 1.25, normalAngle);
-      }
-      if ((primaryPicture || mortal) && !this._isReduced()) {
+      if (!ship && (primaryPicture || mortal) && !this._isReduced()) {
         this._emitContactLight(
           contact, { x: pos.x, z: pos.z }, 'impact',
           { severity: mortal ? 'mortal' : 'hull' },
@@ -5914,6 +6004,8 @@ export const vfx = {
       live = receiptRecord.entity;
       if (occupantGenerationOf(live) !== receiptRecord.generation) live = null;
     }
+    const life = p?.cueTargetGeneration ?? p?.occupantGeneration;
+    if (life != null && live?.occupantGeneration != null && life !== live.occupantGeneration) live = null;
     // The one real kill receipt owns the parts. Do not repeat its ordinary boom on a duplicate
     // Kraken receipt either. lootTableId still identifies a victim removed before this drain.
     const kraken = ironKrakenDeathProfile(p, live);
@@ -5921,16 +6013,10 @@ export const vfx = {
     this._emitJuiceCue('combat.damage.kill', p, 2);
     const { death, victim } = resolveKillBeat(p, live, kraken ? { mass: kraken.mass, radius: kraken.coreRadius } : null);
     const scaledRadius = scaleDeathExplosionRadius(victim.radius, death.tier);
-    // The ONE kill beat: flash core + hull white-out now, the explosion at event time + the
-    // class offset. The resolved record is the one decision point for how this death presents.
     this._fireKillBeat(p, death.classId, scaledRadius, death.cause, death.mass, live, !!kraken);
   },
 
-  /**
-   * One kill, one beat. First visible feedback (white-out + flash core) is drawn on the kill
-   * event's own frame; the phased explosion starts now for small hulls and at event time + the
-   * class offset for larger ones. No overload window, no second detonation. Presentation only.
-   */
+  // Start the hold on the displayed frame, even for a late worker receipt.
   _fireKillBeat(p, classId, scaledRadius, cause, mass, live = p?.entity || this.state?.entities?.get(p?.id), krakenPieces) {
     const presented = worldNowFor(this.state);
     const now = Number.isFinite(presented) ? presented : (this._t || 0);
@@ -5953,23 +6039,20 @@ export const vfx = {
       input.angVel = Number.isFinite(live?.angVel) ? live.angVel : 0;
       input.rot = Number.isFinite(live?.rot) ? live.rot : NaN;
       input.krakenPieces = krakenPieces ?? !!ironKrakenDeathProfile(p, live);
-      if (materialId === 'fuel' || materialId === 'reactor') {
-        this._emitKillFlash(input.breach, input.extent, input);
-      }
       this._noteKillHandoff(p, pos);
       p = { ...p, pos: { ...pos }, destructionInput: input };
     }
     const contact = Number.isFinite(p?.simTime) ? p.simTime : now;
-    const at = contact + killBeatRecipe(classId).offsetS;
-    // Worker receipts arrive together before the VFX update. Use the same dense
-    // batch for immediate and delayed bursts. Local, synchronous callers still
-    // get their zero-offset voice and fireball on this call.
+    const craft = p?.type === 'ship' || p?.type === 'drone' || p?.type === 'freighter' || p?.playerDeath;
+    const at = craft ? now + KILL_HOLD_S : contact + killBeatRecipe(classId).offsetS;
     const count = this._detonationCount ?? 0;
     if ((at <= now && !p?.presentationCommitted) || count === KILL_BEAT_POOL_MAX) {
       this._startKillFireball(p, classId, scaledRadius, cause, mass);
       return;
     }
-    const rec = this._pendingDetonations[count] ??= {};
+    const list = this._pendingDetonations ??= [];
+    const rec = list[count] ??= createKillBeatSlot(count);
+    if (craft) holdKillPicture(this, rec, p);
     this._detonationCount = count + 1;
     rec.at = at;
     rec.p = p;
@@ -5980,6 +6063,14 @@ export const vfx = {
   },
 
   _startKillFireball(kill, classId, radius, cause, mass) {
+    if (kill.playerDeath) {
+      this._explode(kill, true);
+      return;
+    }
+    const input = kill.destructionInput;
+    if (input?.materialId === 'fuel' || input?.materialId === 'reactor') {
+      this._emitKillFlash(input.breach, input.extent, input);
+    }
     this._queueExplosion(kill, classId, radius, cause, mass, true);
     this.bus.emit('audio:cue', { id: 'combat.damage.kill', kill, mass });
   },
@@ -5994,6 +6085,7 @@ export const vfx = {
   /** Drain the due kill beats. Runs on the presented sim clock like the gas phase. */
   _updatePendingDetonations() {
     const list = this._pendingDetonations;
+    if (this._heldShots) this._heldShots.length = 0;
     if (!this._detonationCount) return;
     const presented = worldNowFor(this.state);
     const now = Number.isFinite(presented) ? presented : (this._t || 0);
@@ -6003,9 +6095,10 @@ export const vfx = {
       const rec = list[i];
       if (now >= rec.at) {
         const payload = rec.p;
-        rec.p = null;
+        releaseKillHold(rec, this._freeKillParts);
         this._startKillFireball(payload, rec.classId, rec.radius, rec.cause, rec.mass);
       } else {
+        if (rec.showShot) (this._heldShots ??= []).push(rec.shot);
         list[i] = list[keep];
         list[keep++] = rec;
       }
@@ -6148,7 +6241,8 @@ export const vfx = {
 
   _resetPendingDetonations() {
     if (!this._pendingDetonations) return;
-    for (let i = 0; i < this._detonationCount; i++) this._pendingDetonations[i].p = null;
+    for (let i = 0; i < this._detonationCount; i++) releaseKillHold(this._pendingDetonations[i], this._freeKillParts);
+    if (this._heldShots) this._heldShots.length = 0;
     this._detonationCount = 0;
     if (this._dyingHulls) this._dyingHulls.length = 0;
     this._transitSweepT = -1;
@@ -11468,8 +11562,7 @@ export const vfx = {
     return presentShipRcsPulse(this, p, SHIP_MANEUVER_VFX_HELPERS);
   },
 
-  // TUMBLE-ANIM-1 phase 1 ("in") entry jolt: HIT-FEEL-1 warm metallic hull flash, directional
-  // hit sparks from the struck flank, and a failing-thruster sputter puff at the aft drive.
+  // Damage owns the flash and sparks. Tumble has no layer information.
   _onCombatTumbled(p) {
     if (!this._scene || !p || p.victimId == null) return;
     if (this.state && p.victimId === this.state.playerId) return;
@@ -11498,44 +11591,9 @@ export const vfx = {
     if (!tgt || !tgt.alive || !tgt.pos) return;
     const r = Math.max(4, Number(tgt.radius) || 10);
     const reduced = this._isReduced();
-    const u = Number.isFinite(p.u) ? Math.max(0.14, Math.min(1.5, p.u)) : 0.45;
-    // 1. HIT-FEEL-1 hull flash: warm metallic glint (even on collision/throw tumbles).
-    const flashStrength = Math.min(1, 0.55 + u * 0.4);
-    const sizeScale = r > 40 ? Math.max(0.25, 40 / r) : 1;
-    hullHitFlashBook.noteHit(tgt.id, now, flashStrength * sizeScale, tgt.occupantGeneration);
-    // 2. Directional hit spark burst off the struck flank (-dirX, -dirZ).
-    let dx = Number(p.dirX);
-    let dz = Number(p.dirZ);
-    const dlen = Math.hypot(Number.isFinite(dx) ? dx : 0, Number.isFinite(dz) ? dz : 0);
-    if (dlen > 1e-4) {
-      dx /= dlen;
-      dz /= dlen;
-    } else {
-      dx = Math.cos(Number(tgt.rot) || 0);
-      dz = Math.sin(Number(tgt.rot) || 0);
-    }
-    const strikeX = tgt.pos.x - dx * r * 0.55;
-    const strikeZ = tgt.pos.z - dz * r * 0.55;
-    const baseAngle = Math.atan2(-dz, -dx);
     const tick = (this.state && this.state.tick | 0) || 0;
     const hullScale = Math.max(0.9, Math.min(2.4, r / 12));
-    const sparkCount = reduced ? 3 : 6;
-    for (let k = 0; k < sparkCount; k++) {
-      const spread = seedSigned(tgt.id, tick + k, 211) * 0.95;
-      const a = baseAngle + spread;
-      const spd = (28 + seed01(tgt.id, tick + k, 223) * 44) * (0.75 + hullScale * 0.25);
-      const ax = Math.cos(a);
-      const az = Math.sin(a);
-      this._spawnProjectileTrailStreak(
-        strikeX, 0.28, strikeZ,
-        0.18 + seed01(tgt.id, tick + k, 229) * 0.12,
-        0.18 * hullScale, (3.4 + u * 1.8) * hullScale,
-        reduced ? 0.52 : 0.96,
-        k % 2 === 0 ? '#fff6dc' : '#ffbe62',
-        ax * spd, az * spd, ax, az,
-      );
-    }
-    // 3. Failing-thruster sputter puff at the aft drive nozzle as the main drive cuts out.
+    // Failing-thruster sputter at the aft drive.
     const rot = Number(tgt.rot) || 0;
     const cf = Math.cos(rot);
     const sf = Math.sin(rot);
@@ -12276,6 +12334,7 @@ export const vfx = {
       && this.state.settings.video.motionReduce)
       ? 0
       : readOwnedExceptionalSpeed(this.state);
+    this._updatePendingDetonations();
     if (this._weaponPresenter) {
       const render = this.state && this.state.render;
       const activeGraph = activeWeaponRenderGraph(this.state);
@@ -12293,6 +12352,7 @@ export const vfx = {
       context.depthWidth = 0;
       context.depthHeight = 0;
       context.exceptionalSpeed = this._exceptionalSpeed;
+      context.heldShots = this._heldShots;
       this._weaponPresenter.update(dt, context);
     }
     // One shared socket table per presented frame, built after the renderer posed the hulls and
@@ -12378,7 +12438,6 @@ export const vfx = {
       if (this._planetSkim) this._sleepPlanetSkim();
       sub.planetSkim = 0;
     }
-    this._updatePendingDetonations();
     this._updateDyingHulls(dt);
     this._updateTransitSweep(dt);
     sub.explosions = this._explosions.update(dt, this._explosionEmitter) > 0 ? 1 : 0;
@@ -15521,10 +15580,10 @@ export const vfx = {
     );
     const local = this._toLocalXZ(pos.x || 0, pos.z || 0, this._spawnLocalXZ);
     const ttl = 0.05 + Math.max(0, Math.log(peak / 0.02)) / (decayRate > 0 ? decayRate : 8);
-    const source = this._requestEffect({ id: contact?.lightSource?.id, x: local.x, y: 12,
-      z: local.z, color, intensity: peak, range: dist || 100, priority, ttl });
+    const source = this._requestEffect({ id: contact?.lightSource?.id, x: local.x, y: options?.height ?? 12,
+      z: local.z, color, intensity: peak, range: dist || 100, priority, ttl: options?.ttl ?? ttl });
     if (source && contact) contact.lightSource = source;
-    if (source && kind) source.ground = foundryGroundEventSpec(kind, options.severity, {
+    if (source && kind && options?.height == null) source.ground = foundryGroundEventSpec(kind, options.severity, {
       distance: dist,
       intensityScale: resolveVfxAccessibilityProfile(this.state?.settings).eventLightPeakScale,
       groundSize: options.groundSize,

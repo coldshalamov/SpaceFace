@@ -4,7 +4,7 @@
 // One instrument beside the settings list that shows what the row being worked DRIVES, live:
 //   · VIDEO / GAMEPLAY / ACCESS — the flight Cluster itself (flightCluster.js, the live HUD's
 //                instrument), in miniature, reacting where a setting is TRUE of the HUD: UI scale, bloom,
-//                high contrast, the readable font, reduced motion, screen shake, damage numbers, tutorial
+//                high contrast, the readable font, reduced motion, hero moments, damage numbers, tutorial
 //                hints, captions, the flight model, FOV. A setting that changes the world and not the HUD
 //                (shadows, render scale, frame cap) lands on the legend, which says what it does.
 //   · CONTROLS — a bind dial with body (a glass disc inside a lit annulus): the verb's key huge and thin
@@ -57,7 +57,7 @@ export function settingEffect(label, value = '', settings = {}) {
     'particle quality': 'How much dust, spark and debris the world throws.',
     'engine trails': 'Ships draw a trail of light behind their engines.',
     'motion effects': 'Camera shake, FOV punch and hit-stop — or none of them.',
-    'screen shake': 'How hard the camera kicks on a hit.',
+    'hero moments': 'How hard the camera kicks when a big throw or a boss break lands.',
     'ui scale': 'The size of every HUD instrument and menu.',
     'hud scale': 'The flight HUD alone, on top of UI scale. The preview shows the size this window draws it at.',
     'hud opacity': 'How solid the flight HUD reads over the fight.',

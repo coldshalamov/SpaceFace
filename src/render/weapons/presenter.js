@@ -574,7 +574,9 @@ export class WeaponVfxPresenter {
         if (spawned >= 0 && history.grantRef) history.grantRef.slot = spawned;
       }
     }
-    if (a11y.eventLightPeakScale > 0) {
+    // The settled damage receipt already lights the struck flank on craft.
+    const craft = targetEntity?.type === 'ship' || targetEntity?.type === 'drone' || targetEntity?.type === 'freighter';
+    if (a11y.eventLightPeakScale > 0 && !(craft && payload.contactRead?.hasSplit)) {
       const hitLight = hitLightForVariant(recipe.variant);
       const playerId = this.state && this.state.playerId;
       const playerCaused = payload.ownerId != null && payload.ownerId === playerId;
@@ -696,7 +698,7 @@ export class WeaponVfxPresenter {
     }
     // Composite quiet latch: skip residual when every weapon surface is idle.
     // Soft-GPU fps not claimed.
-    if (this._presenterQuietEmpty && !this._presenterQuietMaybeAwake()) {
+    if (this._presenterQuietEmpty && !context.heldShots?.length && !this._presenterQuietMaybeAwake()) {
       this._publishProjectileSample(0);
       return;
     }
@@ -723,7 +725,7 @@ export class WeaponVfxPresenter {
       context.depthWidth,
       context.depthHeight,
     );
-    this._syncBolts(entities, alpha, camera, dt, accessibilityProfile);
+    this._syncBolts(entities, alpha, camera, dt, accessibilityProfile, context.heldShots);
     this.scorches.update(dt, this._scorchPoseCallback);
     this._syncWellDistortion();
     if (reducedMotionProfile(accessibilityProfile)) {
@@ -795,7 +797,7 @@ export class WeaponVfxPresenter {
     return false;
   }
 
-  _syncBolts(entities, alpha, camera, dt = 0, accessibilityProfile = this._a11y()) {
+  _syncBolts(entities, alpha, camera, dt = 0, accessibilityProfile = this._a11y(), heldShots = null) {
     // Rank width (fh2-feel-swarm-curve-08): one uniform, set from the live run record each
     // sync so the first shot after a rank-up already draws fatter. Hostile bolts ignore it.
     this.bolts.setTotalRanks(this._rankTotal());
@@ -826,8 +828,13 @@ export class WeaponVfxPresenter {
     const playerX = nearPlayer && nearPlayer.x, playerZ = nearPlayer && nearPlayer.z;
     const sample = this.projectileSample;
     let count = 0, pursuing = 0, other = 0;
-    for (let i = 0; i < entities.length; i++) {
-      const entity = entities[i];
+    // Continue the terminal segment in the same bolt batch once the worker's
+    // one-frame contact leaves it. A piercing round still in flight wins.
+    const end = entities.length + (heldShots?.length || 0);
+    for (let i = 0; i < end; i++) {
+      const held = i >= entities.length;
+      const entity = held ? heldShots[i - entities.length] : entities[i];
+      if (held && entity.projectileId != null && this.bolts.byEntity.has(entity.projectileId)) continue;
       if (!entity || !entity.alive || entity.type !== 'projectile') continue;
       const hostile = crowded && !entity.terminal && entity.ownerId !== state?.playerId
         && (player?.team == null || entity.team !== player.team);
