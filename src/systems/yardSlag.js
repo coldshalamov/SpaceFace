@@ -16,18 +16,36 @@ import { ensureCombatant } from '../combat/runtime.js';
 
 const slag = SITE_MACHINE_BY_ID.get('sm_refinery').slag;
 
+// Machine numbers restart per claim (asteroidSites mints `m${site.nextMachineNum++}` per
+// site), so two refineries both answer to "m1". Both caches key by site+machine, and both
+// drop wholesale when the sites record is replaced (new game / load assigns a fresh object).
+function slagKey(siteId, machineId) {
+  return `${siteId}:${machineId}`;
+}
+
+function syncSlagCaches(host) {
+  const sites = host.state?.sites;
+  if (host._slagSitesRef !== sites) {
+    host._slagSitesRef = sites;
+    host._slagFresh = new Map();
+    host._slagStallSaid = new Set();
+  }
+}
+
 function freshMap(host) {
+  syncSlagCaches(host);
   if (!host._slagFresh) host._slagFresh = new Map();
   return host._slagFresh;
 }
 
 function stallSet(host) {
+  syncSlagCaches(host);
   if (!host._slagStallSaid) host._slagStallSaid = new Set();
   return host._slagStallSaid;
 }
 
-function clearStall(host, machineId) {
-  stallSet(host).delete(machineId);
+function clearStall(host, siteId, machineId) {
+  stallSet(host).delete(slagKey(siteId, machineId));
 }
 
 /**
@@ -53,20 +71,22 @@ export function addSlag(host, site, m, producedUnits) {
     });
     if (live) {
       const fresh = freshMap(host);
-      fresh.set(m.id, (fresh.get(m.id) || 0) + 1);
+      const key = slagKey(site.id, m.id);
+      fresh.set(key, (fresh.get(key) || 0) + 1);
     }
   }
   if (onApron > 0) m.slag = onApron; else delete m.slag;
   if (carry > 0) m.slagCarry = carry; else delete m.slagCarry;
-  if (onApron < slag.apronMax) clearStall(host, m.id);
+  if (onApron < slag.apronMax) clearStall(host, site.id, m.id);
 }
 
 /** The stall ledger line, once per stall; the latch clears when the apron drops below full. */
 export function sayStall(host, site, m) {
   const said = stallSet(host);
-  if ((Number(m.slag) || 0) < slag.apronMax) { said.delete(m.id); return; }
-  if (said.has(m.id)) return;
-  said.add(m.id);
+  const key = slagKey(site.id, m.id);
+  if ((Number(m.slag) || 0) < slag.apronMax) { said.delete(key); return; }
+  if (said.has(key)) return;
+  said.add(key);
   host._ledger(site, 'warn', "Slag to the lip. Smelter's waiting.");
 }
 
@@ -103,7 +123,7 @@ export function stepYardSlag(host, state, dt) {
         }
       }
       if (onApron > 0) m.slag = onApron; else delete m.slag;
-      if (onApron < slag.apronMax) clearStall(host, m.id);
+      if (onApron < slag.apronMax) clearStall(host, site.id, m.id);
       if (typeof spawn !== 'function') continue;
       const bearing = Number.isFinite(m.exteriorBearingRad)
         ? m.exteriorBearingRad : (hash32(site.id, m.id) % 628) / 100;
@@ -116,10 +136,11 @@ export function stepYardSlag(host, state, dt) {
         const spread = (index - (onApron - 1) / 2) * 14;
         let hotUntil = 0;
         const fresh = freshMap(host);
-        const freshCount = fresh.get(m.id) || 0;
+        const key = slagKey(site.id, m.id);
+        const freshCount = fresh.get(key) || 0;
         if (freshCount > 0) {
           hotUntil = state.simTime + slag.hotS;
-          if (freshCount === 1) fresh.delete(m.id); else fresh.set(m.id, freshCount - 1);
+          if (freshCount === 1) fresh.delete(key); else fresh.set(key, freshCount - 1);
         }
         const puck = spawn({
           type: 'prop',

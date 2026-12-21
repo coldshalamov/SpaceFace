@@ -93,6 +93,7 @@ import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
 import { MODULES } from '../data/modules.js';
 import { commodityPresentationFor } from '../data/commodities.js';
+import { SITE_MACHINE_BY_ID } from '../data/sites.js';
 import { buildPickupGeometry, pickupShapeForCommodity } from './pickupShapes.js';
 import { isSurvivorPodEntity, MAYDAY_LAMP_COLOR, MAYDAY_LAMP_CORE_COLOR } from './survivorPodVisual.js';
 import { worthTierFor, worthReadFor } from './pickupWorthRead.js';
@@ -3307,6 +3308,64 @@ export function buildFoundrySpillCrate(e) {
   g.add(lid, front, back);
   g.userData.kind = 'prop';
   g.userData.roomToy = 'spill_crate';
+  return g;
+}
+
+/**
+ * A poured slag puck (src/systems/yardSlag.js): a squat basalt disc with an ember rim and
+ * core. Fresh pours spawn hot (tag hotUntil ahead) and glow, then cool in place over the
+ * Smelter's slag.hotS; cold re-spawns on sector entry wear the same disc dark. The cooling
+ * decay is presentation-only and rides the body mesh's onBeforeRender, like animateStation's
+ * blinkers; a hot puck marks its group animated so no static-freeze path parks the glow.
+ */
+export function buildYardSlagPuck(e) {
+  const R = Math.max(3, Number(e.radius) || 5);
+  const hot = (Number(e.data?.yardSlag?.hotUntil) || 0) > 0;
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(
+    getGeometry('yardslag:puck', () => new THREE.CylinderGeometry(1, 0.88, 0.55, 14)),
+    getMaterial('yardslag:basalt', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+      color: 0x2e2622, roughness: 0.95, metalness: 0.08,
+    }), SHARED_MATERIAL_ROLE.HULL)),
+  );
+  body.scale.set(R, R, R);
+  body.castShadow = true;
+  body.receiveShadow = true;
+  g.add(body);
+
+  const ember = hot
+    ? cloneMaterialPreservingShaderHooks(emissiveMaterial('#ff7a26', 2.4))
+    : getMaterial('yardslag:cold', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+        color: 0x17100d, emissive: new THREE.Color('#93350f'), emissiveIntensity: 0.06,
+        roughness: 1, metalness: 0,
+      }), SHARED_MATERIAL_ROLE.HULL));
+  const rim = new THREE.Mesh(
+    getGeometry('yardslag:rim', () => new THREE.TorusGeometry(0.97, 0.1, 8, 20).rotateX(Math.PI / 2)),
+    ember,
+  );
+  rim.scale.setScalar(R);
+  rim.position.y = 0.24 * R;
+  const core = new THREE.Mesh(
+    getGeometry('yardslag:core', () => new THREE.CylinderGeometry(0.52, 0.52, 0.06, 14)),
+    ember,
+  );
+  core.scale.setScalar(R);
+  core.position.y = 0.29 * R;
+  g.add(rim, core);
+
+  if (hot) {
+    const t0 = nowSec();
+    const hotS = Math.max(1, Number(SITE_MACHINE_BY_ID.get('sm_refinery')?.slag?.hotS) || 30);
+    body.frustumCulled = false;
+    body.onBeforeRender = () => {
+      const left = 1 - (nowSec() - t0) / hotS;
+      if (left <= 0) { ember.emissiveIntensity = 0; body.onBeforeRender = null; return; }
+      ember.emissiveIntensity = 2.4 * left * left;
+    };
+    g.userData.animated = true;
+  }
+  g.userData.kind = 'prop';
+  g.userData.roomToy = 'yard_slag';
   return g;
 }
 
@@ -9032,6 +9091,7 @@ export function createVisualFactory({
           case 'fx': return null; // fx entities are handled by the vfx particle system, not meshed
           // The Foundry billet and loose freight are procedural. Other props wear their package.
           case 'prop':
+            if (e.data?.yardSlag) return stampBuiltVisual(buildYardSlagPuck(e));
             if (e.data?.roomOwner === 'survival-arena') {
               if (e.data.propRole === 'billet') return stampBuiltVisual(buildFoundryBillet(e));
               if (e.data.propRole === 'spill_crate') return stampBuiltVisual(buildFoundrySpillCrate(e));

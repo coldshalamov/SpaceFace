@@ -6,6 +6,8 @@ import { asteroidSites } from '../src/systems/asteroidSites.js';
 import { addCargo } from '../src/systems/cargo.js';
 import { generateDrillField, tileIndex, EMPTY_TILE } from '../src/systems/drill.js';
 import { SITE_MACHINE_BY_ID, SITE_RECIPE_BY_ID } from '../src/data/sites.js';
+import { addSlag, sayStall, stepYardSlag } from '../src/systems/yardSlag.js';
+import { createVisualFactory } from '../src/render/visualFactory.js';
 
 const sectorId = 'sector_helios_prime';
 const dt = 1 / 60;
@@ -147,4 +149,101 @@ test('Melt Scrap turns Winch scrap into Refined Metals on the Smelter', async t 
   const melted = Number(store.cmdty_refined_metals) || 0;
   assert.ok(melted >= 1, 'scrap melted into Refined Metals');
   assert.ok(30 - (Number(store.cmdty_scrap_metal) || 0) >= melted * 3, 'at least 3 scrap per Refined Metal melted');
+});
+
+test('two claims whose refineries share a machine number keep separate heat and stall state', () => {
+  const lines = [];
+  const spawned = [];
+  const rocks = new Map([
+    ['rock_a', { pos: { x: 0, z: 0 }, radius: 40, alive: true }],
+    ['rock_b', { pos: { x: 5000, z: 0 }, radius: 40, alive: true }],
+  ]);
+  const state = {
+    world: { currentSectorId: 'sector_x' }, simTime: 100, timeScale: 1,
+    entities: rocks, entityList: [], sites: null,
+  };
+  const host = {
+    state,
+    bus: { emit() {} },
+    ctx: { helpers: { spawnEntity(spec) {
+      const e = { ...spec, id: spawned.length + 1, alive: true };
+      spawned.push(e);
+      state.entityList.push(e);
+      return e;
+    } } },
+    _ledger(site, level, text) { lines.push({ siteId: site.id, text }); },
+  };
+  const mkSite = (id, asteroidId) => ({
+    id, sectorId: 'sector_x', asteroidId,
+    machines: [{ id: 'm1', defId: 'sm_refinery', slag: 0 }],
+  });
+  const siteA = mkSite('site_a', 'rock_a');
+  const siteB = mkSite('site_b', 'rock_b');
+  state.sites = { order: ['site_a', 'site_b'], byId: { site_a: siteA, site_b: siteB } };
+
+  // Only claim A pours live (8 units -> 2 fresh-hot pucks owed); claim B owes one cold puck.
+  addSlag(host, siteA, siteA.machines[0], 8);
+  assert.equal(siteA.machines[0].slag, 2);
+  siteB.machines[0].slag = 1;
+
+  stepYardSlag(host, state, dt);
+  const hotA = spawned.filter(e => e.data.yardSlag.siteId === 'site_a');
+  const coldB = spawned.filter(e => e.data.yardSlag.siteId === 'site_b');
+  assert.equal(hotA.length, 2);
+  assert.ok(hotA.every(e => e.data.yardSlag.hotUntil > state.simTime), 'A pours spawn hot');
+  assert.equal(coldB.length, 1);
+  assert.equal(coldB[0].data.yardSlag.hotUntil, 0, 'B puck does not steal A heat');
+
+  // Each claim says its own stall line once.
+  siteA.machines[0].slag = 10;
+  siteB.machines[0].slag = 10;
+  sayStall(host, siteA, siteA.machines[0]);
+  sayStall(host, siteB, siteB.machines[0]);
+  sayStall(host, siteA, siteA.machines[0]);
+  sayStall(host, siteB, siteB.machines[0]);
+  assert.deepEqual(lines.map(l => l.siteId).sort(), ['site_a', 'site_b']);
+
+  // Replacing the sites record (new game / load) clears both latches.
+  state.sites = { order: [], byId: {} };
+  sayStall(host, siteA, siteA.machines[0]);
+  assert.equal(lines.filter(l => l.siteId === 'site_a').length, 2);
+});
+
+test('a poured puck resolves to a visible puck visual, hot glowing and cold dark', () => {
+  const factory = createVisualFactory();
+  const meshesOf = (root) => {
+    const out = [];
+    root.traverse(o => { if (o.isMesh) out.push(o); });
+    return out;
+  };
+  const build = (tag) => factory.build({
+    id: `puck-${tag.hotUntil}-${tag.loose ? 'loose' : 'apron'}`, type: 'prop', radius: 5,
+    data: { yardSlag: tag },
+  });
+
+  const hotRoot = build({ siteId: 'site_a', machineId: 'm1', hotUntil: 50 });
+  assert.notEqual(hotRoot.visible, false, 'hot puck is not the hidden fallback');
+  assert.notEqual(hotRoot.userData.visualBuildFailed, true);
+  const hotMeshes = meshesOf(hotRoot);
+  assert.ok(hotMeshes.length >= 3, 'puck body, rim and core');
+  assert.ok(
+    hotMeshes.some(m => (m.material?.emissiveIntensity || 0) > 1),
+    'fresh puck glows',
+  );
+  assert.ok(
+    hotMeshes.some(m => typeof m.onBeforeRender === 'function'),
+    'hot puck cools in place',
+  );
+
+  const looseRoot = build({ loose: true, hotUntil: 50 });
+  assert.notEqual(looseRoot.visible, false, 'a thrown puck stays visible');
+  assert.ok(meshesOf(looseRoot).length >= 3);
+
+  const coldRoot = build({ siteId: 'site_a', machineId: 'm1', hotUntil: 0 });
+  assert.notEqual(coldRoot.visible, false, 'cold puck is not the hidden fallback');
+  assert.ok(meshesOf(coldRoot).length >= 3, 'cold puck keeps its body');
+  const coldGlow = meshesOf(coldRoot)
+    .filter(m => m.material?.emissive && m.material.emissive.getHex() !== 0)
+    .reduce((max, m) => Math.max(max, m.material.emissiveIntensity || 0), 0);
+  assert.ok(coldGlow < 0.5, 'cold puck stays dark');
 });
