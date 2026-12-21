@@ -1,7 +1,7 @@
 // Hall-local stored lighting. This module has no renderer, worker, or cache
 // dependency, so the loading worker can hash a spec before paying for the bake.
 import { hash32 } from '../../core/rng.js';
-import { FOUNDRY_OBSTACLE_KINDS, planFoundryHall } from '../../data/foundryHall.js';
+import { FOUNDRY_BAYS, FOUNDRY_OBSTACLE_KINDS, planFoundryHall } from '../../data/foundryHall.js';
 
 const HOUSE = 0;
 const FIRE = 1;
@@ -19,16 +19,30 @@ const BAKE_VERSION = 'foundry-light-v4';
 // floor shader reads that one channel as close-in occlusion plus a cool edge peaking at the edge.
 const FOOT_FALLOFF_WU = 40;
 
+export const FOUNDRY_BAY_LAMPS = Object.freeze({ P: [[-150, -100, 115, 0.95], [150, -100, 115, 0.95], [-150, 100, 115, 0.95], [150, 100, 115, 0.95]], F: [], R: [[-150, 0, 120, 0.55], [0, 0, 120, 0.55], [150, 0, 120, 0.55]], C: [[-190, 0, 150, 0.7], [190, 0, 150, 0.7]], G: [[-160, 0, 105, 0.8], [0, 0, 105, 0.8], [160, 0, 105, 0.8]], Y: [[0, 0, 270, 0.5]] }); // [dx, dz, radius, strength] about the bay centre before its quarter turn
+export const FOUNDRY_DOOR_LAMP = Object.freeze({ out: 70, radius: 140, strength: 0.6 });
+export const FOUNDRY_START_COURT_LAMP = Object.freeze({ x: -170, z: 260, radius: 200, strength: 0.75 }); // over the opening rocks and the gate apron; the pilot (0, 260) sits at its rim
+export function foundryWorkLamps(hall = planFoundryHall()) {
+  const out = [];
+  for (const bay of FOUNDRY_BAYS) {
+    for (const [dx, dz, radius, strength] of FOUNDRY_BAY_LAMPS[bay.stamp] || []) {
+      const x = bay.yaw % 2 ? -dz : dx;
+      const z = bay.yaw % 2 ? dx : dz;
+      out.push({ kind: 'bay', x: bay.x + x, z: bay.z + z, radius, strength });
+    }
+  }
+  for (const door of hall.doors) {
+    if (door.opening === true) continue;
+    out.push({ kind: 'door', id: door.id, side: door.side, x: door.local.x + door.normal.x * FOUNDRY_DOOR_LAMP.out, z: door.local.z + door.normal.z * FOUNDRY_DOOR_LAMP.out, radius: FOUNDRY_DOOR_LAMP.radius, strength: FOUNDRY_DOOR_LAMP.strength });
+  }
+  return out;
+}
+
 /** Cloneable inputs, expressed in hall-local WU. Lamp strength is linear. */
 export function buildFoundryLightBakeSpec(hall = planFoundryHall()) {
   const lamps = [];
-  for (let z = -1840; z <= 1840; z += 460) {
-    for (let x = -2275; x <= 2275; x += 650) lamps.push({ layer: HOUSE, x, z, radius: 395, strength: 0.87 });
-  }
-  lamps.push(
-    { layer: HOUSE, x: hall.start.x - hall.at.x, z: hall.start.z - hall.at.z, radius: 390, strength: 0.88 },
-    { layer: FIRE, x: 0, z: 0, radius: 275, strength: 1 },
-  );
+  for (const lamp of foundryWorkLamps(hall)) lamps.push({ layer: HOUSE, x: lamp.x, z: lamp.z, radius: lamp.radius, strength: lamp.strength });
+  lamps.push({ layer: HOUSE, ...FOUNDRY_START_COURT_LAMP }, { layer: FIRE, x: 0, z: 0, radius: 275, strength: 1 });
   const occluders = [];
   for (const solid of hall.solids) {
     if (!FOUNDRY_OBSTACLE_KINDS[solid.obstacle]) continue;
