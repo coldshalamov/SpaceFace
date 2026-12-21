@@ -6163,7 +6163,7 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
       // Future wrecks can draw that complete identity immediately rather than substitute rubble.
       captureReadyWreck(readyBodies, relativeFile, entity, packaged, record, readyGeneration);
       // Capture the neutral template before touching a single ship's paint.
-      if (entity?.data?.fracturePiece === 'remainder' && entity.data.fractureVisual?.sourceId != null) {
+      if (entity?.data?.fracturePiece != null && entity.data.fractureVisual?.sourceId != null) {
         if (root.userData.hulkEmber) {
           applyFractureStripe(root.userData.hulkEmber.mats, entity);
         } else {

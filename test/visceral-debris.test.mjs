@@ -15,6 +15,8 @@ import { createReadyPackagedBodyCache } from '../src/render/readyPackagedBodies.
 import { captureReadyWreck, createVisualFactory, deadenPackagedHulkSteps, hulkExemplarSpecsForShips,
   settleColdHulk, wreckPackagedFile } from '../src/render/visualFactory.js';
 import { releaseOwnerInstances } from '../src/render/partsLibrary.js';
+import { fractureTravel, resolveFracturePose } from '../src/render/vfx/wreckAftermathState.js';
+import { applyFractureStripe, fractureStripeColor } from '../src/render/illustratedLivery.js';
 
 const dt = 1 / 60;
 function split(t) {
@@ -71,9 +73,17 @@ test('a spinning Wasp splits at the last presented angle, then coasts without re
     scenery.updateWreckMotion(part, root, now + age, dt, { reducedMotion });
   }
   draw(0);
-  assert.equal(body.rotation.z, hull.rotation.z);
-  assert.equal(body.rotation.x, hull.rotation.x);
+  // Inside the kill hold the intact silhouette owns the screen; the successor
+  // piece stays hidden until the hold releases (FX-HIT-WEIGHT rule).
+  assert.equal(root.visible, false);
   draw(0.1);
+  assert.equal(root.visible, true);
+  // First revealed frame: the parent's last presented tilt plus only the
+  // damped coast travel — no snap to bind pose, no extra throw.
+  const travel01 = fractureTravel(0.1, false);
+  const visual0 = part.data.fractureVisual;
+  assert.ok(Math.abs(body.rotation.z - (hull.rotation.z + visual0.pitchVel * travel01)) < 1e-6);
+  assert.ok(Math.abs(body.rotation.x - (hull.rotation.x + visual0.rollVel * travel01)) < 1e-6);
   const visual = part.data.fractureVisual;
   assert.ok((body.rotation.z - hull.rotation.z) * visual.pitchVel > 0);
   assert.ok((body.rotation.x - hull.rotation.x) * visual.rollVel > 0);
@@ -121,4 +131,65 @@ test('the resident torn rim keeps the parent paint after cooling without stainin
   cache.clear();
   geometry.dispose();
   skin.dispose();
+});
+
+test('the aftermath decision reads the carried provenance: split tilt, damped coast, reduced freeze', () => {
+  const visual = { sourceId: 9, sourceGeneration: 3, stripe: '#f18c32', bank: 0.4, pitch: -0.3, rollVel: 0.8, pitchVel: -0.5 };
+  const out = { bank: NaN, pitch: NaN, rx: 9, rz: 9, active: false };
+  resolveFracturePose(visual, 0, false, out);
+  assert.equal(out.active, true);
+  assert.equal(out.rx, 0.4, 'at the split the piece wears the parent tilt');
+  assert.equal(out.rz, -0.3);
+
+  resolveFracturePose(visual, 0.5, false, out);
+  const travel = fractureTravel(0.5, false);
+  assert.ok(Math.abs(out.rx - (0.4 + 0.8 * travel)) < 1e-12);
+  assert.ok(Math.abs(out.rz - (-0.3 - 0.5 * travel)) < 1e-12);
+
+  // Travel eases out: the coast gains less in the second half-second than the first.
+  assert.ok(fractureTravel(1, false) - fractureTravel(0.5, false) < fractureTravel(0.5, false));
+  assert.equal(fractureTravel(5, true), 0, 'reduced motion never coasts');
+
+  resolveFracturePose(visual, 5, true, out);
+  assert.equal(out.rx, 0.4, 'reduced motion holds the split tilt');
+  assert.equal(out.rz, -0.3);
+
+  // A latched presented pose (exact last occupant tilt) wins over sim-carried angles.
+  const latched = { bank: 1.1, pitch: 2.2, rx: 0, rz: 0, active: false };
+  resolveFracturePose(visual, 0, false, latched);
+  assert.equal(latched.rx, 1.1);
+  assert.equal(latched.rz, 2.2);
+
+  // No provenance, no pose: ordinary wrecks keep their own presentation.
+  const cold = { bank: 1, pitch: 1, rx: 5, rz: 5, active: true };
+  resolveFracturePose(null, 1, false, cold);
+  assert.equal(cold.active, false);
+  assert.equal(cold.rx, 0);
+  resolveFracturePose({ bank: 1, pitch: 1, rollVel: 3, pitchVel: 3 }, 1, false, cold);
+  assert.equal(cold.active, false, 'a source-less visual never poses a piece');
+});
+
+test('both halves of a split carry the parent paint; non-fracture wrecks keep their own', () => {
+  const mat = (name) => new THREE.MeshStandardMaterial({ name, color: new THREE.Color('#8a8a8a') });
+  const plateFor = (piece, stripe) => {
+    const torn = mat('Material_Armor_torn');
+    const entity = { data: { fracturePiece: piece, fractureVisual: { sourceId: 9, stripe, team: 1 } } };
+    applyFractureStripe([torn], entity);
+    return torn;
+  };
+  const seam = plateFor('seam', '#f18c32');
+  assert.equal(seam.userData.fractureStripe, '#f18c32', 'the light seam piece flashes the parent paint');
+  const remainder = plateFor('remainder', '#f18c32');
+  assert.equal(remainder.userData.fractureStripe, '#f18c32');
+
+  const plain = mat('Material_Armor_torn');
+  applyFractureStripe([plain], { data: {} });
+  assert.equal(plain.userData.fractureStripe, undefined, 'an ordinary wreck is never repainted');
+
+  const orphan = mat('Material_Armor_torn');
+  applyFractureStripe([orphan], { data: { fracturePiece: 'seam', fractureVisual: { stripe: '#f18c32' } } });
+  assert.equal(orphan.userData.fractureStripe, undefined, 'no source provenance, no paint');
+
+  assert.equal(fractureStripeColor({ data: { fractureVisual: { sourceId: 9, stripe: '#139fb7', team: 1 } } }), '#139fb7');
+  assert.equal(fractureStripeColor({ data: {} }), null);
 });

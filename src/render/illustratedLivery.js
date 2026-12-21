@@ -71,12 +71,28 @@ export function illustratedPigmentForMaterial(assetId, role, name = '') {
   return null;
 }
 
+// The parent paint a fracture piece carries into the wreck field, resolved
+// from its sim provenance (`data.fractureVisual`): the victim's own stripe
+// first, then its livery accent, faction accent, team fallback.
+export function fractureStripeColor(entity) {
+  const visual = entity?.data?.fractureVisual;
+  if (visual?.sourceId == null) return null;
+  const team = visual.team === 1 ? 'hostile' : visual.team === 0 ? 'player' : 'civilian';
+  return visual.stripe || illustratedLiveryForAsset(visual.defId)?.accent
+    || FACTION_PALETTES[visual.factionId]?.accent || TEAM_FALLBACK_PALETTES[team].accent;
+}
+
 // The Wasp's surviving aft plate exposes Material_Armor_torn. Generic
 // aftermath pieces usually have a dedicated stripe, hazard band or cut rim.
+// Both halves of a split keep the parent paint flashing past — the heavy
+// remainder's torn plate and the light seam piece's cut surface alike.
 // Tint one existing surface only, never the decal, optics or full hull.
 export function applyFractureStripe(materials, entity, privateCopy = null) {
   const visual = entity?.data?.fractureVisual;
-  if (entity?.data?.fracturePiece !== 'remainder' || visual?.sourceId == null || !materials) return;
+  const piece = entity?.data?.fracturePiece;
+  if ((piece !== 'remainder' && piece !== 'seam') || visual?.sourceId == null || !materials) return;
+  const color = fractureStripeColor(entity);
+  if (!color) return;
   let plate;
   for (const material of materials) {
     if (!material?.color || /decal|stencil|glass|emissive|glow/i.test(material.name)) continue;
@@ -85,9 +101,6 @@ export function applyFractureStripe(materials, entity, privateCopy = null) {
   }
   if (!plate) return;
   if (privateCopy) plate = privateCopy(plate);
-  const team = visual.team === 1 ? 'hostile' : visual.team === 0 ? 'player' : 'civilian';
-  const color = visual.stripe || illustratedLiveryForAsset(visual.defId)?.accent
-    || FACTION_PALETTES[visual.factionId]?.accent || TEAM_FALLBACK_PALETTES[team].accent;
   plate.color.lerp(plate.color.clone().set(color), 0.85);
   plate.userData.fractureStripe = color;
 }

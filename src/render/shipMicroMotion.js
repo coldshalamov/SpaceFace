@@ -76,6 +76,7 @@
 import { resolveRcsFirings, resolveActuatorScale } from './rcsJets.js';
 import { hullSettlePace, massYieldScale } from './bodyImpactCompression.js';
 import { applyLocalMotionPose, createPoseOffsetRecord } from './instanceLayer/poseOffsets.js';
+import { resolveFracturePose } from './vfx/wreckAftermathState.js';
 import { damageLayer, KILL_HOLD_S, resolveGunHullNudge, strikeAxes } from './feel.js';
 export { massYieldScale } from './bodyImpactCompression.js';
 import {
@@ -3017,9 +3018,15 @@ export function createShipMicroMotionTracker() {
         }
       }
       const reduced = a11y.reducedMotion || a11y.motionReduce;
-      const travel = reduced ? 0 : -Math.expm1(-age * 0.65) / 0.65;
-      motion.rx = rec.splitBank + (visual.rollVel || 0) * travel;
-      motion.rz = rec.splitPitch + (visual.pitchVel || 0) * travel;
+      // The decision owner reads the carried provenance (bank/pitch/rollVel/
+      // pitchVel); the latched split tilt above seeds the base angles, so the
+      // piece starts at the parent's last presented pose and coasts from it.
+      const fp = rec.fracturePose || (rec.fracturePose = { bank: 0, pitch: 0, rx: 0, rz: 0, active: false });
+      fp.bank = rec.splitBank;
+      fp.pitch = rec.splitPitch;
+      resolveFracturePose(visual, age, reduced, fp);
+      motion.rx = fp.rx;
+      motion.rz = fp.rz;
       motion.ry = motion.x = motion.y = motion.z = 0;
       motion.yawValid = motion.scaleValid = motion.positionValid = false;
       applyLocalMotionPose(hull, motion);
