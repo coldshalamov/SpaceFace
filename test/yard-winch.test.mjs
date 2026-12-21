@@ -102,6 +102,21 @@ function mineChunk(sim) {
   return chunk;
 }
 
+function winchLane(sites, site, machineId) {
+  const rt = sites._runtime(site);
+  const lane = rt.laneCompByMachine[machineId];
+  return { cap: rt.capacity[lane], store: rt.stores[lane] };
+}
+
+function reelTicks(state, sites, motion, n) {
+  for (let i = 0; i < n; i++) {
+    state.tick++;
+    state.simTime += dt;
+    sites.update(dt, state);
+    motion.update(dt, state);
+  }
+}
+
 test('a drifting mined chunk reels into the powered lane at full mass with a single receipt', async t => {
   const { sim, state, sites, motion, site, hook, machineId, reels, takes } = await fixture(t);
   const chunk = mineChunk(sim);
@@ -232,4 +247,82 @@ test('two claims with the same local machine number keep independent hooks on re
   assert.equal(hooks().length, 2);
   assert.ok(sites.removeMachine(other.site.id, machineId).ok);
   assert.deepEqual(hooks().map(e => e.data.siteId), [site.id]);
+});
+
+test('a chunk the lane cannot hold stays intact until the whole load fits', async t => {
+  const { sim, state, sites, motion, site, hook, machineId, takes } = await fixture(t);
+  const { cap, store } = winchLane(sites, site, machineId);
+  assert.ok(Number.isInteger(cap) && cap > 22, `lane capacity ${cap}`);
+  const chunk = mineChunk(sim);
+  // Full lane: nothing deposited, nothing destroyed, no receipt.
+  store.cmdty_scrap_metal = cap;
+  drift(chunk, hook);
+  reelTicks(state, sites, motion, 700);
+  assert.ok(state.entities.get(chunk.id) === chunk && chunk.alive, 'full lane left the chunk intact');
+  assert.equal(chunk.data.bulkMassU, 22);
+  assert.equal(store.cmdty_scrap_metal, cap);
+  assert.equal(store.cmdty_ore_iron, undefined);
+  assert.equal(hook.data.yardWinch.reelTargetId, chunk.id);
+  assert.equal(takes.length, 0);
+  assert.ok(!site.ledger.some(e => e.text.startsWith('Hook took')));
+  // Partial fit (room for 3 of 22): still intact, still no receipt.
+  store.cmdty_scrap_metal = cap - 3;
+  reelTicks(state, sites, motion, 180);
+  assert.ok(state.entities.get(chunk.id) === chunk && chunk.alive, 'partial fit left the chunk intact');
+  assert.equal(chunk.data.bulkMassU, 22);
+  assert.equal(store.cmdty_scrap_metal, cap - 3);
+  assert.equal(store.cmdty_ore_iron, undefined);
+  assert.equal(takes.length, 0);
+  // Exact fit: the whole load lands and is receipted once, for what was deposited.
+  store.cmdty_scrap_metal = cap - 22;
+  reelTicks(state, sites, motion, 180);
+  assert.ok(state.entities.get(chunk.id) !== chunk, 'exact fit delivered the chunk');
+  assert.equal(store.cmdty_ore_iron, 22);
+  assert.equal(store.cmdty_scrap_metal, cap - 22);
+  assert.deepEqual(takes.map(e => [e.goodId, e.qty]), [['cmdty_ore_iron', 22]]);
+  assert.ok(site.ledger.some(e => e.text === 'Hook took 22 Iron Ore.'));
+  assert.equal(site.survey.receipt.producerId, machineId);
+});
+
+test('a wreck the lane cannot hold keeps its marker until the whole load fits', async t => {
+  const { sim, state, sites, site, hook, machineId, takes } = await fixture(t);
+  const { cap, store } = winchLane(sites, site, machineId);
+  assert.ok(Number.isInteger(cap) && cap > 14, `lane capacity ${cap}`);
+  const victim = sim.spawn({ type: 'ship', team: 1, factionId: 'faction_reach', pos: outside(hook, 160),
+    mass: 86, radius: 8, hull: 100, data: { defId: 'ship_corsair', shipClass: 'corsair_raider' } });
+  victim.alive = false;
+  sim.bus.emit('entity:killed', { id: victim.id, killerId: state.playerId, type: 'ship',
+    victimClass: 'corsair_raider', factionId: victim.factionId, pos: { x: victim.pos.x, z: victim.pos.z }, sectorId });
+  sim.step(dt);
+  const wreck = state.entityList.find(e => e.type === 'wreck' && e.data?.provenance?.markerId);
+  assert.ok(wreck, 'the kill produced a marker-backed wreck');
+  const markerId = wreck.data.provenance.markerId;
+  const marked = () => aftermathForSector(state, sectorId).some(m => m.markerId === markerId);
+  assert.ok(marked());
+  const completions = [];
+  sim.bus.on('salvage:completed', e => completions.push(e.markerId));
+  // Full lane: the wreck and its durable marker both survive; no salvage completion.
+  store.cmdty_scrap_metal = cap;
+  drift(wreck, hook);
+  sim.runTicks(700, dt);
+  assert.ok(state.entities.get(wreck.id) === wreck && wreck.alive, 'full lane left the wreck intact');
+  assert.ok(marked(), 'full lane kept the wreck marker');
+  assert.deepEqual(completions, []);
+  assert.equal(store.cmdty_scrap_metal, cap);
+  assert.equal(takes.length, 0);
+  // Partial fit (room for 3 of 14): marker still held, nothing receipted.
+  store.cmdty_scrap_metal = cap - 3;
+  sim.runTicks(180, dt);
+  assert.ok(state.entities.get(wreck.id) === wreck && wreck.alive, 'partial fit left the wreck intact');
+  assert.ok(marked(), 'partial fit kept the wreck marker');
+  assert.deepEqual(completions, []);
+  assert.equal(store.cmdty_scrap_metal, cap - 3);
+  assert.equal(takes.length, 0);
+  // Exact fit: marker retires and exactly the deposited scrap is receipted.
+  store.cmdty_scrap_metal = cap - 14;
+  sim.runTicks(180, dt);
+  assert.ok(!marked() && state.entities.get(wreck.id) !== wreck, 'exact fit delivered the wreck');
+  assert.deepEqual(completions, [markerId]);
+  assert.equal(store.cmdty_scrap_metal, cap);
+  assert.deepEqual(takes.map(e => [e.goodId, e.qty]), [['cmdty_scrap_metal', 14]]);
 });

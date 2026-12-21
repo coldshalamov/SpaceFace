@@ -162,6 +162,14 @@ function takeLoad(host, site, machine, rt, hook, body, mass) {
   } else {
     goodId = 'cmdty_scrap_metal';
     qty = Math.min(winch.wreckScrapMax, Math.max(1, Math.round(mass * winch.wreckScrapPerMass)));
+  }
+  // Loads are indivisible: refuse the delivery while the lane cannot hold the
+  // whole load, so nothing is retired — and no excess destroyed — for a partial fit.
+  const lane = rt.laneCompByMachine[machine.id];
+  const store = lane != null ? rt.stores[lane] : null;
+  const room = store ? Math.max(0, Math.floor(rt.capacity[lane] - storeTotal(store))) : qty;
+  if (room < qty) return 'blocked';
+  if (body.type !== 'asteroid') {
     // The aftermath owner verifies the live wreck before retiring its durable marker.
     host.bus.emit('salvage:completed', {
       wreckId: body.id, markerId: body.data.markerId || body.data.provenance?.markerId,
@@ -169,17 +177,16 @@ function takeLoad(host, site, machine, rt, hook, body, mass) {
       radius: Number.isFinite(body.radius) ? body.radius : 0, source: 'yard:winch',
     });
   }
-  if (host.ctx.helpers.removeEntity(body.id, { immediate: true }) === false) return;
-  const lane = rt.laneCompByMachine[machine.id];
-  const store = lane != null ? rt.stores[lane] : null;
+  if (host.ctx.helpers.removeEntity(body.id, { immediate: true }) === false) return false;
   const dest = store || site.exportBuffer;
-  const put = store ? Math.min(qty, Math.max(0, Math.floor(rt.capacity[lane] - storeTotal(store)))) : qty;
+  const put = Math.min(qty, room);
   if (put > 0) dest[goodId] = (dest[goodId] || 0) + put;
-  host._emitProductionReceipt(site, machine, { outputId: goodId, qty, recipeId: null });
-  host._ledger(site, 'good', `Hook took ${qty} ${COMMODITY_BY_ID.get(goodId)?.name || goodId}.`);
+  host._emitProductionReceipt(site, machine, { outputId: goodId, qty: put, recipeId: null });
+  host._ledger(site, 'good', `Hook took ${put} ${COMMODITY_BY_ID.get(goodId)?.name || goodId}.`);
   host.bus.emit('yard:winchTook', {
-    siteId: site.id, machineId: machine.id, goodId, qty, position: { x: hook.pos.x, z: hook.pos.z },
+    siteId: site.id, machineId: machine.id, goodId, qty: put, position: { x: hook.pos.x, z: hook.pos.z },
   });
+  return true;
 }
 
 function stepHook(host, state, site, machine, rt, rig, tick) {
@@ -214,7 +221,11 @@ function stepHook(host, state, site, machine, rt, rig, tick) {
         ids[kept++] = id;
         continue;
       }
-      takeLoad(host, site, machine, rt, hook, body, mass);
+      // A load the lane cannot yet hold stays rigged and intact until it fits.
+      if (takeLoad(host, site, machine, rt, hook, body, mass) === 'blocked') {
+        ids[kept++] = id;
+        continue;
+      }
     }
     delete body.data.yardReel;
     bodies.delete(id);
