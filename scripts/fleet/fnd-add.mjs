@@ -67,7 +67,7 @@ export function planInsert(before, { rows = [], groups = [], note = '', tracked 
       id, board: r.board, title: r.title, domain, lane: domain.toLowerCase(), phase: 'checkpoint', wave: 40,
       priority: r.priority ?? 50, seat: r.seat || (r.board === 'director' ? 'director' : 'astra-high'), budgetMin: r.budgetMin ?? 90,
       parallelSafe: true, movesReplays: moves, serialOn: moves ? ['replays'] : [], dependsOn: r.dependsOn || [],
-      files, tests, player: r.player, design: r.design, check: r.check, deletes: r.deletes || [],
+      files, tests, player: r.player, design: Array.isArray(r.design) ? r.design.join('\n') : r.design, check: r.check, deletes: r.deletes || [],
       firmness: r.firmness || 'direct', tagAliases: ['FND:' + id], leadNotes: note ? [note] : [], outcome: r.player,
       ...(r.brief ? { brief: r.brief } : {}),
     };

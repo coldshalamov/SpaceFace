@@ -126,7 +126,7 @@ The toy: the first Shove that bowls a pack into its own mines.
 | Bend | What it does | Answer | Overhead / chase | Look | Sound | Cap |
 |---|---|---|---|---|---|---|
 | **Piston** `conjurer_heavy_shove` "Shove fires as a narrow piston, far and hard." | Shove becomes a cone from the ship toward the cursor (a cone-kind field, the Rig cone's own wedge geometry): length 560 WU, half-angle 0.14 rad, strength 2×. The preview shows the cone. | Rush packs spread wide; Piston hits one lane. | Punt a Lancer off its perch / clear the lane ahead. | A rod of rippling air with piston rings. | Pneumatic slam. | One cone. |
-| **Berm** `conjurer_shove_wave` "Shove's ring stands three seconds and bounces bodies back." | After the punch the ring edge stands 3 s at 170 WU; a body crossing it is reflected (restitution 0.9). Bolts pass: Shove detonates and reflects nothing. | Bodies ≥ 3× pilot mass pass through. | A pen round a pack / a wall at your tail. | A standing amber ring with rivet ticks. | Drum-skin boom per bounce. | One ring; 24 bounces per ring. |
+| **Berm** `conjurer_shove_wave` "Shove's ring stands three seconds and bounces bodies back." | After the punch the ring edge stands 3 s at 170 WU; a body crossing it is reflected (restitution 0.9). Bolts pass the standing ring untouched: turning enemy shots back is the Shove card's rank 3, never a bend. | Bodies ≥ 3× pilot mass pass through. | A pen round a pack / a wall at your tail. | A standing amber ring with rivet ticks. | Drum-skin boom per bounce. | One ring; 24 bounces per ring. |
 | **Knock-On** `conjurer_shove_knockon` "The first body hit shoves again, a beat later." | 0.25 s after the punch a free shove (radius 120, strength 0.8) goes off centred on the first body the Shove reached. It never knocks on again. | Skirmishers spread out, so the second shove lands on nothing. | Two-stage bowl / a shove that lands behind your target. | A second, smaller amber ring. | A second, higher thump. | One per Shove. |
 | **Skittles** `conjurer_shove_skittles` "Shoved ships tumble, and knock what they hit tumbling." | Every hostile hull the Shove moves tumbles 1.5 s (no fire, no steer); a tumbling hull that hits another hostile hull tumbles it 1.0 s, one hop only. | Heavies and bosses are terrain and never tumble. | Bowl a pack / tumble pursuers into each other. | Spiral of spray-paint dots behind tumbling hulls. | Pin-clatter on each hop. | One hop; hops share the existing tumble pool. |
 
@@ -137,7 +137,7 @@ The toy: the first staked ship you rope and swing round its own stake.
 |---|---|---|---|---|---|---|
 | **Chain** `conjurer_pin_chain` / relic Lattice Coupler `mod_lattice_coupler_s` | Struck or roped, the staked ship swings round its stake on a 110 WU chain (CONTENT-POWERS-WHOLE builds it; Hinge merged in). | Heavies swing slowly; a Tether Raider can cut the chain. | Tetherball a ship through its pack / swing a chaser into its wingman. | Riveted chain links from post to hull. | Chain clatter on each swing. | One chain per stake. |
 | **Rivet** `conjurer_pin_rivet` "The bolt drives its ship into the next one and rivets both." | On a stake, if another body lies within 200 WU beyond the ship along the bolt, the stake's point is set in contact with it, so the spring drives the ship into it; the second body is staked where it is. | Bruisers stop the drive (spring cap). | Nail a Corsair to a rock / rivet two pursuers together. | Two posts joined by a rivet line. | Rivet-gun double hit. | Two bodies per bolt. |
-| **Bumper** `conjurer_pin_bumper` "Posts in open space bounce whatever hits them." | A post in empty space reflects any body that touches it at 1.5× its closing speed, capped at 400 WU/s, for its 30 s. A Bruiser breaks it in three hits. | Bruisers break it. | Pinball table / a bumper in your wake. | Post wears a neon bumper ring. | Pinball pop. | Three live posts. |
+| **Bumper** `conjurer_pin_bumper` "Posts in open space bounce whatever hits them." | A post in empty space reflects any body (never a bolt) that touches it at 1.5× its closing speed, capped at 400 WU/s, for its 30 s. A Bruiser breaks it in three hits. | Bruisers break it. | Pinball table / a bumper in your wake. | Post wears a neon bumper ring. | Pinball pop. | Three live posts. |
 | **Fetch** `conjurer_pin_fetch` "Press again: the staked ship is dragged to your nose." | A second press during the hold moves the stake's point to 120 WU ahead of the nose for 1 s, then ends the stake. A ship ≥ 3× the pilot's mass drags the pilot to it instead. | Heavies pull you in, onto their guns. | Fetch the Anchor out of its dome / reel a chaser up to your nose. | The stake line goes taut and ratchets. | Winch ratchet. | One stake. |
 
 ### Bomb (CX-154: a 1.5 s fuse, blast 180, rides what it sticks to; press again to blow)
@@ -198,6 +198,11 @@ ledger `fields.js` already keeps for Combo (`_notePowerComboTouch`), which now r
 - **PLAY-R-BENDS-SCREEN**: the caught slab blocking the beam is Barricade's cover; it keeps its own row and
   Barricade's held bodies use the same line-of-sight block.
 - **docs/systems/powers.md** (doc owner): Leash is Pull's; the CX-154 Pin Leash text is Chain.
+- **SIM-PIN-BUMPER** (open, DIRECT-BENDS-NAME-CHECK 21 Dec): in design step 2 replace "the other body (not the player)"
+  with "the other body (not the player, not a projectile)"; in step 3 replace "a fourth post ends the first." with "a
+  fourth post ends the first; a 'physics:impact' between a post and a hostile bolt queues no impulse on the bolt and
+  emits no 'massSeed:bumped'." A bolt bounced off a post would sit beside the power cards' bolt tricks.
+- **SIM-SHOVE-BERM** (open, same check): no text change. Step 2 already skips projectiles, so bolts pass the ring.
 
 ## 6. Disagreements (one line each)
 
@@ -206,3 +211,11 @@ ledger `fields.js` already keeps for Combo (`_notePowerComboTouch`), which now r
 - STRUCT-BEND-TABLE writes eight new files, all small data; only two existing files are edited, so it stays one job.
 - Two Rope head systems (`masslineHeadId` and `lineHeadId`) exist; this brief reads `lineHeadId` only and
   leaves the merge to a foundation row.
+- Near neighbours outside the name check, kept as written for a lead call: Knock-On beside Aftershock and the Domino
+  legendary (each sets off a second, smaller shove), Bumper beside the Bumper Walls legendary, Implode's slam beside
+  Wide Mind's Crush.
+
+Checked against the card set (`dir.card-set.md` Parts B4 and C) on 2026-12-21 (DIRECT-BENDS-NAME-CHECK): no bend or
+pairing takes a name the card set reserves for its pairs, and none repeats a power card's rank-3 trick.
+
+Lead 21 Dec, on the three overlaps in section 6 (Knock-On / Aftershock / Domino, Bumper / Bumper Walls, Implode / Crush): kept. A bend lives in Adventure and a card or legendary in Swarm, so the same idea met in both doors is one consistent rule, not a duplicate. Within one mode no two may do the same thing; if a later row lets a bend and its echo card stack in the same run, that row must make the second grant a no-op.
