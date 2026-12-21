@@ -182,6 +182,11 @@ const CORE_SECTOR_ANCHORS = {
     pois: [
       { id: 'poi_freighter', pos: { x: 860, z: -1240 }, landmarkGlb: 'place_dead_hulk', landmark: true },
       { id: 'poi_vesta_slag_relay', pos: { x: -980, z: 420 }, landmarkGlb: 'place_nav_buoy' },
+      {
+        id: 'poi_vesta_furnace_crown', pos: { x: 1640, z: -500 },
+        landmarkGlb: 'place_vesta_furnace_crown', landmark: true, collides: false,
+        visualRadius: 220, placeTargetRadius: 220,
+      },
       { id: 'poi_vesta_ore_cache', pos: { x: 540, z: 1100 }, landmarkGlb: 'place_debris_chunk' },
     ],
   },

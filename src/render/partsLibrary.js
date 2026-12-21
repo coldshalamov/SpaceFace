@@ -518,6 +518,7 @@ export const PLACE_FILES = Object.freeze([
   ...Object.values(CERES_SHIPBREAK_FILES),
   'places/place_lane_beacon.glb',
   'places/place_nav_buoy.glb',
+  'places/place_vesta_furnace_crown.glb',
   'places/place_47a_rescue_capsule.glb',
   'places/place_asteroid_seamed.glb',
   OPENING_DOCK_HULK_DEBRIS_PLACE_FILE_BY_ID.place_debris_chunk,
@@ -3809,11 +3810,11 @@ function wrapPlacePropWithAuthoredPart(entity, fallbackRoot, placeFile, options 
   // ships, stations, and capsules carry â€” it unions into the pending stamp and detaches at
   // commitAuthoredPlaceBoundary.
   if (!fallbackHasBody && !geologySkin) {
-    const fork = breakawayForkPlaceTransform(entity.data);
+    const anchored = originPinnedPlaceTransform(entity.data);
     installBoundaryResolvingMarker(boundary, entity, {
       standInFile: placeFile,
-      standInDrawScale: fork?.scale,
-      standInRecenter: fork ? null : 'xz',
+      standInDrawScale: anchored?.scale,
+      standInRecenter: anchored ? null : 'xz',
       standInYawDeg: authoredApproachYawDegFor(entity, boundary.userData.placeId || placeFileStem(placeFile)),
     });
   }
@@ -4657,7 +4658,7 @@ function stampPendingPlaceVisualBounds(boundary, entity, placeFile) {
   if (Array.isArray(size) && Number.isFinite(scale) && scale > 0) {
     const union = placeVisualUnionWithOverlay(entity, size, row.bounds && row.bounds.center);
     const stampedBounds = union && placeStampEnvelopeBounds(entity, union, boundary) || union;
-    const recenter = breakawayForkPlaceTransform(data) ? null : row.bounds.center;
+    const recenter = originPinnedPlaceTransform(data) ? null : row.bounds.center;
     stampPendingCommittedVisualBounds(boundary, stampedBounds, recenter, scale);
   }
   const measuredSize = measuredCommittedSize(resolvedStem, scale);
@@ -4697,8 +4698,10 @@ function stampPendingCommittedVisualBounds(boundary, stampedBounds, authoredCent
   }
 }
 
-// The fork's mouth is the origin shared by its model, capture bay and separate rail colliders.
-function breakawayForkPlaceTransform(data) {
+// Keep gameplay anchors at the authored origin. Fitting the asymmetric Pour to
+// the Crown's diameter would shift the ring and pull its lip off the hazard.
+function originPinnedPlaceTransform(data) {
+  if (data?.placeId === 'place_vesta_furnace_crown') return { scale: 1, y: 0 };
   return data?.placeId === BREAKAWAY_FORK_VISUAL.placeId ? { scale: BREAKAWAY_FORK_VISUAL.placeScale, y: 0 } : null;
 }
 
@@ -4709,7 +4712,7 @@ function breakawayForkPlaceTransform(data) {
 // visualRadius footprint â€” applying the census ratio there blew the Wreck Cathedral out to ~30x
 // authored (D54).
 export function resolvePlaceDrawScale(data, { targetRadius, authoredEnvelope, censusScale, entity = null }) {
-  const physical = breakawayForkPlaceTransform(data) || orchardPlaceTransform(entity) || latchPlaceTransform(data) || tallyThreePlaceTransform(data) || ceresWorkfleetPlaceTransform(data) || ceresShipbreakTransform(data);
+  const physical = originPinnedPlaceTransform(data) || orchardPlaceTransform(entity) || latchPlaceTransform(data) || tallyThreePlaceTransform(data) || ceresWorkfleetPlaceTransform(data) || ceresShipbreakTransform(data);
   if (physical) return physical.scale;
   const radius = Number(targetRadius);
   const envelope = Math.max(1e-6, Number(authoredEnvelope) || 1e-6);
@@ -4978,7 +4981,7 @@ export function* buildPlacePropRootSteps(entity, record, scene, ownerBoundary, o
   yield;
   normalizePlacePropBindings(bindings);
   yield;
-  centerAuthoredPlaceRoot(root, record, scale, breakawayForkPlaceTransform(data) || orchardPlaceTransform(entity) || latchPlaceTransform(data) || tallyThreePlaceTransform(data) || ceresWorkfleetPlaceTransform(data) || ceresShipbreakTransform(data));
+  centerAuthoredPlaceRoot(root, record, scale, originPinnedPlaceTransform(data) || orchardPlaceTransform(entity) || latchPlaceTransform(data) || tallyThreePlaceTransform(data) || ceresWorkfleetPlaceTransform(data) || ceresShipbreakTransform(data));
   yield;
   // Stations key on the placeFile stem recorded on the boundary (e.g. place_station_trade_hub),
   // not the GLB's internal assetId.

@@ -3869,6 +3869,41 @@
       }
     },
     {
+      "id": "place_vesta_furnace_crown",
+      "category": "places",
+      "priority": "P1",
+      "file": "places/place_vesta_furnace_crown.glb",
+      "textureSize": 256,
+      "hooks": [],
+      "sockets": [
+        "SOCKET_Structure_Core"
+      ],
+      "mount": "origin",
+      "tintable": {
+        "hull": "Material_Hull",
+        "mechanical": "Material_Mechanical"
+      },
+      "tris": 14792,
+      "bytes": 823940,
+      "bounds": {
+        "min": [
+          -221,
+          -221.3741,
+          -221
+        ],
+        "max": [
+          310.9446,
+          65,
+          221
+        ],
+        "dimensionsM": [
+          531.9446,
+          286.3741,
+          442
+        ]
+      }
+    },
+    {
       "id": "place_nav_buoy",
       "category": "places",
       "priority": "P1",

@@ -686,6 +686,10 @@ const CORE_SECTORS = [
         requiresActiveScan: true, scannerSignalKind: 'ore', manualInvestigation: true,
       },
       {
+        id: 'poi_vesta_furnace_crown', type: 'beacon', name: 'Furnace Crown', factionId: 'faction_choir',
+        requiresActiveScan: true, scannerSignalKind: 'ore', manualInvestigation: true,
+      },
+      {
         id: 'poi_vesta_ore_cache', type: 'cache', name: 'Shift-End Ore Cache', hidden: true,
         factionId: 'faction_dmc', requiresActiveScan: true, scannerSignalKind: 'ore',
         manualInvestigation: true,

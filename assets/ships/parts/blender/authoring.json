@@ -142,6 +142,13 @@
       "semantic_note": "concept_station_trade_hub.jpg is portal-like (swapped); Helios overview is commercial-hub authority",
       "min_tris": 1500
     },
+    "place_vesta_furnace_crown": {
+      "method": "blender_mcp",
+      "concept_id": "concept_landmark_vesta",
+      "concept_path": "assets/concept/landmarks/concept_landmark_vesta.jpg",
+      "blend_path": "assets/ships/parts/blender/place_vesta_furnace_crown.blend",
+      "pipeline": "tools/art/blender/author_place_archetype.py"
+    },
     "place_station_refinery": {
       "method": "blender_mcp",
       "concept_id": "concept_station_refinery",

@@ -515,6 +515,10 @@ async function main() {
     if (!node.name) continue;
     if (node.name.endsWith('_ROOT')) {
       node.extras = node.extras || {};
+      // Place compression requires the same asset contract on the canonical root and scene.
+      if (entry.category === 'places' && node.name === partId + '_ROOT') {
+        node.extras.spacefaceAsset = { ...node.extras.spacefaceAsset, ...sfAsset };
+      }
       node.extras.spaceface = { ...(node.extras.spaceface || {}), tint: 'hull', chamfered: true };
     } else if (node.name.startsWith('LOD0')) {
       node.extras = node.extras || {};

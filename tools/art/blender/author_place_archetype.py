@@ -190,7 +190,123 @@ def build_gate(col, mats):
     add_empty(col, 'SOCKET_Structure_Core', (0, 8, 0), 'gate')
 
 
+def build_furnace_crown(col, mats):
+    """Metre-scale in Blender XY. The Pour leaves the east lip at x=260."""
+    from math import cos, sin, tau
+
+    def finish(name, hex_rgb, glow=0):
+        mat = mats.get(name) or bpy.data.materials.new(name)
+        mat.use_nodes = True
+        shader = mat.node_tree.nodes.get('Principled BSDF').inputs
+        srgb = bytes.fromhex(hex_rgb)
+        rgb = tuple(((v / 255 + .055) / 1.055) ** 2.4 for v in srgb)
+        shader['Base Color'].default_value = (*rgb, 1)
+        shader['Metallic'].default_value = .08 if glow else .72
+        shader['Roughness'].default_value = .33 if glow else .46
+        if glow:
+            shader['Emission Color'].default_value = (*rgb, 1)
+            shader['Emission Strength'].default_value = glow
+        return mat
+
+    palette = [
+        finish('Material_Mechanical', '303340'), finish('Material_Hull', '936552'),
+        finish('Material_Rim', 'E4AE75'), finish('Material_Mouth', 'FFC98F', 3),
+        finish('Material_Slag', 'E0461E', 1), finish('Material_Crust', '812E21', .55),
+    ]
+    iron, plate, rim, mouth, slag, crust = range(len(palette))
+    verts, faces, colors = [], [], []
+
+    def face(color, *points):
+        faces.append(tuple(range(len(verts), len(verts) + len(points))))
+        verts.extend(points)
+        colors.append(color)
+
+    def polar(x, y, r, a, z):
+        return (x + r*cos(a), y + r*sin(a), z)
+
+    def turn(x, y, profile, n=24, start=0, span=tau):
+        # Each (radius, height, finish) starts one band of a turned profile.
+        for i in range(n):
+            a, b = start + span*i/n, start + span*(i+1)/n
+            for (r, z, color), (s, h, _) in zip(profile, profile[1:]):
+                points = [polar(x, y, r, a, z), polar(x, y, r, b, z), polar(x, y, s, b, h)]
+                if s:
+                    points.append(polar(x, y, s, a, h))
+                face(color, *points)
+
+    def beam(x, y, z, length, width, height, angle, color):
+        u, v = cos(angle), sin(angle)
+        deck = [(x + u*i - v*j, y + v*i + u*j, z + height/2)
+                for i, j in ((-length/2, -width/2), (length/2, -width/2),
+                             (length/2, width/2), (-length/2, width/2))]
+        base = [(a, b, c-height) for a, b, c in deck]
+        face(color, *deck)
+        face(color, *reversed(base))
+        for i in range(4):
+            face(color, base[i-1], base[i], deck[i], deck[i-1])
+
+    turn(0, 0, [(216,-21,iron), (221,-16,plate), (221,-9,slag), (221,-6,iron),
+                (221,4,rim), (218,7,iron), (182,7,rim), (179,4,iron),
+                (179,-12,slag), (179,-15,iron), (184,-21,iron), (216,-21,iron)], 96)
+    for i in range(48):
+        a = tau*i/48
+        beam(*polar(0, 0, 200, a, 8), 32, 24, 3, a, plate if i%3 else iron)
+        beam(*polar(0, 0, 183, a, 9), 3, 23, 3, a, slag)
+        for r in (188, 212):
+            turn(*polar(0, 0, r, a, 0)[:2], [(2,9,iron), (1.6,11,rim), (0,11,rim)], 6)
+
+    for i in range(8):
+        a = tau*(i+.5)/8
+        x, y, _ = polar(0, 0, 200, a, 0)
+        turn(x, y, [(13,-37,iron), (24,-27,plate), (29,8,rim), (26,14,iron),
+                    (22,16,plate), (18,48,iron), (23,50,slag), (23,54,iron),
+                    (25,55,rim), (25,62,plate), (22,65,rim), (17,65,iron),
+                    (16,61,slag), (14,58,mouth), (0,58,mouth)])
+        for j in range(12):
+            t = a + tau*j/12
+            beam(*polar(x, y, 25, t, 58), 9, 7, 9, t, rim if j%3 == 0 else plate)
+            beam(*polar(x, y, 21, t, 31), 5, 4, 34, t, iron)
+            beam(*polar(x, y, 23, t, 33), 2, 2, 18, t, slag)
+
+    # Three feed bridges widen into a continuous spillway. Vary the free edge
+    # and fold the surface over the sill so it reads even from directly above.
+    beam(245, 0, -6, 30, 410, 20, 0, iron)
+    beam(248, 0, 5, 24, 400, 3, 0, slag)
+    for y in (-134, 0, 134):
+        x = (200**2-y**2)**.5
+        beam((x+236)/2, y, 1, 238-x, 34, 8, 0, plate)
+        beam((x+236)/2, y, 6, 238-x, 18, 3, 0, slag)
+    for y in range(-200, 201, 40):
+        beam(242, y, -4, 38, 6, 26, 0, plate)
+        beam(242, y, 10, 24, 3, 2, 0, rim)
+
+    def stream(i):
+        y = 5*i - 200
+        ripple = sin(i*1.7) + sin(i*.42)
+        return [(260,y,6.5), (269,y,4), (278+ripple,y,-8),
+                (287+2*ripple,y,-40), (296+3*ripple,y,-93),
+                (303+4*ripple,y,-170+24*ripple+16*cos(i*2.7))]
+
+    for i in range(80):
+        left, right = stream(i), stream(i+1)
+        for k in range(len(left)-1):
+            color = mouth if k == 0 or (i%13 == 2 and k < 3) else slag
+            if k > 1 and (i%7 == 0 or (k == 4 and i%3)):
+                color = crust
+            face(color, left[k], left[k+1], right[k+1], right[k])
+
+    mesh = bpy.data.meshes.new('Crown and Pour')
+    mesh.from_pydata(verts, [], faces)
+    for mat in palette:
+        mesh.materials.append(mat)
+    mesh.polygons.foreach_set('material_index', colors)
+    mesh.update()
+    link_obj(col, bpy.data.objects.new('LOD0_Furnace_Crown', mesh))
+    add_empty(col, 'SOCKET_Structure_Core', (0, 0, 0), 'socket')
+
+
 BUILDERS = {
+    'place_vesta_furnace_crown': build_furnace_crown,
     'place_station_trade_hub': build_trade_hub,
     'place_station_refinery': build_refinery,
     'place_station_military': build_military,

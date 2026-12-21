@@ -3883,11 +3883,10 @@ export const world = {
     const fullPresence = tier === RESIDENCY_TIER.FULL;
     if (!disc.pois) disc.pois = {};
     for (const poi of (sector.pois || [])) {
-      // This added navigation identity uses an existing buoy; consume no content RNG, so the
-      // original POIs, dressing and physical bodies retain their established generation stream.
-      const ringNavigation = poi.runtimeOwner === 'vxFreeDriveRing';
-      const ang = ringNavigation ? 0 : rng() * Math.PI * 2;
-      const r = ringNavigation ? 0 : wr * (0.2 + rng() * 0.6);
+      // Added fixed landmarks must not advance the original sector's scatter stream.
+      const skipScatter = poi.runtimeOwner === 'vxFreeDriveRing' || poi.id === 'poi_vesta_furnace_crown';
+      const ang = skipScatter ? 0 : rng() * Math.PI * 2;
+      const r = skipScatter ? 0 : wr * (0.2 + rng() * 0.6);
       const local = poi.pos
         ? { x: poi.pos.x, z: poi.pos.z }
         : { x: Math.cos(ang) * r, z: Math.sin(ang) * r };

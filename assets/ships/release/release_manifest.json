@@ -7245,6 +7245,25 @@
       "ktx2Textures": 6,
       "meshoptBufferViews": 116,
       "contractNodeCount": 48
+    },
+    {
+      "id": "place_vesta_furnace_crown",
+      "kind": "part:places",
+      "source": "assets/ships/parts/places/place_vesta_furnace_crown.glb",
+      "release": "assets/ships/release/parts/places/place_vesta_furnace_crown.glb",
+      "sourceSha256": "5a081da2d3895ee5c400353e9255031f03973b84236d7bc28f92a4ddd9285688",
+      "releaseSha256": "5cd47d52986d523556ecbed3c77a3cc3488146c7c72dd345e9f2c806e9030672",
+      "sourceBytes": 823940,
+      "releaseBytes": 189740,
+      "textures": 0,
+      "ktx2Textures": 0,
+      "meshoptBufferViews": 13,
+      "contractNodeCount": 2,
+      "textureProfiles": {
+        "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+        "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear",
+        "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data"
+      }
     }
   ]
 }

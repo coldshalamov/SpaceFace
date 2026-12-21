@@ -11015,6 +11015,21 @@
       "metadataUrl": "assets/ships/release/render-packages/heat-core/render-package.json",
       "releaseSha256": "899d36d4c1e5abaa142efe357e8c63023e5fa741012675999ba2401c81484fd3",
       "releaseBytes": 36132
+    },
+    {
+      "key": "vesta-furnace-crown",
+      "assetId": "sf.render.vesta-furnace-crown",
+      "runtimeAssetId": "SF_PLACE_VESTA_FURNACE_CROWN",
+      "kind": "place",
+      "slot": "place",
+      "releaseAssetId": "place_vesta_furnace_crown",
+      "sourceUrl": "assets/ships/release/parts/places/place_vesta_furnace_crown.glb",
+      "releaseSha256": "5cd47d52986d523556ecbed3c77a3cc3488146c7c72dd345e9f2c806e9030672",
+      "releaseBytes": 189740,
+      "rootNode": "place_vesta_furnace_crown_ROOT",
+      "dynamicNameIncludes": [],
+      "outputDir": "assets/ships/release/render-packages/vesta-furnace-crown",
+      "metadataUrl": "assets/ships/release/render-packages/vesta-furnace-crown/render-package.json"
     }
   ]
 }
