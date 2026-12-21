@@ -5,6 +5,7 @@
 // only short-lived morale intent flags on those same AI records.
 
 import { compactKillCausality, KillCause } from '../combat/killCausality.js';
+import { isRunSealed } from '../core/runSeal.js';
 import { AURA_TITLES, isPlayerTitleHolder } from '../data/titles.js';
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';
 
@@ -62,6 +63,19 @@ function entityFor(state, id) {
 function aiOf(entity) {
   const data = entity && entity.data;
   return data && data.ai || null;
+}
+
+/** A hull stamped morale-immune never scatters, enrages or loses its reinforcement call. */
+function moraleImmune(entity) {
+  const ai = aiOf(entity);
+  return !!(ai && ai.moraleImmune === true);
+}
+
+/** The hull's faction, so an Adventure bark speaks in that faction's register. */
+function factionOf(entity) {
+  if (!entity) return null;
+  const data = entity.data || {};
+  return entity.factionId || data.factionId || null;
 }
 
 function squadIdOf(entity) {
@@ -238,6 +252,8 @@ export const wingMorale = {
 
   _onEntityKilled(payload) {
     const state = this.state;
+    // A sealed run is the Pit, where morale never orders a hull out of the count.
+    if (isRunSealed(state)) return null;
     const entity = entityFor(state, killedId(payload));
     if (!entity || entity.id === state.playerId) return null;
     const squadId = squadIdOf(entity);
@@ -261,7 +277,9 @@ export const wingMorale = {
     const shockMultiplier = moraleShockMultiplierForKillCause(destruction.cause);
     const duration = SCATTER_S * shockMultiplier;
     const until = now + duration;
-    const survivors = members.filter((entity) => entity && entity.id !== killed.id && entity.alive !== false);
+    // Morale-immune hulls never scatter; non-immune squadmates still feel the shock.
+    const survivors = members.filter((entity) => entity && entity.id !== killed.id
+      && entity.alive !== false && !moraleImmune(entity));
     if (!survivors.length) return null;
     const rec = {
       squadId,
@@ -288,12 +306,13 @@ export const wingMorale = {
       });
       this.bus.emit('wingMorale:broken', { ...rec });
     }
-    this._sayBroken(squadId);
+    this._sayBroken(squadId, killed);
     return rec;
   },
 
   _scatter(entity, rec, payload) {
     const state = this.state;
+    if (moraleImmune(entity)) return false;
     const own = ensureState(state);
     const data = entity.data || (entity.data = {});
     const ai = data.ai || (data.ai = {});
@@ -340,7 +359,7 @@ export const wingMorale = {
     }
   },
 
-  _sayBroken(squadId) {
+  _sayBroken(squadId, speaker) {
     const voice = this.helpers && this.helpers.voice;
     if (!voice || typeof voice.say !== 'function') return false;
     return voice.say({
@@ -348,11 +367,12 @@ export const wingMorale = {
       kind: 'combat',
       id: `wingMorale:${squadId}:broken`,
       text: 'SQUAD BROKEN',
+      factionId: factionOf(speaker),
       ttl: 4,
     });
   },
 
-  _sayEnraged(wardId) {
+  _sayEnraged(wardId, ward) {
     const voice = this.helpers && this.helpers.voice;
     if (!voice || typeof voice.say !== 'function') return false;
     return voice.say({
@@ -360,11 +380,12 @@ export const wingMorale = {
       kind: 'combat',
       id: `wingMorale:${wardId}:enraged`,
       text: 'ENEMY ENRAGED',
+      factionId: factionOf(ward),
       ttl: 4,
     });
   },
 
-  _sayReinforcementBlocked(squadId) {
+  _sayReinforcementBlocked(squadId, speaker) {
     const voice = this.helpers && this.helpers.voice;
     if (!voice || typeof voice.say !== 'function') return false;
     return voice.say({
@@ -372,6 +393,7 @@ export const wingMorale = {
       kind: 'combat',
       id: `wingMorale:${squadId}:reinforcementBlocked`,
       text: 'REINFORCEMENTS BLOCKED',
+      factionId: factionOf(speaker),
       ttl: 4,
     });
   },
@@ -380,6 +402,7 @@ export const wingMorale = {
     const state = this.state;
     const ward = wardFor(state, escort, payload);
     if (!ward || ward.id === escort.id) return null;
+    if (moraleImmune(ward)) return null;
     const own = ensureState(state);
     const data = ward.data || (ward.data = {});
     const ai = data.ai || (data.ai = {});
@@ -396,16 +419,18 @@ export const wingMorale = {
     };
     own.enraged[ward.id] = rec;
     if (this.bus && typeof this.bus.emit === 'function') this.bus.emit('wingMorale:enraged', { ...rec });
-    this._sayEnraged(ward.id);
+    this._sayEnraged(ward.id, ward);
     return rec;
   },
 
   _onSubsystem(payload) {
+    if (isRunSealed(this.state)) return null;
     if (!isCommsSubsystem(payload.subsystemId)) return null;
     const entity = entityFor(this.state, targetId(payload));
     const squadId = squadIdOf(entity);
     if (!entity || !squadId) return null;
-    const members = liveSquadMembers(this.state, squadId);
+    // Morale-immune members skip the block; non-immune squadmates still lose their call.
+    const members = liveSquadMembers(this.state, squadId).filter((member) => !moraleImmune(member));
     if (!members.length) return null;
     const own = ensureState(this.state);
     const rec = {
@@ -424,7 +449,7 @@ export const wingMorale = {
       data.reinforcements = null;
     }
     if (this.bus && typeof this.bus.emit === 'function') this.bus.emit('wingMorale:reinforcementBlocked', { ...rec });
-    this._sayReinforcementBlocked(squadId);
+    this._sayReinforcementBlocked(squadId, entity);
     return rec;
   },
 

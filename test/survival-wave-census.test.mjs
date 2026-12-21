@@ -67,14 +67,14 @@ test('census rows match the per-hull answers, in cohort order', () => {
   assert.equal(by(ents.disabledFlag).actionable, false);
   assert.equal(by(ents.boss).dataBoss, true);
   assert.equal(by(ents.boss).outOfFight, false);
-  assert.equal(by(ents.fled).outOfFight, true);
-  assert.equal(by(ents.fled).actionable, false);
-  assert.equal(by(ents.surrender).outOfFight, true);
+  assert.equal(by(ents.fled).outOfFight, false, 'flight never resolves a survival hull');
+  assert.equal(by(ents.fled).actionable, true);
+  assert.equal(by(ents.surrender).outOfFight, true, 'a surrendered hull leaves the count');
   assert.equal(by(ents.crippled).disabled, true, 'drive and weapon both lost reads from the combat record');
   assert.equal(by(ents.crippled).combat, waveSys.state.combat.entities[17]);
   assert.equal(by(ents.dead).disabled, true);
-  assert.equal(c.actionable, 4);
-  assert.equal(waveSys._actionableCohortCount(), 4);
+  assert.equal(c.actionable, 5);
+  assert.equal(waveSys._actionableCohortCount(), 5);
   assert.equal(waveSys._disabledCohortCount(), 3);
 });
 

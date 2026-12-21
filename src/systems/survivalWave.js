@@ -685,9 +685,9 @@ export const survivalWave = {
       const data = entity.data || {};
       if (data.boss != null) continue;
       const combat = this._combatRuntimes()?.[id];
-      // A hull the morale rules routed — surrendered or broken off — resolves the round
-      // without a kill: its crew's fate belongs to the surrender-recovery/aftermath flow,
-      // and executing it here would record a death the pilot never ordered.
+      // A hull that surrendered, or that the run itself sent out (the authored rout, the
+      // Highway Robbery thief away with the purse), resolves the round without a kill: its
+      // crew's fate belongs to the aftermath flow. Ordinary flight never resolves a hull.
       if (this._memberOutOfFight(id, entity)) {
         this._resolveCohort(id);
         continue;
@@ -2031,14 +2031,13 @@ export const survivalWave = {
   },
 
   /**
-   * A hull the morale rules already took out of the fight — surrendered or broken off —
-   * has lost the round: combatOutcome records 'surrendered'/'fled' as its terminal outcome
-   * the same way a kill is recorded, and `ai.passive` drops it out of the hostile target
-   * seam at once. Counting it as still fightable strands the wave on a non-combatant the
-   * pilot cannot even select: the round can never end through public controls. The same
-   * covers an ordinary hull's authored forceFlee retreat. Boss phases keep their existing
-   * defeat authority. `ai.fsm` alone is not trusted — tacticalAI may
-   * rewrite it next tick — so the check binds the durable morale stamps instead.
+   * A survival hull leaves the round's quota when it is dead, when the run itself sends it out
+   * (the authored S7/boss-pack rout, `ai.swarmPanicked`, or the Highway Robbery thief running
+   * with the purse), or when it surrendered: a surrendered hull is passive and drops out of the
+   * hostile target seam, so counting it would strand the round on a ship the pilot cannot
+   * select (a scored Gauntlet wave once sat open 246 s that way). Flight alone — a morale
+   * scatter, a pacing pin-release, a pirate break-off — never resolves a hull: the round ends
+   * on its ships, not on their fear. Boss phases keep their existing defeat authority.
    */
   _memberOutOfFight(id, entity) {
     if (!entity || !entity.data) return false;
@@ -2046,9 +2045,10 @@ export const survivalWave = {
     const data = entity.data;
     if (data.boss != null) return false;
     const ai = data.ai;
-    if (ai && (ai.forceFlee === true || ai.pirateDisengaged === true)) return true;
-    const disengage = data.pirateDisengage;
-    return disengage?.phase === 'flee' || disengage?.phase === 'surrender';
+    if (ai && ai.swarmPanicked === true) return true;
+    if (data.pirateDisengage?.phase === 'surrender') return true;
+    const thief = data.swarmThief;
+    return !!(thief && thief.done === true && ai && ai.forceFlee === true);
   },
 
   _disabledCohortCount() {
@@ -2066,8 +2066,8 @@ export const survivalWave = {
    * per tick once the pack has reached its high-water size. A census built for this tick is
    * reused until the roster changes (admission, resolution), then rebuilt.
    *
-   * Contract: a row caches member state — alive, disabled, data.ai.forceFlee, data.pirateDisengage
-   * and the combat capabilities — as read at build time. That state must not change between
+   * Contract: a row caches member state — alive, disabled, data.ai.swarmPanicked, data.swarmThief,
+   * data.pirateDisengage and the combat capabilities — as read at build time. That state must not change between
    * census reads inside update() unless the change bumps `_cohort.rev`; a bare entity mutation is
    * invisible until a roster change or the next cursor advance rebuilds the census. A writer that
    * takes a hull out of the fight mid-tick goes through the cohort (set/delete) or bumps the

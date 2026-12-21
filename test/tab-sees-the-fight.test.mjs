@@ -72,12 +72,12 @@ for (let wave = 1; wave <= 5; wave++) {
     const project = (pos, out) => tableWorldToScreen(state, view, pos, out);
     keyboard.ingestLaneDomEvent({ type: 'viewport', ...view });
     let presses = 0, locks = 0, misses = 0;
-    let seenScatter = false;
     sim.bus.on('target:noneInReach', () => misses++);
     for (let tick = 0; tick < 180; tick += 12) {
       if (tick) sim.runTicks(11);
       // Hit the opening wing and its reinforcements. Equal-mass Wasps fly behind
-      // the lowest id. The real kill receipt makes wingMorale scatter the survivors.
+      // the lowest id. The real kill receipt removes one contact; the rest stay
+      // hostile and selectable (a sealed round no longer scatters them).
       if (tick === 24 || tick === 108) {
         const wasps = contacts(state, player).filter(e => e.data.defId === 'ship_wasp');
         if (wasps.length > 1) sim.registry.get('combat').kill(wasps.sort((a, b) => a.id - b.id)[0], player.id);
@@ -95,7 +95,6 @@ for (let wave = 1; wave <= 5; wave++) {
       const edge = state.input.selectEdges[0];
       assert.equal(edge?.kind, 'tab');
       assert.equal(Array.isArray(edge.seen), stamped);
-      if (edge.seen?.length && enemies.every(e => e.data.morale === 'scattered')) seenScatter = true;
       presses++;
       if (before === misses && state.player.targetKind === 'hostile' && enemies.some(e => e.id === state.player.targetId)
         && (!edge.seen?.length || edge.seen.includes(state.player.targetId))) locks++;
@@ -104,6 +103,5 @@ for (let wave = 1; wave <= 5; wave++) {
     assert.ok(presses >= 2, 'pressed with and without a projector');
     assert.equal(misses, 0);
     assert.equal(locks, presses);
-    if (wave === 3) assert.ok(seenScatter, 'Hot Potato put a scattered pack alone on screen');
   });
 }

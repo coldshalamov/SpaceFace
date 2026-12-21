@@ -1,5 +1,5 @@
-// A cohort member the morale rules take out of the fight — surrendered or broken off —
-// resolves its wave slot instead of holding the round open. Regression for the scored
+// A surrendered cohort member resolves its wave slot instead of holding the round open; a
+// fleeing one does not (FND:SIM-ROUND-HONEST: the round ends on its ships, not their fear). Regression for the scored
 // Gauntlet gate: seed 4242 wave 2 stranded `active` for 246 sim-seconds with 8/10 resolved
 // because the two survivors surrendered (ai.fsm='surrender', ai.passive=true, drifting at
 // ~5 wu/s) — alive per the ledger but out of the fight per combatOutcome, and dropped from
@@ -140,7 +140,7 @@ test('a surrendered cohort member resolves instead of holding the wave open', ()
   assert.equal(surrendered.alive, true, 'surrendered crew is not auto-executed at clear');
 });
 
-test('a broken-off (fled) cohort member does not pin the round', () => {
+test('a broken-off (fled) cohort member stays counted until it is dead', () => {
   const h = boot();
   h.state.mode = 'flight';
   beginAndReachActive(h);
@@ -149,14 +149,19 @@ test('a broken-off (fled) cohort member does not pin the round', () => {
   const ids = cohortIds(h);
   assert.ok(ids.length > 0);
   const fledId = ids[0];
-  stampFled(h.state.entities.get(fledId));
+  const fled = h.state.entities.get(fledId);
+  stampFled(fled);
   for (const entity of [...h.spawned]) {
     if (entity.id === fledId) continue;
     killEntity(h, entity);
   }
   tick(h, 2);
-  assert.equal(h.state.run.phase, 'cleanup');
-  assert.equal(h.state.entities.get(fledId).alive, true, 'a fleeing crew is not auto-executed at clear');
+  assert.equal(h.state.run.phase, 'active', 'a live fleeing hull still holds the wave open');
+  assert.equal(h.emitted.filter((e) => e.event === 'run:waveCleared').length, 0);
+  assert.equal(fled.alive, true, 'flight is not a kill');
+  killEntity(h, fled);
+  tick(h, 2);
+  assert.equal(h.state.run.phase, 'cleanup', 'the wave clears once the fleeing hull is dead');
 });
 
 test('a living boss retreat intent does not resolve its wave slot', () => {
