@@ -36,13 +36,29 @@ The survivors scattered. Most ended up in systems where nobody had heard of thei
 
 **What the Vethari are:**
 
-The Vethari are not invaders. They are a species in a state of continuous neurological crisis, operating a ship that their ancestors built during a period of coherence that ended before human civilization began.
+The Vethari are not invaders. They are a species in a state of continuous neurological crisis, operating a ship whose hull their ancestors wove, in their coherent age about twelve hundred years ago, out of a moon they took from the Verge (see "The answer" below).
 
 The ship navigates autonomously. The Vethari did not design it to navigate autonomously — they designed it to be piloted by a crew of three hundred operating in the shared-perception mode that the fungus originally facilitated. The shared perception was, before the corruption, a tool: a navigation interface that allowed three hundred minds to process stellar cartography simultaneously. The ship's control systems are calibrated for three hundred inputs arriving in concert. The fungus provided the concert. When the fungus corrupted the perception into psychosis, the navigation systems continued to receive three hundred inputs. The inputs were no longer coherent. The ship's autonomous routines — designed as emergency backups — took over. The backups follow the last coherent flight plan, which was a survey route plotted before the corruption. The route visits systems. The ship arrives. The Vethari emerge. The backups do not have a protocol for what happens when the crew exits the ship and kills everything on the nearest planet. The backups were not designed for that scenario. Nobody was.
 
 The ship has been following the same survey route for an estimated twelve hundred years. It has visited an unknown number of systems. The route is not random — it follows a pattern that correlates with stellar density and atmospheric composition, consistent with a survey mission looking for habitable worlds. The Vethari were, before the corruption, explorers. They were looking for worlds that could support life. They found them. They are still finding them. What happens when they find them is no longer what was intended.
 
-The survey route has a return leg. The navigational data includes a final waypoint: the system the Vethari launched from. The ship is, in some residual programmatic sense, trying to go home. It has been trying to go home for twelve hundred years. The stops along the way — the worlds it visits, the populations it destroys — are waypoints on a journey that the ship's autonomous systems still classify as a survey mission. The mission has an endpoint. The ship will eventually reach it. The Vethari home system is either still there or it isn't. The ship doesn't know. The ship's systems don't have a protocol for what to do when the survey mission ends because the survey mission was designed to end with a crew of three hundred coherent minds making a decision. The crew cannot make decisions. The ship cannot stop. The route continues.
+The survey route has a return leg, and the hull steers it. Two hundred years ago the ship turned to follow the pull home, shedding hull fragments as it came. The stops along the way — the worlds it visits, the populations it destroys — are waypoints on a journey that the ship's autonomous systems still classify as a survey mission. The strongest pull in settled space is now the pile in REF 44-C's long-term stowage, and it pulls harder every year. The ship is following that pull. The crew cannot make decisions. The ship cannot stop. The route continues.
+
+---
+
+**The answer (director, 2026-12-20):**
+
+What the Verge made. The Verge — the First Clerks, whose gate law measures rather than counts — wove a material Ravel calls *the cloth*. Clerks file it as *unclassified composite*. Every piece of it pulls on every other piece, and a piece weighs more the more pieces are near it. The Verge built mass-moving machines from it: looms that throw a shuttle across a gap. A gate is a loom; a jump is a shuttle thrown. The Measure Engines, Auditors and Shepherds still on the lanes are that machinery's clerks, guards and herders. They disable, never destroy, and they still run the nine directives.
+
+What the Vethari did. About twelve hundred years ago, in their coherent age, the Vethari came for the machines. They took the moon Ravel's loom was weaving and wove it into the hull of their ship. Ravel's shuttle, its "fourth weight", went with the moon. Ravel has kept a place for both ever since: "There was a fourth weight. There was a moon. I kept the place for both."
+
+Why they came back. The ship rotted with its crew ("probably" ×17). Two hundred years ago it followed the pull home, shedding hull fragments as it came. REF 44-C filed those fragments. One of them, 3.1 kg of unclassified composite tagged "personal effects, do not transfer", is Ravel's shuttle. REF 44-C fitted it as the Rope core of the Tessera (VHL-4471-T). That is why this ship can move anything.
+
+What REF 44-C is doing. The sub-office worked out that pieces read heavy near other pieces. Any ship carrying a piece weighs wrong at every scale, so customs weigh-slips show where the hidden pieces sit. The office uses parolee haulers as dowsing rods: it pays them to fly the lanes and reads their slips. Recovered pieces go to long-term stowage, off the lane, where nobody weighs them. The pile there pulls harder every year, and the Vethari ship is following that pull. Director Vale signs it ("APPROVED: VALE, D."), clean and correct. Contract 47-A's cargo does not match the scale because it is a piece.
+
+Why you. The Tessera's last crew (incident 7741, no survivors, impounded 14 months) were the previous rod. KAEL was paid a berth retainer to hold the ship. Your callsign was on the survey roster six weeks before your release. Lanes were plotted where nothing pulls, so every piece sits above or below a lane, and every scan lives on the lane. KAEL: "They never look down."
+
+What this answer is not. No quest to stop the ship in Version 1, no chosen-one bloodline, no magic. The cloth is physics nobody has filed yet. The story only ever shows things a pilot can see, weigh, tow or throw. The eight relics, and the order a pilot finds them in, are in plans/first-hour/briefs/dir.relic-sites.md.
 
 ---
 
