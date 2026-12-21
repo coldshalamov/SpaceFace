@@ -370,23 +370,6 @@ test('INF-012: both exits say THROW — the Line speaks one grammar, director 20
   assert.doesNotMatch(`${self.label} ${self.ariaLabel} ${thrown.ariaLabel}`, /ALIGN|RELEASE|LET GO|SELF-SLING/i);
 });
 
-// --- INF-013: relative-mass interpretation --------------------------------------------------
-import { resolveMassInterpretation } from '../src/ui/line/model.js';
-
-test('INF-013: the readout names which body moves from live masses', () => {
-  assert.equal(resolveMassInterpretation(3000, 500).key, 'likely-payload');
-  assert.equal(resolveMassInterpretation(3000, 500).short, 'PAYLOAD');
-  assert.equal(resolveMassInterpretation(400, 3000).key, 'likely-anchor');
-  assert.equal(resolveMassInterpretation(400, 3000).short, 'ANCHOR');
-  assert.equal(resolveMassInterpretation(800, 1000).key, 'comparable');
-  // Cargo and fitting changes move the read: a loaded hold turns the same rock into a payload.
-  assert.equal(resolveMassInterpretation(3200, 1000).key, 'likely-payload');
-  assert.equal(resolveMassInterpretation(null, 1000), null);
-  assert.equal(resolveMassInterpretation(800, 0), null);
-  const anchor = resolveMassInterpretation(400, 3000);
-  assert.match(anchor.title, /immovable/, 'a heavy body is never promised immovable');
-});
-
 // --- INF-014: line-load warning ---------------------------------------------------------------
 import { resolveLineLoadWarning } from '../src/ui/line/model.js';
 

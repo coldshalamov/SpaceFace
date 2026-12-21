@@ -9,7 +9,7 @@ import { encounterDirector } from '../src/systems/encounterDirector.js';
 import { ENCOUNTERS } from '../src/data/encounters.js';
 import { isAttachable } from '../src/systems/tetherGameplay.js';
 import { ensurePhysicsBodySpec, isDynamicPhysicsBodyEntity } from '../src/core/physicsAuthority.js';
-import { MASS_ANCHOR_RATIO, couplingBodyMass, resolveMassInterpretation } from '../src/ui/line/model.js';
+import { LINE_RELATION_ANCHOR_RATIO as MASS_ANCHOR_RATIO, lineBodyMassT as couplingBodyMass, lineRelationWord } from '../src/ui/lineRelation.js';
 import { getDerivedStats } from '../src/systems/ships.js';
 import { towClassMassFor, underwayTowSpeed } from '../src/systems/shipCapabilities.js';
 import { isHostileForAI } from '../src/ai/engagementAuthority.js';
@@ -126,8 +126,7 @@ test('the hulk is dynamic, latchable, an ANCHOR for the starter hull and still t
   const owned = { defId: 'ship_kestrel', fittings: ['wpn_pulse_laser_s', 'mod_shield_booster_s', 'mod_engine_ion_m', null, 'mod_mining_laser_s', 'mod_drill_amp', null] };
   const derived = getDerivedStats(owned.defId, owned.fittings, player);
   const hullMass = derived.operationalMass || derived.mass;
-  const read = resolveMassInterpretation(hullMass, couplingBodyMass(hulk));
-  assert.equal(read.short, 'ANCHOR', 'the latch pill reads ANCHOR for a starter hull');
+  assert.equal(lineRelationWord(hulk, hullMass), 'ANCHOR', 'the aim tag reads ANCHOR for a starter hull');
   assert.ok(couplingBodyMass(hulk) >= hullMass * MASS_ANCHOR_RATIO * 1.5, 'well above the 3x read');
   assert.ok(couplingBodyMass(hulk) < 1e5, 'never the immovable 1e6');
   const underway = underwayTowSpeed(derived, couplingBodyMass(hulk));

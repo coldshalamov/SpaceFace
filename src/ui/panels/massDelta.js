@@ -149,24 +149,6 @@ export function liveFlightStopDistance(body, state = null) {
   return Number.isFinite(best) ? best : null;
 }
 
-/**
- * The heavy-hold tell, as one plain line: shown only when the distance needed to stop
- * exceeds the surface distance to the nearest gate or rock. `hazard` is
- * { label: 'gate' | 'rock', distance } in metres (world units read as metres, the
- * same unit the speed dial prints). Null when the stop fits or either side is unknown.
- */
-export function heavyHoldWarningText(stopDistance, hazard) {
-  const stop = finite(stopDistance, NaN);
-  const gap = hazard ? finite(hazard.distance, NaN) : NaN;
-  if (!Number.isFinite(stop) || !Number.isFinite(gap) || !(stop > gap)) return null;
-  const label = hazard.label === 'gate' ? 'gate' : 'rock';
-  return `Stop ${formatMetres(stop)} m · ${label} ${formatMetres(gap)} m`;
-}
-
-function formatMetres(value) {
-  return String(Math.round(finite(value, 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-}
-
 export function stopDistanceEstimate(flightModel) {
   const speed = finite(flightModel && flightModel.maxSpeed, 0);
   const brake = Math.max(0, finite(flightModel && flightModel.reverseAccel, 0));

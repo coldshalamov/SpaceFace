@@ -29,7 +29,6 @@ import {
   hasShieldContact,
   readShieldContacts,
 } from '../src/render/weapons/shieldContacts.js';
-import { massPreviewRead } from '../src/ui/line/model.js';
 
 const SHIP_MASS = 100;
 
@@ -37,12 +36,10 @@ function rock(id, mass, data = {}, extra = {}) {
   return { id, type: 'asteroid', alive: true, pos: { x: 200, z: 0 }, radius: 12, mass, data, ...extra };
 }
 
-test('heft bands sit on the HUD F4 thresholds, so the picture and the words agree', () => {
-  const words = { anchor: "WON'T BUDGE", heavy: 'HEAVY HAUL', even: 'EVEN PULL', loose: 'SWINGS LOOSE' };
-  for (const mass of [10, 40, 60, 99, 150, 300, 500, 2000]) {
-    const band = latchHeftBand(latchHeftShare(mass, SHIP_MASS));
-    const hud = massPreviewRead({ mass }, SHIP_MASS);
-    assert.ok(hud.word.endsWith(words[band]), `mass ${mass}: band ${band} vs HUD '${hud.word}'`);
+test('heft bands follow the bridle share of the coupled pair', () => {
+  const expected = { 10: 'loose', 40: 'loose', 60: 'even', 99: 'even', 150: 'heavy', 300: 'heavy', 500: 'anchor', 2000: 'anchor' };
+  for (const [mass, band] of Object.entries(expected)) {
+    assert.equal(latchHeftBand(latchHeftShare(Number(mass), SHIP_MASS)), band, `mass ${mass}`);
   }
   assert.equal(latchHeftBand(NaN), null, 'no mass, no band');
   assert.equal(latchHeftShare(50, 0), NaN);

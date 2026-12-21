@@ -12,7 +12,6 @@ export function targetFrameHtml() {
          mark cannot: how dangerous this contact is, and how far away it is. -->
     <div class="sf-target__threat" data-tier="" hidden>
       <span class="sf-target__threat-pips" aria-hidden="true"></span>
-      <span class="sf-target__threat-word"></span>
     </div>
     <div class="sf-target__rangerow">
       <span class="sf-target__rangebar" aria-hidden="true"><i class="sf-target__rangefill"></i></span>

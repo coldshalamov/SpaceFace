@@ -22,7 +22,6 @@ export const HUD_FURNITURE = [
   '#toasts > *',
   '#hud > .sf-vtape.sf-vtape--on',
   '#hud .sf-tells > *',
-  '.ml2-cadence-slot',
   '#sf-ml2 .ml2-preview',
   '.sf-tutorial-flight-card',
   '#sf-sector-law:not([hidden])',

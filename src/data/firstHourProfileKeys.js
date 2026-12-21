@@ -17,6 +17,9 @@
 
 const SEED_ROWS = Object.freeze([
   Object.freeze({ key: 'completedFirstHour', store: 'profile', default: false }),
+  // How many times each enemy tell's answer chip has shown on this profile ({ FLYBY: 2, … }): the
+  // fight glass names a kind's answer the first two times it attacks, then never (FX-HUD-FIGHT-TIER).
+  Object.freeze({ key: 'tellsAnswered', store: 'profile', default: Object.freeze({}) }),
   // `ranks` is the build's own cards (`{cardId: rank}`), so the Adventure rig screen can price
   // what the pilot has yet to hold. A profile saved before it rode the record loads with none.
   Object.freeze({ key: 'bestSwarmBuild', store: 'profile', default: Object.freeze({ name: '', score: 0, ranks: Object.freeze({}), pending: false }) }),

@@ -211,7 +211,7 @@ test('the live HUD clears the painted Wasp edge tag with the FLYBY tell chip', (
       assert.ok(tell, `${width}x${height}: the FLYBY chip mounts`);
       assert.equal(tell.hidden, false);
       assert.equal(tell.classList.contains('is-on'), true);
-      assert.match(tell.textContent, /FLYBY.*Strafing run: slide off its line/);
+      assert.equal(tell.textContent.trim(), 'Slide off its line', 'the chip is the answer alone: no kind word, no count');
       const placed = /translate3d\((-?[\d.]+)px,(-?[\d.]+)px,0\)/.exec(tell.style.transform || '');
       assert.ok(placed, `${width}x${height}: the chip carries a screen seat`);
       const chip = {
@@ -229,6 +229,51 @@ test('the live HUD clears the painted Wasp edge tag with the FLYBY tell chip', (
     } finally {
       fixture.restore();
     }
+  }
+});
+
+test('a kind answers on the glass the first two times it attacks on this profile, then never', () => {
+  const { state, player } = baseState();
+  const wasp = {
+    id: 2, type: 'ship', alive: true, team: 3, radius: 10, occupantGeneration: 2,
+    pos: { x: 200, z: 0 }, vel: { x: 0, z: 0 },
+    data: { enemyTypeId: 'wasp_swarmer', callsign: 'Wasp', ai: { forcePlayerTarget: true, lawful: false } },
+  };
+  state.entities.set(wasp.id, wasp);
+  state.entityList.push(wasp);
+  const worldToScreen = (point, out) => {
+    const o = out || {};
+    o.x = 640 + (point?.x || 0) * 0.5; o.y = 360; o.onScreen = true;
+    return o;
+  };
+  const fixture = mountHud({ width: 1280, height: 720, state, worldToScreen });
+  const persisted = [];
+  fixture.bus.on('settings:changed', (p) => { if (p?.key === 'tellsAnswered') persisted.push({ ...state.settings.tellsAnswered }); });
+  const attack = () => {
+    fixture.bus.emit('ai:telegraph', {
+      entityId: wasp.id, targetId: player.id, doctrineId: 'interceptor_flyby',
+      phase: 'engine_flare', kind: 'engine_flare', durationTicks: 36, tick: state.tick,
+    });
+    fixture.frame(1 / 30);
+    const chip = fixture.dom.doc.querySelector('.sf-tell--FLYBY');
+    return !!(chip && chip.hidden === false && chip.classList.contains('is-on'));
+  };
+  try {
+    fixture.bus.emit('ai:telegraph', {
+      entityId: 'survival-arena', targetId: player.id, phase: 'wake_mines', kind: 'wake_mines', tick: state.tick,
+    });
+    fixture.frame(1 / 30);
+    assert.equal(state.settings.tellsAnswered, undefined, 'a tell from no live hull spends no showing');
+    assert.equal(attack(), true, 'first attack: the answer shows');
+    assert.equal(attack(), true, 'the same attack refreshing is still the first showing');
+    fixture.bus.emit('run:ended', {});
+    assert.equal(attack(), true, 'second attack: the answer shows again');
+    fixture.bus.emit('run:ended', {});
+    assert.equal(attack(), false, 'third attack: the glass stays quiet');
+    assert.deepEqual(state.settings.tellsAnswered, { FLYBY: 2 });
+    assert.deepEqual(persisted, [{ FLYBY: 1 }, { FLYBY: 2 }], 'each new showing is written to the profile once');
+  } finally {
+    fixture.restore();
   }
 });
 

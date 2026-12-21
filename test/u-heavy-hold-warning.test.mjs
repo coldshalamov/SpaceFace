@@ -1,12 +1,12 @@
-// FH2-U-HEAVY-HOLD-WARNING: when cargo mass makes the stop long, the flight HUD
-// shows one plain line under the speed reading — your live stop distance in metres
-// against the surface distance to the nearest gate or rock. Shown only while the
-// stop no longer fits; a light ship (or a dumped load) stays quiet.
+// FH2-U-HEAVY-HOLD-WARNING, reworded by FX-HUD-FIGHT-TIER: when cargo mass makes the stop
+// long, the HUD names the closing gate or rock the live stop no longer fits before, and the
+// arrow at that body turns red. No figure prints: no 'Stop 207 m · rock 58 m' line, no units
+// in a fight. A light ship (or a dumped load) changes nothing.
 //
 // The heavy/light states come from the real producers: the cargo system loads and
 // unloads the hold, getDerivedStats folds usedMass into the propulsion profile the
-// flight model resolves, and the line is painted by the HUD's real readouts job
-// (hud-readouts) on a real createHud mount over a real sim state.
+// flight model resolves, and the HUD's real readouts job (hud-readouts) runs on a real
+// createHud mount over a real sim state.
 //
 // Run: node --test test/u-heavy-hold-warning.test.mjs
 
@@ -20,8 +20,8 @@ import { world } from '../src/systems/world.js';
 import { cargo as cargoSystem, addCargo, removeCargo } from '../src/systems/cargo.js';
 import { economy } from '../src/systems/economy.js';
 import { getDerivedStats } from '../src/systems/ships.js';
-import { createHud, nearestGateOrRock } from '../src/ui/hud.js';
-import { heavyHoldWarningText, liveFlightStopDistance } from '../src/ui/panels/massDelta.js';
+import { createHud, nearestGateOrRock, overrunHazardId } from '../src/ui/hud.js';
+import { liveFlightStopDistance } from '../src/ui/panels/massDelta.js';
 import { estimateBrakingSolution } from '../src/core/flight/flightTelemetry.js';
 import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
 import { installDom } from './helpers/hud-fake-dom.mjs';
@@ -96,17 +96,7 @@ function paint(hud) {
   hud.frameTasks.run(10000);
 }
 
-function warningEl(doc) {
-  return doc.querySelector('.sf-heavy-stop');
-}
-
-function metresIn(text, pattern) {
-  const m = String(text).match(pattern);
-  assert.ok(m, `expected ${pattern} in "${text}"`);
-  return Number(m[1].replace(/,/g, ''));
-}
-
-test('a heavy hold warns in flight with the live stop distance; a light ship and a dumped load stay quiet', () => {
+test('a heavy hold names the closing rock without printing a figure; a light ship and a dumped load stay quiet', () => {
   const hosted = boot();
   const { state, player, sim } = hosted;
 
@@ -130,11 +120,10 @@ test('a heavy hold warns in flight with the live stop distance; a light ship and
 
   const ui = mountHud(hosted);
   try {
-    // Light and near: the stop fits before the rock, so the line stays hidden.
+    // Light and near: the stop fits before the rock.
     paint(ui.hud);
-    let el = warningEl(ui.doc);
-    assert.ok(el, 'the warning line is mounted under the speed read');
-    assert.equal(el.hidden, true, `light ship stays quiet (stop ${Math.round(lightStop)} m < rock ${gap} m)`);
+    assert.equal(ui.doc.querySelector('.sf-heavy-stop'), null, 'no braking readout is mounted');
+    assert.equal(overrunHazardId(state, player), null, `light ship stays quiet (stop ${Math.round(lightStop)} < rock ${gap})`);
 
     // Load the hold through the cargo producer; the derived profile stretches the stop.
     const added = addCargo(state, ORE, 250);
@@ -145,32 +134,25 @@ test('a heavy hold warns in flight with the live stop distance; a light ship and
     assert.ok(heavyStop > gap, `loaded stop (${Math.round(heavyStop)} m) exceeds the rock (${gap} m)`);
 
     paint(ui.hud);
-    el = warningEl(ui.doc);
-    assert.equal(el.hidden, false, 'heavy hold warns in flight');
-    assert.equal(metresIn(el.textContent, /Stop ([\d,]+) m/), Math.round(heavyStop), 'line quotes the live stop distance');
-    assert.equal(metresIn(el.textContent, /rock ([\d,]+) m/), gap, 'line quotes the distance to the rock');
+    assert.equal(overrunHazardId(state, player), rock.id, 'heavy hold names the rock it cannot stop before');
+    assert.doesNotMatch(ui.doc.body?.textContent || '', /Stop [\d,]+ m/, 'no stop figure prints on the glass');
 
     // Same load and speed. Only the relative motion changes.
     rock.vel.x = SPEED + 1;
-    paint(ui.hud);
-    assert.equal(el.hidden, true, 'a faster rock pulling away clears the warning');
+    assert.equal(overrunHazardId(state, player), null, 'a faster rock pulling away clears the warning');
     rock.vel.x = SPEED;
-    paint(ui.hud);
-    assert.equal(el.hidden, true, 'constant range is not closing');
+    assert.equal(overrunHazardId(state, player), null, 'constant range is not closing');
     rock.vel.x = 0;
     rock.pos.x = FAR.x - gap - player.radius - rockRadius;
-    paint(ui.hud);
-    assert.equal(el.hidden, true, 'a rock just passed is no longer a braking hazard');
+    assert.equal(overrunHazardId(state, player), null, 'a rock just passed is no longer a braking hazard');
     rock.pos.x = FAR.x + gap + player.radius + rockRadius;
-    paint(ui.hud);
-    assert.equal(el.hidden, false, 'closing on the rock restores the warning');
+    assert.equal(overrunHazardId(state, player), rock.id, 'closing on the rock restores the warning');
 
-    // Dump the load: the stop fits again and the line clears.
+    // Dump the load: the stop fits again.
     removeCargo(state, ORE, added);
     refreshDerived(state, player);
     paint(ui.hud);
-    el = warningEl(ui.doc);
-    assert.equal(el.hidden, true, 'dumped load clears the warning');
+    assert.equal(overrunHazardId(state, player), null, 'dumped load clears the warning');
   } finally {
     ui.restore();
   }
@@ -191,11 +173,6 @@ test('the reader is the braking solution on the resolved profile, and the tell o
   assert.equal(liveFlightStopDistance({ pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } }, null), 0, 'at rest the stop is zero');
   assert.equal(liveFlightStopDistance(null, null), null, 'no body, no number');
 
-  assert.equal(heavyHoldWarningText(500, { label: 'rock', distance: 400 }), 'Stop 500 m · rock 400 m');
-  assert.equal(heavyHoldWarningText(500, { label: 'gate', distance: 600 }), null, 'a stop that fits stays silent');
-  assert.equal(heavyHoldWarningText(null, { label: 'rock', distance: 1 }), null, 'an unreadable stop stays silent');
-  assert.equal(heavyHoldWarningText(500, null), null, 'no gate or rock, no warning');
-
   const player = { pos: { x: 0, z: 0 }, radius: 10 };
   const state = {
     entityList: [
@@ -204,5 +181,5 @@ test('the reader is the braking solution on the resolved profile, and the tell o
       { type: 'ship', alive: true, pos: { x: 50, z: 0 }, radius: 10 },
     ],
   };
-  assert.deepEqual(nearestGateOrRock(state, player), { label: 'gate', distance: 160 }, 'nearest solid wins by surface distance');
+  assert.deepEqual(nearestGateOrRock(state, player), { label: 'gate', distance: 160, id: undefined }, 'nearest solid wins by surface distance');
 });

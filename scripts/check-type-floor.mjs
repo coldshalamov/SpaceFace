@@ -51,7 +51,6 @@ const UNDER_14 = Object.freeze([
   'src/ui/icons/missionGlyphs.js',
   'src/ui/killFeed.js',
   'src/ui/map/mapWorkbenchCss.js',
-  'src/ui/masslineCadenceReadout.js',
   'src/ui/masslineHud.js',
   'src/ui/orrery/achievementsLayouts.js',
   'src/ui/orrery/arcRail.js',

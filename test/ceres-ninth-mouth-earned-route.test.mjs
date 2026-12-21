@@ -6,7 +6,7 @@ import { isNinthMouthBodyEligible, ninthMouthRoleForRecord } from '../src/world/
 import { domKeyEvent } from '../src/systems/input.js';
 import { CERES_NINTH_MOUTH as CUT, worldPoint, localPoint } from '../src/data/ceresNinthMouth.js';
 import { ceresNinthMouthStatus } from '../src/systems/ceresNinthMouth.js';
-import { masslineFlightRead } from '../src/ui/masslineCadenceReadout.js';
+const tells=o=>assert.ok(o.detail.includes(o.guidance.instruction),'the radio line carries the live tow instruction');
 const clone=v=>JSON.parse(JSON.stringify(v));
 async function scene() {
  const rt=createAuthoritativeRuntime({profileId:'production',nodeSafeOnly:true,seed:47});
@@ -77,7 +77,7 @@ test('earned original lamp Seat, original barge rescue, Continue and sector retu
     const corr=Math.max(-.6,Math.min(.6,off*.04));
     const vx=.42*.948+corr*.319,vz=.42*.319-corr*.948;
     key('KeyS',p.vel.x<vx-.1);key('KeyW',p.vel.x>vx+.1);key('KeyQ',p.vel.z<vz-.1);key('KeyE',p.vel.z>vz+.1);key('Digit0',false);step(1);watchRock();
-    if(n===30&&attempt===0){assert.equal(s.ceresNinthMouthOffer.guidance.role,'lamp:0');assert.equal(s.ceresNinthMouthOffer.guidance.attached,true);const read=masslineFlightRead(s);assert.ok(read.tow);assert.equal(read.cue,s.ceresNinthMouthOffer.guidance.instruction);}
+    if(n===30&&attempt===0){assert.equal(s.ceresNinthMouthOffer.guidance.role,'lamp:0');assert.equal(s.ceresNinthMouthOffer.guidance.attached,true);tells(s.ceresNinthMouthOffer);}
     const l=localPoint(lamp.pos),rem=Math.hypot(l.x+95,l.z+23);
     const v2=lamp.vel.x**2+lamp.vel.z**2,dot=(-95-l.x)*lamp.vel.x+(-23-l.z)*lamp.vel.z;
     const disc=dot*dot-v2*(rem*rem-64);

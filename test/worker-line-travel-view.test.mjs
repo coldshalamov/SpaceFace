@@ -76,10 +76,8 @@ test('worker throw producer reaches the mounted release mark and cadence, refres
     hud.update(DT, view.main);
     const mark = dom.document.querySelector('.ml2-throw');
     assert.equal(mark.style.display, 'block', 'the actual main-lane HUD paints the transported throw');
-    // Swarm and Adventure glass draw the Line's physical marks only; its telemetry words (the cadence
-    // card) stay hidden, so the mark above is the whole player-facing read of the transported solution.
-    const cadence = dom.document.querySelector('.ml-cadence');
-    assert.ok(!cadence || cadence.hidden !== false, 'the cadence telemetry card does not draw on a flight glass');
+    // The mark above is the whole player-facing read of the transported solution: no release card exists.
+    assert.equal(dom.document.querySelector('.ml-cadence'), null, 'no release instrument card mounts');
     const before = mark.style.transform, decidedAt = solution.decisionTick;
     h.target.pos.x += 80; h.target.pos.z += 80;
     h.tick();

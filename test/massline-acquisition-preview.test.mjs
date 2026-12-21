@@ -585,16 +585,17 @@ test('the acquisition preview marks the candidate itself and never draws a cable
     // not a bare CAN. The caption stays quiet; a sentence on the bracket is for denied reads.
     // X3 (c4f6627ba9) then put ordinary flight on the quiet glass; R12 (owner 2026-11-18) made the plain
     // verb name who moves instead of refusing. fh2-feel-verbs-line-aim-mass-tag puts the ratio tag
-    // on that verb (`F · x26 HUGE` here: 5200 over the 200 t hull) — weight informs, never refuses.
+    // on that verb; FX-HUD-FIGHT-TIER made it the ruled word (`F · ANCHOR` here: 5200 over the 200 t
+    // hull) — weight informs, never refuses.
     assert.equal(mark.classList.contains('ml2-shape-can'), true,
       'a valid target shows the open-diamond CAN shape on the mark');
-    assert.match(mark.attributes['aria-label'], /^\S+ · x26 HUGE$/,
+    assert.match(mark.attributes['aria-label'], /^\S+ · ANCHOR$/,
       'the mark must still speak an honest label to assistive tech (F is the Line, right mouse is telekinesis, owner 12-07)');
     assert.equal(preview.attributes['data-bracket-state'], 'CAN',
       'the bracket state must be machine-readable before the press');
     assert.equal(preview.style.display, 'block',
       'a latchable body with mass prints the swing verdict on the caption line');
-    assert.match(preview.textContent, /^\S+ · x26 HUGE$/,
+    assert.match(preview.textContent, /^\S+ · ANCHOR$/,
       'the caption is the same swing verdict the mark speaks');
 
     assert.equal(line.parentNode.style.display, 'none',
@@ -1369,7 +1370,7 @@ test('a Ready Detonator names the live key and stays on its body beside a separa
 
     state.masslineAcquisition.selected = { targetId: crate.id, occupantGeneration: crate.occupantGeneration, status: 'ready' };
     submit();
-    assert.equal(words.textContent, 'Y · x2.5 HEAVY', 'the mass tag (500/200) replaces the old TUG relation word on the pill');
+    assert.equal(words.textContent, 'Y · TUG', 'the ruled weight word (500 over 200) on the pill, never a ratio');
     assert.equal(words.attributes['data-target-id'], '21');
     document.body.dataset = { hudSkin: 'orrery' };
     words.querySelector = tag => words.children.find(child => child.tagName === tag);
@@ -1377,8 +1378,8 @@ test('a Ready Detonator names the live key and stays on its body beside a separa
     submit();
     assert.equal(words.style.display, 'inline-flex', 'the visor keeps space between the binding and the weight');
     assert.equal(words.querySelector('kbd').textContent, 'Y');
-    assert.equal(findByClass(words, 'ml2-visor-verb').textContent, '×2.5 HEAVY');
-    assert.equal(mark.attributes['aria-label'], 'Y · x2.5 HEAVY');
+    assert.equal(findByClass(words, 'ml2-visor-verb').textContent, 'TUG');
+    assert.equal(mark.attributes['aria-label'], 'Y · TUG');
     state.masslineAcquisition.selected = { targetId: dart.id, occupantGeneration: dart.occupantGeneration,
       status: 'blocked', reason: 'blocked' };
     submit();
@@ -1530,8 +1531,8 @@ test('cached HUD geometry moves the mass words without moving the world mark or 
     assert.equal(mark.style.transform, anchored);
     assert.equal(words.style.display, 'block');
     // X3 (c4f6627ba9) put ordinary flight on the quiet glass; R12 + the mass tag: the bracket prints
-    // the ratio (a 12 T rock over the 200 T hull reads x0.1 LIGHT) instead of refusing for weight.
-    assert.match(words.textContent, /x0\.1 LIGHT/);
+    // the ruled weight word (a 12 T rock over the 200 T hull reads TOW) instead of refusing for weight.
+    assert.match(words.textContent, /TOW$/);
     const measured = measurements;
     submit();
     assert.equal(measurements, measured, 'an unchanged frame does not measure the label again');

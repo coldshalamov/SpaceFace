@@ -22,7 +22,6 @@ import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { masslineTelemetry } from '../src/systems/masslineTelemetry.js';
 import { story } from '../src/systems/story.js';
 import { normalizeMassScaleState, physicalMassT } from '../src/systems/cargoCustody.js';
-import { resolveMasslineInstrumentColumns } from '../src/ui/masslineCadenceReadout.js';
 import { readClusterModel, mountOrreryCluster } from '../src/ui/orrery/hudAdapter.js';
 import { weightReadoutText } from '../src/ui/orrery/flightCluster.js';
 import { lineBodyMassT, lineWeightWord } from '../src/ui/lineRelation.js';
@@ -422,8 +421,6 @@ test('instrument fields are untouched and the caption explains the discovery', (
   const tele = t.state.player.masslineTelemetry;
   assert.equal(tele.strain, 0.4, 'the weigh did not dramatize the instrument');
   assert.equal(tele.load, 0.5);
-  const columns = resolveMasslineInstrumentColumns(t.state);
-  assert.equal(columns.load, 0.5, 'the load instrument reads the same real load');
   assert.ok(t.voiceCalls.some((c) => c.channel === 'objective'
     && c.id === 'mass-scale:mass-slip:eco_mass_scale_sealed_recovery_station_smuggler:0'
     && /24/.test(c.text) && /40/.test(c.text)),

@@ -1811,7 +1811,6 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "orrery/bearingRefusal.js",
   "bandHud.js",
   "orrery/hoverTag.js",
-  "masslineCadenceReadout.js",
   "openingLatchVerbRule.js",
   "masslineHud.js",
   "../systems/masslineImpacts.js",

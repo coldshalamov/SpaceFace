@@ -2145,7 +2145,7 @@ async function mountMobileDeck(shot) {
  *  still. Runs the real createHud + createAlerts, ticks one frame, and proves the alert/annunc
  *  lane by raising one persistent status and one warn floor through the same events the sim uses. */
 async function mountFlightHud(opts = {}) {
-  // A held GUNS BLOCKED from the previous shot must not leak into this one.
+  // A held 'No shot' from the previous shot must not leak into this one.
   try { window.__benchDenialWatch?.disconnect(); } catch { /* none held */ }
   window.__benchDenialWatch = null;
   const hudRoot = document.getElementById('hud');
@@ -2843,23 +2843,26 @@ async function mountFlightHud(opts = {}) {
   }
   window.__benchHud = hud;
   if (opts.blockedLine) {
-    // Composition proof for the BLOCKED denial. The live query (line-of-sight witness / shield
-    // intercept) needs native physics bodies a still does not have, so this writes the same two
-    // attributes the HUD writes when gunLineDenial answers (tested in test/gun-line-denial.test.mjs).
+    // Composition proof for the blocked shot with the trigger held. The live query (line-of-sight
+    // witness / shield intercept) needs native physics bodies a still does not have, so this shows
+    // the same 'No shot' tag the HUD shows beside the sight when gunLineDenial answers while fire is
+    // held (tested in test/gun-line-denial.test.mjs). The sight sits at the frame's centre.
     const pip = hudRoot.querySelector('.sf-leadpip');
-    const tagText = hudRoot.querySelector('.sf-aimtag__text');
+    const noShot = hudRoot.querySelector('.sf-noshot');
+    const seat = `translate3d(${Math.round(innerWidth / 2) + 26}px,${Math.round(innerHeight / 2)}px,0) translate(0,-50%)`;
     // The HUD keeps ticking and writes its own (unblocked) answer back every frame, which erased a
     // one-time write before the photograph. Hold the denial: re-apply it whenever the HUD rewrites.
     const hold = () => {
       if (pip && pip.getAttribute('data-denial') !== 'blocked') pip.setAttribute('data-denial', 'blocked');
-      if (tagText && tagText.textContent !== 'GUNS BLOCKED') tagText.textContent = 'GUNS BLOCKED';
+      if (noShot && !noShot.classList.contains('visible')) noShot.classList.add('visible');
+      if (noShot && noShot.style.transform !== seat) noShot.style.transform = seat;
     };
     hold();
     if (typeof MutationObserver === 'function') {
       const watch = new MutationObserver(hold);
       window.__benchDenialWatch = watch;
       if (pip) watch.observe(pip, { attributes: true, attributeFilter: ['data-denial'] });
-      if (tagText) watch.observe(tagText, { childList: true, characterData: true, subtree: true });
+      if (noShot) watch.observe(noShot, { attributes: true, attributeFilter: ['class', 'style'] });
     }
   }
     // A single frame renders the "now"; the instruments' reactive writes (lamina fill, bar

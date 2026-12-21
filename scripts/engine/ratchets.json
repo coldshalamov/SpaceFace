@@ -1426,7 +1426,6 @@
         "src/ui/market/tradeLogic.js": 5,
         "src/ui/marketDriverPresenter.js": 1,
         "src/ui/marketNews.js": 1,
-        "src/ui/masslineCadenceReadout.js": 1,
         "src/ui/masslineHud.js": 2,
         "src/ui/missionPreflight.js": 2,
         "src/ui/navigation/cargoDeck.js": 3,
