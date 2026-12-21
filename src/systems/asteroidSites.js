@@ -1,6 +1,7 @@
 import { builderAdjacencyMult, builderBonusDroneSlots, builderMachineLock, builderStorageMult } from '../data/pilotWork.js';
 import { asteroidSiteReadMethods } from './asteroidSiteReadModel.js';
 import { ensureWinchHook, removeWinchHook, resetYardWinches, stepYardWinches, winchStatus } from './yardWinch.js';
+import { addSlag, initYardSlag, sayStall, stepYardSlag } from './yardSlag.js';
 export { getAsteroidSiteFromState, findAsteroidSiteFromState, projectAsteroidSiteFromState, canInstallAsteroidSiteFromState, canPackFillAsteroidSiteFromState } from './asteroidSiteReadModel.js';
 import { readOrchardSaveSection } from '../data/anvilOrchard.js';
 import { validateCeresWorkfleetOperation, ceresWorkfleetContactRetained, CERES_WORKFLEET_REQUEST_STREAM, CERES_WORKFLEET_JOB_ID } from './ceresWorkfleet.js';
@@ -447,6 +448,17 @@ function normalizeSiteMachines(site) {
     // Stored heat rides the machine record (the thermal tick persists it there). An old save
     // predates the field and reads as cold; a corrupt one fails cold too — never NaN/negative.
     m.storedHeat = Math.max(0, finiteNumber(m.storedHeat, 0));
+    // Slag pucks on the Smelter apron (and the sub-batch carry toward the next) ride the
+    // machine record too. An old save predates both keys and reads as an empty apron;
+    // a corrupt one drops the key — never a written 0, which would move the sim hash.
+    if ('slag' in m) {
+      const n = Math.floor(Number(m.slag));
+      if (Number.isFinite(n) && n > 0) m.slag = Math.min(10, n); else delete m.slag;
+    }
+    if ('slagCarry' in m) {
+      const n = Number(m.slagCarry);
+      if (Number.isFinite(n) && n > 0 && n < 4) m.slagCarry = n; else delete m.slagCarry;
+    }
     // The band the machine carried on its last tick rides beside stored heat: the next tick
     // derates a powered loop's cooling credit by it, so a save taken mid-fault must restore it
     // (an old/corrupt save reads nominal — full cooling, never a stuck fault).
@@ -914,6 +926,7 @@ export const asteroidSites = {
       const result = handleFoundryProtocolAction(world, request) || handleMotionFossilAction(world, request);
       if (result) this.bus.emit('siteEvidence:result', { siteId: request.siteId, ...result });
     });
+    initYardSlag(this);
     for (const event of ['save:restoring', 'game:new', 'game:load', 'sector:exit', 'game:exitToMenu']) {
       this.bus.on(event, () => invalidateWarmHeatOffer(this.state));
     }
@@ -3345,6 +3358,7 @@ export const asteroidSites = {
     if (this._worldSyncWanted) this._syncWorldSites();
     reconcileWorldSiteResidency(state, this.ctx && this.ctx.helpers);
     stepYardWinches(this, state, dt);
+    stepYardSlag(this, state, dt);
     this._accum += dt;
     if (this._accum < SITE_BALANCE.tickS) return;
     const step = SITE_BALANCE.tickS;
@@ -3755,7 +3769,8 @@ export const asteroidSites = {
           if (def.id === 'sm_gas_tap' && cap.powerGen > 0) status.genMW = round3(cap.powerGen);
         }
       } else if (def.id === 'sm_refinery') {
-        if (!store) { status.state = 'no-network'; status.limit = 'lane'; }
+        if ((Number(m.slag) || 0) >= 10) { status.state = 'stalled'; status.limit = 'slag'; sayStall(this, site, m); }
+        else if (!store) { status.state = 'no-network'; status.limit = 'lane'; }
         else {
           const speed = processSpeedParts(machineCapability(def, rt.geo[m.id], m.mode));
           const res = stepContinuousRecipe({
@@ -3774,6 +3789,7 @@ export const asteroidSites = {
               this._emitProductionReceipt(site, m, { outputId: outId, qty: res.produced[outId], recipeId: m.mode });
             }
           }
+          addSlag(this, site, m, Object.values(res.produced || {}).reduce((sum, qty) => sum + (Number(qty) || 0), 0));
           laneBudget[laneKey] = Math.max(0, laneBudget[laneKey] - res.moved);
           status.state = res.status;
           status.limit = res.limit;

@@ -150,10 +150,11 @@ export const SITE_MACHINES = [
     desc: 'Processes lane-fed materials with power. Matching preserved mineral and gas faces accelerate the selected recipe; bare floor still works.',
     power: -8,
     usesGeology: false,
-    modes: ['sr_smelt_iron', 'sr_fuse_silica', 'sr_blend_alloys', 'sr_synthesize_fuel'],
+    modes: ['sr_smelt_iron', 'sr_fuse_silica', 'sr_blend_alloys', 'sr_synthesize_fuel', 'sr_melt_scrap'],
     defaultMode: 'sr_smelt_iron',
     cost: { cmdty_regocrete: 4, cmdty_control_unit: 1, cmdty_refined_metals: 2 },
     installS: 7,
+    slag: { perUnits: 4, apronMax: 10, mass: 8, radius: 5, hotS: 30, apronWu: 70, leaveWu: 260 },
   },
   {
     id: 'sm_fabricator',
@@ -424,6 +425,11 @@ export const SITE_RECIPES = [
     inputs: { cmdty_ore_iron: 2 }, output: { cmdty_refined_metals: 1 },
     inputRatePerMin: 3,
     contactOres: ['cmdty_ore_iron'],
+  },
+  {
+    id: 'sr_melt_scrap', machine: 'sm_refinery', name: 'Melt Scrap',
+    inputs: { cmdty_scrap_metal: 3 }, output: { cmdty_refined_metals: 1 },
+    inputRatePerMin: 6,
   },
   {
     id: 'sr_fuse_silica', machine: 'sm_refinery', name: 'Fuse Silica',
