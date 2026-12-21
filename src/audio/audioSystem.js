@@ -153,6 +153,7 @@ import {
   createScoreScheduler,
   duckMusic,
   heldMusicDuck,
+  pitRoundLayers,
   stepMusicDuck,
 } from './scoreDirector.js';
 import { swarmRankTotal } from '../data/swarmRanks.js';
@@ -1887,9 +1888,8 @@ export function resolveMineAudioIntent(input = {}, out = {}) {
   out.mineActive = mineActive;
   out.bedActive = mineActive;
   out.bedDuck = mineActive ? (presence === 'front' ? 1 : MINE_BED_DUCK_BEHIND) : 0;
-  // The main menu is a pausing screen too, but it is the one place a stranger should hear the
-  // game: its calm stem plays at TITLE_MUSIC_SCALE while the sim is frozen. Every other pausing
-  // screen keeps the legacy rule (`muted || paused`) and the §8 clause stays absolute.
+  // The title and scored pit screens share the quieter menu level while the sim
+  // is frozen. Mute and the mine still take precedence on every screen.
   const titleMusic = input.titleScreen === true && paused && !mineActive && !muted;
   out.musicSilenced = muted || (paused && !titleMusic) || mineActive;
   out.musicScale = titleMusic ? TITLE_MUSIC_SCALE : 1;
@@ -2294,6 +2294,7 @@ export const audio = {
     rt._samples = createSampleRuntime(); // PQ-158.00 sample library (promise-driven, never per-frame)
     rt._nextVoiceId = 1;
     rt._musicStarted = false;
+    rt._pitRound = null;
     rt._paused = false;           // set by sim:pause, cleared by sim:resume (gate sim-driven audio)
     rt._listenerPose = { x: 0, z: 0, rot: 0 };
     rt._lifecycleSuspended = false;
@@ -2647,9 +2648,18 @@ export const audio = {
     // the audio side only keeps the latest figure so the next theme resolve can lift the stems
     // and the next kill confirm can climb the pitch. A break or any run boundary floors it.
     bus.on('swarm:chain', (p) => {
-      if (this.rt && Number.isFinite(p && p.chain)) this.rt._swarmChain = p.chain;
+      if (!this.rt || !Number.isFinite(p?.chain)) return;
+      const start = !this.rt._swarmChain && p.chain > 0;
+      this.rt._swarmChain = p.chain;
+      if (start && this.rt._pitRound) this._syncPitScore();
     });
-    bus.on('swarm:chainBroken', () => { if (this.rt) this.rt._swarmChain = 0; });
+    bus.on('swarm:chainBroken', () => {
+      const rt = this.rt;
+      if (rt._pitRound && rt._swarmChain && rt.stems.C) {
+        rt._pitRound.lastChainBar = rt.stems.C.nextPitBar() - 1;
+      }
+      rt._swarmChain = 0;
+    });
     bus.on('run:pilotOffered', ({ cards } = {}) => {
       if (!Array.isArray(cards) || !cards.length) return;
       this.play(cards.some(swarmLegendaryByOfferId) ? 'sfx_rare_card' : 'sfx_hand_deal',
@@ -2662,6 +2672,7 @@ export const audio = {
       rt._swarmChain = 0;
       rt._pitRank = swarmRankTotal(this.state.run);
       rt._pitPhase = run?.kind === 'survival' && run.ruleset === SWARM_RULESET ? 'round' : null;
+      rt._pitRound = null;
       this._syncPitScore();
     });
     bus.on('run:primitiveRanked', ({ total } = {}) => {
@@ -2669,11 +2680,25 @@ export const audio = {
       this._syncPitScore();
     });
     bus.on('swarm:roundSlam', ({ boss } = {}) => {
-      this.rt._pendingClear = null;
-      this.rt._pitPhase = boss ? 'boss' : 'round';
+      const rt = this.rt;
+      rt._pendingClear = null;
+      // Arena entry can replace the audio session after run:started on Continue.
+      // Once ranked, the event total stays ahead of the worker's run mirror.
+      if (!rt._pitPhase && !rt._pitRank) rt._pitRank = swarmRankTotal(this.state.run);
+      rt._pitPhase = boss ? 'boss' : 'round';
+      rt._pitRound = boss ? null : {
+        peakAlive: 0, fillBar: Infinity, lastChainBar: rt._pitRound?.lastChainBar ?? -Infinity,
+      };
+      this._syncPitScore();
+    });
+    bus.on('swarm:roundClear', () => {
+      const round = this.rt._pitRound;
+      if (!round || round.cleared) return;
+      round.cleared = true;
       this._syncPitScore();
     });
     bus.on('swarm:bossIntro', () => {
+      this.rt._pitRound = null;
       this.rt._pitPhase = 'boss';
       this._syncPitScore();
     });
@@ -2691,6 +2716,7 @@ export const audio = {
     bus.on('run:ended', ({ outcome } = {}) => {
       if (outcome === 'defeat' || outcome === 'aborted') this._resetPitCues(true);
       this.rt._swarmChain = 0;
+      this.rt._pitRound = null;
       if (this.rt._pitPhase) this.rt._pitPhase = 'run_over';
       this._syncPitScore();
     });
@@ -3969,9 +3995,7 @@ export const audio = {
     const ctx = rt.ctx;
     if (!ctx) return;
     if (paused) {
-      // Every pausing screen is silent at once — no audible ramp-out blip when the first gesture
-      // unlocks audio — except the title, where the calm stem is the first-impression voice the
-      // player just asked for with that click. It ramps in under the menu only.
+      // Silence immediately on pause unless the title or the pit owns the score.
       try {
         const t = ctx.currentTime;
         if (rt.musicBus) {
@@ -5405,7 +5429,9 @@ export const audio = {
     input.paused = !!(rt && rt._paused);
     input.muted = this._isMuted();
     const top = input.screenStack?.at(-1);
+    // Keep the clear cadence under the hand, but never under Settings or Pause.
     input.titleScreen = top === 'crucibleResults' || top === 'crucible'
+      || (rt?._pitRound?.cleared && (top === 'crucibleDraft' || top === 'crucibleRefit' || top === 'pilotCards'))
       || (input.screenStack?.length === 1 && TITLE_MUSIC_SCREENS.has(top));
     const intent = resolveMineAudioIntent(input, rt ? rt._mineIntent : undefined);
     if (rt) { rt._mineIntent = intent; rt._wantMineBed = intent.bedActive; }
@@ -5931,6 +5957,10 @@ export const audio = {
   _replaceSession(boundary) {
     const rt = this.rt;
     if (!replaceAudioSession(rt, boundary, this._voiceHooks())) return false;
+    if (rt._pitRound) {
+      rt._pitRound = null;
+      rt.stems.C?.syncRound(null);
+    }
     const runBoundary = RUN_BOUNDARIES.includes(boundary);
     this._clearDeferred();
     this._dropInstructorQueue();
@@ -6342,6 +6372,22 @@ export const audio = {
   },
   _seqBoss(ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus) {
     return score.seqBoss(this, ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus);
+  },
+  _pitLayersForBar(round, bar) {
+    // Every part reads the same census, including a late card inside the lookahead.
+    if (round.sampleBar !== bar) {
+      let alive = 0;
+      for (const entity of this.state.entities.values()) {
+        if (entity.type === 'ship' && entity.team === 2 && entity.alive !== false) alive++;
+      }
+      round.sampleBar = bar;
+      round.alive = alive;
+      round.peakAlive = Math.max(round.peakAlive, alive);
+    }
+    return pitRoundLayers({
+      alive: round.alive, peakAlive: round.peakAlive, cards: this.rt._pitRank,
+      chainLive: this.rt._swarmChain > 0, barsSinceChain: bar - round.lastChainBar,
+    });
   },
   _syncPitScore(force) { return score.syncPitScore(this, force); },
   _setMusicState(stateName, instant) { return score.setMusicState(this, stateName, instant); },
