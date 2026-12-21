@@ -30,6 +30,7 @@ import {
 } from './uniqueWreckEncounterScripts.js';
 import { markEntityGhost } from './scanner.js';
 import { weirAmbush } from './encounterScripts/weirAmbush.js';
+import { tickClaimDefense, yardRaid } from './yardRaid.js';
 import { MINE_TELEGRAPH_CUE, mineCorridorLayout } from './mines.js';
 import { ActivityKind, RulesOfEngagement, setEntityDoctrine } from '../ai/doctrine.js';
 import { isPdScreenActor } from '../ai/pdScreen.js';
@@ -4100,38 +4101,7 @@ const claimThreat = {
     }, { primary: true });
   },
   tick(d, live, state, now) {
-    const p = d.player();
-    if (!p) {
-      if (live.data.missingPlayerSince == null) live.data.missingPlayerSince = now;
-      if (now - live.data.missingPlayerSince >= 10) return d.abort(live, 'no_player');
-      return;
-    }
-    live.data.missingPlayerSince = null;
-    if (p.alive === false) return d.resolve(live, 'destroyed');
-    if (live.phase === 'staging') {
-      if (now < live.data.telegraphEndsAt) return;
-      d.setPassive(live, false);
-      live.phase = 'conflict';
-      return;
-    }
-    const alive = d.aliveCount(live);
-    if (alive === 0) return d.resolve(live, 'defended');
-    const killed = Math.max(0, (live.data.initialCount || live.ids.length) - alive);
-    const dx = p.pos.x - live.anchor.x;
-    const dz = p.pos.z - live.anchor.z;
-    if (dx * dx + dz * dz > CLAIM_RETREAT_R * CLAIM_RETREAT_R) {
-      if (live.data.awaySince == null) live.data.awaySince = now;
-      if (now - live.data.awaySince >= CLAIM_RETREAT_HOLD_S) {
-        d.despawnAll(live, 12);
-        return d.resolve(live, 'retreated');
-      }
-    } else {
-      live.data.awaySince = null;
-    }
-    if (now >= live.deadlineAt) {
-      d.despawnAll(live, 12);
-      return d.resolve(live, killed > 0 ? 'partial' : 'timeout');
-    }
+    return tickClaimDefense(d, live, now, CLAIM_RETREAT_R, CLAIM_RETREAT_HOLD_S);
   },
 };
 
@@ -4229,6 +4199,7 @@ export const ENCOUNTER_SCRIPTS = Object.freeze({
   namedHunter: withShapeMeter(namedHunter),
   bountyHunter: withShapeMeter(bountyHunter),
   claimThreat: withShapeMeter(claimThreat),
+  yardRaid: withShapeMeter(yardRaid),
   uniqueWreckHeldMass: withShapeMeter(uniqueWreckDirectOnly),
   uniqueWreckPingElite: withShapeMeter(uniqueWreckDirectOnly),
   uniqueWreckSilverDraftCleaner: withShapeMeter(uniqueWreckDirectOnly),

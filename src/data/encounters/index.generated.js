@@ -358,23 +358,24 @@ import * as encounter354 from './1321-wren-buoy.js';
 import * as encounter355 from './1322-the-shadow-ring.js';
 import * as encounter356 from './1323-the-tool-ledger.js';
 import * as encounter357 from './1400-cargo-weir-ambush.js';
-import * as encounter358 from './8101-pro-five-towjaw.js';
-import * as encounter359 from './8102-pro-five-derelict-expedition.js';
-import * as encounter360 from './8103-pro-five-convoy-raid.js';
-import * as encounter361 from './8104-pro-five-storm-chase.js';
-import * as encounter362 from './8105-pro-five-kinetic-catalysts.js';
-import * as encounter363 from './8201-pro-yard.js';
-import * as encounter364 from './8202-pro-rig-workshop.js';
-import * as encounter365 from './8203-pro-salvage-tender.js';
-import * as encounter366 from './8204-pro-salvage-outfits.js';
-import * as encounter367 from './8205-pro-industrial-disasters.js';
-import * as encounter368 from './8300-the-rock-jam.js';
-import * as encounter369 from './8301-the-shelf-drop.js';
-import * as encounter370 from './8302-the-insurance-hull.js';
-import * as encounter371 from './8303-the-blackout-courier.js';
-import * as encounter372 from './8304-ceres-freight-disaster.js';
-import * as encounter373 from './8305-countersign.js';
-import * as encounter374 from './8306-fourth-toll.js';
+import * as encounter358 from './1500-yard-knock-knock.js';
+import * as encounter359 from './8101-pro-five-towjaw.js';
+import * as encounter360 from './8102-pro-five-derelict-expedition.js';
+import * as encounter361 from './8103-pro-five-convoy-raid.js';
+import * as encounter362 from './8104-pro-five-storm-chase.js';
+import * as encounter363 from './8105-pro-five-kinetic-catalysts.js';
+import * as encounter364 from './8201-pro-yard.js';
+import * as encounter365 from './8202-pro-rig-workshop.js';
+import * as encounter366 from './8203-pro-salvage-tender.js';
+import * as encounter367 from './8204-pro-salvage-outfits.js';
+import * as encounter368 from './8205-pro-industrial-disasters.js';
+import * as encounter369 from './8300-the-rock-jam.js';
+import * as encounter370 from './8301-the-shelf-drop.js';
+import * as encounter371 from './8302-the-insurance-hull.js';
+import * as encounter372 from './8303-the-blackout-courier.js';
+import * as encounter373 from './8304-ceres-freight-disaster.js';
+import * as encounter374 from './8305-countersign.js';
+import * as encounter375 from './8306-fourth-toll.js';
 
 export const ENCOUNTER_MODULES = Object.freeze([
   encounter001,
@@ -751,5 +752,6 @@ export const ENCOUNTER_MODULES = Object.freeze([
   encounter372,
   encounter373,
   encounter374,
+  encounter375,
 ]);
 export const ENCOUNTERS = buildEncounterCatalog(ENCOUNTER_MODULES);
