@@ -42,7 +42,7 @@ The ship navigates autonomously. The Vethari did not design it to navigate auton
 
 The ship has been following the same survey route for an estimated twelve hundred years. It has visited an unknown number of systems. The route is not random — it follows a pattern that correlates with stellar density and atmospheric composition, consistent with a survey mission looking for habitable worlds. The Vethari were, before the corruption, explorers. They were looking for worlds that could support life. They found them. They are still finding them. What happens when they find them is no longer what was intended.
 
-The survey route has a return leg, and the hull steers it. Two hundred years ago the ship turned to follow the pull home, shedding hull fragments as it came. The stops along the way — the worlds it visits, the populations it destroys — are waypoints on a journey that the ship's autonomous systems still classify as a survey mission. The strongest pull in settled space is now the pile in REF 44-C's long-term stowage, and it pulls harder every year. The ship is following that pull. The crew cannot make decisions. The ship cannot stop. The route continues.
+The survey route has a return leg. Two hundred years ago the ship followed the pull home, shedding hull fragments as it came. The stops along the way — the worlds it visits, the populations it destroys — are waypoints on a journey that the ship's autonomous systems still classify as a survey mission. Now it follows the pull of the pile in REF 44-C's long-term stowage, which pulls harder every year. The crew cannot make decisions. The ship cannot stop. The route continues.
 
 ---
 
@@ -87,7 +87,7 @@ The evidence of their existence appears as:
 - The coordinates in the Kurtz figure's ledger
 - Wren's memory, which he doesn't share
 
-The Vethari are not a quest. There is no mission to fight them, find them, or stop them. They are the context that makes everything else heavier. Every contract the player runs, every system they navigate, every piece of graffiti they read — all of it happens in a galaxy where something is out there, following a twelve-hundred-year-old survey route, and the administrative response to this fact has been to file it under the same code that handles customs fraud.
+The Vethari are not a quest. There is no mission to fight them, find them, or stop them. They are the context that makes everything else heavier. Every contract the player runs, every system they navigate, every piece of graffiti they read — all of it happens in a galaxy where something is out there, following the pull of a pile in a customs sub-office's stowage, and the administrative response to this fact has been to file it under the same code that handles customs fraud.
 
 ---
 
