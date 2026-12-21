@@ -18153,7 +18153,7 @@
       "src/data/swarmCourse.js",
       "src/systems/weapons.js",
       "src/data/encounters/capital-boss/foreman.js",
-      "+test/main-event-mirror.test.mjs"
+      "test/main-event-mirror.test.mjs"
     ],
     "dependsOn": [
       "fh2-feel-swarm-curve-20-RANKS"
@@ -18259,7 +18259,7 @@
       "src/data/swarmBossTricks.js",
       "src/systems/tetherGameplay.js",
       "src/data/encounters/capital-boss/anvil.js",
-      "+test/main-event-anvil.test.mjs"
+      "test/main-event-anvil.test.mjs"
     ],
     "dependsOn": [],
     "budgetMin": 90,
@@ -21587,7 +21587,7 @@
     "seat": "astra-high",
     "files": [
       "src/systems/asteroidSites.js",
-      "+test/homestead-site-export-shuttle-needs-escort-window.test.mjs"
+      "test/homestead-site-export-shuttle-needs-escort-window.test.mjs"
     ],
     "dependsOn": [
       "SIM-YARD-RAID-ROUND"
@@ -22079,7 +22079,7 @@
     "files": [
       "src/shipjack/yardOperations.js",
       "src/ui/station/screens/market.js",
-      "+test/homestead-lawful-or-fence-yard-price-choice.test.mjs"
+      "test/homestead-lawful-or-fence-yard-price-choice.test.mjs"
     ],
     "dependsOn": [],
     "budgetMin": 90,
@@ -36404,7 +36404,8 @@
   "wave": 26,
   "plannedWave": 26,
   "leadNotes": [
-    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Audit O1: first seam found: registry.js accepts afterRestore (:34-55) but nothing calls it, and finishSalvageTenderRestore (salvageTender/saveAdapter.js:15, which calls the system afterContinue) is called nowhere at HEAD; a small step can run afterRestore hooks once in table order at the end of _restoreChunks and register salvage tender on it (first check whether salvageTender already runs afterContinue on save:loaded). The ordering rewrite should wait for LIFE-41/42 and be cut by section groups."
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Audit O1: first seam found: registry.js accepts afterRestore (:34-55) but nothing calls it, and finishSalvageTenderRestore (salvageTender/saveAdapter.js:15, which calls the system afterContinue) is called nowhere at HEAD; a small step can run afterRestore hooks once in table order at the end of _restoreChunks and register salvage tender on it (first check whether salvageTender already runs afterContinue on save:loaded). The ordering rewrite should wait for LIFE-41/42 and be cut by section groups.",
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): not fixed in the audit, needs a lead call: Replacing the 700-line hand-ordered _restoreChunks (about 130 restore() calls plus clock, spawn, sector and remap barriers) with the table order could not be cut into verified ≤4-file steps in the audit time, and LIFE-41/LIFE-42 are unlanded. Seam for a first step is in its lead note; check made runnable."
   ],
   "verify": {
     "ok": true,
@@ -36481,7 +36482,8 @@
   "wave": 26,
   "plannedWave": 26,
   "leadNotes": [
-    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Audit O1: split after LIFE-W6/LIFE-41/LIFE-42 land, along these seams: (1) newGameBoot.js consumes a prepared worker once or spawns one with the full seed/door/starter/difficulty/campaign/NG+/retry/ghost intent; (2) first construction replaces runReset.js wipe and the entity-destroy fan-out (transformTable, coreTransformTable, gameState); (3) isScanDue callers in bandRadio/faction_choir/survival* move to schedule.js cadence; (4) two-slot prepare beside a playable incumbent (runTransitionGuard, laneSimulationService, crucibleLaunch)."
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Audit O1: split after LIFE-W6/LIFE-41/LIFE-42 land, along these seams: (1) newGameBoot.js consumes a prepared worker once or spawns one with the full seed/door/starter/difficulty/campaign/NG+/retry/ghost intent; (2) first construction replaces runReset.js wipe and the entity-destroy fan-out (transformTable, coreTransformTable, gameState); (3) isScanDue callers in bandRadio/faction_choir/survival* move to schedule.js cadence; (4) two-slot prepare beside a playable incumbent (runTransitionGuard, laneSimulationService, crucibleLaunch).",
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): not fixed in the audit, needs a lead call: 20 src files, moves replays, and LIFE-W6, LIFE-41 and LIFE-42 have not landed, so the newGameBoot/runReset/worker code it cuts will still change. Split after those land; suggested seams in its lead note; check made runnable."
   ],
   "verify": {
     "ok": true,
@@ -37199,7 +37201,8 @@
   ],
   "movesReplays": false,
   "leadNotes": [
-    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Audit O1: needs a split before dispatch: (1) birth records in gpuParticlePool.js + vfx.js _integrateSprites + one emitter (powerShove.js) wired; (2) powerPull/powerPlow; (3) powerPinBomb/powerFx/forceSheets; (4) delete sparkField.js and drop SparkField from vfxBudget.js, powerVisualShared.js, instancedSpritePool.js, gameGraphModules.js. Each step must keep every power drawing."
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Audit O1: needs a split before dispatch: (1) birth records in gpuParticlePool.js + vfx.js _integrateSprites + one emitter (powerShove.js) wired; (2) powerPull/powerPlow; (3) powerPinBomb/powerFx/forceSheets; (4) delete sparkField.js and drop SparkField from vfxBudget.js, powerVisualShared.js, instancedSpritePool.js, gameGraphModules.js. Each step must keep every power drawing.",
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): not fixed in the audit, needs a lead call: 13 src files across the GPU particle shader, every power kit emitter and the CPU sprite pool; cutting it into wired steps needs the pool's new birth-record layout (ring, fresnel, flash, combustion) designed first, which is more than a 20-minute audit. Suggested seams are in its lead note; check made runnable."
   ],
   "verify": {
     "ok": true,
@@ -37617,7 +37620,8 @@
   ],
   "movesReplays": false,
   "leadNotes": [
-    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Audit O1: after FX-12, split by caller group, each step wired: (1) bounded contact pass in materialFlow.js + gpuParticlePool.js hand-off, migrating actionVfx.js; (2) bombPresentation.js, bombDetonationVfx.js, statusMatterVfx.js; (3) forceLanguage/emergentPrimitivePools.js, fieldForcePresentation.js, stationOperationVfx.js, livingVfxCatalog.js; (4) delete forceParticleFlow.js, drop three.quarks from package.json/lock, credits and the shipping HTML import maps."
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Audit O1: after FX-12, split by caller group, each step wired: (1) bounded contact pass in materialFlow.js + gpuParticlePool.js hand-off, migrating actionVfx.js; (2) bombPresentation.js, bombDetonationVfx.js, statusMatterVfx.js; (3) forceLanguage/emergentPrimitivePools.js, fieldForcePresentation.js, stationOperationVfx.js, livingVfxCatalog.js; (4) delete forceParticleFlow.js, drop three.quarks from package.json/lock, credits and the shipping HTML import maps.",
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): not fixed in the audit, needs a lead call: Builds on FX-12's GPU birth records, which do not exist at HEAD; nine forceParticleFlow callers must be grouped against that interface. Split after FX-12 lands; suggested seams in its lead note; check made runnable."
   ],
   "verify": {
     "ok": true,
@@ -38020,7 +38024,9 @@
     "CRIT:28"
   ],
   "movesReplays": false,
-  "leadNotes": [],
+  "leadNotes": [
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): not fixed in the audit, needs a lead call: Most of the promise already exists at HEAD. check-ci-report.mjs classifies child_signal, timeouts, browser launch failure and orphan processes (classifyBaseFailure ~line 665), and the four CI groups partition exactly (test/check-ci-report.test.mjs:342). What remains is 'remove redundant orchestration' and 'keep the historical inventory separate', across 14 files (check-all.mjs, check-non-graphics-ci.mjs, archive-census.mjs, check-m1-tether-mass-grounding.mjs, package.json). Choosing which runner is redundant needs a CI-wide audit, not a 15-minute split. Suggest retiring the row, or re-cutting it as one deletion row per runner, each with its package.json callers named."
+  ],
   "verify": {
     "ok": true,
     "fix": "Revised for the current producer and its consumers."
@@ -38986,7 +38992,9 @@
     "C-reads:R4-P9"
   ],
   "movesReplays": false,
-  "leadNotes": [],
+  "leadNotes": [
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): not fixed in the audit, needs a lead call: The triggers are real: renderer.js:16142 _prefetchSaveEnvelopeVisuals on 'save:envelopePrepared', renderer.js:16156 _prefetchEmbarkVisuals on 'game:embarkSpeculation', and main.js:491. The row still spans 7 src files and depends on LOAD-34's lease-transfer interface ('the same keyed prefetch and promotion interface'), which is itself unsplit. Re-cut it after LOAD-34."
+  ],
   "verify": {
     "ok": true,
     "fix": "The actual triggers are renderer bus subscriptions. The deferred stock helpers and keepGpu have other callers."
@@ -39236,7 +39244,9 @@
     "C-reads:R4-F10"
   ],
   "movesReplays": false,
-  "leadNotes": [],
+  "leadNotes": [
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): not fixed in the audit, needs a lead call: The delete target waitForOpeningFirstPictureWithSingleOwnerRetry (pipelineReadiness.js:1219) has one live caller (main.js:1471 waitForRequiredOpeningPicture) and 13 test files that pin it. Its retry path is the context-loss rebuild plus a one-time recapture on OPENING_PLAN_INCOMPLETE / GPU_RESIDENCY_OWNER_INACTIVE. Moving that behaviour into the load requirement is an architecture call (who rebuilds after context loss) that the row does not make, and it touches 6 src files."
+  ],
   "verify": {
     "ok": true,
     "fix": "Removed an absent fallback symbol and retained the live sector entry dependency."
@@ -40703,7 +40713,9 @@
     "C-reads:R4-P10"
   ],
   "movesReplays": false,
-  "leadNotes": [],
+  "leadNotes": [
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): not fixed in the audit, needs a lead call: The anchors are real (renderer._nextAdventureSector ×7, prepareAdventureSector in instanceLayer/sectorResidency.js:304), but the row is 5 src files of lease-transfer semantics: delta admission, release exactly once, survival of a failed prepare, device loss. Splitting it into wired steps needs the lease and claim model of residencyManager and sectorResidency mapped first. A renderer owner should re-cut it."
+  ],
   "verify": {
     "ok": true,
     "fix": "Approach adoption already exists. The missing boundary is transfer into the same requirement with exact delta and release semantics."
@@ -40995,7 +41007,9 @@
   "absorbed": [
     "LOAD-29"
   ],
-  "leadNotes": [],
+  "leadNotes": [
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): not fixed in the audit, needs a lead call: It covers 7 src files (lod.js, wholeShipLodPolicy.js, hlod.js, fleetLook.js, renderer.js, partsLibrary.js, bodyArchetypes.js) and two ideas: one tier clock, and keeping the outgoing tier visible until the incoming one is ready. The right cut depends on where the requested/displayed tier state should live and which of the competing decision clocks gets deleted. That needs a LOD-path read longer than this audit allows. Files and tests exist at HEAD."
+  ],
   "verify": {
     "ok": true,
     "fix": "Targets the live transition without waiting for the entire package migration or deleting station proxy construction."
@@ -41054,7 +41068,9 @@
     "C-reads:R1-P8"
   ],
   "movesReplays": false,
-  "leadNotes": [],
+  "leadNotes": [
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): not fixed in the audit, needs a lead call: It covers 6 src files (resourceGovernor, residencyManager, renderPackageLoader, textureBank, flightCook, sectorResidency, spaceRenderGraph) and changes byte accounting from estimates to real backing storage across textures, targets and decode scratch. It depends on unsplit LOAD-34. A correct split needs the memoryUnits model in residencyManager.js (21 uses) mapped per producer first."
+  ],
   "verify": {
     "ok": true,
     "fix": "The registry already owns memoryUnits. The ledger and scheduler paths in the former scope do not exist, and residencyManager is still an active producer."
@@ -49222,7 +49238,9 @@
   ],
   "wave": 25,
   "plannedWave": 25,
-  "leadNotes": [],
+  "leadNotes": [
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): not fixed in the audit, needs a lead call: It spans 11 src files and has no runnable check. A correct split moves each system's run-reset subscribers from save:loaded / game:newGame / save:restoring to 'session:started' (emitted by simWorkerChannel.js:902/990 with {kind, attempt, incarnation}; nothing subscribes to it yet). The subscribers are shipMicroMotion.js:2081-2082, presentationRegistry.js:109 (bindWorldNewsRestore), vfx.js:3027-3203, renderer.js:15640/15829/16068/16128/16608, audioSystem.js:333/3241 and uiRoot.js:209/844/849/867/1880. Suggested steps: (a) micro-motion + world news + vfx, (b) renderer + presentationWorld + renderEntityFrame with a run-generation guard on async mesh callbacks, (c) audio + uiRoot. Each needs the event ordering of session:started vs save:restoreCommitted verified first, and the two-worker 'id 1 / life 1' test harness designed. That is more than one audit pass."
+  ],
   "verify": {
     "ok": true,
     "problems": "",
@@ -52734,7 +52752,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
         "Row edit 21 Dec: changed by docs/worldbuilding/sheets/worlds/sector-play.md section 4 (Changes to existing rows).",
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Needs a director pass before a builder: name each of the six POIs' and twelve Spectrum cases' reward (which sector route, which module blueprint, which fence, which paint), then split into reward owner (poi:identified listener + table), gate beacons (reusing frontierRumors.js lines), and the frontier survey cases replacing the triangulation."
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Needs a director pass before a builder: name each of the six POIs' and twelve Spectrum cases' reward (which sector route, which module blueprint, which fence, which paint), then split into reward owner (poi:identified listener + table), gate beacons (reusing frontierRumors.js lines), and the frontier survey cases replacing the triangulation.",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): not fixed in the audit, needs a lead call: Five ideas (reward owner, 18 per-find reward calls, gate beacons, Helios relic pointer, frontier survey cases replacing triangulation) and the reward-per-find choices are design calls that need the world sheets; stale facts are fixed in the edit, the split needs a director pass."
       ],
       "outcome": "A find pays with a place, a part or a person: a route to a fogged sector, a blueprint, a fence who will now talk to you, a paint. Each core gate carries a rumour that names what lies beyond it."
     },
@@ -52776,7 +52795,8 @@
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
         "Director 20 Dec (plans/first-hour/briefs/dir.first-ten-minutes.md): priority 27 becomes 14; this is the 5:00 beat of the first ten minutes.",
         "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.motion-list.md (Changes to existing rows).",
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Facts for the split: the sim is already docked when dock:docked fires (src/ui/uiRoot.js :1707); the 900 ms veil is :1723; the camera beat is the queue row `dock` in src/render/cameraDirector.js :124 (holdS 0.9, zoomFactor 0.25) via requestDockCameraLook (uiRoot.js :511); undock is a 180 ms dip plus pushZoom(0.18, 0.7) (uiRoot.js :1784-1822); only Helios has a docking corridor manifest (src/systems/dockingCorridor.js); the cradle/beacons are additive holo quads (src/render/dockingCradle.js, dockApproachBeacons.js)."
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Facts for the split: the sim is already docked when dock:docked fires (src/ui/uiRoot.js :1707); the 900 ms veil is :1723; the camera beat is the queue row `dock` in src/render/cameraDirector.js :124 (holdS 0.9, zoomFactor 0.25) via requestDockCameraLook (uiRoot.js :511); undock is a 180 ms dip plus pushZoom(0.18, 0.7) (uiRoot.js :1784-1822); only Helios has a docking corridor manifest (src/systems/dockingCorridor.js); the cradle/beacons are additive holo quads (src/render/dockingCradle.js, dockApproachBeacons.js).",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): not fixed in the audit, needs a lead call: Splitting it needs design calls only the director can make: the sim is docked the instant dock:docked fires, so a 3 s drawn approach must either override the drawn ship pose while the sim sits berthed or move the capture into the sim; the station screen is opaque, so \"composed over the running bay\" needs a screen-backdrop decision; \"three-quarter view\" needs a camera-look angle the cameraDirector dock row (:124) does not carry today; only Helios has a docking corridor. Facts are in the row's addLeadNote."
       ],
       "outcome": "The last three seconds into a berth are flown for you: the bay lights lead the ship in, clamps catch the hull, and the station screens rise out of the bay itself. Leaving plays it backward and hands the stick over already moving."
     },
@@ -53021,7 +53041,7 @@
         "src/data/inputBindingLabels.js",
         "src/systems/input.js",
         "src/render/shipMicroMotion.js",
-        "+test/flight-rise-descend.test.mjs"
+        "test/flight-rise-descend.test.mjs"
       ],
       "tests": [
         "test/ilex-ark.test.mjs",
@@ -53346,7 +53366,8 @@
       ],
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Disagree with the method: a runtime vertex-colour bake flips `vertexColors` on textured GLB materials (new program variants, against item 5); the A-list answer is a cavity/AO bake at Forge publish for packaged bodies, with the runtime pass only for procedural builders."
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Disagree with the method: a runtime vertex-colour bake flips `vertexColors` on textured GLB materials (new program variants, against item 5); the A-list answer is a cavity/AO bake at Forge publish for packaged bodies, with the runtime pass only for procedural builders.",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): not fixed in the audit, needs a lead call: Crease, underside and rim amounts and the key-light direction need an art-seat call, and the method (runtime vertex colour on textured GLBs) conflicts with its own \"no new shader programs\" rule; see the lead note."
       ],
       "outcome": "Ships, rocks and dock decks have a dark underside, a lit top edge and darkened seams, so a hull looks like metal with depth at fight distance on every machine."
     },
@@ -54067,10 +54088,10 @@
       ],
       "dependsOn": [],
       "files": [
-        "+src/systems/heldShield.js",
+        "src/systems/heldShield.js",
         "src/combat/pylonShieldQuery.js",
         "src/sim/schedule.js",
-        "+test/held-shield.test.mjs"
+        "test/held-shield.test.mjs"
       ],
       "tests": [
         "test/shield-pylons-attack-paths.test.mjs",
@@ -54221,7 +54242,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
         "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.cast-sheets.md (section 6, Changes to existing rows).",
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Facts for the call: works_helios_first_cut (450 cr, Helios) at worksContracts.js ~:61; works_beltout_first_claim (:121) installs sm_massline_core + sm_extractor as a kit; CLAIM_COST 15000 in claimableBodies.js and CLAIMABLE_BODY_SITES has no Helios row; the Helios starter claim (f_helios_starter, claimableBodies.js:400-409) sits at sector-local (600, -300), ~690 WU from Helios Station (1280, -420); starter_hitch step 2 ropes helios_boulder_mass. Choose which claim system carries the first Helios claim (works contract vs claimable body) and the first return, then cut the row."
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Facts for the call: works_helios_first_cut (450 cr, Helios) at worksContracts.js ~:61; works_beltout_first_claim (:121) installs sm_massline_core + sm_extractor as a kit; CLAIM_COST 15000 in claimableBodies.js and CLAIMABLE_BODY_SITES has no Helios row; the Helios starter claim (f_helios_starter, claimableBodies.js:400-409) sits at sector-local (600, -300), ~690 WU from Helios Station (1280, -420); starter_hitch step 2 ropes helios_boulder_mass. Choose which claim system carries the first Helios claim (works contract vs claimable body) and the first return, then cut the row.",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): not fixed in the audit, needs a lead call: No seam at HEAD for a pre-bored Helios rock with a free drill socket or a Rope-placed machine, and no Helios entry in the claim tables; which claim system carries it and what the first return pays are design calls for the lead (facts in addLeadNote)."
       ],
       "outcome": "After the second job in Helios, the dockmaster offers a worked-out rock nobody wants: stake it, set one drill, and it pays a little while you fly. It is the pilot's first piece of ground."
     },
@@ -54449,7 +54471,8 @@
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
         "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.yard-ladder.md section 7 (Changes to existing rows).",
         "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.swarm-meta.md (Changes to existing rows).",
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Audit 21 Dec: narrowed to the screens. The Hangar bank (hull ownership via hangar.ownedHulls -> installRunHulls, the partial bank, the door hull rack at crucible.js :1687-1930) and Fortify (the floor wall gun is a Fortify device) are live systems, not fragments; each needs its own row with a design call. SIM-SWARM-TERMS depends on this row and is unaffected by the narrowing."
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Audit 21 Dec: narrowed to the screens. The Hangar bank (hull ownership via hangar.ownedHulls -> installRunHulls, the partial bank, the door hull rack at crucible.js :1687-1930) and Fortify (the floor wall gun is a Fortify device) are live systems, not fragments; each needs its own row with a design call. SIM-SWARM-TERMS depends on this row and is unaffected by the narrowing.",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): not fixed in the audit, needs a lead call: Removing the Hangar bank needs a design call: it holds the hulls a pilot owns (hangar.ownedHulls, read by survivalRun.js:538 installRunHulls), pays the extraction partial bank, and drives the door hull rack. Removing Fortify first needs the Swarm floor wall gun moved off Fortify (swarmFloor.js:44-45, :708) and the data.swarmFortify readers in damage.js, physics.js, aiPorts.js, mascotPlant.js and tapCheerPlant.js changed. Each is its own row of 2-3 steps; the row is narrowed to the screens."
       ],
       "outcome": "Run Over no longer shows a Hangar row or 'Hangar +N cr'. Nothing else a player sees changes."
     },
@@ -57050,7 +57073,8 @@
       ],
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md.",
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Round 9 answer rock and the rounds 6-9 ladder test are left open: see cannotFix."
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Round 9 answer rock and the rounds 6-9 ladder test are left open: see cannotFix.",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): not fixed in the audit, needs a lead call: Round 9 \"add the heavy rock spot beside the spawn\": no per-round authored-rock mechanism exists to name (opening throwables are one fixed pocket in planOpeningThrowables, swarmArenaLadder.js :387; rounds 7/8 answers ride swarmEvents twists). Extending test/swarm-rounds-ladder.test.mjs to rounds 6-9 means a full-sim run through four more rounds per room, a heavy test the lead should size. Both need a director design call; the word fixes are in the row."
       ],
       "outcome": "Rounds 6 to 9 each hand you the thing that beats them"
     },
@@ -61084,8 +61108,8 @@
       "files": [
         "src/data/swarmCourse.js",
         "src/data/swarmTwists.js",
-        "+src/data/swarmRoomCourses.js",
-        "+test/swarm-round-sheets.test.mjs"
+        "src/data/swarmRoomCourses.js",
+        "test/swarm-round-sheets.test.mjs"
       ],
       "tests": [
         "test/swarm-course.test.mjs",
@@ -63379,7 +63403,7 @@
         "FX-PICKET-HULL"
       ],
       "files": [
-        "+tools/blender/forge/ships/ashline_rig_hook.py",
+        "tools/blender/forge/ships/ashline_rig_hook.py",
         "tools/blender/forge/fleet.json",
         "assets/ships/parts/parts_manifest.json",
         "assets/ships/render-packages/pilots.json",
@@ -69934,10 +69958,10 @@
         "SIM-TOWER-POST-LIFT"
       ],
       "files": [
-        "+src/systems/plants/nereidShoal.js",
+        "src/systems/plants/nereidShoal.js",
         "scripts/lib/plantOrder.mjs",
         "src/runtime/flightPlants.js",
-        "+test/nereid-shoal.test.mjs"
+        "test/nereid-shoal.test.mjs"
       ],
       "tests": [
         "test/plants-sector-frame.test.mjs",
@@ -74769,7 +74793,7 @@
         "src/render/instanceLayer/instanceAppearance.js",
         "src/render/shipMicroMotion.js",
         "src/render/vfx.js",
-        "+test/hull-strain.test.mjs"
+        "test/hull-strain.test.mjs"
       ],
       "tests": [
         "test/crowd-draw.test.mjs",
