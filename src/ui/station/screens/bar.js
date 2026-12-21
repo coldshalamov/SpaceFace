@@ -217,6 +217,7 @@ export function createBarScreen(ctx) {
   let handoffEpoch = 0;
   let acceptancePending = false;
   let pendingFrontierRumorOffer = null;
+  let pendingBarRumour = null;
   let acceptedMissionId = null;
   let pinnedContact = null;
   let pendingCourier = null;
@@ -406,6 +407,17 @@ export function createBarScreen(ctx) {
     `</section>`;
   }
 
+  // The room's rumour from the barkeep's "Any rumors?" answer, with the same Chart
+  // button (and galaxy-map handler) the expedition strip below uses.
+  function barRumourHtml() {
+    const rumour = pendingBarRumour;
+    if (!rumour || !rumour.sectorId) return '';
+    const line = saidText === rumour.line ? '' : `${escapeHtml(rumour.line)} `;
+    return `<section class="sx-bar-offer" aria-label="Bar rumour">` +
+      `<ul><li class="k-sentence">${line}<button type="button" ${stationControlAttrs('expedition-chart')} class="k-word k-word--fine sx-bar-offer__chart" data-expedition-sector="${escapeHtml(rumour.sectorId)}" aria-label="Chart ${escapeHtml(rumour.placeName || rumour.sectorId)}">${stationControlLabel('expedition-chart')}</button></li></ul>` +
+    `</section>`;
+  }
+
   function expeditionRumorStripHtml(state) {
     // W4-7: the five physical expeditions are signposted in bar talk one jump out — every
     // rumor carries a Chart button that opens the galaxy map on the expedition's sector.
@@ -574,7 +586,7 @@ export function createBarScreen(ctx) {
           (choices.length
             ? choices.map((ch) => `<li><button type="button" ${stationControlAttrs('choice')} class="k-word k-word--emph sx-choice" data-choice="${escapeHtml(ch.id)}"${ch.disabled ? ` disabled title="${escapeHtml(ch.reason || '')}"` : ''}>${escapeHtml(ch.label)}</button></li>`).join('')
             : `<li class="k-sentence sx-muted">They have nothing to say.</li>`) +
-        `</ul>` + campaignHandoffHtml(state) + firstShiftMarketHtml(state) + missionOfferHtml(state) + frontierRumorOfferHtml() + expeditionRumorStripHtml(state) + tethysRumorGuidanceHtml(state) + dossArchiveMapOfferHtml(state, c) +
+        `</ul>` + campaignHandoffHtml(state) + firstShiftMarketHtml(state) + missionOfferHtml(state) + frontierRumorOfferHtml() + expeditionRumorStripHtml(state) + barRumourHtml() + tethysRumorGuidanceHtml(state) + dossArchiveMapOfferHtml(state, c) +
       `</div>`;
 
     appendVonnFreightLossMapOffer(state, c);
@@ -797,7 +809,7 @@ export function createBarScreen(ctx) {
     handoffEpoch++; selectedId = id; saidText = null;
     pendingCampaignHandoff = null; campaignHandoffAnswer = false;
     pendingFirstShiftMarket = null; firstShiftAnswer = false;
-    pendingMissionOffer = null; pendingCinderOffer = null; pendingFrontierRumorOffer = null; acceptedMissionId = null;
+    pendingMissionOffer = null; pendingCinderOffer = null; pendingFrontierRumorOffer = null; pendingBarRumour = null; acceptedMissionId = null;
     const st = ctx.state || {};
     renderRail(st); renderStage(st); renderLeads(st);
     if (focus) {
@@ -1112,6 +1124,7 @@ export function createBarScreen(ctx) {
     pendingFirstShiftMarket = result && result.firstShiftMarket || null;
     firstShiftAnswer = !!result?.firstShiftReceipt;
     pendingFrontierRumorOffer = result && result.frontierRumorOffer || null;
+    pendingBarRumour = result && result.barRumour || null;
     acceptedMissionId = null;
     awaitingPointerMove = true;
     renderStage(ctx.state || {});
