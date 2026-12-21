@@ -37,6 +37,13 @@ A milestone ends when a person answers its question, never when its rows are don
 | 4 | **Swarm on sale** | 40 to 59 | three rooms, thirty rounds, five bosses | |
 | 5 | **Adventure's first shift** | 60 to 89 | a new pilot plays one evening in the world and comes back the next day | |
 
+**Milestone 4 has two halves. 40 to 49 is in the box on the day it goes on sale. 50 to 59 is the first free update, about
+two months later.** The box is three rooms with their thirty rounds in good order, five bosses that each fight their own
+way, the four starter hulls with a rule each, the main hand of cards, and everything the store and a stranger's computer
+need. The update is the second helping: a bend for every power, the other hulls' rules, the work ships, the Nightly.
+A second wave of news sells a small game twice, and a smaller box that is finished beats a bigger one that is not. If the
+first half is late, nothing in the second half may be started.
+
 90 and above: tidying that no player meets. Do it when a builder has nothing else that is free.
 
 **The forty.** No more than forty open rows sit at 1 to 19. A new one enters when one lands or leaves. A builder whose

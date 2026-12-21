@@ -53,7 +53,7 @@ export function planEdit(before, edits, held = new Set()) {
 // read that indent, and replace or append one field inside the row's own braces.
 function splice(text, id, field, value, current) {
   const at = new RegExp('\\n( *)"id": ' + escape(JSON.stringify(id)) + ',').exec(text);
-  if (!at) throw Error('Row text not found: ' + id);
+  if (!at) return spliceLine(text, id, field, value);
   const pad = at[1], outer = pad.slice(2);
   const from = text.lastIndexOf('\n' + outer + '{', at.index), to = text.indexOf('\n' + outer + '}', at.index);
   let row = text.slice(from, to);
@@ -69,6 +69,14 @@ function splice(text, id, field, value, current) {
     row = row.slice(0, start) + json + row.slice(end);
   }
   return text.slice(0, from) + row + text.slice(to);
+}
+
+// A few older rows are a whole object on one line. Those are read, changed and written back as one line.
+function spliceLine(text, id, field, value) {
+  const at = new RegExp('\\n( *)(\\{"id": ?' + escape(JSON.stringify(id)) + ',.*\\})(,?)(?=\\n)').exec(text);
+  if (!at) throw Error('Row text not found: ' + id);
+  const row = JSON.stringify({ ...JSON.parse(at[2]), [field]: value });
+  return text.slice(0, at.index) + '\n' + at[1] + row + at[3] + text.slice(at.index + at[0].length);
 }
 
 async function main(args) {

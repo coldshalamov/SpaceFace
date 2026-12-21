@@ -92,6 +92,13 @@ test('fnd-edit changes the named fields as text, keeps each row its own indent a
   assert.deepEqual(planEdit(list, { TWO: { dependsOn: ['GONE'] } }).problems, ['TWO: unknown dependsOn GONE']);
 });
 
+test('a row written on one line is edited and stays on one line', () => {
+  const list = '{\n"assignments": [],\n"briefs": [\n{"id":"ONE","priority":9},\n{"id":"TWO","priority":9}\n]\n}\n';
+  const out = planEdit(list, { ONE: { priority: 2 }, TWO: { dependsOn: ['ONE'] } });
+  assert.deepEqual(out.problems, []);
+  assert.equal(out.text, '{\n"assignments": [],\n"briefs": [\n{"id":"ONE","priority":2},\n{"id":"TWO","priority":9,"dependsOn":["ONE"]}\n]\n}\n');
+});
+
 test('verify.ok false returns a decision and does not assign', () => {
   const out = planBatch({ jobs: [
     { ...job('BAD', ['src/bad.js']), verify: { ok: false, problems: ['stale'], fix: 'refresh' } },
