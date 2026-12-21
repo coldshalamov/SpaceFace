@@ -60,7 +60,7 @@ export const SWARM_TWIST_BY_ID = Object.freeze({
  * carries a different arenaId.
  */
 export function swarmTwistFor(wave, arenaId = null) {
-  const course = swarmCourseFor(wave);
+  const course = swarmCourseFor(wave, arenaId) || swarmCourseFor(wave);
   const id = course && typeof course.twistId === 'string' ? course.twistId : null;
   const twist = id ? SWARM_TWIST_BY_ID[id] || null : null;
   if (!twist) return null;

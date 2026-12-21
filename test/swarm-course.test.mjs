@@ -68,7 +68,7 @@ const AUTHORED = [
   // Plain words, design/overhaul/08_INTERFACE.md §5: the rope never refuses — "too heavy" is banned.
   [25, 'The Anvil', "It won't move. Feed it everything else."],
   [26, 'The Umbrella, Again', 'Two Wardens. Crack one wing first.'],
-  [27, 'Tailgate', 'It rides the freight. Hit it from the lane.'],
+  [27, 'Tailgate', 'He rides freight. Hit him from the lane.'],
   [28, 'Black Friday', 'Everything falls at once. Grab and throw.'],
   [29, 'Quiet', 'Forty quiet seconds. Then every gate opens.'],
   [30, 'The Forge Regent', 'Feed furnace. Dodge furnace. Kill Regent.'],
@@ -160,7 +160,15 @@ test('the course is thirty frozen rows — the design table verbatim', () => {
     const row = SWARM_COURSE[round - 1];
     assert.ok(row, `round ${round} exists`);
     assert.ok(Object.isFrozen(row), `round ${round} is frozen`);
-    assert.deepEqual(Object.keys(row).sort(), ['answerVerb', 'cast', 'name', 'question', 'room', 'round', 'twist', 'twistId', 'waveId']);
+    // Round-sheet extras (kiln, turnOn, flourish, music) ride only on the
+    // rows that name them; no other key may ever appear.
+    const rowKeys = Object.keys(row).sort();
+    const baseKeys = ['answerVerb', 'cast', 'name', 'question', 'room', 'round', 'twist', 'twistId', 'waveId'];
+    for (const key of baseKeys) assert.ok(rowKeys.includes(key), `round ${round} carries ${key}`);
+    for (const key of rowKeys) {
+      assert.ok([...baseKeys, 'kiln', 'turnOn', 'flourish', 'music'].includes(key),
+        `round ${round} names no stray key (${key})`);
+    }
     assert.ok(row.question === null || typeof row.question === 'string');
     assert.equal(row.round, round);
     assert.equal(row.name, name, `round ${round}'s name is verbatim`);

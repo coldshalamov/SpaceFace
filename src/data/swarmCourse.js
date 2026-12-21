@@ -31,6 +31,27 @@ import { survivalArenaById } from './survivalArenas.js';
 import { hasArenaPhase } from './survivalWaves.js';
 import { FOUNDRY_ARENA_ID, GATE_BEARINGS } from './swarmArenaLayout.js';
 import { swarmCastFor } from './swarmCourseCast.js';
+import { SWARM_ROOM_COURSES } from './swarmRoomCourses.js';
+
+// The per-room override table is validated once, at module load: a round
+// outside 1..30 or a key bindRound does not merge is a data bug, named
+// here with its room and round rather than silently ignored in play.
+const SWARM_ROOM_COURSE_KEYS = new Set([
+  'name', 'twist', 'twistId', 'question', 'room', 'kiln', 'turnOn', 'flourish', 'music',
+]);
+for (const [arenaId, rounds] of Object.entries(SWARM_ROOM_COURSES)) {
+  for (const [roundKey, over] of Object.entries(rounds)) {
+    const round = Number(roundKey);
+    if (!Number.isInteger(round) || round < 1 || round > 30) {
+      throw new Error(`Invalid Swarm room course: ${arenaId} round ${roundKey} is outside 1..30`);
+    }
+    for (const key of Object.keys(over)) {
+      if (!SWARM_ROOM_COURSE_KEYS.has(key)) {
+        throw new Error(`Invalid Swarm room course: ${arenaId} round ${round} names unknown key ${key}`);
+      }
+    }
+  }
+}
 
 function roomSpec(phase, machines = []) {
   if (!hasArenaPhase(phase) || machines.length > 2 || new Set(machines).size !== machines.length
@@ -40,22 +61,42 @@ function roomSpec(phase, machines = []) {
   return Object.freeze({ phase, machines: Object.freeze(machines) });
 }
 
-function courseRound(round, name, twist, twistId, question = null, room = null) {
+function courseRound(round, name, twist, twistId, question = null, room = null, extra = null) {
   const cast = swarmCastFor(round);
   if (cast?.round !== round) throw new Error(`Missing Swarm cast for round ${round}`);
   const resolvedQuestion = cast && typeof cast.question === 'string' && cast.question ? cast.question : question;
   const answerVerb = cast && typeof cast.answerVerb === 'string' ? cast.answerVerb : null;
-  return Object.freeze({
+  const row = {
     round, waveId: cast.plan?.id ?? `swarm:r${round}`, name, twist, twistId,
     question: resolvedQuestion, answerVerb, room: room || roomSpec('idle'), cast,
-  });
+  };
+  // Round-sheet extras (kiln, turnOn, flourish, music): only the keys the
+  // row names are carried, so a row without a sheet keeps its old shape.
+  if (extra) {
+    for (const key of ['kiln', 'turnOn', 'flourish', 'music']) {
+      if (!Object.hasOwn(extra, key)) continue;
+      const value = extra[key];
+      if (key === 'turnOn' || value == null) row[key] = value;
+      else if (key === 'music') {
+        row[key] = Object.freeze(Object.fromEntries(
+          Object.entries(value).map(([k, v]) => [k, Array.isArray(v) ? Object.freeze([...v]) : v]),
+        ));
+      } else row[key] = Object.freeze({ ...value });
+    }
+  }
+  return Object.freeze(row);
 }
 
 export const SWARM_COURSE = Object.freeze([
   // The first lesson is ship, pack and loose rock. The hall's own crane and Escapement already work
   // (src/data/foundryArenaPlan.js); no round machine crowds the rope lesson.
   courseRound(1, 'Ten Wasps', 'One gate. Box and throw.', null, null,
-    roomSpec('idle')),
+    roomSpec('idle'), {
+      kiln: { turn: 'Five left. Make it look easy.', clear: 'Ten. The house has seen worse.' },
+      turnOn: 'half',
+      flourish: { line: 'Opened with a throw.', test: f => f.killOrder[0]?.cls === 'room' },
+      music: { open: ['pulse'], turn: ['bass'] },
+    }),
   // The Rope round: the Lancers kite at range and a launched rock is how you reach them. The lock
   // lesson waits for Long Shots (round 7), where four Lancers make leading the shot matter.
   courseRound(2, 'Second Helpings', 'Lancers at range. Swing in.', null, null,
@@ -101,7 +142,12 @@ export const SWARM_COURSE = Object.freeze([
     roomSpec('boss')),
   // Traffic is already the machine; the cross-current only makes its timing legible.
   courseRound(16, 'Rush Hour', 'Both lanes run. Let traffic do it.', 'rush_hour', null,
-    roomSpec('shutter_lane_close')),
+    roomSpec('shutter_lane_close'), {
+      kiln: { turn: "Mind the gap. Or don't.", clear: "Traffic's moving. You're not under it." },
+      turnOn: 'twist',
+      flourish: { line: 'Clean through traffic.', test: f => (f.module.strings || 0) > 0 && f.freightStruck === 0 },
+      music: { open: ['pulse'], turn: ['bass'] },
+    }),
   // Big throws matter, so cover-scale rocks and the sag stay while machines stay out.
   courseRound(17, 'No Small Change', 'Small things die. Throw something big.', null, null,
     roomSpec('loose_plate')),
@@ -122,7 +168,12 @@ export const SWARM_COURSE = Object.freeze([
     roomSpec('loose_plate')),
   // The choir's song stays readable while the absorbent floor keeps the pack from scattering.
   courseRound(23, 'The Choir', 'Find the singer. Break the song.', 'choir', null,
-    roomSpec('absorbent_screen')),
+    roomSpec('absorbent_screen'), {
+      kiln: { turn: 'Silence. Finally. Carry on.', clear: 'No encore.' },
+      turnOn: 'twist',
+      flourish: { line: 'Shot the conductor.', test: f => f.killOrder.find(k => k.loot === 'choir_zealot')?.singer === true },
+      music: { open: ['pulse', 'harmony'], cut: 'harmony' },
+    }),
   // Ninety seconds of trade pressure uses the furnace as the obvious disposal valve.
   courseRound(24, 'Everything Must Go', 'Half price. Double trouble. Ninety seconds.', 'everything_must_go', null,
     roomSpec('furnace_active', ['furnace'])),
@@ -133,46 +184,27 @@ export const SWARM_COURSE = Object.freeze([
   courseRound(26, 'The Umbrella, Again', 'Two Wardens. Crack one wing first.', null, null,
     roomSpec('loose_plate')),
   // Tailgating the freight line is sharpened by the mined cross-current at its mouth.
-  courseRound(27, 'Tailgate', 'It rides the freight. Hit it from the lane.', 'tailgate', null,
+  courseRound(27, 'Tailgate', 'He rides freight. Hit him from the lane.', 'tailgate', null,
     roomSpec('shutter_lane_close')),
   // Everything falling at once needs both disposal machines visible and feared.
   courseRound(28, 'Black Friday', 'Everything falls at once. Grab and throw.', 'black_friday', null,
     roomSpec('furnace_active', ['furnace', 'crusher'])),
   // Quiet is the silence before every gate; no machine or field may speak first.
   courseRound(29, 'Quiet', 'Forty quiet seconds. Then every gate opens.', 'quiet', null,
-    roomSpec('idle')),
+    roomSpec('idle'), {
+      kiln: { turn: 'Now.', clear: 'Peace was nice while it lasted.' },
+      turnOn: 'twist',
+      flourish: { line: 'Dropped ten in ten seconds.', test: f => f.killOrder.filter(k => k.t >= f.turnAtS && k.t <= f.turnAtS + 10).length >= 10 },
+      music: { open: [], turn: ['pulse', 'bass', 'lead'] },
+    }),
   // The Regent's own twist names the furnace twice, and the crusher completes the forge.
   courseRound(30, 'The Forge Regent', 'Feed furnace. Dodge furnace. Kill Regent.', null, null,
     roomSpec('boss', ['furnace', 'crusher'])),
 ]);
 
-// SWARM-FIRST-RUN-1 — Kiln hosts all three arenas, so the authored rounds that name the
-// Foundry's own machinery carry a room-true line in the two space rooms. Each line is Kiln's
-// deadpan ledger voice over that room's landmarks: Lagrange = core, rim; Cryo = warm wreck,
-// cold front. Only the twist line changes; name, twistId, question, answerVerb, room and cast
-// stay the round's own. Rounds not named here read the same everywhere.
-export const SWARM_COURSE_ROOM_LINES = Object.freeze({
-  lagrange_crucible: Object.freeze({
-    10: Object.freeze({ twist: 'Break the wing. Then mind the core.' }),
-    12: Object.freeze({ twist: 'Cut it loose before the core pulls.' }),
-    13: Object.freeze({ twist: 'Follow the rim lights. Fear the dark.' }),
-    16: Object.freeze({ twist: 'Traffic rounds the core. Let it work.' }),
-    19: Object.freeze({ twist: 'They stop at the rim. Bait them.' }),
-    20: Object.freeze({ twist: "Watch the rim. They'll turn mid-fight." }),
-    27: Object.freeze({ twist: 'It rides the core. Hit from the rim.' }),
-    30: Object.freeze({ twist: 'Feed the core. Dodge. Kill Regent.' }),
-  }),
-  cryo_drift: Object.freeze({
-    10: Object.freeze({ twist: 'Break the wing. Then mind the cold front.' }),
-    12: Object.freeze({ twist: 'Cut it loose before the front takes it.' }),
-    13: Object.freeze({ twist: 'Follow the warm wreck. Fear the dark.' }),
-    16: Object.freeze({ twist: 'Traffic rides the cold front. Let it.' }),
-    19: Object.freeze({ twist: 'They stop at the warm wreck. Bait them.' }),
-    20: Object.freeze({ twist: "Watch the cold front. They'll turn mid-fight." }),
-    27: Object.freeze({ twist: 'It rides the front. Hit from the wreck.' }),
-    30: Object.freeze({ twist: 'Feed the cold. Dodge. Kill Regent.' }),
-  }),
-});
+// SWARM-FIRST-RUN-1 room lines now live in SWARM_ROOM_COURSES
+// (src/data/swarmRoomCourses.js), the one per-room override table bindRound
+// merges: Lagrange = core, rim; Cryo = warm wreck, cold front.
 
 // The authored key is (arenaId, waveId). The seed belongs to a run's plan id,
 // never to its room, gates, scripted cast or local champion.
@@ -181,7 +213,8 @@ const boundRounds = new Map();
 function bindRound(base, arenaId) {
   const cast = swarmCastFor(base.round, arenaId);
   const boss = base.round === 5 ? arenaBossIdentityFor(arenaId, base.round) : null;
-  const line = SWARM_COURSE_ROOM_LINES[arenaId]?.[base.round];
+  const over = SWARM_ROOM_COURSES[arenaId]?.[base.round] || null;
+  const has = (key) => over != null && Object.hasOwn(over, key);
   if (cast.pressApproaches) {
     const hall = arenaId === FOUNDRY_ARENA_ID ? foundryHallDefinition() : null;
     for (const [gate, route] of Object.entries(cast.pressApproaches)) {
@@ -192,9 +225,16 @@ function bindRound(base, arenaId) {
   }
   return Object.freeze({
     ...base, arenaId, cast,
-    name: boss?.label ?? base.name,
-    room: boss ? roomSpec('boss') : base.room,
-    twist: line?.twist ?? base.twist,
+    name: boss?.label ?? over?.name ?? base.name,
+    twistId: has('twistId') ? over.twistId : base.twistId,
+    question: has('question') ? over.question : base.question,
+    room: boss ? roomSpec('boss')
+      : has('room') ? roomSpec(over.room.phase, over.room.machines || []) : base.room,
+    twist: has('twist') ? over.twist : base.twist,
+    ...(has('kiln') ? { kiln: over.kiln } : {}),
+    ...(has('turnOn') ? { turnOn: over.turnOn } : {}),
+    ...(has('flourish') ? { flourish: over.flourish } : {}),
+    ...(has('music') ? { music: over.music } : {}),
   });
 }
 
