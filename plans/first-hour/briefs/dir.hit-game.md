@@ -39,15 +39,21 @@ A milestone ends when a person answers its question, never when its rows are don
 
 **Milestone 4 has two halves. 40 to 49 is in the box on the day it goes on sale. 50 to 59 is the first free update, about
 two months later.** The box is three rooms with their thirty rounds in good order, five bosses that each fight their own
-way, the four starter hulls with a rule each, the main hand of cards, and everything the store and a stranger's computer
+way, one of them with a Rope of its own that wants yours, the four starter hulls with a rule each, the main hand of cards, and everything the store and a stranger's computer
 need. The update is the second helping: a bend for every power, the other hulls' rules, the work ships, the Nightly.
 A second wave of news sells a small game twice, and a smaller box that is finished beats a bigger one that is not. If the
 first half is late, nothing in the second half may be started.
 
 90 and above: tidying that no player meets. Do it when a builder has nothing else that is free.
 
-**The forty.** No more than forty open rows sit at 1 to 19. A new one enters when one lands or leaves. A builder whose
-board has nothing free there takes the next lowest number. Nobody waits, and nobody skips ahead.
+**The cap.** About thirty open rows sit at 1 to 9 and about thirty-five at 10 to 19. The test for a row there is one
+question: would the owner, or a stranger in their first ten minutes, meet it? If not, it is 20 or later. A new row enters
+when one lands or leaves. A builder whose board has nothing free there takes the next lowest number. Nobody waits, and
+nobody skips ahead.
+
+**Finished work goes in first.** Code that is written and sitting unsaved in the shared folder blocks every row that needs
+its files, and no player can meet it. Rows named STRUCT-LAND-... review it and land it, one group at a time. They come
+before anything new.
 
 **Nothing is built on the haul until the owner says yes.** Its pay, its boss rule, its cards, its talk, its music and
 its store pictures are milestone 2 and 3 rows for that reason.
@@ -146,6 +152,10 @@ in open space with the pilot pinned passes on a haul that is broken.
 - **The picture test.** Any fight frame, shrunk to 320 pixels wide, still shows the pilot, the Rope and the nearest
   threat. If it does not, that is the next art job, ahead of any trim, decal or new model.
 - Nothing round is drawn on the glass except the selection marker.
+- **The Rope is a thin blue line that turns red with stress** (the owner, 14 December). Never a beam, never white, never
+  thick. It is drawn under the ships and the haul, so the haul is what you look at.
+- **Nothing in a room stands as high as the lens.** At the closest view the camera is about 154 above the floor plane.
+  Cranes, columns and signs that stood taller are lowered or moved to the walls, so nothing ever fills the glass.
 
 ## 4. The first run
 
@@ -174,7 +184,8 @@ stays, for good, on that profile. No tool ever costs a card.
 - A round-1 banner is the round's name. No banner in the first 20 seconds is longer than five words.
 - Space dodges, one press: a short roll toward the turn key you are holding, a quarter-second safe, and the Rope stays on.
   Space never skips a radio line in flight. Shift is speed only.
-- On a pad, telekinesis is LB on its own.
+- On a pad, telekinesis is LB on its own. The haul is felt in the hands: a tick when something sticks, a knock when some
+  tears off, one long hit when it bursts.
 - The Arc Coil near the start of the Foundry arrives in round 6. On the Rope it kills small ships before you can hit them,
   and it would teach the wrong lesson first. From round 6 it is a core like any other, and wrecks stick to it.
 - The shops on the floor sell during a fight. The pad you are over always opens its card: press once, fly across it,
@@ -316,9 +327,14 @@ Never: chrome-and-purple cyberpunk, rain-and-katakana wallpaper, cowboy hats, ca
 - Dates: register for the June 2027 festival (14 to 21 June) by 25 April; store page and free edition in by 10 May; go or
   no-go on 7 June; Swarm on sale in September. The free edition is never called a demo in player-facing words.
 - The store account has waiting periods nothing can shorten. It is the owner's to open.
+- **The link.** The game already runs in a browser, and no plan used that. A small free edition anyone can play from a link,
+  Foundry only, is the cheapest way for a stranger to try the haul. Every charge sheet can be sent as a link: "Beat my
+  sentence." It opens on the same room and the same run. It points at the store page and is never better than the game you
+  buy. It is built at 31 to 36, after five strangers have said yes. The owner picks the host and says when it goes public.
 
 **Owner's to decide, and nothing waits on them:** the store account; whether the smiley is redrawn, since it is close to
-a famous band's; Swarm alone and at what price; a bundle of recorded sounds; one short real record; an actor for Kiln.
+a famous band's; Swarm alone and at what price; where the browser edition is hosted and when it goes public; a bundle of
+recorded sounds; one short real record; an actor for Kiln.
 
 ## 12. What waits
 

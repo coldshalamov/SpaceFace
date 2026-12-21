@@ -780,6 +780,17 @@ punk and edgy, "vaguely cyberpunk mixed with the tv show Firefly", "maybe Cowboy
     Swarm is translated first, because it is short.
 12. **The Arc Coil near the Foundry's start arrives in round 6.** From the first second it would do the haul's job for it. The
     coils and fire in the far wings stay.
+13. **The Rope goes back to thin and blue.** A job from the director's own order on 21 December made it a thick white beam,
+    against the owner's words of 14 December: "a thin line, blue, turning red with stress. Not a thick beam." That was wrong.
+    FX-ROPE-THIN-AGAIN undoes it.
+14. **Nothing in a room stands as high as the lens.** The closer camera of call 5 would have sat inside the Foundry's crane and
+    column tops. They come down; the camera does not go back up.
+15. **The first two milestones were cut from 103 jobs to about 65.** A job stays there only if the owner, or a stranger in their
+    first ten minutes, would meet it. The rest keep their place further down.
+16. **A free edition you play from a link, and "Beat my sentence".** Built after five strangers have said yes. Going public, and
+    where it is hosted, is the owner's to say.
+17. **The first breath shows one hand of three cards** and nothing else. The Bomb does 120, full strength out to 90 and nothing at
+    130. The Picket, a new enemy, first appears in round 12.
 
 ### One decision that is the owner's
 
