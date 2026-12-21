@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bindStuntEvidence, bodyLife, journalFor } from '../src/combat/stuntEvidence.js';
 import { sampleProjectileEvidence } from '../src/combat/stuntProjectileEvidence.js';
-import { SpatialHash } from '../src/core/spatialHash.js';
+import { primeCoreRows } from './helpers/primeCoreRows.js';
 
 function harness() {
   const entities = new Map();
@@ -90,10 +90,7 @@ test('the spatial path orders only live reflectors and preserves its eight-surfa
     state.entities.set(entity.id, entity);
     state.entityList.push(entity);
   }
-  const hash = state.spatialHash = new SpatialHash(64);
-  const staticBodies = [first, state.entities.get(3), ...surfaces];
-  const movers = [state.entities.get(1), state.entities.get(4), ...opaque];
-  hash.rebuildLayers(staticBodies, movers, 1);
+  primeCoreRows(state); // publish the step grid sampleProjectileEvidence's queryNearbyEntities reads
   const history = () => journalFor(state).projectiles.surfaceHistory;
 
   sampleProjectileEvidence(state, null);
@@ -105,10 +102,9 @@ test('the spatial path orders only live reflectors and preserves its eight-surfa
   first.alive = false;
   state.entities.set(first.id, replacement);
   state.entityList[state.entityList.indexOf(first)] = replacement;
-  staticBodies[0] = replacement;
   surfaces[9].surfaceMaterial = 'rock';
-  hash.rebuildLayers(staticBodies, movers, 2);
   state.tick++;
+  primeCoreRows(state); // new tick/roster: publication is tick-keyed, republish before sampling
   sampleProjectileEvidence(state, null);
   const replacementLife = bodyLife(replacement, state).id;
   assert.notEqual(replacementLife, firstLife);

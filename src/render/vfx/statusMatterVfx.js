@@ -39,7 +39,7 @@ const RECIPES=Object.freeze({
   cryo:Object.freeze({color:new THREE.Color(0xd8f3ff),life:0}),
   crystalHeat:Object.freeze({color:new THREE.Color(0xb0e5ee),life:.38}),
   fuelHeat:Object.freeze({color:new THREE.Color(0xf7a14f),life:.46}),
-  metalHeat:Object.freeze({color:new THREE.Color(0xdc7d48),life:.38}),
+  metalHeat:Object.freeze({color:new THREE.Color(0x996440),life:.38}),
   // PIC-31 — hurt-hull vent gas: pale steel, exhaled not burning.
   vent:Object.freeze({color:new THREE.Color(0xcfe0ee),life:.7}),
 });
@@ -423,7 +423,8 @@ export class StatusMatterVfx {
         const side=i===1?-1:1,lx=s.hx*(-.40+i*.32),lz=s.hz*(side*(.26+s.seed*.18));
         this._at(s,lx,lz);const x=this.pose.x,z=this.pose.z;
         const arrival=clamp((age-i*.045)/.17),cut=cold?retired*(1.15+i*.1)-.1:-.1;
-        p.piece(3,x,z,s.angle,-scale*.34,scale*.42,scale*.30,scale*.075,0,0,0,i*2.3,
+        const spread=burnLoad*(.16+i*.095);
+        p.piece(3,x,z,s.angle,-scale*.34,scale*(.32+spread),scale*(.24+spread*.42),scale*.075,0,0,0,i*2.3,
           alpha*.84,arrival,cut,heat*.42);
         if(cold)continue;
         const body=s.entity,vx=finite(body.vel?.x),vz=finite(body.vel?.z),speed=Math.hypot(vx,vz);
@@ -440,11 +441,12 @@ export class StatusMatterVfx {
         const side=i===1?-1:1;this._at(s,s.hx*(-.42+i*.36),s.hz*side*.25);
         const arrival=clamp((age-i*.06)/.29),drain=cold?smooth((retired-i*.07)/(1-i*.07)):0;
         const ripple=reduced?0:Math.sin(clock*(.82+i*.19)+seed+i*2.2);
-        const width=scale*(.49+.075*s.stacks)*(1+ripple*.065);
-        p.piece(3,this.pose.x,this.pose.z,s.angle+(i===1?Math.PI:0),-s.hx*.34,s.hx*.35,
+        const spread=(s.stacks-1)*(.075+i*.045);
+        const width=scale*(.48+spread)*(1+ripple*.065);
+        p.piece(3,this.pose.x,this.pose.z,s.angle+(i===1?Math.PI:0),-s.hx*.29,s.hx*(.23+spread),
           width,scale*(.20+i*.05)*(1+Math.sin(clock*.7+i)*.09),0,side*scale*.10*drain,0,i*2.3,
           alpha*.97,arrival,drain*(1.2+i*.05)-.1,cold?.03:.24);
-        if(i<2)p.piece(2,this.pose.x,this.pose.z,s.angle+side*.75,-scale*.15,scale*.58,
+        if(i<2)p.piece(2,this.pose.x,this.pose.z,s.angle+side*.75,-scale*.15,scale*(.42+spread),
           scale*.105,scale*.07,scale*.19,side*width*.71,0,i*2.6,
           alpha*.50,arrival,drain*1.4-.1,cold?.03:.18);
       }
@@ -503,6 +505,16 @@ export class StatusMatterVfx {
           scale*.11,scale*.08,(s.ventSide<0?-1:1)*scale*.16*drift,0,0,seed+i*2.1,
           alpha*(reduced?.42:.62*(1-drift*.72)),smooth((age-i*.06)/.22),cold?retired*1.3-.1:-.1,cold?.05:.3);
       }
+    }else if(s.kind==='metalHeat'){
+      // Low, broken oxide islands. Fixed gaps expose the plating between pits.
+      for(let i=0;i<5;i++){
+        const phase=seed+i*2.4,load=s.opacity;
+        const pit=scale*(.13+.11*load)*(.86+.18*Math.cos(phase));
+        this._at(s,s.hx*.49*Math.cos(phase),s.hz*.46*Math.sin(phase));
+        p.piece(3,this.pose.x,this.pose.z,s.angle+.34*Math.sin(phase),-pit*.6,pit*1.34,
+          pit,scale*.035,0,0,0,phase,alpha*(.46+.33*load),clamp(age/.18),
+          cold?retired*(1.12+i*.07)-.1:-.1,.045);
+      }
     }else if(s.statusId===HEAT_STATUS){
       // Loaded seams remain seated on the heated body: crystal separates pale fracture
       // planes; fuel develops hot rolling lips. This advertises a real approaching reaction.
@@ -557,6 +569,9 @@ export class StatusMatterVfx {
     for(const s of this.slots){
       if(!s.alive)continue;
       const body=getEntity(state,s.id),same=body===s.entity&&body?.occupantGeneration===s.generation&&body?.alive!==false&&valid(body?.pos);
+      if(body!==s.entity||body?.occupantGeneration!==s.generation){
+        clearDetails(s);s.alive=false;s.entity=null;continue;
+      }
       if(s.stopped<0&&!this._source(s,state,now)){
         const expiredBy=Math.max(0,(finite(state.tick)-s.expiresTick)/60);
         s.stopped=Math.max(s.born,Math.min(now-expiredBy,s.last+(s.kind==='sink'?.19:.27)));

@@ -1,3 +1,4 @@
+import { updateTravelSky } from './sectorVisualTransition.js';
 import * as THREE from 'three';
 import { rebuildDeepFieldStars, scheduleDeepFieldStarsRefill, STELLAR_FORMATIONS } from './deepFieldStars.js';
 import { SECTOR_PALETTE_CLASSES } from '../data/sectors.js';
@@ -95,8 +96,7 @@ export function decorateDebrisMaterial(material, spin) {
 }
 
 /**
- * Narrow factory upgrade installed at the existing default-route background bridge. This does
- * not patch update(), change the camera, own simulation, or add another scene/background.
+ * Extend the existing background factories and shared frame. No separate particle loop.
  * See docs/render/DEEP_FIELD_BACKGROUND.md for the integration and extension contract.
  */
 export function installDeepFieldPresentation(Background) {
@@ -109,6 +109,57 @@ export function installDeepFieldPresentation(Background) {
   const buildLayers = proto._buildLayers;
   const createPlanetBakeMaterial = proto._createPlanetBakeMaterial;
   const stats = proto.stats;
+  const createStars = proto._createStars;
+  const update = proto.update;
+
+  // Borrow a sparse subset of the faint points. Each retains its authored depth,
+  // cell wrapping and parallax. The deep floor and bright navigation stars stay put.
+  if (createStars) proto._createStars = function createWindField() {
+    const result = createStars.apply(this, arguments);
+    const mat = this.stars.mat;
+    mat.uniforms.uDustFlow = { value: new THREE.Vector4() };
+    mat.vertexShader = mat.vertexShader
+      .replace('void main()', 'uniform vec4 uDustFlow;\nvoid main()')
+      .replace('vec2 off = uCamPos * aPar;', `
+        vec2 off = uCamPos * aPar;
+        bool dust = aPar > 0.095 && aBase < 0.31 && fract(aTwinklePhase * 7.0) < 0.24;
+        if (dust) off -= uDustFlow.xy * (0.4 + aPar) * uTime;
+      `)
+      .replace('gl_Position =', `
+        if (dust) {
+          vAlpha = min(vAlpha, 0.065) * uDustFlow.z;
+          gl_PointSize = min(gl_PointSize, 2.5);
+        }
+        gl_Position =`)
+      .replace('uTime * aTwinkleSpeed + aTwinklePhase', 'uTime * aTwinkleSpeed + aTwinklePhase + uDustFlow.w');
+    return result;
+  };
+
+  if (update) proto.update = function updateDeepField(dt) {
+    // Reset before the base update reads the old offsets, including a return
+    // to a resident sector. Do not reset on the sim's speculative membership.
+    if (this._travelSky && this._travelSky.sector !== this._sectorId) {
+      this._streamPrimed = false;
+      this._flowX = 0;
+      this._flowZ = 1;
+      for (const layer of this.layers) layer.streamU = layer.streamV = 0;
+    }
+    const result = update.apply(this, arguments);
+    if (this._backdropMemo?.hidden || this.group?.visible === false) return result;
+    const travel = updateTravelSky(this, dt);
+    const edge = this.layerMaterial?.uniforms.uTravelEdge;
+    if (edge) edge.value = travel.edge;
+    const flow = this.stars?.mat.uniforms.uDustFlow?.value;
+    if (flow) {
+      const structure = this.backgroundStructure;
+      const angle = structure?.bandAngle ?? 0;
+      const amount = Math.min(1, Math.max(0, structure?.dustAmt ?? 0.4));
+      const speed = 2 + 5 * amount;
+      flow.set(speed * Math.cos(angle), speed * Math.sin(angle),
+        travel.quiet ? 0 : 0.4 + 0.6 * amount, angle);
+    }
+    return result;
+  };
 
   proto._resolveTier = function resolveDeepFieldTier() {
     const result = resolveTier.apply(this, arguments);
@@ -134,7 +185,13 @@ export function installDeepFieldPresentation(Background) {
     mesh.geometry = geometry;
     mesh.frustumCulled = false;
     material.vertexShader = DEEP_FIELD_VERTEX;
-    material.fragmentShader = DEEP_FIELD_FRAGMENT;
+    material.uniforms.uTravelEdge = { value: 0 };
+    material.fragmentShader = DEEP_FIELD_FRAGMENT
+      .replace('void main()', 'uniform float uTravelEdge;\nvoid main()')
+      .replace('gl_FragColor =', `
+        vec2 edge = abs(vSkyUv * 2.0 - 1.0);
+        color += vec3(0.18, 0.62, 0.9) * uTravelEdge * smoothstep(0.88, 1.0, max(edge.x, edge.y));
+        gl_FragColor =`);
     material.uniforms.uSkyProjectionInverse = { value: this.camera.projectionMatrixInverse };
     material.uniforms.uSkyCameraWorld = { value: this.camera.matrixWorld };
     material.name = 'SpaceFace_ClipProofDeepField';

@@ -839,7 +839,7 @@ export function tickFoldAberrant(world, dt) {
       tickBody(world, body, dt);
     }
   }
-  if (rec.foldCleared || findRole(state, 'scar')) tickScar(world, dt);
+  if (rec.foldCleared || rec.scarId != null) tickScar(world, dt);
 }
 
 /**

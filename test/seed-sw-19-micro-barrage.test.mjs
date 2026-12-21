@@ -28,7 +28,7 @@ test('one trigger emits at least six missiles and each locks a distinct hostile'
     tick: 5, simTime: 0, playerId: 'player',
     entities: new Map(hostiles.map((e) => [e.id, e])),
     entityList: [...hostiles],
-    entityIndex: null, spatialHash: null,
+    entityIndex: null,
   };
   const w = { defId: DEF.id, slotIndex: 0, cooldown: 0 };
   const host = {

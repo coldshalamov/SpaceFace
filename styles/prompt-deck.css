@@ -47,68 +47,56 @@
   white-space: nowrap;
 }
 
-/* One glass frame per rendered decision. Kind is carried by the top edge + flag word, never by
-   colour alone (the countdown line and the keycaps repeat the state in text). */
+/* A clipped receiver with a single state-coloured index. The denser glass
+   keeps a bright landing pad or another instrument from printing through. */
 .sf-prompt {
-  flex: 0 0 auto;
-  contain: layout paint style;
-  box-sizing: border-box;
-  pointer-events: auto;
-  padding: 13px 14px;
-  border-radius: 7px;
-  border: 1px solid rgb(236 230 216 / 0.14);
+  --signal:var(--visor-ice, var(--dp-phos));
+  flex:0 0 auto; position:relative; contain:layout paint style; box-sizing:border-box;
+  pointer-events:auto; padding:14px 16px 12px;
+  background:var(--sf-pop-glass, #081019);
+  border:1px solid var(--visor-flight-glass-rim, var(--dp-rule)); clip-path:var(--visor-notch);
+  color:var(--visor-copy, var(--dp-ink)); font-variation-settings:normal;
 }
+.sf-prompt::before {
+  content:""; position:absolute; inset:0 0 auto; height:2px; color:var(--signal);
+  background:var(--visor-index, currentColor); pointer-events:none;
+}
+.sf-prompt--warn { --signal:var(--dp-lamp-hot); }
+.sf-prompt--danger { --signal:var(--dp-danger-hot); }
 /* Demo-prep microinteraction: a NEW decision settles in once — promptDeck.js sets data-enter on
    first build and drops it on animationend, so re-laid-out live cards never replay the slide
    (detach+reattach restarts a bare animation). Compositor transform/opacity only, and the
    leaving beat below already owns the exit. Reduced motion cuts it. */
 .sf-prompt[data-enter]:not(.sf-prompt--leaving) { animation: sf-prompt-in 150ms ease-out 1; }
 @keyframes sf-prompt-in { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
- html.sf-reduce-motion .sf-prompt[data-enter]:not(.sf-prompt--leaving) { animation: none; } 
 html.sf-reduce-motion .sf-prompt[data-enter]:not(.sf-prompt--leaving) { animation: none; }
 
 .sf-prompt__head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: 0.06em;
-  color: var(--dp-ink-mute, #9ba3b0);
+  display:flex; align-items:center; gap:10px; margin-bottom:9px;
+  color:var(--signal); font:600 var(--sf-hud-fs-label,14px)/1.22 var(--dp-face-code);
+  letter-spacing:.045em;
 }
-.sf-prompt--warn .sf-prompt__head { color: var(--dp-lamp, #f2b950); }
-.sf-prompt--danger .sf-prompt__head { color: var(--dp-danger-hot, #ff8a70); }
-.sf-prompt__sender {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.sf-prompt__head::before {
+  content:""; flex:none; width:20px; height:20px; background:currentColor;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3.5 6a10.4 10.4 0 0 0 0 12M7 8a6.4 6.4 0 0 0 0 8M20.5 6a10.4 10.4 0 0 1 0 12M17 8a6.4 6.4 0 0 1 0 8' stroke='black' stroke-width='1.7' fill='none'/%3E%3Cpath d='M12 9l3 3-3 3-3-3z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
+.sf-prompt--danger .sf-prompt__head::before {
+  mask:none; background:var(--sf-pop-interlock) center / contain no-repeat;
+}
+.sf-prompt__sender { flex:1; min-width:0; overflow-wrap:anywhere; }
 .sf-prompt__flag { flex: none; font-weight: 600; }
 .sf-prompt__flag[hidden] { display: none !important; }
 
 .sf-prompt__headline {
-  margin: 4px 0 0;
-  font-size: 17px;
-  line-height: 1.25;
-  letter-spacing: -0.01em;
-  font-weight: 600;
-  color: var(--dp-ink-hi, #f4f1ea);
+  margin:0; font:750 clamp(var(--sf-hud-fs-lead,17px),1.46vw,24px)/1.14 var(--dp-face-display);
+  letter-spacing:-.01em; overflow-wrap:anywhere; color:var(--dp-ink-hi);
 }
-.sf-prompt__detail {
-  margin: 3px 0 0;
-  font-size: 12px;
-  line-height: 1.4;
-  letter-spacing: 0.015em;
-  word-spacing: 0.08em;
-  font-variant-numeric: tabular-nums;
-  color: var(--dp-ink-dim, #9ba3b0);
+.sf-prompt__detail, .sf-prompt__content {
+  margin:6px 0 0; font:450 clamp(var(--sf-hud-fs-label,14px),1.04vw,18px)/1.36 var(--dp-face-read);
+  color:var(--visor-flight-muted, var(--dp-ink-dim)); overflow-wrap:anywhere;
 }
-.sf-prompt__detail--urgent { color: var(--dp-danger-hot, #ff8a70); font-weight: 600; }
-
-.sf-prompt__content { margin: 6px 0 0; font-size: 12px; line-height: 1.4; letter-spacing: 0.015em; word-spacing: 0.08em; color: var(--dp-ink-dim, #9ba3b0); }
+.sf-prompt__detail--urgent { color:var(--dp-danger-hot); font-weight:650; }
+#sf-prompt-deck [data-deck-id="counterweightCircuit:decision"] .sf-prompt__detail { white-space:pre-line; }
 .sf-prompt__content:empty { display: none; }
 
 /* The countdown arc (fed by promptDeck.js renderCountdown; a quantity is an arc, ORRERY §3.2).
@@ -144,56 +132,60 @@ html.sf-reduce-motion .sf-prompt[data-enter]:not(.sf-prompt--leaving) { animatio
    guarantees a keystroke never maps to two controls (deck owns Digit1-9 while a decision shows). */
 .sf-prompt__choices {
   display: grid;
-  gap: 5px;
-  margin-top: 10px;
+  gap: 1px;
+  margin-top: 14px;
 }
 .sf-prompt__choices[hidden] { display: none !important; }
 #sf-prompt-deck :is([data-deck-id="swarm:kiln"], [data-deck-id="swarm:next-round"]) .sf-prompt__choice {
   min-height: 44px;
 }
 .sf-prompt__choice {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  min-height: 34px;
-  padding: 6px 8px;
-  color: inherit;
-  font: 500 12px/1.25 var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
-  letter-spacing: 0.02em;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease, translate 0.1s ease;
+  --action:var(--dp-lamp-hot);
+  display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:12px;
+  position:relative; min-width:0; min-height:41px; padding:5px 24px 5px 9px;
+  border:0; border-top:1px solid var(--visor-flight-glass-rim); border-radius:0;
+  background:rgb(166 216 238 / .04); color:inherit; text-align:left; cursor:pointer;
+  font:540 clamp(var(--sf-hud-fs-label,14px),1.09vw,19px)/1.22 var(--dp-face-read);
+  letter-spacing:0; text-transform:none; box-shadow:none;
+  transition:background-color 130ms ease, color 130ms ease, transform 85ms ease;
 }
-.sf-prompt__choice b {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  min-width: 20px;
-  min-height: 20px;
-  font-family: var(--dp-face-num, "Spline Sans Mono", monospace);
-  font-size: 12px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--dp-ink-hi, #f4f1ea);
+.sf-prompt__choice span { min-width:0; white-space:normal; overflow-wrap:anywhere; }
+.sf-prompt__choice b, .sf-prompt-chip__key {
+  display:inline-grid; place-items:center; min-width:26px; min-height:24px; padding:0 4px;
+  box-sizing:border-box; border:1px solid var(--visor-key-rim); border-radius:2px;
+  background:var(--visor-key-face); color:var(--visor-copy);
+  font:650 var(--sf-hud-fs-label,14px)/1.2 var(--dp-face-code);
+  transition:background-color 130ms ease,color 130ms ease;
 }
-/* Disabled choices claim no digit — the empty keycap box stays out of the way. */
-.sf-prompt__choice b:empty { visibility: hidden; }
-.sf-prompt__choice span { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
-.sf-prompt__choice:hover,
-.sf-prompt__choice:focus-visible,
-.sf-prompt__choice.is-highlight {
-  border-color: rgb(242 185 80 / 0.55);
+.sf-prompt__choice b:empty { visibility:hidden; }
+.sf-prompt__choice--danger { --action:var(--dp-danger-hot); }
+.sf-prompt__choice--danger b { color:var(--action); border-color:currentColor; }
+/* The caret and edge light move inside reserved space. Focus cannot rewrap
+   the label or shift the next choice out from under a moving pointer. */
+.sf-prompt__choice::before, .sf-prompt__choice::after {
+  content:""; position:absolute; pointer-events:none; opacity:0;
+  transition:opacity 115ms ease, transform 160ms var(--dp-ease-out,ease-out);
 }
-.sf-prompt__choice:active { transform: translateY(1px); }
-.sf-prompt__choice:disabled {
-  opacity: 0.38;
-  cursor: not-allowed;
-  outline: none;
-  border-color: var(--dp-lamp-dim, #8a6b3a);
+.sf-prompt__choice::before { inset:0 auto 0 0; width:2px; background:currentColor; transform:scaleY(.2); }
+.sf-prompt__choice::after {
+  right:12px; top:calc(50% - 4px); width:7px; height:7px;
+  border:solid currentColor; border-width:2px 2px 0 0; transform:translateX(-5px) rotate(45deg);
 }
-.sf-prompt__choice--danger:not(:disabled) { border-color: color-mix(in srgb, var(--dp-danger, #ff5038) 55%, transparent); }
-.sf-prompt__choice--danger:not(:disabled) b { color: var(--dp-danger-hot, #ff8a70); }
+.sf-prompt__choice:not(:disabled):is(:hover,:focus-visible,.is-highlight) {
+  color:var(--action); background-color:color-mix(in srgb,var(--action) 13%,transparent);
+}
+.sf-prompt__choice:not(:disabled):is(:hover,:focus-visible,.is-highlight)::before { opacity:1; transform:scaleY(1); }
+.sf-prompt__choice:not(:disabled):is(:hover,:focus-visible,.is-highlight)::after { opacity:1; transform:rotate(45deg); }
+.sf-prompt__choice:not(:disabled):is(:hover,:focus-visible,.is-highlight) b {
+  background:var(--action); border-color:var(--action); color:rgb(var(--visor-smoke)); text-shadow:none;
+}
+.sf-prompt__choice:focus-visible, .sf-prompt-chip:focus-visible { outline:2px solid var(--dp-lamp); outline-offset:1px; }
+.sf-prompt__choice:not(:disabled):active, .sf-prompt-chip:active { transform:translateY(1px); }
+.sf-prompt__choice:disabled { color:var(--dp-ink-mute); cursor:not-allowed; background:transparent; }
+@media (max-width:1100px) {
+  .sf-prompt__choice { gap:9px; padding:4px 21px 4px 6px; }
+  .sf-prompt__choice b { min-width:24px; min-height:21px; }
+}
 
 /* Collapsed decisions: one honest row — keycap + left-aligned name + tabular countdown, click to raise. */
 .sf-prompt-chip {
@@ -204,7 +196,7 @@ html.sf-reduce-motion .sf-prompt[data-enter]:not(.sf-prompt--leaving) { animatio
   justify-content: flex-start;
   gap: 10px;
   min-height: 34px;
-  padding: 6px 12px 6px 21px;
+  padding: 6px 12px; border:1px solid var(--visor-flight-glass-rim); border-radius:2px; background:var(--sf-pop-glass,#081019);
   pointer-events: auto;
   color: var(--dp-ink, #e8e2d4);
   font: 500 12px/1.3 var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
@@ -213,18 +205,7 @@ html.sf-reduce-motion .sf-prompt[data-enter]:not(.sf-prompt--leaving) { animatio
   text-align: left;
   transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
 }
-.sf-prompt-chip__key {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  min-width: 20px;
-  min-height: 20px;
-  font-family: var(--dp-face-num, "Spline Sans Mono", monospace);
-  font-size: 12px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--dp-ink-hi, #f4f1ea);
-}
+.sf-prompt-chip__key { flex:none; }
 .sf-prompt-chip__label {
   flex: 1;
   min-width: 0;
@@ -356,202 +337,17 @@ body.sf-cargo-open.sf-flight-decision-open #hud .sf-cargo-panel.open {
 }
 
 
-  html.sf-reduce-motion .sf-prompt, html.sf-reduce-motion .sf-prompt__choice, html.sf-reduce-motion .sf-prompt-chip { transition: none !important; transform: none !important; }
-
 html.sf-reduce-motion .sf-prompt,
 html.sf-reduce-motion .sf-prompt__choice,
 html.sf-reduce-motion .sf-prompt-chip { transition: none !important; transform: none !important; }
 
-/* ══ Deckplate (FRONTEND_PROGRAM) ═══════════════════════════════════════════════════════════════
-   The deck is a flight instrument, not a consumer card: each decision is a crisp 1px-bordered plate
-   on the same dark glass the comms fan and power rail wear, and each verb is a distinct interactive
-   row with a tabular mono keycap. The lamp means act-on (warn = amber filament, danger = lamp at
-   failure), the phosphor means read (countdown, meter). ════════════════════════════════════════ */
-#sf-prompt-deck .sf-prompt {
-  border: 1px solid rgb(255 255 255 / 0.14);
-  border-radius: 8px;
-  background: var(--dp-fin-sheen), #14161b;
-  box-shadow: var(--dp-fin-plate);
-  color: var(--dp-ink);
+@media (prefers-reduced-motion: reduce) {
+  .sf-prompt[data-enter] { animation:none !important; }
+  .sf-prompt, .sf-prompt-chip, .sf-prompt__choice, .sf-prompt__choice b,
+  .sf-prompt__choice::before, .sf-prompt__choice::after { transition:none !important; }
 }
-/* Attention states light the bezel itself rather than a consumer accent edge. */
-#sf-prompt-deck .sf-prompt--warn {
-  border-image-source: none;
-  border-top: 2px solid var(--dp-lamp);
-}
-#sf-prompt-deck .sf-prompt--danger {
-  border-image-source: none;
-  border-top: 2px solid var(--dp-danger-hot);
-}
-#sf-prompt-deck .sf-prompt__head {
-  gap: 8px; padding-bottom: 7px; margin-bottom: 7px; border-bottom: 1px solid var(--dp-rule);
-  font-family: var(--dp-face-read, "Instrument Sans", sans-serif);
-  font-weight: 600;
-  font-size: 12px;
-  letter-spacing: 0.02em;
-  color: var(--dp-ink-mute);
-}
-#sf-prompt-deck .sf-prompt__head::before {
-  content: ""; flex: none; width: 22px; height: 22px; background: var(--sf-pop-record) center / contain no-repeat;
-}
-#sf-prompt-deck .sf-prompt--danger .sf-prompt__head::before { background-image: var(--sf-pop-interlock); }
-#sf-prompt-deck .sf-prompt__sender { flex: 1; white-space: normal; overflow-wrap: anywhere; }
-#sf-prompt-deck .sf-prompt--warn .sf-prompt__head { color: var(--dp-lamp); }
-#sf-prompt-deck .sf-prompt--danger .sf-prompt__head { color: var(--dp-danger-hot); }
-#sf-prompt-deck .sf-prompt__headline {
-  font-family: var(--dp-face-read, "Instrument Sans", sans-serif);
-  font-weight: 600;
-  font-size: 17px;
-  letter-spacing: -0.01em;
-  text-transform: none;
-  color: var(--dp-ink-hi, var(--dp-ink));
-  text-shadow: var(--dp-fin-ink-drop);
-}
-#sf-prompt-deck .sf-prompt__detail,
-#sf-prompt-deck .sf-prompt__content {
-  font-family: var(--dp-face-read, "Instrument Sans", sans-serif);
-  font-size: 13px;
-  letter-spacing: 0;
-  color: var(--dp-ink-dim);
-}
-#sf-prompt-deck .sf-prompt__detail--urgent { color: var(--dp-danger-hot); }
-#sf-prompt-deck [data-deck-id="counterweightCircuit:decision"] .sf-prompt__detail {
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-/* the meter is a recessed phosphor channel, not a painted progress bar */
-#sf-prompt-deck .sf-prompt-meter {
-  height: 4px;
-  background: var(--dp-fin-well-bg);
-  border-radius: 3px;
-  box-shadow: var(--dp-fin-well);
-}
-#sf-prompt-deck .sf-prompt-meter i {
-  background: var(--dp-fin-lit), var(--dp-phos);
-  box-shadow: var(--dp-phos-emit-soft);
-}
-/* verbs are outdented machined keys; selection is the lamp — lit edge, lit legend, printed keycap. */
-#sf-prompt-deck .sf-prompt__choice {
-  border: 1px solid rgb(255 255 255 / 0.14);
-  border-radius: 6px;
-  background: var(--dp-fin-key-face), #1a1a1d;
-  box-shadow: var(--dp-fin-key);
-  color: var(--dp-ink);
-  font-family: var(--dp-face-read, "Instrument Sans", sans-serif);
-  font-weight: 600;
-  font-size: 13px;
-  letter-spacing: 0;
-  text-transform: none;
-  transition: color var(--dp-d-press, 80ms) ease-out, border-color var(--dp-d-press, 80ms) ease-out,
-    background-color var(--dp-d-press, 80ms) ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1));
-}
-#sf-prompt-deck .sf-prompt__choice b {
-  border: 1px solid rgb(255 255 255 / 0.2);
-  border-radius: 4px;
-  min-width: 22px;
-  min-height: 22px;
-  padding: 0 5px;
-  border-image: none;
-  font-family: var(--dp-face-code, "Spline Sans Mono", monospace);
-  font-weight: 600;
-  color: var(--dp-ink-hi, var(--dp-ink));
-  background: var(--dp-fin-key-face), #12151c;
-  box-shadow: var(--dp-fin-bevel), 0 1px 0 rgb(0 0 0 / 0.45);
-}
-#sf-prompt-deck .sf-prompt__choice:hover,
-#sf-prompt-deck .sf-prompt__choice:focus-visible,
-#sf-prompt-deck .sf-prompt__choice.is-highlight {
-  border-color: rgb(242 185 80 / 0.58);
-  background: var(--dp-fin-key-face), #24211b;
-  color: var(--dp-lamp-hot);
-  text-shadow: none;
-  outline: 0;
-  box-shadow: var(--dp-fin-key), 0 0 0 1px rgb(242 185 80 / 0.16);
-  transform: translateY(-1px);
-}
-#sf-prompt-deck .sf-prompt__choice:hover b,
-#sf-prompt-deck .sf-prompt__choice:focus-visible b,
-#sf-prompt-deck .sf-prompt__choice.is-highlight b {
-  border-image-source: none;
-  border-color: var(--dp-lamp);
-  background: var(--dp-fin-key-face), #2e2618;
-  color: var(--dp-lamp-hot);
-}
-#sf-prompt-deck .sf-prompt__choice:focus-visible { outline: 2px solid var(--dp-lamp, #f2b950); outline-offset: 2px; }
-#sf-prompt-deck .sf-prompt__choice:active { border-image-source: none; transform: translateY(1px); box-shadow: var(--dp-fin-key-down); }
-#sf-prompt-deck .sf-prompt__choice:disabled {
-  opacity: 0.44;
-  color: var(--dp-ink-mute);
-  cursor: not-allowed;
-  outline: none;
-  background: var(--dp-fin-well-bg);
-  box-shadow: var(--dp-fin-well);
-  transform: none;
-}
-#sf-prompt-deck .sf-prompt__choice--danger:not(:disabled) {
-  border-color: rgb(239 107 99 / 0.34);
-  box-shadow: var(--dp-fin-key);
-}
-#sf-prompt-deck .sf-prompt__choice--danger:not(:disabled) b {
-  border-color: rgb(239 107 99 / 0.42);
-  color: var(--dp-danger-hot);
-}
-#sf-prompt-deck .sf-prompt__choice--danger:not(:disabled):hover,
-#sf-prompt-deck .sf-prompt__choice--danger:not(:disabled):focus-visible {
-  border-color: rgb(239 107 99 / 0.65);
-  background: var(--dp-fin-key-face), #2a1818;
-  color: var(--dp-danger-hot);
-  text-shadow: none;
-  box-shadow: var(--dp-fin-key), 0 0 0 1px rgb(239 107 99 / 0.18);
-}
-/* collapsed decisions: the same plate language, one row */
-#sf-prompt-deck .sf-prompt-chip {
-  border: 1px solid rgb(255 255 255 / 0.14);
-  border-radius: 6px;
-  background: var(--dp-fin-sheen), #14161b;
-  box-shadow: var(--dp-fin-plate);
-  color: var(--dp-ink);
-  font-family: var(--dp-face-read, "Instrument Sans", sans-serif);
-  font-weight: 500;
-  font-size: 12px;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  transition: color var(--dp-d-press, 80ms) ease-out, border-color var(--dp-d-press, 80ms) ease-out,
-    background-color var(--dp-d-press, 80ms) ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1));
-}
-#sf-prompt-deck .sf-prompt-chip__key {
-  border: 1px solid rgb(255 255 255 / 0.2);
-  border-radius: 4px;
-  min-width: 22px;
-  min-height: 22px;
-  padding: 0 5px;
-  border-image: none;
-  font-family: var(--dp-face-code, "Spline Sans Mono", monospace);
-  font-weight: 600;
-  color: var(--dp-ink-hi, var(--dp-ink));
-  background: var(--dp-fin-key-face), #12151c;
-  box-shadow: var(--dp-fin-bevel), 0 1px 0 rgb(0 0 0 / 0.45);
-}
-#sf-prompt-deck .sf-prompt-chip__time { color: var(--dp-phos); text-shadow: none; }
-#sf-prompt-deck .sf-prompt-chip:hover, #sf-prompt-deck .sf-prompt-chip:focus-visible {
-  border-color: rgb(242 185 80 / 0.58);
-  background: var(--dp-fin-sheen), #1d1c19;
-  color: var(--dp-lamp-hot);
-  outline: none;
-  box-shadow: var(--dp-fin-plate);
-  transform: translateY(-1px);
-}
-#sf-prompt-deck .sf-prompt-chip:active { transform: translateY(1px); box-shadow: var(--dp-fin-key-down); }
-#sf-prompt-deck .sf-prompt-chip:focus-visible {
-  outline: 2px solid var(--dp-lamp, #f2b950);
-  outline-offset: 2px;
-}
-#sf-prompt-deck .sf-prompt-chip:hover .sf-prompt-chip__key,
-#sf-prompt-deck .sf-prompt-chip:focus-visible .sf-prompt-chip__key {
-  border-color: var(--dp-lamp);
-  background: var(--dp-fin-key-face), #2e2618;
-  color: var(--dp-lamp-hot);
-}
+html.sf-reduce-motion .sf-prompt__choice :is(b,span),
+html.sf-reduce-motion .sf-prompt__choice::before, html.sf-reduce-motion .sf-prompt__choice::after { transition:none; }
 
 @media (forced-colors: active) {
   #sf-prompt-deck .sf-prompt,

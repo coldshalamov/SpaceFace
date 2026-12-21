@@ -12,6 +12,7 @@ import {
   tryBarbHook, trySealMark, isMassHiddenByHushHead, tryWeldTie,
   onSlamImpact, applySympathyTransfer, tickLineHeadBehaviors, tieTensionImpulses,
 } from '../src/combat/lineHeadBehaviors.js';
+import { buildStepSpatialQuery, flushStepSpatialCounters } from '../src/core/spatialQuery.js';
 
 // ---------- shared fixtures -------------------------------------------------
 
@@ -325,4 +326,120 @@ test('every LINE_HEADS row has a consumer path in lineHeadBehaviors or an existi
     assert.ok(consumed.has(head.behavior) || preOwned.has(head.behavior),
       `${head.id} (${head.behavior}) has no physics/gameplay consumer`);
   }
+});
+
+// ---------- 4. COMBAT-78: weld/magnet gathers ride the step grid -------------
+
+function flushCounts(state) {
+  let snap = null;
+  flushStepSpatialCounters(state, { recordSpatialQuery(c) { snap = { queries: c.queries, candidates: c.candidates }; } });
+  return snap;
+}
+
+test('COMBAT-78 weld winner is first in entityList order, not grid id order', () => {
+  const { state } = makeState({ headId: 'head_weld', tetherTargetId: 9 });
+  addBody(state, 9, { pos: { x: 0, y: 0, z: 0 }, radius: 10 });
+  addBody(state, 30, { pos: { x: 15, y: 0, z: 0 }, radius: 10 });  // first in list, higher id
+  addBody(state, 20, { pos: { x: -15, y: 0, z: 0 }, radius: 10 }); // grid id order would pick this
+  buildStepSpatialQuery(state);
+  const bus = makeBus();
+  tickLineHeadBehaviors(state, null, 1 / 60, bus);
+  const ties = state.combat.lineHeadTies || [];
+  assert.equal(ties.length, 1, 'exactly one weld tie');
+  assert.equal(ties[0].aId, 9);
+  assert.equal(ties[0].bId, 30, 'held welds to the first-in-list contact');
+  const welded = bus.events.filter(e => e.type === 'lineHead:welded');
+  assert.equal(welded.length, 1, 'exactly one welded event');
+  assert.equal(welded[0].payload.aId, 9);
+  assert.equal(welded[0].payload.bId, 30);
+});
+
+test('COMBAT-78 weld gather rides the step grid: one query, bounded candidates, far bodies untouched', () => {
+  const { state } = makeState({ headId: 'head_weld', tetherTargetId: 9 });
+  addBody(state, 9, { pos: { x: 0, y: 0, z: 0 }, radius: 10 });
+  for (let i = 0; i < 400; i++) {
+    addBody(state, 1000 + i, { type: 'asteroid', pos: { x: 5000 + i * 10, y: 0, z: (i % 25) * 40 } });
+  }
+  buildStepSpatialQuery(state);
+  flushCounts(state); // reset after the production-style preStep build
+  const bus = makeBus();
+  tickLineHeadBehaviors(state, null, 1 / 60, bus);
+  const counts = flushCounts(state);
+  assert.equal(counts.queries, 1, 'one step-grid query for the weld gather');
+  assert.ok(counts.candidates <= 8, `candidates ${counts.candidates} bounded vs 400 far bodies`);
+  assert.equal((state.combat.lineHeadTies || []).length, 0, 'no contact in reach, no tie');
+});
+
+test('COMBAT-78 weld boundary is exact summed-radii equality; diagonal box corner excluded', () => {
+  // Exactly held.radius + other.radius + 2 = 10 + 5 + 2 = 17 along +x welds.
+  let f = makeState({ headId: 'head_weld', tetherTargetId: 9 });
+  addBody(f.state, 9, { pos: { x: 0, y: 0, z: 0 }, radius: 10 });
+  addBody(f.state, 20, { pos: { x: 17, y: 0, z: 0 }, radius: 5 });
+  buildStepSpatialQuery(f.state);
+  let bus = makeBus();
+  tickLineHeadBehaviors(f.state, null, 1 / 60, bus);
+  assert.equal((f.state.combat.lineHeadTies || []).length, 1, 'contact at exactly summed radii + skin welds');
+
+  // One unit beyond does not.
+  f = makeState({ headId: 'head_weld', tetherTargetId: 9 });
+  addBody(f.state, 9, { pos: { x: 0, y: 0, z: 0 }, radius: 10 });
+  addBody(f.state, 20, { pos: { x: 18, y: 0, z: 0 }, radius: 5 });
+  buildStepSpatialQuery(f.state);
+  bus = makeBus();
+  tickLineHeadBehaviors(f.state, null, 1 / 60, bus);
+  assert.equal((f.state.combat.lineHeadTies || []).length, 0, 'contact 1 beyond summed radii + skin does not weld');
+
+  // Diagonal corner inside the FOOTPRINT box (dx = dz = reach 22) but centre
+  // distance ~31.1 > 22: the exact disc gate must still refuse it.
+  f = makeState({ headId: 'head_weld', tetherTargetId: 9 });
+  addBody(f.state, 9, { pos: { x: 0, y: 0, z: 0 }, radius: 10 });
+  addBody(f.state, 20, { pos: { x: 22, y: 0, z: 22 }, radius: 10 });
+  buildStepSpatialQuery(f.state);
+  bus = makeBus();
+  tickLineHeadBehaviors(f.state, null, 1 / 60, bus);
+  assert.equal((f.state.combat.lineHeadTies || []).length, 0, 'box-corner candidate outside the disc does not weld');
+});
+
+test('COMBAT-78 magnet gather rides the step grid with the same set, order, boundary, and throttle', () => {
+  const { state } = makeState({ headId: 'head_magnet', tetherTargetId: 9 });
+  addBody(state, 9, { type: 'asteroid', pos: { x: 0, y: 0, z: 0 }, radius: 10 });
+  addBody(state, 50, { type: 'rock', pos: { x: 50, y: 0, z: 0 } });
+  addBody(state, 30, { type: 'rock', pos: { x: 60, y: 0, z: 0 } });
+  addBody(state, 40, { type: 'debris', pos: { x: 70, y: 0, z: 0 } });
+  addBody(state, 25, { type: 'ship', pos: { x: 40, y: 0, z: 0 } });       // near, non-rockish: excluded
+  addBody(state, 60, { type: 'asteroid', pos: { x: 190, y: 0, z: 0 } });  // exactly magnet radius: included
+  addBody(state, 61, { type: 'asteroid', pos: { x: 191, y: 0, z: 0 } });  // 1 beyond: excluded
+  for (let i = 0; i < 400; i++) {
+    addBody(state, 1000 + i, { type: 'asteroid', pos: { x: 5000 + i * 10, y: 0, z: (i % 25) * 40 } });
+  }
+  buildStepSpatialQuery(state);
+  flushCounts(state);
+  const bus = makeBus();
+  tickLineHeadBehaviors(state, null, 1 / 60, bus);
+  const counts = flushCounts(state);
+  assert.equal(counts.queries, 1, 'one step-grid query for the magnet gather');
+  assert.ok(counts.candidates <= 8, `candidates ${counts.candidates} bounded vs 400 far bodies`);
+  const accreted = bus.events.filter(e => e.type === 'lineHead:magnetAccrete');
+  assert.equal(accreted.length, 1, 'one accretion event');
+  assert.equal(accreted[0].payload.heldId, 9);
+  assert.equal(accreted[0].payload.count, 4);
+  assert.deepEqual(accreted[0].payload.junkIds, [30, 40, 50, 60],
+    'rockish bodies within radius, id-sorted, boundary rock at exactly 190 included');
+  // Throttle stamp intact: a second call inside the 0.25 s window accretes nothing new.
+  tickLineHeadBehaviors(state, null, 1 / 60, bus);
+  assert.equal(bus.events.filter(e => e.type === 'lineHead:magnetAccrete').length, 1,
+    'second call in the throttle window emits nothing new');
+});
+
+test('COMBAT-78 weld winner identical without a prebuilt step grid (standalone callers)', () => {
+  const { state } = makeState({ headId: 'head_weld', tetherTargetId: 9 });
+  addBody(state, 9, { pos: { x: 0, y: 0, z: 0 }, radius: 10 });
+  addBody(state, 30, { pos: { x: 15, y: 0, z: 0 }, radius: 10 });
+  addBody(state, 20, { pos: { x: -15, y: 0, z: 0 }, radius: 10 });
+  const bus = makeBus();
+  tickLineHeadBehaviors(state, null, 1 / 60, bus);
+  const ties = state.combat.lineHeadTies || [];
+  assert.equal(ties.length, 1, 'one weld tie via the on-demand grid build');
+  assert.equal(ties[0].aId, 9);
+  assert.equal(ties[0].bId, 30);
 });

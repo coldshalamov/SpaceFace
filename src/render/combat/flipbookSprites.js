@@ -150,7 +150,11 @@ const FRAG = /* glsl */`
         // Multiplying warm ink by a second orange tint crushes the bright fissures.
         float heat = smoothstep(0.03,0.92,lum);
         vec3 flame = rgb * mix(vec3(1.0),vTint,0.23) * (1.38 + 1.42*heat);
-        col = mix(flame, vec3(2.35,1.94,1.36), core*0.57);
+        // Keep the low-temperature cavities absorptive. Only the opening
+        // fissures reach white, leaving orange folds as the film rolls.
+        float opening = 1.0 - smoothstep(0.13,0.34,vPhase.x);
+        col = mix(flame, vec3(2.35,2.12,1.82), core*opening*0.78)
+          * smoothstep(0.025,0.22,lum);
       }
       vec3 outCol = min((col*cover*lifeFade + vTint*punch*1.8)*vOpacity,vec3(2.4));
       // Dense soot occludes the deck while hot fissures emit in the same pass.

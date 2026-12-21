@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createSimulation } from '../src/core/sim.js';
-import { resetFreshRunSystems } from '../src/core/runReset.js';
 import { reactiveMatter } from '../src/systems/reactiveMatter.js';
 import { spectrum } from '../src/systems/spectrum/index.js';
 import { SPECTRUM_PLACEMENTS } from '../src/data/spectrum/placements.js';
@@ -35,7 +34,7 @@ test('canonical New Game discards old material reactions and rematerializes inta
   state.reactiveMatterDemo = { tape: [{ from: 0, to: 100, thrust: 1 }] };
   const owned = state.entityList.filter((e) => e.data?.persistenceOwner === 'reactiveMatter');
 
-  resetFreshRunSystems(sim.registry);
+  owner.newGame();
   assert.equal(state.reactiveMatterWorld, null, 'the previous run must release its terminal material ledger');
   assert.deepEqual(owner.pending, [], 'old collision receipts cannot hit recycled entity ids');
   assert.deepEqual(owner.cues, []);
@@ -67,7 +66,7 @@ test('canonical New Game clears survey completion, scan deduplication and saved-
   const results = [];
   sim.bus.on('signal:scanResults', (row) => results.push(row));
 
-  resetFreshRunSystems(sim.registry);
+  owner.newGame();
   assert.equal(state.spectrum, null);
   assert.equal(state.spectrumPublic, null);
   assert.deepEqual(owner._completed, {});
@@ -89,7 +88,7 @@ test('canonical New Game delegates gallery teardown and publishes the fresh loca
   state.physicsVenuePublic = { kind: 'gallery', active: true, ledger: state.orbitalGalleryLedger };
   const subscriptions = owner._unsubs.slice();
 
-  resetFreshRunSystems(sim.registry);
+  owner.newGame();
   assert.equal(state.orbitalGallery, undefined);
   assert.deepEqual(Object.keys(state.orbitalGalleryLedger.attempts), []);
   assert.deepEqual(Object.keys(state.orbitalGalleryLedger.best), []);

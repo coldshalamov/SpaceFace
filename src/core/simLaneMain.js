@@ -52,7 +52,8 @@ import { clearWorldHoldPlate, prepareWorldHoldPicture, worldHoldPlateVisible,
 import { flattenEventPayload, observeBridgeTraffic, resolveEventEntityRef } from '../sim/runtime/simEventBridge.js';
 import { MAIN_TO_SIM_BUS_EVENTS, KNOWN_UNFORWARDED_BUS_EVENTS } from './mainToSimEventSurface.js';
 import {
-  buildSimInitParts, buildSimInitPayload, SimWorkerHost, simInitTransferList,
+  buildSimInitParts, buildSimInitPayload, createRenderTableExpansionCoordinator,
+  SimWorkerHost, simInitTransferList,
 } from '../runtime/simWorkerChannel.js';
 import { createLaneTouchSurface } from '../systems/mobile/laneTouchSurface.js';
 import { laneFrameChanged, sampleGamepadFrame } from '../systems/gamepad.js';
@@ -63,12 +64,13 @@ import { syncSettingToLane } from '../save/profileSettings.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 import { PRESENTATION_JOURNAL_KINDS } from './presentationJournal.js';
 import {
-  applyRenderVitals, createRenderTableReader, RENDER_ROW,
+  applyRenderVitals, createRenderTable, createRenderTableReader, RENDER_ROW,
 } from './renderTable.js';
 import { SimEventRingConsumer, EVENT_READ_INTERVAL } from './simEventRing.js';
 import { LEAN_DURABLE_KIND } from './simGameplayFactChannel.js';
 import { createLeanTransport } from './leanTransport.js';
 import { registerActivityPresentationMirror } from './worldActivityManager.js';
+import { createPrivateSessionOwner } from '../render/pipelineReadiness.js';
 import { applyAsteroidFieldPresentationDelta } from '../world/asteroidField.js';
 import {
   installSimCommandSink,
@@ -77,7 +79,7 @@ import {
   laneUiFold,
   laneViewport,
   laneBusEmit,
-  laneWriteSetting,
+  applyLaneSetting, laneWriteSetting,
   laneCameraFramePayload,
   clearLanePendingTarget,
 } from './simLaneCommands.js';
@@ -89,6 +91,17 @@ import {
 import { wallNowMs as nowMs, epochNowMs, heartbeatClockKind } from './wallNow.js';
 import { probeWorkerEnvironment } from './bootCapability.js';
 
+// Fixed schema paths only, resolved once at module init so the hot lane never
+// re-splits or re-joins a declared dotted mirror key per batch/update.
+// Player-data paths are deliberately absent: unknown one-segment dotted names
+// keep the split fallback in applyDomainUpdate, and already-segmented keys
+// (whose segments may be dynamic ids containing dots) are used exactly as sent.
+const DOMAIN_MIRROR_UNDOTTED_ROOTS = Object.freeze(
+  DOMAIN_MIRROR_KEYS.filter((key) => key.indexOf('.') === -1));
+const DOMAIN_MIRROR_DOTTED_SEGMENTS = new Map();
+for (const key of DOMAIN_MIRROR_KEYS) {
+  if (key.indexOf('.') !== -1) DOMAIN_MIRROR_DOTTED_SEGMENTS.set(key, Object.freeze(key.split('.')));
+}
 
 /** The turret housing faces the projectile's accepted direction without rotating its collider. */
 export function applyKineticTurretShotPresentation(entities, shot) {
@@ -122,21 +135,108 @@ const LANE_COMPLETED_TICK_CAPACITY = 8;
 // Changed-notifications whose payload is the full newest value for one ship: within one reply only
 // the last copy per ship carries information.
 const COALESCED_SHIP_EVENTS = new Set(['ship:statsChanged', 'ship:cargoCapChanged', 'ship:slotsChanged']);
-const _coalesceSeen = new Set();
-const _coalesceSkip = new Set();
-export function coalescedEventSkips(events) {
-  _coalesceSeen.clear();
-  _coalesceSkip.clear();
+
+// Stale cosmetic shed (T05 fusion): discard late flashes and sounds (captions still
+// carry story and faction text); latest-wins dedupe for stale across-scan notices.
+const REPLY_COSMETIC_STALE_MS = 250;
+const REPLY_STALE_COSMETIC_EVENTS = new Set([
+  'audio:cue',
+  'presentation:vfxCue',
+  'presentation:cue',
+]);
+const REPLY_SUPERSEDED_COSMETIC_EVENTS = new Set([
+  'ship:appearanceChanged',
+  'ship:livingHullChanged',
+  'ship:massChanged',
+  'ship:statsChanged',
+  'ship:cargoCapChanged',
+  'ship:slotsChanged',
+]);
+
+// Classify newest-first while we own this buffer. No event references or guesses about
+// array identity survive the call. Sets contain only indices, valid across a sliced replay.
+const NO_REPLY_DROPS = Object.freeze({ coalesced: null, stale: null });
+export function classifyLaneReplyEvents(events, authoritativeSim = null, playerId = null, replyStale = false, coalesce = true) {
+  const byTime = authoritativeSim != null;
+  const canShed = byTime || !!replyStale;
+  let coalesced = null;
+  let stale = null;
+  let seenCoalesced = null;
+  let seenStale = null;
   for (let i = events.length - 1; i >= 0; i--) {
     const ev = events[i];
-    if (!ev || !COALESCED_SHIP_EVENTS.has(ev.t)) continue;
-    const id = ev.p && (ev.p.shipId ?? ev.p.id);
-    if (id == null) continue;
-    const key = ev.t + '|' + id;
-    if (_coalesceSeen.has(key)) _coalesceSkip.add(i);
-    else _coalesceSeen.add(key);
+    if (!ev) continue;
+    const t = ev.t;
+    const s = canShed ? ev.s : NaN;
+    const isStale = Number.isFinite(s) && byTime
+      ? Math.max(0, authoritativeSim - s) * 1000 >= REPLY_COSMETIC_STALE_MS
+      : !!replyStale;
+    const isSuperseded = REPLY_SUPERSEDED_COSMETIC_EVENTS.has(t);
+    const isImpact = !isSuperseded && t === 'physics:impact';
+    const isCoalesced = COALESCED_SHIP_EVENTS.has(t);
+    if (!isSuperseded && !isImpact && !isCoalesced) {
+      // Only a stale cue can drop here; every other event replays.
+      if (isStale && REPLY_STALE_COSMETIC_EVENTS.has(t)) (stale ??= new Set()).add(i);
+      continue;
+    }
+    const p = ev.p;
+    if (coalesce && isCoalesced) {
+      const cid = p && (p.shipId ?? p.id);
+      if (cid != null) {
+        const key = t + '|' + cid;
+        if (seenCoalesced?.has(key)) (coalesced ??= new Set()).add(i);
+        else (seenCoalesced ??= new Set()).add(key);
+      }
+    }
+    if (isSuperseded) {
+      const playerDirected = !!(p && (p.playerInvolved === true || p.playerId != null));
+      const id = p && (p.shipId ?? p.id ?? p.entityId);
+      // No ship named, or a payload that names a player: never a superseded copy.
+      if (id == null || playerDirected) continue;
+      // The newest stale copy per (type, ship, generation) keeps its place.
+      if (!isStale || (playerId != null && id === playerId)) continue;
+      const key = t + '|' + id + '|' + (ev.shipAppearanceGeneration ?? '');
+      if (seenStale?.has(key)) (stale ??= new Set()).add(i);
+      else (seenStale ??= new Set()).add(key);
+    } else if (isImpact && isStale && !(p && p.playerInvolved === true)) {
+      (stale ??= new Set()).add(i);
+    }
   }
-  return _coalesceSkip.size ? _coalesceSkip : null;
+  return coalesced || stale ? { coalesced, stale } : NO_REPLY_DROPS;
+}
+
+// The answer to a batch in which nothing is dropped: one frozen object, the drain only reads it.
+const LANE_EVENT_BATCH_KEEP_ALL = Object.freeze({ skip: null, coalesced: 0, stale: 0 });
+
+/**
+ * One buffered event batch, taken once on the drain's behalf: exactly which indices the replay
+ * skips (both drop sets merged) and exactly how many events each set dropped — the counts are
+ * taken before the merge, so an event in both sets is counted in both, as the two rules did.
+ * The sets are this call's own and hold indices only; nothing here keeps the batch. A batch with
+ * nothing to drop answers with the shared LANE_EVENT_BATCH_KEEP_ALL.
+ *
+ * Cosmetic age is measured against the newest render-table sim time; without one nothing is
+ * stale, and the batch still folds its repeated ship notifications when it is long enough to.
+ */
+export function takeLaneEventBatch(events, newestSimTime, coalesce, playerId = null) {
+  const byTime = Number.isFinite(newestSimTime);
+  if (!byTime && !coalesce) return LANE_EVENT_BATCH_KEEP_ALL;
+  const { coalesced, stale } = classifyLaneReplyEvents(
+    events, byTime ? newestSimTime : null, playerId, false, coalesce);
+  if (!coalesced && !stale) return LANE_EVENT_BATCH_KEEP_ALL;
+  const coalescedCount = coalesced ? coalesced.size : 0;
+  const staleCount = stale ? stale.size : 0;
+  let skip = coalesced;
+  if (stale) {
+    if (skip) for (const i of stale) skip.add(i);
+    else skip = stale;
+  }
+  return { skip, coalesced: coalescedCount, stale: staleCount };
+}
+
+// The coalesce probe the reply tests use: one batch's coalesced drop set, or null when none.
+export function coalescedEventSkips(events) {
+  return classifyLaneReplyEvents(events).coalesced;
 }
 
 // Player boot requires shared memory. The journal transport remains selectable.
@@ -243,13 +343,38 @@ export function createSimLaneRuntime(options) {
 }
 
 function buildLane({
-  state, registry, bus, flags, onInputCommandSnapshot, channelFactory, helpers, census,
+  state: incomingState, registry, bus, flags, onInputCommandSnapshot, channelFactory, helpers, census,
+  allocateRenderExpansion, deferInit = false,
 }, channel, host) {
+  // LIFE-35B staged candidate lane: when the host built this lane privately
+  // for a pending candidate channel, every fold lands in the staged
+  // projection's private model and every scalar write lands on a shadow
+  // state in front of the live one — no live mirror publish, no storage
+  // writes (the candidate holds no write lease), and no pose-feed
+  // registration until activateLiveState() at install. Ordinary lanes keep
+  // the exact previous binding.
+  // Mutation-gap bound (35B review IMPORTANT-4) — surfaces that still touch
+  // shared state during staging, all pre-existing ordinary-route behavior:
+  // (1) shared-render continueAdmission/admission generation at press
+  // (written on state.render by the press/reserve seam);
+  // (2) pre-commit bus-event replay except save:loaded/game:started
+  // (restore lifecycle events must reach take(); other worker events replay
+  // to the main bus as on the ordinary route);
+  // (3) untagged in-place route when ready && !combatDrawEnabled (staging
+  // only engages under the reserve condition below).
+  const stagedProjection = channel.candidateStaged === true ? (channel.projection ?? null) : null;
+  let state = stagedProjection ? Object.create(incomingState) : incomingState;
   const resolved = flags || resolveSimLaneFlags();
   // The worker owns the simulation. A display clock is attached on flight,
   // while headless hosts can still request ordered explicit steps.
   for (const w of resolved.warnings) console.warn(`[simLane] ${w}`);
   console.info('[simLane] worker lane active — the sim realm runs the whole authoritative step');
+
+  // LIFE-34 candidate freeze: while set, outgoing controls are suppressed
+  // and the worker clock is held at its last completed step. The lane object
+  // (world mirror, presented frame, save handle) is untouched.
+  let candidateFrozen = false;
+  let candidateFrozenClockRequested = false;
 
   const channelInitParts = channel.simInitParts ?? null;
   const initParts = channel.simInitParts ??= buildSimInitParts({
@@ -258,7 +383,7 @@ function buildLane({
     withPoseChannel: typeof channelFactory !== 'function',
   });
 
-  const readModel = createReadModel();
+  const readModel = stagedProjection ? stagedProjection.model : createReadModel();
   // This is a diagnostic-only profile selected before the first diff. The
   // same object is installed in this facade realm and sent on init so the
   // worker's differ cannot drift to a different path shape.
@@ -269,7 +394,9 @@ function buildLane({
   // state.entities becomes the mirrored Map (insertion-ordered = spawn order,
   // matching live entityList ordering); entityList keeps the same array object,
   // refilled from the map each reply so aliased references keep working.
-  const laneEntityList = state.entityList;
+  // Staged lanes reconcile into a private list until activation rebinds the
+  // installed roster array; the live entityList stays the previous lane's.
+  let laneEntityList = stagedProjection ? [] : state.entityList;
   const laneWeaponVfxProjectiles = [];
   let combatDrawEnabled = false;
   let combatFrameView = null;
@@ -305,7 +432,7 @@ function buildLane({
   function matchContinuePicture() {
     const restore = currentContinue();
     const staged = restore?.receipt;
-    if (!staged || restore.started) return null;
+    if (!staged || restore.started || !runPrefixReady(staged)) return null;
     const matched = rosterFromTable
       ? renderTableReader.matchesRestore(poseFeed.snapshot, staged)
       : matchesContinuePicture(combatDrawObservation, staged);
@@ -315,13 +442,15 @@ function buildLane({
   }
   function receiveContinuePicture(msg) {
     const restore = currentContinue();
-    if (!restore || msg.admission !== restore.admission || msg.epoch <= combatDrawRetiredEpoch) return;
+    if (!restore || restore.receipt || !channel.acceptsNative(msg) || msg.admission !== restore.admission || msg.epoch <= combatDrawRetiredEpoch) return;
     restore.receipt = msg;
     matchContinuePicture();
   }
   state.weaponVfxProjectiles = laneWeaponVfxProjectiles;
   state.entities = readModel.entities;
-  registerActivityPresentationMirror(state.entities);
+  // Staged: registering the private model now would also register via the
+  // shadow's read-through of the live map; activation registers it instead.
+  if (!stagedProjection) registerActivityPresentationMirror(state.entities);
   // Split reconcile (frame engineer, 2026-11-28): state.entityList refills strictly
   // on roster change (spawn/despawn bump rosterVersion) and stays a stable array
   // between roster edits; the VFX list rebuilds off readModel.weaponVfxVersion
@@ -411,15 +540,21 @@ function buildLane({
     // Top-level leaf keys ship as one dotted segment (['ui.docked'],
     // ['world.currentSectorId']): graft them as the nested path they name so
     // state.ui.docked/state.world.currentSectorId consumers see the value.
-    // Expanded-container updates already carry real per-segment paths.
-    const segs = u.segs.length === 1 && u.segs[0].indexOf('.') !== -1
-      ? u.segs[0].split('.') : u.segs;
+    // Expanded-container updates already carry real per-segment paths and are
+    // used exactly as sent — a segment may itself be a dynamic id containing
+    // dots (a nested market id), and must never be re-split.
+    const wireSeg = u.segs.length === 1 ? u.segs[0] : null;
+    const segs = wireSeg !== null && typeof wireSeg === 'string' && wireSeg.indexOf('.') !== -1
+      ? (DOMAIN_MIRROR_DOTTED_SEGMENTS.get(wireSeg) ?? wireSeg.split('.'))
+      : u.segs;
     const root = segs[0];
     // A paced reply can resume after a graphics transition. Retained clock
     // replies can also contain input rows from several generations.
     if (root === 'input' && (u.inputGeneration ?? replyGeneration) !== lifecycleGeneration) return;
     if (combatDrawEnabled && root === 'masslineAcquisition') return;
-    const appliedKey = segs.length === 1 ? root : segs.join('.');
+    // One-segment keys count under their original wire string: splitting a
+    // declared dotted key and joining it back would only recreate it.
+    const appliedKey = u.segs.length === 1 ? u.segs[0] : segs.length === 1 ? root : segs.join('.');
     domainAppliedKeys[appliedKey] = (domainAppliedKeys[appliedKey] || 0) + 1;
     domainHolder.clear();
     domainHolder.set(root, state[root]);
@@ -432,9 +567,27 @@ function buildLane({
     state[root] = domainHolder.get(root);
   }
   function applyDomainUpdates(updates, replyGeneration) {
-    if (!Array.isArray(updates) || !updates.length) return;
-    for (const key of DOMAIN_MIRROR_KEYS) {
-      if (key.indexOf('.') === -1 && state[key] === undefined) state[key] = {};
+    if (channel.closed || !Array.isArray(updates) || !updates.length) return;
+    // LIFE-35B staged candidate (IMPORTANT-2 closure for the staged route):
+    // fold into the PRIVATE projection only — no live mirror publish, no
+    // mirror-emits (mission:updated), no dock-release wake — until the
+    // finalize-boundary install. The stale-input fencing mirrors the live
+    // path in applyDomainUpdate.
+    if (stagedProjection && !stagedProjection.installed) {
+      const stageable = updates.filter(u => {
+        if (!Array.isArray(u?.segs) || u.segs.length === 0) return false;
+        const root = String(u.segs[0]).split('.')[0];
+        if (root === 'input' && (u.inputGeneration ?? replyGeneration) !== lifecycleGeneration) return false;
+        if (combatDrawEnabled && root === 'masslineAcquisition') return false;
+        return true;
+      });
+      if (stageable.length) stagedProjection.stageDomains(stageable);
+      return;
+    }
+    // Checked on every batch (not cached): a root deleted or replaced with
+    // undefined since the last batch is re-created here.
+    for (const key of DOMAIN_MIRROR_UNDOTTED_ROOTS) {
+      if (state[key] === undefined) state[key] = {};
     }
     let touchedEmits = null;
     let dockRelease = false;
@@ -455,8 +608,12 @@ function buildLane({
         && !(Array.isArray(state.ui?.screenStack) && state.ui.screenStack.length > 0)) {
         dockRelease = true;
       }
-      const root = u && Array.isArray(u.segs) && u.segs.length
-        ? String(u.segs[0]).split('.')[0] : null;
+      let root = null;
+      if (u && Array.isArray(u.segs) && u.segs.length) {
+        const firstSeg = String(u.segs[0]);
+        const dot = firstSeg.indexOf('.');
+        root = dot === -1 ? firstSeg : firstSeg.slice(0, dot);
+      }
       if (root && DOMAIN_MIRROR_EMITS[root]) {
         (touchedEmits || (touchedEmits = new Set())).add(DOMAIN_MIRROR_EMITS[root]);
       }
@@ -612,6 +769,9 @@ function buildLane({
   let laneError = null;
   let laneErrorSite = null;
   let ready = false;
+  let moduleReady = channel.moduleReady === true;
+  let initStarted = channel.simInitSeq != null;
+  let initDoor = null;
   let replyCount = 0;
   let workerLastReplyWork = null;
   let workerSystemProfile = null;
@@ -644,6 +804,9 @@ function buildLane({
       if (data?.kind === 'requiredCombatOutcomes') receiveRequiredCombatOutcomes(data);
       if (data?.kind === 'flightActionReceipts') receiveFlightActionReceipts(data);
       if (data?.kind === 'continuePictureStaged') receiveContinuePicture(data);
+      if (data?.kind === 'renderTableExpansionRequest') handleExpansionRequest(data);
+      if (data?.kind === 'renderTableExpansionCandidate') handleExpansionCandidate(data);
+      if (data?.kind === 'renderTableExpansionFailed') handleExpansionFailure(data);
     };
   }
   const poseFeed = { active: false, snapshot: null, advanced: false, frame: 0 };
@@ -712,7 +875,18 @@ function buildLane({
 
   function receivePoseTransfer(msg) {
     if (laneClosed) return;
-    const roster = transferRoster ? renderTableReader : poseReader;
+    // While an expansion candidate is rebuilding, its transfers feed the
+    // PRIVATE candidate reader; the active reader keeps the last good frame.
+    // Routing opens only on the worker's candidate ack: the worker posts that
+    // ack right after its first candidate publish (before the turn-end transfer
+    // post on the same port), so every transfer queued before its writer switch
+    // still lands in the active reader and no candidate publish (numbers restart
+    // at 1) can regress against active publishes in the candidate reader.
+    // The ack below is unchanged: the worker's single-flight pose-transfer
+    // credit (WORKER-79 semantics) releases exactly as before.
+    const roster = transferRoster
+      ? (pendingExpansionCandidate?.acked ? pendingExpansionCandidate.reader : renderTableReader)
+      : poseReader;
     roster.acceptTransfer(msg.buffer);
     poseTransferArrivals++;
     // Credit applies only to this replaceable table. The worker keeps stepping
@@ -806,13 +980,222 @@ function buildLane({
   // On only when the worker really writes the table (ready says renderTable:true); else the packet feeds.
   let renderTableFed = false;
   let renderTableFloor = { epoch: 0, publish: -1 };
-  function renderTableFloorNow() {
-    const slot = renderTableReader?.latest(renderTableOut).slot;
-    return slot?.valid ? { epoch: slot.epoch, publish: slot.publish } : { epoch: 0, publish: -1 };
+  // The reader filters candidates before any actor, clock or companion group
+  // advances. An unchanged publish is therefore retried on outcome delivery.
+  function runPrefixReady(stamp) {
+    return !channel.closed && !!lean && !!stamp && channel.acceptsNative(stamp)
+      && Number.isSafeInteger(stamp.requiredDurableSequence) && Number.isSafeInteger(stamp.ringSeq)
+      && lean.prefixReady(stamp.requiredDurableSequence, stamp.ringSeq);
   }
+  function picturePrefixReady(durable, end, epoch, outcomes) {
+    return (!leanActive || !lean || lean.prefixReady(durable, end))
+      && (!outcomes || !requiredOutcomes || requiredOutcomes.hasPrefix(epoch, outcomes));
+  }
+  const acceptedPair = { epoch: 0, publish: -1 };
   function aboveTableFloor(slot) {
     return slot.epoch > renderTableFloor.epoch
       || (slot.epoch === renderTableFloor.epoch && slot.publish > renderTableFloor.publish);
+  }
+
+  // ---- render-table expansion (private candidate, tagged handshake) -------------
+  // On essential overflow the worker holds its last published frame and asks
+  // for one larger candidate. The coordinator allocates/sizes it BEFORE any
+  // activation and rejects stale receipts (wrong incarnation/attempt/
+  // generation). Activation requires the candidate to prove a complete
+  // adjacent pair (poses, vitals, shots, beams, lines from the same ticks);
+  // until then the active reader — the last good frame — is untouched, and a
+  // failed expansion leaves it byte-identical while reporting the failure.
+  const expansionCoordinator = createRenderTableExpansionCoordinator({
+    tag: () => ({ incarnation: channel.incarnation, attemptId: channel.attemptId }),
+    allocate: allocateRenderExpansion ?? ((need) => (transferRoster
+      ? null
+      : createRenderTable({
+        capacity: need.rows, beamCapacity: need.beams,
+        tetherCapacity: need.tether, projectileCapacity: need.projectiles,
+      }))),
+  });
+  let pendingExpansionCandidate = null; // { generation, reader, acked }
+  let expansionActivations = 0;
+  let expansionHolds = 0;
+  let expansionReverts = 0;
+  let expansionPreviousReader = null;
+  let expansionLastActivatedGeneration = -1;
+
+  // Expansion receipts retry boundedly from the frame pump: a throw queues the
+  // receipt (FIFO, capped attempts) instead of wedging the single-flight pending
+  // generation forever. A dropped Ready frees the lane pending entry and answers
+  // Failed so the worker can re-ask when need grows.
+  const EXPANSION_RECEIPT_MAX_ATTEMPTS = 8;
+  const EXPANSION_RECEIPT_QUEUE_MAX = 16;
+  const pendingExpansionReceipts = [];
+  let expansionReceiptFailures = 0;
+  let expansionReceiptDrops = 0;
+
+  function tryPostExpansionReceipt(msg) {
+    if (poseChannel) poseChannel.port1.postMessage(msg);
+    else channel.post(msg);
+  }
+
+  function dropExpansionReceipt(msg) {
+    if (msg.kind !== 'renderTableExpansionReady') return;
+    expansionCoordinator.fail({
+      generation: msg.generation, incarnation: channel.incarnation, attemptId: channel.attemptId,
+    });
+    if (pendingExpansionCandidate?.generation === msg.generation) pendingExpansionCandidate = null;
+    postExpansionReceipt({
+      kind: 'renderTableExpansionFailed', generation: msg.generation,
+      incarnation: channel.incarnation, attemptId: channel.attemptId,
+    });
+  }
+
+  function flushExpansionReceipts() {
+    while (pendingExpansionReceipts.length) {
+      const item = pendingExpansionReceipts[0];
+      try {
+        tryPostExpansionReceipt(item.msg);
+        pendingExpansionReceipts.shift();
+      } catch {
+        expansionReceiptFailures++;
+        item.attempts++;
+        if (item.attempts > EXPANSION_RECEIPT_MAX_ATTEMPTS) {
+          pendingExpansionReceipts.shift();
+          expansionReceiptDrops++;
+          dropExpansionReceipt(item.msg);
+        } else break;
+      }
+    }
+  }
+
+  function postExpansionReceipt(msg) {
+    try {
+      tryPostExpansionReceipt(msg);
+    } catch {
+      expansionReceiptFailures++;
+      pendingExpansionReceipts.push({ msg: { ...msg }, attempts: 1 });
+      if (pendingExpansionReceipts.length > EXPANSION_RECEIPT_QUEUE_MAX) {
+        expansionReceiptDrops++;
+        dropExpansionReceipt(pendingExpansionReceipts.shift().msg);
+      }
+    }
+  }
+
+  function handleExpansionRequest(msg) {
+    if (laneClosed) return;
+    const receipt = expansionCoordinator.request(msg);
+    if (!receipt) return;
+    if (receipt.kind === 'renderTableExpansionReady') {
+      try {
+        const reader = transferRoster
+          ? createRenderTableReader(null, {
+            transfer: true, capacity: receipt.needed.rows, beamCapacity: receipt.needed.beams,
+            tetherCapacity: receipt.needed.tether, projectileCapacity: receipt.needed.projectiles,
+          })
+          : createRenderTableReader(receipt.descriptor);
+        reader.setPrefixReady(picturePrefixReady);
+        pendingExpansionCandidate = { generation: receipt.generation, reader, acked: false };
+      } catch {
+        pendingExpansionCandidate = null;
+        // Free the coordinator pending generation too: leaving it set would refuse
+        // every later request as a duplicate for the life of the lane.
+        expansionCoordinator.fail({
+          generation: receipt.generation, incarnation: channel.incarnation, attemptId: channel.attemptId,
+        });
+        postExpansionReceipt({
+          kind: 'renderTableExpansionFailed', generation: receipt.generation,
+          incarnation: channel.incarnation, attemptId: channel.attemptId,
+        });
+        return;
+      }
+    }
+    postExpansionReceipt(receipt);
+  }
+
+  function handleExpansionCandidate(msg) {
+    if (laneClosed) return;
+    // Always through the coordinator: a candidate ack with no pending
+    // generation (or a wrong tag) is a stale receipt and is counted there.
+    // A valid ack also confirms the worker's writer switch (it posts the ack
+    // only after accepting the candidate and publishing from it), which is
+    // what opens candidate transfer routing in receivePoseTransfer.
+    if (expansionCoordinator.acceptCandidate(msg)
+      && pendingExpansionCandidate?.generation === msg.generation) {
+      pendingExpansionCandidate.acked = true;
+    }
+  }
+
+  function handleExpansionFailure(msg) {
+    if (laneClosed) return;
+    if (expansionCoordinator.fail(msg)) { pendingExpansionCandidate = null; return; }
+    // Abandon-after-pair-ready race: this generation already activated lane-side
+    // (its pair landed before the worker's Failed task ran), and the worker
+    // re-posted the failure when its stale-activation arrived. Revert to the
+    // previous reader — the writer the worker actually kept — instead of
+    // reading the dead candidate descriptor forever.
+    if (msg.generation === expansionLastActivatedGeneration && !pendingExpansionCandidate
+      && expansionPreviousReader && renderTableReader !== expansionPreviousReader
+      && msg.incarnation === channel.incarnation && msg.attemptId === channel.attemptId) {
+      renderTableReader = expansionPreviousReader;
+      expansionPreviousReader = null;
+      expansionLastActivatedGeneration = -1;
+      expansionReverts++;
+      combatFrameView?.clear();
+      poseFacadePending = true;
+      renderTableFloor = { epoch: 0, publish: -1 };
+      acceptedPair.epoch = 0;
+      acceptedPair.publish = -1;
+      poseFeed.tableReader = rosterFromTable ? renderTableReader : null;
+      lean?.setTableReader(renderTableReader);
+    }
+  }
+
+  function probeExpansionPair(reader, now) {
+    const { snapshot, previous } = reader.read(now);
+    if (!snapshot?.valid || !previous?.valid) return false;
+    if (snapshot.overflow || previous.overflow || snapshot.groupOverflow || previous.groupOverflow) return false;
+    if (snapshot.epoch !== previous.epoch
+      || snapshot.lifecycleGeneration !== previous.lifecycleGeneration) return false;
+    if (snapshot.tick !== previous.tick + 1) return false;
+    if (!(snapshot.rowCount > 0)) return false;
+    const a = previous.combat;
+    const b = snapshot.combat;
+    if (!!a !== !!b) return false;
+    if (a && (a.epoch !== b.epoch || a.coverageTick !== b.coverageTick + 1)) return false;
+    return true;
+  }
+
+  function activateExpansionCandidate(now) {
+    const candidate = pendingExpansionCandidate;
+    if (!candidate || !expansionCoordinator.stats().acked) return false;
+    // A pending Continue admission owns the active reader until its sealed
+    // picture matches: swapping readers first would strand the restore in the
+    // retired descriptor while admission holds autonomous stepping, so the
+    // candidate could never rebuild the pair that would rescue it.
+    const restore = currentContinue();
+    if (restore && !restore.started && !restore.picture) return false;
+    if (!probeExpansionPair(candidate.reader, now)) return false;
+    if (!expansionCoordinator.activate({
+      generation: candidate.generation, incarnation: channel.incarnation, attemptId: channel.attemptId,
+    })) return false;
+    expansionPreviousReader = renderTableReader;
+    expansionLastActivatedGeneration = candidate.generation;
+    renderTableReader = candidate.reader;
+    // A fresh candidate descriptor restarts its epoch/publish numbering, which
+    // the beam/projectile views key on monotonically: clear them so the first
+    // candidate slot is adopted instead of rejected as a stale publish.
+    combatFrameView?.clear();
+    poseFacadePending = true;
+    pendingExpansionCandidate = null;
+    expansionActivations++;
+    renderTableFloor = { epoch: 0, publish: -1 };
+    acceptedPair.epoch = 0;
+    acceptedPair.publish = -1;
+    poseFeed.tableReader = rosterFromTable ? renderTableReader : null;
+    lean?.setTableReader(renderTableReader);
+    postExpansionReceipt({
+      kind: 'renderTableExpansionActivated', generation: candidate.generation,
+      incarnation: channel.incarnation, attemptId: channel.attemptId,
+    });
+    return true;
   }
 
   function feedRenderTable(held, slot) {
@@ -820,10 +1203,16 @@ function buildLane({
     slot ??= renderTableReader.latest(renderTableOut).slot;
     // Only the sealed Continue picture can pass a changed admission floor.
     if (!slot?.valid || (!held && !aboveTableFloor(slot))) return;
+    // Essential overflow is never fed as a partial frame: poses/vitals/shots/
+    // beams/lines move together from the accepted pair or not at all. The
+    // sealed Continue picture (held) is the one deliberate exception.
+    if (!held && (slot.overflow || slot.groupOverflow)) { expansionHolds++; return; }
     const worldEpoch = held?.epoch ?? combatActorView.epoch;
     combatFrameView.projectiles.applyTable(slot, worldEpoch);
     combatFrameView.beams.applyTable(slot);
     combatFrameView.line.applyTable(slot, worldEpoch);
+    acceptedPair.epoch = slot.epoch;
+    acceptedPair.publish = slot.publish;
   }
 
   // The opening can stage its cast before the next pose read. Retire the old
@@ -837,7 +1226,8 @@ function buildLane({
     if (combatDrawRetiredEpoch > 0) requiredOutcomes.reset(combatDrawRetiredEpoch + 1);
     combatDrawObservation = null;
     combatFrameView.clear();
-    renderTableFloor = renderTableFloorNow();
+    renderTableFloor.epoch = acceptedPair.epoch;
+    renderTableFloor.publish = acceptedPair.publish;
     dirtyActorPoseIds.clear();
     dirtyActorAngleIds.clear();
     state.masslineAcquisition = null;
@@ -1083,10 +1473,15 @@ function buildLane({
       poseProjectionDeferred = false;
       combatActorProjectionPending = false;
       resetFlightPictureHold();
-      setActivePoseFeed(poseFeed);
+      if (!(stagedProjection && !stagedProjection.installed)) setActivePoseFeed(poseFeed);
       return;
     }
     const now = nowMs();
+    flushExpansionReceipts();
+    // An expansion candidate that has rebuilt a complete adjacent pair takes
+    // over here, before this frame's read; until then the active reader's
+    // last good pair is what the frame draws.
+    if (rosterFromTable) activateExpansionCandidate(now);
     const { snapshot, previous, advanced } = (rosterFromTable ? renderTableReader : poseReader).read(now);
     poseFeed.snapshot = snapshot;
     poseFeed.frame++;
@@ -1094,7 +1489,8 @@ function buildLane({
     syncCombatDrawAdmission();
     const held = rosterFromTable && currentContinue()?.receipt ? matchContinuePicture() : null;
     const wasActive = poseFeed.active;
-    poseFeed.active = snapshot.valid === true && (snapshot.lifecycleGeneration === lifecycleGeneration || !!held)
+    poseFeed.active = snapshot.valid === true
+      && (snapshot.lifecycleGeneration === lifecycleGeneration || !!held)
       && (!snapshot.combat || snapshot.combat.admissionGeneration === combatDrawAdmissionGeneration);
     if (advanced || poseFeed.active !== wasActive) poseFacadePending = true;
     const combatDraw = rosterFromTable
@@ -1167,7 +1563,7 @@ function buildLane({
       && run.requiresPicture;
     if (poseProjectionDeferred) poseFacadeRows = 0;
     else projectPoseFeed();
-    setActivePoseFeed(poseFeed);
+    if (!(stagedProjection && !stagedProjection.installed)) setActivePoseFeed(poseFeed);
   }
 
   if (typeof window !== 'undefined' && (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) {
@@ -1258,7 +1654,7 @@ function buildLane({
       const next = !ready ? null : pendingRestore
         ?? (postedRpcs.size ? postedRpcs.values().next().value : queuedOperation);
       const run = laneWorldRun();
-      const mode = !ready ? 'starting' : next ? 'operation'
+      const mode = !ready ? (moduleReady && !initStarted ? 'module-ready' : 'starting') : next ? 'operation'
         : run.expectsProgress ? 'running' : 'held';
       if (mode === phase && next === operation) return;
       cancel();
@@ -1267,7 +1663,7 @@ function buildLane({
       waitingRpc = null;
       if (state.render) state.render.laneLoading = mode === 'starting' || mode === 'operation';
       if (progressWord) progress = Atomics.load(progressWord, 0) >>> 0;
-      if (mode === 'held') return;
+      if (mode === 'held' || mode === 'module-ready') return;
       budget = mode === 'starting' ? START_SILENCE_MS : WORK_SILENCE_MS;
       deadline = nowMs() + budget;
       arm(progressWord && mode !== 'starting' ? 250 : budget);
@@ -1282,7 +1678,7 @@ function buildLane({
     function check() {
       timer = null;
       sync();
-      if (laneClosed || timer !== null || phase === 'held') return;
+      if (laneClosed || timer !== null || phase === 'held' || phase === 'module-ready') return;
       if (progressWord) advance(Atomics.load(progressWord, 0));
       if (ping !== null) return stalled();
       const remaining = deadline - nowMs();
@@ -1324,7 +1720,7 @@ function buildLane({
   const supervisor = createLaneSupervisor();
 
   function failLane(message, site) {
-    if (laneClosed) return;
+    if (laneClosed || (host.current && host.current !== channel)) return;
     laneError = String(message).slice(0, 240);
     laneErrorSite = site || null;
     close();
@@ -1333,7 +1729,9 @@ function buildLane({
     try { bus?.emit?.('sim:laneFailed', { error: laneError, site: laneErrorSite }); } catch (_) { /* the lane dies either way */ }
     // Recovery queues the durable checkpoint first. Diagnostics must never
     // take the last bytes of session storage before that checkpoint.
-    if (ready) queueMicrotask(() => recordWorkerStop(state, site));
+    if (ready) queueMicrotask(() => {
+      if (host.current === channel) recordWorkerStop(state, site);
+    });
   }
   function assertLaneOpen() {
     if (laneClosed) {
@@ -1344,7 +1742,12 @@ function buildLane({
 
   function onChannelMessage(msg, releasingHeldReply = false) {
     if (!msg || typeof msg !== 'object') return;
-    if (msg.kind === 'boot' || msg.kind === 'prepared') return;
+    if (msg.kind === 'boot') return;
+    if (msg.kind === 'prepared') {
+      moduleReady = true;
+      supervisor.sync();
+      return;
+    }
     if (laneClosed) return;
     if (msg.kind === 'laneProgress' || msg.kind === 'laneStage' || msg.kind === 'lanePong') {
       supervisor.receive(msg);
@@ -1368,6 +1771,18 @@ function buildLane({
     }
     if (msg.kind === 'continuePictureStaged') {
       receiveContinuePicture(msg);
+      return;
+    }
+    if (msg.kind === 'renderTableExpansionRequest') {
+      handleExpansionRequest(msg);
+      return;
+    }
+    if (msg.kind === 'renderTableExpansionCandidate') {
+      handleExpansionCandidate(msg);
+      return;
+    }
+    if (msg.kind === 'renderTableExpansionFailed') {
+      handleExpansionFailure(msg);
       return;
     }
     if (msg.kind === LEAN_DURABLE_KIND) {
@@ -1411,6 +1826,7 @@ function buildLane({
         transferRoster = msg.leanTransport?.transferRoster === true;
         if (transferRoster) renderTableReader = createRenderTableReader(null, { transfer: true });
         rosterFromTable = renderTableReader !== null && msg.leanTransport?.renderRoster === true;
+        renderTableReader?.setPrefixReady(picturePrefixReady);
         poseFeed.tableReader = rosterFromTable ? renderTableReader : null;
         combatDrawEnabled = msg.combatDrawPackets === COMBAT_DRAW_PACKET_SCHEMA;
         if (combatDrawEnabled) {
@@ -1468,7 +1884,7 @@ function buildLane({
           return;
         }
         startLeanTransport(msg);
-        channel.commitPlayerAttempt?.();
+        if (!channel.projection) channel.commitPlayerAttempt?.();
         ready = true;
         supervisor.sync();
         tracked.resolve?.(msg);
@@ -1495,7 +1911,7 @@ function buildLane({
   // always applies per frame (progress is guaranteed); beyond REPLY_APPLY_BUDGET_MS the rest wait
   // for the next frame instead of blocking it. ACKs follow what was actually applied. When behind,
   // ambient impact sparks older than REPLY_COSMETIC_STALE_MS are dropped (never gameplay events).
-  const REPLY_COSMETIC_STALE_MS = 250;
+  // (The stale threshold and cosmetic type sets live at module level beside the batch classifier.)
   // Event-granular budget (frame engineer, 2026-11-22). One reply's events used to replay as one
   // block however long its listeners took (100-228 ms seen at run start). In live flight the
   // replay now stops once REPLY_APPLY_BUDGET_MS is spent and the rest of that reply's events run
@@ -1506,73 +1922,6 @@ function buildLane({
   // The mirror phase gets its own (smaller) budget so it can suspend mid-phase even for
   // replies whose event list must replay atomically — lifecycle events keep their ordering
   // contract because the mirror still completes before the first event replays.
-  
-  
-  // Discard late flashes and sounds. Captions still carry story and faction text.
-  const REPLY_STALE_COSMETIC_EVENTS = new Set([
-    'audio:cue',
-    'presentation:vfxCue',
-    'presentation:cue',
-  ]);
-  // Latest-wins dedupe for a stale reply: per-entity "something changed — re-read
-  // it" notifications whose newest copy supersedes every earlier one for the same
-  // entity. Only non-lifecycle refresh types are listed, and an event whose entity
-  // resolves to the player's own ship is never deduped — player-targeting and
-  // lifecycle payloads always replay.
-  const REPLY_SUPERSEDED_COSMETIC_EVENTS = new Set([
-    'ship:appearanceChanged',
-    'ship:livingHullChanged',
-    'ship:massChanged',
-    'ship:statsChanged',
-    'ship:cargoCapChanged',
-    'ship:slotsChanged',
-  ]);
-  
-  // The indices of `events` that are stale cosmetics: one rule for the legacy reply (above) and
-  // the lean ring drain (leanTransport.js, measured against the newest render-table sim time).
-  // Null when nothing is stale.
-  function staleCosmeticDrops(events, authoritativeSim, replyStale) {
-    const staleEvent = (ev) => {
-      if (!ev) return false;
-      if (Number.isFinite(ev.s) && authoritativeSim != null) {
-        return Math.max(0, authoritativeSim - ev.s) * 1000 >= REPLY_COSMETIC_STALE_MS;
-      }
-      return replyStale;
-    };
-    let anyStale = false;
-    for (const ev of events) {
-      if (staleEvent(ev)) { anyStale = true; break; }
-    }
-    if (!anyStale) return null;
-    // Backward scan: the LAST copy of each (type, entity) key is the freshest;
-    // every earlier copy is superseded and never needs dispatch. Keys resolve the
-    // entity from shipId/id/entityId; a payload that names the player or carries
-    // player-directed fields stays out of the key set entirely.
-    let superseded = null;
-    const playerId = state && state.playerId;
-    const seen = new Set();
-    for (let i = events.length - 1; i >= 0; i--) {
-      const ev = events[i];
-      if (!ev || !REPLY_SUPERSEDED_COSMETIC_EVENTS.has(ev.t) || !staleEvent(ev)) continue;
-      const p = ev.p;
-      if (p && (p.playerInvolved === true || p.playerId != null)) continue;
-      const id = p && (p.shipId ?? p.id ?? p.entityId);
-      if (id == null || (playerId != null && id === playerId)) continue;
-      const key = ev.t + '|' + id + '|' + (ev.shipAppearanceGeneration ?? '');
-      if (seen.has(key)) (superseded || (superseded = new Set())).add(i);
-      else seen.add(key);
-    }
-    let drops = null;
-    for (let i = 0; i < events.length; i++) {
-      const ev = events[i];
-      if (!ev || !staleEvent(ev)) continue;
-      const keep = superseded && superseded.has(i) ? false
-        : ev.t === 'physics:impact' ? ev.p?.playerInvolved === true
-          : !REPLY_STALE_COSMETIC_EVENTS.has(ev.t);
-      if (!keep) (drops || (drops = new Set())).add(i);
-    }
-    return drops;
-  }
   
   // Replies apply from the frame (frame engineer, 2026-11-22). The referee's most common long
   // frame was the frame callback followed, in the same frame, by a worker message task applying a
@@ -1693,19 +2042,64 @@ function buildLane({
   const uninstallSink = installSimCommandSink(host.send);
   channel.cleanup.push(() => {
     channel.enqueue = null;
-    if (laneCommandSink() === host.send) uninstallSink();
+    if ((!host.current || host.current === channel) && laneCommandSink() === host.send) uninstallSink();
   });
   function enqueueDescriptor(d) {
     if (laneClosed || !d) return null;
+    if (!initStarted && d.kind === 'settings') return applyLaneSetting(state, d.key, d.value);
     if (d.kind === 'domEvent') return queueControl(d.d);
     // A title press or Retry can queue Continue before ready advertises
     // combat pictures. Reserve its generation at the press in either case.
-    if ((!ready || combatDrawEnabled) && d.kind === 'busEmit' && d.emit === 'game:load') {
-      const admission = helpers?.reserveWorkerContinueTransition?.();
-      if (Number.isSafeInteger(admission)) {
-        state.render.continueAdmission = { admission, receipt: null, picture: null, submittedFrame: 0, uncoveredFrame: 0 };
-        d = { ...d, payload: { ...d.payload, continueAdmission: admission } };
+    const loadRpc = d.kind === 'rpc' && d.op === 'saveLoad';
+    // LIFE-35B: a staged candidate lane RECEIVES the already-tagged press
+    // (this lane is B); it must not reserve/promote again. The live lane
+    // stages B privately, promotes it to current for main's reserve fence,
+    // and routes this descriptor straight to B's ring.
+    const stagedRecipient = !!stagedProjection && !stagedProjection.installed;
+    if (!stagedRecipient && (!ready || combatDrawEnabled) && (loadRpc || (d.kind === 'busEmit' && d.emit === 'game:load'))) {
+      const request = loadRpc ? d.args : d.payload;
+      let identity = { attemptId: channel.attemptId, incarnation: channel.incarnation };
+      let stagedRoute = null;
+      if (helpers?.reserveWorkerContinueTransition && host.current === channel
+          && typeof host.stageCandidateLane === 'function' && typeof host.promoteStagedCandidate === 'function') {
+        try {
+          const cand = host.stageCandidateLane({ channelFactory }, {
+            state: incomingState, registry, bus, flags: resolved, onInputCommandSnapshot,
+            helpers, census, allocateRenderExpansion, deferInit,
+          }, buildLane, 'continue');
+          if (host.promoteStagedCandidate()) {
+            stagedRoute = cand;
+            identity = { attemptId: cand.channel.attemptId, incarnation: cand.channel.incarnation };
+          } else host.abortStagedCandidate();
+        } catch { try { host.abortStagedCandidate(); } catch { /* ordinary route below */ } stagedRoute = null; }
+        if (!stagedRoute) identity = { attemptId: channel.attemptId, incarnation: channel.incarnation };
       }
+      let admission;
+      try {
+        admission = helpers?.reserveWorkerContinueTransition?.(identity, request);
+      } catch (error) {
+        if (!stagedRoute) throw error;
+        // The candidate bind refused (e.g. no write-lease word on this
+        // page): abandon B and take the ordinary in-place route under a
+        // fresh reservation instead of failing the press.
+        try { host.abortStagedCandidate(); } catch { /* ordinary route below */ }
+        stagedRoute = null;
+        identity = { attemptId: channel.attemptId, incarnation: channel.incarnation };
+        admission = helpers?.reserveWorkerContinueTransition?.(identity, request);
+      }
+      if (Number.isSafeInteger(admission)) {
+        state.render.continueAdmission = { ...identity, admission, receipt: null, picture: null, submittedFrame: 0, uncoveredFrame: 0 };
+        d = { ...d, [loadRpc ? 'args' : 'payload']: { ...request, ...identity, continueAdmission: admission } };
+        if (stagedRoute) return stagedRoute.channel.enqueue(d);
+      } else if (stagedRoute) {
+        try { host.abortStagedCandidate(); } catch { /* ordinary route below */ }
+      }
+    }
+    // Only the recipient of the accepted press initializes. Staging B must
+    // leave a neutral A untouched if the reservation is rolled back.
+    if (!initStarted && (loadRpc || (d.kind === 'busEmit' && d.emit === 'game:load')
+        || (d.kind === 'rpc' && d.op === 'saveImport'))) {
+      acceptIntent(helpers.resolveLoadIntent(d.args ?? d.payload));
     }
     if (d.kind === 'rpc' || (d.kind === 'busEmit' && d.emit === 'game:load')) {
       queuedOperation ??= { id: d.id ?? d.payload?.continueAdmission, name: 'queued ' + (d.op ?? 'restore') };
@@ -1738,6 +2132,9 @@ function buildLane({
   function queueControl(sample) {
     if (laneClosed || !sample) return null;
     const type = sample.type;
+    // Candidate staging (LIFE-34): no outgoing controls reach the frozen
+    // world. A blur still lands so focus loss can never wedge held input.
+    if (candidateFrozen && type !== 'blur') return null;
     if (state.render?.contextRecovery?.simPaused === true && type !== 'blur') return null;
     if (type === 'blur' || type === 'tetherPointerLeave') {
       tetherPointerOnCanvas = false;
@@ -2015,6 +2412,37 @@ function buildLane({
         // Gameplay-only when the worker captured its frame-timed picture copy. An
         // uncaptured receipt paints from this reliable copy: late beats never.
         p = reliableImpactCuePayload(ev, p);
+        if (ev.t === 'game:started' && helpers?.reserveWorkerContinueTransition && p?.launchGeneration != null
+            && (!channel.acceptsNative(p) || p.launchGeneration !== drawAdmissionGeneration()
+              || host.publishedSession?.generation !== p.launchGeneration)) return;
+        if (pendingRestore?.admission != null && p?.continueAdmission == null
+            && (ev.t === 'save:loaded' || ev.t === 'save:restoreCommitted')) return;
+        if (p?.continueAdmission != null && ev.t.startsWith('save:')) {
+          const restore = currentContinue();
+          if (!restore || !channel.acceptsNative(p) || restore.admission !== p.continueAdmission
+              || !pendingRestore || !matchesRestoreReply(p)) return;
+          // The worker emits loaded before native adoption. Keep this notification
+          // private until the exact roster and its durable turn have been admitted.
+          if (ev.t === 'save:restoreCommitted') restore.committed = p;
+          // LIFE-35B finalize-boundary mirror install: main's finalize waits
+          // (library/visuals/GPU readiness) read the LIVE world, so the
+          // staged mirror must land before take() starts them. The capture
+          // taken here is the rollback for abort/publish-throw; generation,
+          // lease and session:started still install at the frame-boundary
+          // commit in bindRun's publish.
+          // Bound (35B review IMPORTANT-4): from here until commit the live
+          // mirror is B's under the veil — the same exposure window the
+          // ordinary route always had, now capture-backed. Still shared
+          // during staging: (1) shared-render continueAdmission/admission
+          // generation at press; (2) pre-commit bus-event replay except
+          // save:loaded/game:started; (3) untagged in-place route when
+          // ready && !combatDrawEnabled (no staging on that press).
+          if (ev.t === 'save:restoreCommitted') installStagedMirror();
+          if (ev.t === 'save:loaded') {
+            restore.loaded ??= p;
+            return;
+          }
+        }
         if (pendingRestore && (ev.t === 'save:restoreCommitted' || ev.t === 'save:error')
             && matchesRestoreReply(p)) {
           pendingRestore = null;
@@ -2123,24 +2551,20 @@ function buildLane({
         applyReplyTimeEffects(d);
       },
       reconcile: reconcileEntities,
-      coalescedSkips(events) {
-        // The coalesce set is shared scratch: a turn sliced across frames keeps its own copy.
-        const skip = coalescedEventSkips(events);
-        return skip ? new Set(skip) : null;
-      },
-      // Cosmetic cues already a quarter second old against the newest table tick (the legacy
-      // reply shed, same rule): dropped rather than replayed late. Never gameplay events.
-      staleCosmeticSkips(events, newestSimTime) {
-        return Number.isFinite(newestSimTime) ? staleCosmeticDrops(events, newestSimTime, false) : null;
-      },
-      noteEvents(events) {
-        // Lane-applied ring: debug telemetry only (as the legacy reply apply keeps it).
+      // The drain hands each buffered event batch over exactly once and replays by the answer
+      // (takeLaneEventBatch): the exact indices to skip and the exact count shed per class.
+      // Newest stats/cargo/slots copy per ship wins in batches over eight; cosmetic cues a quarter
+      // second behind the newest table tick are dropped, never replayed late. The lane keeps
+      // nothing of a batch: every take reads the events it was handed.
+      takeEventBatch(events, newestSimTime, coalesce) {
+        // Lane-applied ring: debug telemetry only, in buffer order.
         if (typeof window !== 'undefined'
           && ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) || window.__SF_DEBUG_LANE__ === true)) {
           const log = window.__SF_LANE_APPLIED || (window.__SF_LANE_APPLIED = []);
           for (const ev of events) { if (ev && typeof ev.t === 'string') log.push(ev.t); }
           if (log.length > 96) log.splice(0, log.length - 96);
         }
+        return takeLaneEventBatch(events, newestSimTime, coalesce, state?.playerId);
       },
       beginEvents() {
         if (windowOpen || !spawnWindowApi()) return;
@@ -2190,6 +2614,7 @@ function buildLane({
     if (!d) return;
     if (Array.isArray(d.rpcAcks) && d.rpcAcks.length) {
       for (const ack of d.rpcAcks) {
+        if (ack?.nativeReceipt && !channel.acceptsNative(ack.nativeReceipt)) continue;
         const tracked = ack && pendingRpcs.get(ack.id);
         if (!tracked) continue;
         pendingRpcs.delete(ack.id);
@@ -2281,7 +2706,7 @@ function buildLane({
   }
 
   function receiveLeanDurable(msg) {
-    if (!leanActive || !lean) return;
+    if (channel.closed || !leanActive || !lean) return;
     lean.receiveDurable(msg);
     // Release applied commands before the detailed event drain.
     const applied = Number.isSafeInteger(msg.clockDiagnostics?.appliedCommandSequence)
@@ -2309,9 +2734,9 @@ function buildLane({
     // Transport distributions are computed on demand by getDiagnostics().
     const applyStarted = frameBoundary ? nowMs() : 0;
     try {
+      lean.drain(budgetMs ?? leanBudgetMs());
       const slot = lean.readTable();
       if (slot) noteLeanTableClock(slot);
-      lean.drain(budgetMs ?? leanBudgetMs());
       if (!eventConsumer.header && ((eventConsumer.nextSeq - reportedReadSeq) >>> 0) >= EVENT_READ_INTERVAL) {
         reportedReadSeq = eventConsumer.nextSeq;
         channel.post({ kind: 'eventJournalRead', nextSeq: reportedReadSeq });
@@ -2378,7 +2803,10 @@ function buildLane({
   }
 
   function normalizeCompletedTick(fields) {
-    const record = { ...(fields || {}) };
+    // Both callers hand a fresh literal per completed tick (the init reply and
+    // the lean hook), so normalize it in place instead of spreading a copy
+    // that is discarded when the record enters the ring.
+    const record = fields || {};
     const full = record.fullRebuild === true;
     const journalStart = Number.isSafeInteger(record.journalStart) ? record.journalStart : 0;
     record.coalescedCount = completedRecordCount(record);
@@ -2760,6 +3188,9 @@ function buildLane({
   
   function flushDirectives({ projectCursor = false, frame = false } = {}) {
     if (laneClosed || !ready) return;
+    // LIFE-34B I2: while candidate-frozen nothing posts behind the stop —
+    // ring contents and owed steps wait for resumeFromCandidate's flush.
+    if (candidateFrozen) return;
     if (frame) {
       // Sample before back pressure can defer the post. Each button transition
       // seals the previous axes even when several callbacks share a reply.
@@ -2812,6 +3243,10 @@ function buildLane({
         compatibilityBarrierCommandSequence = commandSequence;
       }
       if (t === 'rpc') {
+        if (p.op === 'saveLoad' && p.payload?.continueAdmission != null) {
+          pendingRestore = { id: p.id, name: 'restore', admission: p.payload.continueAdmission,
+            slot: p.payload.slot || 'latest' };
+        }
         if (pendingRpcs.has(p.id)) postedRpcs.set(p.id, { id: p.id, name: `RPC ${p.op}`, commandSequence });
       } else if (t === 'bus' && p.emit === 'game:load') {
         const admission = p.payload?.continueAdmission;
@@ -2955,6 +3390,7 @@ function buildLane({
     suppressedTypes: suppressedForwardTypes, onEcho: () => { suppressedEchoes++; },
   }, ({ type, payload }) => {
     if (laneClosed) return;
+    if (!initStarted && type === 'settings:changed') return;
     if (MAIN_TO_SIM_BUS_EVENTS.has(type)) {
       try {
         // Same projection the worker→main bridge applies: live sim objects
@@ -2982,6 +3418,11 @@ function buildLane({
 
   // ---- runner -------------------------------------------------------------------------------
   const runner = {
+    acceptIntent,
+    get initDoor() { return initDoor; },
+    get initStarted() { return initStarted; },
+    get worldReady() { return ready; },
+    runPrefixReady,
     fixedDt: LOOP_FIXED_DT,
     maxSteps: MAX_CATCHUP_STEPS,
     clockOwner: 'worker-local',
@@ -3192,6 +3633,14 @@ function buildLane({
     },
     setClockActive(active) {
       if (laneClosed) return false;
+      // LIFE-34B I1: while candidate-frozen the worker clock stays stopped.
+      // A request (pause/veil/graphics) is recorded as the latest intent
+      // without posting an active clockControl behind the freeze;
+      // resumeFromCandidate restores this latest request, never a stale one.
+      if (candidateFrozen) {
+        candidateFrozenClockRequested = active === true;
+        return false;
+      }
       workerClockRequested = active === true;
       host.clockActive = workerClockRequested;
       if (!workerClockRequested) resetFlightPictureHold();
@@ -3203,6 +3652,63 @@ function buildLane({
       }
       return workerClockRequested;
     },
+    // LIFE-34: freeze A at a completed step while a candidate stages. The
+    // clock stops before the next step, outgoing controls are suppressed,
+    // and the receipt confirms the last command sequence and completed-tick
+    // prefix main has applied. World, frame and save handle stay put.
+    // LIFE-34B I2: no flush after the stop — pre-freeze ring contents and
+    // owed steps stay queued for resume (applied once, in order) instead of
+    // executing behind the freeze, so the receipt's tick/commandSequence
+    // exactly describe the completed step the worker halted at.
+    freezeForCandidate() {
+      if (laneClosed) return null;
+      if (!candidateFrozen) {
+        candidateFrozen = true;
+        candidateFrozenClockRequested = workerClockRequested;
+        workerClockRequested = false;
+        host.clockActive = false;
+        resetFlightPictureHold();
+        workerClockGeneration++;
+        if (ready) {
+          try { postWorkerClockControl(); }
+          catch (error) { failLane(String(error), 'clock-control'); }
+        }
+      }
+      return {
+        incarnation: channel.incarnation,
+        attemptId: channel.attemptId ?? null,
+        tick: state.tick,
+        commandSequence: workerClockLastAppliedCommandSequence,
+        completedTicksPending: completedCount
+          + (completedOverflow ? completedRecordCount(completedOverflow) : 0),
+        clockActive: false,
+      };
+    },
+    resumeFromCandidate() {
+      if (laneClosed || !candidateFrozen) return false;
+      candidateFrozen = false;
+      // The candidate's ready and finalize replies may have replaced the
+      // presentation feeds before the load failed. Rebind the surviving lane.
+      if (combatActors) state.render.combatActors = combatActors;
+      if (combatLine) state.render.combatLine = combatLine;
+      if (combatBeams) state.render.combatBeams = combatBeams;
+      state.weaponVfxProjectiles = combatDrawView?.entities ?? laneWeaponVfxProjectiles;
+      registerActivityPresentationMirror(state.entities);
+      setActivePoseFeed(poseFeed);
+      const requested = candidateFrozenClockRequested;
+      candidateFrozenClockRequested = false;
+      workerClockRequested = requested;
+      host.clockActive = requested;
+      if (!requested) resetFlightPictureHold();
+      workerClockGeneration++;
+      if (ready) {
+        try { postWorkerClockControl(); }
+        catch (error) { failLane(String(error), 'clock-control'); return false; }
+        flushDirectives();
+      }
+      return requested;
+    },
+    isCandidateFrozen: () => candidateFrozen,
     getLifecycleGeneration: () => lifecycleGeneration,
     getPendingCompletedTickCount: () => completedCount
       + (completedOverflow ? completedRecordCount(completedOverflow) : 0),
@@ -3251,6 +3757,8 @@ function buildLane({
         closed: laneClosed,
         closeComplete: channel.terminated,
         incarnation: channel.incarnation,
+        attemptId: channel.attemptId ?? null,
+        candidateFrozen,
         lane: 'worker',
         clockOwner: 'worker-local',
         workerClockMode: 'worker-local',
@@ -3319,7 +3827,7 @@ function buildLane({
           truncatedWrites: poseFeed.snapshot ? poseFeed.snapshot.truncated || 0 : 0,
           workerReplySequence: poseFeed.snapshot ? poseFeed.snapshot.replySequence : null,
           workerUnacked: poseFeed.snapshot ? poseFeed.snapshot.unacked : null,
-          workerRetained: poseFeed.snapshot ? poseFeed.snapshot.retained : null,
+          workerRequiredDurable: poseFeed.snapshot ? poseFeed.snapshot.requiredDurableSequence : null,
           writeErrors: poseFeed.snapshot ? poseFeed.snapshot.writeErrors || 0 : 0,
           reader: (rosterFromTable ? renderTableReader : poseReader).getStats(),
         },
@@ -3330,6 +3838,12 @@ function buildLane({
           active: leanActive,
           ringShared: leanRingShared,
           renderTable: renderTableDescriptor ? 'shared' : null,
+      renderTableExpansion: {
+        ...expansionCoordinator.stats(), activations: expansionActivations, holds: expansionHolds,
+        reverts: expansionReverts, receiptPostFailures: expansionReceiptFailures,
+        receiptPostDrops: expansionReceiptDrops,
+        candidateGeneration: pendingExpansionCandidate?.generation ?? -1,
+      },
           transport: lean ? lean.diagnostics() : null,
         },
         msSinceLastAppliedReply: lastAppliedAtMs >= 0
@@ -3384,7 +3898,15 @@ function buildLane({
   channel.onError?.((error) => {
     failLane(`sim worker error: ${error?.message || error || 'unknown'}`, 'worker-error');
   });
-  if (!adoptedInitSeq && !laneClosed) {
+  // Standalone tools supply an already accepted state. Page lanes wait for
+  // the press, even when the module acknowledgement is still in flight.
+  if (!deferInit && !adoptedInitSeq) acceptIntent({ seed: state.meta?.seed, settings: state.settings });
+
+  function acceptIntent({ seed, settings, door }) {
+    if (initStarted || laneClosed) return;
+    initStarted = true;
+    initDoor = door;
+    supervisor.sync();
     const initialRacingStorage = racingSnapshot();
     const initPayload = buildSimInitPayload({
       parts: initParts,
@@ -3396,8 +3918,7 @@ function buildLane({
       clockMode: 'worker-local',
       timeScale: Number.isFinite(state.timeScale) ? state.timeScale : 0,
       timeEffectsSnapshot: readLocalTimeEffectsSnapshot(state),
-      seed: (state.meta && Number.isSafeInteger(state.meta.seed) ? state.meta.seed : 1) >>> 0,
-      settings: state.settings || {},
+      door, seed, settings,
       initialRacingStorage,
       domainMirroring,
       shipInputSnapshots: snapshotObserver !== null,
@@ -3418,6 +3939,37 @@ function buildLane({
     } catch (error) { failLane(String(error), 'init'); }
   }
 
+  // ---- LIFE-35B staged install / activation -----------------------------------
+  let stagedInstallUndo = null;
+  let stagedScalarUndo = null;
+  function activateLiveState() {
+    if (!stagedProjection || state === incomingState) return false;
+    const shadow = state;
+    // Capture the live scalars activation is about to overwrite, so abort /
+    // publish-throw rollback restores A's settings/tick/simTime exactly.
+    stagedScalarUndo = ['settings', 'tick', 'simTime'].map(key => ({
+      key, had: Object.hasOwn(incomingState, key), value: incomingState[key],
+    }));
+    state = incomingState;
+    laneEntityList = state.entityList;
+    state.weaponVfxProjectiles = shadow.weaponVfxProjectiles;
+    registerActivityPresentationMirror(state.entities);
+    for (const key of ['settings', 'tick', 'simTime']) {
+      if (Object.hasOwn(shadow, key)) state[key] = shadow[key];
+    }
+    splitRoster = -1; splitEntityCount = -1; splitListLength = -1;
+    splitVfxVersion = -1; splitVfxRoster = -1; splitVfxLength = -1;
+    poseFacadePending = true;
+    return true;
+  }
+  function installStagedMirror() {
+    if (!stagedProjection || stagedProjection.installed) return false;
+    stagedInstallUndo = stagedProjection.capture(incomingState);
+    stagedProjection.install(incomingState);
+    activateLiveState();
+    return true;
+  }
+
   function close() {
     if (laneClosed) return false;
     const closingForLaneFailure = laneError !== null;
@@ -3427,17 +3979,18 @@ function buildLane({
       try { postWorkerClockControl(); } catch (_) { /* dead channel */ }
     }
     laneClosed = true;
-    clearLanePendingTarget(state);
+    const retired = host.current && host.current !== channel;
+    if (!retired) clearLanePendingTarget(state);
     supervisor.stop();
     queuedOperation = null;
     pendingRestore = null;
     poseFeed.active = false;
-    setActivePoseFeed(null);
+    if (!retired) setActivePoseFeed(null);
     combatFrameView?.clear();
     if (state.render?.combatActors === combatActors) delete state.render.combatActors;
     if (state.render?.combatLine === combatLine) delete state.render.combatLine;
     if (state.render?.combatBeams === combatBeams) delete state.render.combatBeams;
-    try { resetFlightPictureHold(); } catch (_) { /* teardown */ }
+    if (!retired) try { resetFlightPictureHold(); } catch (_) { /* teardown */ }
     workerClockCommandFlight = null;
     workerClockLatestCommandFlight = null;
     workerClockCommandInFlight = false;
@@ -3448,12 +4001,22 @@ function buildLane({
 
   return {
     incarnation: channel.incarnation,
+    attemptId: channel.attemptId ?? null,
     runner,
     journal,
     lane: 'worker',
     readyPromise,
     close,
     getDiagnostics: runner.getDiagnostics,
+    // LIFE-35B staged-candidate surface (host.publish/abort consume these;
+    // ordinary lanes report inert values).
+    candidateOwner: stagedProjection ? createPrivateSessionOwner() : null,
+    activateLiveState,
+    installStagedMirror,
+    stagedInstallCapture: () => stagedInstallUndo,
+    releaseStagedCaptures() {
+      stagedInstallUndo = stagedScalarUndo = null;
+    },
+    stagedScalarCapture: () => stagedScalarUndo,
   };
 }
-

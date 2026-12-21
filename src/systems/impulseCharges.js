@@ -39,7 +39,7 @@ import {
 } from '../combat/impulseKernel.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { occupantGenerationOf } from '../core/entity.js';
-import { hasActiveSpatialHash, queryNearbyEntities, queryStepCraft } from '../core/spatialQuery.js';
+import { hasStepSpatialQuery, queryNearbyEntities, queryStepCandidates, queryStepCraft, STEP_MASK } from '../core/spatialQuery.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import {
   appendProximityHullSupplements, DETONATOR_TAG, queryTagMembers, watchProximityHullSpawns,
@@ -786,9 +786,9 @@ export const impulseCharges = {
           ?? (aiData.activity && aiData.activity.targetId)
           ?? aiData.retaliationTargetId)
         : null;
-      // A cold hash otherwise falls back to the complete collidables lane,
+      // An unpublished step grid otherwise falls back to the complete collidables lane,
       // including every bolt. Only live collidable hulls can trip this fuse.
-      const cold = entityIndexMarked(state.entityIndex) && !hasActiveSpatialHash(state.spatialHash);
+      const cold = entityIndexMarked(state.entityIndex) && !hasStepSpatialQuery(state);
       const near = cold
         ? queryStepCraft(state, dart.pos, triggerRange, this._stickScratch)
         : stickCandidatesNear(state, dart.pos, triggerRange, this._stickScratch);
@@ -1378,7 +1378,10 @@ export const impulseCharges = {
           const request = trapCandidates?.get(e);
           const scratch = this._trapCandidateScratch || (this._trapCandidateScratch = []);
           const candidates = request ? request.out : queryNearbyEntities(state, e.pos, trapDef.triggerRadius, scratch);
-          if (request || candidates === scratch) {
+          // The published batch was already supplemented and collider-filtered in
+          // _gatherRepulsionTraps, before any detonation. Only the cold scratch
+          // still receives supplements here, exactly as the legacy fallback did.
+          if (!request && candidates === scratch) {
             appendProximityHullSupplements(state, candidates, hullPhysicsPartitionEpoch(), collidesFlipEpoch());
           }
           if (this._repulsionTrapIntruded(e, d.ownerId, trapDef, candidates)) {
@@ -1427,13 +1430,17 @@ export const impulseCharges = {
 
   // Gather once, then test and detonate in charge order against the current live candidates.
   // An earlier blast can kill the only intruder before a later trap checks its fuse.
+  // The published path populates EVERY request output before the first resolution, so a
+  // detonation's knockback/kill cannot change which hulls a later trap in the same batch
+  // gathered. Each request keeps its own reusable out (retained via byCharge until the
+  // resolution pass clears the batch) — no shared scratch is overwritten between requests.
   _gatherRepulsionTraps(state, charges, def, now) {
-    const hash = state && state.spatialHash;
-    if (!hasActiveSpatialHash(hash) || typeof hash.queryRadiusBatch !== 'function') return null;
-    const requests = this._trapRequests;
-    const batch = this._trapBatchList;
-    const byCharge = this._trapRequestByCharge;
+    if (!hasStepSpatialQuery(state)) return null;
+    const requests = this._trapRequests || (this._trapRequests = []);
+    const batch = this._trapBatchList || (this._trapBatchList = []);
+    const byCharge = this._trapRequestByCharge || (this._trapRequestByCharge = new Map());
     batch.length = 0;
+    byCharge.clear();
     for (const charge of charges) {
       const data = charge.data;
       if (!charge.alive || charge.type !== 'charge' || data?.chargeId !== 'charge_repulsion_trap') continue;
@@ -1443,12 +1450,30 @@ export const impulseCharges = {
       const request = requests[i] || (requests[i] = { x: 0, z: 0, r: 0, out: [] });
       request.x = charge.pos.x;
       request.z = charge.pos.z;
-      // Hash membership covers the hull's extent, so the gather needs only the trap radius.
+      // FOOTPRINT membership covers the hull's extent, so the gather needs only the trap radius.
       request.r = def.triggerRadius;
       batch.push(request);
       byCharge.set(charge, request);
     }
-    if (batch.length) hash.queryRadiusBatch(batch);
+    // Supplements include unpartitioned and recently spawned hulls anywhere
+    // in the world. Give them the same initial footprint as grid candidates.
+    // Otherwise the first blast can knock a distant supplement into a later
+    // trap that had no candidate in range when its batch was gathered.
+    for (const request of batch) {
+      queryStepCandidates(state, request, request.r, request.out,
+        STEP_MASK.CRAFT | STEP_MASK.FOOTPRINT);
+      const gridCount = request.out.length;
+      appendProximityHullSupplements(state, request.out, hullPhysicsPartitionEpoch(), collidesFlipEpoch());
+      let write = 0;
+      for (let i = 0; i < request.out.length; i++) {
+        const candidate = request.out[i];
+        if (!candidate?.alive || !candidate.collides || !candidate.pos) continue;
+        if (i >= gridCount && Math.hypot(candidate.pos.x - request.x, candidate.pos.z - request.z)
+          > request.r + (candidate.radius || 0)) continue;
+        request.out[write++] = candidate;
+      }
+      request.out.length = write;
+    }
     return byCharge;
   },
 

@@ -4,6 +4,8 @@ import * as THREE from 'three';
 // leaf's matrix, which also keeps direct-draw fallbacks and attached effects aligned.
 export function createPoseOffsetRecord() {
   return { body: null, x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, sz: 1,
+    // Motion stretch over the authored base scale. Socket coordinates already carry the base.
+    stretchX: 1, stretchY: 1, stretchZ: 1,
     positionValid: false, yawValid: false, scaleValid: false };
 }
 
@@ -20,7 +22,13 @@ export function projectHullSocket(out, x, z, yaw, pose, local = null, y = 0) {
   const valid = local?.positionValid;
   rotation.set(valid ? local.rx : pose?.bank || 0, valid ? local.ry : 0,
     valid ? local.rz : pose?.pitch || 0, 'XYZ');
-  position.set(x, y, z).applyEuler(rotation);
+  position.set(x, y, z);
+  if (valid) {
+    position.x *= local.stretchX ?? 1;
+    position.y *= local.stretchY ?? 1;
+    position.z *= local.stretchZ ?? 1;
+  }
+  position.applyEuler(rotation);
   if (valid) {
     position.x += local.x;
     position.y += local.y;

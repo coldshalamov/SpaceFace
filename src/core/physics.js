@@ -11,8 +11,8 @@ import { reconcileLatchBeforePhysics } from './latchNineMaterialization.js';
 import { resolveDockRange } from './dockRange.js';
 import { getSimStepProfiler, nowNs } from './simStepProfiler.js';
 import { entityIndexMarked } from './entityIndexRead.js';
-// Physics system: integrate positions, rebuild the spatial hash, broad-phase + circle/circle
-// collision with response, swept projectile tests. Runs as steps 5-7 of the sim spine (§2.3).
+// Physics system: integrate positions, broad-phase + circle/circle collision with response,
+// swept projectile tests. Runs as steps 5-7 of the sim spine (§2.3).
 // Velocity is updated by flight (thrust/drag); physics integrates position from velocity.
 import { DEFAULT_MASK, Masks } from './entity.js';
 import {
@@ -51,7 +51,7 @@ import { rapierRuntimeBlocked, rapierRuntimeBlockedRemainingMs } from './rapierC
 // FB-095: tickMs is diagnostics-only, so it reads the classified instrumentation clock in
 // perfRuntime (perfNow) rather than touching wall time from a simulation owner.
 import { perfNow } from './perfRuntime.js';
-import { surfaceContactFromBodies } from './surfaceContact.js';
+import { createSurfaceContactReceipt, surfaceContactFromBodies } from './surfaceContact.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import {
   corridorPlayableBounds,
@@ -286,7 +286,7 @@ export const physics = {
         clearPhysicalEffects(this.state);
       }));
       offs.push(this.bus.on('sector:exit', () => clearPhysicalEffects(this.state)));
-      offs.push(this.bus.on('world:playerRelocated', () => this._seatRelocatedPlayerBody()));
+      offs.push(this.bus.on('world:playerRelocated', () => this.seatRelocatedPlayerBody()));
       offs.push(this.bus.on('entity:destroyed', (receipt = {}) => {
         if (!this._nativeRestorePending && !this._nativeRestoreDeferred) {
           // The receipt rides into retirement: an Orchard ready pod settles its finite lot
@@ -325,8 +325,6 @@ export const physics = {
       pickupCollections: 0,
       pickupPairChecks: 0,
       pickupSpatialQueries: 0,
-      spatialHashSyncs: 0,
-      spatialHashSkips: 0,
       tickMs: 0,
       activityS0: 0,
       activityS1: 0,
@@ -375,8 +373,6 @@ export const physics = {
       const epoch = this._sg02Token;
       const tail = this._updateSg02DynamicAuthority(dt, state, SG02_LIVE_SYNC_OPTIONS);
       if (phOn) { ph.record('physics.authority', nowNs() - phT); phT = nowNs(); }
-      this._syncDynamicSpatialHash(state);
-      if (phOn) { ph.record('physics.hash', nowNs() - phT); phT = nowNs(); }
       let postPhaseStart = phT;
       this.collectPickups(state);
       if (phOn) {
@@ -424,25 +420,6 @@ export const physics = {
     if (this._diag.pickupPairChecks > 0) {
       tier1.countCollisionPairs(this._diag.pickupPairChecks, 'pickup-pair-checks');
     }
-  },
-
-  _syncDynamicSpatialHash(state) {
-    const hash = state.spatialHash;
-    if (!hash) return;
-    const layers = spatialHashLayersFromState(state);
-    const tier = state.perfRuntime?.tier1;
-    if (layers && typeof hash.rebuildLayers === 'function') {
-      const { statics, dynamics, staticVersion, dynamicsVersion } = layers;
-      const changed = hash.rebuildLayers(statics, dynamics, staticVersion, dynamicsVersion, tier);
-      if (changed === false) {
-        this._diag.spatialHashSkips++;
-        return;
-      }
-    } else {
-      if (tier?.isEnabled()) tier.countEntityVisits(state.entityList.length, 'spatial-rebuild');
-      hash.rebuild(state.entityList);
-    }
-    this._diag.spatialHashSyncs++;
   },
 
   _publishRuntime(state) {
@@ -1272,7 +1249,7 @@ export const physics = {
   // and only then does the arena seat it at the Foundry. When the first flight steps stepped that
   // body before syncing the seat, the solver's pose was written back over the entity and the
   // first run of a session opened 2.9 km from the fight in empty space.
-  _seatRelocatedPlayerBody() {
+  seatRelocatedPlayerBody() {
     if (this._nativeRestoreLease) return false;
     const state = this.state;
     const owner = this._sg02;
@@ -1707,7 +1684,7 @@ export const physics = {
           velocity: proj.vel,
         }, state && Number.isInteger(state.tick) ? state.tick : 0);
         const continuation = publishProjectileHit(this.bus, weapons, proj, bestTarget,
-          hitPos, receipt, start, dispatchProfile, publishStart);
+          hitPos, receipt, start, dispatchProfile, publishStart, this._sg02);
         this._diag.sweptProjectileHits++;
         if (profile) publicationNs += nowNs() - publishStart;
         // A hit callback may tear down the world or recycle the slot. Do not
@@ -2163,33 +2140,6 @@ function worldFrameOriginSeq(state) {
   return Number.isSafeInteger(seq) && seq >= 0 ? seq : 0;
 }
 
-/**
- * Broad-phase membership is the same causal active set as Rapier. Far dormant
- * colliders stay in entityList; they are not hashed, queried, or solved.
- */
-export function spatialHashLayersFromState(state) {
-  const activity = ensureActivityClassified(state);
-  if (activity && Array.isArray(activity.physicsStatics) && Array.isArray(activity.physicsDynamics)) {
-    return {
-      statics: activity.physicsStatics,
-      dynamics: activity.physicsDynamics,
-      staticVersion: activity.physicsStaticVersion || 0,
-      dynamicsVersion: activity.physicsDynamicsVersion || 0,
-    };
-  }
-  const index = state && state.entityIndex;
-  if (entityIndexMarked(index) && index.ready &&
-    Array.isArray(index.spatialStatics) && Array.isArray(index.spatialDynamics)) {
-    return {
-      statics: index.spatialStatics,
-      dynamics: index.spatialDynamics,
-      staticVersion: index.spatialStaticVersion || 0,
-      dynamicsVersion: index.spatialDynamicsVersion || 0,
-    };
-  }
-  return null;
-}
-
 function isLivePickup(e) {
   return !!(e && e.alive && e.collides && e.type === 'pickup' && e.pos);
 }
@@ -2376,13 +2326,52 @@ function canCollide(a, b, honorAuthoredMask) {
 
 // Resolve once before the worker snapshots the contact or any listener can
 // recycle its flight row. Physics-only worlds have no weapons owner.
-function publishProjectileHit(bus, weapons, proj, target, pos, receipt, start, profile, receiptStart) {
+// Reverse the entry narrow phase in the translating receiver frame to find
+// the far face, including oblique chords through authored collision proxies.
+function penetratingReceipt(proj, target, payload, owner) {
+  const { receipt, pos, projectileVelocity: v } = payload;
+  const u = target.vel ?? payload.targetVelocity;
+  const dx = v.x - (u?.x ?? 0), dz = v.z - (u?.z ?? 0);
+  const speed = Math.hypot(dx, dz);
+  if (!(speed > 1e-6) || !Number.isFinite(speed) || (isFloorLawBody(target) && !owner)) return receipt;
+  const radius = proj.radius || 0;
+  const reach = Math.hypot(pos.x - target.pos.x, pos.z - target.pos.z)
+    + projectileProxyRadius(target, resolveCollisionProxyManifest(target)) + radius + 1;
+  const outside = { x: pos.x + dx * reach / speed, z: pos.z + dz * reach / speed };
+  const far = {};
+  if (!projectileHullHit(far, proj, target, outside, pos, radius, owner, true)) return receipt;
+  const dt = ((far.x - pos.x) * dx + (far.z - pos.z) * dz) / (speed * speed);
+  if (!(dt > 0) || !Number.isFinite(dt) || (Number.isFinite(proj.ttl) && proj.ttl > 0 && dt > proj.ttl)) return receipt;
+  const exitPoint = { x: pos.x + v.x * dt, z: pos.z + v.z * dt };
+  const limit = {};
+  if (!projectileSweepLimitInto(limit, proj, pos, exitPoint) || limit.expired) return receipt;
+  // Range follows the bolt. Rotate the clearance offset about the moving
+  // centre for the live picture. Positive game yaw turns +X toward +Z.
+  const angle = target.angVel * dt;
+  if (Number.isFinite(angle) && angle !== 0) {
+    const x = far.x - target.pos.x, z = far.z - target.pos.z;
+    const c = Math.cos(angle), s = Math.sin(angle);
+    exitPoint.x += (c - 1) * x - s * z;
+    exitPoint.z += s * x + (c - 1) * z;
+  }
+  // Seat the committed streak on the entry-pose hull itself, without
+  // bolt-radius clearance. Keep the live exit on a radius-only graze.
+  const surface = {};
+  const entryPoseExit = !radius ? far
+    : projectileHullHit(surface, proj, target, outside, pos, 0, owner, true) ? surface : null;
+  return createSurfaceContactReceipt({ ...receipt, exitPoint, entryPoseExit });
+}
+
+export function publishProjectileHit(bus, weapons, proj, target, pos, receipt, start, profile, receiptStart, owner) {
   const payload = projectileHitPayload(proj, target, pos, receipt);
   payload.segment = Object.freeze({
     from: Object.freeze({ x: start.x, z: start.z }),
     to: Object.freeze({ x: pos.x, z: pos.z }),
   });
   const continuation = weapons?.resolveProjectileHit?.(payload);
+  if (continuation?.keepAlive && continuation.pierce && !payload.bounced && target?.pos) {
+    payload.receipt = penetratingReceipt(proj, target, payload, owner);
+  }
   if (profile) emitProfiledProjectileHit(bus, payload, profile, receiptStart);
   else bus.emit('projectile:hit', payload);
   return continuation;
@@ -2793,9 +2782,9 @@ function projectileSweepLimitInto(out, projectile, start, end) {
 // A point test for an ongoing crossing must use exactly the same solid
 // as the entry sweep. Shields and authored optic receivers use the sphere.
 // A proxy's broad circle can contain open mouths and corridors.
-function projectileHullHit(hit, proj, tgt, start, end, radius, owner) {
+function projectileHullHit(hit, proj, tgt, start, end, radius, owner, hullExit = false) {
   if (isFloorLawBody(tgt) && owner) return owner.sweepFloorBody(hit, tgt, start, end, radius);
-  const manifest = tgt.shield > 0 || authoredOpticReceiver(tgt, proj) ? null : resolveCollisionProxyManifest(tgt);
+  const manifest = (!hullExit && tgt.shield > 0) || authoredOpticReceiver(tgt, proj) ? null : resolveCollisionProxyManifest(tgt);
   return segmentCircleHitInto(hit, start, end, tgt.pos, radius + projectileProxyRadius(tgt, manifest))
     && (!manifest || sweepCollisionProxyInto(hit, tgt, manifest, start, end, radius));
 }

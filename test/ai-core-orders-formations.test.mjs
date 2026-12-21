@@ -5,7 +5,7 @@ import { captureFighterRows, restoredFighterRows } from '../src/ai/core/save.js'
 import { setEntityDoctrine } from '../src/ai/doctrine.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
-import { SpatialHash } from '../src/core/spatialHash.js';
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
 import { mines } from '../src/systems/mines.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
@@ -27,15 +27,13 @@ function flight(kinds, solids = []) {
   const state = { playerId: pilot.id, tick: 60, run: { kind: 'survival', phase: 'active' },
     entities: new Map([...ships, ...solids].map(e => [e.id, e])), entityList: [...ships, ...solids],
     entityIndex: { __spacefaceEntityIndexV1: true, ready: true, version: 1, physicsBodies: solids },
-    spatialHash: new SpatialHash(64),
   };
   const brain = new AICoreBrain({ seed: 11 });
   const bus = createBus();
   function step() {
     state.simTime = ++state.tick / 60;
-    // Physics refreshes the hash before the pilots read it.
     for (const solid of solids) solid.collides ??= true;
-    state.spatialHash.rebuild(solids);
+    buildStepSpatialQuery(state);
     brain.step(state, { bus }, ships, state.tick);
   }
   return { state, bus, brain, pilot, wing, step };
@@ -174,7 +172,7 @@ test('destroyed cover leaves the next hazard refresh and a spawn joins it', () =
   const rock = (id, x, z) => ({ id, type: 'asteroid', alive: true, pos: { x, z }, radius: 20,
     vel: { x: 0, z: 0 }, data: {} });
   const solids = [rock(41, 140, 0)];
-  const { brain, wing: [wasp], step } = flight(['wasp_swarmer'], solids);
+  const { state, brain, wing: [wasp], step } = flight(['wasp_swarmer'], solids);
   const sampled = () => {
     const rec = brain.records.get(wasp.id);
     return rec.hzBodies.slice(0, rec.hzCount).map(body => body.id);
@@ -182,7 +180,10 @@ test('destroyed cover leaves the next hazard refresh and a spawn joins it', () =
   step();
   assert.deepEqual(sampled(), [41]);
   solids[0].alive = false;
-  solids.push(rock(42, wasp.pos.x, 120));
+  const next = rock(42, wasp.pos.x, 120);
+  solids.push(next);
+  state.entityList.push(next);
+  state.entities.set(next.id, next);
   for (let i = 0; i < 4; i++) step();
   assert.deepEqual(sampled(), [42]);
 });
@@ -372,12 +373,10 @@ test('the Lancer paints the forecast bearing, fires after its charge and breaks 
 });
 
 test('dragging cover into a Lancer charge cancels its lane and earns a fresh warning', () => {
-  const { sim, state, actor, cues, phases } = specialist();
+  const { sim, actor, cues, phases } = specialist();
   try {
     const rock = sim.spawn({ type: 'asteroid', collides: true, radius: 34,
       mass: 250, pos: { x: 140, z: 110 }, data: {} });
-    state.spatialHash = new SpatialHash();
-    state.spatialHash.rebuild(state.entityList);
     for (let i = 0; i < 60 && !cues.length; i++) sim.runTicks(1);
     assert.equal(cues.length, 1);
     rock.pos.z = 0;
@@ -467,8 +466,6 @@ test('sensor slots distribute the heavy wing, while steering and hit reactions s
     assert.equal(brain.lastStats.sensorRows, 2);
     const rock = sim.spawn({ type: 'asteroid', collides: true, radius: 30, mass: 250,
       pos: { x: 120, z: 0 }, vel: { x: -130, z: 0 }, data: {} });
-    state.spatialHash = new SpatialHash();
-    state.spatialHash.rebuild(state.entityList);
     sim.runTicks(4);
     const lead = brain.records.get(wing[0].id);
     assert.equal(lead.req.brake, false);

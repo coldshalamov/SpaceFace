@@ -30,7 +30,7 @@ export function mountStartupFailurePresenter(t, bus, state) {
   document.head.appendChild(overlay);
   const previousDocument = globalThis.document;
   globalThis.document = document;
-  const presenter = createLoadingPresenter({ document, bus, state, hideDelayMs: 0 });
+  const presenter = createLoadingPresenter({ document, bus, state });
   let closed = false;
   const close = () => {
     if (closed) return;

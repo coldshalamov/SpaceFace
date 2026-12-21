@@ -100,7 +100,7 @@ const GAMEPLAY = Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'game
 const eventScopes = new Map([ALL, ADVENTURE, SWARM].map(modes => [modes, Object.freeze(new Set(modes))]));
 
 function system(initRank, id, update, {
-  cap = GAMEPLAY, events = null, idle = null, platformRank = null,
+  cap = GAMEPLAY, events = null, shared = false, idle = null, platformRank = null,
   registryName = id, aliases = [],
   module = '../systems/' + id + '.js', exportName = id, factory, deferred = false, clone = false, args = null,
 } = {}) {
@@ -111,6 +111,12 @@ function system(initRank, id, update, {
   });
   if (events && !eventScopes.has(events)) throw new Error('Unknown event scope for ' + id);
   return Object.freeze({
+    // Shared also covers modules imported for helpers by the opposite door.
+    // A tick scope alone says nothing about setup. Only isolate owners
+    // whose event and update declarations agree on a single door.
+    door: !shared && update && update.modes === events
+      ? events === ADVENTURE ? 'flight' : events === SWARM ? 'swarm' : null
+      : null,
     id, initRank, lane, cap, platformRank, binding, idle, events: eventScopes.get(events) || null,
     registryName, aliases: Object.freeze(registryName === id ? aliases : [registryName, ...aliases]),
     update: update && { id, ...update },
@@ -130,16 +136,16 @@ const declarations = [
   system(290, 'buildIdentity', calendar(ALL, 0)),
   system(310, 'pirateDisguise', near(ADVENTURE), { events: ADVENTURE }),
   system(320, 'pirateParley', near(ADVENTURE, 6, 4), { events: ADVENTURE }),
-  system(330, 'pirateDisengage', near(ADVENTURE), { events: ADVENTURE }),
+  system(330, 'pirateDisengage', near(ADVENTURE), { shared: true, events: ADVENTURE }),
   system(340, 'aceMemory', calendar(ADVENTURE, 1)),
   system(1170, 'factionPresence', calendar(ADVENTURE, 2)),
   system(1300, 'nemesis', table(ADVENTURE), { events: ADVENTURE }),
   system(1310, 'nemesisEncounter', table(ADVENTURE), { events: ADVENTURE }),
   system(720, 'capitalBossEncounters', table(ALL), { module: '../systems/capitalBossRuntime.js' }),
-  system(1650, 'kilnback', table(ADVENTURE), { events: ADVENTURE }),
-  system(1660, 'mothlight', table(ADVENTURE), { events: ADVENTURE }),
-  system(1680, 'palletJack', table(ADVENTURE), { events: ADVENTURE }),
-  system(1700, 'secondRinse', near(ADVENTURE, 6, 3), { events: ADVENTURE }),
+  system(1650, 'kilnback', table(ADVENTURE), { shared: true, events: ADVENTURE }),
+  system(1660, 'mothlight', table(ADVENTURE), { shared: true, events: ADVENTURE }),
+  system(1680, 'palletJack', table(ADVENTURE), { shared: true, events: ADVENTURE }),
+  system(1700, 'secondRinse', near(ADVENTURE, 6, 3), { shared: true, events: ADVENTURE }),
   system(360, 'aiSlot', table(ALL), { cap: AI, registryName: 'tacticalAI', aliases: ['ai'],
     module: '../systems/tacticalAI.js', factory: 'createTacticalAISystem', args: 'tacticalOptions' }),
   system(350, 'barkDirector', calendar(ALL, 3)),
@@ -171,13 +177,15 @@ const declarations = [
   system(610, 'uniqueLootAbilities', table(ALL)),
   system(370, 'dockingCorridor', table(ADVENTURE), { events: ADVENTURE }),
   system(660, 'environmentalMachinery', table(ADVENTURE), { events: ADVENTURE }),
-  system(100, 'survivalArena', table(SWARM), { events: SWARM }),
+  // Block, Boss Circuit and Powered Conveyor boot the flight scene, then
+  // enter the survival tick scope. Both workers need the arena and results.
+  system(100, 'survivalArena', table(SWARM), { shared: true, events: SWARM }),
   system(120, 'swarmFortify', table(SWARM), { events: SWARM }),
   system(620, 'fields', table(ALL)),
   system(630, 'stormChase', table(ADVENTURE), { events: ADVENTURE, module: '../features/stormChase/index.js', factory: 'createStormChaseSystem' }),
   system(640, 'gyreSnare', table(ALL)),
   system(650, 'shieldPylons', table(ALL)),
-  system(670, 'planetRuntime', table(ADVENTURE), { events: ADVENTURE }),
+  system(670, 'planetRuntime', table(ADVENTURE), { shared: true, events: ADVENTURE }),
   system(1460, 'morrow', table(ADVENTURE), { events: ADVENTURE }),
   system(1470, 'vesper', table(ADVENTURE), { events: ADVENTURE }),
   system(1480, 'bracket', table(ADVENTURE), { events: ADVENTURE }),
@@ -185,16 +193,16 @@ const declarations = [
   system(1500, 'solstice', table(ADVENTURE), { events: ADVENTURE }),
   system(1510, 'rubric', table(ADVENTURE), { events: ADVENTURE }),
   system(1520, 'ruckus', table(ADVENTURE), { events: ADVENTURE }),
-  system(1530, 'ruud', table(ADVENTURE), { events: ADVENTURE }),
+  system(1530, 'ruud', table(ADVENTURE), { shared: true, events: ADVENTURE }),
   system(1540, 'docket', table(ADVENTURE), { events: ADVENTURE }),
-  system(1100, 'industrialDisasters', table(ADVENTURE), { events: ADVENTURE, module: '../features/industrialDisasters/runtime.js', factory: 'createIndustrialDisastersSystem' }),
-  system(2050, 'salvageTender', table(ADVENTURE), { events: ADVENTURE, module: '../features/salvageTender/runtime.js', factory: 'createSalvageTenderSystem' }),
+  system(1100, 'industrialDisasters', table(ADVENTURE), { shared: true, events: ADVENTURE, module: '../features/industrialDisasters/runtime.js', factory: 'createIndustrialDisastersSystem' }),
+  system(2050, 'salvageTender', table(ADVENTURE), { shared: true, events: ADVENTURE, module: '../features/salvageTender/runtime.js', factory: 'createSalvageTenderSystem' }),
   system(1250, 'convoyRaid', table(ADVENTURE), { events: ADVENTURE, module: '../features/convoyRaid/production.js', factory: 'createConvoyRaidProductionSystem' }),
   system(1260, 'towjaw', table(ADVENTURE), { events: ADVENTURE, module: '../features/towjaw/index.js', factory: 'createTowjawSystem' }),
   system(1230, 'derelictExpedition', table(ADVENTURE), { events: ADVENTURE, module: '../features/derelictExpedition/runtime.js', factory: 'createDerelictExpeditionSystem' }),
   system(1270, 'kineticCatalysts', table(ADVENTURE), { events: ADVENTURE, module: '../features/kineticCatalysts/runtime.js', factory: 'createKineticCatalystsRuntime' }),
   system(380, 'physics', table(ALL), { module: '../core/physics.js' }),
-  system(410, 'reactiveMatter', table(ADVENTURE), { events: ADVENTURE }),
+  system(410, 'reactiveMatter', table(ADVENTURE), { shared: true, events: ADVENTURE }),
   system(390, 'latchNine', table(ADVENTURE), { events: ADVENTURE }),
   system(680, 'combat', table(ALL)),
   system(690, 'combatOutcome', near(ALL, 6, 3)),
@@ -205,7 +213,7 @@ const declarations = [
   system(770, 'tetherGameplay', table(ALL)),
   system(790, 'surrenderRecovery', table(ADVENTURE), { events: ADVENTURE }),
   system(800, 'shipjack', table(ADVENTURE), { events: ADVENTURE }),
-  system(810, 'custodyConsequences', table(ADVENTURE), { events: ADVENTURE }),
+  system(810, 'custodyConsequences', table(ADVENTURE), { shared: true, events: ADVENTURE }),
   system(820, 'mercyService', table(ADVENTURE), { events: ADVENTURE, module: '../response/mercyService/live.js', factory: 'createLiveMercyServiceSystem' }),
   system(830, 'wreckCourt', table(ADVENTURE), { events: ADVENTURE, factory: 'createWreckCourtSystem' }),
   system(840, 'masslineTelemetry', near(ALL)),
@@ -220,24 +228,24 @@ const declarations = [
   system(1980, 'lineHeads', table(ALL)),
   system(1010, 'volatileExposure', table(ADVENTURE), { events: ADVENTURE }),
   system(1020, 'mining', table(ALL)),
-  system(1030, 'fieldDepletion', table(ADVENTURE), { events: ADVENTURE }),
-  system(1040, 'cargo', near(ADVENTURE), { events: ADVENTURE }),
-  system(1050, 'fragileCargo', table(ADVENTURE), { events: ADVENTURE }),
+  system(1030, 'fieldDepletion', table(ADVENTURE), { shared: true, events: ADVENTURE }),
+  system(1040, 'cargo', near(ADVENTURE), { shared: true, events: ADVENTURE }),
+  system(1050, 'fragileCargo', table(ADVENTURE), { shared: true, events: ADVENTURE }),
   system(1060, 'moistureLoss', calendar(ADVENTURE, 57), { events: ADVENTURE }),
-  system(1080, 'automation', calendar(ADVENTURE, 6), { events: ADVENTURE }),
+  system(1080, 'automation', calendar(ADVENTURE, 6), { shared: true, events: ADVENTURE }),
   system(1090, 'asteroidSites', calendar(ADVENTURE, 7), { events: ADVENTURE }),
   system(1110, 'asteroidFormations', calendar(ADVENTURE, 8), { events: ADVENTURE }),
   system(1120, 'wingmen', near(ADVENTURE, 6, 0), { events: ADVENTURE }),
   system(2320, 'crafting', calendar(ADVENTURE, 9), { events: ADVENTURE }),
-  system(1070, 'economy', calendar(ADVENTURE, 10), { events: ADVENTURE }),
+  system(1070, 'economy', calendar(ADVENTURE, 10), { shared: true, events: ADVENTURE }),
   system(1130, 'intervention', calendar(ADVENTURE, 11), { events: ADVENTURE }),
   system(1190, 'world', table(ALL)),
-  system(1200, 'heistFacilities', calendar(ADVENTURE, 12), { events: ADVENTURE }),
-  system(1210, 'regionalEcology', calendar(ADVENTURE, 13), { events: ADVENTURE }),
-  system(1220, 'tensionDirector', calendar(ADVENTURE, 14), { events: ADVENTURE }),
-  system(1240, 'encounterDirector', calendar(ADVENTURE, 15), { events: ADVENTURE }),
+  system(1200, 'heistFacilities', calendar(ADVENTURE, 12), { shared: true, events: ADVENTURE }),
+  system(1210, 'regionalEcology', calendar(ADVENTURE, 13), { shared: true, events: ADVENTURE }),
+  system(1220, 'tensionDirector', calendar(ADVENTURE, 14), { shared: true, events: ADVENTURE }),
+  system(1240, 'encounterDirector', calendar(ADVENTURE, 15), { shared: true, events: ADVENTURE }),
   system(1280, 'rockCore', table(ADVENTURE), { events: ADVENTURE }),
-  system(1290, 'scissorwake', table(ADVENTURE), { events: ADVENTURE }),
+  system(1290, 'scissorwake', table(ADVENTURE), { shared: true, events: ADVENTURE }),
   system(1330, 'routeFollower', calendar(ADVENTURE, 16), { events: ADVENTURE }),
   system(1350, 'livingPoiBehaviors', calendar(ADVENTURE, 17), { events: ADVENTURE }),
   system(1360, 'pirateRumor', calendar(ADVENTURE, 18), { events: ADVENTURE }),
@@ -254,7 +262,7 @@ const declarations = [
   system(1620, 'sableVenn', calendar(ADVENTURE, 26), { events: ADVENTURE }),
   system(1710, 'lossInvestigation', calendar(ADVENTURE, 27), { events: ADVENTURE }),
   system(1720, 'salvageActions', calendar(ADVENTURE, 28), { events: ADVENTURE }),
-  system(1730, 'survivorPod', calendar(ADVENTURE, 29), { events: ADVENTURE }),
+  system(1730, 'survivorPod', calendar(ADVENTURE, 29), { shared: true, events: ADVENTURE }),
   system(1740, 'rookBooth', calendar(ADVENTURE, 58), { events: ADVENTURE }),
   system(1750, 'kesslerScale', calendar(ADVENTURE, 59), { events: ADVENTURE }),
   system(1760, 'furnaceIntake', calendar(ADVENTURE, 73), { events: ADVENTURE }),
@@ -267,7 +275,7 @@ const declarations = [
   system(1830, 'tare', calendar(ADVENTURE, 66), { events: ADVENTURE }),
   system(1840, 'lamplighter', calendar(ADVENTURE, 67), { events: ADVENTURE }),
   system(1850, 'shepherd12', calendar(ADVENTURE, 68), { events: ADVENTURE }),
-  system(1860, 'quill', calendar(ADVENTURE, 69), { events: ADVENTURE }),
+  system(1860, 'quill', calendar(ADVENTURE, 69), { shared: true, events: ADVENTURE }),
   system(1870, 'holdfast', calendar(ADVENTURE, 70), { events: ADVENTURE }),
   system(1880, 'bellhop', calendar(ADVENTURE, 71), { events: ADVENTURE }),
   system(1890, 'practiceYard', table(ADVENTURE), { events: ADVENTURE }),
@@ -287,32 +295,32 @@ const declarations = [
   system(960, 'choirResonance', near(ADVENTURE, 6, 0), { events: ADVENTURE, module: '../systems/faction_choir.js' }),
   system(970, 'vergeCourt', scans(near(ALL, 6, 1), ['measure', 12, 1]), { idle: 'hasWork', module: '../systems/faction_verge.js' }),
   system(980, 'frontierHomesteads', near(ALL, 6, 1), { idle: 'hasWork', module: '../systems/faction_frontier.js' }),
-  system(1990, 'sectorSim', calendar(ADVENTURE, 32), { events: ADVENTURE }),
+  system(1990, 'sectorSim', calendar(ADVENTURE, 32), { shared: true, events: ADVENTURE }),
   system(2000, 'towlineTable', near(ADVENTURE), { events: ADVENTURE }),
   system(2020, 'shipbreakingYard', table(ADVENTURE), { events: ADVENTURE, cap: OCCUPATION, module: '../features/shipbreakingYard/integration.js', factory: 'createShipbreakingYard' }),
-  system(2040, 'rigWorkshop', table(ADVENTURE), { events: ADVENTURE, module: '../features/rigWorkshop/integration.js', factory: 'createRigWorkshopSystem' }),
+  system(2040, 'rigWorkshop', table(ADVENTURE), { shared: true, events: ADVENTURE, module: '../features/rigWorkshop/integration.js', factory: 'createRigWorkshopSystem' }),
   system(2090, 'counterweightCircuit', table(ADVENTURE), { events: ADVENTURE, cap: OCCUPATION, module: '../features/counterweightCircuit/runtime.js', factory: 'createCounterweightCircuitSystem' }),
   system(2110, 'breakwaterSpur', table(ADVENTURE), { events: ADVENTURE, cap: OCCUPATION, module: '../features/breakwaterSpur/runtime.js', factory: 'createBreakwaterSpurSystem' }),
-  system(2150, 'borrowedVoice', near(ADVENTURE), { events: ADVENTURE }),
+  system(2150, 'borrowedVoice', near(ADVENTURE), { shared: true, events: ADVENTURE }),
   system(2130, 'borrowedSun', near(ADVENTURE, 6, 4), { events: ADVENTURE }),
   system(2170, 'salvageOutfits', near(ADVENTURE, 6, 3), { events: ADVENTURE, module: '../features/salvageOutfits/index.js', clone: true }),
   system(2190, 'npcJobsRuntime', near(ADVENTURE, 6, 0), { events: ADVENTURE }),
   system(2070, 'cinderglassJob', table(ADVENTURE), { events: ADVENTURE, module: '../features/cinderglassJob/runtime.js', factory: 'createCinderglassJobSystem' }),
-  system(2230, 'missions', calendar(ADVENTURE, 33), { events: ADVENTURE }),
+  system(2230, 'missions', calendar(ADVENTURE, 33), { shared: true, events: ADVENTURE }),
   system(2200, 'careerOrigins', calendar(ADVENTURE, 34), { events: ADVENTURE, module: '../careers/origins/careerOrigins.js' }),
   system(2210, 'careerLadders', calendar(ADVENTURE, 35), { events: ADVENTURE, module: '../careers/ladders/careerLadders.js' }),
   system(2220, 'liveCareerLadderBranches', calendar(ADVENTURE, 36), { events: ADVENTURE, module: '../careers/ladders/liveCareerLadderBranches.js' }),
   system(2270, 'story', calendar(ADVENTURE, 37)),
   system(2280, 'scenarioRuntime', calendar(ADVENTURE, 38)),
   system(110, 'swarmArena', table(SWARM), { events: SWARM }),
-  system(20, 'survivalWave', table(SWARM), { events: SWARM }),
+  system(20, 'survivalWave', table(SWARM), { shared: true, events: SWARM }),
   system(180, 'swarmCourseTwists', table(SWARM), { events: SWARM }),
-  system(190, 'survivalRun', table(SWARM), { events: SWARM }),
+  system(190, 'survivalRun', table(SWARM), { shared: true, events: SWARM }),
   system(730, 'swarmBossTricks', table(SWARM), { events: SWARM, cap: RUN }),
-  system(150, 'swarmChain', table(SWARM), { events: SWARM, cap: RUN }),
+  system(150, 'swarmChain', table(SWARM), { shared: true, events: SWARM, cap: RUN }),
   system(60, 'killReplay', table(ALL)),
   system(80, 'killcamRecorder', table(ALL), { cap: RUN, module: '../sim/killcamTape.js' }),
-  system(50, 'survivalResults', table(SWARM), { events: SWARM }),
+  system(50, 'survivalResults', table(SWARM), { shared: true, events: SWARM }),
   system(160, 'swarmJuice', table(ALL), { events: ALL, cap: RUN }),
   system(780, 'heroBeat', table(ALL)),
   system(170, 'swarmElites', table(SWARM), { events: SWARM, cap: RUN }),
@@ -499,6 +507,10 @@ export function getSystemCapability(id) { return systems.get(canonicalSystemId(i
 export function getSystemEventModeScope(id) { return systems.get(canonicalSystemId(id))?.events || null; }
 
 const rows = declarations.filter(d => d.update).map(d => d.update);
+// Membership in the fixed update order, built once from the frozen rows.
+// The order itself never changes after module init, so this set is the
+// proven-unchanged key for the O(1) lookups below (no per-call linear scan).
+const updateOrderIdSet = new Set(rows.map(r => r.id));
 
 // The dependencies that constrain step order. These are same-tick handoffs,
 // not an attempt to list every field a system can read. The route follower
@@ -691,7 +703,7 @@ export function getSystemClock(id) {
   const declared = getDeclaredSystemClock(id);
   if (declared) return declared;
   const clockId = canonicalSystemId(id);
-  if (PRODUCTION_UPDATE_ORDER.includes(clockId)) {
+  if (updateOrderIdSet.has(clockId)) {
     // A registered production system with no clock declaration is a manifest bug, not a
     // default. Throw so the missing line surfaces at host init, not as a silent 60 Hz join.
     throw new Error(
@@ -752,7 +764,7 @@ export function getSystemModeScope(id) {
   const declared = getDeclaredSystemModeScope(id);
   if (declared) return declared;
   const lookupId = canonicalSystemId(id);
-  if (PRODUCTION_UPDATE_ORDER.includes(lookupId)) {
+  if (updateOrderIdSet.has(lookupId)) {
     throw new Error(
       `[manifest] system '${id}' is in PRODUCTION_UPDATE_ORDER but has no declared mode scope —`
       + ' declare its mode scope in src/sim/schedule.js',

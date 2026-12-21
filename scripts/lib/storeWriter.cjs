@@ -38,14 +38,24 @@ function acquireStoreWriter(root) {
         throw Object.assign(new Error('player store writer busy'), { code: 'STORE_BUSY' });
       }
     }
+    let released = false;
     return () => {
-      fs.renameSync(lock, stage);
-      removeEmptyLock(path.join(stage, owner));
-      removeEmptyLock(stage);
+      if (released) return;
+      released = true;
+      // Name-bound, empty-only removal, never check-then-claim: our marker
+      // name is unique, so a successor's marker misses by name (ENOENT,
+      // swallowed) and the lock dir itself refuses removal while non-empty
+      // (ENOTEMPTY). A reclaim interleaving between the two ops therefore
+      // cannot be stolen, and a missing lock must never mask the result
+      // of the work this lease protected.
+      try { removeEmptyLock(path.join(lock, owner)); } catch { /* a leaked lease stays reclaimable by PID */ }
+      try { removeEmptyLock(lock); } catch { /* a leaked lease stays reclaimable by PID */ }
     };
   } catch (error) {
-    removeEmptyLock(path.join(stage, owner));
-    removeEmptyLock(stage);
+    // Cleanup must never replace the acquire failure: STORE_BUSY drives
+    // the caller's retry loop, so its identity has to survive.
+    try { removeEmptyLock(path.join(stage, owner)); } catch { /* keep the original error */ }
+    try { removeEmptyLock(stage); } catch { /* keep the original error */ }
     throw error;
   }
 }

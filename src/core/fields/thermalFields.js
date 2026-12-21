@@ -11,7 +11,19 @@ export function thermalPointCooled(fields, point, family = 'kilnback') {
 }
 export function applyThermalFields({ state, fields, kernel, dt, bus, candidatesFor }) {
   if (!(dt > 0) || !kernel) return;
-  const burns = fields.filter(f => f.thermal?.kind === 'burn');
+  // One pass over the caller's snapshot: the ordered burn list (as before) plus a local
+  // Kilnback-coolant shortlist holding live field references, rebuilt on every call. The
+  // coolant predicate is exactly thermalPointCooled's (kind 'coolant', family 'kilnback'
+  // — the default family applyThermalFields has always used), so membership is identical
+  // while each admitted target checks only these volumes instead of rescanning the
+  // whole snapshot. thermalPointCooled itself stays unchanged for other callers.
+  const burns = [];
+  const coolants = [];
+  for (const field of fields) {
+    const thermal = field.thermal;
+    if (thermal?.kind === 'burn') burns.push(field);
+    else if (thermal?.kind === 'coolant' && thermal.family === 'kilnback') coolants.push(field);
+  }
   if (!burns.length) return;
   const seen = new Set();
   for (const field of burns) {
@@ -20,7 +32,8 @@ export function applyThermalFields({ state, fields, kernel, dt, bus, candidatesF
     for (const target of candidates) {
       if (!target?.alive || !target.pos || !THERMAL_TARGET_TYPES.has(target.type)) continue;
       if (affected >= field.maxAffected) break;
-      if (!fieldContainsPoint(field, target.pos.x, target.pos.z) || thermalPointCooled(fields, target.pos)) continue;
+      if (!fieldContainsPoint(field, target.pos.x, target.pos.z)
+        || (coolants.length > 0 && thermalPointCooled(coolants, target.pos))) continue;
       const key = `${field.thermal.attackId}:${target.id}`;
       if (seen.has(key)) continue; // overlapping pulses never multiply one furnace's output
       const owner = state.entities.get(field.ownerId);

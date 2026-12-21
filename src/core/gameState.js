@@ -2,12 +2,12 @@
 // owning system. Systems populate their own subtrees in init()/newGame(); here we provide
 // safe empty defaults so any system can read any field at boot without hitting `undefined`.
 import { mulberry32 } from './rng.js';
-import { SpatialHash } from './spatialHash.js';
 import { createEntityTransforms } from './transformTable.js';
 import { CURRENT_VERSION } from '../data/saveVersion.js';
 import { AI_CONTRACT_VERSION } from '../ai/contracts.js';
 import { createRunState } from './runState.js';
 import { defaultSettings } from './defaultSettings.js';
+import { OVERHEAD_TILT_DEG } from '../data/cameraFraming.js';
 
 // The player record a New Game starts from. Exported so a save restore can lay a snapshot over the
 // SAME defaults instead of over whatever the run being left had accumulated.
@@ -103,7 +103,6 @@ export function createGameState(seed, transforms = createEntityTransforms()) {
     nextEntityId: 1,
     freeIds: [],
     playerId: 0,
-    spatialHash: new SpatialHash(64),
     accumulator: 0,
     simTime: 0,
     tick: 0,
@@ -111,7 +110,7 @@ export function createGameState(seed, transforms = createEntityTransforms()) {
     rng: mulberry32(seed),
     input: { moveX: 0, moveZ: 0, turnIntent: 0, boost: false, brake: false, fire: false, fireGroup: null, autoFire: false, deployCountermeasure: false, aimWorld: { x: 0, z: 0 }, aimAngle: 0, mouseNdc: { x: 0, y: 0 }, pointerScreen: { x: 0, y: 0, active: false }, autoTargetVector: { active: false, screenX: 0, screenY: 0, worldX: 0, worldZ: 0, magnitude: 0 } },
     flight: { mode: 'manual', previousMode: 'manual', modeReason: 'boot', modeChangedTick: 0 },
-    camera: { obj: null, tilt: 60, zoom: 144, trauma: 0, shakeOffset: null, focus: null, lerp: 6.0, lookAhead: null },
+    camera: { obj: null, tilt: OVERHEAD_TILT_DEG, zoom: 144, trauma: 0, shakeOffset: null, focus: null, lerp: 6.0, lookAhead: null },
     bounds: { radius: 2600, hardRadius: 3000, center: { x: 0, z: 0 } },
 
     // --- meta records ---

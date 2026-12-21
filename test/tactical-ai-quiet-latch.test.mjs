@@ -74,6 +74,25 @@ function boot(nNpc = 0) {
 
 
 
+test('a real vent event wakes nearby engaged crews and leaves distant hulls alone', () => {
+  const { bus, player, npcs, state, tactical } = boot(2);
+  player.team = 0;
+  for (const npc of npcs) {
+    npc.team = 1;
+    npc.data.ai = { retaliationTargetId: player.id };
+    npc.data.combat = { targetId: player.id };
+  }
+  Object.assign(npcs[0].pos, { x: 100, z: 0 });
+  bus.emit('weapons:vent', { ownerId: player.id, phase: 'start', until: 2 });
+  assert.equal(npcs[0].data.ai.activity?.targetId, player.id);
+  assert.equal(npcs[1].data.ai.activity, undefined);
+  state.tick += 600;
+  state.simTime = 10;
+  ensureActivityClassified(state);
+  tactical.update(1 / 60, state);
+  assert.equal(npcs[0].data.ai.ventPress, undefined);
+});
+
 test('player-only quiet flight latches tacticalAI', () => {
   const { state, tactical } = boot(0);
   for (let i = 0; i < 5; i++) {

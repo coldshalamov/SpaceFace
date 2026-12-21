@@ -231,6 +231,45 @@ test('two ships of one family do not animate in lockstep', () => {
   sys.dispose();
 });
 
+test('idling bells breathe one by one and never dim a burning neighbour', () => {
+  const sys = new ContinuousPlumeSystem(THREE, PACKS[0].main, { maxSockets: 8, distortionEnabled: false });
+  const ships = [
+    { id: 101, throttle: 0 }, { id: 102, throttle: 0 }, { id: 103, throttle: 0.8 },
+  ].map((s) => ({ ...s, state: { plumeDrive: 0, boostBlend: 0, ignition: 0 }, blue: [] }));
+  for (let f = 0; f < 240; f++) {
+    sys.beginUpdate(A11Y_OFF);
+    for (const s of ships) sys.writeEntity(1 / 60, s.throttle, SOCKETS, { entityId: s.id }, s.state, 1);
+    sys.endUpdate(1 / 60);
+    if (f < 60) continue;
+    for (const s of ships) {
+      s.blue.push(sys.pool.slots.find((slot) => slot.alive && slot.hullId === s.id).color[2]);
+    }
+  }
+  const [a, b, burning] = ships;
+  for (const s of [a, b]) {
+    assert.ok(Math.min(...s.blue) < Math.max(...s.blue) * 0.85, `idle ship ${s.id} breathes`);
+  }
+  assert.ok(a.blue.some((v, i) => Math.abs(v - b.blue[i]) > 1e-4), 'two idling ships are not in step');
+  assert.ok(Math.max(...burning.blue) - Math.min(...burning.blue) < 1e-3, 'a burning drive holds steady');
+  sys.dispose();
+});
+
+test('control jets fired on one tick differ in phase, and each keeps its own to the end', () => {
+  const rcs = new RcsImpulseSystem(THREE, PACKS[0].rcs);
+  const jetAt = (z) => rcs.pool.slots.slice(0, rcs.pool.activeSlotCount).find((s) => Math.abs(s.offset[2] - z) < 1);
+  rcs.fire([0, 0, 0], [1, 0, 0], 1);
+  for (let f = 0; f < 6; f++) rcs.update(1 / 60, A11Y_OFF);
+  rcs.fire([0, 0, 50], [1, 0, 0], 1);
+  rcs.fire([0, 0, 90], [1, 0, 0], 1);
+  for (let f = 0; f < 2; f++) rcs.update(1 / 60, A11Y_OFF);
+  const phase = jetAt(50).phase;
+  assert.notEqual(phase, jetAt(90).phase, 'a pair is not two copies of one jet');
+  for (let f = 0; f < 60 && jetAt(0); f++) rcs.update(1 / 60, A11Y_OFF);
+  assert.ok(jetAt(50), 'the later jet outlives the earlier one');
+  assert.equal(jetAt(50).phase, phase, 'and does not change pattern when it goes');
+  rcs.dispose();
+});
+
 // ── 3. Families are different machines, not one machine at several sizes ─────────────────────
 
 test('every live family pair differs on several construction axes', () => {

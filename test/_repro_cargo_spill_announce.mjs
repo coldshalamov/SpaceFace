@@ -2,13 +2,12 @@
 //
 // `dock:docked` at speed sets `_pendingSpillAnnounce`; `dock:undocked` consumes it
 // (toast + alert). But quit-to-menu while docked skips the undock event, and cargo
-// is not on FRESH_RUN_SYSTEMS and has no game:new/newGame/save:loaded clear for the
-// latch — so the FIRST undock of the next run fires a phantom "Came in hot" toast
-// for pods that do not exist beside the new dock. Same path on save:loaded.
+// holds no game:new/newGame/save:loaded clear for the latch — so the FIRST undock
+// of the next run fires a phantom "Came in hot" toast for pods that do not exist
+// beside the new dock. Same path on save:loaded.
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { cargo } from '../src/systems/cargo.js';
-import { FRESH_RUN_SYSTEMS } from '../src/core/runReset.js';
 
 const state = createGameState(41);
 const bus = createBus();
@@ -35,9 +34,7 @@ bus.emit('dock:docked', { stationId: 'station_helios' });
 console.log('after hot dock: _pendingSpillAnnounce =', sys._pendingSpillAnnounce ? 'SET' : 'null');
 
 // 2) Player quits to menu while docked → New Game. The real transition emits
-//    game:new + game:newGame and resets FRESH_RUN_SYSTEMS — cargo is absent from
-//    that list, and it holds no subscription that would clear the latch.
-console.log('cargo on FRESH_RUN_SYSTEMS:', FRESH_RUN_SYSTEMS.includes('cargo'));
+//    game:new + game:newGame — cargo holds no subscription that would clear the latch.
 bus.emit('game:new', {});
 bus.emit('game:newGame', {});
 bus.emit('save:loaded', {});

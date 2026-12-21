@@ -165,9 +165,19 @@ export const crew = {
     c.lostIds = (Array.isArray(data.lostIds) ? data.lostIds : []).filter((id) => typeof id === 'string');
     // Entries are hostile until shaped: a corrupt save must not abort the restore
     // with a TypeError on m.status, and downstream readers assume the hired shape.
-    const members = (Array.isArray(data.members) ? data.members : [])
-      .filter((m) => m && typeof m === 'object' && typeof m.id === 'string')
-      .slice(0, CREW_CAP)
+    // One roster seat per stable person id: a duplicated entry on rebind would own
+    // the same worker twice (double payroll, double perk) and must not spend a cap
+    // slot either — first entry wins, duplicates drop before the cap applies.
+    const seenIds = new Set();
+    const deduped = [];
+    for (const m of (Array.isArray(data.members) ? data.members : [])) {
+      if (!m || typeof m !== 'object' || typeof m.id !== 'string') continue;
+      if (seenIds.has(m.id)) continue;
+      seenIds.add(m.id);
+      deduped.push(m);
+      if (deduped.length >= CREW_CAP) break;
+    }
+    const members = deduped
       .map((m) => {
         // The authored table is the truth for known ids: a save that lost or forged the role
         // must not silently zero the member's perk — or swap it for a different one.

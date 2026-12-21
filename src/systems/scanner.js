@@ -19,7 +19,7 @@ let siteProjectionSource = null;
 export function setScannerSiteProjectionSource(source) {
   siteProjectionSource = source && typeof source.find === 'function' && typeof source.project === 'function' ? source : null;
 }
-import { hasActiveSpatialHash, queryNearbyEntities } from '../core/spatialQuery.js';
+import { hasStepSpatialQuery, queryNearbyEntities } from '../core/spatialQuery.js';
 import { maxFittedModuleMod, sumFittedModuleMod } from '../core/fittedModules.js';
 import { hash32 } from '../core/rng.js';
 import { takeNearWorkSlice } from '../core/activityScheduler.js';
@@ -52,8 +52,10 @@ import {
 } from '../data/scanClues.js';
 import {
   anomalyRuleLesson,
+  createScanPulseMembership, emitScanPulse,
   discoveryPlaceCandidates,
   normalizeDiscoveryMemory,
+  wreckRowsFor,
 } from './scanReveal.js';
 import {
   PLANET_STATE_DEFS,
@@ -84,6 +86,7 @@ import {
   captureEntitySelection,
   liveEntityById,
   resolveEntitySelection,
+  stampMatchesEntity,
 } from '../ui/sim/stableSelection.js';
 import { counted } from '../core/numberFormat.js';
 import { queryLane } from '../core/entityQuery.js';
@@ -104,6 +107,347 @@ function recordEntity(state, record) {
     try { return resolveEntitySelection(state, record.entityStable); } catch { return null; }
   }
   return liveEntityById(state, record.entityId);
+}
+
+/**
+ * Drop every custody store for one signal id together: record, completed receipt, the
+ * receipts ledger, the tracked pointer, and the entity-keyed clue/discovery subjects.
+ * A recycled numeric id must never inherit any of them from the dead holder.
+ */
+function purgeSignalCustody(own, signalId, entityNum) {
+  delete own.records[signalId];
+  delete own.completed[signalId];
+  if (Array.isArray(own.receipts)) {
+    own.receipts = own.receipts.filter((row) => !row || row.signalId !== signalId);
+  }
+  if (own.trackedId === signalId) own.trackedId = null;
+  // A parked record carries its own subjects. Its old number can now belong to a live hull.
+  if (entityNum == null || isParkedSignalKey(signalId)) return;
+  const clueSubjects = own.clues && own.clues.subjects;
+  if (clueSubjects) delete clueSubjects[`manifest:${entityNum}`];
+  const discoverySubjects = own.discoveryMemory && own.discoveryMemory.subjects;
+  if (!discoverySubjects) return;
+  for (const [subjectId, row] of Object.entries(discoverySubjects)) {
+    if (row && row.entityId != null && String(row.entityId) === String(entityNum)) {
+      delete discoverySubjects[subjectId];
+    }
+  }
+}
+
+/**
+ * The parked key for a dormant durable record: its stable selection identity, so custody
+ * survives while a local body holds the saved numeric id. `signal:record:<recordId>` for
+ * world-record hulls, `signal:station:<stationId>` for stations. Null for transients.
+ */
+function parkedSignalKey(record) {
+  const stable = record && record.entityStable;
+  if (!stable || stable.durable !== true || typeof stable.key !== 'string' || !stable.key) return null;
+  return `signal:${stable.key}`;
+}
+
+function isParkedSignalKey(id) {
+  return typeof id === 'string' && (id.startsWith('signal:record:') || id.startsWith('signal:station:'));
+}
+
+function hasParkedSignalRecords(own) {
+  return Object.keys(own.records || {}).some(isParkedSignalKey);
+}
+
+/**
+ * Park one absent durable record under its stable key: record, completed receipt, receipt
+ * rows, tracked pointer and its numeric-keyed clue/discovery subjects all leave the live
+ * numeric books together, so a local body reusing the saved number starts clean and can
+ * never revise or purge the absent hull's custody. Returns false when the body is present
+ * (not dormant) or the parked slot is taken.
+ */
+function parkSignalCustody(state, own, signalId) {
+  const record = own.records[signalId];
+  if (!record || !String(signalId).startsWith('signal:entity:')) return false;
+  const parkedKey = parkedSignalKey(record);
+  if (!parkedKey || own.records[parkedKey]) return false;
+  if (recordEntity(state, record)) return false;
+  const clueSubjects = own.clues && own.clues.subjects;
+  const manifestKey = 'manifest:' + record.entityId;
+  // A first-scan record carries no clue link yet (only revised readings stamp one);
+  // the numeric book row is still this hull's until a reuser's pulse revises it.
+  if (clueSubjects?.[manifestKey]
+    && (!record.clue?.subjectId || record.clue.subjectId === manifestKey)) {
+    record.parkedManifest = clueSubjects[manifestKey];
+    delete clueSubjects[manifestKey];
+  }
+  const discoverySubjects = own.discoveryMemory && own.discoveryMemory.subjects;
+  if (discoverySubjects) {
+    const parked = [];
+    for (const [key, row] of Object.entries(discoverySubjects)) {
+      if (row && String(row.entityId) === String(record.entityId) && key.endsWith(':' + row.entityId)) {
+        // Store the same prefix form detachSignalSubjects produces for live book rows.
+        parked.push([key.slice(0, key.lastIndexOf(':') + 1), row]);
+        delete discoverySubjects[key];
+      }
+    }
+    if (parked.length) record.parkedDiscoveries = parked;
+  }
+  if (own.trackedId === signalId) {
+    own.trackedId = null;
+    record.parkedTracked = true;
+  }
+  const receipt = own.completed[signalId] || null;
+  if (receipt) {
+    delete own.completed[signalId];
+    receipt.signalId = parkedKey;
+    receipt.id = `signal-receipt:${parkedKey}`;
+    own.completed[parkedKey] = receipt;
+  }
+  for (const row of own.receipts || []) {
+    if (row && row.signalId === signalId) {
+      row.signalId = parkedKey;
+      row.id = `signal-receipt:${parkedKey}`;
+    }
+  }
+  delete own.records[signalId];
+  record.id = parkedKey;
+  own.records[parkedKey] = record;
+  return true;
+}
+
+/**
+ * Pre-pulse dormancy sweep: durable records whose hull is absent from a different sector
+ * park before the scan pulse reaches any listener, so the pulse can only file live numeric
+ * subjects. Same-sector absence is death, not dormancy — those keep the purge path.
+ */
+function parkDormantSignalRecords(state, own) {
+  if (!state || !own || !own.records) return;
+  const currentSectorId = (state.world
+    && (state.world.currentSectorId || (state.world.activeSector && state.world.activeSector.id))) || null;
+  for (const id of Object.keys(own.records)) {
+    if (!id.startsWith('signal:entity:')) continue;
+    const record = own.records[id];
+    if (!record || !record.entityStable || record.entityStable.durable !== true) continue;
+    if (record.sectorId && currentSectorId && record.sectorId === currentSectorId) continue;
+    parkSignalCustody(state, own, id);
+  }
+}
+
+// Detach subject keys before attaching any destination. IDs can form a cycle.
+// Parked steps skip the numeric books entirely: their subjects ride on the record, and a
+// local reuser's book rows under the same numbers must never be scavenged onto them.
+function detachSignalSubjects(own, plan) {
+  const movers = new Map();
+  const clues = own.clues?.subjects;
+  for (const step of plan) {
+    if (step.record.parkedManifest) {
+      step.manifest = step.record.parkedManifest;
+      delete step.record.parkedManifest;
+    }
+    if (Array.isArray(step.record.parkedDiscoveries)) {
+      (step.discoveries ??= []).push(...step.record.parkedDiscoveries);
+      delete step.record.parkedDiscoveries;
+    }
+    if (step.parked) continue;
+    const id = String(step.record.entityId);
+    movers.set(id, step);
+    const key = 'manifest:' + id;
+    if (clues?.[key]) {
+      step.manifest = clues[key];
+      delete clues[key];
+    }
+  }
+  const subjects = own.discoveryMemory?.subjects;
+  if (!subjects) return;
+  for (const [key, row] of Object.entries(subjects)) {
+    const step = row && movers.get(String(row.entityId));
+    if (!step || !key.endsWith(':' + row.entityId)) continue;
+    (step.discoveries ??= []).push([key.slice(0, key.lastIndexOf(':') + 1), row]);
+    delete subjects[key];
+  }
+}
+
+function attachSignalSubjects(own, step, oldId, newId) {
+  if (step.manifest) {
+    const key = 'manifest:' + newId;
+    step.manifest.subjectId = key;
+    own.clues.subjects[key] ??= step.manifest;
+    if (step.record.clue?.subjectId === 'manifest:' + oldId) step.record.clue.subjectId = key;
+  }
+  for (const [prefix, row] of step.discoveries || []) {
+    row.entityId = newId;
+    row.subjectId = prefix + newId;
+    own.discoveryMemory.subjects[row.subjectId] ??= row;
+  }
+}
+
+/**
+ * The restore-remap fallback for a transient stamp the renumbered body no longer resolves
+ * by id: accepted only when the stamp carries at least one non-type descriptor (a sparse
+ * {type, generation} stamp proves any same-type body) and every stamped descriptor still
+ * matches the remapped body — occupantGeneration excepted, a respawn legitimately re-mints
+ * it. A bare numeric match never rebinds.
+ */
+function remappedEntityForRecord(state, record) {
+  const stamp = record && record.entityStable && record.entityStable.stamp;
+  if (!stamp || typeof stamp !== 'object') return null;
+  const hasDescriptor = ['role', 'factionId', 'name', 'kind', 'fieldId', 'asteroidSlotId', 'activityObjectSlotId']
+    .some((key) => stamp[key] != null);
+  if (!hasDescriptor) return null;
+  const remap = state && state.sessionEntityIdRemap;
+  if (!remap || typeof remap.get !== 'function') return null;
+  const mapped = remap.get(String(record.entityId)) ?? remap.get(record.entityId);
+  if (mapped == null || mapped === record.entityId) return null;
+  const moved = liveEntityById(state, mapped);
+  if (!moved) return null;
+  const proofStamp = { ...stamp };
+  delete proofStamp.occupantGeneration;
+  return stampMatchesEntity(moved, proofStamp) ? moved : null;
+}
+
+/**
+ * Reattach restored entity-keyed custody to the bodies a Continue actually spawned.
+ * Two-phase: resolve the full staleId → entity plan first, detach every stale record /
+ * completed / tracked ref, then attach — a renumber permutation (A lands on B's old id
+ * while B lands on A's) must never merge onto a still-pending occupant. A record already
+ * at the fresh id absorbs the mover's earned history only when the occupant itself
+ * resolves to the same entity; any other occupant is vacated, never merged onto. The
+ * record, its completed receipt, its receipts-ledger rows, the tracked pointer and its
+ * entity-keyed subjects all move to the current numeric id together.
+ * `unresolved`, when given, tracks restored record keys still awaiting resolution (see
+ * deserialize): resolved keys leave the set, and once the restore epilogue has run
+ * (`allowTerminal`) keys proven dead/gone purge fail-closed instead of pointing at a
+ * recycled numeric id forever. Runs on save:loaded and re-runs on sector:enter while
+ * unresolved keys remain — durable bodies outside the restored sector materialize only
+ * on entry, and their custody must follow without a second completion.
+ */
+function rebindRestoredSignalRecords(state, own, unresolved = null, allowTerminal = false) {
+  if (!state || !own || !own.records) return;
+  if (unresolved) {
+    for (const staleId of [...unresolved]) {
+      if (!own.records[staleId]) unresolved.delete(staleId);
+    }
+    // Parked dormant records (live unload, or parked by an earlier sweep) rebind on
+    // entry even when the restore set has drained.
+    if (!unresolved.size && !hasParkedSignalRecords(own)) return;
+  }
+  // Phase 1: resolve the whole staleId → entity plan before touching custody.
+  // Parked keys resolve through their stable identity exactly like stale numeric keys;
+  // a parked record already at the body's current number still moves to the live key.
+  const plan = [];
+  for (const [id, record] of Object.entries(own.records)) {
+    if (!record || record.entityId == null) continue;
+    const entityForm = id.startsWith('signal:entity:');
+    const parked = isParkedSignalKey(id);
+    if (!entityForm && !parked) continue;
+    if (entityForm && Number(id.slice('signal:entity:'.length)) !== Number(record.entityId)) continue;
+    let entity = record.entityStable ? recordEntity(state, record) : null;
+    if (!entity && record.entityStable) entity = remappedEntityForRecord(state, record);
+    if (!entity) continue;
+    if (entityForm && entity.id === record.entityId) continue;
+    plan.push({ staleId: id, record, entity, parked, freshId: `signal:entity:${entity.id}` });
+  }
+  // Phase 2: detach every stale record/completed/tracked ref before attaching any.
+  if (plan.length) detachSignalSubjects(own, plan);
+  const detached = new Map();
+  for (const step of plan) {
+    delete own.records[step.staleId];
+    const receipt = own.completed[step.staleId] || null;
+    if (receipt) delete own.completed[step.staleId];
+    const wasTracked = own.trackedId === step.staleId || step.record.parkedTracked === true;
+    if (step.record.parkedTracked === true) delete step.record.parkedTracked;
+    if (wasTracked && own.trackedId === step.staleId) own.trackedId = null;
+    // Snapshot the ledger rows by identity now: repointing by signalId during attach
+    // would cross-point rows a sibling mover already repointed onto this stale id.
+    const receiptRows = (own.receipts || []).filter((row) => row && row.signalId === step.staleId);
+    detached.set(step.staleId, { receipt, wasTracked, receiptRows });
+    if (unresolved) unresolved.delete(step.staleId);
+  }
+  // Phase 3: attach each mover onto its current id.
+  for (const step of plan) {
+    const { staleId, record, entity, freshId } = step;
+    const { receipt, wasTracked, receiptRows } = detached.get(staleId);
+    const oldId = record.entityId;
+    const newId = entity.id;
+    record.id = freshId;
+    record.entityId = newId;
+    if (record.sourceId != null && Number(record.sourceId) === Number(oldId)) record.sourceId = newId;
+    const freshStamp = captureEntitySelection(entity);
+    if (freshStamp) record.entityStable = freshStamp;
+    let occupant = own.records[freshId] || null;
+    if (occupant && occupant !== record && recordEntity(state, occupant) !== entity) {
+      // A saved hull may move onto the number of a second hull that has yet to
+      // materialize. Move that hull's books before attaching the incoming ones.
+      if (parkSignalCustody(state, own, freshId)) {
+        unresolved?.delete(freshId);
+        unresolved?.add(occupant.id);
+      } else {
+        purgeSignalCustody(own, freshId, newId);
+      }
+      occupant = null;
+    }
+    const repoint = (row) => {
+      row.signalId = freshId;
+      row.id = `signal-receipt:${freshId}`;
+      row.entityId = newId;
+    };
+    let survivor = record;
+    if (occupant && occupant !== record) {
+      // Same body already filed under the current id: fold the mover's earned history onto it.
+      survivor = occupant;
+      occupant.scanCount = Math.max(Number(occupant.scanCount) || 0, Number(record.scanCount) || 0);
+      const firstSeen = [occupant.firstSeenAt, record.firstSeenAt]
+        .filter((v) => v != null && Number.isFinite(Number(v)));
+      if (firstSeen.length) occupant.firstSeenAt = Math.min(...firstSeen.map(Number));
+      const lastScan = [occupant.lastScanAt, record.lastScanAt]
+        .filter((v) => v != null && Number.isFinite(Number(v)));
+      if (lastScan.length) occupant.lastScanAt = Math.max(...lastScan.map(Number));
+    } else {
+      own.records[freshId] = record;
+    }
+    if (receipt) {
+      repoint(receipt);
+      if (!own.completed[freshId]) own.completed[freshId] = receipt;
+    }
+    for (const filed of receiptRows) repoint(filed);
+    if (wasTracked && !own.completed[freshId] && !own.trackedId) {
+      own.trackedId = freshId;
+      survivor.status = 'tracked';
+    }
+    attachSignalSubjects(own, step, oldId, newId);
+  }
+  if (!unresolved || (!unresolved.size && !hasParkedSignalRecords(own))) return;
+  // Maintenance: resolved keys leave the set; proven-dead keys purge fail-closed.
+  const currentSectorId = (state.world
+    && (state.world.currentSectorId || (state.world.activeSector && state.world.activeSector.id))) || null;
+  for (const staleId of [...unresolved]) {
+    const record = own.records[staleId];
+    if (!record) { unresolved.delete(staleId); continue; }
+    const entity = record.entityStable ? recordEntity(state, record) : null;
+    if (entity) { unresolved.delete(staleId); continue; }
+    if (!allowTerminal || !record.entityStable) continue;
+    if (record.entityStable.durable === true) {
+      // Absence from the record's own materialized sector is proof of death; a different
+      // sector may still materialize the body on a later entry.
+      if (record.sectorId && currentSectorId && record.sectorId === currentSectorId) {
+        purgeSignalCustody(own, staleId, record.entityId);
+        unresolved.delete(staleId);
+      }
+      continue;
+    }
+    // Transient and unresolvable after the restore epilogue: the id+stamp path failed, the
+    // remap fallback found no proving body, and no later spawn can re-mint the stamped
+    // generation — purge fail-closed rather than orphan the custody on a dead number.
+    purgeSignalCustody(own, staleId, record.entityId);
+    unresolved.delete(staleId);
+  }
+  // Survivors are absent durable hulls (other sector, or no sector stamped): park them
+  // under their stable key so a local body holding the saved number can never inherit,
+  // revise or purge them. The parked key stays unresolved-tracked for the entry sweep.
+  for (const staleId of [...unresolved]) {
+    const record = own.records[staleId];
+    if (!record || !String(staleId).startsWith('signal:entity:')) continue;
+    if (!record.entityStable || record.entityStable.durable !== true) continue;
+    if (parkSignalCustody(state, own, staleId)) {
+      unresolved.delete(staleId);
+      unresolved.add(record.id);
+    }
+  }
 }
 
 const HAIL_REFUSAL_TEXT = Object.freeze({
@@ -518,7 +862,7 @@ function isAnomalyLike(entity) {
   return entity && (entity.type === 'anomaly' || data.poiType === 'anomaly');
 }
 
-function appendNonCollidingScanTargets(state, origin, radius, out) {
+function appendNonCollidingScanTargets(state, origin, radius, out, membership = null) {
   if (!state || !origin || !out) return out;
   const seen = new Set();
   for (let i = 0; i < out.length; i++) {
@@ -535,7 +879,12 @@ function appendNonCollidingScanTargets(state, origin, radius, out) {
     seen.add(entity.id);
     out.push(entity);
   };
-  const wreckRows = queryLane(state, 'wrecks', _nonCollidingWreckScratch, 'list');
+  // Same 'wrecks'/'list' lane as the legacy fresh build; with the pulse
+  // struct this returns its one shared list (read-only here -- the loop
+  // below only pushes into `out`), with no struct the exact fresh build
+  // into our scratch. Clearing our scratch afterwards is a no-op on the
+  // struct path and the required release on the fallback path.
+  const wreckRows = wreckRowsFor(state, membership, _nonCollidingWreckScratch);
   for (let i = 0; i < wreckRows.length; i++) consider(wreckRows[i]);
   _nonCollidingWreckScratch.length = 0;
   const pois = state.world && state.world.activeSector && state.world.activeSector.pois;
@@ -738,7 +1087,7 @@ function signalKindForLivingPoi(row) {
   return null;
 }
 
-function collectSignalCandidates(state, sectorId, origin, nearby = [], profile = scannerProfileForState(state)) {
+function collectSignalCandidates(state, sectorId, origin, nearby = [], profile = scannerProfileForState(state), membership = null) {
   const byId = new Map();
   const add = (candidate) => {
     if (!candidate || !candidate.id || !candidate.pos || !candidate.kind) return;
@@ -919,7 +1268,7 @@ function collectSignalCandidates(state, sectorId, origin, nearby = [], profile =
     });
   }
 
-  for (const place of discoveryPlaceCandidates(state, origin, state.simTime || 0, nearby)) add(place);
+  for (const place of discoveryPlaceCandidates(state, origin, state.simTime || 0, nearby, membership)) add(place);
 
   return [...byId.values()].sort(compareSignalRows);
 }
@@ -965,15 +1314,18 @@ function pruneSignalRecords(own) {
   const ids = Object.keys(own.records || {});
   if (ids.length <= SIGNAL_RECORD_CAP) return;
   ids.sort((a, b) => {
-    const aProtected = a === own.trackedId || !!own.completed[a] || retainedSongReading(a, own.records[a]);
-    const bProtected = b === own.trackedId || !!own.completed[b] || retainedSongReading(b, own.records[b]);
+    const aProtected = a === own.trackedId || !!own.completed[a] || retainedSongReading(a, own.records[a])
+      || own.records[a]?.parkedTracked === true;
+    const bProtected = b === own.trackedId || !!own.completed[b] || retainedSongReading(b, own.records[b])
+      || own.records[b]?.parkedTracked === true;
     if (aProtected !== bProtected) return aProtected ? 1 : -1;
     const time = (Number(own.records[a] && own.records[a].lastScanAt) || 0)
       - (Number(own.records[b] && own.records[b].lastScanAt) || 0);
     return time || a.localeCompare(b);
   });
   for (const id of ids.slice(0, Math.max(0, ids.length - SIGNAL_RECORD_CAP))) {
-    if (id !== own.trackedId && !own.completed[id] && !retainedSongReading(id, own.records[id])) delete own.records[id];
+    if (id !== own.trackedId && !own.completed[id] && !retainedSongReading(id, own.records[id])
+      && own.records[id]?.parkedTracked !== true) delete own.records[id];
   }
 }
 
@@ -1125,6 +1477,8 @@ export const scanner = {
     this.registry = ctx.registry || null;
     this._scratch = [];
     this._cooldownUntil = 0;
+    this._signalRebindUnresolved = new Set();
+    this._signalRebindLoaded = false;
     ensureSignalState(this.state);
     this._contactHail = null;
     this._contactHailBinding = null;
@@ -1144,6 +1498,15 @@ export const scanner = {
     this._onContactHailRequest = (payload) => this._requestContactHail(payload || {});
     this._onContactHailChoice = (payload) => this._chooseContactHail(payload || {});
     this._onContactHailReset = () => this._resetContactHail('lifecycle');
+    // Restored custody rebinds here: persistent actors have respawned and the session
+    // remap is complete by the save:loaded epilogue, and the sim stays frozen until
+    // then, so no tick can finish or follow a stale tracked id in between.
+    this._onSaveLoadedRebind = () => {
+      this._signalRebindLoaded = true;
+      if (this.state) {
+        rebindRestoredSignalRecords(this.state, ensureSignalState(this.state), this._signalRebindUnresolved, true);
+      }
+    };
     this._onContactHailCancel = (payload) => {
       if (payload?.requestId === this._contactHail?.requestId && payload?.targetId === this._contactHail?.targetId) {
         this._clearContactHail('closed');
@@ -1157,7 +1520,14 @@ export const scanner = {
     // target unreachable and the cooldown comparable only to the old roster's clock. The open
     // offer itself stays availability-polled at 5 Hz (a continuous enter may keep the target),
     // so only the latch clears here.
-    this._onContactHailSectorEnter = () => { this._contactHailHeaveTo = null; };
+    this._onContactHailSectorEnter = () => {
+      this._contactHailHeaveTo = null;
+      // Durable bodies outside the restored sector materialize only on entry — re-run
+      // the rebind while restored records remain unresolved (no-op once the set drains).
+      if (this.state) {
+        rebindRestoredSignalRecords(this.state, ensureSignalState(this.state), this._signalRebindUnresolved, this._signalRebindLoaded);
+      }
+    };
     this._onOrchardTowComplete = payload => this._guideOrchardPickup(payload);
     this._onOrchardTowLost = payload => {
       if(payload?.jobId === this._orchardTowGuidance?.jobId)this._orchardTowGuidance=null;
@@ -1178,6 +1548,7 @@ export const scanner = {
       this.bus.on('mode:changed', this._onContactHailReset);
       this.bus.on('save:restoring', this._onContactHailReset);
       this.bus.on('save:loaded', this._onContactHailReset);
+      this.bus.on('save:loaded', this._onSaveLoadedRebind);
       this.bus.on('sector:enter', this._onContactHailSectorEnter);
       for (const evt of RESIDENT_WORK_DIRTY_EVENTS) this.bus.on(evt, this._onResidentWorkDirty);
       // E1/H8 payoff: a shattered echo scatters sensor ghosts. The scanner owns ghost
@@ -1192,6 +1563,8 @@ export const scanner = {
     // The pulse cooldown is keyed on absolute simTime; a fresh run restarts the clock at 0,
     // so a late-run pulse must not keep scanning locked for the whole old timestamp.
     this._cooldownUntil = 0;
+    this._signalRebindUnresolved = new Set();
+    this._signalRebindLoaded = false;
     if (this.state) this.state.signalInvestigation = freshSignalState();
     const survey = this.registry && this.registry.get && this.registry.get('scanReveal');
     if (survey && typeof survey.newGame === 'function') survey.newGame();
@@ -1314,16 +1687,22 @@ export const scanner = {
     const origin = pos2(player.pos);
     const profile = scannerProfileForState(state);
     const found = { asteroids: 0, wrecks: 0, anomalies: 0 };
-    const candidates = queryNearbyEntities(state, origin, profile.nearRadius, this._scratch, state.entityList);
-    if (hasActiveSpatialHash(state.spatialHash)) {
-      appendNonCollidingScanTargets(state, origin, profile.nearRadius, candidates);
-    }
-
     // The scanner-owned pulse fields are the authored-motion acceptance gate: only a pulse that
     // carries this source, the emitting scanner's entity id and a monotonically increasing
     // sequence may retrigger the dish rig (ANI-01 — replayed or foreign pulses never reach it).
     this._pulseSeq = (this._pulseSeq || 0) + 1;
-    this.bus.emit('scan:pulse', {
+    const membership = createScanPulseMembership();
+    const candidates = queryNearbyEntities(state, origin, profile.nearRadius, this._scratch, state.entityList);
+    // Only a published step grid makes queryNearbyEntities fill the scanner-owned
+    // scratch; the cold fallback returns the borrowed roster, which must never be
+    // appended to. Supplemental wrecks/POIs retain off-grid targets in the scratch.
+    if (hasStepSpatialQuery(state)) {
+      appendNonCollidingScanTargets(state, origin, profile.nearRadius, candidates, membership);
+    }
+    // Absent remote durable custody parks before the pulse, so this pulse's reveals can
+    // only file live numeric subjects — never revise a dormant hull's manifest/discovery.
+    parkDormantSignalRecords(state, ensureSignalState(state));
+    emitScanPulse(this.bus, {
       pos: origin,
       radius: profile.nearRadius,
       source: 'player-scanner',
@@ -1331,7 +1710,7 @@ export const scanner = {
       scannerGeneration: player.occupantGeneration,
       seq: this._pulseSeq,
       simTime: now,
-    });
+    }, membership);
 
     for (const entity of candidates) {
       if (!entity || !entity.alive || entity.id === player.id || !entity.pos) continue;
@@ -1414,7 +1793,7 @@ export const scanner = {
     }
 
     if (sectorId) this._pingHiddenPois(state, sectorId, origin, profile.poiRadius);
-    const signals = this._scanSignals(state, sectorId, origin, now, candidates, profile);
+    const signals = this._scanSignals(state, sectorId, origin, now, candidates, profile, membership);
     this.bus.emit('scan:completed', { targetId: null, sectorId, found, signalCount: signals.length });
     if (signals.length) this.bus.emit('signal:scanResults', {
       sectorId,
@@ -1451,9 +1830,9 @@ export const scanner = {
     }
   },
 
-  _scanSignals(state, sectorId, origin, now, candidates, profile = scannerProfileForState(state)) {
+  _scanSignals(state, sectorId, origin, now, candidates, profile = scannerProfileForState(state), membership = null) {
     const own = ensureSignalState(state);
-    const raw = collectSignalCandidates(state, sectorId, origin, candidates, profile);
+    const raw = collectSignalCandidates(state, sectorId, origin, candidates, profile, membership);
     // A fitted Triangulation Suite tightens the bearing solver: the default three-pulse anomaly fix
     // closes in two. Authored counts that differ from the default win untouched; the default
     // (authored 3 or omitted) is what the suite tightens — see effectiveAnomalyRequiredPings.
@@ -1463,8 +1842,38 @@ export const scanner = {
       const resonanceSignal = candidate.resonanceScanResponse === true
         && isResonanceObeliskSignal(sectorId, candidate.sourceId);
       const repeatableSignal = resonanceSignal || candidate.repeatableScannerSignal === true;
-      if (own.completed[candidate.id] && !repeatableSignal) continue;
-      const previous = own.records[candidate.id] || null;
+      // Entity-keyed custody attaches only when continuity proves the same body — the
+      // identity owner's call: durable selections by equal stable key, otherwise the
+      // previous stamp must still match the live body (descriptors gained since the
+      // stamp, or a later durable binding, do not refute the same body; a recycled
+      // id's fresh spawn fails the stamp). Stable-string ids (poi/living/site) carry
+      // their own identity and keep the plain lookup.
+      let previous = own.records[candidate.id] || null;
+      let completedHere = own.completed[candidate.id] || null;
+      if (previous && candidate.id.startsWith('signal:entity:')) {
+        const prevSelection = previous.entityStable;
+        const sameBody = prevSelection && candidate.entityStable
+          && prevSelection.durable === true && candidate.entityStable.durable === true
+          ? prevSelection.key === candidate.entityStable.key
+          : !!(prevSelection && prevSelection.stamp
+            && stampMatchesEntity(liveEntityById(state, candidate.entityId), prevSelection.stamp));
+        if (!sameBody) {
+          // An absent remote durable hull is dormant, not dead: park its custody under
+          // its stable key instead of purging it into the local reuser's fresh record.
+          const dormantRemote = previous.entityStable && previous.entityStable.durable === true
+            && previous.sectorId && sectorId && previous.sectorId !== sectorId
+            && !recordEntity(state, previous);
+          if (dormantRemote && parkSignalCustody(state, own, candidate.id)) {
+            previous = null;
+            completedHere = null;
+          } else {
+            purgeSignalCustody(own, candidate.id, candidate.entityId);
+            previous = null;
+            completedHere = null;
+          }
+        }
+      }
+      if (completedHere && !repeatableSignal) continue;
       if (candidate.kind === 'anomaly' && candidate.requiresTriangulation && !candidate.triangulated) {
         const config = candidate.triangulation && typeof candidate.triangulation === 'object'
           ? candidate.triangulation
@@ -1597,7 +2006,7 @@ export const scanner = {
         record.classification = 'RESONANCE OBELISK';
         record.detail = `Pulse interval ${response.pulseIntervalS.toFixed(1)} s. ${counted(scanCount, 'scan', 'scans')} logged; Vael watch cadence target ${response.patrolIntervalS} s.`;
         record.resonance = response;
-        if (own.completed[candidate.id]) {
+        if (completedHere) {
           record.status = 'investigated';
           record.trackable = false;
         }
@@ -1615,7 +2024,7 @@ export const scanner = {
           ...response,
         });
       }
-      if (own.completed[candidate.id]) {
+      if (completedHere) {
         record.status = 'investigated';
         record.trackable = false;
       }
@@ -2448,6 +2857,28 @@ export const scanner = {
     this.state.signalInvestigation = normalizeSignalState(data);
     const survey = this.registry && this.registry.get && this.registry.get('scanReveal');
     if (survey && typeof survey.deserialize === 'function') survey.deserialize(data && data.wreckSurvey);
+    const own = this.state.signalInvestigation;
+    // Legacy unstamped entity-keyed custody can never rebind (the sweep needs a stamp to
+    // prove the body), so fail closed on its tracked pointer here: the course must not
+    // follow whoever holds the saved numeric id after Continue.
+    const trackedRecord = own.trackedId ? own.records[own.trackedId] : null;
+    if (trackedRecord && trackedRecord.entityId != null && trackedRecord.entityStable == null
+      && String(own.trackedId).startsWith('signal:entity:')) {
+      own.trackedId = null;
+    }
+    // Rebinding waits for save:loaded: persistent actors respawn after this deserialize
+    // inside the restore and the sim stays frozen until the epilogue, so no tick can
+    // finish or follow a stale tracked id meanwhile. It then re-runs on sector:enter
+    // while any restored record remains unresolved (durable bodies materialize on
+    // entry into their sector).
+    this._signalRebindLoaded = false;
+    this._signalRebindUnresolved = new Set(
+      Object.keys(own.records).filter((id) => {
+        const row = own.records[id];
+        return row && row.entityId != null && row.entityStable
+          && (id.startsWith('signal:entity:') || isParkedSignalKey(id));
+      }),
+    );
   },
 
   destroy() {
@@ -2468,6 +2899,7 @@ export const scanner = {
         this.bus.off('mode:changed', this._onContactHailReset);
         this.bus.off('save:restoring', this._onContactHailReset);
         this.bus.off('save:loaded', this._onContactHailReset);
+        if (this._onSaveLoadedRebind) this.bus.off('save:loaded', this._onSaveLoadedRebind);
         this.bus.off('sector:enter', this._onContactHailSectorEnter);
         if (this._onResidentWorkDirty) for (const evt of RESIDENT_WORK_DIRTY_EVENTS) this.bus.off(evt, this._onResidentWorkDirty);
       }
@@ -2483,6 +2915,7 @@ export const scanner = {
     this._onContactHailRequest = null;
     this._onContactHailChoice = null;
     this._onContactHailReset = null;
+    this._onSaveLoadedRebind = null;
     this._onContactHailSectorEnter = null;
     this._onOrchardTowComplete = null;
     this._onOrchardTowLost = null;

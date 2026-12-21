@@ -22,9 +22,16 @@ import { createBreakwaterSpurFreight } from './freight.js';
 import { buildBreakwaterSpurOffer, breakwaterSiteGlobal, getBreakwaterSpurStatus } from './readModel.js';
 import { installBreakwaterSpurSaveAdapter, normalizeBreakwaterSpurRow } from './persistence.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { queryLane } from '../../core/entityQuery.js';
 
 const PH = BREAKWATER_PHASE;
 const COURSE_APPROACH = { x: BREAKWATER_SITE_LOCAL.x, z: BREAKWATER_SITE_LOCAL.z + 90 };
+
+// The shared query preserves Map insertion order and handles a cold index.
+function beltoutStation(state) {
+  return queryLane(state, 'stations', [], 'map')
+    .find(e => e.data?.stationId === BREAKWATER_CONSIGNMENT.destStationId);
+}
 
 // Nessa Vale — dry, practical freight dispatcher. She refers only to facts
 // that actually occurred; every line keys off a real transition.
@@ -236,9 +243,7 @@ export function createBreakwaterSpurSystem() {
       this.freight.update(row);
       const player=this._player(), load=row.looseLoad;
       const carryingConsignment=load?.kind==='consignment' && load.status==='in_transit' && player?.pos;
-      const destination=carryingConsignment
-        ? [...(this.state.entities?.values?.() || [])].find(e=>e.alive!==false && e.type==='station' && e.data?.stationId===BREAKWATER_CONSIGNMENT.destStationId)
-        : null;
+      const destination=carryingConsignment ? beltoutStation(this.state) : null;
       const nearDestination=carryingConsignment && destination?.pos
         && Math.hypot(player.pos.x-destination.pos.x,player.pos.z-destination.pos.z)<=BREAKWATER_CONSIGNMENT.handoffRadius+80;
       if (!nearDestination) this._destinationOffer=false;

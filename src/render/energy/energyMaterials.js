@@ -184,8 +184,7 @@ const RIBBON_FRAGMENT = /* glsl */`
   // envelope is a protected hand-tuned value (build plan §3.5 row 2).
   uniform float uStrain;   // 0..1 past-capture working read — drives the visible shiver, not the colour ramp
   uniform float uWhip;     // 0..1 snap/latch recoil envelope
-  // 0→1 progress of the latch kinetic wave: one bright band rushing the chord from the anchor
-  // (vAlong 1) back to the ship (vAlong 0) in the first beat after the hitch bites. 1 = spent.
+  // 0 = ship, 0.5 = bite at the attachment, 1 = reflection spent.
   uniform float uLatchWave;
   // PIC-13: stored swing energy, 0..1. The sim publishes tether.strainGlow (the whipStrainGlow
   // law in tetherGameplay.js) and vfx.js transports it; nothing downstream re-derives it from
@@ -249,13 +248,15 @@ const RIBBON_FRAGMENT = /* glsl */`
     float stressEnvelope = 0.72 + 0.28 * ribbonSine(vAlong * 17.2788 - uTime * 3.1 + 0.7);
     float shiver = compression * stressEnvelope * (uStrain * uStrain * 0.9 + uOverload * 1.1);
 
-    // Latch kinetic wave: a single bright band collapsing from the anchor end (vAlong 1) toward
-    // the ship (vAlong 0) as uLatchWave sweeps 0→1, dimming as it arrives. A bounded one-shot, not
-    // a marching pattern — it is the hook's energy visibly running home to the hull.
-    float waveT = clamp(uLatchWave, 0.0, 1.0);
+    // One band reverses at the hitch. Slack absorbs the incident light,
+    // while a loaded attachment sends a weaker pulse back down the cable.
+    float waveT = clamp(uLatchWave, 0.0, 1.0) * 2.0;
+    float waveCenter = 1.0 - abs(1.0 - waveT);
+    float reflection = 0.55 * smoothstep(0.35, 0.55, t);
+    float waveGain = mix(1.0, reflection, min(waveT, 1.0)) * min(1.0, 2.0 - waveT);
     float alongPixel = fwidth(vAlong);
     float waveBand = (1.0 - smoothstep(0.015 - alongPixel * 0.5, 0.16 + alongPixel * 0.5,
-      abs(vAlong - (1.0 - waveT)))) * (1.0 - waveT);
+      abs(vAlong - waveCenter))) * waveGain;
 
     // Colour: the authored tension colour lives in the sheath; the filament saturates to white.
     vec3 sheathColor = mix(uColor, vec3(1.0, 0.30, 0.10), uOverload * 0.8);

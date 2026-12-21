@@ -6,11 +6,13 @@ import { isAssignedFleetBody, isBlackFlagAdventure, SHIPJACK_HANDOFF_RANGE_WU } 
 import { MODULES } from '../data/modules.js';
 import { WEAPONS } from '../data/weapons.js';
 import { normalizeNonStarterShipAppearance, normalizeShipAppearance } from '../core/shipAppearance.js';
+import { occupantGenerationOf } from '../core/entity.js';
 
 const TRANSFER_CAP = 1024; // Terminal keys never evict: saturation fails closed, never replays.
 const SAFE_ID = /^[A-Za-z0-9_:.\-]{1,128}$/;
 const HULLS = new Map(SHIPS.map(def => [def.id, def]));
 const COMPONENTS = new Map([...MODULES, ...WEAPONS].map(def => [def.id, def]));
+const WEAPON_IDS = new Set(WEAPONS.map(def => def.id));
 
 function planAdmission(owner, to, vesselId) {
   const p = owner.state.player;
@@ -60,7 +62,7 @@ function planAdmission(owner, to, vesselId) {
       const key = component?.slotType === 'engine' ? 'subsystem_drive'
         : component?.slotType === 'sensor' ? 'subsystem_sensor'
           : component?.slotType === 'reactor' ? 'subsystem_power'
-            : (component?.slotType === 'weapon' || WEAPONS.some(w => w.id === defId)) ? 'subsystem_weapon' : null;
+            : (component?.slotType === 'weapon' || WEAPON_IDS.has(defId)) ? 'subsystem_weapon' : null;
       const sub = key && subs[key];
       if (sub && Number.isFinite(sub.health) && sub.maxHealth > 0) {
         const existing = owned.fittedInstances[slot].condition;
@@ -163,14 +165,13 @@ export function captureAndTransfer(owner, request = {}) {
   previous.vesselId ||= from.data.vesselId;
   // A legacy live body may have relied on its player-only default; keep that look after parking.
   if (!from.data.appearance) from.data.appearance = normalizeShipAppearance(previous.appearance, previous.defId);
-  from.isPlayer = false;
+  commitPilotSeat(state, from, to);
   from.flags ||= {};
   from.flags.persistent = true;
   from.data.ai = null;
   from.data.intent = null;
   from.data.shipjackParked = true;
   from.data.combat = { targetId: null, lockTarget: null, lockProgress: 0 };
-  to.isPlayer = true;
   to.flags ||= {};
   to.flags.persistent = true;
   // A captured hull is the player's now: no encounter release timer may sweep it.
@@ -187,15 +188,21 @@ export function captureAndTransfer(owner, request = {}) {
   to.data.fittedInstances = owned.fittedInstances;
   if (owned.appearance) to.data.appearance = normalizeShipAppearance(owned.appearance, owned.defId);
   delete to.data.cargo; // Cargo now has exactly one canonical owned/live hold.
-  state.playerId = to.id;
   p.activeShipIndex = index;
   p.targetId = null;
   const health = Object.fromEntries(['hull', 'shield', 'cap', 'armorHp'].map(key => [key, to[key]]));
   const weapons = to.data.weapons || [];
   owner.recomputeEntity(to.id, owned.fittings);
   for (const [key, value] of Object.entries(health)) if (Number.isFinite(value)) to[key] = Math.min(value, to[key === 'armorHp' ? 'armorMax' : key + 'Max'] ?? Infinity);
+  // First old row per (slotIndex, defId) wins, exactly as the per-weapon find did.
+  const oldBySlot = new Map();
+  for (const item of weapons) {
+    let byDefId = oldBySlot.get(item.slotIndex);
+    if (!byDefId) { byDefId = new Map(); oldBySlot.set(item.slotIndex, byDefId); }
+    if (!byDefId.has(item.defId)) byDefId.set(item.defId, item);
+  }
   for (const weapon of to.data.weapons || []) {
-    const old = weapons.find(item => item.slotIndex === weapon.slotIndex && item.defId === weapon.defId);
+    const old = oldBySlot.get(weapon.slotIndex)?.get(weapon.defId);
     if (old) { weapon._cooldown = old._cooldown; weapon._heat = old._heat; }
   }
   // Remove any one-tick NPC/player continuous force from this body's previous controller.
@@ -208,4 +215,20 @@ export function captureAndTransfer(owner, request = {}) {
   owner.bus.emit('ship:controlTransferred', receipt);
   owner.publishActiveRoleContext({ source: 'physical_handoff', previousDefId: previous.defId, announce: true });
   return receipt;
+}
+
+// The shipjack transaction has already validated both bodies before moving cargo.
+// Birth and recovery validate the exact live body here, without touching the
+// durable shipjack journal. Re-seating the same occupant is idempotent.
+function commitPilotSeat(state, from, to) {
+  if (from && from !== to) from.isPlayer = false;
+  to.isPlayer = true;
+  state.playerId = to.id;
+}
+
+export function assignPilotSeat(state, body, expectedLife = occupantGenerationOf(body)) {
+  if (!body || body.type !== 'ship' || state.entities.get(body.id) !== body
+      || occupantGenerationOf(body) !== expectedLife) return false;
+  commitPilotSeat(state, state.entities.get(state.playerId), body);
+  return true;
 }

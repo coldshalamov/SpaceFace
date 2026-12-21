@@ -61,7 +61,8 @@ export function normalizeEmpireState(raw, simTime = 0) {
   // Doctrines map
   const doctrines = {};
   if (raw.doctrines && typeof raw.doctrines === 'object') {
-    for (const id of Object.keys(raw.doctrines)) {
+    for (const id in raw.doctrines) {
+      if (!Object.hasOwn(raw.doctrines, id)) continue;
       if (!BELT_DOCTRINE_BY_ID.has(id)) continue;
       const entry = raw.doctrines[id];
       if (!entry) continue;
@@ -169,7 +170,10 @@ export function normalizeSiteDrones(drones) {
 
 export function getEmpireModifiers(empire) {
   const unlocked = empire && typeof empire.doctrines === 'object' ? empire.doctrines : {};
-  const unlockedIds = Object.keys(unlocked).filter((id) => !!unlocked[id] && BELT_DOCTRINE_BY_ID.has(id));
+  const unlockedIds = [];
+  for (const id of Object.keys(unlocked)) {
+    if (!!unlocked[id] && BELT_DOCTRINE_BY_ID.has(id)) unlockedIds.push(id);
+  }
   const mods = {
     unlockedIds,
     extractorYieldMult: 0,
@@ -452,8 +456,7 @@ export function computeSectorSupplyMatrix(sitesSys, sectorId = null) {
       // show the rate the rock really runs at once a line is drawn.
       const neighbourMult = typeof sitesSys.neighbourLift === 'function'
         ? (Number(sitesSys.neighbourLift(site).mult) || 1) : 1;
-      const produces = new Set();
-      const consumes = new Set();
+      // prodByGood/consByGood carry first-touch key order, so no separate goods sets are kept.
       const prodByGood = {};
       const consByGood = {};
       let dark = 0;
@@ -469,7 +472,6 @@ export function computeSectorSupplyMatrix(sitesSys, sectorId = null) {
           const rRow = ensureGoodRow('cmdty_regocrete');
           rRow.prodPerMin = round3(rRow.prodPerMin + spec.passiveRegocretePerMin);
           prodByGood.cmdty_regocrete = round3((prodByGood.cmdty_regocrete || 0) + spec.passiveRegocretePerMin);
-          produces.add('cmdty_regocrete');
         }
         if (d.kind === 'orbital_shipyard') hasTier3OrDrydock = true;
       }
@@ -480,18 +482,24 @@ export function computeSectorSupplyMatrix(sitesSys, sectorId = null) {
         const dRow = ensureGoodRow('cmdty_ore_iron');
         dRow.prodPerMin = round3(dRow.prodPerMin + droneRate);
         prodByGood.cmdty_ore_iron = round3((prodByGood.cmdty_ore_iron || 0) + droneRate);
-        produces.add('cmdty_ore_iron');
       }
 
       let shareByNet = null;
       const networkShare = (key) => {
         if (!shareByNet) {
           shareByNet = {};
+          // First machine wins a tied id, matching the old find() scan; built fresh per call.
+          const machineById = new Map();
+          for (const m of site.machines || []) {
+            if (!m) continue;
+            const mId = m.id;
+            if (!machineById.has(mId)) machineById.set(mId, m);
+          }
           for (const comp of rt?.powerComps || []) {
             let gen = 0;
             let draw = 0;
             for (const mid of comp.machineIds) {
-              const pm = (site.machines || []).find((x) => x.id === mid);
+              const pm = machineById.get(mid);
               const pdef = pm && SITE_MACHINE_BY_ID.get(pm.defId);
               if (!pdef) continue;
               const pcap = machineCapability(pdef, rt?.geo?.[pm.id] || null, pm.mode);
@@ -537,7 +545,6 @@ export function computeSectorSupplyMatrix(sitesSys, sectorId = null) {
             const row = ensureGoodRow(inGood);
             row.consPerMin = round3(row.consPerMin + cRate);
             consByGood[inGood] = round3((consByGood[inGood] || 0) + cRate);
-            consumes.add(inGood);
           }
           const outMap = rec.output || rec.outputs || {};
           for (const [outGood, qty] of Object.entries(outMap)) {
@@ -546,7 +553,6 @@ export function computeSectorSupplyMatrix(sitesSys, sectorId = null) {
             const row = ensureGoodRow(outGood);
             row.prodPerMin = round3(row.prodPerMin + pRate);
             prodByGood[outGood] = round3((prodByGood[outGood] || 0) + pRate);
-            produces.add(outGood);
           }
         } else if (cap.outputsPerMin) {
           for (const [outGood, baseRate] of Object.entries(cap.outputsPerMin)) {
@@ -555,7 +561,6 @@ export function computeSectorSupplyMatrix(sitesSys, sectorId = null) {
             const row = ensureGoodRow(outGood);
             row.prodPerMin = round3(row.prodPerMin + pRate);
             prodByGood[outGood] = round3((prodByGood[outGood] || 0) + pRate);
-            produces.add(outGood);
           }
         }
       }
@@ -575,13 +580,13 @@ export function computeSectorSupplyMatrix(sitesSys, sectorId = null) {
         const res = Math.max(0, Number(minU) || 0);
         if (res > 0) ensureGoodRow(g).reservedU += res;
       }
-      for (const g of produces) {
+      for (const g of Object.keys(prodByGood)) {
         if (!site.exportOff?.[g]) ensureGoodRow(g).exportingSites += 1;
       }
 
-      const activeLinks = (site.links || []).filter((l) => l && l.active !== false);
-      activeLinkCount += activeLinks.length;
-      for (const l of activeLinks) {
+      for (const l of site.links || []) {
+        if (!l || l.active === false) continue;
+        activeLinkCount += 1;
         if (l.kind === 'material' && l.goodId && rowsByGood[l.goodId]) {
           rowsByGood[l.goodId].linkedOut += 1;
         }
@@ -596,8 +601,8 @@ export function computeSectorSupplyMatrix(sitesSys, sectorId = null) {
         genMw: round3(siteGenMw),
         drawMw: round3(siteDrawMw),
         netMw: round3(siteGenMw - siteDrawMw),
-        produces: Array.from(produces),
-        consumes: Array.from(consumes),
+        produces: Object.keys(prodByGood),
+        consumes: Object.keys(consByGood),
         prodByGood,
         consByGood,
         stock: siteStock,

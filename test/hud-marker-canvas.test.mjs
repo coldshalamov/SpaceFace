@@ -265,3 +265,25 @@ test('the HUD has one canvas paint path and no mounted DOM copies of migrated ma
   assert.ok(css.includes('#ui-root > .sf-marker-canvas,\n#hud > .sf-marker-canvas') && css.includes('pointer-events: none'),
     'the marker canvas can never intercept HUD input');
 });
+
+import { createScreenProjectionMemo } from '../src/ui/flightViewProjection.js';
+
+test('Massline shares repeated world samples without collapsing cloak and orbit marks', () => {
+  const ctx = fakeContext(), layer = fakeLayer(ctx);
+  const borrowed = {}, calls = [];
+  const project = p => {
+    calls.push([p.x, p.z]);
+    return Object.assign(borrowed, { x: p.x, y: p.z, onScreen: true });
+  };
+  const projections = createScreenProjectionMemo();
+  projections.begin(project);
+  const ring = { show: true, x: 320, z: 216, radius: 36 };
+  const massline = {
+    active: true, cloak: ring, orbit: { ...ring }, threat: {}, snag: {},
+    ghost: { show: true, count: 3, points: [ring, { x: 356, z: 216 }, ring] },
+  };
+  paintFlightMarkers(layer, { projections, worldToScreen: project, massline });
+  assert.deepEqual(calls, [[320, 216], [356, 216]]);
+  assert.equal(ctx.calls.filter(([op, x, y]) => op === 'translate' && x === 320 && y === 216).length, 2);
+  projections.end();
+});

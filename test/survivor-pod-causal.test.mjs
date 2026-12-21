@@ -179,6 +179,8 @@ test('eject roll is deterministic for seed+identity', () => {
 test('crewed death can eject one tetherable persistent pod', () => {
   const h = boot();
   try {
+    const ejections = [];
+    h.bus.on('survivorPod:ejected', event => ejections.push(event));
     // Brute-force a few identities until the deterministic roll accepts one (chance 42%).
     let pod = null;
     for (let i = 0; i < 40 && !pod; i++) {
@@ -191,6 +193,9 @@ test('crewed death can eject one tetherable persistent pod', () => {
       if (live.length) pod = live[live.length - 1];
     }
     assert.ok(pod, 'expected at least one eject across 40 deterministic identities');
+    assert.equal(ejections.length, 1);
+    assert.ok(ejections[0].memoryId);
+    assert.equal(ejections[0].memoryId, pod.data.survivorPodCausal.memoryId);
     assert.equal(pod.type, 'payload');
     assert.equal(pod.data.payloadType, CAUSAL_SURVIVOR_PAYLOAD_TYPE);
     assert.equal(pod.flags.persistent, true);

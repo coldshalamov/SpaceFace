@@ -76,3 +76,58 @@ test('mixed visible rows project only the size-selectable cohort and preserve it
   assert.deepEqual(widths.slice(80), expected.slice(80), 'selected props keep their exact projected envelope');
   assert.ok(widths.slice(0, 80).every(width => width === 0));
 });
+
+import * as THREE from 'three';
+import { createLoadedPackage } from '../src/render/renderPackageLoader.js';
+import { entityVisualCullRadius } from '../src/render/visualCullRadius.js';
+
+function hullPackage(template) {
+  return createLoadedPackage({
+    assetId: 'test.hull', kind: 'ship', nodes: [], anchors: [], dynamicGroups: [],
+  }, template, 'fixture.glb', {
+    entry: { key: 'fixture', packageOwner: {} }, createOwner: () => ({}),
+    residency: { retain: () => true },
+  });
+}
+
+import { installWholeShipLodFamilyController } from '../src/render/partsLibrary.js';
+import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
+
+test('retained family publishes fitted tiers and covers both sides of the detach gap', () => {
+  const entity = makeEnemySpawnSpec('lancer_sniper', 2, { x: 0, z: 0 });
+  const boundary = new THREE.Group();
+  new THREE.Scene().add(boundary);
+  const template = new THREE.Group();
+  for (const [name, width] of [['LOD0_body', 200], ['LOD2_body', 80]]) {
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(width, 2, 6));
+    leaf.name = name;
+    template.add(leaf);
+  }
+  const pkg = hullPackage(template);
+  assert.equal(pkg.tierBounds.lod1, null);
+  const coarse = pkg.createInstance().root, fine = pkg.createInstance().root;
+  coarse.scale.setScalar(2);
+  fine.scale.setScalar(3);
+  fine.position.x = 25;
+  boundary.add(coarse);
+  const radius = () => entityVisualCullRadius(entity, boundary);
+  assert.ok(installWholeShipLodFamilyController(boundary, entity, () => {}, { lodLevel: 'lod2' }));
+  assert.equal(radius(), Math.hypot(80, 6));
+  const during = [];
+  boundary.addEventListener('childremoved', () => during.push(radius()));
+  boundary.userData.wholeShipLodRoots.lod0 = fine;
+  boundary.userData.updateLod('lod0');
+  const high = radius();
+  assert.equal(high, 25 + Math.hypot(300, 9));
+  boundary.userData.updateLod('lod2');
+  assert.deepEqual(during, [high, high]);
+  assert.equal(radius(), Math.hypot(80, 6));
+  const limb = new THREE.Mesh(new THREE.BoxGeometry(10, 2, 4));
+  limb.position.x = 300;
+  coarse.add(limb);
+  assert.ok(radius() >= 610);
+  limb.scale.x = 10;
+  assert.ok(radius() >= 700);
+  coarse.remove(limb);
+  assert.ok(radius() < 610);
+});

@@ -21,6 +21,11 @@ import {
 import { worldSiteManifestById } from '../src/data/worldSiteManifests.js';
 import { normalizeField, sampleFieldAcceleration } from '../src/core/fields/fieldKernel.js';
 import { environmentalMachinery } from '../src/systems/environmentalMachinery.js';
+import {
+  buildStepSpatialQuery,
+  hasStepSpatialQuery,
+  syncStepSpatialQuery,
+} from '../src/core/spatialQuery.js';
 import { traffic } from '../src/systems/traffic.js';
 import {
   applyWorldSiteOperation,
@@ -390,6 +395,184 @@ test('kill machines register surge force and request anvils without a Cinder sit
   } finally {
     system.destroy();
   }
+});
+
+// Q03 — surge collateral is observational only (no kill, damage or reward), but its
+// occupant census must not depend on the legacy spatial hash. With a published step
+// grid and no hash, the real surge update records the live worker inside the sheet
+// once, excludes the dead body inside and the live body outside the sheet, and keeps
+// the player as the seeded exposed occupant. The cold roster fallback agrees.
+// Far-corner occupants (beyond any player-centred hazard disc) and non-id roster
+// order judge identically on both routes.
+test('surge collateral records live occupants on the published grid with no legacy hash', () => {
+  const excavator = KILL_MACHINES[0];
+  const at = (along, across) => ({
+    x: excavator.globalPos.x + excavator.dir.x * along + excavator.perp.x * across,
+    z: excavator.globalPos.z + excavator.dir.z * along + excavator.perp.z * across,
+  });
+
+  function surgeWorld(published, layout = {}) {
+    const {
+      playerAt = [10, 16],
+      workerAt = [30, 20],
+      workerId = 2,
+      secondWorkerAt = null,
+      rosterOrder = null,
+      moveWorker = true,
+    } = layout;
+    const player = {
+      id: 1, type: 'ship', alive: true, pos: at(playerAt[0], playerAt[1]),
+      vel: { x: 0, z: 0 }, radius: 6, data: {},
+    };
+    const worker = {
+      id: workerId, type: 'ship', alive: true, pos: at(workerAt[0], workerAt[1]),
+      vel: { x: 0, z: 0 }, radius: 6, data: { trafficRole: 'worker' },
+    };
+    const secondWorker = secondWorkerAt ? {
+      id: 30, type: 'ship', alive: true, pos: at(secondWorkerAt[0], secondWorkerAt[1]),
+      vel: { x: 0, z: 0 }, radius: 6, data: { trafficRole: 'worker' },
+    } : null;
+    const deadWorker = {
+      id: 3, type: 'ship', alive: false, pos: at(40, 10), vel: { x: 0, z: 0 }, radius: 6,
+      data: { trafficRole: 'worker' },
+    };
+    const outsideWorker = {
+      id: 4, type: 'ship', alive: true, pos: at(10, 80), vel: { x: 0, z: 0 }, radius: 6,
+      data: { trafficRole: 'worker' },
+    };
+    assert.equal(pointInsideKillMachine(excavator, player.pos), true, 'player starts inside the sheet');
+    assert.equal(pointInsideKillMachine(excavator, worker.pos), true, 'worker starts inside the sheet');
+    if (secondWorker) {
+      assert.equal(pointInsideKillMachine(excavator, secondWorker.pos), true,
+        'second worker starts inside the sheet');
+    }
+    assert.equal(pointInsideKillMachine(excavator, deadWorker.pos), true, 'dead body is inside the sheet');
+    assert.equal(pointInsideKillMachine(excavator, outsideWorker.pos), false,
+      'outside worker is beyond the sheet half-width but inside the query radius');
+    const bodies = [player, worker, deadWorker, outsideWorker,
+      ...(secondWorker ? [secondWorker] : [])];
+    const byId = new Map(bodies.map((entry) => [entry.id, entry]));
+    const entityList = rosterOrder ? rosterOrder.map((id) => byId.get(id)) : bodies;
+    const rosterIds = entityList.map((entry) => entry.id);
+    const state = {
+      mode: 'flight', tick: 132, simTime: 2.2, playerId: 1,
+      world: { currentSectorId: CINDER_SLUICE_SECTOR_ID },
+      entityList,
+      entities: new Map(entityList.map((entry) => [entry.id, entry])),
+      sites: { worldOrder: [], worldById: {} },
+    };
+    const fields = {
+      byId: Object.create(null),
+      registerEnvironmental(spec) { this.byId[spec.id] = { ...spec }; return this.byId[spec.id]; },
+      updateExternal(id, patch) { Object.assign(this.byId[id], patch); return this.byId[id]; },
+      unregisterExternal(id) { const had = !!this.byId[id]; delete this.byId[id]; return had; },
+      hasExternal(id) { return !!this.byId[id]; },
+    };
+    const system = Object.create(environmentalMachinery);
+    try {
+      system.init({
+        state,
+        bus: { on() { return () => {}; }, emit() {} },
+        registry: { get(name) { return name === 'fields' ? fields : null; } },
+      });
+      if (published) {
+        buildStepSpatialQuery(state);
+        assert.equal(hasStepSpatialQuery(state), true,
+          'step grid published after the real roster is in place');
+        if (moveWorker) {
+          const moved = at(35, 25);
+          worker.pos.x = moved.x;
+          worker.pos.z = moved.z;
+          syncStepSpatialQuery(state, 1 / 60);
+          assert.equal(hasStepSpatialQuery(state), true,
+            'grid stays published after same-step motion is synced');
+        }
+      } else {
+        assert.equal(hasStepSpatialQuery(state), false, 'cold world has no published grid');
+      }
+      system.update(1 / 60, state);
+      assert.ok(fields.byId[excavator.fields[0].id]?.strength > 0,
+        'the real update ran the excavator surge');
+      assert.equal(state.entityList, entityList, 'borrowed roster array is never replaced');
+      assert.deepEqual(state.entityList.map((entry) => entry.id), rosterIds,
+        'borrowed roster is never mutated or reordered by the census');
+      assert.equal(worker.alive, true, 'the observational record does not despawn the worker');
+      const collateral = system._killCollateral.get(excavator.id);
+      assert.ok(collateral, 'surge update recorded collateral for the excavator');
+      return JSON.parse(JSON.stringify(collateral));
+    } finally {
+      system.destroy();
+    }
+  }
+
+  const expected = {
+    contact: false,
+    credit: 0,
+    collateral: [{ id: 2, role: 'worker', kept: true }],
+    attackerIds: [],
+    playerExposed: true,
+    dangerWindow: false,
+    escape: 'leave-volume',
+    usesExistingVolume: true,
+    scriptedKill: false,
+  };
+  const cold = surgeWorld(false);
+  assert.deepEqual(cold, expected,
+    'cold roster fallback records the live worker once and excludes dead and outside bodies');
+  const published = surgeWorld(true);
+  assert.deepEqual(published, expected,
+    'published grid with no legacy hash records the player-seeded exposed census once');
+  assert.deepEqual(published, cold, 'cold and published surge collateral agree');
+  assert.equal(published.collateral.filter((entry) => entry.id === 2).length, 1,
+    'the live occupant inside is recorded exactly once');
+
+  // Far corners of the sheet: player and worker sit in opposite corners, both
+  // inside the field volume but farther apart than any player-centred hazard
+  // disc reach. The published gather must still census the worker once.
+  const sheet = excavator.fields[0];
+  const cornerA = at(0, sheet.halfWidth);
+  const cornerB = at(sheet.radius - 0.1, -sheet.halfWidth);
+  assert.ok(Math.hypot(cornerB.x - cornerA.x, cornerB.z - cornerA.z)
+      > excavator.hazardRadius + 30,
+    'opposite sheet corners are beyond a player-centred hazard disc');
+  const farLayout = {
+    playerAt: [0, sheet.halfWidth],
+    workerAt: [sheet.radius - 0.1, -sheet.halfWidth],
+    moveWorker: false,
+  };
+  const farCold = surgeWorld(false, farLayout);
+  assert.deepEqual(farCold, expected,
+    'cold far-corner census records the opposite-corner worker once');
+  const farPublished = surgeWorld(true, farLayout);
+  assert.deepEqual(farPublished, expected,
+    'published far-corner census records the worker beyond the hazard disc from the player');
+  assert.deepEqual(farPublished, farCold, 'far-corner cold and published collateral agree');
+  assert.equal(farPublished.collateral.filter((entry) => entry.id === 2).length, 1,
+    'the far-corner worker is recorded exactly once');
+
+  // Recycled-id roster order: worker 30 sits ahead of worker 20 on the roster
+  // (20 respawned later onto a recycled id at the roster end). Both routes
+  // judge the tail in stable-id order [20, 30].
+  const recycledLayout = {
+    workerId: 20,
+    secondWorkerAt: [50, -20],
+    rosterOrder: [1, 30, 3, 4, 20],
+  };
+  const orderExpected = {
+    ...expected,
+    collateral: [
+      { id: 20, role: 'worker', kept: true },
+      { id: 30, role: 'worker', kept: true },
+    ],
+  };
+  const orderCold = surgeWorld(false, recycledLayout);
+  assert.deepEqual(orderCold, orderExpected,
+    'cold census judges the non-id-ordered roster in stable-id order');
+  const orderPublished = surgeWorld(true, recycledLayout);
+  assert.deepEqual(orderPublished, orderExpected,
+    'published census judges the non-id-ordered roster in stable-id order');
+  assert.deepEqual(orderPublished, orderCold,
+    'recycled-id cold and published collateral order agree');
 });
 
 test('Pallas reef warning/surge/calm registers in Pallas without a Cinder site', () => {

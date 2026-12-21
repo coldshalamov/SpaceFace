@@ -22,6 +22,8 @@ import {
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { save } from '../src/save/saveSystem.js';
+import { openPlayerProfile } from '../src/save/store/playerProfile.js';
+import { campaignStore } from './helpers/campaignStore.mjs';
 
 // ---------------------------------------------------------------------------
 // The vocabulary itself.
@@ -72,25 +74,31 @@ test('PRO-08: readTouchOverlayConfig returns the player choice, normalized', () 
 // Persistence: the choice must survive a save/reload, and a hostile save must be neutralized.
 // ---------------------------------------------------------------------------
 
-test('PRO-08: a chosen size and layout survive a real save/load round-trip', () => {
-  const storage = makeStorage();
-  globalThis.localStorage = storage;
-  const PROFILE_KEY = 'sf.settings.profile.v1';
+test('PRO-08: a chosen size and layout survive a real save/load round-trip', async t => {
+  const { store } = await campaignStore(t);
+  const profile = openPlayerProfile(store, 'test');
+  await profile.ready;
 
   const state = createGameState(11);
   const bus = createBus();
-  save.init({ state, bus, helpers: {}, registry: { get: () => null } });
+  const writer = Object.create(save);
+  writer.init({ state, bus, helpers: { playerProfile: profile }, registry: { get: () => null } });
 
   state.settings.controls.touch = { enabled: true, scale: 1.25, layout: 'lefty' };
   bus.emit('settings:changed', { section: 'controls', key: 'touch', value: state.settings.controls.touch });
 
-  const stored = JSON.parse(storage.getItem(PROFILE_KEY));
+  assert.ok((await writer.drainProfileWrites()).ok);
+  const entry = await store.profile().read('settings');
+  const stored = JSON.parse(new TextDecoder().decode(entry.payload));
   assert.equal(stored.settings.controls.touch.scale, 1.25, 'the profile store keeps the chosen size');
   assert.equal(stored.settings.controls.touch.layout, 'lefty', 'the profile store keeps the chosen layout');
 
   // A later boot reads that same profile back through the sanitizer the real load path uses.
   const booted = createGameState(22);
-  save.init({ state: booted, bus: createBus(), helpers: {}, registry: { get: () => null } });
+  const reopened = openPlayerProfile(store, 'test');
+  await reopened.ready;
+  Object.create(save).init({ state: booted, bus: createBus(), helpers: { playerProfile: reopened },
+    registry: { get: () => null } });
 
   assert.equal(booted.settings.controls.touch.scale, 1.25, 'the chosen size survives a reload');
   assert.equal(booted.settings.controls.touch.layout, 'lefty', 'the chosen layout survives a reload');
@@ -99,10 +107,10 @@ test('PRO-08: a chosen size and layout survive a real save/load round-trip', () 
 test('PRO-08: a hostile or legacy touch object is normalized rather than trusted', () => {
   // Out of range, off-step, wrong types, and an invented layout — all through the real load path.
   const load = (touch) => {
-    globalThis.localStorage = makeStorage();
     const state = createGameState(11);
-    save.init({ state, bus: createBus(), helpers: {}, registry: { get: () => null } });
-    save._restoreSettings({ controls: { touch } });
+    const reader = Object.create(save);
+    reader.init({ state, bus: createBus(), helpers: { playerProfile: makeStorage() }, registry: { get: () => null } });
+    reader._restoreSettings({ controls: { touch } });
     return state.settings.controls.touch;
   };
 

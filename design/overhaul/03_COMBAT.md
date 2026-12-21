@@ -42,7 +42,7 @@ Wasp trails behind and the player drags it through the rocks.
 - **Latching is never refused for mass.** Delete `entityOverLineClass` as a refusal and the overclass
   strain in `src/systems/lineProgression.js` (`update()`: the 0.62 reel / 0.55 turn factors, winch
   heat, the timed snap). Keep tonnage logging and class-ups.
-- **Line Class becomes the rope's budget** — the three numbers in `DEFAULT_MASSLINE_DEF`
+- **Rope Class becomes the rope's budget** — the three numbers in `DEFAULT_MASSLINE_DEF`
   (`src/core/constraints/masslineController.js`) scale with class: `maxTension`, `maxYank` and reel
   power under load, plus reach. Class I is the current tuning. Starting curve: ×1.0, 1.35, 1.8, 2.4,
   3.2, 4.3, 5.8, 8.0 for classes I–VIII.
@@ -118,10 +118,10 @@ Heavies shrug at Hose and Pew and fear thrown bodies, Thump and hazards (doc 11 
 
 ### 3.2 Rules
 
-- **The starter is a competent pistol.** Pulse Laser S stops being deliberately weak: damage up to
-  the Pew target, and the forced all-weapon vent goes. Heat becomes rhythm: let go of the trigger while
-  the heat bar is in its amber band and the gun cools at once (**feathering**); hold through red and it
-  locks out for 1.2 s. Overheat is a mistake you made, not a timer the game imposed.
+- **The starter is a dependable pistol.** Holding the trigger fires every due ordinary shot.
+  Use the fitted rate, spread, impulse and travel time. No heat gauge, vent, feathering bonus
+  or substitute resource interruption. Preserve power cooldowns and special launch conditions.
+  [R5 and the weapon exceptions](../../plans/first-hour/briefs/fh2.refvid.01-gun-reliability.md) govern both modes.
 - **Rocks take kick.** Thump, Needle and Boom carry `environmentImpulsePerHit` so a loose rock becomes
   a cue ball. With a Kick gun equipped, the rock under the cursor shows a thin chalk line of where one
   hit will send it (1.5 s horizon, the one rock only). This is the "free to blast at asteroids to knock
@@ -239,7 +239,7 @@ rock at half cruise is badly hurt). The world is calm because its actors are com
 
 ### 6.3 Hero beats — the only other things that move the camera
 
-A throw kill on a heavy; a perfect release; a plough launch that kills ≥ 5; a boss phase break. One at a
+A throw kill on a heavy; a full-spin launch off the Rope; a plough launch that kills ≥ 5; a boss phase break. One at a
 time, through `src/render/shakeAdmission.js`. These also get the only **hitstop**: 40–60 ms,
 presentation-only (render time scale; the simulation never pauses, so replays stay deterministic), at
 most once per 0.8 s.
@@ -302,11 +302,11 @@ silhouette language (`07` §6) and what the player should do about it.
 |---|---|---|---|---|
 | **Rush** | Closes and hits at contact, in a bunch | A tight pack turning in together | Shove or Plow through them; bowl a rock; they never dodge a thrown body | Wasp Swarmer, Choir Zealot, Mothlight |
 | **Burst** | Dives and explodes | A rising whine and a straight dive line | Shove it back into its friends; shoot it at range | Detonator Dart |
-| **Reach** | Hurts from beyond the player's guns | A long charge-up beam line on the floor | Close fast on the Line; break line of sight with a rock; Pull it out of position | Lancer Sniper |
-| **Wall** | Soaks fire and blocks; slow | Big, turns slowly | It is terrain: orbit it on the Line, throw things *at* it, or tow it into the room's hazard | Bruiser Brawler, Kilnback, the bosses |
+| **Reach** | Hurts from beyond the player's guns | A long charge-up beam line on the floor | Close fast on the Rope; break line of sight with a rock; Pull it out of position | Lancer Sniper |
+| **Wall** | Soaks fire and blocks; slow | Big, turns slowly | It is terrain: orbit it on the Rope, throw things *at* it, or tow it into the room's hazard | Bruiser Brawler, Kilnback, the bosses |
 | **Skirmish** | Strafes, breaks off, comes back | Fast passes; one telegraphed dodge | Pin it mid-pass; lead with the cannon to knock it into something | Corsair Raider, Reaver Pirate, Scissorwake |
 | **Deny** | Makes space dangerous | Mines, fields and domes that are visible objects | Use it: Shove enemies into their own mines; Pull the dome's owner out; kill the source first | Mine-Layer Jackal, Anchor Controller, Point-Defense Screen, Warden Escort |
-| **Seize** | Takes a control away for a moment | A cable or lock line reaching for the hull | Cut or outweigh the cable (R12); kill the holder; the Line never refuses, so tow *it* | Tether-Control Raider, Quiet Ghost |
+| **Seize** | Takes a control away for a moment | A cable or lock line reaching for the hull | Cut or outweigh the cable (R12); kill the holder; the Rope never refuses, so tow *it* | Tether-Control Raider, Quiet Ghost |
 
 A **Source** (Nest Carrier, Brood Queen, Hive-Hulk) is a Wall that makes Rush units while it lives;
 it is the priority target a wave is built around. Law ships and traders are not combat jobs: they
@@ -376,3 +376,101 @@ Built on `src/systems/cloak.js` and the sun shadows of `07` §2:
 - **Sabotage:** a sticky charge planted on an unaware ship (Bomb: Sticky) or a Coupler tie set while
   unseen.
 - In Swarm it is a small branch (a decoy, a short vanish); in Adventure it opens heists (doc 13).
+
+## 12. Director's pass · 20 December 2026: two views, the break, missiles, weight
+
+A review of flight and the fight against this page. The verbs are right. What is missing is an
+evasive verb, a reason to fly in the chase view, weight on a hit, and a throw the eye can follow.
+Jobs are in [the work list](../../plans/first-hour/fh2-jobs.json); recipes 5, 7, 8 and 12 in
+[the build recipes](../../docs/BUILD_RECIPES.md) show how each kind is wired.
+
+### 12.1 Two views are a pair
+
+| | Overhead | Chase |
+|---|---|---|
+| What it is for | commanding the room | the dogfight |
+| The cursor | a hand over the whole room: box a crowd, place a Pull, see every flank | a gunsight on one opponent |
+| Its strengths | powers, throws, reading the cast | guns, speed, the roll, flying up and down |
+| Its glass | the room | a fixed boresight tick where the guns converge, a lead mark on the nearest hostile in range, edge ticks for threats outside the frame |
+
+The wheel glides from one to the other and the pilot owns it. The game never switches view (R23). In
+chase, powers aim at the point where the sight meets the play plane. No rings and no brackets around a
+whole target. (CAM-WHEEL-TO-CHASE, PLAY-CHASE-SIGHT)
+
+### 12.2 The break
+
+Owner, 20 December: the chase view should fly like the classic rail shooters, with a roll as the
+answer to a missile. The break is flight's evasive verb and is present from minute one (R7).
+
+- **Input:** double-tap left or right turn inside 0.25 s. On a pad, two rebindable actions. On touch,
+  a quick sideways swipe on the move thumb.
+- **What it does:** a 0.45 s roll that slides the ship 1.2 hull widths sideways without changing its
+  heading or speed.
+- **What it beats:** during the roll's middle 0.25 s every missile locked on the ship loses its lock.
+  It flies on along its last heading and may lock again only if the ship is back in its cone 0.6 s
+  later. A roll is a dodge and not a shield: ordinary shots still hit.
+- **What it costs:** 1.2 s before the next one. No meter. A roped ship may roll and stays roped.
+- **The tell:** inside 1.2 s of impact the missile's mark pulses faster and its tone climbs. In the
+  chase view the mark sits either side of the ship and closes like a clamp: roll when the jaws meet.
+- It works in both views. In overhead it is a sidestep. In chase it is the reason to be there.
+
+(PLAY-BREAK-ROLL)
+
+### 12.3 Missiles are bodies
+
+Guided weapons exist for the pilot and nothing in the cast makes the pilot answer one. A missile is a
+body, so every verb works on it, and the best answer is to send it home.
+
+- **Enemy missile law:** speed 240, turn 1.4, four seconds of fuel. Then it drifts dead, and can be
+  roped and swung as a bomb.
+- **Answers:** two gun hits kill it. Shove turns it onto its owner's side. Pull and Pin hold it. The
+  break shakes its lock. A held body blocks it. Telekinesis catches it and throws it back.
+- **Telling:** a rising tone from its bearing (`09` section 2) and a red tick on the screen edge.
+
+(SIM-SEEKERS-ANSWERED)
+
+### 12.4 Weight
+
+- **A hit has weight on the body that was hit.** The struck ship jolts, flashes on the side that was
+  hit and throws sparks. A kill hangs for an instant. Still no routine screen shake (R10). (FX-HIT-WEIGHT)
+- **Walls bank.** A wall throws the ship back at 60 percent of the speed it arrived with, so a slam
+  reads as a bounce, and thrown hostiles bank by the same rule so a throw can carom. A hard slam
+  still hurts. Today the ship keeps a tenth of its speed and reads as stopped dead. (SIM-WALL-BANK)
+- **One law decides what a collision does:** one function from closing speed, the two masses and the
+  surface to damage and impulse. Four laws do this today and disagree. (STRUCT-ONE-COLLISION-LAW)
+- **What you hold is a shield.** Any body the pilot is holding blocks hostile shots and beams, takes
+  their damage against its own mass, and breaks through the ordinary fracture when spent.
+  (SIM-HELD-BODY-BLOCKS)
+- **Damage shows on the ship** in three stages, below 70, 40 and 15 percent hull: scorch at the real
+  struck points; glowing seams that spit sparks; plates hanging open and a rough engine. For the
+  pilot and for every hostile, with no new HUD. (FX-DAMAGE-SHOWS)
+
+### 12.5 The throw can be followed
+
+- **Before:** while a grab or a taut Rope is held, the predicted path of the heaviest held body shows
+  as a short dotted stencil line that ends at the first thing it would strike, with that thing lit.
+  It uses the same launch maths the simulation will use.
+- **After:** a thrown body carries a tail in the pilot's colour for as long as it is a live projectile.
+  Its length follows its speed.
+
+(FX-THROW-READS)
+
+### 12.6 The Rope, larger than life
+
+Section 2 stands. The owner's 20 December ruling adds a kick on contact, an easy clean orbit, more
+thrust on the line and a launch on letting go that grows with the spin. (PLAY-SWING.) A refusal is
+never silent: the aim tag and a short cue say why. (PLAY-ROPE-NO-SILENT-NO.) Tension shows on the
+cable before it matters. (PLAY-ROPE-TELLS)
+
+### 12.7 Ships move like they have mass and a pilot inside
+
+Drawn pose only, one owner: the nose dips on a hard brake and settles; heavy guns push the drawn hull
+back and return in 120 ms; the hull swings toward the anchor when the Rope bites; every ship reacts
+to a hit on the side it took it. Going fast looks fast: near dust streaks above cruise speed, two
+parallax layers of debris, and a plume that follows thrust. (FX-SHIP-BODY-LANGUAGE, FX-SPEED-READ)
+
+### 12.8 Fighting in depth
+
+Inside a marked deep place only (`05` section 9A.5): shots travel along the chase sight's line, blasts
+use true distance, the Rope latches and swings in three dimensions, and line of sight respects floors
+and hatches. In overhead the fight stays level at the ship's own height. (SIM-HEIGHT-COMBAT)

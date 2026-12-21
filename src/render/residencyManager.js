@@ -98,6 +98,22 @@ export function geometryGpuResident(geometry) {
   return stamped === residencyContextGeneration;
 }
 
+/**
+ * A GPU receipt for one geometry in the CURRENT residency context generation. After a context
+ * loss the generation moves, so a receipt minted before it can never satisfy
+ * `gpuReceiptIsCurrent` again (LOAD-16 stale-receipt rejection).
+ */
+export function gpuReceiptForGeometry(geometry) {
+  return {
+    contextEpoch: residencyContextGeneration,
+    resident: geometryGpuResident(geometry),
+  };
+}
+
+export function gpuReceiptIsCurrent(receipt) {
+  return !!receipt && receipt.contextEpoch === residencyContextGeneration;
+}
+
 /** Record a real upload/draw proof on the current context generation. */
 export function stampGeometryGpuResident(geometry) {
   if (!geometry) return false;
@@ -1229,7 +1245,7 @@ export function createResidencyManager(options = {}) {
     node.__sfResidencyProtected = false;
     // A lean draw proof (leanDrawProof.js) covers the old binding's presented bookkeeping too;
     // the next binding proves itself again.
-    node.__sfLeanProven = null;
+    clearLeanProof(node);
     closePresentedEpisode(node, 'cancel');
   }
 
@@ -1925,10 +1941,21 @@ export function materialTextureSlots(material) {
   return materialTextureRoster(material).slots;
 }
 
+// A refit can exchange a populated sampler without changing the shader layout.
+function sampledSlotsCurrent(material, slots) {
+  for (const { slot, texture } of slots) {
+    const live = slot.startsWith('uniform:') ? material.uniforms?.[slot.slice(8)]?.value : material[slot];
+    if (live !== texture) return false;
+  }
+  return true;
+}
+
 function materialTextureRoster(material) {
   if (!material || material.isMaterial !== true) return EMPTY_ROSTER;
   const cached = slotLists.get(material);
-  if (cached && cached.version === material.version) return cached;
+  if (cached && cached.version === material.version && cached.map === material.map
+      && cached.uniforms === material.uniforms && cached.sheet === material.uniforms?.uSheet?.value
+      && cached.uniformMap === material.uniforms?.uMap?.value && sampledSlotsCurrent(material, cached.slots)) return cached;
   const slots = [];
   for (let i = 0; i < TEXTURE_DRAW_SLOTS.length; i++) {
     const slot = TEXTURE_DRAW_SLOTS[i];
@@ -1954,7 +1981,8 @@ function materialTextureRoster(material) {
     });
     if (unique.length !== slots.length) firstSlots = unique;
   }
-  const roster = { version: material.version, slots, firstSlots };
+  const roster = { version: material.version, map: material.map, uniforms, slots, firstSlots,
+    sheet: uniforms?.uSheet?.value, uniformMap: uniforms?.uMap?.value };
   slotLists.set(material, roster);
   return roster;
 }
@@ -2490,6 +2518,109 @@ export function createLiveGeometryAdmissionQueue({ compile, prepare, prepareBatc
       return statsResult;
     },
   };
+}
+
+/**
+ * LOAD-16 speculative lane: future waves, optional dressing and unrelated sectors queue here,
+ * bounded, and never gate the arrival requirement. `enqueue(owner, item, process)` runs
+ * `process(item)` on `drain()`; a full queue retains the rejected entry for a later drain
+ * (counted, never silently dropped into the required path). `releaseOwner(owner)` drops only
+ * that owner's pending items, so a
+ * cancelled session releases its own interest without touching shared work or other sessions.
+ */
+export const SPECULATIVE_QUEUE_LIMIT = 64;
+// I1: retained overflow is bounded too — sustained rejection discards the
+// OLDEST retained entries (counted in `dropped`), never grows without limit.
+export const SPECULATIVE_RETAINED_LIMIT = 256;
+
+export function createSpeculativeQueue({ limit = SPECULATIVE_QUEUE_LIMIT } = {}) {
+  const cap = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : SPECULATIVE_QUEUE_LIMIT;
+  const pending = [];
+  // I1: a full queue RETAINS its rejected entries here; the drain retries them
+  // as slots free. Nothing speculative is silently dropped — `deferred` counts
+  // the rejections and `retained` the entries still held.
+  const retained = [];
+  let processed = 0;
+  let failed = 0;
+  let deferred = 0;
+  let dropped = 0;
+  let draining = null;
+
+  const snapshot = () => ({
+    queued: pending.length + retained.length,
+    draining: draining !== null,
+    processed,
+    failed,
+    deferred,
+    retained: retained.length,
+    dropped,
+    limit: cap,
+  });
+
+  function enqueue(owner, item, process) {
+    if (typeof process !== 'function') {
+      deferred += 1;
+      return false;
+    }
+    const entry = { owner, item, process, discarded: false };
+    if (pending.length >= cap) {
+      if (retained.length >= SPECULATIVE_RETAINED_LIMIT) {
+        retained.shift().discarded = true;
+        dropped += 1;
+      }
+      retained.push(entry);
+      deferred += 1;
+      return false;
+    }
+    pending.push(entry);
+    return true;
+  }
+
+  function releaseOwner(owner) {
+    let removed = 0;
+    for (const list of [pending, retained]) {
+      for (let index = list.length - 1; index >= 0; index--) {
+        if (list[index].owner === owner) {
+          list[index].discarded = true;
+          list.splice(index, 1);
+          removed += 1;
+        }
+      }
+    }
+    return removed;
+  }
+
+  function pendingFor(owner) {
+    let count = 0;
+    for (const entry of pending) if (entry.owner === owner) count += 1;
+    for (const entry of retained) if (entry.owner === owner) count += 1;
+    return count;
+  }
+
+  function drain() {
+    if (draining) return draining;
+    draining = (async () => {
+      // One entry at a time, never a whole extracted batch: `releaseOwner` can
+      // still drop every queued entry mid-drain. Only the entry currently
+      // being processed runs to completion.
+      for (;;) {
+        if (!pending.length && retained.length) pending.push(retained.shift());
+        if (!pending.length) break;
+        const entry = pending.shift();
+        if (retained.length && pending.length < cap) pending.push(retained.shift());
+        if (entry.discarded) continue;
+        try {
+          await entry.process(entry.item);
+          processed += 1;
+        } catch (_) {
+          failed += 1;
+        }
+      }
+    })().finally(() => { draining = null; });
+    return draining;
+  }
+
+  return { enqueue, drain, releaseOwner, pendingFor, snapshot };
 }
 
 // Sector precompile predicts a population. Anything admitted outside that prediction reaches
@@ -3215,6 +3346,9 @@ function preserveShadowDrawFailure(error, renderer, material, drawn) {
 }
 
 export function disposeAdmissionShadowResources(renderer, options = {}) {
+  // The staged certificates describe programs linked through the retired session's
+  // private shadow rig; disposing that rig voids them (the next drive re-stages).
+  if (renderer) _stagedDepthSignatures.delete(renderer);
   const held = _depthStageSessions.get(renderer);
   if (held) {
     held.session.close();
@@ -3371,11 +3505,14 @@ export function* collectPotentialShadowCastSubjectsSteps(roots, nodeBudget = nul
   const seen = new Set();
   const every = Math.max(1, Math.floor(Number(yieldEvery) || 1));
   let visited = 0;
+  const coverage = listedRootCoverage(list);
   for (const root of list) {
     if (!root) continue;
+    if (coverage && coverage.covered.has(root)) continue;
     const stack = [root];
     while (stack.length > 0) {
       const object = stack.pop();
+      if (coverage && coverage.listed.has(object)) coverage.covered.add(object);
       if (nodeBudget && (nodeBudget.remaining -= 1) < 0) throw _walkBudgetAbort;
       // Only drawable identities enter seen. Keep their dedupe across overlapping
       // roots and reparenting between slices without querying the set for groups.
@@ -3408,6 +3545,24 @@ export function* collectPotentialShadowCastSubjectsSteps(roots, nodeBudget = nul
 // census change mints a different signature and re-stages rather than trusting a stale
 // read; a material-less stub records nothing (there is no program to link).
 const _stagedDepthSignatures = new WeakMap();
+// A staged signature proves a depth program linked on the CURRENT context. A loss bumps
+// the residency generation (invalidateResidencyContextGeneration), which retires every
+// entry minted against the dead context — the restore drive must re-stage, never trust
+// a pre-loss certificate. Reads lazily demote a stale-generation entry to empty.
+function stagedDepthSignaturesFor(renderer, create = false) {
+  if (!renderer) return null;
+  const generation = currentResidencyContextGeneration();
+  let entry = _stagedDepthSignatures.get(renderer);
+  if (entry && entry.generation !== generation) {
+    _stagedDepthSignatures.delete(renderer);
+    entry = null;
+  }
+  if (!entry && create) {
+    entry = { generation, signatures: new Set() };
+    _stagedDepthSignatures.set(renderer, entry);
+  }
+  return entry ? entry.signatures : null;
+}
 // Re-signs accumulate dead strings for the renderer's lifetime otherwise — the
 // set has only ever had .add called on it. FIFO-evict the oldest entry once the
 // map hits the cap; an evicted-but-live signature just re-stages once.
@@ -3418,6 +3573,37 @@ function stagedDepthSignatureAdd(staged, signature) {
     staged.delete(staged.values().next().value);
   }
   staged.add(signature);
+}
+
+// Arm-collect verdicts: the shadow-depth arm's signature collects
+// (collectUnstagedShadowCasters / ...BulkSteps) mint each caster's signatures to
+// prove it unstaged, then hand that exact set to a compile drive whose
+// already-staged filter re-minted the identical signatures to re-prove the same
+// verdict — two discriminant passes per caster per arm for zero slice saving.
+// A collect that minted-and-found-unstaged stamps a verdict here (light census +
+// context generation); the drive filter consumes it as proven-unstaged under the
+// same census/generation and includes the caster without a second mint. The
+// verdict can only ever include (over-stage one redundant slice), never drop a
+// caster a fresh mint would have kept, so a verdict surviving a material
+// mutation or an intervening staging costs work, never a cold link — and the
+// slice's post-draw marking still mints live signatures, so no certificate ever
+// issues from the carried verdict. Cook/opening legs whose casters never passed
+// an arm collect carry no verdict and keep the mint+skip filter untouched.
+const _collectDepthVerdicts = new WeakMap();
+function noteCollectDepthVerdict(caster, lightSig) {
+  _collectDepthVerdicts.set(caster, {
+    lightSig,
+    generation: currentResidencyContextGeneration(),
+  });
+}
+function consumeCollectDepthVerdict(caster, lightSig) {
+  const verdict = _collectDepthVerdicts.get(caster);
+  if (!verdict) return false;
+  // Consume on consult: a stale-aborted drive retry re-mints live signatures
+  // instead of trusting a verdict whose window already closed.
+  _collectDepthVerdicts.delete(caster);
+  return verdict.lightSig === lightSig
+    && verdict.generation === currentResidencyContextGeneration();
 }
 
 // Per-mesh staged certificate, written at mark time next to the signature entries.
@@ -3445,6 +3631,10 @@ function writeDepthMark(caster, lightSig, camera = null) {
   }
   if (!caster.userData) caster.userData = {};
   caster.userData[DEPTH_MARK_KEY] = {
+    // Context generation the signature entries were added under: a mark minted
+    // against a dead context must never satisfy a later context's drive (the
+    // staged-signature set demotes by generation; the mark carries its own).
+    g: currentResidencyContextGeneration(),
     l: lightSig,
     ma: geometry && geometry.morphAttributes ? geometry.morphAttributes : null,
     mn: geometry && geometry.morphAttributes ? Object.keys(geometry.morphAttributes).length : 0,
@@ -3508,6 +3698,23 @@ export function casterDepthMarkAnyCurrent(caster, camera = null) {
   const mark = caster && caster.userData ? caster.userData[DEPTH_MARK_KEY] : null;
   if (!mark) return false;
   return casterDepthMarkCurrent(caster, mark.l, camera);
+}
+
+/**
+ * Generation-gated mark read for the signature collects and the compile filter:
+ * the mark is the settled entry's membership proof, so a current mark settles
+ * the caster with no signature mint and no staged-set probe. The generation
+ * term is load-bearing — the staged set demotes wholesale on context loss, but
+ * marks live on casters: after a partial re-stage under the new context, a
+ * not-yet-restaged caster still carries a field-current pre-loss mark, and
+ * only the generation mismatch keeps it honestly unstaged. Callers keep the
+ * mint+probe path for every miss, so proof states never widen past the marks
+ * the staged pass actually wrote.
+ */
+function casterDepthMarkSettled(caster, lightSig, camera = null) {
+  const mark = caster && caster.userData ? caster.userData[DEPTH_MARK_KEY] : null;
+  if (!mark || mark.g !== currentResidencyContextGeneration()) return false;
+  return casterDepthMarkCurrent(caster, lightSig, camera);
 }
 
 /**
@@ -3693,7 +3900,7 @@ function casterDepthSignatures(caster, lightSig) {
  * uuid, so a mesh re-minted with a different material (attach job, skin swap) reports
  * unstaged again — a false 'ready' is the in-round depth-link brick, never trusted.
  */
-export function collectUnstagedShadowCasters(renderer, subjects, lightingScene, lightSigOverride = undefined, nodeBudget = null) {
+export function collectUnstagedShadowCasters(renderer, subjects, lightingScene, lightSigOverride = undefined, nodeBudget = null, camera = null) {
   let casting;
   try {
     casting = collectPotentialShadowCastSubjects(subjects, nodeBudget);
@@ -3703,14 +3910,22 @@ export function collectUnstagedShadowCasters(renderer, subjects, lightingScene, 
   }
   if (casting === UNSTAGED_COLLECT_OVER_COVER) return UNSTAGED_COLLECT_OVER_COVER;
   if (casting.length === 0) return [];
-  const staged = _stagedDepthSignatures.get(renderer);
+  const staged = stagedDepthSignaturesFor(renderer);
   if (!staged || staged.size === 0) return casting;
   const lightSig = typeof lightSigOverride === 'string' ? lightSigOverride : lightCensusSignature(lightingScene);
   const unstaged = [];
   for (const caster of casting) {
+    // Settled membership first: a generation-current mark proves this exact
+    // discriminant set staged, so the mint + staged-set probe below is spent
+    // only on casters with no current certificate (new, mutated, or restaging
+    // after a context loss). A miss falls through to the identical mint path.
+    if (casterDepthMarkSettled(caster, lightSig, camera)) continue;
     const signatures = casterDepthSignatures(caster, lightSig);
     if (signatures.length === 0) continue;
-    if (signatures.some((signature) => !staged.has(signature))) unstaged.push(caster);
+    if (signatures.some((signature) => !staged.has(signature))) {
+      noteCollectDepthVerdict(caster, lightSig);
+      unstaged.push(caster);
+    }
   }
   return unstaged;
 }
@@ -3731,7 +3946,7 @@ export function collectUnstagedShadowCasters(renderer, subjects, lightingScene, 
  * trusts a completed root's set wholesale and runs the ordinary collect for any
  * root the walk never finished — no torn-subtree reads.
  */
-export function* collectUnstagedShadowCastersBulkSteps(roots, pendingSet, renderer, lightSig, nodeBudget = null, yieldEvery = 512) {
+export function* collectUnstagedShadowCastersBulkSteps(roots, pendingSet, renderer, lightSig, nodeBudget = null, yieldEvery = 512, camera = null) {
   const list = Array.isArray(roots) ? roots : [roots];
   const boundaries = new Set(list);
   const reachable = new Set();
@@ -3757,7 +3972,7 @@ export function* collectUnstagedShadowCastersBulkSteps(roots, pendingSet, render
   const seen = new Set();
   const unstagedByRoot = new Map();
   const completedRoots = new Set();
-  const staged = _stagedDepthSignatures.get(renderer);
+  const staged = stagedDepthSignaturesFor(renderer);
   const every = Math.max(1, Math.floor(Number(yieldEvery) || 1));
   let visited = 0;
   const stack = [];
@@ -3786,10 +4001,15 @@ export function* collectUnstagedShadowCastersBulkSteps(roots, pendingSet, render
               let unstagedMesh = false;
               if (!staged || staged.size === 0) {
                 unstagedMesh = true;
+              } else if (casterDepthMarkSettled(object, lightSig, camera)) {
+                // Settled membership (see collectUnstagedShadowCasters): the
+                // generation-current mark proves staged; skip the mint+probe.
+                unstagedMesh = false;
               } else {
                 const signatures = casterDepthSignatures(object, lightSig);
                 unstagedMesh = signatures.length > 0
                   && signatures.some((signature) => !staged.has(signature));
+                if (unstagedMesh) noteCollectDepthVerdict(object, lightSig);
               }
               if (unstagedMesh) {
                 // The climb visits every pending ancestor — a mesh inside nested pending
@@ -3821,11 +4041,7 @@ export function* collectUnstagedShadowCastersBulkSteps(roots, pendingSet, render
 
 function markCastersDepthStaged(renderer, casting, lightingScene, drawnDepthObjects = null, camera = null, lightSigOverride = undefined) {
   if (!renderer || !casting || casting.length === 0) return;
-  let staged = _stagedDepthSignatures.get(renderer);
-  if (!staged) {
-    staged = new Set();
-    _stagedDepthSignatures.set(renderer, staged);
-  }
+  const staged = stagedDepthSignaturesFor(renderer, true);
   const lightSig = typeof lightSigOverride === 'string' ? lightSigOverride : lightCensusSignature(lightingScene);
   for (const caster of casting) {
     // Only signatures whose depth draw the pass actually observed: marking a caster
@@ -3845,6 +4061,34 @@ function markCastersDepthStaged(renderer, casting, lightingScene, drawnDepthObje
     }
     writeDepthMark(caster, lightSig, camera);
   }
+}
+
+/**
+ * Order a staging slice by current depth-binding identity (the caster's live
+ * signature set, generation included): casters that will bind the same depth
+ * program consecutively pay one bind in the staged render instead of
+ * alternating programs per caster. Stable within a group and groups keep
+ * first-appearance order, so homes, marks and receipts are unchanged — only
+ * draw order inside the private pass moves. Computed fresh per slice from
+ * live discriminants, never cached across drives or a context loss: a
+ * generation flip mid-drive re-mints under the new context on the retry.
+ * Casters that mint no signature share the empty group, exactly as the
+ * filter treats them.
+ */
+function groupCastersByBindingIdentity(casting, lightSig) {
+  if (!Array.isArray(casting) || casting.length < 2) return casting;
+  const generation = currentResidencyContextGeneration();
+  const groups = new Map();
+  for (const caster of casting) {
+    const key = `${generation}|${casterDepthSignatures(caster, lightSig || '').join('\n')}`;
+    let group = groups.get(key);
+    if (!group) groups.set(key, (group = []));
+    group.push(caster);
+  }
+  if (groups.size < 2) return casting;
+  const grouped = [];
+  for (const group of groups.values()) grouped.push(...group);
+  return grouped;
 }
 
 export function compileShadowDepthPipelines(options = {}) {
@@ -4003,13 +4247,75 @@ export function* compileShadowDepthPipelinesSteps(options = {}) {
     }
     return { skipped: true, reason: 'light-census-drifted-mid-pass', subjects: 0, stale: true, aborted: true };
   }
+  // Stage only genuinely missing depth variants. A caster whose every signature is
+  // already recorded under this census linked its depth program on an earlier drive
+  // (the opening runs this ceremony per leg — cook, exact submission, post-settle
+  // sweep — over substantially the same set); re-rendering it into the private map
+  // proves nothing new. Signatures mint from the caster's live discriminant set, so a
+  // material/kind/morph/layer change re-keys and re-stages; the staged set is
+  // generation-stamped, so a context loss re-stages everything. Casters that mint no
+  // signature keep today's slice path untouched. The session's accumulated evidence
+  // rides along so a fully-staged drive still reports the keys it linked earlier
+  // under this same census — receipts read them as captured-work evidence.
+  let stageCasting = casting;
+  let filteredStaged = 0;
+  const stagedSignatures = stagedDepthSignaturesFor(renderer);
+  if (stagedSignatures && stagedSignatures.size) {
+    stageCasting = [];
+    for (const caster of casting) {
+      // Arm provenance: the arm's collect already minted this caster's signatures
+      // under this census+generation and proved it unstaged — consuming that
+      // verdict includes the caster with no second mint (see
+      // noteCollectDepthVerdict). Casters with no verdict (cook/opening legs)
+      // pay the live mint+skip filter below exactly as before.
+      if (consumeCollectDepthVerdict(caster, markLightSig)) {
+        stageCasting.push(caster);
+        continue;
+      }
+      // Settled membership before the mint: a generation-current mark under
+      // this census proves the caster's live discriminant set already linked
+      // its depth program — count it filtered without re-minting signatures
+      // to re-prove the same verdict every leg over the same fleet. Any miss
+      // (new, mutated, pre-loss mark) pays the identical mint+skip below.
+      if (casterDepthMarkSettled(caster, markLightSig, camera)) {
+        filteredStaged += 1;
+        continue;
+      }
+      const signatures = casterDepthSignatures(caster, markLightSig);
+      if (signatures.length > 0 && signatures.every((signature) => stagedSignatures.has(signature))) {
+        filteredStaged += 1;
+        continue;
+      }
+      stageCasting.push(caster);
+    }
+  }
+  // Evidence is valid under the same signature + light + context generation (the
+  // epoch also bumps on position-only light moves, which mint no new program keys).
+  const sessionEvidence = (heldSession && heldSession.evidence
+    && heldSession.sig === markLightSig && heldSession.light === light
+    && heldSession.generation === currentResidencyContextGeneration())
+    ? heldSession.evidence : null;
+  if (filteredStaged && stageCasting.length === 0) {
+    return {
+      skipped: false,
+      subjects: 0,
+      programCacheKeys: sessionEvidence ? [...sessionEvidence.keys].sort() : [],
+      programBindingFailures: [],
+      stagedNames: sessionEvidence ? [...sessionEvidence.names] : [],
+      stagedKeys: sessionEvidence ? [...sessionEvidence.stagedKeys] : [],
+      // Nothing drew this drive, so no draw was witnessed: null keeps consumers
+      // from minting undrawn verdicts off an empty drawn set.
+      drawn: null,
+    };
+  }
   // Session amortization: consecutive drives under an unchanged census share
   // the staging scene + cloned light set + warmed render state — each leg
   // slices its casters instead of re-paying mint + census render + restore per
   // drive. Signature or census-epoch drift closes and re-mints.
   if (heldSession && (heldSession.sig !== markLightSig
       || heldSession.epoch !== shadowCensusEpoch()
-      || heldSession.light !== light)) {
+      || heldSession.light !== light
+      || heldSession.generation !== currentResidencyContextGeneration())) {
     heldSession.session.close();
     _depthStageSessions.delete(renderer);
     heldSession = null;
@@ -4031,17 +4337,21 @@ export function* compileShadowDepthPipelinesSteps(options = {}) {
     if (!session) {
       return { skipped: true, reason: 'shadow depth staging unavailable', subjects: 0, aborted: true };
     }
-    heldSession = { session, sig: markLightSig, epoch: shadowCensusEpoch(), light };
+    heldSession = {
+      session, sig: markLightSig, epoch: shadowCensusEpoch(), light,
+      generation: currentResidencyContextGeneration(),
+      evidence: { keys: new Set(), names: new Set(), stagedKeys: new Set() },
+    };
     _depthStageSessions.set(renderer, heldSession);
   }
   let sliced;
   if (options.syncDrive === true || typeof heldSession.session.sliceSteps !== 'function') {
-    sliced = heldSession.session.slice(casting, { forceEnable });
+    sliced = heldSession.session.slice(stageCasting, { forceEnable });
   } else {
     // Sub-batched slices: each ≤32-caster pass restores live state before the
     // yield, so a suspended drive never holds reparented casters or forced
     // castShadow flags — and a census drift between passes aborts cleanly.
-    sliced = yield* heldSession.session.sliceSteps(casting, { forceEnable, stale: censusStale });
+    sliced = yield* heldSession.session.sliceSteps(stageCasting, { forceEnable, stale: censusStale });
   }
   if (sliced.skipped === true) {
     return {
@@ -4052,10 +4362,18 @@ export function* compileShadowDepthPipelinesSteps(options = {}) {
       ...(sliced.aborted === true ? { aborted: true } : {}),
     };
   }
+  // Accumulate this drive's evidence on the session: a later drive that finds every
+  // caster already staged reports these same keys instead of an empty receipt.
+  if (!heldSession.evidence) {
+    heldSession.evidence = { keys: new Set(), names: new Set(), stagedKeys: new Set() };
+  }
+  for (const key of sliced.programCacheKeys || []) heldSession.evidence.keys.add(key);
+  for (const name of sliced.stagedNames || []) heldSession.evidence.names.add(name);
+  for (const key of sliced.stagedKeys || []) heldSession.evidence.stagedKeys.add(key);
   return {
     skipped: false,
-    subjects: sliced.subjects ?? casting.length,
-    programCacheKeys: sliced.programCacheKeys || [],
+    subjects: sliced.subjects ?? stageCasting.length,
+    programCacheKeys: [...heldSession.evidence.keys].sort(),
     programBindingFailures: sliced.programBindingFailures || [],
     // Diagnostic: which named instanced families actually drew in the staged pass — a NOVEL
     // link on a listed name proves the program key drifted, an absent name proves it never drew.
@@ -4063,7 +4381,10 @@ export function* compileShadowDepthPipelinesSteps(options = {}) {
     stagedKeys: sliced.stagedKeys || [],
     // Offered casters that actually drew in the staged ortho (null when the
     // draw couldn't be witnessed) — the caller mints drawability evidence.
-    drawn: sliced.drawn || null,
+    // When this drive filtered already-staged casters out of the slice, their
+    // draws were not witnessed here — null (unwitnessed) rather than a partial
+    // drawn set that would brand staged casters undrawn.
+    drawn: filteredStaged ? null : (sliced.drawn || null),
   };
 }
 
@@ -4206,6 +4527,9 @@ export function createShadowDepthStagingSession(options = {}) {
       // snapshot, so revalidate immediately before reparenting/rendering.
       casting = casting.filter(usableBatchSubject);
       if (casting.length === 0) return { skipped: false, subjects: 0, drawn: [] };
+      // Batch by current binding identity inside the slice: same-program
+      // casters draw consecutively (one bind per identity in this pass).
+      casting = groupCastersByBindingIdentity(casting, options.lightSig);
       // Without forceEnable the render runs under the live shadowMap.enabled —
       // disabled draws nothing, so zero marks land: the drive must not turn an
       // un-run leg into an undrawable verdict.
@@ -4353,6 +4677,11 @@ export function createShadowDepthStagingSession(options = {}) {
       if (!Array.isArray(casting) || casting.length === 0) {
         return { skipped: false, subjects: 0 };
       }
+      // Group the whole pending set by binding identity before chunking, so
+      // one identity's casters ride together across sub-passes instead of
+      // paying a fresh bind per slice; runSlice re-groups its chunk (a
+      // stable no-op on the already-grouped order) for the sync path.
+      casting = groupCastersByBindingIdentity(casting, options.lightSig);
       const keys = new Set();
       const names = new Set();
       const sKeys = new Set();
@@ -7527,8 +7856,10 @@ function resourceMemoryAccounting(resource, options = {}) {
   }
 
   if (ArrayBuffer.isView(resource) || resource instanceof ArrayBuffer || isSharedArrayBuffer(resource)) {
+    // A view keeps its whole allocation alive: overlapping and disjoint subviews of one backing
+    // charge that backing's full byteLength once, never one view's span.
     const identity = resource.buffer || resource;
-    const bytes = byteLengthOf(resource);
+    const bytes = byteLengthOf(identity);
     return bytes > 0 ? { units: [{ identity, bytes }], known: true } : { units: [], known: true };
   }
   // A deliberately unknown render resource is retained for lifetime safety but is not allowed to
@@ -7885,10 +8216,12 @@ function payloadBytes(payload) {
 }
 
 function payloadIdentity(payload, fallback) {
+  // GPU texture storage is one upload per payload view, not per CPU backing: distinct mip/image
+  // views that happen to share one ArrayBuffer are distinct uploads.
   if (payload && payload.data && (ArrayBuffer.isView(payload.data) || payload.data instanceof ArrayBuffer)) {
-    return payload.data.buffer || payload.data;
+    return payload.data;
   }
-  if (ArrayBuffer.isView(payload) || payload instanceof ArrayBuffer) return payload.buffer || payload;
+  if (ArrayBuffer.isView(payload) || payload instanceof ArrayBuffer) return payload;
   return payload || fallback;
 }
 
@@ -7965,7 +8298,7 @@ function textureMemoryAccounting(texture, seen = new Set(), options = {}) {
   }
 
   // CompressedCubeTexture stores one CompressedTexture per face. Recurse so each face's exact
-  // payload is counted, while shared payload backing stores still dedupe by identity.
+  // payload is counted, while a shared payload view still dedupes by identity.
   if (Array.isArray(image)) {
     known = image.length > 0;
     for (const face of image) {
@@ -8029,7 +8362,7 @@ function imageBytes(texture, image, formatInfo, layers = 1) {
   if (raw > 0) {
     const oneLayer = levelBytes(dimensions.width, dimensions.height, formatInfo);
     const payload = layers > 1 && oneLayer > 0 && raw < oneLayer * layers ? raw * layers : raw;
-    return { bytes: payload, known: true, identity: data.buffer || data };
+    return { bytes: payload, known: true, identity: data };
   }
   const bytes = levelBytes(dimensions.width, dimensions.height, formatInfo);
   return { bytes: bytes * layers, known: bytes > 0, identity: image };
@@ -9524,6 +9857,16 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
     }
     const allExcluded = excluded.length === subjects.length;
     const incomplete = contextLost || !!failedResource || programMismatch || pendingPrograms.size > 0 || undrawn.length > 0 || missingRequiredGeometry;
+    if (!incomplete && !override && !allExcluded && capturePrograms) {
+      for (const [leaf, groups] of observed) {
+        if (!leafResults.get(leaf)) continue;
+        for (const [group, draw] of groups) {
+          if (draw.program?.program === draw.handle && draw.handle) {
+            publishDrawBinding(renderer, leaf, draw.geometry, draw.material, lightingScene, group, draw.program, exactTarget);
+          }
+        }
+      }
+    }
     let reason;
     if (invalidProgram) reason = 'invalid-program';
     else if (contextLost) reason = 'context-lost';
@@ -10161,7 +10504,7 @@ import {
   releaseSharedBankImageSource,
 } from './textureBank.js';
 import { pacedBootShellYield } from '../core/bootShellPacing.js';
-import { leanResourcesCurrent } from './leanDrawProof.js';
+import { clearLeanProof, leanResourcesCurrent, publishDrawBinding } from './leanDrawProof.js';
 import { wallNowMs as clockNow } from '../core/wallNow.js';
 
 const STARTUP_GEOMETRY_BATCH_DRAWABLES = 4;
@@ -10315,7 +10658,9 @@ export function leanResidencyProofCurrent(object, renderer) {
     for (let i = 0; i < entries.length; i++) {
       if (entries[i] && entries[i].material === current) { entry = entries[i]; break; }
     }
-    if (!entry || entry.version !== current.version) return false;
+    if (!entry || entry.version !== current.version || entry.map !== current.map
+        || entry.sheet !== current.uniforms?.uSheet?.value || entry.uniformMap !== current.uniforms?.uMap?.value
+        || !sampledSlotsCurrent(current, entry.slots)) return false;
     const textures = Array.isArray(entry.textures) ? entry.textures : [];
     for (let i = 0; i < textures.length; i += 2) {
       if (!textures[i] || textures[i].version !== textures[i + 1]) return false;
@@ -10326,6 +10671,22 @@ export function leanResidencyProofCurrent(object, renderer) {
 
 function subjectRoots(subjects) {
   return Array.isArray(subjects) ? subjects : [subjects];
+}
+
+// The cook's ordinary subject list overlaps: [scene, ...rootsAlreadyInScene] (flight cook upload,
+// program table and shadow warm, the survival depth sweep's [scene, livingHull]). Every census
+// here dedupes its results, so a second walk of a listed root that an earlier walk already
+// passed through adds no texture, drawable or caster, only node visits and the frame-paced
+// yields they trigger. A root is skipped only after this walk has actually visited it: no
+// ancestry is assumed, so a detached, reparented or not-yet-reached root still gets its own walk,
+// and the first-visit order of every result is unchanged.
+function listedRootCoverage(roots) {
+  if (!Array.isArray(roots) || roots.length < 2) return null;
+  const listed = new Set();
+  for (const root of roots) {
+    if (root && root.isTexture !== true && typeof root.traverse === 'function') listed.add(root);
+  }
+  return listed.size > 1 ? { listed, covered: new Set() } : null;
 }
 
 /**
@@ -10351,13 +10712,16 @@ export function collectStartupTextures(subjects) {
   const textures = new Set();
   const seenMaterials = new Set();
   const roots = subjectRoots(subjects);
+  const coverage = listedRootCoverage(roots);
   for (const root of roots) {
     if (root && root.isTexture === true) {
       textures.add(root);
       continue;
     }
     if (!root || typeof root.traverse !== 'function') continue;
+    if (coverage && coverage.covered.has(root)) continue;
     root.traverse((object) => {
+      if (coverage && coverage.listed.has(object)) coverage.covered.add(object);
       const material = object.material;
       if (Array.isArray(material)) {
         for (let i = 0; i < material.length; i++) {
@@ -10405,7 +10769,9 @@ function* collectStartupResourcesSteps(subjects, sliceEvery, includeTextures, in
   // Row-count yields alone under-pace: a fat stride of material-heavy nodes
   // can still overrun — same wall-clock disjunct as the census family.
   let strideAt = clockNow();
-  for (const root of subjectRoots(subjects)) {
+  const roots = subjectRoots(subjects);
+  const coverage = listedRootCoverage(roots);
+  for (const root of roots) {
     if (root && root.isTexture === true) {
       textures?.add(root);
       continue;
@@ -10415,10 +10781,12 @@ function* collectStartupResourcesSteps(subjects, sliceEvery, includeTextures, in
       collectGeometry?.(root);
       continue;
     }
+    if (coverage && coverage.covered.has(root)) continue;
     const stack = [root];
     while (stack.length > 0) {
       const object = stack.pop();
       if (!object) continue;
+      if (coverage && coverage.listed.has(object)) coverage.covered.add(object);
       if ((++visited % every) === 0 || clockNow() - strideAt >= 2) {
         yield;
         // Reset AFTER the yield: the driver awaits a present (a whole frame) before resuming, and a stride
@@ -10472,9 +10840,13 @@ function drawableHasWork(object, options = {}) {
 export function collectStartupGeometryDrawables(subjects, options = {}) {
   const drawables = [];
   const seen = new Set();
-  for (const root of subjectRoots(subjects)) {
+  const roots = subjectRoots(subjects);
+  const coverage = listedRootCoverage(roots);
+  for (const root of roots) {
     if (!root) continue;
+    if (coverage && coverage.covered.has(root)) continue;
     const visit = (object) => {
+      if (coverage && coverage.listed.has(object)) coverage.covered.add(object);
       if (!drawableHasWork(object, options) || seen.has(object)) return;
       seen.add(object);
       drawables.push(object);
@@ -10521,16 +10893,20 @@ export function* collectStartupGeometryDrawablesSteps(subjects, options = {}, sl
       }
     }
   };
-  for (const root of subjectRoots(subjects)) {
+  const roots = subjectRoots(subjects);
+  const coverage = listedRootCoverage(roots);
+  for (const root of roots) {
     if (!root) continue;
     if (typeof root.traverse !== 'function') {
       visit(root);
       continue;
     }
+    if (coverage && coverage.covered.has(root)) continue;
     const stack = [root];
     while (stack.length > 0) {
       const object = stack.pop();
       if (!object) continue;
+      if (coverage && coverage.listed.has(object)) coverage.covered.add(object);
       if ((++visited % every) === 0 || clockNow() - strideAt >= 2) {
         yield;
         // Reset AFTER the yield: the driver awaits a present (a whole frame) before resuming, and a stride
@@ -11302,21 +11678,30 @@ export function captureGpuResidencyPass(renderer, target, pass = 'color') {
     return ready(draw, layout)
       && gpu.attached(layout, draw, openingPreparedLeafKey(draw, options.context?.()));
   }
-  function attach(draw, life) {
+  function attach(draw, life, missing) {
     const layout = entry(draw);
-    return ready(draw, layout)
-      && gpu.attach(layout, draw, life, openingPreparedLeafKey(draw, options.context?.()));
+    if (!ready(draw, layout)) {
+      if (missing && layout && current() && life.current(draw)) missing.push(draw);
+      return false;
+    }
+    return gpu.attach(layout, draw, life, openingPreparedLeafKey(draw, options.context?.()));
   }
-  function attachSubject(root, life, touch) {
+  function attachSubject(root, life, touch, missing) {
+    if (missing) missing.length = 0;
     if (!touch?.drawnLeafIds?.length || touch.skipped || touch.contextLost || touch.incomplete
         || !current() || !life.current()) return false;
     const drawn = new Set(touch.drawnLeafIds);
     root.traverse(draw => {
-      if (drawn.has(draw.uuid) && attach(draw, life)) drawn.delete(draw.uuid);
+      if (drawn.has(draw.uuid) && attach(draw, life, missing)) drawn.delete(draw.uuid);
     });
+    // A missing owner or removed draw invalidates the receipt. Only live leaves
+    // with incomplete layout/buffer proof can be prepared for a fresh draw.
+    if (missing && drawn.size !== missing.length) missing.length = 0;
     return drawn.size === 0;
   }
   return {
+    // Rows are keyed by this pass. An upload noted under another key never proves this pass.
+    key: passKey,
     current, entry, ready, uploaded, attached, attach, attachSubject, hasGeometry, hasInstances,
     noteGeometry(geometry) { if (current()) gpu.noteBuffer(geometry, contentOf(geometry)); },
     noteInstances(draw) { if (current()) gpu.noteBuffer(draw, draw.instanceMatrix); },

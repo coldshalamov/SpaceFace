@@ -9,15 +9,17 @@ export function nativeFlightCursorCss({ lamp, hot, outline }) {
   const escape = value => String(value).replace(/[&"<>]/g, c => ({
     '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;',
   }[c]));
-  // Same open gunsight as the flight marker, with a dark keyline so it remains legible
-  // over bright hulls and planets. Colours come from the live Deckplate palette.
-  const shape = '<circle cx="50" cy="50" r="30"/>'
-    + '<path d="M50 6V20M50 80V94M6 50H20M80 50H94"/>';
+  // The world pointer's own silhouette (src/render/freePointer.js: four ring arcs, four quarter
+  // ticks, a centre point) at the same size, so the hand-over between the two never changes shape.
+  // A dark keyline keeps it legible over bright hulls. Colours come from the live Deckplate palette.
+  const shape = '<path d="M70.2 39A23 23 0 0 1 70.2 61M61 70.2A23 23 0 0 1 39 70.2'
+    + 'M29.8 61A23 23 0 0 1 29.8 39M39 29.8A23 23 0 0 1 61 29.8"/>'
+    + '<path d="M50 8V17M50 83V92M8 50H17M83 50H92"/>';
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 100 100">'
-    + `<g fill="none" stroke="${escape(outline)}" stroke-width="7" stroke-linecap="round">${shape}</g>`
-    + `<g fill="none" stroke="${escape(lamp)}" stroke-width="3" stroke-linecap="round">${shape}</g>`
-    + `<circle cx="50" cy="50" r="5" fill="${escape(outline)}"/>`
-    + `<circle cx="50" cy="50" r="3" fill="${escape(hot)}"/></svg>`;
+    + `<g fill="none" stroke="${escape(outline)}" stroke-width="10" stroke-linecap="round">${shape}</g>`
+    + `<g fill="none" stroke="${escape(lamp)}" stroke-width="4" stroke-linecap="round">${shape}</g>`
+    + `<circle cx="50" cy="50" r="7" fill="${escape(outline)}"/>`
+    + `<circle cx="50" cy="50" r="4" fill="${escape(hot)}"/></svg>`;
   return `body.sf-flight-pointer, body.sf-flight-pointer * {
     cursor: url("data:image/svg+xml,${encodeURIComponent(svg)}") 24 24, crosshair !important;
   }

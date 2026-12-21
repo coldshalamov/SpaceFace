@@ -1385,10 +1385,32 @@ export const missionBoardOps = {
     return true;
   },
 
+  /** True while this branch's intro contract is already being flown. An accepted
+   *  intro leaves the slots (the board stops owing it) but the branch stays open
+   *  until completion, so slot presence alone misread flown work as missing.
+   *  Legacy intros (storyTag 4, no storyBranch stamp) derive their branch from
+   *  faction, exactly as storyBranchIntroForOffer does in missionShared. */
+  _activeBranchIntroMission(branch) {
+    const active = this.state && this.state.missions && this.state.missions.active;
+    if (!Array.isArray(active)) return false;
+    return active.some((m) => {
+      if (!m || m.status !== 'active') return false;
+      if (m.storyTag !== STORY_BRANCH_INTRO_TAG && m.storyTag !== 4) return false;
+      if (m.storyBranch) return m.storyBranch === branch;
+      const intro = m.factionId ? BRANCH_INTRO_BY_FACTION.get(m.factionId) : null;
+      return !!intro && intro.branch === branch;
+    });
+  },
+
   _boardNeedsStoryBranchIntro(info, board) {
     const story = this.state && this.state.story;
     const intro = info && BRANCH_INTRO_BY_FACTION.get(info.factionId);
     if (!story || story.beatIndex !== 4 || story.branch || !intro) return false;
+    // A deskless outpost rolls no generated work (ensureBoard skips _generateOffers
+    // there), so its intro can never post — asking every read to rebuild for it is
+    // pure churn. A flown intro needs no second posting either: without this read
+    // every refresh rebuilt the board and reposted the same door until completion.
+    if (info.desklessOutpost || this._activeBranchIntroMission(intro.branch)) return false;
     // Only a hand-set/legacy-resolved outcome pins one door; the live route leaves all
     // three introductions open until the player actually chooses (PQ-032.02).
     const flags = story.flags || {};
@@ -2175,6 +2197,9 @@ export const missionBoardOps = {
     const pinned = campaign47aRouteKind(this.state) === 'pinned';
     const stake = pinned ? getPickSideStake(flags.elroy_outcome) : null;
     if (stake && (info.id !== stake.stationId || intro.branch !== stake.branch)) return null;
+    // The same door already being flown never rolls a second copy onto the board
+    // (epoch rebuilds included) — accepting it again would assign the intro twice.
+    if (this._activeBranchIntroMission(intro.branch)) return null;
     const offer = this._rollOffer(
       intro.type,
       info,

@@ -69,7 +69,7 @@ function routeFacts(profileId, index) {
     ambientTrafficCount: 5,
     entityCount: 338,
     colliderCount: 300,
-    spatialHash: { queries: 1250, candidates: 8200 },
+    spatialQuery: { queries: 1250, candidates: 8200 },
     mapOpenMs: 220,
     sectorEntryMs: 480,
     cathedral: {

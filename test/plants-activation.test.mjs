@@ -9,8 +9,9 @@
 //   2. for random sector sequences the runtime's call sequence equals the door list filtered by
 //      those declarations (so, by 1, the old full list filtered by each plant's own guard),
 //      including a sector change in the middle of the pass.
-// The anchor-station plants answer their per-tick station lookup from a cached stations-lane
-// query; 3. pins that answer to the old full scan through random lane histories.
+// The anchor-station plants share one station owner (plantStationById): 3. drives real core
+// spawn/kill/sweep/retype histories and pins each plant to the live port, the dock's row and a
+// stable choice, with Flag Truce alone picking the nearer of its two sides.
 // A declared plant's leaving cleanup lives in its sector:exit listener, never in the skipped
 // guard; the travel test drives that through the runtime hub with world.js's exit payload.
 
@@ -21,9 +22,12 @@ import { plantsRuntime, FLIGHT_PLANT_STRIDE, flightPlantPhase } from '../src/sys
 import { loadPlants } from '../src/runtime/plantRuntime.js';
 import { pl151NoPapers } from '../src/systems/plants/pl151NoPapers.js';
 import { createBus } from '../src/core/eventBus.js';
+import { core } from '../src/core/coreSystem.js';
+import { createGameState } from '../src/core/gameState.js';
+import { entityIndexFresh, setEntityType } from '../src/core/entityQuery.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
-import { plantStationById } from '../src/systems/plantEntityViews.js';
+import { plantStationById, syncPlantAnchor } from '../src/systems/plantEntityViews.js';
 import { anselsDishPlant, ANSELS_DISH_TUNING } from '../src/systems/plants/anselsDish.js';
 import { twoRopesPlant, TWO_ROPES_TUNING } from '../src/systems/plants/twoRopes.js';
 import { createPl106PartsSled, PARTS_SLED_TUNING } from '../src/systems/plants/pl106PartsSled.js';
@@ -383,173 +387,235 @@ test('Ansel\'s dish and Colm\'s winch leave with their sector on sector:exit, ar
 });
 
 // ---- anchor-station lookups -------------------------------------------------------------
+//
+// Every anchor plant reads its port through plantStationById, the same owner the dock and the
+// other station readers use. A stationId names one port; while a replacement and its
+// predecessor overlap, the plant keeps the dock's row and never hops between duplicates as
+// the player flies (a hop would retire the running challenge). Only Flag Truce chooses by
+// distance, between its two different sides. The worlds below are made by the live core
+// spawn/remove helpers and setEntityType; the oracle reads only the entity Map.
 
-function oldNearest(state, match) {
-  const player = state && state.entities && typeof state.entities.get === 'function'
-    ? state.entities.get(state.playerId) : null;
-  if (!player || !player.pos) return null;
-  const idx = state.entityIndex;
-  const list = (idx && Array.isArray(idx.stations) && idx.stations.length)
-    ? idx.stations
-    : (Array.isArray(state.entityList) ? state.entityList : [...(state.entities ? state.entities.values() : [])]);
-  let best = null;
-  let bestD2 = Infinity;
-  for (const st of list) {
-    if (!st || st.alive === false || st.type !== 'station') continue;
-    if (!match((st.data && st.data.stationId) || st.id)) continue;
-    const d2 = (st.pos.x - player.pos.x) ** 2 + (st.pos.z - player.pos.z) ** 2;
-    if (d2 < bestD2) { bestD2 = d2; best = st; }
-  }
-  return best;
-}
-
-function oldFirst(state, stationId) {
-  const player = state && state.entities && typeof state.entities.get === 'function'
-    ? state.entities.get(state.playerId) : null;
-  if (!player || !player.pos) return null;
-  return plantStationById(state, stationId);
-}
-
-const ANCHOR_PLANTS = [
-  ['pl106', createPl106PartsSled, (id) => id === PARTS_SLED_TUNING.anchorStationId, PARTS_SLED_TUNING.anchorStationId],
-  ['pl107', createPl107EmptySlot, (id) => id === EMPTY_SLOT_TUNING.anchorStationId, EMPTY_SLOT_TUNING.anchorStationId],
-  ['pl128', createPl128TheSurge, (id) => id === SURGE_TUNING.anchorStationId, SURGE_TUNING.anchorStationId],
-  ['pl178', createPl178SlingshotHour, (id) => id === SLINGSHOT_TUNING.anchorStationId, SLINGSHOT_TUNING.anchorStationId],
-  ['pl180', createPl180ChalkThief, (id) => id === CHALK_THIEF_TUNING.anchorStationId, CHALK_THIEF_TUNING.anchorStationId],
-  ['pl182', createPl182FlagTruce, (id) => FLAG_TRUCE_TUNING.sideStationIds.includes(id), FLAG_TRUCE_TUNING.sideStationIds[1]],
-  ['pl183', createPl183TheWeather, (id) => id === WEATHER_TUNING.anchorStationId, WEATHER_TUNING.anchorStationId],
-  ['pl199', createPl199TheJug, (id) => id === THE_JUG_TUNING.anchorStationId, THE_JUG_TUNING.anchorStationId],
+const SINGLE_ANCHOR_PLANTS = [
+  ['pl106', createPl106PartsSled, PARTS_SLED_TUNING.anchorStationId],
+  ['pl107', createPl107EmptySlot, EMPTY_SLOT_TUNING.anchorStationId],
+  ['pl128', createPl128TheSurge, SURGE_TUNING.anchorStationId],
+  ['pl130', createPl130TheStamp, THE_STAMP_TUNING.anchorStationId],
+  ['pl178', createPl178SlingshotHour, SLINGSHOT_TUNING.anchorStationId],
+  ['pl180', createPl180ChalkThief, CHALK_THIEF_TUNING.anchorStationId],
+  ['pl183', createPl183TheWeather, WEATHER_TUNING.anchorStationId],
+  ['pl199', createPl199TheJug, THE_JUG_TUNING.anchorStationId],
 ];
+const FLAG_SIDES = FLAG_TRUCE_TUNING.sideStationIds;
 
-// A stations lane kept the way coreSystem keeps it: every push and removal bumps
-// laneVersions.stations, a clear swaps laneVersions and bumps laneEpoch, byStationId holds the
-// first pushed row per stationId and re-points to the next live one when that row leaves.
-function makeWorld(anchorIds, seed) {
+function coreWorld(seed = 4242) {
+  const state = createGameState(seed);
+  state.mode = 'flight';
+  state.tick = 1;
+  state.simTime = 1 / 60;
+  state.world.currentSectorId = 'sector_helios_prime';
+  const ctx = { state, bus: createBus(), helpers: {}, registry: null };
+  core.init(ctx);
+  const { helpers } = ctx;
+  const player = helpers.spawnEntity({
+    type: 'ship', pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 10,
+    mass: 60, hull: 100, hullMax: 100, collides: false, team: 1,
+  });
+  state.playerId = player.id;
+  const spec = (stationId, x, z, extra = {}) => ({
+    type: 'station', pos: { x, z }, vel: { x: 0, z: 0 }, radius: 60,
+    mass: 1e6, hull: 1e6, hullMax: 1e6, collides: false, team: 0, data: { stationId, ...extra },
+  });
+  const port = (stationId, x, z, extra) => helpers.spawnEntity(spec(stationId, x, z, extra));
+  return { state, helpers, player, spec, port };
+}
+
+// The oracle: every live port the entity Map owns under this stationId.
+function livePorts(state, stationId) {
+  const out = [];
+  for (const e of state.entities.values()) {
+    if (e?.type !== 'station' || e.alive === false || e.data?.isGate || e.data?.isWormhole) continue;
+    if ((e.data?.stationId || e.id) === stationId) out.push(e);
+  }
+  return out;
+}
+
+const d2 = (a, b) => (a.pos.x - b.pos.x) ** 2 + (a.pos.z - b.pos.z) ** 2;
+
+function stationHistory(anchorIds, seed) {
   const rng = lcg(seed);
-  const entities = new Map();
-  const player = { id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 } };
-  entities.set(1, player);
-  const index = {
-    __spacefaceEntityIndexV1: true, ready: true, stations: [], byStationId: new Map(),
-    laneVersions: Object.create(null), laneEpoch: 1,
-  };
-  const state = { playerId: 1, entities, entityList: [player], entityIndex: index };
-  let nextId = 100;
-  const pickId = () => {
-    const r = rng();
-    if (r < 0.45) return anchorIds[Math.floor(rng() * anchorIds.length)];
-    if (r < 0.55) return null;                                       // no data.stationId at all
-    return ['station_far', 'station_other', 'station_misc'][Math.floor(rng() * 3)];
-  };
-  const bump = () => { index.laneVersions.stations = (index.laneVersions.stations || 0) + 1; };
-  const repoint = (stationId) => {
-    index.byStationId.delete(stationId);
-    const next = index.stations.find((s) => s.alive && s.data && s.data.stationId === stationId);
-    if (next) index.byStationId.set(stationId, next);
-  };
+  const w = coreWorld(seed);
+  const bodies = [];
+  const owned = () => bodies.filter((e) => w.state.entities.get(e.id) === e);
+  const pick = (list) => list[Math.floor(rng() * list.length)];
   const ops = {
-    push() {
-      const sid = pickId();
-      const asEntityId = sid === null && rng() < 0.5;
-      const e = {
-        id: asEntityId ? anchorIds[0] : nextId++, type: 'station', alive: true,
-        pos: { x: Math.round((rng() - 0.5) * 4000), z: Math.round((rng() - 0.5) * 4000) },
-        data: sid === null ? (rng() < 0.5 ? undefined : {}) : { stationId: sid },
-      };
-      entities.set(e.id, e);
-      state.entityList.push(e);
-      index.stations.push(e);
-      bump();
-      if (sid && !index.byStationId.has(sid)) index.byStationId.set(sid, e);
+    spawnAnchor() {
+      const gate = rng() < 0.1;
+      bodies.push(w.port(pick(anchorIds), Math.round((rng() - 0.5) * 4000), Math.round((rng() - 0.5) * 4000),
+        gate ? { isGate: true } : {}));
     },
-    remove() {
-      if (!index.stations.length) return;
-      const at = Math.floor(rng() * index.stations.length);
-      const [e] = index.stations.splice(at, 1);
-      bump();
-      const sid = e.data && e.data.stationId;
-      if (sid && index.byStationId.get(sid) === e) repoint(sid);
+    spawnOther() {
+      bodies.push(w.port(pick(['station_far', 'station_misc']), Math.round((rng() - 0.5) * 4000), 0));
     },
-    kill() { const e = index.stations[Math.floor(rng() * index.stations.length)]; if (e) e.alive = false; },
-    revive() { const e = index.stations[Math.floor(rng() * index.stations.length)]; if (e) e.alive = true; },
-    retype() { const e = index.stations[Math.floor(rng() * index.stations.length)]; if (e) e.type = e.type === 'station' ? 'wreck' : 'station'; },
-    move() { player.pos = { x: Math.round((rng() - 0.5) * 4000), z: Math.round((rng() - 0.5) * 4000) }; },
-    clear() {
-      const keep = index.stations.slice();
-      index.stations.length = 0;
-      index.byStationId.clear();
-      index.laneEpoch += 1;
-      index.laneVersions = Object.create(null);
-      for (const e of keep) {
-        index.stations.push(e);
-        bump();
-        const sid = e.data && e.data.stationId;
-        if (sid && !index.byStationId.has(sid)) index.byStationId.set(sid, e);
-      }
+    // A port destroyed this tick: dead in the list, the Map and the lanes until the sweep.
+    kill() { const e = pick(owned()); if (e) w.helpers.removeEntity(e.id); },
+    // The sweep or a despawn: the body leaves the list, the Map and the lanes; its id recycles.
+    sweep() { const e = pick(owned()); if (e) w.helpers.removeEntity(e.id, { immediate: true }); },
+    // A wrecked station is no port; it never turns back.
+    retype() {
+      const e = pick(owned().filter((b) => b.alive !== false && b.type === 'station'));
+      if (e) setEntityType(w.state, e, 'wreck');
     },
-    unready() { index.ready = !index.ready; },
-    noPlayer() { player.pos = player.pos ? null : { x: 0, z: 0 }; },
+    move() {
+      w.player.pos.x = Math.round((rng() - 0.5) * 4000);
+      w.player.pos.z = Math.round((rng() - 0.5) * 4000);
+    },
+    // The core's lost-freshness stamp: readers fall back to the list until the next spawn rebuilds.
+    stale() { w.state.entityIndex._sourceLength = -1; },
+    // The respawn gap: no pilot body.
+    pilot() { w.state.playerId = w.state.playerId === w.player.id ? -1 : w.player.id; },
   };
-  const weights = [['push', 5], ['remove', 2], ['kill', 2], ['revive', 2], ['retype', 1], ['move', 4],
-    ['clear', 1], ['unready', 1], ['noPlayer', 1]];
-  const total = weights.reduce((a, [, w]) => a + w, 0);
+  const weights = [['spawnAnchor', 5], ['spawnOther', 2], ['kill', 2], ['sweep', 2], ['retype', 1],
+    ['move', 4], ['stale', 1], ['pilot', 1]];
+  const total = weights.reduce((a, [, n]) => a + n, 0);
   const step = () => {
     let r = rng() * total;
-    for (const [name, w] of weights) { if ((r -= w) < 0) { ops[name](); return name; } }
+    for (const [name, n] of weights) { if ((r -= n) < 0) { ops[name](); return name; } }
+    ops.move();
     return 'move';
   };
-  return { state, step, index };
+  return { ...w, step };
 }
 
-test('anchor-station plants answer exactly as the full stations scan through random lane histories', () => {
-  for (const [label, create, match, anchorId] of ANCHOR_PLANTS) {
+test('anchor plants keep the live port the dock resolves, without hopping, through real station histories', () => {
+  for (const [label, create, anchorId] of SINGLE_ANCHOR_PLANTS) {
     for (const seed of [1, 2, 3, 4]) {
       const plant = create();
-      const anchors = label === 'pl182' ? [...FLAG_TRUCE_TUNING.sideStationIds] : [anchorId];
-      const { state, step } = makeWorld(anchors, seed * 7919 + label.length);
+      const { state, step } = stationHistory([anchorId], seed * 7919 + label.length);
+      let prev = null;
+      let prevFresh = false;
       let hits = 0;
       for (let i = 0; i < 400; i++) {
         const op = step();
-        const want = oldNearest(state, match);
+        const at = `${label} seed ${seed} step ${i} after ${op}`;
+        const ports = livePorts(state, anchorId);
         const got = plant._station(state);
-        assert.equal(got, want, `${label} seed ${seed} step ${i} after ${op}`);
-        if (want) hits++;
+        if (!ports.length) assert.equal(got, null, `${at}: no live port, no challenge`);
+        else assert.ok(ports.includes(got), `${at}: the challenge sits on a live port the world owns`);
+        const fresh = entityIndexFresh(state);
+        const dock = fresh ? state.entityIndex.byStationId.get(anchorId) : null;
+        if (ports.includes(dock)) assert.equal(got, dock, `${at}: the same port the dock resolves`);
+        if (fresh && prevFresh && prev && ports.includes(prev)) {
+          assert.equal(got, prev, `${at}: a live port keeps its challenge while the player flies`);
+        }
+        prev = got;
+        prevFresh = fresh;
+        if (got) hits++;
       }
-      assert.ok(hits > 20, `${label} seed ${seed}: the history found the anchor often (${hits})`);
+      assert.ok(hits > 20, `${label} seed ${seed}: the history found the port often (${hits})`);
     }
-  }
-  // pl130 keeps plantStationById's answer: the byStationId row, else the first live lane row.
-  for (const seed of [11, 12, 13, 14]) {
-    const plant = createPl130TheStamp();
-    const { state, step } = makeWorld([THE_STAMP_TUNING.anchorStationId], seed);
-    let hits = 0;
-    for (let i = 0; i < 400; i++) {
-      const op = step();
-      const want = oldFirst(state, THE_STAMP_TUNING.anchorStationId);
-      const got = plant._station(state);
-      assert.equal(got, want, `pl130 seed ${seed} step ${i} after ${op}`);
-      if (want) hits++;
-    }
-    assert.ok(hits > 20, `pl130 seed ${seed}: the history found the anchor often (${hits})`);
   }
 });
 
-test('the anchor query re-reads the lane only when the lane changes', () => {
-  const plant = createPl106PartsSled();
-  const { state, index } = makeWorld([PARTS_SLED_TUNING.anchorStationId], 99);
-  const anchor = { id: 500, type: 'station', alive: true, pos: { x: 10, z: 0 }, data: { stationId: PARTS_SLED_TUNING.anchorStationId } };
-  const other = { id: 501, type: 'station', alive: true, pos: { x: 5, z: 0 }, data: { stationId: 'station_other' } };
-  index.stations.push(other, anchor);
-  index.laneVersions.stations = 2;
-  assert.equal(plant._station(state), anchor);
-  const rows = plant._anchorCache.rows;
-  assert.deepEqual(rows, [anchor], 'only the anchor row is kept');
-  assert.equal(plant._station(state), anchor);
-  assert.equal(plant._anchorCache.rows, rows, 'an unchanged lane reuses the rows');
-  const nearer = { id: 502, type: 'station', alive: true, pos: { x: 1, z: 0 }, data: { stationId: PARTS_SLED_TUNING.anchorStationId } };
-  index.stations.push(nearer);
-  index.laneVersions.stations += 1;
-  assert.equal(plant._station(state), nearer, 'a pushed station is seen on the next call');
-  nearer.alive = false;
-  assert.equal(plant._station(state), anchor, 'a dead row is skipped before the sweep');
+test('Flag Truce sits at the nearer side through real station histories, and needs a pilot', () => {
+  for (const seed of [21, 22, 23, 24]) {
+    const plant = createPl182FlagTruce();
+    const { state, step } = stationHistory([...FLAG_SIDES], seed);
+    let hits = 0;
+    let nearest = 0;
+    for (let i = 0; i < 400; i++) {
+      const op = step();
+      const at = `pl182 seed ${seed} step ${i} after ${op}`;
+      const got = plant._station(state);
+      const player = state.entities.get(state.playerId);
+      const sides = FLAG_SIDES.map((id) => plantStationById(state, id, true)).filter(Boolean);
+      if (!player || !sides.length) { assert.equal(got, null, `${at}: no pilot or no side, no truce`); continue; }
+      sides.forEach((side, k) => assert.ok(livePorts(state, side.data.stationId).includes(side), `${at}: side ${k} is live`));
+      const want = sides.reduce((best, s) => (d2(s, player) < d2(best, player) ? s : best));
+      assert.equal(got, want, `${at}: the nearer side's port`);
+      if (sides.length === 2 && sides[0] !== sides[1] && want !== sides[0]) nearest++;
+      hits++;
+    }
+    assert.ok(hits > 20, `pl182 seed ${seed}: the history found a side often (${hits})`);
+    assert.ok(nearest > 0, `pl182 seed ${seed}: the nearer side won over the first side at least once`);
+  }
+});
+
+test('the real port keeps its challenge through a replacement, a recycled id, a gate, the respawn gap and Continue', () => {
+  const w = coreWorld();
+  const sker = PARTS_SLED_TUNING.anchorStationId;
+  assert.equal(WEATHER_TUNING.anchorStationId, sker, 'the parts sled and the weather share Sker');
+  const sled = createPl106PartsSled();
+  const weather = createPl183TheWeather();
+  let retired = 0;
+  const retire = () => { retired++; };
+  const bind = () => syncPlantAnchor(weather, weather._station(w.state), retire);
+
+  w.port('station_other', 5, 0);
+  const old = w.port(sker, 400, 0);
+  assert.equal(sled._station(w.state), old, 'Sker is found among other ports');
+  assert.equal(bind(), old);
+  assert.equal(retired, 0, 'the first bind retires nothing');
+
+  // The replacement is placed before its predecessor goes, and nearer the pilot.
+  const next = w.port(sker, 10, 0);
+  assert.equal(w.state.entityIndex.byStationId.get(sker), old, 'the dock still resolves the standing port');
+  assert.equal(sled._station(w.state), old, 'a nearer duplicate does not take the challenge from the dock\'s port');
+  assert.equal(bind(), old);
+  assert.equal(retired, 0, 'the overlap does not retire the running challenge');
+
+  // Flag Truce is the one plant that chooses by distance, between two different sides.
+  const truce = createPl182FlagTruce();
+  const reach = w.port(FLAG_SIDES[0], 900, 0);
+  const outpost = w.port(FLAG_SIDES[1], 60, 0);
+  assert.equal(truce._station(w.state), outpost, 'the nearer side hosts the truce');
+  w.player.pos.x = 880;
+  assert.equal(truce._station(w.state), reach, 'flying across moves the truce to the other side');
+  w.player.pos.x = 0;
+
+  w.helpers.removeEntity(old.id);
+  assert.equal(sled._station(w.state), next, 'the dead row is skipped before the sweep');
+  assert.equal(bind(), next);
+  assert.equal(retired, 1, 'the replacement retires the old challenge once');
+  assert.equal(weather._anchorGeneration, next.occupantGeneration, 'and binds the new occupant');
+
+  w.helpers.removeEntity(old.id, { immediate: true });
+  assert.equal(w.state.entityIndex.byStationId.get(sker), next, 'the sweep re-points the dock');
+  assert.equal(bind(), next);
+  assert.equal(retired, 1, 'the sweep itself retires nothing');
+
+  // A despawn frees the id; the next body may take it, and it is a new occupant.
+  w.helpers.removeEntity(next.id, { immediate: true });
+  assert.equal(sled._station(w.state), null, 'no port, no challenge');
+  assert.equal(bind(), null);
+  const reborn = w.port(sker, 30, 0);
+  assert.notEqual(reborn, next);
+  assert.equal(sled._station(w.state), reborn, 'the reborn port is found');
+  assert.equal(bind(), reborn);
+  assert.equal(retired, 2, 'losing the port retires once; the reborn port starts clean');
+
+  w.port(sker, 0, 0, { isGate: true });
+  assert.equal(sled._station(w.state), reborn, 'a gate sharing the id never hosts the challenge');
+
+  w.state.playerId = -1;
+  assert.equal(sled._station(w.state), reborn, 'the port keeps its challenge through the respawn gap');
+  assert.equal(truce._station(w.state), null, 'the truce needs a pilot to pick a side');
+  w.state.playerId = w.player.id;
+
+  w.state.entityIndex._sourceLength = -1;
+  assert.equal(entityIndexFresh(w.state), false);
+  assert.equal(sled._station(w.state), reborn, 'a stale index still finds the port');
+
+  // Continue: a new world, a dead leftover, and the saved station spawned back as the
+  // catalog restore does (a fresh body, possibly a different id).
+  const c = coreWorld(9001);
+  c.port('station_other', 5, 0);
+  const leftover = c.port(sker, 8, 0);
+  c.helpers.removeEntity(leftover.id);
+  const restored = c.helpers.spawnEntity(c.spec(sker, reborn.pos.x, reborn.pos.z));
+  assert.equal(createPl106PartsSled()._station(c.state), restored, 'after Continue the parts sled is at the restored port');
+  assert.equal(createPl183TheWeather()._station(c.state), restored, 'and so is the weather');
+  const kept = retired;
+  assert.equal(syncPlantAnchor(weather, weather._station(c.state), retire), restored,
+    'a plant carried across the load binds the restored port');
+  assert.equal(retired, kept + 1, 'and retires the old session once');
 });

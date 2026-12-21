@@ -14,6 +14,244 @@ import {
   PACED_FRAME_BUDGET_MS,
 } from './decodeTasks.js';
 
+// Bounds are expressed about the entity origin, after fitting but before its
+// rigid world pose. Keep live node references out of serializable userData.
+const installed = new WeakMap();
+const handoffs = new WeakMap();
+const modifiedPackages = new WeakSet();
+const watched = new WeakSet();
+
+let collectCount = 0;
+export function visualBoundsCollectCount() { return collectCount; }
+
+export function invalidateVisualBounds(node, kind = 'structural') {
+  if (kind === 'transform') return invalidateTransform(node, false);
+  for (; node; node = node.parent) {
+    const state = installed.get(node);
+    if (state) state.dirty = true;
+    if (node.userData?.packageBounds) modifiedPackages.add(node);
+  }
+}
+
+function invalidateTransform(node, rigidPose) {
+  // A root's rigid pose only matters to enclosing installations.
+  let sealedAncestor = null;
+  for (let cursor = rigidPose ? node.parent : node; cursor; cursor = cursor.parent) {
+    if (cursor !== node && cursor.userData?.packageBounds && !modifiedPackages.has(cursor)
+        && !cursor.userData.mirroredPackage) sealedAncestor = cursor;
+    const state = installed.get(cursor);
+    if (!state) continue;
+    if (sealedAncestor && state.covered.has(sealedAncestor)) {
+      // Motion inside a sealed box requires the individual leaves.
+      return invalidateVisualBounds(node.parent);
+    }
+    state.transformDirty = true;
+  }
+}
+
+function changed({ target }) {
+  invalidateVisualBounds(target);
+}
+
+function watch(node) {
+  if (watched.has(node)) return;
+  watched.add(node);
+  node.addEventListener('childadded', changed);
+  node.addEventListener('childremoved', changed);
+  watchComponents(node, node.scale, ['x', 'y', 'z']);
+  watchComponents(node, node.position, ['x', 'y', 'z']);
+  // Public setters, set/copy and Euler sync all write these backing fields.
+  // Leave Three's quaternion change callback intact.
+  watchComponents(node, node.quaternion, ['_x', '_y', '_z', '_w']);
+}
+
+function watchComponents(node, vector, keys) {
+  for (const key of keys) {
+    let value = vector[key];
+    Object.defineProperty(vector, key, {
+      configurable: true, enumerable: true,
+      get() { return value; },
+      set(next) {
+        if (next === value) return;
+        value = next;
+        invalidateTransform(node, vector !== node.scale);
+      },
+    });
+  }
+}
+
+function localMatrix(node) {
+  return node.matrixAutoUpdate
+    ? new THREE.Matrix4().compose(node.position, node.quaternion, node.scale)
+    : node.matrix.clone();
+}
+
+function fittedMatrix(root, node) {
+  const matrix = new THREE.Matrix4();
+  for (; node && node !== root; node = node.parent) matrix.premultiply(localMatrix(node));
+  return matrix.premultiply(new THREE.Matrix4().makeScale(root.scale.x, root.scale.y, root.scale.z));
+}
+
+function envelopePad(root, box, specs) {
+  let pad = 0;
+  for (const spec of specs) for (const entry of spec) {
+    let reach = 0, scale = 1;
+    for (const node of entry.nodes || []) {
+      if (!node?.isObject3D) continue;
+      const matrix = fittedMatrix(root, node);
+      const p = new THREE.Vector3().setFromMatrixPosition(matrix);
+      const far = axis => Math.max(Math.abs(box.min[axis] - p[axis]), Math.abs(box.max[axis] - p[axis]));
+      reach = Math.max(reach, Math.hypot(far('x'), far('y'), far('z')));
+      scale = Math.max(scale, matrix.getMaxScaleOnAxis());
+    }
+    pad += reach * (entry.chordFactor || 0) + scale * (entry.tMax || 0);
+  }
+  return pad;
+}
+
+function collectEnvelope(root, tier, procedural, incoming = null) {
+  const box = new THREE.Box3();
+  const scratch = new THREE.Box3();
+  collectCount++;
+  const parts = [], packages = new Set();
+  const specs = new Set();
+  const live = [], nodes = [];
+  let found = false, missing = false;
+  function visit(node, matrix, covered, level) {
+    nodes.push(node);
+    const data = node.userData;
+    if (data.authoredMotionPadSpec) specs.add(data.authoredMotionPadSpec);
+    if (data.authoredLod) {
+      level = data.authoredLod;
+      if (node === root || node.parent === root || node === incoming) tier = level;
+    }
+    // vfx.js submits Massline ribbons directly to the scene without frustum
+    // culling. npcCableFx.js reuses one scratch sphere across links. Neither
+    // publishes a per-hull sphere. Attached lines expose geometry.boundingSphere.
+    const dynamic = node.geometry && (node.isLine || /cable|tether|massline|rope/i.test(node.name));
+    if (dynamic) live.push(node);
+    if (Object.hasOwn(data, 'packageBounds')) {
+      const tiers = data.tierBounds;
+      const bounds = tiers && Object.keys(tiers).length ? tiers[level] : data.packageBounds;
+      if (!bounds) missing = true;
+      else if (!covered) {
+        found = true;
+        scratch.setFromCenterAndSize(new THREE.Vector3().fromArray(bounds.center),
+          new THREE.Vector3().fromArray(bounds.size));
+        parts.push({ node, box: scratch.clone() });
+        box.union(scratch.applyMatrix4(matrix));
+        covered = !modifiedPackages.has(node) && !data.mirroredPackage;
+        if (covered) packages.add(node);
+      }
+    }
+    if (!covered && !dynamic && node.geometry) {
+      const source = node.isInstancedMesh ? node : node.geometry;
+      if (!source.boundingBox) source.computeBoundingBox?.();
+      if (source.boundingBox && !source.boundingBox.isEmpty()) {
+        parts.push({ node, box: source.boundingBox.clone() });
+        box.union(scratch.copy(source.boundingBox).applyMatrix4(matrix));
+      }
+    }
+    for (const child of node.children) {
+      // A sealed package already encloses its leaves. Only discover
+      // subscriptions and motion owners below it, without multiplying a
+      // second copy of the entire hierarchy's matrices.
+      visit(child, covered ? matrix : localMatrix(child).premultiply(matrix), covered, level);
+    }
+  }
+  const base = new THREE.Matrix4().makeScale(root.scale.x, root.scale.y, root.scale.z);
+  if (incoming) visit(incoming, base.multiply(localMatrix(incoming)), false, tier);
+  else visit(root, base, false, tier);
+  if (missing || (!procedural && !found)) return null;
+  // A procedural body may temporarily have no leaves between removal and
+  // replacement. Keep its root subscribed even if a consult lands in the gap.
+  if (box.isEmpty() && !live.length && !procedural) return null;
+  for (const node of nodes) watch(node);
+  const state = { root, parts, specs, covered: packages, live, procedural, tier, dirty: false };
+  updateEnvelope(state, box);
+  return state;
+}
+
+function updateEnvelope(state, box) {
+  const center = box.getCenter(new THREE.Vector3()).toArray();
+  const size = box.getSize(new THREE.Vector3()).toArray();
+  state.radius = Math.hypot(center[0], center[2]) + Math.hypot(size[0], size[2]) / 2;
+  state.bounds = { center, size };
+  state.pad = state.specs.size && !box.isEmpty() ? envelopePad(state.root, box, state.specs) : 0;
+  state.transformDirty = false;
+}
+
+function recomputeCheap(state) {
+  const { root } = state;
+  const box = new THREE.Box3(), scratch = new THREE.Box3();
+  for (const part of state.parts) {
+    box.union(scratch.copy(part.box).applyMatrix4(fittedMatrix(root, part.node)));
+  }
+  updateEnvelope(state, box);
+  root.userData.visualBounds = state.bounds;
+  state.mark.scaleKey = root.scale.toArray().concat(state.bounds.size).join(',');
+  state.mark.motionPad = state.pad;
+}
+
+function liveRadius(root, state) {
+  let radius = state.radius + state.pad;
+  for (const node of state.live) {
+    const geometry = node.geometry;
+    if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+    const sphere = geometry.boundingSphere.clone().applyMatrix4(fittedMatrix(root, node));
+    radius = Math.max(radius, Math.hypot(sphere.center.x, sphere.center.z) + sphere.radius + state.pad);
+  }
+  return radius;
+}
+
+export function beginVisualHandoff(root, next, tier) {
+  const old = currentEnvelope(root);
+  const incoming = collectEnvelope(root, tier, false, next);
+  if (old || incoming) handoffs.set(root, Math.max(handoffs.get(root) || 0,
+    old ? liveRadius(root, old) : 0, incoming ? liveRadius(root, incoming) : 0));
+}
+
+export function installVisualBounds(root, procedural = false, tier = root.userData.wholeShipLodActiveLevel || 'lod0') {
+  const data = root.userData;
+  const previous = installed.get(root);
+  const state = collectEnvelope(root, tier, procedural);
+  handoffs.delete(root);
+  if (!state) {
+    if (previous) {
+      installed.delete(root);
+      delete data.convertedBounds;
+      if (data.visualBounds === previous.bounds) {
+        if (previous.original) data.visualBounds = previous.original;
+        else delete data.visualBounds;
+      }
+    }
+    return false;
+  }
+  state.original = previous && data.visualBounds === previous.bounds ? previous.original : data.visualBounds;
+  installed.set(root, state);
+  data.visualBounds = state.bounds;
+  state.familyLevel = data.wholeShipLodActiveLevel;
+  state.mark = data.convertedBounds = {
+    tier: state.tier, scaleKey: root.scale.toArray().concat(state.bounds.size).join(','), motionPad: state.pad,
+  };
+  delete data.drawnCullRadius;
+  delete data.drawnCullRadiusLru;
+  delete data.drawnCullForceQueued;
+  delete data.motionPadForceQueued;
+  return true;
+}
+
+function currentEnvelope(root) {
+  const state = installed.get(root);
+  if (!state || handoffs.has(root)) return state;
+  const tier = root.userData.wholeShipLodActiveLevel || state.tier;
+  if (state.dirty || root.userData.wholeShipLodActiveLevel !== state.familyLevel
+      || root.userData.convertedBounds !== state.mark) {
+    installVisualBounds(root, state.procedural, tier);
+  } else if (state.transformDirty) recomputeCheap(state);
+  return installed.get(root);
+}
+
 const _drawnCullBox = new THREE.Box3();
 const _motionPadBox = new THREE.Box3();
 const _motionPadOrigin = new THREE.Vector3();
@@ -86,6 +324,8 @@ function motionTravelPadFor(mesh) {
  * mount-time attach stays lazy exactly as before.
  */
 export function primeMotionTravelPad(mesh) {
+  invalidateVisualBounds(mesh);
+  if (installed.has(mesh)) return;
   const data = mesh && mesh.userData;
   if (!data || data.drawnCullRadius == null) return;
   motionTravelPadFor(mesh);
@@ -372,6 +612,7 @@ function drawnCullRadiusForMesh(mesh) {
 export function primeDrawnCullStamps(mesh) {
   const data = mesh && mesh.userData;
   if (!data || mesh.isObject3D !== true || !_drawnCullBox) return;
+  if (currentEnvelope(mesh)) return;
   motionTravelPadFor(mesh);
   const hull = data.hull;
   if ((hull && hull.userData && hull.userData.visualBounds) || data.visualBounds) return;
@@ -401,8 +642,10 @@ export function primeDrawnCullStamps(mesh) {
 
 /** Use authored XZ bounds for view culling without changing gameplay/collision radius. */
 export function entityVisualCullRadius(entity, mesh = null) {
-  const presence = entityPresenceRadius(entity);
+  const presence = Math.max(entityPresenceRadius(entity), handoffs.get(mesh) || 0);
   const data = mesh && mesh.userData;
+  const state = currentEnvelope(mesh);
+  if (state) return Math.max(presence, liveRadius(mesh, state));
   const pad = motionTravelPadFor(mesh);
   const hull = data && data.hull;
   const bounds = hull && hull.userData && hull.userData.visualBounds

@@ -2,6 +2,7 @@
 // Pure node harness (no Rapier). Exercises tetherGameplay + real attachment authority with a
 // stub combatPhysics port. Does not edit forbidden physics owners.
 
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -20,6 +21,11 @@ import { cadenceAxis } from '../src/systems/masslineControlLaw.js';
 
 const DT = 1 / 60;
 const TETHER_DEF = { maxLength: 390, minLength: 18, reelRate: 69 };
+
+function stepTether(h) {
+  buildStepSpatialQuery(h.state);
+  return h.system.update(DT, h.state);
+}
 
 function player(overrides = {}) {
   return {
@@ -128,19 +134,6 @@ function mergeEntity(base, overrides) {
   };
 }
 
-function makeSpatialHash(entityList) {
-  return {
-    diagnostics: { activeBuckets: 1 },
-    queryRadius(x, z, radius, out) {
-      for (const e of entityList) {
-        if (!e || !e.pos || e.alive === false) continue;
-        const d = Math.hypot(e.pos.x - x, e.pos.z - z);
-        if (d <= radius + (e.radius || 0)) out.push(e);
-      }
-    },
-  };
-}
-
 function stubCombatPhysics() {
   const joints = new Map();
   return {
@@ -181,7 +174,6 @@ function buildHarness(contacts, options = {}) {
     },
     entities,
     entityList,
-    spatialHash: makeSpatialHash(entityList),
     input: {
       aimWorld: options.aimWorld || { x: 200, z: 0 },
       aimAngle: options.aimAngle ?? 0,
@@ -249,7 +241,7 @@ function fireLatch(h, actions = {}) {
     reelDelta: 0,
     ...actions,
   };
-  h.system.update(DT, h.state);
+  stepTether(h);
   h.state.input.actions.tetherFire = false;
   h.state.input.actions.tetherCut = false;
 }
@@ -258,11 +250,11 @@ function tapCut(h) {
   // F-toggle while attached: input sets tetherCut on the same edge; cut needs a non-held reel
   // and a later tick so the tap window can release.
   h.state.input.actions = { tetherFire: false, tetherCut: true, massline: { cut: true }, reelDelta: 0 };
-  h.system.update(DT, h.state);
+  stepTether(h);
   h.state.tick += 1;
   h.state.simTime += DT;
   h.state.input.actions = { tetherFire: false, tetherCut: false, reelDelta: 0 };
-  h.system.update(DT, h.state);
+  stepTether(h);
 }
 
 // ── §1 eligibility matrix ──────────────────────────────────────────────────────────────────────
@@ -550,7 +542,7 @@ test('released World Site payload selection is resolved directly on the latch ti
     aimWorld: { x: relayCore.pos.x, z: relayCore.pos.z },
   });
 
-  h.system.update(DT, h.state);
+  stepTether(h);
   // Idle flight now PUBLISHES a live acquisition receipt every tick and latches nothing. That
   // inversion is the point of the change: "you can see what the Massline will grab before you
   // press, and it updates as you move" (chunk definition-of-done #1). The old assertion here
@@ -575,7 +567,7 @@ test('released World Site payload selection is resolved directly on the latch ti
   h.state.player.targetId = payload.id;
   h.state.tick += 6;
   h.state.simTime += DT * 6;
-  h.system.update(DT, h.state);
+  stepTether(h);
   assert.equal(h.state.masslineAcquisition?.selected?.targetId, payload.id,
     'the frame after the scanner selection must publish the payload as the candidate');
   assert.equal(h.events.latched.length, 0, 'publishing the payload candidate must not latch it');
@@ -857,7 +849,7 @@ test('T04 §4: same-instance save load adopts the canonical remapped target, not
   h.state.player.tether.targetId = original.id;
 
   h.bus.emit('save:loaded', { slot: 'continue' });
-  h.system.update(DT, h.state);
+  stepTether(h);
 
   assert.equal(h.system._active.attachmentId, attachmentId);
   assert.equal(h.system._active.targetId, remapped.id);
@@ -924,7 +916,7 @@ test('T04 §5: two identical runs produce byte-equal observed event streams', ()
 test('an empty submitted picture never vetoes F: the sim latches the selection it owns', () => {
   const rock = asteroid(15, { pos: { x: 100, z: 0 } });
   const h = buildHarness([rock], { aimWorld: { x: 100, z: 0 } });
-  h.system.update(DT, h.state);
+  stepTether(h);
   assert.equal(h.state.masslineAcquisition.selected?.targetId, rock.id);
   h.state.tick++;
   const noShownMark = { submittedPicture: true, selected: null, aim: { active: false } };
@@ -948,13 +940,13 @@ test('PQ-003 normalized pay-out reaches attachment authority, respects max lengt
     tetherFire: false, tetherCut: false, reelDelta: 0,
     massline: { lineControl: true, lineLength: 1, payOut: 1, reelIn: 0, orbitDirection: 0, pump: false },
   };
-  h.system.update(DT, h.state);
+  stepTether(h);
   assert.ok(attachment.restLength > before, 'positive normalized line rate pays out authoritative rest length');
   assert.equal(h.events.reel.length, 1);
   assert.ok(h.events.reel[0].after > h.events.reel[0].before);
 
   attachment.restLength = TETHER_DEF.maxLength;
-  h.system.update(DT, h.state);
+  stepTether(h);
   assert.equal(attachment.restLength, TETHER_DEF.maxLength, 'pay-out cannot exceed authored max length');
   assert.equal(h.events.lineControlDenied.at(-1)?.reason, 'maximum_length');
 });
@@ -1018,11 +1010,11 @@ test('Massline Spool payout and controller share the saved policy ceiling', () =
     massline: { lineControl: true, lineLength: 1, payOut: 1, reelIn: 0, orbitDirection: 0, pump: false },
   };
   attachment.restLength = TETHER_DEF.maxLength;
-  h.system.update(DT, h.state);
+  stepTether(h);
   assert.ok(attachment.restLength > TETHER_DEF.maxLength, 'the fitted spool pays beyond the base line');
 
   attachment.restLength = policy.maxLength;
-  h.system.update(DT, h.state);
+  stepTether(h);
   assert.equal(attachment.restLength, policy.maxLength, 'manual payout stops at the snapshotted ceiling');
   assert.equal(h.events.lineControlDenied.at(-1)?.reason, 'maximum_length');
 
@@ -1195,7 +1187,7 @@ test('PQ-003 ordinary high-load reel-in remains available without a fictitious l
     tetherFire: false, tetherCut: false, reelDelta: 0,
     massline: { lineControl: true, lineLength: -1, payOut: 0, reelIn: 1, orbitDirection: 0, pump: false },
   };
-  h.system.update(DT, h.state);
+  stepTether(h);
   assert.ok(attachment.restLength < before,
     'ordinary load telemetry cannot block the normal Massline winch');
   assert.equal(h.events.lineControlDenied.length, 0);
@@ -1218,17 +1210,17 @@ test('PQ-003 explicit extreme-load endpoint denies dangerous reel-in while pay-o
     tetherFire: false, tetherCut: false, reelDelta: 0,
     massline: { lineControl: true, lineLength: -1, payOut: 0, reelIn: 1, orbitDirection: 0, pump: false },
   };
-  h.system.update(DT, h.state);
+  stepTether(h);
   assert.equal(attachment.restLength, before);
   assert.equal(h.events.lineControlDenied.at(-1)?.reason, 'load_limit');
   assert.equal(h.events.toasts.at(-1)?.text, 'Line reel-in blocked: line load too high');
-  h.system.update(DT, h.state);
+  stepTether(h);
   assert.equal(h.events.toasts.length, 1, 'a held blocked command produces one feedback pulse');
 
   h.state.input.actions.massline.lineLength = 1;
   h.state.input.actions.massline.reelIn = 0;
   h.state.input.actions.massline.payOut = 1;
-  h.system.update(DT, h.state);
+  stepTether(h);
   assert.ok(attachment.restLength > before, 'pay-out can unload a highly strained line');
 });
 
@@ -1240,7 +1232,7 @@ test('PQ-003 normalized quick cut executes in the same tether tick', () => {
     massline: { cut: true, lineControl: false, lineLength: 0, payOut: 0, reelIn: 0, orbitDirection: 0, pump: false },
   };
 
-  h.system.update(DT, h.state);
+  stepTether(h);
   assert.equal(h.events.released.length, 1);
   assert.equal(h.state.player.tether.active, false);
 });
@@ -1252,12 +1244,12 @@ test('a latched target with non-finite position is cut as target_lost', () => {
   assert.ok(h.system._active, `latch should succeed, denied=${JSON.stringify(h.events.denied)}`);
   h.state.tick += 1;
   h.state.simTime += DT;
-  h.system.update(DT, h.state);
+  stepTether(h);
   assert.equal(h.state.player.tether.active, true, 'next tick mirrors the live line');
   rock.pos.x = Number.NaN;
   h.state.tick += 1;
   h.state.simTime += DT;
-  h.system.update(DT, h.state);
+  stepTether(h);
   assert.equal(h.system._active, null, 'NaN-position target must drop the line');
   assert.equal(h.state.player.tether.active, false);
   assert.equal(h.events.broke.at(-1)?.targetId, rock.id);
@@ -1273,7 +1265,7 @@ test('a Swarm round boundary cuts a line carried over from the last round; wave 
     h.bus.emit('run:wavePlanned', { wave });
     h.state.tick += 1;
     h.state.simTime += DT;
-    h.system.update(DT, h.state);
+    stepTether(h);
     return h;
   };
   const swarm2 = latched({ kind: 'survival', ruleset: 'swarm', wave: 2 }, 2);
@@ -1302,12 +1294,12 @@ test('direct line outcomes retain only the matching current input receipt', () =
   h.state.input.actions.massline = { cut: true };
   receipt = { sequence: 53, tick: 60, phase: 'cut' };
   h.kernel.attachments = { ...h.attachments, cut: () => ({ ok: false, reason: 'cut_rejected' }) };
-  h.system.update(DT, h.state);
+  stepTether(h);
   assert.deepEqual(h.events.cutDenied.at(-1).lineActionReceipt, receipt);
 
   h.kernel.attachments = h.attachments;
   receipt = { sequence: 54, tick: 60, phase: 'cut' };
-  h.system.update(DT, h.state);
+  stepTether(h);
   assert.deepEqual(h.events.cut.at(-1).lineActionReceipt, receipt);
 });
 

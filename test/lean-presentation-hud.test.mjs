@@ -6,6 +6,7 @@ import { createAlerts } from '../src/ui/alerts.js';
 import { weapons } from '../src/systems/weapons.js';
 import assert from 'node:assert/strict';
 
+import { registerRootHudTasks } from '../src/ui/hudRates.js';
 import { createHud } from '../src/ui/hud.js';
 import { createBus } from '../src/core/eventBus.js';
 import { pumpUiFrame } from '../src/ui/uiFrameClock.js';
@@ -366,7 +367,7 @@ function mountLeanFixture({ motionReduce = false } = {}) {
   };
   const hud = createHud({ bus, state, helpers });
   return {
-    doc, hudRoot, player, state, bus, hud,
+    doc, hudRoot, player, state, bus, hud, helpers,
     record: hud.getPresentationLean(),
     // The production path: uiRoot calls frame(dt, true), so the HUD's own scheduler carries the
     // readouts, mission tracker, context row and target card on a real (advancing) clock.
@@ -375,6 +376,10 @@ function mountLeanFixture({ motionReduce = false } = {}) {
       state.simTime += dt;
       state.tick += 1;
       hud.frame(dt, true);
+    },
+    pausedStep(dt, entering) {
+      nowMs += dt * 1000;
+      hud.frame(0, true, false, entering);
     },
     steps(n, dt = 1 / 60) { for (let i = 0; i < n; i++) this.step(dt); },
     flushRaf() { for (const fn of rafQueue.splice(0)) fn(); pumpUiFrame(); },
@@ -398,8 +403,20 @@ function countDomWrites(doc, action) {
   const seen = new WeakSet();
   const wrapped = new WeakSet();
   const watch = (el) => {
-    if (!el || seen.has(el) || el.nodeType !== 1) return;
+    if (!el || seen.has(el)) return;
     seen.add(el);
+    for (const name of el.nodeType === 3 ? ['textContent', 'data'] : ['textContent', 'innerHTML']) {
+      const descriptor = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), name);
+      Object.defineProperty(el, name, {
+        configurable: true,
+        get: descriptor.get,
+        set(value) {
+          writes.push(`${name} on ${describe(el.parentNode || el)}`);
+          descriptor.set.call(el, value);
+        },
+      });
+    }
+    if (el.nodeType !== 1) return;
     const style = el.style;
     if (style && !wrapped.has(el)) {
       wrapped.add(el);
@@ -980,6 +997,91 @@ test('lean: a card mounted through the Stage flow column wakes the context row o
     waitForRun(60);
     alertFlow.removeChild(alert);
     assert.ok(waitForRun(13) <= 13, 'an alert clearing ran the context row on the next tick');
+  } finally {
+    fx.restore();
+  }
+});
+
+test('quiet coasting writes no text across slow passes and speed changes on the displayed frame', () => {
+  const fx = mountLeanFixture();
+  try {
+    fx.player.vel.x = 50;
+    fx.steps(180);
+    assert.equal(fx.hudRoot.getAttribute('data-speed'), '50');
+    const writes = countDomWrites(fx.doc, () => {
+      for (let i = 0; i < 90; i++) {
+        fx.player.pos.x += fx.player.vel.x / 60;
+        fx.step();
+      }
+    });
+    assert.deepEqual(writes.filter(line => /^(textContent|data|innerHTML) on /.test(line)), []);
+    fx.player.vel.x = 61;
+    fx.step();
+    assert.equal(fx.hudRoot.getAttribute('data-speed'), '61');
+  } finally {
+    fx.restore();
+  }
+});
+
+test('paused screens and watch pins refresh while the simulation clock stands still', () => {
+  const fx = mountLeanFixture();
+  try {
+    let screens = 0;
+    let watches = 0;
+    let open = false;
+    const ctx = { state: fx.state };
+    const def = { refresh(context, options) {
+      assert.equal(context, ctx);
+      assert.deepEqual(options, { periodic: true });
+      screens++;
+    } };
+    registerRootHudTasks({ hud: fx.hud, ctx,
+      screenManager: { isOpen: () => open, getActiveScreenDef: () => def },
+      watchlistHud: { refresh() { watches++; } },
+    });
+    fx.step();
+    const start = fx.state.simTime;
+    open = true;
+    const before = watches;
+    for (let i = 0; i < 12; i++) fx.pausedStep(.1, i === 0);
+    assert.equal(fx.state.simTime, start);
+    assert.equal(screens, 3);
+    assert.equal(watches, before + 1);
+    open = false;
+    fx.hud.forceRefresh();
+    fx.step(5);
+    assert.equal(screens, 3);
+    assert.equal(watches, before + 1, 'resume rebases elapsed deadlines');
+    fx.steps(61);
+    assert.equal(watches, before + 2);
+  } finally {
+    fx.restore();
+  }
+});
+
+test('an attack telegraph reaches the displayed halo between overlay and contact passes', () => {
+  const fx = mountLeanFixture();
+  try {
+    const attacker = {
+      id: 'winder', type: 'ship', team: 3, alive: true, hull: 50, hullMax: 50,
+      pos: { x: 1400, z: 0 }, vel: { x: 0, z: 0 }, data: { encounter: true },
+    };
+    fx.state.entities.set(attacker.id, attacker);
+    fx.state.entityList.push(attacker);
+    const project = fx.helpers.worldToScreen;
+    fx.helpers.worldToScreen = (pos, out) => {
+      const screen = project(pos, out);
+      screen.onScreen = screen.x >= 0 && screen.x < 1920 && screen.y >= 0 && screen.y < 1080;
+      return screen;
+    };
+    fx.steps(3, 1 / 120);
+    const marks = fx.hud.getWorldMarkerState().source.threatHalo.hostiles;
+    const warning = () => marks.find(mark => mark.show && mark.id === attacker.id);
+    assert.equal(warning().telegraph, false);
+    fx.bus.emit('ai:telegraph', { entityId: attacker.id, tick: fx.state.tick, kind: 'engine_flare' });
+    fx.step(1 / 120);
+    assert.equal(warning().telegraph, true);
+    assert.equal(warning().telegraphKind, 'engine_flare');
   } finally {
     fx.restore();
   }

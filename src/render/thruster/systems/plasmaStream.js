@@ -101,6 +101,19 @@ const THROAT_FRAG = /* glsl */`
 
 const THROAT_COUNT = 4;
 
+// A released bell keeps a little heat, then loses it. The ember is what a glide shows at the nozzle:
+// it is lit only by a burn that really happened and cools on this clock however fast the ship is
+// still moving, so a fast coast can never pass for thrust.
+const COAST_EMBER = 0.22;
+const COAST_EMBER_TAU_S = 0.7;
+
+// Low sheds the outer picture first: the billow of the outer folds, the gas clumps, the glow of the
+// recorded wake and the light on the hull. Throat, jet length and direction are untouched.
+const LOW_SPREAD = 0.72;
+const LOW_CLUMP = 0.4;
+const LOW_WAKE_RADIANCE = 0.7;
+const LOW_HULL_LIGHT = 0.6;
+
 function createThroatMesh(T, color) {
   const geo = new T.PlaneGeometry(2, 2);
   const mat = new T.ShaderMaterial({
@@ -157,7 +170,6 @@ export class PlasmaStreamSystem {
     this._active = false;
     this._lastDrive = 0;
     this._lastBoost = 0;
-    this._boostBlend = 0;
     this._ignition = 0;
     this._pointCount = 0;
     this._pathErase = 0;
@@ -227,6 +239,7 @@ export class PlasmaStreamSystem {
     // Chamber heat: lights with the spool, cools slower than the spool falls. Drives the throat
     // lamp and the hull light so neither is switched by a boolean.
     this._throatGlow = 0;
+    this._ember = 0;
     // What the ribbon plume actually reads (the slug-adjusted shape); `_ribbonShape` stays the
     // envelope shape the recorded contrail, forge and jet/history handoff consume.
     this._plumeShape = { live: false, drive: 0, boost: 0, dash: 0, jetLength: 0, throatRadius: 0,
@@ -329,6 +342,7 @@ export class PlasmaStreamSystem {
     }
     if (this._slug) resetPlumeSlug(this._slug);
     this._throatGlow = 0;
+    this._ember = 0;
     if (this.group) this.group.visible = false;
   }
 
@@ -383,7 +397,7 @@ export class PlasmaStreamSystem {
     this.group = null;
   }
 
-  update(dt, sockets, driveInfo, a11y = null, owner = null, simTime = 0, profileId = null) {
+  update(dt, sockets, driveInfo, a11y = null, owner = null, simTime = 0, profileId = null, driveSubsystem = null) {
     if (this._disposed || !this.group) return { live: 0, pathPoints: 0, continuous: true };
     // All bells, throat lamps and contrails share this draw owner, including
     // their cooling frames after the throttle is released.
@@ -418,20 +432,22 @@ export class PlasmaStreamSystem {
     const activeDrive = this._env.spool;
     // Chamber heat: follows the spool up, cools on its own (slower) clock. The throat lamp and the
     // hull light read THIS, so neither is a boolean that flips at a third of its brightness.
-    const idleGlow = coasting ? 0.22 : 0;
+    // In a glide it cools toward the ember of the last burn, which is itself going out.
+    if (commanded || coasting) {
+      this._ember = Math.max(Math.min(COAST_EMBER, activeDrive),
+        this._ember * Math.exp(-frameDt / COAST_EMBER_TAU_S));
+    } else this._ember = 0;
+    const idleGlow = coasting ? this._ember : 0;
     this._throatGlow = Math.max(activeDrive,
       idleGlow + (this._throatGlow - idleGlow) * Math.exp(-frameDt / 0.12));
     if (this._throatGlow < 0.004) this._throatGlow = 0;
     this._time += frameDt;
     this._lastDrive = activeDrive;
 
-    // Boost easing: fast attack (~90 ms) reads as a kick, slower release (~300 ms) as spool-down.
-    const boostTarget = Math.max(0, Math.min(1, boost));
-    const prevBoost = this._boostBlend;
-    const boostTau = boostTarget > this._boostBlend ? 0.09 : 0.3;
-    this._boostBlend += (boostTarget - this._boostBlend)
-      * (1 - Math.exp(-frameDt / Math.max(1e-3, boostTau)));
-    const boostSm = this._boostBlend;
+    // Use the drive envelope directly. Filtering it again kept the drawn
+    // core in boost long after the pilot released it.
+    const prevBoost = this._lastBoost;
+    const boostSm = this._env.boost;
     this._lastBoost = boostSm;
 
     const jetCfg = this.recipe.jet || {};
@@ -518,6 +534,11 @@ export class PlasmaStreamSystem {
     const jumped = this._hasNozzle
       && Math.hypot(nx - this._prevNx, nz - this._prevNz) > disc;
     if (this._owner !== ownerId || jumped) {
+      // A different hull, or the same one somewhere else: close the open wake segment so the next
+      // sample starts a new one. Recorded samples stay where they were laid and keep their age.
+      if (jumped || (owner != null && this._hasNozzle)) {
+        for (let i = 0; i < this._trails.length; i++) this._trails[i].update(0, null, null);
+      }
       this._owner = ownerId;
       this._hasNozzle = false;
       this._lag.reset();
@@ -544,9 +565,10 @@ export class PlasmaStreamSystem {
     }
     const driveCfg = this.recipe.drive || {};
     const flashScale = a11y && a11y.reducedFlash ? 0.72 : 1;
+    const low = !!(a11y && (a11y.lowQuality || a11y.qualityTier === 'low'));
     const motionScroll = a11y && a11y.reducedMotion ? 0.12 : 1;
     const hullFrac = owner?.hullMax > 0 && Number.isFinite(owner.hull) ? owner.hull / owner.hullMax : 1;
-    const dying = resolveDyingDrive(hullFrac, simTime, entityPhaseOffset(owner?.id), a11y);
+    const dying = resolveDyingDrive(hullFrac, simTime, entityPhaseOffset(owner?.id), a11y, driveSubsystem);
 
     // Boost is LENGTH and HEAT, not width. Width barely moves, so a boost reads as the plume
     // spearing out and going white rather than the whole cone inflating in place.
@@ -612,6 +634,7 @@ export class PlasmaStreamSystem {
     // consumes the same shape). Silhouette, length, flow and opacity are untouched: the standard
     // forbids using alpha as a throttle channel.
     this._ribbonShape.radiance *= flashScale;
+    if (low) this._ribbonShape.spread *= LOW_SPREAD;
 
     // THE SLUG. The throat lamp and the recorded contrail still follow the spool, but what the live
     // jet DRAWS is a slug of gas with a head and a tail (ribbon/plumeSlug.js): it runs out of the
@@ -641,7 +664,8 @@ export class PlasmaStreamSystem {
       * (1 - Math.max(0, Math.min(1, slug.rootOffset / 3)));
     // The recorded burn shares the live engine's fury at the moment it is written: boost and the
     // ignition flare sear a hotter hole, which then cools on its own age clock like any sample.
-    this._ribbonShape.trailRadiance = 2.1 * (1 + boostSm * 0.35 + ignition * 0.5) * flashScale * dying.dim;
+    this._ribbonShape.trailRadiance = 2.1 * (1 + boostSm * 0.35 + ignition * 0.5) * flashScale * dying.dim
+      * (low ? LOW_WAKE_RADIANCE : 1);
     this._ribbonShape.trailOpacity = 0.10;
 
     // Tumble corkscrew only. Passing raw angVel here made every arrow-key turn shove the
@@ -716,10 +740,11 @@ export class PlasmaStreamSystem {
       });
     }
     this._ribbonShape.shock = this._shock;
-    this._ribbonShape.clump = this._clump;
+    const clump = low ? this._clump * LOW_CLUMP : this._clump;
+    this._ribbonShape.clump = clump;
     pShape.centerData = this._centerData;
     pShape.shock = this._shock;
-    pShape.clump = this._clump;
+    pShape.clump = clump;
 
     // The jet, standing off the bell. Short by construction. Reduced motion slows the sheet's own
     // flow clock (the same 0.12 rate the retro jets use); throttle response and length stay live.
@@ -736,7 +761,7 @@ export class PlasmaStreamSystem {
     // Ramp: the hull light fades in/out with the chamber heat (vfx scales its intensity by this),
     // instead of snapping on/off at about a quarter of its brightness.
     ls.ramp = Math.max(0, Math.min(1, this._throatGlow / 0.35));
-    ls.ramp = ls.ramp * ls.ramp * (3 - 2 * ls.ramp) * dying.dim;
+    ls.ramp = ls.ramp * ls.ramp * (3 - 2 * ls.ramp) * dying.dim * (low ? LOW_HULL_LIGHT : 1);
     ls.x = nx;
     ls.y = ny;
     ls.z = nz;
@@ -811,6 +836,11 @@ export class PlasmaStreamSystem {
       && !((this._env.target || 0) > EMIT_FLOOR)
       && (this._slug.live || this._pointCount >= 2
         || (this._throatGlow > 0.03 && this._throatGlow > this._env.spool + 1e-6));
+  }
+
+  /** True while this stream is drawing gas at the bells (attached, or a slug still leaving). */
+  isDrawingJet() {
+    return !this._disposed && !!this.group && this.group.visible && this._slug.live;
   }
 
   /**

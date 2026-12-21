@@ -1,3 +1,5 @@
+import { DynamicLightPool } from '../src/render/dynamicLightPool.js';
+import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
 // Quiet latch for idle law/heat telegraph residual under prepareFrame / vfx.
 // Soft-GPU fps not claimed. Picture unchanged while no scan/suspicion/WANTED cue is live.
 
@@ -39,12 +41,13 @@ function makeHarness() {
   };
   const bus = createBus();
   const system = Object.create(vfx);
+  bindNocturneScene(state.render.scene, new DynamicLightPool(state.render.scene));
   system.init({ state, bus, helpers: {} });
   return { system, state, bus, player };
 }
 
 function sustained(system, key) {
-  return system._lights && system._lights.find((slot) => slot.active && slot.sustainedKey === key) || null;
+  return system.effectSources().find((slot) => slot.effectRole === key) || null;
 }
 
 test('law-heat quiet-latches after idle empty and wakes on scan accept', () => {
@@ -75,7 +78,7 @@ test('law-heat quiet-latches after idle empty and wakes on scan accept', () => {
 
   // Drain sweep life → re-latch
   state.simTime += 10;
-  for (let i = 0; i < 200; i++) system._updateLawHeatTelegraph(DT);
+  for (let i = 0; i < 200; i++) { system._updateLawHeatTelegraph(DT); system._decayEventLights(DT); }
   assert.equal(system._lawHeatQuietEmpty, true, 'idle after drain must re-latch');
   assert.equal(sustained(system, LAW_HEAT_LIGHT_KEY.SCAN_SWEEP), null);
 });

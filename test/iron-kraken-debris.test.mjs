@@ -307,8 +307,8 @@ function makeAdapter() {
   // Other pre-existing VFX lanes are outside this focused adapter; keep the real registration,
   // kill, membrane, owner roots and Kraken lifecycle methods under test.
   for(const name of ['_forgetMomentumSinkEntity','_markEntityCacheDirty','_onChainEntityKilled',
-    '_clearWorldTransientMatter','_resetDamagedPortVfx','_retireEventLightSlot','_findSustainedEventLight',
-    '_releaseTransientEventLights','_resetMasslineChainReadout','_markProjectileCacheDirty',
+    '_clearWorldTransientMatter','_resetDamagedPortVfx',
+    'releaseAllEffectLights','_resetMasslineChainReadout','_markProjectileCacheDirty',
     '_clearTrailStreaks','_resetRibbonTrails','_resetMomentumSinkPresentation','_resetCollisionPresentation',
     '_clearStationSideEvents','_clearCeresJobActionVfx','_clearLawHeatTelegraph','_resetMasslineReleaseArc',
     '_resetMasslineSwingTrace','_resetMonofilamentBlade','_resetApexFlare','_resetPendingDetonations',

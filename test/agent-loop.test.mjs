@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EventEmitter } from 'node:events';
 import { parseOptions, failureKey, insideRoot, aggregateRows } from '../scripts/lib/agentLoopPlan.mjs';
-import { OWNER_CASES, planForFiles, selectOwnerCases, tierCases, validateOwnerCases } from '../scripts/test-kit/ownerCases.mjs';
+import { OWNER_CASES, ownersForFile, planForFiles, selectOwnerCases, tierCases, validateOwnerCases } from '../scripts/test-kit/ownerCases.mjs';
 import { summarizeTrace, compareHandling, handlingHtml } from '../scripts/lib/labTraceReport.mjs';
 import { parseBenchArgs, runUiBenchBatch } from '../scripts/lib/uiBenchBatch.mjs';
 
@@ -68,6 +68,87 @@ test('renderer, input, simulation and docs changes select focused headless owner
     assert.equal(plan.risk, selection.risk);
   }
   assert.ok(selectOwnerCases(['docs/ARCHITECTURE.md']).commands.includes('git diff --check'));
+});
+// GT04: leanTransport/leanTurnPublish matched only the wiring rule (which owns no
+// focused cases), so transport-only edits selected zero focused tests. The exact-path
+// transport rule must select the two real worker-transport checks once, while the
+// sim-prefixed transport files keep their prior simulation checks additively.
+test('lean transport files select exactly the two focused transport cases; sim-prefixed files keep simulation checks', () => {
+  const transportTests = ['test/lane-reply-binary-vitals.test.mjs', 'test/sim-gameplay-fact-channel.test.mjs'];
+  const leanFiles = ['src/core/leanTransport.js', 'src/core/leanTurnPublish.js'];
+  const simFiles = ['src/core/simGameplayFactChannel.js', 'src/core/simEventRing.js'];
+  const priorSimulationTest = 'test/event-bus-contract.test.mjs';
+  const assertCleanSelection = (selection, plan, label) => {
+    assert.equal(selection.nonPromoting, true, label);
+    assert.equal(selection.gameBoots, 0, label);
+    assert.equal(selection.bootOnly.length, 0, label);
+    assert.equal(plan.gameBoots, 0, label);
+    assert.deepEqual(plan.cases, selection.cases, `${label} plan/selection parity`);
+    assert.deepEqual(plan.testFiles, selection.tests, `${label} plan testFiles parity`);
+    assert.equal(new Set(selection.tests).size, selection.tests.length, `${label} duplicate test`);
+    assert.equal(new Set(selection.commands).size, selection.commands.length, `${label} duplicate command`);
+    assert.equal(new Set(selection.cases.map(item => item.id)).size, selection.cases.length, `${label} duplicate case`);
+    assert.ok(selection.cases.every(item => item.boot === false && item.focus === true), `${label} boot or non-focused case entered selection`);
+    assert.ok(selection.commands.every(command => /^node --test test\/[^\s]+\.test\.mjs$/.test(command)), `${label} manual or boot command entered selection`);
+    assert.ok(!selection.commands.some(command => /ui-bench|check:playable|game-lock|agent-loop|Read docs/.test(command)), `${label} manual/boot command entered selection`);
+    assert.ok(selection.tests.every(file => existsSync(join(ROOT, file))), label);
+  };
+  for (const file of leanFiles) {
+    assert.deepEqual(ownersForFile(file), ['transport', 'wiring'], file);
+    const selection = selectOwnerCases([file]);
+    const plan = planForFiles([file]);
+    assertCleanSelection(selection, plan, file);
+    assert.deepEqual(selection.tests, transportTests, `${file} must select exactly the two transport cases`);
+    assert.deepEqual(selection.commands, transportTests.map(item => `node --test ${item}`), file);
+    assert.equal(selection.cases.length, 2, file);
+    assert.equal(selection.risk, 'high', file);
+    assert.ok(selection.owners.includes('transport') && selection.owners.includes('wiring'), file);
+    assert.ok(plan.advice.some(item => item.id === 'wiring'), `${file} general wiring advice intact`);
+    for (const transportTest of transportTests) {
+      const fastCase = tierCases('fast').find(item => item.path === transportTest);
+      assert.ok(fastCase, `${transportTest} in fast tier table`);
+      assert.equal(fastCase.kind, 'node-test', transportTest);
+      assert.equal(fastCase.risk, 'high', transportTest);
+      assert.deepEqual([...fastCase.owners], ['transport'], transportTest);
+      assert.equal(fastCase.boot, false, transportTest);
+      assert.equal(fastCase.focus, true, transportTest);
+    }
+    const duplicate = selectOwnerCases([file, file, file.replaceAll('/', '\\'), `./${file}`]);
+    assert.deepEqual(duplicate.files, [file], `${file} duplicate/Windows inputs normalize once`);
+    assert.deepEqual(duplicate.cases, selection.cases, `${file} duplicate/Windows inputs select once`);
+    assert.deepEqual(planForFiles([file, file.replaceAll('/', '\\')]).cases, selection.cases, `${file} plan duplicate/Windows parity`);
+  }
+  const pair = selectOwnerCases(leanFiles);
+  assert.deepEqual(pair.tests, transportTests, 'lean pair selects each transport case once');
+  assert.equal(pair.cases.length, 2, 'lean pair selects exactly two cases');
+  assert.deepEqual(planForFiles(leanFiles).cases, pair.cases, 'lean pair plan/selection parity');
+  for (const file of simFiles) {
+    assert.deepEqual(ownersForFile(file), ['simulation', 'transport', 'wiring'], file);
+    const selection = selectOwnerCases([file]);
+    const plan = planForFiles([file]);
+    assertCleanSelection(selection, plan, file);
+    for (const transportTest of transportTests) assert.ok(selection.tests.includes(transportTest), `${file} missing ${transportTest}`);
+    assert.ok(selection.tests.includes(priorSimulationTest), `${file} lost prior simulation check ${priorSimulationTest}`);
+    assert.ok(selection.cases.length > transportTests.length, `${file} simulation checks remain additive`);
+    assert.ok(selection.cases.some(item => item.owners.includes('simulation')), `${file} simulation-owned case present`);
+    assert.ok(selection.cases.some(item => item.owners.includes('transport')), `${file} transport-owned case present`);
+    assert.ok(plan.advice.some(item => item.id === 'wiring'), `${file} general wiring advice intact`);
+    const duplicate = selectOwnerCases([file.replaceAll('/', '\\'), file, file]);
+    assert.deepEqual(duplicate.files, [file], `${file} duplicate/Windows inputs normalize once`);
+    assert.deepEqual(duplicate.cases, selection.cases, `${file} duplicate/Windows inputs select once`);
+    assert.deepEqual(planForFiles([file.replaceAll('/', '\\')]).cases, selection.cases, `${file} plan Windows parity`);
+  }
+  const unrelated = 'src/core/spatialQuery.js';
+  assert.deepEqual(ownersForFile(unrelated), ['wiring'], unrelated);
+  const unrelatedSelection = selectOwnerCases([unrelated]);
+  const unrelatedPlan = planForFiles([unrelated]);
+  assert.deepEqual(unrelatedPlan.cases, unrelatedSelection.cases, `${unrelated} plan/selection parity`);
+  assert.deepEqual(unrelatedSelection.tests, [], `${unrelated} selects neither transport case`);
+  assert.equal(unrelatedSelection.gameBoots, 0, unrelated);
+  assert.ok(unrelatedPlan.advice.some(item => item.id === 'wiring'), `${unrelated} general wiring advice intact`);
+  const nearMiss = 'src/core/leanTransportExtra.js';
+  assert.ok(!ownersForFile(nearMiss).includes('transport'), `${nearMiss} is not an exact transport path`);
+  assert.ok(!selectOwnerCases([nearMiss]).tests.some(item => transportTests.includes(item)), `${nearMiss} selects no transport case`);
 });
 test('boot-only journeys stay isolated and owner tiers are deduplicated', () => {
   const route = tierCases('route');

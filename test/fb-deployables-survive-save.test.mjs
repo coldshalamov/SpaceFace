@@ -3,6 +3,7 @@
 // only — the deployable entities themselves stay transient and re-stage after entity + combat
 // restore, at the save:loaded boundary. Lifetimes continue from the saved remaining time.
 // Run: node --test test/fb-deployables-survive-save.test.mjs
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -125,10 +126,6 @@ function boot({ remap = null, extraBodies = [] } = {}) {
     entities: new Map(bodies.map((e) => [e.id, e])),
     entityList: bodies.slice(),
     sessionEntityIdRemap: remap,
-    spatialHash: {
-      diagnostics: { activeBuckets: 1 },
-      queryRadius(_x, _z, _radius, out) { return out; },
-    },
   };
   let nextId = 200;
   const spawned = [];
@@ -160,6 +157,7 @@ function deploySnare(h) {
   h.state.tick += 1;
   h.state.simTime += DT;
   h.snares.handleInput({ state: h.state, player: h.player, wantsLatch: true, masslineCommand: { latch: true } });
+  buildStepSpatialQuery(h.state);
   h.snares.update(DT, h.state);
   return h.snares._deployment;
 }

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { installRacingProfile, racingStorage } from '../src/save/store/racingStorage.js';
 import { RACE_LEVELS, courseForLevel, racingOfferFor, raceGateGlobals } from '../src/data/raceLevels.js';
 import { advanceCircuit, gateApproach, planeCrossFraction, circuitProgress, circuitPacePoint } from '../src/systems/racingGeometry.js';
 import { planeGateCross, raceObjectiveUnits, resetPoseLocal, readRaceTape, racingAssistIntents, raceRecordKey,
@@ -126,8 +127,12 @@ test('mission phase camera loans release without rewriting the preferred view',(
 test('the shared setting writer creates missing settings bags and emits the changed value',()=>{
   const state={},events=[];setSteeringView(state,{emit:(...args)=>events.push(args)},'racing');
   assert.equal(state.settings.gameplay.steeringView,'racing');assert.equal(events[0][1].value,'racing');
-  assert.equal(racingRigOf({gameplay:{racingDistance:null}}).distance,80,'an unset rig is the current, higher rig');
-  assert.deepEqual(racingRigOf({gameplay:{racingDistance:58,racingHeight:22,racingLookAhead:36}}),{distance:80,height:42,lookAhead:24},'the first rig\'s exact defaults were never a choice');
+  assert.deepEqual(racingRigOf({gameplay:{racingRigCustom:true,racingDistance:60,racingHeight:24,racingLookAhead:28}}),
+    {distance:60,height:24,lookAhead:28},'explicit adjustments survive even when equal to the old preset');
+  assert.equal(racingRigOf({gameplay:{racingDistance:null}}).distance,45,'an unset rig uses the close chase view');
+  assert.deepEqual(racingRigOf({gameplay:{racingDistance:58,racingHeight:22,racingLookAhead:36}}),{distance:45,height:18,lookAhead:21},'the first rig\'s exact defaults were never a choice');
+  assert.deepEqual(racingRigOf({gameplay:{racingDistance:80,racingHeight:42,racingLookAhead:24}}),racingRigOf({}));
+  assert.deepEqual(racingRigOf({gameplay:{racingDistance:60,racingHeight:24,racingLookAhead:28}}),{distance:45,height:18,lookAhead:21},'the previous default triple migrates to the new default');
   assert.equal(racingRigOf({gameplay:{racingDistance:58,racingHeight:30,racingLookAhead:36}}).distance,58,'a rig the player tuned is kept');
 });
 
@@ -199,6 +204,34 @@ test('camera easing is frame-rate independent for fixed targets, and yaw crosses
   const m=createRacingCameraBlend();m.mix=1;m.yaw=Math.PI-0.02;pose(m,1/60,true,{x:0,z:0},-Math.PI+0.02);
   assert.ok(m.yaw>Math.PI-0.02);assert.ok(m.yaw<Math.PI+0.02);
 });
+test('a turn across the opposite heading cannot reverse the orbit or snap on release',()=>{
+  const m=createRacingCameraBlend();
+  const top={eyeX:20,eyeY:144,eyeZ:-5,lookX:20,lookZ:36};
+  let prior=top;
+  for(let i=0;i<124;i++){
+    const yaw=-Math.PI/2+(i-22)*0.012;
+    const p=pose(m,1/60,i<62,{x:0,z:0},yaw,false,top);
+    const heading=q=>Math.atan2(q.lookZ-q.eyeZ,q.lookX-q.eyeX);
+    const delta=heading(p)-heading(prior);
+    assert.ok(Math.abs(Math.atan2(Math.sin(delta),Math.cos(delta)))<0.14,'continuous heading, including during the climb');
+    if(i===0) assert.ok(Math.abs(p.eyeY-top.eyeY)<0.5,'ease out of overhead');
+    prior=p;
+  }
+  assert.deepEqual(prior,top);
+});
+test('the hull travels directly between its screen positions while the view turns',()=>{
+  const top={eyeX:30,eyeY:140,eyeZ:2,lookX:30,lookZ:42};
+  const m=createRacingCameraBlend(), anchor={x:0,z:0};
+  const positions=[];
+  for(let i=0;i<70;i++){
+    const p=pose(m,1/60,true,anchor,0,false,top);
+    const dx=p.lookX-p.eyeX,dz=p.lookZ-p.eyeZ,r=Math.hypot(dx,dz);
+    const depth=(p.eyeY**2-p.eyeX*dx-p.eyeZ*dz)/Math.hypot(p.eyeY,r);
+    positions.push((p.eyeX*dz-p.eyeZ*dx)/r/depth);
+  }
+  for(let i=1;i<positions.length;i++) assert.ok(positions[i]<=positions[i-1]+1e-8);
+  near(positions.at(-1),0);
+});
 test('relative camera state survives a floating-origin shift, and reduced motion removes speed lead',()=>{
   const a=createRacingCameraBlend();a.mix=1;a.yaw=0;
   const p=pose(a,0,true,{x:0,z:0},0,true);near(p.lookX,36);
@@ -219,7 +252,7 @@ function missionHarness(id='contract_textile_qual'){
   return {p,m,state,host,player,emitted,get completed(){return completed;},get failed(){return failed;}};
 }
 test('real mission driver completes all three laps once, publishes splits and stores a clean result',()=>{
-  const h=missionHarness('contract_veil_laps');const s=store(),old=globalThis.localStorage;globalThis.localStorage=s;
+  const h=missionHarness('contract_veil_laps');const s=store(),old=racingStorage();installRacingProfile(s);
   try{
     const gates=raceGateGlobals(h.p);
     for(let i=0;i<100&&!h.completed;i++){
@@ -230,10 +263,10 @@ test('real mission driver completes all three laps once, publishes splits and st
     }
     assert.equal(h.completed,1);assert.equal(h.failed,0);assert.equal(h.p.raceClean,true);assert.equal(h.p.lapTimesS.length,3);
     assert.equal(h.m.objectiveProgress,raceObjectiveUnits(h.p));assert.equal(readRaceRecords(s)[raceRecordKey(h.p)],h.p.raceElapsedS);
-  }finally{if(old===undefined)delete globalThis.localStorage;else globalThis.localStorage=old;}
+  }finally{installRacingProfile(old);}
 });
 test('a mid-circuit mass change invalidates the clean best even when the starting fit is restored',()=>{
-  const h=missionHarness(),s=store(),old=globalThis.localStorage;globalThis.localStorage=s;
+  const h=missionHarness(),s=store(),old=racingStorage();installRacingProfile(s);
   try{
     const gates=raceGateGlobals(h.p);let startingCategory,recordKey;
     for(let i=0;i<100&&!h.completed;i++){
@@ -256,7 +289,7 @@ test('a mid-circuit mass change invalidates the clean best even when the startin
     assert.equal(h.p.raceClean,false);assert.ok(h.p.raceElapsedS<9999);
     assert.equal(h.m.objectiveProgress,raceObjectiveUnits(h.p));
     assert.deepEqual({...readRaceRecords(s)},{[recordKey]:9999},'an unranked finish cannot replace or add a clean best');
-  }finally{if(old===undefined)delete globalThis.localStorage;else globalThis.localStorage=old;}
+  }finally{installRacingProfile(old);}
 });
 
 test('recovery finish does not write a clean best; lost player and wrong sector fail instead of hanging',()=>{
@@ -264,9 +297,9 @@ test('recovery finish does not write a clean best; lost player and wrong sector 
   const g=gates.at(-1),a=gateApproach(gates,gates.length-1);h.state.simTime=30;
   h.p.planeSample={x:g.x-a.nx,z:g.z-a.nz};h.p.planeSampleSimS=29;
   h.player.pos={x:g.x+a.nx,z:g.z+a.nz};h.player.vel={x:a.nx,z:a.nz};
-  const s=store(),old=globalThis.localStorage;globalThis.localStorage=s;
+  const s=store(),old=racingStorage();installRacingProfile(s);
   try{missions._driveAuthoredRace.call(h.host,h.m,0,h.state);assert.equal(h.completed,1);assert.equal(h.p.raceClean,false);assert.equal(s.map.size,0);}
-  finally{if(old===undefined)delete globalThis.localStorage;else globalThis.localStorage=old;}
+  finally{installRacingProfile(old);}
   for(const mutate of [h=>h.state.entities.clear(),h=>h.state.world.currentSectorId='other']){
     const x=missionHarness();mutate(x);missions._driveAuthoredRace.call(x.host,x.m,0,x.state);assert.equal(x.failed,1);
   }

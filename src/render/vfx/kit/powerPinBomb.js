@@ -7,6 +7,8 @@ import { entityIndexLane } from '../../../core/entityIndexRead.js';
 import { MASS_SEED_DEF } from '../../../data/massSeed.js';
 import { TAU, unit, emitSheet, emitSustainedSheet, powerLight, powerDeckY, hasPowerDeck, powerBody } from './powerVisualShared.js';
 
+import { IMPULSE_CHARGES } from '../../../data/impulseCharges.js';
+
 const pinLook = powerIdentity('pin').picture;
 const chargeLook = powerIdentity('bomb').picture.charge;
 export const PIN_COLOR = pinLook.color;
@@ -36,7 +38,8 @@ export function pinEngineDrive(state, entity, baseDrive = 0, activeStakes = null
   const list = state?.massSeedStakes?.list;
   let pinned = false;
   if (Array.isArray(list)) for (const stake of list) {
-    if (stake.targetId === entity.id && stake.started !== false &&
+    if (stake.targetId === entity.id &&
+      (stake.targetGeneration == null || stake.targetGeneration === (entity.occupantGeneration ?? entity.generation)) && stake.started !== false &&
       (!Number.isFinite(stake.endAt) || stake.endAt > now)) { pinned = true; break; }
   }
   const retained = activeStakes?.get(entity.id);
@@ -60,7 +63,7 @@ function bolt(fx, from, to, duration, key, seed) {
   emitSheet(fx, ax, 5.5, az, fx.time, heading, 0, distance, duration,
     16, 12, 1.3, 1.2, pr, pg, pb, SHEET_KIND.CLAMP_VANE,
     pr, pg, pb, 0.35, 0.95, unit(seed, 1), 1, 1);
-  for (let i = 0; i <= 12; i++) {
+  for (let i = 0; !fx.reduced.motion && i <= 12; i++) {
     const f = i / 12;
     fx._spark(ax + (bx - ax) * f, 5.5, az + (bz - az) * f,
       (bx - ax) * 0.01 / duration, 0, (bz - az) * 0.01 / duration,
@@ -74,6 +77,7 @@ function bolt(fx, from, to, duration, key, seed) {
 export function emitPinStakeCast(fx, p, state) {
   if (!p?.from || !p.to) return;
   const now = Number(worldNowFor(state)) || 0;
+  fx.pinAttempt = { id: p.targetId, generation: p.targetGeneration, x: p.from.x, z: p.from.z };
   // startAt is the landing deadline. endAt - startAt is the hold, even if the worker
   // has already delivered the landing in the same presentation frame as the cast.
   const flight = p.startAt - now;
@@ -96,10 +100,14 @@ export function emitPinStaked(fx, p, state, seed) {
   const ent = powerBody(state, p.targetId, drawn);
   const now = Number(worldNowFor(state)) || 0;
   const endAt = Number.isFinite(p.endAt) ? p.endAt : now + 4;
+  const attempt = fx.pinAttempt;
+  const struck = attempt && attempt.id === p.targetId && attempt.generation === p.targetGeneration;
+  const heading = struck ? Math.atan2(attempt.z - p.pos.z, attempt.x - p.pos.x) : null;
+  if (struck) fx.pinAttempt = null;
   // Copy the event's anchor. Worker snapshots may omit the stake store; expiry is still exact.
   fx.activeStakes.set(p.targetId, { targetId: p.targetId, pos: { x: p.pos.x, z: p.pos.z },
-    born: fx.time, endAt, generation: ent?.generation, pulseUntil: fx.time + PIN_LANDING_LIGHT_SECONDS });
-  if (!fx.reduced.motion) landingSparks(fx, p.pos, seed);
+    born: fx.time, endAt, heading, generation: ent?.generation, pulseUntil: fx.time + PIN_LANDING_LIGHT_SECONDS });
+  if (!fx.reduced.motion && !fx.reduced.flash) landingSparks(fx, p.pos, seed);
   flare(fx, pinKey(p), p.pos, fx.reduced.flash ? 2.5 : 10, PIN_LANDING_LIGHT_SECONDS);
 }
 
@@ -114,7 +122,8 @@ function drawStake(fx, state, st, index) {
   const entity = powerBody(state, st.targetId, drawn);
   const now = Number(worldNowFor(state)) || 0;
   if (!entity || (Number.isFinite(st.endAt) && now >= st.endAt)) return false;
-  if (st.generation != null && entity.generation !== st.generation) return false;
+  const generation = st.targetGeneration ?? st.generation;
+  if (generation != null && entity.generation !== generation) return false;
   const local = fx._toLocal(entity.pos.x, entity.pos.z), ex = local.x, ez = local.z;
   const anchor = fx._toLocal(st.pos.x, st.pos.z), ax = anchor.x, az = anchor.z;
   const radius = Math.max(2, Number(entity.radius) || 8), rotation = Number(entity.rot) || 0;
@@ -125,18 +134,30 @@ function drawStake(fx, state, st, index) {
   const cache = fx.activeStakes?.get(st.targetId);
   const age = fx.reduced.motion || !cache ? Infinity : fx.time - cache.born;
   const extension = Math.hypot(ax - ex, az - ez);
-  const strain = Math.min(1, extension / radius);
-  stakeShape(fx, ax, az, anchorTop, index * 0.13);
-  // Three pawls seat around the bolt one after another. Displacement from
-  // the fixed anchor tightens the jaws and loads the cable without moving its ends.
+  const along = cache?.load ? (ex - ax) * Math.cos(cache.loadAngle) + (ez - az) * Math.sin(cache.loadAngle) : 0;
+  const load = cache?.load ? cache.load * Math.max(Math.min(1, along / 1.5),
+    1 - (fx.time - cache.loadAt) / pinLook.unloadS, 0) : 0;
+  const strain = Math.max(load, Math.min(1, extension / Math.min(2, radius)));
+  // On restore the cast is absent. A neutral clamp uses the hull's own axis.
+  const heading = cache?.heading ?? rotation;
+  // The stake stays at the accepted world point. Only its lit blade grows.
+  const brace = load > 0 ? cache.loadAngle : heading;
+  const reach = load * Math.min(16, radius);
+  emitSustainedSheet(fx, ax, anchorTop, az, brace, reach / 2, reach / 2,
+    9 + reach, 9 + reach, fx.reduced.flash ? 1.6 : 2.6, 5.5,
+    pr, pg, pb, SHEET_KIND.CLAMP_VANE, pr, pg, pb, 0.72, 0.95, index * 0.13, 1, 1);
+  // First jaw touches the entry surface immediately. The counterjaw and
+  // ratchet follow. Their seats stay on the presented hull, even under Pull.
   for (let i = 0; i < 3; i++) {
-    const seat = Math.min(1, age / pinLook.lockStepS - i - 1);
+    const seat = i === 0 ? 1 : Math.min(1, age / pinLook.lockStepS - i + 0.5);
     if (seat <= 0) break;
-    const a = 0.35 + i * TAU / 3;
-    const offset = 11 - 5 * seat - strain;
-    emitSustainedSheet(fx, ax, anchorTop, az, a, offset, offset,
-      4, 4, 2.4, 1.6, pr, pg, pb, SHEET_KIND.CLAMP_VANE, pr, pg, pb,
-      0.8, seat * (fx.reduced.flash ? 0.45 : 0.8), i * 0.21, 1, 1);
+    const a = heading + (i === 1 ? Math.PI : i === 2 ? Math.PI / 2 : 0);
+    const pressure = load * Math.cos(a - brace);
+    const length = 4 + 2 * Math.max(0, pressure);
+    const offset = radius + 5 * (1 - seat);
+    emitSustainedSheet(fx, ex, anchorTop, ez, a, offset, offset,
+      length, length, fx.reduced.flash ? 1.5 : 2.4, 1.6, pr, pg, pb, SHEET_KIND.CLAMP_VANE, pr, pg, pb,
+      0.8, seat * (fx.reduced.flash ? 0.45 : 0.75 + pressure * 0.2), i * 0.21, 1, 1);
   }
   emitSustainedSheet(fx, sx, top, sz, ax, anchorTop + 2.5, az,
     1.8, 1.5, 0, 0, pr, pg, pb, SHEET_KIND.TENSION_CABLE,
@@ -166,7 +187,8 @@ export function sustainPinStakes(fx, state) {
   if (fx.activeStakes) for (const [id, st] of fx.activeStakes) {
     if (seen.has(id)) continue;
     if (!drawStake(fx, state, st, n++)) {
-      emitPinStakeReleased(fx, { targetId: id, pos: st.pos }, state, id);
+      fx.activeStakes.delete(id);
+      fx.releasePowerLight?.(pinKey(st));
     }
   }
 }
@@ -238,31 +260,78 @@ export function sustainLiveCharges(fx, state) {
   const list = entityIndexLane(state, 'charges') || state?.entityList;
   const time = fx.time;
   fx._chargeHosts ||= new Map();
+  for (const retained of fx._chargeHosts.values()) retained.present = false;
   if (Array.isArray(list)) for (const body of list) {
     if (!body || body.alive === false || body.type !== 'charge' || !body.pos) continue;
-    const host = state.entities?.get(body.data?.hostId);
+    const d = body.data || {};
+    const generation = body.occupantGeneration ?? body.generation;
     let retained = fx._chargeHosts.get(body.id);
-    if (!retained) {
-      retained = { radius: 12, vx: 0, vz: 0, seen: time };
+    if (!retained || (generation == null ? retained.body !== body : retained.generation !== generation)) {
+      retained = { body, generation, radius: 12, vx: 0, vz: 0 };
       fx._chargeHosts.set(body.id, retained);
     }
-    retained.radius = Number(host?.radius) || retained.radius;
-    retained.vx = Number(host?.vel?.x ?? body.vel?.x) || 0;
-    retained.vz = Number(host?.vel?.z ?? body.vel?.z) || 0;
     retained.seen = time;
-    const charge = powerBody(state, body.id, drawn);
-    if (!charge) continue;
-    const local = fx._toLocal(charge.pos.x, charge.pos.z), x = local.x, z = local.z;
-    const top = Math.max(1.2, retained.radius * 0.18);
-    const brightness = fx.reduced.flash ? chargeLook.quietLevel : bombLampBrightness(time);
+    retained.present = true;
+    retained.released = false;
+    const host = powerBody(state, d.hostId, drawn);
+    if (d.hostId == null) retained.hostId = null;
+    if (host && retained.hostId !== d.hostId) {
+      retained.hostId = d.hostId;
+      retained.host = host.source;
+      retained.life = host.generation;
+    }
+    const bound = host && (retained.life == null ? retained.host === host.source : retained.life === host.generation);
+    let gx, gz, rot;
+    if (bound) {
+      retained.radius = Number(host.radius) || retained.radius;
+      if (Number.isFinite(host.vel?.x) && Number.isFinite(host.vel?.z)) {
+        retained.vx = host.vel.x;
+        retained.vz = host.vel.z;
+        retained.carried = true;
+      }
+    }
+    if (bound && d.localOffset) {
+      const angle = host.rot || 0, c = Math.cos(angle), s = Math.sin(angle);
+      gx = host.pos.x + c * d.localOffset.x - s * d.localOffset.z;
+      gz = host.pos.z + s * d.localOffset.x + c * d.localOffset.z;
+      rot = Number.isFinite(d.localRot) ? angle + d.localRot : body.rot;
+    } else {
+      const charge = powerBody(state, body.id, drawn);
+      if (!charge) continue;
+      gx = charge.pos.x;
+      gz = charge.pos.z;
+      rot = charge.rot;
+    }
+    const { x, z } = fx._toLocal(gx, gz);
+    const top = Math.max(2.4, retained.radius * .32);
+    const trap = d.chargeId === 'charge_repulsion_trap';
+    const arm = d.armed ? 1 : trap && Number.isFinite(d.spawnedAt)
+      ? Math.max(0, Math.min(.95, (worldNowFor(state) - d.spawnedAt) / IMPULSE_CHARGES.charge_repulsion_trap.armingDelayS)) : 0;
+    const brightness = !d.armed ? .12 + .28 * arm : fx.reduced.flash ? chargeLook.quietLevel : bombLampBrightness(time);
     // The charge's lamp is a tiny raised, beveled housing on the actual moving host.
-    emitSustainedSheet(fx, x, top, z, Number(charge.rot) || 0, 0, 0, 4.5, 4.5, 2.2, 1.4,
+    const angle = rot || 0, seed = typeof body.id === 'number' ? (body.id % 17) / 17 : .5;
+    const size = Math.max(4.5, Math.min(10, (fx.host.wuPerPx?.(x, z) || 0) * 5));
+    emitSustainedSheet(fx, x, top, z, angle, 0, 0, size, size, 2.2, 1.4,
       lampColor.r * 2.8, lampColor.g * 2.8, lampColor.b * 2.8, SHEET_KIND.CLAMP_VANE,
-      lampColor.r, lampColor.g, lampColor.b, 0.55, 0.2 + brightness * 0.8, (body.id % 17) / 17, 1, 1);
-    sourceLight(fx, `bomb:${body.id}`, charge.pos.x, top + 1.5, charge.pos.z,
+      lampColor.r, lampColor.g, lampColor.b, 0.55, 0.4 + brightness * 0.6, seed, 1, 1);
+    // Spend spare sustained slots only after the central housing, leaving one per remaining charge.
+    if ((trap || d.localOffset) && fx.sheets.sustainedRemaining >= list.length + 1) {
+      for (let side = -1; side <= 1; side += 2) {
+        const gap = side * size * (1.05 - arm * .48);
+        emitSustainedSheet(fx, x - Math.sin(angle) * gap, top, z + Math.cos(angle) * gap,
+          angle + side * .32, 0, 0, size * .4, size * .4, 3, .6, 2.8, 1.65, .62,
+          SHEET_KIND.CLAMP_VANE, .5, .12, .04, .7, .92, seed, 1, 1);
+      }
+    }
+    sourceLight(fx, `bomb:${body.id}`, gx, top + 1.5, gz,
       BOMB_LAMP_COLOR, 1 + brightness * 14, BOMB_LAMP_RADIUS, time + 1 / 30);
   }
-  for (const [id, retained] of fx._chargeHosts) if (time - retained.seen > 0.5) fx._chargeHosts.delete(id);
+  for (const [id, retained] of fx._chargeHosts) {
+    if (retained.present) continue;
+    if (!retained.released && !fx._bombBursts?.has(id)) fx.releasePowerLight?.(`bomb:${id}`);
+    retained.released = true;
+    if (time - retained.seen > .5) fx._chargeHosts.delete(id);
+  }
   if (fx._bombBursts) for (const [id, burst] of fx._bombBursts) {
     const age = time - burst.born;
     if (age >= BOMB_LIGHT_SECONDS) { fx._bombBursts.delete(id); continue; }
@@ -276,11 +345,19 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
   const local = fx._toLocal(gx, gz), x = local.x, z = local.z;
   const t = fx.time, kill = opts?.cast === false;
   const deck = hasPowerDeck(fx) ? powerDeckY(fx) : null;
-  const host = fx._chargeHosts?.get(id);
+  const host = !kill && fx._chargeHosts?.get(id);
+  // _onChargeDetonated forwards the fresh hostVelocity object from this one receipt.
+  // Weak keys keep replayed delivery idempotent even after the light lease expires.
+  if (!kill && opts?.velocity && typeof opts.velocity === 'object') {
+    const delivered = fx._deliveredChargeVelocities ||= new WeakSet();
+    if (delivered.has(opts.velocity)) return;
+    delivered.add(opts.velocity);
+  }
+  const detached = host?.carried && opts?.hostRadius === 0;
   const hostRadius = Number(opts?.hostRadius) || host?.radius || Number(radius) || 12;
   const R = kill ? Math.max(22, Math.min(64, hostRadius * 1.45)) : bombFireballRadius(hostRadius);
-  const vx = Number.isFinite(opts?.velocity?.x) ? opts.velocity.x : Number(host?.vx) || 0;
-  const vz = Number.isFinite(opts?.velocity?.z) ? opts.velocity.z : Number(host?.vz) || 0;
+  const vx = !detached && Number.isFinite(opts?.velocity?.x) ? opts.velocity.x : Number(host?.vx) || 0;
+  const vz = !detached && Number.isFinite(opts?.velocity?.z) ? opts.velocity.z : Number(host?.vz) || 0;
   const scale = (kill ? 0.5 : 1) * (fx.reduced.motion ? 0.65 : 1);
   if (!kill) fx.stats.casts++;
   // One surface-seated decal. It fades for six seconds without a growing radial outline.
@@ -355,7 +432,7 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
     sourceLight(fx, `bomb:${id}`, gx, 16, gz, '#ffb35c', fx.reduced.flash ? 12.3 : 65.3,
       Math.max(300, R * 6), t + BOMB_LIGHT_SECONDS);
   }
-  fx._chargeHosts?.delete(id);
+  if (!kill) fx._chargeHosts?.delete(id);
   // Existing opaque-scene refraction follows the pressure, without a luminous radial sprite.
   if (!fx.reduced.motion) fx.host.distortion?.({ x, y: 1, z, radius: R * 1.1, strength: 0.7, life: 0.2 });
 }

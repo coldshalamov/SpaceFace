@@ -102,7 +102,6 @@ import { ACTIVE_COMBAT_BEAM_CAPACITY } from '../runtime/combatBeamFrames.js';
 import { weaponReceiptOwner } from '../runtime/requiredWeaponOutcomes.js';
 import { lockCueGain, lockCueRecipe } from '../audio/combatVerbCues.js';
 import { readOwnedExceptionalSpeed } from './velocityLanguage.js';
-import { noteShadowCensusLightMutation } from './residencyManager.js';
 import {
   lootMagnetFocusDelta,
   shouldDrawLootMagnetTrail,
@@ -116,13 +115,15 @@ import {
 import { applyFlashAccessibility, resolveVfxAccessibilityProfile, clampFlashToScreenCap, motionReducedFromSettings } from './vfxAccessibility.js';
 import { EVENT_LIGHT_DECAY, EVENT_LIGHT_GAIN, presetFor, scalePreset } from './vfxColorLightDirector.js';
 import { AMBIENT_FIXTURE_KEYS, makeAmbientFixtureReads, selectAmbientFixtures } from './ambientFixtures.js';
-import { createSceneLight, nocturneForScene, eventPriorityClass } from './nocturne/bridge.js';
-import { NOCTURNE_PRIORITY } from './nocturne/registry.js';
+import { createSceneLight, nocturneForScene, requestSceneLight, sceneLightPool, advanceSceneLights, eventPriorityClass } from './nocturne/bridge.js';
+import { EVENT_LIGHT_BUDGET } from './dynamicLightPool.js';
+export { EVENT_LIGHT_TRANSIENT_RESERVE } from './dynamicLightPool.js';
 import {
   collectStatusAttachedVictims,
   planStatusAttachedEmit,
   statusAttachedAccessibility,
 } from './statusAttachedVfx.js';
+import { planPlayerShieldSplash } from './weapons/playerSurfaceSplash.js';
 import { addShieldContact } from './weapons/shieldContacts.js';
 import { isMortalBlowContact, resolveMortalBlowPlan } from './vfx/mortalBlowRead.js';
 import {
@@ -175,7 +176,7 @@ import {
 const CRUSH_SPARK_FAN = Object.freeze([-0.7, -0.25, 0.2, 0.65]);
 // The ghost melt's fixed dissolve drift directions (radians) — no per-event randomness.
 const GHOST_MELT_FAN = Object.freeze([0.4, 1.9, 3.4, 4.9]);
-import { collisionThrowRead, impactAxisAngle, impactRead } from './combat/impactRead.js';
+import { collisionThrowRead, impactAxisAngle, impactRead, readWeaponContact } from './combat/impactRead.js';
 import {
   collisionDisplayDeltaV,
   collisionImpactLight,
@@ -204,7 +205,7 @@ import {
   LAW_HEAT_ADMISSION,
   LAW_HEAT_COLORS,
   LAW_HEAT_LIGHT_KEY,
-  LAW_HEAT_WORST_CASE_LIGHT_SLOTS,
+  LAW_HEAT_LIGHT_ROLES,
   createLawHeatTelegraphController,
   scanSweepAngle,
   scanSweepIntensity,
@@ -399,11 +400,12 @@ import { createTelekinesisVfx } from './telekinesisVfx.js';
 import { createPointerRay } from '../core/pointerRay.js';
 import { createTargetReticle, createTargetReticlePrecompile } from './targetReticle.js';
 import { PowerFx, createPowerFxPrecompileGroup } from './vfx/kit/powerFx.js';
-import { applyPowerLight, hasPowerDeck, showFieldContacts } from './vfx/kit/powerVisualShared.js';
+import { hasPowerDeck, showFieldContacts } from './vfx/kit/powerVisualShared.js';
 import { pinEngineDrive } from './vfx/kit/powerPinBomb.js';
 import { ShipMarkers } from './vfx/kit/shipMarkers.js';
 import { powerHeld, powerPreviewPlan } from '../data/powerPreview.js';
 import {
+  CHAIN_READOUT_WINDOW_S,
   createMasslineChainReadout,
   createMasslineChainReadoutGeometry,
   resetMasslineChainReadout,
@@ -416,6 +418,7 @@ import {
   writeMasslineChainReadoutGeometry,
 } from './masslineChainReadout.js';
 import {
+  DOCKING_CRADLE_HOT_TINT,
   createDockingCradle,
   createDockingCradleGeometry,
   releaseDockingCradle,
@@ -425,6 +428,7 @@ import {
 } from './dockingCradle.js';
 import {
   buildDockApproachLayout,
+  DOCK_APPROACH_FLOOR,
   createDockApproachGeometry,
   DOCK_APPROACH_MAX_RANGE_WU,
   DOCK_APPROACH_STATION_CAP,
@@ -453,12 +457,12 @@ import {
   gateEmergenceTickPlan,
 } from './gateEmergenceRead.js';
 import {
+  STORM_RING1_RATE, STORM_RING2_RATE, STORM_REDUCED_CHURN_MUL,
   createStormZoneGeometry,
   resolveStormZonePlans,
   writeStormZoneGeometry,
 } from './stormZoneField.js';
 import {
-  APRON_FLOOD_INDICES_PER_QUAD,
   APRON_FLOOD_MAX_RANGE_WU,
   APRON_FLOOD_STATION_CAP,
   buildApronFloodLayout,
@@ -516,7 +520,7 @@ import { WOUND_METAL_HEAT_S } from './vfx/woundSmoke.js';
 import { DAMAGE_EMIT_CAP, bodyDamageTier, tierEmitRates, seed01, seedSigned, reflectAxis, BODY_TIER_SPARKS, BODY_TIER_FIRE } from './vfx/bodyHitRead.js';
 import { bindHullRupture, hullHitFlashBook, HULL_COOLING_S, noteRankUpFlash } from './hullHitFlash.js';
 const _bodyReflectOut = { x: 0, z: 0 };
-import { resolveLineShieldSustain, shieldBiteDir } from './vfx/lineShieldBite.js';
+import { resolveLineShieldSustain, resolveLatchShieldBite } from './vfx/lineShieldBite.js';
 import { BeaconLampLayer } from './beaconLampLife.js';
 import {
   emitTumbleTrail,
@@ -639,15 +643,9 @@ const PROJECTILE_TRAIL_DIAG_CLASSES = Object.freeze([
 // ── RCS truth (ledger RC-3) ──────────────────────────────────────────────────────────────────
 // Signed actuator demand selects the correct nozzles. The pooled production recipe owns their
 // directional shape, reduced-motion behavior, and lifecycle; no second particle-puff owner exists.
-// The event-light pool size is part of the shader-program cache key (three bakes visible light
-// count into every program). Keep the visible-light count invariant across live settings changes;
-// accessibility scales intensity at the event choke point instead of adding/removing lights and
-// forcing a whole-scene shader recompile.
-export const EVENT_LIGHT_POOL_SIZE = 6;
-// Sustained residents (player plume, field-power glows, living-material contact, gyre payload) may
-// never hold every slot: at least this many stay transient-claimable so a contact/impact flash
-// always has a home. A resident that cannot fit degrades for the frame and re-upserts next frame.
-export const EVENT_LIGHT_TRANSIENT_RESERVE = 2;
+
+// Distinguish restarts with identical seeds and sectors.
+let effectGeneration = 0;
 // Incoming fire on the player, and any contact the player caused or aimed at, is not ambient. Its
 // derived band must clear the authored impact/collision preset rows (0.6/0.75) or a busy NPC fight
 // can out-prioritize the hit that is landing on the player. Explosions and shield breaks (0.9+)
@@ -670,8 +668,6 @@ export function wantedRingRimHalfWidth(radiusWu) {
 export { WEAPON_LIGHT_POOL_SIZE };
 const PLAYER_PLUME_EVENT_LIGHT_KEY = 'player-plume';
 const PLAYER_PLUME_EVENT_LIGHT_PRIORITY = 0.72;
-// Sustained power-glow slots. Two at most; with the plume and the other named residents the whole
-// sustained set is still capped below EVENT_LIGHT_POOL_SIZE, leaving the transient reserve free.
 const FIELD_POWER_LIGHT_KEYS = Object.freeze(['field-power-0', 'field-power-1']);
 
 // Engine plumeCore ('#36c8ff'-style) as raw 0..1 RGB, matching the family eventLight recipe
@@ -686,10 +682,10 @@ function enginePlumeCoreRgbInto(engine, out) {
   return out;
 }
 export function eventLightPoolSizeFor(_video) {
-  return EVENT_LIGHT_POOL_SIZE;
+  return EVENT_LIGHT_BUDGET;
 }
 export function visiblePointLightBudget(_video) {
-  return weaponVisiblePointLightBudget(EVENT_LIGHT_POOL_SIZE);
+  return weaponVisiblePointLightBudget(EVENT_LIGHT_BUDGET);
 }
 
 export function activeWeaponRenderGraph(state) {
@@ -977,9 +973,7 @@ const TETHER_RELEASE_FADE_RATE = 3.5;   // /s — clean release fades out quickl
 const TETHER_SNAP_FADE_RATE = 2.6;      // /s — a break holds long enough to show its recoil
 const TETHER_SNAP_WHIP_S = 0.30;        // seconds of violent recoil after a break
 const TETHER_LOAD_SHIVER_WU = 0.52;     // peak lateral shiver at full presentation load (~10 px)
-// Latch kinetic wave: seconds for the bright hitch band to run the chord from the anchor back to
-// the ship. Slightly quicker than the 0.55 s settle whip so the two reads separate — the wave is
-// the hook's energy arriving home; the whip is the rope physically settling onto its bite.
+// Travel time per leg of the latch pulse, measured on the displayed cable.
 const TETHER_LATCH_WAVE_S = 0.42;
 // Where the load ramp switches from "working" to "fighting". tether.load is a phase-floored
 // presentation signal (tetherGameplay LOAD_BASE_BY_PHASE): slack 0 / capture 0.35 / loaded 0.55 /
@@ -1091,6 +1085,7 @@ const _emptyImpactOpts = Object.freeze({
   vx: 0, vy: 0, vz: 0, serial: 0, targetId: null, eventClass: undefined, priority: 0.5, hero: false,
 });
 const _impactOpts = {
+  angVel: 0, rot: NaN, splitRadius: 0,
   vx: 0, vy: 0, vz: 0, serial: 0, targetId: null, eventClass: undefined, priority: 0.5, hero: false,
 };
 // Mortal-blow contact plan scratch (mortalBlowRead.js) — refilled per killing-blow receipt.
@@ -1233,6 +1228,11 @@ const VFX_NPC_JOB_SIGNATURE_HZ = 12;
 // Field shapes and semantics: forceLanguage/fieldForcePresentation.js and
 // docs/visual-assets/VFX_FORCE_LANGUAGE_STANDARD_2026-09-16.md. No legacy particle fallback.
 
+function hasFittedSubsystem(subsystems) {
+  for (const id in subsystems) if (subsystems[id]) return true;
+  return false;
+}
+
 // One drive row per hull per drawn frame (vfx._engineDriveFor). Trails, the plume fleet, the
 // engine wash, ribbons and the feel puffs all read a hull's drive in the same frame; they share
 // this row instead of re-deriving it from the flight frame five times over.
@@ -1257,6 +1257,7 @@ function copyEngineDriveRow(src, dst) {
   dst.brake = src.brake;
   dst.simTime = src.simTime;
   dst.hullFrac = src.hullFrac;
+  dst.driveSubsystem = src.driveSubsystem;
   dst.paceStretch = src.paceStretch;
   dst.trailScale = src.trailScale;
   return dst;
@@ -1447,6 +1448,204 @@ export const MINING_BEAM_ATTACK_S = 0.07;
 export const MINING_BEAM_RELEASE_S = 0.98;
 
 
+const weaponImpacts = createWeaponImpactVfxMethods({
+  IMPULSE_SHOVE_RENDER_CAP,
+  KINETIC_SPALL_VARIANTS,
+  PLAYER_FACING_CONTACT_PRIORITY_FLOOR,
+  SPR_COMBUSTION,
+  SPR_FLASH,
+  SPR_PUFF,
+  _impactOpts,
+  hashVfxId,
+  resolveRicochet,
+});
+
+// Stationary strips own one anchor in the render frame. A rebase translates that
+// anchor directly; only a change to the authored shape publishes position data.
+function clearCueParts(record) {
+  const root = record.mesh;
+  for (let i = root.children.length - 1; i >= 0; i--) {
+    const part = root.children[i];
+    root.remove(part);
+    // The root owns the shared buffers. Release only the child binding state.
+    part.geometry.setIndex(null);
+    part.geometry.deleteAttribute('position');
+    part.geometry.deleteAttribute('color');
+    part.geometry.dispose();
+  }
+}
+
+function hideCue(record) {
+  if (!record) return;
+  clearCueParts(record);
+  record.key = record.tint = record.plans = record.hazardInputs = record.zonePlans = null;
+  record.layouts?.clear();
+  record.scratch.indexCount = 0;
+  record.mesh.visible = false;
+  record.mesh.material.opacity = 0;
+  record.mesh.geometry.setDrawRange(0, 0);
+}
+
+function cueChanged(host, record, fields, x, z, frameLocal = false) {
+  const world = host.state.world;
+  fields.push(world?.currentSectorId, world?.enterSerial,
+    record.dynamicBufferOwner?.coordinator?.diagnostics.contextRestores);
+  const prev = record.key;
+  if (prev && prev.length === fields.length && fields.every((value, i) => value === prev[i])) return false;
+  clearCueParts(record);
+  record.key = fields;
+  const local = frameLocal ? { x, z } : host._toLocalXZ(x, z, {});
+  record.mesh.position.set(local.x, 0, local.z);
+  return true;
+}
+
+// Each independently moving piece references a range of the original indexed
+// strip. No copies of vertex data or materials, including during a release.
+function cuePart(record, start, count) {
+  const root = record.mesh;
+  const geo = new THREE.BufferGeometry();
+  geo.setIndex(root.geometry.index);
+  geo.setAttribute('position', root.geometry.attributes.position);
+  geo.setAttribute('color', root.geometry.attributes.color);
+  geo.setDrawRange(start, count);
+  const part = new THREE.Mesh(geo, root.material);
+  part.frustumCulled = false;
+  part.renderOrder = root.renderOrder;
+  root.add(part);
+  return part;
+}
+
+function publishCue(record, vertices, dirty, opacity) {
+  const { mesh, dynamicBufferOwner: owner } = record;
+  if (owner && !owner.invalid) {
+    if (dirty) markDynamicBufferItems(owner, 0, 0, vertices);
+    markDynamicBufferItems(owner, 1, 0, vertices);
+    commitDynamicBufferOwner(owner, vertices);
+  } else {
+    if (dirty) mesh.geometry.attributes.position.needsUpdate = true;
+    mesh.geometry.attributes.color.needsUpdate = true;
+  }
+  mesh.material.opacity = opacity;
+  mesh.visible = true;
+}
+
+// Preserve the writer's exact hue, edge falloff and relative intensities.
+// Sample at a fixed gain on build, then apply only the live envelope.
+function scaleTint(record, start, end, level) {
+  const colors = record.scratch.colors;
+  for (let i = start; i < end; i++) colors[i] = record.tint[i] * level;
+}
+
+// Capture is a breathing trapezoid. Its two triangles share the diagonal.
+// Scale about the post and shear along height so the top and foot can
+// expand independently without uploading four new positions per blink.
+function flareGate(record, entry, glow, gain) {
+  const flare = Math.max(0, Math.min(1, (glow - (DOCK_APPROACH_FLOOR + .2)) / (.8 - DOCK_APPROACH_FLOOR)));
+  const width = (.96 + .14 * flare) / 1.10;
+  const tip = width * (.86 + .04 * flare) / .90;
+  const height = (1.12 + .26 * flare) / 1.38;
+  const light = gain * glow * (.36 + .56 * flare) / .92;
+  for (const post of entry.posts) {
+    const { x, z, dx, dz, h, offset, lower, upper } = post;
+    const shear = (tip - width) / h;
+    lower.matrix.set(width, dx * .90 * shear, 0, x * (1 - width),
+      0, height, 0, 0, 0, dz * .90 * shear, width, z * (1 - width), 0, 0, 0, 1);
+    upper.matrix.set(tip, -dx * shear, 0, x * (1 - tip) + dx * (tip - width),
+      0, height, 0, 0, 0, -dz * shear, tip, z * (1 - tip) + dz * (tip - width), 0, 0, 0, 1);
+    lower.matrixWorldNeedsUpdate = upper.matrixWorldNeedsUpdate = true;
+    scaleTint(record, offset, offset + 6, glow * gain);
+    scaleTint(record, offset + 6, offset + 12, light);
+  }
+}
+
+function updateStationCards(host, record, apron, gain) {
+  const state = host.state;
+  const projected = Object.hasOwn(state, 'dockingPresentation');
+  const projection = state.dockingPresentation;
+  const rows = projected ? projection?.rows : state.physicsRuntime?.collisionProxies;
+  const readout = projected ? projection?.readout : state.dockingCorridor;
+  const pos = state.entities?.get(state.playerId)?.pos;
+  const range = apron ? APRON_FLOOD_MAX_RANGE_WU : DOCK_APPROACH_MAX_RANGE_WU;
+  const cap = apron ? APRON_FLOOD_STATION_CAP : DOCK_APPROACH_STATION_CAP;
+  const build = apron ? buildApronFloodLayout : buildDockApproachLayout;
+  const now = worldNowFor(state);
+  const reduced = !!state.settings?.video?.motionReduce;
+  const cards = [];
+  const fields = [readout?.stationId, readout?.proxyId, readout?.lockId, readout?.berthId];
+  if (Array.isArray(rows) && Number.isFinite(pos?.x) && Number.isFinite(pos.z)
+      && (projection?.sectorId == null || projection.sectorId === state.world?.currentSectorId)) {
+    let live = 0;
+    for (const row of rows) {
+      if (live >= cap) break;
+      if (row?.stationId == null || !row.berth || !row.corridor || !row.pos) continue;
+      const dx = pos.x - row.pos.x, dz = pos.z - row.pos.z;
+      if (dx * dx + dz * dz > range * range) continue;
+      const station = state.entities?.get(row.entityId);
+      if (row.entityId != null && (!station || station.alive === false
+          || (row.generation != null && station.occupantGeneration !== row.generation))) continue;
+      const key = [row.stationId, row.entityId, row.generation, row.proxyId, row.berthId, row.berth.id,
+        row.pos.x, row.pos.z, row.rot, row.corridorBearingDeg, row.berth.x, row.berth.z,
+        row.corridor.captureOuterRadius, row.corridor.captureHalfWidth];
+      let entry = record.layouts.get(row.stationId);
+      if (!entry || key.some((v, i) => v !== entry.key[i])) {
+        entry = { key, x: row.pos.x, z: row.pos.z, data: build(row, {}), plan: {} };
+        record.layouts.set(row.stationId, entry);
+      }
+      if (!entry.data.live) continue;
+      live++;
+      const plan = apron ? resolveApronFloodPlan(row, readout, now, reduced, entry.plan)
+        : resolveDockApproachPlan(row, readout, now, reduced, entry.plan);
+      const fixtures = apron && !!host._berthLayer?.hasBerthFixtures(row.stationId);
+      fields.push(...key, fixtures, apron ? null : plan.mode);
+      entry.level = gain * (apron ? plan.rigGlow01 : plan.gateGlow01 * .62);
+      if (plan.live && !fixtures && entry.level > .01) cards.push(entry);
+    }
+  }
+  if (!cards.length) { hideCue(record); return false; }
+  // Leave the static prefix in the original draw. Only capture posts need transforms.
+  if (!apron) cards.sort((a, b) => Number(a.plan.mode === 'acquire') - Number(b.plan.mode === 'acquire'));
+  const x = cards[0].x, z = cards[0].z;
+  const dirty = cueChanged(host, record, fields, x, z);
+  const { scratch, mesh } = record;
+  const stride = apron ? APRON_FLOOD_VERTICES_PER_QUAD * 6 : 24;
+  if (dirty) {
+    record.layouts.clear();
+    let staticCount = 0;
+    for (let i = 0; i < cards.length; i++) {
+      const card = cards[i], data = card.data;
+      record.layouts.set(card.key[0], card);
+      const base = i * 2;
+      if (apron) {
+        writeApronFloodGeometry(scratch, { ...data, rigX: data.rigX.map(v => v - x),
+          rigZ: data.rigZ.map(v => v - z) }, { ...card.plan, rigGlow01: 1 }, { base });
+      } else {
+        writeDockApproachGeometry(scratch, { ...data, gateX: data.gateX.map(v => v - x),
+          gateZ: data.gateZ.map(v => v - z) }, { ...card.plan, gateGlow01: 1 }, { base });
+      }
+      card.posts = null;
+      if (!apron && card.plan.mode === 'acquire') {
+        card.posts = [];
+        for (let q = base; q < base + 2; q++) {
+          const lower = cuePart(record, q * 6, 3), upper = cuePart(record, q * 6 + 3, 3);
+          lower.matrixAutoUpdate = upper.matrixAutoUpdate = false;
+          const p = scratch.positions, o = q * 12;
+          card.posts.push({ lower, upper, offset: o, x: (p[o] + p[o+3]) / 2, z: (p[o+2] + p[o+5]) / 2,
+            dx: (p[o] - p[o+3]) / 2, dz: (p[o+2] - p[o+5]) / 2, h: p[o+7] });
+        }
+      } else staticCount = scratch.indexCount;
+    }
+    mesh.geometry.setDrawRange(0, staticCount);
+    record.tint = scratch.colors.slice(0, cards.length * stride);
+  }
+  for (let i = 0; i < cards.length; i++) {
+    const card = cards[i];
+    if (card.posts) flareGate(record, card, card.plan.gateGlow01, gain * .62);
+    else scaleTint(record, i * stride, (i + 1) * stride, card.level);
+  }
+  publishCue(record, cards.length * stride / 3, dirty, Math.min(apron ? .85 : .8, gain));
+  return true;
+}
+
 export const vfx = {
   name: 'vfx',
 
@@ -1620,7 +1819,6 @@ export const vfx = {
     this._impactPartialAdmission = false;
     // Slot index of the last successful event light, so a duplicate contact receipt can take over
     // the SAME light instead of claiming a second one.
-    this._lastEventLightSlot = -1;
     this._arcadeStructural = null;
     this._actionVfx = null;
     this._stationOperationVfx = null;
@@ -1632,9 +1830,7 @@ export const vfx = {
     this._arcadeStructuralSerial = 0;
     this._collisionContactTicks = new Map();
     this._collisionMediumTicks = new Map();
-    // Contact receipt identity: `projectile:hit` and `combat:damage` are two receipts for ONE
-    // contact when they carry the same attacker/target/tick. The record lets the first receipt own
-    // the contact light and picture; the other contributes residue only.
+    // Shared light and picture ownership for the two receipts of each bolt contact.
     this._contactReceipts = new Map();
     this._wreckWispSlots = new Map();
     // Quiet settled flight: no-wrecks still paid player resolve + indexedTypeScan
@@ -1663,7 +1859,6 @@ export const vfx = {
       ctx.state.render.vfxReprojectFrame = this._vfxReprojectFramePort;
     }
     this._liveSpriteCount = 0;
-    this._activeLightCount = 0;
     this._presentationCueCount = 0;
     this._presentationParticleCount = 0;
     this._presentationLightCount = 0;
@@ -1810,7 +2005,7 @@ export const vfx = {
     this._ceresJobActionEmitter = (slot, profile, pulse, reducedMotion, reducedFlash) => {
       this._emitCeresJobActionVfx(slot, profile, pulse, reducedMotion, reducedFlash);
     };
-    // WF-12 law/heat telegraph: scan sweep, suspicion build, WANTED flip. Shares EVENT_LIGHT_POOL.
+    // WF-12 law/heat telegraph: scan sweep, suspicion build, WANTED flip.
     this._lawHeatTelegraph = createLawHeatTelegraphController();
     this._lawHeatTelegraphLocal = { x: 0, z: 0 };
     // Quiet-empty residual: consecutive idle ticks still paid a11y resolve + stamp()
@@ -2030,6 +2225,27 @@ export const vfx = {
       releaseVfxDynamicBufferOwner(bucket && bucket.dynamicBufferOwner);
     }
     releaseVfxDynamicBufferOwner(this._seamMarkers && this._seamMarkers.dynamicBufferOwner);
+    // The resident strip owners detach here too, while the scene coordinator still exists;
+    // their geometries are disposed by the roots below.
+    releaseVfxDynamicBufferOwner(this._tetherCable?.core?.dynamicBufferOwner);
+    releaseVfxDynamicBufferOwner(this._tetherCable?.sheath?.dynamicBufferOwner);
+    releaseVfxDynamicBufferOwner(this._tetherCable?.collars?.dynamicBufferOwner);
+    for (const strand of this._tetherCable?.strands || []) {
+      releaseVfxDynamicBufferOwner(strand.surface?.dynamicBufferOwner);
+    }
+    releaseVfxDynamicBufferOwner(this._arcPreview && this._arcPreview.dynamicBufferOwner);
+    for (const slot of this._worldSegmentSlots || []) {
+      releaseVfxDynamicBufferOwner(this[slot] && this[slot].dynamicBufferOwner);
+    }
+    releaseVfxDynamicBufferOwner(this._masslineSwingTrace && this._masslineSwingTrace.dynamicBufferOwner);
+    releaseVfxDynamicBufferOwner(this._masslineChainReadout && this._masslineChainReadout.dynamicBufferOwner);
+    releaseVfxDynamicBufferOwner(this._dockingCradle && this._dockingCradle.dynamicBufferOwner);
+    releaseVfxDynamicBufferOwner(this._stormZones && this._stormZones.dynamicBufferOwner);
+    releaseVfxDynamicBufferOwner(this._dockApproach && this._dockApproach.dynamicBufferOwner);
+    releaseVfxDynamicBufferOwner(this._freightLane && this._freightLane.dynamicBufferOwner);
+    releaseVfxDynamicBufferOwner(this._apronFlood && this._apronFlood.dynamicBufferOwner);
+    releaseVfxDynamicBufferOwner(this._berthSplat && this._berthSplat.dynamicBufferOwner);
+    releaseVfxDynamicBufferOwner(this._salvageLamp && this._salvageLamp.dynamicBufferOwner);
     // The lean pool's families (vfx-gpu-pool-shard/streak/puff) are dynamic upload owners too.
     for (const family of this._leanEffects ? this._leanEffects.familyList() : []) {
       if (family && releaseVfxDynamicBufferOwner(family.owner)) family.owner = null;
@@ -2101,10 +2317,7 @@ export const vfx = {
     for (const bucket of spriteBucketValues(this._spriteBatches)) {
       disposeVfxRoot(bucket && bucket.mesh, disposeState);
     }
-    for (const slot of this._lights || []) {
-      if (slot?.obj?._nocturneSource) slot.obj.dispose();
-      else disposeVfxRoot(slot && slot.obj, disposeState);
-    }
+    this.releaseAllEffectLights();
     disposeVfxRoot(this._miningBeam && this._miningBeam.mesh, disposeState);
     disposeVfxRoot(this._miningBeam && this._miningBeam.glow, disposeState);
     this._lineHardware?.dispose();
@@ -2114,6 +2327,10 @@ export const vfx = {
     }
     for (const strand of this._tetherCable?.strands || []) disposeVfxRoot(strand.mesh, disposeState);
     disposeVfxRoot(this._arcPreview && this._arcPreview.mesh, disposeState);
+    for (const slot of this._worldSegmentSlots || []) {
+      disposeVfxRoot(this[slot]?.mesh, disposeState);
+      this[slot] = null;
+    }
     invokeVfxDisposer(this._masslineReleaseArc?.matter, 'Massline receiver load');
     invokeVfxDisposer(this._apexFlare, 'Massline apex release');
     disposeVfxRoot(this._monofilamentBlade && this._monofilamentBlade.mesh, disposeState);
@@ -2145,6 +2362,8 @@ export const vfx = {
     this._berthEnvelopes?.clear?.();
     this._berthEnvelopes = null;
     this._berthFixtureReads = null;
+    this._berthLitScratch = null;
+    this._berthRevision = null;
     disposeVfxRoot(this._salvageLamp && this._salvageLamp.mesh, disposeState);
 
     const planetSkim = this._planetSkim;
@@ -2234,12 +2453,11 @@ export const vfx = {
     this._stormTypes = [];
     this._stormStaticLastStep = null;
     this._stormZones = null;
+    this._worldSegmentSlots = null;
     this._telekinesisVfx = null;
     this._targetReticle = null;
-    this._lights = [];
     this._ambientFixtureReads = null;
     this._ambientFixtureClock = 0;
-    this._freeLights = null;
     this._energy = null;
     this._explosions = null;
     this._ceresJobActionVfx = null;
@@ -2524,7 +2742,7 @@ export const vfx = {
         dropped: this._leanEffects.stats.dropped,
       } : null,
       liveSprites: this._liveSpriteCount || 0,
-      activeLights: this._activeLightCount || 0,
+      activeLights: this.activeEffectLights(),
       presentation: {
         applied: this._presentationCueCount || 0,
         particlesSpawned: this._presentationParticleCount || 0,
@@ -2570,7 +2788,7 @@ export const vfx = {
       lawHeatTelegraph: this._lawHeatTelegraph
         ? {
           ...this._lawHeatTelegraph.inspect(),
-          worstCaseLightSlots: LAW_HEAT_WORST_CASE_LIGHT_SLOTS,
+          lightRoleCount: LAW_HEAT_LIGHT_ROLES,
           lightKeys: LAW_HEAT_LIGHT_KEY,
         }
         : null,
@@ -2603,7 +2821,6 @@ export const vfx = {
     }
 
 
-    this._initEventLights();
     this._initRibbonTrails();
     this._initMiningBeam();
     // The VFX kit draws once, hidden, as soon as the scene exists: its programs link and its
@@ -2744,9 +2961,10 @@ export const vfx = {
         this._combatContactVfx?.clear();
         this._emergentPayloads?.clear();
         this._berthLayer?.clear();
+        this._berthRevision = null;
+        this._hideBerthSplat();
         if (this.state?.render) this.state.render.stationApron = null;
-        this._retireEventLightSlot(this._findSustainedEventLight('gyre-payload'));
-        this._releaseTransientEventLights();
+        this.releaseAllEffectLights();
       });
       add(name, () => this._clearWorldTransientMatter());
       add(name, () => { this._freightLaneState = null; });
@@ -2779,7 +2997,7 @@ export const vfx = {
     };
     add('combat:fire', (p) => this._onFire(p), { committedPresentation: true });
     add('combat:beamStop', (p) => this._onBeamStop(p), { committedPresentation: true });
-    add('projectile:hit', committedImpact((p) => this._onProjectileHit(p)), { committedPresentation: true });
+    add('projectile:hit', committedImpact((p) => this._commitBoltHit(p)), { committedPresentation: true });
     // Rank bounce flash (fh2-feel-swarm-curve-08): the sim announces every spec bounce with its
     // surface normal. The matching hit presents on the committed lane after this receipt lands,
     // and its snapshot cannot carry the bounce (resolved later, in the weapons handler) — so hold
@@ -2899,7 +3117,7 @@ export const vfx = {
       if (!p || p.section !== 'video') return;
       if (p.key === 'particleQuality' || p.key === 'qualityPreset' || p.key == null) this._syncParticleQuality();
     });
-    add('player:death', (p) => { this._resetMomentumSinkPresentation(); this._releasePlayerPlumeEventLight(); this._explode({ pos: p && p.pos, radius: 12 }, true); });
+    add('player:death', (p) => { this._resetMomentumSinkPresentation(); this._explode({ pos: p && p.pos, radius: 12 }, true); });
     add('mining:start', (p) => this._onMiningStart(p));
     add('mining:stop', () => this._onMiningStop());
     add('mining:tick', (p) => this._onMiningTick(p));
@@ -3081,6 +3299,12 @@ export const vfx = {
     const ox = Number.isFinite(dx) ? dx : 0;
     const oz = Number.isFinite(dz) ? dz : 0;
     if (ox !== 0 || oz !== 0) {
+      for (const cue of [this._dockApproach, this._apronFlood, this._berthSplat,
+        this._dockingCradle, this._stormZones, this._freightLane]) {
+        if (!cue?.key) continue;
+        cue.mesh.position.x += ox;
+        cue.mesh.position.z += oz;
+      }
       if (this._gas) this._gas.reproject(ox, oz);
       if (this._explosionRupture) this._explosionRupture.reproject(ox, oz);
       this._ironKrakenDebris?.reproject(ox, oz);
@@ -3096,13 +3320,14 @@ export const vfx = {
         }
       }
       // Trail streaks ride the lean pool's reproject shift above.
-      // Event lights
-      if (this._lights) {
-        for (const slot of this._lights) {
-          if (!slot || !slot.obj) continue;
-          slot.obj.position.x += ox;
-          slot.obj.position.z += oz;
-        }
+      // VFX sources use their own namespace. Weapon flashes shift through the weapon presenter.
+      for (const source of this.effectSources()) {
+        source.position.x += ox;
+        source.position.z += oz;
+      }
+      for (const lamp of this._fixtureLights?.values() || []) {
+        lamp.position.x += ox;
+        lamp.position.z += oz;
       }
       // Endpoints live in uniforms now. Carry the short shutdown tail across a frame rebase too.
       const conduit = this._miningBeam?.shaderShared;
@@ -3770,14 +3995,17 @@ export const vfx = {
   // renderer's pose-write stamp (root.userData.sfPoseWriteSeq — the same signal
   // _applyPresentationPose sets on every applied pose) and the socket's composed matrixWorld both
   // hold — so a parked emitter pays zero matrix walks while a reposed hull recomputes that frame.
-  // Sibling sockets on the same view share one ancestor walk per vfx pass via ancestorsTick.
+  // Sockets under one parent share one ancestor walk per vfx pass. Freshness is tracked per
+  // ancestor, not per view: a fitted airframe hangs its sockets off separate part roots, and a
+  // socket under a part root nobody has refreshed this pass must not compose against last
+  // frame's matrix (that drew the player's drive one frame behind the hull).
   _socketPoseCacheFor(view) {
     if (!view) return null;
     const root = view.root || null;
     const poseSeq = (root && root.userData && root.userData.sfPoseWriteSeq) | 0;
     let cache = view.__vfxSocketPose;
     if (!cache || cache.root !== root) {
-      cache = view.__vfxSocketPose = { root, poseSeq, ancestorsTick: -1, poses: new Map() };
+      cache = view.__vfxSocketPose = { root, poseSeq, freshAncestors: new Map(), poses: new Map() };
     } else {
       cache.poseSeq = poseSeq;
     }
@@ -3808,12 +4036,19 @@ export const vfx = {
         return out;
       }
     }
-    // Ancestors were already refreshed for this view this pass → leaf-only compose is enough.
-    if (cache && cache.ancestorsTick === this._vfxFrameSeq) {
+    // This socket's own parent chain was already refreshed this pass → leaf-only compose is enough.
+    const parent = socket.parent;
+    const fresh = cache && cache.freshAncestors;
+    if (fresh && parent && fresh.get(parent) === this._vfxFrameSeq) {
       socket.updateWorldMatrix(false, false);
     } else {
       socket.updateWorldMatrix(true, false);
-      if (cache) cache.ancestorsTick = this._vfxFrameSeq;
+      if (fresh) {
+        for (let node = parent; node; node = node.parent) {
+          fresh.set(node, this._vfxFrameSeq);
+          if (node === cache.root) break;
+        }
+      }
     }
     socket.matrixWorld.decompose(this._socketWorldPos, this._socketWorldQuat, this._socketWorldScale);
     out.x = this._socketWorldPos.x; out.y = this._socketWorldPos.y; out.z = this._socketWorldPos.z;
@@ -4121,7 +4356,11 @@ export const vfx = {
           ?.userData?.presentationOccupantGeneration !== entry.ownerGeneration) return null;
       return helpers.socketWorldPose(entry.ownerId, WEAPON_SOCKET_NAME);
     };
-    this._packetBeamProfile = (beam) => this._muzzleProfile(beam, weaponReceiptOwner(this.state, beam));
+    this._packetBeamProfile = (beam) => {
+      const owner = weaponReceiptOwner(this.state, beam);
+      if (owner) this._seatCut(beam);
+      return this._muzzleProfile(beam, owner);
+    };
     this._scene.add(this._combatBeams.group);
   },
 
@@ -4187,25 +4426,103 @@ export const vfx = {
     if (graph) this._weaponPresenter.attachGraph(graph);
   },
 
-  ...createWeaponImpactVfxMethods({
-    IMPULSE_SHOVE_RENDER_CAP,
-    KINETIC_SPALL_VARIANTS,
-    PLAYER_FACING_CONTACT_PRIORITY_FLOOR,
-    SPR_COMBUSTION,
-    SPR_FLASH,
-    SPR_PUFF,
-    _impactOpts,
-    hashVfxId,
-    resolveRicochet,
-  }),
+  ...weaponImpacts,
+  _commitBoltHit(p) {
+    // Worker cue capture precedes gameplay dispatch. Join that early snapshot
+    // with the kernel's later receipt in either order. Never retain pooled damage.
+    const contact = this._contactReceipt(p);
+    if (!contact) return this._onProjectileHit(p);
+    if (contact.hitReceived) return;
+    contact.hitReceived = true;
+    // The bounce and the settled damage spend separate pictures. A committed
+    // ricochet can have no damage partner, so consume its fan before waiting.
+    const bounce = this._takeProjectileBounce(p);
+    if (bounce || p.bounced) {
+      const target = this._ent(p.targetId);
+      const hit = this._weaponContact = readWeaponContact(p, target, this._weaponContact);
+      if (!hit.hasPoint || !hit.axisSigned || (target && hit.targetGeneration != null
+        && hit.targetGeneration !== target.occupantGeneration)) return;
+      this._weaponPresenter?.handleBounce({ ...(bounce || p), x: hit.x, z: hit.z, nx: hit.nx, ny: hit.nz });
+      contact.bouncePictured = true;
+      p = { ...p, bounced: false };
+    }
+    if (!Number.isFinite(p.hullDamage) && p.cueTargetId != null && p.damage > 0) {
+      if (!contact.layers) {
+        contact.pendingHit = p;
+        return;
+      }
+      p = { ...p, ...contact.layers };
+    }
+    contact.layers = null;
+    this._onProjectileHit(p);
+  },
+
+  _onProjectileHit(p) {
+    if (this._contactReceipt(p)?.bouncePictured && !(p.hullDamage > 0 || p.armorDamage > 0)) {
+      if (this._projectileBodies) stopProjectileBody(this._projectileBodies, p.projectileId);
+      return;
+    }
+    // A shield-intercepted bolt has a structural remainder, not a second
+    // bare-metal discharge. Seat that remainder once from the settled hit.
+    if (!(p?.bolt && p.shieldDamage > 0 && (p.hullDamage > 0 || p.armorDamage > 0))
+      || resolveImpactPresentationProfile(p.weaponId, p).mode === 'proximity-burst') {
+      // The fallback fan in weaponImpactVfx passes sprite-scaled light peaks.
+      const previous = this._fanLightOpacity;
+      this._fanLightOpacity = resolveVfxAccessibilityProfile(this.state?.settings).flashOpacityScale;
+      try { return weaponImpacts._onProjectileHit.call(this, p); }
+      finally { this._fanLightOpacity = previous; }
+    }
+    if (this._projectileBodies) stopProjectileBody(this._projectileBodies, p.projectileId);
+    if (!this._scene) return;
+    const target = this._ent(p.targetId);
+    const hit = this._weaponContact = readWeaponContact(p, target, this._weaponContact);
+    if (!hit.hasPoint || !hit.axisSigned || (target && hit.targetGeneration != null
+      && target.occupantGeneration !== hit.targetGeneration)) return;
+    const contact = this._contactReceipt(p);
+    if (contact?.damagePictured) return;
+    if (contact) contact.damagePictured = true;
+    const profile = resolveImpactPresentationProfile(p.weaponId, p);
+    const pos = p.pos ?? p.receipt.point;
+    const admission = deriveVfxAdmissionMetadata(p, this.state);
+    const player = isPlayerFacingVfxAdmission(admission);
+    this._impactPartialAdmission = player;
+    try {
+      this._composeImpact(pos.x, .2, pos.z, hit.nx, 0, hit.nz, true,
+        impactSeverityForAmount(hit.solidDamage, profile),
+        impactMaterialForTarget(target, hit.hullDamage > 0 ? 'hull' : 'armor'),
+        impactRadiusWU(target?.radius || 6, hit.solidDamage, profile), {
+          vx: hit.vx, vy: 0, vz: hit.vz, targetId: p.targetId, hero: false,
+          serial: hash32(p.projectileId, p.targetId, p.tick),
+          priority: Math.max(player ? PLAYER_FACING_CONTACT_PRIORITY_FLOOR : .55, admission.admissionPriority),
+        });
+    } finally {
+      this._impactPartialAdmission = false;
+    }
+  },
   _onDamage(p) {
     if (!this._scene) return;
-    const pos = this._posFrom(p, p.targetId);
+    const contact = this._contactReceipt(p);
+    if (contact?.damageReceived) return;
+    if (contact) {
+      contact.damageReceived = true;
+      if (!contact.hitReceived || contact.pendingHit) {
+        contact.layers = { shieldDamage: p.shieldDamage, armorDamage: p.armorDamage,
+          hullDamage: p.hullDamage, before: p.before, after: p.after };
+      }
+      if (contact.pendingHit) {
+        const pending = contact.pendingHit;
+        contact.pendingHit = null;
+        this._onProjectileHit({ ...pending, ...contact.layers });
+        contact.layers = null;
+      }
+    }
+    const pos = p.bolt ? p.pos : this._posFrom(p, p.targetId);
     if (!pos) return;
     const tgt = collisionVisualEntity(this, p.targetId, p.targetGeneration);
+    if (p.beamContact && !this.state.render?.combatBeams?.active) this._seatCut(p.beamContact);
     // OVH-06b: the struck hull flashes for two frames (a hit on bare hull or armor; a held shield
     // answers with its own ripple instead). One slot write, no allocation.
-    if (tgt && (p.hullHit || p.armorHit) && p.weaponId !== 'wpn_incinerator_m') {
+    if (!p.bolt && !p.beamContact && tgt && (p.hullHit || p.armorHit) && p.weaponId !== 'wpn_incinerator_m') {
       const maxHull = Number(tgt.hullMax) || 0;
       const share = maxHull > 0 ? Math.min(1, 0.45 + ((Number(p.amount) || 0) / maxHull) * 4) : 0.7;
       // One bolt on a hull the size of a building does not light the whole building: the flash
@@ -4232,12 +4549,12 @@ export const vfx = {
         nz = Number(p.pos.z) - Number(tgt.pos.z);
       }
     }
-    const normalLength = Math.hypot(nx, nz) || 1;
+    const normalLength = Math.hypot(nx, nz);
     // A measured axis is signed; the degenerate all-zero case (no normal, no approach, no usable
     // pos offset) is not, and normalAngle's atan2(0,0) = 0 must never aim a cone at +X.
     const normalSigned = normalLength > 1e-6;
-    nx /= normalLength;
-    nz /= normalLength;
+    nx /= normalLength || 1;
+    nz /= normalLength || 1;
     const normalAngle = Math.atan2(nz, nx);
     const hitRead = impactRead(p);
     const impulseAngle = impactAxisAngle(hitRead);
@@ -4249,7 +4566,7 @@ export const vfx = {
       const now = Number(this.state && worldNowFor(this.state)) || this._t;
       if (!p.brokeShield && now < (this._beamDamageCueNext.get(cueKey) || 0)) return;
       this._beamDamageCueNext.set(cueKey, now + 0.08);
-      if (p.weaponId === 'wpn_incinerator_m' && !p.shieldAbsorbed && !p.brokeShield) {
+      if ((p.beamContact || p.weaponId === 'wpn_incinerator_m') && !p.shieldAbsorbed && !p.brokeShield) {
         // The heat-specific work face is seated by the authoritative ray receipt, not by
         // generic projectile breach flashes every tick. Keep a real combat feedback cue.
         if (p.hullHit) this._emitJuiceCue('combat.damage.hull', p, 1);
@@ -4265,12 +4582,10 @@ export const vfx = {
     const contactPriority = playerContact
       ? Math.max(admission.admissionPriority, PLAYER_FACING_CONTACT_PRIORITY_FLOOR)
       : admission.admissionPriority;
-    const contact = this._contactReceipt(p);
-    // A repeat of the same contact (same attacker/target/tick) contributes residue only: its
-    // authored structural sheet and pooled light are already on screen for this contact.
-    const primaryPicture = contact == null || contact.damagePictured !== true;
-    if (contact && primaryPicture) contact.damagePictured = true;
-    if (p.weaponId && (p.hullHit || p.armorHit || p.shieldAbsorbed)
+    // Damage dispatch nests inside the projectile event. Reserve the solid
+    // picture for that bolt even when damage arrives first or the mesh is absent.
+    const primaryPicture = !p.bolt && !p.beamContact && p.weaponId !== 'wpn_incinerator_m';
+    if (primaryPicture && p.weaponId && (p.hullHit || p.armorHit || p.shieldAbsorbed)
       && impactProfile.family === 'beam' && (!contact || !contact.sparksPictured)) {
       if (contact) contact.sparksPictured = true;
       const reduced = this._isReduced();
@@ -4293,27 +4608,34 @@ export const vfx = {
       const cx = tgt ? tgt.pos.x : pos.x, cz = tgt ? tgt.pos.z : pos.z;
       const reducedFlash = this._isReduced();
 
+      // Bulk depletion without a measured direction has no local strike.
+      if (tgt && normalSigned) {
+        const splash = planPlayerShieldSplash(p, tgt, { x: nx, z: nz }, p.approach);
+        addShieldContact(tgt.id, nx, 0.12, nz, 1, splash);
+      }
       if (p.brokeShield) {
-        // Shield break: the tear, not the scar as well. Five fixed tangent tears crawl the shell.
-        if (!reducedFlash) {
-          this._emitContactLight(
-            contact, { x: cx, z: cz }, 'shield', { severity: 'break' },
-            playerContact ? contactPriority : undefined,
-          );
-        }
-        // The shield's energy glass shares the same bounded, GPU-aged shard pool as the
-        // rest of the fight. Positions are world coordinates; the pool applies its own origin.
-        this._c0.set('#9fefff'); this._c1.set('#1684b8');
-        const shardCount = reducedFlash ? 8 : 28;
-        for (let k = 0; k < shardCount; k++) {
-          const a = (k / shardCount) * Math.PI * 2;
-          const speed = reducedFlash ? 35 + Math.random() * 30 : 140 + Math.random() * 120;
-          this._spawnParticle(cx, cz, Math.cos(a) * speed, Math.sin(a) * speed,
-            0.5, 1.1, 0.05, this._c0, this._c1, 0.9, 0.35, 0, a, 2.2, contactPriority);
-        }
-        if (!reducedFlash) {
-          this._spawnSprite(SPR_PUFF, cx, 0.35, cz, 0.32, r * 0.3, r * 0.9,
-            0.36, 0, '#9fefff', 0, 0, 1, 0, contactPriority);
+        // Five fixed tangent tears accompany the local break.
+        if (primaryPicture) {
+          if (!reducedFlash) {
+            this._emitContactLight(
+              contact, { x: cx, z: cz }, 'shield', { severity: 'break' },
+              playerContact ? contactPriority : undefined,
+            );
+          }
+          // The shield's energy glass shares the same bounded, GPU-aged shard pool as the
+          // rest of the fight. Positions are world coordinates; the pool applies its own origin.
+          this._c0.set('#9fefff'); this._c1.set('#1684b8');
+          const shardCount = reducedFlash ? 8 : 28;
+          for (let k = 0; k < shardCount; k++) {
+            const a = (k / shardCount) * Math.PI * 2;
+            const speed = reducedFlash ? 35 + Math.random() * 30 : 140 + Math.random() * 120;
+            this._spawnParticle(cx, cz, Math.cos(a) * speed, Math.sin(a) * speed,
+              0.5, 1.1, 0.05, this._c0, this._c1, 0.9, 0.35, 0, a, 2.2, contactPriority);
+          }
+          if (!reducedFlash) {
+            this._spawnSprite(SPR_PUFF, cx, 0.35, cz, 0.32, r * 0.3, r * 0.9,
+              0.36, 0, '#9fefff', 0, 0, 1, 0, contactPriority);
+          }
         }
         this._c0.set(col); this._c1.set('#102040');
         const bn = Math.max(8, Math.round(14 * (this._burst || 1)));
@@ -4334,7 +4656,6 @@ export const vfx = {
         }
       } else if (tgt) {
         // Ordinary shield receipt is the contact scar only. A second streak reads as a second hit.
-        addShieldContact(tgt.id, nx, 0.12, nz, 1.0);
         if (!reducedFlash) {
           this._emitContactLight(
             contact, { x: pos.x, z: pos.z }, 'shield', { severity: 'contact', color: col },
@@ -4343,8 +4664,8 @@ export const vfx = {
         }
       }
     }
-    if (p.armorHit) {
-      this._emitJuiceCue('combat.damage.armor', p, 1);
+    if (p.armorHit) this._emitJuiceCue('combat.damage.armor', p, 1);
+    if (p.armorHit && primaryPicture) {
       // IMPACTS: armour is the hard-surface case. A signed normal is legitimate here — a projectile
       // contact normal really does face the side the round came from — so the spall fan is
       // reflected off the ACTUAL incoming path rather than blown symmetrically off the surface.
@@ -4361,14 +4682,14 @@ export const vfx = {
       _impactOpts.hero = false;
       this._impactPartialAdmission = playerContact;
       const armorAmount = Number.isFinite(p.armorDamage) ? p.armorDamage : (Number(p.amount) || 0);
-      const armored = primaryPicture && this._composeImpact(
+      const armored = this._composeImpact(
         pos.x, 0.18, pos.z, nx, 0, nz, true,
         impactSeverityForAmount(armorAmount, impactProfile),
         impactMaterialForTarget(tgt, 'armor'),
         impactRadiusWU((tgt && tgt.radius) || 6, armorAmount, impactProfile), _impactOpts,
       );
       this._impactPartialAdmission = false;
-      if (!armored && primaryPicture && !playerContact && normalSigned && !contact?.sparksPictured) {
+      if (!armored && !playerContact && normalSigned && !contact?.sparksPictured) {
         // The cone is the mount-unavailable fallback; with no measured axis it would aim at a
         // fabricated +X, so a directionless armor tick refuses it (SFQ-B183). A player contact
         // never falls back to this fixed-palette cone: its own group admission keeps the primary
@@ -4386,8 +4707,8 @@ export const vfx = {
         );
       }
     }
-    if (p.hullHit) {
-      this._emitJuiceCue('combat.damage.hull', p, 1);
+    if (p.hullHit) this._emitJuiceCue('combat.damage.hull', p, 1);
+    if (p.hullHit && primaryPicture) {
       // Hull penetration vents one directional smoke tongue and a few hot internal fragments.
       this._spawnSprite(SPR_PUFF, pos.x + nx * 0.3, 0, pos.z + nz * 0.3,
         0.58, 1.2, 3.8, 0.48, 0.0, '#292521', nx * 5, nz * 5,
@@ -4407,14 +4728,14 @@ export const vfx = {
       _impactOpts.hero = false;
       this._impactPartialAdmission = playerContact;
       const hullAmount = Number.isFinite(p.hullDamage) ? p.hullDamage : (Number(p.amount) || 0);
-      const breached = primaryPicture && this._composeImpact(
+      const breached = this._composeImpact(
         pos.x, 0.2, pos.z, nx, 0, nz, true,
         impactSeverityForAmount(hullAmount, impactProfile),
         impactMaterialForTarget(tgt, 'hull'),
         impactRadiusWU((tgt && tgt.radius) || 6, hullAmount, impactProfile), _impactOpts,
       );
       this._impactPartialAdmission = false;
-      if (!breached && primaryPicture && !playerContact && normalSigned && !contact?.sparksPictured) {
+      if (!breached && !playerContact && normalSigned && !contact?.sparksPictured) {
         // An aimed cone needs a measured direction: the impulse axis when the hit carries one,
         // else the contact axis rebuilt above from the receipt geometry. With neither, no cone
         // draws — atan2(0,0) = 0 would aim one at a fabricated +X (SFQ-B183). Player contacts are
@@ -4423,51 +4744,41 @@ export const vfx = {
         this._impactParticleCone(pos.x, pos.z, coneAngle, 0.95, 9, 24,
           Math.max(3, Math.round(5 * (this._burst || 1))), hash32(p.attackerId, p.targetId, p.tick ?? this.state?.tick));
       }
-      // MORTAL BLOW — the strike that emptied the hull (before.hull > 0, after.hull <= 0) reads
-      // as its own event at the contact, before the kill receipt's overload flare opens: the
-      // round punches THROUGH and out the far side, a short white core marks the breach, and the
-      // contact light wears the `mortal` severity. The ordinary breach vent above still draws —
-      // this is the exclamation mark on it, not a replacement.
-      // W1: a non-lethal pierce-through reads with the same blow-through evidence a mortal kill
-      // gets — the streak and exit spall — while the white breach core stays mortal-only. The exit
-      // axis prefers the tagged bolt direction so the streak rides the true line of flight.
-      if (isMortalBlowContact(p) || p.pierceThrough === true) {
+    }
+    if (p.hullHit) {
+      const mortal = isMortalBlowContact(p);
+      const exit = p.exitPoint;
+      const dx = exit?.x - pos.x, dz = exit?.z - pos.z;
+      const distance = Math.hypot(dx, dz);
+      const reported = Number.isFinite(exit?.x) && Number.isFinite(exit?.z) && distance > 1e-6;
+      if (mortal || reported) {
         const victimRadius = (tgt && tgt.radius) || 8;
         resolveMortalBlowPlan({
           targetRadius: victimRadius,
           amount: Number(p.amount) || 0,
           overkill: Math.max(0, (Number(p.amount) || 0) - (Number(p.before && p.before.hull) || 0)),
-          normalX: p.pierceDir && Number.isFinite(p.pierceDir.x) ? p.pierceDir.x : nx,
-          normalZ: p.pierceDir && Number.isFinite(p.pierceDir.z) ? p.pierceDir.z : nz,
+          normalX: nx, normalZ: nz,
           approachX: p.approach && Number(p.approach.x),
           approachZ: p.approach && Number(p.approach.z),
         }, _mortalBlowPlan);
-        if (_mortalBlowPlan.measured) {
-          const ex = _mortalBlowPlan.exitX;
-          const ez = _mortalBlowPlan.exitZ;
-          const exitXw = pos.x + ex * _mortalBlowPlan.exitRadius;
-          const exitZw = pos.z + ez * _mortalBlowPlan.exitRadius;
-          // Blow-through: a bright pierce streak rides the exit axis out past the far side...
-          this._spawnProjectileTrailStreak(exitXw, 0.2, exitZw,
+        if (reported) {
+          const ex = dx / distance, ez = dz / distance;
+          this._spawnProjectileTrailStreak(exit.x, 0.2, exit.z,
             _mortalBlowPlan.pierceLife, 0.14, victimRadius * 1.15,
             0.72, '#eaf6ff', ex * 30, ez * 30, ex, ez,
             playerContact ? contactPriority : undefined);
-
         }
       }
-      if (isMortalBlowContact(p)) {
-        if (!this._isReduced()) {
-          // White core at the breach. Its life is authored to burn out as the overload flare
-          // window (0.4 s) opens, so the two reads hand off instead of stacking.
-          this._spawnSprite(SPR_FLASH, pos.x, 0.26, pos.z, _mortalBlowPlan.flashLife,
-            _mortalBlowPlan.flashSize, _mortalBlowPlan.flashSize * 0.72, 0.92, 0,
-            '#eaf6ff', 0, 0, 1.25, normalAngle);
-        }
+      if (mortal && !this._isReduced()) {
+        // The breach core hands off to the overload flare even when the bolt stopped.
+        this._spawnSprite(SPR_FLASH, pos.x, 0.26, pos.z, _mortalBlowPlan.flashLife,
+          _mortalBlowPlan.flashSize, _mortalBlowPlan.flashSize * 0.72, 0.92, 0,
+          '#eaf6ff', 0, 0, 1.25, normalAngle);
       }
-      if (!this._isReduced()) {
+      if ((primaryPicture || mortal) && !this._isReduced()) {
         this._emitContactLight(
           contact, { x: pos.x, z: pos.z }, 'impact',
-          { severity: isMortalBlowContact(p) ? 'mortal' : 'hull' },
+          { severity: mortal ? 'mortal' : 'hull' },
           playerContact ? contactPriority : undefined,
         );
       }
@@ -4524,7 +4835,7 @@ export const vfx = {
       this._spawnPresentationSprite(p, pos, style, radius, admissionPriority);
     }
 
-    const maxLights = Math.min(lightsRequested, this._LIGHT_NPOOL || 0);
+    const maxLights = Math.min(lightsRequested, EVENT_LIGHT_BUDGET);
     let lightsActivated = 0;
     for (let i = 0; i < maxLights; i++) {
       const off = i - (maxLights - 1) * 0.5;
@@ -5531,6 +5842,7 @@ export const vfx = {
       options.serial,
       options.targetId,
       options.eventClass,
+      options.angVel, options.rot, options.splitRadius,
     );
     const local = this._toLocalXZ(worldX, worldZ, this._spawnLocalXZ);
     const view = this._impactView || (this._impactView = { x: 0, y: 0.4, z: 0, priority: 0.5, reduced: false, forcedColors: false, hero: false });
@@ -5611,7 +5923,7 @@ export const vfx = {
     const scaledRadius = scaleDeathExplosionRadius(victim.radius, death.tier);
     // The ONE kill beat: flash core + hull white-out now, the explosion at event time + the
     // class offset. The resolved record is the one decision point for how this death presents.
-    this._fireKillBeat(p, death.classId, scaledRadius, death.cause, death.mass);
+    this._fireKillBeat(p, death.classId, scaledRadius, death.cause, death.mass, live, !!kraken);
   },
 
   /**
@@ -5619,7 +5931,7 @@ export const vfx = {
    * event's own frame; the phased explosion starts now for small hulls and at event time + the
    * class offset for larger ones. No overload window, no second detonation. Presentation only.
    */
-  _fireKillBeat(p, classId, scaledRadius, cause, mass) {
+  _fireKillBeat(p, classId, scaledRadius, cause, mass, live = p?.entity || this.state?.entities?.get(p?.id), krakenPieces) {
     const presented = worldNowFor(this.state);
     const now = Number.isFinite(presented) ? presented : (this._t || 0);
     const pos = this._posFrom(p, p && p.id);
@@ -5631,8 +5943,21 @@ export const vfx = {
       return;
     }
     if (pos && this._scene) {
-      this._emitKillFlash(pos, p && Number.isFinite(p.radius) ? p.radius : scaledRadius);
+      // Snapshot before the offset can outlive the victim's slot.
+      const materialId = explosionSourceMaterial(p, live);
+      const input = this._destructionInput(p, pos, scaledRadius, materialId, live);
+      input.breach = { ...input.breach };
+      if (input.direction) input.direction = { ...input.direction };
+      if (input.normal) input.normal = { ...input.normal };
+      if (input.targetVelocity) input.targetVelocity = { ...input.targetVelocity };
+      input.angVel = Number.isFinite(live?.angVel) ? live.angVel : 0;
+      input.rot = Number.isFinite(live?.rot) ? live.rot : NaN;
+      input.krakenPieces = krakenPieces ?? !!ironKrakenDeathProfile(p, live);
+      if (materialId === 'fuel' || materialId === 'reactor') {
+        this._emitKillFlash(input.breach, input.extent, input);
+      }
       this._noteKillHandoff(p, pos);
+      p = { ...p, pos: { ...pos }, destructionInput: input };
     }
     const contact = Number.isFinite(p?.simTime) ? p.simTime : now;
     const at = contact + killBeatRecipe(classId).offsetS;
@@ -5659,14 +5984,11 @@ export const vfx = {
     this.bus.emit('audio:cue', { id: 'combat.damage.kill', kill, mass });
   },
 
-  /** Frame-one feedback: a hard white hull-shaped white-out plus a hot flash core. */
-  _emitKillFlash(pos, radius) {
-    const reduced = this._isReduced();
-    const r = Math.max(3, radius || 6);
-    this._spawnSprite(SPR_FLASH, pos.x, 0.3, pos.z, 0.1,
-      r * 1.05, r * 0.85, reduced ? 0.6 : 0.85, 0, '#ffffff', 0, 0, 1, null, 1);
-    this._spawnSprite(SPR_FLASH, pos.x, 0.32, pos.z, 0.16,
-      r * 0.5, r * 1.5, reduced ? 0.75 : 1.0, 0, '#ffdca8', 0, 0, 1, null, 1);
+  /** The cut shares the breach and impulse of the staged body. */
+  _emitKillFlash(pos, radius, input) {
+    const r = Math.min(18, Math.max(2, radius * input.power * 0.6));
+    this._spawnSprite(SPR_FLASH, pos.x, 0.32, pos.z, 0.1,
+      r * 0.42, r, 0.86, 0, '#fff1cc', input.impulseX, input.impulseZ, 1, input.angle, 1);
   },
 
   /** Drain the due kill beats. Runs on the presented sim clock like the gas phase. */
@@ -5913,66 +6235,35 @@ export const vfx = {
 
   _queueExplosion(p, classId, radiusOverride, causeOverride, mass, kill = false) {
     if (!this._scene || !this._explosions) return false;
-    // The rupture owner supplies cause-specific cooling matter. The legacy volume envelope is
-    // only a fallback; stacking it here made every rock, fuel tank and reactor the same puff.
-    if (!this._explosionRupture) this._emitGasAftermath(
-      p,
-      Number.isFinite(radiusOverride) ? radiusOverride : Math.max(3, (p && p.radius) || 6),
-      classId === 'capital',
-    );
-    const presentation = p && p.presentation && typeof p.presentation === 'object'
-      ? p.presentation
-      : null;
-    const pos = presentation && presentation.position
-      ? presentation.position
-      : this._posFrom(p, p && p.id);
-    if (!pos) return false;
-    const direction = presentation && Object.hasOwn(presentation, 'direction')
-      ? presentation.direction
-      : p && (p.direction || p.vel || p.approach) || null;
-    const normal = presentation && Object.hasOwn(presentation, 'normal')
-      ? presentation.normal
-      : p && p.normal || null;
-    const targetVelocity = presentation && Object.hasOwn(presentation, 'targetVelocity')
-      ? presentation.targetVelocity
-      : p && (p.targetVelocity || p.vel) || null;
-    // A ship's death also gets the kit's blast grammar (shock front, sparks, chips, soot); the phased
-    // explosion keeps its fireball and owns the light. Forward velocity so plumes carry momentum.
-    if (p && p.type === 'ship') {
-      this._ensurePowerFx()?.bomb(
-        pos.x, pos.z,
-        Number.isFinite(radiusOverride) ? radiusOverride : (p.radius || 12),
-        p.id,
-        { light: false, cast: false, velocity: targetVelocity },
-      );
-    }
-    const admission = deriveVfxAdmissionMetadata(p || {}, this.state);
-    if (kill) admission.admissionPriority = 1;
+    // A delayed beat belongs to the dead hull, even if its id was reused.
+    const captured = kill && p?.destructionInput;
+    const entity = captured ? null : p?.entity || this._ent(p?.id);
+    const center = p?.pos || this._posFrom(p, p?.id) || p?.presentation?.position;
+    if (!center) return false;
     const radius = Number.isFinite(radiusOverride)
       ? Math.max(2, radiusOverride)
-      : Math.max(2, Number(p && p.radius) || 6);
-    const sourceMaterial = explosionSourceMaterial(p || {}, p?.entity || this._ent(p?.id));
+      : Math.max(2, Number(p?.radius) || 6);
+    const input = captured || this._destructionInput(p, center, radius,
+      explosionSourceMaterial(p || {}, entity), entity);
+    const { materialId } = input;
+    const { breach: pos, direction, targetVelocity } = input;
+    const angVel = input.angVel ?? (Number.isFinite(entity?.angVel) ? entity.angVel : 0);
+    const rot = input.rot ?? (Number.isFinite(entity?.rot) ? entity.rot : NaN);
+    // Both thermal families own their ejecta. Use the fuel exclusion below for
+    // generic hull debris while retaining the actual substance in the lifecycle.
+    const sourceMaterial = input.combustible ? 'fuel' : materialId;
     const mineralSource = sourceMaterial === 'rock' || sourceMaterial === 'ice';
-    const krakenPieces = !!ironKrakenDeathProfile(p, p?.entity || this._ent(p?.id));
+    const krakenPieces = input.krakenPieces ?? !!ironKrakenDeathProfile(p, entity);
+    const admission = deriveVfxAdmissionMetadata(p || {}, this.state);
+    if (kill) admission.admissionPriority = 1;
     const entry = this._explosions.start({
-      classId,
-      x: pos.x,
-      z: pos.z,
-      radius,
-      direction,
-      normal,
-      targetVelocity,
-      cause: (typeof causeOverride === 'string' && causeOverride)
-        || presentation && presentation.cause || p && p.cause || 'generic',
-      sourceType: p && (p.type || p.victimClass) || null,
+      ...input, angVel, rot, classId, radius, x: center.x, z: center.z,
+      mass: mass ?? p?.mass ?? entity?.mass,
+      cause: causeOverride || p?.presentation?.cause || p?.cause || 'generic',
+      sourceType: p?.type || p?.victimClass || null,
       priority: admission.admissionPriority,
+      killFlash: kill,
     });
-    if (entry) {
-      entry.materialId = sourceMaterial;
-      entry.mass = mass ?? p?.mass ?? p?.entity?.mass;
-      entry.hasDirection = !!(direction && Number.isFinite(direction.x)
-        && Number.isFinite(direction.z) && Math.hypot(direction.x, direction.z) > 1e-8);
-    }
     const req = _arcadeStructuralBurstReq;
     req.x = pos.x;
     req.z = pos.z;
@@ -6017,6 +6308,7 @@ export const vfx = {
     // a white ball. Only ordinary and capital classes qualify; a small hull keeps its existing
     // phased beats untouched.
     if (classId !== 'small' && !krakenPieces && !mineralSource && sourceMaterial !== 'fuel') {
+      _impactOpts.angVel = angVel; _impactOpts.rot = rot;
       _impactOpts.vx = req.velX; _impactOpts.vy = req.velY; _impactOpts.vz = req.velZ;
       _impactOpts.serial = mixArcadeVictimId(p && p.id);
       _impactOpts.targetId = (p && p.id) ?? null;
@@ -6033,6 +6325,7 @@ export const vfx = {
           Math.min(radius * 0.36, 5 + Math.sqrt(radius) * 0.65), _impactOpts,
         );
       } finally {
+        _impactOpts.angVel = 0; _impactOpts.rot = NaN;
         this._suppressBreakupGas = false;
       }
     } else if (classId === 'small' && p && p.type === 'ship'
@@ -6056,23 +6349,25 @@ export const vfx = {
       const baseDir = req.hasDir ? Math.atan2(req.dirZ, req.dirX) : (baseSeed % 628) * 0.01;
       const pieceLen = Math.max(1.4, Math.min(3.2, radius * 0.28));
       for (let k = 0; k < shardCount; k++) {
-        const spread = ((k + 0.5) / shardCount) * Math.PI * 2 + ((baseSeed >>> (k * 3)) & 7) * 0.14;
-        const a = baseDir + spread;
+        const jitter = explosionPattern01(baseSeed, 'rupture', k, 72);
+        const a = baseDir + ((k + jitter) / shardCount - 0.5) * 2.45;
+        const tumble = explosionPattern01(baseSeed, 'rupture', k, 73) * Math.PI * 2;
+        const rate = 7 + 3 * explosionPattern01(baseSeed, 'rupture', k, 74);
         const sp = 24 + (((baseSeed >>> (k * 4 + 1)) & 15) / 15) * 42;
         spec.priority = Math.max(0.72, admission.admissionPriority);
         spec.life = 0.85 + (((baseSeed >>> (k * 2)) & 7) / 7) * 0.55;
         spec.x = local.x + Math.cos(a) * radius * 0.22;
         spec.y = 0.9 + (k % 2) * 0.5;
         spec.z = local.z + Math.sin(a) * radius * 0.22;
-        spec.vx = req.velX * 0.82 + Math.cos(a) * sp;
+        spec.vx = req.velX + Math.cos(a) * sp;
         spec.vy = 3.2 + (k % 3) * 1.6;
-        spec.vz = req.velZ * 0.82 + Math.sin(a) * sp;
+        spec.vz = req.velZ + Math.sin(a) * sp;
         spec.angle = a;
-        spec.angularVelocity = (k % 2 ? 1 : -1) * (7.5 + k * 1.4);
+        spec.angularVelocity = -angVel + (explosionPattern01(baseSeed, 'rupture', k, 75) - 0.5) * 6;
         spec.pitch = a * 0.6;
-        spec.pitchVelocity = (k % 2 ? -1 : 1) * 7.2;
+        spec.pitchVelocity = Math.cos(tumble) * rate;
         spec.roll = a * 0.4;
-        spec.rollVelocity = (k % 2 ? 1 : -1) * 6.8;
+        spec.rollVelocity = Math.sin(tumble) * rate;
         spec.length0 = pieceLen * (0.85 + (k % 2) * 0.3);
         spec.length1 = spec.length0;
         spec.width0 = spec.length0 * 0.55;
@@ -6711,13 +7006,11 @@ export const vfx = {
     const accessibility = resolveVfxAccessibilityProfile(this.state && this.state.settings);
     const reducedMotion = accessibility.id === 'reduced-motion'
       || accessibility.id === 'reduced-motion-and-flash';
-    const reducedFlash = accessibility.flashOpacityScale < 1
-      || accessibility.eventLightPeakScale < 1;
     const heatValue = this.state && this.state.player && Number.isFinite(this.state.player.heat)
       ? this.state.player.heat
       : null;
     const live = this._lawHeatTelegraph.update(dt, { reducedMotion, heatValue });
-    this._applyLawHeatTelegraphLights(reducedMotion, reducedFlash, accessibility);
+    this._applyLawHeatTelegraphLights(reducedMotion);
     if (live === 0) {
       this._lawHeatQuietEmpty = true;
       this._lawHeatQuietSeq = wakeSeq;
@@ -6727,22 +7020,10 @@ export const vfx = {
     return live;
   },
 
-  _applyLawHeatTelegraphLights(reducedMotion, reducedFlash, accessibility) {
+  _applyLawHeatTelegraphLights(reducedMotion) {
     const ctrl = this._lawHeatTelegraph;
     if (!ctrl) return;
     const snap = ctrl.stamp();
-    const peakScale = accessibility && Number.isFinite(accessibility.eventLightPeakScale)
-      ? accessibility.eventLightPeakScale
-      : 1;
-    // Combat event lights follow eventLightPeakScale (FB-077: a 0.1 floor, never zero).
-    // Sustained law status cues are not combat flashes — a calm floor keeps the same
-    // authoritative facts readable (GDX-A25). That combat floor sits under the calm floor;
-    // using it raw drops a low suspicion cue through the 0.02 light cull.
-    const statusPeak = reducedMotion
-      ? Math.max(peakScale, reducedFlash ? 0.22 : 0.35)
-      : peakScale;
-    const flashDim = reducedFlash ? 0.55 : 1;
-
     // ── Scan sweep: sustained directional pass over the scanned hull ──
     if (snap.scanSweep && snap.scanSweep.active) {
       const sweep = snap.scanSweep;
@@ -6759,27 +7040,21 @@ export const vfx = {
           z += Math.sin(angle) * radius * 1.15;
         }
       }
-      const intensity = scanSweepIntensity(sweep.age, sweep.life, reducedMotion)
-        * flashDim
-        * statusPeak;
+      const intensity = scanSweepIntensity(sweep.age, sweep.life, reducedMotion);
       this._upsertLawHeatSustainedLight(
         LAW_HEAT_LIGHT_KEY.SCAN_SWEEP,
         x, z,
         LAW_HEAT_COLORS.scanSweep,
         intensity * 2.4,
         90,
-        LAW_HEAT_ADMISSION.SCAN_SWEEP,
+        LAW_HEAT_ADMISSION.SCAN_SWEEP, sweep.targetId,
       );
-    } else {
-      this._releaseLawHeatSustainedLight(LAW_HEAT_LIGHT_KEY.SCAN_SWEEP);
     }
 
     // ── Suspicion: low persistent cue scaling with heat approach to WANTED ──
     if (snap.suspicion && snap.suspicion.active) {
       const pp = this._playerPos();
-      const intensity = suspicionDisplayIntensity(snap.suspicion.intensity, reducedMotion)
-        * flashDim
-        * statusPeak;
+      const intensity = suspicionDisplayIntensity(snap.suspicion.intensity, reducedMotion);
       this._upsertLawHeatSustainedLight(
         LAW_HEAT_LIGHT_KEY.SUSPICION,
         pp.x || 0, pp.z || 0,
@@ -6788,80 +7063,23 @@ export const vfx = {
         110,
         LAW_HEAT_ADMISSION.SUSPICION,
       );
-    } else {
-      this._releaseLawHeatSustainedLight(LAW_HEAT_LIGHT_KEY.SUSPICION);
     }
 
     // ── WANTED flip: one bounded accent (transient pool slot). Never full-screen. ──
     const pulseSerial = ctrl.consumeWantedPulse && ctrl.consumeWantedPulse();
     if (pulseSerial) {
       const pp = this._playerPos();
-      // _flashLight already multiplies by eventLightPeakScale. FB-077 keeps a 0.1 floor under
-      // reduced motion, so this branch still runs there — the 'calm' severity is its authored
-      // reduced form. Only a zeroed floor takes the sustained-light path for a calm landed
-      // accent that still respects no full-screen flash.
-      if (peakScale > 0) {
-        this._eventLight(
-          { x: pp.x || 0, z: pp.z || 0 },
-          'law',
-          {
-            severity: reducedMotion ? 'calm' : undefined,
-            color: LAW_HEAT_COLORS.wantedFlip,
-            peakMul: flashDim,
-            priority: LAW_HEAT_ADMISSION.WANTED_FLIP,
-          },
-        );
-      } else {
-        // Calm one-shot via a short sustained claim that the stamp lifetime will release.
-        this._upsertLawHeatSustainedLight(
-          'law-wanted-flip',
-          pp.x || 0, pp.z || 0,
-          LAW_HEAT_COLORS.wantedFlip,
-          (reducedFlash ? 0.9 : 1.4) * statusPeak,
-          140,
-          LAW_HEAT_ADMISSION.WANTED_FLIP,
-        );
-      }
-    }
-    // Retire the reduced-motion WANTED accent when the flip stamp ends.
-    if (!(snap.wantedFlip && snap.wantedFlip.active) && peakScale <= 0) {
-      this._releaseLawHeatSustainedLight('law-wanted-flip');
+      this._eventLight(pp, 'law', {
+        severity: reducedMotion ? 'calm' : undefined,
+        color: LAW_HEAT_COLORS.wantedFlip,
+        priority: LAW_HEAT_ADMISSION.WANTED_FLIP,
+      });
     }
   },
 
-  _upsertLawHeatSustainedLight(key, x, z, color, intensity, range, priority) {
-    if (!this._lights || !key) return false;
-    const peak = Math.max(0, intensity);
-    if (peak <= 0.02) {
-      this._releaseLawHeatSustainedLight(key);
-      return false;
-    }
-    let slot = this._findSustainedEventLight(key);
-    if (!slot) {
-      slot = this._claimEventLightSlot(priority, key);
-      if (!slot) return false;
-    }
-    const local = this._toLocalXZ(
-      Number.isFinite(x) ? x : 0,
-      Number.isFinite(z) ? z : 0,
-      this._lawHeatTelegraphLocal || this._spawnLocalXZ,
-    );
-    slot.obj.position.set(local.x, 10, local.z);
-    if (typeof color === 'number') slot.obj.color.setHex(color);
-    else slot.obj.color.set(color);
-    slot.obj.distance = range || 100;
-    slot.obj.intensity = peak * EVENT_LIGHT_GAIN;
-    slot.intensity = peak;
-    slot.peak = peak;
-    slot.decay = 0;
-    slot.t = 0;
-    slot.sustained = true;
-    slot.admissionPriority = priority;
-    return true;
-  },
-
-  _releaseLawHeatSustainedLight(key) {
-    return this._retireEventLightSlot(this._findSustainedEventLight(key));
+  _upsertLawHeatSustainedLight(key, x, z, color, intensity, range, priority, target) {
+    const local = this._toLocalXZ(x, z, this._lawHeatTelegraphLocal || this._spawnLocalXZ);
+    return this._sustainEffect(key, local.x, 10, local.z, color, intensity, range, priority, target);
   },
 
   _emitCeresJobActionVfx() {
@@ -6885,9 +7103,8 @@ export const vfx = {
 
   _clearLawHeatTelegraph() {
     if (this._lawHeatTelegraph) this._lawHeatTelegraph.clear();
-    this._releaseLawHeatSustainedLight(LAW_HEAT_LIGHT_KEY.SCAN_SWEEP);
-    this._releaseLawHeatSustainedLight(LAW_HEAT_LIGHT_KEY.SUSPICION);
-    this._releaseLawHeatSustainedLight('law-wanted-flip');
+    this._releaseEffectRole(LAW_HEAT_LIGHT_KEY.SCAN_SWEEP);
+    this._releaseEffectRole(LAW_HEAT_LIGHT_KEY.SUSPICION);
     this._lawHeatQuietEmpty = false;
     this._lawHeatQuietSeq = -1;
     return true;
@@ -7264,6 +7481,44 @@ export const vfx = {
     anchorCore.visible = false;
     this._scene.add(anchorCore);
 
+    // Ranged-upload owners for the resident cable surfaces: binding 0 = position, binding 1 =
+    // aAlong (the order the masslineCableSurface writers commit in). The index draw count stays
+    // on the geometry draw range the writers set; the owner only bounds the uploaded prefix.
+    core.dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: 'vfx-tether-core',
+      mesh,
+      attributes: [
+        { name: 'position', attribute: core.geometry.attributes.position },
+        { name: 'aAlong', attribute: core.geometry.attributes.aAlong },
+      ],
+    });
+    sheath.dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: 'vfx-tether-sheath',
+      mesh: glow,
+      attributes: [
+        { name: 'position', attribute: sheath.geometry.attributes.position },
+        { name: 'aAlong', attribute: sheath.geometry.attributes.aAlong },
+      ],
+    });
+    collars.dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: 'vfx-tether-collars',
+      mesh: band,
+      attributes: [
+        { name: 'position', attribute: collars.geometry.attributes.position },
+        { name: 'aAlong', attribute: collars.geometry.attributes.aAlong },
+      ],
+    });
+    strands.forEach((strand, k) => {
+      strand.surface.dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+        id: `vfx-tether-strand-${k}`,
+        mesh: strand.mesh,
+        attributes: [
+          { name: 'position', attribute: strand.surface.geometry.attributes.position },
+          { name: 'aAlong', attribute: strand.surface.geometry.attributes.aAlong },
+        ],
+      });
+    });
+
     this._tetherCable = {
       mesh, glow, band, anchorCore, SEG: MASSLINE_CABLE_SEGMENT_CAPACITY, BANDS,
       core, sheath, collars, centerline,
@@ -7351,7 +7606,12 @@ export const vfx = {
     mesh.renderOrder = 8;   // under the cable/bands so the live line stays the hero read
     mesh.visible = false;
     this._scene.add(mesh);
-    this._arcPreview = { mesh, DASHES, fade: 0, t: 0 };
+    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: 'vfx-arc-preview',
+      mesh,
+      attributes: [{ name: 'position', attribute: posAttr }],
+    });
+    this._arcPreview = { mesh, positions: new Float32Array(pos.length), DASHES, fade: 0, t: 0, dynamicBufferOwner };
   },
 
   _updateArcPreview(dt) {
@@ -7371,7 +7631,10 @@ export const vfx = {
     // it stops reading viable (or the line drops).
     arc.fade = show ? Math.min(1, arc.fade + dt * 6) : Math.max(0, arc.fade - dt * 6);
     if (arc.fade <= 0.01 || !player || !preview) {
-      if (arc.mesh.visible) arc.mesh.visible = false;
+      if (arc.mesh.visible) {
+        arc.mesh.visible = false;
+        commitLineStrip(arc, 0);
+      }
       return;
     }
 
@@ -7387,7 +7650,7 @@ export const vfx = {
 
     const DASHES = arc.DASHES;
     const dashLen = (len / DASHES) * 0.55;      // 55% dash, 45% gap
-    const posArr = arc.mesh.geometry.attributes.position.array;
+    const posArr = arc.positions;
     for (let i = 0; i < DASHES; i++) {
       const t0 = (i / DASHES) * len;
       const tip = 1 - (i / DASHES) * 0.55;      // taper toward the far end
@@ -7400,19 +7663,39 @@ export const vfx = {
       posArr[o + 6] = x1 + px * w; posArr[o + 7] = 1.45; posArr[o + 8] = z1 + pz * w;
       posArr[o + 9] = x1 - px * w; posArr[o + 10] = 1.45; posArr[o + 11] = z1 - pz * w;
     }
-    arc.mesh.geometry.attributes.position.needsUpdate = true;
+    commitLineStrip(arc, DASHES * 6);
     // Faint by design (a hint, not a HUD element): gentle pulse + a whisper of dash shimmer.
     const strength = preview.viable ? 1 : 0.7;
     arc.mesh.material.opacity = (0.16 + 0.08 * Math.sin(arc.t * 7) + Math.random() * 0.03) * arc.fade * strength;
     arc.mesh.visible = true;
   },
 
+  // Ranged commit for the apron/dock/storm family: binding 0 is position and
+  // binding 1 is color where the geometry has one — the order every init here registers.
+  // Only the live vertex prefix is marked; the coordinator uploads just that range at the
+  // next presented frame, retains unpublished edits across hidden draws, and uploads
+  // nothing while the mesh is hidden. A zero count commits inactive without marking.
+  // Returns false only when no owner exists (bare test scenes): the caller then keeps its
+  // original full needsUpdate, exactly like the seam-marker fallback below.
+  _commitDynamicStrip(record, vertexCount) {
+    const owner = record.dynamicBufferOwner;
+    if (!owner) return false;
+    if (vertexCount > 0) {
+      markDynamicBufferItems(owner, 0, 0, vertexCount);
+      if (record.mesh.geometry.attributes.color) {
+        markDynamicBufferItems(owner, 1, 0, vertexCount);
+      }
+    }
+    commitDynamicBufferOwner(owner, vertexCount);
+    return true;
+  },
+
   _ensureWorldSegment(slot, color) {
     if (this[slot]) return this[slot];
     if (!this._scene) return null;
     const geo = new THREE.BufferGeometry();
-    const pos = new Float32Array(12);
-    const attr = new THREE.BufferAttribute(pos, 3);
+    const attr = new THREE.BufferAttribute(new Float32Array(12), 3);
+    geo.setIndex([0, 2, 1, 1, 2, 3]); // face +Y from the flight camera
     attr.usage = THREE.DynamicDrawUsage;
     geo.setAttribute('position', attr);
     const mat = new THREE.MeshBasicMaterial({
@@ -7426,7 +7709,13 @@ export const vfx = {
     mesh.visible = false;
     mesh.renderOrder = 12;
     this._scene.add(mesh);
-    this[slot] = { mesh, pos };
+    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: `vfx-world-segment-${slot}`,
+      mesh,
+      attributes: [{ name: 'position', attribute: attr }],
+    });
+    this[slot] = { mesh, positions: new Float32Array(12), dynamicBufferOwner };
+    (this._worldSegmentSlots ||= []).push(slot);
     return this[slot];
   },
 
@@ -7439,13 +7728,13 @@ export const vfx = {
     const px = (-uz / len) * 0.35;
     const pz = (ux / len) * 0.35;
     const a = this._toLocalXZ(x0, z0, this._spawnLocalXZ);
-    const b = this._toLocalXZ(x1, z1, this._spawnLocalXZ);
-    const p = seg.pos;
+    const p = seg.positions;
     p[0] = a.x + px; p[1] = 1.2; p[2] = a.z + pz;
     p[3] = a.x - px; p[4] = 1.2; p[5] = a.z - pz;
+    const b = this._toLocalXZ(x1, z1, this._spawnLocalXZ);
     p[6] = b.x + px; p[7] = 1.2; p[8] = b.z + pz;
     p[9] = b.x - px; p[10] = 1.2; p[11] = b.z - pz;
-    seg.mesh.geometry.attributes.position.needsUpdate = true;
+    commitLineStrip(seg, opacity > 0.01 ? 6 : 0);
     seg.mesh.material.opacity = opacity;
     seg.mesh.visible = opacity > 0.01;
   },
@@ -7841,8 +8130,8 @@ export const vfx = {
     const trace = createMasslineSwingTrace(MASSLINE_SWING_TRACE_CAPACITY);
     const scratch = createMasslineSwingTraceGeometry(MASSLINE_SWING_TRACE_CAPACITY - 1);
     const geo = new THREE.BufferGeometry();
-    const position = new THREE.BufferAttribute(scratch.positions, 3);
-    const color = new THREE.BufferAttribute(scratch.colors, 3);
+    const position = new THREE.BufferAttribute(new Float32Array(scratch.positions.length), 3);
+    const color = new THREE.BufferAttribute(new Float32Array(scratch.colors.length), 3);
     position.usage = THREE.DynamicDrawUsage;
     color.usage = THREE.DynamicDrawUsage;
     geo.setAttribute('position', position);
@@ -7867,7 +8156,15 @@ export const vfx = {
     mesh.renderOrder = 7;
     mesh.visible = false;
     this._scene.add(mesh);
-    this._masslineSwingTrace = { mesh, trace, scratch, samplePos: { x: 0, z: 0 } };
+    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: 'vfx-massline-swing-trace',
+      mesh,
+      attributes: [
+        { name: 'position', attribute: position },
+        { name: 'color', attribute: color },
+      ],
+    });
+    this._masslineSwingTrace = { mesh, trace, scratch, samplePos: { x: 0, z: 0 }, dynamicBufferOwner };
     this._swingTraceQuietIdle = false;
   },
 
@@ -7907,10 +8204,11 @@ export const vfx = {
           this._lineShieldSustainScratch || (this._lineShieldSustainScratch = {}),
         );
         if (sustain.bite) {
-          const dir = shieldBiteDir(source.pos.x, source.pos.z, target.pos.x, target.pos.z,
-            this._lineShieldBiteScratch || (this._lineShieldBiteScratch = { x: 0, z: 0 }));
-          if (dir) {
-            addShieldContact(target.id, dir.x, 0.12, dir.z, sustain.strength);
+          const bite = resolveLatchShieldBite(target, source.pos.x, source.pos.z,
+            this._lineShieldBiteScratch ||= {}, sustain.strength);
+          if (bite.live) {
+            bite.refresh = sustain.refresh;
+            addShieldContact(target.id, bite.dirX, 0.12, bite.dirZ, bite.strength, bite);
             this._lineShieldBiteAt = this._causeNow();
           }
         }
@@ -8013,7 +8311,7 @@ export const vfx = {
     resetMasslineSwingTrace(st.trace);
     st.mesh.visible = false;
     st.mesh.material.opacity = 0;
-    st.mesh.geometry.setDrawRange(0, 0);
+    commitLineStrip(st, 0);
     this._swingTraceQuietIdle = false;
   },
 
@@ -8090,11 +8388,9 @@ export const vfx = {
       brightness: 0.34,
     });
     if (!(geometry.indexCount > 0)) {
-      if (st.mesh.visible) {
-        st.mesh.visible = false;
-        st.mesh.material.opacity = 0;
-        st.mesh.geometry.setDrawRange(0, 0);
-      }
+      st.mesh.visible = false;
+      st.mesh.material.opacity = 0;
+      commitLineStrip(st, 0);
       // Fully idle empty (no fade, no samples, no live tether) → quiet latch.
       if (!(trace.fade > 0) && !(trace.count > 0) && !this._swingTraceQuietMaybeAwake()) {
         this._swingTraceQuietIdle = true;
@@ -8103,15 +8399,14 @@ export const vfx = {
     }
     this._swingTraceQuietIdle = false;
     const positions = geometry.positions;
-    for (let vertex = 0; vertex < geometry.indexCount / 6 * 4; vertex += 1) {
+    const vertexCount = (geometry.indexCount / 6) * 4;
+    for (let vertex = 0; vertex < vertexCount; vertex += 1) {
       const offset = vertex * 3;
       const local = this._toLocalXZ(positions[offset], positions[offset + 2], this._spawnLocalXZ);
       positions[offset] = local.x;
       positions[offset + 2] = local.z;
     }
-    st.mesh.geometry.setDrawRange(0, geometry.indexCount);
-    st.mesh.geometry.attributes.position.needsUpdate = true;
-    st.mesh.geometry.attributes.color.needsUpdate = true;
+    commitLineStrip(st, geometry.indexCount);
     st.mesh.material.opacity = Math.min(0.8, trace.fade * 0.8);
     st.mesh.visible = true;
     return true;
@@ -8130,8 +8425,8 @@ export const vfx = {
     const record = createMasslineChainReadout();
     const scratch = createMasslineChainReadoutGeometry(record.capacity);
     const geo = new THREE.BufferGeometry();
-    const position = new THREE.BufferAttribute(scratch.positions, 3);
-    const color = new THREE.BufferAttribute(scratch.colors, 3);
+    const position = new THREE.BufferAttribute(new Float32Array(scratch.positions.length), 3);
+    const color = new THREE.BufferAttribute(new Float32Array(scratch.colors.length), 3);
     position.usage = THREE.DynamicDrawUsage;
     color.usage = THREE.DynamicDrawUsage;
     geo.setAttribute('position', position);
@@ -8156,8 +8451,17 @@ export const vfx = {
     mesh.renderOrder = 7;
     mesh.visible = false;
     this._scene.add(mesh);
+    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: 'vfx-massline-chain-readout',
+      mesh,
+      attributes: [
+        { name: 'position', attribute: position },
+        { name: 'color', attribute: color },
+      ],
+    });
     this._masslineChainReadout = {
       mesh,
+      dynamicBufferOwner,
       record,
       scratch,
       plan: {
@@ -8174,7 +8478,7 @@ export const vfx = {
     if (!chain) return;
     resetMasslineChainReadout(chain.record);
     chain.mesh.visible = false;
-    chain.mesh.geometry.setDrawRange(0, 0);
+    commitLineStrip(chain, 0);
   },
 
   _updateMasslineChainReadout(dt) {
@@ -8209,10 +8513,8 @@ export const vfx = {
     }, chain.plan);
     const geometry = writeMasslineChainReadoutGeometry(chain.scratch, record, plan);
     if (!(geometry.indexCount > 0)) {
-      if (chain.mesh.visible) {
-        chain.mesh.visible = false;
-        chain.mesh.geometry.setDrawRange(0, 0);
-      }
+      chain.mesh.visible = false;
+      commitLineStrip(chain, 0);
       return false;
     }
     const positions = geometry.positions;
@@ -8223,18 +8525,33 @@ export const vfx = {
       positions[offset] = local.x;
       positions[offset + 2] = local.z;
     }
-    chain.mesh.geometry.setDrawRange(0, geometry.indexCount);
-    chain.mesh.geometry.attributes.position.needsUpdate = true;
-    chain.mesh.geometry.attributes.color.needsUpdate = true;
+    commitLineStrip(chain, geometry.indexCount);
     chain.mesh.visible = true;
     return true;
+  },
+
+  // Receipts can arrive between scheduled wake updates. Only the first contact
+  // of the still-owned release may append a node, even within one dispatch.
+  _liveChainContact(record, generation) {
+    const wake = this._apexFlare;
+    if (!wake?.active || wake.chain !== record || record.phase !== 'flying'
+      || record.nodeCount !== 1 || wake.targetId !== record.thrownId
+      || this._t - record.lastEventS > CHAIN_READOUT_WINDOW_S
+      || wake.releaseState !== this.state || this._t < wake.slot.born) return false;
+    const body = this._ent(record.thrownId);
+    return !!body && body === wake.body && body.id === wake.targetId && body.alive !== false
+      && body.occupantGeneration === wake.generation
+      && (generation == null || generation === wake.generation)
+      && Number.isFinite(body.pos?.x) && Number.isFinite(body.pos?.z)
+      && (!wake.carry || (body.carry === wake.carry && this.state.tick < wake.carry.expiresTick));
   },
 
   _onChainContactPayload(p, victimIdField) {
     const chain = this._masslineChainReadout;
     const record = chain && chain.record;
     if (!record || !record.active || record.phase === 'resolved' || !p) return false;
-    if (record.thrownId == null || p.targetId !== record.thrownId) return false;
+    if (record.thrownId == null || p.targetId !== record.thrownId
+      || !this._liveChainContact(record, p.targetGeneration)) return false;
     const pos = p.pos;
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return false;
     // The accepted contact point anchors the node; the record's incoming approach
@@ -8271,6 +8588,7 @@ export const vfx = {
     if (p.aId === record.thrownId) victimId = p.bId;
     else if (p.bId === record.thrownId) victimId = p.aId;
     else return false;
+    if (!this._liveChainContact(record, p.aId === record.thrownId ? p.aGeneration : p.bGeneration)) return false;
     const n = p.normal;
     return masslineChainNoteContact(record, {
       victimId,
@@ -8389,7 +8707,15 @@ export const vfx = {
     mesh.renderOrder = 6;
     mesh.visible = false;
     this._scene.add(mesh);
-    this._dockingCradle = { mesh, cradle, scratch };
+    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: 'vfx-docking-cradle',
+      mesh,
+      attributes: [
+        { name: 'position', attribute: position },
+        { name: 'color', attribute: color },
+      ],
+    });
+    this._dockingCradle = { mesh, cradle, scratch, dynamicBufferOwner };
     this._dockingCradleQuietHidden = false;
   },
 
@@ -8406,9 +8732,7 @@ export const vfx = {
     const dc = this._dockingCradle;
     if (!dc) return;
     resetDockingCradle(dc.cradle);
-    dc.mesh.visible = false;
-    dc.mesh.material.opacity = 0;
-    dc.mesh.geometry.setDrawRange(0, 0);
+    hideCue(dc);
     this._dockingCradleQuietHidden = false;
   },
 
@@ -8466,41 +8790,46 @@ export const vfx = {
     const accessibility = resolveVfxAccessibilityProfile(state && state.settings);
     const video = state && state.settings && state.settings.video;
     const reducedMotion = !!(video && video.motionReduce);
-    // Berthed/docked: the ship is not flying the approach lane, so only the pad settle mark draws.
-    // The rails/ticks/chevrons sit in open space beyond the pad and read as detached markers once
-    // the camera parks at the station.
-    const docked = state?.mode === 'station' || readout?.phase === 'berthed';
-    const geometry = writeDockingCradleGeometry(dc.scratch, cradle, {
-      y: 0.35,
-      reducedMotion,
-      gain: accessibility.flashOpacityScale,
-      docked,
-    });
-    if (!(geometry.indexCount > 0)) {
-      if (dc.mesh.visible) {
-        dc.mesh.visible = false;
-        dc.mesh.material.opacity = 0;
-        dc.mesh.geometry.setDrawRange(0, 0);
-      }
-      if (cradle.visible01 <= 0.004 && !this._dockingCradleQuietMaybeAwake(readout)) {
-        this._dockingCradleQuietHidden = true;
-      }
+    if (!(cradle.visible01 > .004)) {
+      hideCue(dc);
+      if (!this._dockingCradleQuietMaybeAwake(readout)) this._dockingCradleQuietHidden = true;
       return false;
     }
-    const positions = geometry.positions;
-    for (let vertex = 0; vertex < (geometry.indexCount / 6) * 4; vertex += 1) {
-      const offset = vertex * 3;
-      const local = this._toLocalXZ(positions[offset], positions[offset + 2], this._spawnLocalXZ);
-      positions[offset] = local.x;
-      positions[offset + 2] = local.z;
+    const releasing = cradle.phase === 'release';
+    const dirty = cueChanged(this, dc, [readout?.stationId, readout?.proxyId, readout?.lockId,
+      readout?.berthId, readout?.berth?.id, proxy?.entityId, proxy?.generation, proxy?.proxyId,
+      cradle.berthX, cradle.berthZ, cradle.axisX, cradle.axisZ, cradle.radius, releasing],
+    cradle.berthX, cradle.berthZ);
+    if (dirty) {
+      // Build at full visibility so the release arrows start with zero drift.
+      writeDockingCradleGeometry(dc.scratch, { ...cradle, berthX: 0, berthZ: 0,
+        visible01: 1, hot01: 0 }, { y: .35, reducedMotion: true, gain: 1 });
+      const arrows = dc.scratch.indexCount - 24;
+      dc.mesh.geometry.setDrawRange(arrows, 24);
+      if (arrows) cuePart(dc, 0, arrows);
     }
-    dc.mesh.geometry.setDrawRange(0, geometry.indexCount);
-    dc.mesh.geometry.attributes.position.needsUpdate = true;
-    dc.mesh.geometry.attributes.color.needsUpdate = true;
-    // The pilot's near-field course and docking chip carry the call to action.
-    // Keep the projected hardware legible over the hull without washing out the berth.
-    dc.mesh.material.opacity = cradle.visible01 * 0.36;
-    dc.mesh.visible = true;
+    if (releasing) {
+      const drift = (1 - cradle.visible01) * (cradle.radius * .5 + 3);
+      dc.mesh.children[0].position.set(cradle.axisX * drift, 0, cradle.axisZ * drift);
+    }
+    // The cradle writer's pulse and hot tint apply equally to all four
+    // diamond edges. The arrow pairs retain their authored staggered fade.
+    const hot = cradle.hot01 * DOCKING_CRADLE_HOT_TINT;
+    const level = cradle.phase === 'capture' ? .62 : cradle.phase === 'berthed' ? .95 : releasing ? .85 : .42;
+    const pulse = !reducedMotion && (cradle.phase === 'capture' || cradle.hot01 > .05)
+      ? .82 + .18 * Math.sin(cradle.pulseT * (7.2 + 5.5 * cradle.hot01)) : 1;
+    const master = Math.max(level, .62 * cradle.hot01) * cradle.visible01 * accessibility.flashOpacityScale * pulse;
+    const quads = dc.scratch.indexCount / 6;
+    const colors = dc.scratch.colors;
+    for (let q = 0; q < quads; q++) {
+      const light = master * (q < quads - 4 ? 1 - (q >> 1) * .24 : 1.3);
+      for (let i = q * 12; i < q * 12 + 12; i += 3) {
+        colors[i] = (.30 + .68 * hot) * light;
+        colors[i + 1] = (1 - .34 * hot) * light;
+        colors[i + 2] = (.52 - .26 * hot) * light;
+      }
+    }
+    publishCue(dc, quads * 4, dirty, cradle.visible01 * .36);
     return true;
   },
 
@@ -8641,7 +8970,7 @@ export const vfx = {
   // -------------------------------------------------------------------------
   // inf-storm-body — a hazard zone's own skin. The sim stamps every live zone (type, center,
   // radius, intensity) on activeSector.hazards each tick; this adapter binds the pure quad
-  // field to one additive mesh and lets the live intensity own the density, so a boss-defeat
+  // field to a shared strip with independently rotating ranges and lets the live intensity own the density, so a boss-defeat
   // aftermath thins its storm on screen without any event wiring. Reduced motion slows the
   // churn; the skin stays lit — a hazard you cannot see is worse than one that sits still.
   // -------------------------------------------------------------------------
@@ -8675,7 +9004,15 @@ export const vfx = {
     mesh.renderOrder = 5;
     mesh.visible = false;
     this._scene.add(mesh);
-    this._stormZones = { mesh, scratch };
+    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: 'vfx-storm-zones',
+      mesh,
+      attributes: [
+        { name: 'position', attribute: position },
+        { name: 'color', attribute: color },
+      ],
+    });
+    this._stormZones = { mesh, scratch, dynamicBufferOwner };
   },
 
   _updateStormZones() {
@@ -8685,11 +9022,7 @@ export const vfx = {
     const hazards = state && state.world && state.world.activeSector
       && state.world.activeSector.hazards;
     if (!Array.isArray(hazards) || !hazards.length) {
-      if (sz.mesh.visible) {
-        sz.mesh.visible = false;
-        sz.mesh.material.opacity = 0;
-        sz.mesh.geometry.setDrawRange(0, 0);
-      }
+      hideCue(sz);
       return false;
     }
     const player = this.helpers && this.helpers.player ? this.helpers.player() : this._ent(state.playerId);
@@ -8697,34 +9030,66 @@ export const vfx = {
     const accessibility = resolveVfxAccessibilityProfile(state && state.settings);
     const reducedMotion = accessibility.id.includes('motion');
     const simTime = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
-    const plans = resolveStormZonePlans(hazards, focus, simTime);
-    const geometry = writeStormZoneGeometry(sz.scratch, plans, simTime, reducedMotion, 0.22);
-    if (!(geometry.indexCount > 0)) {
-      if (sz.mesh.visible) {
-        sz.mesh.visible = false;
-        sz.mesh.material.opacity = 0;
-        sz.mesh.geometry.setDrawRange(0, 0);
+    const inputs = [focus.x, focus.z];
+    for (const zone of hazards) inputs.push(zone?.id, zone?.type, zone?.center?.x, zone?.center?.z, zone?.radius, zone?.intensity);
+    if (!sz.hazardInputs || inputs.length !== sz.hazardInputs.length || inputs.some((v, i) => v !== sz.hazardInputs[i])) {
+      sz.hazardInputs = inputs;
+      sz.zonePlans = resolveStormZonePlans(hazards, focus, simTime);
+    }
+    const plans = sz.zonePlans;
+    if (!plans.length) { hideCue(sz); return false; }
+    const fields = hazards.map(zone => zone?.id);
+    for (const plan of plans) {
+      fields.push(plan.type, plan.seed, plan.radius, plan.ring1Arcs, plan.ring2Arcs);
+    }
+    const dirty = cueChanged(this, sz, fields, plans[0].cx, plans[0].cz);
+    if (dirty) {
+      // Spin each ring and each tangent streak about its own zone centre.
+      // All draws reference ranges of the same retained strip and material.
+      writeStormZoneGeometry(sz.scratch, plans.map(p => ({ ...p, cx: 0, cz: 0, brightness: 1 })), 0);
+      sz.mesh.geometry.setDrawRange(0, 0);
+      let base = 0;
+      sz.plans = plans.map(plan => {
+        const start = base;
+        const parts = [];
+        function add(count, rate) {
+          parts.push({ mesh: cuePart(sz, base * 6, count * 6), rate });
+          base += count;
+        }
+        add(plan.ring1Arcs, STORM_RING1_RATE);
+        add(plan.ring2Arcs, STORM_RING2_RATE);
+        for (const mote of plan.motes) add(1, mote.rate);
+        return { start, end: base, parts };
+      });
+      sz.tint = sz.scratch.colors.slice(0, base * 12);
+    }
+    const time = simTime * (reducedMotion ? STORM_REDUCED_CHURN_MUL : 1);
+    let recolor = dirty;
+    for (let i = 0; i < plans.length; i++) {
+      const p = plans[i], group = sz.plans[i];
+      if (group.cx !== p.cx || group.cz !== p.cz) {
+        group.cx = p.cx;
+        group.cz = p.cz;
+        const center = this._toLocalXZ(p.cx, p.cz, this._spawnLocalXZ);
+        for (const part of group.parts) {
+          part.mesh.position.set(center.x - sz.mesh.position.x, 0, center.z - sz.mesh.position.z);
+        }
       }
-      return false;
+      for (const part of group.parts) part.mesh.rotation.y = -time * part.rate;
+      if (group.brightness !== p.brightness) {
+        scaleTint(sz, group.start * 12, group.end * 12, p.brightness);
+        group.brightness = p.brightness;
+        recolor = true;
+      }
     }
-    const positions = geometry.positions;
-    for (let vertex = 0; vertex < (geometry.indexCount / 6) * 4; vertex += 1) {
-      const offset = vertex * 3;
-      const local = this._toLocalXZ(positions[offset], positions[offset + 2], this._spawnLocalXZ);
-      positions[offset] = local.x;
-      positions[offset + 2] = local.z;
-    }
-    sz.mesh.geometry.setDrawRange(0, geometry.indexCount);
-    sz.mesh.geometry.attributes.position.needsUpdate = true;
-    sz.mesh.geometry.attributes.color.needsUpdate = true;
-    sz.mesh.material.opacity = Math.min(0.62, 0.5 * accessibility.flashOpacityScale);
-    sz.mesh.visible = true;
+    if (recolor) publishCue(sz, sz.scratch.indexCount / 6 * 4, dirty, Math.min(.62, .5 * accessibility.flashOpacityScale));
+    else sz.mesh.material.opacity = Math.min(.62, .5 * accessibility.flashOpacityScale);
     return true;
   },
 
   // -------------------------------------------------------------------------
   // Docking approach beacons (inf-dock-approach-beacons): the station's own answer to "where is
-  // the dock and is it open", readable from two rings out. One additive mesh, one draw call;
+  // the dock and is it open", readable from two rings out. One strip with articulated capture posts;
   // the plan is the same dockingCorridor truth the cradle consumes, so the picture never
   // disagrees with the hologram. Deterministic off simTime; no lights are created or toggled.
   // -------------------------------------------------------------------------
@@ -8768,87 +9133,22 @@ export const vfx = {
     mesh.renderOrder = 6;
     mesh.visible = false;
     this._scene.add(mesh);
-    this._dockApproach = { mesh, scratch, layouts: new Map(), plan: {}, lastRows: null };
+    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: 'vfx-dock-approach',
+      mesh,
+      attributes: [
+        { name: 'position', attribute: position },
+        { name: 'color', attribute: color },
+      ],
+    });
+    this._dockApproach = { mesh, scratch, layouts: new Map(), dynamicBufferOwner };
   },
 
   _updateDockApproach() {
     const da = this._dockApproach;
     if (!da) return false;
     const state = this.state;
-    const hasProjection = !!state && Object.prototype.hasOwnProperty.call(state, 'dockingPresentation');
-    const rows = hasProjection ? state.dockingPresentation?.rows : state?.physicsRuntime?.collisionProxies;
-    const readout = hasProjection ? state.dockingPresentation?.readout : state?.dockingCorridor;
-    const now = Number.isFinite(state && worldNowFor(state)) ? worldNowFor(state) : 0;
-    const reduced = !!(state && state.settings && state.settings.video && state.settings.video.motionReduce);
-    const gain = resolveVfxAccessibilityProfile(state && state.settings).flashOpacityScale;
-    // Row arrays are rebuilt per sector (the diagnostics publish retains the array object), so an
-    // identity change is the cheap "layouts are stale" epoch — rebuild them, never grow a map
-    // across departed stations.
-    if (rows !== da.lastRows) { da.layouts.clear(); da.lastRows = rows; }
-    const player = state && state.entities && state.entities.get(state.playerId);
-    const px = player && player.pos && Number.isFinite(player.pos.x) ? player.pos.x : NaN;
-    const pz = player && player.pos && Number.isFinite(player.pos.z) ? player.pos.z : NaN;
-    const scratch = da.scratch;
-    scratch.indexCount = 0;
-    let live = 0;
-    let base = 0;
-    const sectorMatches = !state.dockingPresentation || state.dockingPresentation.sectorId == null
-      || state.dockingPresentation.sectorId === state.world?.currentSectorId;
-    if (sectorMatches && Array.isArray(rows) && Number.isFinite(px) && Number.isFinite(pz)) {
-      const range2 = DOCK_APPROACH_MAX_RANGE_WU * DOCK_APPROACH_MAX_RANGE_WU;
-      for (let i = 0; i < rows.length && live < DOCK_APPROACH_STATION_CAP; i++) {
-        const row = rows[i];
-        if (!row || row.stationId == null || !row.berth || !row.corridor || !row.pos) continue;
-        const dx = px - row.pos.x, dz = pz - row.pos.z;
-        if (dx * dx + dz * dz > range2) continue;
-        const liveStation = state.entities?.get?.(row.entityId);
-        if (row.entityId != null && (!liveStation || liveStation.alive === false
-          || (row.generation != null && liveStation.occupantGeneration !== row.generation))) continue;
-        let layout = da.layouts.get(row.stationId);
-        if (!layout || layout.row !== row || layout.x !== row.pos.x || layout.z !== row.pos.z
-          || layout.rot !== row.rot || layout.bearing !== row.corridorBearingDeg
-          || layout.bx !== row.berth.x || layout.bz !== row.berth.z
-          || layout.outer !== row.corridor.captureOuterRadius || layout.width !== row.corridor.captureHalfWidth) {
-          layout = { row, x: row.pos.x, z: row.pos.z, rot: row.rot, bearing: row.corridorBearingDeg,
-            bx: row.berth.x, bz: row.berth.z, outer: row.corridor.captureOuterRadius,
-            width: row.corridor.captureHalfWidth, data: buildDockApproachLayout(row, {}) };
-          da.layouts.set(row.stationId, layout);
-        }
-        if (!layout.data.live) continue;
-        const plan = resolveDockApproachPlan(row, readout, now, reduced, da.plan);
-        writeDockApproachGeometry(scratch, layout.data, plan, { gain: gain * .62, base });
-        base = scratch.indexCount / 6;
-        live += 1;
-      }
-    }
-    for (const id of da.layouts.keys()) {
-      let present = false;
-      if (sectorMatches && Array.isArray(rows)) {
-        for (let i = 0; i < rows.length; i++) if (rows[i]?.stationId === id) { present = true; break; }
-      }
-      if (!present) da.layouts.delete(id);
-    }
-    if (!(scratch.indexCount > 0)) {
-      if (da.mesh.visible) {
-        da.mesh.visible = false;
-        da.mesh.material.opacity = 0;
-        da.mesh.geometry.setDrawRange(0, 0);
-      }
-      return false;
-    }
-    const positions = scratch.positions;
-    for (let vertex = 0; vertex < (scratch.indexCount / 6) * 4; vertex += 1) {
-      const offset = vertex * 3;
-      const local = this._toLocalXZ(positions[offset], positions[offset + 2], this._spawnLocalXZ);
-      positions[offset] = local.x;
-      positions[offset + 2] = local.z;
-    }
-    da.mesh.geometry.setDrawRange(0, scratch.indexCount);
-    da.mesh.geometry.attributes.position.needsUpdate = true;
-    da.mesh.geometry.attributes.color.needsUpdate = true;
-    da.mesh.material.opacity = Math.min(0.8, gain);
-    da.mesh.visible = true;
-    return true;
+    return updateStationCards(this, da, false, resolveVfxAccessibilityProfile(state.settings).flashOpacityScale);
   },
 
   _initFreightLane() {
@@ -8881,13 +9181,23 @@ export const vfx = {
     mesh.renderOrder = 6;
     mesh.visible = false;
     this._scene.add(mesh);
-    this._freightLane = { mesh, scratch };
+    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: 'vfx-freight-lane',
+      mesh,
+      attributes: [
+        { name: 'position', attribute: position },
+        { name: 'color', attribute: color },
+      ],
+    });
+    this._freightLane = { mesh, scratch, dynamicBufferOwner };
   },
 
   _onFreightLaneWarning(p) {
     this._wakeVfx('freightLane');
     if (!p) return;
     this._freightLaneState = {
+      laneId: p.stringId ?? p.laneId ?? p.id,
+      sectorId: this.state?.world?.currentSectorId,
       x0: Number.isFinite(p.x0) ? p.x0 : 0,
       z0: Number.isFinite(p.z0) ? p.z0 : 0,
       x1: Number.isFinite(p.x1) ? p.x1 : 0,
@@ -8906,13 +9216,9 @@ export const vfx = {
     // Stale-truth guard: a missed clear can never leave a dead lane lit.
     if (st && st.litSince != null && now - st.litSince > 45) this._freightLaneState = null;
     const scratch = lane.scratch;
-    scratch.indexCount = 0;
-    if (!this._freightLaneState) {
-      if (lane.mesh.visible) {
-        lane.mesh.visible = false;
-        lane.mesh.material.opacity = 0;
-        lane.mesh.geometry.setDrawRange(0, 0);
-      }
+    if (!this._freightLaneState || (st.sectorId != null && st.sectorId !== state.world?.currentSectorId)) {
+      this._freightLaneState = null;
+      hideCue(lane);
       return false;
     }
     const active = this._freightLaneState;
@@ -8924,41 +9230,42 @@ export const vfx = {
     const bright = reduced ? 0.8 : (u01 < 0.5 ? 1.35 : 0.08);
     const cr = 1.0, cg = 0.62, cb = 0.14; // hauler amber
     const positions = scratch.positions, colors = scratch.colors;
-    const dirX = active.x1 - active.x0, dirZ = active.z1 - active.z0;
-    const len = Math.hypot(dirX, dirZ) || 1;
-    const ax = dirX / len, az = dirZ / len;
-    const px = -az, pz = ax;
-    const margin = 40;
-    const span = Math.max(0, len - margin * 2);
-    const deckY = 0.35, halfLen = 12, halfW = 2.4;
-    for (let k = 0; k < FREIGHT_LANE_DASHES; k++) {
-      const f = margin + span * ((k + 0.5) / FREIGHT_LANE_DASHES);
-      const cx = active.x0 + ax * f, cz = active.z0 + az * f;
-      const hx = ax * halfLen, hz = az * halfLen;
-      const ox = px * halfW, oz = pz * halfW;
-      const o = k * 12;
-      positions[o] = cx - hx - ox; positions[o + 1] = deckY; positions[o + 2] = cz - hz - oz;
-      positions[o + 3] = cx + hx - ox; positions[o + 4] = deckY; positions[o + 5] = cz + hz - oz;
-      positions[o + 6] = cx + hx + ox; positions[o + 7] = deckY; positions[o + 8] = cz + hz + oz;
-      positions[o + 9] = cx - hx + ox; positions[o + 10] = deckY; positions[o + 11] = cz - hz + oz;
-      for (let v = 0; v < 4; v++) {
-        colors[o + v * 3] = cr * bright;
-        colors[o + v * 3 + 1] = cg * bright;
-        colors[o + v * 3 + 2] = cb * bright;
+    const dirty = cueChanged(this, lane, [active.laneId, active.x0, active.z0, active.x1, active.z1],
+      active.x0, active.z0);
+    if (dirty) {
+      const dirX = active.x1 - active.x0, dirZ = active.z1 - active.z0;
+      const len = Math.hypot(dirX, dirZ) || 1;
+      const ax = dirX / len, az = dirZ / len;
+      const px = -az, pz = ax;
+      const margin = 40;
+      const span = Math.max(0, len - margin * 2);
+      const deckY = 0.35, halfLen = 12, halfW = 2.4;
+      for (let k = 0; k < FREIGHT_LANE_DASHES; k++) {
+        const f = margin + span * ((k + 0.5) / FREIGHT_LANE_DASHES);
+        const cx = ax * f, cz = az * f;
+        const hx = ax * halfLen, hz = az * halfLen;
+        const ox = px * halfW, oz = pz * halfW;
+        const o = k * 12;
+        positions[o] = cx - hx - ox; positions[o + 1] = deckY; positions[o + 2] = cz - hz - oz;
+        positions[o + 3] = cx + hx - ox; positions[o + 4] = deckY; positions[o + 5] = cz + hz - oz;
+        positions[o + 6] = cx + hx + ox; positions[o + 7] = deckY; positions[o + 8] = cz + hz + oz;
+        positions[o + 9] = cx - hx + ox; positions[o + 10] = deckY; positions[o + 11] = cz - hz + oz;
       }
+      scratch.indexCount = FREIGHT_LANE_DASHES * 6;
+      lane.mesh.geometry.setDrawRange(0, scratch.indexCount);
     }
-    scratch.indexCount = FREIGHT_LANE_DASHES * 6;
-    for (let vertex = 0; vertex < FREIGHT_LANE_DASHES * 4; vertex += 1) {
-      const offset = vertex * 3;
-      const local = this._toLocalXZ(positions[offset], positions[offset + 2], this._spawnLocalXZ);
-      positions[offset] = local.x;
-      positions[offset + 2] = local.z;
+    const opacity = Math.min(.9, gain * (bright > 1 ? 1 : .9));
+    if (!dirty && lane.bright === bright) {
+      lane.mesh.material.opacity = opacity;
+      return true;
     }
-    lane.mesh.geometry.setDrawRange(0, scratch.indexCount);
-    lane.mesh.geometry.attributes.position.needsUpdate = true;
-    lane.mesh.geometry.attributes.color.needsUpdate = true;
-    lane.mesh.material.opacity = Math.min(0.9, gain * (bright > 1 ? 1 : 0.9));
-    lane.mesh.visible = true;
+    lane.bright = bright;
+    for (let i = 0; i < FREIGHT_LANE_DASHES * 12; i += 3) {
+      colors[i] = cr * bright;
+      colors[i + 1] = cg * bright;
+      colors[i + 2] = cb * bright;
+    }
+    publishCue(lane, FREIGHT_LANE_DASHES * 4, dirty, opacity);
     return true;
   },
 
@@ -9002,88 +9309,31 @@ export const vfx = {
     mesh.renderOrder = 6;
     mesh.visible = false;
     this._scene.add(mesh);
-    this._apronFlood = { mesh, scratch, layouts: new Map(), plan: {}, lastRows: null };
+    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: 'vfx-apron-flood',
+      mesh,
+      attributes: [
+        { name: 'position', attribute: position },
+        { name: 'color', attribute: color },
+      ],
+    });
+    this._apronFlood = { mesh, scratch, layouts: new Map(), dynamicBufferOwner };
   },
 
   _updateApronFlood() {
     const af = this._apronFlood || (this._initApronFlood(), this._apronFlood);
     if (!af) return false;
     const state = this.state;
-    const hasProjection = !!state && Object.prototype.hasOwnProperty.call(state, 'dockingPresentation');
-    const rows = hasProjection ? state.dockingPresentation?.rows : state?.physicsRuntime?.collisionProxies;
-    const readout = hasProjection ? state.dockingPresentation?.readout : state?.dockingCorridor;
-    const now = Number.isFinite(state && worldNowFor(state)) ? worldNowFor(state) : 0;
-    const reduced = !!(state && state.settings && state.settings.video && state.settings.video.motionReduce);
     const gain = resolveVfxAccessibilityProfile(state && state.settings).flashOpacityScale;
     // Berth floodlights ride the apron wake: the modelled fixtures light their stations
     // (and suppress the rig cards there) on exactly the frames the apron runs.
     // Steady work lamps can come up while the pose is held at a berth.
     const berthsLive = this._syncStationBerthLights(frameClock(state).wallT, gain);
-    if (rows !== af.lastRows) { af.layouts.clear(); af.lastRows = rows; }
-    const player = state && state.entities && state.entities.get(state.playerId);
-    const px = player && player.pos && Number.isFinite(player.pos.x) ? player.pos.x : NaN;
-    const pz = player && player.pos && Number.isFinite(player.pos.z) ? player.pos.z : NaN;
-    const scratch = af.scratch;
-    scratch.indexCount = 0;
-    let live = 0;
-    let base = 0;
-    const sectorMatches = !state.dockingPresentation || state.dockingPresentation.sectorId == null
-      || state.dockingPresentation.sectorId === state.world?.currentSectorId;
-    if (sectorMatches && Array.isArray(rows) && Number.isFinite(px) && Number.isFinite(pz)) {
-      const range2 = APRON_FLOOD_MAX_RANGE_WU * APRON_FLOOD_MAX_RANGE_WU;
-      for (let i = 0; i < rows.length && live < APRON_FLOOD_STATION_CAP; i++) {
-        const row = rows[i];
-        if (!row || row.stationId == null || !row.berth || !row.corridor || !row.pos) continue;
-        const dx = px - row.pos.x, dz = pz - row.pos.z;
-        if (dx * dx + dz * dz > range2) continue;
-        const liveStation = state.entities?.get?.(row.entityId);
-        if (row.entityId != null && (!liveStation || liveStation.alive === false
-          || (row.generation != null && liveStation.occupantGeneration !== row.generation))) continue;
-        let layout = af.layouts.get(row.stationId);
-        if (!layout || layout.row !== row || layout.x !== row.pos.x || layout.z !== row.pos.z
-          || layout.rot !== row.rot || layout.bearing !== row.corridorBearingDeg
-          || layout.bx !== row.berth.x || layout.bz !== row.berth.z
-          || layout.outer !== row.corridor.captureOuterRadius || layout.width !== row.corridor.captureHalfWidth) {
-          layout = { row, x: row.pos.x, z: row.pos.z, rot: row.rot, bearing: row.corridorBearingDeg,
-            bx: row.berth.x, bz: row.berth.z, outer: row.corridor.captureOuterRadius,
-            width: row.corridor.captureHalfWidth, data: buildApronFloodLayout(row, {}) };
-          af.layouts.set(row.stationId, layout);
-        }
-        if (!layout.data.live) continue;
-        const plan = resolveApronFloodPlan(row, readout, now, reduced, af.plan);
-        writeApronFloodGeometry(scratch, layout.data, plan, {
-          gain, base,
-          hasBerthFixtures: !!this._berthLayer?.hasBerthFixtures(row.stationId),
-        });
-        base = scratch.indexCount / APRON_FLOOD_INDICES_PER_QUAD;
-        live += 1;
-      }
-    }
-    if (!(scratch.indexCount > 0)) {
-      if (af.mesh.visible) {
-        af.mesh.visible = false;
-        af.mesh.material.opacity = 0;
-        af.mesh.geometry.setDrawRange(0, 0);
-      }
-      return berthsLive;
-    }
-    const positions = scratch.positions;
-    for (let vertex = 0; vertex < base * APRON_FLOOD_VERTICES_PER_QUAD; vertex += 1) {
-      const offset = vertex * 3;
-      const local = this._toLocalXZ(positions[offset], positions[offset + 2], this._spawnLocalXZ);
-      positions[offset] = local.x;
-      positions[offset + 2] = local.z;
-    }
-    af.mesh.geometry.setDrawRange(0, scratch.indexCount);
-    af.mesh.geometry.attributes.position.needsUpdate = true;
-    af.mesh.geometry.attributes.color.needsUpdate = true;
-    af.mesh.material.opacity = Math.min(0.85, gain);
-    af.mesh.visible = true;
-    return true;
+    return updateStationCards(this, af, true, gain) || berthsLive;
   },
 
   // -------------------------------------------------------------------------
-  // Each live berth fixture claims one sustained slot from the existing event-light pool.
+  // Each live berth fixture owns one logical lamp outside the transient effect budget.
   // The nearest BERTH_FLOOD_MAX_LIVE fixtures share the civil and sodium presets and the
   // single shared splat mesh. Ramps in over 0.4 s, out over 0.25 s; steady light, so
   // reduced motion needs nothing special. Runs inside the apron wake (called from
@@ -9130,16 +9380,19 @@ export const vfx = {
     mesh.renderOrder = 5;
     mesh.visible = false;
     this._scene.add(mesh);
-    this._berthSplat = { mesh, scratch };
+    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: 'vfx-berth-splat',
+      mesh,
+      attributes: [
+        { name: 'position', attribute: position },
+        { name: 'color', attribute: color },
+      ],
+    });
+    this._berthSplat = { mesh, scratch, dynamicBufferOwner };
   },
 
   _hideBerthSplat() {
-    const bs = this._berthSplat;
-    if (bs && bs.mesh.visible) {
-      bs.mesh.visible = false;
-      bs.mesh.material.opacity = 0;
-      bs.mesh.geometry.setDrawRange(0, 0);
-    }
+    hideCue(this._berthSplat);
   },
 
   _syncStationBerthLights(now, gain) {
@@ -9151,19 +9404,34 @@ export const vfx = {
     const pp = this._playerPos();
     layer.census(indexedTypeScan(this.state, 'stations'), t, pp);
     if (this.state.render) this.state.render.stationApron = layer.nearestApron(pp);
-    const fixtures = layer.readFixtures(this._berthFixtureReads || (this._berthFixtureReads = []));
+    // A census can graft a new exterior onto the same entity. Keep the
+    // measured anchors until a root transform or the fixture set changes.
+    const fixtures = this._berthFixtureReads || (this._berthFixtureReads = []);
+    const revision = [];
+    let untracked = false;
+    for (const slot of layer.slots.values()) {
+      const root = slot.root;
+      root.updateWorldMatrix?.(true, false);
+      if (!root.matrixWorld) untracked = true;
+      else revision.push(root, slot.parts, slot.stationId, ...root.matrixWorld.elements);
+      for (const fixture of (slot.byBerth.size ? slot.byBerth.values() : slot.masts)) {
+        revision.push(fixture.node, fixture.berth, fixture.local?.x, fixture.local?.y, fixture.local?.z, fixture.mount);
+      }
+    }
+    const prev = this._berthRevision;
+    if (untracked || !prev || prev.length !== revision.length || revision.some((v, i) => v !== prev[i])) {
+      layer.readFixtures(fixtures);
+      this._berthRevision = revision;
+    }
     const envelopes = this._berthEnvelopes || (this._berthEnvelopes = new Map());
-    if (!this._lights || !this._scene) {
+    if (!this._scene) {
       this._hideBerthSplat();
       return false;
     }
     // No fixtures anywhere (new sector, station left): retire at once — a boundary,
     // not a selection exit, so no ramp-out frames are owed.
     if (!fixtures.length) {
-      for (const key of envelopes.keys()) {
-        const slot = this._findSustainedEventLight(key);
-        if (slot) this._retireEventLightSlot(slot);
-      }
+      for (const key of envelopes.keys()) this._disposeFixture(key);
       envelopes.clear();
       this._hideBerthSplat();
       return false;
@@ -9186,23 +9454,19 @@ export const vfx = {
     // Fixtures leaving the live set ramp out over 0.25 s, then retire their slot.
     let held = 0;
     for (const [key, level] of envelopes) {
-      const slot = this._findSustainedEventLight(key);
+      const lamp = this._fixtureLights?.get(key);
       if (isSelected(key)) {
-        if (slot) held++;
+        if (lamp) held++;
         continue;
       }
       const next = berthFloodEnvelope(level, false, dt);
       if (next <= 0.001) {
-        if (slot) this._retireEventLightSlot(slot);
+        this._disposeFixture(key);
         envelopes.delete(key);
       } else {
         envelopes.set(key, next);
-        if (slot) {
-          const peak = level > 0 ? slot.peak * next / level : 0;
-          slot.intensity = slot.peak = peak;
-          slot.obj.intensity = peak * EVENT_LIGHT_GAIN;
-          slot.decay = slot.t = 0;
-          slot.sustained = true;
+        if (lamp) {
+          lamp.intensity *= next / level;
           held++;
         }
       }
@@ -9212,27 +9476,29 @@ export const vfx = {
     lit.length = 0;
     // A fixed key/fill pairing keeps the same lamp dominant through a
     // flyby. Ease down under real pool pressure before ramping back up.
-    const berthCeiling = this._freeLightCount === 0 ? 0.44 : 1;
+    const pool = sceneLightPool(this._scene);
+    const berthCeiling = pool && (pool.activeEffects() >= EVENT_LIGHT_BUDGET
+      || pool.registry.size >= pool.registry.capacity) ? 0.44 : 1;
     let live = 0;
     for (let i = 0; i < selected.length; i++) {
       const fixture = selected[i];
       const preset = berthFloodPreset(fixture.ownerClass);
-      let slot = this._findSustainedEventLight(fixture.key);
-      const level = berthFloodEnvelope(slot ? envelopes.get(fixture.key) || 0 : 0, true, dt,
+      let lamp = this._fixtureLights?.get(fixture.key);
+      const level = berthFloodEnvelope(lamp ? envelopes.get(fixture.key) || 0 : 0, true, dt,
         fixture.stationId === HELIOS_STATION_ID ? arrivalAge : Infinity, fixture.berth, berthCeiling);
       if (level === 0) {
-        if (slot) {
-          this._retireEventLightSlot(slot);
+        if (lamp) {
+          this._disposeFixture(fixture.key);
           held--;
         }
         envelopes.delete(fixture.key);
         continue;
       }
-      if (!slot) {
-        slot = held < BERTH_FLOOD_MAX_LIVE ? this._claimEventLightSlot(preset.priority, fixture.key) : null;
+      if (!lamp) {
+        lamp = held < BERTH_FLOOD_MAX_LIVE ? this._fixture(fixture.key, preset.priority) : null;
         // Let departing lights finish fading. A refused light must not
         // accumulate hidden gain and then switch on at full brightness.
-        if (!slot) {
+        if (!lamp) {
           envelopes.delete(fixture.key);
           continue;
         }
@@ -9243,14 +9509,10 @@ export const vfx = {
       const peak = preset.peak * strength * accessibility.eventLightPeakScale;
       const y = fixture.deckY != null ? fixture.y
         : Number.isFinite(fixture.y) ? Math.min(42, Math.max(6, fixture.y)) : 12;
-      slot.obj.position.set(fixture.x, y, fixture.z);
-      slot.obj.color.set(preset.color);
-      slot.obj.distance = preset.distance;
-      slot.obj.intensity = peak * EVENT_LIGHT_GAIN;
-      slot.intensity = slot.peak = peak;
-      slot.decay = slot.t = 0;
-      slot.sustained = true;
-      slot.admissionPriority = preset.priority;
+      lamp.position.set(fixture.x, y, fixture.z);
+      lamp.color.set(preset.color);
+      lamp.distance = preset.distance;
+      lamp.intensity = peak * EVENT_LIGHT_GAIN;
       live += 1;
       if (level > 0.02) {
         fixture.level = strength;
@@ -9260,15 +9522,29 @@ export const vfx = {
 
     const bs = this._berthSplat || (this._initBerthSplat(), this._berthSplat);
     if (bs) {
-      writeBerthSplatGeometry(bs.scratch, lit, { gain });
-      if (bs.scratch.indexCount > 0) {
-        bs.mesh.geometry.setDrawRange(0, bs.scratch.indexCount);
-        bs.mesh.geometry.attributes.position.needsUpdate = true;
-        bs.mesh.geometry.attributes.color.needsUpdate = true;
-        bs.mesh.material.opacity = Math.min(0.85, gain);
-        bs.mesh.visible = true;
-      } else {
-        this._hideBerthSplat();
+      // Fixture nodes are already in the render frame. Compare against the
+      // reprojected anchor so a shifted station root leaves the strip intact.
+      const pools = lit.filter(f => f.poolRadius !== 0 && f.level * gain *
+        (f.ownerClass === 'yard' || f.ownerClass === 'outlaw' ? .38 : 1) > .005);
+      if (!pools.length) this._hideBerthSplat();
+      else {
+        const fields = [];
+        // Distance ties can flip during a rebase. Keep selected fixtures in stable strip order.
+        pools.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+        const anchor = bs.mesh.position;
+        const x = pools[0].poolX ?? pools[0].x, z = pools[0].poolZ ?? pools[0].z;
+        for (const f of pools) fields.push(f.key, f.ownerClass, f.poolRadius, f.deckY,
+          Math.fround((f.poolX ?? f.x) - x), Math.fround((f.poolZ ?? f.z) - z));
+        if (Math.abs(anchor.x - x) > 1e-7 || Math.abs(anchor.z - z) > 1e-7) bs.key = null;
+        const dirty = cueChanged(this, bs, fields, x, z, true);
+        if (dirty) {
+          writeBerthSplatGeometry(bs.scratch, pools.map(f => ({ ...f, level: 1,
+            poolX: (f.poolX ?? f.x) - x, poolZ: (f.poolZ ?? f.z) - z })));
+          bs.tint = bs.scratch.colors.slice(0, pools.length * 12);
+          bs.mesh.geometry.setDrawRange(0, bs.scratch.indexCount);
+        }
+        for (let i = 0; i < pools.length; i++) scaleTint(bs, i * 12, i * 12 + 12, pools[i].level * gain);
+        publishCue(bs, pools.length * 4, dirty, Math.min(.85, gain));
       }
     }
     return live > 0 || envelopes.size > 0;
@@ -9314,7 +9590,15 @@ export const vfx = {
     mesh.renderOrder = 5;
     mesh.visible = false;
     this._scene.add(mesh);
-    this._salvageLamp = { mesh, scratch, idle: false };
+    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: 'vfx-salvage-lamps',
+      mesh,
+      attributes: [
+        { name: 'position', attribute: position },
+        { name: 'color', attribute: color },
+      ],
+    });
+    this._salvageLamp = { mesh, scratch, idle: false, dynamicBufferOwner };
   },
 
   _updateSalvageLamp(dt) {
@@ -9335,8 +9619,9 @@ export const vfx = {
     if (sl.idle && this._salvageLampIdleCadence < 0.5) return sl.mesh.visible;
     this._salvageLampIdleCadence = 0;
     const simTime = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
-    const reduced = !!(state.settings && state.settings.video && state.settings.video.motionReduce);
     const gain = resolveVfxAccessibilityProfile(state.settings).flashOpacityScale;
+    const reduced = !!(state.settings && state.settings.video && state.settings.video.motionReduce)
+      || (Number.isFinite(gain) && gain < 1);
     const scratch = sl.scratch;
     scratch.indexCount = 0;
     let live = 0;
@@ -9351,7 +9636,7 @@ export const vfx = {
       if (dx * dx + dz * dz > range2) continue;
       writeSalvageLampQuads(scratch, e.pos.x, e.pos.z,
         salvageLampHalfWidthWu(e.radius),
-        salvageLampGlow01(e.id, simTime, reduced) * gain, baseQuads);
+        salvageLampGlow01(e.id, simTime, reduced, (e.data && e.data.unstableReactor) || null) * gain, baseQuads);
       baseQuads = scratch.indexCount / 6;
       live += 1;
     }
@@ -9361,15 +9646,18 @@ export const vfx = {
       return false;
     }
     const positions = scratch.positions;
-    for (let vertex = 0; vertex < (scratch.indexCount / 6) * 4; vertex += 1) {
+    const vertexCount = (scratch.indexCount / 6) * 4;
+    for (let vertex = 0; vertex < vertexCount; vertex += 1) {
       const offset = vertex * 3;
       const local = this._toLocalXZ(positions[offset], positions[offset + 2], this._spawnLocalXZ);
       positions[offset] = local.x;
       positions[offset + 2] = local.z;
     }
     sl.mesh.geometry.setDrawRange(0, scratch.indexCount);
-    sl.mesh.geometry.attributes.position.needsUpdate = true;
-    sl.mesh.geometry.attributes.color.needsUpdate = true;
+    if (!this._commitDynamicStrip(sl, vertexCount)) {
+      sl.mesh.geometry.attributes.position.needsUpdate = true;
+      sl.mesh.geometry.attributes.color.needsUpdate = true;
+    }
     sl.mesh.material.opacity = Math.min(0.62, 0.62 * Math.max(0.3, gain));
     sl.mesh.visible = true;
     return true;
@@ -9833,11 +10121,9 @@ export const vfx = {
       // PIC-13: stored swing energy lights the rope, so a loaded whip reads before it snaps.
       glow: whipGlow,
       whip: visualWhip,
-      // uLatchWave: the one-shot bright band running anchor→ship on latch. The shader keys the
-      // band position off this value (0 = at the hitch, 1 = spent); with reduced motion/flash the
-      // wave is simply already spent rather than frozen mid-chord.
+      // Halfway is the loaded hitch. Reduced transients stay at the spent endpoint.
       latchWave: transientScale > 0.01
-        ? Math.min(1, cable.latchAge / TETHER_LATCH_WAVE_S)
+        ? Math.min(1, cable.latchAge / (2 * TETHER_LATCH_WAVE_S))
         : 1,
       // The shared shader adds orange on overload and white on reel. Keep reel
       // legible through pulse speed and light, with no competing colour ramp.
@@ -10033,7 +10319,7 @@ export const vfx = {
 
   _updateSeamMarkers(dt) {
     const sm = this._seamMarkers;
-    if (!sm) return;
+    if (!sm || sm.dynamicBufferOwner?.disposed) return;
     const state = this.state;
     const player = this.helpers && this.helpers.player ? this.helpers.player() : this._ent(state.playerId);
     if (!player) {
@@ -10044,6 +10330,8 @@ export const vfx = {
     const simTime = worldNowFor(state) || 0;
     const pulse = 0.82 + 0.18 * Math.sin(this._t * 4.2);
     const drawWu = this._tableVfxDrawWu || tableVfxDrawWuFromState(state);
+    let colorsChanged = false;
+    const seamColorArray = sm.mesh.instanceColor.array;
     let n = 0;
     const list = this._seamMarkerCandidates(state, player, drawWu);
     for (let i = 0; i < list.length && n < sm.CAP; i++) {
@@ -10070,21 +10358,26 @@ export const vfx = {
         this._seamMat4.setPosition(wLocal.x, 1.8, wLocal.z);
         sm.mesh.setMatrixAt(n, this._seamMat4);
         this._ctmp.copy(seamLocked ? this._seamLock : scanned ? this._seamHot : this._seamDim);
-        if (scanned || seamLocked) this._ctmp.multiplyScalar(pulse * 1.15);
-        sm.mesh.setColorAt(n, this._ctmp);
+        // Scale carries the pulse. Keep the scan and lock hues at mean brightness.
+        if (scanned || seamLocked) this._ctmp.multiplyScalar(0.82 * 1.15);
+        const colorBase = n * 3;
+        if (seamColorArray[colorBase] !== Math.fround(this._ctmp.r)
+          || seamColorArray[colorBase + 1] !== Math.fround(this._ctmp.g)
+          || seamColorArray[colorBase + 2] !== Math.fround(this._ctmp.b)) {
+          sm.mesh.setColorAt(n, this._ctmp);
+          colorsChanged = true;
+          markDynamicBufferItems(sm.dynamicBufferOwner, INSTANCED_COLOR_BUFFER, n, 1);
+        }
         n++;
       }
     }
     if (sm.dynamicBufferOwner) {
-      if (n > 0) {
-        markDynamicBufferItems(sm.dynamicBufferOwner, INSTANCED_MATRIX_BUFFER, 0, n);
-        markDynamicBufferItems(sm.dynamicBufferOwner, INSTANCED_COLOR_BUFFER, 0, n);
-      }
+      if (n > 0) markDynamicBufferItems(sm.dynamicBufferOwner, INSTANCED_MATRIX_BUFFER, 0, n);
       commitDynamicBufferOwner(sm.dynamicBufferOwner, n);
     } else if (sm.mesh.count !== n || n > 0) {
       sm.mesh.count = n;
-      sm.mesh.instanceMatrix.needsUpdate = true;
-      if (sm.mesh.instanceColor) sm.mesh.instanceColor.needsUpdate = true;
+      if (n) sm.mesh.instanceMatrix.needsUpdate = true;
+      if (colorsChanged) sm.mesh.instanceColor.needsUpdate = true;
     }
   },
 
@@ -10727,7 +11020,20 @@ export const vfx = {
     const col = crystal ? '#d8f6ff' : oreColor(p.commodityId || p.typeId);
     // IMPACTS: brittle failure. A rock does not explode -- it opens conchoidal cleavage planes in
     // sequence, cold, with the dust lagging behind them. No ignition, no reward firework.
-    _impactOpts.vx = 0; _impactOpts.vy = 0; _impactOpts.vz = 0;
+    // Swarm and mining send a terminal cue after the synchronous chunk cues.
+    // Only native material fractures also report the surviving count on that cue.
+    if (chunked) this._shatterParentId = p.parentId;
+    const hasChunks = chunked || (Number.isFinite(p.count) && p.count > 0)
+      || (p.id != null && p.id === this._shatterParentId);
+    if (!chunked) this._shatterParentId = null;
+    const radius = Math.max(3, (Number.isFinite(p.radius) && p.radius)
+      || (Number.isFinite(source?.radius) && source.radius) || (chunked ? 4 : 9));
+    _impactOpts.splitRadius = hasChunks ? 0 : radius;
+    _impactOpts.vx = Number.isFinite(source?.vel?.x) ? source.vel.x : Number.isFinite(p.vel?.x) ? p.vel.x : 0;
+    _impactOpts.vy = 0;
+    _impactOpts.vz = Number.isFinite(source?.vel?.z) ? source.vel.z : Number.isFinite(p.vel?.z) ? p.vel.z : 0;
+    _impactOpts.angVel = Number.isFinite(source?.angVel) ? source.angVel : Number.isFinite(p.angVel) ? p.angVel : 0;
+    _impactOpts.rot = Number.isFinite(source?.rot) ? source.rot : Number.isFinite(p.rot) ? p.rot : NaN;
     _impactOpts.serial = hashVfxId('shatter:' + String(p.chunkId ?? p.id ?? p.commodityId));
     _impactOpts.targetId = p.chunkId ?? p.id ?? null;
     _impactOpts.eventClass = chunked ? 'fracture' : undefined;
@@ -10735,8 +11041,9 @@ export const vfx = {
     _impactOpts.hero = false;
     const fractured = this._composeImpact(
       pos.x, 0.3, pos.z, 0, 0, 1, false,
-      chunked ? 0.34 : 0.62, materialId, Math.max(3, Number(p.radius) || source?.radius || (chunked ? 4 : 9)), _impactOpts,
+      chunked ? 0.34 : 0.62, materialId, radius, _impactOpts,
     );
+    _impactOpts.angVel = 0; _impactOpts.rot = NaN; _impactOpts.splitRadius = 0;
     if (!fractured && this._leanEffects?.fragments) {
       const local = this._toLocalXZ(pos.x, pos.z, this._spawnLocalXZ);
       this._leanEffects.fragments.spawnCollisionSpall(
@@ -11611,17 +11918,9 @@ export const vfx = {
   },
 
   _setPowerLight(key, source) {
-    const poolKey = `power:${key}`;
-    let slot = this._findSustainedEventLight(poolKey);
-    slot = slot || this._claimEventLightSlot(1, poolKey, NOCTURNE_PRIORITY.critical);
-    if (!slot) return false;
-    const accessibility = resolveVfxAccessibilityProfile(this.state && this.state.settings);
-    const scratch = this._powerLightLocal || (this._powerLightLocal = { x: 0, z: 0 });
-    const localize = this._powerLightLocalize || (this._powerLightLocalize = (x,z,out) => this._toLocalXZ(x,z,out));
-    applyPowerLight(slot.obj, source, localize, EVENT_LIGHT_GAIN * accessibility.eventLightPeakScale, scratch);
-    slot.intensity = slot.peak = Math.max(0, source.intensity) * accessibility.eventLightPeakScale;
-    slot.decay = slot.t = 0; slot.sustained = true; slot.admissionPriority = 1;
-    return true;
+    const p = this._toLocalXZ(source.x, source.z, this._spawnLocalXZ);
+    return this._sustainEffect('power:' + key, p.x, source.y ?? 12, p.z,
+      source.color, source.intensity, source.radius, 1, key);
   },
 
   _ensurePowerFx() {
@@ -11630,7 +11929,6 @@ export const vfx = {
       toLocal: (x, z, out) => this._toLocalXZ(x, z, out),
       foundryDeck: () => hasPowerDeck(null, this.state),
       setPowerLight: (key, source) => this._setPowerLight(key, source),
-      releasePowerLight: (key) => this._retireEventLightSlot(this._findSustainedEventLight(`power:${key}`)),
       // Through the light director like every other event light (kind 'impact', values authored here).
       flashLight: (pos, color, peak, decay, dist, priority) => this._eventLight(pos, 'impact', { color, peak, decay, distance: dist, priority }),
       distortion: (spec) => { const d = this._weaponPresenter && this._weaponPresenter.distortion; if (d) d.spawn(spec); },
@@ -11735,11 +12033,8 @@ export const vfx = {
     if (this._gyreSnareFx) this._gyreSnareFx.update(dt, this.state);
     this._updateGyrePayloadLight();
   },
-  // A running power lights its surroundings for as long as it runs: up to FIELD_POWER_LIGHT_KEYS
-  // sustained slots in the existing event pool (never a new light), the player's own fields
-  // first. Each follows its field's ignition/release envelope and retires with the field.
+  // Refresh the two highest ranked fields, player casts first.
   _syncFieldPowerLights() {
-    if (!this._lights) return;
     const reads = this._fieldGlowReads || (this._fieldGlowReads = FIELD_POWER_LIGHT_KEYS.map(() => ({
       active: false, score: 0, x: 0, z: 0, radius: 0, level: 0, color: new THREE.Color(),
     })));
@@ -11750,39 +12045,30 @@ export const vfx = {
       for (const r of reads) r.active = false;
     }
     const preset = presetFor('field', 'sustain');
-    const accessibility = resolveVfxAccessibilityProfile(this.state && this.state.settings);
+    let firstField;
     for (let i = 0; i < FIELD_POWER_LIGHT_KEYS.length; i++) {
       const key = FIELD_POWER_LIGHT_KEYS[i];
       const read = reads[i];
-      let slot = this._findSustainedEventLight(key);
-      const intensity = read.active ? preset.peak * read.level * accessibility.eventLightPeakScale : 0;
-      if (!(intensity > 0.02)) {
-        if (slot) this._retireEventLightSlot(slot);
-        continue;
-      }
-      slot = slot || this._claimEventLightSlot(preset.priority, key);
-      if (!slot) continue;
+      if (!read.active || !(read.level > 0)) continue;
       const spanScale = Math.min(2.2, Math.max(1, (read.radius * 0.5) / 22));
-      const scaledIntensity = intensity * spanScale * spanScale;
-      slot.obj.position.set(read.x, 26, read.z);
-      slot.obj.color.copy(read.color);
-      slot.obj.distance = Math.max(90, read.radius * preset.distance);
-      slot.obj.intensity = scaledIntensity * EVENT_LIGHT_GAIN;
-      slot.intensity = slot.peak = scaledIntensity;
-      slot.decay = slot.t = 0;
-      slot.sustained = true;
-      slot.admissionPriority = preset.priority;
+      // glowRead publishes local positions without ids. Keep the same source when ranks swap.
+      const field = this._fieldGeom.slots?.find(s => {
+        if (s === firstField || s.id == null || s.radius !== read.radius || this._powerFx?.castFields?.has(String(s.id))) return false;
+        const local = this._toLocalXZ(s.x, s.z, this._spawnLocalXZ);
+        return local.x === read.x && local.z === read.z;
+      });
+      if (i === 0) firstField = field;
+      this._sustainEffect(field ? 'field-power' : key, read.x, 26, read.z, read.color,
+        preset.peak * read.level * spanScale * spanScale,
+        Math.max(90, read.radius * preset.distance), preset.priority, field?.id);
     }
   },
-  // These are true PointLights at known light-emitting structures, not billboards or fake
-  // halos. They borrow the existing event pool (never an added scene light or shader variant).
-  // Stable allocations survive steady frames; movement and origin rebasing are followed every
-  // update. A conservative quarter-second census keeps dense asteroid belts cheap.
+  // Independent VFX fixtures without a runtime keep logical lamps at model sockets.
   _syncAmbientFixtures(dt) {
     // NOCTURNE authors actual model sockets and allocates all sources together. The original
     // two-fixture bridge remains only for independent VFX fixtures without the runtime owner.
     if (nocturneForScene(this._scene)) return;
-    if (!this._lights || !this.state) return;
+    if (!this._scene || !this.state) return;
     if (!this._ambientFixtureReads) this._ambientFixtureReads = makeAmbientFixtureReads();
     this._ambientFixtureClock -= Math.max(0, dt || 0);
     if (this._ambientFixtureClock <= 0) {
@@ -11794,87 +12080,54 @@ export const vfx = {
     for (let i = 0; i < reads.length; i++) {
       const read = reads[i];
       const key = AMBIENT_FIXTURE_KEYS[i];
-      let slot = this._findSustainedEventLight(key);
       const entity = read.entity;
       // An entity retired since the last census must lose its light on this same frame.
       if (!entity || entity.alive === false || !entity.pos
           || (this.state.entities && this.state.entities.get
             && this.state.entities.get(entity.id) !== entity)) {
-        if (slot) this._retireEventLightSlot(slot);
+        this._disposeFixture(key);
         continue;
       }
-      // Actual combat, field and propulsion lights have first claim on the six slots.
-      // Decorative fixture lighting is never allowed to evict any of those residents.
-      slot = slot || this._claimEventLightSlot(read.profile.priority, key);
-      if (!slot) continue;
+      const lamp = this._fixture(key, read.profile.priority);
+      if (!lamp) continue;
       const local = this._toLocalXZ(entity.pos.x, entity.pos.z, this._spawnLocalXZ);
       const y = Math.min(42, Math.max(16, (Number.isFinite(entity.radius) ? entity.radius : 20) * 0.45));
-      slot.obj.position.set(local.x, y, local.z);
-      slot.obj.color.setHex(read.profile.colorHex);
-      slot.obj.distance = read.profile.range;
-      slot.obj.intensity = read.profile.peak * EVENT_LIGHT_GAIN;
-      slot.intensity = slot.peak = read.profile.peak;
-      slot.decay = slot.t = 0;
-      slot.sustained = true;
-      slot.admissionPriority = read.profile.priority;
+      lamp.position.set(local.x, y, local.z);
+      lamp.color.setHex(read.profile.colorHex);
+      lamp.distance = read.profile.range;
+      lamp.intensity = read.profile.peak * EVENT_LIGHT_GAIN;
     }
   },
 
   _syncCryoPlumeLight() {
-    if (!this._lights || !this._scene) return;
-    const key = 'cryo-plume-warm';
-    let slot = this._findSustainedEventLight(key);
-    if (this.state?.run?.arenaId !== 'cryo_drift') {
-      if (slot) this._retireEventLightSlot(slot);
-      return;
-    }
-    slot = slot || this._claimEventLightSlot(0.3, key);
-    if (!slot) return;
+    if (this.state?.run?.arenaId !== 'cryo_drift') return;
     const center = this._cryoRenderRegistry?.get?.('render')?._arenaStageSet?.center || { x: 0, z: 0 };
     const p = this._toLocalXZ(center.x + (CRYO_PLUME.from.x + CRYO_PLUME.to.x) / 2,
       center.z + (CRYO_PLUME.from.z + CRYO_PLUME.to.z) / 2, this._spawnLocalXZ);
-    slot.obj.position.set(p.x, 35, p.z);
-    slot.obj.color.setHex(CRYO_PLUME.accentHex);
-    slot.obj.distance = Math.hypot(CRYO_PLUME.to.x - CRYO_PLUME.from.x, CRYO_PLUME.to.z - CRYO_PLUME.from.z) / 2 + CRYO_PLUME.width / 2;
-    slot.intensity = slot.peak = 15000 / EVENT_LIGHT_GAIN;
-    slot.obj.intensity = slot.intensity * EVENT_LIGHT_GAIN;
-    slot.decay = slot.t = 0; slot.sustained = true; slot.admissionPriority = 0.3;
+    const range = Math.hypot(CRYO_PLUME.to.x - CRYO_PLUME.from.x, CRYO_PLUME.to.z - CRYO_PLUME.from.z) / 2 + CRYO_PLUME.width / 2;
+    this._sustainEffect('cryo-plume-warm', p.x, 35, p.z, CRYO_PLUME.accentHex,
+      15000 / EVENT_LIGHT_GAIN, range, 0.3, 'cryo_drift');
   },
 
   _syncMaterialContactLight() {
     // One shared request, not one light per particle/system. Priority stays below actual weapon
     // hits and the player drive. Saturation simply denies this decorative contact request.
-    if (!this._lights || !this._scene) return;
+    if (!this._scene) return;
     const read = this._materialContactRead || (this._materialContactRead = createMaterialContactRead());
     const source = readMaterialContact(this._scene, read);
-    let slot = this._findSustainedEventLight('living-material-contact');
-    if (!source.active) { this._retireEventLightSlot(slot); return; }
-    slot = slot || this._claimEventLightSlot(0.24, 'living-material-contact');
-    if (!slot) return;
-    slot.obj.position.set(source.x, source.y, source.z);
-    slot.obj.color.setRGB(source.r, source.g, source.b);
-    slot.obj.distance = source.range;
-    slot.obj.intensity = source.intensity * EVENT_LIGHT_GAIN;
-    slot.intensity = slot.peak = source.intensity;
-    slot.decay = slot.t = 0; slot.sustained = true; slot.admissionPriority = 0.24;
+    if (source.active) this._sustainEffect('living-material-contact', source.x, source.y, source.z,
+      this._effectRGB(source), source.intensity, source.range, 0.24, source.id ?? 'aggregate');
   },
 
   _updateGyrePayloadLight() {
     const source = this._gyreSnareFx?.payloadLight;
-    let slot = this._findSustainedEventLight('gyre-payload');
-    if (!source?.active) { this._retireEventLightSlot(slot); return; }
-    // One of the existing six event lights reveals actual gathered surfaces. No new light
-    // or shader variant is created; the presenter owns position, intensity and accessibility.
-    slot = slot || this._claimEventLightSlot(0.9, 'gyre-payload');
-    if (!slot) return;
-    slot.obj.position.set(source.x, source.y, source.z);
-    slot.obj.color.set(source.color);
-    slot.obj.distance = source.range;
-    slot.obj.intensity = source.intensity * EVENT_LIGHT_GAIN;
-    slot.intensity = slot.peak = source.intensity;
-    slot.decay = slot.t = 0;
-    slot.sustained = true;
-    slot.admissionPriority = 0.9;
+    if (!source?.active) return;
+    // The presenter bakes its material calm factor into this read. Recover the authored
+    // peak so the same accessibility conversion applies to every requested light.
+    const profile = resolveVfxAccessibilityProfile(this.state?.settings);
+    const calm = profile.id.includes('flash') ? 0.55 : 1;
+    this._sustainEffect('gyre-payload', source.x, source.y, source.z, source.color,
+      source.intensity / calm, source.range, 0.9, this.state?.gyreSnare?.launchedId ?? this.state?.playerId);
   },
 
   // Quiet overlay-quartet latch: skip four truth readers + hide writes
@@ -12227,7 +12480,8 @@ export const vfx = {
     }
     this._syncMaterialContactLight();
     this._syncAmbientFixtures(dt);
-    sub.eventLights = this._decayEventLights(dt) ? 1 : 0;
+    // Live prepare already advanced the registry. Runtime flush publishes after VFX.
+    sub.eventLights = this.activeEffectLights();
     this._publishVfxSubsystemDiag();
   },
 
@@ -12539,6 +12793,20 @@ export const vfx = {
         if (dx * dx + dz * dz > drawSq) continue;
       }
       const point = row.contactPoint;
+      const velX = Number.isFinite(point.vel?.x) ? point.vel.x : 0;
+      const velZ = Number.isFinite(point.vel?.z) ? point.vel.z : 0;
+      if (row.fault && row.rates.spark > 0 && this._leanEffects) {
+        const reduced = this._isReduced();
+        const seed = hash32(row.key, row.seed, 'fault');
+        const interval = this._damagedPortVfx.cadenceTicks / 60;
+        if (seed01(seed, 0, 41) < row.rates.spark * interval * (reduced ? 0.5 : 1)) {
+          const local = this._toLocalXZ(point.x, point.z, this._spawnLocalXZ);
+          const angle = row.heading + seedSigned(seed, 0, 51) * 0.8;
+          const speed = 14 + seed01(seed, 0, 61) * 22;
+          this._leanEffects.spawnSpark(local.x, point.y, local.z, velX + Math.cos(angle) * speed,
+            6, velZ + Math.sin(angle) * speed, seed, reduced ? 0.5 : 0.85);
+        }
+      }
       if (row.mode === 'rupture' && this._scene) {
         // ActionVfx owns the broad folded vent primitive. A subsystem-qualified kind keeps two
         // independent damaged ports on one hull from collapsing into one slot.
@@ -12560,6 +12828,7 @@ export const vfx = {
           x: point.x,
           y: point.y,
           z: point.z,
+          velX, velZ,
           heading: row.heading,
           severity: row.severity,
           scale: row.scale,
@@ -13757,7 +14026,6 @@ export const vfx = {
   _updateEnergyPlume(dt) {
     const energy = this._energy;
     if (!energy) {
-      this._releasePlayerPlumeEventLight();
       return;
     }
     const table = this._ensurePresentedSockets();
@@ -13780,7 +14048,6 @@ export const vfx = {
     if (!energy.fleet) {
       // Only the retained fleet table can prove that this is the exact current player rather than
       // an aggregate/fallback family sample. Keep old single-plume harnesses visual-only.
-      this._releasePlayerPlumeEventLight();
       if (!player || !player.alive) {
         this._hideEnergyPlumes(0);
         energy.plumeDrive = 0;
@@ -13799,6 +14066,8 @@ export const vfx = {
           a11y,
           player,
           worldNowFor(this.state),
+          null,
+          driveInfo.driveSubsystem,
         );
         energy.plumeDrive = driveInfo.drive;
         energy.boostBlend = driveInfo.boost;
@@ -13877,7 +14146,7 @@ export const vfx = {
           const cam = this.state.render?.camera;
           if (cam) energy.plasmaStream.setCamera?.(cam);
           energy.plasmaStream.update(dt, this._productionPlumeSocketView,
-            plumeAchievedPicture(driveInfo, this._actuatorsFor(e)), a11y, e, worldNowFor(this.state), profileId);
+            plumeAchievedPicture(driveInfo, this._actuatorsFor(e)), a11y, e, worldNowFor(this.state), profileId, driveInfo.driveSubsystem);
         } else {
           fleet.setShipSockets(ship, this._productionPlumeSocketView, socketCount);
         }
@@ -13919,37 +14188,31 @@ export const vfx = {
     const energy = this._energy;
     const stream = energy && energy.plasmaStream;
     if (!stream || typeof stream.eventLightSource !== 'function') return false;
-    this._plumeLightRelease ||= () => this._releasePlayerPlumeEventLight();
-    const release = this._plumeLightRelease;
     if (!player || !player.alive || player.type !== 'ship'
       || (player.flags && player.flags.docked)) {
-      return release();
+      return false;
     }
     // Same authored-boundary gate as the family path: no published hull, no engine to glow —
     // without this an invisible ship parks a live point light on whatever it is docked at.
     const viewRoot = player.view && player.view.root;
     const visualRoot = viewRoot && viewRoot.userData && viewRoot.userData.authoredVisualRoot;
-    if (typeof visualRoot === 'string' && visualRoot.startsWith('none-')) return release();
+    if (typeof visualRoot === 'string' && visualRoot.startsWith('none-')) {
+      this._releasePlayerPlumeEventLight();
+      return false;
+    }
     const src = stream.eventLightSource();
-    if (!src) return release();
-    const a11y = resolveVfxAccessibilityProfile(this.state && this.state.settings);
-    const peakScale = a11y && Number.isFinite(a11y.eventLightPeakScale)
-      ? a11y.eventLightPeakScale : 1;
-    if (!(peakScale > 0)) return release();
+    if (!src) return false;
     const drive = Math.max(0, Math.min(1.4, src.drive || 0));
     const norm = Math.max(0, Math.min(1, (drive - 0.06) / 0.94));
     const boost = Math.max(0, Math.min(1, src.boost || 0));
     // CX-086: no thruster light without force.
-    if (drive <= 0.02 && boost <= 0.02) return release();
-    // Reduced-flash convention shared with the family presentation path (eventLightScale 0.25).
-    const flashGate = (this._productionThrusterA11y && this._productionThrusterA11y.reducedFlash)
-      ? 0.25 : 1;
+    if (drive <= 0.02 && boost <= 0.02) return false;
     // `ramp` is the stream's chamber-heat ramp: the hull light lights and fades with the bell
     // instead of snapping on/off at ~24% of its brightness the frame the spool crosses a threshold.
     const lightRamp = Number.isFinite(src.ramp) ? Math.max(0, Math.min(1, src.ramp)) : 1;
     const intensity = Math.min(2.6,
-      2.6 * (0.24 + 0.76 * norm) * (1 + boost * 0.28) * flashGate * peakScale * lightRamp);
-    if (intensity <= 0.02) return release();
+      2.6 * (0.24 + 0.76 * norm) * (1 + boost * 0.28) * lightRamp);
+    if (intensity <= 0.02) return false;
     const rgb = this._plumeCoreRgbScratch
       || (this._plumeCoreRgbScratch = { r: 0.38, g: 0.78, b: 1 });
     const row = this._presentedRowFor(player);
@@ -13996,13 +14259,11 @@ export const vfx = {
     const fleet = energy && energy.fleet;
     if (!fleet || !player || !player.alive || player.type !== 'ship'
       || (player.flags && player.flags.docked)) {
-      this._releasePlayerPlumeEventLight();
       return false;
     }
     const record = fleet.findShip(player.id);
     if (!record || !record.alive || !record.isPlayer || record.socketCount < 1
       || record.entityId !== player.id) {
-      this._releasePlayerPlumeEventLight();
       return false;
     }
     // An authored boundary that has not published a hull has no engine to glow. Its sockets fall
@@ -14020,7 +14281,6 @@ export const vfx = {
     const boost = driveState && Number.isFinite(driveState.boostBlend)
       ? Math.max(0, driveState.boostBlend) : 0;
     if (drive <= 0.02 && boost <= 0.02) {
-      this._releasePlayerPlumeEventLight();
       return false;
     }
     // Capacity growth can replace a family's ContinuousPlumeSystem during endFrame. Always
@@ -14029,14 +14289,13 @@ export const vfx = {
     const eventLights = plume && plume.eventLights;
     const presentation = plume && plume.pool && plume.pool._presentation;
     if (!eventLights || !presentation || !record.sockets[0]) {
-      this._releasePlayerPlumeEventLight();
       return false;
     }
     energy.plumeSystem = plume;
     const snapshot = eventLights.updateMain(
       drive,
       record.sockets[0],
-      presentation.eventLightScale,
+      1, // Accessibility is applied once at request time.
       boost,
     );
     return this._upsertPlayerPlumeEventLight(snapshot && snapshot.lights && snapshot.lights[0]);
@@ -14483,7 +14742,6 @@ export const vfx = {
   },
 
   _hideEnergyPlumes() {
-    this._releasePlayerPlumeEventLight();
     const energy = this._energy;
     if (!energy) {
       return;
@@ -14571,7 +14829,6 @@ export const vfx = {
   },
 
   _disposeEnergy() {
-    this._releasePlayerPlumeEventLight();
     this._openingPlayerPlasmaWarmOwner = null;
     invokeVfxDisposer(this._openingPlayerPlasma, 'opening player plasma');
     this._openingPlayerPlasma = null;
@@ -14657,6 +14914,7 @@ export const vfx = {
       };
     }
     if (!e || isCeresWorkfleetPropulsion(e)) {
+      out.driveSubsystem = null;
       out.drive = 0; out.throttle = 0; out.speed = 0; out.speedDrive = 0; out.boost = 0;
       out.cruise = 0; out.reverse = 0; out.retroOnly = false; out.brake = 0;
       out.dashFired = false;
@@ -14820,6 +15078,7 @@ export const vfx = {
       } else {
         out.hullFrac = 1;
       }
+      out.driveSubsystem = this.state.combat?.entities?.[String(e.id)]?.subsystems?.subsystem_drive ?? null;
       out.paceStretch = 1;
       // God-rank engine trail (fh2-feel-swarm-curve-25): the player's trail cap scales with
       // total held ranks (x1 -> x2.5 at GOD_RANK_TOTAL); every other hull stays authored.
@@ -15113,156 +15372,89 @@ export const vfx = {
     return row ? row.driveValue : this._engineDriveFor(player).drive;
   },
 
-  // -------------------------------------------------------------------------
-  // Event lights (V2 §11 Tier-A rendering finish). A small pool of dynamic PointLights grabbed on
-  // "hero" events — muzzle flashes, explosions near the player, mining impacts, shield breaks — so
-  // they actually light their surroundings instead of just spraying additive sprites. This is the
-  // single biggest "sheen" upgrade for a low, bounded cost: capped at NPOOL simultaneous lights,
-  // player-proximate only (distant NPC fights don't light up), and decayed each frame.
-  // -------------------------------------------------------------------------
-  _LIGHT_NPOOL: EVENT_LIGHT_POOL_SIZE,
-  _initEventLights() {
-    if (!this._scene) return;
-    // The pool is structural shader state and therefore exists at every quality/accessibility
-    // setting. _flashLight applies the current accessibility intensity profile on every event, so
-    // motion/flash reduction remains live without changing the visible PointLight count.
-    this._activeLightCount = 0;
-    this._lights = [];
-    // Logical lights only: the GPU lights are the shared dynamic pool's constant set
-    // (src/render/dynamicLightPool.js), so the count three bakes into programs never changes.
-    const logicalCapacity = nocturneForScene(this._scene) ? 32 : this._LIGHT_NPOOL;
-    for (let i = 0; i < logicalCapacity; i++) {
-      const l = createSceneLight(this._scene, `vfx:${i}`, 'point', { decay: EVENT_LIGHT_DECAY });
-      this._lights.push({
-        slot: i,
-        obj: l,
-        intensity: 0,
-        peak: 0,
-        decay: 0,
-        t: 0,
-        active: false,
-        admissionPriority: DEFAULT_VFX_ADMISSION_PRIORITY,
-        admissionSerial: -1,
-        sustainedKey: null,
-        sustained: false,
-      });
-    }
-    this._freeLights = new Int32Array(logicalCapacity);
-    for (let i = 0; i < logicalCapacity; i++) this._freeLights[i] = logicalCapacity - 1 - i;
-    this._freeLightCount = logicalCapacity;
-    // Retained as an inspectable last-grab cursor; free allocation is stack-backed.
-    this._lightCur = 0;
-    // The pool mounts are a real light-census mutation (the deferred _initPools
-    // path can land after lit programs linked) — bump the epoch so the census
-    // memo and parked-lightSig compares re-verify instead of riding stale sigs.
-    noteShadowCensusLightMutation();
+  _fixture(key, priority) {
+    const lamps = this._fixtureLights ||= new Map();
+    if (lamps.has(key)) return lamps.get(key);
+    const registry = sceneLightPool(this._scene)?.registry;
+    if (registry && registry.size >= registry.capacity) return null;
+    const lamp = createSceneLight(this._scene, key, 'point', {
+      decay: EVENT_LIGHT_DECAY, priority: eventPriorityClass(priority), importance: 1 + priority,
+    });
+    lamps.set(key, lamp);
+    return lamp;
   },
 
-  _findSustainedEventLight(key) {
-    const pool = this._lights;
-    if (!pool || key == null) return null;
-    for (let i = 0; i < pool.length; i++) {
-      const slot = pool[i];
-      if (slot.active && slot.sustainedKey === key) return slot;
-    }
-    return null;
+  _disposeFixture(key) {
+    this._fixtureLights?.get(key)?.dispose();
+    this._fixtureLights?.delete(key);
   },
 
-  /**
-   * Claim one existing PointLight slot without allocating.
-   *
-   * Two rules keep contact lights alive under sustained load:
-   *  - sustained residents (plume, field power, material contact, gyre payload) are capped at
-   *    the existing logical pool length minus EVENT_LIGHT_TRANSIENT_RESERVE, so two slots stay
-   *    transient-claimable;
-   *  - a resident never evicts a live transient and never takes a slot when none is free. A refused
-   *    resident degrades for the frame and re-upserts on the next one.
-   * Transients may still evict weaker transients, exactly as before.
-   */
-  _claimEventLightSlot(priority, sustainedKey = null, sourcePriority = eventPriorityClass(priority)) {
-    const pool = this._lights;
-    if (!pool) return null;
-    const sustained = sustainedKey != null;
-    let slotIndex = -1;
-    if (sustained) {
-      if (this._freeLightCount <= 0) return null;
-      let residents = 0;
-      for (let i = 0; i < pool.length; i++) {
-        if (pool[i].active && pool[i].sustainedKey != null) residents++;
-      }
-      if (residents >= pool.length - EVENT_LIGHT_TRANSIENT_RESERVE) return null;
-      slotIndex = this._freeLights[--this._freeLightCount];
-    } else if (this._freeLightCount > 0) {
-      slotIndex = this._freeLights[--this._freeLightCount];
-    } else {
-      for (let i = 0; i < pool.length; i++) {
-        const candidate = pool[i];
-        if (candidate.sustainedKey != null) continue;
-        if (slotIndex < 0) {
-          slotIndex = i;
-          continue;
-        }
-        const resident = pool[slotIndex];
-        if (candidate.admissionPriority < resident.admissionPriority
-          || (candidate.admissionPriority === resident.admissionPriority
-            && candidate.admissionSerial < resident.admissionSerial)) slotIndex = i;
-      }
-      if (slotIndex < 0 || priority < pool[slotIndex].admissionPriority) return null;
-    }
-    const slot = pool[slotIndex];
-    this._lightCur = (slotIndex + 1) % pool.length;
-    if (!slot.active) {
-      slot.active = true;
-      this._activeLightCount++;
-    }
-    slot.sustainedKey = sustainedKey;
-    slot.sustained = sustainedKey != null;
-    slot.admissionPriority = priority;
-    slot.admissionSerial = this._admissionSerial++;
-    if (slot.obj._nocturneSource) {
-      slot.obj._nocturneSource.priority = sourcePriority;
-      slot.obj._nocturneSource.importance = sourcePriority === NOCTURNE_PRIORITY.critical
-        ? 4 : 1 + Math.max(0, priority || 0);
-    }
-    return slot;
+  // Count actual registered requests. Optional output exposes those same sources to captures.
+  activeEffectLights(out) {
+    if (!this._effectOwner) return 0;
+    return sceneLightPool(this._scene)?.activeEffects(this._effectOwner, out) || 0;
   },
 
-  _retireEventLightSlot(slot) {
-    if (!slot || !slot.active) return false;
-    slot.active = false;
-    slot.intensity = 0;
-    slot.peak = 0;
-    slot.decay = 0;
-    slot.t = 0;
-    slot.admissionPriority = DEFAULT_VFX_ADMISSION_PRIORITY;
-    slot.admissionSerial = -1;
-    slot.sustainedKey = null;
-    slot.sustained = false;
-    if (slot.obj) {
-      slot.obj.intensity = 0;
-      if (slot.obj._nocturneSource) slot.obj._nocturneSource.ground = null;
-    }
-    this._activeLightCount = Math.max(0, this._activeLightCount - 1);
-    this._freeLights[this._freeLightCount++] = slot.slot;
-    return true;
+  effectSources() {
+    const sources = [];
+    this.activeEffectLights(sources);
+    return sources;
   },
 
+  _releaseEffectRole(role) {
+    const pool = sceneLightPool(this._scene);
+    for (const source of this.effectSources()) {
+      if (source.effectRole === role) pool.releaseEffect(source);
+    }
+  },
+
+  releaseAllEffectLights() {
+    // Runtime.clear resets director seats, but only unregistering removes timed sources.
+    if (this._effectOwner) sceneLightPool(this._scene)?.releaseEffects(this._effectOwner);
+    this._effectOwner = null;
+    this._contactReceipts?.clear();
+    for (const lamp of this._fixtureLights?.values() || []) lamp.dispose();
+    this._fixtureLights?.clear();
+    this._berthEnvelopes?.clear();
+  },
+
+  _effectRGB(source) {
+    const color = this._effectColor ||= new THREE.Color();
+    return color.setRGB(source.r, source.g, source.b);
+  },
+
+  _requestEffect(request, occupant = this.state?.playerId) {
+    const state = this.state;
+    const run = state?.run;
+    const sector = state?.world?.currentSectorId ?? state?.sectorId;
+    const enter = state?.world?.enterSerial;
+    const epoch = state?.runId ?? run?.id ?? run?.seed ?? state?.seed;
+    let owner = this._effectOwner;
+    if (owner && (owner.epoch !== epoch || owner.sector !== sector || owner.enter !== enter)) {
+      this.releaseAllEffectLights();
+      request.id = undefined;
+      owner = null;
+    }
+    if (!owner) {
+      const prefix = ['vfx', ++effectGeneration, epoch, sector, enter].join(':');
+      owner = this._effectOwner = { prefix, epoch, sector, enter, seq: 0 };
+    }
+    request.effectOwner = owner;
+    request.id ??= owner.prefix + ':' + (request.effectRole
+      ? request.effectRole + ':' + occupant : 'flash:' + ++owner.seq);
+    request.decay = EVENT_LIGHT_DECAY;
+    request.intensity *= EVENT_LIGHT_GAIN * resolveVfxAccessibilityProfile(state?.settings).eventLightPeakScale;
+    return request.intensity > 0 ? requestSceneLight(this._scene, request) : null;
+  },
+
+  _sustainEffect(effectRole, x, y, z, color, intensity, range, priority, occupant) {
+    return !!this._requestEffect({ effectRole, x, y, z, color, intensity, range,
+      priority: normalizeVfxAdmissionPriority(priority), ttl: 0.12 }, occupant);
+  },
+
+  // An unpublished hull is a presentation boundary. Ordinary throttle cuts just stop refreshing.
   _releasePlayerPlumeEventLight() {
-    return this._retireEventLightSlot(
-      this._findSustainedEventLight(PLAYER_PLUME_EVENT_LIGHT_KEY),
-    );
-  },
-
-  // Session/sector boundary: a mid-decay flash is yesterday's spectacle — an explosion flash
-  // claimed before save:restoring must not light the restored scene at stale coordinates.
-  // Sustained slots (the player plume) are live-state presentation that re-derives from flight
-  // state every frame, so they ride through the boundary untouched.
-  _releaseTransientEventLights() {
-    const pool = this._lights;
-    if (!pool || this._activeLightCount <= 0) return;
-    for (const slot of pool) {
-      if (slot && slot.active && slot.sustainedKey == null) this._retireEventLightSlot(slot);
-    }
+    this._releaseEffectRole(PLAYER_PLUME_EVENT_LIGHT_KEY);
   },
 
   _upsertPlayerPlumeEventLight(source) {
@@ -15272,34 +15464,10 @@ export const vfx = {
       && Number.isFinite(source.intensity) && Number.isFinite(source.range)
       && source.intensity > 0.02 && source.range > 0;
     if (!finiteSource) {
-      this._releasePlayerPlumeEventLight();
       return false;
     }
-    let slot = this._findSustainedEventLight(PLAYER_PLUME_EVENT_LIGHT_KEY);
-    if (!slot) {
-      slot = this._claimEventLightSlot(
-        PLAYER_PLUME_EVENT_LIGHT_PRIORITY,
-        PLAYER_PLUME_EVENT_LIGHT_KEY,
-      );
-      if (!slot) return false;
-    }
-    const intensity = Math.max(0, source.intensity);
-    const range = Math.max(0, source.range);
-    slot.obj.position.set(source.x, source.y, source.z);
-    slot.obj.color.setRGB(
-      Math.max(0, Math.min(1, source.r)),
-      Math.max(0, Math.min(1, source.g)),
-      Math.max(0, Math.min(1, source.b)),
-    );
-    slot.obj.distance = range;
-    slot.obj.intensity = intensity * EVENT_LIGHT_GAIN;
-    slot.intensity = intensity;
-    slot.peak = intensity;
-    slot.decay = 0;
-    slot.t = 0;
-    slot.sustained = true;
-    slot.admissionPriority = PLAYER_PLUME_EVENT_LIGHT_PRIORITY;
-    return true;
+    return this._sustainEffect(PLAYER_PLUME_EVENT_LIGHT_KEY, source.x, source.y, source.z,
+      this._effectRGB(source), source.intensity, source.range, PLAYER_PLUME_EVENT_LIGHT_PRIORITY);
   },
 
   // FB-074 — every event light resolves its authored identity through the light director before
@@ -15323,18 +15491,9 @@ export const vfx = {
       o.decay != null ? o.decay : scaled.decay,
       o.distance != null ? o.distance : scaled.distance,
       o.priority != null ? o.priority : scaled.priority,
+      o.contact, kind, o,
     );
     if (ok) {
-      const slot = this._lights && this._lastEventLightSlot >= 0 ? this._lights[this._lastEventLightSlot] : null;
-      const source = slot?.obj?._nocturneSource;
-      if (source) {
-        const accessibility = resolveVfxAccessibilityProfile(this.state && this.state.settings);
-        source.ground = foundryGroundEventSpec(kind, o.severity, {
-          distance: o.distance != null ? o.distance : scaled.distance,
-          intensityScale: accessibility.flashOpacityScale < 1 ? 0.5 : 1,
-          groundSize: o.groundSize,
-        });
-      }
       this._lastEventLightPlan = {
         kind,
         severity: o.severity || null,
@@ -15346,20 +15505,10 @@ export const vfx = {
     return ok;
   },
 
-  // Grab a pool light, position it at {x,z} (y lifted slightly above the plane), set its color +
-  // peak intensity, and arm a decay rate. Intensity eases up over ~50ms then decays exponentially
-  // — reads as a sharp flash, not a fade-in. `decayRate` ~ 6-10 (higher = snappier).
-  // `color` may be a hex number (0xffb060) OR a CSS string ('#ffb060') — normalized internally.
-  // `pos` is galactic-global XZ (same as entity.pos / event payloads); GPU placement is frame-local.
-  // FB-074: callers should route through _eventLight so the light director owns the identity;
-  // direct _flashLight use is reserved for sites carrying externally-authored plans.
-  _flashLight(pos, color, peak, decayRate, dist, admissionPriority) {
-    this._lastEventLightSlot = -1;
-    const pool = this._lights;
-    if (!pool || !pos) return false;
-    const accessibility = resolveVfxAccessibilityProfile(this.state && this.state.settings);
-    peak *= accessibility.eventLightPeakScale;
-    if (peak <= 0) return false;
+  // Preserve the legacy life (50 ms attack, then exponential decay to 0.02).
+  // The pool spends 15% of that life holding the peak and fades to ~1% by expiry.
+  _flashLight(pos, color, peak, decayRate, dist, admissionPriority, contact, kind, options) {
+    if (!pos || !(peak > 0)) return false;
     // Cull if the event is far from the player (lights far away contribute nothing visible but
     // still cost a per-fragment eval). Generous radius so nearby fights still light up.
     // Distance uses global coordinates so the cull is origin-invariant.
@@ -15370,22 +15519,17 @@ export const vfx = {
       admissionPriority,
       this._spawnAdmissionPriority,
     );
-    const slot = this._claimEventLightSlot(priority);
-    if (!slot) return false;
-    this._lastEventLightSlot = slot.slot;
-    const obj = slot.obj;
     const local = this._toLocalXZ(pos.x || 0, pos.z || 0, this._spawnLocalXZ);
-    obj.position.set(local.x, 12, local.z); // lift above the play plane
-    if (typeof color === 'number') obj.color.setHex(color);
-    else obj.color.set(color); // CSS string ('#ffb060', 'rgb(...)', named)
-    if (dist) obj.distance = dist;
-    slot.peak = peak;
-    slot.intensity = peak * 0.3; // start ramped partway (fast attack)
-    slot.decay = decayRate || 8;
-    slot.t = 0;
-    slot.sustainedKey = null;
-    slot.sustained = false;
-    return true;
+    const ttl = 0.05 + Math.max(0, Math.log(peak / 0.02)) / (decayRate > 0 ? decayRate : 8);
+    const source = this._requestEffect({ id: contact?.lightSource?.id, x: local.x, y: 12,
+      z: local.z, color, intensity: peak, range: dist || 100, priority, ttl });
+    if (source && contact) contact.lightSource = source;
+    if (source && kind) source.ground = foundryGroundEventSpec(kind, options.severity, {
+      distance: dist,
+      intensityScale: resolveVfxAccessibilityProfile(this.state?.settings).eventLightPeakScale,
+      groundSize: options.groundSize,
+    });
+    return !!source;
   },
 
   // Effective admission priority an event light for `kind` will claim. `_eventLight` uses the same
@@ -15398,109 +15542,42 @@ export const vfx = {
     return normalizeVfxAdmissionPriority(preset && preset.priority);
   },
 
-  /**
-   * The ONE pooled event light for a contact. The first receipt to ask owns it; a later receipt for
-   * the same attacker/target/tick re-arms that SAME slot only when it is strictly more
-   * player-relevant (the preferred receipt). It never claims a second light.
-   *
-   * Ownership is the slot's admission serial, not its index. A saturated pool can retire this
-   * contact's light and recycle the slot for a stronger unrelated event; a late receipt must not
-   * re-arm that stranger's light. A stale record forgets its ownership and claims normally, so the
-   * pool's own admission law still decides.
-   * @returns {boolean} true when the contact has a light.
-   */
+  // Only a more relevant receipt can re-arm this exact registry generation.
   _emitContactLight(contact, pos, kind, opts, priority) {
-    if (!contact) {
-      return this._eventLight(
-        pos, kind,
-        Number.isFinite(priority)
-          ? (opts ? { ...opts, priority } : { priority })
-          : opts,
-      );
-    }
-    const requestPriority = this._contactLightPriority(kind, opts, priority);
-    if (contact.lightOwner != null) {
-      const owned = this._lights && contact.lightSlot >= 0
-        ? this._lights[contact.lightSlot] : null;
-      if (!owned || !owned.active || owned.admissionSerial !== contact.lightSerial) {
-        contact.lightOwner = null;
-        contact.lightSlot = -1;
+    const band = this._contactLightPriority(kind, opts, priority);
+    const owned = contact?.lightSource;
+    if (owned) {
+      if (sceneLightPool(this._scene)?.registry.get(owned.id) !== owned) {
+        contact.lightOwner = contact.lightSource = null;
         contact.lightPriority = 0;
-        contact.lightSerial = -1;
-      }
+      } else if (band <= contact.lightPriority + 1e-6) return true;
     }
-    if (contact.lightOwner == null) {
-      // The explicit band must reach the pool: `_eventLight` only reads `opts.priority`, and the
-      // authored preset row is the ambient fallback, not the player's derived band.
-      const requestOpts = Number.isFinite(priority)
-        ? (opts ? { ...opts, priority } : { priority })
-        : opts;
-      const ok = this._eventLight(pos, kind, requestOpts);
-      if (ok) {
-        contact.lightOwner = kind;
-        contact.lightSlot = this._lastEventLightSlot;
-        contact.lightPriority = requestPriority;
-        const slot = this._lights && contact.lightSlot >= 0
-          ? this._lights[contact.lightSlot] : null;
-        contact.lightSerial = slot ? slot.admissionSerial : -1;
-      }
-      return ok;
-    }
-    if (requestPriority > contact.lightPriority + 1e-6
-      && this._rearmContactLightSlot(contact, pos, kind, opts, priority)) {
+    const request = { ...opts, priority: band, contact };
+    if (this._fanLightOpacity && request.peak != null) request.peak /= this._fanLightOpacity;
+    const ok = this._eventLight(pos, kind, request);
+    if (ok && contact) {
       contact.lightOwner = kind;
-      contact.lightPriority = requestPriority;
-      const slot = this._lights && contact.lightSlot >= 0
-        ? this._lights[contact.lightSlot] : null;
-      contact.lightSerial = slot ? slot.admissionSerial : -1;
+      contact.lightPriority = band;
     }
-    return true;
+    return ok;
   },
 
-  // Takeover in place: the preferred receipt changes the authorship of the contact's EXISTING
-  // light (colour, peak, decay, priority) and leaves the visible light count untouched.
-  _rearmContactLightSlot(contact, pos, kind, opts, priority) {
-    const slot = this._lights && contact && contact.lightSlot >= 0
-      ? this._lights[contact.lightSlot] : null;
-    if (!slot || !slot.active || !pos) return false;
-    // The index still points at a live light, but not necessarily THIS contact's light.
-    if (slot.admissionSerial !== contact.lightSerial) return false;
-    const o = opts || _FLASH_LIGHT_BLANK_OPTS;
-    const scaled = scalePreset(presetFor(kind, o.severity), o);
-    if (!scaled) return false;
-    const accessibility = resolveVfxAccessibilityProfile(this.state && this.state.settings);
-    const peak = (o.peak != null ? o.peak : scaled.peak)
-      * (o.peakMul != null ? o.peakMul : 1)
-      * accessibility.eventLightPeakScale;
-    if (!(peak > 0)) return false;
-    const local = this._toLocalXZ(pos.x || 0, pos.z || 0, this._spawnLocalXZ);
-    slot.obj.position.set(local.x, 12, local.z);
-    const color = o.color || scaled.color;
-    if (typeof color === 'number') slot.obj.color.setHex(color);
-    else slot.obj.color.set(color);
-    const distance = o.distance != null ? o.distance : scaled.distance;
-    if (distance) slot.obj.distance = distance;
-    slot.peak = peak;
-    slot.intensity = Math.max(slot.intensity, peak * 0.3);
-    slot.decay = o.decay != null ? o.decay : (scaled.decay || 8);
-    slot.t = 0;
-    slot.admissionPriority = this._contactLightPriority(kind, opts, priority);
-    slot.admissionSerial = this._admissionSerial++;
-    return true;
-  },
-
-  // Identity of one damage contact: attacker + target + tick. `projectile:hit` (ownerId) and
-  // `combat:damage` (attackerId) derive the same key for one hit. A receipt with no attacker — a
-  // burn tick, a field — has no contact identity and always draws on its own.
+  // Modern bolt generations distinguish simultaneous projectiles. Legacy receipts
+  // carry only attacker, target and tick, shared by hit and settled damage.
   _contactReceipt(p) {
-    if (!p) return null;
-    const attackerId = p.attackerId ?? p.ownerId ?? p.sourceId;
-    const targetId = p.targetId ?? p.entityId;
-    if (attackerId == null || targetId == null) return null;
-    const tick = Number.isFinite(p.tick)
-      ? Math.max(0, Math.trunc(p.tick))
-      : Math.max(0, Math.trunc(this.state && this.state.tick || 0));
-    const key = String(attackerId) + '\u0000' + String(targetId) + '\u0000' + tick;
+    if (p?.targetId == null) return null;
+    const bolt = p.bolt;
+    const tick = p.tick ?? this.state?.tick;
+    if (!Number.isSafeInteger(tick)) return null;
+    const attacker = p.attackerId ?? p.ownerId ?? p.sourceId;
+    let key;
+    if (bolt && p.projectileId != null) {
+      key = JSON.stringify([p.projectileId, bolt.slot, bolt.generation, bolt.life,
+        tick, p.targetId, p.targetGeneration]);
+    } else {
+      if (attacker == null || bolt || p.projectileId != null) return null;
+      key = JSON.stringify([attacker, p.targetId, tick]);
+    }
     let map = this._contactReceipts;
     if (!map) map = this._contactReceipts = new Map();
     let record = map.get(key);
@@ -15512,9 +15589,8 @@ export const vfx = {
       record = {
         tick,
         lightOwner: null,
-        lightSlot: -1,
+        lightSource: null,
         lightPriority: 0,
-        lightSerial: -1,
         damagePictured: false,
         sparksPictured: false,
       };
@@ -15524,30 +15600,9 @@ export const vfx = {
   },
 
   _decayEventLights(dt) {
-    const pool = this._lights;
-    if (!pool || this._activeLightCount <= 0) return false;
-    const ATTACK = 0.05; // seconds to reach peak after the initial partial ramp
-    for (const slot of pool) {
-      if (slot.sustainedKey != null) {
-        slot.obj.intensity = slot.intensity * EVENT_LIGHT_GAIN;
-        continue;
-      }
-      if (slot.peak <= 0) continue;
-      slot.t += dt;
-      if (slot.t < ATTACK) {
-        // fast attack toward peak
-        slot.intensity += (slot.peak - slot.intensity) * Math.min(1, dt / ATTACK);
-      } else {
-        // exponential decay toward 0
-        slot.intensity += -slot.intensity * slot.decay * dt;
-        if (slot.intensity < 0.02) {
-          this._retireEventLightSlot(slot);
-          continue;
-        }
-      }
-      slot.obj.intensity = slot.intensity * EVENT_LIGHT_GAIN;
-    }
-    return this._activeLightCount > 0;
+    // Standalone lab frames have no runtime prepare/flush. Even dt=0 publishes once.
+    advanceSceneLights(this._scene, dt, this.state?.render?.camera);
+    return this.activeEffectLights() > 0;
   },
 
   _playerPos() {
@@ -16418,8 +16473,8 @@ export const vfx = {
     // opened — hull-local wound seats with a severity, an age, and the striking weapon's own
     // color. Smoke rises from those wounds, so the flank that took the fire smokes hardest and
     // the picture reads as a damage map, not a symmetric blob. A wound inside the vent window
-    // still breathes a beat of the striking weapon's tinted vapor before it greys. Ships hurt
-    // without a recorded contact (fields, DoTs) keep the legacy centre offsets below.
+    // still breathes a beat of the striking weapon's tinted vapor before it greys.
+    const fitted = hasFittedSubsystem(this.state?.combat?.entities?.[String(e.id)]?.subsystems);
     const causeLayer = this._ensureCauseMarks();
     const wounds = causeLayer
       ? collectHullWounds(causeLayer.scars, e.id, this._causeNow(), this._woundScratch || (this._woundScratch = []))
@@ -16460,6 +16515,8 @@ export const vfx = {
         else { sx = point.x; sz = point.z; }
       }
       if (!slot) {
+        // Once the wound cools, only the port planner may vent a fitted ship.
+        if (fitted) continue;
         // pick a spot on the hull: alternate rear-ish and mid-side so the smoke looks like it's
         // venting from multiple breaches, not a single exhaust.
         const off = (k === 0 ? -0.3 : 0.25) * r + (Math.random() - 0.5) * r * 0.4;
@@ -16608,7 +16665,7 @@ export const vfx = {
         writeInstancedSpriteFields(
           this._spriteBatches, fire ? 'flipFire' : 'flipRing',
           s.x, s.y, s.z, span, span * aspect, span / aspect,
-          s.roll, s.r, s.g, s.b, op, t, s.seed, s.axis,
+          s.roll, s.r, s.g, s.b, op, t, s.seed, s.axis, s.admissionPriority,
         );
         cursor++;
         continue;
@@ -16618,7 +16675,7 @@ export const vfx = {
         writeInstancedSpriteFields(
           this._spriteBatches, 'flipSpark',
           s.x, s.y, s.z, scale * 1.15, scale * 1.15, scale * 1.15,
-          s.roll, s.r, s.g, s.b, op, t, s.seed, s.axis,
+          s.roll, s.r, s.g, s.b, op, t, s.seed, s.axis, s.admissionPriority,
         );
         cursor++;
         continue;
@@ -16643,6 +16700,7 @@ export const vfx = {
         t,
         s.seed,
         s.axis,
+        s.admissionPriority,
       );
       cursor++;
     }
@@ -16690,7 +16748,7 @@ export const vfx = {
         writeInstancedSpriteFields(
           this._spriteBatches, 'flipSmoke',
           s.x, s.y, s.z, scale * 1.3, scale * 1.3, scale * 1.3,
-          s.roll, s.r, s.g, s.b, smokeOpacity, t, s.seed, s.axis,
+          s.roll, s.r, s.g, s.b, smokeOpacity, t, s.seed, s.axis, s.admissionPriority,
         );
         continue;
       }
@@ -16711,6 +16769,7 @@ export const vfx = {
         t,
         s.seed,
         s.axis,
+        s.admissionPriority,
       );
     }
     commitInstancedSpriteBuckets(this._spriteBatches);
@@ -17211,6 +17270,44 @@ function spriteBucketValues(buckets) {
   return out;
 }
 
+// Writers build in reusable Float32 scratch. The attribute holds the last staged
+// values, including edits still pending on the coordinator after a hidden frame.
+function stageLineAttribute(owner, binding, attribute, source, vertices) {
+  const dst = attribute.array;
+  let first = -1;
+  let dirty = false;
+  for (let v = 0; v < vertices; v++) {
+    const i = v * 3;
+    if (dst[i] === source[i] && dst[i + 1] === source[i + 1] && dst[i + 2] === source[i + 2]) {
+      if (first >= 0) markDynamicBufferItems(owner, binding, first, v - first);
+      first = -1;
+      continue;
+    }
+    if (first < 0) first = v;
+    dirty = true;
+    dst[i] = source[i];
+    dst[i + 1] = source[i + 1];
+    dst[i + 2] = source[i + 2];
+  }
+  if (first >= 0) markDynamicBufferItems(owner, binding, first, vertices - first);
+  if (!owner && dirty) attribute.needsUpdate = true;
+}
+
+function commitLineStrip(record, indexCount) {
+  const owner = record.dynamicBufferOwner;
+  if (owner?.disposed) return;
+  assertDynamicBufferOwnerWritable(owner);
+  const geo = record.mesh.geometry;
+  const vertices = indexCount / 6 * 4;
+  if (vertices) {
+    const source = record.scratch || record;
+    stageLineAttribute(owner, 0, geo.attributes.position, source.positions, vertices);
+    if (source.colors) stageLineAttribute(owner, 1, geo.attributes.color, source.colors, vertices);
+  }
+  geo.setDrawRange(0, indexCount);
+  commitDynamicBufferOwner(owner, vertices);
+}
+
 function releaseVfxDynamicBufferOwner(owner) {
   if (!owner) return false;
   try {
@@ -17440,7 +17537,7 @@ function presentedLineSocket(state, entity, remote, source, pose, cable) {
       const generation = source ? a.ownerGeneration : a.targetGeneration;
       if (generation != null && generation !== entity.occupantGeneration) return null;
     }
-    const local = visualLineMount(entity, source ? a?.sourceAnchorLocal : a?.targetAnchorLocal);
+    const local = visualLineMount(entity, source ? a?.sourceAnchorLocal : a?.targetAnchorLocal, source && !remote);
     x = local?.x; y = local?.y; z = local?.z;
   }
   if (cable?.wasActive) {
@@ -17488,7 +17585,7 @@ export function writeTetherVisualEndpoints(source, target, remote, out, alpha = 
     az = sourceZ + sourceDz * scale;
   } else {
     const radius = Number.isFinite(source.radius) && source.radius > 0 ? source.radius : 6;
-    const offset = cable ? -radius : radius;
+    const offset = radius;
     ax = sourceX + Math.cos(a.rot) * offset;
     az = sourceZ + Math.sin(a.rot) * offset;
   }

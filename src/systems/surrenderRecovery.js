@@ -124,8 +124,11 @@ export const surrenderRecovery = {
   relinquishToVesselCustody(entityId) {
     const own=ensureState(this.state);
     const record=recordForEntity(own,entityId);
-    if(record){record.resolved=true;record.phase='transferred';}
     const entity=entityFor(this.state,entityId);
+    // A record left by a previous occupant of a recycled numeric id is not this hull's
+    // to relinquish; the tick loop resolves that original on its own facts.
+    if(record&&entity&&entity[RECOVERY_ENTITY_INSTANCE]!==record.id)return true;
+    if(record){record.resolved=true;record.phase='transferred';}
     if(entity?.data?.surrenderRecovery)entity.data.surrenderRecovery.phase='transferred';
     return true;
   },
@@ -189,14 +192,20 @@ export const surrenderRecovery = {
         record.resolved = true;
         continue;
       }
-      if (!entity || entity.alive === false) {
+      // Numeric ids recycle: a different live body under this id is not the prisoner.
+      // Resolve the original on its own facts without annotating, towing or paying
+      // against the foreign hull (the same instance rule as the writ branch above).
+      const foreignBody = !!entity && entity.alive !== false
+        && entity[RECOVERY_ENTITY_INSTANCE] !== record.id;
+      const body = foreignBody ? null : entity;
+      if (!body || body.alive === false) {
         if (record.recoveryKind === RECOVERY_CIVILIAN_DISABLED) {
-          this._loseCivilianRecovery(record, entity, now, 'destroyed', {
+          this._loseCivilianRecovery(record, body, now, 'destroyed', {
             killerId: record.pendingKillerId == null ? null : record.pendingKillerId,
           });
         } else {
           // Executed under an open record: the debt survives them; their crew answers it.
-          darkenSlainDebt(state, record, entity, now);
+          darkenSlainDebt(state, record, body, now);
           record.resolved = true;
           record.phase = 'lost';
         }
@@ -957,7 +966,10 @@ export const surrenderRecovery = {
     let resolved = 0;
     for (const record of Object.values(own.records)) {
       if (!record || record.resolved || record.recoveryKind !== RECOVERY_CIVILIAN_DISABLED) continue;
-      if (this._loseCivilianRecovery(record, entityFor(this.state, record.entityId), now, outcome)) resolved++;
+      // A recycled numeric id must not annotate or strip persistence from a foreign hull.
+      const entity = entityFor(this.state, record.entityId);
+      const body = entity && entity[RECOVERY_ENTITY_INSTANCE] === record.id ? entity : null;
+      if (this._loseCivilianRecovery(record, body, now, outcome)) resolved++;
     }
     return resolved;
   },

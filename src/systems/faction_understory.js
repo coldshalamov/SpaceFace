@@ -678,6 +678,16 @@ export function understoryMarket(state) {
   const u = ensureUnderstoryState(state);
   const access = understoryAccess(state);
   const sectorId = (state.world && state.world.currentSectorId) || null;
+  // Fused filter+map consumer: one pass builds the retained copy array, so no
+  // intermediate open-rows array is allocated. forEach keeps the sparse skip.
+  const openDrops = [];
+  u.drops.forEach((r) => {
+    if (r.state === 'open') openDrops.push({
+      id: r.id, kind: r.kind, pos: { ...r.pos }, sectorId: r.sectorId,
+      valueCr: num(r.valueCr), destGardenId: r.destGardenId, wild: r.wild === true,
+      expiresAt: num(r.expiresAt),
+    });
+  });
   return {
     access,
     favors: intOr(u.favors),
@@ -697,11 +707,7 @@ export function understoryMarket(state) {
       const inf = u.informants[n];
       return { name: n, owedCr: num(inf.owedCr), tipsPaid: intOr(inf.tipsPaid) };
     }),
-    drops: u.drops.filter((r) => r.state === 'open').map((r) => ({
-      id: r.id, kind: r.kind, pos: { ...r.pos }, sectorId: r.sectorId,
-      valueCr: num(r.valueCr), destGardenId: r.destGardenId, wild: r.wild === true,
-      expiresAt: num(r.expiresAt),
-    })),
+    drops: openDrops,
     whispers: u.whispers.filter((w) => w.state === 'open').map((w) => ({
       id: w.id, kind: w.kind, gardenId: w.gardenId, informant: w.informant,
       sectorId: w.sectorId, expiresAt: num(w.expiresAt),
@@ -1002,7 +1008,13 @@ export const understoryGardens = {
     if (this._saveRestoring || (this.state.run?.kind && this.state.run.kind !== 'adventure')
       || this.state.world?.currentSectorId !== UNDERSTORY_RECEIVER.sectorId) return null;
     const own = ensureUnderstoryState(this.state);
-    const existing = gardenEntities(this.state).find(e => e.data.gardenId === UNDERSTORY_RECEIVER.gardenId);
+    // First-match fusion of gardenEntities + find: same guards (incl. the
+    // load-bearing pos guard) and entityList order, early exit at the receiver.
+    let existing = null;
+    for (const e of this.state.entityList) {
+      if (e && e.alive !== false && e.pos && e.data && e.data.understoryGarden === true
+        && e.data.gardenId === UNDERSTORY_RECEIVER.gardenId) { existing = e; break; }
+    }
     if (existing && existing.hull > 0 && existing.flags?.persistent === true
       && existing.data.gardenDestroyed !== true) { own.authoredReceiver = { status: 'live' }; return existing; }
     if (existing) { own.authoredReceiver = { status: 'unavailable' }; return null; }
@@ -1111,8 +1123,12 @@ export const understoryGardens = {
 
   /** Seed a stage-1 garden unless one already overlaps the spot. Returns entity or null. */
   seedGardenAt(x, z, sectorId = null) {
-    for (const g of gardenEntities(this.state)) {
-      if (dist2(g.pos, { x, z }) <= g.radius * g.radius) return null;
+    // First-match fusion of gardenEntities: same predicate and list order, early
+    // exit at the first overlapping reef instead of materializing the whole roster.
+    for (const g of this.state.entityList) {
+      if (!g || g.alive === false || !g.pos || !g.data || g.data.understoryGarden !== true) continue;
+      const dx = g.pos.x - x, dz = g.pos.z - z;
+      if (dx * dx + dz * dz <= g.radius * g.radius) return null;
     }
     const e = spawnGarden(this.state, this.helpers, { x, z, sectorId });
     this.bus.emit('understory:gardenSeeded', {
@@ -1285,7 +1301,11 @@ export const understoryGardens = {
   _syncTidePushback() {
     const s = this.state, u = ensureUnderstoryState(s);
     const next = {};
-    for (const id of Object.keys(u.gardens)) {
+    // Own-key enumeration in Object.keys order (integer keys ascending, then
+    // insertion) without the per-tick keys array; the body runs no callbacks
+    // and mutates only `next`, so live enumeration equals the snapshot here.
+    for (const id in u.gardens) {
+      if (!Object.prototype.hasOwnProperty.call(u.gardens, id)) continue;
       const g = u.gardens[id];
       if (g && g.sectorId && g.stage >= UNDERSTORY_GARDENS.tidePushbackStage) {
         next[g.sectorId] = (next[g.sectorId] || 0) + UNDERSTORY_GARDENS.tidePushbackPerGarden;
@@ -1513,6 +1533,11 @@ export const understoryGardens = {
     // ── Shed: each reef posts on its own clock; wild stashes find the pilot. ──
     if (state.mode === 'flight' && wireOpen) {
       const tier = understoryAccessTierFor(u.favors).tier;
+      // Lazily built on the first due reef and extended at the _spawnDrop push
+      // below: the per-reef open-drop test becomes one set lookup instead of a
+      // rescan of u.drops (bounded: maxOpenDrops + dropLogKeep rows). Nothing
+      // else in this loop mutates drop states; the table is call-local.
+      let openGardenIds = null;
       for (const e of gardens) {
         if (openCount >= UNDERSTORY_QUIET.maxOpenDrops) break;
         if ((e.data.gardenStage | 0) < UNDERSTORY_QUIET.dropStage) continue;
@@ -1521,16 +1546,36 @@ export const understoryGardens = {
         if (num(state.simTime) < num(rec.nextDropAt)) continue;
         rec.nextDropAt = num(state.simTime) + UNDERSTORY_QUIET.dropPeriodS
           + frac('u-drop-gap', e.data.gardenId, u.seq) * UNDERSTORY_QUIET.dropJitterS;
-        if (u.drops.some((r) => r.state === 'open' && r.gardenId === e.data.gardenId)) continue;
-        // Addressed work needs a second live reef to be bound for; a lone reef stashes.
-        const others = gardens.filter((g) => g !== e && g.data && g.data.gardenId);
-        let kind = 'stash', dest = null;
-        if (tier >= UNDERSTORY_QUIET.consignTier && others.length
-            && frac('u-consign', e.data.gardenId, u.seq) < UNDERSTORY_QUIET.consignShare) {
-          dest = others[hash32('u-destpick', e.data.gardenId, u.seq) % others.length];
-          kind = 'consignment';
+        if (openGardenIds === null) {
+          openGardenIds = new Set();
+          for (const r of u.drops) {
+            if (r.state === 'open' && !(typeof r.gardenId === 'number' && Number.isNaN(r.gardenId))) {
+              openGardenIds.add(r.gardenId);
+            }
+          }
         }
-        this._spawnDrop(state, u, {
+        if (openGardenIds.has(e.data.gardenId)) continue;
+        // Addressed work needs a second live reef to be bound for; a lone reef stashes.
+        // Fused filter+pick: count the eligible entries first (same predicate and
+        // order, duplicates included), then walk to the picked ordinal — no
+        // transient others array. frac/hash32 stay pure and seq is untouched here.
+        let kind = 'stash', dest = null;
+        if (tier >= UNDERSTORY_QUIET.consignTier) {
+          let otherCount = 0;
+          for (const g of gardens) if (g !== e && g.data && g.data.gardenId) otherCount++;
+          if (otherCount && frac('u-consign', e.data.gardenId, u.seq) < UNDERSTORY_QUIET.consignShare) {
+            const pick = hash32('u-destpick', e.data.gardenId, u.seq) % otherCount;
+            let ordinal = 0;
+            for (const g of gardens) {
+              if (g !== e && g.data && g.data.gardenId) {
+                if (ordinal === pick) { dest = g; break; }
+                ordinal++;
+              }
+            }
+            kind = 'consignment';
+          }
+        }
+        const dropped = this._spawnDrop(state, u, {
           kind, anchor: { x: e.pos.x, z: e.pos.z, radius: e.radius },
           sectorId: rec.sectorId || e.data.sectorId,
           gardenId: e.data.gardenId,
@@ -1540,6 +1585,7 @@ export const understoryGardens = {
           informant: rec.informant,
         });
         openCount++;
+        openGardenIds.add(dropped.gardenId);
         this._log(state, this._pickLine(
           kind === 'consignment' ? DROP_BARKS.consignment : DROP_BARKS.stash, e.data.gardenId));
       }
@@ -1591,15 +1637,27 @@ export const understoryGardens = {
     }
     // A tagged pod with no open record is a restored leftover or an already-settled row —
     // stamp it once so it is ordinary mass, never a second resolution.
+    // The open-row table is built lazily on the first tagged pod and read-only
+    // after: this loop mutates only pod data flags, never drop rows, so the
+    // table equals a fresh some() scan for every pod, tied rows included.
+    let openByDropId = null;
     for (const e of state.entityList) {
       const d = e && e.data;
       if (!d || d.understoryCacheId == null || d.understoryResolved === true) continue;
+      if (openByDropId === null) {
+        openByDropId = new Map();
+        for (const r of u.drops) {
+          if (r.state !== 'open') continue;
+          if (typeof r.id === 'number' && Number.isNaN(r.id)) continue;
+          let bucket = openByDropId.get(r.id);
+          if (!bucket) { bucket = []; openByDropId.set(r.id, bucket); }
+          bucket.push(r);
+        }
+      }
       // The open row must name THIS occupant — an id alone is not enough: a reset
       // seq reuses drop:n ordinals, and the stale pod under an old body must stamp.
-      const hasOpen = u.drops.some((r) => r.state === 'open'
-        && r.id === d.understoryCacheId
-        && r.entityId === e.id
-        && (r.gen == null || r.gen === e.occupantGeneration));
+      const bucket = (typeof d.understoryCacheId === 'number' && Number.isNaN(d.understoryCacheId)) ? undefined : openByDropId.get(d.understoryCacheId);
+      const hasOpen = !!bucket && bucket.some((r) => r.entityId === e.id && (r.gen == null || r.gen === e.occupantGeneration));
       if (!hasOpen) d.understoryResolved = true;
     }
     this._gcClosed(u.drops, UNDERSTORY_QUIET.dropLogKeep);
@@ -1745,6 +1803,11 @@ export const understoryGardens = {
 
     // Post on each reef's own clock — one open whisper per reef, a bounded wire.
     if (state.mode === 'flight' && wireOpen) {
+      // One lazy pass replaces the per-reef some()+reduce() pair: open count and
+      // the set of gardens holding an open whisper, extended at the
+      // _postWhisper push below. Bounded: maxOpenWhispers + whisperLogKeep rows.
+      let openGardenIds = null;
+      let openCount = 0;
       for (const e of gardens) {
         if ((e.data.gardenStage | 0) < UNDERSTORY_QUIET.whisperStage) continue;
         const rec = u.gardens[e.data.gardenId];
@@ -1752,10 +1815,23 @@ export const understoryGardens = {
         if (num(state.simTime) < num(rec.nextWhisperAt)) continue;
         rec.nextWhisperAt = num(state.simTime) + UNDERSTORY_QUIET.whisperPeriodS
           + frac('u-whisper-gap', e.data.gardenId, u.seq) * UNDERSTORY_QUIET.whisperJitterS;
-        const openForGarden = u.whispers.some((w) => w.state === 'open' && w.gardenId === e.data.gardenId);
-        const openCount = u.whispers.reduce((n, w) => n + (w.state === 'open' ? 1 : 0), 0);
-        if (openForGarden || openCount >= UNDERSTORY_QUIET.maxOpenWhispers) continue;
+        if (openGardenIds === null) {
+          openGardenIds = new Set();
+          for (const w of u.whispers) {
+            if (w.state === 'open') {
+              openCount++;
+              if (!(typeof w.gardenId === 'number' && Number.isNaN(w.gardenId))) {
+                openGardenIds.add(w.gardenId);
+              }
+            }
+          }
+        }
+        if (openGardenIds.has(e.data.gardenId) || openCount >= UNDERSTORY_QUIET.maxOpenWhispers) continue;
         this._postWhisper(state, u, e, rec);
+        openCount++;
+        if (!(typeof e.data.gardenId === 'number' && Number.isNaN(e.data.gardenId))) {
+          openGardenIds.add(e.data.gardenId);
+        }
       }
     }
 
@@ -1823,16 +1899,27 @@ export const understoryGardens = {
     const band = understoryNoticeBand(u.notice);
     if (band === 'marked' || band === 'hunted') return;
     let openMarked = u.drops.reduce((n, r) => n + (r.state === 'open' && r.kind === 'marked' ? 1 : 0), 0);
+    // Lazily built first-match table (informant name -> earliest live garden
+    // whose record names them) replaces the per-name gardens.find rescan.
+    // Gardens and their informant fields are not mutated by this loop (only
+    // informant tab counters and the drops ledger move), and the table is
+    // call-local, so a nested tick builds its own.
+    let liveByInformant = null;
     for (const name of Object.keys(u.informants)) {
       const inf = u.informants[name];
       if (!isObj(inf) || num(inf.owedCr) < UNDERSTORY_QUIET.owedTipCr) continue;
       if (openMarked >= UNDERSTORY_QUIET.maxOpenMarked) break;
+      if (liveByInformant === null) {
+        liveByInformant = new Map();
+        for (const ge of gardens) {
+          const g = u.gardens[ge.data && ge.data.gardenId];
+          const infName = g && g.informant;
+          if (g && !liveByInformant.has(infName)) liveByInformant.set(infName, ge);
+        }
+      }
       // The gift plants at the informant's reef — the live garden first, its record after.
       let anchor = null, sectorId = null, gardenId = null;
-      const live = gardens.find((e) => {
-        const g = u.gardens[e.data && e.data.gardenId];
-        return g && g.informant === name;
-      });
+      const live = liveByInformant.get(name) || null;
       if (live) {
         anchor = { x: live.pos.x, z: live.pos.z, radius: live.radius };
         gardenId = live.data.gardenId;
@@ -1881,7 +1968,10 @@ export const understoryGardens = {
     // Any kill inside a garden's watch ring — the reef saw the gun.
     const pos = (p.pos && Number.isFinite(p.pos.x)) ? p.pos : victim.pos;
     if (!pos) return;
-    for (const g of gardenEntities(state)) {
+    // First-match fusion of gardenEntities: same predicate/order, raise once and
+    // return at the first reef in reach instead of materializing the whole roster.
+    for (const g of state.entityList) {
+      if (!g || g.alive === false || !g.pos || !g.data || g.data.understoryGarden !== true) continue;
       const reach = UNDERSTORY_QUIET.watchRadius + (Number(g.radius) || 0);
       if (dist2(pos, g.pos) <= reach * reach) {
         this._raiseNotice(state, u, UNDERSTORY_QUIET.killNearGarden, 'watched_kill');

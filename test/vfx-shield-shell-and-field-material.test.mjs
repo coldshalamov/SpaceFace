@@ -298,3 +298,129 @@ test('every powered tool is built from stiff hardware AND a working membrane, at
     owner.dispose();
   }
 });
+
+import {
+  clearShieldContactsForGeneration, submitShieldHit, readShieldContactMeta, shieldStrikeRecord, sampleShieldLoad, SHIELD_LOW_CHARGE,
+  SHIELD_LOW_GAIN, SHIELD_RADIANCE_CAP,
+} from '../src/render/weapons/shieldContacts.js';
+import { SHIELD_FLEX_GLSL } from '../src/render/weapons/shieldShell.js';
+import { swarmCombatShieldRadius } from '../src/render/weapons/shieldBubblePresentation.js';
+import { resolveLatchShieldBite, resolveLineShieldSustain } from '../src/render/vfx/lineShieldBite.js';
+
+test('FX-38 merges the loaded face, keeps opposing fronts and releases the old occupant', () => {
+  const entityId = 'merge';
+  const p = { entityId, occupantGeneration: 1, origin: [1,0,0], incident: [-1,0,2], absorbed: 8 };
+  submitShieldHit(p);
+  ageShieldContacts(.012);
+  submitShieldHit({ ...p, origin: [1,.1,0], absorbed: 3, incident: [0,1,0] });
+  const [seat] = readShieldContactMeta(entityId);
+  assert.equal(seat.absorbed, 11);
+  assert.ok(seat.origin.y > 0 && seat.origin.y < .05 && seat.tangent.z > .99);
+  assert.equal(seat.age, 0);
+  submitShieldHit({ ...p, origin: [-1,0,0] });
+  assert.equal(shieldStrikeRecord(entityId).cursor, 2);
+  assert.equal(readShieldContactMeta(entityId).length, 2);
+  const wire = readShieldContacts(entityId);
+  assert.equal(wire[3], SHIELD_RADIANCE_CAP);
+  assert.equal(wire[7], SHIELD_RADIANCE_CAP);
+  const mid = 1 - Math.cos(Math.PI/4);
+  assert.ok(.035 + (wire[0]-1)*.62 < mid);
+  ageShieldContacts(.1);
+  assert.ok(.035 + (wire[0]-1)*.62 > mid && wire[0] !== -wire[4]);
+  assert.ok(wire[3] < SHIELD_RADIANCE_CAP && wire[7] < SHIELD_RADIANCE_CAP);
+  assert.equal(hasShieldContact(entityId, 2), false);
+  assert.equal(readShieldContacts(entityId), null);
+  submitShieldHit({ entityId, brokeShield: true });
+  assert.equal(shieldStrikeRecord(entityId), null);
+});
+
+test('FX-38 low charge interrupts one azimuth, sparse bands keep the same tear geometry', () => {
+  const p = { origin: [1,0,0], fraction: SHIELD_LOW_CHARGE/2 };
+  submitShieldHit({ ...p, entityId: 'thin' });
+  assert.ok(Math.abs(readShieldContacts('thin')[3]-SHIELD_LOW_GAIN) < 1e-6);
+  for (const quality of ['low','high']) submitShieldHit({ ...p, entityId: quality, quality, brokeShield: true });
+  assert.equal(readShieldContacts('low')[0]-16, readShieldContacts('high')[0]);
+  ageShieldContacts(.07);
+  assert.equal(readShieldContacts('low')[3], readShieldContacts('high')[3]);
+  assert.match(SHIELD_SHELL_GLSL, /lowTank\*smoothstep.*sin\(hexAz/);
+  assert.match(SHIELD_SHELL_GLSL, /bands\*fringe/);
+  assert.match(SHIELD_SHELL_GLSL, /smoothstep\(0.0,0.14,1.0-d\)/);
+  assert.match(SHIELD_FLEX_GLSL, /facing <= 0.0/);
+  assert.match(SHIELD_FLEX_GLSL, /return 0.052\*opening/);
+  assert.match(SHIELD_FLEX_GLSL, /-0.127\*bowl\*bowl\*recover/);
+  assert.match(SHIELD_FLEX_GLSL, /1.0\+clamp\(load,-0.12,0.052\)/);
+  assert.equal(swarmCombatShieldRadius(10), 4.2);
+  assert.equal(swarmCombatShieldRadius(1), 1.5);
+  clearShieldContacts();
+});
+
+test('FX-38 B1 double-submit same frame attributes absorbed to the merged seat', () => {
+  // Ordinary bolt route: presenter handleHit and the VFX combat:damage branch both
+  // submit through addShieldContact in the same frame. The merged seat's serial
+  // advances twice; the charge delta must still land on it exactly once.
+  clearShieldContacts();
+  const run = (id, submits) => {
+    const entity = { id, shield: 100, shieldMax: 100 };
+    const data = {};
+    sampleShieldLoad(entity, data, 100);
+    for (let i = 0; i < submits; i++) addShieldContact(id, -1, 0.12, 0, 1);
+    entity.shield = 50;
+    sampleShieldLoad(entity, data, 100);
+    const seats = readShieldContactMeta(id);
+    assert.equal(seats.length, 1, `${id}: one merged seat`);
+    return seats[0];
+  };
+  const dbl = run('dblbolt', 2);
+  assert.equal(dbl.absorbed, 50, 'double-submit delta attributed to merged seat');
+  assert.equal(dbl.overload, true, 'overload seams fire for ordinary bolts');
+  assert.equal(dbl.fraction, 0.5);
+  assert.equal(dbl.low, false);
+  const sgl = run('sglbolt', 1);
+  assert.equal(sgl.absorbed, 50, 'single-submit behaviour unchanged');
+  assert.equal(sgl.overload, true);
+  clearShieldContacts();
+});
+
+test('FX-38 Line latch and repeated live cadence hold one slot', () => {
+  const target = { id: 'tow', pos: { x: 0, z: 0 }, shield: 80 };
+  const bite = resolveLatchShieldBite(target, 5, 0);
+  assert.ok(bite.tangent.y > .9);
+  addShieldContact(target.id, bite.dirX, .12, bite.dirZ, bite.strength);
+  for (let i = 1; i <= 3; i++) {
+    ageShieldContacts(.22);
+    const sustain = resolveLineShieldSustain(.23*i, .23*(i-1), .8, 0, true);
+    assert.ok(sustain.refresh);
+    addShieldContact(target.id, bite.dirX, .12, bite.dirZ, sustain.strength);
+    const wire = readShieldContacts(target.id);
+    assert.ok(Math.hypot(wire[0],wire[1],wire[2]) > 1.9, 'sustain never relaunches the wave');
+    assert.equal(shieldStrikeRecord(target.id).cursor, 1);
+    assert.equal(readShieldContactMeta(target.id).length, 1);
+  }
+  clearShieldContacts();
+});
+
+test('FX-38 an unstamped legacy seat cannot cross into a known generation', () => {
+  const id = 'recycled';
+  addShieldContact(id, 1, .12, 0, 1);
+  assert.equal(readShieldContactMeta(id).length, 1);
+  clearShieldContactsForGeneration(id, 4);
+  assert.equal(readShieldContactMeta(id, 4).length, 0);
+  assert.equal(shieldStrikeRecord(id).occupantGeneration, 4);
+  clearShieldContacts(id);
+});
+
+test('FX-38 reduced-flash latch restarts the front while sustain carries it', () => {
+  for (const refresh of [false, true]) {
+    const target = { id: 'reduced', pos: { x: 0, z: 0 }, shield: 80, occupantGeneration: 3 };
+    const bite = resolveLatchShieldBite(target, 5, 0);
+    addShieldContact(target.id, bite.dirX, .12, bite.dirZ, bite.strength, bite);
+    ageShieldContacts(.04); // within the merge window for both kinds of bite
+    addShieldContact(target.id, bite.dirX, .12, bite.dirZ, .5, { ...bite, refresh });
+    const seats = readShieldContactMeta(target.id, 3);
+    assert.equal(seats.length, 1);
+    assert.equal(seats[0].age, 0);
+    if (refresh) assert.ok(seats[0].carriedSpread > 0);
+    else assert.equal(seats[0].carriedSpread, 0);
+    clearShieldContacts(target.id);
+  }
+});

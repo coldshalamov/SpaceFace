@@ -29,7 +29,8 @@ export function clearMap(map) {
 export function favorOpenShoulder(rec, danger) {
   const mask = CONTEXT_SLOTS - 1;
   const seat = Math.round(Math.atan2(rec.dodgeZ, rec.dodgeX) / SLOT_ANGLE) & mask;
-  if (danger[seat] > 0.30 && danger[seat] > danger[(seat + CONTEXT_SLOTS / 2) & mask] + 0.20) {
+  const seatDanger = danger[seat];
+  if (seatDanger > 0.30 && seatDanger > danger[(seat + CONTEXT_SLOTS / 2) & mask] + 0.20) {
     rec.dodgeX = -rec.dodgeX;
     rec.dodgeZ = -rec.dodgeZ;
   }
@@ -109,34 +110,48 @@ export function writeSweptCircleDanger(map, ox, oz, d2, radius, reach, vx, vz, s
  * When nothing is interesting (all masked or zero) it falls back to the least dangerous slot.
  */
 export function chooseDirection(interest, danger, out, slack = 0.08) {
+  // One read per slot per pass: the maps are rewritten by the caller only
+  // between decisions, never during this call (no writes or callbacks here),
+  // so the cached slot values below are the same bits the maps hold.
   let minDanger = Infinity;
-  for (let i = 0; i < CONTEXT_SLOTS; i++) if (danger[i] < minDanger) minDanger = danger[i];
+  for (let i = 0; i < CONTEXT_SLOTS; i++) {
+    const di = danger[i];
+    if (di < minDanger) minDanger = di;
+  }
   const cut = minDanger + slack;
   let best = -1;
   let bestScore = -Infinity;
+  let bestDanger = Infinity;
   for (let i = 0; i < CONTEXT_SLOTS; i++) {
-    if (danger[i] > cut) continue;
+    const di = danger[i];
+    if (di > cut) continue;
     // Within the admitted band, residual danger still shades the pick.
-    const score = interest[i] - (danger[i] - minDanger) * 0.5;
-    if (score > bestScore) { bestScore = score; best = i; }
+    const score = interest[i] - (di - minDanger) * 0.5;
+    if (score > bestScore) { bestScore = score; best = i; bestDanger = di; }
   }
-  if (best < 0 || !(interest[best] > 1e-4)) {
+  let ic = best >= 0 ? interest[best] : 0;
+  if (best < 0 || !(ic > 1e-4)) {
     let safest = 0;
-    for (let i = 1; i < CONTEXT_SLOTS; i++) if (danger[i] < danger[safest]) safest = i;
-    if (best < 0 || danger[safest] + slack < danger[best]) best = safest;
+    let safestDanger = danger[0];
+    for (let i = 1; i < CONTEXT_SLOTS; i++) {
+      const di = danger[i];
+      if (di < safestDanger) { safest = i; safestDanger = di; }
+    }
+    if (best < 0 || safestDanger + slack < bestDanger) {
+      best = safest; bestDanger = safestDanger; ic = interest[best];
+    }
   }
   const l = (best + CONTEXT_SLOTS - 1) % CONTEXT_SLOTS;
   const r = (best + 1) % CONTEXT_SLOTS;
   const il = danger[l] > cut ? 0 : interest[l];
   const ir = danger[r] > cut ? 0 : interest[r];
-  const ic = interest[best];
   const denom = il - 2 * ic + ir;
   let offset = denom < -1e-6 ? 0.5 * (il - ir) / denom : 0;
   if (offset > 0.5) offset = 0.5; else if (offset < -0.5) offset = -0.5;
   const angle = (best + offset) * SLOT_ANGLE;
   out.x = Math.cos(angle);
   out.z = Math.sin(angle);
-  out.danger = danger[best];
+  out.danger = bestDanger;
   out.interest = ic;
   return out;
 }

@@ -66,7 +66,7 @@ function routeFacts(profileId, index) {
     ambientTrafficCount: 5,
     entityCount: loaded ? 340 : 332,
     colliderCount: loaded ? 286 : 281,
-    spatialHash: { queries: loaded ? 1400 : 1200, candidates: loaded ? 6200 : 5100 },
+    spatialQuery: { queries: loaded ? 1400 : 1200, candidates: loaded ? 6200 : 5100 },
     activeHeistCount: loaded ? 1 : 0,
     capsulePresent: loaded,
     capsuleAdmission: loaded ? 'ready' : null,

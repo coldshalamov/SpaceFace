@@ -109,11 +109,11 @@ function classOf(rec) {
   }
 }
 
-function newTurn() {
+function newTurn(scratch) {
   return {
     open: false, cls: -1, lg: null, ag: null, durable: null, rebuild: null,
-    retired: [], births: new Map(), spawnInfos: [], vitals: [],
-    events: [], eventTicks: [], eventIndex: 0, skip: null, atomic: false, lastRecordAtMs: 0,
+    retired: scratch.retired, births: scratch.births, spawnInfos: [], vitals: [],
+    events: [], eventTicks: scratch.eventTicks, eventIndex: 0, skip: null, atomic: false, lastRecordAtMs: 0,
     journalLo: -1, journalHi: -1, fullRebuild: false, rebuildGeneration: 0, fullRebuildStart: null,
     tick: -Infinity, simTime: NaN, post: false, records: 0,
   };
@@ -133,10 +133,32 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
   const durables = new Map(); // sequence -> durable message, until its 'post' marker applies
   let lastDurableArrived = 0;
   let lastPostApplied = 0;
+  // Ring epoch of the incarnation these durable watermarks belong to. A replacement
+  // producer restarts durable sequences at 0/1, so a newer epoch resets them instead of
+  // letting the old incarnation's watermark satisfy (or stale-skip) the new one's markers.
+  let durablesEpoch = null;
+  // Last ring sequence whose turn fully closed (structural facts flushed, events replayed,
+  // post applied where there was one). A slot may be fed only once the closed prefix reaches
+  // the turn it was published in: until then a delayed spill still holds that turn's
+  // destruction/award records, and a newer slot must not overtake them.
+  let closedThroughSeq = null;
+  const initialCursor = consumer.nextSeq >>> 0;
+  function prefixReady(required, end) {
+    // Both ends are exclusive. The first empty turn and a turn ending at
+    // uint32 wrap can both carry zero; neither is an unconditional bypass.
+    const cursor = closedThroughSeq === null ? initialCursor : (closedThroughSeq + 1) >>> 0;
+    return required <= lastPostApplied && ((cursor - end) | 0) >= 0;
+  }
   let held = null; // a record taken from the consumer that has to wait (durable not here, events first)
+  let heldCls = C_SKIP; // that record's class, fixed when it was taken: a waiting drain never
+  // reinterprets the wire words (kind/type/phase) of a record it already consumed.
   let taken = null;
   const takeOne = (rec) => { taken = rec; };
-  let turn = newTurn();
+  // Turn-private scratch the lane hooks never see (retired packs, births, event ticks): created
+  // once per transport and emptied only by a completed closeTurn, so command-only turns allocate
+  // no structural containers and a torn, budget-stopped or durable-held turn keeps its rows.
+  const turnScratch = { retired: [], births: new Map(), eventTicks: [] };
+  let turn = newTurn(turnScratch);
   // The presented lives: id -> { gen (journal generation), rev (last journal revision minted) }.
   const lives = new Map();
   let lastRecordTick = -Infinity;
@@ -159,7 +181,7 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
     eventsReplayed: 0, eventSlices: 0, spawnRecords: 0, retiredRecords: 0, visualRecords: 0,
     journalSpawns: 0, journalDestroys: 0, journalVisuals: 0, journalRebuilds: 0, staleMarkers: 0,
     skippedRecords: 0, unpresentedDestroys: 0, tableCopies: 0, tableRowsCopied: 0, tableLifeMisses: 0, tableRecopies: 0,
-    completedTicks: 0, cosmeticShed: 0, tornTurnHolds: 0,
+    completedTicks: 0, cosmeticShed: 0, tornTurnHolds: 0, overflowHolds: 0,
   };
 
   // ---- presentation journal minting ---------------------------------------------------------
@@ -184,7 +206,7 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
     const kinds = new Uint8Array(Math.max(1, n));
     const typeIndex = new Uint16Array(Math.max(1, n));
     const typeTable = [];
-    const typeSlots = new Map();
+    let typeSlots;
     for (let i = 0; i < n; i++) {
       const o = i * JOURNAL_STRIDE;
       const id = pending.ids[i];
@@ -218,8 +240,16 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
       scalars[o + 17] = pending.visuals[i];
       kinds[i] = pending.kinds[i];
       const type = pending.types[i] || row?.type || '';
+      // Most bursts are a single type. Slot zero is already zeroed in typeIndex.
+      if (!typeTable.length) typeTable.push(type);
+      if (type === typeTable[0]) continue;
+      typeSlots ??= new Map();
       let slot = typeSlots.get(type);
-      if (slot === undefined) { slot = typeTable.length; typeTable.push(type); typeSlots.set(type, slot); }
+      if (slot === undefined) {
+        slot = typeTable.length;
+        typeTable.push(type);
+        typeSlots.set(type, slot);
+      }
       typeIndex[i] = slot;
     }
     const pack = { count: n, start, end, scalars, kinds, typeIndex, typeTable };
@@ -240,7 +270,7 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
    * then the rebuild's retire-missing pass and the pack's retirements): a rebuild pack, the
    * retirements of lives not reborn this turn, and a SPAWN record for every birth.
    */
-  function flushStructural() {
+  function flushStructural(appendVisuals = false) {
     if (turn.rebuild) {
       const r = turn.rebuild;
       turn.rebuild = null;
@@ -265,17 +295,19 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
     }
     if (turn.retired.length) {
       const destroyIds = [];
-      for (const r of turn.retired) {
-        // A life retired and reborn under the same id in one turn keeps its facade row (legacy
-        // finalLives); every other retirement removes the row.
-        if (!turn.births.has(r.id)) destroyIds.push(r.id);
-        const life = lives.get(r.id);
-        if (life && life.gen === r.gen) {
-          queueJournal(JOURNAL_DESTROY, r.id, r.gen, life.rev + 1, r.tick, r.type);
-          lives.delete(r.id);
-          stats.journalDestroys++;
-        } else {
-          stats.unpresentedDestroys++;
+      for (const { ids, generations, ticks, types } of turn.retired) {
+        for (let i = 0; i < ids.length; ++i) {
+          const id = ids[i];
+          // A replacement with the same id keeps its facade row.
+          if (!turn.births.has(id)) destroyIds.push(id);
+          const life = lives.get(id);
+          if (life && life.gen === generations?.[i]) {
+            queueJournal(JOURNAL_DESTROY, id, life.gen, life.rev + 1, ticks?.[i], types?.[i]);
+            lives.delete(id);
+            stats.journalDestroys++;
+          } else {
+            stats.unpresentedDestroys++;
+          }
         }
       }
       turn.retired.length = 0;
@@ -297,7 +329,9 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
       }
       turn.births.clear();
     }
-    flushJournal(false);
+    // A following visual record sees these same lives. Publish their ordered records
+    // as one segment. The rebuild above always installs its own replacement pack.
+    if (!appendVisuals) flushJournal(false);
   }
 
   function applyVisuals(v) {
@@ -319,7 +353,9 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
     return Number.isSafeInteger(turn.lg) ? turn.lg : lane.lifecycleGeneration();
   }
 
-  function closeTurn() {
+  // `throughSeq` overrides the closed-prefix watermark when the record that triggered this
+  // close already belongs to the next turn (class drop): the prefix then ends before it.
+  function closeTurn(throughSeq = null) {
     if (!turn.open) return;
     flushStructural();
     lane.closeTurn({
@@ -344,8 +380,16 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
       });
       stats.completedTicks++;
     }
+    if (turn.records > 0 && Number.isSafeInteger(consumer.nextSeq)) {
+      closedThroughSeq = throughSeq !== null ? throughSeq >>> 0 : (consumer.nextSeq - 1) >>> 0;
+    }
     stats.turns++;
-    turn = newTurn();
+    // Only a completed close empties the reusable scratch: the budget-stop, missing-durable
+    // and torn-rebuild paths return before this with the rows still buffered for later records.
+    turnScratch.retired.length = 0;
+    turnScratch.births.clear();
+    turnScratch.eventTicks.length = 0;
+    turn = newTurn(turnScratch);
   }
 
   /** Replay the turn's buffered bus events. False when the budget ran out (the rest waits). */
@@ -360,18 +404,11 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
     }
     lane.reconcile();
     if (turn.eventIndex === 0) {
-      lane.noteEvents(events);
-      let skip = events.length > 8 ? lane.coalescedSkips(events) : null;
-      // Behind the table: cosmetic cues a quarter second old are dropped, not replayed late
-      // (the legacy reply shed). Indices, so the coalesce set and a sliced resume stay valid.
-      const stale = tableSlot && typeof lane.staleCosmeticSkips === 'function'
-        ? lane.staleCosmeticSkips(events, tableSlot.simTime) : null;
-      if (stale) {
-        if (skip) for (const i of stale) skip.add(i);
-        else skip = stale;
-        stats.cosmeticShed += stale.size;
-      }
-      turn.skip = skip;
+      // The lane takes this batch once: which indices to skip (both drop sets merged) and the
+      // exact count it shed. Indices, so a sliced resume stays valid on the same answer.
+      const batch = lane.takeEventBatch(events, tableSlot ? tableSlot.simTime : NaN, events.length > 8);
+      stats.cosmeticShed += batch.stale;
+      turn.skip = batch.skip;
     }
     const first = turn.eventIndex;
     let finished = true;
@@ -418,11 +455,18 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
       stats.skippedRecords++;
       return;
     }
-    if (turn.open && (cls < turn.cls || cls === C_OPEN)) closeTurn();
+    if (turn.open && (cls < turn.cls || cls === C_OPEN)) {
+      // The triggering record is already consumed and belongs to the next turn, so the
+      // closed prefix ends at the sequence before it.
+      closeTurn((consumer.nextSeq - 2) >>> 0);
+    }
     turn.open = true;
     turn.cls = cls;
     turn.records++;
-    turn.lastRecordAtMs = clock();
+    // Only tornRebuildHold reads this stamp, and only while a rebuild awaits its spawn run:
+    // sample at the rebuild record and at the retired/spawn records following it (through
+    // C_SPAWN), never on ordinary records.
+    if (cls === C_REBUILD || (turn.rebuild !== null && cls <= C_SPAWN)) turn.lastRecordAtMs = clock();
     if (Number.isFinite(rec.tick) && rec.tick > turn.tick) turn.tick = rec.tick;
     if (Number.isFinite(rec.tick)) lastRecordTick = rec.tick;
     stats.records++;
@@ -443,9 +487,9 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
         const r = rec.payload || {};
         if (Number.isSafeInteger(r.lifecycleGeneration)) turn.lg = r.lifecycleGeneration;
         const ids = Array.isArray(r.ids) ? r.ids : [];
-        for (let i = 0; i < ids.length; i++) {
-          turn.retired.push({ id: ids[i], gen: r.generations?.[i], type: r.types?.[i], tick: r.ticks?.[i] });
-        }
+        // The ring decodes an owned payload. Keep its columns intact until the spawn
+        // run completes instead of reconstructing a separate object for every death.
+        if (ids.length) turn.retired.push(r);
         stats.retiredRecords += ids.length;
         break;
       }
@@ -468,7 +512,7 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
         break;
       }
       case C_VISUAL:
-        flushStructural();
+        flushStructural(true);
         if (Number.isSafeInteger(rec.payload?.lifecycleGeneration)) turn.lg = rec.payload.lifecycleGeneration;
         applyVisuals(rec.payload);
         stats.visualRecords++;
@@ -538,9 +582,14 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
   /** True when a marker can apply now; false when its durable message has not arrived. */
   function markerReady(rec) {
     const sequence = rec.payload?.sequence;
+    // The shared ring may outrun postMessage on a worker replacement. Hold a
+    // new epoch's first marker even when its sequence was spent by the old one.
+    if (durablesEpoch !== null && Number.isSafeInteger(rec.epoch) && rec.epoch !== durablesEpoch) {
+      return ((rec.epoch - durablesEpoch) | 0) > 0 ? false : null;
+    }
     if (durables.has(sequence)) return true;
-    if (!Number.isSafeInteger(sequence) || sequence <= lastPostApplied || sequence <= lastDurableArrived) {
-      // A marker for a message already applied or never coming (an older producer epoch).
+    if (!Number.isSafeInteger(sequence) || sequence <= lastPostApplied) {
+      // A later durable may arrive first. Only a completed post proves this one stale.
       return null;
     }
     return false;
@@ -554,6 +603,25 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
   function tornRebuildHold() {
     return turn.open && turn.rebuild !== null && turn.cls <= C_SPAWN
       && clock() - turn.lastRecordAtMs < LEAN_TORN_TURN_HOLD_MS;
+  }
+
+  /**
+   * True while the consumer cannot deliver the next sequence yet (its record is in a spill
+   * still in flight, or the producer's write sequence is ahead of the read sequence). The
+   * records already consumed from the open turn are a durable prefix of a turn the producer
+   * has not finished delivering: they stay buffered in that turn, unclosed, until the missing
+   * record arrives. Closing here would release the turn's completed tick ahead of the missing
+   * record's outcomes and mint the remaining suffix as a second turn.
+   */
+  function consumerWaiting() {
+    if (consumer.waitingForSeq != null) return true;
+    const header = consumer.header;
+    return !!header && ((Atomics.load(header, RING_WRITE_SEQ) >>> 0) !== (consumer.nextSeq >>> 0));
+  }
+
+  /** True while the open turn already took its durable 'open' and its 'post' has not applied. */
+  function awaitingDurablePost() {
+    return turn.open && turn.durable != null && !turn.post;
   }
 
   function takeRecord() {
@@ -570,12 +638,35 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
     receiveDurable(msg) {
       if (!msg || typeof msg !== 'object') return;
       stats.durablesReceived++;
+      // A replacement incarnation (newer ring epoch) restarts durable sequences from zero:
+      // reset the watermarks before queueing anything of its, and drop a held marker of the
+      // old incarnation whose durable will never arrive. Messages without a ring epoch
+      // (the in-process harness) keep the single-incarnation behavior.
+      const ringEpoch = Number.isSafeInteger(msg.ringEpoch) ? msg.ringEpoch >>> 0 : null;
+      let staleIncarnation = false;
+      if (ringEpoch !== null && durablesEpoch !== null
+          && ((ringEpoch - durablesEpoch) | 0) !== 0) {
+        if (((ringEpoch - durablesEpoch) | 0) > 0) {
+          durables.clear();
+          lastDurableArrived = 0;
+          lastPostApplied = 0;
+          durablesEpoch = ringEpoch;
+          if (held && ((held.epoch - ringEpoch) | 0) < 0
+              && (heldCls === C_OPEN || heldCls === C_PRE || heldCls === C_POST)) {
+            held = null;
+            heldCls = C_SKIP;
+            stats.staleMarkers++;
+          }
+        } else staleIncarnation = true;
+      } else if (ringEpoch !== null && durablesEpoch === null) {
+        durablesEpoch = ringEpoch;
+      }
       if (msg.spill) {
         consumer.acceptSpill(msg.spill);
         stats.spills++;
       }
       const sequence = msg.sequence;
-      if (Number.isSafeInteger(sequence) && sequence > 0) {
+      if (!staleIncarnation && Number.isSafeInteger(sequence) && sequence > 0) {
         if (sequence > lastDurableArrived) lastDurableArrived = sequence;
         if (sequence > lastPostApplied) durables.set(sequence, msg);
       }
@@ -596,12 +687,17 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
         if (progressed && !turn.atomic && clock() >= deadline) { stats.budgetStops++; break; }
         let rec = held;
         held = null;
-        if (!rec) rec = takeRecord();
+        let cls = heldCls;
+        heldCls = C_SKIP;
+        if (!rec) {
+          rec = takeRecord();
+          if (rec) cls = classOf(rec);
+        }
         if (!rec) { caughtUp = true; break; }
-        const cls = classOf(rec);
         if (cls !== C_EVENT && turn.events.length) {
           // The turn's events come before anything after them.
           held = rec;
+          heldCls = cls;
           // At least one event replays even past the deadline (replayEvents' own rule).
           const finished = replayEvents(deadline);
           progressed = true;
@@ -612,6 +708,7 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
           const ready = markerReady(rec);
           if (ready === false) {
             held = rec;
+            heldCls = cls;
             waiting = true;
             stats.heldForDurable++;
             break;
@@ -632,7 +729,10 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
       }
       if (caughtUp && !waiting && !held && !turn.events.length) {
         if (tornRebuildHold()) stats.tornTurnHolds++;
-        else closeTurn();
+        // A split drain that ran dry mid-turn (a spill still in flight, or a durable turn
+        // whose post record has not arrived) keeps the consumed prefix in its turn: the
+        // turn closes only at its real terminator, or at a truly caught-up read.
+        else if (!awaitingDurablePost() && !consumerWaiting()) closeTurn();
       }
       const spent = clock() - started;
       stats.lastDrainMs = spent;
@@ -651,11 +751,33 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
       if (!tableReader) return null;
       tableReader.latest(tableOut);
       const slot = tableOut.slot;
+      // Essential overflow never advances the facade copy source: the last
+      // accepted slot stays the copy source until a complete replacement
+      // pair lands. (The writer already holds such ticks; this guards any
+      // directly published overflow slot.)
+      if (slot?.valid && (slot.overflow || slot.groupOverflow)) {
+        stats.overflowHolds++;
+        return null;
+      }
       tableSlot = slot || null;
       // The display may already have sampled this publication through the same reader.
       if (!slot || slot.publish === readPublish) return null;
       readPublish = slot.publish;
       return slot;
+    },
+
+    /** Swap in an activated expansion candidate's reader; copy cursors reset. */
+    setTableReader(reader) {
+      tableReader = reader ?? null;
+      tableSlot = null;
+      readPublish = -1;
+      copiedPublish = null;
+      copiedEpoch = -1;
+    },
+
+    prefixReady,
+    slotReady(slot) {
+      return !!slot?.valid && prefixReady(slot.requiredDurableSequence, slot.ringSeq);
     },
 
     /**
@@ -664,10 +786,13 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
      * next), else at the last record read.
      */
     lagTicks() {
-      if (!tableSlot || !this.hasPendingWork()) return 0;
+      if (!this.hasPendingWork()) return 0;
+      // An accepted pose is necessarily behind a backed-up stream. Measuring
+      // against it would keep the drain on its minimum budget forever.
+      const produced = tableReader?.peekSealedTick?.() ?? tableSlot?.tick;
       const next = turn.eventIndex < turn.events.length ? turn.eventTicks[turn.eventIndex] : undefined;
       const at = Number.isFinite(next) && next < lastRecordTick ? next : lastRecordTick;
-      const behind = tableSlot.tick - at;
+      const behind = produced - at;
       return Number.isFinite(behind) && behind > 0 ? behind : 0;
     },
 
@@ -737,11 +862,10 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
 
     /** True when records, a held record, buffered events or spills are waiting. */
     hasPendingWork() {
-      if (held || turn.events.length) return true;
-      if (turn.open && turn.rebuild !== null) return true; // a held rebuild turn closes on a later drain
+      // A budget stop after the last ring record can still owe the turn close.
+      if (held || turn.open || turn.events.length) return true;
       if (consumer.spills && consumer.spills.length) return true;
-      const header = consumer.header;
-      return !!header && ((Atomics.load(header, RING_WRITE_SEQ) >>> 0) !== (consumer.nextSeq >>> 0));
+      return consumerWaiting();
     },
 
     lifeOf(id) { return lives.get(id) || null; },
@@ -752,6 +876,8 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
         durablesQueued: durables.size,
         lastDurableArrived,
         lastPostApplied,
+        durablesEpoch,
+        closedThroughSeq,
         held: held ? { kind: held.kind, type: held.type, seq: held.seq } : null,
         openTurnRecords: turn.records,
         bufferedEvents: turn.events.length - turn.eventIndex,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { PROPULSION_PROFILES } from '../src/core/flight/propulsionCatalog.js';
-import { COAST_HELM_YAW_MULT, createPropulsionRuntime, stepPropulsion } from '../src/core/flight/propulsionKernel.js';
+import { COAST_HELM_YAW_MULT, createPropulsionRuntime, previewBrakeStop, previewCounterThrust, stepPropulsion } from '../src/core/flight/propulsionKernel.js';
 import { applyMasslineFlightModifiers, MASSLINE_FLIGHT_TUNING } from '../src/systems/flightV3.js';
 import { advanceFixedTimestep, LOOP_FIXED_DT } from '../src/core/loop.js';
 import { estimateBrakingSolution } from '../src/core/flight/flightTelemetry.js';
@@ -65,12 +65,13 @@ function simulate({ profile, b, input, ticks, runtime }) {
   const result = advanceFixedTimestep(0, LOOP_FIXED_DT * 10, 1, () => { ticks++; });
   assert.equal(ticks, 4, 'extreme stalls should be bounded by the catch-up cap');
   assert.equal(result.steps, 4);
-  assert.equal(result.shedBacklog, false);
-  assert.ok(Math.abs(result.accumulator / LOOP_FIXED_DT - 6) < 1e-8);
+  assert.equal(result.shedBacklog, true);
+  assert.equal(result.shedSteps, 6);
+  assert.equal(result.accumulator, 0);
   const stall = advanceFixedTimestep(0, LOOP_FIXED_DT * 20, 1, () => {});
   assert.equal(stall.shedBacklog, true);
-  assert.equal(stall.shedSteps, 5);
-  assert.ok(Math.abs(stall.accumulator / LOOP_FIXED_DT - 11) < 1e-8);
+  assert.equal(stall.shedSteps, 16);
+  assert.equal(stall.accumulator, 0);
 }
 
 // 0c. A transient 20fps presentation frame should not shed simulation time.
@@ -603,6 +604,140 @@ function simulate({ profile, b, input, ticks, runtime }) {
   advance(b, step);
   assert.ok(b.vel.x > -profile.combatSpeed,
     'the first fixed step must move the ship out of the reverse-cap equilibrium');
+}
+
+// 13. SIM-34: maneuver-owned steps split flight bookkeeping from the discarded force
+// solve. The kernel branches after each family's demand calculation (fuel/heat are priced
+// there), so resourceDelta, saved runtime, events and observable telemetry must be
+// identical with and without maneuverOwned — only the discarded force/torque/impulse
+// vectors differ. Player/intent (writing) steps never pass the flag and are untouched.
+{
+  const snap = (v) => (v && typeof v === 'object' ? { ...v } : v);
+  const bookkeepingOf = (result) => {
+    const t = result.telemetry;
+    return {
+      schemaVersion: result.schemaVersion,
+      driveId: result.driveId,
+      family: result.family,
+      maxSpeed: result.maxSpeed,
+      resourceDelta: snap(result.resourceDelta),
+      runtime: snap(result.runtime),
+      events: (result.events || []).map((e) => ({ ...e })),
+      telemetry: {
+        family: t.family, driveId: t.driveId, assistMode: t.assistMode, driveState: t.driveState,
+        acceleration: snap(t.acceleration), angularAcceleration: t.angularAcceleration,
+        targetYawRate: t.targetYawRate, coastHelm: t.coastHelm,
+        speed: t.speed, forwardSpeed: t.forwardSpeed, lateralSpeed: t.lateralSpeed,
+        manualLocal: snap(t.manualLocal), assistLocal: snap(t.assistLocal), assistReason: t.assistReason,
+        environmentalAcceleration: snap(t.environmentalAcceleration),
+        governor: t.governor ? JSON.parse(JSON.stringify(t.governor)) : t.governor,
+        boostFraction: t.boostFraction, desiredHeading: t.desiredHeading,
+        travelDrive: t.travelDrive, travelCap: t.travelCap, travelCeiling: t.travelCeiling,
+        spool: t.spool, deployed: t.deployed,
+        chargeS: t.chargeS, chargeFraction: t.chargeFraction, pulseCooldownS: t.pulseCooldownS,
+        firedDeltaV: t.firedDeltaV, headingError: t.headingError,
+        targetVelocity: snap(t.targetVelocity), velocityError: snap(t.velocityError),
+        fieldStrength: t.fieldStrength, fieldDirection: snap(t.fieldDirection), alignment: t.alignment,
+        vectoring: snap(t.vectoring),
+      },
+    };
+  };
+  const compareOwned = (label, { profile, b, input, runtime, environment }) => {
+    const bodyFull = JSON.parse(JSON.stringify(b));
+    const bodyOwned = JSON.parse(JSON.stringify(b));
+    const full = stepPropulsion({ dt: DT, body: bodyFull, input, profile, runtime: JSON.parse(JSON.stringify(runtime)), environment });
+    const ownedOut = { force: { x: 999, y: 999, z: 999 }, torque: { x: 999, y: 999, z: 999 } };
+    const owned = stepPropulsion({ dt: DT, body: bodyOwned, input, profile, runtime: JSON.parse(JSON.stringify(runtime)), environment, maneuverOwned: true, out: ownedOut });
+    assert.deepEqual(bookkeepingOf(owned), bookkeepingOf(full),
+      `SIM-34 ${label}: maneuver-owned bookkeeping (resources/runtime/telemetry/events) must match the writing step`);
+    assert.deepEqual(owned.force, { x: 0, y: 0, z: 0 }, `SIM-34 ${label}: discarded force assembly is skipped (zeroed, never stale)`);
+    assert.deepEqual(owned.torque, { x: 0, y: 0, z: 0 }, `SIM-34 ${label}: discarded torque assembly is skipped`);
+    assert.deepEqual(bodyOwned, b, `SIM-34 ${label}: the kernel never writes velocity`);
+    return { full, owned };
+  };
+
+  const reaction = PROPULSION_PROFILES.drive_reaction_s;
+  const rt = () => createPropulsionRuntime(reaction);
+  // Player/AI turn and coast on the reaction drive (the common NPC case).
+  compareOwned('turn', { profile: reaction, b: body({ vel: { x: 80, z: 10 }, rot: 0.3 }), input: { turn: 1, throttle: 0.5, assistMode: 'assisted' }, runtime: rt() });
+  compareOwned('coast', { profile: reaction, b: body({ vel: { x: 95, z: 0 } }), input: { assistMode: 'assisted' }, runtime: rt() });
+  // Override: a held brake on a maneuver-owned hull keeps full bookkeeping.
+  compareOwned('override-brake', { profile: reaction, b: body({ vel: { x: 140, z: 35 } }), input: { brake: true, assistMode: 'assisted' }, runtime: rt() });
+  compareOwned('boost-turn', { profile: reaction, b: body({ vel: { x: 60, z: 0 } }), input: { turn: -1, throttle: 1, boost: true, assistMode: 'assisted' }, runtime: rt() });
+  // Other families share the same demand branch point.
+  const grav = PROPULSION_PROFILES.drive_gravimetric_s;
+  compareOwned('gravimetric', { profile: grav, b: body({ vel: { x: 40, z: 5 } }), input: { throttle: 1, turn: 0.5, assistMode: 'assisted' }, runtime: createPropulsionRuntime(grav) });
+  const torch = PROPULSION_PROFILES.drive_torch_l;
+  compareOwned('torch', { profile: torch, b: body(), input: { throttle: 1, boost: true, assistMode: 'assisted' }, runtime: createPropulsionRuntime(torch) });
+  const sail = PROPULSION_PROFILES.drive_field_sail_m;
+  compareOwned('sail', { profile: sail, b: body(), input: { throttle: 1, assistMode: 'assisted' }, runtime: createPropulsionRuntime(sail), environment: { fieldStrength: 1, fieldDirection: { x: 1, z: 0 } } });
+  compareOwned('rendezvous', { profile: reaction, b: body({ vel: { x: 10, z: 0 } }), input: { rendezvous: { velocity: { x: 50, z: 20 }, heading: 0.4 }, assistMode: 'assisted' }, runtime: rt() });
+
+  // Vectoring opt-in is a shared dependency: its telemetry is observable, so a
+  // maneuver-owned step with the opt-in kept must still solve it identically.
+  compareOwned('vectoring-kept', { profile: reaction, b: body({ vel: { x: 120, z: 30 } }), input: { throttle: 1, turn: 1, velocityVectoring: true, assistMode: 'assisted' }, runtime: rt() });
+
+  // Cancel: boost released after a lit step emits the same transition and runtime.
+  {
+    const lit = { ...rt(), boosting: true };
+    const { full, owned } = compareOwned('boost-cancel', { profile: reaction, b: body({ vel: { x: 50, z: 0 } }), input: { assistMode: 'assisted' }, runtime: lit });
+    assert.ok(full.events.some((e) => e.type === 'propulsion:boostStop'), 'SIM-34 cancel: writing step emits boostStop');
+    assert.deepEqual(owned.events, full.events, 'SIM-34 cancel: maneuver-owned step emits the same boostStop');
+  }
+
+  // Restored first step: a save-shaped runtime (heat spent, mid-boost edge) steps
+  // identically — the next command after a restore/handoff is unchanged.
+  {
+    const restored = { ...rt(), heat: 35, energySpent: 12, fuelSpent: 9, boosting: true, chargeS: 0.4 };
+    compareOwned('restored-first-step', { profile: reaction, b: body({ vel: { x: 70, z: -15 }, angVel: 0.4 }), input: { turn: 1, assistMode: 'drift' }, runtime: restored });
+  }
+
+  // Sustained chain: 60 maneuver-owned ticks against the writing path with the body
+  // reset each tick (same snapshot in, runtime chained) — fuel/heat ledgers stay equal.
+  {
+    let runFull = rt();
+    let runOwned = rt();
+    for (let i = 0; i < 60; i++) {
+      const b = body({ vel: { x: 80, z: 10 }, rot: 0.3, angVel: 0.1 });
+      const input = { throttle: 1, turn: 0.7, boost: i > 30, assistMode: 'assisted' };
+      const full = stepPropulsion({ dt: DT, body: JSON.parse(JSON.stringify(b)), input, profile: reaction, runtime: runFull });
+      const owned = stepPropulsion({ dt: DT, body: JSON.parse(JSON.stringify(b)), input, profile: reaction, runtime: runOwned, maneuverOwned: true });
+      runFull = full.runtime;
+      runOwned = owned.runtime;
+      assert.deepEqual(bookkeepingOf(owned), bookkeepingOf(full), `SIM-34 chain tick ${i}: bookkeeping must not drift`);
+    }
+    assert.equal(runOwned.fuelSpent, runFull.fuelSpent, 'SIM-34 chain: fuel ledger identical');
+    assert.equal(runOwned.heat, runFull.heat, 'SIM-34 chain: heat identical');
+    assert.equal(runOwned.energySpent, runFull.energySpent, 'SIM-34 chain: energy ledger identical');
+  }
+
+  // Pulse plate: the fired impulse vector is discarded for a maneuver-owned hull, but
+  // firedDeltaV, pulse heat, cooldown and the pulse event are bookkeeping and stay.
+  {
+    const pulse = PROPULSION_PROFILES.drive_pulse_plate_m;
+    let runFull = createPropulsionRuntime(pulse);
+    let runOwned = createPropulsionRuntime(pulse);
+    for (let i = 0; i < 45; i++) {
+      runFull = stepPropulsion({ dt: DT, body: body(), input: { boost: true, assistMode: 'newtonian' }, profile: pulse, runtime: runFull }).runtime;
+      runOwned = stepPropulsion({ dt: DT, body: body(), input: { boost: true, assistMode: 'newtonian' }, profile: pulse, runtime: runOwned, maneuverOwned: true }).runtime;
+    }
+    const full = stepPropulsion({ dt: DT, body: body(), input: { boostReleased: true, assistMode: 'newtonian' }, profile: pulse, runtime: runFull });
+    const owned = stepPropulsion({ dt: DT, body: body(), input: { boostReleased: true, assistMode: 'newtonian' }, profile: pulse, runtime: runOwned, maneuverOwned: true });
+    assert.ok(full.impulse && full.impulse.x > 0, 'SIM-34 pulse: writing step fires the impulse');
+    assert.equal(owned.impulse, null, 'SIM-34 pulse: maneuver-owned step does not build the discarded impulse vector');
+    assert.equal(owned.telemetry.firedDeltaV, full.telemetry.firedDeltaV, 'SIM-34 pulse: firedDeltaV telemetry identical');
+    assert.deepEqual(bookkeepingOf(owned), bookkeepingOf(full), 'SIM-34 pulse: heat/cooldown/events identical');
+  }
+
+  // Tug previews are pure reads of the shared assist law and must not move.
+  {
+    const b = body({ vel: { x: 120, z: 40 } });
+    const before = previewCounterThrust(b, reaction);
+    stepPropulsion({ dt: DT, body: b, input: { throttle: 1, assistMode: 'assisted' }, profile: reaction, runtime: rt(), maneuverOwned: true });
+    assert.deepEqual(previewCounterThrust(b, reaction), before, 'SIM-34: tug counter-thrust preview bit-identical after a maneuver-owned step');
+    const stop = previewBrakeStop(b, reaction);
+    assert.deepEqual(stop.accel, before, 'SIM-34: brake-stop preview rides the same preview law');
+  }
 }
 
 console.log('SpaceFace Flight V3 generated checks: PASS');

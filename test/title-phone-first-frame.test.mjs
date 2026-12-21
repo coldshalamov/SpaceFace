@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { injectOrreryScreens } from '../src/ui/orrery/screenLayouts.js';
+import { injectTitleDoorsLayouts } from '../src/ui/orrery/titleDoorsLayouts.js';
 import { PHONE_TITLE_MEDIA } from '../src/ui/orrery/mobileScreenLayouts.js';
 import { shouldEnable } from '../src/systems/mobile/model.js';
 
@@ -17,6 +18,7 @@ function mountedSheets() {
     createElement: () => ({ id: '', textContent: '' }),
   };
   injectOrreryScreens(doc);
+  injectTitleDoorsLayouts(doc);
   return sheets.map((node) => node.textContent).join('\n');
 }
 
@@ -78,4 +80,13 @@ test('it matches every phone the touch deck would take, and no desk, tablet or t
   for (const screen of NOT_PHONES) {
     assert.equal(matches(PHONE_TITLE_MEDIA, screen), false, `${screen.w}x${screen.h} keeps the desk doors`);
   }
+});
+
+
+test('the same percentage masks arrive with the phone sheet before any deck flags', () => {
+  const css = mountedSheets();
+  const masks = css.split('}').filter(rule => /of-hangar-light|of-door__air/.test(rule));
+  assert.ok(masks.some(rule => rule.includes('aspect-ratio:968/686')));
+  assert.ok(masks.some(rule => rule.includes('aspect-ratio:1920/1080')));
+  for (const rule of masks) assert.doesNotMatch(rule, /data-sf-mobile|data-sf-phone/);
 });

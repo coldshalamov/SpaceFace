@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isMobileRenderContext } from '../src/render/renderCapabilityProfile.js';
 import { prepareMobileOpeningFirstPicture } from '../src/render/pipelineReadiness.js';
-import { render as rendererOwner } from '../src/render/renderer.js';
-import { stageLoadSession } from '../src/core/loadSession.js';
+import { bootLedger, getLoadSession, stageLoadSession, watchOpeningHandles } from '../src/core/loadSession.js';
 
 test('a mobile shader incompatibility preserves the driver log instead of becoming a timeout', async () => {
   const fixture = mobileAdmissionFixture({ renderer: { info: { programs: [{
@@ -126,20 +125,28 @@ test('a replaced opening never captures or publishes into the new generation', a
   assert.deepEqual(fixture.calls, []);
 });
 
-test('priming admission observers during loading clears resolved handles and keeps real pending work', async () => {
+// LOAD-16: stage handles are progress spans only now (the requirement is the verdict).
+// Priming observers during loading opens a span per handle; a settled handle closes its
+// span once and a genuinely pending handle keeps its span open — no pending-count rediscovery.
+test('priming admission observers during loading closes settled handle spans and keeps real pending work open', async () => {
   let complete;
   const unfinished = new Promise((resolve) => { complete = resolve; });
-  const owner = { state: { mode: 'loading', render: stageLoadSession({
+  const render = stageLoadSession({
     'promises.openingGpuResidency': Promise.resolve({ ready: true }),
     'promises.pipelinePrecompile': Promise.resolve({ ready: true }),
     'promises.liveScenePresent': unfinished,
-  }) } };
-  assert.equal(rendererOwner._openingAdmissionPendingCount.call(owner), 3);
+  });
+  const session = getLoadSession(render);
+  watchOpeningHandles(session);
   await Promise.resolve();
-  assert.equal(rendererOwner._openingAdmissionPendingCount.call(owner), 1);
+  await Promise.resolve();
+  assert.equal(bootLedger.open().includes('liveScenePresent'), true,
+    'real pending work keeps its stage span open');
+  assert.equal(bootLedger.open().includes('openingGpuResidency'), false,
+    'a settled handle closes its span instead of being rediscovered as pending');
   complete({ ready: true });
   await Promise.resolve();
-  owner.state.mode = 'flight';
-  assert.equal(rendererOwner._openingAdmissionPendingCount.call(owner), 0,
-    'the first flight draw must not rediscover settled handles as pending');
+  await Promise.resolve();
+  assert.equal(bootLedger.open().includes('liveScenePresent'), false,
+    'the span closes when its handle settles');
 });

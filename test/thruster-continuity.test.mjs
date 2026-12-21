@@ -29,7 +29,11 @@ import {
 } from '../src/render/thruster/systems/playerRetroVolume.js';
 import {
   DRIVE_MODES,
+  SOURCE_LIFT,
+  compileDriveRates,
+  integrateDriveState,
   integrateModeWeights,
+  integrateSourceLift,
   sampleThrottleInto,
 } from '../src/render/thruster/systems/throttleResponse.js';
 import { listThrusterRecipePacks, resolveThrusterRecipes } from '../src/render/thruster/recipes/registry.js';
@@ -315,6 +319,30 @@ test('fleet drive mode flips crossfade instead of stepping length', () => {
     assert.ok(Math.abs(scratch[k] - discrete[k]) < 1e-5, `one-hot ${k} matches discrete`);
   }
   assert.strictEqual(integrateModeWeights(state, 'accel', DT), state.modeWeights, 'weights are reused, not reallocated');
+});
+
+test('a fleet jet lets go at the source: the root lifts and settles with no step, the collar dies first', () => {
+  for (const pack of listThrusterRecipePacks()) {
+    const rates = compileDriveRates(pack.main, { driveRise: 9.5, driveFall: 4.2, boostRise: 8.5, boostFall: 3.6 });
+    const state = { plumeDrive: 0, boostBlend: 0, ignition: 0 };
+    const run = (ticks, drive, boost) => {
+      const lifts = [];
+      for (let i = 0; i < ticks; i++) {
+        integrateDriveState(state, drive, boost, DT, rates || undefined);
+        lifts.push(integrateSourceLift(state, drive <= 0, DT));
+      }
+      return lifts;
+    };
+    assert.ok(run(90, 1, 1).every((l) => l === 0), `${pack.profileId}: a fired jet never leaves its bell`);
+    const released = run(12, 0, 0);
+    assert.ok(state.boostBlend < state.plumeDrive, `${pack.profileId}: the collar is dimmer than the jet behind it`);
+    const all = [0, ...released, ...run(360, 0, 0)];
+    assert.ok(Math.max(...all) > 0.1 && Math.max(...all) <= SOURCE_LIFT, `${pack.profileId}: the root lifts`);
+    for (let i = 1; i < all.length; i++) {
+      assert.ok(Math.abs(all[i] - all[i - 1]) <= SOURCE_LIFT * 0.3, `${pack.profileId}: with no step`);
+    }
+    assert.equal(all[all.length - 1], 0, `${pack.profileId}: and settles when the drive is spent`);
+  }
 });
 
 // ── The sleep gate must not hard-hide a jet in the middle of its taper ──────────────────────────

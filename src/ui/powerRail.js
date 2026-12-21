@@ -26,6 +26,7 @@
 //    render the label their action actually resolves to, and an unbound action renders as an empty
 //    socket rather than a phantom key.
 //
+import { telekinesisPrompt } from './controlPrompts.js';
 import { displayedPlayerLine } from '../core/inputCapture.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
 import { BOMB_DEFS, BOMB_DRIFT, bombDef } from '../data/bombs.js';
@@ -99,7 +100,7 @@ export const FLIGHT_POWER_COPY = Object.freeze({
  */
 export const POWER_STRIP = Object.freeze([
   Object.freeze({ id: 'telekinesis', name: 'Telekinesis', action: 'telekinesis', fallback: 'RMB', icon: 'target',
-    line: 'Time almost stops. RIGHT-drag a box over what you want to throw. LEFT-drag the way it goes, and let go. A boxed kill plate orbits your ship as a shield instead: throw the orbit with a left-drag throw, or by HOLDING right mouse with nothing boxed — a right-mouse tap only peeks, it never throws.' }),
+    line: telekinesisPrompt(null, 'kbm') }),
   Object.freeze({ id: 'line', name: FLIGHT_POWER_COPY[6].name, action: 'tether', fallback: 'F', icon: 'line',
     line: 'Rope a ship or rock. Swing on heavy things. Swing light ones and let go: they keep flying.' }),
   Object.freeze({ id: 'pull', name: FLIGHT_POWER_COPY[1].name, action: 'pull', fallback: '1', icon: 'well', line: FLIGHT_POWER_COPY[1].caption }),
@@ -153,7 +154,7 @@ export const RAIL_SLOTS = Object.freeze([
 export const TK_SLOT_INDEX = 9;
 export const LEAD_SLOTS = Object.freeze([
   { index: TK_SLOT_INDEX, band: BAND_TK, action: 'telekinesis', name: 'Telekinesis', glyph: 'target', lead: true, fallback: 'RMB',
-    description: POWER_STRIP[0].line },
+    description: POWER_STRIP[0].line + ' A boxed kill plate orbits you as a shield. Left-drag to throw it, or hold right mouse with nothing boxed. A tap only peeks.' },
 ]);
 
 /**
@@ -486,6 +487,8 @@ export function readRailModel(state, nowS) {
   const bombSlot = armedOrdnance
     ? {
       ...baseBombSlot,
+      // A deployed charge is actionable even after the rack empties.
+      unowned: false,
       state: 'armed',
       detonate: true,
       running: true,

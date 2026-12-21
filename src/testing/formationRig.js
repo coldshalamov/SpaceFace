@@ -18,6 +18,7 @@ import { ManeuverPlanner } from '../ai/maneuver.js';
 import { createSimulation } from '../core/sim.js';
 import { createGameState } from '../core/gameState.js';
 import { physics } from '../core/physics.js';
+import { buildStepSpatialQuery } from '../core/spatialQuery.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, readPhysicsTelemetry } from '../core/physicsAuthority.js';
 import { flightV3 } from '../systems/flightV3.js';
 import { aiPorts } from '../systems/aiPorts.js';
@@ -134,7 +135,7 @@ export async function createFormationRig(config = {}) {
     flight: registry.get('flight'), aiPorts: registry.get('aiPorts'),
   };
   const tactical = registry.get('tacticalAI');
-  const rebuildSpatialHash = () => state.spatialHash.rebuild(state.entityList);
+  const buildSpatialQuery = () => buildStepSpatialQuery(state);
 
   const memberSpecs = config.members || [];
   const ids = [];
@@ -182,7 +183,7 @@ export async function createFormationRig(config = {}) {
   } else {
     state.playerId = -1;
   }
-  rebuildSpatialHash();
+  buildSpatialQuery();
   // SG-02 dynamic owner must be up before any maneuver request is accepted.
   sys.physics.update(dt, state);
   if (sys.physics._sg02Init) await sys.physics._sg02Init;
@@ -316,7 +317,7 @@ export async function createFormationRig(config = {}) {
       sys.core.preStep(dt, state);
       const due = scheduled.get(state.tick);
       if (due) { scheduled.delete(state.tick); for (const fn of due) fn(rig); }
-      rebuildSpatialHash();
+      buildSpatialQuery();
       tactical.update(dt, state);
       // DIAGNOSTIC drivers replace the tactical request for the scripted bodies (pending map: last wins).
       if (config.leaderPath) drivePath(rig.leaderId(), config.leaderPath);

@@ -24,13 +24,13 @@ import { decantQuote } from '../../systems/stationServices.js';
 import { localizeText } from '../../localization/sourceText.js';
 import { stationIcon } from './stationArt.js';
 import { createStationEffects, stationMotionAllowed } from './stationEffects.js';
+import { playMechanical, stopMechanical, withScreenTransition } from '../deckplate/transition.js';
 import { ensureStylesheet } from './stationStyles.js';
 import {
   berthSeatDefId, bindReturningPilotSummary, buildDockArrival, finishReturnSummary, writeBerthArrival,
 } from '../dockArrival.js';
 import { createFactionsScreen } from './screens/factions.js';
 import { createMarketScreen } from './screens/market.js';
-import { receiptStroke, stopStrokes } from '../deckplate/transition.js';
 import { createContractsScreen } from './screens/contracts.js';
 import { createShipworksScreen } from './screens/shipworks.js';
 import { createIndustryScreen } from './screens/industry.js';
@@ -111,6 +111,20 @@ const TARGET_MAP = {
 // null into "open the Market", which is why the "Launch · safe to undock" handoff step opened the
 // commodity list. A target that is a verb resolves to the verb.
 const TARGET_ACTION = { services: 'undock' };
+// One thing the pilot can do about a refused trade, by the economy's own reason.
+const TRADE_REMEDY = Object.freeze({
+  credits: 'Buy fewer, or sell something first',
+  cargo_full: 'Sell some cargo to make room, then buy again',
+  no_cargo: 'Pick a good that is in your hold',
+  mission_cargo_locked: 'Deliver the sealed cargo to its job',
+  black_market_locked: 'Finish the Quiet entrance delivery first',
+  no_stock: 'Pick another good, or come back after restock',
+  price_changed: 'Read the new total, then confirm again',
+  contamination_refusal: 'Try another station',
+  load_changed: 'Read the new total, then confirm again',
+  credits_cap: 'Sell a smaller lot',
+  untraded: 'Pick a good this station lists',
+});
 function resolveTarget(tab) {
   const destination = TARGET_MAP[tab] || null;
   if (destination) return { destination };
@@ -1023,12 +1037,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     if (!shown || popOpen || isConfirmOpen()) return;
     const active = typeof document !== 'undefined' ? document.activeElement : null;
     if (active && active !== document.body && active !== document.documentElement && app.contains(active) && isFocusableControl(active)) return;
-    // A screen names the control its arrival should land on (the concourse's one next step, else its
-    // first door); without one the first control in DOM order takes it. Never an inline eyebrow link:
-    // a focus ring on the station's faction word reads as the selection on a screen of doors.
-    const named = screenEl && screenEl.querySelector && screenEl.querySelector('[data-arrival-focus]');
-    const target = (isFocusableControl(named) ? named : null)
-      || (screenEl && screenEl.querySelector && screenEl.querySelector('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), [tabindex="0"]'))
+    const target = (screenEl && screenEl.querySelector && screenEl.querySelector('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), [tabindex="0"]'))
       || (dock.el && dock.el.querySelector('.sx-tile.is-active'))
       || launchEl;
     if (isFocusableControl(target)) {
@@ -1068,10 +1077,13 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       dock.setActive(null);
       bodyEl.removeAttribute('aria-labelledby');
       applyDestinationRegister('concourse');
-      bodyEl.replaceChildren(concourseScreen.el);
-      renderHandoff();
-      concourseScreen.onShow();
-      effects.navigate();
+      clearReceiptStroke();
+      withScreenTransition(() => {
+        bodyEl.replaceChildren(concourseScreen.el);
+        renderHandoff();
+        concourseScreen.onShow();
+      }, 'pop', bodyEl);
+      if (shown) effects.show();
       if (ctx && ctx.bus && prev) ctx.bus.emit('audio:cue', { id: 'ui_tab' });
       closePop();
       ensureDestinationFocus(concourseScreen.el);
@@ -1105,10 +1117,13 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     applyDestinationRegister(id);
     renderStatus();
     const screen = screenFor(dest);
-    bodyEl.replaceChildren(screen.el);
-    if (typeof screen.onShow === 'function') screen.onShow({ ...ctx, ...options });
-    // On later navigation only the panel settles (the arrival choreography owns the first show).
-    effects.navigate();
+    clearReceiptStroke();
+    withScreenTransition(() => {
+      bodyEl.replaceChildren(screen.el);
+      if (typeof screen.onShow === 'function') screen.onShow({ ...ctx, ...options });
+    }, 'push', bodyEl);
+    if (shown) effects.show();
+    indexedRowId = activeMarketRow()?.dataset.cmdty || null;
     if (ctx && ctx.bus) ctx.bus.emit('audio:cue', { id: 'ui_tab' });
     if (ctx && ctx.screenMemory) ctx.screenMemory.set('station', { destination: id });
     closePop();
@@ -1148,13 +1163,13 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     berth.setActive(id);
   }
 
-  // Arrival (moment 4): the name stamps in, then the news line, then the foot words, then the
-  // panel. The dock swell (sfx_dock_clunk) is the audio system's own on dock:docked.
+  // Arrival (moment 4): the panel settles onto its frame once. The dock swell (sfx_dock_clunk) is
+  // the audio system's own on dock:docked.
   function arrive() {
     arriving = false;
     arrivedOnce = true;
     applyDestinationRegister(activeId);
-    effects.arrive();
+    playMechanical(bodyEl, 'enter');
   }
 
   const HELP = STATION_HELP;
@@ -1201,7 +1216,53 @@ export function createStationApp(rootEl, ctx, opts = {}) {
 
   commsToggle.addEventListener('click', () => setCommsOpen(!commsOpen));
 
+  // ---------- the market's chosen row and its one receipt stroke ----------
+  let indexedRowId = null;
+  let receiptStroke = null;
+  const activeMarketRow = () => (activeId === 'market' ? bodyEl.querySelector('.sx-mkt-row.is-active') : null);
+
+  // Choosing a good indexes the row's tick sideways. Only the tick moves: the name, the prices
+  // and the row's hit box hold still. It answers a real change, so a repeated press is silent.
+  function indexMarketRow() {
+    const row = activeMarketRow();
+    const id = row?.dataset.cmdty || null;
+    if (id === indexedRowId) return;
+    indexedRowId = id;
+    const name = row?.querySelector('.sx-mkt-row__name');
+    if (name) playMechanical(name, 'select', { pseudoElement: '::after' });
+  }
+  for (const type of ['pointerup', 'click', 'keydown']) bodyEl.addEventListener(type, indexMarketRow);
+
+  function clearReceiptStroke() { stopMechanical(receiptStroke); }
+
+  // One stroke from the traded row to the count that changed. Drawn only from a settled receipt,
+  // after the new numbers are already printed, and it never takes a press.
+  function drawReceiptStroke(commodityId) {
+    clearReceiptStroke();
+    if (!shown || activeId !== 'market' || commodityId == null) return;
+    const row = [...bodyEl.querySelectorAll('.sx-mkt-row')].find((node) => node.dataset.cmdty === String(commodityId));
+    const count = row && [...row.querySelectorAll('.sx-mkt-row__held, .sx-mkt-row__stock')]
+      .map((cell) => cell.getBoundingClientRect()).find((box) => box.width > 0);
+    if (!count) return;
+    const from = row.getBoundingClientRect();
+    const list = (row.closest('.sx-mkt-browser__rail') || bodyEl).getBoundingClientRect();
+    if (from.bottom <= list.top || from.bottom > list.bottom) return; // scrolled out of its list
+    const stroke = app.ownerDocument.createElement('span');
+    stroke.className = 'orr-mkt-stroke';
+    stroke.setAttribute('aria-hidden', 'true');
+    app.appendChild(stroke);
+    const seat = (stroke.offsetParent || app).getBoundingClientRect();
+    stroke.style.left = `${from.left - seat.left}px`;
+    stroke.style.top = `${from.bottom - seat.top - 2}px`;
+    stroke.style.width = `${Math.max(0, count.right - from.left)}px`;
+    receiptStroke = stroke;
+    playMechanical(stroke, 'stroke', {
+      onSettled: () => { stroke.remove(); if (receiptStroke === stroke) receiptStroke = null; },
+    });
+  }
+
   function clearReceiptBanner() {
+    clearReceiptStroke();
     if (receiptTimer) { clearTimeout(receiptTimer); receiptTimer = 0; }
     receiptEl.hidden = true;
     receiptEl.classList.remove('is-live', 'is-settled', 'k-out');
@@ -1238,10 +1299,8 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     receiptEl.querySelector('.sx-receipt__kind').textContent = titleCaseWords(String(kind).toLowerCase());
     receiptEl.querySelector('.sx-receipt__title').textContent = title;
     receiptEl.querySelector('.sx-receipt__delta').textContent = delta;
-    void receiptEl.offsetWidth;
     receiptEl.classList.add('is-live');
     keepReceiptOffControls();
-    effects.receipt();
     // One line of text on the world; it fades by the kit's k-out, no plate, no pulse.
     receiptTimer = setTimeout(() => {
       receiptEl.classList.remove('is-live');
@@ -1328,18 +1387,13 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     // confirmation it never made; the slot dies with the refusal.
     clearTradeExpectation(state(), p);
     app.dataset.acceptedOutcome = 'refused';
+    clearReceiptStroke();
+    // The toast says what went wrong; the receipt lane says the one thing to do about it.
+    const stale = retiredMarketTradeIntentIds.has(p.intentId) || shownTradeIntentIds.has(p.intentId);
+    if (shown && !stale && p.reason !== 'not_docked') {
+      showReceipt(p.side === 'sell' ? 'Not sold' : 'Not bought', TRADE_REMEDY[p.reason] || 'Check the lot and try again');
+    }
   });
-  // FX-53: one receipt stroke from the row that traded to the hold figure it changed. The
-  // figures are already final (refresh above); the line is the only thing that moves, and it
-  // runs once per settled receipt — a refused or pending trade draws nothing.
-  function strokeTradeReceipt(p) {
-    if (!shown || !p || typeof p.commodityId !== 'string') return;
-    const esc = globalThis.CSS && typeof globalThis.CSS.escape === 'function'
-      ? globalThis.CSS.escape(p.commodityId) : p.commodityId.replace(/["\\]/g, '');
-    const from = app.querySelector('[data-cmdty="' + esc + '"]');
-    const to = app.querySelector('.sx-dh__vital--hold b') || app.querySelector('.sx-dh__credits-v');
-    if (from && to) receiptStroke(app, from, to);
-  }
   subscribe('economy:tradeCompleted', (p = {}) => {
     const receipt = consumeStationTradeReceipt(state(), p, {
       retiredIntentIds: retiredMarketTradeIntentIds,
@@ -1353,7 +1407,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     // The cargo handoff is a live task shortcut, not static onboarding copy. A completed trade
     // changes hold contents, credits, and whether the shortcut must open owned-only Sell mode.
     refresh();
-    strokeTradeReceipt(p);
+    drawReceiptStroke(p.commodityId);
   });
   subscribe('station:marketTradeReceiptRecovered', (p = {}) => {
     const receipt = consumeStationTradeReceipt(state(), p, {
@@ -1364,6 +1418,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     app.dataset.acceptedOutcome = 'accepted';
     showReceipt(receipt.title, receipt.line, receipt.detail);
     refresh();
+    drawReceiptStroke(p.commodityId);
   });
   // Receipts speak plain words (R18): what happened, then what it cost or what it set up.
   // A refused or failed purchase/fit never plays a paid or fitted receipt animation.
@@ -2243,6 +2298,8 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   // Undock (moment 5): the panel fades out cleanly; keep footer controls live until screen closes.
   subscribe('dock:undocked', () => {
     resetDockAttention();
+    clearReceiptStroke();
+    stopMechanical(bodyEl);
     bodyEl.classList.add('k-out');
   });
 
@@ -2366,7 +2423,8 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       lifePresenter.hide();
       arrivalPresenter.hide();
       finishReturnSummary(state());
-      shown = false; commands.setEnabled(false); effects.hide(); stopStrokes(app);
+      shown = false; commands.setEnabled(false); effects.hide();
+      stopMechanical(bodyEl);
       clearReceiptBanner();
       setCommsOpen(false);
       const bulletin = app.querySelector('.so-bulletin');
@@ -2391,7 +2449,8 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       kiteScreen?.dispose();
       lifePresenter.dispose();
       arrivalPresenter.dispose();
-      shown = false; commands.dispose(); effects.dispose(); stopStrokes(app);
+      shown = false; commands.dispose(); effects.dispose();
+      stopMechanical(bodyEl);
       rootEl.classList.remove('sx-observatory');
       rootEl.removeAttribute('data-fh-temp');
       rootEl.removeAttribute('data-fh-register');

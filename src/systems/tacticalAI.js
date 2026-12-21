@@ -13,6 +13,7 @@ import { captureTacticalRuntime, restoreTacticalRuntime } from '../ai/tacticalRu
 import { adventureManeuverFor, coreActionPort } from '../ai/core/actions.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
+import { queryStepCraft } from '../core/spatialQuery.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { spaceLevelRoute } from '../data/swarmSpaceLevels.js';
 import { foundryHallRoute } from '../data/foundryHall.js';
@@ -56,7 +57,7 @@ import {
   shovePanicBreakActivity,
   shovePanicLive,
 } from '../ai/shovePanic.js';
-import { noteVentPress, stepVentPressRestores } from '../ai/ventPress.js';
+import { noteVentPress, stepVentPressRestores, VENT_PRESS_RADIUS_WU } from '../ai/ventPress.js';
 import { swarmSpecialistKind } from '../data/swarmSpecialists.js';
 import {
   ENEMY_DOCTRINE_OVERRIDES,
@@ -744,7 +745,7 @@ export function createTacticalAISystem({
 
   /**
    * Vent press (src/ai/ventPress.js): the pilot's forced heat vent is the one receipt; the nearest
-   * engaged crews tighten their band for the window and the nearest calls it. One walk per vent.
+   * engaged crews tighten their band for the window and the nearest calls it. One gather per vent.
    */
   function handleVentPress(payload) {
     const state = ctxRef && ctxRef.state;
@@ -753,7 +754,7 @@ export function createTacticalAISystem({
       ? state.entities.get(state.playerId) : null;
     if (!player) return;
     noteVentPress(state, payload, {
-      candidates: indexedShipLikeOrEntitiesScan(state),
+      candidates: queryStepCraft(state, player.pos, VENT_PRESS_RADIUS_WU, []),
       isHostile: (e) => isHostileForAI(state, e, player),
       skip: (e) => isCounterplayOwned(e, state),
       bus: ctxRef.bus,
@@ -881,7 +882,9 @@ export function createTacticalAISystem({
       // fleeing hulls the 960 WU exit, and the pass is cadence-gated and cheap.
       stepEgressExits(state, shipLikeList, ctxRef && ctxRef.bus);
       if (productionPortDefaults) {
-        if (!hasCounterplay && !anyNonPlayerNeedsAiThink(state, shipLikeList)) {
+        // Staggered sensor turns can leave a tick with no new decisions.
+        // A live pack still owes steering and its announced attack or breakaway.
+        if (!hasCounterplay && !cast.pack.length && !anyNonPlayerNeedsAiThink(state, shipLikeList)) {
           brain?.releaseAll(state);
           if (!quietLatch) resetFlights(flights);
           bodyLaunchRt.clear();
@@ -1622,8 +1625,9 @@ function stampFodder(entity, plan, cohort) {
   stamp.disrupted = !!(plan && plan.disrupted);
   stamp.coast = !!(plan && plan.coast);
   stamp.neighborCount = plan && Number.isFinite(plan.neighborCount) ? plan.neighborCount : 0;
-  stamp.usedSpatialHash = !!(plan && plan.usedSpatialHash);
-  stamp.queryMode = plan && plan.queryMode ? plan.queryMode : (stamp.usedSpatialHash ? 'spatial_hash' : 'cohort_radius');
+  // Motion Lab reads both fields, including on a hull that just left a cohort.
+  stamp.usedSpatialHash = false;
+  stamp.queryMode = plan?.queryMode ?? 'none';
   stamp.laneId = plan ? plan.laneId : null;
 }
 

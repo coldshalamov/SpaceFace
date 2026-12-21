@@ -107,8 +107,12 @@ export function createScreenAwake({ nav, doc } = {}) {
       lockToken = token;
       attachReleaseListener(sentinel, token);
     }).catch(() => {
-      if (gen === generation) pending = null;
-      retryBlocked = true;
+      // A refusal from a retired generation must not block the flight that
+      // replaced it: the retry block is armed only by this flight's refusal.
+      if (gen === generation) {
+        pending = null;
+        retryBlocked = true;
+      }
     });
     return pending;
   }

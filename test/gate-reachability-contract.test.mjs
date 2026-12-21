@@ -6,14 +6,18 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import * as ciReport from '../scripts/check-ci-report.mjs';
 import {
   auditReachability,
   collectReachable,
+  collectScriptCensus,
   directNpmDependencies,
 } from '../scripts/check-gate-reachability.mjs';
 import {
+  buildScriptCensus,
   countGateInvocations,
   resolveAggregateCommand,
   resolveAggregateSource,
@@ -213,5 +217,303 @@ test('CI reaches the combat query and station exit regressions exactly once in o
     const shards = [1, 2, 3].flatMap((index) => ciReport.selectShard(group, { index, total: 3 }));
     assert.equal(shards.filter((entry) => entry.id === def.id).length, 1);
   }
+});
+
+// GATE-21 script census fixtures. The pure core is buildScriptCensus (paths in, verdicts out);
+// the collector's own-files exclusion lives in collectScriptCensus, so only that case needs a
+// temp tree, in the mkdtempSync style the other contract tests use.
+test('script census keeps a script named by repo-relative path', () => {
+  const census = buildScriptCensus(['scripts/alpha.mjs'], [
+    { path: 'package.json', text: '"check:alpha": "node scripts/alpha.mjs"' },
+  ]);
+  assert.equal(census.total, 1);
+  assert.equal(census.referenced, 1);
+  assert.deepEqual(census.unreferenced, []);
+  assert.deepEqual(census.referencedBy, { 'scripts/alpha.mjs': ['package.json'] });
+  assert.deepEqual(census.dynamicallyDiscovered, []);
+});
+
+test('script census keeps a script named by bare basename only', () => {
+  const census = buildScriptCensus(['scripts/beta.mjs'], [
+    { path: 'docs/runbook.md', text: 'Launch beta.mjs by hand when needed.' },
+  ]);
+  assert.deepEqual(census.unreferenced, []);
+  assert.deepEqual(census.referencedBy, { 'scripts/beta.mjs': ['docs/runbook.md'] });
+});
+
+test('script census keeps a script named by a consumer-relative path', () => {
+  const census = buildScriptCensus(['scripts/nested/gamma.mjs'], [
+    { path: 'scripts/tools/runner.mjs', text: "export { thing } from '../nested/gamma.mjs';" },
+  ]);
+  assert.deepEqual(census.unreferenced, []);
+  assert.deepEqual(census.referencedBy, { 'scripts/nested/gamma.mjs': ['scripts/tools/runner.mjs'] });
+});
+
+test('script census dynamically discovers scripts covered by a folder glob', () => {
+  const recursive = buildScriptCensus(
+    ['scripts/tools/a.mjs', 'scripts/tools/b.mjs', 'scripts/tools/c.py', 'scripts/other/d.mjs'],
+    [{ path: 'scripts/scan.mjs', text: "scan('scripts/tools/**/*.mjs');" }],
+  );
+  assert.equal(recursive.total, 4);
+  assert.equal(recursive.referenced, 2);
+  assert.deepEqual(recursive.dynamicallyDiscovered, ['scripts/tools/a.mjs', 'scripts/tools/b.mjs']);
+  assert.deepEqual(recursive.dynamicallyDiscoveredBy, {
+    'scripts/tools/a.mjs': ['scripts/scan.mjs'],
+    'scripts/tools/b.mjs': ['scripts/scan.mjs'],
+  });
+  assert.deepEqual(recursive.referencedBy, {});
+  assert.deepEqual(recursive.unreferenced, ['scripts/other/d.mjs', 'scripts/tools/c.py']);
+
+  const perFolder = buildScriptCensus(
+    ['scripts/single/x.mjs', 'scripts/single/y.py'],
+    [{ path: 'tools/scan.mjs', text: "scan('scripts/single/*.mjs');" }],
+  );
+  assert.deepEqual(perFolder.dynamicallyDiscovered, ['scripts/single/x.mjs']);
+  assert.deepEqual(perFolder.dynamicallyDiscoveredBy, { 'scripts/single/x.mjs': ['tools/scan.mjs'] });
+  assert.deepEqual(perFolder.unreferenced, ['scripts/single/y.py']);
+});
+
+test('script census dynamically discovers bare, brace and multi-dot glob families', () => {
+  // Bare per-folder glob: no ext suffix, so ext is null and every file under the prefix is
+  // kept (the err-safe over-keep). Before the fix `scripts/*` matched neither glob pattern,
+  // so this case fails if the bare alternative regresses.
+  const bare = buildScriptCensus(
+    ['scripts/alpha.mjs', 'scripts/beta.py', 'scripts/gamma.js'],
+    [{ path: 'tools/scan.mjs', text: "scan('scripts/*');" }],
+  );
+  assert.deepEqual(bare.dynamicallyDiscovered, ['scripts/alpha.mjs', 'scripts/beta.py', 'scripts/gamma.js']);
+  assert.deepEqual(bare.dynamicallyDiscoveredBy, {
+    'scripts/alpha.mjs': ['tools/scan.mjs'],
+    'scripts/beta.py': ['tools/scan.mjs'],
+    'scripts/gamma.js': ['tools/scan.mjs'],
+  });
+  assert.deepEqual(bare.referencedBy, {});
+  assert.deepEqual(bare.unreferenced, []);
+
+  // Per-folder brace glob: same ext-null over-keep, so even the .py file is evidenced.
+  const perFolderBrace = buildScriptCensus(
+    ['scripts/alpha.mjs', 'scripts/beta.js', 'scripts/gamma.py', 'scripts/sub/delta.mjs'],
+    [{ path: 'tools/scan.mjs', text: "scan('scripts/*.{mjs,js}');" }],
+  );
+  assert.deepEqual(perFolderBrace.dynamicallyDiscovered, [
+    'scripts/alpha.mjs', 'scripts/beta.js', 'scripts/gamma.py', 'scripts/sub/delta.mjs',
+  ]);
+  assert.deepEqual(perFolderBrace.dynamicallyDiscoveredBy, {
+    'scripts/alpha.mjs': ['tools/scan.mjs'],
+    'scripts/beta.js': ['tools/scan.mjs'],
+    'scripts/gamma.py': ['tools/scan.mjs'],
+    'scripts/sub/delta.mjs': ['tools/scan.mjs'],
+  });
+  assert.deepEqual(perFolderBrace.unreferenced, []);
+
+  // Recursive brace glob: the DIR ext group does not fire on `.{...}`, so ext is null and
+  // everything under the prefix is kept, at any depth.
+  const recursiveBrace = buildScriptCensus(
+    ['scripts/tools/a.mjs', 'scripts/tools/b.py', 'scripts/other/c.js'],
+    [{ path: 'tools/scan.mjs', text: "scan('scripts/**/*.{mjs,js}');" }],
+  );
+  assert.deepEqual(recursiveBrace.dynamicallyDiscovered, [
+    'scripts/other/c.js', 'scripts/tools/a.mjs', 'scripts/tools/b.py',
+  ]);
+  assert.deepEqual(recursiveBrace.dynamicallyDiscoveredBy, {
+    'scripts/other/c.js': ['tools/scan.mjs'],
+    'scripts/tools/a.mjs': ['tools/scan.mjs'],
+    'scripts/tools/b.py': ['tools/scan.mjs'],
+  });
+  assert.deepEqual(recursiveBrace.unreferenced, []);
+
+  // Recursive multi-dot ext, ending a sentence: the trailing period must stay out of the
+  // ext capture, so only *.test.mjs files are evidenced and plain *.mjs is not.
+  const multiDot = buildScriptCensus(
+    ['scripts/a.test.mjs', 'scripts/b.mjs', 'scripts/c.py', 'scripts/nested/d.test.mjs'],
+    [{ path: 'docs/run.md', text: 'Run scripts/**/*.test.mjs.' }],
+  );
+  assert.deepEqual(multiDot.dynamicallyDiscovered, ['scripts/a.test.mjs', 'scripts/nested/d.test.mjs']);
+  assert.deepEqual(multiDot.dynamicallyDiscoveredBy, {
+    'scripts/a.test.mjs': ['docs/run.md'],
+    'scripts/nested/d.test.mjs': ['docs/run.md'],
+  });
+  assert.deepEqual(multiDot.unreferenced, ['scripts/b.mjs', 'scripts/c.py']);
+});
+
+test('block comments and ./ shell text never count as glob evidence', () => {
+  // `{ /* ... */ }` comment text in a ROOT consumer: the glob prefix group is mandatory, so a
+  // bare `/*` matches nothing. Before the fix it matched with the prefix undefined, resolved to
+  // '', and read as repo-wide coverage that kept every script alive.
+  const rootComment = buildScriptCensus(['scripts/alpha.mjs', 'scripts/beta.mjs'], [
+    { path: 'index.html', text: '<script>try { /* storage gated */ } catch {}</script>' },
+  ]);
+  assert.deepEqual(rootComment.dynamicallyDiscovered, []);
+  assert.deepEqual(rootComment.unreferenced, ['scripts/alpha.mjs', 'scripts/beta.mjs']);
+
+  // The same comment text in a scripts/ consumer resolved to the scripts/ directory before the
+  // fix, so it dynamically discovered every sibling. It must evidence nothing.
+  const scriptsComment = buildScriptCensus(['scripts/orphan.mjs'], [
+    { path: 'scripts/scanner.mjs', text: 'try { run(); } catch { /* ignore failure */ }' },
+  ]);
+  assert.deepEqual(scriptsComment.dynamicallyDiscovered, []);
+  assert.deepEqual(scriptsComment.unreferenced, ['scripts/orphan.mjs']);
+
+  // `./*` shell text (own-commit.sh shape: `while [[ $p == ./* ]]`): an all-dot prefix is
+  // skipped outright, so it mints no consumer-directory evidence — the fleet sibling stays
+  // UNREFERENCED, exactly like the top-level orphan. Before the fix '.' resolved to
+  // scripts/fleet/ and evidenced the keeper.
+  const dotSlash = buildScriptCensus(['scripts/fleet/keeper.mjs', 'scripts/orphan.mjs'], [
+    { path: 'scripts/fleet/own-commit.sh', text: 'while [[ $p == ./* ]]; do continue; done' },
+  ]);
+  assert.deepEqual(dotSlash.dynamicallyDiscovered, []);
+  assert.deepEqual(dotSlash.unreferenced, ['scripts/fleet/keeper.mjs', 'scripts/orphan.mjs']);
+
+  // `../*.mjs` has the same all-dot form: a genuine parent scan loses its evidence too
+  // (accepted trade-off — the two forms are indistinguishable). Before the fix '..'
+  // resolved to scripts/ and evidenced the parent-directory keeper.
+  const parentDot = buildScriptCensus(['scripts/keeper.mjs', 'scripts/fleet/orphan.mjs'], [
+    { path: 'scripts/fleet/scan.mjs', text: "scan('../*.mjs');" },
+  ]);
+  assert.deepEqual(parentDot.dynamicallyDiscovered, []);
+  assert.deepEqual(parentDot.unreferenced, ['scripts/fleet/orphan.mjs', 'scripts/keeper.mjs']);
+
+  // A dot-prefixed REAL path is not all-dot and still counts: `./scripts/*.mjs` evidences
+  // scripts/alpha.mjs. Guards against an over-broad skip of every '.'-leading prefix.
+  const dotPrefixed = buildScriptCensus(['scripts/alpha.mjs', 'scripts/beta.py'], [
+    { path: 'tools/scan.mjs', text: "scan('./scripts/*.mjs');" },
+  ]);
+  assert.deepEqual(dotPrefixed.dynamicallyDiscovered, ['scripts/alpha.mjs']);
+  assert.deepEqual(dotPrefixed.dynamicallyDiscoveredBy, { 'scripts/alpha.mjs': ['tools/scan.mjs'] });
+  assert.deepEqual(dotPrefixed.unreferenced, ['scripts/beta.py']);
+
+  // Bare single-segment mirror of the dotSlash case: `lib/*` in a scripts/ consumer's
+  // comment about a foreign staged tree (`{run-agent.mjs, lib/*}`, the
+  // check-safe-agent-runner.mjs shape) must not resolve to scripts/lib/ — the orphan
+  // stays UNREFERENCED. Before the fix the resolve candidate minted it, and with it
+  // every file under scripts/lib/.
+  const bareLib = buildScriptCensus(['scripts/lib/orphan.mjs'], [
+    { path: 'scripts/check-safe-agent-runner.mjs', text: '<stage>/tools/production/{run-agent.mjs, lib/*}' },
+  ]);
+  assert.deepEqual(bareLib.dynamicallyDiscovered, []);
+  assert.deepEqual(bareLib.dynamicallyDiscoveredBy, {});
+  assert.deepEqual(bareLib.referencedBy, {});
+  assert.deepEqual(bareLib.unreferenced, ['scripts/lib/orphan.mjs']);
+
+  // The genuine ./-anchored form from the same scripts/ consumer still discovers:
+  // `./lib/*.mjs` resolves to scripts/lib/. Guards against dropping resolve wholesale.
+  const dotSlashLib = buildScriptCensus(['scripts/lib/discovered.mjs', 'scripts/lib/other.py'], [
+    { path: 'scripts/check-safe-agent-runner.mjs', text: "scan('./lib/*.mjs');" },
+  ]);
+  assert.deepEqual(dotSlashLib.dynamicallyDiscovered, ['scripts/lib/discovered.mjs']);
+  assert.deepEqual(dotSlashLib.dynamicallyDiscoveredBy, {
+    'scripts/lib/discovered.mjs': ['scripts/check-safe-agent-runner.mjs'],
+  });
+  assert.deepEqual(dotSlashLib.unreferenced, ['scripts/lib/other.py']);
+});
+
+test('script census flags a truly unreferenced script, with evidence for the kept ones', () => {
+  const census = buildScriptCensus(['scripts/alpha.mjs', 'scripts/orphan.mjs'], [
+    { path: 'package.json', text: 'node scripts/alpha.mjs' },
+  ]);
+  assert.equal(census.total, 2);
+  assert.equal(census.referenced, 1);
+  assert.equal(census.unreferencedCount, 1);
+  assert.deepEqual(census.unreferenced, ['scripts/orphan.mjs']);
+  assert.deepEqual(census.referencedBy, { 'scripts/alpha.mjs': ['package.json'] });
+  assert.deepEqual(census.dynamicallyDiscovered, []);
+  assert.deepEqual(census.dynamicallyDiscoveredBy, {});
+});
+
+test('a script never counts as its own consumer, by name or by glob', () => {
+  // Only self mentions anything: itself by name and by glob. Self is skipped as its own consumer,
+  // so it stays unreferenced — but self's `scripts/**` glob dynamically discovers sibling.
+  const selfOnly = buildScriptCensus(['scripts/self.mjs', 'scripts/sibling.mjs'], [
+    { path: 'scripts/self.mjs', text: "see scripts/self.mjs; scan('scripts/**');" },
+  ]);
+  assert.deepEqual(selfOnly.unreferenced, ['scripts/self.mjs']);
+  assert.deepEqual(selfOnly.referencedBy, {});
+  assert.deepEqual(selfOnly.dynamicallyDiscovered, ['scripts/sibling.mjs']);
+  assert.deepEqual(selfOnly.dynamicallyDiscoveredBy, { 'scripts/sibling.mjs': ['scripts/self.mjs'] });
+
+  // The same glob from a different consumer (scan.mjs at the repo root) is legitimate evidence:
+  // it covers the whole scripts/ prefix, so it dynamically discovers sibling — and self too,
+  // since the exclusion only stops a file counting as its OWN consumer, never another's.
+  const withScanner = buildScriptCensus(['scripts/self.mjs', 'scripts/sibling.mjs'], [
+    { path: 'scripts/self.mjs', text: "see scripts/self.mjs; scan('scripts/**');" },
+    { path: 'scan.mjs', text: "scan('scripts/**');" },
+  ]);
+  assert.deepEqual(withScanner.unreferenced, []);
+  assert.deepEqual(withScanner.referencedBy, {});
+  assert.deepEqual(withScanner.dynamicallyDiscovered, ['scripts/self.mjs', 'scripts/sibling.mjs']);
+  assert.deepEqual(withScanner.dynamicallyDiscoveredBy, {
+    'scripts/self.mjs': ['scan.mjs'],
+    'scripts/sibling.mjs': ['scan.mjs', 'scripts/self.mjs'],
+  });
+});
+
+test("the census collector excludes its own three files as consumers but keeps them in the universe", (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'sf-gate-census-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const put = (path, text) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  };
+  put('package.json', JSON.stringify({
+    scripts: {
+      'check:fixture': 'node scripts/keeper.mjs && node scripts/lib/ciGateGraph.mjs && node scripts/check-gate-reachability.mjs',
+    },
+  }));
+  put('scripts/keeper.mjs', '// keeper fixture\n');
+  put('scripts/lib/ciGateGraph.mjs', '// mentions scripts/only-by-census-owner.mjs\n');
+  put('scripts/check-gate-reachability.mjs', '// mentions scripts/also-only-by-census-owner.mjs\n');
+  put('scripts/only-by-census-owner.mjs', '// orphan fixture\n');
+  put('scripts/also-only-by-census-owner.mjs', '// orphan fixture\n');
+  // The contract test file itself is a census consumer whose fixture literals
+  // (`scripts/*`, `scripts/**`, a named orphan) would otherwise mint evidence for every
+  // file it describes. It must be excluded too: if it leaves CENSUS_SELF_PATHS this
+  // fixture's orphan is evidenced (by name and by glob) and the assertions below fail.
+  put(
+    'test/gate-reachability-contract.test.mjs',
+    "// fixture literals: scripts/only-by-contract.mjs\nscan('scripts/*');\nscan('scripts/**');\n",
+  );
+  put('scripts/only-by-contract.mjs', '// orphan fixture\n');
+
+  const census = collectScriptCensus(root);
+  assert.equal(census.total, 6);
+  assert.equal(census.referenced, 3);
+  assert.deepEqual(census.unreferenced, [
+    'scripts/also-only-by-census-owner.mjs',
+    'scripts/only-by-census-owner.mjs',
+    'scripts/only-by-contract.mjs',
+  ]);
+  assert.deepEqual(census.referencedBy, {
+    'scripts/check-gate-reachability.mjs': ['package.json'],
+    'scripts/keeper.mjs': ['package.json'],
+    'scripts/lib/ciGateGraph.mjs': ['package.json'],
+  });
+  assert.deepEqual(census.dynamicallyDiscovered, []);
+});
+
+test('script census collector walks .github workflows and Python segmented consumers', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'sf-gate-census-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const put = (path, text) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  };
+  put('package.json', JSON.stringify({ scripts: {} }));
+  put('.github/workflows/ci.yml', 'jobs:\n  run: node scripts/workflow-only.mjs\n');
+  put('scripts/workflow-only.mjs', '// workflow fixture\n');
+  put('scripts/nested/py-target.mjs', '// python fixture target\n');
+  put(
+    'scripts/capture-fixture.py',
+    'validator = subprocess.run([shutil.which("node") or "node", str(ROOT / "scripts" / "nested" / "py-target.mjs")], capture_output=True)\n',
+  );
+
+  const census = collectScriptCensus(root);
+  assert.equal(census.total, 3);
+  assert.equal(census.referenced, 2);
+  assert.deepEqual(census.unreferenced, ['scripts/capture-fixture.py']);
+  assert.deepEqual(census.referencedBy, {
+    'scripts/workflow-only.mjs': ['.github/workflows/ci.yml'],
+    'scripts/nested/py-target.mjs': ['scripts/capture-fixture.py'],
+  });
+  assert.deepEqual(census.dynamicallyDiscovered, []);
 });
 

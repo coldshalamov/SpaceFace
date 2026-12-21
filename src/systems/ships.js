@@ -14,7 +14,7 @@ import { SAUCER_ID, SAUCER_WEAPON_SLOTS, saucerFittingRefusal } from '../data/sa
 import { FLIGHT_TUNING } from '../data/flightTuning.js';
 import { buildSlotList, fits, sizeFits, mountClassOf, hardpointClassOf, mountRefusal } from '../data/rigShelves.js';
 export { buildSlotList, fits, sizeFits, mountClassOf, hardpointClassOf, mountRefusal };
-import { TURRET_RING_OUTPUT, WEAPONS, npcWeaponDef } from '../data/weapons.js';
+import { TURRET_RING_OUTPUT, WEAPONS, npcWeaponDef, usesOrdnance } from '../data/weapons.js';
 import { MODULES } from '../data/modules.js';
 import { TECH_NODES, techDisplayName } from '../data/tech.js';
 import { BEAMS } from '../data/mining.js';
@@ -986,6 +986,10 @@ function addFinitePositivePct(current, value) {
   return Number.isFinite(next) ? next : current;
 }
 
+function fittedWeaponRange(def, rangeMult = 1, acceleratorMult = 1) {
+  return scaleWeaponRuntimeStat(def.range, def.continuous ? rangeMult * acceleratorMult : rangeMult);
+}
+
 /** Scale a runtime damage/range value from its immutable catalog base without overflow. */
 function scaleWeaponRuntimeStat(baseValue, multiplier) {
   const base = Number(baseValue);
@@ -1500,7 +1504,7 @@ function computeDerivedStats(defId, fittings = [], player = null) {
   let shieldFlat = 0, shieldRegenFlat = 0, hullFlat = 0, cargoFlat = 0, cargoCapPct = 0;
   let weaponRangePct = 0;
   let weaponDmgPct = 0;
-  let weaponHeatDissipPct = 0;
+  let weaponProjSpeedPct = 0;
   let radarRangePct = 0;
   let hullRepairOOC = 0;
   // FB-054 — afterburner burn envelope: top-speed gain, burn length, cooldown. Capability
@@ -1558,7 +1562,7 @@ function computeDerivedStats(defId, fittings = [], player = null) {
       }
       weaponRangePct = addFinitePositivePct(weaponRangePct, mods.weaponRangePct);
       weaponDmgPct = addFinitePositivePct(weaponDmgPct, mods.weaponDmgPct);
-      weaponHeatDissipPct = addFinitePositivePct(weaponHeatDissipPct, mods.weaponHeatDissipPct);
+      weaponProjSpeedPct = addFinitePositivePct(weaponProjSpeedPct, mods.weaponProjSpeedPct);
       // Radar is a sensory capability: valid compatible modules select the strongest authored
       // coverage rather than stacking duplicate arrays. Reject a finite-but-unrepresentable value
       // here so it cannot discard an earlier usable range during final scaling.
@@ -1718,13 +1722,13 @@ function computeDerivedStats(defId, fittings = [], player = null) {
   const cargoCap = Math.floor((shipDef.cargo + cargoFlat) * (1 + cargoCapPct) * cargoCapMult);
   const weaponRangeMult = weaponRangePct + 1;
   const weaponDmgMult = (weaponDmgPct + 1) * (swarmProfile ? swarmProfile.weaponDmgMult : 1);
-  const weaponHeatDissipMult = weaponHeatDissipPct + 1;
+  const weaponProjSpeedMult = weaponProjSpeedPct + 1;
   const radarRangeMult = radarRangePct + 1;
   let maxWeaponRange = 0;
   for (let index = 0; index < equipped.length; index += 1) {
     const def = equipped[index];
     if (!def || def.slotType !== 'weapon' || !fits(slots[index], def)) continue;
-    const runtimeRange = scaleWeaponRuntimeStat(def.range, weaponRangeMult);
+    const runtimeRange = fittedWeaponRange(def, weaponRangeMult, weaponProjSpeedMult);
     if (runtimeRange > maxWeaponRange) maxWeaponRange = runtimeRange;
   }
   const rawRadarRange = BASE_RADAR_RANGE * radarRangeMult;
@@ -1794,11 +1798,11 @@ function computeDerivedStats(defId, fittings = [], player = null) {
     lootMagnetRange, swingDrive, towFlail, phaseBlink, hullBurstKind, hullBurstRank,
     weaponRangePct,
     weaponDmgPct,
-    weaponHeatDissipPct,
+    weaponProjSpeedPct,
     radarRangePct,
     weaponRangeMult,
     weaponDmgMult,
-    weaponHeatDissipMult,
+    weaponProjSpeedMult,
     radarRangeMult,
     radarRange,
     jumpDriveTier: `jump_t${jumpDriveTier}`,
@@ -1910,8 +1914,17 @@ function makeWeaponRuntime(def, slot, slotIndex, isPlayer = false, derivedStats 
       tumbleTorque: scaleWeaponRuntimeStat(def.tumbleTorque, mountOutput),
     } : {}),
     heat: def.heatPerShot || def.heatPerSec || 0, heatMax: def.heatMax || 100,
-    heatDissip: scaleWeaponRuntimeStat(def.heatDissip, derivedStats && derivedStats.weaponHeatDissipMult),
-    projSpeed: def.projSpeed, range: scaleWeaponRuntimeStat(def.range, derivedStats && derivedStats.weaponRangeMult), spread: def.spreadDeg || 0,
+    // Heat dissipation is an NPC law now (player guns carry no heat); the authored rate
+    // flows unscaled so enemy vent timing is unchanged.
+    heatDissip: def.heatDissip,
+    // Wave B accelerators: a PLAYER fit's projectile-speed pct scales the mount's own
+    // projSpeed for lead and launch. Ordnance keeps its authored flight,
+    // and continuous beams convert the same pct into reach. NPC mounts keep authored stats.
+    projSpeed: isPlayer && Number.isFinite(def.projSpeed) && !usesOrdnance(def)
+      ? scaleWeaponRuntimeStat(def.projSpeed, derivedStats && derivedStats.weaponProjSpeedMult)
+      : def.projSpeed,
+    range: fittedWeaponRange(def, derivedStats?.weaponRangeMult, isPlayer ? derivedStats?.weaponProjSpeedMult : 1),
+    spread: def.spreadDeg || 0,
     tracking, lockTimeS: def.lockTimeS || 0,
     damageType: def.damageType, arc: turretArc ? { turret: turretArc } : (gimbalArc ? { gimbal: gimbalArc } : 'fixed'),
     _cooldown: 0, _heat: 0,
@@ -2617,8 +2630,21 @@ export const ships = {
       // compatibility, never an equipment replenishment service for captured hulls.
       for (let i = newWeapons.length - 1; i >= 0; i -= 1) if (!newWeapons[i].intrinsic) newWeapons.splice(i, 1);
     }
-    if (ownedForQuirk) for (const weapon of newWeapons) {
-      const instance = ownedForQuirk.fittedInstances?.[weapon.slotIndex];
+    for (const weapon of newWeapons) {
+      const instance = ownedForQuirk?.fittedInstances?.[weapon.slotIndex];
+      // A research or utility change rebuilds the fitted stats, not the gun's
+      // firing history. A different item of the same model starts fresh.
+      if (isPlayer) {
+        if (instance?.defId === weapon.defId && instance.instanceId) weapon._instanceId = instance.instanceId;
+        const previous = e.data.weapons?.find(old => old?.slotIndex === weapon.slotIndex
+          && old.defId === weapon.defId && old._instanceId === weapon._instanceId);
+        if (previous) {
+          if (previous._cooldown > 0) weapon._cooldown = previous._cooldown;
+          if (previous._shotInterval > 0) weapon._shotInterval = previous._shotInterval;
+          if (previous._shotCarry > 0) weapon._shotCarry = previous._shotCarry;
+          if (previous._drumShots > 0) weapon._drumShots = previous._drumShots;
+        }
+      }
       if (instance?.defId === weapon.defId && typeof instance.condition === 'number' && Number.isFinite(instance.condition)) {
         weapon.dmg = scaleWeaponRuntimeStat(weapon.dmg, 0.35 + 0.65 * clamp01(instance.condition));
       }

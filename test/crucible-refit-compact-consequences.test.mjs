@@ -46,6 +46,20 @@ test('compact Refit keeps every offered consequence and control reachable', { ti
               return document.activeElement === button && !!hit && (hit === button || button.contains(hit));
             }), true, 'each offered action remains focusable and owns its pointer centre');
           }
+          // Choosing a row moves only its index tab: the row's box and words hold still.
+          assert.equal(await page.evaluate(() => {
+            const row = document.querySelector('.sf-cru-rows .sf-cru-row:not(.is-lit)');
+            if (!row) return true;
+            const measure = () => [row, ...row.querySelectorAll('*')].map((node) => {
+              const { left, top, width, height } = node.getBoundingClientRect();
+              return [left, top, width, height].map(Math.round).join();
+            }).join('|');
+            const before = measure();
+            row.classList.add('is-lit');
+            const after = measure();
+            row.classList.remove('is-lit');
+            return before === after;
+          }), true, 'a lit hardpoint keeps its hit box and its text in place');
           const lastFitControl = page.locator('.sf-cru-rows button:visible').last();
           assert.ok(await lastFitControl.count(), 'the hardpoint controls remain present');
           await lastFitControl.focus(); await lastFitControl.scrollIntoViewIfNeeded();

@@ -19,7 +19,7 @@ test('glaive is a catalogued gun on the swarm shelf with a returning arc', () =>
   // The pass-each-once contract is pierce on the fitted spec, not a metadata flag — the
   // def-declared piercing-core rank compiles through the same path the fire loop uses.
   const owner = { id: 'player', type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 8, team: 'player', data: {} };
-  const state = { tick: 0, simTime: 0, playerId: 'player', entities: new Map(), entityList: [], entityIndex: null, spatialHash: null };
+  const state = { tick: 0, simTime: 0, playerId: 'player', entities: new Map(), entityList: [], entityIndex: null };
   const spec = weapons._attackSpecFor.call(
     { state, helpers: {}, bus: { emit: () => {} } },
     { defId: DEF.id, slotIndex: 0 }, DEF, state, owner);
@@ -44,7 +44,7 @@ test('the blade flies out, turns once through the thrower, then is spent', () =>
   const entities = new Map([[owner.id, owner], [blade.id, blade]]);
   const state = {
     tick: 5, simTime: 0, playerId: 'player', entities,
-    entityList: [...entities.values()], entityIndex: null, spatialHash: null,
+    entityList: [...entities.values()], entityIndex: null,
   };
   const host = { state, _entityGetter: (id) => entities.get(id) || null };
   // Outward leg: still short of the authored range → keeps flying +x, no turn yet.

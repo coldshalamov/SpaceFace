@@ -96,6 +96,7 @@ export const yourWakePlant = {
   modes: ['flight'],
   name: 'plantsPl194',
   init(ctx) {
+    this.destroy();
     this.state = ctx.state;
     this.bus = ctx.bus;
     this.helpers = ctx.helpers;
@@ -106,6 +107,7 @@ export const yourWakePlant = {
       this._wakeOff = [
         this.bus.on('sector:exit', () => this._wakeReset()),
         this.bus.on('save:loaded', () => this._wakeReset()),
+        this.bus.on('game:newGame', () => this._wakeReset()),
       ];
     }
   },

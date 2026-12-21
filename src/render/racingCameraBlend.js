@@ -20,6 +20,8 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const smooth = (t) => { const x = clamp(t, 0, 1); return x * x * (3 - 2 * x); };
 
 export const RACING_CAMERA = Object.freeze({
+  switchS: 0.60,
+  halfTurnExtraS: 0.32,  // allow time to come around when flying toward the viewer
   yawFollowS: 0.13,       // lag of the eye behind the followed heading
   yawFollowReducedS: 0.075,
   driftBlendMax: 0.5,     // share of the travel direction in the followed heading at speed
@@ -29,34 +31,34 @@ export const RACING_CAMERA = Object.freeze({
   pullBack: 0.3,          // extra distance at top speed, as a fraction of the rig distance
   lift: 0.22,             // extra height at top speed, as a fraction of the rig height
   speedTop: 460,
-  speedLead: 0.06,        // metres of look-ahead per m/s
-  speedLeadMax: 28,       // a long lead flattens the pitch and drops the ship under the instruments
+  speedLead: 0.045,        // metres of look-ahead per m/s
+  speedLeadMax: 21,       // a long lead flattens the pitch and drops the ship under the instruments
   turnLeadS: 0.2,         // seconds of hull yaw rate the look point runs ahead by
   turnLeadMax: 0.26,      // rad
   turnRateSmoothS: 0.18,
 });
 
-export function createRacingCameraBlend() { return { mix: 0, yaw: NaN, nose: NaN, rate: 0 }; }
+export function createRacingCameraBlend() {
+  return { mix: 0, phase: 0, arc: 0, duration: 0, yaw: NaN, nose: NaN, rate: 0 };
+}
 
 export function stepRacingCameraBlend(memory, dt, enabled, anchor, yaw, speed, rig,
   overhead, reducedMotion, out = {}, forceOverhead = false, motion = null) {
   const C = RACING_CAMERA;
   const step = Number.isFinite(dt) ? Math.max(0, Math.min(0.1, dt)) : 0;
+  // A cut (death, free camera, building) discards the previous turn as well as the dolly.
   if (forceOverhead) memory.mix = 0;
-  else memory.mix = lerp(memory.mix, enabled ? 1 : 0, -Math.expm1(-step / 0.22));
-  if (memory.mix < 0.0001) memory.mix = 0;
-  if (memory.mix > 0.9999) memory.mix = 1;
   const nose = Number.isFinite(yaw) ? yaw : 0;
   const spd = Number.isFinite(speed) ? Math.max(0, speed) : 0;
 
   let heading = nose;
   if (!reducedMotion && motion && Number.isFinite(motion.vx) && Number.isFinite(motion.vz) && spd > C.driftSpeedLo) {
     const off = angleDelta(nose, Math.atan2(motion.vz, motion.vx));
-    if (Math.abs(off) < C.driftMaxAngle) {
-      heading = nose + off * C.driftBlendMax * smooth((spd - C.driftSpeedLo) / (C.driftSpeedHi - C.driftSpeedLo));
-    }
+    const drift = smooth((spd - C.driftSpeedLo) / (C.driftSpeedHi - C.driftSpeedLo));
+    const forward = smooth((C.driftMaxAngle - Math.abs(off)) / 0.55);
+    heading = nose + off * C.driftBlendMax * drift * forward;
   }
-  if (!Number.isFinite(memory.yaw) || !enabled) {
+  if (!Number.isFinite(memory.yaw) || memory.mix === 0) {
     memory.yaw = heading;
     memory.rate = 0;
   } else {
@@ -68,9 +70,9 @@ export function stepRacingCameraBlend(memory, dt, enabled, anchor, yaw, speed, r
     }
   }
   memory.nose = nose;
-  if (memory.mix === 0) return Object.assign(out, overhead);
+  if (forceOverhead || (!enabled && memory.mix === 0)) return Object.assign(out, overhead);
 
-  const x = anchor.x, z = anchor.z, mix = memory.mix;
+  const x = anchor.x, z = anchor.z;
   const pace = reducedMotion ? 0 : smooth(spd / C.speedTop);
   const distance = rig.distance * (1 + C.pullBack * pace);
   const height = rig.height * (1 + C.lift * pace);
@@ -78,15 +80,54 @@ export function stepRacingCameraBlend(memory, dt, enabled, anchor, yaw, speed, r
   const lookYaw = memory.yaw + (reducedMotion ? 0
     : clamp((memory.rate || 0) * C.turnLeadS, -C.turnLeadMax, C.turnLeadMax));
 
-  const ox = overhead.eyeX - x, oz = overhead.eyeZ - z;
-  const baseAngle = Math.atan2(oz, ox);
-  const sternAngle = memory.yaw + Math.PI;
-  const angle = baseAngle + angleDelta(baseAngle, sternAngle) * mix;
-  const radius = lerp(Math.hypot(ox, oz), distance, mix);
-  out.eyeX = x + Math.cos(angle) * radius;
-  out.eyeZ = z + Math.sin(angle) * radius;
-  out.eyeY = lerp(overhead.eyeY, height, mix);
-  out.lookX = lerp(overhead.lookX, x + Math.cos(lookYaw) * lead, mix);
-  out.lookZ = lerp(overhead.lookZ, z + Math.sin(lookYaw) * lead, mix);
+  out.eyeX = x - Math.cos(memory.yaw) * distance;
+  out.eyeZ = z - Math.sin(memory.yaw) * distance;
+  out.eyeY = height;
+  out.lookX = x + Math.cos(lookYaw) * lead;
+  out.lookZ = z + Math.sin(lookYaw) * lead;
+  if (enabled && memory.mix === 1) return out;
+
+  // Orbit the viewing direction. An overhead focus can lead the hull by more than
+  // the eye's horizontal setback, so orbiting the eye alone can flip the horizon.
+  const ax = overhead.lookX - overhead.eyeX, az = overhead.lookZ - overhead.eyeZ;
+  const bx = out.lookX - out.eyeX, bz = out.lookZ - out.eyeZ;
+  const start = Math.atan2(az, ax), end = Math.atan2(bz, bx);
+  if (memory.mix === 0 || memory.mix === 1) {
+    memory.phase = memory.mix;
+    memory.arc = angleDelta(start, end);
+    memory.duration = C.switchS + C.halfTurnExtraS * Math.abs(memory.arc) / Math.PI;
+  } else {
+    // Stay on the chosen arc even when the pilot steers across the +/- pi seam.
+    memory.arc += angleDelta(start + memory.arc, end);
+  }
+  memory.phase = clamp(memory.phase + (enabled ? step : -step) / memory.duration, 0, 1);
+  const mix = memory.mix = smooth(memory.phase);
+  if (mix === 0) return Object.assign(out, overhead);
+  if (mix === 1) return out;
+
+  // Interpolate the ship's projected position, not two unrelated world-space
+  // look points. Reconstruct a level eye and its intersection with the flight
+  // plane so the existing roof glide can still dolly along this exact ray.
+  const a = Math.hypot(ax, az), b = Math.hypot(bx, bz);
+  const pitchA = Math.atan2(overhead.eyeY, a), pitchB = Math.atan2(height, b);
+  const ca = Math.cos(start), sa = Math.sin(start), cb = Math.cos(end), sb = Math.sin(end);
+  const ux = overhead.lookX - x, uz = overhead.lookZ - z;
+  const vx = out.lookX - x, vz = out.lookZ - z;
+  const alongA = ca * ux + sa * uz, alongB = cb * vx + sb * vz;
+  const depthA = Math.hypot(a, overhead.eyeY) - alongA * Math.cos(pitchA);
+  const depthB = Math.hypot(b, height) - alongB * Math.cos(pitchB);
+  const depth = lerp(depthA, depthB, mix);
+  const side = depth * lerp((ca * uz - sa * ux) / depthA, (cb * vz - sb * vx) / depthB, mix);
+  const pitch = lerp(pitchA, pitchB, mix);
+  const along = depth * lerp(alongA * Math.sin(pitchA) / depthA,
+    alongB * Math.sin(pitchB) / depthB, mix) / Math.sin(pitch);
+  const angle = start + memory.arc * mix;
+  const fx = Math.cos(angle), fz = Math.sin(angle);
+  const ray = depth + along * Math.cos(pitch);
+  out.lookX = x + fx * along - fz * side;
+  out.lookZ = z + fz * along + fx * side;
+  out.eyeX = out.lookX - fx * ray * Math.cos(pitch);
+  out.eyeZ = out.lookZ - fz * ray * Math.cos(pitch);
+  out.eyeY = ray * Math.sin(pitch);
   return out;
 }

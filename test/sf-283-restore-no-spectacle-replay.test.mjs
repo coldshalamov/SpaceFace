@@ -20,6 +20,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { DynamicLightPool } from '../src/render/dynamicLightPool.js';
+import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
 
 import { createBus } from '../src/core/eventBus.js';
 import { aftermathWrecks } from '../src/systems/aftermathWrecks.js';
@@ -33,6 +35,7 @@ const { vfx } = await import('../src/render/vfx.js');
 
 function makeVfxSystem() {
   const scene = new THREE.Scene();
+  bindNocturneScene(scene, new DynamicLightPool(scene));
   const handlers = new Map();
   const state = {
     playerId: 1,
@@ -83,7 +86,9 @@ test('(a) save:loaded clears a live explosion, the save_restore sweep spawns non
   // Yesterday's spectacle is genuinely on the glass when the save boundary arrives.
   system._onDestroyed({ ...payload, reason: 'combat' });
   advanceExplosion(system);
-  assert.ok(destructionCensus(system) > 0, 'precondition: a real explosion is live');
+  const before = destructionCensus(system);
+  const lightsBefore = system.inspect().activeLights;
+  assert.ok(lightsBefore > 0, 'precondition: a real explosion lights the scene');
 
   // The restore sweep kills every entity with reason:'save_restore' — none of it is spectacle.
   for (let i = 0; i < 24; i++) {
@@ -98,8 +103,8 @@ test('(a) save:loaded clears a live explosion, the save_restore sweep spawns non
   // The restored session is still alive to NEW spectacle.
   system._onDestroyed({ ...payload, id: 900, reason: 'combat' });
   advanceExplosion(system);
-  assert.ok(destructionCensus(system) > 0,
-    'a fresh destroy after restore still produces destruction VFX');
+  assert.equal(system.inspect().activeLights, lightsBefore, 'fresh destruction restores the same light count');
+  assert.equal(destructionCensus(system), before, 'fresh destruction reproduces the pre-restore census');
 });
 
 // ── (b) the AUDIO boundary: deferred one-shots die, sustained wants release ─────────────────────
@@ -247,7 +252,7 @@ function installUiDom() {
   };
 }
 
-test('(d) a live reward receipt and kill float die at save:loaded; the offline-income receipt still lands', () => {
+test('(d) a live reward receipt and hit float die at save:loaded; the offline-income receipt still lands', () => {
   const { doc, restore } = installUiDom();
   try {
     const bus = createBus();
@@ -263,6 +268,8 @@ test('(d) a live reward receipt and kill float die at save:loaded; the offline-i
     const liveToasts = () => toastsEl.children.filter((c) => String(c.className).includes('sf-toast'));
 
     // Yesterday's kill spectacle is live on both DOM layers when the boundary lands.
+    // The hit supplies the combat float. The kill now supplies only the bounty toast.
+    bus.emit('combat:damage', { pos: { x: 5, z: 5 }, attackerId: 'player', targetId: 'enemy', applied: 30, brokeShield: true });
     bus.emit('entity:killed', { pos: { x: 5, z: 5 }, bountyCr: 300, killerId: 'player' });
     bus.emit('toast', { text: 'Docked at Helios', kind: 'info', ttl: 4 });
     assert.ok(liveToasts().length >= 1, 'precondition: a receipt is live');

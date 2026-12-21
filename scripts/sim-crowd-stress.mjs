@@ -330,7 +330,7 @@ function instrumentPhysicsInternals(physicsSys, wrapInto) {
     [physicsSys, '_syncSg02DynamicAuthorityEntities', 'physics.syncEntities'],
     [physicsSys, '_reconcileCombatPhysicsBeforeStep', 'physics.reconcileCombat'],
     [physicsSys, '_emitSg02ContactImpacts', 'physics.emitImpacts'],
-    [physicsSys, '_syncDynamicSpatialHash', 'physics.spatialHash'],
+    [physicsSys, '_syncProjectileBroadphase', 'physics.projectileBroadphase'],
     [physicsSys, 'sweepProjectiles', 'physics.sweepProjectiles'],
     [physicsSys, 'collectPickups', 'physics.collectPickups'],
     [physicsSys, 'updateDockRange', 'physics.dockRange'],

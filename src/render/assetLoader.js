@@ -471,8 +471,10 @@ export function createSharedKtx2LoaderOwner(options = {}) {
   function release(loader) {
     if (!shared) return;
     // Only the shared generation may be released through this owner. A stale handle from a
-    // previous fully-retired generation is ignored so double-release cannot poison a new loader.
-    if (loader != null && shared.loader != null && loader !== shared.loader) return;
+    // previous fully-retired generation is ignored so double-release cannot poison a new loader
+    // — including while that loader is still being created (shared.loader null): a legitimate
+    // holder only ever releases after its acquire resolved, when shared.loader is its loader.
+    if (loader != null && loader !== shared.loader) return;
     releaseEntry(shared);
   }
 

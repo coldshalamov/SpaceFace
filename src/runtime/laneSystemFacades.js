@@ -1,4 +1,5 @@
 import { laneRpc, laneDomEvent } from '../core/simLaneCommands.js';
+import { firstDrainFailure } from '../core/simLaneLaunchWait.js';
 import { economyReadView } from '../systems/economy.js';
 import { claimsReadView } from '../systems/claimsReadModel.js';
 import { drillReadView, CHARGE_PAYLOAD_ORDER } from '../systems/drill.js';
@@ -24,29 +25,71 @@ function cloneReadValue(value) {
 export function createLaneSystemFacade(ctx) {
   let nextSaveToken = 0;
   let lastWorkbench = null;
+  function laneIsClosed(lane) {
+    const runner = lane?.runner;
+    if (!runner) return false;
+    try {
+      return typeof runner.isClosed === 'function' ? runner.isClosed() === true : runner.isClosed === true;
+    } catch (_) { return true; }
+  }
+  function captureStorageOwner() {
+    const lane = ctx?.simLaneRuntime;
+    const incarnation = lane?.incarnation, attemptId = lane?.attemptId;
+    return () => lane === ctx?.simLaneRuntime && lane?.incarnation === incarnation
+      && lane?.attemptId === attemptId && !laneIsClosed(lane);
+  }
   function durableSaveCommand(op, args = {}) {
     const bus = ctx?.bus;
     if (typeof bus?.on !== 'function') return Promise.resolve({ ok: false, reason: 'save-events-unavailable' });
+    const owns = captureStorageOwner();
     const token = `save-durable-${++nextSaveToken}`;
     return new Promise((resolve) => {
-      let settled = false;
-      let off = () => {};
+      let settled = false, offReceipt, offFailure;
       const finish = (result) => {
         if (settled) return;
-        settled = true; clearTimeout(timer); off(); resolve(result);
+        settled = true;
+        clearTimeout(timer);
+        offReceipt?.();
+        offFailure?.();
+        resolve(result?.ok && !owns() ? { ok: false, reason: 'worker-retired' } : result);
       };
-      const timer = setTimeout(() => finish({ ok: false, reason: 'save-durability-timeout' }), 160000);
-      off = bus.on('save:durabilitySettled', (payload) => {
-        if (payload?.token === token) finish(payload);
-      });
-      Promise.resolve(laneRpc(op, { ...args, token })).then((ack) => {
-        if (!ack?.ok || ack.result?.ok === false) finish({ ok: false, reason: ack?.reason || ack?.result?.reason || 'save-command-failed' });
-      }, (error) => finish({ ok: false, reason: String(error?.message || error) }));
+      const fail = (error) => finish({ ok: false, reason: String(error?.message || error) });
+      const timer = setTimeout(() => fail('save-durability-timeout'), 160000);
+      try {
+        // Admission can precede lane failure or follow a receipt. Listen for
+        // both before dispatch, and release both listeners on the first verdict.
+        offReceipt = bus.on('save:durabilitySettled', payload => {
+          if (payload?.token === token) finish(payload);
+        });
+        offFailure = bus.on('sim:laneFailed', payload => {
+          const reason = typeof payload === 'string' ? payload : payload?.error || payload?.reason;
+          fail(reason || 'sim-lane-failed');
+        });
+        // A failure delivered synchronously during registration settled this
+        // call before the off fns were assigned: retire the subscriptions
+        // with their token now, and post nothing to the dead lane.
+        if (settled) {
+          offReceipt?.();
+          offFailure?.();
+          return;
+        }
+        Promise.resolve(laneRpc(op, { ...args, token })).then(ack => {
+          if (!ack?.ok || ack.result?.ok === false) fail(ack?.reason || ack?.result?.reason || 'save-command-failed');
+        }, fail);
+      } catch (error) { fail(error); }
     });
   }
   async function drainSaveCommand(op) {
-    const result = await durableSaveCommand(op);
-    if (result?.ok) await ctx.helpers?.drainSaveWriter?.();
+    const owns = captureStorageOwner();
+    const result = onTitle() ? await ctx.pageProfile.flush() : await durableSaveCommand(op);
+    if (result?.ok) {
+      // The durability success only proves this command landed. A write the
+      // barrier still had outstanding may fail during the drain, after that
+      // success event — refuse the quit instead of acknowledging the loss.
+      const failure = firstDrainFailure(await ctx.helpers?.drainSaveWriter?.());
+      if (!owns()) return { ok: false, reason: 'worker-retired' };
+      if (failure) return failure;
+    }
     return result;
   }
   // Facade-miss diagnostic: a sim-owned id with no facade resolves undefined
@@ -63,9 +106,51 @@ export function createLaneSystemFacade(ctx) {
     }
   }
 
+  function onTitle() {
+    return ctx.helpers?.titleFiles && !ctx.simLaneRuntime?.runner?.initStarted;
+  }
+
+  // Use the save owner's existing readers without initializing a simulation
+  // or attaching listeners. The common title list needs only file headers.
+  let titleReader;
+  function titleCampaign() {
+    return titleReader ??= Promise.all([import('../save/saveSystem.js'), import('../save/store/saveIoWorker.js')])
+      .then(([{ save }, { createCampaignQueue }]) => {
+        const request = createCampaignQueue();
+        return Object.assign(Object.create(save), {
+          _campaignRequest: payload => request(ctx.helpers.titleFiles, payload),
+          _profile: ctx.pageProfile,
+          bus: ctx.bus, state: ctx.state,
+        });
+      });
+  }
+
+  async function deleteCampaign(args) {
+    if (!onTitle()) return laneRpc('saveDelete', args);
+    const reader = await titleCampaign();
+    let result = false;
+    if (!args.allAdventure) result = await reader.deleteSlot(args.slot);
+    else {
+      try {
+        await reader._campaignRequest({ op: 'erase' });
+        ctx.bus.emit('save:deleted', { allAdventure: true });
+        result = true;
+      } catch { /* preserve the save facade's false result on failure */ }
+    }
+    return { ok: true, result: { ok: true, result } };
+  }
+
   async function readCampaign(op, args = {}) {
+    if (onTitle()) {
+      if (op === 'saveList') return ctx.helpers.listTitleSlots();
+      const reader = await titleCampaign();
+      if (op === 'savePeekCardData') return reader.slotCardData(args.slot, args.backup);
+      if (op === 'saveNewGamePlus') return reader.getNewGamePlusCandidateAsync();
+      if (op === 'saveExport') return args.broken ? reader.exportBrokenSlot(args.slot) : reader.exportSlotAsync(args.slot);
+    }
+    const owns = captureStorageOwner();
     const ack = await laneRpc(op, args);
-    if (!ack?.ok || !ack.result?.ok) throw new Error('Could not read Adventure saves');
+    if (!owns() || !ack?.ok || !ack.result?.ok) throw new Error('Could not read Adventure saves');
     return ack.result.value;
   }
 
@@ -132,31 +217,96 @@ export function createLaneSystemFacade(ctx) {
           save: (slot) => durableSaveCommand('saveWrite', { slot: slot === undefined ? null : slot }),
           drainProfileWrites: () => drainSaveCommand('saveDrain'),
           prepareForQuit: () => drainSaveCommand('savePrepareQuit'),
-          load: async (slot) => {
-            const ack = await laneRpc('saveLoad', { slot: slot === undefined ? null : slot });
-            return ack?.ok === true && ack.result?.ok === true && ack.result.result === true;
+          load: (slot) => {
+            const owns = captureStorageOwner();
+            const bus = ctx?.bus;
+            return new Promise((resolve) => {
+              let settled = false, offFailure;
+              const finish = (value) => {
+                if (settled) return;
+                settled = true;
+                offFailure?.();
+                resolve(value);
+              };
+              if (typeof bus?.on === 'function') {
+                try {
+                  offFailure = bus.on('sim:laneFailed', () => finish(false));
+                } catch (_) { offFailure = undefined; }
+                // Failure synchronously during registration: settle already
+                // ran before the off fn existed — retire the subscription
+                // with its token and post nothing.
+                if (settled) { offFailure?.(); return; }
+              }
+              try {
+                Promise.resolve(laneRpc('saveLoad', { slot: slot === undefined ? null : slot }))
+                  .then(
+                    (ack) => finish(owns() && ack?.ok === true && ack.result?.ok === true && ack.result.result === true),
+                    () => finish(false),
+                  );
+              } catch (_) { finish(false); }
+            });
           },
-          delete: (slot) => laneRpc('saveDelete', { slot: slot === undefined ? null : slot }),
-          deleteSlot: (slot) => laneRpc('saveDelete', { slot }).then(ack => ack?.result?.result === true),
-          eraseAdventureSaves: () => laneRpc('saveDelete', { allAdventure: true }).then(ack => ack?.result?.result === true),
+          delete: (slot) => deleteCampaign({ slot: slot === undefined ? null : slot }),
+          deleteSlot: (slot) => deleteCampaign({ slot }).then(ack => ack?.result?.result === true),
+          eraseAdventureSaves: () => deleteCampaign({ allAdventure: true }).then(ack => ack?.result?.result === true),
           // File import: the File lives main-side (DOM), the envelope load is
           // sim-owned. Reads the file here, then routes through saveImport.
           importFile: (file, cb, slot) => {
-            const finish = (ok) => { try { if (cb) cb(!!ok); } catch (_) {} };
+            let finished = false;
+            let reader = null;
+            let offFailure;
+            const capturedLane = ctx?.simLaneRuntime;
+            const capturedIncarnation = capturedLane?.incarnation;
+            const capturedAttemptId = capturedLane?.attemptId;
+            const capturedGeneration = ctx?.state?.render?.admissionRunGeneration;
+            const finish = (ok) => {
+              if (finished) return;
+              finished = true;
+              if (reader) { reader.onload = null; reader.onerror = null; reader.onabort = null; }
+              offFailure?.();
+              try { if (cb) cb(!!ok); } catch (_) {}
+            };
+            const importStale = () => {
+              const liveLane = ctx?.simLaneRuntime;
+              const liveGeneration = ctx?.state?.render?.admissionRunGeneration;
+              return (capturedIncarnation !== undefined && liveLane?.incarnation !== capturedIncarnation)
+                || (capturedAttemptId != null && liveLane?.attemptId !== capturedAttemptId)
+                || (capturedGeneration !== liveGeneration
+                  && (capturedGeneration !== undefined || capturedIncarnation !== undefined || !!capturedLane))
+                || (!!capturedLane && (laneIsClosed(capturedLane) || laneIsClosed(liveLane)));
+            };
+            const bus = ctx?.bus;
+            if (typeof bus?.on === 'function') {
+              try {
+                offFailure = bus.on('sim:laneFailed', () => finish(false));
+              } catch (_) { offFailure = undefined; }
+              // Failure synchronously during registration: settle already
+              // ran before the off fn existed — retire the subscription
+              // with its token and never start the read.
+              if (finished) { offFailure?.(); return; }
+            }
             if (!file || typeof FileReader === 'undefined') { finish(false); return; }
-            const reader = new FileReader();
+            try { reader = new FileReader(); } catch (_) { finish(false); return; }
             reader.onload = () => {
+              // Retired while reading: a late completion touches nothing —
+              // no second callback, no RPC to the successor lane.
+              if (finished) return;
+              if (importStale()) { finish(false); return; }
               try {
                 Promise.resolve(laneRpc('saveImport', { json: String(reader.result || ''), slot: slot === undefined ? null : slot }))
                   // Transport success alone is not a completed restore. Accept the canonical
                   // settled verdict or an explicit legacy boolean owner result, never a bare ack.
-                  .then((ack) => finish(ack?.ok === true
-                    && (ack.result === true || ack.result?.ok === true)))
+                  .then((ack) => {
+                    if (finished) return;
+                    finish(!importStale() && ack?.ok === true
+                      && (ack.result === true || ack.result?.ok === true));
+                  })
                   .catch(() => finish(false));
               } catch (_) { finish(false); }
             };
             reader.onerror = () => finish(false);
-            reader.readAsText(file);
+            reader.onabort = () => finish(false);
+            try { reader.readAsText(file); } catch (_) { finish(false); }
           },
           get currentSlot() { return st && st.save ? st.save.currentSlot : null; },
           deferRunTransition: () => false,

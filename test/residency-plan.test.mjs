@@ -236,6 +236,35 @@ for (const first of ['upload', 'link']) {
   });
 }
 
+test('fitted admission can reprepare a changed layout but never a stale or incomplete draw', async () => {
+  const { state, scene, draw, link, upload, pass, binds } = gpuFixture();
+  const color = pass();
+  const life = color.life(scene);
+  await link(color);
+  await upload(color);
+  const touch = { drawnLeafIds: [draw.uuid] };
+  const missing = [];
+  draw.material = new THREE.MeshStandardMaterial({ vertexColors: true });
+  assert.equal(color.attachSubject(scene, life, touch, missing), false);
+  assert.deepEqual(missing, [draw]);
+  assert.equal(color.attachSubject(scene, life, { ...touch, incomplete: true }, missing), false);
+  assert.deepEqual(missing, []);
+  assert.equal(color.attachSubject(scene, life, { drawnLeafIds: [draw.uuid, 'removed'] }, missing), false);
+  assert.deepEqual(missing, []);
+  await link(color);
+  assert.equal(color.attachSubject(scene, life, touch, missing), false, 'new link alone cannot cover the upload');
+  assert.deepEqual(missing, [draw]);
+  await upload(color);
+  assert.equal(color.attached(draw), false, 'the preparation does not manufacture a fitted draw');
+  assert.equal(color.attachSubject(scene, life, { drawnLeafIds: [draw.uuid] }, missing), true);
+  assert.deepEqual(missing, []);
+  assert.deepEqual(binds, [draw, draw]);
+  state.render.admissionRunGeneration++;
+  draw.material = new THREE.MeshBasicMaterial();
+  assert.equal(color.attachSubject(scene, life, touch, missing), false);
+  assert.deepEqual(missing, []);
+});
+
 test('a replacement renderer generation must upload even with a surviving geometry stamp', async () => {
   const { bind, draw, link, upload, pass, uploads } = gpuFixture();
   const old = pass();

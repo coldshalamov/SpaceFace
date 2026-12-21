@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
-import { SpatialHash } from '../src/core/spatialHash.js';
 import npcJobsRuntime from '../src/systems/npcJobsRuntime.js';
 import { heliosSharedCutRead } from '../src/systems/heliosSharedCut.js';
 
@@ -21,7 +20,6 @@ function fixture() {
   const rock = { id: 'r1', type: 'asteroid', team: 0, alive: true, occupantGeneration: 1,
     pos: { x: 0, y: 0, z: 0 }, radius: 10, data: { oreHP: 50 } };
   const entities = [player, worker, rock];
-  const spatialHash = new SpatialHash(64);
   const job = { id: 'job:rec1', kind: 'miner', phase: 'work', materialized: true, corrupt: false,
     route: [] };
   const entry = { worldRecordId: 'rec1', entityId: 'w1', job };
@@ -33,7 +31,6 @@ function fixture() {
     entityList: entities,
     entities: new Map(entities.map((value) => [value.id, value])),
     entityIndex: { __spacefaceEntityIndexV1: true, ships: entities.filter((e) => e.type === 'ship') },
-    spatialHash,
     npcJobs: { byId: { 'job:rec1': entry } },
   };
   const bus = createBus();

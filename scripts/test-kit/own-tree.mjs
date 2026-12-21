@@ -13,6 +13,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { inheritedOwnerHoldsLock } from '../lib/gameLockOwnership.mjs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -24,6 +25,17 @@ if (sep < 0 || sep === argv.length - 1) {
   console.error('usage: node scripts/test-kit/own-tree.mjs [--base=<commit>] --own=<path>[,<path>...] -- <command> [args...]');
   process.exit(2);
 }
+// Put the overlay builder, test runner and every fork in one bounded Windows
+// job before reading any blobs. A nested invocation already inherits that job.
+if (process.platform === 'win32' && !process.env.SPACEFACE_TEST_JOB && !inheritedOwnerHoldsLock()) {
+  process.argv = [process.execPath, join(here, '../fleet/game-lock.mjs'), 'run', '--',
+    process.execPath, fileURLToPath(import.meta.url), ...argv];
+  await import('../fleet/game-lock.mjs');
+} else {
+  await runOverlay();
+}
+
+async function runOverlay() {
 const opts = argv.slice(0, sep);
 const cmd = argv.slice(sep + 1);
 let ownArg = '';
@@ -40,6 +52,11 @@ function git(args, input) {
   if (r.status !== 0) throw new Error('git ' + args.join(' ') + ' failed: ' + String(r.stderr));
   return r.stdout;
 }
+
+// Machine safety (owner 12-13): take a shared heavy-work slot (bounded concurrency, staggered starts, a free-RAM floor)
+// and give every child a heap ceiling, so several agents testing at once cannot crash the laptop.
+const { acquireHeavySlot, withHeapCap } = await import(pathToFileURL(join(here, '..', 'fleet', 'host-slots.mjs')).href);
+await acquireHeavySlot('own-tree:' + cmd.slice(0, 3).join(' ').slice(0, 80));
 
 const root = String(git(['rev-parse', '--show-toplevel'])).trim();
 
@@ -87,10 +104,6 @@ writeFileSync(join(tmp, 'files.json'), JSON.stringify(served));
 console.log(`own-tree: serving ${served.length} files at ${requested} (${base.slice(0, 11)}), own: ${own.join(', ') || '(none)'}`);
 
 const importFlag = '--import=' + pathToFileURL(join(here, 'ownTreeRegister.mjs')).href;
-// Machine safety (owner 12-13): take a shared heavy-work slot (bounded concurrency, staggered starts, a free-RAM floor)
-// and give every child a heap ceiling, so several agents testing at once cannot crash the laptop.
-const { acquireHeavySlot, withHeapCap } = await import(pathToFileURL(join(here, '..', 'fleet', 'host-slots.mjs')).href);
-await acquireHeavySlot('own-tree:' + cmd.slice(0, 3).join(' ').slice(0, 80));
 const env = {
   ...process.env,
   SPACEFACE_HEAVY_SLOT: '1',
@@ -109,3 +122,4 @@ child.on('exit', (code, signal) => {
   cleanup();
   process.exit(code ?? (signal ? 1 : 0));
 });
+}

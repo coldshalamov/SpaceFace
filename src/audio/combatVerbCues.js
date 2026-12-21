@@ -118,7 +118,7 @@ export const PLAYER_ACTION_CUES = Object.freeze({
 
   scrape: 'sfx_hull_scrape',
   'ship:boostStart': 'sfx_engine_boost',
-  'ship:boostStop': SILENT('Boost release is the engine returning to the thrust voice.'),
+  'ship:boostStop': 'sfx_boost_whoosh',
   'ship:boostPreKick': SILENT('The pre-kick is the same boost voice winding up.'),
   boost: 'sfx_engine_boost',
 
@@ -450,6 +450,7 @@ export const VERB_CUE_OWNED_BY = Object.freeze({
   'mining:richCoreChargeStart': 'mining beam loop (mining:start)',
   'mining:ventReady': 'presentation.mining.vent.ready',
   'ship:boostStart': 'audioSystem ship:boostStart',
+  'ship:boostStop': 'audioSystem ship:boostStop (slowed sfx_boost_whoosh, player only)',
   'credits:changed': 'audioSystem credits:changed',
   'tether:latched': 'audioSystem tether:latched',
   'tether:attached': 'masslineInstrument attach',

@@ -108,6 +108,8 @@ Authority, highest first:
   starter gun stops being deliberately weak. The pinned test is rewritten with this sentence in its
   message, per FEEL_CONTRACT D2. (`03_COMBAT.md` §3)
 
+**Owner correction · 17 December 2026.** A working ordinary player gun keeps firing at its actual fitted rate while the trigger is held. Remove weapon heat and forced venting. Do not replace them with a reload wait, an empty-capacitor stall or a random misfire. Cooldowns on powers stay. This applies in Swarm and Adventure. It leaves the damage and kick trade intact. See [weapon boundaries](../../plans/first-hour/briefs/fh2.refvid.01-gun-reliability.md). Starter numbers and perk replacements are separate balance proposals.
+
 ### R6 — Planning documents
 
 - **Was:** doc 10 §8 — "From here there are no new plan documents."
@@ -677,3 +679,79 @@ The owner delegated these to the lead after the plan unification. Each is easy t
    a run equal (the 12-08 ruling). (`fh2-d-pilot-looks-*`)
 6. **No power routing between weapons, shields and engines.** It is stat micromanagement in a physics brawler. Dropped; no
    job builds it and any old plan that asks for it is void.
+
+## Owner direction 12-20: an outlaw sandbox with alien powers, the Rope larger than life, a world you fly down into
+
+The owner, 2026-12-20, to the director. Kept as written.
+
+> I have a vision of a space sandbox adventure game with amazing powers and awe-inspiring visuals and worlds, where your
+> skills as a pilot and dogfighter launch you into a badass space outlaw career, where you quickly become embroiled with a
+> conspiracy related to old alien technology, which either in pure form or reverse engineered begins entering the game and
+> granting amazing powers to the player to manipulate their environment and do damage, so the progression of all the powers
+> and weapons and how they're fun in the sandbox of this world which has to have character and be beautiful. But there's a
+> flip side with the swarm mode where you're run through the skill tree fast in an arcade style addictive game that's almost
+> like crimsonland mixed with no man's sky, that exposes the player to all the coolest powers quick and it's more adrenaline
+> but shows the player how fun the gameplay mechanics can be.
+
+> Recently i showed a video to an agent wherein there's a space gameplay like ours but it can zoom in smoothly to fly third
+> person and that gives us a huge opportunity if you use that because plenty of this world can be only accessible if you fly
+> down or up into it and have to switch views, but it makes infinite possibilities with the world we make
+
+> And we haven't quite really connected the building mode where it was supposed to be a space building and mining and
+> construction mini game that added strategic elements to acquiring large funds for things in the game
+
+> The tether is a big part of the gameplay, spinning on things and launching off of them, I personally think there's
+> opportunities in the gameplay to make that awesome by making it larger than life, easy to spin around things, slight speed
+> up when the tether connects or maybe faster acceleration by a tad while connected and culminating in a bit of a launch when
+> disconnected
+
+What follows. The director's order in [the build map](../../build_map.md#directors-order--20-december-2026) carries each point.
+
+- **The Rope is larger than life.** Easy to spin around things, a small gain in speed on contact or a little more
+  acceleration on the line, and a launch on letting go. This extends the 12-13 ruling and changes none of it: F attaches,
+  F again always lets go, there is no scripted throw on F, and mass still decides who moves (R12). Job PLAY-SWING.
+- **The smooth zoom from overhead into third person is a pillar.** Parts of the world are reached only by flying down or
+  up into them and changing view. The view switch stays the pilot's own and never moves the ship by itself (R23). The
+  first such place is built once the fight holds its speed.
+- **The building, mining and construction game is the way to large funds in Adventure.** It is connected to the economy as
+  one thin loop first, then widened.
+- **Adventure is the sandbox career and the alien technology is where its powers come from. Swarm is the fast run through
+  the same powers.** This restates section 2 of [the game](01_THE_GAME.md).
+
+### Director's calls of 12-20 that the owner may want to overrule
+
+Each is easy to flip. They set the order of work. None removes anything from the game.
+
+1. **The shared fight comes first, in one room.** Speed, the Rope and a readable picture are made right in the Foundry
+   before any other place gets time, because both doors use the same flight, Rope, guns and powers. The alternative is
+   to work on Adventure's world and story at the same time.
+2. **Every batch ends with a build that is flown and timed.** The Play button stays the owner's. The director names a
+   candidate only when it beats the build on the button, and the owner moves it.
+3. **Vertical flight and the yard loop start once the fight holds its speed** in the Foundry and at Helios. The
+   alternative is to start them now and accept more work on a game that is still slow.
+4. **Ranked last:** new story acts and endings, new places, phone polish and the reset-code tidy-up.
+5. **Version 1 is Swarm complete plus Adventure's first shift:** Helios and its two neighbours, Contract 47-A through
+   Book 3, the first relic, the outlaw first hour, one claim and one deep place. Cut and deleted: the Circuits racing
+   board, the kinetic league, the orbital gallery, the Swarm Hangar, Fortify and the older Boss Circuit. Everything
+   later stays on the list at a lower rank.
+6. **Where the powers come from.** The old technology is matter that weighs more near other pieces of itself. The ship's
+   Rope core is a piece. A relic is a found piece and changes what one power does. After the first, a relic is never on
+   the lane, which is the story reason the world has places above and below ([Adventure](05_ADVENTURE.md), 9A.1).
+7. **The break roll and the two views.** The owner suggested a rail-shooter roll for the chase view on 20 December. The
+   director's numbers: double-tap a turn key, 0.45 s, 1.2 hull widths, a missile's lock breaks in the middle 0.25 s,
+   1.2 s between rolls. It works in both views and the game never switches view ([Combat](03_COMBAT.md), 12).
+8. **Height exists only inside marked places.** The lane stays flat, so no existing fight or replay changes.
+9. **The first hour holds an outlaw's door and a builder's door:** a fence at the Helios bar and a first claim for 600 cr
+   from the Helios dockmaster. Today both are a sector away.
+10. **Kiln's bet moves out of round one** to the breath between rounds, as one line with one key.
+11. **One name for each thing.** The glossary and the three voices in [the build map](../../build_map.md#the-whole-game-area-by-area)
+    bind every string a player reads. Line and Massline never appear on screen.
+12. **The code diet deletes by rule,** not one file at a time: tests that only pin a document's wording, scripts with no
+    live caller, and documents that are old orders. History keeps all of it.
+13. **A director board.** Jobs marked for directors go only to the largest creative models (Fable, Opus, GPT Astra,
+    Gemini Neon). Their output is finished design detail and the builder jobs that follow from it.
+
+### One decision that is the owner's
+
+The music is synthesised. The arrangement being built is what a real score plugs into. A game at this bar needs a
+composer or licensed tracks. Nothing waits on the answer.

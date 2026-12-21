@@ -201,16 +201,17 @@ test('the field reads through the real totem visual factory on the events the di
   root.rotation.set(0.4, 0.9, 0.2);  // a tumbling body must not tilt the field
   run(1);
   assert.ok(Math.abs(field.scale.x / 2 - RADIATION_SOURCE.dormant.reachWu) < 0.5, 'dormant haze spans the dormant reach');
-  assert.ok(Math.abs(pulse.scale.x) < 0.01, 'no pulse before a tick');
+  assert.equal(pulse.scale.x, RADIATION_SOURCE.dormant.reachWu);
+  assert.equal(pulse.material.opacity, .46, 'warning bands are steady before a dose');
   h.step(95);                        // one real dormant tick
   assert.equal(h.ticksOf().length, 1);
   forward(HAZARD_DOSE_EVENT);
   run(0.3);
-  const band = pulse.scale.x / 2 * 0.82;
-  assert.ok(band > RADIATION_SOURCE.radius && band < RADIATION_SOURCE.dormant.reachWu, `the pulse is crossing the field (${band.toFixed(1)} WU)`);
-  assert.ok(pulse.material.opacity > 0.1, 'and is lit');
+  assert.equal(pulse.scale.x, RADIATION_SOURCE.dormant.reachWu, 'a dose never moves the danger boundary');
+  assert.equal(pulse.material.opacity, h.ticksOf()[0].payload.hits.some(hit => hit.applied > 0) ? .52 : .26);
   run(1.2);
-  assert.ok(Math.abs(pulse.scale.x) < 0.01, 'the pulse is gone when its period ends');
+  assert.equal(pulse.material.opacity, .46, 'the dose fades back to the steady warning');
+  assert.equal(pulse.scale.x, RADIATION_SOURCE.dormant.reachWu);
   // The real latch edge: the sim's own mode row widens the haze.
   const mark = h.events.length;
   h.latch();

@@ -29,7 +29,7 @@ const CHEVRON_COUNT = 3;
 export function createDockingCradle() {
   return {
     visible01: 0,        // eased envelope — target comes from the corridor phase
-    phase: 'none',
+    phase: 'none', stationId: null, engaged: false, headingOk: null,
     berthX: 0, berthZ: 0,
     axisX: 1, axisZ: 0,  // outbound corridor axis; chevrons sit out along it pointing inbound
     radius: 14,          // pad radius in wu (from the capture lane half-width)
@@ -45,6 +45,8 @@ export function createDockingCradle() {
 export function resetDockingCradle(cradle) {
   if (!cradle) return cradle;
   cradle.visible01 = 0;
+  cradle.stationId = cradle.headingOk = null;
+  cradle.engaged = false;
   cradle.phase = 'none';
   cradle.pulseT = 0;
   cradle.release01 = 0;
@@ -64,6 +66,8 @@ export function releaseDockingCradle(cradle) {
   if (!cradle) return cradle;
   cradle.release01 = Math.max(cradle.visible01, 0.55);
   cradle.visible01 = cradle.release01;
+  cradle.engaged = false;
+  cradle.hot01 = 0;
   cradle.phase = 'release';
   return cradle;
 }
@@ -75,10 +79,12 @@ export function releaseDockingCradle(cradle) {
 export function updateDockingCradle(cradle, dt, readout, proxy) {
   if (!cradle) return cradle;
   const phase = readout && readout.phase || 'none';
-  const engaged = phase !== 'none' && phase !== 'approach' && !!(readout && readout.berth);
+  if (cradle.stationId != null && readout?.stationId != null && cradle.stationId !== readout.stationId)
+    resetDockingCradle(cradle);
+  const engaged = (phase === 'capture' || phase === 'berthed') && !!readout?.berth;
   // Approach is still outside the mouth — keep a faint preview so the pad is discoverable,
   // but the envelope stays low until the corridor actually gates the ship in.
-  const preview = phase === 'approach' && !!(readout && readout.berth);
+  const preview = (phase === 'approach' || phase === 'corridor') && !!(readout && readout.berth);
   // FB-073 release beat: `dock:undocked` armed it while the corridor went quiet — run the fade
   // out on the retained berth geometry. Once armed it always plays: a same-frame stale 'berthed'
   // readout must not swallow the beat, and a sub-280 ms re-dock simply crossfades back in.
@@ -96,7 +102,10 @@ export function updateDockingCradle(cradle, dt, readout, proxy) {
   // must not read as a lost whisper. The pad holds clearly visible and shifts to its caution
   // read until the gates pass. Outside the lane, approach stays the faint discoverable preview.
   const inLane = !!(readout && (readout.inCorridor || readout.inCapture));
-  const hot = preview && inLane;
+  const hot = phase === 'approach' && inLane;
+  cradle.stationId = readout?.stationId ?? null;
+  cradle.headingOk = readout?.headingOk ?? null;
+  cradle.engaged = engaged;
   const hotStep = dt > 0 ? dt / DOCKING_CRADLE_HOT_FADE_S : 1;
   cradle.hot01 = clamp(cradle.hot01 + clamp((hot ? 1 : 0) - cradle.hot01, -hotStep, hotStep), 0, 1);
   // The bracket sweep's RATE is the ship's own closing speed: 1.0 of speed01 (the capture gate)
@@ -118,7 +127,7 @@ export function updateDockingCradle(cradle, dt, readout, proxy) {
     ? proxy.corridor.captureOuterRadius : null;
   const approachRange01 = berthRange != null && gateRange != null && gateRange > 0
     ? clamp01((gateRange * 1.6 - berthRange) / (gateRange * 0.6)) : 1;
-  const target = engaged ? 1 : preview ? (hot ? 0.72 : 0.38) * approachRange01 : 0;
+  const target = engaged ? 1 : hot ? 0.72 : phase === 'corridor' ? 0.55 : preview ? 0.38 * approachRange01 : 0;
   const step = dt > 0 ? dt / DOCKING_CRADLE_FADE_S : 1;
   cradle.visible01 += clamp(target - cradle.visible01, -step, step);
   cradle.phase = phase;
@@ -161,12 +170,18 @@ function emitQuad(out, emitted, x0, z0, x1, z1, halfW, y, r, g, b) {
   const len = Math.hypot(dx, dz);
   if (len < 1e-5 || emitted >= out.quadCapacity) return emitted;
   const px = (-dz / len) * halfW, pz = (dx / len) * halfW;
+  return writeStrip(out, emitted, x0, z0, x1, z1, px, pz, px, pz, y, r, g, b);
+}
+
+// Independent end offsets let adjacent strokes share a clean mitre. Overlapping
+// two additive quads at a corner would light it twice.
+function writeStrip(out, emitted, x0, z0, x1, z1, px, pz, qx, qz, y, r, g, b) {
   const o = emitted * 12;
   const positions = out.positions, colors = out.colors;
   positions[o] = x0 - px; positions[o + 1] = y; positions[o + 2] = z0 - pz;
   positions[o + 3] = x0 + px; positions[o + 4] = y; positions[o + 5] = z0 + pz;
-  positions[o + 6] = x1 - px; positions[o + 7] = y; positions[o + 8] = z1 - pz;
-  positions[o + 9] = x1 + px; positions[o + 10] = y; positions[o + 11] = z1 + pz;
+  positions[o + 6] = x1 - qx; positions[o + 7] = y; positions[o + 8] = z1 - qz;
+  positions[o + 9] = x1 + qx; positions[o + 10] = y; positions[o + 11] = z1 + qz;
   for (let v = 0; v < 4; v++) {
     colors[o + v * 3] = r; colors[o + v * 3 + 1] = g; colors[o + v * 3 + 2] = b;
   }
@@ -214,10 +229,9 @@ export function writeDockingCradleGeometry(out, cradle, opts) {
   // rows of detached green crosses hanging in open space beside the berth, and the inbound
   // chevrons as stray arrows. The berth now speaks through a single settle diamond at the exact
   // capture point; only the undock beat keeps its outgoing arrows, and they fade away.
-  const nx = -az, nz = ax;
   if (releasing) {
     const dir = 1;
-    const drift = (1 - vis) * (R * 0.5 + 3);
+    const drift = reducedMotion ? 0 : (1 - vis) * (R * 0.5 + 3);
     for (let k = 0; k < CHEVRON_COUNT; k++) {
       const d = R + 4 + drift + k * (R * 0.42 + 3);
       const cx = bx + ax * d, cz = bz + az * d;
@@ -233,16 +247,25 @@ export function writeDockingCradleGeometry(out, cradle, opts) {
         0.45, y, cr * fade, cg * fade, cb * fade);
     }
   }
-  // --- Settle mark: a small square diamond at the exact capture point. -----------------------
-  const pipR = Math.max(1.6, R * 0.14);
-  emitted = emitQuad(out, emitted,
-    bx - ax * pipR - nx * pipR, bz - az * pipR - nz * pipR,
-    bx + ax * pipR - nx * pipR, bz + az * pipR - nz * pipR,
-    0.42, y + 0.03, cr * master * 1.3, cg * master * 1.3, cb * master * 1.3);
-  emitted = emitQuad(out, emitted,
-    bx - ax * pipR + nx * pipR, bz - az * pipR + nz * pipR,
-    bx + ax * pipR + nx * pipR, bz + az * pipR + nz * pipR,
-    0.42, y + 0.03, cr * master * 1.3, cg * master * 1.3, cb * master * 1.3);
+  // One open-centre landing diamond. Its tips follow the corridor axis
+  // with the same centreline radius as the original corners.
+  // The two halves stay physically apart until the capture gate admits the ship.
+  const opening = releasing ? (reducedMotion ? 1 : 1 - vis) : cradle.engaged ? 0 : 1;
+  const tip = Math.max(1.6, R * 0.14) * Math.SQRT2;
+  const mitre = 0.42 * Math.SQRT2;
+  const light = master * 1.3;
+  let dx = ax, dz = az;
+  for (let side = 0; side < 4; side++) {
+    const nx = -dz, nz = dx;
+    const offset = (side < 2 ? 1 : -1) * tip * opening * 0.45;
+    const x = bx - az * offset, z = bz + ax * offset;
+    emitted = writeStrip(out, emitted,
+      x + dx * tip, z + dz * tip, x + nx * tip, z + nz * tip,
+      -dx * mitre, -dz * mitre, -nx * mitre, -nz * mitre,
+      y + 0.03, cr * light, cg * light, cb * light);
+    dx = nx;
+    dz = nz;
+  }
   out.indexCount = emitted * 6;
   return out;
 }

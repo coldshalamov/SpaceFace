@@ -306,7 +306,8 @@ test('rebasing mutates only frameOrigin/seq and leaves every entity global pose 
     .map((e) => e.id));
   for (const e of controlAfter) {
     if (!selfDriven.has(e.id)) continue;
-    assert.equal(e.type, 'machine', `unexpected self-driven entity ${e.id} (${e.type})`);
+    // tickAlienEcology also advances the native fauna on this world tick.
+    assert.ok(e.type === 'machine' || e.type === 'fauna', `unexpected self-driven entity ${e.id} (${e.type})`);
   }
   assert.deepEqual(
     after.filter((e) => !selfDriven.has(e.id)),

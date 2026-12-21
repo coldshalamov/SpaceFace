@@ -140,6 +140,71 @@ export function requestComposedBedPcm(bedOrId) {
   return promise;
 }
 
+// ---------------------------------------------------------------------------
+// WHO OWNS THE BED. Two layers share the one carrier in `rt.bandBed`: the place (`_bandBedIntent`,
+// written by the theme tick and part of the session record) and the tuned station
+// (`_radioBedIntent`, which rides through a door). Every write to the runtime goes through here, so
+// a change made behind a pause is kept and heard on resume. The runtime crossfades: the outgoing bed
+// fades as the incoming one opens, and only one can be fading at a time.
+// ---------------------------------------------------------------------------
+const PAUSED_BED = Object.freeze({ active: false, reason: 'pause' });
+
+/** Put the carrier on what should be heard now. Pausing fades both layers but forgets neither. */
+export function syncSectorBeds(rt) {
+  const bed = rt && rt.bandBed;
+  if (!bed) return;
+  if (rt._paused) { bed.setIntent(PAUSED_BED); return; }
+  // A lost station is only re-sent while nothing sounds (it clears a station lost behind a pause);
+  // sent over a sounding place bed it would fade that bed out and rebuild it.
+  if (rt._radioBedIntent && (rt._radioBedIntent.active || !bed.activeGraph)) bed.setIntent(rt._radioBedIntent);
+  bed.setIntent(rt._bandBedIntent);
+}
+
+/** The place under the player. Runs on the theme tick, so an unchanged station is not re-sent. */
+export function applyPlaceBed(rt, intent) {
+  if (!rt) return;
+  rt._bandBedIntent = intent;
+  if (rt.bandBed) rt.bandBed.setIntent(rt._paused ? PAUSED_BED : intent);
+}
+
+/**
+ * The Band receiver tuned, lost or dropped a station. Only the station is sent: the place layer
+ * steps the score director, and the next theme tick takes the carrier back when a station goes.
+ */
+export function tuneRadioBed(rt, intent = {}) {
+  if (!rt) return;
+  rt._radioBedIntent = { ...intent };
+  if (rt.bandBed) rt.bandBed.setIntent(rt._paused ? PAUSED_BED : rt._radioBedIntent);
+}
+
+/** A fresh audio graph: the new runtime picks up whatever was already asked for. */
+export function mountSectorBeds(rt, runtime) {
+  if (rt.bandBed) rt.bandBed.destroy();
+  rt.bandBed = runtime;
+  syncSectorBeds(rt);
+}
+
+/** A door inside the run: the score story restarts and the next place bed crossfades over the old. */
+export function resetSectorScore(rt) {
+  if (rt.bandBed && typeof rt.bandBed.resetScore === 'function') rt.bandBed.resetScore();
+}
+
+/** The run is over: both layers fade, and neither the old station nor the old sector can return. */
+export function releaseSectorBeds(rt, reason) {
+  rt._radioBedIntent = null;
+  if (rt.bandBed) {
+    rt.bandBed.setIntent({ active: false, reason });
+    rt.bandBed.setIntent({ active: false, reason, layer: 'place' });
+  }
+  resetSectorScore(rt);
+}
+
+export function destroySectorBeds(rt) {
+  if (rt.bandBed && typeof rt.bandBed.destroy === 'function') rt.bandBed.destroy();
+  rt.bandBed = null;
+  rt._radioBedIntent = null;
+}
+
 /** Render the whole closed bed set in the worker; safe to call repeatedly (deduped). */
 export function primeComposedSectorBeds() {
   for (const id of Object.keys(COMPOSED_SECTOR_BEDS)) void requestComposedBedPcm(id);

@@ -1,0 +1,870 @@
+{
+  "run": "EMBER-1218-B",
+  "instructions": "plans/first-hour/foundation/EMBER-1218-B.md",
+  "predecessor": "EMBER-1218",
+  "plannedAgainst": "f06c7207bdc8b632bb8ba092a5abf8a5f3bff2b4",
+  "scope": "Optional second campaign. Read the B instructions before dispatch. Only the packets below are assignments. No shared write paths with the first campaign. No game design changes or commits.",
+  "packets": [
+    {
+      "id": "RP01",
+      "source": "LIFE-50 / LIFE-W9 · saveWrite, saveDrain and savePrepareQuit on lane death",
+      "title": "Resolve accepted save commands when the simulation worker dies before its durability event",
+      "files": [
+        "src/runtime/laneSystemFacades.js",
+        "test/save-worker-rpc-settlement.test.mjs"
+      ],
+      "steps": [
+        "Follow the existing saveWrite/saveDrain/savePrepareQuit handlers in laneSimulationService through simLaneMain.failLane and createLaneSystemFacade.durableSaveCommand. An RPC ack of {ok:true, result:{ok:true,pending:true}} retires the RPC, but the only remaining completion listener waits 160 seconds if the lane dies. Subscribe to sim:laneFailed before dispatch on the same bus as save:durabilitySettled. Settle every outstanding local durability waiter once with ok:false and the failure reason. Reuse finish for both listeners, synchronous laneRpc throws, rejected RPCs, refused admissions, successful receipts and the existing timeout.",
+        "Use the existing real bus and installSimCommandSink harness. Admit a write and prepareForQuit without sending their durability events. Emit sim:laneFailed after the RPC acks, then deliver late success events for the captured tokens. Both operations must already be failures and no failed operation may trigger the writer drain. Verify a new request on the replacement sink accepts its own receipt only. Cover the normal receipt-before-ack order and a synchronous sink throw, restoring the sink in finally."
+      ],
+      "preserve": [
+        "Keep the current RPC and receipt payloads, timeout and delayed-durability contract. Never convert admission into durable success. Do not retry a write or cancel work already accepted by the page writer. No worker-service edits."
+      ],
+      "tests": [
+        "test/save-worker-rpc-settlement.test.mjs",
+        "test/save-worker-reconnect.test.mjs"
+      ],
+      "done": "A failed lane releases pending save and quit waiters immediately and removes their listeners. A late success cannot release the next request, and valid saves still wait for the matching receipt.",
+      "after": []
+    },
+    {
+      "id": "PH01",
+      "source": "Batch 2 P4 · fixed-step performance · src/sim/killcamTape.js",
+      "title": "Close missing killcam tracks with one shared liveness pass",
+      "files": [
+        "src/sim/killcamTape.js",
+        "test/killcam-tape.test.mjs"
+      ],
+      "steps": [
+        "killcamRecorder.update feeds createKillcamRecorder.note on the worker in both modes. After sampling, note currently calls findAlive over the entire entityList separately for each missing round or ship. Instead collect just the tracks now requiring a liveness decision in byId traversal order in a recorder-local reusable Map keyed by id. Skip the second walk if the Map is empty.",
+        "Scan the same list once for remaining ids, deleting matches with e && e.alive !== false even for non-recorded types and missing poses. Use strict id equivalence as findAlive did, including no NaN match. Stop if the Map empties. Close the residual tracks in insertion order using unchanged shipDeathMotion and pushFlash, with no death flash for a round. Release working references after the pass and in clear. Remove findAlive when unused.",
+        "Use the recorder fixture with many disappearing shots plus simultaneous ship deaths, a living id with no pose, an alive id of another type, a false-alive duplicate before a live match, an absent list, and a round reset. Count indexed list reads via an array Proxy in the mass-disappearance case. Assert at most two list passes regardless of the number of missing tracks and exact ordered flashes, encoded tracks and death drift."
+      ],
+      "preserve": [
+        "Keep sampling stride, caps, eviction policy, byId lifetime semantics, closeShip, player death sealing and all tape formats unchanged. The current entityList is authoritative here. Do not substitute a potentially divergent entities Map or infer death from missing poses alone."
+      ],
+      "tests": [
+        "test/killcam-tape.test.mjs"
+      ],
+      "done": "On a crowded sample with many expired rounds, the recorder pays at most one extra liveness scan and emits the same tape and flash order.",
+      "after": []
+    },
+    {
+      "id": "GP01",
+      "title": "Avoid sorting every live projectile for rooms without a predictive shutter",
+      "source": "PERFORMANCE-PLAN.md · fixed-step work and allocation · systems/survivalArena",
+      "files": [
+        "src/systems/survivalArena.js",
+        "test/arena-toys-order.test.mjs"
+      ],
+      "steps": [
+        "In survivalArena._tickToys a nonempty toy list forces liveProjectiles and liveArenaBodies even in a room of cranes or waiting rams. Before any toy can publish events, use one cheap pass over the actual toy descriptors to identify the two required input sets. Skip liveProjectiles when there are no shutters or roomStill skips every shutter. If any shutter may run, retain the original snapshot timing before all commands. Do not infer permanent absence from this tick’s materialized body.",
+        "Request liveArenaBodies only for a possible non-ram crusher or escapement, swallowing radial throat, reentry_burn furnace or uncovered current. When unsure keep the corresponding gather. Never delay the snapshot until after an earlier toy acts. Keep the ram dynamic lane, hall clock and press audio untouched. Clear skipped private scratch arrays so an old room is not pinned.",
+        "Extend the first test file with the named cases using the live producer. Keep the remaining tests read-only."
+      ],
+      "preserve": [
+        "Gameplay, input, awards, physics, event sequence, stable ties, RNG draws, clock, authored counts and save format. No speculative cross-frame cache, unbounded scratch retention or borrowed mutable result."
+      ],
+      "tests": [
+        "test/arena-toys-order.test.mjs",
+        "test/pq-175-01-arena-toys.test.mjs",
+        "test/foundry-press-neighbours.test.mjs"
+      ],
+      "done": "Use a room with no shutter and a guarded projectile lane, then a mixed room with a real predictive cut, roomStill transition, ram and current. Same body order, velocities and first projectile hit. An unrelated room performs no projectile gather or sort.",
+      "after": []
+    },
+    {
+      "id": "RP02",
+      "source": "LIFE-2 / SAVE-S3 · page profile, Swarm and legacy sender port ownership",
+      "title": "Reconnect a page save sender after its port closes without a worker error",
+      "files": [
+        "src/save/pageSaveHost.js",
+        "src/save/saveClient.js",
+        "test/save-worker-reconnect.test.mjs"
+      ],
+      "steps": [
+        "In createPageSaveHost.sender, the client is reset by the worker failure callback only. createSaveClient.close also runs on an individual port close or messageerror. After that path openRequest returns null, so subsequent profile, Swarm or prepareLegacyFlight operations keep failing against a dead client. Own each sender binding as the client and its connect() link. Give createSaveClient an optional close notification or read-only closed state so the sender can retire that exact binding and close its link. Match by binding identity so a late close cannot clear a replacement.",
+        "Leave any already posted request rejected once on the original failure. Only a later explicit request can open a new port through the same host. For a synchronous postMessage throw in this single-post sender, remove only that unsent request from the pending map and reject with the original error. Do not change how multi-post chunk requests release a partial assembly. Do not replay a mutation. Preserve createCampaignSaveClient reconnecting semantics.",
+        "In the existing fake writer rig, keep the writer alive but close its attached peer during a profile read. Assert the read rejects, invoke another read on the same collection handle, answer it from a new attach serial and check one successful result. Exercise messageerror and a synchronous send refusal with a controlled port. Ensure a delayed old close cannot disconnect the new sender, and normal writer-crash recovery still runs."
+      ],
+      "preserve": [
+        "Reuse connect, the private MessagePort, ordered request IDs, detached durable receipts and the existing fail path. No second writer, timers or changes to campaign payloads, codecs, disk format or player records."
+      ],
+      "tests": [
+        "test/save-worker-reconnect.test.mjs",
+        "test/save-worker-rpc-settlement.test.mjs"
+      ],
+      "done": "An isolated port failure rejects the outstanding call once. A later operation succeeds on the existing profile or Swarm handle through one fresh connection, without duplicate writes or a null request exception.",
+      "after": []
+    },
+    {
+      "id": "ST01",
+      "source": "scripts/lib/gameServer.cjs createGameServer (1175, 1218)",
+      "title": "Close abandoned desktop asset streams on both local server paths",
+      "files": [
+        "scripts/lib/gameServer.cjs",
+        "test/game-server-streaming.test.mjs"
+      ],
+      "steps": [
+        "Electron starts the asynchronous game server. An aborted GLB or KTX2 currently gets neither the video-only close handler nor any close handler on the immutable asset path. Route the two static createReadStream + pipe sites through one small writer. If res is already destroyed or ended after the lookup, open nothing.",
+        "Bind response close to destroying only this file stream, including non-video full responses and ranged video. Detach that listener on stream close. Keep propagating stream errors to a live response. A client leaving before EOF must not leave a paused stream holding a descriptor.",
+        "Extend the temporary-root createGameServer fixture with a controllable readable for one ordinary asset and one indexed asset. Abort the HTTP client after the first chunk while EOF is withheld, check the matching stream closes and a subsequent request succeeds. Restore any scoped fs stub in finally. Retain the full and ranged response checks."
+      ],
+      "preserve": [
+        "Do not change path containment, index eligibility, compression, cache policy, MIME, response codes, headers, range validation, HEAD or conditional responses. Keep streaming and asynchronous disk I/O. Do not boot Electron."
+      ],
+      "tests": [
+        "test/game-server-streaming.test.mjs",
+        "test/game-server-containment.test.mjs",
+        "test/game-server-mutable-text.test.mjs"
+      ],
+      "done": "An interrupted read closes its own stream on each server route even when no more data arrives. Unrelated concurrent and later downloads still complete with the correct bytes.",
+      "after": []
+    },
+    {
+      "id": "PH02",
+      "source": "Batch 2 P4 · fixed-step performance · src/combat/geometry.js",
+      "title": "Select the winning damage volume without per-hit candidate arrays or sorts",
+      "files": [
+        "src/combat/geometry.js",
+        "test/model-truth-hit-volumes.test.mjs"
+      ],
+      "steps": [
+        "createDamageRouter calls selectHitSubsystem for each positional hit. Keep explicit subsystemId and missing-pos exits. Capture own subsystem ids once for this call. Replace subsystemMatchesAtPoint's match objects and sort with scalar best id and priority. Compare by descending hitPriority then ascending compareText. Return that exact winner before any bounded entry calculation.",
+        "For an exact miss keep the existing skin distance test and arithmetic. Reuse the same ids for segmentVolumeEntryT. Retain just the winner by smaller entryT then higher hitPriority then smaller compareText id. A zero entry is valid. Use the original comparator semantics including ties. Keep catalog lookup with mount-local def fallback and volumeForHit on both paths. Drop unused array/sort helpers.",
+        "Exercise selectHitSubsystem with reversed insertion order, equal-priority overlap, identical entry distances with different priorities, a farther high priority volume, an exact winner against an earlier skin crossing, a per-mount definition, explicit override and a distant miss. Run measured stern clamp and generic ship fixtures too."
+      ],
+      "preserve": [
+        "No volume shape, numeric tolerance, world transform, measured-model lookup, cap bonus, armor cover, weapon or aim changes. No cross-hit caching of a mutable combatant. Preserve exact-hit priority over all skin candidates."
+      ],
+      "tests": [
+        "test/model-truth-hit-volumes.test.mjs",
+        "test/inf-clamp-stern-bolt-4242.test.mjs"
+      ],
+      "done": "Each hit uses at most one own-key snapshot, no sorted hit list, and selects exactly the existing winner including measured clamp overlaps and swept entry ties.",
+      "after": []
+    },
+    {
+      "id": "GP03",
+      "title": "Compute one body profile per visited projectile in overlapping fields",
+      "source": "PERFORMANCE-PLAN.md · fixed-step work and allocation · systems/fields",
+      "files": [
+        "src/systems/fields.js",
+        "test/fields-family-slice.test.mjs"
+      ],
+      "steps": [
+        "In readFieldFamily’s bolt scan, keep the existing bounding box and first fieldContainsPoint gate. Start a per-shot local profile at null. Populate it with fieldBodyProfile(shot,state,_famProfile) at the first actual need, then reuse for all fieldAffectsBody calls and the existing sampleFieldAcceleration. Confirm no intervening helper overwrites that scratch. Leave the zero-hit branch cold.",
+        "Use the production field-family slice. Keep exact hit counts, ambiguous identity, field order, cursor and cycle aging, TTL, output copying, team, live generation and frame limits. Do not move the profile outside that shot or change the force law.",
+        "Extend the first test file with the named cases using the live producer. Keep the remaining tests read-only."
+      ],
+      "preserve": [
+        "Gameplay, input, awards, physics, event sequence, stable ties, RNG draws, clock, authored counts and save format. No speculative cross-frame cache, unbounded scratch retention or borrowed mutable result."
+      ],
+      "tests": [
+        "test/fields-family-slice.test.mjs",
+        "test/string-key-sorts.test.mjs"
+      ],
+      "done": "Cover zero, one, two overlapping and excluded external fields, a second shot with a different profile and dense rollover. The published rows and acceleration remain identical with one profile evaluation for each shot that reaches the test.",
+      "after": []
+    },
+    {
+      "id": "RP03",
+      "source": "LIFE-12 / LIFE-W9 · WorkerChannel retirement before boot",
+      "title": "Discard retired startup work before its worker becomes ready",
+      "files": [
+        "src/runtime/simWorkerChannel.js",
+        "test/sim-worker-channel.test.mjs"
+      ],
+      "steps": [
+        "WorkerChannel.shutdown currently calls release, closes the transferred pose endpoints and then queues shutdown behind prepare and init when boot has not arrived. A late boot still enters receive’s preBoot dispatch before its closed check. When shutdown retires a channel that has not completed the boot handshake, call the existing terminate path immediately after release. Clear preBoot and pendingBoot and avoid arming the bye timer for a worker that has never received init.",
+        "Ensure a late boot or outstanding module-promise completion cannot dispatch queued startup messages after retirement. Guard post on a released channel against ordinary traffic while allowing the existing already-booted shutdown control. Keep the raw channel.post({kind:\"shutdown\"}) queue contract for channels that have not actually been released.",
+        "Use fakeWorkerRig with initFields, capture the old message handler and call channel.shutdown while prepare/init are queued. Deliver the late handshake and settle any delayed boot prerequisite. Assert no init is posted, no profile or writer binding is allocated, pose ports and waiters retire, and only the replacement can publish ready. Retain the booted matching-bye and direct queued-post tests unchanged."
+      ],
+      "preserve": [
+        "Keep the live worker shutdown handshake, its existing grace period and command ordering. No changes to how assets or physics are prepared, to message formats or to initialization budgets."
+      ],
+      "tests": [
+        "test/sim-worker-channel.test.mjs"
+      ],
+      "done": "Cancelling a still-starting lane performs one termination with no stale prepare/init transfer. A booted healthy lane still gets its normal shutdown and matching bye.",
+      "after": []
+    },
+    {
+      "id": "PH04",
+      "source": "Batch 2 P4 · fixed-step performance · src/core/physicsAuthority.js",
+      "title": "Reuse the exact player impulse totals between overlapping hits",
+      "files": [
+        "src/core/physicsAuthority.js",
+        "test/physics-sandbox-authority.test.mjs"
+      ],
+      "steps": [
+        "prepareExternalPhysicsImpulse currently filters the rolling samples twice and reduces twice per protected hit, including repeated calls from queuePhysicsImpulse and continuous fields in one tick. Keep its per-entity WeakMap. Add private used and tickContinuous numbers, initialized to zero on first use and on the existing tick rewind reset.",
+        "On a later tick reset tickContinuous and check whether the oldest sample has expired under the existing strict sample.tick > tick - windowTicks rule. Only if something expired, compact survivors in chronological order within the same array and recompute used by adding retained dv values from zero in that same order. With no expiry keep used as is. Never subtract expired totals. For an accepted positive impulse append the existing sample and add its accepted value to used, and to tickContinuous only for evidence.continuous === true.",
+        "Compare a sequence of calls through prepareExternalPhysicsImpulse with a test-local reference using the current filter/reduce arithmetic. Include many fractional mixed continuous and discrete effects on one tick, different dt, a full cap, just before and at window expiry, a multi-tick gap, tick rewind, independent entities and bypass paths. Assert exact x/y/z values and readExternalPhysicsFeedback after each call. Retain the current queue and acceleration tests."
+      ],
+      "preserve": [
+        "Preserve PLAYER_EXTERNAL_RESPONSE, tickOverride, evidence gates, feedback lifetime and per-call dt. Keep accepted sample order, no approximate arithmetic, no merging samples by tick, no body mass or schema edits."
+      ],
+      "tests": [
+        "test/physics-sandbox-authority.test.mjs",
+        "test/harmony-player-motion.test.mjs"
+      ],
+      "done": "Repeated hits within one tick have constant-time budget accounting. Only a real expiry rebuilds the sum, and feedback matches the old sequential filter/reduce result exactly.",
+      "after": []
+    },
+    {
+      "id": "ST02",
+      "source": "src/render/renderPackageLoader.js load → loadResolved → createDefaultGlbDecoder",
+      "title": "Stop metadata and GLB downloads when their actual owner exits",
+      "files": [
+        "src/render/renderPackageLoader.js",
+        "test/render-package-slow-network.test.mjs",
+        "test/render-package-loader.test.mjs"
+      ],
+      "steps": [
+        "load already has a request admission. Use its signal in resolveMetadata for the initial no-cache fetch and stale-cache reload. Check before starting, including pre-abort. Replace the unused options argument if convenient. Keep requestAdmission.wait responsible for the caller deadline.",
+        "loadResolved joins consumers on one decode admission. Thread the signal on the existing decoder request into BOTH fetchVerifiedRenderBytes calls in createDefaultGlbDecoder, including recovery after prepass transfer loss. Add signal beside stallMs in the optional options. Carry it through force-cache and reload into fetchWithStallBound. Do not start a reload or fallback after abort.",
+        "Forward cancellation through the stall controller and reject on that controller's abort even if an injected fetch or body ignores it. Race once around the entire transfer. Keep the original external reason or TimeoutError, detach abort hooks and clear timers on every exit. Clean up active readers on abandoned reads with best-effort cancel and releaseLock, without awaiting a stuck cancel. Ignore late callbacks and do not restart a timer or notify progress for empty or late chunks.",
+        "Drive the real loader with controlled fetch and body promises. Cover pending metadata followed by disposal, a shared decode whose first requester cancels while the other succeeds, final-consumer cancellation, a stuck non-cooperative read, and a subsequent clean retry. Capture the actual fetch signals and assert no extra requests after terminal cancellation."
+      ],
+      "preserve": [
+        "Never bind a shared GLB to the first requester's signal. The existing joinDecode ownership rule alone decides when the decode dies. Do not attach a document signal to the separately shared resource cache. Preserve the existing 90-second silence timeout, flowing slow downloads, metadata trust checks, length validation, fallback and cache modes."
+      ],
+      "tests": [
+        "test/render-package-slow-network.test.mjs",
+        "test/render-package-loader.test.mjs"
+      ],
+      "done": "Disposal or loss of the last consumer aborts the right transport and releases the caller even with a silent reader. Leaving a live joiner does not abort the shared transfer. A timed-out key can be requested again.",
+      "after": []
+    },
+    {
+      "id": "GP02",
+      "title": "Eliminate temporary per-hull hunt tuples on every Swarm tick",
+      "source": "PERFORMANCE-PLAN.md · fixed-step work and allocation · systems/survivalWave",
+      "files": [
+        "src/systems/survivalWave.js",
+        "test/swarm-hunt-order.test.mjs"
+      ],
+      "steps": [
+        "Work only in _commitHunt. Read the existing _census once. In its loop keep scalar eligibleCount and nearest2 instead of constructing rows and [id, member, entity] tuples. Include exactly actionable entities with positions, skipping both boss flags. Use the current live positions and arithmetic. A nearby eligible hull can reset quiet ticks and return immediately, provided no prior side effects were skipped.",
+        "Do not exit on exceeding SWARM_HUNT_MAX during counting. The quiet clock must accrue during a larger distant pack. Preserve the zero and near reset, increment, max and quiet checks. Only at actual commit snapshot the small eligible group from the same census before invoking any effect that may mutate it. Keep all ordering, event and AI writes unchanged. Never cache across ticks.",
+        "Extend the first test file with the named cases using the live producer. Keep the remaining tests read-only."
+      ],
+      "preserve": [
+        "Gameplay, input, awards, physics, event sequence, stable ties, RNG draws, clock, authored counts and save format. No speculative cross-frame cache, unbounded scratch retention or borrowed mutable result."
+      ],
+      "tests": [
+        "test/swarm-hunt-order.test.mjs",
+        "test/survival-wave-census.test.mjs",
+        "test/survival-wave-disabled-survivors.test.mjs",
+        "test/run-wave-last-stand-commit.test.mjs"
+      ],
+      "done": "Exercise four far ships crossing the quiet threshold then one removal, a late near ship in a long list, a disabled ship and a boss. The same IDs wake on the same tick and the ordinary waiting tick builds no tuple list.",
+      "after": []
+    },
+    {
+      "id": "PH03",
+      "source": "Batch 2 P4 · fixed-step performance · src/combat/damage.js",
+      "title": "Stop totaling and splitting unchanged damage channels multiple times per hit",
+      "files": [
+        "src/combat/damage.js",
+        "test/damage-pen-bypass-clamp.test.mjs"
+      ],
+      "steps": [
+        "In createDamageRouter's routeDamage compute rawTotal once after incomingScale, pass it to heldBodyGripFactor, and recalculate from the scaled channels only if gripFactor < 1. Do not derive this by multiplying the old sum. In sumChannels traverse own enumerable string keys directly in the same property order, preserving the finite positive guard without allocating Object.values arrays.",
+        "In the subsystemShare block skip filling and summing ROUTE_SCRATCH[4] when share is zero. In that case feed the unchanged terminalRaw into the read-only hull loop instead of producing the identical unit-scale copy. Retain the existing hull copy for positive share since overflow mutates it. Pass the already computed subsystemInputTotal into addProportional, whose only caller just computed it. Do not change the order of damageSubsystem, status, trace or listener work.",
+        "Use the current createDamageRouter fixture for mixed fractional kinetic, thermal and ion channels with ordinary damage, zero share, explicit subsystem share, near-depleted subsystem overflow, and a held body's incidental damage. Compare exact per-channel applied damage, rawTotal, shield, armor, hull and subsystem health to the unedited version. Alternate positive and zero share in one router and exercise nested emits to catch stale scratch."
+      ],
+      "preserve": [
+        "Keep armor and shield multipliers, penetration and bypass, disabled plates, difficulty, friendly fire, impulse, heat-only and structural cases unchanged. Never expose scratch arrays or objects as retained receipts. No reassociation of floating point arithmetic or change to channel enumeration order."
+      ],
+      "tests": [
+        "test/damage-pen-bypass-clamp.test.mjs",
+        "test/emp-damage-receipt.test.mjs",
+        "test/w2c-damage-nested-emit.test.mjs"
+      ],
+      "done": "Ordinary ungripped impacts avoid the duplicate raw sum. Zero-share hits avoid both split-channel passes and their subsystem sum. Mixed packets, overflow and player grip retain exact outcomes.",
+      "after": []
+    },
+    {
+      "id": "GP09",
+      "title": "Merge nearby and explicit tether targets in one pass",
+      "source": "PERFORMANCE-PLAN.md · fixed-step work and allocation · systems/tetherGameplay",
+      "files": [
+        "src/systems/tetherGameplay.js",
+        "test/combat-line-acquisition.test.mjs"
+      ],
+      "steps": [
+        "In buildAcquisitionSnapshot the appendExactCandidate calls scan the full prior candidates for each asteroid-field hit. Use one owner-local ID set per active gather, seeded from the already assembled array only when additions exist. Reset on each gather, including the earlier pointer-only branch. Leave existing duplicates in the base list as-is. Append each eligible supplement once in exactly the current order (field, selected payload, focus, object lock, route). Preserve first object by strict ID equality, numeric versus string IDs, null candidate rejection and the old non-equal NaN behavior. Never retain a roster reference. Keep the standalone helper where a single direct scan remains cheaper.",
+        "Sort the selected candidate array only. When physicallyEligible is nonempty leave the unused denied list unsorted. If no eligible candidate exists sort deniedCandidates with the old comparator and retain correct failure receipts. Build the first three alternatives by one ordered traversal skipping the selected id instead of materializing the complete filtered list. Keep all obstruction, pointer, grip, aim, reach, label, ranking and tie rules. No changes to which body F grabs.",
+        "Extend the first test file with the named cases using the live producer. Keep the remaining tests read-only."
+      ],
+      "preserve": [
+        "Gameplay, input, awards, physics, event sequence, stable ties, RNG draws, clock, authored counts and save format. No speculative cross-frame cache, unbounded scratch retention or borrowed mutable result."
+      ],
+      "tests": [
+        "test/combat-line-acquisition.test.mjs",
+        "test/massline-acquisition-preview.test.mjs",
+        "test/tether-pointer-pick.test.mjs",
+        "test/tether-presented-pointer-worker.test.mjs",
+        "test/massline-target-scoring-contract.test.mjs"
+      ],
+      "done": "Exercise a dense field overlapping the ordinary list, same ID/different object, selected lock plus pointer, denied-only case and the next pass after ID recycling. The selected identity, denial, ordered alternatives and attachment must match the existing implementation. No full-prefix scan per added field hit.",
+      "after": []
+    },
+    {
+      "id": "ST03",
+      "source": "src/render/renderPackageLoader.js fetchVerifiedRenderBytes + fetchVerifiedRenderResource",
+      "title": "Assemble known-size GLB and KTX2 streams in a single transfer buffer",
+      "files": [
+        "src/render/renderPackageLoader.js",
+        "test/render-package-slow-network.test.mjs"
+      ],
+      "steps": [
+        "Both verified read paths already have the expected decoded byte length from metadata.render.bytes or resource.bytes. Pass it to the shared stream reader on both initial and reload attempts. A streaming response currently retains every chunk and then allocates another full body.",
+        "Use one private exact-size Uint8Array when the validated expected length is a positive safe integer corroborated by the response Content-Length and there is no non-identity content encoding. Copy nonempty chunks immediately with set at the received offset. Never allocate from a response header alone. Preserve the current chunk collection fallback for unconfirmed lengths and arrayBuffer fallback for nonstreaming responses. No new size cutoff.",
+        "A short stream must report its actual length, never padded bytes. Detect overflow before set, cancel the body and route it through the same one-reload length mismatch handling as a short read. Keep actual protocol, network and abort errors distinct from length mismatches. Only successful exact reads can reach source-key registration, cache or transfer.",
+        "Use the streaming fixture with nonzero-offset views and a producer reusing one scratch view across reads. Assert exact bytes, byteOffset zero and buffer.byteLength equal to the verified length. Exercise short and long first reads followed by a correct reload and repeated mismatches that reject for GLB and external resource. Include missing Content-Length and compressed responses."
+      ],
+      "preserve": [
+        "Preserve ST02 cancellation, progress on real chunks, single reload semantics and existing mismatch error classification. Keep source identity, hash pins, shared cache, and transfer ownership unchanged. Never alter assets or drop a resource."
+      ],
+      "tests": [
+        "test/render-package-slow-network.test.mjs",
+        "test/render-package-loader.test.mjs",
+        "test/embedded-ktx2-concurrent-sharing.test.mjs"
+      ],
+      "done": "Confirmed-size downloads consume each chunk immediately and publish one contiguous exact buffer. Reusing the input view cannot corrupt the result. A malformed length never becomes a successful cache entry.",
+      "after": [
+        "ST02"
+      ]
+    },
+    {
+      "id": "RP06",
+      "source": "LIFE-50 · page writer drain receipt refusal in live and no-lane quit paths",
+      "title": "Honor failed writes returned by the quit barrier",
+      "files": [
+        "src/core/simLaneLaunchWait.js",
+        "src/runtime/laneSystemFacades.js",
+        "src/main.js",
+        "test/quit-dead-worker.test.mjs"
+      ],
+      "steps": [
+        "createPageSaveHost.drain() returns an array of outstanding accepted receipts at the barrier, or an unscoped {ok:false,reason:\"save_worker_failed\"} row when the barrier fails. Both drainSaveCommand and the no-lane onPrepareQuit callback await and throw away this array. Add one small shared pure helper next to simLaneQuitShortcut that returns the first explicit failed mutation (op write, delete or erase) or failed writer barrier without an op, preserving its reason or using pending-save-failed. Return no failure for empty, omitted, successful, or read-only results. Do not retain or scan historical receipts.",
+        "On successful durableSaveCommand inside drainSaveCommand inspect the writer drain with this helper before returning success. In the no-lane branch of src/main.js use it for the existing pageSaveHost.drain await and honor both that result and the racing/profile checks. Run the checks already requested by this path and never replace a more specific prior refusal with a success. Keep the ordinary success result shape and the existing closed-worker shortcut.",
+        "Extend test/quit-dead-worker.test.mjs with behavior tests using createLaneSystemFacade, the actual bus, an installed sink returning an admission and a matching save:durabilitySettled, then a gated drain. A late failed write or a failed barrier must produce ok:false even after the success event. Also cover a failed read, successful empty drain, a successful next attempt and no-lane profile refusal. Exercise the shared result function directly for no-lane receipts and retain the existing no-lane ordering checks."
+      ],
+      "preserve": [
+        "Do not change the page host drain return type, the writer control protocol, shell API, no-world eligibility, player profile warning policy, or existing timeouts. Do not turn unrelated read refusals into a blocked quit. No replay or automatic retry of accepted operations."
+      ],
+      "tests": [
+        "test/quit-dead-worker.test.mjs",
+        "test/save-worker-reconnect.test.mjs",
+        "test/lane-shutdown-exit-save.test.mjs"
+      ],
+      "done": "Quit never acknowledges a failed write or failed barrier returned by the active drain. Empty or successful drains and unrelated failed reads do not prevent normal closing.",
+      "after": [
+        "RP01"
+      ]
+    },
+    {
+      "id": "PH05",
+      "source": "Batch 2 P4 · fixed-step performance · src/core/entityQuery.js",
+      "title": "Skip sorting entity query results already in Map insertion order",
+      "files": [
+        "src/core/entityQuery.js",
+        "test/entity-query.test.mjs"
+      ],
+      "steps": [
+        "queryLane, queryTypes, queryTagged and queryMapCandidates use gatherMapOrder. It unconditionally sorts the packed Float64 key prefix for every multi-candidate request, even when collectSequences already wrote increasing keys, including the common single-type Set lane. Match gatherListOrder's sorted-prefix check: compare adjacent packed keys only over [0,n) and sort the existing subarray only after the first inversion.",
+        "Leave packing, sequence validation, restamp retry, fallback, lastSeq dedupe and release of candScratch intact. The check must run on the final successful collect, never on stale keys from a restamp. Do not infer order solely from number of sources.",
+        "Using the existing indexed-state fixture, compare identity and order against walkEntityQuery for a long ordered single type, overlapping and repeated type lanes, a duplicate candidate, reversed candidates, type flip, removal followed by reinsertion, same-size occupant replacement and an empty then shorter query. Include an isolated sort-call count for the already-ordered versus reversed case if the fixture can observe it without persistent global patches."
+      ],
+      "preserve": [
+        "Do not change Map order to entityList order, compare ids instead of insertion sequences, weaken stale-index detection or modify any query caller. No changes to spatialQuery, AI or worker files."
+      ],
+      "tests": [
+        "test/entity-query.test.mjs",
+        "test/entity-query-systems.test.mjs"
+      ],
+      "done": "Increasing packed keys bypass the typed-array sort and subarray creation. Inverted or overlapping sources still produce the exact full-walk sequence with duplicates removed.",
+      "after": []
+    },
+    {
+      "id": "ST04",
+      "source": "src/render/glbPrepass.js createGlbPrepasser",
+      "title": "Keep healthy GLB decoders working when one worker stalls or fails",
+      "files": [
+        "src/render/glbPrepass.js",
+        "test/glb-prepass.test.mjs",
+        "test/mobile-runtime-workers.test.mjs"
+      ],
+      "steps": [
+        "spawn currently routes error and messageerror to pool-wide retire. dispatch also uses retire for one job's timeout. When another instantiated worker remains, remove and terminate just the failing worker, then settleLost only its current job through finish. Reuse the existing single-worker cancellation removal logic where appropriate. Ignore late events from a removed worker.",
+        "Capture the specific worker and job in the dispatch timeout. A stale timer must not retire a worker already serving another job. Preserve queue timeout on undispatched jobs. Preserve full retire for explicit disposal, unavailable construction and failure of the last worker. Do not proactively respawn or replay transferred data.",
+        "Using the existing fake worker and decode budget, run two active jobs and a queued third. Fire only the first timeout or error/messageerror. Deliver a late event from the failed worker. Prove the other result reaches its caller intact, queued work drains, future requests still dispatch, and all worker and byte budget reservations are released exactly once after the caller releases held bytes. Keep the single-worker retirement test."
+      ],
+      "preserve": [
+        "No changes to message format, worker body, decode priorities, concurrency, timeouts, byte budgets, idle trim, or shared pool ownership. Intact lost input still passes through. Detached input still returns null for the existing loader recovery path."
+      ],
+      "tests": [
+        "test/glb-prepass.test.mjs",
+        "test/mobile-runtime-workers.test.mjs"
+      ],
+      "done": "One failed worker in a multi-worker decode no longer discards another live decode or disables the shared pool. A final worker failure still settles all callers through the existing fallback.",
+      "after": []
+    },
+    {
+      "id": "PH09",
+      "source": "Batch 2 P4 · fixed-step performance · src/core/fields/fieldKernel.js",
+      "title": "Sample already ordered force fields without building a permutation for every body",
+      "files": [
+        "src/core/fields/fieldKernel.js",
+        "test/fields-kernel.test.mjs"
+      ],
+      "steps": [
+        "fieldStepAccelerator passes the affected field list to sampleFieldAcceleration and createFieldKernel.list already orders normalized string ids. In fieldSumOrder return a local identity sentinel such as null for length one or nondecreasing string ids. Read each adjacent id with the existing String conversion and nullish-to-empty rule. Only on inversion construct the current stable insertion-sort permutation in _fieldOrder. Do not cache by array identity because the accelerator reuses and refills its lists.",
+        "Use fields.length as the count after the existing empty-input return. In the receipt initialization, main force loop and hitch-lock loop access fields[order === null ? n : order[n]]. Preserve the current fallback for unsorted callers, additive order, coupling and post-clamp attribution.",
+        "Exercise the public sampler with sorted, reversed, equal-id and mixed numeric/string-id lists, filtered zero contributions, hitch lock, total clamp, then shorten and reorder the very same array between calls. Compare exact acceleration and ordered receipts including reference identity, count, zero rows and scratch shrink against a stable string-id sort of each input."
+      ],
+      "preserve": [
+        "Keep identical field math and summation order. No assumption that every input comes from kernel.list, no mutation of caller arrays, no receipt omission, field caps or predictor behavior changes."
+      ],
+      "tests": [
+        "test/fields-kernel.test.mjs",
+        "test/field-step-accelerator.test.mjs"
+      ],
+      "done": "Single and ordered field lists never populate the permutation scratch. Unsorted and reused input arrays retain exact acceleration and receipt ordering.",
+      "after": []
+    },
+    {
+      "id": "PH06",
+      "source": "Batch 2 P4 · fixed-step performance · src/combat/statuses.js",
+      "title": "Drain simultaneous status applications without shifting the queue for every row",
+      "files": [
+        "src/combat/statuses.js",
+        "test/seam-combat-statuses.test.mjs"
+      ],
+      "steps": [
+        "In createStatusService.advance identify the contiguous due prefix after the expiry callbacks exactly where the current while/shift loop runs. Copy the due entries into dueScratch in order, then move the remaining suffix down once with copyWithin and truncate the same pending array before any applyActive calls. Do nothing to pending when the first entry is future. Clear dueScratch after its final use.",
+        "In schedule keep the exact applyTick then seq comparator. Append the row, then check adjacent keys from the start for any inversion, with an immediate return from the ordering helper on queues shorter than two. Already ordered queues need no sort. On the first inversion invoke the existing stable sort on the whole queue including the new row. A restored queue can arrive unsorted, so checking only the final pair is insufficient. Use one comparator for both the fast check and fallback. Keep all markCombatEnvironment and trace work after ordering.",
+        "Through schedule and advance queue simultaneous cryo and burning in both orders, mixed future and same-tick entries, earlier arrivals after future ones, a restored unsorted array, and a statusApplied listener that schedules another application. Compare pending ids and sequences, cue and damage order, stacks, expiry and attacker attribution before and after the next advance."
+      ],
+      "preserve": [
+        "Keep pre-advance spreadBurning, expiry callbacks, cryo-first then non-cryo order and pending detachment before any application. Do not reorder restored data before an admission or change sustained-burn coalescing, immunity, destroyed-body behavior, save shape or periodic clock math."
+      ],
+      "tests": [
+        "test/seam-combat-statuses.test.mjs"
+      ],
+      "done": "A due burst moves future entries at most once. Existing pending references see the drained queue before callbacks. Ordinary ordered admissions avoid repeated whole-queue sorting without changing restored queue behavior.",
+      "after": []
+    },
+    {
+      "id": "GP06",
+      "title": "Reduce replay pose selection work without dropping any authored pose",
+      "source": "PERFORMANCE-PLAN.md · fixed-step work and allocation · systems/killReplay",
+      "files": [
+        "src/systems/killReplay.js",
+        "test/kill-replay-lazy-tail.test.mjs"
+      ],
+      "steps": [
+        "In recordEntityPoses retain queryStepRadius and the fallback plus dressing visits. Pass a reusable nearby array owned by the recorder. Replace candidates.findIndex and splice per candidate with an ordered insertion into reusable entity and score slots sized to the existing ADVENTURE_POSE_ACTORS. Reject candidates no better than a full tail immediately. Insert only before strictly greater scores, preserving visitation order on ties. Preserve the authored, pilot and exact range comparisons, including the fallback semantics for non-finite inputs.",
+        "Copy fresh pose values in rank order exactly as before, resolving each bound projectile slot at capture. Clear all transient entity references after the synchronous sample. Do not reuse published rows or change latestPoseSample, force reads, event copies, cadence, ring format or tape size.",
+        "Extend the first test file with the named cases using the live producer. Keep the remaining tests read-only."
+      ],
+      "preserve": [
+        "Gameplay, input, awards, physics, event sequence, stable ties, RNG draws, clock, authored counts and save format. No speculative cross-frame cache, unbounded scratch retention or borrowed mutable result."
+      ],
+      "tests": [
+        "test/kill-replay-lazy-tail.test.mjs",
+        "test/wave-b9-kill-replay.test.mjs"
+      ],
+      "done": "Capture a mixed crowd beyond the existing actor count, a tie at the final seat, an authored landmark and a recycled projectile. Compare actor order and all pose fields. A subsequent sample cannot mutate the earlier tape frame.",
+      "after": []
+    },
+    {
+      "id": "RP05",
+      "source": "LIFE-W9 · installGameStartRecovery and createWorkerRestartSession failed Retry",
+      "title": "Return a usable failure when replacing a worker or reloading its tab throws",
+      "files": [
+        "src/core/gameStartRecovery.js",
+        "test/game-start-recovery.test.mjs",
+        "test/launch-abandon.test.mjs"
+      ],
+      "steps": [
+        "In installGameStartRecovery, game:retryStart clears its failure latch before retryStartingWorker() calls simulation.retry(). A synchronous failure while building the replacement currently escapes the bus listener. Catch just that attempted replacement and treat it as failed. Keep the original intent and existing workerRestart fallback. If there is no fallback, or it refuses, emit the existing non-retryable game:startFailed response for the still-current intent with the actual error. Do not send a second game:new or game:load to the dead sink.",
+        "In createWorkerRestartSession.restart, a throwing view.location.reload leaves the newly stored checkpoint behind. Keep the preexisting attempt record distinct from the just-scheduled one. If the timer cannot be scheduled or reload throws, clear reloading and discard just the failed scheduling record before reporting failure. Preserve a previously consumed retry budget in memory and never overwrite a different record now owned by a newer attempt. Keep Back cancellation and successful reload persistence intact.",
+        "Extend the public-bus tests for a throwing replacement with and without a working fallback. Exercise a throwing tab reload with the existing fake storage and clock. Verify one failure, no duplicate launch, no abandoned new checkpoint on the next cold session, no timer resurrection after Back, and successful retry still reproduces the original selected options."
+      ],
+      "preserve": [
+        "Use the existing fallback, attempt limit, storage key and payload. No new reload loop, storage mechanism, mode change, presenter changes or increase in budgets. Keep defensive cloning of the original setup."
+      ],
+      "tests": [
+        "test/game-start-recovery.test.mjs",
+        "test/launch-abandon.test.mjs",
+        "test/swarm-recovery.test.mjs"
+      ],
+      "done": "A failed Retry returns a usable terminal failure or the established fallback once. A tab reload that threw cannot silently start the abandoned launch the next time the page opens.",
+      "after": []
+    },
+    {
+      "id": "GP04",
+      "title": "Stop sorting irrelevant bombs and re-resolving the same cloud definitions",
+      "source": "PERFORMANCE-PLAN.md · fixed-step work and allocation · systems/fields",
+      "files": [
+        "src/systems/fields.js",
+        "test/fields-family-slice.test.mjs"
+      ],
+      "steps": [
+        "In readFieldFamily collect live goo using bucketSource and the existing ready/type/alive rules and isLiveGoo. Sort only the filtered _goo array with the existing sortByPrecomputedId and entityIdSortKey. Replace copyBucket only where its final caller has moved. Preserve lexicographic order including ties, and keep all live clouds for overlap even when only a prefix is published.",
+        "Before the overlap loop resolve resolvedBombDef once per live cloud into synchronous owner scratch. Reuse its radius in the inner loop and definition for the outer row. Retain bombDef’s original liveness semantics and resolve again next read. Clear scratch references after use. Do not cache by bombId, which loses per-bomb overrides. No new public state.",
+        "Extend the first test file with the named cases using the live producer. Keep the remaining tests read-only."
+      ],
+      "preserve": [
+        "Gameplay, input, awards, physics, event sequence, stable ties, RNG draws, clock, authored counts and save format. No speculative cross-frame cache, unbounded scratch retention or borrowed mutable result."
+      ],
+      "tests": [
+        "test/fields-family-slice.test.mjs",
+        "test/string-key-sorts.test.mjs",
+        "test/nxi-040-goo-contribution.test.mjs"
+      ],
+      "done": "Exercise mixed bomb families, expired goo, two differently configured live clouds, string IDs and more live clouds than the published prefix. Same overlap, drag, focus and visible ordering. Each eligible definition is resolved once per read.",
+      "after": [
+        "GP03"
+      ]
+    },
+    {
+      "id": "GP05",
+      "title": "Keep field cues attached to the correct occupant after slot reuse",
+      "source": "PERFORMANCE-PLAN.md · fixed-step work and allocation · systems/fields",
+      "files": [
+        "src/systems/fields.js",
+        "test/fields-family-slice.test.mjs"
+      ],
+      "steps": [
+        "Reproduce a stale cue before changing the implementation. Drive readFieldFamily with a persistent slice across ticks. Retire a live shot or mine outside the visited cursor and let a replacement take its ID before the next scan. Include reuse of a pooled object with a new occupantGeneration. If real retirement already invalidates both paths, report NO_CHANGE.",
+        "Capture the occupant generation as a scalar in the existing bolt and mine entries. Expire an entry on known replacement or mismatched generation even when its old object remains alive. Use the authoritative lookup only when the fixture or runtime has a complete entity map for that kind. Reject stale prevMines history on actual replacement before deriving was. Preserve same-occupant history across harmless slice aging and cycle shrink. No new per-frame world walk. If the live producer has no reliable identity, stop for director.",
+        "Extend the first test file with the named cases using the live producer. Keep the remaining tests read-only."
+      ],
+      "preserve": [
+        "Gameplay, input, awards, physics, event sequence, stable ties, RNG draws, clock, authored counts and save format. No speculative cross-frame cache, unbounded scratch retention or borrowed mutable result."
+      ],
+      "tests": [
+        "test/fields-family-slice.test.mjs"
+      ],
+      "done": "A reused ID cannot inherit a bend or breakout from the old occupant. Unvisited surviving mines keep the legitimate left cue after mass removal. No change to scan budgets or forces.",
+      "after": [
+        "GP04"
+      ]
+    },
+    {
+      "id": "PH10",
+      "source": "Batch 2 P4 · fixed-step performance · src/core/entityQuery.js",
+      "title": "Deduplicate uncovered and newly spawned hulls once per proximity gather",
+      "files": [
+        "src/core/entityQuery.js",
+        "test/proximity-census.test.mjs"
+      ],
+      "steps": [
+        "appendProximityHullSupplements currently runs out.includes for every uncovered hull and every recent spawn on each mine or orbit proximity gather. Preserve the uncovered cache refresh and recent.byTick pruning. On the first live candidate use the existing identity check for a single addition. If a second eligible candidate needs checking in the same invocation, seed a local membership Set from the current out once, then test and add by object identity for all remaining candidates across both sources.",
+        "Append in place in the existing order. Do not deduplicate or reorder the caller's initial prefix. If no candidate survives the live predicates, allocate nothing and do not scan out. Use local state only so callers reusing out with a different prefix cannot retain an earlier membership decision.",
+        "Extend the proximity census fixture with watchProximityHullSpawns and actual entity:spawned delivery. Gather a prefilled prefix, repeated spawn, a hull in both uncovered and recent sources, a noncolliding hull, previous-tick spawn, stale occupant and a dead hull. Check object identity and order over successive gathers with changed output, an epoch change and entityList replacement. Retain the mine tie fixture."
+      ],
+      "preserve": [
+        "Do not alter watch registration, freshness/epoch checks, uncovered predicate or recent occupant guard. Preserve exact object identity, not id-based deduplication. Do not touch the first campaign's impulseCharges.js, trap logic or spatialQuery.js."
+      ],
+      "tests": [
+        "test/proximity-census.test.mjs"
+      ],
+      "done": "A burst of supplementary hulls costs at most a single prefix lookup plus one membership build, then constant-time identity checks. No supplemental candidate means no new Set or prefix scan.",
+      "after": [
+        "PH05"
+      ]
+    },
+    {
+      "id": "GP07",
+      "title": "Avoid rebuilding the attacker waiting queue twice per reconciliation",
+      "source": "PERFORMANCE-PLAN.md · fixed-step work and allocation · ai/engagementAuthority",
+      "files": [
+        "src/ai/engagementAuthority.js",
+        "test/ai-engagement-authority.test.mjs"
+      ],
+      "steps": [
+        "In reconcileOwnership preserve the first eligibility-pruning pass, grouping, stable ID sort, previous owner order and hysteresis. Delete stale runtime.byTarget entries while iterating its keys without cloning them. After filtering out ineligible previous owners, fill free seats by walking the sorted candidates once and skipping existing owners. Remove the provisional waiting filter and shift loop. Keep the full challenger pass and publish the final waiting list exactly once.",
+        "During displacement replace the farthest element only in the freshly filtered private owners array. Keep strict comparisons, deterministic tie direction, missing positions, exclusions and the published object shape unchanged. Never mutate earlier published snapshots or eligibility policy.",
+        "Extend the first test file with the named cases using the live producer. Keep the remaining tests read-only."
+      ],
+      "preserve": [
+        "Gameplay, input, awards, physics, event sequence, stable ties, RNG draws, clock, authored counts and save format. No speculative cross-frame cache, unbounded scratch retention or borrowed mutable result."
+      ],
+      "tests": [
+        "test/ai-engagement-authority.test.mjs"
+      ],
+      "done": "For first-session targets test ties, a lost incumbent, a far owner displaced by a markedly closer challenger and an excluded responder. Same owners, waiting order and fire decisions. Preserve Swarm’s separate behavior.",
+      "after": []
+    },
+    {
+      "id": "RP07",
+      "source": "SAVE-S2 / LIFE-12 · save facade importFile dispatch and run identity",
+      "title": "Prevent a delayed file import from replacing a different flight",
+      "files": [
+        "src/runtime/laneSystemFacades.js",
+        "test/save-worker-rpc-settlement.test.mjs"
+      ],
+      "steps": [
+        "Follow saveLoad._import into createLaneSystemFacade(ctx)(\"save\").importFile. The asynchronous FileReader currently calls laneRpc on whichever worker happens to be current when reading ends. At read start capture the live ctx.simLaneRuntime.incarnation and ctx.state.render.admissionRunGeneration. Immediately before sending saveImport, reject with finish(false) if a captured identity changed or the captured live lane has closed. Use the existing live facade getters, since host.send remains the same function across replacements. Keep hosts which supply neither field working.",
+        "Give the callback one terminal finish path. Handle reader error, abort and synchronous readAsText failure as false. Detach the reader handlers when it finishes. Once a valid request is actually sent, retain its existing result test including the explicit legacy owner boolean. Do not undo or replay an accepted import.",
+        "Use the existing fake FileReader in test/save-worker-rpc-settlement.test.mjs with deferred completion. Simulate a replacement incarnation behind the same sink and a superseding run generation in separate cases. Release the old read and assert zero saveImport RPCs and one false callback. Then import on the current run and verify exactly one request with the original JSON and destination slot. Retain existing owner-verdict cases."
+      ],
+      "preserve": [
+        "No UI, file picker, save schema, size threshold or restore policy change. No extra RPC, timer or lifecycle generation. An ordinary import can itself start a transition, so evaluate freshness only before dispatch."
+      ],
+      "tests": [
+        "test/save-worker-rpc-settlement.test.mjs"
+      ],
+      "done": "A read started for an old flight cannot dispatch an import to its successor. Valid current imports still await the save owner result and every read settles its callback at most once.",
+      "after": [
+        "RP06"
+      ]
+    },
+    {
+      "id": "RP04",
+      "source": "LIFE-50 · Electron live quit refusal and token handling",
+      "title": "Keep a live game open when its save handoff reaches the existing quit deadline",
+      "files": [
+        "electron/main.cjs",
+        "test/electron-shell-lifecycle.test.mjs"
+      ],
+      "steps": [
+        "In electron/main.cjs a normal onQuitDeadline currently sets quitPrepared and closes even when a live renderer is still waiting for its save. Separate explicit Quit from createRendererRecovery.offerGoneChoice from an ordinary live-window close. Pass one window-local recovery intent through the existing quitApp callback at renderer recovery installation and bind it to that specific quit preparation. Clear it with the same token on interruption, navigation, response or close. Do not infer recovery from appQuitting, which also covers normal desktop quit.",
+        "For an ordinary live preparation timeout, invalidate the matching token, clear close/install intent and appQuitting and reuse the existing Save not finished refusal dialog. Keep the window and current run alive so a subsequent close sends a new token. Reuse the same refusal path when a send throws while canPrepareQuit() still reports a healthy renderer. Keep the renderer-gone path and the explicit failed-replacement Quit deadline escape, and never authorize update installation after a timeout.",
+        "Use the existing fake Electron timers in test/electron-shell-lifecycle.test.mjs. Close a ready window, fire its 30-second timer, assert it stays open and reports refusal, try again, inject a stale positive reply and then the valid new token. Check updater timeout never installs. Run the existing test/electron-reload.test.mjs dark-window escape and renderer-gone tests without weakening them."
+      ],
+      "preserve": [
+        "No deadline change, automatic save replay, new IPC channel, preload API change or new UI. Preserve the explicit recovery escape when there is no usable renderer. This is a local shell lifecycle fix, not an updater redesign."
+      ],
+      "tests": [
+        "test/electron-shell-lifecycle.test.mjs",
+        "test/electron-reload.test.mjs",
+        "test/electron-shell-resilience.test.mjs"
+      ],
+      "done": "Silence from a live save owner is never treated as a successful quit. A fresh attempt can finish normally, while Quit on an already failed replacement still closes at the existing deadline.",
+      "after": []
+    },
+    {
+      "id": "ST05",
+      "source": "src/runtime/bootFetch.js fetchBootText / fetchBootBytes",
+      "title": "Bound boot watchdog bookkeeping and remove the binary Blob copy",
+      "files": [
+        "src/runtime/bootFetch.js",
+        "test/boot-fetch.test.mjs"
+      ],
+      "steps": [
+        "Boot census and WASM readers use fetchBootBytes. fetchBoot currently attaches another race to the same pending stalled promise at every read. Wrap one attempt, including headers, fallback body and streaming body, in one race with the watchdog. Keep timer and reader ownership local to that attempt. Re-arm on headers and positive-length chunks only.",
+        "On failure cancel a reader best-effort and release its lock when possible, even if cancel rejects or never resolves. Guard late header and read completions from a timed-out attempt so they cannot read on, rearm or alter the next attempt. Clear the timer on every exit, including synchronous throws.",
+        "For binary streaming, count the received bytes and assemble a single exact ArrayBuffer with Uint8Array.set from the original views, avoiding the intermediate Blob. Handle empty bodies, byte offsets and different backing lengths. Preserve TextDecoder streaming and final flush for text.",
+        "Extend the existing fake fetch fixtures for a silent non-cooperative reader followed by success and a late chunk, repeated empty chunks, split multi-byte text, and binary subarrays with unrelated prefix and suffix bytes. Assert the returned binary type and exact contents with Blob unavailable. Ensure an HTTP error still makes one attempt."
+      ],
+      "preserve": [
+        "Keep defaults, retry count, HTTP status errors, TimeoutError type and message, caller init, no-reader fallback, and the full silence window on each real progress event. Do not add a fixed total timeout, caller-specific policy, or changes to the model census or WASM consumers."
+      ],
+      "tests": [
+        "test/boot-fetch.test.mjs",
+        "test/model-truth-json-loader.test.mjs"
+      ],
+      "done": "A long flowing boot stream retains one watchdog race per attempt and needs no Blob conversion. A stuck body still retries, stale completions stay inert, and binary and Unicode results are exact.",
+      "after": []
+    },
+    {
+      "id": "PH08",
+      "source": "Batch 2 P4 · fixed-step performance · src/combat/subsystems.js",
+      "title": "Avoid unnecessary dependency scans when refreshing healthy combatants",
+      "files": [
+        "src/combat/subsystems.js",
+        "test/seam-combat-subsystems.test.mjs"
+      ],
+      "steps": [
+        "In recomputeCombatantModifiers obtain sortedSubsystemIds(runtime) once and reuse it through the computation. Populate the initial destroyed-id Set and, only if emitTransitions is true, a previousEffective snapshot in the same ordered pass. Do not allocate the previous-state record when called with false, as on registerSpawn and initial runtime construction. Keep a full pre-change snapshot whenever emitting so a listener cannot alter the history seen by a later id.",
+        "When the initial disabled Set is empty no dependency can be disabled. Skip that fixed-point search in this case only. Otherwise keep the complete transitive resolution and per-mount fallback. Always run the existing effectiveDisabled assignment, effects, statuses, blocked-tag derivation, revision and transition loop, including when the last destroyed part has just been repaired.",
+        "Exercise ensureCombatant, applyPendingSubsystemTransitions and recomputeCombatantModifiers with healthy parts, a dependency chain, a repaired final root, an independent disabled weapon, a status on a healthy ship and emitTransitions false. Compare ordered enabled/disabled receipts, dependency flags, attachment break calls, blocked action reasons, multipliers and revision."
+      ],
+      "preserve": [
+        "Use the existing sorted-id owner. No new cache, mount catalog rewrite, altered field-repair order or persistent fields. Preserve transition snapshot semantics, transitive dependencies, trace order and attacker attribution."
+      ],
+      "tests": [
+        "test/seam-combat-subsystems.test.mjs"
+      ],
+      "done": "Healthy recomputes skip the dependency search, silent recomputes omit the previous-state copy, and disabled/reenabled outcomes and event ordering remain identical.",
+      "after": []
+    },
+    {
+      "id": "GP08",
+      "title": "Select a recovering raider’s nearest pod without sorting all surviving pods",
+      "source": "PERFORMANCE-PLAN.md · fixed-step work and allocation · ai/ambientPredation",
+      "files": [
+        "src/ai/ambientPredation.js",
+        "test/pirate-predation-authority.test.mjs"
+      ],
+      "steps": [
+        "In tickAmbientRecovery keep the initial snapshot of live pod references before secureAmbientPod side effects. Build that snapshot in original ID order in one loop. Keep contact processing and the persistent objective.podIds list in their original order. Replace the final inFlight.sort and first element read with a single strict minimum selection after the existing escape and timeout checks.",
+        "Compare separated2 in the same direction and use compareStableIds for ties. Preserve stable first choice on equal keys. Never filter the roster more aggressively, move the recovery timer, change contact radii, cargo quantity, RNG, or the hold-fire and transit orders.",
+        "Extend the first test file with the named cases using the live producer. Keep the remaining tests read-only."
+      ],
+      "preserve": [
+        "Gameplay, input, awards, physics, event sequence, stable ties, RNG draws, clock, authored counts and save format. No speculative cross-frame cache, unbounded scratch retention or borrowed mutable result."
+      ],
+      "tests": [
+        "test/pirate-predation-authority.test.mjs"
+      ],
+      "done": "Exercise equidistant pods in reversed ID order, an immediately secured pod, a destroyed one, partial recovery and timeout. Same target, escrow and persistent ID order. No distance sort on a recovery tick.",
+      "after": []
+    },
+    {
+      "id": "PH07",
+      "source": "Batch 2 P4 · fixed-step performance · src/combat/statuses.js",
+      "title": "Reuse the ordered status snapshot through quiet periodic ticks",
+      "files": [
+        "src/combat/statuses.js",
+        "test/seam-combat-statuses.test.mjs"
+      ],
+      "steps": [
+        "In createStatusService.advance the same active statuses are tested repeatedly and sorted for expiration and again for periodic damage. Keep the empty fast return. Determine active-key presence once at entry, take one sorted own-key snapshot only when active keys exist and use it for expiration.",
+        "Retain that snapshot for the periodic phase only if no expiry occurred and no due application was processed. If an expiry or any due attempt occurred, rebuild from the current statuses object as the old code does, even if the attempted application returned false. Keep this decision local to one advance call. Do not reuse snapshots across bodies or ticks.",
+        "Use createStatusService.schedule and advance to drive several consecutive periodic beats, a tick with no due work, coincident expiry and new application, cryo clearing a pending burn, and a listener clearing an active status on an expiry. Check order and exact due ticks of packets, traces and cues and the advance return flag. Retain the rejected periodic and destruction fixture."
+      ],
+      "preserve": [
+        "Keep the existing empty/no-key path free of key arrays. Maintain lexical own-key order, statusModifiersDirty semantics and all destruction and periodic loop guards. Never assume listener callbacks leave the status set unchanged."
+      ],
+      "tests": [
+        "test/seam-combat-statuses.test.mjs"
+      ],
+      "done": "An active body with unchanged membership uses one ordered snapshot on a tick. Expiry or application still forces a fresh periodic view after all callbacks.",
+      "after": [
+        "PH06"
+      ]
+    },
+    {
+      "id": "PH11",
+      "source": "Batch 2 P4 · fixed-step performance · src/core/fields/thermalFields.js",
+      "title": "Restrict furnace cooling checks to coolant volumes for this field pass",
+      "files": [
+        "src/core/fields/thermalFields.js",
+        "test/kilnback.test.mjs"
+      ],
+      "steps": [
+        "src/systems/fields.js invokes applyThermalFields with its current kernel.list snapshot. In applyThermalFields partition that snapshot in one pass into the existing ordered burn list and a local list of Kilnback coolant field references. Leave the exported general thermalPointCooled contract intact for other callers. Skip cooling checks if this pass has no coolant, otherwise pass only that shortlist into thermalPointCooled. Use the live referenced geometry for every candidate.",
+        "Keep burn and target iteration, maxAffected, attackId and target dedupe, owner generation, witnessLineOfSight, armorFlatScale, routeDamage and fields:thermalHit in their current order. Rebuild the shortlist on each apply call. Do not change kernel registration, update, field lifetime or candidate selection.",
+        "Use the existing Kilnback lane fixture and a direct applyThermalFields case with many nonthermal fields, overlapping burns with shared and distinct attack ids, coolant overlapping only one target, then a moved or expired coolant on the next call. Assert exact damage and heat, occlusion, self-burn attribution and emitted target order. Verify the no-coolant pass does not rescan unrelated fields per recipient."
+      ],
+      "preserve": [
+        "Do not cache coolant membership across calls or cache results by position. Keep the original snapshot semantics for register/unregister and the same family test. Leave field geometry, heat, damage, visuals and boss behavior unchanged."
+      ],
+      "tests": [
+        "test/kilnback.test.mjs"
+      ],
+      "done": "During Kilnback attacks the classification pass touches the whole field snapshot once. Each admitted target subsequently checks only the current cooling volumes and receives the original damage and event sequence.",
+      "after": []
+    },
+    {
+      "id": "ST06",
+      "source": "src/render/embeddedKtx2Textures.js sharedOrDecodedTexture",
+      "title": "Prevent a failed shared KTX2 transcode from launching every waiter at once",
+      "files": [
+        "src/render/embeddedKtx2Textures.js",
+        "test/embedded-ktx2-concurrent-sharing.test.mjs"
+      ],
+      "steps": [
+        "In sharedOrDecodedTexture the pending lookup happens only once. On a failed owner or a source already detached when waiters resume, every waiter currently starts loader.parse independently. After each joined promise settles, check sharedImageTextureFor again and re-read the per-loader pending entry. Join an existing successor if present. Only the first waiter to find neither a usable shared texture nor an active decode may become the next producer.",
+        "Each caller may start at most one parse itself. Its own failure rejects that caller. Only waiters can take over, using their own untransferred input. Keep identity-checked pending cleanup in finally. Avoid looping on a settled entry, recursion on failure, or a global retry queue.",
+        "Extend the real multi-document plugin fixture to four concurrent documents sharing one verified identity. Fail the first deferred parse, keep the second unresolved and count calls. Complete the replacement and check all waiters get the existing per-document views and the first caller sees its own error. Repeat with all parses failing and a later independent successful retry."
+      ],
+      "preserve": [
+        "Only coalesce for the same loader and verified key. Keep sampler, color space, transform, extras, shared-source leases, CPU-detach handling and byte transfer isolation unchanged. Do not alter the transcoder, material choices or caches."
+      ],
+      "tests": [
+        "test/embedded-ktx2-concurrent-sharing.test.mjs",
+        "test/embedded-ktx2-textures.test.mjs"
+      ],
+      "done": "Four documents with one failed leader and one successful replacement produce exactly two transcodes. Total failure settles every document with at most one owned attempt each and leaves the key retryable.",
+      "after": []
+    },
+    {
+      "id": "ST07",
+      "source": "src/main.js createCanvasDrainLane + src/render/canvasTextureStore.js drainCanvasTextureStoreOne",
+      "title": "Let the title scheduler sleep while texture persistence cannot run",
+      "files": [
+        "src/render/canvasTextureStore.js",
+        "src/main.js",
+        "test/canvas-texture-store-deferred.test.mjs"
+      ],
+      "steps": [
+        "main currently wires raw queue length into the persistent canvas lane. With pending storage or an active toBlob, hasWork stays true while drainCanvasTextureStoreOne always returns false. Keep canvasTextureStorePending as the raw count. Export a runnable count from the same store that returns zero unless idbDb exists and no encode is in flight. Use it only for the pending callback and corresponding import in main.js.",
+        "Use the existing queuedListener to wake on an enqueue that makes work runnable, successful opening when work was already queued, and completion or failure of an encode when another entry can run. Clear in-flight ownership before notifying. Failed or unavailable storage must leave this lane idle. No polling timer and no new scheduler.",
+        "Use the deferred store fixture with a held IndexedDB open and a held toBlob callback, plus the real createCanvasDrainLane and the title runner fixture pattern. Demonstrate no continuous scheduling while blocked, a wake on readiness, one encode at a time, a wake for the next item after null or successful blob, and no wake with an empty queue. Include unavailable IndexedDB."
+      ],
+      "preserve": [
+        "Keep raw queue diagnostics, deduplication by key, active loading and flight exclusions, pause, docked and interactive-title gates and existing runner wake wiring. Do not change any other main.js behavior or presentation, stored pixels or queue size."
+      ],
+      "tests": [
+        "test/canvas-texture-store-deferred.test.mjs",
+        "test/title-dwell-lanes.test.mjs",
+        "test/no-canvas-encode-in-play.test.mjs"
+      ],
+      "done": "With just the canvas lane waiting on storage or a pending encode, the runner becomes idle. Ready work resumes through its existing listener and drains exactly once without polling.",
+      "after": [
+        "RP06"
+      ]
+    },
+    {
+      "id": "ST08",
+      "source": "src/render/canvasTextureStore.js hydrateCanvasTextures → idbPut → idbEvict",
+      "title": "Stop duplicate and aborted persistence writes from evicting valid cached textures",
+      "files": [
+        "src/render/canvasTextureStore.js",
+        "test/canvas-texture-store-deferred.test.mjs"
+      ],
+      "steps": [
+        "idbPut currently adds every replacement to idbBytes and publishes success before commit. Hydration adds rows again and exposes idbDb to drains before the initial snapshot is seeded. Initialize idbMeta and idbBytes once from the usable stored rows, including valid blobs even if bitmap decoding fails. Do not expose the database to drains until the snapshot or existing invalidation path has settled. Notify ST07 readiness at that point.",
+        "Keep one best-effort write active at a time using the existing in-flight gate through transaction completion. Compute projected bytes as current minus the previous size for the same key plus the new blob size. Pick victims in existing oldest-first order against that projection. Put and delete victims in the same readwrite transaction. Publish size, per-key metadata and persisted diagnostics only on successful completion. Abort or synchronous failure must not change the ledger or strand the queue. On a synchronous failure after staging writes, abort that transaction.",
+        "Exercise the fake database with delayed complete and abort and realistic replacement semantics. Use small test blobs with synthetic sizes to cross the existing threshold without a large allocation. Seed two keys, replace one repeatedly below the actual combined budget, abort another write, then cross the real budget. Assert only the correct oldest key disappears after commit, stats count committed writes only, and a later queued entry runs."
+      ],
+      "preserve": [
+        "Keep the current database version, invalidation behavior, oldest-first order, byte budget, PNG encoding and off-flight scheduling. This store is opportunistic. No failure here may hold up a texture request or game startup. Do not change any saved-game storage."
+      ],
+      "tests": [
+        "test/canvas-texture-store-deferred.test.mjs",
+        "test/title-dwell-lanes.test.mjs"
+      ],
+      "done": "Replacing a key or aborting a write cannot falsely evict another cached texture. Committed totals match the actual retained blobs and deferred drains resume after every transaction outcome.",
+      "after": [
+        "ST07"
+      ]
+    },
+    {
+      "id": "ST09",
+      "source": "src/render/visualFactory.js hydration handoff + src/render/canvasTextureStore.js textureFromRecord",
+      "title": "Avoid decoding cached canvases that lost the startup race and close unused bitmaps",
+      "files": [
+        "src/render/canvasTextureStore.js",
+        "src/render/visualFactory.js",
+        "test/canvas-texture-store-deferred.test.mjs"
+      ],
+      "steps": [
+        "The factory's hydration callback silently discards incoming textures when _tex already owns the key. Give hydrateCanvasTextures an optional shouldHydrate(key) predicate defaulting to true. Pass the factory's live check for absence from both _tex and _storedTex. Skip createImageBitmap for known losers without deleting or unaccounting their persisted records.",
+        "Recheck ownership when installing the result because a fresh build can win during async decoding. Move the small install loop to a callable helper used by the live factory and tests if needed. When a newly hydrated, unbound texture loses, dispose its texture and close its own ImageBitmap exactly once. Never close a retained texture or its image. If wrapping a newly created bitmap fails due to malformed metadata, close that bitmap too while keeping other rows usable.",
+        "Use a fake createImageBitmap that records decode and close calls. Drive real hydration and installation with a pre-existing key, a fresh key inserted during a delayed decode, a valid winner and a malformed row. Verify the pre-existing key never decodes, losing resources close once, and retained textures stay open, unmodified and usable."
+      ],
+      "preserve": [
+        "Keep fresh-build precedence, the existing texture maps and current pixel, color-space, orientation, anisotropy and repeat settings. Change only the hydration handoff in visualFactory. No extra global cache, lifetime policy, or eviction of a live texture. A skipped decode must not erase its persistent byte accounting."
+      ],
+      "tests": [
+        "test/canvas-texture-store-deferred.test.mjs",
+        "test/no-canvas-encode-in-play.test.mjs"
+      ],
+      "done": "A key built before hydration spends no bitmap decode, a racing late bitmap is explicitly released, and the factory keeps its original freshly built texture or its successful hydrated winner.",
+      "after": [
+        "ST08"
+      ]
+    }
+  ]
+}

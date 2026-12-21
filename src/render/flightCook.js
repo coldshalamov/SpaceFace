@@ -6,6 +6,7 @@ import {
   collectAdmissionUnitsPaced,
   collectFirstFlightEffectRootsSteps,
   collectFirstFlightLayerDrawablesSteps,
+  createSpeculativeQueue,
   prepareStartupGpuResidency,
   retryPendingExactTouch,
   yieldToBrowser,
@@ -16,7 +17,9 @@ import {
 } from './precompile.js';
 import {
   assertMobileOpeningGraphicsHealthy,
+  captureDeferredArrival,
   createSlicedYield,
+  openingFailureIsRetryable,
   prepareFlightPrograms,
   recordOpeningCookStep,
   registerPostOpeningPipelineGate,
@@ -31,6 +34,8 @@ import {
   survivalRunHoldsArena,
 } from './runtime/residencyAdmissionQueries.js';
 import {
+  bootLedger,
+  getLoadRequirement,
   getLoadSession,
 } from '../core/loadSession.js';
 import {
@@ -99,7 +104,15 @@ export function createFlightCook(owner, {
   rendererGenerationIsActive, resolveWorldPresentationEntity,
   touchExactTargetSubjects, mintTouchDrawableSession, warmOpeningShadowPipelines,
   createOpeningSpecimenCohort,
+  // Test seam only (production passes nothing): the GPU-residency pass capture.
+  captureGpuPass = captureGpuResidencyPass,
 }) {
+  // LOAD-16: optional pooled dressing warms on this bounded lane; it never gates the
+  // arrival requirement and its failures never fail the required picture.
+  // A drain can still be awaiting a GPU slice when a new attempt enqueues.
+  // Never let that old drain consume the next attempt's unsubmitted entries.
+  let speculative = createSpeculativeQueue();
+  let queueAttempt = null;
   const run = async (roots, { isActive, upload, leavesOnly, yieldToMain, bodies, gpuPass }) => {
     let crowd, restore;
     try {
@@ -127,17 +140,44 @@ export function createFlightCook(owner, {
   // Prepare the exact draw set on the real colour target. Bind only the
   // difference from the current context's receipts. A linked program is
   // never accepted as a receipt for a draw or a geometry upload.
-  async function submit(plan, options = {}) {
+  async function submitInner(plan, options = {}) {
+    // B3: exact-owner validation is FIRST — before GPU-pass capture, active
+    // checks, plan validation or subject construction. On a strict route a
+    // missing originating requirement is never cured by a current lookup:
+    // strict evidence requires the captured owner object itself.
+    {
+      const sessionAtEntry = getLoadSession(owner);
+      const currentAtEntry = getLoadRequirement(sessionAtEntry);
+      // B3: a captured originating SESSION must still be the live session —
+      // the same requirement object rebound elsewhere is a stale attempt.
+      if (options.originatingSession && options.originatingSession !== sessionAtEntry) {
+        throw Object.assign(new Error('opening submission owner became inactive'),
+          { code: 'OPENING_EXACT_OWNER_INACTIVE' });
+      }
+      if (options.originatingRequirement) {
+        if (options.originatingRequirement !== currentAtEntry) {
+          throw Object.assign(new Error('opening submission owner became inactive'),
+            { code: 'OPENING_EXACT_OWNER_INACTIVE' });
+        }
+      } else if (options.strict === true) {
+        throw Object.assign(new Error('strict opening submission has no originating requirement'),
+          { code: 'OPENING_EXACT_OWNER_INACTIVE' });
+      }
+    }
     const stale = captureLiveSectorCookStale();
-    const gpuPass = captureGpuResidencyPass(renderer);
+    const gpuPass = captureGpuPass(renderer);
     const active = () => rendererGenerationIsActive() && gpuPass?.current() !== false
       && !stale() && options.isActive?.() !== false;
     const assertActive = () => {
-      if (!active()) throw new Error('opening submission owner became inactive');
+      // B3: the code is the contract — the wrapper's retry owner classifies on
+      // it, so an inactive owner must never arrive as a plain terminal Error.
+      if (!active()) throw Object.assign(new Error('opening submission owner became inactive'),
+        { code: 'OPENING_EXACT_OWNER_INACTIVE' });
     };
     assertActive();
     if (!plan?.complete || !plan.firstPlayablePipelineSet?.complete) {
-      throw new Error('Opening submission plan is incomplete; refusing first-playable admission');
+      throw Object.assign(new Error('Opening submission plan is incomplete; refusing first-playable admission'),
+        { code: 'OPENING_PLAN_INCOMPLETE' });
     }
     const admitted = new Set(plan.firstPlayablePipelineSet.openingProgramKeys.map(row => row.key));
     const covered = new Set();
@@ -153,91 +193,341 @@ export function createFlightCook(owner, {
       return draw;
     });
     const live = new Set(subjects);
+    const leafIdByDraw = new Map(subjects.map((draw, index) => [draw, plan.drawLeaves[index].id]));
     const pooled = (plan.pooledResourceSubjects || []).filter(draw => draw && !live.has(draw));
     const all = openingAdmissionSubjects(subjects, pooled, scene, {
       mobileFirstPicture: isMobileRenderContext() && !survivalRunHoldsArena(state),
     });
     const pace = createSlicedYield(yieldToBrowser, { sliceMs: 6 });
+    const loadSession = getLoadSession(owner);
+    // B3 (mobile chain): a producer-supplied originating requirement is
+    // VALIDATED by identity against the session's current requirement before
+    // any work — a stale helper's drain can neither mutate nor fail its
+    // successor's requirement.
+    let requirement = getLoadRequirement(loadSession);
+    if (options.originatingRequirement) {
+      if (options.originatingRequirement !== requirement) {
+        throw Object.assign(new Error('opening submission owner became inactive'),
+          { code: 'OPENING_EXACT_OWNER_INACTIVE' });
+      }
+      requirement = options.originatingRequirement;
+    }
+    // B3: publish this attempt's requirement to the caller's holder BEFORE any
+    // work, so its failure attribution never needs a late current lookup.
+    if (options.requirementHolder) options.requirementHolder.requirement = requirement;
+    // B3/B4: attempt identity revalidation at every yield boundary — the
+    // requirement must still belong to THIS submission's session. A
+    // rebind during any await makes this attempt stale before it can
+    // invalidate, subscribe, or complete in the successor's name.
+    const assertAttempt = () => {
+      if (!requirement) return;
+      if (requirement.snapshot?.()?.ownerSession !== loadSession
+        || getLoadRequirement(loadSession) !== requirement) {
+        throw Object.assign(new Error('opening submission owner became inactive'),
+          { code: 'OPENING_EXACT_OWNER_INACTIVE' });
+      }
+    };
+    // B6: a fitting change detected below invalidates previously completed
+    // receipts on THIS requirement before the attempt throws.
+    const invalidateFit = () => {
+      try { requirement?.invalidateReceipts?.(); } catch (_) { /* metering only */ }
+    };
+    const arrival = requirement && captureDeferredArrival(state, loadSession, requirement);
+    const receiptEpoch = state.contextRestoreSeq ?? null;
     const lives = new Map();
     const delta = [];
     const cold = [];
     let visited = 0;
-    for (const draw of all) {
-      if (++visited % 128 === 0) { await pace(); assertActive(); }
-      if (owner._envMap) bindEnvironmentToStandardMaterials(draw, owner._envMap);
-      if (gpuPass) {
-        const life = gpuPass.life(draw);
-        lives.set(draw, life);
-        if (options.strict && gpuPass.attached(draw)) continue;
-        if (!gpuPass.uploaded(draw)) cold.push(draw);
+    const enumerationStarted = performance.now();
+    bootLedger.begin('root-enumeration');
+    try {
+      for (const draw of all) {
+        if (++visited % 128 === 0) { await pace(); assertActive(); }
+        if (owner._envMap) bindEnvironmentToStandardMaterials(draw, owner._envMap);
+        if (!live.has(draw)) continue;
+        if (gpuPass) {
+          const life = gpuPass.life(draw);
+          lives.set(draw, life);
+          // LOAD-21: a leaf already attached under this pass (device epoch,
+          // pass, target) holds a verified receipt — retry and door swap join
+          // it instead of touching every subject again. The reconcile loop
+          // below credits its unit; only unattached leaves enter the delta.
+          // A refit leaf fails attached()'s life/input check and re-enters.
+          if (gpuPass.attached(draw)) continue;
+          if (!gpuPass.uploaded(draw)) cold.push(draw);
+        }
+        delta.push(draw);
       }
-      delta.push(draw);
+    } finally {
+      bootLedger.end('root-enumeration');
+    }
+    const enumerationMs = Math.max(0, performance.now() - enumerationStarted);
+    // LOAD-16/I1: pooled dressing is speculative — EXCEPT immediate first-use
+    // pooled subjects, whose first draw lands on the opening picture itself:
+    // those compile as required work here. The rest warms on the bounded lane;
+    // its failure or deferral never gates or fails the required picture.
+    // LOAD-21: pooled dressing whose exact layout row is already linked and
+    // uploaded under this pass joins that receipt on every route — retry and
+    // door swap never re-warm it. ready() implies attached() proof strength
+    // (linked row + uploaded buffer + resident buffers) minus the leaf stamp.
+    const pooledPending = pooled.filter(draw => !(gpuPass && gpuPass.ready(draw)));
+    const immediatePooled = pooledPending.filter(draw => draw?.userData?.spacefaceOpeningImmediateFirstUse === true);
+    const speculativePooled = pooledPending.filter(draw => draw?.userData?.spacefaceOpeningImmediateFirstUse !== true);
+    if (immediatePooled.length) {
+      const uploadImmediate = () => prepareStartupGpuResidency(renderer, immediatePooled, {
+        gpuPass, includeEmpty: true, isActive: active, yieldToMain: pace,
+      });
+      await run(immediatePooled, { isActive: active, leavesOnly: true, yieldToMain: pace,
+        bodies: immediatePooled, gpuPass, upload: uploadImmediate });
+      assertActive();
+    }
+    if (speculativePooled.length && arrival && requirement.isCurrent()
+        && requirement.deferredActive(arrival.attempt) && requirement.matchesKey(arrival.key)
+        && !requirement.deferredStarted('speculative')) {
+      if (queueAttempt !== arrival.attempt) {
+        speculative = createSpeculativeQueue();
+        queueAttempt = arrival.attempt;
+      }
+      const queue = speculative;
+      const drop = () => queue.releaseOwner(loadSession);
+      const warmActive = () => arrival.current() && !owner._contextLost && !stale()
+        && rendererGenerationIsActive() && gpuPass?.current() !== false
+        && requirement.deferredActive(arrival.attempt);
+      queue.enqueue(loadSession, speculativePooled, async (drawsToWarm) => {
+        if (!warmActive()) return;
+        const uploadPooled = () => prepareStartupGpuResidency(renderer, drawsToWarm, {
+          gpuPass, includeEmpty: true, isActive: warmActive, yieldToMain: pace,
+        });
+        await run(drawsToWarm, { isActive: warmActive, leavesOnly: true, yieldToMain: pace,
+          bodies: drawsToWarm, gpuPass, upload: uploadPooled });
+      });
+      requirement.armDeferredRelease(loadSession, arrival.key, 'speculative',
+        () => { void queue.drain(); }, drop, warmActive);
+    }
+    // Reconcile already-attached required leaves before enqueueing any touch work: their GPU
+    // proof already exists in this context, so no completion is owed a second time.
+    if (requirement && gpuPass) {
+      for (const draw of subjects) {
+        if (gpuPass.attached(draw)) {
+          requirement.completeUnit(`leaf:${leafIdByDraw.get(draw)}`, { contextEpoch: receiptEpoch });
+        }
+      }
     }
     const units = await collectAdmissionUnitsPaced(delta, pace);
     assertActive();
+    assertAttempt();
     // Binding dedupes material layouts, and upload dedupes buffers. Neither
-    // permits omission of a different occupant's physical draw.
+    // permits omission of a different occupant's physical draw on a material
+    // match alone — LOAD-21 shares only an exact layout-row receipt (linked
+    // program + uploaded buffer under this pass/target/device), and the first
+    // leaf of every row still draws for real below.
     const draws = [...new Set(delta)];
     const result = { skipped: !draws.length, touched: 0, issued: 0 };
     let receipt;
+    let uploadMs = 0;
+    let compileMs = 0;
     if (draws.length) {
-      const upload = cold.length ? () => prepareStartupGpuResidency(renderer, cold, {
-        gpuPass, includeEmpty: true, isActive: active, yieldToMain: pace,
-      }) : undefined;
-      receipt = await run(draws, { isActive: active, leavesOnly: true, yieldToMain: pace,
-        bodies: draws, gpuPass, upload });
+      const upload = cold.length ? () => {
+        const startedAt = performance.now();
+        bootLedger.begin('texture-upload');
+        return Promise.resolve(prepareStartupGpuResidency(renderer, cold, {
+          gpuPass, includeEmpty: true, isActive: active, yieldToMain: pace,
+        })).finally(() => {
+          bootLedger.end('texture-upload');
+          uploadMs += Math.max(0, performance.now() - startedAt);
+        });
+      } : undefined;
+      const compileStarted = performance.now();
+      bootLedger.begin('shader-compile');
+      try {
+        receipt = await run(draws, { isActive: active, leavesOnly: true, yieldToMain: pace,
+          bodies: draws, gpuPass, upload });
+      } finally {
+        bootLedger.end('shader-compile');
+        compileMs = Math.max(0, performance.now() - compileStarted - uploadMs);
+      }
       assertActive();
       if (upload) assertCompleteAppearanceAdmission(receipt.buffers);
       result.issued = receipt.issued;
       const session = await mintTouchDrawableSession(scene);
-      for (let i = 0; i < draws.length; i += 16) {
-        const group = draws.slice(i, i + 16);
-        if (gpuPass && group.some(draw => !lives.get(draw).current())) throw new Error('Opening fitting changed');
-        const touch = await retryPendingExactTouch(
-          () => touchExactTargetSubjects(group, session, { scissorForWarmup: true }),
+      // B3: the drawable-session await is a yield — revalidate THIS
+      // attempt's identity before any fitted-life work, invalidation or
+      // subscription in the new session's name.
+      assertAttempt();
+      // LOAD-21: touch one representative per exact layout row (geometry
+      // content, materials, program layout under this pass/target/device).
+      // A sibling joins the row's verified receipt — linked program plus its
+      // own uploaded buffer, proven by attach() — and completes its unit the
+      // same way the reconcile loop credits attached leaves, instead of a
+      // second physical draw. The first leaf of every row always touches, a
+      // sibling whose representative did not draw or whose receipt attach
+      // fails falls back to its own touch next round, and a failed variant
+      // never attaches: ready() is false until its fallback row links.
+      let pendingDraws = draws;
+      while (pendingDraws.length) {
+        assertAttempt();
+        const slice = pendingDraws.slice(0, 16);
+        pendingDraws = pendingDraws.slice(16);
+        if (gpuPass && slice.some(draw => !lives.get(draw).current())) {
+          invalidateFit();
+          throw new Error('Opening fitting changed');
+        }
+        const representatives = [];
+        const siblings = [];
+        const representativeByRow = new Map();
+        if (gpuPass) {
+          for (const draw of slice) {
+            const row = gpuPass.entry(draw)?.row;
+            if (row && representativeByRow.has(row)) {
+              siblings.push(draw);
+              continue;
+            }
+            if (row) representativeByRow.set(row, draw);
+            representatives.push(draw);
+          }
+        } else representatives.push(...slice);
+        // Subscribe BEFORE enqueueing the touch work (B3): the deferred promise
+        // is adopted by the real touch below, so no completion or rejection can
+        // land before its subscription exists. A retryable rejection stays with
+        // the retry owner instead of terminally failing the unit here.
+        let settleTouch;
+        const touchPromise = new Promise((resolve) => { settleTouch = resolve; });
+        if (requirement) {
+          for (const draw of representatives) {
+            requirement.subscribeUnit(`leaf:${leafIdByDraw.get(draw)}`, touchPromise, {
+              accept: (value) => Array.isArray(value?.drawnLeafIds) && value.drawnLeafIds.includes(draw.uuid),
+              receipt: () => ({ contextEpoch: receiptEpoch }),
+              isRetryable: openingFailureIsRetryable,
+              originatingSession: loadSession,
+            });
+          }
+        }
+        const touchWork = retryPendingExactTouch(
+          () => touchExactTargetSubjects(representatives, session, { scissorForWarmup: true }),
           { renderer, isActive: active },
         );
+        settleTouch(touchWork);
+        const touch = await touchWork;
         assertActive();
         if (touch?.contextLost || touch?.incomplete || (touch?.skipped && !touch.excluded)) {
           const error = new Error('opening GPU admission touch skipped: ' + touch.reason);
-          if (touch.readinessTimedOut) error.code = 'SF_PIPELINE_READINESS_TIMEOUT';
+          // B3: preserve the touch's own classification across this boundary.
+          if (touch.code) error.code = touch.code;
+          else if (touch.readinessTimedOut) error.code = 'SF_PIPELINE_READINESS_TIMEOUT';
+          else if (touch.contextLost) error.code = 'GPU_CONTEXT_LOST';
           throw error;
         }
+        let drawn = null;
         if (gpuPass) {
-          const drawn = new Set(touch.drawnLeafIds);
+          drawn = new Set(touch.drawnLeafIds);
           if (!drawn.size && !touch.excluded) throw new Error('Opening touch did not submit a color draw');
-          for (const draw of group) {
+          for (const draw of representatives) {
             if (drawn.has(draw.uuid) && !gpuPass.attach(draw, lives.get(draw))) {
+              invalidateFit();
               throw new Error('Opening draw lost its fitted GPU residency: ' + draw.uuid);
             }
           }
         }
         result.touched += touch.drawnLeafIds?.length || 0;
+        if (siblings.length) {
+          assertAttempt();
+          const deferred = [];
+          for (const draw of siblings) {
+            const representative = representativeByRow.get(gpuPass.entry(draw)?.row);
+            if (representative && drawn.has(representative.uuid)
+                && gpuPass.attach(draw, lives.get(draw))) {
+              requirement?.completeUnit(`leaf:${leafIdByDraw.get(draw)}`, { contextEpoch: receiptEpoch });
+            } else deferred.push(draw);
+          }
+          if (deferred.length) pendingDraws = deferred.concat(pendingDraws);
+        }
         await pace();
+        assertAttempt();
       }
     }
-    const shadowResult = await warmOpeningShadowPipelines(all);
+    const shadowStarted = performance.now();
+    bootLedger.begin('shadow-warm');
+    let shadowResult;
+    try {
+      // I1/B4: required shadow warming covers the live required subjects only.
+      // Pooled subjects are speculative (or required-compiled above) and never
+      // gate this wait.
+      shadowResult = await warmOpeningShadowPipelines(subjects);
+    } finally {
+      bootLedger.end('shadow-warm');
+    }
+    const shadowMs = Math.max(0, performance.now() - shadowStarted);
     assertActive();
-    for (const life of lives.values()) if (!life.current()) throw new Error('Opening fitting changed');
+    for (const life of lives.values()) {
+      if (!life.current()) {
+        invalidateFit();
+        throw new Error('Opening fitting changed');
+      }
+    }
     getLoadSession(owner).picture.shadowAdmission = shadowResult;
     owner._firstPresentGpuReady = true;
+    if (requirement) {
+      requirement.completeUnit('shadow', { contextEpoch: receiptEpoch });
+      // B4: this producer no longer publishes attachment/GPU readiness. The one
+      // authority is pipelineReadiness's outer path, which publishes them only
+      // after every required gate (program compile, residency, post-opening
+      // pipelines, fatal hard gates, pending drain) has settled.
+      requirement.setStage('residency');
+    }
     const programTable = Object.freeze({ table: receipt?.table || 0, issued: result.issued,
       incomplete: 0, skipped: result.skipped });
     recordOpeningCookStep(state.render, 'exact.units', performance.now(), 'resolved', {
       requiredLeaves: subjects.length, pooledLeaves: pooled.length, deltaLeaves: delta.length,
       materials: units.materialCount, geometries: units.geometryCount,
+      enumerationMs: Math.round(enumerationMs), uploadMs: Math.round(uploadMs),
+      compileMs: Math.round(compileMs), shadowMs: Math.round(shadowMs),
     });
     return { schema: plan.schema, programTable, drawLeaves: subjects.length,
       materials: units.materialCount, geometries: units.geometryCount, result, shadowResult };
   }
 
+  // LOAD-16: a failed required submission verdicts the requirement `retry` at this stage;
+  // a superseded launch's requirement is already cancelled and ignores the failure. A
+  // retryable failure (inactive owner, lost context) does not verdict here: the single-owner
+  // wrapper's automatic second attempt runs under this same requirement (blocker 2).
+  async function submit(plan, options = {}) {
+    // B3: bind the failure to the EXACT attempt's requirement — captured at
+    // entry and published by submitInner before any work. No late
+    // current-requirement lookup anywhere on this path.
+    const holder = {
+      // B3: strict routes never adopt a looked-up requirement as their own.
+      requirement: options.strict === true
+        ? (options.originatingRequirement || null)
+        : (options.originatingRequirement || getLoadRequirement(getLoadSession(owner))),
+    };
+    // B3/B4: this submission's originating SESSION, captured at entry. A
+    // requirement rebound onto a successor session during the async work
+    // must never receive this abandoned attempt's verdict.
+    const entrySession = options.originatingSession || getLoadSession(owner);
+    try {
+      return await submitInner(plan, { ...options, requirementHolder: holder });
+    } catch (error) {
+      try {
+        const requirement = holder.requirement;
+        if (requirement && requirement.snapshot?.()?.ownerSession === entrySession
+          && getLoadRequirement(entrySession) === requirement
+          && requirement.isCurrent() && !openingFailureIsRetryable(error)) {
+          requirement.fail('submission', error);
+        }
+      } catch (_) { /* metering must not mask the real failure */ }
+      throw error;
+    }
+  }
+
   async function cook(options = {}) {
     const load = getLoadSession(state);
+    // B3: this attempt's originating requirement, captured before any work.
+    const originatingRequirement = getLoadRequirement(load);
     if (state.mode !== 'loading' && !load.holds.sectorShellAdmission) {
       return { skipped: true, reason: 'not-loading' };
     }
     const stale = captureLiveSectorCookStale();
-    const gpuPass = captureGpuResidencyPass(renderer);
+    const gpuPass = captureGpuPass(renderer);
     const active = () => !stale() && gpuPass?.current() !== false && options.isActive?.() !== false;
     const superseded = { skipped: true, reason: 'sector-superseded' };
     if (!active()) return superseded;
@@ -299,10 +589,18 @@ export function createFlightCook(owner, {
         shouldAwaitGpuCook: shouldAwaitOpeningGpuCook({ gpu: state.render.gpu, renderer }), mode: state.mode,
       });
       const roots = [...resources].filter(Boolean);
-      const upload = () => prepareStartupGpuResidency(renderer, options.skipBuffers ? roots : [scene, ...roots], {
-        geometryBatchDrawables: policy.geometryBatchDrawables, ...policy.textureBatch,
-        includeGeometry: true, includeEmpty: true, isActive: active, yieldToMain: pace, gpuPass,
-      });
+      let cookUploadMs = 0;
+      const upload = () => {
+        const startedAt = performance.now();
+        bootLedger.begin('texture-upload');
+        return Promise.resolve(prepareStartupGpuResidency(renderer, options.skipBuffers ? roots : [scene, ...roots], {
+          geometryBatchDrawables: policy.geometryBatchDrawables, ...policy.textureBatch,
+          includeGeometry: true, includeEmpty: true, isActive: active, yieldToMain: pace, gpuPass,
+        })).finally(() => {
+          bootLedger.end('texture-upload');
+          cookUploadMs += Math.max(0, performance.now() - startedAt);
+        });
+      };
       // The live scene includes hidden pools. Detached stock enters the same
       // table. Never touch a synthetic mesh merely to obtain a shader handle.
       const tableRoots = survival || !options.skipBuffers ? [scene, ...roots] : roots.slice();
@@ -321,26 +619,72 @@ export function createFlightCook(owner, {
           }
         }
       }
-      const programs = options.skipCompile ? { skipped: true, buffers: await upload() }
-        : await run(tableRoots, { isActive: active, upload, yieldToMain: pace, gpuPass,
-          bodies: warm ? [...bodies, ...owner._rosterPrewarmRoots] : null });
+      const compileStarted = performance.now();
+      bootLedger.begin('shader-compile');
+      let programs;
+      try {
+        programs = options.skipCompile ? { skipped: true, buffers: await upload() }
+          : await run(tableRoots, { isActive: active, upload, yieldToMain: pace, gpuPass,
+            bodies: warm ? [...bodies, ...owner._rosterPrewarmRoots] : null });
+      } finally {
+        bootLedger.end('shader-compile');
+      }
+      const cookCompileMs = Math.max(0, performance.now() - compileStarted - cookUploadMs);
       if (!active()) return superseded;
       const { buffers } = programs;
       assertCompleteAppearanceAdmission(buffers);
+      // B6: a fitted life changed under the broad cook — invalidate the
+      // attempt's requirement receipts instead of silently skipping the root
+      // and completing the sector as if this picture were current. `bodies`
+      // is a Set: iterate it directly (repair-4 called `.some()` on it and
+      // threw TypeError on every valid picture).
+      const assertFittedLivesCurrent = () => {
+        for (const root of bodies) {
+          if (lives.get(root)?.current() === false) {
+            try { originatingRequirement?.invalidateReceipts?.(); } catch (_) { /* metering only */ }
+            throw Object.assign(new Error('Opening fitting changed during sector cook'),
+              { code: 'OPENING_FIT_CHANGED' });
+          }
+        }
+      };
+      assertFittedLivesCurrent();
       for (const root of bodies) {
-        if (lives.get(root)?.current() === false) continue;
         root.userData.geometryPending = false;
         root.userData.spacefaceGeometryResident = true;
       }
-      if (owner._shadowDepthEnabled() && warm) await warmOpeningShadowPipelines(tableRoots.filter(Boolean));
+      if (owner._shadowDepthEnabled() && warm) {
+        bootLedger.begin('shadow-warm');
+        try {
+          await warmOpeningShadowPipelines(tableRoots.filter(Boolean));
+        } finally {
+          bootLedger.end('shadow-warm');
+        }
+      }
       if (!active()) return superseded;
+      // B6: fitted life is rechecked AFTER the async shadow warm, before the
+      // sector completion below can certify this picture.
+      assertFittedLivesCurrent();
       recordOpeningCookStep(state.render, 'cook.programTable', started, 'resolved', {
         bindings: programs.bindings, issued: programs.issued, programs: programs.table,
         textures: buffers.textures, geometries: buffers.geometryResidency?.geometryWorkItems,
+        uploadMs: Math.round(cookUploadMs), compileMs: Math.round(cookCompileMs),
       });
+      try {
+        // B3: attempt-bound only — no late current lookup on success either.
+        originatingRequirement?.completeUnit(`sector:${state.world?.currentSectorId}`, {
+          contextEpoch: state.contextRestoreSeq ?? null,
+        });
+      } catch (_) { /* metering must not fail a completed cook */ }
       return { skipped: false, liveScene: true, programs, buffers };
     } catch (error) {
       if (!active()) return superseded;
+      // Retryable failures defer to the wrapper's automatic second attempt (blocker 2).
+      try {
+        const requirement = originatingRequirement;
+        if (requirement?.isCurrent() && !openingFailureIsRetryable(error)) {
+          requirement.fail('current-sector', error);
+        }
+      } catch (_) { /* metering must not mask the real failure */ }
       throw error;
     } finally {
       specimens.dispose();
@@ -387,10 +731,24 @@ export function createFlightCook(owner, {
 
   // Late publishers already hold their roots until admission. Only join
   // explicit opening work. The ambient queue can include the whole sector.
+  // One outstanding set per finish drive: a joining call appends only
+  // genuinely new entries to the in-flight gate, and the gate awaits each
+  // entry once — late shadow/post variants participate in the same release
+  // instead of being dropped or rerunning the whole pass.
+  let finishJoin = null;
+  function appendFinishWarm(join, openingWarm) {
+    for (const entry of openingWarm || []) {
+      if (join.seen.has(entry)) continue;
+      join.seen.add(entry);
+      join.outstanding.push(entry);
+    }
+  }
   function finish(openingWarm = []) {
     const session = getLoadSession(state);
-    if (owner._postOpeningPipelinesInFlight && session.promises.postOpeningPipelines === owner._postOpeningPipelinesInFlight) {
-      return owner._postOpeningPipelinesInFlight;
+    if (finishJoin && owner._postOpeningPipelinesInFlight === finishJoin.pending
+        && session.promises.postOpeningPipelines === finishJoin.pending) {
+      appendFinishWarm(finishJoin, openingWarm);
+      return finishJoin.pending;
     }
     const stale = captureLiveSectorCookStale();
     const context = state.contextRestoreSeq;
@@ -404,33 +762,52 @@ export function createFlightCook(owner, {
       if (cancelled()) throw Object.assign(new Error('Opening superseded'), { name: 'AbortError' });
       assertMobileOpeningGraphicsHealthy(state.render);
     };
+    const join = { pending: null, outstanding: [], seen: new Set(), settled: 0 };
+    appendFinishWarm(join, openingWarm);
+    finishJoin = join;
+    const drainWarm = async () => {
+      for (;;) {
+        const batch = join.outstanding.slice(join.settled);
+        if (!batch.length) return;
+        const results = await Promise.allSettled(batch);
+        join.settled += batch.length;
+        check();
+        const failed = results.find(row => row.status === 'rejected' && row.reason?.name !== 'AbortError');
+        if (failed) throw failed.reason;
+      }
+    };
     const pending = registerPostOpeningPipelineGate(state.render, async () => {
       check();
       if (owner._postOpeningPipelineAdmissionReleased) return { skipped: true, reason: 'already-released' };
-      const results = await Promise.allSettled(openingWarm);
-      check();
-      const failed = results.find(row => row.status === 'rejected' && row.reason?.name !== 'AbortError');
-      if (failed) throw failed.reason;
+      await drainWarm();
       await owner._floorMarks?.warmFootprints();
       check();
+      for (;;) {
+        await drainWarm();
+        if (join.outstanding.length === join.settled) break;
+      }
       owner._drainFoundryEnvPending?.();
       check();
       session.opening.pendingPostOpeningSector = null;
       owner._postOpeningPipelineAdmissionReleased = true;
-      return { skipped: false, publishers: openingWarm.length };
+      return { skipped: false, publishers: join.seen.size };
     });
+    join.pending = pending;
     owner._postOpeningPipelinesInFlight = pending;
     const clear = () => {
+      if (finishJoin === join) finishJoin = null;
       if (owner._postOpeningPipelinesInFlight === pending) owner._postOpeningPipelinesInFlight = null;
     };
-    pending.then(clear, error => {
+    pending.then(clear, () => {
       clear();
-      if (error?.code === 'GPU_CONTEXT_LOST' && session.promises.postOpeningPipelines === pending) {
+      // B5: ANY failed post-opening promise leaves the cache — Retry must
+      // re-prepare, never re-await the same rejection.
+      if (session.promises.postOpeningPipelines === pending) {
         session.promises.postOpeningPipelines = null;
       }
     });
     return pending;
   }
 
-  return { cook, submit, finish };
+  return { cook, submit, finish, get speculative() { return speculative; } };
 }

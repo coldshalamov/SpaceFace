@@ -3,18 +3,20 @@
 // save system is implemented it owns newGame() and this delegates to it.
 import * as THREE from 'three';
 import { getLoadSession, noteLoadTimerExpired, writeBootMark } from './core/loadSession.js';
-import { defaultSettings } from './core/defaultSettings.js';
+import { resolveWorkerIntent } from './runtime/simWorkerChannel.js';
+import { newGameDoor } from './core/newGameBoot.js';
+import { listCampaignSlots } from './save/saveSlots.js';
 import { adoptTitleState, createGameState } from './core/gameState.js';
 import { clearEntityRuntime } from './core/entity.js';
 import { resetEntityTransforms } from './core/transformTable.js';
 import { applyFirstRunGraphicsPreset, bootstrapProfileSettingsBeforeRegistry, publishChosenGraphicsProfile } from './core/graphicsProfileBootstrap.js';
 import { createBus } from './core/eventBus.js';
 import { resolveSimLaneFlags, createSimLaneRuntime, prepareSimLaneHost } from './core/simLaneMain.js';
-import { createDomainMirroringProfile } from './sim/runtime/simReadModel.js';
+
 import { getPageSaveHost } from './save/pageSaveHost.js';
 import { openPlayerProfile } from './save/store/playerProfile.js';
 import { openRacingProfile } from './save/store/racingProfile.js';
-import { openPageProfile, pageProfile as activePageProfile } from './save/store/saveFileStore.js';
+import { createSaveFileStore, openPageProfile, pageProfile as activePageProfile } from './save/store/saveFileStore.js';
 import { writeProfileSettingsToStorage } from './save/profileSettings.js';
 import { CREDITS } from './data/credits.js';
 import { startLoop } from './core/loop.js';
@@ -58,12 +60,12 @@ import {
   runNewGameStartTransition,
 } from './core/newGameStartTransition.js';
 import {
-  observeSimLaneReady, simLaneQuitShortcut,
+  firstDrainFailure, observeSimLaneReady, simLaneQuitShortcut,
 } from './core/simLaneLaunchWait.js';
 import { requestQuit, canQuit } from './ui/quitGame.js';
 import { applyAccessibility } from './ui/accessibility.js';
 import { onUiFrame, startBrowserFrameHost } from './ui/uiFrameClock.js';
-import { canvasDrainAllowed, canvasTextureStorePending, drainStep as drainCanvasTextureStep, setCanvasTextureQueuedListener } from './render/canvasTextureStore.js';
+import { canvasDrainAllowed, canvasTextureStoreRunnablePending, drainStep as drainCanvasTextureStep, setCanvasTextureQueuedListener } from './render/canvasTextureStore.js';
 import { getTitleDwellRunner, setTitleHandOverSink } from './core/titleDwellRunner.js';
 import { registerHardAdmissionGate, failPendingHardAdmissionGates } from './render/pipelineReadiness.js';
 import * as pipelineReadiness from './render/pipelineReadiness.js';
@@ -252,10 +254,10 @@ async function bootBody(handoff = null) {
     // Synchronous model measurements and localized copy are available before any system starts.
     const [census] = await Promise.all([runtimeDataReady, racingProfile?.ready, player?.ready, pageProfileStore?.ready]);
     bootMark('runtime-data');
-    const seed = (Date.now() & 0x7fffffff) >>> 0;
+    // The presentation mirror has no run entropy. Only the worker creates a world.
     // Under the title chunk the state object already exists and the title is showing from it: the
     // game's fields fill in around the title's ui/render/settings so there is still ONE state.
-    const state = handoff ? adoptTitleState(handoff.state, createGameState(seed)) : createGameState(seed);
+    const state = handoff ? adoptTitleState(handoff.state, createGameState(1)) : createGameState(1);
     diagnosticsState = state;
     // Renderer/VFX are initialized before the save system in registry order. Consume the persisted
     // profile first so their boot resources match the player's settings on the very first frame.
@@ -306,6 +308,7 @@ async function bootBody(handoff = null) {
     const recoverySlot = trackWorkerRecoverySlot(bus);
     const trackWorkerContinue = installWorkerContinueTransition(bus, {
       workerActive: () => !!laneCommandSink(),
+      currentChannel: () => pageSimHost.current,
       isCurrent: runTransitionGuard.isCurrent,
       finalize(payload, transitionToken) {
         // Local restores call the same finalizer directly from the save owner.
@@ -318,7 +321,7 @@ async function bootBody(handoff = null) {
       retryStartingWorker: () => simulation.retry(),
       workerContinue: trackWorkerContinue,
       currentGeneration: () => state.render?.admissionRunGeneration,
-      retryPreparedRun: () => retryPreparedOpeningRoom?.() === true,
+      retryPreparedRun: replayToken => retryPreparedOpeningRoom?.(replayToken) === true,
       flightCheckpoint: () => workerRecoveryCheckpoint(state, recoverySlot()),
       failRestore(payload, transitionToken) {
         const originalMessage = payload.originalMessage ?? payload.error ?? payload.message ?? payload.reason;
@@ -343,7 +346,11 @@ async function bootBody(handoff = null) {
       label: 'Preparing flight systems', detail: 'Reading the opening scenario' });
     const contract = await contractPromise;
     let videoBeforeFirstRunChoice = null;
+    const files = handoff?.files ?? createSaveFileStore();
     const helpers = {
+      titleFiles: files,
+      listTitleSlots: () => listCampaignSlots(files),
+      resolveLoadIntent: request => resolveRunIntent(state, request, true),
       drainSaveWriter: () => pageSaveHost.drain(),
       prepareLocale: ensureLocaleReady,
       chooseFirstRunGraphicsPreset(gpu) {
@@ -426,9 +433,10 @@ async function bootBody(handoff = null) {
         if (!profileResult.ok) return profileResult;
         const pageResult = await ctx.pageProfile?.flush();
         if (pageResult?.ok === false) return pageResult;
-        await pageSaveHost.drain();
+        const drainFailure = firstDrainFailure(await pageSaveHost.drain());
         // A racing result that still could not be written keeps the shell open on "Save not finished".
         const racingResult = await racingProfile?.flush();
+        if (drainFailure) return drainFailure;
         return racingResult?.ok === false ? racingResult : noLane;
       }
       const owner = ctx.registry?.get?.('save');
@@ -529,9 +537,19 @@ async function bootBody(handoff = null) {
       }
       return token;
     };
-    helpers.reserveWorkerContinueTransition = () => {
+    helpers.reserveWorkerContinueTransition = (identity, request) => {
       const token = reserveLoadedGameTransition();
-      trackWorkerContinue.track(token);
+      if (!pageSimHost.current?.acceptsNative(identity) || !pageSimHost.bindRun(runTransitionGuard, token, {
+        kind: 'continue', source: request?.slot || 'latest', state, bus,
+        readWorld() {
+          const restore = state.render.continueAdmission;
+          const committed = restore?.committed;
+          if (!committed || restore.admission !== token.generation) return null;
+          return { session: state.render.loadSession, slot: committed.slot, tick: committed.restoredMotion?.tick,
+            loaded: restore.loaded, roster: restore.picture };
+        },
+      })) throw new Error('Continue worker retired');
+      trackWorkerContinue.track(token, identity, request?.slot || 'latest');
       return token.generation;
     };
     helpers.beginLoadedGameTransition = () => {
@@ -629,8 +647,10 @@ async function bootBody(handoff = null) {
         catch (error) { player.onWriteError?.(error, { slot: 'settings', quota: isQuotaFailure(error) }); }
       }
     });
-    bus.on('save:loaded', () => applyAccessibility(state.settings));
-    bus.on('save:restoring', () => configureRacingCorridorSession(state, false));
+    bus.on('save:loaded', () => {
+      configureRacingCorridorSession(state, false);
+      applyAccessibility(state.settings);
+    });
     bus.on('game:started', () => bootMark('game-started'));
     // Ledger D15: the station sheet set used to arrive at first dock, so every screen rendered
     // differently before vs after docking once. Loading it at boot keeps the cascade identical
@@ -646,23 +666,29 @@ async function bootBody(handoff = null) {
     // gameState default). The world is created on New Game (game:new) and restored on Continue
     // (the save system handles game:load and emits save:loaded).
     bus.on('game:new', (opts) => {
+      const replayToken = opts?.replayToken;
+      if (replayToken != null) {
+        // Keep replay authority out of the world boot RPC and later prepared-room claims.
+        opts = { ...opts };
+        delete opts.replayToken;
+      }
       const pressedAt = runTransitionGuard.generation;
-      const startNewGameTransition = (transitionToken, preparedOpeningRoom = null) => {
+      const startNewGameTransition = (transitionToken, preparedOpeningRoom, tokenForLoading) => {
         if (!runTransitionGuard.isCurrent(transitionToken)) return;
         startNewGame(
           state, helpers, bus, registry, runTransitionGuard, transitionToken, opts || {},
           {
-            loadingPresenter, preparedOpeningRoom,
+            loadingPresenter, preparedOpeningRoom, replayToken: tokenForLoading,
             workerIsUsable: () => !!laneCommandSink() && !simLaneRuntime.runner.isClosed(),
             onOpeningRoomFailure(readPreparedRoom) {
-              retryPreparedOpeningRoom = () => {
+              retryPreparedOpeningRoom = (retryToken) => {
                 retryPreparedOpeningRoom = null;
                 const room = runTransitionGuard.isCurrent(transitionToken) && readPreparedRoom();
                 if (!room) return false;
                 const retry = runTransitionGuard.claimNewGame(opts || {});
                 if (!retry) return false;
                 if (state.render) state.render.admissionRunGeneration = retry.generation;
-                startNewGameTransition(retry, room);
+                startNewGameTransition(retry, room, retryToken);
                 return true;
               };
             },
@@ -682,7 +708,10 @@ async function bootBody(handoff = null) {
         if (pressedAt !== runTransitionGuard.generation) return;
         const token = runTransitionGuard.claimNewGame(opts || {});
         if (!token) return;
+        const intent = resolveRunIntent(state, opts);
+        opts = { ...opts, seed: intent.seed };
         if (state.render) state.render.admissionRunGeneration = token.generation;
+        simulation.accept(intent);
         retryPreparedOpeningRoom = null;
         bootMark('new-game-pressed');
         const crucible = opts?.crucibleSetup;
@@ -697,7 +726,7 @@ async function bootBody(handoff = null) {
         const cancelWait = observeSimLaneReady({
           readyPromise: simulation.readyPromise,
           isClosed: simLaneRuntime.runner.isClosed,
-          onReady: () => startNewGameTransition(token),
+          onReady: () => startNewGameTransition(token, null, replayToken),
           onFail: () => runTransitionGuard.releaseLaunch(token),
         });
         runTransitionGuard.bindWorkerWait(token, cancelWait);
@@ -708,7 +737,21 @@ async function bootBody(handoff = null) {
       startWhenSimLaneReady();
     });
 
+    bus.on('mode:changed', ({ mode, previousMode } = {}) => {
+      if (previousMode !== 'flight' || mode === 'flight') return;
+      // Worker echoes temporarily replay the old mode during dispatch.
+      const load = state.render?.loadSession;
+      const requirement = load?.requirement;
+      const attempt = requirement?.deferredAttempt();
+      queueMicrotask(() => {
+        if (state.mode !== 'flight' && state.render?.loadSession === load
+            && requirement && load.requirement === requirement && requirement.deferredAttempt() === attempt) {
+          requirement.cancelDeferredRelease();
+        }
+      });
+    });
     bus.on('game:exitToMenu', () => {
+      state.render?.loadSession?.requirement?.cancelDeferredRelease();
       retryPreparedOpeningRoom = null;
       swarmLaunchCheckpoint = null;
       state.render?.cancelOpeningPresentationHold?.();
@@ -736,14 +779,19 @@ async function bootBody(handoff = null) {
     };
     const finishPresentedRecovery = () => {
       if (!resumingCheckpoint) return;
-      const veil = getLoadSession(state.render)?.veil;
+      const load = getLoadSession(state.render);
+      const { veil, requirement } = load;
       if (state.mode === 'loading' && veil?.liftReason === 'opening-armory') {
         // The reconnect modal traps input. Hand it over as soon as the armory is visible,
         // but keep the retry budget until the replacement worker presents flight.
         failurePresenter.setReconnecting('worker', false);
-      } else if (state.mode === 'flight' && !veil?.holdsSim) finishWorkerRestart();
+      } else if (state.mode === 'flight' && veil.liftReason === 'first-draw' && !veil.opaque && !veil.holdsSim
+          && requirement?.matchesKey({ generation: state.render.admissionRunGeneration,
+            arrival: state.world?.currentSectorId, contextEpoch: state.contextRestoreSeq })
+          && requirement.verdict().kind === 'ready') finishWorkerRestart();
     };
     bus.on('ui:loadingHidden', finishPresentedRecovery);
+    bus.on('ui:loadingHoldReleased', finishPresentedRecovery);
     bus.on('game:exitToMenu', () => { resumingCheckpoint = false; });
     const recoverWorkerFailure = (failure) => {
       if (workerFailureHandled || workerRestart.reloading) return;
@@ -778,6 +826,10 @@ async function bootBody(handoff = null) {
       while (state.mode === 'menu' && !uiSys.screenManager.isOpen?.() && nowMs() < waitDeadline) {
         await new Promise((resolve) => setTimeout(resolve, 40));
       }
+      if (state.mode === 'menu' && !uiSys.screenManager.isOpen?.()) {
+        noteLoadTimerExpired('boot-menu', { wait: 'mount' }, 5000);
+        throw new Error('The command deck did not open.');
+      }
     }
     await afterPresent({ required: true });
     bootMark('title-paint');
@@ -785,7 +837,7 @@ async function bootBody(handoff = null) {
       // The title chunk already lifted the veil, marked the title visible and interactive and started
       // the dwell runner; a veil the player raised since belongs to the press that raised it.
       titleInteractive = true;
-    } else {
+    } else if (state.mode === 'menu') {
       loadingPresenter.hide();
       bootMark('title-visible');
       // The first screen root actually on the page is the player's real "title usable"
@@ -816,7 +868,7 @@ async function bootBody(handoff = null) {
       }
     });
     dwellRunner.registerLane(createCanvasDrainLane({
-      pending: canvasTextureStorePending,
+      pending: canvasTextureStoreRunnablePending,
       drainOne: drainCanvasTextureStep,
       allowed: () => canvasDrainAllowed(state.mode, state.mode === 'loading', state.ui?.docked === true, titleInteractive),
     }));
@@ -953,7 +1005,7 @@ async function bootBody(handoff = null) {
           console.error('[SpaceFace] perfToolsBootstrap install failed', err);
         }
       }).catch((err) => console.error('[SpaceFace] perfToolsBootstrap import failed', err));
-      console.log('[SpaceFace] booted -> main menu. seed=%d', seed);
+      console.log('[SpaceFace] booted -> main menu.');
       if (hasUserContent()) {
         const mods = listUserMods();
         const loaded = mods.filter((m) => m.status !== 'rejected' && m.status !== 'invalid').length;
@@ -1158,8 +1210,7 @@ async function bootBody(handoff = null) {
     });
     if (recoveryBoot) {
       handoff?.takeIntents();
-      const { ok } = await simulation.readyPromise;
-      if (!ok || workerFailureHandled) return;
+      if (workerFailureHandled) return;
       const checkpoint = recoveryBoot.checkpoint;
       if (checkpoint?.load || checkpoint?.slot) {
         resumingCheckpoint = true;
@@ -1189,9 +1240,22 @@ async function bootBody(handoff = null) {
   }
 }
 
-// Start a fresh game from the main menu: clear any prior world, build the new one, enter flight.
+// The paced work queue has a timer fallback. Publication needs an actual
+// frame and must recheck ownership after the wait, even on a hidden tab.
+function nextRunFrame({ isCurrent, signal }) {
+  if (!isCurrent() || signal?.aborted) return Promise.resolve(null);
+  return new Promise(resolve => {
+    const abort = () => { cancelAnimationFrame(ticket); resolve(null); };
+    const ticket = requestAnimationFrame(() => {
+      signal?.removeEventListener('abort', abort);
+      resolve(isCurrent() && !signal?.aborted ? true : null);
+    });
+    signal?.addEventListener('abort', abort, { once: true });
+  });
+}
+
 async function startNewGame(state, helpers, bus, registry, runTransitionGuard, transitionToken, opts, {
-  loadingPresenter, preparedOpeningRoom, workerIsUsable, onOpeningRoomFailure,
+  loadingPresenter, preparedOpeningRoom, replayToken, workerIsUsable, onOpeningRoomFailure,
 }) {
   // The dynamic authority's world construction (the channel already compiled Rapier) is CPU
   // work with no dependency on authored assets or the GPU cook. Kicked at scenePrepared it
@@ -1202,8 +1266,22 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
   let newGamePlus = null;
   let acceptedOpeningRoom = preparedOpeningRoom;
   let roomAdmitted = false;
+  // A prepared armory Retry reuses its previously admitted turn. The
+  // subsequent correlated physicsPrep confirms the new loading generation.
+  let launchRoster = preparedOpeningRoom?.publication;
+  if (laneCommandSink() && !pageSimHost.bindRun(runTransitionGuard, transitionToken, {
+    state, bus, kind: 'new-game', source: opts.crucibleLaunch ? 'crucible' : 'adventure',
+    readWorld: () => ({
+      roster: launchRoster, session: state.render.loadSession,
+      preparedRetry: !!preparedOpeningRoom && !!liveOpeningRoom(),
+    }),
+  })) throw new Error('Launch worker retired');
   const isCurrent = () => runTransitionGuard.isCurrent(transitionToken);
-  const yieldForPresentation = () => afterPresent({ required: true, isCurrent, signal: state.render?.loadSession?.signal });
+  let enteringFlight = false;
+  const yieldForPresentation = () => {
+    const wait = { required: true, isCurrent, signal: state.render?.loadSession?.signal };
+    return enteringFlight ? nextRunFrame(wait) : afterPresent(wait);
+  };
   const liveOpeningRoom = () => {
     const room = acceptedOpeningRoom;
     const player = state.entities.get(state.playerId);
@@ -1213,13 +1291,13 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
       && run?.kind === 'survival' && run.ruleset === SWARM_RULESET && run.phase === 'draft'
       && run.seed === room.seed && run.wave === room.wave ? room : null;
   };
-  return runNewGameStartTransition({
+  const result = await runNewGameStartTransition({
     guard: runTransitionGuard,
     token: transitionToken,
     async prepareRun() {
       // The veil goes up before the roster clear: a populated sector's entity:destroyed fan-out
       // is a multi-hundred-ms stretch, and it must not brick on the previous screen.
-      enterLoadingMode(state, bus);
+      enterLoadingMode(state, bus, replayToken);
       if (preparedOpeningRoom) {
         // A graphics Retry gets a new admission generation over the same fitted player.
         // Await the queued loading mode on its owning lane before invoking any room gates.
@@ -1252,11 +1330,11 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
           newGamePlus: newGamePlus || null,
         });
         const bootResult = (await physicsPrep)?.result;
-        // The per-run boot is its own named stage: init finished under the
-        // title, so this rpc is all Launch still waits on besides the render legs.
+        // Registry init has completed for the accepted intent.
         writeBootMark('sf:boot:new-game-boot');
         if (!isCurrent()) return;
         requireLaunchPublication(state, transitionToken, bootResult);
+        launchRoster = bootResult.publication;
         // state.ui is main-owned — the boot's reset ran against the worker's
         // copy, so replay the same ui write here or the menu screens pinned on
         // screenStack would hold shouldFreezeFlightSubmit open forever.
@@ -1277,7 +1355,7 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
           // A review that ends unanswered (a real hang, already skipped to the current loadout) never
           // fails the start: the launch goes on with whatever fit the player has.
           const fittedPlayer = state.entities.get(state.playerId);
-          acceptedOpeningRoom = { playerId: fittedPlayer?.id, occupantGeneration: fittedPlayer?.occupantGeneration,
+          acceptedOpeningRoom = { publication: launchRoster, playerId: fittedPlayer?.id, occupantGeneration: fittedPlayer?.occupantGeneration,
             simTime: state.simTime, seed: run.seed, wave: run.wave };
         }
         return;
@@ -1318,12 +1396,7 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
           ? `Placing ships and stations — ${pending} still staging`
           : 'Placing ships and stations before you arrive';
       },
-      () => waitForInitialAuthoredVisualsWithRetry(
-        state,
-        () => runTransitionGuard.isCurrent(transitionToken),
-        bus,
-        'new-game',
-      ),
+      () => waitForInitialAuthoredVisualsWithRetry(state, isCurrent),
     ),
     // This includes GPU residency. Continue joins the same renderer-owned preparation.
     waitForWarmup: () => withLoadingGatePulse(
@@ -1363,6 +1436,7 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
     readPackageAdmission: () => (state.render && getLoadSession(state.render).census.requiredPackageAdmission) || null,
     awaitSettledPackageAdmission: () => settleRequiredPackageAdmission(state),
     reportProgress: (stage) => {
+      enteringFlight = stage?.id === 'entering-flight';
       bootMark(`stage:${stage && stage.id || 'unknown'}`, stage && stage.label);
       if (stage && stage.id === 'authored-library') bootMark('world-built');
       bus.emit('game:loadingProgress', {
@@ -1387,6 +1461,9 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
       SF_DEBUG_ONLY: if (SF_DEBUG) console.log('[SpaceFace] new game started. entities=%d', state.entityList.length);
     },
   });
+  if (result?.stale && isCurrent()) throw new GameStartReadinessError('LAUNCH_PILOT_MISSING',
+    'first-picture', 'The opening flight no longer matches its prepared picture.');
+  return result;
 }
 
 async function waitForRequiredOpeningPicture(state, isActive) {
@@ -1488,7 +1565,7 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
   if (!isCurrent()) return { stale: true };
   const render = state.render;
   resetCombatInputMode(state, registry);
-  enterLoadingMode(state, bus);
+  enterLoadingMode(state, bus, payload.replayToken);
   if (!isCurrent()) return { stale: true };
   Promise.resolve(render?.beginOpeningLoadingAdmission?.()).catch(() => {});
   const paintWait = { required: true, isCurrent, signal: render?.loadSession?.signal };
@@ -1536,7 +1613,7 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
   }
 
   function finishRestore() {
-    runTransitionGuard.commit(transitionToken, () => {
+    const entered = runTransitionGuard.commit(transitionToken, () => {
       enterFlightMode(state, bus, {
         runTransitionGuard, transitionToken, continueSlot: payload.slot || 'latest',
       });
@@ -1544,6 +1621,8 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
       bus.emit('ui:closeAll', {});
       SF_DEBUG_ONLY: if (SF_DEBUG) console.log('[SpaceFace] loaded game entered flight. slot=%s', payload.slot || 'unknown');
     });
+    if (!entered && isCurrent()) throw new GameStartReadinessError('RESTORED_FRAME_UNAVAILABLE',
+      'first-picture', 'The saved flight no longer matches its prepared picture.');
     return { stale: !isCurrent() };
   }
 
@@ -1602,11 +1681,7 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
     });
     let visualsReady;
     try {
-      visualsReady = await waitForInitialAuthoredVisualsWithRetry(
-        state,
-        () => runTransitionGuard.isCurrent(transitionToken),
-        bus,
-      );
+      visualsReady = await waitForInitialAuthoredVisualsWithRetry(state, isCurrent);
     } finally {
       stopVisualsPulse();
     }
@@ -1657,6 +1732,7 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
       detail: 'Final checks',
       transition: 'continue',
     });
+    if (await nextRunFrame(paintWait) === null || !isCurrent()) return { stale: true };
     return finishRestore();
   } catch (error) {
     if (!runTransitionGuard.isCurrent(transitionToken)) return { stale: true };
@@ -1684,12 +1760,13 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
 
 const _loadingClearColor = new THREE.Color();
 
-function enterLoadingMode(state, bus) {
+function enterLoadingMode(state, bus, replayToken) {
   state.render?.cancelOpeningPresentationHold?.();
   const timeEffects = createTimeEffects(state);
   timeEffects.set('runtime:loading', { scale: 0 });
   const previousMode = state.mode;
-  laneSetMode(state, bus, 'loading');
+  const successorGeneration = state.render?.admissionRunGeneration;
+  laneSetMode(state, bus, 'loading', replayToken?.serial, successorGeneration);
   try { releaseUiStage('loading-started'); } catch (_) { /* stage may not be mounted */ }
   // The frozen canvas holds its last presented frame for the whole load. If any cover lifts a
   // beat before the first flight present, that frame is what shows — so make the held frame a
@@ -1706,13 +1783,21 @@ function enterLoadingMode(state, bus) {
       renderer.setClearColor(_loadingClearColor, prevAlpha);
     }
   } catch (_) { /* best effort — the shell still covers the handoff */ }
-  if (previousMode !== state.mode) bus.emit('mode:changed', { mode: state.mode, previousMode });
+  if (previousMode !== state.mode) bus.emit('mode:changed', { mode: state.mode, previousMode, replayToken, successorGeneration });
 }
 
 function enterFlightMode(state, bus, options = {}) {
   const runTransitionGuard = options && options.runTransitionGuard;
   const transitionToken = options && options.transitionToken;
   const continueSlot = options && options.continueSlot;
+  // The worker checks this at commit. The local lane also has to reject a
+  // failure or replacement between preparation and the final frame yield.
+  const load = getLoadSession(state.render);
+  if (!load.preparedForRun(transitionToken.generation, state.world?.currentSectorId, state.contextRestoreSeq)) {
+    const failure = load.requirement?.verdict().failure;
+    throw new GameStartReadinessError(failure?.code || 'FIRST_PICTURE_UNAVAILABLE',
+      failure?.stage || 'first-picture', failure?.message || 'The opening picture is no longer prepared.');
+  }
   let lateFailureHandled = false;
   const handleLateFailure = (error) => {
     if (lateFailureHandled) return false;
@@ -1759,6 +1844,7 @@ function enterFlightMode(state, bus, options = {}) {
 
 function failGameStart(state, bus, error, text, runTransitionGuard = null, transitionToken = null, failure = null) {
   if (runTransitionGuard && !runTransitionGuard.isCurrent(transitionToken)) return false;
+  state.render?.loadSession?.requirement?.cancelDeferredRelease();
   state.render?.cancelOpeningPresentationHold?.();
   const timeEffects = createTimeEffects(state);
   timeEffects.set('runtime:start-failed', { scale: 0 });
@@ -1780,6 +1866,20 @@ function failGameStart(state, bus, error, text, runTransitionGuard = null, trans
   return true;
 }
 
+// Early gates can expire before the renderer has declared its units. In
+// that case throw through the same launch failure path without creating a
+// second requirement or claiming the roster was prepared.
+function failOpeningWait(state, stage, pending, ms) {
+  noteLoadTimerExpired(stage, pending, ms);
+  const error = new GameStartReadinessError('LOAD_STALLED', stage, `Loading stalled at ${stage}.`);
+  const requirement = getLoadSession(state.render).requirement;
+  if (requirement?.matchesKey({ generation: state.render.admissionRunGeneration,
+    arrival: state.world?.currentSectorId, contextEpoch: state.contextRestoreSeq })) {
+    requirement.noteStall(stage, error);
+  }
+  throw error;
+}
+
 async function waitForAuthoredPartLibrary(state) {
   const render = state?.render;
   const generation = render?.admissionRunGeneration;
@@ -1797,19 +1897,19 @@ async function waitForAuthoredPartLibrary(state) {
   // Keep the retry inside one window, then admit the actual roster.
   const usable = await raceDeadline(prepare().catch(() => false), WAIT_MS, TIMED_OUT);
   waiting = false;
-  if (usable === TIMED_OUT) noteLoadTimerExpired('authored-library', { wait: 'prepare' }, WAIT_MS);
-  if (usable && usable !== TIMED_OUT) return true;
-  if (!current() || typeof render?.prepareRequiredOpeningShipMeshes !== 'function') return false;
+  if (!current()) return false;
+  if (usable === TIMED_OUT) failOpeningWait(state, 'authored-library', { wait: 'prepare' }, WAIT_MS);
+  if (usable) return true;
+  if (typeof render?.prepareRequiredOpeningShipMeshes !== 'function') return false;
   console.info('[SpaceFace] ship library incomplete, preparing the opening roster from resident assets');
   return true;
 }
 
 // A re-armed hull has no live job to poll. The following picture gate owns
-// its request, retry and resident fallback. Other visual staging has the
-// same handoff if it is still unresolved at the slow-load warning.
-async function waitForInitialAuthoredVisualsWithRetry(state, isCurrent = null, bus = null, transition = 'continue') {
+// its request, retry and resident fallback. A timed-out live job failed.
+async function waitForInitialAuthoredVisualsWithRetry(state, isCurrent = null) {
   const started = nowMs();
-  const HANDOFF_MS = 25000;
+  const VISUAL_WAIT_MS = 25000;
   let readiness = authoredVisualReadiness(state);
   // The readiness scan is O(entityList) with per-entity status derives — cheap next to the
   // link/compile legs it waits on, and every frame it skips is veil time donated for nothing.
@@ -1820,21 +1920,9 @@ async function waitForInitialAuthoredVisualsWithRetry(state, isCurrent = null, b
     if (await afterPresent({ required: true, isCurrent, signal: state.render?.loadSession?.signal }) === null) return false;
     if (isCurrent && !isCurrent()) return false;
     readiness = authoredVisualReadiness(state);
-    if (!readiness.pipelineReady && nowMs() - started > HANDOFF_MS) {
-      noteLoadTimerExpired('authored-visuals',
-        { pipelineReady: false, playerStatus: readiness.playerStatus }, HANDOFF_MS);
-      console.info('[SpaceFace] handing remaining visual staging to the opening picture after 25s',
-        state.render?.describeOpeningCast?.() ?? null);
-      if (bus && typeof bus.emit === 'function') {
-        bus.emit('game:loadingProgress', {
-          id: 'authored-visuals',
-          progress: 0.5,
-          label: 'Building the opening scene',
-          detail: 'Still placing ships and stations. Almost there.',
-          transition,
-        });
-      }
-      return true;
+    if (!readiness.pipelineReady && nowMs() - started > VISUAL_WAIT_MS) {
+      failOpeningWait(state, 'authored-visuals',
+        { pipelineReady: false, playerStatus: readiness.playerStatus }, VISUAL_WAIT_MS);
     }
   }
   return true;
@@ -2028,63 +2116,42 @@ function loadPageCensus() {
 }
 
 let simWorkerContractPromise = null;
-const pageSimHost = prepareSimLaneHost(globalThis, () => {
-  const laneFlags = resolveSimLaneFlags();
+function resolveRunIntent(state, options, load = false) {
+  return resolveWorkerIntent(state, options, load ? 'flight' : newGameDoor(options),
+    () => Date.now() & 0x7fffffff, load);
+}
 
-  // Fetch once for both worker init and the page helpers. The channel starts
-  // the page's physics compiles alongside the worker, including on Retry.
+const pageSimHost = prepareSimLaneHost(globalThis, () => {
   simWorkerContractPromise = loadScenarioContract(
     new URL('./data/scenarios/47a.scenario.json', import.meta.url), SCENARIO_47A_CONTRACT_PATH);
   simWorkerContractPromise.catch(() => {});
-  // Init at title (fh2 …07): the channel builds the whole init payload from
-  // these spawn-time fields and posts init right after prepare, so the
-  // worker's runtime is ready under the title and Launch waits only on the
-  // run itself. The settings snapshot is the title's own: defaults plus the
-  // persisted profile, exactly what the title chunk applied. A title edit
-  // after this snapshot reaches the worker through the existing title-edit
-  // replay at handoff. The init seed is this spawn's wall clock; the run's
-  // seed and loadout still ride newGameBoot. Start the page's memoized census
-  // load now, even if speculative worker construction fails.
-  const censusPromise = loadPageCensus();
-  censusPromise.catch(() => {});
-  const initSettingsProbe = { settings: defaultSettings() };
-  player?.ready.then(() => bootstrapProfileSettingsBeforeRegistry(initSettingsProbe));
-  return {
-    contractPromise: simWorkerContractPromise,
-    censusPromise,
-    initFields: {
-      seed: (Date.now() & 0x7fffffff) >>> 0,
-      get settings() { return initSettingsProbe.settings; },
-      timeScale: 0,
-      timeEffectsSnapshot: null,
-      sab: laneFlags.sab === true,
-      extendedFlightTiming: laneFlags.extendedFlightTiming === true,
-      domainMirroring: createDomainMirroringProfile(laneFlags.domainProfile || 'station'),
-      initialRacingStorage: racingProfile?.ready,
-    },
-  };
+  loadPageCensus().catch(() => {});
+  return {};
 }, pageSaveHost);
 
 // The page and its presenters retain this facade. Each launch observes the
 // current attempt and a cancelled attempt cannot dismiss its successor's wait.
 export function adoptPageSimulation(options, { waiting, failed, replaced } = {}) {
-  const adopt = () => createSimLaneRuntime({ ...options, host: pageSimHost });
+  const adopt = () => createSimLaneRuntime({ ...options, deferInit: true, host: pageSimHost });
   const lane = adopt();
   if (!lane) throw new Error('sim worker could not be created in this browser');
-  let simLaneReadyOk = false;
+  let observed;
   function observe() {
     const incarnation = lane.incarnation;
-    waiting?.(true);
+    // LIFE-34: the attempt that owns this wait. A Retry mints a new attempt
+    // on the same facade; its late ready/failure must not settle this one.
+    const attemptId = lane.attemptId;
+    observed = lane.incarnation;
     return lane.readyPromise.then(
       () => {
-        if (lane.incarnation !== incarnation || lane.runner.isClosed()) return { ok: false };
-        simLaneReadyOk = true;
+        if (lane.incarnation !== incarnation || lane.attemptId !== attemptId || lane.runner.isClosed()) return { ok: false };
+
         waiting?.(false);
         bootMark('sim-worker-ready', lane.lane);
         return { ok: true };
       },
       (error) => {
-        if (lane.incarnation !== incarnation) return { ok: false };
+        if (lane.incarnation !== incarnation || lane.attemptId !== attemptId) return { ok: false };
         waiting?.(false);
         bootMark('sim-worker-ready', 'failed');
         failed?.(error);
@@ -2095,11 +2162,23 @@ export function adoptPageSimulation(options, { waiting, failed, replaced } = {})
   let readyPromise = observe();
   return {
     lane,
-    get readyOk() { return simLaneReadyOk; },
+    get attemptId() { return pageSimHost.attemptId; },
+    get pendingAttempt() { return pageSimHost.pendingAttempt; },
+    get readyOk() { return lane.runner.worldReady; },
+    accept(intent) {
+      if (lane.runner.initDoor && lane.runner.initDoor !== intent.door) {
+        pageSimHost.dispose();
+        if (!adopt()) throw new Error('Could not switch simulation door');
+        replaced?.();
+      }
+      if (observed !== lane.incarnation) readyPromise = observe();
+      if (!lane.runner.worldReady) waiting?.(true);
+      lane.runner.acceptIntent(intent);
+    },
     get readyPromise() { return readyPromise; },
     retry() {
       // Once a world exists, recovery needs its durable checkpoint.
-      if (simLaneReadyOk) return false;
+      if (lane.runner.worldReady) return false;
       pageSimHost.dispose();
       if (!adopt()) return false;
       readyPromise = observe();

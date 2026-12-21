@@ -183,6 +183,22 @@ const CLUSTER_CELL_PX = 14;
 const NEUTRAL_CLUSTER_CELL_PX = 26;
 const NEUTRAL_COUNT_MIN = 3;
 const NEUTRAL_COUNT_INK = '#c9d6dc';
+// Half the clearing kept around the player's own heading mark at the scope's centre.
+const HULL_CLEAR_PX = 15;
+// Where a merged pip's number may sit, in the order tried: the four corners, then level with the pip,
+// centred over or under it, then one number-height past the corners so stacked numbers clear each
+// other. `side` is right (1), left (-1) or centred (0); the number's centre sits `px` plus `rows`
+// number-heights below the pip. It stops there: further out, a number reads as another pip's.
+const COUNT_CORNER_SEATS = 4;
+const COUNT_HULL_SEATS = 2;
+const COUNT_SEATS = Object.freeze([
+  { side: 1, px: -6, rows: 0 }, { side: -1, px: -6, rows: 0 },
+  { side: 1, px: 6, rows: 0 }, { side: -1, px: 6, rows: 0 },
+  { side: 1, px: 0, rows: 0 }, { side: -1, px: 0, rows: 0 },
+  { side: 0, px: -5, rows: -0.5 }, { side: 0, px: 5, rows: 0.5 },
+  { side: 1, px: -7, rows: -1 }, { side: -1, px: -7, rows: -1 },
+  { side: 1, px: 7, rows: 1 }, { side: -1, px: 7, rows: 1 },
+]);
 // Sensor ping: a thin ring leaves the ship every PING_PERIOD_MS, crosses the scope in the first
 // PING_TRAVEL_FRAC of the period, then rests. Contacts brighten as it passes and settle back.
 export const PING_PERIOD_MS = 3800;
@@ -643,30 +659,6 @@ function drawHitRimFlash(ctx, cx, cy, width, height, hitAngle, intensity, layer,
   ctx.restore();
 }
 
-function drawFrameBezel(ctx, width, height, cut) {
-  ctx.save();
-  // One crisp cut rim and four ticks, leaving the contact field clear.
-  defineChamferPath(ctx, width, height, 0.5, cut);
-  ctx.strokeStyle = 'rgba(180, 222, 234, .40)';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  const c = cut;
-  const arm = 10;
-  ctx.strokeStyle = 'rgba(169, 237, 244, 0.62)';
-  ctx.lineWidth = 1.25;
-  ctx.beginPath();
-  // Top-left chamfer
-  ctx.moveTo(1.25, c + arm); ctx.lineTo(1.25, c); ctx.lineTo(c, 1.25); ctx.lineTo(c + arm, 1.25);
-  // Top-right chamfer
-  ctx.moveTo(width - c - arm, 1.25); ctx.lineTo(width - c, 1.25); ctx.lineTo(width - 1.25, c); ctx.lineTo(width - 1.25, c + arm);
-  // Bottom-left chamfer
-  ctx.moveTo(1.25, height - c - arm); ctx.lineTo(1.25, height - c); ctx.lineTo(c, height - 1.25); ctx.lineTo(c + arm, height - 1.25);
-  // Bottom-right chamfer
-  ctx.moveTo(width - c - arm, height - 1.25); ctx.lineTo(width - c, height - 1.25); ctx.lineTo(width - 1.25, height - c); ctx.lineTo(width - 1.25, height - c - arm);
-  ctx.stroke();
-  ctx.restore();
-}
-
 /**
  * The name a contact label shows: its own name when that fits whole, otherwise its plain role
  * word ("Freighter", "Sniper", "Station"). Never clipped, never "…". An enemy with no name, or
@@ -803,6 +795,16 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
   // never prints over a count (pooled objects, no per-frame allocation).
   const countRects = [];
   let countRectN = 0;
+  // Retained scratch for seating the cluster numbers: the numbers asked for, their order, and the
+  // pips no number may cover (the nearest attacker, bosses, the selected contact, the rock in hand and
+  // every pip that carries a number of its own).
+  const countQueue = [];
+  let countQueueN = 0;
+  const countOrder = [];
+  const countPips = [];
+  let countPipN = 0;
+  const byCountRank = (a, b) => a.rank - b.rank || a.d2 - b.d2 || a.y - b.y || a.x - b.x;
+  const rectHits = (r, x, y, w, h) => r.x < x + w && r.x + r.w > x && r.y < y + h && r.y + r.h > y;
   const hitFlashes = [];
   const hoverTargets = [];
   let drawHalo = createHaloCache(doc, dpr);
@@ -834,7 +836,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
   // plus blits. The part of a label that changes all the time (the distance) is composed from
   // one-character sprites, so a changing number costs no text work at all.
   const TEXT_PAD = 3;
-  const TEXT_ROW_H = 20;
+  let textRowHeight = Math.ceil(textPx) + 6;
   const TEXT_SPRITE_MAX = 192;
   const textSprites = new Map();
   const steadyLabelCache = new Map();
@@ -872,19 +874,19 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     if (g && typeof g.fillText === 'function' && typeof g.drawImage === 'function') {
       const cssW = Math.ceil(w) + TEXT_PAD * 2;
       canvasEl.width = Math.max(1, Math.ceil(cssW * dpr));
-      canvasEl.height = Math.max(1, Math.ceil(TEXT_ROW_H * 2 * dpr));
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      canvasEl.height = 2 * Math.max(1, Math.ceil(textRowHeight * dpr));
+      g.setTransform(dpr, 0, 0, canvasEl.height / (2 * textRowHeight), 0, 0);
       g.font = canvasFont(weight, textPx, 'read');
       g.textAlign = 'left';
       g.textBaseline = 'middle';
       if (outlined) {
         g.strokeStyle = 'rgba(4, 12, 18, 0.92)';
         g.lineWidth = 2.4;
-        g.strokeText(text, TEXT_PAD, TEXT_ROW_H * 0.5);
+        g.strokeText(text, TEXT_PAD, textRowHeight * 0.5);
       }
       g.fillStyle = color;
-      g.fillText(text, TEXT_PAD, TEXT_ROW_H * 1.5);
-      sprite = { canvas: canvasEl, w, cssW, outlined };
+      g.fillText(text, TEXT_PAD, textRowHeight * 1.5);
+      sprite = { canvas: canvasEl, w, outlined };
     }
     if (textSprites.size >= TEXT_SPRITE_MAX) {
       textSprites.clear();
@@ -897,7 +899,11 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
   const blitTextRow = (g, sprite, row, x, midY) => {
     const sw = sprite.canvas.width;
     const sh = sprite.canvas.height * 0.5;
-    g.drawImage(sprite.canvas, 0, row * sh, sw, sh, x - TEXT_PAD, midY - TEXT_ROW_H * 0.5, sprite.cssW, TEXT_ROW_H);
+    // Align the cached glyph's source and destination pixels. Rescaling the
+    // rounded backing width a second time softened small moving numerals.
+    const left = Math.round((x - TEXT_PAD) * dpr) / dpr;
+    const top = Math.round(midY * dpr - sh / 2) / dpr;
+    g.drawImage(sprite.canvas, 0, row * sh, sw, sh, left, top, sw / dpr, sh / dpr);
   };
   // The steady part of a label (the name) is cached once by steady text, weight/colour (role) and
   // text size / pixel ratio (zoom); the changing distance is composed live from glyph sprites.
@@ -952,21 +958,11 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     }
   };
   const paintLabelPlate = (g, tagged, x, y, w, h) => {
+    g.fillStyle = 'rgba(4, 11, 19, .8)';
+    g.fillRect(x, y, w, h);
     if (tagged) {
-      const c = 4;
-      g.beginPath();
-      g.moveTo(x + c, y); g.lineTo(x + w - c, y); g.lineTo(x + w, y + c);
-      g.lineTo(x + w, y + h - c); g.lineTo(x + w - c, y + h);
-      g.lineTo(x + c, y + h); g.lineTo(x, y + h - c); g.lineTo(x, y + c);
-      g.closePath();
-      g.fillStyle = 'rgba(9, 22, 32, 0.94)';
-      g.fill();
-      g.strokeStyle = COLOR_COURSE;
-      g.lineWidth = 1.05;
-      g.stroke();
-    } else {
-      g.fillStyle = 'rgba(7, 18, 28, 0.84)';
-      g.fillRect(x, y, w, h);
+      g.fillStyle = COLOR_COURSE;
+      g.fillRect(x, y + 1, 1.5, h - 2);
     }
   };
   // Fonts that land late change every measured width, so the sprites go with them.
@@ -998,7 +994,13 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       defineChamferPath(g, width, height, 0.5, cut);
       g.clip();
       // A dark sensor well holds the glyph contrast over a sunlit berth.
-      g.fillStyle = '#08131c';
+      const shade = g.createRadialGradient?.(cx, cy, 0, cx, cy, width * .56);
+      if (shade?.addColorStop) {
+        shade.addColorStop(0, 'rgba(5, 13, 17, .96)');
+        shade.addColorStop(.58, 'rgba(6, 15, 19, .85)');
+        shade.addColorStop(1, 'rgba(6, 15, 19, 0)');
+      }
+      g.fillStyle = shade || 'rgba(5, 13, 17, .86)';
       g.fillRect(0, 0, width, height);
 
       const innerGap = 15;
@@ -1012,17 +1014,28 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       g.moveTo(cx + innerGap, cy); g.lineTo(cx + crossOuter, cy);
       g.stroke();
 
-      // Fine dotted scope rings (replaces flat solid 1 px circles)
-      g.save();
-      g.lineCap = 'round';
-      g.strokeStyle = 'rgba(192, 224, 236, 0.28)';
-      g.lineWidth = 1.0;
-      g.setLineDash([1.5, 4.5]);
+      // A compass rose, drawn just once per resize. Short breaks leave
+      // the cardinal directions clear. Only real weapon ranges use dots.
+      g.strokeStyle = 'rgba(200, 231, 221, .39)';
+      g.lineWidth = 1;
       g.beginPath();
-      g.arc(cx, cy, scopeR, 0, TAU);
+      for (let i = 0; i < 4; i++) {
+        const a = TAU * i / 4;
+        g.moveTo(cx + scopeR * Math.cos(a + .12), cy + scopeR * Math.sin(a + .12));
+        g.arc(cx, cy, scopeR, a + .12, a + TAU / 4 - .12);
+      }
       g.stroke();
-      g.setLineDash([]);
-      g.restore();
+      g.strokeStyle = 'rgba(213, 239, 226, .45)';
+      g.beginPath();
+      for (let i = 0; i < 72; i++) {
+        if (i % 18 === 0) continue;
+        const a = TAU * i / 72;
+        const x = Math.cos(a), y = Math.sin(a);
+        const len = i % 6 === 0 ? 5 : 2;
+        g.moveTo(cx + x * (scopeR - 2), cy + y * (scopeR - 2));
+        g.lineTo(cx + x * (scopeR - 2 - len), cy + y * (scopeR - 2 - len));
+      }
+      g.stroke();
 
       // Crisp N/E/S/W cardinal ticks (inward on N/S so top/bottom frame stays clear) + 45 deg ticks
       g.strokeStyle = 'rgba(214, 236, 244, 0.52)';
@@ -1052,16 +1065,16 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
 
       const northX = width * 0.5;
       g.fillStyle = 'rgba(220, 240, 246, 0.84)';
-      g.font = canvasFont(650, textPx, 'data');
+      g.font = canvasFont(520, textPx, 'read');
       g.textAlign = 'center';
       g.textBaseline = 'top';
       g.fillText('N', northX, 4);
       g.strokeStyle = 'rgba(169, 237, 244, 0.68)';
       g.lineWidth = 1.1;
       g.beginPath();
-      g.moveTo(northX - 3, 20);
-      g.lineTo(northX, 16.5);
-      g.lineTo(northX + 3, 20);
+      g.moveTo(northX - 3, 23);
+      g.lineTo(northX, 20);
+      g.lineTo(northX + 3, 23);
       g.stroke();
       g.restore();
     }
@@ -1132,9 +1145,10 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     const measured = !!(rect && rect.width > 0);
     textScaleKey = key;
     showNames = !measured || rect.width >= RADAR_NAMES_MIN_BOX_PX;
-    const nextPx = hudCanvasTextPx(measured ? rect.width / width : 1);
+    const nextPx = hudCanvasTextPx(measured ? rect.width / width : 1) * clamp((measured ? rect.width : width) / 280, 1, 1.16);
     if (Math.abs(nextPx - textPx) < 0.01) return;
     textPx = nextPx;
+    textRowHeight = Math.ceil(textPx) + 6;
     textSprites.clear();
     textWidthMemo.clear();
     steadyLabelCache.clear();
@@ -1560,6 +1574,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     ctx.save();
     defineChamferPath(ctx, width, height, 1.5, cut);
     ctx.clip();
+    ctx.globalAlpha = .25;
     chartMinimap.draw(ctx, { pose: player, sizePx: { width, height }, spanWU: Math.min(width, height) / scale, state, pixelRatio: dpr });
     ctx.restore();
     // The cached range rings and labels sit above the chart ground.
@@ -1743,19 +1758,77 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     // Contacts that overlap on the scope merge into one glyph with a count beside it, so a busy
     // harbour reads as a few marks instead of confetti. No glyph wears a ring: the selected one
     // reads by its bright edge and soft glow alone.
-    const drawClusterCount = (x, y, count, color) => {
-      if (!(count > 1)) return;
-      const text = count > 99 ? '99+' : String(count);
-      drawCountGlyph(ctx, text, x + 7, y - 6, color, canvasFont(700, textPx, 'data'));
-      const rect = countRects[countRectN] || (countRects[countRectN] = { x: 0, y: 0, w: 0, h: 0 });
-      countRectN += 1;
-      rect.x = x + 5;
-      rect.y = y - 6 - textPx * 0.5 - 1;
-      rect.w = text.length * textPx * 0.64 + 5;
-      rect.h = textPx + 2;
+    // Numbers are only gathered while the pips are drawn. They are seated together afterwards, so
+    // the one that matters most picks its place first and the rest work around it.
+    const queueClusterCount = (cell, color, rank) => {
+      if (!(cell.count > 1)) return;
+      // `kept` marks a pip already registered when it was drawn.
+      if (!cell.kept) keepPipClear(cell.x, cell.y);
+      const c = countQueue[countQueueN] || (countQueue[countQueueN] = {});
+      countQueueN += 1;
+      c.x = cell.x;
+      c.y = cell.y;
+      c.count = cell.count;
+      c.color = color;
+      c.rank = rank;
+      c.d2 = (cell.x - cx) ** 2 + (cell.y - cy) ** 2;
+    };
+    const countSeatFree = (rect) => {
+      if (rect.x < 0 || rect.y < 0 || rect.x + rect.w > width || rect.y + rect.h > height) return false;
+      // The player's own hull keeps the heading it draws at the centre.
+      if (rectHits(rect, cx - HULL_CLEAR_PX, cy - HULL_CLEAR_PX, HULL_CLEAR_PX * 2, HULL_CLEAR_PX * 2)) return false;
+      for (let i = 0; i < countPipN; i += 1) {
+        if (rectHits(rect, countPips[i].x - 4.5, countPips[i].y - 4.5, 9, 9)) return false;
+      }
+      for (let i = 0; i < countRectN; i += 1) {
+        const r = countRects[i];
+        if (rectHits(rect, r.x, r.y, r.w, r.h)) return false;
+      }
+      return true;
+    };
+    const keepPipClear = (x, y) => {
+      const pip = countPips[countPipN] || (countPips[countPipN] = { x: 0, y: 0 });
+      countPipN += 1;
+      pip.x = x;
+      pip.y = y;
+    };
+    // Up and right of the pip as before; then the other three corners. A contact close enough to sit
+    // in the hull's own clearing has none, so its number steps out beside the clearing, on its own
+    // side first. In a crowd the corners fill up, so the rest of COUNT_SEATS steps a little further
+    // out. A number with no free seat is left out for this paint. Its pip always stays.
+    const seatClusterCounts = () => {
+      countOrder.length = countQueueN;
+      for (let i = 0; i < countQueueN; i += 1) countOrder[i] = countQueue[i];
+      countOrder.sort(byCountRank);
+      for (let i = 0; i < countQueueN; i += 1) {
+        const c = countOrder[i];
+        const text = c.count > 99 ? '99+' : String(c.count);
+        const rect = countRects[countRectN] || (countRects[countRectN] = { x: 0, y: 0, w: 0, h: 0 });
+        rect.w = text.length * textPx * 0.64 + 5;
+        rect.h = textPx + 2;
+        const atHull = Math.abs(c.x - cx) < HULL_CLEAR_PX + 5 && Math.abs(c.y - cy) < HULL_CLEAR_PX + 5;
+        for (let seat = 0; seat < COUNT_SEATS.length + COUNT_HULL_SEATS; seat += 1) {
+          const hullSeat = seat - COUNT_CORNER_SEATS;
+          if (hullSeat >= 0 && hullSeat < COUNT_HULL_SEATS) {
+            if (!atHull) continue;
+            rect.x = (hullSeat === 0) === (c.x >= cx) ? cx + HULL_CLEAR_PX : cx - HULL_CLEAR_PX - rect.w;
+            rect.y = c.y - rect.h * 0.5;
+          } else {
+            const at = COUNT_SEATS[hullSeat < 0 ? seat : seat - COUNT_HULL_SEATS];
+            rect.x = at.side > 0 ? c.x + 5 : at.side < 0 ? c.x - 5 - rect.w : c.x - rect.w * 0.5;
+            rect.y = c.y + at.px + at.rows * rect.h - rect.h * 0.5;
+          }
+          if (!countSeatFree(rect)) continue;
+          countRectN += 1;
+          drawCountGlyph(ctx, text, rect.x + 2, rect.y + rect.h * 0.5, c.color, canvasFont(700, textPx, 'data'));
+          break;
+        }
+      }
     };
 
     countRectN = 0;
+    countQueueN = 0;
+    countPipN = 0;
     hoverTargets.length = 0;
     activeContactIds.clear();
     // `hostile` is the contact's stance toward the player; the caption ladder prefers an enemy.
@@ -1891,11 +1964,26 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
         alpha,
         selected,
       });
-      if (!held) neutralCells.set(cell, { x: at.x, y: at.y, color, count: 1 });
+      if (selected) keepPipClear(at.x, at.y);
+      if (!held) neutralCells.set(cell, { x: at.x, y: at.y, color, count: 1, kept: selected });
       registerHoverable(entity, role, at.x, at.y, color, Math.sqrt(mark.distanceSq || 0), stance === 'hostile');
     }
+    // The loose rock the pilot is working: the one on the line, else the selected one, else the
+    // nearest that can be thrown. Its chip stays uncovered and the number beside it seats early.
+    const ropedId = state?.player?.tether?.active ? state.player.tether.targetId : null;
+    let looseRock = null;
+    let looseRockRank = Infinity;
+    for (let i = 0; i < liveRockScratch.length; i += 1) {
+      const pick = liveRockScratch[i];
+      if (isMonolithRock(pick.rock)) continue;
+      const rank = pick.rock.id === ropedId ? -2 : pick.rock.id === targetId ? -1 : pick.d2;
+      if (rank < looseRockRank) { looseRock = pick; looseRockRank = rank; }
+    }
+    if (looseRock) keepPipClear(looseRock.x, looseRock.y);
     for (const c of neutralCells.values()) {
-      if (c.count >= NEUTRAL_COUNT_MIN) drawClusterCount(c.x, c.y, c.count, NEUTRAL_COUNT_INK);
+      if (c.count < NEUTRAL_COUNT_MIN) continue;
+      const atRock = !!looseRock && Math.hypot(c.x - looseRock.x, c.y - looseRock.y) < NEUTRAL_CLUSTER_CELL_PX;
+      queueClusterCount(c, NEUTRAL_COUNT_INK, atRock ? 1 : 3);
     }
 
     // 9. Hostiles (12-role silhouettes + velocity tails + sweep phosphor + off-edge rim pins)
@@ -1979,11 +2067,16 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
         selected,
         boss: isBoss,
       });
-      if (!held) hostileCells.set(cell, { x: at.x, y: at.y, color, count: 1 });
+      // The attacker sorts first, so it always opens its own cell and the cell answers for it.
+      // A boss or the selected ship may draw inside a cell another ship opened, so each answers for itself.
+      const kept = urgent || selected || isBoss;
+      if (kept) keepPipClear(at.x, at.y);
+      if (!held) hostileCells.set(cell, { x: at.x, y: at.y, color, count: 1, urgent, kept });
       visibleHostiles.push({ x: at.x - cx, y: at.y - cy });
       registerHoverable(entity, role, at.x, at.y, color, distW, true);
     }
-    for (const c of hostileCells.values()) drawClusterCount(c.x, c.y, c.count, c.color);
+    for (const c of hostileCells.values()) queueClusterCount(c, c.color, c.urgent ? 0 : 2);
+    seatClusterCounts();
 
     // Add off-range hostiles collected beyond the sensor radius
     for (let i = 0; i < offRangeHostiles.length; i += 1) {
@@ -2221,7 +2314,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     if (castRect) occupiedRects.push(castRect);
     // Reserve: center player hull, top-center North mark, bottom-right range numeral, top-left blind banner
     occupiedRects.push(
-      { x: cx - 15, y: cy - 15, w: 30, h: 30 },
+      { x: cx - HULL_CLEAR_PX, y: cy - HULL_CLEAR_PX, w: HULL_CLEAR_PX * 2, h: HULL_CLEAR_PX * 2 },
       { x: width * 0.5 - 16, y: 2, w: 32, h: 24 },
     );
     if (showNames) occupiedRects.push({ x: width - 78, y: height - 26, w: 72, h: 22 });
@@ -2231,14 +2324,14 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     // `steady` is the part that stays put (a name); `changing` is the part that ticks (the distance).
     const drawSmartLabel = (steady, changing, anchor, color, { tagged = false, markRadius = 10 } = {}) => {
       if (!(steady || changing) || !anchor) return false;
-      const weight = tagged ? 650 : 540;
+      const weight = tagged ? 580 : 490;
       const changingText = changing || '';
       const steadyEntry = steady ? steadyLabel(steady, weight, color) : null;
       const changingWidth = collectChangingRuns(changingText, weight, color);
       const tw = (steadyEntry ? steadyEntry.w : 0) + Math.abs(changingWidth);
       const spritesOk = (!steadyEntry || steadyEntry.ok) && changingWidth >= 0;
       const padX = tagged ? 7 : 4;
-      const boxH = tagged ? 20 : 17;
+      const boxH = tagged ? textRowHeight : textRowHeight - 3;
       const boxW = tw + padX * 2;
       // Prefer a slot that covers no contact; only if none exists, accept covering contacts (never
       // another label or the frame).
@@ -2387,8 +2480,6 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
 
     ctx.restore(); // end interior clip
 
-    // Crisp outer chamfer bezel & visor corner accents
-    drawFrameBezel(ctx, width, height, cut);
 
     contactsSeeded = true;
     for (const id of contactSeenAt.keys()) {
@@ -2875,7 +2966,8 @@ export function createFlightMinimap(ctx, readGuidance = null) {
   dial.setAttribute('aria-label', TACTICAL_LABEL);
   wrap.appendChild(dial);
 
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  // Keep narrow strokes and small callsigns antialiased even on a 1x panel.
+  const dpr = clamp(window.devicePixelRatio || 1, 1.75, 2.5);
   const minimap = createChartMinimap(document, dpr, () => draw(true));
   if (!minimap) return { el: wrap, draw() {}, invalidate() {}, destroy() {}, getStats() { return null; } };
   dial.append(minimap.plate, minimap.canvas);

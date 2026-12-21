@@ -452,8 +452,8 @@ test('a defense receipt names the goods actually taken and saved (NXI-140)', () 
   assert.deepEqual({ ...receipt.data.goodsSaved }, {
     cmdty_ore_iron: 30, cmdty_ore_copper: 8, cmdty_refined_metals: 6,
   }, 'the receipt names exactly what was saved — a partial loss is not a full warehouse');
-  assert.match(receipt.text, /10u ore iron, 2u ore copper, 2u refined metals taken/);
-  assert.match(receipt.text, /30u ore iron, 8u ore copper, 6u refined metals held/);
+  assert.match(receipt.text, /10u Iron Ore, 2u Copper Ore, 2u Refined Metals taken/);
+  assert.match(receipt.text, /30u Iron Ore, 8u Copper Ore, 6u Refined Metals held/);
   const resolved = emitted(h, 'claim:defenseResolved').at(-1);
   assert.deepEqual({ ...resolved.payload.goodsSaved }, { ...receipt.data.goodsSaved });
   assert.deepEqual({ ...resolved.payload.goodsLost }, { ...receipt.data.goodsLost });

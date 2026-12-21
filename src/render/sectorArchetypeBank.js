@@ -605,6 +605,10 @@ export function createSectorArchetypeBank(options = {}) {
     if (entry.items.length === items.length && entry.items.every((item, i) =>
       item.key === items[i].key && item.wreck === items[i].wreck)) return;
     entry.items = items;
+    // A live decode run keeps one queue: keys that just departed (tow dropped, fit changed,
+    // wreck gone) are skipped when a lane reaches them, never decoded for a roster that no
+    // longer names them. A key already loading finishes and publishes as cache truth.
+    if (entry.run) entry.run.liveKeys = new Set(items.map((item) => item.key));
     entry.bytes = items.length * FILE_BYTES_ESTIMATE;
     if (entry.plan) {
       planTable.cancelPlan(entry.plan);
@@ -833,7 +837,7 @@ export function createSectorArchetypeBank(options = {}) {
     const effectiveLoadItem = typeof loadItem === 'function'
       ? loadItem
       : makeDefaultLoadItem(defaultRenderer, 'sector-prewarm');
-    const run = { items: entry.items, pending, deferred, fill: null, ready: null };
+    const run = { items: entry.items, pending, deferred, fill: null, ready: null, liveKeys: new Set(entry.items.map((item) => item.key)) };
     const isActive = () => entry.run === run && entry.leases.size > 0 && sectorLoads.get(entry.manifestId) === entry;
     entry.run = run;
     run.ready = runBoundedParallel(pending, concurrency, async (item) => {
@@ -842,6 +846,7 @@ export function createSectorArchetypeBank(options = {}) {
         run.fill = null;
         return;
       }
+      if (run.liveKeys && !run.liveKeys.has(item.key)) return; // departed while queued: delta only, no decode
       let result = null;
       try {
         if (typeof effectiveLoadItem === 'function') {
@@ -947,7 +952,7 @@ export function createSectorArchetypeBank(options = {}) {
         inFlightBySector.delete(previous);
       }
     }
-    for (const owner of ['charge', 'crossing', 'recovery', 'mission']) {
+    for (const owner of ['charge', 'crossing', 'recovery', 'mission', 'continue']) {
       const heldId = leaseSector.get(owner);
       if (!heldId) continue;
       leaseSector.delete(owner);

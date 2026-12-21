@@ -612,8 +612,7 @@ function firstLaneCarrier(host, state) {
   return entity;
 }
 
-test('canonical New Game clears lane custody before a recycled ID becomes an aftermath wreck', async () => {
-  const { resetFreshRunSystems, FRESH_RUN_SYSTEMS } = await import('../src/core/runReset.js');
+test('canonical New Game clears lane custody before a recycled ID becomes an aftermath wreck', () => {
   {
     const state = makeState(onChord(4096));
     const host = makeHost(state);
@@ -625,13 +624,12 @@ test('canonical New Game clears lane custody before a recycled ID becomes an aft
       data: { persistenceOwner: 'aftermathWrecks', arenaShardOf: 'aft_ot1jh' } };
     state.entities.set(wreck.id, wreck);
     const before = structuredClone(wreck);
-    resetFreshRunSystems({ get: name => name === 'travelLanes' ? host.sys : null });
+    host.sys.newGame();
     assert.equal(host.sys._trafficIds.length, 0);
     assert.equal(host.sys._beaconIds.size, 0);
     state.simTime = 112 / 60;
     host.sys.update(1 / 60, state);
     assert.deepEqual(wreck, before, 'the captured aftermath-wreck teleport is prevented before any pose write');
-    assert.ok(FRESH_RUN_SYSTEMS.indexOf('travelLanes') < FRESH_RUN_SYSTEMS.indexOf('world'));
   }
 });
 

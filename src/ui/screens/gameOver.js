@@ -19,6 +19,7 @@
 // bead runs round the red arc to that moment, the hub reads the time into the sortie, and the lost
 // hull's plan view brightens back toward the ship it was.
 
+import { recoveryOperationId } from '../../combat/recoveryOperation.js';
 import { STORY_BEATS } from '../../data/missions.js';
 import { el, settle, cue, stack, row } from '../kit/index.js';
 import { dressLampKey } from '../orrery/lampKey.js';
@@ -265,6 +266,13 @@ export function currentDefeat(ctx = {}) {
   return state.combat && state.combat.lastPlayerDefeat || null;
 }
 
+export function afterActionOperationId(ctx) {
+  const receipt = currentDefeat(ctx);
+  // On the worker route the report owns the key, even if the wreck no longer
+  // has a render row. Only a local simulation reads the body directly.
+  return receipt?.recoveryOperationId ?? recoveryOperationId(ctx.state, receipt);
+}
+
 /** One offer line when the receipt names a real Range rung. Empty for every other death. */
 export function deathRangeOfferText(receipt) {
   const offer = receipt && receipt.rangeOffer;
@@ -509,6 +517,10 @@ export const gameOverScreen = {
     list.setAttribute('aria-label', 'After action');
     foot.appendChild(list);
 
+    // A late click belongs to the report on the glass. Never retarget it to
+    // a new admission while the screen is waiting for its next refresh.
+    const reportCurrent = () => this._reportAdmission === (ctx.state.render?.admissionRunGeneration ?? 0)
+      && this._recoveryOperation === afterActionOperationId(ctx);
     const bRetry = wordItem(list, 'Continue from the recovery dock', 'k-word--primary sf-go-retry');
     bRetry.title = 'Apply the shown recovery receipt and continue beside the named dock';
     bRetry.setAttribute('aria-label', 'Continue from the recovery dock with the shown consequences');
@@ -517,8 +529,9 @@ export const gameOverScreen = {
     bRetry.addEventListener('click', () => {
       // Combat owns success/failure. Success closes via player:respawn; failure surfaces a toast
       // (and player:recoveryFailed) so a dead latch never looks like a no-op button.
+      if (!reportCurrent()) { this._refreshSummary(ctx); return; }
       cue('confirm');
-      ctx.bus.emit('player:recoveryRequested', { source: 'after_action' });
+      ctx.bus.emit('player:recoveryRequested', { source: 'after_action', operationId: this._recoveryOperation });
     });
     this._retryButton = bRetry;
 
@@ -529,10 +542,11 @@ export const gameOverScreen = {
     bBossRetry.setAttribute('aria-label', 'Retry the boss act from a staging point with the shown consequences');
     bBossRetry.addEventListener('click', () => {
       const offer = capitalBossRetryOffer(ctx);
-      if (!offer) { this._refreshSummary(ctx); return; }
+      if (!offer || !reportCurrent()) { this._refreshSummary(ctx); return; }
       cue('confirm');
       ctx.bus.emit('player:recoveryRequested', {
         source: 'after_action', plan: 'boss_staging', fightId: offer.fightId,
+        operationId: this._recoveryOperation,
       });
     });
     this._bossRetryButton = bBossRetry;
@@ -903,7 +917,10 @@ export const gameOverScreen = {
     // (player:recoveryFailed) lands in the receipt fields the signature covers. An unchanged
     // signature means the DOM already says it: no 14-node recap rebuild, no recovery innerHTML
     // re-parse.
+    const admission = state.render?.admissionRunGeneration ?? 0;
+    const operation = afterActionOperationId(ctx);
     const sig = [
+      admission, operation,
       difficulty, death.cause, death.lifespan, state.meta && state.meta.playtimeS,
       stats.missionsDone, stats.kills, stats.tradesCount,
       stats.lifetimeProfit, stats.biggestSingleProfit,
@@ -921,6 +938,8 @@ export const gameOverScreen = {
     ].join('|');
     if (sig === this._summarySig) return;
     this._summarySig = sig;
+    this._reportAdmission = admission;
+    this._recoveryOperation = operation;
     this._refreshRecap(ctx);
     const ironman = difficulty === 'ironman';
     const recoverable = !ironman && !!receipt;

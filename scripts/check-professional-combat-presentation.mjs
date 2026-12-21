@@ -313,7 +313,6 @@ const physicsState = {
   entities: new Map([[1, player], [88, projectile]]),
   entityList: [player, projectile],
   entityIndex: { projectiles: [projectile], collidables: [player] },
-  spatialHash: null,
 };
 const host = Object.create(physics);
 host.init({ state: physicsState, bus: physicsBus, helpers: {} });

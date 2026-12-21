@@ -197,37 +197,31 @@ export function canonicalProgramSpecimenPoolSize() {
   return specimensBySignature.size;
 }
 
+// Factored signature components: the dedupe signature is a join of a material segment
+// (depends only on the material), a geometry segment (only on the geometry) and the
+// object flags. Admissions used to rebuild the whole join per draw even when many draws
+// share one material/geometry. Each heavy segment is now built once per owner object and
+// memoized in a WeakMap, so retention dies with the source object and cannot grow past
+// the live materials/geometries. Segments are joins of contiguous slices of the original
+// parts array reassembled with the same '|' separator, so output bytes are unchanged.
+// A cached segment is reused only after re-reading every field it consumes, plus
+// material.version, the customProgramCacheKey function identity, an ordered defines
+// entry snapshot and the residency context generation; any relevant flip rebuilds.
+// Fields the signature never reads (opacity, name, uniforms) are not compared.
+const specimenMaterialComponents = new WeakMap();
+const specimenGeometryComponents = new WeakMap();
+let specimenSignatureEpoch = 0;
+
 /** Context loss invalidates every pinned program; release the retained specimens so the next
  * admissions mint and re-pin fresh ones against the restored context. */
 export function clearCanonicalProgramSpecimens() {
   specimensBySignature.clear();
   linkedSignatures.clear();
+  specimenSignatureEpoch += 1;
 }
 
-/** Diagnostic surface: the dedupe signature a (material, object) pair mints under. Exported so
- * tests and probes can assert a specimen reproduces its source's program axes exactly. */
-export function canonicalProgramSpecimenSignature(material, object) {
-  if (!material || !object) return null;
-  // Morph textures cannot be recreated cheaply on a synthetic 1-triangle probe mesh.
-  if (object.isInstancedMesh === true && object.morphTexture) return null;
-  if (object.isBatchedMesh === true && typeof THREE.BatchedMesh !== 'function') return null;
-  const parts = [];
-  parts.push(material.type || 'unknown');
-  try {
-    parts.push(typeof material.customProgramCacheKey === 'function'
-      ? String(material.customProgramCacheKey() || '') : '');
-  } catch (_) {
-    parts.push('');
-  }
-  for (const slot of SPECIMEN_TEXTURE_SLOTS) {
-    const texture = material[slot];
-    parts.push(texture ? `${slot}.${texture.channel || 0}` : '');
-  }
-  const envMap = material.envMap || null;
-  parts.push(envMap
-    ? `env.${envMap.mapping}.${envMap.image && envMap.image.height || 0}`
-    : '');
-  parts.push(
+function specimenMaterialScalarComponents(material) {
+  return [
     material.blending,
     material.side,
     material.transparent === true ? 1 : 0,
@@ -256,22 +250,185 @@ export function canonicalProgramSpecimenSignature(material, object) {
     material.normalMap && material.normalMap.format !== undefined ? material.normalMap.format : '',
     material.extensions && material.extensions.clipCullDistance === true ? 1 : 0,
     material.extensions && material.extensions.multiDraw === true ? 1 : 0,
-  );
+  ];
+}
+
+function snapshotSpecimenDefines(material) {
+  const defines = material.defines;
+  if (!defines || typeof defines !== 'object') return { entries: null, uncacheable: false };
+  const entries = [];
+  let uncacheable = false;
+  for (const key of Object.keys(defines)) {
+    const value = defines[key];
+    // Object/function define values can mutate behind === and change the JSON text;
+    // those materials are rebuilt per call instead of memoized.
+    if (value !== null && (typeof value === 'object' || typeof value === 'function')) uncacheable = true;
+    entries.push([key, value]);
+  }
+  return { entries, uncacheable };
+}
+
+function buildSpecimenMaterialComponent(material) {
+  const parts = [];
+  const type = material.type || 'unknown';
+  parts.push(type);
+  try {
+    parts.push(typeof material.customProgramCacheKey === 'function'
+      ? String(material.customProgramCacheKey() || '') : '');
+  } catch (_) {
+    parts.push('');
+  }
+  const slotRefs = [];
+  const slotChannels = [];
+  for (const slot of SPECIMEN_TEXTURE_SLOTS) {
+    const texture = material[slot];
+    slotRefs.push(texture || null);
+    slotChannels.push(texture ? (texture.channel || 0) : null);
+    parts.push(texture ? `${slot}.${texture.channel || 0}` : '');
+  }
+  const envMap = material.envMap || null;
+  parts.push(envMap
+    ? `env.${envMap.mapping}.${envMap.image && envMap.image.height || 0}`
+    : '');
+  const scalars = specimenMaterialScalarComponents(material);
+  parts.push(...scalars);
+  const definesSnap = snapshotSpecimenDefines(material);
   if (material.defines && typeof material.defines === 'object') {
     parts.push(JSON.stringify(material.defines));
   }
-  const geometry = object.geometry || null;
+  return {
+    prefix: parts.join('|'),
+    epoch: specimenSignatureEpoch,
+    generation: currentResidencyContextGeneration(),
+    version: material.version,
+    customFn: material.customProgramCacheKey,
+    type,
+    slotRefs,
+    slotChannels,
+    envRef: envMap,
+    envMapping: envMap ? envMap.mapping : undefined,
+    envHeight: envMap ? (envMap.image && envMap.image.height || 0) : 0,
+    scalars,
+    definesEntries: definesSnap.entries,
+    definesUncacheable: definesSnap.uncacheable,
+  };
+}
+
+function specimenMaterialComponentValid(material, entry) {
+  if (entry.epoch !== specimenSignatureEpoch) return false;
+  if (entry.generation !== currentResidencyContextGeneration()) return false;
+  if (material.version !== entry.version) return false;
+  if (material.customProgramCacheKey !== entry.customFn) return false;
+  if ((material.type || 'unknown') !== entry.type) return false;
+  for (let i = 0; i < SPECIMEN_TEXTURE_SLOTS.length; i += 1) {
+    const texture = material[SPECIMEN_TEXTURE_SLOTS[i]] || null;
+    if (texture !== entry.slotRefs[i]) return false;
+    if ((texture ? (texture.channel || 0) : null) !== entry.slotChannels[i]) return false;
+  }
+  const envMap = material.envMap || null;
+  if (envMap !== entry.envRef) return false;
+  if (envMap) {
+    if (envMap.mapping !== entry.envMapping) return false;
+    if ((envMap.image && envMap.image.height || 0) !== entry.envHeight) return false;
+  }
+  const scalars = specimenMaterialScalarComponents(material);
+  for (let i = 0; i < scalars.length; i += 1) {
+    if (scalars[i] !== entry.scalars[i]) return false;
+  }
+  if (entry.definesEntries === null) {
+    return !(material.defines && typeof material.defines === 'object');
+  }
+  const defines = material.defines;
+  if (!defines || typeof defines !== 'object') return false;
+  const entries = entry.definesEntries;
+  let index = 0;
+  for (const key of Object.keys(defines)) {
+    if (index >= entries.length
+      || entries[index][0] !== key || entries[index][1] !== defines[key]) return false;
+    index += 1;
+  }
+  return index === entries.length;
+}
+
+function specimenMaterialComponent(material) {
+  const cacheable = material !== null
+    && (typeof material === 'object' || typeof material === 'function');
+  if (cacheable) {
+    const hit = specimenMaterialComponents.get(material);
+    if (hit && specimenMaterialComponentValid(material, hit)) return hit.prefix;
+  }
+  const entry = buildSpecimenMaterialComponent(material);
+  if (cacheable && !entry.definesUncacheable) specimenMaterialComponents.set(material, entry);
+  return entry.prefix;
+}
+
+function buildSpecimenGeometryComponent(geometry) {
   const attributes = geometry && geometry.attributes ? geometry.attributes : {};
+  const attrSizes = [];
+  const parts = [];
   for (const name of SPECIMEN_GEOMETRY_ATTRIBUTES) {
     const attribute = attributes[name];
+    attrSizes.push(attribute ? attribute.itemSize : null);
     parts.push(attribute ? `${name}.${attribute.itemSize}` : '');
   }
   const morph = geometry && geometry.morphAttributes ? geometry.morphAttributes : {};
-  for (const name of Object.keys(morph).sort()) {
+  const morphNames = Object.keys(morph).sort();
+  const morphLens = [];
+  for (const name of morphNames) {
     const list = morph[name];
-    parts.push(`morph.${name}.${Array.isArray(list) ? list.length : 0}`);
+    const length = Array.isArray(list) ? list.length : 0;
+    morphLens.push(length);
+    parts.push(`morph.${name}.${length}`);
   }
-  parts.push(
+  return {
+    suffix: parts.join('|'),
+    epoch: specimenSignatureEpoch,
+    generation: currentResidencyContextGeneration(),
+    attrSizes,
+    morphNames,
+    morphLens,
+  };
+}
+
+function specimenGeometryComponentValid(geometry, entry) {
+  if (entry.epoch !== specimenSignatureEpoch) return false;
+  if (entry.generation !== currentResidencyContextGeneration()) return false;
+  const attributes = geometry && geometry.attributes ? geometry.attributes : {};
+  for (let i = 0; i < SPECIMEN_GEOMETRY_ATTRIBUTES.length; i += 1) {
+    const attribute = attributes[SPECIMEN_GEOMETRY_ATTRIBUTES[i]];
+    if ((attribute ? attribute.itemSize : null) !== entry.attrSizes[i]) return false;
+  }
+  const morph = geometry && geometry.morphAttributes ? geometry.morphAttributes : {};
+  if (Object.keys(morph).length !== entry.morphNames.length) return false;
+  for (let i = 0; i < entry.morphNames.length; i += 1) {
+    const name = entry.morphNames[i];
+    if (!Object.prototype.hasOwnProperty.call(morph, name)) return false;
+    const list = morph[name];
+    if ((Array.isArray(list) ? list.length : 0) !== entry.morphLens[i]) return false;
+  }
+  return true;
+}
+
+function specimenGeometryComponent(geometry) {
+  const cacheable = geometry !== null
+    && (typeof geometry === 'object' || typeof geometry === 'function');
+  if (cacheable) {
+    const hit = specimenGeometryComponents.get(geometry);
+    if (hit && specimenGeometryComponentValid(geometry, hit)) return hit.suffix;
+  }
+  const entry = buildSpecimenGeometryComponent(geometry);
+  if (cacheable) specimenGeometryComponents.set(geometry, entry);
+  return entry.suffix;
+}
+
+/** Diagnostic surface: the dedupe signature a (material, object) pair mints under. Exported so
+ * tests and probes can assert a specimen reproduces its source's program axes exactly. */
+export function canonicalProgramSpecimenSignature(material, object) {
+  if (!material || !object) return null;
+  // Morph textures cannot be recreated cheaply on a synthetic 1-triangle probe mesh.
+  if (object.isInstancedMesh === true && object.morphTexture) return null;
+  if (object.isBatchedMesh === true && typeof THREE.BatchedMesh !== 'function') return null;
+  const flags = [
     object.isInstancedMesh === true ? 1 : 0,
     object.isInstancedMesh === true && object.instanceColor
       ? `ic.${object.instanceColor.itemSize}` : 0,
@@ -281,8 +438,8 @@ export function canonicalProgramSpecimenSignature(material, object) {
     object.isPoints === true ? 1 : 0,
     object.isLine === true ? 1 : 0,
     object.isSprite === true ? 1 : 0,
-  );
-  return parts.join('|');
+  ];
+  return `${specimenMaterialComponent(material)}|${specimenGeometryComponent(object.geometry || null)}|${flags.join('|')}`;
 }
 
 function cloneProgramSpecimenMaterial(material) {
@@ -518,10 +675,16 @@ export function programKeyFor(material) {
   return openingProgramSubjectKey(material);
 }
 
+let depthSpecimenMaterial = null;
+
 /** The depth-pass program a caster links when shadows are on (its own program, no light terms). */
 export function depthProgramKeyFor(object) {
-  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-  const signature = canonicalProgramSpecimenSignature(depth, object);
+  // The signature only reads the material, so one shared depth material serves every
+  // call (and hits the factored material component) instead of allocating per call.
+  if (!depthSpecimenMaterial) {
+    depthSpecimenMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  }
+  const signature = canonicalProgramSpecimenSignature(depthSpecimenMaterial, object);
   if (signature === null) throw new Error('depthProgramKeyFor: this object has an axis the program signature cannot express');
   return `depth|${signature}`;
 }

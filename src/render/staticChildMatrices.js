@@ -6,10 +6,11 @@ const projectionGroupKey = Symbol.for('spaceface.staticProjectionGroup');
 const projectionOwners = new WeakMap();
 
 export function invalidateStaticProjectionGroup(group) {
+  const owner = projectionOwners.get(group);
   delete group[projectionGroupKey];
-  if (!projectionOwners.delete(group)) return;
-  group.removeEventListener('childadded', scheduleProjectionRefresh);
-  group.removeEventListener('childremoved', scheduleProjectionRefresh);
+  if (!owner || !projectionOwners.delete(group)) return;
+  group.removeEventListener('childadded', owner.listener);
+  group.removeEventListener('childremoved', owner.listener);
 }
 
 function scheduleProjectionRefresh({ target: group, type, child }) {
@@ -35,15 +36,45 @@ export function admitStaticProjectionGroup(group) {
     const rows = [];
     rows.rebind = rebindProjectionRow;
     owner = { rows, first: 0, members: new WeakMap() };
+    // Unique per-owner listener (the rigid dispose form): removing it can
+    // never strip a successor's listener, even delegated after a swap.
+    owner.listener = (event) => {
+      if (projectionOwners.get(group) === owner) scheduleProjectionRefresh(event);
+    };
     projectionOwners.set(group, owner);
-    refreshStaticProjectionGroup(group, owner);
-    if (!rows.some(Boolean)) {
-      delete group[projectionGroupKey];
-      projectionOwners.delete(group);
-      return;
+    try {
+      refreshStaticProjectionGroup(group, owner);
+      if (!owner.rows.some(Boolean)) {
+        // Mirror the rigid dispose guard: a refresh that re-admitted a
+        // successor must not strip the successor's rows or ownership.
+        if (projectionOwners.get(group) === owner) {
+          delete group[projectionGroupKey];
+          projectionOwners.delete(group);
+        }
+        return;
+      }
+      group.addEventListener('childadded', owner.listener);
+      group.addEventListener('childremoved', owner.listener);
+    } catch (error) {
+      // A throwing attach can re-admit a successor (invalidate + admit
+      // inside the override) before the failure surfaces here. Strip the
+      // rows key and listeners only while this attempt still owns the
+      // group — the same identity guard as the rigid dispose below.
+      // Otherwise the successor (resident, first === Infinity) would
+      // lose its rows and listeners and never be re-admitted.
+      const stillOwner = projectionOwners.get(group) === owner;
+      if (stillOwner) {
+        delete group[projectionGroupKey];
+        projectionOwners.delete(group);
+      }
+      try {
+        if (stillOwner) {
+          group.removeEventListener('childadded', owner.listener);
+          group.removeEventListener('childremoved', owner.listener);
+        }
+      } catch { /* preserve the setup failure below */ }
+      throw error;
     }
-    group.addEventListener('childadded', scheduleProjectionRefresh);
-    group.addEventListener('childremoved', scheduleProjectionRefresh);
   } else refreshStaticProjectionGroup(group, owner);
 }
 
@@ -92,7 +123,9 @@ function refreshStaticProjectionGroup(group, owner) {
   }
   rows.length = children.length;
   owner.first = Infinity;
-  group[projectionGroupKey] = rows;
+  // A successor swapped in mid-loop owns the key now; writing these rows
+  // would overwrite its presented rows with this stale set.
+  if (projectionOwners.get(group) === owner) group[projectionGroupKey] = rows;
 }
 
 const nativeMatrixWorldUpdate = THREE.Object3D.prototype.updateMatrixWorld;
@@ -256,8 +289,17 @@ function admitRigidGroup(group) {
   }
   group.sfRigidGroup = { sphere, world: new THREE.Sphere(), batch, dispose };
   if (batch) {
-    group.addEventListener('childremoved', dispose);
-    group.addEventListener('removed', dispose);
+    try {
+      group.addEventListener('childremoved', dispose);
+      group.addEventListener('removed', dispose);
+    } catch (error) {
+      // A half-attached subscription would outlive the teardown event it
+      // missed. Retire through dispose() — it drops both listeners before
+      // disposing the batch and clears sfRigidGroup — then surface the
+      // setup failure. A retry re-admits from scratch.
+      try { dispose(); } catch { /* preserve the setup failure below */ }
+      throw error;
+    }
   }
 }
 

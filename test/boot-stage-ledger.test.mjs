@@ -352,6 +352,41 @@ test('the presenter starts the ledger watch from its frame loop, before the wait
   }
 });
 
+test('pipeline legs are separate stages, so shader time is never charged with the rest', () => {
+  // LOAD-16: root enumeration, texture upload, shadow warming and shader compile each own a
+  // named span. None of them is the legacy pipelinePrecompile/exactPipelineWarmup handle.
+  const legs = ['root-enumeration', 'texture-upload', 'shadow-warm', 'shader-compile'];
+  for (const leg of legs) {
+    const row = BOOT_STEP_TABLE[leg];
+    assert.ok(row, `${leg} has a BOOT_STEP_TABLE row`);
+    assert.equal(typeof row.label, 'string');
+    assert.ok(row.label.trim().length > 0, `${leg} has a plain label`);
+  }
+  assert.equal(BOOT_STEP_TABLE['root-enumeration'].kind, 'compute');
+  assert.equal(BOOT_STEP_TABLE['texture-upload'].kind, 'upload');
+  assert.equal(BOOT_STEP_TABLE['shadow-warm'].label, 'Warming the lights');
+  assert.notEqual(BOOT_STEP_TABLE['shader-compile'], BOOT_STEP_TABLE.pipelinePrecompile,
+    'shader compile is its own span, not the whole pipeline handle');
+  const ledger = createBootLedger(() => 0);
+  ledger.begin('root-enumeration', 0);
+  ledger.end('root-enumeration', 30);
+  ledger.begin('texture-upload', 30);
+  ledger.end('texture-upload', 80);
+  ledger.begin('shader-compile', 80);
+  ledger.end('shader-compile', 200);
+  ledger.begin('shadow-warm', 200);
+  ledger.end('shadow-warm', 260);
+  const spans = Object.fromEntries(ledger.spans().map((span) => [span.name, span]));
+  assert.equal(spans['root-enumeration'].ms, 30);
+  assert.equal(spans['texture-upload'].ms, 50);
+  assert.equal(spans['shader-compile'].ms, 120, 'compile time excludes enumeration and upload');
+  assert.equal(spans['shadow-warm'].ms, 60);
+  ledger.begin('texture-upload', 300);
+  assert.equal(ledger.label(), 'Loading pictures', 'the card names the upload leg while it runs');
+  ledger.end('texture-upload', 340);
+  assert.equal(ledger.label(), null);
+});
+
 test('the ledger keeps one slot per name and drops a 33rd distinct name without throwing', () => {
   let now = 0;
   const ledger = createBootLedger(() => now);

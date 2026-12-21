@@ -83,7 +83,9 @@ test('both ends of the wire: Shipworks stamps before the fit, the receipt names 
     && emit.indexOf('stampFitCapabilityExpectation(') < emit.indexOf("ctx.bus.emit(eventName"),
     'the stamp is taken before the fit intent is emitted');
   const app = readFileSync(new URL('../src/ui/station/stationApp.js', import.meta.url), 'utf8');
-  assert.match(app, /subscribe\('module:equipped', \(p = \{\}\) => \{\s*const gained = consumeFitCapabilityMilestone\(state\(\), p\);/,
+  const equipped = app.indexOf("subscribe('module:equipped'");
+  assert.ok(equipped > -1, 'the app listens for the authoritative equip event');
+  assert.match(app.slice(equipped, equipped + 700), /consumeFitCapabilityMilestone\(state\(\), p\)/,
     'the receipt consumes the stamp on the authoritative equip event');
   // Plain words (R18): the receipt says "Part fitted"; a fit that teaches nothing adds no second
   // line (the old mechanical "LOADOUT RECALCULATED" is gone).

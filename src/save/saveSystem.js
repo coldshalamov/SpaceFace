@@ -59,6 +59,7 @@ import {
 } from './profileSettings.js';
 import { isSafeSlotThumbnail } from './slotCardFields.js';
 import { clearEntityRuntime, worldLedgerHoldsId, scrubRestoredNumericFields } from '../core/entity.js';
+import { assignPilotSeat } from '../systems/shipControlTransfer.js';
 import { resetEntityTransforms } from '../core/transformTable.js';
 import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
 import { RESTORED_ROCK_LIFE_BASE } from '../core/runIdentity.js';
@@ -126,7 +127,7 @@ import {
 import { playerProfile } from './store/playerProfile.js';
 import STORAGE_KEYS from './storageKeys.json' with { type: 'json' };
 import { saveProjection, prepareSaveSections, bindSectionRestore } from './registry.js';
-import { registerBaseSaveSections } from './sectionTable.js';
+import { registerBaseSaveSections, validSalvage, salvageCloneRoutePresent } from './sectionTable.js';
 import { afterContinueShipbreakingYard } from '../features/shipbreakingYard/save.js';
 import { wallNowMs as nowMs } from '../core/wallNow.js';
 
@@ -208,6 +209,9 @@ function postRestoreTask(callback) {
   }
 }
 const SAVE_WORKER_TIMEOUT_MS = 4000;
+// Match the desktop shell's quit deadline (electron/main.cjs). Never start
+// another durability cycle after the shell has handed control back.
+const EXIT_SAVE_DEADLINE_MS = 30_000;
 const DEFAULT_FLIGHT_MODE = 'assisted';
 const DEFAULT_PHYSICS_BACKEND = 'rapier-dynamic';
 const DEFAULT_AI_BACKEND = 'sg06-tactical';
@@ -278,12 +282,17 @@ export const save = {
     this._autosaveGeneration = 0;      // invalidates stale worker/task completions
     this._runEpoch = 0;                // invalidates every stage when a new run starts
     this._activeAutosaveJob = null;    // terminal receipt owner before the transaction starts
+    this._quitPreparation = null;
     this._activePacedSave = null;      // in-flight saveAsync job; a new paced write supersedes it
     this._saveClient = ctx.helpers?.saveClient ?? null;
     this._profile = ctx.helpers?.playerProfile ?? playerProfile();
     this._activeSaveRequests = new Set();
     this._saveWorkerRequestId = 0;
     this._restoreSequence = 0;         // unique transient freeze owner for overlapping visual gates
+    this._loadPressSeq = 0;            // fences a failed restore tail against a newer load/new-game press
+    this._restoreSessionPressSeq = null; // _loadPressSeq snapshot taken when this restore session opened
+    this._loadPressSettled = 0;        // newest press that already settled failed (its receipt published)
+    this._lastSupersededRollback = null; // {pressSeq, throughSequence} of the latest failure-tail rollback bump
     this._rollbackCaptureActive = false; // strict serializer mode for the pre-load rollback copy
     this._rollbackInProgress = false;  // prevents a failed rollback from recursively retrying itself
     this._campaignId = null;
@@ -328,7 +337,10 @@ export const save = {
       // leave the active run playable. The validated restore boundary below owns its one
       // run:endRequested receipt, immediately before save:restoring clears the run.
       if (laneCommandSink && laneCommandSink()) return false;
-      const load = () => this.load(p?.slot || 'latest', { backup: p?.restoreBackup === true, savedAt: p?.savedAt });
+      // The press is stamped here, when the player makes it. A deferred restore carries this
+      // stamp, so a newer press made while it waits for its paint supersedes it.
+      const pressSeq = this._noteLoadPress();
+      const load = () => this.load(p?.slot || 'latest', { backup: p?.restoreBackup === true, savedAt: p?.savedAt, pressSeq });
       const defer = this.helpers && this.helpers.deferLoadedGameRestore;
       if (typeof defer === 'function' && defer(load, p) === true) return;
       return load();
@@ -355,6 +367,9 @@ export const save = {
     // Registered during system init, before main installs its new-game bootstrap listener, so old
     // run work is invalidated synchronously at the route boundary.
     bus.on('game:new', (opts) => {
+      this._noteLoadPress();
+      // New Game owns the screen from its press: no failed load may hand a displaced mode back over it.
+      this._restoreModeBeforeLoading = null;
       this._retainTemporaryCampaignState();
       this._ephemeralRacing = opts?.racingSession === true || opts?.physicsVenueSession === true;
       this._retainTemporaryCampaignState();
@@ -463,20 +478,48 @@ export const save = {
     return this._profile?.flush?.() ?? { ok: true };
   },
 
-  async prepareForQuit() {
-    const queued = this._stepWrites?.at(-1);
-    const activePaced = queued?.promise ?? this._activePacedSave?.promise;
+  prepareForQuit() {
+    if (this._quitPreparation) return this._quitPreparation;
     const state = this.state;
-    const eligible = state && (state.mode === 'flight' || state.mode === 'paused') && !this._campaignAutosaveSuppressed()
-      && !this._restoring && !this._playerDead
-      && state.jump?.state !== 'CHARGING' && state.jump?.state !== 'JUMPING';
-    // Seal the exit tick before waiting for any older write. The writer preserves disk order.
-    const exit = eligible && (queued?.options.reason === 'exit_to_menu'
+    const campaign = state && (state.mode === 'flight' || state.mode === 'paused')
+      && !this._campaignAutosaveSuppressed() && !this._restoring && !this._playerDead
+      && !this._saveJumpInProgress();
+    const time = campaign ? createTimeEffects(state) : null;
+    // Hold the world at the last committed tick. IO callbacks may still add
+    // dirty facts. They must either reach disk or keep the window open.
+    const source = 'save:quit';
+    time?.set(source, { scale: 0 });
+    const preparation = this._drainQuit(campaign, state).finally(() => {
+      time?.clear(source);
+      if (this._quitPreparation === preparation) this._quitPreparation = null;
+    });
+    this._quitPreparation = preparation;
+    return preparation;
+  },
+
+  async _drainQuit(campaign, state) {
+    const deadline = nowMs() + EXIT_SAVE_DEADLINE_MS;
+    const queued = this._stepWrites?.at(-1);
+    const pending = queued?.promise ?? this._activePacedSave?.promise;
+    let exit = campaign && (queued?.options.reason === 'exit_to_menu'
       ? queued.promise : this.requestExitAutosave({ paced: true }));
-    this.registry?.get?.('survivalRun')?.checkpointForQuit?.();
-    if (activePaced && !(await activePaced)) return { ok: false, reason: 'pending-save-failed' };
-    if (eligible && !(await exit)) return { ok: false, reason: 'exit-save-failed' };
-    return this.drainProfileWrites();
+    const checkpoint = this.registry?.get?.('survivalRun')?.checkpointForQuit?.();
+    if (pending && !(await pending)) return { ok: false, reason: 'pending-save-failed' };
+    for (;;) {
+      if (campaign) {
+        if (!(await exit)) return { ok: false, reason: 'exit-save-failed' };
+        // The writer already persisted every fact up to publication. A
+        // completion listener posting a new fact must not feed itself forever.
+        if (this.state !== state || this._dirtyJournal?.pending > 0) {
+          return { ok: false, reason: 'changed-during-quit' };
+        }
+      }
+      const profile = await this.drainProfileWrites();
+      if (checkpoint === false && profile?.ok) return { ok: false, reason: 'pending-save-failed' };
+      if (!campaign || !profile?.ok || !this._dirtyJournal?.pending) return profile;
+      if (this.state !== state || nowMs() >= deadline) return { ok: false, reason: 'changed-during-quit' };
+      exit = this.requestExitAutosave({ paced: true });
+    }
   },
 
   // The lane drains commands before stepping. A save requested anywhere in that
@@ -593,6 +636,41 @@ export const save = {
       if (slot && job.slot !== slot) continue;
       job.superseded = true;
       this._releaseCapture(job);
+    }
+  },
+
+  // Has the journal moved since this capture sealed its boundary? The boundary
+  // stamps the journal triple (generation epoch, throughSequence, dropped) and
+  // every mutation attempt moves one of them, so staleness is the triple compare.
+  _captureStale(capture) {
+    const boundary = capture?.snapshotBoundary;
+    const journal = this._dirtyJournal;
+    if (!boundary || !journal) return false;
+    return boundary.generation !== journal.generation
+      || boundary.throughSequence !== journal.sequence
+      || boundary.dropped !== journal.dropped;
+  },
+
+  // A paced write seals its snapshot, then may await a prior write or a reconnect
+  // (and the exit retry awaits the failed attempt itself). A dirty fact recorded in
+  // that window is conserved in the journal but absent from the sealed data; writing
+  // the seal and succeeding would then lose it on reopen — quit has no later flush.
+  // Recapture once, right before dispatch, when the stamped triple moved. When it
+  // did not move, the sealed capture is reused untouched (batch and retry included):
+  // identical immutable work is never recaptured.
+  _refreshCapture(job, options, batch, serializerTimings, state) {
+    if (batch) {
+      delete batch.snapshotBoundary;
+      delete batch.data;
+      delete batch.descriptor;
+    }
+    job.liveQuickCapture = { serializerTimings };
+    beginFocusLossSaveWrite(state);
+    try {
+      this._captureSnapshot(job, options, { serializerTimings }, batch);
+    } finally {
+      job.liveQuickCapture = null;
+      endFocusLossSaveWrite(state);
     }
   },
 
@@ -1223,21 +1301,45 @@ export const save = {
       samples.push({ phase: 'serialize', ms: serializeMs });
       if (job.prior && !(await job.prior)) return fail('pending-save-failed');
       const t = nowMs();
-      if (this._saveClient?.reconnecting) await this._saveClient.reconnecting;
-      let r = abortReason();
-      if (r) return fail(r);
-      const { descriptor, data, snapshotBoundary, options: writeOptions } = job.capture;
-      let write = await this._writeSnapshot(descriptor, data, writeOptions);
-      // Quit has no later autosave. Retry this exact snapshot once, only
-      // after the page has settled the old writer's outstanding disk calls.
-      if (reason === 'exit_to_menu' && write.reason === 'save_worker_failed') {
+      // A queued write can outlive its original journal boundary. Reuse
+      // sealed bytes if still current. Only an exit has no later autosave
+      // that could carry changes arriving during the write itself.
+      const exiting = reason === 'exit_to_menu';
+      let retryWorker = exiting;
+      let write;
+      for (;;) {
         if (this._saveClient?.reconnecting) await this._saveClient.reconnecting;
-        r = abortReason();
-        if (r) return fail(r);
-        write = await this._writeSnapshot(descriptor, data, writeOptions);
+        const before = abortReason();
+        if (before) return fail(before);
+        if (exiting && nowMs() - started >= EXIT_SAVE_DEADLINE_MS) return fail('exit-save-timeout');
+        try {
+          const refreshStarted = workNowMs();
+          if (this._captureStale(job.capture)) {
+            // A new snapshot needs a legal save boundary of its own.
+            if (this._saveJumpInProgress()) return fail('jump_in_progress');
+            if (!this._hasPlayerEntity()) return fail('no_player');
+            this._refreshCapture(job, options, batch, serializerTimings, state);
+            samples.push({ phase: 'serialize', ms: workNowMs() - refreshStarted });
+            const stale = abortReason();
+            if (stale) return fail(stale);
+          }
+        } catch (err) {
+          const stale = abortReason();
+          if (stale) return fail(stale);
+          this._reportCaptureFailure(err, slot);
+          return fail(err.code === 'invalid_capture_plan' ? err.code : 'serialize_failed');
+        }
+        const capture = job.capture;
+        write = await this._writeSnapshot(capture.descriptor, capture.data, capture.options);
+        const after = abortReason();
+        if (after) return fail(after);
+        if (retryWorker && write.reason === 'save_worker_failed') {
+          retryWorker = false;
+          continue;
+        }
+        if (!exiting || !write.ok || !this._captureStale(capture)) break;
       }
-      r = abortReason();
-      if (r) return fail(r);
+      const { descriptor, snapshotBoundary } = job.capture;
       const timing = this._saveTiming({ slot, reason, autosave, started, serializeMs,
         writeMs: nowMs() - t, workerRoundtripMs: nowMs() - t, bytes: write.bytes,
         ok: write.ok, failure: write.reason, blockingSamples: samples, serializerTimings });
@@ -1477,6 +1579,11 @@ export const save = {
   async _prepareValidatedEnvelope(prepared) {
     const { env, version } = prepared;
     const data = env.data;
+    // FND-LIFE-65 repair-4: the worker/campaign lane structured-clones instead of
+    // clonePlain, so the clone-route discard cannot happen here — but refusal must
+    // still be lane-consistent: a raw salvage section the other lanes refuse
+    // (nested clone markers, malformed shapes) refuses here too, pre-migration.
+    if (env && rawSalvageRefusal(env)) return { ok: false, reason: 'invalid_salvage' };
     await this._restoreFrameYield();
     if (!runMigrations(data, version)) return { ok: false, reason: 'migration_failed' };
     const contentIssue = savedContentIssue(data);
@@ -1965,8 +2072,55 @@ export const save = {
 
   restoreBackup(slot) { return this.loadAsync(slot, { backup: true }); },
 
+  // LIFE-34B pin consumption (SAVE-S2 on the live route): an attempt opened
+  // on revision R loads exactly R or refuses when an autosave moved the
+  // slot. The pin mints at slot selection from the selected card's header
+  // (generation + recovery source, presence explicit — an absent slot is
+  // distinct from a present null-generation one) and resolves by headers
+  // only before restore opens. A caller may supply its own pin via
+  // options.revisionPin (the worker restore directive forwards it); the
+  // load mints one itself when none arrives.
+  _loadRevisionPin(slot, card, backup, campaignId, supplied) {
+    if (supplied && typeof supplied === 'object') {
+      return Object.freeze({
+        slot: typeof supplied.slot === 'string' ? supplied.slot : null,
+        campaignId: supplied.campaignId ?? null,
+        present: supplied.present === true
+          || (supplied.present === undefined && supplied.generation != null),
+        generation: supplied.generation ?? null,
+        recovery: supplied.recovery === true,
+      });
+    }
+    return Object.freeze({
+      slot, campaignId, present: !!card,
+      generation: card?.generation ?? null,
+      recovery: backup === true || card?.integrity === 'recovery',
+    });
+  },
+
+  async _resolveLoadRevisionPin(pin, slot, campaignId, backup) {
+    if (!pin || pin.slot !== slot) return false;
+    if (pin.campaignId != null && pin.campaignId !== campaignId) return false;
+    let cards;
+    try {
+      cards = await this._campaignRequest({ op: 'list', campaignId });
+    } catch {
+      cards = await this.listSlots();
+    }
+    const card = cards?.[campaignId + ':' + slot];
+    const present = !!card;
+    if (present !== pin.present) return false;
+    if (!present) return true;
+    if ((card.generation ?? null) !== (pin.generation ?? null)) return false;
+    return (backup === true || card.integrity === 'recovery') === pin.recovery;
+  },
+
   async loadAsync(slot = 'quick', options = {}) {
-    const request = { acceptSeq: this._restoreSequence, acceptEpoch: this._runEpoch };
+    // A bus press arrives already stamped; a direct call is its own press.
+    const pressSeq = Number.isSafeInteger(options?.pressSeq) ? options.pressSeq : this._noteLoadPress();
+    // A deferred press overtaken while it waited for its paint does nothing and reports nothing.
+    if (this._successorLoadPressed(pressSeq, true)) return true;
+    const request = { acceptSeq: this._restoreSequence, acceptEpoch: this._runEpoch, acceptPressSeq: pressSeq };
     const stale = () => this._restoreRequestStale(request);
     let reason = 'load_failed';
     try {
@@ -1975,38 +2129,65 @@ export const save = {
       if (stale()) return true;
       if (latest) slot = selectLatestOccupiedSlot(cards);
       if (!slot) {
+        // A successor press during the scan owns the veil: this superseded try
+        // settles handled without publishing its stale receipt over it. With no
+        // press since entry the sequence still matches and the receipt publishes.
+        if (this._successorLoadPressed(pressSeq, true)) return true;
         // A future campaign is deliberately excluded from Continue. Keep the
         // same explanation the player gets when opening its card directly.
         const unavailable = Object.values(cards).some(card => card.reason === 'newer_version');
+        this._handBackDisplacedMode();
         this.bus.emit('save:error', { slot: 'latest', reason: unavailable ? 'newer_version' : 'no_save' });
         return false;
       }
       const address = slotAddress(slot, this._campaignId);
       const card = cards[address.campaignId + ':' + address.slot];
       const backup = options?.backup || card?.integrity === 'recovery';
+      const pin = this._loadRevisionPin(address.slot, card, backup, address.campaignId, options?.revisionPin);
       const prepared = await this._readCampaign(slot, { backup, savedAt: options?.savedAt });
       if (stale()) return true;
       if (prepared.ok) {
-        const skipped = latest && Object.values(cards).filter(row => row.reason
-          && compareOccupiedSlotNewestFirst(row, card) < 0).sort(compareOccupiedSlotNewestFirst)[0];
-        this.bus.emit('save:envelopePrepared', { slot, data: prepared.data });
-        const ok = await this._restorePreparedEnvelopeAsync(prepared, slot, {
-          ...request, campaignId: address.campaignId, recovered: prepared.recovery,
-          ...(skipped && { skippedNewer: { slot: skipped.slot, reason: skipped.reason } }),
-        });
-        if (ok && prepared.recovery && request.acceptEpoch === this._runEpoch
-          && this._restoreSequence === request.acceptSeq + 1) {
-          this._publishRecovery({ slot, source: 'previous_generation', promoted: false,
-            recoveredSavedAt: prepared.env.savedAt, recoveredVersion: prepared.env.version });
+        // A successor press during the scan owns the veil — same fence as the
+        // no-save tail above and the failure tail below. Without it this
+        // finishing op emits envelopePrepared over the successor and opens a
+        // session whose bump silently consumes the successor's pre-open
+        // stamp as seq-stale (nowhere for a rollback record to rebase it).
+        if (this._successorLoadPressed(pressSeq, true)) return true;
+        // Resolve the pinned revision by headers only, before restore opens:
+        // a concurrent autosave that moved the slot fails this attempt
+        // cleanly (save:error below, old world intact) instead of loading
+        // bytes the attempt never opened.
+        const pinned = await this._resolveLoadRevisionPin(pin, address.slot, address.campaignId, backup)
+          .catch(() => false);
+        if (stale()) return true;
+        if (!pinned) {
+          reason = 'save_changed';
+        } else {
+          if (this._successorLoadPressed(pressSeq, true)) return true;
+          const skipped = latest && Object.values(cards).filter(row => row.reason
+            && compareOccupiedSlotNewestFirst(row, card) < 0).sort(compareOccupiedSlotNewestFirst)[0];
+          this.bus.emit('save:envelopePrepared', { slot, data: prepared.data });
+          const ok = await this._restorePreparedEnvelopeAsync(prepared, slot, {
+            ...request, campaignId: address.campaignId, recovered: prepared.recovery,
+            ...(skipped && { skippedNewer: { slot: skipped.slot, reason: skipped.reason } }),
+          });
+          if (ok && prepared.recovery && request.acceptEpoch === this._runEpoch
+            && this._restoreSequence === request.acceptSeq + 1) {
+            this._publishRecovery({ slot, source: 'previous_generation', promoted: false,
+              recoveredSavedAt: prepared.env.savedAt, recoveredVersion: prepared.env.version });
+          }
+          return ok;
         }
-        return ok;
+      } else {
+        reason = prepared.reason;
       }
-      reason = prepared.reason;
     } catch (error) {
       if (stale()) return true;
       if (error.message === 'Damaged save') reason = 'checksum';
       else if (!this._campaignId && slot === 'quick') reason = 'no_save';
     }
+    if (this._successorLoadPressed(pressSeq, true)) return true;
+    this._handBackDisplacedMode();
     this.bus.emit('save:error', { slot, reason });
     return false;
   },
@@ -2090,21 +2271,35 @@ export const save = {
     // newer restore may commit inside that window. A candidate stamped before that commit must
     // not overwrite the newer run — the guard lives at the destructive boundary so the same
     // check also fires when this request was queued mid-restore and drained later.
+    // An import is a press-like act (the save screen's chosen file/slot), so it
+    // notes its own press exactly like loadAsync: a second press during the
+    // scan fences this attempt's emit, while an unpressed failure still owns
+    // its receipt on sequence equality.
+    const pressSeq = this._noteLoadPress();
     const acceptSeq = this._restoreSequence;
     const acceptEpoch = this._runEpoch;
-    const request = { acceptSeq, acceptEpoch };
+    const request = { acceptSeq, acceptEpoch, acceptPressSeq: pressSeq };
     const prepared = await this._prepareEnvelopeStringAsync(raw);
     if (this._restoreRequestStale(request)) return prepared.ok && options.requireCommit !== true;
     if (!prepared.ok) {
       if (prepared.reason === 'superseded') return false;
-      this.bus.emit('save:error', {
-        slot,
-        reason: prepared.reason,
-        ...(prepared.limit != null ? { limit: prepared.limit } : {}),
-        ...(prepared.actual != null ? { actual: prepared.actual } : {}),
-      });
+      if (!this._successorLoadPressed(pressSeq, true)) {
+        this._handBackDisplacedMode();
+        this.bus.emit('save:error', {
+          slot,
+          reason: prepared.reason,
+          ...(prepared.limit != null ? { limit: prepared.limit } : {}),
+          ...(prepared.actual != null ? { actual: prepared.actual } : {}),
+        });
+      }
       return false;
     }
+    // Success twin of the failure fence above and the loadAsync fence at its
+    // scan tail: a successor press during the prepare scan owns the veil, so
+    // this finishing import must not open over it — its open bump would
+    // seq-stale-drop the successor's pre-open stamp with no rollback record
+    // (success leaves none) to rebase it.
+    if (this._successorLoadPressed(pressSeq, true)) return options.requireCommit !== true;
     return this._restorePreparedEnvelopeAsync(prepared, slot, {
       ...request, campaignId: options.campaignId, importProfile: prepared.env?.profile, requireCommit: options.requireCommit === true,
     });
@@ -2183,6 +2378,7 @@ export const save = {
       }
       const reason = adventureSaveIssue(env) || preMigrationSaveIssue(env.data);
       if (reason) return { ok: false, reason };
+      if (rawSalvageRefusal(env)) return { ok: false, reason: 'invalid_salvage' };
       await this._restoreFrameYield();
       let data = clonePlain(env.data);
       if (!runMigrations(data, ver)) return { ok: false, reason: 'migration_failed' };
@@ -2220,6 +2416,7 @@ export const save = {
       // Caller-owned imports still need isolation. Rollback already owns this snapshot.
       const reason = !detached && (adventureSaveIssue(env) || preMigrationSaveIssue(env.data));
       if (reason) return { ok: false, reason };
+      if (rawSalvageRefusal(env)) return { ok: false, reason: 'invalid_salvage' };
       const data = detached ? env.data : clonePlain(env.data);
       if (!runMigrations(data, ver)) return { ok: false, reason: 'migration_failed' };
       const contentIssue = savedContentIssue(data);
@@ -2232,11 +2429,85 @@ export const save = {
     }
   },
 
+  // Press sequence fences a failed restore's tail against a newer press: a load/new-game
+  // request landing while a restore runs increments this counter in the press task itself
+  // (before any await can defer it), so the tail can tell "superseded mid-restore" apart
+  // from a genuine failure of the current owner. Equality is the only read — counts differ.
+  _noteLoadPress() {
+    this._loadPressSeq = (Number.isSafeInteger(this._loadPressSeq) ? this._loadPressSeq : 0) + 1;
+    return this._loadPressSeq;
+  },
+
+  // `stamped`: the caller holds its own press stamp, so the counter alone decides. A queued
+  // transition is not evidence of a newer press there: an older New Game still waiting behind
+  // a restore must not silence the newest Continue (the Continue replaces it in the queue).
+  _successorLoadPressed(pressSeq, stamped = false) {
+    if (Number.isSafeInteger(pressSeq) && (this._loadPressSeq ?? 0) !== pressSeq) return true;
+    return !stamped && this._pendingRunTransition != null;
+  },
+
+  // A superseded failure leaves the displaced pre-'loading' mode for the newer press, which
+  // inherits it at session open or hands it back from its own failure. Once the newest press
+  // has itself settled failed, nobody else will, so an older failure hands the mode back.
+  _modeOwnedBySuccessor(pressSeq) {
+    return this._successorLoadPressed(pressSeq) && this._loadPressSettled !== this._loadPressSeq;
+  },
+
+  // The newest press settled failed: hand the displaced mode back now, unless an older
+  // session is still open (its own failure tail hands it back, seeing this press settled).
+  _handBackDisplacedMode() {
+    this._loadPressSettled = this._loadPressSeq;
+    if (!this._restoring) this._restoreStrandedLoadMode();
+  },
+
+  // A stamped claim (loadAsync / import lane) carries the press it noted at
+  // entry, so its failure tail fences against its own press — never the
+  // session singleton a later successor's session may have overwritten.
+  // Unstamped internal claims keep the session snapshot taken at open.
+  _claimPressSeq(options) {
+    if (options && Number.isSafeInteger(options.acceptPressSeq)) return options.acceptPressSeq;
+    return Number.isSafeInteger(this._restoreSessionPressSeq) ? this._restoreSessionPressSeq : null;
+  },
+
   // Restore sequence fences loads against other loads; run epoch fences them against New
   // Game and temporary launches. Both are needed because new-game does not open a restore.
   _restoreRequestStale(options = {}) {
-    return (options.acceptSeq != null && options.acceptSeq !== this._restoreSequence)
-      || (options.acceptEpoch != null && options.acceptEpoch !== this._runEpoch);
+    const seqStale = options.acceptSeq != null && options.acceptSeq !== this._restoreSequence;
+    const epochStale = options.acceptEpoch != null && options.acceptEpoch !== this._runEpoch;
+    if (!seqStale || epochStale) return epochStale;
+    // Rebase across a failure-tail rollback bump: the only session that
+    // opened since this claim was stamped is the rollback serving a failure
+    // this claim's press superseded (recorded in _handleLoadFailure*). The
+    // claim is still the latest press and no session has opened since the
+    // rollback, so the bump does not make it stale. A committed successor
+    // necessarily pressed later (counter moved past the claim) or opened
+    // without a rollback record, so it still fences the claim here.
+    const record = this._lastSupersededRollback;
+    return !(record && Number.isSafeInteger(record.pressSeq)
+      && Number.isSafeInteger(options.acceptPressSeq)
+      && options.acceptPressSeq === this._loadPressSeq
+      && options.acceptPressSeq > record.pressSeq
+      && options.acceptSeq < record.throughSequence
+      && this._restoreSequence === record.throughSequence);
+  },
+
+  // Stamped-claim fence for the post-scan awaits (rollback capture, locale):
+  // sequence equality alone misses a successor press that landed pre-open
+  // during the await, while no session has bumped the sequence yet. A
+  // rebased successor is still the latest press, so it passes; unstamped
+  // claims keep their sequence-only semantics. The press clause fences any
+  // press newer than this claim's stamp UNLESS the claim already won the
+  // deferral queue as the latest press (queueWonAsLatest, captured at defer
+  // time): a press landing during that claim's own await/scan/yield, before
+  // it ever queued, fences it here; a press landing during its queue wait
+  // must not retroactively fence the queue winner — it fences at its own
+  // seq gates once the winner commits (its acceptSeq predates the winner's
+  // open bump, with no rollback record to rebase across a plain success).
+  _stampedClaimSuperseded(options) {
+    return this._restoreRequestStale(options)
+      || (options?.queueWonAsLatest !== true
+        && Number.isSafeInteger(options?.acceptPressSeq)
+        && this._loadPressSeq !== options.acceptPressSeq);
   },
 
   _commitImportedProfile(result, slot, options, request) {
@@ -2255,7 +2526,10 @@ export const save = {
 
   _restorePreparedEnvelope(prepared, slot, options = {}) {
     const rollbackAttempt = options.rollback === true;
-    if (this._rollbackInProgress && !rollbackAttempt) return false;
+    // No _rollbackInProgress drop here: a rollback session holds _restoring,
+    // so the defer queue below owns successors arriving mid-rollback, and a
+    // successor drained by the rollback's own close must not re-block on the
+    // flag its _handleLoadFailure finally has not cleared yet.
 
     // NXI-234: a request stamped before a newer restore committed is stale — it resolves
     // handled without touching the newer world. Checked on every entry, including the
@@ -2268,17 +2542,23 @@ export const save = {
     // re-runs this full path, so its rollback snapshot reads the now-restored world instead
     // of being captured half-restored here and discarded. Rollback restores are internal and
     // must never defer.
-    if (this._restoring && !rollbackAttempt) {
-      this.deferRunTransition(() => {
+    if ((this._restoring || this._rollbackInProgress) && !rollbackAttempt) {
+      const queued = this.deferRunTransition(() => {
+        if (!this._restoring) this._rollbackInProgress = false;
         try {
           return this._restorePreparedEnvelope(prepared, slot, options);
         } catch (error) {
           console.error('[save] deferred restore failed', error);
-          this.bus.emit('save:error', { slot, reason: 'load_failed' });
+          if (!this._successorLoadPressed(this._claimPressSeq(options))) {
+            this.bus.emit('save:error', { slot, reason: 'load_failed' });
+          }
           return { restored: false, slot, error: true };
         }
       });
-      return true;
+      // Same drop window as the async twin: queued only while _restoring, so
+      // a rollback-tail arrival must fall through rather than report handled
+      // for a restore that will never run.
+      if (queued) return true;
     }
 
     let rollbackSnapshot = null;
@@ -2287,7 +2567,8 @@ export const save = {
         rollbackSnapshot = this._captureRollbackSnapshot();
       } catch (err) {
         console.error('[save] rollback snapshot failed', err);
-        if (options.emitError !== false) {
+        if (options.emitError !== false && !this._successorLoadPressed(this._claimPressSeq(options))) {
+          this._handBackDisplacedMode();
           this.bus.emit('save:error', {
             slot,
             reason: 'restore_prepare_failed',
@@ -2339,11 +2620,21 @@ export const save = {
     if (failure === null) return false;
     let rollbackError = null;
     this._rollbackInProgress = true;
+    // The rollback session bumps _restoreSequence at open. Record the bump
+    // (predicted +1; the rollback session stamps the actual value into this
+    // record at open — see _openRestoreSession) so _restoreRequestStale can
+    // rebase a press-successor of this failure across it instead of dropping
+    // it. Never correct the record after _restore returns: the rollback
+    // session's close drains a deferred successor synchronously, and that
+    // successor's own open bump would be recorded instead of the rollback's.
+    const rollbackRecord = { pressSeq: failure.pressSeq, throughSequence: this._restoreSequence + 1 };
+    this._lastSupersededRollback = rollbackRecord;
     try {
       const rollbackResult = this._restore(rollbackSnapshot.data, rollbackSnapshot.slot, {
         rollback: true,
         emitError: false,
         rollbackSnapshot: null,
+        supersededRollbackRecord: rollbackRecord,
       });
       if (!rollbackResult || rollbackResult.restored !== true) {
         throw new Error('rollback_restore_incomplete');
@@ -2352,6 +2643,12 @@ export const save = {
       rollbackError = rollbackErr;
     } finally {
       this._rollbackInProgress = false;
+    }
+    // An open that failed before stamping its bump leaves only the predicted
+    // throughSequence on the record: invalidate it so a later unrelated bump
+    // to the same value cannot rebase a stale claim across this failure.
+    if (!rollbackRecord.stamped && this._lastSupersededRollback === rollbackRecord) {
+      this._lastSupersededRollback = null;
     }
     this._endLoadFailure(failure, rollbackError);
     return false;
@@ -2372,11 +2669,16 @@ export const save = {
     if (failure === null) return false;
     let rollbackError = null;
     this._rollbackInProgress = true;
+    // Same open-stamp contract as the sync twin: the rollback session stamps
+    // this record at open, before its close-drain can bump past it.
+    const rollbackRecord = { pressSeq: failure.pressSeq, throughSequence: this._restoreSequence + 1 };
+    this._lastSupersededRollback = rollbackRecord;
     try {
       const rollbackResult = await this._restoreAsync(rollbackSnapshot.data, rollbackSnapshot.slot, {
         rollback: true,
         emitError: false,
         rollbackSnapshot: null,
+        supersededRollbackRecord: rollbackRecord,
       });
       if (!rollbackResult || rollbackResult.restored !== true) {
         throw new Error('rollback_restore_incomplete');
@@ -2385,6 +2687,11 @@ export const save = {
       rollbackError = rollbackErr;
     } finally {
       this._rollbackInProgress = false;
+    }
+    // Same open-stamp invalidation as the sync twin: a prediction whose
+    // session never opened must not survive to rebase a later claim.
+    if (!rollbackRecord.stamped && this._lastSupersededRollback === rollbackRecord) {
+      this._lastSupersededRollback = null;
     }
     this._endLoadFailure(failure, rollbackError);
     return false;
@@ -2395,7 +2702,8 @@ export const save = {
   // chunk ran, so the world is intact and there is nothing to roll back to.
   _deferredCaptureFailure(slot, options, captureError) {
     console.error('[save] rollback snapshot failed', captureError);
-    if (options.emitError !== false) {
+    if (!this._successorLoadPressed(this._claimPressSeq(options)) && options.emitError !== false) {
+      this._handBackDisplacedMode();
       this.bus.emit('save:error', {
         slot,
         reason: 'restore_prepare_failed',
@@ -2411,9 +2719,12 @@ export const save = {
   // fails still owes the player their mode back.
   _beginLoadFailure(err, slot, options, rollbackSnapshot, rollbackAttempt) {
     console.error('[save] load failed', err);
+    const pressSeq = this._claimPressSeq(options);
+    const successorPressed = this._successorLoadPressed(pressSeq);
     if (rollbackAttempt || !rollbackSnapshot || rollbackSnapshot.notNeeded) {
-      this._restoreStrandedLoadMode();
-      if (options.emitError !== false) {
+      if (!successorPressed) this._loadPressSettled = this._loadPressSeq;
+      this._restoreStrandedLoadMode(this._modeOwnedBySuccessor(pressSeq));
+      if (!successorPressed && options.emitError !== false) {
         this.bus.emit('save:error', {
           slot,
           reason: 'load_failed',
@@ -2428,18 +2739,30 @@ export const save = {
     }
     const strandedMode = this._restoreModeBeforeLoading;
     this._restoreModeBeforeLoading = null;
-    return { err, slot, options, strandedMode };
+    return { err, slot, options, strandedMode, pressSeq, runEpoch: this._runEpoch };
   },
 
   _endLoadFailure(failure, rollbackError) {
     const { err, slot, options, strandedMode } = failure;
+    // Re-checked here, after the rollback await: a press landing during the rollback
+    // supersedes this failure exactly as one landing during the restore does.
+    const successorPressed = this._successorLoadPressed(failure.pressSeq);
+    if (!successorPressed) this._loadPressSettled = this._loadPressSeq;
     // A failed rollback leaves mode 'loading' stranded exactly like the no-rollback case —
     // the nested session discarded the outer capture at open, so hand the local copy back.
-    if (rollbackError && strandedMode != null && this.state.mode === 'loading') {
-      this.state.mode = strandedMode;
-      this.bus.emit('mode:changed', { mode: strandedMode, previousMode: 'loading' });
+    // A New Game started meanwhile (epoch moved) owns the screen. A newer load that has not
+    // settled inherits the mode instead (its open keeps the channel while mode is 'loading').
+    if (rollbackError && strandedMode != null && this.state.mode === 'loading'
+      && failure.runEpoch === this._runEpoch) {
+      if (this._restoring || this._modeOwnedBySuccessor(failure.pressSeq)) {
+        if (this._restoreModeBeforeLoading == null) this._restoreModeBeforeLoading = strandedMode;
+      } else {
+        this._restoreModeBeforeLoading = null;
+        this.state.mode = strandedMode;
+        this.bus.emit('mode:changed', { mode: strandedMode, previousMode: 'loading' });
+      }
     }
-    if (options.emitError !== false) {
+    if (!successorPressed && options.emitError !== false) {
       const payload = {
         slot,
         reason: 'load_failed',
@@ -2459,7 +2782,9 @@ export const save = {
   // A chunk-level throw after the 'loading' flip leaves state.mode stranded — the veil
   // gate holds forever and the title stage is suppressed permanently. Without a rollback
   // (title-screen Continue) nothing else recovers it, so hand the mode back here.
-  _restoreStrandedLoadMode() {
+  // `ownedBySuccessor`: a newer press owns the veil, so the mode stays with the channel for it.
+  _restoreStrandedLoadMode(ownedBySuccessor = false) {
+    if (ownedBySuccessor) return;
     const strandedMode = this._restoreModeBeforeLoading;
     this._restoreModeBeforeLoading = null;
     if (strandedMode != null && this.state.mode === 'loading') {
@@ -2473,7 +2798,8 @@ export const save = {
   // optionally pre-captured rollback snapshot (captured during the worker roundtrip).
   async _restorePreparedEnvelopeAsync(prepared, slot, options = {}) {
     const rollbackAttempt = options.rollback === true;
-    if (this._rollbackInProgress && !rollbackAttempt) return false;
+    // No _rollbackInProgress drop here (sync twin carries the full note):
+    // mid-rollback successors queue below instead of being lost.
 
     // NXI-234: the worker prepare is the slow leg — a newer load may have committed while it
     // ran. Bail before capturing a rollback snapshot over a world this load must not touch.
@@ -2485,17 +2811,27 @@ export const save = {
     // defers whole — the deferred call re-runs this full path, so its rollback snapshot reads
     // the now-restored world instead of a half-restored one captured here. Rollback restores
     // are internal and must never defer.
-    if (this._restoring && !rollbackAttempt) {
+    if ((this._restoring || this._rollbackInProgress) && !rollbackAttempt) {
       let complete = null;
       const pending = options.requireCommit === true ? new Promise(resolve => { complete = resolve; }) : null;
-      this.deferRunTransition(async () => {
+      // Queue-win token, captured NOW at defer time: this claim is the queue
+      // winner only if it is still the latest press at this instant. A press
+      // already newer than its stamp means it never won as latest — the
+      // re-run's press clause must still fence it. A press landing later,
+      // during the queue wait, must not fence a winner captured as latest.
+      const queueWonAsLatest = Number.isSafeInteger(options.acceptPressSeq)
+        && this._loadPressSeq === options.acceptPressSeq;
+      const queued = this.deferRunTransition(async () => {
+        if (!this._restoring) this._rollbackInProgress = false;
         try {
-          const accepted = await this._restorePreparedEnvelopeAsync(prepared, slot, options);
+          const accepted = await this._restorePreparedEnvelopeAsync(prepared, slot, { ...options, deferredReRun: true, queueWonAsLatest });
           if (complete) complete(accepted === true);
           return accepted;
         } catch (error) {
           console.error('[save] deferred restore failed', error);
-          this.bus.emit('save:error', { slot, reason: 'load_failed' });
+          if (!this._successorLoadPressed(this._claimPressSeq(options))) {
+            this.bus.emit('save:error', { slot, reason: 'load_failed' });
+          }
           if (complete) complete(false);
           return { restored: false, slot, error: true };
         }
@@ -2505,7 +2841,12 @@ export const save = {
       } : null);
       // Slot requests report that the route was handled. Import's UI success means
       // committed: wait for the winning queued restore, or settle false if replaced.
-      return pending || true;
+      if (queued) return pending || true;
+      // deferRunTransition only queues while _restoring: in the rollback-tail
+      // window (_rollbackInProgress set, its session already closed) the
+      // callback is dropped, and a requireCommit pending would never settle.
+      // Fall through instead — the rollback world is closed, so the capture
+      // below reads exactly the state a drained re-run would read.
     }
 
     let rollbackSnapshot = null;
@@ -2530,9 +2871,14 @@ export const save = {
         rollbackSnapshot = { notNeeded: true };
       }
       if (rollbackSnapshotError) {
+        // Only a committed successor (sequence-stale) settles this capture
+        // failure handled. A merely-pressed successor fences the emit below
+        // (via _successorLoadPressed) but this claim still settles failed,
+        // mirroring the sync capture site and _deferredCaptureFailure.
         if (this._restoreRequestStale(options)) return options.requireCommit !== true;
         console.error('[save] rollback snapshot failed', rollbackSnapshotError);
-        if (options.emitError !== false) {
+        if (options.emitError !== false && !this._successorLoadPressed(this._claimPressSeq(options))) {
+          this._handBackDisplacedMode();
           this.bus.emit('save:error', {
             slot,
             reason: 'restore_prepare_failed',
@@ -2544,7 +2890,7 @@ export const save = {
       }
     }
 
-    if (!rollbackAttempt && this._restoreRequestStale(options)) return options.requireCommit !== true;
+    if (!rollbackAttempt && this._stampedClaimSuperseded(options)) return options.requireCommit !== true;
     const commitRequest = { acceptSeq: this._restoreSequence, acceptEpoch: this._runEpoch };
     try {
       // Test seams stub the synchronous _restore twin alone; honoring it keeps those
@@ -2561,7 +2907,21 @@ export const save = {
       const committed = this._commitImportedProfile(result, slot, options, commitRequest);
       return options.requireCommit === true ? committed : true;
     } catch (err) {
-      return this._handleLoadFailureAsync(err, slot, options, rollbackSnapshot, rollbackAttempt);
+      try {
+        return await this._handleLoadFailureAsync(err, slot, options, rollbackSnapshot, rollbackAttempt);
+      } catch (handleErr) {
+        // The failure tail itself threw (a throwing listener on its emits, a
+        // stubbed _beginLoadFailure): the route still settles failed here,
+        // never rejects out of the envelope into the loadAsync/import
+        // caller. The receipt is the plain fenced load_failed the deferred
+        // wrapper emits for the same escape — no _begin/_end payload keys.
+        console.error('[save] load failure handling failed', handleErr);
+        if (options.emitError !== false && !this._successorLoadPressed(this._claimPressSeq(options))) {
+          this._handBackDisplacedMode();
+          this.bus.emit('save:error', { slot, reason: 'load_failed' });
+        }
+        return false;
+      }
     }
   },
 
@@ -2650,7 +3010,9 @@ export const save = {
           return this._restore(data, slot, options);
         } catch (error) {
           console.error('[save] deferred restore failed', error);
-          this.bus.emit('save:error', { slot, reason: 'load_failed' });
+          if (!this._successorLoadPressed(this._claimPressSeq(options))) {
+            this.bus.emit('save:error', { slot, reason: 'load_failed' });
+          }
           return { restored: false, slot, error: true };
         }
       });
@@ -2707,33 +3069,64 @@ export const save = {
   async _restoreAsync(data, slot, options = {}) {
     if (options.rollback !== true && typeof this.helpers?.prepareLocale === 'function') {
       const sequence = this._restoreSequence;
+      // Stamped claims fence on _stampedClaimSuperseded: stale-or-successor-
+      // press, rebasing across a rollback bump (see _restoreRequestStale's
+      // record conjunct — a rebased successor is still the latest press, so
+      // the press clause passes it): a raw sequence mismatch here would drop
+      // that successor, while stale alone would miss a press that landed
+      // pre-open during this await. The raw snapshot only fences unstamped
+      // claims, which carry no stamp for the rebase to recognize.
+      const supersededDuringLocale = () => this._stampedClaimSuperseded(options)
+        || (options.acceptSeq == null && sequence !== this._restoreSequence);
       if (this._restoreRequestStale(options)) {
         return { restored: false, superseded: true, stale: true, slot };
       }
       const profile = this._readProfileSettings?.();
       // Match the existing settings restore precedence: the profile wins over the slot.
       const locale = profile?.locale || data?.settings?.locale || this.state.settings?.locale || 'en-US';
-      await this.helpers.prepareLocale(locale);
-      if (sequence !== this._restoreSequence || this._restoreRequestStale(options)) {
+      try {
+        await this.helpers.prepareLocale(locale);
+      } catch (error) {
+        // A rejection after a successor committed is superseded exactly like
+        // a resolve then (supersededDuringLocale above). A genuine rejection
+        // rethrows into _handleLoadFailureAsync, where _beginLoadFailure
+        // fences on this claim's acceptPressSeq.
+        if (supersededDuringLocale()) {
+          return { restored: false, superseded: true, stale: true, slot };
+        }
+        throw error;
+      }
+      if (supersededDuringLocale()) {
         return { restored: false, superseded: true, stale: true, slot };
       }
     }
     if (this._restoring) {
       const marker = { queued: true, stale: true, slot };
+      // Same queue-win token as the envelope lane, recaptured at THIS defer:
+      // the locale leg above already fenced any press landing during its
+      // await, so a claim reaching here was latest when its fence passed —
+      // but a re-run of an envelope-deferred claim can be superseded while
+      // it waits here, and then it must not keep an older win token.
+      const queueWonAsLatest = Number.isSafeInteger(options.acceptPressSeq)
+        && this._loadPressSeq === options.acceptPressSeq;
       this.deferRunTransition(() => {
         try {
           // The deferred continuation inherits this lane's pacing contract: the close
           // that drains it can run after the veil cleared, so re-entering the SYNC
           // _restore there would pay the whole generator inside one live-flight frame.
           // Same chunk sequence, just frame-gated like the original request.
-          return this._restoreAsync(data, slot, options).catch((error) => {
+          return this._restoreAsync(data, slot, { ...options, deferredReRun: true, queueWonAsLatest }).catch((error) => {
             console.error('[save] deferred restore failed', error);
-            this.bus.emit('save:error', { slot, reason: 'load_failed' });
+            if (!this._successorLoadPressed(this._claimPressSeq(options))) {
+              this.bus.emit('save:error', { slot, reason: 'load_failed' });
+            }
             return { restored: false, slot, error: true };
           });
         } catch (error) {
           console.error('[save] deferred restore failed', error);
-          this.bus.emit('save:error', { slot, reason: 'load_failed' });
+          if (!this._successorLoadPressed(this._claimPressSeq(options))) {
+            this.bus.emit('save:error', { slot, reason: 'load_failed' });
+          }
           return { restored: false, slot, error: true };
         }
       });
@@ -2831,6 +3224,7 @@ export const save = {
     // save:restoring resets state.run even when this attempt later fails or rolls back.
     this._retainTemporaryCampaignState();
     this._restoring = true;
+    this._restoreSessionPressSeq = Number.isSafeInteger(this._loadPressSeq) ? this._loadPressSeq : 0;
     let timeEffects = null;
     let restoreSource = null;
     try {
@@ -2849,10 +3243,22 @@ export const save = {
     const transitionToken = admitting && beginLoadedGameTransition ? beginLoadedGameTransition() : null;
     // Per-session channel for the mid-restore 'loading' flip: a chunk-level throw must hand
     // the pre-flip mode back to the failure path, or the veil gate stays armed forever.
-    this._restoreModeBeforeLoading = null;
+    // Opening while still 'loading' means this session displaced a predecessor that never
+    // handed its mode back (superseded mid-restore): inherit that mode, since this walk will
+    // not flip (and so not record) it again.
+    if (state.mode !== 'loading') this._restoreModeBeforeLoading = null;
     timeEffects = createTimeEffects(state); // fixtures may call _restore without init()
     this._beginRestoreSequence();
     restoreSource = `save:restore:${this._restoreSequence}`;
+    // A failure-tail rollback stamps its rebase record with the sequence its
+    // own session opened at — now, before any chunk or close-drain successor
+    // can bump past it. The handler must not correct the record after restore
+    // returns: _closeRestoreSession drains a deferred successor synchronously,
+    // and that successor's open would otherwise be recorded as the rollback's.
+    if (options?.rollback === true && options.supersededRollbackRecord) {
+      options.supersededRollbackRecord.throughSequence = this._restoreSequence;
+      options.supersededRollbackRecord.stamped = true;
+    }
     // A sector:enter tail pending at restore start drains during the restore's early yields
     // while the last live serial still sits on state.world — mint a fresh epoch now so every
     // pre-restore payload mismatches the enterEpoch guards from the first yield onward (the
@@ -3246,6 +3652,15 @@ export const save = {
       // 12. restore semantic SG-03 combat state after all save-restored actor ids are remapped.
       yield* restore('combat');
       yield 'combat-ledger-restored';
+      // FND-LIFE-64: pirate toll/yield outcomes rebind onto the just-restored hulls
+      // through the session remap and re-stamp their outcome before the first tick —
+      // a paid deal stays paid, a refused attack stays hostile, a yield offer stays
+      // answerable. Absent key (pre-v34 slot) reaches deserialize as undefined →
+      // fresh bag, exactly like claims. Yield labels mirror the restore paint points.
+      restore('pirateParley');
+      yield 'pirate-parley-restored';
+      restore('pirateDisengage');
+      yield 'pirate-disengage-restored';
       // Rig Workshop: after persistent entity ids and the combat ledger are remapped,
       // before deferred native reconciliation / save:loaded. Corrupt or conflicting
       // machine identity throws into the session rollback path (feature integration).
@@ -3356,6 +3771,11 @@ export const save = {
       yield* restore('lawSecurity');
       yield 'law-security-restored';
       yield* restore('fieldDepletion');
+      // FND-LIFE-64: rumour heat + counter-intel receipts land in the ledger tail,
+      // before save:loaded, so a repeated intel emit after Continue dedupes on the
+      // restored receipt instead of replaying its route danger/convoy deltas.
+      restore('pirateRumor');
+      yield 'pirate-rumor-restored';
       // Interleave frame releases between independent deserializes: each group above owns a
       // disjoint ledger, so a yield here can't reorder anything the sim observes — it only keeps
       // the restore progress ring painting instead of freezing inside a long await window.
@@ -3701,6 +4121,12 @@ export const save = {
     // Release this failed session's physics barrier before a newer queued route can
     // install its native world. The older epilogue must not cancel that newer restore.
     if (restoreError != null) this.registry?.get?.('physics')?.cancelRestore?.();
+    // Success or supersession owns 'loading' from here — the pending finalizer (or the newer
+    // route) drives the exit, so the stranded-mode channel for THIS session is spent. Spent
+    // before the drain, so a drained successor does not inherit a committed session's mode.
+    // A failed session keeps it: the drained successor inherits it, or its failure tail
+    // hands it back.
+    if (restoreError == null) this._restoreModeBeforeLoading = null;
     if (pendingRunTransition) {
       try {
         drainedRunTransition = pendingRunTransition();
@@ -3722,9 +4148,6 @@ export const save = {
       }
       throw restoreError;
     }
-    // Success or supersession owns 'loading' from here — the pending finalizer (or the newer
-    // route) drives the exit, so the stranded-mode channel for THIS session is spent.
-    this._restoreModeBeforeLoading = null;
     if (s.superseded) {
       return { restored: false, stale: true, superseded: true, slot, drained: drainedRunTransition };
     }
@@ -4454,7 +4877,7 @@ export const save = {
     delete spec.activity;
     const e = this.helpers.spawnEntity(spec);
     attachSavedActivity(e, savedActivity);
-    state.playerId = e.id;
+    if (!assignPilotSeat(state, e)) throw new Error('Restored pilot was replaced during spawn');
     state.nextEntityId = Math.max(state.nextEntityId, e.id + 1);
     if (entityIdRemap) {
       entityIdRemap.set('player', e.id);
@@ -4809,15 +5232,18 @@ export const save = {
       return;
     }
     if (typeof FileReader === 'undefined') { if (cb) cb(false); return; }
-    // Same currency stamp the async load lanes take: the file read resolves on a later task,
-    // and a restore that commits in between owns the error channel — a superseded import's
-    // read failure must not reach the player over the newer run.
+    // Same currency stamp the async load lanes take, press included: the file
+    // read resolves on a later task, and a restore that commits in between owns
+    // the error channel — a superseded import's read failure must not reach the
+    // player over the newer run, and a successor press during the read must
+    // fence the onload import before it can open over the successor.
+    const pressSeq = this._noteLoadPress();
     const acceptSeq = this._restoreSequence;
     const acceptEpoch = this._runEpoch;
-    const request = { acceptSeq, acceptEpoch };
+    const request = { acceptSeq, acceptEpoch, acceptPressSeq: pressSeq };
     const reader = new FileReader();
     reader.onload = () => {
-      if (this._restoreRequestStale(request)) { if (cb) cb(false); return; }
+      if (this._restoreRequestStale(request) || this._successorLoadPressed(pressSeq)) { if (cb) cb(false); return; }
       const out = this.importString(String(reader.result || ''), slot);
       // Imports restore through the sliced async lane and report on resolution; rejection
       // paths still return a sync bool.
@@ -4825,7 +5251,7 @@ export const save = {
       else if (cb) cb(!!out);
     };
     reader.onerror = () => {
-      if (!this._restoreRequestStale(request)) {
+      if (!this._restoreRequestStale(request) && !this._successorLoadPressed(pressSeq)) {
         this.bus.emit('save:error', { slot: 'import', reason: 'read_failed' });
       }
       if (cb) cb(false);
@@ -4895,9 +5321,10 @@ function normalizeRestorableData(save, data, { rollback = false } = {}) {
   // can be restoring an actual temporary flight after a failed load.
   if (!rollback && data.player.combatProfile === 'crucible') delete data.player.combatProfile;
   data.cargo = normalizeCargoSaveRecord(data.cargo);
-  data.salvage = data.salvage && typeof data.salvage === 'object' && !Array.isArray(data.salvage)
-    ? data.salvage
-    : {};
+  // Only an ABSENT salvage section defaults to {}; a present malformed one rides
+  // through to prepareSaveSections so validSalvage refuses the load as
+  // invalid_salvage instead of this lane silently refilling worked wrecks.
+  if (data.salvage == null) data.salvage = {};
   data.world = normalizeWorldSaveRecord(data.world);
   data.entities.player = normalizePlayerEntitySave(savedPlayer, data.player);
   return prepareSaveSections(save, data);
@@ -5515,6 +5942,16 @@ function foldNestedSection(save, state, host, section) {
 
 registerBaseSaveSections({ clonePlain });
 
+// FND-LIFE-65 repair-3: refuse a raw salvage section that validation would
+// reject (or that clonePlain would discard wholesale via its isMesh /
+// proto-family lane) BEFORE the clone, in both prepare paths — after cloning
+// there is nothing left for the section validator to refuse.
+function rawSalvageRefusal(env) {
+  const raw = env && env.data && typeof env.data === 'object' ? env.data.salvage : null;
+  if (raw == null) return false;
+  return !validSalvage(raw) || salvageCloneRoutePresent(raw);
+}
+
 function clonePlain(v) {
   if (v == null) return v;
   const t = typeof v;
@@ -5820,6 +6257,9 @@ function sanitizeRestoredSettings(settings) {
   s.gameplay.aiBackend = DEFAULT_AI_BACKEND;
   // Saves written before the legacy flight system was deleted carry a backend name; it is ignored.
   delete s.gameplay.flightBackend;
+  // Converge-deleted flags never resurrect from an old save.
+  delete s.gameplay.simCore;
+  if (s.video && typeof s.video === 'object' && !Array.isArray(s.video)) delete s.video.photoFilters;
   // H15: never restore runtimeProfile from save — it is selected by the runtime host.
   if (Object.prototype.hasOwnProperty.call(s.gameplay, 'runtimeProfile')) {
     delete s.gameplay.runtimeProfile;

@@ -124,6 +124,57 @@ function expectUniqueRequests(calls, label) {
   assert.equal(new Set(keys).size, keys.length, `${label}: each actual file and slot loads once`);
 }
 
+test('a failed replacement keeps the last completed cast across overlapping arrivals and a retry', async () => {
+  const sim = createSimulation({ seed: 4242, systems: [world], updateOrder: [] });
+  const { state } = sim;
+  const origin = 'sector_ceres_belt', destination = 'sector_helios_prime';
+  sim.registry.get('world').enterSector(origin);
+  state.run = { kind: 'adventure' };
+  const owner = { state, scene: new THREE.Scene(), renderer: { properties: {} }, _renderGraph: {} };
+  const asset = { geometry: new THREE.BoxGeometry(), material: new THREE.MeshStandardMaterial() };
+  const start = (id, source, prepare = async () => {}, approach = false) => prepareAdventureSector(owner, id, {
+    lease: source.lease, prepare, approach, yieldToMain: async () => {},
+  });
+  const original = recordingLease(asset);
+  await start(origin, original);
+  const departure = owner._adventureSector;
+  const originalReady = departure.ready;
+  sim.registry.get('world').enterSector(destination);
+
+  let finish, started;
+  const gate = new Promise(resolve => { finish = resolve; });
+  const inFlight = new Promise(resolve => { started = resolve; });
+  const stale = recordingLease(asset);
+  const earlier = start(destination, stale, () => { started(); return gate; });
+  await inFlight;
+  const failure = new Error('destination upload failed');
+  const failed = recordingLease(asset);
+  await assert.rejects(start(destination, failed, async () => { throw failure; }), e => e === failure);
+  finish();
+  assert.equal((await earlier).superseded, true);
+  assert.equal(stale.released.length, 1);
+  assert.deepEqual(failed.released, ['sector-preparation-failed']);
+  assert.equal(owner._adventureSector, departure);
+  assert.equal(departure.ready, originalReady);
+  assert.deepEqual(original.released, [], 'neither the failure nor a late finalizer retires the last good cast');
+
+  const retry = recordingLease(asset);
+  await start(destination, retry, async () => {}, true);
+  const restored = await render._prepareAdventureSector.call(owner, () => true);
+  assert.equal(restored.carried, restored.requested);
+  assert.ok(restored.carried > 0);
+  assert.equal(owner._adventureSector.report, restored);
+  assert.deepEqual(original.released, ['sector-departed']);
+  assert.deepEqual(retry.released, []);
+
+  const invalid = recordingLease(asset);
+  const lost = await start(origin, invalid, async () => { owner.renderer.properties = {}; });
+  assert.equal(lost.superseded, true);
+  assert.deepEqual(invalid.released, ['sector-superseded']);
+  assert.deepEqual(retry.released, ['sector-departed'], 'a dead device cannot supply a rollback lease');
+  assert.equal(owner._adventureSector.lease.isActive(), false);
+});
+
 test('Continue loads the exact saved fitted loadout once and reuses the completed lease', async () => {
   const sim = createSimulation({ seed: 4242, systems: [world], updateOrder: [] });
   const { state } = sim;
@@ -280,4 +331,153 @@ test('a diverted approach releases its staged lease and prepares the real destin
   const abandoned = await approachReady;
   assert.equal(abandoned.superseded, true, 'the diverted approach cannot publish over the live destination');
   assert.equal(owner._adventureSector.report.sectorId, 'sector_ceres_belt');
+});
+
+test('a failed Adventure approach preparation retires its lease once and the same destination can be retried', async () => {
+  const sim = createSimulation({ seed: 4242, systems: [world], updateOrder: [] });
+  const { state } = sim;
+  sim.registry.get('world').enterSector('sector_ceres_belt');
+  state.run = { kind: 'adventure' };
+  const owner = { state, scene: new THREE.Scene(), renderer: {} };
+  const geometry = new THREE.BoxGeometry();
+  const material = new THREE.MeshStandardMaterial();
+  const destination = 'sector_ceres_belt';
+  const boom = new Error('Adventure sector upload incomplete');
+  const encounters = [];
+  const failing = recordingLease({ geometry, material });
+  const failedReady = prepareAdventureSector(owner, destination, {
+    approach: true, lease: failing.lease, yieldToMain: async () => {},
+    prepare: async (_, [root]) => {
+      if (root.userData.openingWarmExemplar) return;
+      if (root.userData.solstice) {
+        encounters.push(root);
+        return;
+      }
+      throw boom;
+    },
+  });
+  // The live approach consumer publishes the attempt before awaiting it.
+  owner._nextAdventureSector.ready = failedReady;
+  await assert.rejects(failedReady, error => error === boom);
+  const failedSector = owner._nextAdventureSector;
+  assert.equal(failedSector.report.sectorId, destination);
+  assert.equal(failedSector.report.failed, true, 'the exact failed report is marked');
+  assert.equal(failedSector.report.error, boom, 'the original error is kept on the failed report');
+  assert.equal(failedSector.report.pending, false);
+  assert.equal(failedSector.report.superseded, false, 'a failed current attempt is failed, not superseded');
+  assert.equal(failedSector.lease.isActive(), false, 'a failed preparation leaves no live lease to suppress a retry');
+  assert.deepEqual(failing.released, ['sector-preparation-failed']);
+  assert.equal(encounters.length, 3);
+  assert.ok(encounters.every(root => root.userData.solsticeDisposed),
+    'retiring the failed lease disposes its encounter roots once');
+  // A later diversion or teardown cannot release the retired lease again.
+  failedSector.lease.release('sector-diverted');
+  assert.equal(failing.released.length, 1);
+
+  // A superseding approach to a different sector prepares normally and its
+  // prior-sector retirement does not release the failed lease a second time.
+  const other = recordingLease({ geometry, material });
+  const otherReport = await prepareAdventureSector(owner, 'sector_helios_prime', {
+    approach: true, lease: other.lease, yieldToMain: async () => {}, prepare: async () => {},
+  });
+  assert.equal(otherReport.failed, false);
+  assert.equal(otherReport.superseded, false);
+  assert.equal(otherReport.prepared, otherReport.requested);
+  assert.equal(other.lease.isActive(), true);
+  assert.deepEqual(other.released, []);
+  assert.equal(failing.released.length, 1);
+
+  // The identical destination retries with a fresh lease. One optional
+  // record failing to load stays a missing record, not a preparation failure.
+  const missing = adventureSectorRequests(state, destination)[0];
+  assert.ok(missing, 'the retry destination names at least one request');
+  const retryCalls = [];
+  const retryReleased = [];
+  let retryActive = true;
+  const retryLease = {
+    isActive: () => retryActive,
+    load: async (url, options = {}) => {
+      retryCalls.push({ url, slot: options.slot || null });
+      if (url === missing.url && options.slot === missing.slot) throw new Error('optional asset unavailable');
+      return {
+        bounds: { size: [1, 1, 1] },
+        primitives: [{ geometry, material, name: url }],
+      };
+    },
+    release: (reason = 'released') => { retryActive = false; retryReleased.push(reason); },
+  };
+  const retryReport = await prepareAdventureSector(owner, destination, {
+    approach: true, lease: retryLease, yieldToMain: async () => {}, prepare: async () => {},
+  });
+  assert.equal(retryReport.failed, false);
+  assert.equal(retryReport.superseded, false);
+  assert.deepEqual(retryReport.missing, [missing.url], 'an optional missing record stays missing, not failed');
+  assert.equal(retryReport.prepared, retryReport.requested - 1);
+  assert.equal(retryLease.isActive(), true, 'a successful retry lease is not retired early');
+  assert.deepEqual(retryReleased, []);
+  expectUniqueRequests(retryCalls, 'retried destination');
+  assert.equal(owner._nextAdventureSector.report.sectorId, destination);
+  assert.deepEqual(other.released, ['sector-departed'],
+    'the superseded successful approach is retired once at the retry handoff boundary');
+});
+
+test('an adopted Adventure approach that rejects is retired once by the arrival and can be retried', async () => {
+  const sim = createSimulation({ seed: 4242, systems: [world], updateOrder: [] });
+  const { state } = sim;
+  sim.registry.get('world').enterSector('sector_ceres_belt');
+  state.run = { kind: 'adventure' };
+  const owner = { state, scene: new THREE.Scene(), renderer: {} };
+  const geometry = new THREE.BoxGeometry();
+  const material = new THREE.MeshStandardMaterial();
+  const destination = 'sector_helios_prime';
+  let rejectGate;
+  const gate = new Promise((_, reject) => { rejectGate = reject; });
+  const approach = recordingLease({ geometry, material });
+  const approachReady = prepareAdventureSector(owner, destination, {
+    approach: true, lease: approach.lease, yieldToMain: async () => {},
+    prepare: async (_, [root]) => {
+      if (root.userData.openingWarmExemplar || root.userData.solstice) return;
+      await gate;
+    },
+  });
+  owner._nextAdventureSector.ready = approachReady;
+  const adoptedLease = owner._nextAdventureSector.lease;
+  const adoptedReport = owner._nextAdventureSector.report;
+  sim.registry.get('world').enterSector(destination);
+  const arriving = prepareAdventureSector(owner, destination, {
+    yieldToMain: async () => {}, prepare: async () => {},
+  });
+  assert.equal(owner._nextAdventureSector, null, 'the arrival takes the approach slot');
+  assert.equal(owner._adventureSector.lease, adoptedLease, 'the arrival adopts the pending approach lease');
+  assert.deepEqual(approach.released, [], 'adoption alone does not retire the lease');
+
+  const boom = new Error('Adventure sector upload incomplete');
+  rejectGate(boom);
+  await assert.rejects(approachReady, error => error === boom);
+  await assert.rejects(arriving, error => error === boom);
+  assert.equal(adoptedReport.failed, true);
+  assert.equal(adoptedReport.error, boom);
+  assert.equal(adoptedReport.pending, false);
+  const arrivalReport = owner._adventureSector.report;
+  assert.equal(arrivalReport.sectorId, destination);
+  assert.equal(arrivalReport.failed, true, 'the adopting arrival marks its own failed report');
+  assert.equal(arrivalReport.error, boom);
+  assert.equal(arrivalReport.pending, false);
+  assert.equal(adoptedLease.isActive(), false, 'the adopting arrival retires the shared lease');
+  assert.deepEqual(approach.released, ['sector-preparation-failed'],
+    'the underlying lease fires exactly once across approach and arrival');
+  adoptedLease.release('renderer-destroyed');
+  assert.equal(approach.released.length, 1, 'teardown after retirement cannot release again');
+
+  const retry = recordingLease({ geometry, material });
+  const report = await prepareAdventureSector(owner, destination, {
+    lease: retry.lease, yieldToMain: async () => {}, prepare: async () => {},
+  });
+  assert.equal(report.failed, false);
+  assert.equal(report.superseded, false);
+  assert.equal(report.prepared, report.requested);
+  assert.equal(retry.lease.isActive(), true, 'the retry lease stays live for the current sector');
+  assert.deepEqual(retry.released, []);
+  assert.deepEqual(approach.released, ['sector-preparation-failed'],
+    'the retry handoff does not release the adopted lease a second time');
 });

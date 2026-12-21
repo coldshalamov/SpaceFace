@@ -53,8 +53,10 @@ function view(rows, publish, flush) {
       if (!field || typeof raw !== 'string') throw new Error('Invalid player record');
       if (field === 'resume' && JSON.parse(raw).data === null) raw = null;
       if ((rows[field] ?? null) === raw) return;
-      rows[field] = raw;
+      // A rejected send must leave the old value visible so an identical
+      // retry still publishes to the page that owns persistence.
       publish(field, raw);
+      rows[field] = raw;
     },
     flush,
   };
@@ -76,11 +78,19 @@ export function installPlayerProfile({ port, rows }) {
     for (const resolve of drains.values()) resolve({ ok: false, reason: 'profile_closed' });
     drains.clear();
   });
-  active = view(rows, (field, raw) => port.postMessage({ type: 'record', field, raw }),
+  active = view(rows, (field, raw) => {
+    if (closed) throw new Error('profile_closed');
+    port.postMessage({ type: 'record', field, raw });
+  },
     () => new Promise(resolve => {
       if (closed) return resolve({ ok: false, reason: 'profile_closed' });
-      drains.set(++serial, resolve);
-      port.postMessage({ type: 'drain', id: serial });
+      const id = ++serial;
+      drains.set(id, resolve);
+      try { port.postMessage({ type: 'drain', id }); }
+      catch (error) {
+        drains.delete(id);
+        resolve({ ok: false, reason: error?.message || 'profile_send_failed' });
+      }
     }));
   active.publishRace = (key, value, base) => port.postMessage({ type: 'race', key, value, base });
   return active;
@@ -145,9 +155,11 @@ export function openPlayerProfile(host, gameVersion, merge = {}) {
   }
 
   const ready = Promise.all(Object.keys(slots).map(load)).then(() => {
-    Object.assign(rows, stored);
+    // Writes queued while the reads were in flight already own their rows
+    // (and stay dirty for commit); only untouched slots take stored bytes.
+    for (const slot of Object.keys(stored)) if (!dirty.has(slot)) rows[slot] = stored[slot];
     delete rows.meta;
-    rows.crucible = joinCrucible(stored.crucible, stored.meta);
+    if (!dirty.has('crucible')) rows.crucible = joinCrucible(stored.crucible, stored.meta);
     loaded = true;
   });
 
@@ -382,45 +394,52 @@ export function openPlayerProfile(host, gameVersion, merge = {}) {
   }
 
   async function commit() {
-    await ready;
-    const retried = new Set();
-    for (const [slot, raw] of dirty) {
-      const handle = slots[slot];
-      const previous = generations[slot];
-      if (previous === undefined || (slot === 'crucible' && generations.meta === undefined)
-        || (slot === 'meta' && generations.crucible === undefined)) {
-        storage.onWriteError?.(failures.get(slot) ?? failures.values().next().value);
-        continue;
-      }
-      try {
-        if (raw === null) {
-          if (previous !== null) await handle.delete(slot, previous);
-          generations[slot] = null;
-        } else if (raw !== stored[slot]) {
-          const generation = slot === 'resume' && previous === null ? newResumeGeneration() : (previous ?? 0) + 1;
-          await handle.write(slot, {
-            kind: handle === swarm ? 'swarm' : 'profile', campaignId: null, schema: 1, gameVersion,
-            savedAt: wallNowIso(), generation, playtime: 0, card: { name: slot },
-          }, encoder.encode(raw), previous);
-          generations[slot] = generation;
+    try {
+      await ready;
+      const retried = new Set();
+      for (const [slot, raw] of dirty) {
+        const handle = slots[slot];
+        const previous = generations[slot];
+        if (previous === undefined || (slot === 'crucible' && generations.meta === undefined)
+          || (slot === 'meta' && generations.crucible === undefined)) {
+          storage.onWriteError?.(failures.get(slot) ?? failures.values().next().value);
+          continue;
         }
-        stored[slot] = raw;
-        failures.delete(slot);
-        reported.delete(slot);
-        const next = dirty.get(slot);
-        dirty.delete(slot);
-        if (next !== raw) dirty.set(slot, next);
-      } catch (error) {
-        if (!retried.has(slot) && error.message.endsWith('Save generation changed')) {
-          retried.add(slot);
-          try {
-            await reconcile(slot, error);
-            continue;
-          } catch (readError) { error = readError; }
+        try {
+          if (raw === null) {
+            if (previous !== null) await handle.delete(slot, previous);
+            generations[slot] = null;
+          } else if (raw !== stored[slot]) {
+            const generation = slot === 'resume' && previous === null ? newResumeGeneration() : (previous ?? 0) + 1;
+            await handle.write(slot, {
+              kind: handle === swarm ? 'swarm' : 'profile', campaignId: null, schema: 1, gameVersion,
+              savedAt: wallNowIso(), generation, playtime: 0, card: { name: slot },
+            }, encoder.encode(raw), previous);
+            generations[slot] = generation;
+          }
+          stored[slot] = raw;
+          failures.delete(slot);
+          reported.delete(slot);
+          const next = dirty.get(slot);
+          dirty.delete(slot);
+          if (next !== raw) dirty.set(slot, next);
+        } catch (error) {
+          if (!retried.has(slot) && error.message.endsWith('Save generation changed')) {
+            retried.add(slot);
+            try {
+              await reconcile(slot, error);
+              continue;
+            } catch (readError) { error = readError; }
+          }
+          failures.set(slot, error);
+          storage.onWriteError?.(error);
         }
-        failures.set(slot, error);
-        storage.onWriteError?.(error);
       }
+    } finally {
+      // Close the slot before this promise settles. An edit queued from a
+      // reaction to the last write must start its own commit instead of
+      // trusting a loop that has already exited to pick it up.
+      pending = null;
     }
   }
 
@@ -431,13 +450,13 @@ export function openPlayerProfile(host, gameVersion, merge = {}) {
       raw = split.crucible;
     }
     dirty.set(field, raw);
-    pending ??= commit().finally(() => { pending = null; });
+    pending ??= commit();
   }
 
   async function flush() {
     await ready;
     if (pending) await pending;
-    if (dirty.size) await (pending ??= commit().finally(() => { pending = null; }));
+    if (dirty.size) await (pending ??= commit());
     // Keep retryable writes queued, but allow a second close after warning
     // the player. A quit checkpoint gets a fresh timestamp on each attempt.
     let failure = conflict;

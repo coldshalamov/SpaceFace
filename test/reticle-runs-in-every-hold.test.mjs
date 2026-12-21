@@ -62,7 +62,13 @@ test('the glyph sits at the target plus the sim lead; no lead rides the target c
   const g = reticle._debug.glyph;
   assert.ok(g.on && g.alpha > 0.9, 'glyph shows once locked');
   assert.ok(Math.abs(g.x - 52) < 0.5 && Math.abs(g.z - 3) < 0.5, `glyph at lead point, got ${g.x},${g.z}`);
-  assert.equal(reticle._debug.alphas[reticle._debug.I_CORE], 0, 'no core while locked');
+  assert.equal(reticle._debug.points.geometry.instanceCount, 1, 'a settled lock draws the glyph and no second sight');
+  // Dragging the leash pulls a strand, never the aim: the guns do not move with it.
+  fake.state.render.pointerLeash = { x: 80, y: 0 };
+  drive(reticle, fake.state, 20);
+  assert.ok(reticle._debug.lean.x > 5, 'the strand is pulled');
+  assert.equal(reticle._debug.glyph.x, 52, 'the glyph stays on the sim aim');
+  fake.state.render.pointerLeash = { x: 0, y: 0 };
   // The target moves: the lead point moves with it.
   fake.state.entities.get(9).pos.x = 100;
   drive(reticle, fake.state, 2);

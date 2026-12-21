@@ -4,6 +4,34 @@ This page holds the reference targets, the laptop pass line and dated readings.
 The [work list](fh2-jobs.json) sets dependencies. See the [engine map](../../design/program/engine/TARGET.md)
 for live ownership and [playable flight](../../design/overhaul/10_ENGINE.md) for the actions to observe.
 
+## Batch scoreboard
+
+One row for each integrated batch, newest first. See the [director's order](../../build_map.md#directors-order--20-december-2026). Fly the Foundry to round 6 and Helios on one build. Write "not measured" where a reading is missing. A packaged build on the target laptop is the only row that answers the pass line. A source row locates faults.
+
+| Date | Build | Swarm Launch to control | Adventure Launch to control | Frames per second, average and worst | World pace | Again |
+| --- | --- | ---: | ---: | --- | --- | ---: |
+| 20 Dec 02:12 | source, hardware Chromium, 1280×720 | 20.6 s | 16.9 s | not measured | not measured | not measured |
+| 19 Dec | source c7286c5933 | 28.7 s | 19.3 s | not measured | Swarm 0.877, Adventure 0.944 | not measured |
+| 19 Dec | source 143991ae7b | 31.8 s | 30.9 s | not measured | Swarm 0.828, Adventure 0.522 | not measured |
+| 15 Dec | packaged 69e076d9ba3c, Foundry through round 6 | not measured | not measured | 20.4 average, 350 ms worst gap | 0.879 | loaded, not timed |
+
+The source rows ran on a machine busy with builders and with different preparation. They show the range and do not show a speedup. The pass line and the loading targets are under [Target](#target).
+
+## December 19 integration check
+
+Source 143991ae7b, hardware Chromium, Intel 7D45 D3D11, 1280×720, one session. Both doors accepted thrust, produced moving frames and paused. Swarm retired to title. No console warnings or errors. Canvas comparisons suppress the HUD. These are source observations, not retail FPS or physical-phone acceptance.
+
+| Door | Launch | Render pipelines span | Simulation over 20.04 s | Thrust speed |
+| --- | ---: | ---: | ---: | ---: |
+| Swarm | 31.81 s | 25.2 s | 16.58 s (0.828×) | 10.6 → 193.9 |
+| Adventure | 30.86 s | 22.5 s | 10.45 s (0.522×) | 0.3 → 182.4 |
+
+At c7286c5933, the same hardware route with an added HUD frame after each timed window passed movement, pause and Swarm return in both launches. Swarm revealed in 28.67 s (21.4 s pipelines), advanced 17.60 s in 20.06 s (0.877×) and reached 191.2. Adventure revealed in 19.31 s (15.0 s pipelines), advanced 18.93 s in 20.06 s (0.944×) and reached 192.9. No console or page errors. The first probe attempt read a missing adapter before initialization. The later failure frame identified native D3D11, so the probe now allows the renderer to initialize and still strictly verifies the adapter. HUD frames show the Foundry gate competing with the hull and coincident Adventure minimap labels. Use PLAY-GATE and FX-51. Host conditions and preparation differ. These samples do not isolate a speedup.
+
+Adventure still falls behind. Keep authored time scale separate from lost steps. LOAD-16/21/22 should split enumeration, environment, upload, shadows and compile before blaming shader links. Compare retry reuse and replacement-device invalidation. Keep first-use variants ready.
+
+The short Adventure fight profile at 47c9cc3a54 averaged 20.09 ms, p95 32.48 ms, with 109 of 180 steps over 16.7 ms. Physics 4.63 ms includes native solve 0.94 ms. Tactical AI 3.88 ms includes classification 1.37 ms. Flight 1.25 ms. Snapshot packing 0.05 ms. Profiled step timings and transient allocations are diagnostic, not retail cadence or a leak. Prioritize SIM-32–35. A membership-only shortcut loses unstamped deaths and body swaps. Keep the sweep until writers publish those changes. Existing traffic, law and job offsets are already staggered.
+
 ## Target
 
 Measure the **retail build** in the desktop shell on the **Core Ultra 7 155U**
@@ -81,6 +109,17 @@ camera. Keep CPU preparation, submission, GPU time, uploads, actual picture gaps
 and world pace separate. A lower draw count can still cost more per frame.
 
 ## Dated readings
+
+### December 19 two doors in one session
+
+Source 6fe8f0a1ed, 1280x720, hardware Chromium on Intel 0x7D45 via ANGLE D3D11, one session on the shared development laptop. Swarm retired to title before Adventure. These figures locate active faults. They do not establish retail FPS or a speedup over the older run.
+
+| Route | Launch to veil lift | Within that, render pipelines | Simulation before thrust | Control |
+|---|---:|---:|---:|---|
+| Swarm | 20.03 s | 16.3 s | 17.52 s in 20.03 s | Thrust, first Escape, retire and return worked |
+| Adventure | 19.26 s | 14.1 s | 13.43 s in 20.07 s | Thrust and first Escape worked, simulation pace failed |
+
+In Swarm the program table took 9.25 s across 1,212 bindings, 55 programs and 15 issued. The exact submission took 2.41 s. Nested cook times overlap. One item remained at the 500 ms reveal drain. Adventure reported a missing fitted GPU receipt during background admission. Identify which work was still required by the live picture. Never improve this reading by revealing early, moving the same stall to the first turn or discarding a late command.
 
 ### 12-14 retail and warm loads
 

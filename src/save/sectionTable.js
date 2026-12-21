@@ -14,6 +14,180 @@ import { sharedSaveSectionRegistry } from './registry.js';
 
 let registered = false;
 
+// FND-LIFE-64 shape validators: a corrupt pirate section refuses the whole load
+// as invalid_<key> (registry.js prepareSaveSections) instead of half-restoring a
+// deal at a guessed price. Absent (null/undefined) is an older slot — fresh bag.
+// Numeric fields that always ride a live record must be finite numbers here —
+// null, strings and missing values are resealed corruption, not a deal to guess
+// at. Null admission survives only where a legit producer writes it: crew
+// lastPaidAt/grudgeAt (JSON encodes -Infinity as null) and brakeSince (null
+// whenever the brake is up). Conditionally-written disengage windows
+// (disengagedAt/until/offerUntil) may be absent on a pending nerve record but
+// never null or non-finite when present.
+function isPlainBag(value) {
+  return value != null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function finite(value) {
+  return Number.isFinite(value);
+}
+
+function finiteOrAbsent(value) {
+  return value === undefined || Number.isFinite(value);
+}
+
+function finiteOrNull(value) {
+  return value == null || Number.isFinite(value);
+}
+
+function validIdList(value) {
+  return value == null
+    || (Array.isArray(value) && value.every((id) => typeof id === 'number' || typeof id === 'string'));
+}
+
+function validPirateParley(value) {
+  if (value == null) return true;
+  if (!isPlainBag(value)) return false;
+  if (value.squads != null && !isPlainBag(value.squads)) return false;
+  if (value.crews != null && !isPlainBag(value.crews)) return false;
+  for (const rec of Object.values(value.squads || {})) {
+    if (!isPlainBag(rec)) return false;
+    if (!validIdList(rec.memberIds)) return false;
+    if (!['startedAt', 'demandAt', 'deadlineAt', 'breakOffUntil', 'scoopUntil', 'bribeValue', 'bribeUnits', 'bribeExtension']
+      .every((field) => finite(rec[field]))) return false;
+    if (!(rec.brakeSince == null || finite(rec.brakeSince))) return false;
+    if (typeof rec.phase !== 'string') return false;
+    if (typeof rec.resolved !== 'boolean') return false;
+    if (rec.demand != null && (!isPlainBag(rec.demand) || !finite(rec.demand.amount))) return false;
+    if (rec.demand != null && rec.demand.qty != null && !finite(rec.demand.qty)) return false;
+    if (rec.tithe != null && (!isPlainBag(rec.tithe) || !finite(rec.tithe.qty))) return false;
+  }
+  for (const mem of Object.values(value.crews || {})) {
+    if (!isPlainBag(mem)) return false;
+    if (!['paid', 'consecutivePays'].every((field) => finite(mem[field]))) return false;
+    if (!['lastPaidAt', 'grudgeAt'].every((field) => finiteOrNull(mem[field]))) return false;
+  }
+  return true;
+}
+
+function validPirateDisengage(value) {
+  if (value == null) return true;
+  if (!isPlainBag(value)) return false;
+  if (value.squads != null && !isPlainBag(value.squads)) return false;
+  if (value.baselines != null && !isPlainBag(value.baselines)) return false;
+  for (const rec of Object.values(value.squads || {})) {
+    if (!isPlainBag(rec)) return false;
+    if (!validIdList(rec.memberIds)) return false;
+    if (!['firstSeenAt', 'triggerAt'].every((field) => finite(rec[field]))) return false;
+    if (!['disengagedAt', 'until', 'offerUntil']
+      .every((field) => finiteOrAbsent(rec[field]))) return false;
+  }
+  for (const baseline of Object.values(value.baselines || {})) {
+    if (!Number.isFinite(baseline)) return false;
+  }
+  return true;
+}
+
+// FND-LIFE-65 shape validator: the authored-point salvage ledger. A corrupt
+// `points` bag refuses the whole load as invalid_salvage instead of quietly
+// refilling a worked wreck to its authored roll. Absent (null/undefined) is an
+// older slot — the owner seeds a fresh ledger. Quantities are finite and
+// non-negative; a pocket claim names its commodity, one lifecycle state and
+// only finite tallies.
+export function validSalvage(value) {
+  if (value == null) return true;
+  if (!isPlainBag(value)) return false;
+  if (value.sources != null && !isPlainBag(value.sources)) return false;
+  if (value.sources != null) {
+    // FND-LIFE-65 repair-2: only the owner's two authored descriptors may occupy
+    // the source ledger (salvage.sourceDescriptor — keep these literals in step
+    // with it); unknown keys and non-object records are exactly what
+    // normalizeSourceLedger silently drops, letting the source re-mint fresh.
+    for (const [sourceKey, record] of Object.entries(value.sources)) {
+      if (sourceKey !== 'salvage-point:ceres:tally-three:crate'
+        && sourceKey !== 'salvage-point:sector_vesta_forge:zone_vesta_derelict:sal0') return false;
+      if (!isPlainBag(record)) return false;
+    }
+  }
+  // FND-LIFE-65 repair: deserialization only honors a populated ledger under the
+  // recognized schema — a schema-less populated bag must refuse here, loudly,
+  // never validate and then silently discard the worked remainders.
+  const pointsPopulated = isPlainBag(value.points) && Object.keys(value.points).length > 0;
+  const sourcesPopulated = isPlainBag(value.sources) && Object.keys(value.sources).length > 0;
+  if ((pointsPopulated || sourcesPopulated) && value.schema !== 'spaceface.salvageSourceLedger.v1') return false;
+  if (value.points == null) return true;
+  if (!isPlainBag(value.points)) return false;
+  const keys = Object.keys(value.points);
+  if (keys.length > 8192) return false;
+  for (const key of keys) {
+    // FND-LIFE-65 repair-2: mirror normalizePointLedger's composite-key
+    // eligibility exactly (sector|zone|zone:salN) — a key it would skip must
+    // refuse here instead of vanishing silently on Continue.
+    const parts = key.split('|');
+    if (parts.length !== 3 || parts.some((part) => !part)) return false;
+    if (!parts[2].startsWith(`${parts[1]}:sal`)) return false;
+    const entry = value.points[key];
+    if (!isPlainBag(entry)) return false;
+    if (entry.remaining != null) {
+      if (!isPlainBag(entry.remaining)) return false;
+      for (const qty of Object.values(entry.remaining)) {
+        if (!finite(qty) || qty < 0) return false;
+      }
+    }
+    if (entry.pocket != null) {
+      const pocket = entry.pocket;
+      if (!isPlainBag(pocket)) return false;
+      // Whitespace-only trims to null in the owner's cleanIdentity and the claim
+      // would drop silently — require a nonempty trimmed commodity id.
+      if (typeof pocket.commodityId !== 'string' || !pocket.commodityId.trim()) return false;
+      if (pocket.state !== 'held' && pocket.state !== 'delivered' && pocket.state !== 'lost') return false;
+      if (pocket.phase != null && pocket.phase !== 'held' && pocket.phase !== 'free') return false;
+      if (pocket.qty != null && (!finite(pocket.qty) || pocket.qty < 0)) return false;
+      if (pocket.paid != null && (!finite(pocket.paid) || pocket.paid < 0)) return false;
+      if (pocket.lostQty != null && (!finite(pocket.lostQty) || pocket.lostQty < 0)) return false;
+      if (pocket.integrity != null && (!finite(pocket.integrity) || pocket.integrity < 0 || pocket.integrity > 1)) return false;
+    }
+    // A content-free row carries no durable fact; admitting it would let the
+    // owner's normalize drop it in silence — refuse the hand-corrupted shape.
+    if (entry.remaining == null && entry.pocket == null) return false;
+  }
+  return true;
+}
+
+// FND-LIFE-65 repair-3: clonePlain (saveSystem) discards any bag carrying a
+// truthy isVector3/isObject3D/isMesh marker and strips __proto__/constructor/
+// prototype keys at every level — all BEFORE section validation runs on the
+// cloned graph. A raw salvage section containing any of those triggers would
+// lose bags silently; the prepare lanes refuse it on the raw section instead.
+export function salvageCloneRoutePresent(value, depth = 0) {
+  if (!value || typeof value !== 'object') return false;
+  if (depth > 64) return true;
+  if (value.isVector3 || value.isObject3D || value.isMesh) return true;
+  if (Array.isArray(value)) return value.some((item) => salvageCloneRoutePresent(item, depth + 1));
+  for (const key of Object.keys(value)) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') return true;
+    if (salvageCloneRoutePresent(value[key], depth + 1)) return true;
+  }
+  return false;
+}
+
+function validPirateRumor(value) {
+  if (value == null) return true;
+  if (!isPlainBag(value)) return false;
+  if (value.zones != null && !isPlainBag(value.zones)) return false;
+  if (value.counterIntelProfileZones != null && !isPlainBag(value.counterIntelProfileZones)) return false;
+  if (value.counterIntelReceipts != null
+    && (!Array.isArray(value.counterIntelReceipts)
+      || !value.counterIntelReceipts.every((receipt) => typeof receipt === 'string'))) return false;
+  if (!(value.lastRouteFeedbackPlanKey == null || typeof value.lastRouteFeedbackPlanKey === 'string')) return false;
+  for (const rec of Object.values(value.zones || {})) {
+    if (!isPlainBag(rec)) return false;
+    if (!['heat', 'routeDanger', 'routeConvoy', 'routeFeedbackUntil', 'eventCount', 'lossCount']
+      .every((field) => finite(rec[field]))) return false;
+  }
+  return true;
+}
+
 /** Registers the base slot sections once. `clonePlain` is the save owner's plain-JSON cloner. */
 export function registerBaseSaveSections({ clonePlain }) {
   if (registered) return;
@@ -41,7 +215,8 @@ export function registerBaseSaveSections({ clonePlain }) {
   def('ruckus', null, (save, state) => save._callSerialize('ruckus') || {});
   def('ruud', null, (save, state) => save._callSerialize('ruud') || {});
   def('docket', null, (save, state) => save._callSerialize('docket') || {});
-  def('salvage', 'serialize:salvage', (save, state) => save._callSerialize('salvage') || {});
+  def('salvage', 'serialize:salvage', (save, state) => save._callSerialize('salvage') || {},
+    undefined, { validate: validSalvage });
   // Pro-experience outfit table: sits beside salvage so coherent pools and settlement
   // receipts persist before economy/world/entities capture (feature INTEGRATION.md §3).
   def('salvageOutfits', 'serialize:salvageOutfits', (save, state) => save._callSerialize('salvageOutfits'));
@@ -122,6 +297,13 @@ export function registerBaseSaveSections({ clonePlain }) {
     (save, value, s) => save._restoreEntitySteps(value, s));
   def('combat', null, (save, state, links) => serializeCombatState(state, links?.carriers),
     (save, value, s) => save._restoreCombatSteps(value, s.entityIdRemap, s.data.npcJobs));
+  // FND-LIFE-64: pirate toll/yield outcomes. Captured beside combat; restored after
+  // entities+combat through the session remap (saveSystem calls) so a paid deal,
+  // a refused attack and an open yield offer survive Continue exactly once.
+  def('pirateParley', 'serialize:pirateParley', (save, state) => save._callSerialize('pirateParley') || { squads: {}, crews: {} },
+    (save, value, s) => save._callDeserialize('pirateParley', value, s.entityIdRemap), { validate: validPirateParley });
+  def('pirateDisengage', 'serialize:pirateDisengage', (save, state) => save._callSerialize('pirateDisengage') || { squads: {}, baselines: {} },
+    (save, value, s) => save._callDeserialize('pirateDisengage', value, s.entityIdRemap), { validate: validPirateDisengage });
   // Rig Workshop: this same slot immediately after the combat slot in both capture
   // lanes (feature integration.js) — persistent machine identity rides the envelope.
   def('rigWorkshop', null, (save) => rigWorkshopSavePlanEntry(save.registry)[1](),
@@ -280,6 +462,10 @@ export function registerBaseSaveSections({ clonePlain }) {
   def('onboarding', 'serialize:onboarding', (save, state) => save._callSerialize('onboarding'));
   def('encounterDirector', 'serialize:encounterDirector', (save, state) => save._serializeEncounterDirector(),
     (save, value) => { save.state.encounterDirector = value ?? null; });
+  // FND-LIFE-64: pirate rumour heat + counter-intel receipts beside the encounter
+  // director they feed. Restored in the ledger tail (saveSystem) before save:loaded.
+  def('pirateRumor', 'serialize:pirateRumor', (save, state) => save._callSerialize('pirateRumor') || { schemaVersion: 1, zones: {}, lastRouteFeedbackPlanKey: null, counterIntelReceipts: [], counterIntelProfileZones: {} },
+    system('pirateRumor'), { validate: validPirateRumor });
   // The chart's own memory: wreck fields you witnessed, couriers still missing, and the
   // world-beat dedupe keys (starved shelves, claim legs, day snapshot, chronicler-legend
   // day). Without this section every save/load wipes the marks the galaxy map draws and

@@ -12,7 +12,7 @@ import { wallNowMs as unreadyGuardNowMs } from '../core/wallNow.js';
 import { captureGpuResidencyPass, currentResidencyContextGeneration, touchSubjectOnExactTarget } from './residencyManager.js';
 import {
   LEAN_PASS_OFFSCREEN,
-  leanDrawProven,
+  leanDrawProven, previousDrawMap, publishDrawBinding, submittedDrawBinding,
   leanPassKind,
   leanPassesEnabled,
   noteGuardedDraw,
@@ -28,7 +28,7 @@ import {
   orientationHoldHidesDrawable,
   detachedGeometryUploadPending,
   packageDetachSerialNow,
-  preparePresentedDraw,
+  preparePresentedDraw, presentedGeometryBlocked,
   presentedDetachDrawsArmed,
   queuePresentedDetachRehydrate,
 } from './packageCpuDetach.js';
@@ -36,7 +36,7 @@ import { detachBankStaticImageTexturesForMaterial as detachStaticImageTexturesFo
 
 
 import { shouldStartHeavyAdmission } from './admissionSliceBudget.js';
-import { getLoadSession, noteLoadTimerExpired, watchOpeningHandles } from '../core/loadSession.js';
+import { bootLedger, createLoadRequirement, getLoadRequirement, getLoadSession, noteLoadTimerExpired, watchOpeningHandles } from '../core/loadSession.js';
 import { forcedFrameSpend, FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend } from './decodeTasks.js';
 import { beginBootWork, reportBootWork } from '../core/bootWork.js';
 import { armCallbackAfterPresent } from './compilePresentSlice.js';
@@ -45,6 +45,22 @@ import { cookLiveSceneGpu } from './liveSceneCook.js';
 import { settleOpeningCompositionTail } from './precompile.js';
 import { yieldToBrowser } from './residencyManager.js';
 import { wallNowMs as ledgerNow } from '../core/wallNow.js';
+
+/**
+ * Failure codes the single-owner wrapper may still recover by an automatic second attempt
+ * (a recapture after a drifting census, a residency owner that went inactive mid-admission,
+ * or a lost context being rebuilt). A requirement must NOT verdict `retry` for these while
+ * that attempt is still coming: it fails only when the wrapper gives up (LOAD-16 blocker 2).
+ */
+export const OPENING_RETRYABLE_FAILURE_CODES = Object.freeze([
+  'OPENING_PLAN_INCOMPLETE', 'GPU_RESIDENCY_OWNER_INACTIVE', 'OPENING_EXACT_OWNER_INACTIVE',
+  'GPU_CONTEXT_LOST',
+]);
+
+export function openingFailureIsRetryable(error) {
+  return OPENING_RETRYABLE_FAILURE_CODES.includes(error?.code)
+    || error?.message === 'webgl-context-lost-during-live-sector-cook';
+}
 
 function gpuContextIsLost(state) {
   const render = state && state.render;
@@ -238,6 +254,25 @@ export async function admitRequiredOpeningShipMeshes(cohort, {
   rootFor, isBound, waitForBuilds, admit, renderer, render, showResident, isActive = () => true,
 }) {
   const ships = cohort.entities().filter((entity) => entity.type === 'ship' && entity.alive !== false);
+  // B2: capture session + originating requirement BEFORE the build wait —
+  // a same-owner replacement during mesh staging must never become this
+  // producer's completion or evidence target.
+  const capturedSession = render ? getLoadSession(render) : null;
+  const originatingRequirement = capturedSession ? getLoadRequirement(capturedSession) : null;
+  // Evidence from a departed cast (ids no longer in this roster) is pruned
+  // at producer start, and any completion it backed is reverted.
+  {
+    const evidence = capturedSession?.picture?.shipAdmissions;
+    if (evidence?.size) {
+      const currentIds = new Set(ships.map(entity => `ship:${entity.id}`));
+      for (const id of [...evidence.keys()]) {
+        if (!currentIds.has(id)) {
+          evidence.delete(id);
+          try { originatingRequirement?.revertUnit?.(id); } catch (_) { /* metering only */ }
+        }
+      }
+    }
+  }
   // The opening drain yields between builds. Join it once for the whole cast
   // before capturing any roots, and never follow a replacement launch's ids.
   if (waitForBuilds && ships.some(ship => !rootFor(ship))) {
@@ -245,6 +280,24 @@ export async function admitRequiredOpeningShipMeshes(cohort, {
     if (!isActive()) throw Object.assign(new Error('opening ship builds superseded'), { name: 'AbortError' });
   }
   const progress = renderer && ships.length ? beginBootWork(renderer, 'actors', ships.length) : null;
+  // B2: bind completions to THIS attempt's originating requirement — never to
+  // whatever requirement is current when an asynchronous admission settles.
+  // (Captured above, before the build wait.)
+  // LOAD-16/B2: each ship's ACTUAL admission (or its retained, drawable
+  // resident hull) feeds exactly one requirement unit AND is recorded as
+  // evidence owned by this session's capture (occupant + fitted root).
+  // Reconciliation completes only evidence still belonging to the current
+  // occupant — a later world reusing the numeric id gets nothing.
+  const completeShipUnit = (entity, root) => {
+    // B2/R: async completion binds to the CAPTURED session + requirement
+    // pair. If the originating requirement was superseded during the build
+    // wait, this attempt records neither evidence nor completion — a later
+    // attempt re-admits the ship against its own capture.
+    if (originatingRequirement && !(originatingRequirement.isCurrent?.() ?? true)) return;
+    if (capturedSession && render && getLoadSession(render) !== capturedSession) return;
+    recordShipAdmission(capturedSession, entity, root);
+    try { originatingRequirement?.completeUnit(`ship:${entity.id}`); } catch (_) { /* metering only */ }
+  };
   let completed = 0;
   await Promise.all(ships.map(async (entity) => {
     const root = rootFor(entity);
@@ -254,17 +307,29 @@ export async function admitRequiredOpeningShipMeshes(cohort, {
     const startedAt = ledgerNow();
     const fallback = reason => {
       if (!isActive()) throw Object.assign(new Error('opening ship builds superseded'), { name: 'AbortError' });
+      // R: only a correctly bound, drawable resident hull counts as admitted.
+      // A missing root or a stale binding is NOT a successful required
+      // admission — the unit stays pending for the stall/Retry path instead
+      // of letting flight begin without the required ship's drawable body.
+      let admitted = false;
       if (root && owns()) {
         cohort.retainResidentShip(root);
         showResident?.(root);
+        root.traverse?.((node) => { if (node.isMesh && node.geometry && node.material) admitted = true; });
       }
       noteOpeningFallback(render, 'required-meshes', `ship ${entity.id} (${entity.data?.defId || 'unknown hull'}): ${reason}`, startedAt);
+      if (admitted) completeShipUnit(entity, root);
       progress?.update(++completed);
     };
     if (!root || !owns()) {
       return fallback(root ? 'stale binding' : entity._meshBuildLastError || 'no root');
     }
     if (cohort.usesResidentShip(root) && !authoredHullReady(root)) {
+      // R: a resident hull completes the unit only when it is drawable.
+      let drawable = false;
+      root.traverse?.((node) => { if (node.isMesh && node.geometry && node.material) drawable = true; });
+      if (!drawable) return fallback('resident hull not drawable');
+      completeShipUnit(entity, root);
       progress?.update(++completed);
       return;
     }
@@ -299,6 +364,7 @@ export async function admitRequiredOpeningShipMeshes(cohort, {
     if (!owns() || !drawable) {
       return fallback('no drawable bound body');
     }
+    completeShipUnit(entity, root);
     progress?.update(++completed);
   }));
   return true;
@@ -316,6 +382,86 @@ function openingPictureOwner(state, render) {
     world, generation: render.admissionRunGeneration, serial: world?.enterSerial,
     sector: world?.currentSectorId, renderer: render.renderer, context: state.contextRestoreSeq,
   };
+}
+
+// B1/B2: the one ship-cohort filter, shared by declaration and reconciliation
+// on every exact path. It is the ship producer's own filter
+// (`admitRequiredOpeningShipMeshes`): living ships only. Declaring a dead
+// ship's unit strands the requirement; completing one the producer never ran
+// fakes it. Both sides read the same roster through this helper.
+function requiredShipUnitIds(session) {
+  const ids = [];
+  try {
+    for (const entity of session?.opening?.loadingAdmission?.entities?.() || []) {
+      if (entity?.type === 'ship' && entity.alive !== false) ids.push(`ship:${entity.id}`);
+    }
+  } catch (_) { /* the recipe is re-read at the next declaration point */ }
+  return ids;
+}
+
+const shipUnitDecl = (id) => ({ id, weight: 1, unstampedOk: true });
+
+function declareRequiredShipUnits(requirement, session) {
+  try {
+    requirement?.declareUnits(requiredShipUnitIds(session).map(shipUnitDecl));
+  } catch (_) { /* metering must not fail a launch */ }
+}
+
+// B2: admission evidence is owned by the SESSION's capture — keyed by ship id
+// to the occupant generation and fitted root that were actually admitted.
+// It dies with the session, so a later world reusing a numeric id can never
+// inherit it; an occupant change invalidates the entry on sight.
+function shipAdmissionEvidenceFor(session) {
+  if (!session) return null;
+  if (!session.picture) session.picture = {};
+  if (!session.picture.shipAdmissions) session.picture.shipAdmissions = new Map();
+  return session.picture.shipAdmissions;
+}
+function recordShipAdmission(session, entity, root) {
+  const evidence = shipAdmissionEvidenceFor(session);
+  if (!evidence || !entity) return;
+  evidence.set(`ship:${entity.id}`, {
+    occupant: entity.occupantGeneration ?? null,
+    root: root || null,
+  });
+}
+export function reconcileRecordedShipUnits(requirement, render, context) {
+  if (!requirement) return 0;
+  const session = render ? getLoadSession(render) : null;
+  const evidence = shipAdmissionEvidenceFor(session);
+  if (!evidence || !evidence.size) return 0;
+  const cohort = session?.opening?.loadingAdmission;
+  const roster = new Map();
+  try {
+    for (const entity of cohort?.entities?.() || []) {
+      if (entity?.type === 'ship' && entity.alive !== false) roster.set(`ship:${entity.id}`, entity);
+    }
+  } catch (_) { /* roster unreadable — no evidence reconciles */ }
+  let completed = 0;
+  for (const [id, record] of [...evidence.entries()]) {
+    const entity = roster.get(id);
+    // B2: evidence is valid only while the CURRENT occupant still owns the
+    // recorded fitted root. Occupant change, root swap, or departure deletes
+    // the evidence AND reverts any completion it backed.
+    let valid = !!entity && (entity.occupantGeneration ?? null) === record.occupant;
+    if (valid && typeof cohort?.rootFor === 'function') {
+      let currentRoot = null;
+      try { currentRoot = cohort.rootFor(entity); } catch (_) { currentRoot = null; }
+      valid = currentRoot != null && currentRoot === record.root
+        && (typeof cohort.isBound !== 'function' || cohort.isBound(entity, record.root) === true);
+    } else if (valid && record.root) {
+      let drawable = false;
+      try { record.root.traverse?.((node) => { if (node.isMesh && node.geometry && node.material) drawable = true; }); } catch (_) { drawable = false; }
+      valid = drawable;
+    }
+    if (!valid) {
+      evidence.delete(id);
+      try { requirement.revertUnit?.(id); } catch (_) { /* metering only */ }
+      continue;
+    }
+    if (requirement.completeUnit(id, { contextEpoch: context ?? null })) completed += 1;
+  }
+  return completed;
 }
 
 function matchesOpeningPictureOwner(expected, current) {
@@ -410,22 +556,89 @@ export function holdOpeningPresentationUntilPaint(state, timeEffects) {
   return cancel;
 }
 
+// ---- LIFE-35B staged candidate session owner -------------------------------
+// Readiness preparation is NOT private: finalize's waits run on the live
+// session/render (see simLaneMain's finalize-boundary install note), and
+// bindRun.ready() checks `world.session.preparedForRun(...)` directly with
+// the production key {generation, arrival, contextEpoch}. Staging privacy
+// comes from buildLane's shadow state + staged projection, not from a
+// readiness contract — earlier key-capture helpers here had zero callers
+// and were deleted (35B review IMPORTANT-1). The one surface the publish
+// path actually uses is the session-owner stamp below.
+/**
+ * The session owner a staged candidate lane hands to bindRun's publish:
+ * installPrepared() stamps `_loadSession` on it at the frame-boundary
+ * commit, alongside the live render owner. It holds no session
+ * pre-commit in the production route (finalize prepares the live
+ * session); it exists so the publish stamp has a candidate-side owner
+ * whose previous value rollback can restore.
+ */
+export function createPrivateSessionOwner() {
+  return { _loadSession: null };
+}
+
+export function liveArrivalKey(state) {
+  return {
+    generation: state.render.admissionRunGeneration ?? null,
+    arrival: state.world?.currentSectorId ?? null,
+    contextEpoch: state.contextRestoreSeq ?? null,
+  };
+}
+
+// Loading ends before the first draw. Deferred providers own the captured
+// arrival through that submission and any subsequent queue yields.
+export function captureDeferredArrival(state, session, requirement) {
+  const { render, world } = state;
+  const { renderer, contextRecovery } = render;
+  const serial = world?.enterSerial;
+  const key = liveArrivalKey(state);
+  const attempt = requirement.deferredAttempt();
+  const current = () => state.mode === 'flight' && state.render === render && state.world === world
+    && world?.enterSerial === serial && render.renderer === renderer && !render.contextLost && !render._contextLost
+    && render.contextRecovery === contextRecovery && !contextRecovery?.pending
+    && getLoadSession(render) === session && getLoadRequirement(session) === requirement
+    && requirement.isCurrent() && requirement.deferredAttempt() === attempt
+    && requirement.matchesKey(key) && requirement.matchesKey(liveArrivalKey(state));
+  return { key, attempt, current };
+}
+
+export function armOpeningPublication(state, session, requirement) {
+  if (!requirement?.isCurrent()) return false;
+  const { key, current } = captureDeferredArrival(state, session, requirement);
+  const armed = requirement.armDeferredRelease(session, key, 'publication', () => {
+    session.holds.firstFlightDeferred = false;
+    const work = state.render.resumeDeferredPipelineAdmissions?.({ force: true });
+    work?.catch?.(() => {}); // optional admission does not own the reveal
+  }, null, current);
+  if (armed && !requirement.submittedKey()) session.holds.firstFlightDeferred = true;
+  return armed;
+}
+
 /** Both launch routes join one exact-picture preparation owned by this renderer/run/context. */
 export function waitForOpeningFirstPicture(state, options = {}) {
   const render = state?.render;
   if (!render) return Promise.reject(new Error('opening renderer is unavailable'));
   const owner = openingPictureOwner(state, render);
+  // B3/B4: this wait's originating session, captured before any work —
+  // submission ownership and failure verdicts bind to it immutably.
+  const waitSession = getLoadSession(render);
   const { world, generation, serial, sector, renderer: nativeRenderer, context } = owner;
   const recovery = render.contextRecovery;
   const recoveryGeneration = recovery?.generation;
   const recoveryLosses = recovery?.losses;
   const prior = openingFirstPictureRuns.get(render);
-  if (prior && matchesOpeningPictureOwner(prior, owner) && !gpuContextIsLost(state)) return prior.promise;
+  // B3/B4: joining is SESSION-specific — a successor session (Retry
+  // transfer) never joins the previous session's wait, settled or not;
+  // same-session callers keep joining (including cached success).
+  if (prior && prior.session === waitSession && prior.requirement === getLoadRequirement(waitSession)
+      && prior.requirement?.isCurrent() && prior.attempt === prior.requirement.deferredAttempt()
+      && matchesOpeningPictureOwner(prior, owner) && !gpuContextIsLost(state)) return prior.promise;
   let active = true;
   const ownsLoadingWorld = () => state.mode === 'loading' && state.render === render && state.world === world
     && render.admissionRunGeneration === generation && world?.enterSerial === serial && world?.currentSectorId === sector
     && render.renderer === nativeRenderer;
   const isActive = () => active && ownsLoadingWorld() && state.contextRestoreSeq === context
+    && getLoadSession(render) === waitSession
     && (typeof options.isActive !== 'function' || options.isActive());
   // If a residency await rejects as superseded while the launch transition token still appears
   // current, preserve the exact owner predicate that changed. This is read only on the rejected
@@ -466,6 +679,14 @@ export function waitForOpeningFirstPicture(state, options = {}) {
   let rejectedSectorCook = null;
   let sectorContextLost = false;
   let residentLedger = null;
+  // LOAD-16: this attempt's one arrival requirement, created before any stage enqueues work so
+  // completions can be subscribed first and already-finished units reconciled at capture.
+  let requirement = null;
+  // B1: keys are normalized at capture — an undefined field is the un-named
+  // null creation records, never a distinct key that replaces the requirement.
+  const requirementKey = {
+    generation: generation ?? null, arrival: sector ?? null, contextEpoch: context ?? null,
+  };
   const recordPhase = (step, startedAt, outcome, detail) => {
     if (!residentLedger || getLoadSession(render).census.cookLedger === residentLedger) {
       recordOpeningCookStep(render, step, startedAt, outcome, detail);
@@ -486,8 +707,32 @@ export function waitForOpeningFirstPicture(state, options = {}) {
     finishPhase('resolved');
     phase = { stage, startedAt: ledgerNow(), outcome: 'pending' };
     getLoadSession(render).picture.phase = phase;
+    try { requirement?.setStage(stage); } catch (_) { /* metering only */ }
   };
   const work = (async () => {
+    {
+      const session = getLoadSession(render);
+      requirement = getLoadRequirement(session);
+      if (requirement && !requirement.matchesKey(requirementKey)
+          && requirement.snapshot?.()?.reopened === true
+          && typeof requirement.adoptKey === 'function') {
+        // B5: the player-Retry carry is established HERE, once, at the owning
+        // wait — the reopened requirement adopts this launch's key instead of
+        // being superseded for a key mismatch, and the transfer is consumed.
+        requirement.adoptKey(requirementKey);
+      } else if (!requirement || !requirement.matchesKey(requirementKey)) {
+        const initialUnits = requiredShipUnitIds(session).map(shipUnitDecl);
+        initialUnits.push({ id: `sector:${sector}`, weight: 1 });
+        requirement = createLoadRequirement(session, {
+          ...requirementKey,
+          units: initialUnits,
+          stage: 'mesh-staging',
+        });
+      } else {
+        requirement.acknowledgeReopen?.();
+      }
+      armOpeningPublication(state, session, requirement);
+    }
     // The direct keep-GPU route never opens the older GPU-resource wait's ledger. Pin this
     // attempt before either mesh staging or the resident sector work can record its phases.
     if (!getLoadSession(render).promises.openingLiveSector && typeof render.prepareLiveSectorBeforeFlight === 'function'
@@ -503,6 +748,10 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       return render.beginOpeningLoadingAdmission?.();
     });
     assertActive();
+    // B2: declare the actual required ship cohort NOW — the admission recipe
+    // exists only after mesh staging began, and the ship producer runs next.
+    // Its completions can only land on units that already exist.
+    declareRequiredShipUnits(requirement, getLoadSession(render));
     // The Swarm Plan owns cast decode for the whole run, before either GPU cook entry.
     const castLoad = state.run?.kind === 'survival' && getLoadSession(render).promises.swarmCastLoad;
     if (castLoad?.handle?.ready) {
@@ -533,7 +782,10 @@ export function waitForOpeningFirstPicture(state, options = {}) {
         const ownerInactive = error?.code === 'GPU_RESIDENCY_OWNER_INACTIVE';
         sectorContextLost = openingContextWasLost(error) || ((ownerInactive
           || error?.code === 'OPENING_EXACT_OWNER_INACTIVE') && ownsRecoveryFromThisAttempt());
-        if (sectorContextLost || ownerInactive || error?.code === OPENING_PLAN_INCOMPLETE) {
+        if (sectorContextLost || ownerInactive || error?.code === OPENING_PLAN_INCOMPLETE
+            || openingFailureIsRetryable(error)) {
+          // B3: EVERY retryable rejected sector cook is retired, so the
+          // wrapper's recapture recooks instead of re-awaiting this rejection.
           rejectedSectorCook = sectorCook;
         }
         throw error;
@@ -546,6 +798,7 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       }
       assertActive();
       checkOpeningGpuResult(cooked);
+      try { requirement?.completeUnit(`sector:${sector}`, { contextEpoch: context }); } catch (_) { /* metering only */ }
       if (cooked === false || cooked?.partial === true || cooked?.superseded === true
           || cooked?.cancelled === true || cooked?.reason === 'sector-superseded'
           || cooked?.cook?.reason === 'sector-superseded'
@@ -574,6 +827,7 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       const cooked = await waitForOpeningGpuResources(state, { settleTail: true, throwOnError: true });
       assertActive();
       if (cooked !== true) throw new Error(getLoadSession(render).census.requiredPackageAdmission?.reason || 'arena GPU admission did not complete');
+      try { requirement?.completeUnit(`sector:${sector}`, { contextEpoch: context }); } catch (_) { /* metering only */ }
     }
     const prepareExactPicture = async () => {
       startPhase('seal');
@@ -586,23 +840,51 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       if (promotions) await promotions;
       render.openingFirstPicturePlanFailure = null;
       let plan;
+      bootLedger.begin('root-enumeration');
+      try {
       if (typeof render.captureOpeningSubmissionPlanSteps === 'function') {
         const steps = render.captureOpeningSubmissionPlanSteps();
+        // The census yields between small legs. Several legs share one presented frame
+        // (see OPENING_CENSUS_SLICE_MS); the owner is still checked before every leg.
+        const censusYield = createSlicedYield(yieldToBrowser, { sliceMs: OPENING_CENSUS_SLICE_MS });
         try {
           for (;;) {
             assertActive();
             const step = steps.next();
             if (step.done) { plan = step.value; break; }
-            await yieldToBrowser();
+            await censusYield();
           }
         } finally { steps.return?.(); }
       } else plan = render.captureOpeningSubmissionPlan();
       assertActive();
+      } finally {
+        bootLedger.end('root-enumeration');
+      }
       if (!plan || plan.complete !== true || plan.firstPlayablePipelineSet?.complete !== true) {
         throw openingPlanIncompleteError(render, plan, 'opening');
       }
+      // LOAD-16: freeze required membership now, before the submission enqueue below subscribes
+      // leaf completions. Ships and the sector already finished feed by reconciliation.
+      try {
+        if (requirement) {
+          const session = getLoadSession(render);
+          const expanded = plan.drawLeaves.map(leaf => ({ id: `leaf:${leaf.id}`, weight: 1 }));
+          expanded.push({ id: 'shadow', weight: 1 });
+          expanded.push({ id: `sector:${sector}`, weight: 1 });
+          for (const id of requiredShipUnitIds(session)) expanded.push(shipUnitDecl(id));
+          // B2: a recapture REPLACES membership (departed units leave, new
+          // units join) instead of freezing attempt one's cohort forever.
+          requirement.recaptureMembership(expanded);
+          requirement.freeze();
+          requirement.completeUnit(`sector:${sector}`, { contextEpoch: context });
+          reconcileRecordedShipUnits(requirement, render, context);
+        }
+      } catch (_) { /* metering must not fail a complete plan */ }
       startPhase('submission');
-      const submission = Promise.resolve(render.drainOpeningSubmissionPlan(plan, { strict: true, isActive }));
+      const submission = Promise.resolve(render.drainOpeningSubmissionPlan(plan, {
+        strict: true, isActive, originatingRequirement: requirement,
+        originatingSession: waitSession,
+      }));
       getLoadSession(render).promises.openingSubmission = submission;
       getLoadSession(render).promises.exactPipelineWarmup = submission;
       const admitted = await submission;
@@ -662,11 +944,46 @@ export function waitForOpeningFirstPicture(state, options = {}) {
         }
         recordPhase('opening.warmPipelineDrain', warmDrainStarted, 'resolved');
       }
+      // B4: the ONE publication authority waits for every remaining fatal gate
+      // (flight-programs, foundry-hall, any late post-opening registration)
+      // before attachment/GPU readiness is published. A fatal rejection throws
+      // here and verdicts through the wrapper — never a premature `prepared`.
+      await waitForFatalHardAdmissionGates(render, generation);
+      assertActive();
       if (currentReceipt && getLoadSession(render).picture.plan !== sectorReceipt.plan) {
         throw new Error('opening submission plan changed after strict sector admission');
       }
       getLoadSession(render).picture.owner = owner;
       getLoadSession(render).picture.ready = true;
+      // LOAD-16: preparation is complete; reveal still waits for the first submitted frame
+      // matching this requirement (noted by the renderer). A carried exact receipt reconciles
+      // its leaves and shadow warm instead of re-touching them.
+      try {
+        if (requirement) {
+          if (currentReceipt) {
+            // B2: the carried path first aligns membership with the carried
+            // plan (declaring any missing leaves), then reconciles RECORDED
+            // successful admissions — sector (awaited above) and ships the
+            // producer actually recorded. Membership alone never completes.
+            const membership = (sectorReceipt.plan.drawLeaves || []).map(leaf => ({ id: `leaf:${leaf.id}`, weight: 1 }));
+            membership.push({ id: 'shadow', weight: 1 });
+            membership.push({ id: `sector:${sector}`, weight: 1 });
+            for (const id of requiredShipUnitIds(getLoadSession(render))) membership.push(shipUnitDecl(id));
+            requirement.recaptureMembership(membership);
+            requirement.freeze();
+            const carried = (sectorReceipt.plan.drawLeaves || []).map(leaf => ({
+              id: `leaf:${leaf.id}`,
+              receipt: { contextEpoch: context },
+            }));
+            carried.push({ id: 'shadow', receipt: { contextEpoch: context } });
+            carried.push({ id: `sector:${sector}`, receipt: { contextEpoch: context } });
+            requirement.reconcileUnits(carried);
+            reconcileRecordedShipUnits(requirement, render, context);
+          }
+          requirement.markAttached({ contextEpoch: context });
+          requirement.noteGpuReceipt({ contextEpoch: context });
+        }
+      } catch (_) { /* metering must not fail a ready picture */ }
       finishPhase('resolved');
       return true;
     })();
@@ -681,21 +998,29 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       canCount: () => !globalThis.document?.hidden && !gpuContextIsLost(state),
       stallMs: LOAD_STALL_MS / 2,
       onStall: () => {
-        // The one record of this wedge. The single-owner retry above may turn it into a ready
-        // picture; the row names the stage it gave up on and the work that was still pending.
+        // The one record of this wedge. The rejection verdicts the requirement `retry` at the
+        // stalled stage; the row names the stage it gave up on and the work still pending.
         // In loud mode the note's throw rejects this wait instead of leaving it hanging.
         try {
-          noteLoadTimerExpired('opening-idle', { stage: phase?.stage || null }, LOAD_STALL_MS / 2);
+          const { picture, opening, veil } = getLoadSession(render);
+          const pending = picture.pendingStep?.() ?? opening.currentActor ?? veil.work.pending?.();
+          noteLoadTimerExpired('opening-idle', { stage: phase?.stage || null, ...pending }, LOAD_STALL_MS / 2);
         } catch (error) {
           reject(error);
           return;
         }
-        reject(new Error(`opening ${phase?.stage} stopped progressing`));
+        reject(Object.assign(new Error(`opening ${phase?.stage} stopped progressing`), { code: 'LOAD_STALLED' }));
       },
     });
     watch.start();
   });
   const promise = Promise.race([work, idle]).finally(() => watch.stop()).catch((error) => {
+    // LOAD-16 blocker 2: this attempt does NOT verdict the requirement. The single-owner
+    // wrapper above may still recapture once (a drifting census, an inactive residency
+    // owner) or rebuild a lost context and attempt again under this same requirement; a
+    // failure verdict here would cut that automatic second attempt off. The wrapper fails
+    // the requirement only when it gives up. A superseded attempt's requirement is already
+    // cancelled and ignores failure in any case.
     finishPhase('error');
     if (openingFirstPictureRuns.get(render)?.promise === promise) {
       if (rejectedSectorCook && getLoadSession(render).promises.openingLiveSector === rejectedSectorCook && ownsLoadingWorld()) {
@@ -709,7 +1034,7 @@ export function waitForOpeningFirstPicture(state, options = {}) {
           openingSectorContextLosses.set(promise, {
             recovery, recoveryGeneration, recoveryLosses,
             isCurrent: () => ownsLoadingWorld() && render.contextRecovery === recovery
-              && !openingFirstPictureRuns.has(render) && !getLoadSession(render).promises.openingLiveSector,
+              && !activeOpeningRun(render) && !getLoadSession(render).promises.openingLiveSector,
           });
         }
       }
@@ -718,8 +1043,33 @@ export function waitForOpeningFirstPicture(state, options = {}) {
     active = false;
     throw error;
   });
-  openingFirstPictureRuns.set(render, { ...owner, promise });
+  // B3/B4: the run carries its ORIGINATING requirement (created/reused
+  // synchronously inside `work` above) so joined callers and the wrapper bind
+  // failures to this run's requirement, never to a later current one.
+  const run = { ...owner, promise, requirement, session: waitSession,
+    attempt: requirement?.deferredAttempt(), settled: false };
+  openingFirstPictureRuns.set(render, run);
+  // B4: completed runs retire from ACTIVE authority on success too — a
+  // fulfilled run stays joinable by exact-owner callers (same promise), but
+  // is no longer "nested" for a later standalone helper.
+  promise.then(() => { run.settled = true; }, () => { run.settled = true; });
   return promise;
+}
+
+/**
+ * The still-active outer run for this render, if one owns publication now.
+ * With an owner tuple the match is by identity (world/generation/serial/
+ * sector/context), never by mere presence or settlement alone.
+ */
+function activeOpeningRun(render, owner) {
+  const run = render ? openingFirstPictureRuns.get(render) : null;
+  if (!run || run.settled === true) return null;
+  // B3/B4: publication ownership is session-specific — a run from a
+  // previous session (even holding the rebound requirement object) is
+  // never the current live owner.
+  if (run.session && run.session !== getLoadSession(render)) return null;
+  if (owner && !matchesOpeningPictureOwner(run, owner)) return null;
+  return run;
 }
 
 async function waitForOpeningContextRebuild(loss, state, options, isTransitionCurrent) {
@@ -797,8 +1147,33 @@ export async function compileOpeningProgramTable(render, plan, { isActive, submi
     return submission.programTable;
   }
   const subjects = plan && Array.isArray(plan.compileSubjects) ? plan.compileSubjects : [];
+  // LOAD-21: a standalone retry/door-swap against the same session census
+  // reuses the verified table receipt instead of reissuing the post-route
+  // compile — only for the exact program-key set, device generation and
+  // render-graph target that receipt was issued under. A new context
+  // (generation bump), a changed key set or an inactive owner always
+  // reissues through the real route below.
+  const tableKeys = programKeyTable({ subjects });
+  const nativeRenderer = render?.renderer;
+  const gl = nativeRenderer?.getContext?.();
+  const target = render?._renderGraph?.sceneTarget ?? null;
+  const reuseKey = JSON.stringify([
+    gl ? deviceLifetime(gl, nativeRenderer.domElement).generation : null,
+    target?.texture?.uuid ?? target?.uuid ?? null, target?.samples,
+    target?.texture?.format, target?.texture?.type, target?.texture?.colorSpace,
+    tableKeys,
+  ]);
+  const reuseInfo = nativeRenderer?.info ?? null;
+  try {
+    const prior = getLoadSession(render).census.programTable;
+    if (prior?._reuseKey === reuseKey && prior._reuseInfo === reuseInfo
+        && prior.incomplete === 0 && prior.skipped !== true
+        && isActive?.() !== false) {
+      return prior;
+    }
+  } catch (_) { /* receipt only */ }
   const view = flightBindings(subjects, true);
-  const receipt = { table: programKeyTable({ subjects }).length, issued: 0, incomplete: 0, skipped: false };
+  const receipt = { table: tableKeys.length, issued: 0, incomplete: 0, skipped: false };
   const camera = render && render.camera;
   const scene = render && render.scene;
   if (!view.draws.length || !render || typeof render._compilePostRoute !== 'function' || !camera || !scene) {
@@ -808,6 +1183,8 @@ export async function compileOpeningProgramTable(render, plan, { isActive, submi
     receipt.issued = 1;
     receipt.incomplete = result?.incomplete ? 1 : 0;
   }
+  receipt._reuseKey = reuseKey;
+  receipt._reuseInfo = reuseInfo;
   try { getLoadSession(render).census.programTable = receipt; } catch (_) { /* receipt only */ }
   return receipt;
 }
@@ -819,32 +1196,65 @@ export async function waitForOpeningFirstPictureWithSingleOwnerRetry(state, opti
     try { return options.isTransitionCurrent?.() !== false && options.isActive?.() !== false; }
     catch { return false; }
   };
+  // LOAD-16 blocker 2: the requirement verdicts `retry` only here, when this wrapper gives
+  // up. Every automatic second attempt below (recapture, context rebuild) runs under the
+  // same requirement without a failure ever being recorded against it.
+  // B3: the failure belongs to the EXACT attempt's requirement. It is captured
+  // immediately AFTER `waitForOpeningFirstPicture` returns its promise — that
+  // call creates/reuses its requirement synchronously, before its first
+  // await — and never looked up again in a rejection continuation, where a
+  // replacement installed meanwhile could receive (or steal) the verdict.
+  const failRequirement = (render, error, originating, attemptSession) => {
+    try {
+      const requirement = originating;
+      // B3/B4: only this attempt's requirement in its ORIGINATING session
+      // is failed — a rebound successor (Retry transfer) is untouched.
+      if (requirement && attemptSession && requirement.snapshot?.()?.ownerSession === attemptSession
+        && getLoadRequirement(attemptSession) === requirement
+        && requirement?.isCurrent()) requirement.fail(null, error);
+    } catch (_) { /* metering must not mask the real failure */ }
+  };
   let attempt = 0;
   for (;;) {
     const render = state.render;
     const owner = render && openingPictureOwner(state, render);
     const firstPicture = waitForOpeningFirstPicture(state, options);
+    // B3: joined attempts bind to the RUN's stored requirement, not to
+    // whatever the session holds now.
+    const attemptRequirement = (render && openingFirstPictureRuns.get(render)?.requirement)
+      || (render ? getLoadRequirement(getLoadSession(render)) : null);
+    // B3/B4: this attempt's originating session, captured synchronously
+    // with its requirement — verdicts bind to the pair, never to a
+    // requirement that has since been rebound elsewhere.
+    const attemptSession = render ? (openingFirstPictureRuns.get(render)?.session || getLoadSession(render)) : null;
     try {
       return await firstPicture;
     } catch (error) {
-      if (!render || state.render !== render || state.mode !== 'loading' || !isTransitionCurrent()) throw error;
+      if (!render || state.render !== render || state.mode !== 'loading' || !isTransitionCurrent()) {
+        failRequirement(render, error, attemptRequirement, attemptSession);
+        throw error;
+      }
       const loss = openingSectorContextLosses.get(firstPicture);
       if (loss) {
-        if (attempt || !await waitForOpeningContextRebuild(loss, state, options, isTransitionCurrent)) throw error;
+        if (attempt || !await waitForOpeningContextRebuild(loss, state, options, isTransitionCurrent)) {
+          failRequirement(render, error, attemptRequirement, attemptSession);
+          throw error;
+        }
       } else {
         if (!matchesOpeningPictureOwner(owner, openingPictureOwner(state, render))
-            || gpuContextIsLost(state) || openingGpuAbortReason(error)) throw error;
+            || gpuContextIsLost(state) || openingGpuAbortReason(error)) {
+          failRequirement(render, error, attemptRequirement, attemptSession);
+          throw error;
+        }
         // A stepped census can straddle an attachment or a pooled owner's
         // retirement. Recapture once. Never loop on a genuinely absent key.
-        if (attempt || (error?.code !== OPENING_PLAN_INCOMPLETE && error?.code !== 'GPU_RESIDENCY_OWNER_INACTIVE')) {
-          const picture = getLoadSession(render).picture;
-          // This is the branch that turns a stall into a ready picture. The 45 s idle watch in
-          // waitForOpeningFirstPicture's stall watch already recorded its one row where the timer
-          // expired, so a wedge is reported once, not again for the verdict that swallows it.
-          noteOpeningFallback(render, picture.phase?.stage || 'opening', error, picture.phase?.startedAt);
-          picture.owner = owner;
-          picture.ready = true;
-          return true;
+        // LOAD-16: every other failure propagates and verdicts `retry` at its stage;
+        // marking a resident picture ready here was synthetic success that hid required
+        // failures and stalls from the player.
+        if (attempt || (error?.code !== OPENING_PLAN_INCOMPLETE && error?.code !== 'GPU_RESIDENCY_OWNER_INACTIVE'
+            && error?.code !== 'OPENING_EXACT_OWNER_INACTIVE')) {
+          failRequirement(render, error, attemptRequirement, attemptSession);
+          throw error;
         }
       }
       attempt++;
@@ -864,10 +1274,16 @@ export async function prepareMobileOpeningFirstPicture(render, options = {}) {
   const owner = strict ? openingPictureOwner(state, render) : null;
   const yieldToMain = typeof options.yieldToMain === 'function' ? options.yieldToMain : yieldToBrowser;
   let active = true;
+  // B3/B4: the ENTRY session identity is immutable for this attempt. A
+  // same-object requirement rebound onto a different session (Retry
+  // transfer) changes its owner session — object identity alone must
+  // never let this stale attempt keep working in its new home.
+  const entrySession = strict ? getLoadSession(render) : null;
   const isActive = () => active && (!owner || (state.mode === 'loading' && state.render === render
     && state.world === owner.world && state.world?.enterSerial === owner.serial
     && state.world?.currentSectorId === owner.sector && state.contextRestoreSeq === owner.context
-    && render.renderer === owner.renderer && render.admissionRunGeneration === owner.generation))
+    && render.renderer === owner.renderer && render.admissionRunGeneration === owner.generation
+    && getLoadSession(render) === entrySession))
     && (typeof options.isActive !== 'function' || options.isActive());
   const assertActive = () => {
     if (!isActive()) {
@@ -876,6 +1292,11 @@ export async function prepareMobileOpeningFirstPicture(render, options = {}) {
       throw error;
     }
   };
+  // B3: this route's originating requirement, captured at ENTRY (before any
+  // work) and re-captured only where this route itself creates it at freeze —
+  // every failure attribution below uses it, never a late current lookup. A
+  // pre-freeze failure with no requirement yet belongs to the outer wrapper.
+  let originatingRequirement = strict ? getLoadRequirement(entrySession) : null;
   const work = (async () => {
     assertActive();
     if (await render.prepareOpeningFirstPicture({ isActive }) === false) {
@@ -888,12 +1309,14 @@ export async function prepareMobileOpeningFirstPicture(render, options = {}) {
     let plan;
     if (typeof render.captureOpeningSubmissionPlanSteps === 'function') {
       const steps = render.captureOpeningSubmissionPlanSteps();
+      // Same shared-frame census clock as the desktop capture: small legs share a frame.
+      const censusYield = createSlicedYield(yieldToMain, { sliceMs: OPENING_CENSUS_SLICE_MS });
       try {
         for (;;) {
           assertActive();
           const step = steps.next();
           if (step.done) { plan = step.value; break; }
-          await yieldToMain();
+          await censusYield();
         }
       } finally {
         if (typeof steps.return === 'function') steps.return();
@@ -903,8 +1326,88 @@ export async function prepareMobileOpeningFirstPicture(render, options = {}) {
     if (!plan || plan.complete !== true || plan.firstPlayablePipelineSet?.complete !== true) {
       throw openingPlanIncompleteError(render, plan, 'mobile opening', strict);
     }
+    if (strict) {
+      // LOAD-16: the strict route declares its required membership before the drain enqueues
+      // leaf work (the sector unit rides the cook feed: completed below once residency lands).
+      // Under waitForOpeningFirstPicture the requirement already exists unfrozen and this
+      // expansion is the same freeze the wrapper would do at its own capture; standalone, it
+      // is the one requirement this launch gets. Non-strict has no live launch caller (every
+      // renderer route passes strict:true), so it declares nothing and stays the legacy shape.
+      // B3 (mobile chain): a requirement installed by a NEWER attempt during
+      // this helper's earlier awaits stops the stale helper BEFORE it can
+      // recapture/freeze that requirement's membership or drain into it.
+      let freezeStale = false;
+      try {
+        const session = getLoadSession(render);
+        // B1: normalized capture, same as the desktop route.
+        const key = {
+          generation: owner.generation ?? null, arrival: owner.sector ?? null,
+          contextEpoch: owner.context ?? null,
+        };
+        let requirement = getLoadRequirement(session);
+        let createdHere = false;
+        // B3: establish same-session + same-requirement ownership BEFORE the
+        // creation branch. A requirement installed by a newer attempt during
+        // this helper's earlier awaits (matching key or not) is never ours:
+        // this stale helper must not create over it (that would silently
+        // cancel the newer attempt), recapture it, or drain into it.
+        // Creation is legitimate only for this attempt's FIRST requirement:
+        // none installed yet, or the one captured at entry is still ours.
+        if (session !== entrySession) {
+          // B3: the session itself changed under this attempt (same-object
+          // rebind included) — this helper is stale regardless of identity.
+          freezeStale = true;
+        } else if (requirement && requirement !== originatingRequirement) {
+          freezeStale = true;
+        } else if (!requirement?.matchesKey(key)) {
+          requirement = createLoadRequirement(session, {
+            ...key, units: [{ id: `sector:${owner.sector}`, weight: 1 }], stage: 'current-sector',
+          });
+          createdHere = true;
+        }
+        // B3: only a requirement THIS route created becomes its originating
+        // target (and, via the return, the publication owner).
+        if (createdHere) {
+          originatingRequirement = requirement;
+        } else if (requirement !== originatingRequirement) {
+          freezeStale = true;
+        }
+        if (!freezeStale) {
+          const expanded = (plan.drawLeaves || []).map(leaf => ({ id: `leaf:${leaf.id}`, weight: 1 }));
+          expanded.push({ id: 'shadow', weight: 1 });
+          expanded.push({ id: `sector:${owner.sector}`, weight: 1 });
+          for (const id of requiredShipUnitIds(session)) expanded.push(shipUnitDecl(id));
+          // B2: recapture replaces membership; freeze still seals this attempt.
+          requirement.recaptureMembership(expanded);
+          requirement.freeze();
+        }
+      } catch (_) { /* metering must not fail a complete plan */ }
+      if (freezeStale) {
+        throw Object.assign(new Error('mobile opening admission superseded'),
+          { code: 'OPENING_EXACT_OWNER_INACTIVE' });
+      }
+    }
+    if (strict && typeof render.prepareRequiredOpeningShipMeshes === 'function') {
+      // B4: standalone strict admission runs the ship producer itself —
+      // nested under the outer wait the producer already ran, and a second
+      // run is a no-op re-admission against the same evidence. Declared
+      // ship units must never reach publication unadmitted.
+      const requiredMeshes = Promise.resolve()
+        .then(() => render.prepareRequiredOpeningShipMeshes({ isActive }));
+      getLoadSession(render).promises.requiredShipMeshes = requiredMeshes;
+      checkOpeningGpuResult(await requiredMeshes);
+      assertActive();
+      // A producer run may have completed ships against a requirement this
+      // route did not capture at entry (created at freeze above); keep the
+      // captured pair exact for failure attribution.
+      if (!originatingRequirement) {
+        originatingRequirement = getLoadRequirement(entrySession);
+      }
+    }
     const submissionWork = strict
-      ? Promise.resolve(render.drainOpeningSubmissionPlan(plan, { strict: true, isActive }))
+      ? Promise.resolve(render.drainOpeningSubmissionPlan(plan, {
+        strict: true, isActive, originatingRequirement, originatingSession: entrySession,
+      }))
       : render.drainOpeningSubmissionPlan(plan);
     if (strict) {
       getLoadSession(render).promises.openingSubmission = submissionWork;
@@ -933,21 +1436,112 @@ export async function prepareMobileOpeningFirstPicture(render, options = {}) {
           && resources.geometryResidency.reason !== 'no drawable geometry')) {
       throw new Error('mobile opening GPU resources were not admitted');
     }
+    if (strict) {
+      try {
+        originatingRequirement
+          ?.completeUnit(`sector:${owner.sector}`, { contextEpoch: owner.context });
+      } catch (_) { /* metering must not fail a completed admission */ }
+    }
     return { plan, submission, resources };
   })();
   // No wall budget: the admission ends when its work ends; a wedge is the load stall watch's business.
   const settled = await waitUntilSettled(work);
   active = false;
-  if (!settled.ok) throw settled.error;
+  if (!settled.ok) {
+    // Retryable failures (plan incomplete, inactive owner, lost context) defer to the
+    // single-owner wrapper's automatic second attempt; only a terminal failure verdicts.
+    try {
+      const requirement = strict ? originatingRequirement : null;
+      // B4: fail only THIS attempt's requirement in THIS session — a
+      // rebound successor must never receive the stale attempt's verdict.
+      if (requirement && getLoadSession(render) === entrySession
+        && getLoadRequirement(entrySession) === requirement
+        && requirement.isCurrent() && !openingFailureIsRetryable(settled.error)) {
+        requirement.fail('submission', settled.error);
+      }
+    } catch (_) { /* metering must not mask the real failure */ }
+    throw settled.error;
+  }
   const admitted = settled.value;
   if (strict && admitted.plan === getLoadSession(render).picture.plan
       && (!admitted.resources.openingSubmissionPlan || admitted.resources.openingSubmissionPlan === admitted.plan)) {
+    // B4 (outermost-only): when an outer `waitForOpeningFirstPicture` run owns
+    // this launch (this helper is nested inside its sector cook), the OUTER
+    // path is the sole publication authority — it publishes attachment/GPU
+    // readiness only after its own post-opening/pending-drain/fatal settle.
+    // A nested strict helper must never certify `prepared` early. The renderer
+    // sector-cook caller also passes `deferPublication` when IT still owes
+    // post-opening work after this helper returns; it publishes afterwards
+    // via `publishRequirementReadiness`. Standalone otherwise, this route IS
+    // the outermost owner and publishes after fatal settle.
+    // B4: nested authority requires BOTH tuple match and requirement
+    // identity — a tuple-matching run for a different requirement does
+    // not suppress this route's publication duty.
+    const outerRun = activeOpeningRun(render, owner);
+    const nestedUnderOuterWait = options.deferPublication === true
+      || (outerRun !== null && (!outerRun.requirement || outerRun.requirement === originatingRequirement));
+    if (!nestedUnderOuterWait) {
+      try {
+        await waitForFatalHardAdmissionGates(render, owner.generation);
+      } catch (error) {
+        try {
+          const requirement = originatingRequirement;
+          if (requirement && getLoadSession(render) === entrySession
+            && getLoadRequirement(entrySession) === requirement
+            && requirement.isCurrent() && !openingFailureIsRetryable(error)) {
+            requirement.fail('submission', error);
+          }
+        } catch (_) { /* metering must not mask the real failure */ }
+        throw error;
+      }
+    }
+    // LOAD-16: the strict drain already fed leaf and shadow units through flightCook.
+    try {
+      const requirement = originatingRequirement;
+      if (getLoadSession(render) === entrySession && requirement?.matchesKey({
+        generation: owner.generation ?? null, arrival: owner.sector ?? null,
+        contextEpoch: owner.context ?? null,
+      })) {
+        requirement.completeUnit('shadow', { contextEpoch: owner.context });
+        // B2: reconcile only RECORDED successful ship admissions.
+        reconcileRecordedShipUnits(requirement, render, owner.context);
+      }
+    } catch (_) { /* metering must not fail a completed admission */ }
+    // B4: standalone (non-deferred) publication revalidates the FULL owner
+    // identity after the fatal settle — session requirement, key, attempt.
+    // `isCurrent()` alone follows a rebindable owner across attempts.
+    if (!nestedUnderOuterWait && originatingRequirement) {
+      const liveSession = getLoadSession(render);
+      const liveRequirement = getLoadRequirement(liveSession);
+      const viewNow = typeof originatingRequirement.snapshot === 'function'
+        ? originatingRequirement.snapshot() : null;
+      const stillOurs = liveSession === entrySession
+        && viewNow?.ownerSession === entrySession
+        && liveRequirement === originatingRequirement
+        && originatingRequirement.matchesKey({
+          generation: owner.generation ?? null, arrival: owner.sector ?? null,
+          contextEpoch: owner.context ?? null,
+        })
+        && viewNow && !viewNow.cancelled && !viewNow.failure
+        && viewNow.requiredUnits > 0 && viewNow.completedUnits === viewNow.requiredUnits;
+      if (!stillOurs) {
+        throw Object.assign(new Error('mobile opening admission superseded'), {
+          code: 'OPENING_EXACT_OWNER_INACTIVE',
+        });
+      }
+      try {
+        originatingRequirement.markAttached({ contextEpoch: owner.context });
+        originatingRequirement.noteGpuReceipt({ contextEpoch: owner.context });
+      } catch (_) { /* metering must not fail a completed admission */ }
+    }
     // This capability can only come from a completed strict drain and required residency.
     const exactOpeningReceipt = Object.freeze({});
     exactOpeningReceipts.set(exactOpeningReceipt, { state, render, owner, plan: admitted.plan, resources: admitted.resources });
-    return { ...admitted, exactOpeningReceipt };
+    // B4: ONE exact publication owner travels with the result — a
+    // requirement this helper created must reach the renderer's exit.
+    return { ...admitted, exactOpeningReceipt, publicationRequirement: originatingRequirement };
   }
-  return admitted;
+  return { ...admitted, publicationRequirement: originatingRequirement };
 }
 
 // Memory counts also change when resources are evicted. Only the active
@@ -1167,6 +1761,13 @@ export function createSlicedYield(yieldFn, options = {}) {
   return sliced;
 }
 
+// The opening censuses (submission-plan capture on both doors, the residency receipt) yield
+// between small read-only legs. The frame host starts at most four continuations a frame, so a
+// raw yield per leg paid a quarter of a frame for a fraction of a millisecond of reading. The
+// legs now share one frame until this much reading has run, the same cadence as the cook's own
+// census pace (flightCook.js). Each leg keeps its own owner check.
+export const OPENING_CENSUS_SLICE_MS = 6;
+
 /** 1 Hz `lane` rows while a cook runs, from the renderer's sampler when it has one. */
 function startOpeningCookLaneSampler(render) {
   const sample = render && typeof render.sampleOpeningCookLane === 'function'
@@ -1263,6 +1864,16 @@ export function createVeilReadiness(render, options = {}) {
 const gateCounts = (gate, generation) => generation === undefined || gate.generation === undefined
   || gate.generation === generation;
 
+// The first failure owns its generation. An unnumbered failure has no
+// evidence that it supersedes a numbered launch.
+function canRecordGateFailure(existing, generation) {
+  if (!existing) return true;
+  if (typeof existing.generation === 'number') {
+    return typeof generation === 'number' && generation > existing.generation;
+  }
+  return existing.generation !== generation;
+}
+
 // The gates live on the render's LoadSession (`veil.hardGates`), so a launch's gates go with it.
 // The title's hand-over gates (registered at Play, no generation) are the one thing a loading-mode
 // swap carries (see carryVeil in loadSession.js).
@@ -1270,12 +1881,18 @@ export function registerHardAdmissionGate(render, name, promise, options = {}) {
   const gate = {
     name: String(name || 'gate'), at: Date.now(),
     generation: options.generation, fatal: options.fatal === true,
+    promise: Promise.resolve(promise),
   };
   const veil = () => getLoadSession(render).veil;
   if (gate.generation !== undefined) {
-    // A newer launch supersedes every older generation's gates.
+    // A newer launch supersedes every OLDER generation's gates. Numeric
+    // generations compare by age (an older registration never deletes a
+    // newer launch's gates); non-numeric differing generations keep the
+    // legacy supersede rule.
     for (const [key, other] of veil().hardGates) {
-      if (other.generation !== undefined && other.generation !== gate.generation) veil().hardGates.delete(key);
+      if (other.generation === undefined || other.generation === gate.generation) continue;
+      const bothNumeric = typeof other.generation === 'number' && typeof gate.generation === 'number';
+      if (bothNumeric ? other.generation < gate.generation : true) veil().hardGates.delete(key);
     }
   }
   veil().hardGates.set(gate, gate);
@@ -1290,9 +1907,22 @@ export function registerHardAdmissionGate(render, name, promise, options = {}) {
       // closed until the new cache has issued its replacement table.
       if (options.retryOnRestore && error?.code === 'GPU_CONTEXT_LOST') return;
       if (!live.hardGates.delete(gate)) return;
-      const failure = { name: gate.name, error, fatal: gate.fatal, generation: gate.generation };
-      if (gate.fatal && (openingGpuAbortReason(error) || gpuContextIsLost({ render }))) {
-        live.hardGateFailure = live.hardGateFailure || failure;
+      const failure = {
+        name: gate.name, error, fatal: gate.fatal, generation: gate.generation,
+        // B4: the exact promise instance that recorded this failure, so a
+        // later table's success can only clear its OWN recorded failure.
+        tableRecord: promise?.__flightTableRecord ?? null,
+      };
+      // B4: fatal means fatal. A fatal gate's rejection is the recorded launch
+      // failure whatever the error — it is never downgraded to best-effort
+      // because the error was not a GPU abort. The one exception is a gate the
+      // producer path itself awaits (`propagated`): its rejection already
+      // throws through that awaiter (post-opening pipelines, the flight
+      // program table), so recording it here would raise a second failure.
+      if (gate.fatal && options.propagated !== true) {
+        if (canRecordGateFailure(live.hardGateFailure, gate.generation)) {
+          live.hardGateFailure = failure;
+        }
       } else {
         if (gate.fatal) noteOpeningFallback(render, gate.name, error);
         failure.fatal = false;
@@ -1310,10 +1940,19 @@ export function registerPostOpeningPipelineGate(render, prepare) {
   const session = getLoadSession(render);
   const work = Promise.resolve().then(prepare);
   session.promises.postOpeningPipelines = work;
+  // B5: a FAILED post-opening promise is discarded from the cache at once, so
+  // player Retry (or the wrapper's second attempt) re-prepares instead of
+  // preferentially re-awaiting the same rejected promise forever.
+  work.then(undefined, () => {
+    if (session.promises.postOpeningPipelines === work) session.promises.postOpeningPipelines = null;
+  });
   watchOpeningHandles(session);
   return registerHardAdmissionGate(render, 'post-opening-pipelines', work, {
     generation: render.admissionRunGeneration ?? null,
     fatal: true,
+    // The exact-picture path awaits this promise itself (B4): its rejection
+    // throws through that await, so the registry must not record it twice.
+    propagated: true,
   });
 }
 
@@ -1331,29 +1970,198 @@ export function failPendingHardAdmissionGates(render, reason) {
   let failed = 0;
   for (const gate of Array.from(veil.hardGates.values())) {
     veil.hardGates.delete(gate);
-    veil.hardGateFailure = veil.hardGateFailure
-      || { name: gate.name, error, fatal: true, generation: gate.generation };
+    // B4: same generation-aware slot rule as gate rejection recording — a
+    // newer generation's failure is never obscured by an older record.
+    if (canRecordGateFailure(veil.hardGateFailure, gate.generation)) {
+      veil.hardGateFailure = { name: gate.name, error, fatal: true, generation: gate.generation };
+    }
     failed += 1;
   }
   return failed;
 }
 
+/** How many FATAL hard gates are still open (for one run generation when given). */
+export function pendingFatalHardAdmissionGates(render, generation) {
+  let count = 0;
+  const { veil } = getLoadSession(render);
+  for (const gate of veil.hardGates.values()) {
+    if (gate.fatal && gateCounts(gate, generation)) count++;
+  }
+  return count;
+}
+
+/**
+ * B4: settle every pending fatal gate for this launch, including gates
+ * registered while waiting. Resolves when none remain pending; throws the
+ * first fatal rejection (its own error, codes preserved). A gate that never
+ * settles stays the stall watch's business, exactly like every other gate.
+ */
+export async function waitForFatalHardAdmissionGates(render, generation) {
+  for (;;) {
+    // B4: a fatal gate that ALREADY rejected left the pending map and recorded
+    // `hardGateFailure` — the waiter must not then succeed. Peek (the
+    // presenter's poll still owns consuming it); throw its own error.
+    const recorded = getLoadSession(render).veil.hardGateFailure;
+    if (recorded && gateCounts(recorded, generation)) throw recorded.error;
+    const pending = [];
+    for (const gate of getLoadSession(render).veil.hardGates.values()) {
+      if (gate.fatal && gateCounts(gate, generation) && gate.promise) pending.push(gate.promise);
+    }
+    if (!pending.length) return;
+    const settled = await Promise.allSettled(pending);
+    const rejected = settled.find((row) => row.status === 'rejected');
+    if (rejected) throw rejected.reason;
+  }
+}
+
+/**
+ * B4: the deferred-publication authority for callers that owed work after
+ * the strict helper returned (renderer sector cook: its post-opening settle
+ * is the last required gate). No-ops while an outer wait run is active —
+ * that run remains the sole authority — and unless every unit completed.
+ */
+export async function publishRequirementReadiness(render, contextEpoch, requirement) {
+  // B4: bind failure attribution to the session captured AT ENTRY. A
+  // requirement rebound to a successor session during the fatal wait must
+  // never receive this stale publisher's verdict (`isCurrent()` follows
+  // the rebind).
+  const sessionAtEntry = render ? getLoadSession(render) : null;
+  const failPublication = (error) => {
+    try {
+      const view = requirement?.snapshot?.();
+      if (requirement && !view?.cancelled && !view?.failure
+        && view?.ownerSession === sessionAtEntry
+        && getLoadRequirement(sessionAtEntry) === requirement) {
+        requirement.fail?.('submission', error);
+      }
+    } catch (_) { /* the throw below carries the verdict */ }
+    throw error;
+  };
+  if (!render || !requirement || typeof requirement.snapshot !== 'function') {
+    // B4: a deferred exit with NO publication owner must fail loudly, never
+    // report success while the first draw stays covered.
+    return failPublication(Object.assign(
+      new Error('opening publication has no exact requirement owner'),
+      { code: 'OPENING_EXACT_OWNER_INACTIVE' },
+    ));
+  }
+  // Identity-matched authority: an unsettled outer run owning THIS
+  // requirement publishes itself — the ONE legitimate deferral. Authority
+  // needs BOTH the requirement identity and a tuple matching its key.
+  const activeRun = activeOpeningRun(render);
+  if (activeRun && activeRun.requirement === requirement) {
+    if (requirement.matchesKey({
+      generation: activeRun.generation, arrival: activeRun.sector, contextEpoch: activeRun.context,
+    })) return false;
+  }
+  const session = sessionAtEntry;
+  if (getLoadRequirement(session) !== requirement || !requirement.isCurrent?.()) {
+    return failPublication(Object.assign(
+      new Error('opening publication requirement was replaced'),
+      { code: 'OPENING_EXACT_OWNER_INACTIVE' },
+    ));
+  }
+  const view = requirement.snapshot();
+  if (!view || view.cancelled || view.failure) {
+    return failPublication(Object.assign(
+      new Error('opening publication requirement is not publishable'),
+      { code: 'OPENING_EXACT_OWNER_INACTIVE' },
+    ));
+  }
+  if (!view.requiredUnits || view.completedUnits !== view.requiredUnits) {
+    return failPublication(Object.assign(
+      new Error('opening publication requirement is incomplete'),
+      { code: 'OPENING_EXACT_OWNER_INACTIVE' },
+    ));
+  }
+  const keyBefore = view.key;
+  // Every required gate of THIS publication settles first — including
+  // fatal hard gates the deferred path previously skipped. A fatal
+  // rejection routes through entry-bound failure attribution (the
+  // captured requirement verdicts) and then propagates.
+  try {
+    await waitForFatalHardAdmissionGates(render, view.key?.generation ?? null);
+  } catch (error) {
+    return failPublication(error);
+  }
+  // B4: after the fatal settle, revalidate the FULL attempt identity —
+  // session requirement, key, membership/attempt state. `isCurrent()`
+  // alone follows a rebindable owner across sessions and would publish
+  // readiness under the wrong attempt.
+  const after = requirement.snapshot();
+  const stillOurs = getLoadRequirement(session) === requirement
+    && requirement.isCurrent?.()
+    && after && !after.cancelled && !after.failure
+    && requirement.matchesKey(keyBefore)
+    && after.requiredUnits > 0 && after.completedUnits === after.requiredUnits;
+  if (!stillOurs) {
+    return failPublication(Object.assign(
+      new Error('opening publication requirement changed during fatal settle'),
+      { code: 'OPENING_EXACT_OWNER_INACTIVE' },
+    ));
+  }
+  const epoch = contextEpoch === undefined ? (view.key?.contextEpoch ?? null) : (contextEpoch ?? null);
+  const attached = requirement.markAttached?.({ contextEpoch: epoch }) === true;
+  const receipted = requirement.noteGpuReceipt?.({ contextEpoch: epoch }) === true;
+  if (!(attached && receipted)) {
+    return failPublication(Object.assign(
+      new Error('opening publication receipts were not recorded'),
+      { code: 'OPENING_EXACT_OWNER_INACTIVE' },
+    ));
+  }
+  return true;
+}
+
+/**
+ * B6: after a context reconstruction actually re-uploads/rebuilds the GPU
+ * set, restore the requirement to prepared: RE-COMPLETE exactly the stamped
+ * units the loss/replacement invalidation reverted (leaves, shadow, sector)
+ * under the LIVE epoch, then republish attachment/GPU readiness. Guards:
+ * an invalidation marker must exist, membership must be frozen, the
+ * requirement must still be the session's current owner, and the live
+ * epoch must equal the requirement's key epoch (restore already advanced
+ * both). A merely unprepared requirement never qualifies.
+ */
+export function republishRequirementAfterContextReconstruction(render, liveEpoch) {
+  try {
+    const requirement = getLoadRequirement(getLoadSession(render));
+    if (!requirement || typeof requirement.snapshot !== 'function') return false;
+    if (!requirement.isCurrent?.()) return false;
+    const view = requirement.snapshot();
+    if (!view || view.cancelled || view.failure || view.prepared) return false;
+    if (!view.frozen || view.invalidated !== true) return false;
+    const epoch = liveEpoch === undefined ? (view.key?.contextEpoch ?? null) : (liveEpoch ?? null);
+    if ((view.key?.contextEpoch ?? null) !== epoch) return false;
+    // B6: the invalidation marker must name THIS live epoch — a stale
+    // marker from an earlier loss never qualifies a new reconstruction.
+    if ((view.invalidatedEpoch ?? null) !== epoch) return false;
+    if (typeof requirement.recompleteRevertedUnits !== 'function') return false;
+    // B6: valid STAMPED ships regain completion through current binding
+    // evidence FIRST — reconciliation re-completes ships whose recorded
+    // occupant/root still binds (stamped receipt under the live epoch)
+    // and revokes credit for those whose binding no longer validates.
+    // Only then do epoch-receipt units re-complete; ships never credit
+    // by epoch alone, and revoked ships stay pending.
+    try { reconcileRecordedShipUnits(requirement, render, epoch); } catch (_) { /* metering only */ }
+    requirement.recompleteRevertedUnits(epoch);
+    const after = requirement.snapshot();
+    if (!after.requiredUnits || after.completedUnits !== after.requiredUnits) return false;
+    const attached = requirement.markAttached?.({ contextEpoch: epoch }) === true;
+    const receipted = requirement.noteGpuReceipt?.({ contextEpoch: epoch }) === true;
+    return attached && receipted;
+  } catch (_) {
+    return false;
+  }
+}
+
 /** How many named hard gates are still open (for one run generation when given). */
 export function pendingHardAdmissionGates(render, generation) {
   let count = 0;
-  const { veil, paint } = getLoadSession(render);
+  const { veil } = getLoadSession(render);
   for (const gate of veil.hardGates.values()) {
     if (!gateCounts(gate, generation)) continue;
-    // A resident world has already drawn. Do not let a stuck warm-up hold
-    // the veil indefinitely after that draw, or retire a restoring context.
-    if (Number.isFinite(paint.firstPlayableFrameAt) && !gpuContextIsLost({ render })) {
-      gate.revealWaitStarted ??= ledgerNow();
-      if (ledgerNow() - gate.revealWaitStarted >= 8000) {
-        veil.hardGates.delete(gate);
-        noteOpeningFallback(render, gate.name, 'warm-up pending after first paint', gate.revealWaitStarted);
-        continue;
-      }
-    }
+    // LOAD-16: no elapsed-time promotion. A gate counts until its own work settles; a gate
+    // that never settles is the stall watch's business and verdicts `retry`, never a release.
     count++;
   }
   return count;
@@ -1396,7 +2204,17 @@ export function createGpuResidencyAdmissionTracker(prepare) {
   const pending = new Set();
   const pendingBySubject = new Map();
   const capturedPlans = new WeakMap();
+  // One completions aggregate per captured plan, bound by its first waiter: duplicate
+  // waits on the same target reuse it instead of rescanning/re-aggregating its entries.
+  const planCompletions = new WeakMap();
+  // Option-less waits in flight on one plan share a single execution/outcome. Waits
+  // carrying stale/timeout options keep their own wrapper over the shared aggregate,
+  // so a duplicate's deadline or supersede gate is never inherited from another waiter.
+  const inflightPlainWaits = new WeakMap();
   let nextAdmissionId = 0;
+  // Drop the strong plan reference on mutation, including the last settlement.
+  // A waiter retaining an earlier plan still has its own captured entries.
+  let currentPendingView = null;
 
   function captureEntries(entries, pendingCount, extra = {}) {
     const plan = Object.freeze({
@@ -1409,9 +2227,7 @@ export function createGpuResidencyAdmissionTracker(prepare) {
   }
 
   function capturePending() {
-    const watermark = nextAdmissionId;
-    const entries = [...pending].filter((entry) => entry.id <= watermark);
-    return captureEntries(entries, entries.length);
+    return currentPendingView ??= captureEntries([...pending], pending.size);
   }
 
   function captureSubjects(subjects) {
@@ -1433,20 +2249,46 @@ export function createGpuResidencyAdmissionTracker(prepare) {
       remainingCount: pending.size,
     });
     if (stale && stale()) return { ...result(), superseded: true };
-    const completions = Promise.all(entries.map((entry) => entry.completion));
-    if (timeoutMs == null) {
-      await completions;
-    } else {
-      const outcome = await raceDeadline(
-        completions.then(() => 'resolved', () => 'rejected'), timeoutMs, 'timeout',
-      );
-      if (outcome === 'timeout') return { ...result(), timedOut: true };
-      await completions;
+    // First waiter on this plan binds the shared aggregate; duplicates attach to it
+    // (first actual target binding retained) instead of rescanning the captured
+    // entries. The aggregate settles only when every captured entry completes, so
+    // no waiter can reveal early on a later, uncaptured admission.
+    let completions = planCompletions.get(plan);
+    if (!completions) {
+      completions = Promise.all(entries.map((entry) => entry.completion));
+      planCompletions.set(plan, completions);
     }
-    if (stale && stale()) return { ...result(), superseded: true };
-    await Promise.resolve();
-    await Promise.resolve();
-    return result();
+    if (stale || timeoutMs != null) {
+      if (timeoutMs == null) {
+        await completions;
+      } else {
+        const outcome = await raceDeadline(
+          completions.then(() => 'resolved', () => 'rejected'), timeoutMs, 'timeout',
+        );
+        if (outcome === 'timeout') return { ...result(), timedOut: true };
+        await completions;
+      }
+      if (stale && stale()) return { ...result(), superseded: true };
+      await Promise.resolve();
+      await Promise.resolve();
+      return result();
+    }
+    const inflight = inflightPlainWaits.get(plan);
+    if (inflight) return inflight;
+    const execution = (async () => {
+      await completions;
+      await Promise.resolve();
+      await Promise.resolve();
+      return result();
+    })();
+    inflightPlainWaits.set(plan, execution);
+    // Two-arg cleanup: a rejected shared execution is observed here, never leaked
+    // as an unhandled rejection, and the slot frees before awaiters resume.
+    const releaseInflight = () => {
+      if (inflightPlainWaits.get(plan) === execution) inflightPlainWaits.delete(plan);
+    };
+    execution.then(releaseInflight, releaseInflight);
+    return execution;
   }
 
   // Test-only wait: each iteration pays a whole-queue flushQueued() — production
@@ -1487,10 +2329,11 @@ export function createGpuResidencyAdmissionTracker(prepare) {
         subject,
         ownerKey: options.ownerKey ?? options.isActive?.ownerKey ?? options.isActive ?? null,
         isActive: typeof options.isActive === 'function' ? options.isActive : null,
+        passKey: options.gpuPass?.key ?? null,
         completion: null,
       };
       entry.completion = preparation.finally(() => {
-        pending.delete(entry);
+        if (pending.delete(entry)) currentPendingView = null;
         const entries = pendingBySubject.get(subject);
         if (entries) {
           entries.delete(entry);
@@ -1498,6 +2341,7 @@ export function createGpuResidencyAdmissionTracker(prepare) {
         }
       });
       pending.add(entry);
+      currentPendingView = null;
       let entries = pendingBySubject.get(subject);
       if (!entries) {
         entries = new Set();
@@ -1512,10 +2356,13 @@ export function createGpuResidencyAdmissionTracker(prepare) {
     waitForPending,
     // Outstanding upload for a subject, if one is queued or running. Callers that
     // would queue a second walk for the same root join the existing entry instead.
-    pendingFor(subject, ownerKey = undefined) {
+    pendingFor(subject, ownerKey = undefined, passKey = undefined) {
       const entries = pendingBySubject.get(subject);
       if (!entries || entries.size === 0) return null;
       const compatible = [...entries].filter((entry) => {
+        // An exact admission attaches only rows its own GPU pass noted. Work recorded under
+        // another pass key (or none) uploads the same buffers but leaves this pass unproved.
+        if (passKey !== undefined && entry.passKey !== passKey) return false;
         if (ownerKey === undefined) return true;
         // Ownerless residency is shared resource work. Owner-bound work can be joined only by
         // the same captured owner; a replacement owner must submit its own live admission rather
@@ -1879,7 +2726,9 @@ export async function waitForOpeningGpuResources(state, options = {}) {
 
   if (!resident && typeof prepare === 'function') {
     const prepareStarted = ledgerNow();
-    const preparePromise = Promise.resolve().then(() => prepare());
+    // I1: this gate awaits the result as required admission — pooled dressing
+    // must not ride the unfiltered (budget-raced) branch into the wait.
+    const preparePromise = Promise.resolve().then(() => prepare({ required: true }));
     if (sameGeneration()) getLoadSession(render).promises.openingGpuResidency = preparePromise;
     const result = await waitUntilSettled(preparePromise);
     recordOpeningCookStep(render, 'wait.prepareOpeningGpuResources', prepareStarted, settleOutcome(result));
@@ -2021,6 +2870,7 @@ const TEXTURE_REFUSAL_DEADLINE_MS = 600;
 // Keep a single promise for that lifetime, including errors, so concurrent load
 // sessions cannot resubmit a partial table or admit an unsuccessful link.
 const flightTables = new WeakMap();
+let flightTableSeq = 0;
 function currentFlightTable(info, gl) {
   const table = flightTables.get(info);
   return table && table.gl === gl && table.generation === contextLossGeneration(gl) ? table : null;
@@ -2030,11 +2880,20 @@ function currentFlightTable(info, gl) {
 // Further slices go to the back, where uploads and other compiles get a turn.
 // The caller's own pacing (boot film, presented flight frame) still runs
 // between its slices; siblings keep using the queue meanwhile.
+// Every further slice already waits for its own device turn, which is a real
+// task boundary. A slice clock that kept running through that wait billed the
+// idle hop as issue work and bought a presented-frame yield on top of the turn:
+// two clocks paced one issue (1,212 bindings at eight units a turn is 152
+// turns, and a 6 ms clock restarted only by its own yield tripped on roughly
+// every second hop). Restart the caller's clock when the turn really resumes,
+// so its pacing still fires, but only once `sliceMs` of issue work has run.
 function issueProgramSlices(gl, issue, pace) {
   return new Promise((resolve, reject) => {
-    const queue = () => { scheduleDeviceCheck(gl, step, 0); };
-    const step = turn => {
+    const queue = () => { scheduleDeviceCheck(gl, resume, 0); };
+    const resume = turn => step(turn, true);
+    const step = (turn, resumed = false) => {
       try {
+        if (resumed) pace?.restart?.();
         if (issue(turn)) resolve();
         else if (pace) Promise.resolve(pace()).then(queue).catch(reject);
         else queue();
@@ -2070,7 +2929,30 @@ export function precompileFlightTable(renderer, render) {
   const { info, properties } = renderer;
   const gl = renderer.getContext();
   const existing = currentFlightTable(info, gl);
-  if (existing) return existing.promise;
+  if (existing) {
+    // B4: a boot-cached table reused by a NEW launch registers under that
+    // launch's generation — registry ownership follows the launch, and a
+    // failure of this exact table instance is recorded for it.
+    const existingLaunchGeneration = render?.admissionRunGeneration ?? undefined;
+    if (render && existing.gateGeneration !== existingLaunchGeneration
+        && (typeof existing.gateGeneration !== 'number' || existingLaunchGeneration > existing.gateGeneration)) {
+      existing.gateGeneration = existingLaunchGeneration;
+      existing.promise.__flightTableRecord = existing;
+      // B4: retire THIS promise's previous registration first — one
+      // promise, one live gate; the unnumbered boot gate must not
+      // survive beside its numbered re-registration.
+      const existingGates = getLoadSession(render).veil.hardGates;
+      for (const gate of [...existingGates.keys()]) {
+        if (gate.name === 'flight-programs' && gate.promise === existing.promise) {
+          existingGates.delete(gate);
+        }
+      }
+      registerHardAdmissionGate(render, 'flight-programs', existing.promise, {
+        fatal: true, retryOnRestore: true, generation: existingLaunchGeneration,
+      });
+    }
+    return existing.promise;
+  }
   const generation = deviceLifetime(gl, renderer.domElement).generation;
   const isActive = () => renderer.info === info && renderer.properties === properties
     && renderer.getContext() === gl && !gl.isContextLost?.() && generation === contextLossGeneration(gl);
@@ -2105,15 +2987,54 @@ export function precompileFlightTable(renderer, render) {
     throw Object.assign(new Error('WebGL context lost during flight precache', { cause: error }),
       { code: 'GPU_CONTEXT_LOST' });
   });
-  const record = { gl, generation, promise: table, pending: true };
+  const record = {
+    gl, generation, promise: table, pending: true, gateGeneration: undefined,
+    seq: (flightTableSeq += 1),
+  };
+  table.__flightTableRecord = record;
   flightTables.set(info, record);
   const settled = () => { record.pending = false; };
   table.then(settled, settled);
+  // B4: a fresh table that actually succeeds supersedes its own earlier
+  // recorded fatal failure — Retry must not stay poisoned by it. Identity:
+  // only a failure recorded for THIS generation clears.
+  // B4: the hard gate's generation domain is the LAUNCH generation — the
+  // WebGL device-lifetime generation above owns only the cache record.
+  const launchGeneration = render?.admissionRunGeneration ?? undefined;
+  table.then(() => {
+    try {
+      const veil = getLoadSession(render)?.veil;
+      // A cached table may have moved from boot to a numbered launch while
+      // pending. Clear only its own or an earlier table's tagged failure there.
+      const recorded = veil?.hardGateFailure;
+      if (recorded?.name === 'flight-programs' && recorded.generation === record.gateGeneration
+        && (recorded.tableRecord === record || recorded.tableRecord?.seq < record.seq)) {
+        veil.hardGateFailure = null;
+      }
+    } catch (_) { /* metering only */ }
+  }, () => {});
+  // B5: a rejected table leaves the cache at once — every Retry re-prepares
+  // instead of re-awaiting the original rejection until the context changes.
+  table.then(undefined, () => {
+    if (flightTables.get(info) === record) flightTables.delete(info);
+  });
+  // An unnumbered boot registration cannot supersede a numbered launch.
   const gates = getLoadSession(render).veil.hardGates;
   for (const gate of gates.keys()) {
-    if (gate.name === 'flight-programs') gates.delete(gate);
+    if (gate.name !== 'flight-programs') continue;
+    if (typeof gate.generation !== 'number'
+        || (typeof launchGeneration === 'number' && gate.generation <= launchGeneration)) {
+      gates.delete(gate);
+    }
   }
-  registerHardAdmissionGate(render, 'flight-programs', table, { fatal: true, retryOnRestore: true });
+  // Fatal-recorded (B4): this table is also started unawaited
+  // (`precompileFlightTable` at renderer boot), where no awaiter owns its
+  // rejection — the registry must record it so the veil can fail on it.
+  // Awaited callers still see the same rejection through the returned table.
+  record.gateGeneration = launchGeneration;
+  registerHardAdmissionGate(render, 'flight-programs', table, {
+    fatal: true, retryOnRestore: true, generation: launchGeneration,
+  });
   return table;
 }
 
@@ -3061,6 +3982,7 @@ function installUnreadyDrawGuard(renderer) {
     renderer.__sfPipelineAdmissions = new WeakSet();
     drawGuardGl = renderer.getContext?.() ?? null;
     drawGuardCtxRecord = drawGuardGl && typeof drawGuardGl === 'object' ? deviceLifetime(drawGuardGl) : null;
+    renderer.__sfBindingDevice = drawGuardCtxRecord;
   };
   drawGuardContextBindings.set(renderer, bindContext);
   bindContext();
@@ -3175,12 +4097,15 @@ function installUnreadyDrawGuard(renderer) {
     // LEAN PASSES: a proven object draws plainly. No residency admission, presented-draw
     // texture-slot checks, texture-fault reads, fallback bookkeeping or noteDrawn: the proof
     // answered all of them once and its stamp is still exact for this draw.
+    const submission = presented && object && material && !renderer.__sfExactTargetTouch;
+    if (submission && drawGuardGl?.isContextLost?.()) return undefined;
+    const kind = submission ? leanPassKind(renderer) : 0;
+    const binding = submission && submittedDrawBinding(renderer, object, geometry, material, scene, group, kind);
     let leanClean = false;
     if (leanOn && presented && object && material && !renderer.__sfExactTargetTouch) {
       if (object.__sfLeanProven) {
-        const kind = leanPassKind(renderer);
         const entry = leanDrawProven(renderer, object, geometry, material, kind);
-        if (entry && !programWrapperDead(drawGuardGl, entry.variants[kind])) {
+        if (entry && binding && binding.program === entry.variants[kind] && !presentedGeometryBlocked(renderer, geometry)) {
           noteLeanDraw();
           const leanResult = admitExactTouchProgram
             ? inner.call(this, camera, scene, geometry, material, object, group, admitExactTouchProgram)
@@ -3211,7 +4136,9 @@ function installUnreadyDrawGuard(renderer) {
     // Recover available mip donors and check live upload safety in one allocation-free
     // slot pass. Released payloads keep drawing from stamp-matched GPU copies; a
     // fresh upload or orientation hold waits for real bytes before three binds them.
-    const uploadBlocked = preparePresentedDraw(renderer, geometry, material);
+    if (submission && !binding) renderer.__sfBindingScans = (renderer.__sfBindingScans | 0) + 1;
+    const uploadBlocked = binding ? presentedGeometryBlocked(renderer, geometry)
+      : preparePresentedDraw(renderer, geometry, material);
     if (uploadBlocked) {
       leanClean = false;
       queuePresentedDetachRehydrate(renderer, { geometry, material });
@@ -3232,7 +4159,7 @@ function installUnreadyDrawGuard(renderer) {
     // This runs before drawing, so a refused map cannot have submitted pixels.
     // A body already on the glass keeps its last proven material instead of
     // blinking out; a body that has never drawn simply arrives on the frame its maps are proven.
-    if (presented && !renderer.__sfExactTargetTouch && material && presentedColor && residency
+    if (!binding && presented && !renderer.__sfExactTargetTouch && material && presentedColor && residency
         && renderer.__sfTextureAdmission !== false) {
       // 'report' is the probe's before capture: the exact same census, no refusal and no
       // off-frame upload, i.e. the pre-fix path the owner saw.
@@ -3268,6 +4195,27 @@ function installUnreadyDrawGuard(renderer) {
       if (textureFault) {
         leanClean = false;
         const fallback = presentedFallbackMaterial(object, geometry, group, material, textureProps);
+        // A map-only refit may reuse the same material object. Keep the old
+        // uploaded map for this draw only, without reverting the pending refit.
+        const oldMap = textureFault.slot === 'map' && !fallback && previousDrawMap(object, material, kind);
+        if (oldMap && oldMap !== material.map && object.__sfPresentedMaterialGeometry === geometry
+            && (group ? object.__sfPresentedGroupMaterials?.get(group) : object.__sfPresentedMaterial) === material
+            && Object.getOwnPropertyDescriptor(material, 'map')?.writable) {
+          const pendingMap = material.map;
+          try {
+            material.map = oldMap;
+            if (submittedDrawBinding(renderer, object, geometry, material, scene, group, kind)
+                && !preparePresentedDraw(renderer, geometry, material)) {
+              const priorResult = inner.call(this, camera, scene, geometry, material, object, group);
+              if (priorResult !== false) {
+                material.map = pendingMap;
+                residency.noteTextureFault?.(object, material, textureFault, { drawn: false, request: true });
+                if (gated) residency.noteDrawn(object, geometry, material);
+                return priorResult;
+              }
+            }
+          } finally { material.map = pendingMap; }
+        }
         const fallbackDrawable = fallback
           && !materialTextureFault(fallback, renderer)
           && !preparePresentedDraw(renderer, geometry, fallback);
@@ -3288,6 +4236,7 @@ function installUnreadyDrawGuard(renderer) {
         residency.noteTextureFault?.(object, material, textureFault, { drawn: true, request: true });
       }
     }
+    let admittedProgram = null;
     if (presented && !renderer.__sfExactTargetTouch && material) {
       const props = renderer.properties;
       // A native renderer can identify which program missed offscreen admission.
@@ -3322,6 +4271,7 @@ function installUnreadyDrawGuard(renderer) {
             if (cachedVariant && cachedVariant.program && !programWrapperDead(drawGuardGl, cachedVariant)
                 && cachedVariant.program === (rec.__sfWarmHandles && rec.__sfWarmHandles[drawMask])) {
               compiled = true;
+              admittedProgram = cachedVariant;
             } else {
               const variant = linkedDrawProgramVariant(renderer, rec, material, object);
               // The current wrapper can still be linking when the scoped scene scan
@@ -3334,6 +4284,7 @@ function installUnreadyDrawGuard(renderer) {
                 try { compiled = programReadyForDraw(variant); } catch (_) { compiled = false; }
               }
               if (compiled && variant) {
+                admittedProgram = variant;
                 if (!cacheValid) {
                   rec.__sfWarmGl = drawGuardGl;
                   rec.__sfWarmCtxGen = ctxGen;
@@ -3429,7 +4380,12 @@ function installUnreadyDrawGuard(renderer) {
     // A clean guarded colour draw of the flight world (or of a pooled effect / opted-in owner
     // object) proves the body, or extends its proof to this material/pass, so its next draw takes
     // the plain path.
-    if (leanClean && result !== false) proveAfterCleanDraw(renderer, object, material, scene);
+    if (leanClean && admittedProgram && result !== false) {
+      const proved = proveAfterCleanDraw(renderer, object, material, scene);
+      if (!binding && (!proved || group || !presentedColor)) {
+        publishDrawBinding(renderer, object, geometry, material, scene, group, admittedProgram);
+      }
+    }
     return result;
   }
   renderer.__sfUnreadyDrawGuardInner = inner;

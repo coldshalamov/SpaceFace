@@ -332,7 +332,8 @@ function remoteEngineThrottleOf(entity, state) {
   return Number.isFinite(command) ? Math.max(0, command) : 0;
 }
 
-export function entityVitalsOf(e, krakenFrame = VITAL_SHADOW_MISSING, state = null) {
+export function entityVitalsOf(e, krakenFrame = VITAL_SHADOW_MISSING, state = null, capture = null) {
+  if (capture) return vitalFieldsFromCapture(e, krakenFrame, state, capture);
   const fields = {};
   if (e.hull !== undefined) fields.hull = e.hull;
   if (e.hullMax !== undefined) fields.hullMax = e.hullMax;
@@ -374,6 +375,125 @@ export function entityVitalsOf(e, krakenFrame = VITAL_SHADOW_MISSING, state = nu
   return fields;
 }
 
+// Fused encode for the diff append: syncVitalShadow already read every wire
+// field once into this collect-scoped capture, so building the row from it
+// (same omission rules, same key insertion order as entityVitalsOf +
+// writeColdVitals above) avoids a second read pass over the same entity.
+// The capture never escapes into the reply: fields hold only its values
+// (the ruckus pose is cloned, matching the fresh object encode built
+// before). Ninth-mouth keys still derive through their helper, exactly as
+// the unfused encode derived them (sync never evaluated them).
+function vitalFieldsFromCapture(e, krakenFrame, state, capture) {
+  const fields = {};
+  for (const key of VITAL_FIELDS) {
+    if (capture[key] !== undefined) fields[key] = capture[key];
+  }
+  if (capture.remoteThrottle !== undefined) fields.remoteEngineThrottle = capture.remoteThrottle;
+  if (capture.velPresent) {
+    fields.vx = capture.vx;
+    fields.vz = capture.vz;
+  }
+  if (capture.boostPresent) {
+    if (capture.boostEnergy !== undefined) fields.boostEnergy = capture.boostEnergy;
+    if (capture.boostMax !== undefined) fields.boostMax = capture.boostMax;
+  }
+  if (capture.dataPresent) {
+    if (capture.machinePresent) {
+      fields.machineRepairing = capture.machineRepairing;
+      fields.machineWorking = capture.machineWorking;
+    }
+    if (capture.machineLife != null) {
+      fields.machineVisualLife = capture.machineLife;
+      fields.machineVisualInterrogating = capture.machineInterrogating;
+      fields.machineVisualAwakened = capture.machineVisualAwakened;
+      fields.machineVisualAwake = capture.machineVisualAwake;
+      fields.machineVisualScanning = capture.machineVisualScanning;
+      fields.machineVisualCollecting = capture.machineVisualCollecting;
+    }
+    if (capture.isMine) fields.mineArmed = capture.mineArmed;
+    if (capture.isMissile) {
+      fields.seekerSourceGeneration = capture.seekerSourceGeneration;
+      fields.seekerTargetId = capture.seekerTargetId;
+      fields.seekerTargetGeneration = capture.seekerTargetGeneration;
+      fields.seekerTurnRate = capture.seekerTurnRate;
+      fields.seekerDiverted = capture.seekerDiverted;
+      fields.seekerGuidanceBroken = capture.seekerGuidanceBroken;
+    }
+    if (capture.specialistFrame !== VITAL_SHADOW_MISSING) fields.swarmSpecialistFrame = capture.specialistFrame;
+    if (capture.riderTell !== VITAL_SHADOW_MISSING) fields.swarmRideTell = capture.riderTell;
+    if (capture.ruckusPose) fields.ruckusVisualPose = { ...capture.ruckusPose };
+    if (capture.phaseBlink) fields.phaseBlink = { ...capture.phaseBlink };
+    if (capture.scanLabel !== VITAL_SHADOW_MISSING) fields.dataScanLabel = capture.scanLabel;
+    if (capture.scanned !== VITAL_SHADOW_MISSING) fields.dataScanned = capture.scanned;
+    if (capture.beaconExpireAt !== VITAL_SHADOW_MISSING) fields.dataBeaconExpireAt = capture.beaconExpireAt;
+    if (capture.ecologyPresent) {
+      fields.ecologyName = capture.ecologyName;
+      fields.ecologyScanLabel = capture.ecologyScanLabel;
+      fields.ecologySignalKind = capture.ecologySignalKind;
+      fields.ecologyDisguised = capture.ecologyDisguised;
+    }
+    if (capture.faunaLife != null) {
+      fields.ecologyVisualLife = capture.faunaLife;
+      fields.ecologyVisualSpeciesId = capture.ecologyVisualSpeciesId;
+      fields.ecologyVisualDriveState = capture.ecologyVisualDriveState;
+      fields.ecologyVisualNurseryMode = capture.ecologyVisualNurseryMode;
+      fields.ecologyVisualMembers = capture.ecologyVisualMembers;
+    }
+    if (capture.nemesisJson !== VITAL_SHADOW_MISSING) fields.nemesisLivingHullJson = capture.nemesisJson;
+    if (capture.cmPresent) {
+      fields.cmEffectId = capture.cmEffect ? countermeasureEffectId(capture.cmEffect) : null;
+      fields.cmEffectKind = capture.cmEffectKind;
+      fields.cmEffectX = capture.cmEffectX;
+      fields.cmEffectZ = capture.cmEffectZ;
+      fields.cmEffectT = capture.cmEffectT;
+    }
+    if (capture.aiPresent) fields.aiFsm = capture.aiFsm;
+    if (capture.seam) {
+      fields.pallasSeamCutting = capture.pallasCutting;
+      fields.pallasSeamStandbyTick = capture.pallasStandby;
+    }
+    if (capture.helios) {
+      fields.heliosCuttingActive = capture.heliosActive;
+      fields.heliosCuttingLife = capture.heliosLife;
+      fields.heliosCuttingJobId = capture.heliosJobId;
+      fields.heliosCuttingRecordId = capture.heliosRecordId;
+      fields.heliosCuttingSlotId = capture.heliosSlotId;
+    }
+    if (capture.ninthLife != null) {
+      for (let k = 0; k < NINTH_MOUTH_LIGHT_VITAL_KEYS.length; k++) {
+        const key = NINTH_MOUTH_LIGHT_VITAL_KEYS[k];
+        fields[key] = ninthMouthLightVitalValue(e, key, capture.ninthLife);
+      }
+    }
+    if (capture.wardLife != null) {
+      for (let k = 0; k < LANTERN_WARD_VITAL_KEYS.length; k++) {
+        fields[LANTERN_WARD_VITAL_KEYS[k]] = capture.wardValues[k];
+      }
+    }
+    for (let k = 0; k < AUTHORED_MOTION_FRAME_FIELDS.length; k++) {
+      const key = AUTHORED_MOTION_FRAME_FIELDS[k];
+      // Legacy encode skipped own-undefined authored keys before deriving;
+      // the shadow derivation alone would have stored null for them.
+      if (e[key] === undefined) continue;
+      if (capture.authoredValues[k] !== VITAL_SHADOW_MISSING) {
+        fields[key] = capture.authoredValues[k];
+      }
+    }
+    if (capture.mawRadius !== VITAL_SHADOW_MISSING) fields.mawPresentationRadius = capture.mawRadius;
+    if (capture.orchardPod !== VITAL_SHADOW_MISSING) fields.orchardPodPublic = capture.orchardPod;
+    if (capture.isMachinery) fields.machineryEffectivePublic = capture.machinery;
+    if (capture.orchardFramePresent) fields.orchardFramePosePublic = capture.orchardFramePose;
+    if (capture.contractPresent) fields.contractSealsPublic = capture.contractSeals;
+  } else if (capture.isMine) {
+    fields.mineArmed = capture.mineArmed;
+  }
+  if (krakenFrame !== VITAL_SHADOW_MISSING) fields.ironKrakenMotionFrame = krakenFrame;
+  if (capture.externalShove !== VITAL_SHADOW_MISSING) fields.externalShoveReceipt = capture.externalShove;
+  fields.fixedBody = capture.ropeFixed;
+  fields.bodyMassT = capture.ropeBodyMass;
+  return fields;
+}
+
 function writeColdVitals(e, krakenFrame, state, set, previous = null) {
   const type = e.type;
   const data = e.data && typeof e.data === 'object' ? e.data : null;
@@ -410,6 +530,9 @@ function writeColdVitals(e, krakenFrame, state, set, previous = null) {
     if (riderTell !== VITAL_SHADOW_MISSING) set('swarmRideTell', riderTell);
     const ruckusPose = data.ruckusPart ? ruckusVisualPoseValue(e, previous?.ruckusVisualPose) : null;
     if (ruckusPose) set('ruckusVisualPose', ruckusPose);
+    const blinkPose = phaseBlinkPublicValue(e, previous?.phaseBlink);
+    if (blinkPose) set('phaseBlink', blinkPose);
+    else if (previous?.phaseBlink != null) set('phaseBlink', null);
     if (typeof data.scanLabel === 'string') set('dataScanLabel', data.scanLabel);
     // Wreck concealment reads data.scanned — it flips after spawn, so it rides vitals like scanLabel.
     if (data.scanned !== undefined) set('dataScanned', data.scanned === true);
@@ -530,11 +653,12 @@ export function createRenderVitalEvents() {
     }
     if (!spawning) pending.set(entity.id, record);
   }
-  function drain(state) {
+  function drain(state, indexMap = null) {
     const out = [];
     for (const [id, record] of pending) {
       if (state.entities.get(id) !== record.entity || record.entity.occupantGeneration !== record.generation) continue;
       out.push([id, { ...record.fields }, record.generation]);
+      if (indexMap) indexMap.set(id, out.length - 1);
     }
     pending.clear();
     return out;
@@ -644,6 +768,7 @@ function krakenMotionFrame(state, e) {
   if (!fight || fight.bossId !== e.id) return null;
   return JSON.stringify({ actorId: e.id, ownerLife: e.occupantGeneration ?? null,
     fightId: marker.fightId, encounterId: fight.encounterId, clock: fight.clock,
+    actIndex: Number.isInteger(fight.actIndex) ? fight.actIndex : undefined,
     phase: fight.phase, nextAt: fight.nextAt, suspended: !!fight.suspended, terminal: !!fight.terminal,
     cast: fight.cast ? { id: fight.cast.id, beatId: fight.cast.beatId, startedAt: fight.cast.startedAt,
       heading: fight.cast.heading, fired: fight.cast.fired === true, shapes: fight.cast.shapes } : null,
@@ -652,6 +777,28 @@ function krakenMotionFrame(state, e) {
       cancelled: fight.recovery.cancelled === true } : null,
     plates: Array.isArray(fight.plates) ? fight.plates.filter(p => p.id === 'mantle_port' || p.id === 'mantle_starboard')
       .map(p => ({ id: p.id, attached: p.attached !== false })) : [] });
+}
+
+// Copy-only blink presentation state: publish the sim's own spool/active facts
+// so the renderer never reconstructs blink outcomes from input.
+function phaseBlinkPublicValue(entity, previous) {
+  const rt = entity?._phaseBlink;
+  if (!rt || typeof rt !== 'object') return null;
+  const aim = {
+    aiming: rt.aiming === true,
+    active: rt.active === true,
+    charge: finite(rt.charge),
+    dist: finite(rt.dist),
+    x: finite(rt.x),
+    z: finite(rt.z),
+    rot: finite(rt.rot),
+    readyAt: finite(rt.readyAt),
+  };
+  if (previous && previous.aiming === aim.aiming && previous.active === aim.active
+      && previous.charge === aim.charge && previous.dist === aim.dist
+      && previous.x === aim.x && previous.z === aim.z
+      && previous.rot === aim.rot && previous.readyAt === aim.readyAt) return previous;
+  return aim;
 }
 
 // Ship discrete rig controls. The render clock supplies the in-between phase and pulse age.
@@ -671,27 +818,48 @@ function ruckusVisualPoseValue(entity, previous) {
   return { life, part, phase, bond, charge, speed, pulseAt, held, waiting, fuseSegments };
 }
 
-function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired) {
+// `capture` gathers this row's single-read wire values for the fused encode
+// (vitalFieldsFromCapture). It is collect-scoped scratch owned by the caller:
+// sync overwrites every field the builder reads on each row, and no capture
+// reference is ever retained in the shadow record or the published row.
+function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired, capture) {
   const shadow = record.tuple;
   let changed = !hasPrev;
   retired.kraken = false;
   retired.specialist = false;
   retired.rider = false;
   retired.maw = false;
+  retired.phaseBlink = false;
 
   const type = e.type;
   const data = e.data && typeof e.data === 'object' ? e.data : null;
+  capture.dataPresent = data !== null;
+  capture.isMine = type === 'mine';
+  capture.ruckusPose = null;
   if (data?.ruckusPart) {
     const pose = ruckusVisualPoseValue(e, record.ruckusPose);
+    capture.ruckusPose = pose;
     if (pose !== record.ruckusPose) {
       record.ruckusPose = pose;
       changed = true;
     }
   }
+  capture.phaseBlink = null;
+  const blinkPose = phaseBlinkPublicValue(e, record.phaseBlink);
+  capture.phaseBlink = blinkPose;
+  if (blinkPose !== (record.phaseBlink ?? null)) {
+    record.phaseBlink = blinkPose;
+    changed = true;
+    if (!blinkPose) retired.phaseBlink = true;
+  }
   const faunaLife = type === 'fauna' && data && data.ecology ? faunaVisualLife(e) : null;
   const machineLife = type === 'machine' && data && data.machine ? machineVisualLife(e) : null;
   const isMissile = type === 'projectile' && data && data.kind === 'missile';
   const ninthLife = type === 'payload' && data && data.ninthMouthRole ? ninthMouthLightLife(e) : null;
+  capture.faunaLife = faunaLife;
+  capture.machineLife = machineLife;
+  capture.isMissile = isMissile;
+  capture.ninthLife = ninthLife;
 
   let meta = record.meta;
   if (faunaLife != null || machineLife != null || isMissile || ninthLife != null) {
@@ -707,6 +875,12 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired) {
       const sTurn = Number.isFinite(data.turnRate) ? data.turnRate : 0;
       const sDiv = data.diverted === true;
       const sBrk = data.guidanceBroken === true;
+      capture.seekerSourceGeneration = sGen;
+      capture.seekerTargetId = sTgt;
+      capture.seekerTargetGeneration = sTgtGen;
+      capture.seekerTurnRate = sTurn;
+      capture.seekerDiverted = sDiv;
+      capture.seekerGuidanceBroken = sBrk;
       if (meta.seekerSourceGeneration !== sGen || meta.seekerTargetId !== sTgt
         || meta.seekerTargetGeneration !== sTgtGen || meta.seekerTurnRate !== sTurn
         || meta.seekerDiverted !== sDiv || meta.seekerGuidanceBroken !== sBrk) {
@@ -728,6 +902,10 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired) {
       const fDr = typeof ecology.driveState === 'string' ? ecology.driveState : null;
       const fNu = typeof ecology.nurseryMode === 'string' ? ecology.nurseryMode : null;
       const fMb = Number.isFinite(ecology.visibleMembers) ? ecology.visibleMembers : null;
+      capture.ecologyVisualSpeciesId = fSp;
+      capture.ecologyVisualDriveState = fDr;
+      capture.ecologyVisualNurseryMode = fNu;
+      capture.ecologyVisualMembers = fMb;
       if (meta.ecologyVisualLife !== faunaLife || meta.ecologyVisualSpeciesId !== fSp
         || meta.ecologyVisualDriveState !== fDr || meta.ecologyVisualNurseryMode !== fNu
         || meta.ecologyVisualMembers !== fMb) {
@@ -749,6 +927,11 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired) {
       const mAwk = machine.awake === true;
       const mScn = machineVisualScanning(machine);
       const mCol = machine.collectId != null;
+      capture.machineInterrogating = mInt;
+      capture.machineVisualAwakened = mAwkD;
+      capture.machineVisualAwake = mAwk;
+      capture.machineVisualScanning = mScn;
+      capture.machineVisualCollecting = mCol;
       if (meta.machineVisualLife !== machineLife || meta.machineVisualInterrogating !== mInt
         || meta.machineVisualAwakened !== mAwkD || meta.machineVisualAwake !== mAwk
         || meta.machineVisualScanning !== mScn || meta.machineVisualCollecting !== mCol) {
@@ -784,41 +967,70 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired) {
 
   let i = 0;
   let v;
-  v = vitalShadowValue(e.hull); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.hullMax); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.shield); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.shieldMax); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.cap); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.capMax); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.fuel); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.fuelMax); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.heat); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.heatMax); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.rot); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.bank); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.pitch); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.angVel); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.radius); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.mass); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.team); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.collides); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.alive); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.ttl); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.isPlayer); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = remoteEngineThrottleOf(e, state); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.physicsSleeping); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawHull = e.hull; capture.hull = rawHull;
+  v = vitalShadowValue(rawHull); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawHullMax = e.hullMax; capture.hullMax = rawHullMax;
+  v = vitalShadowValue(rawHullMax); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawShield = e.shield; capture.shield = rawShield;
+  v = vitalShadowValue(rawShield); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawShieldMax = e.shieldMax; capture.shieldMax = rawShieldMax;
+  v = vitalShadowValue(rawShieldMax); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawCap = e.cap; capture.cap = rawCap;
+  v = vitalShadowValue(rawCap); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawCapMax = e.capMax; capture.capMax = rawCapMax;
+  v = vitalShadowValue(rawCapMax); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawFuel = e.fuel; capture.fuel = rawFuel;
+  v = vitalShadowValue(rawFuel); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawFuelMax = e.fuelMax; capture.fuelMax = rawFuelMax;
+  v = vitalShadowValue(rawFuelMax); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawHeat = e.heat; capture.heat = rawHeat;
+  v = vitalShadowValue(rawHeat); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawHeatMax = e.heatMax; capture.heatMax = rawHeatMax;
+  v = vitalShadowValue(rawHeatMax); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawRot = e.rot; capture.rot = rawRot;
+  v = vitalShadowValue(rawRot); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawBank = e.bank; capture.bank = rawBank;
+  v = vitalShadowValue(rawBank); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawPitch = e.pitch; capture.pitch = rawPitch;
+  v = vitalShadowValue(rawPitch); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawAngVel = e.angVel; capture.angVel = rawAngVel;
+  v = vitalShadowValue(rawAngVel); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawRadius = e.radius; capture.radius = rawRadius;
+  v = vitalShadowValue(rawRadius); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawMass = e.mass; capture.mass = rawMass;
+  v = vitalShadowValue(rawMass); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawTeam = e.team; capture.team = rawTeam;
+  v = vitalShadowValue(rawTeam); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawCollides = e.collides; capture.collides = rawCollides;
+  v = vitalShadowValue(rawCollides); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawAlive = e.alive; capture.alive = rawAlive;
+  v = vitalShadowValue(rawAlive); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawTtl = e.ttl; capture.ttl = rawTtl;
+  v = vitalShadowValue(rawTtl); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawIsPlayer = e.isPlayer; capture.isPlayer = rawIsPlayer;
+  v = vitalShadowValue(rawIsPlayer); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  v = remoteEngineThrottleOf(e, state); capture.remoteThrottle = v;
+  if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawPhysicsSleeping = e.physicsSleeping; capture.physicsSleeping = rawPhysicsSleeping;
+  v = vitalShadowValue(rawPhysicsSleeping); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
 
   const vel = e.vel && typeof e.vel === 'object' ? e.vel : null;
-  v = vel ? finite(vel.x) : VITAL_SHADOW_MISSING; if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vel ? finite(vel.z) : VITAL_SHADOW_MISSING; if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  capture.velPresent = vel !== null;
+  v = vel ? finite(vel.x) : VITAL_SHADOW_MISSING; capture.vx = v;
+  if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  v = vel ? finite(vel.z) : VITAL_SHADOW_MISSING; capture.vz = v;
+  if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   const boost = e.boost && typeof e.boost === 'object' ? e.boost : null;
-  v = vitalShadowValue(boost ? boost.energy : undefined); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(boost ? boost.max : undefined); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  capture.boostPresent = boost !== null;
+  const rawBoostEnergy = boost ? boost.energy : undefined; capture.boostEnergy = rawBoostEnergy;
+  v = vitalShadowValue(rawBoostEnergy); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawBoostMax = boost ? boost.max : undefined; capture.boostMax = rawBoostMax;
+  v = vitalShadowValue(rawBoostMax); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
 
   if (!data) {
     if (shadow[i] !== VITAL_SHADOW_MISSING) { shadow[i] = VITAL_SHADOW_MISSING; changed = true; } i++;
     if (shadow[i] !== VITAL_SHADOW_MISSING) { shadow[i] = VITAL_SHADOW_MISSING; changed = true; } i++;
-    v = type === 'mine' ? false : VITAL_SHADOW_MISSING;
+    v = type === 'mine' ? false : VITAL_SHADOW_MISSING; capture.mineArmed = v;
     if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
     if (hasPrev && shadow[SWARM_SHADOW_INDEX] !== VITAL_SHADOW_MISSING) retired.specialist = true;
     if (hasPrev && shadow[RIDER_SHADOW_INDEX] !== VITAL_SHADOW_MISSING) retired.rider = true;
@@ -826,8 +1038,10 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired) {
       if (shadow[i] !== VITAL_SHADOW_MISSING) { shadow[i] = VITAL_SHADOW_MISSING; changed = true; }
       i++;
     }
-    v = ropeFixedValue(e); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-    v = ropeBodyMassValue(e); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+    v = ropeFixedValue(e); capture.ropeFixed = v;
+    if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+    v = ropeBodyMassValue(e); capture.ropeBodyMass = v;
+    if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
     if (hasPrev && shadow[i] !== VITAL_SHADOW_MISSING) retired.maw = true;
     if (shadow[i] !== VITAL_SHADOW_MISSING) { shadow[i] = VITAL_SHADOW_MISSING; changed = true; } i++;
     if (shadow[i] !== VITAL_SHADOW_MISSING) { shadow[i] = VITAL_SHADOW_MISSING; changed = true; } i++;
@@ -835,85 +1049,95 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired) {
       retired.kraken = true;
     }
     if (shadow[i] !== krakenFrame) { shadow[i] = krakenFrame; changed = true; } i++;
-    v = externalShoveValue(e, state);
+    v = externalShoveValue(e, state); capture.externalShove = v;
     if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
     shadow.length = i;
     return changed;
   }
 
   const machine = data.machine;
-  v = machine ? Boolean(machine.repairing) : VITAL_SHADOW_MISSING;
+  capture.machinePresent = Boolean(machine);
+  v = machine ? Boolean(machine.repairing) : VITAL_SHADOW_MISSING; capture.machineRepairing = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = machine ? Boolean(machine.working) : VITAL_SHADOW_MISSING;
+  v = machine ? Boolean(machine.working) : VITAL_SHADOW_MISSING; capture.machineWorking = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = type === 'mine' ? data.armed === true : VITAL_SHADOW_MISSING;
+  v = type === 'mine' ? data.armed === true : VITAL_SHADOW_MISSING; capture.mineArmed = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   const specialistFrame = (data.swarmSpecialist || data.lootTableId || data.enemyTypeId)
     ? swarmSpecialistFrameValue(e) : VITAL_SHADOW_MISSING;
+  capture.specialistFrame = specialistFrame;
   if (hasPrev && shadow[i] !== VITAL_SHADOW_MISSING && specialistFrame === VITAL_SHADOW_MISSING) {
     retired.specialist = true;
   }
   if (shadow[i] !== specialistFrame) { shadow[i] = specialistFrame; changed = true; } i++;
   const riderTell = (data.swarmAffix === 'rider' || data.swarmAffix2 === 'rider')
     ? riderTellValue(e, state) : VITAL_SHADOW_MISSING;
+  capture.riderTell = riderTell;
   if (hasPrev && shadow[i] !== VITAL_SHADOW_MISSING && riderTell === VITAL_SHADOW_MISSING) {
     retired.rider = true;
   }
   if (shadow[i] !== riderTell) { shadow[i] = riderTell; changed = true; } i++;
-  v = typeof data.scanLabel === 'string' ? data.scanLabel : VITAL_SHADOW_MISSING;
+  v = typeof data.scanLabel === 'string' ? data.scanLabel : VITAL_SHADOW_MISSING; capture.scanLabel = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = data.scanned !== undefined ? data.scanned === true : VITAL_SHADOW_MISSING;
+  v = data.scanned !== undefined ? data.scanned === true : VITAL_SHADOW_MISSING; capture.scanned = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   v = type === 'beacon' && data.storyPropKind === 'claim_beacon' && Number.isFinite(data.expireAt)
-    ? data.expireAt : VITAL_SHADOW_MISSING;
+    ? data.expireAt : VITAL_SHADOW_MISSING; capture.beaconExpireAt = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   const ecology = data.ecology;
-  v = ecology ? data.name ?? null : VITAL_SHADOW_MISSING;
+  capture.ecologyPresent = Boolean(ecology);
+  v = ecology ? data.name ?? null : VITAL_SHADOW_MISSING; capture.ecologyName = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = ecology ? data.scanLabel ?? null : VITAL_SHADOW_MISSING;
+  v = ecology ? data.scanLabel ?? null : VITAL_SHADOW_MISSING; capture.ecologyScanLabel = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = ecology ? data.scannerSignalKind ?? null : VITAL_SHADOW_MISSING;
+  v = ecology ? data.scannerSignalKind ?? null : VITAL_SHADOW_MISSING; capture.ecologySignalKind = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = ecology ? ecology.disguised === true : VITAL_SHADOW_MISSING;
+  v = ecology ? ecology.disguised === true : VITAL_SHADOW_MISSING; capture.ecologyDisguised = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = data.nemesis ? livingHullWireRecord(data.livingHull) : VITAL_SHADOW_MISSING;
+  v = data.nemesis ? livingHullWireRecord(data.livingHull) : VITAL_SHADOW_MISSING; capture.nemesisJson = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   const cm = data.cm;
-  v = cm ? cm.effect || null : VITAL_SHADOW_MISSING;
+  capture.cmPresent = Boolean(cm);
+  v = cm ? cm.effect || null : VITAL_SHADOW_MISSING; capture.cmEffect = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = cm ? cm.effect?.cfg?.kind ?? null : VITAL_SHADOW_MISSING;
+  v = cm ? cm.effect?.cfg?.kind ?? null : VITAL_SHADOW_MISSING; capture.cmEffectKind = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = cm ? cm.effect?.originX ?? null : VITAL_SHADOW_MISSING;
+  v = cm ? cm.effect?.originX ?? null : VITAL_SHADOW_MISSING; capture.cmEffectX = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = cm ? cm.effect?.originZ ?? null : VITAL_SHADOW_MISSING;
+  v = cm ? cm.effect?.originZ ?? null : VITAL_SHADOW_MISSING; capture.cmEffectZ = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = cm ? cm.effectT || 0 : VITAL_SHADOW_MISSING;
+  v = cm ? cm.effectT || 0 : VITAL_SHADOW_MISSING; capture.cmEffectT = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   const ai = data.ai;
+  capture.aiPresent = Boolean(ai && typeof ai === 'object');
   v = (ai && typeof ai === 'object')
     ? (typeof ai.fsm === 'string' && ai.fsm
       ? ai.fsm
       : (typeof ai.state === 'string' && ai.state ? ai.state : null))
     : VITAL_SHADOW_MISSING;
+  capture.aiFsm = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   const seam = type === 'ship' && data.activityActorSlotId === 'pallas_seam_miner' ? hasPallasSeamWorkLight(e) : false;
-  v = seam ? data.minerShiftActive === true : VITAL_SHADOW_MISSING;
+  capture.seam = seam;
+  v = seam ? data.minerShiftActive === true : VITAL_SHADOW_MISSING; capture.pallasCutting = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = seam ? pallasSeamStandbyTick(e) : VITAL_SHADOW_MISSING;
+  v = seam ? pallasSeamStandbyTick(e) : VITAL_SHADOW_MISSING; capture.pallasStandby = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   const helios = type === 'ship' && (data.activityActorSlotId === 'helios_seam_miner' || data.activityActorSlotId === 'helios_starter_cutter')
     ? hasHeliosCuttingLight(e) : false;
-  v = helios ? heliosCuttingValue(e) : VITAL_SHADOW_MISSING;
+  capture.helios = helios;
+  v = helios ? heliosCuttingValue(e) : VITAL_SHADOW_MISSING; capture.heliosActive = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = helios ? e.occupantGeneration ?? null : VITAL_SHADOW_MISSING;
+  v = helios ? e.occupantGeneration ?? null : VITAL_SHADOW_MISSING; capture.heliosLife = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = helios ? data.jobId ?? null : VITAL_SHADOW_MISSING;
+  v = helios ? data.jobId ?? null : VITAL_SHADOW_MISSING; capture.heliosJobId = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = helios ? data.worldRecordId ?? null : VITAL_SHADOW_MISSING;
+  v = helios ? data.worldRecordId ?? null : VITAL_SHADOW_MISSING; capture.heliosRecordId = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = helios ? data.activityActorSlotId : VITAL_SHADOW_MISSING;
+  v = helios ? data.activityActorSlotId : VITAL_SHADOW_MISSING; capture.heliosSlotId = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   const wardLife = data.lanternWardId != null ? lanternWardPresentationLife(e) : null;
+  capture.wardLife = wardLife;
   if (wardLife == null) {
     if (shadow[i] !== VITAL_SHADOW_MISSING) { shadow[i] = VITAL_SHADOW_MISSING; changed = true; }
     i++;
@@ -929,41 +1153,54 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired) {
       const wv = lanternWardVitalValue(e, LANTERN_WARD_VITAL_KEYS[j], wardLife);
       if (wardShadow[j] !== wv) { wardShadow[j] = wv; changed = true; }
     }
+    capture.wardValues = wardShadow;
   }
+  const authoredCapture = capture.authoredValues ??= [];
   for (let k = 0; k < AUTHORED_MOTION_FRAME_FIELDS.length; k++) {
     v = authoredMotionFrameValue(e, AUTHORED_MOTION_FRAME_FIELDS[k]);
+    authoredCapture[k] = v;
     if (shadow[i] !== v) { shadow[i] = v; changed = true; }
     i++;
   }
-  v = ropeFixedValue(e); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = ropeBodyMassValue(e); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  v = ropeFixedValue(e); capture.ropeFixed = v;
+  if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  v = ropeBodyMassValue(e); capture.ropeBodyMass = v;
+  if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   const mawRadius = type === 'station' || data.mawWorksite != null || data.mawSlot != null
     ? mawPresentationRadius(e) : VITAL_SHADOW_MISSING;
+  capture.mawRadius = mawRadius;
   if (hasPrev && shadow[i] !== VITAL_SHADOW_MISSING && mawRadius === VITAL_SHADOW_MISSING) {
     retired.maw = true;
   }
   if (shadow[i] !== mawRadius) { shadow[i] = mawRadius; changed = true; } i++;
   const orchardPod = data.orchardKind === 'pod' ? orchardPodPublicValue(e) : VITAL_SHADOW_MISSING;
+  capture.orchardPod = orchardPod;
   if (shadow[i] !== orchardPod) { shadow[i] = orchardPod; changed = true; } i++;
   if (hasPrev && shadow[i] !== VITAL_SHADOW_MISSING && krakenFrame === VITAL_SHADOW_MISSING) {
     retired.kraken = true;
   }
   if (shadow[i] !== krakenFrame) { shadow[i] = krakenFrame; changed = true; } i++;
-  v = isPhysicalMachinery(e) ? machineryEffectivePublic(e, state) : VITAL_SHADOW_MISSING;
+  capture.isMachinery = isPhysicalMachinery(e);
+  v = capture.isMachinery ? machineryEffectivePublic(e, state) : VITAL_SHADOW_MISSING;
+  capture.machinery = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = externalShoveValue(e, state);
+  v = externalShoveValue(e, state); capture.externalShove = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = data.orchardKind === 'frame' ? orchardFramePoseValue(e, state) : VITAL_SHADOW_MISSING;
+  capture.orchardFramePresent = data.orchardKind === 'frame';
+  v = capture.orchardFramePresent ? orchardFramePoseValue(e, state) : VITAL_SHADOW_MISSING;
+  capture.orchardFramePose = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = type === 'payload' && data.playerJettisonOrigin ? contractSealsValue(data) : VITAL_SHADOW_MISSING;
+  capture.contractPresent = type === 'payload' && data.playerJettisonOrigin;
+  v = capture.contractPresent ? contractSealsValue(data) : VITAL_SHADOW_MISSING;
+  capture.contractSeals = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   shadow.length = i;
   return changed;
 }
 
-const VITAL_RETIRED_SCRATCH = { kraken: false, specialist: false, rider: false, maw: false };
+const VITAL_RETIRED_SCRATCH = { kraken: false, specialist: false, rider: false, maw: false, phaseBlink: false };
 
-function entityInfoBlock(state, entityId, host) {
+export function entityInfoBlock(state, entityId, host) {
   const e = resolveWorldPresentationEntity(state, entityId);
   if (!e) return null;
   // Spawn already ships all fields, superseding this life's pending change.
@@ -986,6 +1223,15 @@ function entityInfoBlock(state, entityId, host) {
     }
   }
   const activity = e.activity && typeof e.activity === 'object' ? e.activity : {};
+  const publicData = canonicalClone(data);
+  // The worker owns the ledger. Send only the entitlement bound to this live
+  // pickup, without mirroring the entire rewards history on every reply.
+  if (e.type === 'pickup' && data.wallet === 'run' && data.entitlementId != null) {
+    const rewards = state.stunts?.rewards;
+    const row = rewards?.entitlements?.[data.entitlementId];
+    publicData.runChipValue = e.alive !== false && !data.creditGranted &&
+      rewards?.chips?.[entityId] === data.entitlementId && row && !row.settled ? row.credits : 0;
+  }
   return {
     v: 2,
     entityId,
@@ -1030,7 +1276,7 @@ function entityInfoBlock(state, entityId, host) {
       ceresCradleReceipt: readCeresCradlePublicLayout(e, state, host.registry?.get('physics')?._sg02, host.lifecycleGeneration),
     } : {}),
     vitals: entityVitalsOf(e, krakenMotionFrame(state, e), state),
-    data: canonicalClone(data),
+    data: publicData,
   };
 }
 
@@ -1072,14 +1318,15 @@ function collectWeaponVfxProjectiles(state) {
 // reads that are neither journal pose nor spawn-time data. A scalar shadow per
 // entity per drain keeps the wire to changed rows only without rebuilding a
 // JSON signature for unchanged entities.
-export function collectEntityVitals(state, vitalShadow, seenScratch = null, separateWeaponVfx = false) {
+export function collectEntityVitals(state, vitalShadow, seenScratch = null, separateWeaponVfx = false, indexMap = null) {
   const out = [];
   const seen = seenScratch || new Set();
   seen.clear();
+  const capture = {};
   for (const e of state.entityList || []) {
     if (!hasVitalReceiver(e, separateWeaponVfx)) continue;
     seen.add(e.id);
-    appendChangedVitals(out, state, e, vitalShadow);
+    appendChangedVitals(out, state, e, vitalShadow, capture, indexMap);
   }
   if (vitalShadow.size > seen.size) {
     for (const id of vitalShadow.keys()) {
@@ -1100,20 +1347,24 @@ function hasVitalReceiver(entity, separateWeaponVfx) {
       && entity.physicsBody && entity.physicsBody.dynamic === false);
 }
 
-function appendChangedVitals(out, state, entity, vitalShadow) {
+function appendChangedVitals(out, state, entity, vitalShadow, capture, indexMap = null) {
   const id = entity.id;
   const generation = entity.occupantGeneration;
   const previous = vitalShadow.get(id);
   const hasPrev = previous !== undefined && previous.generation === generation;
   const record = hasPrev ? previous : { generation, tuple: [], meta: null };
   const krakenFrame = krakenMotionFrame(state, entity);
-  if (!syncVitalShadow(entity, record, hasPrev, krakenFrame, state, VITAL_RETIRED_SCRATCH)) return;
+  if (!syncVitalShadow(entity, record, hasPrev, krakenFrame, state, VITAL_RETIRED_SCRATCH, capture)) return;
   if (!hasPrev) vitalShadow.set(id, record);
-  const fields = entityVitalsOf(entity, VITAL_RETIRED_SCRATCH.kraken ? null : krakenFrame, state);
+  const fields = entityVitalsOf(entity, VITAL_RETIRED_SCRATCH.kraken ? null : krakenFrame, state, capture);
   if (VITAL_RETIRED_SCRATCH.specialist) fields.swarmSpecialistFrame = null;
   if (VITAL_RETIRED_SCRATCH.rider && Number.isSafeInteger(generation) && generation > 0) fields.swarmRideTell = -generation;
   if (VITAL_RETIRED_SCRATCH.maw) fields.mawPresentationRadius = null;
+  if (VITAL_RETIRED_SCRATCH.phaseBlink) fields.phaseBlink = null;
   out.push([id, fields]);
+  // Fused membership index for this append's ceres stage: built at push time
+  // (row index only, never the row), so the next stage need not rescan rows.
+  if (indexMap) indexMap.set(id, out.length - 1);
 }
 
 const VITAL_PERIODIC_ROWS = 48;
@@ -1204,9 +1455,10 @@ export function createScheduledVitalProjection(state, bus, vitalShadow, enabled 
   ];
   seed();
 
-  function collect() {
+  function collect(indexMap = null) {
     const out = [];
     seen.clear();
+    const capture = {};
     function sample(entry) {
       if (!entry) return;
       const { entity, generation } = entry;
@@ -1218,7 +1470,7 @@ export function createScheduledVitalProjection(state, bus, vitalShadow, enabled 
       if (seen.has(id)) return;
       seen.add(id);
       dirty.delete(id);
-      appendChangedVitals(out, state, entity, vitalShadow);
+      appendChangedVitals(out, state, entity, vitalShadow, capture, indexMap);
     }
     function sampleId(id) {
       if (Number.isSafeInteger(id)) sample(observe(state.entities.get(id)));
@@ -1269,6 +1521,20 @@ export function createScheduledVitalProjection(state, bus, vitalShadow, enabled 
 /** Keep machinery receipt projection on exact admitted lifetimes, even while their role is temporarily invalid. */
 export function createCeresReceiptProjection(state, bus, nativePhysics = () => null) {
   const workset = new Map();
+  // Only Ceres workfleet members can get receipts. Record the row number
+  // directly on their existing membership entry for this synchronous reply.
+  const memberIndex = {
+    set(id, index) {
+      const entry = workset.get(id);
+      if (entry) entry.row = index;
+    },
+    get(id) { return workset.get(id)?.row; },
+  };
+  function beginIndex() {
+    if (!workset.size) return null;
+    for (const entry of workset.values()) entry.row = undefined;
+    return memberIndex;
+  }
   const cradleClears = [];
   const actuationClears = [];
   const live = (entity) => entity && state.entities.get(entity.id) === entity;
@@ -1299,15 +1565,26 @@ export function createCeresReceiptProjection(state, bus, nativePhysics = () => n
   const offLoad = bus.on('save:loaded', seed);
   seed();
 
-  function append(vitals, generation, tableFed = false) {
+  function append(vitals, generation, tableFed = false, fusedIndex = null) {
     if (workset.size === 0) return;
     const native = nativePhysics();
+    const indexById = fusedIndex ?? beginIndex();
+    if (!fusedIndex) {
+      // Direct callers historically use the first row for a duplicate id.
+      for (let i = 0; i < vitals.length; i++) {
+        const entry = workset.get(vitals[i][0]);
+        if (entry && entry.row === undefined) entry.row = i;
+      }
+    }
     function write(entity, fields, key, value) {
-      const index = vitals.findIndex((entry) => entry[0] === entity.id);
+      const index = indexById.get(entity.id) ?? -1;
       if (!fields) fields = index >= 0 ? vitals[index][1] : tableFed ? {} : entityVitalsOf(entity, krakenMotionFrame(state, entity), state);
       fields[key] = value;
       if (index >= 0) vitals[index][1] = fields;
-      else vitals.push(tableFed ? [entity.id, fields, entity.occupantGeneration] : [entity.id, fields]);
+      else {
+        indexById.set(entity.id, vitals.length);
+        vitals.push(tableFed ? [entity.id, fields, entity.occupantGeneration] : [entity.id, fields]);
+      }
     }
 
     for (const [id, entry] of workset) {
@@ -1344,6 +1621,7 @@ export function createCeresReceiptProjection(state, bus, nativePhysics = () => n
   }
 
   return {
+    beginIndex,
     append,
     dispose() {
       offSpawn();
@@ -1468,7 +1746,7 @@ function collectProbeBlock(state) {
 const BRIDGE_EVENTS = [
   'entity:spawned', 'entity:killed', 'combat:fire', 'combat:damage', 'projectile:hit',
   'economy:tick', 'tether:attached', 'tether:reel', 'tether:broken',
-  'presentation:cue', 'ship:thrust', 'ship:boostStart', 'ship:boostStop',
+  'presentation:cue', 'ship:thrust', 'ship:boostStart', 'ship:boostStop', 'ship:phaseBlink',
   'scenario:loaded', 'scenario:beatEntered', 'scenario:factsInitialized',
   'scenario:factChanged', 'scenario:branchResolved', 'game:started',
   'presentation:vfxCue', 'presentation:audioCue', 'presentation:uiCue',
@@ -1483,8 +1761,9 @@ const BRIDGE_EVENTS = [
 export function createContinueAdmissionGate() {
   let latest = 0;
   let pending = null;
+  let abandoned = null;
   const fields = ['admission', 'epoch', 'packetSequence', 'tableEpoch', 'tablePublish', 'tick', 'playerId', 'playerGeneration', 'sectorId', 'enterSerial'];
-  const matchesSlot = (slot) => pending && (pending.slot === 'latest' || String(pending.slot) === String(slot));
+  const matchesSlot = (slot) => pending && (pending.slot === 'latest' || pending.slot === slot);
   function matchesWorld(state, receipt) {
     return state.tick === receipt.tick && state.playerId === receipt.playerId
       && state.entities.get(state.playerId)?.occupantGeneration === receipt.playerGeneration
@@ -1502,20 +1781,19 @@ export function createContinueAdmissionGate() {
     return 'accepted';
   }
   return {
-    begin(admission, slot) {
+    begin(admission, slot, previousSequence = 0) {
+      if (!Number.isSafeInteger(previousSequence) || previousSequence < 0) return false;
       if (!Number.isSafeInteger(admission) || admission <= latest) return false;
       if (pending && !pending.picture && !pending.failed) return false;
       latest = admission;
-      pending = { admission, slot, restoreSequence: null, picture: null };
+      abandoned = null;
+      // SaveSystem opens exactly one restore sequence after the accepted press.
+      // Bind before emitting game:load, even when no progress events cross the bridge.
+      pending = { admission, slot, restoreSequence: previousSequence + 1, picture: null };
       return true;
     },
-    started(slot, restoreSequence) {
-      if (matchesSlot(slot) && !pending.failed && pending.restoreSequence === null && Number.isSafeInteger(restoreSequence)) {
-        pending.restoreSequence = restoreSequence;
-      }
-    },
     commit(state, payload, restoreSequence, publish) {
-      if (!matchesSlot(payload?.slot) || pending.failed || pending.picture || pending.restoreSequence === null
+      if (!matchesSlot(payload?.slot) || pending.failed || pending.picture
           || pending.restoreSequence !== restoreSequence) return;
       const player = state.entities.get(state.playerId);
       if (!player || !Number.isSafeInteger(player.occupantGeneration) || state.tick !== payload?.restoredMotion?.tick) return;
@@ -1536,7 +1814,8 @@ export function createContinueAdmissionGate() {
         pending.failed = true;
         return pending.admission;
       }
-      return pending.restoreSequence !== null && pending.restoreSequence === restoreSequence
+      if (pending.failed || (type === 'save:restoreCommitted' && !pending.picture)) return null;
+      return pending.restoreSequence === restoreSequence
         ? pending.admission : null;
     },
     open(receipt, state, admission) {
@@ -1545,7 +1824,12 @@ export function createContinueAdmissionGate() {
       return true;
     },
     disposition,
-    abort() { pending = null; },
+    abort() {
+      if (pending && !pending.picture && !pending.failed) abandoned = pending.restoreSequence;
+      pending = null;
+    },
+    abandoned(sequence) { return abandoned !== null && sequence === abandoned; },
+    owns(admission) { return pending?.admission === admission; },
     get held() { return pending !== null; },
   };
 }
@@ -1653,6 +1937,16 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
   function drainEvents() {
     const events = host.pendingEvents;
     host.pendingEvents = [];
+    // Delivered ambient seats leave the reservoir before the FIFO is
+    // published: their pending length moves into the delivered counter for
+    // the window and the entry references are released, so a later
+    // same-window replacement can never mutate a record already handed to
+    // a reply. Delivered + still-pending seats still total the capacity.
+    const impactQos = host.ambientImpactQos;
+    if (impactQos && impactQos.entries.length) {
+      impactQos.delivered = (impactQos.delivered || 0) + impactQos.entries.length;
+      impactQos.entries.length = 0;
+    }
     return events;
   }
 
@@ -1839,16 +2133,20 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     if (type === 'physics:contactsCompleted') return;
     if (type === 'run:wavePlanned') onWavePlanned?.(host.state, payload);
     let receipt = payload;
+    // An async decode can finish after the menu command has released the
+    // hold. Never let its terminal event fall through as an untagged import.
+    if ((type === 'save:loaded' || type === 'save:restoreCommitted')
+        && continueGate.abandoned(host.registry.get('save')?._restoreSequence)) return;
     if (continueGate.held && onRestorePicture && payload?.continueAdmission == null
-        && ['save:restoring', 'save:loaded', 'save:restoreCommitted', 'save:error'].includes(type)) {
+        && ['save:loaded', 'save:restoreCommitted', 'save:error'].includes(type)) {
       const restoreSequence = host.registry.get('save')?._restoreSequence;
-      if (type === 'save:restoring') continueGate.started(payload?.slot, restoreSequence);
       if (type === 'save:restoreCommitted') {
         continueGate.commit(host.state, payload, restoreSequence, (state, identity) =>
           onRestorePicture(state, identity, host.journal));
       }
       const continueAdmission = continueGate.receiptAdmission(type, payload, restoreSequence);
       if (continueAdmission !== null) receipt = { ...payload, continueAdmission };
+      else if (type !== 'save:error') return;
     }
     if ((type === 'entity:killed' || type === 'entity:destroyed' || type === 'asteroid:destroyed'
       || type === 'environment:detonated' || type === 'entity:retired')
@@ -1908,7 +2206,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     const event = {
       t: type,
       p: projected ? (receipt?.continueAdmission == null ? projected.flat
-        : { ...projected.flat, continueAdmission: receipt.continueAdmission }) : nativeImpact,
+        : { ...projected.flat, ...nativeReceipt, continueAdmission: receipt.continueAdmission }) : nativeImpact,
       lane: projected ? projected.lane : 'sim',
       // Emit-time sim context: the facade replays whole batches after applying
       // the reply's domain updates, so listeners that branch on state.mode or
@@ -1936,8 +2234,10 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     // main is presentation-only, and a contact storm otherwise fills the same FIFO as kills/XP:
     // round-6 Swarm emitted hundreds of ambient contacts per tick. Keep player contacts and
     // player-caused consequences lossless; for the ambient rest, keep the strongest few per
-    // 100 ms sim window. Reservoir replacement happens before publication, so cosmetic ordering
-    // is approximate but the reliable lane stays bounded without dropping gameplay receipts.
+    // 100 ms sim window. Reservoir replacement happens only before publication (entries are
+    // released into the delivered counter at drain), so a delivered reply is immutable and
+    // cosmetic ordering is approximate but the reliable lane stays bounded without dropping
+    // gameplay receipts.
     if (event.t === 'physics:impact') {
       const ep = event.p || {};
       const playerId = host.state?.playerId;
@@ -1949,11 +2249,21 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         const capacity = 4;
         let impactQos = host.ambientImpactQos;
         if (!impactQos || impactQos.windowIndex !== windowIndex) {
-          impactQos = host.ambientImpactQos = { windowIndex, entries: [], dropped: 0 };
+          impactQos = host.ambientImpactQos = { windowIndex, entries: [], delivered: 0, dropped: 0 };
         }
         const dp = Number.isFinite(ep.dp) ? ep.dp : (Number.isFinite(ep.impulse) ? ep.impulse : 0);
-        if (impactQos.entries.length < capacity) {
+        // Entries hold only still-pending records (drainEvents releases the
+        // delivered ones into `delivered`), so the window's seats are
+        // delivered + pending and only a pending record can be replaced.
+        if ((impactQos.delivered || 0) + impactQos.entries.length < capacity) {
           impactQos.entries.push({ event, dp });
+        } else if (!impactQos.entries.length) {
+          // The window is full of already-delivered seats: there is no
+          // pending victim, so this is a drop, not a replacement of a
+          // record a reply has already published.
+          impactQos.dropped++;
+          host.ambientImpactBridgeDropped = (host.ambientImpactBridgeDropped || 0) + 1;
+          return;
         } else {
           let weakest = 0;
           for (let i = 1; i < impactQos.entries.length; i++) {
@@ -2153,6 +2463,32 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
   // The rpc handler surface is lane-neutral — same ops, same ctx shape. The
   // simLike argument is { helpers, spawn } so the production runtime (which
   // exposes helpers/spawn but not its sim object) serves identically.
+  function beginWorkerRestore(payload, admissionGeneration) {
+    // LIFE-34B: a caller-pinned revision must name the slot this restore
+    // opens; a mismatch refuses the attempt before any restore work. The
+    // load itself re-resolves the pin by headers (saveSystem loadAsync).
+    const pin = payload?.revisionPin;
+    if (pin && typeof pin === 'object' && payload.slot && payload.slot !== 'latest'
+      && pin.slot !== payload.slot) {
+      host.bus.emit('save:error', { slot: payload.slot, reason: 'save_changed',
+        continueAdmission: payload.continueAdmission ?? null });
+      return false;
+    }
+    if (host.liveStep && onRestorePicture && payload?.continueAdmission != null) {
+      if (payload.attemptId !== nativeReceipt.attemptId || payload.incarnation !== nativeReceipt.incarnation
+          || payload.continueAdmission !== admissionGeneration) return false;
+      if (!continueGate.begin(payload.continueAdmission, payload.slot || 'latest', host.registry.get('save')._restoreSequence)) {
+        host.bus.emit('save:error', { slot: payload.slot, reason: 'restore_busy',
+          continueAdmission: payload.continueAdmission });
+        return false;
+      }
+      host.liveStep.invalidatePublication();
+      host.registry.get('input')?.releaseHeldControls?.('input-context-changed');
+    }
+    host.pendingGameStarted = null;
+    return true;
+  }
+
   function installRpcHandlers(state, simLike, registry) {
     host.rpcHandlers = buildRpcHandlers(state, simLike, registry);
   }
@@ -2394,7 +2730,8 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         return { ok: true, value: await (args.broken ? save.exportBrokenSlot(args.slot) : save.exportSlotAsync(args.slot)) };
       }],
       ['saveNewGamePlus', async () => ({ ok: true, value: await registry.get('save').getNewGamePlusCandidateAsync() })],
-      ['saveLoad', async (args) => {
+      ['saveLoad', async (args, ctx) => {
+        if (!beginWorkerRestore(args, ctx.admissionGeneration)) return { ok: false, reason: 'superseded' };
         const s = registry.get('save');
         if (!s || typeof s.load !== 'function') return { ok: false, reason: 'save-system-unavailable' };
         // Budgeted restore: the async lane runs the same validated prepare and
@@ -2402,7 +2739,10 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         // per RESTORE_YIELD_SLICE_MS slice, so this worker keeps answering
         // mirror/directive traffic behind the loading card instead of one long
         // task. The ack still settles only on the final verdict — same contract.
-        const result = await s.load((args && args.slot) || undefined, { preferAsync: true });
+        const result = await s.load((args && args.slot) || undefined, {
+          preferAsync: true,
+          revisionPin: args?.revisionPin && typeof args.revisionPin === 'object' ? args.revisionPin : undefined,
+        });
         return { ok: result === true, result };
       }],
       ['saveDelete', async (args) => {
@@ -2783,6 +3123,24 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
 
   async function handleInit(msg) {
     host.saveClient = createCampaignSaveClient();
+    // Check on dispatch, not on capture. A multi-slice save may have opened
+    // before retirement, and a candidate may read before it may write.
+    if (msg.writeOwner) {
+      const writeOwner = msg.writeOwner;
+      const owner = BigInt(nativeReceipt.attemptId);
+      const open = host.saveClient.openRequest;
+      host.saveClient.openRequest = id => {
+        const request = open(id);
+        if (!request) return request;
+        const post = request.postMessage;
+        request.postMessage = (message, transfer) => {
+          if (message.type === 'file' && ['write', 'delete', 'erase'].includes(message.payload?.op)
+              && (closed || Atomics.load(writeOwner, 0) !== owner)) throw new Error('Campaign writer retired');
+          post(message, transfer);
+        };
+        return request;
+      };
+    }
     host.saveClient.attachSaveWriter(msg.savePort);
     if (msg.saveWriterFailed) host.saveClient.failSaveWriter();
     host.lifecycleGeneration = Number.isSafeInteger(msg.generation) && msg.generation >= 0
@@ -2846,10 +3204,13 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
           detail: 'Opening your save',
           transition: 'continue',
         });
+        const current = () => !closed && (request?.continueAdmission == null
+          || continueGate.owns(request.continueAdmission));
         setTimeout(() => {
           Promise.resolve()
-            .then(restore)
+            .then(() => current() && restore())
             .catch((error) => {
+              if (!current()) return;
               console.error('[SpaceFace] deferred save restore failed', error);
               // receiptAdmission matches this slot before it releases the
               // failed attempt for Retry. A generic alias strands named loads.
@@ -3028,7 +3389,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     };
   }
 
-  async function openSimulationTurn(msg) {
+  async function openSimulationTurn(msg, localClock = false) {
     if (host.authorityFault) throw host.authorityFault;
     const { state, sim, journal } = host;
     const workStart = nowNs();
@@ -3045,11 +3406,15 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     applyPresentationTimeEffects(msg.timeEffectsSnapshot, host.lifecycleGeneration);
     const drain = drainSimCommandEnvelopes(msg.commands || [], {
       state,
+      // Internal local-clock marker (never a wire field): the worker-local
+      // tick path suppresses only the discarded camera/timeEffects receipts.
+      localClock: localClock === true,
       helpers: sim.helpers,
       bus: host.bus,
       sim,
       registry: host.registry,
       rpcHandlers: host.rpcHandlers,
+      admissionGeneration: msg.admissionGeneration,
       promote: { farActor: promoteFarActor, asteroidRock: promoteAsteroidFieldRock },
       // Stage-8 realms: only the production lane sends these; the same hooks
       // keep both lanes' drain call-site identical.
@@ -3107,22 +3472,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       },
       emitBusEvent: (type, payload) => {
         if (!host.bus || typeof host.bus.emit !== 'function' || typeof type !== 'string') return;
-        if (type === 'game:load' && onRestorePicture && payload?.continueAdmission != null
-            && payload.continueAdmission !== msg.admissionGeneration) return;
-        if (type === 'game:load') {
-          // A restore supersedes any still-staged new-game receipt — a pending
-          // game:started must not fire into a restored world.
-          host.pendingGameStarted = null;
-          if (host.liveStep && onRestorePicture && payload?.continueAdmission != null) {
-            if (!continueGate.begin(payload.continueAdmission, payload.slot || 'latest')) {
-              host.bus.emit('save:error', { slot: payload.slot, reason: 'restore_busy',
-                continueAdmission: payload.continueAdmission });
-              return;
-            }
-            host.liveStep.invalidatePublication();
-            host.registry.get('input')?.releaseHeldControls?.('input-context-changed');
-          }
-        }
+        if (type === 'game:load' && !beginWorkerRestore(payload, msg.admissionGeneration)) return;
         // Mirror of remapEventPayload on the main side: forwarded { entityRef }
         // tokens resolve back to live entities so sim listeners see the same
         // shape a local emit would carry.
@@ -3149,9 +3499,12 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       // back so main-side subscribers fire exactly once; sim-side subscribers
       // fire here exactly once. Called from the MODE command apply.
       emitPendingGameStarted: (mode) => {
-        if (mode === 'menu') continueGate.abort();
+        if (mode === 'menu') { continueGate.abort(); host.pendingGameStarted = null; }
         if (mode !== 'flight' || !host.pendingGameStarted || !host.bus) return false;
         const payload = host.pendingGameStarted;
+        if (onRestorePicture && Number.isSafeInteger(msg.admissionGeneration)) {
+          Object.assign(payload, nativeReceipt, { launchGeneration: msg.admissionGeneration });
+        }
         host.pendingGameStarted = null;
         // The main realm releases its own veil separately. Retire only the sim boot lease;
         // any mirrored loading/pause hold continues to own the first-picture boundary.
@@ -3240,6 +3593,18 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       } catch (error) {
         // Quarantine pending save jobs and events from the failed tick.
         host.pendingEvents.length = eventBoundary;
+        // The truncation above can remove ambient records admitted during
+        // the failed step from the FIFO; release those reservoir entries
+        // too, or they would keep claiming window seats (and stay
+        // replaceable) after rollback. The length-truncation protocol
+        // itself is unchanged; surviving membership is decided against one
+        // Set built for this rollback (same verdicts, same entry order).
+        const impactQos = host.ambientImpactQos;
+        if (impactQos && impactQos.entries.length) {
+          const deliveredEvents = new Set(host.pendingEvents);
+          impactQos.entries = impactQos.entries.filter(
+            (entry) => deliveredEvents.has(entry.event));
+        }
         host.authorityFault = error instanceof Error ? error : new Error(String(error));
         host.registry.get('save')?.quarantineAuthority?.();
         const input = host.registry.get('input');
@@ -3358,16 +3723,17 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     const vitalsMode = msg.vitalsMode === 'scheduled' && state.run?.ruleset !== SWARM_RULESET
       ? (replyDetail ? 'full' : 'none') : msg.vitalsMode ?? (replyDetail ? 'full' : 'none');
     let entityVitals = [];
+    const vitalsIndex = host.ceresReceiptProjection?.beginIndex();
     if (host.tableVitals) {
-      entityVitals = host.tableVitals.drain(state);
+      entityVitals = host.tableVitals.drain(state, vitalsIndex);
     } else if (vitalsMode === 'scheduled') {
-      entityVitals = host.scheduledVitals.collect();
+      entityVitals = host.scheduledVitals.collect(vitalsIndex);
     } else if (vitalsMode === 'full') {
-      entityVitals = collectEntityVitals(state, host.vitalShadow, host.vitalSeen, true);
+      entityVitals = collectEntityVitals(state, host.vitalShadow, host.vitalSeen, true, vitalsIndex);
       host.scheduledVitals.clearEvents();
     }
     // Native readiness and role clears travel on each reply, including light replies.
-    host.ceresReceiptProjection?.append(entityVitals, host.lifecycleGeneration, !!host.tableVitals);
+    host.ceresReceiptProjection?.append(entityVitals, host.lifecycleGeneration, !!host.tableVitals, vitalsIndex);
     replyRow('lane.reply.vitals');
     const aux = replyDetail || !host.tableVitals ? diffAuxTables(state) : { upserts: [], removals: [] };
     host.auxUpsertsTotal += aux.upserts.length;

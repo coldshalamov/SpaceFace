@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { writeFallbackReceipt } from '../scripts/fleet/fallback-receipt.mjs';
+import { packetTextForJob } from '../plans/first-hour/fh2-status.mjs';
 
 function git(cwd, args, envExtra = {}) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', ...envExtra } }).trim();
@@ -85,6 +87,45 @@ test('a PARTIAL skeleton receipt is left untouched', (t) => {
   assert.equal(readFileSync(join(runDir, 'RECEIPT.md'), 'utf8'), real);
 });
 
+// STRUCT-7: when no packet file exists, run.mjs generates it from the job row (via
+// packetTextForJob in fh2-status.mjs) and then applies its unchanged header gate. These
+// cases pin that gate's own regexes against the generated text without launching a worker,
+// so the fallback receipt behaviour above stays the only runner-written output.
+function runnerGate(text) {
+  const m = /Budget:\**\s*([0-9]+(?:\.[0-9]+)?)\s*(hours?|hrs?|minutes?|mins?|h|m)?\b/i.exec(text);
+  const budgetMin = m ? (m[2] && /^h/i.test(m[2]) ? Number(m[1]) * 60 : Number(m[1])) : null;
+  const has = (label) => new RegExp(`^\\s*(?:[-*]\\s*)?\\**${label}\\**\\s*:`, 'im').test(text);
+  const readOnly = /read-only/i.test(text);
+  const missing = ['Budget', ...(readOnly ? [] : ['Changes', 'Number'])].filter((l) => !has(l));
+  return { budgetMin, missing };
+}
+
+test('a row-generated packet passes the runner header gate at the row budget', () => {
+  const text = packetTextForJob({
+    id: 'STRUCT-7', title: 'Fleet packets are generated from rows',
+    design: 'Generate the packet from the row.',
+    files: ['plans/first-hour/fh2-status.mjs', 'scripts/fleet/run.mjs'],
+    check: 'node --test test/fleet-run-fallback-receipt.test.mjs', budgetMin: 90, dependsOn: ['GATE-19'],
+  }, { packetId: 'FND-STRUCT-7' });
+  assert.deepEqual(runnerGate(text), { budgetMin: 90, missing: [] });
+});
+
+test('a generated packet without a row budget falls back to the runner default of 90', () => {
+  const text = packetTextForJob({
+    id: 'fh2-brief-only', title: 'brief only job', brief: 'briefs/only.md', files: ['src/only.js'],
+  }, { readBrief: () => 'Brief body text.' });
+  assert.deepEqual(runnerGate(text), { budgetMin: 90, missing: [] });
+  assert.match(text, /Brief body text\./);
+});
+
+test('an existing hand-written packet is unaffected: generation only fills a missing file', () => {
+  // The runner reads an existing packet as today (no regeneration), so a packet whose
+  // budget differs from any row keeps its own budget.
+  const existing = '# X-1 · hand written\n\nBudget: 2 hours\nChanges: src/x.js\nNumber: tests pass\n';
+  assert.deepEqual(runnerGate(existing), { budgetMin: 120, missing: [] });
+  assert.doesNotMatch(packetTextForJob({ id: 'X-1', title: 't', files: ['src/x.js'], budgetMin: 30 }), /2 hours/);
+});
+
 test('a receipt with no final Result line is replaced by the runner receipt', (t) => {
   const { dir, runDir } = makeRepo(t);
   writeFileSync(join(runDir, 'RECEIPT.md'), '# Receipt CX-test\nResult: in progress\nnotes\n');
@@ -94,4 +135,105 @@ test('a receipt with no final Result line is replaced by the runner receipt', (t
   assert.match(text, /\(runner-written\)/);
   assert.match(text, /^Result: CRASHED code 1$/m);
   assert.doesNotMatch(text, /Result: in progress/);
+});
+
+// STRUCT-7 round 2: the generation branch in run.mjs mirrors the fh2-status --packet guard —
+// no packet is generated for a landed or absorbed (terminal) row, while a claimed-not-landed
+// row still generates — and a deferred admission unlinks a packet it generated, so a relaunch
+// regenerates from the possibly amended row instead of reading a stale file as hand-written.
+// These run the real runner as a subprocess in a copied fixture repo, the actual dispatch
+// route. FLEET_MAX_ACTIVE=0 forces the admission deferral before any backend spawns, so the
+// "generated packet" stderr line is the generation witness and no worker ever launches.
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const RUNNER_MODULES = [
+  'scripts/fleet/run.mjs',
+  'scripts/fleet/zcode-policy.mjs',
+  'scripts/fleet/host-admission.mjs',
+  'scripts/fleet/fallback-receipt.mjs',
+  'scripts/fleet/run-policy.mjs',
+  'scripts/lib/gameLockOwnership.mjs',
+  'scripts/lib/landingDeletes.mjs',
+  'plans/first-hour/fh2-status.mjs',
+];
+
+function runnerFixture(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'fleet-runner-gen-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const write = (rel, text) => {
+    const p = join(dir, rel);
+    mkdirSync(dirname(p), { recursive: true });
+    writeFileSync(p, text);
+  };
+  for (const rel of RUNNER_MODULES) {
+    const dest = join(dir, rel);
+    mkdirSync(dirname(dest), { recursive: true });
+    copyFileSync(join(ROOT, rel), dest);
+  }
+  const jobs = [
+    { id: 'struct-open', title: 'Open row', files: ['src/open.js'], check: 'node --test open', budgetMin: 30 },
+    { id: 'struct-absorbed', absorbedInto: 'struct-open', title: 'Absorbed row', files: ['src/absorbed.js'], check: 'node --test absorbed', budgetMin: 30 },
+    { id: 'struct-landed', title: 'Landed row', files: ['src/landed.js'], check: 'node --test landed', budgetMin: 30, deletes: ['src/gone.js'] },
+    { id: 'struct-claimed', title: 'Claimed row', files: ['src/claimed.js'], check: 'node --test claimed', budgetMin: 30, deletes: ['src/still.js'] },
+  ];
+  write('plans/first-hour/fh2-jobs.json', JSON.stringify({ briefs: jobs }, null, 2) + '\n');
+  write('src/still.js', 'export const still = 1;\n');
+  write('src/keep.js', 'export const keep = 1;\n');
+  mkdirSync(join(dir, 'design', 'program', 'fleet', 'packets'), { recursive: true });
+  git(dir, ['init', '-q']);
+  git(dir, ['config', 'user.email', 'fleet-test@example.com']);
+  git(dir, ['config', 'user.name', 'Fleet Test']);
+  git(dir, ['config', 'commit.gpgsign', 'false']);
+  git(dir, ['add', '-A']);
+  const dated = (day) => ({ GIT_AUTHOR_DATE: `2026-12-0${day}T00:00:00Z`, GIT_COMMITTER_DATE: `2026-12-0${day}T00:00:00Z` });
+  git(dir, ['commit', '-q', '-m', 'base'], dated(1));
+  // Tagged like a landed receipt, but its delete still exists at HEAD: claimed, not landed.
+  write('src/keep.js', 'export const keep = 2;\n');
+  git(dir, ['add', 'src/keep.js']);
+  git(dir, ['commit', '-q', '-m', 'Claim it [fh2:struct-claimed]'], dated(2));
+  // Tagged and its delete (src/gone.js) never existed at HEAD: landed.
+  write('src/keep.js', 'export const keep = 3;\n');
+  git(dir, ['add', 'src/keep.js']);
+  git(dir, ['commit', '-q', '-m', 'Land it [fh2:struct-landed]'], dated(3));
+  const run = (packetId) => {
+    const r = spawnSync(process.execPath, [join(dir, 'scripts', 'fleet', 'run.mjs'), packetId, 'deepseek'], {
+      cwd: dir, encoding: 'utf8', timeout: 120000,
+      env: { ...process.env, NODE_OPTIONS: '', SPACEFACE_NO_HOST_GUARD: '1', FLEET_MAX_ACTIVE: '0' },
+    });
+    return {
+      status: r.status, stderr: String(r.stderr || ''),
+      packet: join(dir, 'design', 'program', 'fleet', 'packets', `${packetId}.md`),
+    };
+  };
+  return { dir, run };
+}
+
+test('generation refuses an absorbed row: exit 2 and no packet file', (t) => {
+  const { run } = runnerFixture(t);
+  const r = run('struct-absorbed');
+  assert.equal(r.status, 2, r.stderr);
+  assert.equal(existsSync(r.packet), false);
+  assert.doesNotMatch(r.stderr, /generated packet/);
+});
+
+test('generation refuses a landed row: exit 2 and no packet file', (t) => {
+  const { run } = runnerFixture(t);
+  const r = run('struct-landed');
+  assert.equal(r.status, 2, r.stderr);
+  assert.equal(existsSync(r.packet), false);
+  assert.doesNotMatch(r.stderr, /generated packet/);
+});
+
+test('a claimed-not-landed row still generates (deferred exit 4, generation logged)', (t) => {
+  const { run } = runnerFixture(t);
+  const r = run('struct-claimed');
+  assert.equal(r.status, 4, r.stderr);
+  assert.match(r.stderr, /generated packet struct-claimed\.md from its job row/);
+});
+
+test('a deferred first launch unlinks the packet it generated', (t) => {
+  const { run } = runnerFixture(t);
+  const r = run('struct-open');
+  assert.equal(r.status, 4, r.stderr);
+  assert.match(r.stderr, /generated packet struct-open\.md from its job row/);
+  assert.equal(existsSync(r.packet), false, 'deferred launch leaves no generated packet behind');
 });

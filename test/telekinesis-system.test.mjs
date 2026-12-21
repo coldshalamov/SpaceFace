@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createTimeEffects, readTimeEaseMs, readTimeEffectsRequests } from '../src/core/timeEffects.js';
-import { SpatialHash } from '../src/core/spatialHash.js';
+import { hasStepSpatialQuery, syncStepSpatialQuery } from '../src/core/spatialQuery.js';
 import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { SWARM_RULESET } from '../src/data/swarmRuleset.js';
@@ -30,14 +30,18 @@ function boot(extra = []) {
   state.run = { ...(state.run || {}), ruleset: SWARM_RULESET };
   state.entities = new Map(all.map((e) => [e.id, e])); state.entityList = all;
   state.entityIndex = { shipLike: all, ships: all, projectiles: [], wrecks: [] };
-  state.spatialHash = new SpatialHash(32); state.spatialHash.rebuild(all); primeCoreRows(state);
+  primeCoreRows(state);
   state.input = { telekinesisEdges: [] };
   const bus = createBus(); const events = [];
   for (const name of ['bulletTime:start', 'bulletTime:end', 'telekinesis:cast', 'telekinesis:end']) bus.on(name, (p) => events.push([name, p]));
   const effects = createTimeEffects(state);
   const system = Object.create(telekinesis);
   system.init({ state, bus, helpers: {}, registry: null, timeEffects: effects });
-  const step = (...edges) => { state.input.telekinesisEdges = edges; state.tick++; state.simTime += DT; system.update(DT, state); };
+  const step = (...edges) => {
+    state.input.telekinesisEdges = edges; state.tick++; state.simTime += DT;
+    primeCoreRows(state); // new tick: publish the step grid before the telekinesis consumer runs
+    system.update(DT, state);
+  };
   const tk = () => state.player.telekinesis;
   return { state, system, effects, events, step, tk, ids: all };
 }
@@ -338,7 +342,7 @@ test('Cold Grip: the held bodies survive a save and reload while boxed, and the 
   tumble.init({ state: h.state, bus: h.system.bus, helpers: {}, registry });
   const held = () => !!h.state.combat?.entities?.['2']?.statuses?.status_tumbling;
   let sys = h.system;
-  const tick = (...edges) => { h.state.input.telekinesisEdges = edges; h.state.tick++; h.state.simTime += DT; sys.update(DT, h.state); kernel.prePhysics(DT); tumble.update(DT, h.state); };
+  const tick = (...edges) => { h.state.input.telekinesisEdges = edges; h.state.tick++; h.state.simTime += DT; primeCoreRows(h.state); sys.update(DT, h.state); kernel.prePhysics(DT); tumble.update(DT, h.state); };
   tick(R(true, 0, 0)); tick(R(true, 80, 80)); tick(R(false, 150, 150));
   tick();
   assert.ok(held() && h.tk().coldHeld.includes(2), 'boxed bodies are listed on the cast record');
@@ -373,4 +377,32 @@ test('a reseat right-press during an open aim still moves the drag corner of the
   assert.equal(h.tk().boxes.length, 1);
   const b = h.tk().boxes[0];
   assert.deepEqual(b, { x0: 90, z0: 90, x1: 140, z1: 140 }, 'the box starts at the reseated corner');
+});
+
+test('grip identity: first and last gripped bodies survive a real move in the box', () => {
+  const h = boot();
+  const cast = () => {
+    h.step(R(true, 0, 0));
+    h.step(R(true, 80, 80)); h.step(R(false, 150, 150));
+    h.step(L(true, 0, 0)); h.step(L(false, 100, 0));
+    return [...h.tk().lastCast.ids];
+  };
+  const before = cast();
+  assert.deepEqual([...before].sort(), [2, 3], 'the first cast grips ships 2 and 3');
+  h.state.simTime = h.tk().readyAt;
+  h.step(R(true, 0, 0));
+  h.step(R(true, 80, 80)); h.step(R(false, 150, 150));
+  const moved = h.state.entities.get(2);
+  moved.pos.x += 5; moved.pos.z += 5;
+  syncStepSpatialQuery(h.state, DT); // same published step: refit the moved row before the throw steps
+  assert.equal(hasStepSpatialQuery(h.state), true, 'the grid stays published for the moved body in this step');
+  h.step(L(true, 0, 0)); h.step(L(false, 100, 0));
+  const after = [...h.tk().lastCast.ids];
+  assert.equal(after[0], before[0], 'first gripped identity is unchanged after the move');
+  assert.equal(after.at(-1), before.at(-1), 'last gripped identity is unchanged after the move');
+  assert.deepEqual([...after].sort(), [2, 3], 'the moved cast still grips exactly ships 2 and 3');
+  for (const id of [2, 3]) {
+    const cmd = consumePhysicsCommand(h.state.entities.get(id));
+    assert.ok(cmd?.impulses?.length >= 1, `ship ${id} still received a throw impulse after the move`);
+  }
 });

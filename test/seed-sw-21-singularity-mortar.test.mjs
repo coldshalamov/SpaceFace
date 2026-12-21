@@ -37,7 +37,7 @@ test('the shell lands, holds a ~1 s pull, then detonates through the combat rout
   const entities = new Map([[owner.id, owner], [victim.id, victim], [shell.id, shell]]);
   const state = {
     tick: 5, simTime: 0, playerId: 'player', entities,
-    entityList: [...entities.values()], entityIndex: null, spatialHash: null,
+    entityList: [...entities.values()], entityIndex: null,
   };
   const events = [];
   const damage = [];

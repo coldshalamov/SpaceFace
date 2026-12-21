@@ -121,6 +121,8 @@ export class FloorLaw {
   }
 
   setRecordKeel(rec, on, material) {
+    // Floor transitions change the collider set without replacing the craft.
+    rec.collectorSweepRadius = null;
     const R = this.owner.RAPIER;
     if (on) {
       const collider = this.owner.world.createCollider(

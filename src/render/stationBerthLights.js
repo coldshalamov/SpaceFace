@@ -244,9 +244,9 @@ export function selectBerthFixtures(fixtures, cx, cz, maxLive = BERTH_FLOOD_MAX_
     if (!f || !Number.isFinite(f.x) || !Number.isFinite(f.z)) continue;
     const dx = f.x - cx, dz = f.z - cz;
     const d2 = dx * dx + dz * dz;
-    if (d2 <= range2) scored.push({ f, d2, i });
+    if (d2 <= range2) scored.push({ f, d2, i, order: finite(f.berth, i + 1) });
   }
-  scored.sort((a, b) => (a.d2 - b.d2) || (a.i - b.i));
+  scored.sort((a, b) => (a.d2 - b.d2) || (a.order - b.order) || (a.i - b.i));
   for (let i = 0; i < scored.length && i < cap; i++) out.push(scored[i].f);
   return out;
 }

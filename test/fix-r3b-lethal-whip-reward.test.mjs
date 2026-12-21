@@ -9,7 +9,7 @@ import { survivalRewards } from '../src/systems/survivalRewards.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 import { earnLine } from '../src/ui/survivalHud.js';
 
-test('a fresh lethal whip names Massline whip on the real run award line', () => {
+test('a fresh lethal whip names Rope whip on the real run award line and pays the room', () => {
   const state = createGameState(4242), bus = createBus();
   const combatSystem = Object.create(combat);
   const session = Object.create(runSession), rewards = Object.create(survivalRewards);
@@ -56,10 +56,11 @@ test('a fresh lethal whip names Massline whip on the real run award line', () =>
     assert.equal(awards[0].score, 100);
     assert.equal(awards[0].xp, 8, 'a whip kill is a room kill: 2.5x experience (3 -> 8; 04_SWARM.md §5)');
     const line = earnLine(awards[0]);
-    assert.match(line, /Massline whip/, 'lethal whip must name its cause on the earn line');
+    assert.match(line, /Rope whip/, 'lethal whip must name its cause on the earn line');
     assert.doesNotMatch(line, /massline_whip|A weapon|undefined/);
     assert.equal(kills[0].cause, 'massline_whip', 'kill receipt preserves the lethal physical cause');
-    assert.equal(awards[0].causePhrase, 'Massline whip');
+    assert.equal(awards[0].causePhrase, 'Rope whip');
+    assert.equal(awards[0].roomPay, 2.5, 'the award carries the room multiplier it paid');
     assert.equal(readRecentImpulseProvenance(victim, state.tick), null, 'wording does not depend on an impulse record');
 
     bus.emit('tether:whipImpact', impact);

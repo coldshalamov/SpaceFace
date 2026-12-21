@@ -1,19 +1,7 @@
-# Heat is a reason to switch tools
+# Sustain ordinary fire while changing tools
 
-`fh2-arsenal-cool` · Risk 3 · 90 minutes · Player value 4/5
+`fh2-arsenal-cool` is covered by **PLAY-AIM** under [R5](../../../design/overhaul/00_RULINGS.md).
 
-A weapon earns a slot by doing something to the room. Keep the fire compiler, hardpoint size, energy and heat rules. Preserve a workable pure-gun build. Every shot that moves mass uses the same impulse path as a throw.
+In both modes, hold a working gun through a power use, target loss and camera reversal. Honor the next due shot. Keep the power cooldown. Never require a weapon switch to recover from heat. Use [gun reliability](fh2.refvid.01-gun-reliability.md) for exceptions.
 
-## Build
-
-Expose the existing heat recovery threshold beside the selected group. Holstered hot guns cool by their real rules. Rope and mind stay available during a gun lockout.
-
-**Files:** `src/systems/weapons.js`, `src/systems/playerModifiers.js`, `src/ui/weaponHeat.js`, `test/arsenal-cool.test.mjs` **Lane:** sim
-
-**Depends on:** None
-
-## Done in play
-
-Lock a hot group, switch, throw while waiting and return. The indicator clears on the first legal shot.
-
-Exercise the producer through the named test in own-tree. Run check:sim and affected behaviour locks. Use state.rng and fixed ticks. For persisted changes migrate an old save in the same job.
+**Files:** `src/systems/weapons.js`, `src/systems/playerModifiers.js`, `test/arsenal-cool.test.mjs` **Lane:** sim

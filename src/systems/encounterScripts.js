@@ -1612,6 +1612,21 @@ function releaseFreightCustodyActors(live, state, record) {
       releaseFreightCustodyPersistence(state.entities.get(Number(key)), record, sweepOwned[key] === true, state);
     }
   }
+  // Rostered sweepers that never held a pod (or held and respilled) carry no persistence
+  // claim for the loop above to release, but their sweep stamps still name this custody.
+  // Clear them so a hull that outlives the encounter (externally persistent) can never
+  // read as this custody's sweeper — or be barred from a later fight's sweep — again.
+  if (Array.isArray(live.ids)) {
+    for (const id of live.ids) {
+      const entity = state.entities.get(id);
+      const data = entity && entity.data;
+      if (data && data.freightSweeperCustodyId === record.custodyId) {
+        delete data.freightSweeperKey;
+        delete data.freightSweeperCustodyId;
+        delete data.freightSweepEscape;
+      }
+    }
+  }
 }
 
 /**

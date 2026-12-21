@@ -62,13 +62,20 @@ test('shield value change wakes quiet latch', () => {
   const bubble = makeBubble(80);
   const clock = armQuiet(entity, bubble);
   assert.equal(bubble.userData._sfShieldQuietLatched, true);
+  const flashBefore = bubble.material.uniforms.uFlash.value;
   entity.shield = 40; // impact
   const skipped = updateEntityShieldBubblePresentation(
     entity, bubble, clock.now + 0.016, clock.sim + 0.016, false,
   );
   assert.equal(skipped, false);
-  assert.equal(bubble.userData._sfShieldQuietLatched, false);
-  assert.ok(bubble.material.uniforms.uFlash.value > SHIELD_BUBBLE_PRESENTATION_EPSILON);
+  // FX-38 rule change (old rule: any shield value drop woke the latch AND
+  // punched uFlash by +0.8 decaying over frames; new rule: an ordinary drop
+  // wakes once for sampling/legacy charge reconstruction but the blanket
+  // flash is deleted, and the latch re-arms in the same call while the
+  // bubble is still cold — no contact, no collapse).
+  assert.ok(bubble.material.uniforms.uFlash.value <= flashBefore,
+    'ordinary drop does not punch the blanket flash (FX-38): flash only decays');
+  assert.equal(bubble.userData._sfShieldQuietLatched, true, 'cold bubble re-arms the quiet latch in the same call (FX-38)');
 });
 
 test('shield regeneration alone stays invisible', () => {

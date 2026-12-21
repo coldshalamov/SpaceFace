@@ -1,3 +1,5 @@
+import { DynamicLightPool } from '../src/render/dynamicLightPool.js';
+import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -8,27 +10,27 @@ test('Gyre illuminates its actual payload using one existing light slot, then re
   const fx = Object.create(vfx);
   fx._scene = new THREE.Scene();
   fx._admissionSerial = 0;
-  fx._initEventLights();
+  bindNocturneScene(fx._scene, new DynamicLightPool(fx._scene));
   const lights = [...fx._scene.children];
   const source = { active: true, x: 100, y: 45, z: 80, color: 0xb9d3ef, intensity: 1400, range: 150 };
   fx._gyreSnareFx = { payloadLight: source };
   fx._updateGyrePayloadLight();
-  const slot = fx._findSustainedEventLight('gyre-payload');
+  const slot = fx.effectSources().find(s => s.effectRole === 'gyre-payload');
   assert.ok(slot);
-  assert.deepEqual(slot.obj.position.toArray(), [100, 45, 80]);
+  assert.deepEqual(slot.position.toArray(), [100, 45, 80]);
   source.x = 125; source.intensity = 700;
   fx._updateGyrePayloadLight();
-  assert.equal(fx._findSustainedEventLight('gyre-payload'), slot);
-  assert.equal(slot.obj.position.x, 125);
-  assert.equal(slot.intensity, source.intensity, 'the pool retains the Gyre payload intensity in authored units');
-  assert.equal(slot.obj.intensity, source.intensity * EVENT_LIGHT_GAIN,
+  assert.equal(fx.effectSources().find(s => s.effectRole === 'gyre-payload'), slot);
+  assert.equal(slot.position.x, 125);
+  assert.equal(slot.intensity, source.intensity * EVENT_LIGHT_GAIN,
     'the Three light uses the shared inverse-square presentation calibration');
   assert.deepEqual(fx._scene.children, lights, 'no added lights or shader-census change');
   source.active = false;
   fx._updateGyrePayloadLight();
-  assert.equal(fx._activeLightCount, 0);
-  assert.equal(slot.obj.intensity, 0);
-  assert.ok(slot.obj.visible, 'parked lights preserve the compiled light census');
+  fx._decayEventLights(slot.ttl);
+  assert.equal(fx.activeEffectLights(), 0);
+  assert.equal(slot.registered, false);
+  assert.ok(lights.filter(light => light.isPointLight).every(light => light.visible), 'parked lights preserve the compiled light census');
 });
 
 test('drone mining contact and scars follow its rock instead of the player beam target', () => {

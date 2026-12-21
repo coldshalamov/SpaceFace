@@ -20,7 +20,6 @@
 import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
-import { TITLE_RIG_CSS } from '../title/titleRig.js';
 
 /* The two bays behind the doors (Codex Astra, 12-13; masters art/masters/title/{swarm,adventure}.png):
    Swarm is the furnace launch deck, hulls nosing out of the Foundry glare; Adventure is the sunlit
@@ -63,9 +62,6 @@ const WALL_Y = 748;
 const WALL_FOOT = `calc(50vh + ${WALL_Y - 540} * ${PLATE_PX})`;
 const HULL_X = 1012, HULL_RISE = 2, DRIFT_SCALE = 1.1, DRIFT_SHIFT = 0.014, HULL_CLEAR = 24;
 const fix = (n) => Number(n.toFixed(2));
-/** The same selector under the game's reduced-motion / reduced-flash class on its root html. */
-const RM = (sel) => sel.replace(/^html\b/, 'html.sf-reduce-motion');
-const RF = (sel) => sel.replace(/^html\b/, 'html.sf-reduce-flash');
 /** The window x a word must stay left of, `above` px over the wall's foot: the hull's edge at the drift's far
     end (x' = 1.1x - 6.54vw about the centre; the drift lowers the plate, so the row under the word only rises
     and its edge only moves right of this), less HULL_CLEAR. */
@@ -110,9 +106,7 @@ body .sf-confirm__keys--choices .sf-confirm__key:focus { outline:2px solid ${GOL
 /* the stage: one column on the left — the doors in the wall, then the row on the deck. The frame (fixed,
    inset 0) is its containing block, so the body box must not claim it. */
 ${T} { font-synthesis:none; font-variant-numeric:tabular-nums; }
-${T} > .dp-frame__body { position:static !important; transform:none !important; contain:none !important; animation:none !important; }
-/* (the body must stay a plain box: a transform animation on it, even one that fills at none, makes it the
-   doors' containing block and throws the whole column off the wall. The title has its own entrance.) */
+${T} > .dp-frame__body { position:static !important; transform:none !important; contain:none !important; }
 ${T} .of-title-actions {
   position:absolute !important; left:${GUTTER} !important; right:auto !important; top:auto !important;
   bottom:${STAGE_FOOT} !important; transform:none !important;
@@ -232,7 +226,7 @@ ${DOOR} > .of-door__name {
   font:800 clamp(30px, min(6.2vh, 12cqw), 60px)/.95 ${STENCIL}; letter-spacing:.02em; text-transform:uppercase;
   color:${INK}; text-shadow:${DOOR_INK};
   overflow-wrap:normal; word-break:keep-all; hyphens:none; white-space:nowrap;
-  transition:color .16s ${EASE}; }
+  transition:none; }
 /* the spray swipe behind the awake door's name (one brush stroke, lamp amber) */
 ${DOOR} > .of-door__name::before {
   content:""; position:absolute; z-index:-1; inset:-4px -10px -6px -12px; pointer-events:none;
@@ -262,13 +256,13 @@ ${LIST} > li.is-swarm > button.of-door > .of-door__status { font:800 13px/16px $
 ${DOOR} > .of-door__go { order:5; display:none; }
 /* awake — the pointer moves focus, so exactly one door is ever lit: its threshold lights up, the inner
    edge of its frame turns lamp amber and the amber swipe sprays in behind its name. */
-${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__art::before {
+${DOOR}[data-awake] > .of-door__art::before {
   filter:none; transform:translate(calc(var(--px, 0) * -7px), calc(var(--py, 0) * -5px)) scale(1.1); }
-${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__art::after {
+${DOOR}[data-awake] > .of-door__art::after {
   --door-lamp:rgb(255 214 140); --door-wash:rgb(255 200 120 / .22); --door-edge:${GOLD}; }
-${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__name { color:#15120d; text-shadow:none; }
-${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__name::before { opacity:1; transform:none; }
-${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__kicker { color:${INK}; }
+${DOOR}[data-awake] > .of-door__name { color:#15120d; text-shadow:none; }
+${DOOR}[data-awake] > .of-door__name::before { opacity:1; transform:none; }
+${DOOR}[data-awake] > .of-door__kicker { color:${INK}; }
 ${DOOR}:focus-visible,
 html.sf-gamepad-focus ${DOOR}:focus { outline:2px solid ${GOLD} !important; outline-offset:4px !important; }
 ${DOOR}:active { transform:translateY(1px) !important; transition-duration:.08s !important; }
@@ -348,14 +342,6 @@ html.sf-gamepad-focus ${T} > .dp-frame__foot .dp-menu__item--fine:focus { outlin
   ${ADVENTURE_LINE} { max-width:${adventureLine(2)}; }
   ${DOOR} > .of-door__status { display:none; }
 }
-/* a very short window (a phone held sideways, 844x390): the 230px floor above put the Swarm door's art under the
-   wordmark and the strap ("Rope it, throw it, fight." printed on the picture). The doors take what the window leaves under the name block instead. */
-@media (max-height:460px) and (min-width:701px) {
-  ${DOOR} { height:clamp(140px, calc(100vh - 244px), 230px) !important; }
-  ${DOOR} > .of-door__art { margin-bottom:8px; }
-  /* the one-line pitch was cut to an ellipsis at this width anyway; the art keeps its height instead */
-  ${DOOR} > .of-door__line { display:none !important; }
-}
 /* a narrow screen: the doors stack under the name, full width, then the row */
 @media (max-width:700px) {
   ${T} .of-title-actions { position:relative !important; left:auto !important; bottom:auto !important; width:100% !important; margin:24px 0 0 !important; }
@@ -372,8 +358,6 @@ html.sf-gamepad-focus ${T} > .dp-frame__foot .dp-menu__item--fine:focus { outlin
   ${DOOR} > .of-door__name::before { inset:-4px -8px -6px -2px; }
   ${T} { overflow-y:auto !important; overscroll-behavior:contain; }
   ${T} > .dp-frame__body { overflow:visible !important; max-height:none !important; }
-  /* the body row grows to its doors and row (the frame's 1fr would clip them), so the foot follows Settings/Help instead of sitting on them */
-  ${T} { grid-template-rows:auto minmax(min-content, 1fr) auto !important; }
   ${DOOR} > .of-door__line { min-height:0; }
   ${T} > .dp-frame__foot { position:relative !important; left:auto !important; right:auto !important; bottom:auto !important; margin:24px 0 0 !important; }
   /* the stage line sits under the shrunk tag in the top-right corner (brand-mark.css: 84px at top 46px) */
@@ -382,59 +366,93 @@ html.sf-gamepad-focus ${T} > .dp-frame__foot .dp-menu__item--fine:focus { outlin
   ${ROW_LI} { flex:1 1 calc(50% - 6px) !important; }
   ${ROW_BTN} { width:100% !important; min-height:44px !important; height:44px; margin:0 !important; }
 }
-/* The painted bays own their atmosphere. The sill and lintel stay in front.
-   Restrict work to the two clipped picture areas. The card and text never move.
-   The air moves only on the awake door, for a few bounded turns after it wakes (FX-52: idle stays quiet,
-   nothing on the title loops forever); a door at rest holds its air still. */
+/* The shutter is 1920 x 1080, cover, right-centred. Its two strips ride the same drift as the paint and tag. */
+${T}[data-attract="1"] .k-world--plate { animation-iteration-count:1; animation-fill-mode:forwards; }
+${T} .of-hangar-light {
+  position:absolute; right:0; top:50%; width:max(100vw, 177.77778vh); aspect-ratio:1920/1080;
+  transform:translateY(-50%); pointer-events:none; }
+${T} .of-hangar-light::before, ${T} .of-hangar-light::after {
+  content:""; position:absolute; width:4.6%; height:1.6%; transform:rotate(-24deg);
+  background:radial-gradient(ellipse, #fffade, #ffb84980 52%, transparent 72%); opacity:0; }
+${T} .of-hangar-light::before { left:73.8%; top:6.5%; }
+${T} .of-hangar-light::after { left:78.7%; top:2.6%; }
+${T}[data-attract="1"] .of-hangar-light::before { animation:sf-lamp .42s .06s both; }
+${T}[data-attract="1"] .of-hangar-light::after { animation:sf-lamp .42s .18s both; }
+@keyframes sf-lamp { from { opacity:0; } 35% { opacity:.82; } to { opacity:.21; } }
+
+/* The air shares ::before's centre and zoom. Match cover even in a shallow
+   phone bay. Only reflections move within this 968 x 686 coordinate system. */
+${DOOR} > .of-door__art { container-type:size; }
 ${DOOR} .of-door__air {
-  position:absolute; inset:14px 14px 10px; overflow:hidden; pointer-events:none;
-  opacity:.52; transition:opacity .18s ease-out;
-}
-${DOOR}:is(:hover,:focus,[data-awake]) .of-door__air { opacity:1; }
+  position:absolute; left:50%; top:50%; width:max(100cqw, 141.10787cqh); aspect-ratio:968/686;
+  translate:-50% -50%; transform-origin:50% 50%; pointer-events:none;
+  transform:translate(calc(var(--px, 0) * -7px), calc(var(--py, 0) * -5px)) scale(1.06);
+  transition:transform .4s ${EASE}; }
+${DOOR}[data-awake] .of-door__air {
+  transform:translate(calc(var(--px, 0) * -7px), calc(var(--py, 0) * -5px)) scale(1.1); }
 ${DOOR} .of-door__air::before, ${DOOR} .of-door__air::after {
-  content:""; position:absolute; pointer-events:none;
-}
+  content:""; position:absolute; opacity:0; }
+${DOOR}[data-awake] .of-door__air::before, ${DOOR}[data-awake] .of-door__air::after { opacity:.56; }
+/* A short ratchet of light over the striped lintel. */
+${DOOR} .of-door__air > i {
+  position:absolute; left:32%; top:5.3%; width:36%; height:2.8%; opacity:0;
+  background:repeating-linear-gradient(-55deg,#ffcf65 0 7%,transparent 7% 16%); }
+${T}[data-attract="1"] .of-door__air > i { animation:sf-tick .28s .26s both; }
+@keyframes sf-tick {
+  from { transform:translateX(-5%); opacity:0; }
+  70% { transform:translateX(1%); opacity:.5; }
+  to { transform:none; opacity:.15; } }
+/* Centre hull tooth and paired drive vents. */
 ${DOOR}[data-door="swarm"] .of-door__air::before {
-  inset:0;
-  background:radial-gradient(ellipse 41% 15% at 50% 24%, #ffdb75a8, transparent),
-    radial-gradient(ellipse 15% 9% at 30% 89%, #ff652ea1, transparent),
-    radial-gradient(ellipse 15% 9% at 70% 89%, #ff652ea1, transparent);
-  opacity:.56;
-}
-${DOOR}[data-door="swarm"][data-awake] .of-door__air::before { animation:sf-forge-draft 1.9s ease-in-out .5s 4 alternate both; }
+  left:42%; top:52%; width:16%; height:10%;
+  clip-path:polygon(0 100%, 36% 0, 64% 0, 100% 100%, 74% 100%, 60% 66%, 40% 66%, 26% 100%);
+  background:linear-gradient(transparent, #ffb334, #fff3bf); }
 ${DOOR}[data-door="swarm"] .of-door__air::after {
-  width:2px; height:2px; top:76%; left:12%; background:#ffe499;
-  box-shadow:14px -37px #ffad44,31px 12px #ffcb65,48px -12px #fff3bc,74px -56px #ffae42,
-    103px 9px #ffbc74,137px -21px #ffe797,168px -45px #ffad44,210px 6px #ffe192,
-    243px -14px #ff9837,270px -35px #ffe2a6,328px 7px #ffe897;
-  opacity:0;
-}
-${DOOR}[data-door="swarm"][data-awake] .of-door__air::after { animation:sf-forge-lift 2.3s linear .55s 3 both; }
+  inset:0; background:radial-gradient(ellipse 5% 2.8% at 33.5% 74%, #fff4ac, #ff721399 60%, transparent),
+    radial-gradient(ellipse 5% 2.8% at 66.5% 74%, #fff4ac, #ff721399 60%, transparent); }
+${DOOR}[data-door="swarm"][data-awake] .of-door__air::before { animation:sf-seat .32s both; }
+${DOOR}[data-door="swarm"][data-awake] .of-door__air::after { animation:sf-drive .36s .22s both; }
+@keyframes sf-seat {
+  from { transform:translateY(-38%) scaleX(1.3); opacity:0; }
+  72% { transform:translateY(5%) scaleX(.94); opacity:.82; }
+  to { transform:none; opacity:.56; } }
+@keyframes sf-drive {
+  from { transform:translateY(-12%) scaleX(.62); opacity:0; }
+  to { transform:none; opacity:.56; } }
+/* Quay beacon to crane to the central docking collar. */
 ${DOOR}[data-door="adventure"] .of-door__air::before {
-  inset:0; background:radial-gradient(ellipse 29% 6% at 50% 51%, #76dcff60, transparent),
-    radial-gradient(circle at 50% 24%, #fff6d8 0 1px, #ffa24490 2px, transparent 7px),
-    radial-gradient(circle at 67% 47%, #acebff 0 1px, #60d6ff70 2px, transparent 5px);
-  opacity:.56;
-}
-${DOOR}[data-door="adventure"][data-awake] .of-door__air::before { animation:sf-forge-draft 1.4s ease-in-out .7s 4 alternate-reverse both; }
+  inset:0; background:radial-gradient(ellipse 4% 1.2% at 50% 52.5%, #b2faff, transparent); }
 ${DOOR}[data-door="adventure"] .of-door__air::after {
-  left:0; top:69%; width:14px; height:2px;
-  background:linear-gradient(90deg, transparent, #67c9ed 78%, #fff 85%);
-  box-shadow:-2px 5px 0 -0.5px #7bcedf;
-  opacity:0;
+  inset:0; background:radial-gradient(circle at 50% 52.5%, #fff 0 1px, #77e6ff 2px, transparent 7px); }
+${DOOR}[data-door="adventure"][data-awake] .of-door__air::after { animation:sf-approach .72s ease-in-out both; }
+${DOOR}[data-door="adventure"][data-awake] .of-door__air::before { animation:sf-dock .24s .56s both; }
+@keyframes sf-approach {
+  from { transform:translateY(-28.5%); opacity:0; }
+  18% { transform:translateY(-24%); opacity:.9; }
+  55% { transform:translate(17%,-5.5%); opacity:.9; }
+  to { transform:none; opacity:.56; } }
+@keyframes sf-dock { from { opacity:0; transform:scaleX(.2); } to { opacity:.56; transform:none; } }
+
+${T}:not([data-title-lit="motion"]) button.of-door,
+${T}:not([data-title-lit="motion"]) button.of-door > * { transition:none !important; }
+${T}:not([data-title-lit="motion"]) button.of-door:active { transform:none !important; }
+/* Stop the entire decorative layer when the screen leaves. A static
+   threshold still identifies focus in both accessibility modes. */
+${T}:not([data-title-lit]) .of-door__air { display:none; }
+html.sf-reduce-flash body #screens .of-title.orr-title--doors :is(.of-hangar-light,.of-door__air)::before,
+html.sf-reduce-flash body #screens .of-title.orr-title--doors :is(.of-hangar-light,.of-door__air)::after,
+html.sf-reduce-flash body #screens .of-title.orr-title--doors .of-door__air > i { animation:none !important; }
+${T}:not([data-title-lit="motion"]) button.of-door > :is(.of-door__art,.of-door__name)::before,
+${T}:not([data-title-lit="motion"]) button.of-door .of-door__air {
+  transform:none !important; transition:none !important; }
+${T}:not([data-title-lit="motion"]) .of-door__air::before,
+${T}:not([data-title-lit="motion"]) .of-door__air::after { animation:none !important; }
+@media (prefers-reduced-motion:reduce) {
+  ${T} .k-world--plate, ${T} .of-hangar-light::before, ${T} .of-hangar-light::after,
+  ${DOOR} .of-door__air::before, ${DOOR} .of-door__air::after, ${DOOR} .of-door__air > i,
+  ${DOOR} .of-door__air, ${DOOR} > :is(.of-door__art,.of-door__name)::before {
+    animation:none !important; transition:none !important; transform:none !important; }
 }
-${DOOR}[data-door="adventure"][data-awake] .of-door__air::after { animation:sf-quay-approach 6s linear .9s 1 both; }
-@keyframes sf-forge-draft { from { opacity:.24; } to { opacity:.88; } }
-@keyframes sf-forge-lift {
-  0% { transform:translate(0,12px); opacity:0; }
-  28% { opacity:.95; } 100% { transform:translate(17px,-65px); opacity:0; }
-}
-@keyframes sf-quay-approach {
-  0% { transform:translate(-15px,15px) rotate(-12deg); opacity:0; }
-  18%,64% { opacity:1; }
-  90%,100% { transform:translate(45cqi,-24px) rotate(-12deg) scale(.42); opacity:0; }
-}
-${RM(DOOR)} .of-door__air, ${RF(DOOR)} .of-door__air { display:none; }
 /* the phone deck's row doors (mobileScreenLayouts) are a name and a verb: no status */
 ${T}.orr-title--phone .of-door__status { display:none !important; }
 ${T}.orr-title--phone > .dp-frame__body { z-index:2; }
@@ -443,12 +461,13 @@ ${T}.orr-title--phone .of-title-actions > ul.dp-lit > li.is-swarm > button.of-do
   display:block !important; order:3; flex-basis:100%; margin:0 !important;
 }
 ${T}.orr-title--phone .of-door__go { display:inline-flex !important; }
-/* reduced motion is the game's setting (html.sf-reduce-motion), never the OS query alone. RM() puts the class
-   on the sheet's own html (a bare prefix would ask for an html inside html, and match nothing). */
-${RM(DOOR)}, ${RM(DOOR)} > *, ${RM(ROW_BTN)}, ${RM(T)} > .dp-frame__foot .dp-menu__item--fine { transition:none !important; }
-${RM(DOOR)} > :is(.of-door__art, .of-door__name)::before, ${RM(DOOR)} > .of-door__art::after { transition:none !important; }
-${RM(DOOR)} > .of-door__art::before { transform:scale(1.06); }
-${RM(DOOR)}:active, ${RM(ROW_BTN)}:active { transform:none !important; }
+/* reduced motion is the game's setting (html.sf-reduce-motion), never the OS query alone */
+html.sf-reduce-motion ${DOOR}, html.sf-reduce-motion ${DOOR} > *, html.sf-reduce-motion ${ROW_BTN}, html.sf-reduce-motion ${T} > .dp-frame__foot .dp-menu__item--fine { transition:none !important; }
+html.sf-reduce-motion ${DOOR} > :is(.of-door__art, .of-door__name)::before, html.sf-reduce-motion ${DOOR} > .of-door__art::after { transition:none !important; }
+html.sf-reduce-motion body #screens .of-title.orr-title--doors .of-door__air,
+html.sf-reduce-motion body #screens .of-title.orr-title--doors .of-hangar-light { display:none; }
+html.sf-reduce-motion body #screens .of-title.orr-title--doors .of-door__art::before { transform:none !important; }
+html.sf-reduce-motion ${DOOR}:active, html.sf-reduce-motion ${ROW_BTN}:active { transform:none !important; }
 /* forced colours: restore system contrast and clear focus borders when spray masks and shadows are stripped */
 @media (forced-colors:active) {
   ${DOOR} { border:1px solid ButtonBorder !important; forced-color-adjust:auto; }
@@ -460,7 +479,7 @@ ${RM(DOOR)}:active, ${RM(ROW_BTN)}:active { transform:none !important; }
   ${ROW_BTN}, ${T} > .dp-frame__foot .dp-menu__item--fine { color:ButtonText !important; text-shadow:none !important; }
   ${DOOR} > .of-door__status, ${DOOR} > .of-door__go { color:Highlight !important; }
 }
-${TITLE_RIG_CSS}`;
+`;
 
 /**
  * Mount the plate layer (the empty stage line under the title's spray tag) into the title root, once.

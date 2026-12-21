@@ -177,7 +177,9 @@ export function freshSunBook() {
 const CHARTER_STATES = ['posted', 'active', 'done', 'void'];
 const LEASE_STATES = ['open', 'filled', 'closed', 'curtailed', 'void'];
 const LOT_STATES = ['open', 'filled', 'lapsed', 'void'];
-const MIRROR_STATES = ['live', 'lost', 'stowed'];
+// One authored body list for the berth/wash walks — frozen so the shared array
+// can never be mutated into a second meaning between callers.
+const SUN_BODY_TYPES = Object.freeze(['ship', 'drone', 'payload', 'wreck']);
 const STATS_FRESH = freshSunBook().stats;
 const STAT_KEYS = Object.keys(STATS_FRESH);
 // A hand-cut postedAt epochs before the recorded vig would otherwise run the
@@ -208,18 +210,25 @@ export function ensureSunBook(state) {
     for (const k of keys) if (!Number.isFinite(Number(b.paid[k]))) delete b.paid[k];
   }
   {
+    // One pass, one retained array: valid rows only ('live'/'lost' — 'stowed'
+    // was always dropped by the trailing test), first row per ring slot per
+    // visit wins, capped at the ring size. Duplicate-slot rows in a hand-cut
+    // book crowd the slice: the real slots' rows drop every read, and each
+    // tick would print a fresh sail, orphan it, and burn a spawn-budget slot
+    // forever. Rows past the cap can never enter the kept array, so the walk
+    // stops there instead of scanning a hostile book to its end.
     const seen = new Set();
-    b.mirrors = (Array.isArray(b.mirrors) ? b.mirrors : [])
-      .filter(r => isObj(r) && Number.isInteger(intOr(r.slot, -1)) && intOr(r.slot, -1) >= 0
-        && intOr(r.slot) < SUN_MIRRORS.count && MIRROR_STATES.includes(r.state) && r.state !== 'stowed')
-      // One row per ring slot per visit. Duplicate-slot rows in a hand-cut book
-      // crowd the slice: the real slots' rows drop every read, and each tick would
-      // print a fresh sail, orphan it, and burn a spawn-budget slot forever.
-      .filter(r => {
-        const k = `${intOr(r.slot)}:${intOr(r.visitId, 1)}`;
-        return seen.has(k) ? false : (seen.add(k), true);
-      })
-      .slice(0, SUN_MIRRORS.count);
+    const kept = [];
+    for (const r of (Array.isArray(b.mirrors) ? b.mirrors : [])) {
+      if (kept.length >= SUN_MIRRORS.count) break;
+      if (!isObj(r) || !Number.isInteger(intOr(r.slot, -1)) || intOr(r.slot, -1) < 0
+        || intOr(r.slot) >= SUN_MIRRORS.count || (r.state !== 'live' && r.state !== 'lost')) continue;
+      const k = `${intOr(r.slot)}:${intOr(r.visitId, 1)}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      kept.push(r);
+    }
+    b.mirrors = kept;
   }
   for (const r of b.mirrors) {
     r.slot = intOr(r.slot); r.entityId = r.entityId == null ? null : intOr(r.entityId, null);
@@ -363,10 +372,12 @@ export function borrowedSunPresentation(state, entity) {
   const opening = r.phase === 'deploy' ? Math.min(1, age / C.deployTicks)
     : ['open', 'close_pending'].includes(r.phase) ? 1 : r.phase === 'fold' ? 1 - Math.min(1, age / C.foldTicks) : 0;
   const book = ensureSunBook(state);
-  const sails = book.mirrors.filter(m => m.state === 'live')
-    .map(m => { const e = o._mirrorEnt(m); return e
-      ? { entityId: m.entityId, slot: m.slot, pos: { x: e.pos.x, z: e.pos.z } } : null; })
-    .filter(Boolean);
+  const sails = [];
+  for (const m of book.mirrors) {
+    if (m.state !== 'live') continue;
+    const e = o._mirrorEnt(m);
+    if (e) sails.push({ entityId: m.entityId, slot: m.slot, pos: { x: e.pos.x, z: e.pos.z } });
+  }
   return { carrierId: r.carrierId, visitId: r.visitId, phase: r.phase, phaseStartTick: r.phaseStartTick,
     tick: state.tick, ownerLife: entity.occupantGeneration, sourceRevision: entity.physicsBody?.revision || 0,
     nativeBodyReady: !!o._native(entity), serviceAvailable: o.serviceStatus().ok,
@@ -433,10 +444,17 @@ export const borrowedSun = {
         && old.entity.occupantGeneration === old.life && old.entity.data?.borrowedSunCarrierId === C.carrierId) return old.entity;
       return null;
     }
-    const matches = this.state.entityList.filter(e => e.alive && e.data?.borrowedSunCarrierId === C.carrierId
-      && e.data.persistenceOwner === C.owner && e.data.stationId === C.stationId);
-    if (matches.length !== 1) return null;
-    const entity = matches[0]; this._binding = { entity, life: entity.occupantGeneration }; return entity;
+    // Exactly-one search: the sole match (if any) binds, a second match fails
+    // closed — the same verdict the old filter-then-count gave, with no array.
+    let found = null;
+    for (const e of this.state.entityList) {
+      if (!(e.alive && e.data?.borrowedSunCarrierId === C.carrierId
+        && e.data.persistenceOwner === C.owner && e.data.stationId === C.stationId)) continue;
+      if (found) return null;
+      found = e;
+    }
+    if (!found) return null;
+    this._binding = { entity: found, life: found.occupantGeneration }; return found;
   },
   _native(entity = this._find()) {
     const p = this.ctx.registry?.get('physics'), n = p?._sg02, rec = n?.records.get(entity?.id);
@@ -468,7 +486,7 @@ export const borrowedSun = {
     // The sun's own assets — sails, collectors, freight, glass — are never the
     // "other business" that stalls a fold; only foreign bodies hold the berth.
     return this.state.entityList.some(e => e !== entity && e.alive && e.physicsBody !== false
-      && e.physicsBody?.dynamic !== false && ['ship', 'drone', 'payload', 'wreck'].includes(e.type)
+      && e.physicsBody?.dynamic !== false && SUN_BODY_TYPES.includes(e.type)
       && e.data?.persistenceOwner !== C.owner
       && distance(e.pos, entity.pos) < C.radius + Math.max(0, e.radius || 0) + 30);
   },
@@ -547,8 +565,13 @@ export const borrowedSun = {
   readout() {
     const r = this._row, berth = this._berth(), next = BERTHS[(r.itineraryLeg + 1) % BERTHS.length];
     const market = this.state.economy?.markets?.[C.stationId] || {};
-    const stock = C.showcase.filter(id => market[id]).map(id => ({ id, label: COMMODITY_NAME_BY_ID.get(id) || id,
-      stock: Math.max(0, Math.floor(market[id].stock || 0)) }));
+    const stock = [];
+    for (const id of C.showcase) {
+      const row = market[id];
+      if (!row) continue;
+      stock.push({ id, label: COMMODITY_NAME_BY_ID.get(id) || id,
+        stock: Math.max(0, Math.floor(row.stock || 0)) });
+    }
     const hold = this._bookHold(), book = ensureSunBook(this.state);
     const ledger = {
       hold, debt: book.debt ? { ...book.debt } : null,
@@ -795,7 +818,7 @@ export const borrowedSun = {
     if (!liveMirrors.length) return;
     for (const e of state.entityList) {
       if (!e || e.alive === false || e === carrier || e.data?.sunMirror === true) continue;
-      if (!['ship', 'drone', 'payload', 'wreck'].includes(e.type)) continue;
+      if (!SUN_BODY_TYPES.includes(e.type)) continue;
       const d = distance(e.pos, carrier.pos);
       if (Math.abs(d - ringR) > SUN_MIRRORS.washPad + Math.max(0, e.radius || 0)) continue;
       if (now - num(e.data?.sunWashAt, -Infinity) < SUN_MIRRORS.washBeatS) continue;

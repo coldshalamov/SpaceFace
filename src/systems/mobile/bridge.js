@@ -54,7 +54,7 @@ export function enhanceMobileTouch(touch, ctx = {}, {
   const model = new MobileGestures();
   const reducer = createTouchReducer(touch, state);
   let view = null, unsubDock = null, unsubGuide = null;
-  let lastContext = '', lastTick = -1, allowedLastTick = false;
+  let lastMode, lastPlayer, lastGeneration, lastRun, lastTick = -1, allowedLastTick = false;
   let previousLinePoint = null, linePointer = null;
   let observedTouch = false, stopDiscovery = null;
   const cfg = () => state?.settings?.controls?.touch || {};
@@ -184,7 +184,7 @@ export function enhanceMobileTouch(touch, ctx = {}, {
     this.active = enable && !!view;
     if (!this.active) {
       model.reset(); reducer.disable();
-      allowedLastTick = false; lastContext = ''; lastTick = -1;
+      allowedLastTick = false; lastTick = -1;
       if (mobileVibrateSupported(win?.navigator)) {
         try { win.navigator.vibrate(0); } catch (_) { /* vibration is best-effort */ }
       }
@@ -226,17 +226,22 @@ export function enhanceMobileTouch(touch, ctx = {}, {
   };
   touch.tick = function(dt, live = state, inputHost = null) {
     if (!this.active) { reducer.tick(live, inputHost); return; }
-    const chase = resolveSteeringView(live) === 'racing';
-    const context = `${live.mode}:${live.playerId}:${chase}`;
+    const mix = Number.isFinite(live.camera?.viewMix) ? live.camera.viewMix
+      : (resolveSteeringView(live) === 'racing' ? 1 : 0);
+    const p = live.entities?.get?.(live.playerId);
+    const generation = p?.occupantGeneration;
+    const run = live.run?.retireToken;
+    const changed = lastTick >= 0 && (live.mode !== lastMode || live.playerId !== lastPlayer
+      || generation !== lastGeneration || run !== lastRun);
     const allowed = canFly(live, doc);
     const tick = Number.isFinite(live.tick) ? live.tick : lastTick;
     // A new flight session requires fresh contacts, never inherited holds.
-    if ((!allowed && allowedLastTick) || (lastContext && context !== lastContext) || tick < lastTick) {
+    if ((!allowed && allowedLastTick) || changed || tick < lastTick) {
       this._clearTouchState();
     }
-    lastContext = context; lastTick = tick; allowedLastTick = allowed;
+    lastMode = live.mode; lastPlayer = live.playerId; lastGeneration = generation; lastRun = run;
+    lastTick = tick; allowedLastTick = allowed;
     const frame = allowed ? model.sample(dt) : NEUTRAL();
-    const p = live.entities?.get?.(live.playerId);
     const width = win?.innerWidth || 1280, height = win?.innerHeight || 800;
     const linePoint = allowed ? model.linePoint : null;
     if (linePoint !== previousLinePoint) {
@@ -248,10 +253,15 @@ export function enhanceMobileTouch(touch, ctx = {}, {
         ? { x: world.x, z: world.z, active: true } : null;
     }
     frame.linePointer = linePointer;
-    const direction = !chase && frame.flight.magnitude > 0
+    const direction = mix < 1 && frame.flight.magnitude > 0
       ? screenDirection(frame.flight.x, frame.flight.y, ctx.helpers, p, width, height) : null;
-    const drive = chase ? racingTouchDrive(frame.flight)
-      : steerToward(direction, p?.rot || 0, frame.flight.magnitude);
+    const drive = steerToward(direction, p?.rot || 0, frame.flight.magnitude);
+    if (mix > 0) {
+      const racing = racingTouchDrive(frame.flight);
+      drive.turn += (racing.turn - drive.turn) * mix;
+      drive.thrust += (racing.thrust - drive.thrust) * mix;
+      drive.brake = racing.brake && mix >= 0.5;
+    }
     // The Back key runs the engines astern while it is held, the keyboard's S on the deck: the
     // ship backs away along its tail, a thumb on the stick still swings the nose, and the
     // input merge brakes a forward glide before it backs up, as it does for S. A resting stick
@@ -260,7 +270,7 @@ export function enhanceMobileTouch(touch, ctx = {}, {
       drive.thrust = -1; drive.brake = false;
       frame.flight.brake = false;
     }
-    if (chase) {
+    if (mix >= 0.5) {
       frame.flight.brake = drive.brake;
       frame.flight.boost = frame.flight.boost && !drive.brake && drive.thrust > 0.1;
     }

@@ -6,6 +6,8 @@
 // work-lamp (the dock-sodium family tint) and a stripped husk goes dark.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
+import { vfx } from '../src/render/vfx.js';
 
 import {
   createSalvageLampGeometry,
@@ -114,4 +116,30 @@ test('capacity holds: an eleventh hour furball cannot overflow the pool', () => 
     quads = out.indexCount / 6;
   }
   assert.ok(quads <= out.quadCapacity, 'emission stops at capacity instead of overrunning');
+});
+
+test('a live lamp follows its moving wreck until stripped, distant or gone', () => {
+  const player = { id: 1, pos: { x: 0, z: 0 } };
+  const wreck = { id: 2, type: 'wreck', pos: { x: 40, z: 20 }, radius: 10,
+    data: { salvagePool: { scrap: 2 } } };
+  const state = { playerId: 1, entities: new Map([[1, player], [2, wreck]]), entityList: [wreck], settings: {} };
+  const host = Object.assign(Object.create(vfx), { state, _scene: new THREE.Scene() });
+  assert.equal(host._updateSalvageLamp(1), true);
+  const { mesh, scratch } = host._salvageLamp;
+  const x = scratch.positions[0], z = scratch.positions[2];
+  wreck.pos.x += 13;
+  wreck.pos.z -= 9;
+  assert.equal(host._updateSalvageLamp(.016), true);
+  assert.equal(scratch.positions[0] - x, 13);
+  assert.equal(scratch.positions[2] - z, -9);
+  for (const leave of [() => { wreck.data.salvagePool.scrap = 0; },
+    () => { wreck.pos.x = 5000; }, () => { state.entityList.length = 0; state.entities.delete(2); }]) {
+    wreck.data.salvagePool.scrap = 2;
+    wreck.pos.x = 40;
+    assert.equal(host._updateSalvageLamp(1), true);
+    leave();
+    assert.equal(host._updateSalvageLamp(.016), false);
+    assert.equal(mesh.visible, false);
+    assert.equal(mesh.geometry.drawRange.count, 0);
+  }
 });

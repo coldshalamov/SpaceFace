@@ -1,3 +1,5 @@
+import { BombPresentationBatch } from '../src/render/bombPresentation.js';
+import { bombScenario } from './helpers/bombScenario.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -76,4 +78,25 @@ test('disposal removes the single draw and forbids later admissions', () => {
   owner.dispose(); owner.dispose();
   assert.equal(scene.children.length, 0); assert.equal(owner.count, 0);
   assert.equal(owner.begin(), false); assert.equal(owner.add(request()), false);
+});
+
+test('the real neutron field feeds rim closure and removes every bend on collapse', () => {
+  const t = bombScenario(), batch = new BombPresentationBatch(new THREE.Scene());
+  try {
+    const bomb = t.drop('bomb_singularity');
+    t.tick(31);
+    t.system.commandDetonate(t.player.id);
+    t.tick(12);
+    const draw = () => batch.update(t.state, t.state.entityList, 1);
+    draw();
+    assert.equal(batch.flow.count, 3);
+    assert.equal(batch.flow.attributes[2].getW(0), 0);
+    t.tick(Math.floor((bomb.data.fieldEndsAt - t.state.simTime - .15) * 60));
+    draw();
+    assert.ok(batch.flow.attributes[2].getW(0) > .5);
+    t.tick(12);
+    draw();
+    assert.equal(batch.flow.count, 0);
+    assert.equal(t.events('detonated').filter(e => e.trigger === 'collapse').length, 1);
+  } finally { batch.dispose(); t.close(); }
 });

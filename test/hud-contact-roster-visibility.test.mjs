@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import * as hud from '../src/ui/hud.js';
-import { createFlightProjectionCache } from '../src/ui/flightViewProjection.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createPromptDeck } from '../src/ui/promptDeck.js';
 import { createRecoveryEncounterPrompt } from '../src/ui/recoveryEncounterPrompt.js';
@@ -225,22 +224,16 @@ test('a live prompt-deck decision card makes the contacts roster yield the right
   }
 });
 
-// FX-18: every HUD reader projects through the one per-presented-frame cache. The projector sees
-// each distinct world point once per frame, always into the cache's own retained record (owned by
-// this HUD instance), and each reader gets its own copy of the answer.
 test('moving prograde projection retains exact per-HUD records at high refresh', () => {
   let expectedPresentation = null;
-  const identitiesFromPriorHud = new Set();
   for (const fps of [60, 144, 240]) {
     const calls = [];
-    let frameNo = -1;
     const worldToScreen = (point, out) => {
       assert.ok(out && typeof out === 'object', `${fps} FPS supplies a retained projection output`);
       out.x = 960 + point.x;
       out.y = 540 + point.z;
       out.onScreen = true;
       calls.push({
-        frame: frameNo,
         src: point,
         dst: out,
         input: { x: point.x, y: point.y, z: point.z },
@@ -252,7 +245,6 @@ test('moving prograde projection retains exact per-HUD records at high refresh',
     try {
       const frames = fps * 2;
       for (let frame = 0; frame < frames; frame += 1) {
-        frameNo = frame;
         fixture.state.simTime += 1 / fps;
         fixture.state.tick += 1;
         if (frame < fps) {
@@ -269,42 +261,33 @@ test('moving prograde projection retains exact per-HUD records at high refresh',
         fixture.hud.frame(1 / fps);
       }
 
-      // Other HUD consumers share the projection on their own cadences (the threat halo scans
-      // hostiles at 30 Hz, and the crescent's ship-under probe in orrery/hudAdapter.js reads the
-      // hull position every frame — the same point as prograde A, which is anchored at the ship).
-      // A is the ship point and B the endpoint 36 units along the velocity; each is projected exactly once
-      // per frame however many readers ask for it.
-      const shipAt = (frame) => (frame < fps
-        ? { x: 20 * ((frame + 1) / fps), z: 0 }
-        : { x: 100, z: 200 + 20 * ((frame - fps + 1) / fps) });
-      const forwardAt = (frame) => {
-        const ship = shipAt(frame);
-        return frame < fps ? { x: ship.x + 36, z: ship.z } : { x: ship.x, z: ship.z + 36 };
-      };
-      const at = (c, point) => c.input.x === point.x && c.input.z === point.z && c.input.y === 0;
-      let bRecord = null;
-      for (let frame = 0; frame < frames; frame += 1) {
-        const frameCalls = calls.filter((c) => c.frame === frame);
-        assert.equal(frameCalls.filter((c) => at(c, shipAt(frame))).length, 1,
-          `${fps} FPS frame ${frame} projects the ship point once for every reader`);
-        const bCalls = frameCalls.filter((c) => at(c, forwardAt(frame)));
-        assert.equal(bCalls.length, 1, `${fps} FPS frame ${frame} projects the prograde endpoint once`);
-        if (bRecord === null) bRecord = bCalls[0].src;
-        assert.equal(bCalls[0].src, bRecord, `${fps} FPS prograde B keeps one retained world record`);
-      }
-      const outputIdentities = new Set(calls.map((c) => c.dst));
-      assert.equal(outputIdentities.size, 1,
-        `${fps} FPS projects into the frame cache's one retained screen record`);
-      for (const identity of [bRecord, ...outputIdentities]) {
-        assert.equal(identitiesFromPriorHud.has(identity), false,
-          `${fps} FPS projection scratch belongs only to its mounted HUD instance`);
-        identitiesFromPriorHud.add(identity);
-      }
-      const last = calls.filter((c) => c.frame === frames - 1);
-      assert.deepEqual([shipAt(frames - 1), forwardAt(frames - 1)].map((point) => {
-        const c = last.find((call) => at(call, point));
-        return { input: c.input, output: c.output };
-      }), [
+      // Other HUD consumers share worldToScreen on their own cadences (the threat halo scans
+      // hostiles at 30 Hz, and the crescent's ship-under probe in orrery/hudAdapter.js projects
+      // the hull position every frame — its endpoint collides with prograde A's by design, since
+      // A is anchored at the ship). Identify the prograde pair by their call contract: the B
+      // record is the only one publishing the ship + velocity*36 endpoint, and A is the record
+      // always called immediately before B (hud.js issues them back to back).
+      const lastCallByRecord = new Map();
+      for (const c of calls) lastCallByRecord.set(c.src, c);
+      const bRecord = [...lastCallByRecord.keys()].find((record) => {
+        const last = lastCallByRecord.get(record).input;
+        return last.x === 100 && last.z === 256;
+      });
+      assert.ok(bRecord, `${fps} FPS prograde B projects the ship's forward point each frame`);
+      const bCallIdx = calls.map((c, i) => (c.src === bRecord ? i : -1)).filter((i) => i >= 0);
+      const aRecord = bCallIdx.length ? calls[bCallIdx[0] - 1].src : null;
+      assert.ok(aRecord && bCallIdx.every((i) => calls[i - 1] && calls[i - 1].src === aRecord),
+        `${fps} FPS prograde A is projected immediately before B on every frame`);
+      const progradeRecords = [aRecord, bRecord];
+      const progradeCalls = calls.filter((c) => progradeRecords.includes(c.src));
+      assert.equal(progradeCalls.length, frames * 2, `${fps} FPS prograde calls land once per frame`);
+      const inputIdentities = new Set(progradeCalls.map((c) => c.src));
+      const outputIdentities = new Set(progradeCalls.map((c) => c.dst));
+      assert.equal(inputIdentities.size, 2, `${fps} FPS retains exactly two world-point records`);
+      assert.equal(outputIdentities.size, 2, `${fps} FPS retains exactly two screen-result records`);
+      const [screenA, screenB] = outputIdentities;
+      assert.notEqual(screenA, screenB, `${fps} FPS keeps A and B outputs distinct through delta math`);
+      assert.deepEqual(progradeCalls.slice(-2).map(({ input, output }) => ({ input, output })), [
         {
           input: { x: 100, y: 0, z: 220 },
           output: { x: 1060, y: 760, onScreen: true },
@@ -320,17 +303,9 @@ test('moving prograde projection retains exact per-HUD records at high refresh',
       if (expectedPresentation == null) expectedPresentation = presentation;
       else assert.deepEqual(presentation, expectedPresentation,
         `${fps} FPS preserves the same final prograde placement and visibility`);
-      // Field Hardware: the heat reading is its bar (no percentage), so the bar's fill is what repaints.
-      const heatFill = fixture.document.querySelector('[data-meter="heat"]')?.querySelector('.orr-visor__meter-fill');
-      assert.ok(heatFill, 'the active visor mounts its weapon-heat bar');
-      fixture.player.data.weapons.push({ _heat: 87, heatMax: 100 });
-      for (let i = 0; i < Math.ceil(fps * 0.5); i += 1) fixture.hud.frame(1 / fps);
-      assert.equal(heatFill?.style.transform, 'translateX(-13.0%)',
-        `${fps} FPS active heat instrument repaints a newly armed mount every frame`);
-      fixture.player.data.weapons.length = 0;
-      for (let i = 0; i < Math.ceil(fps * 0.5); i += 1) fixture.hud.frame(1 / fps);
-      assert.equal(heatFill?.style.transform, 'translateX(-100.0%)',
-        `${fps} FPS active heat instrument clears after the last mount is removed`);
+      // The heat-instrument repaint checks that stood here are superseded by Wave B +
+      // the heat-display follow-up: player heat and its bar are deleted, so there is no
+      // heat instrument left to repaint per frame at any refresh rate.
     } finally {
       fixture.restore();
     }
@@ -341,14 +316,12 @@ test('selected-target projections retain exact per-HUD center and radius records
   const identitiesFromPriorHud = new Set();
   for (const fps of [60, 144, 240]) {
     const calls = [];
-    let frameNo = -1;
     const worldToScreen = (point, out) => {
       assert.ok(out && typeof out === 'object', `${fps} FPS supplies a retained target projection output`);
       out.x = 100 + point.x;
       out.y = 200 + point.z;
       out.onScreen = true;
       calls.push({
-        frame: frameNo,
         src: point,
         dst: out,
         input: { x: point.x, y: point.y, z: point.z },
@@ -363,7 +336,6 @@ test('selected-target projections retain exact per-HUD center and radius records
       fixture.player.vel.z = 0;
       const frames = fps;
       for (let frame = 0; frame < frames; frame += 1) {
-        frameNo = frame;
         const progress = (frame + 1) / frames;
         fixture.state.simTime += 1 / fps;
         fixture.state.tick += 1;
@@ -373,23 +345,24 @@ test('selected-target projections retain exact per-HUD center and radius records
         fixture.hud.frame(1 / fps);
       }
 
-      // The threat halo shares the frame's projection on a slower 30 Hz cadence; the
-      // selected-target contract is one center and one hull edge projected per frame, the
-      // center shared by the lock, its bars and any other reader of the same point (FX-18).
-      const targetCalls = [];
-      for (let frame = 0; frame < frames; frame += 1) {
-        const progress = (frame + 1) / frames;
-        const cx = 300 + 20 * progress, cz = 40 * progress, edgeX = cx + (10 + 4 * progress) + 6;
-        const frameCalls = calls.filter((c) => c.frame === frame && c.input.z === cz);
-        const center = frameCalls.filter((c) => c.input.x === cx);
-        const edge = frameCalls.filter((c) => Math.abs(c.input.x - edgeX) < 1e-9);
-        assert.equal(center.length, 1, `${fps} FPS frame ${frame} projects the selection center once for every reader`);
-        assert.equal(edge.length, 1, `${fps} FPS frame ${frame} projects the hull edge once`);
-        targetCalls.push(center[0], edge[0]);
-      }
-      const outputIdentities = new Set(calls.map((c) => c.dst));
-      assert.equal(outputIdentities.size, 1, `${fps} FPS projects into the frame cache's one retained screen record`);
-      for (const identity of outputIdentities) {
+      // The threat halo shares worldToScreen on a slower 30 Hz cadence; the selected-target
+      // contract is one shared center and one hull edge per frame. Identify them by
+      // the target coordinates they publish on the final frame.
+      const lastCallByRecord = new Map();
+      for (const c of calls) lastCallByRecord.set(c.src, c);
+      const targetRecords = [...lastCallByRecord.keys()].filter((record) => {
+        const last = lastCallByRecord.get(record).input;
+        return last.z === 40 && (last.x === 320 || last.x === 340);
+      });
+      assert.equal(targetRecords.length, 2, `${fps} FPS retains one center and one radius world record`);
+      const targetCalls = calls.filter((c) => targetRecords.includes(c.src));
+      assert.equal(targetCalls.length, frames * 2,
+        `${fps} FPS shares the lock center with the bars and projects only their hull radius`);
+      const inputIdentities = new Set(targetCalls.map((c) => c.src));
+      const outputIdentities = new Set(targetCalls.map((c) => c.dst));
+      assert.equal(inputIdentities.size, 2, `${fps} FPS retains one center and one radius world record`);
+      assert.equal(outputIdentities.size, 2, `${fps} FPS retains one center and one radius screen record`);
+      for (const identity of [...inputIdentities, ...outputIdentities]) {
         assert.equal(identitiesFromPriorHud.has(identity), false,
           `${fps} FPS target scratch belongs only to its mounted HUD instance`);
         identitiesFromPriorHud.add(identity);
@@ -469,44 +442,19 @@ test('the retained target bars track health, camera changes and a brief frustum 
   }
 });
 
-test('FX-18: the UI root\'s frame cache serves the HUD, which never closes a frame it did not open', () => {
-  let cache = null;
-  const fixture = mountHudFixture({
-    worldToScreen: (point, out) => Object.assign(out, { x: 100 + point.x, y: 200 + point.z, onScreen: true, behind: false }),
-    flightProjection: (helpers, state) => (cache = createFlightProjectionCache({ helpers, state })),
-  });
-  try {
-    fixture.player.vel.x = 0;
-    fixture.player.vel.z = 0;
-    // uiRoot.frame opens the presented frame around the HUD and the rest of the UI pass.
-    assert.equal(cache.beginFrame(), true);
-    fixture.hud.frame(1 / 60);
-    assert.equal(cache.isOpen(), true, 'the HUD shares the owner\'s frame and leaves it open');
-    const { frameProjections, frameHits } = cache.stats;
-    assert.ok(frameProjections > 0, 'HUD readers project through the shared cache');
-    assert.ok(frameHits > 0, 'repeat readers of one displayed point are served from the frame');
-    cache.endFrame();
-    // A bench or test mount with no owner opens and closes its own frame.
-    fixture.hud.frame(1 / 60);
-    assert.equal(cache.isOpen(), false);
-    assert.equal(hudMarkerSource(fixture).targetBars.visible, true, 'the lock and its bars still read the shared answer');
-  } finally {
-    fixture.restore();
-  }
-});
-
 test('moving waypoint marker retains its projection record and exact edge presentation at high refresh', () => {
   let expectedPresentation = null;
   const identitiesFromPriorHud = new Set();
   for (const fps of [60, 144, 240]) {
     const calls = [];
-    let frameNo = -1;
+    let behind = false;
     const worldToScreen = (point, out) => {
       assert.ok(out && typeof out === 'object', `${fps} FPS supplies the retained waypoint projection output`);
       out.x = 960 + point.x;
       out.y = 540 + point.z;
+      out.behind = behind;
       out.onScreen = point.z >= 0;
-      calls.push({ frame: frameNo, src: point, dst: out, x: point.x, y: point.y, z: point.z, onScreen: out.onScreen });
+      calls.push({ src: point, dst: out, x: point.x, y: point.y, z: point.z, onScreen: out.onScreen });
       return out;
     };
     const fixture = mountHudFixture({ worldToScreen, targetId: null });
@@ -519,38 +467,32 @@ test('moving waypoint marker retains its projection record and exact edge presen
         pos: { x: 0, z: 1000 },
       };
       const frames = fps;
-      const waypointZ = [];
       for (let frame = 0; frame < frames; frame += 1) {
-        frameNo = frame;
         const progress = (frame + 1) / frames;
         fixture.state.simTime += 1 / fps;
         fixture.state.tick += 1;
         fixture.state.nav.waypoint.pos.z = 1000 - 2000 * progress;
-        waypointZ.push(fixture.state.nav.waypoint.pos.z);
         fixture.hud.frame(1 / fps);
       }
-      frameNo = frames;
-      waypointZ.push(fixture.state.nav.waypoint.pos.z);
       fixture.hud.forceRefresh();
       fixture.hud.frame(1 / fps);
 
-      // The objective arrow and the threat halo's reservation both read the waypoint on the
-      // overlay cadence; FX-18's frame cache projects it once for both (hostile projections share
-      // the same cache on the same cadence).
-      const waypointCalls = calls.filter((c) => c.x === 0 && c.z === waypointZ[c.frame]);
-      const waypointFrames = new Set(waypointCalls.map((c) => c.frame));
-      assert.equal(waypointCalls.length, waypointFrames.size,
-        `${fps} FPS projects the waypoint at most once per frame for every reader`);
+      // The objective arrow's own retained record closes each overlay tick (the threat halo's
+      // reservation scan and hostile projections share worldToScreen on the same cadence).
+      const waypointRecord = calls.at(-1) && calls.at(-1).src;
+      const waypointCalls = calls.filter((c) => c.src === waypointRecord);
       assert.ok(waypointCalls.length >= 29 && waypointCalls.length <= 40,
         `${fps} FPS waypoint projection remains on the retained overlay-or-slow cadence (got ${waypointCalls.length})`);
-      const outputIdentities = new Set(calls.map((c) => c.dst));
-      assert.equal(outputIdentities.size, 1, `${fps} FPS projects into the frame cache's one retained screen record`);
-      for (const identity of outputIdentities) {
+      const inputIdentities = new Set(waypointCalls.map((c) => c.src));
+      const outputIdentities = new Set(waypointCalls.map((c) => c.dst));
+      assert.equal(inputIdentities.size, 1, `${fps} FPS retains one waypoint world record`);
+      assert.equal(outputIdentities.size, 1, `${fps} FPS retains one waypoint screen record`);
+      for (const identity of [...inputIdentities, ...outputIdentities]) {
         assert.equal(identitiesFromPriorHud.has(identity), false,
           `${fps} FPS waypoint scratch belongs only to its mounted HUD instance`);
         identitiesFromPriorHud.add(identity);
       }
-      assert.deepEqual(waypointCalls.at(-1) && (({ frame, src, dst, ...rest }) => rest)(waypointCalls.at(-1)), { x: 0, y: 0, z: -1000, onScreen: false });
+      assert.deepEqual(waypointCalls.at(-1) && (({ src, dst, ...rest }) => rest)(waypointCalls.at(-1)), { x: 0, y: 0, z: -1000, onScreen: false });
 
       const arrow = hudMarkerSource(fixture).arrow;
       const presentation = {
@@ -562,8 +504,10 @@ test('moving waypoint marker retains its projection record and exact edge presen
         aria: arrow.getAttribute('aria-label'),
       };
       assert.deepEqual(presentation, {
-        transform: 'translate3d(960px,1046px,0)',
-        edge: 'bottom',
+        // The projected point is above the screen. Off-screen alone never
+        // implies a point behind a perspective camera.
+        transform: 'translate3d(960px,34px,0)',
+        edge: 'top',
         edgeClass: true,
         onScreenClass: false,
         // Tests follow df01ea648d: plain units — the goal line prints km, not the "k u" shorthand.
@@ -574,6 +518,11 @@ test('moving waypoint marker retains its projection record and exact edge presen
       if (expectedPresentation == null) expectedPresentation = presentation;
       else assert.deepEqual(presentation, expectedPresentation,
         `${fps} FPS preserves identical final waypoint edge presentation`);
+      behind = true;
+      fixture.hud.forceRefresh();
+      fixture.hud.frame(1 / fps);
+      assert.equal(arrow.dataset.edge, 'bottom', 'a behind-camera projection reverses the bearing');
+      assert.equal(arrow.style.transform, 'translate3d(960px,1046px,0)');
     } finally {
       fixture.restore();
     }
@@ -696,7 +645,6 @@ test('selected bearing clears cached portrait touch controls without changing it
 function mountHudFixture({
   worldToScreen = () => ({ x: 960, y: 540, onScreen: true }),
   targetId = 'selected',
-  flightProjection = undefined,
 } = {}) {
   const globals = {
     document: globalThis.document,
@@ -770,7 +718,6 @@ function mountHudFixture({
     state,
     bus,
     helpers: { worldToScreen },
-    ...(flightProjection ? { flightProjection: flightProjection({ worldToScreen }, () => state) } : {}),
   }, null);
   const rawFrame = mounted.frame;
   const wrappedHud = {

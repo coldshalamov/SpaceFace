@@ -359,6 +359,630 @@ function makeBus() {
 }
 
 {
+  // replaceScreen to the screen below the popped top must reveal it in place:
+  // it is the stack top but not showing (covered at push, onHide already ran), so a
+  // plain re-push early-return would strand a blank modal (display:none + inert).
+  installDom();
+  const bus = makeBus();
+  const state = createGameState(19);
+  state.mode = 'flight';
+  const mgr = createScreenManager({ state, bus });
+  let alphaRoot = null;
+  let betaRoot = null;
+  const counts = { alphaShow: 0, alphaHide: 0, betaShow: 0, betaHide: 0 };
+  mgr.register({
+    id: 'alpha',
+    mount(el) { alphaRoot = el; el.appendChild(document.createElement('button')); },
+    onShow() { counts.alphaShow++; },
+    onHide() { counts.alphaHide++; },
+  });
+  mgr.register({
+    id: 'beta',
+    mount(el) { betaRoot = el; el.appendChild(document.createElement('button')); },
+    onShow() { counts.betaShow++; },
+    onHide() { counts.betaHide++; },
+  });
+  mgr.pushScreen('alpha');
+  mgr.pushScreen('beta');
+  mgr.replaceScreen('alpha');
+  assert.equal(mgr.top(), 'alpha', 'replace to below keeps the below screen on top');
+  assert.equal(state.ui.screenStack.length, 1, 'replace to below adds no duplicate stack entry');
+  assert.equal(alphaRoot.style.display, 'flex', 'revealed screen below is displayed, not a blank modal');
+  assert.equal(alphaRoot.inert, false, 'revealed screen below is interactive');
+  assert.equal(alphaRoot.getAttribute('aria-hidden'), null, 'revealed screen below leaves aria-hidden');
+  assert.equal(betaRoot.style.display, 'none', 'replaced screen stays hidden');
+  assert.equal(betaRoot.inert, true, 'replaced screen stays inert');
+  assert.deepEqual(counts, { alphaShow: 2, alphaHide: 1, betaShow: 1, betaHide: 1 },
+    'below screen shows exactly once on reveal; each hide delivered once');
+  // A genuinely-showing top re-push remains an exact no-op.
+  mgr.pushScreen('alpha');
+  assert.equal(state.ui.screenStack.length, 1, 're-push of showing top adds no stack entry');
+  assert.equal(counts.alphaShow, 2, 're-push of showing top does not replay onShow');
+  mgr.popScreen();
+  assert.equal(mgr.top(), null, 'one Back leaves the revealed screen');
+  assert.equal(counts.alphaHide, 2, 'revealed screen hides exactly once on pop');
+}
+
+{
+  // Same hole via a preset stack: the top entry exists but the screen was never
+  // built or shown through the manager — pushing it must build and reveal it once.
+  installDom();
+  const bus = makeBus();
+  const state = createGameState(20);
+  state.mode = 'flight';
+  const mgr = createScreenManager({ state, bus });
+  let gammaRoot = null;
+  let gammaShow = 0;
+  mgr.register({
+    id: 'gamma',
+    mount(el) { gammaRoot = el; el.appendChild(document.createElement('button')); },
+    onShow() { gammaShow++; },
+  });
+  state.ui.screenStack.push('gamma');
+  mgr.pushScreen('gamma');
+  assert.equal(mgr.top(), 'gamma', 'preset top stays top');
+  assert.equal(state.ui.screenStack.length, 1, 'preset reveal adds no duplicate stack entry');
+  assert.equal(gammaRoot.style.display, 'flex', 'preset top is built and displayed');
+  assert.equal(gammaRoot.inert, false, 'preset top is interactive');
+  assert.equal(gammaShow, 1, 'preset top shows exactly once');
+  mgr.pushScreen('gamma');
+  assert.equal(gammaShow, 1, 'second push of the now-showing preset top is a no-op');
+}
+
+{
+  // An onHide hook that re-pushes its OWN still-top screen (the re-push pattern
+  // closeAll explicitly tolerates) must not be mistaken for a covered top: the
+  // outer pop is taking it off-stack, so revealing it mid-hide would strand
+  // shown=true on a hidden screen and the next real push would skip onShow.
+  installDom();
+  const bus = makeBus();
+  const state = createGameState(21);
+  state.mode = 'flight';
+  const mgr = createScreenManager({ state, bus });
+  let selfishRoot = null;
+  let selfishShow = 0;
+  let selfishHide = 0;
+  let repushed = false;
+  mgr.register({
+    id: 'selfish',
+    mount(el) { selfishRoot = el; el.appendChild(document.createElement('button')); },
+    onShow() { selfishShow++; },
+    onHide() {
+      selfishHide++;
+      if (!repushed) { repushed = true; mgr.pushScreen('selfish'); }
+    },
+  });
+  mgr.pushScreen('selfish');
+  assert.equal(selfishShow, 1, 'first showing fires onShow once');
+  mgr.popScreen();
+  assert.equal(mgr.top(), null, 'outer pop completes despite the hook self-re-push');
+  assert.equal(state.ui.screenStack.length, 0, 'hook self-re-push adds no stack entry');
+  assert.equal(selfishRoot.style.display, 'none', 'popped screen is hidden after the pop');
+  assert.equal(selfishRoot.inert, true, 'popped screen is inert after the pop');
+  assert.equal(selfishShow, 1, 'hook self-re-push does not fire a spurious onShow');
+  assert.equal(selfishHide, 1, 'onHide delivered exactly once');
+  mgr.pushScreen('selfish');
+  assert.equal(mgr.top(), 'selfish', 'next ordinary push opens the screen again');
+  assert.equal(selfishShow, 2, 'next ordinary push fires onShow exactly once (no zombie skip)');
+  assert.equal(selfishRoot.style.display, 'flex', 'reopened screen is displayed');
+  assert.equal(selfishRoot.inert, false, 'reopened screen is interactive');
+}
+
+{
+  // R-a: A.onHide replaces A with A (nested replace during an outer pop). The
+  // nested show inside the hook must be suppressed while A is hiding; the outer
+  // pop then takes A off-stack and reveals X exactly once. A zombie A
+  // (shown=true off-stack) would make the next ordinary push skip onShow.
+  installDom();
+  const bus = makeBus();
+  const state = createGameState(22);
+  state.mode = 'flight';
+  const mgr = createScreenManager({ state, bus });
+  let xRoot = null;
+  let aRoot = null;
+  const c = { xShow: 0, xHide: 0, aShow: 0, aHide: 0 };
+  let replaced = false;
+  mgr.register({
+    id: 'xray',
+    mount(el) { xRoot = el; el.appendChild(document.createElement('button')); },
+    onShow() { c.xShow++; },
+    onHide() { c.xHide++; },
+  });
+  mgr.register({
+    id: 'alpha',
+    mount(el) { aRoot = el; el.appendChild(document.createElement('button')); },
+    onShow() { c.aShow++; },
+    onHide() {
+      c.aHide++;
+      if (!replaced) { replaced = true; mgr.replaceScreen('alpha'); }
+    },
+  });
+  mgr.pushScreen('xray');
+  mgr.pushScreen('alpha');
+  mgr.popScreen();
+  assert.equal(mgr.top(), 'xray', 'outer pop ends on X after hook replace');
+  assert.equal(state.ui.screenStack.length, 1, 'only X remains on the stack');
+  assert.equal(c.aShow, 1, 'nested show inside onHide suppressed (no spurious onShow)');
+  assert.equal(c.aHide, 1, 'A onHide delivered exactly once despite nested replace');
+  assert.equal(c.xShow, 2, 'X revealed exactly once by the outer pop');
+  assert.equal(c.xHide, 1, 'X onHide only from being covered');
+  assert.equal(aRoot.style.display, 'none', 'A hidden off-stack after outer pop');
+  assert.equal(aRoot.inert, true, 'A inert off-stack after outer pop');
+  assert.equal(xRoot.style.display, 'flex', 'X displayed as top');
+  assert.equal(xRoot.inert, false, 'X interactive as top');
+  mgr.pushScreen('alpha');
+  assert.equal(c.aShow, 2, 'next ordinary push of A fires onShow exactly once (no zombie skip)');
+  assert.equal(aRoot.style.display, 'flex', 'A displayed on reopen');
+  assert.equal(mgr.top(), 'alpha', 'A back on top');
+}
+
+{
+  // R-b: A.onHide pops A itself during an outer pop. The inner pop reveals X;
+  // the outer pop must then NOT pop again (it would silently take X off-stack,
+  // shown=true, onHide never fired — a zombie below).
+  installDom();
+  const bus = makeBus();
+  const state = createGameState(23);
+  state.mode = 'flight';
+  const mgr = createScreenManager({ state, bus });
+  let xRoot = null;
+  let aRoot = null;
+  const c = { xShow: 0, xHide: 0, aShow: 0, aHide: 0 };
+  let selfPopped = false;
+  mgr.register({
+    id: 'xray',
+    mount(el) { xRoot = el; el.appendChild(document.createElement('button')); },
+    onShow() { c.xShow++; },
+    onHide() { c.xHide++; },
+  });
+  mgr.register({
+    id: 'alpha',
+    mount(el) { aRoot = el; el.appendChild(document.createElement('button')); },
+    onShow() { c.aShow++; },
+    onHide() {
+      c.aHide++;
+      if (!selfPopped) { selfPopped = true; mgr.popScreen(); }
+    },
+  });
+  mgr.pushScreen('xray');
+  mgr.pushScreen('alpha');
+  mgr.popScreen();
+  assert.equal(mgr.top(), 'xray', 'outer pop does not double-pop after hook self-pop');
+  assert.equal(state.ui.screenStack.length, 1, 'X remains on the stack');
+  assert.equal(c.xShow, 2, 'X revealed exactly once by the inner pop');
+  assert.equal(c.xHide, 1, 'X onHide only from being covered; outer pop never hid it');
+  assert.equal(c.aHide, 1, 'A onHide delivered exactly once');
+  assert.equal(xRoot.style.display, 'flex', 'X displayed as top');
+  assert.equal(xRoot.inert, false, 'X interactive as top');
+  assert.equal(aRoot.style.display, 'none', 'A hidden off-stack');
+  mgr.popScreen();
+  assert.equal(mgr.top(), null, 'following pop exits X cleanly (focusStack aligned)');
+  assert.equal(c.xHide, 2, 'X hides exactly once on its own pop');
+}
+
+{
+  // Depth-2 hook navigation during push: [X,P] shown P; P.onHide pushes B;
+  // B.onHide (fired by pushScreen's re-read when it hides B) self-pops B,
+  // revealing P again. The re-read must loop: P gets its SECOND onHide before
+  // C covers it, or P is a covered zombie (shown=true under C) and the later
+  // reveal of P skips onShow.
+  installDom();
+  const bus = makeBus();
+  const state = createGameState(24);
+  state.mode = 'flight';
+  const mgr = createScreenManager({ state, bus });
+  let xRoot = null;
+  let pRoot = null;
+  let bRoot = null;
+  let cRoot = null;
+  const c = { xShow: 0, xHide: 0, pShow: 0, pHide: 0, bShow: 0, bHide: 0, cShow: 0, cHide: 0 };
+  let pPushedB = false;
+  let bSelfPopped = false;
+  mgr.register({
+    id: 'xray',
+    mount(el) { xRoot = el; el.appendChild(document.createElement('button')); },
+    onShow() { c.xShow++; },
+    onHide() { c.xHide++; },
+  });
+  mgr.register({
+    id: 'papa',
+    mount(el) { pRoot = el; el.appendChild(document.createElement('button')); },
+    onShow() { c.pShow++; },
+    onHide() {
+      c.pHide++;
+      if (!pPushedB) { pPushedB = true; mgr.pushScreen('bravo'); }
+    },
+  });
+  mgr.register({
+    id: 'bravo',
+    mount(el) { bRoot = el; el.appendChild(document.createElement('button')); },
+    onShow() { c.bShow++; },
+    onHide() {
+      c.bHide++;
+      if (!bSelfPopped) { bSelfPopped = true; mgr.popScreen(); }
+    },
+  });
+  mgr.register({
+    id: 'charlie',
+    mount(el) { cRoot = el; el.appendChild(document.createElement('button')); },
+    onShow() { c.cShow++; },
+    onHide() { c.cHide++; },
+  });
+  mgr.pushScreen('xray');
+  mgr.pushScreen('papa');
+  mgr.pushScreen('charlie');
+  assert.equal(c.pHide, 2, 'P second onHide fired before C covers it (no covered zombie)');
+  assert.equal(c.pShow, 2, 'P re-shown once inside B self-pop, then hidden by the loop');
+  assert.equal(pRoot.style.display, 'none', 'P hidden under C');
+  assert.equal(pRoot.inert, true, 'P inert under C');
+  assert.equal(c.bShow, 1, 'B shown once (by P hook push)');
+  assert.equal(c.bHide, 1, 'B hidden once (by re-read)');
+  assert.equal(bRoot.style.display, 'none', 'B hidden off-stack');
+  assert.equal(c.cShow, 1, 'C shown exactly once');
+  assert.equal(mgr.top(), 'charlie', 'C on top');
+  assert.deepEqual(state.ui.screenStack, ['xray', 'papa', 'charlie'], 'stack exact, B off-stack');
+  mgr.popScreen();
+  assert.equal(c.pShow, 3, 'reveal of P after C pop fires onShow exactly once more (no zombie skip)');
+  assert.equal(pRoot.style.display, 'flex', 'P displayed after reveal');
+  assert.equal(pRoot.inert, false, 'P interactive after reveal');
+  mgr.pushScreen('bravo');
+  assert.equal(c.bShow, 2, 'B next real push fires onShow (not zombie-skipped)');
+  assert.equal(bRoot.style.display, 'flex', 'B displayed on reopen');
+}
+
+{
+  // Build-fail twin of the depth-2 trace: C's mount throws. The restore must
+  // re-show the ACTUAL top at fail time (P), never B (off-stack after its
+  // self-pop — showing it there strands shown=true on a hidden screen).
+  installDom();
+  const bus = makeBus();
+  const state = createGameState(25);
+  state.mode = 'flight';
+  const mgr = createScreenManager({ state, bus });
+  let pRoot = null;
+  let bRoot = null;
+  const c = { pShow: 0, pHide: 0, bShow: 0, bHide: 0 };
+  let pPushedB = false;
+  let bSelfPopped = false;
+  mgr.register({
+    id: 'papa',
+    mount(el) { pRoot = el; el.appendChild(document.createElement('button')); },
+    onShow() { c.pShow++; },
+    onHide() {
+      c.pHide++;
+      if (!pPushedB) { pPushedB = true; mgr.pushScreen('bravo'); }
+    },
+  });
+  mgr.register({
+    id: 'bravo',
+    mount(el) { bRoot = el; el.appendChild(document.createElement('button')); },
+    onShow() { c.bShow++; },
+    onHide() {
+      c.bHide++;
+      if (!bSelfPopped) { bSelfPopped = true; mgr.popScreen(); }
+    },
+  });
+  mgr.register({
+    id: 'charlie',
+    mount(el) { el.appendChild(document.createElement('button')); throw new Error('forced mount failure'); },
+    onShow() { c.pShow += 100; },
+  });
+  mgr.pushScreen('papa');
+  const pushed = mgr.pushScreen('charlie');
+  assert.equal(pushed, false, 'throwing mount reports false');
+  assert.equal(mgr.top(), 'papa', 'actual top remains papa after failed push');
+  assert.equal(c.pHide, 2, 'P hidden twice (cover attempt + loop re-hide after reveal)');
+  assert.equal(c.pShow, 3, 'actual top P re-shown by fail restore');
+  assert.equal(pRoot.style.display, 'flex', 'P displayed after failed push');
+  assert.equal(c.bShow, 1, 'off-stack B never re-shown by fail restore');
+  assert.equal(c.bHide, 1, 'B hidden once by re-read');
+  mgr.pushScreen('bravo');
+  assert.equal(c.bShow, 2, 'B next real push fires onShow (no zombie from fail restore)');
+}
+
+{
+  // M2: P.onHide pushes the TARGET charlie itself; the outer push must dedupe
+  // against the nested showing instead of stacking a second charlie entry
+  // (two pops to exit, swapped openers).
+  installDom();
+  const bus = makeBus();
+  const state = createGameState(26);
+  state.mode = 'flight';
+  const mgr = createScreenManager({ state, bus });
+  let pRoot = null;
+  let cRoot = null;
+  const c = { pShow: 0, pHide: 0, cShow: 0, cHide: 0 };
+  let pushedC = false;
+  mgr.register({
+    id: 'xray',
+    mount(el) { el.appendChild(document.createElement('button')); },
+  });
+  mgr.register({
+    id: 'papa',
+    mount(el) { pRoot = el; el.appendChild(document.createElement('button')); },
+    onShow() { c.pShow++; },
+    onHide() {
+      c.pHide++;
+      if (!pushedC) { pushedC = true; mgr.pushScreen('charlie'); }
+    },
+  });
+  mgr.register({
+    id: 'charlie',
+    mount(el) { cRoot = el; el.appendChild(document.createElement('button')); },
+    onShow() { c.cShow++; },
+    onHide() { c.cHide++; },
+  });
+  mgr.pushScreen('xray');
+  mgr.pushScreen('papa');
+  mgr.pushScreen('charlie');
+  assert.deepEqual(state.ui.screenStack, ['xray', 'papa', 'charlie'], 'single charlie entry (deduped)');
+  assert.equal(c.cShow, 1, 'charlie onShow exactly once (nested showing reused)');
+  assert.equal(mgr.top(), 'charlie', 'charlie on top');
+  assert.equal(cRoot.style.display, 'flex', 'charlie displayed');
+  mgr.popScreen();
+  assert.equal(mgr.top(), 'papa', 'ONE pop exits charlie to papa (no duplicate entry)');
+  assert.equal(c.pShow, 2, 'papa reshown exactly once on reveal');
+  assert.equal(pRoot.style.display, 'flex', 'papa displayed after pop');
+}
+
+{
+  // M3: P.onHide empties the stack via closeAll (one-shot) and charlie's mount
+  // throws. Fail restore must show nothing (no off-stack papa zombie).
+  installDom();
+  const bus = makeBus();
+  const state = createGameState(27);
+  state.mode = 'flight';
+  const mgr = createScreenManager({ state, bus });
+  let pRoot = null;
+  const c = { pShow: 0, pHide: 0, xHide: 0 };
+  let closedAll = false;
+  mgr.register({
+    id: 'xray',
+    mount(el) { el.appendChild(document.createElement('button')); },
+    onHide() { c.xHide++; },
+  });
+  mgr.register({
+    id: 'papa',
+    mount(el) { pRoot = el; el.appendChild(document.createElement('button')); },
+    onShow() { c.pShow++; },
+    onHide() {
+      c.pHide++;
+      if (!closedAll) { closedAll = true; mgr.closeAll(); }
+    },
+  });
+  mgr.register({
+    id: 'charlie',
+    mount(el) { el.appendChild(document.createElement('button')); throw new Error('forced mount failure'); },
+  });
+  mgr.pushScreen('xray');
+  mgr.pushScreen('papa');
+  const pushed = mgr.pushScreen('charlie');
+  assert.equal(pushed, false, 'throwing mount reports false');
+  assert.equal(mgr.top(), null, 'stack emptied by hook closeAll stays empty');
+  assert.equal(state.ui.screenStack.length, 0, 'no zombie stack entry');
+  assert.equal(c.pShow, 1, 'fail restore shows nothing off-stack (papa onShow unchanged)');
+  assert.equal(c.pHide, 1, 'papa onHide exactly once');
+  assert.equal(c.xHide, 1, 'xray onHide only from being covered');
+  mgr.pushScreen('papa');
+  assert.equal(c.pShow, 2, 'reopen papa fires onShow exactly once (no zombie skip)');
+  assert.equal(pRoot.style.display, 'flex', 'papa displayed on reopen');
+}
+
+{
+  // M4: closeAll where P.onHide pushes bravo (one-shot). The blind pop must not
+  // discard shown bravo without its onHide; identity removal splices papa and
+  // the loop then closes bravo normally.
+  installDom();
+  const bus = makeBus();
+  const state = createGameState(28);
+  state.mode = 'flight';
+  const mgr = createScreenManager({ state, bus });
+  let bRoot = null;
+  const c = { pHide: 0, bShow: 0, bHide: 0, xHide: 0 };
+  let pushedB = false;
+  mgr.register({
+    id: 'xray',
+    mount(el) { el.appendChild(document.createElement('button')); },
+    onHide() { c.xHide++; },
+  });
+  mgr.register({
+    id: 'papa',
+    mount(el) { el.appendChild(document.createElement('button')); },
+    onHide() {
+      c.pHide++;
+      if (!pushedB) { pushedB = true; mgr.pushScreen('bravo'); }
+    },
+  });
+  mgr.register({
+    id: 'bravo',
+    mount(el) { bRoot = el; el.appendChild(document.createElement('button')); },
+    onShow() { c.bShow++; },
+    onHide() { c.bHide++; },
+  });
+  mgr.pushScreen('xray');
+  mgr.pushScreen('papa');
+  mgr.closeAll();
+  assert.equal(mgr.top(), null, 'closeAll ends empty');
+  assert.equal(state.ui.screenStack.length, 0, 'no retained stack entries');
+  assert.equal(c.bHide, 1, 'bravo received onHide (not blind-popped while shown)');
+  assert.equal(c.pHide, 1, 'papa onHide exactly once');
+  assert.equal(c.xHide, 1, 'xray onHide only from being covered');
+  mgr.pushScreen('bravo');
+  assert.equal(c.bShow, 2, 'bravo next push fires onShow (no zombie skip)');
+  assert.equal(bRoot.style.display, 'flex', 'bravo displayed on reopen');
+}
+
+{
+  // M1: unconditional toggle hooks (P.onHide→push B, B.onHide→push P). Pre-seen-set
+  // this looped forever (stack +1/iteration); the seen-set must terminate it,
+  // degrading to the last-seen covered state with charlie shown once on top.
+  // (Never run this block against pre-fix code unbounded — it hangs by design.)
+  installDom();
+  const bus = makeBus();
+  const state = createGameState(29);
+  state.mode = 'flight';
+  const mgr = createScreenManager({ state, bus });
+  let pRoot = null;
+  let cRoot = null;
+  let cShow = 0;
+  mgr.register({
+    id: 'xray',
+    mount(el) { el.appendChild(document.createElement('button')); },
+  });
+  mgr.register({
+    id: 'papa',
+    mount(el) { pRoot = el; el.appendChild(document.createElement('button')); },
+    onHide() { mgr.pushScreen('bravo'); },
+  });
+  mgr.register({
+    id: 'bravo',
+    mount(el) { el.appendChild(document.createElement('button')); },
+    onHide() { mgr.pushScreen('papa'); },
+  });
+  mgr.register({
+    id: 'charlie',
+    mount(el) { cRoot = el; el.appendChild(document.createElement('button')); },
+    onShow() { cShow++; },
+  });
+  mgr.pushScreen('xray');
+  mgr.pushScreen('papa');
+  mgr.pushScreen('charlie');
+  assert.equal(mgr.top(), 'charlie', 'toggle push terminates with charlie on top');
+  assert.equal(cShow, 1, 'charlie shown exactly once');
+  assert.equal(cRoot.style.display, 'flex', 'charlie displayed');
+  assert.equal(pRoot.style.display, 'none', 'toggled papa left covered-hidden (degraded, not hanging)');
+}
+
+{
+  // F1 twin: charlie's MOUNT empties the stack (closeAll) and then throws.
+  // Loop-stable restoreRec=P must not be shown at fail time — P is off-stack,
+  // showing it strands shown=true and the reopen below would skip onShow.
+  installDom();
+  const bus = makeBus();
+  const state = createGameState(30);
+  state.mode = 'flight';
+  const mgr = createScreenManager({ state, bus });
+  let pRoot = null;
+  const c = { pShow: 0, pHide: 0, xHide: 0 };
+  mgr.register({
+    id: 'xray',
+    mount(el) { el.appendChild(document.createElement('button')); },
+    onHide() { c.xHide++; },
+  });
+  mgr.register({
+    id: 'papa',
+    mount(el) { pRoot = el; el.appendChild(document.createElement('button')); },
+    onShow() { c.pShow++; },
+    onHide() { c.pHide++; },
+  });
+  mgr.register({
+    id: 'charlie',
+    mount(el) { el.appendChild(document.createElement('button')); mgr.closeAll(); throw new Error('forced mount failure'); },
+  });
+  mgr.pushScreen('xray');
+  mgr.pushScreen('papa');
+  const pushed = mgr.pushScreen('charlie');
+  assert.equal(pushed, false, 'throwing mount reports false');
+  assert.equal(mgr.top(), null, 'mount closeAll emptied the stack');
+  assert.equal(state.ui.screenStack.length, 0, 'stack stays empty after failed push');
+  assert.equal(c.pShow, 1, 'fail restore shows nothing off-stack (papa onShow unchanged)');
+  assert.equal(c.pHide, 1, 'papa onHide exactly once');
+  mgr.pushScreen('papa');
+  assert.equal(c.pShow, 2, 'reopen papa fires onShow exactly once (no zombie skip)');
+  assert.equal(pRoot.style.display, 'flex', 'papa displayed on reopen');
+}
+
+{
+  // M1 (round 7): duplicate-entry stack [alpha,bravo,alpha] from ordinary
+  // pushes (no hook navigation). closeAll must empty EVERY entry — an id-keyed
+  // seen-set retains the bottom alpha displayed but never shown (dead modal).
+  installDom();
+  const bus = makeBus();
+  const state = createGameState(31);
+  state.mode = 'flight';
+  const mgr = createScreenManager({ state, bus });
+  let aRoot = null;
+  const c = { aShow: 0, aHide: 0, bShow: 0, bHide: 0 };
+  mgr.register({
+    id: 'alpha',
+    mount(el) { aRoot = el; el.appendChild(document.createElement('button')); },
+    onShow() { c.aShow++; },
+    onHide() { c.aHide++; },
+  });
+  mgr.register({
+    id: 'bravo',
+    mount(el) { el.appendChild(document.createElement('button')); },
+    onShow() { c.bShow++; },
+    onHide() { c.bHide++; },
+  });
+  mgr.pushScreen('alpha');
+  mgr.pushScreen('bravo');
+  mgr.pushScreen('alpha');
+  assert.deepEqual(state.ui.screenStack, ['alpha', 'bravo', 'alpha'], 'duplicate-entry stack shape');
+  mgr.closeAll();
+  assert.equal(mgr.top(), null, 'closeAll empties duplicate-entry stack fully');
+  assert.equal(state.ui.screenStack.length, 0, 'no retained bottom alpha entry');
+  assert.equal(aRoot.style.display, 'none', 'alpha not flex-retained as dead modal');
+  assert.equal(aRoot.inert, true, 'alpha inert after closeAll');
+  assert.equal(c.aShow, 2, 'alpha shown twice (initial + second push)');
+  assert.equal(c.aHide, 2, 'alpha hidden twice (cover + close)');
+  mgr.pushScreen('alpha');
+  assert.equal(c.aShow, 3, 'reopen alpha fires onShow (no zombie skip)');
+  assert.equal(aRoot.style.display, 'flex', 'alpha displayed on reopen');
+}
+
+{
+  // M2 (round 7): charlie mount#1 pushes charlie itself (nested mount#2
+  // succeeds and shows el2), then throws. Outer build must not null the shared
+  // record out from under el2: pop must hide el2 (not leave it flex zombie over
+  // the revealed papa) and repush must show charlie again.
+  installDom();
+  const bus = makeBus();
+  const state = createGameState(32);
+  state.mode = 'flight';
+  const mgr = createScreenManager({ state, bus });
+  let pRoot = null;
+  let cEl2 = null;
+  let cMounts = 0;
+  const c = { pShow: 0, cShow: 0, cHide: 0 };
+  mgr.register({
+    id: 'papa',
+    mount(el) { pRoot = el; el.appendChild(document.createElement('button')); },
+    onShow() { c.pShow++; },
+  });
+  mgr.register({
+    id: 'charlie',
+    mount(el) {
+      cMounts++;
+      if (cMounts === 2) cEl2 = el;
+      el.appendChild(document.createElement('button'));
+      if (cMounts === 1) {
+        mgr.pushScreen('charlie');
+        throw new Error('mount#1 failure after nested push');
+      }
+    },
+    onShow() { c.cShow++; },
+    onHide() { c.cHide++; },
+  });
+  mgr.pushScreen('papa');
+  mgr.pushScreen('charlie');
+  assert.equal(mgr.top(), 'charlie', 'nested mount showing survives outer mount throw');
+  assert.equal(c.cShow, 1, 'charlie shown exactly once (nested, no double-show)');
+  assert.equal(cEl2.style.display, 'flex', 'nested element displayed');
+  assert.equal(cEl2.inert, false, 'nested element interactive');
+  mgr.popScreen();
+  assert.equal(mgr.top(), 'papa', 'pop exits charlie to papa');
+  assert.equal(cEl2.style.display, 'none', 'charlie element NOT flex-retained zombie over papa');
+  assert.equal(cEl2.inert, true, 'charlie element inert after pop');
+  assert.equal(pRoot.style.display, 'flex', 'papa flex revealed');
+  assert.equal(c.cHide, 1, 'charlie hidden exactly once on pop');
+  mgr.pushScreen('charlie');
+  assert.equal(c.cShow, 2, 'repush charlie fires onShow again (not permanently dead)');
+  assert.equal(cEl2.style.display, 'flex', 'charlie displayed on repush');
+  assert.equal(mgr.top(), 'charlie', 'charlie back on top');
+}
+
+{
   // Invalid opener (disconnected) → deterministic first focusable in exposed screen.
   const dom = installDom();
   const bus = makeBus();

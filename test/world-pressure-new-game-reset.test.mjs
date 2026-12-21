@@ -1,19 +1,24 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { resetRunState } from '../src/core/newGameBoot.js';
-import { FRESH_RUN_SYSTEMS, resetFreshRunSystems } from '../src/core/runReset.js';
-import { createSimulation } from '../src/core/sim.js';
+import { createSimTestHost } from '../src/testing/simTestHost.js';
 import { CAL_DAY_S, calendarDay } from '../src/data/worldCalendar.js';
 import {
   GATE_AUDIT, GATE_AUDITS, SLOW_GRAY, WORLD_BOOK_DAYS, bookIndexFor, gateTransitClosed,
 } from '../src/data/worldPressure.js';
-import { worldPressure } from '../src/systems/worldPressure.js';
 
-test('New Game reopens welded gates and resets Bloom and Slow Gray before world entry', t => {
-  const sim = createSimulation({ seed: 19, systems: [worldPressure] });
-  t.after(() => sim.dispose());
-  const { state, registry } = sim;
+async function bootNewGame(host, seed, id) {
+  const reply = await host.send(0, { kind: 'mode', mode: 'loading' },
+    { kind: 'rpc', id, op: 'newGameBoot', args: { opts: { seed } } });
+  const ack = reply.rpcAcks?.find(row => row.id === id);
+  assert.ok(ack?.ok && ack.result?.ok, 'new-game boot refused: ' + JSON.stringify(ack)?.slice(0, 300));
+  await host.send(0, { kind: 'mode', mode: 'flight' });
+}
+
+test('New Game reopens welded gates and resets Bloom and Slow Gray before world entry', async t => {
+  const host = await createSimTestHost({ seed: 19 });
+  t.after(() => host.dispose());
+  const { state, registry } = host;
   const pressure = registry.get('worldPressure');
   const { a, b, book } = GATE_AUDITS[0];
   state.mode = 'flight';
@@ -31,11 +36,8 @@ test('New Game reopens welded gates and resets Bloom and Slow Gray before world 
   assert.ok(state.worldPressure.slowGray.index < SLOW_GRAY.startIndex);
   assert.ok(state.worldPressure.lastDay > 0);
 
-  // Same retained registry and reset order as runNewGameSimBoot.
-  resetRunState(state, { seed: 20 });
-  resetFreshRunSystems(registry);
-  const order = FRESH_RUN_SYSTEMS.indexOf('worldPressure');
-  assert.ok(order >= 0 && order < FRESH_RUN_SYSTEMS.indexOf('world'));
+  // The public New Game route on the retained registry.
+  await bootNewGame(host, 20, 'world-pressure-new-game-reset');
   assert.equal(state.simTime, 0);
   const fresh = state.worldPressure;
   assert.deepEqual(fresh.gates, {});

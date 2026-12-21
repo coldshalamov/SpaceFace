@@ -1,25 +1,10 @@
 // Headless authoritative-runtime harness and device-level input bridge for player bots.
 // New-file testing infrastructure only; production game code never imports this module.
 
-import { createAuthoritativeRuntime } from '../../runtime/createAuthoritativeRuntime.js';
-import { runNewGameSimBoot } from '../../core/newGameBoot.js';
 import { flightKeyDownDescriptor } from '../../core/inputCapture.js';
-import { applySandboxSetup } from '../../ui/sandbox/sandboxSetup.js';
 import { createBotWorldSnapshot, createPilotBot } from './pilotBot.js';
 
 export const BOT_FRAME_DT = 1 / 60;
-
-function registryFacade(rt) {
-  return {
-    get: (name) => rt.getSystem(name),
-    ctx: { state: rt.state, bus: rt.bus, helpers: rt.getHelpers() },
-  };
-}
-
-function botContext(rt) {
-  const registry = registryFacade(rt);
-  return { state: rt.state, bus: rt.bus, helpers: rt.getHelpers(), registry };
-}
 
 export function swarmLaunchConfig({ seed = 73311, hullId = 'ship_hornet', loadout = null, wave = 1 } = {}) {
   return {
@@ -39,36 +24,43 @@ export function swarmLaunchConfig({ seed = 73311, hullId = 'ship_hornet', loadou
   };
 }
 
+// Once the boot RPC has settled, these callers step the runtime directly.
+// There is no lane consumer to drain mirrored messages during synchronous ticks.
+export function takeDirectRuntime(lane) {
+  lane.host.detachBridge?.();
+  lane.host.detachBridge = null;
+  return lane.host.runtime;
+}
+
 export async function bootHeadlessGame({ seed = 73311, swarm = true, config = null } = {}) {
-  const rt = createAuthoritativeRuntime({ profileId: 'production', seed, nodeSafeOnly: true });
-  const registry = registryFacade(rt);
-  const helpers = rt.getHelpers();
+  const { createSimTestHost } = await import('../simTestHost.js');
   const launch = config || (swarm ? swarmLaunchConfig({ seed }) : null);
-  const opts = { seed };
-  if (swarm) {
-    opts.crucibleLaunch = true;
-    opts.crucibleSetup = launch;
-  }
-  const boot = await runNewGameSimBoot({
-    state: rt.state,
-    helpers,
-    bus: rt.bus,
-    registry,
-    opts,
-    awaitPhysicsPrep: true,
-    beforeScenePrepared: async () => {
-      if (!swarm) return false;
-      const applied = applySandboxSetup(botContext(rt), launch);
-      return applied && applied.ok === true;
-    },
-  });
-  if (!boot || boot.ok !== true) {
-    rt.dispose();
-    throw new Error(`headless boot failed: ${JSON.stringify(boot)}`);
-  }
-  rt.state.mode = 'flight';
-  rt.bus.emit('game:started', { headlessBot: true });
-  return rt;
+  // Real launch route through the public host: an Adventure boot enters flight
+  // inside the host; a Swarm boot carries the Crucible setup in its launch
+  // options, and the lane applies the prepared setup as part of the boot.
+  const boot = swarm
+    ? { kind: 'swarm', opts: { seed, crucibleLaunch: true, crucibleSetup: launch } }
+    : { kind: 'adventure' };
+  const host = await createSimTestHost({ seed, boot });
+  if (swarm) await host.send(0, { kind: 'mode', mode: 'flight' });
+  takeDirectRuntime(host.lane);
+  host.bus.emit('game:started', { headlessBot: true });
+  const runtime = host.runtime;
+  // Existing bot callers step synchronously through the bound runtime; the
+  // host owns boot/transitions, the facade keeps that step contract.
+  return {
+    state: host.state,
+    bus: host.bus,
+    runtime,
+    simHost: host,
+    host,
+    getSystem: (name) => runtime.getSystem(name),
+    getHelpers: () => runtime.getHelpers(),
+    spawn: (spec) => runtime.spawn(spec),
+    step: (dt) => runtime.step(dt),
+    runTicks: (count, dt) => runtime.runTicks(count, dt),
+    dispose: () => host.dispose(),
+  };
 }
 
 export class BotInputBridge {

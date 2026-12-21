@@ -1,30 +1,16 @@
-// PQ-164.02 — Deck and trackpad.
-//
-// Trackpad gestures write the existing Massline key/grammar seams through touch.tick(inputHost).
-// Seed 16402. The first-ten-minute verbs (latch, reel, throw, stroke, boost) must all complete
-// on that route. Deck 1280×800 is a separate capture script.
+// Drive the shipped flight and Settings bindings with laptop and Deck events.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 
+import { handsFlight } from './helpers/handsFlight.mjs';
+import { createUiInput } from '../src/ui/input.js';
 import {
-  TRACKPAD_BOOST_CODES,
-  TRACKPAD_FIRST_TEN_VERBS,
-  TRACKPAD_LATCH_CODES,
-  TRACKPAD_REEL_IN_CODES,
-  TRACKPAD_THROW_CODES,
   DECK_VIEWPORT,
   DECK_UI_SCALE,
   DECK_CAPTURE_SEED,
-  FIRST_TEN_MINUTES_S,
   applyDeckUiScale,
-  applyTrackpadToInputHost,
-  createTouch,
   deckViewportFits,
-  driveTrackpadGesture,
   measureDeckCapture,
-  runTrackpadFirstTenMinutes,
 } from '../src/systems/touch.js';
 import {
   STEAM_DECK_HEADER,
@@ -33,89 +19,145 @@ import {
 import { runDeckSettingsCapture } from '../scripts/lib/pq16402-deck.mjs';
 
 const SEED = 16402;
+const GLOBALS = ['window', 'document', 'innerWidth', 'innerHeight'];
 
-function host() {
+function trackpadFlight(t) {
+  const prior = GLOBALS.map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
+  t.after(() => {
+    for (const [k, d] of prior) {
+      if (d) Object.defineProperty(globalThis, k, d);
+      else delete globalThis[k];
+    }
+  });
+  const win = new EventTarget();
+  const doc = new EventTarget();
+  const canvas = new EventTarget();
+  let captured = null;
+  Object.assign(canvas, {
+    getBoundingClientRect: () => ({ left: 0, top: 0, right: 1280, bottom: 800, width: 1280, height: 800 }),
+    setPointerCapture(id) { captured = id; },
+    hasPointerCapture: (id) => captured === id,
+  });
+  Object.assign(doc, {
+    body: {}, documentElement: {}, hasFocus: () => true,
+    getElementById: (id) => (id === 'gl-canvas' ? canvas : null),
+  });
+  doc.activeElement = doc.body;
+  win.document = doc;
+  Object.assign(globalThis, { window: win, document: doc, innerWidth: DECK_VIEWPORT.width, innerHeight: DECK_VIEWPORT.height });
+
+  // input.init binds the production flight capture to this window.
+  const flight = handsFlight(t);
+  const { state, bus, host } = flight;
+  state.input.autoFire = false;
+  (state.camera ||= {}).zoom = 144;
+  const screenManager = { isOpen: () => false, pushScreen() {}, popScreen() {}, top: () => null, getActiveScreenDef: () => null };
+  const ui = createUiInput({ state, bus, gamepad: host.gamepad }, screenManager);
+  t.after(() => ui.dispose());
+  const zooms = [];
+  bus.on('camera:zoom', ({ delta }) => zooms.push(delta));
+
+  const send = (target, type, props = {}) => {
+    const ev = Object.assign(new Event(type, { cancelable: true }), { pointerType: 'mouse', pointerId: 1, ...props });
+    target.dispatchEvent(ev);
+    return ev;
+  };
+  let at = { clientX: 640, clientY: 400 };
   return {
-    _keys: Object.create(null),
-    state: {
-      tick: SEED,
-      simTime: SEED / 60,
-      player: { tether: { active: true } },
-      input: { autoFire: true },
-    },
-    helpers: {
-      raycastToPlane: ({ x, y }) => ({ x: x * 10, z: y * 10 }),
-      worldToScreen: () => ({ x: 640, y: 400 }),
-    },
+    ...flight, win, canvas, zooms, send,
+    glide(clientX, clientY) { at = { clientX, clientY }; send(win, 'mousemove', { ...at, movementX: 1, movementY: 0 }); },
+    tapDown() { send(canvas, 'pointerdown', { ...at, button: 0, buttons: 1 }); send(canvas, 'mousedown', { ...at, button: 0, buttons: 1 }); },
+    tapUp() { send(win, 'pointerup', { ...at, button: 0, buttons: 0 }); send(win, 'mouseup', { ...at, button: 0, buttons: 0 }); },
+    wheel(props) { return send(win, 'wheel', { deltaMode: 0, deltaX: 0, ...at, ...props }); },
   };
 }
 
-test('PQ-164.02 seed 16402: latch/reel/throw/stroke/boost write existing key seams via touch.tick', () => {
-  const touch = createTouch({ state: {}, bus: { emit() {} } });
-  const input = host();
-  const latched = { player: { tether: { active: true } }, input: { autoFire: true } };
+function assertNoLineOrThrow(state, acts, why) {
+  assert.ok(!acts.tetherFire, `${why}: no latch`);
+  assert.ok(!acts.tetherCut, `${why}: no cut`);
+  assert.ok(!acts.reelDelta, `${why}: no reel`);
+  assert.ok(!acts.throwArm && !acts.chargeThrow, `${why}: no throw`);
+  assert.equal(state.input.telekinesisEdges?.length ?? 0, 0, `${why}: no cast`);
+}
 
-  driveTrackpadGesture(touch, 'latch', {}, latched);
-  touch.tick(0.016, input.state, input);
-  for (const code of TRACKPAD_LATCH_CODES) {
-    assert.equal(input._keys[code], true, `latch must hold ${code}`);
-  }
+test('PQ-164.02 trackpad glide aims the Line, F latches and cuts it, a tap fires once', (t) => {
+  const { state, line, step, key, glide, tapDown, tapUp } = trackpadFlight(t);
+  key(true, 1000, 'KeyW');
+  glide(900, 300);
+  let acts = step();
+  assert.equal(state.input.moveZ, 1, 'the keyboard flies');
+  assert.equal(state.input.aimWorld.x, 80, 'the trackpad cursor aims');
+  assert.equal(state.input.tetherPointer?.active, true, 'the cursor over the canvas paints the Line target');
+  assert.equal(state.input.tetherPointer.x, 80);
+  assertNoLineOrThrow(state, acts, 'a glide');
 
-  driveTrackpadGesture(touch, 'reel', { deltaY: 40 }, latched);
-  touch.tick(0.016, input.state, input);
-  for (const code of TRACKPAD_REEL_IN_CODES) {
-    assert.equal(input._keys[code], true, `reel-in must hold ${code}`);
-  }
-  assert.equal(input._keys.Space, true, 'reel holds the Massline key so grammar enters line-control');
+  key(true, 1010, 'KeyF'); key(false, 1018, 'KeyF');
+  acts = step();
+  assert.equal(acts.tetherCut, true, 'F on the attached Line cuts it');
+  line.active = false;
+  step();
+  key(true, 1100, 'KeyF'); key(false, 1108, 'KeyF');
+  acts = step();
+  assert.equal(acts.tetherFire, true, 'F on a free Line latches at the trackpad cursor');
+  assert.equal(state.input.tetherPointer?.x, 80);
+  line.active = true;
 
-  driveTrackpadGesture(touch, 'throw', {}, latched);
-  touch.tick(0.016, input.state, input);
-  for (const code of TRACKPAD_THROW_CODES) {
-    assert.equal(input._keys[code], true, `throw must hold ${code}`);
-  }
-  assert.equal(input._keys.KeyF, true, 'throw holds the Line key while it arms');
-
-  driveTrackpadGesture(touch, 'boost', {}, latched);
-  touch.tick(0.016, input.state, input);
-  for (const code of TRACKPAD_BOOST_CODES) {
-    assert.equal(input._keys[code], true, `pinch-boost must hold ${code}`);
-  }
-
-  // Draw-to-fly was removed by the owner 12-07: a pointer drag is no longer a verb.
-  const applied = applyTrackpadToInputHost(touch, input, input.state);
-  assert.ok(!touch.trackpad.verbs.includes('stroke'), 'no stroke verb exists');
-  assert.ok(Array.isArray(applied.injected));
-
-  console.log(`PQ-164.02 seed=${SEED} verbs=${touch.trackpad.verbs.join(',')} keys-ok=true`);
+  tapDown();
+  acts = step();
+  assert.equal(state.input.fire, true, 'a trackpad click fires');
+  assert.ok(!acts.tetherFire && !acts.tetherCut, 'a click is not a Line press');
+  tapUp();
+  step();
+  assert.equal(state.input.fire, false, 'the release ends the shot');
 });
 
-test('PQ-164.02 trackpad route completes the first ten minutes', () => {
-  const touch = createTouch({ state: {}, bus: { emit() {} } });
-  const input = host();
-  const report = runTrackpadFirstTenMinutes(touch, input, input.state);
-  assert.equal(report.seed, SEED);
-  assert.equal(FIRST_TEN_MINUTES_S, 600);
-  assert.equal(report.durationS, FIRST_TEN_MINUTES_S, 'the first ten minutes is a 600 s session, not a five-item loop');
-  assert.ok(report.steps >= 600);
-  assert.deepEqual(report.verbs, TRACKPAD_FIRST_TEN_VERBS.slice());
-  assert.equal(report.complete, true, `missing verbs: ${TRACKPAD_FIRST_TEN_VERBS.filter((v) => !report.observed.includes(v))}`);
-  assert.ok(report.keys.latch.some((c) => TRACKPAD_LATCH_CODES.includes(c)));
-  assert.ok(report.keys.reel.some((c) => TRACKPAD_REEL_IN_CODES.includes(c) || c === 'KeyW'));
-  assert.ok(report.keys.throw.some((c) => TRACKPAD_THROW_CODES.includes(c)));
-  assert.ok(report.keys.boost.some((c) => TRACKPAD_BOOST_CODES.includes(c)));
-  console.log(`PQ-164.02 first-ten complete=${report.complete} durationS=${report.durationS} steps=${report.steps}`);
+for (const [type, onCanvas] of [['blur', false], ['pointercancel', false], ['lostpointercapture', true]]) {
+  test(`PQ-164.02 ${type} mid-press drops the shot and leaves the Line alone`, (t) => {
+    const { state, step, key, win, canvas, send, glide, tapDown, tapUp } = trackpadFlight(t);
+    key(true, 1000, 'KeyW');
+    glide(900, 300);
+    step();
+    tapDown();
+    // Focus loss takes the whole hand; a lost capture takes only the pointer, so F is pressed
+    // only where it must be swallowed with the rest.
+    if (!onCanvas) key(true, 1010, 'KeyF');
+    send(onCanvas ? canvas : win, type, { clientX: 900, clientY: 300, buttons: 1 });
+    let acts = step();
+    assert.equal(state.input.fire, false, `${type} cancels the held click`);
+    assertNoLineOrThrow(state, acts, type);
+    if (!onCanvas) assert.equal(state.input.tetherPointer, null, `${type} drops the Line aim`);
+    // The late releases arrive after the cancel; neither may finish a gesture.
+    if (!onCanvas) key(false, 1030, 'KeyF');
+    tapUp();
+    acts = step();
+    assert.equal(state.input.fire, false, 'a late mouseup does not fire');
+    assertNoLineOrThrow(state, acts, `${type} then the late release`);
+  });
+}
+
+test('PQ-164.02 two-finger scroll and pinch zoom the camera and press no flight key', (t) => {
+  const { state, step, zooms, glide, wheel } = trackpadFlight(t);
+  glide(900, 300);
+  step();
+  const out = wheel({ deltaY: 100 });
+  const back = wheel({ deltaY: -100 });
+  const pinch = wheel({ deltaY: -10, ctrlKey: true });
+  const acts = step();
+  assert.equal(zooms.length, 3, JSON.stringify(zooms));
+  assert.ok(zooms[0] > 0 && zooms[1] < 0 && zooms[2] < 0, JSON.stringify(zooms));
+  assert.ok(Math.abs(zooms[2]) < Math.abs(zooms[1]), 'a small pinch is a fine step, not a notch');
+  assert.equal(pinch.defaultPrevented, true, 'a pinch never zooms the page');
+  assert.equal(out.defaultPrevented || back.defaultPrevented, false, 'scroll stays a plain wheel');
+  assert.ok(!state.input.boost, 'a pinch is not boost');
+  assert.ok(!state.input.moveX && !state.input.moveZ, 'a scroll is not thrust');
+  assert.ok(!state.input.fire, 'a scroll is not a shot');
+  assertNoLineOrThrow(state, acts, 'scroll and pinch');
 });
 
-test('PQ-164.02 ui input consumes latched trackpad wheel; settings names the Deck', () => {
-  const uiSrc = readFileSync(fileURLToPath(new URL('../src/ui/input.js', import.meta.url)), 'utf8');
-  assert.match(uiSrc, /ingestTrackpadWheel/);
-  assert.match(uiSrc, /onTrackpadPointer/);
+test('PQ-164.02 settings names the Deck and the trackpad route', () => {
   assert.match(STEAM_DECK_HEADER, /Steam Deck/);
   assert.match(STEAM_DECK_NOTE, /1280/);
   assert.match(STEAM_DECK_NOTE, /Trackpad/);
-  const settingsSrc = readFileSync(fileURLToPath(new URL('../src/ui/screens/settings.js', import.meta.url)), 'utf8');
-  assert.match(settingsSrc, /STEAM_DECK_HEADER/);
-  assert.match(settingsSrc, /STEAM_DECK_NOTE/);
 });
 
 test('PQ-164.02 Deck viewport is 1280x800; other sizes fail the capture pin', () => {
@@ -135,7 +177,6 @@ test('PQ-164.02 Deck viewport is 1280x800; other sizes fail the capture pin', ()
   });
   assert.equal(miss.ok, false);
   assert.equal(miss.sizeOk, false);
-  console.log(`PQ-164.02 seed=${SEED} deck=${DECK_VIEWPORT.width}x${DECK_VIEWPORT.height} scale=${DECK_UI_SCALE}`);
 });
 
 test('PQ-164.02 seed 16402: shipped Settings sheet names Deck at 1280x800', () => {
@@ -145,6 +186,6 @@ test('PQ-164.02 seed 16402: shipped Settings sheet names Deck at 1280x800', () =
   assert.equal(report.noteVisible, true);
   assert.equal(report.noteInView, true);
   assert.equal(report.header, STEAM_DECK_HEADER);
-  assert.match(report.note, /middle-tap/);
-  console.log(`PQ-164.02 deck-sheet ok=${report.ok} size=${report.width}x${report.height} scale=${report.uiScale} overflowX=${report.overflowX}`);
+  assert.match(report.note, /click to fire/i);
+  assert.match(report.note, /scroll or pinch to zoom/i);
 });

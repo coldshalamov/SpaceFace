@@ -2,7 +2,7 @@
 
 `fh2-arsenal-blast` · Risk 3 · 90 minutes · Player value 4/5
 
-A weapon earns a slot by doing something to the room. Keep the fire compiler, hardpoint size, energy and heat rules. Preserve a workable pure-gun build. Every shot that moves mass uses the same impulse path as a throw.
+A weapon earns a slot by doing something to the room. Keep the fire compiler, hardpoint size and [R5 firing rules](fh2.refvid.01-gun-reliability.md). Preserve a workable pure-gun build. Every shot that moves mass uses the same impulse path as a throw.
 
 ## Build
 

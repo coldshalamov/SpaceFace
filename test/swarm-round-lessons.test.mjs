@@ -68,8 +68,8 @@ test('buildSwarmRoundCard returns one live card per round 1-5 with real mechanic
 test('round cards use live device phrasing on keyboard, gamepad and touch', () => {
   const state = stateFor(1);
   setPromptDevice('kbm');
-  assert.equal(buildSwarmRoundCard(state, 1).line,
-    'Time almost stops. RIGHT-drag a box over what you want to throw. LEFT-drag the way it goes, and let go.');
+  // fh2-refvid-07 §A7: keyboard opens on the short stage line; pad/touch keep fuller copy.
+  assert.equal(buildSwarmRoundCard(state, 1).line, 'Right-drag around enemies');
   setPromptDevice('gamepad');
   const pad = buildSwarmRoundCard(state, 1);
   assert.match(pad.line, /^Time almost stops\./);

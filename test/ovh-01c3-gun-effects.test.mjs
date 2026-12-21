@@ -8,6 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { weapons } from '../src/systems/weapons.js';
+import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { createRunState } from '../src/core/runState.js';
@@ -100,11 +101,10 @@ function makeCollisionCtx(state, bus, kills) {
   return { kernel, helpers };
 }
 
-function makeWeaponsCtx(state, bus, { rng = () => 0.5 } = {}) {
+function makeWeaponsCtx(state, bus) {
   const helpers = {
     getEntity: (id) => state.entities.get(id) || null,
     hash32: (...args) => args.reduce((h, v) => (h * 31 + String(v).length) >>> 0, 7),
-    mulberry32: () => rng,
     spawnEntity: (spec) => {
       const e = { id: spec.id ?? uid('proj'), alive: true, ...spec };
       state.entities.set(e.id, e);
@@ -214,6 +214,8 @@ test('OVH-01c3 gunner_execution — a hull under 20 % dies to the next player hi
 test('OVH-01c3 gunner_execution — never executes the player, and never a non-combat hull', () => {
   const hit = (originKind, { self = false, type = 'ship' } = {}) => {
     const { state, bus } = makeState(['gunner_execution']);
+    // A self-hit happens after the pilot acts. Before then Swarm blocks all incoming shots.
+    noteSwarmPilotAction(state);
     const kills = [];
     const { kernel } = makeCollisionCtx(state, bus, kills);
     let target;
@@ -267,11 +269,9 @@ test('OVH-01c3 gunner_execution — never executes the player, and never a non-c
 // weapon-service nodes
 
 test('OVH-01c3 gunner_steady_hands — above 20 % cruise the player\'s guns do not spread', () => {
-  // The draw count lives on the harness rng: with the node, the spread stream
+  // The draw count lives on the saved weapon stream: with the node, the spread stream
   // must not be touched at all (0 draws); the authored path draws 2 per shot.
   const runCounted = (nodes, speed) => {
-    let draws = 0;
-    const rng = () => { draws++; return 0.9; };
     const { state, bus, player } = makeState(nodes);
     player.cap = 10000;
     player.combatSpeed = 200;
@@ -280,9 +280,10 @@ test('OVH-01c3 gunner_steady_hands — above 20 % cruise the player\'s guns do n
     state.entityIndex = { weaponShips: [player], ships: [player], projectiles: [], vectorMines: [] };
     state.entityList = [player];
     state.input.fire = true;
-    const { w } = makeWeaponsCtx(state, bus, { rng });
+    const { w } = makeWeaponsCtx(state, bus);
+    const before = state.weaponsEntropy?.draws ?? 0;
     w.update(1 / 60, state);
-    return { dirs: fires(bus, 'player').map((e) => e.p.dir), draws };
+    return { dirs: fires(bus, 'player').map((e) => e.p.dir), draws: (state.weaponsEntropy?.draws ?? 0) - before };
   };
   // 60 > 0.2 × 200: with the node the barrel holds the bare line — and never
   // even touches the spread stream.
@@ -300,22 +301,14 @@ test('OVH-01c3 gunner_steady_hands — above 20 % cruise the player\'s guns do n
   assert.notEqual(slow.dirs[0], 0);
 });
 
-test('OVH-01c3 gunner_drum — the player\'s heat bar is twice as long (34 shots vs 17)', () => {
-  const run = (nodes) => {
-    const { state, bus, w, ship } = makeFireCtx(nodes,
-      [{ defId: 'wpn_pulse_laser_s', heatDissip: 0 }]);
-    const mount = ship.data.weapons[0];
-    for (let i = 0; i < 900 && (mount._heat || 0) < (mount.heatMax || 100); i++) {
-      w.update(1 / 60, state);
-    }
-    return { count: fires(bus, 'player').length, heatMax: mount.heatMax };
-  };
-  const plain = run([]);
-  assert.equal(plain.heatMax, undefined, 'no node — the mount inherits the authored 100');
-  assert.equal(plain.count, 17, '17 six-point shots peg a 100 bar');
-  const drum = run(['gunner_drum']);
-  assert.equal(drum.heatMax, 200, 'the stamped bar is doubled');
-  assert.equal(drum.count, 34, 'the doubled bar takes exactly twice the shots');
+test('OVH-01c3 gunner_drum adds one real shot per five discharges with no extra lockout', () => {
+  for (const withDrum of [false,true]) {
+    const {state,w,ship,bus} = makeFireCtx(withDrum ? ['gunner_drum'] : [], [{defId:'wpn_pulse_laser_s'}]);
+    for (let i = 0; i < 80; i++) w.update(1 / 60, state);
+    assert.equal(fires(bus,'player').length,10);
+    assert.equal([...state.entities.values()].filter(e => e.type === 'projectile').length,withDrum ? 12 : 10);
+    assert.equal(ship.data.weapons[0]._heat,0);
+  }
 });
 
 test('OVH-01c3 gunner_spin_up — held Hose stream spools to ×1.8 at two seconds; release resets', () => {
@@ -329,9 +322,10 @@ test('OVH-01c3 gunner_spin_up — held Hose stream spools to ×1.8 at two second
     const ticks = (n) => {
       for (let i = 0; i < n; i++) {
         const before = bus.emitted.length;
+        const carry = mount._cooldown > 0 ? Math.max(0, DT - mount._cooldown) : 0;
         w.update(DT, state);
         if (bus.emitted.some((e, idx) => idx >= before && e.ev === 'combat:fire')) {
-          lastCd = mount._cooldown;
+          lastCd = mount._cooldown + carry;
         }
       }
     };
@@ -359,7 +353,7 @@ test('OVH-01c3 gunner_spin_up — held Hose stream spools to ×1.8 at two second
   // A non-Hose mount on the same held trigger keeps its own cadence.
   const pew = run(['gunner_spin_up'], 'wpn_pulse_laser_s');
   pew.ticks(150);
-  assert.ok(Math.abs(pew.lastCdRef() - 1 / 5.5) < 1e-9, 'Pew cadence is untouched by the Hose ramp');
+  assert.ok(Math.abs(pew.lastCdRef() - 1 / 7.5) < 1e-9, 'Pew cadence is untouched by the Hose ramp');
 });
 
 test('OVH-01c3 gunner_ricochet — the player\'s bullet skips off a rock once at 80 % speed', () => {
@@ -382,13 +376,13 @@ test('OVH-01c3 gunner_ricochet — the player\'s bullet skips off a rock once at
     state.entities.set(proj.id, proj);
     return { state, bus, rock, proj, w };
   };
-  const emitHit = (state, rock, proj, ownerId) => {
+  const emitHit = (w, state, rock, proj, ownerId) => {
     const receipt = surfaceContactFromBodies(proj, rock, {
       point: { x: rock.pos.x, z: rock.pos.z },
       normal: { x: -1, z: 0 },
       velocity: { x: proj.vel.x, z: proj.vel.z },
     }, state.tick);
-    state.bus.emit('projectile:hit', {
+    const payload = {
       projectileId: proj.id, targetId: rock.id, ownerId,
       damage: 10, damageType: 'kinetic', pos: { x: rock.pos.x, z: rock.pos.z },
       approach: { x: 1, z: 0 }, normal: { x: -1, z: 0 },
@@ -396,28 +390,30 @@ test('OVH-01c3 gunner_ricochet — the player\'s bullet skips off a rock once at
       targetVelocity: { x: 0, z: 0 },
       weaponId: 'wpn_pulse_laser_s',
       receipt,
-    });
+    };
+    // The contact owner decides retirement before the event is published.
+    const decision = w.resolveProjectileHit(payload);
+    state.bus.emit('projectile:hit', payload);
+    if (!decision.keepAlive) proj.alive = false;
+    return decision.keepAlive;
   };
   // With the node: reflect about the contact normal at 80 %, survive the kill
   // write physics issues right after the emit, and spend the once.
   {
-    const { state, rock, proj } = mk(['gunner_ricochet']);
-    emitHit(state, rock, proj, 'player');
+    const { w, state, rock, proj } = mk(['gunner_ricochet']);
+    assert.equal(emitHit(w, state, rock, proj, 'player'), true);
     assert.equal(proj.data.gunnerRicochetSpent, true, 'the skip is spent on first contact');
     assert.ok(Math.abs(proj.vel.x + 320) < 1e-6 && Math.abs(proj.vel.z) < 1e-6,
       `reflected at 80 % of incoming (got ${proj.vel.x},${proj.vel.z})`);
-    proj.alive = false;   // physics consumes the round immediately after this emit
-    assert.equal(proj.alive, true, 'the continuation swallowed the consume write');
+    assert.equal(proj.alive, true, 'the continuation prevented retirement');
     // Second wall: the once is spent — the round dies like any unpicked round.
-    emitHit(state, rock, proj, 'player');
-    proj.alive = false;
+    assert.equal(emitHit(w, state, rock, proj, 'player'), false);
     assert.equal(proj.alive, false, 'spent once — the second contact is fatal');
   }
   // Without the node: the same contact ends the round.
   {
-    const { state, rock, proj } = mk([]);
-    emitHit(state, rock, proj, 'player');
-    proj.alive = false;
+    const { w, state, rock, proj } = mk([]);
+    assert.equal(emitHit(w, state, rock, proj, 'player'), false);
     assert.equal(proj.alive, false, 'no node — the rock eats the shot');
     assert.equal(proj.data.gunnerRicochetSpent, undefined);
   }

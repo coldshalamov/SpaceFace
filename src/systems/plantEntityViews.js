@@ -39,6 +39,19 @@ export function plantWalkOrder(state) {
   return 'list';
 }
 
+// The live room roster in the exact source order the Map/list walks above use:
+// Map values first (insertion order), then an Array entities roster, then the
+// entityList fallback. Returns a live iterator/array for ONE caller scope —
+// callers must consume it in that scope and never store it: a transferred room
+// or a just-spawned body is seen by the next call, and a body removed before
+// its visit is skipped by the live iterator exactly as a direct walk skipped it.
+export function plantRoomBodies(state) {
+  const ents = state?.entities;
+  if (ents && typeof ents.values === 'function') return ents.values();
+  if (Array.isArray(ents)) return ents;
+  return Array.isArray(state?.entityList) ? state.entityList : EMPTY;
+}
+
 // An indexed game owns every body by id. Legacy stations-only inputs can
 // lack the map entry, but a different occupant always invalidates the row.
 export function plantOwnsBody(state, body) {

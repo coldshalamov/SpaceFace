@@ -388,7 +388,7 @@ function shardPose(layout, k, n, ctx) {
  * @returns {number} elements spawned.
  */
 export function spawnImpactStructuralBeats({
-  fx, rec, spec, lx, ly, lz, priority, reduced, forcedColors, hero,
+  fx, rec, spec, lx, ly, lz, priority, reduced, forcedColors, hero, skipSolids = false,
 }) {
   if (!fx || !rec || !spec) return 0;
   const presentation = resolveImpactPresentation(rec, { reduced, forcedColors, hero });
@@ -426,14 +426,8 @@ export function spawnImpactStructuralBeats({
     }
   }
 
-  // The body axis a large structure comes apart along: its own travel if it had any, else the
-  // surface tangent. Plates part across this axis so the break reads as a seam, not a puff.
-  let bodyAngle = Math.atan2(tz, tx);
-  if (rec.hasVelocity) {
-    const speed = Math.hypot(rec.vx, rec.vz);
-    if (speed > 1e-6) bodyAngle = Math.atan2(rec.vz, rec.vx);
-  }
-
+  // Separation follows the surface tangent, independent of translation.
+  const bodyAngle = Number.isFinite(rec.rot) ? rec.rot : Math.atan2(tz, tx);
   const radius = Math.max(0.05, rec.radiusWU);
   const serial = rec.serial | 0;
   const y = Number.isFinite(ly) ? ly : 0;
@@ -441,12 +435,13 @@ export function spawnImpactStructuralBeats({
   // sweeps visibly downrange instead of stopping dead at the kill point. Keyed solely off
   // rec.vx/vz (never nx/nz) so E2 unsigned normal-flip invariance holds verbatim.
   const carryMomentum = rec.eventClass === 'breakup' && rec.hasVelocity;
-  const carryVx = carryMomentum ? rec.vx * 0.78 : 0;
-  const carryVz = carryMomentum ? rec.vz * 0.78 : 0;
+  const carryVx = carryMomentum ? rec.vx : 0;
+  const carryVz = carryMomentum ? rec.vz : 0;
   let spawned = 0;
 
   for (let b = 0; b < beats.length; b++) {
     const row = beats[b];
+    if (skipSolids && (row.primitive === 'shard' || row.primitive === 'plate')) continue;
     for (let k = 0; k < row.count; k++) {
       resetImpactSpec(spec, priority, row, lx, y, lz);
       const ctx = {
@@ -463,6 +458,14 @@ export function spawnImpactStructuralBeats({
       };
       if (row.primitive === 'shard' || row.primitive === 'plate') poseSolid(spec, ctx);
       else poseLight(spec, ctx);
+      if (rec.eventClass === 'breakup' && (row.primitive === 'plate' || row.primitive === 'shard')) {
+        const omega = rec.angVel || 0;
+        spec.vx -= omega * (spec.z - lz);
+        spec.vz += omega * (spec.x - lx);
+        spec.angularVelocity += omega;
+        spec.x += carryVx * row.at;
+        spec.z += carryVz * row.at;
+      }
       let ok = false;
       if (row.primitive === 'blade') ok = fx.spawnBlade(spec);
       else if (row.primitive === 'arc') ok = fx.spawnArc(spec);
@@ -709,6 +712,8 @@ function poseSolid(spec, ctx) {
       // Plates keep their span and hold their heading; they part, they do not scatter.
       spec.drag = row.drag * 0.6;
       spec.angularVelocity = j2 * 1.1;
+      spec.pitch *= 0.14;
+      spec.roll *= 0.18;
       break;
     }
     case 'reflected-cone':
@@ -725,5 +730,5 @@ function poseSolid(spec, ctx) {
     spec.drag = Math.min(spec.drag, 0.72);
   }
   spec.vy = (reduced ? 0.4 : 1) * (0.6 + j1 * 1.8);
-  spec.angle = angle;
+  spec.angle = hullPanel ? bodyAngle + j0 * 0.18 : angle;
 }

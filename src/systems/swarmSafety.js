@@ -4,7 +4,8 @@
 import { resolvePhysicsBodySpec, physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
 import { SWARM_MIN_ARRIVAL_WU } from '../data/swarmMode.js';
-import { queryTypes } from '../core/entityQuery.js';
+import { entityIndexFresh, queryTypes, queryVersion, typeVersionKey } from '../core/entityQuery.js';
+import { collidesFlipEpoch, entityIndexVersion } from '../world/livingWorldViews.js';
 import { queryPlacementObstacles } from './spawnClearance.js';
 import {
   FOUNDRY_GATEHOUSE, foundryGatehouseBay, foundryHallContains, foundryHallOnFreightStrip, foundryHallOnPartition, rankFoundryDoors,
@@ -66,11 +67,11 @@ export function swarmPlacementIsClear(state, pos, radius, options = {}) {
   return placementIsClear(state, pos, radius, options, null);
 }
 
-function placementIsClear(state, pos, radius, options, footprints) {
+function placementIsClear(state, pos, radius, options, footprints, occupantsIn = null) {
   if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)
     || !Number.isFinite(radius) || radius < 0) return false;
   const useMapOrder = !!(state?.entities && typeof state.entities.values === 'function');
-  const occupants = queryPlacementObstacles(state, _placementScratch, useMapOrder ? 'map' : 'list',
+  const occupants = occupantsIn ?? queryPlacementObstacles(state, _placementScratch, useMapOrder ? 'map' : 'list',
     () => (useMapOrder ? state.entities.values() : (state?.entityList || [])));
   const skipHall = options.skipHallPieces === true;
   const useSpaceLevelBoxes = options.useSpaceLevelBoxes === true && options.velocity == null;
@@ -101,9 +102,32 @@ function placementIsClear(state, pos, radius, options, footprints) {
   return true;
 }
 
+// One occupants roster per seat search, reused only while the index's own
+// membership epoch is proven unchanged — the same latch spawnClearance's
+// snapshot cache reads (global membership version, solid lane versions,
+// collides-flip epoch). Pose, velocity, alive and spec reads stay live per
+// probe off the same entity objects. No latch (stale/absent index) enumerates
+// exactly as before.
+const SWARM_PLACEMENT_LANE_KEYS = Object.freeze([...SOLIDS].map(typeVersionKey));
+
+function placementEpoch(state) {
+  if (!entityIndexFresh(state)) return null;
+  const version = entityIndexVersion(state);
+  if (version == null) return null;
+  const lanes = queryVersion(state, SWARM_PLACEMENT_LANE_KEYS);
+  if (lanes < 0) return null;
+  return { version, lanes, collides: collidesFlipEpoch() };
+}
+
+function samePlacementEpoch(a, b) {
+  return !!a && !!b && a.version === b.version && a.lanes === b.lanes && a.collides === b.collides;
+}
+
 function makeSeatTest(state, radius, options, requireSeat = null) {
   let checked = false;
   let footprints = null;
+  let occupantsEpoch = null;
+  const ownOccupants = [];
   return pos => {
     // Reject out-of-room positions before testing any moving footprints.
     if (options.inside && !options.inside(pos)) return false;
@@ -111,10 +135,22 @@ function makeSeatTest(state, radius, options, requireSeat = null) {
     // while probing alternatives against the same occupants.
     if (checked) footprints ??= new Map();
     checked = true;
-    if (!placementIsClear(state, pos, radius, options, footprints)) return false;
+    const epoch = placementEpoch(state);
+    let useOccupants = null;
+    if (epoch && samePlacementEpoch(epoch, occupantsEpoch)) {
+      useOccupants = ownOccupants;
+    } else if (epoch) {
+      const useMapOrder = !!(state?.entities && typeof state.entities.values === 'function');
+      queryPlacementObstacles(state, ownOccupants, useMapOrder ? 'map' : 'list',
+        () => (useMapOrder ? state.entities.values() : (state?.entityList || [])));
+      occupantsEpoch = epoch;
+      useOccupants = ownOccupants;
+    }
+    if (!placementIsClear(state, pos, radius, options, footprints, useOccupants)) return false;
     if (!requireSeat || requireSeat(pos)) return true;
     // A caller's geometric predicate is the only outside work between probes.
     footprints?.clear();
+    if (!samePlacementEpoch(placementEpoch(state), occupantsEpoch)) occupantsEpoch = null;
     return false;
   };
 }

@@ -5,6 +5,8 @@
 // welds live on state.combat.lineHeadTies. Coupler and Clamp use native tether webs.
 
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
+import { queryStepCandidates, STEP_MASK } from '../core/spatialQuery.js';
+import { entityListPosition } from '../core/entityQuery.js';
 
 const WELD_TTL_S = 12;
 const MAX_LIVE_TIES = 3;
@@ -217,13 +219,25 @@ export function tickLineHeadBehaviors(state, attachments, dt, bus) {
   const held = targetId != null ? state.entities.get(targetId) : null;
 
   // Weld-on-touch: contact is center distance inside summed radii with a small skin.
+  // The FOOTPRINT gather is a box superset (query radius held.radius + 2 plus each
+  // candidate's radius), so the exact summed-radii disc test still gates every
+  // candidate. The winner is re-picked first in entityList order, exactly as the
+  // old whole-list walk's break picked it; one tie attempt, made or refused.
   if (headId === 'head_weld' && held) {
-    for (const other of state.entityList || []) {
-      if (!other || other.id === held.id || other.id === state.playerId || other.alive === false) continue;
+    const contacts = [];
+    queryStepCandidates(state, held.pos, (held.radius || 0) + 2, contacts,
+      STEP_MASK.ENTITIES | STEP_MASK.FOOTPRINT);
+    let winner = null;
+    let winnerPos = Infinity;
+    for (const other of contacts) {
+      if (other.id === held.id || other.id === state.playerId) continue;
       const reach = (held.radius || 0) + (other.radius || 0) + 2;
       const d = Math.hypot(other.pos.x - held.pos.x, other.pos.z - held.pos.z);
-      if (d <= reach) { tryWeldTie(state, player, held, other, bus); break; }
+      if (!(d <= reach)) continue;
+      const p = entityListPosition(state.entityList, other);
+      if (p >= 0 && p < winnerPos) { winnerPos = p; winner = other; }
     }
+    if (winner) tryWeldTie(state, player, held, winner, bus);
   }
 
   // Magnet: pull up to MAGNET_MAX_PULLS loose junk gently toward the held body, throttled to 4 Hz.
@@ -232,10 +246,12 @@ export function tickLineHeadBehaviors(state, attachments, dt, bus) {
     if (state.simTime - lh.lastAccreteAt >= 0.25) {
       lh.lastAccreteAt = state.simTime;
       const radius = MAGNET_MIN_RADIUS + (MAGNET_MAX_RADIUS - MAGNET_MIN_RADIUS) * 0.5;
-      const nearby = (state.entityList || [])
-        .filter(e => e && e.alive !== false && e.id !== held.id && e.id !== state.playerId
-          && isRockish(e)
-          && Math.hypot(e.pos.x - held.pos.x, e.pos.z - held.pos.z) <= radius)
+      // ENTITIES without FOOTPRINT: the grid disc test is centre distance <= radius,
+      // the same reach the old hypot filter applied. Filter/order/cap stay verbatim.
+      const gathered = [];
+      queryStepCandidates(state, held.pos, radius, gathered, STEP_MASK.ENTITIES);
+      const nearby = gathered
+        .filter(e => e.id !== held.id && e.id !== state.playerId && isRockish(e))
         .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
         .slice(0, MAGNET_MAX_PULLS);
       for (const junk of nearby) {

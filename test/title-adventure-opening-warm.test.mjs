@@ -269,3 +269,38 @@ test('a job that returned early is offered again, not marked done', async () => 
   r.runner.focusDoor('adventure', { source: 'focus' });
   assert.ok(await r.drive(() => done(r.marks, 'title-adventure-warm')), `offered again: ${r.marks.join(', ')}`);
 });
+
+// F1 (warm-dedupe fix round): a WebGL context restore keeps the same renderer/scene/camera and
+// resource generation but bumps contextRestoreSeq — completed lanes must re-offer, or the next
+// launch pays the full compile behind the veil on a scope that no longer holds linked programs.
+test('a context restore during a parked compile cannot mark the replacement device warm', async () => {
+  const r = rig({ fakeGlobal: true });
+  const starts = () => r.marks.filter((mark) => mark === 'title-pipeline-warm-start').length;
+  r.runner.start();
+  assert.ok(await r.drive(() => starts() === 1));
+  assert.equal(done(r.marks, 'title-pipeline-warm'), false);
+  r.gpu.owner.state.contextRestoreSeq = 1;
+  assert.ok(await r.drive(() => done(r.marks, 'title-pipeline-warm')));
+  r.runner.reset(); r.lanes.reoffer(); r.runner.start();
+  assert.ok(await r.drive(() => starts() === 2, 100), 'the restored device gets its own compile');
+});
+
+test('a context restore re-offers completed lanes', async () => {
+  // fakeGlobal: the real global lane runs long enough to hold the single active slot across
+  // the reoffer under test; the quick stand-in settles inside the idle drive.
+  const r = rig({ fakeGlobal: true });
+  r.runner.start();
+  r.runner.focusDoor('adventure', { source: 'focus' });
+  assert.ok(await r.drive(() => done(r.marks, 'title-adventure-warm')));
+  const starts = () => r.marks.filter((m) => m === 'title-adventure-warm-start').length;
+  const firstStarts = starts();
+  // Menu re-entry with an unchanged device scope: the completed lane stays done.
+  r.runner.reset(); r.lanes.reoffer(); r.runner.start();
+  await r.drive(() => false, 60);
+  assert.equal(starts(), firstStarts, 'same-scope reoffer does not rerun the completed lane');
+  // Context restore: only contextRestoreSeq moves.
+  r.gpu.owner.state.contextRestoreSeq = 1;
+  r.runner.reset(); r.lanes.reoffer(); r.runner.start();
+  assert.ok(await r.drive(() => starts() > firstStarts, 600),
+    'context restore re-offered the completed adventure lane');
+});

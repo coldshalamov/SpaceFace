@@ -108,6 +108,22 @@ export const EXPLOSION_SCHEDULES = Object.freeze({
   ]),
 });
 
+// One normalized burn. Secondary is a separate authored vent, never a replay
+// of ignition. Compact bodies shed their edges directly into the smoke tail.
+function burn(duration, compact = false) {
+  return schedule(duration, [
+    { phase: 'ignition', at: 0 },
+    ...compact ? [] : [
+      { phase: 'roll', at: duration * 0.12 },
+      { phase: 'curl', at: duration * 0.23 },
+    ],
+    { phase: 'secondary', at: duration * 0.38 },
+    { phase: 'debris', at: duration * 0.43 },
+    { phase: 'residue', at: duration * 0.49 },
+  ]);
+}
+export const BURNS = { small: burn(0.58, true), ordinary: burn(1.55), heavy: burn(2.05), capital: burn(2.6) };
+
 // Cause schedules are presentation grammar, not damage timing. Generic receipts retain the exact
 // accepted class schedules above; immutable non-generic receipts select a distinct causal cadence.
 // The exported set is the ordinary-class reference used by checks and art review.
@@ -178,7 +194,7 @@ const EXPLOSION_CAUSE_CLASS_SCHEDULES = Object.freeze(Object.fromEntries(
 /** How far through its authored schedule a live entry is, 0..1. Retired entries read as done. */
 function scheduleProgress(entry) {
   if (!entry || !entry.active) return 1;
-  const scheduleDef = explosionScheduleFor(entry.classId, entry.cause);
+  const scheduleDef = entry.schedule;
   const duration = scheduleDef.duration > 1e-6 ? scheduleDef.duration : 1;
   const progress = entry.age / duration;
   return progress < 0 ? 0 : (progress > 1 ? 1 : progress);
@@ -231,6 +247,7 @@ export class PhasedExplosionLifecycle {
       normalZ: 0,
       targetVelocityX: 0,
       targetVelocityZ: 0,
+      angVel: 0, rot: NaN,
       sourceType: null,
     }));
   }
@@ -280,6 +297,7 @@ export class PhasedExplosionLifecycle {
         this.truncated++;
         return null;
       }
+      this._releaseLight(entry);
       this.evicted++;
     } else {
       this.activeCount++;
@@ -305,10 +323,27 @@ export class PhasedExplosionLifecycle {
     entry.phaseIndex = 0;
     entry.x = finite(input.x, 0);
     entry.z = finite(input.z, 0);
+    entry.centerX = entry.x;
+    entry.centerZ = entry.z;
+    entry.x = finite(input.breach?.x, entry.x);
+    entry.z = finite(input.breach?.z, entry.z);
+    entry.materialId = input.materialId;
+    entry.mass = input.mass;
+    entry.hasDirection = length > 1e-8;
+    entry.combustible = input.materialId === 'fuel' || input.materialId === 'reactor';
+    entry.killFlash = input.killFlash === true;
+    entry.secondary = input.secondary === true;
+    entry.energy = input.energy;
+    entry.extent = input.extent ?? input.radius;
+    entry.power = input.power ?? 1;
+    entry.impulseX = input.impulseX ?? input.targetVelocity?.x ?? 0;
+    entry.impulseZ = input.impulseZ ?? input.targetVelocity?.z ?? 0;
+    entry.angle = input.angle ?? Math.atan2(dz, dx);
     entry.radius = Math.max(1, finite(input.radius, 3));
     entry.dirX = dx;
     entry.dirZ = dz;
     entry.cause = normalizeExplosionCause(input.cause);
+    entry.schedule = entry.combustible ? BURNS[classId] : explosionScheduleFor(classId, entry.cause);
     const normal = input.normal || null;
     let nx = finite(normal && normal.x, 0);
     let nz = finite(normal && normal.z, 0);
@@ -326,6 +361,8 @@ export class PhasedExplosionLifecycle {
     const targetVelocity = input.targetVelocity || null;
     entry.targetVelocityX = finite(targetVelocity && targetVelocity.x, 0);
     entry.targetVelocityZ = finite(targetVelocity && targetVelocity.z, 0);
+    entry.angVel = finite(input.angVel, 0);
+    entry.rot = Number.isFinite(input.rot) ? input.rot : NaN;
     entry.sourceType = input.sourceType || null;
     return entry;
   }
@@ -339,12 +376,21 @@ export class PhasedExplosionLifecycle {
     for (let entryIndex = 0; entryIndex < this.entries.length; entryIndex++) {
       const entry = this.entries[entryIndex];
       if (!entry.active) continue;
+      entry.frameStart = entry.age;
       entry.age += step;
-      const scheduleDef = explosionScheduleFor(entry.classId, entry.cause);
+      const scheduleDef = entry.schedule;
+      // A jump past the end must not mint a fresh burst on the retirement frame.
+      if (entry.combustible && entry.age >= scheduleDef.duration) {
+        this._release(entry);
+        continue;
+      }
       while (entry.phaseIndex < scheduleDef.events.length) {
         const event = scheduleDef.events[entry.phaseIndex];
         if (event.at > entry.age) break;
-        emit(event.phase, entry, entry.phaseIndex);
+        if (event.phase !== 'secondary' || entry.secondary) {
+          entry.phaseAt = event.at;
+          emit(event.phase, entry, entry.phaseIndex);
+        }
         entry.phaseIndex++;
       }
       if (entry.age >= scheduleDef.duration) this._release(entry);
@@ -370,8 +416,14 @@ export class PhasedExplosionLifecycle {
     };
   }
 
+  _releaseLight(entry) {
+    if (entry.lightSource) entry.lightPool?.releaseEffect(entry.lightSource);
+    entry.lightSource = entry.lightPool = null;
+  }
+
   _release(entry) {
     if (!entry.active) return;
+    this._releaseLight(entry);
     entry.active = false;
     entry.serial = -1;
     entry.admissionSerial = -1;
@@ -386,6 +438,8 @@ export class PhasedExplosionLifecycle {
     entry.normalZ = 0;
     entry.targetVelocityX = 0;
     entry.targetVelocityZ = 0;
+    entry.angVel = 0;
+    entry.rot = NaN;
     entry.sourceType = null;
     this.activeCount = Math.max(0, this.activeCount - 1);
   }

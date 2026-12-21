@@ -3,6 +3,10 @@
 // exactly the bodies the sim's own catch test selects, the throw vector and predicted paths, the
 // slow-time grey-out uniform, and the release flash. Nothing here boots a game.
 import test from 'node:test';
+import { createSimulation, SIM_DT } from '../src/core/sim.js';
+import { physics } from '../src/core/physics.js';
+import { telekinesis } from '../src/systems/telekinesis.js';
+import { SWARM_RULESET } from '../src/data/swarmRuleset.js';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
@@ -107,7 +111,7 @@ test('a box is a 6 percent cream fill under segmented spray strokes over a dark 
   r.vfx.dispose();
 });
 
-test('brackets land on exactly the bodies the shared catch test selects, never the player', () => {
+test('opposed pads land on exactly the bodies the shared catch test selects, never the player', () => {
   const r = rig();
   const tk = r.state.player.telekinesis;
   tk.phase = 'aim';
@@ -370,8 +374,8 @@ test('a cast flashes and collapses the panels in about 120 ms and streaks the th
   assert.equal(r.tick(16), true);
   assert.equal(r.vfx._debug.collapse.n, 1);
   assert.ok(r.quads(r.mesh(GLOW)) > 5, 'the collapsing sprayed panel and its strokes');
-  // 8 bracket-flash arms at 1.3x on the thrown body for 60 ms, plus its one streak.
-  assert.equal(r.quads(r.mesh(MARKS)), 9, 'the 1.3x bracket flash plus one streak on the thrown body');
+  // Two four-piece jaws and the accepted exit edge.
+  assert.equal(r.quads(r.mesh(MARKS)), 9, 'the opened pads plus one streak on the thrown body');
   for (let i = 0; i < 4; i++) r.tick(60);
   assert.equal(r.vfx._debug.collapse.n, 0);
   for (let i = 0; i < 12; i++) r.tick(60);
@@ -476,7 +480,7 @@ test('entry beat: a settled box whose coords shift slightly at the same slot (si
   r.vfx.dispose();
 });
 
-test('release beat: the box collapses onto its caught body bracket square, hides at 120 ms, and the body flashes 1.3x for 60 ms', () => {
+test('release beat: the box collapses onto its caught body bracket square, hides at 120 ms, and the pads open for 60 ms', () => {
   const r = rig();
   const tk = r.state.player.telekinesis;
   tk.phase = 'aim';
@@ -488,15 +492,10 @@ test('release beat: the box collapses onto its caught body bracket square, hides
   r.tick(16);
   const tgt = r.vfx._debug.collapse.box[0];
   assert.ok(tgt.has && (tgt.tx0 + tgt.tx1) / 2 === 80 && (tgt.tz0 + tgt.tz1) / 2 === 50, 'release target is the caught body bracket square');
-  // Bracket flash: a corner vertex sits at the 1.3x square (offset 19.5 per axis from the body).
   const mpos = r.mesh(MARKS).geometry.attributes.position.array;
-  const mn = r.quads(r.mesh(MARKS));
-  let flashCorner = false;
-  for (let i = 0; i < mn * 12; i += 3) {
-    const d = Math.hypot(mpos[i] - 80, mpos[i + 2] - 50);
-    if (d > 25 && d < 30) flashCorner = true;
-  }
-  assert.ok(flashCorner, 'a 1.3x bracket-flash corner is drawn on the caught body');
+  const top = (mpos[2] + mpos[11]) / 2;
+  const bottom = (mpos[50] + mpos[59]) / 2;
+  assert.ok(top < 39 && bottom > 61, 'both pads opened away from the surface');
   r.tick(44); // 60 ms since the cast: the flash is over, the streak carries on
   assert.equal(r.quads(r.mesh(MARKS)), 1, 'only the streak remains after the 60 ms flash');
   const gpos = r.mesh(GLOW).geometry.attributes.position.array;
@@ -549,4 +548,62 @@ test('dispose removes the root from the scene and clears the grey-out', () => {
   r.vfx.dispose();
   assert.equal(SLOW_TIME_POST_UNIFORMS.uSlowTime.value, 0);
   assert.equal(r.scene.children.length, 0);
+});
+
+
+test('real orbit springs leave separate occupied tracks and retire a removed life before ID reuse', async () => {
+  const sim = createSimulation({ seed: 733, systems: [telekinesis, physics] });
+  const { state } = sim;
+  state.mode = 'flight';
+  state.run = { kind: 'survival', phase: 'active', ruleset: SWARM_RULESET, wave: 1 };
+  const pilot = sim.spawn({ type: 'ship', isPlayer: true, pos: { x: 0, z: 0 }, mass: 30, radius: 9, hull: 100 });
+  state.playerId = pilot.id;
+  const plate = (x,z,mass,id) => sim.spawn({ id, type: 'wreck', pos: { x,z }, vel: { x: 0,z: 0 },
+    mass, radius: 5, hull: 50, hullMax: 50, collides: true, physicsBody: { radius: 5, mass, dynamic: true },
+    data: { fracturePiece: 'seam' } });
+  const a = plate(65,-30,10), b = plate(65,30,20);
+  const boxed = sim.spawn({ type: 'asteroid', pos: { x: 150, z: 0 }, vel: { x: 0, z: 0 },
+    radius: 6, mass: 40, hull: 100, collides: true, physicsBody: { radius: 6, mass: 40, dynamic: true } });
+  const view = createTelekinesisVfx({ THREE, scene: new THREE.Scene(), eventTarget: null });
+  const owner = sim.registry.get('physics');
+  const step = (...edges) => {
+    state.input.telekinesisEdges = edges;
+    sim.step();
+    view.update(state, null, { wallDt: SIM_DT, reduced: true });
+  };
+  const track = id => view._debug.tracks.slots.find(t => t.id === id);
+  try {
+    assert.equal(await owner.prepareBackend(state), true);
+    step({ kind: 'right', pressed: true, x: 30, z: -70 });
+    step({ kind: 'right', pressed: false, x: 175, z: 70 });
+    assert.equal(track(a.id).n, 1);
+    assert.equal(track(b.id).n, 1);
+    step({ kind: 'cancel', pressed: true, x: 0, z: 0 });
+    assert.equal(state.player.telekinesis.lastCast, null);
+    assert.ok(view._debug.streaks.every(s => s.id == null));
+    const opening = view._debug.interruptions.find(f => f.id === boxed.id);
+    assert.ok(opening && opening.age < BODY_FLASH_S, 'cancel opens the boxed pads without a throw');
+    assert.equal(opening.x, boxed.pos.x);
+    for (let i = 0; i < 24; i++) step();
+    assert.ok(track(a.id).n > 2 && track(b.id).n > 2);
+    assert.equal(track(a.id).x[0], a.pos.x);
+    assert.equal(track(b.id).z[0], b.pos.z);
+    assert.notEqual(track(a.id).z[0], track(b.id).z[0]);
+    const id = a.id, generation = a.occupantGeneration;
+    sim.helpers.removeEntity(id);
+    step();
+    assert.equal(track(id), undefined);
+    assert.ok(track(b.id).n > 2);
+    const next = plate(310,180,10,id);
+    assert.equal(next.id, id);
+    assert.notEqual(next.occupantGeneration, generation);
+    step();
+    assert.equal(track(next.id), undefined);
+    assert.ok(track(b.id).n > 2);
+  } finally {
+    view.dispose();
+    owner._disableSg02DynamicAuthority();
+    sim.registry.get('telekinesis').destroy();
+    sim.dispose();
+  }
 });

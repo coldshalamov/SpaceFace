@@ -5,12 +5,15 @@ import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, writeFileSync, writeSync } from 'node:fs';
 import { hostname, release } from 'node:os';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { DELETES_CLEAR_GUIDANCE, verifyCandidateDeletes } from '../lib/landingDeletes.mjs';
+import { DELETES_CLEAR_GUIDANCE, foundationLandingChecker, readFoundationJobsAt, verifyCandidateDeletes } from '../lib/landingDeletes.mjs';
 import { validatePlayerJourneyReport } from '../lib/playerJourney.mjs';
 import { selectOwnerCases } from '../test-kit/ownerCases.mjs';
+import {
+  computeReplayFingerprint, readReplayFingerprintRecord, replayFingerprintMatches, writeReplayFingerprintRecord,
+} from '../engine/replayFingerprint.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const HASH = /^[a-f0-9]{64}$/;
@@ -19,6 +22,7 @@ const CONTRACTS = [
   'input-ring', 'tether-presented-pointer-worker', 'worker-pause-input-lifecycle',
   'frame-clock-traces', 'hud-marker-canvas', 'opening-waypoint-ownership', 'behaviour-lock-floors',
   'sim-worker-graph-no-bare-imports', 'retail-frame-recorder', 'ui-css-sidecars',
+  'reference-append-only-safety', 'replay-fingerprint',
 ].map(name => `test/${name}.test.mjs`);
 const EXPECTATION = 'test/47a.telemetry.save-v27.expected.json';
 const json = path => JSON.parse(readFileSync(path, 'utf8'));
@@ -118,30 +122,35 @@ function resolveInputs({ root, cleanRoot, commit, deadline, green }) {
   return { base, changed, identity };
 }
 
-function npmQuick() {
-  let cli = process.env.npm_execpath;
-  if (!cli && process.platform === 'win32') {
-    cli = [dirname(process.execPath), ...(process.env.PATH || '').split(delimiter)]
-      .map(dir => join(dir.replace(/^"|"$/g, ''), 'node_modules/npm/bin/npm-cli.js')).find(existsSync);
-    if (!cli) throw new Error('npm-cli.js not found');
-  }
-  return { command: cli ? process.execPath : 'npm', args: [...(cli ? [cli] : []), 'run', '-s', 'check:sim:quick'] };
+// Replay ownership (GATE-8): the gate never runs the sim CLI itself. Every
+// replay verdict comes from the behaviour-lock command's --json summary, and
+// the summary is judged whole: right schema, zero failures, and exactly the
+// manifest replays asked for — an incomplete run can never pass as a subset.
+const BEHAVIOUR_LOCK_SUMMARY_SCHEMA = 'spaceface.behaviourLock.summary.v1';
+function manifestReplays(cleanRoot) {
+  const manifest = json(join(cleanRoot, 'design/program/engine/replays/manifest.json'));
+  const ids = manifest.replays?.map(spec => spec.id);
+  if (!ids?.length || ids.some(id => typeof id !== 'string' || !id.trim() || id.includes(','))
+      || new Set(ids).size !== ids.length) throw new Error('Invalid or duplicate replay selection');
+  return manifest.replays;
 }
 
-function verifyQuick(output, envelope) {
-  const result = JSON.parse(output);
-  const criteria = envelope.acceptanceCriteria;
-  const expected = criteria?.authoritativeHashByReloadAt?.['600'] ?? criteria?.authoritativeHash;
-  if (result.schema !== 'spaceface.sfSimResult.v1' || result.deterministic !== true || result.command !== 'run'
-      || result.scenario !== '47a' || result.seed !== 47 || result.ticks !== 720 || result.repeat !== 2
-      || result.reloadAt !== 600 || result.inputTape !== 'test/47a.inputs.json'
-      || envelope.seed !== result.seed || envelope.sourceInputTape !== result.inputTape) {
-    throw new Error('Incomplete or wrong 47-A replay (seed 47, 720 ticks, two runs, reload 600)');
+async function behaviourLockCheck({ run, commit }, wanted) {
+  const selection = '--only=' + wanted.join(',');
+  const args = ['scripts/engine/behaviour-lock.mjs', 'check', selection, '--jobs=1', '--json', '--candidate=' + commit];
+  const output = await run({ args });
+  let summary;
+  try { summary = JSON.parse(String(output).trim()); }
+  catch { throw new Error(`behaviour-lock check ${selection} returned no JSON summary`); }
+  const rows = Array.isArray(summary?.replays) ? summary.replays : [];
+  const firstBad = rows.find(row => row?.ok !== true);
+  if (summary?.schema !== BEHAVIOUR_LOCK_SUMMARY_SCHEMA || summary.mode !== 'check'
+      || summary.ok !== true || summary.failures !== 0
+      || rows.length !== wanted.length || rows.some((row, i) => row?.id !== wanted[i] || row.ok !== true)) {
+    throw new Error(firstBad?.line || summary?.error
+      || `Incomplete behaviour-lock check ${selection} (${rows.length}/${wanted.length} replays)`);
   }
-  if (!HASH.test(expected) || result.sha256 !== expected) {
-    throw new Error(`47-A expected ${expected}, got ${result.sha256}`);
-  }
-  return { sha256: result.sha256 };
+  return summary;
 }
 
 export async function deletesStage({ root, commit, base = null, deadline, manifests }) {
@@ -208,9 +217,82 @@ async function casesStage({ cleanRoot, changed = [], run, env: baseEnv = {} }) {
   return result;
 }
 
-async function replay({ cleanRoot, run }) {
+// The quick deterministic proof (GATE-8): the known 47-A fixture as ONE
+// behaviour-lock case (--only=adv-47a). This stage owns adv-47a — the lockset
+// below excludes it, so the fixture is judged exactly once per gate.
+// Main and reload hashes are pinned independently, by the fields that actually
+// carry them: the reload hash is the envelope's authoritative hash (the
+// --reload-at 600 run check:sim pins, per-reload override when present), and
+// the main (canonicalized-at-600) hash is the behaviour-lock expected file's
+// final.sha256. They differ while reloadExact LIFE-W10 is open, so neither
+// may stand in for the other.
+async function replay(context) {
+  const { cleanRoot } = context;
   const envelope = json(join(cleanRoot, EXPECTATION));
-  return verifyQuick(await run(npmQuick()), envelope);
+  const spec = manifestReplays(cleanRoot).find(row => row.id === 'adv-47a');
+  if (spec?.kind !== 'sf-sim-47a' || spec.seed !== 47 || spec.ticks !== 720 || spec.reloadAt !== 600
+      || spec.inputs !== 'test/47a.inputs.json' || spec.golden !== EXPECTATION
+      || envelope.seed !== spec.seed || envelope.sourceInputTape !== spec.inputs
+      || envelope.sourceScenarioContract !== 'src/data/scenarios/47a.scenario.json') {
+    throw new Error('Incomplete or wrong 47-A replay (seed 47, 720 ticks, reload 600)');
+  }
+  const reloadExpected = envelope.acceptanceCriteria?.authoritativeHashByReloadAt?.['600']
+    ?? envelope.acceptanceCriteria?.authoritativeHash;
+  const mainExpected = json(join(cleanRoot, 'design/program/engine/replays/adv-47a.expected.json'))?.final?.sha256;
+  const summary = await behaviourLockCheck(context, ['adv-47a']);
+  const row = summary.replays[0];
+  const mainSha256 = row.mainSha256;
+  const reloadSha256 = row.reloadSha256;
+  if (!HASH.test(String(mainExpected ?? '')) || !HASH.test(String(reloadExpected ?? ''))
+      || !HASH.test(String(mainSha256 ?? '')) || !HASH.test(String(reloadSha256 ?? ''))) {
+    throw new Error('Incomplete or wrong 47-A replay (seed 47, 720 ticks, reload 600)');
+  }
+  if (mainSha256 !== mainExpected) throw new Error(`47-A main expected ${mainExpected}, got ${mainSha256}`);
+  if (reloadSha256 !== reloadExpected) throw new Error(`47-A reload expected ${reloadExpected}, got ${reloadSha256}`);
+  return { sha256: mainSha256, mainSha256, reloadSha256 };
+}
+
+// Replay lockset (GATE-9): reuse the recorded pass only when the
+// complete-input fingerprint still matches; on a miss run every replay the
+// sim-47a stage does not own once (serially, inside behaviour-lock) and record
+// the new fingerprint. An incomplete fingerprint never reuses and never
+// records. adv-47a is excluded here: sim-47a above judges it on every gate
+// (bounded, always-run), so a lockset run must never judge it a second time.
+async function lockset(context) {
+  const { cleanRoot, root, commit, log } = context;
+  const specs = manifestReplays(cleanRoot).filter(spec => spec.id !== 'adv-47a');
+  const wanted = specs.map(spec => spec.id);
+  if (!wanted.length) return { reused: false, complete: false, replays: 0 };
+  // CI always judges the candidate and never publishes a local cache pass.
+  const fingerprint = context.env?.CI === 'true' ? null : computeReplayFingerprint({ root: cleanRoot });
+  const recordPath = join(root, 'build', 'gate-cache', 'replay-fingerprint.json');
+  const recorded = fingerprint?.complete && readReplayFingerprintRecord(recordPath);
+  if (replayFingerprintMatches(recorded, fingerprint, wanted)) {
+    // A matching tree can have different landing history. A reload exception
+    // that has since landed must still fail the same way as a fresh check.
+    const todos = specs.filter(spec => spec.reloadExact);
+    if (todos.length) {
+      const jobs = readFoundationJobsAt(cleanRoot);
+      const checker = foundationLandingChecker(jobs, { root, ref: commit, deadline: context.deadline });
+      for (const spec of todos) {
+        const job = jobs.find(item => item.id === spec.reloadExact.todo);
+        if (!job || checker.isLanded(job)) throw new Error(`${spec.id}: invalid reload exception ${spec.reloadExact.todo}`);
+      }
+    }
+    return { reused: true, fingerprint: fingerprint.digest, replays: recorded.replays };
+  }
+  const summary = await behaviourLockCheck(context, wanted);
+  if (fingerprint?.complete) {
+    try {
+      writeReplayFingerprintRecord(recordPath, { fingerprint, commit, replays: summary.replays.length, replayIds: wanted });
+    } catch (error) {
+      log?.(`replay fingerprint record not written (${error.message}); next gate re-runs the lockset\n`);
+    }
+  }
+  return {
+    reused: false, fingerprint: fingerprint?.digest, complete: fingerprint?.complete ?? false,
+    replays: summary.replays.length,
+  };
 }
 
 // The short player journey's row contract lives in scripts/lib/playerJourney.mjs:
@@ -329,7 +411,10 @@ const stages = {
   // 6 minutes on the lead's laptop.
   cases:           { depth: 'landing', ms: 900_000, check: casesStage },
   'sim-47a':       { depth: 'landing', ms: 180_000, check: replay },
-  lockset:         { depth: 'landing', ms: 300_000, check: null },
+  // A fingerprint hit is instant; a miss runs every non-47a replay serially
+  // (adv-47a belongs to sim-47a above), so the stage carries the
+  // cases-stage allowance (GATE-9).
+  lockset:         { depth: 'landing', ms: 900_000, check: lockset },
   deletes:         { depth: 'landing', ms: 300_000, check: deletesStage },
   retail:          { depth: 'release', ms: 360_000, check: retail },
   'player-bundle': { depth: 'release', ms: 780_000, check: playerBundle },

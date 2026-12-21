@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
@@ -55,11 +56,7 @@ test('47-A spawns a heavy tow body; mining does not deliver it, docking on the l
   const attachments = createAttachmentService({ state: h.state, catalog, helpers, bus: h.bus });
   const kernel = { attachments, catalog: { attachments: catalog.attachments } };
   const registry = { get: name => name === 'actions' || name === 'combat' ? { kernel } : null };
-  h.state.spatialHash = { queryRadius(x, z, radius, out) {
-    for (const entity of h.state.entityList) {
-      if (entity.alive !== false && Math.hypot(entity.pos.x - x, entity.pos.z - z) <= radius + (entity.radius || 0)) out.push(entity);
-    }
-  } };
+  buildStepSpatialQuery(h.state);
   h.state.player.targetId = sample.id;
   h.state.player.targetKind = 'object';
   h.state.input.aimWorld = { ...sample.pos };

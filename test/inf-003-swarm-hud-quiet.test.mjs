@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { survivalHud } from '../src/ui/survivalHud.js';
-import { ui } from '../src/ui/uiRoot.js';
+import { createSwarmRunHud } from '../src/ui/swarmHudLayer.js';
 
 const writes = { text: 0, style: 0, attr: 0, hidden: 0, classToggle: 0 };
 function resetWrites() {
@@ -102,23 +102,24 @@ function mount() {
   const state = swarmState();
   const hud = Object.create(survivalHud);
   hud.init({ state, bus });
-  // FX-20: the UI root frames the one Swarm run display from this HUD's model.
-  const frame = () => { hud.update(1 / 60, state); ui._frameSwarmRunDisplay(state, hud); };
-  frame();
+  const plate = createSwarmRunHud({ bus, readView: (st) => hud.swarmRunView(st) });
+  hud.update(1 / 60, state);
+  plate.update(state);
   resetWrites();
   return {
     hud, bus, state,
     dom: () => hud._dom,
-    swarmDom: () => ui.swarmRunDisplay && ui.swarmRunDisplay.dom,
+    swarmDom: () => plate.dom,
     step(n = 1) {
       for (let i = 0; i < n; i++) {
         state.simTime += 1 / 60;
         state.tick += 1;
-        frame();
+        hud.update(1 / 60, state);
+        plate.update(state);
       }
     },
     done() {
-      ui._dropSwarmRunDisplay();
+      plate.destroy();
       hud.destroy();
       restore();
     },

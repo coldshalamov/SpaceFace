@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery, flushStepSpatialCounters, queryStepRadius } from '../src/core/spatialQuery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -604,7 +605,7 @@ test('orbitNodes reads the published telemetry owner and nulls when the channel 
   assert.equal(absent.orbitNodes, null);
 });
 
-test('spatialQueries reads real published step-query counters from perfRuntime and ignores legacy state.spatialHash', () => {
+test('spatialQueries reads real published step-query counters from perfRuntime', () => {
   const player = makePlayer(1);
   const { ctx, state } = makeCtx({
     playerId: 1,
@@ -612,20 +613,24 @@ test('spatialQueries reads real published step-query counters from perfRuntime a
     entityList: [player],
     perfRuntime: null,
   });
-  state.spatialHash = { diagnostics: { queries: 999 } };
+  buildStepSpatialQuery(state);
 
   assert.equal(readCrucibleLabTelemetry(ctx).spatialQueries, null,
-    'without perfRuntime, legacy state.spatialHash.diagnostics.queries is never read');
+    'a grid without a published perf runtime has no telemetry');
 
   const perf = ensurePerfRuntime(state);
   assert.equal(readCrucibleLabTelemetry(ctx).spatialQueries, 0,
-    'fresh perfRuntime starts at zero and ignores legacy state.spatialHash');
+    'fresh perfRuntime starts at zero');
 
-  perf.recordSpatialQuery({ builds: 1, rebuilds: 1, queries: 4, candidates: 19 });
+  const publish = count => {
+    for (let i = 0; i < count; i++) queryStepRadius(state, { x: 0, z: 0 }, 20, []);
+    flushStepSpatialCounters(state, perf);
+  };
+  publish(4);
   assert.equal(readCrucibleLabTelemetry(ctx).spatialQueries, 4,
     'published step queries reach Combat Lab telemetry');
 
-  perf.recordSpatialQuery({ queries: 3, candidates: 11 });
+  publish(3);
   assert.equal(readCrucibleLabTelemetry(ctx).spatialQueries, 7,
     'step queries accumulate across updates');
 

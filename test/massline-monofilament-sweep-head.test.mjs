@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -143,15 +144,7 @@ test('an active Monofilament line queries a bounded corridor instead of scanning
     shipLike: [h.player, h.victim],
   };
 
-  const queries = [];
-  h.state.spatialHash = {
-    diagnostics: { activeBuckets: 1 },
-    queryRadius(x, z, radius, out) {
-      queries.push({ x, z, radius });
-      out.push(h.victim);
-      return out;
-    },
-  };
+  const grid = buildStepSpatialQuery(h.state);
   Object.defineProperty(h.state.entities, 'values', {
     value() { throw new Error('Monofilament performed an all-entity scan'); },
   });
@@ -159,9 +152,10 @@ test('an active Monofilament line queries a bounded corridor instead of scanning
   h.system.update(DT, h.state);
 
   assert.equal(h.sweeps.length, 1, 'the same crossing still produces its cut');
-  assert.equal(queries.length, 1, 'one spatial query owns candidate admission');
-  assert.ok(queries[0].radius > 50 && queries[0].radius < 96,
-    `the 100-wu line stays inside a local corridor query, got radius ${queries[0].radius}`);
+  assert.equal(grid.counts.queries, 1, 'one spatial query owns candidate admission');
+  assert.ok(grid.counts.candidates <= 3, 'the local query admitted no far decoys');
+  assert.ok(grid.request.radius > 50 && grid.request.radius < 96,
+    `the 100-wu line stays inside a local corridor query, got radius ${grid.request.radius}`);
 });
 
 test('a fast Massline payload queries local impact candidates instead of scanning the world', () => {
@@ -193,15 +187,7 @@ test('a fast Massline payload queries local impact candidates instead of scannin
     shipLike: [h.player, h.victim],
   };
 
-  const queries = [];
-  h.state.spatialHash = {
-    diagnostics: { activeBuckets: 1 },
-    queryRadius(x, z, radius, out) {
-      queries.push({ x, z, radius });
-      out.push(h.victim);
-      return out;
-    },
-  };
+  const grid = buildStepSpatialQuery(h.state);
   Object.defineProperty(h.state.entities, 'values', {
     value() { throw new Error('Massline impact detection performed an all-entity scan'); },
   });
@@ -212,9 +198,10 @@ test('a fast Massline payload queries local impact candidates instead of scannin
 
   assert.equal(impacts.length, 1, 'the same physical contact still produces its whip impact');
   assert.equal(impacts[0].victimId, h.victim.id);
-  assert.equal(queries.length, 1, 'one spatial query owns impact candidate admission');
-  assert.ok(queries[0].radius > 40 && queries[0].radius < 48,
-    `the moving payload stays inside a local impact query, got radius ${queries[0].radius}`);
+  assert.equal(grid.counts.queries, 1, 'one spatial query owns impact candidate admission');
+  assert.ok(grid.counts.candidates <= 3, 'the local query admitted no far decoys');
+  assert.ok(grid.request.radius > 40 && grid.request.radius < 48,
+    `the moving payload stays inside a local impact query, got radius ${grid.request.radius}`);
 });
 
 test('Monofilament damage is hostile-only, momentum-bounded, player-attributed, and kernel-routed', () => {
@@ -227,7 +214,7 @@ test('Monofilament damage is hostile-only, momentum-bounded, player-attributed, 
     registry: {
       get(name) {
         return name === 'combat'
-          ? { kernel: { routeDamage(input) { routed.push(input); return { ok: true }; } } }
+          ? { kernel: { routeDamage(input) { routed.push(structuredClone(input)); return { ok: true }; } } }
           : null;
       },
     },
@@ -242,8 +229,14 @@ test('Monofilament damage is hostile-only, momentum-bounded, player-attributed, 
     assert.deepEqual(routed[0].packet.flags, { ignoreFriendlyFire: true, allowAnyTarget: true });
 
     h.bus.emit('massline:sweepImpact', sweepPayload(h, { momentum: 1e9 }));
+    assert.equal(routed.length, 1, 'duplicate receipts cannot damage the same pair twice in a tick');
+    h.state.tick++;
+    h.bus.emit('massline:sweepImpact', sweepPayload(h, { momentum: 1e9 }));
+    assert.equal(routed.length, 2, 'a new contact on the next tick can damage the same hull');
     assert.equal(routed.at(-1).packet.channels.kinetic, 35, 'the cut has a hard damage ceiling');
 
+    // Use an unclaimed tick so duplicate suppression cannot mask a failed safety guard.
+    h.state.tick++;
     const routedBeforeSafety = routed.length;
     h.bus.emit('massline:sweepImpact', sweepPayload(h, {
       transverseSpeed: 40,

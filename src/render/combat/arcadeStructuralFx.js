@@ -41,32 +41,6 @@ function easeOutCubic(value) {
 function createBladeGeometry() { return createStructuredBurstGeometry('blade'); }
 function createBrokenArcGeometry() { return createStructuredBurstGeometry('arc'); }
 
-function createShardGeometry() {
-  // An opaque irregular triangular prism. This is matter, not an emissive primitive pretending to
-  // be smoke: it catches scene light, inherits momentum, tumbles, cools, and disappears only at end.
-  const positions = [
-    -0.55, -0.12, -0.22,
-     0.52,  0.02,  0.00,
-    -0.28,  0.20,  0.28,
-    -0.42,  0.16, -0.16,
-     0.42, -0.08,  0.04,
-    -0.20, -0.18,  0.22,
-  ];
-  const indices = [
-    0, 1, 2,
-    5, 4, 3,
-    0, 3, 4, 0, 4, 1,
-    1, 4, 5, 1, 5, 2,
-    2, 5, 3, 2, 3, 0,
-  ];
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  geometry.name = 'SF_ArcadePhysicalShardGeometry';
-  return geometry;
-}
-
 function createSlot() {
   return {
     alive: false,
@@ -461,7 +435,7 @@ export class ArcadeStructuralFx {
     });
     this.shards = new StructuralPool({
       name: 'SF_ArcadePhysicalShardPool',
-      geometry: createShardGeometry(),
+      geometry: createStructuredBurstGeometry('chip'),
       material: arcadeShardMaterial(),
       capacity: capacities.shards,
       scene: this.group,
@@ -616,7 +590,11 @@ export class ArcadeStructuralFx {
       return 0;
     }
     this._cuesAdmitted++;
+    const debris = this._resolveLayer(this._debris);
+    // Brittle surfaces already have lit, atlas-backed chips. Never overlay hull stock.
+    const brittle = debris?.spawnBrittleImpact && (rec.materialId === 'rock' || rec.materialId === 'ice');
     const spawned = spawnImpactStructuralBeats({
+      skipSolids: brittle,
       // A player contact writes through the gated facade: groups whose own pool refused are
       // skipped per beat, never as a whole contact.
       fx: admit ? this._gatedFx : this,
@@ -632,9 +610,9 @@ export class ArcadeStructuralFx {
     });
     // Admitted cue only. Jets and debris are not a second presenter that ignores the arbiter.
     const gas = this._resolveLayer(this._gas);
-    const debris = this._resolveLayer(this._debris);
     if (gas?.emitFromImpact) gas.emitFromImpact(rec);
-    if (debris?.emitFromImpact) debris.emitFromImpact(rec);
+    if (brittle) return spawned + debris.spawnBrittleImpact(rec, view);
+    if (debris?.emitFromImpact) debris.emitFromImpact(rec, view);
     return spawned;
   }
 

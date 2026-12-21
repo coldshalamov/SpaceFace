@@ -55,39 +55,40 @@ export function resolvePdCharge(self, state, perception = null) {
     const ent = state.entities.get(explicit);
     if (eligible(ent)) return ent;
   }
-  // Squad leader (if this member is not the leader).
+  // One roster pass serves both ward rules on the identical snapshot: squad precedence
+  // (first leader, else first member) outranks the best-ally score, as the former two walks did.
   const squadId = ai.squadId;
-  if (squadId != null && state) {
-    let leader = null;
-    const list = indexedShipLikeScan(state);
-    for (const e of list) {
-      if (!eligible(e)) continue;
-      const eAi = e.data && e.data.ai;
-      if (!eAi || eAi.squadId !== squadId) continue;
-      if (eAi.encounterRole === 'leader' || eAi.role === 'leader') return e;
-      if (!leader) leader = e;
-    }
-    if (leader) return leader;
-  }
-  // If no squad leader, resolve to best living teammate (leader / capital / anchor / highest mass)
-  if (state && self && self.team != null) {
+  const wantSquad = squadId != null && state;
+  const wantAlly = !!(state && self && self.team != null);
+  if (state && (wantSquad || wantAlly)) {
+    let squadLeader = null;
+    let squadMember = null;
     let bestAlly = null;
     let bestScore = -Infinity;
-    const list = indexedShipLikeScan(state);
-    for (const e of list) {
-      if (!eligible(e) || e.team !== self.team) continue;
+    for (const e of indexedShipLikeScan(state)) {
+      if (!eligible(e)) continue;
       const eData = e.data || {};
-      const eAi = eData.ai || {};
-      let score = 0;
-      if (eAi.encounterRole === 'leader' || eAi.role === 'leader') score += 1000;
-      if (eData.shipClass === 'capital') score += 500;
-      const mass = Number(e.mass) || Number(eData.derived?.mass) || 0;
-      score += mass;
-      if (score > bestScore) {
-        bestScore = score;
-        bestAlly = e;
+      const eAi = eData.ai || null;
+      if (wantSquad && eAi && eAi.squadId === squadId) {
+        if (eAi.encounterRole === 'leader' || eAi.role === 'leader') {
+          if (!squadLeader) squadLeader = e;
+        }
+        if (!squadMember) squadMember = e;
+      }
+      if (wantAlly && e.team === self.team) {
+        let score = 0;
+        if (eAi && (eAi.encounterRole === 'leader' || eAi.role === 'leader')) score += 1000;
+        if (eData.shipClass === 'capital') score += 500;
+        const mass = Number(e.mass) || Number(eData.derived?.mass) || 0;
+        score += mass;
+        if (score > bestScore) {
+          bestScore = score;
+          bestAlly = e;
+        }
       }
     }
+    if (squadLeader) return squadLeader;
+    if (squadMember) return squadMember;
     if (bestAlly) return bestAlly;
   }
   // Perception self formation slot as soft anchor is not an entity; fall back to self (screen self).

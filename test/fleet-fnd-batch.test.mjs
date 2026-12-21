@@ -176,11 +176,34 @@ test('the live foundation resolves every current gameplay group once and each de
   const groups = assignmentsFor(plan);
   const design = groups.filter(g => g.scope !== 'later' && g.scope !== 'repair'
     && !g.pending.some(j => j.domain) && !g.id.startsWith('foundation-'));
+  // Every design group that still has open reference briefs belongs to exactly one foundation job.
+  // A reference may outlive its group's open work: once the lead records the briefs as built, or
+  // makes them pickable rows of their own, the group stops being current and the link is history.
   const references = jobs.flatMap(j => j.references || []);
-  assert.deepEqual(references.sort(), design.map(g => g.id).sort());
+  const groupIds = new Set(plan.assignments.map(g => g.id));
+  assert.deepEqual(references.filter(id => !groupIds.has(id)), [], 'a reference names a group that does not exist');
+  assert.equal(new Set(references).size, references.length, 'a group is referenced by two foundation jobs');
+  const referenced = new Set(references);
+  assert.deepEqual(design.map(g => g.id).filter(id => !referenced.has(id)), [],
+    'a current design group has no foundation job that owns it');
   for (const j of jobs) {
     for (const file of [...(j.tests || []), ...(j.readTests || [])]) {
       assert.ok(existsSync(new URL('../' + file, import.meta.url)), j.id + ' missing check ' + file);
     }
   }
+});
+
+test('board selection shares locks, prerequisites and replay serialization across specialists', () => {
+  const jobs = [
+    job('VIS', ['src/render/light.js'], { board: 'ember' }),
+    job('GEN', ['src/sim.js']),
+    job('OWN', ['src/ui/work.js'], { board: 'ui', serialOn: ['world'] }),
+    job('A', ['src/a.js'], { board: 'ember', movesReplays: true }),
+    job('B', ['src/b.js'], { board: 'ember', movesReplays: true }),
+    job('C', ['src/c.js'], { board: 'ember', dependsOn: ['OWN'] }),
+    job('D', ['src/d.js'], { board: 'ember', serialOn: ['world'] }),
+  ];
+  assert.deepEqual(ids(planBatch({ jobs, board: 'ember', running: ['OWN'], width: 7 })), ['A']);
+  assert.deepEqual(ids(planBatch({ jobs, board: 'ember', landed: new Set(['OWN']), width: 7 })), ['A','C','D']);
+  assert.throws(() => planBatch({ jobs, board: 'typo' }), /Unknown board/);
 });

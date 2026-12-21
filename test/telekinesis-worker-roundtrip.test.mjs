@@ -4,6 +4,8 @@
 // tab-target-worker-roundtrip. The world cursor comes from a stand-in raycast helper on the lane
 // helper: the lane's own cursor raycast maps the pointer to the floor, as the real camera does.
 import test from 'node:test';
+import * as THREE from 'three';
+import { createTelekinesisVfx } from '../src/render/telekinesisVfx.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
@@ -51,7 +53,7 @@ async function withRoute(run) {
   } finally { lane?.close(); host.shutdown(); globalThis.document=oldDoc; globalThis.window=oldWin; }
 }
 
-const foe = (runtime, x, z) => runtime.spawn({ type: 'ship', team: 1, hull: 100, hullMax: 100, mass: 16, radius: 12, pos: { x, z },
+const foe = (runtime, x, z, mass = 16) => runtime.spawn({ type: 'ship', team: 1, hull: 100, hullMax: 100, mass, radius: 12, pos: { x, z },
   data: { defId: 'ship_kestrel', fittings: [], intent: {}, ai: {} } });
 
 // The owner's grammar (12-07): RIGHT press-drag-release lays a box, LEFT press-drag-release aims the arrow
@@ -97,5 +99,43 @@ test('a RIGHT tap with no box and no drag leaves aim at once, full speed, and ne
     assert.equal(state.player.telekinesis.lastCast, null, 'no throw');
     await idle(30);
     assert.equal(state.timeScale, 1);
+  });
+});
+
+
+test('worker box selects light and heavy bodies, moves the aim and releases only accepted lives', async () => {
+  await withRoute(async ({ main, state, runtime, mouse, idle, win, flush }) => {
+    const light = foe(runtime, 190, -25, 12);
+    const heavy = foe(runtime, 220, 25, 96);
+    const miss = foe(runtime, 350, 180);
+    const view = createTelekinesisVfx({ THREE, scene: new THREE.Scene(), eventTarget: win });
+    const paint = () => view.update(main, null, { wallDt: 0.06 });
+    try {
+      await idle(); paint();
+      await mouse('mousedown', 2, 145, -70); paint();
+      await mouse('mouseup', 2, 265, 70); paint();
+      const { bodies, streaks } = view._debug;
+      assert.equal(bodies.n, 2);
+      const li = bodies.ids.indexOf(light.id), hi = bodies.ids.indexOf(heavy.id);
+      assert.ok(li >= 0 && hi >= 0);
+      assert.ok(bodies.mass[li] < bodies.mass[hi]);
+      await mouse('mousedown', 0, 0, 0); paint();
+      win.dispatch('mousemove', { type: 'mousemove', target: document.body, clientX: 960, clientY: 400, movementX: 320, movementY: 0 });
+      await flush(); paint();
+      assert.ok(main.player.telekinesis.vectorFrom);
+      await mouse('mouseup', 0, 250, 0); paint();
+      const cast = main.player.telekinesis.lastCast;
+      assert.deepEqual(cast.ids, state.player.telekinesis.lastCast.ids);
+      assert.equal(cast.ids.length, 2);
+      for (const body of [light, heavy]) {
+        assert.ok(cast.ids.includes(body.id));
+        const impulse = consumePhysicsCommand(body).impulses.at(-1);
+        const edge = streaks.find(s => s.id === body.id);
+        assert.ok(impulse.x > 0 && edge.dirX > 0);
+        assert.ok(Math.abs(impulse.z * edge.dirX - impulse.x * edge.dirZ) < 0.001);
+      }
+      assert.ok(!streaks.some(s => s.id === miss.id));
+      assert.equal(bodies.n, 0);
+    } finally { view.dispose(); }
   });
 });

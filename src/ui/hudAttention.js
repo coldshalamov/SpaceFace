@@ -647,6 +647,95 @@ export function masslineInstrumentReadout(tether) {
   };
 }
 
+/**
+ * The line's ONE load envelope as the HUD reads it: the player mirror's tensionEstimate
+ * (attachments.js loadRatio, smoothed for display — measured tension and stored blade/brace load
+ * against the rating the break uses, fitted spool and Line Class included). 1 is the rating, the
+ * point past which the line fails. The remote snare/bridle mirror publishes no estimate and keeps
+ * its own strain read.
+ */
+export function masslineEnvelopeReading(tether) {
+  const reading = tether && Number.isFinite(tether.tensionEstimate) ? tether.tensionEstimate
+    : (tether && tether.strain);
+  return Number.isFinite(reading) ? Math.max(0, reading) : 0;
+}
+
+// ── Which side was struck ────────────────────────────────────────────────────
+// Closer to the nose or tail than this share of the distance, a hit has no side worth claiming.
+const STRUCK_SIDE_MIN = 0.2;
+
+/**
+ * -1 when a hit landed to port of the ship, 1 to starboard, 0 when the side is not known.
+ * The glass mirrors the world (+X reads left, +Z up), so starboard is the pilot's right as drawn.
+ */
+export function struckSide(player, source) {
+  if (!player || !player.pos || !source || !Number.isFinite(player.rot)) return 0;
+  const dx = source.x - player.pos.x;
+  const dz = source.z - player.pos.z;
+  const distance = Math.hypot(dx, dz);
+  if (!(distance > 1e-3)) return 0;
+  const across = (dz * Math.cos(player.rot) - dx * Math.sin(player.rot)) / distance;
+  return across > STRUCK_SIDE_MIN ? 1 : across < -STRUCK_SIDE_MIN ? -1 : 0;
+}
+
+// ── One response per reward ──────────────────────────────────────────────────
+// An accepted award moves one light toward the instrument that counts it. Awards landing together
+// share that light, and it carries their sum untouched. Anything the pilot must act on outranks it:
+// the light is dropped, never queued, because the instrument already holds the real amount.
+// Every time here is game time, so a pause or a time-stop holds the light where it is.
+export const AWARD_MERGE_S = 0.15;
+export const AWARD_WAIT_S = 0.6;
+export const AWARD_TRAVEL_S = 0.55;
+export const AWARD_HIT_QUIET_S = 1.5;
+
+const AWARD_OUTRANKING_SEATS = new Set(['deck', 'tell', 'danger']);
+
+/** True while an attack or an actionable warning owns the moment. */
+export function awardOutranked({ seat = null, tell = false, lowHull = false, lineNearLimit = false,
+  lastHitAt = -Infinity, now = 0 } = {}) {
+  return tell === true || lowHull === true || lineNearLimit === true || AWARD_OUTRANKING_SEATS.has(seat)
+    || (now >= lastHitAt && now - lastHitAt < AWARD_HIT_QUIET_S);
+}
+
+export function createAwardLight() {
+  return { amount: 0, openedAt: null, startedAt: null };
+}
+
+export function clearAwardLight(light) {
+  light.amount = 0;
+  light.openedAt = null;
+  light.startedAt = null;
+}
+
+/** Count one accepted award. A refused pickup accepted nothing, so it lights nothing. */
+export function noteAward(light, amount, now) {
+  if (!(amount > 0) || !Number.isFinite(now)) return false;
+  light.amount += amount;
+  if (light.openedAt === null) light.openedAt = now;
+  return true;
+}
+
+/**
+ * Advance the light to `now`. Returns its travel 0..1, or -1 while nothing should show.
+ * `ready` is whether its instrument is on the glass to travel to.
+ */
+export function stepAwardLight(light, now, { outranked = false, ready = true } = {}) {
+  if (light.openedAt === null) return -1;
+  if (outranked || !(now >= light.openedAt)) { clearAwardLight(light); return -1; }
+  if (light.startedAt === null) {
+    const waited = now - light.openedAt;
+    if (waited < AWARD_MERGE_S) return -1;
+    if (!ready) {
+      if (waited > AWARD_WAIT_S) clearAwardLight(light);
+      return -1;
+    }
+    light.startedAt = now;
+  }
+  const travel = (now - light.startedAt) / AWARD_TRAVEL_S;
+  if (travel >= 1) { clearAwardLight(light); return -1; }
+  return travel;
+}
+
 export function shouldShowFirstUseHint(hints, verbId) {
   if (!verbId) return false;
   return !(hints && hints[verbId]);

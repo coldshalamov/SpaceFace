@@ -6,11 +6,11 @@ import { installIllustratedSurface, hostileRimParams } from '../src/render/illus
 test('only flagged hostile hulls get the value floor and rim, by weight class', () => {
   assert.deepEqual(hostileRimParams({}), { floor: 0, rim: 0 });
   assert.deepEqual(hostileRimParams(undefined), { floor: 0, rim: 0 });
-  assert.equal(hostileRimParams({ sfHostile: true, sfHostileWeight: 'light' }).rim, 0.35);
-  assert.equal(hostileRimParams({ sfHostile: true, sfHostileWeight: 'medium' }).rim, 0.30);
-  assert.equal(hostileRimParams({ sfHostile: true, sfHostileWeight: 'heavy' }).rim, 0.22);
-  assert.equal(hostileRimParams({ sfHostile: true, sfHostileWeight: 'boss' }).rim, 0.22);
-  assert.equal(hostileRimParams({ sfHostile: true }).floor, 0.14);
+  assert.equal(hostileRimParams({ sfHostile: true, sfHostileWeight: 'light' }).rim, 0.85);
+  assert.equal(hostileRimParams({ sfHostile: true, sfHostileWeight: 'medium' }).rim, 0.72);
+  assert.equal(hostileRimParams({ sfHostile: true, sfHostileWeight: 'heavy' }).rim, 0.54);
+  assert.equal(hostileRimParams({ sfHostile: true, sfHostileWeight: 'boss' }).rim, 0.54);
+  assert.equal(hostileRimParams({ sfHostile: true }).floor, 0.20);
 });
 
 test('the shader hook reads the hostile flag live and leaves other materials at zero', () => {
@@ -35,9 +35,9 @@ test('the shader hook reads the hostile flag live and leaves other materials at 
   const a = compile(friendly), b = compile(foe);
   assert.equal(a.uniforms.sfAlbedoFloor.value, 0);
   assert.equal(a.uniforms.sfHostileRim.value.w, 0);
-  assert.equal(b.uniforms.sfAlbedoFloor.value, 0.14);
-  assert.ok(Math.abs(b.uniforms.sfHostileRim.value.w - 0.35) < 1e-9);
+  assert.equal(b.uniforms.sfAlbedoFloor.value, 0.20);
+  assert.ok(Math.abs(b.uniforms.sfHostileRim.value.w - 0.85) < 1e-9);
   assert.ok(b.fragmentShader.includes('sfHostileRim') && b.fragmentShader.includes('sfAlbedoFloor'));
   friendly.userData.sfHostile = true;
-  assert.equal(a.uniforms.sfAlbedoFloor.value, 0.14, 'flag set after compile still lands');
+  assert.equal(a.uniforms.sfAlbedoFloor.value, 0.20, 'flag set after compile still lands');
 });

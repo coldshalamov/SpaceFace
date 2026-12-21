@@ -465,7 +465,26 @@ export class Sg02DynamicBodyOwner {
   }
   _commitNativeOwner(candidate, mirrors, options) {
     restoreSleepingRows(candidate, mirrors);
-    const result = commitNativeOwner(this, candidate, mirrors, options);
+    let result;
+    try {
+      result = commitNativeOwner(this, candidate, mirrors, options);
+    } catch (error) {
+      // Publication may already have installed the candidate's world, event
+      // queue and records on this live owner before a later hook threw. Detach
+      // the candidate's copies of the adopted handles so the rebuild's
+      // candidate.dispose() cannot free the world now serving the live owner.
+      if (candidate && this.world && candidate.world === this.world) {
+        candidate.world = null;
+        if (candidate._eventQueue === this._eventQueue) candidate._eventQueue = null;
+      }
+      throw error;
+    }
+    // Publication copied the candidate's slots onto this owner by value, so the
+    // candidate still aliases the live world and queue. Detach them: after a
+    // commit the candidate is dead, and disposing it must not free the adopted
+    // world out from under this owner.
+    if (candidate && candidate.world === this.world) candidate.world = null;
+    if (candidate && candidate._eventQueue === this._eventQueue) candidate._eventQueue = null;
     // Only the committed owner can take over the live entities' command watches.
     this._bodyTable.bindSleepingCommands(this._commandWakes);
     return result;
@@ -957,7 +976,11 @@ export class Sg02DynamicBodyOwner {
 
   dispose() {
     if (!this.world) return;
+    // Retirement is best-effort cleanup: the world and event queue are freed
+    // regardless (they own the native bodies), and a retire failure is recorded
+    // instead of escaping disposal, so disposing twice never throws.
     try { this._retireBodies(); }
+    catch { if (this._diagnostics) this._diagnostics.disposeRetireFailed = true; }
     finally { freeNativeHandles(this); }
   }
 
@@ -1121,6 +1144,7 @@ export class Sg02DynamicBodyOwner {
   /** Current narrow-phase skin contacts for one explicitly observed body. This does not
    * change collision/event thresholds, wake bodies, or retain state in native snapshots. */
   sampleSolidContacts(entityId, { targetId = null, out = [], stats = null } = {}) {
+    if (!this.world) return [];
     const source = this.records.get(entityId);
     if (!source || source.entity.alive === false || !Number.isSafeInteger(source.entity.occupantGeneration)
       || source.entity.occupantGeneration < 1 || source.entity.type === 'projectile') return [];

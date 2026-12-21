@@ -12,6 +12,7 @@ import {
   resolvePlayerDamageAudioSignature,
   resolveWeaponAudioSignature,
 } from '../src/audio/audioSystem.js';
+import { createScoreScheduler } from '../src/audio/scoreDirector.js';
 import { DRIVE_FAMILIES } from '../src/core/flight/propulsionCatalog.js';
 import { CombatDoctrineId } from '../src/ai/combatDoctrine.js';
 
@@ -370,7 +371,13 @@ test('default mute creates no AudioContext; explicit unmute keeps paused-menu un
     assert.equal(harness.rt._elemVoice.engineGain, 0, 'idle has no startup buzz');
     assert.equal(harness.rt.heliosTrafficBed, undefined,
       'idle Helios flight must not allocate an always-on traffic oscillator bed');
-    assert.doesNotMatch(harness._buildStemVoices.toString(), /padOsc|always-on triangle oscillator/,
+    // FX-25 moved the stem builder into the score director; audioSystem._buildStemVoices is
+    // now a one-line delegate, so assert against the real body (same regex/message as before).
+    const scheduler = createScoreScheduler({
+      STEM_KEYS: [],
+      THEME_STEM_WEIGHTS: { travel: {}, wanted: {}, combat: {}, station: {}, boss: {} },
+    });
+    assert.doesNotMatch(scheduler.buildStemVoices.toString(), /padOsc|always-on triangle oscillator/,
       'music stems must not hide another continuous sub-bass oscillator under the sequencer');
   } finally {
     try {

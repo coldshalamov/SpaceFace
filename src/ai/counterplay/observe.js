@@ -29,14 +29,16 @@ function copyContact(contact) {
   };
 }
 
-export function pointSegmentDistance(point, a, b) {
-  if (!point || !a || !b) return Infinity;
-  const abx = num(b.x) - num(a.x);
-  const abz = num(b.z) - num(a.z);
+// Single owner for point-to-segment distance (lineOfSight.js precedent):
+// a raw-number primitive; each caller normalizes at its own boundary and
+// delegates here, so the expression tree (t clamp, degenerate branch,
+// hypot form) exists exactly once. Returns the hypot distance (not squared).
+function segmentPointDistance(px, pz, ax, az, bx, bz) {
+  const abx = bx - ax, abz = bz - az;
   const len2 = abx * abx + abz * abz;
-  if (len2 < 1e-8) return Math.hypot(num(point.x) - num(a.x), num(point.z) - num(a.z));
-  const t = Math.max(0, Math.min(1, ((num(point.x) - num(a.x)) * abx + (num(point.z) - num(a.z)) * abz) / len2));
-  return Math.hypot(num(point.x) - (num(a.x) + abx * t), num(point.z) - (num(a.z) + abz * t));
+  if (len2 < 1e-8) return Math.hypot(px - ax, pz - az);
+  const t = Math.max(0, Math.min(1, ((px - ax) * abx + (pz - az) * abz) / len2));
+  return Math.hypot(px - (ax + abx * t), pz - (az + abz * t));
 }
 
 export function segmentBlocked(from, to, obstacles, pad = 0, ignoreId = null) {
@@ -45,7 +47,8 @@ export function segmentBlocked(from, to, obstacles, pad = 0, ignoreId = null) {
     if (!obstacle || !obstacle.pos || obstacle.alive === false
       || (ignoreId != null && obstacle.id === ignoreId)) continue;
     const radius = num(obstacle.radius, 8) + pad;
-    if (pointSegmentDistance(obstacle.pos, from, to) <= radius) return true;
+    if (segmentPointDistance(num(obstacle.pos.x), num(obstacle.pos.z),
+      num(from.x), num(from.z), num(to.x), num(to.z)) <= radius) return true;
   }
   return false;
 }
@@ -70,25 +73,54 @@ export function limitKnowledge(world, doctrine, memory, tick) {
   if (!Number.isSafeInteger(tick) || tick < 0 || !Number.isFinite(self?.pos?.x)
     || !Number.isFinite(self?.pos?.z)) return emptySensed();
   const origin = self.pos;
+  // One filter resolution over the world roster. Before: obstacles and contacts
+  // each re-copied every shared row (hazards sit in both lists), the occlusion
+  // test re-walked the obstacle copies per contact, and observedIds was built
+  // by two more full passes over the outputs. Now each distinct input row is
+  // copied once and the single record is reused by both filters; observedIds
+  // fills inside the same building loops; occlusion walks the obstacle
+  // copies built above. Roster iteration stays a
+  // single live for-of per list, in the same order, with the same per-list
+  // filters — so live-roster removal mid-pass lands identically.
+  const copies = new Map();
+  const copyOnce = (input) => {
+    if (copies.has(input)) return copies.get(input);
+    const copy = copyContact(input);
+    copies.set(input, copy);
+    return copy;
+  };
+  const observedIds = new Set([self.id]);
   const obstacles = [];
   for (const obstacle of (world && world.obstacles) || []) {
-    const copy = copyContact(obstacle);
+    const copy = copyOnce(obstacle);
     if (!copy || copy.alive === false) continue;
     if (Math.hypot(copy.pos.x - origin.x, copy.pos.z - origin.z) > range + copy.radius) continue;
     obstacles.push(copy);
+    observedIds.add(copy.id);
   }
   const contacts = [];
   for (const contact of (world && world.contacts) || []) {
-    const copy = copyContact(contact);
+    const copy = copyOnce(contact);
     if (!copy || copy.alive === false) continue;
     const dist = Math.hypot(copy.pos.x - origin.x, copy.pos.z - origin.z);
     if (dist > range) continue;
-    if (segmentBlocked(origin, copy.pos, obstacles, 0, copy.id)) continue;
+    // Occlusion over the obstacle copies above via the one segment-distance
+    // primitive: same obstacle order, same first-blocker exit, same id self-skip
+    // as the before segmentBlocked(origin, copy.pos, obstacles, 0, copy.id)
+    // call. Kept copies always carry finite pos/radius (and origin passed the
+    // finite self-pos guard), so no num() normalization is needed here.
+    let blocked = false;
+    for (const obstacle of obstacles) {
+      if (obstacle.id === copy.id) continue;
+      if (segmentPointDistance(obstacle.pos.x, obstacle.pos.z, origin.x, origin.z, copy.pos.x, copy.pos.z) <= obstacle.radius) {
+        blocked = true;
+        break;
+      }
+    }
+    if (blocked) continue;
     contacts.push(copy);
+    observedIds.add(copy.id);
   }
-  const observedIds = new Set([self.id]);
-  for (const row of contacts) observedIds.add(row.id);
-  for (const row of obstacles) observedIds.add(row.id);
   const tethers = [];
   for (const tether of (world && world.tethers) || []) {
     if (!tether || tether.ownerId == null || tether.targetId == null

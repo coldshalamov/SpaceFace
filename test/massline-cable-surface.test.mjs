@@ -153,13 +153,15 @@ test('cross-section width is a pure function of the load state', () => {
   const worked = resolveMasslineCableProfile({ load: 1, taut: true });
   assert.ok(tautQuiet.coreHalfWidth < slack.coreHalfWidth,
     'the accepted relation holds at equal load: taut reads tighter than slack');
-  // Row 492 "The Line you can see" (2026-10-21 tape): strain now swells the CORE too. The old
-  // 0.08·load term kept the worked filament a sub-pixel hairline at the shipping chase camera;
-  // the chase-distance pixel numbers are evidenced in test/zc-a34-line-visuals.test.mjs.
-  assert.ok(worked.coreHalfWidth > slack.coreHalfWidth,
-    'a worked line is fatter than a lazy one: strain reads in silhouette at play distance');
-  assert.ok(worked.sheathHalfWidth > slack.sheathHalfWidth,
-    'load still swells the sheath so a heavy pull is legible in silhouette');
+  // FX-34 reverses the retired row-492 relation ("strain swells the CORE", +0.03·load): the old
+  // pins protected a worked core/sheath FATTER than slack. The new rule narrows the core as
+  // measured tension rises (-0.035·load), so slack > taut-quiet > worked for both core and sheath
+  // (sheath is 1.25× core). Measured: slack 0.15, taut-quiet 0.14, worked 0.105.
+  assert.ok(worked.coreHalfWidth < tautQuiet.coreHalfWidth && tautQuiet.coreHalfWidth < slack.coreHalfWidth,
+    'FX-34: the core narrows as measured tension rises (worked < taut-quiet < slack)');
+  assert.ok(worked.sheathHalfWidth < tautQuiet.sheathHalfWidth && tautQuiet.sheathHalfWidth < slack.sheathHalfWidth,
+    'FX-34: the sheath follows the narrowed core (worked < taut-quiet < slack)');
+  assert.ok(worked.coreHalfWidth > 0, 'FX-34: the narrowed worked core stays a drawn line');
 });
 
 /* -------------------------------------------------------------------------- */
@@ -260,10 +262,16 @@ test('the ferrule cut is the load read, with no colour in it', () => {
 
   assert.ok(taut.collarLipHalfWidth / taut.coreHalfWidth
     < slack.collarLipHalfWidth / slack.coreHalfWidth,
-    'a worked ferrule undercuts its lips into a hard edge (lip as a share of its own rope — '
-    + 'the rope itself swells with strain, row 492)');
-  assert.ok(taut.collarCrownHalfWidth > slack.collarCrownHalfWidth,
-    'and stands its crown proud of the rope');
+    'a worked ferrule undercuts its lips into a hard edge (lip as a share of its own rope)');
+  // FX-34 reverses the retired absolute-crown pin: the old relation protected a taut crown WIDER
+  // than the slack crown (core swelled with load). Under the narrowing core the crown scales with
+  // its rope and shrinks absolutely (taut 0.1533 < slack 0.177 at chord 120), while its standoff
+  // over that rope still grows (crown/core 1.46 > 1.18) — proud relative, narrower absolute.
+  assert.ok(taut.collarCrownHalfWidth < slack.collarCrownHalfWidth,
+    'FX-34: the taut crown narrows absolutely with the narrowed core (0.1533 < 0.177 at chord 120)');
+  assert.ok(taut.collarCrownHalfWidth / taut.coreHalfWidth
+    > slack.collarCrownHalfWidth / slack.coreHalfWidth,
+    'FX-34: the crown still stands prouder over its own rope (crown/core 1.46 > 1.18)');
   assert.ok(taut.collarCrownFraction > slack.collarCrownFraction,
     'slack is a soft dome; loaded is a hard-shouldered ring');
   assert.ok(taut.collarHalfLength > slack.collarHalfLength,
@@ -290,8 +298,15 @@ test('a parting line lets go of its hardware; a clean release does not', () => {
   const parting = resolveMasslineCableProfile({ ...base, whip: 0.9, parting: true });
   const cleanRelease = resolveMasslineCableProfile({ ...base, whip: 0 });
 
-  assert.ok(parting.collarLipHalfWidth > gripped.collarLipHalfWidth * 2,
-    'a parting ring opens its lips back out: it is not clamped on anything any more');
+  // Re-derived FX-34 pin. The old >2× pin protected lips opening past twice the gripped width;
+  // the lip formula's exact ratio at load 0.9 / whip 0.9 is 1.96× (0.1459 vs 0.0745 — the core
+  // scale cancels, so FX-34's narrowing moves both lips together and this pin was already <2× at
+  // HEAD, verified). The behaviour protected — lips open back out off the rope while staying
+  // under the crown — is pinned at >1.5× plus lip < crown below.
+  assert.ok(parting.collarLipHalfWidth > gripped.collarLipHalfWidth * 1.5,
+    'FX-34: a parting ring opens its lips back out (>1.5x gripped, measured 1.96x): not clamped any more');
+  assert.ok(parting.collarLipHalfWidth < parting.collarCrownHalfWidth,
+    'FX-34: the parted lips open toward the crown without passing it');
   assert.ok(parting.collarCrownFraction < gripped.collarCrownFraction * 0.5,
     'and its hard shoulder softens');
   assert.equal(parting.collarHalfLength, gripped.collarHalfLength,

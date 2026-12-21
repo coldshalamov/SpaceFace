@@ -5,6 +5,8 @@ import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
 import { EVENT_LIGHT_GAIN } from '../src/render/vfxColorLightDirector.js';
 
 import { RICOCHET_COS_LIMIT, resolveRicochet, vfx } from '../src/render/vfx.js';
+import { projectileHitPayload } from '../src/core/physics.js';
+import { surfaceContactFromBodies } from '../src/core/surfaceContact.js';
 import {
   BOLT_VARIANT,
   EnergyBoltPool,
@@ -221,39 +223,58 @@ test('ballistic muzzles breathe bore gas and carbon; energy stays clean', () => 
 });
 
 test('grazing kinetic hits skip; head-on hits dig in', () => {
-  const capture = (weaponId, approach, normal, shield = 0, bounced = false) => {
+  const capture = (weaponId, approach, normal, shield = 0) => {
     const calls = { sprites: [], streaks: [], cones: [], lights: [] };
     const host = Object.create(vfx);
     host._scene = new THREE.Scene();
     host._burst = 1;
     // The live init owns these scratch colours; the hit also emits ordinary armour spall.
-    // Keep that path active while this fixture observes the grazing-specific cone/leader.
+    // Keep that path active while this fixture observes the grazing-specific cone.
     host._c0 = new THREE.Color();
     host._c1 = new THREE.Color();
     host._spawnParticle = () => {};
-    host._posFrom = () => ({ x: 10, z: 20 });
-    host._ent = () => ({ factionId: 'test', shield, alive: true });
+    // FX-37 payload contract: physics producers supply pos plus a surface-contact receipt
+    // whose relative velocity the impact read consumes. Build the payload through those real
+    // helpers. A real ricochet no longer arrives as a `bounced` flag on the hit (it lands on
+    // the projectile:bounced lane), so this fixture carries no such flag.
+    const target = { id: 17, type: 'ship', factionId: 'test', alive: true,
+      pos: { x: 10, z: 20 }, vel: { x: 0, z: 0 }, rot: 0, radius: 8, shield, occupantGeneration: 1 };
+    const point = { x: 10, z: 20 };
+    const projectile = { id: 91, type: 'projectile', ownerId: 1, team: 0,
+      pos: { ...point }, vel: { x: approach.x * 60, z: approach.z * 60 },
+      rot: Math.atan2(approach.z, approach.x),
+      data: { weaponId, damage: 20, damageType: 'kinetic' } };
+    const receipt = surfaceContactFromBodies(projectile, target,
+      { point, normal, velocity: projectile.vel }, 720);
+    const payload = projectileHitPayload(projectile, target, point, receipt);
+    host.state = { tick: 720, simTime: 12, playerId: 1,
+      entities: new Map([[1, { id: 1, type: 'ship', pos: { x: 0, z: 0 }, alive: true }], [17, target]]),
+      settings: { video: { particleQuality: 'high', motionReduce: false },
+        accessibility: { flashReduce: false } },
+      render: { meshes: new Map() } };
+    host.helpers = {};
+    host._ent = () => target;
     host._shieldColor = () => '#66ccff';
     host._spawnSprite = (...args) => calls.sprites.push(args);
     host._spawnProjectileTrailStreak = (...args) => calls.streaks.push(args);
     host._impactParticleCone = (...args) => calls.cones.push(args);
     host._flashLight = (...args) => calls.lights.push(args);
-    host._onProjectileHit({ weaponId, targetId: 17, approach, normal, projectileId: 91, bounced });
+    host._eventLight = (...args) => calls.lights.push(args);
+    host._onProjectileHit(payload);
     return calls;
   };
   const grazeApproach = { x: 0.97, z: -0.24 };
   const grazeNormal = { x: 0, z: 1 };
   const headOn = capture('wpn_autocannon_m', { x: 1, z: 0 }, { x: -1, z: 0 });
   assert.equal(headOn.cones.length, 1, 'head-on keeps only the incidence fan');
-  // Both hits have a projectile id. Only the continuation reported by
-  // physics earns an outgoing streak. The reflected fan replaces incidence.
-  const graze = capture('wpn_autocannon_m', grazeApproach, grazeNormal, 0, true);
+  // FX-37 retired the inferred ricochet: the old bounced/spent split (a `bounced` flag on the
+  // hit earning an outgoing leader streak) is gone. A graze is a terminating contact here —
+  // it throws the tight tangent fan and no leader; a real bounce arrives on the
+  // projectile:bounced lane and draws its discharge there.
+  const graze = capture('wpn_autocannon_m', grazeApproach, grazeNormal);
   assert.equal(graze.cones.length, 1, 'one directed fan per contact');
   assert.equal(graze.cones[0][3], 0.42, 'skip burst is a tight directional fan');
-  assert.ok(graze.streaks.length > headOn.streaks.length, 'a shot still in the air draws a leader');
-  const spent = capture('wpn_autocannon_m', grazeApproach, grazeNormal);
-  assert.equal(spent.cones[0][3], 0.42, 'a spent round still throws the reflected fan');
-  assert.equal(spent.streaks.length, headOn.streaks.length, 'no continuing leader once the shot is gone');
+  assert.equal(graze.streaks.length, 0, 'no approach-only ricochet leader streak');
   const shielded = capture('wpn_autocannon_m', grazeApproach, grazeNormal, 40);
   assert.equal(shielded.cones.length, 0, 'an intact field emits no bare-hull sparks');
   const plasma = capture('wpn_plasma_cannon_m', grazeApproach, grazeNormal);

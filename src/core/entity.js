@@ -217,6 +217,16 @@ export function occupantGenerationOf(entity) {
   return entity.occupantGeneration;
 }
 
+/**
+ * Strict life token for journal keys: the stamped occupant generation when it is a
+ * safe positive integer, else null (fixture bodies carry no provable life and key
+ * by body reference alone).
+ */
+export function occupantLifeOf(entity) {
+  const value = entity && entity.occupantGeneration;
+  return Number.isSafeInteger(value) && value >= 1 ? value : null;
+}
+
 function v3(src) {
   return new SimVector3(src && src.x || 0, 0, src && src.z || 0);
 }

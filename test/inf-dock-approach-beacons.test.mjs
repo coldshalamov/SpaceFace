@@ -8,6 +8,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import * as THREE from 'three';
+import { vfx as owner } from '../src/render/vfx.js';
+import { createRenderFrameMembrane } from '../src/render/frameCoordinates.js';
+import { buildVfxWakeTable } from '../src/render/vfx/vfxWakeRegistry.js';
 
 import {
   DOCK_APPROACH_COLORS,
@@ -188,9 +192,18 @@ test('the live owner is wired: one mesh, one frame walk, the cradle readout as i
   const vfx = readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8');
   assert.match(vfx, /import \{\s*buildDockApproachLayout,/, 'the adapter imports the layout builder');
   assert.match(vfx, /this\._initDockApproach\(\);/, 'the layer allocates once at vfx init');
-  assert.match(vfx, /sub\.dockApproachBeacons = this\._updateDockApproach\(\) \? 1 : 0;/,
-    'the frame update walks the layer next to the cradle');
-  assert.match(vfx, /resolveDockApproachPlan\(row, readout, now, reduced, da\.plan\)/,
+  const { updaters } = buildVfxWakeTable();
+  const beacons = updaters.filter(({ id }) => id === 'dockApproachBeacons');
+  assert.equal(beacons.length, 1);
+  assert.equal(updaters.indexOf(beacons[0]), updaters.findIndex(({ id }) => id === 'dockingCradle') + 1);
+  let calls = 0;
+  const host = { _vfxSubsystemLast: {}, _updateDockApproach() { return ++calls === 1; } };
+  for (const expected of [1, 0]) {
+    assert.equal(beacons[0].run(host), expected);
+    assert.equal(host._vfxSubsystemLast.dockApproachBeacons, expected);
+  }
+  assert.equal(calls, 2, 'one approach walk per awake frame');
+  assert.match(vfx, /resolveDockApproachPlan\(row, readout, now, reduced, entry\.plan\)/,
     'the plan consumes the same dockingCorridor readout the cradle does');
   assert.match(vfx, /disposeVfxRoot\(this\._dockApproach && this\._dockApproach\.mesh, disposeState\);/,
     'the mesh is disposed with the scene');
@@ -202,4 +215,60 @@ test('the station cap and quad budget are bounded for one draw call', () => {
   assert.ok(DOCK_APPROACH_QUADS >= DOCK_APPROACH_STATION_CAP * 2,
     'the pool fits every capped station full budget');
   assert.ok(DOCK_APPROACH_QUADS <= 32, 'the pool stays a single small draw');
+});
+
+test('registered capture posts keep local vertices while both triangles follow the authored flare', () => {
+  const row = structuredClone(ROW);
+  const readout = { stationId: row.stationId, phase: 'capture', berth: row.berth };
+  const state = { world: {}, settings: {}, playerId: 1, entities: new Map([[1, { pos: row.pos }]]),
+    dockingPresentation: { rows: [row], readout } };
+  const host = Object.assign(Object.create(owner), { state, _scene: new THREE.Scene(),
+    _vfxSubsystemLast: {}, _frameMembrane: createRenderFrameMembrane().reset(state) });
+  host._initDockApproach();
+  const run = buildVfxWakeTable().updaters.find(u => u.id === 'dockApproachBeacons').run;
+  const { mesh } = host._dockApproach;
+  const { position, color } = mesh.geometry.attributes;
+  const array = position.array;
+  const ref = createDockApproachGeometry();
+  let bytes, version;
+  for (const t of [0, .1, .4]) {
+    state.simTime = (1 + t - dockApproachPhase(row.stationId)) * .9;
+    if (t === .4) {
+      state.world.frameOrigin = { x: 400, z: -300 };
+      state.world.frameOriginSeq = 1;
+      host._syncFrameMembrane();
+    }
+    assert.equal(run(host), 1);
+    bytes ??= array.slice();
+    version ??= position.version;
+    assert.equal(position.version, version);
+    assert.equal(mesh.geometry.attributes.position.array, array);
+    assert.deepEqual(array, bytes);
+    mesh.updateMatrixWorld(true);
+    const plan = resolveDockApproachPlan(row, readout, state.simTime);
+    writeDockApproachGeometry(ref, buildDockApproachLayout(row), plan, { gain: .62 });
+    assert.equal(mesh.children.length, 4);
+    for (const part of mesh.children) {
+      const start = part.geometry.drawRange.start;
+      for (let i = start; i < start + 3; i++) {
+        const n = ref.indices[i];
+        const p = new THREE.Vector3().fromBufferAttribute(position, n).applyMatrix4(part.matrixWorld);
+        assert.ok(Math.abs(p.x + (state.world.frameOrigin?.x || 0) - ref.positions[n*3]) < .0001);
+        assert.ok(Math.abs(p.z + (state.world.frameOrigin?.z || 0) - ref.positions[n*3+2]) < .0001);
+        assert.ok(Math.abs(p.y - ref.positions[n*3+1]) < .0001);
+        assert.ok(Math.abs(color.array[n*3] - ref.colors[n*3]) < .00001);
+      }
+    }
+  }
+  readout.phase = 'berthed';
+  row.berth.x++;
+  row.pos.x += 20;
+  run(host);
+  run(host);
+  assert.equal(mesh.children.length, 0);
+  assert.equal(mesh.position.x, 120);
+  assert.equal(position.version, version + 1);
+  state.dockingPresentation.rows.length = 0;
+  assert.equal(run(host), 0);
+  assert.equal(mesh.geometry.drawRange.count, 0);
 });

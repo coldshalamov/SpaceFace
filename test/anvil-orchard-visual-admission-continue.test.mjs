@@ -37,11 +37,8 @@ for (const phase of ['empty', 'stowed', 'drifting']) {
             });
             return completion;
           };
-          if (paced) {
-            const prepared = saves._prepareEnvelope(envelope);
-            assert.equal(prepared.ok, true);
-            assert.equal(await saves._restorePreparedEnvelopeAsync(prepared, 'orchard-visual-admission'), true);
-          } else assert.equal(saves.loadEnvelope(envelope), true);
+          if (paced) assert.equal(await saves.loadEnvelopeFromString(JSON.stringify(envelope), 'orchard-visual-admission'), true);
+          else assert.equal(saves.loadEnvelope(envelope), true);
           assert.equal(finalizerCalls, 1);
           await completion;
           assert.equal(state.mode, 'flight');
@@ -136,9 +133,7 @@ for (const native of [true, false]) {
         });
         return completion;
       };
-      const prepared = saves._prepareEnvelope(envelope);
-      assert.equal(prepared.ok, true);
-      assert.equal(await saves._restorePreparedEnvelopeAsync(prepared, 'orchard-away-visual-admission'), true);
+      assert.equal(await saves.loadEnvelopeFromString(JSON.stringify(envelope), 'orchard-away-visual-admission'), true);
       await completion;
       assert.equal(state.mode, 'flight');
       assert.equal(state.world.currentSectorId, awaySector);
@@ -155,3 +150,22 @@ for (const native of [true, false]) {
     } finally { h.close(); }
   });
 }
+
+test('paced public route refuses a checksum-tampered envelope before visual admission', async () => {
+  const h = await setup();
+  try {
+    const state = h.sim.state, saves = h.sim.registry.get('save');
+    const expected = structuredClone(state.sites.anvilOrchard);
+    const envelope = JSON.parse(JSON.stringify(saves.serialize('orchard-visual-tampered-paced')));
+    envelope.data.sites.anvilOrchard.sourceRemaining += 999; // checksum intentionally left stale
+    let finalizerCalls = 0;
+    h.sim.helpers.finalizeLoadedGame = () => { finalizerCalls++; };
+    const errors = [];
+    h.sim.bus.on('save:error', (p) => errors.push(p));
+    assert.equal(await saves.loadEnvelopeFromString(JSON.stringify(envelope), 'orchard-visual-tampered-paced'), false,
+      'the paced public route refuses loudly instead of restoring tampered bytes');
+    assert.equal(errors.at(-1)?.reason, 'checksum');
+    assert.equal(finalizerCalls, 0, 'a refused load never reaches visual admission');
+    assert.deepEqual(state.sites.anvilOrchard, expected, 'a refused paced load leaves the live Orchard row untouched');
+  } finally { h.close(); }
+});

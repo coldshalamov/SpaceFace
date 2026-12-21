@@ -7,9 +7,105 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { CombatContactVfx } from '../src/render/vfx/combatContactVfx.js';
 import {
-  CONTACT_VFX_MERGE_MAX_PRIORITY, CONTACT_VFX_PRIORITY, SPARK_MERGE_CELL_PIXELS,
+  CONTACT_VFX_MERGE_MAX_PRIORITY, CONTACT_VFX_PRIORITY, SPARK_MERGE_CELL_PIXELS, VFX_BUDGET,
   contactVfxPriority, sparkMergeCellKey,
 } from '../src/render/vfx/vfxBudget.js';
+
+import {
+  commitInstancedSpriteBuckets, createInstancedSpriteBuckets, resetInstancedSpriteBuckets,
+  writeInstancedSprite, writeInstancedSpriteFields,
+} from '../src/render/combat/instancedSpritePool.js';
+import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
+
+// Sprite buckets and the particle pool on one scene, seen by a lens 100 wu up over 400 x 200 wu.
+function coverHarness(coverBudget) {
+  const scene = new THREE.Scene(), tex = new THREE.Texture();
+  const sheet = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  const buckets = createInstancedSpriteBuckets(scene, 128, tex, tex, tex, tex);
+  const pool = createGpuParticlePool(scene, { smokeSheet: sheet, coverBudget });
+  const camera = new THREE.PerspectiveCamera(90, 2, 0.1, 2000);
+  camera.up.set(0, 0, -1);
+  camera.position.set(0, 100, 0);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld(true);
+  pool.families.shard.mesh.onBeforeRender({ getCurrentViewport: (out) => out.set(0, 0, 1600, 800) }, scene, camera);
+  pool.setCoverFrame(4, 1600 * 800);
+  const write = (kind, seed, size = 20, x = 25, z = 25, priority = undefined) => writeInstancedSpriteFields(
+    buckets, kind, x, 0, z, size, size, size, 0, 1, 1, 1, 0.5, 0.2, seed, 0, priority);
+  return { scene, buckets, pool, write, dispose: () => { pool.dispose(); sheet.dispose(); tex.dispose(); } };
+}
+const seedOf = (i) => (i * 0.618033988749895) % 1;
+
+test('sprite smoke is trimmed where it stacks, and the same clouds stay shown frame after frame', () => {
+  const h = coverHarness(1.5);
+  const frame = (order) => {
+    resetInstancedSpriteBuckets(h.buckets);
+    const shown = new Set(order.filter((i) => h.write('smoke', seedOf(i))));
+    commitInstancedSpriteBuckets(h.buckets);
+    return shown;
+  };
+  const order = Array.from({ length: 40 }, (_, i) => i + 1);
+  const first = frame(order);
+  assert.ok(first.size >= 8 && first.size < 40, `the pile is trimmed, not emptied: ${first.size}`);
+  // Depth sorting rewrites the order every frame. It must not trade one cloud for another.
+  for (const next of [order.slice().reverse(), order, order.slice(20).concat(order.slice(0, 20))]) {
+    assert.deepEqual([...frame(next)].sort((a, b) => a - b), [...first].sort((a, b) => a - b));
+  }
+  h.dispose();
+});
+
+test('contact rings draw at full saturation and every emitter sees the same crowded cell', () => {
+  const h = coverHarness(1.5);
+  const puff = () => h.pool.spawnPuff(25, 0, 25, 0, 0, 1, 24, 24, 0.5, 0, 0.3, 0.3, 0.3, 0, 0.5, 1, 0.5);
+  resetInstancedSpriteBuckets(h.buckets);
+  for (let i = 1; i <= 40; i++) h.write('smoke', seedOf(i));
+  const dropped = h.buckets.budgetDropped;
+  assert.ok(dropped > 0);
+  for (let i = 41; i <= 46; i++) assert.equal(h.write(true, seedOf(i)), true, 'a contact ring is never refused');
+  assert.equal(h.buckets.budgetDropped, dropped);
+  assert.equal(puff(), -1, 'pool smoke cannot pile onto a cell the sprites already filled');
+  assert.equal(h.pool.coverTotal(), 0, 'the sprite charge is not copied into the pool');
+
+  // Next frame the sprites are gone: their account restarts and the cell is free.
+  resetInstancedSpriteBuckets(h.buckets);
+  assert.equal(h.pool.ledger.total(), 0);
+  assert.notEqual(puff(), -1);
+  h.dispose();
+});
+
+test('with no cover budget the sprite buckets draw everything they are given', () => {
+  const h = coverHarness(0);
+  resetInstancedSpriteBuckets(h.buckets);
+  for (let i = 1; i <= 60; i++) assert.equal(h.write('smoke', seedOf(i), 40), true);
+  assert.equal(h.buckets.budgetDropped, 0);
+  h.dispose();
+});
+
+test('a promoted fire sprite never meets a bucket count its ordinary neighbours are spared', () => {
+  const h = coverHarness(1.5);
+  h.buckets.budgetActive = true;
+  resetInstancedSpriteBuckets(h.buckets);
+  const cap = VFX_BUDGET.spriteBucketCaps.combustion;
+  for (let i = 1; i <= cap + 2; i++) assert.equal(h.write('combustion', seedOf(i), 2), true);
+  assert.equal(h.write('combustion', seedOf(cap + 3), 2, 25, 25, 1), true);
+  // The count still guards the lanes cover never refuses, whatever the priority.
+  const ringCap = VFX_BUDGET.spriteBucketCaps.ring;
+  for (let i = 1; i <= ringCap; i++) assert.equal(h.write(true, seedOf(100 + i), 2), true);
+  assert.equal(h.write(true, seedOf(200), 2, 25, 25, 1), false);
+  h.dispose();
+});
+
+test('the object writer forwards a sprite priority, and one without it stays ordinary', () => {
+  const h = coverHarness(1.5);
+  resetInstancedSpriteBuckets(h.buckets);
+  let i = 1;
+  while (i < 100 && h.write('combustion', seedOf(i))) i++;
+  assert.ok(i > 1 && i < 100, 'the cell fills before the bucket does');
+  const sprite = { x: 25, y: 0, z: 25, scale: 20, roll: 0, r: 1, g: 1, b: 1, opacity: 0.5, phase: 0.2 };
+  assert.equal(writeInstancedSprite(h.buckets, 'combustion', { ...sprite, seed: seedOf(101) }), false);
+  assert.equal(writeInstancedSprite(h.buckets, 'combustion', { ...sprite, seed: seedOf(102), admissionPriority: 1 }), true);
+  h.dispose();
+});
 
 function harness(capacity = 24) {
   const scene = new THREE.Scene(), root = new THREE.Group();

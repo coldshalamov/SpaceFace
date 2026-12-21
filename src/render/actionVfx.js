@@ -12,7 +12,7 @@ import { modelTruthNozzleOrigin, modelTruthPlumeSocketName, modelTruthSocketWorl
 import { isTumbling } from '../combat/tumbleStatus.js';
 import { chooseActionSlotVictim } from '../presentation/telegraphPriority.js';
 import { worldNowFor } from './worldFrame.js';
-import { motionReducedFromSettings } from './vfxAccessibility.js';
+import { accessFlags } from './phaseBlinkLifecycle.js';
 
 const recipe=(verb,color,life=.65,extra={})=>Object.freeze({verb,life,
   primitive:actionPrimitiveForVerb(verb),continuous:verb==='repair'||verb==='transfer',...extra,
@@ -33,7 +33,6 @@ export const ACTION_VFX_RECIPES=Object.freeze({
   'fields:specialistDisrupt':recipe('disrupt',0xbe9eff,.75),
   'chain:primed':recipe('prime',0xffb358,.8),
   'chain:primeEnded':recipe('cool',0x759cbb,.5),
-  'charge:combo':recipe('combo',0xffdc93,.65),
   'beam:repaired':recipe('repair',0x84ffd2,.45),
   'salvageWatch:repairWork':recipe('repair',0x84ffd2,.45,{surfaceWork:true}),
   'beam:transferred':recipe('transfer',0x9bdfff,.45),
@@ -409,11 +408,9 @@ export class ActionVfx {
     const now=finite(worldNowFor(state),this.time),elapsed=Math.max(0,now-this.time);
     if(now<this.time)this.clear();this.time=now;
     if(!this.live&&!this.particles.live)return 0;
-    const video=state.settings?.video,a11y=state.settings?.accessibility;
-    const reduced=motionReducedFromSettings(state.settings)||!!(a11y?.reducedMotion||a11y?.motionReduce);
-    const flash=!!(video?.flashReduce||a11y?.flashReduce||a11y?.reducedFlash);
+    const {motionReduce:reduced,flashReduce:flash}=accessFlags(state);
     this.particleOptions.reducedMotion=reduced;this.particleOptions.reducedFlash=flash;
-    if(reduced)this.particles.clear();else this.particles.update(elapsed,this.particleOptions);
+    if(reduced)this.particles.clear();else if(elapsed>0)this.particles.update(elapsed,this.particleOptions);
     readFrameOrigin(state,this.origin);this.batch.begin(now,reduced,flash);this.live=0;
     const laneAdmitted=this._admitCommittedLanes(state);
     for(const s of this.slots){

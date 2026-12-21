@@ -11,7 +11,7 @@ import {
 } from '../../data/foundryHall.js';
 import { FOUNDRY_CRUSHER_ANVIL_WU } from '../../data/foundryArenaPlan.js';
 import { hash32 } from '../../core/rng.js';
-import { FOUNDRY_BAY_EXTENTS } from './foundryLevelArchitecture.js';
+import { FOUNDRY_BAY_EXTENTS, LEVEL_COLORS } from './foundryLevelArchitecture.js';
 import { SMILEY_CELL } from '../smileyMark.js';
 
 export const FOUNDRY_STENCIL_TEXTURE_PATH = 'assets/background/foundry-stencils-v1.png';
@@ -24,17 +24,18 @@ export const STENCIL_CELL = Object.freeze({ bay: 10, arrow: 11, smiley: SMILEY_C
  */
 const SOLID_PATCH = Object.freeze({ u0: 394 / 1024, u1: 410 / 1024, v0: 1 - 118 / 1024, v1: 1 - 102 / 1024 });
 const HAZARD_BLACK = 0x1c1812;
-const HAZARD_YELLOW = 0xd9a11f;
+const HAZARD_YELLOW = 0x7b5d2b;
 /** Just above the highest paint layer (slats top out at floor + 0.9). */
 export const STENCIL_Y = FOUNDRY_FLOOR_TOP_Y + 1.05;
 
 // Worn paint: bone-white stencil, safety yellow, and a magenta spray for the tags (the hall's own
 // sodium light stays warm; the pink is the slight punk drift).
 // The deck's own response (a worn, dim floor) would sink paint to mud; the tint is lifted past 1 so a stencil
-// reads as paint on steel in the same light the grey lane dashes get.
+// reads as paint on steel in the same light the grey lane dashes get. The tints themselves stay worn: with the
+// gain they land about three times the plate, legible lettering that a lit hull still outshines.
 const STENCIL_GAIN = 2.2;
-const BONE = 0xcfc6ac;
-const YELLOW = 0xc98a2c;
+const BONE = 0x706b60;
+const YELLOW = 0x765a2c;
 /** Two tags on the deck beside pillars; the third mark of the hall is the one big wall tag (WALL_TAG_*). */
 export const MAX_SMILEY_TAGS = 2;
 /**
@@ -45,7 +46,7 @@ export const MAX_SMILEY_TAGS = 2;
 export const WALL_TAG_SIZE = 72;
 export const WALL_TAG_HEIGHT_FRAC = 0.45;
 const WALL_TAG_STANDOFF = 1.5;
-const SPRAY = [0xd22f78, 0xcfc6ac, 0x2fb7c9];
+const SPRAY = [0xd22f78, BONE, 0x2fb7c9];
 
 export function stencilCellUv(cell) {
   if (cell === STENCIL_CELL.solid) return SOLID_PATCH;
@@ -104,6 +105,11 @@ function hazardRows(plan, blockers) {
   const keepClear = [];
   const boxes = [];
   for (const fp of machineFootprints(plan)) {
+    // The hearth has four bands of inward chevrons. Match the worn sill
+    // on both the chevrons and their backing. The heat has its own live colour.
+    const backing = fp.kind === 'hearth' ? LEVEL_COLORS.wornSteel : HAZARD_BLACK;
+    const chevron = fp.kind === 'hearth' ? LEVEL_COLORS.wornOchre : HAZARD_YELLOW;
+    const lettering = fp.kind === 'hearth' ? LEVEL_COLORS.wornOchre : YELLOW;
     let first = null;
     fp.open.forEach(([nx, nz], side) => {
       const ex = -nz;
@@ -124,7 +130,7 @@ function hazardRows(plan, blockers) {
       const half = length / 2;
       const hash = hash32(Math.round(fp.x), Math.round(fp.z), side + 31);
       const dirt = h => 0.42 + 0.58 * (((h >>> 3) % 100) / 100) ** 0.7; // wear: some paint is half gone
-      paint([at(-half, 0), at(half, 0), at(half, HAZARD_BAND), at(-half, HAZARD_BAND)], HAZARD_BLACK, dirt(hash));
+      paint([at(-half, 0), at(half, 0), at(half, HAZARD_BAND), at(-half, HAZARD_BAND)], backing, dirt(hash));
       centers.forEach((c, i) => {
         const wear = dirt(hash32(i, hash, 9));
         const w = CHEVRON_PITCH * 0.5 - 1;
@@ -132,7 +138,7 @@ function hazardRows(plan, blockers) {
         // Each chevron is two arms that meet on the machine-side edge: the point faces the machine.
         for (const sign of [-1, 1]) {
           paint([at(c + sign * w, HAZARD_BAND), at(c + sign * (w - t), HAZARD_BAND), at(c - sign * t * 0.5, 0), at(c + sign * t * 0.5, 0)],
-            HAZARD_YELLOW, wear);
+            chevron, wear);
         }
       });
       boxes.push([mx, mz, nx !== 0 ? HAZARD_BAND * 0.5 : half, nx !== 0 ? half : HAZARD_BAND * 0.5]);
@@ -140,7 +146,7 @@ function hazardRows(plan, blockers) {
     });
     if (first) {
       const dist = HAZARD_BAND + 48;
-      keepClear.push([STENCIL_CELL.keepClear, first.ox + first.nx * dist, first.oz + first.nz * dist, 64, first.nx, first.nz, YELLOW]);
+      keepClear.push([STENCIL_CELL.keepClear, first.ox + first.nx * dist, first.oz + first.nz * dist, 64, first.nx, first.nz, lettering]);
     }
   }
   return { strips, keepClear, boxes };
@@ -311,7 +317,10 @@ export function foundryStencilRows(plan) {
     const nz = door.normal.z;
     const px = door.local.x;
     const pz = door.local.z;
-    add(STENCIL_CELL.arrow, px + nx * 134, pz + nz * 134, 68, nx, nz, BONE);
+    // The first pack crosses this arrow. Leave the scuffed outline in old putty
+    // paint so the broad arrowhead doesn't read as a second bow beside the pilot.
+    const arrowPaint = door.opening ? 0x68665e : BONE;
+    add(STENCIL_CELL.arrow, px + nx * 134, pz + nz * 134, 68, nx, nz, arrowPaint);
     if (hash32(i, 5) % 2 === 0) add(STENCIL_CELL.keepClear, px + nx * 210, pz + nz * 210, 84, nx, nx === 0 ? 1 : 0, YELLOW);
   });
 

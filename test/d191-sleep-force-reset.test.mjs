@@ -148,14 +148,17 @@ test('final island state reflects contact wakes and corrective writes before sav
     const contactWake = owner.records.get(struck.id);
     const correctionWake = owner.records.get(corrected.id);
     sleeping.body.sleep();
+    // The struck rock starts asleep: only the solver's contact wake may bring it into the step.
+    // (Re-waking every receipt endpoint after the solve was retired so loaded piles can settle.)
+    contactWake.body.sleep();
+    assert.equal(contactWake.body.isSleeping(), true);
     const lastPose = owner.quantizedSnapshot().find(row => row.id === dormant.id);
 
     const capture = owner.contactResponse.captureContactImpacts;
     owner.contactResponse.captureContactImpacts = function () {
       const impacts = capture.call(this);
       assert.ok(impacts.some(p => p.aId === striker.id && p.bId === struck.id));
-      // Exercise an actual receipt whose endpoint has reached sleep at the first read.
-      contactWake.body.sleep();
+      assert.equal(contactWake.body.isSleeping(), false, 'the island manager woke the struck sleeper');
       return impacts;
     };
     const plane = owner.floorPhysics.planeRow;
@@ -177,7 +180,7 @@ test('final island state reflects contact wakes and corrective writes before sav
     assert.equal(dormant.physicsSleeping, true);
     assert.deepEqual(owner.quantizedSnapshot().find(row => row.id === dormant.id), lastPose);
     assert.equal(struck.physicsSleeping, false);
-    assert.equal(contactWake._postStepReadTick, owner.tick, 'the late wake gets fresh native readback');
+    assert.equal(contactWake._postStepReadTick, owner.tick, 'the contact wake gets fresh native readback');
     assert.equal(corrected.physicsSleeping, false);
     assert.equal(correctionWake.body.translation().y, 0);
     assert.equal(correctionWake.body.isSleeping(), false);

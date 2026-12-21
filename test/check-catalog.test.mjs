@@ -37,7 +37,7 @@ test('buildCheckCatalog reports graph shape, missing edges, and cycles determini
     scripts: {
       'check:unit': 'node --test test/unit.test.mjs',
       'check:browser': 'node scripts/check-public-route-browser.mjs',
-      'check:all': 'npm run check:unit && npm run check:browser',
+      'check:ci:report': 'npm run check:unit && npm run check:browser',
       'check:missing': 'npm run check:not-defined',
       'check:cycle:a': 'npm run check:cycle:b',
       'check:cycle:b': 'npm run check:cycle:a',
@@ -69,8 +69,8 @@ test('buildCheckCatalog reports graph shape, missing edges, and cycles determini
     ['check:cycle:a', 'check:cycle:b', 'check:cycle:a'],
   ]);
   assert.deepEqual(catalog.checks.map((entry) => entry.id), [
-    'check:all',
     'check:browser',
+    'check:ci:report',
     'check:cycle:a',
     'check:cycle:b',
     'check:missing',

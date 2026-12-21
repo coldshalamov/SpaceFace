@@ -76,6 +76,8 @@ const FAMILY_SPECS = [
   ['CONTEXT_ROW', 0.5, [
     'alertCards', 'toastCards', 'externalCaptions', 'captionShown', 'tellsLive', 'decisionOpen',
   ]],
+  ['ORRERY_LABELS', Infinity, ['hullDef', 'hullName', 'promptDevice']],
+  ['FLIGHT_TEXT', Infinity, ['speedText']],
   ['DOCTRINE_TELLS', Infinity, ['tellsLiveCount']],
 ];
 
@@ -165,6 +167,30 @@ function modeCodeOf(state) {
   return code * 2 + docked;
 }
 
+// Standalone presenters have mixed text, exact ids and numbers, sometimes a shorter idle
+// layout. Use the same changed/ran comparison as numeric families without coercing ids.
+function sliceChanged(values, painted, start, count) {
+  for (let i = start, end = start + count; i < end; i++) {
+    if (!Object.is(values[i], painted[i])) return true;
+  }
+  return false;
+}
+
+export function createHudLeanSlice(capture) {
+  let values = [];
+  let painted = [];
+  let previousCount = -1;
+  return (state, view) => {
+    const count = capture(values, state, view);
+    if (count === previousCount && !sliceChanged(values, painted, 0, count)) return false;
+    const old = painted;
+    painted = values;
+    values = old;
+    previousCount = count;
+    return true;
+  };
+}
+
 /**
  * The record. `values` is refilled every frame; `painted` holds, per slot, the value its family
  * last ran from. `clock` is the HUD's own elapsed seconds (frame dt), so quiet ages are
@@ -224,10 +250,7 @@ export function createHudLeanInputs() {
     /** True when the family's slice differs from the slice it last ran from. */
     changed(family) {
       const f = families[family];
-      for (let i = f.start, end = f.start + f.count; i < end; i++) {
-        if (values[i] !== painted[i]) return true;
-      }
-      return false;
+      return sliceChanged(values, painted, f.start, f.count);
     },
 
     /**
@@ -284,6 +307,7 @@ export function captureHudLeanInputs(record, state, player, target, view) {
   const vx = p && p.vel ? Number(p.vel.x) || 0 : 0;
   const vz = p && p.vel ? Number(p.vel.z) || 0 : 0;
   const speed = Math.hypot(vx, vz);
+  record.put(S.speedText, Math.round(speed));
   record.put(S.autoFire, state && state.input && state.input.autoFire ? 1 : 0);
   record.put(S.tetherActive, Number(view.tetherActive) || 0);
   record.put(S.tetherLatching, view.tetherLatching ? 1 : 0);
@@ -334,6 +358,11 @@ export function captureHudLeanInputs(record, state, player, target, view) {
   // What the Line tows (the hold line counts loose cargo on it): the towed body's id while latched.
   const tow = pl && pl.tether;
   record.put(S.cargoTowed, tow && tow.active && tow.targetId != null ? record.intern(tow.targetId) : 0);
+
+  // The adapter refreshes the ring legend and socket bindings together.
+  record.put(S.hullDef, record.intern(p?.data?.defId || p?.data?.shipId));
+  record.put(S.hullName, record.intern(pl?.ownedShips?.[pl.activeShipIndex ?? 0]?.name));
+  record.put(S.promptDevice, record.intern(state?.input?.promptDevice));
 
   // POWER_RAIL
   record.put(S.actionMask, actionMask);

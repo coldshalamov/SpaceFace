@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { resetRunState } from '../src/core/newGameBoot.js';
+import { createSimTestHost } from '../src/testing/simTestHost.js';
 import { createPresentationRegistry } from '../src/runtime/presentationRegistry.js';
 import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { fnv1a } from '../src/save/checksum.js';
@@ -104,14 +104,25 @@ test('the page chart adopts only the worker’s committed news, including an emp
   }
 });
 
-test('New Game also drops the worker copy before another campaign can save it', (t) => {
-  const { writer, state } = flight(t);
+async function bootNewGame(host, opts, id) {
+  const reply = await host.send(0, { kind: 'mode', mode: 'loading' },
+    { kind: 'rpc', id, op: 'newGameBoot', args: { opts } });
+  const ack = reply.rpcAcks?.find(row => row.id === id);
+  assert.ok(ack?.ok && ack.result?.ok, 'new-game boot refused: ' + JSON.stringify(ack)?.slice(0, 300));
+  await host.send(0, { kind: 'mode', mode: 'flight' });
+}
+
+test('New Game also drops the worker copy before another campaign can save it', async (t) => {
+  const host = await createSimTestHost({ seed: 4242 });
+  t.after(() => host.dispose());
+  const { state } = host;
+  const writer = host.registry.get('save');
   const env = JSON.parse(JSON.stringify(writer.serialize('quick')));
   env.data.worldNews = { legendDay: 5, claimLegs: { 'dock:body:3': true } };
   env.checksum = fnv1a(JSON.stringify(env.data));
   assert.equal(writer.loadEnvelope(env, 'quick'), true);
   assert.equal(state.worldNews.legendDay, 5);
-  resetRunState(state, { seed: 47 });
+  await bootNewGame(host, { seed: 47 }, 'load-drops-new-game');
   assert.deepEqual(state.worldNews, {});
   const next = writer.serialize('quick').data.worldNews;
   assert.equal(next.legendDay, null);

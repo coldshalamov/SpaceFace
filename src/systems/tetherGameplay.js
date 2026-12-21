@@ -32,7 +32,7 @@ import { INPUT_WINDOWS } from '../data/inputWindows.js';
 import { hullClassForMass, seamAtContact } from '../data/hullFractureSeams.js';
 import { carryFractureSocket, contextualAttachmentWorlds, towAnchorAtCenterOfMass } from './attachmentWorlds.js';
 export { contextualAttachmentWorlds } from './attachmentWorlds.js';
-import { publishHitstunImpulse, signedHitSide } from '../combat/impulseKernel.js';
+import { hitContactGeometry, publishHitstunImpulse, signedHitSide } from '../combat/impulseKernel.js';
 import { hasStepSpatialQuery, queryNearbyEntities, queryStepCandidates, STEP_MASK } from '../core/spatialQuery.js';
 import {
   collectMasslineObstructionRocks,
@@ -128,9 +128,21 @@ const NPC_ACE_BRIDLE_CUT_PHASES = new Set([
   'engine_flare', 'strike', 'commit', 'control', 'anchor_hold', 'broadside_fire', 'screen_hold', 'fire_window',
 ]);
 const STRAIN_EVENT_INTERVAL_S = 0.2;
-// Detach boost (owner 2026-12-13): a small fixed velocity gain, never a teleport.
-const LINE_DETACH_BOOST_DV = 55;
+// PLAY-SWING (director 12-20): release adds at most 130 m/s along the flight
+// path, capped at 45% of speed, rising with actual orbital angular speed — a
+// full fast orbit throws clearly further than a lazy half turn.
+const LINE_DETACH_BOOST_DV = 130;
+const LINE_DETACH_SHARE = 0.45;
 const LINE_DETACH_MIN_SPEED = 8;
+// PLAY-SWING contact kick: the latch itself gives the pilot a small push along
+// the swing tangent — 12% of the relative tangential speed, clamped [8, 30]
+// m/s. No kick at relative rest (nothing to swing along), and none when the
+// anchor is the lighter body (arm share under 0.5: the load swings instead).
+const CONTACT_KICK_SHARE = 0.12;
+const CONTACT_KICK_MIN_DV = 8;
+const CONTACT_KICK_MAX_DV = 30;
+const CONTACT_KICK_MIN_TANGENTIAL = 1;
+const CAST_WINDOW_S = .2;
 const RELATCH_COOLDOWN_S = 0.25;   // after cut/break — prevents same-press ghost re-latches
 const CAPTURE_SLACK_S = 0.1;
 const STRETCH_EPSILON = 0.05;
@@ -192,6 +204,11 @@ const ACQUIRE_TYPES = Object.freeze([
 ]);
 const SNAG_TYPES = Object.freeze([...ACQUIRE_TYPES, 'projectile']);
 const _sameOccupant = (state, e) => { const cur = state?.entities?.get?.(e?.id); return !cur || cur === e; };
+function releaseRestLength(state) {
+  const telemetry = state && state.player && state.player.masslineTelemetry;
+  const tether = state && state.player && state.player.tether;
+  return finite(tether && tether.restLength, finite(telemetry && telemetry.restLength));
+}
 const TRANSIENT_NON_TETHERABLE_TYPES = new Set(['projectile', 'fx']);
 const LARGE_BRIDLE_ENDPOINT_TYPES = new Set(['station', 'asteroid', 'massSeed', 'fieldEmitter', 'planet']);
 const LINE_CONTROL_DENIAL_COPY = Object.freeze({
@@ -425,6 +442,12 @@ export const tetherGameplay = {
     const cadence = this._ensureCadenceRuntime(state, this._active && this._active.attachmentId);
     if (lineLengthCommand === 0) { cadence.winch.velocity = 0; cadence.winch.lastDelta = 0; cadence.phase = 'coast'; }
 
+    // A short first-press buffer follows one moving life through a brief
+    // obstruction. A new gesture or loss of pilot control cancels it.
+    const pending = !this._active && !actions?.tetherFire && !actions?.tetherCut
+      && !state.input?.blocked && !state.ui?.screenStack?.length
+      && this._pendingCast?.player === player ? this._pendingCast : null;
+    this._pendingCast = null;
     const forcedRelease = this._pendingLatchThrow || this._roundBoundaryCut;
     this._pendingLatchThrow = this._roundBoundaryCut = false;
     if (this._active) {
@@ -500,8 +523,9 @@ export const tetherGameplay = {
     this._resetPhaseMirror();
     this._mirror(state, null, 0);
     const drillIntent = this._takeDrillLatchIntent(now);
-    const wantsLatch = !actions?.tetherCut && !masslineCommand?.cut && (!!actions?.tetherFire || !!drillIntent);
-    const lineActionFields = actions?.tetherFire && !drillIntent ? this._lineActionFields(state, 'latch') : null;
+    const retry = !drillIntent && !masslineCommand?.cut && pending;
+    const wantsLatch = !!retry || (!actions?.tetherCut && !masslineCommand?.cut && (!!actions?.tetherFire || !!drillIntent));
+    const lineActionFields = retry ? retry.fields : actions?.tetherFire && !drillIntent ? this._lineActionFields(state, 'latch') : null;
     if (wantsLatch && playerTetherSpoolOut(state, player)) {
       this.bus.emit('tether:latchDenied', { reason: 'spool_out', ...lineActionFields });
       return;
@@ -534,7 +558,7 @@ export const tetherGameplay = {
     const def = attachmentDef(kernel, TETHER_DEF_ID);
     // The nearest-only programmatic mode and the rover's exact request bypass the scored preview.
     const nearestOnly = state.input?.tetherMode === 'nearest' || !!drillIntent;
-    const captured = wantsLatch && !nearestOnly ? actions.tetherPreview : null;
+    const captured = retry ? retry.receipt : wantsLatch && !nearestOnly ? actions.tetherPreview : null;
     let marked = captured?.selected;
     if (marked && !marked.pointerPick && def) {
       const reach = effectiveTetherMaxLength(def, player, state);
@@ -574,7 +598,7 @@ export const tetherGameplay = {
     if (!nearestOnly && !selectionReceipt) selectionReceipt = state.masslineAcquisition;
     const candidate = nearestOnly ? commandLatch?.entity
       : lineTarget(state, selectionReceipt?.selected?.targetId);
-    const playerPress = !nearestOnly && masslineCommand?.latch;
+    const playerPress = !nearestOnly && (retry || masslineCommand?.latch);
     const cooling = now < this._noRelatchUntil && (this._noRelatchTargetId == null
       || !candidate || candidate.id === this._noRelatchTargetId);
     if (cooling && (!playerPress || !def || this._noRelatchTargetId == null)) {
@@ -598,8 +622,20 @@ export const tetherGameplay = {
         this._lastLatchDenial = { reason: 'target_socket_unavailable', targetId: latch.entity.id };
         latch = null;
       }
-      if (!latch) {
-        const aim = captured?.aim || selectionReceipt?.aim || liveTetherPointer(state);
+      const aim = captured?.aim || selectionReceipt?.aim || liveTetherPointer(state);
+      if (!latch && !cooling && !retry && aim?.active
+          && canBufferCast(player, candidate, def, state, this._lastLatchDenial?.reason)) {
+        this._pendingCast = { player, fields: lineActionFields, until: now + CAST_WINDOW_S,
+          receipt: { ...selectionReceipt, validUntil: now + CAST_WINDOW_S + 1e-6,
+            selected: { ...selectionReceipt.selected, occupantGeneration: occupantGenerationOf(candidate) } } };
+        return;
+      }
+      if (retry && !latch && now + 1e-6 < retry.until
+          && ['blocked', 'out-of-range'].includes(this._lastLatchDenial?.reason)) {
+        this._pendingCast = retry;
+        return;
+      }
+      if (!latch && !retry) {
         latch = this._acquireCommandTarget(player, def, state, {
           aim, attachments, now, lostId: this._lastLatchDenial?.reason === 'target-lost'
             ? selectionReceipt?.selected?.targetId ?? aim?.pickId : null,
@@ -669,6 +705,7 @@ export const tetherGameplay = {
       targetId: target.id,
       type: TETHER_DEF_ID,
     };
+    this._contactKick(player, target);
     this._resetPhaseMirror();
     this._lastStrainT = -Infinity;
     // Publish before any latch listener runs. The next press, first solved
@@ -1231,7 +1268,8 @@ export const tetherGameplay = {
     // A canvas miss still has a world point. Preview the same reachable
     // surface as a fresh F press, without changing hover or gun targeting.
     if (!admissionSource && aim?.active && 'pickId' in aim && snapshot.denial
-        && snapshot.denial !== 'target-lost') {
+        && snapshot.denial !== 'target-lost'
+        && !canBufferCast(player, lineTarget(state, aim.pickId), def, state, snapshot.denial)) {
       const attachments = combatKernel(this)?.attachments;
       const catchable = attachments && this._acquireCommandTarget(player, def, state, { aim, attachments, now });
       if (catchable) {
@@ -1299,7 +1337,8 @@ export const tetherGameplay = {
       if (state.masslineAcquisition?.id === receipt.id) invalidateAcquisitionReceipt(state, 'preview-stale');
       return null;
     }
-    if (selected.status !== 'ready') {
+    if (selected.status !== 'ready' && !(selected.pointerPick
+        && (selected.reason === 'blocked' || selected.reason === 'out-of-range'))) {
       this._lastLatchDenial = { reason: selected.reason || selected.status, targetId: selected.targetId };
       return null;
     }
@@ -1948,11 +1987,14 @@ export const tetherGameplay = {
   // The ONE reset of this system's private runtime. Every caller names its scope:
   //   init    - first build: every field exists, collections are fresh.
   //   load    - a save was restored: drop the run's private memory, re-adopt the canonical line.
-  //   newGame - a new run: same, but a live line stays for the attachment authority to settle.
+  //   newGame - a new run: same. The boot replaces the attachment authority before the first
+  //             flight tick, so the outgoing cache names a dead table and a recycled target
+  //             id; _adoptExisting re-adopts any genuinely live line on the next tick.
   //   sector  - a sector boundary: the gesture, drill, acquisition, bridle and snag state end; the
   //             line and its tension smoother ride across.
   //   gesture - flight left (docked, dead, not in flight): only the denial echoes clear.
   _resetRuntime(scope, reason) {
+    this._pendingCast = null;
     const state = this.state;
     const initial = scope === 'init';
     const wholeRun = initial || scope === 'load' || scope === 'newGame';
@@ -1991,12 +2033,16 @@ export const tetherGameplay = {
       // run and the reload disagree on tether.tensionEstimate for ~1 s (the release tau).
       this._tensionEstimate = 0;
     }
-    if (initial || scope === 'load') {
-      // Combat persistence restores attachment ids but remaps their live endpoints. Drop the
-      // outgoing run's private endpoint cache so _adoptExisting reads the canonical restored line;
-      // otherwise an id-stable attachment can keep steering/mirroring the stale target id.
+    if (initial || scope === 'load' || scope === 'newGame') {
+      // A load restores attachment ids but remaps live endpoints, and a new-game boot replaces
+      // the authority table wholesale: either way the outgoing private endpoint cache is stale
+      // (for newGame it names a recycled target id, so keeping it reconciles into a phantom
+      // break in the new run). Drop it so _adoptExisting reads the canonical surviving line,
+      // if any. _heldLoadId and _roundBoundaryCut are per-run state on the same terms.
       this._active = null;
       this._lastStrainT = -Infinity;
+      this._heldLoadId = null;
+      this._roundBoundaryCut = false;
     }
     // A held break receipt belongs to the pre-reset run; the restored line speaks for itself.
     this._deferredLineEcho = null;
@@ -2209,6 +2255,7 @@ export const tetherGameplay = {
     const run = this.state && this.state.run;
     const wave = payload && Number.isInteger(payload.wave) ? payload.wave : run && run.wave;
     if (!run || run.kind !== 'survival' || run.ruleset !== 'swarm' || !(wave > 1)) return;
+    this._pendingCast = null;
     if (this._active) this._roundBoundaryCut = true;
   },
 
@@ -2219,17 +2266,67 @@ export const tetherGameplay = {
     return { lineActionReceipt: { sequence: receipt.sequence, tick: receipt.tick, phase } };
   },
 
-  // Letting go of the Line launches the pilot a little along the way it was already going (its facing
-  // when nearly stopped), like swinging off a web. Modest and capped; the body on the line keeps its own
-  // momentum untouched. Owner ruling 2026-12-13.
-  _launchOffLine(player) {
-    const vx = finite(player.vel && player.vel.x);
-    const vz = finite(player.vel && player.vel.z);
+  // PLAY-SWING contact kick (director 12-20): one impulse on the pilot along
+  // the swing tangent — the direction the ship is already travelling around
+  // the anchor — queued through the same physics authority _launchOffLine
+  // uses. Sized from the relative tangential speed: 12%, clamped [8, 30] m/s.
+  // No kick at (near) relative rest, where there is no tangent of travel, and
+  // none when the anchor is the lighter body (arm share under 0.5: the load
+  // swings and the pilot tows). Mass still decides who moves (R12).
+  _contactKick(player, anchor) {
+    if (!player?.pos || !player?.vel || !anchor?.pos || !anchor?.vel) return;
+    const anchorMass = positive(anchor.physicsBody?.mass, positive(anchor.mass, 0));
+    const playerMass = positive(player.physicsBody?.mass, positive(player.mass, 1));
+    const armShare = anchor.physicsBody?.dynamic === false || !anchorMass
+      ? 1 : anchorMass / (anchorMass + playerMass);
+    if (!(armShare >= 0.5)) return;
+    const rx = finite(player.pos.x) - finite(anchor.pos.x);
+    const rz = finite(player.pos.z) - finite(anchor.pos.z);
+    const radius = Math.hypot(rx, rz);
+    if (!(radius > 1e-6)) return;
+    const rvx = finite(player.vel.x) - finite(anchor.vel.x);
+    const rvz = finite(player.vel.z) - finite(anchor.vel.z);
+    const cross = rx * rvz - rz * rvx;
+    const tangentialSpeed = Math.abs(cross) / radius;
+    if (!(tangentialSpeed > CONTACT_KICK_MIN_TANGENTIAL)) return;
+    const sign = Math.sign(cross);
+    const dv = Math.min(CONTACT_KICK_MAX_DV,
+      Math.max(CONTACT_KICK_MIN_DV, CONTACT_KICK_SHARE * tangentialSpeed));
+    queuePhysicsImpulse(player, {
+      x: playerMass * dv * (-rz / radius * sign),
+      y: 0,
+      z: playerMass * dv * (rx / radius * sign),
+    });
+  },
+
+  // Use the relative orbit, not hull yaw or cruise speed. Release along
+  // the actual flight path, without rotating the ship or kicking its load.
+  _launchOffLine(player, anchor, snapshot = null) {
+    // P12: reuse the rating's frame-local snapshot only if all eight pos/vel
+    // fields still match (the cut may have rewritten velocity or swapped the
+    // occupant); otherwise fall through to the live re-read. The eight
+    // Object.is checks alone prove reuse bit-identical: this launch consumes
+    // only those fields plus the live player mass below, so refs, generations
+    // and rest length never enter the math — a same-fields swap derives the
+    // identical impulse from the live mass. Speed is derived here from the
+    // validated vx/vz, not stored: hypot of identical inputs is bit-identical.
+    const geometry = snapshot
+      && Object.is(snapshot.ax, player?.pos?.x) && Object.is(snapshot.az, player?.pos?.z) && Object.is(snapshot.bx, anchor?.pos?.x) && Object.is(snapshot.bz, anchor?.pos?.z)
+      && Object.is(snapshot.avx, player?.vel?.x) && Object.is(snapshot.avz, player?.vel?.z) && Object.is(snapshot.bvx, anchor?.vel?.x) && Object.is(snapshot.bvz, anchor?.vel?.z)
+      ? snapshot : null;
+    const x = geometry ? geometry.ax - geometry.bx : player.pos.x - anchor.pos.x;
+    const z = geometry ? geometry.az - geometry.bz : player.pos.z - anchor.pos.z;
+    const vx = finite(geometry ? geometry.avx : player.vel?.x);
+    const vz = finite(geometry ? geometry.avz : player.vel?.z);
     const speed = Math.hypot(vx, vz);
-    const bearing = speed > LINE_DETACH_MIN_SPEED ? Math.atan2(vz, vx) : finite(player.rot);
-    const mass = positive(player.physicsBody && player.physicsBody.mass, positive(player.mass, 1));
-    queuePhysicsImpulse(player, { x: mass * Math.cos(bearing) * LINE_DETACH_BOOST_DV, y: 0,
-      z: mass * Math.sin(bearing) * LINE_DETACH_BOOST_DV });
+    if (!(speed > LINE_DETACH_MIN_SPEED)) return;
+    const cross = x * (vz - finite(geometry ? geometry.bvz : anchor.vel?.z))
+      - z * (vx - finite(geometry ? geometry.bvx : anchor.vel?.x));
+    const omega = Math.abs(cross) / Math.max(1, x * x + z * z);
+    const dv = Math.min(speed * LINE_DETACH_SHARE, LINE_DETACH_BOOST_DV * Math.tanh(omega / 2.8));
+    if (!(dv > 0)) return;
+    const mass = positive(player.physicsBody?.mass, positive(player.mass, 1));
+    queuePhysicsImpulse(player, { x: mass * dv * vx / speed, y: 0, z: mass * dv * vz / speed });
   },
 
   /** Let go of the player's line the way F does (the Combat Lab's Let go button). */
@@ -2255,8 +2352,17 @@ export const tetherGameplay = {
       return !this._active;
     }
     const cutPayload = this._cutPayload(state, player, targetId);
+    // P12: one frame-local snapshot of the pair (the eight pos/vel fields + the
+    // cadence pair) feeds the rating and the launch below; the cut between them
+    // may invalidate it, in which case the launch re-reads live. Rest length is
+    // read here only as readCadencePair's input, never stored on the snapshot.
+    const snapshotPayload = state.entities.get(targetId);
+    const pairSnapshot = {
+      ax: player?.pos?.x, az: player?.pos?.z, bx: snapshotPayload?.pos?.x, bz: snapshotPayload?.pos?.z,
+      avx: player?.vel?.x, avz: player?.vel?.z, bvx: snapshotPayload?.vel?.x, bvz: snapshotPayload?.vel?.z,
+      pair: readCadencePair(player, snapshotPayload, releaseRestLength(state)) };
     const releaseRating = rateRelease(state, targetId, { deliberate: true,
-      targetGeneration: attachment.targetGeneration ?? null });
+      targetGeneration: attachment.targetGeneration ?? null, pair: pairSnapshot.pair });
     const result = attachments.cut(attachment.id, player.id, 'tether_cut');
     if (!result || !result.ok) {
       const reason = result && result.reason || 'cut_rejected';
@@ -2273,7 +2379,8 @@ export const tetherGameplay = {
       }
       return false;
     }
-    this._launchOffLine(player);
+    const phase = state.player.tether?.phase;
+    if (phase === 'loaded' || phase === 'overload') this._launchOffLine(player, state.entities.get(targetId), pairSnapshot);
     this._emitWhipSnapIfStored(state, targetId);
     if (cutPayload.slingshot) this._grantSlingshotState(state, SLINGSHOT_STATE_S);
     this.bus.emit('tether:cut', lineActionFields ? { ...cutPayload, ...lineActionFields } : cutPayload);
@@ -2283,8 +2390,10 @@ export const tetherGameplay = {
     this._cancelDrillApproach('tether_cut');
     this._lastLineControlDenial = null;
     this._lastCutDenial = null;
-    this._noRelatchUntil = now + RELATCH_COOLDOWN_S;
-    this._noRelatchTargetId = targetId;
+    // F is edge triggered. A second deliberate press can catch the same
+    // body immediately. Involuntary breaks retain their recovery window.
+    this._noRelatchUntil = now;
+    this._noRelatchTargetId = null;
     this._resetPhaseMirror();
     this._mirror(state, null, 0);
     const def = attachmentDef(combatKernel(this), TETHER_DEF_ID);
@@ -3292,7 +3401,9 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
     } else {
       const candidates = acquireCandidates(state, pointer, maxLength, host._targetScratch ||= []);
       const field = queryAsteroidField(state, pointer, maxLength, host._fieldTargetScratch ||= []);
-      for (const rock of field) appendExactCandidate(candidates, rock);
+      const exactGather = beginExactCandidateGather(host);
+      for (const rock of field) appendExactCandidateOnce(candidates, rock, exactGather);
+      releaseExactCandidateGather(exactGather);
       pointed = pickTetherPointerTarget(candidates, pointer, player, state, host.helpers?.worldToScreen);
     }
     if (!pointed && !('pickId' in pointer) && state.player?.targetKind === 'object') pointed = lockedBody(state);
@@ -3322,12 +3433,14 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
   const queryRadius = Math.max(reach, maxLength + CURSOR_LATCH_GRACE_MAX);
   const candidates = acquireCandidates(state, player.pos, queryRadius, host._targetScratch ||= []);
   const fieldHits = queryAsteroidField(state, player.pos, queryRadius, host._fieldTargetScratch ||= []);
-  for (let i = 0; i < fieldHits.length; i++) appendExactCandidate(candidates, fieldHits[i]);
-  appendExactCandidate(candidates, selectedPayloadId != null && state.entities?.get
-    ? state.entities.get(selectedPayloadId) : null);
-  appendExactCandidate(candidates, focusTarget);
-  appendExactCandidate(candidates, lockedKind(state, lockedBody(state)) === 'object' ? lockedBody(state) : null);
-  appendExactCandidate(candidates, routeId != null && state.entities?.get ? state.entities.get(routeId) : null);
+  const exactGather = beginExactCandidateGather(host);
+  for (let i = 0; i < fieldHits.length; i++) appendExactCandidateOnce(candidates, fieldHits[i], exactGather);
+  appendExactCandidateOnce(candidates, selectedPayloadId != null && state.entities?.get
+    ? state.entities.get(selectedPayloadId) : null, exactGather);
+  appendExactCandidateOnce(candidates, focusTarget, exactGather);
+  appendExactCandidateOnce(candidates, lockedKind(state, lockedBody(state)) === 'object' ? lockedBody(state) : null, exactGather);
+  appendExactCandidateOnce(candidates, routeId != null && state.entities?.get ? state.entities.get(routeId) : null, exactGather);
+  releaseExactCandidateGather(exactGather);
 
   // One obstacle batch for every candidate's prospective segment: the dormant field is walked
   // once per snapshot instead of once per candidate. In Twin Bridle's second press the segments
@@ -3362,7 +3475,9 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
     }
   }
   physicallyEligible.sort(compareEntityIds);
-  deniedCandidates.sort(compareEntityIds);
+  // The denied list feeds ranking only when nothing is eligible, so its order matters only
+  // then (failure receipts rank it). With an eligible pick it stays unsorted and unused.
+  if (!physicallyEligible.length) deniedCandidates.sort(compareEntityIds);
   // Without a pointer an in-reach Shift-Tab pick can still report a real
   // obstruction. A scanner lock outside the line's reach has no claim on F.
   if (!admissionSource && state.player && state.player.targetKind === 'object') {
@@ -3603,10 +3718,12 @@ function emptyAcquisitionSnapshot(denial, intent) {
 
 function buildAcquisitionReceipt(host, state, now, snapshot, selectedRecord, overrideReason = null) {
   const selected = acquisitionReceiptEntry(snapshot, selectedRecord, overrideReason);
-  const alternatives = snapshot.ranked
-    .filter((record) => !selectedRecord || record.id !== selectedRecord.id)
-    .slice(0, 3)
-    .map((record) => acquisitionReceiptEntry(snapshot, record, null));
+  const alternatives = [];
+  for (let i = 0; i < snapshot.ranked.length && alternatives.length < 3; i++) {
+    const record = snapshot.ranked[i];
+    if (selectedRecord && record.id === selectedRecord.id) continue;
+    alternatives.push(acquisitionReceiptEntry(snapshot, record, null));
+  }
   return {
     schemaVersion: 1,
     id: `massline-acquisition:${++host._acquisitionReceiptSeq}`,
@@ -3755,6 +3872,22 @@ function acquisitionModeFor(state, target, admissionSource) {
   if (!target || !state || !state.player || state.player.targetKind !== 'object') return 'ranked';
   const selected = lockedBody(state);
   return selected && selected.id === target.id ? 'named' : 'ranked';
+}
+
+// Give a crossing hostile a fraction of a second to clear cover or enter
+// range. The actual attachment still requires a clear, in-range segment.
+function canBufferCast(player, target, def, state, reason) {
+  if ((reason !== 'blocked' && reason !== 'out-of-range') || !target?.pos
+      || (target.type !== 'ship' && target.type !== 'drone')
+      || !isHostileToPlayer(target, player.team, state)) return false;
+  if (reason === 'blocked') return true;
+  const dx = player.pos.x - target.pos.x, dz = player.pos.z - target.pos.z;
+  const closing = dx * (finite(target.vel?.x) - finite(player.vel?.x))
+    + dz * (finite(target.vel?.z) - finite(player.vel?.z));
+  const range = Math.hypot(dx, dz);
+  const reach = effectiveTetherMaxLength(def, player, state);
+  return closing > 0 && range <= reach + latchReachAllowance(target, reach)
+    + Math.min(40, CAST_WINDOW_S * closing / range);
 }
 
 function validateAcquisitionTarget(host, player, target, def, state, obstacles = null, admissionSource = null,
@@ -3996,6 +4129,49 @@ function appendExactCandidate(candidates, entity) {
   candidates.push(entity);
 }
 
+/**
+ * One ID set per candidate gather in buildAcquisitionSnapshot (pointer branch and main
+ * branch). The set is owner-local scratch on the host, cleared when the gather begins and
+ * released when its appends finish, so no gathered id is retained between gathers. It is
+ * seeded lazily from the already-assembled base array on the first non-null supplement —
+ * a gather with no additions never walks the base — and seeding only records ids: any
+ * duplicates already in the base array stay exactly as they were. Set membership matches
+ * === for every id except NaN (numeric and string ids stay distinct, -0/+0 stay equal),
+ * which appendExactCandidateOnce handles explicitly.
+ */
+function beginExactCandidateGather(host) {
+  const ids = host._candidateIdSet || (host._candidateIdSet = new Set());
+  ids.clear();
+  return { ids, seeded: false };
+}
+
+function appendExactCandidateOnce(candidates, entity, gather) {
+  if (!entity) return;
+  const id = entity.id;
+  // NaN never satisfies ===, so the old full scan appended every NaN-id supplement and no
+  // NaN id ever blocked another body. Set.has would match NaN (SameValueZero), so NaN
+  // bypasses the set entirely: always appended, never recorded as blocking.
+  if (id !== id) {
+    candidates.push(entity);
+    return;
+  }
+  if (!gather.seeded) {
+    gather.seeded = true;
+    for (let i = 0; i < candidates.length; i++) {
+      const candidate = candidates[i];
+      if (candidate && candidate.id === candidate.id) gather.ids.add(candidate.id);
+    }
+  }
+  if (gather.ids.has(id)) return;
+  gather.ids.add(id);
+  candidates.push(entity);
+}
+
+function releaseExactCandidateGather(gather) {
+  gather.ids.clear();
+  gather.seeded = false;
+}
+
 function masslineTargetLabel(target) {
   const data = target && target.data;
   const label = data && (data.displayName || data.name || data.label);
@@ -4124,8 +4300,8 @@ export function rateRelease(state, targetId, opts) {
     ? opts.targetGeneration : occupantGenerationOf(payload);
   const receiptTarget = payload && targetGeneration != null
     && occupantGenerationOf(payload) === targetGeneration ? payload : null;
-  const restLength = finite(tether && tether.restLength, finite(telemetry && telemetry.restLength));
-  const pair = readCadencePair(owner, payload, restLength);
+  const restLength = releaseRestLength(state);
+  const pair = opts?.pair ?? readCadencePair(owner, payload, restLength);
   const rating = rateCadenceTechnique(pair, { phase: tether && tether.phase });
   const apexOmega = finite(telemetry && telemetry.maxAngularSpeedSinceLatch);
   const omegaNow = Math.abs(finite(pair.omega));
@@ -4494,7 +4670,7 @@ function parameterOnSegment(a, b, p) {
   return Math.max(0, Math.min(1, ((finite(p.x) - finite(a.x)) * dx + (finite(p.z) - finite(a.z)) * dz) / lenSq));
 }
 
-function impartMonofilamentMomentum(bus, state, body, player, mass, contact, kickIds) {
+export function impartMonofilamentMomentum(bus, state, body, player, mass, contact, kickIds) {
   if (!body || body.alive === false || !body.pos) return;
   if (body.id === player.id || body.id === mass.id) return;
   if (kickIds && kickIds.has(body.id)) return;
@@ -4511,9 +4687,10 @@ function impartMonofilamentMomentum(bus, state, body, player, mass, contact, kic
   queuePhysicsImpulse(body, { x: jx, y: 0, z: jz });
   const cx = finite(contact && contact.x, finite(body.pos.x));
   const cz = finite(contact && contact.z, finite(body.pos.z));
-  const rx = cx - finite(body.pos.x);
-  const rz = cz - finite(body.pos.z);
-  queuePhysicsTorqueImpulse(body, { x: 0, y: rx * jz - rz * jx, z: 0 });
+  // P12: the torque lever and the hitstun side read the same contact vector
+  // (body centre -> contact) — derive it once for this application.
+  const contactGeometry = hitContactGeometry(body, { dirX: kick.nx, dirZ: kick.nz }, { pos: { x: cx, z: cz } }, body.id);
+  queuePhysicsTorqueImpulse(body, { x: 0, y: contactGeometry.rx * jz - contactGeometry.rz * jx, z: 0 });
   if (kickIds) kickIds.add(body.id);
   if (body.type !== 'ship' && body.type !== 'drone') return;
   if (body.id === state.playerId) return;
@@ -4526,7 +4703,7 @@ function impartMonofilamentMomentum(bus, state, body, player, mass, contact, kic
     deltaV: kick.speed,
     dirX: kick.nx,
     dirZ: kick.nz,
-    hitSide: signedHitSide(body, { dirX: kick.nx, dirZ: kick.nz }, { pos: { x: cx, z: cz } }, body.id),
+    hitSide: contactGeometry.hitSide,
     provenance: Object.freeze({
       schemaVersion: 1,
       kind: 'massline',

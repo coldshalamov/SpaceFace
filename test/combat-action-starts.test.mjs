@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ObjectiveKind } from '../src/ai/contracts.js';
@@ -92,7 +93,7 @@ test('the action system starts 40 NPC requests in FIFO batches of 16, 16, and 8,
     actorId: player.id, actionId: ACTION, targetId: actors[0].id,
     source: { kind: 'player', controllerId: 'local' },
   }).ok);
-  state.spatialHash.rebuild(state.entityList);
+  buildStepSpatialQuery(state);
   applyAIFiringIntent({
     entityId: armedActor.id,
     directive: { objective: { kind: ObjectiveKind.FOCUS, targetId: player.id, reason: 'combat_doctrine:interceptor_flyby:strike' } },

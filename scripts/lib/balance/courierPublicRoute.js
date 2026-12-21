@@ -462,14 +462,59 @@ function captureSaveSlice(ctx) {
   };
 }
 
+// Tamper refusal (LIFE-40B): a checksum-stale envelope must be refused by the same
+// public importer saveRoundTrip uses, and the refused load must invent no credits.
+// ok:true means the refusal happened; route checks surface any failure as
+// save_roundtrip_failed:tamper_<error>.
+function saveTamperRefusal(ctx) {
+  if (!ctx.save || typeof ctx.save.serialize !== 'function' || typeof ctx.save.loadEnvelope !== 'function') {
+    return { ok: false, error: 'save_system_missing' };
+  }
+  let envelope;
+  try {
+    envelope = withDateAllowed(() => ctx.save.serialize('courier_public_route_tamper'));
+  } catch (err) {
+    return { ok: false, error: `serialize_failed:${err && err.message || err}` };
+  }
+  const tampered = JSON.parse(JSON.stringify(envelope));
+  tampered.data.player.credits = (tampered.data.player.credits | 0) + 9999; // checksum intentionally stale
+  const fresh = bootCourierRoute(ctx.seed);
+  const creditsBefore = fresh.state.player.credits | 0;
+  let loaded = null;
+  let loadError = null;
+  try {
+    loaded = withDateAllowed(() => fresh.save.loadEnvelope(tampered, 'courier_public_route_tamper'));
+  } catch (err) {
+    loadError = `restore_failed:${err && err.message || err}`;
+  }
+  const creditsAfter = fresh.state.player.credits | 0;
+  const invented = creditsAfter !== creditsBefore;
+  const ok = !loadError && loaded !== true && !invented;
+  return {
+    ok,
+    refused: loaded !== true,
+    error: ok ? null : (loadError || (loaded === true ? 'tamper_accepted' : 'tamper_invented_credits')),
+    creditsBefore,
+    creditsAfter,
+  };
+}
+
+/** Standalone tamper case: boot the route, serialize through the save authority, tamper, refuse. */
+export function runSaveTamperRefusalCase(seed) {
+  const routeSeed = (seed != null ? seed : COURIER_PUBLIC_ROUTE_SEED) >>> 0;
+  return saveTamperRefusal(bootCourierRoute(routeSeed));
+}
+
 function saveRoundTrip(ctx) {
-  if (!ctx.save || typeof ctx.save.serializeData !== 'function') {
+  if (!ctx.save || typeof ctx.save.serialize !== 'function' || typeof ctx.save.loadEnvelope !== 'function') {
     return { ok: false, error: 'save_system_missing' };
   }
   const before = captureSaveSlice(ctx);
   let payload;
+  let envelope;
   try {
-    payload = withDateAllowed(() => ctx.save.serializeData());
+    envelope = withDateAllowed(() => ctx.save.serialize('courier_public_route_mid'));
+    payload = envelope.data;
   } catch (err) {
     return { ok: false, error: `serialize_failed:${err && err.message || err}` };
   }
@@ -477,7 +522,10 @@ function saveRoundTrip(ctx) {
   restoredCtx.horizonS = ctx.horizonS;
   restoredCtx.transitDamageReceipts = (ctx.transitDamageReceipts || []).map((row) => ({ ...row }));
   try {
-    withDateAllowed(() => restoredCtx.save._restore(payload, 'courier_public_route_mid'));
+    const loaded = withDateAllowed(() => restoredCtx.save.loadEnvelope(JSON.parse(JSON.stringify(envelope)), 'courier_public_route_mid'));
+    if (loaded !== true) {
+      return { ok: false, error: 'restore_refused:public_load_route', payload, before };
+    }
   } catch (err) {
     return { ok: false, error: `restore_failed:${err && err.message || err}`, payload, before };
   }
@@ -763,7 +811,7 @@ export function runCourierPublicRoute(options = {}) {
       'economy.execute buy/sell (market causality + cargo authority)',
       'economy ui:service repair (SERVICE_PRICES.repairCrPerHp)',
       'hauler origin retry haircut via abandon + reoffer attempt mult',
-      'save.serializeData → save._restore careers/missions/cargo/economy/world slice',
+      'save.serialize → save.loadEnvelope careers/missions/cargo/economy/world slice',
       'missions.ensureBoard/acceptMission cargo_delivery|bulk_trade continuation',
     ],
     authorityReceipts: [],
@@ -781,6 +829,7 @@ export function runCourierPublicRoute(options = {}) {
     ],
     defects: [],
     saveProof: null,
+    tamperProof: null,
     equipment: {
       activePhase: 'starter',
       currentShipId: NEW_GAME.shipId,
@@ -1185,6 +1234,7 @@ export function runCourierPublicRoute(options = {}) {
         currentSectorId = ctx.state.world.currentSectorId;
       }
       if (receipt.saveProof) delete receipt.saveProof.restoredCtx;
+      receipt.tamperProof = saveTamperRefusal(ctx);
     }
 
     // Between origin steps, a short dock beat.
@@ -1780,6 +1830,11 @@ function finalize(receipt, ctx, costs, budget, horizonS) {
   } else if (horizonS >= 30 * 60) {
     fails.push('save_proof_missing');
   }
+  if (receipt.tamperProof) {
+    if (!receipt.tamperProof.ok) fails.push(`save_roundtrip_failed:tamper_${receipt.tamperProof.error}`);
+  } else if (horizonS >= 30 * 60) {
+    fails.push('save_tamper_proof_missing');
+  }
   if (receipt.origin.attemptHaircuts.length) {
     for (const h of receipt.origin.attemptHaircuts) {
       if (!(h.rewardAfter < h.rewardBefore)) fails.push('retry_haircut_not_applied');
@@ -1843,6 +1898,7 @@ function determinismProjection(receipt) {
     authorityReceipts: receipt.authorityReceipts,
     creditAccounting: receipt.creditAccounting,
     saveProof: receipt.saveProof,
+    tamperProof: receipt.tamperProof,
   };
 }
 

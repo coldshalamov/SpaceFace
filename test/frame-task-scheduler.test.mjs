@@ -132,6 +132,22 @@ test('request() runs a job on the next frame and a throwing job does not break t
   assert.ok(group.tasks.find((x) => x.name === 'broken').errors >= 1, 'errors are counted, not thrown');
 });
 
+test('a stale register handle cannot unregister its replacement, and a job unregistered mid-run does not execute', () => {
+  const clock = harness();
+  const s = createFrameTaskScheduler({ now: clock.now });
+  const stale = s.register('x', () => assert.fail('replaced job must not run'));
+  let replacementRuns = 0;
+  s.register('x', () => { replacementRuns++; });
+  stale.unregister();
+  assert.deepEqual(s.stats().tasks.map((t) => t.name), ['x'], 'the replacement job survives the stale handle');
+  let victimRan = false;
+  s.register('victim', () => { victimRan = true; }, { hz: 10, priority: 0 });
+  s.register('retiree', () => { s.unregister('victim'); }, { hz: 10, priority: 9 });
+  clock.advance(1000); s.run();
+  assert.equal(replacementRuns, 1);
+  assert.equal(victimRan, false, 'a job retired by an earlier job in the same run must not execute');
+});
+
 test('a job receives the seconds since its own last run', () => {
   const clock = harness();
   const s = createFrameTaskScheduler({ now: clock.now });

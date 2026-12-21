@@ -27,12 +27,10 @@ public static class SpaceFaceGameJob
     private const int MemorySampleMemberLimit = 64;
     private const int HostPressureExit = 75;
     private const ulong MiB = 1024UL * 1024UL;
-    private const ulong CommitReserveMiB = 512; // 2026-12-01 lead: was 4096. Real exhaustion only; see PagefileGrowthMiB.
-    // The pagefile here is system-managed: Windows extends it on demand (measured 2026-12-01: the limit tracked a
-    // 10 GiB commit-only allocation from 41 to 50 GiB with ~1 GiB headroom throughout). A job cap taken from the
-    // headroom at start starved a capture's page reload at 4425 MiB, so the cap counts this much growth room too.
-    private const ulong PagefileGrowthMiB = 12288;
-    private const ulong PhysicalReserveMiB = 1024;
+    // Only count currently backed commit. The laptop's fixed page file cannot
+    // supply speculative growth, and paging under pressure has caused bugchecks.
+    private const ulong CommitReserveMiB = 6144;
+    private const ulong PhysicalReserveMiB = 6144;
     private const ulong DiskReserveMiB = 12288;
     private static readonly IntPtr JobListAttribute = new IntPtr(0x2000d);
     private static readonly IntPtr HandleListAttribute = new IntPtr(0x20002);
@@ -67,7 +65,9 @@ public static class SpaceFaceGameJob
             ulong availableCommit = AvailableCommitMiB(memory);
             ulong requested = commitLimitMiB > 0 ? (ulong)commitLimitMiB :
                 Math.Min(8192UL, Math.Max(1024UL, ToMiB(memory.PhysicalTotal, memory.PageSize) / 4));
-            ulong safeCommit = availableCommit + PagefileGrowthMiB - CommitReserveMiB;
+            ulong safeCommit = Math.Min(availableCommit - CommitReserveMiB,
+                ToMiB(memory.PhysicalAvailable, memory.PageSize) - PhysicalReserveMiB);
+            requested = Math.Min(requested, 8192UL);
             if (safeCommit < Math.Min(1024UL, requested))
                 return ReportHostPressure("only " + safeCommit + " MiB of job commit above the host reserve");
             ulong jobCommitMiB = Math.Min(safeCommit, requested);
@@ -76,26 +76,36 @@ public static class SpaceFaceGameJob
             if (job == IntPtr.Zero) throw LastError("create the Windows job");
             try
             {
-                var limits = new LimitInformation();
-                limits.Basic.Flags = KillOnJobClose | JobMemoryLimit;
-                limits.JobMemory = new UIntPtr(checked(jobCommitMiB * MiB));
-                Check(SetInformationJobObject(job, ExtendedLimitInformation, ref limits, Marshal.SizeOf(limits)),
-                    "set Windows job limits");
-                Console.Error.WriteLine("[game-lock] Windows job commit limit " + jobCommitMiB + " MiB");
-
-                // A stale claimant uses this marker to check the same kernel job after a guardian crash.
-                File.WriteAllText(jobPath, "");
-                try
+                // Separate agent terminals may already belong to different parent
+                // jobs. Windows cannot nest one shared child under both. Reserve
+                // the combined allowance at launch, then enforce each share in
+                // its own kill-on-close job. Only admission takes the mutex.
+                using (var gate = new Mutex(false, @"Local\SpaceFaceWorkAdmission"))
                 {
-                    IntPtr command = StartInJob(job, commandLine);
+                    try { gate.WaitOne(); }
+                    catch (AbandonedMutexException) { /* We own the abandoned mutex. */ }
                     try
                     {
-                        return WaitForCommand(owner, command, job, stopPath, volumes);
+                        ulong hostMiB = ToMiB(memory.PhysicalTotal, memory.PageSize);
+                        ulong remaining = RemainingBudget(jobPath, Math.Max(1024UL, hostMiB / 3));
+                        if (remaining < Math.Min(1024UL, requested))
+                            return ReportHostPressure("only " + remaining + " MiB left in the shared job budget");
+                        jobCommitMiB = Math.Min(jobCommitMiB, remaining);
+                        var limits = new LimitInformation();
+                        limits.Basic.Flags = KillOnJobClose | JobMemoryLimit;
+                        limits.JobMemory = new UIntPtr(checked(jobCommitMiB * MiB));
+                        Check(SetInformationJobObject(job, ExtendedLimitInformation, ref limits, Marshal.SizeOf(limits)),
+                            "set Windows job limits");
+                        File.WriteAllText(jobPath, "");
                     }
-                    finally
-                    {
-                        CloseHandle(command);
-                    }
+                    finally { gate.ReleaseMutex(); }
+                }
+                try
+                {
+                    Console.Error.WriteLine("[game-lock] Windows job commit limit " + jobCommitMiB + " MiB");
+                    IntPtr command = StartInJob(job, commandLine);
+                    try { return WaitForCommand(owner, command, job, stopPath, volumes); }
+                    finally { CloseHandle(command); }
                 }
                 finally
                 {
@@ -142,6 +152,34 @@ public static class SpaceFaceGameJob
     private static string JobName(string nonce)
     {
         return "Local\\SpaceFaceGameJob-" + nonce;
+    }
+
+    private static ulong RemainingBudget(string jobPath, ulong remaining)
+    {
+        const string prefix = "game-job-";
+        foreach (string marker in Directory.EnumerateFiles(Path.GetDirectoryName(jobPath), prefix + "*"))
+        {
+            string id = Path.GetFileName(marker).Substring(prefix.Length);
+            Guid parsed;
+            if (!Guid.TryParseExact(id, "D", out parsed)) continue;
+            IntPtr other = OpenJobObjectW(JobObjectQuery, false, JobName(id));
+            if (other == IntPtr.Zero)
+            {
+                if (Marshal.GetLastWin32Error() == FileNotFound) continue; // stale marker
+                throw LastError("open a concurrent job");
+            }
+            try
+            {
+                LimitInformation limits;
+                Check(QueryJobLimits(other, ExtendedLimitInformation, out limits,
+                    Marshal.SizeOf(typeof(LimitInformation)), IntPtr.Zero), "read a concurrent job limit");
+                ulong reserved = limits.JobMemory.ToUInt64() / MiB;
+                if (reserved >= remaining) return 0;
+                remaining -= reserved;
+            }
+            finally { CloseHandle(other); }
+        }
+        return remaining;
     }
 
     private static IntPtr StartInJob(IntPtr job, string commandLine)

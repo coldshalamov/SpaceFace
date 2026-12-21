@@ -106,6 +106,10 @@ export function createKillcamRecorder(options = {}) {
   const rounds = new Array(maxRounds);
   for (let i = 0; i < maxRounds; i++) rounds[i] = createRoundTrack(sampleCount);
   const byId = new Map(); // entity id -> track (ship or round)
+  // Stale tracks awaiting a liveness verdict, keyed by id in byId traversal order.
+  // Recorder-local and reused: emptied by the verdict pass (and by clear()) so no
+  // track reference outlives the tick that collected it.
+  const missingTracks = new Map(); // entity id -> track
   // Ship deaths in the window, oldest first: ring of [sample, x, z, size].
   const flashes = new Float32Array(maxFlashes * 4);
   const flashState = { head: 0, count: 0 };
@@ -161,6 +165,7 @@ export function createKillcamRecorder(options = {}) {
     clear() {
       forces.clear();
       byId.clear();
+      missingTracks.clear();
       for (const track of ships) { track.used = false; track.id = null; track.dead = false; track.lastSample = -1; }
       for (const track of rounds) { track.used = false; track.id = null; track.dead = false; track.lastSample = -1; }
       flashState.head = 0;
@@ -236,21 +241,41 @@ export function createKillcamRecorder(options = {}) {
 
       // Close what died since the last accepted sample — alive flag dropped or entity
       // swept. A closed ship leaves its samples in place (the wreck) and a death flash.
-      // forEach, not for-of over entries: no per-entry pair allocation on the tick path.
+      // Collect every stale track first, in byId traversal order (Map insertion
+      // order), then settle them all with ONE scan of the authoritative entityList:
+      // an entry still there and alive — any type, pose or not — deletes its track.
+      // Whatever is left pending is dead. forEach, not for-of over entries: no
+      // per-entry pair allocation on the tick path.
       byId.forEach((track, id) => {
         if (track.dead || track.lastSample < 0 || track.lastSample >= seq) return;
-        const stillThere = findAlive(list, id);
-        if (stillThere) return;
-        track.dead = true;
-        if (isShipTrack(track)) {
-          track.deathSample = track.lastSample;
-          const [x, z, rot, vx, vz, wz] = shipDeathMotion(track, sampleCount, recorder._sampleRate);
-          track.vx = vx; track.vz = vz; track.wz = wz;
-          pushFlash(track.lastSample, x, z, Math.max(2.5, (track.radius || 0) * 2.6));
-        }
-        // Dead tracks keep their ring until recycled — the wreck and its flash replay
-        // for as long as they stay inside the window.
+        missingTracks.set(id, track);
       });
+      if (missingTracks.size) {
+        if (Array.isArray(list)) {
+          const len = list.length;
+          for (let i = 0; i < len && missingTracks.size; i++) {
+            const e = list[i];
+            // Strict === id semantics, as the old per-track scan had: Map keys
+            // use SameValueZero, under which NaN would match a NaN track id, but ===
+            // never matches NaN — so a NaN id must never delete a pending track.
+            if (!e || e.alive === false || e.id !== e.id) continue;
+            missingTracks.delete(e.id);
+          }
+        }
+        // Residuals close in insertion (byId traversal) order, ships only flashing.
+        missingTracks.forEach((track) => {
+          track.dead = true;
+          if (isShipTrack(track)) {
+            track.deathSample = track.lastSample;
+            const [x, z, rot, vx, vz, wz] = shipDeathMotion(track, sampleCount, recorder._sampleRate);
+            track.vx = vx; track.vz = vz; track.wz = wz;
+            pushFlash(track.lastSample, x, z, Math.max(2.5, (track.radius || 0) * 2.6));
+          }
+          // Dead tracks keep their ring until recycled — the wreck and its flash replay
+          // for as long as they stay inside the window.
+        });
+        missingTracks.clear();
+      }
     },
 
     /** Ship death flashes, ascending by sample, inside the window [fromSample, toSample]. */
@@ -279,15 +304,6 @@ export function createKillcamRecorder(options = {}) {
     _forces: forces,
   };
   return recorder;
-}
-
-function findAlive(list, id) {
-  if (!Array.isArray(list)) return false;
-  for (let i = 0; i < list.length; i++) {
-    const e = list[i];
-    if (e && e.id === id && e.alive !== false) return true;
-  }
-  return false;
 }
 
 function isShipTrack(track) {
@@ -524,15 +540,27 @@ export function takeKillcamTape(meta = {}) {
   return session.tape;
 }
 
+/** Samples of aftermath a relay clip carries past the killing blow (0.4 s at 30 Hz). */
+export const KILLCAM_RELAY_AFTERMATH_SAMPLES = 12;
+
 // Seal only the people in a witnessed relay. A missing rock, recycled track or
 // a kill outside the live ring gets words alone. Neither the full fight nor a
-// new recording crosses the worker boundary with the results.
-export function retainedRelayTape(state, relay) {
+// new recording crosses the worker boundary with the results. The tape is a
+// detached copy (encodeKillcamTape copies every sample out of the rings), so
+// it stays playable long after the live ring has rolled past the incident.
+//
+// `requireAftermath` (the retention path): refuse until the recorder has
+// actually laid down the aftermath samples past the hit, so a clip detached
+// the moment its incident wins the comparator carries the blow's whole arc —
+// never a frame-truncated cut. Without it (the end-of-run fallback) whatever
+// aftermath the ring still holds is sealed as-is.
+export function retainedRelayTape(state, relay, options = {}) {
   if (!relay || state !== killcamRecorder.state || !Number.isInteger(relay.rootTick) || !Number.isInteger(relay.tick)) return null;
   const start = Math.floor(relay.rootTick / KILLCAM_SAMPLE_STRIDE);
   const hit = Math.floor(relay.tick / KILLCAM_SAMPLE_STRIDE);
   const rec = session.recorder;
   if (start <= rec.sampleSeq - rec._sampleCount || hit > rec.sampleSeq || hit <= start) return null;
+  if (options?.requireAftermath && rec.sampleSeq < hit + KILLCAM_RELAY_AFTERMATH_SAMPLES) return null;
   const ids = new Set([relay.actorId, ...relay.bodyIds]);
   const ships = [], rounds = [];
   for (const pool of [rec._ships, rec._rounds]) {
@@ -545,7 +573,7 @@ export function retainedRelayTape(state, relay) {
   }
   if (ids.size) return null;
   return encodeKillcamTape({
-    sampleSeq: Math.min(rec.sampleSeq, hit + 12), _ships: ships, _rounds: rounds,
+    sampleSeq: Math.min(rec.sampleSeq, hit + KILLCAM_RELAY_AFTERMATH_SAMPLES), _ships: ships, _rounds: rounds,
     flashesBetween: rec.flashesBetween, _forces: rec._forces,
   }, { seed: state.run.seed, fromSample: Math.max(0, rec.sampleSeq - rec._sampleCount + 1, start - 10) });
 }
@@ -556,6 +584,11 @@ export function playRelayTape(tape) {
   session.elapsed = 0;
   session.skipped = false;
   return true;
+}
+
+/** The session recorder's current sample index — the retention path's maturity clock. */
+export function killcamSampleSeq() {
+  return session.recorder.sampleSeq;
 }
 
 /** Test/teaardown seam. */

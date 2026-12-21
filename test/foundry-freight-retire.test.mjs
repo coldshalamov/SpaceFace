@@ -3,6 +3,7 @@
 // left the lane with it. These are the two cases the old Tethys test pinned (retire on retry, and
 // the moving string asks the spatial index, never the whole entity store), moved onto the Foundry.
 
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
@@ -78,7 +79,7 @@ test('moving freight queries nearby indexed bodies without walking the entity st
     pos: { x: -400, z: 25 }, vel: { x: 0, z: 0 }, data: {} };
   state.entities.set(target.id, target);
   state.entityList.push(target);
-  state.spatialHash.rebuild(state.entityList);
+  buildStepSpatialQuery(state);
   state.entities.values = () => { throw new Error('whole entity store was scanned'); };
   const director = freightDirector(state, bus);
   bus.on('freight:contact', (p) => contacts.push(p));

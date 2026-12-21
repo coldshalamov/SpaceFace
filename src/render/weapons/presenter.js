@@ -12,12 +12,12 @@ import { HeavyImpactVfx } from './heavyImpactVfx.js';
 import { WeaponRibbonPool } from './ribbonPool.js';
 import { DistortionField, DISTORTION_MODE, POWER_LENS_MAX_PIXELS } from './distortionField.js';
 import { WeaponLightPool } from './weaponLights.js';
-import { HullScorchPool, heatForWeaponVariant, CONTACT_MARK_KINDS } from './contactMarks.js';
+import { HullScorchPool, heatForWeaponVariant, CONTACT_MARK_KINDS, onVisiblePlate } from './contactMarks.js';
 import { createScarHistory, noteHullScorchStrike, resetScarHistory } from './scarHistory.js';
 import { resolveScarSkid, scarSkidSize } from './scarDirection.js';
 import { findScarSeat, reinforceScarSeat } from './scarSeats.js';
 import { weaponEffectSeed } from './energyBoltPool.js';
-import { planPlayerSurfaceSplash } from './playerSurfaceSplash.js';
+import { planPlayerShieldSplash, planPlayerSurfaceSplash } from './playerSurfaceSplash.js';
 import { gpuParticlePoolForScene } from '../vfx/gpuParticlePool.js';
 import { isVfxBudgetActive } from '../vfx/vfxBudget.js';
 import { addShieldContact, ageShieldContacts, clearShieldContacts, shieldContactsActiveCount } from './shieldContacts.js';
@@ -42,9 +42,10 @@ import { readOwnedExceptionalSpeed } from '../velocityLanguage.js';
 import { worldNowFor } from '../worldFrame.js';
 import { seekerTellHuntsPlayer, seekerTellOfProjectile } from '../seekerTell.js';
 
-function projectileRecipe(entity) {
+export function projectileRecipe(entity) {
+  if (entity.data?.weaponId) return resolveWeaponRecipe(entity.data.weaponId, entity.data);
   if (entity.weaponDrawKey) return weaponDrawRecipe(entity.weaponDrawKey);
-  return entity.visualRecipe ?? resolveWeaponRecipe(entity.data?.weaponId, entity.data);
+  return entity.visualRecipe ?? resolveWeaponRecipe(undefined, entity.data);
 }
 
 const _color = new THREE.Color();
@@ -57,6 +58,39 @@ const _axis = new THREE.Vector3();
 const _invQuat = new THREE.Quaternion();
 const _worldQuat = new THREE.Quaternion();
 const _receiverCentre = new THREE.Vector3();
+const _scarRay = new THREE.Raycaster();
+const _scarHits = [];
+const _seatPoint = new THREE.Vector3();
+const _seatNormal = new THREE.Vector3();
+
+// Query only at a new strike, never in the retained pose loop. The collision
+// circle can be well outside a swept wing. Clip the seat along the measured
+// inward normal to the first opaque triangle on this side of the receiver.
+function clipScarSeat(anchor, point, nx, nz, ny = 0) {
+  // Transform-only anchors can carry a pose but have no drawable plate.
+  if (!anchor.isMesh && !anchor.children.length) return anchor;
+  const vertical = !(Math.hypot(nx, nz) > 1e-6);
+  if (vertical && !ny) return false;
+  anchor.getWorldPosition(_receiverCentre);
+  _scarRay.ray.direction.set(-nx, vertical ? -ny : 0, -nz).normalize();
+  _scarRay.ray.origin.copy(point);
+  _scarRay.far = _receiverCentre.sub(point).dot(_scarRay.ray.direction);
+  if (!(_scarRay.far > 0)) return false;
+  // An inset physics surface may already be inside the visible plating.
+  _scarRay.ray.origin.addScaledVector(_scarRay.ray.direction, -_scarRay.far);
+  _scarRay.far *= 2;
+  _scarHits.length = 0;
+  anchor.updateWorldMatrix(true, true);
+  anchor.traverseVisible(part => {
+    if (part.isMesh && !part.isInstancedMesh && part.material?.depthWrite !== false
+      && part.material?.visible !== false) part.raycast(_scarRay, _scarHits);
+  });
+  let nearest = null;
+  for (const hit of _scarHits) if (!nearest || hit.distance < nearest.distance) nearest = hit;
+  if (nearest) point.copy(nearest.point);
+  _scarHits.length = 0;
+  return nearest?.object ?? null;
+}
 
 // Bank and pitch live on the hull child; the root only carries yaw. A mark stored on the
 // root slides off the plate as soon as the ship leans. LOD and refit replace that child.
@@ -219,7 +253,7 @@ export class WeaponVfxPresenter {
     this._dischargePose = { x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 };
     this._impactPoseScratch = { x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0, targetId: null, attached: false, slant: 0 };
     this.ribbons = new WeaponRibbonPool(this.scene);
-    this.distortion = new DistortionField();
+    this.distortion = new DistortionField({ world: this.scene });
     this.wellDistortion = new DistortionField({ capacity: WELL_DISTORTION_CAPACITY });
     this.wellDistortion.mesh.name = 'SF_WellDistortion';
     this.wellDistortion.scene.name = 'SF_WellDistortionScene';
@@ -318,12 +352,27 @@ export class WeaponVfxPresenter {
     }
   }
 
-  handleFire(payload, origin, angle, profile, useLiveSocket = true) {
-    const recipe = resolveWeaponRecipe(payload && payload.weaponId, payload);
+  handleFire(payload, origin, angle, profile, useLiveSocket = true, recipe = resolveWeaponRecipe(payload?.weaponId, payload)) {
     if (!recipeUsesSweptMuzzle(recipe)) return false;
     const ownerId = payload && payload.ownerId;
+    if (payload?.deploy) useLiveSocket = false;
     const pose = this._socketPose(useLiveSocket ? ownerId : null, origin, angle);
     const muzzle = recipe.muzzle;
+    // Cone damage is instantaneous along the accepted aim. Freeze this
+    // emission at the drawn port so a later hull turn cannot sweep it.
+    let coneRange = recipe.coneRange;
+    if (coneRange) {
+      const mounts = this.state?.entities?.get(ownerId)?.data?.weapons;
+      for (let i = 0; i < (mounts?.length ?? 0); i++) {
+        const mount = mounts[i];
+        if (mount.slotIndex === payload.hardpointIdx && mount.defId === payload.weaponId) {
+          coneRange = mount.range ?? coneRange;
+          break;
+        }
+      }
+      pose.ax = Math.cos(angle); pose.ay = 0; pose.az = Math.sin(angle);
+      useLiveSocket = false;
+    }
     // Muzzle flare by rank (fh2-feel-swarm-curve-08): the player's own flare grows with the
     // run's total held ranks, on the same +10%/rank cap as bolt width; hostile muzzles keep theirs.
     const rankScale = ownerId != null && ownerId === this.state?.playerId
@@ -333,11 +382,18 @@ export class WeaponVfxPresenter {
     hexColor(muzzle.coreColor, _color);
     // Muzzle and bore are one ignition beat in the source geometry; there is no second
     // stacked card. A missing/dead socket still yields a pose, so the source cannot vanish.
+    // A mount displaced from the generic nose socket must stay on that mount
+    // through the whole ignition. Keep its offset in the hull's own coordinates.
+    const generation = payload?.ownerGeneration ?? null;
+    const mount = !coneRange && !payload?.deploy && !useLiveSocket && (generation == null
+      || this._mesh(ownerId)?.userData?.presentationOccupantGeneration === generation)
+      ? this._captureAnchorLocal(ownerId, pose.x, pose.y, pose.z, pose.ax, pose.ay, pose.az)
+      : null;
     this.discharges.spawn(recipe, pose, ownerId, flash,
       ownerId === this.state?.playerId ? 1 : 0.45,
-      payload?.ownerGeneration ?? null);
+      generation, payload?.beamKey ?? payload?.hardpointIdx ?? null, useLiveSocket, mount, coneRange);
     const a11y = this._a11y();
-    if (muzzle.haze > 0 && a11y.id === 'full') {
+    if (muzzle.haze > 0 && !reducedMotionProfile(a11y)) {
       this.distortion.spawn({
         x: pose.x, y: pose.y, z: pose.z,
         radius: 3.2 + muzzle.haze * 2,
@@ -372,7 +428,7 @@ export class WeaponVfxPresenter {
     return true;
   }
 
-  handleHit(payload, hitShield) {
+  handleHit(payload, hitShield, fan = null) {
     const recipe = resolveWeaponRecipe(payload && payload.weaponId, payload);
     const pos = payload && payload.pos;
     if (!pos) return false;
@@ -384,14 +440,19 @@ export class WeaponVfxPresenter {
     const y = 0.35;
     const a11y = this._a11y();
     hexColor(hitShield ? '#5fd0ff' : recipe.muzzle.coreColor, _color);
+    const skid = resolveScarSkid(nx, 0.08, nz, ax, 0, az, this._scarSkid ||= {});
+    const plate = hitShield ? null : this._captureTargetLocal(payload.targetId, world.x, y, world.z,
+      nx, .08, nz, skid.skidX, skid.skidY, skid.skidZ);
+    const seated = plate?.attached;
+    if (fan && seated) {
+      fan.x = pos.x + (plate.sceneX - world.x);
+      fan.z = pos.z + (plate.sceneZ - world.z);
+    }
+    const targetEntity = this.state?.entities?.get?.(payload.targetId);
     if (hitShield && recipe.shield.contact) {
-      addShieldContact(payload.targetId, nx, 0.12, nz, 1);
-      if (recipe.shield.surface) {
-        const captured = this._captureTargetLocal(payload.targetId, world.x, y, world.z, nx, 0.1, nz);
-        const impact = this._flashSpec(recipe.shield.life, 2.2, 2.2, 1.2);
-        this._spawnImpactSurface(captured, IMPACT_KIND.SHIELD, recipe, impact, nx, nz, ax, az, payload.targetId);
-      }
-      if (recipe.shield.haze > 0 && a11y.id === 'full') {
+      const splash = planPlayerShieldSplash(payload, targetEntity, { x: nx, z: nz }, { x: ax, z: az });
+      if (splash) addShieldContact(payload.targetId, nx, 0.12, nz, 1, splash);
+      if (recipe.shield.haze > 0 && !reducedMotionProfile(a11y)) {
         this.distortion.spawn({
           x: world.x, y, z: world.z,
           radius: 4.5,
@@ -400,7 +461,7 @@ export class WeaponVfxPresenter {
         });
       }
     } else if (!hitShield && recipe.hull.surface) {
-      const captured = this._captureTargetLocal(
+      const captured = seated ? plate : this._captureAnchorLocal(
         payload.targetId,
         world.x + nx * 0.4,
         y,
@@ -418,7 +479,6 @@ export class WeaponVfxPresenter {
     }
     // Player-priority world answer, not another full-screen particle overlay. Actual hit
     // receipts name the receiver; the existing 32-mark instanced mesh owns all new splashes.
-    const targetEntity = this.state?.entities?.get?.(payload.targetId);
     const heroRock = payload.ownerId != null && payload.ownerId === this.state?.playerId
       && targetEntity?.type === 'asteroid';
     let activeSurfaceSplashes = 0;
@@ -435,13 +495,13 @@ export class WeaponVfxPresenter {
       now, lastAt: this._lastPlayerSurfaceSplashAt, active: activeSurfaceSplashes,
       targetRadius: targetEntity?.radius,
     }) : null;
-    if (splashPlan) {
-      const captured = this._captureTargetLocal(payload.targetId, world.x, y, world.z, nx, 0.08, nz);
+    if (splashPlan && seated) {
+      const captured = plate;
       const slot = this.scorches.spawn({
         targetId: payload.targetId, localX: captured.x, localY: captured.y, localZ: captured.z,
         nx: captured.nx, ny: captured.ny, nz: captured.nz,
         attached: captured.attached, boundKey: captured.boundKey,
-        surfaceSplash: true, markKind: splashPlan.markKind,
+        part: captured.part, surfaceSplash: true, markKind: splashPlan.markKind,
         width: splashPlan.width, height: splashPlan.width * 0.82,
         life: splashPlan.life, heat: 1, opacity: Math.min(1, a11y.flashOpacityScale ?? 1),
         seed: weaponEffectSeed(String(payload.projectileId ?? (String(payload.ownerId)+':'+String(payload.targetId)+':'+Math.floor(now*1000)))),
@@ -449,30 +509,28 @@ export class WeaponVfxPresenter {
       });
       if (slot >= 0) this._lastPlayerSurfaceSplashAt = now;
     }
-    if (!hitShield && recipe.hull.scorch && !splashPlan) {
+    if (seated && recipe.hull.scorch && !splashPlan) {
       // SCAR SKID — the lasting mark carries the incoming shot's bearing: a grazing hit smears
       // downrange, a head-on strike stays round. Resolved from the same normal + approach truth
       // the discharge fan slants with, stored hull-local, zeroed to the legacy mark on failure.
       const scorch = this._flashSpec(recipe.hull.scorchLife, 1.8, 1.15, 1);
-      const skid = resolveScarSkid(nx, 0.08, nz, ax, 0, az, this._scarSkid ||= {});
+      const heat = heatForWeaponVariant(recipe.variant) * a11y.flashOpacityScale;
       const skidSize = scarSkidSize(scorch.size0, scorch.size1, skid.stretch, this._scarSkidSize ||= {});
-      const captured = this._captureTargetLocal(
-        payload.targetId, world.x, y, world.z, nx, 0.08, nz,
-        skid.skidX, skid.skidY, skid.skidZ,
-      );
+      const captured = plate;
       // SCAR SEATS — a strike landing inside an existing kept seat is absorbed by that wound
       // instead of spawning another sibling mark: the seat widens a step, reheats under the
       // fresh hit, and creeps along the fire path. An absorbed strike never spawns and never
       // touches the history book, so the kept-slot accounting stays exact.
-      const seatIndex = findScarSeat(
+      const seatIndex = captured.attached ? findScarSeat(
         this.scorches.slots,
         payload.targetId,
         captured.boundKey,
         captured.x, captured.y, captured.z,
-      );
-      if (seatIndex >= 0) {
+      ) : -1;
+      if (seatIndex >= 0 && this.scorches.slots[seatIndex].part === captured.part) {
+        this.scorches.slots[seatIndex].heat0 = heat;
         reinforceScarSeat(this.scorches.slots[seatIndex], captured.x, captured.y, captured.z);
-      } else {
+      } else if (captured.attached) {
         // SCAR HISTORY — a hull under sustained fire keeps its last marks: once the book counts
         // SCAR_HISTORY_AFTER_HITS bare-hull strikes, this and later hits cool to charcoal and
         // stay target-bound for the fight (the pool's persistent path: evict-transient-first,
@@ -499,7 +557,7 @@ export class WeaponVfxPresenter {
           nz: captured.nz,
           attached: captured.attached === true,
           boundKey: captured.boundKey,
-          width: skidSize.width,
+          part: captured.part, width: skidSize.width,
           height: skidSize.height,
           skidX: captured.skidX,
           skidY: captured.skidY,
@@ -507,7 +565,7 @@ export class WeaponVfxPresenter {
           stretch: skid.stretch,
           life: history.persistent ? history.life : scorch.life,
           opacity: scorch.opacity0,
-          heat: heatForWeaponVariant(recipe.variant),
+          heat,
           persistent: history.persistent === true,
           r: _color.r,
           g: _color.g,
@@ -592,6 +650,7 @@ export class WeaponVfxPresenter {
     this.ribbons.clear();
     this.scorches.releaseTransient();
     this.scorches.update(0, this._scorchPoseCallback);
+    this._worldSample = undefined;
     this.distortion.clear();
     this.wellDistortion.clear();
     this.lights.clear();
@@ -629,6 +688,12 @@ export class WeaponVfxPresenter {
     // The owner reads the shared exceptional scalar once per update and hands it down;
     // standalone presenters fall back to reading it themselves in _syncBolts.
     this._contextExceptionalSpeed = context.exceptionalSpeed;
+    const now = this.state && worldNowFor(this.state);
+    if (Number.isFinite(now)) {
+      if (now < this._worldSample) this.resetTransientMatter();
+      dt = Number.isFinite(this._worldSample) ? now - this._worldSample : 0;
+      this._worldSample = now;
+    }
     // Composite quiet latch: skip residual when every weapon surface is idle.
     // Soft-GPU fps not claimed.
     if (this._presenterQuietEmpty && !this._presenterQuietMaybeAwake()) {
@@ -650,7 +715,7 @@ export class WeaponVfxPresenter {
     ageShieldContacts(dt);
     const accessibilityProfile = this._a11y();
     this.discharges.update(dt, this._dischargePoseResolver, accessibilityProfile);
-    this.heavyImpacts.update(Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state)
+    this.heavyImpacts.update(Number.isFinite(now) ? now
       : this.heavyImpacts.time + Math.max(0, dt), this._dischargePoseResolver, accessibilityProfile);
     this.bolts.setCamera(camera, viewportHeight);
     this.bolts.setDepthTexture(
@@ -661,7 +726,9 @@ export class WeaponVfxPresenter {
     this._syncBolts(entities, alpha, camera, dt, accessibilityProfile);
     this.scorches.update(dt, this._scorchPoseCallback);
     this._syncWellDistortion();
-    this.distortion.update(dt);
+    if (reducedMotionProfile(accessibilityProfile)) {
+      if (this.distortion.hasLive) this.distortion.clear();
+    } else this.distortion.update(dt, now);
     this.lights.update(dt);
     const vfxBudgetOn = isVfxBudgetActive(this.state);
     this.ribbons.setBudgetActive(vfxBudgetOn);
@@ -753,7 +820,7 @@ export class WeaponVfxPresenter {
     let checkNearMiss = this._nearMissAcc >= 0.05;
     if (checkNearMiss) {
       this._nearMissAcc = 0;
-      checkNearMiss = accessibilityProfile.id === 'full' && !!player?.pos;
+      checkNearMiss = !reducedMotionProfile(accessibilityProfile) && !!player?.pos;
     }
     const nearPlayer = checkNearMiss && this.toLocalXZ(player.pos.x, player.pos.z, this._nearMissPlayerLocal);
     const playerX = nearPlayer && nearPlayer.x, playerZ = nearPlayer && nearPlayer.z;
@@ -794,6 +861,7 @@ export class WeaponVfxPresenter {
         && (sampleRow.ownerId !== entity.ownerId || sampleRow.ownerGeneration !== (entity.ownerGeneration ?? null));
       if (sampleRow.life !== generation || sampleRow.worldEpoch !== worldEpoch || ownerChanged
           || (entity.occupantGeneration == null && sampleRow.entity !== entity)) {
+        this.ribbons.release(entity.id);
         sampleRow.firerRadius = undefined;
       }
       sampleRow.entity = entity;
@@ -839,6 +907,14 @@ export class WeaponVfxPresenter {
           checkNearMiss = false;
         }
       }
+      if (entity.terminal && onFrame) {
+        const slot = this.ribbons.byEntity.get(entity.id);
+        if (slot != null && this.ribbons.occupantGenerations[slot] === generation
+            && this.ribbons.worldEpochs[slot] === worldEpoch) {
+          this.ribbons.pushHead(entity.id, currLocal.x, y, currLocal.z);
+          this.ribbons.release(entity.id);
+        }
+      }
       if (ribbon) {
         if (onFrame) {
           this.ribbons.detachReleased(entity.id, generation, worldEpoch);
@@ -848,7 +924,8 @@ export class WeaponVfxPresenter {
             ribbon.entityId = entity.id;
             ribbon.occupantGeneration = generation;
             ribbon.worldEpoch = worldEpoch;
-            ribbon.x = currLocal.x; ribbon.y = y; ribbon.z = currLocal.z;
+            const start = this.toLocalXZ(from.x, from.z, this._prevLocal);
+            ribbon.x = start.x; ribbon.y = y; ribbon.z = start.z;
             // Exceptional wake: same bounded amplification the trail plan applied —
             // length on the linger, brightness on the cross-section.
             const amplify = entity.ownerId === (state && state.playerId)
@@ -1044,10 +1121,55 @@ export class WeaponVfxPresenter {
     return this._socketScratch;
   }
 
-  _captureTargetLocal(targetId, worldX, worldY, worldZ, nx, ny, nz, skidX = 0, skidY = 0, skidZ = 0) {
+  _markBinding(mesh, targetId) {
+    return mesh.userData?.sfStableEntityKey ?? mesh.userData?.presentationOccupantGeneration
+      ?? this.state?.entities?.get?.(targetId)?.occupantGeneration ?? mesh.uuid;
+  }
+
+  _captureTargetLocal(targetId, x, y, z, nx, ny, nz, sx = 0, sy = 0, sz = 0, beam = null) {
+    const mesh = this._mesh(targetId);
+    if (!mesh) return this._captureAnchorLocal(targetId, x, y, z, nx, ny, nz);
+    const anchor = markAnchor(mesh);
+    const tick = beam?.simTick ?? beam?.tick;
+    const cache = beam && Number.isSafeInteger(tick) ? (this._cutSeats ||= new Map()) : null;
+    if (cache) {
+      anchor.worldToLocal(_seatPoint.set(x, y, z));
+      anchor.getWorldQuaternion(_worldQuat);
+      _seatNormal.set(nx, ny, nz).applyQuaternion(_worldQuat.invert());
+      const last = cache.get(beam.beamKey);
+      if (last && last.anchor === anchor && last.targetId === targetId
+        && last.life === beam.contactLife && last.boundKey === this._markBinding(mesh, targetId)
+        && last.burst === beam.beamBurst && last.owner === beam.ownerId && last.source === beam.sourceLife
+        && (tick === last.tick || tick === last.tick + 1)
+        && last.point.distanceToSquared(_seatPoint) < 1e-12 && last.normal.distanceToSquared(_seatNormal) < 1e-12
+        && last.part.geometry === last.geometry && onVisiblePlate(last.part, anchor)) {
+        last.tick = tick;
+        return last;
+      }
+    }
+    const part = clipScarSeat(anchor, _offset.set(x, y, z), nx, nz, ny);
+    if (!part) {
+      return Object.assign(this._targetScratch, { attached: false, boundKey: null, part: null,
+        x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, skidX: 0, skidY: 0, skidZ: 0, sceneX: 0, sceneZ: 0 });
+    }
+    const seat = this._captureAnchorLocal(targetId, _offset.x, _offset.y, _offset.z, nx, ny, nz, sx, sy, sz);
+    // A transform-only receiver binds the mark but supplies no triangles to project.
+    seat.part = part.isMesh ? part : null;
+    if (cache && part.isMesh) {
+      cache.delete(beam.beamKey);
+      if (cache.size >= 32) cache.delete(cache.keys().next().value);
+      cache.set(beam.beamKey, { ...seat, anchor, targetId, tick, geometry: part.geometry,
+        life: beam.contactLife, burst: beam.beamBurst, owner: beam.ownerId, source: beam.sourceLife,
+        point: _seatPoint.clone(), normal: _seatNormal.clone() });
+    }
+    return seat;
+  }
+
+  _captureAnchorLocal(targetId, worldX, worldY, worldZ, nx, ny, nz, skidX = 0, skidY = 0, skidZ = 0) {
     const mesh = targetId != null ? this._mesh(targetId) : null;
     const out = this._targetScratch;
     out.boundKey = null;
+    out.part = null; out.sceneX = worldX; out.sceneZ = worldZ;
     out.skidX = 0; out.skidY = 0; out.skidZ = 0;
     if (!mesh) {
       out.x = worldX; out.y = worldY; out.z = worldZ;
@@ -1069,8 +1191,7 @@ export class WeaponVfxPresenter {
     }
     out.x = _offset.x; out.y = _offset.y; out.z = _offset.z;
     out.attached = true;
-    const key = mesh.userData && mesh.userData.sfStableEntityKey;
-    out.boundKey = key != null ? key : null;
+    out.boundKey = this._markBinding(mesh, targetId);
     return out;
   }
 
@@ -1130,10 +1251,12 @@ export class WeaponVfxPresenter {
     const nx = cp * Math.cos(slot.angle);
     const ny = Math.sin(slot.pitch);
     const nz = cp * Math.sin(slot.angle);
-    if (slot.role === SURFACE_ROLE.IMPACT) {
+    if (slot.role === SURFACE_ROLE.IMPACT || slot.useLiveSocket === false) {
       const out = this._surfacePoseScratch;
       const mesh = slot.targetId != null ? this._mesh(slot.targetId) : null;
       if (slot.attached && !mesh) return null;
+      if (slot.attached && slot.ownerGeneration != null
+        && mesh.userData?.presentationOccupantGeneration !== slot.ownerGeneration) return null;
       if (slot.attached && slot.guardBinding && this._foreignMarkBinding(mesh, slot)) return null;
       if (!mesh) {
         out.x = slot.x; out.y = slot.y; out.z = slot.z;
@@ -1175,6 +1298,7 @@ export class WeaponVfxPresenter {
   _resolveScorchPose(slot) {
     if (!slot.attached || slot.targetId == null) {
       const out = this._scorchPoseScratch;
+      out.anchor = null; out.surfaceRadius = 0;
       out.x = slot.localX; out.y = slot.localY; out.z = slot.localZ;
       out.nx = slot.nx; out.ny = slot.ny; out.nz = slot.nz;
       out.skidX = slot.skidX; out.skidY = slot.skidY; out.skidZ = slot.skidZ;
@@ -1189,6 +1313,7 @@ export class WeaponVfxPresenter {
       return drop ? false : null;
     }
     const pose = this._worldFromTargetLocal(slot);
+    pose.anchor = markAnchor(mesh);
     pose.surfaceRadius = 0;
     if (slot.surfaceSplash) {
       const target = this.state?.entities?.get?.(slot.targetId);
@@ -1207,7 +1332,12 @@ export class WeaponVfxPresenter {
     const data = mesh.userData;
     if (!data) return false;
     if (data.sfBoundEntityId != null && data.sfBoundEntityId !== slot.targetId) return true;
-    if (slot.boundKey != null && data.sfStableEntityKey != null && data.sfStableEntityKey !== slot.boundKey) return true;
+    if (slot.boundKey != null && this._markBinding(mesh, slot.targetId) !== slot.boundKey) return true;
+    if (slot.cutLife != null) {
+      const life = this.state?.entities?.get?.(slot.targetId)?.occupantGeneration;
+      if (life != null && life !== slot.cutLife) return true;
+      if (data.presentationOccupantGeneration != null && data.presentationOccupantGeneration !== slot.cutLife) return true;
+    }
     return false;
   }
 
@@ -1262,6 +1392,7 @@ export class WeaponVfxPresenter {
       Number.isFinite(ny) ? ny : 1,
       Number.isFinite(nz) ? nz : 0,
     );
+    if (!captured.attached || !captured.part?.isMesh) return false;
     const scorch = this._flashSpec(6.0, size, size * 0.72, 1);
     // A gouge is a chip in the stone. Heat still rides the slot; the face itself is pale rock.
     hexColor(markKind === CONTACT_MARK_KINDS.gouge ? '#c8c0a8' : '#ff7a2a', _color);
@@ -1275,7 +1406,7 @@ export class WeaponVfxPresenter {
       nz: captured.nz,
       attached: captured.attached === true,
       boundKey: captured.boundKey,
-      width: scorch.size0,
+      part: captured.part, width: scorch.size0,
       height: scorch.size1,
       life: scorch.life,
       opacity: scorch.opacity0,
@@ -1300,7 +1431,9 @@ export class WeaponVfxPresenter {
       Number.isFinite(ny) ? ny : 1,
       Number.isFinite(nz) ? nz : 0,
     );
+    if (!captured.attached || !captured.part?.isMesh) return -1;
     return this.scorches.spawn({
+      part: captured.part,
       targetId: targetId != null ? targetId : null,
       localX: captured.x,
       localY: captured.y,
@@ -1361,6 +1494,7 @@ export class WeaponVfxPresenter {
     const ribbons = this.ribbons, hist = ribbons.hist, stride = ribbons.segments * 3;
     for (let slot = 0; slot < ribbons.capacity; slot++) {
       if (!ribbons.alive[slot]) continue;
+      ribbons.dirty[slot] = 1;
       const end = (slot + 1) * stride;
       for (let i = slot * stride; i < end; i += 3) {
         hist[i] += ox;
@@ -1410,6 +1544,7 @@ export class WeaponVfxPresenter {
     this.distortion.dispose();
     this.wellDistortion.dispose();
     this.lights.dispose();
+    this._cutSeats?.clear();
     this.scorches.dispose();
   }
 }

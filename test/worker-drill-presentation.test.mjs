@@ -4,7 +4,9 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { drill, drillFacingCell, drillReadView, avatarDrawPos, DRILL_CONST } from '../src/systems/drill.js';
 import { canInstallAsteroidSiteFromState } from '../src/systems/asteroidSiteReadModel.js';
-import { createPublishedDrillBoardGate } from '../src/ui/asteroid/asteroidScreen.js';
+import { PerspectiveCamera } from 'three';
+import { createWorksBoardViewport } from '../src/ui/asteroid/asteroidRenderer3d.js';
+import { createPublishedDrillBoardGate, worksCellRect } from '../src/ui/asteroid/asteroidScreen.js';
 import { readWorksBoard, readWorksDrillSession, classifyWorksBuildSeats } from '../src/ui/asteroid/worksReadModel.js';
 import { ghostLensModel } from '../src/ui/asteroid/inspector.js';
 import { createDomainDiffer, applyDomainPathUpdate, configureDomainMirroring } from '../src/sim/runtime/simReadModel.js';
@@ -179,4 +181,90 @@ test('drill view is bounded and excludes private references even under expanded 
     assert.equal(f.main.drill.cableTrail[0].entity, undefined);
     assert.doesNotThrow(() => structuredClone(f.main.drill));
   } finally { configureDomainMirroring();f.destroy(); }
+});
+
+test('Works corner overlay and raycast stay aligned across resize, ancestor scroll and reopen', () => {
+  let rect = { left: 0, top: 0, width: 0, height: 0 };
+  let reads = 0;
+  const canvas = { getBoundingClientRect() { reads++; return rect; } };
+  const wrapEl = {};
+  const listeners = new Map();
+  const host = {
+    devicePixelRatio: 1,
+    addEventListener(type, fn, capture) {
+      if (type === 'scroll') assert.equal(capture, true);
+      assert.equal(listeners.has(type), false);
+      listeners.set(type, fn);
+    },
+    removeEventListener(type, fn, capture) {
+      if (type === 'scroll') assert.equal(capture, true);
+      assert.equal(listeners.get(type), fn);
+      listeners.delete(type);
+    },
+    ResizeObserver: class {
+      constructor(fn) { this.fn = fn; }
+      observe(el) { assert.equal(el, wrapEl); host.addEventListener('stage', this.fn); }
+      disconnect() { host.removeEventListener('stage', this.fn); }
+    },
+    matchMedia() { return host; },
+  };
+  function open() {
+    const camera = new PerspectiveCamera(50, 1, 1, 2000);
+    camera.position.z = 300;
+    camera.updateMatrixWorld();
+    const board = createWorksBoardViewport({
+      canvas, wrapEl, camera, host,
+      onResize() {
+        camera.aspect = board.canvasAspect();
+        camera.updateProjectionMatrix();
+      },
+    });
+    board.mount();
+    return board;
+  }
+  function aligned(board) {
+    const before = reads;
+    assert.deepEqual(board.boardBounds, rect);
+    assert.equal(board.canvasAspect(), rect.width / rect.height);
+    const seat = worksCellRect(board.boardBounds, board.projectCell(0, 0));
+    const x = (seat.left + seat.right) / 2;
+    const y = (seat.top + seat.bottom) / 2;
+    assert.ok(x > rect.left && x < rect.left + rect.width / 2);
+    assert.ok(y > rect.top && y < rect.top + rect.height / 2);
+    assert.deepEqual(board.pickCell(x, y), { col: 0, row: 0 });
+    assert.equal(reads, before, 'projection and picking must not measure layout');
+    return { x, y };
+  }
+
+  const board = open();
+  assert.equal(board.canvasAspect(), 1);
+  assert.equal(board.pickCell(0, 0), null);
+  rect = { left: 20, top: 40, width: 900, height: 600 };
+  board.resize(); // begin
+  aligned(board);
+  rect = { left: 35.5, top: 75, width: 720.5, height: 640 };
+  listeners.get('stage')();
+  const old = aligned(board);
+  rect = { ...rect, left: 5.5, top: -25 };
+  listeners.get('scroll')({ type: 'scroll' });
+  const moved = aligned(board);
+  assert.ok(Math.abs(moved.x - old.x + 30) < 1e-8);
+  assert.ok(Math.abs(moved.y - old.y + 100) < 1e-8);
+  const good = board.boardBounds;
+  rect = { left: 0, top: 0, width: 0, height: 0 };
+  listeners.get('resize')();
+  assert.equal(board.boardBounds, good);
+  board.dispose();
+  assert.equal(listeners.size, 0);
+
+  rect = { left: 100, top: 80, width: 1080, height: 720 };
+  const reopened = open();
+  aligned(reopened);
+  host.devicePixelRatio = 2;
+  const before = reads;
+  listeners.get('change')();
+  assert.equal(reads, before + 1);
+  aligned(reopened);
+  reopened.dispose();
+  assert.equal(listeners.size, 0);
 });

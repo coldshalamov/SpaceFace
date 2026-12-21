@@ -1,11 +1,7 @@
 // Selection is an instrument under the displayed hull. The deck takes a
 // soft keyline before combat renders. A second depth-tested additive layer
 // carries the clockwork, reach dashes and action marks. Only uniforms move.
-// The free pointer transports light into this mechanism on acquisition: the
-// carry stroke lands on the rim at `entry`, and the existing gear teeth
-// assemble outward from that point behind one short capture wave. The vernier
-// ticks on the free pointer's escapement beat and the bright edge sits on the
-// same screen side, so the two marks read as one mechanism.
+// The free pointer transports light into this mechanism on acquisition.
 
 import * as THREE from 'three';
 
@@ -17,7 +13,7 @@ import { presentedXZ } from './frameView.js';
 import { latchTargetWithinReach, lineAcquisition } from '../ui/line/model.js';
 import { taughtLatchKey } from '../onboarding/verbSpeech.js';
 import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
-import { escapementTicks } from './freePointer.js';
+import { CLOCK_INK, escapementAngle } from './freePointer.js';
 
 
 export const SELECTION_SIGIL_RENDER_ORDER = 18;
@@ -39,14 +35,10 @@ export const SIGIL_RADIUS_MIN = 6;
 // three quarters of the default frame's width across) and the hull fills more of it instead.
 export const SIGIL_RADIUS_MAX = 80;
 
-/** Departure is a structural reverse of the arrival order, not a dissolve. Short: the old mark
- * must be out of the way of the live aim at once (FX-50 clamps decorative travel to ~120 ms). */
+/** Departure is a structural reverse of the arrival order, not a dissolve. */
 export const SIGIL_RETRACT_SECONDS = 0.12;
-/** The capture wave: from the carry stroke's landing point round the rim and closed. */
-export const SIGIL_CAPTURE_SECONDS = 0.16;
-/** Where the teeth assemble from when no stroke carried the selection in (pad, lab, warm-up):
- * the top of the screen (world +z faces away from the chase camera). */
-export const SIGIL_DEFAULT_ENTRY = Math.PI / 2;
+/** The teeth close round the rim, from the side the pointer's stroke lands on, in this time. */
+export const SIGIL_ASSEMBLE_SECONDS = 0.12;
 
 export const SIGIL_CLASS = Object.freeze({
   HOSTILE: 'hostile',
@@ -71,10 +63,6 @@ export const PALETTE = Object.freeze({
 // A hitch must not teleport the instrument through its own assembly.
 const MAX_STEP_SECONDS = 0.1;
 const TINT_TAU_SECONDS = 0.09;
-// The vernier pointer's mechanism: hold at the mark, snap past it, rock back, hold again.
-const VERNIER_DETENTS = 30; // 12 degrees = two ticks of the 60-tick chronometer bezel
-const VERNIER_HOLD_SECONDS = 0.40;
-const VERNIER_MOVE_SECONDS = 0.22;
 
 const _primaryTo = new THREE.Color();
 const _secondaryTo = new THREE.Color();
@@ -330,9 +318,11 @@ uniform float uFade;
 void main() {
   float r = length(vP);
   if (r > 0.995) discard;
-  float e = uInstant > 0.5 ? 1.0 : clamp(uAge / ${SIGIL_CAPTURE_SECONDS.toFixed(3)}, 0.0, 1.0);
-  float band = smoothstep(0.40, 0.58, r) * (1.0 - smoothstep(0.86, 0.985, r));
-  float a = band * (uKlass < 0.5 ? 0.62 : 0.5) * e * clamp(uRetract, 0.0, 1.0) * (uOut > 0.5 ? 0.5 : 1.0);
+  float e = uInstant > 0.5 ? 1.0 : clamp(0.4 + uAge / ${SIGIL_ASSEMBLE_SECONDS.toFixed(2)}, 0.0, 1.0);
+  float band = smoothstep(0.40, 0.58, r) * (1.0 - smoothstep(0.86, 0.985, r)) * (uKlass < 0.5 ? 0.62 : 0.5);
+  // The same firm dark edge the pointer carries, under the gear's rim, so it reads on bright metal.
+  float edge = smoothstep(0.855, 0.88, r) * (1.0 - smoothstep(0.975, 0.995, r)) * 0.74;
+  float a = max(band, edge) * e * clamp(uRetract, 0.0, 1.0) * (uOut > 0.5 ? 0.5 : 1.0);
   // The faint modeled guide: a low neon line under each ring path; the current travels along it.
   float w = max(length(vec2(dFdx(r), dFdy(r))), 1e-4);
   float g = 0.0;
@@ -362,10 +352,6 @@ uniform vec3 uPrimary, uSecondary;
 uniform float uKlass, uPhase, uStepped, uInstant, uCalm, uAge, uBreath;
 uniform float uOut, uRope, uHail, uHull, uRetract, uFade, uEntry;
 const float TAU = 6.283185307;
-const float CAPTURE_S = ${SIGIL_CAPTURE_SECONDS.toFixed(3)};
-// Up-left on screen in plane space: the chase camera looks along +z with world +x to screen left.
-// The free pointer's highlight uses the same screen direction.
-const vec2 HIGHLIGHT = vec2(.70710678, .70710678);
 float stroke(float d, float halfWidth, float px) {
   float w = max(halfWidth, .46*px);
   return 1.0-smoothstep(w-.56*px,w+.56*px,abs(d));
@@ -396,12 +382,10 @@ float segment(vec2 p,vec2 a,vec2 b) {
 void main() {
   float r=length(vP);
   float px=max(.0001,length(vec2(dFdx(r),dFdy(r))));
-  // The capture runs once from the stroke's landing point. Only a fold changes the figure's size.
-  float cap=uInstant>.5?1.0:clamp(uAge/CAPTURE_S,0.0,1.0);
-  float t=cap;
+  float t=uInstant>.5?1.0:smoothstep(0.0,${SIGIL_ASSEMBLE_SECONDS.toFixed(2)},uAge);
   float live=uFade*uRetract;
-  float gate=uRetract;
-  float energy=0.0, white=0.0;
+  float gate=min(t,uRetract);
+  float energy=0.0, white=0.0, sheen=1.0;
   if(r>1.02){
     if(uRope<.5 || uRope>1.5 || vP.y>-.99 || abs(vP.x)>.17)discard;
     vec2 p=vec2(-vP.x,vP.y+1.19);
@@ -416,7 +400,8 @@ void main() {
     white=t*max(stroke(h,.022,px),step(h*.45,p.y)*stroke(d,.009,px));
     energy=white;
   }else{
-    float scale=.42+.58*gate;
+    // The rim stands at its true size from the first frame. Only letting go draws it inward.
+    float scale=.42+.58*uRetract;
     float distanceToRim=r/scale;
     if(distanceToRim>1.02 || distanceToRim<.44)discard;
     float q=distanceToRim;
@@ -431,8 +416,9 @@ void main() {
     // The outer gear is a contour with short bevels, never a row of points.
     float detail=smoothstep(3.0,7.0,TAU/(n*pixel));
     float profile=gearDistance(rotor,q,n,.926,.05*detail);
-    float lip=stroke(profile,.0085,pixel);
-    float rail=stroke(q-.886,.005,pixel);
+    // Never thinner than the free pointer's own arcs and ticks.
+    float lip=stroke(profile,max(.0085,${CLOCK_INK.arc.toFixed(2)}*pixel),pixel);
+    float rail=stroke(q-.886,max(.005,${CLOCK_INK.tick.toFixed(2)}*pixel),pixel);
     float stepAngle=a-uStepped/TAU;
     float major=stroke(pitch(stepAngle,12.0)*TAU*.84/12.0,.012,pixel);
     float minor=stroke(pitch(stepAngle,60.0)*TAU*.84/60.0,.005,pixel);
@@ -448,20 +434,18 @@ void main() {
       inner=(stroke(face,.007,pixel)*.78+.35*stroke(q-.51,.005,pixel))
           *smoothstep(.08,.14,pitch(reverse,3.0));
     }
-    // Assembly: the existing teeth light outward both ways round the rim from where the stroke
-    // landed, behind one wave front that meets itself opposite and is gone.
-    float fromEntry=abs(fract(a-uEntry/TAU+.5)-.5);
-    float front=cap*.54;
-    float built=cap>=1.0?1.0:1.0-smoothstep(front-.04,front,fromEntry);
-    float wave=cap>=1.0?0.0:exp(-pow((fromEntry-front)/.028,2.0))*(1.0-cap*.6);
-    float build=built*smoothstep(.0,.38,gate-pitch(rotor,4.0)*.91);
-    float sun=.72+.28*max(dot(vP/max(r,1e-4),HIGHLIGHT),0.0);
-    energy=build*(gear+ticks*.74+shoulder*.45)+inner*built*smoothstep(.12,.82,gate);
-    white=build*sun*((.13+c)*lip*bank+.42*major*ticks+.35*inner*calm*current(3.0*reverse+uPhase*1.9));
-    // Reduced flash keeps the front as plain figure light, never a white flash.
-    float crest=wave*(lip+.6*rail+.5*ticks);
-    energy+=crest*.7;
-    white+=crest*1.3*(1.0-uCalm);
+    // Teeth close round both sides of the rim from where the pointer's stroke arrived.
+    float away=2.0*pitch(a-uEntry,1.0);
+    float build=smoothstep(.0,.34,gate*1.34-away);
+    energy=build*(gear+ticks*.74+shoulder*.45)+inner*smoothstep(.12,.82,gate);
+    white=build*((.13+c)*lip*bank+.42*major*ticks+.35*inner*calm*current(3.0*reverse+uPhase*1.9));
+    // The closed rail is there at once. One short capture wave rides the closing teeth round.
+    energy=max(energy,.6*rail*uRetract);
+    float front=(away-uAge/.10)/.10;
+    float wave=calm*uRetract*exp(-front*front)*lip;
+    energy+=wave;
+    white+=.6*wave;
+    sheen=1.0+${CLOCK_INK.sheen}*dot(vP/max(r,.001),vec2(.6,.8));
     energy+=.18*exp(-profile/max(pixel*1.7,.022))*build*bank;
     if(uRope>1.5){
       float dash=1.0-smoothstep(.265,.30,pitch(a,10.0));
@@ -470,7 +454,7 @@ void main() {
     }
   }
   vec3 base=uOut>.5?vec3(.55):uPrimary;
-  vec3 rgb=base*energy*(.92+.12*uBreath)+uSecondary*white;
+  vec3 rgb=(base*energy*(.92+.12*uBreath)+uSecondary*white)*sheen;
   gl_FragColor=vec4(rgb*live,1.0);
 }
 `;
@@ -494,7 +478,7 @@ export class SelectionSigil {
       uHail: { value: 0 },
       uHull: { value: 1 / SIGIL_RADIUS_SCALE },
       uFade: { value: 1 },
-      uEntry: { value: SIGIL_DEFAULT_ENTRY },
+      uEntry: { value: 0.25 },
     };
 
     // The dark pool: the early 'over' draw (premultiplied), the root of the marker.
@@ -563,22 +547,9 @@ export class SelectionSigil {
     this._motionReduce = false;
     this._age = 0;
     this._retract = 1;
-    this._vernierHold = 0;
-    this._vernierMove = 1;
-    this._vernierIndex = 0;
+    this._beatT = null;
     this._accessibilityId = '';
-    this._beat = null;
-    this._out = false;
     this._disposed = false;
-  }
-
-  /**
-   * Share the free pointer's escapement beat (wall seconds on the same frame clock). Once set, the
-   * vernier snaps on the pointer's beat instead of its own hold timer, so both marks tick together.
-   */
-  setBeat(clock) {
-    const v = Number(clock);
-    this._beat = Number.isFinite(v) ? v : null;
   }
 
   _applyAccessibility(settings) {
@@ -624,38 +595,19 @@ export class SelectionSigil {
     ) < 1 / 255;
   }
 
-  // The vernier pointer's mechanism. It holds at a mark, snaps one detent past it with a mechanical
-  // overshoot, rocks back, and holds again — the instrument has a moving part, not only rotors.
-  _stepVernier(dt) {
-    const detent = (Math.PI * 2) / VERNIER_DETENTS;
-    if (this._u.uInstant.value > 0.5) {
-      this._u.uStepped.value = this._vernierIndex * detent;
-      return;
-    }
-    // On the pointer's beat (a pick past reach keeps its own near-stalled clock).
-    if (this._beat != null && !this._out) {
-      const ticks = escapementTicks(this._beat);
-      const whole = Math.floor(ticks);
-      this._vernierIndex = whole % VERNIER_DETENTS;
-      this._u.uStepped.value = (this._vernierIndex + (ticks - whole)) * detent;
-      return;
-    }
-    this._vernierHold += dt;
-    if (this._vernierHold >= VERNIER_HOLD_SECONDS) {
-      this._vernierHold -= VERNIER_HOLD_SECONDS;
-      this._vernierIndex = (this._vernierIndex + 1) % VERNIER_DETENTS;
-      this._vernierMove = 0;
-    }
-    if (this._vernierMove < 1) {
-      this._vernierMove = Math.min(1, this._vernierMove + dt / VERNIER_MOVE_SECONDS);
-      const x = this._vernierMove - 1;
-      const c1 = 1.70158;
-      const c3 = c1 + 1;
-      const eased = 1 + c3 * x * x * x + c1 * x * x;
-      this._u.uStepped.value = (this._vernierIndex - 1) * detent + eased * detent;
-    }
+  // One escapement for both marks. Past the Line's reach the train is stalled; reduced motion holds it.
+  _syncBeat(stalled) {
+    if (stalled) return;
+    this._u.uStepped.value = this._motionReduce ? 0 : escapementAngle(this._beatT ?? this._clock);
   }
 
+  /** The frame clock's wall time, so the rim ticks on the same beat as the pointer. */
+  setBeat(wallT) { this._beatT = Number.isFinite(wallT) ? wallT : null; }
+
+  /** Where the pointer's stroke meets the rim: a direction from the body, local frame. */
+  setEntry(dx, dz) {
+    if (this._u && (dx || dz)) this._u.uEntry.value = Math.atan2(dz, dx) / (Math.PI * 2);
+  }
 
   /**
    * Track a subject. Called every frame it exists, so it also advances the marker's clock.
@@ -675,19 +627,11 @@ export class SelectionSigil {
       : SIGIL_CLASS.FRIENDLY;
 
     this._applyAccessibility(settings);
-    // A new subject re-runs the whole arrival: the mechanism winds onto the new body instead of
+    // A new subject re-runs the whole arrival: the mechanism closes onto the new body instead of
     // sliding across the sector, so a retarget reads as a fresh acquisition, not a teleport.
-    if (!subject || subject.id !== this._id) {
-      this._age = 0;
-      this._vernierHold = 0;
-      this._vernierMove = 1;
-      // Where the carry stroke landed: the teeth assemble from that point of the rim.
-      const entry = Number(subject && subject.entry);
-      this._u.uEntry.value = subject && subject.entry != null && Number.isFinite(entry) ? entry : SIGIL_DEFAULT_ENTRY;
-    }
+    if (!subject || subject.id !== this._id) this._age = 0;
     this._retract = 1;
     const out = klass === SIGIL_CLASS.CARGO && subject && subject.reach === REACH_OUT;
-    this._out = !!out;
     // The rope prompt rides on the same verdict for every pick the Line could take.
     const rope = subject && subject.reach === REACH_OUT ? 2 : subject && subject.reach === REACH_IN && subject.fKey === true ? 1 : 0;
     // The hail glyph rides only on the blue class: a hostile or cargo subject handed a stray
@@ -714,14 +658,12 @@ export class SelectionSigil {
     this._u.uOut.value = out ? 1 : 0;
     this._u.uRope.value = rope;
     this._u.uHail.value = this._hailGlyph ? 1 : 0;
-    // A fresh selection arrives in its own colour (the carry stroke already wore it); only a class
-    // change on the same body eases.
-    this._tint(klass, this._age === step ? 0 : step);
+    this._tint(klass, step);
 
     this._u.uPhase.value = this._clock * 0.62;
     this._u.uAge.value = this._age;
     this._u.uRetract.value = 1;
-    this._stepVernier(run);
+    this._syncBeat(out);
     this._syncBreath();
     this.mesh.visible = true;
     return true;
@@ -743,7 +685,7 @@ export class SelectionSigil {
   }
 
   /**
-   * Unwind the four banks back toward the hub over SIGIL_RETRACT_SECONDS, then hide the mesh.
+   * Unwind the teeth back to the side they came from over SIGIL_RETRACT_SECONDS, then hide the mesh.
    */
   clear(dt = 0, settings = null) {
     if (this._disposed || !this.mesh || !this.mesh.visible) return;
@@ -770,9 +712,12 @@ export class SelectionSigil {
     this._u.uPhase.value = this._clock * 0.62;
     this._u.uAge.value = this._age;
     this._u.uRetract.value = this._retract;
-    this._stepVernier(step);
+    this._syncBeat(false);
     this._syncBreath();
   }
+
+  /** Ride the drawn body while folding away (local frame). */
+  moveTo(x, z) { this.reproject(x - this._x, z - this._z); }
 
   /** World rebase: the local frame moved under the marker; keep it on the same body. */
   reproject(dx, dz) {

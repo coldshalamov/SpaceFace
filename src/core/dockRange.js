@@ -3,6 +3,8 @@
 // Keep the nearest-station and gate selection identical for every consumer.
 import { resolveCollisionProxyManifest, resolveDockAnchor } from '../data/collisionProxyManifests.js';
 import { INPUT_WINDOWS } from '../data/inputWindows.js';
+import { entityIndexFresh } from './entityQuery.js';
+import { entityIndexMarked } from './entityIndexRead.js';
 
 // T6: exit hysteresis. A prompt that strobes at the range boundary reads as a broken control,
 // so a station/gate the pilot is already in range of stays live out to `exitFactor` times its
@@ -68,7 +70,16 @@ export function resolveDockRange(state, out = {}, options = null) {
   }
 
   if (player && player.alive) {
-    const stations = (state.entityIndex && state.entityIndex.stations) || state.entityList;
+    // The published stations lane covers every row accepted below (gates and dockless
+    // stations included — the dockStations lane excludes both), but only while core's
+    // freshness stamp proves it still describes entityList. A marked index that cannot
+    // prove that (foreign push/splice, rebuild pending) takes the exact entityList walk
+    // instead of serving a stale lane; an unmarked hand-built lane keeps its contract.
+    const index = state.entityIndex;
+    const stations = (index && Array.isArray(index.stations)
+      && (!entityIndexMarked(index) || entityIndexFresh(state)))
+      ? index.stations
+      : state.entityList;
     let scratch;
     for (const st of stations) {
       if (!st.alive || st.type !== 'station') continue;

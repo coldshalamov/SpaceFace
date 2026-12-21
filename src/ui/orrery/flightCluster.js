@@ -5,11 +5,11 @@ import { ensureStyle } from '../kit/style.js';
 import { clearAttr, setAttr, setClass, setCssVar, setHidden, setStyle, setText } from '../kit/bind.js';
 import { reducedMotion } from './motion.js';
 import { createLineRatchet } from './lineRatchet.js';
+import { createHudLeanSlice } from '../hudLeanInputs.js';
 import { nextFlightDecision, NEXT_DECISION_CLASS } from './nextDecision.js';
 import { ringLegendText } from './ringLegend.js';
 import { arsenalIcon } from './arsenalGlyphs.js';
 import { createVisorReadouts } from './visorInstruments.js';
-import { HEAT_AMBER_BAND as HEAT_HOT_FRAC } from '../weaponHeat.js';
 import { SHIPS } from '../../data/ships.js';
 
 // Lean presentation (track D): each cluster publishes whether any socket is live (cooldown,
@@ -23,6 +23,7 @@ export function flightClusterLive(el) {
   return entry ? entry.live === true : false;
 }
 
+const COOLDOWN_TEETH = 12; // drawn by the twelve-part ring mask in visorInstruments.js
 const STYLE_ID = 'sf-orrery-cluster-style';
 const ICON_ROOT = new URL('../../../assets/ui/kit/icons/48/', import.meta.url).href;
 const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
@@ -50,19 +51,12 @@ const CSS = `
   font:700 var(--sf-hud-fs-label,14px)/1.2 var(--dp-face-label,system-ui); color:#ffad98;
   background:#210f10; width:fit-content; max-width:100%; box-sizing:border-box; }
 .orr-cluster__next[hidden], .orr-cluster__payload[hidden] { display:none; }
-.orr-cluster > .sf-heavy-stop { position:absolute; grid-row:2; z-index:3; left:calc(var(--visor-dial-size) / 2);
-  top:calc(var(--visor-dial-size) / 2); transform:translate(-50%,-50%);
-  padding:3px 8px; line-height:1.15; border:1px solid rgb(255 100 76 / .72); border-radius:9px; pointer-events:none;
-  font-variation-settings:"wght" 650, "wdth" 72; letter-spacing:.01em;
-  background:
-    radial-gradient(circle at 6px 50%, rgb(255 138 112 / .75) 0 1.3px, transparent 1.8px),
-    radial-gradient(circle at calc(100% - 6px) 50%, rgb(255 138 112 / .75) 0 1.3px, transparent 1.8px),
-    linear-gradient(180deg, rgb(52 14 10 / .94), rgb(22 6 4 / .94));
-  box-shadow:0 0 0 1px rgb(0 0 0 / .5), 0 0 10px rgb(255 80 60 / .32), 0 2px 8px rgb(0 0 0 / .45); }
-.orr-cluster > .sf-heavy-stop[hidden] { display:none; }
-.orr-cluster:has(> .sf-heavy-stop:not([hidden])) .orr-ratchet__read { visibility:hidden; }
-.orr-visor__line .orr-label.is-naming-gun { color:var(--dp-hand-hot, #ffd98c); white-space:normal;
-  min-width:0; overflow-wrap:anywhere; text-transform:none; letter-spacing:.02em; }
+.sf-heavy-stop { pointer-events:none; color:#ffab91; font:580 var(--visor-type,14px)/1.15 var(--visor-font,sans-serif);
+  font-variant-numeric:tabular-nums; white-space:nowrap; text-shadow:0 1px 3px #03070d; }
+.orr-cluster > .sf-heavy-stop { position:absolute; grid-row:2 / 3; z-index:3; left:calc(var(--visor-dial-size) + var(--gap));
+  bottom:-4px; padding:2px 12px 2px 8px; border-left:2px solid #ff7159;
+  background:linear-gradient(90deg,rgb(71 20 16 / .88),rgb(12 10 12 / .86) 78%,transparent); }
+.sf-heavy-stop[hidden] { display:none; }
 .orr-cluster__key { pointer-events:auto; }
 .orr-cluster__keytag, .orr-cluster__count { pointer-events:none; }
 .orr-cluster__icon { position:absolute; background:currentColor;
@@ -143,18 +137,6 @@ export function currentPowerSlot(slots, restSlot = '6') {
   return best;
 }
 
-/** Teeth on each power's escapement: a cooldown advances one tooth at a time. */
-export const ESCAPEMENT_TEETH = 8;
-/** The shaded share of the escapement still to run, rounded up to whole teeth (1 → all eight). */
-export function escapementRemaining(progress) {
-  const done = Math.max(0, Math.min(1, Number(progress) || 0));
-  const teeth = Math.ceil((1 - done) * ESCAPEMENT_TEETH - 1e-6);
-  return teeth > 0 ? teeth / ESCAPEMENT_TEETH : 0;
-}
-// The cable gauge narrows by this share at the limit; its peak falls this much per game second.
-const STRAIN_NARROWING = .55;
-const STRAIN_PEAK_FALL_PER_S = .9;
-
 export function createFlightCluster({ shipId = 'ship_kestrel', name = null, classLine = null, groups = [],
   restSlot = '6', onActivateSocket = null, onOpenMore = null } = {}) {
   ensureStyle(globalThis.document, STYLE_ID, CSS);
@@ -164,24 +146,14 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
   const liveness = { live: false };
   clusterLiveness.set(root, liveness);
   const ratchet = createLineRatchet({ visor: true });
-  const heatLabel = el('span', 'orr-label', 'Heat');
-  const heatVal = el('b', 'orr-value');
-  const readouts = createVisorReadouts(ratchet.el, shipId, heatLabel, heatVal);
+  const readouts = createVisorReadouts(ratchet.el, shipId);
   const payload = el('div', 'orr-cluster__payload');
   const weightEl = el('span', 'orr-cluster__weight');
-  // The cable gauge: a bed that narrows as the load climbs, a hatched peak that trails a falling
-  // load, the load itself, a notch riding its leading edge and a fixed mark at the true limit.
   const strainTrack = el('span', 'orr-cluster__strain');
-  const strainBed = el('i', 'orr-cluster__strain-bed');
-  const strainPeak = el('i', 'orr-cluster__strain-peak');
   const strainFill = el('i', 'orr-cluster__pulse');
-  const strainNotch = el('i', 'orr-cluster__strain-notch');
-  const strainLimit = el('i', 'orr-cluster__strain-limit');
-  strainTrack.append(strainBed, strainPeak, strainFill, strainNotch, strainLimit);
-  strainTrack.setAttribute('aria-hidden', 'true');
+  const strainNotch = el('i', 'orr-cluster__notch');
+  strainTrack.append(strainFill, strainNotch);
   payload.append(weightEl, strainTrack);
-  let strainPeakValue = 0;
-  let strainShown = '';
   payload.hidden = true;
   readouts.el.appendChild(payload);
 
@@ -200,7 +172,8 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
   moreBtn.setAttribute('data-why', 'More actions — open the context wheel (Q)');
   moreBtn.setAttribute('data-why-brief', 'More · Q\nOpen the context wheel: countermeasures, bombs, cloak, cruise, travel burn, beacons and more');
   const moreKeyEl = el('b', null, 'Q');
-  const moreLabel = el('span', null, 'More');
+  const moreLabel = el('span');
+  moreLabel.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M6 4Q12 0 18 4L14 9H10Z"/><path opacity=".68" d="M4 5L8 10L7 14L2 16Q0 10 4 5ZM20 5L16 10L17 14L22 16Q24 10 20 5ZM3 18L8 16L11 18V22Q6 22 3 18ZM21 18L16 16L13 18V22Q18 22 21 18Z"/><circle cx="12" cy="13" r="2.5"/></svg>';
   moreBtn.append(moreKeyEl, moreLabel);
   moreBtn.addEventListener('click', (ev) => {
     if (typeof onOpenMore === 'function') onOpenMore();
@@ -230,6 +203,18 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
   }
 
   const sockets = [];
+  function clearWait(sk) {
+    if (sk.waitTimer == null) return;
+    clearTimeout(sk.waitTimer);
+    sk.waitTimer = null;
+    setClass(sk.el, 'show-wait', false);
+  }
+  function revealWait(sk) {
+    if (sk.state !== 'cooldown') return;
+    clearWait(sk);
+    setClass(sk.el, 'show-wait', true);
+    sk.waitTimer = setTimeout(() => clearWait(sk), 800);
+  }
   const createSocket = (slot) => {
     const { id, power, icon, name: label } = slot;
     const k = el('div', 'orr-cluster__key');
@@ -248,22 +233,29 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
     // no browser menu over a readout either: the right button is the mining beam
     k.addEventListener('contextmenu', (e) => { if (e && typeof e.preventDefault === 'function') e.preventDefault(); });
 
-    const triggerActivation = () => onActivateSocket?.({ id, power, slot });
-    k.addEventListener('click', () => { triggerActivation(); });
+    const ic = el('span', 'orr-cluster__icon');
+    // Feedback acknowledges the press. Only the sim's reply can light the firing ring.
+    k.addEventListener('click', () => {
+      revealWait(socket);
+      onActivateSocket?.({ id, power, slot });
+      if (!reducedMotion() && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        ic.animate?.([{ transform: 'scale(.88)' }, { transform: 'none' }], { duration: 160, easing: 'ease-out' });
+      }
+    });
     k.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        triggerActivation();
+        k.click();
       }
     });
 
     const ring = el('span', 'orr-cluster__ring');
-    const ic = el('span', 'orr-cluster__icon');
-    ic.style.setProperty('--orr-icon', `url("${ICON_ROOT}icon-${icon}.svg")`);
+    if (power === 'telekinesis') {
+      setClass(ic, 'has-arsenal', true);
+      ic.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M1 15L3 8L4 14L10 19V22ZM23 15L21 8L20 14L14 19V22Z"/><path class="arsenal-core" d="M12 1L18 4L12 7L6 4ZM6 6L11 9V15L6 12ZM18 6L13 9V15L18 12Z"/></svg>';
+    } else ic.style.setProperty('--orr-icon', `url("${ICON_ROOT}icon-${icon}.svg")`);
     const cdWipe = el('span', 'orr-cluster__cdwipe');
     cdWipe.append(el('i'), el('i'));
-    // The escapement's last tooth: seated once, at twelve, on the frame the power comes back.
-    const seat = el('span', 'orr-cluster__seat');
     const shine = el('span', 'orr-cluster__shine');
     const cdNum = el('span', 'orr-cluster__cdnum');
     const tag = el('span', 'orr-label orr-cluster__keytag');
@@ -271,36 +263,45 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
     const keyNode = el('b');
     const count = el('span', 'orr-cluster__count');
     tag.append(labelNode, keyNode);
-    k.append(ring, ic, cdWipe, seat, shine, cdNum, tag, count);
+    k.append(ring, ic, cdWipe, shine, cdNum, tag, count);
     const orbitPips = power === 'telekinesis' ? el('span', 'orr-cluster__orbitpips') : null;
     if (orbitPips) {
       orbitPips.setAttribute('aria-hidden', 'true');
       for (let i = 0; i < 6; i++) { const tick = el('i'); tick.style.display = 'none'; orbitPips.appendChild(tick); }
       k.appendChild(orbitPips);
     }
-    return { el: k, count, orbitPips, orbitSig: '', label, iconEl: ic, cdWipe, cdNum, shine, seat, seatRun: null, shineRun: null,
-      pressed: false, arsenalId: '', labelNode, keyNode, slot, power };
+    const socket = { el: k, count, orbitPips, orbitSig: '', label, iconEl: ic, cdWipe, cdNum, shine,
+      pressed: false, arsenalId: '', labelNode, keyNode, slot, power, seating: [], rebased: false, ranDry: false };
+    return socket;
   };
 
-  // The one readiness response: the escapement seats its last tooth at twelve and stops. Under
-  // reduced flash the shine sweep (the bright peak) is dropped and the tooth still seats; under
-  // reduced motion the socket simply is ready. Never repeats while the power sits ready.
-  const readyBeat = (sk, motionReduced, flashReduced) => {
-    if (motionReduced || reducedMotion() || !sk.seat || typeof sk.seat.animate !== 'function') return;
+  // A completed cooldown, or stock back in a dry power, drops the twelfth tooth home, once. Reduced
+  // flash keeps the tooth and loses the bright sweep over it; spending the power again takes both
+  // away at once.
+  const clearSeating = (sk) => {
+    for (const animation of sk.seating) animation?.cancel?.();
+    sk.seating.length = 0;
+  };
+  const seatLastTooth = (sk, flashReduced) => {
+    if (typeof sk.shine.animate !== 'function') return;
+    clearSeating(sk);
     try {
-      sk.seatRun?.cancel();
-      sk.seatRun = sk.seat.animate([
-        { transform: `rotate(${-360 / ESCAPEMENT_TEETH}deg)`, opacity: 1 },
-        { transform: 'rotate(0deg)', opacity: 1, offset: .55 },
-        { transform: 'rotate(0deg)', opacity: 0 },
-      ], { duration: 260, easing: 'cubic-bezier(.3, 1.4, .5, 1)' });
-      if (!flashReduced && sk.shine && typeof sk.shine.animate === 'function') {
-        sk.shineRun?.cancel();
-        sk.shineRun = sk.shine.animate([{ transform: 'translateX(-110%)', opacity: 1 }, { transform: 'translateX(110%)', opacity: 1 }],
-          { duration: 300, easing: 'ease-out', pseudoElement: '::before' });
+      sk.seating.push(sk.shine.animate([
+        { transform: 'rotate(-17deg) translateY(-6px)', opacity: 1 },
+        { transform: 'rotate(-17deg)', opacity: 1, offset: .35 },
+        { transform: 'rotate(-17deg)', opacity: 0 },
+      ], { duration: 300, easing: 'ease-out', pseudoElement: '::after' }));
+      if (!flashReduced) {
+        sk.seating.push(sk.shine.animate([{ transform: 'translateX(-110%)', opacity: 1 }, { transform: 'translateX(110%)', opacity: 1 }],
+          { duration: 300, easing: 'ease-out', pseudoElement: '::before' }));
       }
     } catch (_) { /* a host without pseudo-element animation keeps the plain state change */ }
   };
+  // A restored save or a long gap off the glass is a new starting point, not a transition: the next
+  // reading is taken as found and nothing celebrates it.
+  function rebase() {
+    for (const sk of sockets) { clearSeating(sk); sk.rebased = true; sk.ranDry = false; }
+  }
 
   // ---- the press, shown on the glass -----------------------------------------------------------
   // The audience should see which key the pilot hit. The cluster listens to the same key and mouse
@@ -322,6 +323,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
       if (sk.pressed === down || !sk.keyNode) continue;
       if (!capTokens(sk.keyNode.textContent).includes(token)) continue;
       sk.pressed = down;
+      if (down) revealWait(sk);
       setClass(sk.el, 'is-pressed', down);
     }
     if (moreBtn && moreKeyEl && capTokens(moreKeyEl.textContent).includes(token)) setClass(moreBtn, 'is-pressed', down);
@@ -344,7 +346,18 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
 
   let rigMirror = false;
   let lastOrdnance = null;
-  let lastCaption;
+  const labelsChanged = createHudLeanSlice((out, d) => {
+    out[0] = d.moreKey;
+    out[1] = d.powerCaption?.name;
+    out[2] = d.powerCaption?.text ?? d.powerCaption;
+    out[3] = d.hull;
+    out[4] = d.shield;
+    out[5] = d.hullMax;
+    out[6] = d.shieldMax;
+    out[7] = d.swarm;
+    out[8] = d.ordnance;
+    return 9;
+  });
   const rail = groups.flatMap(group => group.slots).filter(slot => !['0', '7', '8'].includes(String(slot.id)));
   const keyText = key => key === '—' ? '' : String(key || '').replace(/^Tap\s+/i, '');
 
@@ -358,7 +371,11 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
       const st = slots[id];
       let sk = sockets[index];
       if (!st || st.hidden) {
-        if (sk?.slot === slot) sockets.splice(index, 1)[0].el.remove();
+        if (sk?.slot === slot) {
+          clearWait(sk);
+          clearSeating(sk);
+          sockets.splice(index, 1)[0].el.remove();
+        }
         continue;
       }
       if (sk?.slot !== slot) {
@@ -391,7 +408,15 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
         setClass(sk.iconEl, 'has-arsenal', authored);
         setAttr(sk.iconEl, 'data-glyph-source', authored ? 'authored' : 'family');
       }
-      if (sk.state === 'cooldown' && state === 'ready') readyBeat(sk, motionReduced, flashReduced);
+      // A dry power can pass through locked (docked) or cooldown before it is usable again, so the
+      // empty reading is remembered until the socket next reads ready.
+      const recovered = state === 'ready' && (sk.state === 'cooldown' || sk.ranDry);
+      if (state === 'empty') sk.ranDry = true;
+      else if (state === 'ready') sk.ranDry = false;
+      if (!motionReduced && !sk.rebased && recovered) seatLastTooth(sk, flashReduced);
+      else if (state !== 'ready' && sk.seating.length) clearSeating(sk);
+      sk.rebased = false;
+      if (sk.state === 'cooldown' && state !== 'cooldown') clearWait(sk);
       if (sk.state && sk.state !== state) setClass(sk.el, `is-${sk.state}`, false);
       sk.state = state;
       setClass(sk.el, `is-${state}`, true);
@@ -401,17 +426,20 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
       setClass(sk.el, 'is-detonate', detonate);
       setClass(sk.el, 'is-held', held);
       setClass(sk.el, 'is-firing', firing);
-      // A refused press (immune target, nothing to take, busy) opens the socket's notch; the
-      // caption above the rail already says why.
       setClass(sk.el, 'is-refused', st.refused === true);
       const engaged = state === 'armed' || active || running || detonate || firing || held;
       setAttr(sk.el, 'aria-pressed', engaged ? 'true' : 'false');
-      if (engaged || state === 'cooldown' || st.live || st.orbitPlates?.length) live = true;
+      if (engaged || state === 'cooldown' || st.live || st.refused || st.orbitPlates?.length) live = true;
       if (id === '5') plow = running;
-      // The escapement advances a whole tooth at a time from the real cooldown fraction, so the
-      // sweep writes once per tooth instead of once per read.
-      const rem = state === 'cooldown' ? escapementRemaining(st.cooldown) : 0;
+      const rem = state === 'cooldown' ? Math.max(0, Math.min(1, 1 - (Number(st.cooldown) || 0))) : 0;
       setCssVar(sk.cdWipe, '--cd-rem', rem.toFixed(3));
+      // fh2-refvid-07 §A7: the same remaining fraction drives the icon's colour return on the
+      // socket itself (the wipe inherits it), so colour fills back as the cooldown recovers.
+      setCssVar(sk.el, '--cd-rem', rem.toFixed(3));
+      // The escapement: a tooth shows only once the real cooldown has earned it. Counted from the
+      // rounded reading above, so a still cooldown never flips between two teeth.
+      const seated = Math.floor((1 - Number(rem.toFixed(3))) * COOLDOWN_TEETH + 1e-6);
+      setCssVar(sk.cdWipe, '--cd-tooth', (seated / COOLDOWN_TEETH).toFixed(4));
       const seconds = state === 'cooldown' && st.cooldownSec > 0 ? `${Math.ceil(st.cooldownSec)}s` : '';
       setText(sk.cdNum, seconds);
       const plowLoaded = Number.isFinite(st.plowCount) && st.plowCount > 0;
@@ -454,98 +482,77 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
   }
 
   function update(d, entity, dt, motionReduced, flashReduced) {
-    readouts.updateCondition(entity, dt, motionReduced, flashReduced);
+    readouts.updateCondition(entity, dt, motionReduced, flashReduced, d?.speed, d?.struck || 0);
     if (!d) return;
-    const heatF = Math.max(0, Math.min(1, Number(d.heat) || 0));
-    const heatLocked = d.heatLocked === true || d.heatOverheated === true;
-    // The cooldown belongs to the longest lock in the whole battery.
-    // Name a warm gun only while it can fire.
-    const heatGun = heatLocked || heatF < HEAT_HOT_FRAC
-      ? ''
-      : (typeof d.heatWeaponName === 'string' ? d.heatWeaponName.trim() : '');
-    const lockLabel = d.heatPartialLock ? 'Gun venting' : 'Overheated';
-    setText(heatLabel, heatLocked ? lockLabel : heatGun || 'Heat');
-    setClass(heatLabel, 'is-naming-gun', heatLocked || !!heatGun);
-    // No percentage: the bar is the amount. The value slot carries only what the bar cannot say —
-    // the lock's countdown and the one word AUTO while the combat stick owns fire.
-    const heatLockWord = heatLocked && Number(d.heatLockRemainingS) > 0
-      ? `${Math.max(0.1, Number(d.heatLockRemainingS)).toFixed(1)}s` : '';
-    setText(heatVal, [heatLockWord, d.autoFire === true ? 'AUTO' : ''].filter(Boolean).join(' '));
-    const quiet = motionReduced || flashReduced;
-    readouts.setHeat(heatF, heatLocked, quiet);
     ratchet.update({ line: d.line, boost: d.boost, boosting: d.boosting === true, drive: d.driveActive === true });
-    if (d.ordnance && d.ordnance !== lastOrdnance) paintOrdnance(d.ordnance, motionReduced, flashReduced);
-    if (moreKeyEl && typeof d.moreKey === 'string' && d.moreKey) {
-      setText(moreKeyEl, d.moreKey);
-      setAttr(moreBtn, 'aria-label', `More actions, key ${d.moreKey}`);
-      setAttr(moreBtn, 'data-why', `More actions — open the context wheel (${d.moreKey})`);
-      setAttr(moreBtn, 'data-why-brief', `More · ${d.moreKey}\nOpen the context wheel: countermeasures, bombs, cloak, cruise, travel burn, beacons and more`);
-    }
-    if (lastCaption !== d.powerCaption) {
-      lastCaption = d.powerCaption;
-      setPowerCaption(lastCaption);
+    if (d.ordnance && d.ordnance !== lastOrdnance) paintOrdnance(d.ordnance, motionReduced || reducedMotion(), flashReduced);
+    if (labelsChanged(d)) {
+      if (moreKeyEl && typeof d.moreKey === 'string' && d.moreKey) {
+        setText(moreKeyEl, d.moreKey);
+        setAttr(moreBtn, 'aria-label', `More actions, key ${d.moreKey}`);
+        setAttr(moreBtn, 'data-why', `More actions — open the context wheel (${d.moreKey})`);
+        setAttr(moreBtn, 'data-why-brief', `More · ${d.moreKey}\nOpen the context wheel: countermeasures, bombs, cloak, cruise, travel burn, beacons and more`);
+      }
+      setPowerCaption(d.powerCaption);
+      const decision = nextFlightDecision(d, { swarm: d.swarm === true });
+      setText(nextEl, decision);
+      setHidden(nextEl, decision === '');
     }
 
     const tethered = !!d.tether && d.tether.state !== 'Idle';
     const load = tethered ? Math.max(0, Math.min(1, Number(d.tether.strain) || 0)) : 0;
-    const strained = load >= .85;
+    // `limit` is the line's share of its true rating (1 parts it); `strain` is only the working load.
+    const limit = tethered && Number.isFinite(d.tether.limit) ? Math.max(0, Math.min(1, d.tether.limit)) : null;
+    const nearLimit = tethered && d.tether.nearLimit === true;
+    const strained = load >= .85 || nearLimit;
     setHidden(payload, !tethered);
+    setClass(payload, 'is-near-limit', nearLimit);
     setClass(payload, 'is-strained', strained);
     setClass(root, 'is-strained', strained);
     if (tethered) {
       const weight = d.quietTelemetry ? '' : d.tether.weight;
       setText(weightEl, strained ? 'Strain' : weightReadoutText(weight));
-      // The peak holds a falling load for a moment on the game clock (dt is zero while paused) and
-      // snaps under reduced motion. The load, its notch and the narrowing commit on this frame.
-      const step = Number.isFinite(dt) && dt > 0 && dt <= .25 ? dt : 0;
-      strainPeakValue = motionReduced || load >= strainPeakValue || dt > .25
-        ? load : Math.max(load, strainPeakValue - step * STRAIN_PEAK_FALL_PER_S);
-      const q = (n) => Math.round(n * 100) / 100;
-      const sig = `${q(load)}|${q(strainPeakValue)}`;
-      if (sig !== strainShown) {
-        strainShown = sig;
-        const narrow = (1 - STRAIN_NARROWING * load).toFixed(2);
-        setStyle(strainBed, 'transform', `scaleY(${narrow})`);
-        setStyle(strainPeak, 'transform', `translateX(${((q(strainPeakValue) - 1) * 100).toFixed(0)}%) scaleY(${narrow})`);
-        setStyle(strainFill, 'transform', `scaleX(${load.toFixed(2)}) scaleY(${narrow})`);
-        setStyle(strainNotch, 'transform', `translateX(${((q(load) - 1) * 100).toFixed(0)}%)`);
-      }
-    } else if (strainShown) {
-      strainShown = '';
-      strainPeakValue = 0;
+      setStyle(strainFill, 'transform', `scaleX(${load.toFixed(2)})`);
+      setHidden(strainNotch, limit === null);
+      const reach = Number((limit ?? 0).toFixed(2));
+      setCssVar(strainFill, '--cable', (1 - .6 * reach).toFixed(2));
+      if (limit !== null) setStyle(strainNotch, 'transform', `translateX(${Math.round(reach * 100)}%)`);
     }
-    const decision = nextFlightDecision(d, { swarm: d.swarm === true });
-    setText(nextEl, decision);
-    setHidden(nextEl, decision === '');
   }
 
   function arrive() {
     ratchet.arrive();
   }
 
-  function strike(side, options) {
-    return readouts.strike(side, options);
-  }
-
   // Keep the ship identity accessible without a second status dial.
+  const legendChanged = createHudLeanSlice((out, next) => {
+    out[0] = next.defName;
+    out[1] = next.classLine;
+    out[2] = next.customName;
+    return 3;
+  });
+  let legend;
   function setRingLegend(next = {}) {
+    if (!legendChanged(next)) return legend;
     const text = ringLegendText({
       defName: next.defName != null ? next.defName : name,
       classLine: next.classLine != null ? next.classLine : classLine,
       customName: next.customName,
     });
     setAttr(root, 'aria-label', `Ship status · ${text}`);
-    return text;
+    legend = text;
+    return legend;
   }
   setRingLegend();
   return {
     el: root,
     update,
     arrive,
-    strike,
     setRingLegend,
     setPowerCaption,
+    rebase,
     dispose() {
+      for (const sk of sockets) { clearWait(sk); clearSeating(sk); }
       if (rigMirror) clearAttr(document.body, 'data-sf-rig-active');
       ratchet.dispose();
       if (pressHost) {

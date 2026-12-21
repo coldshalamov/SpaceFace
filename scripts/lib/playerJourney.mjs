@@ -5,7 +5,8 @@
 // runs the integrated session, scripts/fleet/gate.mjs judges its report, and
 // test/player-journey.test.mjs covers this contract with local fixtures.
 //
-// Pure data and pure functions only: no browser, no filesystem, no game imports.
+// Pure data and pure functions only: no browser, no filesystem reads, no game imports.
+import { isAbsolute, resolve as resolvePath } from 'node:path';
 
 export const PLAYER_JOURNEY_SCHEMA = 'spaceface.playerJourney.v1';
 export const PLAYER_JOURNEY_DOORS = Object.freeze(['SWARM', 'SWARM_AGAIN', 'ADVENTURE']);
@@ -24,6 +25,7 @@ export const PLAYER_JOURNEY_ROWS = Object.freeze([
   'SWARM_AGAIN_FRESH',
   'SWARM_RUN_OVER',
   'NO_CONSOLE_ERRORS',
+  'SWARM_STARTER_SELECTED',
   ...PLAYER_JOURNEY_DOORS.flatMap(door => PLAYER_JOURNEY_CONTROL_KEYS.map(key => `${door}_${key}`)),
 ]);
 
@@ -31,7 +33,8 @@ export const PLAYER_JOURNEY_ROWS = Object.freeze([
 // built root with the hardware path, and every required journey row appears once.
 export function validatePlayerJourneyReport(report, { webRoot } = {}) {
   if (!report || typeof report !== 'object' || Array.isArray(report)
-      || report.ok !== true || report.webRoot !== webRoot
+      || report.ok !== true || typeof report.webRoot !== 'string' || !report.webRoot || !isAbsolute(report.webRoot)
+      || typeof webRoot !== 'string' || !webRoot || resolvePath(report.webRoot) !== resolvePath(webRoot)
       || report.sourceRoot !== false || report.chromiumHardware !== true || report.chromiumSoftware !== false
       || report.scope !== 'player-route' || !Array.isArray(report.results)
       || report.results.some(row => !row || row.pass !== true)) {
@@ -59,6 +62,68 @@ export function planStartupRecovery({ failure, recoveryAttempted = false } = {})
     return { action: 'fail', reason: `launch failed again after Retry at ${stage} (${code})` };
   }
   return { action: 'retry', reason: `launch failed at ${stage} (${code}); pressing Retry once` };
+}
+
+// One public Retry after a startup failure, judged on what the second launch
+// actually did. The probe owns the page locators and the armory Launch; this
+// helper owns the attempt count and the recovery row, so a second failure, a
+// failed click and a rejected wait each keep their real cause.
+export async function attemptStartupRecovery({
+  observation,
+  door = 'SWARM',
+  verifyFlightAdapter = false,
+  clickRetry,
+  waitForLaunch,
+  record = () => {},
+  trace = () => {},
+  now = () => globalThis.performance?.now?.() ?? Date.now(),
+} = {}) {
+  if (!observation?.startupFailure || !verifyFlightAdapter) return observation;
+  const failure = observation.startupFailure;
+  const stageCode = f => `${f?.stage || 'startup'}/${f?.code || 'GAME_START_FAILED'}`;
+  const plan = planStartupRecovery({ failure });
+  trace(`${door} startup failure (${plan.reason}): ${failure.message || 'no technical detail'}`);
+  if (plan.action !== 'retry') {
+    record('STARTUP_RECOVERY', false, plan.reason);
+    return observation;
+  }
+  let clicked;
+  try {
+    clicked = await clickRetry();
+  } catch (error) {
+    const cause = String(error?.message || error);
+    trace(`Retry click failed: ${cause.slice(0, 160)}`);
+    record('STARTUP_RECOVERY', false,
+      `startup failure without a usable Retry button: ${stageCode(failure)} (Retry click failed: ${cause})`);
+    return observation;
+  }
+  if (!clicked) {
+    record('STARTUP_RECOVERY', false,
+      `startup failure without a usable Retry button: ${stageCode(failure)} (Retry button unavailable)`);
+    return observation;
+  }
+  const retrySince = now();
+  let recovered;
+  try {
+    recovered = await waitForLaunch(retrySince);
+  } catch (error) {
+    const cause = String(error?.message || error);
+    trace(`Retry wait failed: ${cause.slice(0, 160)}`);
+    record('STARTUP_RECOVERY', false,
+      `Retry wait failed after ${door} startup failure ${stageCode(failure)}: ${cause}`);
+    throw error;
+  }
+  if (recovered?.startupFailure) {
+    const secondFailure = recovered.startupFailure;
+    const again = planStartupRecovery({ failure: secondFailure, recoveryAttempted: true });
+    const detail = `${again.reason} (first: ${stageCode(failure)}; second: ${stageCode(secondFailure)}): ${secondFailure.message || 'no technical detail'}`;
+    record('STARTUP_RECOVERY', false, detail);
+    throw new Error(`Loading interrupted after Retry: ${detail}`);
+  }
+  const retrySeconds = ((now() - retrySince) / 1000).toFixed(1);
+  record('STARTUP_RECOVERY', true,
+    `Retry recovered ${door} from ${stageCode(failure)} in ${retrySeconds} s`);
+  return recovered;
 }
 
 function thrustDetail(speedBefore, speedAfter, thrustOnLine) {
@@ -119,7 +184,7 @@ export function readPlayerJourneyUiState() {
     pauseVisible: visibleBox(document.querySelector('[data-screen="pause"]')),
     runOverVisible: visibleBox(document.querySelector('.sf-runover')),
     focusPlateVisible: Boolean(document.getElementById('sf-focus-pause')),
-    worldHoldVisible: Boolean(document.getElementById('sf-world-hold')),
+    worldHoldVisible: Boolean(document.getElementById('sf-world-hold') || document.getElementById('runtime-reconnecting')),
     bootOverlayVisible: Boolean(overlay) && !overlay.classList.contains('hidden') && getComputedStyle(overlay).display !== 'none',
   };
 }

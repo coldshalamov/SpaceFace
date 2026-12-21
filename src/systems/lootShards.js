@@ -111,11 +111,19 @@ export const OUTLAW_CATCH_NET_TYPE = 'outlaw_catch_net';
 
 /** Membership rescan while latched (0.5 s @ 60 Hz). */
 const CATCH_NETS_EMPTY_QUIET_RESCAN_TICKS = 30;
+/** Thrown-fuse rescan while latched: a stamped fuse wakes the latch at once (see _onThrownPayload). */
+const FUSE_EMPTY_QUIET_RESCAN_TICKS = 30;
 
 function publishCatchNetsQuiet(state, latched) {
   if (!state) return;
   const rt = state.lootShardsRuntime || (state.lootShardsRuntime = {});
   rt.catchNetsQuietLatched = !!latched;
+}
+
+function publishFuseQuiet(state, latched) {
+  if (!state) return;
+  const rt = state.lootShardsRuntime || (state.lootShardsRuntime = {});
+  rt.fuseQuietLatched = !!latched;
 }
 
 
@@ -671,7 +679,9 @@ function enforceCargoCap(state, removeEntity, max, matches, reason, spawned) {
     || (a.data.spawnedAtTick ?? -1) - (b.data.spawnedAtTick ?? -1)
     || (a === spawned) - (b === spawned)
     || a.id - b.id);
-  return enforceCapRemoval(state, removeEntity, found.slice(0, Math.ceil(found.length - max)), reason);
+  // Victims are the sorted prefix; truncate in place instead of slicing a copy.
+  found.length = Math.ceil(found.length - max);
+  return enforceCapRemoval(state, removeEntity, found, reason);
 }
 
 /** Evict loose civilian manifests first, oldest by spawn tick, then pinned manifests by age. */
@@ -704,11 +714,15 @@ export const lootShards = {
     this.helpers = ctx.helpers;
     this.registry = ctx.registry || null;
     this._catchNetsQuiet = null;
+    this._fuseQuiet = null;
     this._breakingRacks = new WeakSet();
     this._unsubs = [];
     if (this.bus && typeof this.bus.on === 'function') {
       this._unsubs.push(this.bus.on('entity:killed', (p) => this._onKilled(p || {})));
       this._unsubs.push(this.bus.on('physics:impact', (p) => this._onPodImpact(p || {})));
+      this._unsubs.push(this.bus.on('entity:spawned', ({ entity } = {}) => {
+        if (entity?.data?.playerThrownFuse === true) this._fuseQuiet = null;
+      }));
       this._unsubs.push(this.bus.on('massline:throw', (p) => this._onThrownPayload(p || {})));
       this._unsubs.push(this.bus.on('freight:cargoSpilled', (p) => this._onFreightCargoSpilled(p || {})));
       // Transient bookkeeping rides every session/sector boundary: entity ids recycle through
@@ -716,6 +730,7 @@ export const lootShards = {
       const resetTransient = () => {
         if (this._magnetTracked) this._magnetTracked.clear();
         this._catchNetsQuiet = null;
+        this._fuseQuiet = null;
       };
       for (const evt of ['game:started', 'game:new', 'game:newGame', 'save:loaded', 'sector:enter']) {
         this._unsubs.push(this.bus.on(evt, resetTransient));
@@ -1007,20 +1022,35 @@ export const lootShards = {
     pod.data.playerThrownFuse = true;
     pod.data.thrownAt = simNow(this.state);
     pod.data.thrownBy = this.state && this.state.playerId;
+    // The only writer of the fuse stamp: wake the quiet latch it may have armed.
+    this._fuseQuiet = null;
   },
 
   _tickThrownExplosiveFuse(state) {
-    if (!state || state.mode !== 'flight') return;
+    if (!state || state.mode !== 'flight') {
+      publishFuseQuiet(state, false);
+      return;
+    }
+    // Quiet latch, catch-nets shape: the payload walk runs only while a fuse pod exists.
+    // Eligibility can appear only through _onThrownPayload (the sole stamp writer, which
+    // clears this latch) or a fresh scan window, so a latched skip changes no outcome.
+    if (this._fuseQuiet
+      && ((state.tick | 0) - (this._fuseQuiet.armedTick | 0)) < FUSE_EMPTY_QUIET_RESCAN_TICKS) {
+      publishFuseQuiet(state, true);
+      return;
+    }
     const now = simNow(state);
     const playerId = state.playerId;
     const list = payloadScanList(state, _payloadFuseScratch);
     if (!Array.isArray(list)) return;
+    let anyEligible = false;
     for (let i = 0; i < list.length; i++) {
       const pod = list[i];
       if (!isJettisonedCargoPod(pod) || !pod.data || !pod.pos) continue;
       if (pod.data.playerThrownFuse !== true || pod.data.volatileDetonated) continue;
       const klass = volatileClassOf(pod.data) || volatileClassOf(pod.data.volatileClass);
       if (!klass || klass.slam !== 'radial_impulse') continue;
+      anyEligible = true;
       const thrownAt = Number(pod.data.thrownAt) || 0;
       const index = state.entityIndex;
       const nearby = queryNearbyEntities(
@@ -1049,6 +1079,13 @@ export const lootShards = {
       this._detonateThrownExplosive(pod, klass);
     }
     _payloadFuseScratch.length = 0;
+    if (!anyEligible) {
+      this._fuseQuiet = { armedTick: state.tick | 0 };
+      publishFuseQuiet(state, true);
+    } else {
+      this._fuseQuiet = null;
+      publishFuseQuiet(state, false);
+    }
   },
 
   _detonateThrownExplosive(pod, klass) {
@@ -1280,7 +1317,9 @@ export const lootShards = {
         return;
       }
       const deferJob = this.helpers && this.helpers.deferEntitySpawnJob;
-      if (typeof deferJob === 'function') {
+      // Charon reconciles the finite lot before the deferred spawn queue drains.
+      // Transfer custody while the killed hull still identifies its manifest.
+      if (typeof deferJob === 'function' && !ownsFiniteCharonSupplyManifest(state, victim)) {
         if (victim && victim.data
           && victim.data.manifestPayloadDropped !== true
           && this._civilianManifestPayloadEligible(payload, victim)) {

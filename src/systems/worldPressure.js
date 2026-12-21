@@ -27,6 +27,7 @@
 // news:publish, comms:log, sectorsim:impulse, worldPressure:* events. Deterministic:
 // no RNG, no wall clock — everything keys off state.simTime and persisted facts.
 
+import { queryLane } from '../core/entityQuery.js';
 import { SECTORS } from '../data/sectors.js';
 import { CAL_DAY_S, calendarDay } from '../data/worldCalendar.js';
 import {
@@ -393,8 +394,10 @@ export const worldPressure = {
       if (simTime < rec.delayedUntil) continue;
       const other = cur === rec.a ? rec.b : rec.a;
       let live = null;
-      for (const e of state.entityList || []) {
-        if (e && e.alive !== false && e.data && e.data.gateAuditScaffold === true && e.data.auditKey === rec.key) {
+      // Gate platforms spawn as stations. Read the maintained lane in entity-list
+      // order, including any platform restored or spawned since the previous tick.
+      for (const e of queryLane(state, 'stations')) {
+        if (e.data?.gateAuditScaffold === true && e.data.auditKey === rec.key) {
           live = e;
           break;
         }

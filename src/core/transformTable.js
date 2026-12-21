@@ -46,6 +46,9 @@ export class TransformTable {
     // World pose writes since the last drain. Capacity-1 entries: when every slot (or more)
     // moved, resolving the list costs as much as reseeding every binding once.
     this.poseLog = new Int32Array(Math.max(1, capacity - 1));
+    // Generation of the slot at each packed append: retire bumps _slotGen, so a stale entry
+    // left by a predecessor is skipped at drain even after the slot is re-marked (see drain).
+    this._poseLogGen = new Uint32Array(this.poseLog.length);
     this._poseLogStamp = new Uint32Array(capacity);
     this.poseLogEpoch = 1;
     this.poseLogCount = 0;
@@ -168,8 +171,11 @@ export class TransformTable {
     this.poseWriteback[s] = 0;
     if (this._poseLogStamp[s] === this.poseLogEpoch) return;
     this._poseLogStamp[s] = this.poseLogEpoch;
-    if (this.poseLogCount < this.poseLog.length) this.poseLog[this.poseLogCount++] = s;
-    else this.poseLogOverflow = true;
+    if (this.poseLogCount < this.poseLog.length) {
+      const i = this.poseLogCount++;
+      this.poseLog[i] = s;
+      this._poseLogGen[i] = this._slotGen[s];
+    } else this.poseLogOverflow = true;
   }
   /** The solver wrote this pose back through the owner: list it for dirty publication, but keep
    * it out of the world pose log so the owner does not resync/wake itself. */
@@ -182,11 +188,12 @@ export class TransformTable {
   /** Visit each world-written slot not superseded by a writeback, then open the next drain.
    * Returns true when the bounded log overflowed and the consumer must reseed all bindings. */
   drainPoseChanges(visit) {
-    const log = this.poseLog, writeback = this.poseWriteback, count = this.poseLogCount;
+    const log = this.poseLog, gens = this._poseLogGen, writeback = this.poseWriteback, count = this.poseLogCount;
     let overflow = false;
     try {
       for (let i = 0; i < count; i++) {
         const slot = log[i];
+        if (gens[i] !== this._slotGen[slot]) continue; // predecessor's entry: slot freed since the append
         if (writeback[slot] !== 0) continue;
         visit(slot);
       }
@@ -201,11 +208,14 @@ export class TransformTable {
     return overflow;
   }
   _resetPoseJournal() {
+    // No capacity sweep: _retireSlot cleared every live slot's stamp on the way here, and the
+    // epoch bump stales any remaining stamp (e.g. an overflowed mark that never entered the
+    // packed log), so it cannot suppress the slot's next first mark. Wrap fill mirrors drain.
     this.poseLogCount = 0;
     this.poseLogOverflow = false;
-    this._poseLogStamp.fill(0);
-    this.poseWriteback.fill(0);
-    this.poseLogEpoch = 1;
+    let next = (this.poseLogEpoch + 1) >>> 0;
+    if (next === 0) { this._poseLogStamp.fill(0); next = 1; }
+    this.poseLogEpoch = next;
   }
   beginPoseBoundary() {
     this.poseEpoch = (this.poseEpoch + 1) >>> 0;
@@ -227,6 +237,7 @@ export class TransformTable {
     }
     this.poseStamp[s] = 0;
     this.poseWriteback[s] = 0;
+    this._poseLogStamp[s] = 0; // a rebound slot must append its own first mark, not inherit this entry
     this._slotGen[s]++;
   }
 

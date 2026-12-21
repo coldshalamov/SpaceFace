@@ -70,7 +70,6 @@ function makeHarness() {
   survivalDraft.init(ctx);
   swarmArena.init(ctx);
   survivalArena.init(ctx);
-  state.spatialHash = null;
   // The combat kernel wires its own router during fields.init; the spy goes on AFTER, and the
   // director reads the route at call time, so the packets this rig observes are the real calls.
   const routed = [];

@@ -43,18 +43,33 @@ export async function encodeSfs(header, payload) {
   const plain = bytesOf(payload);
   const json = encoder.encode(JSON.stringify(validateHeader(header)));
   if (json.length > MAX_HEADER || plain.length > MAX_PLAIN) throw new Error('SFS too large');
-  const stream = new Blob([plain]).stream().pipeThrough(new CompressionStream('gzip'));
-  const gzip = new Uint8Array(await new Response(stream).arrayBuffer());
-  const size = PREFIX + json.length + gzip.length + DIGEST;
+  // The Blob part is the entry snapshot: it copies `plain` synchronously before
+  // the first await, so compression sees the bytes as of this call even if the
+  // caller reuses its buffer afterwards, and the zlib feed chunking (hence the
+  // gzip bytes) is unchanged. The compressed chunks are then collected as views
+  // and written straight into the preallocated file -- Response.arrayBuffer()
+  // assembled a second full-size gzip buffer that was copied into the file and
+  // discarded.
+  const reader = new Blob([plain]).stream().pipeThrough(new CompressionStream('gzip')).getReader();
+  const chunks = [];
+  let gzipLength = 0;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    gzipLength += value.length;
+  }
+  const size = PREFIX + json.length + gzipLength + DIGEST;
   if (size > MAX_SFS_BYTES) throw new Error('SFS too large');
   const file = new Uint8Array(size);
   const prefix = new DataView(file.buffer);
   prefix.setUint32(0, MAGIC);
   prefix.setUint32(4, json.length);
-  prefix.setUint32(8, gzip.length);
+  prefix.setUint32(8, gzipLength);
   prefix.setUint32(12, plain.length);
   file.set(json, PREFIX);
-  file.set(gzip, PREFIX + json.length);
+  let offset = PREFIX + json.length;
+  for (const chunk of chunks) { file.set(chunk, offset); offset += chunk.length; }
   file.set(await digest(file.subarray(0, -DIGEST)), size - DIGEST);
   return file;
 }
@@ -71,12 +86,26 @@ export async function readSfsHeader(input) {
   return validateHeader(JSON.parse(decoder.decode(file.subarray(PREFIX, PREFIX + length))));
 }
 
+// Give the consumer a chance to reject oversized output between compressed
+// chunks. Subarrays share the input and pipeThrough propagates cancellation.
+export function openGzipReader(bytes) {
+  let offset = 0;
+  return new ReadableStream({
+    pull(controller) {
+      const end = Math.min(bytes.length, offset + 16 * 1024);
+      if (end > offset) controller.enqueue(bytes.subarray(offset, end));
+      offset = end;
+      if (offset === bytes.length) controller.close();
+    },
+  }).pipeThrough(new DecompressionStream('gzip')).getReader();
+}
+
 export async function decodeSfs(input) {
   const file = bytesOf(input);
   const header = await readSfsHeader(file);
   const prefix = new DataView(file.buffer, file.byteOffset, PREFIX);
   const gzip = file.subarray(PREFIX + prefix.getUint32(4), -DIGEST);
-  const reader = new Blob([gzip]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+  const reader = openGzipReader(gzip);
   const payload = new Uint8Array(prefix.getUint32(12));
   let offset = 0;
   for (;;) {

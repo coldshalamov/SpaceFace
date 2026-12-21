@@ -1207,18 +1207,34 @@ function intercept(self, target, horizonTicks, lateralSign = 0, commitSpeed = 72
 // ahead is clear the raw tangent wins again — no mode to forget to exit.
 const ORBIT_TERRAIN_FAN = Object.freeze([-1.35, -0.95, -0.62, -0.34, 0, 0.34, 0.62, 0.95, 1.35]);
 
-function orbitObstacleFreeRun(self, dir, obstacles, lookahead, margin, skipId) {
-  let free = lookahead;
+// One row per obstacle per orbit pass: the solid/cover filter and the self-relative
+// offsets resolve once, then every fan ray sweeps the same rows (formerly each of the
+// ten rays re-filtered the obstacle list and re-derived the offsets/radii). The per-ray
+// arithmetic is unchanged.
+function orbitObstacleRows(self, obstacles) {
+  const rows = [];
   for (const contact of obstacles) {
     if (contact.kind !== ContactKind.HAZARD && !contact.tags.includes('solid')) continue;
     // Mirrors applyObstacleAvoidance: live ships are moving contacts handled by the ship
     // pass-around; dead hulks and terrain are cover the ring must respect.
     if (contact.kind === ContactKind.SHIP && contact.alive !== false) continue;
-    if (contact.id === skipId) continue;
-    const dx = contact.pos.x - self.pos.x, dz = contact.pos.z - self.pos.z;
-    const ahead = dx * dir.x + dz * dir.z;
-    const across = -dx * dir.z + dz * dir.x;
-    const clearance = margin + bodyRadius(contact);
+    rows.push({
+      id: contact.id,
+      dx: contact.pos.x - self.pos.x,
+      dz: contact.pos.z - self.pos.z,
+      radius: bodyRadius(contact),
+    });
+  }
+  return rows;
+}
+
+function orbitRowsFreeRun(rows, dir, lookahead, margin, skipId) {
+  let free = lookahead;
+  for (const row of rows) {
+    if (row.id === skipId) continue;
+    const ahead = row.dx * dir.x + row.dz * dir.z;
+    const across = -row.dx * dir.z + row.dz * dir.x;
+    const clearance = margin + row.radius;
     if (ahead < 0 || ahead > lookahead + clearance || Math.abs(across) >= clearance) continue;
     const entry = ahead - Math.sqrt(Math.max(0, clearance * clearance - across * across));
     if (entry < free) free = Math.max(0, entry);
@@ -1242,12 +1258,13 @@ function orbit(self, target, radius, seed, entityId, lateralSign = 0, obstacles 
   const selfRadius = bodyRadius(self);
   const margin = Math.min(config && config.obstacleClearance || 55, Math.max(6, selfRadius * 0.6)) + selfRadius;
   const dir = unit2(base.x, base.z, tangentX, tangentZ);
-  if (orbitObstacleFreeRun(self, dir, obstacles, lookahead, margin, target.id) >= lookahead) return base;
+  const rows = orbitObstacleRows(self, obstacles);
+  if (orbitRowsFreeRun(rows, dir, lookahead, margin, target.id) >= lookahead) return base;
 
   const fans = ORBIT_TERRAIN_FAN.map((offset) => {
     const c = Math.cos(offset), s = Math.sin(offset);
     const cand = { x: dir.x * c - dir.z * s, z: dir.x * s + dir.z * c };
-    return { offset, dir: cand, free: orbitObstacleFreeRun(self, cand, obstacles, lookahead, margin, target.id) };
+    return { offset, dir: cand, free: orbitRowsFreeRun(rows, cand, lookahead, margin, target.id) };
   });
   let best = fans[0], bestScore = -Infinity;
   for (let i = 0; i < fans.length; i++) {
@@ -1448,7 +1465,7 @@ function applyShipCollisionAvoidance(desired, self, contacts, intent, seed, enti
     const lateral = dx * rightX + dz * rightZ;
     const hullClearance = selfRadius + bodyRadius(contact);
     const clearance = config.shipCollisionClearance + hullClearance
-      + massClearanceFor(contact, intent, self, config);
+      + massClearanceFor(contact, intent, self, config, seeksContact);
     if (!pass && Math.abs(lateral) >= clearance) continue;
     if (seekDest && contact.id !== target.id
       && distance2(contact.pos, seekDest) < clearance) continue;
@@ -1477,7 +1494,7 @@ function applyShipCollisionAvoidance(desired, self, contacts, intent, seed, enti
       passes.set(contact.id, pass);
       // Contacts that leave the sensor frame never reach the delete checks, so dead ids
       // accumulate for the planner's whole life. Insertion order makes the oldest entry
-      // also the stalest — bound the register the way trackAllies does in reflexes.js.
+      // also the stalest — bound the register the way the reflex ally register does in reflexes.js.
       if (passes.size > 24) {
         for (const key of passes.keys()) { passes.delete(key); if (passes.size <= 24) break; }
       }
@@ -1542,8 +1559,11 @@ function closeApproachLimit(kind, intent, self, target, config, fallback) {
   return fallback;
 }
 
-function massClearanceFor(contact, intent, self, config) {
-  if (intent && contact.id === intent.targetId && (seeksHullContact(intent, self) || tetherApproach(intent.kind))) return 0;
+function massClearanceFor(contact, intent, self, config, seeks = null) {
+  // seeksHullContact reads only intent/self, which do not change across a contact loop;
+  // callers in a loop pass it precomputed so the ram-approach gate resolves once per pass.
+  const seek = seeks === null ? seeksHullContact(intent, self) : seeks;
+  if (intent && contact.id === intent.targetId && (seek || tetherApproach(intent.kind))) return 0;
   if (contact.operationalMassBand === 'capital') return config.capitalTargetClearance;
   if (contact.operationalMassBand === 'heavy') return config.heavyTargetClearance;
   return 0;

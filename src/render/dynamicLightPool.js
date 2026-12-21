@@ -22,10 +22,14 @@
 import * as THREE from 'three';
 import { NocturneRegistry } from './nocturne/registry.js';
 import { NocturneDirector } from './nocturne/director.js';
-import { NOCTURNE_GPU_POINTS, eventPriorityClass } from './nocturne/bridge.js';
+import { NOCTURNE_GPU_POINTS, eventPriorityClass, bindNocturneScene, unbindNocturneScene, nocturneForScene } from './nocturne/bridge.js';
 import { noteShadowCensusLightMutation } from './residencyManager.js';
 
 export const DYNAMIC_LIGHT_POOL_SIZE = NOCTURNE_GPU_POINTS;
+// Six logical VFX requests compete with weapons and fixtures for the two GPU seats.
+// Sustained effects leave two admissions available for flashes.
+export const EVENT_LIGHT_BUDGET = 6;
+export const EVENT_LIGHT_TRANSIENT_RESERVE = 2;
 const DEFAULT_TTL = 0.12;
 // A request holds this share of its ttl at full strength, then decays to ~1% by the end.
 const HOLD_SHARE = 0.15;
@@ -49,12 +53,53 @@ export class DynamicLightPool {
     });
     this.director = new NocturneDirector(scene, { registry, pointLights: this.lights, renderer,
       shadowCount: 0, shadowResolution, shadowUpdateHz });
+    this.effects = new Set(); // registry index only, no separate clock or envelope
     this._seq = 0;
     this.requested = 0;
     noteShadowCensusLightMutation();
   }
 
   get size() { return this.lights.length; }
+
+  activeEffects(owner, out) {
+    let count = 0;
+    for (const source of this.effects) {
+      if (!source.registered) this.effects.delete(source);
+      else if (!owner || source.effectOwner === owner) {
+        count++;
+        out?.push(source);
+      }
+    }
+    return count;
+  }
+
+  releaseEffect(source) {
+    if (!this.effects.delete(source) || this.registry.get(source.id) !== source) return false;
+    // Lab resets can render before another tick. Extinguish only this generation.
+    for (const slot of this.director.slots) if (slot.source === source) slot.light.intensity = 0;
+    return this.registry.unregister(source.id);
+  }
+
+  releaseEffects(owner) {
+    for (const source of this.effects) if (source.effectOwner === owner) this.releaseEffect(source);
+  }
+
+  _admitEffect(request, priority) {
+    const full = this.activeEffects() >= EVENT_LIGHT_BUDGET;
+    let sustained = 0;
+    for (const source of this.effects) if (source.effectRole) sustained++;
+    const reserved = request.effectRole && sustained >= EVENT_LIGHT_BUDGET - EVENT_LIGHT_TRANSIENT_RESERVE;
+    if (!full && !reserved) return true;
+    // Relevance precedes distance. Among equal flashes replace the oldest.
+    let weakest = null;
+    for (const source of this.effects) {
+      if (reserved && !source.effectRole) continue;
+      if (!weakest || source.admissionPriority < weakest.admissionPriority) weakest = source;
+    }
+    if (!weakest || priority < weakest.admissionPriority
+        || (request.effectRole && priority === weakest.admissionPriority)) return false;
+    return this.releaseEffect(weakest);
+  }
 
   /** Admit or refresh one local light. Returns the logical source, or null when the registry is full. */
   requestLight(request) {
@@ -64,7 +109,11 @@ export class DynamicLightPool {
     const sustained = request.id != null;
     const id = sustained ? request.id : `dyn:${this._seq = (this._seq + 1) % REQUEST_ID_WRAP}`;
     const existing = sustained ? this.registry.get(id) : null;
-    if (existing && existing.registered) return this._refresh(existing, request, ttl);
+    if (existing && existing.registered) {
+      if (existing.effectOwner !== request.effectOwner) return null;
+      return this._refresh(existing, request, ttl, normalized);
+    }
+    if (request.effectOwner && !this._admitEffect(request, normalized)) return null;
     const hold = ttl * HOLD_SHARE;
     const patch = {
       type: request.type || (request.tx !== undefined ? 'spot' : 'point'),
@@ -83,13 +132,28 @@ export class DynamicLightPool {
       patch.target = { x: finite(request.tx, 0), y: finite(request.ty, 0), z: finite(request.tz, 0) };
     }
     const source = this.registry.register(id, patch);
+    if (source && request.effectOwner) {
+      source.effectOwner = request.effectOwner;
+      source.effectRole = request.effectRole ?? null;
+      source.admissionPriority = normalized;
+      this.effects.add(source);
+    }
     if (source) this.requested++;
     return source;
   }
 
   // A sustained light is re-requested every frame: poke its record in place and only tell the
   // director when it flips on or off, so seating keeps its slow selection cadence.
-  _refresh(source, request, ttl) {
+  _refresh(source, request, ttl, priority) {
+    if (source.importance !== 1 + priority) {
+      source.priority = eventPriorityClass(priority);
+      source.importance = 1 + priority;
+      this.registry.invalidate();
+    }
+    if (source.effectOwner) source.admissionPriority = priority;
+    source.hold = ttl * HOLD_SHARE;
+    source.envelopeDecay = FADE_TO_ONE_PERCENT / Math.max(0.01, ttl - source.hold);
+    source.gain = 1;
     const intensity = Math.max(0, finite(request.intensity, 0));
     if ((intensity > 0) !== (source.intensity > 0)) this.registry.invalidate();
     source.intensity = intensity;
@@ -114,12 +178,18 @@ export class DynamicLightPool {
     }
   }
 
+  shiftLights(ox, oz) { this.shiftOrigin(ox, oz); }
   setFocus(x, y, z) { this.director.setFocus(x, y, z); }
   update(dt, camera, options) { return this.director.update(dt, camera, options); }
-  clear() { this.director.clear(); }
+  clear() {
+    for (const source of this.effects) this.releaseEffect(source);
+    this.director.clear();
+  }
   getDiagnostics() { return this.director.getDiagnostics(); }
 
   dispose({ disposeGpu = true } = {}) {
+    this.clear();
+    unbindNocturneScene(this.scene, this);
     this.director.dispose({ disposeGpu });
     for (const light of this.lights) {
       light.removeFromParent();
@@ -128,4 +198,26 @@ export class DynamicLightPool {
     this.lights.length = 0;
     this.scene = null;
   }
+}
+
+// Lab presenters use child groups as their scene. Share the parent mount across groups.
+const labMounts = new WeakMap();
+export function mountLabLights(scene, root) {
+  let mount = labMounts.get(scene);
+  if (!mount) {
+    const existing = nocturneForScene(scene);
+    const owner = existing || new DynamicLightPool(scene);
+    mount = { owner, owned: !existing, users: 0 };
+    labMounts.set(scene, mount);
+    if (!existing) bindNocturneScene(scene, owner);
+  }
+  mount.users++;
+  bindNocturneScene(root, mount.owner);
+  return () => {
+    unbindNocturneScene(root, mount.owner);
+    if (--mount.users === 0) {
+      if (mount.owned) mount.owner.dispose();
+      labMounts.delete(scene);
+    }
+  };
 }

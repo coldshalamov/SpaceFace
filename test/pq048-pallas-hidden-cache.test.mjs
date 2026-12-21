@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery, queryStepRadius } from '../src/core/spatialQuery.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -15,7 +16,7 @@ import {
   normalizePallasHiddenCacheState,
   pallasHiddenCacheSignalAvailable,
 } from '../src/data/pallasHiddenCache.js';
-import { cargo as cargoProto } from '../src/systems/cargo.js';
+import { addCargo, cargo as cargoProto, removeCargo, slotFitFor } from '../src/systems/cargo.js';
 import { economy as economyProto } from '../src/systems/economy.js';
 import { heat as heatProto } from '../src/systems/heat.js';
 import { scanner as scannerProto } from '../src/systems/scanner.js';
@@ -121,9 +122,9 @@ function collectThroughActivePhysics(h, pickup) {
   }));
   const pickups = [pickup, ...decoys];
   h.state.entityIndex = { pickups, shipLike: [h.player] };
-  h.state.spatialHash.rebuild([h.player, ...pickups]);
-  assert.ok(h.state.spatialHash.diagnostics.activeBuckets > 0,
-    'the production spatial hash contains live cache and decoy colliders');
+  buildStepSpatialQuery(h.state);
+  assert.ok(queryStepRadius(h.state, pickup.pos, 1, []).includes(pickup),
+    'the production grid contains the cache pickup at the collection point');
   const physics = Object.assign({}, physicsProto);
   physics.init({ state: h.state, bus: h.bus, helpers: {} });
   const before = h.log.filter((entry) => entry.event === 'pickup:collected').length;
@@ -248,7 +249,6 @@ test('PQ-048.13 REPORT is available only at truthful Drift Market and settles on
 
 test('PQ-048.13 RECOVER leaves a finite physical weapons case for standard cargo pickup', () => {
   const h = reachChoice();
-  h.state.player.cargo.capVolume = 10;
   assert.equal(h.world._onPallasHiddenCacheChoice({
     recordId: PALLAS_HIDDEN_CACHE.recordId, choiceId: 'recover',
   }), true);
@@ -324,7 +324,6 @@ test('PQ-048.13 CRIMINAL USE conserves a physical stolen-goods lot and reaches b
   assert.ok(blackMarket.cmdty_stolen_goods, 'existing black-market economy seam trades stolen goods');
   assert.equal(lawfulMarket.cmdty_stolen_goods, undefined, 'Drift Market does not silently buy contraband');
 
-  h.state.player.cargo.capVolume = 2;
   const creditsBeforeChoice = h.state.player.credits;
   const heatBeforeChoice = h.state.player.heat;
   assert.equal(h.world._onPallasHiddenCacheChoice({
@@ -338,10 +337,18 @@ test('PQ-048.13 CRIMINAL USE conserves a physical stolen-goods lot and reaches b
   assert.equal(h.state.player.cargo.items.cmdty_stolen_goods || 0, 0, 'criminal use does not mint cargo directly');
   assert.equal(h.state.player.credits, creditsBeforeChoice, 'criminal use does not write credits');
   assert.equal(h.state.player.heat, heatBeforeChoice, 'criminal use delegates heat consequences to patrol/law');
+  // Admission fills stacks. Leave exactly two units free in the last stack
+  // and identify the earlier load so unloading it preserves the cache lot.
+  const prior = slotFitFor(h.state, lot.commodityId) - 2;
+  assert.ok(prior > 0);
+  assert.equal(addCargo(h.state, lot.commodityId, prior, { lotId: 'prior-haul' }), prior);
+  assert.equal(slotFitFor(h.state, lot.commodityId), 2);
   const first = collectThroughActivePhysics(h, pickup);
   assert.equal(first.acceptedAmount, 2);
   assert.equal(first.rejectedAmount, 2);
   assert.equal(h.state.world.pallasHiddenCache.cargoLot.remainingQty, 2);
+  assert.equal(removeCargo(h.state, lot.commodityId, prior), prior);
+  assert.equal(h.state.player.cargo.richLots.find(row => row.lotId === lot.lotId)?.qty, 2);
 
   const savedWorld = h.world.serialize();
   const savedCargo = clone(h.state.player.cargo);
@@ -351,7 +358,7 @@ test('PQ-048.13 CRIMINAL USE conserves a physical stolen-goods lot and reaches b
   const remainder = restored.state.entityList.find((entity) => entity.alive !== false && entity.data?.pallasHiddenCacheLotId === lot.lotId);
   assert.ok(remainder);
   assert.equal(remainder.data.amount, 2, 'Continue rematerializes the one finite physical remainder');
-  restored.state.player.cargo.capVolume = 10;
+  assert.ok(slotFitFor(restored.state, lot.commodityId) >= remainder.data.amount);
   const second = collectThroughActivePhysics(restored, remainder);
   assert.equal(second.acceptedAmount, 2);
   assert.equal(restored.state.player.cargo.items.cmdty_stolen_goods, lot.totalQty);

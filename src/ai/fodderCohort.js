@@ -1,7 +1,7 @@
 // Cheap fodder cohort: a loose moving frame with shared flow, local separation,
 // and a visible physics-coast after player impulses. Planning only — no position
 // or velocity writes. Members track desired state through the canonical actuator.
-// Neighbor scans use the existing spatial hash; steering weights are normalized
+// Neighbor scans use each pilot's local step grid window. Steering weights are normalized
 // so the result does not grow with neighbor count (§21A.14).
 
 import {
@@ -18,7 +18,7 @@ import {
   getCohortRecipe,
   hullClearanceSpacing,
 } from '../data/squadChoreography.js';
-import { hasActiveSpatialHash } from '../core/spatialQuery.js';
+import { gatherStepNeighbors } from '../core/spatialQuery.js';
 import { playerFixFor } from './playerAwareness.js';
 import { entityIndexReady } from '../core/entityIndexRead.js';
 
@@ -91,7 +91,6 @@ export class FodderCohortDirector {
     this.lastTick = -1;
     this.lastCost = emptyCost();
     this.queryScratch = [];
-    this.fallbackScratch = [];
     this.neighborScratch = [];
     this.massScratch = [];
     this.componentScratch = {
@@ -542,7 +541,7 @@ function stepCohort(director, cohort, recipe, target, tick, dt, state) {
   advancePhase(cohort, recipe, target, tick, step);
   integrateFrame(cohort, recipe, target, step);
   writeShapeSlots(cohort, recipe, target);
-  steerMembers(director, cohort, recipe, target, tick, step, state);
+  steerMembers(director, cohort, recipe, target, tick, state);
 }
 
 // Module scratch: hullClearanceSpacing only reads its input and this runs synchronously,
@@ -910,63 +909,13 @@ function liveAnchor(cohort, recipe, dirX, dirZ) {
   return hn ? { x: hx / hn, z: hz / hn } : { x: cx, z: cz };
 }
 
-function steerMembers(director, cohort, recipe, target, tick, dt, state) {
-  const hashOn = hasActiveSpatialHash(state && state.spatialHash);
-  const fallback = director.fallbackScratch;
-  fallback.length = 0;
-  // One cohort-level radius query covers every member's neighborhood: any entity
-  // within queryR of a member is within queryR + maxMemberDist of the centroid.
-  // The per-member radius filter below then yields exactly the neighbor set a
-  // per-member query would have returned.
-  let cx = 0;
-  let cz = 0;
-  let cn = 0;
-  for (const rec of cohort.members.values()) {
-    if (rec.alive && rec.entity) fallback.push(rec.entity);
-    if (rec.alive && !rec.coast && rec.pos) {
-      cx += rec.pos.x;
-      cz += rec.pos.z;
-      cn++;
-    }
-  }
-  const queryR = recipe.queryRadius;
-  const queryR2 = queryR * queryR;
-  const shared = director.queryScratch;
-  shared.length = 0;
-  if (hashOn && cn > 0) {
-    cx /= cn;
-    cz /= cn;
-    let extent2 = 0;
-    for (const rec of cohort.members.values()) {
-      if (!rec.alive || rec.coast || !rec.pos) continue;
-      const edx = rec.pos.x - cx;
-      const edz = rec.pos.z - cz;
-      const d2 = edx * edx + edz * edz;
-      if (d2 > extent2) extent2 = d2;
-    }
-    state.spatialHash.queryRadius(cx, cz, queryR + Math.sqrt(extent2), shared);
-  }
+function steerMembers(director, cohort, recipe, target, tick, state) {
   const sepR = Math.max(recipe.separationRadius, cohort.spacing || recipe.densityTarget);
   const speedCap = recipe.speedBand.max;
   const cost = director.lastCost;
   const local = cohort.lastCost;
   resetCost(local);
   const weights = PHASE_WEIGHTS[cohort.phase] || PHASE_WEIGHTS[COHORT_PHASE.STREAM];
-
-  if (cn > 0) {
-    cost.neighborQueries++;
-    local.neighborQueries++;
-  }
-  if (hashOn && cn > 0) {
-    cost.usedSpatialHash = true;
-    local.usedSpatialHash = true;
-    cost.queryMode = 'spatial_hash';
-    local.queryMode = 'spatial_hash';
-  } else if (cn > 0) {
-    if (cost.queryMode === 'none') cost.queryMode = 'cohort_radius';
-    if (local.queryMode === 'none') local.queryMode = 'cohort_radius';
-  }
-  const source = hashOn ? shared : fallback;
 
   for (const rec of cohort.members.values()) {
     if (!rec.alive) continue;
@@ -984,14 +933,17 @@ function steerMembers(director, cohort, recipe, target, tick, dt, state) {
       continue;
     }
 
+    // A split wing never gathers the empty span between its pilots. The grid
+    // tests each live centre against the inclusive recipe radius before sorting.
+    const source = gatherStepNeighbors(state, rec.pos, recipe.queryRadius, director.queryScratch);
+    cost.neighborQueries++;
+    local.neighborQueries++;
+    cost.queryMode = local.queryMode = 'cohort_radius';
     const neighbors = director.neighborScratch;
     let visits = 0;
     for (let i = 0; i < source.length; i++) {
       const other = source[i];
-      if (!other || other.id === rec.id || !other.pos) continue;
-      const dx = rec.pos.x - other.pos.x;
-      const dz = rec.pos.z - other.pos.z;
-      if (dx * dx + dz * dz > queryR2) continue;
+      if (other.id === rec.id) continue;
       let slot = neighbors[visits];
       if (!slot) {
         slot = { id: null, key: '', x: 0, z: 0, vx: 0, vz: 0, radius: 8, member: false, hazard: false, coast: false, dodging: false };
@@ -1048,8 +1000,6 @@ function steerMembers(director, cohort, recipe, target, tick, dt, state) {
     rec.speedFraction = clamp(desired.mag / INTERCEPT_REF, 0.28, 1);
     rec.faceTarget = cohort.phase === COHORT_PHASE.PRESS;
   }
-  cost.allPairs = false;
-  local.allPairs = false;
 }
 
 // Cohort-independent hazard test. Ships are never hazards — the old
@@ -1484,8 +1434,8 @@ function publishPlans(director, cohort, recipe, tick) {
         rejoinTick: null,
         live: rec.live,
         neighborCount: rec.neighborCount,
-        usedSpatialHash: director.lastCost.usedSpatialHash,
-        queryMode: director.lastCost.queryMode,
+        usedSpatialHash: false,
+        queryMode: cohort.lastCost.queryMode,
         reason: `fodder_cohort:${cohort.recipeId}:${cohort.phase}`,
       };
     }
@@ -1511,8 +1461,7 @@ function publishPlans(director, cohort, recipe, tick) {
     plan.shapeError = rec.shapeError;
     plan.live = rec.live;
     plan.neighborCount = rec.neighborCount;
-    plan.usedSpatialHash = director.lastCost.usedSpatialHash;
-    plan.queryMode = director.lastCost.queryMode;
+    plan.queryMode = cohort.lastCost.queryMode;
     plan.reason = `fodder_cohort:${cohort.recipeId}:${cohort.phase}`;
     director.byEntity.set(rec.id, { cohortId: cohort.id, plan });
   }

@@ -642,6 +642,7 @@ export const runSession = {
       wave: Number.isInteger(request && request.wave) ? request.wave : null,
       bankActs: toBankActs(request && request.bankActs),
       causePhrase: toCausePhrase(request && request.causePhrase),
+      ...(Number.isFinite(request?.roomPay) && request.roomPay >= 1 ? { roomPay: request.roomPay } : {}),
     }, ['telemetry', 'pilot']);
     if (committed && picksBanked > 0) {
       this._emit('run:levelUp', { level: next.level, previousLevel, xp: next.xp, banked: next.pilot.banked });
@@ -1121,7 +1122,7 @@ export const runSession = {
   },
 
   fitStoryGrip(stepId) {
-    if (!this._adventureDoorOpen() || (stepId !== 'nest' && stepId !== 'foreman')) return '';
+    if (!this._adventureDoorOpen() || (stepId !== 'nest' && stepId !== 'foreman' && stepId !== 'infested')) return '';
     const wide = stepId === 'nest';
     const gained = this._fitAdventureRank(wide ? SWARM_RANK_WIDE_ID : SWARM_RANK_MIND_ID);
     if (!gained) {

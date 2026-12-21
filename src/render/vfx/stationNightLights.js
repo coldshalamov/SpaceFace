@@ -1,4 +1,5 @@
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
+import { stationLoadingWork } from '../infrastructureMotion.js';
 import { worldNowFor } from '../worldFrame.js';
 
 // Readability on released station windows and berth lamps. This owner changes only the
@@ -34,6 +35,41 @@ function graftKey(root) {
   return key;
 }
 
+// Match the fused lens quadrants used by StationBerthLightLayer. Keep the
+// original geometry, UVs, maps and shader hooks. Only dim the existing mask.
+function bindBerthLamps(material, levels) {
+  const compile = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  material.customProgramCacheKey = () => key + '|berth-load';
+  material.onBeforeCompile = function(shader, renderer) {
+    compile.call(this, shader, renderer);
+    shader.uniforms.uBerthLevels = { value: levels };
+    shader.vertexShader = 'uniform vec4 uBerthLevels; varying float vBerthLevel;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        vBerthLevel = position.z < 0.0
+          ? (position.x > 0.0 ? uBerthLevels.x : uBerthLevels.y)
+          : (position.x < 0.0 ? uBerthLevels.z : uBerthLevels.w);
+      `);
+    shader.fragmentShader = 'varying float vBerthLevel;\n' +
+      shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+        #include <emissivemap_fragment>
+        totalEmissiveRadiance *= vBerthLevel;
+      `);
+  };
+}
+
+function updateBerthLamps(slot, now, reduced) {
+  const work = stationLoadingWork(slot.root);
+  const bearing = work?.localBearing;
+  const span = bearing == null ? -1 : Math.sin(bearing) < 0
+    ? (Math.cos(bearing) > 0 ? 0 : 1) : (Math.cos(bearing) < 0 ? 2 : 3);
+  for (let i = 0; i < 4; i++) {
+    const idle = reduced ? 0.74 : 0.74 + 0.035 * Math.sin(now * 0.65 - i * 1.57);
+    slot.levels[i] = i === span ? idle + (1 - idle) * work.pose.reach01 : idle;
+  }
+}
+
 export class StationNightLightLayer {
   constructor() {
     this.slots = new Map();
@@ -46,7 +82,10 @@ export class StationNightLightLayer {
   }
   _visit(node) {
     const slot = this.activeSlot;
-    if (!slot || !node?.isMesh || !SURFACE.test(node.name || '') || Array.isArray(node.material)) return;
+    if (!slot || !node?.isMesh || Array.isArray(node.material)) return;
+    const mat = node.material;
+    const berth = (mat?.userData?.spacefaceAuthoredMaterialName || mat?.name) === 'Material_Emissive_Amber_floodlamp';
+    if (!berth && !SURFACE.test(node.name || '')) return;
     const previous = slot.surfaces.get(node);
     if (previous && node.material === previous.clone) return;
     if (previous) { previous.clone.dispose(); slot.surfaces.delete(node); }
@@ -55,7 +94,10 @@ export class StationNightLightLayer {
       || original.emissive.getHex() === 0 || typeof original.clone !== 'function'
       || slot.surfaces.size >= STATION_NIGHT_SURFACE_CAP) return;
     const clone = cloneMaterialPreservingShaderHooks(original);
-    if (/(?:^|_)Lights_Cyan$/.test(node.name || '')) {
+    if (berth) {
+      slot.levels ??= new Float32Array(4);
+      bindBerthLamps(clone, slot.levels);
+    } else if (/(?:^|_)Lights_Cyan$/.test(node.name || '')) {
       clone.emissive.setRGB(1, 0.54, 0.2);
       clone.emissiveIntensity = Math.min(original.emissiveIntensity, STATION_NIGHT_CYAN_INTENSITY);
     } else {
@@ -92,7 +134,12 @@ export class StationNightLightLayer {
     for (let i = 0; i < stations.length && admitted < STATION_NIGHT_STATION_CAP; i++) {
       const entity = stations[i], root = entity?.view?.root;
       if (!entity || entity.type !== 'station' || entity.alive === false || !root?.traverse) continue;
+      if (sector && entity.data?.sectorId && entity.data.sectorId !== sector) continue;
       let slot = this.slots.get(entity);
+      if (root.visible === false) {
+        if (slot?.root === root) slot.seen = epoch;
+        continue;
+      }
       if (slot && slot.root !== root) { this._release(slot); this.slots.delete(entity); slot = null; }
       if (!slot) {
         slot = { root, surfaces: new Map(), seen: epoch, nextScan: -Infinity, nextFull: -Infinity,
@@ -124,6 +171,7 @@ export class StationNightLightLayer {
         }
         slot.nextScan = now + STATION_NIGHT_REFRESH_S;
       }
+      if (slot.levels) updateBerthLamps(slot, now, state?.settings?.video?.motionReduce);
     }
     for (const [entity, slot] of this.slots) {
       if (slot.seen !== epoch) { this._release(slot); this.slots.delete(entity); }

@@ -2,11 +2,11 @@
 // inspect several headers, but only a campaign handle ever touches a body.
 import { CREDITS } from '../../data/credits.js';
 import { CURRENT_VERSION } from '../../data/saveVersion.js';
-import { AUTO_SLOTS, listCampaignSlots, slotAddress } from '../saveSlots.js';
+import { AUTO_SLOTS, listCampaignSlots, notifyCampaignChange, slotAddress } from '../saveSlots.js';
 import { adventureSaveIssue, compareOccupiedSlotNewestFirst } from '../saveSlotIdentity.js';
 import { stampSlotCard } from '../slotCardFields.js';
-import { cardDataFromEnvelope, encodeSavePayload, preflightSaveImport, readSaveVersion,
-  restorePrepareSaveJson, SAVE_WRITE_MAX_BYTES } from '../saveWorker.js';
+import { cardDataFromEnvelope, encodePreparedSavePayload, prepareSaveData, preparedEnvelopeParts,
+  preflightSaveImport, readSaveVersion, restorePrepareSaveJson, SAVE_WRITE_MAX_BYTES } from '../saveWorker.js';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -16,6 +16,50 @@ async function writeSnapshot(handle, campaignId, { descriptor, data, card, optio
   if (issue) return { ok: false, reason: issue };
   const bound = preflightSaveImport({ ...descriptor, data });
   if (!bound.ok) return bound;
+  // Per-request only, computed on first use: one serialization of this snapshot serves
+  // every same-savedAt retry comparison below and the final write, so a damaged or
+  // newer-version refusal before the final encode still costs no serialization.
+  let prepared;
+  const preparedData = () => (prepared ??= prepareSaveData(data));
+  // One UTF-8 encode of the dataJson serves every candidate comparison and
+  // the final assembly. The envelope is prefix + dataJson + suffix by
+  // construction (preparedEnvelopeParts), so equality against a stored
+  // payload is three segment compares — no per-candidate decode of the prior
+  // payload and no re-joined envelope string. The final payload assembles
+  // from the same segments, byte-identical to encoding the joined string:
+  // the boundaries sit on ASCII, so UTF-8 segment concatenation holds.
+  let dataBytes;
+  const dataJsonBytes = () => (dataBytes ??= encoder.encode(preparedData().dataJson));
+  function envelopeBytes(envelope) {
+    if (typeof preparedData().dataJson !== 'string')
+      return encoder.encode(encodePreparedSavePayload(envelope, preparedData()).json);
+    const { prefix, suffix } = preparedEnvelopeParts(envelope, preparedData());
+    const prefixBytes = encoder.encode(prefix);
+    const suffixBytes = encoder.encode(suffix);
+    const body = dataJsonBytes();
+    const bytes = new Uint8Array(prefixBytes.length + body.length + suffixBytes.length);
+    bytes.set(prefixBytes, 0);
+    bytes.set(body, prefixBytes.length);
+    bytes.set(suffixBytes, prefixBytes.length + body.length);
+    return bytes;
+  }
+  function matchesStored(stored, envelope) {
+    if (typeof preparedData().dataJson !== 'string')
+      return decoder.decode(stored) === encodePreparedSavePayload(envelope, preparedData()).json;
+    const { prefix, suffix } = preparedEnvelopeParts(envelope, preparedData());
+    const prefixBytes = encoder.encode(prefix);
+    const suffixBytes = encoder.encode(suffix);
+    const body = dataJsonBytes();
+    if (stored.byteLength !== prefixBytes.length + body.length + suffixBytes.length) return false;
+    let offset = 0;
+    for (const segment of [prefixBytes, body, suffixBytes]) {
+      for (let i = 0; i < segment.length; i++) {
+        if (stored[offset + i] !== segment[i]) return false;
+      }
+      offset += segment.length;
+    }
+    return true;
+  }
   const rows = await handle.list();
   let slot = descriptor.slot;
   if (slot === 'auto') {
@@ -26,7 +70,7 @@ async function writeSnapshot(handle, campaignId, { descriptor, data, card, optio
       if (row.damaged || row.recovery || row.header.savedAt !== descriptor.savedAt) continue;
       const prior = await handle.read(row.slot);
       const envelope = stampSlotCard({ ...descriptor, slot: row.slot }, options, row.header.card);
-      if (prior && !prior.recovery && decoder.decode(prior.payload) === encodeSavePayload({ descriptor: envelope, data }).json)
+      if (prior && !prior.recovery && matchesStored(prior.payload, envelope))
         return { ok: true, slot: row.slot, bytes: prior.payload.byteLength };
     }
     const available = AUTO_SLOTS.find(name => !autos.some(row => row.slot === name));
@@ -41,7 +85,7 @@ async function writeSnapshot(handle, campaignId, { descriptor, data, card, optio
   if (previous?.damaged) return { ok: false, reason: 'damaged' };
   if (prior?.schema > CURRENT_VERSION) return { ok: false, reason: 'newer_version', hadPrevious: true };
   const envelope = stampSlotCard({ ...descriptor, slot }, options, prior?.card);
-  const payload = encoder.encode(encodeSavePayload({ descriptor: envelope, data }).json);
+  const payload = envelopeBytes(envelope);
   if (payload.length > SAVE_WRITE_MAX_BYTES) return { ok: false, reason: 'save_size_limit' };
   const header = {
     kind: 'campaign', campaignId, schema: descriptor.version, gameVersion: CREDITS.version,
@@ -64,20 +108,31 @@ async function writeSnapshot(handle, campaignId, { descriptor, data, card, optio
 export async function campaignIo(store, request) {
   const { op, campaignId, slot } = request;
   if (op === 'list') return listCampaignSlots(store, campaignId);
+  // Mutations in this realm fire the existing campaign-change invalidation
+  // on every attempt, not only on success: a failed promotion, a rejected
+  // write after its commit landed, or an erase that dies halfway can all
+  // leave new bytes behind, and the page receipt that bumps the page
+  // realm's generation never reaches this realm's in-flight list pass.
   if (op === 'erase') {
-    for (const id of await store.campaignIds()) {
-      const handle = store.campaign(id);
-      for (const row of await handle.list()) await handle.delete(row.slot);
-    }
-    return true;
+    try {
+      for (const id of await store.campaignIds()) {
+        const handle = store.campaign(id);
+        for (const row of await handle.list()) await handle.delete(row.slot);
+      }
+      return true;
+    } finally { notifyCampaignChange(); }
   }
   const handle = store.campaign(campaignId);
   if (op === 'write') {
     if (slotAddress(slot, campaignId).campaignId !== campaignId || slot !== request.descriptor.slot)
       throw new Error('Invalid campaign slot');
-    return writeSnapshot(handle, campaignId, request);
+    try { return await writeSnapshot(handle, campaignId, request); }
+    finally { notifyCampaignChange(); }
   }
-  if (op === 'delete') { await handle.delete(slot); return true; }
+  if (op === 'delete') {
+    try { await handle.delete(slot); return true; }
+    finally { notifyCampaignChange(); }
+  }
   if (op === 'raw') return handle.raw(slot);
   if (!['read', 'export', 'preview'].includes(op)) throw new Error('Invalid campaign operation');
   const entry = await (request.backup ? handle.readBackup(slot) : handle.read(slot));

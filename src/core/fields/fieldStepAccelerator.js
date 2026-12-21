@@ -884,7 +884,43 @@ export function createFieldStepAccelerator() {
     return metaSummaryScratch;
   }
 
-  function gatherSingleField(sys, state, fm, hasCompactRocks, outSlots) {
+  // Compact-rock delegate trigger, checked at this field's turn in the
+  // membership loop exactly as the old per-field gather checked it: a delegate
+  // gather for an earlier field can promote a rock (removing its compact
+  // record), and that promotion must be visible to later fields' checks.
+  function hasCompactRockInField(state, fm) {
+    compactScratch.length = 0;
+    queryAsteroidField(state, fm.field.center, fm.env, compactScratch);
+    return compactScratch.length > 0;
+  }
+
+  // Compact-rock delegate gather, verbatim from the old per-field path:
+  // queryPhysicalBodies owns promotion budget and ordering, pin notes carry no
+  // knownInside flag, and no distSq/maxAffected sort happens here.
+  function gatherDelegateField(sys, state, fm, outSlots) {
+    outSlots.length = 0;
+    const field = fm.field;
+    const env = fm.env;
+    const isPin = fm.isPin;
+    compactScratch.length = 0;
+    const cands = sys._collectFieldCandidates(field, state, sys._queryOut, env);
+    for (let i = 0, len = cands.length; i < len; i++) {
+      const e = cands[i];
+      if (isPin) sys._noteFamilyPin(field, e);
+      const slot = resolveSlot(e);
+      if (slot.forceable) outSlots.push(slot);
+    }
+  }
+
+  // Per-field gather over the selected source: the shared union list when
+  // the union gate passed, else a fresh per-field rawScratch query (the old
+  // path for widely separated fields). After selection both run the old
+  // sequence: fresh pos reads per field (a body moved mid-pass keeps old
+  // semantics), the union-only envelope reject against the CURRENT center
+  // (<= env*env; fm snapshot centers feed only the radial test below), pin
+  // note, slot resolve, maxAffected sort. Raw clears after its loop;
+  // unionSlots is shared and clears only at pass end.
+  function gatherFieldCandidates(sys, state, fm, useUnion, outSlots) {
     outSlots.length = 0;
     const field = fm.field;
     const fcx = fm.cx;
@@ -894,29 +930,32 @@ export function createFieldStepAccelerator() {
     const isRadialSimple = fm.isRadialSimple;
     const isPin = fm.isPin;
 
-    if (hasCompactRocks) {
-      compactScratch.length = 0;
-      queryAsteroidField(state, field.center, env, compactScratch);
-      if (compactScratch.length > 0) {
-        // Compact rocks present in field reach: delegate to queryPhysicalBodies so promotion
-        // budget and promotion ordering stay bit-identical.
-        compactScratch.length = 0;
-        const cands = sys._collectFieldCandidates(field, state, sys._queryOut, env);
-        for (let i = 0, len = cands.length; i < len; i++) {
-          const e = cands[i];
-          if (isPin) sys._noteFamilyPin(field, e);
-          const slot = resolveSlot(e);
-          if (slot.forceable) outSlots.push(slot);
-        }
-        return;
-      }
+    let candidates;
+    let ccx;
+    let ccz;
+    let env2;
+    if (useUnion) {
+      const center = field.center;
+      // The per-field broadphase returned nothing for a non-finite center
+      // (collectStepCandidates finite-pose gate); replicate exactly.
+      if (!center || !Number.isFinite(center.x) || !Number.isFinite(center.z)) return;
+      ccx = center.x;
+      ccz = center.z;
+      env2 = env * env;
+      candidates = unionSlots;
+    } else {
+      candidates = queryFieldBodies(state, field.center, env, rawScratch);
     }
 
-    const raw = queryFieldBodies(state, field.center, env, rawScratch);
-    for (let i = 0; i < raw.length; i++) {
-      const e = raw[i];
+    for (let i = 0, len = candidates.length; i < len; i++) {
+      const e = candidates[i];
       const ex = e.pos.x;
       const ez = e.pos.z;
+      if (useUnion) {
+        const bdx = ex - ccx;
+        const bdz = ez - ccz;
+        if (!(bdx * bdx + bdz * bdz <= env2)) continue;
+      }
       const dx = ex - fcx;
       const dz = ez - fcz;
       const distSq = dx * dx + dz * dz;
@@ -927,9 +966,54 @@ export function createFieldStepAccelerator() {
       slot.sortDistSq = distSq;
       outSlots.push(slot);
     }
-    rawScratch.length = 0;
+    if (!useUnion) rawScratch.length = 0;
 
     if (outSlots.length > fm.maxAffected) outSlots.sort(compareSlotsByDist);
+  }
+
+  // Fused union broadphase: one spatial query covering every field envelope,
+  // into the existing unionSlots scratch (previously only reset() touched it).
+  // Bounds come from CURRENT field centers at membership time plus the
+  // prepare-time fm.env radii — the per-field broadphase read field.center at
+  // gather time, so a center moved between prepareFieldMetas and this pass
+  // keeps the old candidate set. The union disc (bounds circumcircle) is used
+  // only when it is no larger than the summed per-field discs; widely
+  // separated fields keep their cheaper per-field queries. `force` rebuilds
+  // after an intervening delegate gather without re-deciding the gate.
+  function buildUnionCandidates(state, fieldsList, force) {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    let sumEnv2 = 0;
+    let fmCount = 0;
+    for (let i = 0, len = fieldsList.length; i < len; i++) {
+      const field = fieldsList[i];
+      if (!field || field.thermal) continue;
+      const fm = fieldMetaByField.get(field);
+      if (!fm) continue;
+      const c = field.center;
+      if (!c || !Number.isFinite(c.x) || !Number.isFinite(c.z)) continue;
+      fmCount++;
+      if (c.x - fm.env < minX) minX = c.x - fm.env;
+      if (c.x + fm.env > maxX) maxX = c.x + fm.env;
+      if (c.z - fm.env < minZ) minZ = c.z - fm.env;
+      if (c.z + fm.env > maxZ) maxZ = c.z + fm.env;
+      sumEnv2 += fm.env * fm.env;
+    }
+    if (fmCount < 2) return false;
+    const halfW = (maxX - minX) / 2;
+    const halfH = (maxZ - minZ) / 2;
+    const radius = Math.hypot(halfW, halfH);
+    if (!force && !(radius * radius <= sumEnv2)) return false;
+    unionCenterScratch.x = (minX + maxX) / 2;
+    unionCenterScratch.z = (minZ + maxZ) / 2;
+    // Epsilon covers float rounding of the circumcircle so a body exactly on
+    // a field envelope at a bounds corner is never lost; the per-field
+    // envelope reject in gatherFieldCandidates restores exact candidate sets.
+    const unionRadius = radius * (1 + 1e-9) + 1e-9;
+    queryFieldBodies(state, unionCenterScratch, unionRadius, unionSlots);
+    return true;
   }
 
   function runMembershipPass(sys, state, rt, fieldsList, metaSummary, affectedIds, hasAnyCombo, ph, phOn, phT, constrainedIds) {
@@ -938,14 +1022,35 @@ export function createFieldStepAccelerator() {
     const hasCompactRocks = !!(af && Array.isArray(af.rocks) && af.rocks.length > 0);
     let queries = 0;
     {
-      // Single field or widely separated fields: query once per field.
+      // Overlapping fields share one union broadphase query; compact-rock
+      // delegate fields keep their exact interleaved gather (a delegate
+      // between raw fields invalidates the union snapshot, since promotion
+      // spawns are visible to later per-field queries). Widely separated
+      // fields keep per-field queries. Admits stay in field order either way.
+      let unionChecked = false;
+      let unionUsable = false;
+      let unionDirty = true;
       for (let i = 0, len = fieldsList.length; i < len; i++) {
         const field = fieldsList[i];
         if (!field || field.thermal) continue;
         const fm = fieldMetaByField.get(field);
         if (!fm) continue;
         queries++;
-        gatherSingleField(sys, state, fm, hasCompactRocks, perFieldSlots);
+        if (hasCompactRocks && hasCompactRockInField(state, fm)) {
+          gatherDelegateField(sys, state, fm, perFieldSlots);
+          unionDirty = true;
+        } else {
+          if (!unionChecked) {
+            unionUsable = buildUnionCandidates(state, fieldsList, false);
+            unionChecked = true;
+            unionDirty = false;
+          } else if (unionUsable && unionDirty) {
+            unionSlots.length = 0;
+            unionUsable = buildUnionCandidates(state, fieldsList, true);
+            unionDirty = false;
+          }
+          gatherFieldCandidates(sys, state, fm, unionUsable, perFieldSlots);
+        }
         let fieldAffected = 0;
         const maxAffected = fm.maxAffected;
         const isMatSel = fm.isMaterialSelective;
@@ -970,6 +1075,9 @@ export function createFieldStepAccelerator() {
         }
       }
       perFieldSlots.length = 0;
+      // Release union candidate refs with the pass, matching rawScratch's
+      // per-gather clearing: a skipped step must never expose stale candidates.
+      unionSlots.length = 0;
     }
 
     if (hasAnyCombo) {

@@ -1,27 +1,17 @@
-// Wound-local smoke planning (inf-wound-smoke).
-//
-// The trail tick already knows a ship is hurt (`hull / hullMax`), and the scar book already
-// knows WHERE it was opened: hull-local wound slots with a severity, a birth time, and the
-// striking weapon's identity color. The old smoke read only the fraction and breathed a generic
-// blob from the hull centre, so a ship hit twice on one flank smoked symmetrically and nothing
-// on screen named the wound. This module is the decision layer that joins the two owners:
-//
-//   collectHullWounds — the hottest few scar slots for one hull, hottest first;
-//   woundWorldPoint   — hull-local wound to play-plane world (the scar-line transform);
-//   resolveWoundBeat  — per-wound emit plan: how hard it smokes, and whether it is still young
-//                       enough to vent the striking weapon's own vapor before it greys.
-//
-// Pure: no THREE, no pools, no RNG, no sim reads. The caller owns drawing, budgets and
-// accessibility. The scar book's slot shape is the live `effectsCause` interface read as-is;
-// this module never writes to it.
+// Surface scars never infer a failed port. The read-only vfx.js centre fallback
+// still runs on bodyDamageTier > 0 even when there are no supported wounds.
+import { sleepingHull } from './bodyHitRead.js';
+import { projectDamagePoint, woundSeat } from './damagedPortVfx.js';
 
-// A fresh wound keeps venting the striking weapon's tinted vapor for this long before the
-// smoke goes grey. Shorter than the scar's own weapon glow (SCAR_WEAPON_COOL_S 2.6 s): hot gas
-// clears faster than hot metal cools.
+const hosts = new WeakMap();
+function hostFor(slot) {
+  const host = hosts.get(slot);
+  return host && host.serial === slot.serial ? host : null;
+}
+
 export const WOUND_VENT_S = 1.4;
 
-// Wounds half their smoke gain after this age. Old scars keep a ship smoking (persistence
-// across a fight) but the newest wound always reads loudest.
+// Only the port planner sustains leaks after the surface metal cools.
 export const WOUND_AGE_HALF_S = 9;
 
 // Wounds planned per hull per query — the emitter walks them round-robin.
@@ -38,7 +28,11 @@ function clamp01(v) {
 /** Smoke gain of one wound: severity weighted by youth, 0..1. No allocation. */
 export function woundHeat(slot, now) {
   if (!slot) return 0;
+  const host = hostFor(slot);
+  // Surface metal can stay hot at full hull. Only woundSeat can authorize a vent.
+  if (host && (sleepingHull(host.hull, true) || host.life !== host.hull.occupantGeneration)) return 0;
   const age = Math.max(0, num(now) - num(slot.born));
+  if (age >= WOUND_METAL_HEAT_S) return 0;
   const youth = 1 / (1 + age / WOUND_AGE_HALF_S);
   return clamp01(num(slot.severity)) * (0.45 + 0.55 * youth);
 }
@@ -75,43 +69,37 @@ function byHeatDesc(a, b) {
   return b.heat - a.heat;
 }
 
-/**
- * Hull-local wound to world, the same transform the scar lines already draw with
- * (`scarWorldEnds`' maths, read-only here). Writes {x, z} into `out` and returns it,
- * or null when the hull cannot host a point.
- */
-export function woundWorldPoint(slot, hull, out) {
-  if (!slot || !hull || hull.alive === false || !hull.pos
-    || !Number.isFinite(hull.pos.x) || !Number.isFinite(hull.pos.z)) return null;
-  const rot = num(hull.rot);
-  const c = Math.cos(rot);
-  const s = Math.sin(rot);
-  const lx = num(slot.lx);
-  const lz = num(slot.lz);
-  out.x = hull.pos.x + c * lx - s * lz;
-  out.z = hull.pos.z + s * lx + c * lz;
-  return out;
+export function woundWorldPoint(slot, hull, out, runtime = null, row = null) {
+  if (!slot || sleepingHull(hull, true) || !hull.pos || (slot.hullId != null && slot.hullId !== hull.id)
+    || (slot.hullGeneration ?? null) !== (hull.occupantGeneration ?? null)
+    || !Number.isFinite(hull.pos.x) || !Number.isFinite(hull.pos.z)) {
+    if (slot && !hull) hosts.delete(slot);
+    return null;
+  }
+  let host = hostFor(slot);
+  if (!host || host.hull !== hull || host.life !== hull.occupantGeneration) {
+    host = { serial: slot.serial, hull, life: hull.occupantGeneration };
+    hosts.set(slot, host);
+  }
+  host.runtime = runtime;
+  out.subsystemId = woundSeat(slot, hull, runtime);
+  return projectDamagePoint(out, hull, num(slot.lx), num(slot.lz), row);
 }
 
-/**
- * One wound's emit beat. Fields (all written, so a reused `out` never goes stale):
- *   heat       smoke gain 0..1 (caller scales puff size/count with it)
- *   vent01     1 just after a NAMED weapon struck, easing to 0 at WOUND_VENT_S; 0 without a
- *              named weapon — collisions and legacy scars never vent a color they do not have
- *   r, g, b    the vent tint: the wound's current scar draw color (weapon glow easing to the
- *              shared burn amber) scaled toward vapor luminance, so the tint reads as hot gas
- *              rather than a second light source
- */
 export function resolveWoundBeat(slot, now, out = {}) {
   const heat = woundHeat(slot, now);
   out.heat = heat;
   out.vent01 = 0;
+  out.subsystemId = null;
   out.r = 0.24;
   out.g = 0.24;
   out.b = 0.26;
   if (!slot || heat <= 0) return out;
   const age = Math.max(0, num(now) - num(slot.born));
-  if (slot.wr == null || age >= WOUND_VENT_S) return out;
+  const host = hostFor(slot);
+  if (!host) return out;
+  out.subsystemId = woundSeat(slot, host.hull, host.runtime);
+  if (!out.subsystemId || slot.wr == null || age < 0.1 || age >= WOUND_VENT_S) return out;
   out.vent01 = clamp01(1 - age / WOUND_VENT_S);
   // Vapor luminance band: bright enough to carry a hue at the chase camera, well under the
   // particle pool's spark band so tinted smoke never reads as a spark.
@@ -140,7 +128,7 @@ export const WOUND_METAL_HEAT_S = 4.0;
 export function resolveWoundMetalHeat(slot, now, out = {}) {
   out.gain01 = 0;
   out.colorHex = 0x94897b;
-  if (!slot || slot.wr == null) return out;
+  if (!slot || slot.wr == null || (hostFor(slot) && !woundHeat(slot, now))) return out;
   const age = Math.max(0, num(now) - num(slot.born));
   if (age >= WOUND_METAL_HEAT_S) return out;
   out.gain01 = clamp01(1 - age / WOUND_METAL_HEAT_S);

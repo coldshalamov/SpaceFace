@@ -23,7 +23,7 @@ import {
   entityQueryVerifyEnabled, auditEntityQueries, bindTypeLaneSync, syncEntityListPositions,
 } from './entityQuery.js';
 import {
-  noteActivityEntityRetired, noteActivityEntitySpawned, noteActivityEntityTypeChangedForIndex,
+  noteActivityEntityDied, noteActivityEntityRetired, noteActivityEntitySpawned, noteActivityEntityTypeChangedForIndex,
 } from '../world/activityRuntime.js';
 
 // Tag lanes live on the entity index (index.byTag); the registry and query API are entityQuery.js.
@@ -44,24 +44,22 @@ function shortLivedClockLanesEmpty(index) {
     && empty(index.snares);
 }
 
-// Only movers can run a clock. A deadline can be assigned after spawn,
-// including on the last quiet tick before the deadline itself. Any mover may
-// carry a direct data.despawnAt edit; finite ttl is admitted for the wreck and
-// asteroid types that use it, while untimed movers (and their ttl getters)
-// stay untouched on the quiet path.
-function hasMoverDeadline(movers) {
-  for (let i = 0; i < movers.length; i++) {
-    const e = movers[i];
-    if (!e || !e.alive) continue;
-    if (e.data?.despawnAt != null) return true;
-    switch (e.type) {
-      case 'wreck':
-      case 'asteroid':
-        if (e.ttl !== Infinity) return true;
-        break;
-    }
+// Only movers can run a clock, and only on their own admission: a deadline
+// can be assigned after spawn, including on the last quiet tick before the
+// deadline itself. Any mover may carry a direct data.despawnAt edit; finite
+// ttl is admitted for the wreck and asteroid types that use it. Untimed
+// movers (and their ttl getters) stay untouched — ttl is read only here for
+// an admitted wreck or asteroid, or inside advanceLifetime when a clock is
+// already running for this mover.
+function moverClockAdmitted(e) {
+  if (e.data?.despawnAt != null) return true;
+  switch (e.type) {
+    case 'wreck':
+    case 'asteroid':
+      return e.ttl !== Infinity;
+    default:
+      return false;
   }
-  return false;
 }
 
 // Resolve positions at the consumer boundary: an immediate removal may have
@@ -217,7 +215,7 @@ function stagedOwnValue(object, key) {
   return d && 'value' in d ? d.value : undefined;
 }
 function captureStagedIndexInputs(entity, transition = false) {
-  const rows=[];
+  const rows=[],keySets=[];
   const retain=(object,keys)=>{
     if(!object || typeof object!=='object')return false;
     for(const key of keys){
@@ -227,13 +225,39 @@ function captureStagedIndexInputs(entity, transition = false) {
     }
     return true;
   };
-  if(!retain(entity,['id','occupantGeneration','alive','pos','prevPos','vel','type','collides','radius','physicsBody','data']))return null;
+  // Dynamic top-level retention: every own enumerable key at capture is retained
+  // (descriptor value + key set), so any add/remove/change in-window busts inputs()
+  // exactly like the fixed classifier fields. Feature tag predicates read data keys
+  // and entity fields (e.g. e.factionId) outside the fixed lists, and append runs
+  // every registered predicate. Excluded from the entity rows, with reasons:
+  // - the fixed list itself (already retained above, incl. pos/prevPos/vel identity);
+  // - the five classifier stamps appendEntityIndex writes onto the entity during
+  //   prepare itself (_indexType, _indexSectorKey, _wrIndexStamp,
+  //   _indexActivityObjectSlotId, _indexActivityActorSlotId) — retaining them would
+  //   bust every prepare at its own post-classify inputs() check. Their key-set
+  //   presence is still captured, so deleting/adding one busts.
+  // Non-enumerable entity slots (hp/maxHp accessors delegating to hull/hullMax,
+  // activity, occupantGeneration) are outside Object.keys; occupantGeneration is
+  // fixed-retained, and hp/maxHp writes bust through the hull/hullMax fields.
+  // Nested reads inside a retained object are not fenced here; the staged commit
+  // resyncs tag lanes from the live entity after publish (see stageEntitySpawn).
+  const retainDynamic=(object,exclude)=>{
+    if(!object || typeof object!=='object')return false;
+    const keys=Object.keys(object);
+    keySets.push([object,new Set(keys)]);
+    return retain(object,keys.filter(key=>!exclude.has(key)));
+  };
+  const ENTITY_FIXED=['id','occupantGeneration','alive','pos','prevPos','vel','type','collides','radius','physicsBody','data','homeSectorId'];
+  if(!retain(entity,ENTITY_FIXED))return null;
+  if(!retainDynamic(entity,new Set([...ENTITY_FIXED,'_indexType','_indexSectorKey','_wrIndexStamp','_indexActivityObjectSlotId','_indexActivityActorSlotId'])))return null;
   const data=stagedOwnValue(entity,'data'),body=stagedOwnValue(entity,'physicsBody');
   if(data && (Object.getPrototypeOf(data)!==Object.prototype && Object.getPrototypeOf(data)!==null))return null;
-  if(data && !retain(data,['machine','flavorTargetRef','flavorSourceId','role','worldRecordId','worldSiteId',
+  const DATA_FIXED=['machine','flavorTargetRef','flavorSourceId','role','worldRecordId','worldSiteId',
     'capitalBossActorKey','capitalBossWingKey','activityObjectSlotId','activityActorSlotId','ai','weapons',
     'isGate','dockless','stationId','roomSolidId','respawnAt','isWormhole','placeId','isLandmark','isLandmarkRock',
-    'landmark','archetype','archetypeGlb']))return null;
+    'landmark','archetype','archetypeGlb','homeSectorId','sectorId','kind','roomOwner','roomDynamic','detonator'];
+  if(data && !retain(data,DATA_FIXED))return null;
+  if(data && !retainDynamic(data,new Set(DATA_FIXED)))return null;
   const weapons=data && stagedOwnValue(data,'weapons');
   if(weapons && !retain(weapons,['length']))return null;
   if(body && typeof body==='object'){
@@ -246,7 +270,8 @@ function captureStagedIndexInputs(entity, transition = false) {
   }
   const same=(a,b)=>a===undefined?b===undefined:!!b && 'value' in b && Object.is(a.value,b.value)
     && a.writable===b.writable && a.enumerable===b.enumerable && a.configurable===b.configurable;
-  return ()=>rows.every(([object,key,d])=>same(d,entityFieldDescriptor(object,key)));
+  return ()=>keySets.every(([object,keys])=>{const now=Object.keys(object);return now.length===keys.size && now.every(key=>keys.has(key));})
+    && rows.every(([object,key,d])=>same(d,entityFieldDescriptor(object,key)));
 }
 function prepareStagedPublication(state,entities,list,index,entity,transitionBody = null) {
   const journal=ensureDirtyJournal(state),nodes=[],copies=new Map(),originals=new Map();
@@ -309,7 +334,7 @@ function prepareStagedPublication(state,entities,list,index,entity,transitionBod
     copiedEntities.set(entity.id,entity);copiedList.push(entity);
     markEntityIndexSourceSynced(copiedIndex,copiedList);
   }
-  markDirty({dirtyJournal:copiedJournal},entity.id,DIRTY.MEMBERSHIP|DIRTY.POSE);
+  markDirty({dirtyJournal:copiedJournal,entities:copiedEntities},entity.id,DIRTY.MEMBERSHIP|DIRTY.POSE);
   const storageCurrent=()=>nodes.every(n=>{
     if(Object.getPrototypeOf(n.source)!==n.proto)return false;
     const keys=ownKeys(n.source);
@@ -431,6 +456,9 @@ function advanceLifetime(state, e, store, slot, dt) {
   }
   if (!e.alive) {
     if (e.type === 'projectile') store.retire(e);
+    // Journal the flip itself: removal follows in the sweep, but consumers later
+    // in this step must already see the hull gone from steering/collision.
+    noteActivityEntityDied(state, e);
     markDirty(state, e.id, DIRTY.MEMBERSHIP);
   }
 }
@@ -619,6 +647,10 @@ export const core = {
           // Native commit and this delta are a callback-free publication boundary. The
           // existing classifier and all growth/allocation already ran on private storage.
           publication.publish();phase='committed';
+          // Nested predicate reads (e.g. weapons[0] fit) cannot be fenced by the
+          // top-level retention above; resync tag lanes from the live entity so
+          // membership reflects post-callback values, not the prepared snapshot.
+          syncEntityTagsInIndex(index,entity);
           bindBoltColumns(entity, state.tick, projectileStoreFor(state));
           recordStepSpatialSpawn(state,entity);
           // Query side tables (list position, Map sequence) follow the published push/set.
@@ -937,7 +969,10 @@ export const core = {
     const list = state.entityList;
     if (!Array.isArray(list) || !indices || indices.length === 0) return 0;
     const wasSynced = entityIndexSourceSynced(state.entityIndex, list);
-    // Copy before sorting unless caller guarantees strictly descending unique indices (lifetimeSweep).
+    // Copy before sorting unless caller guarantees strictly descending unique indices
+    // (lifetimeSweep after collectDeathIndices; world residency teardown via
+    // _destroyEntitiesAtIndices, which normalizes once in the producer). General
+    // callers keep this defensive Set+sort and are never mutated.
     if (!(opts && opts.sortedUniqueDesc === true)) {
       indices = [...new Set(indices)].sort((a, b) => b - a);
     }
@@ -1066,12 +1101,19 @@ export const core = {
     // A list someone else pushed into stays unsynced here; the next preStep rebuilds it.
     if (!index.ready) reconcileEntityIndexSource(index, list, state);
     const clocks = index.movables;
-    const runClocks = !shortLivedClockLanesEmpty(index) || hasMoverDeadline(clocks);
-    const store = runClocks ? projectileStoreFor(state) : null;
-    if (runClocks && store.boundCount > 0) {
-      // Bound shots own one lifetime boundary here, directly from their live slots.
-      // Expiry hands the same entity to the ordinary removal path below, which frees
-      // its slot in corpse order; this pass never frees rows itself.
+    // One walk of the mover lane carries both clocks and pose marks. A
+    // short-lived lane runs every mover clock as before; otherwise a mover
+    // clocks only on its own admission (moverClockAdmitted), so a stationary
+    // craft still wakes on its deadline while untimed ttl stays unread.
+    const clocksRunning = !shortLivedClockLanesEmpty(index);
+    const store = projectileStoreFor(state);
+    if (store.boundCount > 0) {
+      // Bound shots own one lifetime boundary here, directly from their live slots,
+      // ahead of the mover lane. Expiry hands the same entity to the ordinary
+      // removal path below, which frees its slot in corpse order; this pass
+      // never frees rows itself. A bound shot sits in the projectiles lane, so
+      // its presence already runs the short-lived clocks; boundCount keeps the
+      // same clock for a store-only row that lane cannot see.
       store.visitOrdered((e, slot) => {
         if (slot < 0) return;
         advanceLifetime(state, e, store, slot, dt);
@@ -1081,7 +1123,9 @@ export const core = {
     for (let i = 0; i < clocks.length; i++) {
       const e = clocks[i];
       if (!e || e.id === state.playerId) continue;
-      if (runClocks) advanceLifetime(state, e, store, -1, dt);
+      if (e.alive && (clocksRunning || moverClockAdmitted(e))) {
+        advanceLifetime(state, e, store, -1, dt);
+      }
       markMovedPose(state, e, transforms);
     }
     const corpseIndices = this._lifetimeCorpseIndices || (this._lifetimeCorpseIndices = []);
@@ -1117,9 +1161,6 @@ export const core = {
     // foreign list write left unsynced stays unsynced so the next preStep rebuilds it. Stamping it
     // synced here used to hide a mid-step foreign push from every lane until the next rebuild.
     if (entityQueryVerifyEnabled()) auditEntityQueries(state);
-    if (state.spatialHash && typeof state.spatialHash.flushPerfCounters === 'function') {
-      state.spatialHash.flushPerfCounters(state.perfRuntime);
-    }
     flushStepSpatialCounters(state, state.perfRuntime);
     this.bus.flush();
   },

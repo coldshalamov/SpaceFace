@@ -6,7 +6,7 @@ import { copyFile, lstat, mkdir, readFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { assertReleasePathSafe, digestTree } from './releasePackaging.mjs';
 
-export const HOST_FILES = Object.freeze([
+const LEGACY_HOST_FILES = Object.freeze([
   'package.json', 'server.js',
   ...['main', 'preload', 'autoUpdate', 'cacheSwitches', 'releaseIdentity', 'steamworks',
     'windowState', 'workshopMods'].map(name => `electron/${name}.cjs`),
@@ -16,12 +16,21 @@ export const HOST_FILES = Object.freeze([
   'src/save/storageKeys.json', 'src/save/store/saveFileStore.js', 'src/save/store/sfsCodec.js',
   'assets/brand/exports/spaceface.ico', 'assets/brand/exports/spaceface-launcher-256.png',
 ]);
+const CLOCK = 'src/core/wallNow.js';
+export const HOST_FILES = Object.freeze([...LEGACY_HOST_FILES, CLOCK]);
+
+// Existing desktop releases predate the save store's shared clock import.
+// Keep them selectable without permitting a missing dependency in newer hosts.
+async function hostFilesAt(root) {
+  const store = await readFile(join(root, 'src/save/store/saveFileStore.js'), 'utf8');
+  return store.includes('core/wallNow.js') ? HOST_FILES : LEGACY_HOST_FILES;
+}
 
 // At publication and selection, compare executable files with the Git objects,
 // independently of any digest in the candidate. Git archive can export CRLF.
-async function verifySource(root, hostRoot, commit) {
+async function verifySource(root, hostRoot, commit, files) {
   if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit)) throw new Error('Invalid host revision');
-  const listing = execFileSync('git', ['--no-replace-objects', 'ls-tree', '-rz', commit, '--', ...HOST_FILES],
+  const listing = execFileSync('git', ['--no-replace-objects', 'ls-tree', '-rz', commit, '--', ...files],
     { cwd: root, windowsHide: true, encoding: 'utf8', timeout: 15000 });
   const blobs = new Map();
   for (const item of listing.split('\0')) {
@@ -30,7 +39,7 @@ async function verifySource(root, hostRoot, commit) {
   }
   const blobId = bytes => createHash(commit.length === 40 ? 'sha1' : 'sha256')
     .update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
-  for (const file of HOST_FILES) {
+  for (const file of files) {
     const bytes = await readFile(join(hostRoot, file));
     const id = blobs.get(file);
     if (blobId(bytes) === id) continue;
@@ -52,16 +61,17 @@ export async function verifyReleaseHost(root, candidate, { digest, commit } = {}
     if (local) throw new Error(`Unexpected desktop host dependencies in ${dir}`);
   }
   const tree = await digestTree(hostRoot);
-  if (tree.files.length !== HOST_FILES.length || tree.files.some(file => !HOST_FILES.includes(file.path))
+  const files = await hostFilesAt(hostRoot);
+  if (tree.files.length !== files.length || tree.files.some(file => !files.includes(file.path))
       || (digest !== undefined && digest !== tree.digest)) throw new Error('Desktop host files or digest changed');
   const pkg = JSON.parse(await readFile(join(hostRoot, 'package.json'), 'utf8'));
   if (pkg.main !== 'electron/main.cjs' || pkg.type !== 'module') throw new Error('Invalid desktop host entry point');
-  if (commit) await verifySource(root, hostRoot, commit);
+  if (commit) await verifySource(root, hostRoot, commit, files);
   return { hostRoot, hostDigest: tree.digest };
 }
 
 export async function stageReleaseHost(root, cleanRoot, candidate, commit) {
-  for (const file of HOST_FILES) {
+  for (const file of await hostFilesAt(cleanRoot)) {
     const source = join(cleanRoot, file);
     await assertReleasePathSafe({ root: cleanRoot, path: source, label: 'committed desktop host' });
     const dest = join(candidate, 'host', file);

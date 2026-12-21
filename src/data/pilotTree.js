@@ -97,7 +97,7 @@ const GUNNER = branchNodes('gunner', [
   [1, 'Rapid Fire', SWARM_RANK_STEPS[SWARM_RANK_RAPID_ID][0], rankedExtra(SWARM_RANK_RAPID_ID)],
   [1, 'Steady Hands', 'Moving? Your shots still fly dead straight.'],
   [1, 'Hollow Point', 'Shield down? Your shots tear hull half again as fast.'],
-  [2, 'Drum', 'Your heat bar is twice as long. Keep firing.'],
+  [2, 'Drum', 'Every fifth shot from a direct projectile gun fires one extra round.'],
   [2, 'Spin-Up', 'Hold the trigger: rapid guns wind up near double in two seconds.'],
   [3, 'Execution', 'Last fifth of hull? Your next hit finishes it, in chunks.'],
   [3, 'Ricochet', 'Your bullets bounce once — off rock, off walls.', { swarmHidden: true, adventureOnly: true }],

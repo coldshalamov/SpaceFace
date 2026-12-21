@@ -26,7 +26,6 @@
  * churns capacity every frame is still measurable.
  */
 
-import { bodyDamageTier, plumeStutter } from '../../vfx/bodyHitRead.js';
 import { ContinuousPlumeSystem } from './continuousPlume.js';
 import { RcsImpulseSystem } from './rcsImpulse.js';
 import {
@@ -202,6 +201,7 @@ export class FamilyProductionFleet {
       factionWarmth: 0,
       // The dying tell (inf-dying-drive): hull truth from the sim, advanced sputter clock.
       hullFrac: 1,
+      driveSubsystem: null,
       sputterPhase: 0,
       // Tumbling ships corkscrew (PQ-139.04): raw angVel and the accumulated wobble phase.
       spin: 0,
@@ -483,6 +483,7 @@ export class FamilyProductionFleet {
     ship.brake = driveInfo.brake || 0;
     ship.speedDrive = driveInfo.speedDrive || 0;
     // Hull truth the plume reads for the dying tell (unknown fields read intact).
+    ship.driveSubsystem = driveInfo.driveSubsystem ?? null;
     ship.hullFrac = Number.isFinite(driveInfo.hullFrac) ? driveInfo.hullFrac : 1;
     ship.sputterPhase = Number.isFinite(driveInfo.simTime) ? driveInfo.simTime : 0;
   }
@@ -557,15 +558,9 @@ export class FamilyProductionFleet {
         this._familyOpen[ship.familyIndex] = 1;
       }
       // ship carries cruise/reverse/throttle/faction RGB as driveSignals (no alloc).
-      const reducedFlash = !!(a11y && a11y.reducedFlash);
-      let effectiveDrive = ship.drive;
-      if (Number.isFinite(ship.hullFrac) && ship.hullFrac < 1) {
-        const dmgTier = bodyDamageTier(ship.hullFrac, 1);
-        if (dmgTier >= 2) effectiveDrive *= plumeStutter(ship.entityId, ship.sputterPhase || 0, dmgTier, reducedFlash);
-      }
       const written = fam.plume.writeEntity(
         dt,
-        effectiveDrive,
+        ship.drive,
         ship.sockets,
         ship,
         ship.driveState,
@@ -669,6 +664,7 @@ export class FamilyProductionFleet {
       s.alive = false;
       s.entityId = null;
       s.priorEntityId = null;
+      s.driveSubsystem = null;
       s.driveState.plumeDrive = 0;
       s.driveState.boostBlend = 0;
       s.driveState.ignition = 0;

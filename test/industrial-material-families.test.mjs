@@ -1,3 +1,4 @@
+import { resolveSurfaceDescriptor } from '../src/render/materials/registry.js';
 // PQ-190.00 — behaviour tests for the style slice's named material families.
 //
 // Real three.js materials, not fakes: the pass depends on `isMeshStandardMaterial`, on
@@ -8,6 +9,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import {
+  applyIllustratedMaterialResponse,
   applyIndustrialMaterialFamilies,
   applyWorksFurnaceHeat,
   INDUSTRIAL_ASSET_SURFACING,
@@ -435,4 +437,27 @@ test('all five authored assets and the furnace are covered', () => {
   // contribution is the instance-owned furnace heat instead.
   assert.deepEqual(INDUSTRIAL_ASSET_SURFACING.place_works_refinery.byMaterialName, {});
   assert.ok(WORKS_FURNACE_HEAT.emberHex > 0);
+});
+
+test('coating descriptors share the baseline, while wear and furnace light stay separate', () => {
+  const source = authoredMaterial('Panel');
+  const coat = role => {
+    const material = source.clone();
+    assert.equal(applyIllustratedMaterialResponse(material, role), true);
+    return material;
+  };
+  const a = coat('hull'), b = coat('hull'), worn = coat('repair');
+  const intact = resolveSurfaceDescriptor(a);
+  assert.equal(intact, resolveSurfaceDescriptor(b));
+  assert.equal(intact.industrialFamily, 'painted_shell');
+  assert.ok(Object.isFrozen(intact.baseline) && Object.isFrozen(intact.baseline.emissiveRgb));
+  assert.notEqual(intact, resolveSurfaceDescriptor(worn));
+  assert.equal(resolveSurfaceDescriptor(worn).industrialFamily, 'painted_shell_worn');
+  assert.equal(applyWorksFurnaceHeat(a), 1);
+  assert.equal(a.emissive.getHex(), WORKS_FURNACE_HEAT.emberHex);
+  assert.equal(b.emissive.getHex(), 0);
+  assert.equal(b.emissiveIntensity, 1);
+  assert.equal(resolveSurfaceDescriptor(a), intact);
+  assert.deepEqual(intact.baseline.emissiveRgb, [0, 0, 0]);
+  assert.equal(resolveSurfaceDescriptor(b), intact);
 });

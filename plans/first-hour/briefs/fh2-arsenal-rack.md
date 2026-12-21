@@ -2,11 +2,11 @@
 
 `fh2-arsenal-rack` · Risk 3 · 90 minutes · Player value 4/5
 
-A weapon earns a slot by doing something to the room. Keep the fire compiler, hardpoint size, energy and heat rules. Preserve a workable pure-gun build. Every shot that moves mass uses the same impulse path as a throw.
+A weapon earns a slot by doing something to the room. Keep the fire compiler, hardpoint size and [R5 firing rules](fh2.refvid.01-gun-reliability.md). Preserve a workable pure-gun build. Every shot that moves mass uses the same impulse path as a throw.
 
 ## Build
 
-Select the next valid installed mount in stable firing order. Exclude empty and disabled mounts without charging heat or advancing their cooldown. Preserve player-selected groups.
+Select the next valid installed mount in stable firing order. Exclude empty and disabled mounts without spending resources or advancing their cooldown. Preserve player-selected groups.
 
 **Files:** `src/systems/weapons.js`, `src/systems/ships.js`, `src/data/modules.js`, `test/arsenal-rack.test.mjs` **Lane:** sim
 

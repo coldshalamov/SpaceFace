@@ -315,3 +315,68 @@ test('concurrent residency producers recheck a shared texture stamp after waitin
   assert.equal(h.drains.reduce((sum, queued) => sum + queued, 0), 1);
   assert.equal(h.peak(), 1);
 });
+
+test('sibling flight uploads reserve their bytes against the turn already spent', async (t) => {
+  let turn = 0;
+  const turns = [[]];
+  const timeout = globalThis.setTimeout;
+  t.mock.method(globalThis, 'setTimeout', (fn, ...args) => timeout((...params) => {
+    turns[++turn] = [];
+    fn(...params);
+  }, ...args));
+  const { renderer } = fixture({ parallel: true });
+  const MiB = 1024 * 1024;
+  const plan = [
+    ['first-1.5', 1.5 * MiB],
+    ['second-1.5', 1.5 * MiB],
+    ['half-a', MiB],
+    ['half-b', MiB],
+    ['oversized', 3 * MiB],
+    ['zero-cost', 0],
+  ];
+  const issues = [], counts = new Map();
+  const pending = plan.map(([name, bytes]) => submitFlightUpload(renderer, () => {
+    issues.push(name);
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+    turns[turn].push(name);
+    return name;
+  }, bytes));
+  assert.deepEqual(await Promise.all(pending), plan.map(([name]) => name));
+  assert.deepEqual(issues, plan.map(([name]) => name),
+    'uploads issue in FIFO order, never rotated behind newer siblings');
+  assert.deepEqual(plan.map(([name]) => counts.get(name) ?? 0), plan.map(() => 1),
+    'exactly one issue per upload');
+  const groups = turns.filter(group => group.length);
+  assert.deepEqual(groups, [
+    ['first-1.5'],
+    ['second-1.5'],
+    ['half-a', 'half-b'],
+    ['oversized'],
+    ['zero-cost'],
+  ], 'no turn combines a map that would overrun the bytes already spent, and the oversized map is not starved');
+  const bytesByName = new Map(plan);
+  for (const group of groups) {
+    const total = group.reduce((sum, name) => sum + bytesByName.get(name), 0);
+    assert.ok(total <= 2 * MiB || group.length === 1,
+      `turn ${group.join(',')} issued ${total} bytes in one turn`);
+  }
+});
+
+test('a properties change while an upload waits for byte budget aborts it and later uploads still work', async () => {
+  const { renderer } = fixture({ parallel: true });
+  const MiB = 1024 * 1024;
+  let firstIssues = 0, deferredIssues = 0;
+  const first = submitFlightUpload(renderer, () => { firstIssues++; return 'first'; }, 1.5 * MiB);
+  const deferred = submitFlightUpload(renderer, () => { deferredIssues++; return 'deferred'; }, 1.5 * MiB);
+  assert.equal(await first, 'first');
+  // Awaiting the first upload resumes in a microtask, before the pending
+  // armDeviceQueue timer fires the next turn: the second upload is still
+  // deferred at the head of the queue with its issue not yet run.
+  renderer.properties = {};
+  await assert.rejects(deferred, { name: 'AbortError' });
+  assert.equal(firstIssues, 1);
+  assert.equal(deferredIssues, 0, 'retired deferred upload must not issue');
+  let laterIssues = 0;
+  assert.equal(await submitFlightUpload(renderer, () => { laterIssues++; return 'later'; }, 1024), 'later');
+  assert.equal(laterIssues, 1, 'a later upload on the new properties still works');
+});

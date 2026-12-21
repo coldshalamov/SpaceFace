@@ -12,6 +12,9 @@
 //
 // Pure data + option normalization only: no Three.js, no DOM, no simulation writes.
 
+// Elevation above the flight plane. Leave enough rake to read the sides of cover.
+export const OVERHEAD_TILT_DEG = 74;
+
 export const CAMERA_FRAMING_OPTION_BOUNDS = Object.freeze({
   zoomBandMin: 0.0,
   zoomBandMax: 0.25,

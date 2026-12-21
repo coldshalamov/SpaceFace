@@ -14,14 +14,13 @@ import {
 } from '../src/render/instanceLayer/instanceLayer.js';
 import { setRockHitFlash } from '../src/render/forceLanguage/plowRim.js';
 
-function fixture() {
+function fixture(root = new THREE.Group()) {
   const camera = new THREE.OrthographicCamera(-100, 100, 80, -80, 0.1, 1000);
   camera.position.set(0, 200, 0);
   camera.up.set(0, 0, -1);
   camera.lookAt(0, 0, 0);
   camera.updateMatrixWorld(true);
   const scene = new THREE.Scene();
-  const root = new THREE.Group();
   const leaf = new THREE.Mesh(new THREE.BoxGeometry(8, 8, 8), new THREE.MeshBasicMaterial());
   root.add(leaf);
   scene.add(root);
@@ -241,4 +240,117 @@ test('pooled rock picking follows the published instance through move, compactio
     geometry.dispose();
     material.dispose();
   }
+});
+
+import { createVisualFactory } from '../src/render/visualFactory.js';
+import { entityVisualCullRadius } from '../src/render/visualCullRadius.js';
+
+test('procedural grafts and replacement bodies grow reach while rigid picks reuse leaves', t => {
+  const entity = { id: 1, type: 'prop', radius: 6, data: { propRole: 'billet', roomOwner: 'survival-arena' } };
+  const root = createVisualFactory().build(entity);
+  assert.ok(root.userData.convertedBounds);
+  const h = fixture(root);
+  const measure = t.mock.method(THREE.Box3.prototype, 'setFromObject');
+  const radius = () => entityVisualCullRadius(entity, root);
+  h.leaf.position.x = 30;
+  h.leaf.scale.x = 2;
+  assert.ok(radius() >= 38);
+  assert.equal(h.pickLeaf()?.leaf, h.leaf);
+  const before = h.traversals();
+  for (let i = 0; i < 10; i++) {
+    root.position.z = i;
+    assert.ok(radius() >= 38);
+    assert.equal(h.pickLeaf()?.leaf, h.leaf);
+  }
+  assert.equal(h.traversals(), before);
+  root.position.z = 0;
+  root.remove(h.leaf);
+  const fragment = h.leaf.clone();
+  fragment.position.x = h.leaf.position.x = 65;
+  root.add(fragment);
+  fragment.scale.x = 4;
+  assert.ok(radius() >= 81);
+  const cable = new THREE.Line(new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(), new THREE.Vector3(10, 0, 0),
+  ]));
+  root.add(cable);
+  const rest = radius();
+  cable.position.x = 200;
+  assert.ok(radius() >= 210);
+  cable.position.x = 0;
+  assert.equal(radius(), rest);
+  root.remove(cable);
+  h.advance(501);
+  assert.equal(h.pickLeaf()?.leaf, fragment);
+  assert.equal(measure.mock.callCount(), 0);
+});
+
+import { stampRuptureClipFired, unstampRuptureClipFired } from '../src/render/visualFactory.js';
+import { installVisualBounds, visualBoundsCollectCount } from '../src/render/visualCullRadius.js';
+
+test('breathing child and root scales refit cached parts for every consult', t => {
+  const measure = t.mock.method(THREE.Box3.prototype, 'setFromObject');
+  const { root, leaf } = fixture();
+  assert.ok(installVisualBounds(root, true));
+  const count = visualBoundsCollectCount();
+  const radius = () => entityVisualCullRadius({ type: 'ship', radius: 1, data: {} }, root);
+  const rest = radius();
+  for (const node of [leaf, root]) {
+    for (let i = 0; i < 60; i++) {
+      node.scale.setScalar(i % 2 ? 1 : 3);
+      if (i % 2) assert.equal(radius(), rest);
+      else assert.ok(radius() >= 12);
+    }
+  }
+  const stamp = root.userData.visualBounds;
+  root.position.set(10, 0, 40);
+  root.rotation.y = 1;
+  assert.equal(radius(), rest);
+  assert.equal(root.userData.visualBounds, stamp);
+  assert.equal(visualBoundsCollectCount(), count);
+  assert.equal(measure.mock.callCount(), 0);
+});
+
+test('position and Euler rotation alone refit a pickable elongated leaf', t => {
+  const measure = t.mock.method(THREE.Box3.prototype, 'setFromObject');
+  const { root, leaf, pickLeaf, advance } = fixture();
+  leaf.geometry = new THREE.BoxGeometry(4, 4, 30);
+  root.add(new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2)));
+  assert.ok(installVisualBounds(root, true));
+  const count = visualBoundsCollectCount();
+  const radius = () => entityVisualCullRadius({ type: 'ship', radius: 1, data: {} }, root);
+  assert.ok(radius() < 42);
+  assert.equal(pickLeaf()?.leaf, leaf);
+  leaf.position.x += 40;
+  const moved = radius();
+  assert.ok(moved >= 42 && moved < 55);
+  advance(501);
+  assert.equal(pickLeaf()?.leaf, leaf);
+  leaf.rotation.y = Math.PI / 2;
+  assert.ok(radius() >= 55);
+  assert.equal(visualBoundsCollectCount(), count);
+  assert.equal(measure.mock.callCount(), 0);
+});
+
+test('rupture stamp and orphan reversal refresh a converted factory body', t => {
+  const measure = t.mock.method(THREE.Box3.prototype, 'setFromObject');
+  const entity = { id: 903, occupantGeneration: 7, type: 'prop', radius: 6,
+    data: { propRole: 'billet', roomOwner: 'survival-arena' } };
+  const root = createVisualFactory().build(entity);
+  assert.ok(root.userData.convertedBounds);
+  const radius = () => entityVisualCullRadius(entity, root);
+  const fragment = new THREE.Mesh(new THREE.BoxGeometry(8, 8, 8));
+  fragment.position.x = radius() + 50;
+  root.add(fragment);
+  stampRuptureClipFired(entity, root);
+  assert.equal(root.userData.fractureRuptureFired, true);
+  assert.ok(radius() >= fragment.position.x + 4);
+  const replacement = fragment.clone();
+  replacement.position.x = radius() + 50;
+  root.remove(fragment);
+  root.add(replacement);
+  unstampRuptureClipFired(entity, root);
+  assert.equal(root.userData.fractureRuptureFired, false);
+  assert.ok(radius() >= replacement.position.x + 4);
+  assert.equal(measure.mock.callCount(), 0);
 });

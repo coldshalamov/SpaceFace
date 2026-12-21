@@ -102,7 +102,7 @@ import { swarmCrossoverServiceDiscount } from '../data/swarmCrossover.js';
 import { endingStationTradeMults } from '../story/endings/worldAfter.js';
 import { LONG_BERTH_STATION_ID, berthStageDef } from '../data/longBerth.js';
 import { livingHullGrimeAt } from '../core/livingHull.js';
-import { fittedModuleDefs } from '../core/fittedModules.js';
+import { hasFittedModuleFlag } from '../core/fittedModules.js';
 import { counted } from '../core/numberFormat.js';
 
 import { contaminationSaleMult } from '../data/alienEcology.js'; // AE-077/078 biohazard market policy
@@ -1268,7 +1268,7 @@ function biohazardSaleRefusal(state, info, def) {
   const policy = contaminationSaleMult(state, info.sectorId, info.factionId);
   if (!policy?.refuses) return null;
   // Containment Seal paperwork lets a quarantine counter accept a sealed specimen.
-  return fittedModuleDefs(state).some(d => d?.mods?.containmentSeal === true) ? null : policy;
+  return hasFittedModuleFlag(state, 'containmentSeal') ? null : policy;
 }
 
 function finiteTradePrice(value) {
@@ -1745,7 +1745,11 @@ export const economy = {
         for (const id of Object.keys(this.state.player.cargo?.items || {}).sort()) {
           const def = commodityDef(this.state, id);
           if (market?.[id] || def?.noMarketSeed !== true || sellableCargoQuantity(this.state, id) <= 0) continue;
-          this.quote(p.stationId, id, 'sell', 1);
+          // A valid quote can be transient. Publish the empty row here on the
+          // docked owner's book so Sell can select it before the first delivery.
+          if (this.quote(p.stationId, id, 'sell', 1).ok) {
+            this._liveEntryForWrite(p.stationId, id, def);
+          }
         }
       }
       this.snapshotIntel(p.stationId);
@@ -2474,7 +2478,7 @@ export const economy = {
   _uplinkFitted(state) {
     const player = state && state.entities && state.entities.get && state.entities.get(state.playerId);
     if (player && player.alive === false) return false;
-    return fittedModuleDefs(state).some((def) => def.mods && def.mods.marketIntel === true);
+    return hasFittedModuleFlag(state, 'marketIntel');
   },
 
   /**
@@ -3156,7 +3160,7 @@ export const economy = {
     // AE-138/139 — a biohazard lot that settles is a faction-consequence datum the ecology
     // layer records (sealed custody reads differently than an open-mesh sale).
     if (side === 'sell' && def && def.biohazard === true) {
-      const sealed = fittedModuleDefs(state).some((d) => d && d.mods && d.mods.containmentSeal === true);
+      const sealed = hasFittedModuleFlag(state, 'containmentSeal');
       this.bus.emit('ecology:factionOutcome', {
         factionId: info ? info.factionId : null,
         outcome: sealed ? 'sealed_sale' : 'biohazard_sale',

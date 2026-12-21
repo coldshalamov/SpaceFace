@@ -1,18 +1,24 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { runNewGameSimBoot } from '../src/core/newGameBoot.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
-import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
+import { createSimTestHost } from '../src/testing/simTestHost.js';
+
+async function bootNewGame(host, opts, id) {
+  const reply = await host.send(0, { kind: 'mode', mode: 'loading' },
+    { kind: 'rpc', id, op: 'newGameBoot', args: { opts } });
+  const ack = reply.rpcAcks?.find(row => row.id === id);
+  assert.ok(ack?.ok && ack.result?.ok, 'new-game boot refused: ' + JSON.stringify(ack)?.slice(0, 300));
+  await host.send(0, { kind: 'mode', mode: 'flight' });
+}
 
 test('New Game drops paid yard work before the starter hull can refund it into the new wallet', async t => {
-  const runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 17 });
-  t.after(() => runtime.dispose());
-  const { state, bus } = runtime;
-  const registry = { get: id => runtime.getSystem(id) };
+  const host = await createSimTestHost({ seed: 17 });
+  t.after(() => host.dispose());
+  const { state, bus, registry } = host;
   registry.get('ships').newGame();
   state.player.credits = NEW_GAME.credits;
-  state.playerId = runtime.spawn({ type: 'ship', isPlayer: true, team: 0, hull: 60, hullMax: 140 }).id;
+  state.playerId = host.runtime.spawn({ type: 'ship', isPlayer: true, team: 0, hull: 60, hullMax: 140 }).id;
   state.mode = 'flight';
   state.ui.docked = true;
   state.ui.dockedStationId = 'station_helios';
@@ -27,12 +33,8 @@ test('New Game drops paid yard work before the starter hull can refund it into t
   const refunds = [];
   bus.on('toast', p => { if (/refunded/i.test(p.text)) refunds.push(p.text); });
   bus.on('economy:grantCredits', p => { if (p.reason?.startsWith('service:refund:')) refunds.push(p); });
-  state.mode = 'loading';
-  const result = await runNewGameSimBoot({
-    state, bus, registry, helpers: runtime.getHelpers(), opts: { seed: 18 }, awaitPhysicsPrep: true,
-  });
+  await bootNewGame(host, { seed: 18 }, 'yard-jobs-new-game');
   bus.flush();
-  assert.equal(result.ok, true);
   assert.notEqual(state.player.ownedShips[state.player.activeShipIndex], job._ownedHull);
   assert.equal(state.stationServices.player, null);
   assert.deepEqual(refunds, []);

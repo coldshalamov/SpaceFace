@@ -180,15 +180,20 @@ export function writeStormZoneGeometry(out, plans, simTime, reducedMotion = fals
     const { cx, cz, radius } = plan;
 
     // Outer broken ring: arcs spaced around the full circle, drifting with the churn clock.
-    const r1 = radius * 0.94;
+    // Both outer corners sit exactly on the damage radius, even on a
+    // kilometer-wide storm. Keep the entire warning strip inside the zone.
+    const width = Math.min(STORM_RING_MAX_HALF_WIDTH_WU, radius * 0.012);
     const step1 = TAU / plan.ring1Arcs;
     const arcLen1 = step1 * 0.42;
+    // Offset the chord inward by its half-width along the chord normal.
+    const inset = width * Math.cos(arcLen1 / 2);
+    const r1 = Math.sqrt(radius * radius - width * width + inset * inset) - inset;
     for (let k = 0; k < plan.ring1Arcs; k++) {
       const a0 = plan.phase + now * STORM_RING1_RATE * churn + k * step1;
       emitted = emitQuad(out,
         cx + Math.cos(a0) * r1, cz + Math.sin(a0) * r1,
         cx + Math.cos(a0 + arcLen1) * r1, cz + Math.sin(a0 + arcLen1) * r1,
-        Math.min(STORM_RING_MAX_HALF_WIDTH_WU, Math.max(0.14, radius * 0.012)), y, r, g, b, emitted);
+        width, y, r, g, b, emitted);
     }
     // Inner ring turns the other way — counter-rotation is the churn read.
     const r2 = radius * 0.7;

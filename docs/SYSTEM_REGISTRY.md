@@ -29,9 +29,9 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `telekinesis` | `systems/telekinesis.js` | 13 | 1 | `telekinesis:refused`×3, `audio:cue`×2, `bulletTime:end`×2 |
 | `cloak` | `systems/cloak.js` | 7 | 11 | `audio:cue`×2, `cloak:ambush`×1, `cloak:burned`×1 |
 | `lawSecurity` | `systems/lawSecurity.js` | 0 | 33 | — |
-| `scanner` | `systems/scanner.js` | 39 | 16 | `contactHail:clear`×6, `ui:setCourse`×4, `contactHail:offer`×3 |
+| `scanner` | `systems/scanner.js` | 38 | 17 | `contactHail:clear`×6, `ui:setCourse`×4, `contactHail:offer`×3 |
 | `spectrum` | `systems/spectrum/index.js` | 4 | 0 | `signal:scanResults`×2, `signal:investigating`×1, `spectrum:resolved`×1 |
-| `scanReveal` | `systems/scanReveal.js` | 8 | 3 | `economy:grantCredits`×2, `lossLedger:claimSurvey`×1, `scan:capabilityVerdicts`×1 |
+| `scanReveal` | `systems/scanReveal.js` | 9 | 3 | `economy:grantCredits`×2, `lossLedger:claimSurvey`×1, `scan:capabilityVerdicts`×1 |
 | `buildIdentity` | `systems/buildIdentity.js` | 1 | 2 | `buildIdentity:revealed`×1 |
 | `pirateDisguise` | `systems/pirateDisguise.js` | 0 | 6 | — |
 | `pirateParley` | `systems/pirateParley.js` | 1 | 1 | `economy:chargeCredits`×1 |
@@ -62,7 +62,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `tumbleStates` | `systems/tumbleStates.js` | 11 | 8 | `audio:cue`×2, `presentation:vfxCue`×2, `combat:routeDamage`×1 |
 | `collisionConsequences` | `systems/collisionConsequences.js` | 2 | 9 | `combat:collisionConsequence`×1, `combat:collisionDebris`×1 |
 | `stuntGrammar` | `systems/stuntGrammar.js` | 9 | 0 | `faction:repDelta`×2, `loot:drop`×1, `stunt:arenaLawBounty`×1 |
-| `weapons` | `systems/weapons.js` | 30 | 0 | `combat:fire`×4, `presentation:vfxCue`×4, `weapons:vent`×3 |
+| `weapons` | `systems/weapons.js` | 27 | 0 | `combat:fire`×4, `presentation:vfxCue`×4, `audio:cue`×2 |
 | `countermeasures` | `systems/countermeasures.js` | 5 | 3 | `audio:cue`×2, `countermeasure:denied`×1, `countermeasure:deployed`×1 |
 | `bombs` | `systems/bombs.js` | 33 | 14 | `bombs:denied`×8, `economy:chargeCredits`×4, `bombs:cycle`×3 |
 | `emergentPrimitives` | `systems/emergentPrimitives.js` | 2 | 0 | `emergent:audio`×1, `emergent:contact`×1 |
@@ -94,7 +94,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `salvageTender` | `features/salvageTender/runtime.js` | 7 | 0 | `salvageTender:reset`×2, `salvageTender:close`×1, `salvageTender:cue`×1 |
 | `convoyRaid` | `features/convoyRaid/runtime.js` | 0 | 0 | — |
 | `towjaw` | `features/towjaw/runtime.js` | 0 | 5 | — |
-| `derelictExpedition` | `runtime/laneSystemFacades.js` | 1 | 1 | `lane:facadeMiss`×1 |
+| `derelictExpedition` | `runtime/laneSystemFacades.js` | 2 | 4 | `lane:facadeMiss`×1, `save:deleted`×1 |
 | `kineticCatalysts` | `features/kineticCatalysts/runtime.js` | 0 | 0 | — |
 | `physics` | `core/physics.js` | 13 | 5 | `dock:range`×3, `gate:range`×2, `physics:impact`×2 |
 | `reactiveMatter` | `systems/reactiveMatter.js` | 0 | 3 | — |
@@ -117,12 +117,12 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `masslineSnares` | `systems/masslineSnares.js` | 8 | 5 | `massline:snareDeployed`×2, `ai:telegraph`×1, `massline:snareArmed`×1 |
 | `masslineThrow` | `systems/masslineThrow.js` | 6 | 1 | `audio:cue`×2, `massline:releaseValidated`×1, `massline:selfSling`×1 |
 | `masslineImpactDamage` | `systems/masslineImpactDamage.js` | 0 | 3 | — |
-| `lootShards` | `systems/lootShards.js` | 8 | 4 | `cargo:volatileSlam`×2, `cargo:caughtByNet`×1, `cargo:volatileCorrosive`×1 |
+| `lootShards` | `systems/lootShards.js` | 8 | 5 | `cargo:volatileSlam`×2, `cargo:caughtByNet`×1, `cargo:volatileCorrosive`×1 |
 | `terrainAnchors` | `systems/terrainAnchors.js` | 2 | 6 | `terrainAnchors:replenished`×2 |
 | `jettisonImpulse` | `systems/jettisonImpulse.js` | 1 | 1 | `audio:cue`×1 |
 | `lineHeads` | `systems/lineHeads.js` | 5 | 2 | `audio:cue`×1, `comms:log`×1, `lineHead:breakerSplit`×1 |
 | `volatileExposure` | `systems/volatileExposure.js` | 7 | 4 | `audio:cue`×2, `presentation:vfxCue`×2, `cargo:volatileExposed`×1 |
-| `mining` | `systems/mining.js` | 57 | 11 | `beam:denied`×6, `mining:yield`×6, `mining:start`×5 |
+| `mining` | `systems/mining.js` | 57 | 15 | `beam:denied`×6, `mining:yield`×6, `mining:start`×5 |
 | `fieldDepletion` | `systems/fieldDepletion.js` | 3 | 3 | `field:depletedChanged`×1, `field:richSeamMissed`×1, `fieldDepletion:changed`×1 |
 | `cargo` | `systems/cargo.js` | 21 | 0 | `audio:cue`×2, `cargo:freightLocationChanged`×2, `cargo:full`×2 |
 | `fragileCargo` | `systems/fragileCargo.js` | 2 | 2 | `cargo:fragileLost`×1, `cargo:radiationCooked`×1 |
@@ -212,7 +212,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `swarmCourseTwists` | `systems/swarmCourseTwists.js` | 9 | 0 | `swarm:announce`×2, `freight:reverseRequested`×1, `freight:rushRequested`×1 |
 | `survivalRun` | `systems/survivalRun.js` | 1 | 21 | `run:transitionRequested`×1 |
 | `swarmBossTricks` | `systems/swarmBossTricks.js` | 0 | 0 | — |
-| `swarmChain` | `systems/swarmChain.js` | 0 | 4 | — |
+| `swarmChain` | `systems/swarmChain.js` | 0 | 5 | — |
 | `killReplay` | `systems/killReplay.js` | 0 | 5 | — |
 | `killcamRecorder` | `sim/killcamTape.js` | 0 | 6 | — |
 | `survivalResults` | `systems/survivalResults.js` | 0 | 28 | — |
@@ -221,7 +221,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `swarmElites` | `systems/swarmElites.js` | 0 | 7 | — |
 | `swarmDrops` | `systems/swarmDrops.js` | 0 | 13 | — |
 | `heat` | `systems/heat.js` | 3 | 18 | `bounty:cooled`×1, `heat:changed`×1, `survivorPod:heatCooled`×1 |
-| `traffic` | `systems/traffic.js` | 5 | 61 | `barkDirector:voice`×1, `comms:popup`×1, `economy:chargeCredits`×1 |
+| `traffic` | `systems/traffic.js` | 5 | 60 | `barkDirector:voice`×1, `comms:popup`×1, `economy:chargeCredits`×1 |
 | `drill` | `systems/drill.js` | 43 | 0 | `drill:warn`×12, `drill:break`×4, `drill:rockDepleted`×4 |
 | `claims` | `systems/claims.js` | 51 | 14 | `audio:cue`×6, `economy:chargeCredits`×4, `news:publish`×4 |
 | `chronicler` | `systems/chronicler.js` | 0 | 0 | — |
@@ -229,7 +229,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `crew` | `systems/crew.js` | 39 | 10 | `comms:popup`×19, `economy:chargeCredits`×4, `crew:hireDenied`×2 |
 | `bandRadio` | `systems/bandRadio.js` | 10 | 0 | `band:bearingReceipt`×1, `band:bearingRequest`×1, `band:bed`×1 |
 | `plants` | `runtime/plantRuntime.js` | 0 | 0 | — |
-| `onboarding` | `systems/onboarding.js` | 28 | 91 | `hud:firstUse`×5, `comms:popup`×3, `onboarding:rangePrompt`×3 |
+| `onboarding` | `systems/onboarding.js` | 28 | 93 | `hud:firstUse`×5, `comms:popup`×3, `onboarding:rangePrompt`×3 |
 | `masslineHud` | `ui/masslineHud.js` | 0 | 9 | — |
 | `massSeedHud` | `ui/massSeedHud.js` | 0 | 0 | — |
 | `fieldHud` | `ui/fieldHud.js` | 0 | 0 | — |
@@ -237,7 +237,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `planetHud` | `ui/planetHud.js` | 0 | 0 | — |
 | `miningHud` | `ui/miningHud.js` | 0 | 13 | — |
 | `survivalHud` | `ui/survivalHud.js` | 3 | 16 | `audio:cue`×1, `voice:cancel`×1, `voice:clear`×1 |
-| `swarmJuiceHud` | `ui/swarmJuiceHud.js` | 0 | 21 | — |
+| `swarmJuiceHud` | `ui/swarmJuiceHud.js` | 0 | 23 | — |
 | `crucibleFocus` | `ui/crucibleFocus.js` | 0 | 0 | — |
 | `noFireAdvisory` | `data/stationBubbles.js` | 0 | 1 | — |
 | `moralTrapSystem` | *(not found)* | — | — | — |
@@ -254,7 +254,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `worldClock` | `systems/worldClock.js` | 8 | 0 | `audio:cue`×1, `calendar:festival`×1, `calendar:marketDay`×1 |
 | `worldPressure` | `systems/worldPressure.js` | 13 | 0 | `comms:log`×2, `sectorsim:impulse`×2, `news:publish`×1 |
 | `lineProgression` | `systems/lineProgression.js` | 2 | 4 | `line:classChanged`×1, `line:recordStamped`×1 |
-| `save` | `save/saveSystem.js` | 48 | 29 | `save:error`×24, `mode:changed`×4, `save:deleted`×2 |
+| `save` | `save/saveSystem.js` | 49 | 29 | `save:error`×25, `mode:changed`×4, `save:deleted`×2 |
 
 ## Render-phase order (every animation frame)
 

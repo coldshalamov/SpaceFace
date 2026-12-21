@@ -25,6 +25,10 @@ const leases = new WeakMap(), preparations = new WeakSet(), recoveryViews = new 
 export { registerOrchardPoseReader, isCurrentOrchardPoseReader, readOrchardNativePose } from './orchardPoseReader.js';
 
 const rigByPart = new Map(G.rigs.map(r => [r.partId, r]));
+// First-wins inverse of the frozen part list, matching findIndex winner semantics for
+// the motor pair lookup (absent ids keep the -1 sentinel, hence the same refusal path).
+const partIndexById = new Map();
+for (let i = 0; i < G.parts.length; i++) if (!partIndexById.has(G.parts[i].id)) partIndexById.set(G.parts[i].id, i);
 let nextRevision = 1;
 const plain = x => !!x && typeof x === 'object' && !Array.isArray(x);
 const same = (a, b) => {
@@ -122,12 +126,16 @@ function inertTreeUnchanged(value,tree) {
   return tree.entries.every(([key,child])=>{const d=Object.getOwnPropertyDescriptor(value,key);return d && 'value' in d && inertTreeUnchanged(d.value,child);});
 }
 
+// bodyTree is the retained body guard (retained() compares descriptors/values against
+// it). No consumer reads a serialized body contract, so capture materializes none:
+// authored() has already inert-checked the body (plain data descriptors only, no
+// getters/toJSON/value-bearing callbacks for JSON.stringify to invoke).
 function capture(entity, normalizedBody = null) {
   const state = authored(entity, normalizedBody);
   if (!state) throw new Error('invalid_orchard_frame_source');
   return { entity, id:entity.id, life: entity.occupantGeneration, data: entity.data, spec: entity.physicsBody,
     state, finiteMarker: Object.getOwnPropertyDescriptor(entity.data,'orchardFiniteCustody'), progress: state.progress, cycles: state.cycles,
-    bodyTree:retainInertTree(entity.physicsBody), contract: JSON.stringify(entity.physicsBody), stateContract: JSON.stringify(state),
+    bodyTree:retainInertTree(entity.physicsBody), stateContract: JSON.stringify(state),
     values: [...state.progress], root: { x: entity.pos.x, z: entity.pos.z, rot: entity.rot } };
 }
 
@@ -494,7 +502,7 @@ export function prepareOrchardFrameTransfer(candidate, destination, originalCont
     }
     const finiteState=options.finiteState,coldFinite=options.coldMotor===true && ownData(finiteState,['sites']) && finiteCell(finiteState.sites,'anvilOrchard')?.value!=null;
     if(coldFinite && !old.finiteMarker){const descriptors=Object.getOwnPropertyDescriptors(nextData);descriptors.orchardFiniteCustody={value:1,writable:true,configurable:true,enumerable:true};nextData=Object.create(Object.getPrototypeOf(nextData),descriptors);}
-    const next={...old,entity,owner:destination,spec:cache.body,bodyTree:retainInertTree(cache.body),contract:JSON.stringify(cache.body),data:nextData,state:nextState,finiteMarker:Object.getOwnPropertyDescriptor(nextData,'orchardFiniteCustody'),
+    const next={...old,entity,owner:destination,spec:cache.body,bodyTree:retainInertTree(cache.body),data:nextData,state:nextState,finiteMarker:Object.getOwnPropertyDescriptor(nextData,'orchardFiniteCustody'),
       progress:nextState.progress,cycles:nextState.cycles,stateContract:JSON.stringify(nextState),provenance:'cold-adopted',
       bindingRevision:nextRevision++,completedReceipt:null,presentation:null,
       lastTicks:continued?[...predecessor.lastTicks]:[null,null,null],
@@ -966,7 +974,7 @@ function advanceOrchardPair(ctx,rec,p,socket,intent,token) {
   if(!observationMatches(frame,p,origin,ctx.lane.constants)) return false;
   const direction=Math.sign(intent.target-p.values[socket]),nextValues=[...p.values];nextValues[socket]+=direction;
   const finite=finiteStep(p,socket,intent,token,nextValues);if(!finite)return false;
-  const moves=G.rigs.filter(r=>r.socket===socket).map(r=>{const index=G.parts.findIndex(part=>part.id===r.partId);
+  const moves=G.rigs.filter(r=>r.socket===socket).map(r=>{const index=partIndexById.get(r.partId)??-1;
     return {index,...orchardPartPose(index,nextValues),pivot:r.pivot,angle:direction*r.yawSign*Math.PI/60};});
   const clearance=orchardPairClearance(before,p.body.handle,moves,ctx.lane.constants,G);
   if(!clearance.clear) {p.lastRefusal=clearance;return false;}

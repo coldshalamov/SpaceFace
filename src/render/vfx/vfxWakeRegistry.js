@@ -366,7 +366,8 @@ export function buildVfxWakeTable(deps = {}) {
     },
     {
       id: 'apronFlood',
-      wakeWhile: ['docking'],
+      // Model fixtures also exist on station roots without a corridor row.
+      wakeWhile: ['docking', 'lane:stations'],
       run: (host) => {
         const live = host._updateApronFlood() ? 1 : 0;
         sub(host).apronFlood = live;

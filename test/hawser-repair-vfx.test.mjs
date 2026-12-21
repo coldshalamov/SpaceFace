@@ -163,3 +163,51 @@ test('repair particles retain numeric emission sites after actor retirement and 
     } finally { f.out.dispose(); }
   }
 });
+
+test('FX-46 deposited repair matter converges on the measured seam and cools when earned work stops',()=>{
+  const f=fixture();try{
+    assert.ok(f.out.emit(EVENT,f.pulse,f.state));
+    f.state.simTime=1.08;f.out.update(f.state);
+    const slot=f.out.slots.find(s=>s.alive), parcel=f.out.particles.system.particles[0];
+    const radius=()=>Math.hypot(parcel.forceKinematics[0],parcel.forceKinematics[2]);
+    const start=radius(), alpha=()=>f.out.batch.attributes[3].getW(0),lit=alpha();
+    assert.equal(slot.recipe.primitive,'deposition');
+    assert.equal(slot.provenance,'body-surface');
+    f.state.simTime=1.16;f.out.update(f.state);assert.ok(radius()<start);
+    f.state.simTime=1.42;f.out.update(f.state);assert.ok(alpha()<lit*.2);
+    f.state.simTime=1.46;assert.equal(f.out.update(f.state),0);
+  }finally{f.out.dispose();}
+});
+
+test('FX-46 only rescued pods seat hooks and answer with a delayed inward pulse',()=>{
+  for(const outcome of ['rescued','abandoned','ransomed','captured']){
+    const f=fixture();try{
+      assert.ok(f.out.emit('survivorPod:resolved',{outcome,entityId:91,pos:{x:8,z:7}},f.state));
+      const slot=f.out.slots.find(s=>s.alive);
+      assert.equal(slot.recipe.primitive==='capture',outcome==='rescued');
+      assert.equal(slot.recipe.continuous,false);
+      if(outcome==='rescued'){
+        f.state.simTime=1.1;f.out.update(f.state);
+        const b=f.out.batch.attributes;
+        assert.equal(b[1].getX(0),6);assert.equal(b[3].getW(3),0);
+        f.state.simTime=1.32;f.out.update(f.state);
+        assert.equal(b[1].getX(3),1);assert.ok(b[3].getW(3)>0);
+        f.state.simTime=1.8;assert.equal(f.out.update(f.state),0);
+      }
+    }finally{f.out.dispose();}
+  }
+});
+
+test('FX-46 completed foundry placement seats once on the actual part without invented building stages',()=>{
+  const f=fixture(),event='machine:workpiecePlaced';try{
+    const p=projectBridgeEvent(event,{siteId:'foundry',entityId:f.target.id}).flat;
+    assert.ok(f.out.emit(event,p,f.state));
+    assert.equal(f.out.emit(event,p,f.state),false);
+    f.state.simTime=1.3;assert.equal(f.out.update(f.state),1);
+    const s=f.out.slots.find(s=>s.alive);
+    assert.equal(s.target,f.target);assert.equal(s.recipe.continuous,false);
+    f.state.simTime=1.8;assert.equal(f.out.update(f.state),0);
+    assert.equal(f.out.update(f.state),0);
+    assert.equal(f.out.emit(event,{...p,entityId:99},f.state),false);
+  }finally{f.out.dispose();}
+});

@@ -8,6 +8,21 @@ const weaponIds = SHIPPED_WEAPONS.filter((def) => def.id !== 'wpn_incinerator_m'
 const weaponKeys = new Map(weaponIds.map((id, index) => [id, index + 1]));
 export const ACTIVE_COMBAT_BEAM_CAPACITY = 64;
 
+// Planar contacts need no height or independent direction (the endpoints give
+// the heading). Use those three lanes for the two local coordinates and an
+// exact signed integer outside [-pi, pi]. Unseated rays retain the original
+// layout. Never truncate an id or generation to fit the transport.
+const LIFE_BASE = 2 ** 32;
+function contactTag(beam) {
+  if (!beam.blocked || (beam.thermalContact !== 'material' && beam.thermalContact !== 'shield')
+      || !Number.isSafeInteger(beam.contactId) || beam.contactId < 1
+      || !Number.isSafeInteger(beam.contactLife) || beam.contactLife < 1 || beam.contactLife >= LIFE_BASE
+      || !Number.isFinite(beam.contactLocalX) || !Number.isFinite(beam.contactLocalZ)
+      || beam.from.y != null || beam.to.y != null) return 0;
+  const tag = beam.contactId * LIFE_BASE + beam.contactLife;
+  return Number.isSafeInteger(tag) ? (beam.thermalContact === 'material' ? tag : -tag) : 0;
+}
+
 export function canRepresentCombatBeam(payload) {
   return payload?.continuous === true && weaponKeys.has(payload.weaponId)
     && Number.isSafeInteger(payload.ownerGeneration) && payload.ownerGeneration > 0
@@ -16,11 +31,16 @@ export function canRepresentCombatBeam(payload) {
 
 export function fillCombatBeamRows(state, { beams, beamCapacity }) {
   let count = 0;
+  let requested = 0;
   for (const beam of state.combat?.beams ?? []) {
     const key = weaponKeys.get(beam.weaponId);
     if (!key || !Number.isSafeInteger(beam.sourceLife) || beam.sourceLife < 1
         || !Number.isSafeInteger(beam.beamBurst) || beam.beamBurst < 1) continue;
-    if (count >= beamCapacity) return count + 1;
+    // Count every representable beam (the projectile writer's precedent): the return
+    // value is the true requested total, so saved maxima can size a candidate past
+    // the cap instead of stalling at cap + 1 forever.
+    requested++;
+    if (count >= beamCapacity) continue;
     const offset = count++ * BEAM.STRIDE;
     beams[offset + BEAM.OWNER_ID] = beam.ownerId;
     beams[offset + BEAM.OWNER_GENERATION] = beam.sourceLife;
@@ -28,15 +48,16 @@ export function fillCombatBeamRows(state, { beams, beamCapacity }) {
     beams[offset + BEAM.MOUNT_SLOT] = mount ? Number(mount) : 0;
     beams[offset + BEAM.WEAPON_KEY] = key;
     beams[offset + BEAM.FROM_X] = beam.from.x;
-    beams[offset + BEAM.FROM_Y] = beam.from.y ?? 0.35;
+    const tag = contactTag(beam);
+    beams[offset + BEAM.FROM_Y] = tag ? beam.contactLocalX : beam.from.y ?? 0.35;
     beams[offset + BEAM.FROM_Z] = beam.from.z;
     beams[offset + BEAM.TO_X] = beam.to.x;
-    beams[offset + BEAM.TO_Y] = beam.to.y ?? 0.35;
+    beams[offset + BEAM.TO_Y] = tag ? beam.contactLocalZ : beam.to.y ?? 0.35;
     beams[offset + BEAM.TO_Z] = beam.to.z;
-    beams[offset + BEAM.DIR] = Math.atan2(beam.to.z - beam.from.z, beam.to.x - beam.from.x);
+    beams[offset + BEAM.DIR] = tag || Math.atan2(beam.to.z - beam.from.z, beam.to.x - beam.from.x);
     beams[offset + BEAM.BURST] = beam.beamBurst;
   }
-  return count;
+  return requested;
 }
 
 export function createCombatBeamDrawView() {
@@ -82,13 +103,22 @@ export function createCombatBeamDrawView() {
       beam.beamBurst = rows[at + BEAM.BURST];
       beam.weaponId = weaponIds[rows[at + BEAM.WEAPON_KEY] - 1];
       beam.hardpointIdx = hardpointIdx;
-      beam.dir = rows[at + BEAM.DIR];
+      const dir = rows[at + BEAM.DIR];
+      const tag = Math.abs(dir) >= LIFE_BASE ? Math.abs(dir) : 0;
+      beam.sourceLife = beam.ownerGeneration;
+      beam.blocked = !!tag;
+      beam.contactId = tag ? Math.floor(tag / LIFE_BASE) : null;
+      beam.contactLife = tag ? tag % LIFE_BASE : null;
+      beam.thermalContact = tag ? (dir > 0 ? 'material' : 'shield') : null;
+      beam.contactLocalX = tag ? rows[at + BEAM.FROM_Y] : null;
+      beam.contactLocalZ = tag ? rows[at + BEAM.TO_Y] : null;
       beam.from.x = rows[at + BEAM.FROM_X];
-      beam.from.y = rows[at + BEAM.FROM_Y];
+      beam.from.y = tag ? 0.35 : rows[at + BEAM.FROM_Y];
       beam.from.z = rows[at + BEAM.FROM_Z];
       beam.to.x = rows[at + BEAM.TO_X];
-      beam.to.y = rows[at + BEAM.TO_Y];
+      beam.to.y = tag ? 0.35 : rows[at + BEAM.TO_Y];
       beam.to.z = rows[at + BEAM.TO_Z];
+      beam.dir = tag ? Math.atan2(beam.to.z - beam.from.z, beam.to.x - beam.from.x) : dir;
       beam.origin = beam.from;
       beam.sequence = frame.sequence;
       beam.tick = frame.coverageTick;

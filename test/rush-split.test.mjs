@@ -4,7 +4,7 @@ import { AI_CONTRACT_VERSION, ManeuverKind } from '../src/ai/contracts.js';
 import { authorizeAIEngagement } from '../src/ai/engagementAuthority.js';
 import { consumePhysicsCommand, queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { createSimulation } from '../src/core/sim.js';
-import { SpatialHash } from '../src/core/spatialHash.js';
+import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
 import { combat } from '../src/systems/combat.js';
 import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
@@ -32,8 +32,7 @@ function arena(t) {
       activity: { kind: 'attack_run', startedTick: 0 }, huntPlayer: true, forcePlayerTarget: true,
       hostileTeams: [0], roe: 'weapons_free', motive: 'arena_contract',
       engagementTrigger: 'authorized_hostile_spawn', zoneId: 'foundry', approachTelegraph: 'engine_flare' } } }));
-  state.spatialHash = new SpatialHash();
-  state.spatialHash.rebuild(state.entityList);
+  primeCoreRows(state); // publish the step grid on the real roster; core preStep republishes it every tick
   const step = () => { sim.runTicks(1); return consumePhysicsCommand(guard); };
   assert.ok(step()?.control);
   return { state, helpers, pilot, guard, wing, step, bus: sim.bus, brain: helpers.aiCore, cast: helpers.aiFighterCast };

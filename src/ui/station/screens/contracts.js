@@ -1727,9 +1727,7 @@ export function createContractsScreen(ctx) {
         && offerTermsKey(missionId, ctx.state || {}) === token.terms);
       if (!stillValid) return false;
       acceptMission(acc);
-      if (fromRect && !reducedMotion() && typeof setTimeout === 'function') {
-        setTimeout(() => flyHomeTrack(missionId, fromRect), 160);
-      }
+      if (fromRect && !reducedMotion()) later(() => flyHomeTrack(missionId, fromRect), 160);
       return true;
     };
     if (reducedMotion() || typeof requestAnimationFrame !== 'function'
@@ -1747,7 +1745,7 @@ export function createContractsScreen(ctx) {
       try {
         if (bead && bead.isConnected) {
           bead.setAttribute('r', '4.5');
-          setTimeout(() => { if (bead.isConnected) bead.setAttribute('r', '2.5'); }, 280);
+          later(() => { if (bead.isConnected) bead.setAttribute('r', '2.5'); }, 280);
         }
       } catch (_) { /* cosmetic */ }
       commit();
@@ -1796,7 +1794,8 @@ export function createContractsScreen(ctx) {
       dot.appendChild(motion);
       ov.append(trail, dot);
       el.appendChild(ov);
-      setTimeout(() => { if (ov.isConnected) ov.remove(); }, 650);
+      const remove = () => ov.remove?.();
+      later(remove, 650, remove);
     } catch (_) { /* cosmetic */ }
   }
 
@@ -1967,10 +1966,12 @@ export function createContractsScreen(ctx) {
     const adventure = ev.target.closest('[data-adventure-option]');
     if (adventure) {
       const state = ctx.state || {};
+      const stamp = visit;
       const chosen = await chooseAdventureDecision(state, adventure.getAttribute('data-adventure-id'), adventure.getAttribute('data-adventure-option'), {
         bus: ctx.bus,
       });
-      renderAll(state);
+      if (!visitIsLive(stamp)) return;
+      renderAll(ctx.state || state);
       if (ctx.bus) ctx.bus.emit('audio:cue', { id: chosen && chosen.ok ? 'ui_accept' : 'ui_deny' });
       return;
     }
@@ -1994,20 +1995,55 @@ export function createContractsScreen(ctx) {
     select(rows[next].getAttribute('data-mid'), true);
   });
 
-  async function waitForHoldClear(offer, timeoutMs) {
+  // Only the visible visit may paint. A pending mission request still belongs to
+  // the simulation and must not be sent twice if the player reopens this board.
+  let visit = 0;
+  let visible = false;
+  const visitTimers = new Map();
+  const acceptsInFlight = new Set();
+  const visitIsLive = stamp => visible && stamp === visit;
+  function later(fn, ms, cancel) {
+    if (!visible) { cancel?.(); return; }
+    const id = setTimeout(() => {
+      visitTimers.delete(id);
+      fn();
+    }, ms);
+    visitTimers.set(id, cancel);
+  }
+  function endVisit() {
+    visible = false;
+    visit++;
+    for (const [id, cancel] of visitTimers) {
+      clearTimeout(id);
+      cancel?.();
+    }
+    visitTimers.clear();
+  }
+
+  async function waitForHoldClear(offer, timeoutMs, stamp) {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
+      if (!visitIsLive(stamp)) return false;
       const now = missionDossierReadiness(offer, ctx.state || {});
       if (!now || !openingHoldBlocker(now.blocker)) return true;
-      await new Promise((resolve) => setTimeout(resolve, SALE_SETTLE_POLL_MS));
+      await new Promise(resolve => later(resolve, SALE_SETTLE_POLL_MS, resolve));
     }
     return false;
   }
 
   async function acceptMission(acc) {
-    if (!acc || acc.disabled) return;
-    acc.disabled = true;
+    if (!visible || !acc || acc.disabled) return;
     const missionId = acc.getAttribute('data-accept');
+    // A return to the board while the first accept is still on the lane repaints a live key;
+    // a second press must not send a second intent for the same contract.
+    if (acceptsInFlight.has(String(missionId))) return;
+    acc.disabled = true;
+    acceptsInFlight.add(String(missionId));
+    try { await acceptMissionInVisit(missionId, visit); }
+    finally { acceptsInFlight.delete(String(missionId)); }
+  }
+
+  async function acceptMissionInVisit(missionId, stamp) {
     const state = ctx.state || {};
     const stationId = state.ui && state.ui.dockedStationId;
     const offer = offers(state).find((row) => String(mid(row)) === String(missionId));
@@ -2023,7 +2059,9 @@ export function createContractsScreen(ctx) {
         // The sale is settled by the sim and reaches this mirror a reply later; a fixed wait raced
         // it on a busy machine and the accept then refused on hold space. Accept once the hold
         // blocker is gone (or give the ordinary accept its own answer after two seconds).
-        await waitForHoldClear(offer, SALE_SETTLE_TIMEOUT_MS);
+        await waitForHoldClear(offer, SALE_SETTLE_TIMEOUT_MS, stamp);
+        // the player left during the sale settle: the sale stands, the accept was never sent
+        if (!visitIsLive(stamp)) return;
       }
     }
     const shown = presentSurfaceDecisions(state, stationId, 'contracts');
@@ -2035,17 +2073,19 @@ export function createContractsScreen(ctx) {
       const option = match.options.find((row) => row.effect && row.effect.missionId === missionId);
       const chosen = await chooseAdventureDecision(state, match.id, option.id, { bus: ctx.bus });
       accepted = !!(chosen && chosen.ok);
-      ctx.bus.emit('audio:cue', { id: accepted ? 'ui_accept' : 'ui_deny' });
     } else if (ctx.bus) {
       const res = await acceptMissionOnLane(ctx.bus, missionId);
       accepted = !!(res && res.ok);
-      ctx.bus.emit('audio:cue', { id: accepted ? 'ui_accept' : 'ui_deny' });
     }
+    // The verdict outlived the visit: the contract (if taken) is the sim's and shows in YOURS on
+    // the next open; this visit's receipt, cue and repaint belong to a board that is gone.
+    if (!visitIsLive(stamp)) return;
+    if (ctx.bus) ctx.bus.emit('audio:cue', { id: accepted ? 'ui_accept' : 'ui_deny' });
     if (accepted) {
       acceptedThisVisit.add(String(missionId));
       if (offer) acceptedOfferById.set(String(missionId), offer);
     }
-    setTimeout(() => renderAll(state), 60);
+    later(() => renderAll(ctx.state || state), 60);
   }
 
   // A collateral-bearing Accept is held: pointer down arms, up / cancel / leave lets go; keyboard
@@ -2135,16 +2175,17 @@ export function createContractsScreen(ctx) {
     if (trk) {
       const id = trk.getAttribute('data-track');
       if (ctx.bus) { ctx.bus.emit('ui:trackMission', { missionId: id }); ctx.bus.emit('audio:cue', { id: 'ui_accept' }); }
-      setTimeout(() => renderAll(ctx.state || {}), 60);
+      later(() => renderAll(ctx.state || {}), 60);
     }
   });
 
-  const onMissionChanged = () => renderAll(ctx.state || {});
+  const onMissionChanged = () => { if (visible) renderAll(ctx.state || {}); };
   if (ctx.bus && ctx.bus.on) ctx.bus.on('mission:updated', onMissionChanged);
 
   return {
     el,
     onShow(c) {
+      visible = true;
       const next = c || ctx;
       applyShowOptions(next || {});
       if (next.state?.ui?.dockedStationId === 'station_helios') {
@@ -2164,11 +2205,13 @@ export function createContractsScreen(ctx) {
       // back (P04); an unfinished hold retracts exactly as it always has.
       cancelPendingCommit();
       endHold();
+      endVisit();
       // The receipt belongs to this visit only: the next time the board opens, it opens on a posted job.
       acceptedThisVisit.clear();
       acceptedOfferById.clear();
     },
     dispose() {
+      endVisit();
       cinderglassContact.destroy();
       if (ctx.bus && ctx.bus.off) ctx.bus.off('mission:updated', onMissionChanged);
       releaseTarget?.removeEventListener?.('pointerup', onPointerReleased, true);

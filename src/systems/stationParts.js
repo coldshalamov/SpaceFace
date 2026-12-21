@@ -84,9 +84,18 @@ export function createStationParts() {
         if (typeof off === 'function') this._unsubs.push(off);
       };
       on('sector:enter', () => { this._nextSyncAt = 0; this._sync(); });
-      on('save:loaded', () => { this._sparkAt.clear(); this._restoreMirror(); this._nextSyncAt = 0; this._sync(); });
+      // Entity ids recycle (the allocator hands a retired slot to the next spawn), so a
+      // body-id binding from the outgoing session must not survive a load or a new game:
+      // the _sync below re-registers only bodies that are actually live. Same precedent
+      // as asteroidFormations clearing its destroyed-body set on save:loaded.
+      on('save:loaded', () => {
+        this._sparkAt.clear();
+        this._partStationByBody?.clear(); this._welderBodyIds?.clear(); this._wreckBodyIds?.clear();
+        this._restoreMirror(); this._nextSyncAt = 0; this._sync();
+      });
       on('game:newGame', () => {
         this._sparkAt.clear();
+        this._partStationByBody?.clear(); this._welderBodyIds?.clear(); this._wreckBodyIds?.clear();
         const bag = stationPartsBag(this.state);
         if (bag) for (const k of Object.keys(bag)) delete bag[k];
         this._writeMirror();
@@ -219,6 +228,13 @@ export function createStationParts() {
       return found;
     },
     _removeEntity(e) {
+      // Unbind the body's id in the same breath: ids recycle, and a stale binding would
+      // name this station for whatever hull takes the slot next.
+      if (e && e.id != null) {
+        this._partStationByBody?.delete(e.id);
+        this._welderBodyIds?.delete(e.id);
+        this._wreckBodyIds?.delete(e.id);
+      }
       if (e && e.alive !== false && typeof this.helpers?.removeEntity === 'function') {
         try { this.helpers.removeEntity(e.id); } catch (_) { /* already retired */ }
       }
@@ -485,8 +501,12 @@ export function createStationParts() {
       // from the live scans, the spawn-time body->station map still names its station.
       const mappedStationId = this._partStationByBody?.get(p.id) || null;
       // The welder falling is the contest: stamp the replacement muster time now; _sync freezes
-      // the repair clock until the replacement crew arrives.
-      if (data.stationPartWelder === true || this._welderBodyIds?.has(p.id)) {
+      // the repair clock until the replacement crew arrives. The id set is only a fallback for
+      // a body that already retired from the live scans — a live victim without the welder
+      // flag is a different hull that recycled the slot, never the crew (the same guard the
+      // retired-tank branch below already applies).
+      const retiredWelder = !victim && this._welderBodyIds?.has(p.id);
+      if (data.stationPartWelder === true || retiredWelder) {
         const stationId = data.welderForStationId || mappedStationId;
         if (stationId) {
           const def = STATION_PART_DEFS.fuelTank;
@@ -588,7 +608,11 @@ export function createStationParts() {
         if (e.data.stationPartWelder === true) this._registerBody(e, e.data.welderForStationId);
         else if (e.data.stationPartId === 'fuelTank') this._registerBody(e, e.data.stationId);
       }
-      if (this._partBodyScratch) this._partBodyScratch.length = 0;
+      // No scratch clear yet: the orphan pass below reuses this same scan instead of
+      // re-querying the lanes. Bodies the repair accounting removes read alive === false
+      // (removeEntity stamps it synchronously); bodies it spawns sit on a live station
+      // by construction and face the orphan check on the next sync — the same timing
+      // _ensurePart's own spawns already had.
       // Repair accounting settles first. A repairing row with no finite deadline (a legacy
       // 'destroyed' row normalized on load, a hand-corrupt save) gets a fresh full crew window
       // now — it must never sit down forever. While the station is here and its welder is dead
@@ -632,12 +656,11 @@ export function createStationParts() {
       const stations = this._stations();
       const liveIds = new Set(stations.map((s) => s.data.stationId));
       // Orphans: parts whose station left the sector go with it — no husk drifting in a
-      // neighbour's airspace, no welder holding a post in an empty sector.
-      const partBodies = queryTypes(state, ['payload', 'drone'],
-        this._partBodyScratch || (this._partBodyScratch = []), this._order(state));
+      // neighbour's airspace, no welder holding a post in an empty sector. Reuses the
+      // register scan above (ownedBodies); see the note there.
       const orphans = [];
-      for (let i = 0; i < partBodies.length; i++) {
-        const e = partBodies[i];
+      for (let i = 0; i < ownedBodies.length; i++) {
+        const e = ownedBodies[i];
         if (!e || e.alive === false || !e.data) continue;
         const ownerStationId = e.data.stationPartWelder === true ? e.data.welderForStationId : e.data.stationId;
         if ((e.data.stationPartId === 'fuelTank' || e.data.stationPartWelder === true)

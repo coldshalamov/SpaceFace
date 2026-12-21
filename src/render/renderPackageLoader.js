@@ -139,14 +139,14 @@ export function createRenderPackageLoader(options = {}) {
       // the worker that the new caller also needs.
       const resolved = metadataOrUrl && typeof metadataOrUrl === 'object'
         ? { metadata: metadataOrUrl, baseUrl: decodeOptions.baseUrl || '' }
-        : await admission.wait(resolveMetadata(metadataOrUrl, decodeOptions, fetchImpl, 'no-cache'));
+        : await admission.wait(resolveMetadata(metadataOrUrl, admission.signal, fetchImpl, 'no-cache'));
       try {
         return await admission.wait(loadResolved(resolved.metadata, resolved.baseUrl, expectedContentHash, expectedRuntimeHash, decodeOptions, admission, metadataOrUrl));
       } catch (error) {
         // A stale immutable cache may win once at Electron's persistent origin.
         if (!isStalePackageCacheError(error) || typeof metadataOrUrl !== 'string') throw error;
         admission.assertActive();
-        const reloaded = await admission.wait(resolveMetadata(metadataOrUrl, decodeOptions, fetchImpl, 'reload'));
+        const reloaded = await admission.wait(resolveMetadata(metadataOrUrl, admission.signal, fetchImpl, 'reload'));
         return await admission.wait(loadResolved(reloaded.metadata, reloaded.baseUrl, expectedContentHash, expectedRuntimeHash, decodeOptions, admission, metadataOrUrl));
       }
     } finally {
@@ -247,7 +247,24 @@ export function createRenderPackageLoader(options = {}) {
         joinDecode(existing);
         promoteEntry(existing, activeDecodeClass());
       }
-      const loaded = await existing.promise;
+      let loaded;
+      try {
+        loaded = await existing.promise;
+      } catch (error) {
+        // A sibling borrower's departure (or an eviction) aborts the shared entry's
+        // admission with someone else's reason; that abort is not this borrower's. A
+        // departed consumer resolves null exactly as the settled path below does, an
+        // evicted generation retries fresh, and only a genuine decode failure — which
+        // is published to every borrower — rethrows.
+        requestAdmission.assertActive();
+        if (!decodeConsumerActive()) return null;
+        if (existing.evicted) {
+          if (cache.get(contentHash) === existing) cache.delete(contentHash);
+          if (resident) return null;
+          return loadResolved(metadata, baseUrl, expectedHash, expectedRuntime, loadOptions, requestAdmission, metadataUrl);
+        }
+        throw error;
+      }
       requestAdmission.assertActive();
       if (existing.evicted) {
         if (cache.get(contentHash) === existing) cache.delete(contentHash);
@@ -341,12 +358,16 @@ export function createRenderPackageLoader(options = {}) {
           throw error;
         });
       })
-      // A decode that bailed for liveness leaves the cache in this turn. Queued
-      // behind the paced compile lane it would hand a later live joiner null.
-      .then((decoded) => (decoded ? scheduleGltfCompile(() => {
-        if (!isLive()) return abandonDecode(decoded);
-        return preparePackageTail(decoded);
-      }, entry.decodeClass, entry.promise) : abandonDecode(null)));
+      .then((decoded) => {
+        // A decoder can return a full scene after its owner has gone. Release
+        // it now, even if a paused renderer never grants another compile turn.
+        if (!decoded || !isLive()) return abandonDecode(decoded);
+        return scheduleGltfCompile(() => {
+          // The last consumer can also leave while live work waits its turn.
+          if (!isLive()) return abandonDecode(decoded);
+          return preparePackageTail(decoded);
+        }, entry.decodeClass, entry.promise);
+      });
 
     function abandonDecode(decoded, resources) {
       disposeDecodedResources(decoded, resources);
@@ -638,7 +659,7 @@ export function createRenderPackageLoader(options = {}) {
   });
 }
 
-function createLoadedPackage(metadata, decoded, renderUrl, lifecycle, prepared = null, counters = null, plan = null) {
+export function createLoadedPackage(metadata, decoded, renderUrl, lifecycle, prepared = null, counters = null, plan = null) {
   const template = decoded?.scene || decoded;
   assertSceneRoot(template, metadata);
   const instancePlan = plan || buildInstancePlan(template, metadata, counters);
@@ -729,7 +750,34 @@ function buildInstancePlan(template, metadata, counters = null) {
   const seenTextures = new Set();
   const berthLenses = metadata.assetId === 'sf.render.helios-trade-hub' ? [] : null;
 
-  const visit = (object, parentIndex) => {
+  // Instance roots retain the template transform. Store boxes in root-local
+  // coordinates so placement, normalization and recentering apply exactly once.
+  const full = new THREE.Box3();
+  const shared = new THREE.Box3();
+  const tiers = new Map();
+  const tags = new Map((metadata.runtime?.primitives || []).map(p => [p.name, p.tags?.lod]));
+  const visit = (object, parentIndex, parentMatrix = null, inherited = null) => {
+    const matrix = new THREE.Matrix4();
+    if (parentMatrix) {
+      if (object.matrixAutoUpdate) matrix.compose(object.position, object.quaternion, object.scale);
+      else matrix.copy(object.matrix);
+      matrix.premultiply(parentMatrix);
+    }
+    const tier = object.userData?.spacefaceTags?.lod || tags.get(object.name)
+      || /^lod[012](?=[_-])/i.exec(object.name)?.[0].toLowerCase() || inherited;
+    const geometry = object.geometry;
+    if (geometry?.computeBoundingBox) {
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
+      if (geometry.boundingBox && !geometry.boundingBox.isEmpty()) {
+        const box = geometry.boundingBox.clone().applyMatrix4(matrix);
+        full.union(box);
+        if (!tier) shared.union(box);
+        else {
+          if (!tiers.has(tier)) tiers.set(tier, new THREE.Box3());
+          tiers.get(tier).union(box);
+        }
+      }
+    }
     assertRigidPlanNode(object, metadata);
     const planIndex = entries.length;
     entries.push({
@@ -760,9 +808,20 @@ function buildInstancePlan(template, metadata, counters = null) {
     const recordIds = readSemanticRecordIds(object, records, indexByRecordId, planIndex);
     if (recordIds) entries[planIndex].recordIds = recordIds;
 
-    for (const child of object.children) visit(child, planIndex);
+    for (const child of object.children) visit(child, planIndex, matrix, tier);
   };
   visit(template, -1);
+  const stamp = box => box.isEmpty() ? null : deepFreeze({
+    center: box.getCenter(new THREE.Vector3()).toArray(),
+    size: box.getSize(new THREE.Vector3()).toArray(),
+  });
+  const packageBounds = stamp(full);
+  const tierBounds = {};
+  if (tiers.size) {
+    for (const level of SHIP_TIER_LEVELS) tierBounds[level] = null;
+    for (const [level, box] of tiers) tierBounds[level] = stamp(box.union(shared));
+  }
+  Object.freeze(tierBounds);
 
   for (const recordId of records.keys()) {
     if (!indexByRecordId.has(recordId)) {
@@ -791,6 +850,7 @@ function buildInstancePlan(template, metadata, counters = null) {
 
   return Object.freeze({
     entries,
+    packageBounds, tierBounds,
     templateNodes: new Set(entries.map((entry) => entry.source)),
     resources,
     nodePlanIndices,
@@ -1025,6 +1085,7 @@ function compileFlightLayout(plan, prepared) {
 
 class LoadedRenderPackage {
   #flightLayout;
+  #hullBindings;
   #template;
   #lifecycle;
   #counters;
@@ -1042,6 +1103,8 @@ class LoadedRenderPackage {
       resources: { value: Object.freeze([...resources]), enumerable: true },
       prepared: { value: prepared, enumerable: true },
       /** Verified package-carried ship tiers (null for non-ship packages). */
+      packageBounds: { value: plan?.packageBounds ?? null, enumerable: true },
+      tierBounds: { value: plan?.tierBounds ?? null, enumerable: true },
       shipTiers: { value: shipTiers, enumerable: true },
       /** Node count of the load-time instance plan; the per-instance work is exactly this many. */
       planNodeCount: { value: plan ? plan.nodeCount : 0, enumerable: true },
@@ -1099,7 +1162,22 @@ class LoadedRenderPackage {
     this.released = false;
   }
 
+  // Owned by this decoded generation. Neither the compiler nor any live owner
+  // is retained. Device loss retires GPU admissions, not these CPU indices.
+  hullBindingsFor(record, compile) {
+    if (!this.shipTiers?.complete || !this.metadata.runtime || this.evicted || this.released
+        || !this.prepared || record.renderPackage !== this || record.url !== this.prepared.url
+        || record.primitives !== this.prepared.primitives || record.markers !== this.prepared.markers
+        || record.motionBank?.bank !== this.prepared.motionBank?.bank) return null;
+    return this.#hullBindings ??= compile(record, this.#plan.entries,
+      record.motionBank?.bank && isFlightStaticRenderPackageEligible(record)
+        ? (this.#flightLayout ??= compileFlightLayout(this.#plan, this.prepared)) : null);
+  }
+
+  get hullBindings() { return this.#hullBindings ?? null; }
+
   markEvicted() {
+    this.#hullBindings = undefined;
     // The decoded source graph is retiring; instances own distinct Object3Ds.
     for (const entry of this.#plan?.entries || []) entry.source.castShadow = false;
     this.released = true;
@@ -1217,6 +1295,8 @@ class LoadedRenderPackage {
       root.userData = {
         ...(root.userData || {}),
         ...(instanceOptions.userData || {}),
+        packageBounds: this.packageBounds,
+        tierBounds: this.tierBounds,
         spacefaceRenderPackage: {
           assetId: metadata.assetId,
           contentHash: metadata.contentHash,
@@ -1328,6 +1408,8 @@ class LoadedRenderPackage {
           assetId: this.assetId,
           contentHash: this.contentHash,
         },
+        packageBounds: this.packageBounds,
+        tierBounds: this.tierBounds,
         spacefaceFlightRenderPackage: {
           schema: 'spaceface.flightRenderPackage.v1',
           route: 'flight-static-v3',
@@ -1487,14 +1569,28 @@ function computeRuntimePackageSignature(metadata) {
   });
 }
 
-async function resolveMetadata(metadataOrUrl, options, fetchImpl, cacheMode = 'no-cache') {
+function throwIfAborted(signal) {
+  if (!signal || !signal.aborted) return;
+  if (signal.reason !== undefined) throw signal.reason;
+  const error = new Error('Render package request aborted.');
+  error.name = 'AbortError';
+  throw error;
+}
+
+async function resolveMetadata(metadataOrUrl, signal, fetchImpl, cacheMode = 'no-cache') {
   if (typeof metadataOrUrl !== 'string' || !metadataOrUrl) {
     throw new Error('Render package loader requires metadata or a render-package.json URL.');
   }
   if (typeof fetchImpl !== 'function') throw new Error('Render package loader requires fetch to load metadata URLs.');
-  const response = await fetchImpl(metadataOrUrl, { cache: cacheMode });
+  // The request admission owns this fetch: disposal or the caller's own abort stops the
+  // download instead of letting it run on unwatched. admission.wait() still owns releasing
+  // the caller if an injected fetch ignores the signal.
+  throwIfAborted(signal);
+  const response = await fetchImpl(metadataOrUrl, signal ? { cache: cacheMode, signal } : { cache: cacheMode });
+  throwIfAborted(signal);
   if (!response.ok) throw new Error(`Render package metadata fetch failed: HTTP ${response.status} ${metadataOrUrl}`);
   const metadata = await response.json();
+  throwIfAborted(signal);
   const responseUrl = typeof response.url === 'string' && response.url
     ? response.url
     : metadataOrUrl;
@@ -1514,95 +1610,114 @@ function isStalePackageCacheError(error) {
 // failed the boot closed (D188: every in-flight package died at its own +90s under Fast 3G).
 const RENDER_PACKAGE_FETCH_STALL_MS = 90000;
 
-async function fetchRenderPackageBytes(fetchImpl, url, cacheMode, onProgress) {
-  const response = await fetchImpl(url, { cache: cacheMode });
-  if (!response.ok) throw new Error(`Render package GLB fetch failed: HTTP ${response.status} ${url}`);
-  const body = response.body;
-  if (!body || typeof body.getReader !== 'function') {
-    // No streaming surface (older engines, injected test fetch): whole-read. Progress cannot
-    // be observed here, so callers' stall bounds degrade to their original fixed-wall shape.
-    return new Uint8Array(await response.arrayBuffer());
-  }
-  const reader = body.getReader();
-  const chunks = [];
-  let received = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (value) {
-      chunks.push(value);
-      received += value.byteLength;
-      if (typeof onProgress === 'function') onProgress(value.byteLength);
-    }
-  }
-  const bytes = new Uint8Array(received);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes;
+// Only use a preallocated output when both the package and the wire agree on
+// the size of the decoded body. A compressed Content-Length counts wire bytes.
+function canStreamIntoExactBuffer(response, expected) {
+  if (!Number.isSafeInteger(expected) || expected <= 0) return false;
+  const headers = response.headers;
+  const length = headers?.get?.('content-length');
+  const encoding = headers?.get?.('content-encoding');
+  return /^\d+$/.test(length) && Number(length) === expected
+    && (!encoding || encoding.trim().toLowerCase() === 'identity');
 }
 
-async function fetchWithStallBound(fetchImpl, url, cacheMode, onProgress, stallMs = RENDER_PACKAGE_FETCH_STALL_MS) {
-  if (typeof AbortController === 'undefined' || typeof setTimeout !== 'function'
-      || typeof clearTimeout !== 'function') {
-    return fetchRenderPackageBytes(fetchImpl, url, cacheMode, onProgress);
-  }
+async function fetchWithStallBound(fetchImpl, url, cache, expected, onProgress, { signal, stallMs = RENDER_PACKAGE_FETCH_STALL_MS }) {
+  throwIfAborted(signal);
   const controller = new AbortController();
-  let stallTimer = null;
-  const armStall = () => {
-    if (stallTimer != null) clearTimeout(stallTimer);
-    stallTimer = setTimeout(() => {
-      stallTimer = null;
-      const error = new Error(
-        `[render-package] render.glb fetch stalled for ${stallMs}ms: ${url}`,
-      );
+  const abort = () => controller.abort(signal.reason);
+  let onAbort;
+  const stalled = new Promise((_, reject) => {
+    onAbort = () => reject(controller.signal.reason);
+    controller.signal.addEventListener('abort', onAbort, { once: true });
+  });
+  let timer = null;
+  let reader = null;
+  let consumed = false;
+  const arm = () => {
+    if (timer !== null) clearTimeout(timer);
+    timer = setTimeout(() => {
+      const error = new Error(`[render-package] render.glb fetch stalled for ${stallMs}ms: ${url}`);
       error.name = 'TimeoutError';
       controller.abort(error);
     }, stallMs);
-    if (stallTimer && typeof stallTimer.unref === 'function') stallTimer.unref();
+    timer?.unref?.();
   };
-  const disarmStall = () => {
-    if (stallTimer != null) {
-      clearTimeout(stallTimer);
-      stallTimer = null;
+
+  async function receive() {
+    const response = await fetchImpl(url, { cache, signal: controller.signal });
+    // An abandoned fetch may deliver headers after its owner has already left.
+    throwIfAborted(controller.signal);
+    if (!response.ok) throw new Error(`Render package GLB fetch failed: HTTP ${response.status} ${url}`);
+    arm();
+    if (typeof response.body?.getReader !== 'function') {
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      return { bytes, received: bytes.byteLength };
     }
-  };
-  // Headers can stall exactly like the body: arm before the request and re-arm on every chunk.
-  armStall();
+    reader = response.body.getReader();
+    const exact = canStreamIntoExactBuffer(response, expected) ? new Uint8Array(expected) : null;
+    const chunks = exact ? null : [];
+    let received = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      throwIfAborted(controller.signal);
+      if (done) { consumed = true; break; }
+      if (!value?.byteLength) continue;
+      arm();
+      if (typeof onProgress === 'function') onProgress(value.byteLength);
+      throwIfAborted(controller.signal);
+      const offset = received;
+      received += value.byteLength;
+      // The manifest bounds decoded bytes even for compressed and headerless
+      // responses. A stale stream that keeps flowing will never hit the stall timer.
+      if (received > expected) return { bytes: null, received };
+      if (exact) exact.set(value, offset);
+      else chunks.push(value);
+    }
+    if (received !== expected) return { bytes: null, received };
+    if (exact) return { bytes: exact, received };
+    const bytes = new Uint8Array(received);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return { bytes, received };
+  }
+
+  signal?.addEventListener('abort', abort, { once: true });
   try {
-    return await fetchRenderPackageBytes(
-      (href, init) => fetchImpl(href, { ...init, signal: controller.signal }),
-      url,
-      cacheMode,
-      (byteLength) => {
-        armStall();
-        if (typeof onProgress === 'function') onProgress(byteLength);
-      },
-    );
+    arm();
+    // One race for headers and body. A non-cooperative reader cannot hold the
+    // caller indefinitely, even if cancellation itself never resolves.
+    return await Promise.race([receive(), stalled]);
   } finally {
-    disarmStall();
+    signal?.removeEventListener('abort', abort);
+    controller.signal.removeEventListener('abort', onAbort);
+    if (timer !== null) clearTimeout(timer);
+    if (reader) {
+      if (!consumed) {
+        try { reader.cancel?.()?.catch?.(() => {}); } catch { /* best effort */ }
+      }
+      try { reader.releaseLock?.(); } catch { /* pending read */ }
+    }
   }
 }
 
-export async function fetchVerifiedRenderBytes(
-  fetchImpl, url, metadata, onProgress = null, { stallMs = RENDER_PACKAGE_FETCH_STALL_MS } = {},
-) {
-  const read = async (cache) => fetchWithStallBound(fetchImpl, url, cache, onProgress, stallMs);
-  // First-party packages verify once at build time (the asset index pins every contentHash and
-  // provenance SHA-256), so the runtime check is the declared byte length. Package URLs are
-  // content-hash immutable, so force-cache skips the ETag revalidation round-trip 'no-cache' paid
-  // per fetch; a truncated or stale-cached body re-reads once via 'reload' below (D188 streaming
-  // and the stall bound are unchanged).
-  let bytes = await read('force-cache');
-  if (bytes.byteLength !== metadata.render.bytes) {
-    bytes = await read('reload');
+// Release metadata pins the identity. Both GLB and external resources retry a
+// stale immutable read once, without publishing partial bytes or retrying aborts.
+async function fetchSizedBytes(fetchImpl, url, expected, onProgress, options, label) {
+  const read = cache => fetchWithStallBound(fetchImpl, url, cache, expected, onProgress, options);
+  let result = await read('force-cache');
+  if (result.received !== expected) result = await read('reload');
+  if (result.received !== expected) {
+    throw new Error(`${label}: ${result.received} != ${expected}.`);
   }
-  if (bytes.byteLength !== metadata.render.bytes) {
-    throw new Error(`Render package byte length mismatch for ${metadata.assetId}: ${bytes.byteLength} != ${metadata.render.bytes}.`);
-  }
-  return bytes;
+  return result.bytes;
+}
+
+export async function fetchVerifiedRenderBytes(fetchImpl, url, metadata, onProgress = null, options = {}) {
+  return fetchSizedBytes(fetchImpl, url, metadata.render.bytes, onProgress, options,
+    `Render package byte length mismatch for ${metadata.assetId}`);
 }
 
 export function createVerifiedRenderResourceCache({
@@ -1659,13 +1774,8 @@ export function createVerifiedRenderResourceCache({
 }
 
 async function fetchVerifiedRenderResource(fetchImpl, url, assetId, resource, onProgress) {
-  let bytes = await fetchWithStallBound(fetchImpl, url, 'force-cache', onProgress);
-  if (bytes.byteLength !== resource.bytes) {
-    bytes = await fetchWithStallBound(fetchImpl, url, 'reload', onProgress);
-  }
-  if (bytes.byteLength !== resource.bytes) {
-    throw new Error(`Render package resource byte length mismatch for ${assetId} ${resource.uri}: ${bytes.byteLength} != ${resource.bytes}.`);
-  }
+  const bytes = await fetchSizedBytes(fetchImpl, url, resource.bytes, onProgress, {},
+    `Render package resource byte length mismatch for ${assetId} ${resource.uri}`);
   rememberVerifiedImageSourceKey(bytes, resource.sha256, resource.mimeType);
   return bytes;
 }
@@ -1850,6 +1960,14 @@ export async function decodeGlbBuffer(bytes, options = {}) {
       };
     });
   }
+  // Stamp this decode's borrower signal on the parser: the embedded KTX2 plugin reads it
+  // lazily at texture-load time, so an aborted package generation settles its texture
+  // borrowers per-borrower instead of publishing decodes nobody will mount. Direct
+  // GLTFLoader parses never pass a request signal and stamp null (borrower never aborts).
+  loader.register((parser) => {
+    parser.spacefaceDecodeSignal = options.request?.signal || null;
+    return { name: 'SpaceFaceDecodeBorrowerSignal' };
+  });
   if (verifiedResources && verifiedResources.size) {
     loader.register((parser) => {
       parser.verifiedExternalKtx2Resources = verifiedResources;
@@ -1882,9 +2000,20 @@ function createDefaultGlbDecoder({ fetchImpl, configureGltfLoader, resourceCache
   return async (url, metadata, onProgress = null, trace = null, request = {}) => {
     if (typeof fetchImpl !== 'function') throw new Error('Render package loader requires fetch to load render.glb.');
     const live = () => !request.isLive || request.isLive();
+    // The decode admission's signal, NOT any single requester's: joinDecode aborts it
+    // only when the last live consumer leaves (or the entry is evicted/disposed), so a
+    // shared transfer survives its first requester cancelling.
+    const signal = request.signal || null;
     if (!live()) return null;
+    throwIfAborted(signal);
+    // The external KTX2 list is pinned by metadata, not by the GLB, so its reads overlap the
+    // GLB transfer and prepass instead of starting a second round trip after them. Same shared
+    // resource cache (dedupe, byte cap), same verification; failures are still raised only at
+    // the await below, after any GLB error, so the stale-cache retry sees the same error first.
+    const resourceFetch = fetchVerifiedRenderResources(fetchImpl, url, metadata, onProgress, resourceCache);
+    resourceFetch.catch(() => {});
     trace?.('fetch-verify-glb:start');
-    let bytes = await fetchVerifiedRenderBytes(fetchImpl, url, metadata, onProgress);
+    let bytes = await fetchVerifiedRenderBytes(fetchImpl, url, metadata, onProgress, { signal });
     trace?.('fetch-verify-glb:complete');
     if (!live()) return null;
     const json = verifiedRenderJson(bytes, metadata);
@@ -1898,12 +2027,15 @@ function createDefaultGlbDecoder({ fetchImpl, configureGltfLoader, resourceCache
         trace?.('prepass:complete');
         if (!live()) return null;
         if (!prepared) {
-          bytes = await fetchVerifiedRenderBytes(fetchImpl, url, metadata, onProgress);
+          // Prepass transfer loss re-reads the GLB — unless the decode owner already
+          // exited, in which case no recovery fetch starts at all.
+          throwIfAborted(signal);
+          bytes = await fetchVerifiedRenderBytes(fetchImpl, url, metadata, onProgress, { signal });
           assertRenderResourceBindings(bytes, metadata);
         }
       }
       trace?.('fetch-verify-images:start');
-      const verifiedResources = await fetchVerifiedRenderResources(fetchImpl, url, metadata, onProgress, resourceCache);
+      const verifiedResources = await resourceFetch;
       trace?.('fetch-verify-images:complete');
       if (!live()) return null;
       // Fully externalized packages need no binary parser at all. Mixed or

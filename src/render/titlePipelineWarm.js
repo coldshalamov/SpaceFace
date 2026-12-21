@@ -105,17 +105,82 @@ export function registerTitleWarmLanes({
 }) {
   const render = registry.get('render');
   const compileUnit = node => render._compilePostRoute('renderGraph', node, gpu.camera, gpu.scene);
+  // Both lanes and release() load the same precompile module: share one in-flight/completed
+  // load instead of issuing a fresh import per job run. A failed load evicts so the next
+  // offered lane retries it (the job's own failure path then re-offers as before).
+  let precompilePromise = null;
+  const loadPrecompileShared = () => {
+    if (!precompilePromise) {
+      const pending = Promise.resolve().then(() => loadPrecompile());
+      precompilePromise = pending;
+      pending.catch(() => { if (precompilePromise === pending) precompilePromise = null; });
+    }
+    return precompilePromise;
+  };
   let globalDone = false;
   let adventureDone = false;
+  // The device scope each lane completed under: the public GPU handles, the renderer's
+  // resource generation, and the context-restore sequence (mirroring warmRequestScope in
+  // load/warmShared.js, whose owner.state is this same render.state). Completion only counts
+  // for that exact scope — a replaced renderer/scene/camera, a bumped resource generation, or
+  // a WebGL context restore (same identities, bumped contextRestoreSeq, precompile state
+  // invalidated in place) re-offers the lane.
+  let globalScope = null;
+  let adventureScope = null;
+  // Bumped on every Adventure completion; release() captures it so a completion that lands
+  // while release is awaiting the precompile load supersedes the release (the new completion's
+  // kept probes are not the ones the release set out to free).
+  let adventureCompletionSeq = 0;
+  let releaseInFlight = null;
+  const laneScope = () => ({
+    renderer: gpu.renderer || null,
+    scene: gpu.scene || null,
+    camera: gpu.camera || null,
+    generation: render && render._rendererGeneration != null ? render._rendererGeneration : null,
+    contextRestoreSeq: render && render.state && render.state.contextRestoreSeq != null
+      ? render.state.contextRestoreSeq : null,
+  });
+  // Field-by-field against the live handles: validateDone runs on the runner's poll path, so
+  // the comparison allocates nothing.
+  const scopeMatches = (scope) => !!scope
+    && scope.renderer === (gpu.renderer || null)
+    && scope.scene === (gpu.scene || null)
+    && scope.camera === (gpu.camera || null)
+    && scope.generation === (render && render._rendererGeneration != null ? render._rendererGeneration : null)
+    && scope.contextRestoreSeq === (render && render.state && render.state.contextRestoreSeq != null
+      ? render.state.contextRestoreSeq : null);
+  const validateDone = () => {
+    if (globalDone && !scopeMatches(globalScope)) { globalDone = false; globalScope = null; }
+    if (adventureDone && !scopeMatches(adventureScope)) { adventureDone = false; adventureScope = null; }
+  };
   let active = null; // 'global' | 'adventure' while that job is started and not ended
   const door = () => runner.focusedDoor();
   const adventureWanted = () => door() !== 'swarm' && door() !== 'continue';
-  const adventureStartsFirst = () => door() === 'adventure' && !adventureDone;
-  const job = (id, markName, launch, onDone) => createTitleWarmJob({
-    isLive, isAborted: () => runner.isAborted(), gpu, loadPrecompile, bootMark, markName, launch, compileUnit,
-    onStart: () => { active = id; },
-    onEnd: (completed) => { if (active === id) active = null; if (completed) onDone(); runner.wake(); },
-  });
+  const adventureStartsFirst = () => { validateDone(); return door() === 'adventure' && !adventureDone; };
+  // Per-run identity: a runner reset can supersede a parked run while its promise is still
+  // settling. Only the lane's latest run may clear the active slot or credit completion —
+  // a stale run ending late must not free the slot under its replacement (which would let
+  // the other lane interleave) nor mark the lane done for work it never ran.
+  let jobRunSeq = 0;
+  const latestRunByLane = { global: 0, adventure: 0 };
+  let activeRun = 0;
+  const job = (id, markName, launch, onDone) => (options) => {
+    // A context loss while a compile is parked can leave the old job resolving
+    // successfully after its programs were discarded. Credit only its own device.
+    const startedScope = laneScope();
+    const token = ++jobRunSeq;
+    latestRunByLane[id] = token;
+    return createTitleWarmJob({
+      isLive, isAborted: () => runner.isAborted(), gpu, loadPrecompile: loadPrecompileShared,
+      bootMark, markName, launch, compileUnit,
+      onStart: () => { active = id; activeRun = token; },
+      onEnd: (completed) => {
+        if (activeRun === token) { active = null; activeRun = 0; }
+        if (completed && latestRunByLane[id] === token && scopeMatches(startedScope)) onDone(startedScope);
+        runner.wake();
+      },
+    })(options);
+  };
   runner.registerLane(createParkedJobLane({
     id: 'global-compile',
     priority: 10,
@@ -128,10 +193,10 @@ export function registerTitleWarmLanes({
         // The plume noise bake and the effects salvo fill the runner's 4 ms tick (3 ms of work, then park).
         dwellSliceMs: 3,
         retainWarmupOnEarlyExit: true,
-      }), () => { globalDone = true; }),
+      }), (scope) => { globalDone = true; globalScope = scope; }),
     runner,
     now,
-    shouldRun: () => isLive() && (active === 'global' || (active === null && !adventureStartsFirst())),
+    shouldRun: () => { validateDone(); return isLive() && (active === 'global' || (active === null && !globalDone && !adventureStartsFirst())); },
   }));
   runner.registerLane(createParkedJobLane({
     id: 'adventure-compile',
@@ -143,18 +208,49 @@ export function registerTitleWarmLanes({
         preparePipelines,
         yieldToMain,
         proofPasses: ['offscreen'],
-      }), () => { adventureDone = true; }),
+      }), (scope) => { adventureDone = true; adventureScope = scope; adventureCompletionSeq++; }),
     runner,
     now,
-    shouldRun: () => isLive() && !adventureDone && (active === 'adventure'
-      || (active === null && adventureWanted() && (door() === 'adventure' || globalDone))),
+    shouldRun: () => { validateDone(); return isLive() && !adventureDone && (active === 'adventure'
+      || (active === null && adventureWanted() && (door() === 'adventure' || globalDone))); },
   }));
   return {
-    reoffer() { globalDone = false; adventureDone = false; },
+    /**
+     * A menu re-entry (or a failed start) re-offers both lanes — but only the work that is
+     * actually outstanding: a lane that completed for the current device scope stays done
+     * (its programs are linked on this renderer; the precompile module's own per-renderer
+     * already-compiled contract is the same scope), while a lane that aborted, failed or
+     * returned early was never marked done and is offered again by the runner as before.
+     */
+    reoffer() { validateDone(); },
     /** Flight began: the opening drain has linked the plan, so the kept probes can go. */
-    async release() {
-      try { const precompile = await loadPrecompile(); precompile.releaseAdventureOpeningWarm?.(gpu.renderer); }
-      catch { /* best effort */ }
+    release() {
+      // Concurrent releases (Start, then Again before the first load settles) join the one
+      // in-flight release instead of freeing the same keep-alive twice.
+      if (releaseInFlight) return releaseInFlight.promise;
+      // The kept probes are released below, so the Adventure lane's completion no longer
+      // holds on the next title visit — clear it here. The global lane's linked programs stay
+      // with the renderer, so its completion stands for this scope.
+      adventureDone = false;
+      adventureScope = null;
+      const startedScope = laneScope();
+      const startedRenderer = gpu.renderer;
+      const startedSeq = adventureCompletionSeq;
+      const flight = { promise: null };
+      releaseInFlight = flight;
+      flight.promise = (async () => {
+        try {
+          const precompile = await loadPrecompileShared();
+          // Generation/identity guard: if the device was replaced or a newer Adventure warm
+          // completed while the load was in flight, this release is stale — freeing now would
+          // release the replacement device's (or the new warm's) kept probes. Publish nothing.
+          if (adventureCompletionSeq === startedSeq && scopeMatches(startedScope)) {
+            precompile.releaseAdventureOpeningWarm?.(startedRenderer);
+          }
+        } catch { /* best effort */ }
+        finally { if (releaseInFlight === flight) releaseInFlight = null; }
+      })();
+      return flight.promise;
     },
   };
 }

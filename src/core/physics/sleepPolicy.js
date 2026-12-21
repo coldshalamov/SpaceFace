@@ -2,7 +2,7 @@
 import { SIM_TIER } from '../../world/activityClassification.js';
 import { bodyLinvel, wakeBody } from '../rapierBodyIO.js';
 import { articulatedColliderRadius } from '../articulatedColliderBounds.js';
-import { SpatialHash } from '../spatialHash.js';
+import { createRestoredSleepGrid, addRestoredSleepRow, buildRestoredSleepGrid, queryRestoredSleepGrid } from '../spatialQuery.js';
 import { STEP_FLOOR, STEP_HELM_LOCKED, SNAPSHOT_SCALARS, resetBodyForces } from './bodyRecord.js';
 
 // A loose body that is exactly resting sleeps in Rapier: asteroids, wrecks, payloads, debris and
@@ -160,7 +160,7 @@ export function restoreSleepingRows(owner, mirrors) {
     publishRest(owner, rec, rec._row, true);
   }
   // A rebuilt world has no broad phase or contact graph until its first step.
-  if (table.hasRestingRows) owner._restoredSleep = new SpatialHash();
+  if (table.hasRestingRows) owner._restoredSleep = createRestoredSleepGrid();
 }
 
 // The deck itself never moves within a floor law. A higher sleeper, though,
@@ -189,6 +189,7 @@ export function prepareRestoredSleep(owner) {
   if (owner._floorLaw) owner.world.propagateModifiedBodyPositionsToColliders();
   // Index the surviving rows once, after the first sync. Until Rapier builds
   // its tree, every moving hull would otherwise scan every restored sleeper.
+  owner._restoredSleep = createRestoredSleepGrid();
   for (const row of table.restingRows()) {
     const rec = table.records[row];
     if (rec.floorBody && !supported(owner, rec)) {
@@ -196,9 +197,10 @@ export function prepareRestoredSleep(owner) {
       continue;
     }
     const radius = articulatedColliderRadius(rec);
-    owner._restoredSleep.insert({ id: row, pos: { x: table.poseX[row], z: table.poseZ[row] },
-      radius: Number.isFinite(radius) ? radius : rec.spec.radius });
+    addRestoredSleepRow(owner._restoredSleep, row, table.poseX[row], table.poseZ[row],
+      Number.isFinite(radius) ? radius : rec.spec.radius);
   }
+  buildRestoredSleepGrid(owner._restoredSleep);
 }
 
 // Before a supporting collider disappears or is teleported, its old
@@ -221,6 +223,7 @@ function canTouch(a, b) {
   return (ga >>> 16 & gb) !== 0 && (gb >>> 16 & ga) !== 0 && !a.isSensor() && !b.isSensor();
 }
 
+const restoredSleepRows = [];
 const still = { x: 0, y: 0, z: 0 };
 const delta = { ...still }, center = { ...still }, half = { ...still };
 
@@ -245,9 +248,9 @@ export function wakeSweptContacts(owner, rec, dx, dz) {
   const candidates = owner._sweepCandidates ??= [];
   candidates.length = 0;
   if (owner._restoredSleep) {
-    const near = owner._restoredSleep.queryRadiusView(center.x, center.z, Math.max(half.x, half.z));
-    for (const other of near) {
-      if (table.resting(other.id)) candidates.push(table.records[other.id]);
+    const near = queryRestoredSleepGrid(owner._restoredSleep, center.x, center.z, Math.max(half.x, half.z), restoredSleepRows);
+    for (const row of near) {
+      if (table.resting(row)) candidates.push(table.records[row]);
     }
   } else {
     owner.world.collidersWithAabbIntersectingAabb(center, half, collider => {

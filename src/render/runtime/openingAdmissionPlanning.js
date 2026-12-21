@@ -1,5 +1,5 @@
 // Opening submission census and exact compile/upload identity planning.
-import { collectOpeningSubmissionLeaves, openingProgramSubjectKey } from '../openingSubmissionPlan.js';
+import { openingProgramSubjectKey, openingSubmissionLeafExists } from '../openingSubmissionPlan.js';
 
 function shouldSkipPendingOpeningRoot(root, entity) {
   const data = root.userData;
@@ -35,10 +35,10 @@ export function* collectOpeningEntityRootCandidatesSteps(meshes, entities, optio
   const camera = options.camera || null;
   if (!meshes || typeof meshes[Symbol.iterator] !== 'function') return candidates;
   let censusVisited = 0;
-  // Row-granular yields alone under-pace: each visited row pays a
-  // whole-subtree collectOpeningSubmissionLeaves traverse, so one 32-row
-  // stride can still blow the frame wallet — a fat stride yields early on
-  // wall clock too. Visit order and output stay identical.
+  // Row-granular yields alone under-pace: each visited row pays a subtree
+  // leaf-existence walk, so one 32-row stride can still blow the frame
+  // wallet — a fat stride yields early on wall clock too. Visit order and
+  // output stay identical.
   const censusNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
     ? performance.now() : Date.now());
   // Every census/sweep generator in this file stamps its stride clock AFTER the yield: a driver that awaits a
@@ -57,8 +57,9 @@ export function* collectOpeningEntityRootCandidatesSteps(meshes, entities, optio
     const entity = entities && typeof entities.get === 'function' ? entities.get(id) : null;
     if (!entity || entity.alive === false || entity._noMesh) continue;
     if (shouldSkipPendingOpeningRoot(mesh, entity)) continue;
-    const leaves = collectOpeningSubmissionLeaves(mesh, { camera });
-    if (leaves.length === 0) continue;
+    // Emptiness is all this census needs: stop at the first contributing leaf
+    // instead of enumerating the whole subtree (the plan walks it once, later).
+    if (!openingSubmissionLeafExists(mesh, { camera })) continue;
     candidates.push({
       root: mesh,
       entityId: id,
@@ -95,10 +96,10 @@ export function* collectOpeningShadowCasterRootCandidatesSteps(meshes, entities,
     ? options.alreadyIncluded.filter(Boolean) : []);
   if (!camera || !meshes || typeof meshes[Symbol.iterator] !== 'function') return candidates;
   let censusVisited = 0;
-  // Row-granular yields alone under-pace: each visited row pays a
-  // whole-subtree collectOpeningSubmissionLeaves traverse, so one 32-row
-  // stride can still blow the frame wallet — a fat stride yields early on
-  // wall clock too. Visit order and output stay identical.
+  // Row-granular yields alone under-pace: each visited row pays a subtree
+  // leaf-existence walk, so one 32-row stride can still blow the frame
+  // wallet — a fat stride yields early on wall clock too. Visit order and
+  // output stay identical.
   const censusNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
     ? performance.now() : Date.now());
   let censusStrideAt = censusNow();
@@ -113,8 +114,7 @@ export function* collectOpeningShadowCasterRootCandidatesSteps(meshes, entities,
     const entity = entities && typeof entities.get === 'function' ? entities.get(id) : null;
     if (!entity || entity.alive === false || entity._noMesh) continue;
     if (shouldSkipPendingOpeningRoot(root, entity)) continue;
-    const shadowLeaves = collectOpeningSubmissionLeaves(root, { camera });
-    if (!shadowLeaves.some((leaf) => leaf && leaf.castShadow === true)) continue;
+    if (!openingSubmissionLeafExists(root, { camera }, (leaf) => leaf.castShadow === true)) continue;
     candidates.push({
       root,
       role: 'firstFrameShadowCaster',
@@ -137,33 +137,38 @@ function compileIssueMaterialKey(material, retained) {
   if (!material || typeof material !== 'object') return null;
   // Three advances material.version on a shader change. Custom shaders
   // can also be patched in place before the next needsUpdate assignment.
-  let patch, defines;
+  let patch;
   try {
     patch = material.customProgramCacheKey?.() || '';
-    defines = material.defines ? JSON.stringify(material.defines) : '';
   } catch { return null; }
-  const variant = [material.side, material.flatShading, material.vertexColors,
+  const variantValues = [material.side, material.flatShading, material.vertexColors,
     material.transparent, material.alphaTest > 0, material.alphaHash, material.depthPacking,
     material.premultipliedAlpha, material.alphaToCoverage, material.fog, material.toneMapped,
     material.normalMapType, material.precision, material.glslVersion, material.dithering,
     material.clearcoat > 0, material.transmission > 0, material.sheen > 0, material.anisotropy > 0,
-    material.iridescence > 0, material.dispersion > 0].join(',');
-  const cached = !retained && _compileIssueMaterialKeys.get(material);
-  if (cached && cached.version === material.version && cached.patch === patch && cached.variant === variant
-      && cached.defines === defines && cached.vertex === material.vertexShader
-      && cached.fragment === material.fragmentShader) return cached.key;
-  let key = null;
+    material.iridescence > 0, material.dispersion > 0];
+  // The producer key already validates defines (including in-place edits) and
+  // texture identity. Reuse it for both the hit check and a fresh issue key.
+  let subjectKey;
   try {
-    // A retained link depends on the sampled channels and shader family. Ordinary
-    // subjects also retain texture identity for unit admission.
-    key = openingProgramSubjectKey(material, retained ? 'retained' : null) || null;
-  } catch (_) { key = null; }
-  if (!key) return null;
+    subjectKey = openingProgramSubjectKey(material, retained ? 'retained' : null);
+  } catch { return null; }
+  if (!subjectKey) return null;
+  const cached = !retained && _compileIssueMaterialKeys.get(material);
+  if (cached && cached.subjectKey === subjectKey && cached.version === material.version && cached.patch === patch
+      && cached.vertex === material.vertexShader && cached.fragment === material.fragmentShader) {
+    let variantMatches = cached.variantValues.length === variantValues.length;
+    for (let i = 0; variantMatches && i < variantValues.length; i += 1) {
+      variantMatches = cached.variantValues[i] === variantValues[i];
+    }
+    if (variantMatches) return cached.key;
+  }
   // An opening subject key is a producer manifest. The actual link needs
   // the complete shader sources, even for equal-length custom patches.
-  key = internCompileIssueKey(JSON.stringify([key, variant, patch, material.vertexShader, material.fragmentShader]));
-  if (!retained) _compileIssueMaterialKeys.set(material, { key, version: material.version, variant, patch, defines,
-    vertex: material.vertexShader, fragment: material.fragmentShader });
+  const variant = variantValues.join(',');
+  const key = internCompileIssueKey(JSON.stringify([subjectKey, variant, patch, material.vertexShader, material.fragmentShader]));
+  if (!retained) _compileIssueMaterialKeys.set(material, { key, version: material.version, variantValues, patch,
+    subjectKey, vertex: material.vertexShader, fragment: material.fragmentShader });
   return key;
 }
 

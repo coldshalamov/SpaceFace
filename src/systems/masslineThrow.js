@@ -183,6 +183,9 @@ export const masslineThrow = {
   _queueValidation(state, releaseId, kind, entity) {
     this._pendingValidations.push({
       releaseId, kind, entityId: entity.id, source: 'massline', releaseTick: state.tick,
+      // The occupant this entry was queued for. An id alone can name a reused slot by settle
+      // time; the receipt must prove it still describes the body that left the line.
+      occupantGeneration: entity.occupantGeneration ?? null,
       releasePosition: { x: finite(entity.pos.x), z: finite(entity.pos.z) },
     });
   },
@@ -196,7 +199,12 @@ export const masslineThrow = {
     for (const entry of pending) {
       if (state.tick <= entry.releaseTick) { pending[kept++] = entry; continue; }
       const entity = state.entities && state.entities.get ? state.entities.get(entry.entityId) : null;
-      if (!entity || !entity.vel) continue;
+      if (!entity || entity.alive === false || !entity.vel) continue;
+      // Revalidate against the queued occupant: a body that died, or whose id slot was reused
+      // within the settle tick, is not the body this receipt names. The entry drops either way
+      // (it is not kept), so a stale entry can never validate a successor's velocity.
+      if (entry.occupantGeneration != null
+        && (entity.occupantGeneration ?? null) !== entry.occupantGeneration) continue;
       const vel = { x: finite(entity.vel.x), z: finite(entity.vel.z) };
       const receipt = {
         schema: 'spaceface.masslineReleaseValidation.v1',

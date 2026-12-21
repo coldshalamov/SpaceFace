@@ -1,3 +1,5 @@
+import { DynamicLightPool, EVENT_LIGHT_BUDGET } from '../src/render/dynamicLightPool.js';
+import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
 // Contact admission under saturation — the feel contract for player-visible combat contacts:
 //
 //  1. sustained residents (plume, field power, material contact, gyre payload) can never consume
@@ -20,7 +22,6 @@ import * as THREE from 'three';
 
 import { createBus } from '../src/core/eventBus.js';
 import {
-  EVENT_LIGHT_POOL_SIZE,
   EVENT_LIGHT_TRANSIENT_RESERVE,
   vfx,
 } from '../src/render/vfx.js';
@@ -102,6 +103,7 @@ function makeHarness() {
   };
   const bus = createBus();
   const system = Object.create(vfx);
+  bindNocturneScene(state.render.scene, new DynamicLightPool(state.render.scene));
   system.init({ state, bus, helpers: { player: () => player } });
   return { system, state, bus, player, target, scene };
 }
@@ -168,9 +170,9 @@ function captureImpactView(system) {
 
 test('sustained residents leave the transient reserve and re-upsert after a release', () => {
   const { system, scene } = makeHarness();
-  assert.equal(EVENT_LIGHT_POOL_SIZE, 6);
+  assert.equal(EVENT_LIGHT_BUDGET, 6);
   assert.equal(EVENT_LIGHT_TRANSIENT_RESERVE, 2);
-  assert.equal(scene.children.filter((child) => child.isPointLight).length, EVENT_LIGHT_POOL_SIZE);
+  assert.equal(scene.children.filter((child) => child.isPointLight).length, 2);
 
   // Every sustained key the renderer can hold at once, plus the plume — six requests for six slots.
   const keys = [
@@ -181,14 +183,14 @@ test('sustained residents leave the transient reserve and re-upsert after a rele
     'gyre-payload',
     'law-wanted-flip',
   ];
-  const residents = keys.filter((key) => system._claimEventLightSlot(0.9, key));
-  assert.equal(residents.length, EVENT_LIGHT_POOL_SIZE - EVENT_LIGHT_TRANSIENT_RESERVE,
+  const residents = keys.filter((key) => system._sustainEffect(key, 0, 10, 0, 0xffffff, 2, 90, 0.9));
+  assert.equal(residents.length, EVENT_LIGHT_BUDGET - EVENT_LIGHT_TRANSIENT_RESERVE,
     'residents stop at the transient reserve');
   assert.equal(
-    system._lights.filter((slot) => slot.active && slot.sustainedKey != null).length,
+    system.effectSources().filter((slot) => slot.registered && slot.effectRole != null).length,
     residents.length,
   );
-  assert.equal(system._freeLightCount, EVENT_LIGHT_TRANSIENT_RESERVE,
+  assert.equal(EVENT_LIGHT_BUDGET - system.activeEffectLights(), EVENT_LIGHT_TRANSIENT_RESERVE,
     'two slots stay free for contact flashes');
 
   // Both reserved slots admit a real contact light.
@@ -199,18 +201,18 @@ test('sustained residents leave the transient reserve and re-upsert after a rele
       'a contact light always has a home under sustained load',
     );
   }
-  assert.equal(system._activeLightCount, EVENT_LIGHT_POOL_SIZE);
+  assert.equal(system.activeEffectLights(), EVENT_LIGHT_BUDGET);
 
   // An extra resident is refused while the pool is full, then re-upserts on a later frame once a
   // resident releases — the caller retries every frame, so a refusal is a one-frame degrade.
-  assert.equal(system._claimEventLightSlot(0.99, 'extra-resident'), null);
-  system._retireEventLightSlot(system._findSustainedEventLight('field-power-0'));
-  assert.ok(system._claimEventLightSlot(0.99, 'extra-resident'),
+  assert.equal(system._sustainEffect('extra-resident', 0, 10, 0, 0xffffff, 2, 90, 0.9), false);
+  system._releaseEffectRole('field-power-0');
+  assert.ok(system._sustainEffect('extra-resident', 0, 10, 0, 0xffffff, 2, 90, 0.9),
     'a released resident slot is claimable on the next upsert');
 
-  // The visible light count never moves: same six objects, same scene census.
-  assert.equal(scene.children.filter((child) => child.isPointLight).length, EVENT_LIGHT_POOL_SIZE);
-  assert.equal(system._lights.length, EVENT_LIGHT_POOL_SIZE);
+  // The visible light count never moves: same two objects, same scene census.
+  assert.equal(scene.children.filter((child) => child.isPointLight).length, 2);
+  assert.equal(system.activeEffectLights(), EVENT_LIGHT_BUDGET);
   system.destroy();
 });
 
@@ -282,14 +284,14 @@ test('player-caused and player-target receipts outrank ambient NPC load', () => 
   );
 
   // Six ambient contact flashes already hold the whole pool at the weakest priority.
-  for (let i = 0; i < EVENT_LIGHT_POOL_SIZE; i++) {
+  for (let i = 0; i < EVENT_LIGHT_BUDGET; i++) {
     assert.equal(system._flashLight({ x: i, z: 0 }, '#ffffff', 1.2, 9, 60, 0.12), true);
   }
   const view = captureImpactView(system);
   bus.emit('combat:damage', damagePayload({ armorHit: true, hullHit: false }));
 
-  const playerLit = system._lights.filter(
-    (slot) => slot.active && slot.admissionPriority >= 0.7,
+  const playerLit = system.effectSources().filter(
+    (slot) => slot.registered && slot.admissionPriority >= 0.7,
   );
   assert.equal(playerLit.length, 1,
     'the player contact evicted an ambient flash instead of being refused');
@@ -313,7 +315,7 @@ test('player-caused and player-target receipts outrank ambient NPC load', () => 
 test('incoming fire on the player clears the authored ambient contact band', () => {
   const { system, bus } = makeHarness();
   // Six NPC contacts at the authored impact preset band (0.6) — the full pool.
-  for (let i = 0; i < EVENT_LIGHT_POOL_SIZE; i++) {
+  for (let i = 0; i < EVENT_LIGHT_BUDGET; i++) {
     assert.equal(system._flashLight({ x: i, z: 0 }, '#ff9a5a', 2.6, 12, 90, 0.6), true);
   }
   bus.emit('combat:damage', damagePayload({
@@ -321,32 +323,31 @@ test('incoming fire on the player clears the authored ambient contact band', () 
     targetId: PLAYER_ID,
     pos: { x: 1, z: 0 },
   }));
-  const contact = system._contactReceipts.get(
-    `${AMBIENT_ATTACKER_ID}\u0000${PLAYER_ID}\u0000720`,
-  );
+  const [contact] = system._contactReceipts.values();
   assert.ok(contact, 'the incoming hit has a contact record');
   assert.ok(contact.lightOwner, 'incoming fire owns a contact light');
   assert.ok(contact.lightPriority >= 0.78,
     `player-target light ${contact.lightPriority} clears the 0.6 authored band`);
-  assert.equal(system._activeLightCount, EVENT_LIGHT_POOL_SIZE, 'still exactly six lights');
+  assert.equal(system.activeEffectLights(), EVENT_LIGHT_BUDGET, 'still exactly six lights');
   system.destroy();
 });
 
 test('a stale contact record cannot re-arm a slot recycled by another event', () => {
   const { system } = makeHarness();
   const contact = {
-    tick: 1, lightOwner: null, lightSlot: -1, lightPriority: 0, lightSerial: -1,
+    tick: 1, lightOwner: null, lightSource: null, lightPriority: 0,
     damagePictured: false,
   };
   assert.equal(system._emitContactLight(contact, { x: 0, z: 0 }, 'graze', undefined, 0.2), true);
-  const slotIndex = contact.lightSlot;
+  const original = contact.lightSource;
   // Five unrelated transients at 0.95 make the weak contact light the obvious eviction target.
-  for (let i = 0; i < EVENT_LIGHT_POOL_SIZE - 1; i++) {
+  for (let i = 0; i < EVENT_LIGHT_BUDGET - 1; i++) {
     assert.equal(system._flashLight({ x: i + 2, z: 2 }, '#ffffff', 2, 9, 80, 0.95), true);
   }
   assert.equal(system._flashLight({ x: 40, z: 40 }, '#ffffff', 3, 9, 80, 1), true);
-  assert.notEqual(system._lights[slotIndex].admissionSerial, contact.lightSerial);
-  assert.equal(system._lights[slotIndex].admissionPriority, 1,
+  assert.equal(original.registered, false);
+  const replacement = system.effectSources().at(-1);
+  assert.equal(replacement.admissionPriority, 1,
     'the stronger event recycled the slot');
 
   // A late preferred receipt cannot overwrite the 1.0 occupant: the normal pool law refuses 0.9.
@@ -355,9 +356,9 @@ test('a stale contact record cannot re-arm a slot recycled by another event', ()
     false,
   );
   assert.equal(contact.lightOwner, null, 'the stale record forgot its ownership');
-  assert.equal(system._lights[slotIndex].admissionPriority, 1,
+  assert.equal(replacement.admissionPriority, 1,
     'the stronger event keeps its slot');
-  assert.equal(system._activeLightCount, EVENT_LIGHT_POOL_SIZE);
+  assert.equal(system.activeEffectLights(), EVENT_LIGHT_BUDGET);
   system.destroy();
 });
 
@@ -441,16 +442,17 @@ test('projectile:hit and combat:damage for one contact produce one primary light
     targetId: TARGET_ID,
     ownerId: PLAYER_ID,
     weaponId: LEGACY_HIT_WEAPON,
+    receipt: { relativeVelocity: { x: 100, z: 0 } },
     pos: { x: 8, z: 3 },
     approach: { x: 1, z: 0 },
     normal: { x: -1, z: 0 },
     damage: 18,
   });
-  assert.equal(system._activeLightCount, 1, 'the hit receipt owns the contact light');
+  assert.equal(system.activeEffectLights(), 1, 'the hit receipt owns the contact light');
   assert.equal(totalSpawned(fx), 0, 'an ordinary hit composes no structural sheet by itself');
 
   bus.emit('combat:damage', damagePayload());
-  assert.equal(system._activeLightCount, 1,
+  assert.equal(system.activeEffectLights(), 1,
     'combat:damage for the same contact must not light a second one');
   assert.ok(totalSpawned(fx) > 0, 'the damage receipt still owns the authored contact structure');
   const afterDamage = totalSpawned(fx);
@@ -458,17 +460,17 @@ test('projectile:hit and combat:damage for one contact produce one primary light
   const records = [...system._contactReceipts.values()];
   assert.equal(records.length, 1, 'one contact identity for both receipts');
   assert.equal(records[0].lightOwner, 'impact', 'the first admitted receipt owns the light slot');
-  assert.equal(records[0].damagePictured, true);
+  assert.equal(records[0].damageReceived, true, 'the shared receipt consumed the settled damage');
 
   // A repeat of the same receipt is residue only: no second light, no second structural sheet.
   bus.emit('combat:damage', damagePayload());
-  assert.equal(system._activeLightCount, 1);
+  assert.equal(system.activeEffectLights(), 1);
   assert.equal(totalSpawned(fx), afterDamage, 'a duplicate receipt cannot respawn the sheet');
 
   // A later tick is a different contact and earns its own light + record.
   state.tick += 1;
   bus.emit('combat:damage', damagePayload());
-  assert.equal(system._activeLightCount, 2, 'a new tick is a new contact');
+  assert.equal(system.activeEffectLights(), 2, 'a new tick is a new contact');
   assert.equal(system._contactReceipts.size, 2);
   system.destroy();
 });
@@ -483,14 +485,14 @@ test('the preferred player receipt takes over a contact light in place', () => {
   });
   assert.ok(contact);
   assert.equal(system._emitContactLight(contact, { x: 4, z: 0 }, 'impact', undefined, 0.2), true);
-  assert.equal(system._activeLightCount, 1);
-  const slot = system._lights.find((entry) => entry.active);
+  assert.equal(system.activeEffectLights(), 1);
+  const slot = system.effectSources()[0];
   assert.ok(slot.admissionPriority < 0.5, 'the first light carried the ambient band');
 
   assert.equal(system._emitContactLight(contact, { x: 4, z: 0 }, 'impact', undefined, 0.85), true);
-  assert.equal(system._activeLightCount, 1,
+  assert.equal(system.activeEffectLights(), 1,
     'the preferred receipt re-arms the same slot instead of adding a light');
-  assert.ok(slot.active && slot.admissionPriority >= 0.85,
+  assert.ok(slot.registered && slot.admissionPriority >= 0.85,
     'the preferred player receipt now authors the contact light');
   assert.equal(contact.lightOwner, 'impact');
   assert.ok(contact.lightPriority >= 0.85);
@@ -502,20 +504,45 @@ test('the preferred player receipt takes over a contact light in place', () => {
 test('contact admission never adds a visible light or a new pool slot', () => {
   const { system, scene, bus } = makeHarness();
   const count = () => scene.children.filter((child) => child.isPointLight).length;
-  assert.equal(count(), EVENT_LIGHT_POOL_SIZE);
-  const objects = system._lights.map((slot) => slot.obj);
+  assert.equal(count(), 2);
+  const objects = scene.children.filter(o => o.isPointLight);
   bus.emit('projectile:hit', {
     targetId: TARGET_ID,
     ownerId: PLAYER_ID,
     weaponId: LEGACY_HIT_WEAPON,
+    receipt: { relativeVelocity: { x: 100, z: 0 } },
     pos: { x: 8, z: 3 },
     approach: { x: 1, z: 0 },
     normal: { x: -1, z: 0 },
     damage: 18,
   });
   bus.emit('combat:damage', damagePayload());
-  assert.equal(count(), EVENT_LIGHT_POOL_SIZE);
-  assert.equal(system._lights.length, EVENT_LIGHT_POOL_SIZE);
-  assert.deepEqual(system._lights.map((slot) => slot.obj), objects);
+  assert.equal(count(), 2);
+  assert.ok(system.activeEffectLights() <= EVENT_LIGHT_BUDGET);
+  assert.deepEqual(scene.children.filter(o => o.isPointLight), objects);
   system.destroy();
+});
+
+test('the fallback hit and preferred rearm each apply reduced flash once', () => {
+  const peaks = [];
+  for (const flashReduce of [false, true]) {
+    const { system, state, bus } = makeHarness();
+    state.settings.accessibility = { flashReduce };
+    bus.emit('projectile:hit', {
+      targetId: TARGET_ID, ownerId: PLAYER_ID, weaponId: LEGACY_HIT_WEAPON,
+      receipt: { relativeVelocity: { x: 100, z: 0 } },
+      pos: { x: 8, z: 3 }, normal: { x: -1, z: 0 }, damage: 18,
+    });
+    const [contact] = system._contactReceipts.values();
+    const source = contact.lightSource;
+    const initial = source.intensity;
+    system._decayEventLights(0.02);
+    system._emitContactLight(contact, { x: 9, z: 3 }, 'shield', { peak: 8 }, 1);
+    assert.equal(contact.lightSource, source);
+    assert.equal(source.age, 0);
+    assert.equal(source.position.x, 9);
+    peaks.push([initial, source.intensity]);
+    system.destroy();
+  }
+  for (let i = 0; i < 2; i++) assert.ok(Math.abs(peaks[1][i] / peaks[0][i] - 0.24) < 1e-9);
 });

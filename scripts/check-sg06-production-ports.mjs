@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import assert from 'node:assert/strict';
 
 import { AICoreBrain } from '../src/ai/core/brain.js';
@@ -58,7 +59,7 @@ helpers.spawnEntity(makeShipSpec({
 }));
 state.playerId = player.id;
 harness.kernel = getCombatKernel(harness.ctx);
-harness.rebuildSpatialHash();
+harness.publishStepQuery();
 poisonHiddenState(state, wingA);
 
 const frame = helpers.aiSensors.frameFor(wingA.id, 7);
@@ -119,7 +120,8 @@ const frozenAfterLive = helpers.aiSensors.frameFor(wingA.id, 7);
 assert(Object.isFrozen(frozenAfterLive), 'normal sensor frame should remain immutable after live scratch reuse');
 assert.notEqual(frozenAfterLive.contacts, liveContacts, 'immutable sensor frames must not expose live scratch arrays');
 
-const beforeSensorQueries = state.spatialHash.diagnostics.queries;
+const sensorGrid = harness.publishStepQuery();
+const beforeSensorQueries = sensorGrid.counts.queries;
 const hiddenNonIndexedContact = makeShipSpec({ team: 0, x: -120, factionId: 'faction_hidden' });
 hiddenNonIndexedContact.id = 9905;
 Object.defineProperty(hiddenNonIndexedContact, 'type', {
@@ -132,8 +134,8 @@ try {
   const indexedFrame = helpers.aiSensors.liveFrameFor(wingA.id, 7);
   assert(indexedFrame.contacts.some((contact) => contact.id === player.id),
     'small-field live sensor path should still report indexed hostile contacts');
-  assert.equal(state.spatialHash.diagnostics.queries, beforeSensorQueries,
-    'small-field live sensor path should avoid a broad spatial-hash query');
+  assert.equal(sensorGrid.counts.queries, beforeSensorQueries,
+    'small-field live sensor path should avoid a broad step-grid query');
 } finally {
   state.entityList.pop();
 }
@@ -210,7 +212,7 @@ const wingC = helpers.spawnEntity(makeShipSpec({
   factionId: 'faction_scn',
   ai: { squadId: 'sg06_port_wing', doctrine: 'official', preferredRole: 'screen', capabilities: ['screen'] },
 }));
-harness.rebuildSpatialHash();
+harness.publishStepQuery();
 const rosterC = helpers.aiRoster.listSquads(10);
 assert.notEqual(JSON.stringify(rosterC), JSON.stringify(rosterA), 'roster signature should change when tactical membership changes');
 assert(rosterC[0].members.some((member) => member.id === wingC.id), 'new tactical member should enter the roster');
@@ -243,19 +245,11 @@ assert.throws(() => {
 }, /appears in more than one squad/, 'SG-06 brain should reject duplicate roster membership');
 
 await ensureSg02Ready(harness);
-harness.rebuildSpatialHash();
-const beforeHashRebuilds = state.spatialHash.diagnostics.rebuilds;
-const beforeDynamicSyncs = state.spatialHash.diagnostics.dynamicRebuilds;
-const beforeGateSkips = state.spatialHash.diagnostics.gateSkips;
+const grid = harness.publishStepQuery();
+const beforeRefits = grid.counts.refits;
 harness.physics.update(DT, state);
-// Incremental maintenance replaced the per-update full rebuild: every update must either
-// run the layered lane sync (dynamicRebuilds), an incremental static sync (rebuilds), or
-// record an explicit gate skip — the hash is "always-on" as long as the gate ran.
-const gateRuns = (state.spatialHash.diagnostics.dynamicRebuilds - beforeDynamicSyncs)
-  + (state.spatialHash.diagnostics.rebuilds - beforeHashRebuilds)
-  + (state.spatialHash.diagnostics.gateSkips - beforeGateSkips);
-assert.equal(gateRuns, 1,
-  'rapier-dynamic maintains the always-on spatial hash (maintain pass or gated skip)');
+assert.equal(grid.counts.refits - beforeRefits, 1,
+  'rapier-dynamic should refit the published step grid once after native motion');
 const query = helpers.queryRadius(wingA.pos, 260);
 assert(query.some((entity) => entity.id === player.id),
   'helper radius queries should find nearby entities');
@@ -328,8 +322,8 @@ function makeHarness({ backend }) {
     flight: Object.create(flight),
     aiPorts: Object.create(aiPorts),
     kernel: null,
-    rebuildSpatialHash() {
-      state.spatialHash.rebuild(state.entityList);
+    publishStepQuery() {
+      return buildStepSpatialQuery(state);
     },
   };
   runtime.core.init(ctx);

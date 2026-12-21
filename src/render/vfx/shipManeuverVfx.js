@@ -1,6 +1,8 @@
 import { projectHullSocket } from '../instanceLayer/poseOffsets.js';
 import { sampleHullDisplacement } from '../hullDustWake.js';
 import { BODY_SOCKET_ROLES as RCS } from '../thruster/bodySockets.js';
+import { npcControlJetsAllocated } from '../npcPropulsionOwnership.js';
+import { isCeresWorkfleetPropulsion } from '../ceresWorkfleetVisuals.js';
 // Short-lived propulsion accents. The VFX instance owns the pools, event wiring, and dash latch;
 // this module only emits the existing boost, dash, and RCS pictures through explicit callbacks.
 
@@ -45,7 +47,12 @@ export function presentShipDash(owner, payload, helpers) {
   if (!entity || !owner._scene) return;
   // The drive envelope consumes and clears this latch on the next read, so frame pacing does not
   // change the one-flare-per-dash contract.
-  if (entity.id === owner.state?.playerId) owner._plumeDashPending = true;
+  if (entity.id === owner.state?.playerId) {
+    owner._plumeDashPending = true;
+    // A burning production drive flares by itself off that latch. The kick below is only for a dash
+    // with no jet at the bells to flare.
+    if (helpers.usesProductionThruster(owner, entity) && owner._energy?.plasmaStream?.isDrawingJet?.()) return;
+  }
   const cf = Math.cos(entity.rot), sf = Math.sin(entity.rot);
   const socket = helpers.trailSocketWorldPose(owner, entity);
   const exhaustX = socket ? socket.forwardX : -cf;
@@ -83,11 +90,15 @@ export function presentShipDash(owner, payload, helpers) {
 export function presentShipRcsPulse(owner, payload, helpers) {
   if (!owner._scene || !payload) return;
   if (!Number.isFinite(payload.x) || !Number.isFinite(payload.z)) return;
-  // The production RCS path is player-only: skip the player when it serves them, so player and
-  // NPCs share this seam without double-puffing (legacy-mode player included).
-  if (payload.shipId != null && payload.shipId === owner.state.playerId) {
+  // One writer per manoeuvring jet. The allocator fires the family jets of the player and of every
+  // presented NPC ship whose applied thrust is known. This puff stays for hulls nothing allocates
+  // (worker rows, wrecks, drones, work bodies) and for a dying hull's runaway valves.
+  if (payload.shipId != null) {
     const entity = helpers.resolveEntity(owner, payload.shipId);
-    if (entity && helpers.usesProductionThruster(owner, entity)) return;
+    if (entity && payload.shipId === owner.state.playerId) {
+      if (helpers.usesProductionThruster(owner, entity)) return;
+    } else if (entity && !payload.runaway && owner._energy?.fleet
+      && npcControlJetsAllocated(owner.state, entity, owner._scene, isCeresWorkfleetPropulsion(entity))) return;
   }
   const intensity = Math.max(0, Math.min(1, Number(payload.intensity) || 0));
   if (intensity <= 0.01) return;

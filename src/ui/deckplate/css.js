@@ -7,7 +7,6 @@ import { DECKPLATE_COMPONENTS_CSS, DECKPLATE_COMPONENTS_FORCED_CSS } from './com
 import { DECKPLATE_HARDWARE_CSS } from './hardware.js';
 import { DECKPLATE_LAYOUT_CSS } from './layout.js';
 import { DECKPLATE_LIGHT_CSS } from './light.js';
-import { DECKPLATE_TRANSITION_CSS } from './transition.js';
 import { DECKPLATE_SCREENS_CSS } from './screens.js';
 import { SHIP_SHEET_CSS } from './shipSheetStyles.js';
 
@@ -21,7 +20,6 @@ export const DECKPLATE_CSS =
   // The second substance. It comes after the machine so a veil can sit over a plate, and before
   // the placement layer so a screen can still position what the light layer defines.
   DECKPLATE_LIGHT_CSS + '\n' +
-  DECKPLATE_TRANSITION_CSS + '\n' +
   DECKPLATE_SCREENS_CSS + '\n' +
   SHIP_SHEET_CSS + '\n' +
   DECKPLATE_COMPONENTS_FORCED_CSS;

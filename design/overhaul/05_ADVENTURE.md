@@ -8,7 +8,7 @@ the owner described and fixes how the parts that exist present themselves.
 
 | Stage | Hours (target) | You are | You earn by | You want next | The moment |
 |---|---|---|---|---|---|
-| **Hired hand** | 0–2 | the new hauler with a rope | jobs, bounties, trade runs, salvage, laser mining | your first Line head, a second gun, Class II | the raider into the rock; a first paid job |
+| **Hired hand** | 0–2 | the new hauler with a rope | jobs, bounties, trade runs, salvage, laser mining | your first Rope head, a second gun, Class II | the raider into the rock; a first paid job |
 | **Prospector** | 2–5 | a miner who knows rocks | the rover: cherry-picking the valuable vein | your first claim | the scan that shows platinum under the iron |
 | **Owner** | 4–15 | owner of one to three working rocks | your yard's output, plus work | drones, defences, a heavier hull | the first night your yard runs while you're away |
 | **Power** | 12–30 | a feared independent | yard income, heists, war contracts | the Swarm favourites, earned | bolting the Tumbler onto your hull |
@@ -26,8 +26,8 @@ here). Doc 17 §4's "hours" table otherwise stands.
 | **Jobs** | Doc 13's written town jobs and heists | already authored around the rope |
 | **Bounties** | a named target in a named place | a fight in a place with things to throw |
 | **Trade** | buy low, sell high between stations | cargo is **mass**: a full hold makes you heavy (you swing differently, you win collisions); big lots are towed pods; routes carry interceptors; contraband draws customs |
-| **Piracy** | crack a hauler, take its pods | guns or Breaker to split the pods loose, the Line to carry them, law heat to outrun |
-| **Salvage** | wrecks — yours, others', old battles | pods and chunks first; Tear (Line Class VI) pulls whole parts off later |
+| **Piracy** | crack a hauler, take its pods | guns or Breaker to split the pods loose, the Rope to carry them, law heat to outrun |
+| **Salvage** | wrecks — yours, others', old battles | pods and chunks first; Tear (Rope Class VI) pulls whole parts off later |
 | **Laser mining** | quick and random | the rock's mix comes out of the beam (§2) |
 
 - **Every kind of work pays within a third of every other** per hour at the same stage (doc 17 §2).
@@ -104,7 +104,7 @@ transport drones leaving on a lane to the nearest station, security drones circl
 
 - **Fortify comes home.** Swarm's Fortify devices (Gravity Beacon, Repulsor Pylon, Tesla Pair, Kinetic
   Turret, Reflector Fin — `src/data/swarmFortify.js`, `02` B16) become yard defences you **tow into
-  place** with the Line.
+  place** with the Rope.
 - **Raids.** When your stock is worth stealing and your defences are thin for the sector, someone
   notices: Static says so on the radio, then a **named Swarm round is fought on your ground** with your
   lane, your traps and your turrets (doc 17 §6). Win and the wrecks go in your hopper; lose and one
@@ -170,6 +170,168 @@ Doc 20's storyboard and D6 stand. The ledger's findings (`02` C1) add:
 
 Your wreck and cargo stay where you died; you wake at the nearest berth with a line to the wreck; a
 salvor is already heading there. Unchanged; inspect it (`02` C17).
+
+## 9A. Director's pass · 20 December 2026
+
+A review of every Adventure system against this page found the same thing in each: the systems
+exist, and almost nothing in the first hours makes a pilot want the next one. This section is the
+missing connective design. Each part names its jobs in [the work list](../../plans/first-hour/fh2-jobs.json).
+Names follow the [build map glossary](../../build_map.md#the-whole-game-area-by-area): Rope, Wanted, relic, the lane.
+
+### 9A.1 The spine: where the powers come from
+
+The owner's vision: old alien technology, pure or reverse-engineered, enters the game and grants the
+powers. Today the story is paperwork about weights and nothing in it gives a power. The call:
+
+- **The old technology is matter that weighs more near other pieces of itself.** That is why Contract
+  47-A's cargo does not match the scale. It is why the pilot's ship can move anything: its Rope core
+  is a piece. It is why a parolee was handed that ship: somebody wants a piece flown around until
+  the scales move.
+- **This sits on the canon.** The sealed hull fragments filed under REF 44-C and the 3.1 kg
+  "unclassified composite" on the pilot's own manifest
+  ([the Vethari](../../docs/worldbuilding/story/VETHARI.md)) are pieces. The call here adds what a
+  piece does in the pilot's hands.
+- **A relic is a found piece. Fitting one changes what one power does.** No new currency and no new
+  tree. A relic rides the power it changes and is listed under that power on the Rig. It shows on the hull.
+
+| Relic | Changes | What the pilot can now do |
+|---|---|---|
+| The Filament | the Rope | A taut Rope is a live wire. A hostile crossing it is stunned and burned. The cable shows a white core. |
+| The Coupler | Pin | A pinned ship is chained to its stake. Rope the stake and you swing the ship. |
+| The Equation | Pull | One Pull becomes a volley: what arrives is thrown on through. |
+| The Handshake | Telekinesis | Two separate groups held at once, thrown to two places. |
+
+- **The first relic is in the first hour.** A dead hull one flight from Helios on the Ceres side. The
+  clue is something a pilot can see: loose rocks hang in a line toward it. It is cut free with the
+  verbs: rope the housing and pull, or throw a rock through it.
+- **The Pit is the shop window.** The same Filament is a Swarm legendary, so a Swarm player has
+  already wanted it.
+- **Carrying relics makes you interesting to the law.** Each fitted relic adds one point of variance.
+  A lawful scan of a ship with variance and no paperwork raises "Unweighed cargo", with an amber
+  warning first so the pilot can run. A fence sells a Variance Adjustment, one sector at a time.
+- **After the first, a relic is never on the lane.** Traffic, patrols and scans all live on the lane,
+  so whoever hid the old technology hid it above or below. KAEL, on the second pickup: "They never
+  look down." A relic site off the lane shows a small up or down chevron on the chart once a rumour
+  or a scan names it. This is the story reason the world has height.
+
+Jobs: CONTENT-RELIC-SPINE, CONTENT-RELIC-BENDS, SIM-RELIC-VARIANCE, CONTENT-RELIC-BELOW.
+
+### 9A.2 The first shift, beat by beat
+
+One opening, one voice, one job at a time. Today two openers run on top of each other, four voices
+speak in the first twenty seconds and the first dock offers four threads at once.
+
+| When | What happens | What the pilot now knows | Jobs |
+|---|---|---|---|
+| 0 to 2 min | Awake near Helios's lights with KAEL on the radio. Fly. Rope the loose load. Bring it in. | The Rope, and that mass decides who moves | PLAY-ONE-OPENER |
+| 2 to 5 min | The first frame of Helios is a picture. A hauler's tow has snapped: rope its load to the dock arm for 200 cr, or keep the load. | The world has people who want things, and a choice with a price | FX-HELIOS-FIRST-FRAME, CONTENT-HELIOS-WANTS |
+| 5 to 10 min | Docking is an approach. One clerk, one job: the first 47-A ticket. | The clerks' voice. One thing to do | FX-DOCK-APPROACH, PLAY-ONE-OPENER, CONTENT-BRIEFS-IN-VERBS |
+| 10 to 20 min | The first ticket: a cargo that will not weigh what its papers say. The reward arrives with a reveal and a line from the giver. | Something is wrong with the weight. Story pays in parts | CONTENT-STORY-PAYS |
+| 20 to 30 min | A quiet fixer is now at the bar. The second ticket is turned in and the dockmaster offers a rock for 600 cr: "Nobody wants it. That makes it yours." | There is an outlaw's door and a builder's door, both at the first station | PLAY-OUTLAW-HOUR, CONTENT-FIRST-CLAIM-HELIOS |
+| 30 to 45 min | The line of hanging rocks. The Filament. KAEL calls back. | Where the powers come from, and that KAEL is still out there | CONTENT-RELIC-SPINE, CONTENT-PEOPLE-RETURN |
+| 45 to 60 min | The fixer's sealed crate to Ceres. A patrol hails. Run, and hear "Lost them." A fitting is marked as the thing being saved for. | Being wanted is survivable and fun. There is always something to buy next | PLAY-OUTLAW-HOUR, CONTENT-MID-SHELF |
+| Hours 2 to 3 | The Cathedral at Ceres, entered through the Mill. The Sweep. The lower deck of the Morrowglass, and the second relic below it. | The world has wonders, and places you can only fly down into | FX-SECTOR-WONDER, CONTENT-TWO-VIEW-JOBS, the vertical jobs in 9A.5 |
+
+Story jobs are told in things you do, by people. No units, codes or form numbers in a beginner's
+first hour. Radio is sentence case, three short lines at most.
+
+### 9A.3 Outlaw life
+
+The pitch is an outlaw career, and today every fence is two sectors away and Helios answers a first
+offence with three ships in a second.
+
+- **A fence at Helios**, at the station bar, once the first ticket is in. Her first job is one sealed
+  crate to Ceres.
+- **The law answers in steps:** a hail and a fine; one patrol; interceptors; a cutter only for a pilot
+  who stays and fights. Each step is announced before it arrives.
+- **Getting away is an event.** Break line of sight long enough and the game says "Lost them." Wanted
+  cools from there.
+- **A fourth career, the Runner**, offered by the fence, in the same six-step shape as the day jobs:
+  from a sealed crate, to lifting a tagged load off a moving hauler with the Rope, to running a
+  customs line with a relic aboard, to breaking a ship out of impound, to hitting a convoy.
+
+Jobs: PLAY-OUTLAW-HOUR, CONTENT-OUTLAW-LADDER.
+
+### 9A.4 People and the world between them
+
+- **People remember.** One sheet per named character says who they are, what they want and how they
+  talk. A second visit never repeats the first. KAEL calls back after the first relic, the first time
+  the pilot is wanted, and the first claim. (CONTENT-PEOPLE-RETURN)
+- **Helios has four ships that each want something** the pilot can change, started by flying near
+  them, never by a menu. (CONTENT-HELIOS-WANTS)
+- **A jump is something you ride.** The gate's arms close on the hull, it winds, and the ship is fired
+  down a lane with the destination growing ahead. The pilot may roll and slide in the lane. The
+  loading hides behind it (R27). (FX-GATE-TRANSIT)
+- **A find opens somewhere or bolts on.** In order of preference a discovery pays with a place, a
+  part, a person, a look. Credits only as the last resort. (CONTENT-FINDS-OPEN-DOORS)
+- **Every sector has one wonder,** and the canon already names them
+  ([sector wonders](../../docs/worldbuilding/sheets/worlds/sector-wonders.md)). The rule this pass
+  adds: a wonder moves, can be seen from the gate, can be flown to and touched, and answers one verb.
+  Helios has the Directorate Tower, lit in rows like a ledger, whose nearest rows go dark when a ship
+  flies close. Ceres has the Cathedral; its mouth is the Mill, rock halves grinding on a shared orbit
+  with a gap a ship can thread. Vesta has the Furnace Crown; off its lip runs the Pour, a fall of
+  glowing slag dropping below the lane. (FX-HELIOS-FIRST-FRAME, FX-SECTOR-WONDER)
+- **Salvage is done with your hands.** A hulk has seams. A thrown rock, a ram or a Bomb opens one and
+  spills its parts as bodies. A panel can be roped and pulled free. (PLAY-SALVAGE-BY-HAND)
+
+### 9A.5 Two views, and places above and below
+
+The owner's pillar: the smooth zoom into third person means parts of the world are reached only by
+flying down or up into them. The two views are a pair. Overhead, the cursor is a hand over the whole
+room. Behind the ship, it is one opponent, guns forward, speed and the roll (`03` section 12). The
+game never changes the view for the pilot (R23). A place or a job can make one view the smart choice.
+
+- **Height exists only inside a marked place.** A place declares a depth box. Inside it, bodies keep
+  an altitude. Outside it, everything stays on the lane exactly as today, so no existing fight or
+  replay changes.
+- **Two keys move the ship up and down** inside a deep place: up to 32 units a second, reached at 64
+  and braked at 80, with the hull pitching up to 24 degrees. Releasing holds altitude. Then **fly to
+  sight**: hold one button and the ship goes where the sight looks.
+- **Guns, blasts, powers and the Rope work in depth** inside the box. Overhead stays a level fight at
+  the ship's own height. A swing may carry the ship up and over.
+- **The first deep place is under the Morrowglass.** Two hatch leaves, a lower deck, a rotor held by
+  four clamps and a handle. Break the clamps with guns or a thrown body, rope the handle and fly away
+  from it, then carry the rotor out without wrecking it. It pays by how whole the rotor arrives, up
+  to 1,800 cr. The second relic is behind the cradle.
+- **Two jobs that each belong to one view.** The Sweep (Ceres, 900 cr): thirty drifting mines across a
+  lane and a convoy due in three minutes; box the mines and throw them into the derelict. It is a
+  room-sized problem, and overhead sees all of it. The Needle (Vesta, 1,100 cr): a courier runs the
+  slag trench, two missiles launch from a picket halfway, and the way out is a gap under a crane. It
+  is a chase, and the roll is the answer.
+
+Jobs, in order: SIM-HEIGHT-STATE, PLAY-RISE-DESCEND, SIM-HEIGHT-COMBAT, PLAY-FLY-TO-SIGHT,
+CONTENT-UNDERDECK-SHELL, CONTENT-UNDERDECK-JOB, FX-UNDERDECK-LOOK, CONTENT-RELIC-BELOW,
+CONTENT-TWO-VIEW-JOBS.
+
+### 9A.6 The yard, connected to the money
+
+The owner's vision: building and mining is the strategic way to large funds. It was never connected.
+
+- **The first claim is at Helios**, two minutes from the dock, already bored, with one free drill
+  socket. Today the first claim is a sector away and most pilots never find it.
+- **What the yard makes goes into ships.** Three goods the machines already make (plate, coil, a
+  refined core) become build parts. Larger fittings and the better hulls list a parts bill beside the
+  price. Bring the parts and the price drops by a third. Six fittings and two hulls can only be built
+  with parts. No new currency.
+- **The claim is a place.** Each machine has a body on the rock with one working motion. Cable lanes
+  are lit; a starved lane is dark. The pilot can fly up and see it earning.
+- **A raid is a fight on your ground.** It is announced once, "Raiders at Claim 7.", with a chart mark
+  and a time to arrival, only when the pilot can do something about it. Arriving in time starts a
+  small Swarm round with the machines as cover and as things to throw.
+- **Away from the yard** (this settles section 4): defences fight without the pilot, and nothing is
+  destroyed unseen. An absent raid can take stock and switch a machine off. It never deletes one. The
+  next dock receipt says what was taken and from which machine.
+- **Fortify** devices come back as towable yard defences after version 1. The Swarm Fortify code is
+  deleted now, because nothing on the ordinary route opens it.
+
+Jobs: CONTENT-FIRST-CLAIM-HELIOS, CONTENT-WORKS-FEED-SHIPS, FX-YARD-IS-A-PLACE, PLAY-YARD-ALARM and
+the `review-the-yard` group.
+
+### 9A.7 Added to the bar
+
+Inside the first hour a new pilot has fitted a relic and can say what it changed, has run from the
+law once and got away, and owns a rock. Inside three hours they have flown down into a place, seen a
+wonder, and watched their claim earn from the cockpit.
 
 ## 10. Done when (the Adventure bar)
 

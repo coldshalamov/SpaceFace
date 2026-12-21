@@ -44,6 +44,9 @@ const CREW_RECOGNIZED_MULT = 0.5;
 const CREW_GRUDGE_MULT = 1.5;
 const CREW_WAIVE_PAYS = 2;
 const CREW_MEMORY_CAP = 32;
+// A record speaks at most a handful of lines (scan, demand, attack, waived or
+// bribe-taken); the transcript is capped so it cannot ride every save forever.
+const SAID_CAP = 16;
 
 export const pirateParley = {
   name: 'pirateParley',
@@ -72,6 +75,79 @@ export const pirateParley = {
     if (this.state) this.state.pirateParley = freshState();
   },
 
+  // FND-LIFE-64: toll records, crew memory and absolute sim deadlines ride the save
+  // envelope. Without this a Continue re-seeded the bag, re-demanded from the same
+  // hulls and charged a second tithe while the first payment stayed paid (D1-D3).
+  serialize() {
+    const own = (this.state && this.state.pirateParley) || freshState();
+    return clonePlain({ squads: own.squads || {}, crews: own.crews || {} });
+  },
+
+  deserialize(data, entityIdRemap) {
+    const state = this.state;
+    if (!state) return;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      state.pirateParley = freshState();
+      return;
+    }
+    const out = freshState();
+    const crewsIn = isPlainBag(data.crews) ? data.crews : {};
+    for (const [factionId, mem] of Object.entries(crewsIn)) {
+      if (!isPlainBag(mem)) continue;
+      out.crews[factionId] = {
+        paid: finiteNonNegativeInt(mem.paid),
+        consecutivePays: finiteNonNegativeInt(mem.consecutivePays),
+        lastPaidAt: finiteOrNegInfinity(mem.lastPaidAt),
+        grudgeAt: finiteOrNegInfinity(mem.grudgeAt),
+      };
+    }
+    const squadsIn = isPlainBag(data.squads) ? data.squads : {};
+    for (const [key, raw] of Object.entries(squadsIn)) {
+      if (!isPlainBag(raw)) continue;
+      const rec = clonePlain(raw);
+      const memberIds = [];
+      const members = [];
+      for (const oldId of Array.isArray(rec.memberIds) ? rec.memberIds : []) {
+        const newId = remappedEntityId(entityIdRemap, oldId);
+        if (newId == null || memberIds.includes(newId)) continue;
+        const entity = state.entities && state.entities.get && state.entities.get(newId);
+        if (!entity || entity.alive === false) continue;
+        memberIds.push(newId);
+        members.push(entity);
+      }
+      let squadId = typeof rec.squadId === 'string' && rec.squadId ? rec.squadId : key;
+      // Ephemeral drop: no surviving hull, no record — and no spurious `gone`
+      // receipt on the first tick for a squad that simply did not survive.
+      // Exception (repair-2): a RESOLVED tombstone under a durable squad id
+      // is retained with no members so suppression survives Continue until
+      // crew-memory expiry — sector-regenerated same-id hulls then rebind
+      // to it instead of demanding again. Entity-keyed ids cannot rebind
+      // without a hull, and unresolved records would emit a spurious gone.
+      if (!memberIds.length && (!rec.resolved || squadId.startsWith('entity:'))) continue;
+      if (squadId.startsWith('entity:')) {
+        const oldId = squadId.slice('entity:'.length);
+        const newId = remappedEntityId(entityIdRemap, oldId) ?? remappedEntityId(entityIdRemap, Number(oldId));
+        squadId = `entity:${newId != null ? newId : memberIds[0]}`;
+      }
+      rec.squadId = squadId;
+      const hailerId = rec.hailerId == null ? null : remappedEntityId(entityIdRemap, rec.hailerId);
+      rec.hailerId = hailerId != null ? hailerId : (memberIds[0] ?? null);
+      rec.memberIds = memberIds;
+      for (const field of ['startedAt', 'demandAt', 'deadlineAt', 'breakOffUntil', 'scoopUntil', 'bribeValue', 'bribeExtension']) {
+        rec[field] = finiteOrZero(rec[field]);
+      }
+      rec.bribeUnits = finiteNonNegativeInt(rec.bribeUnits);
+      if (!Array.isArray(rec.bribeLots)) rec.bribeLots = [];
+      if (!Array.isArray(rec.said)) rec.said = [];
+      else if (rec.said.length > SAID_CAP) rec.said = rec.said.slice(-SAID_CAP);
+      if (!isPlainBag(rec.voiceIndex)) rec.voiceIndex = { scan: 0, 'demand-cargo': 0, attack: 0 };
+      if (!isPlainBag(rec.tithe)) rec.tithe = { commodityId: null, qty: 0, percent: 0 };
+      out.squads[squadId] = rec;
+      restampParleyOutcome(state, rec, members);
+    }
+    state.pirateParley = out;
+  },
+
   update(_dt, state) {
     if (state.mode && state.mode !== 'flight') return;
     const own = ensureState(state);
@@ -92,7 +168,16 @@ export const pirateParley = {
 
     for (const squadId of Object.keys(own.squads)) {
       const rec = own.squads[squadId];
-      if (!rec || rec.resolved) continue;
+      if (!rec) continue;
+      if (rec.resolved) {
+        if (rec.phase === 'break-off' && now < rec.breakOffUntil) continue;
+        if (crewMemoryLive(own, rec, now)) continue;
+        if (!rec.memberIds?.some(id => {
+          const e = state.entities.get(id);
+          return e && e.alive !== false;
+        })) delete own.squads[squadId];
+        continue;
+      }
       const members = membersFor(state, rec);
       if (!members.length) {
         rec.resolved = true;
@@ -233,7 +318,7 @@ export const pirateParley = {
     const text = String(rec.factionId || '').includes('vael')
       ? 'VAEL: Your record is clean. Move along.'
       : 'REACH: You keep paying — move along.';
-    rec.said.push({ situation: 'waived', text });
+    pushSaid(rec, { situation: 'waived', text });
     this._emit('pirateParley:voice', {
       squadId: rec.squadId,
       doctrineId: rec.doctrineId,
@@ -425,7 +510,7 @@ export const pirateParley = {
     const text = String(rec.factionId || '').includes('vael')
       ? 'VAEL: Customs accepts your contribution. Move along.'
       : 'REACH: That covers it. Clear the lane.';
-    rec.said.push({ situation: 'bribe-taken', text });
+    pushSaid(rec, { situation: 'bribe-taken', text });
     this._emit('pirateParley:voice', {
       squadId: rec.squadId,
       doctrineId: rec.doctrineId,
@@ -480,7 +565,7 @@ export const pirateParley = {
         this._emit('toast', { text, kind: 'pirateParley', ttl: VOICE_TTL_S });
       }
     }
-    rec.said.push({ situation, text });
+    pushSaid(rec, { situation, text });
     this._emit('pirateParley:voice', {
       squadId: rec.squadId,
       doctrineId: rec.doctrineId,
@@ -508,6 +593,62 @@ export const pirateParley = {
 
 function freshState() {
   return { squads: {}, crews: {} };
+}
+
+function clonePlain(value) {
+  return value == null ? value : JSON.parse(JSON.stringify(value));
+}
+
+function isPlainBag(value) {
+  return value != null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function finiteOrZero(value) {
+  return Number.isFinite(value) ? value : 0;
+}
+
+function finiteOrNegInfinity(value) {
+  return Number.isFinite(value) ? value : -Infinity;
+}
+
+function finiteNonNegativeInt(value) {
+  return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+}
+
+function pushSaid(rec, entry) {
+  if (!Array.isArray(rec.said)) rec.said = [];
+  rec.said.push(entry);
+  if (rec.said.length > SAID_CAP) rec.said.splice(0, rec.said.length - SAID_CAP);
+}
+
+// Session remap keys are strings; saved ids may be numbers. String key first, then
+// the raw id (environmentMaterials precedent). A provided map that lacks the id
+// means the hull did not survive restore — the caller drops it, never reuses the
+// old number (the allocator may have handed it to a different actor).
+function remappedEntityId(entityIdRemap, id) {
+  if (id == null) return null;
+  if (entityIdRemap && typeof entityIdRemap.get === 'function') {
+    const byString = entityIdRemap.get(String(id));
+    if (byString != null) return byString;
+    const byRaw = entityIdRemap.get(id);
+    return byRaw != null ? byRaw : null;
+  }
+  return id;
+}
+
+// Restored hulls carry their saved AI stamps, but the outcome stamp is this
+// record's to re-assert before the first tick: a paid crew must stay broken
+// off, a refused crew must stay hostile, a demand must stay held-fire.
+function restampParleyOutcome(state, rec, members) {
+  if (rec.phase === 'scan' || rec.phase === 'demand') {
+    holdFire(state, rec, members);
+  } else if (rec.phase === 'scooping') {
+    for (const entity of members) scoopBribe(entity, rec, state);
+  } else if (rec.phase === 'break-off') {
+    for (const entity of members) breakOff(entity, rec, state);
+  } else if (rec.phase === 'violence') {
+    for (const entity of members) makeHostile(entity, state, rec);
+  }
 }
 
 function ensureState(state) {
@@ -591,6 +732,16 @@ function membersFor(state, rec) {
     if (e && e.alive !== false) out.push(e);
   }
   return out;
+}
+
+// Ambient crews regenerate with the same squad ID. Preserve their deal during crew memory even after every hull disappears.
+function crewMemoryLive(own, rec, now) {
+  const mem = own && own.crews && own.crews[crewKey(rec)];
+  if (!mem) return false;
+  const lastPaidAt = Number.isFinite(mem.lastPaidAt) ? mem.lastPaidAt : -Infinity;
+  const grudgeAt = Number.isFinite(mem.grudgeAt) ? mem.grudgeAt : -Infinity;
+  const last = Math.max(lastPaidAt, grudgeAt);
+  return Number.isFinite(last) && now - last <= CREW_MEMORY_WINDOW_S;
 }
 
 function holdFire(state, rec, members) {
@@ -949,7 +1100,7 @@ function pruneCrewMemory(own, now) {
   const keys = Object.keys(own.crews);
   for (const key of keys) {
     const mem = own.crews[key];
-    const last = Math.max(mem.lastPaidAt || -Infinity, mem.grudgeAt || -Infinity);
+    const last = Math.max(mem.lastPaidAt ?? -Infinity, mem.grudgeAt ?? -Infinity);
     if (now - last > CREW_MEMORY_WINDOW_S) delete own.crews[key];
   }
   const rest = Object.keys(own.crews);
@@ -969,8 +1120,8 @@ function pruneCrewMemory(own, now) {
 function applyCrewMemory(own, rec, now) {
   const mem = own && own.crews && own.crews[crewKey(rec)];
   if (!mem) return false;
-  const paidFresh = now - (mem.lastPaidAt || -Infinity) <= CREW_MEMORY_WINDOW_S;
-  const grudgeFresh = (mem.grudgeAt || -Infinity) > (mem.lastPaidAt || -Infinity)
+  const paidFresh = now - (mem.lastPaidAt ?? -Infinity) <= CREW_MEMORY_WINDOW_S;
+  const grudgeFresh = (mem.grudgeAt ?? -Infinity) > (mem.lastPaidAt ?? -Infinity)
     && now - mem.grudgeAt <= CREW_MEMORY_WINDOW_S;
   if (paidFresh && !grudgeFresh && mem.consecutivePays >= CREW_WAIVE_PAYS) return true;
   if (grudgeFresh) {

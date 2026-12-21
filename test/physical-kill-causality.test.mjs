@@ -1,3 +1,10 @@
+import * as THREE from 'three';
+import { createAttachmentService } from '../src/combat/attachments.js';
+import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
+import { createGameState } from '../src/core/gameState.js';
+import { vfx } from '../src/render/vfx.js';
+import { clearShieldContacts, shieldStrikeRecord } from '../src/render/weapons/shieldContacts.js';
+import { classifyCausalVfxFamily } from '../src/presentation/causalVfxGrammar.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -200,4 +207,41 @@ test('a direct Ram-Plate kill propagates exact physical causality into outcomes 
     combatSystem.destroy?.();
     bus.clear();
   }
+});
+
+
+test('a shielded latch seats one directional bite without a second structural burst', t => {
+  const state = createGameState(47), bus = createBus();
+  const player = ship(1, 0), target = ship(19, 1, { x: 100 });
+  target.shield = target.shieldMax = 80;
+  state.mode = 'flight';
+  state.playerId = player.id;
+  state.render = { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera() };
+  state.settings = { video: { motionReduce: true }, accessibility: {} };
+  for (const body of [player, target]) {
+    body.occupantGeneration = body.id;
+    state.entityList.push(body);
+    state.entities.set(body.id, body);
+  }
+  const helpers = { player: () => player, combatPhysics: {
+    createAttachment: input => ({ id: input.attachmentId }),
+    cutAttachment: input => input.attachmentId === input.physicsHandle.id,
+  } };
+  ensureCombatState(state);
+  const service = createAttachmentService({ state, catalog: createCombatCatalog(), helpers, bus });
+  const fx = Object.create(vfx), families = [];
+  clearShieldContacts(target.id);
+  fx.init({ state, bus, helpers });
+  t.after(() => { fx.destroy(); clearShieldContacts(target.id); });
+  for (const name of ['tether:attached', 'tether:broken']) {
+    bus.on(name, receipt => families.push(classifyCausalVfxFamily(name, receipt)));
+  }
+  const result = service.create({ defId: 'tether_standard', ownerId: player.id, targetId: target.id,
+    targetWorld: { x: 100, z: -8 } });
+  assert.ok(result.ok);
+  assert.ok(service.cut(result.attachment.id, player.id, 'tether_cut').ok);
+  const scar = shieldStrikeRecord(target.id);
+  assert.equal(scar.cursor, 1);
+  assert.ok(scar.dirs[2] < -.9 && Math.abs(scar.dirs[0]) < .001);
+  assert.deepEqual(families, [null, null]);
 });

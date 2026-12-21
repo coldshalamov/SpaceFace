@@ -2,15 +2,14 @@
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
 
-import { SpatialHash } from '../src/core/spatialHash.js';
+import {
+  buildStepSpatialQuery, flushStepSpatialCounters, queryStepCandidates,
+  syncStepSpatialQuery, STEP_MASK,
+} from '../src/core/spatialQuery.js';
 
 const BATCHES = 120;
 const SENSOR_RANGE = 1600;
-
-class UncachedSpatialHash extends SpatialHash {
-  _getStaticQueryCache() { return null; }
-  _setStaticQueryCache() {}
-}
+const QUERY_MASK = STEP_MASK.ENTITIES | STEP_MASK.FOOTPRINT;
 
 function entity(id, x, z, radius, type) {
   return { id, alive: true, collides: true, radius, type, pos: { x, y: 0, z } };
@@ -29,117 +28,127 @@ function fixture() {
   return { statics, dynamics };
 }
 
-function requestsFor(dynamics) {
-  return dynamics.map((ship) => ({ x: ship.pos.x, z: ship.pos.z, r: SENSOR_RANGE, out: [] }));
+function stateFor(statics, dynamics) {
+  const state = { tick: 1, simTime: 0, entities: new Map(), entityList: [...statics, ...dynamics],
+    entityIndex: { __spacefaceEntityIndexV1: true, ready: true, version: 1,
+      spatialStatics: [...statics], spatialStaticVersion: 1,
+      spatialDynamics: [...dynamics], spatialDynamicsVersion: 1 } };
+  for (const e of state.entityList) state.entities.set(e.id, e);
+  return state;
 }
 
-function run(HashType, shareResults) {
+function flushCounts(state) {
+  let counts = null;
+  flushStepSpatialCounters(state, { recordSpatialQuery(c) { counts = { ...c }; } });
+  return counts;
+}
+
+function sensorPass(state, dynamics) {
+  return dynamics.map((ship) => {
+    const out = [];
+    queryStepCandidates(state, ship.pos, SENSOR_RANGE, out, QUERY_MASK);
+    return out;
+  });
+}
+
+function run() {
   const { statics, dynamics } = fixture();
-  const hash = new HashType(64);
-  hash.rebuildLayers(statics, dynamics, 1);
+  const state = stateFor(statics, dynamics);
+  buildStepSpatialQuery(state);
   let firstResults = null;
   const started = performance.now();
   for (let batch = 0; batch < BATCHES; batch++) {
-    const requests = requestsFor(dynamics);
-    hash.queryRadiusBatch(requests, shareResults
-      ? { shareResults: true, shareSupersetResults: true }
-      : null);
-    if (batch === 0) firstResults = requests.map((request) => request.out.map((item) => item.id));
+    const outs = sensorPass(state, dynamics);
+    if (batch === 0) firstResults = outs.map((out) => out.map((item) => item.id));
   }
-  return {
-    hash,
-    statics,
-    dynamics,
-    firstResults,
-    elapsedMs: performance.now() - started,
-    candidates: hash.diagnostics.candidates,
-  };
+  const elapsedMs = performance.now() - started;
+  return { state, statics, dynamics, firstResults, elapsedMs, counts: flushCounts(state) };
 }
 
-const before = run(UncachedSpatialHash, false);
-const after = run(SpatialHash, true);
+const first = run();
+const second = run();
 
-assert.deepEqual(after.firstResults, before.firstResults,
-  'cached/shared broadphase must preserve exact candidate ids and ordering for every sensor');
-assert.ok(after.candidates <= before.candidates * 0.05,
-  `candidate visits should fall by at least 95% (${before.candidates} -> ${after.candidates})`);
-assert.equal(after.hash.diagnostics.staticQueryCacheMisses, 1,
-  'identical formation footprints should populate one static cache entry');
-assert.equal(after.hash.diagnostics.staticQueryCacheHits, BATCHES - 1,
-  'later formation batches should reuse the stable static candidate list');
+assert.deepEqual(second.firstResults, first.firstResults,
+  'repeated published builds must preserve exact candidate ids and ordering for every sensor');
+assert.equal(first.counts.builds, 1, 'one published build serves every formation batch');
+assert.equal(first.counts.coverRebuilds, 1, 'resident cover is binned once and reused across batches');
+assert.equal(first.counts.candidates, BATCHES * first.dynamics.length * (first.statics.length + first.dynamics.length),
+  'every in-range body answers exactly once per sensor per batch');
 
-// Shared outputs are explicitly immutable: one sensor consumer cannot corrupt another's list.
+// Caller-owned outputs: one sensor consumer cannot corrupt another's list.
 {
-  const requests = requestsFor(after.dynamics);
-  after.hash.queryRadiusBatch(requests, { shareResults: true, shareSupersetResults: true });
-  assert.equal(requests.every((request) => request.out === requests[0].out), true,
-    'identical cell footprints should share one candidate array');
-  assert.equal(Object.isFrozen(requests[0].out), true, 'shared candidate array must be immutable');
-  assert.throws(() => requests[0].out.pop(), TypeError,
-    'consumer mutation of shared candidates must fail closed');
+  const outs = sensorPass(first.state, first.dynamics);
+  assert.equal(new Set(outs).size, outs.length, 'each sensor query returns its own candidate array');
+  const before = outs[1].length;
+  outs[0].pop();
+  assert.equal(outs[1].length, before, 'mutating one result leaves the others intact');
 }
 
-// A formation spread across different cells may share one active-bucket superset because exact
-// sensor circles are applied afterwards. Final in-range ids and ordering must remain identical.
+// A formation spread across different cells still answers exact per-sensor sets.
 {
   const { statics, dynamics } = fixture();
   for (let i = 0; i < dynamics.length; i++) {
     dynamics[i].pos.x = (i % 4) * 140;
     dynamics[i].pos.z = Math.floor(i / 4) * 140;
   }
-  const baseline = new UncachedSpatialHash(64);
-  const optimized = new SpatialHash(64);
-  baseline.rebuildLayers(statics, dynamics, 1);
-  optimized.rebuildLayers(statics, dynamics, 1);
-  const beforeRequests = requestsFor(dynamics);
-  const afterRequests = requestsFor(dynamics);
-  baseline.queryRadiusBatch(beforeRequests);
-  optimized.queryRadiusBatch(afterRequests, { shareResults: true, shareSupersetResults: true });
-  const exactIds = (request) => request.out.filter((item) => {
-    const dx = item.pos.x - request.x;
-    const dz = item.pos.z - request.z;
-    return dx * dx + dz * dz <= request.r * request.r;
-  }).map((item) => item.id);
-  assert.deepEqual(afterRequests.map(exactIds), beforeRequests.map(exactIds),
-    'union broadphase superset must preserve exact per-sensor candidates and ordering');
-  assert.equal(afterRequests.every((request) => request.out === afterRequests[0].out), true,
-    'large active-bucket sensor footprints should share one immutable union result');
+  const state = stateFor(statics, dynamics);
+  buildStepSpatialQuery(state);
+  const outs = sensorPass(state, dynamics);
+  const everyone = [...statics, ...dynamics];
+  for (let i = 0; i < dynamics.length; i++) {
+    const ship = dynamics[i];
+    const expected = everyone
+      .filter((item) => Math.abs(item.pos.x - ship.pos.x) <= SENSOR_RANGE + item.radius
+        && Math.abs(item.pos.z - ship.pos.z) <= SENSOR_RANGE + item.radius)
+      .map((item) => item.id)
+      .sort((a, b) => a - b);
+    assert.deepEqual(outs[i].map((item) => item.id).sort((a, b) => a - b), expected,
+      `spread sensor ${ship.id} candidate set must match the full-scan oracle`);
+  }
 }
 
-// Dynamic membership is always live even when the static result remains cached.
+// Dynamic membership is always live even when the cover roster is unchanged.
 {
-  const moving = after.dynamics[0];
+  const moving = first.dynamics[0];
   const oldX = moving.pos.x;
   moving.pos.x = 4000;
-  after.hash.rebuildLayers(after.statics, after.dynamics, 1);
-  const out = [];
-  after.hash.queryRadius(0, 0, 200, out, { countDiagnostics: false });
-  assert.equal(out.includes(moving), false, 'dynamic entity leaving the footprint must not survive via cache');
+  syncStepSpatialQuery(first.state);
+  const nearOrigin = [];
+  queryStepCandidates(first.state, { x: 0, z: 0 }, 200, nearOrigin, QUERY_MASK);
+  assert.equal(nearOrigin.includes(moving), false, 'dynamic entity leaving the footprint must not survive the refit');
+  const nearNew = [];
+  queryStepCandidates(first.state, { x: 4000, z: 0 }, 200, nearNew, QUERY_MASK);
+  assert.equal(nearNew.includes(moving), true, 'the moved entity answers at its new pose');
   moving.pos.x = oldX;
+  syncStepSpatialQuery(first.state);
 }
 
-// A static-version change invalidates cached buckets and cannot leak stale static entities.
+// A static-version change invalidates cached cover and cannot leak stale entities.
 {
-  const stale = after.statics[0];
+  const stale = first.statics[0];
   const replacement = entity('replacement-static', 0, 0, 16, 'asteroid');
-  after.hash.rebuildLayers([replacement], after.dynamics, 2);
-  assert.equal(after.hash.diagnostics.staticQueryCacheEntries, 0,
-    'static-version rebuild must clear the cached query index');
+  for (const s of first.statics) s.alive = false;
+  first.state.entities.set(replacement.id, replacement);
+  first.state.entityList = [...first.dynamics, replacement];
+  first.state.entityIndex.spatialStatics = [replacement];
+  first.state.entityIndex.spatialStaticVersion++;
+  first.state.tick++;
+  buildStepSpatialQuery(first.state);
   const out = [];
-  after.hash.queryRadius(0, 0, 100, out, { countDiagnostics: false });
+  queryStepCandidates(first.state, { x: 0, z: 0 }, 100, out, QUERY_MASK);
   assert.equal(out.includes(stale), false, 'stale static collider must not remain reachable');
   assert.equal(out.includes(replacement), true, 'replacement static collider must be reachable');
 }
 
-const reductionPct = (1 - after.candidates / before.candidates) * 100;
 console.log(JSON.stringify({
   ok: true,
-  fixture: { staticEntities: before.statics.length, dynamicEntities: before.dynamics.length, batches: BATCHES },
-  before: { candidates: before.candidates, elapsedMs: Number(before.elapsedMs.toFixed(3)) },
-  after: { candidates: after.candidates, elapsedMs: Number(after.elapsedMs.toFixed(3)) },
-  candidateReductionPct: Number(reductionPct.toFixed(2)),
+  fixture: { staticEntities: first.statics.length, dynamicEntities: first.dynamics.length, batches: BATCHES },
+  builds: first.counts.builds,
+  coverRebuilds: first.counts.coverRebuilds,
+  candidates: first.counts.candidates,
+  candidatesPerBatch: first.counts.candidates / BATCHES,
+  elapsedMs: Number(first.elapsedMs.toFixed(3)),
   outputParity: true,
-  sharedResultsFrozen: true,
   dynamicInvalidation: true,
   staticVersionInvalidation: true,
 }, null, 2));

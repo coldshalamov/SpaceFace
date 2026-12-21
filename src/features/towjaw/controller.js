@@ -4,6 +4,10 @@ import { attackGeometry, clamp, compareIds, distance, finite, grappleSweepShape,
   sweptInAttack, validPoint, wrapAngle } from './geometry.js';
 
 const KEYS = Object.keys(TOWJAW_MECHANISMS);
+// Both catalogs are frozen constants, so their key tables are built once here
+// instead of per call. No live encounter state is indexed by these.
+const KEY_SET = new Set(KEYS);
+const ATTACK_KINDS = Object.keys(TOWJAW_ATTACKS);
 const PHASES = new Set(['approach', 'scavenge', 'commit', 'attack', 'exposed', 'recover', 'retreat', 'done']);
 const copy = value => JSON.parse(JSON.stringify(value));
 const live = body => !!body && body.alive !== false && validPoint(body.pos) && !(Number.isFinite(body.hull) && body.hull <= 0);
@@ -11,6 +15,15 @@ const validId = id => typeof id === 'number' && Number.isSafeInteger(id) && id >
   || typeof id === 'string' && id.length > 0 && id.length <= 160;
 const cleanIds = ids => [...new Set((Array.isArray(ids) ? ids : []).filter(validId))].slice(0, TOWJAW.maxTracked);
 const velocity = body => ({ x: finite(body?.vel?.x), z: finite(body?.vel?.z) });
+
+function attackKindAvailable(kind, world, player, mechanisms, ammoCount) {
+  const mechanism = mechanisms[TOWJAW_ATTACKS[kind].mechanism];
+  const from = kind === 'grapple' ? world.mechanisms.jaw?.pos : world.boss.pos;
+  const range = kind === 'ram' ? TOWJAW_ATTACKS.ram.length : TOWJAW_ATTACKS[kind].outer;
+  return !mechanism.disabled && !mechanism.exposed && !mechanism.pinned
+    && validPoint(from) && distance(from, player.pos) <= range
+    && (kind !== 'shotgun' || ammoCount >= 2);
+}
 
 /** Pure encounter state machine. `world` is a read-only observation of the real
  * entity/physics owners. Commands request real effects; this module never edits
@@ -259,17 +272,32 @@ export function createTowjawController(options = {}) {
   function processScrapHits(world) {
     // Runtime collision evidence is optional; using it does not trust an input
     // button or invent a hit. IDs and exposure are validated again here.
-    for (const hit of (world.hits || []).slice(0, 8)) {
+    // eligibleIds and armor ids cannot change during this loop (only spentIds
+    // is pushed below), so each table is built once for this decision. The
+    // spent table is updated at the same push/trim point the rescans read.
+    const hits = Array.isArray(world.hits) ? world.hits : [];
+    const hitCount = Math.min(hits.length, 8);
+    if (!hitCount) return;
+    const eligible = new Set(model.eligibleIds);
+    const armored = new Set();
+    for (const plate of model.armor) armored.add(plate.id);
+    const spent = new Set(model.spentIds);
+    for (let index = 0; index < hitCount; index++) {
+      const hit = hits[index];
       const key = hit?.mechanism, mechanism = world.mechanisms?.[key];
-      if (!KEYS.includes(key) || !live(mechanism) || model.mechanisms[key].disabled || !model.mechanisms[key].exposed) continue;
+      if (!KEY_SET.has(key) || !live(mechanism) || model.mechanisms[key].disabled || !model.mechanisms[key].exposed) continue;
       if (!validId(hit.bodyId) || !(finite(hit.relativeSpeed) >= TOWJAW.thrownScrapMinSpeed)) continue;
       const body = bodyById(world, hit.bodyId);
-      if (!live(body) || !(body.eligible === true || model.eligibleIds.includes(body.id))) continue;
-      if (model.armor.some(plate => plate.id === body.id) || model.spentIds.includes(body.id)) continue;
+      if (!live(body) || !(body.eligible === true || eligible.has(body.id))) continue;
+      if (armored.has(body.id) || spent.has(body.id)) continue;
       // A high-speed scrap strike is spent once, even if contact persists across
       // ticks or a save reload repeats a contact callback.
       model.spentIds.push(body.id);
-      if (model.spentIds.length > TOWJAW.maxTracked) model.spentIds.length = TOWJAW.maxTracked;
+      if (model.spentIds.length > TOWJAW.maxTracked) {
+        model.spentIds.length = TOWJAW.maxTracked;
+        spent.clear();
+        for (const id of model.spentIds) spent.add(id);
+      } else spent.add(body.id);
       const amount = clamp(finite(body.mass, 1) * finite(hit.relativeSpeed) * TOWJAW.thrownScrapDamageScale, 10, TOWJAW.thrownScrapMaxDamage);
       command({ type: 'damage', targetId: mechanism.id, sourceId: world.player?.id ?? body.id,
         bodyId: body.id, amount, reason: 'stolen-scrap' });
@@ -285,11 +313,15 @@ export function createTowjawController(options = {}) {
   function reelNext(world, candidates) {
     if (!candidates.length || model.armor.length >= model.targetArmor || model.armor.some(plate => plate.status === 'reeling')) return;
     const occupied = new Set(model.armor.map(plate => plate.slot));
-    const priorities = TOWJAW_SLOTS.map((row, slot) => ({ row, slot }))
-      .filter(({ row, slot }) => !occupied.has(slot) && !model.mechanisms[row.mechanism].disabled)
-      .sort((a, b) => Number(model.armor.some(plate => TOWJAW_SLOTS[plate.slot].mechanism === a.row.mechanism))
-        - Number(model.armor.some(plate => TOWJAW_SLOTS[plate.slot].mechanism === b.row.mechanism)) || a.slot - b.slot);
-    const slot = priorities[0]?.slot;
+    // First free slot whose mechanism carries no armor yet, else the first
+    // free slot: the old map/filter/sort winner in one fused pass, ascending.
+    let slot = null, bestHasArmor = true;
+    for (let candidate = 0; candidate < TOWJAW_SLOTS.length; candidate++) {
+      const row = TOWJAW_SLOTS[candidate];
+      if (occupied.has(candidate) || model.mechanisms[row.mechanism].disabled) continue;
+      const hasArmor = model.armor.some(plate => TOWJAW_SLOTS[plate.slot].mechanism === row.mechanism);
+      if (slot === null || (!hasArmor && bestHasArmor)) { slot = candidate; bestHasArmor = hasArmor; }
+    }
     if (slot == null) return;
     // Distance owns the choice; seeded ordering resolves only near-equivalent
     // pieces. This remains reproducible when the store iteration order changes.
@@ -309,19 +341,29 @@ export function createTowjawController(options = {}) {
       .filter(({ body }) => live(body) && !pointInAttack({ kind: 'lane', a: body.pos,
         b: player.pos, radius: finite(body.radius, 6) + 1 }, world.boss.pos, finite(world.boss.radius, 24)))
       .sort((a, b) => distance(a.body.pos, player.pos) - distance(b.body.pos, player.pos) || a.plate.slot - b.plate.slot);
-    const choices = Object.keys(TOWJAW_ATTACKS).filter(kind => {
-      const mechanism = model.mechanisms[TOWJAW_ATTACKS[kind].mechanism];
-      const from = kind === 'grapple' ? world.mechanisms.jaw?.pos : world.boss.pos;
-      const range = kind === 'ram' ? TOWJAW_ATTACKS.ram.length : TOWJAW_ATTACKS[kind].outer;
-      return !mechanism.disabled && !mechanism.exposed && !mechanism.pinned
-        && validPoint(from) && distance(from, player.pos) <= range
-        && (kind !== 'shotgun' || ammoCandidates.length >= 2);
-    });
-    if (!choices.length) { setPhase('exposed', 'no-covered-mechanism'); return; }
     // Rotate the preferred attack each cycle, with a seeded first beat. Damage
     // to a mechanism removes that branch; ordinary weapons remain sufficient.
+    // Eligibility is counted in one fused pass over the frozen kind table;
+    // the seeded fallback re-walks the same pure predicate to its index, so
+    // no keys/filter arrays are built and random() is consumed exactly once
+    // only on the fallback path, as before.
     const preferred = ['grapple', 'shotgun', 'ram'][(model.cycles + (seed % 3)) % 3];
-    const kind = choices.includes(preferred) ? preferred : choices[Math.floor(random() * choices.length)];
+    let choiceCount = 0, preferredEligible = false;
+    for (const candidate of ATTACK_KINDS) {
+      if (!attackKindAvailable(candidate, world, player, model.mechanisms, ammoCandidates.length)) continue;
+      if (candidate === preferred) preferredEligible = true;
+      choiceCount++;
+    }
+    if (!choiceCount) { setPhase('exposed', 'no-covered-mechanism'); return; }
+    let kind = preferredEligible ? preferred : null;
+    if (!kind) {
+      const target = Math.floor(random() * choiceCount);
+      let seen = -1;
+      for (const candidate of ATTACK_KINDS) {
+        if (!attackKindAvailable(candidate, world, player, model.mechanisms, ammoCandidates.length)) continue;
+        if (++seen === target) { kind = candidate; break; }
+      }
+    }
     const def = TOWJAW_ATTACKS[kind];
     const geometry = attackGeometry(kind, world.boss, world.player, random() < 0.5 ? -1 : 1);
     if (kind === 'grapple' && validPoint(world.mechanisms?.jaw?.pos)) {
@@ -338,18 +380,17 @@ export function createTowjawController(options = {}) {
         + (body.pos.z - world.boss.pos.z) * Math.cos(geometry.heading);
       const selected = ammoCandidates.slice(0, def.maxScrap)
         .sort((a, b) => sideOf(a.body) - sideOf(b.body) || a.plate.slot - b.plate.slot);
-      const plates = selected.map(row => row.plate);
-      const centerIndex = plates.length === 2
-        ? Math.abs(sideOf(selected[0].body)) <= Math.abs(sideOf(selected[1].body)) ? 0 : 1 : Math.floor(plates.length / 2);
+      const centerIndex = selected.length === 2
+        ? Math.abs(sideOf(selected[0].body)) <= Math.abs(sideOf(selected[1].body)) ? 0 : 1 : Math.floor(selected.length / 2);
       attack.shapes = [];
-      for (let index = 0; index < plates.length; index++) {
-        const body = bodyById(world, plates[index].id);
+      for (let index = 0; index < selected.length; index++) {
+        const body = bodyById(world, selected[index].plate.id);
         const origin = { x: body.pos.x, z: body.pos.z };
         // Spread follows physical lateral order. Arbitrary slot/ID order can
         // cross the projectiles immediately, turning a promised central shot
         // into two pieces bouncing away before they ever reach the player.
-        const spread = plates.length === 2 ? index === centerIndex ? 0 : Math.sign(sideOf(body) || (index ? 1 : -1)) * def.halfAngle
-          : plates.length > 1 ? (index / (plates.length - 1) * 2 - 1) * def.halfAngle : 0;
+        const spread = selected.length === 2 ? index === centerIndex ? 0 : Math.sign(sideOf(body) || (index ? 1 : -1)) * def.halfAngle
+          : selected.length > 1 ? (index / (selected.length - 1) * 2 - 1) * def.halfAngle : 0;
         const heading = Math.atan2(player.pos.z - origin.z, player.pos.x - origin.x) + spread;
         attack.ammo.push({ id: body.id, origin, heading });
         // Each launched physical body has its own warned corridor. Its allowed
@@ -368,9 +409,13 @@ export function createTowjawController(options = {}) {
     const attack = model.attack;
     if (!attack) return;
     if (attack.kind === 'shotgun') {
+      // Armor is not mutated during this validation (plates are removed only
+      // in the launch loop below), so the latched ids are tabled once here.
+      const latchedIds = new Set();
+      for (const plate of model.armor) if (plate.status === 'latched') latchedIds.add(plate.id);
       if (attack.ammo.some(ammo => {
         const body = bodyById(world, ammo.id);
-        return !live(body) || !model.armor.some(plate => plate.id === ammo.id && plate.status === 'latched')
+        return !live(body) || !latchedIds.has(ammo.id)
           || distance(body.pos, ammo.origin) > 12;
       })) { cancelAttack('shotgun-feed-displaced'); return; }
       for (const ammo of attack.ammo) {
@@ -499,8 +544,11 @@ export function createTowjawController(options = {}) {
       if (model.phaseTime >= TOWJAW.approachS) setPhase('scavenge', 'field-reached');
     } else if (model.phase === 'scavenge') {
       const candidates = chooseFeedstock(world);
-      const latched = model.armor.filter(plate => plate.status === 'latched').length;
-      const reeling = model.armor.some(plate => plate.status === 'reeling');
+      let latched = 0, reeling = false;
+      for (const plate of model.armor) {
+        if (plate.status === 'latched') latched++;
+        else if (plate.status === 'reeling') reeling = true;
+      }
       model.emptyFor = candidates.length || reeling ? 0 : model.emptyFor + dt;
       if (reeling || latched >= TOWJAW.minArmor) brake(boss);
       else steer(boss, candidates[0]?.pos || model.origin);

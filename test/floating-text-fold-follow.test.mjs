@@ -8,7 +8,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createFloatingText } from '../src/ui/floatingText.js';
 import { createFloatLedger } from '../src/ui/floatingTextRules.js';
 
-function setup(t, ledger, { defaultView, avoidRects } = {}) {
+function setup(t, ledger, { defaultView, avoidRects, projections, worldToScreen } = {}) {
   const prev = globalThis.document;
   const made = [];
   const doc = {
@@ -33,8 +33,8 @@ function setup(t, ledger, { defaultView, avoidRects } = {}) {
   const seen = [];
   const text = createFloatingText({
     state, bus, floatLedger: ledger, avoidRects,
-    helpers: { worldToScreen: (p, out) => { seen.push({ x: p.x, z: p.z }); const o = out || {}; o.x = p.x; o.y = p.z; o.onScreen = true; return o; } },
-  });
+    helpers: { worldToScreen: worldToScreen || ((p, out) => { seen.push({ x: p.x, z: p.z }); const o = out || {}; o.x = p.x; o.y = p.z; o.onScreen = true; return o; }) },
+  }, projections);
   t.after(() => { text.destroy(); if (prev === undefined) delete globalThis.document; else globalThis.document = prev; });
   return { state, bus, text, seen };
 }
@@ -43,6 +43,77 @@ function hull(state, id, x, z) {
   state.entities.set(id, e);
   return e;
 }
+
+test('a chip request shows no credit until the run wallet actually pays', t => {
+  const {state,bus,text} = setup(t);
+  state.settings.gameplay.damageNumbers = false;
+  state.playerId = 1;
+  hull(state,1,300,220);
+  const payload = {reason:'chip_scooped',credits:25};
+  const lines = () => document.body.textContent.match(/\+25 Scrap/g)?.length || 0;
+  bus.emit('run:awardRequested',payload);
+  text.update(1/60);
+  assert.equal(lines(),0);
+  bus.emit('run:awarded',{...payload,totalCredits:125});
+  text.update(1/60);
+  assert.equal(lines(),1);
+  bus.emit('run:awarded',{...payload, credits: 10, totalCredits:135});
+  text.update(.2);
+  assert.equal(lines(),0);
+  assert.match(document.body.textContent, /\+35 Scrap/);
+  bus.emit('run:awarded',{...payload,totalCredits:160});
+  text.update(1/60);
+  assert.equal(lines(),1);
+  assert.match(document.body.textContent, /\+35 Scrap/);
+});
+
+test('the worker publishes the bound chip value to the sight without exposing the ledger', async t => {
+  const { entityInfoBlock } = await import('../src/runtime/laneSimulationService.js');
+  const { runSession } = await import('../src/systems/runSession.js');
+  const { survivalRewards } = await import('../src/systems/survivalRewards.js');
+  const { planWave } = await import('../src/systems/survivalWavePlanner.js');
+  const state = createGameState(7);
+  const bus = createBus();
+  state.playerId = 1;
+  state.entityList.push(hull(state, 1, 300, 200));
+  runSession.init({state, bus, helpers:{}});
+  survivalRewards.init({state, bus, helpers:{}});
+  bus.emit('run:beginRequested', { kind:'survival', ruleset:'scored', seed:7, arenaId:'helios_core' });
+  let from = 'loadout';
+  for (const next of ['arena_intro', 'wave_intro', 'active']) {
+    bus.emit('run:transitionRequested', { expectedPhase:from, nextPhase:next, reason:'t', tick:0 });
+    from = next;
+  }
+  const plan = planWave({ seed:7, arenaId:'helios_core', wave:1, act:0, difficulty:1, mutators:[], buildSummary:null });
+  bus.emit('run:wavePlanned', {wave:1, plan});
+  const victim = Object.assign(hull(state, 2, 310, 220), { alive:false, type:'ship', team:1,
+    data:{level:1, runWave:1, runCohort:'survival'} });
+  state.entityList.push(victim);
+  let value;
+  bus.on('loot:drop', ({items}) => {
+    value = items[0].credits;
+    const entity = Object.assign(hull(state, 3, 310, 220), { type:'pickup', data:{...items[0], credits:999, amount:999} });
+    state.entityList.push(entity);
+    bus.emit('entity:spawned', {id:3, type:'pickup', entity});
+  });
+  bus.emit('entity:killed', {id:2, killerId:1, type:'ship', pos:victim.pos});
+  assert.ok(value > 0);
+  const info = entityInfoBlock(state, 3, {});
+  assert.equal(info.data.runChipValue, value);
+  assert.equal(state.entities.get(3).data.runChipValue, undefined);
+  const client = setup(t);
+  const body = Object.assign(hull(client.state, 3, 310, 220), { type:'pickup', data:info.data });
+  client.state.entityList.push(body);
+  client.state.input.aimWorld = {x:310,z:220};
+  client.text.update(1/60);
+  assert.ok(document.body.textContent.includes(value + ' Scrap'));
+  assert.doesNotMatch(document.body.textContent, /999 Scrap/);
+  bus.emit('pickup:collected', {pickupId:3, collectorId:1, kind:'credit_chip', wallet:'run'});
+  assert.equal(entityInfoBlock(state, 3, {}).data.runChipValue, 0);
+  body.alive = false;
+  client.text.update(1/60);
+  assert.doesNotMatch(document.body.textContent, /Scrap/);
+});
 
 test('live word boxes follow folded damage and remeasure an identical pooled life without a layout read', (t) => {
   const watched = new Set();
@@ -125,7 +196,7 @@ test('on the played route the hull is swept before the drain, and the total stil
   const e = hull(state, 21, 100, 100);
   const hit = (extra) => bus.emit('combat:damage', { amount: 5, targetId: 21, attackerId: state.playerId, pos: { x: e.pos.x, z: e.pos.z }, ...extra });
   bus.claimPresentationDrain();
-  // Frame 1: the first hit drains while the hull is alive, and the label follows it.
+  // Frame 1 drains while the hull is alive. Only another hit advances the total.
   hit();
   bus.drainPresentationTail();
   text.update(0.05);
@@ -163,4 +234,103 @@ test('a recycled id never merges a new hull into a dead hull total', (t) => {
   const pool = globalThis.document.getElementById('sf-floattext').children;
   const numbers = pool.filter((el) => el.style.display === 'block' && /^\d+$/.test(el.textContent)).map((el) => el.textContent).sort();
   assert.deepEqual(numbers, ['10', '7'], 'two hulls, two labels');
+});
+
+test('adjacent pip, number and weak-point words share one projection within an update', (t) => {
+  const { state, bus, text, seen } = setup(t, createFloatLedger());
+  hull(state, 11, 100, 100);
+  bus.emit('combat:damage', { amount: 5, targetId: 11, attackerId: state.playerId });
+  bus.emit('combat:weakPointHit', { pos: { x: 100, z: 100 }, targetId: 11, label: 'WEAK POINT' });
+  assert.equal(text._activeCount(), 3, 'pip, damage number and weak-point callout are all live on the hull');
+  seen.length = 0;
+  text.update(0.05);
+  assert.deepEqual(seen, [{ x: 100, z: 100 }],
+    'consecutive words use the same projection');
+});
+
+import { createScreenProjectionMemo } from '../src/ui/flightViewProjection.js';
+import { projectPresentedHudAnchor } from '../src/ui/hud.js';
+
+test('a pooled hit stays at impact as a reused hull moves under a passive plate', t => {
+  const win = globalThis.window;
+  globalThis.window = { innerWidth: 1280, innerHeight: 720 };
+  t.after(() => { globalThis.window = win; });
+  const projections = createScreenProjectionMemo();
+  const calls = [];
+  let zoom = 1, reads = 0;
+  const worldToScreen = (point, out) => {
+    calls.push([point.x, point.z]);
+    return Object.assign(out, { x: projections.width / 2 + point.x * zoom,
+      y: projections.height / 2 + point.z * zoom, onScreen: true });
+  };
+  const plate = { x: 0, y: 0, w: 120, h: 80 };
+  const { state, bus, text } = setup(t, createFloatLedger(), { projections, worldToScreen,
+    avoidRects: { get() { reads++; return [plate]; } } });
+  state.playerId = 1;
+  const old = hull(state, 17, 10, 10);
+  old.occupantGeneration = 4;
+  const pos = { x: 24, z: 12 };
+  bus.emit('combat:damage', { attackerId: 1, targetId: 17, targetGeneration: 4, amount: 8, pos });
+  pos.x = 900;
+  old.alive = false;
+  const next = hull(state, 17, 150, 20);
+  next.occupantGeneration = 5;
+  const pool = document.getElementById('sf-floattext').children;
+  const pip = pool.find(el => el.className.includes('sf-ft--pip '));
+  assert.ok(pip);
+  for (const [width, height, scale] of [[1280, 720, 1], [1920, 1080, 2]]) {
+    window.innerWidth = width; window.innerHeight = height; zoom = scale;
+    projections.begin(worldToScreen, state);
+    plate.x = width / 2 + 150 * scale - 60;
+    plate.y = height / 2 + 20 * scale - 40;
+    const warning = projectPresentedHudAnchor(state, projections, next, {}, {});
+    assert.equal(warning.x, plate.x + 60);
+    calls.length = 0;
+    reads = 0;
+    text.update(.025);
+    assert.deepEqual(calls, [[24, 12]], 'one fixed projection for pip and number');
+    assert.equal(reads, 1);
+    assert.ok(pip.style.transform.startsWith(`translate3d(${width / 2 + 24 * scale}px,${height / 2 + 12 * scale}px,0)`));
+    projections.end();
+  }
+  bus.emit('save:loaded');
+  assert.equal(text._activeCount(), 0);
+});
+
+import { installDom } from './helpers/mini-dom.mjs';
+import { mountOrreryCluster } from '../src/ui/orrery/hudAdapter.js';
+
+test('mobile flight keeps the credit word above its light and respects damage numbers off', () => {
+  const { document: doc, restore } = installDom();
+  const root = doc.createElement('div');
+  root.id = 'hud';
+  doc.body.appendChild(root);
+  doc.documentElement.dataset.sfMobileFlight = '1';
+  const state = createGameState(19);
+  state.mode = 'flight';
+  state.playerId = 1;
+  hull(state, 1, 300, 220);
+  state.settings.video.motionReduce = true;
+  state.settings.gameplay.damageNumbers = true;
+  const bus = createBus();
+  let cluster, floats;
+  try {
+    cluster = mountOrreryCluster(root, state, { bus });
+    floats = createFloatingText({ state, bus, floatLedger: createFloatLedger(), avoidRects: { get: () => [] },
+      helpers: { worldToScreen: (p, out) => Object.assign(out, { x: p.x, y: p.z, onScreen: true }) } });
+    const scoop = pickupId => bus.emit('pickup:collected', { pickupId, collectorId: 1,
+      kind: 'credit_chip', amount: 5, pos: { x: 580, z: 400 } });
+    const words = () => root.querySelectorAll('.sf-ft--credits').filter(el => el.style.display === 'block');
+    scoop(51);
+    floats.update(.02);
+    assert.equal(words().length, 1);
+    assert.equal(words()[0].classList.contains('sf-ft--world-receipt'), false);
+    assert.match(words()[0].style.transform, /^translate3d\(580px,382px,0\)/);
+    floats.update(1.3);
+    state.settings.gameplay.damageNumbers = false;
+    scoop(52);
+    floats.update(.02);
+    assert.equal(words().length, 0);
+    assert.equal(root.querySelectorAll('.sf-ft--credit-light').filter(el => el.style.display === 'block').length, 1);
+  } finally { floats?.destroy(); cluster?.dispose(); restore(); }
 });

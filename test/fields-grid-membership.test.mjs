@@ -20,7 +20,6 @@ test('the step grid and core radius helper match a direct centre-distance scan i
     sim.spawn({ type: 'asteroid', collides: true, radius: 5, pos: { x: range(2400), z: range(2400) } });
   }
   sim.spawn({ type: 'asteroid', collides: true, radius: 5, pos: { x: 50_000, z: -50_000 } });
-  state.spatialHash.rebuild(state.entityList);
   sim.step();
 
   const actual = [];

@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -1260,4 +1261,28 @@ test('production event handlers add no swallowed event-bus faults', () => {
   const faults = busFaultSummary(512);
   assert.equal(faults.reduce((sum, row) => sum + row.faults, 0), INITIAL_BUS_FAULTS,
     JSON.stringify(faults));
+});
+
+test('orbital capture chooses the nearest live bodies across the whole disc in either query order', () => {
+  for (const count of [0, 512, 600]) {
+    for (const published of [false, true]) {
+      const h = runtimeFixture(4242, 'orbital_magazine');
+      const wreck = (id, x) => h.spawn({ id, type: 'wreck', collides: true,
+        pos: { x, z: 0 }, vel: { x: 0, z: 18 } });
+      for (let i = 0; i < count; i++) wreck(1000 + i, 150 + i % 40);
+      wreck(2004, 220);
+      wreck(2003, -35);
+      wreck(2002, 35);
+      const retired = wreck(2001, 10);
+      retired.alive = false;
+      wreck(2001, 34).occupantGeneration = 2;
+      h.state.player.targetId = 2004;
+      if (published) buildStepSpatialQuery(h.state);
+      h.field('well');
+      const orbit = h.runtime.getSnapshot().orbit;
+      assert.deepEqual(orbit.map(b => b.bodyId), [2001, 2002, 2003], JSON.stringify({ count, published }));
+      assert.equal(orbit[0].generation, 2);
+      h.runtime.dispose();
+    }
+  }
 });

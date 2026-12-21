@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildFragmentGeometry } from '../vfx/fragmentFamilies.js';
 
 /**
  * Editable surface designs for impulse light. Each patch is a swept, curled sheet, not a
@@ -7,6 +8,9 @@ import * as THREE from 'three';
  * These meshes are shared by every resident instance in a bucket.
  */
 export function createStructuredBurstGeometry(kind = 'glow') {
+  if (kind === 'chip') {
+    return buildFragmentGeometry('metal', { detail: 'far' }).rotateY(Math.PI / 2).scale(1, 1.7, 0.72);
+  }
   if (kind === 'plate') return createStructuralPlateGeometry();
   if (!['glow', 'ring', 'blade', 'arc'].includes(kind)) {
     throw new RangeError(`Unknown structured burst: ${kind}`);

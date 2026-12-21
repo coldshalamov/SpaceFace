@@ -1,6 +1,8 @@
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
+import { physics } from '../src/core/physics.js';
 import { createCombatKernel } from '../src/combat/kernel.js';
 import { ensureCombatant } from '../src/combat/runtime.js';
 
@@ -37,7 +39,7 @@ function fixture({ burning = true, duration = 600 } = {}) {
     tick(at);
     bus.emit('physics:impact', { consequenceKernelVersion: 1, backend: 'rapier-dynamic',
       tick: at, aId: rock.id, bId: target.id, aGeneration: 7, bGeneration: 8,
-      impulse: 100, dp: 100, ...overrides });
+      impulse: 100, dp: 100, preSolveClosingSpeed: 20, ...overrides });
   };
   return { state, bus, kernel, rock, target, rockRuntime, targetRuntime, tick, ignite, release, impact };
 }
@@ -60,14 +62,34 @@ for (const elapsed of [119, 120, 121]) {
   });
 }
 
-test('D3: contacts use the existing impact receipt without a proximity query', () => {
+test('D3: contacts use the existing impact receipt without a proximity query', t => {
+  const h = fixture();
+  const impacts = Object.create(physics);
+  impacts.init({ state: h.state, bus: h.bus, helpers: {} });
+  t.after(() => impacts.destroy());
+  h.release();
+  h.tick(11);
+  const grid = buildStepSpatialQuery(h.state);
+  const before = grid.counts.queries;
+  assert.equal(impacts._emitOneSg02Impact(h.state, {
+    aId: h.rock.id, bId: h.target.id,
+    aGeneration: h.rock.occupantGeneration, bGeneration: h.target.occupantGeneration,
+    impulse: 100, preSolveClosingSpeed: 20,
+  }), true);
+  assert.equal(grid.counts.queries, before, 'contact ignition did not issue a physics query');
+  assert.equal(h.targetRuntime.pendingStatuses.length, 1);
+  h.kernel.dispose();
+});
+
+test('D3: resting, separating and unmeasured contacts do not relay fire on impulse alone', () => {
   const h = fixture();
   h.release();
-  h.state.spatialHash = { diagnostics: { activeBuckets: 1 }, queryRadius() {
-    throw new Error('contact ignition must not perform a physics query');
-  } };
-  h.impact(11);
-  assert.equal(h.targetRuntime.pendingStatuses.length, 1);
+  for (const preSolveClosingSpeed of [0, -10, undefined]) {
+    h.impact(11, { preSolveClosingSpeed });
+    assert.equal(h.targetRuntime.pendingStatuses.length, 0);
+  }
+  h.impact(12);
+  assert.equal(h.targetRuntime.pendingStatuses.length, 1, 'the next real hit can still ignite');
   h.kernel.dispose();
 });
 

@@ -22,10 +22,11 @@ attribute vec4 bfBody0; attribute vec4 bfBody1; attribute vec4 bfBody2;
 attribute vec4 bfVelocity0; attribute vec4 bfVelocity1; attribute vec4 bfVelocity2;
 const float BF_PI=3.14159265359;
 vec3 bfBase(float u,float v){
-  float radius=bfOrigin.z,time=bfOrigin.w,seed=bfShape.x;
+  float closing=clamp(bfLife.w,0.0,1.0);
+  float radius=bfOrigin.z*(1.0-.64*closing),time=bfOrigin.w,seed=bfShape.x;
   float belly=max(0.0,sin(BF_PI*u));
   float reach=radius*((.76+.14*sin(seed*1.7))*(1.0-u)+u*.072);
-  float bend=bfShape.y+u*(3.2+.72*sin(seed))-time*(.09+.62*u*u)
+  float bend=bfShape.y+closing*1.35+u*(3.2+.72*sin(seed))-time*(.09+.62*u*u)
     +.19*sin(u*7.0-time*(1.1+.25*sin(seed))+seed)+.08*sin(u*16.0+time*.7-seed);
   float slope=3.2+.72*sin(seed)-time*1.24*u
     +1.33*cos(u*7.0-time*(1.1+.25*sin(seed))+seed)+1.28*cos(u*16.0+time*.7-seed);
@@ -37,7 +38,7 @@ vec3 bfBase(float u,float v){
   float centreY=min(48.0,radius)*(.15*(1.0-u)-.075*u+belly*.050*sin(u*7.2-time*2.2+seed))
     *(.55+bfShape.z*.45);
   float fold=min(5.2,width*(.88+.16*sin(u*9.0-time*2.5+seed)));
-  float curl=v*2.45;
+  float curl=v*(2.45+.55*closing);
   vec2 xz=radial*reach+sectionNormal*sin(curl)*width;
   xz*=min(1.0,radius/max(.001,length(xz)));
   return vec3(bfOrigin.x+xz.x,centreY+(.68-cos(curl))*fold,bfOrigin.y+xz.y);

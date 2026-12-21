@@ -14,8 +14,8 @@
 // has, so a lit world costs one draw and zero extra GL contexts.
 //
 // The seam is one-way and allocation-free on the flight path: a screen writes
-// `state.ui.stageRequest`, `renderUpdatePhase` calls `presentUiStage()` only inside the frozen
-// branch, and `uiStageResident()` is a single boolean read for everything else.
+// `state.ui.stageRequest`, `renderUpdatePhase` also routes a live Works board through the stage
+// while flight is otherwise running, and `uiStageResident()` is a single boolean read for everything else.
 //
 // THE BERTH PREWARM (demo ledger D67, 2026-09-30). The berth stage used to be built on the first
 // docked frame: three props and the player's hull decoded, compiled, uploaded and shadow-baked on
@@ -30,6 +30,7 @@
 // early, never wrong.
 
 import * as THREE from 'three';
+import { scaleViewportRect, withSceneViewport } from './post/spaceRenderGraph.js';
 import { createStationBayTraffic } from './stationBayTraffic.js';
 import { stationLifeClockFor } from '../presentation/stationLifeClock.js';
 import { stationArrivalDestination, stationBerthStage } from '../presentation/stationBerthStage.js';
@@ -435,11 +436,65 @@ function presentLogbookCapture(renderer, state) {
   }
 }
 
+// The canvas fills the logical display. FX-4 already measured the input surface.
+// Flip its CSS edges before scaling so adjacent physical edges round together.
+export function worksBufferRect(bounds, logical, buffer) {
+  if (!bounds || !(logical.width > 0 && logical.height > 0)) return null;
+  const { left, top, width, height } = bounds;
+  return scaleViewportRect({ x: left, y: logical.height - top - height, width, height }, logical, buffer);
+}
+
+const boardsByRenderer = new WeakMap();
+
+export function releaseWorksBoard(state, board) {
+  if (!board) return;
+  if (state.ui.worksBoard === board) delete state.ui.worksBoard;
+  if (boardsByRenderer.get(board.renderer) === board) boardsByRenderer.delete(board.renderer);
+  board.scene.environment = null;
+  board.dispose();
+}
+
+function presentWorksBoard(render, state, board) {
+  const renderer = rendererFrom(render, state);
+  if (!renderer || contextLostRenderers.has(renderer) || canvasIsProtectedDuringFreeze(state)
+      || board.retired || board.isLive?.() === false) return false;
+  const graph = render?._renderGraph || state.render?.renderGraph;
+  if (board.renderer && (board.renderer !== renderer || (graph && board.graph !== graph))) {
+    boardsByRenderer.delete(board.renderer);
+    if (board.renderer !== renderer) board.retire();
+    else board.dispose();
+    return false;
+  }
+  if (!graph?.renderSceneViewport || (graph.renderer && graph.renderer !== renderer)) return false;
+  // Flight normally defers resize to prepareFrame. This frame has no flight submit.
+  if (render?._windowResizePending || (render?._frameExtent && render._frameExtent.dpr !== (globalThis.devicePixelRatio || 1))) {
+    if (render._applySize?.() === false) return false;
+  }
+  const size = renderer.getSize(_stageSize);
+  const logical = { width: size.x, height: size.y };
+  const pixels = renderer.getDrawingBufferSize(_stageSize);
+  const buffer = { width: pixels.x, height: pixels.y };
+  const rect = worksBufferRect(board.boardBounds, logical, buffer);
+  if (!rect) return false;
+  const environment = () => state.render?.envMap || state.render?.scene?.environment;
+  const drew = withSceneViewport(renderer, board.scene, rect, () => {
+    if (!environment() && startupPictureRetired()) render?._bakeEnv?.();
+    board.scene.environment = environment() || null;
+    boardsByRenderer.set(renderer, board);
+    const draw = () => graph.renderSceneViewport(board.scene, board.camera, rect, buffer);
+    return board.present ? board.present({ renderer, graph, rect, buffer, draw }) : draw();
+  });
+  if (drew === false) return false;
+  state.render.uiStageFrames = (state.render.uiStageFrames || 0) + 1;
+  return true;
+}
+
 /**
- * Draw the requested stage. Called ONLY from the frozen branch of the presentation frame.
+ * Draw Works or the requested frozen stage before any flight submission.
  * Returns true when a stage frame was submitted.
  */
 export function presentUiStage({ render, state, frameDt = 0 } = {}) {
+  if (state?.ui?.worksBoard) return presentWorksBoard(render, state, state.ui.worksBoard);
   const request = uiStageRequestFor(state);
   if (logbookCapture || state?.ui?.logbookStillRequest) presentLogbookCapture(rendererFrom(render, state), state);
   if (!request) {
@@ -587,6 +642,13 @@ export function retireUiStageForContextLoss(renderer) {
   if (!renderer || (typeof renderer !== 'object' && typeof renderer !== 'function')) return 0;
   contextLostRenderers.add(renderer);
   let retired = 0;
+  const board = boardsByRenderer.get(renderer);
+  if (board) {
+    boardsByRenderer.delete(renderer);
+    board.scene.environment = null;
+    board.retire();
+    retired++;
+  }
   if (logbookCapture?.renderer === renderer) {
     finishLogbookCapture(logbookCapture, 'interrupted');
     retired++;
@@ -702,6 +764,11 @@ function disposeBuilt(dying, reason) {
   // A late asynchronous live build may settle after this renderer is restored. Preserve the
   // retirement generation on the record so its eventual disposer cannot target the fresh GL.
   if (abandonGpu) dying.contextLostRetirement = true;
+  // Detach this build's compile waiter before anything else reads the scene: the scene
+  // shell is reused across builds, so a rebuild joining the dead build's snapshot would
+  // miss its new roots and inherit its failure. A settled compile has no waiter left,
+  // so this is a no-op then; a live joiner keeps the shared wait (helper semantics).
+  dying.compileAbort?.abort();
   if (!abandonGpu) {
     // The stage is outside the flight scene's loss-time walk. Strip only the exact old-manager
     // callbacks before disposing its own geometry and separately owned shadow/capture targets.
@@ -904,6 +971,9 @@ function buildStage(id, renderer, request, hullFile, options = {}) {
     gpu: options.gpu || null,
     captureOnly: options.captureOnly === true,
     signal: options.signal,
+    // Detaches this build's pipeline-compile waiter at disposal (see disposeBuilt).
+    // Capture-only builds never reach the compile leg; their signal is the capture's.
+    compileAbort: options.captureOnly ? null : new AbortController(),
     // A berth prewarm uses the existing residency lane before the player docks.
     prewarm: options.prewarm === true,
     videoShadows: options.videoShadows !== false,
@@ -968,7 +1038,14 @@ async function loadSceneContent(built, renderer, request) {
       // draw, with no preparation pass touching the visible framebuffer or the renderer early.
       for (const group of admitted) built.scene.add(group);
     } else {
-      await prepareForFirstDraw(admitted, renderer, built);
+      try {
+        await prepareForFirstDraw(admitted, renderer, built);
+      } catch (error) {
+        // This replay is still local. Disposal cannot reach it through built.live yet.
+        disposeLateLive(built, live);
+        if (built.disposed) return;
+        throw error;
+      }
     }
     if (built.disposed) { disposeLateLive(built, live); return; }
     for (const group of admitted) group.visible = true;
@@ -1047,7 +1124,35 @@ async function loadSceneContent(built, renderer, request) {
   }
 }
 
+/**
+ * One in-flight load per equivalent request within a single build. A build can ask for the
+ * same file twice — the foundry set seats `place_conveyor_truss` at two placements, and the
+ * kill-cam decodes picks by visual key, not by file — and both requests share the built,
+ * renderer, slot and options, so the second joins the first instead of minting a second
+ * residency lease, consumer predicate and texture preupload over the asset loader's already
+ * shared decode. The entry is released at settlement (either outcome), so a failed load
+ * retries on the next build exactly as an unshared load does; options carrying non-primitive
+ * values are never shared, because their equivalence cannot be proven here.
+ */
 async function loadPart(file, renderer, slot, built = null, partOptions = null) {
+  // Each build belongs to one renderer. Only the killcam supplies an option.
+  // Unknown options must not collide with a load that uses different semantics.
+  if (!built || (partOptions != null && (partOptions.admissionDeadline !== true
+    || Object.keys(partOptions).some(k => k !== 'admissionDeadline')))) {
+    return loadPartOnce(file, renderer, slot, built, partOptions);
+  }
+  const key = JSON.stringify([slot, file, !!partOptions]);
+  const inflight = built.partInflight ??= new Map();
+  const existing = inflight.get(key);
+  if (existing) return existing;
+  const shared = loadPartOnce(file, renderer, slot, built, partOptions);
+  inflight.set(key, shared);
+  const release = () => { if (inflight.get(key) === shared) inflight.delete(key); };
+  shared.then(release, release);
+  return shared;
+}
+
+async function loadPartOnce(file, renderer, slot, built = null, partOptions = null) {
   const urls = isReleaseAssetMode()
     ? [`${PART_RELEASE_ROOT}${file}`, `${PART_ROOT}${file}`]
     : [`${PART_ROOT}${file}`];
@@ -1395,7 +1500,10 @@ async function prepareForFirstDraw(roots, renderer, built) {
     if (typeof renderer.compileAsync === 'function') {
       // The owned-timer wait aborts cleanly when the stage is disposed mid-link; Three's own poll
       // throws on the disposed materials and never resolves, which is the New Game teardown case.
-      await compileScenePipelinesSafely(renderer, built.scene, built.camera, built.scene);
+      // The per-build signal detaches this waiter at disposal, so a rebuild on the reused
+      // scene shell starts its own snapshot instead of joining a dead build's wait.
+      await compileScenePipelinesSafely(renderer, built.scene, built.camera, built.scene,
+        { signal: built.compileAbort?.signal ?? null });
     } else {
       renderer.compile(built.scene, built.camera);
     }

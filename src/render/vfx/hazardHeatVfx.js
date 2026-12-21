@@ -24,7 +24,7 @@ export function heatGlowMaterial() {
       void main() {
         float r = length(vP);
         if (r >= 1.0) discard;
-        float pool = pow(1.0 - r, 1.6);
+        float pool = pow(1.0 - r, 1.6) + .9 * smoothstep(.978, .995, r);
         float source = exp(-r * 7.0);
         float lick = 0.88 + 0.12 * sin(uClock * 7.0 + atan(vP.y, vP.x) * 3.0);
         vec3 ember = vec3(1.0, 0.42, 0.10);
@@ -91,7 +91,7 @@ export function disposeHeatFx(fx) {
   fx.group.removeFromParent();
 }
 
-/** The glow and shimmer ease to the sim's reach, so the lit air is exactly the warmed volume. */
+/** The glow and shimmer snap to the sim's reach, so the lit air is exactly the warmed volume. */
 export function tickHeatFx(root, fx, mode, now, reduced) {
   const charged = !!mode && mode.mode === 'charged';
   const dt = Number.isFinite(fx.lastNow) ? Math.min(0.1, Math.max(0, now - fx.lastNow)) : 0;
@@ -99,16 +99,16 @@ export function tickHeatFx(root, fx, mode, now, reduced) {
   const ease = 1 - Math.exp(-dt * 5);
   fx.charge += ((charged ? 1 : 0) - fx.charge) * ease;
   const wantReach = Number(mode && mode.reachWu) > 0 ? Number(mode.reachWu) : HEAT_CORE.dormant.reachWu;
-  fx.reach += (wantReach - fx.reach) * ease;
+  fx.reach = wantReach;
   fx.group.quaternion.copy(root.quaternion).invert();
   fx.glow.scale.set(fx.reach * 2, 1, fx.reach * 2);
   fx.shimmer.scale.set(fx.reach * 2, 1, fx.reach * 2);
-  fx.clock += dt * (reduced ? 0.2 : 1);
+  fx.clock = reduced ? 0 : now;
   fx.glowMat.uniforms.uClock.value = fx.clock;
   fx.glowMat.uniforms.uCharge.value = fx.charge;
   fx.glowMat.uniforms.uStrength.value = 0.42 + 0.55 * fx.charge;
   fx.shimMat.uniforms.uClock.value = fx.clock;
-  fx.shimMat.uniforms.uMotion.value = reduced ? 0 : 1;
+  fx.shimMat.uniforms.uMotion.value = reduced ? .72 : 1;
   fx.shimMat.uniforms.uStrength.value = 0.06 + 0.07 * fx.charge;
 }
 

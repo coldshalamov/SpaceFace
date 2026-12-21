@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createSimulation } from '../src/core/sim.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { markPhysicsBodyNativeFailure, clearPhysicsBodyNativeFailure } from '../src/core/physicsAuthority.js';
-import { SpatialHash } from '../src/core/spatialHash.js';
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
 import { engageEntityCloak } from '../src/systems/cloak.js';
 import { ManeuverPlanner } from '../src/ai/maneuver.js';
@@ -34,8 +34,7 @@ test('crowded sensor batches share dressing admission and retain exact per-obser
   for (let i = 0; i < 96; i++) sim.spawn({
     type: 'asteroid', collides: true, pos: { x: x + 3000 + i * 30, z }, radius: 5,
   });
-  state.spatialHash = new SpatialHash(64);
-  state.spatialHash.rebuild(state.entityList);
+  buildStepSpatialQuery(state);
   const ids = actors.map(actor => actor.id);
   const sensors = sim.helpers.aiSensors;
   const contacts = frame => structuredClone(frame.contacts.filter(contact => contact.id === row.id));
@@ -92,7 +91,7 @@ test('crowded sensor batches share dressing admission and retain exact per-obser
   const target = sim.spawn({
     type: 'ship', team: 2, pos: { x: x + 250, z }, radius: 12, collides: true,
   });
-  state.spatialHash.rebuild(state.entityList);
+  buildStepSpatialQuery(state);
   assert.ok(readOne(ids[1]).contacts.some(contact => contact.id === target.id && contact.visible));
   engageEntityCloak(target, 40, 0.1);
   state.simTime = 2.2;

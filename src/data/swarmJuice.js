@@ -78,6 +78,44 @@ export const SWARM_KILL_WORDS = Object.freeze({
   down: 'DOWN',
 });
 
+// THE ROOM PAYS (04_SWARM.md §5): a player-owned Swarm kill by the room pays 2.5x the Scrap and
+// experience of a gun kill. survivalRewards decides it and runSession carries it to the HUD.
+export const SWARM_ROOM_KILL_PAY = 2.5;
+
+// A kill's physical end, by provenance tag. Being a key here is what makes a kill a room
+// kill; the value is only the phrase the earn line shows and may be reworded freely.
+export const SWARM_PHYSICAL_CAUSE_WORDS = Object.freeze({
+  direct_contact: 'Ram',
+  environment: 'The environment',
+  massline_throw: 'Thrown mass',
+  rope_throw: 'Thrown mass',
+  massline_whip: 'Rope whip',
+  ram_plate: 'Ram Plate',
+  tow_flail: 'Tow Flail',
+  terrain_collision: 'The arena',
+  ship_collision: 'Collision',
+  body_collision: 'Thrown mass',
+  chain_detonation: 'Chain blast',
+  hull_accretion: 'Hull Accretion',
+});
+
+// Kit whose kill arrives as a weapon id but is a physical end, mapped to its cause tag.
+export const SWARM_PHYSICAL_WEAPON_CAUSES = Object.freeze({
+  wpn_hull_accretion: 'hull_accretion',
+  mod_ram_plate: 'ram_plate',
+  mod_mass_flail_rig: 'tow_flail',
+});
+
+const ROOM_KILL_PHRASES = new Set([...Object.values(SWARM_PHYSICAL_CAUSE_WORDS), 'Massline whip']);
+
+/**
+ * The room multiplier for a kill award that carries no `roomPay` of its own (an award built
+ * before the payer published it). Reads the same cause table the payer uses.
+ */
+export function swarmRoomPayForPhrase(causePhrase) {
+  return typeof causePhrase === 'string' && ROOM_KILL_PHRASES.has(causePhrase) ? SWARM_ROOM_KILL_PAY : 1;
+}
+
 // Row 481 — the room decides what a kill is CALLED.
 //
 // SWARM_KILL_WORDS above is the room-agnostic fallback; each live Swarm arena names the same
@@ -132,14 +170,16 @@ function arenaKillWords(arenaId) {
  * omit it (or pass a room with no table) for the generic vocabulary. `killLabel` is the
  * emitter's own end label (combat.killEndLabelFor — 'wasted' for a DoT end) and outranks the
  * style family for the WORD only: the style read stays on `cause`. Friendly fire always wins,
- * in every room.
+ * in every room. `thrown` (playerThrowKind) is a body the pilot's Rope or
+ * telekinesis put into the hull: SLUNG and the room's slung word, whatever surface it was.
  */
 export function swarmKillCauseWord({
-  cause = null, surface = null, friendlyFire = false, arenaId = null, killLabel = null,
+  cause = null, surface = null, friendlyFire = false, arenaId = null, killLabel = null, thrown = false,
 } = {}) {
   const words = arenaKillWords(arenaId);
   if (friendlyFire === true) return SWARM_KILL_WORDS.friendlyFire;
   if (killLabel === 'wasted') return words.wasted;
+  if (thrown === true) return words.slung;
   if (cause === 'terrain') {
     return surface === 'structure' ? words.banked : words.slammed;
   }

@@ -52,8 +52,14 @@ export function deviceBudgetSpent(turn) {
   return deviceBudgetRemaining(turn) === 0;
 }
 
-function removeCheck(queue, check) {
-  if (queue.checks.get(check)) queue.immediate--;
+// One entry per check function, owned by every live registration of it.
+// The entry retires once: when a turn consumes it, or when the last
+// registration cancels. A stale cancel (already consumed, or from a
+// registration a later turn of the same function replaced) must never
+// remove the current entry — identity is the entry object, not the fn.
+function removeCheck(queue, check, entry) {
+  if (!entry || queue.checks.get(check) !== entry) return;
+  if (entry.immediate) queue.immediate--;
   queue.checks.delete(check);
 }
 
@@ -80,7 +86,13 @@ function runDeviceTurn(queue) {
   try {
     for (const check of queue.checks.keys()) {
       if (!remaining-- || deviceBudgetSpent(turn)) break;
-      removeCheck(queue, check);
+      // Reserve the head upload against bytes already spent this turn before
+      // removing it. Leave it at the head (never rotate it behind newer work);
+      // the armDeviceQueue timer in finally clears the spent turn, so an
+      // indivisible oversized map runs intact on the next turn at zero bytes.
+      if (turn.bytes > 0 && check.uploadBytes > 0
+        && turn.bytes + check.uploadBytes > UPLOAD_TURN_BYTES) break;
+      removeCheck(queue, check, queue.checks.get(check));
       // Pending links rotate to the back. Never await a nested owner here.
       check(turn);
     }
@@ -100,14 +112,25 @@ export function scheduleDeviceCheck(context, check, delay = 10, inline = false) 
     check(queue.turn);
     return () => {};
   }
-  if (!queue.checks.has(check)) {
-    queue.checks.set(check, delay === 0);
-    if (delay === 0) queue.immediate++;
+  // Registering a check that is already queued joins the one entry: the
+  // turn runs it once for every consumer, and only the last cancel retires
+  // it. The first registration still decides immediacy, as before.
+  let entry = queue.checks.get(check);
+  if (!entry) {
+    entry = { refs: 0, immediate: delay === 0 };
+    queue.checks.set(check, entry);
+    if (entry.immediate) queue.immediate++;
   }
+  entry.refs++;
+  const registration = { cancelled: false };
   if (canStart) runDeviceTurn(queue);
   else armDeviceQueue(queue);
   return () => {
-    removeCheck(queue, check);
+    if (registration.cancelled) return;
+    registration.cancelled = true;
+    if (queue.checks.get(check) !== entry) return;
+    if (--entry.refs > 0) return;
+    removeCheck(queue, check, entry);
     if (!queue.checks.size && queue.timer !== null && !queue.turn) {
       clearTimeout(queue.timer);
       queue.timer = null;
@@ -122,18 +145,24 @@ export function submitFlightUpload(renderer, issue, bytes = 0) {
   const lifetime = deviceLifetime(context, renderer.domElement);
   const generation = lifetime.generation;
   const { properties, info } = renderer;
+  const requestedBytes = Number(bytes);
+  const uploadBytes = Number.isFinite(requestedBytes) && requestedBytes > 0 ? requestedBytes : 0;
   return new Promise((resolve, reject) => {
-    scheduleDeviceCheck(context, turn => {
+    const check = turn => {
       try {
         if (renderer.properties !== properties || renderer.info !== info || renderer.getContext() !== context
             || lifetime.generation !== generation || context.isContextLost?.()) {
           throw Object.assign(new Error('Flight upload context changed'), { name: 'AbortError' });
         }
         turn.queries++;
-        turn.bytes += bytes;
+        turn.bytes += uploadBytes;
         resolve(issue());
       } catch (error) { reject(error); }
-    }, 0);
+    };
+    // Private reservation cost for runDeviceTurn only. Ordinary status,
+    // reflection and slice checks carry no uploadBytes and stay unchanged.
+    check.uploadBytes = uploadBytes;
+    scheduleDeviceCheck(context, check, 0);
   });
 }
 
@@ -209,9 +238,17 @@ export function makeGpuQueueSubmitter(renderer, options = {}) {
 function createSerialSubmission(renderer, paceQueue) {
   let queue = serialSubmissionQueues.get(renderer);
   if (!queue) {
-    queue = { active: false, urgent: [], ordinary: [] };
+    queue = { active: false, urgent: [], ordinary: [], shared: new Map() };
     serialSubmissionQueues.set(renderer, queue);
   }
+  queue.shared ??= new Map();
+  // Consumers of one actual submission (the same submit function while it
+  // is queued or running) share that one promise, its one issue and its
+  // one completion drain. The cache entry retires when that promise
+  // settles: cleanup is attached at creation, so the delete runs before
+  // any consumer continuation (reactions are FIFO) and resubmitting the
+  // same function afterwards starts assigned work afresh. There is no
+  // cancellation surface: no live caller passes admission.signal.
   const pump = () => {
     if (queue.active) return;
     const entry = queue.urgent.shift() || queue.ordinary.shift();
@@ -224,6 +261,14 @@ function createSerialSubmission(renderer, paceQueue) {
   };
   return (submit, admission = {}) => {
     if (typeof submit !== 'function') return Promise.reject(new TypeError('GPU submission requires work'));
+    const cached = queue.shared.get(submit);
+    if (cached) {
+      // A joiner never inherits the creator's active verdict.
+      if (typeof admission.isActive === 'function' && admission.isActive() !== true) {
+        return Promise.resolve({ skipped: true, reason: 'owner-inactive' });
+      }
+      return cached;
+    }
     const work = async () => {
       if (typeof admission.isActive === 'function' && admission.isActive() !== true) {
         return { skipped: true, reason: 'owner-inactive' };
@@ -248,6 +293,12 @@ function createSerialSubmission(renderer, paceQueue) {
     });
     // Observation does not consume the error for the returned, awaited owner.
     promise.catch(() => {});
+    queue.shared.set(submit, promise);
+    // Attached at creation, before any consumer can attach a continuation:
+    // reactions run FIFO, so this delete precedes every consumer's, and a
+    // resubmission from a consumer continuation is fresh work.
+    const retire = () => { if (queue.shared.get(submit) === promise) queue.shared.delete(submit); };
+    promise.then(retire, retire);
     return promise;
   };
 }

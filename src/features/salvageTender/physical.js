@@ -131,28 +131,33 @@ export function createTenderPhysical(ctx) {
   const player = () => { const e = state.entities?.get(state.playerId); return e?.alive !== false ? e : null; };
   const activeSector = row => state.world?.currentSectorId === physical(row)?.sectorId;
   const recordFor = (row, id) => id === TENDER_BODY_ID ? physical(row)?.tender : physical(row)?.recovery.find(c => c.id === id);
-  const byIdentity = (row, id) => {
+  // Read-only is an explicit save-projection option, never the gameplay default: it
+  // shares every identity check below but must not add/delete a binding or mark the
+  // live record. Any missing/lost result lands on the caller's projected record.
+  const byIdentity = (row, id, { readOnly = false } = {}) => {
     const record = recordFor(row, id);
     // Once the original custody is lost, copied public markers cannot reopen it on a
     // later lookup. Only a new run or the explicit save restore boundary replaces this row.
     if (!record || record.status === 'missing' || record.status === 'lost') return null;
     const count = state.entityIndex?.byWorldRecordIdCount?.get?.(id);
-    if (count > 1) return null;
     const cached = bindings.get(id);
-    if (cached && state.entities?.get(cached.entity.id) === cached.entity
-      && cached.entity.occupantGeneration === cached.generation && isOwnedBody(cached.entity, id)) return cached.entity;
-    if (cached && !restoring && !retired.has(cached.entity)) {
-      // A numeric id recycled inside this live run is not the original, even if the
-      // replacement copies its public identity markers. Only afterRestore clears this fence.
+    const cachedValid = !!cached && state.entities?.get(cached.entity.id) === cached.entity
+      && cached.entity.occupantGeneration === cached.generation && isOwnedBody(cached.entity, id);
+    // The index can still count a removed original alongside a recycled copy.
+    // Gameplay waits for the sweep. A save must already reject that impostor
+    // on its detached record without changing the live binding.
+    const lostBinding = cached && !cachedValid && !restoring && !retired.has(cached.entity);
+    if (count > 1 && !(readOnly && lostBinding)) return null;
+    if (cachedValid) return cached.entity;
+    if (!readOnly) bindings.delete(id);
+    if (lostBinding) {
       record.status = id === TENDER_BODY_ID ? 'missing' : 'lost';
-      bindings.delete(id);
       return null;
     }
-    bindings.delete(id);
     const matches = (state.entityList || []).filter(e => e?.alive !== false && e.data?.worldRecordId === id);
     if (matches.length !== 1 || !isOwnedBody(matches[0], id)) return null;
     const entity = matches[0];
-    bindings.set(id, { entity, generation: entity.occupantGeneration });
+    if (!readOnly) bindings.set(id, { entity, generation: entity.occupantGeneration });
     return entity;
   };
   const kernel = () => getCombatKernel(ctx);
@@ -268,13 +273,25 @@ export function createTenderPhysical(ctx) {
     return remember(record.id, entity);
   }
 
-  function capture(row) {
+  function capture(row, { readOnly = false } = {}) {
     const p = physical(row); if (!p) return;
     for (const record of [p.tender, ...p.recovery]) {
-      const e = byIdentity(row, record.id); if (!e) continue;
+      const e = byIdentity(row, record.id, { readOnly }); if (!e) continue;
       record.pose = pose(e); record.hull = e.hull;
       if (record !== p.tender && e.data.cargoManifest) record.manifest = clone(e.data.cargoManifest);
     }
+  }
+
+  // Save projection: a shallow copy with its own physical/tender/recovery records,
+  // filled by the same capture loop read-only. The live row, its records and the
+  // binding cache are left exactly as they were for the next gameplay lookup.
+  function captureProjected(row) {
+    const p = physical(row);
+    if (!p) return { ...(row || {}) };
+    const projected = { ...row, physical: { ...p, tender: { ...p.tender },
+      recovery: p.recovery.map(record => ({ ...record })) } };
+    capture(projected, { readOnly: true });
+    return projected;
   }
 
   function ensure(row) {
@@ -660,7 +677,7 @@ export function createTenderPhysical(ctx) {
   return {
     ensure, find: row => byIdentity(row, TENDER_BODY_ID), body: row => byIdentity(row, TENDER_BODY_ID),
     nativeReady, hasPlayerLine: row => lineBetween(player(), byIdentity(row, TENDER_BODY_ID)),
-    beginTow, cancelTow, canSecure, secure, step, capture, afterRestore, shelve, destroy,
+    beginTow, cancelTow, canSecure, secure, step, capture, captureProjected, afterRestore, shelve, destroy,
     handleDamage, isDisabled: row => physical(row)?.disabled === true,
     spawnRecovery, recoveryBodies, canUnload, unloadRecovery, podPatchQuote, patchFromRecovery, restockQuote, restockRecovery, stowRecovery, releaseRecovery,
     dispose(row) { destroy(row); for (const off of subscriptions) if (typeof off === 'function') off(); subscriptions.length = 0; },

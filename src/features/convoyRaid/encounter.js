@@ -1,13 +1,14 @@
 /** The real selfRegistered director contract. Physical simulation stays on the fixed clock. */
 import { SWITCHBACK, SWITCHBACK_BRIEF } from './catalog.js';
 import { getConvoyRaidRuntime, switchbackEntryPoint } from './runtime.js';
+import { isSurvivalRunLive } from '../../combat/adventureAttackReaders.js';
 
 export function switchbackOfferReady(state) {
   const player = state?.entities?.get(state.playerId), entry = switchbackEntryPoint();
   const store = state?.convoyRaid;
   return state?.mode === 'flight' && state.world?.currentSectorId === SWITCHBACK.sectorId
     && player?.alive !== false && player?.hull > 0 && !store?.active && !store?.receipts?.length
-    && !(state.run?.kind === 'survival' && state.run.phase !== 'inactive') && !state.physicsVenue?.active
+    && !isSurvivalRunLive(state.run) && !state.physicsVenue?.active
     && Math.hypot(player.pos.x - entry.x, player.pos.z - entry.z) <= SWITCHBACK.entryRadius + 80;
 }
 

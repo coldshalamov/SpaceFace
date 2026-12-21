@@ -30,8 +30,7 @@ async function checkRestore(speed) {
       return new Vector3(x - origin.x, 0, z - origin.z).project(camera.obj);
     };
     const envelope = JSON.parse(JSON.stringify(save.serialize('quick')));
-    const prepared = save._prepareEnvelope(envelope);
-    assert.equal(prepared.ok, true, prepared.reason);
+    const savedSectorId = envelope.data.world.currentSectorId;
     const savedLife = player.occupantGeneration;
     camera.snapToPlayer();
     camera.setFieldBuildMode(true);
@@ -47,8 +46,10 @@ async function checkRestore(speed) {
     assert(contextUiAllowed(state, 'load'));
 
     bus.on('save:loaded', () => camera.snapToRestoredPlayer());
-    save._restoreFrameYield = async () => {};
-    assert(await save._restorePreparedEnvelopeAsync(prepared, 'quick'));
+    assert.equal(save.loadEnvelope(envelope, 'quick'), true, 'the public load route restores the prepared envelope');
+    // The fixture saves before any sector entry (null sector); both routes repair that to the
+    // starting sector. The protected behaviour is reacquiring that promoted sector unchanged.
+    assert.equal(state.world.currentSectorId, savedSectorId ?? 'sector_helios_prime', 'restored sector matches the saved sector (null repaired to the starting sector)');
     const restored = state.entities.get(state.playerId);
     assert.notEqual(restored.occupantGeneration, savedLife);
     camera.follow(beginWorldFrame({ presentedS: state.simTime, jumped: true }));
@@ -68,6 +69,32 @@ async function checkRestore(speed) {
     runtime.dispose();
   }
 }
+
+test('the public load route refuses a checksum-tampered envelope and keeps the live world', async () => {
+  const runtime = createAuthoritativeRuntime({ profileId: 'production', seed: 2013, nodeSafeOnly: true });
+  try {
+    const { state, bus } = runtime;
+    const save = runtime.getSystem('save');
+    state.mode = 'flight';
+    const player = runtime.spawn({ type: 'ship', team: 0, isPlayer: true, pos: { x: 120, z: -80 },
+      vel: { x: 0, z: 0 }, hull: 100, hullMax: 100, radius: 6, data: { defId: 'ship_kestrel' } });
+    state.playerId = player.id;
+    runtime.getSystem('world').newGame();
+    bus.emit('game:started', {});
+    assert(await runtime.getSystem('physics').prepareBackend(state, { reset: true }));
+    const envelope = JSON.parse(JSON.stringify(save.serialize('quick')));
+    envelope.data.player.credits += 9999; // checksum intentionally left stale
+    const errors = [];
+    bus.on('save:error', (p) => errors.push(p));
+    const beforeId = state.playerId, beforePos = { ...player.pos };
+    assert.equal(save.loadEnvelope(envelope, 'quick'), false, 'the public route refuses loudly instead of restoring tampered bytes');
+    assert.equal(errors.at(-1)?.reason, 'checksum');
+    assert.equal(state.playerId, beforeId);
+    assert.deepEqual({ ...state.entities.get(beforeId).pos }, beforePos, 'a refused load leaves the live ship where it was');
+  } finally {
+    runtime.dispose();
+  }
+});
 
 test('Adventure quick load centers the stopped ship on the held opening picture', () => checkRestore(0));
 test('Adventure quick load opens with the coasting ship already at settled framing', () => checkRestore(570));

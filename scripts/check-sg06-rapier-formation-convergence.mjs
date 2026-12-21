@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import assert from 'node:assert/strict';
 
 import { AI_CONTRACT_VERSION } from '../src/ai/contracts.js';
@@ -90,7 +91,7 @@ async function runScenario() {
     ai: { squadId: 'sg06_formation_wing', doctrine: 'official', preferredRole: 'support', formation: 'line', capabilities: ['ranged'] },
   }));
   state.playerId = -1;
-  harness.rebuildSpatialHash();
+  harness.publishStepQuery();
   await ensureSg02Ready(harness);
 
   const tacticalAI = createTacticalAISystem({
@@ -123,7 +124,7 @@ async function runScenario() {
 
   for (let tick = 0; tick < TICKS; tick++) {
     harness.core.preStep(DT, state);
-    harness.rebuildSpatialHash();
+    harness.publishStepQuery();
     tacticalAI.update(DT, state);
     const result = tacticalAI.inspect().lastResult;
     harness.flight.update(DT, state);
@@ -200,7 +201,7 @@ async function runHostileFlybyScenario(options = {}) {
   interceptor.data.combat = { targetId: player.id };
   if (options.ramPlate) interceptor.data.intent = { ramPlate: true };
   state.playerId = player.id;
-  harness.rebuildSpatialHash();
+  harness.publishStepQuery();
   await ensureSg02Ready(harness);
   const initialSensor = helpers.aiSensors.frameFor(interceptor.id, state.tick | 0);
   const ramAuthorized = initialSensor.self.ramAuthorized === true;
@@ -223,7 +224,7 @@ async function runHostileFlybyScenario(options = {}) {
   let minTargetSeparation = Infinity;
   for (let tick = 0; tick < 1500; tick++) {
     harness.core.preStep(DT, state);
-    harness.rebuildSpatialHash();
+    harness.publishStepQuery();
     tacticalAI.update(DT, state);
     const result = tacticalAI.inspect().lastResult;
     const decision = result && result.decisions && result.decisions.find((entry) => entry.entityId === interceptor.id);
@@ -287,8 +288,8 @@ function makeHarness() {
     physics: Object.create(physics),
     flight: Object.create(flightV3),
     aiPorts: Object.create(aiPorts),
-    rebuildSpatialHash() {
-      state.spatialHash.rebuild(state.entityList);
+    publishStepQuery() {
+      return buildStepSpatialQuery(state);
     },
   };
   runtime.core.init(ctx);

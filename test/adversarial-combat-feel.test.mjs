@@ -1,3 +1,5 @@
+import { DynamicLightPool, EVENT_LIGHT_BUDGET } from '../src/render/dynamicLightPool.js';
+import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
 // Hostile proof for the uncommitted combat-feel / contact-VFX slice. This suite deliberately
 // attacks the edges the candidate claims are safe: a saturated fixed light pool, duplicate and
 // ambiguous contact receipts, player-facing priority inversion, render-only tumble reactions under
@@ -14,7 +16,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import {
-  EVENT_LIGHT_POOL_SIZE,
   EVENT_LIGHT_TRANSIENT_RESERVE,
   vfx,
 } from '../src/render/vfx.js';
@@ -127,6 +128,7 @@ function makeVfxHarness() {
   };
   const bus = createBus();
   const system = Object.create(vfx);
+  bindNocturneScene(state.render.scene, new DynamicLightPool(state.render.scene));
   system.init({ state, bus, helpers: { player: () => player } });
   return { system, state, bus, player, target, scene };
 }
@@ -136,27 +138,12 @@ function sceneLightCount(scene) {
 }
 
 function assertPoolInvariant(system, scene) {
-  assert.equal(system._lights.length, EVENT_LIGHT_POOL_SIZE, 'the pool keeps its fixed size');
-  assert.equal(system._activeLightCount, system._lights.filter((slot) => slot.active).length,
-    'active count matches the slot table');
-  assert.equal(system._freeLightCount, system._lights.filter((slot) => !slot.active).length,
-    'free count matches the retired slots');
-  assert.equal(sceneLightCount(scene), 0,
-    'event lights are logical; the scene mounts none (the shared pool owns the GPU set)');
-  const seen = new Set();
-  for (let i = 0; i < system._freeLightCount; i++) {
-    const index = system._freeLights[i];
-    assert.equal(seen.has(index), false, `free slot ${index} is listed twice`);
-    seen.add(index);
-    assert.equal(system._lights[index].active, false, `free slot ${index} is still active`);
-  }
-  for (const slot of system._lights) {
-    if (slot.active && slot.sustainedKey != null) {
-      assert.equal(slot.sustained, true, 'a sustained key marks the slot sustained');
-    } else if (slot.active) {
-      assert.equal(slot.sustained, false, 'a transient slot is not marked sustained');
-    }
-  }
+  const sources = system.effectSources();
+  assert.equal(system.activeEffectLights(), sources.length);
+  assert.ok(sources.length <= EVENT_LIGHT_BUDGET);
+  assert.ok(sources.every(source => source.registered));
+  assert.equal(new Set(sources.map(source => source.id)).size, sources.length);
+  assert.equal(sceneLightCount(scene), 2);
 }
 
 function flash(system, x, priority, peak = 2.4) {
@@ -199,8 +186,8 @@ function incomingPayload(overrides = {}) {
 function captureLightRequests(system) {
   const calls = [];
   const realFlash = system._flashLight.bind(system);
-  system._flashLight = (pos, color, peak, decayRate, dist, priority) => {
-    const ok = realFlash(pos, color, peak, decayRate, dist, priority);
+  system._flashLight = (pos, color, peak, decayRate, dist, priority, ...rest) => {
+    const ok = realFlash(pos, color, peak, decayRate, dist, priority, ...rest);
     calls.push({ pos, color, peak, decayRate, dist, priority, ok });
     return ok;
   };
@@ -209,20 +196,15 @@ function captureLightRequests(system) {
 
 // --- 1. light census -------------------------------------------------------------------------
 
-test('six transient lights saturate the pool; sustained claims never displace one and recover', () => {
+test('six transient lights refuse weaker sustained claims until expiry', () => {
   const { system, scene } = makeVfxHarness();
-  assert.equal(EVENT_LIGHT_POOL_SIZE, 6);
+  assert.equal(EVENT_LIGHT_BUDGET, 6);
   assert.equal(EVENT_LIGHT_TRANSIENT_RESERVE, 2);
-  assert.equal(sceneLightCount(scene), 0);
+  assert.equal(sceneLightCount(scene), 2);
 
-  fillAmbientBand(system, EVENT_LIGHT_POOL_SIZE, 0.9);
-  assert.equal(system._activeLightCount, EVENT_LIGHT_POOL_SIZE);
-  assert.equal(system._freeLightCount, 0);
-  const transients = system._lights.map((slot) => ({
-    slot: slot.slot,
-    obj: slot.obj,
-    serial: slot.admissionSerial,
-  }));
+  fillAmbientBand(system, EVENT_LIGHT_BUDGET, 0.9);
+  assert.equal(system.activeEffectLights(), EVENT_LIGHT_BUDGET);
+  const transients = system.effectSources();
 
   // Every sustained resident the renderer can hold at once is refused: none may evict a transient.
   const residentKeys = [
@@ -234,54 +216,47 @@ test('six transient lights saturate the pool; sustained claims never displace on
     'law-wanted-flip',
   ];
   for (const key of residentKeys) {
-    assert.equal(system._claimEventLightSlot(0.99, key), null,
+    assert.equal(system._sustainEffect(key, 0, 10, 0, 0xffffff, 2, 90, 0.8), false,
       `${key} must be refused while six transients hold the pool`);
   }
-  assert.equal(system._activeLightCount, EVENT_LIGHT_POOL_SIZE, 'no sustained claim changed the count');
-  assert.equal(system._freeLightCount, 0, 'no sustained claim freed a slot');
-  assert.equal(system._lights.filter((slot) => slot.active && slot.sustainedKey != null).length, 0,
+  assert.equal(system.activeEffectLights(), EVENT_LIGHT_BUDGET, 'no sustained claim changed the count');
+  assert.equal(EVENT_LIGHT_BUDGET - system.activeEffectLights(), 0, 'no sustained claim freed a slot');
+  assert.equal(system.effectSources().filter((slot) => slot.registered && slot.effectRole != null).length, 0,
     'no transient was converted into a resident');
-  transients.forEach((before, index) => {
-    const slot = system._lights[index];
-    assert.equal(slot.active, true, `transient slot ${index} still active`);
-    assert.equal(slot.obj, before.obj, `transient slot ${index} still owns its light object`);
-    assert.equal(slot.admissionSerial, before.serial, `transient slot ${index} was not re-authored`);
-  });
+  assert.ok(transients.every(source => source.registered));
 
   // A stronger transient may evict the weakest transient, but it reuses a slot: there is no 7th.
   assert.equal(flash(system, 40, 0.95), true);
-  assert.equal(system._activeLightCount, EVENT_LIGHT_POOL_SIZE);
-  assert.equal(sceneLightCount(scene), 0);
-  assert.equal(system._lights.length, EVENT_LIGHT_POOL_SIZE);
+  assert.equal(system.activeEffectLights(), EVENT_LIGHT_BUDGET);
+  assert.equal(sceneLightCount(scene), 2);
 
   // Next frame: the transients decay, residents claim, and contacts still get their reserved slots.
   system._decayEventLights(10);
-  assert.equal(system._activeLightCount, 0, 'every transient retired after its decay window');
-  assert.equal(system._freeLightCount, EVENT_LIGHT_POOL_SIZE);
+  assert.equal(system.activeEffectLights(), 0, 'every transient retired after its decay window');
   let residents = 0;
   for (const key of residentKeys) {
-    if (system._claimEventLightSlot(0.9, key)) residents++;
+    if (system._sustainEffect(key, 0, 10, 0, 0xffffff, 2, 90, 0.9)) residents++;
   }
-  assert.equal(residents, EVENT_LIGHT_POOL_SIZE - EVENT_LIGHT_TRANSIENT_RESERVE,
+  assert.equal(residents, EVENT_LIGHT_BUDGET - EVENT_LIGHT_TRANSIENT_RESERVE,
     'residents stop at the transient reserve');
-  assert.equal(system._freeLightCount, EVENT_LIGHT_TRANSIENT_RESERVE,
+  assert.equal(EVENT_LIGHT_BUDGET - system.activeEffectLights(), EVENT_LIGHT_TRANSIENT_RESERVE,
     'two slots stay transient-claimable');
   assert.equal(flash(system, 10, 0.7), true, 'contact one uses the reserve');
   assert.equal(flash(system, 11, 0.7), true, 'contact two uses the reserve');
-  assert.equal(system._activeLightCount, EVENT_LIGHT_POOL_SIZE);
-  assert.equal(system._claimEventLightSlot(0.99, 'extra-resident'), null,
+  assert.equal(system.activeEffectLights(), EVENT_LIGHT_BUDGET);
+  assert.equal(system._sustainEffect('extra-resident', 0, 10, 0, 0xffffff, 2, 90, 0.9), false,
     'a fifth resident cannot take a transient reserve slot');
 
   // A released resident frees a sustained slot; the refused resident re-upserts on the next frame.
-  system._retireEventLightSlot(system._findSustainedEventLight('field-power-0'));
-  assert.ok(system._claimEventLightSlot(0.99, 'extra-resident'),
+  system._releaseEffectRole('field-power-0');
+  assert.ok(system._sustainEffect('extra-resident', 0, 10, 0, 0xffffff, 2, 90, 0.9),
     'the refused resident is claimable after a release');
-  assert.equal(system._activeLightCount, EVENT_LIGHT_POOL_SIZE);
+  assert.equal(system.activeEffectLights(), EVENT_LIGHT_BUDGET);
   assertPoolInvariant(system, scene);
 
   system.destroy();
   assert.equal(system._contactReceipts, null);
-  assert.equal(sceneLightCount(scene), 0, 'destroy removes the pooled lights from the scene');
+  assert.equal(sceneLightCount(scene), 2, 'destroy leaves the renderer-owned points mounted');
 });
 
 test('sector change, save restore and destroy clear receipts without resurrecting stale ids', () => {
@@ -290,6 +265,7 @@ test('sector change, save restore and destroy clear receipts without resurrectin
     targetId: TARGET_ID,
     ownerId: PLAYER_ID,
     weaponId: LEGACY_HIT_WEAPON,
+    receipt: { relativeVelocity: { x: 100, z: 0 } },
     pos: { x: 8, z: 3 },
     approach: { x: 1, z: 0 },
     normal: { x: -1, z: 0 },
@@ -298,14 +274,14 @@ test('sector change, save restore and destroy clear receipts without resurrectin
 
   bus.emit('projectile:hit', hit);
   assert.equal(system._contactReceipts.size, 1);
-  assert.equal(system._activeLightCount, 1);
+  assert.equal(system.activeEffectLights(), 1);
   const firstRecord = [...system._contactReceipts.values()][0];
-  assert.ok(firstRecord.lightSlot >= 0);
+  assert.ok(firstRecord.lightSource?.registered);
 
   bus.emit('sector:enter', { sectorId: 'next' });
   assert.equal(system._contactReceipts.size, 0, 'a sector change clears contact identity');
-  assert.equal(system._activeLightCount, 0, 'the stale contact light is released, not left burning');
-  assert.equal(sceneLightCount(scene), 0);
+  assert.equal(system.activeEffectLights(), 0, 'the stale contact light is released, not left burning');
+  assert.equal(sceneLightCount(scene), 2);
   assertPoolInvariant(system, scene);
 
   // The same attacker/target/tick in the new sector is a NEW contact, not the old one.
@@ -313,11 +289,11 @@ test('sector change, save restore and destroy clear receipts without resurrectin
   assert.equal(system._contactReceipts.size, 1);
   const secondRecord = [...system._contactReceipts.values()][0];
   assert.notEqual(secondRecord, firstRecord, 'the cleared record did not resurrect');
-  assert.equal(system._activeLightCount, 1, 'the new contact lit one light, not a stale pair');
+  assert.equal(system.activeEffectLights(), 1, 'the new contact lit one light, not a stale pair');
 
   bus.emit('save:loaded', {});
   assert.equal(system._contactReceipts.size, 0, 'a save restore clears contact identity');
-  assert.equal(system._activeLightCount, 0, 'the pre-restore contact light is released');
+  assert.equal(system.activeEffectLights(), 0, 'the pre-restore contact light is released');
   bus.emit('projectile:hit', hit);
   assert.equal(system._contactReceipts.size, 1);
   assert.notEqual([...system._contactReceipts.values()][0], secondRecord);
@@ -325,17 +301,17 @@ test('sector change, save restore and destroy clear receipts without resurrectin
   // destroy is terminal for the pool and the receipt map.
   system.destroy();
   assert.equal(system._contactReceipts, null);
-  assert.equal(system._lights.length, 0);
-  assert.equal(sceneLightCount(scene), 0);
+  assert.equal(system.activeEffectLights(), 0);
+  assert.equal(sceneLightCount(scene), 2);
 
   // Re-initializing the same owner builds a fresh pool and a fresh receipt map; no stale id returns.
   system.init({ state, bus, helpers: { player: () => state.entities.get(PLAYER_ID) } });
   assert.equal(system._contactReceipts.size, 0);
-  assert.equal(system._activeLightCount, 0);
-  assert.equal(sceneLightCount(scene), 0);
+  assert.equal(system.activeEffectLights(), 0);
+  assert.equal(sceneLightCount(scene), 2);
   bus.emit('projectile:hit', hit);
   assert.equal(system._contactReceipts.size, 1);
-  assert.equal(system._activeLightCount, 1);
+  assert.equal(system.activeEffectLights(), 1);
   assert.notEqual([...system._contactReceipts.values()][0], secondRecord);
   assertPoolInvariant(system, scene);
   system.destroy();
@@ -349,22 +325,23 @@ test('same attacker/target on different ticks is two contacts; one tick is one c
     targetId: TARGET_ID,
     ownerId: PLAYER_ID,
     weaponId: LEGACY_HIT_WEAPON,
+    receipt: { relativeVelocity: { x: 100, z: 0 } },
     pos: { x: 8, z: 3 },
     approach: { x: 1, z: 0 },
     normal: { x: -1, z: 0 },
     damage: 18,
   });
   assert.equal(system._contactReceipts.size, 1);
-  assert.equal(system._activeLightCount, 1);
+  assert.equal(system.activeEffectLights(), 1);
 
   bus.emit('combat:damage', damagePayload());
   assert.equal(system._contactReceipts.size, 1, 'the two receipts share one contact on one tick');
-  assert.equal(system._activeLightCount, 1, 'the second receipt must not light a second contact');
+  assert.equal(system.activeEffectLights(), 1, 'the second receipt must not light a second contact');
 
   state.tick += 1;
   bus.emit('combat:damage', damagePayload());
   assert.equal(system._contactReceipts.size, 2, 'a later tick is a different contact');
-  assert.equal(system._activeLightCount, 2, 'a later tick earns its own light');
+  assert.equal(system.activeEffectLights(), 2, 'a later tick earns its own light');
   const records = [...system._contactReceipts.values()];
   assert.notEqual(records[0], records[1]);
   assert.equal(records[0].tick, 720);
@@ -382,7 +359,7 @@ test('missing attacker and self-target receipts neither crash nor merge unrelate
   assert.equal(system._emitContactLight(null, { x: 1, z: 0 }, 'impact', { peak: 1.2 }), true);
   assert.equal(system._emitContactLight(null, { x: 2, z: 0 }, 'impact', { peak: 1.2 }), true);
   assert.equal(system._contactReceipts.size, 0, 'anonymous receipts do not fabricate a contact identity');
-  assert.equal(system._activeLightCount, 2, 'two anonymous contacts each get their own light');
+  assert.equal(system.activeEffectLights(), 2, 'two anonymous contacts each get their own light');
 
   // attacker === target is a real self-contact; distinct self-contacts stay distinct.
   const selfFive = system._contactReceipt({ attackerId: 5, targetId: 5 });
@@ -392,7 +369,7 @@ test('missing attacker and self-target receipts neither crash nor merge unrelate
   assert.equal(system._contactReceipts.size, 2);
   assert.equal(system._emitContactLight(selfFive, { x: 5, z: 0 }, 'impact', { peak: 1.2 }), true);
   assert.equal(system._emitContactLight(selfSix, { x: 6, z: 0 }, 'impact', { peak: 1.2 }), true);
-  assert.equal(system._activeLightCount, 4);
+  assert.equal(system.activeEffectLights(), 4);
   assert.equal(system._contactReceipts.size, 2);
 
   // A numeric zero attacker id is a valid identity, not a missing one.
@@ -420,25 +397,25 @@ test('a preferred receipt re-arms the one contact light in place and never adds 
   });
   assert.ok(contact);
   assert.equal(system._emitContactLight(contact, { x: 4, z: 0 }, 'impact', { peak: 1.4 }, 0.2), true);
-  assert.equal(system._activeLightCount, 1);
-  const slot = system._lights.find((entry) => entry.active);
-  const lightObject = slot.obj;
+  assert.equal(system.activeEffectLights(), 1);
+  const slot = system.effectSources()[0];
+  const lightObject = contact.lightSource;
   assert.ok(slot.admissionPriority < 0.5);
 
   assert.equal(system._emitContactLight(contact, { x: 4, z: 0 }, 'impact', { peak: 2.0 }, 0.9), true);
-  assert.equal(system._activeLightCount, 1,
+  assert.equal(system.activeEffectLights(), 1,
     'the preferred receipt re-arms the same contact instead of claiming a second light');
-  assert.equal(slot.active, true);
-  assert.equal(slot.obj, lightObject, 'the same visible light object is re-authored');
+  assert.equal(slot.registered, true);
+  assert.equal(slot, lightObject);
   assert.ok(slot.admissionPriority >= 0.9);
   assert.equal(contact.lightOwner, 'impact');
   assert.ok(contact.lightPriority >= 0.9);
-  assert.equal(system._lights.filter((entry) => entry.active).length, 1,
+  assert.equal(system.effectSources().length, 1,
     'the older receipt light does not remain as a second light');
 
   // A weaker follow-up must not downgrade the contact's authorial band.
   assert.equal(system._emitContactLight(contact, { x: 4, z: 0 }, 'graze', undefined, 0.2), true);
-  assert.equal(system._activeLightCount, 1);
+  assert.equal(system.activeEffectLights(), 1);
   assert.ok(slot.admissionPriority >= 0.9, 'a weaker receipt leaves the preferred band intact');
   assertPoolInvariant(system, scene);
   system.destroy();
@@ -447,7 +424,7 @@ test('a preferred receipt re-arms the one contact light in place and never adds 
 test('a stale contact record must not hijack a light slot recycled by another event', () => {
   const { system, scene } = makeVfxHarness();
   // Five strong transients leave one slot. The contact takes it at the ambient floor.
-  for (let i = 0; i < EVENT_LIGHT_POOL_SIZE - 1; i++) {
+  for (let i = 0; i < EVENT_LIGHT_BUDGET - 1; i++) {
     assert.equal(flash(system, i, 0.95, 5), true);
   }
   const contact = system._contactReceipt({
@@ -455,21 +432,21 @@ test('a stale contact record must not hijack a light slot recycled by another ev
     targetId: AMBIENT_TARGET_ID,
   });
   assert.equal(system._emitContactLight(contact, { x: 4, z: 0 }, 'impact', { peak: 1.2 }, 0.2), true);
-  assert.equal(system._activeLightCount, EVENT_LIGHT_POOL_SIZE);
-  const contactSlot = contact.lightSlot;
-  assert.ok(contactSlot >= 0);
+  assert.equal(system.activeEffectLights(), EVENT_LIGHT_BUDGET);
+  const original = contact.lightSource;
 
   // A stronger unrelated event evicts the weak contact light and recycles that exact slot.
   assert.equal(flash(system, 120, 0.95, 5), true);
-  const recycled = system._lights[contactSlot];
-  assert.equal(recycled.active, true);
+  assert.equal(original.registered, false);
+  const recycled = system.effectSources().at(-1);
+  assert.equal(recycled.registered, true);
   assert.equal(recycled.admissionPriority, 0.95);
   const before = {
-    x: recycled.obj.position.x,
-    z: recycled.obj.position.z,
-    color: recycled.obj.color.getHex(),
+    x: recycled.position.x,
+    z: recycled.position.z,
+    color: recycled.color.getHex(),
     priority: recycled.admissionPriority,
-    peak: recycled.peak,
+    peak: recycled.intensity,
   };
 
   // A late preferred receipt for the old contact must not commandeer that unrelated light. It may
@@ -477,9 +454,9 @@ test('a stale contact record must not hijack a light slot recycled by another ev
   // must not do is re-author a slot now owned by another event while reporting success.
   const accepted = system._emitContactLight(contact, { x: 7, z: 7 }, 'shield', { peak: 4 }, 0.9);
   assert.equal(
-    accepted && (recycled.obj.position.x !== before.x || recycled.obj.position.z !== before.z
-      || recycled.admissionPriority !== before.priority || recycled.obj.color.getHex() !== before.color
-      || recycled.peak !== before.peak),
+    accepted && (recycled.position.x !== before.x || recycled.position.z !== before.z
+      || recycled.admissionPriority !== before.priority || recycled.color.getHex() !== before.color
+      || recycled.intensity !== before.peak),
     false,
     'a stale contact record hijacked the recycled light slot and re-authored another event',
   );
@@ -492,7 +469,7 @@ test('a stale contact record must not hijack a light slot recycled by another ev
 test('a player-caused receipt evicts a saturated ambient band (control)', () => {
   const { system, state, bus, scene } = makeVfxHarness();
   // 0.6 is the authored `impact` preset: exactly what six ambient NPC projectile contacts claim.
-  fillAmbientBand(system, EVENT_LIGHT_POOL_SIZE, 0.6);
+  fillAmbientBand(system, EVENT_LIGHT_BUDGET, 0.6);
   const calls = captureLightRequests(system);
   bus.emit('projectile:hit', {
     targetId: TARGET_ID,
@@ -505,9 +482,9 @@ test('a player-caused receipt evicts a saturated ambient band (control)', () => 
   });
   bus.emit('combat:damage', damagePayload());
 
-  const playerLights = system._lights.filter((slot) => slot.active && slot.admissionPriority >= 0.7);
+  const playerLights = system.effectSources().filter((slot) => slot.registered && slot.admissionPriority >= 0.7);
   assert.equal(playerLights.length, 1, 'the player-caused contact owns one authored light');
-  assert.equal(system._activeLightCount, EVENT_LIGHT_POOL_SIZE);
+  assert.equal(system.activeEffectLights(), EVENT_LIGHT_BUDGET);
   assert.ok(calls.some((call) => call.ok && call.priority >= 0.7),
     'the pool received the player band, not a refused ambient request');
   assertPoolInvariant(system, scene);
@@ -516,7 +493,7 @@ test('a player-caused receipt evicts a saturated ambient band (control)', () => 
 
 test('a player-target receipt beats a saturated ambient band', () => {
   const { system, state, bus, scene } = makeVfxHarness();
-  fillAmbientBand(system, EVENT_LIGHT_POOL_SIZE, 0.6);
+  fillAmbientBand(system, EVENT_LIGHT_BUDGET, 0.6);
   const calls = captureLightRequests(system);
   const incoming = incomingPayload();
   const admission = deriveVfxAdmissionMetadata(incoming, state);
@@ -539,8 +516,8 @@ test('a player-target receipt beats a saturated ambient band', () => {
   assert.equal(records.length, 1, 'the pair shares one contact identity');
   assert.notEqual(records[0].lightOwner, null,
     `incoming player damage lost its contact light to six ambient 0.6 flashes (derived ${admission.admissionPriority})`);
-  const contactSlot = system._lights[records[0].lightSlot];
-  assert.ok(contactSlot && contactSlot.active && contactSlot.admissionPriority >= 0.6,
+  const contactSlot = records[0].lightSource;
+  assert.ok(contactSlot && contactSlot.registered && contactSlot.admissionPriority >= 0.6,
     `the contact light did not carry the player-target band (derived ${admission.admissionPriority})`);
   assert.ok(calls.some((call) => call.ok && call.priority >= 0.6),
     'no admitted light request carried the player-target band');
@@ -565,7 +542,7 @@ test('a refused player structural cue draws no generic cone; a refused ambient c
       cones: cones.length,
       refused,
       contactRecord: [...harness.system._contactReceipts.values()][0] || null,
-      active: harness.system._activeLightCount,
+      active: harness.system.activeEffectLights(),
     };
     harness.system.destroy();
     return result;

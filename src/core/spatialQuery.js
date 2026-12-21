@@ -4,11 +4,6 @@ import { isPlainBoundBullet, projectileStoreFor } from './projectileFlight.js';
 import { createCsrGrid, CSR_COORD_LIMIT } from './csrGrid.js';
 import { dressingStaticLayerFor } from '../world/solidDressing.js';
 
-export function hasActiveSpatialHash(hash) {
-  return !!(hash && typeof hash.queryRadius === 'function' &&
-    hash.diagnostics && hash.diagnostics.activeBuckets > 0);
-}
-
 const STEP_QUERIES = new WeakMap();
 const NO_BODIES = Object.freeze([]);
 // Each changed slot joins the existing per-query exception list until the
@@ -205,6 +200,7 @@ function buildGrid(state, snapshotMovers) {
     // Pending perf counters; core flushes them into state.perfRuntime once per step.
     query.counts = { builds: 0, rebuilds: 0, coverRebuilds: 0, refits: 0, queries: 0, candidates: 0 };
     query.byListPosition = (a, b) => entityListPosition(query.source, a) - entityListPosition(query.source, b);
+    query.byLayer = (a, b) => query.cover.members.has(a) - query.cover.members.has(b) || compareBodies(a, b);
     query.admitPose = (body, x, z) => {
       if (Number.isFinite(x) && Number.isFinite(z)) {
         binBody(body.type === 'projectile' ? query.shots : query, body, x, z);
@@ -252,6 +248,10 @@ export function hasStepSpatialQuery(state) {
   return currentGrid(state)?.published === true;
 }
 
+export function stepSpatialCellSize(state) {
+  return (currentGrid(state) ?? stepSpatialQuery(state)).grid.cellSize;
+}
+
 function stepSpatialQuery(state) {
   const query = currentGrid(state);
   // A standalone sweep or preview can need a grid without running core's prelude.
@@ -259,6 +259,46 @@ function stepSpatialQuery(state) {
   if (!query) return buildGrid(state, null);
   refreshCover(query, state, true);
   return query;
+}
+
+// Restored sleepers are physics table rows, not entities, and their owner holds no game
+// state for the step query to key on. One private CSR grid over table rows serves the
+// first pre-step sweep after a restore, before Rapier has a broad phase. The square
+// query padded by the largest row radius (plus one cell) is a superset of the old
+// disc-bucket neighbourhood; callers still gate every candidate exactly.
+export function createRestoredSleepGrid() {
+  return {
+    grid: createCsrGrid({ cellSize: 64 }), rows: [], xs: [], zs: [],
+    maxRadius: 0, hits: new Int32Array(256), built: false,
+  };
+}
+
+export function addRestoredSleepRow(index, row, x, z, radius) {
+  index.rows.push(row);
+  index.xs.push(x);
+  index.zs.push(z);
+  if (radius > index.maxRadius) index.maxRadius = radius;
+}
+
+export function buildRestoredSleepGrid(index) {
+  index.grid.build(Float64Array.from(index.xs), Float64Array.from(index.zs), index.rows.length);
+  index.built = true;
+}
+
+export function queryRestoredSleepGrid(index, x, z, radius, out) {
+  out.length = 0;
+  if (!index.built || !index.rows.length) return out;
+  const pad = radius + index.maxRadius + index.grid.cellSize;
+  let hits = index.hits;
+  for (;;) {
+    const count = index.grid.queryBounds(x - pad, z - pad, x + pad, z + pad, hits);
+    if (count < hits.length) {
+      for (let i = 0; i < count; i++) out.push(index.rows[hits[i]]);
+      return out;
+    }
+    hits = new Int32Array(hits.length * 2);
+    index.hits = hits;
+  }
 }
 
 export function recordStepSpatialSpawn(state, body) {
@@ -285,6 +325,15 @@ export function syncStepSpatialQuery(state, stepS = 0) {
   query.counts.refits++;
   refitBounds(query, stepS);
   if (query.shots.rows.length) refitBounds(query.shots, 0);
+}
+
+// Permanent placement must see post-physics snaps, even on normally fixed
+// cover. Refit once per placement search, outside the per-tick physics path.
+export function syncPlacementSpatialQuery(state) {
+  const query = stepSpatialQuery(state);
+  query.counts.refits++;
+  refitBounds(query, 0);
+  refitBounds(query.cover, 0);
 }
 
 function refitBounds(query, stepS) {
@@ -379,13 +428,33 @@ function gatherLayer(query, layer, request, out) {
 }
 
 // A point queries a disc. A segment queries its padded box, leaving the exact
-// time of contact to the proxy or mine owner. All routes share one stable order.
-export function queryStepCandidates(state, pos, radius, out, mask, end = null, stepS = 0) {
+// time of contact to the proxy or mine owner. Select the order after gathering
+// so a steering query doesn't have to sort its neighbours twice.
+function collectStepCandidates(state, pos, radius, out, mask, end, stepS) {
   out.length = 0;
-  if (!pos || !hasFinitePose(pos) || !(radius >= 0) || (end && !hasFinitePose(end))) return out;
+  if (!pos || !hasFinitePose(pos) || !(radius >= 0) || (end && !hasFinitePose(end))) return;
   const query = stepSpatialQuery(state);
   gatherCandidates(query, pos, radius, out, mask, end, stepS);
+  return query;
+}
+
+export function queryStepCandidates(state, pos, radius, out, mask, end = null, stepS = 0) {
+  const query = collectStepCandidates(state, pos, radius, out, mask, end, stepS);
   return out.length > 1 ? orderBodies(out, query.byOffset) : out;
+}
+
+// Cohorts order their own steering records by string id. Only live physical
+// neighbours enter that sort, including coasting hulls but excluding ordinary bolts.
+export function gatherStepNeighbors(state, pos, radius, out) {
+  collectStepCandidates(state, pos, radius, out, ENTITIES | COLLIDABLE | EXCLUDE_BOLTS);
+  return out;
+}
+
+// Hulls have their own reciprocal steering grid. Keep moving obstacles (including
+// new arrivals) ahead of fixed cover on equal gaps, then break ties by stable id.
+export function queryStepObstacles(state, pos, radius, out) {
+  const query = collectStepCandidates(state, pos, radius, out, (MASS | OTHER) | SOLID | FOOTPRINT);
+  return out.length > 1 ? out.sort(query.byLayer) : out;
 }
 
 function gatherCandidates(query, pos, radius, out, mask, end = null, stepS = 0) {
@@ -463,7 +532,7 @@ export function queryStepColliders(state, pos, radius, out) {
 }
 
 export function queryStepStrikeCandidates(state, pos, radius, out) {
-  return queryStepCandidates(state, pos, radius + (state.spatialHash?.cell ?? 64), out, ENTITIES | FOOTPRINT);
+  return queryStepCandidates(state, pos, radius + stepSpatialCellSize(state), out, ENTITIES | FOOTPRINT);
 }
 
 function compareStableIds(left, right) {

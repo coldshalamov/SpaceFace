@@ -16,6 +16,8 @@
 // - Bounded Maps with tuning.memoryCap; cooldowns per hull; session state RESET on
 //   sector:exit / save:loaded / game:new / game:newGame; destroy() unsubscribes + despawns.
 
+import { plantRoomBodies } from '../plantEntityViews.js';
+
 export const PLANTS_SPARE_EVENT = 'plants:pl259:deed';
 export const PLANTS_SPARE_CHALK_EVENT = 'plants:pl259:chalk';
 export const PLANTS_SPARE_BILL_EVENT = 'plants:pl259:bill';
@@ -161,31 +163,27 @@ export function createPl259SpareAndShare() {
       if (now < this._farmUntil) return; // the chalks stop
       const player = s.entities && s.entities.get ? s.entities.get(s.playerId) : null;
       if (!player || !player.pos) return;
-      // The broken-down hull within reach (never the player).
+      // One live pass over the room roster picks both candidates: the
+      // broken-down hull within reach (never the player) and the freshly
+      // jettisoned pod nearest the dump point. The predicates are disjoint
+      // (ship vs payload) and pure, so per-body evaluation in roster order
+      // with the same <= tie-break picks exactly what the two scans picked.
       let needy = null;
       let needyD = SPARE_TUNING.reachWu;
-      const ents = s.entities;
-      const scan = (e) => {
-        if (!e || e.alive === false || e.id === s.playerId || !isBrokenDown(e) || !e.pos) return;
-        const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
-        if (d <= needyD) { needyD = d; needy = e; }
-      };
-      if (ents && typeof ents.values === 'function') { for (const e of ents.values()) scan(e); }
-      else if (Array.isArray(ents)) { for (const e of ents) scan(e); }
-      else if (Array.isArray(s.entityList)) { for (const e of s.entityList) scan(e); }
-      if (!needy) return;
-      // The freshly jettisoned pod nearest the dump point.
       let pod = null;
       let podD = SPARE_TUNING.reachWu;
-      const scanPod = (e) => {
-        if (!e || e.alive === false || e.type !== 'payload' || !e.data || !e.data.jettisonedCargo || !e.pos) return;
-        if (this._offers.has(e.id) || this._served.has(e.id)) return; // offered or taken once: the fresh dump is the one that counts
-        const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
-        if (d <= podD) { podD = d; pod = e; }
-      };
-      if (ents && typeof ents.values === 'function') { for (const e of ents.values()) scanPod(e); }
-      else if (Array.isArray(ents)) { for (const e of ents) scanPod(e); }
-      else if (Array.isArray(s.entityList)) { for (const e of s.entityList) scanPod(e); }
+      for (const e of plantRoomBodies(s)) {
+        if (e && e.alive !== false && e.id !== s.playerId && isBrokenDown(e) && e.pos) {
+          const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
+          if (d <= needyD) { needyD = d; needy = e; }
+        }
+        if (e && e.alive !== false && e.type === 'payload' && e.data && e.data.jettisonedCargo && e.pos
+          && !this._offers.has(e.id) && !this._served.has(e.id)) { // offered or taken once: the fresh dump is the one that counts
+          const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
+          if (d <= podD) { podD = d; pod = e; }
+        }
+      }
+      if (!needy) return;
       if (!pod) return;
       pod.data = pod.data || {};
       pod.data[PL_259_OFFER_STAMP] = needy.id;

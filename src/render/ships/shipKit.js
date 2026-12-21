@@ -778,6 +778,10 @@ export function finalizeShip(options) {
     const driveCorePose = captureDrivePose(driveCore);
     const plumePose = captureDrivePose(plume);
     if (fan) {
+      // The rotor carries its own angle and spool. Multiplying the clock by a changing rate
+      // would jump the blades every time the ship changed speed.
+      let rotorClock = null;
+      let rotorSpool = 0;
       root.userData.updateDriveState = function updateDriveState(liveEntity, now) {
         const t = Number.isFinite(now)
           ? now
@@ -787,16 +791,24 @@ export function finalizeShip(options) {
         const vz = src && src.vel && Number.isFinite(src.vel.z) ? src.vel.z : 0;
         const speed = Math.hypot(vx, vz);
         const drive = Math.min(1, speed / 135);
-        fan.rotation.x = t * (1.5 + drive * 8.0);
-        const pulse = 1 + Math.sin(t * 9.0) * (0.025 + drive * 0.025);
+        const dt = rotorClock == null ? 0 : Math.min(0.25, Math.max(0, t - rotorClock));
+        rotorClock = t;
+        // A parked drive runs down and stops. `working` fades every pulse out with it.
+        const working = Math.min(1, speed / 6);
+        const spoolRate = working > rotorSpool ? 5 : 2.5;
+        rotorSpool += (working - rotorSpool) * (1 - Math.exp(-spoolRate * dt));
+        if (working === 0 && rotorSpool < 0.002) rotorSpool = 0;
+        fan.rotation.x = (fan.rotation.x + (1.5 + drive * 8.0) * rotorSpool * dt) % (Math.PI * 2);
+        const pulse = 1 + Math.sin(t * 9.0) * (0.025 + drive * 0.025) * working;
         if (driveCore) applyDrivePoseScale(driveCore, driveCorePose, pulse * (0.92 + drive * 0.16));
         if (plume) {
-          const flick = flicker ? (0.85 + Math.sin(t * 17.3) * 0.1 + Math.sin(t * 31.7) * 0.05) : 1;
+          const flick = flicker
+            ? (0.85 + (Math.sin(t * 17.3) * 0.1 + Math.sin(t * 31.7) * 0.05) * working) : 1;
           applyDrivePoseScale(plume, plumePose,
-            (0.88 + drive * 0.40 + Math.sin(t * 7.0) * 0.025) * flick,
+            (0.88 + drive * 0.40 + Math.sin(t * 7.0) * 0.025 * working) * flick,
             { lockForwardEdgeX: true });
         }
-        if (plumeMat) plumeMat.opacity = (0.30 + drive * 0.35) * (flicker ? (0.8 + Math.sin(t * 13.0) * 0.15) : 1);
+        if (plumeMat) plumeMat.opacity = (0.30 + drive * 0.35) * (flicker ? (0.8 + Math.sin(t * 13.0) * 0.15 * working) : 1);
       };
     }
   }

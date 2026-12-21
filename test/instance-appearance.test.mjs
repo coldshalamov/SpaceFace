@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { createVisualFactory } from '../src/render/visualFactory.js';
+import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
 import { displayFixture } from './helpers/displaySample.mjs';
 import { render } from '../src/render/renderer.js';
 import { beginFrameRecord } from '../src/render/presentedFrameRecord.js';
@@ -8,9 +10,72 @@ import { createAsteroidInstancePool, registerAsteroidBaseLeaf, submitAsteroidPos
   from '../src/render/instanceLayer/instanceLayer.js';
 import { createAsteroidMotionTracker } from '../src/render/asteroidMotionPresentation.js';
 import { hullHitFlashBook, syncHullHitFlash } from '../src/render/hullHitFlash.js';
+import { vfx } from '../src/render/vfx.js';
 import { StatusMatterVfx } from '../src/render/vfx/statusMatterVfx.js';
 import { createSurfaceMaterial } from '../src/render/instanceLayer/instanceAppearance.js';
 import { installIllustratedSurface } from '../src/render/illustratedSurface.js';
+
+test('DRAW11 a fully absorbed damage receipt reaches the shield without lighting the hull', t => {
+  const target = { id: 731, occupantGeneration: 6, alive: true, type: 'ship', radius: 8,
+    hullMax: 100, pos: { x: 1, z: 0 } };
+  const cues = [];
+  const fx = Object.assign(Object.create(vfx), {
+    _scene: new THREE.Scene(), state: { entities: new Map([[target.id, target]]), simTime: 1 },
+    _ent: id => id === target.id ? target : null, _isReduced: () => true,
+    _shieldColor: () => '#66ccff', _emitJuiceCue: name => cues.push(name),
+  });
+  const leaf = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+  const base = leaf.material;
+  t.after(() => { leaf.geometry.dispose(); base.dispose(); });
+  leaf.userData.presentationOccupantGeneration = target.occupantGeneration;
+  fx._onDamage({ targetId: target.id, targetGeneration: target.occupantGeneration,
+    pos: { x: 9, z: 0 }, amount: 20, shieldDamage: 20, shieldAbsorbed: true,
+    shieldHit: true, armorDamage: 0, hullDamage: 0, armorHit: false, hullHit: false });
+  assert.deepEqual(cues, ['combat.damage.shield']);
+  assert.equal(syncHullHitFlash(target.id, leaf, 1, true), 0);
+  assert.equal(leaf.material, base);
+});
+
+test('DRAW11 a direct mine keeps reduced contact contrast and returns its finish on release and ID reuse', t => {
+  const gradient = () => ({ addColorStop() {} });
+  const canvasCtx = {
+    createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+    putImageData() {}, fillRect() {}, strokeRect() {}, beginPath() {}, moveTo() {}, lineTo() {},
+    stroke() {}, arc() {}, fill() {}, createLinearGradient: gradient, createRadialGradient: gradient,
+  };
+  const priorDocument = globalThis.document;
+  globalThis.document = { createElement: () => ({ getContext: () => canvasCtx }) };
+  t.after(() => { globalThis.document = priorDocument; });
+  const scene = new THREE.Scene(), crowd = createCrowdDraw(scene);
+  const id = 730, root = createVisualFactory().build({ id, type: 'mine', radius: 6, data: {} });
+  scene.add(root);
+  t.after(() => crowd.dispose());
+  root.userData.presentationOccupantGeneration = 4;
+  const leaf = root.getObjectByName('MineArmorRing'), base = leaf.material;
+  crowd.bind(root, null, id, 4, 'mine');
+  crowd.sync([root]);
+  const red = base.emissive.r * base.emissiveIntensity;
+  for (const strength of [.25, .75, 1]) hullHitFlashBook.noteHit(id, 12, strength, 4);
+  const level = syncHullHitFlash(id, root, 12, true);
+  assert.ok(level > 0 && level < 1);
+  crowd.sync([root]);
+  const privateHit = leaf.material;
+  assert.notEqual(privateHit, base);
+  assert.equal(leaf.layers.mask, 1);
+  assert.ok(Math.abs(privateHit.emissive.r - red - .7 * level) < 1e-6);
+  syncHullHitFlash(id, root, 12.06, true);
+  crowd.sync([root]);
+  assert.equal(leaf.material, privateHit);
+  assert.ok(privateHit.emissive.r > red && privateHit.emissive.r < red + .7 * level);
+  crowd.release(root);
+  assert.equal(leaf.material, base);
+  root.userData.presentationOccupantGeneration = 5;
+  crowd.bind(root, null, id, 5, 'mine');
+  assert.equal(syncHullHitFlash(id, root, 12.07, true), 0);
+  crowd.sync([root]);
+  assert.equal(leaf.material, base);
+  assert.equal(base.emissive.r * base.emissiveIntensity, red);
+});
 
 test('a shared environment texture keeps authored and scene reflection intensity programs distinct', t => {
   const scene = new THREE.Scene();

@@ -34,16 +34,24 @@ const recordsByState = new WeakMap();
 // continue to consult the simulation's records alone.
 const presentationByState = new WeakMap();
 
-function recordsFor(state, store = recordsByState) {
+function bagFor(state, store = recordsByState) {
   // SpaceFace reuses the SAME state object across sector jumps: the records bag is keyed by
   // sector, so a jump clears every stale sense record automatically.
   const sectorId = state?.world?.currentSectorId ?? null;
   let bag = store.get(state);
   if (!bag || bag.sectorId !== sectorId) {
-    bag = { sectorId, recs: new WeakMap() };
+    // senseEpoch advances on every sense transition (the only writer of sim records):
+    // a shared engaged-wingman subset keyed on it can never serve a stale member.
+    // engagedCache is that subset, valid only while its snapshot key (index identity,
+    // membership version, candidate list, epoch) is unchanged — see engagedWingmanSubset.
+    bag = { sectorId, recs: new WeakMap(), senseEpoch: 0, engagedCache: null };
     store.set(state, bag);
   }
-  return bag.recs;
+  return bag;
+}
+
+function recordsFor(state, store = recordsByState) {
+  return bagFor(state, store).recs;
 }
 
 function currentRecord(recs, entity) {
@@ -88,6 +96,49 @@ function wingmanCandidates(state) {
   return indexed ? index.shipLike : list;
 }
 
+/**
+ * The already-engaged wingman subset for this state, shared across repeated single-observer
+ * checks (engagement authority calls evaluateAdventureSense per fire decision) while the
+ * input snapshot is unchanged. heardEngagedWingman re-runs its full per-observer predicates
+ * (self, team, type, pos, alive, record, earshot distance) on every member of the subset, so
+ * observer moves, deaths and record changes between calls are still seen exactly; the subset
+ * only saves re-scanning the whole candidate list to rediscover who is engaged.
+ *
+ * Sharing is gated on the indexed world, where the entity index is an identity-stable
+ * membership snapshot: same index object, same finite membership version, same shipLike
+ * array and same source list/length (the latch wingmanCandidates already trusts). The sim
+ * sense epoch additionally invalidates on any transition, so a wingman engaging between two
+ * checks at the same simTime still alerts the next observer. The cold entityList has no
+ * membership version — a same-length swap would be invisible — so cold worlds keep the
+ * per-call full scan, byte-for-byte the old behavior. Returns null when not indexed.
+ */
+function engagedWingmanSubset(state, bag) {
+  const list = state.entityList;
+  const index = state.entityIndex;
+  const indexed = entityIndexMarked(index) && index.ready === true && Array.isArray(index.shipLike)
+    && Number.isFinite(index.version)
+    && (index._sourceList == null || (index._sourceList === list && index._sourceLength === list?.length));
+  if (!indexed) return null;
+  const cache = bag.engagedCache;
+  if (cache && cache.index === index && cache.candidates === index.shipLike
+    && cache.list === list && cache.listLength === list?.length
+    && cache.version === index.version && cache.epoch === bag.senseEpoch) {
+    return cache.subset;
+  }
+  const subset = [];
+  for (const other of index.shipLike) {
+    if (!other || other.id == null || !other.pos || other.alive === false) continue;
+    if (other.type !== 'ship' && other.type !== 'drone') continue;
+    if (currentRecord(bag.recs, other)?.sense !== SENSE_STATE.ENGAGED) continue;
+    subset.push(other);
+  }
+  bag.engagedCache = {
+    index, candidates: index.shipLike, list, listLength: list?.length,
+    version: index.version, epoch: bag.senseEpoch, subset,
+  };
+  return subset;
+}
+
 function heardEngagedWingman(entity, recs, x, z, candidates) {
   if (!candidates?.length) return false;
 
@@ -110,10 +161,11 @@ function heardEngagedWingman(entity, recs, x, z, candidates) {
 export function evaluateAdventureSense(state, entity, target, opts = {}) {
   const nowS = Number.isFinite(opts.nowS) ? opts.nowS
     : (Number.isFinite(state && state.simTime) ? state.simTime : 0);
-  return advanceSense(state, entity, target, recordsFor(state), nowS, opts.recentlyDamaged, opts);
+  return advanceSense(state, entity, target, bagFor(state), nowS, opts.recentlyDamaged, opts);
 }
 
-function advanceSense(state, entity, target, recs, nowS, damaged, opts, callers) {
+function advanceSense(state, entity, target, bag, nowS, damaged, opts, callers) {
+  const recs = bag.recs;
   let rec = currentRecord(recs, entity);
   if (!rec) {
     const home = entity.data && entity.data.ai && entity.data.ai.homePos;
@@ -146,7 +198,8 @@ function advanceSense(state, entity, target, recs, nowS, damaged, opts, callers)
 
   // A wingman's call matters only when sight, damage, or an existing alert has not made contact.
   if (damaged || opts?.allyAlerted === true || dist <= perception
-    || heardEngagedWingman(entity, recs, ex, ez, callers ?? wingmanCandidates(state))) {
+    || heardEngagedWingman(entity, recs, ex, ez,
+      callers ?? engagedWingmanSubset(state, bag) ?? wingmanCandidates(state))) {
     rec.sense = SENSE_STATE.ENGAGED;
     rec.lastSeenS = nowS;
     rec.suspiciousSinceS = null;
@@ -185,6 +238,9 @@ function advanceSense(state, entity, target, recs, nowS, damaged, opts, callers)
   if (rec.sense !== prevSense) {
     rec.lastTransitionS = nowS;
     rec.lastTransitionFrom = prevSense;
+    // Sole writer of sim sense records: any transition invalidates the shared
+    // engaged-wingman subset so the next observer's check sees the new member.
+    bag.senseEpoch = (bag.senseEpoch || 0) + 1;
   }
 
   if (!opts) return rec;
@@ -272,7 +328,8 @@ export function updateAdventureSenses(state, bus = null) {
   const nowS = Number.isFinite(state.simTime) ? state.simTime : 0;
   let advanced = 0;
   const list = state.entityList || [];
-  const recs = recordsFor(state);
+  const bag = bagFor(state);
+  const recs = bag.recs;
   // Seed once from live members. A call spreads immediately to later listeners,
   // and the record check in heardEngagedWingman silences ships that break off.
   const callers = [];
@@ -291,7 +348,7 @@ export function updateAdventureSenses(state, bus = null) {
     // Your own gunfire gives you away: the combat trace still shows the player's last hit on this
     // hull. A hit from anyone else is not the player's doing, so it gives nothing away here.
     const damaged = recentlyDamagedBy(state, entity.id, state.playerId);
-    const after = advanceSense(state, entity, player, recs, nowS, damaged, undefined, callers);
+    const after = advanceSense(state, entity, player, bag, nowS, damaged, undefined, callers);
     if (after && after.sense !== prev) {
       if (after.sense === SENSE_STATE.ENGAGED) callers.push(entity);
       advanced += 1;

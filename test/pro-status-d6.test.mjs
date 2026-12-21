@@ -4,7 +4,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
 import { primeCoreRows } from './helpers/primeCoreRows.js';
-import { SpatialHash } from '../src/core/spatialHash.js';
+import { buildStepSpatialQuery, queryStepCandidates, syncStepSpatialQuery, STEP_MASK } from '../src/core/spatialQuery.js';
 import { queryPhysicalBodies } from '../src/combat/physicalEffects.js';
 import { asteroidFieldCollisionRadiusBound, ensureAsteroidField, insertAsteroidFieldRock } from '../src/world/asteroidField.js';
 import { weapons, weaponConeContainsBody } from '../src/systems/weapons.js';
@@ -147,8 +147,9 @@ test('D6: the real cone reaches a rock collision hull beyond its visual-radius b
     const rock = compact ? insertAsteroidFieldRock(w.state, spec)
       : w.helpers.spawnEntity({ ...spec, physicsBody: { schemaVersion: 1, radius: 108.5,
         mass: 400, inertiaY: 2000, dynamic: true } });
-    w.state.spatialHash = new SpatialHash(16);
-    w.state.spatialHash.rebuild(w.state.entityList);
+    // No legacy hash: combatWorld's tick() primes the shared step grid via
+    // primeCoreRows before the cone consumer runs. The default physical query
+    // below runs before that first tick, deliberately unpublished.
     const origin = w.gun._muzzle(w.ship, w.ship.data.weapons[0], 0);
     assert.equal(weaponConeContainsBody(origin, 0, 220, 30, rock), true);
     assert.equal(queryPhysicalBodies(w.state, origin, 220, w.helpers).some((row) => row.id === rock.id), false,
@@ -164,14 +165,16 @@ test('D6: the real cone reaches a rock collision hull beyond its visual-radius b
 test('D6: collision query bounds track collider-only updates and rebuild from an older saved field', () => {
   const rock = { id: 8, alive: true, collides: true, pos: { x: 300, z: 0 }, radius: 70,
     physicsBody: { radius: 70 } };
-  const hash = new SpatialHash(16), dynamics = [rock];
-  hash.rebuildLayers([], dynamics, 0, 1);
-  assert.equal(hash.collisionRadiusBound(), 70);
+  const gridState = { tick: 1, simTime: 0, entities: new Map([[rock.id, rock]]), entityList: [rock] };
+  buildStepSpatialQuery(gridState);
+  const strikeNear = () => queryStepCandidates(gridState, { x: 400, z: 0 }, 10, [],
+    STEP_MASK.ENTITIES | STEP_MASK.COLLISION_FOOTPRINT);
+  assert.equal(strikeNear().includes(rock), false, 'a 70wu collider cannot strike 100wu away');
   rock.physicsBody.radius = 108.5;
-  hash.rebuildLayers([], dynamics, 0, 1);
-  assert.equal(hash.collisionRadiusBound(), 108.5, 'unchanged visual membership still refreshes the collider bound');
-  hash.clear();
-  assert.equal(hash.collisionRadiusBound(), 0);
+  syncStepSpatialQuery(gridState);
+  assert.equal(strikeNear().includes(rock), true, 'unchanged visual membership still refreshes the collider reach');
+  rock.alive = false;
+  assert.equal(strikeNear().includes(rock), false, 'teardown drops the rock from strike candidates');
   const state = createGameState(91);
   insertAsteroidFieldRock(state, { pos: { x: 300, z: 0 }, radius: 70, data: { typeId: 'ast_crystalline' } });
   const saved = JSON.parse(JSON.stringify(state.world.asteroidField));

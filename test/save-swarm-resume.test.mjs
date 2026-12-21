@@ -4,7 +4,9 @@ import { readProfileSettings } from '../src/core/graphicsProfileBootstrap.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { installAchievements, loadAchievementBag } from '../src/systems/achievements.js';
-import { loadCrucibleMeta, swarmResumeFor } from '../src/systems/survivalRecords.js';
+import {
+  CRUCIBLE_RESUME_STORAGE_KEY, loadCrucibleMeta, swarmResumeFor, useCrucibleMetaStorage,
+} from '../src/systems/survivalRecords.js';
 import { SURVIVAL_CLEANUP_TICKS, WAVE_CLEARED_SEAM } from '../src/systems/survivalRun.js';
 import { requestCrucibleRun, swarmPlaySetup, swarmResumeSetup } from '../src/ui/crucibleLaunch.js';
 import { openPlayerProfile } from '../src/save/store/playerProfile.js';
@@ -48,14 +50,31 @@ test('quit at the break, reopen the Swarm door and resume that round, then lose 
   const { host } = saveWriterHarness(t, { transport: request });
   const first = await launch(t, host, swarmPlaySetup({ seed: 4242 }));
   enterRound(first);
+  assert.ok((await first.save.prepareForQuit()).ok, 'the opening round has no checkpoint due');
+  assert.equal(await store.swarm().read('resume'), null);
+  assert.equal(first.h.state.run.wave, 1);
   first.h.bus.emit(WAVE_CLEARED_SEAM, { wave: 1 });
   first.machine.update(1 / 60);
-  for (let i = 0; i < SURVIVAL_CLEANUP_TICKS; i++) first.machine.update(1 / 60);
+  assert.equal(first.h.state.run.phase, 'cleanup');
+  // Round one's draft is automatic. Stop at the checkpoint before the next update advances it.
+  for (let i = 0; i < SURVIVAL_CLEANUP_TICKS && first.h.state.run.phase === 'cleanup'; i++) first.machine.update(1 / 60);
   assert.equal(first.h.state.run.phase, 'draft');
   assert.ok((await first.save.drainProfileWrites()).ok);
   const checkpoint = await store.swarm().read('resume');
   assert.ok(checkpoint);
   const credits = first.h.state.run.credits;
+  let rejectedKey;
+  useCrucibleMetaStorage({
+    getItem: key => first.profile.getItem(key),
+    setItem(key) { rejectedKey = key; throw new Error('checkpoint storage unavailable'); },
+  });
+  try {
+    assert.deepEqual(await first.save.prepareForQuit(), { ok: false, reason: 'pending-save-failed' });
+    assert.equal(rejectedKey, CRUCIBLE_RESUME_STORAGE_KEY);
+    assert.deepEqual(await store.swarm().read('resume'), checkpoint, 'a refused quit preserves the previous checkpoint');
+  } finally {
+    useCrucibleMetaStorage(null);
+  }
   assert.ok((await first.save.prepareForQuit()).ok);
   assert.ok((await store.swarm().read('resume')).header.generation > checkpoint.header.generation);
   first.close();

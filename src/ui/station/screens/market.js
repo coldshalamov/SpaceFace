@@ -996,8 +996,6 @@ function plainStationTypes(roles) {
 function marketTradeBriefHtml({ state, sid, def, buy, sell, avg, demandWord: demandText, stationType }) {
   const cr = (v) => (v != null && Number.isFinite(Number(v)) ? `${Math.round(Number(v)).toLocaleString('en-US')} cr` : '—');
   const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Normal');
-  const buyText = buy != null && Number.isFinite(Number(buy)) ? cr(buy) : 'Not sold';
-  const sellText = cr(sell);
   const avgText = cr(avg);
 
   const produced = plainStationTypes(def && def.producedBy);
@@ -1023,10 +1021,10 @@ function marketTradeBriefHtml({ state, sid, def, buy, sell, avg, demandWord: dem
   if (chain.dock && chain.dockRole !== 'neither') lines.push(['At this dock', chain.dock]);
   lines.push(['Known buyers', buyerText]);
 
+  // The dock's own two prices (Buy here / Sell here) stand at the head of the trade ticket, beside the
+  // control that acts on them (marketTradeHtml); this card keeps what the prices are measured against.
   return `<section class="sx-mkt-brief" aria-label="Trade brief">`
     + `<dl class="sx-mkt-brief__grid">`
-    + `<div class="sx-mkt-brief__cell"><dt>Buy here</dt><dd>${escapeHtml(buyText)}</dd></div>`
-    + `<div class="sx-mkt-brief__cell"><dt>Sell here</dt><dd>${escapeHtml(sellText)}</dd></div>`
     + `<div class="sx-mkt-brief__cell"><dt>Average</dt><dd>${escapeHtml(avgText)}</dd></div>`
     + `<div class="sx-mkt-brief__cell"><dt>Demand</dt><dd>${escapeHtml(cap(demandText))}</dd></div>`
     + `</dl>`
@@ -2457,6 +2455,9 @@ export function createMarketScreen(ctx) {
     }
     const def = r.def, entry = r.entry;
     const buy = unitBuy(entry, def), sell = unitSell(entry, def);
+    // The ticket's head names the dock's two prices for this lot, in the brief's own words and figures.
+    const buyText = buy != null && Number.isFinite(Number(buy)) ? `${fmt(buy)} cr` : 'Not sold';
+    const sellText = sell != null && Number.isFinite(Number(sell)) ? `${fmt(sell)} cr` : '—';
     const unit = mode === 'buy' ? buy : sell;
     const held = heldQty(state, r.id);
     const cr = credits(state);
@@ -2506,6 +2507,8 @@ export function createMarketScreen(ctx) {
       : pendingTrade ? 'A trade result is still unknown. Its original lot and quantity stay selected so you can safely retry the same order.'
       : sealedHold ? 'Sealed contract cargo cannot be sold'
       : sealedWithoutMarket ? `${sealedUnits} units sealed on contract. This station does not trade ${def.name}.`
+      : mode === 'sell' && quote?.reason === 'contamination_refusal'
+        ? (quote.policyNote || 'Quarantine refuses this lot. It stays in your hold.')
       : sealedUnits > 0 ? `${sealedUnits} units sealed on contract — sell limit is ${freeSell} units`
       : (appliedRepeat && appliedRepeat.requoteRequired
         && appliedRepeat.commodityId === r.id && appliedRepeat.side === mode && appliedRepeat.qty === qty)
@@ -2527,6 +2530,12 @@ export function createMarketScreen(ctx) {
       }
       tradeEl.querySelector('[data-market-intel]').innerHTML = receiptHtml;
       setQtyDial(tradeEl, qty, maxQty);
+      // the ticket's head: the two prices, the side being traded marked
+      for (const cell of tradeEl.querySelectorAll('[data-trade-price]')) {
+        const side = cell.getAttribute('data-trade-price');
+        cell.textContent = side === 'buy' ? buyText : sellText;
+        cell.parentElement.classList.toggle('is-live', side === mode);
+      }
       const totalEl = tradeEl.querySelector('[data-trade-total]');
       if (totalEl) setTradeTotal(totalEl, quoteReady ? fmt(total) + ' cr' : '—');
       tradeEl.querySelector('[data-trade-total-label]').textContent = mode === 'buy' ? 'Total cost' : 'Sale proceeds';
@@ -2549,7 +2558,7 @@ export function createMarketScreen(ctx) {
       state && state.ui ? state.ui[MARKET_REPEAT_REMAINDER_KEY] : null,
       { selectedId: r.id, mode, stationId: stationId(state), pending: !!pendingTrade },
     );
-    tradeEl.innerHTML = bindStationMarkup(marketTradeHtml({ mode, qty, canAct, receiptHtml, totalLabel: mode === 'buy' ? 'Total cost' : 'Sale proceeds', totalText: quoteReady ? fmt(total) + ' cr' : '—', note, limit: maxQty, limitFactor: limiting ? limiting.factor : '', repeatRemainder: repeatOffer }));
+    tradeEl.innerHTML = bindStationMarkup(marketTradeHtml({ mode, qty, canAct, receiptHtml, totalLabel: mode === 'buy' ? 'Total cost' : 'Sale proceeds', totalText: quoteReady ? fmt(total) + ' cr' : '—', note, limit: maxQty, limitFactor: limiting ? limiting.factor : '', repeatRemainder: repeatOffer, buyText, sellText }));
     dressConsole();
     // The commit is the tab's one Lamp Key; its word morphs between BUY and SELL.
     const goBtn = tradeEl.querySelector('[data-go]');
@@ -2640,7 +2649,7 @@ export function createMarketScreen(ctx) {
     const info = stationInfo(state, stationId(state));
     const offers = info?.services?.includes('trade') ? Object.keys(state.world?.alienEcology?.mapKnowledge || {})
       .map((id) => contaminationSurveyOffer(state, id, info.factionId)).filter(Boolean) : [];
-    surveysEl.innerHTML = offers.map((offer) => `<button type="button" class="k-row" data-sell-contamination="${escapeHtml(offer.sectorId)}">Sell contamination survey: ${escapeHtml(SECTOR_BY_ID.get(offer.sectorId)?.name || offer.sectorId)} · ${offer.band} · ${offer.price} cr</button>`).join('');
+    surveysEl.innerHTML = offers.map((offer) => `<button type="button" ${stationControlAttrs('sell-contamination')} class="k-row" data-sell-contamination="${escapeHtml(offer.sectorId)}">Sell contamination survey: ${escapeHtml(SECTOR_BY_ID.get(offer.sectorId)?.name || offer.sectorId)} · ${offer.band} · ${offer.price} cr</button>`).join('');
     const active = typeof document !== 'undefined' ? document.activeElement : null;
     const editingQuantity = !!(active && tradeEl.contains(active) && active.classList.contains('sx-qty__in'));
     renderList(state); renderStage(state);

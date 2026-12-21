@@ -43,6 +43,21 @@ function witnessedBody(state, shot) {
   if (ref.store && ref.store !== store) return null;
   return store ? store.resolve(ref.slot, ref.generation, shot.id) : null;
 }
+// Live/settled contact sets, keyed by the record object itself. Settled (emitted) contacts stay
+// in record.contacts for save/restore dedup but leave the live set at settlement, so the per-tick
+// sample, death scan and pending-shot walk never re-read them; settled entries are touched only
+// for the same >180-tick storage expiry the map always had. A restored record is a new object,
+// so its sets rebuild lazily from its own contacts; an append-restore drops the entry to rebuild.
+const contactSetsByRecord = new WeakMap();
+function contactSets(record) {
+  let sets = contactSetsByRecord.get(record);
+  if (!sets) {
+    sets = { live: new Set(), settled: new Set() };
+    for (const c of Object.values(record.contacts || {})) (c.emitted ? sets.settled : sets.live).add(c);
+    contactSetsByRecord.set(record, sets);
+  }
+  return sets;
+}
 function shotFor(state, projectile) {
   const shot = own(state)?.shots[bodyLife(projectile, state)?.id];
   return shot && witnessedBody(state, shot) === projectile ? shot : null;
@@ -103,8 +118,22 @@ if(turn*torque.delta>0)torque.ownedDegrees+=Math.abs(turn)*180/Math.PI*Math.min(
 // One pass over the contacts instead of a full Object.values scan PER SHOT (the O(shots x contacts)
 // product was named by the PQ-210.01 Crucible CPU profile). Same predicate, same snapshot of
 // record.contacts — the contacts map is not mutated until the loop below.
+const sets=contactSets(record);
 const pendingProjectiles=new Set();
-for(const c of Object.values(record.contacts))if(!c.emitted&&state.tick-c.tick<=180)pendingProjectiles.add(c.projectileLife);
+const helmCandidates=[];
+// One live pass replaces the two full contacts-map walks (pending set, then helm): pending is
+// exactly the unexpired live contacts, helm candidates are collected here and published after
+// the shot prune below, in the same order the old inline loop published them.
+for(const contact of sets.live){
+if(state.tick-contact.tick>180){delete record.contacts[contact.id];sets.live.delete(contact);continue;}
+pendingProjectiles.add(contact.projectileLife);
+if(!contact.damage)continue;
+const target=state.entities.get(contact.targetId);if(!target||bodyLife(target,state)?.id!==contact.targetLife)continue;const tumble=readTumbleStatus(state,target);const active=tumble?.data&&tumble.applyTick>=contact.tick&&tumble.applyTick<=state.tick&&state.simTime<tumble.data.until;
+if(active){contact.helmTicks=contact.lastHelmTick===state.tick-1?(contact.helmTicks||0)+1:1;contact.lastHelmTick=state.tick;}else if(!contact.death)contact.helmTicks=0;
+if(contact.helmTicks>=60)helmCandidates.push(contact);}
+// Settled contacts keep their storage slot (save/restore dedup) until the same expiry, but are
+// never re-walked for helm/pending work above.
+for(const contact of sets.settled){if(state.tick-contact.tick>180){delete record.contacts[contact.id];sets.settled.delete(contact);}}
 for (const [lifeId, shot] of Object.entries(record.shots)) {
   const body = witnessedBody(state, shot);
   if (state.tick - shot.tick > 480 || (!body && !pendingProjectiles.has(lifeId))
@@ -115,9 +144,8 @@ for (const [lifeId, shot] of Object.entries(record.shots)) {
   if (body?.alive && state.tick > (shot.velocitySyncTick ?? -1)
       && valid(body.vel) && !same(body.vel, shot.expectedVelocity)) shot.invalid = true;
 }
-for(const [id,contact] of Object.entries(record.contacts)){if(state.tick-contact.tick>180){delete record.contacts[id];continue;}if(contact.emitted||!contact.damage)continue;const target=state.entities.get(contact.targetId);if(!target||bodyLife(target,state)?.id!==contact.targetLife)continue;const tumble=readTumbleStatus(state,target);const active=tumble?.data&&tumble.applyTick>=contact.tick&&tumble.applyTick<=state.tick&&state.simTime<tumble.data.until;
-if(active){contact.helmTicks=contact.lastHelmTick===state.tick-1?(contact.helmTicks||0)+1:1;contact.lastHelmTick=state.tick;}else if(!contact.death)contact.helmTicks=0;
-if(contact.helmTicks>=60)publishConsequence(state,contact,bus);}}
+for(const contact of helmCandidates)publishConsequence(state,contact,bus);
+}
 /** Called only after a real weapon spawned this exact body. No root is allocated for ordinary fire. */
 export function observeProjectileEmission(state,projectile,owner,{parent=null}={}){const record=own(state);if(!record||!projectile||!owner||!valid(projectile.pos)||!valid(projectile.vel))return null;
 if(owner.id!==state.playerId&&!isHostile(state,owner))return null;
@@ -179,10 +207,10 @@ return reflection;}
 /** Bind physical target contact to the later routed damage. No actor/weapon/position guessing. */
 export function prepareProjectileContact(state,payload){const record=own(state),body=projectileAtContact(state,payload),target=state.entities?.get(payload?.targetId);if(!record||!body||!target||!valid(payload.projectileVelocity)||!valid(payload.targetVelocity)||!valid(payload.pos)||!valid(payload.normal))return null;
 const shot=shotFor(state,body),root=shot?.rootId&&journalFor(state).roots.get(shot.rootId);if(!shot||shot.invalid||!recent(root,state.tick)||!isHostile(state,target)||!same(payload.projectileVelocity,shot.expectedVelocity)||Object.keys(record.contacts).length>=32)return null;
-const targetLife=bodyLife(target,state),id=`projectile-contact:${shot.lifeId}:${targetLife.id}:${state.tick}`;if(record.contacts[id])return record.contacts[id];
+const targetLife=bodyLife(target,state),id=`projectile-contact:${shot.lifeId}:${targetLife.id}:${state.tick}`;if(record.contacts[id]){const existing=record.contacts[id];if(!existing.emitted)contactSets(record).live.add(existing);return existing;}
 const radius=(body.radius||0)+(target.radius||0);if(distance(payload.pos,target.pos)>radius+.1)return null;
 const contact={id,tick:state.tick,projectileId:body.id,projectileLife:shot.lifeId,targetId:target.id,targetLife:targetLife.id,rootId:root.id,point:point(payload.pos),normal:point(payload.normal),beforeA:point(payload.projectileVelocity),beforeB:point(payload.targetVelocity),aPos:point(body.pos),bPos:point(target.pos),aRef:{...bodyLife(body,state),entity:undefined},bRef:{...targetLife,entity:undefined},hostile:true,damage:null,death:null,emitted:false};
-record.contacts[id]=contact;
+record.contacts[id]=contact;contactSets(record).live.add(contact);
 addNode(journalFor(state),root,{kind:'contact',tick:contact.tick,sourceId:shot.id,sourceLife:shot.lifeId,targetId:contact.targetId,targetLife:contact.targetLife,pos:point(contact.point),normal:point(contact.normal),beforeA:point(contact.beforeA),beforeB:point(contact.beforeB)});
 payload.origin={...(payload.origin||{kind:'weapon',id:payload.weaponId??body.data?.weaponId??null}),stuntProjectileContactId:id,projectileLifeId:shot.lifeId};return contact;}
 export function observeProjectileDamage(state,payload,bus){const record=own(state),id=payload?.origin?.stuntProjectileContactId,contact=record?.contacts[id];if(!contact||contact.emitted||contact.tick!==state.tick||payload.targetId!==contact.targetId||payload.origin.projectileLifeId!==contact.projectileLife||!(payload.before?.hull>0)||!(payload.hullDamage>0))return null;
@@ -190,7 +218,7 @@ const target=state.entities.get(contact.targetId);if(bodyLife(target,state)?.id!
 contact.damage={hullDamage:payload.hullDamage,before:clone(payload.before),after:clone(payload.after),attackerId:payload.attackerId};
 if(contact.death)publishConsequence(state,contact,bus);return contact;}
 export function observeProjectileDeath(state,payload,bus){const record=own(state);if(!record)return;const target=state.entities?.get(payload.id??payload.targetId??payload.victimId),life=bodyLife(target,state);if(!target||target.alive!==false||!life)return;
-for(const contact of Object.values(record.contacts)){if(contact.emitted||contact.targetLife!==life.id||contact.tick!==state.tick)continue;contact.death={id:`death:${life.id}`,tick:state.tick};publishConsequence(state,contact,bus);}}
+for(const contact of [...contactSets(record).live]){if(contact.emitted||contact.targetLife!==life.id||contact.tick!==state.tick)continue;contact.death={id:`death:${life.id}`,tick:state.tick};publishConsequence(state,contact,bus);}}
 function publishConsequence(state,contact,bus){if(!contact.damage||contact.emitted||!contact.death&&!(contact.helmTicks>=60))return null;const j=journalFor(state),record=own(state),shot=record.shots[contact.projectileLife],root=j.roots.get(contact.rootId);if(!shot||shot.invalid||!recent(root,state.tick))return null;
 if(!contact.death&&(contact.damage.hullDamage<.25*contact.bRef.hull))return null;
 const reflected=shot.reflections.at(-1),proof=reflected?.targets.find(t=>t.lifeId===contact.targetLife);
@@ -204,7 +232,7 @@ const closingSpeed=Math.max(0,-((contact.beforeA.x-contact.beforeB.x)*contact.no
 const receipt={id:contact.id,tick:contact.tick,targetId:contact.targetId,targetName:contact.bRef.name,targetHostile:true,targetKilled:!!contact.death,damageApplied:true,hullDamage:contact.damage.hullDamage,targetHullMax:contact.bRef.hull,helmLossSeconds:(contact.helmTicks||0)/60,
 victimLife:{lifeId:contact.targetLife,threatClass:state.entities.get(contact.targetId)?.data?.stuntThreat?.threatClass??'none',dead:!!contact.death},surface:'projectile',
 stuntEvidence:{revision:EVIDENCE_REVISION,root:snapshot,path:{tick:reflected?.tick??root.tick,edges,closingSpeed,usefulDeltaV:length(root.dv),momentum:contact.aRef.mass*closingSpeed},contact:{aId:shot.id,bId:contact.targetId,aPos:contact.aPos,bPos:contact.bPos,aRef:contact.aRef,bRef:contact.bRef,beforeA:contact.beforeA,beforeB:contact.beforeB,normal:contact.normal}}};
-contact.emitted=true;bus?.emit?.('combat:projectileConsequence',receipt);return receipt;}
+contact.emitted=true;{const sets=contactSets(record);sets.live.delete(contact);sets.settled.add(contact);}bus?.emit?.('combat:projectileConsequence',receipt);return receipt;}
 export function serializeProjectileEvidence(state){return own(state)?clone(own(state)):null;}
 export function restoreProjectileEvidence(state,raw,remap=null,{append=false}={}){const j=journalFor(state);if(!j||raw?.revision!==2)return;const data=clone(raw),mapped=id=>remap?.get(String(id))??id;
 for(const [id,shot] of Object.entries(data.shots||{})){shot.id=mapped(shot.id);shot.ownerId=mapped(shot.ownerId);const body=state.entities.get(shot.id),owner=state.entities.get(shot.ownerId);if(bodyLife(body,state)?.id!==shot.lifeId||bodyLife(owner,state)?.id!==shot.ownerLife||state.tick-shot.tick>480){delete data.shots[id];continue;}bindShotRow(shot, body, state);for(const n of shot.reflections||[]){n.entityId=mapped(n.entityId);n.surfaceId=mapped(n.surfaceId);for(const t of n.targets||[])t.id=mapped(t.id);}}
@@ -214,5 +242,5 @@ if(append&&j.projectiles){
   const current=j.projectiles;
   for(const [id,shot] of Object.entries(data.shots||{}))if(!current.shots[id]&&Object.keys(current.shots).length<LIMITS.shots)current.shots[id]=shot;
   for(const [id,contact] of Object.entries(data.contacts||{}))if(!current.contacts[id]&&Object.keys(current.contacts).length<LIMITS.contacts)current.contacts[id]=contact;
-}else j.projectiles=data;}
+}else j.projectiles=data;contactSetsByRecord.delete(j.projectiles);}
 export function pendingProjectileBodyIds(state){const record=own(state),ids=new Set();for(const shot of Object.values(record?.shots||{})){ids.add(shot.id);ids.add(shot.ownerId);for(const reflection of shot.reflections||[]){ids.add(reflection.surfaceId);for(const target of reflection.targets||[])ids.add(target.id);}}for(const c of Object.values(record?.contacts||{}))ids.add(c.targetId);return ids;}

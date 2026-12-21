@@ -15,6 +15,16 @@ import { resolveImpulseChargeCapacity } from '../src/systems/impulseCharges.js';
 import { DEFAULTS } from '../src/data/inputBindingLabels.js';
 import { findAll } from './helpers/fake-dom.mjs';
 import { installDom } from './helpers/mini-dom.mjs';
+import { installDom as installHudDom } from './helpers/hud-fake-dom.mjs';
+import {
+  AWARD_TRAVEL_S, awardOutranked, createAwardLight, noteAward, stepAwardLight, struckSide,
+} from '../src/ui/hudAttention.js';
+import { successfulPickupAmount } from '../src/core/pickupAcceptance.js';
+import { createFloatingText } from '../src/ui/floatingText.js';
+import { createFloatLedger } from '../src/ui/floatingTextRules.js';
+import {
+  installSwarmTeaching, releaseSwarmTeaching, resetSwarmTeachingSession, visibleTeachingCardId,
+} from '../src/ui/swarmTeaching.js';
 
 function fakeState(extra = {}) {
   const entities = new Map();
@@ -43,6 +53,21 @@ test('every rail slot lands in exactly one group, keyed by its rail index', () =
   }
 });
 
+test('the mounted cluster shows actual speed under the hull, including coasting and rest', () => {
+  const { document: doc, restore } = installDom();
+  const { state, player } = fakeState();
+  const root = doc.createElement('div');
+  let mounted;
+  try {
+    mounted = mountOrreryCluster(root, state, { bindings: DEFAULTS.BINDINGS });
+    for (const [x, z, expected] of [[-30, 40, '50 m/s'], [0, 0, '0 m/s']]) {
+      player.vel = { x, z };
+      mounted.update(state, player, false);
+      assert.equal(root.querySelector('.orr-visor__velocity').textContent, expected);
+    }
+  } finally { mounted?.dispose(); restore(); }
+});
+
 test('the cluster model reads the same sources as the old instruments', () => {
   const { state, player } = fakeState();
   const m = readClusterModel(state, player, { ordnance: {} });
@@ -52,7 +77,7 @@ test('the cluster model reads the same sources as the old instruments', () => {
   assert.equal(m.armor, 12);
   assert.equal(m.energy, 45, 'energy is the capacitor, as the live HUD reads it');
   assert.equal(m.energyMax, 90);
-  for (const field of ['speed', 'speedRef', 'speedMax']) assert.equal(field in m, false, `no ${field}: the HUD reads no m/s`);
+  assert.equal(m.speed, 100);
   assert.equal(m.boost, 0.25);
   assert.equal(m.tether, null, 'no line, no tether instrument');
   // velocity along +z with the nose at rot 0 (+x): the ship is sliding 90° off its nose
@@ -280,6 +305,293 @@ test('a settled Cluster frame writes nothing: springs at rest ignore a repeat ta
     assert.equal(paints, 1);
   } finally {
     globalThis.requestAnimationFrame = saved;
+  }
+});
+
+test('the cable gauge keeps its working load and marks the true limit by place, width and word', () => {
+  const dom = installHudDom();
+  const { state, player } = fakeState();
+  state.entities.set(8, { id: 8, mass: 40 });
+  state.player.tether = { active: true, targetId: 8, load: .2, tensionEstimate: .5 };
+  const hud = mountOrreryCluster(dom.hudRoot, state);
+  const at = (selector) => hud.host.querySelector(selector);
+  try {
+    hud.update(state, player, true, 1 / 60, false, false);
+    assert.equal(at('.orr-cluster__notch').hidden, false);
+    assert.equal(at('.orr-cluster__notch').style.transform, 'translateX(50%)');
+    assert.equal(at('.orr-cluster__payload').classList.contains('is-near-limit'), false);
+
+    state.player.tether.tensionEstimate = .9;
+    hud.update(state, player, false, 1 / 60, false, false);
+    assert.equal(at('.orr-cluster__pulse').style.transform, 'scaleX(0.20)', 'the working load is not restated as danger');
+    assert.equal(at('.orr-cluster__notch').style.transform, 'translateX(90%)');
+    assert.equal(at('.orr-cluster__pulse').style['--cable'], '0.46', 'the cable thins');
+    assert.ok(at('.orr-cluster__payload').classList.contains('is-near-limit'));
+    assert.equal(at('.orr-cluster__weight').textContent, 'Strain');
+
+    state.player.tether.active = false;
+    hud.update(state, player, false, 1 / 60, false, false);
+    assert.equal(at('.orr-cluster__payload').hidden, true, 'letting go takes the gauge away at once');
+  } finally { hud.dispose(); dom.restore(); }
+});
+
+test('a hit has a side only when it lands across the ship', () => {
+  const ship = { pos: { x: 100, z: 50 }, rot: 0 }; // nose along +X
+  assert.equal(struckSide(ship, { x: 100, z: 90 }), 1);
+  assert.equal(struckSide(ship, { x: 100, z: 10 }), -1);
+  assert.equal(struckSide(ship, { x: 140, z: 50 }), 0, 'a hit on the nose has no side');
+  assert.equal(struckSide(ship, ship.pos), 0, 'a contact at the centre has no side');
+  assert.equal(struckSide(ship, null), 0);
+  assert.equal(struckSide({ ...ship, rot: Math.PI }, { x: 100, z: 90 }), -1, 'the side turns with the ship');
+});
+
+test('shield loss shows its real value at once while the lost band leaves from the struck side in game time', () => {
+  for (const [side, name] of [[1, 'starboard'], [-1, 'port']]) {
+    const dom = installHudDom();
+    const { state, player } = fakeState();
+    player.shield = 60;
+    const hud = mountOrreryCluster(dom.hudRoot, state);
+    const frame = (dt) => { state.simTime += dt; hud.update(state, player, false, dt || 1 / 60, false, false); };
+    const condition = hud.host.querySelector('.orr-visor__integrity');
+    const fill = hud.host.querySelector('.sf-integrity__bar-fill--shield');
+    const ghost = hud.host.querySelectorAll('.orr-visor__meter-ghost')[1];
+    const band = () => {
+      const [, from, width] = /translateX\(([\d.]+)%\) scaleX\(([\d.]+)\)/.exec(ghost.style.transform);
+      return { from: Number(from), to: Number(from) + Number(width) * 100 };
+    };
+    try {
+      frame(0);
+      hud.noteShieldHit(side);
+      player.shield = 30;
+      frame(1 / 64);
+      assert.equal(fill.style.transform, 'translateX(-50.0%)', 'the value is the value on the same frame');
+      assert.deepEqual(band(), { from: 50, to: 100 });
+      assert.equal(condition.getAttribute('data-struck'), name);
+
+      frame(.2);
+      const moving = band();
+      if (side > 0) {
+        assert.equal(moving.from, 50);
+        assert.ok(moving.to < 95, 'a starboard hit draws the band to port');
+      } else {
+        assert.ok(Math.abs(moving.to - 100) < .2);
+        assert.ok(moving.from > 55, 'a port hit draws the band to starboard');
+      }
+      for (let i = 0; i < 30; i++) frame(0);
+      assert.deepEqual(band(), moving, 'a pause holds the band where it is');
+
+      for (let i = 0; i < 5; i++) frame(.2);
+      assert.equal(ghost.style.opacity, '0.00');
+      assert.equal(condition.getAttribute('data-struck'), null);
+
+      player.shield = 45;
+      frame(1 / 64);
+      const seam = hud.host.querySelectorAll('.orr-visor__meter-seam')[1];
+      assert.equal(fill.style.transform, 'translateX(-25.0%)');
+      assert.equal(seam.style.opacity, '0.80', 'an actual restoration opens the closing seam');
+      for (let i = 0; i < 5; i++) frame(.2);
+      assert.equal(seam.style.opacity, '0.00');
+    } finally { hud.dispose(); dom.restore(); }
+  }
+});
+
+test('reduced motion snaps the lost band to the value', () => {
+  const dom = installHudDom();
+  const { state, player } = fakeState();
+  const hud = mountOrreryCluster(dom.hudRoot, state);
+  try {
+    hud.update(state, player, false, 1 / 60, true, false);
+    hud.noteShieldHit(1);
+    player.shield = 15;
+    state.simTime += 1 / 64;
+    hud.update(state, player, false, 1 / 64, true, false);
+    assert.equal(hud.host.querySelector('.sf-integrity__bar-fill--shield').style.transform, 'translateX(-75.0%)');
+    assert.equal(hud.host.querySelectorAll('.orr-visor__meter-ghost')[1].style.opacity, '0.00');
+    assert.equal(hud.host.querySelector('.orr-visor__integrity').getAttribute('data-struck'), null);
+  } finally { hud.dispose(); dom.restore(); }
+});
+
+test('awards landing together share one light with their exact sum; a refused pickup and a live warning light nothing', () => {
+  const light = createAwardLight();
+  const pickup = (receipt, now) => noteAward(light, successfulPickupAmount(receipt), now);
+  assert.equal(pickup({ amount: 5, acceptedAmount: 0, rejectedAmount: 5 }, 10), false);
+  assert.equal(stepAwardLight(light, 11), -1, 'a full hold accepted nothing');
+
+  pickup({ amount: 5 }, 10);
+  pickup({ amount: 9, acceptedAmount: 3 }, 10.0625);
+  assert.equal(light.amount, 8);
+  assert.equal(stepAwardLight(light, 10.0625), -1, 'the light waits for its neighbours');
+  assert.equal(stepAwardLight(light, 10.25), 0);
+  const half = stepAwardLight(light, 10.25 + AWARD_TRAVEL_S / 2);
+  assert.ok(Math.abs(half - .5) < 1e-6);
+  assert.equal(stepAwardLight(light, 10.25 + AWARD_TRAVEL_S / 2), half, 'a pause holds it');
+  assert.equal(stepAwardLight(light, 10.25 + AWARD_TRAVEL_S * 1.01), -1);
+  assert.equal(light.openedAt, null, 'one light, once');
+
+  for (const warning of [{ tell: true }, { lowHull: true }, { lineNearLimit: true }, { seat: 'danger' },
+    { lastHitAt: 19.5, now: 20 }]) {
+    pickup({ amount: 5 }, 20);
+    assert.equal(stepAwardLight(light, 20.25, { outranked: awardOutranked(warning) }), -1);
+    assert.equal(stepAwardLight(light, 20.5), -1, 'it is dropped, not queued for later');
+  }
+  assert.equal(awardOutranked({ seat: 'feed', lastHitAt: 10, now: 20 }), false);
+});
+
+// The live floating layer on the real bus. The ship sits at screen (740, 410); the chip below at (580, 400).
+const CHIP_SEAT = { x: -60, z: 40 };
+function pickupFloats({ video = {}, accessibility = {}, gameplay = {}, run = { kind: 'adventure' } } = {}) {
+  const dom = installHudDom();
+  const { state, player } = fakeState({ mode: 'flight', run, settings: { video, accessibility, gameplay } });
+  player.pos = { x: 100, z: 50 };
+  const bus = createBus();
+  const cluster = mountOrreryCluster(dom.hudRoot, state, { bus });
+  const floats = createFloatingText({
+    state, bus, floatLedger: createFloatLedger(), avoidRects: { get: () => [] },
+    helpers: { worldToScreen: (p, out) => Object.assign(out, { x: 640 + p.x, y: 360 + p.z, onScreen: true }) },
+  });
+  const live = (cls) => dom.doc.getElementById('sf-floattext').children
+    .filter((el) => el.style.display === 'block' && el.classList.contains(cls));
+  return {
+    floats, live,
+    lights: () => live('sf-ft--credit-light'),
+    words: () => live('sf-ft--credits'),
+    scoop(extra = {}) {
+      bus.emit('pickup:collected', { pickupId: 51, collectorId: 7, kind: 'credit_chip', amount: 5, pos: CHIP_SEAT, ...extra });
+    },
+    close() { floats.destroy(); cluster.dispose(); dom.restore(); },
+  };
+}
+
+// The light's place, size and brightness over its whole life.
+function lightFrames(options) {
+  const view = pickupFloats(options);
+  try {
+    view.scoop();
+    assert.equal(view.lights().length, 1, 'one pickup, one light');
+    const frames = [];
+    for (let i = 0; i < 60; i++) {
+      view.floats.update(1 / 50);
+      const [light] = view.lights();
+      if (!light) break;
+      const [, x, y, scale] = /translate3d\((-?[\d.]+)px,(-?[\d.]+)px,0\).*scale\(([\d.]+)\)/.exec(light.style.transform);
+      frames.push({ x: Number(x), y: Number(y), scale: Number(scale), opacity: Number(light.style.opacity) });
+    }
+    assert.equal(view.lights().length, 0, 'the light goes out by itself');
+    return frames;
+  } finally { view.close(); }
+}
+
+test('a credit pickup lights its own seat at every quality; reduced motion keeps it still and reduced flash keeps it dim', () => {
+  const normal = lightFrames();
+  assert.ok(normal.length > 0);
+  for (const frame of normal) assert.deepEqual([frame.x, frame.y], [580, 400], 'the light stays where the chip was, not on the ship');
+  assert.ok(normal[0].opacity > .9, 'it opens bright');
+  assert.ok(normal[0].scale > 1, 'and lands with the shared pop');
+  assert.deepEqual(lightFrames({ video: { qualityPreset: 'low', particleQuality: 'low' } }), normal, 'Low shows the same light');
+
+  const still = lightFrames({ video: { motionReduce: true } });
+  assert.ok(still[0].opacity > .9, 'reduced motion still lights the seat');
+  for (const frame of still) assert.deepEqual([frame.x, frame.y, frame.scale], [580, 400, 1], 'nothing travels or pops');
+
+  const calm = lightFrames({ accessibility: { flashReduce: true } });
+  assert.ok(calm.length > normal.length, 'the calm light holds longer instead of peaking');
+  assert.ok(calm.every((frame) => frame.opacity <= .5 && frame.scale === 1));
+  assert.ok(calm.slice(0, 20).every((frame) => frame.opacity === .5), 'one even level, no sweep');
+  for (let i = 1; i < calm.length; i++) assert.ok(calm[i].opacity <= calm[i - 1].opacity, 'it only ever fades');
+});
+
+test('reduced motion holds the desktop world receipt beside its pickup', () => {
+  const view = pickupFloats({ video: { motionReduce: true } });
+  try {
+    view.scoop();
+    view.floats.update(.02);
+    const [word] = view.words();
+    assert.equal(word.querySelector('.sf-ft-text').textContent, '+5 cr');
+    const seat = word.style.transform;
+    assert.ok(word.classList.contains('sf-ft--world-receipt'));
+    assert.match(seat, /^translate3d\(630\.5px,355px,0\)/);
+    for (let i = 0; i < 10; i++) view.floats.update(.05);
+    assert.equal(word.style.transform, seat);
+  } finally { view.close(); }
+});
+
+test('only credits this pilot really banked light a seat, and a scooped pile shares one light', () => {
+  for (const [why, options, payload] of [
+    ['a refused pickup', {}, { acceptedAmount: 0, rejectedAmount: 5 }],
+    ['another ship collecting', {}, { collectorId: 8 }],
+    ['a Swarm scrap chip, whose receipt is the confirmed award', { run: { kind: 'survival', ruleset: 'swarm', phase: 'active' } }, {}],
+  ]) {
+    const view = pickupFloats(options);
+    try {
+      view.scoop(payload);
+      view.floats.update(.02);
+      assert.equal(view.lights().length, 0, `${why} adds no light`);
+      assert.equal(view.words().length, 0, `${why} claims no money`);
+    } finally { view.close(); }
+  }
+
+  const pile = pickupFloats();
+  try {
+    pile.scoop();
+    pile.scoop({ pickupId: 52, amount: 7 });
+    assert.equal(pile.lights().length, 1, 'one spot, one light');
+    assert.equal(pile.words().length, 1, 'and one total');
+    assert.match(pile.words()[0].querySelector('.sf-ft-text').textContent, /12/);
+    pile.scoop({ pickupId: 53, pos: { x: 260, z: -120 } });
+    assert.equal(pile.lights().length, 2, 'a chip elsewhere lights its own seat');
+  } finally { pile.close(); }
+
+  const quiet = pickupFloats({ gameplay: { damageNumbers: false } });
+  try {
+    quiet.scoop();
+    assert.equal(quiet.lights().length, 1, 'the light does not depend on the floating-number setting');
+    assert.equal(quiet.words().length, 1, 'earned desktop receipts survive damage numbers off');
+  } finally { quiet.close(); }
+});
+
+test('a shield trail, a credit light and the telekinesis lesson never rewrite or move the flight counters', () => {
+  resetSwarmTeachingSession();
+  const dom = installHudDom({ countWrites: true });
+  const { state, player } = fakeState({ mode: 'flight', run: { kind: 'adventure' },
+    settings: { video: {}, accessibility: {}, gameplay: {}, controls: { bindings: null } } });
+  player.pos = { x: 0, z: 0 };
+  player.shield = 48;
+  const bus = createBus();
+  const hud = mountOrreryCluster(dom.hudRoot, state, { bus });
+  const floats = createFloatingText({
+    state, bus, floatLedger: createFloatLedger(), avoidRects: { get: () => [] },
+    helpers: { worldToScreen: (p, out) => Object.assign(out, { x: 640 + p.x, y: 360 + p.z, onScreen: true }) },
+  });
+  installSwarmTeaching({ bus, state, ttlMs: 60_000 });
+  const frame = (dt) => { state.simTime += dt; hud.update(state, player, false, dt, false, false); floats.update(dt); };
+  const inCluster = () => dom.writes.filter((write) => hud.host.contains(write.el));
+  try {
+    frame(1 / 64);
+    frame(1 / 64);
+    dom.resetWrites();
+    bus.emit('pickup:collected', { pickupId: 51, collectorId: 7, kind: 'credit_chip', amount: 5, pos: CHIP_SEAT });
+    bus.emit('hud:firstUse', { verbId: 'firstHostileBox', text: 'Hold to box targets.', entityId: 9 });
+    assert.equal(visibleTeachingCardId(), 'firstuse:firstHostileBox');
+    for (let i = 0; i < 4; i++) frame(.05);
+    assert.ok(dom.writes.length > 0, 'the light and the lesson did draw');
+    assert.deepEqual(inCluster().map((write) => `${write.kind}:${write.detail}`), [], 'neither touches the instrument');
+
+    player.shield = 30;
+    frame(1 / 64); // the real value lands here; only its trail moves from now on
+    dom.resetWrites();
+    for (let i = 0; i < 10; i++) frame(.05);
+    const trail = inCluster();
+    assert.ok(trail.some((write) => write.el.classList?.contains('orr-visor__meter-ghost')), 'the lost band is moving');
+    assert.deepEqual(trail.filter((write) => /text|innerHTML|structure|hidden/i.test(write.kind)).map((write) => write.kind), [],
+      'no counter is rewritten by its own trail');
+    assert.deepEqual(trail.filter((write) => /style|class/i.test(write.kind) && write.el.textContent !== '')
+      .map((write) => `${write.kind}:${write.detail}`), [], 'no element that carries text is restyled');
+  } finally {
+    releaseSwarmTeaching();
+    resetSwarmTeachingSession();
+    floats.destroy();
+    hud.dispose();
+    dom.restore();
   }
 });
 

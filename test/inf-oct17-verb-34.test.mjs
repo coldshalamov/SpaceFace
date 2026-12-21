@@ -3,6 +3,7 @@
 // Seed 4242. A wreck is the tow: plates already stick to ships, drones and rocks, and a
 // wreck is what the line actually hauls. The miss cases must stay quiet.
 
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -49,19 +50,6 @@ function wreck() {
   };
 }
 
-function makeSpatialHash(entityList) {
-  return {
-    diagnostics: { activeBuckets: 1 },
-    queryRadius(x, z, radius, out) {
-      for (const entity of entityList) {
-        if (!entity || !entity.pos || entity.alive === false) continue;
-        const distance = Math.hypot(entity.pos.x - x, entity.pos.z - z);
-        if (distance <= radius + (entity.radius || 0)) out.push(entity);
-      }
-    },
-  };
-}
-
 function open(bodies) {
   const player = ship();
   const entityList = [player, ...bodies];
@@ -93,7 +81,6 @@ function open(bodies) {
     },
     entities,
     entityList,
-    spatialHash: makeSpatialHash(entityList),
     input: {
       aimWorld: { x: 36, z: 0 },
       aimAngle: 0,
@@ -167,6 +154,7 @@ function open(bodies) {
 
 function step(h, actions) {
   if (actions) Object.assign(h.state.input.actions, actions);
+  buildStepSpatialQuery(h.state);
   h.charges.update(DT, h.state);
   h.tether.update(DT, h.state);
   h.state.tick += 1;

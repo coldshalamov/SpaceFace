@@ -6,6 +6,7 @@
 //   * ROUND N already rides `swarm:roundSlam` (Lane S). Waves run long enough to feel
 //     like a round, not a burst — measured here under a scripted competent pilot.
 
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -347,7 +348,7 @@ test('committed hulls actually close: 3 parked at 400 WU are inside 200 WU withi
     for (let t = 0; t < 8 * 60; t++) {
       state.simTime += DT;
       state.tick += 1;
-      state.spatialHash.rebuild(state.entityList);
+      buildStepSpatialQuery(state);
       tai.update(DT, state);
       act.update(DT, state);
       fly.update(DT, state);

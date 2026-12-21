@@ -558,7 +558,7 @@ function buildStoneBlock(detail) {
     const a = (i / N) * Math.PI * 2 + 0.21;
     const r = 0.78 + rand() * 0.34;
     const x = Math.cos(a) * halfX * r;
-    const z = Math.sin(a) * halfZ * r;
+    const z = Math.sin(a) * halfZ * r * (1 - 0.43 * x / halfX);
     // Conchoidal arris: the top falls away from a ridge running along z.
     let y = T * (1 - 0.52 * Math.abs(x) / halfX);
     // Bedding staircase down one flank: quantised so the rim shows real risers, not a ramp.
@@ -581,7 +581,7 @@ function buildStoneBlock(detail) {
       sink.tri(apex, top[j], top[i], 'face');
     }
     sink.tri([0, -T * 0.9, 0], bottom[i], bottom[j], 'face');
-    sink.quad(top[i], bottom[i], bottom[j], top[j], 'face');
+    sink.quad(top[i], top[j], bottom[j], bottom[i], 'fresh');
   }
 
   // Mineral vein standing proud of the weathered face — quartz outlasts its matrix. This is the
@@ -608,9 +608,9 @@ function buildStoneBlock(detail) {
 function buildIceWedge(detail) {
   const near = detail !== FRAGMENT_DETAIL.FAR;
   const steps = near ? 4 : 2;
-  const halfX = 0.28;
+  const halfX = 0.17;
   const halfZ = 0.48;
-  const thick = 0.20;
+  const thick = 0.13;
   const feather = 0.008;
   const sink = createSink(FRAGMENT_FAMILY.ICE, { x: halfX * 2.2, y: thick * 2.4, z: halfZ * 2.2 });
 
@@ -618,8 +618,8 @@ function buildIceWedge(detail) {
   // rock chip at four pixels: it catches a single hard specular sheet as it tumbles.
   const yTop = (z) => thick * (1 - (z + halfZ) / (2 * halfZ)) + feather;
   sink.quad(
-    [-halfX, yTop(-halfZ), -halfZ], [halfX, yTop(-halfZ), -halfZ],
-    [halfX * 0.32, yTop(halfZ), halfZ], [-halfX * 0.32, yTop(halfZ), halfZ], 'clear',
+    [-halfX, yTop(-halfZ), -halfZ], [-halfX * 0.32, yTop(halfZ), halfZ],
+    [halfX * 0.32, yTop(halfZ), halfZ], [halfX, yTop(-halfZ), -halfZ], 'clear',
   );
 
   // Underside is terraced: riser, tread, riser, tread. The opposite response to the shear face.
@@ -633,20 +633,18 @@ function buildIceWedge(detail) {
     const y1 = -thick * 0.62 * (1 - t1) - feather * t1;
     const x0 = xAt(t0);
     const x1 = xAt(t1);
-    // tread
-    sink.quad([-x0, prevY, z0], [-x1, prevY, z1], [x1, prevY, z1], [x0, prevY, z0], 'frost');
-    // riser
-    sink.quad([-x1, prevY, z1], [-x1, y1, z1], [x1, y1, z1], [x1, prevY, z1], 'frost');
-    // flanks
-    sink.quad([x0, prevY, z0], [x1, prevY, z1], [x1, yTop(z1), z1], [x0, yTop(z0), z0], 'frost');
-    sink.quad([-x0, yTop(z0), z0], [-x1, yTop(z1), z1], [-x1, prevY, z1], [-x0, prevY, z0], 'frost');
+    // Wind each cut outward. The single-sided skins keep their own normals.
+    sink.quad([-x0, prevY, z0], [x0, prevY, z0], [x1, prevY, z1], [-x1, prevY, z1], 'frost');
+    sink.quad([-x1, prevY, z1], [x1, prevY, z1], [x1, y1, z1], [-x1, y1, z1], 'frost');
+    sink.quad([x0, prevY, z0], [x0, yTop(z0), z0], [x1, yTop(z1), z1], [x1, prevY, z1], 'clear');
+    sink.quad([-x0, yTop(z0), z0], [-x0, prevY, z0], [-x1, prevY, z1], [-x1, yTop(z1), z1], 'clear');
     prevY = y1;
   }
 
   // Thick end cap: the interior the fragment was broken out of.
   sink.quad(
-    [-halfX, -thick * 0.62, -halfZ], [halfX, -thick * 0.62, -halfZ],
-    [halfX, yTop(-halfZ), -halfZ], [-halfX, yTop(-halfZ), -halfZ], 'deep',
+    [-halfX, -thick * 0.62, -halfZ], [-halfX, yTop(-halfZ), -halfZ],
+    [halfX, yTop(-halfZ), -halfZ], [halfX, -thick * 0.62, -halfZ], 'deep',
   );
 
   return sink.build();
@@ -873,7 +871,11 @@ const MATERIAL_ID_TO_FAMILY = Object.freeze({
   armor: FRAGMENT_FAMILY.METAL,
   armour: FRAGMENT_FAMILY.METAL,
   metal: FRAGMENT_FAMILY.METAL,
-  station: FRAGMENT_FAMILY.METAL,
+  station: FRAGMENT_FAMILY.CARGO,
+  industrial: FRAGMENT_FAMILY.CARGO,
+  panel: FRAGMENT_FAMILY.CARGO,
+  plate: FRAGMENT_FAMILY.METAL,
+  crystal: FRAGMENT_FAMILY.ICE,
   // A delaminating composite panel sheds plies, not chips: the torn plate with its coating step
   // is the nearest authored truth we have, so composite routes to metal rather than to rock.
   composite: FRAGMENT_FAMILY.METAL,

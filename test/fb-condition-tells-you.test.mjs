@@ -138,3 +138,89 @@ test('FB-065: the break voices once at mission priority; forfeit stays silent (a
   noteMissionTermEvent(state, progressPayload, 'progress');
   assert.equal(said.length, 1, 'noting progress emits no voice traffic');
 });
+
+
+import { attachDamageStateDriver, isAnimatedDamageState } from '../src/render/ships/shipDamage.js';
+import { resolveDyingDrive } from '../src/render/thruster/systems/dyingDrive.js';
+import { tierEmitRates } from '../src/render/vfx/bodyHitRead.js';
+import { Object3D } from 'three';
+
+test('FX-39 critical hull alone exposes armor without interrupting a healthy fan', () => {
+  const root = new Object3D(), panel = new Object3D();
+  const plume = { material: { opacity: 0.73 } };
+  const lamp = { material: { emissiveIntensity: 1 } };
+  attachDamageStateDriver(root, root, { armor: [panel], plume, navLights: [lamp] });
+  const ship = { id: 2, hull: 5, hullMax: 100, data: { _reducedFlash: true } };
+  root.userData.updateDamageState(ship, 1);
+  const dim = lamp.material.emissiveIntensity;
+  assert.ok(dim > 0 && dim < 1);
+  root.userData.updateDamageState(ship, 2);
+  assert.equal(lamp.material.emissiveIntensity, dim);
+  assert.ok(panel.position.z > 0);
+  assert.equal(plume.material.opacity, 0.73);
+  assert.equal(resolveDyingDrive(0.05, 1, 0.2).sputter, 0);
+  assert.deepEqual(tierEmitRates(3), { smoke: 0, spark: 0, fire: 0 });
+  for (const inactive of [null, { ...ship, hidden: true }, { ...ship, docked: true },
+    { ...ship, alive: false }, { ...ship, hull: 100 }]) {
+    root.userData.updateDamageState(inactive, 3);
+    assert.equal(root.userData._dmgAnimated, false);
+    assert.equal(isAnimatedDamageState(inactive), false);
+  }
+  assert.equal(panel.position.z, 0);
+});
+
+import * as THREE from 'three';
+import { vfx } from '../src/render/vfx.js';
+import { FamilyProductionFleet } from '../src/render/thruster/systems/familyFleet.js';
+import { entityPhaseOffset } from '../src/render/thruster/systems/continuousPlume.js';
+import { listThrusterRecipePacks } from '../src/render/thruster/recipes/registry.js';
+import { damageSubsystem, applyPendingSubsystemTransitions } from '../src/combat/subsystems.js';
+import { SUBSYSTEM_DEFS } from '../src/data/combatDefs.js';
+
+test('FX-39B fleet keeps critical hull thrust steady and only a failed drive misses plume beats', t => {
+  const hull = { id: 17, type: 'ship', alive: true, hull: 5, hullMax: 100, rot: 0,
+    pos: { x: 2, z: 1 }, vel: { x: 0, z: 0 }, presentationThrottle: 0.8, data: {} };
+  const subsystems = new Map(SUBSYSTEM_DEFS.map(d => [d.id, d]));
+  const { health } = subsystems.get('subsystem_drive');
+  const runtime = { subsystems: { subsystem_drive: { health, maxHealth: health } } };
+  const state = { tick: 60, entities: new Map([[17, hull]]), combat: { entities: { 17: runtime } } };
+  const host = Object.assign(Object.create(vfx), { state, _mainDriveDemandScratch: {}, _thrusterPullScratch: {} });
+  const fleet = new FamilyProductionFleet(THREE, { initialShips: 1, maxShips: 1 });
+  t.after(() => fleet.dispose());
+  const profile = listThrusterRecipePacks()[0].profileId;
+  const plume = fleet.familyPlume(profile);
+  let received;
+  const write = plume.writeEntity;
+  plume.writeEntity = function (...args) {
+    received = args[1];
+    return write.apply(this, args);
+  };
+  function brightness(phase) {
+    // Start each sample at the same throttle and ignition history.
+    fleet.reset();
+    state.simTime = (phase - entityPhaseOffset(hull.id) * 6.283) / 13;
+    const drive = host._engineDriveFor(hull);
+    assert.equal(drive.drive, 0.8);
+    fleet.beginFrame({ qualityTier: 'high' });
+    fleet.beginAdmitPhase();
+    const ship = fleet.admitShip(hull.id, profile, false);
+    fleet.setShipSockets(ship, [{ x: 0, y: 0, z: 0, ax: -1, ay: 0, az: 0 }], 1);
+    fleet.setShipDrive(ship, drive);
+    fleet.endFrame(1 / 60);
+    assert.equal(received, drive.drive, 'fleet must pass the burn through without a hull-tier multiplier');
+    const slot = plume.pool.slots.find(s => s.alive && s.color[0] > 0);
+    assert.ok(slot, 'the family wrote a lit plume');
+    return slot.color[0];
+  }
+  assert.equal(brightness(2.5 * Math.PI), brightness(3.5 * Math.PI), 'intact drive never misses');
+  const ctx = { state, catalog: { subsystems } };
+  damageSubsystem(ctx, hull, runtime, 'subsystem_drive', 200, { kinetic: 1 });
+  state.tick++;
+  applyPendingSubsystemTransitions(ctx, hull, runtime);
+  assert.ok(runtime.subsystems.subsystem_drive.destroyed);
+  hull.hull = hull.hullMax;
+  const miss = brightness(4.5 * Math.PI);
+  const burn = brightness(5.5 * Math.PI);
+  assert.ok(miss < burn, 'destroyed drive sputters even at full hull');
+  assert.equal(brightness(6.5 * Math.PI), miss, 'the next missed beat repeats deterministically');
+});

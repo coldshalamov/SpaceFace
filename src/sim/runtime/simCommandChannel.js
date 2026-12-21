@@ -148,7 +148,10 @@ export function pushLaneCommand(ring, d) {
   if (!ring || !d || typeof d !== 'object') return null;
   switch (d.kind) {
     case 'inputFold': ring.pushInputWrite(d.path, d.value); return ring.lastSeq;
-    case 'mode': return ring.push(SIM_COMMAND_TYPES.MODE, { mode: d.mode });
+    case 'mode': return ring.push(SIM_COMMAND_TYPES.MODE, {
+      mode: d.mode, ...(d.replaySerial != null && { replaySerial: d.replaySerial }),
+      ...(d.successorGeneration != null && { successorGeneration: d.successorGeneration }),
+    });
     case 'nav': return ring.push(SIM_COMMAND_TYPES.NAV, { waypoint: d.waypoint, clear: d.clear === true });
     case 'settings': return ring.pushSettings(d.key, d.value);
     case 'timeEffects': return ring.push(SIM_COMMAND_TYPES.TIME_EFFECTS, d.snapshot);
@@ -178,8 +181,12 @@ export function applySimCommandEnvelope(env, ctx) {
   const { state, helpers, inputOptions } = ctx;
   const p = env && env.p;
   switch (env && env.t) {
-    case SIM_COMMAND_TYPES.TIME_EFFECTS:
-      return { type: SIM_COMMAND_TYPES.TIME_EFFECTS, ack: { ok: applyRemoteTimeEffectsSnapshot(state, 'presentation', p) } };
+    case SIM_COMMAND_TYPES.TIME_EFFECTS: {
+      const ok = applyRemoteTimeEffectsSnapshot(state, 'presentation', p);
+      return ctx.localClock === true
+        ? { type: SIM_COMMAND_TYPES.TIME_EFFECTS }
+        : { type: SIM_COMMAND_TYPES.TIME_EFFECTS, ack: { ok } };
+    }
     case SIM_COMMAND_TYPES.INPUT: {
       const input = p && typeof p === 'object' && p.input && typeof p.input === 'object'
         ? p.input
@@ -217,7 +224,7 @@ export function applySimCommandEnvelope(env, ctx) {
       return { type: SIM_COMMAND_TYPES.NAV, ack: { ok: applyLaneNav(state, p) } };
     case SIM_COMMAND_TYPES.MODE:
       {
-        const ok = applyLaneMode(state, ctx.bus, p && p.mode);
+        const ok = applyLaneMode(state, ctx.bus, p && p.mode, p?.replaySerial, p?.successorGeneration);
         // Stage-9 remediation: the worker-side game:started receipt rides the
         // post-boot 'flight' apply — emitted once inside emitPendingGameStarted
         // (staged by the newGameBoot rpc, cleared on restore).
@@ -242,10 +249,14 @@ export function applySimCommandEnvelope(env, ctx) {
     case SIM_COMMAND_TYPES.VIEWPORT:
       if (typeof ctx.setViewport === 'function') ctx.setViewport(p && p.w, p && p.h);
       return { type: SIM_COMMAND_TYPES.VIEWPORT };
-    case SIM_COMMAND_TYPES.CAMERA:
+    case SIM_COMMAND_TYPES.CAMERA: {
       // Direct shared-applier lane (NAV/SETTINGS class): the displayed camera
       // envelope lands on state.camera before the directive's steps run.
-      return { type: SIM_COMMAND_TYPES.CAMERA, ack: { ok: applyLaneCameraFrame(state, p) } };
+      const ok = applyLaneCameraFrame(state, p);
+      return ctx.localClock === true
+        ? { type: SIM_COMMAND_TYPES.CAMERA }
+        : { type: SIM_COMMAND_TYPES.CAMERA, ack: { ok } };
+    }
     case SIM_COMMAND_TYPES.SPAWN: {
       const token = p && p.token;
       try {
@@ -338,7 +349,11 @@ export function drainSimCommandEnvelopes(envelopes, ctx) {
       else out.commandAcks.push({ t: r.type, ...r.ack });
     }
     if (r.type === 'unknown') out.dropped += 1;
-    out.applied.push({ seq: env.seq, t: env.t });
+    // On the local-clock path camera/timeEffects receipts are discarded by
+    // design, so their applied rows are never allocated either.
+    const discardedReceipt = ctx?.localClock === true
+      && (env.t === SIM_COMMAND_TYPES.CAMERA || env.t === SIM_COMMAND_TYPES.TIME_EFFECTS);
+    if (!discardedReceipt) out.applied.push({ seq: env.seq, t: env.t });
   }
   return out;
 }

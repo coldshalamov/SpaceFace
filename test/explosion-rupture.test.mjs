@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { ExplosionRupture, explosionRuptureFamily, explosionSourceMaterial } from '../src/render/combat/explosionRupture.js';
 import { PhasedExplosionLifecycle } from '../src/render/combat/phasedExplosions.js';
 import { createPersistentBeamPrecompileMeshes } from '../src/render/combat/persistentBeams.js';
+import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
 import { vfx } from '../src/render/vfx.js';
 
 const entry = (extra = {}) => ({
@@ -186,6 +187,111 @@ test('shipping phase dispatch replaces legacy ball layers and retains event illu
   owner.dispose();
 });
 
+import { DynamicLightPool, EVENT_LIGHT_BUDGET } from '../src/render/dynamicLightPool.js';
+import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
+
+function fight(t) {
+  const scene = new THREE.Scene(), lights = new DynamicLightPool(scene);
+  bindNocturneScene(scene, lights);
+  const pool = createGpuParticlePool(scene, { fragments: true });
+  const sprites = [], phases = [], structure = [];
+  const h = Object.assign(Object.create(vfx), {
+    _scene: scene, _explosions: new PhasedExplosionLifecycle(), _explosionRupture: make(),
+    _leanEffects: pool, _spawnLocalXZ: {}, _pendingDetonations: [], _detonationCount: 0,
+    state: { settings: {}, entities: new Map(), simTime: 1 }, bus: { emit() {} },
+    _posFrom: p => p.pos, _ent: () => null, _playerPos: () => ({ x: 0, z: 0 }),
+    _toLocalXZ: (x,z,out) => Object.assign(out, { x, z }),
+    _ensurePowerFx: () => assert.fail('no duplicate bomb'),
+    _spawnSprite: (...args) => sprites.push(args),
+    _admitAndSpawnArcadeStructural: (name,p,yes) => structure.push(yes),
+    _killBreachHeat: () => null, _composeImpact() {}, _noteKillHandoff() {}, _emitJuiceCue() {},
+  });
+  function step(dt) {
+    h.state.simTime += dt;
+    h._updatePendingDetonations();
+    h._explosions.update(dt, (phase,e) => {
+      phases.push([e.serial,phase]);
+      h._emitExplosionPhase(phase,e);
+    });
+  }
+  t.after(() => { h._explosions.clear(); h._explosionRupture.dispose(); lights.dispose(); pool.dispose(); });
+  return { h, sprites, phases, structure, step, pool, lights };
+}
+
+const tank = { pos:{x:12,z:7}, radius:18, energy:144, vel:{x:31,z:-6},
+  presentation:{position:{x:16,z:8},normal:{x:0,z:1}} };
+
+test('FX-41 environment detonation transports one authored burn from breach through cooling', t => {
+  const {h, sprites, phases, step, pool} = fight(t);
+  h._onEnvironmentDetonated({...tank,secondaryFailure:true});
+  step(0);
+  const e = h._explosions.entries[0];
+  assert.deepEqual([e.x,e.z,e.centerX,e.centerZ,e.energy,e.extent,e.normalX,e.normalZ,
+    e.targetVelocityX,e.targetVelocityZ],[16,8,12,7,144,18,0,1,31,-6]);
+  assert.deepEqual(sprites.map(a=>[a[0],a[1],a[3]]),[[0,16,8],[4,16,8]]);
+  assert.equal(h.activeEffectLights(),1);
+  const metal = pool.families.metal.data;
+  assert.deepEqual([metal[0],metal[2]],[16,8]);
+  assert.ok(metal[16]>2 && metal[4] !== 0);
+  for(let i=0;i<80;i++) step(0.01);
+  assert.deepEqual(phases.map(a=>a[1]),['ignition','roll','curl','secondary','debris','residue']);
+  assert.deepEqual(sprites.map(a=>a[0]),[0,4,4,4,4,2]);
+  assert.ok(sprites.every(a=>a[10]===31 && a[11]===e.impulseZ && e.impulseZ > -6));
+  assert.ok(sprites.at(-1)[4] > sprites[1][4] && sprites.at(-1)[8]===0);
+  assert.equal(h.activeEffectLights(),1);
+  step(1);
+  assert.equal(h.activeEffectLights(),0);
+  assert.equal(sprites.length,6);
+});
+
+test('FX-41 live reactor stages its structural tear alongside one ignition', t => {
+  const {h, step, sprites} = fight(t);
+  h._onKilled({...tank, id:6, type:'ship', materialId:'reactor', radius:5});
+  step(0);
+  const tears = h._explosionRupture.records.filter(r => r.alive);
+  assert.ok(tears.length > 0 && tears.every(r => r.kind === 2 && r.phase === 'rupture'));
+  assert.deepEqual(sprites.map(a => a[0]), [0,4]);
+  assert.equal(h.activeEffectLights(), 1);
+  step(3);
+  assert.equal(h.activeEffectLights(), 0);
+});
+
+test('FX-41 actual asteroid and inert ship kills keep structure without flash, fire or light', t => {
+  const {h,step,sprites,pool,structure} = fight(t);
+  for(const type of ['asteroid','ship']) h._onKilled({id:type,type,pos:tank.pos,radius:5,presentation:{cause:'explosive'}});
+  step(0.25); step(1);
+  assert.deepEqual(structure,[false,true]);
+  assert.ok(pool.families.stone.spawned>0 && pool.families.metal.spawned>0);
+  assert.deepEqual(sprites,[]);
+  assert.equal(h.activeEffectLights(),0);
+});
+
+test('FX-41 small fuel kill, pause, overlapping events and discard preserve separate light ownership', t => {
+  const {h,step,sprites,phases,lights} = fight(t);
+  h._onKilled({...tank,id:5,type:'ship',materialId:'fuel',mass:1,radius:3});
+  step(0);
+  const first=h._explosions.entries[0], velocity=first.impulseZ;
+  assert.equal(first.classId,'small');
+  assert.deepEqual(sprites.map(a=>a[0]),[0,4]);
+  step(0); step(0);
+  assert.equal(first.age,0);
+  assert.equal(sprites.length,2);
+  for(let i=0;i<9;i++) h._onEnvironmentDetonated({...tank,vel:{x:-20,z:3}});
+  step(0.01);
+  assert.ok(first.schedule.duration < h._explosions.entries[1].schedule.duration);
+  assert.equal(first.impulseZ,velocity);
+  assert.ok(h.activeEffectLights()>0 && h.activeEffectLights()<=EVENT_LIGHT_BUDGET);
+  step(0.31);
+  assert.deepEqual(phases.filter(a=>a[0]===0).map(a=>a[1]),['ignition','debris','residue']);
+  assert.equal(phases.filter(a=>a[1]==='ignition').length,10);
+  assert.ok(!phases.some(a=>a[1]==='secondary'));
+  const before=sprites.length;
+  h._explosions.clear();
+  step(2);
+  assert.equal(lights.effects.size,0);
+  assert.equal(sprites.length,before);
+});
+
 test('the precompile salvo family probes admit every rupture construction into one pool', () => {
   // Mirror of the probe entries in createVfxPrecompileSalvo — the warm enumerates the whole
   // combat family matrix so no family's admission path can silently fall out of the staged draw.
@@ -243,22 +349,42 @@ test('native destruction routes rocks into mineral chips and bounds capital pane
   harness._toLocalXZ=(x,z,out)=>{out.x=x;out.z=z;return out;};
   harness._admitAndSpawnArcadeStructural=(_event,_payload,emitStructure)=>structure.push(emitStructure);
   harness._composeImpact=(...args)=>calls.push(['panels',args[9]]);
+  const pool = createGpuParticlePool(harness._scene, { fragments: true });
+  harness._ensurePowerFx = () => null;
   harness._leanEffects={fragments:{
-    spawnFracture:(_x,_y,_z,source)=>calls.push(['stone',source.materialId]),
-    spawnExplosion:()=>calls.push(['hull']),
+    spawnFracture:(...args)=>{ pool.fragments.spawnFracture(...args); calls.push(['stone',args[3].materialId]); },
+    spawnExplosion:(...args)=>{ pool.fragments.spawnExplosion(...args); calls.push(['hull']); },
   }};
-  harness._queueExplosion({id:2,type:'asteroid',pos:{x:0,z:0},radius:11,cause:'explosive',entity:{data:{typeId:'ast_common_rock'}}},'ordinary');
+  harness._queueExplosion({id:2,type:'asteroid',pos:{x:0,z:0},radius:11,vel:{x:80,z:-42},cause:'explosive',entity:{data:{typeId:'ast_common_rock'}}},'ordinary');
   assert.deepEqual(calls,[['stone','rock']]);
   assert.equal(harness._explosions.entries[0].materialId,'rock');
   assert.equal(structure.at(-1),false,'mineral spall replaces generic hull shards');
   calls.length=0;
-  harness._queueExplosion({id:3,type:'ship',pos:{x:0,z:0},radius:200},'capital');
+  harness._queueExplosion({id:3,type:'ship',pos:{x:0,z:0},radius:200,vel:{x:80,z:-42}},'capital');
+  assert.ok(pool.families.stone.data[4] > 40 && pool.families.metal.data[4] > 40);
   assert.equal(calls[0][0],'panels');assert.ok(calls[0][1]<15,'capital debris uses a bounded material-piece radius');
   assert.equal(calls[1][0],'hull');
   assert.equal(structure.at(-1),true,'hull breakup retains its structural fragments');
   calls.length=0;
   harness._queueExplosion({id:4,type:'asteroid',pos:{x:0,z:0},radius:18,entity:{data:{typeId:'ast_gas_cloud'}}},'ordinary');
   assert.equal(harness._explosions.entries[2].materialId,'fuel');
+  const owner = make();
+  harness._explosionRupture = owner;
+  harness._eventLight = () => {};
+  const sprites = [];
+  let handoffs = 0;
+  harness._emitPaintedExplosionBody = function (phase, source) {
+    if (phase === 'ignition' && explosionRuptureFamily(source) === 'fuel') handoffs++;
+    return vfx._emitPaintedExplosionBody.call(this, phase, source);
+  };
+  harness._spawnSprite = kind => sprites.push(kind);
+  harness._emitExplosionPhase('ignition', harness._explosions.entries[0]);
+  assert.ok(!sprites.includes(4), 'inert stone never ignites');
+  harness._emitExplosionPhase('ignition', harness._explosions.entries[2]);
+  assert.equal(handoffs, 1);
+  assert.ok(sprites.includes(4));
+  owner.dispose();
+  pool.dispose();
   assert.equal(calls.length,0,'gas fuel does not invent hull panels or mineral blocks');
   assert.equal(structure.at(-1),false,'gas fuel also suppresses generic causal kill shards while preserving audio admission');
 });

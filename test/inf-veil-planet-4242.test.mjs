@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -36,18 +37,7 @@ function world(entities) {
     entityList: entities,
     entities: new Map(entities.map((entity) => [entity.id, entity])),
   };
-  state.spatialHash = {
-    diagnostics: { activeBuckets: 4 },
-    queryRadius(x, z, radius, out) {
-      out.length = 0;
-      for (const ent of state.entityList) {
-        if (!ent || !ent.pos) continue;
-        const dx = ent.pos.x - x;
-        const dz = ent.pos.z - z;
-        if (dx * dx + dz * dz <= radius * radius) out.push(ent);
-      }
-    },
-  };
+  buildStepSpatialQuery(state);
   return state;
 }
 

@@ -36,7 +36,7 @@ function isPlainObject(value) {
 
 // Seed 0 is invalid. gameNewOptionsForSandboxConfig (sandboxSetup.js:292) forwards a
 // seed only when Number.isSafeInteger(seed) && seed >= 1 && seed <= 0xffffffff. A
-// schema-valid 0 would be dropped from game:new and resetRunState would fall through
+// schema-valid 0 would be dropped from game:new and the launch would fall through
 // to Date.now() ^ Math.random(). Do not widen this back to 0, and do not coerce 0 to 1.
 function isCombatLabSeed(value) {
   return Number.isInteger(value) && value >= 1 && value <= 0xffffffff;

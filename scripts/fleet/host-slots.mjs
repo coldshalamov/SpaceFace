@@ -1,9 +1,9 @@
 // Heavy-work slots shared by every agent on this machine (owner 12-13: "don't overload and crash the computer").
 // The owner's laptop crashes when many heavy processes start at once (NVMe/page-file bugchecks under I/O and memory
 // bursts). Every test, sim check and bench run that goes through own-tree takes one slot first:
-//   - at most SPACEFACE_HEAVY_SLOTS (default 3) heavy runs at once across all agents (Claude, Codex, Ember, DeepSeek);
+//   - at most SPACEFACE_HEAVY_SLOTS (default 1) heavy runs at once across all agents (Claude, Codex, Ember, DeepSeek);
 //   - slot grants are staggered by at least SPACEFACE_SLOT_STAGGER_MS (default 4000) so starts never burst;
-//   - a slot is granted only while Windows reports at least SPACEFACE_SLOT_MIN_FREE_GB (default 4) GB available.
+//   - a slot is granted only while Windows reports at least SPACEFACE_SLOT_MIN_FREE_GB (default 6) GB available.
 // Slots are files under .devshots/fleet/slots/ created with an exclusive open; a slot whose owner process is gone is
 // reclaimed, so a crash or kill never leaves the gate shut. Nested runs (a slot holder's own children) skip the gate.
 import { openSync, closeSync, writeSync, readFileSync, unlinkSync, mkdirSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
@@ -42,9 +42,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function acquireHeavySlot(label = 'heavy') {
   if (process.env.SPACEFACE_HEAVY_SLOT) return { release() {}, nested: true };
-  const max = Math.max(1, Number(process.env.SPACEFACE_HEAVY_SLOTS || 3));
+  const max = Math.max(1, Number(process.env.SPACEFACE_HEAVY_SLOTS || 1));
   const stagger = Math.max(0, Number(process.env.SPACEFACE_SLOT_STAGGER_MS || 4000));
-  const minFree = Math.max(0, Number(process.env.SPACEFACE_SLOT_MIN_FREE_GB || 4)) * GiB;
+  const minFree = Math.max(0, Number(process.env.SPACEFACE_SLOT_MIN_FREE_GB || 6)) * GiB;
   const maxWaitMs = 30 * 60_000;
   mkdirSync(DIR, { recursive: true });
   const start = Date.now();
@@ -70,8 +70,7 @@ export async function acquireHeavySlot(label = 'heavy') {
       }
     }
     if (waited > maxWaitMs) {
-      console.warn('host-slots: waited 30 min for a heavy slot; running anyway (check .devshots/fleet/slots for stuck holders)');
-      return { release() {}, forced: true };
+      throw new Error('host-slots: no safe slot after 30 min. Check free memory and holders in .devshots/fleet/slots.');
     }
     if (Date.now() - lastNote > 30_000) {
       lastNote = Date.now();

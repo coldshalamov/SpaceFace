@@ -5,7 +5,7 @@
 // entity id, a tick or sim-second, and a salt, so the same moment draws the same picture and
 // fifty hits a second cost fifty array scans and zero allocations.
 //
-//   bodyDamageTier     — the 60 / 30 / 10 % ladder: smoke, then sparks + flicker, then fire + stutter;
+//   bodyDamageTier     — the 60 / 30 / 10 % hull ladder, independent of port failures;
 //   hitFlashLevel      — the two-frame emissive flash curve on the struck hull, reduced-flash dimmed;
 //   createHitFlashBook — fixed-slot per-entity flash timers (a per-instance uniform's source);
 //   plumeStutter       — the drive's flicker (tier 2) and cut-out stutter (tier 3);
@@ -17,8 +17,8 @@ import { IMPACT_CHAIN } from '../../data/killBeat.js';
 
 export const BODY_TIER_CLEAN = 0;
 export const BODY_TIER_SMOKE = 1;   // <= 60 % hull: a smoke trail
-export const BODY_TIER_SPARKS = 2;  // <= 30 % hull: sparks and a flickering engine
-export const BODY_TIER_FIRE = 3;    // <= 10 % hull: fire and a stuttering drive
+export const BODY_TIER_SPARKS = 2;  // <= 30 % hull: critical contour
+export const BODY_TIER_FIRE = 3;    // <= 10 % hull: deep critical
 
 export const BODY_TIER_FRACTIONS = Object.freeze([0.6, 0.3, 0.1]);
 
@@ -191,7 +191,7 @@ export function plumeStutter(entityId, simSeconds, tier, reducedFlash = false) {
   if (tier < BODY_TIER_SPARKS) return 1;
   const step = Math.floor(simSeconds * (tier >= BODY_TIER_FIRE ? 9 : 14));
   const r = seed01(entityId, step, 11);
-  if (reducedFlash) return 0.82 + 0.18 * r;
+  if (reducedFlash) return 0.82 + 0.18 * seed01(entityId, 0, 11);
   if (tier >= BODY_TIER_FIRE) return r < 0.34 ? 0.12 : 0.55 + 0.45 * seed01(entityId, step, 12);
   return 0.55 + 0.45 * r;
 }
@@ -203,7 +203,7 @@ export function plumeStutter(entityId, simSeconds, tier, reducedFlash = false) {
 export function lampFlicker(entityId, simSeconds, severity, reducedFlash = false) {
   if (!(severity > 0)) return 1;
   const step = Math.floor(simSeconds * 11);
-  const r = seed01(entityId, step, 21);
+  const r = seed01(entityId, reducedFlash ? 0 : step, 21);
   const swing = (reducedFlash ? 0.15 : 0.7) * (severity > 1 ? 1 : severity);
   return r < 0.3 ? 1 - swing : 1 - swing * 0.2 * r;
 }
@@ -221,14 +221,17 @@ export function corkscrewOffset(entityId, simSeconds, spin, radius) {
 
 // ---- smoke / spark cadence ----------------------------------------------------------------------
 
-const RATES = Object.freeze([
-  Object.freeze({ smoke: 0, spark: 0, fire: 0 }),
-  Object.freeze({ smoke: 9, spark: 0, fire: 0 }),
-  Object.freeze({ smoke: 14, spark: 7, fire: 0 }),
-  Object.freeze({ smoke: 18, spark: 9, fire: 12 }),
-]);
+// vfx.js still emits its centre fallback gated only by bodyDamageTier > 0.
+// Hull thresholds describe the contour. Only a live port can supply particles.
+const quiet = Object.freeze({ smoke: 0, spark: 0, fire: 0 });
+export function tierEmitRates(tier, source = null) {
+  if (!source?.destroyed && !source?.effectiveDisabled) return quiet;
+  const fed = source.subsystemId === 'subsystem_drive' || source.subsystemId === 'subsystem_power';
+  return { smoke: 1, spark: fed && source.fault ? 2 : 0,
+    fire: fed && source.destroyed && source.fuelFed && source.ageS >= 0.6 ? 3 : 0 };
+}
 
-/** Emissions per second for a tier (frozen shared records: no allocation per call). */
-export function tierEmitRates(tier) {
-  return RATES[tier > 3 ? 3 : tier < 0 ? 0 : tier | 0];
+export function sleepingHull(e, subsystemDamaged = false) {
+  return !e || e.alive === false || e.hidden || e.docked || e.flags?.hidden || e.flags?.docked
+    || e.visible === false || e.hull <= 0 || (!subsystemDamaged && e.hullMax > 0 && e.hull >= e.hullMax);
 }

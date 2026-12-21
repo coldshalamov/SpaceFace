@@ -8,7 +8,7 @@
 // The lock itself is made by combat/targetSelect.js (Tab / Shift-Tab) and read from
 // state.player.targetId. The one write is `publishAimLead` below: the sim's lead, offered to the
 // readers that live off the sim thread (the HUD, the radar, the reticle) as a mirrored offset.
-import { primaryProjectileMount, solveMountLead } from './aimAssist.js';
+import { playerAimLeadSpeed, primaryProjectileMount, solveMountLead } from './aimAssist.js';
 import { modelTruthShotOrigin } from '../data/modelTruth.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { concealedFromPlayer, selectionIsRecycled } from './targetIdentity.js';
@@ -90,7 +90,7 @@ export function resolveAimPoint(state, out = null) {
     if (kind === 'hostile') {
       const mount = primaryProjectileMount(state);
       const origin = mount && modelTruthShotOrigin(player, mount) || player.pos;
-      const solution = solveMountLead(origin, player.vel, body, mount?.projSpeed ?? 360, true);
+      const solution = solveMountLead(origin, player.vel, body, playerAimLeadSpeed(state), true);
       if (solution.valid && solution.aimPoint) {
         dest.x = solution.aimPoint.x;
         dest.z = solution.aimPoint.z;

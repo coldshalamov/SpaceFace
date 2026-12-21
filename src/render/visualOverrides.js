@@ -1164,30 +1164,36 @@ function isBroodRemainPayload(data) {
   return !!data && data.payloadType === 'brood_remains';
 }
 
-function preserveGenericCargoFamily(packaged, root, entity, spec) {
-  if (!isGenericCargoPresentation(entity, spec)) return;
+// One walk over the just-instantiated subtree replaces the two helpers' three
+// (family paint, claim-source find, claim rebind): the meshes are collected in
+// traverse order on that single pass, the accent paint applies exactly as the
+// family pass did (it never touches the cyan source), and the rebind then
+// iterates the collected meshes — same material assignments, same array maps,
+// one node visit per node instead of three. No member of the subtree changes
+// structurally between the old passes, so collection cannot go stale.
+function prepareGenericCargoMaterials(packaged, root, entity, spec) {
+  if (!isGenericCargoPresentation(entity, spec)) return null;
+  const previous = root.userData.jettisonClaimLamp;
   const family = root.userData.commodityPresentationId;
   const color = root.userData.commodityPresentationColor;
-  if (!family || typeof color !== 'string' || !/^#[\da-f]{6}$/i.test(color)) return;
-  const paint = material => {
-    const name = material?.userData?.spacefaceAuthoredMaterialName || material?.name;
-    return name === 'Material_Accent' ? cargoFamilyMaterial(material, family, color) : material;
-  };
-  packaged.traverse(object => {
-    if (!object.isMesh) return;
-    object.material = Array.isArray(object.material) ? object.material.map(paint) : paint(object.material);
-  });
-}
-
-function prepareGenericCargoClaimLamp(packaged, root, entity, spec) {
-  const previous = root.userData.jettisonClaimLamp;
-  if (!isGenericCargoPresentation(entity, spec)) return null;
+  const paint = (!family || typeof color !== 'string' || !/^#[\da-f]{6}$/i.test(color)) ? null
+    : material => {
+      const name = material?.userData?.spacefaceAuthoredMaterialName || material?.name;
+      return name === 'Material_Accent' ? cargoFamilyMaterial(material, family, color) : material;
+    };
+  const meshes = [];
   let source = null;
   packaged.traverse(object => {
-    if (!object.isMesh || source) return;
-    const materials = Array.isArray(object.material) ? object.material : [object.material];
-    source = materials.find(material =>
-      (material?.userData?.spacefaceAuthoredMaterialName || material?.name) === 'Material_Emissive_Cyan') || null;
+    if (!object.isMesh) return;
+    meshes.push(object);
+    if (paint) {
+      object.material = Array.isArray(object.material) ? object.material.map(paint) : paint(object.material);
+    }
+    if (!source) {
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      source = materials.find(material =>
+        (material?.userData?.spacefaceAuthoredMaterialName || material?.name) === 'Material_Emissive_Cyan') || null;
+    }
   });
   if (!source) return null;
   const signal = cargoSharedMaterial(source, 'signal', material => {
@@ -1203,12 +1209,11 @@ function prepareGenericCargoClaimLamp(packaged, root, entity, spec) {
     material.userData.spacefaceRenderPackageImmutable = false;
     delete material.userData.spacefaceBatchKey;
   }
-  packaged.traverse(object => {
-    if (!object.isMesh) return;
+  for (const object of meshes) {
     object.material = Array.isArray(object.material)
       ? object.material.map(value => value === source ? material : value)
       : object.material === source ? material : object.material;
-  });
+  }
   return previous ? { previous, next: { ...previous, material, base: signal.emissiveIntensity } } : null;
 }
 
@@ -1377,30 +1382,15 @@ function* instantiatePackagedPrimitivesSteps(record, parent) {
   }
 }
 
-function fitPackagedGroup(group, targetRadius) {
-  if (!group) return;
-  group.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(group);
-  if (box.isEmpty()) return;
-  box.getCenter(PACKAGED_FIT_CENTER);
-  box.getSize(PACKAGED_FIT_SIZE);
-  const envelope = Math.max(PACKAGED_FIT_SIZE.x, PACKAGED_FIT_SIZE.y, PACKAGED_FIT_SIZE.z, 1e-6);
-  const radius = Number(targetRadius);
-  const fitScale = Number.isFinite(radius) && radius > 0 ? (radius * 2) / envelope : 1;
-  group.scale.setScalar(fitScale);
-  // The recenter must compose with the scale: a child at authored point v lands at
-  // position + s·v, so the measured center reaches origin only at position = -s·c.
-  // Subtracting the unscaled center seats the body (s-1)·c off its collision/nav seat.
-  group.position.set(
-    -PACKAGED_FIT_CENTER.x * fitScale,
-    -PACKAGED_FIT_CENTER.y * fitScale,
-    -PACKAGED_FIT_CENTER.z * fitScale,
-  );
-}
-
-// Stepped twin of the sync fit above — the forced compose yields at strides and
-// the bounds union walks Box3.expandByObject(precise=false) iteratively, so a
-// packaged subtree paces inside the commit leg instead of two atomic walks.
+// The only fit: the forced compose yields at strides and the bounds union walks
+// Box3.expandByObject(precise=false) iteratively, so a packaged subtree paces
+// inside the commit leg instead of two atomic walks. (The former synchronous
+// twin had no caller — the commit always ran this stepped form.) The recenter
+// composes with the scale: a child at authored point v lands at position + s·v,
+// so the measured center reaches origin only at position = -s·c; subtracting the
+// unscaled center would seat the body (s-1)·c off its collision/nav seat. This
+// first bounds computation has no existing dirty range to consume — the union
+// walk is the measurement, so it stays.
 function* fitPackagedGroupSteps(group, targetRadius) {
   if (!group) return;
   yield* updateMatrixWorldSteps(group, true);
@@ -1594,8 +1584,11 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
       admissionDeadline: true,
       ...requestOptions,
     }).then(async (record) => {
+      // Superseded while the load was in flight (a readmission minted a newer
+      // epoch): release the late, unclaimed record untouched — no group is
+      // built, no verdict is written, the live run owns the boundary.
+      if (staleAuthoredRunVerdict(root, mintedAdmissionOptions)) return false;
       if (!record || !root.parent) {
-        if (!record && staleAuthoredRunVerdict(root, mintedAdmissionOptions)) return false;
         root.userData.authoredAssetState = record ? 'orphaned-before-swap' : 'unavailable';
         return false;
       }
@@ -1613,10 +1606,16 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
       );
       let legStarted = legNow();
       const scenarioCommitOrphaned = () => {
-        if (root.parent) return false;
-        releaseBoundaryResidency(renderer, root,
-          'packaged-prop-orphaned-mid-commit', mintedAdmissionOptions.admissionEpoch);
-        root.userData.authoredAssetState = 'orphaned-before-swap';
+        // A stale run (newer epoch, or stall-aborted) abandons even while mounted,
+        // but writes no verdict. The epoch-scoped release stays ungated: it is a
+        // no-op against a newer epoch and still frees a stall-aborted detached run.
+        const stale = staleAuthoredRunVerdict(root, mintedAdmissionOptions);
+        if (!stale && root.parent) return false;
+        if (!root.parent) {
+          releaseBoundaryResidency(renderer, root,
+            'packaged-prop-orphaned-mid-commit', mintedAdmissionOptions.admissionEpoch);
+        }
+        if (!stale) root.userData.authoredAssetState = 'orphaned-before-swap';
         return true;
       };
       const COMMIT_ORPHANED = Symbol('packaged-prop-commit-orphaned');
@@ -1643,12 +1642,22 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
         packageCpuLease = await preparePackageGeometryForBinding(sourceGeometries);
       } catch (error) {
         disposeDetachedPackagedGroup(packaged);
+        // A superseded run's old failure must never steal the live run's state
+        // (same verdict gate as the pipeline catch below).
+        if (staleAuthoredRunVerdict(root, mintedAdmissionOptions)) return false;
         root.userData.authoredAssetState = 'unavailable';
         reportVisualWarning(options, '[visualOverrides] packaged prop geometry refill failed', error);
         return false;
       }
       let claimLamp = null;
       try {
+        // Superseded while the geometry refill was in flight: abandon before
+        // the first leg chunk instantiates anything; the finally below
+        // releases the CPU lease exactly once.
+        if (staleAuthoredRunVerdict(root, mintedAdmissionOptions)) {
+          disposeDetachedPackagedGroup(packaged);
+          return false;
+        }
         if ((await driveLeg(instantiatePackagedPrimitivesSteps(record, packaged))) === COMMIT_ORPHANED) {
           disposeDetachedPackagedGroup(packaged);
           return false;
@@ -1659,8 +1668,7 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
           root.userData.authoredAssetState = 'unavailable';
           return false;
         }
-        preserveGenericCargoFamily(packaged, root, liveEntity, spec);
-        claimLamp = prepareGenericCargoClaimLamp(packaged, root, liveEntity, spec);
+        claimLamp = prepareGenericCargoMaterials(packaged, root, liveEntity, spec);
         // One released latch's painted shell; clone before tinting so shared steel and
         // every other salvage clamp retain their authored materials.
         if (liveEntity?.data?.cinderglassRole === 'latch') packaged.traverse(object => {
@@ -1680,10 +1688,6 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
         // Recentring these on Y lifts the feet and buries the crucible's dial and the arc roots.
         if (spec.totem === 'arc' || spec.totem === 'fire') packaged.position.y = 0;
         if ((await driveLeg(batchPackagedPropOpaqueMeshesSteps(packaged))) === COMMIT_ORPHANED) {
-          disposeDetachedPackagedGroup(packaged);
-          return false;
-        }
-        if (scenarioCommitOrphaned()) {
           disposeDetachedPackagedGroup(packaged);
           return false;
         }
@@ -1753,10 +1757,15 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
         }
         return false;
       }
-      if (!root.parent) {
-        releaseBoundaryResidency(renderer, root, 'packaged-prop-orphaned-after-compile', mintedAdmissionOptions.admissionEpoch);
+      // Stale after pipeline prep: abandon before the publication wait, writing
+      // no verdict; the epoch-scoped release stays ungated as above.
+      const staleAfterPrep = staleAuthoredRunVerdict(root, mintedAdmissionOptions);
+      if (staleAfterPrep || !root.parent) {
+        if (!root.parent) {
+          releaseBoundaryResidency(renderer, root, 'packaged-prop-orphaned-after-compile', mintedAdmissionOptions.admissionEpoch);
+        }
         disposeDetachedPackagedGroup(packaged);
-        root.userData.authoredAssetState = 'orphaned-before-swap';
+        if (!staleAfterPrep) root.userData.authoredAssetState = 'orphaned-before-swap';
         return false;
       }
       const publicationWait = waitForOpeningGraphPublicationRelease({
@@ -1764,19 +1773,18 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
         entity: liveEntity || entity,
       });
       if (publicationWait) await publicationWait;
-      if (!root.parent) {
-        releaseBoundaryResidency(renderer, root, 'packaged-prop-orphaned-before-publication', mintedAdmissionOptions.admissionEpoch);
+      const staleAfterPublication = staleAuthoredRunVerdict(root, mintedAdmissionOptions);
+      if (staleAfterPublication || !root.parent) {
+        if (!root.parent) {
+          releaseBoundaryResidency(renderer, root, 'packaged-prop-orphaned-before-publication', mintedAdmissionOptions.admissionEpoch);
+        }
         disposeDetachedPackagedGroup(packaged);
-        root.userData.authoredAssetState = 'orphaned-before-swap';
+        if (!staleAfterPublication) root.userData.authoredAssetState = 'orphaned-before-swap';
         return false;
       }
-      // Same stale-run guard the other three commit paths carry: a run parked at the
-      // publication wait while its boundary re-admitted under a newer epoch must not mount
-      // its packaged root over the replacement's — the live epoch owns the boundary.
-      if ((mintedAdmissionOptions.admissionEpoch != null && root.userData.admissionEpoch != null
-            && root.userData.admissionEpoch !== mintedAdmissionOptions.admissionEpoch)
-          || (typeof mintedAdmissionOptions.isAbortedStalledAdmission === 'function' && mintedAdmissionOptions.isAbortedStalledAdmission())
-          || admissionOwnerInactive(mintedAdmissionOptions, liveEntity)) {
+      // The stale verdict was read synchronously just above; only the owner can
+      // still have died or been replaced during the prep/publication awaits.
+      if (admissionOwnerInactive(mintedAdmissionOptions, liveEntity)) {
         disposeDetachedPackagedGroup(packaged);
         return false;
       }
@@ -1846,9 +1854,10 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
       const surfacing = { authoredRoot: packaged, entity, boundary: root };
       if (reuseTap) {
         settleIndustrialSurfacing(surfacing, options);
-        const active = () => !!root.parent && packaged.parent === root && state.mode === 'loading'
+        const ownsTap = () => !!root.parent && packaged.parent === root
           && !staleAuthoredRunVerdict(root, mintedAdmissionOptions)
           && !admissionOwnerInactive(mintedAdmissionOptions, liveEntity);
+        const active = () => state.mode === 'loading' && ownsTap();
         const draw = (requiredExactPrograms) => {
           return Promise.resolve().then(() => touch(packaged, {
             isActive: active, captureExactPrograms: true, requiredExactPrograms,
@@ -1864,6 +1873,11 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
           if (!admitted) {
             if (!active()) throw new Error('Foundry Tap owner became inactive before its attached draw');
             throw new Error('Foundry Tap opening draw was not admitted');
+          }
+          // Loading may end while the proof drains; that alone must not discard an
+          // admitted graph. A detached, superseded or dead owner still abandons.
+          if (!ownsTap()) {
+            throw new Error('Foundry Tap owner became inactive before its attached draw');
           }
           // This boundary's new graph earned its own native attached draw.
           packaged.userData.sfAdmittedOnce = true;

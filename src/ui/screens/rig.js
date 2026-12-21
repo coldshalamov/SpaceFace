@@ -8,7 +8,7 @@ import { isConfirmOpen } from '../confirm.js';
 import { itemThumbElement } from '../icons/itemThumbnails.js';
 import { injectRigLayouts } from '../orrery/rigLayouts.js';
 import { createSlotJig } from '../orrery/slotJig.js';
-import { mechStroke, stopStrokes } from '../deckplate/transition.js';
+import { playMechanical, stopMechanical } from '../deckplate/transition.js';
 
 function isNodeConnected(node) {
   if (!node) return false;
@@ -29,12 +29,7 @@ function isRefusedOutcome(result) {
 
 // The same focus strip sits by the dock's projected hardpoints and the door's free socket.
 // No prices are inferred here. Only the station's live quote or a physical refusal speaks.
-//
-// FX-53: the socket answers mechanically. A newly indexed part seats at the actual socket (80 ms),
-// a refused fit leaves the catch swung open, and the clamp closes only on a confirmed commit. The
-// state (strip text, data-rig-state, aria) is published first; every stroke is visual only. With
-// no socket element (the dock's shelf) the strip itself takes the catch and the clamp.
-export function createRigShelf({ host, fitted, preview, paint, socket = null }) {
+export function createRigShelf({ host, fitted, preview, paint }) {
   const doc = host.ownerDocument;
   injectRigLayouts(doc);
   const existing = typeof host.querySelector === 'function' ? host.querySelector('.sf-rig__strip') : null;
@@ -49,8 +44,6 @@ export function createRigShelf({ host, fitted, preview, paint, socket = null }) 
   let baseline = fitted;
   let controller = null;
   let disposed = false;
-  let seated = fitted;
-  const latch = () => socket || el;
 
   // A separator never starts a line: a word joiner after the space before each dot closes that break, and
   // leaves both spaces ordinary (a no-break space falls back to a wider glyph in this face). At 14px the
@@ -73,10 +66,6 @@ export function createRigShelf({ host, fitted, preview, paint, socket = null }) 
     focus(part) {
       if (disposed) return;
       controller.focus(part);
-      if (socket && part !== seated) {
-        seated = part;
-        mechStroke(socket, 'seat');
-      }
     },
     clear() {
       if (disposed) return;
@@ -88,10 +77,6 @@ export function createRigShelf({ host, fitted, preview, paint, socket = null }) 
       controller.clear();
       if (note) el.textContent = note;
       el.dataset.rigState = 'accepted';
-      seated = baseline;
-      // The open catch from an earlier refusal shuts as the clamp bites.
-      stopStrokes(latch());
-      mechStroke(latch(), 'clamp');
     },
     refuse(reason = 'Could not fit part') {
       if (disposed) return;
@@ -99,14 +84,10 @@ export function createRigShelf({ host, fitted, preview, paint, socket = null }) 
       controller.clear();
       el.dataset.rigState = 'refused';
       el.textContent = reason;
-      seated = baseline;
-      mechStroke(latch(), 'catch');
     },
     dispose() {
       if (disposed) return;
       disposed = true;
-      stopStrokes(latch());
-      if (socket) stopStrokes(el);
       el.textContent = '';
       delete el.dataset.rigState;
       if (el.parentNode) el.remove();
@@ -154,6 +135,13 @@ export function openSwarmRig({ host, rig, guns, value, choose, close }) {
   const ship = el('div', panel, 'sf-rig__ship');
   const jig = createSlotJig({ host: ship });
   const mount = el('button', ship, 'sf-rig__mount');
+  // The catch reads by shape: closed on the committed part, open round a part being tried, one jaw
+  // sprung on a refusal. Only the part inside the socket moves, never the socket or any words.
+  let seated = null;
+  const answerMount = kind => {
+    const part = mount.firstElementChild;
+    if (part) playMechanical(part, kind);
+  };
   const onSocket = (x, y) => { mount.style.left = x + 'px'; mount.style.top = y + 'px'; };
   const shelf = el('div', panel, 'sf-rig__shelf');
   const title = el('strong', shelf);
@@ -168,15 +156,21 @@ export function openSwarmRig({ host, rig, guns, value, choose, close }) {
     || doc.createTextNode(gun.name.slice(0, 1));
   const preview = createRigShelf({
     host: shelf,
-    socket: mount,
     fitted: pose(fit),
     preview: pose,
     paint({ gun }, trying) {
       const trial = trying && gun !== fit;
       title.textContent = 'Hardpoint ' + (gun.slotIndex + 1) + '  /  Free starting gun';
-      mount.replaceChildren(thumb(gun));
       mount.setAttribute('aria-label', gun.name + ' · Free · Choose starting gun');
       mount.dataset.preview = trial ? '1' : '0';
+      mount.dataset.catch = trial ? 'open' : 'closed';
+      if (gun !== seated) {
+        const first = !seated;
+        seated = gun;
+        stopMechanical(mount.firstElementChild);
+        mount.replaceChildren(thumb(gun));
+        if (!first) answerMount('select');
+      }
       jig.show({ hullId, slots, target: gun.slotIndex, filled: [], onSocket });
       return trial ? 'Preview · Free' : 'Fitted · Free';
     },
@@ -205,15 +199,18 @@ export function openSwarmRig({ host, rig, guns, value, choose, close }) {
       if (gun !== fit) {
         const res = choose(gun.defId);
         if (isRefusedOutcome(res)) {
-          const reason = (res && typeof res === 'object' && res.reason) || 'Could not fit ' + gun.name;
+          const reason = (res && typeof res === 'object' && res.reason) || gun.name + ' did not fit. Choose another gun.';
           panel.dataset.acceptedOutcome = 'refused';
           preview.refuse(reason);
+          mount.dataset.catch = 'refused';
+          answerMount('refuse');
           syncGunButtons();
           return;
         }
         fit = gun;
         syncGunButtons();
         preview.commit(pose(fit));
+        answerMount('confirm');
       }
       finishClose('fitted');
     });
@@ -257,10 +254,13 @@ export function openSwarmRig({ host, rig, guns, value, choose, close }) {
       if (isRefusedOutcome(res)) {
         panel.dataset.acceptedOutcome = 'refused';
         quote.textContent = (res && typeof res === 'object' && res.reason) || 'Could not change pilot';
+        playMechanical(face, 'refuse');
         return;
       }
       panel.dataset.acceptedOutcome = 'pilot';
+      const changed = selected !== look;
       select(look);
+      if (changed) playMechanical(face, 'select');
     });
     portraits.push(button);
   }
@@ -330,6 +330,7 @@ export function openSwarmRig({ host, rig, guns, value, choose, close }) {
 
   preview.focus(fit);
   committedButton().focus({ preventScroll: true });
+  playMechanical(panel, 'enter');
   return {
     dispose() {
       if (disposed) return;
@@ -339,12 +340,21 @@ export function openSwarmRig({ host, rig, guns, value, choose, close }) {
       panel.removeEventListener('keyup', onKeyUp);
       if (typeof doc.removeEventListener === 'function') doc.removeEventListener('focusin', onDocFocusIn);
       if (offWinFence) offWinFence();
-      preview.dispose();
-      jig.dispose();
-      panel.remove();
+      // The caller has the screen back now. What is left is a picture of the panel retracting: its
+      // controls are dead rather than only inert, because the caller clears inert on its children.
+      for (const stop of stops) stop.disabled = true;
+      panel.setAttribute('aria-hidden', 'true');
+      panel.style.pointerEvents = 'none';
       if (canRestoreFocus(opener)) {
         try { opener.focus({ preventScroll: true }); } catch (_) { try { opener.focus(); } catch (__) {} }
       }
+      playMechanical(panel, 'leave', {
+        onSettled() {
+          preview.dispose();
+          jig.dispose();
+          panel.remove();
+        },
+      });
     },
   };
 }

@@ -69,15 +69,25 @@ export function worldLoadingVeilActive() {
 function yieldUntilPresentHandoff() {
   return new Promise((resolve) => {
     let settled = false;
+    let timer = null;
+    let frame = null;
     const finish = () => {
       if (settled) return;
       settled = true;
+      // Disarm the loser: a timeout win must not leave a queued frame to post a
+      // settled background task next frame, and a frame win must not leave the
+      // bound timer armed to fire the settled promise again. First-wins timing
+      // is unchanged; only the orphaned callback is removed.
+      if (timer !== null) clearTimeout(timer);
+      if (frame !== null && typeof globalThis.cancelAnimationFrame === 'function') {
+        globalThis.cancelAnimationFrame(frame);
+      }
       resolve();
     };
     if (typeof globalThis.requestAnimationFrame === 'function') {
-      globalThis.requestAnimationFrame(() => postTaskAtBackgroundPriorityBounded(finish));
-      setTimeout(finish, PRESENT_HANDOFF_BOUND_MS);
-    } else setTimeout(finish, 0);
+      frame = globalThis.requestAnimationFrame(() => postTaskAtBackgroundPriorityBounded(finish));
+      timer = setTimeout(finish, PRESENT_HANDOFF_BOUND_MS);
+    } else timer = setTimeout(finish, 0);
   });
 }
 

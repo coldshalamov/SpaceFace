@@ -275,3 +275,27 @@ test('rewritten source URLs resolve same-origin in a worker despite nested shado
     else globalThis.self = previousSelf;
   }
 });
+
+test('dev worker resolves retail door entries lazily and flight never imports Swarm-only owners', async () => {
+  const { workerDoorEntries } = await import('../scripts/lib/retailFlightChunks.mjs');
+  let inputs;
+  const provider = createDevSimWorkerBundleProvider({ root: process.cwd(), buildApi: {
+    async build(options) {
+      const result = await esbuild.build(options);
+      inputs = result.metafile.inputs;
+      return result;
+    },
+  } });
+  await provider.getBundle();
+  const dynamic = new Set(inputs['src/runtime/workerSystemFactoryTable.js'].imports
+    .filter(edge => edge.kind === 'dynamic-import').map(edge => edge.path));
+  assert.deepEqual(dynamic, new Set(workerDoorEntries.keys()));
+  const flight = new Set(['src/core/wholeSimBrowserWorker.js']);
+  for (const [path, door] of workerDoorEntries) if (door === 'flight') flight.add(path);
+  for (const file of flight) {
+    for (const edge of inputs[file].imports) {
+      if (!edge.external && edge.kind === 'import-statement') flight.add(edge.path);
+    }
+  }
+  assert.deepEqual([...flight].filter(path => workerDoorEntries.get(path) === 'swarm'), []);
+});

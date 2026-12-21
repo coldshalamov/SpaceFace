@@ -304,10 +304,20 @@ export function selectNext(state, kind, pointer, cycle, coneDeg) {
   }
   const k = kind === 'object' ? 'object' : 'hostile';
   const player = playerOf(state);
-  const now = simNow(state);
   if (!player || !player.pos) return { id: null, kind: k, cycle: null };
+  return selectNextFromRows(state, k, pointer, cycle, coneDeg, pressContacts(state, k, pointer));
+}
 
-  const rows = pressContacts(state, k, pointer);
+/**
+ * Score rows already gathered for this decision (pressContacts). Gathering stays separate so
+ * applyEdge's Shift-Tab step-off scores the one gather twice instead of enumerating the roster
+ * again. Rows are entity refs read live; they are never kept for a later decision — every
+ * public entry gathers fresh, so a death or revival between decisions is always seen.
+ * `player` must already be validated by the caller.
+ */
+function selectNextFromRows(state, k, pointer, cycle, coneDeg, rows) {
+  const player = playerOf(state);
+  const now = simNow(state);
   if (liveCycle(cycle, k, now)) {
     const walked = walkCycle(k, cycle, now, rows);
     if (walked) return walked;
@@ -532,9 +542,15 @@ function applyEdge(state, memo, player, edge, onHostileLock, onNoneInReach) {
     // What the pilot could see when the key went down (stamped by the input system).
     const seen = Array.isArray(edge.seen) ? edge.seen : null;
     const seenGenerations = Array.isArray(edge.seenGenerations) ? edge.seenGenerations : null;
-    const next = (from) => (want === 'hostile'
-      ? selectTab(state, pointer, from, seen, seenGenerations)
-      : selectNext(state, want, pointer, from));
+    // One gather for this edge's decision: a Shift-Tab step-off below re-scores the same rows
+    // instead of enumerating the roster a second time. Nothing mutates between the two picks
+    // (both are pure reads; the write lands after), so the reused rows answer identically.
+    let decisionRows = null;
+    const next = (from) => {
+      if (want === 'hostile') return selectTab(state, pointer, from, seen, seenGenerations);
+      if (decisionRows === null) decisionRows = pressContacts(state, want, pointer);
+      return selectNextFromRows(state, want, pointer, from, null, decisionRows);
+    };
     let pick = coneDeg != null ? selectNext(state, want, pointer, null, coneDeg) : next(cycle);
     if (pick.id == null) {
       // Nothing of that kind in reach: the lock stays as it is, and the HUD says so.

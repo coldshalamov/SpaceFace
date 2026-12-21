@@ -1,3 +1,4 @@
+import { entityListPosition } from '../core/entityQuery.js';
 // Compact asteroid field. Dormant rocks are not GameState combat entities.
 // Promote into entityList for mine / ram / tether, NPC mining picks, and a
 // projectile that actually reaches the rock — including one that has left the frame.
@@ -1133,7 +1134,7 @@ function opticShelveSnapshot(entity) {
 
 /**
  * Batch twin of demoteOpticAsteroidToField: snapshots every victim first (rows must
- * read live bodies), removes the whole set through one index pass, then inserts the
+ * read live bodies), resolves all core list positions before removal, then inserts the
  * field rows in the caller's victim order. Rows still claim their own reserved ids —
  * the bodies are gone first, so the re-armed lock and the recyclable id keep the same
  * semantics the sequential remove+insert pairs had.
@@ -1156,7 +1157,7 @@ export function demoteOpticAsteroidsToField(state, entities, helpers, reason = '
     const indices = [];
     const leftover = [];
     for (const { entity } of staged) {
-      const idx = state.entityList.indexOf(entity);
+      const idx = entityListPosition(state.entityList, entity);
       if (idx >= 0) indices.push(idx);
       else leftover.push(entity);
     }

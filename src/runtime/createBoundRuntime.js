@@ -1,6 +1,7 @@
 // Builds an isolated authoritative runtime instance bound to a profile.
 
 import { bindRuntimeToState } from './bindRuntimeToState.js';
+import { beginBusSubscriptionTracking } from './registryLifecycle.js';
 import { createSimulation } from '../core/sim.js';
 import { resolveRuntimeManifest } from './resolveRuntimeManifest.js';
 import { getRuntimeProfile } from './runtimeProfiles.js';
@@ -58,6 +59,10 @@ export function createBoundRuntime(options = {}) {
   });
 
   let disposed = false;
+  // Subscriptions this runtime's init pass installed on a caller-supplied bus.
+  // Retained after construction so dispose can retire any the destroy hooks left
+  // behind; an internally created bus is unreachable on failure and needs neither.
+  let busTracking = null;
 
   function assertRuntimeActive(action) {
     if (!disposed) return;
@@ -85,7 +90,9 @@ export function createBoundRuntime(options = {}) {
     }
 
     if (systemsForInit || systemsForUpdate) {
-      sim = createSimulation({
+      busTracking = beginBusSubscriptionTracking(options.bus || null);
+      try {
+        sim = createSimulation({
         seed: options.seed,
         state: options.state,
         bus: options.bus,
@@ -100,7 +107,19 @@ export function createBoundRuntime(options = {}) {
         // Stage-8 whole-sim worker: the journal lives in the sim realm with the
         // sim (presentationAdapters records into it; the host drains it).
         presentationJournal: options.presentationJournal || null,
-      });
+        });
+      } catch (error) {
+        // Partial init: systems that subscribed before the throwing hook have no
+        // reachable destroy owner (createSimulation never returned its registry),
+        // so retire every subscription this pass installed on the caller's bus and
+        // rethrow the original failure. A shared bus rebuilt afterwards then sees
+        // each handler exactly once instead of the dead pass's leftovers.
+        busTracking?.retireAll();
+        busTracking?.restore();
+        busTracking = null;
+        throw error;
+      }
+      busTracking?.restore();
       // Keep only name translations. Definitions are templates, and the
       // host's input lookup may change after this run has initialized.
       for (const [i, system] of resolved.authoritativeSystems.entries()) {
@@ -168,6 +187,10 @@ export function createBoundRuntime(options = {}) {
         }
         destroySimulationSystems(sim.registry.systems);
       }
+      // Retire any init-pass subscription a throwing destroy hook left behind,
+      // before sim.dispose clears the bus wholesale.
+      busTracking?.retireAll();
+      busTracking = null;
       if (sim && typeof sim.dispose === 'function') sim.dispose();
     },
   });

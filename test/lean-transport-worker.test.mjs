@@ -233,6 +233,24 @@ function syntheticPack() {
   return { count: rows.length, scalars, kinds, typeIndex, typeTable, spawnEntityIds: [31, 77, 55], start: 0, end: rows.length };
 }
 
+function packFromRows(rows) {
+  // Same row shape as syntheticPack: [kind, tick, id, generation, type, visualRevision].
+  const scalars = new Float64Array(rows.length * 18);
+  const kinds = new Uint8Array(rows.length);
+  const typeIndex = new Uint16Array(rows.length);
+  const typeTable = ['ship', 'asteroid'];
+  rows.forEach(([kind, tick, id, generation, type, visualRevision], i) => {
+    scalars[i * 18] = tick;
+    scalars[i * 18 + 2] = id;
+    scalars[i * 18 + 3] = generation;
+    scalars[i * 18 + 17] = visualRevision;
+    kinds[i] = kind;
+    typeIndex[i] = typeTable.indexOf(type);
+  });
+  const spawnEntityIds = [...new Set(rows.filter(([kind]) => kind === 1).map(([, , id]) => id))];
+  return { count: rows.length, scalars, kinds, typeIndex, typeTable, spawnEntityIds, start: 0, end: rows.length };
+}
+
 function syntheticReply() {
   return {
     tick: 3, lifecycleGeneration: 2, stateTick: 12, simTime: 0.2, admissionGeneration: 6,
@@ -305,6 +323,120 @@ test('one lean turn carries every spawn, vitals row and event of the reply, in o
     const impactRecord = records.find((record) => record.type === 'physics:impact');
     assert.equal(impactRecord.kind, EVENT_KIND.IMPACT, 'hot events keep their binary layout');
     assert.ok(Object.hasOwn(items.find((item) => item.event?.t === 'physics:impact').event.p, 'bId'), 'a hole stays a hole');
+  }
+});
+
+test('lean birth offsets resolve from the synchronous pack: first-row, respawn, final retirement, refresh, visual-only and empty rebuilds (ring and spill)', () => {
+  const INFO90 = { v: 2, entityId: 90, occupantGeneration: 7, type: 'ship', alive: true };
+  const INFO91 = { v: 2, entityId: 91, occupantGeneration: 5, type: 'asteroid', alive: true };
+  const INFO92 = { v: 2, entityId: 92, occupantGeneration: 4, type: 'ship', alive: true };
+  const INFO60 = { v: 2, entityId: 60, occupantGeneration: 6, type: 'asteroid', alive: true };
+  for (const mode of ['ring', 'spill']) {
+    const run = (reply, durableSequence = 0) => {
+      const buffer = mode === 'ring' ? createSimEventRingBuffer({ capacity: 1 << 16, shared: true }) : null;
+      const producer = new SimEventRingProducer(buffer);
+      const consumer = new SimEventRingConsumer(buffer);
+      const scalarsBefore = reply.pack.scalars.slice();
+      const kindsBefore = reply.pack.kinds.slice();
+      const stamps = writeLeanTurnRecords(producer, reply, { boundaries: [], durableSequence });
+      assert.deepStrictEqual(reply.pack.scalars, scalarsBefore, `${mode}: publish never modifies pack scalars`);
+      assert.deepStrictEqual(reply.pack.kinds, kindsBefore, `${mode}: publish never modifies pack kinds`);
+      if (mode === 'spill') consumer.acceptSpill(producer.takeSpill());
+      const records = drainRing(consumer);
+      assert.equal(records.length, stamps.endSeq - stamps.firstSeq, `${mode}: every record arrives`);
+      return { stamps, items: legacyItems(records) };
+    };
+
+    // First-row birth (scalar offset 0), repeated id 91 after retirement (last birth wins,
+    // first-birth insertion order kept), and 92's final retirement (spawn skipped, roster kept).
+    const respawn = run({
+      tick: 5, lifecycleGeneration: 3, stateTick: 23, simTime: 0.4, admissionGeneration: 8,
+      journalFullRebuild: true, journalRebuildGeneration: 11,
+      pack: packFromRows([
+        [1, 20, 90, 7, 'ship', 0],
+        [1, 20, 91, 3, 'asteroid', 0], [2, 21, 91, 3, 'asteroid', 0], [1, 22, 91, 5, 'asteroid', 0],
+        [1, 22, 92, 4, 'ship', 0], [2, 23, 92, 4, 'ship', 0],
+      ]),
+      spawnInfos: [INFO90, INFO91, INFO92], events: [],
+    }, 4);
+    assert.equal(respawn.stamps.skippedSpawns, 1, `${mode}: a final retirement skips its spawn info`);
+    assert.deepStrictEqual(respawn.items.map((item) => item.k), [
+      LEAN_RECORD.DURABLE, LEAN_RECORD.JOURNAL_REBUILD, LEAN_RECORD.RETIRED, 'spawn', 'spawn',
+      LEAN_RECORD.DURABLE, LEAN_RECORD.DURABLE,
+    ], `${mode}: respawn record order`);
+    assert.deepStrictEqual(respawn.items[0].payload, { sequence: 4, phase: 'open' });
+    assert.deepStrictEqual(respawn.items[1].payload, {
+      lifecycleGeneration: 3, generation: 11, ids: [90, 91, 92], generations: [7, 5, 4],
+    }, `${mode}: rebuild roster keeps first-birth order with last-birth generations, final retirement included`);
+    assert.deepStrictEqual(respawn.items[2].payload, {
+      lifecycleGeneration: 3, ids: [91, 92], generations: [3, 4], types: ['asteroid', 'ship'], ticks: [21, 23],
+    }, `${mode}: retirements in journal order with type strings`);
+    assert.deepStrictEqual(respawn.items[3].info, INFO90);
+    assert.deepStrictEqual(respawn.items[3].envelope, { lg: 3, ag: 8, jg: 7 });
+    assert.equal(respawn.items[3].tick, 20, `${mode}: a first-row birth (offset 0) stamps its own tick, not the end tick`);
+    assert.deepStrictEqual(respawn.items[4].info, INFO91);
+    assert.deepStrictEqual(respawn.items[4].envelope, { lg: 3, ag: 8, jg: 5 });
+    assert.equal(respawn.items[4].tick, 22, `${mode}: a respawned id stamps its last birth tick`);
+    assert.deepStrictEqual(respawn.items[5].payload, { sequence: 4, phase: 'pre' });
+    assert.deepStrictEqual(respawn.items[6].payload, { sequence: 4, phase: 'post' });
+
+    // Visual-only pack: no structural records, and the live player's refresh (no birth) is jg null.
+    const visualOnlyReply = {
+      tick: 6, lifecycleGeneration: 3, stateTick: 35, simTime: 0.5, admissionGeneration: 8,
+      journalFullRebuild: false,
+      pack: packFromRows([
+        [4, 30, 55, 8, 'ship', 3], [4, 31, 56, 2, 'asteroid', 1], [3, 31, 55, 8, 'ship', 3],
+      ]),
+      spawnInfos: [SPAWN_REFRESH], events: [],
+    };
+    const visualOnly = run(visualOnlyReply);
+    assert.equal(visualOnly.stamps.skippedSpawns, 0);
+    assert.deepStrictEqual(visualOnly.items.map((item) => item.k), ['spawn', LEAN_RECORD.VISUAL],
+      `${mode}: a visual-only turn carries no rebuild, retirement or birth records`);
+    assert.deepStrictEqual(visualOnly.items[0].info, SPAWN_REFRESH);
+    assert.deepStrictEqual(visualOnly.items[0].envelope, { lg: 3, ag: 8, jg: null },
+      `${mode}: a refresh without a birth is jg null, never a new life`);
+    assert.equal(visualOnly.items[0].tick, 35, `${mode}: a refresh stamps the end tick`);
+    assert.deepStrictEqual(visualOnly.items[1].payload, {
+      lifecycleGeneration: 3, ids: [55, 56], generations: [8, 2], visualRevisions: [3, 1],
+      types: ['ship', 'asteroid'], ticks: [30, 31],
+    }, `${mode}: visual revisions and order preserved`);
+    assert.deepStrictEqual(ringVisuals(visualOnly.items), packVisuals(visualOnlyReply),
+      `${mode}: every VISUAL row of the pack is on the ring`);
+
+    // Empty rebuild (count-zero pack): the roster is empty and a refresh is still not a birth.
+    const empty = run({
+      tick: 7, lifecycleGeneration: 3, stateTick: 40, simTime: 0.6, admissionGeneration: 8,
+      journalFullRebuild: true, journalRebuildGeneration: 12,
+      pack: packFromRows([]),
+      spawnInfos: [SPAWN_REFRESH], events: [],
+    });
+    assert.equal(empty.stamps.skippedSpawns, 0);
+    assert.deepStrictEqual(empty.items.map((item) => item.k), [LEAN_RECORD.JOURNAL_REBUILD, 'spawn'],
+      `${mode}: an empty rebuild carries no retirements or visuals`);
+    assert.deepStrictEqual(empty.items[0].payload, {
+      lifecycleGeneration: 3, generation: 12, ids: [], generations: [],
+    });
+    assert.deepStrictEqual(empty.items[1].envelope, { lg: 3, ag: 8, jg: null });
+    assert.equal(empty.items[1].tick, 40);
+
+    // Destroy-only pack: births stay empty (the rebuild roster is empty) while the retirement
+    // still lands and its spawn info is skipped by the independent last-structural check.
+    const destroyOnly = run({
+      tick: 8, lifecycleGeneration: 3, stateTick: 42, simTime: 0.7, admissionGeneration: 8,
+      journalFullRebuild: true, journalRebuildGeneration: 13,
+      pack: packFromRows([[2, 41, 60, 6, 'asteroid', 0]]),
+      spawnInfos: [INFO60], events: [],
+    });
+    assert.equal(destroyOnly.stamps.skippedSpawns, 1, `${mode}: destroy-only final retirement skips its spawn`);
+    assert.deepStrictEqual(destroyOnly.items.map((item) => item.k), [LEAN_RECORD.JOURNAL_REBUILD, LEAN_RECORD.RETIRED],
+      `${mode}: a destroy-only turn carries no spawns or visuals`);
+    assert.deepStrictEqual(destroyOnly.items[0].payload, {
+      lifecycleGeneration: 3, generation: 13, ids: [], generations: [],
+    }, `${mode}: no birth in the pack means an empty rebuild roster`);
+    assert.deepStrictEqual(destroyOnly.items[1].payload, {
+      lifecycleGeneration: 3, ids: [60], generations: [6], types: ['asteroid'], ticks: [41],
+    });
   }
 });
 

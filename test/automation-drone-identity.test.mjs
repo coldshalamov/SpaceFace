@@ -6,6 +6,7 @@ import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
 import { automation } from '../src/systems/automation.js';
 import { flightV3 } from '../src/systems/flightV3.js';
+import { buildStepSpatialQuery, hasStepSpatialQuery, syncStepSpatialQuery } from '../src/core/spatialQuery.js';
 
 const HELIOS = 'sector_helios_prime';
 
@@ -207,4 +208,117 @@ test('programmed depot arrival physically settles outside the Helios compound co
     }
     sim.dispose();
   }
+});
+
+test('Q01: published grid picks same asteroid, threat and detour as cold fallback without enumerating the asteroid lane', () => {
+  const lead = entity(2, {
+    type: 'drone',
+    team: 0,
+    pos: { x: 0, z: 0 },
+    data: { kind: 'mining_drone', groupId: 'drone-q01', targetAstId: null },
+  });
+  const depleted = entity(10, {
+    type: 'asteroid',
+    radius: 18,
+    collides: true,
+    pos: { x: 10, z: 0 },
+    data: { oreHP: 0, oreHPMax: 100, respawnAt: 999 },
+  });
+  const viableEast = entity(20, {
+    type: 'asteroid',
+    radius: 12,
+    collides: true,
+    pos: { x: 100, z: 0 },
+    data: { oreHP: 100, oreHPMax: 100 },
+  });
+  const viableWest = entity(30, {
+    type: 'asteroid',
+    radius: 12,
+    collides: true,
+    pos: { x: -100, z: 0 },
+    data: { oreHP: 100, oreHPMax: 100 },
+  });
+  const farRock = entity(40, {
+    type: 'asteroid',
+    radius: 12,
+    collides: true,
+    pos: { x: 10000, z: 0 },
+    data: { oreHP: 100, oreHPMax: 100 },
+  });
+  const hostile = entity(60, {
+    type: 'ship',
+    team: 1,
+    radius: 6,
+    collides: true,
+    pos: { x: 500, z: 0 },
+    data: {},
+  });
+  // Roster ids ascend in list order, so cold (list order) and published
+  // (stable-id order) share first-winner tie traversal.
+  const { state, inst } = boot([lead, depleted, viableEast, viableWest, farRock, hostile]);
+  state.tick = 7;
+  delete inst._droneFieldOrigin; // boot stub shadows the real deploy-origin consumer
+  const owner = group('drone-q01', [lead.id]);
+  state.automation.drones.push(owner);
+  const def = { deployRange: 400, mineRate: 0.8 };
+  const origin = { x: 0, z: 0 };
+  const resetLeadForSteer = () => {
+    lead.pos = { x: 0, z: 0 };
+    lead.vel = { x: 0, z: 0 };
+    lead.rot = 0;
+    lead.data.targetAstId = null;
+    delete lead.data.intent;
+    delete lead.data.grinding;
+  };
+
+  assert.equal(hasStepSpatialQuery(state), false, 'no grid is published before buildStepSpatialQuery');
+  const coldDiagBefore = { ...inst._diag };
+  assert.equal(inst._nearestAsteroid(origin, 400), viableEast,
+    'cold: depleted rock excluded, first of two equally distant viable rocks wins');
+  assert.equal(inst._diag.asteroidSpatialQueries, coldDiagBefore.asteroidSpatialQueries || 0,
+    'cold fallback does not count as a spatial query');
+  assert.equal(inst._diag.asteroidCandidates - (coldDiagBefore.asteroidCandidates || 0), 4,
+    'cold fallback enumerates the whole asteroid lane including the far rock');
+  assert.equal(inst._nearestAsteroid(origin, 100), null,
+    'cold: rocks at exactly range are excluded by strict <');
+  assert.deepEqual(inst._droneFieldOrigin(owner, def), { x: 100, z: 0 },
+    'cold deploy origin is the winning viable rock');
+  assert.equal(inst._isDroneThreatNear(owner), true, 'cold threat check sees the hostile at 500 WU');
+  resetLeadForSteer();
+  inst._steerDroneEntities(owner, def, 1 / 60, false);
+  const coldIntent = { ...lead.data.intent };
+  assert.equal(lead.data.targetAstId, viableEast.id, 'cold steer acquires the winning rock');
+  assert.ok(coldIntent.aimAngle > 0.5,
+    'cold detour offsets around the depleted rock blocking the standoff line');
+
+  buildStepSpatialQuery(state);
+  assert.equal(hasStepSpatialQuery(state), true, 'grid is published after the real roster is in place');
+  const publishedDiagBefore = { ...inst._diag };
+  assert.equal(inst._nearestAsteroid(origin, 400), viableEast,
+    'published: same depleted exclusion and same first equally distant viable winner');
+  assert.equal(inst._diag.asteroidSpatialQueries, publishedDiagBefore.asteroidSpatialQueries + 1,
+    'published pass counts one spatial query');
+  assert.equal(inst._diag.asteroidCandidates - publishedDiagBefore.asteroidCandidates, 3,
+    'published MASS disc holds depleted+east+west only; the far rock outside the padded disc is not enumerated from the fallback lane');
+  assert.equal(inst._asteroidFallback.length, 0, 'published pass never builds the asteroid fallback lane');
+  assert.equal(inst._nearestAsteroid(origin, 100), null,
+    'published: rocks at exactly range are excluded by strict <');
+  assert.deepEqual(inst._droneFieldOrigin(owner, def), { x: 100, z: 0 },
+    'published deploy origin is the winning viable rock');
+  assert.equal(inst._isDroneThreatNear(owner), true, 'published threat check sees the hostile at 500 WU');
+  resetLeadForSteer();
+  inst._steerDroneEntities(owner, def, 1 / 60, false);
+  assert.equal(lead.data.targetAstId, viableEast.id, 'published steer acquires the winning rock');
+  assert.deepEqual({ ...lead.data.intent }, coldIntent,
+    'published detour intent is identical to the cold fallback intent');
+
+  hostile.pos.x = 700;
+  viableWest.pos.x = -50;
+  syncStepSpatialQuery(state, 1 / 60);
+  assert.equal(inst._isDroneThreatNear(owner), false,
+    'after same-step motion and sync the hostile at 700 WU no longer threatens');
+  assert.equal(inst._nearestAsteroid(origin, 400), viableWest,
+    'after same-step motion and sync the moved west rock is now nearest');
+  assert.deepEqual(state.entityList.map((row) => row.id), [2, 10, 20, 30, 40, 60],
+    'borrowed roster array is never mutated or reordered');
 });

@@ -1,235 +1,313 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { SpatialHash } from '../src/core/spatialHash.js';
+import {
+  buildStepSpatialQuery,
+  flushStepSpatialCounters,
+  queryStepCandidates,
+  recordStepSpatialSpawn,
+  STEP_MASK,
+} from '../src/core/spatialQuery.js';
 
 function body(id, x, z, radius = 4) {
-  return { id, pos: { x, z }, radius, alive: true, collides: true };
+  return { id, type: 'asteroid', pos: { x, z }, radius, alive: true, collides: true };
 }
 
 function ids(out) {
   return out.map((e) => e.id).sort((a, b) => a - b);
 }
 
-test('coherent query sees a static-layer replacement even when the dynamic owner never moved', () => {
-  const hash = new SpatialHash(64);
+// One published step grid per state, built the way core builds it: dynamics from
+// the entity list, resident cover from the index statics lane. Replacing a static
+// is a roster swap plus a version bump on the next build.
+function stateFor(dynamics, statics = [], version = 1) {
+  const state = { tick: 1, simTime: 0, entities: new Map(), entityList: [...dynamics],
+    entityIndex: { __spacefaceEntityIndexV1: true, ready: true, version: 1,
+      spatialStatics: [...statics], spatialStaticVersion: version,
+      spatialDynamics: [], spatialDynamicsVersion: 0 } };
+  for (const e of [...dynamics, ...statics]) state.entities.set(e.id, e);
+  return state;
+}
+
+function publish(state, statics) {
+  if (statics) {
+    state.entityIndex.spatialStatics = [...statics];
+    state.entityIndex.spatialStaticVersion++;
+  }
+  state.tick++;
+  return buildStepSpatialQuery(state);
+}
+
+function q(state, x, z, r, out = []) {
+  return queryStepCandidates(state, { x, z }, r, out, STEP_MASK.ENTITIES | STEP_MASK.FOOTPRINT);
+}
+
+test('step grid sees a static-layer replacement even when the dynamic owner never moved', () => {
   const ship = body(1, 0, 0);
   const oldRock = body(2, 8, 0);
-  hash.rebuildLayers([oldRock], [ship], 1);
-  const first = hash.queryRadiusCoherent('ship', 0, 0, 10, []);
-  assert.deepEqual(ids(first), [1, 2]);
+  const state = stateFor([ship], [oldRock]);
+  buildStepSpatialQuery(state);
+  assert.deepEqual(ids(q(state, 0, 0, 10)), [1, 2]);
 
   oldRock.alive = false;
   const newRock = body(3, 8, 0);
-  hash.rebuildLayers([newRock], [ship], 2);
-  const out = hash.queryRadiusCoherent('ship', 0, 0, 10, []);
-  assert.deepEqual(ids(out), [1, 3], 'the coherent record must not serve the retired static layer');
+  state.entities.set(3, newRock);
+  publish(state, [newRock]);
+  const out = q(state, 0, 0, 10);
+  assert.deepEqual(ids(out), [1, 3], 'the rebuilt grid must not serve the retired static layer');
   assert.equal(out.includes(newRock), true);
   assert.equal(out.includes(oldRock), false);
 });
 
-test('coherent query picks up a static body added after the cache filled an empty static layer', () => {
-  const hash = new SpatialHash(64);
+test('step grid picks up a static body added after an empty cover build', () => {
   const ship = body(1, 0, 0);
-  hash.rebuildLayers([], [ship], 1);
-  assert.deepEqual(ids(hash.queryRadiusCoherent('ship', 0, 0, 10, [])), [1]);
+  const state = stateFor([ship], []);
+  buildStepSpatialQuery(state);
+  assert.deepEqual(ids(q(state, 0, 0, 10)), [1]);
 
   const rock = body(2, 8, 0);
-  hash.rebuildLayers([rock], [ship], 2);
-  const out = hash.queryRadiusCoherent('ship', 0, 0, 10, []);
-  assert.deepEqual(ids(out), [1, 2], 'the spawned static body must appear in the next coherent query');
+  state.entities.set(2, rock);
+  publish(state, [rock]);
+  assert.deepEqual(ids(q(state, 0, 0, 10)), [1, 2], 'the spawned static body must appear in the next build');
 });
 
-test('coherent query stops returning a static body the next layer revision removed', () => {
-  const hash = new SpatialHash(64);
+test('step grid stops returning a static body the next cover revision removed', () => {
   const ship = body(1, 0, 0);
   const rock = body(2, 8, 0);
-  hash.rebuildLayers([rock], [ship], 1);
-  hash.queryRadiusCoherent('ship', 0, 0, 10, []);
+  const state = stateFor([ship], [rock]);
+  buildStepSpatialQuery(state);
+  q(state, 0, 0, 10);
 
-  hash.rebuildLayers([], [ship], 2);
-  const out = hash.queryRadiusCoherent('ship', 0, 0, 10, []);
+  rock.alive = false;
+  state.entities.delete(2);
+  publish(state, []);
+  const out = q(state, 0, 0, 10);
   assert.deepEqual(ids(out), [1], 'the deleted static body must leave the candidate set');
   assert.equal(out.includes(rock), false);
 });
 
-test('same-id static replacement never returns the retired object from a coherent record', () => {
-  const hash = new SpatialHash(64);
+test('same-id static replacement never returns the retired object from the rebuilt grid', () => {
   const ship = body(1, 0, 0);
   const rockA = body(2, 8, 0);
-  hash.rebuildLayers([rockA], [ship], 1);
-  const first = hash.queryRadiusCoherent('ship', 0, 0, 10, []);
-  assert.equal(first.includes(rockA), true);
+  const state = stateFor([ship], [rockA]);
+  buildStepSpatialQuery(state);
+  assert.equal(q(state, 0, 0, 10).includes(rockA), true);
 
   rockA.alive = false;
   const rockB = body(2, 8, 0);
-  hash.rebuildLayers([rockB], [ship], 2);
-  const out = hash.queryRadiusCoherent('ship', 0, 0, 10, []);
+  state.entities.set(2, rockB);
+  publish(state, [rockB]);
+  const out = q(state, 0, 0, 10);
   assert.equal(out.includes(rockB), true);
-  assert.equal(out.includes(rockA), false, 'the retired object must never leak through the coherent cache');
+  assert.equal(out.includes(rockA), false, 'the retired object must never leak through the rebuilt grid');
 });
 
-test('an unchanged static version plus unchanged dynamic membership still earns a coherent hit', () => {
-  const hash = new SpatialHash(64);
+test('an unchanged roster reuses one published build for repeated queries', () => {
   const ship = body(1, 0, 0);
   const rock = body(2, 8, 0);
-  hash.rebuildLayers([rock], [ship], 1);
-  hash.queryRadiusCoherent('ship', 0, 0, 10, []);
-  hash.rebuildLayers([rock], [ship], 1);
+  const state = stateFor([ship], [rock]);
+  buildStepSpatialQuery(state);
+  assert.deepEqual(ids(q(state, 0, 0, 10)), [1, 2]);
+  assert.deepEqual(ids(q(state, 0, 0, 10)), [1, 2], 'same-step queries read the same published grid');
 
-  const hitsBefore = hash.diagnostics.coherentQueryHits;
-  const out = hash.queryRadiusCoherent('ship', 0, 0, 10, []);
-  assert.equal(hash.diagnostics.coherentQueryHits, hitsBefore + 1, 'identical footprint and versions must hit');
-  assert.deepEqual(ids(out), [1, 2]);
+  let flushed = null;
+  flushStepSpatialCounters(state, { recordSpatialQuery(counts) { flushed = { ...counts }; } });
+  assert.equal(flushed.builds, 1, 'one build serves the whole step');
+  assert.equal(flushed.queries, 2);
 });
 
-test('a shrinking query footprint inside the recorded cell rectangle still returns superset candidates', () => {
-  const hash = new SpatialHash(64);
+test('a shrinking query footprint returns only bodies inside the smaller extent', () => {
   const ship = body(1, 0, 0);
   const nearRock = body(2, 8, 0);
   const farRock = body(3, 60, 0);
-  hash.rebuildLayers([nearRock, farRock], [ship], 1);
+  const state = stateFor([ship], [nearRock, farRock]);
+  buildStepSpatialQuery(state);
 
-  const wide = hash.queryRadiusCoherent('ship', 0, 0, 70, []);
-  assert.deepEqual(ids(wide), [1, 2, 3]);
-
-  const hitsBefore = hash.diagnostics.coherentQueryHits;
-  const narrow = hash.queryRadiusCoherent('ship', 0, 0, 10, []);
-  assert.equal(hash.diagnostics.coherentQueryHits, hitsBefore + 1, 'the narrow footprint stays inside the recorded cells: coherent hit');
-  assert.equal(narrow.includes(farRock), true, 'coherent returns the broad-phase superset; consumers apply the exact circle test');
+  assert.deepEqual(ids(q(state, 0, 0, 70)), [1, 2, 3]);
+  const narrow = q(state, 0, 0, 10);
+  assert.deepEqual(ids(narrow), [1, 2], 'the narrow query answers only its own extent');
+  assert.equal(narrow.includes(farRock), false, 'no broad-phase superset survives into the narrow answer');
 });
 
-test('ordinary radius cache preserves ordered layer deduplication across a membership change', () => {
-  const hash = new SpatialHash(64);
+test('a moved dynamic body leaves immediately, and its static namesake surfaces on rebuild', () => {
   const ship = body(1, 20, 20);
   const moving = body(2, 24, 20);
   const overlappingId = body(2, 28, 20);
   const rock = body(3, 30, 20);
-  const existing = body(99, 0, 0);
-  hash.rebuildLayers([overlappingId, rock], [ship, moving], 1);
+  const state = stateFor([ship, moving], [overlappingId, rock]);
+  buildStepSpatialQuery(state);
 
-  for (let i = 0; i < 2; i++) {
-    const out = [existing];
-    assert.equal(hash.queryRadius(20, 20, 10, out), out);
-    assert.deepEqual(out, [existing, ship, moving, rock]);
-  }
-  assert.equal(hash.diagnostics.dynamicQueryCacheHits, 1);
+  const unique = (out) => [...new Set(ids(out))];
+  const first = q(state, 20, 20, 10);
+  assert.deepEqual(unique(first), [1, 2, 3]);
+  assert.equal(first.includes(moving), true, 'the live dynamic object answers for its id');
 
   moving.pos.x = 200;
-  hash.rebuildLayers([overlappingId, rock], [ship, moving], 1);
-  assert.deepEqual(hash.queryRadius(20, 20, 10), [ship, overlappingId, rock]);
-  assert.equal(hash.diagnostics.dynamicQueryCacheMisses, 2);
+  assert.equal(q(state, 20, 20, 10).includes(moving), false,
+    'the moved body leaves the answer on live pose alone, before any rebuild');
+  publish(state);
+  const out = q(state, 20, 20, 10);
+  assert.deepEqual(unique(out), [1, 2, 3]);
+  assert.equal(out.includes(moving), false);
+  assert.equal(out.includes(overlappingId), true, 'the static body behind it answers after the rebuild');
 });
 
-test('nearby pilots share a merged read view until a wall breaks or the moving layer changes', () => {
-  const hash = new SpatialHash(64);
+test('nearby pilots read the same published step, and cover breaks reach the next build', () => {
   const wall = body('wall', 28, 22), rock = body(44, 14, 20);
-  const ship = body('ship', 20, 20), echo = body('ship', 25, 22);
-  hash.rebuildLayers([wall, echo, rock], [ship], 1);
-  const view = hash.queryRadiusView(24, 22, 10);
-  assert.deepEqual(view, [ship, wall, rock]);
-  hash.queryRadius(24, 22, 10).pop();
-  assert.equal(hash.queryRadiusView(22, 18, 10), view);
-  assert.equal(view.length, 3);
-  hash.rebuildLayers([echo, rock], [ship], 2);
-  assert.deepEqual(hash.queryRadiusView(24, 22, 10), [ship, rock]);
-  hash.rebuildLayers([echo, rock], [], 2);
-  assert.deepEqual(hash.queryRadiusView(24, 22, 10), [echo, rock]);
+  const ship = body('ship', 20, 20), echo = body('echo', 25, 22);
+  const state = stateFor([ship, echo], [wall, rock]);
+  buildStepSpatialQuery(state);
+  const view = q(state, 24, 22, 10);
+  assert.equal(view.length, 4);
+  assert.ok(view.includes(ship) && view.includes(wall) && view.includes(rock));
+  view.pop();
+  assert.equal(q(state, 22, 18, 10).length, 4,
+    'each query hands back the caller-owned out list; mutating one cannot corrupt the next');
+
+  wall.alive = false;
+  state.entities.delete('wall');
+  publish(state, [rock]);
+  const afterWall = q(state, 24, 22, 10);
+  assert.equal(afterWall.includes(wall), false);
+  assert.ok(afterWall.includes(ship) && afterWall.includes(rock));
+
+  ship.alive = false;
+  state.entities.delete('ship');
+  state.entityList = state.entityList.filter((e) => e !== ship);
+  publish(state);
+  const afterShip = q(state, 24, 22, 10);
+  assert.equal(afterShip.includes(ship), false);
+  assert.ok(afterShip.includes(echo) && afterShip.includes(rock));
 });
 
-test('ordinary radius cache distinguishes signed, distant, and nonfinite cell rectangles', () => {
-  const hash = new SpatialHash(64);
+test('step grid distinguishes signed, distant, and nonfinite query rectangles', () => {
   const negative = body(1, -2048 * 64 + 20, 20);
   const positive = body(2, 2048 * 64 + 20, 20);
   const distant = body(3, 6144 * 64 + 20, 20);
   const oldRock = body(4, positive.pos.x, 20);
   const distantRock = body(5, distant.pos.x, 20);
-  hash.rebuildLayers([oldRock, distantRock], [negative, positive, distant], 1);
+  const state = stateFor([negative, positive, distant], [oldRock, distantRock]);
+  buildStepSpatialQuery(state);
 
   for (let i = 0; i < 2; i++) {
-    assert.deepEqual(hash.queryRadius(negative.pos.x, 20, 10), [negative]);
-    assert.deepEqual(hash.queryRadius(positive.pos.x, 20, 10), [positive, oldRock]);
-    assert.deepEqual(hash.queryRadius(distant.pos.x, 20, 10), [distant, distantRock]);
-    assert.deepEqual(hash.queryRadius(0, 0, NaN), []);
-    assert.deepEqual(hash.queryRadius(0, 0, Infinity), [negative, positive, distant, oldRock, distantRock]);
+    assert.deepEqual(q(state, negative.pos.x, 20, 10), [negative]);
+    assert.deepEqual(q(state, positive.pos.x, 20, 10), [positive, oldRock]);
+    assert.deepEqual(q(state, distant.pos.x, 20, 10), [distant, distantRock]);
+    assert.deepEqual(q(state, 0, 0, NaN), []);
   }
-  assert.equal(hash.diagnostics.dynamicQueryCacheHits, 5);
-  assert.equal(hash.diagnostics.dynamicQueryCacheMisses, 5);
 
   const newRock = body(4, positive.pos.x, 20);
-  hash.rebuildLayers([newRock, distantRock], [negative, positive, distant], 2);
-  assert.equal(hash.diagnostics.staticQueryCacheEntries, 3);
-  assert.deepEqual(hash.queryRadius(distant.pos.x, 20, 10), [distant, distantRock]);
-  const refreshed = hash.queryRadius(positive.pos.x, 20, 10);
-  assert.equal(refreshed[1], newRock);
-  assert.equal(hash.diagnostics.staticQueryCacheHits, 6);
+  oldRock.alive = false;
+  state.entities.set(4, newRock);
+  publish(state, [newRock, distantRock]);
+  assert.ok(q(state, distant.pos.x, 20, 10).includes(distantRock));
+  const refreshed = q(state, positive.pos.x, 20, 10);
+  assert.equal(refreshed.includes(newRock), true);
+  assert.equal(refreshed.includes(oldRock), false, 'the replacement object answers at the same id');
 });
 
-test('static query cache keeps active-bucket and cell enumeration order distinct', () => {
-  const hash = new SpatialHash(64);
+test('step grid ordering stays stable across rebuild history', () => {
   const east = body(1, 288, 32);
   const west = body(2, 96, 32);
   const farBodies = Array.from({ length: 32 }, (_, i) => body(i + 3, 2000 + i * 64, 32));
-  hash.rebuildLayers([east, west], [], 1);
-  assert.deepEqual(hash.queryRadius(192, 32, 160), [east, west]);
+  const state = stateFor([], [east, west]);
+  buildStepSpatialQuery(state);
+  assert.deepEqual(ids(q(state, 192, 32, 160)), [1, 2]);
 
-  hash.rebuildLayers([east, west], farBodies, 1);
-  assert.deepEqual(hash.queryRadius(192, 32, 160), [west, east]);
+  for (const far of farBodies) state.entities.set(far.id, far);
+  state.entityList.push(...farBodies);
+  publish(state);
+  assert.deepEqual(ids(q(state, 192, 32, 160)), [1, 2],
+    'distant dynamics joining the build cannot reorder the local answer');
 
-  hash.rebuildLayers([east, west], [], 1);
-  assert.deepEqual(hash.queryRadius(192, 32, 160), [east, west]);
-  assert.equal(hash.diagnostics.staticQueryCacheHits, 1);
-  assert.equal(hash.diagnostics.staticQueryCacheEntries, 2);
+  state.entityList.length = 0;
+  publish(state);
+  assert.deepEqual(ids(q(state, 192, 32, 160)), [1, 2]);
 });
 
-test('overlapping batch queries prefer the live dynamic object for every footprint', () => {
-  const hash = new SpatialHash(64);
+test('overlapping queries stay exact per request; no superset leaks between radii', () => {
   const moving = body(1, 24, 20);
   const cargo = body('cargo', 23, 20);
   const staticDuplicate = body(1, 28, 20);
   const staticCargo = body('cargo', 25, 20);
   const rock = body(2, 30, 20);
-  hash.rebuildLayers([staticDuplicate, staticCargo, rock], [moving, cargo], 1);
-  const requests = [
-    { x: 20, z: 20, r: 10, out: [] },
-    { x: 20, z: 20, r: 200, out: [] },
-    { x: 54, z: 20, r: 10, out: [] },
-  ];
+  const state = stateFor([moving, cargo], [staticDuplicate, staticCargo, rock]);
+  buildStepSpatialQuery(state);
 
-  hash.queryRadiusBatch(requests, { shareResults: true });
-  for (const request of requests) {
-    assert.deepEqual(request.out, [moving, cargo, rock]);
+  for (const r of [10, 200]) {
+    const out = q(state, 20, 20, r);
+    assert.ok(out.includes(moving) && out.includes(cargo) && out.includes(rock),
+      `radius ${r} must contain the live dynamic objects and the rock`);
   }
+  assert.deepEqual(q(state, 54, 20, 10), [],
+    'a narrow request far from every body answers empty instead of inheriting the wide superset');
 });
 
-test('public dynamic insert and full resets refresh ordinary and coherent query pages', () => {
-  const hash = new SpatialHash(64);
+test('same-step spawn, teardown, and full reset refresh the published grid', () => {
   const ship = body(1, 20, 20);
   const cargo = body(2, 24, 20);
-  hash.rebuild([ship]);
-  assert.deepEqual(hash.queryRadiusCoherent('ship', 20, 20, 8), [ship]);
+  const state = stateFor([ship], []);
+  buildStepSpatialQuery(state);
+  assert.deepEqual(q(state, 20, 20, 8), [ship]);
 
-  hash.insert(cargo);
-  assert.deepEqual(hash.queryRadius(20, 20, 8), [ship, cargo]);
-  assert.deepEqual(hash.queryRadiusCoherent('ship', 20, 20, 8), [ship, cargo]);
+  state.entities.set(2, cargo);
+  state.entityList.push(cargo);
+  recordStepSpatialSpawn(state, cargo);
+  assert.deepEqual(ids(q(state, 20, 20, 8)), [1, 2], 'a same-step spawn joins the published grid at once');
 
-  hash.clear();
-  assert.deepEqual(hash.queryRadiusCoherent('ship', 20, 20, 8), []);
-  hash.rebuild([cargo, ship]);
-  assert.deepEqual(hash.queryRadiusCoherent('ship', 20, 20, 8), [cargo, ship]);
+  cargo.alive = false;
+  assert.equal(q(state, 20, 20, 8).includes(cargo), false, 'teardown leaves the answer the same step');
+
+  ship.alive = false;
+  state.entityList.length = 0;
+  publish(state);
+  assert.deepEqual(q(state, 20, 20, 8), [], 'an emptied roster answers empty on the next build');
+
+  ship.alive = true;
+  cargo.alive = true;
+  state.entityList.push(cargo, ship);
+  publish(state);
+  assert.deepEqual(q(state, 20, 20, 8), [ship, cargo]);
 });
 
-test('rectangular sparse-row view keeps raw dynamic-first x/z order across static moves and reinserts', () => {
-  const hash = new SpatialHash(64);
+test('sparse field answers keep stable id order across static moves and reinserts', () => {
   const dZ1 = body(12, 32, 96), dZ3 = body(10, 32, 224), dMulti = body(11, 128, 128, 40), dX2 = body(13, 160, 32);
   const s00 = body(20, 32, 32), mover = body(21, 96, 224), pairA = body(22, 150, 150), pairB = body(23, 160, 160), sMulti = body(24, 288, 224, 40);
   const fillers = Array.from({ length: 48 }, (_, i) => body(1000 + i, 8224 + i * 64, 8224));
   const dyn = [dMulti, dZ3, dX2, dZ1, ...fillers];
-  hash.rebuildLayers([sMulti, pairA, mover, s00, pairB], dyn, 1);
-  assert.deepEqual(hash.queryRadiusView(128, 128, 128), [dZ1, dZ3, dMulti, dX2, s00, mover, pairA, pairB, sMulti]);
+  const state = stateFor(dyn, [sMulti, pairA, mover, s00, pairB]);
+  buildStepSpatialQuery(state);
+  assert.deepEqual(ids(q(state, 128, 128, 128)), [10, 11, 12, 13, 20, 21, 22, 23, 24]);
+
   mover.pos.z = 32;
-  hash.rebuildLayers([sMulti, mover, s00, pairB], dyn, 2);
-  assert.deepEqual(hash.queryRadiusView(128, 128, 128), [dZ1, dZ3, dMulti, dX2, s00, mover, pairB, sMulti]);
-  hash.rebuildLayers([pairA, sMulti, mover, s00, pairB], dyn, 3);
-  assert.deepEqual(hash.queryRadiusView(128, 128, 128), [dZ1, dZ3, dMulti, dX2, s00, mover, pairB, pairA, sMulti]);
+  pairA.alive = false;
+  state.entities.delete(22);
+  publish(state, [sMulti, mover, s00, pairB]);
+  assert.deepEqual(ids(q(state, 128, 128, 128)), [10, 11, 12, 13, 20, 21, 23, 24]);
+
+  pairA.alive = true;
+  state.entities.set(22, pairA);
+  publish(state, [pairA, sMulti, mover, s00, pairB]);
+  assert.deepEqual(ids(q(state, 128, 128, 128)), [10, 11, 12, 13, 20, 21, 22, 23, 24]);
+});
+
+test('step grid with an infinite radius returns every published body', () => {
+  const ship = body(1, 0, 0);
+  const rock = body(2, 8, 0);
+  const farDynamic = body(3, 200_000, -200_000);
+  const farStatic = body(4, -200_000, 200_000);
+  const fixture = [ship, rock, farDynamic, farStatic];
+  const state = stateFor([ship, farDynamic], [rock, farStatic]);
+  buildStepSpatialQuery(state);
+
+  const oracle = (x, z, radius) => fixture
+    .filter((e) => Math.abs(e.pos.x - x) <= radius + e.radius && Math.abs(e.pos.z - z) <= radius + e.radius)
+    .map((e) => e.id)
+    .sort((a, b) => a - b);
+  for (const [x, z] of [[0, 0], [9999, -9999]]) {
+    assert.deepEqual(ids(q(state, x, z, Infinity)), oracle(x, z, Infinity),
+      'an infinite radius returns the whole published grid from any finite centre');
+  }
+  assert.deepEqual(ids(q(state, 0, 0, 10)), oracle(0, 0, 10),
+    'a narrow query after the infinite one answers only its own extent');
 });

@@ -255,7 +255,7 @@ test('New Game clears the roster — no inherited crew, no negative stat drift',
   const { bus } = wire(state);
   bus.emit('crew:hire', { candidateId: 'crew_bram' });
   assert.equal(state.player.efficiencyMods.shieldRegenMult, 1.08);
-  // newGameBoot assigns the fresh state's crew and player slices — simulate both.
+  // The New Game boot assigns the fresh state's crew and player slices — simulate both.
   state.crew = undefined;
   state.player.efficiencyMods.shieldRegenMult = 1; // fresh.player replaces the old sheet
   const sys2 = Object.create(crew);
@@ -272,7 +272,7 @@ test('New Game clears the roster — no inherited crew, no negative stat drift',
 test('a decline after the run reset still lands — the handler re-reads the live slice', () => {
   const state = makeState();
   const { bus, sys } = wire(state);
-  // resetRunState swaps state.crew for the fresh run's slice without re-running init —
+  // The New Game reset swaps state.crew for the fresh run's slice without re-running init —
   // the same system instance keeps listening.
   state.crew = undefined;
   sys.update(2.0, state);

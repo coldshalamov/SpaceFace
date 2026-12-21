@@ -19,6 +19,7 @@
 // enqueues; the blast, the strike and the spawns resolve in update().
 
 import { deliverPhysicalImpulse, queryPhysicalBodies } from '../combat/physicalEffects.js';
+import { isAnchoredPhysicalBody } from '../core/physicalResponse.js';
 import {
   SWARM_CALLIN_MAX_PER_TYPE,
   spendSwarmCallin,
@@ -234,16 +235,23 @@ export function createSwarmCallinsDirector(ctx) {
         });
       }
       // The break: hostile hulls in the radius take one real packet through the combat seam.
-      this._damageHostiles(st, pos, radiusWu, SMART_BOMB_DAMAGE, 'swarm_smart_bomb');
+      // Reuse the throw's snapshot: impulses above only queue (physics applies them later), so
+      // nothing moved, died or spawned between the gathers. The damage pass drops anchored
+      // bodies — the same predicate its old second query used via includeAnchored:false.
+      this._damageHostiles(st, pos, radiusWu, SMART_BOMB_DAMAGE, 'swarm_smart_bomb',
+        bodies.filter((body) => !isAnchoredPhysicalBody(body)));
       this._emit(st, 'swarm:smartBomb', { x: pos.x, z: pos.z, radiusWu });
       this._emit(st, 'swarm:announce', { kind: 'callin', text: SWARM_CALLIN_CALLOUT.smart_bomb });
     },
 
-    _damageHostiles(st, pos, radiusWu, damage, weaponId) {
+    // `bodies` is the caller's impulse snapshot over these same bounds (already gathered with
+    // includeAnchored:false, or filtered to match it): reusing it keeps the candidate set, the
+    // distance/id order and the per-visit alive recheck identical to a second gather.
+    _damageHostiles(st, pos, radiusWu, damage, weaponId, bodies = null) {
       const route = this._helpers && this._helpers.routeCombatDamage;
       if (typeof route !== 'function' || !(damage > 0)) return;
-      const bodies = queryPhysicalBodies(st, pos, radiusWu, this._helpers, [], { includeAnchored: false });
-      for (const body of bodies) {
+      const list = bodies || queryPhysicalBodies(st, pos, radiusWu, this._helpers, [], { includeAnchored: false });
+      for (const body of list) {
         if (!isHostileHull(st, body)) continue;
         route({
           attackerId: playerIdOf(st),
@@ -272,7 +280,7 @@ export function createSwarmCallinsDirector(ctx) {
             source: 'swarm_orbital_lance', cause: 'strike',
           });
         }
-        this._damageHostiles(st, lance, LANCE_RADIUS_WU, LANCE_DAMAGE, 'swarm_orbital_lance');
+        this._damageHostiles(st, lance, LANCE_RADIUS_WU, LANCE_DAMAGE, 'swarm_orbital_lance', bodies);
         this._emit(st, 'swarm:callinStrike', { callinId: 'orbital_lance', x: lance.x, z: lance.z });
       }
     },

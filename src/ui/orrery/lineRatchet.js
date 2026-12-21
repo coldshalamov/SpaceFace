@@ -21,10 +21,10 @@ import { LINE_CLASSES, LINE_CLASS_NAMES, lineClassForIndex } from '../../data/li
 const STYLE_ID = 'sf-orrery-line-ratchet-style';
 
 export const LINE_RATCHET = Object.freeze({
-  size: 244, c: 122, sweep: 240, teeth: 20, rTip: 104, rRoot: 90, rBezel: 115, rRivet: 115, rEscOut: 80, rEscIn: 72, escTicks: 12,
+  size: 244, c: 122, sweep: 240, teeth: 20, rTip: 104, rRoot: 90, rBezel: 115, rEscOut: 80, rEscIn: 73, escTicks: 12,
   rPlateIn: 64, rPlateOut: 120,
 });
-const { size: SIZE, c: C, sweep: SWEEP, teeth: TEETH, rTip: R_TIP, rRoot: R_ROOT, rBezel: R_BEZEL, rRivet: R_RIVET,
+const { size: SIZE, c: C, sweep: SWEEP, teeth: TEETH, rTip: R_TIP, rRoot: R_ROOT, rBezel: R_BEZEL,
   rEscOut: R_ESC_OUT, rEscIn: R_ESC_IN, escTicks: ESC_TICKS, rPlateIn: R_PLATE_IN, rPlateOut: R_PLATE_OUT } = LINE_RATCHET;
 const A0 = -SWEEP / 2;            // the sector's first tooth, lower left
 const A1 = SWEEP / 2;             // its last, lower right
@@ -75,39 +75,31 @@ export function lineRatchetValueText(read) {
 
 const CSS = `
 .orr-ratchet { position:absolute; width:${SIZE}px; height:${SIZE}px; pointer-events:none; isolation:isolate;
-  --orr-ratchet-neon:#7bd7ff; --orr-lab:max(var(--sf-hud-fs-small, 14px), calc(14px / var(--orr-cluster-scale, 1))); }
-/* the instrument's own pool of shade: a radial fade to nothing, never an edge */
-.orr-ratchet::before { content:""; position:absolute; inset:8px; z-index:-1; border-radius:50%; pointer-events:none;
-  background:radial-gradient(closest-side, rgb(3 9 14 / .58), rgb(3 9 14 / .42) 58%, rgb(3 9 14 / .12) 82%, transparent); }
-.orr-ratchet__face { position:absolute; left:0; top:0; width:${SIZE}px; height:${SIZE}px; overflow:visible; }
-/* The riveted plate the teeth are cut into: smoked gunmetal with a neon rim in the class's colour,
-   so the unlit teeth and the escapement read on any floor (a lit Foundry deck as well as space). */
-.orr-ratchet__plate { fill:rgb(7 13 19 / .8); stroke:rgb(0 0 0 / .55); stroke-width:1.2; stroke-linejoin:round; }
-.orr-ratchet__plate-lip { fill:none; stroke:rgb(226 240 244 / .14); stroke-width:1; }
-.orr-ratchet__rim-glow { fill:none; stroke:var(--orr-ratchet-neon); stroke-width:5; stroke-opacity:.16; stroke-linecap:round; }
-.orr-ratchet__rim { fill:none; stroke:var(--orr-ratchet-neon); stroke-width:1.4; stroke-opacity:.7; stroke-linecap:round; }
-.orr-ratchet__tooth { fill:rgb(226 240 244 / .12); stroke:rgb(226 240 244 / .5); stroke-width:1.1; stroke-linejoin:round; }
-.orr-ratchet__tooth.is-lit { fill:var(--orr-ratchet-neon); fill-opacity:.88; stroke:var(--orr-ratchet-neon); stroke-opacity:1; }
-.orr-ratchet__bloom { fill:none; stroke:var(--orr-ratchet-neon); stroke-width:6; stroke-opacity:0; stroke-linejoin:round; }
-.orr-ratchet__bloom.is-lit { stroke-opacity:.26; }
-.orr-ratchet__esc { stroke:rgb(226 240 244 / .22); stroke-width:3; stroke-linecap:butt; }
-.orr-ratchet__esc.is-lit { stroke:#bfe9f4; }
-.orr-ratchet.is-burning .orr-ratchet__esc.is-lit { stroke:#f6fdff; filter:drop-shadow(0 0 3px rgb(190 244 255 / .8)); }
+  --orr-ratchet-neon:var(--flight-paper,#e5edf0); --orr-lab:max(var(--sf-hud-fs-small, 14px), calc(14px / var(--orr-cluster-scale, 1))); }
+.orr-ratchet__face { position:absolute; inset:0; width:100%; height:100%; overflow:visible; shape-rendering:geometricPrecision; }
+.orr-ratchet__plate { fill:rgb(3 10 16 / .65); }
+.orr-ratchet__rim { fill:none; stroke:var(--orr-ratchet-neon); stroke-width:2; stroke-opacity:.38; }
+.orr-ratchet__tooth { fill:rgb(188 211 210 / .35); }
+.orr-ratchet__tooth.is-lit { fill:var(--orr-ratchet-neon); }
+.orr-ratchet__esc { fill:rgb(188 211 210 / .18); }
+.orr-ratchet__esc.is-lit { fill:var(--visor-ice,#a9edf4); }
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.sf-reduce-motion) .orr-ratchet__esc { transition:fill 110ms ease-out; }
+}
+.orr-ratchet.is-burning .orr-ratchet__esc.is-lit { fill:var(--dp-lamp-hot,#ffd98c); }
 .orr-ratchet__pawl { fill:rgb(240 236 224 / .94); stroke:rgb(3 9 14 / .75); stroke-width:1; }
 .orr-ratchet__pulse { fill:none; stroke:var(--orr-ratchet-neon); stroke-width:3; opacity:0; transform-origin:${C}px ${C}px; }
-.orr-ratchet__read { position:absolute; left:50%; top:calc(50% - 4px); transform:translate(-50%, -50%); display:flex; flex-direction:column;
+.orr-ratchet__read { position:absolute; inset:0; justify-content:center; display:flex; flex-direction:column;
   align-items:center; gap:2px; white-space:nowrap; }
-.orr-ratchet .orr-label { font-size:var(--orr-lab); letter-spacing:.14em; text-transform:uppercase; color:rgb(226 240 244 / .78);
+.orr-ratchet .orr-label { font-size:var(--orr-lab); letter-spacing:.08em; text-transform:uppercase; color:rgb(226 240 244 / .78);
   text-shadow:0 0 1px rgb(3 4 7 / .95), 0 0 3px rgb(3 4 7 / .85), 0 0 9px rgb(3 4 7 / .6); }
 /* The class numeral is a barred clock-dial figure: a neon plate with a rule above and below, so a
    lone I reads as a numeral and never as a stray tick. */
-.orr-ratchet__numeral { display:inline-block; padding:2px .34em 1px; border-block:2px solid currentColor;
+.orr-ratchet__numeral { display:inline-block; padding:2px .34em 1px; border-block:1px solid currentColor;
   font-family:var(--dp-face-numeral); font-weight:780; font-stretch:112%; line-height:1; letter-spacing:.06em;
   font-size:var(--dp-fs-read); color:var(--orr-ratchet-neon);
-  box-shadow:0 -4px 10px -6px var(--orr-ratchet-neon), 0 4px 10px -6px var(--orr-ratchet-neon);
-  text-shadow:0 0 12px color-mix(in srgb, var(--orr-ratchet-neon) 55%, transparent), 0 1px 2px rgb(3 4 7 / .8); }
+  text-shadow:none; }
 .orr-ratchet__tag.is-burning { color:#f6fdff; }
-html.sf-reduce-flash .orr-ratchet.is-burning .orr-ratchet__esc.is-lit { filter:none; }
 `;
 
 const el = (tag, cls, text) => {
@@ -117,11 +109,10 @@ const el = (tag, cls, text) => {
   return node;
 };
 
-/** One saw tooth: a ramp from the root up to the tip, then the steep face down — the pawl's catch. */
+// Curved lands share one pitch and concentric edges. At the smallest seat a
+// sawtooth tip was less than a pixel wide. Leave a wider gap every fifth step.
 function toothD(i) {
-  const a0 = toothAngle(i) + 0.8;
-  const a1 = toothAngle(i + 1);
-  return `M ${pt(R_ROOT, a0)} L ${pt(R_TIP, a1 - 2.2)} L ${pt(R_TIP + 1.2, a1 - 0.5)} L ${pt(R_ROOT, a1)} Z`;
+  return sectorD(R_ROOT, R_TIP, toothAngle(i) + (i % 5 ? .8 : 2), toothAngle(i + 1) - .8);
 }
 
 /**
@@ -139,42 +130,21 @@ export function createLineRatchet({ visor = false } = {}) {
   const s = svg('svg', { class: 'orr-svg orr-ratchet__face', viewBox: `0 0 ${SIZE} ${SIZE}`, 'aria-hidden': 'true' });
   root.appendChild(s);
 
-  // ---- the riveted plate the teeth are cut into: a smoked sector, a neon bezel rim, rivets, and two
-  //      stencil end-stops ----
   s.append(
-    svg('path', { d: sectorD(R_PLATE_IN, R_PLATE_OUT, A0 - 6, A1 + 6), class: 'orr-ratchet__plate' }),
-    svg('path', { d: arcD(C, C, R_PLATE_IN + 1, A0 - 5, A1 + 5), class: 'orr-ratchet__plate-lip' }),
-    svg('path', { d: arcD(C, C, R_BEZEL, A0 - 4, A1 + 4), class: 'orr-ratchet__rim-glow' }),
-    svg('path', { d: arcD(C, C, R_BEZEL, A0 - 4, A1 + 4), class: 'orr-ratchet__rim' }),
-    svg('path', { d: arcD(C, C, R_BEZEL, -62, -18), fill: 'none', stroke: 'rgb(255 255 255 / .7)', 'stroke-width': 1.6, 'stroke-linecap': 'round' }),
-    svg('path', { d: arcD(C, C, R_ROOT - 1, A0, A1), fill: 'none', stroke: 'rgb(226 240 244 / .26)', 'stroke-width': 1 }),
+    svg('path', { d: sectorD(R_PLATE_IN, R_PLATE_OUT, A0 - 4, A1 + 4), class: 'orr-ratchet__plate' }),
+    svg('path', { d: arcD(C, C, R_BEZEL, A0, A1), class: 'orr-ratchet__rim' }),
   );
-  for (const a of [A0 - 4, A1 + 4]) {
-    s.appendChild(svg('path', { d: `M ${pt(R_ROOT - 6, a)} L ${pt(R_BEZEL + 4, a)}`, stroke: 'rgb(226 240 244 / .6)', 'stroke-width': 2.4, 'stroke-linecap': 'round' }));
+  for (let i = 0; i <= TEETH; i += 5) {
+    const a = toothAngle(i);
+    s.appendChild(svg('path', { d: 'M ' + pt(R_TIP + 3, a) + ' L ' + pt(R_PLATE_OUT, a),
+      stroke: 'var(--orr-ratchet-neon)', 'stroke-width': 3 }));
   }
-  for (const a of [-100, -50, 0, 50, 100]) {
-    const [x, y] = polar(C, C, R_RIVET, a);
-    s.append(
-      svg('circle', { cx: f1(x), cy: f1(y), r: 2.7, fill: 'rgb(20 28 34 / .95)', stroke: 'rgb(226 240 244 / .5)', 'stroke-width': 0.9 }),
-      svg('circle', { cx: f1(x - 0.7), cy: f1(y - 0.7), r: 0.9, fill: 'rgb(255 255 255 / .65)' }),
-    );
-  }
-
-  // ---- the teeth: unlit plate until the Line's tonnage winds them, then the class's neon ----
-  const blooms = [];
   const teeth = [];
-  const bloomG = svg('g');
-  const toothG = svg('g');
   for (let i = 0; i < TEETH; i += 1) {
-    const d = toothD(i);
-    const bloom = svg('path', { d, class: 'orr-ratchet__bloom' });
-    const tooth = svg('path', { d, class: 'orr-ratchet__tooth' });
-    bloomG.appendChild(bloom);
-    toothG.appendChild(tooth);
-    blooms.push(bloom);
+    const tooth = svg('path', { d: toothD(i), class: 'orr-ratchet__tooth' });
+    s.appendChild(tooth);
     teeth.push(tooth);
   }
-  s.append(bloomG, toothG);
 
   // ---- the pawl: a hinged catch riding the teeth, drawn at twelve o'clock and turned to its tooth ----
   const pawl = svg('g', { class: 'orr-ratchet__pawlg' });
@@ -188,8 +158,9 @@ export function createLineRatchet({ visor = false } = {}) {
   // ---- the escapement arc: the boost charge, twelve ticks inside the teeth ----
   const esc = [];
   for (let i = 0; i < ESC_TICKS; i += 1) {
-    const a = A0 + (i + 0.5) * (SWEEP / ESC_TICKS);
-    const tick = svg('path', { d: `M ${pt(R_ESC_IN, a)} L ${pt(R_ESC_OUT, a)}`, class: 'orr-ratchet__esc' });
+    const pitch = SWEEP / ESC_TICKS;
+    const a = A0 + i * pitch;
+    const tick = svg('path', { d: sectorD(R_ESC_IN, R_ESC_OUT, a + 1.25, a + pitch - 1.25), class: 'orr-ratchet__esc' });
     s.appendChild(tick);
     esc.push(tick);
   }
@@ -226,7 +197,6 @@ export function createLineRatchet({ visor = false } = {}) {
     litTeeth = lit;
     for (let i = 0; i < TEETH; i += 1) {
       setClass(teeth[i], 'is-lit', i < lit);
-      setClass(blooms[i], 'is-lit', i < lit);
     }
   };
   // the catch rocks on its own hinge as it drops into the next tooth

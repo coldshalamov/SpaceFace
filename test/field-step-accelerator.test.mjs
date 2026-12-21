@@ -1,3 +1,4 @@
+import { hasStepSpatialQuery } from '../src/core/spatialQuery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -47,12 +48,8 @@ test('wired overlapping wells use grid membership and deliver one impulse per bo
     ownerId: 'owner-b',
   });
 
-  state.spatialHash.rebuild(state.entityList);
-  state.spatialHash.queryRadius = () => {
-    assert.fail('field membership must use the step grid');
-  };
-
   sim.step();
+  assert.ok(hasStepSpatialQuery(state), 'core published the step grid before field admission');
 
   const membership = fieldsSys._affected.get(body);
   assert.ok(membership, 'body is admitted');
@@ -76,7 +73,7 @@ test('wired overlapping wells use grid membership and deliver one impulse per bo
   );
 });
 
-test('classified fields catch loose debris with an empty hash and leave dormant terrain asleep', t => {
+test('classified fields catch loose debris through the step grid and leave dormant terrain asleep', t => {
   const classify = { name: 'classify', update(dt, state) { ensureActivityClassified(state); } };
   // Weapons run after tactical AI classifies the world and before the field pass.
   const fire = { name: 'fire', update(dt, state) {
@@ -104,7 +101,7 @@ test('classified fields catch loose debris with an empty hash and leave dormant 
     radius: 64, strength: 90, ownerId: 'salvor' });
   sim.step();
   assert.ok(activityClassificationCurrent(state));
-  assert.equal(state.spatialHash.diagnostics.activeBuckets, 0);
+  assert.ok(hasStepSpatialQuery(state));
   assert.equal(dormant._physicsPartition, 0);
   for (const body of [debris, chunk, cargo]) {
     assert.ok(fields.readAcceptedFieldAcceleration(body)?.ax < 0, body.type);

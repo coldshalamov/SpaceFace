@@ -1,3 +1,4 @@
+import { primeCoreRows } from './helpers/primeCoreRows.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { onboarding } from '../src/systems/onboarding.js';
@@ -146,7 +147,7 @@ function setup(device = 'kbm') {
   return { env, bus, state, lane, teacher, close() { lane.destroy(); resetSwarmTeachingSession(); setPromptDevice('kbm'); env.restore(); } };
 }
 
-test('Adventure proximity and a player lock teach once, then the hold retires on use', () => {
+test('Adventure proximity and a player lock teach once, then the hold retires on the first real throw', () => {
   const h = setup();
   try {
     h.teacher.update(0.2, h.state);
@@ -161,8 +162,26 @@ test('Adventure proximity and a player lock teach once, then the hold retires on
     assert.equal(h.lane.visibleId(), 'firstuse:firstHostileBox');
     const system = Object.create(telekinesis);
     system.init({ state: h.state, bus: h.bus, helpers: {}, registry: null, timeEffects: createTimeEffects(h.state) });
-    h.state.input.telekinesisEdges = [{ kind: 'right', pressed: true, x: 0, z: 0 }];
-    system.update(1 / 60, h.state);
+    const all = [...h.state.entities.values()];
+    h.state.entityList = all;
+    h.state.entityIndex = { shipLike: all, ships: all, projectiles: [], wrecks: [] };
+    for (const e of all) Object.assign(e, {
+      occupantGeneration: e.id, collides: true, mass: 16, hull: 100, radius: 12, vel: { x: 0, z: 0 },
+      physicsBody: { schemaVersion: 1, dynamic: true, mass: 16, radius: 12, inertiaY: 40, shape: 'ball', material: 'ship' },
+    });
+    const edge = (kind, pressed, x, z) => {
+      h.state.tick++;
+      h.state.simTime += 1 / 60;
+      h.state.input.telekinesisEdges = [{ kind, pressed, x, z }];
+      primeCoreRows(h.state);
+      system.update(1 / 60, h.state);
+    };
+    edge('right', true, 80, -40);
+    assert.equal(h.lane.visibleId(), 'firstuse:firstHostileBox', 'opening aim still needs throw guidance');
+    edge('right', false, 160, 40);
+    edge('left', true, 0, 0);
+    edge('left', false, 100, 0);
+    assert.deepEqual(h.state.player.telekinesis.lastCast.ids, [9]);
     assert.deepEqual(h.lane.liveIds(), []);
     resetSwarmTeachingSession(); h.teacher.update(0.2, h.state);
     assert.deepEqual(h.lane.liveIds(), [], 'saved hint flags prevent another offer');

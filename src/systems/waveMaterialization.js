@@ -136,12 +136,14 @@ function spawnObstacleNeed(state, e) {
     + (hull ? SPAWN_HULL_CLEARANCE_WU : SPAWN_ROCK_CLEARANCE_WU);
 }
 
-function overlapsObstacle(state, pos) {
-  const rows = queryTypes(state, SPAWN_OBSTACLE_TYPES, spawnObstacleScratch, 'map');
+const spawnObstacleNeeds = [];
+
+function overlapsAnyObstacle(pos, rows, needs) {
   for (let i = 0; i < rows.length; i++) {
-    const e = rows[i];
-    const need = spawnObstacleNeed(state, e);
+    const need = needs[i];
     if (need <= 0) continue;
+    const e = rows[i];
+    if (!e || !e.pos) continue;
     const dx = pos.x - e.pos.x;
     const dz = pos.z - e.pos.z;
     if (dx * dx + dz * dz < need * need) return true;
@@ -154,12 +156,18 @@ function clearOfRocks(state, pos) {
   if (!entities || typeof entities.values !== 'function') return pos;
   const player = entities.get(state.playerId);
   const ring = player && player.pos ? Math.hypot(pos.x - player.pos.x, pos.z - player.pos.z) : 0;
+  // One obstacle snapshot for the whole shove: nothing spawns, dies or moves while it
+  // runs (only `pos` moves), so re-querying the lane per pass — and per push-out step
+  // below — could only re-read the same rows and needs.
+  const rows = queryTypes(state, SPAWN_OBSTACLE_TYPES, spawnObstacleScratch, 'map');
+  const needs = spawnObstacleNeeds;
+  needs.length = rows.length;
+  for (let i = 0; i < rows.length; i++) needs[i] = spawnObstacleNeed(state, rows[i]);
   for (let pass = 0; pass < 4; pass++) {
     let moved = false;
-    const rows = queryTypes(state, SPAWN_OBSTACLE_TYPES, spawnObstacleScratch, 'map');
     for (let i = 0; i < rows.length; i++) {
       const e = rows[i];
-      const need = spawnObstacleNeed(state, e);
+      const need = needs[i];
       if (need <= 0) continue;
       const dx = pos.x - e.pos.x;
       const dz = pos.z - e.pos.z;
@@ -183,7 +191,7 @@ function clearOfRocks(state, pos) {
       let out = ring;
       pos.x = player.pos.x + ux * out;
       pos.z = player.pos.z + uz * out;
-      for (let step = 0; step < 40 && overlapsObstacle(state, pos); step++) {
+      for (let step = 0; step < 40 && overlapsAnyObstacle(pos, rows, needs); step++) {
         out += 4;
         pos.x = player.pos.x + ux * out;
         pos.z = player.pos.z + uz * out;
@@ -200,7 +208,7 @@ function clearOfRocks(state, pos) {
 //   2. physicsBody.contact — the profile's bouncy enemy material, merged through the
 //      per-entity override path so shared PHYSICS_MATERIALS never move.
 //   3. fodder rewrite — hull scaled, shield and armor zeroed for the fodder band (C1/C2).
-export function applySwarmFeelSpec(spec, enemyId, feel) {
+export function applySwarmFeelSpec(spec, enemyId, feel, characterRow) {
   spec.data = spec.data || {};
   spec.data[SWARM_FEEL_STAMP] = true;
   spec.physicsBody = {
@@ -228,7 +236,9 @@ export function applySwarmFeelSpec(spec, enemyId, feel) {
   // radius, mass and the doctrine cruise are the sheet's, never the adventure def's, so a
   // dart reads fast and a wall reads heavy. Silhouette/hue/scale ride the data stamp for
   // Lane S; abilityId/tellId name the behaviour the doctrine and tell owners already own.
-  const row = swarmCharacterFor(enemyId);
+  // A batch shares one enemy id, so the materializer resolves the sheet row once and
+  // hands it in; direct callers keep the per-spec lookup.
+  const row = characterRow !== undefined ? characterRow : swarmCharacterFor(enemyId);
   if (row) {
     spec.radius = row.radius;
     spec.mass = row.mass;
@@ -293,6 +303,28 @@ export function materializeWaveBatch(ctx, request) {
 
   const feel = swarmFeel(ctx && ctx.state);
   const bossDressing = lawArenaBossDressing(req.arenaId, req.enemyId, req.role);
+  // Batch-invariant facts, resolved once for the whole batch: every body shares the
+  // enemy id, the feel profile and the gate door, and the pilot/hall/level reads below
+  // stay live-object reads (pos is re-read per seat), never copies. Re-resolving them
+  // per hull only re-answered the same questions granted-times.
+  const doctrine = swarmDoctrineStamp(req.enemyId, {
+    swarm: req.swarm === true,
+    champion: req.champion === true,
+  });
+  const characterRow = feel ? swarmCharacterFor(req.enemyId) : null;
+  const batchPlayer = req.swarm === true
+    ? (ctx.state?.entities?.get?.(ctx.state?.playerId) || null) : null;
+  const batchHall = req.swarm === true ? activeFoundryHall(ctx.state) : null;
+  const batchSpaceLevel = req.swarm === true ? activeSwarmSpaceLevel(ctx.state) : null;
+  const batchDoorId = req.dartLesson === true || typeof req.foundryDoorId === 'string'
+    ? (typeof req.foundryDoorId === 'string' ? req.foundryDoorId : batchHall?.gateDoor?.id)
+    : null;
+  // Capital hull actor and boss stamp name are likewise batch facts; resolved lazily on
+  // their first stamp so a batch whose specs all fail keeps the old no-lookup path.
+  let capitalHullSeen = false;
+  let capitalHullActor = null;
+  let bossNameSeen = false;
+  let bossNameStamp = '';
   const spawnedIds = [];
   const reserved = [];
   let ingressPose = null;
@@ -355,13 +387,16 @@ export function materializeWaveBatch(ctx, request) {
       // borrows a model from: stamp hull, shield, armour, mass, radius and speed from the
       // score's own capital hull actor BEFORE the seat search reads the radius.
       if (req.capitalBoss === true && typeof req.capitalEncounterId === 'string') {
-        const hullActor = requireCapitalBossEncounter(req.capitalEncounterId).actors
-          .find((actor) => actor && actor.role === 'capital_hull');
-        if (hullActor) {
+        if (!capitalHullSeen) {
+          capitalHullSeen = true;
+          capitalHullActor = requireCapitalBossEncounter(req.capitalEncounterId).actors
+            .find((actor) => actor && actor.role === 'capital_hull') || null;
+        }
+        if (capitalHullActor) {
           // Tidal Engine owns its body and radius even when an inherited capital score drives it.
           const actor = bossDressing?.kind === 'tidal_engine'
-            ? { ...hullActor, bodyId: null, radius: spec.radius }
-            : hullActor;
+            ? { ...capitalHullActor, bodyId: null, radius: spec.radius }
+            : capitalHullActor;
           stampCapitalHullStats(spec, actor);
         }
       }
@@ -385,10 +420,10 @@ export function materializeWaveBatch(ctx, request) {
       if (pinned && (Number.isFinite(pinned.vx) || Number.isFinite(pinned.vz))) {
         spec.vel = { x: Number.isFinite(pinned.vx) ? pinned.vx : 0, z: Number.isFinite(pinned.vz) ? pinned.vz : 0 };
       }
-      if (feel) applySwarmFeelSpec(spec, req.enemyId, feel);
+      if (feel) applySwarmFeelSpec(spec, req.enemyId, feel, characterRow);
       let pressApproach = null;
       if (req.swarm === true && !pinned) {
-        const player = ctx.state?.entities?.get?.(ctx.state?.playerId);
+        const player = batchPlayer;
         // The one reserve for Iron Maw's first warning must admit an ordinary line.
         // Reject blocked approaches in the same swept gate search that seats stock arrivals.
         const lineTarget = req.requireClearMassline && player?.pos ? { ...spec } : null;
@@ -418,10 +453,7 @@ export function materializeWaveBatch(ctx, request) {
           }
         }
         if (req.dartLesson === true || typeof req.foundryDoorId === 'string') {
-          const doorId = typeof req.foundryDoorId === 'string'
-            ? req.foundryDoorId
-            : activeFoundryHall(ctx.state)?.gateDoor?.id;
-          if (doorId) open = findSwarmArrival(ctx.state, pos, radius, { ...seatOptions, foundryDoorId: doorId });
+          if (batchDoorId) open = findSwarmArrival(ctx.state, pos, radius, { ...seatOptions, foundryDoorId: batchDoorId });
         }
         open ??= findSwarmArrival(ctx.state, pos, radius, seatOptions);
         // E4: the blocked-arrival search may legally settle closer than the materialisation
@@ -479,10 +511,6 @@ export function materializeWaveBatch(ctx, request) {
           }
         }
       }
-      const doctrine = swarmDoctrineStamp(req.enemyId, {
-        swarm: req.swarm === true,
-        champion: req.champion === true,
-      });
       if (doctrine) spec.data.ai.combatDoctrineId = doctrine;
       // FB-023 — a hull that patrols lawful space under `lawful_wanted_only` is an ARENA
       // combatant here: the Crucible has no WANTED axis, so the lawful latch would spawn it
@@ -537,9 +565,13 @@ export function materializeWaveBatch(ctx, request) {
       if (req.champion === true || req.capitalBoss === true || bossDressing) {
         const scoreId = req.capitalBoss === true && typeof req.capitalEncounterId === 'string'
           ? req.capitalEncounterId : null;
+        if (!bossNameSeen) {
+          bossNameSeen = true;
+          bossNameStamp = req.bossName || (scoreId ? (requireCapitalBossEncounter(scoreId).score || {}).name : '');
+        }
         stampBoss(spec, {
           kind: req.champion === true || bossDressing ? 'swarm' : 'capital',
-          name: req.bossName || (scoreId ? (requireCapitalBossEncounter(scoreId).score || {}).name : ''),
+          name: bossNameStamp,
           wave: Number.isInteger(req.wave) ? req.wave : 0,
           fightId: scoreId && typeof req.bossFightId === 'string' ? req.bossFightId : null,
           scoreId,
@@ -574,8 +606,7 @@ export function materializeWaveBatch(ctx, request) {
         // centre: the flare and the receipt name the door mouth the pack actually came out of.
         // A zero-g level seats each body inside its Jump-Ring runway, so the receipt is the
         // body's real gate seat rather than the open-ring clump centre.
-        const spaceLevel = activeSwarmSpaceLevel(ctx.state);
-        arrival = clumped && !activeFoundryHall(ctx.state) && !spaceLevel
+        arrival = clumped && !batchHall && !batchSpaceLevel
           ? { x: clumpX, z: clumpZ } : { x: spec.pos.x, z: spec.pos.z };
       }
       spawnedIds.push(id);

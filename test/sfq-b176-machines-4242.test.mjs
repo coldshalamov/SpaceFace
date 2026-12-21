@@ -44,7 +44,7 @@ test('custodian arms pitch down and the repair spindle telescopes while repairin
   const g = buildMachineMesh(e);
   assert.ok(g);
   const arms = [];
-  g.traverse((o) => { if (o.geometry?.parameters?.depth === 2.4) arms.push(o); });
+  g.traverse((o) => { if (o.name === 'cust_arm') arms.push(o); });
   assert.equal(arms.length, 4);
   for (let i = 0; i < 40; i += 1) g.userData.updateAuthoredMotion(0.016, e);
   const stowedX = arms[0].rotation.x;
@@ -53,8 +53,7 @@ test('custodian arms pitch down and the repair spindle telescopes while repairin
   for (let i = 0; i < 400; i += 1) g.userData.updateAuthoredMotion(0.016, e);
   assert.ok(arms[0].rotation.x < stowedX - 0.6, `arm pitch ${arms[0].rotation.x} vs stowed ${stowedX}`);
   // Tips ride the arm so they stay at the end while it pitches.
-  assert.equal(arms[0].children.length, 1);
-  assert.equal(arms[0].children[0].name, 'cust_tip');
+  assert.ok(arms.every(arm => arm.getObjectByName('cust_tip')?.isMesh));
 });
 
 test('mason weld spindle extends while placing ballast', () => {
@@ -93,7 +92,7 @@ test('debris sorter opens its mouth and extends the spine while claiming a workp
   let spine = null; let mouth = null;
   g.traverse((o) => {
     if (o.geometry?.parameters?.depth === 2.2) spine = o;
-    if (o.geometry?.parameters?.radiusTop === 1.0) mouth = o;
+    if (o.name === 'ds_mouth') mouth = o;
   });
   assert.ok(spine && mouth);
   const stowedZ = spine.scale.z;

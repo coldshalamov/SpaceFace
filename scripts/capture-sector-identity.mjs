@@ -161,8 +161,8 @@ try {
   await page.waitForFunction(() => !!window.SF?.state, null, { timeout: 45_000 });
 
   // THE SEED, and why the old way silently did not work. Writing `state.meta.seed` at the title
-  // screen pins nothing: `resetRunState` (src/main.js) throws that state away and builds a fresh one
-  // from `opts.seed`, falling back to the wall clock. Measured 2026-09-12: this capture asked for
+  // screen pins nothing: the New Game launch throws that state away and builds a fresh one
+  // from the typed seed, falling back to the wall clock when none is given. Measured 2026-09-12: this capture asked for
   // 4242 and the run adopted 737605143, and the manifest — to its credit — said so. The seed is a
   // real player control on the New Game screen ("Universe seed"), so the capture types it in like a
   // player and the run is genuinely reproducible.

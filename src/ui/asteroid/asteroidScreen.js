@@ -27,6 +27,7 @@ import { rockAssayLine } from './rockAssay.js';
 import { ROCK_GEOLOGY, resolveBoreFamily } from '../../systems/drillFieldModel.js';
 import { worksObjectiveLine } from '../../data/worksContractWords.js';
 import { commodityDisplayName } from '../commodityNames.js';
+import { releaseWorksBoard } from '../../render/uiStage.js';
 import { createAsteroidRenderer3d } from './asteroidRenderer3d.js';
 import { createAsteroidSiteMirrorReadView } from '../../systems/asteroidSiteReadModel.js';
 import { readWorksBoard, readWorksDrillSession } from './worksReadModel.js';
@@ -112,6 +113,16 @@ export function createSessionMutationGate(isOpen = () => true) {
     current() { return epoch; },
     accepts,
     settle,
+  };
+}
+
+export function worksCellRect(r, corners) {
+  if (!r) return null;
+  const xs = corners.map((q) => q.x);
+  const ys = corners.map((q) => q.y);
+  return {
+    left: r.left + Math.min(...xs), right: r.left + Math.max(...xs),
+    top: r.top + Math.min(...ys), bottom: r.top + Math.max(...ys),
   };
 }
 
@@ -681,6 +692,8 @@ export const asteroidScreen = {
 
     const wrap = document.createElement('div');
     wrap.className = 'ast-screen';
+    // The board is a window onto the display canvas. Keep the chrome and input above it.
+    rootEl.style.background = wrap.style.background = 'transparent';
     wrap.setAttribute('role', 'region');
     wrap.setAttribute('aria-labelledby', 'ast-screen-title');
     // The public mode is published from the first frame, not from the first toggle. It used to be
@@ -809,6 +822,7 @@ export const asteroidScreen = {
     // ---------- the board (law §4): sovereign stage + rig cluster ----------
     const stage = document.createElement('div');
     stage.className = 'aw-stage';
+    stage.style.background = 'transparent';
     // The landing card. Setting the rover down takes a few seconds (the rig and the rock face are
     // real models being loaded), and that used to be a black screen with one line in the bar. The
     // wait now shows what the pilot is about to need: which rock this is, what is in it and how
@@ -859,6 +873,7 @@ export const asteroidScreen = {
     }
     const canvas = document.createElement('canvas');
     canvas.className = 'ast-canvas';
+    canvas.style.background = 'transparent';
     canvas.tabIndex = 0;
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label',
@@ -951,14 +966,14 @@ export const asteroidScreen = {
     }
 
     // ---------- session + render state ----------
-    let renderer3d = null;         // created lazily on first session (owns the WebGL context)
+    let renderer3d = null;
     const boardPublication = createPublishedDrillBoardGate({
       readDrill: () => state.drill,
       readEntity: id => state.entities?.get?.(id),
       isOpen: () => screen._active,
       begin(drill) {
         ensureRenderer3d();
-        renderer3d.begin({ motionReduce, flashReduce: !!state.settings?.accessibility?.flashReduce, drill });
+        beginBoard(drill);
         projDirty = true;
         refreshProjection();
         seedLedgerFromSite();
@@ -1352,9 +1367,9 @@ export const asteroidScreen = {
 
     function aimAtCell({ col, row }) {
       const seat = cellRect(col, row);
-      const bounds = canvas.getBoundingClientRect();
-      if (seat && (seat.left < bounds.left || seat.top < bounds.top
-          || seat.right > bounds.right || seat.bottom > bounds.bottom)) {
+      const bounds = renderer3d?.boardBounds;
+      if (seat && bounds && (seat.left < bounds.left || seat.top < bounds.top
+          || seat.right > bounds.left + bounds.width || seat.bottom > bounds.top + bounds.height)) {
         releaseSiteZoom(false);
         renderer3d?.setZoomRegister('site');
       }
@@ -1553,13 +1568,7 @@ export const asteroidScreen = {
       if (!hook || typeof hook.projectCell !== 'function') return null;
       const corners = hook.projectCell(col, row);
       if (!corners || !corners.length) return null;
-      const r = canvas.getBoundingClientRect();
-      const xs = corners.map((q) => q.x);
-      const ys = corners.map((q) => q.y);
-      return {
-        left: r.left + Math.min(...xs), right: r.left + Math.max(...xs),
-        top: r.top + Math.min(...ys), bottom: r.top + Math.max(...ys),
-      };
+      return worksCellRect(renderer3d?.boardBounds, corners);
     }
 
     // Where the card hangs: the pointer when there is one, otherwise the keyboard-driven build
@@ -3047,10 +3056,7 @@ export const asteroidScreen = {
       inspElapsed = 10;
     }));
 
-    // The approach cam gives ~1.2 s between the commit and the push — spend it on the
-    // WebGLRenderer instead of paying context creation inside the approachCompleted frame.
-    // begin() still runs at onShow; a cancelled approach just leaves the context warm for the
-    // next one (one renderer per mounted screen either way).
+    // Build the poseable scene during approach. Only the stage binds GPU resources.
     unsubs.push(ctx.bus.on('drill:approachStarted', () => {
       try { ensureRenderer3d(); } catch (e) { console.error(e); }
     }));
@@ -3314,6 +3320,14 @@ export const asteroidScreen = {
         return;
       }
       entryFailure = null;
+      if (renderer3d?.retired) {
+        const { zoomRegister, getLens } = renderer3d;
+        renderer3d = null;
+        ensureRenderer3d();
+        beginBoard(drill);
+        renderer3d.setZoomRegister(zoomRegister);
+        renderer3d.setLens(getLens());
+      }
       const readiness = renderer3d?.readiness?.();
       const ready = !readiness || readiness.ready;
       if (!ready) {
@@ -3339,7 +3353,7 @@ export const asteroidScreen = {
       // first frame it opens so the return warning arrives with the mint ghost.
       const board = readBoard(drill, inspect || (lens.visible && lensRefusal !== null));
       sceneTimeS += dt;
-      renderer3d.render(dt, sceneTimeS, board);
+      renderer3d.pose(dt, sceneTimeS, board);
       if (inspect || (lens.visible && lensRefusal !== (board.placement?.reason ?? null))) {
         if (ready) renderLens(board);
         else hideLens();
@@ -3358,11 +3372,16 @@ export const asteroidScreen = {
       renderer3d = createAsteroidRenderer3d({
         canvas,
         wrapEl: stage,
+        isLive: boardPublication.ready,
         drillSys,
         getDrill: () => state.drill,
         getProjection: () => projection,
         createInstallChecker: (asteroidId) => createWorksSeatSurveyChecker(siteSys, asteroidId),
       });
+    };
+    const beginBoard = drill => {
+      renderer3d.begin({ motionReduce, flashReduce: !!state.settings?.accessibility?.flashReduce, drill });
+      state.ui.worksBoard = renderer3d;
     };
     const startSession = () => {
       const pendingId = (state.ui && state.ui.pendingDrillAsteroidId) || null;
@@ -3435,8 +3454,6 @@ export const asteroidScreen = {
       canvas.addEventListener('wheel', onWheel, { passive: false });
       document.addEventListener('mousedown', onDocMouseDown, true);
 
-      // One renderer (one WebGL context) per mounted screen; each session rebuilds its scene
-      // from the live field.
       ensureRenderer3d();
       boardPublication.poll();
       // Re-entering an already-built site must not replay the §9 first-Core settle: the palette is
@@ -3466,6 +3483,10 @@ export const asteroidScreen = {
       sessionGate.invalidate();
       const request = boardPublication.requestIdentity();
       boardPublication.invalidate();
+      if (renderer3d) {
+        releaseWorksBoard(state, renderer3d);
+        renderer3d = null;
+      }
       workbenchPending = false;
       workbenchQueuedDt = 0;
       workbenchSiteId = null;
@@ -3662,10 +3683,6 @@ export const asteroidScreen = {
       window.removeEventListener('resize', onEmptyResize);
       lens.destroy();
       palette.destroy();
-      if (renderer3d) {
-        try { renderer3d.dispose(); } catch (_) { /* GL teardown is best-effort */ }
-        renderer3d = null;
-      }
       for (const un of unsubs.splice(0)) { try { un(); } catch (_) { /* listener already gone */ } }
     };
     this._stopOnly = stopSession;

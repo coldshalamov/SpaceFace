@@ -118,7 +118,8 @@ test('every felt line is a short, stat-free sentence and every row matches a rea
 });
 
 test('siblings and Mk2 variants share their verb row (keyed on what the module does)', () => {
-  for (const flag of ['swingDrive', 'hullBurst', 'weaponHeatDissipPct', 'impulseChargeCapacity']) {
+  // weaponProjSpeedPct supersedes the retired weaponHeatDissipPct (Wave B accelerators).
+  for (const flag of ['swingDrive', 'hullBurst', 'weaponProjSpeedPct', 'impulseChargeCapacity']) {
     const family = MODULES.filter((m) => m.mods && m.mods[flag]);
     assert.ok(family.length >= 2, `${flag} has siblings`);
     const rows = new Set(family.map((m) => (fitFeelRowFor(m) || {}).verbId));

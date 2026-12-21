@@ -322,12 +322,12 @@ export function normalizeCombatDoctrineId(value, fallback = null) {
   return fallback && IDS.has(String(fallback)) ? String(fallback) : null;
 }
 
-export function selectDoctrineTarget(doctrineId, perception) {
+export function selectDoctrineTarget(doctrineId, perception, friendlyRows = null) {
   const doctrine = normalizeCombatDoctrineId(doctrineId);
   if (!doctrine || !perception || !Array.isArray(perception.contacts)) return null;
   // The escort scores hostiles by how hard they press its WARD, so resolve the ward (nearest
   // visible friendly) once per selection. Fail-closed: no ward, standard threat scoring.
-  const ward = doctrine === CombatDoctrineId.ESCORT_SCREEN ? escortWard(perception, null) : null;
+  const ward = doctrine === CombatDoctrineId.ESCORT_SCREEN ? escortWard(perception, null, friendlyRows) : null;
   let best = null;
   let bestScore = -Infinity;
   for (const contact of perception.contacts) {
@@ -353,20 +353,39 @@ export function selectDoctrineTarget(doctrineId, perception) {
  * The escort's ward: the nearest visible friendly hull. Hostile-only target streams never produce
  * one, so every escort branch must tolerate `null` (fail-closed to ordinary threat behavior).
  */
-function escortWard(perception, self) {
+function escortWard(perception, self, friendlyRows = null) {
   if (!perception || !Array.isArray(perception.contacts)) return null;
   const selfPos = self && self.pos ? self.pos : perception.self && perception.self.pos;
-  let best = null;
-  let bestDist = Infinity;
+  return escortWardFromRows(friendlyRows || escortFriendlyRows(perception, selfPos));
+}
+
+/**
+ * Visible alive friendly ships with their distance from selfPos, in contact order — the one
+ * filtered set both the ward pick (nearest, id tie-break) and the custody bind (cargo rank,
+ * then distance) consume. Built once per doctrine step when the caller supplies it; the
+ * predicate and distance formula are the ones both consumers used inline.
+ */
+function escortFriendlyRows(perception, selfPos) {
+  const rows = [];
   for (const contact of perception.contacts) {
     if (!contact || contact.kind !== ContactKind.SHIP || contact.hostile === true) continue;
     if (contact.alive !== true || contact.visible !== true || !contact.pos) continue;
     const d = selfPos
       ? Math.hypot(contact.pos.x - selfPos.x, contact.pos.z - selfPos.z)
       : 0;
-    if (d < bestDist || (d === bestDist && best && compareIds(contact.id, best.id) < 0)) {
+    rows.push({ contact, d });
+  }
+  return rows;
+}
+
+function escortWardFromRows(rows) {
+  let best = null;
+  let bestDist = Infinity;
+  for (const row of rows) {
+    const contact = row.contact;
+    if (row.d < bestDist || (row.d === bestDist && best && compareIds(contact.id, best.id) < 0)) {
       best = contact;
-      bestDist = d;
+      bestDist = row.d;
     }
   }
   return best;
@@ -393,11 +412,18 @@ export function stepCombatDoctrine(record, {
   const doctrineId = normalizeCombatDoctrineId(doctrineValue);
   if (!doctrineId || entityId == null || !Number.isInteger(tick) || tick < 0) return null;
   if (!combatActorEligible(perception, doctrineId)) return null;
-  const target = selectDoctrineTarget(doctrineId, perception);
+  const self = perception && perception.self || null;
+  // Escort: resolve the friendly rows once for the ward scoring inside target selection and
+  // the custody bind inside updateEscort — both read the identical filtered set over this
+  // same snapshot, and nothing moves entities inside this synchronous step.
+  const escortFriendlies = doctrineId === CombatDoctrineId.ESCORT_SCREEN
+    && perception && Array.isArray(perception.contacts)
+    ? escortFriendlyRows(perception, self && self.pos ? self.pos : perception && perception.self && perception.self.pos)
+    : null;
+  const target = selectDoctrineTarget(doctrineId, perception, escortFriendlies);
   if (conditionalHostilityActor(perception) && !target && !(record && record.targetId != null)) {
     return null;
   }
-  const self = perception && perception.self || null;
   const factionBehavior = normalizeFactionBehaviorProfile(self && self.factionBehavior);
   if (frame) {
     frame.target = target;
@@ -491,7 +517,7 @@ export function stepCombatDoctrine(record, {
     || doctrineId === CombatDoctrineId.CAPITAL_BROADSIDE_ALA) {
     updateCapitalBroadside(record, tick, self, distance);
   } else if (doctrineId === CombatDoctrineId.ESCORT_SCREEN) {
-    updateEscort(record, tick, perception, self, target, distance);
+    updateEscort(record, tick, perception, self, target, distance, escortFriendlies);
   } else if (doctrineId === CombatDoctrineId.SWARM_PACK) {
     updateSwarmPack(record, tick, self, target, distance);
   } else if (doctrineId === CombatDoctrineId.MINE_LAYER_WAKE) {
@@ -840,7 +866,7 @@ export function updateFieldAnchor(record, tick, self, target, distance) {
  * band flattened) → rebind; no carrier facts at all → fail closed to the plain nearest-friendly
  * ward (the pre-SF-048 behavior).
  */
-function escortCustody(record, perception, self) {
+function escortCustody(record, perception, self, friendlyRows = null) {
   if (self?.swarmSpecialistKind === 'warden') {
     // The bounded sensor hint comes from the same sticky candidate that owns the guard link.
     // No second nearest-friendly choice: that could screen another Warden or the wrong wave.
@@ -851,17 +877,9 @@ function escortCustody(record, perception, self) {
     if (record) record.custodyTargetId = ward?.id ?? null;
     return ward || null;
   }
-  if (!perception || !Array.isArray(perception.contacts)) return escortWard(perception, self);
+  if (!perception || !Array.isArray(perception.contacts)) return escortWard(perception, self, friendlyRows);
   const selfPos = self && self.pos ? self.pos : perception.self && perception.self.pos;
-  const candidates = [];
-  for (const contact of perception.contacts) {
-    if (!contact || contact.kind !== ContactKind.SHIP || contact.hostile === true) continue;
-    if (contact.alive !== true || contact.visible !== true || !contact.pos) continue;
-    const d = selfPos
-      ? Math.hypot(contact.pos.x - selfPos.x, contact.pos.z - selfPos.z)
-      : 0;
-    candidates.push({ contact, d });
-  }
+  const candidates = friendlyRows || escortFriendlyRows(perception, selfPos);
   if (!candidates.length) {
     if (record) record.custodyTargetId = null;
     return null;
@@ -896,11 +914,11 @@ function compareKeys(a, b) {
   return 0;
 }
 
-export function updateEscort(record, tick, perception, self, target, distance) {
+export function updateEscort(record, tick, perception, self, target, distance, friendlyRows = null) {
   const age = tick - record.phaseStartedTick;
   const swarm = self?.swarmSpecialistKind === 'warden';
   const tuning = SWARM_SPECIALIST_TUNING.warden;
-  const ward = escortCustody(record, perception, self);
+  const ward = escortCustody(record, perception, self, friendlyRows);
   // The screen point floats between ward and threat while a ward exists. Without one the warden
   // holds a defensive orbit of the threat itself (no flightPoint, guns live in the hold) — the
   // honest fail-closed end state, not a chase/flee pendulum.
@@ -1192,14 +1210,15 @@ export const CAPITAL_BROADSIDE_ACT_VARIANTS = Object.freeze({
   }),
 });
 
+// Immutable catalog index: the variant rows and their edge sets are frozen constants, so
+// their join keys resolve once here instead of per capital per step.
+const CAPITAL_VARIANT_BY_EDGES = new Map(
+  Object.values(CAPITAL_BROADSIDE_ACT_VARIANTS).map((variant) => [variant.matchTurretPhaseEdges.join(','), variant]));
+
 /** DUST P6: resolve a miniboss act variant by its authored turret-loss edge set, or null. */
 function capitalActVariantFor(turretPhaseEdges) {
   if (!Array.isArray(turretPhaseEdges) || !turretPhaseEdges.length) return null;
-  const key = turretPhaseEdges.join(',');
-  for (const variant of Object.values(CAPITAL_BROADSIDE_ACT_VARIANTS)) {
-    if (variant.matchTurretPhaseEdges.join(',') === key) return variant;
-  }
-  return null;
+  return CAPITAL_VARIANT_BY_EDGES.get(turretPhaseEdges.join(',')) || null;
 }
 
 /** The stage list actually driving this capital: a DUST act variant when its edges match, else the choreography table. */
@@ -1228,9 +1247,9 @@ function resolveCapitalStages(record, self) {
  * DUST P6: on the shared capital_broadside line, a matching act variant (above) supplies the
  * stages; the authored edges still drive stage advancement exactly as FB-020 describes.
  */
-function capitalStageFor(record, self) {
+function capitalStageFor(record, self, resolvedStages = null) {
   const edges = self && Array.isArray(self.turretPhaseEdges) ? self.turretPhaseEdges : [];
-  const stages = resolveCapitalStages(record, self);
+  const stages = resolvedStages || resolveCapitalStages(record, self);
   if (record.doctrineId === CombatDoctrineId.CAPITAL_BROADSIDE) {
     if (!edges.length) return stages[0];
     const lost = self && Number.isFinite(self.turretsLost) ? self.turretsLost : 0;
@@ -1248,10 +1267,13 @@ function capitalStageFor(record, self) {
 }
 
 export function updateCapitalBroadside(record, tick, self, distance) {
-  const stage = capitalStageFor(record, self);
+  // Resolve the driving stage list once for both the stage pick and its index (formerly
+  // resolved twice per step, variant-key joins included).
+  const stages = resolveCapitalStages(record, self);
+  const stage = capitalStageFor(record, self, stages);
   // DUST P6: the index must come from the stages actually driving this hull (a matched act
   // variant supplies its own list) — the base table's indexOf cannot see variant stage objects.
-  const stageIndex = resolveCapitalStages(record, self).indexOf(stage);
+  const stageIndex = stages.indexOf(stage);
   if (stageIndex > (record.bossStage || 0)) {
     // A new act begins: announce it through the charge telegraph even mid-broadside.
     record.bossStage = stageIndex;
@@ -1776,25 +1798,33 @@ export function isPointOnAttackLine(attackLine, point) {
   return cross <= attackLine.halfWidth;
 }
 
+// Band orderings are immutable tables: hoisted so per-contact scoring does not allocate
+// fresh ordering arrays for every contact in every selection pass.
+const BAND_LOW_MEDIUM_HIGH = Object.freeze(['low', 'medium', 'high']);
+const BAND_HIGH_MEDIUM_LOW = Object.freeze(['high', 'medium', 'low']);
+const BAND_CARGO_VALUE = Object.freeze(['empty', 'light', 'valuable', 'rich']);
+const BAND_MASS = Object.freeze(['light', 'medium', 'heavy', 'capital']);
+const BAND_TETHERABILITY = Object.freeze(['poor', 'fair', 'good', 'excellent']);
+
 function targetScore(doctrineId, contact, ward = null) {
   const threat = finite(contact.threat, 0);
   if (doctrineId === CombatDoctrineId.INTERCEPTOR_FLYBY) {
-    return threat * 5 + bandScore(contact.mobilityBand, ['low', 'medium', 'high']) * 2;
+    return threat * 5 + bandScore(contact.mobilityBand, BAND_LOW_MEDIUM_HIGH) * 2;
   }
   if (doctrineId === CombatDoctrineId.PACK_PURSUIT || doctrineId === CombatDoctrineId.SWARM_PACK) {
     // The pack votes for the closest soft thing: mobility over mass, so passes converge on one
     // hull instead of scattering across the formation.
-    return threat * 5 + bandScore(contact.mobilityBand, ['high', 'medium', 'low']) * 3;
+    return threat * 5 + bandScore(contact.mobilityBand, BAND_HIGH_MEDIUM_LOW) * 3;
   }
   if (doctrineId === CombatDoctrineId.MINE_LAYER_WAKE) {
     // The wake is the weapon: fast, valuable, predictable traffic outranks clean kills. Slow
     // heavies turn inside the seeded lane anyway.
-    return threat * 2 + bandScore(contact.cargoBand, ['empty', 'light', 'valuable', 'rich']) * 3
-      + bandScore(contact.mobilityBand, ['high', 'medium', 'low']) * 2;
+    return threat * 2 + bandScore(contact.cargoBand, BAND_CARGO_VALUE) * 3
+      + bandScore(contact.mobilityBand, BAND_HIGH_MEDIUM_LOW) * 2;
   }
   if (doctrineId === CombatDoctrineId.SHIELD_BREAKER) {
     // Spear the biggest shield wallet first — the lance is worth most against a full capacitor.
-    return threat * 4 + bandScore(contact.operationalMassBand, ['light', 'medium', 'heavy', 'capital']) * 2;
+    return threat * 4 + bandScore(contact.operationalMassBand, BAND_MASS) * 2;
   }
   if (doctrineId === CombatDoctrineId.ESCORT_SCREEN) {
     // Rate hostiles by how hard they press the ward, not by what they are worth to me: a light
@@ -1824,15 +1854,15 @@ function targetScore(doctrineId, contact, ward = null) {
     // free. That is a nudge, not a hijack: a heavy, rich, easily-lassoed hull still outranks a
     // lined empty scout, and a raider never abandons a good target to chase a bad tethered one.
     return threat + (contact.tethered ? TETHERED_PREY_BONUS : 0) +
-      bandScore(contact.operationalMassBand, ['light', 'medium', 'heavy', 'capital']) * 2 +
-      bandScore(contact.cargoBand, ['empty', 'light', 'valuable', 'rich']) * 2 +
-      bandScore(contact.tetherabilityBand, ['poor', 'fair', 'good', 'excellent']) * 2;
+      bandScore(contact.operationalMassBand, BAND_MASS) * 2 +
+      bandScore(contact.cargoBand, BAND_CARGO_VALUE) * 2 +
+      bandScore(contact.tetherabilityBand, BAND_TETHERABILITY) * 2;
   }
   if (doctrineId === CombatDoctrineId.FIELD_ANCHOR_CONTROLLER) {
-    return threat * 4 + (3 - bandScore(contact.mobilityBand, ['low', 'medium', 'high'])) * 3 +
-      bandScore(contact.cargoBand, ['empty', 'light', 'valuable', 'rich']);
+    return threat * 4 + (3 - bandScore(contact.mobilityBand, BAND_LOW_MEDIUM_HIGH)) * 3 +
+      bandScore(contact.cargoBand, BAND_CARGO_VALUE);
   }
-  return threat * 5 + (3 - bandScore(contact.mobilityBand, ['low', 'medium', 'high'])) * 2;
+  return threat * 5 + (3 - bandScore(contact.mobilityBand, BAND_LOW_MEDIUM_HIGH)) * 2;
 }
 
 function combatActorEligible(perception, doctrineId) {

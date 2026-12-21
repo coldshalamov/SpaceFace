@@ -15,6 +15,7 @@ import { createCinderglassJobPromptSystem } from './cinderglassJob/presentation.
 import { createBreakwaterSpurPromptSystem, mountBreakwaterSpurPresentation } from './breakwaterSpur/presentation.js';
 import * as THREE from 'three';
 import { getWorldFrame } from '../render/worldFrame.js';
+import { isSurvivalRunLive } from '../combat/adventureAttackReaders.js';
 
 const OWNERS = new WeakMap();
 const signature = offer => offer ? JSON.stringify(offer) : '';
@@ -120,7 +121,7 @@ export function mountProExperiencesBrowser(ctx = {}) {
       const { alpha } = worldFrame.bracket;
       ensureDisaster()?.update(alpha);
       const run = state.run;
-      if (run?.kind === 'survival' && run.phase !== 'inactive') {
+      if (isSurvivalRunLive(run)) {
         ninthMouthWorld?.destroy();
         ninthMouthWorld = null;
       } else if (scene) {

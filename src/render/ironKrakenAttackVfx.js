@@ -12,6 +12,8 @@ const colossalBeats = new Map(IRON_KRAKEN_COLOSSUS.score.beats.map(beat => [beat
 // The retained trawl uses its exact stern sector with the kinetic manipulator material.
 const KIND = Object.freeze({ siphon_jet: 0, arm_rake: 1, mantle_trawl: 1, ink_ring: 2 });
 const RELEASE_SECONDS = Object.freeze([0.46, 0.32, 0.62]);
+const ACT_ACCENT_SECONDS = 0.6;
+const CANCEL_OPEN_SECONDS = 0.5;
 let resources;
 
 function shared(geometry, name) {
@@ -269,6 +271,7 @@ export function createIronKrakenAttackVfx(root, profile) {
     reducedMotion: false, reducedFlash: false, disposed: false, aperture: 'off' };
   const frame = {};
   let disposed = false, lastClock = null, ownerId = null, fightId = null;
+  let lastAct = null, accentAt = null;
 
   function clear() {
     for (let i = 0; i < slots.length; i++) {
@@ -276,7 +279,8 @@ export function createIronKrakenAttackVfx(root, profile) {
       slot.castId = null; slot.material.uniforms.uActive.value = 0;
       slot.material.uniforms.uCoverage.value = 0;
     }
-    aperture.visible = false; apertureMaterial.emissiveIntensity = 0;
+    aperture.visible = false; apertureMaterial.emissiveIntensity = 0; aperture.scale.set(1, 1, 1);
+    lastAct = accentAt = null;
     diagnostics.activeCount = diagnostics.releasingCount = 0;
     diagnostics.phase = 'idle'; diagnostics.aperture = 'off';
   }
@@ -304,7 +308,9 @@ export function createIronKrakenAttackVfx(root, profile) {
       || !fight || fight.suspended || fight.terminal) { clear(); return diagnostics; }
     const cast = fight.cast, beat = cast ? beats.get(cast.beatId) : null;
     const kind = beat ? KIND[beat.id] : undefined;
-    const active = fight.phase === 'active' && cast?.fired === true && kind !== undefined;
+    // The main-thread projection carries the score's phase but not `fired`; the score only enters
+    // 'active' by firing. A cast that says it has not fired still never draws an attack.
+    const active = fight.phase === 'active' && cast?.fired !== false && kind !== undefined;
     const age = beat ? Math.max(0, fight.clock - cast.startedAt - beat.tellTicks) / 60 : 0;
     const progress = beat ? clamp(age / (beat.activeTicks / 60)) : 0;
     diagnostics.phase = active ? 'active' : fight.phase;
@@ -360,10 +366,30 @@ export function createIronKrakenAttackVfx(root, profile) {
       const remaining = recovery.startedAt + recovery.durationTicks - fight.clock;
       recoveryGlow = smooth(remaining / 18);
     }
-    aperture.visible = charge > .015 || !!active || recoveryGlow > .015;
-    apertureMaterial.emissiveIntensity = (charge * .32 + (active ? .42 : 0) + recoveryGlow * 1.45)
+    // One accent per act the fight really enters. Any live attack or open weak point takes the
+    // throat back at once, so the change can never cover a danger.
+    const act = Number.isInteger(fight.actIndex) ? fight.actIndex : null;
+    if (act !== null) {
+      if (lastAct !== null && lastAct >= 0 && act > lastAct) accentAt = clock;
+      lastAct = act;
+    }
+    if (cast || recovery) accentAt = null;
+    const accentAge = accentAt === null ? 1 : (clock - accentAt) / ACT_ACCENT_SECONDS;
+    if (accentAge >= 1) accentAt = null;
+    const accent = accentAge >= 1 ? 0 : reducedMotion ? 1 : Math.sin(accentAge * Math.PI);
+    // The throat iris closes as pressure builds, opens for the discharge, and springs wide open
+    // when a counter stops the attack. Reduced motion steps through held sizes.
+    const load = reducedMotion ? Math.floor(charge * 3) / 3 : charge;
+    const opened = recovery && recovery.cancelled === true
+      ? clamp(1 - (fight.clock - recovery.startedAt) / 60 / CANCEL_OPEN_SECONDS) : 0;
+    const iris = active ? 1.12 : 1 - .18 * load
+      + .2 * (reducedMotion ? Math.ceil(opened) : opened) + .16 * accent;
+    aperture.scale.set(1, iris, iris);
+    aperture.visible = charge > .015 || !!active || recoveryGlow > .015 || accent > .015;
+    apertureMaterial.emissiveIntensity = (charge * .32 + (active ? .42 : 0) + recoveryGlow * 1.45 + accent * .9)
       * (reducedFlash ? .32 : 1);
-    diagnostics.aperture = recoveryGlow > .015 ? 'recovery' : charge > .015 ? 'charge' : active ? 'active' : 'off';
+    diagnostics.aperture = recoveryGlow > .015 ? 'recovery' : charge > .015 ? 'charge'
+      : active ? 'active' : accent > .015 ? 'act' : 'off';
     return diagnostics;
   }
 

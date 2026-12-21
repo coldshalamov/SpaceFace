@@ -2,6 +2,7 @@
 // physical cargo owners; scanner may import Hail before the runtime is composed.
 import { activityPocketById } from '../data/sectorActivityPockets.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
+import { worldRecordCandidates } from './livingWorldViews.js';
 export const CHARON_SUPPLY = Object.freeze({
   sectorId: 'sector_charon_expanse',
   pocketId: 'charon_colony_barge',
@@ -21,9 +22,20 @@ export const charonSupplyBook=s=>s.traffic?.charonSalvageSupply;
 export const charonSupplyQuantity=(b,field)=>b.pods.reduce((n,r)=>n+r[field],0);
 const live=charonSupplyLive,book=charonSupplyBook,quantity=charonSupplyQuantity;
 export function charonSupplyActorLife(b,slot){return actorLives.get(b)?.get(slot);}
+// Record-scoped fast path: worldRecordCandidates returns its scratch only on
+// the count===1 + current-source + size proof; re-verify live() and the slot
+// predicate on the candidate, else fall through to the original filters.
+const wrScratch = [];
 function actor(s, slot, recordId = null) {
-  const rows = s.entityList.filter(e => live(s, e) && e.data?.activityActorSlotId === slot && (!recordId || e.data.worldRecordId === recordId));
-  if (rows.length !== 1 || s.entityList.filter(e => live(s, e) && e.data?.worldRecordId === rows[0].data.worldRecordId).length !== 1) return null;
+  let rows = null;
+  if (recordId != null) {
+    const candidates = worldRecordCandidates(s, recordId, wrScratch);
+    if (candidates === wrScratch && wrScratch.length === 1 && live(s, wrScratch[0]) && wrScratch[0].data?.activityActorSlotId === slot && wrScratch[0].data?.worldRecordId === recordId) rows = wrScratch;
+  }
+  if (!rows) {
+    rows = s.entityList.filter(e => live(s, e) && e.data?.activityActorSlotId === slot && (!recordId || e.data.worldRecordId === recordId));
+    if (rows.length !== 1 || s.entityList.filter(e => live(s, e) && e.data?.worldRecordId === rows[0].data.worldRecordId).length !== 1) return null;
+  }
   const e = rows[0],
     b = book(s);
   if (b && !b.blocked) {

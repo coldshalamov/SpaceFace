@@ -2,7 +2,7 @@ import { applyCounterplayPhysical } from '../ai/counterplay/adapterPatch.js';
 import { releaseGlassRaider } from '../missions/starterWorkday.js';
 import { releaseBlindPass } from '../missions/starterWaspRoute.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
-import { queryLane } from '../core/entityQuery.js';
+import { entityListPosition, queryLane } from '../core/entityQuery.js';
 import { isSlateCore, snapshotSlateCore, restoreSlateCore, retireSlateCore, parkSlateCore, materializeSlateAftermath, validSlateAftermath } from '../missions/slateCoreWorksite.js';
 import { isWeighingOperation, weighingEvidence, WEIGHING_OPENING } from '../missions/weighingWorksite.js';
 import { isMawWorksite, snapshotMawWorksite, restoreMawWorksite, parkMawWorksite, hasMawReceiving, retireMawWorksite, materializeMawAftermath, validMawAftermath, mawHandlingRead } from '../missions/mawWorksite.js';
@@ -11,7 +11,8 @@ import { isTenderRivalHull, isTenderRivalRecord, releaseTenderRivalHull } from '
 import { isSpineBreakOperation } from '../missions/spineBreakWorksite.js';
 import { snapshotFurnaceWorksite, retireFurnaceWorksite, syncFurnaceWorksite, snapshotFurnaceAftermath, restoreFurnaceAftermath, normalizeFurnaceAftermath, materializeFurnaceAftermath } from '../missions/furnaceWorksiteRuntime.js';
 import { authoredFurnaceWorksite } from '../missions/furnaceWorksite.js';
-import { furnaceSettlementFromMission } from '../story/campaign47a/campaignReceipts.js';
+import { kesslerPlateRead, kesslerTrueRead } from '../characters/kesslerRules.js';
+import { furnaceCableSliver, furnaceSettlementFromMission } from '../story/campaign47a/campaignReceipts.js';
 import { ALLOY_SEAL } from '../story/campaign47a/embodiedMissions.js';
 // Row 413 extraction — methods moved verbatim out of missions.js;
 // spread back onto the missions object, so `this` still binds to the system at call time.
@@ -1620,6 +1621,14 @@ export const missionStoryOps = {
     // Spawn (or re-spawn after load) deferred targets for any active mission keyed to this sector.
     // Continue order: world rematerializes mission_target records first; adopt those live IDs
     // before any fresh spawn so targetEntityIds (cleared on deserialize) do not duplicate.
+    // Producer-owned single-pass join: _adoptLiveMissionTargets normally re-walks every
+    // living actor per mission (O(missions × actors) over a just-restored populated
+    // sector). This pass instead walks each view once and buckets by durable mission
+    // identity; the buckets die with the pass (no retained cache) and the entity-index
+    // version rebuilds them if anything spawned or left between slices — including
+    // this pass's own earlier spawns. An aborted pass (iterator.return) discards the
+    // object with its frame, and passKey below is still never stored for it.
+    let passLists = null;
     for (const m of (this.state.missions.active || []).slice()) {
       if (m.status !== 'active' || !m.needsTargets) continue;
       if (m.destSectorId !== sectorId) continue;
@@ -1629,7 +1638,9 @@ export const missionStoryOps = {
       // _spawnTargetsFor re-runs the adopt + cast-reattach itself — the explicit adopt
       // here duplicated its living-actor scan for identical output.
       if (m.objectiveProgress < m.objectiveTarget || isSpineBreakOperation(m)) {
-        this._spawnTargetsFor(m);
+        const version = entityIndexVersion(this.state);
+        if (!passLists || passLists._v !== version) passLists = { _v: version };
+        this._spawnTargetsFor(m, passLists);
       }
       yield 'mission-targets';
     }
@@ -1684,6 +1695,7 @@ export const missionStoryOps = {
       if (authoredCinderRoute(m) || isCapitalBossMission(m)) continue;
       if (m.destSectorId === sectorId && parkSlateCore(this, m)) continue;
       if (m.destSectorId === sectorId && parkMawWorksite(this, m)) continue;
+      if (m.destSectorId === sectorId && this._parkRopeBoulder?.(m)) continue;
       if (m.needsTargets && m.destSectorId === sectorId) {
         if (m.params?.workingBattlefield) snapshotWorkingBattlefield(this, m);
         snapshotReckoning(this, m);
@@ -1796,9 +1808,11 @@ export const missionStoryOps = {
     const rough = Math.hypot(v?.x || 0, v?.z || 0) > ALLOY_SEAL.safeSpeed;
     m.params.completionMethod = rough ? 'partial_settle' : 'sealed_delivery';
     if (rough) m.reward_cr = Math.round(m.reward_cr * ALLOY_SEAL.damagedPay / ALLOY_SEAL.fullPay);
+    // cargo:delivered has seated this crate, but the pilot has yet to visit the plate.
+    const crate = this.state.entityList.find(e => e.alive && e.data?.kesslerDelivered && !e.data.kesslerRead);
+    const tip = crate ? ` Stamp ${kesslerTrueRead(crate.mass).toFixed(1)} t. Scale 4 will show ${kesslerPlateRead(crate.mass).toFixed(1)} t. Watch.` : '';
     this.bus.emit('comms:popup', { id: 'alloy_seal_' + m.id, sender: 'KESSLER', category: 'story',
-      text: rough ? `Six alloys. One cracked seal. ${m.reward_cr} cr. Next time, use the brakes.`
-        : `Seal intact. ${m.reward_cr} cr. You could land on a sleeping dog.`,
+      text: `${rough ? 'Cracked seal' : 'Seal intact'}. Kessler paid ${m.reward_cr} cr.${tip}`,
       ttl: 7, persist: true });
   },
 
@@ -1880,6 +1894,17 @@ export const missionStoryOps = {
       ...(furnaceSettlement || {}),
     }, this.state.simTime || 0);
     if (!observed || !observed.ok) return false;
+    // Only the newly accepted furnace step can spend the filed sliver.
+    if (observed.stepId === 'infested' && observed.receipt?.furnaceMissionId === String(m.id)) {
+      const sliver = furnaceCableSliver(this.state);
+      if (sliver) {
+        const gift = this.registry?.get?.('runSession')?.fitStoryGrip?.(observed.stepId) || '';
+        this.bus.emit('comms:popup', {
+          id: 'furnace_grip_' + m.id, sender: 'CR-FEED', category: 'story', ttl: 9, persist: true,
+          text: sliver + '.' + gift,
+        });
+      }
+    }
     // The recorded alloy handoff, not the raw delivery event, owns Mira's one-line
     // pointer — the authored line rides the same comms seam as every step handoff.
     if (beat.beat === 1 && observed.stepId === 'alloy_run') {
@@ -2004,9 +2029,12 @@ export const missionStoryOps = {
       if (beat.beat === 1 && res.stepId === 'scale_4') {
         // Only the ordered Scale 4 variance receipt points Book 1 to its existing Ceres job.
         const handoff = commsForBeat(1, { variant: 'step_handoff' })[0];
+        const { plateRead, trueRead } = res.receipt;
+        const slip = Number.isFinite(plateRead) && Number.isFinite(trueRead)
+          ? `Scale 4 · ${plateRead.toFixed(1)} t against ${trueRead.toFixed(1)} t stamped. ` : '';
         if (handoff) this.bus.emit('comms:popup', {
           id: handoff.id, sender: handoff.sender, category: 'story', ttl: 10, persist: true,
-          text: handoff.text,
+          text: slip + handoff.text,
         });
       } else if (beat.beat === 2 && res.stepId === 'compost') {
         this.bus.emit('comms:popup', {
@@ -2397,8 +2425,8 @@ export const missionStoryOps = {
       for (let i = 0; i < wrecks.length; i++) {
         const entity = wrecks[i];
         if (!entity || entity.alive === false || entity.type !== 'wreck'
-          || entities.get(entity.id) !== entity || !Array.isArray(state.entityList)
-          || !state.entityList.includes(entity)) continue;
+          || entities.get(entity.id) !== entity
+          || entityListPosition(state.entityList, entity) < 0) continue;
         const data = entity.data;
         if (data && data.contract47aSkim === true && data.scanLabel === label
           && data.salvagePool && Number(data.salvagePool.cmdty_alloys) === 1) {
@@ -2637,6 +2665,15 @@ export const missionStoryOps = {
         const amount = beat.beat === 0 && story.flags?.contract_47a_tug_outcome === 'lost'
           ? Math.round(beat.reward.credits * 0.6) : beat.reward.credits;
         this.bus.emit('economy:grantCredits', { amount, reason: `story:${beat.id}` });
+        if (beat.beat === 0 && ['lost', 'won'].includes(story.flags?.contract_47a_tug_outcome)) {
+          const lost = story.flags.contract_47a_tug_outcome === 'lost';
+          this.bus.emit('comms:popup', {
+            id: 'b0_47a_payment', sender: 'HELIOS', category: 'story', ttl: 9, persist: true,
+            text: lost
+              ? `Kessler paid ${amount} CR for the report only. Sample stolen. Helios Jobs → tow 47-A to Ceres Refinery.`
+              : `Kessler paid ${amount} CR in full. Helios received the 12.4 t sample.`,
+          });
+        }
       }
       if (beat.reward.rp && !options.skipCredits) {
         // Missions is the sole positive RP writer — beat 0's field sample is the tutorial's

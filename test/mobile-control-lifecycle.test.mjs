@@ -213,7 +213,11 @@ for (const lane of ['local', 'worker']) {
       win.dispatch(makeEvent('pointer' + type, {
         pointerId, pointerType: 'touch', clientX, clientY, target, timeStamp: (ms += 16),
       }));
-    const sample = () => frames.splice(0).forEach(fn => fn());
+    const sample = () => {
+      frames.splice(0).forEach(fn => fn());
+      // The display loop now samples the worker surface, even between fixed steps.
+      surface?.tick(ms += 16);
+    };
     const tick = () => { sample(); return step(); };
     try {
       if (lane === 'worker') {

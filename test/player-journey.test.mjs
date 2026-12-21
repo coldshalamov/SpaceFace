@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   PLAYER_JOURNEY_ROWS,
+  attemptStartupRecovery,
   evaluateContextRecovery,
   evaluateFlightResume,
   evaluateFocusChange,
@@ -20,6 +21,7 @@ import {
   summarizeReleaseEvidence,
   validatePlayerJourneyReport,
 } from '../scripts/lib/playerJourney.mjs';
+import { selectSwarmStarterAndGun } from '../scripts/player-truth/routes.mjs';
 
 const PROBE = fileURLToPath(new URL('../scripts/probe-player-build.mjs', import.meta.url));
 const WEB_ROOT = '/fixture/build/web';
@@ -44,7 +46,7 @@ function journeyReport(overrides = {}) {
 
 test('the journey contract keeps the door rows last and requires both modes plus recovery rows', () => {
   assert.equal(PLAYER_JOURNEY_ROWS.at(-1), 'ADVENTURE_CONTROL');
-  for (const name of ['TITLE', 'SWARM_RUN_OVER', 'NO_CONSOLE_ERRORS', 'TITLE_RETURN', 'SWARM_RESUME',
+  for (const name of ['TITLE', 'SWARM_STARTER_SELECTED', 'SWARM_RUN_OVER', 'NO_CONSOLE_ERRORS', 'TITLE_RETURN', 'SWARM_RESUME',
     'SWARM_FOCUS', 'SWARM_GRAPHICS_RECOVERY', 'SWARM_AGAIN_FRESH',
     'SWARM_FLIGHT', 'SWARM_AGAIN_FLIGHT', 'ADVENTURE_FLIGHT', 'ADVENTURE_THRUST', 'ADVENTURE_CONTROL']) {
     assert.equal(PLAYER_JOURNEY_ROWS.filter(row => row === name).length, 1, name);
@@ -89,6 +91,9 @@ test('a missing or duplicate journey row is named, including the landing fixture
   const partial = journeyReport({ results: journeyReport().results.slice(0, -1) });
   assert.throws(() => validatePlayerJourneyReport(partial, { webRoot: WEB_ROOT }),
     /Missing or duplicate player check ADVENTURE_CONTROL/);
+  const noStarter = journeyReport({ results: journeyReport().results.filter(row => row.name !== 'SWARM_STARTER_SELECTED') });
+  assert.throws(() => validatePlayerJourneyReport(noStarter, { webRoot: WEB_ROOT }),
+    /Missing or duplicate player check SWARM_STARTER_SELECTED/);
 });
 
 test('a missing admission recovery retries once with public controls, then refuses', () => {
@@ -101,6 +106,142 @@ test('a missing admission recovery retries once with public controls, then refus
   assert.equal(second.action, 'fail');
   assert.match(second.reason, /again after Retry/);
   assert.match(second.reason, /admission/);
+});
+
+function startupRecoveryRig({
+  observation, secondObservation = null, verifyFlightAdapter = true, door = 'SWARM',
+  clickResult = true, clickError = null, waitError = null,
+} = {}) {
+  const rig = { clicks: 0, waits: 0, waitArgs: [], rows: [], traces: [], clock: 1000 };
+  rig.args = {
+    observation,
+    door,
+    verifyFlightAdapter,
+    clickRetry: async () => {
+      rig.clicks += 1;
+      if (clickError) throw clickError;
+      return clickResult;
+    },
+    waitForLaunch: async (retrySince) => {
+      rig.waits += 1;
+      rig.waitArgs.push(retrySince);
+      rig.clock += 1500;
+      if (waitError) throw waitError;
+      return secondObservation;
+    },
+    record: (name, pass, detail) => rig.rows.push({ name, pass, detail }),
+    trace: message => rig.traces.push(message),
+    now: () => rig.clock,
+  };
+  return rig;
+}
+
+const FIRST_FAILURE_OBSERVATION = {
+  startupFailure: { stage: 'admission', code: 'OPENING_ADMISSION', message: 'missing admission' },
+};
+
+test('startup recovery leaves a clean launch untouched', async () => {
+  const clean = { opening: 'clean' };
+  const rig = startupRecoveryRig({ observation: clean, secondObservation: { opening: 'other' } });
+  assert.equal(await attemptStartupRecovery(rig.args), clean);
+  assert.equal(rig.clicks, 0);
+  assert.equal(rig.waits, 0);
+  assert.deepEqual(rig.rows, []);
+  assert.deepEqual(rig.traces, []);
+});
+
+test('startup recovery leaves a failure untouched when the flight adapter is off', async () => {
+  const rig = startupRecoveryRig({
+    observation: FIRST_FAILURE_OBSERVATION, verifyFlightAdapter: false,
+    secondObservation: { opening: 'clean' },
+  });
+  assert.equal(await attemptStartupRecovery(rig.args), FIRST_FAILURE_OBSERVATION);
+  assert.equal(rig.clicks, 0);
+  assert.equal(rig.waits, 0);
+  assert.deepEqual(rig.rows, []);
+});
+
+test('startup recovery records an unavailable Retry button once and does not wait', async () => {
+  const rig = startupRecoveryRig({ observation: FIRST_FAILURE_OBSERVATION, clickResult: false });
+  assert.equal(await attemptStartupRecovery(rig.args), FIRST_FAILURE_OBSERVATION);
+  assert.equal(rig.clicks, 1);
+  assert.equal(rig.waits, 0);
+  assert.equal(rig.rows.length, 1);
+  assert.equal(rig.rows[0].name, 'STARTUP_RECOVERY');
+  assert.equal(rig.rows[0].pass, false);
+  assert.match(rig.rows[0].detail, /admission\/OPENING_ADMISSION/);
+  assert.match(rig.rows[0].detail, /Retry button unavailable/);
+});
+
+test('startup recovery records the actual click failure once and does not wait', async () => {
+  const rig = startupRecoveryRig({
+    observation: FIRST_FAILURE_OBSERVATION, clickError: new Error('click exploded 42'),
+  });
+  assert.equal(await attemptStartupRecovery(rig.args), FIRST_FAILURE_OBSERVATION);
+  assert.equal(rig.clicks, 1);
+  assert.equal(rig.waits, 0);
+  assert.equal(rig.rows.length, 1);
+  assert.equal(rig.rows[0].pass, false);
+  assert.match(rig.rows[0].detail, /admission\/OPENING_ADMISSION/);
+  assert.match(rig.rows[0].detail, /Retry click failed: click exploded 42/);
+  assert.ok(rig.traces.some(message => /Retry click failed: click exploded 42/.test(message)));
+});
+
+test('startup recovery returns the recovered flight with exactly one passing row', async () => {
+  const recovered = { opening: 'clean-after-retry' };
+  const rig = startupRecoveryRig({ observation: FIRST_FAILURE_OBSERVATION, secondObservation: recovered });
+  const result = await attemptStartupRecovery(rig.args);
+  assert.equal(result, recovered);
+  assert.equal(rig.clicks, 1);
+  assert.equal(rig.waits, 1);
+  assert.deepEqual(rig.waitArgs, [1000]);
+  assert.deepEqual(rig.rows, [{
+    name: 'STARTUP_RECOVERY', pass: true,
+    detail: 'Retry recovered SWARM from admission/OPENING_ADMISSION in 1.5 s',
+  }]);
+  // The returned clean observation is what the probe reveal path and its
+  // existing control checks continue with.
+  assert.equal(result.startupFailure, undefined);
+  assert.equal(evaluateFlightResume({ pauseVisible: false, screensHidden: true,
+    speedBefore: 12, speedAfter: 34, thrustOnLine: true }).pass, true);
+});
+
+test('startup recovery names the different second failure, not the first', async () => {
+  const second = {
+    startupFailure: { stage: 'residency', code: 'RESIDENCY_LOST', message: 'second exploded' },
+  };
+  const rig = startupRecoveryRig({ observation: FIRST_FAILURE_OBSERVATION, secondObservation: second });
+  await assert.rejects(attemptStartupRecovery(rig.args), error => {
+    assert.match(error.message, /Loading interrupted after Retry/);
+    assert.match(error.message, /launch failed again after Retry at residency \(RESIDENCY_LOST\)/);
+    assert.match(error.message, /first: admission\/OPENING_ADMISSION/);
+    assert.match(error.message, /second: residency\/RESIDENCY_LOST/);
+    assert.match(error.message, /second exploded/);
+    return true;
+  });
+  assert.equal(rig.clicks, 1);
+  assert.equal(rig.waits, 1);
+  assert.deepEqual(rig.waitArgs, [1000]);
+  assert.equal(rig.rows.length, 1);
+  assert.equal(rig.rows[0].name, 'STARTUP_RECOVERY');
+  assert.equal(rig.rows[0].pass, false);
+  assert.match(rig.rows[0].detail, /first: admission\/OPENING_ADMISSION/);
+  assert.match(rig.rows[0].detail, /second: residency\/RESIDENCY_LOST/);
+  assert.match(rig.rows[0].detail, /second exploded/);
+});
+
+test('startup recovery records a rejected second wait with its cause and rethrows it', async () => {
+  const sentinel = new Error('launch wait timed out');
+  const rig = startupRecoveryRig({ observation: FIRST_FAILURE_OBSERVATION, waitError: sentinel });
+  await assert.rejects(attemptStartupRecovery(rig.args), error => error === sentinel);
+  assert.equal(rig.clicks, 1);
+  assert.equal(rig.waits, 1);
+  assert.deepEqual(rig.waitArgs, [1000]);
+  assert.equal(rig.rows.length, 1);
+  assert.equal(rig.rows[0].name, 'STARTUP_RECOVERY');
+  assert.equal(rig.rows[0].pass, false);
+  assert.match(rig.rows[0].detail, /admission\/OPENING_ADMISSION/);
+  assert.match(rig.rows[0].detail, /launch wait timed out/);
 });
 
 test('a resumed pause returns control with the same thrust line', () => {
@@ -276,6 +417,87 @@ test('the player-visible UI reader reports a live flight and stale overlay fixtu
   const loading = readPlayerJourneyUiState();
   assert.equal(loading.hudVisible, false);
   assert.equal(loading.bootOverlayVisible, true);
+});
+
+test('the same root in relative and absolute form passes; a different root still refuses', () => {
+  const absolute = join(process.cwd(), 'build', 'web');
+  const report = journeyReport({ webRoot: absolute });
+  assert.equal(validatePlayerJourneyReport(report, { webRoot: 'build/web' }).schema, 'spaceface.playerJourney.v1');
+  assert.throws(() => validatePlayerJourneyReport(report, { webRoot: 'build/web-other' }),
+    /Invalid player-bundle report or wrong retail root/);
+});
+
+test('a relative report root refuses even when it resolves to the judged root', () => {
+  const absolute = join(process.cwd(), 'build', 'web');
+  for (const relativeRoot of ['build/web', '.', './build/web']) {
+    assert.throws(() => validatePlayerJourneyReport(journeyReport({ webRoot: relativeRoot }), { webRoot: absolute }),
+      /Invalid player-bundle report or wrong retail root/, relativeRoot);
+  }
+});
+
+// The starter-yard steps were the retail boot gate's private Swarm route (moved here
+// under GATE-15: one journey, one door implementation in player-truth/routes.mjs).
+// This fixture drives that real helper through a fake page, exactly as the probe calls it.
+function swarmYardRig({ walkChanges = true } = {}) {
+  let starterId = 'starter_wasp';
+  let gunDefId = 'wpn_autocannon_s';
+  const actions = [];
+  const hitch = 'button[data-starter-id="starter_hitch"]';
+  const shipControls = new Map([
+    [hitch, {
+      click: async () => { starterId = 'starter_hitch'; actions.push('click Hitch'); },
+      press: async (key) => {
+        assert.deepEqual([key, starterId], ['Enter', 'starter_mule']);
+        starterId = 'starter_hitch'; actions.push('press Hitch');
+      },
+    }],
+    [`${hitch}[aria-pressed="true"]`, { waitFor: async () => assert.equal(starterId, 'starter_hitch') }],
+    ['button[data-starter-id][aria-pressed="true"]', {
+      press: async (key) => {
+        assert.deepEqual([key, starterId], ['ArrowRight', 'starter_hitch']);
+        if (walkChanges) starterId = 'starter_mule';
+        actions.push('step yard');
+      },
+      getAttribute: async (name) => { assert.equal(name, 'data-starter-id'); return starterId; },
+    }],
+  ]);
+  const gunRow = {
+    locator(selector) {
+      assert.equal(selector, '[role="radio"][aria-checked="true"]');
+      return { getAttribute: async (name) => { assert.equal(name, 'data-value'); return gunDefId; } };
+    },
+    getByRole(role, { name }) {
+      assert.deepEqual([role, name], ['button', 'Next starting gun']);
+      return { click: async () => { gunDefId = 'wpn_pulse_laser_s'; actions.push('pick gun'); } };
+    },
+  };
+  const front = {
+    waitFor: async ({ state }) => assert.equal(state, 'visible'),
+    locator(selector) { assert.equal(selector, '[data-pick="gun"]'); return gunRow; },
+    getByRole(role, { name }) {
+      assert.deepEqual([role, name], ['region', 'Choose your ship']);
+      return { locator: selector => shipControls.get(selector) };
+    },
+  };
+  const page = { locator(selector) {
+    assert.equal(selector, '[data-screen="crucible"][data-door-view="play"] .sf-play');
+    return front;
+  } };
+  return { page, actions };
+}
+
+test('the Swarm door yard picks the default starter and changes the starting gun', async () => {
+  const { page, actions } = swarmYardRig();
+  const setup = await selectSwarmStarterAndGun(page, { timeoutMs: 1_000 });
+  assert.deepEqual(actions, ['click Hitch', 'step yard', 'press Hitch', 'pick gun']);
+  assert.deepEqual(setup, { starterId: 'starter_hitch', hullId: 'ship_kestrel', gunDefId: 'wpn_pulse_laser_s' });
+});
+
+test('a yard that does not walk on ArrowRight refuses instead of launching the wrong starter', async () => {
+  const { page, actions } = swarmYardRig({ walkChanges: false });
+  await assert.rejects(selectSwarmStarterAndGun(page, { timeoutMs: 1_000 }),
+    /Ship ArrowRight did not select the next starter/);
+  assert.deepEqual(actions, ['click Hitch', 'step yard']);
 });
 
 test('the probe runner prints its usage and refuses bad arguments before touching the lock or output', () => {

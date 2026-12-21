@@ -13,7 +13,9 @@ import { circuitRoundFor } from './survivalCircuit.js';
 import { swarmKillPayMultiplier } from './swarmChain.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
-import { SWARM_MULTI_WINDOW_S } from '../data/swarmJuice.js';
+import {
+  SWARM_MULTI_WINDOW_S, SWARM_PHYSICAL_CAUSE_WORDS, SWARM_PHYSICAL_WEAPON_CAUSES, SWARM_ROOM_KILL_PAY,
+} from '../data/swarmJuice.js';
 import { foundryHallContains, foundryHallOnPartition } from '../data/foundryHall.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
@@ -58,35 +60,17 @@ function castScrapWake(state, rewards, drops, pos, vel) {
 export function estimateBoardScore({ gunKills = 0, physicsKills = 0, stuntPoints = 0, playerPhysics = true, threatClass = 'fodder' } = {}) {
   return (Math.max(0, Math.trunc(gunKills)) + (playerPhysics ? Math.max(0, Math.trunc(physicsKills)) : 0)) * threatReward(threatClass).baseScore + Math.max(0, Math.floor(stuntPoints));
 }
-// Contact and environment are the physical cause even when a weapon id rode along
-// on the same receipt. Anything else is that weapon's display name, never its id.
-const PHYSICAL_CAUSE_WORDS = Object.freeze({
-  direct_contact: 'Ram',
-  environment: 'The environment',
-  massline_throw: 'Thrown mass',
-  rope_throw: 'Thrown mass',
-  massline_whip: 'Massline whip',
-  ram_plate: 'Ram Plate',
-  tow_flail: 'Tow Flail',
-  terrain_collision: 'The arena',
-  ship_collision: 'Collision',
-  body_collision: 'Thrown mass',
-  chain_detonation: 'Chain blast',
-  hull_accretion: 'Hull Accretion',
-});
 const WEAPON_NAME_BY_ID = new Map([
   ...WEAPONS.filter((def) => def && def.id && def.name).map((def) => [def.id, def.name]),
   ...MODULES.filter((def) => def && def.id && def.name).map((def) => [def.id, def.name]),
-  ['mod_mass_flail_rig', 'Tow Flail'],
 ]);
 
 // THE ROOM PAYS (04_SWARM.md §5, release list 2026-11-19): a Swarm kill by the room — a throw,
 // a ram, a wall, the furnace, a chain blast — pays 2.5x the Scrap and experience of a gun kill,
 // and a champion (the boss of a fifth round) pays like a boss.
-export const SWARM_ROOM_KILL_PAY = 2.5;
+export { SWARM_ROOM_KILL_PAY };
 export const SWARM_BOSS_SCRAP_MULT = 5;
 export const SWARM_BOSS_KILL_XP = 100;
-const ROOM_KILL_PHRASES = new Set(Object.values(PHYSICAL_CAUSE_WORDS));
 
 function provenanceTag(receipt) {
   if (!receipt) return '';
@@ -95,41 +79,49 @@ function provenanceTag(receipt) {
   return '';
 }
 
-function physicalCauseWord(receipt) {
-  return PHYSICAL_CAUSE_WORDS[provenanceTag(receipt)] || null;
+function physicalTag(tag) {
+  return tag && Object.hasOwn(SWARM_PHYSICAL_CAUSE_WORDS, tag) ? tag : null;
 }
 
-function rewardCausePhrase(payload, victim, tick, observeOnly = false) {
-  if (payload?.presentation?.cause === 'body_collision') return PHYSICAL_CAUSE_WORDS.body_collision;
+function physicalCause(tag) {
+  return { physicalTag: tag, phrase: SWARM_PHYSICAL_CAUSE_WORDS[tag] };
+}
+
+// A kill's cause: `physicalTag` names a physical end (a room kill) and decides pay;
+// `phrase` is only what the earn line shows. Contact and environment are the physical
+// cause even when a weapon id rode along on the same receipt.
+function rewardCause(payload, victim, tick, observeOnly = false) {
+  if (payload?.presentation?.cause === 'body_collision') return physicalCause('body_collision');
   const onBody = victim ? readRecentImpulseProvenance(victim, tick, undefined, observeOnly) : null;
   const onEvent = payload && payload.provenance && typeof payload.provenance === 'object'
     ? payload.provenance : null;
-  const receipt = physicalCauseWord(onBody) ? onBody
-    : (physicalCauseWord(onEvent) ? onEvent : (onBody || onEvent || payload));
+  const receipt = onBody || onEvent || payload;
   if (!receipt) return null;
-  const physical = physicalCauseWord(receipt);
-  if (physical) return physical;
+  const physical = physicalTag(provenanceTag(onBody)) || physicalTag(provenanceTag(onEvent))
+    || physicalTag(provenanceTag(receipt));
+  if (physical) return physicalCause(physical);
   // A machine emits a terrain death without a native contact surface.
   // The prior weapon push establishes credit, while the machine sets the bounty.
   const presentation = payload?.presentation;
   if (presentation?.cause === 'terrain_collision' && presentation.surface === null) {
-    return PHYSICAL_CAUSE_WORDS.terrain_collision;
+    return physicalCause('terrain_collision');
   }
   const weaponId = typeof receipt.weaponId === 'string' ? receipt.weaponId
     : (typeof payload?.weaponId === 'string' ? payload.weaponId : '');
+  const physicalKit = Object.hasOwn(SWARM_PHYSICAL_WEAPON_CAUSES, weaponId)
+    ? SWARM_PHYSICAL_WEAPON_CAUSES[weaponId] : null;
+  if (physicalKit) return physicalCause(physicalKit);
   const name = WEAPON_NAME_BY_ID.get(weaponId);
-  if (name) return name;
+  if (name) return { physicalTag: null, phrase: name };
   const directTag = typeof payload?.tag === 'string' ? payload.tag : '';
   const directCause = typeof payload?.cause === 'string' ? payload.cause : '';
   const impactTag = typeof presentation?.impactLink?.tag === 'string'
     ? presentation.impactLink.tag : '';
   const presentationCause = typeof presentation?.cause === 'string' ? presentation.cause : '';
-  const fallbackPhysical = PHYSICAL_CAUSE_WORDS[directTag]
-    || PHYSICAL_CAUSE_WORDS[directCause]
-    || PHYSICAL_CAUSE_WORDS[impactTag]
-    || PHYSICAL_CAUSE_WORDS[presentationCause];
-  if (fallbackPhysical) return fallbackPhysical;
-  return (provenanceTag(receipt) || directTag || directCause) ? 'A weapon' : null;
+  const fallbackPhysical = physicalTag(directTag) || physicalTag(directCause)
+    || physicalTag(impactTag) || physicalTag(presentationCause);
+  if (fallbackPhysical) return physicalCause(fallbackPhysical);
+  return (provenanceTag(receipt) || directTag || directCause) ? { physicalTag: null, phrase: 'A weapon' } : null;
 }
 
 function isPlayerAttributedKill(state, payload, victim) {
@@ -137,16 +129,25 @@ function isPlayerAttributedKill(state, payload, victim) {
 }
 
 /**
+ * The one room-pay verdict. A Swarm kill the player owns pays the room multiplier exactly
+ * when its cause is a physical end. Everything that shows or counts room kills reads this.
+ */
+function swarmRoomVerdict(state, payload, victim, observeOnly) {
+  const owned = isPlayerAttributedKill(state, payload, victim);
+  const cause = rewardCause(payload, victim, state && state.tick, observeOnly);
+  return { owned, cause, room: owned && cause?.physicalTag != null };
+}
+
+/**
  * R13-1 — the one class a Swarm kill has, read the way the run pays it: 'room' for a player-owned
- * physical end (a throw, a ram, a wall, a chain blast — the 2.5x room pay) or a press end,
- * 'gun' for any other player-owned kill, 'unowned' otherwise. Observe-only: it never prunes the
- * victim's impulse record, so a harness may call it without moving the simulation.
+ * physical end (a throw, a ram, a wall, a chain blast — the 2.5x room pay), 'gun' for any other
+ * player-owned kill, 'unowned' otherwise. Observe-only: it never prunes the victim's impulse
+ * record, so a harness may call it without moving the simulation.
  */
 export function swarmKillClass(payload, victim, state) {
-  if (!isPlayerAttributedKill(state, payload, victim)) return 'unowned';
-  if (payload && payload.cause === 'crusher') return 'room';
-  const causePhrase = rewardCausePhrase(payload, victim, state && state.tick, true);
-  return ROOM_KILL_PHRASES.has(causePhrase) ? 'room' : 'gun';
+  const verdict = swarmRoomVerdict(state, payload, victim, true);
+  if (!verdict.owned) return 'unowned';
+  return verdict.room ? 'room' : 'gun';
 }
 
 function liveRun(state) {
@@ -254,8 +255,9 @@ export const survivalRewards = {
     const lifeId = threat.lifeId;
     if (r.deaths[lifeId]) return;
     r.deaths[lifeId] = true;
-    const playerOwned = isPlayerAttributedKill(this.state, payload, victim);
-    const causePhrase = rewardCausePhrase(payload, victim, this.state && this.state.tick);
+    const verdict = swarmRoomVerdict(this.state, payload, victim, false);
+    const playerOwned = verdict.owned;
+    const causePhrase = verdict.cause?.phrase || null;
     const swarm = isSwarmRuleset(run.ruleset);
     // A kamikaze that spent itself on its own fuse (a proximity dart pop names itself as killer)
     // was the wave's attack, not a kill anyone else earned: it stays out of the wave-clear share,
@@ -269,7 +271,7 @@ export const survivalRewards = {
     if (swarm && !playerOwned) return;
     // Only player-caused room kills earn the 2.5x room-pay bonus and chain multiplier;
     // unowned accidents or self-destructs never grant unearned level-up XP in Swarm.
-    const roomKill = swarm && playerOwned && ROOM_KILL_PHRASES.has(causePhrase);
+    const roomKill = swarm && verdict.room;
     const bossKill = swarm && (victim.data?.boss != null || threat.threatClass === 'boss');
     // The chain meter multiplies this kill's base Scrap and XP (04_SWARM §4). The tier is the
     // one already showing — swarmChain steps this kill afterwards. Room pay (2.5×) stacks with
@@ -277,7 +279,8 @@ export const survivalRewards = {
     // and a chain owned by some other state pay ×1.
     const chain = swarm && playerOwned ? this.registry?.get?.('swarmChain') : null;
     const chainMult = chain?.state === this.state ? chain.livePayMultiplier(payload.simTime) : 1;
-    const payMult = swarmKillPayMultiplier(chainMult, roomKill ? SWARM_ROOM_KILL_PAY : 1);
+    const roomPay = roomKill ? SWARM_ROOM_KILL_PAY : 1;
+    const payMult = swarmKillPayMultiplier(chainMult, roomPay);
     const xp = Math.round(killXpFor(victim.data?.level) * payMult) + (bossKill ? SWARM_BOSS_KILL_XP : 0);
     const score = playerOwned ? threat.baseScore : 0;
     if (xp > 0 || score > 0) {
@@ -287,6 +290,8 @@ export const survivalRewards = {
         reason: 'kill',
         wave: run.wave,
         ...(causePhrase ? { causePhrase } : {}),
+        // Show the room factor. The overall chain cap still applies to the combined payout.
+        ...(swarm ? { roomPay } : {}),
       });
     }
     const bossPart = bossKill ? SWARM_BOSS_SCRAP_MULT : 1;
@@ -343,8 +348,11 @@ export const survivalRewards = {
     let entitlementId = entity.data.entitlementId;
     // Older pickup producers may not yet copy the optional receipt field. Match only one
     // outstanding equal-value entitlement, then stamp the binding on the actual pickup.
-    if (entitlementId == null) entitlementId = Object.keys(r.entitlements).find(id => !r.entitlements[id].settled
-      && r.entitlements[id].credits === entity.data.credits && !Object.values(r.chips).includes(id));
+    if (entitlementId == null) {
+      const bound = new Set(Object.values(r.chips));
+      entitlementId = Object.keys(r.entitlements).find(id => !r.entitlements[id].settled
+        && r.entitlements[id].credits === entity.data.credits && !bound.has(id));
+    }
     if (entitlementId == null) return;
     entity.data.entitlementId = entitlementId;
     if (isSwarmRuleset(this.state?.run?.ruleset)) entity.data.playerCollectOnly = true;

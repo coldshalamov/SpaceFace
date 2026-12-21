@@ -1,3 +1,4 @@
+import { hasStepSpatialQuery, queryStepRadius } from '../src/core/spatialQuery.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 
@@ -22,7 +23,7 @@ const REEL_IN_PER_TICK = -46 * DT;
 
 await assertGameplaySlingshot();
 await assertCursorTetherTargeting();
-await assertNonCollidingPayloadAcquisitionWithActiveSpatialHash();
+await assertNonCollidingPayloadAcquisitionWithActiveStepQuery();
 await assertWeaponLockDoesNotStealMasslinePaint();
 await assertIntentAwareAcquisitionSupersedesNearestFallback();
 await assertPickupMasslinePull();
@@ -180,7 +181,7 @@ async function assertCursorTetherTargeting() {
     `cursor-targeted tether should choose the reticle ship, not the nearer rock ${nearbyRock.id}`);
 }
 
-async function assertNonCollidingPayloadAcquisitionWithActiveSpatialHash() {
+async function assertNonCollidingPayloadAcquisitionWithActiveStepQuery() {
   const harness = createHarness();
   const { state, helpers, runtime, events } = harness;
 
@@ -200,9 +201,7 @@ async function assertNonCollidingPayloadAcquisitionWithActiveSpatialHash() {
     collides: true,
     data: { typeId: 'ast_common_rock' },
   });
-  // The live Rapier path maintains the spatial hash only above its broadphase threshold.
-  // Populate that threshold with far-away collidables so this regression cannot silently fall
-  // back to entityList and pass without exercising the production hash branch.
+  // Keep a crowded field around the non-colliding objective.
   for (let i = 0; i < 95; i++) {
     helpers.spawnEntity({
       type: 'asteroid',
@@ -224,16 +223,17 @@ async function assertNonCollidingPayloadAcquisitionWithActiveSpatialHash() {
   state.input.pointerScreen.active = true;
   fireTetherOnce(harness);
 
-  assert(state.spatialHash?.diagnostics?.activeBuckets > 0,
-    'fixture must exercise acquisition with the collidable spatial hash active');
+  assert(hasStepSpatialQuery(state), 'the firing step must publish a spatial query');
+  assert(queryStepRadius(state, spindle.pos, 1, []).includes(spindle),
+    'the active step grid must include the non-colliding spindle');
   assert(state.entityIndex?.collidables?.includes(collidableDecoy),
-    'collidable decoy must populate the active spatial hash source');
+    'collidable decoy must populate the collidable index');
   assert.equal(state.entityIndex?.collidables?.includes(spindle), false,
     '47-A sensor payload must remain outside the collidable index');
   assert.equal(spindle.collides, false, 'tether acquisition must not mutate authored payload collision behavior');
   assert.equal(events.latched.length, 1, 'normal tether input should latch the non-colliding 47-A payload');
   assert.equal(events.latched[0].targetId, spindle.id,
-    'active spatial hash must not hide an aimed non-colliding payload');
+    'active step grid must not hide an aimed non-colliding payload');
 }
 
 async function assertWeaponLockDoesNotStealMasslinePaint() {

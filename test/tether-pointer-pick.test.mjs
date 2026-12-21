@@ -17,7 +17,7 @@ import { lineAcquisition, lineMarkSuppressed } from '../src/ui/line/model.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
 
 async function latchFixture(t, { far = false, blocked = false, touch = false, outside = false,
-  nearPos = { x: outside ? 450 : 75, z: 0 }, hostilePos = { x: outside ? 1200 : 245, z: -10 } } = {}) {
+  hostileVelocity = null, nearPos = { x: outside ? 450 : 75, z: 0 }, hostilePos = { x: outside ? 1200 : 245, z: -10 } } = {}) {
   const sim = createSimulation({ seed: 47, helpers: touch ? { mobileSeams: { lane: 'worker' } } : {},
     systems: [input, autoTargetAssist, actions, physics, weapons, combat, tetherGameplay, masslineThrow] });
   const { state, registry, bus } = sim;
@@ -38,6 +38,7 @@ async function latchFixture(t, { far = false, blocked = false, touch = false, ou
   const hostile = sim.spawn(makeShipEntitySpec('ship_kestrel', {
     team: 1, factionId: 'faction_pirates', pos: hostilePos,
   }));
+  if (hostileVelocity) Object.assign(hostile.vel, hostileVelocity);
   hostile.data.ai = { hostileTeams: [0] };
   const shots = [];
   const denials = [];
@@ -343,4 +344,35 @@ test('the controller latch uses the sampled aim stick before gun magnetism', asy
   h.step();
   h.step();
   assert.equal(h.state.player.tether.targetId, h.pointed.id, JSON.stringify(h.denials));
+});
+
+for (const clears of [true, false]) test('first F follows a crossing enemy through brief cover, clears=' + clears, async t => {
+  const h = await latchFixture(t, { hostileVelocity: { z: 100 } });
+  h.helpers.isMasslineObstructed = ({ target }) => target === h.hostile && (!clears || target.pos.z < 0);
+  h.aimAt({ ...h.hostile.pos, pickId: h.hostile.id });
+  h.step();
+  h.press('KeyF');
+  h.lift('KeyF');
+  assert.equal(h.state.player.tether.active, false);
+  h.aimAt(h.near.pos);
+  for (let i = 0; i < 14; i++) h.step();
+  if (clears) {
+    assert.equal(h.state.player.tether.targetId, h.hostile.id);
+    assert.equal(h.denials.length, 0);
+  } else {
+    assert.equal(h.state.player.tether.active, false);
+    assert.deepEqual(h.denials.map(d => d.reason), ['blocked']);
+  }
+});
+
+test('one F catches an approaching enemy only when its surface comes into reach', async t => {
+  const h = await latchFixture(t, { hostilePos: { x: 462, z: 0 }, hostileVelocity: { x: -180 } });
+  h.aimAt({ ...h.hostile.pos, pickId: h.hostile.id });
+  h.step();
+  h.press('KeyF');
+  assert.equal(h.state.player.tether.active, false);
+  h.lift('KeyF');
+  for (let i = 0; i < 12; i++) h.step();
+  assert.equal(h.state.player.tether.targetId, h.hostile.id);
+  assert.equal(h.denials.length, 0);
 });

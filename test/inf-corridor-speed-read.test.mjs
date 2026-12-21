@@ -67,9 +67,9 @@ function hueShares(color) {
   return { r: color.r / total, g: color.g / total, b: color.b / total };
 }
 
-// ADV-BERTH-1: the berth draws ONE settle mark (2 quads); only the undock beat adds its
+// ADV-BERTH-1: the berth draws ONE open-centre settle diamond; only the undock beat adds its
 // three outgoing arrows (6 quads) while the release envelope fades.
-const SETTLE_QUADS = 2;
+const SETTLE_QUADS = 4;
 const RELEASE_ARROWS = 6;
 
 const HOT_LANE = {
@@ -184,6 +184,25 @@ test('the berth draws one settle mark in every phase, never the approach-lane cr
       }
     }
   }
+});
+
+test('the landing diamond closes at four mitred corners around a clear, rotated berth', () => {
+  const cradle = createDockingCradle();
+  const berth = { x: 180, z: -230 };
+  updateDockingCradle(cradle, 1, { ...CALM_APPROACH, phase: 'capture', berth }, { ...PROXY, rot: 0.7 });
+  const { positions, indexCount } = writeDockingCradleGeometry(createDockingCradleGeometry(), cradle);
+  assert.equal(indexCount, SETTLE_QUADS * 6);
+  const offset = i => [positions[i] - berth.x, positions[i + 2] - berth.z];
+  for (let i = 0; i < SETTLE_QUADS; i++) {
+    const here = 12 * i, next = 12 * ((i + 1) % SETTLE_QUADS);
+    assert.deepEqual(offset(here + 6), offset(next));
+    assert.deepEqual(offset(here + 9), offset(next + 3));
+    const [x, z] = offset(here + 3), [nx, nz] = offset(next + 3);
+    assert.ok(Math.hypot(x, z) > 0 && Math.hypot(x, z) < Math.hypot(...offset(here)));
+    assert.ok(Math.abs(nx + z) < 0.0001 && Math.abs(nz - x) < 0.0001, 'each tip turns a quarter circle');
+  }
+  const [x, z] = offset(0);
+  assert.ok(Math.abs(Math.atan2(z, x) - 0.7) < 0.0001, 'one tip points down the corridor');
 });
 
 test('a bare approach preview is the pad itself, and an engaged lane adds no furniture', () => {

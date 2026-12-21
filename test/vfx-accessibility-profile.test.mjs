@@ -1,3 +1,5 @@
+import { DynamicLightPool, EVENT_LIGHT_BUDGET } from '../src/render/dynamicLightPool.js';
+import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -12,7 +14,6 @@ import {
   resolveVfxAccessibilityProfile,
 } from '../src/render/vfxAccessibility.js';
 import {
-  EVENT_LIGHT_POOL_SIZE,
   RIBBON_DISCONTINUITY_MAX_WU,
   RIBBON_NPC_OWNER_CAP,
   eventLightPoolSizeFor,
@@ -21,9 +22,9 @@ import {
 } from '../src/render/vfx.js';
 
 test('event-light shader structure stays invariant across live accessibility and quality settings', () => {
-  assert.equal(eventLightPoolSizeFor({ particleQuality: 'high', motionReduce: false }), EVENT_LIGHT_POOL_SIZE);
-  assert.equal(eventLightPoolSizeFor({ particleQuality: 'low', motionReduce: false }), EVENT_LIGHT_POOL_SIZE);
-  assert.equal(eventLightPoolSizeFor({ particleQuality: 'high', motionReduce: true }), EVENT_LIGHT_POOL_SIZE);
+  assert.equal(eventLightPoolSizeFor({ particleQuality: 'high', motionReduce: false }), EVENT_LIGHT_BUDGET);
+  assert.equal(eventLightPoolSizeFor({ particleQuality: 'low', motionReduce: false }), EVENT_LIGHT_BUDGET);
+  assert.equal(eventLightPoolSizeFor({ particleQuality: 'high', motionReduce: true }), EVENT_LIGHT_BUDGET);
 });
 
 test('reduced-flash presentation stays readable without full-screen intensity spikes', () => {
@@ -59,12 +60,13 @@ test('the pooled VFX choke points apply reduced-flash policy to every effect fam
   };
   const bus = createBus();
   const system = Object.create(vfx);
+  bindNocturneScene(state.render.scene, new DynamicLightPool(state.render.scene));
   system.init({ state, bus, helpers: {} });
 
   const normal = system._spawnSprite(0, 0, 0, 0, 0.06, 30, 40, 1, 0, '#ffffff', 0, 0);
   const normalCapped = system._spawnSprite(0, 0, 0, 0, 0.06, 30, 90, 1, 0, '#ffffff', 0, 0);
   system._flashLight({ x: 0, z: 0 }, '#ffffff', 10, 8, 100);
-  const normalPeak = system._lights[0].peak;
+  const normalPeak = system.effectSources()[0].intensity;
 
   state.settings.accessibility.flashReduce = true;
   const reduced = system._spawnSprite(0, 0, 0, 0, 0.06, 30, 40, 1, 0, '#ffffff', 0, 0);
@@ -72,7 +74,7 @@ test('the pooled VFX choke points apply reduced-flash policy to every effect fam
   const reducedCombustion = system._spawnSprite(4, 0, 0, 0, 0.08, 24, 70, 0.8, 0,
     '#ff6a24', 0, 0, 2.2, 0);
   system._flashLight({ x: 0, z: 0 }, '#ffffff', 10, 8, 100);
-  const reducedPeak = system._lights[1].peak;
+  const reducedPeak = system.effectSources()[1].intensity;
 
   assert.ok(reduced.op0 < normal.op0);
   assert.ok(reduced.size1 < normal.size1);
@@ -84,7 +86,7 @@ test('the pooled VFX choke points apply reduced-flash policy to every effect fam
   assert.ok(reducedCombustion.op0 <= 0.32,
     'irregular combustion must use the same reduced-flash choke point as generic flash cards');
   assert.ok(reducedCombustion.size1 < 70);
-  assert.ok(reducedPeak < normalPeak * 0.3);
+  assert.equal(reducedPeak, normalPeak * 0.24);
 });
 
 test('luminous velocity ribbons honor flash, motion, quality, and engine-trail settings live', () => {
@@ -643,4 +645,67 @@ test('the GPU effects pool respects reduced motion and the selected screen cover
   assert.ok(low.coverBudget > 0 && low.coverBudget < high.coverBudget, 'the preset scales screen coverage');
   assert.ok(reduced.spawned < high.spawned, 'reduced motion thins the wake');
   assert.ok(high.spawned > 0 && low.spawned > 0 && reduced.spawned > 0, 'the wake remains visible');
+});
+
+import { installHazardTotemVisuals, updateHazardTotemVisuals, hazardTotemVisualDiagnostics } from '../src/render/vfx/hazardArcVfx.js';
+
+test('low detail retains exact warning rails, held junctions and fixed dose bands under both reductions', () => {
+  const bus = createBus(), scene = new THREE.Scene();
+  const host = { bus, scene, state: { settings: { video: { particleQuality: 'low' } } } };
+  const vf = installHazardTotemVisuals({ build: () => new THREE.Group() });
+  const coil = vf.build({ id: 12, data: { hazardTotem: 'arc' } });
+  const cask = vf.build({ id: 13, data: { hazardTotem: 'radiation' } });
+  scene.add(coil, cask);
+  const tick = (now, a11y) => updateHazardTotemVisuals(host, now, .016, a11y);
+  tick(1);
+  for (const [coilId, reachWu] of [[12, 280], [13, 240]]) {
+    bus.emit('hazard:totemMode', { coilId, mode: 'charged', reachWu, latched: true });
+  }
+  const bands = cask.getObjectByName('hazard-radiation-pulse');
+  const { position, color } = bands.geometry.attributes;
+  const radii = new Set();
+  for (let i = 1; i < position.count; i += 2) {
+    radii.add(Math.round(Math.hypot(position.getX(i), position.getZ(i)) * 100));
+  }
+  assert.deepEqual([...radii], [32, 53, 74, 100]);
+  assert.ok(bands.geometry.index.count < position.count * 3, 'inner rails have real gaps');
+  for (const still of [false, true]) {
+    // renderer.js supplies the world-site flags, separate from the sprite policy.
+    const { settings } = host.state;
+    settings.video.motionReduce = still;
+    settings.accessibility = { flashReduce: !still };
+    const options = { reducedMotion: settings.video.motionReduce, reducedFlash: settings.accessibility.flashReduce };
+    const start = still ? 2 : 1.1;
+    bus.emit('hazard:arcDischarge', { coilId: 12, serial: 42, charged: true,
+      segments: [{ ax: 5, az: 6, bx: 120, bz: 76, hop: 0 }] });
+    tick(start, options);
+    const first = hazardTotemVisualDiagnostics();
+    const held = color.array.slice();
+    const core = scene.getObjectByName('hazard_arc_fx').children[1].geometry.attributes.position;
+    const original = core.array.slice();
+    tick(start + .08, options);
+    const last = hazardTotemVisualDiagnostics();
+    assert.deepEqual(last.junctions, first.junctions);
+    assert.equal(last.bolts[0].step, 0);
+    assert.equal(last.bolts[0].head === first.bolts[0].head, still);
+    assert.deepEqual(core.array.slice(0, 96), original.slice(0, 96));
+    assert.equal(core.array.some((n, i) => n !== original[i]), !still);
+    assert.equal(coil.getObjectByName('coil-reach-ring').scale.x, 280);
+    assert.equal(bands.scale.x, 240);
+    assert.deepEqual(color.array, held);
+    assert.ok(held[0] > held[held.length / 2] && held.at(-1) > held[0]);
+  }
+  const dose = (applied, t) => {
+    bus.emit('hazard:doseTick', { coilId: 13, kind: 'radiation', charged: true, hits: [{ applied }] });
+    tick(t, {});
+    return color.array[0] * bands.material.opacity;
+  };
+  assert.ok(dose(0, 3) < dose(5, 3));
+  bus.emit('game:started', {});
+  tick(3.1, {});
+  assert.equal(bands.scale.x, 120);
+  assert.equal(hazardTotemVisualDiagnostics().liveBolts, 0);
+  coil.removeFromParent();
+  cask.removeFromParent();
+  tick(3.2);
 });

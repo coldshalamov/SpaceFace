@@ -178,3 +178,111 @@ test('hover tag renders straight horizontal micro-bars with zero circular arc di
   assert.equal(tag.fills.hull.fill.style.transform, 'scaleX(0.500)');
   assert.equal(tag.fills.shield.fill.style.transform, 'scaleX(0.250)');
 });
+
+import * as THREE from 'three';
+import { createGameState } from '../src/core/gameState.js';
+import { createBus } from '../src/core/eventBus.js';
+import { mountOrreryCluster } from '../src/ui/orrery/hudAdapter.js';
+import { createWorldObjectInteraction } from '../src/ui/worldObjectInteraction.js';
+import { createFloatingText } from '../src/ui/floatingText.js';
+import { createFloatLedger } from '../src/ui/floatingTextRules.js';
+import { settingsScreen } from '../src/ui/screens/settings.js';
+import { dispatch, installDom } from './helpers/mini-dom.mjs';
+
+test('Settings keeps its miniature separate and returns to one anchored tag, rope meter and hit total', async () => {
+  const { document: doc, restore } = installDom();
+  const add = (tag, id) => {
+    const el = doc.createElement(tag);
+    el.id = id;
+    doc.body.appendChild(el);
+    return el;
+  };
+  const root = add('div', 'hud');
+  const canvas = add('canvas', 'gl-canvas');
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1280, height: 720 });
+  const state = createGameState(19);
+  state.mode = 'flight';
+  state.settings.gameplay.damageNumbers = true;
+  state.settings.video.motionReduce = true;
+  const player = { id: 1, type: 'ship', alive: true, team: 1, mass: 400, radius: 8,
+    pos: { x: 0, z: -40 }, vel: { x: 0, z: 0 }, data: { defId: 'ship_kestrel' } };
+  const rock = { id: 50, type: 'asteroid', alive: true, radius: 10, mass: 400,
+    pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, data: { typeId: 'ast_common_rock', oreHP: 100 } };
+  const tow = { ...player, id: 2, mass: 2000, pos: { x: 80, z: -40 } };
+  state.playerId = player.id;
+  state.entityList = [player, rock, tow];
+  for (const e of state.entityList) state.entities.set(e.id, e);
+  state.player.tether = { active: true, targetId: tow.id, load: 0.2, tensionEstimate: 0.42 };
+  state.input.pointerScreen = { active: true, x: 640, y: 360 };
+  const camera = new THREE.PerspectiveCamera(50, 1280 / 720, 0.1, 4000);
+  camera.position.set(0, 100, 0.0001);
+  camera.up.set(0, 0, -1);
+  camera.lookAt(0, 0, 0);
+  const scene = new THREE.Scene();
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(10, 10, 10), new THREE.MeshBasicMaterial());
+  scene.add(mesh, camera);
+  scene.updateMatrixWorld(true);
+  Object.assign(state.render, { camera, scene, meshes: new Map([[rock.id, mesh]]) });
+  const ctx = { state, bus: createBus(), registry: { get: () => null },
+    helpers: { worldToScreen: (p, out) => Object.assign(out, { x: 640 + p.x, y: 360 + p.z, onScreen: true }) } };
+  let cluster, interaction, floats, settings;
+  try {
+    cluster = mountOrreryCluster(root, state, ctx);
+    interaction = createWorldObjectInteraction(ctx, { isOpen: () => !!settings?.parentNode });
+    floats = createFloatingText({ ...ctx, floatLedger: createFloatLedger(), avoidRects: { get: () => [] } });
+    const flight = () => {
+      dispatch(canvas, 'mousemove');
+      interaction.presentLinePointer(tow.id);
+      cluster.update(state, player, true, 1 / 60, false, false);
+      floats.update(1 / 60);
+      assert.equal(doc.body.dataset.hudSkin, 'orrery');
+      assert.equal(root.dataset.hudCluster, 'visor');
+      assert.equal(root.querySelectorAll('.orr-cluster').length, 1);
+      assert.equal(root.querySelectorAll('.sf-woi').length, 1);
+      const tag = root.querySelector('.sf-woi');
+      assert.equal(tag.hidden, false);
+      assert.equal(tag.dataset.visorAnchor, '1');
+      assert.equal(interaction.diagnostics().hoverId, rock.id);
+      const name = tag.querySelector('.sf-woi__name').textContent;
+      assert.ok(name);
+      const notch = root.querySelector('.orr-cluster__notch');
+      assert.equal(notch.hidden, false);
+      assert.equal(notch.style.transform, 'translateX(42%)');
+      const hits = root.querySelectorAll('.sf-ft--hull').filter(el => el.style.display === 'block');
+      assert.equal(hits.length, 1);
+      assert.equal(hits[0].querySelector('.sf-ft-text').textContent, '12');
+      return [name, tag.style.transform, tag.dataset.point, notch.style.transform, hits[0].style.transform];
+    };
+    for (const amount of [5, 7]) ctx.bus.emit('combat:damage', { attackerId: player.id, targetId: rock.id, amount });
+    const before = flight();
+    settings = add('div', 'settings');
+    settingsScreen.mount(settings, ctx);
+    settings.querySelector('#sf-settings-tab-access').click();
+    await new Promise(resolve => setImmediate(resolve)); // lazy flightCluster import
+    interaction.presentLinePointer(tow.id);
+    assert.equal(root.querySelector('.sf-woi').hidden, true);
+    const preview = settings.querySelector('.orr-set-preview');
+    assert.equal(preview.getAttribute('aria-hidden'), 'true');
+    assert.ok(preview.hasAttribute('inert'));
+    assert.equal(preview.querySelectorAll('.orr-cluster').length, 1);
+    assert.equal(preview.querySelector('.orr-set-hud__frame').querySelector('.orr-cluster'), preview.querySelector('.orr-cluster'));
+    assert.equal(preview.querySelector('.orr-cluster').hasAttribute('inert'), true);
+    assert.equal(settings.querySelector('.orr-hud-cluster'), null);
+    assert.equal(root.querySelector('.orr-set-preview'), null);
+    assert.equal(doc.querySelectorAll('.orr-hud-cluster').length, 1);
+    assert.equal(doc.body.dataset.hudSkin, 'orrery');
+    settingsScreen.dispose();
+    settings.remove();
+    settings = null;
+    assert.deepEqual(flight(), before);
+    assert.equal(doc.querySelectorAll('.orr-cluster').length, 1);
+  } finally {
+    if (settings) settingsScreen.dispose();
+    floats?.destroy();
+    interaction?.destroy();
+    cluster?.dispose();
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+    restore();
+  }
+});

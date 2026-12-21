@@ -86,9 +86,10 @@ test('refused opening submissions leave the first-draw scene census untouched', 
     },
     _dynamicBuffers: { arm: () => null },
     _selectPostRoute: () => null,
-    _openingAdmissionPendingCount: () => 1,
     _renderPostRoute: () => assert.fail('pending admission must hold the draw'),
   });
+  // LOAD-16: the refusal reads the pending-admissions gauge, not the deleted count helper.
+  f.owner.state.render.pendingPipelineAdmissions = () => 1;
 
   for (let attempt = 1; attempt <= 3; attempt++) {
     assert.equal(f.owner.drawPreparedFrame(), false);
@@ -116,11 +117,109 @@ test('a persistently missing opening program gets a bounded repair behind the ve
   assert.equal(f.owner.drawPreparedFrame(), false);
   assert.ok(requested > 0, 'the first refusal actually requested the unbound subject');
   assert.equal(f.renderer.info.render.calls, 0);
+  // LOAD-16: no clock releases this gate. Elapsed time alone (the old 15 s/2 s failsafe
+  // resident draw) never submits the picture; only the completed repair does.
   now += 2000;
-  assert.equal(f.owner.drawPreparedFrame(), true);
+  assert.equal(f.owner.drawPreparedFrame(), false, 'time passing does not promote a missing program to ready');
+  assert.equal(f.owner.state.render.worldSubmittedFrames ?? 0, 0);
+  f.bindings.set(f.leaf.material, {
+    programs: new Map([['opening', {}]]), currentProgram: { cacheKey: 'opening' },
+  });
+  f.renderer.info.programs.push({ cacheKey: 'opening' });
+  assert.equal(f.owner.drawPreparedFrame(), true, 'the repaired binding draws for real');
   assert.equal(f.owner.state.render.worldSubmittedFrames, 1);
-  assert.ok(picture.residentSubmissionReason);
-  assert.equal(picture.preSubmitValidation.ok, false, 'a resident draw does not certify the missing binding');
+  assert.equal(picture.preSubmitValidation.ok, true, 'the completed repair certifies the draw');
+});
+
+// LOAD-16 blocker 1: a carried same-sector Again keeps the previous picture's first-draw
+// stamps, so the diagnostics arm (openingFirstDraw) never fires again. The draw must still
+// submit through the requirement gate and note its matching frame, verdicting ready.
+test('a carried Again picture submits its matching frame to the requirement without re-arming diagnostics', () => {
+  const f = fixture();
+  const { picture } = getLoadSession(f.owner);
+  picture.diagnosticsDeferred = false;
+  picture.firstDrawSubmittedAt = 123;
+  picture.firstVisibleGpuCounts = { delta: { geometries: 0, programs: 0 }, lateAdmissions: null };
+  const requirement = getLoadSession(f.owner).beginRequirement({
+    generation: null, arrival: null, contextEpoch: null, units: [{ id: 'leaf:carried' }],
+  });
+  assert.equal(requirement.completeUnit('leaf:carried', { contextEpoch: null }), true);
+  // B6: attachment/GPU readiness requires an explicit receipt for this key
+  // (here the all-null key, named explicitly).
+  assert.equal(requirement.markAttached({ contextEpoch: null }), true);
+  assert.equal(requirement.noteGpuReceipt({ contextEpoch: null }), true);
+  assert.equal(requirement.verdict().kind, 'pending', 'prepared alone is not shown yet');
+  Object.assign(f.owner, {
+    cam: { obj: new THREE.PerspectiveCamera() },
+    _dynamicBuffers: { arm: () => null },
+    _renderPostRoute: () => { f.draw(); return true; },
+    _rendererLifecycle: { setTimeout() {}, guard: fn => fn },
+  });
+  assert.equal(f.owner.drawPreparedFrame(), true, 'the carried resident picture draws');
+  assert.equal(f.owner.state.render.worldSubmittedFrames, 1);
+  assert.equal(requirement.verdict().kind, 'ready',
+    'the matching submitted frame completes the reveal verdict for the carried picture');
+  assert.equal(picture.firstDrawSubmittedAt, 123, 'the carried diagnostics stamp is not restamped');
+});
+
+// I4: a stale CONCRETE key must not ready on the carried draw — the frame the
+// live route submits names the live (null) key, and the requirement refuses it.
+test('a carried Again draw naming a stale concrete key does not verdict ready', () => {
+  const f = fixture();
+  const { picture } = getLoadSession(f.owner);
+  picture.diagnosticsDeferred = false;
+  picture.firstDrawSubmittedAt = 123;
+  picture.firstVisibleGpuCounts = { delta: { geometries: 0, programs: 0 }, lateAdmissions: null };
+  const requirement = getLoadSession(f.owner).beginRequirement({
+    generation: 9, arrival: 'helios', contextEpoch: 3, units: [{ id: 'leaf:carried' }],
+  });
+  assert.equal(requirement.completeUnit('leaf:carried', { contextEpoch: 3 }), true);
+  assert.equal(requirement.markAttached({ contextEpoch: 3 }), true);
+  assert.equal(requirement.noteGpuReceipt({ contextEpoch: 3 }), true);
+  assert.equal(requirement.snapshot().prepared, true);
+  Object.assign(f.owner, {
+    cam: { obj: new THREE.PerspectiveCamera() },
+    _dynamicBuffers: { arm: () => null },
+    _renderPostRoute: () => { f.draw(); return true; },
+    _rendererLifecycle: { setTimeout() {}, guard: fn => fn },
+  });
+  assert.equal(f.owner.drawPreparedFrame(), true, 'the prepared carried picture still draws');
+  assert.equal(f.owner.state.render.worldSubmittedFrames, 1);
+  assert.equal(requirement.verdict().kind, 'pending',
+    'a frame submitted under a different key never satisfies this requirement');
+});
+
+// I4: the context-recovery submission branch notes the requirement frame
+// identically to the ordinary branch, so the recovered picture completes the
+// reveal verdict on this submission (no second frame owed).
+test('a context-recovery submission notes its frame to the requirement', () => {
+  const f = fixture();
+  const { picture } = getLoadSession(f.owner);
+  picture.diagnosticsDeferred = false;
+  picture.firstDrawSubmittedAt = 123;
+  picture.firstVisibleGpuCounts = { delta: { geometries: 0, programs: 0 }, lateAdmissions: null };
+  const requirement = getLoadSession(f.owner).beginRequirement({
+    generation: null, arrival: null, contextEpoch: null, units: [{ id: 'leaf:carried' }],
+  });
+  assert.equal(requirement.completeUnit('leaf:carried', { contextEpoch: null }), true);
+  assert.equal(requirement.markAttached({ contextEpoch: null }), true);
+  assert.equal(requirement.noteGpuReceipt({ contextEpoch: null }), true);
+  const recovery = {
+    awaitingWorldSubmit: 1, generation: 1, losses: 0, pending: false, simPaused: true,
+  };
+  f.owner.state.render.contextRecovery = recovery;
+  Object.assign(f.owner, {
+    cam: { obj: new THREE.PerspectiveCamera() },
+    bus: { emit() {} },
+    _dynamicBuffers: { arm: () => null },
+    _contextRecovery: recovery,
+    _renderPostRoute: () => { f.draw(); return true; },
+    _rendererLifecycle: { setTimeout() {}, guard: fn => fn },
+  });
+  assert.equal(f.owner.drawPreparedFrame(), true, 'the recovered picture draws');
+  assert.equal(f.owner.state.render.worldSubmittedFrames, 1);
+  assert.equal(requirement.verdict().kind, 'ready',
+    'the recovery submission itself satisfies the requirement');
 });
 
 test('an accepted world draw schedules the opening release directly on one browser task', () => {

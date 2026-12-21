@@ -39,6 +39,20 @@ export const DOCK_APPROACH_GATE_SPREAD_DEG = 25;
 const GATE_HEIGHT_FRAC = 0.22;
 /** Gate card half-width, world units at reference scale, scaled by station scale. */
 const GATE_HALF_WIDTH_FRAC = 0.03;
+// Card face orientation: 5° inward toe-in from the approach axis (normal = base ∓ 5°) so both
+// posts hold matched screen width under oblique approach (balancing far-post perspective) without
+// turning edge-on at ±65° or hitting exact zero broadside at 90°. Post positions stay at ±25°.
+const GATE_FACE_TOE_IN_RAD = 5 * (Math.PI / 180);
+const GATE_FACE_COS = Math.cos(GATE_FACE_TOE_IN_RAD);
+const GATE_FACE_SIN = Math.sin(GATE_FACE_TOE_IN_RAD);
+// Grounded pylon base half-width multiplier over layout.gateHalfW (0.03 × 0.82 = 0.0246 × scale).
+const GATE_BASE_WIDTH_MUL = 0.82;
+// State silhouette and vertical-ramp shapes (unchanged pulse periods, floors, and hex colors).
+const GATE_STATE_STYLE = Object.freeze({
+  running: Object.freeze({ heightMul: 1.08, widthMul: 1.00, taper: 0.86, baseBrightMul: 0.88, tipBrightRatio: 0.28 }),
+  guide: Object.freeze({ heightMul: 1.24, widthMul: 1.06, taper: 0.88, baseBrightMul: 1.00, tipBrightRatio: 0.72 }),
+  berthed: Object.freeze({ heightMul: 1.00, widthMul: 1.02, taper: 0.90, baseBrightMul: 0.90, tipBrightRatio: 0.80 }),
+});
 
 // Running: calm breathing, always lit. Guide: the lane walks inward. Acquire: anti-collision
 // double-flash. Periods are seconds; reduced motion multiplies them, never zeroes a floor.
@@ -48,10 +62,14 @@ export const DOCK_APPROACH_ACQUIRE_PERIOD_S = 0.9;
 export const DOCK_APPROACH_REDUCED_PERIOD_MUL = 3;
 export const DOCK_APPROACH_FLOOR = 0.14;
 
+const ACQUIRE_TROUGH_GLOW = DOCK_APPROACH_FLOOR + 0.2;
+const ACQUIRE_GLOW_SPAN = 1 - ACQUIRE_TROUGH_GLOW;
+
 // The cradle's holo green owns "dock". Acquire flashes white-green; berthed holds the green.
 export const DOCK_APPROACH_COLORS = Object.freeze({
   running: 0x4dff85,
   guide: 0x4dff85,
+  caution: 0xffaf52,
   acquire: 0xd8ffe9,
   berthed: 0x5fff9a,
 });
@@ -97,18 +115,27 @@ function pulseEnvelope(u01, pulses) {
 export function resolveDockApproachPlan(row, readout, now, reduced = false, out = {}) {
   out.live = false;
   out.mode = 'running';
+  out.headingRefused = false;
   out.gateGlow01 = 0;
   out.colorHex = DOCK_APPROACH_COLORS.running;
   if (!row || !row.corridor || !row.berth
     || !row.pos || !Number.isFinite(row.pos.x) || !Number.isFinite(row.pos.z)
     || !Number.isFinite(row.rot) || !Number.isFinite(row.corridorBearingDeg)) return out;
-  const t = finite(now);
+  const t = reduced ? 0 : finite(now);
   const phase = dockApproachPhase(row.stationId);
   const mul = reduced ? DOCK_APPROACH_REDUCED_PERIOD_MUL : 1;
   const mine = !!(readout && readout.stationId != null && readout.stationId === row.stationId);
   const corridorPhase = mine ? String(readout.phase || 'none') : 'none';
 
   out.live = true;
+  if (corridorPhase === 'approach' && (readout.inCorridor || readout.inCapture)) {
+    out.mode = 'caution';
+    out.colorHex = DOCK_APPROACH_COLORS.caution;
+    // A failed heading gate breaks the symmetry of the pair, even at rest.
+    out.headingRefused = readout.headingOk === false;
+    out.gateGlow01 = 0.84;
+    return out;
+  }
   if (corridorPhase === 'berthed') {
     // Settled: the pair holds steady — no motion to read, just "you are held here".
     out.mode = 'berthed';
@@ -117,12 +144,12 @@ export function resolveDockApproachPlan(row, readout, now, reduced = false, out 
     return out;
   }
   if (corridorPhase === 'capture') {
-    // Acquisition: the fast anti-collision double-flash, slowed not silenced under reduced motion.
+    // Reduced motion holds the gate lamps steady.
     const period = DOCK_APPROACH_ACQUIRE_PERIOD_S * mul;
     const u01 = (((t / period + phase) % 1) + 1) % 1;
     out.mode = 'acquire';
     out.colorHex = DOCK_APPROACH_COLORS.acquire;
-    out.gateGlow01 = Math.max(DOCK_APPROACH_FLOOR + 0.2,
+    out.gateGlow01 = reduced ? 0.86 : Math.max(DOCK_APPROACH_FLOOR + 0.2,
       pulseEnvelope(u01, [[0.02, 0.18], [0.38, 0.54]]));
     return out;
   }
@@ -201,13 +228,17 @@ export function writeDockApproachGeometry(out, layout, plan, opts = {}) {
   if (!out.quadCapacity || !layout || !plan || !layout.live || !plan.live) return out;
   const gain = clamp01(opts.gain != null ? opts.gain : 1);
   if (!(gain > 0)) return out;
-  const color = DOCK_APPROACH_COLORS[plan.mode] || DOCK_APPROACH_COLORS.running;
+  const mode = DOCK_APPROACH_COLORS[plan.mode] ? plan.mode : 'running';
+  const color = DOCK_APPROACH_COLORS[mode];
   const cr = ((color >> 16) & 255) / 255;
   const cg = ((color >> 8) & 255) / 255;
   const cb = (color & 255) / 255;
   let emitted = base;
 
-  const emitQuad = (x0, y0, z0, x1, y1, z1, x2, y2, z2, x3, y3, z3, bright) => {
+  // Vertex layout matches createDockApproachGeometry indices (0,1,2) and (1,3,2):
+  // v0, v1 sit on the grounded base (y = 0); v2, v3 sit on the top edge (y = gh).
+  // Equal RGB on (v0, v1) and equal RGB on (v2, v3) keeps the ramp strictly vertical with no seam.
+  const emitQuad = (x0, y0, z0, x1, y1, z1, x2, y2, z2, x3, y3, z3, baseBright, tipBright) => {
     if (emitted >= out.quadCapacity) return;
     const o = emitted * 12;
     const p = out.positions, c = out.colors;
@@ -215,29 +246,61 @@ export function writeDockApproachGeometry(out, layout, plan, opts = {}) {
     p[o + 3] = x1; p[o + 4] = y1; p[o + 5] = z1;
     p[o + 6] = x2; p[o + 7] = y2; p[o + 8] = z2;
     p[o + 9] = x3; p[o + 10] = y3; p[o + 11] = z3;
-    for (let v = 0; v < 4; v++) {
-      c[o + v * 3] = cr * bright;
-      c[o + v * 3 + 1] = cg * bright;
-      c[o + v * 3 + 2] = cb * bright;
-    }
+    const br = cr * baseBright, bg = cg * baseBright, bb = cb * baseBright;
+    const tr = cr * tipBright, tg = cg * tipBright, tb = cb * tipBright;
+    c[o] = br; c[o + 1] = bg; c[o + 2] = bb;
+    c[o + 3] = br; c[o + 4] = bg; c[o + 5] = bb;
+    c[o + 6] = tr; c[o + 7] = tg; c[o + 8] = tb;
+    c[o + 9] = tr; c[o + 10] = tg; c[o + 11] = tb;
     emitted += 1;
   };
 
-  // --- Gate pair: one clean vertical card per ring-gap post. The old crossed pair read as a
-  // detached `+` in the void from every angle but the exact approach; a single card tangent to the
-  // ring is the dock's identity mark and nothing else. -----------------------------------------
-  const gh = layout.gateY, gw = layout.gateHalfW;
-  const glow = clamp01(plan.gateGlow01) * gain;
+  // --- Gate pair: one tapered vertical pylon per ring-gap post, oriented near-perpendicular to
+  // the approach axis with 5° inward toe-in (normal = base ∓ 5°) so opposing posts stay matched
+  // and readable under oblique approach without vanishing at 90°. --------------------------------
+  const rawGlow = clamp01(plan.gateGlow01);
+  const glow = rawGlow * gain;
   if (glow > 0.01) {
+    let heightMul, widthMul, taper, baseBrightMul, tipBrightRatio;
+    if (mode === 'acquire') {
+      const flare = clamp01((rawGlow - ACQUIRE_TROUGH_GLOW) / ACQUIRE_GLOW_SPAN);
+      heightMul = 1.12 + 0.26 * flare;
+      widthMul = 0.96 + 0.14 * flare;
+      taper = 0.86 + 0.04 * flare;
+      baseBrightMul = 1.00;
+      tipBrightRatio = 0.36 + 0.56 * flare;
+    } else {
+      const style = GATE_STATE_STYLE[mode] || GATE_STATE_STYLE.running;
+      heightMul = style.heightMul;
+      widthMul = style.widthMul;
+      taper = style.taper;
+      baseBrightMul = style.baseBrightMul;
+      tipBrightRatio = style.tipBrightRatio;
+    }
+    const gh = layout.gateY * heightMul;
+    const bw = layout.gateHalfW * GATE_BASE_WIDTH_MUL * widthMul;
+    const tw = bw * taper;
+    const baseBright = glow * baseBrightMul;
+    const tipBright = baseBright * tipBrightRatio;
+    const axisLen = Math.hypot(layout.axisX, layout.axisZ);
+    const ax = axisLen > 1e-6 ? layout.axisX / axisLen : 1;
+    const az = axisLen > 1e-6 ? layout.axisZ / axisLen : 0;
     for (let k = 0; k < 2; k++) {
+      const height = mode === 'caution' && plan.headingRefused && k === 1 ? gh * 0.56 : gh;
       const gx = layout.gateX[k], gz = layout.gateZ[k];
-      const tx = layout.axisX, tz = layout.axisZ;
+      const s = k === 0 ? -1 : 1;
+      // Normal at base - s * 5° points slightly inward toward the corridor axis;
+      // tangent is (-sin(base - s * 5°), cos(base - s * 5°)).
+      const tx = -(az * GATE_FACE_COS - s * ax * GATE_FACE_SIN);
+      const tz = ax * GATE_FACE_COS + s * az * GATE_FACE_SIN;
+      // +tx/-tx ordering keeps outward CCW winding (+normal) with (0,1,2)/(1,3,2) indices.
       emitQuad(
-        gx - tx * gw, 0, gz - tz * gw,
-        gx + tx * gw, 0, gz + tz * gw,
-        gx + tx * gw, gh, gz + tz * gw,
-        gx - tx * gw, gh, gz - tz * gw,
-        glow,
+        gx + tx * bw, 0, gz + tz * bw,
+        gx - tx * bw, 0, gz - tz * bw,
+        gx + tx * tw, height, gz + tz * tw,
+        gx - tx * tw, height, gz - tz * tw,
+        baseBright,
+        tipBright,
       );
     }
   }

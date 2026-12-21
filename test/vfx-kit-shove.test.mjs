@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { PowerFx, shoveFrontDelay, SHOVE_FRONT_S, POWER_FIELD_MAX_RADIUS } from '../src/render/vfx/kit/powerFx.js';
+import { showFieldContacts } from '../src/render/vfx/kit/powerVisualShared.js';
 import { SparkField, sparkSpec, SPARK_SHAPE } from '../src/render/vfx/kit/sparkField.js';
 import { SHEET_KIND } from '../src/render/vfx/kit/forceSheets.js';
 import { ShockShell } from '../src/render/vfx/kit/shockShell.js';
@@ -31,6 +32,13 @@ function host() {
 function state(extra = {}) {
   return { tick: 60, simTime: 1, playerId: 1, settings: { video: {}, accessibility: {} }, fields: { active: [] }, entityList: [], ...extra };
 }
+// FX-30 seam: one accepted field-sample packet, the same shape the sim publishes on
+// fields:contacts and vfx.js forwards to showFieldContacts. Bodies carry the life the
+// packet is checked against (occupantGeneration), as the row tests assert.
+function accepted(fx, s, fieldId, kind, body, dx, dz) {
+  showFieldContacts(fx, s, { tick: s.tick, contacts: [{ fieldId, kind, targetId: body.id,
+    generation: body.occupantGeneration, dx, dz }] });
+}
 
 test('kit energy adds light: sparks are premultiplied (ONE, ONE_MINUS_SRC_ALPHA), fronts additive — never normal-blended cloth', () => {
   const sparks = new SparkField(new THREE.Scene(), { capacity: 8 });
@@ -53,7 +61,7 @@ test('Shove casts a ring-free front to the TRUE field edge with a frame-0 peak, 
   fx.onFieldDeployed({ fieldId: 'f1', kind: 'repulsor', center: { x: 50, z: -20 }, radius: 170 }, s);
   assert.equal(fx.stats.casts, 1);
   assert.equal(fx.stats.shells, 0, 'no rings around things, owner 2026-11-23');
-  assert.equal(fx.stats.particles, 64, 'outward deck dust and sparks share the existing pool');
+  assert.equal(fx.stats.particles, 0, 'FX-30: an empty cast sheds no speculative deck dust — material comes only from accepted contact packets');
   assert.equal(h.calls.light.length, 1, 'one HeroLight per cast');
   assert.ok(h.calls.light[0].peak >= 8, 'the cast spike is a real flash, not a glow');
   assert.equal(h.calls.distortion.length, 3);
@@ -63,19 +71,29 @@ test('Shove casts a ring-free front to the TRUE field edge with a frame-0 peak, 
   fx.dispose();
 });
 
-test('a body streaks when the real Shove changes its velocity, with the front on the 0.35 s force clock', () => {
+test('a body streaks on an accepted Shove sample — never on a bare velocity change — with the front on the 0.35 s force clock', () => {
   const fx = new PowerFx(new THREE.Scene(), host());
-  const rock = { id: 7, type: 'asteroid', alive: true, pos: { x: 100, z: 0 }, vel: { x: 0, z: 0 }, radius: 10 };
-  const s = state({ entityList: [rock] });
+  const rock = { id: 7, type: 'asteroid', alive: true, occupantGeneration: 3, pos: { x: 100, z: 0 }, vel: { x: 0, z: 0 }, radius: 10 };
+  const s = state({ entityList: [rock], entities: new Map([[7, rock]]) });
   fx.update(0, s);
   fx.onFieldDeployed({ fieldId: 'f2', kind: 'repulsor', center: { x: 0, z: 0 }, radius: 170 }, s);
   s.fields.active = [{ id: 'f2', kind: 'repulsor', center: { x: 0, z: 0 }, radius: 170 }];
   const before = fx.stats.particles;
   s.simTime += 1 / 60; s.tick++; fx.update(1 / 60, s);
   assert.equal(fx.stats.particles, before, 'a stationary body does not receive a fabricated hit');
+  // FX-30 clause 1 retires velocity inference: the old rule drew streaks from the body's
+  // velocity change alone. Material now follows only accepted samples, so the bare change
+  // below must draw nothing.
   rock.vel.x = 90;
   s.simTime += 1 / 60; s.tick++; fx.update(1 / 60, s);
-  assert.equal(fx.stats.particles - before, 2, 'both surface streaks follow the actual outward acceleration');
+  assert.equal(fx.stats.particles, before, 'FX-30 clause 1: a mere velocity change with no accepted sample draws no streak');
+  const at = fx.stats.particles;
+  accepted(fx, s, 'f2', 'repulsor', rock, 90, 0);
+  assert.equal(fx.stats.particles - at, 2, 'both surface streaks follow the accepted outward sample');
+  const V = fx.sparks.attrs[1];
+  assert.ok(V.getX(at) > 0 && V.getZ(at) === 0, 'the streaks travel along the accepted impulse');
+  accepted(fx, s, 'f2', 'repulsor', rock, 90, 0);
+  assert.equal(fx.stats.particles - at, 2, 'replaying the same sample step cannot strike twice');
   assert.equal(shoveFrontDelay(85, 170), 0.175);
   assert.equal(shoveFrontDelay(170, 170), SHOVE_FRONT_S);
   fx.dispose();
@@ -108,8 +126,13 @@ test('Shove no longer draws cloth: the field presenter emits no ribbons for a re
 
 test('origin rebase moves live particles and echoes together', () => {
   const fx = new PowerFx(new THREE.Scene(), host());
-  const s = state();
+  const body = { id: 11, type: 'ship', alive: true, occupantGeneration: 1, pos: { x: 20, z: 10 }, vel: { x: 0, z: 0 }, radius: 8 };
+  const s = state({ entityList: [body], entities: new Map([[11, body]]) });
   fx.onFieldDeployed({ fieldId: 'f3', kind: 'repulsor', center: { x: 10, z: 10 }, radius: 120 }, s);
+  // FX-30: live particles exist only from accepted samples now (the speculative deck
+  // births that used to seed this fixture are deleted), so strike one first.
+  accepted(fx, s, 'f3', 'repulsor', body, 40, 0);
+  assert.equal(fx.stats.particles, 2, 'one accepted sample, one stroke pair live in the pool');
   const x0 = fx.sparks.attrs[0].getX(0);
   fx.reproject(-500, 250);
   assert.equal(fx.sparks.attrs[0].getX(0), x0 - 500);
@@ -117,19 +140,33 @@ test('origin rebase moves live particles and echoes together', () => {
   fx.dispose();
 });
 
-test('reduced motion halves the matter and drops the refraction punch', () => {
+test('reduced motion drops the refraction punch and stills accepted streaks (FX-30: no speculative matter left to halve)', () => {
+  // The old rule halved the speculative deck dust (64 births full, 16 reduced). FX-30
+  // clause 3 deletes those births, so both arms now receive the same accepted sample and
+  // reduced motion shows as stillness in the streaks, not as a smaller count.
+  const fullBody = { id: 21, type: 'ship', alive: true, occupantGeneration: 1, pos: { x: 100, z: 0 }, vel: { x: 0, z: 0 }, radius: 10 };
+  const fullState = state({ entityList: [fullBody], entities: new Map([[21, fullBody]]) });
   const full = new PowerFx(new THREE.Scene(), host());
-  full.onFieldDeployed({ fieldId: 'a', kind: 'repulsor', center: { x: 0, z: 0 }, radius: 170 }, state());
+  full.onFieldDeployed({ fieldId: 'a', kind: 'repulsor', center: { x: 0, z: 0 }, radius: 170 }, fullState);
+  accepted(full, fullState, 'a', 'repulsor', fullBody, 60, 0);
   const h = host();
+  const calmBody = { id: 22, type: 'ship', alive: true, occupantGeneration: 1, pos: { x: 100, z: 0 }, vel: { x: 0, z: 0 }, radius: 10 };
+  const calmState = state({ entityList: [calmBody], entities: new Map([[22, calmBody]]),
+    settings: { video: { motionReduce: true }, accessibility: {} } });
   const calm = new PowerFx(new THREE.Scene(), h);
-  calm.onFieldDeployed({ fieldId: 'b', kind: 'repulsor', center: { x: 0, z: 0 }, radius: 170 },
-    state({ settings: { video: { motionReduce: true }, accessibility: {} } }));
-  assert.ok(calm.stats.particles < full.stats.particles * 0.6);
-  assert.equal(h.calls.distortion.length, 0);
+  calm.onFieldDeployed({ fieldId: 'b', kind: 'repulsor', center: { x: 0, z: 0 }, radius: 170 }, calmState);
+  accepted(calm, calmState, 'b', 'repulsor', calmBody, 60, 0);
+  assert.equal(full.stats.particles, 2, 'one accepted sample, one stroke pair');
+  assert.equal(calm.stats.particles, full.stats.particles,
+    'FX-30: accepted matter is receipt-driven, so reduced motion no longer halves a count');
+  assert.ok(full.sparks.attrs[1].getX(0) > 0, 'full motion: the accepted streaks travel');
+  assert.equal(calm.sparks.attrs[1].getX(0), 0, 'reduced motion: the same accepted streaks are still');
+  assert.equal(calm.sparks.attrs[1].getZ(0), 0);
+  assert.equal(h.calls.distortion.length, 0, 'reduced motion still drops the refraction punch');
   full.dispose(); calm.dispose();
 });
 
-test('Pull drains toward a point with inward spiral motes and no contracting rings (no rings around things, owner 2026-11-23)', () => {
+test('Pull sustains sheet intake on empty space and drains the last arc on release, with no contracting rings (no rings around things, owner 2026-11-23)', () => {
   const h = host();
   const fx = new PowerFx(new THREE.Scene(), h);
   const s = state();
@@ -138,10 +175,11 @@ test('Pull drains toward a point with inward spiral motes and no contracting rin
   s.fields.active = [{ id: 'w1', kind: 'well', center: { x: 0, z: 0 }, radius: 190 }];
   s.simTime += 1 / 60; s.tick++; fx.update(1 / 60, s);
   assert.equal(fx.stats.shells, 0, 'no rings around things, owner 2026-11-23');
-  let inward = 0;
-  const F = fx.sparks.attrs[5];
-  for (let i = 0; i < fx.sparks.highWater; i++) if (F.getZ(i) > 0) inward++;
-  assert.equal(inward, 16, 'sixteen inward motes are admitted per 0.2 s, with at most 64 live');
+  // The old rule admitted sixteen inward spiral motes per 0.2 s as speculative matter.
+  // FX-30 clauses 2-3 retire cast-well motes: with no accepted samples the well sheds no
+  // particles, and the inward current lives in the ACCRETION sheets' advection instead.
+  assert.equal(fx.sparks.emitted, 0, 'FX-30: an empty cast well emits no mote matter without accepted samples');
+  assert.equal(fx.sheets.sustainedCursor, 5, 'four intake streams and the throat draw on empty space');
   assert.equal(h.calls.light.length, 1);
   s.fields.active = [{ id: 'w1', kind: 'well', center: { x: 0, z: 0 }, radius: 190 }];
   for (let i = 0; i < 40; i++) { s.simTime += 0.05; fx.update(0.05, s); }
@@ -149,8 +187,10 @@ test('Pull drains toward a point with inward spiral motes and no contracting rin
   s.fields.active = [];
   s.simTime += 0.05; fx.update(0.05, s);
   assert.equal(fx.wells.size, 1, 'the removed field retains only its 0.2 s implosion light');
+  assert.equal(fx.sheets.sustainedCursor, 5, 'the draining intake keeps drawing its last arc while it contracts');
   for (let i = 0; i < 5; i++) { s.simTime += 0.05; s.tick += 3; fx.update(0.05, s); }
   assert.equal(fx.wells.size, 0, 'the release light retires after 0.2 s');
+  assert.equal(fx.sheets.sustainedCursor, 0, 'no sheets survive the drained well');
   fx.dispose();
 });
 

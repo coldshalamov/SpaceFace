@@ -1,3 +1,4 @@
+import { resolveSurfaceDescriptor } from './materials/registry.js';
 // Shared Lacquer & Starlight finishes. Roles cover the fleet; exact material names
 // refine special machinery, markings and light sources. Authored maps remain intact.
 // Response factors are applied once at admission from an immutable baseline, with no
@@ -379,7 +380,12 @@ function applyMaterialFamily(material, familyId) {
   // Standard/physical only: `roughness`/`metalness`/`envMapIntensity` are meaningless elsewhere and
   // a basic or shader material must never be silently reinterpreted.
   if (!material.isMeshStandardMaterial && !material.isMeshPhysicalMaterial) return false;
-  const base = authoredBaseline(material);
+  authoredBaseline(material);
+  const { baseline: base, industrialFamily, substance } = resolveSurfaceDescriptor(material, {
+    industrialFamily: familyId, substance: family.substance,
+  });
+  material.userData[BASE_STAMP] = base;
+  material.userData.sfIndustrialSubstance = substance;
 
   if (Number.isFinite(family.roughness) && base.roughness !== null) {
     material.roughness = clamp(base.roughness * family.roughness, 0.02, 1);
@@ -398,7 +404,7 @@ function applyMaterialFamily(material, familyId) {
       material.emissiveIntensity = family.emissiveIntensity;
     }
   }
-  material.userData[FAMILY_STAMP] = familyId;
+  material.userData[FAMILY_STAMP] = industrialFamily;
   const uniform = grainUniforms.get(material);
   if (uniform) uniform.value = family.grain || smoothGrain;
   return true;
@@ -467,6 +473,7 @@ export function applyWorksFurnaceHeat(materials) {
     material.userData = {
       ...(material.userData || {}),
       [FAMILY_STAMP]: WORKS_FURNACE_HEAT.familyId,
+      sfFurnaceBaseFamily: material.userData[FAMILY_STAMP] ?? null,
       sfFurnaceEmberHex: WORKS_FURNACE_HEAT.emberHex,
     };
     lit += 1;
@@ -486,11 +493,13 @@ export function restoreAuthoredMaterialResponse(material) {
     material.emissive.setRGB(...base.emissiveRgb);
   }
   if (material.userData[FAMILY_STAMP] === WORKS_FURNACE_HEAT.familyId) {
+    delete material.userData.sfFurnaceBaseFamily;
     delete material.userData.sfFurnaceEmberHex;
   }
   const uniform = grainUniforms.get(material);
   if (uniform) uniform.value = smoothGrain;
   delete material.userData[FAMILY_STAMP];
+  delete material.userData.sfIndustrialSubstance;
   delete material.userData[BASE_STAMP];
   return true;
 }

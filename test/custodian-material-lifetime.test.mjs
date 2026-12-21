@@ -11,7 +11,7 @@ test('custodian arms share finishes only within one independently animated lifet
   const other = buildMachineMesh(otherEntity);
   const arms = root => {
     const found = [];
-    root.traverse(o => { if (o.geometry?.parameters?.depth === 2.4) found.push(o); });
+    root.traverse(o => { if (o.name === 'cust_arm') found.push(o); });
     return found;
   };
   const firstArms = arms(first);
@@ -19,9 +19,9 @@ test('custodian arms share finishes only within one independently animated lifet
   assert.equal(firstArms.length, 4);
   assert.ok(firstArms.every(arm => arm.material === firstArms[0].material));
   assert.notEqual(firstArms[0].material, otherArms[0].material);
-  const firstTip = firstArms[0].children[0].material;
-  const otherTip = otherArms[0].children[0].material;
-  assert.ok(firstArms.every(arm => arm.children[0].material === firstTip));
+  const firstTip = firstArms[0].getObjectByName('cust_tip').material;
+  const otherTip = otherArms[0].getObjectByName('cust_tip').material;
+  assert.ok(firstArms.every(arm => arm.getObjectByName('cust_tip').material === firstTip));
   assert.notEqual(firstTip, otherTip);
   firstEntity.data.machine.repairing = true;
   first.userData.updateAuthoredMotion(1, firstEntity);

@@ -483,9 +483,8 @@ function createSwarmShipStage({ doc, spec, inline = false } = {}) {
   });
   let disposed = false;
 
-  function paintExotic() {
+  function paintExotic(goal) {
     exotic.textContent = '';
-    const goal = spec.exotic;
     if (!goal) { exotic.hidden = true; return; }
     exotic.hidden = false;
     const kicker = make('p', 'sf-play-ship__exotic-head', goal.earned ? 'Earned exotic' : 'Locked exotic');
@@ -535,11 +534,12 @@ function createSwarmShipStage({ doc, spec, inline = false } = {}) {
     if (target && typeof target.focus === 'function') target.focus({ preventScroll: true });
   });
 
-  paintExotic();
+  paintExotic(spec.exotic);
   update();
   return {
     el: section,
     update,
+    paintExotic,
     setActive(value) { carousel.setActive(value); },
     chosenButton() { return buttons.find((b) => b.getAttribute('aria-pressed') === 'true') || buttons[0] || null; },
     dispose() {
@@ -680,18 +680,28 @@ export function createSwarmPlayFront({
   more.setAttribute('aria-label', 'More: Foundry Block, Daily, challenges, seeds and records');
   more.addEventListener('click', () => onMore());
   alt.appendChild(more);
-  if (resume) {
-    const back = make('button', 'sf-play__quiet sf-play__resume');
-    back.append(make('span', 'sf-play__quiet-word', resume.label));
-    if (resume.title) back.title = resume.title;
-    back.addEventListener('click', () => resume.onClick());
-    alt.appendChild(back);
-  }
   const leave = make('button', 'sf-play__quiet sf-play__back');
   const backKey = make('span', 'sf-play__key sf-play__key--quiet', 'Esc');
   leave.append(make('span', 'sf-play__quiet-word', 'Back'), backKey);
   leave.addEventListener('click', () => onBack());
   alt.appendChild(leave);
+  const resumeButton = make('button', 'sf-play__quiet sf-play__resume');
+  const resumeLabel = make('span', 'sf-play__quiet-word');
+  resumeButton.appendChild(resumeLabel);
+  resumeButton.addEventListener('click', () => resume?.onClick());
+  function paintResume(offer) {
+    resume = offer;
+    if (!offer) {
+      const focused = doc.activeElement === resumeButton;
+      if (resumeButton.parentNode) alt.removeChild(resumeButton);
+      if (focused) go.focus({ preventScroll: true });
+      return;
+    }
+    resumeLabel.textContent = offer.label;
+    resumeButton.title = offer.title || '';
+    if (!resumeButton.parentNode) alt.insertBefore(resumeButton, leave);
+  }
+  paintResume(resume);
   panel.append(reward, go, alt);
   // Only the caps and copy change when the player switches devices. Keep the
   // button (and its focus) in place while the pilot reads the longer version.
@@ -877,6 +887,10 @@ export function createSwarmPlayFront({
     el: front,
     play: go,
     update: paint,
+    refreshProfile({ resume, exotic }) {
+      paintResume(resume);
+      shipStage?.paintExotic(exotic);
+    },
     // Launch takes focus on arrival and when More returns, so the first Enter launches round 1;
     // Up reaches the ship and the picks, and each selector keeps its native Enter.
     focus(pick) {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { render } from '../src/render/renderer.js';
 import { objectiveBearingGlyph, objectiveBearingDeg } from '../src/ui/hud.js';
-import { resolveFlightEdgePlacement, resolveSelectedTargetMarker } from '../src/ui/flightViewProjection.js';
+import { createScreenProjectionMemo, resolveFlightEdgePlacement, resolveSelectedTargetMarker } from '../src/ui/flightViewProjection.js';
 
 function fixture(yaw) {
   const player = { id: 1, pos: { x: 700, z: -900 }, rot: yaw };
@@ -63,5 +63,56 @@ test('bearing follows camera turn lag, while overhead retains fixed world orient
   f.player.rot = Math.PI;
   assert.equal(objectiveBearingGlyph(f.state, { pos: point.pos }), '↑', 'picture, not ahead-of-camera hull yaw');
   f.state.settings.gameplay.steeringView = 'overhead';
+  assert.equal(objectiveBearingGlyph(f.state, { pos: point.pos }), '↑', 'request alone cannot move the bearing');
+  f.state.camera = fixture(Math.PI / 2).state.camera;
   assert.equal(objectiveBearingGlyph(f.state, { pos: point.pos }), '←');
+});
+
+test('screen projection reuses only the adjacent point in the same scratch and resets each pass', () => {
+  let calls = 0;
+  const projector = (w, out) => {
+    calls++;
+    const o = out || {};
+    o.x = w.x * 2; o.y = w.z * 2; o.onScreen = true; o.behind = false;
+    return o;
+  };
+  const memo = createScreenProjectionMemo();
+  const out = {};
+  assert.equal(memo.project({ x: 1, y: 0, z: 10 }, out), null, 'no projection before begin');
+  memo.begin(projector);
+  memo.project({ x: 1, y: 0, z: 10 }, out);
+  assert.equal(calls, 1);
+  assert.equal(out.x, 2);
+  memo.project({ x: 1, y: 0, z: 10 }, out);
+  assert.equal(calls, 1, 'adjacent labels share the projection');
+  const other = {};
+  assert.equal(memo.project({ x: 1, y: 0, z: 10 }, other), other);
+  assert.equal(other.y, 20, 'a fresh scratch receives the result');
+  assert.equal(calls, 2);
+  memo.project({ x: 2, y: 0, z: 20 }, out);
+  assert.equal(out.x, 4);
+  assert.equal(calls, 3);
+  memo.project({ x: 1, y: 0, z: 10 }, out);
+  assert.equal(out.x, 2);
+  assert.equal(calls, 4, 'returning to the first point must refresh the shared scratch');
+  memo.begin(projector);
+  memo.project({ x: 1, y: 0, z: 10 }, out);
+  assert.equal(calls, 5, 'begin drops every entry');
+});
+
+test('screen projection memo never matches a non-finite point', () => {
+  let calls = 0;
+  const memo = createScreenProjectionMemo();
+  memo.begin((w, out) => {
+    calls++;
+    const o = out || {};
+    o.x = 0; o.y = 0; o.onScreen = false;
+    return o;
+  });
+  const out = {};
+  for (const x of [NaN, Infinity]) {
+    memo.project({ x, y: 0, z: 0 }, out);
+    memo.project({ x, y: 0, z: 0 }, out);
+  }
+  assert.equal(calls, 4, 'non-finite points always re-project');
 });

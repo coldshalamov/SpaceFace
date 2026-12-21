@@ -53,8 +53,9 @@ function bodyOf(state, run, ref) {
 }
 function rememberBody(run, entity, role) {
   if (!entity || !Number.isSafeInteger(entity.id) || entity.id <= 0) return false;
-  entity.data = entity.data || {};
-  entity.data.stormChase = { ...entity.data.stormChase, expeditionId: run.id, role };
+  // The staged spawn already owns this tag. Commit custody without replacing it.
+  const tag = entity.data?.stormChase;
+  if (tag?.expeditionId !== run.id || tag.role !== role) return false;
   run.bodies.push({ id: entity.id, generation: generation(entity), role });
   return true;
 }

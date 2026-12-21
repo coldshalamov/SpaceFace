@@ -153,6 +153,17 @@ test('virtual gun held feeds the real touch fire channel',()=>{
  f.model.end(1,100,200,200,true);f.touch.tick(1/60,f.state,f.host);assert.equal(f.touch.actions.fire.held,false);
 });
 
+test('view reversals preserve held touch fire but a replacement hull requires a fresh contact',()=>{
+ const f=fixture();begin(f.model,'fire');
+ for(const viewMix of [0,.4,1,.5,0]){
+  f.state.camera={viewMix};f.touch.tick(1/60,f.state,f.host);
+  assert.equal(f.touch.actions.fire.held,true);
+ }
+ f.state.entities.get(1).occupantGeneration=2;
+ f.touch.tick(1/60,f.state,f.host);
+ assert.ok(!f.touch.actions.fire?.held);
+});
+
 test('mobile boost is part of the resolved action snapshot shipped to the worker',()=>{
  const f=fixture();begin(f.model);f.model.move(1,220,200,100);
  for(let i=0;i<6;i++)f.touch.tick(1/60,f.state,f.host);

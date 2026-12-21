@@ -393,11 +393,38 @@ test('fix 3: music duck holds its full window across _applySettings and slow-tim
   applySettingsFrames(h, 5);
   assert.ok(rt.musicBus.gain.scheduled <= full * 0.55,
     'death duck is active before session reset');
-  audio._sessionBoundaryReset();
+  h.bus.emit('game:newGame', {});
   applySettingsFrames(h, 5);
   assert.equal(rt._musicDuckReqs.length, 0, 'session reset clears stale duck requests');
   assert.ok(Math.abs(rt.musicBus.gain.scheduled - full) < 1e-9,
     'session reset clears stale duck');
+});
+
+test('FX-25: on the real graph a mission ducks the music once, and dock plus pause leave full music and one bed', () => {
+  const h = boot();
+  const { rt, bus } = h;
+  bus.emit('sector:enter', { sectorId: 'sector_helios_prime' });
+  assert.equal(rt.bandBed.activeGraph && rt.bandBed.activeGraph.profileKey, 'bed_helios');
+  applySettingsFrames(h, 60);
+  const full = rt.musicBus.gain.scheduled;
+
+  bus.emit('mission:completed', {});
+  assert.deepEqual(rt._musicDuckReqs.map((req) => req.source), ['mission'], 'one cause files one duck');
+  applySettingsFrames(h, 10);
+  const ducked = rt.musicBus.gain.scheduled / full;
+  assert.ok(ducked > 0.45 && ducked < 0.55, `one duck deep, not two: ${ducked}`);
+
+  bus.emit('dock:docked', { stationId: 'station_test' });
+  bus.emit('sim:pause', {});
+  bus.emit('ui:screenTop', {});
+  assert.equal(rt._musicDuckReqs.length, 0, 'the duck does not wait behind the dock screen');
+  assert.equal(rt.bandBed.activeGraph, null);
+  bus.emit('dock:undocked', {});
+  bus.emit('sim:resume', {});
+  applySettingsFrames(h, 60);
+  assert.ok(Math.abs(rt.musicBus.gain.scheduled - full) < 1e-9, 'music is back at full level');
+  assert.equal(rt.bandBed.activeGraph && rt.bandBed.activeGraph.profileKey, 'bed_helios');
+  assert.equal(rt.loops.stationHum, undefined);
 });
 
 test('fix 4: loop eviction picks by current listener distance and player-owned squelch drops to 60 ms', () => {

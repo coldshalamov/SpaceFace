@@ -167,22 +167,35 @@ export function applyPendingSubsystemTransitions(context, entity, runtime) {
 
 export function recomputeCombatantModifiers(context, entity, runtime, attachments = null, emitTransitions = true) {
   const { state, catalog } = context;
-  const previousEffective = {};
-  for (const [id, subsystem] of Object.entries(runtime.subsystems || {})) previousEffective[id] = !!subsystem.effectiveDisabled;
-
+  // One sorted walk seeds both sets: the destroyed ids that seed the dependency
+  // search, and (only when transitions will emit) a full pre-change snapshot of
+  // effectiveDisabled, so a listener mid-loop cannot rewrite the history a later
+  // id is compared against. Silent recomputes (registerSpawn, initial build,
+  // cleared statuses) never allocate the snapshot record.
+  const sortedIds = sortedSubsystemIds(runtime);
   const disabled = new Set();
-  for (const [id, subsystem] of Object.entries(runtime.subsystems || {})) if (subsystem.destroyed) disabled.add(id);
-  let progress = true;
-  while (progress) {
-    progress = false;
-    for (const id of sortedSubsystemIds(runtime)) {
-      if (disabled.has(id)) continue;
-      // Per-mount defs (turret subsystems) ride on the row — the shared catalog never learned them.
-      const def = catalog.subsystems.get(id) || runtime.subsystems[id].def;
-      if (!def) continue;
-      if ((def.dependencies || []).some((dependencyId) => disabled.has(dependencyId))) {
-        disabled.add(id);
-        progress = true;
+  const previousEffective = emitTransitions ? {} : null;
+  for (const id of sortedIds) {
+    const subsystem = runtime.subsystems[id];
+    if (previousEffective) previousEffective[id] = !!subsystem.effectiveDisabled;
+    if (subsystem.destroyed) disabled.add(id);
+  }
+  // The initial set is seeded only from destroyed rows, so when it is empty no
+  // dependency can be disabled and the fixed-point search cannot add anyone.
+  // Skip it in that case only; every downstream derivation below still runs.
+  if (disabled.size > 0) {
+    let progress = true;
+    while (progress) {
+      progress = false;
+      for (const id of sortedIds) {
+        if (disabled.has(id)) continue;
+        // Per-mount defs (turret subsystems) ride on the row — the shared catalog never learned them.
+        const def = catalog.subsystems.get(id) || runtime.subsystems[id].def;
+        if (!def) continue;
+        if ((def.dependencies || []).some((dependencyId) => disabled.has(dependencyId))) {
+          disabled.add(id);
+          progress = true;
+        }
       }
     }
   }
@@ -192,7 +205,7 @@ export function recomputeCombatantModifiers(context, entity, runtime, attachment
   runtime.physicsResponse = { massScale: 1, inertiaScale: 1 };
   const blocked = new Set();
 
-  for (const id of sortedSubsystemIds(runtime)) {
+  for (const id of sortedIds) {
     const subsystem = runtime.subsystems[id];
     const rowDef = catalog.subsystems.get(id) || subsystem.def;
     subsystem.effectiveDisabled = disabled.has(id);
@@ -411,7 +424,12 @@ function applyEffects(runtime, blocked, effects, stacks) {
 
 function weightedMultiplier(weights, multipliers) {
   let total = 0, weighted = 0;
-  for (const [channel, amount] of Object.entries(weights || {})) {
+  // Own-key iteration in the same insertion order Object.entries gave (channelOrder for the
+  // router's scratch weights, literal order for direct callers) without allocating the
+  // entries array on every subsystem hit. Null/undefined weights iterate nothing, as before.
+  for (const channel in weights) {
+    if (!Object.hasOwn(weights, channel)) continue;
+    const amount = weights[channel];
     if (!(amount > 0)) continue;
     total += amount;
     weighted += amount * (Number.isFinite(multipliers[channel]) ? multipliers[channel] : 1);

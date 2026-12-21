@@ -286,6 +286,123 @@ function buildCivilianPod(entity) {
   return root;
 }
 
+// Single flat (+Y normal) non-overlapping clockwork receiving aperture for the live handoff zone.
+// Keeps exact outer extent [-zoneR, 0, -zoneR]..[+zoneR, 0, +zoneR] with one mesh and open floor.
+function buildHandoffZoneApertureGeometry(zoneR) {
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const invSpan = 0.5 / zoneR;
+  const deg = Math.PI / 180;
+
+  const pushVertex = (x, z) => {
+    positions.push(x, 0, z);
+    normals.push(0, 1, 0);
+    uvs.push(0.5 + x * invSpan, 0.5 - z * invSpan);
+  };
+
+  const pushTri = (ax, az, bx, bz, cx, cz) => {
+    const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+    if (Math.abs(ny) < 1e-9) return;
+    pushVertex(ax, az);
+    if (ny > 0) {
+      pushVertex(bx, bz);
+      pushVertex(cx, cz);
+    } else {
+      pushVertex(cx, cz);
+      pushVertex(bx, bz);
+    }
+  };
+
+  const pushQuad = (ax, az, bx, bz, cx, cz, dx, dz) => {
+    pushTri(ax, az, bx, bz, cx, cz);
+    pushTri(ax, az, cx, cz, dx, dz);
+  };
+
+  const addArcBand = (startAngle, endAngle, rIn, rOut, segments) => {
+    const step = (endAngle - startAngle) / segments;
+    for (let i = 0; i < segments; i += 1) {
+      const a0 = startAngle + i * step;
+      const a1 = a0 + step;
+      const c0 = Math.cos(a0);
+      const s0 = Math.sin(a0);
+      const c1 = Math.cos(a1);
+      const s1 = Math.sin(a1);
+      pushQuad(
+        c0 * rIn, s0 * rIn,
+        c1 * rIn, s1 * rIn,
+        c1 * rOut, s1 * rOut,
+        c0 * rOut, s0 * rOut,
+      );
+    }
+  };
+
+  const addRadialTick = (angle, rIn, rOut, halfW, tipLen = 0, tipHalfW = halfW) => {
+    const ca = Math.cos(angle);
+    const sa = Math.sin(angle);
+    const pt = (r, w) => [ca * r - sa * w, sa * r + ca * w];
+    const rBodyIn = rIn + tipLen;
+    const [a0x, a0z] = pt(rBodyIn, -halfW);
+    const [a1x, a1z] = pt(rOut, -halfW);
+    const [a2x, a2z] = pt(rOut, halfW);
+    const [a3x, a3z] = pt(rBodyIn, halfW);
+    pushQuad(a0x, a0z, a1x, a1z, a2x, a2z, a3x, a3z);
+    if (tipLen > 0) {
+      const [t0x, t0z] = pt(rIn, -tipHalfW);
+      const [t1x, t1z] = pt(rIn, tipHalfW);
+      pushQuad(t0x, t0z, a0x, a0z, a3x, a3z, t1x, t1z);
+    }
+  };
+
+  const addCardinalGate = (angle) => {
+    const ca = Math.cos(angle);
+    const sa = Math.sin(angle);
+    const pt = (r, w) => [ca * r - sa * w, sa * r + ca * w];
+    // Curved datum lug hitting exact ±zoneR at the cardinal angle (segs = 2 samples exact center).
+    addArcBand(angle - 0.026, angle + 0.026, zoneR * 0.968, zoneR, 2);
+    // Suspended escapement needle aligned between the outer lug and chevron throat.
+    addRadialTick(angle, zoneR * 0.866, zoneR * 0.938, zoneR * 0.01);
+    // Twin chamfered inward chevron arms pointing toward the beacon receiving mouth.
+    for (const side of [-1, 1]) {
+      const [p0x, p0z] = pt(zoneR * 0.902, side * zoneR * 0.118);
+      const [p1x, p1z] = pt(zoneR * 0.868, side * zoneR * 0.118);
+      const [p2x, p2z] = pt(zoneR * 0.782, side * zoneR * 0.018);
+      const [p3x, p3z] = pt(zoneR * 0.818, side * zoneR * 0.018);
+      pushQuad(p0x, p0z, p1x, p1z, p2x, p2z, p3x, p3z);
+    }
+  };
+
+  // Four gapped quadrant rails, gate-jamb shoulders, mid guide ring, inner beacon collar, and gates.
+  for (let q = 0; q < 4; q += 1) {
+    const base = q * Math.PI * 0.5;
+    addArcBand(base + 9.5 * deg, base + 80.5 * deg, zoneR * 0.974, zoneR, 18);
+    addArcBand(base + 9.5 * deg, base + 12.5 * deg, zoneR * 0.946, zoneR * 0.974, 2);
+    addArcBand(base + 77.5 * deg, base + 80.5 * deg, zoneR * 0.946, zoneR * 0.974, 2);
+    addArcBand(base + 11 * deg, base + 79 * deg, zoneR * 0.674, zoneR * 0.688, 14);
+    addArcBand(base + 16 * deg, base + 74 * deg, zoneR * 0.332, zoneR * 0.348, 10);
+    addCardinalGate(base);
+  }
+
+  // Twenty machined escapement ticks (16 minor + 4 lance-tipped diagonal mid-ticks).
+  for (let k = 0; k < 24; k += 1) {
+    if (k % 6 === 0) continue;
+    const angle = k * 15 * deg;
+    if (k % 6 === 3) {
+      addRadialTick(angle, zoneR * 0.908, zoneR * 0.974, zoneR * 0.0105, zoneR * 0.01, zoneR * 0.004);
+    } else {
+      addRadialTick(angle, zoneR * 0.946, zoneR * 0.974, zoneR * 0.0065);
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
 function buildKesslerHandoffBeacon(entity) {
   const zoneR = Math.max(36, entity && entity.radius || 80);
   const R = Math.min(28, zoneR * 0.32);
@@ -298,7 +415,7 @@ function buildKesslerHandoffBeacon(entity) {
   const mast = standard('HandoffBeacon_Dark_Mast', '#171a24', 0.7, 0.55);
   const quiet = glow('HandoffBeacon_Quiet_Violet', '#8d66ff', 1.7, 0.85);
   const cyan = glow('HandoffBeacon_Encrypted_Cyan', '#63e6ff', 1.1, 0.72);
-  const zoneMat = new THREE.MeshBasicMaterial({ color: 0x8d66ff, transparent: true, opacity: 0.08, depthWrite: false });
+  const zoneMat = new THREE.MeshBasicMaterial({ color: 0x9b7fff, transparent: true, opacity: 0.24, depthWrite: false });
   zoneMat.name = 'HandoffBeacon_Zone_Disc';
   zoneMat.userData = {
     ...(zoneMat.userData || {}),
@@ -306,7 +423,7 @@ function buildKesslerHandoffBeacon(entity) {
     spacefaceScenarioRole: 'HandoffBeacon_Zone_Disc',
   };
   const zone = new THREE.Mesh(
-    new THREE.CircleGeometry(zoneR, 48).rotateX(-Math.PI / 2),
+    buildHandoffZoneApertureGeometry(zoneR),
     zoneMat,
   );
   zone.name = 'HandoffBeacon_Zone_Disc';

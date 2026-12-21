@@ -299,7 +299,7 @@ function validateRouteFacts(label, id, expectedIndex, expectedSeed, facts, failu
     if (!finitePositive(facts?.[key])) failures.push(`${label} ${key} must be measured and positive`);
   }
   for (const key of ['queries', 'candidates']) {
-    if (!finitePositive(facts?.spatialHash?.[key])) failures.push(`${label} spatialHash.${key} must be measured and positive`);
+    if (!finitePositive(facts?.spatialQuery?.[key])) failures.push(`${label} spatialQuery.${key} must be measured and positive`);
   }
   if (id === 'facility-normal') {
     if (facts?.activeHeistCount !== 0 || facts?.capsulePresent !== false) {

@@ -449,11 +449,14 @@ export function createResourceGovernor(options = {}) {
     ? options.maxDecodeBytes : Math.floor(GOVERNOR_CPU_RESIDENCY_BYTE_CEILING / 4));
   let reservedDecodeBytes = 0;
   let lastPlan = null;
+  const canAdmitBytes = (incremental) => (
+    incremental === 0 || reservedDecodeBytes === 0 || reservedDecodeBytes + incremental <= maxDecodeBytes
+  );
 
   return {
     get reservedDecodeBytes() { return reservedDecodeBytes; },
     canReserveDecode(bytes) {
-      return bytes === 0 || reservedDecodeBytes === 0 || reservedDecodeBytes + bytes <= maxDecodeBytes;
+      return canAdmitBytes(bytes);
     },
     reserveDecode(bytes) {
       if (!Number.isSafeInteger(bytes) || bytes <= 0 || bytes > maxCpuBytes || !this.canReserveDecode(bytes)) {

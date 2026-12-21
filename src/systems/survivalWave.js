@@ -1819,9 +1819,14 @@ export const survivalWave = {
     const emergencyOnly = opts.emergencyOnly === true;
     if (!emergencyOnly && (this._cleared || !this._active)) return;
     if (!emergencyOnly && this._cursor < 0) return;
+    // The pending total cannot change inside this consult (nothing dispatches between
+    // the reads below), so one lazy scan serves roomIsEmpty, alive and remaining —
+    // lazy, so the common gap early-return still spends no scan when the room is held.
+    let pendingBodies = -1;
+    const pendingBodyTotal = () => (pendingBodies < 0 ? (pendingBodies = this._pendingBodies()) : pendingBodies);
     // Refill an empty active fight promptly while the quota is still owed. The finite
     // remainder below stops arrivals after the earned clear; the armory owns that breathing room.
-    const roomIsEmpty = this._cohort.size === 0 && this._pendingBodies() === 0;
+    const roomIsEmpty = this._cohort.size === 0 && pendingBodyTotal() === 0;
     if (emergencyOnly && !roomIsEmpty) return;
     let gap = this._reinforceGap;
     if (lesson && Number.isFinite(lesson.holdTicks)) {
@@ -1837,7 +1842,7 @@ export const survivalWave = {
       ? this._resolved / Math.max(1, this._plannedBodies)
       : (durationSeconds > 0 ? Math.max(0, Math.min(1, this._elapsedSeconds() / durationSeconds)) : 1);
     const target = Math.min(this._concurrent, Math.round(swarmPressureAt(this._wave, progress) * this._pressureScale));
-    const alive = this._cohort.size + this._pendingBodies();
+    const alive = this._cohort.size + pendingBodyTotal();
     if (alive >= target) {
       // The consult is suppressed by a full ledger — but a standing breath's clock only
       // moves inside the consult itself, so skipping it here would freeze the hold open
@@ -1849,7 +1854,7 @@ export const survivalWave = {
     }
 
     const remaining = this._swarm.killTarget
-      ? Math.max(0, this._plannedBodies - this._admittedTotal - this._pendingBodies())
+      ? Math.max(0, this._plannedBodies - this._admittedTotal - pendingBodyTotal())
       : target;
     if (remaining <= 0) return;
     const want = Math.min(remaining, swarmReinforceCount(target - alive));
@@ -1997,16 +2002,20 @@ export const survivalWave = {
     let total = 0;
     if (this._pending && this._pending.length !== 0) {
       for (const item of this._pending) {
-        const count = item && item.entry && !item.entry.chaffSurge && Number.isInteger(item.entry.count) ? item.entry.count : 0;
-        if (count > 0) total += count;
+        const entry = item && item.entry;
+        if (!entry || entry.chaffSurge) continue;
+        const rawCount = entry.count;
+        if (Number.isInteger(rawCount) && rawCount > 0) total += rawCount;
       }
     }
     // Freight-queued riders are owed exactly like pending bodies — the string just
     // hasn't picked them up yet.
     if (this._freightQueue && this._freightQueue.length) {
       for (const item of this._freightQueue) {
-        const count = item && item.entry && Number.isInteger(item.entry.count) ? item.entry.count : 0;
-        if (count > 0) total += count;
+        const entry = item && item.entry;
+        if (!entry) continue;
+        const rawCount = entry.count;
+        if (Number.isInteger(rawCount) && rawCount > 0) total += rawCount;
       }
     }
     return total;
@@ -2225,33 +2234,51 @@ export const survivalWave = {
     const player = state.entities.get(state.playerId);
     if (!player || player.alive === false || !player.pos) return;
     const range2 = SWARM_HUNT_RANGE_WU * SWARM_HUNT_RANGE_WU;
-    const rows = [];
+    let eligibleCount = 0;
     let nearest2 = Infinity;
     const census = this._census();
     for (let i = 0; i < census.count; i++) {
       const row = census.rows[i];
       if (row.bossId || row.dataBoss) continue;
       if (!row.actionable) continue;
-      const id = row.id;
-      const member = row.member;
       const entity = row.entity;
       if (!entity || !entity.pos) continue;
-      rows.push([id, member, entity]);
+      eligibleCount++;
       const dx = entity.pos.x - player.pos.x;
       const dz = entity.pos.z - player.pos.z;
       const distance2 = dx * dx + dz * dz;
       if (distance2 < nearest2) nearest2 = distance2;
+      // Nothing in _commitHunt writes before this scan (the census read above is the only
+      // producer call), so a hull already in reach resets the quiet clock at once; the
+      // scalars gathered so far are discarded by that reset either way. There is no early
+      // exit on the count: a distant pack above SWARM_HUNT_MAX still accrues quiet ticks.
+      if (nearest2 <= range2) {
+        this._huntQuietTicks = 0;
+        return;
+      }
     }
     // The quiet clock tracks how long the remaining field has been out of reach, even while
     // the round is still above the tail count: a fourth kill can leave three hulls that have
     // already been alone for six seconds, and those must hunt at once rather than wait another
     // six. An empty field (or one already in contact) resets it.
-    if (rows.length === 0 || nearest2 <= range2) {
+    if (eligibleCount === 0) {
       this._huntQuietTicks = 0;
       return;
     }
     this._huntQuietTicks = (this._huntQuietTicks || 0) + 1;
-    if (rows.length > SWARM_HUNT_MAX || this._huntQuietTicks < SWARM_HUNT_QUIET_TICKS) return;
+    if (eligibleCount > SWARM_HUNT_MAX || this._huntQuietTicks < SWARM_HUNT_QUIET_TICKS) return;
+    // Actual commit only: snapshot the eligible group (at most SWARM_HUNT_MAX hulls) from
+    // the same census, in census order, before any effect below can mutate a member or
+    // entity. The snapshot is local to this call and is never retained across ticks.
+    const rows = [];
+    for (let i = 0; i < census.count; i++) {
+      const row = census.rows[i];
+      if (row.bossId || row.dataBoss) continue;
+      if (!row.actionable) continue;
+      const entity = row.entity;
+      if (!entity || !entity.pos) continue;
+      rows.push([row.id, row.member, entity]);
+    }
     const ids = [];
     for (const [id, member, entity] of rows) {
       const data = entity.data || (entity.data = {});

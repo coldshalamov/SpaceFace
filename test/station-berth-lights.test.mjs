@@ -1,10 +1,9 @@
+import { EVENT_LIGHT_GAIN } from '../src/render/vfxColorLightDirector.js';
+import { DynamicLightPool } from '../src/render/dynamicLightPool.js';
+import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
 // Station berth floodlights — the modelled Light_Berth_<n> masts light the apron.
 //
-// One lamp, one light: each live fixture claims one sustained pool slot through the
-// berthFlood preset row (0xffc890, peak 3.2, distance 140, priority 0.5), at most 4
-// live nearest the player first, ramping in over 0.4 s and out over 0.25 s. Combat and
-// impact cues (0.8+) evict the farthest berth light first. Stations without fixtures
-// stay dark here and keep their apronFloodlights cards instead.
+// Named logical fixtures ramp independently and ease under event pressure.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -14,7 +13,7 @@ import { MeshoptDecoder } from 'meshoptimizer';
 
 import { STATION_BY_ID } from '../src/data/sectors.js';
 import { makeCatalogStationSpawnSpec } from '../src/systems/catalogStationSpawnSpec.js';
-import { stationSideEventDirector } from '../src/systems/stationSideEventDirector.js';
+import { pathPoints, stationSideEventDirector } from '../src/systems/stationSideEventDirector.js';
 import { createInfrastructureMotionTracker } from '../src/render/infrastructureMotion.js';
 import { yardLoaderFor } from '../src/render/machineVisuals.js';
 import { createFloorMarksSystem, FLOOR_MARK_KIND, FLOOR_MARK_SCORCH_FILL } from '../src/render/floorMarks.js';
@@ -35,7 +34,13 @@ import {
   writeBerthSplatGeometry,
 } from '../src/render/stationBerthLights.js';
 import { presetFor } from '../src/render/vfxColorLightDirector.js';
+import { createRenderFrameMembrane } from '../src/render/frameCoordinates.js';
 import { vfx } from '../src/render/vfx.js';
+
+import { createBus } from '../src/core/eventBus.js';
+import { SIDE_EVENTS } from '../src/data/stationSideEvents.js';
+import { StationNightLightLayer } from '../src/render/vfx/stationNightLights.js';
+import { createStationBayTraffic } from '../src/render/stationBayTraffic.js';
 
 const RELEASE_GLB = new URL(
   '../assets/ships/release/render-packages/helios-trade-hub/render.glb', import.meta.url);
@@ -70,6 +75,26 @@ test('Helios lights the four actual fused lens locations, including after a fram
   const station = { id: 'station_helios', type: 'station', view: { root } };
   const layer = new StationBerthLightLayer();
   layer.census([station], 0);
+  const night = new StationNightLightLayer();
+  night.update([station], {});
+  const levels = night.slots.get(station).levels;
+  assert.ok(levels && new Set(levels).size >= 3);
+  assert.ok(levels.every(level => level > 0 && level < 0.8));
+  const tracker = createInfrastructureMotionTracker(), bus = createBus();
+  tracker.bindEvents(bus);
+  const work = { ...SIDE_EVENTS.hauler_dock, kind: 'hauler_dock', bearing: -Math.PI / 4 };
+  tracker.updateStationMotion(station, root, 0, 0);
+  stationSideEventDirector._emitSeam.call({ bus }, work, station, pathPoints(station, work), []);
+  tracker.updateStationMotion(station, root, work.durationS / 2, 1 / 60);
+  night.update([station], {});
+  assert.equal(levels[0], 1);
+  assert.ok(levels.slice(1).every(level => level < 0.8));
+  tracker.unbindEvents();
+  night.update([], {});
+  assert.equal(night.slots.size, 0);
+  night.update([station], {});
+  assert.ok(night.slots.get(station).levels.every(level => level < 0.8));
+  night.dispose();
   const seats = layer.readFixtures();
   assert.equal(seats.length, 4);
   assert.equal(new Set(seats.map(f => Math.sign(f.x) + ',' + Math.sign(f.z))).size, 4);
@@ -208,22 +233,9 @@ test('the deck splat pool gives every lit fixture a complete mask and uniform ti
 
 function berthLightHost(station) {
   const host = Object.create(vfx);
-  const mkLight = () => ({
-    position: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } },
-    color: { hex: null, set(v) { this.hex = v; }, setHex(v) { this.hex = v; } },
-    distance: 0, intensity: 0, _nocturneSource: null,
-  });
-  host._lights = Array.from({ length: 6 }, (_, i) => ({
-    slot: i, obj: mkLight(), intensity: 0, peak: 0, decay: 0, t: 0, active: false,
-    admissionPriority: 0.5, admissionSerial: -1, sustainedKey: null, sustained: false,
-  }));
-  host._freeLights = new Int32Array([5, 4, 3, 2, 1, 0]);
-  host._freeLightCount = 6;
-  host._activeLightCount = 0;
-  host._lightCur = 0;
-  host._admissionSerial = 0;
   host._frameMembrane = null;
-  host._scene = { add() {} };
+  host._scene = new THREE.Scene();
+  bindNocturneScene(host._scene, new DynamicLightPool(host._scene));
   const player = { id: 'p1', type: 'ship', alive: true, pos: { x: 0, z: 0 } };
   const entities = new Map([['p1', player], [station.id, station]]);
   host.state = {
@@ -257,17 +269,17 @@ test('the live owner lights the nearest berths through the pooled claim and reti
   assert.ok(Math.abs(midway - alpha(mid + 11, mid + 10)) <= 2, 'same radius along the axis and diagonal');
   for (let t = 100.1; t <= 100.41; t += 0.1) host._syncStationBerthLights(t, 1); // past the 0.4 s ramp-in
   assert.equal(host._berthSplat.mesh.material.map, mask, 'all fixtures and frames share one mask');
-  const held = host._lights.filter((s) => s.active && s.sustainedKey?.startsWith('berth-flood:'));
+  const held = [...host._fixtureLights.values()];
   assert.equal(held.length, 4, 'four nearest berths hold pooled lights');
   for (const slot of held) {
-    assert.equal(slot.obj.distance, 140);
-    assert.equal(slot.obj.color.hex, '#ffc890');
-    const gain = Number(slot.sustainedKey.at(-1)) % 2 ? 0.84 : 0.48;
-    assert.ok(Math.abs(slot.intensity - 3.2 * gain) < 1e-9, 'the fixed key and fill settle after ramp-in');
-    assert.equal(slot.admissionPriority, 0.5);
+    assert.equal(slot.distance, 140);
+    assert.equal('#' + slot.color.getHexString(), '#ffc890');
+    const gain = Number(slot.name.at(-1)) % 2 ? 0.84 : 0.48;
+    assert.ok(Math.abs(slot.intensity / EVENT_LIGHT_GAIN - 3.2 * gain) < 1e-9, 'the fixed key and fill settle after ramp-in');
+    assert.equal(slot._nocturneSource.importance - 1, 0.5);
   }
-  const berth1 = held.find((s) => s.sustainedKey === 'berth-flood:station_helios:1');
-  assert.deepEqual([berth1.obj.position.x, berth1.obj.position.z], [40, -30]);
+  const berth1 = held.find((s) => s.name === 'berth-flood:station_helios:1');
+  assert.deepEqual([berth1.position.x, berth1.position.z], [40, -30]);
   assert.equal(host._berthSplat.scratch.indexCount, 0, 'no deck under the approach lights');
   assert.equal(host._berthLayer.hasBerthFixtures('station_helios'), true);
   assert.equal(host.state.render.stationApron, null, 'civil docks get no apron wear');
@@ -277,7 +289,7 @@ test('the live owner lights the nearest berths through the pooled claim and reti
   host._syncStationBerthLights(100.6, 1);
   host._syncStationBerthLights(100.7, 1);
   host._syncStationBerthLights(100.8, 1);
-  assert.equal(host._lights.some((s) => s.sustainedKey?.startsWith('berth-flood:')), false,
+  assert.equal(held.some(lamp => lamp._nocturneSource.registered), false,
     'berth lights retire once out of range');
   assert.equal(host._berthSplat.mesh.visible, false);
   let released = false;
@@ -287,24 +299,19 @@ test('the live owner lights the nearest berths through the pooled claim and reti
   geometry.dispose();
 });
 
-test('combat keeps its slots and a refused dock light ramps from darkness when admitted', () => {
+test('berth fixtures ease to 0.44 under event pressure and recover without eviction', () => {
   const station = fakeStation('st_pressure', { 1: { x: 10, y: 12, z: 10 } });
   const { host } = berthLightHost(station);
-  const effects = host._lights.map(() => host._claimEventLightSlot(0.9));
+  for (let i = 0; i < 6; i++) assert.ok(host._flashLight({x: i, z: 0}, 0xffffff, 3, 8, 90, 0.9));
   for (let step = 0; step < 6; step++) host._syncStationBerthLights(1 + step * 0.10, 1);
-  assert.equal(host._berthEnvelopes.size, 0);
-  assert.ok(effects.every(slot => slot.active && !slot.sustained));
-  host._retireEventLightSlot(effects.pop());
+  const key = 'berth-flood:st_pressure:1';
+  const lamp = host._fixtureLights.get(key);
+  assert.equal(host.activeEffectLights(), 6);
+  assert.equal(host._berthEnvelopes.get(key), 0.44);
+  const dim = lamp.intensity;
+  host._decayEventLights(2);
   host._syncStationBerthLights(1.6, 1);
-  const slot = host._findSustainedEventLight('berth-flood:st_pressure:1');
-  const first = slot.peak;
-  assert.ok(first > 0 && first < 1);
-  host._syncStationBerthLights(1.7, 1);
-  const dim = slot.peak;
-  assert.ok(dim > first && dim < 1.5);
-  host._retireEventLightSlot(effects.pop());
-  host._syncStationBerthLights(1.8, 1);
-  assert.ok(slot.peak > dim && slot.peak < 2.6, 'restoration eases in on the retained slot');
+  assert.ok(lamp.intensity > dim && lamp.intensity < dim / 0.44);
 });
 
 function mountCatalogApron(stationId) {
@@ -369,14 +376,14 @@ test('yard and outlaw docks light sodium masts and pools while the sim pose is h
       beginWorldFrame({ wallDt: 0.1, presentedS: 1 });
       host._updateApronFlood();
     }
-    const slots = host._lights.filter((slot) => slot.active);
+    const slots = [...host._fixtureLights.values()];
     assert.equal(slots.length, 2);
     for (const slot of slots) {
-      assert.equal(slot.obj.color.hex, '#ff9a3c');
-      assert.equal(slot.obj.distance, 120);
-      assert.equal(slot.intensity, 2.6 * (slot.sustainedKey.endsWith(':1') ? 0.84 : 0.48));
-      assert.equal(slot.admissionPriority, 0.5);
-      assert.ok(slot.obj.position.y > host.state.render.stationApron.y);
+      assert.equal('#' + slot.color.getHexString(), '#ff9a3c');
+      assert.equal(slot.distance, 120);
+      assert.equal(slot.intensity / EVENT_LIGHT_GAIN, 2.6 * (slot.name.endsWith(':1') ? 0.84 : 0.48));
+      assert.equal(slot._nocturneSource.importance - 1, 0.5);
+      assert.ok(slot.position.y > host.state.render.stationApron.y);
     }
     const { scratch } = host._berthSplat;
     assert.equal(scratch.indexCount, 2 * BERTH_SPLAT_INDICES_PER_QUAD);
@@ -385,8 +392,8 @@ test('yard and outlaw docks light sodium masts and pools while the sim pose is h
     player.pos.x = 5000;
     beginWorldFrame({ wallDt: 0.1, presentedS: 1 });
     host._updateApronFlood();
-    const key = slots.find(slot => slot.sustainedKey?.endsWith(':1'));
-    assert.ok(Math.abs(key.intensity - 2.6 * 0.84 * 0.6) < 1e-8, 'sodium retains its key ratio during ramp-out');
+    const key = slots.find(slot => slot.name?.endsWith(':1'));
+    assert.ok(Math.abs(key.intensity / EVENT_LIGHT_GAIN - 2.6 * 0.84 * 0.6) < 1e-8, 'sodium retains its key ratio during ramp-out');
     assert.equal(host.state.render.stationApron, null);
     host._berthLayer.dispose();
     deck.geometry.dispose();
@@ -429,4 +436,66 @@ test('the live apron mounts ten deterministic soot marks and six scrapes once in
     return firstVisit;
   };
   assert.deepEqual(capture(), capture());
+});
+
+test('retained mast pools ride the shifted station root through gain changes and retire with it', () => {
+  const { station, deck } = mountCatalogApron('station_ceres');
+  const { host } = berthLightHost(station);
+  const world = host.state.world = {};
+  host._frameMembrane = createRenderFrameMembrane().reset(host.state);
+  host._syncStationBerthLights(1, 1);
+  host._syncStationBerthLights(1.1, 1);
+  const { mesh } = host._berthSplat;
+  const { position, color } = mesh.geometry.attributes;
+  const bytes = position.array.slice(), version = position.version, start = mesh.position.clone();
+  const tint = color.array.slice();
+  assert.equal(mesh.geometry.drawRange.count, 2 * BERTH_SPLAT_INDICES_PER_QUAD);
+  world.frameOrigin = { x: 512, z: -256 };
+  world.frameOriginSeq = 1;
+  station.view.root.position.set(-512, 0, 256);
+  host._syncFrameMembrane();
+  host._syncStationBerthLights(1.2, .8);
+  assert.ok(mesh.position.distanceTo(start.add(station.view.root.position)) < 1e-7, JSON.stringify([start, mesh.position, host._berthSplat.key]));
+  assert.equal(position.version, version);
+  assert.deepEqual(position.array, bytes);
+  assert.notDeepEqual(color.array, tint);
+  host.state.entityList = [];
+  host._syncStationBerthLights(2.5, 1);
+  assert.equal(mesh.visible, false);
+  assert.equal(host._berthSplat.tint, null);
+  host._berthLayer.dispose();
+  deck.geometry.dispose();
+  deck.material.dispose();
+});
+
+test('FX-46 Helios uses numbered berth order regardless of lens traversal order',()=>{
+  const fixtures=[4,2,3,1].map(berth=>({stationId:'station_helios',berth,x:10,z:0}));
+  const selected=selectBerthFixtures(fixtures,0,0);
+  assert.deepEqual(selected.map(f=>f.berth),[1,2,3,4]);
+  assert.deepEqual(selected.map(f=>berthFloodEnvelope(0,true,1,.7,f.berth)).map(x=>Math.round(x*10)),[10,5,0,0]);
+});
+
+test('apron traffic holds the actual approach during pause and sleeps away', () => {
+  const source = new THREE.MeshStandardMaterial({ emissive: 0x66aaff, emissiveIntensity: 6 });
+  source.name = 'Material_Thruster';
+  const traffic = createStationBayTraffic({}, () => new THREE.Mesh(undefined, source), () => {});
+  const clock = { elapsedS: 0, running: true, updatedAt: 0 };
+  const [craft] = traffic.roots;
+  traffic.update(clock, 13000);
+  assert.ok(craft.visible);
+  const arrival = craft.position.clone();
+  const drive = craft.children[0].material;
+  const braking = drive.emissiveIntensity;
+  assert.ok(braking > 0 && braking <= 1.2);
+  assert.equal(source.emissiveIntensity, 6);
+  traffic.update({ elapsedS: 13, running: false }, 90000);
+  assert.ok(craft.position.equals(arrival));
+  traffic.update({ elapsedS: 13, running: true, updatedAt: 90000 }, 90016);
+  assert.ok(craft.position.distanceTo(arrival) < 0.2);
+  traffic.update(clock, 26000);
+  assert.ok(drive.emissiveIntensity < braking);
+  const last = craft.position.clone();
+  traffic.update(clock, 55000);
+  assert.equal(craft.visible, false);
+  assert.ok(craft.position.equals(last));
 });

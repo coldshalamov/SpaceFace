@@ -172,6 +172,7 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'survivorPod:choose',
   'swarm:eventVerdict',
   'swarm:floorPadArmRequested',
+  'swarm:teachShown',
   'title:arrivalGreeted',
   'toast',
   'towlineTable:assist',
@@ -370,4 +371,4 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'watch:changed',
 ]);
 
-// provenance: census=239 dynamic=42 legacy=19 excluded=9 total=240 knownUnforwarded=94
+// provenance: census=240 dynamic=42 legacy=19 excluded=9 total=241 knownUnforwarded=94

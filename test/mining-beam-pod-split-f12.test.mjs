@@ -8,6 +8,7 @@ import { BEAMS } from '../src/data/mining.js';
 import { JETTISONED_CARGO_PAYLOAD_TYPE } from '../src/systems/lootShards.js';
 import { livePiecesFit, PHYSICAL_BREAKUP_LAW } from '../src/systems/hullFracture.js';
 import { mining as miningBase } from '../src/systems/mining.js';
+import { buildStepSpatialQuery, hasStepSpatialQuery, syncStepSpatialQuery } from '../src/core/spatialQuery.js';
 
 // §22 F12 — "the mining beam opens a pod". The same starter beam, aimed at a jettisoned cargo pod,
 // holds for a bounded time, then the pod is gone and its commodity exists as loose pickup bodies.
@@ -266,3 +267,143 @@ test('payloads that are not cargo pods stay out of the beam', () => {
     bus.clear();
   }
 });
+
+// Q06 (SIM-13a): the pickup gather (pickupsNearPlayer) and the beam gather (mineablesNearShip)
+// share the published step grid instead of the legacy spatial hash. These cases drive the real
+// mining consumer (update -> beam acquisition / pickup sweep) with the grid published after the
+// real roster is in place, never queryStepCandidates alone.
+
+function publishedHoldTick({ state, mining }) {
+  buildStepSpatialQuery(state);
+  state.input.fireGroup = 2;
+  mining.update(SIM_DT, state);
+  state.simTime += SIM_DT;
+  state.tick += 1;
+}
+
+test('published beam search stays local and acquires a pod spawned after publication', t => {
+  const sim = createSimulation({ seed: SEED, systems: [miningBase], updateOrder: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  state.mode = 'flight';
+  const pilot = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 }, radius: 6, mass: 40 });
+  state.playerId = pilot.id;
+  state.input.aimAngle = 0;
+  const cutter = sim.registry.get('mining');
+  const spawnPod = x => {
+    const { type, radius, mass, hull, hullMax, data } = makePod();
+    return sim.spawn({ type, pos: { x, z: 0 }, radius, mass, hull, hullMax, data, collides: true });
+  };
+  spawnPod(10000);
+  buildStepSpatialQuery(state);
+  assert.equal(cutter._acquireTarget(pilot, MK1.range, state), null);
+  assert.equal(cutter._diag.targetCandidates, 1, 'only the pilot is in range');
+  const fresh = spawnPod(40);
+  assert.equal(cutter._acquireTarget(pilot, MK1.range, state), fresh);
+  assert.equal(cutter._diag.targetCandidates, 2, 'the new pod enters the same tick exactly once');
+});
+
+test('published grid: a live pod moved onto the exact beam edge in the same step splits once', () => {
+  const pod = makePod();
+  // Exact beam law (unchanged): dist <= range + pod radius. The pod is binned 17 WU beyond the
+  // edge, then moved onto it within the same step and synced before the mining consumer runs.
+  const edgeX = MK1.range + pod.radius;
+  pod.pos.x = edgeX + 17;
+  const { state, bus, mining, events } = bootBeam([pod]);
+  try {
+    const budget = Math.ceil(100 / (MK1.dps * SIM_DT)) + 8;
+    let splitTick = -1;
+    for (let i = 0; i < budget; i++) {
+      buildStepSpatialQuery(state);
+      assert.equal(hasStepSpatialQuery(state), true, 'the gather runs on the published grid');
+      if (i === 0) {
+        pod.pos.x = edgeX;
+        syncStepSpatialQuery(state, SIM_DT);
+      }
+      state.input.fireGroup = 2;
+      mining.update(SIM_DT, state);
+      state.simTime += SIM_DT;
+      state.tick += 1;
+      if (!pod.alive) { splitTick = i + 1; break; }
+    }
+    assert.ok(splitTick > 0 && splitTick <= budget, `pod on the exact edge must split (tick ${splitTick})`);
+    assert.equal(events.podSplit.length, 1, 'the edge pod splits exactly once');
+    assert.equal(events.start.length, 1);
+    assert.equal(events.start[0].verb, 'split');
+    const spilled = state.entityList.filter(
+      (e) => e.type === 'pickup' && e.data && e.data.commodityId === 'cmdty_ore_iron');
+    assert.equal(spilled.reduce((sum, e) => sum + e.data.amount, 0), 12,
+      'the published-lane split spills the whole manifest, no duplicate commodity');
+    for (let i = 0; i < 30; i++) publishedHoldTick({ state, mining });
+    assert.equal(events.podSplit.length, 1, 'held published ticks after the split do not re-split');
+  } finally {
+    bus.clear();
+  }
+});
+
+test('published grid: a pod one step beyond the exact beam edge never locks or splits', () => {
+  const pod = makePod();
+  pod.pos.x = MK1.range + pod.radius + 1;
+  const { state, bus, mining, events } = bootBeam([pod]);
+  try {
+    for (let i = 0; i < 90; i++) publishedHoldTick({ state, mining });
+    assert.equal(pod.alive, true, 'just outside the exact edge the beam cannot reach the pod');
+    assert.equal(events.start.length, 0, 'the beam never locks past its exact range');
+    assert.equal(events.podSplit.length, 0);
+  } finally {
+    bus.clear();
+  }
+});
+
+test('published grid: a wreck already in the nearby lane is not counted twice by the wreck merge', () => {
+  const wreck = {
+    id: 7, type: 'wreck', alive: true, pos: { x: 280, z: 0 }, vel: { x: 0, z: 0 }, rot: 0,
+    radius: 10, mass: 300, hull: 200, hullMax: 200, collides: true,
+    data: { salvagePool: { cmdty_scrap_metal: 20 } },
+  };
+  const { state, bus, mining, events } = bootBeam([wreck]);
+  try {
+    // Inside the gather radius (range + pad) but outside the exact beam edge (range + radius):
+    // a candidate the acquisition scan counts, never a lock.
+    publishedHoldTick({ state, mining });
+    publishedHoldTick({ state, mining });
+    assert.equal(mining._diag.targetSpatialQueries, 1, 'the mineable gather used the published lane');
+    assert.equal(mining._diag.targetCandidates, 2,
+      'player + the single wreck: the wreck merge dedups by id against the published lane');
+    assert.equal(wreck.alive, true);
+    assert.equal(events.podSplit.length, 0);
+  } finally {
+    bus.clear();
+  }
+});
+
+for (const publishedGrid of [false, true]) {
+  test(`pickup magnet gather ${publishedGrid ? 'with' : 'without'} a published grid still magnetizes the pickup`, () => {
+    const pickup = {
+      id: 3, type: 'pickup', alive: true, pos: { x: 0, z: 40 }, vel: { x: 0, z: 0 }, rot: 0,
+      radius: 2.2, mass: 1,
+      data: { kind: 'ore', commodityId: 'cmdty_ore_iron', amount: 3 },
+    };
+    const { state, bus, mining } = bootBeam([pickup]);
+    try {
+      assert.equal(hasStepSpatialQuery(state), false, 'no grid is published before the step');
+      for (let i = 0; i < 3; i++) {
+        if (publishedGrid) buildStepSpatialQuery(state);
+        state.input.fireGroup = 2;
+        mining.update(SIM_DT, state);
+        state.simTime += SIM_DT;
+        state.tick += 1;
+      }
+      assert.equal(mining._diag.pickupSpatialQueries, publishedGrid ? 1 : 0,
+        publishedGrid
+          ? 'the pickup gather reused the published grid'
+          : 'the unpublished gather took the explicit fallback');
+      assert.ok(mining._diag.pickupsMagnetized >= 1,
+        'the loose pickup is magnetized through the mining consumer either way');
+      assert.equal(pickup.alive, true, 'outside the scoop radius the pickup drifts, it is not collected');
+      assert.equal(state.entityList.length, 2, 'the borrowed fallback roster is never mutated by the gather');
+    } finally {
+      bus.clear();
+    }
+  });
+}

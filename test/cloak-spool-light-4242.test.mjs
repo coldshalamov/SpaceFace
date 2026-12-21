@@ -61,3 +61,29 @@ test('seed 4242: a gate spool also lights the shroud, and a dark ship stays quie
   assert.equal(dark.events.some((e) => e.type === 'toast'), false);
   assert.equal(dark.events.some((e) => e.type === 'cloak:dropped'), false);
 });
+
+import * as THREE from 'three';
+import { createPhaseBlinkPresentation } from '../src/render/phaseBlinkPresentation.js';
+
+test('low quality retains the split edge and a drive-initiated exit from aft', t => {
+  const { state, bus } = rig();
+  state.settings = { video: { particleQuality: 'low', motionReduce: true } };
+  state.entities.set(1,{ id: 1, alive: true, pos: { x: 0, z: 0 } });
+  const picture = createPhaseBlinkPresentation(), scene = new THREE.Scene();
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(14,2,6));
+  scene.add(mesh);
+  picture.attach(scene,bus);
+  t.after(() => { picture.dispose(); mesh.geometry.dispose(); mesh.material.dispose(); });
+  picture.sync(state,mesh);
+  const rim = scene.getObjectByName('SF_HullFold'), u = rim.material.uniforms;
+  assert.ok(rim.visible && u.uFade.value > 0);
+  assert.equal(u.uFold.value,0);
+  assert.equal(u.uPeak.value,1);
+  bus.emit('jump:chargeStart',{ playerId: 1, via: 'drive' });
+  picture.sync(state,mesh);
+  assert.ok(u.uOrigin.value.x < -.39);
+  assert.equal(u.uBreak.value,0);
+  state.simTime += .5;
+  picture.sync(state,mesh);
+  assert.equal(rim.visible,false);
+});

@@ -128,6 +128,22 @@ export function installStartupJournal({ bus, state, host = globalThis, document 
     target.addEventListener(event, fn, capture);
     removers.push(() => target.removeEventListener(event, fn, capture));
   };
+  // A failure settlement belongs to the launch generation stamped on its
+  // payload. When the admission generation on the state has moved on (a newer
+  // claim owns the launch) or the pilot already left (exit-requested), the
+  // failure is a superseded attempt's late settle: its event row stays as
+  // evidence, but it must not flip the current launch to failed or stop the
+  // current launch's sampler. Payloads without a generation keep the legacy
+  // verdict (the presenter emits those only for its own live session).
+  const isStaleFailure = (payload = {}) => {
+    if (current.status === 'exit-requested') return true;
+    const settled = payload ?? {};
+    const failureGeneration = settled.continueAdmission ?? settled.transitionGeneration
+      ?? settled.admissionRunGeneration ?? settled.generation ?? settled.transitionToken?.generation;
+    const admissionGeneration = state?.render?.admissionRunGeneration;
+    return failureGeneration != null && admissionGeneration != null
+      && failureGeneration !== admissionGeneration;
+  };
   for (const event of ['game:new', 'game:load', 'game:retryStart', 'game:loadingProgress', 'mode:changed',
     'game:startFailed', 'game:exitToMenu', 'ui:loadingHidden']) {
     removers.push(bus.on(event, (payload = {}) => {
@@ -141,7 +157,7 @@ export function installStartupJournal({ bus, state, host = globalThis, document 
       } else if (event === 'mode:changed' && launchInProgress() && payload.mode === 'menu' && payload.previousMode === 'loading') {
         current.status = 'returned-to-menu'; stopSampling();
       } else if (event === 'game:startFailed') {
-        current.status = 'failed'; stopSampling();
+        if (!isStaleFailure(payload)) { current.status = 'failed'; stopSampling(); }
       } else if (event === 'game:exitToMenu') {
         current.status = 'exit-requested'; stopSampling();
       }

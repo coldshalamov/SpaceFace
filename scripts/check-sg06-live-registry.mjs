@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import assert from 'node:assert/strict';
 
 import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../src/ai/doctrine.js';
@@ -46,7 +47,7 @@ try {
     },
   }));
   state.playerId = player.id;
-  state.spatialHash.rebuild(state.entityList);
+  buildStepSpatialQuery(state);
 
   const legacyIntent = Object.freeze({ fire: false, sentinel: 'live-registry-must-not-touch-legacy-intent' });
   actor.data.intent = legacyIntent;

@@ -113,15 +113,15 @@ const CCD_GATE_ENABLE_SPEED = 150;   // wu/s, above every authored cruise max (~
 const CCD_GATE_DISABLE_SPEED = 120;  // hysteresis floor while enabled
 const DIRECT_CONTACT_CAUSAL_EPSILON = 1e-6;
 
-// Identify a direct-contact initiator from each body's pre-contact contribution toward the other.
-// The contact normal must point from A to B. World-space tangential speed is irrelevant, and a
-// degenerate/non-closing contact or numerical tie deliberately carries no actor. Positional scalar
-// arguments keep this shared custom/Rapier seam allocation-free inside the physics hot loop.
-export function directContactCausalActorId(aId, bId, aVx, aVz, bVx, bVz, nx, nz) {
-  const normalLength = Math.hypot(finite(nx), finite(nz));
-  if (!(normalLength > DIRECT_CONTACT_CAUSAL_EPSILON)) return null;
-  const normalX = finite(nx) / normalLength;
-  const normalZ = finite(nz) / normalLength;
+// Closing/causal cores over an already-normalized axis. The exported wrappers below
+// normalize with the exact ops they always used; the capture drain normalizes once per
+// event and shares the components between both cores. Same op sequence per result.
+function closingSpeedFromUnit(aVx, aVz, bVx, bVz, normalX, normalZ) {
+  const closing = (finite(aVx) - finite(bVx)) * normalX + (finite(aVz) - finite(bVz)) * normalZ;
+  return closing > 0 ? closing : 0;
+}
+
+function causalActorFromUnit(aId, bId, aVx, aVz, bVx, bVz, normalX, normalZ) {
   const aNormalSpeed = finite(aVx) * normalX + finite(aVz) * normalZ;
   const bNormalSpeed = finite(bVx) * normalX + finite(bVz) * normalZ;
   const closureScale = Math.max(1, Math.abs(aNormalSpeed), Math.abs(bNormalSpeed));
@@ -133,15 +133,24 @@ export function directContactCausalActorId(aId, bId, aVx, aVz, bVx, bVz, nx, nz)
   return aContribution > bContribution ? aId : bId;
 }
 
+// Identify a direct-contact initiator from each body's pre-contact contribution toward the other.
+// The contact normal must point from A to B. World-space tangential speed is irrelevant, and a
+// degenerate/non-closing contact or numerical tie deliberately carries no actor. Positional scalar
+// arguments keep this shared custom/Rapier seam allocation-free inside the physics hot loop.
+export function directContactCausalActorId(aId, bId, aVx, aVz, bVx, bVz, nx, nz) {
+  const normalLength = Math.hypot(finite(nx), finite(nz));
+  if (!(normalLength > DIRECT_CONTACT_CAUSAL_EPSILON)) return null;
+  return causalActorFromUnit(aId, bId, aVx, aVz, bVx, bVz,
+    finite(nx) / normalLength, finite(nz) / normalLength);
+}
+
 // Pre-solve closing speed along an A-to-B separation or contact-normal axis. Static bodies pass 0 velocity.
 // Separating and tangential pairs are 0; this is not total relative speed and never abs().
 export function preSolveRadialClosingSpeed(aVx, aVz, bVx, bVz, nABx, nABz) {
   const normalLength = Math.hypot(finite(nABx), finite(nABz));
   if (!(normalLength > DIRECT_CONTACT_CAUSAL_EPSILON)) return 0;
-  const normalX = finite(nABx) / normalLength;
-  const normalZ = finite(nABz) / normalLength;
-  const closing = (finite(aVx) - finite(bVx)) * normalX + (finite(aVz) - finite(bVz)) * normalZ;
-  return closing > 0 ? closing : 0;
+  return closingSpeedFromUnit(aVx, aVz, bVx, bVz,
+    finite(nABx) / normalLength, finite(nABz) / normalLength);
 }
 
 
@@ -150,6 +159,44 @@ export function preSolveRadialClosingSpeed(aVx, aVz, bVx, bVz, nABx, nABz) {
 // in both doors. Rocks, pods and the player keep the shared constants below.
 function swarmFeelContact(entity) {
   return oneFeelContact(entity);
+}
+
+// Immutable-during-the-drain participant facts, read once per record per capture. The
+// drain runs synchronously after world.step and before any give/publication writes, so
+// expected velocities, kinematics, live body mass and feel stamps cannot change between
+// collider events of one step; a compound pair used to re-read all of them per primitive
+// event (body.mass() is a live Rapier call). Cleared at every capture start.
+function impactFactsFor(owner, cache, rec) {
+  let facts = cache.get(rec);
+  if (facts) return facts;
+  const dynamic = !!(rec.spec && rec.spec.dynamic);
+  const expected = rec.expected;
+  facts = {
+    dynamic,
+    vx: dynamic ? finite(expected && expected.vx) : 0,
+    vz: dynamic ? finite(expected && expected.vz) : 0,
+    kinX: finite(owner._kinOf(rec, 'kinX')),
+    kinZ: finite(owner._kinOf(rec, 'kinZ')),
+    effMass: dynamic ? effectiveMass(rec) : Infinity,
+    contact: swarmFeelContact(rec.entity),
+    tumbling: rec._tumbling === true,
+    isPlayer: !!(rec.entity && rec.entity.isPlayer === true),
+    projByContact: null,
+  };
+  cache.set(rec, facts);
+  return facts;
+}
+
+// swarmProjectilePartner(other, victimContact) memoized per drain on the other record's
+// facts: its inputs (other._tumbling/_impulseStampTick, owner tick) are drain-immutable.
+function projectileFor(response, otherFacts, other, contact) {
+  const byContact = otherFacts.projByContact || (otherFacts.projByContact = new Map());
+  let value = byContact.get(contact);
+  if (value === undefined) {
+    value = response.swarmProjectilePartner(other, contact);
+    byContact.set(contact, value);
+  }
+  return value;
 }
 function tumbleRestitutionFor(rec) {
   const contact = swarmFeelContact(rec && rec.entity);
@@ -349,7 +396,7 @@ export class ContactResponse {
     return MAX_CONTACT_DV;
   }
 
-  contactResponseDvBudget(rec) {
+  contactResponseDvBudget(rec, victimBound = undefined) {
     const receipts = rec.stepContacts;
     if (!receipts || receipts.length === 0) return Infinity;
     const own = rec.entity && rec.entity.id;
@@ -371,7 +418,9 @@ export class ContactResponse {
       slack += 2 * Math.hypot(finite(e && e.vx) - ovx, finite(e && e.vz) - ovz);
     }
     if (!involved) return Infinity;
-    return this.victimDvBound(rec) + slack;
+    // Callers that already resolved the bound for this solve pass it in: it is a pure
+    // function of this tick's receipts and partner stamps, unchanged between the reads.
+    return (victimBound === undefined ? this.victimDvBound(rec) : victimBound) + slack;
   }
 
   playerContactClosingFraction(rec) {
@@ -662,10 +711,11 @@ export class ContactResponse {
     const budgetDvz = usesNativeFixedAllowance ? residualDvz : rawDvz;
     const budgetDv = Math.hypot(budgetDvx, budgetDvz);
     let contactDvBudget;
+    let victimBound;
     if (preservesSolverResponse) {
-      contactDvBudget = (!Number.isFinite(rawDv)
-          || rawDv > this.victimDvBound(rec))
-        ? this.contactResponseDvBudget(rec)
+      victimBound = this.victimDvBound(rec);
+      contactDvBudget = (!Number.isFinite(rawDv) || rawDv > victimBound)
+        ? this.contactResponseDvBudget(rec, victimBound)
         : Infinity;
     } else {
       contactDvBudget = (!Number.isFinite(budgetDv) || budgetDv > remainingBudget)
@@ -677,7 +727,7 @@ export class ContactResponse {
     // mixed contacts keep the budgeted post-solve pose path.
     const fixedWallPoseRewrite = usesNativeFixedAllowance
       && Number.isFinite(rawDv)
-      && rawDv > this.victimDvBound(rec)
+      && rawDv > (victimBound === undefined ? (victimBound = this.victimDvBound(rec)) : victimBound)
       && Number.isFinite(residualDv)
       && residualDv <= eventBudget;
     const preservesSolverPose = preservesSolverResponse || fixedWallPoseRewrite;
@@ -869,11 +919,16 @@ export class ContactResponse {
     let touched = false;
     const rawDvx = Number(vRawX) - e.vx;
     const rawDvz = Number(vRawZ) - e.vz;
+    // One bound per solve: victimDvBound reads only this tick's receipts and partner
+    // stamps, which nothing in this pass mutates (body writes below touch the Rapier
+    // body and dirty flags, never expected/stepContacts/stamps).
+    let dvBound;
     if (!(Math.abs(rawDvx) + Math.abs(rawDvz) <= CONTACT_DV_NO_CORRECTION)) {
       const rawDv = Math.hypot(rawDvx, rawDvz);
       const rawDvFinite = Number.isFinite(rawDv);
-      const contactDvBudget = (!rawDvFinite || rawDv > this.victimDvBound(rec))
-        ? this.contactResponseDvBudget(rec)
+      dvBound = this.victimDvBound(rec);
+      const contactDvBudget = (!rawDvFinite || rawDv > dvBound)
+        ? this.contactResponseDvBudget(rec, dvBound)
         : Infinity;
       if (!rawDvFinite || rawDv > contactDvBudget) {
         let acceptedDvx = 0;
@@ -906,7 +961,7 @@ export class ContactResponse {
       const dv = Math.hypot(dvx, dvz);
       const closingDv = Math.hypot(e.vx, e.vz);
       const baseLimit = swarmFeelContact(rec && rec.entity)
-        ? this.victimDvBound(rec)
+        ? (dvBound === undefined ? (dvBound = this.victimDvBound(rec)) : dvBound)
         : (rec._tumbling === true || rec.tumblingPartner
           ? TUMBLE_MAX_CONTACT_DV : MAX_CONTACT_DV);
       const maxContactDv = Math.max(baseLimit, closingDv + baseLimit);
@@ -959,7 +1014,8 @@ export class ContactResponse {
         const wanted = (bank ? TUMBLE_RESTITUTION : tumbleRestitutionFor(rec)) * closing;
         const leaving = vx * nx + vz * nz;
         if (leaving < wanted) {
-          const add = Math.min(wanted - leaving, bank ? TUMBLE_MAX_CONTACT_DV : this.victimDvBound(rec));
+          const add = Math.min(wanted - leaving, bank ? TUMBLE_MAX_CONTACT_DV
+            : (dvBound === undefined ? (dvBound = this.victimDvBound(rec)) : dvBound));
           vx += add * nx;
           vz += add * nz;
           touched = true;
@@ -1067,6 +1123,8 @@ export class ContactResponse {
 
   captureContactImpacts() {
     if (!this.owner._eventQueue || typeof this.owner._eventQueue.drainContactForceEvents !== 'function') return [];
+    const factCache = this.owner._impactFactCache || (this.owner._impactFactCache = new Map());
+    factCache.clear();
     // Retained nested-map merge keyed by raw entity ids. A compound pair can emit many
     // collider events, but only its final accepted event contributes the receipt position.
     // Keep that event's ordered colliders and read their manifold after the merge.
@@ -1092,48 +1150,59 @@ export class ContactResponse {
       const aFirst = compareIds(recA.entity.id, recB.entity.id) <= 0;
       const a = aFirst ? recA : recB;
       const b = aFirst ? recB : recA;
-      const aExpected = a.expected;
-      const bExpected = b.expected;
-      const aVx = a.spec.dynamic ? finite(aExpected && aExpected.vx) : 0;
-      const aVz = a.spec.dynamic ? finite(aExpected && aExpected.vz) : 0;
-      const bVx = b.spec.dynamic ? finite(bExpected && bExpected.vx) : 0;
-      const bVz = b.spec.dynamic ? finite(bExpected && bExpected.vz) : 0;
-      const nABx = finite(this.owner._kinOf(b, 'kinX')) - finite(this.owner._kinOf(a, 'kinX'));
-      const nABz = finite(this.owner._kinOf(b, 'kinZ')) - finite(this.owner._kinOf(a, 'kinZ'));
+      // Participant facts cannot change during the drain (impactFactsFor), so a compound
+      // pair's later collider events reuse the first event's reads verbatim.
+      const factsA = impactFactsFor(this.owner, factCache, a);
+      const factsB = impactFactsFor(this.owner, factCache, b);
+      const factsRecA = aFirst ? factsA : factsB;
+      const factsRecB = aFirst ? factsB : factsA;
+      const aVx = factsA.vx;
+      const aVz = factsA.vz;
+      const bVx = factsB.vx;
+      const bVz = factsB.vz;
+      const nABx = factsB.kinX - factsA.kinX;
+      const nABz = factsB.kinZ - factsA.kinZ;
       const rawNormal = normalizePlanarDirection(direction);
       const normal = rawNormal.x * nABx + rawNormal.z * nABz < 0
         ? { x: -rawNormal.x, z: -rawNormal.z }
         : rawNormal;
       // S1/P2: the pair's real impact speed — the same inputs the receipt reports below.
-      const pairClosing = preSolveRadialClosingSpeed(aVx, aVz, bVx, bVz, normal.x, normal.z);
+      // The receipt normal is normalized once here; closing and causal attribution share
+      // the components (each wrapper used to re-derive the same length per event). The
+      // second normalization of the already-unit normal is kept: it is part of the
+      // published closing/causal arithmetic, rounding included.
+      const normalLength = Math.hypot(finite(normal.x), finite(normal.z));
+      const unitValid = normalLength > DIRECT_CONTACT_CAUSAL_EPSILON;
+      const unitX = unitValid ? finite(normal.x) / normalLength : 0;
+      const unitZ = unitValid ? finite(normal.z) / normalLength : 0;
+      const pairClosing = unitValid
+        ? closingSpeedFromUnit(aVx, aVz, bVx, bVz, unitX, unitZ) : 0;
       // A contact with a hull that has lost its helm is a projectile hit: the raised bound applies to
       // BOTH sides, or the struck hull's own 40 WU/s per-tick bound would truncate the knock.
       // The player's own record keeps the ordinary bound: its per-contact delta-V feeds the fragile-cargo
       // and camera-trauma receipts, and a fling must not raise what a hit on the player costs it.
-      const tumbleContact = recA._tumbling === true || recB._tumbling === true;
+      const tumbleContact = factsRecA.tumbling || factsRecB.tumbling;
       // S1/P2: unstamped bodies keep the legacy rule — any tumbling partner is a projectile
       // hit. A stamped Swarm victim needs MORE: a projectile partner (tumbling or
       // impulse-thrown) AND a real pre-solve impact, so a resting thrown body or a
       // slow-drifting tumble cannot inflate the receipt. Same bar as _victimDvBound.
-      const contactA = swarmFeelContact(recA.entity);
-      const contactB = swarmFeelContact(recB.entity);
+      const contactA = factsRecA.contact;
+      const contactB = factsRecB.contact;
       const raisedA = contactA
-        ? (recA._tumbling === true
-          || (this.swarmProjectilePartner(recB, contactA) && pairClosing >= contactA.impactMinClosing))
+        ? (factsRecA.tumbling
+          || (projectileFor(this, factsRecB, recB, contactA) && pairClosing >= contactA.impactMinClosing))
         : tumbleContact;
       const raisedB = contactB
-        ? (recB._tumbling === true
-          || (this.swarmProjectilePartner(recA, contactB) && pairClosing >= contactB.impactMinClosing))
+        ? (factsRecB.tumbling
+          || (projectileFor(this, factsRecA, recA, contactB) && pairClosing >= contactB.impactMinClosing))
         : tumbleContact;
-      if (recA.spec.dynamic) {
-        cap = Math.min(cap, effectiveMass(recA)
-          * (raisedA && !(recA.entity && recA.entity.isPlayer === true)
-            ? TUMBLE_MAX_CONTACT_DV : MAX_CONTACT_DV));
+      if (factsRecA.dynamic) {
+        cap = Math.min(cap, factsRecA.effMass
+          * (raisedA && !factsRecA.isPlayer ? TUMBLE_MAX_CONTACT_DV : MAX_CONTACT_DV));
       }
-      if (recB.spec.dynamic) {
-        cap = Math.min(cap, effectiveMass(recB)
-          * (raisedB && !(recB.entity && recB.entity.isPlayer === true)
-            ? TUMBLE_MAX_CONTACT_DV : MAX_CONTACT_DV));
+      if (factsRecB.dynamic) {
+        cap = Math.min(cap, factsRecB.effMass
+          * (raisedB && !factsRecB.isPlayer ? TUMBLE_MAX_CONTACT_DV : MAX_CONTACT_DV));
       }
       if (cap === Infinity) return;
       const boundedImpulse = Math.min(rawImpulse, cap);
@@ -1158,9 +1227,10 @@ export class ContactResponse {
       // A compound hull's center can lie far along a face from the contact point. Use the
       // strongest closing contact's surface for both stopping response and causal attribution.
       const keepClosingContact = existing && pairClosing <= existing.preSolveClosingSpeed;
-      const causalActorId = keepClosingContact ? existing.causalActorId : directContactCausalActorId(
-        a.entity.id, b.entity.id, aVx, aVz, bVx, bVz, normal.x, normal.z,
-      );
+      const causalActorId = keepClosingContact ? existing.causalActorId
+        : (unitValid
+          ? causalActorFromUnit(a.entity.id, b.entity.id, aVx, aVz, bVx, bVz, unitX, unitZ)
+          : null);
       const isPlayerReceipt = (a.entity && a.entity.isPlayer === true) || (b.entity && b.entity.isPlayer === true);
       const receipt = existing || {
         schemaVersion: 1,

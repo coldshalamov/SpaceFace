@@ -1,7 +1,9 @@
 // Boot (entering-flight) and Crucible fight-entry repeat work.
-// Each opening read walks the graph, so a mesh revealed in that same turn is in the
-// picture. The program-subject hash is reused only while the producer manifest is
-// unchanged. A wave of the same wasp reuses one faction sample and one gun template.
+// Opening leaf reads walk the live graph on every call, so a mesh revealed in
+// that same turn is in the picture without any memo to invalidate. The
+// program-subject hash is reused only while the producer manifest inputs are
+// unchanged. A wave of the same wasp reuses one faction sample and one gun
+// template.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -15,6 +17,7 @@ import {
   resetOpeningSubmissionRepeatWork,
 } from '../src/render/openingSubmissionPlan.js';
 import { prefetchAuthoredAssetRequests } from '../src/render/partsLibrary.js';
+import { openingCompileIssueKey } from '../src/render/runtime/openingAdmissionPlanning.js';
 import {
   makeEnemySpawnSpec,
   readEnemySpawnRepeatWork,
@@ -29,7 +32,7 @@ function mesh(name) {
   return body;
 }
 
-test('each opening read walks, and a reveal in that turn is in the picture', () => {
+test('unchanged opening reads re-walk the live graph, and a reveal in that turn is in the picture', () => {
   resetOpeningSubmissionRepeatWork();
   const root = new THREE.Group();
   root.name = 'opening';
@@ -45,14 +48,13 @@ test('each opening read walks, and a reveal in that turn is in the picture', () 
   const first = collectOpeningSubmissionLeaves(root, { includeOffscreen: true });
   const second = collectOpeningSubmissionLeaves(root, { includeOffscreen: true });
   const third = collectOpeningSubmissionLeaves(root, { includeOffscreen: true });
-  assert.notEqual(second, first);
-  assert.notEqual(third, first);
+  // Unchanged repeats return the same leaves from a fresh walk each time:
+  // leaf lists are not memoized, so every call re-reads the live graph.
   assert.deepEqual(first.map((leaf) => leaf.name), ['shown', 'inner']);
   assert.deepEqual(second.map((leaf) => leaf.name), ['shown', 'inner']);
   assert.deepEqual(third.map((leaf) => leaf.name), ['shown', 'inner']);
   const afterRepeats = readOpeningSubmissionRepeatWork();
   assert.equal(afterRepeats.leafWalks, 3);
-  assert.equal(afterRepeats.leafCacheHits, 0);
 
   const wide = {
     frustum: { intersectsObject: (object) => object.name !== 'inner' },
@@ -61,6 +63,7 @@ test('each opening read walks, and a reveal in that turn is in the picture', () 
   assert.deepEqual(culled.map((leaf) => leaf.name), ['shown']);
   assert.equal(readOpeningSubmissionRepeatWork().leafWalks, 4);
 
+  // Revealing the hidden subtree in the same turn is seen by the next walk.
   hidden.visible = true;
   const revealed = collectOpeningSubmissionLeaves(root, { includeOffscreen: true });
   assert.deepEqual(revealed.map((leaf) => leaf.name), ['shown', 'buried', 'inner']);
@@ -86,8 +89,7 @@ test('producer census and the opening plan hash each material once', () => {
   });
   const elapsedMs = performance.now() - started;
   const work = readOpeningSubmissionRepeatWork();
-  assert.equal(work.leafWalks, 3, 'collect, census, and plan each walk so a same-turn reveal is seen');
-  assert.equal(work.leafCacheHits, 0);
+  assert.equal(work.leafWalks, 3, 'collect, census, and plan each walk the live graph; leaf lists are not memoized');
   assert.equal(work.subjectHashes, 1, '24 leaves share one material');
   assert.ok(work.subjectCacheHits >= 24, 'the plan must not rehash the census material');
   assert.equal(census.programKeys.length, 1);
@@ -117,6 +119,33 @@ test('a blend or driver-key change is a new opening program subject in the same 
   const work = readOpeningSubmissionRepeatWork();
   assert.equal(work.subjectHashes, 4);
   assert.equal(work.subjectCacheHits, 1);
+});
+
+test('a declared key equal to the custom key still changes the opening manifest', () => {
+  const material = new THREE.MeshStandardMaterial();
+  material.customProgramCacheKey = () => 'shared-family';
+  const bare = openingProgramSubjectKey(material);
+  material.userData.programKey = 'shared-family';
+  const declared = openingProgramSubjectKey(material);
+  assert.notEqual(declared, bare);
+  resetOpeningSubmissionRepeatWork();
+  assert.equal(openingProgramSubjectKey(material), declared, 'cold and memoized keys agree');
+  delete material.userData.programKey;
+  assert.equal(openingProgramSubjectKey(material), bare);
+});
+
+test('edits to the live define table invalidate the compile issue without a material version bump', () => {
+  const subject = mesh('defines');
+  const defines = subject.material.defines = { MASK: 1 };
+  const first = openingCompileIssueKey(subject);
+  assert.ok(first);
+  assert.equal(openingCompileIssueKey(subject), first);
+  defines.MASK = 2;
+  const changed = openingCompileIssueKey(subject);
+  assert.ok(changed);
+  assert.notEqual(changed, first);
+  defines.MASK = 1;
+  assert.equal(openingCompileIssueKey(subject), first);
 });
 
 test('a multi-file place prefetch keeps two loads in flight instead of summing them', async () => {

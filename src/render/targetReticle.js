@@ -1,28 +1,28 @@
-// The pointer: the mouse's aim instrument in flight, and the hand that carries a selection into the
-// selection circle (owner, sel.targeting S4; FX-50). Read-only: it draws what the sim selected
+// The pointer: ONE world-space object that is the mouse cursor in flight and, on a lock, becomes the
+// selection circle (owner, sel.targeting S4). Read-only: it draws what the sim selected
 // (`state.player.targetId`) and what the input layer reports about the leash
 // (`state.render.pointerLeash`), and never writes sim state.
 //
-//   aim      the blue neon-clockwork pointer instrument (freePointer.js) sits on the true pointer
-//            position in EVERY state, locked or not: the guns aim at the cursor (targetTruth.js), so
-//            the instrument never leaves it. It replaces the platform cursor (the OS image is hidden
-//            while this draws; `state.render.worldPointerLive` tells the UI layer so). It trails one
-//            tapered neon stroke through the pointer's actual recent samples, shedding metal dust.
-//   carry    on a new lock one tapered stroke runs from the pointer (or, on a rapid change, from
-//            wherever the previous carry's head is now) to the rim of the selected body, ~120 ms,
-//            shedding flecks. Nothing about aim moves: the input origin and its hit test are not
-//            touched. Reduced motion, a hidden frame or a fading screen skip the carry.
-//   locked   the stroke has landed: the selection sigil's own teeth assemble from the landing point
-//            behind one capture wave (selectionSigil.js), hostile red, object gray, game focus blue.
-//            A HARD lead glyph (thin cross inside a diamond, dark under-stroke) sits where the guns
-//            meet the target: the target's presented position plus the sim's `state.player.aimLead`
-//            (dx, dz), or the target centre when there is no lead. The glyph leans along the leash
-//            offset with a stretched tail back to the centre. Hit ticks (shield white, hull red, kill
-//            lamp-hot; 130 ms, kill 240 ms) flash on the glyph, or on the pointer when nothing is locked.
-//   leave    on a switch the old circle goes at once; on a release it folds in ~120 ms. Nothing flies
-//            back: the aim instrument was on the pointer all along.
+// The marks are the truth and never ease; only the light between them travels.
 //
-// One instanced quad draw above the world, with separate depth-tested ink and light under the hull.
+//   free     the blue neon-clockwork pointer instrument (freePointer.js) at the mouse position, shown only
+//            once the mouse has one. It replaces the platform cursor (the OS image is hidden while this
+//            draws; `state.render.worldPointerLive` tells the UI layer so).
+//   sweep    the first 120 ms of a lock. The sigil's rim and the lead glyph are already on the target; a
+//            tapered stroke runs to the rim, the teeth close round from where it lands, and the pointer
+//            folds to its centre point, which stays at the mouse because the rope still reads it.
+//   locked   the selection sigil under the hull (hostile red, object gray, game focus blue) and a HARD
+//            lead glyph (thin cross inside a diamond, dark under-stroke) where the guns meet the target:
+//            the target's presented position plus the sim's `state.player.aimLead` (dx, dz), or the
+//            target centre when there is no lead. Dragging the leash pulls a taut strand out of the
+//            glyph; the glyph itself stays on the aim. Hit ticks (shield white, hull red, kill lamp-hot;
+//            130 ms, kill 240 ms) flash on the glyph, or on the free pointer when nothing is locked.
+//   let go   the whole instrument is open at the mouse the same frame while the sigil folds away.
+//
+// While telekinesis is aiming, the mouse is the aim: the instrument opens there and the glyph leaves.
+// Nothing travels across frames the player did not see (menu, pad, cards, death).
+//
+// One instanced quad draw above the world, with the sigil's own ink and light below the hull.
 
 import * as THREE from 'three';
 import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
@@ -40,29 +40,28 @@ import { PALETTE, SelectionSigil, SIGIL_CLASS, resolveSelectionSigil, sigilRadiu
 export { POINTER_LEASH, leashBreakPx };
 
 export const RETICLE = Object.freeze({
-  sweepS: 0.12,        // the carry: pointer to rim, the whole decorative travel
-  y: 3,
+  sweepS: 0.12,
+  y: 0, // the plane the mouse ray and the guns both use, so a tilted camera cannot shift the mark
   renderOrder: 46,
 });
 
-const N_CORE = 1;
-const N_TRAIL = 8;     // carry stroke spans, head first, tapering
-const N_TAIL = 14;     // the leash load path
-const N_DUST = 8;      // flecks sheared off the carry stroke
-const I_CORE = 0;
-const I_TRAIL = N_CORE;
-const I_TAIL = I_TRAIL + N_TRAIL;
-const I_DUST = I_TAIL + N_TAIL;
-const I_GLYPH = I_DUST + N_DUST;
+const N_STROKE = 8;
+const N_FLECK = 6;
+const N_TAIL = 14;
+const I_STROKE = 0;
+const I_FLECK = I_STROKE + N_STROKE;
+const I_TAIL = I_FLECK + N_FLECK;
+const I_GLYPH = I_TAIL + N_TAIL;
 const I_TICK = I_GLYPH + 1;
 const N_LIT = I_TICK + 1;
-// Only the stroke's head spark needs separate ink. Filaments and glyphs carry their own keyline.
-const UNDER_SCALE = 1.6;
-const UNDER_ALPHA = 0.78;
-export const RETICLE_PARTICLES = N_CORE + N_LIT + 1; // one final slot for the pointer instrument
+export const RETICLE_PARTICLES = N_LIT + 1; // one final slot for the free pointer
+// Where each fleck leaves the stroke (0 tail, 1 head), how far it shears off, and its length.
+const FLECKS = Object.freeze([
+  [0.97, 0.30, 0.9], [0.90, -0.85, 0.5], [0.80, 1.0, 0.7],
+  [0.71, -0.45, 1.0], [0.60, 0.65, 0.35], [0.46, -1.0, 0.6],
+]);
 
-const CORE_PX = 6;
-const SHAPE_INK = -1, SHAPE_DISC = 0, SHAPE_GLYPH = 1, SHAPE_TICK = 2, SHAPE_POINTER = 3;
+const SHAPE_GLYPH = 1, SHAPE_TICK = 2, SHAPE_POINTER = 3;
 const GLYPH_PX = 34;
 const TICK_PX = 54;
 export const HIT_TICK_S = Object.freeze({ shield: 0.13, hull: 0.13, kill: 0.24 });
@@ -73,12 +72,6 @@ const HIT_COLOR = {
   kill: new THREE.Color(1.0, 0.85, 0.55),
 };
 const GLYPH_COLOR = new THREE.Color(0.9, 0.98, 1.0);
-const SIZE_SCALE = 2.6;
-// The sigil's gear lip, as a fraction of its radius: the carry lands on it, not on the hull.
-const RIM_FRAC = 0.926;
-
-// Deterministic per-slot scatter for the flecks (presentation only; no Math.random outside vfx/feel).
-function fleckHash(n) { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
 
 const MARK_VERT = /* glsl */`
 attribute vec4 aMark;
@@ -90,31 +83,29 @@ varying float vShape;
 varying float vPx;
 varying float vAlpha;
 varying vec3 vTint;
-varying float vHot;
 void main() {
   vAlpha = aColor.w;
   vTint = aColor.rgb;
   vShape = aMark.w;
   vPx = aMark.z;
   vCorner = position.xy;
-  vHot = vPx > 14.0 ? 1.0 : 0.0;
   vec4 world = vec4(aMark.x, ${RETICLE.y.toFixed(1)}, aMark.y, 1.0);
   gl_Position = projectionMatrix * modelViewMatrix * world;
   if (aColor.w < 0.0) {
-    // Integer part: taper step (narrower line); fraction: opacity (verbMarks.js filament).
-    float packed = -aColor.w;
-    float taper = floor(packed);
-    vAlpha = -(packed - taper);
-    float halfPx = 6.0 * (1.0 - taper * .11);
     vec4 tip = projectionMatrix * modelViewMatrix * vec4(aMark.z, world.y, aMark.w, 1.0);
     vec2 span = (tip.xy / tip.w - gl_Position.xy / gl_Position.w) / uPixelScale;
     vec2 across = vec2(-span.y, span.x) / max(length(span), .001);
     gl_Position = mix(gl_Position, tip, position.x * .5 + .5);
-    gl_Position.xy += across * position.y * halfPx * uPixelScale * gl_Position.w;
+    // A brighter span is a wider one, so a stroke tapers with its light.
+    gl_Position.xy += across * position.y * mix(3.2, 6.0, min(1.0, -aColor.w)) * uPixelScale * gl_Position.w;
     return;
   }
-  vec2 scale = vShape > 2.5 ? 1.0 / uRes : uPixelScale;
-  gl_Position.xy += vCorner * vPx * scale * gl_Position.w;
+  if (vShape > 2.5) {
+    // The pointer is placed on the glass, at the very pixel the mouse is on.
+    gl_Position = vec4(aMark.xy + vCorner * vPx / uRes, 0.0, 1.0);
+    return;
+  }
+  gl_Position.xy += vCorner * vPx * uPixelScale * gl_Position.w;
 }
 `;
 
@@ -122,7 +113,6 @@ const MARK_FRAG = /* glsl */`
 precision highp float;
 varying float vAlpha;
 varying vec3 vTint;
-varying float vHot;
 varying vec2 vCorner;
 varying float vShape;
 varying float vPx;
@@ -149,50 +139,34 @@ void main() {
     drawPointer(vec2(vCorner.x, -vCorner.y) * (0.5 * vPx));
     return;
   }
-  if (vShape > 0.5) {
-    // Hard glyphs: coverage from exact line distances, a firm dark under-stroke around a lit line,
-    // so they read on a light shaft and on tan decking alike. Lit adds light, ink takes it away.
-    vec2 p = vCorner * (0.5 * vPx); // CSS px from the centre, y up
-    float aa = 0.75 / uDpr;
-    float lit = 0.0;
-    float ink = 0.0;
-    if (vShape < 1.5) {
-      // Lead glyph: thin cross (arms 5 px, 2 px gap at the centre) inside a diamond.
-      float dia = abs(abs(p.x) + abs(p.y) - 13.0) * 0.70710678;
-      vec2 ap = abs(p);
-      float arm = min(segPx(ap, vec2(2.0, 0.0), vec2(7.0, 0.0)), segPx(ap, vec2(0.0, 2.0), vec2(0.0, 7.0)));
-      float d = min(dia, arm);
-      lit = 1.0 - smoothstep(0.75 - aa, 0.75 + aa, d);
-      ink = (1.0 - smoothstep(2.25 - aa, 2.25 + aa, d)) * 0.88;
-    } else {
-      // Hit ticks: three short marks standing off the diamond, and the diamond itself flashed.
-      float dia = abs(abs(p.x) + abs(p.y) - 13.0) * 0.70710678;
-      float t = 1e3;
-      for (int i = 0; i < 3; i++) {
-        float ang = -1.5707963 + float(i) * 2.0943951;
-        vec2 dir = vec2(cos(ang), sin(ang));
-        t = min(t, segPx(p, dir * 17.0, dir * 22.0));
-      }
-      float d = min(dia, t);
-      lit = 1.0 - smoothstep(1.1 - aa, 1.1 + aa, d);
-      ink = (1.0 - smoothstep(2.6 - aa, 2.6 + aa, d)) * 0.7;
+  // Hard glyphs: coverage from exact line distances, a firm dark under-stroke around a lit line,
+  // so they read on a light shaft and on tan decking alike. Lit adds light, ink takes it away.
+  vec2 p = vCorner * (0.5 * vPx); // CSS px from the centre, y up
+  float aa = 0.75 / uDpr;
+  float lit = 0.0;
+  float ink = 0.0;
+  float dia = abs(abs(p.x) + abs(p.y) - 13.0) * 0.70710678;
+  if (vShape < 1.5) {
+    // Lead glyph: thin cross (arms 5 px, 2 px gap at the centre) inside a diamond.
+    vec2 ap = abs(p);
+    float arm = min(segPx(ap, vec2(2.0, 0.0), vec2(7.0, 0.0)), segPx(ap, vec2(0.0, 2.0), vec2(0.0, 7.0)));
+    float d = min(dia, arm);
+    lit = 1.0 - smoothstep(0.75 - aa, 0.75 + aa, d);
+    ink = (1.0 - smoothstep(2.25 - aa, 2.25 + aa, d)) * 0.88;
+  } else {
+    // Hit ticks: three short marks standing off the diamond, and the diamond itself flashed.
+    float t = 1e3;
+    for (int i = 0; i < 3; i++) {
+      float ang = -1.5707963 + float(i) * 2.0943951;
+      vec2 dir = vec2(cos(ang), sin(ang));
+      t = min(t, segPx(p, dir * 17.0, dir * 22.0));
     }
-    if (vAlpha <= 0.002 || (lit <= 0.002 && ink <= 0.002)) discard;
-    gl_FragColor = vec4(vTint * lit * vAlpha, ink * vAlpha);
-    return;
+    float d = min(dia, t);
+    lit = 1.0 - smoothstep(1.1 - aa, 1.1 + aa, d);
+    ink = (1.0 - smoothstep(2.6 - aa, 2.6 + aa, d)) * 0.7;
   }
-  float d = length(vCorner);
-  if (d > 1.0 || vAlpha <= 0.002) discard;
-  if (vShape < -0.5) {
-    // The under-stroke: a firm dark disc that darkens what is under it (premultiplied: ink colour, alpha = ink).
-    float ink = vAlpha * (1.0 - smoothstep(0.62, 1.0, d));
-    gl_FragColor = vec4(vTint * ink, ink);
-    return;
-  }
-  float halo = exp(-d * d * 2.4);
-  float core = exp(-d * d * 14.0);
-  vec3 c = vTint * halo + vec3(1.0) * core * (0.55 + 0.45 * vHot);
-  gl_FragColor = vec4(c * vAlpha, 0.0);
+  if (vAlpha <= 0.002 || (lit <= 0.002 && ink <= 0.002)) discard;
+  gl_FragColor = vec4(vTint * lit * vAlpha, ink * vAlpha);
 }
 `;
 
@@ -211,7 +185,7 @@ export function createTargetReticle({
   const marksFade = createMarksFade();
 
   const pointer = createFreePointer();
-  const sight = createSightMarks(THREE, N_CORE, N_LIT + 1);
+  const sight = createSightMarks(THREE, RETICLE_PARTICLES);
   const { geometry } = sight;
   const alphas = new Float32Array(N_LIT);
   const viewport = new THREE.Vector4();
@@ -224,8 +198,8 @@ export function createTargetReticle({
     transparent: true,
     depthTest: false,
     depthWrite: false,
-    // Premultiplied "over": lit particles write alpha 0 (so they add light exactly as before), the dark
-    // under-strokes write alpha only (so they take light away). Nothing flips with the background.
+    // Premultiplied "over": light adds, and each mark's dark under-stroke writes alpha, so it takes
+    // light away. Nothing flips with the background.
     blending: THREE.CustomBlending,
     blendEquation: THREE.AddEquation,
     blendSrc: THREE.OneFactor,
@@ -254,7 +228,7 @@ export function createTargetReticle({
   const screen = pointerScreen || { x: 0, y: 0, has: false };
   const ndc = cursorRay.ndc;
   const hit2 = { x: 0, z: 0 };
-  const cursor = { x: 0, z: 0, ok: false, wpp: 0.5 };
+  const cursor = { x: 0, z: 0, nx: 0, ny: 0, ok: false, wpp: 0.5 }; // ground hit, and the ray's own NDC
   const pl = { x: 0, z: 0 };       // pointer, local frame
   const tl = { x: 0, z: 0 };       // target, local frame
   const subject = { id: null, x: 0, z: 0, radius: 6, klass: SIGIL_CLASS.CARGO, hailGlyph: false };
@@ -275,6 +249,7 @@ export function createTargetReticle({
       window.innerWidth, window.innerHeight, stateRef, false, frame);
     if (!h || !Number.isFinite(h.x) || !Number.isFinite(h.z)) return;
     cursor.x = h.x; cursor.z = h.z; cursor.ok = true;
+    cursor.nx = ndc.x; cursor.ny = ndc.y;
     // World units per screen pixel at the pointer: one more ground hit a pixel to the right.
     ndc.x += 2 / window.innerWidth;
     const h2 = raycast(ndc, hit2);
@@ -285,20 +260,19 @@ export function createTargetReticle({
   }
 
   // ---- state machine ----
-  let mode = 'free';           // free | sweep (the carry) | locked
+  let mode = 'free';           // free | sweep | locked
   let lockId = null;
   let lockKlass = SIGIL_CLASS.HOSTILE;
   let lockRadius = 6;
   let sweepT = 1;
-  let startX = 0; let startZ = 0;  // where the carry left from (local frame)
-  let entry = Math.PI / 2;         // carry landing angle on the rim, plane space (atan2(z, x))
-  let cx = 0; let cz = 0;      // pointer (free), the carry's head (sweep), lock + lean (locked); local
-  let headOn = false;          // the carry head was drawn last frame (a rapid change restarts from it)
+  let startX = 0; let startZ = 0;
+  let cx = 0; let cz = 0;      // the pointer when free, the stroke's head in a sweep, else target + lean
   let leanX = 0; let leanZ = 0;
-  let landT = 9;               // seconds since the carry landed (glyph fade-in)
-  let foldId = null;           // the released lock whose circle is still folding
+  let fold = 0;                // 0 the whole instrument at the mouse, 1 only its centre point
+  let unseen = false;          // the last frame drew no pointer, so nothing may travel out of it
   let clock = 0;               // the frame clock's wall time (opts.wallT), copied in each update
   let sigilOn = false;
+  let foldId = null;           // the lock whose circle is folding away
   // The lock's sound twin: 'land' heard exactly once per lock (the sigil bloom), no matter how
   // many frames the lock is held. Reset on every new lock and drop.
   let lockLanded = false;
@@ -310,14 +284,13 @@ export function createTargetReticle({
   function landLock() {
     if (lockLanded) return;
     lockLanded = true;
-    landT = 0;
     fireLockCue('land');
   }
   const lockPrimary = new THREE.Color();
-  const lockSecondary = new THREE.Color();
   let live = false;
   let hitKind = null; let hitT = 9;     // the last landed hit and its age (wall seconds)
   const glyph = { x: 0, z: 0, on: false };
+  const stroke = { x: 0, z: 0 };        // where the acquisition stroke meets the rim, this frame
 
   /** A hit the player landed (combat:damage / entity:killed receipts): flash the ticks on the glyph. */
   function noteHit(kind) {
@@ -340,19 +313,11 @@ export function createTargetReticle({
   }
 
   function setLockColors(klass) {
-    // The sigil owns the palette; the stroke uses the same hexes so the carry and the circle are one colour.
-    const pal = PALETTE[klass] || PALETTE[SIGIL_CLASS.CARGO];
-    lockPrimary.setHex(pal.primary); lockSecondary.setHex(pal.secondary);
+    // The sigil owns the palette; the stroke and the strand use the same hex, so all of it is one colour.
+    lockPrimary.setHex((PALETTE[klass] || PALETTE[SIGIL_CLASS.CARGO]).primary);
   }
   setLockColors(lockKlass);
 
-  function put(i, x, z, a, s, c) {
-    alphas[i] = a;
-    if (a <= 0.002) return;
-    const px = s * SIZE_SCALE;
-    if (i === I_CORE) sight.add(x, z, px * UNDER_SCALE, SHAPE_INK, 8 / 255, 10 / 255, 16 / 255, a * UNDER_ALPHA);
-    sight.add(x, z, px, SHAPE_DISC, c.r, c.g, c.b, a);
-  }
   function putShape(i, x, z, a, px, c) {
     alphas[i] = a;
     sight.add(x, z, px, i === I_GLYPH ? SHAPE_GLYPH : SHAPE_TICK, c.r, c.g, c.b, a);
@@ -368,44 +333,34 @@ export function createTargetReticle({
     subject.x = tl.x; subject.z = tl.z;
     return subject;
   }
-  const sigilSubject = { id: null, radius: 6, klass: SIGIL_CLASS.CARGO, reach: null, fKey: false, hailGlyph: false, entry: null };
-  function showSigil(sub, step, settings) {
-    sigilSubject.id = sub.id; sigilSubject.radius = sub.radius; sigilSubject.klass = sub.klass;
-    sigilSubject.reach = sub.reach; sigilSubject.fKey = sub.fKey; sigilSubject.hailGlyph = sub.hailGlyph === true;
-    sigilSubject.entry = entry;
-    sigil.setBeat(clock);
-    sigil.setSubject(sigilSubject, sub.x, sub.z, step, settings);
-    sigilOn = true;
-    foldId = null;
-  }
-  function rimRadius(sub) {
-    return sigilRadius(sub.radius, sub.klass === SIGIL_CLASS.CARGO ? 2.4 : 3) * RIM_FRAC;
-  }
 
   // A lock that ends because the body is gone (dead, removed, cloaked, no longer drawn) drops this
-  // frame; only a lock the player let go of folds away (~120 ms).
-  function dropSigil(state, step) {
+  // frame; only a lock the player let go of folds away, still riding its body. `foldId` is that lock.
+  function dropSigil(state, localize, step) {
     const settings = state.settings;
-    const prevId = foldId;
-    const stillPicked = prevId != null && state.player && state.player.targetId === prevId;
-    const body = prevId != null && state.entities && state.entities.get ? state.entities.get(prevId) : null;
+    const stillPicked = foldId != null && state.player && state.player.targetId === foldId;
+    const body = foldId != null && state.entities && state.entities.get ? state.entities.get(foldId) : null;
     const drawn = body && body.alive !== false && presentedXZ(state, body, tl);
+    if (drawn) { localize(tl.x, tl.z, tl); sigil.moveTo(tl.x, tl.z); }
     sigil.clear(stillPicked || !drawn ? 0 : step, settings);
     if (!sigil.mesh || !sigil.mesh.visible) { sigilOn = false; foldId = null; }
-  }
-  // Release: the old decoration collapses now; nothing flies back (the aim was never moved).
-  function release(id) {
-    fireLockCue('break', id);
-    lockId = null; lockLanded = false; mode = 'free'; sweepT = 1; headOn = false;
-    leanX = leanZ = 0;
-    if (sigilOn) foldId = id;
   }
 
   function hide() {
     if (points.visible) points.visible = false;
     pointer.hide();
     if (sigilOn) { sigil.clear(0, null); sigilOn = false; }
-    mode = 'free'; lockId = null; lockLanded = false; headOn = false; foldId = null; leanX = leanZ = 0;
+    freeNow();
+  }
+
+  function freeNow() {
+    mode = 'free'; lockId = null; lockLanded = false; sweepT = 1; fold = 0; leanX = leanZ = 0;
+  }
+
+  function adoptLock(sub) {
+    lockId = sub.id; lockKlass = sub.klass; lockRadius = sub.radius;
+    setLockColors(lockKlass);
+    lockLanded = false; leanX = leanZ = 0;
   }
 
   let lastState = null;
@@ -418,66 +373,66 @@ export function createTargetReticle({
     // The one frame clock (worldFrame.js frameClock): this is a UI piece, so it steps on wall time and
     // stays live while the world is held or in slow time. No private clock.
     const step = Math.min(Math.max(Number(opts && opts.wallDt) || 0, 0), 0.1);
-    if (opts && Number.isFinite(opts.wallT)) clock = opts.wallT;
-    // The card-screen hide: one verdict for the sigil, the pointer and the hard lead glyph. The
+    // The card-screen hide: one verdict for the sigil, the free pointer and the hard lead glyph. The
     // fade is stepped on the same wall clock so it leaves while the world is held behind the cards.
     const marks = marksFade.update(state, step);
     sigil.setFade(marks);
     sight.reset();
     alphas.fill(0);
+    if (opts && Number.isFinite(opts.wallT)) clock = opts.wallT;
+    sigil.setBeat(opts && opts.wallT);
+    const toolAim = !!(state && state.player && state.player.telekinesis?.phase === 'aim');
     material.uniforms.uDpr.value = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
     const flightOn = typeof document !== 'undefined' && document.body
       && document.body.classList.contains('sf-flight-pointer');
     if (hitKind) hitT += step;   // ages on wall time whether or not the world pointer is drawn
-    if (landT < 9) landT += step;
     const render = state && state.render;
     lastFlightOn = !!flightOn;
     if (!state || !state.player) {
       pointer.hide();
       if (live || points.visible || sigilOn) hide();
-      live = false;
+      live = false; unseen = true;
       if (render && render.worldPointerLive) render.worldPointerLive = false;
       if (render && render.pointerWorld) render.pointerWorld.ok = false;
       return false;
     }
     if (!flightOn) {
-      // A menu, pad or stick play, an unfocused page: no mouse pointer to draw, and no carry runs
-      // through these frames (the stroke history is dropped with the pointer). A selection still owns
-      // its circle: the lock is the selection's, not the cursor's.
       pointer.hide();
-      headOn = false;
-      live = false;
+      // No mouse pointer to draw (stick or auto-target play, an unfocused page, a pad), but a
+      // selection still owns its circle: the lock is the selection's, not the cursor's.
+      live = false; unseen = true;
       if (render && render.worldPointerLive) render.worldPointerLive = false;
       if (render && render.pointerWorld) render.pointerWorld.ok = false;
       const only = resolveSubject(state, localize);
       if (only) {
-        // No pointer, no carry to hear: the lock lands with the sigil, once per lock.
-        if (only.id !== lockId) {
-          if (sigilOn && sigil._id !== only.id) sigil.clear(0, state.settings);
-          lockId = only.id; lockKlass = only.klass; lockRadius = only.radius; setLockColors(lockKlass);
-          lockLanded = false; entry = Math.PI / 2; landLock();
-        } else if (mode === 'sweep') { sweepT = 1; landLock(); }
+        // No pointer, no sweep to hear: the lock lands with the sigil, once per lock.
+        if (only.id !== lockId) adoptLock(only);
+        landLock(); // also a lock whose sweep the menu or the pad cut short
         mode = 'locked'; cx = only.x; cz = only.z;
-        leanX = leanZ = 0;
-        showSigil(only, step, state.settings);
+        sweepT = 1; fold = 1; leanX = leanZ = 0;
+        sigil.setSubject(only, only.x, only.z, step, state.settings);
+        sigilOn = true;
         // Pad, touch and combat-stick play: no pointer to draw, but the lock still shows where the
         // guns meet the target and flashes landed hits, on the same glyph the mouse sees.
-        placeGlyph(only, reduced, marks);
+        placeGlyph(only, reduced, marks, toolAim);
         points.visible = sight.flush();
       } else {
         const aw = state.input && state.input.aimWorld;
         const flashing = hitKind && hitT < HIT_TICK_S[hitKind] && aw && Number.isFinite(aw.x) && Number.isFinite(aw.z);
-        if (lockId != null) release(lockId);
         if (flashing) {
           // No lock, but a landed hit still confirms at the gunsight (pad, stick, autofire).
-          localize(aw.x, aw.z, pl); cx = pl.x; cz = pl.z;
+          localize(aw.x, aw.z, pl); cx = pl.x; cz = pl.z; mode = 'free';
           placeGlyph(null, reduced, marks);
           points.visible = sight.flush();
         } else if (points.visible) points.visible = false;
-        if (sigilOn) dropSigil(state, step);
+        if (lockId != null) { foldId = lockId; fireLockCue('break', foldId); freeNow(); }
+        if (sigilOn) dropSigil(state, localize, step);
       }
       return false;
     }
+    // Coming back from a menu, the pad, the cards or a death shows the current marks at once.
+    const snap = reduced || unseen || marks < 1;
+    unseen = marks < 1;
     updateCursor(opts?.frame);
     if (cursor.ok) localize(cursor.x, cursor.z, pl);
     // The world point under the pointer, for the camera's telekinesis framing (global, wall time).
@@ -489,37 +444,29 @@ export function createTargetReticle({
     const sub = resolveSubject(state, localize);
 
     if (sub && sub.id !== lockId) {
-      // A new lock, or a switch. The old circle goes now (no duplicate reticles); the carry leaves
-      // from the present state: the previous carry's head if one is in flight, else the pointer.
-      if (sigilOn) { sigil.clear(0, state.settings); sigilOn = false; foldId = null; }
-      const fromHead = mode === 'sweep' && headOn;
-      lockId = sub.id; lockKlass = sub.klass; lockRadius = sub.radius;
-      setLockColors(lockKlass);
-      lockLanded = false;
-      // With no pointer on the glass yet the light springs from the body's own centre to its rim.
-      startX = fromHead ? cx : cursor.ok ? pl.x : sub.x;
-      startZ = fromHead ? cz : cursor.ok ? pl.z : sub.z;
-      const ex = startX - sub.x, ez = startZ - sub.z;
-      entry = Math.hypot(ex, ez) > 1e-4 ? Math.atan2(ez, ex) : Math.PI / 2;
-      if (!reduced && marks >= 1) {
-        mode = 'sweep'; sweepT = 0; headOn = false;
-        // The carry is the sound of the light flying out; with no carry the lock is heard landing.
-        fireLockCue('sweep');
-      } else {
-        mode = 'locked'; sweepT = 1;
-        landLock();
-      }
+      // A new lock: the stroke leaves the mouse, or wherever the last one had got to.
+      const fromMouse = mode === 'free';
+      startX = fromMouse ? (cursor.ok ? pl.x : sub.x) : cx;
+      startZ = fromMouse ? (cursor.ok ? pl.z : sub.z) : cz;
+      adoptLock(sub);
+      sweepT = snap ? 1 : 0;
+      mode = snap ? 'locked' : 'sweep';
+      sigil.setEntry(startX - sub.x, startZ - sub.z);
+      // The sweep is the sound of the stroke flying out; with nothing flying, the lock is heard
+      // landing with the sigil instead.
+      if (snap) landLock(); else fireLockCue('sweep');
     } else if (!sub && lockId != null) {
-      release(lockId);
+      // The lock dropped. The instrument is whole at the mouse this frame; only the sigil folds.
+      foldId = lockId;
+      fireLockCue('break', foldId);
+      freeNow();
+    } else if (sub && sub.klass !== lockKlass) {
+      lockKlass = sub.klass; setLockColors(lockKlass); // a held contact turned hostile, or stood down
     }
-    // A carry never runs through a fading screen (death, the hand of cards) or reduced motion.
-    if (mode === 'sweep' && (reduced || marks < 1)) { mode = 'locked'; sweepT = 1; headOn = false; landLock(); }
 
-    // ---- the aim point, the carry head, the lock point ----
     const wpp = cursor.wpp;
     if (mode === 'free') {
       if (cursor.ok) { cx = pl.x; cz = pl.z; }
-      leanX = leanZ = 0;
     } else {
       // Leash lean: the reported offset (screen px, y down) read through a short follow.
       const lp = render && render.pointerLeash;
@@ -531,122 +478,115 @@ export function createTargetReticle({
       const f = reduced ? 1 : 1 - Math.exp(-step / POINTER_LEASH.followTauS);
       leanX += (lx - leanX) * f; leanZ += (lz - leanZ) * f;
       if (mode === 'sweep') {
-        sweepT = Math.min(1, sweepT + step / RETICLE.sweepS);
-        if (sweepT >= 1) { mode = 'locked'; headOn = false; landLock(); }
+        sweepT = snap ? 1 : Math.min(1, sweepT + step / RETICLE.sweepS);
+        // The stroke lands on the rim nearest to where it came from, on the body as drawn now.
+        const dx = startX - sub.x; const dz = startZ - sub.z;
+        const dist = Math.hypot(dx, dz);
+        const rim = Math.min(1, sigilRadius(lockRadius, lockKlass === SIGIL_CLASS.CARGO ? 2.4 : 3) * 0.93 / Math.max(dist, 1e-6));
+        stroke.x = sub.x + dx * rim; stroke.z = sub.z + dz * rim;
+        const e = easeOut(sweepT);
+        cx = startX + (stroke.x - startX) * e;
+        cz = startZ + (stroke.z - startZ) * e;
+        if (sweepT >= 1) { mode = 'locked'; landLock(); }
       }
       if (mode === 'locked') { cx = sub.x + leanX; cz = sub.z + leanZ; }
     }
+    fold = mode === 'free' || toolAim ? 0 : snap ? 1 : Math.min(1, fold + step / RETICLE.sweepS);
 
     // ---- the sigil ----
-    if (mode === 'locked') showSigil(sub, step, state.settings);
-    else if (sigilOn) dropSigil(state, step);
+    if (sub) {
+      sigil.setSubject(sub, sub.x, sub.z, step, state.settings);
+      sigilOn = true;
+    } else if (sigilOn) {
+      dropSigil(state, localize, snap ? 0 : step);
+    }
 
-    // ---- marks ----
-    draw(step, reduced, wpp, sub, marks);
-    // The aim instrument sits on the true pointer in every state.
-    if (pointer.visible) sight.add(pl.x, pl.z, 2 * FREE_POINTER.halfPx, SHAPE_POINTER, 1, 1, 1, 1);
+    // ---- the marks, in painter order: travelling light, the glyph, then the pointer ----
+    draw(step, reduced, wpp, sub, marks, toolAim);
+    if (pointer.visible) sight.add(cursor.nx, cursor.ny, 2 * FREE_POINTER.halfPx, SHAPE_POINTER, 1, 1, 1, 1);
     const show = cursor.ok || mode !== 'free';
     points.visible = sight.flush() && show;
-    live = show && cursor.ok;
+    // Only what is drawn may replace the platform cursor: over the cards or a dead ship it comes back.
+    live = pointer.visible;
     if (render) render.worldPointerLive = live;
     return show;
   }
 
   // The hard lead glyph: where the guns meet the target (presented position + the sim's lead), the
-  // target centre when there is no lead, plus the leash lean. Hit ticks ride the glyph, or the
-  // pointer when nothing is locked.
+  // target centre when there is no lead. It is there at full strength on the first frame of a lock and
+  // never moves with the leash, because the guns do not. It leaves while telekinesis is aiming. Hit
+  // ticks ride the same point, or the free pointer when nothing is locked.
   function leadOffset(sub) {
     const rec = lastState && lastState.player && lastState.player.aimLead;
     const led = rec && rec.valid === true && rec.targetId === sub.id && Number.isFinite(rec.dx) && Number.isFinite(rec.dz);
     return led ? rec : null;
   }
-  function placeGlyph(sub, reduced, marks = 1) {
-    glyph.on = mode === 'locked' && !!sub;
-    if (glyph.on) {
+  function placeGlyph(sub, reduced, marks = 1, toolAim = false) {
+    glyph.on = !!sub && !toolAim;
+    if (sub) {
       const led = leadOffset(sub);
-      glyph.x = sub.x + (led ? led.dx : 0) + leanX;
-      glyph.z = sub.z + (led ? led.dz : 0) + leanZ;
-      const rise = reduced ? 1 : Math.min(1, landT / 0.08 + 0.4);
-      putShape(I_GLYPH, glyph.x, glyph.z, rise * marks, GLYPH_PX, GLYPH_COLOR);
-    } else alphas[I_GLYPH] = 0;
+      glyph.x = sub.x + (led ? led.dx : 0);
+      glyph.z = sub.z + (led ? led.dz : 0);
+    }
+    if (glyph.on) putShape(I_GLYPH, glyph.x, glyph.z, marks, GLYPH_PX, GLYPH_COLOR);
+    else alphas[I_GLYPH] = 0;
     const tickLen = hitKind ? HIT_TICK_S[hitKind] : 0;
-    if (hitKind && hitT < tickLen && (glyph.on || mode !== 'locked')) {
+    if (hitKind && hitT < tickLen) {
       const fade = (reduced ? 1 : 1 - (hitT / tickLen) * 0.6) * marks;
-      putShape(I_TICK, glyph.on ? glyph.x : cx, glyph.on ? glyph.z : cz, fade, TICK_PX, HIT_COLOR[hitKind]);
+      putShape(I_TICK, sub ? glyph.x : cx, sub ? glyph.z : cz, fade, TICK_PX, HIT_COLOR[hitKind]);
     } else {
       alphas[I_TICK] = 0;
       if (hitKind && hitT >= tickLen) hitKind = null;
     }
   }
 
-  // A point on the carry: from the start to the landing point on the rim, bowed a little to one side
-  // so it reads as thrown light, not a ruler line. `out` gets the local XZ.
-  const _on = { x: 0, z: 0 };
-  function carryPoint(sub, u, out) {
-    const rim = rimRadius(sub);
-    const lx = sub.x + Math.cos(entry) * rim, lz = sub.z + Math.sin(entry) * rim;
-    const dx = lx - startX, dz = lz - startZ;
-    const bow = Math.sin(u * Math.PI) * 0.08;
-    out.x = startX + dx * u + dz * bow;
-    out.z = startZ + dz * u - dx * bow;
-    return out;
-  }
-
-  function draw(step, reduced, wpp, sub, marks = 1) {
+  function draw(step, reduced, wpp, sub, marks, toolAim) {
     const flashCalm = resolveVfxAccessibilityProfile(stateRef?.settings).flashOpacityScale < 1;
-    pointer.draw(screen.x, screen.y, step, clock, cursor.ok ? marks : 0, 1, reduced, flashCalm);
-    const gainScale = (flashCalm ? .48 : 1) * marks;
+    if (cursor.ok) {
+      pointer.draw((cursor.nx + 1) / 2 * window.innerWidth, (1 - cursor.ny) / 2 * window.innerHeight,
+        step, clock, marks, fold, reduced, flashCalm);
+    } else pointer.hide();
 
-    // The carry: one tapered stroke whose head runs to the rim while its tail is drawn in after it,
-    // so at the landing the stroke has been wound into the receiver. Flecks shear off behind the head.
-    headOn = false;
-    if (mode === 'sweep' && sub && !reduced) {
-      const head = easeOut(sweepT);
-      const tail = Math.pow(Math.min(1, Math.max(0, (sweepT - 0.2) / 0.8)), 1.6);
-      carryPoint(sub, head, _on);
-      cx = _on.x; cz = _on.z; headOn = true;
-      put(I_CORE, cx, cz, gainScale * (1 - Math.max(0, (sweepT - 0.75) / 0.25)), CORE_PX, lockSecondary);
-      let x = cx, z = cz;
-      for (let t = 0; t < N_TRAIL; t++) {
-        const k = (t + 1) / N_TRAIL;
-        carryPoint(sub, head + (tail - head) * k, _on);
-        const a = alphas[I_TRAIL + t] = gainScale * .9 * (1 - .62 * k);
-        sight.filament(x, z, _on.x, _on.z, t < 2 ? lockSecondary : lockPrimary, a, Math.round(k * 5));
-        x = _on.x; z = _on.z;
-      }
-      // Metal dust: each fleck is born where the head passed, peels off to one side and forward, and
-      // cools; lengths and fades differ per fleck.
-      const span = Math.max(1e-6, Math.hypot(cx - startX, cz - startZ));
-      const ux = (cx - startX) / span, uz = (cz - startZ) / span;
-      const dustGain = (flashCalm ? .35 : 1) * gainScale;
-      for (let j = 0; j < N_DUST; j++) {
-        const born = (j + 0.5) / N_DUST * 0.8;
-        const age = (sweepT - born) / 0.35;
-        if (age <= 0 || age >= 1) { alphas[I_DUST + j] = 0; continue; }
-        const h1 = fleckHash(j + 1), h2 = fleckHash(j + 17), h3 = fleckHash(j + 41);
-        carryPoint(sub, easeOut(born), _on);
-        const side = h1 < 0.5 ? -1 : 1;
-        const off = wpp * (3 + age * (8 + 10 * h3));
-        const fx = _on.x - uz * side * off + ux * wpp * age * 9 * h2;
-        const fz = _on.z + ux * side * off + uz * wpp * age * 9 * h2;
-        const len = wpp * (2 + 6 * h3) * (1 - 0.5 * age);
-        const a = alphas[I_DUST + j] = dustGain * .8 * Math.pow(1 - age, 1.2 + 1.5 * h2);
-        sight.filament(fx - ux * len, fz - uz * len, fx, fz, lockSecondary, a, 3);
+    const gain = (flashCalm ? .48 : 1) * marks;
+    if (mode === 'sweep') {
+      // One tapered stroke from the mouse to the rim. Its tail leaves late and arrives with the head,
+      // where the sigil's teeth take over. Flecks shear off behind the head and fall away.
+      const head = easeOut(sweepT), tail = easeOut((sweepT - .35) / .65);
+      const dx = stroke.x - startX, dz = stroke.z - startZ, reach = Math.hypot(dx, dz);
+      if (reach * (head - tail) > .4 * wpp) {
+        let x = startX + dx * tail, z = startZ + dz * tail;
+        for (let t = 0; t < N_STROKE; t++) {
+          const k = (t + 1) / N_STROKE, at = tail + (head - tail) * k;
+          const ex = startX + dx * at, ez = startZ + dz * at;
+          const a = alphas[I_STROKE + t] = gain * .95 * k;
+          sight.filament(x, z, ex, ez, lockPrimary, a);
+          x = ex; z = ez;
+        }
+        const ux = dx / reach, uz = dz / reach;
+        for (let f = 0; f < N_FLECK; f++) {
+          const fleck = FLECKS[f], place = fleck[0], shear = fleck[1], size = fleck[2];
+          const at = tail + (head - tail) * place;
+          const off = shear * wpp * (3 + 11 * sweepT), length = size * wpp * (9 - 5 * sweepT);
+          const fx = startX + dx * at - uz * off, fz = startZ + dz * at + ux * off;
+          const a = alphas[I_FLECK + f] = gain * (.35 + .5 * size) * (1 - sweepT);
+          sight.filament(fx, fz, fx - (ux + uz * shear * .4) * length, fz - (uz - ux * shear * .4) * length, lockPrimary, a);
+        }
       }
     }
 
-    // A bowed load path to the lead glyph. Current travels toward the aim point.
+    // A dragged leash pulls a bowed strand out of the aim point. Current runs back toward the aim,
+    // and the last span ends exactly on the glyph.
     const lean = Math.hypot(leanX, leanZ);
-    if (mode === 'locked' && sub && lean > .35 * wpp) {
+    if (mode === 'locked' && sub && !toolAim && lean > .35 * wpp) {
       const led = leadOffset(sub);
-      const tx = leanX + (led?.dx || 0), tz = leanZ + (led?.dz || 0);
+      const aimX = sub.x + (led?.dx || 0), aimZ = sub.z + (led?.dz || 0);
       const sag = Math.min(.12, lean * .0015);
-      const load = gainScale * Math.min(1, lean / (6 * wpp + 1e-6));
-      let x = sub.x, z = sub.z;
+      const load = gain * Math.min(1, lean / (6 * wpp + 1e-6));
+      let x = aimX + leanX, z = aimZ + leanZ;
       for (let t = 0; t < N_TAIL; t++) {
         const k = (t + 1) / N_TAIL;
         const bow = Math.sin(k * Math.PI) * sag;
-        const ex = sub.x + tx * k - leanZ * bow, ez = sub.z + tz * k + leanX * bow;
+        const ex = aimX + leanX * (1 - k) - leanZ * bow, ez = aimZ + leanZ * (1 - k) + leanX * bow;
         const wave = reduced ? .5 : .5 + .5 * Math.cos(6.283185 * k - clock * 6);
         const a = alphas[I_TAIL + t] = load * (.29 + .24 * k + .37 * wave * wave);
         sight.filament(x, z, ex, ez, lockPrimary, a);
@@ -654,7 +594,7 @@ export function createTargetReticle({
       }
     }
 
-    placeGlyph(sub, reduced, marks);
+    placeGlyph(sub, reduced, marks, toolAim);
   }
 
   return {
@@ -687,17 +627,13 @@ export function createTargetReticle({
       get sigilOn() { return sigilOn; },
       get core() { return { x: cx, z: cz }; },
       get lean() { return { x: leanX, z: leanZ }; },
-      get aim() { return { x: pl.x, z: pl.z, ok: cursor.ok }; },
-      get entry() { return entry; },
-      get headOn() { return headOn; },
+      get fold() { return fold; },
       get glyph() { return { x: glyph.x, z: glyph.z, on: glyph.on, alpha: alphas[I_GLYPH] }; },
       get tick() { return { kind: hitKind, t: hitT, alpha: alphas[I_TICK] }; },
-      I_GLYPH, I_TICK, I_CORE,
+      I_STROKE, I_FLECK, I_TAIL, I_GLYPH, I_TICK,
       points,
       alphas,
       get pointerVisible() { return pointer.visible; },
-      I_TRAIL, I_TAIL, I_DUST,
-      get stroke() { return pointer.stroke; },
       screen,
     },
   };

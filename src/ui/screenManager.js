@@ -15,7 +15,7 @@ import { laneSetMode } from '../core/simLaneSharedCommands.js';
 import { createTimeEffects } from '../core/timeEffects.js';
 import { registerScreenHandler } from '../core/inputCapture.js';
 import { createScreenMemory } from './screenMemory.js';
-import { requestUiFrame } from './uiFrameClock.js';
+import { requestUiFrame, cancelUiFrame } from './uiFrameClock.js';
 
 // Known inventory retained as an auditable product contract and for audio-policy probes. Runtime
 // pause ownership is deliberately based on stack occupancy, so a newly registered future screen
@@ -198,9 +198,11 @@ export function createScreenManager(ctx) {
     return document.activeElement === el;
   }
   let pendingFocus = null;
+  let pendingFocusRec = null;
   function cancelPendingFocus() {
     pendingFocus?.disconnect();
     pendingFocus = null;
+    pendingFocusRec = null;
   }
   function focusShownScreen(rec, opener = null) {
     if (!rec?.el || rec !== registry.get(top())) return;
@@ -227,6 +229,7 @@ export function createScreenManager(ctx) {
       settle();
     });
     pendingFocus = observer;
+    pendingFocusRec = rec;
     observer.observe(root);
   }
   // one keydown trap (active whenever a modal is open)
@@ -234,13 +237,73 @@ export function createScreenManager(ctx) {
 
   function register(def) {
     if (!def || !def.id) throw new Error('screen def needs an id');
-    registry.set(def.id, { def, el: null, mounted: false, exitTimer: null });
+    registry.set(def.id, {
+      def, el: null, mounted: false, exitTimer: null, enterFrame: null,
+      shown: false, hiddenNotified: false, _hiding: false,
+    });
   }
 
   function cancelPendingExit(rec) {
     if (!rec || rec.exitTimer == null) return;
     clearTimeout(rec.exitTimer);
     rec.exitTimer = null;
+  }
+
+  function cancelPendingEnter(rec) {
+    if (!rec || rec.enterFrame == null) return;
+    cancelUiFrame(rec.enterFrame);
+    rec.enterFrame = null;
+  }
+
+  // Exactly one onShow per showing and one onHide per hiding, however the stack churns
+  // around the screen (cover, unwind, closeAll, replace, release, destroy) — with one
+  // bounded exception: at the seen-guards' break edges (push loop, closeAll allowance)
+  // a retained top is left exactly as found rather than hung or double-delivered. Covered
+  // screens already received onHide when they were covered, so teardown paths must not
+  // deliver it again: screens stop intervals/listeners in onHide, and a second delivery
+  // double-stops them and replays the close cue. onHide is gated on hiddenNotified rather
+  // than shown so a screen preset on the stack — or prewarmed and never shown — still gets
+  // the one teardown onHide the release/destroy paths have always run. Flags flip before
+  // the hook runs, so a hook that itself pushes/pops cannot recurse into a second delivery.
+  // notifyShow likewise refuses a hiding screen: a nested show inside onHide must not
+  // reset shown/hiddenNotified mid-hook (that would re-arm a second onHide delivery and
+  // strand shown=true on a screen the outer operation is about to take off-stack).
+  function notifyShow(rec) {
+    if (!rec || !rec.def || rec.shown || rec._hiding) return;
+    rec.shown = true;
+    rec.hiddenNotified = false;
+    if (rec.def.onShow) { try { rec.def.onShow(ctx); } catch (e) { console.error(e); } }
+  }
+  function notifyHide(rec) {
+    if (!rec || !rec.def || rec.hiddenNotified) return;
+    rec.hiddenNotified = true;
+    rec.shown = false;
+    if (rec.def.onHide) {
+      // shown=false around the hook also describes a covered top, so hiding is tracked
+      // separately: a hook re-pushing its own still-top screen must read as "going away"
+      // (the outer pop is about to take it off-stack), never as the covered-top reveal
+      // in pushScreen. A boolean suffices — hiddenNotified above already stops a
+      // re-entrant notifyHide on this rec reaching the hook a second time, so the flag
+      // can only ever be raised by this one outer invocation. Hook errors keep today's
+      // contract (logged here, never propagated); finally only clears the flag.
+      rec._hiding = true;
+      try { rec.def.onHide(ctx); } catch (e) { console.error(e); }
+      finally { rec._hiding = false; }
+    }
+  }
+
+  // Re-expose the stack top after the screen above it left: resume its lifecycle (the
+  // cover-time onHide stopped its recurring work), then refresh, scroll and focus —
+  // the same order popScreen has always used.
+  function revealTop(opener = null) {
+    if (!stack.length) return;
+    const id = stack[stack.length - 1];
+    const rec = id && registry.get(id);
+    if (!rec) return;
+    notifyShow(rec);
+    if (rec.def && rec.def.refresh) { try { rec.def.refresh(ctx); } catch (e) { console.error(e); } }
+    restoreScroll(id, rec);
+    focusShownScreen(rec, opener);
   }
 
   function build(id) {
@@ -265,8 +328,14 @@ export function createScreenManager(ctx) {
         console.error(`[screenManager] mount("${id}") failed:`, err);
         // A throwing mount leaves a half-built root — drop it and keep mounted:false so the
         // next push rebuilds from scratch instead of presenting the partial tree forever.
-        rec.el = null;
-        if (el.parentNode) el.parentNode.removeChild(el);
+        // Identity guard: a mount may navigate (push this same id, whose nested mount
+        // installs a replacement element and sets mounted=true). Only reset the record
+        // when it still points at THIS attempt's element; touching a replaced record
+        // would orphan the nested showing (live element, rec.el=null, dead repush).
+        if (rec.el === el) {
+          rec.el = null;
+          if (el.parentNode) el.parentNode.removeChild(el);
+        }
         return rec;
       }
       rec.mounted = true;
@@ -367,11 +436,20 @@ export function createScreenManager(ctx) {
         // Trigger enter animation: start invisible, then fade in next frame
         rec.el.classList.remove('sf-screen--exiting');
         rec.el.classList.add('sf-screen--entering');
-        requestUiFrame(() => {
-          rec.el.classList.remove('sf-screen--entering');
-          rec.el.classList.add('sf-screen--visible');
+        // One pending enter frame per showing, cancelled on hide: a stale frame
+        // landing after a rapid hide/reopen must not mark a hidden screen visible
+        // (or touch a released screen's replacement element).
+        cancelPendingEnter(rec);
+        const enterEl = rec.el;
+        rec.enterFrame = requestUiFrame(() => {
+          rec.enterFrame = null;
+          if (destroyed || rec.el !== enterEl || stack[stack.length - 1] !== id) return;
+          enterEl.classList.remove('sf-screen--entering');
+          enterEl.classList.add('sf-screen--visible');
         });
       } else {
+        cancelPendingEnter(rec);
+        if (pendingFocusRec === rec) cancelPendingFocus();
         rec.el.classList.remove('sf-screen--visible', 'sf-screen--entering');
         // Injected screen layouts pin display with !important; only an important inline none wins.
         hideImportant(rec.el.style);
@@ -506,6 +584,8 @@ export function createScreenManager(ctx) {
       onStatus: (status) => {
         // Late statuses from a stage whose screen has already closed must not relabel the new top.
         if (stageOwnerId !== topId) return;
+        // Nor may a status from before a release/rebuild relabel the detached element it captured.
+        if (!topRec || topRec.el !== topEl) return;
         applyStageStatus(topEl, status);
       },
     };
@@ -595,6 +675,28 @@ export function createScreenManager(ctx) {
 
   function pushScreen(id) {
     if (!registry.has(id)) { console.warn(`[screenManager] unknown screen "${id}"`); return; }
+    // Re-pushing the screen already on top is a reopen of the showing in progress:
+    // replaying onHide/onShow and growing the stack would re-register the screen's
+    // listeners and strand earlier copies under the top. Callers that need a refresh
+    // of the top screen use refreshTop(). But stack-top is not the same as showing:
+    // replaceScreen pops the screen above and lands here with the below screen as a
+    // covered top (shown=false, display:none, inert) — revealing it in place, exactly
+    // once, is the only correct answer; a plain early return strands a blank modal.
+    // A preset stack top may not even be built yet, so build() runs first (a failed
+    // mount reports false and syncs visibility, as in the ordinary push below). The
+    // one other not-showing top is a screen inside its own onHide hook (_hiding): the
+    // outer pop/replace/closeAll is removing it, so a self-re-push from the hook is a
+    // plain no-op — revealing it here would strand shown=true on an off-stack screen
+    // and the next real push would then skip its onShow.
+    if (top() === id) {
+      const topRec = registry.get(id);
+      if (topRec?.shown || topRec?._hiding) return;
+      const rec = build(id);
+      if (!rec || !rec.el) { syncVisibility(); return false; }
+      syncVisibility();
+      revealTop(focusStack[stack.length - 1]);
+      return;
+    }
     // A pause submenu links back to an existing screen. Hidden ancestors have
     // already run onHide. Skip them without replaying their onShow effects.
     const pauseIndex = stack.indexOf('pause');
@@ -610,19 +712,63 @@ export function createScreenManager(ctx) {
     focusStack.push(active && active !== document.body ? active : null);
     // hide currently-visible top
     const prevId = top();
-    const prev = activeDef();
-    if (prev && prev.onHide) { try { prev.onHide(ctx); } catch (e) { console.error(e); } }
-    if (prevId) captureScroll(prevId, registry.get(prevId));
+    const prevRec = prevId && registry.get(prevId);
+    notifyHide(prevRec);
+    // prev's hook may have navigated (pushed/popped above the stack), and hiding
+    // the newly revealed top may navigate again (its hook pushes/pops): loop the
+    // re-read until the top is stable, so every screen that becomes top here is
+    // hidden before syncVisibility covers it — never the screen captured before
+    // the hook. Termination is bounded by loopSeen (one hide per screen id):
+    // unconditional toggle hooks (P hides→pushes B, B hides→pushes P) oscillate
+    // until an id repeats, then break and degrade to the last-seen covered state
+    // instead of hanging the caller. One-shot hooks terminate on the stable-top
+    // checks. (closeAll carries the same seen guard for its own loop.)
+    // curId===id (a hook pushed the target itself; that nested push already
+    // showed it) also breaks: hiding it here would only force a second onShow
+    // when the outer push below re-shows the cached screen.
+    let coveredId = prevId;
+    const loopSeen = new Set();
+    for (;;) {
+      const curId = top();
+      if (!curId || curId === coveredId || curId === id) break;
+      if (loopSeen.has(curId)) break;
+      loopSeen.add(curId);
+      const curRec = registry.get(curId);
+      notifyHide(curRec);
+      captureScroll(curId, curRec);
+      coveredId = curId;
+    }
+    if (prevId) captureScroll(prevId, prevRec);
     const rec = build(id);
     if (!rec || !rec.el) {
       focusStack.pop();
-      if (prev && prev.onShow) { try { prev.onShow(ctx); } catch (e) { console.error(e); } }
+      // Re-read at fail time: build()'s mount may itself have navigated (even
+      // emptying the stack), so the screen to restore is whatever is top NOW —
+      // never a record captured earlier (showing an off-stack record strands
+      // shown=true on a hidden screen). Empty stack: nothing to restore.
+      const nowTop = top();
+      notifyShow(nowTop ? registry.get(nowTop) : null);
       syncVisibility();
       return false;
     }
+    // Target already pushed by a hook (or by build's mount) and showing: reuse
+    // that showing instead of duplicating the stack entry (two pops to exit,
+    // swapped openers). Surplus focus entries trim from the END: the nested
+    // push's opener (pushed last, on top) is discarded and our pre-hook pending
+    // entry is retained pairing the single entry — pop-end trimming cannot
+    // reach it, and revealTop validates the opener with a first-focusable
+    // fallback either way (both snapshots usually name the same activeElement).
+    // In the common hook-push trace this trims exactly one surplus entry; other
+    // navigation shapes leave the arrays equal or short, which trims nothing and
+    // the same fallback absorbs. A not-shown top is revealed.
+    if (top() === id) {
+      while (focusStack.length > stack.length) focusStack.pop();
+      if (!rec.shown && !rec._hiding) { syncVisibility(); notifyShow(rec); }
+      return;
+    }
     stack.push(id);
     syncVisibility();
-    if (rec && rec.def.onShow) { try { rec.def.onShow(ctx); } catch (e) { console.error(e); } }
+    notifyShow(rec);
     if (rec && rec.def.refresh) { try { rec.def.refresh(ctx); } catch (e) { console.error(e); } }
     // After onShow AND refresh: the content being scrolled has to exist before an offset means
     // anything. Restoring earlier silently clamps to 0 on an empty container.
@@ -634,8 +780,7 @@ export function createScreenManager(ctx) {
     if (!stack.length) return;
     const closingId = stack[stack.length - 1];
     const closingRec = closingId && registry.get(closingId);
-    const closing = activeDef();
-    if (closing && closing.onHide) { try { closing.onHide(ctx); } catch (e) { console.error(e); } }
+    notifyHide(closingRec);
     // Capture AFTER onHide so a screen's own onHide write lands first and this cannot clobber it.
     if (closingId) captureScroll(closingId, closingRec);
 
@@ -647,26 +792,43 @@ export function createScreenManager(ctx) {
       el.classList.add('sf-screen--exiting');
       closingRec.exitTimer = setTimeout(() => {
         closingRec.exitTimer = null;
+        // A reopened or rebuilt screen owns its element again — a stale exit
+        // completion must not hide it (syncVisibility also cancels this timer
+        // when the screen becomes top; this guards every other route back).
+        if (destroyed || closingRec.el !== el || top() === closingId) return;
         el.classList.remove('sf-screen--exiting');
         hideImportant(el.style);
       }, 200); // matches the 0.2s exiting transition
     }
 
-    stack.pop();
-    const restoreTarget = focusStack.pop();
-    cancelPendingFocus();
+    // Identity-based removal: the hook above may have navigated (pushed, popped,
+    // replaced). Pop in place only when the closing screen is still top — the normal
+    // path, unchanged. If the hook pushed above it, splice its entry; focusStack is
+    // index-aligned with stack (one opener entry per push, kept length-in-sync by every
+    // stack splice in this module), so the same index leaves both arrays. If the hook
+    // already removed it (self-pop), the entry is gone and popping again would silently
+    // take the screen below — off-stack, shown=true, onHide never fired.
+    let restoreTarget = null;
+    const removedInPlace = top() === closingId;
+    if (removedInPlace) {
+      stack.pop();
+      restoreTarget = focusStack.pop();
+      cancelPendingFocus();
+    } else {
+      const closingIndex = stack.lastIndexOf(closingId);
+      if (closingIndex >= 0) {
+        stack.splice(closingIndex, 1);
+        focusStack.splice(closingIndex, 1);
+      }
+    }
     syncVisibility();
-    const next = activeDef();
-    if (next && next.onShow) { try { next.onShow(ctx); } catch (e) { console.error(e); } }
-    if (next && next.refresh) { try { next.refresh(ctx); } catch (e) { console.error(e); } }
+    // Hook navigation already revealed and focused the current top.
+    if (!removedInPlace) return;
     // Focus after visibility + onShow so the newly exposed top screen is the fallback root.
+    // revealTop prefers the captured opener when still connected, visible, and inside the
+    // top screen; invalid openers → deterministic first focusable in the exposed screen.
     if (stack.length) {
-      const nextId = stack[stack.length - 1];
-      const nextRec = nextId && registry.get(nextId);
-      restoreScroll(nextId, nextRec);
-      // Prefer the captured opener when still connected, visible, and inside the top screen.
-      // Invalid openers → deterministic first focusable in the exposed screen (locked root menu too).
-      focusShownScreen(nextRec, restoreTarget);
+      revealTop(restoreTarget);
     } else {
       // Hiding and making #screens inert already releases its active control.
       // An explicit blur here would synchronously lay out the returning flight.
@@ -678,11 +840,22 @@ export function createScreenManager(ctx) {
     // Let the same return path hide the outgoing screen and restore its opener.
     if (stack.includes('pause') && stack.lastIndexOf(id) >= stack.indexOf('pause')) return pushScreen(id);
     if (stack.length) {
-      const closing = activeDef();
-      if (closing && closing.onHide) { try { closing.onHide(ctx); } catch (e) { console.error(e); } }
-      stack.pop();
-      focusStack.pop();
-      cancelPendingFocus();
+      const closingId = top();
+      notifyHide(closingId && registry.get(closingId));
+      // Identity-based removal, as in popScreen: the hook may have navigated, so
+      // pop in place only if the closing screen is still top; otherwise splice
+      // its index-aligned stack/focus entries, or nothing if the hook removed it.
+      if (top() === closingId) {
+        stack.pop();
+        focusStack.pop();
+        cancelPendingFocus();
+      } else {
+        const closingIndex = stack.lastIndexOf(closingId);
+        if (closingIndex >= 0) {
+          stack.splice(closingIndex, 1);
+          focusStack.splice(closingIndex, 1);
+        }
+      }
     }
     pushScreen(id);
   }
@@ -695,13 +868,36 @@ export function createScreenManager(ctx) {
       focusStack.splice(0, focusStack.length, null);
       return;
     }
+    // Only the showing top still owes an onHide: covered screens received theirs when
+    // they were covered (notifyHide enforces that), so this loop pops them silently.
+    // Removal is by identity, as in popScreen: a hook may push above the closing
+    // screen, and blind-popping would discard that shown screen without its onHide
+    // (invisible zombie) — splice the closing entry instead and close the pushed
+    // screen on the next pass. Termination allowance is by INITIAL multiplicity:
+    // an id may close at most max(1, initialCount) times, so legitimate duplicate
+    // entries ([A,B,A] from ordinary pushes) empty fully, while toggle hooks
+    // manufacturing new entries exceed their allowance and break into the teardown
+    // below — retained stack top sync-visible exactly as found, never a hang.
+    const remaining = new Map();
+    for (const id of stack) remaining.set(id, (remaining.get(id) || 0) + 1);
     while (stack.length) {
-      const closing = activeDef();
-      if (closing && closing.onHide) { try { closing.onHide(ctx); } catch (e) { console.error(e); } }
-      stack.pop();
+      const closingId = top();
+      const left = remaining.get(closingId) ?? 1;
+      if (!left) break;
+      remaining.set(closingId, left - 1);
+      notifyHide(closingId && registry.get(closingId));
+      if (top() === closingId) {
+        stack.pop();
+        focusStack.pop();
+      } else {
+        const closingIndex = stack.lastIndexOf(closingId);
+        if (closingIndex >= 0) {
+          stack.splice(closingIndex, 1);
+          focusStack.splice(closingIndex, 1);
+        }
+      }
     }
-    focusStack.length = 0;
-    cancelPendingFocus();
+    if (!stack.length) cancelPendingFocus();
     syncVisibility();
   }
 
@@ -716,27 +912,33 @@ export function createScreenManager(ctx) {
     const rec = registry.get(id);
     if (!rec) return;
     cancelPendingExit(rec);
+    cancelPendingEnter(rec);
+    if (pendingFocusRec === rec) cancelPendingFocus();
     const stacked = stack.indexOf(id);
+    const wasTop = stacked >= 0 && stacked === stack.length - 1;
+    const opener = wasTop ? focusStack[stacked] : null;
     if (stacked >= 0) {
       stack.splice(stacked, 1);
       // A submenu above a released station must return to the station's opener.
       // Its own opener was inside the element we're about to dispose.
       focusStack.splice(stacked < stack.length ? stacked + 1 : stacked, 1);
     }
-    if (!rec.mounted) {
-      if (stacked >= 0) syncVisibility();
-      return;
+    if (rec.mounted) {
+      notifyHide(rec);
+      if (rec.def.dispose) { try { rec.def.dispose(); } catch (e) { console.error(e); } }
+      rec.mounted = false;
+      if (rec.el && rec.el.parentNode) rec.el.parentNode.removeChild(rec.el);
+      rec.el = null;
+      // The warm stamp answered for the dropped element's layout pass — a released screen
+      // that stays prewarm-queued (newGame/saveLoad ride BOOT_SCREEN_EXPORTS) would hit
+      // `painted === true` on every later wave and pay a cold mount+layout at its next open.
+      rec.painted = false;
     }
-    if (rec.def.onHide) { try { rec.def.onHide(ctx); } catch (e) { console.error(e); } }
-    if (rec.def.dispose) { try { rec.def.dispose(); } catch (e) { console.error(e); } }
-    rec.mounted = false;
-    if (rec.el && rec.el.parentNode) rec.el.parentNode.removeChild(rec.el);
-    rec.el = null;
-    // The warm stamp answered for the dropped element's layout pass — a released screen
-    // that stays prewarm-queued (newGame/saveLoad ride BOOT_SCREEN_EXPORTS) would hit
-    // `painted === true` on every later wave and pay a cold mount+layout at its next open.
-    rec.painted = false;
     if (stacked >= 0) syncVisibility();
+    // Releasing the top uncovers the screen below: syncVisibility displays it, but only
+    // its onShow resumes the work its cover-time onHide stopped — without this the
+    // uncovered screen is visible and dead.
+    if (wasTop && stack.length) revealTop(opener);
   }
 
   function isOpen() { return stack.length > 0; }
@@ -846,12 +1048,13 @@ export function createScreenManager(ctx) {
       try { unsubscribe(); } catch (_) {}
     }
     menuHandoffFence = null;
+    stageOwnerId = null;
+    state.ui.stageRequest = null;
     timeEffects.clear('ui:pausing-screen');
     for (const rec of registry.values()) {
       cancelPendingExit(rec);
-      if (rec && rec.mounted && rec.def && rec.def.onHide) {
-        try { rec.def.onHide(ctx); } catch (_) {}
-      }
+      cancelPendingEnter(rec);
+      if (rec && rec.mounted) notifyHide(rec);
       if (rec && rec.mounted && rec.def && rec.def.dispose) {
         try { rec.def.dispose(); } catch (_) {}
       }

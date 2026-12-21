@@ -80,7 +80,7 @@ import { SHIPS } from '../../../data/ships.js';
 import { adventureRigShelf } from '../../../data/rigShelves.js';
 import { techDisplayName } from '../../../data/tech.js';
 import { describeHullRole } from '../../../data/shipRoleLattice.js';
-import { SECTORS } from '../../../data/sectors.js';
+import { SECTORS, STATION_BY_ID, STATION_SECTOR_BY_ID } from '../../../data/sectors.js';
 import { MODULES } from '../../../data/modules.js';
 import { BOMB_DEFS, BOMB_IDS, BOMB_RACK } from '../../../data/bombs.js';
 import { TURRET_RING_OUTPUT, WEAPONS } from '../../../data/weapons.js';
@@ -140,7 +140,7 @@ import { createFittedPilotCard, injectPilotCardsCss, pilotCardFace } from '../..
 import { adventureRigQuote, attackModifiersFromFit } from '../../../combat/adventureAttackReaders.js';
 import { effectivePilotRank, normalizeAdventureFitted, resolveAdventureRankRoute } from '../../../data/pilotAdventure.js';
 import { STARTER_JOBS, starterJobStepsDone } from '../../../data/starterJobs.js';
-import { swarmRigLedger } from '../../../data/swarmCrossover.js';
+import { adventureRigLead, swarmRigLedger } from '../../../data/swarmCrossover.js';
 import { openGalaxyMap, MAP_FOCUS } from '../../mapAuthority.js';
 import { swarmRankCardIds, SWARM_RANK_TRAITS } from '../../../data/swarmRanks.js';
 import { applyFirstHourDefaults } from '../../../data/firstHourProfileKeys.js';
@@ -760,7 +760,8 @@ function discoveredRig(state, buyer, id, fitted, pinned) {
   const route = resolveAdventureRankRoute(id, buyer.routeView);
   const defs = RANK_RIGS_BY_TRAIT.get(route.traitId);
   if (!defs?.length) return null;
-  const def = defs.find(d => d.id === row.defId) || defs[0];
+  const sold = adventureRigLead(route, { modules: defs, stations: STATION_BY_ID, techName: techDisplayName });
+  const def = defs.find(d => d.id === row.defId) || sold?.rig || defs[0];
   const owned = defs.some(d => heldCopyOf(buyer.player, d.id));
   const status = fitted ? 'Fitted' : owned ? 'Owned' : row.stockPrice != null
     ? 'Stocked' : 'Seen';
@@ -771,20 +772,21 @@ function discoveredRig(state, buyer, id, fitted, pinned) {
     row.status += ' · rank ' + fitted + '/' + route.cap;
   } else if (owned) {
     row.status += ' · in hold';
-  } else if (status === 'Seen') {
-    if (route.hourOne) {
-      row.route = 'Helios · ' + fmt(route.hourOne.price) + ' cr' + (route.hourOne.open ? '' : ' after your first ticket');
-      if (row.note === 'needs research') row.note = null;
-    } else if (route.techId) {
-      row.route = 'Research ' + techDisplayName(route.techId) + ' · ' + fmt(def.price) + ' cr';
+    row.route = null;
+  } else {
+    if (status === 'Stocked' && !row.buy) row.status += ' · ' + fmt(row.stockPrice) + ' cr';
+    // The seller, its price and what opens it. Also said where this counter asks more for the part.
+    if (sold && (status === 'Seen' || sold.price < row.stockPrice)) {
+      // The route's own note already words a closed shelf's gate.
+      const gate = route.hourOne && !route.hourOne.open ? null : sold.gate;
+      row.route = [sold.seller, fmt(sold.price) + ' cr', gate, route.note].filter(Boolean).join(' · ');
       if (row.note === 'needs research') row.note = null;
     }
-  } else if (!row.buy) {
-    row.status += ' · ' + fmt(row.stockPrice) + ' cr';
   }
   // A preview has no authority to replace the tracked contract or engage a route.
-  const chart = pinned && !fitted && !owned ? { focus: MAP_FOCUS.SYSTEM, stationId: 'station_helios',
-    sectorId: 'sector_helios_prime', source: 'rig-lead', label: 'Helios Shipworks' } : null;
+  const chart = sold?.stationId && sold.stationId !== buyer.stationId && !fitted && !owned
+    ? { focus: MAP_FOCUS.SYSTEM, stationId: sold.stationId, sectorId: STATION_SECTOR_BY_ID.get(sold.stationId).id,
+      source: 'rig-lead', label: sold.seller } : null;
   return { id, name: pinned ? 'Pinned from Swarm' : 'Seen in Swarm', rows: [row], chart, discovery: true };
 }
 
@@ -860,7 +862,7 @@ export function bestSwarmRunBlock(best, openCounter, showChart) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'k-word k-word--fine fh-key fh-key--small sx-rig-fit__open';
-    button.textContent = 'Show Helios on chart';
+    button.textContent = `Show ${best.chart.label} on chart`;
     button.addEventListener('click', () => showChart(best.chart));
     block.appendChild(button);
   }
@@ -936,9 +938,14 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     if (!sideEl || !main) return;
     if (host === 'dock' && compactInstrument.matches) main.appendChild(sideEl);
     else if (sideHome.parentNode) sideHome.after(sideEl);
+    syncSideFold();
+    requestUiFrame(syncSideFold);
   };
   syncCompactInstrument();
   compactInstrument.addEventListener('change', syncCompactInstrument);
+  // the side card's rim folds while its column scrolls (dressSide seats it; scroll and resize keep it)
+  sideEl?.addEventListener('scroll', syncSideFold, { passive: true });
+  if (sideEl && typeof ResizeObserver === 'function') new ResizeObserver(() => syncSideFold()).observe(sideEl);
   // The short landscape berth needs a separate decision surface: its service column is below
   // the fold. The native top layer escapes the station's clipping and owns keyboard focus.
   const lotOpener = document.createElement('button');
@@ -1122,6 +1129,18 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     for (const btn of sideEl.querySelectorAll('[data-rack-restock], [data-rack-upgrade]')) paintKey(btn, 'small');
     for (const btn of sideEl.querySelectorAll('[data-lot-verb]')) paintKey(btn, 'small');
     syncKeys(sideEl);
+    syncSideFold();
+    requestUiFrame(syncSideFold);
+  }
+
+  // The side card is a scroll column when its ranks and their keys outrun a short stage (726px of content
+  // in 539px at 1280x720 with two rank keys on offer): its rim folds at whichever end has more beyond it,
+  // the way the roster rail does (syncListFold below), so nothing reads as a card cut mid-line.
+  function syncSideFold() {
+    if (!sideEl) return;
+    const max = Math.max(0, sideEl.scrollHeight - sideEl.clientHeight);
+    sideEl.setAttribute('data-fold-head', max > 6 && sideEl.scrollTop > 2 ? '1' : '0');
+    sideEl.setAttribute('data-fold-foot', max > 6 && sideEl.scrollTop < max - 2 ? '1' : '0');
   }
 
   // The impound lot's attendant desk — the berth verbs the lot book has always had (haggle,
@@ -1291,6 +1310,8 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   let stageShown = false;
   let chooserEpoch = 0;
   let activeRig = null;
+  // the part row the side plate is reading (readRow)
+  let readingRow = null;
   let fitPending = null;
   let sableDemo = null, sableSelection = null, sableStamp = null;
   const clearSableDemo = () => { sableDemo?.dispose(); sableDemo = null; sableStamp = null; };
@@ -4533,13 +4554,21 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     // The stage-right column: the build's class + word, each system's fit state as a row, and one
     // sentence telling the player where to click. Engineering units live behind the sheet's Details
     // door, not here.
+    const systems = circuitSystems(def, fittings);
     sideEl.innerHTML =
       `<div class="sx-sw-circuit">` +
         `<h3 class="k-t-sub sx-sw-circuit__identity">${escapeHtml(sideClass)}${escapeHtml(sideWord)}` +
           `<span class="k-t-fine k-38 sx-sw-circuit__sub">${equippedDefs.length + (stockDriveCounted ? 1 : 0)}/${slots.length} systems fitted</span></h3>` +
         // ORRERY: the core as a dial -- its capacity the arc, each system's draw lit along it.
         // No capacity or draw number is printed: those are Details readings.
-        `<div class="k-hero sx-sw-circuit__core">${powerDialSvg({ cap: def.energyCap || 0, draws: flows, systems: circuitSystems(def, fittings) })}</div>` +
+        `<div class="k-hero sx-sw-circuit__core">${powerDialSvg({ cap: def.energyCap || 0, draws: flows, systems })}</div>` +
+        // A short stage shrinks the dial and stands its words down (shipworksLayouts.js): the same systems
+        // then read as a legend under it, in the arc's order, each lit as its stretch of arc is.
+        `<ul class="sx-sw-circuit__legend" aria-label="Systems round the dial">${systems.map((sys) => {
+          const lit = sys.fitted > 0 || sys.stock;
+          return `<li class="${lit ? 'is-lit' : 'is-empty'}${sys.selected ? ' is-selected' : ''}">${escapeHtml(sys.label)}` +
+            `<span class="k-38">${sys.stock ? 'stock' : `${sys.fitted}/${sys.available}`}</span></li>`;
+        }).join('')}</ul>` +
         `<ul class="k-rows sx-sw-circuit__flows">${flows.map(([type, draw]) => {
           const available = slots.filter((slot) => slot.type === type).length;
           const fitted = slots.reduce((n, slot, i) => n + (slot.type === type && fittings[i] ? 1 : 0), 0);
@@ -4602,6 +4631,8 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     }
     dressSide();
     syncCompactLotDesk(s.name || def.name);
+    // the plate was rebuilt: a part row still under the pointer or in focus keeps its reading
+    if (readingRow && readingRow.isConnected && !chooserEl.hidden) readRow(readingRow);
   }
 
   // The rack lives on the bombs bag, not the hull record — the bay is one per player, shared
@@ -4725,6 +4756,54 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       `<span class="sx-modrow__chip">Risk: ${escapeHtml(risk.label)}</span>`).join('');
   }
 
+  // ---------- what a part row says at length ----------
+  // The list is an index: a row prints its thumb, name, what the part is, its sheet deltas, its risk and
+  // its key. Its sentences (the part's own line and figures, what the key will do, how to fund it, why it
+  // is refused) ride in the row as named lines that stay in the row for readers, and the side plate
+  // prints them for the row the pointer is on or focus is in. `kind` names the line's class after sx-reading--.
+  function readingHtml(lines) {
+    return lines.filter(([, text]) => text)
+      .map(([kind, text]) => `<span class="sx-reading sx-reading--${kind}">${escapeHtml(text)}</span>`).join(' ');
+  }
+  // The plate's instrument (identity, dial, rack) stands down while a row is read and keeps its height, so
+  // nothing moves under the pointer; the ranks above it stay. A reading taller than the instrument's room
+  // takes the ranks' room too.
+  function readRow(row) {
+    const circuit = sideEl && sideEl.querySelector('.sx-sw-circuit');
+    const long = row && row.querySelector('.sx-modrow__long');
+    if (!circuit || !long || !long.children.length) return unreadRow();
+    let pane = circuit.querySelector(':scope > .sx-sw-reading');
+    if (!pane) {
+      pane = document.createElement('div');
+      pane.className = 'sx-sw-reading';
+      // the row itself already reads these lines: the plate repeats them for the eye
+      pane.setAttribute('aria-hidden', 'true');
+      circuit.appendChild(pane);
+    }
+    const name = row.querySelector('.sx-modrow__name');
+    const title = document.createElement('p');
+    title.className = 'sx-sw-reading__name';
+    title.textContent = name ? name.textContent : '';
+    pane.replaceChildren(title, ...[...long.children].map((line) => line.cloneNode(true)));
+    const head = circuit.querySelector('.sx-sw-circuit__identity');
+    circuit.style.setProperty('--sw-reading-top', `${head ? head.offsetTop : 0}px`);
+    // the room is the head's: from the identity down to the rack's rule (the rack keeps its place)
+    const rack = circuit.querySelector(':scope > .sx-sw-rack');
+    circuit.style.setProperty('--sw-reading-bottom', rack && rack.offsetHeight ? `${Math.max(0, circuit.clientHeight - rack.offsetTop)}px` : '0px');
+    circuit.classList.remove('is-reading-all');
+    circuit.classList.add('is-reading');
+    if (pane.scrollHeight > pane.clientHeight + 1) circuit.classList.add('is-reading-all');
+    if (readingRow && readingRow !== row) readingRow.classList.remove('is-reading');
+    readingRow = row;
+    row.classList.add('is-reading');
+  }
+  function unreadRow() {
+    if (readingRow) readingRow.classList.remove('is-reading');
+    readingRow = null;
+    const circuit = sideEl && sideEl.querySelector('.sx-sw-circuit');
+    if (circuit) circuit.classList.remove('is-reading', 'is-reading-all');
+  }
+
   // ---------- slot chooser (the compatible modules take the hang column) ----------
   function openChooser(slotIndex, anchorEl, opts = {}) {
     chooserEpoch++;
@@ -4831,10 +4910,14 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       return (
         `<li data-rig-word="${escapeHtml(blockedText || (availability.outfitEnabled ? 'Owned · Fit free' : availability.outfitLabel))}" class="k-row sx-modrow sx-modrow--hold${blocked ? ' is-locked' : ''}"${headConflict ? '' : ` data-preview-module="${escapeHtml(d.id)}" data-preview-slot="${slotIndex}"`} tabindex="0">` +
           `<span class="k-row__name sx-modrow__body"><span class="sx-modrow__head">${iconHtml}<span class="sx-modrow__name">${entitySpanHtml('module:' + d.id, escapeHtml(facts ? facts.name : d.name))}</span></span>` +
-            `<span class="k-row__sub sx-modrow__role">${metaFallback} · ${escapeHtml(facts ? facts.sentence : '')}${facts && facts.weaponFigures && facts.weaponFigures.summary ? ` · ${escapeHtml(facts.weaponFigures.summary)}` : ''}</span>` +
+            `<span class="k-row__sub sx-modrow__role">${metaFallback}</span>` +
             `<span class="k-row__sub sx-modrow__metrics">${sheetDeltaChipsHtml(liveSheet, def, fittings, slotIndex, d)}</span>` +
-            (instText ? `<span class="k-row__sub k-38 sx-modrow__instance">This unit: ${escapeHtml(instText)}</span>` : '') +
-            `<span class="k-row__sub k-38 sx-modrow__role"${blocked ? ' data-refusal' : ''}>${blocked ? escapeHtml(blockedText) : 'Already paid for — fits this slot.'}</span></span>` +
+            `<span class="sx-modrow__long">${readingHtml([
+              ['copy', facts ? facts.sentence : ''],
+              ['figures', facts && facts.weaponFigures ? facts.weaponFigures.summary : ''],
+              ['note', instText ? `This unit: ${instText}` : ''],
+              [blocked ? 'note is-refusal' : 'note', blocked ? blockedText : 'Already paid for — fits this slot.'],
+            ])}</span></span>` +
           `<span class="k-row__num sx-modrow__act">${sableTrialButton(d)}${btn}</span>` +
         `</li>`
       );
@@ -4909,7 +4992,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         : purchase.state === 'locked' || purchase.state === 'standing' || purchase.state === 'noberth'
           ? `<span class="k-t-fine k-38 sx-modrow__lock">${escapeHtml(purchase.label)}</span>`
           : purchase.state === 'funding'
-            ? `<button type="button" disabled class="k-t-fine k-38 sx-modrow__buy is-funding" aria-label="Install ${escapeHtml(detailName)} · ${escapeHtml(rigWord)}" data-why="${escapeHtml(advice ? `${purchase.title} ${jobImpact}`.trim() : purchase.title)}">${escapeHtml(rigWord)}</button>`
+            ? `<button type="button" ${stationControlAttrs('buy-fit')} disabled class="k-t-fine k-38 sx-modrow__buy is-funding" aria-label="Install ${escapeHtml(detailName)} · ${escapeHtml(rigWord)}" data-why="${escapeHtml(advice ? `${purchase.title} ${jobImpact}`.trim() : purchase.title)}">${escapeHtml(rigWord)}</button>`
             : `<button type="button" ${stationControlAttrs('buy-fit', selectedFit ? { primary: true } : undefined)} class="k-word k-word--fine${selectedFit ? ' k-word--primary' : ''} sx-modrow__buy" data-buyfit="${escapeHtml(d.id)}"${selectedFit ? ` data-fit-slot="${slotIndex}"` : ''} ${availability.outfitEnabled ? '' : `disabled aria-label="${escapeHtml(availability.outfitLabel)}"`}>${buyWord} <small class="k-38">${fmt(purchase.price)} cr</small></button>`;
       const thumbHtml = itemThumbHtml({ ...d, defId: d.id, size: d.size || (slot && slot.size) }, { size: 'md', className: 'sx-modrow__thumb' });
       const equippedIconHtml = equippedMark
@@ -4918,11 +5001,16 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       return (
         `<li data-rig-word="${escapeHtml(rigWord)}" class="k-row sx-modrow${equipped ? ' is-eq' : ''}${purchase.disabled || headConflict ? ' is-locked' : ''}" ${headConflict ? '' : `data-preview-module="${escapeHtml(d.id)}" data-preview-slot="${slotIndex}"`} tabindex="0">` +
           `<span class="k-row__name sx-modrow__body"><span class="sx-modrow__head">${equippedIconHtml}<span class="sx-modrow__name">${entitySpanHtml('module:' + d.id, escapeHtml(facts ? facts.name : d.name))}</span></span>` +
-            `<span class="k-row__sub sx-modrow__role">${metaFallback} · ${escapeHtml(rank ? rank.text : (facts ? facts.sentence : ''))}${facts && facts.weaponFigures && facts.weaponFigures.summary ? ` · ${escapeHtml(facts.weaponFigures.summary)}` : ''}</span>` +
+            `<span class="k-row__sub sx-modrow__role">${metaFallback}</span>` +
             `<span class="k-row__sub sx-modrow__metrics">${chips}${fitOfferChipHtml(d, ctx.state.player && ctx.state.player.hints, purchase, equipped, ctx.state.player && ctx.state.player.credits, firstBuyDefId)}</span>` +
             `<span class="k-row__sub sx-modrow__meta">${equippedInstText ? `<span class="sx-modrow__instance">This unit: ${escapeHtml(equippedInstText)}</span> ` : ''}${riskChips ? `<span class="sx-modrow__chips">${riskChips}</span>` : ''}</span>` +
-            `<span class="k-row__sub k-38 sx-modrow__role">${escapeHtml(actionDetailFull)}</span>` +
-            (advice ? `<span class="k-row__sub sx-modrow__role sx-modrow__advice">${escapeHtml(advice)}</span>` : '') + `</span>` +
+            `<span class="sx-modrow__long">${readingHtml([
+              ['copy', facts ? facts.sentence : ''],
+              ['copy', rank ? rank.text : ''],
+              ['figures', facts && facts.weaponFigures ? facts.weaponFigures.summary : ''],
+              ['note', actionDetailFull],
+              ['note is-advice', advice],
+            ])}</span></span>` +
           `<span class="k-row__num sx-modrow__act">${sableTrialButton(d)}${btn}</span>` +
         `</li>`
       );
@@ -4937,8 +5025,12 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       return (
         `<li data-rig-word="${escapeHtml(sentence)}" class="k-row sx-modrow is-locked" data-refused-module="${escapeHtml(d.id)}" tabindex="0">` +
           `<span class="k-row__name sx-modrow__body"><span class="sx-modrow__head">${refusedThumb}<span class="sx-modrow__name">${entitySpanHtml('module:' + d.id, escapeHtml(facts ? facts.name : d.name))}</span></span>` +
-            `<span class="k-row__sub sx-modrow__role">${metaFallback} · ${escapeHtml(facts ? facts.sentence : '')}${facts && facts.weaponFigures && facts.weaponFigures.summary ? ` · ${escapeHtml(facts.weaponFigures.summary)}` : ''}</span>` +
-            `<span class="k-row__sub k-38 sx-modrow__role" data-refusal>${escapeHtml(sentence)}</span></span>` +
+            `<span class="k-row__sub sx-modrow__role">${metaFallback}</span>` +
+            `<span class="sx-modrow__long">${readingHtml([
+              ['copy', facts ? facts.sentence : ''],
+              ['figures', facts && facts.weaponFigures ? facts.weaponFigures.summary : ''],
+              ['note is-refusal', sentence],
+            ])}</span></span>` +
           `<span class="k-row__num sx-modrow__act"><span class="k-t-fine k-38 sx-modrow__lock">Won’t mount</span></span>` +
         `</li>`
       );
@@ -4969,9 +5061,12 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         `<header class="sx-chooser__head">` +
           `<ul class="k-words k-words--row"><li><button type="button" ${stationControlAttrs('back')} class="k-word k-word--body sx-chooser__x" data-close aria-label="Back to the hulls">${stationControlLabel('back')}</button></li></ul>` +
           // the roster rows' rule: every middot glues left, so a wrap ends a line on the
-          // separator and never opens one with it ("… · S" / "· FRONT" would lead with a middot)
-          `<p class="k-caps sx-chooser__kicker">${SLOT_LABEL[slot.type] || slot.type}\u00a0· ${escapeHtml(slot.size || '')}${hardpoint === 'ring' ? `\u00a0· ring` : (slot.facing ? `\u00a0· ${escapeHtml(slot.facing)}` : '')}</p>` +
-          `<h3 class="k-t-sub">Rig · Parts${compat.length ? ` <span class="k-38">${compat.length}</span>` : ''}</h3>` +
+          // separator and never opens one with it ("… · S" / "· FRONT" would lead with a middot).
+          // The hardpoint is the chooser's heading and its part count sits at the line's end: one line,
+          // where a kicker and a "Rig · Parts N" title took two. The count rides inside the heading, so
+          // the head reads the same on a host that has not seated it (the in-flight Ship screen).
+          `<h3 class="k-caps sx-chooser__kicker sx-chooser__title">${SLOT_LABEL[slot.type] || slot.type}\u00a0· ${escapeHtml(slot.size || '')}${hardpoint === 'ring' ? `\u00a0· ring` : (slot.facing ? `\u00a0· ${escapeHtml(slot.facing)}` : '')}` +
+          `${compat.length ? `<span class="sx-chooser__count">${compat.length}\u00a0parts</span>` : ''}</h3>` +
         `</header>` +
         (hardpoint === 'ring'
           ? `<p class="k-sentence sx-muted" data-ring-law>The ring aims for you. An aimed gun keeps ${ringPct} % of its output here; launchers and spinal guns need a fixed hardpoint.</p>`
@@ -4989,10 +5084,12 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         const id = row.getAttribute('data-preview-module');
         const ghost = id && id !== fittedId ? applyModuleGhost(id, slotIndex) : null;
         if (!ghost && ghostActive) restoreCurrentPreview();
+        readRow(row);
         return { sheet: ghost?.sheet || liveSheet, word: row.getAttribute('data-rig-word') };
       },
       paint(pose, trying) {
         if (!trying && ghostActive) restoreCurrentPreview();
+        if (!trying) unreadRow();
         return pose.word || fittedName || 'Empty';
       },
     });
@@ -5092,6 +5189,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
 
   function closeChooser(opts = {}) {
     activeRig = null;
+    unreadRow();
     chooserEpoch++;
     cancelFitPending();
     clearSableDemo(); sableSelection = null;
@@ -5126,6 +5224,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   // system owns the rack and the economy owner debits the credits; this screen only asks.
   function openPayloadChooser(socketIndex, anchorEl) {
     activeRig = null;
+    unreadRow();
     chooserEpoch++;
     cancelFitPending();
     const rack = bombRackModel();
@@ -5282,6 +5381,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
 
   function openPaintChooser(anchorEl) {
     activeRig = null;
+    unreadRow();
     chooserEpoch++;
     cancelFitPending();
     emitUiCue(UI_SWITCH_DETENT_CUE);

@@ -52,14 +52,16 @@ export function validatePhysicsSavePayload(payload) {
   const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
   const num = v => typeof v === 'number' && Number.isFinite(v);
   const nat = v => Number.isSafeInteger(v) && v >= 0;
-  const only = (o, allowed) => Object.keys(o).every(k => allowed.includes(k));
-  if (!only(payload, ['schema', 'backend', 'tick', 'accumulator', 'frameOrigin', 'frameOriginSeq', 'bodyOrder', 'bodies', 'attachmentOrder', 'attachments', 'anchoredRecoil', 'coreFlightAttitude'])) return fail('shape');
+  const only = (o, allowed) => Object.keys(o).every(k => allowed.has(k));
+  if (!only(payload, new Set(['schema', 'backend', 'tick', 'accumulator', 'frameOrigin', 'frameOriginSeq', 'bodyOrder', 'bodies', 'attachmentOrder', 'attachments', 'anchoredRecoil', 'coreFlightAttitude']))) return fail('shape');
   if (payload.backend !== 'rapier-dynamic' || !nat(payload.tick) || !num(payload.accumulator) || payload.accumulator < 0
     || !nat(payload.frameOriginSeq) || !isObject(payload.frameOrigin) || !num(payload.frameOrigin.x) || !num(payload.frameOrigin.z)) return fail('header');
   const order = payload.bodyOrder, bodies = payload.bodies;
   if (!Array.isArray(order) || !isObject(bodies)) return fail('shape');
   if (order.length > MAX_BODIES || Object.keys(bodies).length !== order.length || new Set(order).size !== order.length) return fail('count');
-  const allowed = ['x', 'z', 'vx', 'vz', 'yaw', 'wy', 'sleeping', 'sleepAllowed', 'sourceLife', 'entityType', 'stableKey', 'isPlayer', 'massScale', 'inertiaScale', 'tumble', 'contactEpisode', 'floor'];
+  const allowed = new Set(['x', 'z', 'vx', 'vz', 'yaw', 'wy', 'sleeping', 'sleepAllowed', 'sourceLife', 'entityType', 'stableKey', 'isPlayer', 'massScale', 'inertiaScale', 'tumble', 'contactEpisode', 'floor']);
+  const contactKeys = new Set(['lastTick', 'cumulativeDeltaV', 'impulseAgeTicks']);
+  const floorKeys = new Set(['y', 'vy', 'q', 'w']);
   for (const id of order) {
     const d = typeof id === 'string' ? own(bodies, id) : null;
     if (!d) return fail('body_order');
@@ -75,13 +77,13 @@ export function validatePhysicsSavePayload(payload) {
     for (const k of ['massScale', 'inertiaScale']) if (row[k] !== undefined && !(num(row[k]) && row[k] > 0)) return fail('body_state');
     const c = row.contactEpisode;
     if (c !== undefined) {
-      if (!isObject(c) || !only(c, ['lastTick', 'cumulativeDeltaV', 'impulseAgeTicks'])
+      if (!isObject(c) || !only(c, contactKeys)
         || !(c.lastTick === null || nat(c.lastTick)) || !num(c.cumulativeDeltaV) || c.cumulativeDeltaV < 0
         || (c.impulseAgeTicks !== undefined && !nat(c.impulseAgeTicks))) return fail('contact_episode');
     }
     const f = row.floor;
     if (f !== undefined) {
-      if (!isObject(f) || !only(f, ['y', 'vy', 'q', 'w']) || !num(f.y) || !num(f.vy)
+      if (!isObject(f) || !only(f, floorKeys) || !num(f.y) || !num(f.vy)
         || !Array.isArray(f.q) || f.q.length !== 4 || !f.q.every(num)
         || !Array.isArray(f.w) || f.w.length !== 3 || !f.w.every(num)) return fail('floor');
     }
@@ -91,8 +93,9 @@ export function validatePhysicsSavePayload(payload) {
     if (!Array.isArray(attachmentOrder) || !isObject(attachments)) return fail('attachment_shape');
     if (attachmentOrder.length > MAX_BODIES || Object.keys(attachments).length !== attachmentOrder.length
       || new Set(attachmentOrder).size !== attachmentOrder.length) return fail('attachment_count');
-    const allowedAttachment = ['attachmentId', 'defId', 'ownerId', 'targetId', 'sourceSocketId', 'targetSocketId',
-      'sourceAnchorLocal', 'targetAnchorLocal', 'restLength', 'break', 'spring', 'forceScale', 'reelRevision', 'springState', 'tick'];
+    const allowedAttachment = new Set(['attachmentId', 'defId', 'ownerId', 'targetId', 'sourceSocketId', 'targetSocketId',
+      'sourceAnchorLocal', 'targetAnchorLocal', 'restLength', 'break', 'spring', 'forceScale', 'reelRevision', 'springState', 'tick']);
+    const anchorKeys = new Set(['x', 'y', 'z']);
     for (const id of attachmentOrder) {
       const d = typeof id === 'string' ? own(attachments, id) : null;
       if (!d) return fail('attachment_order');
@@ -106,7 +109,7 @@ export function validatePhysicsSavePayload(payload) {
       }
       for (const k of ['sourceAnchorLocal', 'targetAnchorLocal']) {
         const a = row[k];
-        if (!(a === null || (isObject(a) && only(a, ['x', 'y', 'z']) && num(a.x) && num(a.z)
+        if (!(a === null || (isObject(a) && only(a, anchorKeys) && num(a.x) && num(a.z)
           && (a.y === undefined || num(a.y))))) return fail('attachment_anchor');
       }
       if (!num(row.restLength) || row.restLength < 0 || !num(row.forceScale)

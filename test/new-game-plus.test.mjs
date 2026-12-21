@@ -13,15 +13,12 @@ import {
   normalizeStoryNewGamePlusRecord,
   storyNewGamePlusRecord,
 } from '../src/core/newGamePlus.js';
-import { FRESH_RUN_SYSTEMS, resetFreshRunSystems } from '../src/core/runReset.js';
-import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { authoredTitleId } from '../src/data/titles.js';
 import { THREAD_B_FRAGMENT_ID } from '../src/data/narrative.js';
-import { fnv1a } from '../src/save/checksum.js';
-import { save } from '../src/save/saveSystem.js';
 import { aceMemory as aceMemoryProto } from '../src/systems/aceMemory.js';
 import { story as storyProto } from '../src/systems/story.js';
 import { createTitlesSystem } from '../src/systems/titles.js';
+import { campaignFlight } from './helpers/campaignStore.mjs';
 
 function completedRunData() {
   return {
@@ -131,32 +128,6 @@ function completedRunData() {
   };
 }
 
-function envelopeFor(data, slot = 'legacy') {
-  const savedAt = '2026-08-06T12:00:00.000Z';
-  return {
-    fmt: 'spaceface-save', version: CURRENT_VERSION, savedAt, playtimeS: 900, slot,
-    checksum: fnv1a(JSON.stringify(data)), data,
-  };
-}
-
-function withStorage(entries, fn) {
-  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  const values = new Map(entries);
-  const storage = {
-    get length() { return values.size; },
-    key(index) { return [...values.keys()][index] ?? null; },
-    getItem(key) { return values.has(String(key)) ? values.get(String(key)) : null; },
-    setItem(key, value) { values.set(String(key), String(value)); },
-    removeItem(key) { values.delete(String(key)); },
-  };
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
-  try { return fn(storage); }
-  finally {
-    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
-    else delete globalThis.localStorage;
-  }
-}
-
 test('completed run projects one selectable keepsake and only unresolved named-hunter grudges', () => {
   const data = completedRunData();
   const candidate = buildNewGamePlusCandidate(data, { slot: 'legacy', savedAt: 'now' });
@@ -201,30 +172,51 @@ test('NXI-189: a built preview then canceled leaves the completed save byte-equi
   assert.equal(JSON.stringify(data), before, 'the preview carries no live references into the source');
 });
 
-test('save owner discovers and revalidates a completed source without exposing the full run', () => {
-  const env = envelopeFor(completedRunData());
-  withStorage([['sf.save.legacy', JSON.stringify(env)]], () => {
-    const candidate = save.getNewGamePlusCandidate();
-    assert.equal(candidate.sourceSlot, 'legacy');
-    assert.equal(candidate.sourceEnding, 'E');
-    assert.equal(candidate.keepsakes.some((item) => item.defId === 'unique_veil_cutter'), true);
+test('save owner discovers and revalidates a completed source without exposing the full run', async (t) => {
+  // The live owner reads SFS campaign files (title New Run+ -> laneSimulationService
+  // saveNewGamePlus -> getNewGamePlusCandidateAsync); localStorage slots are no longer read.
+  const { save, state, seed } = await campaignFlight(t);
+  const campaignId = 'ngplus-source';
+  const finished = completedRunData();
+  state.story = finished.missions.story;
+  state.player.moduleInventory = finished.player.moduleInventory;
+  const legacy = save.serialize('legacy');
+  legacy.savedAt = '2026-08-06T12:00:00.000Z';
+  await seed(campaignId, 'legacy', legacy);
+  // A newer, unfinished flight in the same campaign is not a New Run+ source.
+  state.story = { beatIndex: 2, flags: {}, endgameChoice: null, endgameResolved: false };
+  const quick = save.serialize('quick');
+  quick.savedAt = '2026-08-07T12:00:00.000Z';
+  await seed(campaignId, 'quick', quick);
+  const sourceSlot = `${campaignId}:legacy`;
 
-    const overlay = save.prepareNewGamePlus({ slot: 'legacy', keepsakeId: 'unique_veil_cutter' });
-    assert.equal(overlay.sourceSlot, 'legacy');
-    assert.equal(overlay.keepsake.defId, 'unique_veil_cutter');
-    assert.equal(Object.hasOwn(overlay, 'player'), false);
-    assert.equal(Object.hasOwn(overlay, 'world'), false);
-  });
+  const prepared = await save._readCampaign(sourceSlot);
+  assert.equal(prepared.ok, true, 'finished source must load: ' + prepared.reason);
+  assert.equal((await save.listSlots())[sourceSlot]?.endingChoice, 'E');
+  const candidate = await save.getNewGamePlusCandidateAsync();
+  assert.equal(candidate.sourceSlot, sourceSlot);
+  assert.equal(candidate.sourceEnding, 'E');
+  assert.equal(candidate.keepsakes.some((item) => item.defId === 'unique_veil_cutter'), true);
+  assert.equal(await save.getNewGamePlusCandidateAsync(`${campaignId}:quick`), null,
+    'an unfinished flight named directly still offers nothing');
+
+  const overlay = await save.prepareNewGamePlusAsync({ slot: candidate.sourceSlot, keepsakeId: 'unique_veil_cutter' });
+  assert.equal(overlay.sourceSlot, sourceSlot);
+  assert.equal(overlay.keepsake.defId, 'unique_veil_cutter');
+  assert.equal(Object.hasOwn(overlay, 'player'), false);
+  assert.equal(Object.hasOwn(overlay, 'world'), false);
+  assert.equal(await save.prepareNewGamePlusAsync({ slot: sourceSlot, keepsakeId: 'not_owned' }), null);
+  assert.equal(await save.prepareNewGamePlusAsync({ keepsakeId: 'unique_veil_cutter' }), null,
+    'no slot, no overlay');
 });
 
 test('fresh New Game clears ace memory; New Run+ rebuilds deterministic unresolved pressure only', () => {
-  assert.equal(FRESH_RUN_SYSTEMS.includes('aceMemory'), true);
   const state = createGameState(9981);
   const bus = createBus();
   const aceMemory = Object.assign({}, aceMemoryProto);
   aceMemory.init({ state, bus, helpers: {}, registry: { get: () => null } });
   state.aceMemory.stale = { fled: true };
-  resetFreshRunSystems({ get: (name) => name === 'aceMemory' ? aceMemory : null });
+  aceMemory.newGame();
   assert.equal(state.aceMemory.stale, undefined);
 
   const carried = [{ aceId: 'ace_yara_no_cut', returnTier: 2, fleeCount: 3, encounterCount: 4 }];

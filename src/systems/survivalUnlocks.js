@@ -38,11 +38,13 @@ function earnMin(earn) {
   return Infinity;
 }
 
-export function meetsUnlockCondition(earn, result, run = {}) {
+export function meetsUnlockCondition(earn, result, run = {}, sharedVerbs = null) {
   if (!earn || !result) return false;
   const waves = Number.isInteger(result.wavesCleared) ? result.wavesCleared : 0;
   const deepest = Number.isInteger(result.deepestWave) ? result.deepestWave : 0;
-  const verbs = pickVerbs(result);
+  // evaluateUnlocks passes the one verb set it built for the whole catalog pass; a direct
+  // caller still gets its own. Same set, same answers — one enumeration per transaction.
+  const verbs = sharedVerbs ?? pickVerbs(result);
   switch (earn.kind) {
     case 'waves_cleared':
       return waves >= earnMin(earn);
@@ -127,10 +129,11 @@ export function evaluateUnlocks(profile, result, catalog = SURVIVAL_UNLOCK_CATAL
     || (result.recordRules && result.recordRules.mode === 'practice'))) {
     return { unlocks, newly };
   }
+  const sharedVerbs = pickVerbs(result);
   for (const entry of catalog) {
     if (entry.defaultUnlocked) continue;
     if (Object.prototype.hasOwnProperty.call(unlocks, entry.id)) continue;
-    if (!meetsUnlockCondition(entry.earn, result, run)) continue;
+    if (!meetsUnlockCondition(entry.earn, result, run, sharedVerbs)) continue;
     unlocks[entry.id] = {
       condition: entry.earn && entry.earn.kind ? entry.earn.kind : 'unknown',
       seed: Number.isInteger(result.seed) ? result.seed : 0,
@@ -188,11 +191,11 @@ export function isUnlockAvailable(profile, unlockId) {
 }
 
 export function isStarterAvailable(profile, starterId) {
-  return availableOptions(profile).starters.includes(starterId);
+  return collectGrants(profile).starters.has(starterId);
 }
 
 export function isModeAvailable(profile, modeId) {
-  return availableOptions(profile).modes.includes(modeId);
+  return collectGrants(profile).modes.has(modeId);
 }
 
 /** Catalog row that grants a door kit, if any. */

@@ -3,9 +3,13 @@ import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 
 const installed = new WeakMap();
 
-export function matchesLaunchGeneration(payload, currentGeneration) {
-  const generation = payload?.continueAdmission ?? payload?.transitionGeneration
+export function launchGenerationOf(payload) {
+  return payload?.continueAdmission ?? payload?.transitionGeneration
     ?? payload?.admissionRunGeneration ?? payload?.generation ?? payload?.transitionToken?.generation;
+}
+
+export function matchesLaunchGeneration(payload, currentGeneration) {
+  const generation = launchGenerationOf(payload);
   return generation == null || currentGeneration == null || generation === currentGeneration;
 }
 
@@ -19,6 +23,16 @@ export function installGameStartRecovery(bus, {
   let failure = null;
   let enteredFlight = false;
   let laneFailure = null;
+  // A synchronous double-dispatch of the worker-wait Retry (same turn) must
+  // launch one replacement, not two; a later genuine press is a fresh attempt.
+  let workerWaitRetryPending = false;
+  // Arm the same-turn guard and clear it at the microtask checkpoint: a later
+  // press in a new turn is a fresh attempt, a second dispatch in this turn is not.
+  const armWorkerWaitRetryPending = () => {
+    if (workerWaitRetryPending) return;
+    workerWaitRetryPending = true;
+    queueMicrotask(() => { workerWaitRetryPending = false; });
+  };
   function retryWorker() {
     if (enteredFlight || !retryStartingWorker?.()) return false;
     laneFailure = null;
@@ -30,6 +44,11 @@ export function installGameStartRecovery(bus, {
     try { return structuredClone(payload); } catch (_) { return payload; }
   };
   const remember = (event) => (payload = {}) => {
+    // A replay is itself a public intent. Never remember its authority for a later retry or reload.
+    if (payload?.replayToken != null) {
+      const { replayToken, ...options } = payload;
+      payload = options;
+    }
     intent = { event, payload: cloneIntent(payload) };
     failure = null;
     enteredFlight = false;
@@ -61,48 +80,88 @@ export function installGameStartRecovery(bus, {
       if (token) failRestore(payload, token);
     }),
     bus.on('game:startFailed', (payload) => {
-      if (!intent || failure || !matchesLaunchGeneration(payload, currentGeneration?.())) return;
+      const current = currentGeneration?.();
+      if (!intent || failure || !matchesLaunchGeneration(payload, current)) return;
+      // A late load rejection for a superseded try must not fail a flight that
+      // already entered; a real in-flight lane death arrives via laneFailure.
+      // Attribution decides which post-entry failures are superseded: a
+      // failure stamped with the current claim's generation is this claim's
+      // own (a restored frame that never presented after entry) and must arm
+      // Retry so the prepared run resumes — resume is not supersede. With no
+      // generation authority there is nothing to contradict the legacy
+      // unstamped verdict, so it stands. Only an unstamped failure under a
+      // live authority is unattributable after entry — guarded transitions
+      // stamp their own failures, so that shape belongs to an older try.
+      if (enteredFlight && !laneFailure && launchGenerationOf(payload) == null
+        && current != null) return;
       failure = payload ?? {};
       if (laneFailure) guard?.begin('failed-lane');
       else guard?.cancelPendingLaunch();
     }),
     bus.on('game:retryStart', (request) => {
+      const replayToken = request?.replayToken;
       // The loading card also offers Retry before the starting deadline.
-      if (request?.source === 'worker-wait' && intent && !failure) {
+      if (request?.source === 'worker-wait' && intent && !failure && !workerWaitRetryPending) {
         failure = { code: SIM_WORKER_UNAVAILABLE_CODE, stage: 'sim-worker-ready' };
+        armWorkerWaitRetryPending();
       }
       if (!failure || !intent || (failure.code === SIM_WORKER_UNAVAILABLE_CODE && failure.retryable === false)) return;
+      const replay = () => {
+        const payload = cloneIntent(intent.payload);
+        bus.emit(intent.event, replayToken == null ? payload : { ...payload, replayToken });
+      };
       const failed = failure;
       failure = null;
+      // A latch-first worker-wait retry consumed a pre-existing failure without
+      // synthesising one above; arm the same-turn guard here as well, or the
+      // replay's fresh intent lets a second dispatch in this turn synthesise a
+      // second failure and launch a second replacement.
+      if (request?.source === 'worker-wait') armWorkerWaitRetryPending();
       // Before ready there is no world to restore. Replay the press on the
       // new channel only after its sink and launch wait are installed.
       if (laneFailure || failed.code === SIM_WORKER_UNAVAILABLE_CODE) {
         guard?.cancelPendingLaunch();
-        if (retryWorker()) {
-          bus.emit(intent.event, cloneIntent(intent.payload));
+        // Only replacement failure should trigger the tab restart. Keep
+        // replay of the stored launch outside the catch.
+        let replaced = false;
+        let replacementError = failed.error;
+        try { replaced = retryWorker(); }
+        catch (error) { replacementError = error; }
+        if (replaced) {
+          replay();
           return;
         }
-        if (!workerRestart) return;
         const retry = intent;
-        const checkpoint = (enteredFlight && flightCheckpoint?.()) || (retry.event === 'game:new'
-          ? { newGame: retry.payload } : { load: retry.payload });
-        const unavailable = () => {
-          if (intent !== retry) return;
+        let reported = false;
+        const unavailable = (error = replacementError) => {
+          // One terminal per retry attempt, however often the fallback reports.
+          if (reported || intent !== retry) return;
+          reported = true;
           bus.emit('game:startFailed', {
-            ...failed, code: SIM_WORKER_UNAVAILABLE_CODE, retryable: false,
+            ...failed, error,
+            code: SIM_WORKER_UNAVAILABLE_CODE, retryable: false,
             text: 'SpaceFace could not restart this flight. Go back to the menu and launch again.',
           });
         };
+        if (!workerRestart) return unavailable();
+        const checkpoint = (enteredFlight && flightCheckpoint?.()) || (retry.event === 'game:new'
+          ? { newGame: retry.payload } : { load: retry.payload });
         if (!workerRestart.restart(checkpoint, unavailable)) unavailable();
         return;
       }
-      if (intent.event === 'game:new' && retryPreparedRun?.() === true) return;
-      bus.emit(intent.event, cloneIntent(intent.payload));
+      if (intent.event === 'game:new' && retryPreparedRun?.(replayToken) === true) return;
+      replay();
     }),
     bus.on('game:exitToMenu', () => {
+      const hadLaneFailure = laneFailure;
       intent = failure = null;
+      // Reset owns the whole attempt: a stale lane death must not report
+      // against the next press.
+      laneFailure = null;
+      enteredFlight = false;
+      workerWaitRetryPending = false;
       workerRestart?.cancelReload?.();
-      if (laneFailure) workerRestart?.backToMenu?.();
+      if (hadLaneFailure) workerRestart?.backToMenu?.();
       else if (workerRestart?.pending) workerRestart.clear();
     }),
   ];
@@ -111,6 +170,9 @@ export function installGameStartRecovery(bus, {
     installed.delete(bus);
     for (const unsub of unsubs) unsub();
     intent = failure = null;
+    laneFailure = null;
+    enteredFlight = false;
+    workerWaitRetryPending = false;
   };
   dispose.hasIntent = () => intent !== null;
   dispose.retryWorker = retryWorker;
@@ -128,6 +190,9 @@ export function createWorkerRestartSession(view) {
   let pending = null;
   let reloading = false;
   let reloadId;
+  // Each scheduled reload owns a sequence token: a queued callback from a
+  // cancelled/superseded schedule is a stale continuation, never this attempt.
+  let scheduleSeq = 0;
   try {
     storage = view?.sessionStorage;
     const record = JSON.parse(storage?.getItem(WORKER_RESTART_KEY) ?? 'null');
@@ -141,17 +206,50 @@ export function createWorkerRestartSession(view) {
     get reloading() { return reloading; },
     restart(checkpoint, onReloadError) {
       if (reloading) return true;
-      const attempts = (pending?.attempts ?? 0) + 1;
+      // The preexisting record (budget consumed before this call) and the record
+      // this call is about to schedule stay distinct. `pending` is never assigned
+      // the scheduled record, so a failed schedule/reload can discard only its own
+      // stored text below while the consumed budget survives in memory for this
+      // document; Back (cancelReload/clear) is the only path that spends it.
+      const previous = pending;
+      const attempts = (previous?.attempts ?? 0) + 1;
       if (!storage || attempts > WORKER_RESTART_LIMIT) return false;
-      try { storage.setItem(WORKER_RESTART_KEY, JSON.stringify({ attempts, checkpoint })); }
-      catch { return false; }
+      const scheduled = { attempts, checkpoint };
+      let scheduledText;
+      try {
+        scheduledText = JSON.stringify(scheduled);
+        storage.setItem(WORKER_RESTART_KEY, scheduledText);
+      } catch { return false; }
+      // Discard just this scheduling: remove the storage slot only while it still
+      // holds this call's exact text. A different record now owned by a newer
+      // attempt is neither removed nor overwritten, and an unreadable slot is
+      // left alone rather than blindly cleared.
+      const discardScheduled = () => {
+        try {
+          if (storage.getItem(WORKER_RESTART_KEY) === scheduledText) storage.removeItem(WORKER_RESTART_KEY);
+        } catch { /* best effort: identity unverifiable, preserve the other record */ }
+      };
       reloading = true;
-      // Leave the reconnecting plate a paint before the old document goes away.
-      reloadId = view.setTimeout(() => {
-        if (!reloading) return;
-        try { view.location.reload(); }
-        catch (error) { reloading = false; onReloadError(error); }
-      }, 100);
+      const seq = ++scheduleSeq;
+      try {
+        // Leave the reconnecting plate a paint before the old document goes away.
+        reloadId = view.setTimeout(() => {
+          if (!reloading || seq !== scheduleSeq) return;
+          try { view.location.reload(); }
+          catch (error) {
+            reloading = false;
+            discardScheduled();
+            onReloadError?.(error);
+          }
+        }, 100);
+      } catch {
+        // Timer could not be scheduled: undo this call's storage write and let
+        // the synchronous false return make the caller report the failure once,
+        // exactly like a storage write failure above.
+        reloading = false;
+        discardScheduled();
+        return false;
+      }
       return true;
     },
     backToMenu() {
@@ -161,11 +259,11 @@ export function createWorkerRestartSession(view) {
     },
     cancelReload() {
       if (!reloading) return;
-      view.clearTimeout?.(reloadId);
-      reloading = false;
       this.clear();
     },
     clear() {
+      scheduleSeq += 1;
+      reloading = false;
       pending = null;
       try { storage?.removeItem(WORKER_RESTART_KEY); } catch { /* best effort */ }
     },

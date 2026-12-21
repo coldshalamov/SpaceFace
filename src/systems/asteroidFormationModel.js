@@ -398,13 +398,59 @@ export function buildAsteroidFormations(asteroids, opts = {}) {
 
   // Single-linkage clustering. The resulting partition is unique for a given point set, so it is
   // independent of input order; Euclidean distance makes it translation- and rotation-invariant.
+  // Pairs are gathered through a uniform grid instead of the full n^2 scan: linkDistance is
+  // capped at FORMATION_LINK.maxGap, so two bodies that can link live in the same or an
+  // adjacent cell of a maxGap grid (cells two apart are > maxGap apart on that axis). The
+  // bodies were copied into flat records above, so grid membership cannot go stale inside
+  // this call, and the partition is exactly the full-scan partition.
   const uf = makeUnionFind(bodies.length);
+  const gridCell = FORMATION_LINK.maxGap;
+  const grid = new Map();
   for (let i = 0; i < bodies.length; i++) {
-    for (let j = i + 1; j < bodies.length; j++) {
-      const a = bodies[i]; const b = bodies[j];
-      const dx = a.x - b.x; const dz = a.z - b.z;
-      const d = Math.sqrt(dx * dx + dz * dz);
-      if (d <= linkDistance(a.radius, b.radius)) uf.union(i, j);
+    const b = bodies[i];
+    const key = `${Math.floor(b.x / gridCell)},${Math.floor(b.z / gridCell)}`;
+    let bucket = grid.get(key);
+    if (!bucket) { bucket = []; grid.set(key, bucket); }
+    bucket.push(i);
+  }
+  // Cell coordinates at or beyond 2^52 (world coords above ~2e18) lose integer precision:
+  // cx - 1, cx and cx + 1 collapse together, so walking absolute cell coordinates there can
+  // miss neighbours — and a `gx++` walk never advances at all (gx + 1 === gx), which hung
+  // the suite on the 1e305 / MAX_VALUE fixtures. Neighbour probing therefore steps fixed
+  // -1..1 offsets (small integers, always terminate), and a body whose cell is that large
+  // — degenerate input only; real sector coords sit ~14 orders of magnitude below — is
+  // compared against every other body directly, which is the exact full-scan predicate.
+  // Below the limit the 3x3 probe is the full scan's candidate superset: linkDistance is
+  // capped at maxGap === gridCell, so linked bodies (|dx|, |dz| <= maxGap) share an edge
+  // or corner cell, and every candidate still passes the exact distance test.
+  const CELL_EXACT_LIMIT = 2 ** 52;
+  for (let i = 0; i < bodies.length; i++) {
+    const a = bodies[i];
+    const cx = Math.floor(a.x / gridCell);
+    const cz = Math.floor(a.z / gridCell);
+    if (Math.abs(cx) >= CELL_EXACT_LIMIT || Math.abs(cz) >= CELL_EXACT_LIMIT) {
+      for (let j = 0; j < bodies.length; j++) {
+        if (j === i) continue;
+        const b = bodies[j];
+        const dx = a.x - b.x; const dz = a.z - b.z;
+        const d = Math.sqrt(dx * dx + dz * dz);
+        if (d <= linkDistance(a.radius, b.radius)) uf.union(i, j);
+      }
+      continue;
+    }
+    for (let ox = -1; ox <= 1; ox++) {
+      for (let oz = -1; oz <= 1; oz++) {
+        const bucket = grid.get(`${cx + ox},${cz + oz}`);
+        if (!bucket) continue;
+        for (let k = 0; k < bucket.length; k++) {
+          const j = bucket[k];
+          if (j <= i) continue;
+          const b = bodies[j];
+          const dx = a.x - b.x; const dz = a.z - b.z;
+          const d = Math.sqrt(dx * dx + dz * dz);
+          if (d <= linkDistance(a.radius, b.radius)) uf.union(i, j);
+        }
+      }
     }
   }
 

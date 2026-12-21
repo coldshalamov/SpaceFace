@@ -898,7 +898,6 @@ test('F uses the submitted HOLDS seed cue and refuses a locking or replaced seed
       publishMassSeedLatchPreview(state, seed, true);
       if (outside) {
         h.left.alive = h.right.alive = false;
-        state.spatialHash = { diagnostics: { activeBuckets: 1 }, queryRadius() {} };
         stepRuntime(h, () => {
           state.input.aimIntentActive = true;
           state.input.aimWorld = seed.pos;
@@ -1104,7 +1103,6 @@ function createSteppedHarness() {
     },
     entities,
     entityList: [...entities.values()],
-    spatialHash: null,
     nav: { route: null, waypoint: null, autopilot: { targetEntityId: null } },
     input: {
       turnIntent: 0,
@@ -1177,7 +1175,6 @@ function createRuntimeHarness(options = {}) {
     },
     entities,
     entityList: [...entities.values()],
-    spatialHash: null,
     nav: { route: null, waypoint: null, autopilot: { targetEntityId: null } },
     input: {
       turnIntent: 1,

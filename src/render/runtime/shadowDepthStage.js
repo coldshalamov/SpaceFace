@@ -399,6 +399,7 @@ export function createShadowDepthStageMethods({
           // is identical to a fresh mint while repeat arm fires under one census
           // share a single scene traverse. The held session keys on the sig.
           lightSig = this._depthCollectLightSig(scene);
+          renderer.__sfDepthBindingSignature = lightSig;
           // Pair the epoch beside the mint: a census mutation landing between
           // here and the drive's first call must trip censusStale — minting the
           // epoch inside the drive would miss the gap and stage under a sig the

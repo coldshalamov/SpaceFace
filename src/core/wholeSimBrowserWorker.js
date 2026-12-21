@@ -4,6 +4,7 @@
 // Live flight publishes latest-wins poses and ordered event records. The
 // message port carries controls, durable state and any event ring spill.
 
+import { prepareWorkerModules } from '../runtime/workerSystemFactoryTable.js';
 import { epochNowMs as localWallNowMs, heartbeatClockKind as localHeartbeatClockKind } from './wallNow.js';
 import {
   createSimHost,
@@ -43,32 +44,50 @@ let posePort = null;
 
 function closePosePort(port) {
   if (!port) return;
-  port.onmessage = null;
-  port.close();
+  try { port.onmessage = null; } catch { /* the close below still runs */ }
+  try { port.close(); } catch { /* a dead port must not abort the retire */ }
   if (port === posePort) posePort = null;
 }
 
 const laneProgress = createLaneProgressPublisher(localNowMs, msg => (posePort || self).postMessage(msg));
 
 function answerLanePing(msg, port) {
-  port.postMessage(laneProgress.pong(msg.id));
+  if (localClock.stopped) return;
+  try { port.postMessage(laneProgress.pong(msg.id)); }
+  catch { /* a dead port answers nothing; the supervisor owns the stall */ }
 }
 
 let poseTransferSequence = 0;
 let poseTransferInFlight = 0;
+let poseTransferInFlightStep = 0;
 let poseTransferRetry = null;
 let poseTransferPostFailures = 0;
+let poseTransferAckTimeouts = 0;
 let recycledRoster = null;
 let transferRoster = false;
+// Bounded ack budget (~0.5 s at 60 Hz), mirroring the outcome-credit retry
+// precedent below: a successfully posted transfer whose ack never returns
+// must not freeze poses for the worker's life.
+const POSE_TRANSFER_ACK_STEP_BUDGET = 30;
 function postPoseTableTransfer() {
-  if (!poseWriter || poseWriter.shared || localClock.stopped || poseTransferInFlight) return;
+  if (!poseWriter || poseWriter.shared || localClock.stopped) return;
+  if (poseTransferInFlight) {
+    if (localClock.stepCount - poseTransferInFlightStep < POSE_TRANSFER_ACK_STEP_BUDGET) return;
+    // The ack is lost: abandon the transferred buffer and fall through to
+    // repost the newest pending suffix under a fresh sequence. The stale
+    // ack, if it ever arrives, no longer matches the new flight.
+    poseTransferInFlight = 0;
+    poseTransferInFlightStep = 0;
+    poseTransferAckTimeouts++;
+  }
   const buffer = poseWriter.takeTransfer(recycledRoster) ?? poseTransferRetry;
-  recycledRoster = null;
   if (!buffer) return;
+  recycledRoster = null;
   const sequence = ++poseTransferSequence;
   try {
     (posePort || self).postMessage({ kind: 'poseTable', sequence, buffer }, [buffer]);
     poseTransferInFlight = sequence;
+    poseTransferInFlightStep = localClock.stepCount;
     poseTransferRetry = null;
   } catch {
     poseTransferPostFailures++;
@@ -80,6 +99,7 @@ function postPoseTableTransfer() {
 function releasePoseTableTransfer(msg) {
   if (msg.kind !== 'poseTableAck' || msg.sequence !== poseTransferInFlight) return;
   poseTransferInFlight = 0;
+  poseTransferInFlightStep = 0;
   if (transferRoster && msg.buffer instanceof ArrayBuffer) recycledRoster = msg.buffer;
   postPoseTableTransfer();
 }
@@ -89,6 +109,182 @@ function releasePoseTableTransfer(msg) {
 // effects travel beside it. Pose publication never waits for a reply.
 let renderTableWriter = null;
 let renderTableLifecycle = -1;
+// Expansion handshake: on essential overflow the active writer holds the last
+// good frame and this realm asks (single-flight, tagged) for a larger PRIVATE
+// candidate descriptor. Writes route to the candidate until the lane proves a
+// complete adjacent pair and posts the tagged activation; a failed or stale
+// receipt leaves the active writer (and its frame) untouched.
+let renderTableWriterOptions = null;
+let renderTableCandidate = null; // { generation, writer, need, acked }
+let expansionPending = null; // { generation, need }
+let expansionGeneration = 0;
+let expansionFailedNeed = null;
+let expansionLastHeldSeen = 0;
+let workerIncarnation = null;
+let workerAttemptId = null;
+let expansionLastAbandonedGeneration = -1;
+const expansionStats = {
+  requests: 0, staleReceipts: 0, failures: 0, activations: 0, candidateAcks: 0,
+  postFailures: 0, postDrops: 0,
+};
+
+// Expansion posts retry boundedly like every other worker message class: a throw
+// queues the message for the wire-retry timer (FIFO, capped attempts). A dropped
+// request frees its pending generation so the next held tick can re-ask; a dropped
+// candidate ack is re-posted by the next candidate publish (acked stays false).
+const EXPANSION_POST_MAX_ATTEMPTS = 8;
+const EXPANSION_POST_QUEUE_MAX = 16;
+const pendingExpansionPosts = [];
+
+function dropExpansionPost(msg) {
+  if (msg.kind === 'renderTableExpansionRequest' && expansionPending?.generation === msg.generation) {
+    expansionPending = null;
+  }
+  if (msg.kind === 'renderTableExpansionCandidate'
+    && renderTableCandidate?.generation === msg.generation) {
+    // The ack exhausted its bounded retries: clear the flag so the next
+    // candidate publish re-posts it. The lane gates activation and transfer
+    // routing on that ack, so a stuck true orphans a healthy candidate.
+    renderTableCandidate.acked = false;
+  }
+}
+
+function flushExpansionPosts() {
+  while (pendingExpansionPosts.length) {
+    const item = pendingExpansionPosts[0];
+    try {
+      (posePort || self).postMessage(item.msg);
+      pendingExpansionPosts.shift();
+    } catch {
+      expansionStats.postFailures++;
+      item.attempts++;
+      if (item.attempts > EXPANSION_POST_MAX_ATTEMPTS) {
+        pendingExpansionPosts.shift();
+        expansionStats.postDrops++;
+        dropExpansionPost(item.msg);
+      } else {
+        scheduleWireRetry();
+        break;
+      }
+    }
+  }
+}
+
+function postExpansionMessage(msg) {
+  try { (posePort || self).postMessage(msg); } catch {
+    expansionStats.postFailures++;
+    pendingExpansionPosts.push({
+      msg: { ...msg, ...(msg.needed ? { needed: { ...msg.needed } } : {}) }, attempts: 1,
+    });
+    if (pendingExpansionPosts.length > EXPANSION_POST_QUEUE_MAX) {
+      expansionStats.postDrops++;
+      dropExpansionPost(pendingExpansionPosts.shift().msg);
+    }
+    scheduleWireRetry();
+  }
+}
+
+function expansionTag() {
+  return { incarnation: workerIncarnation, attemptId: workerAttemptId };
+}
+
+function expansionMatches(msg, generation) {
+  return !!msg && msg.generation === generation
+    && msg.incarnation === workerIncarnation && msg.attemptId === workerAttemptId;
+}
+
+function expansionNeedExceeds(need, floor) {
+  return !floor || need.rows > floor.rows || need.beams > floor.beams
+    || need.tether > floor.tether || need.projectiles > floor.projectiles;
+}
+
+function maybeRequestExpansion(writer) {
+  const stats = writer.getStats();
+  if (stats.overflowHeld <= expansionLastHeldSeen) return;
+  expansionLastHeldSeen = stats.overflowHeld;
+  if (expansionPending || renderTableCandidate) return;
+  const need = writer.expansionNeed();
+  if (!expansionNeedExceeds(need, expansionFailedNeed)) return;
+  const generation = ++expansionGeneration;
+  expansionPending = { generation, need };
+  expansionStats.requests++;
+  postExpansionMessage({
+    kind: 'renderTableExpansionRequest', generation, ...expansionTag(),
+    nativeReceipt: expansionTag(), needed: need,
+  });
+}
+
+function acceptRenderTableExpansion(msg) {
+  if (!expansionPending || !expansionMatches(msg, expansionPending.generation)) {
+    expansionStats.staleReceipts++;
+    return;
+  }
+  const generation = expansionPending.generation;
+  try {
+    const descriptor = msg.descriptor ?? createRenderTable({
+      transfer: true, capacity: msg.needed.rows, beamCapacity: msg.needed.beams,
+      tetherCapacity: msg.needed.tether, projectileCapacity: msg.needed.projectiles,
+    });
+    const writer = createRenderTableWriter(descriptor, renderTableWriterOptions);
+    renderTableCandidate = { generation, writer, need: expansionPending.need, acked: false };
+    if (transferRoster) poseWriter = writer;
+  } catch (error) {
+    expansionStats.failures++;
+    expansionFailedNeed = expansionPending.need;
+    expansionPending = null;
+    postExpansionMessage({ kind: 'renderTableExpansionFailed', generation, ...expansionTag() });
+  }
+}
+
+function failRenderTableExpansion(msg) {
+  if (!expansionPending || !expansionMatches(msg, expansionPending.generation)) {
+    expansionStats.staleReceipts++;
+    return;
+  }
+  expansionStats.failures++;
+  expansionFailedNeed = expansionPending.need;
+  expansionPending = null;
+}
+
+function activateRenderTableExpansion(msg) {
+  if (!renderTableCandidate || !expansionMatches(msg, renderTableCandidate.generation)) {
+    expansionStats.staleReceipts++;
+    // The lane activated a candidate this realm already abandoned (its pair landed
+    // before the Failed task ran): re-post the failure so the lane reverts to the
+    // active reader instead of diverging onto the dead candidate forever.
+    if (expansionLastAbandonedGeneration >= 0
+      && expansionMatches(msg, expansionLastAbandonedGeneration)) {
+      expansionStats.failures++;
+      postExpansionMessage({
+        kind: 'renderTableExpansionFailed', generation: msg.generation, ...expansionTag(),
+      });
+    }
+    return;
+  }
+  renderTableWriter = renderTableCandidate.writer;
+  // overflowHeld is local to each writer. Carrying the previous counter
+  // would ignore the new table's first overflows, freezing the last picture.
+  expansionLastHeldSeen = 0;
+  renderTableLifecycle = localClock.lifecycleGeneration;
+  renderTableCandidate = null;
+  expansionPending = null;
+  expansionFailedNeed = null;
+  expansionStats.activations++;
+  if (transferRoster) poseWriter = renderTableWriter;
+}
+
+function abandonRenderTableCandidate() {
+  const generation = renderTableCandidate.generation;
+  // Bound the retry: the failed sizes become the floor, so re-asking happens only
+  // when observed need grows past the candidate that just failed — never an
+  // allocate/abandon loop at the same sizes (e.g. a throwing filler).
+  expansionFailedNeed = renderTableCandidate.need;
+  expansionLastAbandonedGeneration = generation;
+  renderTableCandidate = null;
+  expansionPending = null;
+  if (transferRoster) poseWriter = renderTableWriter;
+  postExpansionMessage({ kind: 'renderTableExpansionFailed', generation, ...expansionTag() });
+}
 
 const lean = {
   publisher: null,
@@ -131,7 +327,35 @@ function publishRenderRoster(state, journal, restore = null, combat = null) {
   const now = combat?.monotonicMs ?? localNowMs();
   localClock.rate = stamp?.rate ?? (localClock.active ? pacingRamp.value(now) : 0);
   const deadlineMs = origin + (stamp?.deadlineMs ?? now);
-  renderTableWriter.writeTick(state, state.tick, state.simTime, deadlineMs, journal, localClock, restore, combat);
+  // A restore published outside a turn inherits the last fully emitted prefix.
+  // For in-turn poses sealTurn replaces these stamps before exposing any rows.
+  if (lean.publisher) {
+    localClock.requiredDurableSequence = lean.publisher.stats.durableSequence;
+    localClock.ringSeq = lean.publisher.producer.seq;
+  }
+  // A sealed restore always publishes to the ACTIVE writer: its receipt names the
+  // active descriptor's epoch/publish, which is the only snapshot the lane matches
+  // admission against. Routing it to a private candidate would strand the picture
+  // where no reader can see it while autonomous stepping is held.
+  const targetWriter = restore ? renderTableWriter : (renderTableCandidate?.writer ?? renderTableWriter);
+  targetWriter.writeTick(state, state.tick, state.simTime, deadlineMs, journal, localClock, restore, combat);
+  if (!restore && renderTableCandidate) {
+    const candidateStats = renderTableCandidate.writer.getStats();
+    if (candidateStats.overflowHeld > 0) {
+      // The candidate was sized from yesterday's maxima and still cannot hold
+      // the roster: abandon it (the lane drops its reader) and re-ask larger.
+      abandonRenderTableCandidate();
+    } else if (!renderTableCandidate.acked && candidateStats.published > 0) {
+      renderTableCandidate.acked = true;
+      expansionStats.candidateAcks++;
+      postExpansionMessage({
+        kind: 'renderTableExpansionCandidate', generation: renderTableCandidate.generation,
+        ...expansionTag(),
+      });
+    }
+  } else if (!restore) {
+    maybeRequestExpansion(targetWriter);
+  }
 }
 
 function onSimStep(state, journal, stepPhase) {
@@ -155,6 +379,13 @@ function onSimStep(state, journal, stepPhase) {
 // Init binds the table writer and the event producer.
 function configureLeanTransport(msg) {
   renderTableWriter = null;
+  renderTableWriterOptions = null;
+  renderTableCandidate = null;
+  expansionPending = null;
+  expansionFailedNeed = null;
+  expansionLastAbandonedGeneration = -1;
+  pendingExpansionPosts.length = 0;
+  expansionLastHeldSeen = 0;
   renderTableLifecycle = localClock.lifecycleGeneration;
   lean.publisher = null;
   lean.ringMode = null;
@@ -163,18 +394,21 @@ function configureLeanTransport(msg) {
   lean.journalEnd = 0;
   lean.ackedJournalEnd = 0;
   lean.durablePosts = 0;
+  localClock.requiredDurableSequence = 0;
+  localClock.ringSeq = 0;
   lastFlightPublication = -1;
   transferRoster = localClock.enabled && !msg.renderTable && !!combatDrawTransport;
   if (localClock.enabled && (msg.renderTable || transferRoster)) {
     try {
       const table = msg.renderTable ?? createRenderTable({ transfer: true });
-      renderTableWriter = createRenderTableWriter(table, {
+      renderTableWriterOptions = {
         actors: appendCombatActorRows, acquisition: fillCombatLineAcquisition, vitals: simulation.host.tableVitals,
         include: needsRoomPose, archetypeOf: renderTableArchetypeOf,
         // Beams, the tether line and projectiles are written from the same state, in the same
         // seqlock window, as the poses they connect (the committed frame's own fillers).
         groups: { beams: fillCombatBeamRows, tether: fillCommittedLine, projectiles: createProjectileDrawWriter() },
-      });
+      };
+      renderTableWriter = createRenderTableWriter(table, renderTableWriterOptions);
     } catch (error) {
       lean.tableError = error?.message || String(error);
       if (combatDrawTransport) throw error;
@@ -210,6 +444,11 @@ function leanDiagnostics() {
     ring: lean.publisher?.producer.diagnostics() ?? null,
     table: renderTableWriter ? renderTableWriter.getStats() : null,
     tableWriteFailures: lean.tableWriteFailures,
+    renderExpansion: {
+      ...expansionStats, pendingGeneration: expansionPending?.generation ?? -1,
+      candidateGeneration: renderTableCandidate?.generation ?? -1,
+      failedNeed: expansionFailedNeed, incarnation: workerIncarnation, attemptId: workerAttemptId,
+    },
   };
 }
 
@@ -219,11 +458,28 @@ export { buildLeanDurable, LEAN_REPLY_CARRIERS, writeLeanTurnRecords } from './l
 
 function publishLeanTurn(reply, detail) {
   const message = lean.publisher.publish(reply, detail);
+  // A restore table can arrive on the pose port before its final event turn.
+  // Seal admission against the end of that turn, not the previous table stamp.
+  if (pendingContinuePicture && reply.events?.some(event => event.t === 'save:restoreCommitted'
+      && event.p?.continueAdmission === pendingContinuePicture.admission)) {
+    pendingContinuePicture.requiredDurableSequence = lean.publisher.stats.durableSequence;
+    pendingContinuePicture.ringSeq = lean.publisher.producer.seq;
+    postContinuePicture();
+  }
+  for (const ack of message?.rpcAcks ?? []) {
+    const stamp = ack.result?.publication;
+    if (stamp && ack.nativeReceipt) Object.assign(stamp, ack.nativeReceipt, {
+      requiredDurableSequence: lean.publisher.stats.durableSequence, ringSeq: lean.publisher.producer.seq,
+    });
+  }
+  renderTableWriter?.sealTurn(lean.publisher.stats.durableSequence, lean.publisher.producer.seq);
+  postPoseTableTransfer();
   if (Number.isSafeInteger(reply.journalEnd) && reply.journalEnd > lean.journalEnd) lean.journalEnd = reply.journalEnd;
   // Ring and spill are a single sequence. Post the whole final turn
   // before the fatal error, so even exhaustion cannot split a kill claim.
   try {
     if (message) {
+      Object.assign(message, expansionTag());
       if (message.spill) self.postMessage(message, [message.spill.bytes]);
       else self.postMessage(message);
       lean.durablePosts++;
@@ -278,7 +534,8 @@ function scheduleWireRetry() {
     if (poseTransferRetry) postPoseTableTransfer();
     if (retryOutcomePost) postRequiredCombatOutcomes();
     if (retryInputReceiptPost) postFlightActionReceipts();
-    if (pendingContinuePicture) postContinuePicture();
+    if (pendingContinuePicture?.ringSeq != null) postContinuePicture();
+    if (pendingExpansionPosts.length) flushExpansionPosts();
     if (wireRetry == null) wireRetryDelay = 25;
   }, wireRetryDelay);
 }
@@ -351,13 +608,16 @@ function retryRequiredOutcomeCredit() {
 }
 
 function postRequiredCombatOutcomes(retryCredit = false) {
+  if (localClock.stopped) return;
   const { acknowledged } = requiredOutcomes.getStats();
   if (outcomeCreditRetry !== null && acknowledged >= postedOutcomeSequence) {
     clearTimeout(outcomeCreditRetry);
     outcomeCreditRetry = null;
   }
-  if (!retryCredit && postedOutcomeSequence > acknowledged) return;
-  const batch = requiredOutcomes.pending();
+  // Presentation ACKs depend on seeing a picture. Once the table laps the
+  // last posted batch, every picture can require newer records, so withholding
+  // them until that ACK would stall the view until the credit retry timer.
+  const batch = requiredOutcomes.pending(retryCredit ? acknowledged : postedOutcomeSequence);
   if (!batch) return;
   try {
     (posePort || self).postMessage({ kind: 'requiredCombatOutcomes', admissionGeneration: combatDrawAdmission, ...batch });
@@ -377,6 +637,7 @@ function releaseRequiredCombatOutcomes(credit) {
 }
 
 function postFlightActionReceipts() {
+  if (localClock.stopped) return;
   const records = simulation.peekFlightActionReceipts();
   if (!records) { retryInputReceiptPost = false; return; }
   try {
@@ -427,7 +688,7 @@ function postContinuePicture() {
 function publishRestorePicture(state, identity, journal) {
   if (identity.admission !== requestedDrawAdmission) return null;
   resetLocalClockTiming();
-  const receipt = { kind: 'continuePictureStaged', ...identity };
+  const receipt = { kind: 'continuePictureStaged', ...expansionTag(), ...identity };
   const packetSequence = publishCombatDraw(state, {
     gameplay: 0, physics: 0, resolvedInputSequence: simulation.flightStepDiagnostics()?.resolvedInputSequence ?? 0,
   }, identity.admission, journal, receipt);
@@ -443,12 +704,11 @@ function publishRestorePicture(state, identity, journal) {
   // The held picture can reach the renderer before the compatibility vitals reply.
   if (ilexArkMotionFrame) receipt.ilexArkMotionFrame = ilexArkMotionFrame;
   pendingContinuePicture = receipt;
-  postContinuePicture();
   return receipt;
 }
 
 function applyContinueAdmissionReady(receipt, source, allowOpen) {
-  if (receipt == null) return;
+  if (!receipt || receipt.attemptId !== workerAttemptId || receipt.incarnation !== workerIncarnation) return;
   // A repeated readiness token is harmless and must not replace the acceptance receipt.
   if (!simulation.continueAdmissionHeld() && continueAdmissionDisposition?.status === 'accepted'
       && continueAdmissionDisposition.admission === receipt.admission) return;
@@ -491,7 +751,9 @@ let chain = Promise.resolve();
 let directiveDecodeFailed = false;
 
 function postErrorToMain(msg) {
-  self.postMessage(msg);
+  // The main port may already be gone (retire, detached transfer). Reporting
+  // must never throw back into a cleanup or dispatch path.
+  try { self.postMessage(workerIncarnation == null ? msg : { ...msg, ...expansionTag() }); } catch { /* nothing left to report to */ }
 }
 
 // Authoritative time keeps moving through a slow presentation frame. The
@@ -590,6 +852,9 @@ const localClock = {
   pendingCommandSequence: 0,
   // Highest main-lane command batch that completed successfully.
   appliedCommandSequence: 0,
+  // Exclusive event cursor and durable watermark of the last sealed turn.
+  requiredDurableSequence: 0,
+  ringSeq: 0,
   pendingCommands: createInputRing(() => localClock.lifecycleGeneration),
   lastHeartbeatAtMs: 0,
   // Latest production time stamped by the main thread, in epoch milliseconds.
@@ -904,10 +1169,14 @@ async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmis
     generation: localClock.lifecycleGeneration,
     admissionGeneration: requestedDrawAdmission,
   };
-  const turn = await simulation.openSimulationTurn(directive);
+  // Opening drains commands, including Continue, which can publish a roster
+  // before the first simulation step.
+  renderTableWriter?.beginTurn();
+  const turn = await simulation.openSimulationTurn(directive, true);
   if (ackJournalEnd > 0) lean.ackedJournalEnd = ackJournalEnd;
   localClock.scheduledSteps = hasExplicitSteps ? 0 : steps;
   await simulation.advanceSimulationTurn(turn);
+  if (localClock.stopped) return;
   localClock.scheduledSteps = 0;
   // A dock repair or fitting can complete on a turn with no physics step.
   // Refresh the gauges once on that command. Never overwrite a sealed restore.
@@ -922,13 +1191,6 @@ async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmis
     if (root === 'input' || root.startsWith('input.')) {
       row.inputGeneration = reply.lifecycleGeneration;
     }
-  }
-  postPoseTableTransfer();
-  // NO-FREEZE step 4: the per-frame camera/time-effects envelopes are latest-wins state. Their
-  // receipts are read by nobody on the main lane; never let them become durable reply rows.
-  if (Array.isArray(reply.commandAcks) && reply.commandAcks.length) {
-    const kept = reply.commandAcks.filter((ack) => ack && ack.t !== 'camera' && ack.t !== 'timeEffects');
-    reply.commandAcks = kept.length ? kept : undefined;
   }
   // A budget limit is a yield between steps. Restore the part of the reserved
   // debt that did not execute. The next turn still applies the normal debt cap.
@@ -995,6 +1257,7 @@ async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmis
     requiredOutcomes: combatDrawTransport ? { ...requiredOutcomes.getStats(),
       posted: postedOutcomeSequence, postFailures: outcomePostFailures } : null,
     poseTransferPostFailures,
+    poseTransferAckTimeouts,
     heartbeatAgeMs: localHeartbeatAgeMs(now, localWallNowMs()),
     heartbeatProductionGapMs: localClock.lastHeartbeatProductionGapMs || 0,
     heartbeatProcessingLagMs: localClock.lastHeartbeatProcessingLagMs || 0,
@@ -1038,11 +1301,42 @@ function cancelLocalClockWake() {
 }
 
 function closeLocalClockWakeChannel() {
-  if (localClockWakeChannel) {
-    localClockWakeChannel.port1.close();
-    localClockWakeChannel.port2.close();
+  const channel = localClockWakeChannel;
+  try {
+    if (channel) {
+      try { channel.port1.close(); } catch { /* a dead port must not abort the retire */ }
+      try { channel.port2.close(); } catch { /* a dead port must not abort the retire */ }
+    }
+  } finally {
+    if (localClockWakeChannel === channel) localClockWakeChannel = null;
   }
-  localClockWakeChannel = null;
+}
+
+// The one worker-side retire owner. The shutdown directive and the
+// deserialization-error handler both funnel here so every timer, port,
+// pending command and the simulation close exactly once, and a throw from
+// any single close (port, simulation) cannot strand the rest or the bye.
+function retireWorkerRuntime() {
+  localClock.stopped = true;
+  localClock.active = false;
+  if (wireRetry != null) clearTimeout(wireRetry);
+  wireRetry = null;
+  if (outcomeCreditRetry !== null) clearTimeout(outcomeCreditRetry);
+  outcomeCreditRetry = null;
+  poseTransferRetry = null;
+  poseTransferInFlight = 0;
+  poseTransferInFlightStep = 0;
+  retryOutcomePost = false;
+  retryInputReceiptPost = false;
+  pendingContinuePicture = null;
+  closePosePort(posePort);
+  cancelLocalClockWake();
+  closeLocalClockWakeChannel();
+  localClock.deadlineMs = 0;
+  localClock.pendingCommands.drain();
+  localClock.pendingCommandSequence = 0;
+  try { simulation?.shutdown(); } catch { /* the bye/report path must still complete */ }
+  simulation = null;
 }
 
 function postLocalClockWake(wake) {
@@ -1266,8 +1560,8 @@ async function dispatchDirective(msg) {
   // Rejecting a duplicate must never shut down the incumbent in the catch.
   if (msg.kind === 'init' && initClaimed) {
     closePosePort(msg.posePort);
-    msg.savePort?.close();
-    msg.playerProfile?.port?.close();
+    try { msg.savePort?.close(); } catch { /* rejected below regardless */ }
+    try { msg.playerProfile?.port?.close(); } catch { /* rejected below regardless */ }
     postErrorToMain({
       kind: 'error', seq: msg.seq, message: 'sim worker already initialized or retired',
       nativeReceipt: { attemptId: msg.attemptId ?? msg.seq, incarnation: msg.incarnation },
@@ -1276,6 +1570,7 @@ async function dispatchDirective(msg) {
   }
   try {
     if (msg.kind === 'prepare') {
+      await prepareWorkerModules(msg.door);
       self.postMessage({ kind: 'prepared', seq: msg.seq });
     } else if (msg.kind === 'init') {
       initClaimed = true;
@@ -1294,6 +1589,8 @@ async function dispatchDirective(msg) {
       combatDrawTransport = msg.clockMode === 'worker-local'
         && ['shared', 'transfer'].includes(msg.combatDrawTransport)
         ? msg.combatDrawTransport : null;
+      workerIncarnation = msg.incarnation ?? null;
+      workerAttemptId = msg.attemptId ?? msg.seq ?? null;
       acceptDrawAdmission(msg);
       appendCombatActorRows = combatDrawTransport ? createRepresentativeCombatActorWriter() : null;
       laneProgress.bind(msg.progressWord);
@@ -1307,11 +1604,15 @@ async function dispatchDirective(msg) {
         : localClock.enabled && !renderTableWriter ? createPoseTableWriter(msg.poseTable || null) : null;
       recycledRoster = poseTransferRetry = null;
       poseTransferInFlight = 0;
+      poseTransferInFlightStep = 0;
       if (msg.posePort) {
         posePort = msg.posePort;
         posePort.onmessage = (event) => {
           if (event?.data?.kind === 'lanePing') answerLanePing(event.data, posePort);
           else if (event?.data?.kind === 'requiredOutcomeAck') releaseRequiredCombatOutcomes(event.data);
+          else if (event?.data?.kind === 'renderTableExpansionReady') acceptRenderTableExpansion(event.data);
+          else if (event?.data?.kind === 'renderTableExpansionFailed') failRenderTableExpansion(event.data);
+          else if (event?.data?.kind === 'renderTableExpansionActivated') activateRenderTableExpansion(event.data);
           else if (event?.data) releasePoseTableTransfer(event.data);
         };
       }
@@ -1323,7 +1624,7 @@ async function dispatchDirective(msg) {
       localClock.deadlineMs = 0;
       // Only advertise a roster once its render table has bound successfully.
       if (msg.clockMode === 'worker-local') result.leanTransport = leanTransport;
-      postJournalReply({ kind: 'ready', seq: msg.seq, ...result, modelTruthCensusDigest: digest }, result.initRebuild?.pack);
+      postJournalReply({ kind: 'ready', seq: msg.seq, ...result, ...expansionTag(), modelTruthCensusDigest: digest }, result.initRebuild?.pack);
     } else if (msg.kind === 'clockControl') {
       await handleLocalClockControl(msg);
     } else if (msg.kind === 'clockCommand') {
@@ -1333,25 +1634,13 @@ async function dispatchDirective(msg) {
       reply.kind = 'tickDone';
       reply.seq = msg.seq;
       reply.sendNs = Number(nowNs());
-      postJournalReply(reply, reply.pack);
+      if (!localClock.stopped) postJournalReply(reply, reply.pack);
     } else if (msg.kind === 'finalize') {
       const result = await simulation.finalize();
       self.postMessage({ kind: 'done', seq: msg.seq, ...result });
     } else if (msg.kind === 'shutdown') {
       initClaimed = true;
-      localClock.stopped = true;
-      localClock.active = false;
-      if (wireRetry != null) clearTimeout(wireRetry);
-      wireRetry = null;
-      if (outcomeCreditRetry !== null) clearTimeout(outcomeCreditRetry);
-      outcomeCreditRetry = null;
-      poseTransferRetry = null;
-      closePosePort(posePort);
-      cancelLocalClockWake();
-      closeLocalClockWakeChannel();
-      localClock.deadlineMs = 0;
-      simulation?.shutdown();
-      simulation = null;
+      retireWorkerRuntime();
       self.postMessage({ kind: 'bye', seq: msg.seq });
       return true;
     }
@@ -1361,12 +1650,12 @@ async function dispatchDirective(msg) {
     if (msg?.kind === 'init') {
       closePosePort(msg.posePort);
       if (!simulation) {
-        msg.savePort?.close();
-        msg.playerProfile?.port?.close();
+        try { msg.savePort?.close(); } catch { /* the error below still reports */ }
+        try { msg.playerProfile?.port?.close(); } catch { /* the error below still reports */ }
       }
-      pendingSavePort?.close();
+      try { pendingSavePort?.close(); } catch { /* the error below still reports */ }
       pendingSavePort = undefined;
-      simulation?.shutdown();
+      try { simulation?.shutdown(); } catch { /* the error below still reports */ }
       simulation = null;
     }
     postErrorToMain({
@@ -1392,6 +1681,10 @@ self.onmessage = (event) => {
     return;
   }
   if (msg.kind === 'savePort') {
+    if (localClock.stopped) {
+      try { msg.savePort?.close(); } catch { /* already gone */ }
+      return;
+    }
     // Recovery must also bypass the directive awaiting the quit save.
     saveWriterFailed = false;
     if (simulation) simulation.attachSaveWriter(msg.savePort);
@@ -1418,7 +1711,20 @@ self.onmessage = (event) => {
     releaseRequiredCombatOutcomes(msg);
     return;
   }
+  if (msg.kind === 'renderTableExpansionReady') {
+    acceptRenderTableExpansion(msg);
+    return;
+  }
+  if (msg.kind === 'renderTableExpansionFailed') {
+    failRenderTableExpansion(msg);
+    return;
+  }
+  if (msg.kind === 'renderTableExpansionActivated') {
+    activateRenderTableExpansion(msg);
+    return;
+  }
   if (msg.kind === 'laneFlightTiming') {
+    if (localClock.stopped) return;
     const fromMs = msg.fromEpochMs - performance.timeOrigin;
     const toMs = msg.toEpochMs - performance.timeOrigin;
     const budgetMs = localClock.extendedFlightTiming ? 120_000 : 60_000;
@@ -1428,6 +1734,7 @@ self.onmessage = (event) => {
     return;
   }
   if (msg.kind === 'laneHeartbeat') {
+    if (localClock.stopped) return;
     const now = localNowMs();
     const sentAtMs = Number(msg.sentAtMs);
     const stamped = Number.isFinite(sentAtMs) && sentAtMs > 0
@@ -1455,15 +1762,15 @@ self.onmessage = (event) => {
     }
     return;
   }
-  chain = chain.then(() => dispatchDirective(msg));
+  // A dispatch that throws (a dead main port mid-reply) must not poison the
+  // chain: every later directive would silently never run.
+  chain = chain.then(() => dispatchDirective(msg)).catch(() => {});
 };
 
 self.onmessageerror = () => {
   if (directiveDecodeFailed) return;
   directiveDecodeFailed = true;
-  localClock.active = false;
-  localClock.stopped = true;
-  cancelLocalClockWake();
+  retireWorkerRuntime();
   // A lost directive has no sequence to acknowledge. Tell main on the same channel
   // that carries boot and ready.
   try {

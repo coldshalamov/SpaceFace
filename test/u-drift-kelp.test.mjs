@@ -4,8 +4,9 @@
 // Live producers only. The strand comes off the real site cast (materializeAlienEcology →
 // spawnKelpStrand), its stem is bound by the real tick onto the real physics owner's attachment
 // constraint, and the Line is the real tetherGameplay latch through the combat kernel's
-// attachment service — aimed the way a pilot aims, at a body the real spatial hash offers. The
+// attachment service — aimed the way a pilot aims, at a body the step grid offers. The
 // swing is stepped by the real physics owner.
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
@@ -27,8 +28,8 @@ const DT = 1 / 60;
 
 // The sim the Line already needs (combat kernel + attachments) with the world seams ecology
 // runs through in world.js, and the physics owner the physics system installs as
-// helpers.combatPhysics in the live game. The spatial hash is the state's own, rebuilt from the
-// entity list each tick the way the physics system rebuilds it.
+// helpers.combatPhysics in the live game. Publish the step grid before each manual tether tick,
+// as the core prelude does in flight.
 async function boot() {
   const sim = createSimulation({ seed: 47, systems: [combat], updateOrder: [] });
   const state = sim.state;
@@ -80,7 +81,7 @@ async function boot() {
         tickAlienEcology(world, DT);
         native.syncFromEntities(state.entityList);
         if (each) each();
-        state.spatialHash.rebuild(state.entityList);
+        buildStepSpatialQuery(state);
         tether.update(DT, state);
         native.step(DT, state.tick);
         kernel.attachments.updateTelemetryAndBreak();
@@ -197,7 +198,7 @@ test('the Line latches a link and a swing carries the ship about the root', asyn
     assert.equal(root.data.ecology.kelpBound, KELP.links, 'every stem of the strand is bound');
 
     // The ship parks just off the tip, on the far side from the root, and aims at the link —
-    // the ordinary aimed throw. Nothing is locked or named: the real spatial hash offers the
+    // the ordinary aimed throw. Nothing is locked or named: the step grid offers the
     // link and the Line tags what is under the aim.
     const hx = (root.pos.x - tip.pos.x) / dist(root, tip);
     const hz = (root.pos.z - tip.pos.z) / dist(root, tip);

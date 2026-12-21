@@ -675,6 +675,97 @@ test('a copied identity on a recycled body is refused repeatedly until an explic
   } finally { h.close(); }
 });
 
+test('save capture projects live pose, hull and crate facts without mutating the live row', async () => {
+  const h = await boot({ native: true, saving: true });
+  try {
+    recover(h);
+    const body = h.body;
+    const crateBody = h.tender.physical.recoveryBodies(h.row).find(e => e.data.worldRecordId.endsWith(':initial'));
+    assert.ok(crateBody);
+    // Mutate the live bodies after the last physical step: no sim step runs before the saves below.
+    body.pos.x += 41; body.pos.z -= 13; body.vel.x = 3.5; body.vel.z = -2.25;
+    body.rot = 0.75; body.angVel = -0.5; body.hull = 97;
+    crateBody.pos.x += 29; crateBody.pos.z += 17; crateBody.vel.x = -1.5; crateBody.vel.z = 2.5;
+    crateBody.rot = 0.25; crateBody.angVel = -0.75; crateBody.hull = 63;
+    const scrap = crateBody.data.cargoManifest.lines.find(l => l.commodityId === 'cmdty_scrap_metal');
+    assert.ok(scrap);
+    scrap.qty -= 2; crateBody.data.cargoManifest.totalQty -= 2;
+    const liveBefore = clone(h.row);
+    const facts = {
+      tenderPose: { x: body.pos.x, z: body.pos.z, vx: 3.5, vz: -2.25, rot: 0.75, spin: -0.5 },
+      tenderHull: body.hull,
+      cratePose: { x: crateBody.pos.x, z: crateBody.pos.z, vx: -1.5, vz: 2.5, rot: 0.25, spin: -0.75 },
+      crateHull: crateBody.hull,
+      crateManifest: clone(crateBody.data.cargoManifest),
+    };
+    const saver = h.sim.registry.get('save');
+    const saved = saver.serialize('salvage-tender-capture-purity').data.salvageTender;
+    const planRow = saver._saveCapturePlan().find(([key]) => key === 'salvageTender')[1]();
+    assert.deepEqual(planRow, saved, 'capture-plan and synchronous saves carry the same projected row');
+    assert.deepEqual(saved.physical.tender.pose, facts.tenderPose);
+    assert.equal(saved.physical.tender.hull, facts.tenderHull);
+    const savedCrate = saved.physical.recovery.find(r => r.id === crateBody.data.worldRecordId);
+    assert.deepEqual(savedCrate.pose, facts.cratePose);
+    assert.equal(savedCrate.hull, facts.crateHull);
+    assert.deepEqual(savedCrate.manifest, facts.crateManifest);
+    assert.deepEqual(clone(h.row), liveBefore, 'save capture writes no pose, hull or manifest into the live row');
+    assert.notDeepStrictEqual(saved.physical.tender.pose, liveBefore.physical.tender.pose);
+    // The saved bytes are detached: mutating the live bodies again cannot reach them.
+    body.pos.x += 1000; body.hull = 42;
+    crateBody.pos.x += 1000; scrap.qty = 1; crateBody.data.cargoManifest.totalQty = 6;
+    assert.equal(saved.physical.tender.hull, facts.tenderHull);
+    assert.deepEqual(saved.physical.tender.pose, facts.tenderPose);
+    assert.deepEqual(savedCrate.manifest, facts.crateManifest);
+    assert.deepEqual(planRow.physical.tender.pose, facts.tenderPose);
+    assert.deepEqual(clone(h.row), liveBefore);
+    assert.equal(h.body, body);
+  } finally { h.close(); }
+});
+
+test('a save before the first recycled-body lookup leaves custody for gameplay to settle', async () => {
+  async function recycled(withSave) {
+    const h = await boot({ native: true, saving: true });
+    try {
+      recover(h);
+      const original = h.body;
+      h.sim.helpers.removeEntity(original.id);
+      const impostor = h.sim.spawn({ type: 'ship', team: 0, mass: 90, radius: 24, hull: 100, hullMax: 160,
+        pos: { ...original.pos }, vel: { ...original.vel }, data: clone(original.data), flags: { persistent: true },
+        physicsBody: clone(original.physicsBody) });
+      assert.notEqual(impostor.occupantGeneration, original.occupantGeneration);
+      const beforeSave = clone(h.row);
+      let savedRow = null;
+      if (withSave) {
+        const saver = h.sim.registry.get('save');
+        savedRow = saver.serialize('salvage-tender-recycled-capture').data.salvageTender;
+        const planRow = saver._saveCapturePlan().find(([key]) => key === 'salvageTender')[1]();
+        assert.deepEqual(planRow, savedRow);
+        assert.equal(savedRow.physical.tender.status, 'missing',
+          'the projected record carries the same missing result a gameplay lookup would produce');
+        assert.deepEqual(clone(h.row), beforeSave, 'save must not mark the live record');
+        assert.equal(h.row.physical.tender.status, 'present');
+      }
+      const found = h.tender.physical.find(h.row);
+      assert.notEqual(found, impostor, 'the copied identity never becomes the bound original');
+      // The next ordinary steps sweep the dead original from the index and gameplay
+      // settles custody as missing — the same settling the control boot undergoes.
+      // (Had the save deleted the binding, this scan would bind the impostor instead.)
+      h.advance(DT * 2);
+      return { found, status: h.row.physical.tender.status,
+        pose: clone(h.row.physical.tender.pose), hull: h.row.physical.tender.hull, savedRow };
+    } finally { h.close(); }
+  }
+  const saved = await recycled(true);
+  const control = await recycled(false);
+  assert.equal(saved.found, null);
+  assert.equal(control.found, null, 'the unsaved control lookup refuses the recycled body the same way');
+  assert.equal(saved.status, control.status);
+  assert.equal(saved.status, 'missing');
+  assert.equal(saved.savedRow.physical.tender.status, control.status);
+  assert.deepEqual(saved.pose, control.pose);
+  assert.equal(saved.hull, control.hull);
+});
+
 test('canonical save envelope cold-restores installed machines and partially paid work without repeated delivery', async () => {
   const source = await boot({ native: true, saving: true });
   let envelope, expected;

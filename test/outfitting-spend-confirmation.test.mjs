@@ -458,7 +458,7 @@ function getConfirmDialog() {
 {
   assert.match(SHIPWORKS_SOURCE, /chooserEl\.addEventListener\('click',\s*async\s*\(ev\)\s*=>\s*\{/, 'default Shipworks chooser has one async click handler');
   assert.match(SHIPWORKS_SOURCE, /if\s*\(buyConfirmBusy\s*\|\|\s*isConfirmOpen\(\)\)\s*return/, 'Shipworks blocks purchase re-entry while confirmation is open');
-  assert.match(SHIPWORKS_SOURCE, /describeOutfittingPurchase\(d,\s*ctx\.state\.player/, 'Shipworks uses the shared purchase explanation for each visible module row');
+  assert.match(SHIPWORKS_SOURCE, /describeOutfittingPurchase\(def, buyer\.player, buyer\.slots, buyer\.fittings, buyer\.shipDef,/, 'a rig the Shipworks shelf prices comes through the shared purchase explanation (rankShelfQuote)');
   assert.match(SHIPWORKS_SOURCE, /moduleRiskStrip\(prospective/, 'Shipworks renders only risks derived from the prospective real fitting');
   assert.match(SHIPWORKS_SOURCE, /data-fit-slot/, 'Shipworks distinguishes Buy & Fit from Buy to Inventory');
   assert.match(SHIPWORKS_SOURCE, /selectedFit\s*=\s*!equipped\s*&&\s*!purchase\.disabled\s*&&\s*!headConflict/, 'Shipworks bases direct fitting on the selected compatible slot, not the first available slot');

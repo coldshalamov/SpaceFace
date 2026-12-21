@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import { createSimulation, SIM_DT } from '../src/core/sim.js';
+import { createBus } from '../src/core/eventBus.js';
+import { physics } from '../src/core/physics.js';
+import { gyreSnare } from '../src/systems/gyreSnare.js';
+import { GYRE_SNARE } from '../src/data/gyreSnare.js';
 import { GyreSnarePresentation } from '../src/render/forceLanguage/gyreSnarePresentation.js';
 
 function fixture() {
@@ -98,7 +103,6 @@ test('absorbed materials retain distinct opaque silhouettes through the bowling 
       ballVx: 400, ballVz: 0, ballTtl01: 1, ballTtlLeftS: 8 });
     step(4);
     assert.deepEqual(view._lumps.filter(l => l.used).map(l => l.mesh.geometry), geometries);
-    assert.equal(view._trail.visible, true, 'the actual throw gets its directional flight read');
     assert.ok(view._bursts.some(b => b.t < 1), 'launch creates a bounded release beat');
     Object.assign(mirror, { phase: 'off', coreId: null, launchedId: null, corePos: null, ballPos: null });
     step();
@@ -118,4 +122,90 @@ test('reduced motion and flash keep Gyre intake information without ongoing tran
     assert.equal(view._beam.visible, true);
     assert.ok(view._spiralMat.uniforms.uFade.value > 0 && view._spiralMat.uniforms.uFade.value <= 0.55);
   } finally { view.dispose(); }
+});
+
+test('overlapping Gyre throws keep separate tangents and retire only the removed life on ID reuse', async () => {
+  const sim = createSimulation({ seed: 4343, bus: createBus(), systems: [gyreSnare, physics] });
+  const { state } = sim;
+  state.mode = 'flight';
+  state.input.actions = {};
+  state.settings.video = { motionReduce: true };
+  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
+    rot: 0, radius: 12, collides: true, hull: 200, hullMax: 200, cap: 100, capMax: 100,
+    physicsBody: { radius: 12, mass: 28, inertiaY: 88, dynamic: true, ccd: true },
+    data: { combatProfileId: 'combat_profile_standard_ship', derived: { cap: 100 } } });
+  state.playerId = player.id;
+  const rock = z => sim.spawn({ type: 'asteroid', team: 9, collides: true, radius: 5,
+    pos: { x: player.pos.x + GYRE_SNARE.mawDist, z: player.pos.z + z },
+    vel: { x: 0, z: 0 }, hull: 200, hullMax: 200,
+    physicsBody: { radius: 5, mass: 8, inertiaY: 40, dynamic: true, material: 'debris' }, data: {} });
+  const owner = sim.registry.get('physics');
+  const view = new GyreSnarePresentation(new THREE.Scene(), {
+    toLocal: (x, z, out) => Object.assign(out, { x, z }),
+  });
+  const track = id => view._tracks.slots.find(t => t.id === id);
+  const step = () => { sim.step(); view.update(SIM_DT, state); };
+  function snag(body) {
+    state.input.actions.gyreSnare = true;
+    for (let i = 0; i < 30 && state.gyreSnare?.phase !== 'holding'; i++) step();
+    assert.equal(state.gyreSnare.coreId, body.id);
+    assert.equal(track(body.id).life, body.occupantGeneration);
+    assert.equal(track(body.id).n, 1, 'new life starts without an inherited chord');
+    for (let i = 0; i < 12; i++) step();
+    assert.ok(track(body.id).n > 1);
+  }
+  function release(body) {
+    const seq = state.gyreSnare.thrownTick;
+    const held = track(body.id);
+    state.input.actions.gyreSnare = false;
+    for (let i = 0; i < 30 && state.gyreSnare.thrownTick === seq; i++) step();
+    assert.ok(state.gyreSnare.thrownTick > seq);
+    step(); // the physics owner has consumed the first impulse
+    const m = state.gyreSnare;
+    assert.equal(m.launchedId, body.id);
+    assert.equal(view._jaw.exitId, body.id);
+    assert.equal(view._jaw.life, body.occupantGeneration);
+    assert.equal(track(body.id), held);
+    const speed = Math.hypot(m.ballVx, m.ballVz);
+    assert.ok(speed > 0);
+    assert.ok(Math.abs(view._jaw.ux * m.ballVx + view._jaw.uz * m.ballVz - speed) < 1e-5);
+    for (let i = 0; i < 12; i++) step();
+    assert.equal(state.gyreSnare.phase, 'off');
+  }
+  try {
+    assert.equal(await owner.prepareBackend(state), true);
+    const first = rock(-5);
+    snag(first);
+    release(first);
+    const old = track(first.id);
+    const second = rock(5);
+    snag(second);
+    const x = old.x[0];
+    release(second);
+    const secondary = state.gyreSnare.balls.find(b => b.id === first.id);
+    assert.equal(secondary.occupantGeneration, first.occupantGeneration);
+    assert.equal(track(first.id), old);
+    assert.notEqual(old.x[0], x);
+    assert.equal(old.x[0], secondary.x);
+    const survivor = track(second.id);
+    assert.ok(old.n > 2 && survivor.n > 2);
+    assert.notEqual(old.x, survivor.x);
+    const lastX = survivor.x[0];
+    const id = first.id, life = first.occupantGeneration;
+    sim.helpers.removeEntity(id, { immediate: true });
+    step();
+    assert.equal(track(id), undefined);
+    assert.equal(track(second.id), survivor);
+    assert.notEqual(survivor.x[0], lastX);
+    assert.ok(survivor.n > 2);
+    const heir = rock(0);
+    assert.equal(heir.id, id);
+    assert.notEqual(heir.occupantGeneration, life);
+    snag(heir);
+    assert.equal(track(second.id), survivor);
+  } finally {
+    view.dispose();
+    owner._disableSg02DynamicAuthority();
+  }
 });

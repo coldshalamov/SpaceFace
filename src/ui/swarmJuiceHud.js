@@ -2,9 +2,11 @@
 //
 // The DOM half of the swarm-only feedback layer. swarmJuice (src/systems/swarmJuice.js)
 // publishes the honest events — kill popups with cause words, the multi-kill announcer,
-// round slam and clear tally, boss card/bar/down, chain tiers and the shatter — and this
+// round slam and clear tally, boss card and boss-down word, and the chain shatter — and this
 // layer draws them, top-centre and at the kill point, louder than Adventure is allowed
 // to be (§11 decision 4: the in-flight arcade layer is Swarm's own style).
+// It draws only what comes and goes. The standing boss bar, round, score and chain belong to
+// the one run plate (swarmHudLayer.js, drawn by uiRoot.frame).
 //
 // Gates: a live swarm-ruleset run in flight mode, and the one setting —
 // Arcade effects: Full / Reduced / Off (settings.video.arcadeEffects), which also obeys
@@ -24,15 +26,12 @@ import { swarmCourseFor } from '../data/swarmCourse.js';
 import { pickWords, verbChipKey } from './controlPrompts.js';
 import { getPromptDevice } from './bindings.js';
 import { TARGET_KEY_HOSTILE } from './targetKeys.js';
-import {
-  swarmChainBridge,
-  swarmStyleReadout,
-} from './survivalHud.js';
+import { resetSwarmChainBridge, swarmChainBridge, swarmStyleReadout } from './survivalHud.js';
 import { getStage } from './stage.js';
 import { floatLedger, FT_PRIORITY } from './floatingTextRules.js';
 import { arcadeEffectsLevel, kilnMomentLine, kilnSilentFor } from '../data/swarmJuice.js';
 import { KILN_ZONE_BARKS } from '../data/barks.js';
-import { holdSwarmTeachingLane, visibleTeachingCardId } from './swarmTeaching.js';
+import { visibleTeachingCardId } from './swarmTeaching.js';
 import { IMPACT_CHAIN } from '../data/killBeat.js';
 import { worldNowFor } from '../render/worldFrame.js';
 import { injectOrrery } from './orrery/tokens.js';
@@ -354,18 +353,21 @@ export const swarmJuiceHud = {
       this._bossInstruction = typeof p?.instruction === 'string' ? p.instruction : '';
       this._bossMoveUntil = Number.isFinite(p?.ttl) && Number.isFinite(this.state?.simTime)
         ? this.state.simTime + p.ttl : 0;
-      this.publishRunState();
+      this._publishBoss();
     }));
     this._unsubs.push(this.bus.on('swarm:chain', (p) => this._onChain(p)));
     this._unsubs.push(this.bus.on('swarm:chainBroken', (p) => this._onChainBroken(p)));
     this._unsubs.push(this.bus.on('swarm:chainTier', (p) => this._onChainTier(p)));
     this._unsubs.push(this.bus.on('swarm:chainShatter', (p) => this._onShatter(p)));
-    // inf-overdrive-mark: the opened window keeps a persistent mark on the chain hero while it
-    // holds — the one-shot announcement named it, the hero keeps saying it until the chain breaks.
+    // inf-overdrive-mark: how long the opened window holds. The run plate's chain keeps saying it.
     this._unsubs.push(this.bus.on('swarm:overdrive', (p) => this._onHeroOverdrive(p)));
     this._unsubs.push(this.bus.on('run:waveStarted', (p) => this._onFight(p)));
     this._unsubs.push(this.bus.on('run:started', () => this._resetModel()));
-    this._unsubs.push(this.bus.on('run:ended', () => this._resetModel()));
+    // The run plate keeps a standing boss through the results; every event line stops here.
+    this._unsubs.push(this.bus.on('run:ended', () => this._resetModel({ keepBoss: true })));
+    // A win leaves with no `run:ended`, so an exit or a restore also stops whatever was playing.
+    this._unsubs.push(this.bus.on('game:exitToMenu', () => this._resetModel()));
+    this._unsubs.push(this.bus.on('save:restoring', () => this._resetModel()));
     this._unsubs.push(this.bus.on('swarm:scoreboardToggle', () => this._onScoreboardToggle()));
   },
 
@@ -374,7 +376,6 @@ export const swarmJuiceHud = {
     seatAdventureInstruction(this._dom, false);
     this._clearImpactPopups();
     this._releaseStageBanner();
-    this._syncTeachingVoice(false);
     for (const off of this._unsubs || []) if (typeof off === 'function') off();
     this._unsubs = [];
     if (this._dom && this._dom.root && this._dom.root.parentNode) {
@@ -388,25 +389,20 @@ export const swarmJuiceHud = {
     this._resetModel();
   },
 
-  _resetModel() {
+  _resetModel({ keepBoss = false } = {}) {
     seatChapter(this._dom, false);
     seatAdventureInstruction(this._dom, false);
     resetCalloutVoice();
     this._releaseStageBanner();
-    // The shared lane bridge is a singleton: a fresh run must not inherit the previous run's
-    // "clear owns the beat" / banner state (a test or a retry would hide the first chain).
-    swarmChainBridge.bannerActive = false;
-    swarmChainBridge.subCallActive = false;
-    swarmChainBridge.clearActive = false;
-    this._syncTeachingVoice(false);
+    // The bridge is a singleton: a fresh run must not inherit the previous run's boss, banner or
+    // "clear owns the beat" state (a retry would hide the first chain).
+    resetSwarmChainBridge({ keepBoss });
     this._chain = 0;
     this._chainBest = 0;
-    this._chainCause = null;
-    this._chainStep = 0;
-    this._chainAt = null;
     this._overdriveRate = 0;
     this._tierName = '';
     this._tierUntil = 0;
+    for (const call of this._calls || []) call.node?.remove?.();
     this._calls = [];
     this._clearImpactPopups();
     this._slam = null;
@@ -436,27 +432,6 @@ export const swarmJuiceHud = {
     this._boardOn = false;
     this._level = 'full';
     this._stageBannerBeat = '';
-    // A retry or a new run must not inherit the last fight's boss: the run display reads the bridge.
-    this.publishRunState();
-  },
-
-  /**
-   * FX-20: publish this layer's boss model to the shared bridge. The run display (swarmHudLayer,
-   * framed by uiRoot) calls this right before it draws, and every boss event publishes at receipt,
-   * so the one Boss Machine-Plate never reads a stale frame or the previous run's champion.
-   */
-  /** #1361: publish whether the centre banner is teaching, and make the left lane yield to it. */
-  _syncTeachingVoice(on) {
-    swarmChainBridge.teachingBanner = !!on;
-    holdSwarmTeachingLane(!!on);
-  },
-
-  publishRunState() {
-    swarmChainBridge.bossHp = this._bossHp || null;
-    swarmChainBridge.bossMove = this._bossMove || '';
-    swarmChainBridge.bossInstruction = this._bossInstruction || '';
-    swarmChainBridge.bossMoveUntil = this._bossMoveUntil || 0;
-    swarmChainBridge.bossDownUntil = this._bossDownUntil || 0;
   },
 
   _syncStageBanner(beat) {
@@ -539,7 +514,6 @@ export const swarmJuiceHud = {
       swarmChainBridge.bannerActive = false;
       swarmChainBridge.subCallActive = false;
       swarmChainBridge.clearActive = false;
-      this._syncTeachingVoice(false);
       const reduced = !!(st.settings?.video?.motionReduce || st.settings?.accessibility?.flashReduce);
       setHidden(dom.championPlate, true);
       this._paintImpactPopups(worldNowFor(st), reduced);
@@ -573,9 +547,8 @@ export const swarmJuiceHud = {
 
     // --- ONE single top-center lane coordinated through Stage/attention -----------
     // Priority: BOSS DOWN > round banner / FIGHT > boss intro card > clear tally >
-    // announcer call > chain shatter > Tab scoreboard. Round banners and the boss bar
-    // never stack on top of each other: a banner takes the Stage banner seat for <= ~2 s,
-    // then yields cleanly to the round or boss machine-plate.
+    // announcer call > chain shatter > Tab scoreboard. A banner takes the Stage banner seat
+    // for <= ~2 s, one row below the run plate, then yields it.
     // fh2-content-first-hour-zone-chapter-plates — a chapter plate is a title, not an
     // instruction: while a teaching card is on the glass it waits hidden (one
     // instruction at a time) instead of expiring unseen. Its 2.2 s starts when it
@@ -617,15 +590,12 @@ export const swarmJuiceHud = {
       || beat === 'clear' || beat === 'board';
     const subCallActive = beat === 'call' || beat === 'shatter';
 
-    // Publish the live lane for the run display (single-owner top-centre coordination). The boss
-    // model is published at each boss event and again right before the display draws.
+    // Tell the run plate which event line holds the lane under it.
     swarmChainBridge.bannerActive = bannerOwnsTop;
     swarmChainBridge.subCallActive = subCallActive;
     // The clear summary owns the one beat under the header; a level-up card waits for it
     // (DEMO-SWARM-UX-2: summary first, card second, never both at once).
     swarmChainBridge.clearActive = beat === 'clear';
-    // #1361: the slam asking the round's question is the one teaching voice while it is up.
-    this._syncTeachingVoice(beat === 'slam' && !!this._slam?.answer);
     if (dom.col.dataset.beat !== beat) dom.col.dataset.beat = beat;
     if (dom.col.dataset.subcall !== (subCallActive ? '1' : '0')) {
       dom.col.dataset.subcall = subCallActive ? '1' : '0';
@@ -719,8 +689,7 @@ export const swarmJuiceHud = {
       // The title already names the round; a repeated row was a second 'Round N', and a chain is
       // a count, not a multiplier (DEMO-SWARM-UX-2).
       const rows = [];
-      const bestBoard = this._chainBest;
-      if (bestBoard > 0) rows.push(`Best chain  ${bestBoard}`);
+      if (this._chainBest > 0) rows.push(`Best chain  ${this._chainBest}`);
       dom.tallyRows.forEach((node, i) => {
         setHidden(node, i >= rows.length);
         if (rows[i]) this._text(node, rows[i]);
@@ -730,7 +699,7 @@ export const swarmJuiceHud = {
     }
     void step; void reduced;
 
-    // --- the boss furniture (strictly one at a time with round banners) --------------
+    // --- the boss card (strictly one at a time with round banners) -------------------
     if (beat === 'card') {
       const liveCard = this._card;
       if (liveCard.shownAt == null) { liveCard.shownAt = simNow; liveCard.until = simNow + CARD_TTL_S; }
@@ -745,8 +714,6 @@ export const swarmJuiceHud = {
       setHidden(dom.card, true);
       if (this._card && this._card.shownAt != null && simNow >= this._card.until) this._card = null;
     }
-    // The boss bar and the chain are retained plates on the run display (swarmHudLayer). This layer
-    // keeps only the transient lane: banners, slams, the tally, the boss card and boss-down word.
 
     // --- the shatter ------------------------------------------------------------------
     if (beat === 'shatter' && this._shatter && simNow < this._shatter.until) {
@@ -912,22 +879,16 @@ export const swarmJuiceHud = {
   _onChain(p) {
     this._chain = p && Number.isFinite(p.chain) ? p.chain : 0;
     if (p && Number.isFinite(p.best) && p.best > this._chainBest) this._chainBest = p.best;
-    this._chainCause = p && typeof p.cause === 'string' ? p.cause : null;
-    this._chainStep = p && Number.isFinite(p.step) ? p.step : 0;
-    this._chainAt = p && Number.isFinite(p.at) ? p.at : null;
     if (this._chain > 0) this._shatter = null;
   },
 
   _onChainBroken() {
     this._chain = 0;
-    this._chainCause = null;
-    this._chainStep = 0;
-    this._chainAt = null;
     // The overdrive window is the chain's gift: the break spends it.
     this._overdriveRate = 0;
   },
 
-  /** inf-overdrive-mark: the chain hero says OVERDRIVE · GUNS ×rate for the whole window. */
+  /** inf-overdrive-mark: the open window's gun rate, 0 once the chain breaks. */
   _onHeroOverdrive(p) {
     this._overdriveRate = p && p.active ? Math.max(0, Number(p.rate) || 0) : 0;
   },
@@ -1104,8 +1065,6 @@ export const swarmJuiceHud = {
       at: now,
       until: now + (banner.chapter ? SWARM_ZONE_PLATE_S : banner.answer ? SLAM_ANSWER_S : SLAM_MAX_S),
     };
-    // Take the teaching voice at receipt, before the round's own lane card can seat beside it.
-    if (banner.answer) this._syncTeachingVoice(true);
     this._fightWord = 'FIGHT';
     this._fightUntil = 0;
     // Retire a tally the player already saw. One still waiting behind BOSS DOWN gets its turn.
@@ -1185,7 +1144,19 @@ export const swarmJuiceHud = {
     }
     this._bossHp = { name: p.name, frac: 1, alive: 1, total: 1 };
     this._bossDownUntil = 0;
-    this.publishRunState();
+    this._publishBoss();
+  },
+
+  /**
+   * Hand the boss facts to the run plate as each receipt lands. The plate also draws while this
+   * layer is hidden (paused, docked, arcade effects off), so it must never wait for an update here.
+   */
+  _publishBoss() {
+    swarmChainBridge.bossHp = this._bossHp;
+    swarmChainBridge.bossMove = this._bossMove;
+    swarmChainBridge.bossInstruction = this._bossInstruction;
+    swarmChainBridge.bossMoveUntil = this._bossMoveUntil;
+    swarmChainBridge.bossDownUntil = this._bossDownUntil;
   },
 
   _onBossHp(p) {
@@ -1196,8 +1167,7 @@ export const swarmJuiceHud = {
       alive: Number.isInteger(p.alive) ? p.alive : 1,
       total: Number.isInteger(p.total) ? p.total : 1,
     };
-    // Publish the fresh census at receipt: the run display must never draw last frame's bar.
-    this.publishRunState();
+    this._publishBoss();
   },
 
   _paintBossDownWord(dom) {
@@ -1223,7 +1193,7 @@ export const swarmJuiceHud = {
     this._bossDownUntil = now + BOSSDOWN_TTL_S;
     if (this._dom) this._paintBossDownWord(this._dom);
     this._bossHp = null;
-    this.publishRunState();
+    this._publishBoss();
   },
 
   // --- DOM ----------------------------------------------------------------------------
@@ -1236,7 +1206,6 @@ export const swarmJuiceHud = {
     swarmChainBridge.bannerActive = false;
     swarmChainBridge.subCallActive = false;
     swarmChainBridge.clearActive = this._clear?.wave === 1;
-    this._syncTeachingVoice(false);
   },
 
   _show(dom) {
@@ -1287,7 +1256,7 @@ export const swarmJuiceHud = {
     // by a private vh offset and two pieces can never draw on top of each other.
     const col = makeNode(doc, 'div', 'sf-sj__col', root);
 
-    // The announcer, under the run display's retained plate.
+    // The announcer.
     const calls = makeNode(doc, 'div', 'sf-sj__calls', col);
     calls.hidden = true;
     const shatter = makeNode(doc, 'div', 'sf-sj__shatter', col);
@@ -1338,7 +1307,7 @@ export const swarmJuiceHud = {
     const tallyKiln = makeKiln(tally);
     tally.hidden = true;
 
-    // The boss furniture (lit Foundry machine-plate with heavy segmented bar).
+    // The boss's arrival card and its falling word. The standing bar is the run plate's.
     const card = makeNode(doc, 'div', 'sf-sj__card', col);
     const cardTitle = makeNode(doc, 'div', 'sf-sj__cardtitle', card);
     const cardLine = makeNode(doc, 'div', 'sf-sj__cardline', card);
@@ -1410,15 +1379,13 @@ const CSS = `
 }
 /* — ONE high, compact top-centre headline slot (DEMO-SWARM-HUD-2 Item 2) — */
 body.sf-swarm-hud .sf-sj { z-index:16; }
-.sf-sj__col { position:absolute; top:calc(28px + var(--sf-safe-inset-top, 0px)); left:50%; transform:translateX(-50%);
+.sf-sj__col { position:absolute; top:max(calc(28px + var(--sf-safe-inset-top, 0px)), calc(var(--sf-swhud-centre-foot, 0px) + 8px)); left:50%; transform:translateX(-50%);
   width:max-content; max-width:min(520px, 78vw); display:flex; flex-direction:column; align-items:center; gap:4px; }
 #alerts > .sf-sj__col { position:static; transform:none; order:-2; max-width:min(100%, 48vw); pointer-events:none; }
 #alerts > .sf-sj__col .sf-sj__techcard { order:-1; max-width:100%; box-sizing:border-box; white-space:normal; text-wrap:balance; }
-/* When swarmHudLayer owns the Round/Boss Plate and only a transient call/shatter is firing,
-   seat it cleanly directly beneath the plate regardless of update order. */
+/* A transient call or shatter seats directly beneath the run plate. */
 body.sf-swarm-hud .sf-sj__col[data-beat="call"],
-body.sf-swarm-hud .sf-sj__col[data-beat="shatter"],
-.sf-sj[data-layer-owned="1"] .sf-sj__col[data-subcall="1"] { top:max(calc(114px + var(--sf-safe-inset-top, 0px)), calc(var(--sf-swhud-centre-foot, 0px) + 8px)); }
+body.sf-swarm-hud .sf-sj__col[data-beat="shatter"] { top:max(calc(114px + var(--sf-safe-inset-top, 0px)), calc(var(--sf-swhud-centre-foot, 0px) + 8px)); }
 /* DEMO-SWARM-UX-2: the round header never leaves its seat, so every event word (round banner,
    FIGHT, clear tally, BOSS DOWN, boss card, calls) is one row BELOW it instead of replacing it.
    CX-138 Fault 1: the centre lane's live foot (published by swarmHudLayer when the chain chip
@@ -1455,30 +1422,27 @@ body.sf-swarm-hud .sf-sj__col { top:max(calc(114px + var(--sf-safe-inset-top, 0p
   text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
   animation:sf-sj-drop .42s ease-out both; }
 .sf-sj__shatter[hidden] { display:none; }
-/* — the mastery stamp: a once-ever first, slapped on slightly crooked in the stencil face — */
-.sf-sj__stamp { order:2; padding:5px 18px 6px; text-align:center;
-  font-family:var(--dp-face-stencil, "Archivo", system-ui, sans-serif);
-  font-weight:800; font-size:21px; line-height:1.1; letter-spacing:.18em; text-transform:uppercase;
-  color:var(--dp-lamp-hot, #ffd98c);
-  border:2px solid var(--dp-lamp, #f2b950); border-radius:4px;
-  background:rgb(8 10 14 / .72);
-  text-shadow:0 1px 0 rgb(0 0 0 / .6);
-  transform:rotate(-2deg);
-  animation:sf-sj-stampin .18s ease-out both; }
-.sf-sj__stamp[hidden] { display:none; }
-/* — the Line technique card: one quiet line under the stamp (name · how) — */
-.sf-sj__techcard { order:2; padding:4px 14px; text-align:center;
-  font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
-  font-weight:600; font-size:13px; line-height:1.25; letter-spacing:.05em; white-space:nowrap;
-  color:var(--dp-ink, var(--sf-paper));
-  border:1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15))); border-radius:5px;
-  background:var(--visor-flight-glass, var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92))));
-  box-shadow:var(--dp-fin-plate);
-  text-shadow:0 1px 0 rgb(0 0 0 / .6), 0 1px 4px rgb(3 8 12 / .92);
-  animation:sf-sj-pop .22s var(--dp-ease-out, cubic-bezier(.16,1,.3,1)) both; }
-.sf-sj__techcard[hidden] { display:none; }
-@keyframes sf-sj-stampin { from { opacity:0; transform:rotate(-6deg) scale(1.6); }
-  to { opacity:1; transform:rotate(-2deg) scale(1); } }
+/* First-use honours share the same axis and type as the flight alerts. */
+.sf-sj__stamp, .sf-sj__techcard {
+  order:2; max-width:90vw; box-sizing:border-box; text-align:center;
+  background:linear-gradient(90deg,transparent,rgb(5 12 18 / .92) 20% 80%,transparent);
+  text-shadow:0 1px 5px #02080e; color:var(--flight-paper,#f6f4ec);
+}
+.sf-sj__stamp { display:flex; align-items:center; gap:12px; padding:8px 14px;
+  font:600 clamp(17px,1.25vw,23px)/1.2 var(--visor-font,"Archivo",sans-serif);
+  letter-spacing:.12em; text-transform:uppercase; animation:sf-sj-stampin .32s cubic-bezier(.16,1,.3,1) both;
+}
+.sf-sj__stamp::before, .sf-sj__stamp::after {
+  content:""; width:clamp(30px,4vw,72px); height:9px;
+  background:linear-gradient(90deg,transparent,#ffd58a) left center / calc(100% - 13px) 1px no-repeat,
+    linear-gradient(115deg,transparent 25%,#ffd58a 26% 47%,transparent 48% 59%,#ffd58a 60% 76%,transparent 77%) right center / 13px 9px no-repeat;
+}
+.sf-sj__stamp::after { transform:scaleX(-1); }
+.sf-sj__techcard { padding:5px 30px; font:500 var(--sf-hud-fs-label,14px)/1.35 var(--visor-font,"Archivo",sans-serif); }
+.sf-sj__stamp[hidden], .sf-sj__techcard[hidden] { display:none; }
+@keyframes sf-sj-stampin { from { opacity:0; transform:translateY(-6px); letter-spacing:.24em; }
+  to { opacity:1; transform:none; letter-spacing:.12em; } }
+@media (prefers-reduced-motion:reduce) { .sf-sj__stamp { animation:none; } }
 /* — the round banner (name + one line, clears <= ~2 s) — */
 .sf-sj__slam { order:2; max-width:94vw; padding:7px 22px 8px; display:flex; flex-direction:column;
   align-items:center; gap:2px;

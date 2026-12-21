@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { SpatialHash } from '../src/core/spatialHash.js';
+import { hasStepSpatialQuery, syncStepSpatialQuery } from '../src/core/spatialQuery.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { workerRateAt } from './helpers/workerRateAt.mjs';
 import { tickSelection } from '../src/combat/targetSelect.js';
@@ -32,8 +32,6 @@ function flight(t, bodies, { wide = false, raycast = null, gameSpeed = 1 } = {})
   state.entities = new Map(all.map((body) => [body.id, body]));
   state.entityList = all;
   state.entityIndex = { shipLike: all, ships: all, projectiles: [], wrecks: [] };
-  state.spatialHash = new SpatialHash(32);
-  state.spatialHash.rebuild(all);
   primeCoreRows(state);
   state.input = { aimWorld: { x: 0, z: 0 }, selectEdges: [], telekinesisEdges: [] };
 
@@ -54,6 +52,7 @@ function flight(t, bodies, { wide = false, raycast = null, gameSpeed = 1 } = {})
     state.input.telekinesisEdges = edges;
     state.tick++;
     state.simTime += 1 / 60;
+    primeCoreRows(state); // new tick: publish the step grid before the telekinesis consumer runs
     system.update(1 / 60, state);
     return present(16);
   };
@@ -94,6 +93,16 @@ test('live telekinesis feeds the mask the Tab hull, three caught hulls, and the 
   const xyz = (offset) => [...inputs.boxPositions.slice(offset, offset + 3)];
   assert.deepEqual(xyz(0), [20, 0.25, 50], 'starts at the painted corner in render-local space');
   assert.deepEqual(xyz(24), [190, 0.25, 86], 'the dragged cut-out ends at the same clip edge as the paint');
+
+  // Same-step motion: refit the published step grid for the moved body, then the
+  // mask re-query through the telekinesis spatial consumer keeps its membership.
+  const moved = h.state.entities.get(3);
+  moved.pos.x += 5; moved.pos.z += 5;
+  syncStepSpatialQuery(h.state, 1 / 60);
+  assert.equal(hasStepSpatialQuery(h.state), true, 'the grid stays published for the moved body in this step');
+  const afterMove = h.present(16);
+  assert.deepEqual(afterMove.bodyIds.slice(0, afterMove.bodyCount), [1, 2, 3, 4, 5],
+    'time-mask membership is preserved through the moving step');
 });
 
 test('Wide Mind masks four boxes and the ten nearest caught hulls even in a crowd', (t) => {

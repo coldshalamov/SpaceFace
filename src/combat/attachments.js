@@ -155,7 +155,10 @@ export function resolveWinchBrace(state, hullId) {
   if (!map) return null;
   const hull = state.entities && state.entities.get ? state.entities.get(hullId) : null;
   if (!hull || !hull.pos || hull.alive === false) return null;
-  for (const attachment of Object.values(map)) {
+  // Same first-match order as Object.values(map) (integer-like keys first, then insertion),
+  // without allocating the values array on every recoil/tick query.
+  for (const id in map) {
+    const attachment = map[id];
     if (attachment.state !== 'active' || attachment.defId !== 'tether_standard') continue;
     const anchorId = attachment.ownerId === hullId
       ? attachment.targetId
@@ -555,9 +558,15 @@ export function createAttachmentService(context) {
     if (!sourceSocket) return fail('source_socket_unavailable');
     if (!targetSocket) return fail('target_socket_unavailable');
 
-    const activeOwned = orderedAttachments(true)
-      .filter((attachment) => attachment.ownerId === owner.id && attachment.defId === def.id).length;
-    if (def.limits && Number.isInteger(def.limits.maxPerOwner) && activeOwned >= def.limits.maxPerOwner) return fail('owner_attachment_limit');
+    if (def.limits && Number.isInteger(def.limits.maxPerOwner)) {
+      // Early-exit count: the verdict only needs "at cap", and an unlimited def pays no scan.
+      const cap = def.limits.maxPerOwner;
+      let activeOwned = 0;
+      for (const attachment of orderedAttachments(true)) {
+        if (attachment.ownerId === owner.id && attachment.defId === def.id && ++activeOwned >= cap) break;
+      }
+      if (activeOwned >= cap) return fail('owner_attachment_limit');
+    }
 
     const id = `att_${String(state.combat.attachments.nextId++).padStart(6, '0')}`;
     const requestedSourceWorld = validWorldPoint(spec && spec.sourceWorld);
@@ -984,12 +993,17 @@ export function createAttachmentService(context) {
     if (!sourceSocket) return fail('source_socket_unavailable');
     if (!targetSocket) return fail('target_socket_unavailable');
 
-    const activeOwned = orderedAttachments(true)
-      .filter((candidate) => candidate.id !== attachment.id
-        && candidate.ownerId === nextOwner.id
-        && candidate.defId === nextDef.id).length;
-    if (nextDef.limits && Number.isInteger(nextDef.limits.maxPerOwner)
-        && activeOwned >= nextDef.limits.maxPerOwner) return fail('owner_attachment_limit');
+    if (nextDef.limits && Number.isInteger(nextDef.limits.maxPerOwner)) {
+      // Early-exit count, self excluded exactly as the base filter excluded it.
+      const cap = nextDef.limits.maxPerOwner;
+      let activeOwned = 0;
+      for (const candidate of orderedAttachments(true)) {
+        if (candidate.id !== attachment.id
+          && candidate.ownerId === nextOwner.id
+          && candidate.defId === nextDef.id && ++activeOwned >= cap) break;
+      }
+      if (activeOwned >= cap) return fail('owner_attachment_limit');
+    }
 
     const sourceWorld = validWorldPoint(spec.sourceWorld) || socketWorldPosition(nextOwner, sourceSocket);
     const targetAnchorLocal = validLocalPoint(spec.targetAnchorLocal);
@@ -1362,14 +1376,42 @@ export function createAttachmentService(context) {
   function selectSocket(runtime, requiredTags, explicitId, entityId, ignoreAttachmentId = null) {
     const sockets = runtime && runtime.sockets ? sortAttachments(Object.values(runtime.sockets)) : [];
     const required = new Set(requiredTags || []);
+    // Candidates in the base order (sorted socket ids): explicit id, then any required tag.
+    const candidates = [];
+    const candidateMax = new Map();
     for (const socket of sockets) {
       if (explicitId && socket.id !== explicitId) continue;
       if (![...required].some((tag) => socket.tags.includes(tag))) continue;
-      const used = Object.values(state.combat.attachments.byId).filter((attachment) =>
-        attachment.id !== ignoreAttachmentId &&
-        attachment.state === 'active' && ((attachment.ownerId === entityId && attachment.sourceSocketId === socket.id) ||
-        (attachment.targetId === entityId && attachment.targetSocketId === socket.id))).length;
-      if (used < socket.maxAttachments) return socket;
+      candidates.push(socket);
+      if (!candidateMax.has(socket.id)) candidateMax.set(socket.id, socket.maxAttachments);
+    }
+    if (candidates.length === 0) return null;
+    // One pass over the revision-cached active roster (the worker lane reads the mirrored map
+    // live inside orderedAttachments) counts every candidate socket at once, where the base
+    // filtered the whole byId map per socket. Counts only matter against each socket's cap, so
+    // the pass stops once every candidate is saturated; the first unsaturated candidate in
+    // sorted order wins, exactly as the base per-socket scan returned it. An attachment bound
+    // to this entity on both ends counts once per socket, as the base boolean filter counted it.
+    const used = new Map();
+    let unsaturated = candidates.length;
+    const bump = (socketId) => {
+      if (socketId == null || !candidateMax.has(socketId)) return;
+      const n = (used.get(socketId) || 0) + 1;
+      used.set(socketId, n);
+      if (n === candidateMax.get(socketId)) unsaturated--;
+    };
+    for (const attachment of orderedAttachments(true)) {
+      if (!attachment || attachment.id === ignoreAttachmentId) continue;
+      const ownerSide = attachment.ownerId === entityId;
+      if (ownerSide) bump(attachment.sourceSocketId);
+      if (attachment.targetId === entityId
+        && !(ownerSide && attachment.targetSocketId === attachment.sourceSocketId)) {
+        bump(attachment.targetSocketId);
+      }
+      if (unsaturated === 0) break;
+    }
+    for (const socket of candidates) {
+      if ((used.get(socket.id) || 0) < socket.maxAttachments) return socket;
     }
     return null;
   }

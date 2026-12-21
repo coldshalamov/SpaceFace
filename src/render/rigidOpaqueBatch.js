@@ -317,6 +317,21 @@ function ancestorVisibleAndAttached(source, scene) {
   return false;
 }
 
+// One walk per retained entry per sync: the source's ancestor visibility (the same answer as
+// ancestorVisibleAndAttached(source.parent, scene)) and proof that the source still hangs under
+// its admitted root. null means the leaf left its root: a topology change, full rollback.
+function retainedEntryVisibility(source, root, scene) {
+  if (!source) return null;
+  let underRoot = source === root;
+  let visible = true;
+  for (let node = source.parent; node; node = node.parent) {
+    if (node === root) underRoot = true;
+    if (node.visible === false) visible = false;
+    if (node === scene) return underRoot ? visible : null;
+  }
+  return underRoot ? false : null;
+}
+
 function rootContainsSource(root, source) {
   let node = source;
   while (node) {
@@ -717,9 +732,13 @@ function buildCandidate(scene, plan, options) {
   return { batches, entries, destroy };
 }
 
+function staticCheck(noteCheck, name, ok) {
+  if (!ok && noteCheck) noteCheck(name);
+  return ok;
+}
+
 function sourceStaticStateStable(entry, hidden = true, hookSafe = defaultHookSafe, noteMutableMaterial = null,
   stability, noteCheck = null, shadowDepthDisabled = false) {
-  const check = (name, ok) => { if (!ok && noteCheck) noteCheck(name); return ok; };
   const source = entry.source;
   const material = source && source.material;
   const directSuppressed = hidden === true;
@@ -733,38 +752,38 @@ function sourceStaticStateStable(entry, hidden = true, hookSafe = defaultHookSaf
     }
   }
   if (material === entry.material && !uniformsStable && noteMutableMaterial) noteMutableMaterial(material);
-  return check('no-source', !!source)
-    && check('not-mesh', source.isMesh === true)
-    && check('reparented', source.parent === entry.parent)
+  return staticCheck(noteCheck, 'no-source', !!source)
+    && staticCheck(noteCheck, 'not-mesh', source.isMesh === true)
+    && staticCheck(noteCheck, 'reparented', source.parent === entry.parent)
     // Keep source visibility and mesh identity canonical while active. The retained path removes
     // the direct draw through the layer mask instead; semantic consumers intentionally continue to
     // traverse this source for roofs, picking, and opaque ownership.
-    && check('visible-flip', source.visible === entry.originalVisible)
-    && check('geometry-swap', source.geometry === entry.geometry)
-    && check('geometry-mutated', geometrySnapshotStable(entry.geometrySnapshot, source.geometry, stability.geometries))
-    && check('material-swap', material === entry.material)
-    && check('material-visibility', (material && material.visible !== false) === entry.materialVisible)
-    && check('material-version', (material && material.version) === entry.materialVersion)
-    && check('uniforms-drift', uniformsStable)
+    && staticCheck(noteCheck, 'visible-flip', source.visible === entry.originalVisible)
+    && staticCheck(noteCheck, 'geometry-swap', source.geometry === entry.geometry)
+    && staticCheck(noteCheck, 'geometry-mutated', geometrySnapshotStable(entry.geometrySnapshot, source.geometry, stability.geometries))
+    && staticCheck(noteCheck, 'material-swap', material === entry.material)
+    && staticCheck(noteCheck, 'material-visibility', (material && material.visible !== false) === entry.materialVisible)
+    && staticCheck(noteCheck, 'material-version', (material && material.version) === entry.materialVersion)
+    && staticCheck(noteCheck, 'uniforms-drift', uniformsStable)
     // Non-vertex-colored materials read their cloned material.color directly in the batch
     // shader. A live color mutation cannot be repaired with setColorAt, so invalidate the
     // retained copy and let the normal admission path rebuild the keyed group.
-    && check('color-drift', entry.vertexColors === true || !colorChanged(entry.color, currentColor))
-    && check('compile-hook-swap', !material || material.onBeforeCompile === entry.onBeforeCompile)
-    && check('before-render-swap', !material || material.onBeforeRender === entry.materialOnBeforeRender)
-    && check('after-render-swap', !material || material.onAfterRender === entry.materialOnAfterRender)
-    && check('render-order', source.renderOrder === entry.renderOrder)
-    && check('layer-mask', source.layers && source.layers.mask === (directSuppressed ? 0 : entry.layersMask))
-    && check('cast-shadow', shadowDepthDisabled || source.castShadow === entry.castShadow)
-    && check('receive-shadow', shadowDepthDisabled || source.receiveShadow === entry.receiveShadow)
-    && check('custom-depth', source.customDepthMaterial == null)
-    && check('custom-distance', source.customDistanceMaterial == null)
-    && check('morph-influences', source.morphTargetInfluences == null)
-    && check('morph-dictionary', source.morphTargetDictionary == null)
-    && check('render-hook', hookSafe(source))
-    && check('tags', currentTagsStable(entry.tags, source))
+    && staticCheck(noteCheck, 'color-drift', entry.vertexColors === true || !colorChanged(entry.color, currentColor))
+    && staticCheck(noteCheck, 'compile-hook-swap', !material || material.onBeforeCompile === entry.onBeforeCompile)
+    && staticCheck(noteCheck, 'before-render-swap', !material || material.onBeforeRender === entry.materialOnBeforeRender)
+    && staticCheck(noteCheck, 'after-render-swap', !material || material.onAfterRender === entry.materialOnAfterRender)
+    && staticCheck(noteCheck, 'render-order', source.renderOrder === entry.renderOrder)
+    && staticCheck(noteCheck, 'layer-mask', source.layers && source.layers.mask === (directSuppressed ? 0 : entry.layersMask))
+    && staticCheck(noteCheck, 'cast-shadow', shadowDepthDisabled || source.castShadow === entry.castShadow)
+    && staticCheck(noteCheck, 'receive-shadow', shadowDepthDisabled || source.receiveShadow === entry.receiveShadow)
+    && staticCheck(noteCheck, 'custom-depth', source.customDepthMaterial == null)
+    && staticCheck(noteCheck, 'custom-distance', source.customDistanceMaterial == null)
+    && staticCheck(noteCheck, 'morph-influences', source.morphTargetInfluences == null)
+    && staticCheck(noteCheck, 'morph-dictionary', source.morphTargetDictionary == null)
+    && staticCheck(noteCheck, 'render-hook', hookSafe(source))
+    && staticCheck(noteCheck, 'tags', currentTagsStable(entry.tags, source))
     // Only a cache-key swap that passes every other guard can be isolated before commit.
-    && check('cache-key-swap', !material || material.customProgramCacheKey === entry.customProgramCacheKey);
+    && staticCheck(noteCheck, 'cache-key-swap', !material || material.customProgramCacheKey === entry.customProgramCacheKey);
 }
 
 function restoreSourceLayer(entry) {
@@ -852,17 +871,33 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
   const renderHookSafe = typeof options.isRenderHookSafe === 'function'
     ? options.isRenderHookSafe
     : defaultHookSafe;
-  const isRenderHookSafe = (source) => {
+  // Root membership has one owner: the caller's root list for this request. An active entry
+  // is only revalidated inside request() after retainMembershipForRoots dropped every entry whose
+  // admitted root left that list, and after retainedEntryVisibility proved the leaf still hangs
+  // under entry.root. The selection callbacks therefore receive that root and answer only the
+  // leaf's own facts instead of rediscovering the owning root by an ancestor walk per callback.
+  // Planning and commit-time validation pass no root and keep the full discovery.
+  let retainedRoot = null;
+  const retainedMotionOptions = {
+    getTags,
+    isTransformOnlySource: isTransformOnlySource
+      ? (source) => isTransformOnlySource(source, retainedRoot) : undefined,
+    isAttestedRigidMotionOwner: isAttestedRigidMotionOwner
+      ? (object, source) => isAttestedRigidMotionOwner(object, source, retainedRoot) : undefined,
+  };
+  const sourceSafe = (source, root, motion) => {
     try {
       return !mutableMaterials.has(source?.material)
         && (shadowDepthDisabled || shadowLaneQuiet(source))
-        && (!selectSource || selectSource(source) === true)
+        && (!selectSource || selectSource(source, root) === true)
         && (!isTransformOnlySource || isRigidOpaqueBatchMotionSafe(source,
-          (getTags ? getTags(source) : source?.userData?.spacefaceTags) || EMPTY_ARRAY, motionOptions))
+          (getTags ? getTags(source) : source?.userData?.spacefaceTags) || EMPTY_ARRAY, motion))
         && renderHookSafe(source) === true
         && geometryWithinBatchLimits(source && source.geometry);
     } catch (_) { return false; }
   };
+  const isRenderHookSafe = (source) => sourceSafe(source, null, motionOptions);
+  const isRetainedEntrySafe = (source) => sourceSafe(source, retainedRoot, retainedMotionOptions);
   const maxInstances = options.maxInstances;
   const maxVerts = options.maxVerts;
   const maxIndices = options.maxIndices;
@@ -1206,7 +1241,8 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
       return false;
     }
     refreshEntryMotionPivots(active.entries, motionPivots);
-    const shadowChangedOwners = new Map();
+    const shadowChangedOwners = validateShadowOwners;
+    shadowChangedOwners.clear();
     for (const entry of active.entries) {
       const source = entry.source;
       const changedPolicy = shadowDepthDisabled ? null : source?.castShadow !== entry.castShadow
@@ -1220,20 +1256,53 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
     }
     for (const [root, detail] of shadowChangedOwners) {
       if (!detachShadowChangedOwner(active, root, true)) {
+        shadowChangedOwners.clear();
         stats.lastDetail = 'shadow-owner-ejection-failed';
         return false;
       }
       stats.lastDetail = detail;
     }
+    shadowChangedOwners.clear();
+    try {
+      return refreshRetainedEntries();
+    } finally {
+      retainedRoot = null;
+      validateStability.materials.clear();
+      validateStability.geometries.clear();
+      validateUnstableEntries.length = 0;
+      validateUnstable.clear();
+    }
+  };
+
+  // Per-sync scratch owned by validateAndRefresh: cleared on every exit, never read across syncs.
+  const validateShadowOwners = new Map();
+  const validateStability = { materials: new Map(), geometries: new Map() };
+  const validateUnstableEntries = [];
+  const validateUnstable = new Set();
+  const isValidateUnstable = (entry) => validateUnstable.has(entry);
+  let validateFailedCheck = null;
+  const noteValidateFailedCheck = (name) => { if (validateFailedCheck == null) validateFailedCheck = name; };
+
+  const refreshRetainedEntries = () => {
     let visibleCount = 0;
-    const stability = { materials: new Map(), geometries: new Map() };
-    const unstableEntries = [];
+    const stability = validateStability;
+    const unstableEntries = validateUnstableEntries;
     _sceneInverse.copy(scene.matrixWorld || _sceneInverse.identity()).invert();
     for (const entry of active.entries) {
-      let failedCheck = null;
-      if (!sourceStaticStateStable(entry, true, isRenderHookSafe, noteMutableMaterial,
-        stability, (name) => { if (failedCheck == null) failedCheck = name; },
-        shadowDepthDisabled)) {
+      // Same ancestor walk the visibility write below always paid, now also proving the leaf
+      // still belongs to the admitted root the selection callbacks are about to trust.
+      const visible = retainedEntryVisibility(entry.source, entry.root, scene);
+      if (visible === null) {
+        stats.lastDetail = `root-containment@${entry.source?.name || '?'}`;
+        return false;
+      }
+      validateFailedCheck = null;
+      retainedRoot = entry.root;
+      const stable = sourceStaticStateStable(entry, true, isRetainedEntrySafe, noteMutableMaterial,
+        stability, noteValidateFailedCheck, shadowDepthDisabled);
+      retainedRoot = null;
+      const failedCheck = validateFailedCheck;
+      if (!stable) {
         // Material/tint drift only changes what this leaf would draw, so demote that one leaf to
         // its authored direct draw and keep the resident cohort. Topology/program/geometry
         // failures still take the full rollback: they invalidate the batch's shared layout or
@@ -1261,7 +1330,6 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
         entry.color = colorSnapshot(color);
         stats.colorUpdates += 1;
       }
-      const visible = ancestorVisibleAndAttached(source.parent, scene);
       if (visible) visibleCount += 1;
       if (visible !== entry.visible) {
         try { entry.batch.mesh.setVisibleAt(entry.instanceId, visible); }
@@ -1271,8 +1339,8 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
       }
     }
     if (unstableEntries.length > 0) {
-      const unstable = new Set(unstableEntries);
-      if (!detachEntries(active, (entry) => unstable.has(entry), 'source-state-direct-fallback', true)) {
+      for (const entry of unstableEntries) validateUnstable.add(entry);
+      if (!detachEntries(active, isValidateUnstable, 'source-state-direct-fallback', true)) {
         stats.lastDetail = 'source-state-detach-failed';
         return false;
       }

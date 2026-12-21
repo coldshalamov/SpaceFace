@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
@@ -60,7 +61,7 @@ test('Anvil normal producer admits one authored Orchard frame and routes finite 
     t.collector.data.itinerary.phase = 'collect';
     // The fixture moved the collector directly; refresh the same spatial owner the
     // production planet query uses before sampling its current position.
-    t.state.spatialHash.rebuild(t.state.entityList);
+    buildStepSpatialQuery(t.state);
     t.planet._tickShips(SIM_DT, t.state, t.state.planet, PLANET_SITE);
     const observer = t.sim.spawn({ type: 'ship', isPlayer: true, collides: false, physicsBody: false,
       pos: { x: t.collector.pos.x + 50, z: t.collector.pos.z + 5 }, hull: 100 });

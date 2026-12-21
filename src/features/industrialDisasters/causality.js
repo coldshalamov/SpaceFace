@@ -48,12 +48,15 @@ export function normalizeCrisisRecord(value) {
     if (typeof item === 'boolean') result.flags[key] = item;
     else if (Number.isFinite(item)) result.flags[key] = clamp(item, 0, 604800);
   }
-  result.history = (Array.isArray(value.history) ? value.history : []).slice(-MAX_HISTORY)
-    .filter((e) => typeof e?.id === 'string' && typeof e.text === 'string')
-    .map((e) => ({ id: e.id.slice(0, 100), text: e.text.slice(0, 240),
+  const history = Array.isArray(value.history) ? value.history : [];
+  for (let i = Math.max(0, history.length - MAX_HISTORY); i < history.length; i++) {
+    const e = history[i];
+    if (typeof e?.id !== 'string' || typeof e.text !== 'string') continue;
+    result.history.push({ id: e.id.slice(0, 100), text: e.text.slice(0, 240),
       kind: ['warn', 'success', 'info', 'loss'].includes(e.kind) ? e.kind : 'info',
       role: scenario.bodies.some((b) => b.role === e.role) ? e.role : null,
-      at: clamp(e.at, 0, result.elapsed) }));
+      at: clamp(e.at, 0, result.elapsed) });
+  }
   if (result.phase === 'settled') result.outcome = summarizeIndustrialCrisis(result);
   return result;
 }
@@ -198,17 +201,20 @@ function stepDrift(record, scenario, context, out) {
 export function corridorBlockers(scenario, bodies, anchor = SITE.anchor) {
   if (!scenario?.corridor) return [];
   const lane = scenario.corridor;
-  return lane.blockers.map((role) => ({ role, body: readBody(bodies, role) }))
-    .filter(({ body }) => alive(body) && body.pos.x > anchor.x + lane.start.x - 8
+  const blockers = [];
+  for (const role of lane.blockers) {
+    const body = readBody(bodies, role);
+    if (alive(body) && body.pos.x > anchor.x + lane.start.x - 8
       && body.pos.x < anchor.x + lane.end.x + 8
-      && Math.abs(body.pos.z - anchor.z) < lane.halfWidth + (body.radius || 8))
-    .sort((a, b) => a.body.pos.x - b.body.pos.x);
+      && Math.abs(body.pos.z - anchor.z) < lane.halfWidth + (body.radius || 8)) blockers.push({ role, body });
+  }
+  blockers.sort((a, b) => a.body.pos.x - b.body.pos.x);
+  return blockers;
 }
 
-function stepCorridor(record, scenario, context, out) {
+function stepCorridor(record, scenario, context, out, blockers) {
   const { bodies, anchor, dt } = context;
   const wreck = readBody(bodies, 'hotWreck');
-  const blockers = corridorBlockers(scenario, bodies, anchor);
   for (const role of scenario.corridor.blockers) if (!blockers.some((b) => b.role === role)) {
     emit(record, out, `cleared:${role}`, `${bodyDef(scenario, role).label} is clear. The pods have more lane.`, 'success', role);
   }
@@ -279,9 +285,8 @@ function drive(role, goal, speedLimit = 8) {
   return { type: 'drive', role, goal, speed: speedLimit, maxForce: 100 };
 }
 
-function stepRescue(record, scenario, { bodies, anchor, links }, out) {
+function stepRescue(record, scenario, { bodies, anchor, links }, out, blockers) {
   const refuge = sitePoint(SITE.safeBerth, anchor);
-  const blockers = corridorBlockers(scenario, bodies, anchor);
   for (const def of scenario.bodies) {
     const b = readBody(bodies, def.role);
     if (!alive(b)) continue;
@@ -329,10 +334,12 @@ export function stepIndustrialCrisis(record, input = {}) {
   if (dt <= 0) return out;
   const context = { bodies: input.bodies || {}, anchor: point(input.anchor) ? input.anchor : SITE.anchor,
     dt, links: input.links || {} };
-  const missing = new Set(Array.isArray(context.links.missingRoles) ? context.links.missingRoles : []);
+  const missingRoles = Array.isArray(context.links.missingRoles) ? context.links.missingRoles : [];
+  let anyMissing = missingRoles.length > 0;
   for (const def of scenario.bodies) {
-    if (record.physical?.rows?.[def.role]?.tombstone === true) missing.add(def.role);
-    if (!missing.has(def.role)) continue;
+    const tombstoned = record.physical?.rows?.[def.role]?.tombstone === true;
+    if (tombstoned) anyMissing = true;
+    if (!tombstoned && !missingRoles.includes(def.role)) continue;
     record.flags[`missing:${def.role}`] = true;
     if (!record.losses[def.role] || record.status[def.role] !== 'lost') {
       record.losses[def.role] = true;
@@ -340,17 +347,18 @@ export function stepIndustrialCrisis(record, input = {}) {
       emit(record, out, `destroyed:${def.role}`, `${def.label}: destroyed. The record will not replace it.`, 'loss', def.role);
     }
   }
-  if (!scenario.bodies.some((def) => alive(readBody(context.bodies, def.role))) && missing.size === 0) return out;
+  if (!scenario.bodies.some((def) => alive(readBody(context.bodies, def.role))) && !anyMissing) return out;
   if (record.phase !== 'settled') record.elapsed += dt;
+  const blockers = corridorBlockers(scenario, context.bodies, context.anchor);
   let hazards = [];
   if (record.phase === 'active') {
     if (scenario.id === 'drift') hazards = stepDrift(record, scenario, context, out);
-    if (scenario.id === 'corridor') hazards = stepCorridor(record, scenario, context, out);
+    if (scenario.id === 'corridor') hazards = stepCorridor(record, scenario, context, out, blockers);
     if (scenario.id === 'cascade') hazards = stepCascade(record, scenario, context, out);
   } else {
-    for (const role of Object.keys(record.heat)) record.heat[role] = Math.max(0, record.heat[role] - dt * 0.12);
+    for (const role in record.heat) if (Object.hasOwn(record.heat, role)) record.heat[role] = Math.max(0, record.heat[role] - dt * 0.12);
   }
-  stepRescue(record, scenario, context, out);
+  stepRescue(record, scenario, context, out, blockers);
   // Recovering the last person is arrival at a real berth. Cargo may remain an optional physical
   // recovery after settlement, and a disabled pod never receives automatic rescue credit.
   const peopleResolved = scenario.crewRoles.every((r) => ['safe', 'lost'].includes(record.status[r]));
@@ -422,8 +430,11 @@ export function projectIndustrialCrisis(record, input = {}) {
   let severity = record.phase === 'active' ? 0.35 : 0;
   const paths = [], connections = [], hazards = [];
   if (scenario.id === 'drift') {
-    const course = ['storageA', 'storageB'].map((role) => ({ role, ...closestApproach(hazard, motion(role)) }));
-    const nearest = course.filter((r) => r.threatens).sort((a, b) => a.seconds - b.seconds)[0];
+    let nearest = null;
+    for (const role of ['storageA', 'storageB']) {
+      const course = { role, ...closestApproach(hazard, motion(role)) };
+      if (course.threatens && (nearest === null || course.seconds < nearest.seconds)) nearest = course;
+    }
     if (nearest) severity = clamp(1 - nearest.seconds / 30, 0.25, 1);
     paths.push({ from: { ...hazard.pos }, to: { x: hazard.pos.x + (hazard.vel?.x || 0) * 20,
       z: hazard.pos.z + (hazard.vel?.z || 0) * 20 }, blocked: !!nearest, kind: 'trajectory' });

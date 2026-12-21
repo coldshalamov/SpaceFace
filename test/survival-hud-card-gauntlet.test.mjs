@@ -1,18 +1,14 @@
 // The .sf-crun card after the Swarm half was cut: a 'scored' (Gauntlet) run still
 // gets its round card (WAVE n / 30, threat census, score), and it never creates the
 // Swarm-only chain / cast / boss / twist rows again; a 'swarm' run keeps the card
-// hidden and drives the layer. This is the "plays the same" guard for the cut.
+// hidden and the UI route draws the run plate. This is the "plays the same" guard for the cut.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { survivalHud } from '../src/ui/survivalHud.js';
-import { ui } from '../src/ui/uiRoot.js';
-
-// FX-20: the real main-lane route — the run's owner ticks, then uiRoot frames the one Swarm
-// run display (paused, docked and ended included).
-function frameRun(state, dt = 1 / 60) { survivalHud.update(dt, state); ui._frameSwarmRunDisplay(state); }
+import { createSwarmRunHud } from '../src/ui/swarmHudLayer.js';
 
 const DT = 1 / 60;
 const ARENA = 'helios_core';
@@ -49,7 +45,6 @@ function withHudDocument(fn) {
   try { return fn(); }
   finally {
     survivalHud.destroy();
-    ui._dropSwarmRunDisplay();
     if (previous === undefined) delete globalThis.document;
     else globalThis.document = previous;
   }
@@ -81,7 +76,7 @@ test('the Gauntlet card shows wave of total, a threat census and the score', () 
     for (const phase of ['wave_intro', 'active', 'cleanup']) {
       const state = gauntletState(phase);
       survivalHud.init({ state, bus: createBus() });
-      frameRun(state);
+      survivalHud.update(DT, state);
       const dom = survivalHud._dom;
       assert.ok(dom, `${phase}: the card mounts`);
       assert.equal(dom.waveN.textContent, 'WAVE 3 / 30');
@@ -95,7 +90,6 @@ test('the Gauntlet card shows wave of total, a threat census and the score', () 
       assert.equal(dom.score.textContent, '1,250');
       assert.match(dom.level.textContent, /LV 2/);
       survivalHud.destroy();
-    ui._dropSwarmRunDisplay();
     }
   });
 });
@@ -108,7 +102,7 @@ test('the Gauntlet card never creates chain, cast, boss or twist rows', () => {
     survivalHud._chain = 99;
     survivalHud._cast = { jobs: ['rush'], line: 'Rush incoming', answer: '', wave: 3 };
     survivalHud._castUntil = 999;
-    frameRun(state);
+    survivalHud.update(DT, state);
     const dom = survivalHud._dom;
     assert.ok(dom);
     for (const gone of ['chainRow', 'chainFig', 'chainCause', 'chainBest', 'chainDeplete', 'cast', 'castGlyphs', 'castLine', 'castAnswer', 'boss', 'bossWord', 'bossFill', 'bossFig', 'twist']) {
@@ -120,11 +114,10 @@ test('the Gauntlet card never creates chain, cast, boss or twist rows', () => {
     assert.ok(!classes.includes('sf-crun__boss'), 'no boss row in the DOM');
     assert.ok(!classes.includes('sf-crun__twist'), 'no twist row in the DOM');
     survivalHud.destroy();
-    ui._dropSwarmRunDisplay();
   });
 });
 
-test('a Swarm run keeps the card hidden and drives the layer', () => {
+test('a Swarm run keeps the card hidden and the UI route draws the one run plate', () => {
   withHudDocument(() => {
     const state = createGameState(4242);
     state.mode = 'flight';
@@ -133,12 +126,23 @@ test('a Swarm run keeps the card hidden and drives the layer', () => {
     state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 3,
       arenaId: ARENA, score: 0, credits: 0, level: 1, xp: 0,
       threatBudget: 26, spawnedThreat: 26, resolvedThreat: 0 };
-    survivalHud.init({ state, bus: createBus() });
-    frameRun(state);
+    const bus = createBus();
+    survivalHud.init({ state, bus });
+    const plate = createSwarmRunHud({ bus, readView: (st) => survivalHud.swarmRunView(st) });
+    survivalHud.update(DT, state);
+    plate.update(state);
     assert.equal(survivalHud._dom, null, 'the card DOM is never built for Swarm');
-    assert.ok(ui.swarmRunDisplay, 'the layer mounts');
-    assert.equal(survivalHud._swarmView.visible, true);
+    assert.equal(plate.dom.root.hidden, false, 'the run plate is up');
+
+    // The next run is a Gauntlet: its own card returns and the Swarm plate leaves.
+    bus.emit('swarm:chain', { chain: 12, best: 12, cause: 'direct', step: 1, at: state.simTime });
+    state.run = gauntletState('active').run;
+    survivalHud.update(DT, state);
+    plate.update(state);
+    assert.equal(plate.dom.root.hidden, true, 'no Swarm plate over a Gauntlet');
+    assert.equal(survivalHud._dom.root.hidden, false, 'the Gauntlet card is up');
+    assert.equal(survivalHud._dom.score.textContent, '1,250');
+    plate.destroy();
     survivalHud.destroy();
-    ui._dropSwarmRunDisplay();
   });
 });

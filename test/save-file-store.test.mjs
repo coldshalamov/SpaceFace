@@ -10,6 +10,7 @@ import { runInNewContext } from 'node:vm';
 import { createGameServer } from '../scripts/lib/gameServer.cjs';
 import { createSaveFileHost, browserSaveRoots } from '../scripts/lib/saveFileHost.cjs';
 import { createSaveFileStore, SAVE_ROUTE } from '../src/save/store/saveFileStore.js';
+import { listCampaignSlots, notifyCampaignChange } from '../src/save/saveSlots.js';
 import { encodeSfs } from '../src/save/store/sfsCodec.js';
 import { openRacingProfile } from '../src/save/store/racingProfile.js';
 import { stageRacingSnapshot, racingStorage, racingSnapshot, installRacingProfile, applyRacingOp } from '../src/save/store/racingStorage.js';
@@ -490,7 +491,41 @@ test('dev server and desktop share one racing file, including worker writes, gho
   assert.equal(readRaceRecords(source)[key], undefined);
 });
 
+// Hosted discovery narrows getAllKeys with an IDBKeyRange instead of scanning
+// the whole slots store. This fake implements the same bound semantics
+// (inclusive lower, exclusive upper), returns keys in IDB order, and records
+// every key a query visited so tests can prove unrelated keys were not read.
+function inKeyRange(key, range) {
+  if (!range) return true;
+  if (range.lower !== undefined && (range.lowerOpen ? key <= range.lower : key < range.lower)) return false;
+  if (range.upper !== undefined && (range.upperOpen ? key >= range.upper : key > range.upper)) return false;
+  return true;
+}
+function rangedGetAllKeys(files, range, queries) {
+  const visited = [...files.keys()].sort().filter(key => inKeyRange(key, range));
+  queries?.push({
+    lower: range?.lower, upper: range?.upper,
+    lowerOpen: range?.lowerOpen, upperOpen: range?.upperOpen, visited,
+  });
+  return { result: visited };
+}
+function installFakeIDBKeyRange(t) {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'IDBKeyRange');
+  Object.defineProperty(globalThis, 'IDBKeyRange', {
+    configurable: true,
+    value: {
+      bound: (lower, upper, lowerOpen = false, upperOpen = false) =>
+        Object.freeze({ lower, upper, lowerOpen, upperOpen }),
+    },
+  });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'IDBKeyRange', previous);
+    else delete globalThis.IDBKeyRange;
+  });
+}
+
 test('hosted web commits the file and its backup atomically, with no loopback request', async t => {
+  installFakeIDBKeyRange(t);
   const files = new Map();
   let abortWrite = false;
   const database = {
@@ -500,7 +535,7 @@ test('hosted web commits the file and its backup atomically, with no loopback re
       const tx = {
         objectStore: () => ({
           get: key => ({ result: files.get(key) }),
-          getAllKeys: () => ({ result: [...files.keys()] }),
+          getAllKeys: range => rangedGetAllKeys(files, range),
           put(value, key) {
             assert.equal(mode, 'readwrite');
             if (!abortWrite) files.set(key, structuredClone(value));
@@ -545,4 +580,417 @@ test('hosted web commits the file and its backup atomically, with no loopback re
   assert.deepEqual((await profile.read('race')).payload, bytes(2));
   files.get('profile/race').file[0] ^= 1;
   assert.deepEqual(await profile.list(), [{ slot: 'race', header: header(1), recovery: true }]);
+});
+
+test('hosted open failure rejects its shared callers and the next read opens again', async t => {
+  installFakeIDBKeyRange(t);
+  const files = new Map();
+  const connections = [];
+  let openCount = 0;
+  let firstRequest = null;
+  function makeDatabase() {
+    const db = {
+      closed: false,
+      onversionchange: null,
+      onclose: null,
+      close() { this.closed = true; },
+      createObjectStore() {},
+      transaction(name, mode, options) {
+        assert.equal(name, 'slots');
+        assert.equal(options?.durability, 'strict');
+        const tx = {
+          error: null,
+          oncomplete: null,
+          onabort: null,
+          objectStore: () => ({
+            get: key => ({ result: files.get(key) }),
+            getAllKeys: range => rangedGetAllKeys(files, range),
+            put(value, key) { files.set(key, structuredClone(value)); return { result: key }; },
+            delete(key) { files.delete(key); return { result: undefined }; },
+          }),
+        };
+        queueMicrotask(() => tx.oncomplete?.());
+        return tx;
+      },
+    };
+    connections.push(db);
+    return db;
+  }
+  globalThis.indexedDB = { open() {
+    openCount++;
+    const request = { result: null, error: null, onsuccess: null, onerror: null, onupgradeneeded: null };
+    if (openCount === 1) { firstRequest = request; return request; }
+    request.result = makeDatabase();
+    queueMicrotask(() => { request.onupgradeneeded?.(); request.onsuccess?.(); });
+    return request;
+  } };
+  const previous = Object.getOwnPropertyDescriptor(navigator, 'locks');
+  Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: (_, task) => task() } });
+  globalThis.location = new URL('https://game.example/');
+  t.after(() => {
+    delete globalThis.location;
+    delete globalThis.indexedDB;
+    if (previous) Object.defineProperty(navigator, 'locks', previous);
+    else delete navigator.locks;
+  });
+  const hosted = createSaveFileStore();
+  const failure = new Error('transient open failure');
+  const firstRead = hosted.profile().read('race');
+  const secondRead = hosted.campaign('north').read('auto');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(openCount, 1, 'both operations share the one gated open');
+  assert.ok(firstRequest);
+  firstRequest.error = failure;
+  firstRequest.onerror();
+  await assert.rejects(firstRead, error => error === failure);
+  await assert.rejects(secondRead, error => error === failure);
+  assert.equal(await hosted.profile().read('race'), null);
+  assert.equal(openCount, 2, 'the next ordinary read opens again');
+  await hosted.profile().write('race', header(1), bytes(1));
+  assert.deepEqual((await hosted.profile().read('race')).payload, bytes(1));
+  assert.equal(openCount, 2, 'the recovered connection is shared');
+  assert.equal(connections.length, 1);
+  const live = connections[0];
+  live.onversionchange();
+  assert.equal(live.closed, true);
+  assert.deepEqual((await hosted.profile().read('race')).payload, bytes(1));
+  assert.equal(openCount, 3, 'versionchange forces exactly one reopen');
+  assert.equal(connections.length, 2);
+  const replacement = connections[1];
+  assert.equal(replacement.closed, false);
+  live.onclose();
+  live.onversionchange();
+  assert.deepEqual((await hosted.profile().read('race')).payload, bytes(1));
+  await hosted.profile().write('race', header(2), bytes(2));
+  assert.deepEqual((await hosted.profile().read('race')).payload, bytes(2));
+  assert.equal(openCount, 3, 'delayed events from the old connection keep the replacement');
+  assert.equal(replacement.closed, false);
+});
+
+test('a synchronous hosted open throw rejects its caller and the next write opens again', async t => {
+  installFakeIDBKeyRange(t);
+  const files = new Map();
+  let openCount = 0;
+  const failure = new Error('sync open failure');
+  function makeDatabase() {
+    return {
+      createObjectStore() {},
+      transaction(name, mode, options) {
+        assert.equal(name, 'slots');
+        assert.equal(options?.durability, 'strict');
+        const tx = {
+          error: null,
+          oncomplete: null,
+          onabort: null,
+          objectStore: () => ({
+            get: key => ({ result: files.get(key) }),
+            getAllKeys: range => rangedGetAllKeys(files, range),
+            put(value, key) { files.set(key, structuredClone(value)); return { result: key }; },
+            delete(key) { files.delete(key); return { result: undefined }; },
+          }),
+        };
+        queueMicrotask(() => tx.oncomplete?.());
+        return tx;
+      },
+    };
+  }
+  globalThis.indexedDB = { open() {
+    openCount++;
+    if (openCount === 1) throw failure;
+    const request = { result: makeDatabase(), error: null, onsuccess: null, onerror: null, onupgradeneeded: null };
+    queueMicrotask(() => { request.onupgradeneeded?.(); request.onsuccess?.(); });
+    return request;
+  } };
+  const previous = Object.getOwnPropertyDescriptor(navigator, 'locks');
+  Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: (_, task) => task() } });
+  globalThis.location = new URL('https://game.example/');
+  t.after(() => {
+    delete globalThis.location;
+    delete globalThis.indexedDB;
+    if (previous) Object.defineProperty(navigator, 'locks', previous);
+    else delete navigator.locks;
+  });
+  const hosted = createSaveFileStore();
+  await assert.rejects(hosted.profile().read('race'), error => error === failure);
+  assert.equal(openCount, 1);
+  await hosted.profile().write('race', header(1), bytes(1));
+  assert.deepEqual((await hosted.profile().read('race')).payload, bytes(1));
+  assert.equal(openCount, 2, 'the write after a synchronous throw opens again');
+});
+
+test('hosted discovery visits only campaign keys first, then only each folder', async t => {
+  installFakeIDBKeyRange(t);
+  const files = new Map();
+  const queries = [];
+  const database = {
+    createObjectStore() {},
+    transaction(name, mode, options) {
+      assert.equal(name, 'slots');
+      assert.equal(options?.durability, 'strict');
+      const tx = {
+        error: null,
+        oncomplete: null,
+        onabort: null,
+        objectStore: () => ({
+          get: key => ({ result: files.get(key) }),
+          getAllKeys: range => rangedGetAllKeys(files, range, queries),
+          put(value, key) { files.set(key, structuredClone(value)); return { result: key }; },
+          delete(key) { files.delete(key); return { result: undefined }; },
+        }),
+      };
+      queueMicrotask(() => tx.oncomplete?.());
+      return tx;
+    },
+  };
+  const previousIndexedDB = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+  globalThis.indexedDB = { open() {
+    const request = { result: database, error: null, onsuccess: null, onerror: null, onupgradeneeded: null };
+    queueMicrotask(() => { request.onupgradeneeded(); request.onsuccess(); });
+    return request;
+  } };
+  const previousLocks = Object.getOwnPropertyDescriptor(navigator, 'locks');
+  Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: (_, task) => task() } });
+  const previousLocation = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  globalThis.location = new URL('https://game.example/');
+  t.after(() => {
+    if (previousLocation) Object.defineProperty(globalThis, 'location', previousLocation);
+    else delete globalThis.location;
+    if (previousIndexedDB) Object.defineProperty(globalThis, 'indexedDB', previousIndexedDB);
+    else delete globalThis.indexedDB;
+    if (previousLocks) Object.defineProperty(navigator, 'locks', previousLocks);
+    else delete navigator.locks;
+  });
+  const hosted = createSaveFileStore();
+  const swarmHeader = { ...header(1), kind: 'swarm' };
+  await hosted.campaign('north').write('auto', flight('north', 1), bytes(1));
+  await hosted.campaign('north').write('auto', flight('north', 2), bytes(2));
+  await hosted.campaign('north').write('quick', flight('north', 1), bytes(3));
+  await hosted.campaign('north-2').write('auto', flight('north-2', 1), bytes(4));
+  await hosted.campaign('north-2').write('quick', flight('north-2', 1), bytes(5));
+  await hosted.campaign('north-2').write('quick', flight('north-2', 2), bytes(6));
+  await hosted.campaign('east').write('auto', flight('east', 1), bytes(7));
+  await hosted.profile().write('race', header(1), bytes(8));
+  await hosted.profile().write('race', header(2), bytes(9));
+  await hosted.swarm().write('resume', swarmHeader, bytes(10));
+  // Corrupt primaries after sealing the writes: north/auto keeps only its
+  // backup, north-2/quick loses both copies and is damaged.
+  files.get('campaigns/north/auto').file[0] ^= 1;
+  const damaged = files.get('campaigns/north-2/quick');
+  damaged.file[0] ^= 1;
+  damaged.backup[0] ^= 1;
+  // Stray keys prove the range is only a pre-filter: exact validation in
+  // campaignIds/slots still rejects bare, empty and extra-segment keys, and
+  // successor-equal keys fall outside the exclusive upper bound.
+  for (const key of ['campaigns/north', 'campaigns/north/', 'campaigns/north/auto/extra',
+    'campaigns/north-2', 'campaigns/north0', 'campaigns0north/auto', 'profile0/race']) {
+    files.set(key, { file: bytes(9), backup: undefined });
+  }
+  queries.length = 0;
+  assert.deepEqual(await hosted.campaignIds(), ['east', 'north', 'north-2']);
+  assert.deepEqual(queries, [{
+    lower: 'campaigns/', upper: 'campaigns0', lowerOpen: false, upperOpen: true,
+    visited: ['campaigns/east/auto', 'campaigns/north', 'campaigns/north-2',
+      'campaigns/north-2/auto', 'campaigns/north-2/quick', 'campaigns/north/',
+      'campaigns/north/auto', 'campaigns/north/auto/extra', 'campaigns/north/quick',
+      'campaigns/north0'],
+  }]);
+  queries.length = 0;
+  assert.deepEqual(await hosted.campaign('north').list(), [
+    { slot: 'auto', header: flight('north', 1), recovery: true, hasBackup: true },
+    { slot: 'quick', header: flight('north', 1), recovery: false, hasBackup: false },
+  ]);
+  assert.deepEqual(queries, [{
+    lower: 'campaigns/north/', upper: 'campaigns/north0', lowerOpen: false, upperOpen: true,
+    visited: ['campaigns/north/', 'campaigns/north/auto', 'campaigns/north/auto/extra', 'campaigns/north/quick'],
+  }]);
+  queries.length = 0;
+  assert.deepEqual(await hosted.campaign('north-2').list(), [
+    { slot: 'auto', header: flight('north-2', 1), recovery: false, hasBackup: false },
+    { slot: 'quick', damaged: true },
+  ]);
+  assert.deepEqual(queries, [{
+    lower: 'campaigns/north-2/', upper: 'campaigns/north-20', lowerOpen: false, upperOpen: true,
+    visited: ['campaigns/north-2/auto', 'campaigns/north-2/quick'],
+  }]);
+  queries.length = 0;
+  assert.deepEqual(await hosted.campaign('east').list(), [
+    { slot: 'auto', header: flight('east', 1), recovery: false, hasBackup: false },
+  ]);
+  assert.deepEqual(queries, [{
+    lower: 'campaigns/east/', upper: 'campaigns/east0', lowerOpen: false, upperOpen: true,
+    visited: ['campaigns/east/auto'],
+  }]);
+  queries.length = 0;
+  assert.deepEqual(await hosted.profile().list(), [{ slot: 'race', header: header(2), recovery: false }]);
+  assert.deepEqual(queries, [{
+    lower: 'profile/', upper: 'profile0', lowerOpen: false, upperOpen: true,
+    visited: ['profile/race'],
+  }]);
+  queries.length = 0;
+  assert.deepEqual(await hosted.swarm().list(), [{ slot: 'resume', header: swarmHeader, recovery: false }]);
+  assert.deepEqual(queries, [{
+    lower: 'swarm/', upper: 'swarm0', lowerOpen: false, upperOpen: true,
+    visited: ['swarm/resume'],
+  }]);
+  queries.length = 0;
+  const cards = await listCampaignSlots(hosted, 'north');
+  assert.deepEqual(Object.keys(cards).sort(),
+    ['east:auto', 'north-2:auto', 'north-2:quick', 'north:auto', 'north:quick']);
+  assert.equal(cards['north:auto'].active, true);
+  assert.equal(cards['north-2:auto'].active, false);
+  assert.equal(cards['north:auto'].integrity, 'recovery');
+  assert.equal(cards['north:auto'].generation, 1);
+  assert.equal(cards['north-2:quick'].reason, 'damaged');
+  assert.equal(cards['north-2:quick'].generation, undefined);
+  // One campaign scan, then folder scans in sorted campaign order. Together
+  // the folder scans visit each campaign-folder key once and no other folder.
+  assert.deepEqual(queries.map(query => [query.lower, query.upper]), [
+    ['campaigns/', 'campaigns0'],
+    ['campaigns/east/', 'campaigns/east0'],
+    ['campaigns/north/', 'campaigns/north0'],
+    ['campaigns/north-2/', 'campaigns/north-20'],
+  ]);
+  const folderVisits = queries.slice(1).flatMap(query => query.visited);
+  assert.equal(new Set(folderVisits).size, folderVisits.length);
+  assert.deepEqual([...folderVisits].sort(), [
+    'campaigns/east/auto', 'campaigns/north-2/auto', 'campaigns/north-2/quick',
+    'campaigns/north/', 'campaigns/north/auto', 'campaigns/north/auto/extra', 'campaigns/north/quick',
+  ].sort());
+  assert.ok(folderVisits.every(key => key.startsWith('campaigns/')));
+  const forNorth2 = await listCampaignSlots(hosted, 'north-2');
+  assert.equal(forNorth2['north-2:auto'].active, true);
+  assert.equal(forNorth2['north:auto'].active, false);
+  assert.equal(cards['north:auto'].active, true, 'each caller keeps its own active flags');
+});
+
+// A list already in flight when a write completes must not settle its
+// waiters on the pre-write snapshot: originator and joiner share one pass,
+// the completion bump forces exactly one shared re-read.
+test('write completing during an in-flight list re-reads once for originator and joiner', async () => {
+  const rows = [{ slot: 'auto', header: flight('beta', 1), recovery: false }];
+  let listRequests = 0;
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let holdNextList = true;
+  const request = msg => {
+    if (msg.op === 'list') {
+      listRequests++;
+      const snapshot = [...rows];
+      if (holdNextList) { holdNextList = false; return gate.then(() => snapshot); }
+      return snapshot;
+    }
+    if (msg.op === 'write') {
+      rows.push({ slot: msg.slot, header: flight('beta', 2), recovery: false });
+      return null;
+    }
+    throw new Error('unexpected save op ' + msg.op);
+  };
+  const campaign = createSaveFileStore(request).campaign('beta');
+  const originator = campaign.list();
+  const joiner = campaign.list();
+  await campaign.write('quick', flight('beta', 2), bytes(2), 1);
+  release();
+  const [first, second] = await Promise.all([originator, joiner]);
+  assert.deepEqual(first.map(row => row.slot), ['auto', 'quick']);
+  assert.deepEqual(second.map(row => row.slot), ['auto', 'quick']);
+  assert.equal(listRequests, 2, 'dispatch snapshot plus one shared re-read');
+});
+
+test('a rejected write preserves verified rows for every waiting reader', async () => {
+  const rows = [{ slot: 'auto', header: flight('beta', 1), recovery: false }];
+  let listRequests = 0;
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let holdNextList = true;
+  const request = msg => {
+    if (msg.op === 'list') {
+      listRequests++;
+      const snapshot = [...rows];
+      if (holdNextList) { holdNextList = false; return gate.then(() => snapshot); }
+      return snapshot;
+    }
+    if (msg.op === 'write') throw new Error('write failed');
+    throw new Error('unexpected save op ' + msg.op);
+  };
+  const campaign = createSaveFileStore(request).campaign('beta');
+  const originator = campaign.list();
+  const joiner = campaign.list();
+  await assert.rejects(campaign.write('quick', flight('beta', 2), bytes(2), 1), /write failed/);
+  release();
+  const [first, second] = await Promise.all([originator, joiner]);
+  assert.deepEqual(first.map(row => row.slot), ['auto']);
+  assert.deepEqual(second.map(row => row.slot), ['auto']);
+  assert.equal(listRequests, 2, 'both readers share one refresh after an uncertain commit');
+});
+
+test('a failed promotion refreshes a concurrent list from the actual recovery file', async t => {
+  const root = await sandbox(t);
+  let interrupt = false;
+  const host = createSaveFileHost(root, { afterStep(step) {
+    if (interrupt && step === 'backup') throw new Error('promotion interrupted');
+  } });
+  let release, captured;
+  const gate = new Promise(resolve => { release = resolve; });
+  const snapshot = new Promise(resolve => { captured = resolve; });
+  const campaign = createSaveFileStore(async msg => {
+    const reply = await host.request(msg);
+    if (msg.op === 'list') { captured(); await gate; }
+    return reply;
+  }).campaign('beta');
+  await campaign.write('quick', flight('beta', 1), bytes(1), null);
+  const listing = campaign.list();
+  await snapshot;
+  interrupt = true;
+  try {
+    await assert.rejects(campaign.write('quick', flight('beta', 2), bytes(2), 1), /promotion interrupted/);
+  } finally { release(); }
+  const [row] = await listing;
+  assert.equal(row.recovery, true);
+  assert.equal(row.header.generation, 1);
+  assert.deepEqual((await campaign.read('quick')).payload, bytes(1));
+});
+
+test('a new listing cannot join the prior snapshot between its last read and promise delivery', async () => {
+  let started, release;
+  const reading = new Promise(resolve => { started = resolve; });
+  const snapshot = new Promise(resolve => { release = resolve; });
+  let reads = 0;
+  const campaign = createSaveFileStore(() => {
+    if (++reads > 1) return [];
+    started();
+    return snapshot;
+  }).campaign('beta');
+  const first = campaign.list();
+  await reading;
+  release([{ slot: 'auto', header: flight('beta', 1) }]);
+  // Let the awaiting read finish. Its promise reactions have not run yet.
+  await Promise.resolve();
+  const second = campaign.list();
+  assert.equal((await first).length, 1);
+  assert.deepEqual(await second, [], 'a newly emptied folder is visible immediately');
+});
+
+test('Continue shares reads across callers, refreshing earlier folders after a save receipt', async () => {
+  let generation = 1, busy = false, passes = 0;
+  const store = createSaveFileStore(async ({ op, campaignId }) => {
+    if (op === 'campaignIds') { passes++; return ['alpha', 'beta']; }
+    assert.equal(op, 'list');
+    assert.equal(busy, false, 'finish verifying one campaign before reading the next');
+    busy = true;
+    await Promise.resolve();
+    busy = false;
+    if (campaignId === 'beta' && generation === 1) {
+      generation++;
+      notifyCampaignChange();
+    }
+    return [{ slot: 'auto', header: flight(campaignId, generation) }];
+  });
+  const [alpha, beta] = await Promise.all([
+    listCampaignSlots(store, 'alpha'), listCampaignSlots(store, 'beta'),
+  ]);
+  assert.equal(passes, 2, 'one scan plus one shared refresh');
+  assert.equal(alpha['alpha:auto'].generation, 2);
+  assert.equal(beta['alpha:auto'].generation, 2);
+  assert.equal(alpha['alpha:auto'].active, true);
+  assert.equal(beta['alpha:auto'].active, false);
 });

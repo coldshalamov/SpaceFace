@@ -54,7 +54,8 @@ export class ShipUtilitySelector {
     const doctrineAllowedActionId = combatDoctrine && combatDoctrine.allowedActionId || null;
     for (const def of defs) {
       if (doctrineAllowedActionId && def.id !== doctrineAllowedActionId) continue;
-      const candidate = scoreAction(def, self, target, distance, directive, this.config, !!this.trace);
+      const tags = tagInfoFor(def);
+      const candidate = scoreAction(def, self, target, distance, directive, this.config, !!this.trace, tags);
       if (!candidate.eligible) continue;
       if (current && current.actionId === def.id) {
         candidate.utility = saturate(candidate.utility + 0.06);
@@ -80,7 +81,7 @@ export class ShipUtilitySelector {
     if (selected && target && !selected.targetContact && (selected.targetId != null || selected.actionId == null)) {
       selected.targetContact = compactTarget(target, freeze);
     }
-    if (selected) selected.maneuver = maneuverFor(selectedActionDef, directive, target, freeze);
+    if (selected) selected.maneuver = maneuverFor(selectedActionDef, directive, target, freeze, selected.__spacefaceTags || null);
     if (selected) selected = applyDoctrineToSelection({ selected, perception, directive, tick, freeze });
     if (selected && combatDoctrine) selected = applyCombatDoctrineToSelection(selected, combatDoctrine);
     if (selected) stripActionMetadata(selected);
@@ -320,40 +321,41 @@ export class BehaviorExecutor {
   }
 }
 
-function scoreAction(def, self, target, distance, directive, config, collectReasons = true) {
+function scoreAction(def, self, target, distance, directive, config, collectReasons = true, tags = null) {
+  const t = tags || tagInfoFor(def);
   const objective = directive && directive.objective ? directive.objective.kind : ObjectiveKind.HOLD;
   const reasons = collectReasons ? [] : EMPTY_REASONS;
   const note = (...items) => { if (collectReasons) reasons.push(...items); };
   let utility = 0.05;
   let eligible = true;
 
-  if (hasTag(def, 'attack') || hasTag(def, 'disable')) {
+  if (t.attack || t.disable) {
     if (!target) eligible = false;
     else {
       utility += objective === ObjectiveKind.FOCUS || objective === ObjectiveKind.ENGAGE ? 0.48 : 0.18;
-      utility += hasTag(def, 'disable') && directive.tactic === 'contain_and_disable' ? 0.26 : 0;
+      utility += t.disable && directive.tactic === 'contain_and_disable' ? 0.26 : 0;
       utility += rangeFit(def, distance) * 0.25;
       note('hostile_target', 'range_fit');
     }
   }
-  if (hasTag(def, 'screen')) {
+  if (t.screen) {
     utility += objective === ObjectiveKind.SCREEN ? 0.72 : 0.08;
     note('screen_role');
   }
-  if (hasTag(def, 'tug') || hasTag(def, 'attach') || hasTag(def, 'steal')) {
-    const matches = (hasTag(def, 'tug') && objective === ObjectiveKind.TUG) ||
-      (hasTag(def, 'steal') && objective === ObjectiveKind.STEAL) ||
-      (hasTag(def, 'attach') && (objective === ObjectiveKind.TUG || objective === ObjectiveKind.STEAL));
+  if (t.tug || t.attach || t.steal) {
+    const matches = (t.tug && objective === ObjectiveKind.TUG) ||
+      (t.steal && objective === ObjectiveKind.STEAL) ||
+      (t.attach && (objective === ObjectiveKind.TUG || objective === ObjectiveKind.STEAL));
     utility += matches ? 0.76 : 0;
     if (!target) eligible = false;
     note('objective_tether_action');
   }
-  if (hasTag(def, 'counter_tether_cut')) {
+  if (t.counterCut) {
     utility += objective === ObjectiveKind.COUNTER_TETHER_CUT ? 0.94 : 0;
     eligible = eligible && !!target;
     note('counter_tether_exposed_line');
   }
-  if (hasTag(def, 'counter_tether_overload')) {
+  if (t.counterOverload) {
     utility += objective === ObjectiveKind.COUNTER_TETHER_OVERLOAD && self.tethered ? 0.98 : 0;
     if (def.metadata && def.metadata.requiresEscapeAlignment && target) {
       const desired = Math.atan2(self.pos.z - target.pos.z, self.pos.x - target.pos.x);
@@ -367,23 +369,23 @@ function scoreAction(def, self, target, distance, directive, config, collectReas
     }
     note('counter_tether_overload');
   }
-  if (hasTag(def, 'retreat') || hasTag(def, 'evade')) {
+  if (t.retreat || t.evade) {
     const retreat = objective === ObjectiveKind.RETREAT;
     utility += retreat ? 0.8 : 0.08;
     utility += self.hullFraction < 0.3 ? 0.2 : 0;
     note('survival');
   }
-  if (hasTag(def, 'repair') || hasTag(def, 'cooldown')) {
+  if (t.repair || t.cooldown) {
     utility += self.heatFraction > 0.75 ? 0.58 : 0;
     utility += self.hullFraction < 0.45 ? 0.25 : 0;
     note('resource_recovery');
   }
 
-  if (hasTag(def, 'energy') && self.energyFraction < config.lowEnergyFraction) {
+  if (t.energy && self.energyFraction < config.lowEnergyFraction) {
     utility *= 0.15;
     note('low_energy_penalty');
   }
-  if (hasTag(def, 'heat') && self.heatFraction >= config.heatLockoutFraction) {
+  if (t.heat && self.heatFraction >= config.heatLockoutFraction) {
     utility = 0;
     eligible = false;
     note('heat_lockout');
@@ -403,11 +405,11 @@ function scoreAction(def, self, target, distance, directive, config, collectReas
     targetContact: null,
     minCommitTicks: def.minCommitTicks,
     switchMargin: def.switchMargin,
-  }, def, directive);
+  }, def, directive, t);
 }
 
-function maneuverFor(def, directive, target, freeze = Object.freeze) {
-  const kind = maneuverKindFor(def, directive);
+function maneuverFor(def, directive, target, freeze = Object.freeze, tags = null) {
+  const kind = maneuverKindFor(def, directive, tags);
   const corridor = directive && directive.objective && directive.objective.reason === 'wounded_corridor'
     ? directive.objective.flightPoint
     : null;
@@ -425,14 +427,15 @@ function maneuverFor(def, directive, target, freeze = Object.freeze) {
   });
 }
 
-function maneuverKindFor(def, directive) {
+function maneuverKindFor(def, directive, tags = null) {
+  const t = tags || tagInfoFor(def);
   let kind = ManeuverKind.FORMATION;
-  if (directive.objective.kind === ObjectiveKind.RETREAT || hasTag(def, 'retreat')) kind = ManeuverKind.RETREAT;
+  if (directive.objective.kind === ObjectiveKind.RETREAT || t.retreat) kind = ManeuverKind.RETREAT;
   else if (directive.objective.kind === ObjectiveKind.COUNTER_TETHER_OVERLOAD) kind = ManeuverKind.ESCAPE_TETHER;
   else if (directive.objective.kind === ObjectiveKind.COUNTER_TETHER_CUT) kind = ManeuverKind.CUT_TETHER;
-  else if (directive.objective.kind === ObjectiveKind.SCREEN || hasTag(def, 'screen')) kind = ManeuverKind.SCREEN;
-  else if (directive.objective.kind === ObjectiveKind.TUG || directive.objective.kind === ObjectiveKind.STEAL || hasTag(def, 'attach')) kind = ManeuverKind.APPROACH_SOCKET;
-  else if (hasTag(def, 'attack') || hasTag(def, 'disable')) kind = hasTag(def, 'ranged') ? ManeuverKind.ORBIT : ManeuverKind.INTERCEPT;
+  else if (directive.objective.kind === ObjectiveKind.SCREEN || t.screen) kind = ManeuverKind.SCREEN;
+  else if (directive.objective.kind === ObjectiveKind.TUG || directive.objective.kind === ObjectiveKind.STEAL || t.attach) kind = ManeuverKind.APPROACH_SOCKET;
+  else if (t.attack || t.disable) kind = t.ranged ? ManeuverKind.ORBIT : ManeuverKind.INTERCEPT;
   else if (directive.objective.kind === ObjectiveKind.HOLD) kind = ManeuverKind.HOLD;
   return kind;
 }
@@ -524,26 +527,61 @@ function preparedActionDefs(actionDefs) {
   }
   if (prepared) return actionDefs;
   const out = [];
+  // Per-call memo only: the same raw def object listed twice normalizes once this pass.
+  // No cross-pass cache — a later select re-derives from the defs it is handed.
+  const seen = new Map();
   for (const def of actionDefs) {
-    const normalized = normalizeActionDef(def);
-    if (normalized) out.push(normalized);
+    if (def && typeof def === 'object') {
+      let normalized = seen.get(def);
+      if (normalized === undefined && !seen.has(def)) {
+        normalized = normalizeActionDef(def);
+        seen.set(def, normalized);
+      }
+      if (normalized) out.push(normalized);
+    } else {
+      const normalized = normalizeActionDef(def);
+      if (normalized) out.push(normalized);
+    }
   }
   return out;
 }
 
-function hasTag(def, tag) {
-  return !!(def && Array.isArray(def.tags) && def.tags.includes(tag));
+function attachActionMetadata(candidate, def, directive, tags = null) {
+  candidate.__spacefaceActionDef = def || null;
+  candidate.__spacefaceManeuverKind = maneuverKindFor(def, directive, tags);
+  candidate.__spacefaceTags = tags;
+  return candidate;
 }
 
-function attachActionMetadata(candidate, def, directive) {
-  candidate.__spacefaceActionDef = def || null;
-  candidate.__spacefaceManeuverKind = maneuverKindFor(def, directive);
-  return candidate;
+// One tag resolution per def per select pass, shared by the scorer and the maneuver-kind
+// derivation (both formerly re-read and re-scanned def.tags per branch, per candidate).
+// def.tags is read exactly once here; the booleans are the per-branch hasTag results.
+function tagInfoFor(def) {
+  const tags = def && Array.isArray(def.tags) ? def.tags : null;
+  const has = (tag) => !!tags && tags.includes(tag);
+  return {
+    attack: has('attack'),
+    disable: has('disable'),
+    screen: has('screen'),
+    tug: has('tug'),
+    attach: has('attach'),
+    steal: has('steal'),
+    counterCut: has('counter_tether_cut'),
+    counterOverload: has('counter_tether_overload'),
+    retreat: has('retreat'),
+    evade: has('evade'),
+    repair: has('repair'),
+    cooldown: has('cooldown'),
+    energy: has('energy'),
+    heat: has('heat'),
+    ranged: has('ranged'),
+  };
 }
 
 function stripActionMetadata(candidate) {
   delete candidate.__spacefaceActionDef;
   delete candidate.__spacefaceManeuverKind;
+  delete candidate.__spacefaceTags;
 }
 
 function normalizeStart(value) {

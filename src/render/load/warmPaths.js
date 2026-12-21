@@ -1,5 +1,6 @@
 // Methods installed on the live renderer. The opening cook and its callbacks stay with their owners.
 import { waitForBootInputIdle } from '../../core/bootScheduler.js';
+import { normalizeLivingHull } from '../../core/livingHull.js';
 import { ASTEROIDS } from '../../data/mining.js';
 import { SWARM_DROP_DEFS } from '../../data/swarmDrops.js';
 import { rockSubstanceForSlot, ROCK_PLACE_SUBSTANCES, ROCK_SIZE_CLASSES } from '../../data/rockSubstances.js';
@@ -14,7 +15,6 @@ import {
 } from '../visualFactory.js';
 import {
   disposePreparedAuthoredBoundary,
-  preloadAuthoredAssetsForEntity,
   swarmRosterShipExemplarSpecs,
   describeFoundryFlightStock,
   clearFoundryFlightBoundaries,
@@ -62,6 +62,8 @@ import {
   foundryCourse,
   openingWarmShipSpecsForState,
   requestAuthoredUpgrade,
+  sharedWarmRequest,
+  warmShipPreloadRequest,
   swarmWarmOutcomeClaims,
   warmHullFilesForSpecs,
   warmSaveEnvelopeEntityDecode,
@@ -78,25 +80,18 @@ function kickWaveHullDecodeAssets(owner, hullKeys) {
   const renderer = owner && owner.renderer;
   if (!state || !renderer || !renderer.domElement) return 0;
   if (state.mode !== 'flight' && state.mode !== 'loading') return 0;
-  const pending = owner._waveHullDecodePending || (owner._waveHullDecodePending = new Set());
   const list = Array.isArray(hullKeys) ? hullKeys : [];
-  // Distinct hull keys per wave plan stay small — a mutator-heavy roster still keeps
-  // unique (shipId|faction) files near a dozen; decode the whole set in one burst —
-  // the deadline class absorbs it — rather than letting keys past the cap pop at combat spawn.
+  const sectorId = (state.world && state.world.currentSectorId) || null;
+  // Only newly requested hulls count against the burst allowance.
   let started = 0;
   for (let i = 0; i < list.length && started < 12; i++) {
     const key = list[i];
-    if (!key || typeof key.key !== 'string' || pending.has(key.key)) continue;
+    if (!key || typeof key.key !== 'string') continue;
     const stub = makeWaveHullDecodeStub(key);
     if (!stub) continue;
-    pending.add(key.key);
-    started += 1;
-    Promise.resolve(preloadAuthoredAssetsForEntity(renderer, stub, {
-      residencyRole: 'wave-hull-decode-runway',
-      sectorId: (state.world && state.world.currentSectorId) || null,
-    })).catch(() => {}).finally(() => {
-      pending.delete(key.key);
-    });
+    if (warmShipPreloadRequest(owner, stub, {
+      residencyRole: 'wave-hull-decode-runway', sectorId,
+    })) started += 1;
   }
   return started;
 }
@@ -110,6 +105,52 @@ function swarmRosterWarmWave(run) {
   // wave. A checkpoint carries its actual entry wave in telemetry.
   const checkpoint = run.telemetry?.startWave;
   return Math.max(1, run.wave, Number.isInteger(checkpoint) ? checkpoint : 1);
+}
+
+/**
+ * The equipment signature of a player-ship exemplar spec: hull + fitted equipment + appearance.
+ * A door-staged warm is only valid for a launch whose signature still matches — changing the
+ * starter hull or its fit after the title staged the warm must not quietly adopt the old
+ * exemplar (its compose would warm the wrong programs); the launch re-begins instead.
+ * Canonicalization (applied identically at mint and at check): trailing empty fitting slots
+ * are trimmed (a bare owned record's `[]` and a live entity's padded `[null × 7]` are the same
+ * empty fit, not an equipment change), and the living hull is normalized to its canonical
+ * record (absent vs default are the same hull, not a change). A genuinely different fitted
+ * entry — including the legacy weapon backfill the live spawn adds to an empty slot — still
+ * differs and reads stale (the safe direction: discard, decodes reuse, redo behind the veil).
+ */
+export function warmPlayerSpecKey(spec) {
+  if (!spec) return null;
+  try {
+    const fittings = Array.isArray(spec.data?.fittings) ? [...spec.data.fittings] : [];
+    while (fittings.length > 0 && fittings[fittings.length - 1] == null) fittings.pop();
+    return JSON.stringify({
+      defId: spec.data?.defId || null,
+      fittings,
+      appearance: spec.data?.appearance || null,
+      livingHull: normalizeLivingHull(spec.data?.livingHull || null, 0),
+    });
+  } catch (_) {
+    return String(spec.data?.defId || '');
+  }
+}
+
+/**
+ * True when a STAMPED warm's player exemplar no longer matches the currently selected
+ * ship+equipment. Shared by the adoption/reuse branches (survival staged, both Adventure
+ * opening claims, and the two menu-stage guards) so no branch can adopt stale player work
+ * from a stamped warm: a present stamp whose current spec resolves to a different key — or
+ * to no spec at all — is stale.
+ *
+ * Scope is stamped warms only. A warm with NO stamp (minted before stamping existed, or
+ * minted with no player spec — a fresh title's empty ownedShips, a meshed-live player) is
+ * never stale by this check and keeps its previous adoption behavior. That is benign: the
+ * opening/survival casts always carry the fixed starter stubs, the cook-time boundary
+ * composes the picked ship itself, and survival self-heals a missed player hull via topUp.
+ */
+function warmPlayerSpecStale(warm, state) {
+  if (!warm || warm.playerSpecKey == null) return false;
+  return warmPlayerSpecKey(cruciblePlayerShipExemplarSpec(state)) !== warm.playerSpecKey;
 }
 
 /** The loading cook's bounded warm roots (see render._parkBoundedWarmRoots). */
@@ -315,24 +356,34 @@ export const warmPaths = {
     const { run, world, contextRestoreSeq } = state;
     const serial = world?.enterSerial;
     const generation = state.render?.admissionRunGeneration;
-    try {
-      for (const { id } of SWARM_DROP_DEFS) {
-        if (await yieldAfterPresent({ signal: state.render?.loadSession?.signal }) === null) return;
-        if (this.state !== state || this._crowdDraw !== crowd || this.vf !== vf
-            || this._contextLost || state.contextRestoreSeq !== contextRestoreSeq
-            || state.mode !== 'flight' || state.run !== run || state.world !== world
-            || world?.enterSerial !== serial || state.render?.admissionRunGeneration !== generation) return;
-        const root = vf.build({
-          id: 'warm:swarm-drop:' + id, type: 'pickup', radius: 2.6, alive: true,
-          data: { kind: 'swarm_drop', swarmDrop: true, dropId: id },
-        });
-        if (!root) continue;
-        try { crowd.warm(root); }
-        finally { disposeDetachedObject(root, state); }
+    // One carrier staging per run/crowd/device scope: concurrent reveal calls share the
+    // in-flight staging, and a completed staging is not rebuilt on a recook or Play Again
+    // reveal in the same run. A staging cut short by a generation change reports incomplete,
+    // evicts, and the next reveal retries. The mid-loop guards below still abort stale work.
+    await sharedWarmRequest(this, '_warmCarrierLedger', 'combat-drop-carriers', async () => {
+      try {
+        for (const { id } of SWARM_DROP_DEFS) {
+          if (await yieldAfterPresent({ signal: state.render?.loadSession?.signal }) === null) return false;
+          if (this.state !== state || this._crowdDraw !== crowd || this.vf !== vf
+              || this._contextLost || state.contextRestoreSeq !== contextRestoreSeq
+              || state.mode !== 'flight' || state.run !== run || state.world !== world
+              || world?.enterSerial !== serial || state.render?.admissionRunGeneration !== generation) return false;
+          const root = vf.build({
+            id: 'warm:swarm-drop:' + id, type: 'pickup', radius: 2.6, alive: true,
+            data: { kind: 'swarm_drop', swarmDrop: true, dropId: id },
+          });
+          if (!root) continue;
+          try { crowd.warm(root); }
+          finally { disposeDetachedObject(root, state); }
+        }
+        return true;
+      } catch (error) {
+        stormWarn('swarm-drop-warm-failed', '[render] Swarm drop carrier warm failed', error);
+        return false;
       }
-    } catch (error) {
-      stormWarn('swarm-drop-warm-failed', '[render] Swarm drop carrier warm failed', error);
-    }
+    }, {
+      scopeExtra: { crowd, vf, run, generation },
+    });
   },
 
   _kickWaveHullDecodeRunway(payload) {
@@ -353,12 +404,34 @@ export const warmPaths = {
     const savedSectorId = data.world && data.world.currentSectorId != null
       ? String(data.world.currentSectorId) : null;
     const bank = this._sectorArchetypeBank;
+    // L06 destination-switch release (B-lite): the bank lease self-retargets in
+    // loadSector and arrival re-derives the cast live, so the before-code defect
+    // was retention of the previous destination's pin. Release that lease on a
+    // switch (also when loadSector is skipped: dest == live sector). Ledger
+    // entries are ~0.5KB descriptors only ({scope,sectorId,assetKeys,settled,
+    // promise->boolean}, warmShared.js:114); the loader owns decoded records
+    // (assetLoader.js admitAuthoredAssetTask runtime.assets:266-308), so deleting
+    // descriptors frees no bytes — no sweep. Retention is bounded by distinct
+    // content keys posted in one title dwell (this seam posts preload+hulk per
+    // preview): re-posts overwrite/join in place by key (sector check
+    // warmShared.js:75 -> fresh ledger.set:114-115 on mismatch; settled joins
+    // re-peek loader residency:91-95), and sector enter clears all three
+    // ledgers wholesale (renderer.js clearDecodeRunwayDedupe:5992-5998).
+    // Null-destination previews are retained until that enter-clear. No generation read.
+    const previousDest = this._savedSectorPreviewDest || null;
+    if (previousDest && savedSectorId !== previousDest) {
+      if (bank && typeof bank.releaseSector === 'function') {
+        try { bank.releaseSector(previousDest, { owner: 'continue' }); }
+        catch (_) { /* lease release is best-effort; loadSector retargets below */ }
+      }
+    }
     if (bank && savedSectorId) if (savedSectorId !== String(this.state?.world?.currentSectorId || '')) bank.loadSector(savedSectorId, { owner: 'continue', state: this.state });
     // Serialized records carry the live `isPlayer` flag the warm skips, so strip it for the
     // file-level decode (the spawned entity still takes the authored-hero path, onto a warm cache).
     if (entities && entities.player && typeof entities.player === 'object') {
       warmSaveEnvelopeEntityDecode(this, Object.assign({}, entities.player, { isPlayer: false }), savedSectorId);
     }
+    this._savedSectorPreviewDest = savedSectorId;
   },
 
   // New-game menu dwell warms only the fixed launch cast. Sector recipe stubs have no live poses,
@@ -394,34 +467,50 @@ export const warmPaths = {
     const sig = `${sectorId}|${seed == null ? '' : seed}|${typeof payload.shipDefId === 'string' ? payload.shipDefId : ''}|${arenaOnly}|${selectedArena ?? ''}`;
     const now = wallNowMs();
     const latch = this._embarkSpecLatch || (this._embarkSpecLatch = { sig: null, at: -Infinity });
-    if (latch.sig === sig && now - latch.at < 2000) return;
-    latch.sig = sig;
-    latch.at = now;
+    const generation = this._rendererGeneration;
+    const admission = state?.render?.admissionRunGeneration;
+    const context = state?.contextRestoreSeq;
+    // The arena retarget lands ahead of suppression: a live geology attempt reads
+    // latch.arenaId in its active check, so this event must publish it even when the
+    // recipe-stub call below is collapsed as a gesture-burst duplicate.
     latch.arenaId = selectedArena;
-    // The opening scene's cast is compile-constant: wasp/mule hulls via the ship lane, the
-    // carrier hulk + evidence spindle through their packaged-prop resolution (a wreck-typed
-    // stub would take the hash-picked residue table instead of the authored slice files).
-    const shipStubs = arenaOnly ? [] : [
-      { type: 'ship', factionId: 'faction_reavers', data: { defId: 'ship_wasp' } },
-      { type: 'ship', factionId: 'faction_free', data: { defId: 'ship_mule' } },
-    ];
-    const placeStubs = arenaOnly ? [] : [
-      { type: 'payload', alive: true, data: { packagedPropFile: 'pods/pod_47a_evidence_spindle.glb', packagedPropSlot: 'pod' } },
-      { type: 'payload', alive: true, data: { packagedPropFile: 'places/place_dead_hulk.glb', packagedPropSlot: 'place' } },
-    ];
-    // The picked starter hull is the one body the first frame must show.
-    if (typeof payload.shipDefId === 'string' && payload.shipDefId) {
-      shipStubs.push({ type: 'ship', data: { defId: payload.shipDefId } });
+    // The latch suppresses only the recipe-stub call, and only for the full signature
+    // on the same renderer/device/load scope. A replacement stage, restored context,
+    // new renderer generation or new admission run must re-prepare immediately, so it
+    // falls through to the per-stage geology ownership check below instead of
+    // returning here; that check (not this latch) dedupes work for one stage.
+    const suppressed = latch.sig === sig && latch.renderer === renderer
+      && latch.generation === generation && latch.context === context && latch.admission === admission
+      && now - latch.at < 2000;
+    if (!suppressed) {
+      latch.sig = sig;
+      latch.at = now;
+      latch.renderer = renderer;
+      latch.generation = generation;
+      latch.context = context;
+      latch.admission = admission;
+      // The opening scene's cast is compile-constant: wasp/mule hulls via the ship lane, the
+      // carrier hulk + evidence spindle through their packaged-prop resolution (a wreck-typed
+      // stub would take the hash-picked residue table instead of the authored slice files).
+      const shipStubs = arenaOnly ? [] : [
+        { type: 'ship', factionId: 'faction_reavers', data: { defId: 'ship_wasp' } },
+        { type: 'ship', factionId: 'faction_free', data: { defId: 'ship_mule' } },
+      ];
+      const placeStubs = arenaOnly ? [] : [
+        { type: 'payload', alive: true, data: { packagedPropFile: 'pods/pod_47a_evidence_spindle.glb', packagedPropSlot: 'pod' } },
+        { type: 'payload', alive: true, data: { packagedPropFile: 'places/place_dead_hulk.glb', packagedPropSlot: 'place' } },
+      ];
+      // The picked starter hull is the one body the first frame must show.
+      if (typeof payload.shipDefId === 'string' && payload.shipDefId) {
+        shipStubs.push({ type: 'ship', data: { defId: payload.shipDefId } });
+      }
+      // Keep the scripted onboarding cohort (raid raider + claims patrol); its faction resolution
+      // matches makeEnemySpawnSpec. Ordinary sector membership is admitted after materialization.
+      const roster = arenaOnly ? [] : scriptedOnboardingRosterRows();
+      this._warmSectorRecipeStubs(placeStubs, shipStubs, roster, sectorId);
     }
-    // Keep the scripted onboarding cohort (raid raider + claims patrol); its faction resolution
-    // matches makeEnemySpawnSpec. Ordinary sector membership is admitted after materialization.
-    const roster = arenaOnly ? [] : scriptedOnboardingRosterRows();
-    this._warmSectorRecipeStubs(placeStubs, shipStubs, roster, sectorId);
 
     if (!stage || selectedArena !== FOUNDRY_ARENA_ID || sectorId !== survivalArenaById(FOUNDRY_ARENA_ID)?.sectorId) return;
-    const generation = this._rendererGeneration;
-    const admission = state.render?.admissionRunGeneration;
-    const context = state.contextRestoreSeq;
     const attempts = this._embarkGeologyWarmAttempts ??= new WeakMap();
     const previous = attempts.get(stage);
     if (previous && previous.renderer === renderer && previous.generation === generation
@@ -440,16 +529,22 @@ export const warmPaths = {
       try {
         // The reserve always asks for these recipe families. Give the selected starter the
         // first turn, then let one optional decode at a time share the setup's visible frames.
+        // A null record is a failed decode, not a warm: keep warming the remaining
+        // independent files, but leave this attempt incomplete so the exact-attempt
+        // guard below releases it and the next external speculation can reoffer it.
+        // No timer or self-retry is queued here.
+        let everyRecord = true;
         for (const { exemplar } of planFoundryGeologyReserve()) {
           if (await afterPresent({ isCurrent: active, signal: state.render?.loadSession?.signal }) === null) return;
           if (!active()) return;
-          await loadAuthoredPart(`${releaseRoot}places/${exemplar.data.placeId}.glb`, {
+          const record = await loadAuthoredPart(`${releaseRoot}places/${exemplar.data.placeId}.glb`, {
             renderer, slot: 'place', optional: true, decodeOnly: true,
             residencyRole: 'swarm-embark-geology-warm',
             isResidencyOwnerActive: active,
           });
+          if (record == null) everyRecord = false;
         }
-        complete = active();
+        complete = everyRecord && active();
       } finally {
         if (!complete && attempts.get(stage) === attempt) attempts.delete(stage);
       }
@@ -797,6 +892,14 @@ export const warmPaths = {
         shipSpecs.push(playerShipSpec);
         warm.playerSpecDefId = playerShipSpec.data && playerShipSpec.data.defId;
       }
+    }
+    // Stamp the player exemplar's equipment signature on either profile (the opening profile
+    // carries its player spec inside warm.shipSpecs): a later title/launch guard compares it
+    // against the then-selected ship+fit and re-begins instead of adopting stale work.
+    {
+      const playerSpec = (profile === 'opening' ? warm.shipSpecs : shipSpecs)
+        .find((spec) => spec && spec.isPlayer === true);
+      if (playerSpec) warm.playerSpecKey = warmPlayerSpecKey(playerSpec);
     }
     // Shared teardown for a failed begin or a failed build continuation: unmark
     // the coverage rows this warm stamped (the deferred lane treats them as
@@ -1269,6 +1372,8 @@ export const warmPaths = {
       const key = authoredPartCacheKey(releaseRoot + file, slot);
       if (requests.has(key)) continue;
       requests.add(key);
+      // Each warm is a separate lifetime. The loader joins shared work, tracks
+      // active consumers and re-admits released or evicted package generations.
       const rawDecodePromise = loadAuthoredPart(releaseRoot + file, {
         renderer,
         slot,
@@ -1437,16 +1542,27 @@ export const warmPaths = {
         // bounded census as a warm begun inside the loading window.
         this._discardEarlyCrucibleWarm();
         const openingWarm = this._menuAdventureOpeningWarm;
-        this._menuAdventureOpeningWarm = null;
-        if (openingWarm && openingWarm.root) {
+        if (openingWarm && openingWarm.root && !warmPlayerSpecStale(openingWarm, state)) {
+          this._menuAdventureOpeningWarm = null;
           this._earlyCrucibleWarm = openingWarm;
-            }
+        } else if (openingWarm) {
+          // The title minted this opening warm for a different starter hull/fit than the one
+          // now launching (the New Game starter dial never re-fires the menu guards): discard
+          // it instead of adopting a stale player exemplar into the ordinary cook's census.
+          this._discardMenuAdventureOpeningWarm?.();
+          this._menuAdventureOpeningWarm = null;
+        }
       } else if (!isSwarmRun(state.run) || (staged.courseWindow && !foundryCourse(state.run))) {
         // Staged for the default ruleset's cast; another ruleset can field the whole roster.
         this._discardEarlyCrucibleWarm();
       } else if (staged.swarmScoped === true
           && !(Number.isInteger(staged.waveBase) && staged.waveBase === swarmRosterWarmWave(state.run))) {
         // A swarm-scoped warm only serves the run whose wave it was minted for.
+        this._discardEarlyCrucibleWarm();
+      } else if (warmPlayerSpecStale(staged, state)) {
+        // The selected ship or its equipment changed after the title staged this warm (or no
+        // player spec resolves anymore): its player exemplar composed the wrong hull/fit.
+        // The new selection can still reuse resident files through the loader.
         this._discardEarlyCrucibleWarm();
       } else {
         // The title's program cache already linked this run's cast: the launch owns it now.
@@ -1457,8 +1573,15 @@ export const warmPaths = {
     }
     if (!survivalRunHoldsArena(state) && !this._earlyCrucibleWarm && this._menuAdventureOpeningWarm?.root) {
       const openingWarm = this._menuAdventureOpeningWarm;
-      this._menuAdventureOpeningWarm = null;
-      this._earlyCrucibleWarm = openingWarm;
+      if (warmPlayerSpecStale(openingWarm, state)) {
+        // Same stale-starter guard as the staged branch above: never claim a title opening
+        // warm minted for a different hull/fit than the launching selection.
+        this._discardMenuAdventureOpeningWarm?.();
+        this._menuAdventureOpeningWarm = null;
+      } else {
+        this._menuAdventureOpeningWarm = null;
+        this._earlyCrucibleWarm = openingWarm;
+      }
     }
     if (state.mode !== 'loading' || !survivalRunHoldsArena(state)) return;
     // The same-sector recook keeps its resident scene and linked programs: nothing to compile.
@@ -1489,7 +1612,15 @@ export const warmPaths = {
     if (held && (!held.root || (!held.root.parent && !(this._rosterPrewarmRoots || []).includes(held.root)))) {
       this._menuAdventureOpeningWarm = null;
     }
-    if (!scene || !state || state.mode !== 'menu' || this._menuAdventureOpeningWarm) return;
+    if (!scene || !state || state.mode !== 'menu') return;
+    if (this._menuAdventureOpeningWarm) {
+      // Reuse the held warm while the selected starter hull+fit still matches the exemplar it
+      // was minted for. A selection change (equipment included) discards it so the re-begin
+      // below mints the current signature instead of adopting stale player work.
+      if (!warmPlayerSpecStale(this._menuAdventureOpeningWarm, state)) return;
+      this._discardMenuAdventureOpeningWarm?.();
+      this._menuAdventureOpeningWarm = null;
+    }
     // A Continue save already has its own envelope-driven sector warm. The fixed harbour
     // opening cast is the wrong working set for that click and only competes with it.
     if (state.menuContinueSavePresent === true) return;
@@ -1531,7 +1662,14 @@ export const warmPaths = {
     // the same dwell also warms the picked arena's sector scene (LOAD-03): the authored bodies,
     // traffic hulls and instanced rock families the first survival cook otherwise links behind the
     // veil. The remembered door press names the room, its sector and its authored seed.
-    if (this._earlyCrucibleWarm) return;
+    if (this._earlyCrucibleWarm) {
+      // Reuse the staged warm while the selected ship+equipment still matches its player
+      // exemplar; a changed selection discards it so the staging below mints the current fit.
+      // (Launch adoption re-checks the same signature — this keeps the menu stage honest too.)
+      if (!warmPlayerSpecStale(this._earlyCrucibleWarm, state)) return;
+      this._discardEarlyCrucibleWarm?.();
+      this._earlyCrucibleWarm = null;
+    }
     try {
       this._warmTitleSwarmRun();
       this._stageSwarmProgramCache(() => (this._dwellYield ? this._dwellYield('roster') : yieldToBrowser()), { menu: true });
@@ -1560,9 +1698,18 @@ export const warmPaths = {
     // A live run owns its scene: mid-run crucible screens share the door ids, so the menu
     // cohort refuses to mint behind flight the same way the roster warm refuses.
     if (state.mode !== 'menu' || survivalRunHoldsArena(state) || this._contextLost === true) return null;
+    // Identical in-flight/resident work is shared, never minted twice: a second begin for the
+    // same sector+seed returns the live warm instead of orphaning a duplicate root.
+    const heldSceneWarm = this._menuSwarmSceneWarm;
+    if (heldSceneWarm && heldSceneWarm.root && heldSceneWarm.sectorId === sectorId
+        && (heldSceneWarm.seed ?? null) === (spec.seed ?? null)
+        && Array.isArray(this._rosterPrewarmRoots) && this._rosterPrewarmRoots.includes(heldSceneWarm.root)) {
+      return heldSceneWarm;
+    }
     const warm = {
       root: new THREE.Group(),
       sectorId,
+      seed: spec.seed ?? null,
       building: true,
     };
     const root = warm.root;

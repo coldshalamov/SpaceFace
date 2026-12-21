@@ -14,7 +14,7 @@ import { save as saveDefinition } from '../src/save/saveSystem.js';
 import { world as worldDefinition } from '../src/systems/world.js';
 import { captureEntityRecord, spawnSpecFromRecord, serializeRecordsBag, deserializeRecordsBag } from '../src/world/worldRecords.js';
 import { isDetachedCapitalPlate } from '../src/combat/capitalPlatePersistence.js';
-import { runNewGameSimBoot } from '../src/core/newGameBoot.js';
+import { createSimTestHost } from '../src/testing/simTestHost.js';
 
 const SECTOR = 'sector_vesta_forge';
 const json = value => JSON.parse(JSON.stringify(value));
@@ -196,16 +196,33 @@ test('Swarm keeps transient arena plates and Last Argument retains its own plate
   finally { last.sim.dispose(); }
 });
 
+// Boot a fresh New Game on the live production host through the public launch route.
+async function bootNewGame(host, seed) {
+  const id = 'capital-plate-new-game';
+  const reply = await host.send(0,
+    { kind: 'mode', mode: 'loading' },
+    { kind: 'rpc', id, op: 'newGameBoot', args: { opts: { seed } } });
+  const ack = reply.rpcAcks?.find((row) => row.id === id);
+  assert.equal(ack?.result?.ok, true, `new game boot refused: ${JSON.stringify(ack)?.slice(0, 300)}`);
+}
+
 test('production New Game boot clears plates, world recipes and prior fight receipts', async () => {
   const h = boot();
+  const host = await createSimTestHost({ seed: 940 });
   try {
     tearAll(h); h.world._commitSectorDurableRecords(SECTOR);
-    await runNewGameSimBoot({ state: h.state, helpers: h.sim.helpers, bus: h.sim.bus,
-      registry: h.sim.registry, opts: { seed: 940 } });
-    assert.equal(slabs(h).length, 0);
-    assert.equal(Object.values(h.state.world.records?.byId || {}).some(r => r.extra?.capitalPlateSource), false);
-    assert.deepEqual(h.state.capitalBossEncounters.fights, {});
-  } finally { h.sim.dispose(); }
+    // Seed the production run with the torn fight's durable records and receipt,
+    // then boot New Game on that same host: the boot must clear all three.
+    host.state.world.records = deserializeRecordsBag(json(serializeRecordsBag(h.state.world.records)));
+    host.state.capitalBossEncounters = { ...host.state.capitalBossEncounters,
+      fights: json(h.state.capitalBossEncounters.fights || {}) };
+    assert.equal(Object.values(host.state.world.records?.byId || {}).some(r => r.extra?.capitalPlateSource), true,
+      'seeded run carries the torn plate recipes before the boot');
+    await bootNewGame(host, 940);
+    assert.equal(host.state.entityList.filter(e => e.alive && isDetachedCapitalPlate(e)).length, 0);
+    assert.equal(Object.values(host.state.world.records?.byId || {}).some(r => r.extra?.capitalPlateSource), false);
+    assert.deepEqual(host.state.capitalBossEncounters.fights, {});
+  } finally { h.sim.dispose(); host.dispose(); }
 });
 
 test('a refused capital tear keeps its cover, then one complete slab pays its mass from the hull', t => {

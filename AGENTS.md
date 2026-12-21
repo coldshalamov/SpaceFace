@@ -46,10 +46,33 @@ each other while they do that.
 
 - The owner's laptop crashes under bursts of heavy processes (page-file and SSD bugchecks). Never burst.
 - Every test or heavy command goes through `node scripts/test-kit/own-tree.mjs --own=<files> -- <cmd>` or
-  `node scripts/fleet/game-lock.mjs run -- <cmd>`. Both take a machine-wide slot. Never run the whole suite.
+  `node scripts/fleet/game-lock.mjs run -- <cmd>`. Named Node tests can run in parallel under a shared
+  Windows memory budget. Keep heavy runs serialized. Never run the whole suite.
+- Compare scene references with `assert.ok(mesh.parent === expected, 'wrong parent')` or compare
+  scalar IDs. Passing a connected scene to an assertion formatter exhausted Windows commit on an
+  expected test failure. Keep failure output small even when testing against old code.
 - Builders check the sim with `npm run -s check:sim:quick`. The 20-repeat `npm run check:sim` is the lead's, once per batch.
 - Never start more than one game. Anything that boots the game runs inside game-lock.
 - `scripts/fleet/host-guard.ps1` kills runaway processes; the fleet runner starts it.
+
+### Clean up as you go
+
+- Whoever starts a job owns its temporary files and processes. The lead takes over cleanup when
+  a child stops or runs out of quota. On resume, check the previous run before starting replacements.
+- Put disposable output in a job-specific folder under the OS temp directory. When a tool requires
+  `.devshots/`, use a dedicated run folder there. Git ignores do not protect against every search
+  or file watcher. Never export a copy of the game into the repo to run a comparison. Use `own-tree`.
+- Reuse scratch space between iterations. Rotate logs and discard superseded captures, extracted
+  assets and temporary browser profiles as soon as they're no longer needed. Keep the useful
+  before/after views, failure cases and anything needed to review, reproduce or resume the work.
+- Scope searches to the source paths you need. Stream large logs or read their tails. If a job's
+  memory use or output keeps growing unexpectedly, stop that job and fix the cause before retrying.
+  Never launch another copy to see if it finishes faster.
+- On success, failure or cancellation, close your browsers, servers and workers and remove your
+  disposable output. Put cleanup in `finally` or an exit trap for unattended tools. Before deleting
+  anything, verify the exact path and ownership. Never sweep shared folders, delete game assets,
+  or assume old or untracked files are disposable. If ownership is unclear, leave the files intact
+  and name the path in the handoff.
 
 ## Who runs the work
 
@@ -59,7 +82,7 @@ lands it.
 - Launched by the director: your brief is your whole assignment. Work in the files it names.
 - Any agent, including a subagent, may hand grunt work or an adversarial review to DeepSeek on the owner's two OpenCode Go accounts: `node scripts/fleet/oc.mjs "<task>"` or `node scripts/fleet/oc.mjs --review "<what to check>"` (they take turns; `--ember` sends the smallest mechanical jobs to Muse Ember 1.1 instead; the caller reviews the result).
 - Not launched by the director: do what the owner asked you, by the rule above.
-- **Foundation first (owner, 12-14).** The current program is [the foundation plan](plans/first-hour/foundation/FOUNDATION.md): converge the engine, saves and repo before any new powers, levels or ships. Its jobs are the foundation rows in `plans/first-hour/fh2-jobs.json` (pick with `node scripts/fleet/fnd-next.mjs`); saves follow [SAVE-STANDARD](plans/first-hour/foundation/SAVE-STANDARD.md). [First hour](plans/first-hour/README.md) and [Build map](build_map.md) describe the game's design.
+- **Foundation first (owner, 12-14).** Start with the [build map boards](build_map.md#production-boards) for product direction and capability routing. The current engineering program is [the foundation plan](plans/first-hour/foundation/FOUNDATION.md): converge the engine, saves and repo before any new powers, levels or ships. Its jobs are the foundation rows in `plans/first-hour/fh2-jobs.json` (pick with `node scripts/fleet/fnd-next.mjs`); saves follow [SAVE-STANDARD](plans/first-hour/foundation/SAVE-STANDARD.md). [First hour](plans/first-hour/README.md) and [Build map](build_map.md) describe the game's design.
 - For unassigned work use the foundation checklist and its picker above. Give one owner the entire change from producer to player. The first-hour briefs, build map and INFERENCE catalogue are design references. Use `fh2-status.mjs` for a named brief or a combined check. [Task router](docs/TASK_ROUTER.md) lists fast checks.
 - The owner's current request and [rulings](design/overhaul/00_RULINGS.md) determine direction. [The game](design/overhaul/01_THE_GAME.md) describes the vision. [Invariants](design/program/engine/INVARIANTS.md), [target](design/program/engine/TARGET.md) and [playable flight](design/overhaul/10_ENGINE.md) describe engineering constraints. Older plans, campaigns, logs and packets are references only. Retrieve history by commit.
 
@@ -106,6 +129,8 @@ Several agents edit this one folder at the same time.
 | Repo map and how the docs fit together | [`docs/ORIENTATION.md`](docs/ORIENTATION.md) |
 | Module owners | [`docs/MODULE_MAP.md`](docs/MODULE_MAP.md), then the nearest `AGENTS.md` |
 | How the engine fits together | [`ARCHITECTURE.md`](ARCHITECTURE.md) |
+| How to add a card, round, enemy, boss, job, place, screen, sound or saved field, step by step | [`docs/BUILD_RECIPES.md`](docs/BUILD_RECIPES.md) |
+| The whole-game direction, the voice, the glossary and the director board | [`build_map.md`](build_map.md#the-whole-game-area-by-area) |
 | What the game should be | [`design/overhaul/`](design/overhaul/README.md) |
 | How a system works (flight, rope, powers, swarm, economy …) | [`docs/systems/`](docs/systems/) — 33 pages, one per system: what the player meets, how it works, the numbers, the traps |
 | Where the work is | [`plans/first-hour/`](plans/first-hour/README.md): `fh2-jobs.json` (assignments and delivery details), `briefs/` (reference by part id) |

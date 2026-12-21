@@ -1,3 +1,5 @@
+import { DynamicLightPool } from '../src/render/dynamicLightPool.js';
+import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
 // Massline render acceptance check.
 //
 // This retains the existing telemetry arc-preview proof and adds the ordinary-release handoff:
@@ -29,6 +31,7 @@ function createHarness({
   tether, arcPreview, throwState, motionReduce = false, flashReduce = false,
 } = {}) {
   const scene = new THREE.Scene();
+  bindNocturneScene(scene, new DynamicLightPool(scene));
   const player = {
     id: 1, type: 'ship', alive: true,
     pos: { x: 0, z: 0 }, vel: { x: 60, z: 0 }, rot: 0, radius: 6, mass: 40,
@@ -228,7 +231,7 @@ function assertRealOrdinaryCutOrderAndResidentPoolTruth() {
   frames(h, 1);                 // cache its exact rendered endpoints/identity
   const baselineSprites = h.system._liveSpriteCount;
   const baselineParticles = h.system.inspect().liveParticles;
-  const baselineLights = h.system._activeLightCount;
+  const baselineLights = h.system.activeEffectLights();
   const baselineStreaks = h.system._liveTrailStreakCount;
   const baselineSnapAge = h.system._tetherCable.snapAge;
   const firstReleaseSerial = h.system._admissionSerial;
@@ -239,7 +242,7 @@ function assertRealOrdinaryCutOrderAndResidentPoolTruth() {
       reason: payload && payload.reason,
       sprites: h.system._liveSpriteCount,
       particles: h.system.inspect().liveParticles,
-      lights: h.system._activeLightCount,
+      lights: h.system.activeEffectLights(),
       streaks: h.system._liveTrailStreakCount,
       snapAge: h.system._tetherCable.snapAge,
       stage: h.system._lastMasslineReleaseVfx.stage,

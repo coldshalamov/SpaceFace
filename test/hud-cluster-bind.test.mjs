@@ -265,7 +265,8 @@ test('flight cluster + Line Ratchet write nothing on steady nudged frames, and a
   try {
     cluster = createFlightCluster({ groups: GROUPS, restSlot: '1' });
     const root = cluster.el;
-    const frame = (i) => cluster.update(clusterModel(i % 2 === 1), null, 1 / 60, false, false);
+    const pilot = {id:1, hull:80, hullMax:100, shield:40, shieldMax:100};
+    const frame = (i) => cluster.update(clusterModel(i % 2 === 1), pilot, 1 / 60, false, false);
     const settle = (frames = 5) => { for (let i = 0; i < frames; i++) frame(i); };
     const steady120 = (label, drive = frame) => {
       writes.length = 0;
@@ -282,7 +283,11 @@ test('flight cluster + Line Ratchet write nothing on steady nudged frames, and a
     assert.equal(findByClass(root, 'orr-ratchet__tooth').filter((n) => n.classList.contains('is-lit')).length, 1,
       '1,000 of the 13,000 tonnes to III light one tooth');
     assert.equal(findByClass(root, 'orr-value').map(n => n.textContent).join('|'), '',
-      'heat is a bar and the spare capacitor dial is gone');
+      'no extra heat or capacitor numerals');
+    const hull = root.querySelector('.sf-integrity__bar-fill--hull');
+    const shield = root.querySelector('.sf-integrity__bar-fill--shield');
+    assert.equal(hull.style.transform, 'translateX(-20.0%)');
+    assert.equal(shield.style.transform, 'translateX(-60.0%)');
     const keys = findByClass(root, 'orr-cluster__key');
     assert.equal(keys.length, 2, 'both power sockets mounted');
     const wipe = keys[1].querySelector('.orr-cluster__cdwipe');
@@ -290,35 +295,36 @@ test('flight cluster + Line Ratchet write nothing on steady nudged frames, and a
     steady120('cluster+ratchet cruising');
 
     // A real change lands through the same live update path.
+    pilot.hull = 90;
+    pilot.shield = 25;
     const changedFrame = (i) => cluster.update(clusterModel(i % 2 === 1, {
       line: { classIndex: 3, tonnageLoggedT: 20_000 }, energy: 30, heat: 0.9,
       ordnance: {
         1: { state: 'ready', key: '1', label: 'Pull', tip: 'Pull things in' },
         2: { state: 'cooldown', cooldown: 0.25 + (i % 2 ? 0.0004 : 0), cooldownSec: 1, key: '2', label: 'Shove', tip: 'Shove things — recharging' },
       },
-    }), null, 1 / 60, false, false);
+    }), pilot, 1 / 60, false, false);
     writes.length = 0;
     changedFrame(0);
     assert.ok(writes.length > 0, 'a changed frame writes');
     for (let i = 0; i < 140; i++) changedFrame(i);
     assert.equal(findByClass(root, 'orr-ratchet__numeral')[0].textContent, 'III', 'the class-up seated a new wheel');
-    assert.equal(root.querySelectorAll('.orr-visor__meter-fill')[2].style.transform, 'translateX(-10.0%)');
+    assert.equal(hull.style.transform, 'translateX(-10.0%)');
+    assert.equal(shield.style.transform, 'translateX(-75.0%)');
     assert.equal(wipe.style['--cd-rem'], '0.750', 'cooldown wipe followed the change');
     steady120('cluster+ratchet after change', changedFrame);
 
     const lock = seconds => cluster.update(clusterModel(false, {
       heat: 0.95, heatLocked: true, heatLockRemainingS: seconds, heatWeaponName: 'Cinder',
-    }), null, 1 / 60, false, false);
+    }), pilot, 1 / 60, false, false);
     lock(0.82);
-    const label = findByClass(root, 'orr-label').find(el => el.textContent === 'Overheated');
-    assert.ok(label, 'a mixed battery shows its aggregate firing lock');
-    const read = findByClass(root, 'orr-value')[0];
-    assert.equal(read.textContent, '0.8s', 'the lock counts down; the bar carries the amount');
+    assert.equal(root.querySelectorAll('.orr-visor__meter-fill').length, 2, 'legacy gun heat cannot create a third meter');
+    assert.doesNotMatch(root.textContent, /Overheated|0\.8s/);
     lock(0.01);
-    assert.equal(read.textContent, '0.1s', 'a live lock never reads zero seconds');
+    assert.doesNotMatch(root.textContent, /Overheated|0\.1s/);
     frame(0);
-    assert.equal(label.textContent, 'Heat');
-    assert.equal(read.textContent, '');
+    assert.equal(hull.style.transform, 'translateX(-10.0%)');
+    assert.equal(shield.style.transform, 'translateX(-75.0%)');
   } finally {
     cluster?.dispose();
     restore();

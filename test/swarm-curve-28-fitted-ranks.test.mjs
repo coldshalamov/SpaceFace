@@ -141,7 +141,7 @@ test('a pilot with a fitted rank sees its card in the Shipworks fitted-ranks pan
     shortcut.click();
     const chooser = mounted.regions.get('.sx-sw__chooser');
     assert.ok(chooser, 'the stage has a chooser region');
-    assert.match(chooser.innerHTML, /Compatible modules/, 'the shortcut opens the module chooser');
+    assert.match(chooser.innerHTML, /Compatible \w+ modules/, 'the shortcut opens the module chooser (its label names the slot: "Compatible Utility modules")');
     assert.match(chooser.innerHTML, /Utility/, 'the chooser is the utility slot\'s list');
     assert.ok(mounted.stage.el.classList.contains('is-choosing'), 'the panel is in its choosing state');
   } finally {

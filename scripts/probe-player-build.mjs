@@ -27,9 +27,9 @@ import { pressNewGame, pressTitleAction } from './lib/titleRoute.mjs';
 import { inspectPlayRouteFrames } from './lib/playRouteFrame.mjs';
 import {
   evaluateContextRecovery, evaluateFlightResume, evaluateFocusChange, evaluateSecondEntryFreshness,
-  findVisibleUiConflicts, planStartupRecovery, readPlayerJourneyUiState, summarizeReleaseEvidence,
+  attemptStartupRecovery, findVisibleUiConflicts, readPlayerJourneyUiState, summarizeReleaseEvidence,
 } from './lib/playerJourney.mjs';
-import { fitFreeStartingGun } from './player-truth/routes.mjs';
+import { fitFreeStartingGun, selectSwarmStarterAndGun } from './player-truth/routes.mjs';
 import { playerBuildViewport, readPlayerBuildOpening, readPlayerBuildResolution, readPngDimensions, waitForPlayerBuildFlightDom } from './lib/playerBuildResolutionEvidence.mjs';
 import { observePlayerFlightCadence } from './lib/playerFlightCadence.mjs';
 import { measureInputLatency } from './measure-input-latency.mjs';
@@ -75,6 +75,7 @@ if (values.help) {
   console.log('  --route-only defaults to 1280x720. Add --small-viewport for a 1024x576 route smoke.');
   console.log('  --route-only --adventure-only checks the cold Adventure chooser, launch, flight, thrust and pause.');
   console.log('  --route-only --swarm-launch-only records the ordinary Swarm reveal and then exits.');
+  console.log('  --route-only accepts --baseline-source=<overlay> to play the frozen sources through both doors.');
   console.log('  Add --baseline-source=.devshots/<overlay>.json.gz --title-dwell-ms=6000 --setup-dwell-ms=4000 to measure cold Launch to submitted thrust.');
   console.log('  --route-only --swarm-again-only [--again-cycles=10] measures public retirement and Again in one session.');
   console.log('  On a player bundle (no source) each cycle retires from the pause, presses Again and checks the HUD speed reaches 20 within 3 s of W.');
@@ -143,7 +144,11 @@ const sourceRoot = existsSync(path.join(webRoot, 'src', 'main.js'));
 const verifyFlightAdapter = chromiumHardware && !sourceRoot && !routeOnly;
 const inputLatencyRate = values['input-latency-rate'] === undefined ? null : Number(values['input-latency-rate']);
 const inputLatencySamples = Number(values['input-latency-samples'] ?? 200);
-const coldLaunch = values['baseline-source'] !== undefined
+// Pinning source for the ordinary two-door check must not select launch-only timing.
+const pinnedRoute = values['baseline-source'] !== undefined && routeOnly && sourceRoot
+  && !swarmLaunchOnly && !swarmAgainOnly && !swarmArena && !matureSwarmCadence && inputLatencyRate === null
+  && values['swarm-menu-cycles'] === undefined;
+const coldLaunch = (values['baseline-source'] !== undefined && !pinnedRoute)
   || values['title-dwell-ms'] !== undefined || values['setup-dwell-ms'] !== undefined;
 if (adventureOnly && (!routeOnly || swarmLaunchOnly || swarmAgainOnly || swarmArena || coldLaunch
     || inputLatencyRate !== null || flightCadence)) {
@@ -397,6 +402,7 @@ function readFlightState() {
   const body = document.body;
   const active = document.activeElement;
   const control = {
+    tick: state?.tick ?? null,
     timestop: hudRoot?.getAttribute('data-sf-timestop') ?? null,
     // A held lock's screen point moves with the world: it shows a live sim while the speed reads 0.
     target: hudRoot?.getAttribute('data-target-xy') || null,
@@ -547,41 +553,30 @@ async function observeFlightOpening(door, beforeLaunch, captureReveal) {
       await launch.click({ timeout: T(15000) });
       return waitForDoor(domReadyMark);
     };
+    const waitForLaunchAfterRetry = async (retrySince) => {
+      deadline = retrySince + T(180000);
+      return waitForLaunch();
+    };
     let observation = await waitForLaunch();
     // A launch can land on the game's startup-failure pane (a missing admission or failed
     // load stage). The ordinary default journey takes the player's Retry once, then refuses.
-    if (observation?.startupFailure && verifyFlightAdapter) {
-      const failure = observation.startupFailure;
-      const plan = planStartupRecovery({ failure });
-      trace(`${door} startup failure (${plan.reason}): ${failure.message || 'no technical detail'}`);
-      let clicked = false;
-      if (plan.action === 'retry') {
+    // attemptStartupRecovery owns the one attempt and its row; this adapter owns the page.
+    observation = await attemptStartupRecovery({
+      observation,
+      door,
+      verifyFlightAdapter,
+      clickRetry: async () => {
         const retry = page.locator('#boot-overlay [data-startup-failure="true"]')
           .getByRole('button', { name: 'Retry', exact: true }).first();
-        try {
-          if (await retry.count() > 0) { await retry.click({ timeout: T(5000) }); clicked = true; }
-        } catch (error) {
-          trace(`Retry click failed: ${String(error?.message || error).slice(0, 160)}`);
-        }
-      }
-      if (clicked) {
-        const retrySince = performance.now();
-        deadline = retrySince + T(180000);
-        observation = await waitForLaunch();
-        const retrySeconds = ((performance.now() - retrySince) / 1000).toFixed(1);
-        if (observation?.startupFailure) {
-          const again = planStartupRecovery({ failure, recoveryAttempted: true });
-          const detail = `${again.reason} (${observation.startupFailure.stage || 'startup'}/${observation.startupFailure.code || 'GAME_START_FAILED'})`;
-          record('STARTUP_RECOVERY', false, detail);
-          throw new Error(`Loading interrupted after Retry: ${detail}`);
-        }
-        record('STARTUP_RECOVERY', true,
-          `Retry recovered ${door} from ${failure.stage || 'startup'}/${failure.code || 'GAME_START_FAILED'} in ${retrySeconds} s`);
-      } else {
-        record('STARTUP_RECOVERY', false,
-          `startup failure without a usable Retry button: ${failure.stage || 'startup'}/${failure.code || 'GAME_START_FAILED'}`);
-      }
-    }
+        if (await retry.count() === 0) return false;
+        await retry.click({ timeout: T(5000) });
+        return true;
+      },
+      waitForLaunch: waitForLaunchAfterRetry,
+      record,
+      trace,
+      now: () => performance.now(),
+    });
     if (observation?.startupFailure) {
       const { code, stage, message } = observation.startupFailure;
       throw new Error(`Loading interrupted (${[stage, code].filter(Boolean).join(' / ') || 'startup'}): ${message || 'no technical detail'}`);
@@ -958,7 +953,8 @@ async function exerciseJourneyContextRecovery() {
     }
     if (recovered.restored && recovered.contextLost === false) {
       await page.waitForFunction(() => {
-        const hold = document.getElementById('sf-world-hold');
+        // WebGL reports restoration before the game releases its modal input lock.
+        const hold = document.getElementById('sf-world-hold') || document.getElementById('runtime-reconnecting');
         const screens = document.getElementById('screens');
         const hud = document.getElementById('hud');
         const overlay = document.getElementById('boot-overlay');
@@ -1143,6 +1139,10 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
   }
   await page.mouse.move(routeOnly ? (viewport.width / 2 + 8) : 520, routeOnly ? (viewport.height / 2 + 2) : 290);
   if (!sourceRoot) await page.evaluate(armControlWitness).catch(() => null);
+  // The picture readback can take several frames. Measure from the actual
+  // key press, then keep the acceleration evidence if we hit scenery.
+  const burnStart = sourceRoot ? await page.evaluate(readFlightState) : null;
+  const burnSamples = [];
   await page.keyboard.down('KeyW');
   const pressedAtMs = await page.evaluate(() => performance.now()).catch(() => null);
   let after;
@@ -1150,8 +1150,15 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
   let thrust = null;
   try {
     if (sourceRoot) {
-      await page.waitForTimeout(T(1600));
-      after = await page.evaluate(readFlightState);
+      const startMs = performance.now();
+      for (const offset of [400, 900, 1600]) {
+        await page.waitForTimeout(T(Math.max(0, startMs + offset - performance.now())));
+        after = await page.evaluate(readFlightState);
+        const move = burnStart.player && after.player
+          ? Math.hypot(after.player.x - burnStart.player.x, after.player.z - burnStart.player.z) : null;
+        burnSamples.push({ ms: Math.round(after.wallAtMs - burnStart.wallAtMs), move, speed: after.player?.speed });
+      }
+      controlTraces.push({ door, before: burnStart.control, beforeSpeed: burnStart.player?.speed, burnSamples, after: after.control });
     } else {
       thrust = await watchThrust(door, before, pressedAtMs);
       after = thrust.after;
@@ -1163,13 +1170,16 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
   } finally {
     await page.keyboard.up('KeyW').catch(() => {});
   }
+  // Keep the two canvas comparisons free of HUD animation. Preserve the actual
+  // pilot view separately after releasing thrust, outside the timed sample.
+  if (routeOnly && process.env.SPACEFACE_ROUTE_HUD === '1') {
+    await captureScreen(afterFrame.replace('.png', '-hud.png'));
+  }
   const image = first && second ? inspectPlayRouteFrames(first, second) : null;
   record(`${door}_FLIGHT`, Boolean(image?.nonblank && image?.moving), image
     ? `${image.texturedBefore}/${image.texturedAfter} textured tiles, ${(image.changedFraction * 100).toFixed(1)}% canvas change`
     : pictureErrors.join(' | '));
   if (sourceRoot) {
-    const move = before.player && after.player
-      ? Math.hypot(after.player.x - before.player.x, after.player.z - before.player.z) : null;
     const simSeconds = start.time !== null && before.time !== null ? before.time - start.time : null;
     const wallSeconds = (before.wallAtMs - start.wallAtMs) / 1000;
     const pace = simSeconds !== null && wallSeconds > 0 ? simSeconds / wallSeconds : null;
@@ -1177,8 +1187,10 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
       `player=${Boolean(before.player)}, bodies=${before.bodies}`);
     record(`${door}_SIM`, pace !== null && pace >= (routeOnly ? 0.75 : 1 / 3),
       `advanced ${simSeconds?.toFixed(2) ?? 'unknown'} sim seconds in ${wallSeconds.toFixed(2)} wall seconds (${pace?.toFixed(3) ?? 'unknown'}×)`);
-    record(`${door}_THRUST`, move !== null && move > 1 && after.player.speed > before.player.speed + 0.5,
-      `moved ${move?.toFixed(2) ?? 'unknown'}, speed ${before.player?.speed.toFixed(1)} → ${after.player?.speed.toFixed(1)}`);
+    const response = burnSamples.find(s => s.move > 1 && s.speed > burnStart.player.speed + 0.5);
+    record(`${door}_THRUST`, Boolean(response && after.player),
+      `speed ${burnStart.player?.speed.toFixed(1)} → ${burnSamples.map(s => s.speed?.toFixed(1)).join(' → ')}, `
+      + (response ? `moved ${response.move.toFixed(2)} by ${response.ms} ms` : 'no acceleration with displacement'));
   } else {
     const pass = Number.isFinite(before.speed) && thrust.onLine;
     const frames = thrust.series.at(-1)?.frames;
@@ -1866,8 +1878,10 @@ try {
   if (chromiumHardware && !coldLaunch && !verifyFlightAdapter) {
     let observed = titleImage ? resolutionEvidence.captures['01-title.png'] : null;
     if (!observed?.gpu?.renderer) {
+      // A cold source boot can still be compiling when the title is already
+      // visible. Don't race a second evaluation against renderer initialization.
       await page.waitForFunction(() => Boolean(window.SF?.state?.render?.gpu?.renderer), null,
-        { timeout: T(8000) }).catch(() => {});
+        { timeout: T(60000) });
       observed = await withPlaywrightDeadline(T(2500), () => new Error('Native backend observation did not respond'),
         () => page.evaluate(readPlayerBuildResolution));
     }
@@ -1906,6 +1920,13 @@ try {
     const launchButton = page.getByRole('button', { name: 'Launch round 1', exact: true });
     await launchButton.waitFor({ state: 'visible', timeout: T(30000) });
     if (swarmArena) await selectSwarmArena();
+    // The release journey makes the door's own selection steps before Launch, so a
+    // yard or starting-gun break fails the shipped route, not only a side check.
+    if (verifyFlightAdapter) {
+      const setup = await selectSwarmStarterAndGun(page, { timeoutMs: T(60000) });
+      record('SWARM_STARTER_SELECTED', true,
+        `${setup.starterId} (${setup.hullId}) with ${setup.gunDefId} starting gun`);
+    }
     if (coldLaunch) await dwellBefore(launchButton, setupDwellMs, 'actualSetupDwellMs');
     const launchSwarm = () => launchButton.click({ timeout: T(30000) });
     const beforeSwarmLaunch = await observeBeforeLaunch();
@@ -2113,7 +2134,8 @@ function writeReport(ok) {
     ablation: sfx === 'footage0' ? { variant: sfx, activation: liveFootageAblation, restore: { status: 'disposable-page' } } : ablation,
     ...(swarmAgainOnly ? { swarmAgainEvidence: swarmAgainEvidence ?? null } : {}),
     ...(swarmAgainSoak ? { swarmAgainSoak } : {}),
-    ...(coldLaunch ? { sourceOverlay: sourceOverlay ?? null, launchDwell,
+    ...((baselineSource || coldLaunch) ? { sourceOverlay: sourceOverlay ?? null } : {}),
+    ...(coldLaunch ? { launchDwell,
       swarmLaunchEvidence: swarmLaunchEvidence ?? { status: 'unavailable', reason: 'Cold launch was not reached' } } : {}),
     swarmArena, swarmSpaceStageEvidence, foundryFirstScreenEvidence,
     ...(inputLatencyRate === null ? {} : { inputLatencyEvidence: inputLatencyEvidence ?? null }),

@@ -125,6 +125,16 @@ function finiteTick(value) {
   return Number.isFinite(value) ? value : null;
 }
 
+function impactIsCurrent(facts, tick, window) {
+  const impactTick = finiteTick(tick);
+  const appliedTick = finiteTick(facts.appliedTick);
+  const holdUntilTick = finiteTick(facts.holdUntilTick);
+  const windowTicks = finiteTick(window) ?? IMPULSE_PROVENANCE_MAX_AGE_TICKS;
+  const age = impactTick != null && appliedTick != null ? impactTick - appliedTick : 0;
+  const held = holdUntilTick != null && impactTick != null && impactTick <= holdUntilTick;
+  return age >= 0 && (held || age <= windowTicks);
+}
+
 /**
  * Why a collision is or is not the pilot's. The same facts always return the same class.
  * A held throw stays indirect for the whole flight; a lapsed window with no hold is stale.
@@ -134,10 +144,6 @@ export function classifyImpactResponsibility(facts = {}) {
   const playerId = facts.playerId ?? null;
   const actorId = facts.actorId ?? null;
   const tag = typeof facts.tag === 'string' ? facts.tag : '';
-  const impactTick = finiteTick(facts.impactTick);
-  const appliedTick = finiteTick(facts.appliedTick);
-  const holdUntilTick = finiteTick(facts.holdUntilTick);
-  const windowTicks = finiteTick(facts.windowTicks) ?? IMPULSE_PROVENANCE_MAX_AGE_TICKS;
   if (playerId == null || actorId !== playerId) {
     return Object.freeze({
       class: 'accidental',
@@ -145,10 +151,7 @@ export function classifyImpactResponsibility(facts = {}) {
       line: 'Not your cause. You are not responsible.',
     });
   }
-  const age = impactTick != null && appliedTick != null ? impactTick - appliedTick : 0;
-  const held = holdUntilTick != null && impactTick != null && impactTick <= holdUntilTick;
-  const fresh = age >= 0 && (held || age <= windowTicks);
-  if (!fresh) {
+  if (!impactIsCurrent(facts, facts.impactTick, facts.windowTicks)) {
     return Object.freeze({
       class: 'stale',
       responsible: false,
@@ -196,6 +199,24 @@ export function impactLinkFromPresentation(presentation, { impactTick = null, pl
     impactTick: finiteTick(impactTick),
     playerId,
   });
+}
+
+// Name the tool in feedback without changing damage, credit or the saved cause.
+// The same thrown body may end in a hull impact or a terrain impact.
+export function playerThrowKind(payload, playerId) {
+  if (!payload || playerId == null || payload.id === playerId) return null;
+  if (payload.killerId != null && payload.killerId !== playerId) return null;
+  if (payload.cause === 'massline_whip' && payload.killerId === playerId) return 'rope';
+  const p = payload.presentation;
+  const cause = p?.cause ?? payload.cause;
+  if (cause !== KillCause.TERRAIN_COLLISION && cause !== KillCause.SHIP_COLLISION
+    && cause !== KillCause.BODY_COLLISION) return null;
+  const link = p?.impactLink;
+  if (link?.actorId !== playerId) return null;
+  // line_throw is a release kick. It does not broaden the tags used by the mine fuze.
+  const kind = link.tag === 'telekinesis' ? 'telekinesis'
+    : isThrownMassTag(link.tag) || link.tag === 'line_throw' ? 'rope' : null;
+  return kind && impactIsCurrent(link, payload.tick) ? kind : null;
 }
 
 // Transient death-to-physical-wreck join. State-scoped ownership avoids save/entity mutations; the

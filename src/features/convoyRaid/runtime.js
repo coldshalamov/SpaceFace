@@ -8,6 +8,7 @@ import { createTrain, synchronizeTrain, planTrainStep, severCoupler, damageCoupl
   markBodyLost, getCouplerGeometry, serializeTrain, restoreTrain, braceTrain } from './train.js';
 import { createRaid, advanceRaid, serializeRaid, restoreRaid } from './controller.js';
 import { SWITCHBACK, SWITCHBACK_RECEIPTS } from './catalog.js';
+import { isSurvivalRunLive } from '../../combat/adventureAttackReaders.js';
 
 const RUNTIMES = new WeakMap();
 const MAX_ACTORS = 12;
@@ -117,7 +118,7 @@ export function createConvoyRaidSystem({ makeShipEntitySpec, makeEnemySpawnSpec 
     requestOffer() {
       const s = this._state, store = storeOf(s), p = s.entities?.get(s.playerId), entry = switchbackEntryPoint();
       if (s.mode !== 'flight' || s.world?.currentSectorId !== SWITCHBACK.sectorId || !live(p)
-        || s.run?.kind === 'survival' && s.run.phase !== 'inactive' || s.physicsVenue?.active
+        || isSurvivalRunLive(s.run) || s.physicsVenue?.active
         || store.offered || store.active || store.receipts.length || s.simTime < store.nextOfferAt
         || Math.hypot(p.pos.x - entry.x, p.pos.z - entry.z) > SWITCHBACK.entryRadius) return false;
       const director = this._owner('encounterDirector');

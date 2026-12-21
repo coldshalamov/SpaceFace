@@ -8,7 +8,7 @@
 //   3. Derelict Wrecks: Eerie zero-G dead-drift tumbling, venting decompression micro-puffs, and
 //      intermittent electrical short-circuit arc discharges.
 //   4. Dock Pulse: berthing is two-sided — the centrifuge eases while the berth seats (and surges
-//      on release) with a sub-percent contact thump, matched to the docked station by stationId.
+//      on release) matched to the docked station by stationId.
 //      Ring rates are size-scaled (ω = √(a/r)) so big stations turn slower for the same gravity.
 //   5. Gate Departure Pulse: a committed gate jump plays on the departure gate — the aperture
 //      swells, runs hot through the tunnel, and collapses behind the departing hull — so leaving
@@ -19,6 +19,10 @@
 import { resolveStationSideEventVfxProfile } from './stationSideEventVfx.js';
 import { applyYardLoaderPose, yardLoaderFor } from './machineVisuals.js';
 import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
+
+// The packed lamp batch reads the same accepted work as the crane.
+const loadingByRoot = new WeakMap();
+export function stationLoadingWork(root) { return loadingByRoot.get(root); }
 
 function hashId(id) {
   const s = String(id || '');
@@ -293,6 +297,7 @@ export function createInfrastructureMotionTracker() {
 
   function bindEvents(bus) {
     if (!bus || typeof bus.on !== 'function') return;
+    busSubscribers.push(bus.on('sector:enter', resetWork));
     busSubscribers.push(bus.on('dock:docked', onDocked));
     busSubscribers.push(bus.on('dock:undocked', onUndocked));
     busSubscribers.push(bus.on('gate:verdict', (payload) => {
@@ -339,6 +344,10 @@ export function createInfrastructureMotionTracker() {
       if (typeof unsub === 'function') unsub();
     }
     busSubscribers = [];
+    resetWork();
+  }
+
+  function resetWork() {
     for (const rec of infrastructureStates.values()) releaseInfrastructureRefs(rec);
     infrastructureStates.clear();
     dockPulse.stationId = null;
@@ -408,7 +417,15 @@ export function createInfrastructureMotionTracker() {
 
   function writeStationArms(rec, pose, slideWu = 0) {
     const loader = yardLoaderFor(rec.boundaryRoot);
-    if (loader && (pose || loader.moving)) applyYardLoaderPose(loader, pose);
+    if (loader && (pose || loader.moving)) {
+      const yaw = pose?.yaw || 0, elbow = pose?.elbow || 0;
+      if (rec.loader !== loader || rec.yaw !== yaw || rec.elbow !== elbow || loader.moving !== !!pose) {
+        applyYardLoaderPose(loader, pose);
+        rec.loader = loader;
+        rec.yaw = yaw;
+        rec.elbow = elbow;
+      }
+    }
     if (!rec.armNodes) return;
     for (const a of rec.armNodes) {
       a.node.rotation.y = a.baseY + (pose?.yaw || 0);
@@ -421,6 +438,8 @@ export function createInfrastructureMotionTracker() {
   function releaseInfrastructureRefs(rec) {
     if (!rec) return;
     if (rec.armScanned) writeStationArms(rec, null);
+    if (rec.boundaryRoot) loadingByRoot.delete(rec.boundaryRoot);
+    rec.loader = null;
     dropBoundaryIndex(rec);
     rec.dishNodes = null;
     rec.dishScanned = false;
@@ -429,9 +448,8 @@ export function createInfrastructureMotionTracker() {
   }
 
   function updateGateMotion(entity, mesh, simTime, frameDt, playerEntity, options = {}) {
-    if (!entity || !mesh) return;
-    const dt = Math.min(0.05, Math.max(0.001, frameDt));
-    const animDt = Math.max(0, frameDt); // the WorldFrame dt: 0 while the world is held
+    if (!entity || !mesh || mesh.visible === false) return;
+    const animDt = Math.min(0.1, Math.max(0, frameDt || 0));
     const rec = getState(entity.id);
     noteBoundaryRoot(rec, mesh);
     const reducedMotion = typeof options.reducedMotion === 'boolean'
@@ -461,10 +479,10 @@ export function createInfrastructureMotionTracker() {
       }
     }
     rec.portalSwirl += swirlSpeed * (jumpResp ? jumpResp.swirlMul : 1) * animDt;
-    rec.animTime = rec.animTime == null ? (Number.isFinite(simTime) ? simTime : 0) : (rec.animTime + animDt);
+
 
     // Portal breathing & expansion
-    const breath = Math.sin(rec.animTime * 2.2 + rec.phase) * (0.04 + approachFactor * 0.08);
+    const breath = Math.sin(simTime * 2.2 + rec.phase) * (0.04 + approachFactor * 0.08);
     rec.portalScale = (1.0 + breath) * (jumpResp ? jumpResp.scaleMul : 1.0);
     const glowMul = jumpResp ? jumpResp.glowMul : 1.0;
 
@@ -483,7 +501,7 @@ export function createInfrastructureMotionTracker() {
         lens.rotation.z = rec.portalSwirl * 1.35;
         const lensMat = lens.material;
         if (lensMat && lensMat.uniforms && lensMat.uniforms.uTime) {
-          lensMat.uniforms.uTime.value = rec.animTime * (reducedMotion ? 0.25 : 1.0);
+          lensMat.uniforms.uTime.value = simTime * (reducedMotion ? 0.25 : 1.0);
         }
       }
       if (portal) {
@@ -514,9 +532,8 @@ export function createInfrastructureMotionTracker() {
   }
 
   function updateStationMotion(entity, mesh, simTime, frameDt, options = {}) {
-    if (!entity || !mesh) return;
-    const dt = Math.min(0.05, Math.max(0.001, frameDt));
-    const animDt = Math.max(0, frameDt); // the WorldFrame dt: 0 while the world is held
+    if (!entity || !mesh || mesh.visible === false) return;
+    const animDt = Math.min(0.1, Math.max(0, frameDt || 0));
     const rec = getState(entity.id);
     noteBoundaryRoot(rec, mesh);
     const reducedMotion = typeof options.reducedMotion === 'boolean'
@@ -527,15 +544,13 @@ export function createInfrastructureMotionTracker() {
     // size-scaled so big rings turn slower for the same perceived gravity.
     let ringRate = (0.03 + rec.dishSweepSpeed * 0.04)
       * resolveRingSizeFactor(entity.radius);
-    // Berthing pulse for the station being docked at (matched by stationId or entity id).
-    let scalePing = 1;
+    // Keep feedback on the rings. Scaling the station moves fixed berth markers.
     const data = entity.data || {};
     if (dockPulse.t0 >= 0 && dockPulse.stationId != null && !reducedMotion) {
       const sid = data.stationId != null ? String(data.stationId) : null;
       if (sid === dockPulse.stationId || String(entity.id) === dockPulse.stationId) {
         const age = simTime - dockPulse.t0;
         ringRate = resolveDockRingRate(ringRate, dockPulse.kind, age);
-        scalePing = resolveDockScalePing(dockPulse.kind, age);
       }
     }
     if (gatePulse.t0 >= 0 && simTime - gatePulse.t0 < 2 && !reducedMotion) {
@@ -552,12 +567,12 @@ export function createInfrastructureMotionTracker() {
         ring1.rotation.z += ringRate * animDt;
       }
       const ring2 = mesh.userData && mesh.userData.ring2;
-      if (ring2) {
+      if (ring2 && !ring2.userData?.gapLocked) {
         ring2.rotation.z -= ringRate * 0.7 * animDt;
-      } else if (mesh.children) {
+      } else if (!ring2 && mesh.children) {
         // Fallback: name-matched secondary ring (procedural builds register userData.ring2).
         for (const child of mesh.children) {
-          if (child.name && child.name.indexOf('ring2') >= 0) {
+          if (!child.userData?.gapLocked && child.name && child.name.indexOf('ring2') >= 0) {
             child.rotation.z -= ringRate * 0.7 * animDt;
           }
         }
@@ -572,7 +587,7 @@ export function createInfrastructureMotionTracker() {
         for (const child of mesh.children) {
           const n = child.name ? child.name.toLowerCase() : '';
           if ((n.indexOf('dish') >= 0 || n.indexOf('radar') >= 0 || n.indexOf('antenna') >= 0)
-              && child.rotation) {
+              && child.rotation && !child.isMesh) {
             if (!rec.dishNodes) rec.dishNodes = [];
             rec.dishNodes.push({
               node: child,
@@ -585,8 +600,7 @@ export function createInfrastructureMotionTracker() {
     if (rec.dishNodes) {
       // Dishes keep sweeping through a berthing — they are tracking the arrival, not holding
       // with the ring. Traffic control watches closest exactly when the ring stands down.
-      rec.dishTime = rec.dishTime == null ? (Number.isFinite(simTime) ? simTime : 0) : (rec.dishTime + animDt);
-      const sweep = reducedMotion ? 0 : Math.sin(rec.dishTime * rec.dishSweepSpeed + rec.phase) * 1.2;
+      const sweep = reducedMotion ? 0 : Math.sin(simTime * rec.dishSweepSpeed + rec.phase) * 1.2;
       for (let i = 0; i < rec.dishNodes.length; i++) {
         const d = rec.dishNodes[i];
         d.node.rotation.y = d.baseY + sweep;
@@ -601,7 +615,7 @@ export function createInfrastructureMotionTracker() {
       if (mesh.children) {
         for (const child of mesh.children) {
           const n = child.name ? String(child.name) : '';
-          if (n && ARM_NODE_PATTERN.test(n) && child.rotation) {
+          if (n && ARM_NODE_PATTERN.test(n) && child.rotation && !child.isMesh && !child.userData?.gapLocked) {
             if (!rec.armNodes) rec.armNodes = [];
             rec.armNodes.push({
               node: child,
@@ -616,6 +630,7 @@ export function createInfrastructureMotionTracker() {
     const armStationId = data.stationId != null ? String(data.stationId) : String(entity.id);
     rec.stationId = armStationId;
     const work = armWork.get(armStationId) || armWork.get(String(entity.id)) || null;
+    if (!work) loadingByRoot.delete(mesh);
     if (work) {
       const articulation = resolveStationArmArticulation(work.kind);
       const durationS = work.durationS || 30;
@@ -625,6 +640,10 @@ export function createInfrastructureMotionTracker() {
         const stationRot = Number.isFinite(entity.rot) ? entity.rot : 0;
         const bearingLocal = work.bearing - stationRot;
         const pose = resolveStationArmPose(articulation, age, durationS, bearingLocal, reducedMotion, work.pose);
+        if (work.kind === 'hauler_dock' || work.kind === 'cargo_tractor') {
+          work.localBearing = bearingLocal;
+          loadingByRoot.set(mesh, work);
+        } else loadingByRoot.delete(mesh);
         const slideWu = Math.max(2, Math.min(24, (Number(entity.radius) || 10) * 0.3));
         writeStationArms(rec, pose, slideWu);
       } else {
@@ -632,36 +651,21 @@ export function createInfrastructureMotionTracker() {
         writeStationArms(rec, null);
         work.settledS = simTime;
         armWork.delete(work.stationId);
+        loadingByRoot.delete(mesh);
       }
     }
 
-    // Dock contact thump on the root scale (multiplicative off the captured base — the fence
-    // never writes scale, so this cannot drift against pose updates).
-    if (mesh.scale && (scalePing !== 1 || rec.stationScaleDirty)) {
-      if (!Number.isFinite(rec.stationBaseX)) {
-        rec.stationBaseX = Number.isFinite(mesh.scale.x) ? mesh.scale.x : 1;
-        rec.stationBaseY = Number.isFinite(mesh.scale.y) ? mesh.scale.y : 1;
-        rec.stationBaseZ = Number.isFinite(mesh.scale.z) ? mesh.scale.z : 1;
-      }
-      if (typeof mesh.scale.set === 'function') {
-        mesh.scale.set(rec.stationBaseX * scalePing, rec.stationBaseY * scalePing, rec.stationBaseZ * scalePing);
-      } else if (typeof mesh.scale.setScalar === 'function') {
-        mesh.scale.setScalar(rec.stationBaseX * scalePing);
-      }
-      // Static-presentation station roots keep matrixAutoUpdate=false (PERF-59): the pulse is a
-      // transform write, so compose it here or the walk never sees it.
-      if (mesh.matrixAutoUpdate === false) mesh.updateMatrix();
-      rec.stationScaleDirty = scalePing !== 1;
-    }
   }
 
   function updateWreckMotion(entity, mesh, simTime, frameDt, options = {}) {
-    if (!entity || !mesh) return;
+    if (!entity || !mesh || mesh.visible === false) return;
     // Fractures already inherit the actual parent's pose. The generic
     // drifting hulk and electrical jolt would put the cut edge off its rope.
+    // A workfleet assembly has sealed physical joints. Never layer hulk drift or
+    // random discharge on the accepted slide (including its blocked pose).
+    if (entity.data?.ceresWorkfleetRole) return;
     if (entity.data?.fracturePiece && entity.data.fractureVisual?.sourceId != null) return;
-    const dt = Math.min(0.05, Math.max(0.001, frameDt));
-    const animDt = Math.max(0, frameDt); // the WorldFrame dt: 0 while the world is held
+    const animDt = Math.min(0.1, Math.max(0, frameDt || 0));
     const rec = getState(entity.id);
     noteBoundaryRoot(rec, mesh);
     const reducedMotion = typeof options.reducedMotion === 'boolean'
@@ -717,9 +721,8 @@ export function createInfrastructureMotionTracker() {
       if (!reducedMotion && !boundHulk && mesh.userData?.freeAttitude !== true) {
         const body = (mesh.children && mesh.children[0]) || mesh;
         const jolt = rec.arcIntensity * rec.arcIntensity * 0.028;
-        rec.joltTime = rec.joltTime == null ? (Number.isFinite(simTime) ? simTime : 0) : (rec.joltTime + animDt);
-        body.rotation.y += Math.sin(rec.joltTime * 71.0 + rec.phase) * jolt;
-        body.rotation.z += Math.cos(rec.joltTime * 83.0 + rec.phase * 1.7) * jolt;
+        body.rotation.y += Math.sin(simTime * 71.0 + rec.phase) * jolt;
+        body.rotation.z += Math.cos(simTime * 83.0 + rec.phase * 1.7) * jolt;
       }
     }
   }

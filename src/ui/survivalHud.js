@@ -47,18 +47,19 @@ import { loadCrucibleMeta } from '../systems/survivalRecords.js';
 import { ENEMY_JOB_WORDS, castJobs } from '../data/enemyJobs.js';
 import { CONTACT_JOB_PALETTE, CONTACT_ROLE_GLYPHS } from './map/tacticalMapGrammar.js';
 import { isSwarmGlass, isSwarmHudActive } from './swarmGlass.js';
+import { flightWarningByState } from './hudAvoidRects.js';
 import {
+  SWARM_AWARD_NOTCH_S,
   SWARM_HUD_BODY_CLASS,
   SWARM_PICK_PULSE_S,
   SWARM_ROOM_KILL_FLASH_S,
-  SWARM_ROOM_KILL_MULTIPLIER,
+  awardRoomPay,
   formatRoomMultiplier,
   formatSwarmPickLabel,
   formatSwarmRoundKicker,
   formatSwarmRoundName,
-  isRoomKillCausePhrase,
 } from './swarmHudLayer.js';
-import { getSwarmTeaching, SWARM_TEACH_MECHANIC, repeatsLiveTeachingVerb, visibleTeachingCardId } from './swarmTeaching.js';
+import { getSwarmTeaching, SWARM_TEACH_MECHANIC, repeatsLiveTeachingVerb } from './swarmTeaching.js';
 import { SWARM_TEACHING_LADDER_ROUNDS } from '../data/swarmTeaching.js';
 import { championNameplateFor } from './hudBrackets.js';
 
@@ -74,6 +75,8 @@ export const CAST_ANNOUNCE_S = 3.2;
 export const ROUND_BANNER_S = 2;
 /** Show the tactical counter hint only on a player's first few Swarm runs. */
 export const CAST_ANSWER_RUN_LIMIT = 3;
+/** Scrap receipts this close together seat as one notch, in sim seconds. */
+export const AWARD_JOIN_S = 0.35;
 
 export function shouldShowCastAnswer(profile = null) {
   if (!profile || !Array.isArray(profile.history)) return true;
@@ -285,18 +288,15 @@ export function chainCauseBadge(cause, step) {
 }
 
 /**
- * FX-20: the run display's feed from the transient lane. `swarmJuiceHud.js` publishes its beat
- * (banner, call, clear, a teaching question) and its boss model here; the ONE run display
- * (`swarmHudLayer.js`, framed by uiRoot, composed by `survivalHud.swarmRunView`) reads it, so
- * there is one Boss Machine-Plate, one Chain readout and one thing at a time in the top-centre
- * lane. Purely UI-side presentation state — never persisted, never writes state.run.
+ * What the event layer (`swarmJuiceHud.js`) tells the one run plate (`swarmHudLayer.js`): which
+ * event line holds the top-centre lane, and the boss facts that arrive as events. The event layer
+ * writes it and the view below reads it.
+ * Purely UI-side presentation state — never persisted, never writes state.run.
  */
 export const swarmChainBridge = {
   bannerActive: false,
   subCallActive: false,
   clearActive: false,
-  /** The centre banner is asking the round's question: the one teaching voice on the glass. */
-  teachingBanner: false,
   bossHp: null,
   bossMove: '',
   bossInstruction: '',
@@ -304,36 +304,21 @@ export const swarmChainBridge = {
   bossDownUntil: 0,
 };
 
-/** Empty the bridge at a run, restart or game-kind boundary: nothing crosses into the next run. */
-export function resetSwarmChainBridge() {
+/**
+ * Clear the bridge for the next run. `keepBoss` is for a run that just ended: its plate stays up
+ * through the results, and a shared boss bar must not jump because its census was dropped.
+ */
+export function resetSwarmChainBridge({ keepBoss = false } = {}) {
   swarmChainBridge.bannerActive = false;
   swarmChainBridge.subCallActive = false;
   swarmChainBridge.clearActive = false;
-  swarmChainBridge.teachingBanner = false;
+  if (keepBoss) return;
   swarmChainBridge.bossHp = null;
   swarmChainBridge.bossMove = '';
   swarmChainBridge.bossInstruction = '';
   swarmChainBridge.bossMoveUntil = 0;
   swarmChainBridge.bossDownUntil = 0;
 }
-
-/** A hull at or under this fraction is a lethal warning: it outranks every reward on the glass. */
-export const SWARM_LETHAL_HULL_FRAC = 0.25;
-
-/** True while the player's own hull reads as a lethal warning. */
-export function playerHullLethal(state) {
-  const player = state && state.entities && typeof state.entities.get === 'function'
-    ? state.entities.get(state.playerId) : null;
-  if (!player || player.alive === false) return false;
-  const max = Number.isFinite(player.hullMax) ? player.hullMax
-    : Number.isFinite(player.data && player.data.hullMax) ? player.data.hullMax : 0;
-  return max > 0 && Number.isFinite(player.hull) && player.hull / max <= SWARM_LETHAL_HULL_FRAC;
-}
-
-/** FX-20 earned award: receipts this soon after a notch seats (sim s) join it, summed. */
-export const SWARM_AWARD_JOIN_S = 0.45;
-/** How long a seated notch lives: it holds, then travels into the total (CSS runs the same 0.9 s). */
-export const SWARM_AWARD_HOLD_S = 0.9;
 
 /**
  * Plain-language style / chain readout model (design/overhaul/04_SWARM.md §4):
@@ -627,9 +612,10 @@ export const survivalHud = {
     this._foundryGuidance = new Map();
     this._death = null;
     this._lastTells = [];
-    // The top-centre lane bridge is a singleton; a fresh HUD must not inherit the last run's
-    // banner/clear state (the chain would hide behind a beat nobody is playing) or its boss.
+    // The bridge is a singleton; a fresh HUD must not inherit the last run's boss or banner state.
     resetSwarmChainBridge();
+    this._clearAward();
+    this._swarmRunLive = false;
     // The style figure's memo (see update): the three printed numbers it was built from, and the
     // composed line. NaN forces one rebuild on the first frame a combo is live.
     this._stylePts = NaN;
@@ -661,7 +647,6 @@ export const survivalHud = {
     this._phaseEnteredAt = 0;
     this._bossBuildUntil = -1;
     this._bossBuildName = '';
-    this._award = null;
     this._swarmView = Object.create(null);
     this._swarmView.look = rememberedSwarmPilot();
     this._pilotQuipUntil = -1;
@@ -679,9 +664,11 @@ export const survivalHud = {
     this._unsubs.push(this.bus.on('run:awarded', (p) => this._onAwarded(p)));
     this._unsubs.push(this.bus.on('run:levelUp', (p) => this._onLevelUp(p)));
     this._unsubs.push(this.bus.on('run:started', () => {
-      // The run display (uiRoot) drops its plate on this edge; the next frame seats the new run's
-      // actual values, including a resumed run, without rolling down from the last score. No
-      // award from the last run may replay on the retry.
+      // The new run's receipts start landing now. A later frame must not mistake it for the old run
+      // leaving and wipe them.
+      this._swarmRunLive = false;
+      resetSwarmChainBridge();
+      this._clearAward();
       this._clearEarn();
       this._swarmView.look = rememberedSwarmPilot();
       this._pilotQuipUntil = this._swarmView.look ? (this.state.simTime || 0) + 3.6 : -1;
@@ -718,13 +705,14 @@ export const survivalHud = {
       this._phaseTracked = null;
       this._phaseEnteredAt = 0;
     }));
-    const clearRunChrome = () => {
+    // The run's plate stands through its results; only the flight chrome leaves with the fight.
+    this._unsubs.push(this.bus.on('run:ended', () => this._clearSwarmBodyClasses()));
+    const leaveRun = () => {
       this._clearSwarmBodyClasses();
-      this._award = null;
+      this._clearSwarmRun();
     };
-    this._unsubs.push(this.bus.on('run:ended', clearRunChrome));
-    this._unsubs.push(this.bus.on('game:exitToMenu', clearRunChrome));
-    this._unsubs.push(this.bus.on('save:restoring', clearRunChrome));
+    this._unsubs.push(this.bus.on('game:exitToMenu', leaveRun));
+    this._unsubs.push(this.bus.on('save:restoring', leaveRun));
     this._unsubs.push(this.bus.on('run:wavePlanned', (p) => this._onWavePlanned(p)));
     this._unsubs.push(this.bus.on('run:waveProgress', (p) => this._onWaveProgress(p)));
     this._unsubs.push(this.bus.on('encounter:castAnnounced', (p) => this._onCastAnnounced(p)));
@@ -774,7 +762,7 @@ export const survivalHud = {
   newGame() {
     this._clearEarn();
     this._clearSwarmBodyClasses();
-    this._award = null;
+    this._clearSwarmRun();
     this._waveProgress = null;
     this._foundryGuidance?.clear();
     this._death = null;
@@ -829,11 +817,11 @@ export const survivalHud = {
       return;
     }
 
-    // DEMO-SWARM-HUD-2 / FX-20: Swarm draws on its one run display (.sf-swhud), mounted by uiRoot
-    // and composed by swarmRunView below, never the old top-left .sf-crun card. Keep .sf-crun
-    // hidden and pay zero writes to it in Swarm mode.
     if (isSwarmRuleset(run.ruleset)) {
+      // A Swarm run's plate is drawn by the UI route (uiRoot.frame -> swarmHudLayer), never by this
+      // card. Keep the view current here and pay zero writes to .sf-crun.
       this._hide();
+      if (swarmHud) this._buildSwarmView(st, run);
       return;
     }
 
@@ -1026,19 +1014,52 @@ export const survivalHud = {
     }
   },
 
-  // ---- Swarm run display (DEMO-SWARM-HUD-2, FX-20) -----------------------------
+  // ---- Swarm run view (drawn by swarmHudLayer) ------------------------------
 
   /**
-   * Compose the run display's flat view for a live Swarm run, or null outside one. uiRoot calls
-   * this every presented frame (flight, pause, dock, victory) right after swarmJuiceHud publishes
-   * its boss model, then hands the view to the one swarmHudLayer it owns. Read-only.
+   * The current Swarm run's view for the one run plate, rebuilt from state and receipts at the
+   * moment of drawing. It answers in flight, paused, docked and on the results; null means no
+   * Swarm run is on, and the plate leaves the glass.
    */
   swarmRunView(state) {
     const st = state || this.state;
-    const run = st && st.run;
-    if (!this._swarmView || !run || run.kind !== 'survival' || run.phase === 'inactive'
-      || !isSwarmRuleset(run.ruleset)) return null;
+    if (!this._swarmView || !isSwarmGlass(st) || st.mode === 'menu' || st.mode === 'loading') {
+      // Victory ends with no `run:ended`, so leaving a run is also read from state.
+      if (this._swarmRunLive) this._clearSwarmRun();
+      return null;
+    }
+    this._swarmRunLive = true;
+    return this._buildSwarmView(st, st.run);
+  },
+
+  /** Forget everything the plate showed for the run that just left. */
+  _clearSwarmRun() {
+    this._swarmRunLive = false;
+    this._onChainBroken();
+    this._clearAward();
+    this._stopSwarmTransients();
+    this._levelRidePending = 0;
+    this._pilotQuipUntil = -1;
+    this._bossBuildUntil = -1;
+    this._bossBuildName = '';
+    this._death = null;
+    resetSwarmChainBridge();
+  },
+
+  /** A pause or a dock stops the short flashes; they never resume half-played. */
+  _stopSwarmTransients() {
+    this._levelRideUntil = -1;
+    this._xpFlashUntil = -1;
+    this._pickPulseUntil = -1;
+    this._roomMultUntil = -1;
+  },
+
+  _buildSwarmView(st, run) {
     const simTime = Number.isFinite(st.simTime) ? st.simTime : 0;
+    const inFlight = st.mode === 'flight' && !(st.ui && st.ui.docked);
+    // The fight is over, but the run's plate still stands behind the result.
+    const terminal = run.phase === 'victory' || run.phase === 'ended';
+    if (!inFlight) this._stopSwarmTransients();
     if (this._phaseTracked !== run.phase) {
       this._phaseTracked = run.phase;
       this._phaseEnteredAt = simTime;
@@ -1062,10 +1083,10 @@ export const survivalHud = {
     // DEMO-SWARM-UX-2: the round-clear summary shows alone first; a level-up card that lands in
     // the same beat waits for the summary to clear, then takes its own 1.2 s. The level number
     // and gear are never read through the summary.
-    const clearUp = !!swarmChainBridge.clearActive;
+    const clearUp = inFlight && !!swarmChainBridge.clearActive;
     if (clearUp && this._levelRideLevel > 0 && simTime <= this._levelRideUntil) {
       this._levelRidePending = this._levelRideLevel;
-    } else if (!clearUp && this._levelRidePending > 0) {
+    } else if (inFlight && !clearUp && this._levelRidePending > 0) {
       this._levelRideLevel = this._levelRidePending;
       this._levelRidePending = 0;
       this._levelRideUntil = simTime + LEVEL_RIDE_S;
@@ -1074,7 +1095,7 @@ export const survivalHud = {
       ? `LEVEL ${this._levelRideLevel}` : '';
     // One opening line on the existing HUD rail. A level or a clear always takes priority.
     if (clearUp || v.levelRideText) this._pilotQuipUntil = -1;
-    v.pilotQuip = simTime < this._pilotQuipUntil ? v.look.quip : '';
+    v.pilotQuip = inFlight && simTime < this._pilotQuipUntil ? v.look.quip : '';
     const banked = run.pilot && Number.isInteger(run.pilot.banked) ? Math.max(0, run.pilot.banked) : 0;
     const pickPulsing = banked > 0 && simTime <= this._pickPulseUntil;
     v.banked = banked;
@@ -1095,13 +1116,16 @@ export const survivalHud = {
     const fallbackArena = run.arenaId === 'helios_core' ? 'Madame Kiln’s Foundry' : 'Arena';
 
     v.bossBuildName = simTime < this._bossBuildUntil ? this._bossBuildName : '';
-    v.bannerOwnsTop = !!swarmChainBridge.bannerActive;
-    v.subCallActive = !!swarmChainBridge.subCallActive;
+    // Event lines only draw in flight, so outside it none can hold the chain's seat.
+    v.bannerOwnsTop = inFlight && !!swarmChainBridge.bannerActive;
+    v.subCallActive = inFlight && !!swarmChainBridge.subCallActive;
 
     const bridgeBoss = swarmChainBridge.bossHp && simTime >= (swarmChainBridge.bossDownUntil || 0)
       ? swarmChainBridge.bossHp : null;
-    const entityBoss = run.phase === 'active' ? this._bossVitals(st) : null;
-    const liveBoss = run.phase === 'active' && (bridgeBoss || entityBoss);
+    // A boss still standing when the run ends keeps its bar behind the result.
+    const bossPhase = run.phase === 'active' || terminal;
+    const entityBoss = bossPhase ? this._bossVitals(st) : null;
+    const liveBoss = bossPhase && (bridgeBoss || entityBoss);
     if (liveBoss) {
       v.bossVisible = true;
       const liveName = entityBoss && (entityBoss.name || planForWave?.swarm?.bossLabel);
@@ -1209,7 +1233,11 @@ export const survivalHud = {
           || waveProgress?.completionKind === 'cohort'
           || (Number.isFinite(run.threatBudget) && run.threatBudget > 0)
         );
-        if (cores) {
+        if (terminal) {
+          // The round is over: no count is owed and no clock runs.
+          v.roundNum = '';
+          v.roundUnit = '';
+        } else if (cores) {
           v.roundNum = `${waveProgress.found || 0}/${waveProgress.total}`;
           v.roundUnit = 'cores';
         } else if (cohortBased) {
@@ -1241,11 +1269,10 @@ export const survivalHud = {
     const style = swarmChainReadout(this._chain, {
       cause: this._chainCause, step: this._chainStep, overdriveRate: this._overdriveRate, arenaId: run.arenaId,
     });
-    const chainAt = this._chainAt;
     if (style) {
-      const remaining = chainWindowRemaining(chainAt, simTime);
+      const remaining = chainWindowRemaining(this._chainAt, simTime);
       const deplete = Math.max(0, Math.min(1, remaining / SWARM_CHAIN_WINDOW_S));
-      const finalSec = remaining <= SWARM_CHAIN_WARN_S;
+      const finalSec = !terminal && remaining <= SWARM_CHAIN_WARN_S;
       v.chainVisible = true;
       v.chainMult = style.mult;
       v.chainCount = style.chain;
@@ -1277,23 +1304,11 @@ export const survivalHud = {
     const roomFlashLive = simTime <= this._roomMultUntil && this._roomMultValue > 1;
     v.roomMultText = roomFlashLive ? formatRoomMultiplier(this._roomMultValue) : '';
     v.roomFlashAt = this._roomMultAt;
-    // The earned award: one notch per run of adjacent receipts, travelling into the Scrap total
-    // (which already reads the final figure). A lethal hull owns the glass: the notch stands down.
-    // Pause, the dock and the run's end stop the track; nothing replays when play resumes.
-    if (st.mode !== 'flight' || (st.ui && st.ui.docked)) this._award = null;
-    const award = this._award && simTime >= this._award.at && simTime <= this._award.at + SWARM_AWARD_HOLD_S
-      ? this._award : null;
-    if (!award && this._award) this._award = null;
-    const lethal = playerHullLethal(st);
-    v.awardText = award && !lethal && run.phase !== 'victory' && run.phase !== 'ended'
-      ? `+${award.amount.toLocaleString('en-US')}` : '';
-    v.awardSeq = award ? award.seq : 0;
+    // A lethal warning outranks a reward: no notch plays while one is on the glass.
+    this._readAward(v, simTime, inFlight && !terminal && !flightWarningByState.get(st)?.placement);
 
     // Quiet top-left contextual notes (cast announcement, Foundry guidance, twist, hero cue, bought mods, death)
-    // #1361 one teaching voice: while the lane holds a card or the centre banner asks the round's
-    // question, the cast note (and its counter hint) waits — never two teaching cards on one edge.
-    const teachingVoice = !!visibleTeachingCardId() || !!swarmChainBridge.teachingBanner;
-    const castLive = !teachingVoice && !!(this._cast && simTime <= this._castUntil
+    const castLive = !!(this._cast && simTime <= this._castUntil
       && (this._cast.wave == null || this._cast.wave === run.wave));
     if (castLive) {
       const sig = `${this._cast.jobs.join(',')}|${this._cast.line}|${this._cast.answer}`;
@@ -1344,8 +1359,48 @@ export const survivalHud = {
     v.deathText = this._death
       ? deathLineFor(this._death.receipt, this._killerTell(), this._death.simTime)
       : '';
-
     return v;
+  },
+
+  // ---- the Scrap notch ------------------------------------------------------
+
+  /**
+   * One accepted Scrap receipt seats one notch that travels into the total. Receipts landing with
+   * it join it; later ones wait for the next, so a running notch never restarts. The total itself
+   * is already final.
+   */
+  _queueAward(credits, simTime) {
+    const st = this.state;
+    if (!(credits > 0) || !isSwarmHudActive(st) || flightWarningByState.get(st)?.placement) return;
+    if (this._awardAt < 0) {
+      this._awardAt = simTime;
+      this._awardSum = credits;
+    } else if (simTime - this._awardAt <= AWARD_JOIN_S) {
+      this._awardSum += credits;
+    } else {
+      this._awardNext += credits;
+    }
+  },
+
+  _readAward(v, simTime, allowed) {
+    if (!allowed) {
+      this._clearAward();
+    } else if (this._awardAt >= 0 && simTime >= this._awardAt + SWARM_AWARD_NOTCH_S) {
+      const next = this._awardNext;
+      this._clearAward();
+      if (next > 0) {
+        this._awardAt = simTime;
+        this._awardSum = next;
+      }
+    }
+    v.awardText = this._awardAt >= 0 ? `+${num(this._awardSum)}` : '';
+    v.awardAt = this._awardAt;
+  },
+
+  _clearAward() {
+    this._awardAt = -1;
+    this._awardSum = 0;
+    this._awardNext = 0;
   },
 
   // ---- receipts -------------------------------------------------------------
@@ -1528,11 +1583,12 @@ export const survivalHud = {
   },
 
   _onAwarded(payload) {
-    this._noteAward(payload);
-    // A kill paid by the room flashes its ×2.5 multiplier beside Scrap for a beat.
-    if (payload && payload.reason === 'kill' && isRoomKillCausePhrase(payload.causePhrase)) {
-      const simTime = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
-      this._roomMultValue = SWARM_ROOM_KILL_MULTIPLIER;
+    const simTime = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
+    this._queueAward(payload?.credits, simTime);
+    // A kill paid by the room flashes the multiplier it paid beside Scrap for a beat.
+    const roomPay = awardRoomPay(payload);
+    if (roomPay > 1) {
+      this._roomMultValue = roomPay;
       this._roomMultAt = simTime;
       this._roomMultUntil = simTime + SWARM_ROOM_KILL_FLASH_S;
     }
@@ -1570,22 +1626,7 @@ export const survivalHud = {
     this._earnUntil = simTime + seconds;
   },
 
-  /** FX-20: adjacent Scrap receipts in a live Swarm run sum into one notch on the purse. */
-  _noteAward(payload) {
-    const credits = payload && Number.isFinite(payload.credits) ? Math.round(payload.credits) : 0;
-    if (credits <= 0 || !isSwarmGlass(this.state)) return;
-    const simTime = Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
-    const a = this._award;
-    if (a && simTime >= a.at && simTime - a.at <= SWARM_AWARD_JOIN_S) {
-      a.amount += credits;
-    } else {
-      this._awardSeq = (this._awardSeq || 0) + 1;
-      this._award = { amount: credits, at: simTime, seq: this._awardSeq };
-    }
-  },
-
   _clearEarn() {
-    this._award = null;
     this._earn = null;
     this._earnUntil = -1;
     this._objective = null;

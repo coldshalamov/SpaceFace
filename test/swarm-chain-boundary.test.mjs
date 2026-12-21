@@ -31,6 +31,9 @@ import {
 import { SURVIVAL_COHORT_TAG } from '../src/systems/waveMaterialization.js';
 import { SWARM_CLEANUP_TICKS, SWARM_RULESET } from '../src/data/swarmMode.js';
 import { TECH_NODES } from '../src/data/tech.js';
+import { survivalHud } from '../src/ui/survivalHud.js';
+import { createSwarmRunHud } from '../src/ui/swarmHudLayer.js';
+import { installDom } from './helpers/mini-dom.mjs';
 
 const DT = 1 / 60;
 const SEED = 4242;
@@ -195,6 +198,48 @@ test('a live chain crosses the real boundary — cleanup drains, the breath and 
   );
   assert.equal(named(h, 'swarm:chainBroken').length, breaksBefore, 'nothing broke at the seam');
   swarmChain.destroy();
+});
+
+test('the one run plate shows the carried chain across the boundary, and a replay after a win starts bare', () => {
+  const { document, restore } = installDom();
+  const hudRoot = document.createElement('div');
+  hudRoot.id = 'hud';
+  document.body.appendChild(hudRoot);
+  const h = boot();
+  survivalHud.init(h.ctx);
+  const plate = createSwarmRunHud({ bus: h.bus, readView: (st) => survivalHud.swarmRunView(st) });
+  const shown = () => { plate.update(h.state); return plate.dom.chain.hidden ? null : plate.dom.chainCount.textContent; };
+  try {
+    h.state.mode = 'flight';
+    reachFirstWave(h);
+    for (let i = 0; i < 12; i++) { kill(h, 'direct'); ticks(h, 5); }
+    const label = `· ${swarmChain.chainState().chain}`;
+    assert.equal(shown(), label, 'the fight shows the live chain');
+
+    h.bus.emit('run:waveCleared', { wave: 1 });
+    tick(h);
+    assert.equal(h.state.run.phase, 'cleanup');
+    ticks(h, SWARM_CLEANUP_TICKS + SURVIVAL_WAVE_INTRO_TICKS + 4);
+    assert.equal(h.state.run.wave, 2);
+    assert.equal(shown(), label, 'round two opens with the chain the player carried in');
+
+    h.state.mode = 'paused';
+    assert.equal(shown(), label, 'a pause keeps it');
+    h.state.mode = 'flight';
+
+    // A win emits no run:ended; the next run:started is the only boundary the plate hears.
+    h.state.run.phase = 'victory';
+    assert.equal(shown(), label, 'the win still shows the chain that won it');
+    h.bus.emit('run:started', {});
+    h.state.run.phase = 'active';
+    assert.equal(shown(), null, 'the replay starts with no chain');
+    assert.equal(hudRoot.querySelectorAll('.sf-swhud__chain').length, 1, 'one chain readout exists');
+  } finally {
+    plate.destroy();
+    survivalHud.destroy();
+    swarmChain.destroy();
+    restore();
+  }
 });
 
 test('cleanup is live fight time — a straggler kill there feeds the SAME chain', () => {

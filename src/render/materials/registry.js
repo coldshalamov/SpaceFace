@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { LAMP_BUS_VERSION } from '../../data/lampChannels.js';
 import { MATERIAL_ABI_ROLE, materialAbiRoleFromAuthored, normalizeMaterialAbi } from '../materialAbi.js';
-import { sharedMaterialAbiRole } from '../sharedMaterialRoles.js';
+import { sharedMaterialAbiRole, sharedMaterialRoleFromAuthored } from '../sharedMaterialRoles.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import { prepareCanopyMaterial } from '../canopyMaterialPolicy.js';
 import { shouldUseTransparentSinglePass } from '../transparentSinglePassPolicy.js';
@@ -15,6 +15,7 @@ import { FOUNDRY_BODY_LIGHT_PROGRAM, retainedFoundryBodyLightOwnerKey } from '..
 import { isKnownGeometryPreservingShaderHook, registerGeometryPreservingShaderHook } from '../shaderPoseProvenance.js';
 import { canonicalizeAuthoredProgramState, canonicalProgramSpecimenSignature } from '../programCanon.js';
 
+export const ROCK_TRIPLANAR_TOKEN = 'spaceface-rock-triplanar-v1';
 const native = THREE.Material.prototype;
 const packedOrm = 'spaceface-packed-orm-single-sample-v1';
 
@@ -151,7 +152,7 @@ export function supportsSurface(m, hall = retainedFoundryBodyLightOwnerKey(m.onB
   if (!m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.transparent || m.opacity !== 1
       || m.blending !== THREE.NormalBlending || m.alphaTest || m.alphaHash || m.alphaToCoverage
       || m.stencilWrite || m.polygonOffset || m.clippingPlanes || m.displacementMap || m.bumpMap
-      || m.lightMap || m.alphaMap || m.wireframe || m.userData.sfHitFlashClone) return false;
+      || m.lightMap || m.alphaMap || m.wireframe || (m.userData.sfHitFlashClone && m.userData.sfHitFlashClone !== 'handoff')) return false;
   return surfaceRole(m) !== MATERIAL_ABI_ROLE.GLASS && supportsHooks(m, hall);
 }
 
@@ -168,6 +169,7 @@ function supportsHooks(m, hall) {
   return !!family && family.split('|').every(token =>
     (token === ILLUSTRATED_SURFACE_KEY && d.spacefaceIllustratedSurface === token)
     || (token === FOUNDRY_BODY_LIGHT_PROGRAM && hall !== undefined)
+    || (token === ROCK_TRIPLANAR_TOKEN && d.spacefaceTriplanarRock && d.sfRockFactors)
     || (token === packedOrm && d.spacefacePackedOrmSingleSample)
     || (token === LAMP_BUS_VERSION && d.spacefaceLampChannel));
 }
@@ -208,6 +210,59 @@ export function cloneSurfaceSource(source) {
   return material;
 }
 
+const AUTHORED_SEMANTIC_TINT_ROLES = Object.freeze({
+  hull: 'hull',
+  painted_hull: 'hull',
+  painted_armor: 'hull',
+  coated_hull: 'hull',
+  accent: 'accent',
+  livery: 'accent',
+  painted_accent: 'accent',
+  mechanical: 'dark',
+  recessed_mechanical: 'dark',
+  dark_composite: 'dark',
+  drive: 'thruster',
+  thruster: 'thruster',
+});
+
+export function authoredSurfaceTintRole(tags = {}, material = null) {
+  if (tags.canopy) return 'none';
+  const driveFinish = material?.userData?.spacefaceDriveFinish;
+  if (driveFinish === 'solid-emitter' || driveFinish === 'hardware') return 'none';
+  // Engine exports historically inherited `tint: hull` from their structural parent. A plume is
+  // never hull paint: honoring that inherited tag turns its emissive disk neutral-white after tone
+  // mapping. Give the live exhaust the faction thruster role before considering inherited tags.
+  if (tags.drive === 'plume') return 'thruster';
+  // Blender/glTF material extras are the authored physical-surface authority. Preserve native
+  // geology, markings, signals and functional station surfaces instead of multiplying every map by
+  // an inherited hull tint. Coated hull/accent and structural machinery remain palette-addressable.
+  const paletteIntent = String(material?.userData?.spacefacePaletteTint || '')
+    .trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (['none', 'hull', 'accent', 'dark', 'thruster'].includes(paletteIntent)) return paletteIntent;
+  const semanticRole = String(material?.userData?.spacefaceMaterialRole || '')
+    .trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (AUTHORED_SEMANTIC_TINT_ROLES[semanticRole]) return AUTHORED_SEMANTIC_TINT_ROLES[semanticRole];
+  if (semanticRole && [
+    'geology', 'warning', 'signal', 'glass', 'canopy_glass', 'sensor_lens', 'radiator', 'docking',
+    'service', 'ceramic', 'engine_ceramic', 'rubber', 'repair', 'exposed_alloy', 'heat_affected_alloy',
+    'copper_coil', 'maintenance_mark',
+  ].includes(semanticRole)) return 'none';
+  if (tags.damageRole === 'navLight' || tags.damageRole === 'sensor') return 'accent';
+  const source = String(material && material.name || '').toLowerCase();
+  if (/(?:glass|canopy|windscreen)/.test(source)) return 'none';
+  if (/(?:thruster|drive[_ -]?(?:aperture|core)|engine[_ -]?(?:glow|core))/.test(source)) return 'thruster';
+  // Older modular exports also stamped their whole LOD subtree as `tint: hull`, even where authored
+  // material names carry a stronger semantic role. Preserve those authored material families so a
+  // fighter keeps dark machinery and accent panels instead of collapsing to one flat grey value.
+  if (/(?:warning|hazard)/.test(source)) return 'none';
+  if (/(?:accent|trim|livery|stripe)/.test(source)) return 'accent';
+  if (/(?:armor|armour|mechanical|machinery|mech|interior|rib|clamp|frame)/.test(source)) return 'dark';
+  if (/(?:energy|emiss|emit|glow|nav|display|sensor|mining.?lens)/.test(source)) return 'none';
+  if (tags.tint) return String(tags.tint).toLowerCase();
+  if (tags.drive) return 'thruster';
+  return 'hull';
+}
+
 function surfaceRole(m) {
   const d = m.userData;
   return d.spacefaceMaterialAbi || (d.spacefaceSharedMaterialRole
@@ -226,17 +281,81 @@ function programSignature(m) {
   return canonicalProgramSpecimenSignature(m, {});
 }
 
-// The parts library must preserve the same bindings before a fitting even
-// exists. Otherwise a sampler or private hook could be lost in the kit pool.
-export function authoredBindingKey(m, owner = m) {
-  const hall = retainedFoundryBodyLightOwnerKey(m.onBeforeCompile);
-  if (!m.userData?.spacefaceTriplanarRock && !supportsHooks(m, hall)) return owner.uuid;
-  if (isGlassMaterial(m)) return programSignature(m) + '|' + directBindings(m, hall);
-  return programSignature(m) + '|' + drawBindings(m, hall)
-    + '|' + [m.opacity, m.alphaTest, m.envMapIntensity].join(',');
+// Intern only while a caller holds the descriptor. Binding keys include texture
+// UUIDs and transforms that can change on every new scene. A late cleanup of
+// an old binding must not evict its replacement.
+const descriptors = new Map();
+const retiredDescriptors = new FinalizationRegistry(({ key, ref }) => {
+  if (descriptors.get(key) === ref) descriptors.delete(key);
+});
+
+function rockValue([r, g, b]) {
+  const lum = Math.max(0.0001, r * 0.2126 + g * 0.7152 + b * 0.0722);
+  return Math.max(0.72, Math.min(1.15, Math.sqrt(lum / 0.1)));
 }
 
-function drawBindings(m, hall) {
+// Direct draws add effective paint separately. Carriers read it from instance rows.
+export function resolveSurfaceDescriptor(m, hints = {}) {
+  const d = m.userData;
+  const tags = hints.tags || {};
+  const family = hints.family || d.spacefaceTriplanarRock || null;
+  const rock = !!family || d.spacefaceSharedMaterialRole === 'rock'
+    || (!d.spacefaceSharedMaterialRole && (d.spacefaceMaterialRole === 'geology' || /^material_stone/i.test(m.name)));
+  const sharedRole = rock ? 'rock' : d.spacefaceSharedMaterialRole || sharedMaterialRoleFromAuthored(tags, m);
+  const role = rock ? MATERIAL_ABI_ROLE.TERRAIN_PLACE : surfaceRole(m);
+  const tintRole = rock ? 'none' : authoredSurfaceTintRole(tags, m);
+  const glass = !rock && isGlassMaterial(m);
+  const hotSlag = !!d.spacefaceSwarmPebbleHotSlag || (hints.hotSlag === true && (rock || d.spacefaceMaterialRole === 'signal'));
+  const rescue = rock && !hotSlag && (hints.rescue === true || !!d.spacefaceRescueRock);
+  let stone = null;
+  if (family) {
+    const saved = d.sfRockFactors;
+    const flat = saved?.flat || (hints.flatColor == null ? m.color : new THREE.Color(hints.flatColor)).toArray();
+    stone = Object.freeze({ flat: Object.freeze([...flat]), rel: saved?.rel ?? rockValue(m.color.toArray()),
+      flatRel: rockValue(flat), frost: hints.frost ?? saved?.frost ?? 0 });
+  }
+  const industrialFamily = hints.industrialFamily ?? (d.sfFurnaceEmberHex != null
+    ? d.sfFurnaceBaseFamily : d.sfIndustrialFamily) ?? null;
+  const substance = hints.substance ?? d.sfIndustrialSubstance ?? null;
+  const base = d.sfIndustrialBase;
+  const baseline = base ? Object.freeze({ ...base,
+    emissiveRgb: base.emissiveRgb ? Object.freeze([...base.emissiveRgb]) : null }) : null;
+  const hall = retainedFoundryBodyLightOwnerKey(m.onBeforeCompile);
+  const program = programSignature(m);
+  const maps = TEXTURE_SLOTS.map(slot => textureBindingKey(m[slot]));
+  maps.push(textureBindingKey(d.spacefaceHullStencils?.texture), textureBindingKey(d.spacefaceHullWear?.texture));
+  const bindings = drawBindings(m, hall, rock) + '|' + maps.join('|');
+  const materialRole = rock ? 'geology' : d.spacefaceMaterialRole || null;
+  const key = JSON.stringify([program, bindings, role, sharedRole, materialRole, tintRole, glass, rock, family, stone,
+    hotSlag, rescue, industrialFamily, substance, baseline, d.spacefaceFinish, d.forgeFinish]);
+  let descriptor = descriptors.get(key)?.deref();
+  if (!descriptor) {
+    descriptor = Object.freeze({ key, program, bindings, maps: Object.freeze(maps), role, sharedRole, materialRole,
+      tintRole, glass, rock, family, stone, hotSlag, rescue, industrialFamily, substance, baseline });
+    const ref = new WeakRef(descriptor);
+    descriptors.set(key, ref);
+    retiredDescriptors.register(descriptor, { key, ref });
+  }
+  return descriptor;
+}
+
+// A factory with one known shader per program can share its direct surfaces
+// without granting arbitrary authored hooks admission to the carrier path.
+export function proceduralSurfaceKey(m) {
+  return resolveSurfaceDescriptor(m).key + '|' + directBindings(m);
+}
+
+export function authoredBindingKey(m, owner = m, descriptor = resolveSurfaceDescriptor(m), allowTint = false) {
+  const hall = retainedFoundryBodyLightOwnerKey(m.onBeforeCompile);
+  const privateHook = !supportsHooks(m, hall);
+  const painted = allowTint && !descriptor.glass && !m.transparent && m.depthWrite !== false
+    && descriptor.sharedRole !== 'plume' && descriptor.sharedRole !== 'canopy';
+  const coarse = painted && !descriptor.industrialFamily && !descriptor.rock;
+  const tintable = painted && m.userData.spacefaceFinish !== 'forge-v1' && descriptor.tintRole !== 'none';
+  return descriptor.key + '|' + (privateHook ? owner.uuid : '') + '|' + directBindings(m, tintable, coarse);
+}
+
+function drawBindings(m, hall, rock) {
   const d = m.userData;
   const stencil = d.spacefaceHullStencils, wear = d.spacefaceHullWear;
   // Three's program axes exclude the bound textures and uniform values.
@@ -254,17 +373,15 @@ function drawBindings(m, hall) {
     colorKey(m.attenuationColor), m.attenuationDistance, m.ior, m.thickness,
     m.sheen, colorKey(m.sheenColor), m.sheenRoughness,
     m.anisotropy, m.anisotropyRotation, m.iridescence, m.iridescenceIOR, m.iridescenceThicknessRange,
-    m.dispersion,
+    m.dispersion, m.clearcoat, m.clearcoatRoughness,
     m.clearcoatNormalScale?.x, m.clearcoatNormalScale?.y,
     m.envMap && m.envMapIntensity, m.envMap && m.envMapRotation?.toArray(),
     d.spacefaceLampChannel, d.sfHostile, d.sfHostileWeight, d.spacefaceIllustratedPigment,
     d.spacefaceHullLayout?.center, d.spacefaceHullLayout?.size,
-    d.spacefaceSharedMaterialRole === 'rock' || (!d.spacefaceSharedMaterialRole && d.spacefaceMaterialRole === 'geology'),
-    stencil?.center, stencil?.size, stencil?.strength, wear?.center, wear?.size, wear?.strength,
+    rock,
+    stencil?.center, stencil?.size, stencil?.strength, wear?.center, wear?.size,
   ]);
-  const maps = TEXTURE_SLOTS.map(slot => textureBindingKey(m[slot]));
-  maps.push(textureBindingKey(stencil?.texture), textureBindingKey(wear?.texture));
-  return bindings + '|' + maps.join('|');
+  return bindings;
 }
 
 function colorKey(color) {
@@ -276,10 +393,12 @@ function colorKey(color) {
 
 // A direct draw has no per-row finish: every effective tint, opacity and
 // surface factor lives on the material, so the descriptor keys all of them.
-function directBindings(m, hall) {
-  return drawBindings(m, hall) + '|' + JSON.stringify([
-    colorKey(m.color), colorKey(m.emissive), m.emissiveIntensity,
-    colorKey(m.specular), m.shininess, m.roughness, m.metalness, m.opacity, m.alphaTest, m.envMapIntensity,
+function directBindings(m, tintable = false, coarse = false) {
+  const factor = value => coarse && Number.isFinite(value) ? value.toFixed(2) : value;
+  return JSON.stringify([
+    m.userData.spacefaceHullWear?.strength, tintable ? null : colorKey(m.color), colorKey(m.emissive),
+    coarse && m.emissive?.getHex() === 0 ? null : factor(m.emissiveIntensity),
+    colorKey(m.specular), m.shininess, factor(m.roughness), factor(m.metalness), m.opacity, m.alphaTest, m.envMapIntensity,
     m.lightMapIntensity, m.bumpScale, m.displacementScale, m.displacementBias,
     m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits, m.blendSrc, m.blendDst,
     m.blendEquation, m.blendSrcAlpha, m.blendDstAlpha, m.blendEquationAlpha,
@@ -312,46 +431,40 @@ export function prepareGlassCopy(source, tags) {
   return copy;
 }
 
-function describeGlassMaterial(source, packageCopies) {
+function describeMaterial(source, packageCopies, copies) {
+  const hall = retainedFoundryBodyLightOwnerKey(source.onBeforeCompile);
+  const descriptor = resolveSurfaceDescriptor(source);
+  const direct = descriptor.glass;
+  if (!direct && !supportsSurface(source, hall)) return null;
   let m = source;
-  if (packageCopies || glassNeedsPolicy(source)) {
-    m = prepareGlassCopy(source);
-    if (packageCopies) {
-      packageCopies.add(m);
-      canonicalizeAuthoredProgramState(m);
+  if (packageCopies || (direct && glassNeedsPolicy(source))) {
+    // Preserve the row's source values even when multiple paints fit one carrier.
+    const key = authoredBindingKey(source, source, descriptor);
+    m = copies.get(key);
+    if (!m) {
+      m = direct ? prepareGlassCopy(source) : cloneSurfaceSource(source);
+      if (packageCopies) {
+        packageCopies.add(m);
+        canonicalizeAuthoredProgramState(m);
+      }
+      copies.set(key, m);
     }
   }
-  const hall = retainedFoundryBodyLightOwnerKey(m.onBeforeCompile);
-  return { source: m, role: surfaceRole(m), hall,
-    program: programSignature(m), bindings: directBindings(m, hall), direct: true };
-}
-
-function describeMaterial(source, packageCopies) {
-  if (isGlassMaterial(source)) return describeGlassMaterial(source, packageCopies);
-  const hall = retainedFoundryBodyLightOwnerKey(source.onBeforeCompile);
-  if (!supportsSurface(source, hall)) return null;
-  // Sector leases supply raw kit materials. Compare the state that flight
-  // actually compiles, leaving the borrowed package (and previews) untouched.
-  let m = source;
-  if (packageCopies) {
-    m = cloneSurfaceSource(source);
-    packageCopies.add(m);
-    canonicalizeAuthoredProgramState(m);
-  }
-  return { source: m, role: surfaceRole(m), hall,
-    program: programSignature(m), bindings: drawBindings(m, hall) };
+  const effective = m === source ? descriptor : resolveSurfaceDescriptor(m);
+  return { source: m, descriptor: effective, role: effective.role, hall, direct,
+    program: effective.program, bindings: direct ? authoredBindingKey(m, source, effective) : effective.key };
 }
 
 // Cache only within one synchronous fitting or warm slice. An intervening
 // admission may replace attributes, hooks or samplers without a version bump.
 export function createSurfaceResolver(packageCopies) {
-  const materials = new Map(), layouts = new Map();
+  const materials = new Map(), layouts = new Map(), copies = new Map();
   return function resolve(source, geometry) {
     if (!source || !geometry?.attributes.position || geometry.drawRange.start !== 0
         || geometry.drawRange.count !== Infinity) return null;
     let material = materials.get(source);
     if (material === undefined) {
-      material = describeMaterial(source, packageCopies);
+      material = describeMaterial(source, packageCopies, copies);
       materials.set(source, material);
     }
     if (!material) return null;
@@ -381,6 +494,7 @@ const SURFACE_VARYINGS = `
   varying vec4 vBodyLight;
   varying vec4 vBodyFinish;
   varying vec4 vBodyMark;
+  varying float vBodyWear;
 `;
 
 export function createSurfaceMaterial(source, role) {
@@ -402,6 +516,7 @@ export function createSurfaceMaterial(source, role) {
           attribute vec4 sfBodyLight;
           attribute vec4 sfBodyFinish;
           attribute vec4 sfBodyMark;
+          attribute vec4 sfBodyWear;
         #endif`)
       .replace('#include <uv_vertex>', `#include <uv_vertex>
         #ifdef USE_BATCHING
@@ -410,11 +525,13 @@ export function createSurfaceMaterial(source, role) {
           vBodyLight = texelFetch(batchingFinishTexture, ivec2(1, body), 0);
           vBodyFinish = texelFetch(batchingFinishTexture, ivec2(2, body), 0);
           vBodyMark = texelFetch(batchingFinishTexture, ivec2(3, body), 0);
+          vBodyWear = texelFetch(batchingFinishTexture, ivec2(4, body), 0).x;
         #else
           vBodyPaint = sfBodyPaint;
           vBodyLight = sfBodyLight;
           vBodyFinish = sfBodyFinish;
           vBodyMark = sfBodyMark;
+          vBodyWear = sfBodyWear.x;
         #endif`)
       .replace('vPlowRim = sfPlowRim;', 'vPlowRim = vBodyFinish.x;');
     // Packed ORM expands both of these chunks itself. Keep its single fetch
@@ -434,11 +551,13 @@ export function createSurfaceMaterial(source, role) {
       .replaceAll('sfLayoutKind', 'vBodyMark.w')
       .replaceAll('sfLayoutAccent', 'vBodyMark.rgb')
       .replaceAll('sfLayoutStrength', 'vBodyFinish.w')
+      .replace('uniform float sfWearStrength;', '')
+      .replaceAll('sfWearStrength', 'vBodyWear')
       .replace('uniform float sfFrost;', '')
       .replaceAll('sfFrost', 'vBodyFinish.y');
   };
   registerGeometryPreservingShaderHook(material.onBeforeCompile, hook);
-  material.customProgramCacheKey = () => key + '|sf-body-surface-v2|' + (material.envMap ? 'authored' : 'scene');
+  material.customProgramCacheKey = () => key + '|sf-body-surface-v3|' + (material.envMap ? 'authored' : 'scene');
   material.needsUpdate = true;
   return material;
 }

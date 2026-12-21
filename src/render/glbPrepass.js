@@ -22,10 +22,13 @@ function defaultWorkerUrl() {
 // view once, regardless of accessor aliases. meshopt's WASM sbrk scratch is
 // reused serially and rounds each target count up to four (see decode()).
 export function glbDecodePeakBytes(glb, json, keepPositions = true) {
-  const header = new DataView(glb);
-  if (header.byteLength < 20 || header.getUint32(0, true) !== 0x46546c67) return glb.byteLength;
+  // Reads honour a view's own span without copying it; an ArrayBuffer input
+  // keeps byteOffset 0, so every offset below is unchanged for that caller.
+  const bytes = ArrayBuffer.isView(glb) ? new Uint8Array(glb.buffer, glb.byteOffset, glb.byteLength) : new Uint8Array(glb);
+  const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (header.byteLength < 20 || header.getUint32(0, true) !== 0x46546c67) return bytes.byteLength;
   const jsonLength = header.getUint32(12, true);
-  json ??= JSON.parse(new TextDecoder().decode(new Uint8Array(glb, 20, jsonLength)));
+  json ??= JSON.parse(new TextDecoder().decode(new Uint8Array(bytes.buffer, bytes.byteOffset + 20, jsonLength)));
   let output = 0, scratch = 2 * jsonLength;
   const usedViews = new Set((json.accessors || []).map(a => a.bufferView));
   if (keepPositions) {
@@ -53,7 +56,19 @@ export function glbDecodePeakBytes(glb, json, keepPositions = true) {
     const view = json.bufferViews?.[index];
     if (view?.buffer === 0 && !Object.keys(view.extensions || {}).length) output += view.byteLength;
   }
-  return glb.byteLength + scratch + output;
+  return bytes.byteLength + scratch + output;
+}
+
+// The transferable span of a handoff: the backing buffer itself when it is
+// exactly the view (zero copied bytes, uniquely owned by the caller hand-off),
+// otherwise one exact copy of the view's span. A partial buffer is never
+// transferred, so no prefix/suffix bytes ride along and the caller's larger
+// buffer is never detached by a sub-span decode.
+function exactSpanBuffer(input) {
+  if (input instanceof ArrayBuffer || !ArrayBuffer.isView(input)) return input;
+  const { buffer, byteOffset, byteLength } = input;
+  if (buffer instanceof ArrayBuffer && byteOffset === 0 && byteLength === buffer.byteLength) return buffer;
+  return new Uint8Array(buffer, byteOffset, byteLength).slice().buffer;
 }
 
 export function createGlbPrepasser(options = {}) {
@@ -85,7 +100,14 @@ export function createGlbPrepasser(options = {}) {
     else job.resolve(result);
     if (!pending.size && workers.length) scheduleIdleTrim();
   };
-  const settleLost = job => finish(job, job.glb?.byteLength > 0 ? passthrough(job.glb) : null);
+  // One shortened-span predicate for every loss verdict (dispatch, queue
+  // timer, settleLost): a handoff span whose ArrayBuffer length no longer
+  // matches spanBytes (detached to 0, or resizable-shortened to a nonzero
+  // prefix) settles lost for loader refetch, never passthrough. spanBytes is
+  // null for non-ArrayBuffer spans (e.g. SharedArrayBuffer), which have no
+  // exact-length handoff to violate and pass through intact when nonzero.
+  const spanShortened = job => job.spanBytes !== null && job.glb instanceof ArrayBuffer && job.glb.byteLength !== job.spanBytes;
+  const settleLost = job => finish(job, spanShortened(job) ? null : job.glb?.byteLength > 0 ? passthrough(job.glb) : null);
   const trimIdleWorkers = () => {
     let retired = 0;
     if (pending.size > 0) return { retired, instantiated: workers.length };
@@ -116,12 +138,32 @@ export function createGlbPrepasser(options = {}) {
     }
     for (const job of pending) settleLost(job);
   };
+  const removeWorker = (worker) => {
+    const index = workers.indexOf(worker);
+    if (index < 0) return false;
+    workers.splice(index, 1);
+    try { worker.object.terminate(); } catch (_) { /* already gone */ }
+    return true;
+  };
+  // One bad isolate loses only the GLB it was handed. While another instantiated
+  // worker remains the pool stays available and only that worker's current job
+  // settles lost; losing the last worker is the pool-wide retirement above.
+  // Removing first (never proactively respawning here) means the budget grant
+  // freed by settleLost dispatches queued work on a survivor or a fresh worker.
+  const failWorker = (worker) => {
+    if (!workers.includes(worker)) return;
+    if (workers.length < 2) { retire(); return; }
+    const job = worker.current;
+    removeWorker(worker);
+    if (job) settleLost(job);
+  };
   const spawn = () => {
     let object;
     try { object = new WorkerImpl(freshWorkerUrl(workerUrl), { name: WORKER_NAME, type: 'module' }); }
     catch (_) { retire(); return false; }
     const worker = { object, current: null };
     object.addEventListener('message', event => {
+      if (!workers.includes(worker)) return; // late reply from a removed isolate
       const data = event?.data || {}, job = worker.current;
       if (!job || data.id !== job.id) return;
       if (data.ok === true) finish(job, {
@@ -130,7 +172,7 @@ export function createGlbPrepasser(options = {}) {
       });
       else finish(job, data.glb ? passthrough(data.glb) : null);
     });
-    const failed = () => { if (workers.includes(worker)) retire(); };
+    const failed = () => failWorker(worker);
     object.addEventListener('error', event => { event?.preventDefault?.(); failed(); });
     object.addEventListener('messageerror', failed);
     workers.push(worker);
@@ -141,12 +183,24 @@ export function createGlbPrepasser(options = {}) {
     job.release = release;
     try {
       if (job.isLive && !job.isLive()) { finish(job, null); return; }
+      // A replacement owner may have transferred/shortened this exact span
+      // while queued: settle lost without touching a worker — never post a
+      // detached (or otherwise shortened) buffer and never expose it.
+      if (spanShortened(job)) {
+        finish(job, null);
+        return;
+      }
       const worker = workers.find(w => !w.current) || spawn();
       if (!worker) return; // spawn failure retired all pending requests
       worker.current = job;
       job.worker = worker;
       clearTimer(job.timer);
-      job.timer = timeoutMs > 0 ? setTimer(retire, timeoutMs) : null;
+      job.timer = timeoutMs > 0 ? setTimer(() => {
+        // Capture this dispatch: a stale timer for a finished job must not
+        // retire the same isolate while it is serving its next job.
+        if (!pending.has(job) || job.worker !== worker || worker.current !== job) return;
+        failWorker(worker);
+      }, timeoutMs) : null;
       worker.object.postMessage({ id: job.id, glb: job.glb, keepPositions: job.keepPositions }, [job.glb]);
     } catch (error) {
       if (job.worker) settleLost(job);
@@ -161,21 +215,28 @@ export function createGlbPrepasser(options = {}) {
       if (signal?.aborted) return Promise.reject(signal.reason);
       if (unavailable) return Promise.resolve(passthrough(glb));
       return new Promise((resolve, reject) => {
-        const peakBytes = glbDecodePeakBytes(glb, request.json, keepPositions);
-        const job = { id: nextId++, glb, resolve, reject, signal, isLive, holdBytes, keepPositions,
+        const span = exactSpanBuffer(glb);
+        const peakBytes = glbDecodePeakBytes(span, request.json, keepPositions);
+        const job = { id: nextId++, glb: span, spanBytes: span instanceof ArrayBuffer ? span.byteLength : null,
+          resolve, reject, signal, isLive, holdBytes, keepPositions,
           controller: new AbortController() };
         pending.add(job);
         job.cancel = () => {
           // Only a dispatched job owns a worker. Terminating that isolate
           // retires its transferred bytes without touching a sibling decode.
-          if (job.worker) {
-            workers.splice(workers.indexOf(job.worker), 1);
-            try { job.worker.object.terminate(); } catch (_) { /* already gone */ }
-          }
+          if (job.worker) removeWorker(job.worker);
           finish(job, null, signal.reason);
         };
         signal?.addEventListener('abort', job.cancel, { once: true });
-        if (queueTimeoutMs > 0) job.timer = setTimer(() => finish(job, passthrough(glb)), queueTimeoutMs);
+        if (queueTimeoutMs > 0) job.timer = setTimer(() => {
+          // Mirror dispatch: a span transferred/shortened while queued settles
+          // lost for loader refetch, never passthrough a detached/shortened buffer.
+          if (spanShortened(job)) {
+            finish(job, null);
+          } else {
+            finish(job, passthrough(span));
+          }
+        }, queueTimeoutMs);
         if (!workers.length && !spawn()) return;
         budget.acquire({ decodeClass: request.decodeClass || activeDecodeClass(), token, peakBytes,
           signal: job.controller.signal }).then(release => dispatch(job, release),

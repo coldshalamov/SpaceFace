@@ -54,7 +54,9 @@ export function bindSampleBody(ledger, sampleId, body) {
   row.bodyGeneration = generationOf(body);
   row.status = 'drifting';
   body.data = body.data || {};
-  body.data.stormChase = { ...body.data.stormChase, expeditionId: ledger.expeditionId, sampleId: row.id };
+  const tag = body.data.stormChase;
+  if (tag?.expeditionId !== ledger.expeditionId || tag.sampleId !== row.id)
+    body.data.stormChase = { ...body.data.stormChase, expeditionId: ledger.expeditionId, sampleId: row.id };
   return true;
 }
 

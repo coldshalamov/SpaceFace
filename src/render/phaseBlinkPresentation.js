@@ -6,10 +6,9 @@
 // the place the hull now is. Nothing here writes the sim.
 
 import * as THREE from 'three';
-import { retainStaticBatchGeometryTree, releaseStaticBatchGeometryTree } from './staticBatchGeometryCache.js';
-import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
+import { presentHullRefraction } from './weapons/distortionField.js';
 import {
-  ARRIVE_DUR,
+  clamp01, smoothstep, ARRIVE_DUR,
   DEPART_DUR,
   DRAIN_DUR,
   accessFlags,
@@ -24,35 +23,8 @@ import {
 } from './phaseBlinkLifecycle.js';
 import { worldNowFor } from './worldFrame.js';
 
-const SHADOW = new THREE.Color('#24101f');
 const RIFT_POOL = 6;
 const NOSE = 9;
-
-const DROP = new Set([
-  '__spacefaceShadowCasterPolicyV1',
-  '__spacefaceDepthStageSelfDirty',
-  'sfDepthUndrawableCycles',
-  'sfDepthMark',
-  'shadowMeshNotes',
-  'renderPackageInstance',
-  'presentationEntityId',
-  'sfBoundEntityId',
-  'sfStableEntityKey',
-  'sfHiddenFrozen',
-  'lod',
-  'sfMatrixFrozen',
-  'animated',
-  'hlod',
-  'spacefaceSocket',
-  'spacefaceSharedAsset',
-  'keepSeparate',
-  'admissionStandInPending',
-  'authoredAdmissionSubstrate',
-  'resolvingMarker',
-  'weapons',
-  'turretHead',
-  'shieldBubble',
-]);
 
 const VERT = /* glsl */`
 attribute float aAlong;
@@ -231,67 +203,153 @@ void main() {
 }
 `;
 
-function plain(value, depth) {
-  if (value == null) return value;
-  const type = typeof value;
-  if (type !== 'object') return type === 'function' || type === 'symbol' ? undefined : value;
-  if (depth > 3) return undefined;
-  if (Array.isArray(value)) {
-    const out = [];
-    for (let i = 0; i < value.length; i += 1) {
-      const entry = plain(value[i], depth + 1);
-      if (entry !== undefined) out.push(entry);
+// Bake a top-down distance-to-edge mask once per player hull. Triangle spans
+// preserve gaps between nacelles, unlike a radius or convex envelope.
+function hullMask(root) {
+  const size = 128;
+  const pixels = new Uint8Array(size * size);
+  const inverse = new THREE.Matrix4();
+  root.updateWorldMatrix(true, true);
+  inverse.copy(root.matrixWorld).invert();
+  const bounds = new THREE.Box3();
+  const parts = [];
+  const hull = root.userData.hull?.isObject3D ? root.userData.hull : root;
+  hull.traverseVisible(part => {
+    const geo = part.geometry;
+    if (!part.isMesh || !geo?.attributes.position || part.userData.shieldBubble
+        || part.material?.visible === false || (part.material?.depthWrite === false && hull === root && part !== root)) return;
+    const transform = new THREE.Matrix4().multiplyMatrices(inverse, part.matrixWorld);
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    bounds.union(geo.boundingBox.clone().applyMatrix4(transform));
+    parts.push({ geo, transform });
+  });
+  if (!parts.length) return null;
+  const extent = Math.max(Math.abs(bounds.min.x), Math.abs(bounds.max.x),
+    Math.abs(bounds.min.z), Math.abs(bounds.max.z), .01) * 1.05;
+  const scale = size / (2 * extent);
+  const points = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  for (const { geo, transform } of parts) {
+    const pos = geo.attributes.position, index = geo.index;
+    const count = index ? index.count : pos.count;
+    for (let i = 0; i + 2 < count; i += 3) {
+      let lo = size, hi = 0;
+      for (let j = 0; j < 3; j++) {
+        const v = points[j].fromBufferAttribute(pos, index ? index.getX(i+j) : i+j)
+          .applyMatrix4(transform).multiplyScalar(scale).addScalar(size / 2 - .5);
+        lo = Math.min(lo, v.z);
+        hi = Math.max(hi, v.z);
+      }
+      for (let z = Math.ceil(lo); z < hi; z++) {
+        let left = size, right = 0;
+        for (let j = 0; j < 3; j++) {
+          const a = points[j], b = points[(j+1)%3];
+          if ((a.z > z) === (b.z > z)) continue;
+          const x = a.x + (b.x-a.x) * (z-a.z) / (b.z-a.z);
+          left = Math.min(left, x);
+          right = Math.max(right, x);
+        }
+        pixels.fill(255, z*size + Math.ceil(left), z*size + Math.floor(right) + 1);
+      }
     }
-    return out;
   }
-  const proto = Object.getPrototypeOf(value);
-  if (proto !== Object.prototype && proto !== null) return undefined;
-  const out = {};
-  const keys = Object.keys(value);
-  for (let i = 0; i < keys.length; i += 1) {
-    const entry = plain(value[keys[i]], depth + 1);
-    if (entry !== undefined) out[keys[i]] = entry;
+  // Chamfer distance, eight levels per texel. The padded border stays empty.
+  for (const step of [1, -1]) {
+    for (let i = step > 0 ? 0 : pixels.length-1; i >= 0 && i < pixels.length; i += step) {
+      if (!pixels[i]) continue;
+      const prev = i - size*step;
+      pixels[i] = Math.min(pixels[i], pixels[i-step]+8, pixels[prev]+8,
+        pixels[prev-1]+11, pixels[prev+1]+11);
+    }
   }
-  return out;
+  const map = new THREE.DataTexture(pixels, size, size, THREE.RedFormat);
+  map.minFilter = map.magFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  const geometry = new THREE.PlaneGeometry(extent*2, extent*2).rotateX(Math.PI/2);
+  return { geometry, map };
 }
 
-function projectUserData(data) {
-  const out = {};
-  const keys = Object.keys(data);
-  for (let i = 0; i < keys.length; i += 1) {
-    if (DROP.has(keys[i])) continue;
-    const entry = plain(data[keys[i]], 0);
-    if (entry !== undefined) out[keys[i]] = entry;
-  }
-  return out;
+const FOLD_VERTEX = /* glsl */`
+varying vec2 vUv;
+varying vec2 vRay;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+  vec4 center = projectionMatrix * modelViewMatrix * vec4(0.,0.,0.,1.);
+  vRay = gl_Position.xy/gl_Position.w - center.xy/center.w;
 }
+`;
 
-function tintShadow(material) {
-  if (!material || typeof material.clone !== 'function') return material;
-  const original = material.userData;
-  if (original) material.userData = projectUserData(original);
-  let next;
-  try {
-    next = cloneMaterialPreservingShaderHooks(material);
-  } finally {
-    if (original) material.userData = original;
+const FOLD_FRAGMENT = /* glsl */`
+uniform sampler2D uMask;
+uniform vec2 uOrigin;
+uniform float uFold, uFade, uPeak, uBreak;
+varying vec2 vUv;
+varying vec2 vRay;
+#ifdef REFRACT_HULL
+uniform vec2 uResolution;
+#endif
+void main() {
+  float depth = texture2D(uMask,vUv).r * 31.875;
+  if (depth < .5) discard;
+  vec2 p = vUv - .5;
+  float panel = fract(7. * p.x + .42 * sign(p.y) + .8 * abs(p.y));
+  float front = length(p - uOrigin);
+  float released = smoothstep(front-.12,front+.12,uBreak);
+  float fold = uFold * (1. - released);
+  float gap = smoothstep(.0,.06,panel) * (1.-smoothstep(.80,.96,panel));
+  float coverage = mix(gap,1.,released);
+  float d = depth - (1.6 + fold * (6. + 2. * step(.0,p.y)));
+  float width = clamp(fwidth(depth)*.65, .8, 2.6);
+  float edge = 1. - smoothstep(.35,1.3+width,abs(d));
+  float twin = 1. - smoothstep(.25,.9+width,abs(d-3.2));
+  float alpha = coverage * uFade * max(edge,twin*.72);
+  if (alpha < .015) discard;
+#ifdef REFRACT_HULL
+  vec2 dir = normalize(vRay * uResolution + vec2(.0001,0.));
+  gl_FragColor = vec4(dir * (edge-twin) * (1.+4.*fold) / uResolution,1.,alpha);
+#else
+  vec3 ink = mix(vec3(.72,.19,1.25),vec3(.22,1.1,1.32),edge);
+  float seam = 1.-smoothstep(.0,.10,abs(uBreak-front));
+  gl_FragColor = vec4((ink + seam*vec3(1.,.57,.2))*uPeak,alpha);
+#endif
+}
+`;
+
+function makeFold(root, scene) {
+  const mask = hullMask(root);
+  if (!mask) return null;
+  function layer(name, refract = false, shared = null) {
+    const uniforms = shared || {
+      uMask: { value: mask.map }, uOrigin: { value: new THREE.Vector2() },
+      uFold: { value: 0 }, uFade: { value: .4 }, uPeak: { value: 1 }, uBreak: { value: -1 },
+    };
+    const mesh = new THREE.Mesh(mask.geometry, new THREE.ShaderMaterial({
+      uniforms, defines: refract ? { REFRACT_HULL: 1 } : {},
+      vertexShader: FOLD_VERTEX, fragmentShader: FOLD_FRAGMENT,
+      transparent: true, side: THREE.DoubleSide, forceSinglePass: true,
+      depthTest: false, depthWrite: false, toneMapped: false,
+      blending: refract ? THREE.NormalBlending : THREE.AdditiveBlending,
+    }));
+    mesh.name = name;
+    mesh.visible = false;
+    mesh.renderOrder = 6;
+    if (!refract) scene.add(mesh);
+    return mesh;
   }
-  next.transparent = true;
-  next.depthWrite = false;
-  next.polygonOffset = true;
-  next.polygonOffsetFactor = -1;
-  next.polygonOffsetUnits = -1;
-  if (next.color && typeof next.color.lerp === 'function') next.color.lerp(SHADOW, 0.62);
-  const base = Number.isFinite(next.opacity) ? next.opacity : 1;
-  next.opacity = Math.min(0.5, Math.max(0.28, base * 0.5));
-  next.userData = next.userData || {};
-  next.userData._veilBase = next.opacity;
-  if (next.emissive && typeof next.emissive.set === 'function') {
-    next.emissive.set('#6d28d9');
-    if ('emissiveIntensity' in next) next.emissiveIntensity = 0.72;
-  }
-  next.needsUpdate = true;
-  return next;
+  const rim = layer('SF_HullFold');
+  const bend = layer('SF_HullRefraction', true, { ...rim.material.uniforms, uResolution: { value: null } });
+  const preview = layer('SF_BlinkPreview');
+  const echoes = Array.from({ length: 3 }, () => layer('SF_HullEcho'));
+  return { root, rim, bend, preview, echoes, cursor: 0, last: null,
+    dispose() {
+      for (const mesh of [rim, bend, preview, ...echoes]) {
+        mesh.removeFromParent();
+        mesh.material.dispose();
+      }
+      mask.map.dispose();
+      mask.geometry.dispose();
+    },
+  };
 }
 
 function sheetGeometry() {
@@ -520,9 +578,6 @@ export function createPhaseBlinkWarmSubject() {
 export function createPhaseBlinkPresentation() {
   let scene = null;
   let unlisten = null;
-  let ghost = null;
-  let clonedFrom = null;
-  let ghostMaterials = [];
   let sheet = null;
   let lobeGeos = null;
   const owned = [];
@@ -533,29 +588,7 @@ export function createPhaseBlinkPresentation() {
   const worldScratch = new THREE.Vector3();
   let clockPrev = null;
   let wasAiming = false;
-  let aimFlow = 0;
-  const drain = {
-    alive: false,
-    age: 0,
-    flow: 0,
-    x: 0,
-    z: 0,
-    rot: 0,
-    length: 0,
-    seed: 0.2,
-    y: 0,
-  };
-  const swallow = {
-    alive: false,
-    age: 0,
-    flow: 0,
-    x: 0,
-    z: 0,
-    tx: 0,
-    tz: 0,
-    seed: 0.4,
-    y: 0,
-  };
+  const drain = { alive: false, born: 0, rot: 0 };
   let nose = null;
   let dest = null;
   let filaments = null;
@@ -583,98 +616,10 @@ export function createPhaseBlinkPresentation() {
     };
   }
 
-  function hideGhost() {
-    if (ghost) ghost.visible = false;
-  }
-
   function hideAim() {
     if (nose) nose.root.visible = false;
     if (dest) dest.root.visible = false;
     if (filaments) filaments.root.visible = false;
-  }
-
-  function disposeGhost() {
-    if (ghost && ghost.parent) ghost.parent.remove(ghost);
-    releaseStaticBatchGeometryTree(ghost);
-    for (let i = 0; i < ghostMaterials.length; i += 1) {
-      const mat = ghostMaterials[i];
-      if (mat && typeof mat.dispose === 'function') {
-        try { mat.dispose(); } catch { /* best effort */ }
-      }
-    }
-    ghostMaterials = [];
-    ghost = null;
-    clonedFrom = null;
-  }
-
-  function ensureGhost(playerMesh) {
-    if (!playerMesh || typeof playerMesh.clone !== 'function') return;
-    if (playerMesh.userData && (playerMesh.userData.phaseBlinkGhost || playerMesh.userData.crucibleGhost)) return;
-    if (ghost && clonedFrom === playerMesh) return;
-    disposeGhost();
-    const marked = [];
-    playerMesh.traverse((obj) => {
-      if (!obj) return;
-      const data = obj.userData || (obj.userData = {});
-      if (data.shieldBubble || obj.isLight || obj.isSprite || obj.isPoints || obj.isCamera) {
-        data.__veilSkip = 1;
-        marked.push(obj);
-      }
-    });
-    const originals = [];
-    playerMesh.traverse((obj) => {
-      if (!obj || !obj.userData) return;
-      originals.push([obj, obj.userData]);
-      obj.userData = projectUserData(obj.userData);
-    });
-    try {
-      ghost = playerMesh.clone(true);
-    } catch {
-      ghost = null;
-    } finally {
-      for (let i = 0; i < originals.length; i += 1) originals[i][0].userData = originals[i][1];
-      for (let i = 0; i < marked.length; i += 1) delete marked[i].userData.__veilSkip;
-    }
-    if (!ghost) return;
-    const skipped = [];
-    ghost.traverse((obj) => {
-      if (obj && obj.userData && obj.userData.__veilSkip) skipped.push(obj);
-    });
-    for (let i = 0; i < skipped.length; i += 1) {
-      if (skipped[i].parent) skipped[i].parent.remove(skipped[i]);
-    }
-    retainStaticBatchGeometryTree(ghost);
-    try {
-      ghost.matrixAutoUpdate = true;
-      ghost.frustumCulled = false;
-      ghost.renderOrder = 3;
-      ghost.traverse((obj) => {
-        if (!obj) return;
-        obj.castShadow = false;
-        obj.receiveShadow = false;
-        obj.frustumCulled = false;
-        obj.renderOrder = 3;
-        if (!obj.material) return;
-        if (Array.isArray(obj.material)) {
-          obj.material = obj.material.map((mat) => {
-            const next = tintShadow(mat);
-            if (next && next !== mat) ghostMaterials.push(next);
-            return next;
-          });
-        } else {
-          const next = tintShadow(obj.material);
-          if (next && next !== obj.material) ghostMaterials.push(next);
-          obj.material = next;
-        }
-      });
-      ghost.userData = ghost.userData || {};
-      ghost.userData.phaseBlinkGhost = true;
-      clonedFrom = playerMesh;
-      if (scene) scene.add(ghost);
-    } catch (error) {
-      disposeGhost();
-      throw error;
-    }
   }
 
   function pair(kind) {
@@ -754,7 +699,6 @@ export function createPhaseBlinkPresentation() {
     ensureSheets();
     const roots = [nose.root, dest.root, filaments.root];
     for (let i = 0; i < rifts.length; i += 1) roots.push(rifts[i].root);
-    if (ghost) roots.push(ghost);
     for (let i = 0; i < roots.length; i += 1) {
       if (roots[i] && roots[i].parent !== scene) scene.add(roots[i]);
     }
@@ -777,15 +721,10 @@ export function createPhaseBlinkPresentation() {
     rift.root.visible = false;
   }
 
-  function clearResidue(dropFresh) {
-    for (let i = 0; i < rifts.length; i += 1) {
-      if (dropFresh || rifts[i].age > 0) retire(rifts[i]);
-    }
+  function clearResidue() {
+    for (const rift of rifts) retire(rift);
     drain.alive = false;
-    if (nose) nose.root.visible = false;
-    if (dest) dest.root.visible = false;
-    if (filaments) filaments.root.visible = false;
-    if (dropFresh || swallow.age > 0) swallow.alive = false;
+    hideAim();
   }
 
   function spawnRift(mode, x, z, rot, y) {
@@ -798,7 +737,7 @@ export function createPhaseBlinkPresentation() {
     rift.mode = mode === 'depart' ? 1 : 0;
     rift.dur = mode === 'depart' ? DEPART_DUR : ARRIVE_DUR;
     rift.seed = hash2(x, z);
-    rift.flow = rift.seed * 2;
+    rift.born = clockPrev;
     rift.x = x;
     rift.z = z;
     rift.rot = Number.isFinite(rot) ? rot : 0;
@@ -808,13 +747,13 @@ export function createPhaseBlinkPresentation() {
     return rift;
   }
 
-  function stepRift(rift, step, flags, toLocal) {
-    rift.age += step;
+  function stepRift(rift, now, flags, toLocal) {
+    rift.age = now - rift.born;
     if (rift.age >= rift.dur) {
       retire(rift);
       return;
     }
-    if (!flags.motionReduce) rift.flow += step * (1.25 + rift.seed * 0.8);
+    rift.flow = rift.seed * 2 + rift.age * (1.25 + rift.seed * .8);
     const t = rift.dur > 0 ? rift.age / rift.dur : 1;
     const sample = rift.mode > 0.5
       ? sampleDeparture(t, flags.motionReduce, flags.flashReduce)
@@ -831,15 +770,120 @@ export function createPhaseBlinkPresentation() {
     poseClouds(rift.clouds, sample, flags, rift.flow);
   }
 
-  function ghostOpacity(charge, blocked) {
-    const c = Math.min(1, Math.max(0, Number(charge) || 0));
-    for (let i = 0; i < ghostMaterials.length; i += 1) {
-      const mat = ghostMaterials[i];
-      if (!mat) continue;
-      const base = Number(mat.userData && mat.userData._veilBase) || 0.36;
-      const appear = Math.min(1, Math.max(0, c * 1.2 - (i % 7) * 0.045));
-      mat.opacity = base * (0.42 + 0.58 * appear) * (blocked ? 0.62 : 1);
+  let fold = null, sampledHull = null;
+  let owner = null, generation, epoch, run;
+  let held = false, entered = 0, released = -Infinity, releaseFold = 0;
+  let damage = null, dropped = null, spool = null;
+  let lastScale = 1;
+
+  function reset() {
+    clearResidue();
+    queue.length = 0;
+    wasAiming = held = false;
+    clockPrev = owner = damage = dropped = spool = null;
+    entered = 0;
+    released = -Infinity;
+    lastScale = 1;
+    fold?.dispose();
+    fold = sampledHull = null;
+  }
+
+  function recordPose(pos, rot, now, y, force = false) {
+    if (!fold || !Number.isFinite(pos?.x) || !Number.isFinite(pos.z)) return;
+    const last = fold.last;
+    if (last && Math.hypot(last.x-pos.x, last.z-pos.z) < Math.max(2, (owner.radius || 5)*.8)) {
+      if (!force) return;
+      fold.cursor = (fold.cursor + fold.echoes.length-1) % fold.echoes.length;
     }
+    const echo = fold.echoes[fold.cursor];
+    fold.cursor = (fold.cursor+1) % fold.echoes.length;
+    echo.x = pos.x;
+    echo.z = pos.z;
+    echo.y = y;
+    echo.rot = rot || 0;
+    echo.born = now;
+    fold.last = echo;
+  }
+
+  function presentFold(state, mesh, toLocal, flags, now, aiming, aim, commit, anchor) {
+    const cloak = !!(state.massline2?.cloak?.active || owner.data?.cloak?.active);
+    const scale = state.timeScale > 0 ? state.timeScale : lastScale;
+    const slow = !!state.massline2?.bulletTime?.active || scale !== 1;
+    const active = cloak || slow || aiming;
+    const failed = wasAiming && !aiming && !commit;
+    const exiting = held && !active;
+    if (active && (!held || scale !== lastScale || (aiming && !wasAiming))) entered = now;
+    lastScale = scale;
+    if (!fold && (active || commit) && sampledHull !== mesh) {
+      fold = makeFold(mesh, scene);
+      if (fold) sampledHull = mesh;
+    }
+    if (fold && anchor && (active || commit || exiting || failed || fold.rim.visible)) {
+      const { rim, bend, preview } = fold;
+      const u = rim.material.uniforms;
+      preview.visible = false;
+      if (commit || failed || exiting || (dropped && held)) {
+        released = now;
+        releaseFold = commit ? 1 : Math.max(.35, u.uFold.value);
+        const hit = damage?.targetId === owner.id && damage.hullDamage > 0 ? damage : null;
+        const point = hit?.contactPoint ?? hit?.pos ?? dropped?.pos;
+        const source = state.entities.get(hit?.sourceId ?? hit?.attackerId)?.pos;
+        const origin = point || source;
+        const rot = owner.rot || 0;
+        const aft = dropped?.reason === 'spooled' || spool?.playerId === owner.id;
+        let bearing = aft ? Math.PI : 0;
+        if (origin && owner.pos && (origin.x !== owner.pos.x || origin.z !== owner.pos.z)) {
+          bearing = Math.atan2(origin.z-owner.pos.z, origin.x-owner.pos.x)-rot;
+        } else if (hit?.normal) bearing = Math.atan2(hit.normal.z,hit.normal.x)-rot;
+        u.uOrigin.value.set(.4*Math.cos(bearing), .4*Math.sin(bearing));
+      }
+      const exit = (now-released) / DRAIN_DUR;
+      const closing = exit < 1 && released >= entered;
+      rim.visible = active || closing;
+      const progress = Math.min(1, (now-entered)/.24);
+      u.uFold.value = flags.motionReduce ? 0 : closing ? releaseFold
+        : aiming ? .2 + .8*clamp01(aim.charge) : .12 + .88*progress;
+      u.uBreak.value = closing ? exit*1.55 : -1;
+      u.uFade.value = closing ? 1-smoothstep(.65,1,exit) : .92-.27*progress;
+      u.uPeak.value = flags.flashReduce ? .52 : 1;
+      rim.position.set(anchor.x, anchor.y, anchor.z);
+      rim.quaternion.copy(mesh.quaternion);
+      rim.scale.copy(mesh.scale);
+      if (commit) {
+        const at = place(toLocal, commit.to.x, commit.to.z, localB);
+        rim.position.set(at.x, anchor.y, at.z);
+        rim.rotation.y = -commit.rot;
+      }
+      bend.position.copy(rim.position);
+      bend.quaternion.copy(rim.quaternion);
+      bend.scale.copy(rim.scale);
+      presentHullRefraction(state.render?.scene ?? scene, bend, rim.visible && !flags.motionReduce);
+      if (!flags.motionReduce) {
+        if (commit) recordPose(commit.from, commit.rot, now, anchor.y, true);
+        else if ((slow || cloak) && !aiming && !failed && clockPrev !== fold.last?.born) {
+          recordPose(owner.pos, owner.rot, now, anchor.y);
+        }
+      }
+    }
+    held = active;
+    damage = dropped = spool = null;
+  }
+
+  function drawEcho(echo, now, flags, toLocal) {
+    const age = now-echo.born;
+    if (flags.motionReduce || !(age >= 0 && age < .38)) {
+      echo.visible = false;
+      echo.born = undefined;
+      if (fold.last === echo) fold.last = null;
+      return;
+    }
+    const at = place(toLocal, echo.x, echo.z, localA);
+    poseGroup(echo, at.x, echo.y, at.z, echo.rot);
+    echo.scale.copy(fold.rim.scale);
+    // A stationary sample is history, not extra light on the live hull.
+    echo.visible = Math.hypot(at.x-fold.rim.position.x, at.z-fold.rim.position.z) > 1;
+    echo.material.uniforms.uFade.value = .58 * (1-age/.38) ** 2;
+    echo.material.uniforms.uPeak.value = flags.flashReduce ? .52 : 1;
   }
 
   return {
@@ -849,19 +893,38 @@ export function createPhaseBlinkPresentation() {
       mountAll();
       if (unlisten) unlisten();
       unlisten = null;
-      if (bus && typeof bus.on === 'function') {
-        const handler = (payload) => {
-          if (payload && payload.from && payload.to) queue.push(payload);
-        };
-        bus.on('ship:phaseBlink', handler);
-        unlisten = () => {
-          if (typeof bus.off === 'function') bus.off('ship:phaseBlink', handler);
-        };
+      reset();
+      if (bus?.on) {
+        const off = [];
+        function listen(name, fn) {
+          const remove = bus.on(name, fn);
+          off.push(typeof remove === 'function' ? remove : () => bus.off?.(name, fn));
+        }
+        listen('ship:phaseBlink', ev => {
+          if (ev?.from && ev?.to && (!owner || ev.shipId === owner.id)) {
+            if (queue.length === RIFT_POOL/2) queue.shift();
+            queue.push(ev);
+          }
+        });
+        listen('combat:damage', ev => {
+          if (ev?.hullDamage > 0 && ev.targetId === owner?.id) damage = ev;
+        });
+        listen('cloak:dropped', ev => { if (ev && (ev.playerId ?? ev.shipId ?? owner?.id) === owner?.id) dropped = ev; });
+        listen('jump:chargeStart', ev => { if (ev?.playerId === owner?.id) spool = ev; });
+        for (const name of ['save:restoring','save:loaded','save:restoreCommitted','game:new','game:newGame','sector:exit','sector:enter']) {
+          listen(name, reset);
+        }
+        for (const name of ['entity:killed','entity:destroyed']) {
+          listen(name, ev => { if (owner && (ev?.id ?? ev?.entityId ?? ev?.targetId) === owner.id) reset(); });
+        }
+        unlisten = () => { for (const remove of off) remove(); };
       }
     },
     detach() {
+      reset();
+      unlisten?.();
+      unlisten = null;
       const roots = [];
-      if (ghost) roots.push(ghost);
       if (nose) roots.push(nose.root);
       if (dest) roots.push(dest.root);
       if (filaments) roots.push(filaments.root);
@@ -870,79 +933,69 @@ export function createPhaseBlinkPresentation() {
         if (roots[i] && roots[i].parent) roots[i].parent.remove(roots[i]);
       }
     },
-    sync(state, playerMesh, toLocal, dt) {
-      const flags = accessFlags(state);
-      const clock = integrateClock(clockPrev, state && worldNowFor(state), dt);
-      clockPrev = clock.next;
-      if (clock.rewind) {
-        clearResidue(true);
-        queue.length = 0;
-        wasAiming = false;
-        hideGhost();
-        hideAim();
+    sync(state, playerMesh, toLocal) {
+      const player = state?.entities?.get?.(state.playerId);
+      const data = playerMesh?.userData;
+      if (!scene || !player || player.alive === false || !playerMesh?.visible
+          || player.visible === false || player.flags?.hidden || data?.sfHiddenFrozen
+          || (data?.sfBoundEntityId != null && data.sfBoundEntityId !== state.playerId)
+          || (data?.presentationOccupantGeneration != null && player.occupantGeneration != null
+            && data.presentationOccupantGeneration !== player.occupantGeneration)) {
+        if (owner || queue.length || damage || dropped || spool) reset();
         return;
       }
-      if (clock.drop) clearResidue(false);
-      ensureSheets();
-      const step = clock.drop || clock.rewind ? 0 : clock.step;
-      for (let i = 0; i < rifts.length; i += 1) {
-        if (rifts[i].alive) stepRift(rifts[i], step, flags, toLocal);
-      }
-      let committed = false;
-      if (queue.length) {
-        const pending = queue.splice(0, queue.length);
-        const anchor = meshAnchor(playerMesh);
-        const y = anchor ? anchor.y : 0;
-        for (let i = 0; i < pending.length; i += 1) {
-          const ev = pending[i];
-          if (!ev || !ev.from || !ev.to) continue;
-          const rot = Number(ev.rot) || 0;
-          const fx = Number(ev.from.x);
-          const fz = Number(ev.from.z);
-          const tx = Number(ev.to.x);
-          const tz = Number(ev.to.z);
-          if (!Number.isFinite(fx) || !Number.isFinite(fz) || !Number.isFinite(tx) || !Number.isFinite(tz)) continue;
-          const apart = Math.hypot(tx - fx, tz - fz);
-          const depart = spawnRift('depart', fx, fz, rot, y);
-          if (depart) stepRift(depart, 0, flags, toLocal);
-          if (apart > 4) {
-            const arrive = spawnRift('arrive', tx, tz, rot, y);
-            if (arrive) stepRift(arrive, 0, flags, toLocal);
-            swallow.alive = true;
-            swallow.age = 0;
-            swallow.x = fx;
-            swallow.z = fz;
-            swallow.tx = tx;
-            swallow.tz = tz;
-            swallow.y = y;
-            swallow.flow = aimFlow;
-            swallow.seed = hash2(fx, fz);
-            drain.alive = false;
-          }
-          committed = true;
+      const clock = integrateClock(clockPrev, worldNowFor(state));
+      const now = clock.next;
+      if (owner && (owner !== player || generation !== player.occupantGeneration
+          || epoch !== player.worldEpoch || run !== state.run?.id || (fold && fold.root !== playerMesh)
+          || clock.rewind)) reset();
+      owner = player;
+      generation = player.occupantGeneration;
+      epoch = player.worldEpoch;
+      run = state.run?.id;
+      const flags = accessFlags(state);
+      clockPrev = now;
+      const aim = player._phaseBlink ?? player.phaseBlink;
+      let committed = null;
+      const needsAnchor = queue.length || held || drain.alive || fold?.rim.visible
+        || aim?.aiming || aim?.active || state.massline2?.cloak?.active || player.data?.cloak?.active
+        || state.massline2?.bulletTime?.active || (state.timeScale > 0 && state.timeScale !== 1);
+      const anchor = needsAnchor ? meshAnchor(playerMesh) : null;
+      const y = anchor?.y ?? 0;
+      for (const ev of queue) {
+        if (ev.shipId !== state.playerId || !Number.isFinite(ev.rot)
+            || !Number.isFinite(ev.from.x) || !Number.isFinite(ev.from.z)
+            || !Number.isFinite(ev.to.x) || !Number.isFinite(ev.to.z)
+            || Math.hypot(ev.to.x-ev.from.x,ev.to.z-ev.from.z) < .001) continue;
+        if (!flags.motionReduce) {
+          spawnRift('depart', ev.from.x, ev.from.z, ev.rot, y);
+          spawnRift('arrive', ev.to.x, ev.to.z, ev.rot, y);
         }
+        committed = ev;
       }
-      if (!flags.motionReduce) aimFlow += step * 1.4;
-      const player = state && state.entities && state.playerId != null && state.entities.get
-        ? state.entities.get(state.playerId)
-        : null;
-      const aim = player && player._phaseBlink;
-      const aiming = !!(aim && aim.aiming === true && playerMesh);
+      queue.length = 0;
+      const aiming = !committed && !!(aim?.aiming || aim?.active);
+      presentFold(state, playerMesh, toLocal, flags, now, aiming, aim, committed, anchor);
+      for (let i = 0; i < rifts.length; i += 1) {
+        const rift = rifts[i];
+        if (rift.alive) {
+          if (flags.motionReduce) retire(rift);
+          else stepRift(rift, now, flags, toLocal);
+        }
+        if (fold && i < fold.echoes.length) drawEcho(fold.echoes[i], now, flags, toLocal);
+      }
+      const aimFlow = now * 1.4;
       if (!aiming) {
         hideAim();
-        hideGhost();
-        if (wasAiming && !committed) {
+        if (committed) drain.alive = false;
+        else if (wasAiming) {
           drain.alive = true;
-          drain.age = 0;
-          drain.flow = aimFlow;
+          drain.born = now;
         }
         wasAiming = false;
       } else {
         drain.alive = false;
-        swallow.alive = false;
         wasAiming = true;
-        const anchor = meshAnchor(playerMesh);
-        const y = anchor ? anchor.y : 0;
         const charge = Number(aim.charge) || 0;
         const want = wantedRange(charge);
         const blocked = aim.active !== true || (Number(aim.dist) + 1.5 < want);
@@ -951,7 +1004,7 @@ export function createPhaseBlinkPresentation() {
         const noseX = hull.x + head.x * NOSE;
         const noseZ = hull.z + head.z * NOSE;
         const at = aim.active === true ? place(toLocal, aim.x, aim.z, localB) : null;
-        const sample = sampleAim(charge, blocked && aim.active !== true ? true : blocked, flags.motionReduce, flags.flashReduce);
+        const sample = sampleAim(charge, blocked, flags.motionReduce, flags.flashReduce);
         poseGroup(nose.root, noseX, y + 0.4, noseZ, Number(aim.rot) || 0);
         paint(nose, {
           ...sample,
@@ -975,13 +1028,12 @@ export function createPhaseBlinkPresentation() {
             flow: flags.motionReduce ? 0.6 : aimFlow * 0.8,
             seed: hash2(aim.x, aim.z),
           });
-          ensureGhost(playerMesh);
-          if (ghost) {
-            ghost.visible = true;
-            ghost.position.set(at.x, y, at.z);
-            ghost.rotation.copy(playerMesh.rotation);
-            ghost.rotation.y = -(Number(aim.rot) || 0);
-            ghostOpacity(charge, blocked);
+          if (fold && !flags.motionReduce) {
+            const preview = fold.preview;
+            poseGroup(preview, at.x, y, at.z, aim.rot);
+            preview.scale.copy(playerMesh.scale);
+            preview.material.uniforms.uFade.value = blocked ? .24 : .5;
+            preview.material.uniforms.uPeak.value = flags.flashReduce ? .52 : 1;
           }
           const dx = at.x - noseX;
           const dz = at.z - noseZ;
@@ -1003,7 +1055,7 @@ export function createPhaseBlinkPresentation() {
           }
         } else {
           dest.root.visible = false;
-          hideGhost();
+
           poseGroup(filaments.root, noseX, y + 0.35, noseZ, Number(aim.rot) || 0);
           applySample(filaments.mesh.material, {
             open: 1, spread: 1, zip: 0, extrude: 0.2, suck: 0.55,
@@ -1016,83 +1068,27 @@ export function createPhaseBlinkPresentation() {
             seed: 0.12,
           });
         }
-        drain.x = noseX;
-        drain.z = noseZ;
-        drain.y = y;
         drain.rot = Number(aim.rot) || 0;
-        drain.length = showDest && at ? Math.hypot(at.x - noseX, at.z - noseZ) : 7;
-        drain.seed = 0.47;
+        if (flags.motionReduce) filaments.root.visible = false;
       }
       if (drain.alive) {
-        drain.age += step;
-        if (drain.age >= DRAIN_DUR) {
+        const age = now-drain.born;
+        if (age >= DRAIN_DUR) {
           drain.alive = false;
           hideAim();
         } else {
-          const t = drain.age / DRAIN_DUR;
-          const sample = sampleDrain(t, flags.motionReduce);
-          if (!flags.motionReduce) drain.flow -= step * 1.6;
-          poseGroup(nose.root, drain.x, drain.y + 0.4, drain.z, drain.rot);
-          paint(nose, sample, {
-            kind: 0,
-            mode: 1,
-            length: 11,
-            flow: flags.motionReduce ? 0.4 : drain.flow,
-            seed: 0.31,
+          const head = headingOf(drain.rot);
+          poseGroup(nose.root, anchor.x + head.x*NOSE, y+.4, anchor.z + head.z*NOSE, drain.rot);
+          paint(nose, sampleDrain(age/DRAIN_DUR, flags.motionReduce), {
+            kind: 0, mode: 1, length: 11, flow: flags.motionReduce ? .4 : drain.born*1.4-age*1.6, seed: .31,
           });
-          if (drain.length > 3) {
-            poseGroup(filaments.root, drain.x, drain.y + 0.35, drain.z, drain.rot);
-            applySample(filaments.mesh.material, sample, {
-              kind: 1,
-              mode: 0,
-              length: drain.length,
-              flow: flags.motionReduce ? 0.2 : drain.flow,
-              seed: drain.seed,
-            });
-          }
-        }
-      }
-      if (swallow.alive && filaments) {
-        swallow.age += step;
-        if (swallow.age >= DEPART_DUR) {
-          swallow.alive = false;
-          if (!drain.alive) filaments.root.visible = false;
-        } else {
-          const t = swallow.age / DEPART_DUR;
-          const sample = sampleDeparture(t, flags.motionReduce, flags.flashReduce);
-          const from = place(toLocal, swallow.x, swallow.z, localA);
-          const to = place(toLocal, swallow.tx, swallow.tz, localB);
-          const dx = to.x - from.x;
-          const dz = to.z - from.z;
-          const len = Math.hypot(dx, dz);
-          if (!flags.motionReduce) swallow.flow += step * 0.7;
-          if (len > 2) {
-            poseGroup(filaments.root, from.x, swallow.y + 0.35, from.z, Math.atan2(dz, dx));
-            applySample(filaments.mesh.material, {
-              open: sample.open,
-              spread: sample.spread,
-              zip: sample.zip,
-              extrude: sample.extrude,
-              suck: flags.motionReduce ? 0 : sample.suck,
-              detach: sample.detach,
-              hot: sample.hot * 0.35,
-              fade: sample.fade,
-              warn: 0,
-            }, {
-              kind: 1,
-              mode: 0,
-              length: len,
-              flow: flags.motionReduce ? swallow.seed : swallow.flow,
-              seed: swallow.seed,
-            });
-          }
         }
       }
     },
     dispose() {
       if (unlisten) unlisten();
       unlisten = null;
-      disposeGhost();
+      reset();
       const roots = [];
       if (nose) roots.push(nose.root);
       if (dest) roots.push(dest.root);

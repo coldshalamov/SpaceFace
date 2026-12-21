@@ -294,3 +294,52 @@ test('UI-LANE-1: a window resize under a live card re-reads the lane box once; t
     globalThis.document = oldDoc;
   }
 });
+
+import { createScreenProjectionMemo } from '../src/ui/flightViewProjection.js';
+import { projectPresentedHudAnchor } from '../src/ui/hud.js';
+
+test('warning and halo share the drawn life across turn, refit, rebase and id reuse', t => {
+  const old = globalThis.document;
+  globalThis.document = mockDocument().document;
+  t.after(() => { globalThis.document = old; });
+  const halo = createThreatHalo(document.createElement('div'), busOf());
+  t.after(() => halo.destroy());
+  const p = player(), e = hostile(42, { x: 400, z: 0 });
+  e.occupantGeneration = 1;
+  const mesh = { visible: true, position: { x: 450, z: 0 }, userData: { presentationOccupantGeneration: 1 } };
+  const state = { tick: 5, playerId: p.id, entityList: [p, e, e], world: { frameOrigin: { x: 50, z: 0 } },
+    render: { meshes: new Map([[e.id, mesh]]) } };
+  const frame = createScreenProjectionMemo(), calls = [], scratch = {};
+  let turn = 1;
+  const project = point => {
+    calls.push(point.x);
+    return Object.assign(scratch, { x: 640 + turn * point.x * 2, y: 360, onScreen: false });
+  };
+  const paint = () => halo.update(p, state, project, null, false, null, null, frame);
+  const warning = (offset = 0) => projectPresentedHudAnchor(state, frame, e, {}, {}, offset);
+  frame.begin(project, state);
+  const first = warning();
+  paint();
+  assert.deepEqual(calls, [500]);
+  assert.deepEqual(arcs(halo).map(a => a.edge), ['right']);
+  warning(20);
+  warning(35);
+  assert.equal(first.x, 1640);
+  assert.equal(warning().x, 1640);
+  assert.deepEqual(calls, [500, 520, 535]);
+  state.world.frameOrigin.x += 100;
+  mesh.position.x -= 100;
+  paint();
+  assert.deepEqual(calls, [500, 520, 535, 500]);
+  e.occupantGeneration = mesh.userData.presentationOccupantGeneration = 2;
+  paint();
+  assert.equal(calls.length, 5, 'a new occupant at the same point owns a fresh sample');
+  assert.equal(arcs(halo)[0].generation, 2);
+  turn = -1;
+  frame.begin(project, state);
+  paint();
+  assert.equal(warning().x, -360);
+  assert.equal(arcs(halo)[0].edge, 'left');
+  assert.equal(calls.length, 6);
+  frame.end();
+});

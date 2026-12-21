@@ -91,6 +91,13 @@ void main(){
   gl_FragColor=vec4(vColor.rgb*vColor.a*a*uFlash,0.0);
 }`;
 
+/** True when storing v (with Float32Array rounding) would change the bits currently at hand.
+ *  NaN always counts as changed (payloads are never trusted) and -0/+0 are distinct (Object.is). */
+function _slotChanged(old, v) {
+  const n = Math.fround(v);
+  return Number.isNaN(old) || Number.isNaN(n) || !Object.is(n, old);
+}
+
 function ringGeometry() {
   const g = new THREE.InstancedBufferGeometry();
   const pos = [];
@@ -151,7 +158,14 @@ export class ShockShell {
     this.end = new Float64Array(capacity).fill(-1);
     this.held = new Map();
     this.highWater = 0;
-    this.dirty = false;
+    // Per-attribute upload pendings: _pending[k] is set by every write that may leave attribute
+    // k different from its GPU buffer. _handedHw[k] is the highWater covered by the last
+    // (0, highWater*4) range handed to attribute k; a rewrite at or beyond it always re-pends,
+    // so the external highWater reset in PowerFx.clear() can never strand changed values
+    // outside every handed-off range. THREE uploads iff its cached version lags attr.version
+    // (needsUpdate=true bumps it), or uploads the full array when it creates the buffer.
+    this._pending = [false, false, false, false];
+    this._handedHw = [0, 0, 0, 0];
     this.time = 0;
     if (scene && typeof scene.add === 'function') scene.add(this.mesh);
   }
@@ -170,12 +184,23 @@ export class ShockShell {
   _write(i, s) {
     const [A, B, C, D] = this.arrays;
     const o = i * 4;
+    const cA = _slotChanged(A[o], s.x) || _slotChanged(A[o + 1], s.y)
+      || _slotChanged(A[o + 2], s.z) || _slotChanged(A[o + 3], s.birth);
+    const cB = _slotChanged(B[o], s.from) || _slotChanged(B[o + 1], s.to)
+      || _slotChanged(B[o + 2], s.life) || _slotChanged(B[o + 3], s.halfWidth);
+    const cC = _slotChanged(C[o], s.r) || _slotChanged(C[o + 1], s.g)
+      || _slotChanged(C[o + 2], s.b) || _slotChanged(C[o + 3], s.alpha);
+    const cD = _slotChanged(D[o], s.mode) || _slotChanged(D[o + 1], s.arcStart)
+      || _slotChanged(D[o + 2], s.arcSpan) || _slotChanged(D[o + 3], s.seed);
     A[o] = s.x; A[o + 1] = s.y; A[o + 2] = s.z; A[o + 3] = s.birth;
     B[o] = s.from; B[o + 1] = s.to; B[o + 2] = s.life; B[o + 3] = s.halfWidth;
     C[o] = s.r; C[o + 1] = s.g; C[o + 2] = s.b; C[o + 3] = s.alpha;
     D[o] = s.mode; D[o + 1] = s.arcStart; D[o + 2] = s.arcSpan; D[o + 3] = s.seed;
     if (i + 1 > this.highWater) this.highWater = i + 1;
-    this.dirty = true;
+    if (cA || i >= this._handedHw[0]) this._pending[0] = true;
+    if (cB || i >= this._handedHw[1]) this._pending[1] = true;
+    if (cC || i >= this._handedHw[2]) this._pending[2] = true;
+    if (cD || i >= this._handedHw[3]) this._pending[3] = true;
   }
 
   /** A transient front (expand or contract). */
@@ -218,13 +243,14 @@ export class ShockShell {
     if (immediate) {
       this.arrays[2][o + 3] = 0;
       this.end[i] = -Infinity;
-      this.dirty = true;
+      this._pending[2] = true;
       return;
     }
     const birth = this.arrays[0][o + 3];
-    this.arrays[1][o + 2] = Math.max(0.3, this.time - birth + 0.25);
+    const life = Math.max(0.3, this.time - birth + 0.25);
+    this.arrays[1][o + 2] = life;
     this.end[i] = this.time + 0.25;
-    this.dirty = true;
+    this._pending[1] = true;
   }
 
   heldKeys() { return this.held.keys(); }
@@ -233,9 +259,14 @@ export class ShockShell {
     this.time = time;
     this.material.uniforms.uTime.value = time;
     this.material.uniforms.uFlash.value = reducedFlash ? 0.55 : 1;
-    if (this.dirty) {
-      for (const a of this.attrs) { a.clearUpdateRanges(); a.addUpdateRange(0, this.highWater * 4); a.needsUpdate = true; }
-      this.dirty = false;
+    // Only attributes whose values may have moved since their last handed-off range
+    // re-upload; each keeps the baseline full-prefix range (0, highWater*4).
+    for (let k = 0; k < 4; k++) {
+      if (!this._pending[k]) continue;
+      const a = this.attrs[k];
+      a.clearUpdateRanges(); a.addUpdateRange(0, this.highWater * 4); a.needsUpdate = true;
+      this._pending[k] = false;
+      this._handedHw[k] = this.highWater;
     }
     let live = this.held.size > 0;
     if (!live) for (let i = 0; i < this.highWater; i++) if (this.end[i] > time) { live = true; break; }
@@ -247,10 +278,12 @@ export class ShockShell {
   reproject(dx, dz) {
     if (!dx && !dz) return;
     const A = this.arrays[0];
-    for (let i = 0; i < this.highWater; i++) { A[i * 4] += dx; A[i * 4 + 2] += dz; }
-    this.attrs[0].clearUpdateRanges();
-    this.attrs[0].addUpdateRange(0, this.highWater * 4);
-    this.attrs[0].needsUpdate = true;
+    for (let i = 0; i < this.highWater; i++) {
+      const o = i * 4; A[o] += dx; A[o + 2] += dz;
+    }
+    const attr = this.attrs[0];
+    attr.clearUpdateRanges(); attr.addUpdateRange(0, this.highWater * 4); attr.needsUpdate = true;
+    this._pending[0] = false; this._handedHw[0] = this.highWater;
   }
 
   dispose() {

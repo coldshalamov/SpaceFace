@@ -23,6 +23,7 @@
 import { makeShipEntitySpec } from './ships.js';
 import { SHIPS } from '../data/ships.js';
 import { hash32 } from '../core/rng.js';
+import { occupantGenerationOf } from '../core/entity.js';
 import { isSurvivalRunLive } from './adventureMigration.js';
 import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
 
@@ -137,10 +138,8 @@ export function normalizeRescuedWorkers(value) {
 export function createRescuedWorkerReturn(owner) {
   const { state, helpers, bus } = owner;
 
-  // Transient joins only (never identity): victim fingerprints waiting for a pod receipt, and
-  // an entity-id cache for the re-found hulls. Both are rebuilt from durable state after a load.
+  // Victim fingerprints exist only until their ejection arrives.
   const pending = new Map();
-  const actors = new Map();
 
   const own = () => {
     const bag = owner._ensureState();
@@ -175,19 +174,21 @@ export function createRescuedWorkerReturn(owner) {
     }
   };
 
-  const actor = (record) => {
-    const cached = actors.get(record.personKey);
-    if (cached?.alive && cached.alive !== false && state.entities.get(cached.id) === cached) return cached;
-    const found = indexedWorldRecordEntity(state, record.worldRecordId);
-    if (found && record.sourceWorldRecordId
-      && found.data?.rescuedWorkerPerson !== record.personKey
-      && found.data?.ai?.rescuedWorkerPerson !== record.personKey) return null;
-    if (found) actors.set(record.personKey, found);
-    return found || null;
-  };
+  const stampOf = (entity) => entity?.data?.rescuedWorkerPerson
+    || entity?.data?.ai?.rescuedWorkerPerson || null;
 
-  const personKeyFor = (victimId) =>
-    `rescued-worker:${state.meta?.seed || 1}:${hash32(state.meta?.seed || 1, String(victimId), 'rescuedWorker').toString(36)}`;
+
+  // Person identity is minted from the casualty's durable world record when one was
+  // captured, else from the victim occupant's generation — never from the bare sim
+  // id, which recycles through freeIds and remaps across Continue (the same law
+  // survivorPod mints its memoryId with). Two workers who ever held the same sim id
+  // therefore mint two people, and one worker re-met after Continue mints one.
+  const personKeyFor = (victimId, fingerprint) => {
+    const seed = state.meta?.seed || 1;
+    const identity = fingerprint?.worldRecordId
+      || `${victimId}:${fingerprint?.generation ?? 'legacy'}`;
+    return `rescued-worker:${seed}:${hash32(seed, String(identity), 'rescuedWorker').toString(36)}`;
+  };
 
   // One identity stamp for the fresh return hull AND a re-found world-resident hull: the person
   // key, this owner, and the victim's own name/callsign/contact stamp when they had one. The
@@ -225,21 +226,42 @@ export function createRescuedWorkerReturn(owner) {
   function killed(payload) {
     if (!payload || payload.id == null) return;
     const now = simNowOf(state);
-    // Join the live or world-restored person stamp to its exact body record. The saved
-    // numeric id is only a fallback when no entity exists; ids can recycle on rematerialization.
+    // Join the dying body to its person by durable identity only: the
+    // rescuedWorkerPerson stamp (live, or world-restored into data.ai) verified against
+    // the record's current or source worldRecordId, or the body's own durable
+    // worldRecordId. A bare sim id is never a join — ids recycle through freeIds and
+    // remap across Continue, so with no live body to verify against, nobody is bound
+    // here; the world tombstone path in sync() still closes world-record bodies by
+    // worldRecordId.
     const dyingEntity = state.entities?.get?.(payload.id);
-    const personStamp = dyingEntity?.data?.rescuedWorkerPerson || dyingEntity?.data?.ai?.rescuedWorkerPerson;
-    const returnedRecord = personStamp
-      ? (() => {
-        const remembered = recordOf(String(personStamp));
-        return remembered?.worldRecordId === dyingEntity.data?.worldRecordId ? remembered : null;
-      })()
-      : !dyingEntity
-        ? Object.values(own().people).find((rec) => rec.returnedEntityId === payload.id) || null
-        : null;
-    if (returnedRecord) {
-      noteReturnedLoss(returnedRecord, now);
+    if (!dyingEntity) return;
+    const dyingData = dyingEntity.data || {};
+    const personStamp = dyingData.rescuedWorkerPerson || dyingData.ai?.rescuedWorkerPerson;
+    if (personStamp) {
+      // A stamped hull is a return body: its death is final for that person and never
+      // captures a new one — even when the durable record was pruned, or the record's
+      // worldRecordId migrated to the replacement body (sourceWorldRecordId is the
+      // pre-migration durable id the older hull still carries).
+      const remembered = recordOf(String(personStamp));
+      if (remembered && (remembered.worldRecordId === dyingData.worldRecordId
+        || remembered.sourceWorldRecordId === dyingData.worldRecordId)) {
+        noteReturnedLoss(remembered, now);
+      }
       return;
+    }
+    // An unstamped rematerialized return body (stamp lost before sync() could heal it)
+    // still resolves by its durable worldRecordId. A first-time casualty cannot match:
+    // its person record does not exist until the pod ejects, and a pending rescue has
+    // neither a source body nor a remembered return entity yet.
+    const durableId = dyingData.worldRecordId != null ? String(dyingData.worldRecordId) : null;
+    if (durableId) {
+      const returned = Object.values(own().people).find((rec) => rec.worldRecordId === durableId
+        && (rec.outcome === 'returned'
+          || (rec.outcome === 'rescued' && (rec.sourceWorldRecordId != null || rec.returnedEntityId != null))));
+      if (returned) {
+        noteReturnedLoss(returned, now);
+        return;
+      }
     }
     if (!helpers?.npcJobs?.get) return;
     const victim = dyingEntity;
@@ -251,6 +273,7 @@ export function createRescuedWorkerReturn(owner) {
     pending.set(String(payload.id), {
       killedAtS: simNowOf(state),
       worldRecordId: data.worldRecordId != null ? String(data.worldRecordId) : null,
+      generation: occupantGenerationOf(victim),
       role: job.kind,
       defId: data.defId != null ? String(data.defId) : null,
       factionId: victim.factionId || data.factionId || null,
@@ -279,13 +302,19 @@ export function createRescuedWorkerReturn(owner) {
   }
 
   // Open the one person record for a captured worker fingerprint. Idempotent per personKey.
-  const openRecord = (victimId, fingerprint, now) => {
-    const personKey = personKeyFor(victimId);
-    if (recordOf(personKey)) return recordOf(personKey);
+  const openRecord = (victimId, fingerprint, now, memoryId = null) => {
+    const personKey = personKeyFor(victimId, fingerprint);
+    const existing = recordOf(personKey);
+    if (existing) {
+      // Learn the pod's durable memoryId at eject time when the pod body carries it:
+      // the resolution receipt then joins by memoryId, never by the recycled victim id.
+      if (!existing.memoryId && memoryId) existing.memoryId = memoryId;
+      return existing;
+    }
     own().people[personKey] = {
       personKey,
       worldRecordId: fingerprint.worldRecordId || personKey,
-      memoryId: null,
+      memoryId: memoryId || null,
       victimId: victimId != null ? String(victimId) : null,
       role: fingerprint.role || 'worker',
       defId: fingerprint.defId,
@@ -314,7 +343,7 @@ export function createRescuedWorkerReturn(owner) {
     const fingerprint = pending.get(String(payload.victimId));
     if (!fingerprint) return; // not a captured worker — no fabricated identity, no record
     pending.delete(String(payload.victimId));
-    openRecord(payload.victimId, fingerprint, simNowOf(state));
+    openRecord(payload.victimId, fingerprint, simNowOf(state), payload.memoryId ?? null);
   }
 
   // ── resolve: the pod reached a station, a fence, or the void ──────────────────────────────
@@ -322,13 +351,13 @@ export function createRescuedWorkerReturn(owner) {
     if (!payload) return;
     const now = simNowOf(state);
     const people = own().people;
-    // First receipt for a person joins by victimId (the record's memoryId is only learned here);
-    // later replays of the same receipt join by memoryId, which makes the idempotency exact.
+    // A pod owns its receipt from ejection. Only a legacy record with no pod
+    // identity can safely fall back to a matching victim slot.
     let record = payload.id != null
       ? Object.values(people).find((rec) => rec.memoryId === String(payload.id)) || null
       : null;
     if (!record && payload.victimId != null) {
-      record = Object.values(people).find((rec) => rec.outcome === 'adrift'
+      record = Object.values(people).find((rec) => rec.outcome === 'adrift' && rec.memoryId == null
         && rec.victimId === String(payload.victimId)) || null;
       if (!record) {
         // Receipt without an observed eject (listener joined mid-flight): the person exists only
@@ -395,7 +424,14 @@ export function createRescuedWorkerReturn(owner) {
       if (record.returnDueAtS == null || now < record.returnDueAtS) continue;
       if (record.workplace.sectorId !== sectorId) continue; // the return lands in its own sector
 
-      let existing = actor(record);
+      let existing = indexedWorldRecordEntity(state, record.worldRecordId);
+      // An occupied slot is never available for another spawn. Only an unmigrated
+      // world resident can be adopted without a person stamp.
+      if (existing) {
+        const stamp = stampOf(existing);
+        if (existing.data?.worldRecordId !== record.worldRecordId
+          || (stamp ? stamp !== record.personKey : record.sourceWorldRecordId)) continue;
+      }
       const records = state.world?.records?.byId;
       const bodyRecord = records?.[record.worldRecordId];
       const terminal = (value) => !!value && (value.alive === false
@@ -409,13 +445,11 @@ export function createRescuedWorkerReturn(owner) {
           && !record.sourceWorldRecordId && record.worldRecordId !== returnBodyId) {
           const priorBody = indexedWorldRecordEntity(state, returnBodyId);
           const priorRecord = records?.[returnBodyId];
-          if ((priorBody && priorBody.data?.rescuedWorkerPerson !== record.personKey
-            && priorBody.data?.ai?.rescuedWorkerPerson !== record.personKey)
+          if ((priorBody && stampOf(priorBody) !== record.personKey)
             || (priorRecord && priorRecord.ai?.rescuedWorkerPerson !== record.personKey)) continue;
           record.sourceWorldRecordId = record.worldRecordId;
           record.worldRecordId = returnBodyId;
-          actors.delete(record.personKey);
-          existing = actor(record);
+          existing = priorBody;
         } else {
           if (record.sourceWorldRecordId || record.returnedAtS != null) noteReturnedLoss(record, now);
           continue;
@@ -427,8 +461,6 @@ export function createRescuedWorkerReturn(owner) {
         noteReturnedLoss(record, now);
         continue;
       }
-      // A rejected foreign holder is not an empty slot, even before world captures it.
-      if (!existing && indexedWorldRecordEntity(state, record.worldRecordId)) continue;
       if (existing && existing.alive !== false) {
         // A world-resident copy is already here (restore rematerialized it first): adopt it,
         // heal its identity stamp, finish its job link, and charge the transition once.
@@ -472,7 +504,6 @@ export function createRescuedWorkerReturn(owner) {
       if (!entity) continue;
       // Keep the admitted person while the job owner is temporarily unable to accept the
       // captured shift. A later sync retries this same hull rather than spawning a duplicate.
-      actors.set(record.personKey, entity);
       record.returnedEntityId = entity.id;
       const jobId = assignReturnJob(entity, record);
       if (!jobId) continue;
@@ -523,6 +554,9 @@ export function createRescuedWorkerReturn(owner) {
     if (!personKey) return;
     const record = recordOf(String(personKey));
     if (!record || record.outcome !== 'returned') return;
+    // Same durable hull only — the contactHail memory law. A stale stamp riding a
+    // body whose worldRecordId is not this person's must not latch their one thank-you.
+    if (entity.data.worldRecordId !== record.worldRecordId) return;
     if (record.hailAcknowledgedAtS != null) return;
     record.hailAcknowledgedAtS = simNowOf(state);
   }
@@ -553,7 +587,7 @@ export function createRescuedWorkerReturn(owner) {
     podEjected,
     podResolved,
     hailOffered,
-    clear: () => { pending.clear(); actors.clear(); },
+    clear: () => { pending.clear(); },
     status,
   };
 }

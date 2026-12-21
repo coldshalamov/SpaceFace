@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
+import { articulatedColliderRadius } from '../src/core/articulatedColliderBounds.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { FOUNDRY_FLOOR_LAW } from '../src/data/arenaFloorLaw.js';
 
@@ -76,6 +77,27 @@ test('law off: no floor, no gravity, every body stays in the plane', async () =>
     run(owner, [r], 1);
     assert.equal(owner.records.get(1).floorBody, false);
     assert.equal(r.pos.y ?? 0, 0);
+  } finally { owner.dispose(); }
+});
+
+test('a floor transition updates the sweep bound when the existing ship gains or loses a keel', async () => {
+  const hull = ship(11, 0, 0);
+  const owner = await world([hull], null);
+  try {
+    const rec = owner.records.get(hull.id);
+    const bare = articulatedColliderRadius(rec);
+    owner.setFloorLaw(LAW);
+    assert.equal(owner.records.get(hull.id), rec, 'the craft keeps its physical identity');
+    assert.equal(rec.keel, true);
+    const keel = rec.colliders.at(-1);
+    const { x, y, z } = keel.shape.halfExtents;
+    const offset = keel.translationWrtParent();
+    const reach = Math.hypot(x, y, z) + Math.hypot(offset.x, offset.y, offset.z);
+    assert.ok(reach > bare, 'this keel extends past the former sweep bound');
+    assert.ok(articulatedColliderRadius(rec) >= reach, 'the sweep covers the complete keel');
+    owner.setFloorLaw(null);
+    assert.equal(rec.keel, false);
+    assert.equal(articulatedColliderRadius(rec), bare, 'the old keel stops widening free-flight sweeps');
   } finally { owner.dispose(); }
 });
 
@@ -397,7 +419,7 @@ test('a body falling onto a hovering ship lands on its roof, never inside the co
 async function wellRun({ law, ownerId = null, strength = 34, handled = false }) {
   const { createGameState } = await import('../src/core/gameState.js');
   const { createBus } = await import('../src/core/eventBus.js');
-  const { SpatialHash } = await import('../src/core/spatialHash.js');
+  const { buildStepSpatialQuery, queryStepRadius } = await import('../src/core/spatialQuery.js');
   const { primeCoreRows } = await import('./helpers/primeCoreRows.js');
   const { fields } = await import('../src/systems/fields.js');
   const { recordImpulseProvenance } = await import('../src/combat/impulseKernel.js');
@@ -410,12 +432,12 @@ async function wellRun({ law, ownerId = null, strength = 34, handled = false }) 
   state.entities = new Map(bodies.map((e) => [e.id, e]));
   state.entityList = bodies;
   state.entityIndex = { shipLike: [player], ships: [player], projectiles: [], wrecks: [] };
-  state.spatialHash = new SpatialHash(32);
+  buildStepSpatialQuery(state);
   const owner = await world(bodies, law);
   const fieldOwner = Object.create(fields);
   const bus = createBus();
   const helpers = {
-    queryRadius(pos, rad, out) { out.length = 0; return state.spatialHash.queryRadius(pos.x, pos.z, rad, out); },
+    queryRadius(pos, rad, out) { return queryStepRadius(state, pos, rad, out); },
     getEntity: (id) => state.entities.get(id),
   };
   fieldOwner.init({ state, bus, helpers });
@@ -431,7 +453,7 @@ async function wellRun({ law, ownerId = null, strength = 34, handled = false }) 
       state.tick++; state.simTime += DT;
       // A body the player keeps hitting (a shot every half second) is "player-handled" terrain.
       if (handled && i % 30 === 0) recordImpulseProvenance(r, { actorId: 1, weaponId: 'test_gun', tag: 'weapon_hit', appliedTick: state.tick, magnitude: 1 });
-      state.spatialHash.rebuild(bodies);
+      buildStepSpatialQuery(state);
       primeCoreRows(state);
       fieldOwner._applyForces(DT, state, state.fields);
       owner.syncFromEntities(bodies);

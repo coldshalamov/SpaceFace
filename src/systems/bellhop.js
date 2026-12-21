@@ -129,6 +129,19 @@ export function createBellhop() {
     _crystals() {
       return (this.state?.entityList || []).filter((e) => e?.alive && e.data?.bellhopCrystal === true);
     },
+    // One roster pass for callers that need both halves: the first live tuner
+    // in list order (the _robot pick) and every live crystal in list order
+    // (the _crystals filter), with the same predicates — one walk, not two.
+    _owned() {
+      let robot = null;
+      const crystals = [];
+      for (const e of this.state?.entityList || []) {
+        if (!e?.alive) continue;
+        if (robot === null && e.data?.bellhop === true) robot = e;
+        if (e.data?.bellhopCrystal === true) crystals.push(e);
+      }
+      return { robot, crystals };
+    },
     _removeOwned() {
       for (const e of this.state?.entityList || []) {
         if (e?.alive && (e.data?.bellhop === true || e.data?.bellhopCrystal === true)) {
@@ -144,28 +157,35 @@ export function createBellhop() {
     /** The chime floor restocks what violence removes: a crystal shot to pieces
      *  is re-hung — tuned if the song holds, raw if it never learned. Seat
      *  indexes come from data stamps, never entity ids. */
-    _housekeep() {
-      if (!this.helpers.spawnEntity) return;
+    _housekeep(crystalsIn) {
+      if (!this.helpers.spawnEntity) return 0;
       const live = new Set();
-      for (const e of this._crystals()) {
+      for (const e of crystalsIn || this._crystals()) {
         const i = Number(e.data?.bellhopCrystalIndex);
         if (Number.isInteger(i)) live.add(i);
       }
       const tuned = this._flags()?.[BELLHOP.sungFlag] === true;
+      let spawned = 0;
       for (let i = 0; i < BELLHOP.crystalCount; i += 1) {
         if (live.has(i)) continue;
         this.helpers.spawnEntity(bellhopCrystalSpec(i, tuned));
+        spawned += 1;
       }
+      return spawned;
     },
     _sync() {
       if (!this.state?.story) return;
       if (!this._adventure()) { this._removeOwned(); return; }
       const flags = this._flags();
       const gone = flags?.[BELLHOP.goneFlag] === true;
-      if (!gone && !this._robot() && this.helpers.spawnEntity) {
+      let snap = this._owned();
+      if (!gone && !snap.robot && this.helpers.spawnEntity) {
         this.helpers.spawnEntity(bellhopSpec());
+        // The spawn announce ran live listeners over the roster; the old
+        // housekeep re-read the crystals after it. Mirror that one re-read.
+        snap = this._owned();
       }
-      this._housekeep();
+      this._housekeep(snap.crystals);
       if (!gone && !this._announced) {
         this._announced = true;
         const sung = flags?.[BELLHOP.sungFlag] === true;
@@ -240,8 +260,12 @@ export function createBellhop() {
     update(dt, state) {
       const s = state || this.state;
       if (!s || !this._adventure()) return;
-      this._housekeep();
-      const robot = this._robot();
+      const snap = this._owned();
+      const spawned = this._housekeep(snap.crystals);
+      // A housekeep spawn announced live listeners that may have taken the
+      // tuner down or stood a second one up; the old _robot() read after
+      // housekeep saw that. Re-read only on a spawn tick.
+      const robot = spawned > 0 ? this._robot() : snap.robot;
       if (!robot || !robot.pos) return;
       // Exceptional older saves may retain player-held/stunt-owned bodies in the old
       // local frame. Preserve them and their custody; do not pull or duplicate them.

@@ -23,7 +23,7 @@ test('micro-barrage keeps the lock first and assigns unique secondary hulls in l
   const ship = id => ({ id, type: 'ship', alive: true, team: 'brood', radius: 8,
     pos: { x: 75, z: 0 }, vel: { x: 0, z: 0 }, data: {} });
   const pilot = { ...ship(1), team: 'player', pos: { x: 0, z: 0 } };
-  const state = { tick: 5, simTime: 0, playerId: pilot.id, spatialHash: null };
+  const state = { tick: 5, simTime: 0, playerId: pilot.id };
   const locks = [];
   const host = Object.assign(Object.create(weapons), {
     state, bus: { emit() {} }, helpers: { spawnEntity(spec) { locks.push(spec.data.targetId); } },

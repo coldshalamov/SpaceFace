@@ -135,13 +135,19 @@ export const dockingCorridor = {
     }
 
     // Nearest manifest station wins — only one corridor can reasonably engage at a time.
+    // One station walk serves both the capture classification below and the proxy
+    // diagnostics publish in this same synchronous update; the next update walks
+    // again, so a changed station/berth is always re-read.
     const stations = (state.entityIndex && (state.entityIndex.dockStations || state.entityIndex.stations)) || state.entityList || [];
+    const stationRows = [];
     let best = null;
     let farArmR = DOCKING_CORRIDOR_FAR_FLOOR_WU;
     for (const station of stations) {
       if (!station || !station.alive || station.type !== 'station') continue;
       const manifest = this._manifestFor(station);
-      if (!manifest || !manifest.docking) continue;
+      if (!manifest) continue;
+      stationRows.push({ station, manifest });
+      if (!manifest.docking) continue;
       const corridor = corridorStateFor(manifest, station, player.pos, player.vel);
       if (!corridor) continue;
       if (!best || corridor.distCenter < best.corridor.distCenter) {
@@ -186,7 +192,7 @@ export const dockingCorridor = {
     // The dock gate's own approach, at the same anchor the prompt measures: the onboarding
     // correction and the guide can never point at a different berth or speed than acceptance.
     const dockFact = best ? dockApproachFor(best.manifest, best.station, player, this._corridorDock ||= {}) : null;
-    this._publish(state, best, assistApplied, dockFact);
+    this._publish(state, best, assistApplied, dockFact, stationRows);
 
     // Quiet far latch: after a probe shows the nearest docking station is beyond the
     // approach band, skip the station walk + proxy publish until the player moves,
@@ -208,7 +214,7 @@ export const dockingCorridor = {
     }
   },
 
-  _publish(state, best, assistApplied, dockFact) {
+  _publish(state, best, assistApplied, dockFact, stationRows = null) {
     const corridor = best && best.corridor;
     // Retained readout: consumers read fields synchronously; every field is rewritten each tick.
     const berth = this._corridorBerth || (this._corridorBerth = { x: 0, z: 0 });
@@ -247,24 +253,33 @@ export const dockingCorridor = {
     out.assist = assistApplied;
     out.dock = dockFact;
     state.dockingCorridor = out;
-    this._publishProxyDiagnostics(state);
+    this._publishProxyDiagnostics(state, stationRows);
   },
 
   // Sim-side debug publication: proxy primitives, berth, and corridor volumes in world space on
   // the physicsRuntime diagnostics surface. The existing render-side debug overlay seam can draw
   // this without any renderer-lease edits (STEP 7: publish data, reuse the existing drawing seam).
-  _publishProxyDiagnostics(state) {
+  _publishProxyDiagnostics(state, stationRows = null) {
     const runtime = state.physicsRuntime || (state.physicsRuntime = {});
-    const stations = (state.entityIndex && (state.entityIndex.dockStations || state.entityIndex.stations)) || state.entityList || [];
+    // Callers that already walked the stations this pass hand their rows over;
+    // a standalone publish (or the docked stand-down) walks here, once.
+    const diagRows = stationRows || (() => {
+      const stations = (state.entityIndex && (state.entityIndex.dockStations || state.entityIndex.stations)) || state.entityList || [];
+      const collected = [];
+      for (const station of stations) {
+        if (!station || !station.alive || station.type !== 'station') continue;
+        const manifest = this._manifestFor(station);
+        if (!manifest) continue;
+        collected.push({ station, manifest });
+      }
+      return collected;
+    })();
     // Reuse the publish scratch and compare geometry inputs without rebuilding string keys.
     const out = this._proxyDiagOut || (this._proxyDiagOut = []);
     out.length = 0;
     const seen = this._proxyDiagSeen || (this._proxyDiagSeen = new Set());
     seen.clear();
-    for (const station of stations) {
-      if (!station || !station.alive || station.type !== 'station') continue;
-      const manifest = this._manifestFor(station);
-      if (!manifest) continue;
+    for (const { station, manifest } of diagRows) {
       const data = station.data || {};
       const px = finite(station.pos && station.pos.x);
       const pz = finite(station.pos && station.pos.z);
@@ -306,12 +321,12 @@ export const dockingCorridor = {
             corridorBearingDeg: manifest.docking ? effectiveCorridorBearingDeg(manifest, station) : null,
             berth: manifest.docking ? resolveBerthWorld(station, manifest) : null,
             corridor: manifest.docking ? Object.freeze({
-              mouthRadius: manifest.docking.corridor.mouthRadius * (corridorScale(manifest, station)),
+              mouthRadius: manifest.docking.corridor.mouthRadius * scale,
               halfWidthDeg: manifest.docking.corridor.halfWidthDeg,
               speedGate: manifest.docking.corridor.speedGate,
               headingGateDeg: manifest.docking.corridor.headingGateDeg,
-              captureOuterRadius: manifest.docking.capture.outerRadius * (corridorScale(manifest, station)),
-              captureHalfWidth: manifest.docking.capture.halfWidth * (corridorScale(manifest, station)),
+              captureOuterRadius: manifest.docking.capture.outerRadius * scale,
+              captureHalfWidth: manifest.docking.capture.halfWidth * scale,
               captureSpeedGate: manifest.docking.capture.speedGate,
             }) : null,
             primitives: Object.freeze(proxyWorldPrimitives(station, manifest)),

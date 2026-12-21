@@ -4,6 +4,8 @@
 
 ## Start here
 
+Use the [build map boards](../../../build_map.md#production-boards) for product decisions and capability routing. The boxes below describe outcomes across multiple jobs.
+
 [Implementation jobs](../fh2-jobs.json) are the only work list. [Builder instructions](BUILD-RULES.md) explain how to take one job. The director previews the next compatible group with `node scripts/fleet/fnd-next.mjs 3`. A reported crash, lost input, corrupt progress or broken player route takes precedence. Then address motion, visibility and playability together. A completed job records a code change. It cannot close an outcome on its own.
 
 | Design source | Which decision it supplies |
@@ -11,10 +13,22 @@
 | [Owner rulings](../../../design/overhaul/00_RULINGS.md) and [the game](../../../design/overhaul/01_THE_GAME.md) | Player intent, controls, identity and authored physical interactions |
 | [Engine target](../../../design/program/engine/TARGET.md), [invariants](../../../design/program/engine/INVARIANTS.md) and [performance](../PERFORMANCE-PLAN.md) | Timing, ownership, hardware and budgets |
 | [Build map](../../../build_map.md), [first hour](../README.md) and [INFERENCE](../../../design/program/INFERENCE_IDEAS.md) | Existing encounters, locations, progression, art direction and defects. Each current design group has one engineering owner in the job list under `references`. Search with `node plans/first-hour/fh2-status.mjs --job=first-tow`. |
+| [Flight and combat decisions](../../../build_map.md#flight-and-combat-decisions) | The gun ruling, camera and Foundry changes, candidate tuning and exact exceptions. Use the named owners in the existing jobs. Vertical flight and its first lower deck enter once the pass line holds, under the [director's order of 20 December](../../../build_map.md#directors-order--20-december-2026). Loot options stay outside current foundation work. |
 | [Save standard](SAVE-STANDARD.md) | Stable identifiers, migration, refusal and recovery. Prove continuity using an isolated profile. |
 | [VFX and animation](#vfx-and-animation) | What to build now, which runtime costs need headroom, and where to find the exact implementation briefs. |
 
 The December 14 architecture survives where it fits the running code. Replaced wave schedules, duplicate measurement campaigns, machine-local notes and old dispatch packets have no assignment authority. Later ideas stay out of this pass. If an existing location, machine or encounter already ships, its stability, performance, presentation and continuity are in scope regardless of its original design date. Fold a new finding into its owner. Create a row here only when ownership genuinely differs.
+
+## Where the demo breaks
+
+Use the [build map](../../../build_map.md#the-scene-worth-showing) to decide what the player should see and the existing job below to fix what prevents it. Night packet IDs describe slices of these jobs. A packet can repair a producer while its player outcome remains open.
+
+| Moment | Keep | Repair in the existing owner |
+|---|---|---|
+| Launch and return | Both doors reach moving ships. Retiring a Swarm run returns to a working title. | **LOAD-16, LOAD-21, LOAD-22.** Remove repeated preparation in the program table. On the next launch keep useful device work, retire the old run's waiters and bind the new fitted appearance. Fix the actual missing draw before relying on reveal. |
+| First turn at Helios | The freighters, wreckage and overlapping threats make this a place worth mastering. | **SIM-32–35** own actual tick cost. **TIME-7, TIME-14, TIME-17** own visible cadence. Flight fell behind on the [December 19 source check](../PERFORMANCE-PLAN.md#december-19-two-doors-in-one-session). Separate tick cost, publication lag and presentation stalls. A hard burn also showed daylight between hull and blue trail. Trace the root on the drawn hull before changing art. |
+| First court | Six hot rocks, crossing Wasps, a legible throw instruction and a working exit. | **PLAY-SWARM, PLAY-LINE, PLAY-SCENE.** The small dark hull competes with the bright slab and floor arrow. Preserve the industrial floor. Use the existing hull light and material response to establish the bow against it. Carry the actual captured life through impact, reward and one clear call. A late unrelated kill gets no throw credit. |
+| First paid load | The player can use the same physical trick to protect a shipment. | **PLAY-WORK, LIFE-29, LIFE-42.** Full hold, source rock gone, jump, save, reload. Give every earned unit one owner through that sequence. The berth, payout and next launch must agree. Keep world debris distinct from the pilot's earned cargo. |
 
 ## What is wrong
 

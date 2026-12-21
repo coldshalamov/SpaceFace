@@ -47,9 +47,10 @@
 // Ownership: read-only presentation. It never writes state.run and never emits a gameplay intent.
 
 import { loadCrucibleMeta } from '../systems/survivalRecords.js';
-import { swarmTeachingVerb } from '../data/swarmTeaching.js';
 import { ensureStyle } from './kit/style.js';
 import {
+  swarmTeachingVerb,
+  isPlayerThrowTag,
   SWARM_TEACHING_TTL_S,
   SWARM_TEACH_MECHANIC,
   SWARM_TEACH_MECHANIC_BY_ENEMY,
@@ -63,7 +64,7 @@ import { HAZARD_SPOTS_BY_ARENA, hazardTotemKind } from '../data/hazardTotems.js'
 import { getPromptDevice, getGamepadGlyphSet } from './bindings.js';
 import { gamepadGlyphForName } from '../systems/gamepad.js';
 import { selectNext } from '../combat/targetSelect.js';
-import { telekinesisPrompt, verbChip, verbChipKey } from './controlPrompts.js';
+import { telekinesisStage, telekinesisStagePrompt, verbChip, verbChipKey } from './controlPrompts.js';
 import { telekinesisOwned } from '../data/telekinesis.js';
 import { reducedMotion, settle } from './kit/motion.js';
 import { injectOrrery } from './orrery/tokens.js';
@@ -96,6 +97,9 @@ export const SWARM_TEACHING_LANE_ID = 'sf-teach-lane';
 /** How long the exit fade runs once a card retires. The seat is free at once; the fade is cosmetic. */
 export const SWARM_TEACHING_EXIT_MS = 180;
 
+/** The card Adventure's first telekinesis moment offers (onboarding's firstHostileBox hint). */
+const FIRST_TELEKINESIS_ID = 'firstuse:firstHostileBox';
+
 /** Re-exported so a caller names a mechanic from the same table the lane retires it with. */
 export { SWARM_TEACH_MECHANIC };
 
@@ -104,7 +108,6 @@ function clean(value) {
 }
 
 
-const THROW_PROVENANCE_TAGS = new Set(['telekinesis', 'massline_throw', 'massline', 'rope_throw', 'massline_whip', 'tether_throw', 'tow_flail']);
 
 /** The verb Round `wave` teaches on the five-round Swarm ladder, or null outside it. */
 export function swarmRoundVerbFor(wave, arenaId = null) {
@@ -142,7 +145,7 @@ export function isSwarmRockStrike(state, payload, kind = null) {
   }
   if (!collision) return false;
   const prov = payload.provenance;
-  if (!prov || !THROW_PROVENANCE_TAGS.has(prov.tag)) return false;
+  if (!prov || !isPlayerThrowTag(prov.tag)) return false;
   if (state?.playerId != null && prov.actorId !== state.playerId) return false;
   const rock = state?.entities?.get?.(payload.otherId);
   if (!rockIsSwarmDebris(rock)) return false;
@@ -162,7 +165,7 @@ export function buildSwarmRoundCard(state, wave, verb = null) {
     if (!telekinesisOwned(state)) return null;
     return { id, mechanic: SWARM_TEACH_MECHANIC.telekinesis,
       kicker: verbChip(state, 'telekinesis', 'Telekinesis'),
-      line: telekinesisPrompt(state, device), sticky, repeat };
+      line: telekinesisStagePrompt(telekinesisStage(state), device, state), sticky, repeat };
   }
 
   if (v === 'lock') {
@@ -397,8 +400,8 @@ const CARD_CSS = `
 .sf-teach { display: flex; flex-direction: column; gap: 4px; box-sizing: border-box;
   width: min(304px, calc(100vw - 40px)); padding: 10px 14px 10px 12px;
   border: 1px solid rgb(255 255 255 / .12); border-left: 3px solid var(--dp-lamp, #f2b950);
-  border-radius: 2px 8px 8px 2px;
-  background: var(--dp-fin-sheen), rgb(11 13 18 / .92);
+  border-radius: 0; clip-path:var(--visor-notch);
+  background: var(--sf-pop-glass, rgb(6 14 22 / .95));
   box-shadow: var(--dp-fin-plate);
   color: var(--dp-ink, #e8e2d4);
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
@@ -407,13 +410,13 @@ const CARD_CSS = `
 .sf-teach--out { opacity: 0; transform: translateX(-6px);
   transition: opacity var(--dp-d-pop, 180ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)),
     transform var(--dp-d-pop, 180ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
-.sf-teach__kicker { font-weight: 600; font-size: 12px; line-height: 1.15; letter-spacing: .06em;
+.sf-teach__kicker { font-family:var(--dp-face-code); font-weight: 600; font-size: var(--sf-hud-fs-label,14px); line-height: 1.15; letter-spacing: .06em;
   text-transform: uppercase; color: var(--dp-lamp-hot, #ffd98c); }
 .sf-teach__kicker:empty { display: none; }
 .sf-teach__title { font-family: var(--dp-face-display, "Archivo", system-ui, sans-serif);
   font-weight: 700; font-size: 15px; line-height: 1.15; color: #ffffff; }
 .sf-teach__title:empty { display: none; }
-.sf-teach__line { font-weight: 500; font-size: 13px; line-height: 1.35; color: var(--dp-ink, #e8e2d4); }
+.sf-teach__line { font-weight: 480; font-size: var(--sf-hud-fs-body,15px); line-height: 1.4; color: var(--dp-ink, #e8e2d4); }
 .sf-teach__detail { font-weight: 500; font-size: 12px; line-height: 1.28; color: var(--dp-phos, #dfeeff); }
 .sf-teach__detail:empty { display: none; }
 @media (max-width: 760px) {
@@ -572,8 +575,13 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       }
     } catch { /* motion is cosmetic */ }
     const remaining = Math.max(0, remainingMs);
+    const firstSeat = rec.shownAt === null;
     rec.shownAt = wallNow();
     rec.until = rec.shownAt + remaining;
+    // Only the first seat acknowledges the lesson to the save. Queuing is not teaching.
+    if (firstSeat && rec.card.id === FIRST_TELEKINESIS_ID) {
+      bus?.emit?.('swarm:teachShown', { verbId: 'firstHostileBox', id: rec.card.id, saveToken: rec.saveToken ?? null });
+    }
     if (rec.timer) clearTimeout(rec.timer);
     // A sticky ladder card has no read clock: only its mechanic or a round boundary ends it.
     if (rec.card.sticky) { rec.until = null; return; }
@@ -701,6 +709,9 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       },
       status: 'queued',
       el: null, timer: null, exitTimer: null, settleCancel: null, shownAt: null, until: null,
+      // On the record before the first seatNext below: a card that seats inside offer() must
+      // already carry its save's token for the lesson-shown report.
+      saveToken: raw.saveToken ?? null,
     };
     cards.set(rec.card.id, rec);
     seatNext();
@@ -731,7 +742,11 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
 
   /** A run boundary empties the glass but keeps the session memory — that is what makes Again quiet. */
   const clearGlass = () => {
-    for (const id of [...cards.keys()]) retireCard(id, true);
+    // A first lesson still waiting its turn was never on the glass: it has not been taught yet.
+    const lesson = cards.get(FIRST_TELEKINESIS_ID);
+    if (lesson?.shownAt === null) seen.delete(FIRST_TELEKINESIS_ID);
+    // Newest first, so clearing the glass never seats a waiting card for an instant on its way out.
+    for (const id of [...cards.keys()].reverse()) retireCard(id, true);
   };
 
   // A re-mount (ui.init on a new game) puts every carried card back in the wait list with the read
@@ -767,6 +782,20 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     view.addEventListener('resize', onResize, { passive: true });
     unsubs.push(() => { try { view.removeEventListener('resize', onResize); } catch { /* gone */ } });
   }
+  // fh2-refvid-07 §A7 stage walk: while a telekinesis lesson is on the glass, its line follows
+  // the cast (drawing -> holding -> aiming -> back to the opening line on cancel). One state
+  // read per UI frame only while that card is visible; a thrown cast retires it through the
+  // telekinesis:cast handler, so the learned mechanic never teaches again this session.
+  unsubs.push(onUiFrame(() => {
+    const rec = visibleRecord();
+    if (!rec || rec.card.mechanic !== SWARM_TEACH_MECHANIC.telekinesis) return true;
+    const line = telekinesisStagePrompt(telekinesisStage(state), getPromptDevice(), state);
+    if (!line || line === rec.card.line) return true;
+    rec.card.line = line;
+    const el = rec.el && typeof rec.el.querySelector === 'function' ? rec.el.querySelector('.sf-teach__line') : null;
+    if (el) el.textContent = line;
+    return true;
+  }));
   if (view && typeof view.addEventListener === 'function') {
     const onTargetKey = (e) => {
       if (!e || e.code !== 'Tab' || e.shiftKey || e.repeat) return;
@@ -810,7 +839,10 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       if (cards.size && p?.lootTableId && p.killerId === state?.playerId) used(`counter:${p.lootTableId}`);
     }));
     unsubs.push(bus.on('bulletTime:start', () => {
-      retireMechanics([SWARM_TEACH_MECHANIC.telekinesis, SWARM_TEACH_MECHANIC.power('telekinesis')]);
+      // Opening the cast no longer retires the telekinesis lesson: the card now walks the
+      // drawing -> holding -> aiming stages and retires only on a real throw
+      // (telekinesis:cast below). The power caption still retires on first entry.
+      retireMechanics([SWARM_TEACH_MECHANIC.power('telekinesis')]);
     }));
     unsubs.push(bus.on('telekinesis:cast', (p) => {
       if (p && typeof p.thrown === 'number' && p.thrown <= 0) return;
@@ -828,7 +860,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     unsubs.push(bus.on('combat:collisionConsequence', (p) => {
       if (!p || typeof p !== 'object') return;
       const prov = p.provenance;
-      if (!prov || !THROW_PROVENANCE_TAGS.has(prov.tag)) return;
+      if (!prov || !isPlayerThrowTag(prov.tag)) return;
       if (state?.playerId != null && prov.actorId !== state.playerId) return;
       if (!isHostileVictim(p.targetId, p.targetHostile)) return;
       retireMechanics([SWARM_TEACH_MECHANIC.throwHit, SWARM_TEACH_MECHANIC.throw]);
@@ -896,6 +928,9 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       }
       if (verbId === 'firstHostileLock' || verbId === 'firstHostileBox') {
         const lock = verbId === 'firstHostileLock';
+        const saveToken = p.saveToken ?? null;
+        // The persisted hint owns re-offers across loads and relaunches. Legacy saves lack a token.
+        if (!lock && p.reoffer === true && (saveToken === null || p.shown !== false)) return;
         const device = getPromptDevice();
         const key = verbChipKey(state, lock ? 'cycleTarget' : 'telekinesis');
         const line = lock
@@ -904,10 +939,13 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
               : `Press ${key} to lock the next enemy, and your guns lead it.`)
           : (device === 'touch' ? 'Tap Telekinesis to box targets. Drag Fire and lift to throw.'
             : device === 'gamepad' ? (key ? `Press ${key} to box targets, then release ${verbChipKey(state, 'fire') || 'Fire'} to throw.` : 'Box targets, then aim and throw.')
-              : `Drag ${key} to box targets. Drag left mouse and release to throw.`);
+              : telekinesisStagePrompt('enemies', device) || `Drag ${key} to box targets. Drag left mouse and release to throw.`);
         if (!lock) retireMechanics([SWARM_TEACH_MECHANIC.lock, SWARM_TEACH_MECHANIC.power('target')]);
-        offer({ id: `firstuse:${verbId}`, mechanic: lock ? SWARM_TEACH_MECHANIC.lock : SWARM_TEACH_MECHANIC.telekinesis,
-          kicker: lock ? 'TARGET' : 'TELEKINESIS', line, sticky: true, repeat: true });
+        // The save's hint flag only covers one save. The telekinesis lesson also keeps the session
+        // memory, so a second new game never teaches it again to a pilot who saw it or has thrown.
+        offer({ id: lock ? `firstuse:${verbId}` : FIRST_TELEKINESIS_ID,
+          mechanic: lock ? SWARM_TEACH_MECHANIC.lock : SWARM_TEACH_MECHANIC.telekinesis,
+          kicker: lock ? 'TARGET' : 'TELEKINESIS', line, sticky: true, repeat: lock, saveToken });
         return;
       }
       offer({ id: `firstuse:${verbId}`, kicker: 'FIRST USE', line: p.text });

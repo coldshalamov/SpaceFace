@@ -1005,32 +1005,32 @@ test('a stalled render package metadata fetch rejects at the admission deadline'
   loader.dispose();
 });
 
-test('dispose during the runtime hash stage aborts the load before any decode starts', async () => {
-  const digests = [];
-  const decodes = [];
+// Runtime identity now comes from the build's manifest pins. The last async
+// step before admitting metadata is decoding the response body.
+test('dispose while reading package metadata prevents late decode and cache ownership', async () => {
+  const body = Promise.withResolvers();
+  const reading = Promise.withResolvers();
+  let decodes = 0;
   const loader = createRenderPackageLoader({
     residency: createAssetResidencyRegistry(),
-    contentDigest: () => new Promise((resolve) => { digests.push(resolve); }),
-    loadGlb: () => { decodes.push(1); return never(); },
+    fetchImpl: async () => ({
+      ok: true, json() { reading.resolve(); return body.promise; },
+    }),
+    loadGlb: () => { decodes++; return never(); },
   });
   const metadata = packageMetadata();
   metadata.runtime = { blueprint: 1 };
   metadata.runtimeHash = '5'.repeat(64);
-  const outcome = rejectedFields(loader.load(metadata));
-  await flush();
-  await flush();
-  assert.equal(digests.length, 1, 'the content hash stage ran first');
-  digests.shift()(metadata.contentHash);
-  await flush();
-  await flush();
-  assert.equal(digests.length, 1, 'the runtime hash stage is in flight');
+  const outcome = rejectedFields(loader.load('package.json', {
+    expectedContentHash: metadata.contentHash, expectedRuntimeHash: metadata.runtimeHash,
+  }));
+  await reading.promise;
   loader.dispose('test-retired');
   const { resolved, error } = await outcome;
   assert.equal(resolved, false);
   assert.equal(error.name, 'AbortError');
-  digests.shift()(metadata.runtimeHash);
-  await flush();
-  await flush();
-  assert.equal(decodes.length, 0, 'the late hash never admits a decode or cache entry');
+  body.resolve(metadata);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(decodes, 0, 'late metadata never admits a decode');
   assert.equal(loader.diagnostics().cacheEntries, 0);
 });

@@ -41,7 +41,7 @@ import { DRIVE_FAMILIES, resolvePropulsionProfile } from '../core/flight/propuls
 import { applyFeelEnvelope, hullIdFromEntity } from '../data/flightFeelEnvelopes.js';
 import { createPropulsionRuntime, stepPropulsion } from '../core/flight/propulsionKernel.js';
 import { computeFlightTelemetry, computeSweptHullAdvisory, SWEPT_HULL_DEFAULTS } from '../core/flight/flightTelemetry.js';
-import { orbitSwingThrottleScale, stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
+import { orbitDriveHeadroom, orbitSwingThrottleScale, stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 export { stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 import { createPursuitSlot, stepPursuitSlotAssist } from '../core/flight/pursuitSlotAssist.js';
 import { pilotHas } from '../data/pilotTree.js';
@@ -365,7 +365,10 @@ export const flightV3 = {
       if (helm === 'none') continue;
       const intent = entity.data && entity.data.intent;
       // AI-owned hulls are driven once by the maneuver port after this phase; flight still
-      // advances their shared hull side effects but does not write a competing control.
+      // advances their shared hull side effects (resources, bank, saved runtime) but does
+      // not write a competing control. SIM-34: that same-step resolution rides into
+      // stepPropulsion as maneuverOwned, so the discarded force solve is skipped there
+      // instead of computed and thrown away here.
       const writeControl = helm === 'intent';
       if (intent) this._stepCraft(entity, intent, dt, state, false, writeControl);
       else this._stepCraft(entity, neutralInput(), dt, state, false, writeControl);
@@ -481,8 +484,17 @@ export const flightV3 = {
       && typeof state.entities.get === 'function'
       ? state.entities.get(tether.targetId)
       : null;
+    let orbitAssist = null;
     let boosting = input.boost;
     if (isPlayer) {
+      orbitAssist = stepAnchorRelativeOrbitAssist({
+        host: body, anchor: orbitAnchor, tether, input, profile,
+        strength: state.settings?.gameplay?.orbitAssistStrength,
+        controlsBlocked: gridHeld || saucer || heroManeuverActive || autopilot?.active
+          || !playerFlightControlsActive(state, entity),
+      });
+      if (orbitAssist.active) input = orbitAssist.input;
+
       const autoBoost = !!(autopilot && autopilot.active);
       // Veil Step (mod_veil_step → derived.phaseBlink) replaces the thruster boost.
       // Shift throws a shadow ahead and the release puts the hull there. The
@@ -509,6 +521,9 @@ export const flightV3 = {
       const requestedTravelBurn = state && state.input && state.input.travelDrive
         && state.input.travelDrive.state === 'engaged';
       boosting = this._stepPlayerBoost(entity, input.boost, dt, state, {
+        swing: orbitAssist.active ? orbitAssist.telemetry : null,
+        swingRoom: orbitAssist.active && profile.family === DRIVE_FAMILIES.REACTION
+          ? orbitDriveHeadroom(orbitAssist.telemetry, profile, true) : Infinity,
         suppressDash: autoBoost || veil || saucer || pinballBoostActive,
         suppressRegen: requestedTravelBurn || veilBusy,
       });
@@ -526,19 +541,31 @@ export const flightV3 = {
         };
       }
       input.boost = boosting;
+      // Boost shaping, coalesced: the four former per-condition profile spreads
+      // (up to four fresh profile objects per boosting solve) now compute the same
+      // sequential values into scalars — each step still applies
+      // positive(current, 1) * factor in the same order with the same operands —
+      // and spread at most once. Values and final profile identity behaviour
+      // (one fresh object when any shaping applies, base profile otherwise) are
+      // unchanged; only the intermediate discarded objects are gone.
+      let shapedAccelMult;
+      let shapedSpeedMult = profile.boostSpeedMult;
+      let speedShaped = false;
       if (boosting && finite(state && state.simTime, 0) < finite(entity.boost && entity.boost._overshootUntil, 0)) {
         // F6: boost onset overshoots its accel mult for ~0.2 s — the kick after the dash impulse.
-        profile = { ...profile, boostAccelMult: positive(profile.boostAccelMult, 1) * BOOST_ACCEL_OVERSHOOT };
+        shapedAccelMult = positive(profile.boostAccelMult, 1) * BOOST_ACCEL_OVERSHOOT;
       }
       // FB-054: a fitted burner's topSpeedPct lifts the boost speed cap while the run is live.
       const burnerTopSpeedPct = finite(entity.boost && entity.boost.topSpeedPct, 0);
       if (boosting && burnerTopSpeedPct > 0) {
-        profile = { ...profile, boostSpeedMult: positive(profile.boostSpeedMult, 1) * (1 + burnerTopSpeedPct) };
+        shapedSpeedMult = positive(shapedSpeedMult, 1) * (1 + burnerTopSpeedPct);
+        speedShaped = true;
       }
       // The lantern may stream out before the charge expires.
       if (boosting && entity.flags?.lumenCharged
           && finite(state && state.simTime, 0) < finite(entity.flags.lumenChargeUntil, 0)) {
-        profile = { ...profile, boostSpeedMult: positive(profile.boostSpeedMult, 1) * SOLSTICE.chargeSpeedMult };
+        shapedSpeedMult = positive(shapedSpeedMult, 1) * SOLSTICE.chargeSpeedMult;
+        speedShaped = true;
       }
       // OVH-01c1 juggernaut_run_up — each unbroken second of boost raises the cap by 20 %
       // of base top speed, ×2 at 5 s; a broken boost drops the bonus. The counter rides a
@@ -547,9 +574,16 @@ export const flightV3 = {
       if (pilotHas(state, 'juggernaut_run_up')) {
         entity._pilotRunUpS = boosting ? finite(entity._pilotRunUpS, 0) + dt : 0;
         if (boosting && entity._pilotRunUpS > 0) {
-          profile = { ...profile, boostSpeedMult: positive(profile.boostSpeedMult, 1)
-            * Math.min(2, 1 + 0.2 * Math.min(5, entity._pilotRunUpS)) };
+          shapedSpeedMult = positive(shapedSpeedMult, 1)
+            * Math.min(2, 1 + 0.2 * Math.min(5, entity._pilotRunUpS));
+          speedShaped = true;
         }
+      }
+      if (shapedAccelMult !== undefined || speedShaped) {
+        const patch = {};
+        if (shapedAccelMult !== undefined) patch.boostAccelMult = shapedAccelMult;
+        if (speedShaped) patch.boostSpeedMult = shapedSpeedMult;
+        profile = { ...profile, ...patch };
       }
       applyMasslineFlightModifiers(input, state, this._masslineSlingUntil, this._dashEarnedUntil, this._launchEarnedUntil);
       // Velocity-vectoring assist (design/FEEL_CONTRACT.md §C; docs/TUNING_JOBS.md job 1). A
@@ -574,23 +608,18 @@ export const flightV3 = {
       if (!gridHeld) debitTravelBurn(this, entity, input, dt, state);
     }
 
-    let orbitAssist = null;
     let orbitSwingScale = 1;
     let pursuitSlot = null;
     if (isPlayer) {
       this._liveSwingCommit(entity, state, rawInput, input);
-      orbitAssist = stepAnchorRelativeOrbitAssist({
-        host: body, anchor: orbitAnchor, tether, input, profile,
-        strength: state.settings?.gameplay?.orbitAssistStrength,
-        controlsBlocked: gridHeld || saucer || heroManeuverActive || autopilot?.active
-          || !playerFlightControlsActive(state, entity),
-      });
       if (orbitAssist.active) {
-        input = orbitAssist.input;
         orbitSwingScale = orbitSwingThrottleScale(
           orbitAssist.telemetry, commandedTranslationSpeed(input, profile),
         );
-        input.throttle *= orbitSwingScale;
+        // The orbit governor works in the anchor's frame. Scaling the stick
+        // here also scaled the speed limit, starving short swings twice.
+        if (profile.family === DRIVE_FAMILIES.REACTION) input.orbitDrive = orbitAssist.telemetry;
+        else input.throttle *= orbitSwingScale;
       }
       // Only a held moving lock in manual flight qualifies for the opt-in chase assist.
       // The module returns ONE bounded additive impulse from thrust the hull already has —
@@ -621,7 +650,9 @@ export const flightV3 = {
     // owns the turn when it is active, so only the non-orbiting case takes the bound.
     if (isPlayer && !input.velocityVectoring && !(autopilot && autopilot.active)
         && !(orbitAssist && orbitAssist.active) && input.unvectoredCruiseSteering !== true) {
-      input = { ...input, unvectoredCruiseSteering: true };
+      // Direct write on the per-tick input packet (normalizeCraftInput resets the
+      // key every solve) instead of a spread copy the kernel only reads once.
+      input.unvectoredCruiseSteering = true;
     }
     // OVH-07 Orbit-Fire: latched to a fixed or overwhelmingly heavier anchor, the orbit frees the
     // nose from the tangent (assistedTurnBound stands down) so fixed mounts can bear inside ±110°.
@@ -631,9 +662,13 @@ export const flightV3 = {
       const anchorMass = Number.isFinite(orbitAnchor.mass) ? orbitAnchor.mass
         : (orbitAnchor.physicsBody && Number.isFinite(orbitAnchor.physicsBody.mass) ? orbitAnchor.physicsBody.mass : 0);
       if (anchorFixed || (playerMass > 0 && anchorMass >= playerMass * 3)) {
-        input = { ...input, anchoredOrbit: true };
+        // Direct write: the packet is rebuilt/reset per solve (see normalizeCraftInput),
+        // and an orbit-assist input here is a fresh per-solve object. No spread copy.
+        input.anchoredOrbit = true;
       }
     }
+    input.poweredBoost = isPlayer && boosting && !gridHeld && !saucer && !heroManeuverActive
+      && !autopilot?.active && !input.brake && input.throttle > 0 && input.travelDrive?.state !== 'engaged';
     _stepArgs.dt = dt;
     _stepArgs.body = body;
     _stepArgs.input = input;
@@ -643,6 +678,12 @@ export const flightV3 = {
     // Composed once above, including for the dash. Applied once in the kernel.
     // Recorded on the command so physics does not scale the force again.
     _stepArgs.authority = driveAuthority;
+    // SIM-34: maneuver ownership was resolved for this same step in update()
+    // (npcFlightHelmOwner, before any drive computes). A maneuver-owned hull still
+    // steps here for bookkeeping — resource ledger below, bank, flags, saved runtime —
+    // but the kernel branches after its demand calculation and skips the discarded
+    // force solve. The player always writes (saucer included), so this is false there.
+    _stepArgs.maneuverOwned = !writeControl;
     resultSlot.runtime = runtime;
     _stepArgs.out = resultSlot;
     const result = stepPropulsion(_stepArgs);
@@ -819,7 +860,7 @@ export const flightV3 = {
       // Holding past this point is just boost. The pre-kick event carries the 80 ms anticipation
       // beat to presentation (FOV/plume/audio) only when the press can actually produce thrust —
       // an empty capacitor stays silent rather than mimicking the success cue.
-      const dashed = this._triggerDash(e, boost, state);
+      const dashed = this._triggerDash(e, boost, state, 1, opts.swing, opts.swingRoom);
       if (!dashed && boost.dashImpulse > 0) dashSpoken = true;
       else if (dashed && boost.energy <= 1) {
         // The dash already spent the tank under the sustain floor. Disarm now, or regen
@@ -867,7 +908,7 @@ export const flightV3 = {
     const burnerFitted = boost.burnDurS > 0;
     let boosting = false;
     if (boostHeld && boost.max > 0) {
-      if (boost._boostArmed && boost.energy > 1) {
+      if (boost._boostArmed && boost.energy > 1 && opts.swingRoom !== 0) {
         // With a burner fitted, boost only exists inside a lit window; light it when the
         // cooldown has elapsed. Without one the capacitor governs alone, exactly as before.
         if (burnerFitted && boost._burnT <= 0 && boost._burnCdT <= 0) boost._burnT = boost.burnDurS;
@@ -899,13 +940,13 @@ export const flightV3 = {
         this.bus.emit('toast', { text: `Afterburner cooling — ${left}s`, kind: 'warn', ttl: 1.6 });
       }
     }
-    if (!boosting && !opts.suppressRegen) {
+    if (!boosting && !opts.suppressRegen && !(boostHeld && opts.swingRoom === 0)) {
       boost.energy = Math.min(boost.max, boost.energy + boost.regenRate * boostCapRegenScale(state, e) * dt);
     }
     return boosting;
   },
 
-  _triggerDash(e, boost, state, impulseScale = 1) {
+  _triggerDash(e, boost, state, impulseScale = 1, swing = null, swingRoom = Infinity) {
     if (!(boost.dashImpulse > 0)) return false;
     if (boost.dashCdT > 0 || boost.energy < boost.dashCost) {
       // The press already happened. Don't play the success kick; say which gate held.
@@ -948,6 +989,15 @@ export const flightV3 = {
         swung = true;
         swingSign = sign;
       }
+    }
+    // Keep a dash on a powered arc within the nose's tracking speed.
+    // Spend no dash charge if the line is already turning that fast.
+    if (Number.isFinite(swing?.tangent)) {
+      dirX = Math.cos(swing.tangent);
+      dirZ = Math.sin(swing.tangent);
+      const available = (.95 * swing.yawCeiling - swing.direction * swing.orbitalYawRate) * swing.radius;
+      imp = Math.min(imp, swingRoom, Math.max(0, available));
+      if (swung) swingSign = swing.direction;
     }
     const mass = positive(e.physicsBody && e.physicsBody.mass, positive(e.mass, 1));
     // Rapier authority path: queue the impulse (mass-scaled so delta-v is `imp` units/s),
@@ -1376,7 +1426,7 @@ const _stepInputNpc = {
   throttle: 0, strafe: 0, turn: 0, boost: false, boostPressed: false, boostReleased: false,
   brake: false, assistMode: 'assisted',
 };
-const _stepArgs = { dt: 0, body: null, input: null, profile: null, runtime: null, environment: _stepEnv };
+const _stepArgs = { dt: 0, body: null, input: null, profile: null, runtime: null, environment: _stepEnv, maneuverOwned: false };
 const _diagBody = { pos: null, vel: null, rot: 0, angVel: 0, mass: 1, inertia: 1, radius: 0 };
 const _diagControl = { telemetry: null };
 const _diagArgs = { body: null, profile: null, control: _diagControl };
@@ -1448,11 +1498,14 @@ function normalizeCraftInput(entity, raw = {}, runtime, state, isPlayer, dt = SG
   o.travelDrive = undefined;
   o.velocityVectoring = undefined;
   o.unvectoredCruiseSteering = undefined;
+  o.anchoredOrbit = undefined;
   // Aim-steered turns (pad twin-stick) come round as fast with thrust held as without. The
   // input owner marks an aim-steered turn; the kernel then skips the
   // nose-follows-path bound and the coast-helm bonus (mass and size alone set the turn rate).
   o.aimSteered = isPlayer && raw.turnIntentFromAim === true;
   o.orbitYawRate = undefined;
+  o.orbitDrive = null;
+  o.poweredBoost = false;
   // Job guidance uses the existing bounded moving-frame controller, never a pose writer.
   o.rendezvous = !isPlayer && raw.rendezvous ? raw.rendezvous : undefined;
   o.manualReverse = false;

@@ -92,13 +92,6 @@ function createHarness(options = {}) {
       return entity;
     },
   };
-  state.spatialHash = {
-    diagnostics: { activeBuckets: 1 },
-    queryRadius(_x, _z, _radius, out) {
-      out.push(victim);
-      return out;
-    },
-  };
   const attachments = fakeAttachments(state);
   const registry = { get(id) { return id === 'combat' ? { kernel: { attachments } } : null; } };
   const system = Object.create(masslineSnares);

@@ -208,6 +208,83 @@ function liveUniformMap(material) {
   return uniform ? uniform.value : undefined;
 }
 
+// Native submission consumes a successful attachment, never a queued request.
+// Keep the two common target kinds separate and check the actual target within each.
+const submittedBindings = new WeakMap();
+
+export function publishDrawBinding(renderer, object, geometry, material, scene, group, program,
+    target = renderer.getRenderTarget?.() ?? null) {
+  if (!material?.isMaterial || !program?.program || program.ready === false || program.diagnostics?.runnable === false
+      || !geometryGpuResident(geometry) || geometry !== object.geometry
+      || orientationDetachedHoldActive(renderer) || renderer.__sfExactProgramInvalid?.(program)
+      || renderer.getContext?.()?.isContextLost?.()) return;
+  const rec = renderer.properties?.get?.(material);
+  if (rec?.currentProgram !== program || (rec.__version !== undefined && rec.__version !== material.version)) return;
+  const slots = materialTextureSlots(material);
+  const uploads = [];
+  for (const { slot, texture } of slots) {
+    const record = renderer.properties.get(texture);
+    if (!versionTracked(texture) || !record?.__webglTexture || !texture.version
+        || record.__version !== texture.version) return;
+    watchDispose(texture);
+    uploads.push({ slot, texture, version: texture.version, handle: record.__webglTexture });
+  }
+  watchDispose(geometry);
+  watchDispose(material);
+  let materials = submittedBindings.get(object);
+  if (!materials) submittedBindings.set(object, materials = new WeakMap());
+  let passes = materials.get(material);
+  if (!passes) materials.set(material, passes = []);
+  passes[target && !target.isXRRenderTarget ? 1 : 0] = {
+    renderer, geometry, parent: object.parent, run: renderer.__sfBindingRun?.(),
+    context: currentResidencyContextGeneration(),
+    device: renderer.__sfPipelineAdmissions, generation: renderer.__sfBindingDevice?.generation,
+    epoch: proofEpoch, disposal: disposalSerial, scene, group, target, override: scene?.overrideMaterial ?? null,
+    normal: renderer.__sfGraphNormalPass, shadow: renderer.shadowMap?.type,
+    shadows: renderer.shadowMap?.enabled, depth: renderer.__sfDepthBindingSignature,
+    customDepth: object.customDepthMaterial, cast: object.castShadow, receive: object.receiveShadow,
+    tone: renderer.toneMapping, color: renderer.outputColorSpace, lights: rec.lightsStateVersion,
+    rec, program, handle: program.program, version: material.version, map: material.map,
+    uniforms: material.uniforms, sheet: liveSheet(material), uniformMap: liveUniformMap(material), uploads,
+  };
+}
+
+// A same-layout refit can change the base map in place. The caller must
+// revalidate this candidate against the complete binding before submission.
+export function previousDrawMap(object, material, kind) {
+  return submittedBindings.get(object)?.get(material)?.[kind]?.map;
+}
+
+export function submittedDrawBinding(renderer, object, geometry, material, scene, group, kind) {
+  const b = submittedBindings.get(object)?.get(material)?.[kind];
+  if (!b || b.renderer !== renderer || b.geometry !== geometry || object.geometry !== geometry
+      || b.parent !== object.parent || b.run !== renderer.__sfBindingRun?.()
+      || b.context !== currentResidencyContextGeneration()
+      || b.device !== renderer.__sfPipelineAdmissions || b.generation !== renderer.__sfBindingDevice?.generation
+      || b.epoch !== proofEpoch || lastDisposal.get(geometry) > b.disposal || lastDisposal.get(material) > b.disposal
+      || (b.scene && b.scene !== scene) || b.group !== group || b.target !== (renderer.getRenderTarget?.() ?? null)
+      || b.override !== (scene?.overrideMaterial ?? null) || b.normal !== renderer.__sfGraphNormalPass
+      || b.shadow !== renderer.shadowMap?.type || b.shadows !== renderer.shadowMap?.enabled
+      || b.depth !== renderer.__sfDepthBindingSignature || b.customDepth !== object.customDepthMaterial
+      || b.cast !== object.castShadow || b.receive !== object.receiveShadow
+      || b.tone !== renderer.toneMapping || b.color !== renderer.outputColorSpace
+      || b.rec !== renderer.properties.get(material) || b.lights !== b.rec.lightsStateVersion
+      || b.rec.currentProgram !== b.program || b.program.program !== b.handle
+      || b.program.ready === false || b.program.diagnostics?.runnable === false || renderer.__sfExactProgramInvalid?.(b.program)
+      || b.version !== material.version || b.map !== material.map || b.uniforms !== material.uniforms
+      || b.sheet !== liveSheet(material) || b.uniformMap !== liveUniformMap(material)
+      || !geometryGpuResident(geometry) || orientationDetachedHoldActive(renderer)
+      || b.rec.__version !== undefined && b.rec.__version !== material.version) return null;
+  for (const upload of b.uploads) {
+    const live = upload.slot.startsWith('uniform:') ? material.uniforms?.[upload.slot.slice(8)]?.value : material[upload.slot];
+    if (live !== upload.texture) return null;
+    const record = renderer.properties.get(upload.texture);
+    if (lastDisposal.get(upload.texture) > b.disposal || upload.texture.version !== upload.version
+        || record?.__version !== upload.version || record.__webglTexture !== upload.handle) return null;
+  }
+  return b;
+}
+
 function proveEntry(renderer, object, geometry, material, passes, existing) {
   if (!material || material.isMaterial !== true) return { reason: 'no-material' };
   if (materialTextureFault(material, renderer)) return { reason: 'texture-not-resident' };
@@ -252,7 +329,7 @@ function proveEntry(renderer, object, geometry, material, passes, existing) {
       variants,
       handles,
       lightVersions,
-      textures,
+      textures, slots, map: material.map,
       // Sheet uniforms are read live by the guard; a swap there bumps no material version.
       sheet: liveSheet(material),
       uniformMap: liveUniformMap(material),
@@ -326,6 +403,12 @@ export function proveDrawable(object, options = {}) {
     entries,
   };
   object.__sfLeanProven = proof;
+  const kind = leanPassKind(renderer);
+  for (const entry of entries) {
+    if (passes.includes(kind) && materials.includes(entry.material) && entry.variants[kind]) {
+      publishDrawBinding(renderer, object, geometry, entry.material, renderer.__sfLeanPresentedScene, null, entry.variants[kind]);
+    }
+  }
   object.__sfLeanProofFailure = null;
   object.__sfLeanProofRetryAt = 0;
   if (reuse) stats.extensions += 1; else stats.proofs += 1;
@@ -338,6 +421,7 @@ export function proveDrawable(object, options = {}) {
 /** Drop an object's proof (pooled rebind, owner teardown). */
 export function clearLeanProof(object) {
   if (!object) return false;
+  submittedBindings.delete(object);
   const had = !!object.__sfLeanProven;
   object.__sfLeanProven = null;
   return had;
@@ -407,9 +491,8 @@ export function leanDrawProven(renderer, object, geometry, material, kind = lean
   // An unknown material (a swap, or a pass not proven yet) is not stale: the proof still holds
   // for what it covers, and the guard may extend it after a clean draw.
   if (!entry) return null;
-  if (entry.version !== material.version) return stale(object, 'material-version');
-  if ((entry.sheet !== undefined || entry.uniformMap !== undefined)
-      && (entry.sheet !== liveSheet(material) || entry.uniformMap !== liveUniformMap(material))) return stale(object, 'sheet');
+  if (entry.version !== material.version || entry.map !== material.map) return stale(object, 'material-version');
+  if (entry.sheet !== liveSheet(material) || entry.uniformMap !== liveUniformMap(material)) return stale(object, 'sheet');
   const variant = entry.variants[kind];
   if (!variant || variant.program !== entry.handles[kind]) return null;
   const rec = entry.rec;

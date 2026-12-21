@@ -1,3 +1,4 @@
+import { hasStepSpatialQuery, queryStepRadius } from '../src/core/spatialQuery.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -4595,7 +4596,7 @@ test('seed-47 authored ambush pack traverses the toolkit camera corridor with pr
   assert.ok(result.repulsor?.tick < result.transitStartTick,
     'the public Repulsor release edge must complete before Cathedralward transit starts');
   assert.ok(result.postCameraPlayerImpactEvents.every(authoredCorridorCastImpact),
-    `the post-camera Repulsor and whole transit window may contact only the authored corridor cast: ${JSON.stringify({ impacts: result.postCameraPlayerImpactEvents, detonations: result.detonationEvents, dartMinDistance: result.dartMinDistance, transitStartTick: result.transitStartTick, pointingWaitTicks: result.pointingWaitTicks, selectedPointable: result.selectedPointable, pointingTrail: result.pointingTrail, memberTrail: result.memberTrail, playerTrail: result.playerTrail, hashProbe: result.hashProbe })}`);
+    `the post-camera Repulsor and whole transit window may contact only the authored corridor cast: ${JSON.stringify({ impacts: result.postCameraPlayerImpactEvents, detonations: result.detonationEvents, dartMinDistance: result.dartMinDistance, transitStartTick: result.transitStartTick, pointingWaitTicks: result.pointingWaitTicks, selectedPointable: result.selectedPointable, pointingTrail: result.pointingTrail, memberTrail: result.memberTrail, playerTrail: result.playerTrail, gridProbe: result.gridProbe })}`);
 
   // The authored pack begins off-camera: every member's materialized pose projects outside the
   // pre-reposition fixed frustum, so public translation is what puts a member on scope.
@@ -7680,7 +7681,7 @@ async function runSeed47ToolkitCameraReposition() {
   const playerTrail = [];
   const memberTrail = [];
   const swoopTrace = [];
-  const hashProbe = [];
+  const gridProbe = [];
   const captureFirstPointableAcquisition = () => {
     if (firstPointableAcquisition) return firstPointableAcquisition;
     const boundHostiles = cohort.map((entity) => {
@@ -7853,13 +7854,11 @@ async function runSeed47ToolkitCameraReposition() {
       }
       if (authoredAmbushPrey && tick >= 4780 && tick <= 4860 && tick % 2 === 0) {
         const out = [];
-        if (state.spatialHash && typeof state.spatialHash.queryRadius === 'function') {
-          state.spatialHash.queryRadius(authoredAmbushPrey.pos.x, authoredAmbushPrey.pos.z, 760, out);
-        }
+        queryStepRadius(state, authoredAmbushPrey.pos, 760, out);
         const act = ensureActivityClassified(state);
-        hashProbe.push({
+        gridProbe.push({
           tick,
-          buckets: state.spatialHash?.diagnostics?.activeBuckets ?? null,
+          gridPublished: hasStepSpatialQuery(state),
           dynHas848: act?.physicsDynamics?.some((e) => e.id === 848) ?? null,
           dynHas849: act?.physicsDynamics?.some((e) => e.id === 849) ?? null,
           dynLen: act?.physicsDynamics?.length ?? null,
@@ -8278,7 +8277,7 @@ async function runSeed47ToolkitCameraReposition() {
         }),
         bestPointingSample,
         memberTrail,
-        hashProbe,
+        gridProbe,
         reconcileProbe,
         dartTail: (() => {
           const commitIdx = dartTrace.findIndex((row) => row.phase === 'commit');
@@ -8465,7 +8464,7 @@ async function runSeed47ToolkitCameraReposition() {
       playerTrail,
       memberTrail,
       swoopTrace,
-      hashProbe,
+      gridProbe,
       reconcileProbe,
     };
   } finally {

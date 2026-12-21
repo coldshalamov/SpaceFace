@@ -26,6 +26,11 @@ import {
 } from '../src/ui/chart/chartScreen.js';
 import { resolveTravelCeiling } from '../src/core/flight/propulsionKernel.js';
 import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
+import {
+  buildStepSpatialQuery,
+  hasStepSpatialQuery,
+  syncStepSpatialQuery,
+} from '../src/core/spatialQuery.js';
 import { sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';
 
 const SECTOR_ID = 'sector_io_reach';
@@ -514,4 +519,175 @@ test('one existing ambient hauler physically flies the same route under normal N
   h.sys.update(0, h.state);
   assert.equal(rec.claimTravelRoute, undefined, 'cold-site status event releases the ambient hull');
   assert.equal(hauler.data.claimTravelTrafficHookId, undefined);
+});
+
+// Q02 (SIM-13a): travel hardpoint/corridor clearance reads the published step grid
+// (guarded by _travelInfrastructureIndexCovers) instead of the legacy spatial hash.
+// Drives the real claims consumer (_travelInfrastructurePointClear /
+// _travelInfrastructureCorridorClear) cold vs published at identical geometry:
+// a blocker overlapping the corridor only by its rim, a passing ship, an exempt
+// station, and an uncovered static (collides undefined, so it stays on the
+// _travelInfrastructureStaticsUncovered path).
+test('published grid: travel clearance agrees with the unindexed route at the rim boundary', () => {
+  const harness = bootClaims();
+  const { state, sys } = harness;
+  const body = harness.body;
+  const station = harness.station;
+  const ox = SECTOR_ORIGIN.x;
+  const oz = SECTOR_ORIGIN.z;
+  const from = { x: ox, z: oz };
+  const to = { x: ox + 800, z: oz };
+  const mid = { x: ox + 400, z: oz };
+  const corridorRadiusWU = 120;
+
+  // Real roster first, index covering every member, then publish.
+  station._physicsPartition = 1;
+  station.pos.x = mid.x;
+  station.pos.z = mid.z;
+  const rimBlocker = addStaticObstacle(harness, 701, mid.x, oz + corridorRadiusWU + 24, 24);
+  rimBlocker._physicsPartition = 1;
+  const passingShip = {
+    id: 702,
+    type: 'ship',
+    alive: true,
+    collides: true,
+    _physicsPartition: 1,
+    radius: 12,
+    pos: { x: mid.x, z: mid.z },
+    vel: { x: 0, z: 0 },
+    data: {},
+  };
+  state.entities.set(passingShip.id, passingShip);
+  state.entityList.push(passingShip);
+  const uncoveredStatic = addStaticObstacle(harness, 703, mid.x, oz + 10000, 20);
+  uncoveredStatic.collides = undefined;
+
+  state.entityIndex.ready = true;
+  state.entityIndex.version = 3;
+  state.entityIndex.spatialStaticVersion = 1;
+  state.entityIndex.spatialStatics = [];
+  state.entityIndex._indexedIds = new Set(state.entities.keys());
+  const rosterRef = state.entityList;
+  const rosterIds = state.entityList.map((row) => row.id);
+  assert.equal(sys._travelInfrastructureIndexCovers(), true, 'index provably covers the roster');
+  assert.ok(sys._travelInfrastructureStaticsUncovered().includes(uncoveredStatic),
+    'collides-undefined static is in the uncovered domain');
+  assert.equal(sys._travelInfrastructureStaticsUncovered().includes(rimBlocker), false,
+    'collides-truthy partitioned blocker is grid-covered, not uncovered');
+
+  const decide = (pointPos = mid) => ({
+    point: sys._travelInfrastructurePointClear(pointPos, body, station),
+    corridor: sys._travelInfrastructureCorridorClear(from, to, corridorRadiusWU, body, station),
+  });
+  // Cold decision first (tick bump unpublishes the grid, so the explicit
+  // entityList fallback runs), then publish with the same roster in place and
+  // require the identical point/corridor decisions on the published grid.
+  const assertPublishedAgrees = (label, pointPos = mid) => {
+    state.tick += 1;
+    assert.equal(hasStepSpatialQuery(state), false, `${label}: no published grid on the unindexed route`);
+    const cold = decide(pointPos);
+    buildStepSpatialQuery(state);
+    assert.equal(hasStepSpatialQuery(state), true, `${label}: grid published after the real roster is in place`);
+    assert.equal(sys._travelInfrastructureIndexCovers(), true, `${label}: index-covers guard holds`);
+    const published = decide(pointPos);
+    assert.deepEqual(published, cold, `${label}: published point/corridor decisions agree with the unindexed route`);
+    assert.equal(state.entityList, rosterRef, `${label}: borrowed roster array is never replaced`);
+    assert.deepEqual(state.entityList.map((row) => row.id), rosterIds,
+      `${label}: borrowed roster is never mutated or reordered by the gather`);
+    return published;
+  };
+
+  // Exact rim: blocker centre is corridorRadius+radius from the segment and
+  // 72+radius from rimPoint. Strict-< predicates clear both; exempt station
+  // and passing ship sit on the segment/midpoint without blocking.
+  const rimPoint = { x: mid.x, z: oz + 48 };
+  assert.deepEqual(assertPublishedAgrees('exact corridor rim'), { point: true, corridor: true });
+  assert.deepEqual(assertPublishedAgrees('exact point rim', rimPoint), { point: true, corridor: true });
+  assert.equal(sys._travelInfrastructureCorridorClear(from, to, corridorRadiusWU, body, station), true);
+  assert.ok(sys._infraCorridorScratch.includes(rimBlocker),
+    'published corridor gather enumerated the rim blocker from the grid scratch');
+  assert.ok(sys._infraCorridorScratch.includes(station),
+    'published corridor gather enumerated the exempt station, rejected by the exact predicate');
+  assert.equal(sys._travelInfrastructurePointClear(mid, body, station), true);
+  assert.ok(sys._infraPointScratch.includes(station) && sys._infraPointScratch.includes(passingShip),
+    'published point gather enumerated the exempt station and passing ship, both rejected by the exact predicate');
+
+  // Same-step motion: 1 WU inside both rims, synced before the consumer runs.
+  rimBlocker.pos.z -= 1;
+  syncStepSpatialQuery(state, 1 / 60);
+  assert.equal(hasStepSpatialQuery(state), true, 'still published in the same step after motion');
+  assert.equal(sys._travelInfrastructureCorridorClear(from, to, corridorRadiusWU, body, station), false,
+    'blocker 1 WU inside the corridor rim blocks on the published grid');
+  assert.equal(sys._travelInfrastructurePointClear(rimPoint, body, station), false,
+    'blocker 1 WU inside the point rim blocks on the published grid');
+  assert.deepEqual(assertPublishedAgrees('1 WU inside both rims', rimPoint), { point: false, corridor: false });
+
+  // Uncovered static on the segment blocks the corridor (and a point on it),
+  // with the rim blocker parked far away.
+  rimBlocker.pos.z = oz + 10000;
+  uncoveredStatic.pos.x = ox + 200;
+  uncoveredStatic.pos.z = oz;
+  assert.deepEqual(assertPublishedAgrees('uncovered static on the segment'), { point: true, corridor: false });
+  assert.deepEqual(
+    assertPublishedAgrees('point on the uncovered static', { x: ox + 200, z: oz }),
+    { point: false, corridor: false },
+  );
+
+  // Blockers clear again: exempt station and passing ship alone never block.
+  uncoveredStatic.pos.z = oz + 10000;
+  assert.deepEqual(assertPublishedAgrees('blockers clear'), { point: true, corridor: true });
+
+  // Post-physics snap, no caller sync: rockCore's flail solve
+  // (_tickFlail) writes a link's pos directly after physics' syncStepSpatialQuery
+  // and before claims runs, far past the grid's displacement pad. The rim
+  // blocker is binned at oz+10000 by the rebuild above; this direct write lands
+  // it 1 WU inside the point rim at the midpoint (72+24-1=95 from mid) and well
+  // inside the corridor rim (95 < 120+24), with no rebuild/sync in between.
+  // The published branches must refit live poses themselves: the snapped row is
+  // beyond one 160 cell from its bin, so it goes exceptional and is always
+  // scanned. Without the refit it sits outside the padded query box and the
+  // corridor would read clear. Cold control is the tick-bumped entityList walk
+  // on the identical geometry, taken after the published decision.
+  rimBlocker.pos.x = mid.x;
+  rimBlocker.pos.z = oz + 95;
+  assert.equal(hasStepSpatialQuery(state), true,
+    'snap lands on the still-published grid, with no rebuild or caller sync');
+  const snapPublished = decide();
+  assert.deepEqual(snapPublished, { point: false, corridor: false },
+    'snapped blocker blocks point and corridor on the published grid without a caller sync');
+  assert.ok(sys._infraCorridorScratch.includes(rimBlocker),
+    'published corridor gather enumerated the snapped blocker from the grid scratch');
+  assert.ok(sys._infraPointScratch.includes(rimBlocker),
+    'published point gather enumerated the snapped blocker from the grid scratch');
+  state.tick += 1;
+  assert.equal(hasStepSpatialQuery(state), false,
+    'tick bump drops to the unindexed route for the cold control');
+  assert.deepEqual(decide(), snapPublished,
+    'published snap decision agrees with the unindexed route at identical geometry');
+
+  // A flail can also snap a fixed obstacle out of the cached cover layer.
+  const coverBlocker = addStaticObstacle(harness, 704, mid.x, oz + 10000, 24);
+  coverBlocker._physicsPartition = 1;
+  state.entityIndex.spatialStatics.push(coverBlocker);
+  state.entityIndex.spatialStaticVersion += 1;
+  state.entityIndex._indexedIds.add(coverBlocker.id);
+  rimBlocker.pos.z = oz + 10000;
+  assert.equal(sys._travelInfrastructureIndexCovers(), true, 'index still covers the roster with the cover static');
+  assert.equal(sys._travelInfrastructureStaticsUncovered().includes(coverBlocker), false,
+    'partitioned cover static is grid-covered, not in the uncovered probe');
+  buildStepSpatialQuery(state);
+  assert.equal(hasStepSpatialQuery(state), true, 'cover static published into the cover layer');
+  coverBlocker.pos.z = oz + 95;
+  const coverSnapPublished = decide();
+  assert.deepEqual(coverSnapPublished, { point: false, corridor: false },
+    'snapped cover blocker blocks point and corridor on the published grid');
+  assert.ok(sys._infraCorridorScratch.includes(coverBlocker),
+    'published corridor gather enumerated the snapped cover blocker from the grid scratch');
+  assert.ok(sys._infraPointScratch.includes(coverBlocker),
+    'published point gather enumerated the snapped cover blocker from the grid scratch');
+  state.tick += 1;
+  assert.equal(hasStepSpatialQuery(state), false,
+    'tick bump drops to the unindexed route for the cold control');
+  assert.deepEqual(decide(), coverSnapPublished,
+    'published cover-snap decision agrees with the unindexed route at identical geometry');
 });

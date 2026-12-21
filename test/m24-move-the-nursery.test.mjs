@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
@@ -195,9 +196,7 @@ test('FIX2 M24 seed 4242: ordinary Massline input tows the substrate gently or s
     f.state.player.targetId = rib.id;
     f.state.input.aimWorld = { ...rib.pos };
     f.state.input.aimIntentActive = true;
-    f.state.spatialHash = { diagnostics: { activeBuckets: 1 }, queryRadius(x, z, radius, out) {
-      for (const e of f.state.entityList) if (e.alive !== false && distance(e.pos, { x, z }) <= radius + e.radius) out.push(e);
-    } };
+    buildStepSpatialQuery(f.state);
     f.state.input.actions = { tetherFire: true, tetherCut: false, reelDelta: 0 };
     tow.update(1 / 60, f.state);
     f.state.input.actions = {};

@@ -59,6 +59,9 @@ export async function runNewGameStartTransition(options = {}) {
   };
   try {
     publishProgress(reportStage, current, 'preparing-run', 0.08, 'Preparing flight systems');
+    // A progress listener can abandon this attempt synchronously (Back/Again):
+    // disconnect before invoking the next host gate for a superseded intent.
+    if (!current()) return stale();
     if (typeof yieldForPresentation === 'function') await yieldForPresentation();
     if (!current()) return stale();
     preparationStarted = true;
@@ -117,6 +120,7 @@ export async function runNewGameStartTransition(options = {}) {
           ? `Still preparing ${admission.packageId}`
           : 'The opening package is still preparing';
         publishProgress(reportStage, current, 'gpu-resources', 0.9, 'Preparing the opening route', detail);
+        if (!current()) return stale();
         if (typeof awaitSettledPackageAdmission === 'function') {
           admission = await awaitSettledPackageAdmission();
         }
@@ -158,6 +162,7 @@ export async function runNewGameStartTransition(options = {}) {
     }
     if (!current()) return stale();
     publishProgress(reportStage, current, 'entering-flight', 0.96, 'Handing over flight control');
+    if (!current()) return stale();
     if (typeof yieldForPresentation === 'function') await yieldForPresentation();
     if (!current()) return stale();
     const enteredFlight = guard.commit(token, enterFlight);

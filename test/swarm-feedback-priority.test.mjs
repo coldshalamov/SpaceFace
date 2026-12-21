@@ -99,9 +99,10 @@ test('Swarm presenters separate the combat chain from world receipts and danger 
       document.body.classList.add('sf-swarm-flight');
       const root = document.getElementById('ui-root');
       root.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toasts"></div></div><div id="alerts"></div>');
-      const [{ createToasts }, { createAlerts }, { bindCommsLogToasts }, { swarmJuiceHud }, { voiceArbiter }] = await Promise.all([
+      const [{ createToasts }, { createAlerts }, { bindCommsLogToasts }, { swarmJuiceHud }, { voiceArbiter }, { survivalHud }, { createSwarmRunHud }] = await Promise.all([
         import('/src/ui/toasts.js'), import('/src/ui/alerts.js'), import('/src/ui/floatingText.js'),
         import('/src/ui/swarmJuiceHud.js'), import('/src/ui/voiceArbiter.js'),
+        import('/src/ui/survivalHud.js'), import('/src/ui/swarmHudLayer.js'),
       ]);
       const helpers = {};
       const toasts = createToasts({ state, bus });
@@ -109,6 +110,9 @@ test('Swarm presenters separate the combat chain from world receipts and danger 
       bindCommsLogToasts(bus);
       voiceArbiter.init({ state, bus, helpers });
       swarmJuiceHud.init({ state, bus, helpers });
+      // FX-20: the run plate owns the standing chain readout; the juice layer is transient only.
+      survivalHud.init({ state, bus });
+      const plate = createSwarmRunHud({ bus, readView: (st) => survivalHud.swarmRunView(st) });
       swarmJuiceHud.update(0, state);
       // The existing HUD's receipt placement in the captured frame; its inline geometry
       // must not override the Swarm-specific reserved space.
@@ -132,10 +136,11 @@ test('Swarm presenters separate the combat chain from world receipts and danger 
       bus.emit('voice:say', { channel: 'alert', kind: 'info', text: 'REPAIR AVAILABLE', ttl: 6, id: 'repair' });
       voiceArbiter.update(0, state);
       swarmJuiceHud.update(0, state);
+      plate.update(state);
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const rect = selector => { const r = document.querySelector(selector).getBoundingClientRect();
         return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
-      const before = { hero: rect('.sf-sj__hero'), calls: rect('.sf-sj__calls'),
+      const before = { chain: rect('.sf-swhud__chain'), calls: rect('.sf-sj__calls'),
         toasts: rect('#toasts'), alert: rect('.sf-alert--floor'), text: document.getElementById('toasts').innerText,
         voice: document.querySelector('.sf-alert--floor').innerText };
       bus.emit('voice:say', { channel: 'alert', kind: 'danger', priority: 110, text: 'Taking fire', ttl: 3, id: 'danger' });
@@ -160,14 +165,14 @@ test('Swarm presenters separate the combat chain from world receipts and danger 
     assert.match(outcome.nextToast ?? '', new RegExp('Repair cell.*\\+' + outcome.restored + ' hull'),
       'the repair receipt follows the dismissed kill while the HUD is still in combat');
     assert.doesNotMatch(outcome.nextToast, /Cold chain broken|Rook took/, 'Adventure chatter stays off the flight glass');
-    assert.equal(overlaps(outcome.before.hero, outcome.before.toasts), false, 'world receipts clear the chain');
+    assert.equal(overlaps(outcome.before.chain, outcome.before.toasts), false, 'world receipts clear the chain');
     assert.equal(overlaps(outcome.before.calls, outcome.before.toasts), false, 'world receipts clear the announcer');
     assert.equal(overlaps(outcome.before.calls, outcome.nextToastRect), false, 'the promoted receipt clears the announcer');
     assert.match(outcome.before.voice, /REPAIR AVAILABLE/);
-    assert.equal(overlaps(outcome.before.hero, outcome.before.alert), false, 'voice clears the chain');
+    assert.equal(overlaps(outcome.before.chain, outcome.before.alert), false, 'voice clears the chain');
     assert.equal(overlaps(outcome.before.toasts, outcome.before.alert), false, 'voice clears the receipts');
     assert.match(outcome.danger, /Taking fire/);
-    assert.equal(overlaps(outcome.before.hero, outcome.dangerRect), false, 'danger remains readable beside the chain');
+    assert.equal(overlaps(outcome.before.chain, outcome.dangerRect), false, 'danger remains readable beside the chain');
     const relevant = await page.evaluate(() => {
       const { bus } = window.sfRecoveryFixture;
       document.body.dataset.sfHudJob = 'cruise';

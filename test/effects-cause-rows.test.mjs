@@ -288,13 +288,25 @@ test('a field edge is the real radius, a shot keeps its body, and a ricochet nee
   assert.equal(room.has(7), false);
   assert.equal(room.has(0), true);
   assert.equal(room.has(1001), true);
+  // FX-37 inferred-ricochet pin, replacing the retired _emitRicochetIfGrazing pin: the old
+  // rule inferred a ricochet (tangent fan plus an outgoing leader streak) from approach
+  // geometry alone. FX-37 retired it — a graze now draws only the tangent fan in
+  // _onProjectileHit, and a real bounce arrives on the projectile:bounced receipt lane.
+  // This file carries no vfx harness (its neighbouring FX-34/bomb pins are text pins), so
+  // pin the new graze path's text precisely; the behavioural graze proof lives in
+  // vfx-mach-tracers and weapon-impact-shield-bounce-vfx.
   const impactVfx = readFileSync(new URL('../src/render/vfx/weaponImpactVfx.js', import.meta.url), 'utf8');
-  const grazeAt = impactVfx.indexOf('_emitRicochetIfGrazing(pos, p, recipe, scale, hitShield) {');
-  const coneAt = impactVfx.indexOf('_impactParticleCone(x, z, base, spread', grazeAt);
-  const grazeBody = impactVfx.slice(grazeAt, coneAt);
-  const asked = grazeBody.indexOf('ricochetSecondPath(');
-  const streak = grazeBody.indexOf('_spawnProjectileTrailStreak');
-  assert.ok(asked >= 0 && streak > asked);
+  assert.doesNotMatch(impactVfx, /_emitRicochetIfGrazing/,
+    'FX-37: the inferred ricochet from approach geometry is retired');
+  assert.doesNotMatch(impactVfx, /ricochetSecondPath\(/,
+    'FX-37: the weapon impact path never infers a second ricochet path');
+  const grazeAt = impactVfx.indexOf('if (graze) {');
+  assert.ok(grazeAt >= 0, 'FX-37: the graze branch is present in _onProjectileHit');
+  const grazeBody = impactVfx.slice(grazeAt, impactVfx.indexOf('return;', grazeAt));
+  assert.match(grazeBody, /_impactParticleCone\(pos\.x, pos\.z, Math\.atan2\(hit\.tangentZ, hit\.tangentX\), \.42/,
+    'FX-37: a graze produces the tangent fan');
+  assert.doesNotMatch(grazeBody, /_spawnProjectileTrailStreak/,
+    'FX-37: the graze fan carries no approach-only ricochet leader streak');
 });
 
 test('three verbs in one moment keep a shape and a duplicate flash is dropped', () => {
@@ -437,11 +449,17 @@ test('release, machinery, undock, jettison and planet cues keep a shape', () => 
   const tetherEvents = readFileSync(new URL('../src/render/vfx/tetherCableEventMethods.js', import.meta.url), 'utf8');
   const releaseAt = tetherEvents.indexOf('_onTetherRelease(p) {');
   const releaseBody = tetherEvents.slice(releaseAt, tetherEvents.indexOf('_onTetherReleaseRated(p) {', releaseAt));
-  assert.match(releaseBody, /releaseCutMark\(/);
-  // c11f89f8e restored the release's paired endpoint flashes: exactly two anisotropic SPR_FLASH
-  // spawns rolled along the line (structure at the severed ends, never a radial blast card). The
-  // drawn cut mark above stays non-sprite.
-  assert.equal((releaseBody.match(/SPR_FLASH/g) || []).length, 2);
+  // FX-34 ownership pin, replacing the retired releaseCutMark + paired-SPR_FLASH pin: c11f89f8e's
+  // two endpoint flashes and the cut mark in _onTetherRelease protected a sprite-burst release
+  // picture. FX-34 retires both; the release now routes through partLine with the detach/loaded
+  // ending, and the drawn cut-mark unit above (releaseCutMark/CauseMarkLayer) is no longer fed
+  // by the release handler.
+  assert.match(releaseBody, /partLine\(this, cable, target, loaded \? 'loaded' : 'detach'\)/,
+    'FX-34: release routes through partLine with the detach/loaded ending');
+  assert.doesNotMatch(releaseBody, /releaseCutMark\(/,
+    'FX-34: the release handler no longer stamps a cut mark');
+  assert.equal((releaseBody.match(/SPR_FLASH/g) || []).length, 0,
+    'FX-34: no paired SPR_FLASH burst remains in the release handler');
   assert.equal(machineryPicture({ kind: 'sensor_sweep' }, false, false).advance, true);
   assert.equal(machineryPicture({ powered: false }, false, false).advance, false);
   assert.equal(machineryPicture({ powered: false }, false, false).vanish, false);

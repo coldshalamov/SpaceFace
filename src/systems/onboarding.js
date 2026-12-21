@@ -78,7 +78,7 @@ const PLANET_BAND_FIRST_LINES = Object.freeze({
 import { fieldEscapeOf, FIELD_KINDS } from '../data/fields.js';
 import { fieldAffectsBody, fieldContainsPoint } from '../core/fields/fieldKernel.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
-import { indexedTypeScan } from '../world/livingWorldViews.js';
+import { indexedShipLikeOrEntitiesScan, indexedTypeScan } from '../world/livingWorldViews.js';
 import { chargeableLotOwnerId } from './lawSecurity.js';
 import {
   FIRST_TRADE_CONTRACT,
@@ -606,6 +606,7 @@ export const onboarding = {
     this._awaitingRestoredBerthContract = false;
     this._storyMode = false;
     this._storySig = '';
+    this._boxReofferDue = false;
     this._ownedScanAt = undefined;
     this._rangePromptEl = null;
 
@@ -643,6 +644,21 @@ export const onboarding = {
     // their cast, so the rescue opening only stages on the default route (no scenario payload).
     this._unsubs.push(bus.on('game:started', (p) => this._begin(p || {})));
     this._unsubs.push(bus.on('game:newGame', (p) => { this._pendingFlownBefore = !!(p && p.flownBefore === true); }));
+    // The save says the telekinesis lesson was offered, not that the pilot ever saw it. Offer it once
+    // more per load unless the persisted shown flag says the pilot did see it; the teaching lane takes
+    // it only if it still owes this save the card (or the card never seated, after a relaunch).
+    this._unsubs.push(bus.on('save:loaded', () => { this._boxReofferDue = true; }));
+    // The teaching lane reports the moment the telekinesis card actually seats — the only honest
+    // proof the pilot saw it. Stamp it into the persisted hints; the emit-time firstHostileBox flag
+    // alone cannot tell a seen lesson from one that waited behind another card and never seated.
+    this._unsubs.push(bus.on('swarm:teachShown', (p) => {
+      if (!p || p.verbId !== 'firstHostileBox' || !this.state?.player) return;
+      if (!this.state.player.hints) this.state.player.hints = {};
+      const hints = this.state.player.hints;
+      // A card seated for another save must not mark this save taught.
+      if (p.saveToken == null || p.saveToken !== (hints.boxLessonToken ?? null)) return;
+      hints.firstHostileBoxShown = true;
+    }));
     // On load, a returning pilot doesn't get the tutorial — but they DO get the story objective
     // tracker (P2-14), so they can always see their current beat objective. Tear down any tutorial
     // state, then bring up the story panel.
@@ -2587,14 +2603,19 @@ export const onboarding = {
   _teachFirstHostile(state, dt) {
     if (state?.run?.kind !== 'adventure' || state.mode !== 'flight' || !state.player || !this.bus) return;
     const hints = state.player.hints || (state.player.hints = {});
-    if (hints.firstHostileLock && hints.firstHostileBox) return;
+    // A lesson the pilot actually saw (persisted shown flag) is never offered again on any path.
+    // A merely-emitted lesson is offered once per load, waiting for a fresh lock below.
+    if (hints.firstHostileLock && hints.firstHostileBox
+      && (hints.firstHostileBoxShown === true || !this._boxReofferDue)) return;
     this._hostileTeachAccum = (this._hostileTeachAccum || 0) + dt;
     if (this._hostileTeachAccum < 0.2) return;
     this._hostileTeachAccum = 0;
     const player = state.entities?.get?.(state.playerId);
     if (!player?.pos) return;
     if (!hints.firstHostileLock) {
-      const rows = state.entities?.values?.() || state.entityList || [];
+      // Maintained shipLike lane (ships+drones, the only types the predicate admits);
+      // the Map fallback keeps the exact scan domain minimal states rely on.
+      const rows = indexedShipLikeOrEntitiesScan(state);
       for (const enemy of rows) {
         if (!isSelectableHostile(state, player, enemy)) continue;
         if (Math.hypot(enemy.pos.x - player.pos.x, enemy.pos.z - player.pos.z) > 600) continue;
@@ -2604,14 +2625,26 @@ export const onboarding = {
       }
     }
     const target = state.entities?.get?.(state.player.targetId);
-    if (hints.firstHostileLock && !hints.firstHostileLocked && state.player.targetKind === 'hostile'
-      && selectionMadeByPlayerEdge(state) && isSelectableHostile(state, player, target)) {
+    const lockedByPlayer = state.player.targetKind === 'hostile'
+      && selectionMadeByPlayerEdge(state) && isSelectableHostile(state, player, target);
+    if (hints.firstHostileLock && !hints.firstHostileLocked && lockedByPlayer) {
       hints.firstHostileLocked = true;
       this.bus.emit('hud:firstUse', { verbId: 'firstHostileLocked', text: 'Target locked.', entityId: target.id });
     }
-    if (hints.firstHostileLocked && !hints.firstHostileBox && telekinesisOwned(state)) {
+    const reoffer = hints.firstHostileBox === true;
+    if (hints.firstHostileLocked && telekinesisOwned(state) && hints.firstHostileBoxShown !== true
+      && (!reoffer || (this._boxReofferDue && lockedByPlayer))) {
+      // Only a first offer names the save. An older save that was offered the lesson without a token
+      // stays unnamed, and the lane refuses to repeat it.
+      if (!reoffer && hints.boxLessonToken == null) hints.boxLessonToken = mintLessonToken(state, player);
       hints.firstHostileBox = true;
-      this.bus.emit('hud:firstUse', { verbId: 'firstHostileBox', text: 'Hold to box targets.', entityId: target?.id ?? null });
+      this._boxReofferDue = false;
+      // `shown` is the persisted proof, not this emit: false here means the save was offered the
+      // lesson but (as far as the save knows) never seated it — the lane may teach it after a
+      // relaunch dropped its in-session debt. Pre-flag saves carry no shown flag and read as
+      // emitted-but-unshown, so a legacy save re-offers once until the card seats and stamps it.
+      this.bus.emit('hud:firstUse', { verbId: 'firstHostileBox', text: 'Hold to box targets.', entityId: target?.id ?? null,
+        saveToken: hints.boxLessonToken ?? null, reoffer, shown: hints.firstHostileBoxShown === true });
     }
   },
 
@@ -4946,6 +4979,14 @@ export const onboarding = {
 function makeRescueRockTowable(rockSpec) {
   if (rockSpec && rockSpec.data) rockSpec.data.tetherPayload = true;
   return rockSpec;
+}
+
+// Names one save for the teaching lane. A new game restarts state.rng from the universe seed, so a draw
+// there is the same for every save typed with that seed; by the first offer the pilot's own flying has
+// told them apart. The stream position is read, never advanced, so no other system's draws move.
+function mintLessonToken(state, player) {
+  const stream = state.rng?.getState?.();
+  return hash32('box-lesson', state.meta?.seed, state.tick, stream?.state, stream?.draws, player.pos.x, player.pos.z);
 }
 
 function onboardingRandom(state) {

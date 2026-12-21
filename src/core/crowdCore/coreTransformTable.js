@@ -35,5 +35,6 @@ export class CoreTransformTable extends TransformTable {
     // before the same slot can be used again, just as on individual removal.
     for (const slot of this) this._retireSlot(slot);
     this.core.reset();
+    this._resetPoseJournal(); // same journal reset as the JS clear(): no stale log entry survives a reset
   }
 }

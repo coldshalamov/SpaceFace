@@ -1,4 +1,7 @@
-// Vent events own the overheat warning for a cooked gun.
+// Wave B (fh2-refvid-01) supersedes the player half of this test: player guns carry no
+// heat, never vent and post no overheat toast. The vent law itself survives for NPC banks
+// (lockout via _lockUntil, no player presentation receipt — as at HEAD, where the NPC
+// branch of _beginVent emitted nothing).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -14,7 +17,7 @@ function host() {
   return { sys, state, player, events };
 }
 
-test('holding fire on a cooked gun emits one vent and no duplicate overheat toast', () => {
+test('an NPC cooked bank vents once (lockout, no receipt); a cooked player gun simply fires', () => {
   const { sys, state, player, events } = host();
   player.data = {};
   state.simTime = 1;
@@ -22,10 +25,24 @@ test('holding fire on a cooked gun emits one vent and no duplicate overheat toas
   const def = { heatPerShot: 8, heatMax: 100, energyCost: 1 };
   sys.state = state;
   sys._byId = new Map([[w.defId, def]]);
-  assert.equal(sys._beginVent(player, state, w), true);
-  assert.equal(sys._beginVent(player, state, w), false);
-  for (let i = 0; i < 2; i++) {
-    assert.equal(sys._serviceProjectileWeapon(player, w, def, true, 50, 1 / 60, state, 0, null), 50);
-  }
-  assert.deepEqual(events.map(({ name, payload }) => [name, payload.phase]), [['weapons:vent', 'start']]);
+
+  // Player: never vents, never locks, fires through the stale heat stamp at no cost.
+  assert.equal(sys._beginVent(player, state, w), false, 'player guns never vent (Wave B)');
+  let fired = 0;
+  sys._emitProjectileVolley = () => { fired += 1; };
+  assert.equal(sys._serviceProjectileWeapon(player, w, def, true, 50, 1 / 60, state, 0, null), 50);
+  assert.equal(fired, 1, 'the cooked player gun fires — heat is deleted for the player');
+  assert.deepEqual(events.filter((e) => e.name === 'toast' || e.name === 'weapons:vent'), [],
+    'no vent receipt and no overheat toast on the player path');
+
+  // NPC bank: the same cooked mount vents ship-wide exactly once and then holds fire.
+  const npc = { id: 2, pos: { x: 0, z: 0 }, rot: 0, data: { weapons: [w] } };
+  w._heat = 100; w._cooldown = 0; w._lockUntil = 0;
+  assert.equal(sys._beginVent(npc, state, w), true);
+  assert.equal(sys._beginVent(npc, state, w), false, 'a second vent call while locked is a no-op');
+  assert.ok(w._lockUntil > state.simTime, 'the NPC vent locks the mount');
+  assert.equal(sys._serviceProjectileWeapon(npc, w, def, false, 50, 1 / 60, state, 0, null), 50);
+  assert.equal(fired, 1, 'NPC fire holds during the vent');
+  assert.deepEqual(events.filter((e) => e.name === 'toast' || e.name === 'weapons:vent'), [],
+    'NPC vents claim no player presentation receipt (unchanged from HEAD)');
 });

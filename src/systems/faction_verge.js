@@ -485,6 +485,22 @@ export const vergeCourt = {
     // Old saves can name the survey's last occupant. The owed-post row records the
     // original site even when the live machine will load under a different identity.
     const passiveReturns = v.returns.filter(row => passiveSurveySite(row.siteId, row.kind));
+    // Build-once first-match table (R036): the two claims below ask the same
+    // existence question against this capped ledger (<= returnCap rows). Map
+    // keying preserves the original strict-equality winner — a same-id
+    // respawn under a new gen does not match — except NaN, which strict
+    // equality can never match either, so NaN keys/gens are never tabled.
+    // Rows are not mutated by the loop (only the claim slots are nulled), so
+    // a table built here answers identically at every claim.
+    const passiveGensByMachine = new Map();
+    for (const row of passiveReturns) {
+      const machineId = row.machineId;
+      const gen = row.gen;
+      if (machineId !== machineId || gen !== gen) continue;
+      let gens = passiveGensByMachine.get(machineId);
+      if (!gens) passiveGensByMachine.set(machineId, gens = []);
+      gens.push(gen);
+    }
     for (const key of ['escort', 'pursuit']) {
       const claim = v[key];
       if (!claim) continue;
@@ -492,7 +508,7 @@ export const vergeCourt = {
       if (isPassiveSurvey(machine)) {
         vergeReleaseDrive(machine);
         if (key === 'pursuit' && machine.data.pursuitId === claim.id) delete machine.data.pursuitId;
-      } else if (!passiveReturns.some(row => row.machineId === claim.machineId && row.gen === claim.gen)) {
+      } else if (!passiveGensByMachine.get(claim.machineId)?.some((gen) => gen === claim.gen)) {
         continue;
       }
       v[key] = null;
@@ -1253,9 +1269,13 @@ export const vergeCourt = {
   /** The post's current occupant answers a persisted return — never a bare id
    *  recycle: the claim needs the authored site key, the site + kind, or the
    *  post itself. A busy or already-homeward warden cannot be claimed. */
-  _findReturnClaimant(state, v, r) {
+  _findReturnClaimant(state, v, r, candidates = null) {
     let best = null, bestScore = Infinity;
-    for (const m of state.entityList) {
+    // R036: the reconcile loop passes one reduced candidate list built for
+    // its emit-free phase (see _tickReturnToPost); every predicate below is
+    // still re-read per row on the live refs, ties keep the first row in
+    // list order. Without a list this is the original full walk.
+    for (const m of candidates || state.entityList) {
       if (!m || m.alive === false || !m.pos || !m.data) continue;
       if (!vergeMachineIsMobile(m)) continue;
       const d = m.data;
@@ -1306,11 +1326,30 @@ export const vergeCourt = {
     const v = ensureVergeState(state);
     if (v.returns.length) {
       const curSector = state.world && state.world.currentSectorId;
+      // R036 roster share: this reconcile emits nothing and calls no listener,
+      // so between the first claimant search and the last, the roster cannot
+      // gain/lose rows and the base predicates (alive/pos/data/mobile) cannot
+      // flip — the only writes are the row's (machineId, gen) and the chosen
+      // claimant's returnPostX/Z + returnToPost, none of which those base
+      // predicates read. Build the mobile-machine candidate list once, on
+      // first need, and let _findReturnClaimant re-read the dynamic flags
+      // (returnToPost/vergeDriven/pursuitId, escort/pursuit) per row. Spawns
+      // from earlier phases of this tick are already in entityList here;
+      // nothing is cached past this call.
+      let claimCandidates = null;
       for (const r of v.returns) {
         let m = vergeEntityCurrent(state, r.machineId, r.gen);
         if (m && (!m.pos || !vergeMachineIsMobile(m))) m = null; // a body that cannot drift serves nothing
         if (!m && (!r.sectorId || r.sectorId === curSector)) {
-          m = this._findReturnClaimant(state, v, r);
+          if (!claimCandidates) {
+            claimCandidates = [];
+            for (const c of state.entityList) {
+              if (!c || c.alive === false || !c.pos || !c.data) continue;
+              if (!vergeMachineIsMobile(c)) continue;
+              claimCandidates.push(c);
+            }
+          }
+          m = this._findReturnClaimant(state, v, r, claimCandidates);
         }
         if (!m || !m.pos) continue;
         // The debt moves to the warden that answered it — completion drops it.
@@ -1872,6 +1911,12 @@ export const vergeCourt = {
   // ── E-34: the Sleeping Jury — one weighed testimony per juror ──────────────────
   _tickJury(state) {
     const v = ensureVergeState(state);
+    // R036 lookup: jurors flip only false->true inside this tick (this file
+    // is their sole writer), so the first-false seat never moves backwards.
+    // One cursor replaces the per-testimony indexOf(false) rescan of the
+    // awake prefix; the seat is still allocated lazily at the same point —
+    // after every testimony filter passes, before jurors[seat] flips true.
+    let seat = v.jurors.indexOf(false);
     for (const jury of state.entityList) {
       if (!jury || jury.alive === false || vergeMachineKind(jury) !== 'sleeping_jury') continue;
       const r2 = VERGE_SLEEPING_JURY.testimonyRadius ** 2;
@@ -1880,8 +1925,8 @@ export const vergeCourt = {
         if (e.data.testimonyConsumed === true) continue;
         if (VERGE_SLEEPING_JURY.requiresWeighedObject && !Number.isFinite(e.data.weighedMass)) continue;
         if (dist2(e.pos, jury.pos) > r2) continue;
-        const seat = v.jurors.indexOf(false);
-        if (seat < 0) break; // all twelve are awake
+        while (seat >= 0 && seat < v.jurors.length && v.jurors[seat] !== false) seat += 1;
+        if (seat < 0 || seat >= v.jurors.length) break; // all twelve are awake
         v.jurors[seat] = true;
         v.jurorsAwake += 1;
         e.data.testimonyConsumed = true;

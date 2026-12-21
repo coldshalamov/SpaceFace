@@ -8,6 +8,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 
+import { createGameState } from '../src/core/gameState.js';
+import { core } from '../src/core/coreSystem.js';
+import { weapons } from '../src/systems/weapons.js';
+import { combat } from '../src/systems/combat.js';
+import { primeCoreRows } from './helpers/primeCoreRows.js';
+import { presentedCombatCuePayload, snapshotCombatImpactCue } from '../src/runtime/requiredCombatOutcomes.js';
+import { impactSeverityForAmount } from '../src/render/vfx/impactFeel.js';
+import { resolveImpactPresentationProfile } from '../src/render/vfxProfiles.js';
+import { readShieldContacts } from '../src/render/weapons/shieldContacts.js';
+import { impactRead } from '../src/render/combat/impactRead.js';
 import { createBus } from '../src/core/eventBus.js';
 import { projectileHitPayload } from '../src/core/physics.js';
 import { surfaceContactFromBodies } from '../src/core/surfaceContact.js';
@@ -76,35 +86,16 @@ const HEAVY_SHIELDED = [
   ['wpn_missile_rack_m', 'missile'],
 ];
 
-test('shielded concussion/flak/rail/missile hits finish: shield skids and contact light, no throw', () => {
+test('shielded concussion/flak/rail/missile leave the contact to the damage owner', t => {
+  const w = combatWorld(t);
   for (const [weaponId, label] of HEAVY_SHIELDED) {
-    const harness = makeHarness({ shield: 25 });
-    const { system } = harness;
-    const streaks = [];
-    const origStreak = system._spawnProjectileTrailStreak;
-    system._spawnProjectileTrailStreak = (...args) => {
-      streaks.push(args);
-      return origStreak.apply(system, args);
-    };
-    const lights = [];
-    const origLight = system._eventLight;
-    system._eventLight = (...args) => {
-      lights.push(args);
-      return origLight.apply(system, args);
-    };
-
-    const payload = hitPayload(harness, weaponId);
-    assert.doesNotThrow(() => system._onProjectileHit(payload), `${label} shield hit must not throw`);
-
-    // The shield skids: the opposed pair bent along the surface tangent (life .18, opacities
-    // .48/.38 at the contact point) — the tail of the handler the throw used to cut off.
-    const skids = streaks.filter((a) => a[3] === 0.18 && (a[6] === 0.48 || a[6] === 0.38));
-    assert.ok(skids.length >= 2, `${label}: both shield skids spawn (got ${skids.length})`);
-    assert.ok(
-      lights.some((a) => a[1] === 'shield'),
-      `${label}: the shield contact light lands after the skids`,
-    );
-    system.destroy();
+    const ship = w.receiver(100);
+    const hit = w.strike(ship, { x: 120, z: 0 }, weaponId);
+    w.bus.emit('projectile:hit', hit);
+    const contacts = readShieldContacts(ship.id);
+    assert.equal(contacts.filter((value, i) => i % 4 === 3 && value > 0).length, 1, label);
+    assert.equal(w.system._weaponPresenter.heavyImpacts.live, 0);
+    assert.equal(w.system._weaponPresenter.scorches.live, 0);
   }
 });
 
@@ -141,15 +132,19 @@ test('a bounce contact claims exactly one discharge slot, at the presented conta
   const before = impactSlots().length;
 
   // Main-thread replay order (worker lane): the ordinary projectile:bounced lands while the
-  // matching projectile:hit waits for its committed presentation. The weapons.js emit fields:
-  // {x, z, nx, ny(=z normal), weaponId, rank, projectileId, ownerId, targetId}.
+  // matching projectile:hit waits for its committed presentation. Build the hit first so the
+  // bounced emit carries the exact producer pairing fields (weapons.js:2782: bolt + tick);
+  // bounceKey pairs on projectileId/slot/generation/tick/targetId, so a bounced payload
+  // without them can never claim its committed contact.
+  const hit = hitPayload(harness, 'wpn_pulse_laser_s', { x: 26, z: 4 });
   bus.emit('projectile:bounced', {
+    tick: hit.tick, bolt: hit.bolt,
     x: 24, z: 3, nx: -1, ny: 0,
     weaponId: 'wpn_pulse_laser_s', rank: 1,
     projectileId: PROJECTILE_ID, ownerId: PLAYER_ID, targetId: TARGET_ID,
   });
   // The committed contact presents at its presented surface, a step on from the sim point.
-  bus.emit('projectile:hit', hitPayload(harness, 'wpn_pulse_laser_s', { x: 26, z: 4 }));
+  bus.emit('projectile:hit', hit);
 
   const claimed = impactSlots().slice(before);
   assert.equal(claimed.length, 1, 'one bounce contact, one discharge flash');
@@ -159,4 +154,199 @@ test('a bounce contact claims exactly one discharge slot, at the presented conta
     && Math.abs(Math.sin(claimed[0].angle)) < 1e-6,
     'the flash is oriented by the bounce surface normal');
   system.destroy();
+});
+
+
+function combatWorld(t) {
+  const state = createGameState(9032), bus = createBus(), helpers = {};
+  state.mode = 'flight';
+  const ctx = { state, bus, helpers, registry: { get() { return null; } } };
+  core.init(ctx);
+  const gun = Object.create(weapons), fight = Object.create(combat);
+  gun.init(ctx);
+  fight.init(ctx);
+  const player = helpers.spawnEntity({ type: 'ship', pos: { x: 0, z: 0 }, radius: 6, mass: 12,
+    hull: 400, hullMax: 400, cap: 4000, capMax: 4000, collides: true, team: 0, rot: 0,
+    data: { weapons: [{ defId: 'wpn_incinerator_m', slotIndex: 0, heatPerSec: 0 }] } });
+  state.playerId = player.id;
+  player.isPlayer = true;
+  const scene = new THREE.Scene(), meshes = new Map();
+  state.render = { ...state.render, scene, meshes, renderer: { domElement: makeCanvas() } };
+  const system = Object.create(vfx);
+  system.init(ctx);
+  t.after(() => system.destroy());
+  function receiver(shield = 0, z = 0, radius = 8) {
+    const ship = helpers.spawnEntity({ type: 'ship', pos: { x: 40, z }, vel: { x: -2, z: 0 },
+      radius, mass: 12, team: 1, hull: 5000, hullMax: 5000, shield, shieldMax: shield,
+      shieldRegen: 0, armorFlat: 0, collides: true, rot: 0, data: {} });
+    const mesh = new THREE.Group();
+    mesh.position.set(ship.pos.x, 0, ship.pos.z);
+    mesh.userData.sfStableEntityKey = ship.occupantGeneration;
+    mesh.userData.presentationOccupantGeneration = ship.occupantGeneration;
+    meshes.set(ship.id, mesh);
+    scene.add(mesh);
+    return ship;
+  }
+  function strike(target, velocity, weaponId, side = -1) {
+    const point = { x: target.pos.x + side * target.radius, z: target.pos.z };
+    const bolt = helpers.spawnEntity({ type: 'projectile', ownerId: player.id, team: 0,
+      pos: point, vel: velocity, radius: .1, mass: .1, rot: 0, data: { weaponId, damage: 20, damageType: 'kinetic' } });
+    const receipt = surfaceContactFromBodies(bolt, target, { point, normal: { x: side, z: 0 } }, state.tick);
+    const hit = projectileHitPayload(bolt, target, point, receipt);
+    assert.equal(gun.resolveProjectileHit(hit).keepAlive, false, 'the live weapon terminates this bolt');
+    return hit;
+  }
+  function fire() {
+    primeCoreRows(state);
+    state.input.fire = true;
+    fight.kernel.prePhysics(1/60);
+    gun.update(1/60, state);
+    fight.update(1/60, state);
+    state.simTime += 1/60;
+    state.tick++;
+  }
+  return { state, bus, helpers, meshes, system, receiver, strike, fire };
+}
+
+test('a terminating graze follows relative slip and its scratch rotates with the displayed hull', t => {
+  const w = combatWorld(t), ship = w.receiver();
+  ship.vel.z = -160;
+  const hit = w.strike(ship, { x: 30, z: 0 }, 'wpn_autocannon_s');
+  const snapshot = snapshotCombatImpactCue(w.state, 'projectile:hit', hit);
+  ship.rot = Math.PI / 2;
+  ship.pos.x += 5;
+  const root = w.meshes.get(ship.id);
+  root.position.x = ship.pos.x;
+  root.rotation.y = -ship.rot;
+  const shown = presentedCombatCuePayload('projectile:hit', snapshot, w.state, w.state.tick);
+  const fans = [], leaders = [];
+  const cone = w.system._impactParticleCone, streak = w.system._spawnProjectileTrailStreak;
+  w.system._impactParticleCone = function (...args) { fans.push(args); return cone.apply(this, args); };
+  w.system._spawnProjectileTrailStreak = function (...args) { leaders.push(args); return streak.apply(this, args); };
+  w.system._onProjectileHit(shown);
+  assert.equal(fans.length, 1);
+  assert.ok(Math.cos(fans[0][2]) < -.999, 'the receiver turned the relative tangent to -X');
+  assert.equal(leaders.length, 0, 'no reflected leader or unreported exit');
+  const presenter = w.system._weaponPresenter;
+  const marks = presenter.scorches.slots.filter(s => s.alive);
+  assert.equal(marks.length, 1);
+  assert.ok(marks[0].attached && marks[0].stretch > 1);
+  assert.ok(Math.abs(marks[0].localX + ship.radius) < 1e-5);
+  root.rotation.y = -Math.PI;
+  root.position.z += 3;
+  presenter.scorches.update(.1, presenter._scorchPoseCallback);
+  assert.equal(presenter.scorches.mesh.count, 1);
+  assert.ok(Math.abs(presenter.scorches.pos.getX(0) - root.position.x - ship.radius) < 1e-5);
+  assert.ok(Math.abs(presenter.scorches.pos.getZ(0) - root.position.z) < 1e-5);
+});
+
+test('a square terminating rail hit spends one heavy seat without a second cone or exit', t => {
+  const w = combatWorld(t), ship = w.receiver();
+  const hit = w.strike(ship, { x: 400, z: 0 }, 'wpn_railgun_m');
+  w.system._impactParticleCone = () => assert.fail('second fan');
+  w.system._spawnProjectileTrailStreak = () => assert.fail('unreported exit');
+  w.system._composeImpact = () => assert.fail('second blast');
+  w.system._onProjectileHit(hit);
+  const presenter = w.system._weaponPresenter;
+  assert.equal(presenter.heavyImpacts.live, 1);
+  assert.equal(presenter.scorches.slots.find(s => s.alive).stretch, 1);
+});
+
+for (const shield of [100, 2]) {
+  test(shield === 100 ? 'a held shield keeps moving armour clean' : 'a split hit spends only applied solid damage once', t => {
+    const w = combatWorld(t), ship = w.receiver(shield);
+    const hit = w.strike(ship, { x: 80, z: 0 }, 'wpn_autocannon_s');
+    const reads = [], amounts = [];
+    w.bus.on('combat:damage', p => reads.push(impactRead(p)));
+    const compose = w.system._composeImpact;
+    w.system._composeImpact = function (...args) { amounts.push(args); return compose.apply(this, args); };
+    w.bus.emit('projectile:hit', hit);
+    assert.equal(reads.length, 1);
+    assert.ok(Math.abs(reads[0].shieldDamage - (shield - ship.shield)) < 1e-5);
+    assert.ok(Math.abs(reads[0].solidDamage - (ship.hullMax - ship.hull)) < 1e-5);
+    assert.equal(reads[0].shapeId, shield === 100 ? 'shield-scar' : 'hull-cone');
+    const profile = resolveImpactPresentationProfile(hit.weaponId, hit);
+    assert.deepEqual(amounts.map(args => args[7]), shield === 100 ? []
+      : [impactSeverityForAmount(reads[0].solidDamage, profile)]);
+    assert.equal(w.system._weaponPresenter.scorches.live, 0, 'the intercepted bolt never stamps a second wound');
+  });
+}
+
+test('twin cutter joins real consecutive points and breaks on a miss and replacement life', t => {
+  const w = combatWorld(t);
+  const target = w.receiver(0, -1.92, 1.4);
+  w.receiver(1000, 1.92, 1.4);
+  const pool = w.system._weaponPresenter.scorches;
+  w.fire();
+  assert.equal(pool.live, 1, 'the other aperture hit a shield');
+  const first = pool.slots.find(s => s.alive);
+  target.pos.z += .25;
+  target.prevPos.z = target.pos.z;
+  w.meshes.get(target.id).position.z = target.pos.z;
+  w.fire();
+  assert.equal(pool.live, 1);
+  assert.ok(first.width > .7);
+  target.pos.z -= 10;
+  w.fire();
+  target.pos.z += 10;
+  w.fire();
+  assert.equal(pool.live, 2, 'a missed sample breaks the seam');
+  const life = target.occupantGeneration;
+  w.helpers.removeEntity(target.id, { immediate: true });
+  const next = w.receiver(0, -1.92, 1.4);
+  assert.equal(next.id, target.id);
+  assert.notEqual(next.occupantGeneration, life);
+  w.fire();
+  assert.equal(pool.slots.filter(s => s.alive && s.cutLife === next.occupantGeneration).length, 1);
+  pool.update(2, w.system._weaponPresenter._scorchPoseCallback);
+  assert.equal(pool.live, 0);
+});
+
+import { readShieldContactMeta, clearShieldContacts, submitShieldHit } from '../src/render/weapons/shieldContacts.js';
+import { planPlayerShieldSplash } from '../src/render/weapons/playerSurfaceSplash.js';
+import { updateEntityShieldBubblePresentation } from '../src/render/weapons/shieldBubblePresentation.js';
+
+test('FX-38 combatWorld bolts carry charge loss on opposite seats, reuse clears fallback and pool', t => {
+  const w = combatWorld(t), ship = w.receiver(100);
+  clearShieldContacts();
+  const uniforms = { uFlash: { value: 0 }, uHit0: { value: new THREE.Vector4() } };
+  const bubble = { material: { uniforms }, userData: {} };
+  const sample = () => updateEntityShieldBubblePresentation(ship, bubble, 1, 1, false, .01);
+  sample();
+  for (const side of [-1,1]) {
+    const before = ship.shield;
+    const hit = w.strike(ship, { x: -80*side, z: 10 }, 'wpn_autocannon_s', side);
+    w.bus.emit('projectile:hit', hit);
+    sample();
+    const seat = readShieldContactMeta(ship.id).at(-1);
+    assert.ok(side*seat.origin.x > .9);
+    assert.equal(seat.absorbed, before-ship.shield);
+    // FX-38B tangent migration (old rule: live producers discarded the
+    // incident, so shieldTangent fell back to frame (-n.z, 0, n.x) with
+    // |tz| = 1.0; new rule: tangent-plane projection of the true incident,
+    // |tz| ~ 0.72 for these strikes). Pin the projection, not the fallback.
+    assert.ok(Math.abs(seat.tangent.z) > .6 && Math.abs(seat.tangent.z) < .85,
+      `tangent is the incident projection (|tz|=${Math.abs(seat.tangent.z)})`);
+    assert.equal(uniforms.uFlash.value, 0);
+  }
+  assert.equal(readShieldContactMeta(ship.id).length, 2);
+  assert.ok(uniforms.uHit0.value.w > 0);
+  ship.occupantGeneration = 'replacement';
+  sample();
+  assert.equal(readShieldContacts(ship.id), null);
+  assert.equal(uniforms.uHit0.value.w, 0);
+  assert.equal(bubble.visible, false);
+});
+
+test('FX-38 combatWorld split receipt supplies the incident and both damage portions to the adapter', t => {
+  const w = combatWorld(t), ship = w.receiver(2);
+  clearShieldContacts();
+  w.bus.on('combat:damage', p => submitShieldHit(planPlayerShieldSplash(p, ship)));
+  const hit = w.strike(ship, { x: 80, z: 20 }, 'wpn_autocannon_s');
+  w.bus.emit('projectile:hit', hit);
+  const [seat] = readShieldContactMeta(ship.id);
+  assert.ok(seat.broken && seat.origin.x < -.9);
+  assert.equal(seat.absorbed, 2);
+  assert.ok(Math.abs(seat.passed - (ship.hullMax - ship.hull)) < 1e-5);
+  assert.ok(seat.tangent.z > 0);
 });

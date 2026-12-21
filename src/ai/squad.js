@@ -164,8 +164,18 @@ export class SquadCommander {
 
     const candidates = this._tacticCandidates(squad, tick, perceptions, director);
     applyTwistWeights(squad, candidates);
-    candidates.sort((a, b) => b.utility - a.utility || a.id.localeCompare(b.id));
-    let selected = candidates[0];
+    // Only the winner and the current-tactic lookup consume this order live; a traced
+    // commander still receives the full sorted candidates the trace publishes.
+    let selected;
+    if (this.trace) {
+      candidates.sort(compareTacticCandidates);
+      selected = candidates[0];
+    } else {
+      selected = candidates[0];
+      for (let i = 1; i < candidates.length; i++) {
+        if (compareTacticCandidates(candidates[i], selected) < 0) selected = candidates[i];
+      }
+    }
     const current = candidates.find((candidate) => candidate.id === squad.currentTactic);
     const dwell = tick - squad.tacticSinceTick;
     const urgentRetreat = (director && director.command && director.command.type === 'order_retreat')
@@ -438,6 +448,10 @@ function assignWingRoles(members, roleCycle) {
   return roles;
 }
 
+function compareTacticCandidates(a, b) {
+  return b.utility - a.utility || a.id.localeCompare(b.id);
+}
+
 function applyTwistWeights(squad, candidates) {
   const twist = squad.composition && squad.composition.twist;
   const clause = twist && TWIST_CLAUSES[twist];
@@ -483,10 +497,13 @@ function mergeContacts(perceptions, freeze, merged, out, traceContacts, summary)
     }
   }
   out.length = count;
-  // Keep the original first-objective and tether tie order.
-  if (freeze === Object.freeze) {
-    out.sort((a, b) => `${a.kind}|${stableId(a.id)}`.localeCompare(`${b.kind}|${stableId(b.id)}`));
-  }
+  // A frozen merge used to sort `out` by kind|stableId solely to fix the first-objective
+  // and best-tether ties below; downstream focus selection is order-independent and target
+  // allocation re-sorts its targets, so reproduce those two picks directly instead.
+  const sortedOrder = freeze === Object.freeze;
+  let firstObjectiveKey = null;
+  let firstObjectiveCandidateValue = 0;
+  let bestTetherKey = null;
   summary.hostileShips = summary.hostileContacts = summary.tetherContacts = 0;
   summary.objectives = summary.firstObjectiveValue = 0;
   summary.exposedTether = false;
@@ -498,7 +515,13 @@ function mergeContacts(perceptions, freeze, merged, out, traceContacts, summary)
     if (record.kind === ContactKind.SHIP && record.hostileVotes > 0) summary.hostileShips++;
     if (record.hostileVotes > 0) summary.hostileContacts++;
     if (record.kind === ContactKind.OBJECTIVE) {
-      if (summary.objectives === 0) summary.firstObjectiveValue = fix.objectiveValue || 0;
+      if (sortedOrder) {
+        const key = `${record.kind}|${stableId(record.id)}`;
+        if (firstObjectiveKey === null || key.localeCompare(firstObjectiveKey) < 0) {
+          firstObjectiveKey = key;
+          firstObjectiveCandidateValue = fix.objectiveValue || 0;
+        }
+      } else if (summary.objectives === 0) summary.firstObjectiveValue = fix.objectiveValue || 0;
       summary.objectives++;
       const bestO = summary.bestObjective;
       if (!bestO || fix.objectiveValue > bestO.objectiveValue ||
@@ -515,9 +538,18 @@ function mergeContacts(perceptions, freeze, merged, out, traceContacts, summary)
       if (!bestT || Number(fix.exposed) > Number(bestT.best.exposed) ||
         (fix.exposed === bestT.best.exposed && record.confidence > bestT.confidence)) {
         summary.bestTether = record;
+        if (sortedOrder) bestTetherKey = `${record.kind}|${stableId(record.id)}`;
+      } else if (sortedOrder && fix.exposed === bestT.best.exposed
+        && !(record.confidence > bestT.confidence) && !(bestT.confidence > record.confidence)) {
+        const key = `${record.kind}|${stableId(record.id)}`;
+        if (key.localeCompare(bestTetherKey) < 0) {
+          summary.bestTether = record;
+          bestTetherKey = key;
+        }
       }
     }
   }
+  if (sortedOrder && summary.objectives > 0) summary.firstObjectiveValue = firstObjectiveCandidateValue;
   merged.clear();
   return out;
 }
@@ -845,17 +877,17 @@ function stepSquadWithdrawal(squad, tick, perceptions, focus, leaderPerception) 
   for (const [releasedId, corridor] of released) {
     if (!releasedWardStillEscaped(releasedId, corridor, perceptions, focus)) released.delete(releasedId);
   }
-  const wounded = [];
+  // Only the worst ward is consumed, so track it in the eligibility scan instead of
+  // collecting and sorting every wounded perception.
+  let ward = null;
   for (const perception of perceptions) {
     const self = perception && perception.self;
     if (!self || self.alive === false || self.disabled || self.arenaPursuit === true) continue;
     if (!(self.hullFraction <= WITHDRAWAL_HULL)) continue;
     if (released.has(self.id)) continue;
-    wounded.push(perception);
+    if (!ward || (self.hullFraction - ward.self.hullFraction
+      || String(self.id).localeCompare(String(ward.self.id))) < 0) ward = perception;
   }
-  wounded.sort((a, b) => a.self.hullFraction - b.self.hullFraction
-    || String(a.self.id).localeCompare(String(b.self.id)));
-  const ward = wounded[0] || null;
   const previous = squad.withdrawalCommit || null;
   if (!ward) {
     squad.withdrawalCommit = null;

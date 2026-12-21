@@ -327,8 +327,13 @@ test('boss fittings travel with the correct actor life and keep their authored s
     assert.deepEqual(display.data.bossDressing, source.data.bossDressing);
     assert.notEqual(display.data.boss, null, 'a boss body keeps its boss presence across the packet');
     assert.equal(display.visualRecipe, representativeCombatRecipeForEntity(stock));
-    assert.equal(wholeShipVisualForEntity(display).file, wholeShipVisualForEntity(stock).file);
+    // A law boss with its own dressing hull (BOSS_HULL_BY_DRESSING_KIND) wears it through the packet.
+    assert.equal(wholeShipVisualForEntity(display).file, wholeShipVisualForEntity(source).file);
   }
+  assert.equal(wholeShipVisualForEntity(view.byId.get(tidal.id)).file, 'wholeships/tidal_engine.glb');
+  assert.equal(wholeShipVisualForEntity(view.byId.get(warden.id)).file, 'wholeships/manifold_warden.glb');
+  assert.equal(wholeShipVisualForEntity(view.byId.get(regent.id)).file,
+    wholeShipVisualForEntity(makeSwarmStockVisualSpec('forge_regent')).file);
   const next = lawBoss('cryo_drift', tidal.id, 2);
   state.entities.set(next.id, next);
   state.entityList[0] = next;
@@ -511,11 +516,12 @@ test('committed actors and projectiles share a paced, monotonic sample through j
     show(100, 0);
     commit(second, 1);
     show(second + wallStep / 2, 0.5);
-    show(second + 1.25 * wallStep, 1.25);
+    // No coast past the newest commit (f107aa280a): a late publication holds at its pose.
+    show(second + 1.25 * wallStep, 1);
 
     const late = second + 1.3 * wallStep;
     commit(late, 2);
-    show(late, 1.25);
+    show(late, 1 + 0.3 / 1.3);
     const mid = 1 + 0.8 / 1.3;
     show(late + wallStep / 2, mid);
     show(late + 0.51 * wallStep, mid, pace * 0.93);
@@ -525,8 +531,8 @@ test('committed actors and projectiles share a paced, monotonic sample through j
     show(paused + 100, mid);
     commit(paused + 120, 3);
     show(paused + 120, 2);
-    show(paused + 120 + 1.5 * wallStep, 3.5);
-    show(paused + 120 + 10 * wallStep, 4);
+    show(paused + 120 + 1.5 * wallStep, 3);
+    show(paused + 120 + 10 * wallStep, 3);
     assert.equal(view.observation.monotonicMs, paused + 120);
   }
 });
@@ -859,6 +865,11 @@ test('the restored Kestrel spawn mark selects the exact current livery without m
   assert.equal(drawn.occupantGeneration, restored.occupantGeneration);
   assert.deepEqual(paletteFor(drawn), paletteFor(restored));
   assert.equal(authoredCompositionFingerprintForEntity(drawn), authoredCompositionFingerprintForEntity(restored));
+  // An appearance record owns the decal, so the spawn mark cannot split the composition.
+  assert.equal(authoredCompositionFingerprintForEntity(restored), authoredCompositionFingerprintForEntity(player));
+  const legacy = { ...player, data: { ...player.data, appearance: null, kestrelPersonalMarkAtSpawn: true } };
+  assert.notEqual(authoredCompositionFingerprintForEntity(legacy),
+    authoredCompositionFingerprintForEntity({ ...legacy, data: { ...legacy.data, kestrelPersonalMarkAtSpawn: false } }));
 
   restored.data.appearance = { ...restored.data.appearance, decalId: 'none' };
   assert.equal(representativeCombatRecipeForEntity(restored), undefined);

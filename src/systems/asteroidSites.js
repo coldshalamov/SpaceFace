@@ -2513,14 +2513,14 @@ export const asteroidSites = {
     return out;
   },
 
-  _missingFieldCost(cost, sectorId) {
+  _missingFieldCost(cost, sectorId, sectorStores = null) {
     const missing = {};
-    const sectorStores = this._sectorStores(sectorId);
+    const stores = sectorStores || this._sectorStores(sectorId);
     for (const goodId of Object.keys(cost || {}).sort()) {
       let need = Math.max(0, Number(cost[goodId]) || 0);
       need -= sellableCargoQuantity(this.state, goodId);
       if (need > 0) {
-        for (const entry of sectorStores) {
+        for (const entry of stores) {
           const reserve = Math.max(0, Number(entry.site.reserves?.[goodId]) || 0);
           const have = Math.floor(Math.max(0, (Number(entry.store[goodId]) || 0) - reserve));
           need -= have;
@@ -2532,8 +2532,8 @@ export const asteroidSites = {
     return missing;
   },
 
-  _consumeFieldCost(cost, sectorId) {
-    const sectorStores = this._sectorStores(sectorId);
+  _consumeFieldCost(cost, sectorId, sectorStores = null) {
+    const stores = sectorStores || this._sectorStores(sectorId);
     for (const goodId of Object.keys(cost || {}).sort()) {
       let need = Math.max(0, Number(cost[goodId]) || 0);
       const fromShip = Math.min(need, sellableCargoQuantity(this.state, goodId));
@@ -2542,7 +2542,7 @@ export const asteroidSites = {
         need -= fromShip;
       }
       if (need > 0) {
-        for (const entry of sectorStores) {
+        for (const entry of stores) {
           if (need <= 0) break;
           const reserve = Math.max(0, Number(entry.site.reserves?.[goodId]) || 0);
           const have = Math.floor(Math.max(0, (Number(entry.store[goodId]) || 0) - reserve));
@@ -2574,15 +2574,19 @@ export const asteroidSites = {
     const sectorId = (state.world && state.world.currentSectorId) || null;
     const primaryCost = SITE_BALANCE.fieldCommissionCost;
     const altCost = SITE_BALANCE.fieldCommissionAltCost;
-    const primaryMissing = this._missingFieldCost(primaryCost, sectorId);
+    // One sector-store roster for this whole synchronous commission: the missing
+    // checks and the consume read/mutate the same store objects, so rebuilding
+    // the roster between them only re-walked every anchored site.
+    const sectorStores = this._sectorStores(sectorId);
+    const primaryMissing = this._missingFieldCost(primaryCost, sectorId, sectorStores);
     let chosenCost = null;
     if (!Object.keys(primaryMissing).length) chosenCost = primaryCost;
     else {
-      const altMissing = this._missingFieldCost(altCost, sectorId);
+      const altMissing = this._missingFieldCost(altCost, sectorId, sectorStores);
       if (!Object.keys(altMissing).length) chosenCost = altCost;
       else return { ok: false, reason: 'materials', missing: primaryMissing, altMissing };
     }
-    this._consumeFieldCost(chosenCost, sectorId);
+    this._consumeFieldCost(chosenCost, sectorId, sectorStores);
 
     const sites = state.sites;
     let site = existingSite;
@@ -2608,9 +2612,10 @@ export const asteroidSites = {
       [mid, 0], [mid, 1], [mid, 2], [mid, 3],
       [mid - 1, 2], [mid + 1, 2],
     ];
+    const clearedNow = new Set(site.cleared);
     for (const [c, r] of pocket) {
       const idx = tileIndex(c, r);
-      if (!site.cleared.includes(idx)) site.cleared.push(idx);
+      if (!clearedNow.has(idx)) { clearedNow.add(idx); site.cleared.push(idx); }
     }
     site.cleared = normalizeClearedTiles(site.cleared);
     if (!ent.data) ent.data = {};
@@ -2669,17 +2674,18 @@ export const asteroidSites = {
       return { ok: false, reason: 'max-defenses' };
     }
     const sectorId = site.sectorId || this.state?.world?.currentSectorId || null;
-    const primaryMissing = this._missingFieldCost(spec.cost, sectorId);
+    const sectorStores = this._sectorStores(sectorId);
+    const primaryMissing = this._missingFieldCost(spec.cost, sectorId, sectorStores);
     let chosenCost = null;
     if (!Object.keys(primaryMissing).length) chosenCost = spec.cost;
     else if (spec.altCost) {
-      const altMissing = this._missingFieldCost(spec.altCost, sectorId);
+      const altMissing = this._missingFieldCost(spec.altCost, sectorId, sectorStores);
       if (!Object.keys(altMissing).length) chosenCost = spec.altCost;
       else return { ok: false, reason: 'materials', missing: primaryMissing, altMissing };
     } else {
       return { ok: false, reason: 'materials', missing: primaryMissing };
     }
-    this._consumeFieldCost(chosenCost, sectorId);
+    this._consumeFieldCost(chosenCost, sectorId, sectorStores);
     const slotIndex = site.defenses.length;
     const defense = {
       id: `def_${slotIndex + 1}_${spec.id}`,
@@ -2730,17 +2736,18 @@ export const asteroidSites = {
       return { ok: false, reason: 'max-drones', maxDrones };
     }
     const sectorId = site.sectorId || this.state?.world?.currentSectorId || null;
-    const primaryMissing = this._missingFieldCost(spec.cost, sectorId);
+    const sectorStores = this._sectorStores(sectorId);
+    const primaryMissing = this._missingFieldCost(spec.cost, sectorId, sectorStores);
     let chosenCost = null;
     if (!Object.keys(primaryMissing).length) chosenCost = spec.cost;
     else if (spec.altCost) {
-      const altMissing = this._missingFieldCost(spec.altCost, sectorId);
+      const altMissing = this._missingFieldCost(spec.altCost, sectorId, sectorStores);
       if (!Object.keys(altMissing).length) chosenCost = spec.altCost;
       else return { ok: false, reason: 'materials', missing: primaryMissing, altMissing };
     } else {
       return { ok: false, reason: 'materials', missing: primaryMissing };
     }
-    this._consumeFieldCost(chosenCost, sectorId);
+    this._consumeFieldCost(chosenCost, sectorId, sectorStores);
     const drone = {
       id: `drone_${site.drones.length + 1}_${spec.id}`,
       kind: spec.id,
@@ -2805,11 +2812,12 @@ export const asteroidSites = {
     const hasCoreAlready = !!(site && this.hasCore(site));
     const totalCost = {};
     const toInstall = [];
+    let queuedCore = false;
     for (const cell of evaluation.cells) {
       if (!cell.machineId) continue;
       if (occupiedKeys.has(`${cell.col},${cell.row}`)) continue;
       if (cell.machineId === 'sm_massline_core' && hasCoreAlready) continue;
-      if (cell.machineId === 'sm_massline_core' && toInstall.some((x) => x.defId === 'sm_massline_core')) continue;
+      if (cell.machineId === 'sm_massline_core' && queuedCore) continue;
       const def = SITE_MACHINE_BY_ID.get(cell.machineId);
       if (!def) continue;
       toInstall.push({
@@ -2819,16 +2827,18 @@ export const asteroidSites = {
         row: cell.row,
         mode: cell.mode || def.defaultMode || null,
       });
+      if (def.id === 'sm_massline_core') queuedCore = true;
       for (const [goodId, qty] of Object.entries(def.cost || {})) {
         totalCost[goodId] = (totalCost[goodId] || 0) + (Number(qty) || 0);
       }
     }
 
-    const missing = this._missingFieldCost(totalCost, sectorId);
+    const sectorStores = this._sectorStores(sectorId);
+    const missing = this._missingFieldCost(totalCost, sectorId, sectorStores);
     if (Object.keys(missing).length > 0) {
       return { ok: false, reason: 'materials', missing };
     }
-    this._consumeFieldCost(totalCost, sectorId);
+    this._consumeFieldCost(totalCost, sectorId, sectorStores);
 
     if (!site) {
       const sites = state.sites;
@@ -2850,10 +2860,13 @@ export const asteroidSites = {
       this.bus.emit('site:created', { siteId: id, asteroidId: ent.id });
     }
 
+    const clearedNow = new Set(site.cleared);
+    const powerNow = new Set(site.overlays.power);
+    const laneNow = new Set(site.overlays.lane);
     for (const cell of evaluation.cells) {
-      if (!site.cleared.includes(cell.idx)) site.cleared.push(cell.idx);
-      if (cell.power && !site.overlays.power.includes(cell.idx)) site.overlays.power.push(cell.idx);
-      if (cell.lane && !site.overlays.lane.includes(cell.idx)) site.overlays.lane.push(cell.idx);
+      if (!clearedNow.has(cell.idx)) { clearedNow.add(cell.idx); site.cleared.push(cell.idx); }
+      if (cell.power && !powerNow.has(cell.idx)) { powerNow.add(cell.idx); site.overlays.power.push(cell.idx); }
+      if (cell.lane && !laneNow.has(cell.idx)) { laneNow.add(cell.idx); site.overlays.lane.push(cell.idx); }
     }
     site.cleared = normalizeClearedTiles(site.cleared);
     site.overlays.power = normalizeClearedTiles(site.overlays.power);
@@ -3210,6 +3223,9 @@ export const asteroidSites = {
     if (!rt.laneComps.length) return;
     const ratePerMin = SITE_BALANCE.linkMaterialRatePerMin + Math.max(0, Number(bonusRatePerMin) || 0);
     const budgetPerLink = (ratePerMin / 60) * dtS;
+    // Wanted inputs depend only on the target's machines, which this pass never
+    // mutates — collect each target's set once per call, not once per link.
+    const wantedByTarget = new Map();
 
     for (const link of matLinks) {
       const targetSite = this.getSite(link.targetSiteId);
@@ -3239,12 +3255,16 @@ export const asteroidSites = {
       }
 
       // Collect goods consumed by target site's active recipes to prioritize smart Mindustry routing
-      const wantedInputs = new Set();
-      for (const tm of targetSite.machines || []) {
-        const rec = tm.mode ? SITE_RECIPE_BY_ID.get(tm.mode) : null;
-        if (rec && rec.inputs) {
-          for (const g of Object.keys(rec.inputs)) wantedInputs.add(g);
+      let wantedInputs = wantedByTarget.get(targetSite);
+      if (!wantedInputs) {
+        wantedInputs = new Set();
+        for (const tm of targetSite.machines || []) {
+          const rec = tm.mode ? SITE_RECIPE_BY_ID.get(tm.mode) : null;
+          if (rec && rec.inputs) {
+            for (const g of Object.keys(rec.inputs)) wantedInputs.add(g);
+          }
         }
+        wantedByTarget.set(targetSite, wantedInputs);
       }
 
       let moved = 0;

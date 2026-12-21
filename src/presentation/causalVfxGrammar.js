@@ -443,7 +443,9 @@ export function classifyCausalVfxFamily(eventName, payload) {
     || name === 'tether:latched'
     || name === 'tether:attached'
   ) {
-    return CAUSAL_VFX_FAMILIES.tether;
+    // The seated cable and its parting ends own these receipts. In particular,
+    // even a routine cut publishes tether:broken before tether:released.
+    return null;
   }
   if (name === 'combat:statusApplied') {
     return isFieldStatus(payload) ? CAUSAL_VFX_FAMILIES.field : CAUSAL_VFX_FAMILIES.reaction;

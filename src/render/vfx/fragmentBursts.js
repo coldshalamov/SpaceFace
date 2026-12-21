@@ -17,9 +17,12 @@ const range = (seed, shift) => ((seed >>> shift) & 255) / 255;
 const preset = (family, life, lifeVar, speed, speedVar, size, sizeVar, r, g, b) =>
   ({ family, life, lifeVar, speed, speedVar, size, sizeVar, r, g, b });
 const METAL = preset('metal', 0.55, 0.55, 10, 22, 1.6, 2.8, 1.25, 1.05, 0.85);
+const HOT_EDGE = preset('metal', 0.26, 0.22, 11, 18, 0.36, 0.45, 2.4, 1.04, 0.24);
+const DIM_EDGE = { ...HOT_EDGE, r: 0.72, g: 0.42, b: 0.18 };
 const STONE = preset('stone', 1.1, 1.2, 9, 15, 1.2, 2.6, 1.05, 1, 0.92);
 const MINING = preset('stone', 0.4, 0.45, 8, 16, 0.5, 1.1, 1.06, 1, 0.94);
 const ICE = preset('ice', 1, 1.1, 10, 16, 1.1, 2.2, 1, 1.04, 1.1);
+const ICE_GRIT = preset('ice', 0.38, 0.42, 9, 17, 0.55, 1.25, 1, 1.04, 1.1);
 const CRYSTAL = preset('crystal', 0.5, 0, 47, 21, 4, 2, 1, 1.08, 1.25);
 const CARGO = preset('cargo', 0.65, 0.75, 8, 18, 1.3, 2.1, 1.05, 1, 0.96);
 const CASING = preset('casing', 0.9, 0.6, 4, 5, 0.8, 0.35, 1.35, 1.1, 0.55);
@@ -35,13 +38,17 @@ function bindSolidShader(shader) {
       float age = max(0.0, uGpTime - aGp0.w);
       float t = min(1.0, age / max(0.0001, aGp1.w));
       float yaw = aGp3.z + age * aGp3.w;
-      float roll = aGp6.x * 6.2831853 + age * aGp6.y;
+      float profile = floor(aGp6.x);
+      float variation = fract(aGp6.x);
+      float roll = variation * 6.2831853 + age * aGp6.y;
       float cy = cos(yaw), sy = sin(yaw), cr = cos(roll), sr = sin(roll);
       mat3 tumble = mat3(cy, 0., -sy, sy*sr, cr, cy*sr, sy*cr, -sr, cy*cr);
-      // Solid batches reserve the unused end-size channel for fracture shape.
-      // Apply the inverse transpose to the normal before rotating the block.
-      vec3 axes = mix(vec3(1.0), vec3(0.77+0.7*aGp6.x, 0.97-0.42*aGp6.x,
-        1.12-0.54*aGp6.x), aGp3.y);
+      // The integer part selects a stock section, the fraction seeds its roll.
+      vec3 axes = mix(vec3(1.), vec3(1.08+0.32*variation, 0.95-0.34*variation,
+        0.95-0.36*variation), aGp3.y);
+      if (profile == 1.) axes *= vec3(1.24, .68, .57); // splinter
+      if (profile == 2.) axes *= vec3(1.15, 1.65, .19); // exposed rib
+      if (profile == 3.) axes *= vec3(.78, 1.35, .46); // curled chip
       objectNormal /= axes;
       objectNormal = tumble * objectNormal;
       tumble[0] *= axes.x;
@@ -57,10 +64,13 @@ function bindSolidShader(shader) {
       vec3 transformed = center + (tumble * position) * scale;
     `);
   shader.fragmentShader = 'varying vec3 vGpPaint;\n' + shader.fragmentShader
-    .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= vGpPaint;');
+    .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= vGpPaint;')
+    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance += vGpPaint * max(0., vGpPaint.r - 1.35);`);
 }
 
-function solidKey() { return 'sf-fragment-flight-v1'; }
+const brittleSource = { radius: 0, vx: 0, vz: 0, angVel: 0, rot: NaN };
+function solidKey() { return 'sf-fragment-flight-v2'; }
 
 export class FragmentBursts {
   constructor(pool, addFamily, vertex) {
@@ -79,6 +89,8 @@ export class FragmentBursts {
       const geometry = casing
         ? new THREE.CylinderGeometry(0.07, 0.07, 0.28, 6).rotateZ(Math.PI / 2)
         : buildFragmentGeometry(id);
+      // The authored tear runs down Z. Flight uses local X as the long axis.
+      if (id === 'ice' || id === 'metal' || id === 'cargo') geometry.rotateY(Math.PI / 2);
       if (casing) remapUvIntoBand(geometry, 'metal', 'bare');
       const material = createFragmentMaterial(casing ? 'metal' : id, this.atlas, casing ? { color: 0xc9a227 } : null);
       material.uniforms = {};
@@ -130,34 +142,45 @@ export class FragmentBursts {
     const scale = this.reduced ? 0.55 : 1;
     const family = this.pool.families[type.family];
     const base = hash32(seed, ++this.serial);
-    const phase = radial ? range(base, 0) * TAU : Math.atan2(nz, nx);
-    const vx = source?.targetVelocityX || 0, vz = source?.targetVelocityZ || 0;
-    const radius = Math.min(36, Math.max(0, source?.radius || 0));
-    const split = radius > 0 && (type === STONE || type === ICE);
+    const radius = Math.min(36, Math.max(0, source?.radius ?? 0));
+    const split = radius > 0;
+    const normal = source?.hasNormal && Math.hypot(source.normalX, source.normalZ) > 0;
+    const phase = normal ? Math.atan2(source.normalZ, source.normalX)
+      : radial && !source?.hasDirection ? range(base, 0) * TAU : Math.atan2(nz, nx);
+    const seam = Number.isFinite(source?.rot) ? source.rot : phase + Math.PI / 2;
+    const vx = source?.targetVelocityX ?? source?.vel?.x ?? source?.vx ?? 0;
+    const vz = source?.targetVelocityZ ?? source?.vel?.z ?? source?.vz ?? 0;
+    const omega = source?.angVel || 0;
     const incline = radial ? 0 : Math.atan2(ny, Math.hypot(nx, nz));
     let emitted = 0;
     for (let i = 0; i < n; i++) {
       const key = hash32(base, i);
       // Opening the two sides of the same fault gives the fragments a common
       // history. Faster small ejecta carry the direction of the impact.
-      const slab = split && i < 4;
+      const slab = split && i < 3;
       const angle = slab
-        ? phase + (i % 2 ? Math.PI : 0) + (i < 2 ? -0.45 : 0.56) + (range(key, 0) - 0.5) * 0.46
-        : phase + (radial ? i * TAU / n : (range(key, 0) - 0.5) * 1.55);
+        ? phase + (i === 0 ? -0.18 : i === 1 ? 0.84 : -1.24) + (range(key, 0) - 0.5) * 0.28
+        : phase + (radial && !split ? i * TAU / n : (range(key, 0) - 0.5) * 2.45);
       const tilt = incline + (range(key, 8) - 0.4) * 0.72;
       const speed = (type.speed + range(key, 16) * type.speedVar) * scale
         * (slab ? 0.75 + radius * 0.025 : split ? 2.25 : 1);
       const planar = Math.cos(tilt) * speed;
       const dx = Math.cos(angle), dz = Math.sin(angle);
-      const size = slab ? radius * (1.04 - 0.185 * i + range(key, 24) * 0.20)
+      const size = slab ? Math.min(radius, type === METAL || type === CARGO ? 9 : 36) * (1.04 - 0.185 * i + range(key, 24) * 0.20)
         : (type.size + range(key, 24) * type.sizeVar) * (split ? Math.min(1.7,0.65 + radius*0.038) : 1);
       const spin = hash32(i, key);
-      const life = type.life + range(spin, 0) * type.lifeVar;
-      const spawn = slab ? radius * 0.36 : type === CRYSTAL ? 6 : radius * range(spin, 16) * 0.28;
+      const life = (type.life + range(spin, 0) * type.lifeVar) * (split && !slab ? 0.36 : 1);
+      const spawn = slab ? radius * (0.29 + 0.13 * i) : type === CRYSTAL ? 6 : radius * range(spin, 16) * 0.28;
+      const ox = dx * spawn, oz = dz * spawn;
       const tumble = slab ? 0.25 : 1;
-      if (this.pool.spawnFragment(family, type, x + dx * spawn, y, z + dz * spawn,
-        vx + dx * planar, Math.sin(tilt) * speed, vz + dz * planar, size, life, angle,
-        (range(spin, 8) - 0.5) * 17 * scale * tumble, range(spin, 16), (range(spin, 24) - 0.5) * 23 * scale * tumble) >= 0) emitted++;
+      const profile = type === CARGO ? i % 2 * 2 : type === METAL ? (slab ? 0 : 3)
+        : type === STONE || type === ICE ? i % 2 : 0;
+      // Positive Three yaw turns X toward -Z, opposite to simulation heading.
+      const heading = slab ? seam + (i === 0 ? 0 : i === 1 ? 0.36 : -0.62) : angle;
+      if (this.pool.spawnFragment(family, type, x + ox, y, z + oz,
+        vx - omega * oz + dx * planar, Math.sin(tilt) * speed, vz + omega * ox + dz * planar,
+        size, life, -heading, -omega + (range(spin, 8) - 0.5) * 17 * scale * tumble,
+        profile + range(spin, 16) * 0.999, (range(spin, 24) - 0.5) * 23 * scale * tumble) >= 0) emitted++;
     }
     return emitted;
   }
@@ -186,39 +209,78 @@ export class FragmentBursts {
   }
 
   spawnFracture(x, y, z, entry) {
-    const type = entry.materialId === 'ice' ? ICE : STONE;
-    const count = Math.max(6, this._count(Math.min(24, Math.max(8, entry.radius))));
-    return this._burst(type, x, y, z, entry.dirX, 0.12, entry.dirZ, count, false, entry.serial, entry);
+    const type = CONTACT[resolveFragmentFamily(entry.materialId)];
+    if (!type || entry.remnantIds?.length || entry.count > 0) return 0;
+    const count = Math.max(6, this._count(Math.min(24, Math.max(8, entry.radius || 8))));
+    return this._burst(type, x, y, z, entry.dirX ?? 1, 0.12, entry.dirZ ?? 0, count, false, entry.serial, entry);
   }
 
   spawnCrystalShards(x, y, z, count) {
     return this._burst(CRYSTAL, x, y, z, 0, 0, 0, count, true);
   }
 
+  // Small curled chips use the solid deck's cooling and terminal shrink.
+  // No slab, cargo or broad ember spray is implied by a fuel vent.
+  spawnHotEdges(x, z, entry, count, flashScale) {
+    const type = flashScale < 1 ? DIM_EDGE : HOT_EDGE;
+    const base = hash32(entry.serial, entry.phaseIndex);
+    const scale = Math.min(1.8, Math.sqrt(entry.extent / 10)) * entry.power;
+    const remaining = entry.schedule.duration - entry.age;
+    for (let i = 0; i < this._count(count); i++) {
+      const seed = hash32(base, i);
+      const a = entry.angle + (range(seed, 0) - 0.5) * 3.8;
+      const speed = (type.speed + type.speedVar * range(seed, 8)) * scale * (this.reduced ? 0.55 : 1);
+      const size = (type.size + type.sizeVar * range(seed, 16)) * scale;
+      const life = Math.min(remaining, type.life + type.lifeVar * range(seed, 24));
+      this.pool.spawnFragment(this.pool.families.metal, type, x, 0.65, z,
+        entry.impulseX + Math.cos(a) * speed, speed * 0.21, entry.impulseZ + Math.sin(a) * speed,
+        size, life, -a, 9, 3 + range(seed, 16) * 0.99, -7);
+    }
+  }
+
   spawnExplosion(x, y, z, count = 28, options) {
     const requested = Math.min(CAP, Math.max(0, Math.round(Number(count) || 0)));
     if (!requested) return 0;
-    const cargo = clamp01(options?.cargoShare);
+    const source = options?.source;
+    if (source?.materialId === 'fuel') return 0;
+    const industrial = source?.sourceType === 'station' || resolveFragmentFamily(source?.materialId) === 'cargo';
+    const cargo = industrial ? 1 : clamp01(options?.cargoShare);
     const plates = Math.max(3, Math.round(requested * 0.45 * (1 - cargo * 0.5)));
-    let emitted = this._burst(METAL, x, y, z, 0, 0, 0, this._count(plates), true, options?.seed, options?.source);
-    if (cargo) emitted += this._burst(CARGO, x, y, z, 0, 0, 0, this._count(requested * 0.3 * cargo), true, options?.seed, options?.source);
+    let emitted = industrial ? 0 : this._burst(METAL, x, y, z, source?.dirX ?? 1, 0, source?.dirZ ?? 0, this._count(plates), true, options?.seed, options?.source);
+    if (cargo) emitted += this._burst(CARGO, x, y, z, source?.dirX ?? 1, 0, source?.dirZ ?? 0, Math.max(2, this._count(requested * 0.3 * cargo)), true, options?.seed, options?.source);
     // The kill lifecycle owns its single mass-scaled ember release.
     return emitted;
   }
 
-  emitFromImpact(rec) {
+  // Chunk notifications already have real bodies. Only shed fine grit at the
+  // local contact, even when the parent notification follows in the same tick.
+  spawnBrittleImpact(rec, view) {
+    const grit = rec.materialId === 'ice' ? ICE_GRIT : MINING;
+    const count = this._count(1 + clamp01(rec.severity) * 7);
+    const normal = impactOutwardNormal(rec, this.normal);
+    brittleSource.radius = rec.splitRadius || 0;
+    brittleSource.vx = rec.vx;
+    brittleSource.vz = rec.vz;
+    brittleSource.angVel = rec.angVel;
+    brittleSource.rot = rec.rot;
+    return this._burst(grit, view?.x ?? rec.x, view?.y ?? rec.y, view?.z ?? rec.z,
+      normal?.x ?? rec.nx, normal?.y ?? rec.ny, normal?.z ?? rec.nz, count, !normal, rec.serial, brittleSource);
+  }
+
+  emitFromImpact(rec, view) {
     const type = rec && CONTACT[resolveFragmentFamily(rec.materialId)];
     const severity = clamp01(rec?.severity);
     if (!type || !severity) return 0;
     const count = this._count((1 + severity * 7) * (1 - clamp01(impactTangentFraction(rec)) * 0.45));
-    const x = Number(rec.x) || 0, y = Number(rec.y) || 0, z = Number(rec.z) || 0;
+    const x = view?.x ?? rec.x, y = view?.y ?? rec.y, z = view?.z ?? rec.z;
     const normal = impactOutwardNormal(rec, this.normal);
-    if (normal) return this._burst(type, x, y, z, normal.x, normal.y, normal.z, count);
+    const parent = rec.eventClass === 'breakup' ? rec : null;
+    if (normal) return this._burst(type, x, y, z, normal.x, normal.y, normal.z, count, false, rec.serial, parent);
     // An unsigned solver axis is a pair of directions, never an outward normal.
     const nx = Number(rec.nx) || 0, ny = Number(rec.ny) || 0, nz = Number(rec.nz) || 0;
     const half = Math.max(1, Math.round(count * 0.5));
-    return this._burst(type, x, y, z, nx, ny, nz, half)
-      + this._burst(type, x, y, z, -nx, -ny, -nz, half);
+    return this._burst(type, x, y, z, nx, ny, nz, half, false, rec.serial, parent)
+      + this._burst(type, x, y, z, -nx, -ny, -nz, half, false, rec.serial, parent);
   }
 
   spawnShieldImpact(x, y, z, nx, ny, nz) {

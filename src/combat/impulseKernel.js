@@ -464,6 +464,36 @@ export function signedHitSide(target, impulse, hit, fallbackId) {
   return numericParity(fallbackId) ? 1 : -1;
 }
 
+/**
+ * Contact lever vector and hit side for one force application (P12): the torque
+ * impulse and the hitstun side both read the centre->contact vector, so the
+ * monofilament sweep derives it once here instead of re-reading it in
+ * signedHitSide. Same parameter order and finite() reads as signedHitSide;
+ * hitSide follows that reader's cross -> heading -> parity chain exactly.
+ * Sole production caller: impartMonofilamentMomentum (tetherGameplay.js).
+ */
+export function hitContactGeometry(target, impulse, hit, fallbackId = null) {
+  const ix = finite(impulse && (impulse.x != null ? impulse.x : impulse.dirX));
+  const iz = finite(impulse && (impulse.z != null ? impulse.z : impulse.dirZ));
+  const mag = Math.hypot(ix, iz);
+  const hasContact = !!(hit && hit.pos && target && target.pos);
+  const rx = hasContact ? finite(hit.pos.x) - finite(target.pos.x) : 0;
+  const rz = hasContact ? finite(hit.pos.z) - finite(target.pos.z) : 0;
+  const cross = rz * ix - rx * iz;
+  let hitSide = null;
+  if (hasContact && mag > 1e-9 && Math.abs(cross) > 1e-6) {
+    hitSide = Math.sign(cross);
+  } else if (target && mag > 1e-9) {
+    const rot = finite(target.rot);
+    const fx = Math.cos(rot);
+    const fz = Math.sin(rot);
+    const headingCross = fz * ix - fx * iz;
+    if (Math.abs(headingCross) > 1e-6) hitSide = Math.sign(headingCross);
+  }
+  if (hitSide == null) hitSide = numericParity(fallbackId) ? 1 : -1;
+  return Object.freeze({ rx, rz, hitSide });
+}
+
 export function publishHitstunImpulse(bus, payload = {}) {
   if (!bus || typeof bus.emit !== 'function') return false;
   if (payload.victimId == null) return false;

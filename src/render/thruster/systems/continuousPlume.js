@@ -10,6 +10,8 @@ import {
   integrateDriveState,
   compileDriveRates,
   integrateModeWeights,
+  integrateSourceLift,
+  SOURCE_RELEASE_COMMAND,
   resolveDriveMode,
   blendDriveModeHeat,
   sustainedDriveLoad,
@@ -295,6 +297,8 @@ export class PlumeSlotPool {
     this._batchBoostMax = 0;
     this._batchDriveMax = 0;
     this._entityWrites = 0;
+    // Presentation clock of the owning system, read by the idle breathe.
+    this.clock = 0;
     this._fallbackSocket = { x: 0, y: 0, z: 0, ax: -1, ay: 0, az: 0 };
     this._result = {
       activeCount: 0,
@@ -372,6 +376,11 @@ export class PlumeSlotPool {
       ? Math.max(0, signals.throttle)
       : Math.max(0, throttle || 0);
     const boostTarget = signals && signals.boost != null ? signals.boost : (boost || 0);
+    // A drive starting from cold (or a fleet slot handed to another hull) has nothing to let go of.
+    if (state.sourceLift > 0 && !(state.plumeDrive > 0)) {
+      state.sourceLift = 0;
+      state.releaseFrom = 0;
+    }
     integrateDriveState(state, throttle || 0, boostTarget, dt || 0, this._driveRates);
 
     // Fill persistent throttle scratch — resolveDriveMode/sampleThrottleInto read this object.
@@ -426,10 +435,8 @@ export class PlumeSlotPool {
     const heat = blendDriveModeHeat(tf.modeWeights, dynMode, DRIVE_HEAT_SCRATCH);
     const load = sustainedDriveLoad(state.plumeDrive, boostBlend, state.ignition);
     const white = Math.max(heat.whitePush, state.ignition * 0.65) * (1 - load * 0.94);
-    // The dying tell resolves once per entity, like the heat pass — the hull is one truth.
-    const dying = tf.hullFrac < 1
-      ? resolveDyingDrive(tf.hullFrac, tf.sputterPhase, tf.entityPhase, flags)
-      : null;
+    // A drive can fail even at full hull. Only the fitted drive can miss a beat.
+    const dying = resolveDyingDrive(tf.hullFrac, tf.sputterPhase, tf.entityPhase, flags, signals?.driveSubsystem);
     // One-shot overpressure from integrateDriveState. Bounded here as well as there, because a
     // caller supplying its own driveState object is not obliged to have run through that path.
     const ignition = Math.max(0, Math.min(1, state.ignition || 0));
@@ -443,6 +450,19 @@ export class PlumeSlotPool {
     const warmth = signals && signals.factionWarmth > 0 ? Math.min(1, signals.factionWarmth) : 0;
     // De-synchronise this ship from every other ship of its family (see entityPhaseOffset).
     const entityPhase = entityPhaseOffset(signals ? signals.entityId : null);
+
+    // A fleet hull lets go at the source. Set-dressing batches rescale their cards after this write,
+    // so only a ship record that owns this drive state lifts its root.
+    const lift = signals && signals.driveState === state
+      ? integrateSourceLift(state, commandThrottle <= SOURCE_RELEASE_COMMAND
+        && !((throttle || 0) > SOURCE_RELEASE_COMMAND), dt || 0)
+      : 0;
+    // An idling bell breathes on its own ship's phase, and only as far as that ship is idling, so a
+    // family never pulses together and an idle neighbour cannot dim a burning one.
+    const idleWeight = tf.modeWeights[0];
+    const breathe = idleWeight > 0.002 && !flags.reducedMotion
+      ? 1 - idleWeight * 0.16 * (1 - Math.sin(this.clock * 2.1 + entityPhase * Math.PI * 2))
+      : 1;
 
     let writtenSockets = 0;
     for (let s = 0; s < nSockets; s++) {
@@ -479,6 +499,14 @@ export class PlumeSlotPool {
         // settles. A reduced-flash profile therefore still sees the engine commit.
         slot.length = geo.baseLength * sample.length * this._layerLengthScale[li]
           * (1 + boostBlend * boostLength) * (1 + ignition * 0.22) * reducedLength;
+        if (lift > 0) {
+          // The jet runs along -axis: the root moves down it and the front stays where it got to.
+          const shift = slot.length * lift;
+          slot.offset[0] -= sock.ax * shift;
+          slot.offset[1] -= sock.ay * shift;
+          slot.offset[2] -= sock.az * shift;
+          slot.length -= shift;
+        }
         slot.width = geo.baseWidth * sample.width * this._layerWidthScale[li]
           * (1 + boostBlend * boostWidth) * reducedWidth;
         slot.throttle = sample.effectiveDrive
@@ -522,13 +550,18 @@ export class PlumeSlotPool {
           slot.color[1] *= keep;
           slot.color[2] *= keep;
         }
+        if (breathe !== 1) {
+          slot.color[0] *= breathe;
+          slot.color[1] *= breathe;
+          slot.color[2] *= breathe;
+        }
         // The dying tell (inf-dying-drive): a failing hull's bell cools toward ember and
         // sputters on its own phase — applied after the maneuver heat, which still owns
         // the boost-white and idle-cool answers for a healthy hull.
         // Per-instance continuum dynamics (not shared material uniforms).
         slot.flowSpeed = dynFlow * (this._layerScroll[li] / 2.4);
         slot.turbulence = dynTurb;
-        if (dying) applyDyingDriveToSlot(slot, dying);
+        if (dying.fail) applyDyingDriveToSlot(slot, dying);
         slot.coreSheath = dynCoreSheath;
         slot.dissipation = dynDiss;
         slot.boostBlend = dynBoost;
@@ -950,6 +983,7 @@ export class ContinuousPlumeSystem {
     this._batching = true;
     this._batchA11y = a11y == null ? this._a11y : a11y;
     if (this._batchA11y.qualityTier) this.setQualityTier(this._batchA11y.qualityTier);
+    this.pool.clock = this._time;
     this.pool.beginWrite(this._batchA11y);
   }
 
@@ -1002,6 +1036,7 @@ export class ContinuousPlumeSystem {
     const boost = o.boost == null ? 0 : o.boost;
     const a11y = o.a11y == null ? this._a11y : o.a11y;
     if (a11y.qualityTier) this.setQualityTier(a11y.qualityTier);
+    this.pool.clock = this._time;
     const result = this.pool.update(throttle, sockets, a11y, dt, boost, o);
     // Quiet path: after the first empty publish, skip event-light + layer batch
     // clear/commit/uniform writes. Active writes leave quiet on the spawn frame.
@@ -1083,13 +1118,6 @@ export class ContinuousPlumeSystem {
       const idn = this.recipe.identity.flowCharacter;
       const intensityScale = result.presentation.intensityScale;
       const softBoost = result.presentation.softEdgeBoost;
-      // DUST P3b — idle life. At rest the plume held a static floor and the hull read dead
-      // between burns. A slow presentation-only breathe (time-driven, never state.rng; held
-      // steady under reduced motion) gives the idle core a pulse the camera can see at chase
-      // zoom without touching the continuum's authored accel/cruise/boost response.
-      const idleBreathe = result.mode === 'idle' && !a11y.reducedMotion
-        ? 0.84 + 0.16 * Math.sin(this._time * 2.1)
-        : 1;
       for (let b = 0; b < this.layerBatches.length; b++) {
         const batch = this.layerBatches[b];
         if (batch.dynamicBufferOwner) {
@@ -1124,7 +1152,7 @@ export class ContinuousPlumeSystem {
         const reducedMotionGain = a11y.reducedMotion
           ? (this.recipe.accessibility?.reducedMotion?.roleIntensityGain?.[batch.role] ?? 1)
           : 1;
-          u.intensity = batch.baseIntensity * intensityScale * reducedFlashGain * reducedMotionGain * idleBreathe;
+        u.intensity = batch.baseIntensity * intensityScale * reducedFlashGain * reducedMotionGain;
         const opacityGain = a11y.reducedMotion
           ? (this.recipe.accessibility?.reducedMotion?.roleOpacityGain?.[batch.role] ?? 1)
           : 1;

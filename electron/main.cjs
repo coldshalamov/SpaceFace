@@ -1699,6 +1699,13 @@ async function createWindow() {
   let quitToken = 0;
   let installAfterSave = null;
   let closeAfterSave = false;
+  // Explicit Quit chosen in renderer recovery (offerGoneChoice) is the ONE close allowed to
+  // finish at the save deadline without an acknowledgement, because it already judged the
+  // replacement page unusable. It is pending from the recovery quitApp callback until the
+  // quit preparation it starts binds it to that preparation's token; an ordinary window
+  // close (and a normal desktop quit, which also sets appQuitting) never sets it.
+  let pendingRecoveryQuit = false;
+  let recoveryQuitToken = null;
   const quitContents = win.webContents;
   let preparedUpdateQuit = null;
   const clearPreparedUpdateQuit = () => {
@@ -1717,23 +1724,66 @@ async function createWindow() {
     if (!quitPreparing) return;
     clearQuitDeadline();
     quitPreparing = false;
+    // Interruption, navigation and the deadline all abandon this token: invalidating it
+    // (below) also drops the recovery intent bound to it, so a stale reply or a later
+    // ordinary close can never inherit the escape.
+    if (recoveryQuitToken === quitToken) recoveryQuitToken = null;
+    pendingRecoveryQuit = false;
     quitToken += 1;
     installAfterSave = null;
     closeAfterSave = false;
     appQuitting = false;
   };
+  // The one retire funnel for a page swap (reload commit or a destroyed renderer): the
+  // preload that owned the save request does not survive either, even though the
+  // WebContents object does. Beyond abandoning any in-flight preparation, this drops the
+  // idle leftovers a settled preparation can leave behind — a pending recovery intent
+  // never bound to a token, and the armed 'before-quit-for-update' listener whose save
+  // receipt came from the OLD page. Without this, that stale listener would set
+  // quitPrepared when the updater later fires and let a close (or the install quit)
+  // bypass the new page's save entirely. Startup state is deliberately not cleared
+  // here: the first did-navigate is the initial commit the startup deadline still owns,
+  // and the startup gone handler is already disarmed by onInitialRendererGone being
+  // nulled when the initial load settles.
+  const retireStalePageHandlers = () => {
+    releaseInterruptedQuit();
+    pendingRecoveryQuit = false;
+    recoveryQuitToken = null;
+    clearPreparedUpdateQuit();
+    quitPrepared = false;
+  };
+  // The one refusal reused by every path where a live save owner did not confirm: a failed
+  // exit save, a deadline expiry, or a send that threw. The window and run stay alive.
+  const showSaveNotFinishedRefusal = async () => {
+    try {
+      await dialog.showMessageBox(win, {
+        type: 'error', title: 'Save not finished',
+        message: 'The game could not finish saving before closing.',
+        detail: 'Check the save and try quitting again.',
+        buttons: ['Return to game'], defaultId: 0,
+      });
+    } catch (_) { /* the window can close while the dialog is opening */ }
+  };
   // The save acknowledgement has a deadline: a failed replacement page may never answer, and
-  // its close must not trust the original page's commit forever. Expiry finishes an ordinary
-  // close like a renderer death does; an update restart still needs the save receipt, so its
-  // preparation is released instead of closing.
+  // its close must not trust the original page's commit forever. Silence from a live save
+  // owner is never a successful quit — an ordinary preparation that expires is refused and
+  // the window stays open for a fresh attempt with a new token. The only deadline escape is
+  // an explicit recovery Quit bound to this token (the player already chose to leave a
+  // failed replacement). An update restart still needs the save receipt, so its preparation
+  // is released at expiry instead: no close, and the installer is never authorized.
   const onQuitDeadline = (token) => {
     if (!quitPreparing || token !== quitToken) return;
     const shouldClose = closeAfterSave;
     const install = installAfterSave;
+    const isRecoveryQuit = recoveryQuitToken === token;
     releaseInterruptedQuit();
     if (install || !shouldClose) return;
-    quitPrepared = true;
-    if (!win.isDestroyed()) win.close();
+    if (isRecoveryQuit) {
+      quitPrepared = true;
+      if (!win.isDestroyed()) win.close();
+      return;
+    }
+    void showSaveNotFinishedRefusal();
   };
   const armQuitDeadline = (token) => {
     clearQuitDeadline();
@@ -1743,6 +1793,8 @@ async function createWindow() {
   const onQuitRendererGone = () => {
     if (!quitPreparing || win.isDestroyed()) return;
     const shouldClose = closeAfterSave;
+    // Releases (and invalidates) this token, recovery intent included: a dead renderer
+    // has no save owner left to silence, so an ordinary close may finish here.
     releaseInterruptedQuit();
     // An ordinary close can finish without a renderer. A restart for an
     // update still needs the save receipt, so renderer recovery owns that case.
@@ -1752,6 +1804,9 @@ async function createWindow() {
   };
   const onQuitPrepared = async (event, token, result) => {
     if (event.sender !== quitContents || !quitPreparing || token !== quitToken) return;
+    // This response settles the preparation: drop its bound recovery intent with its token.
+    if (recoveryQuitToken === token) recoveryQuitToken = null;
+    pendingRecoveryQuit = false;
     clearQuitDeadline();
     quitPreparing = false;
     const install = installAfterSave;
@@ -1780,24 +1835,23 @@ async function createWindow() {
       return;
     }
     appQuitting = false;
-    try {
-      await dialog.showMessageBox(win, {
-        type: 'error', title: 'Save not finished',
-        message: 'The game could not finish saving before closing.',
-        detail: 'Check the save and try quitting again.',
-        buttons: ['Return to game'], defaultId: 0,
-      });
-    } catch (_) { /* the window can close while the dialog is opening */ }
+    await showSaveNotFinishedRefusal();
   };
   ipcMain.on('spaceface:quit-prepared', onQuitPrepared);
   quitContents.on('render-process-gone', onQuitRendererGone);
   quitContents.on('unresponsive', releaseInterruptedQuit);
   // WebContents survives a main-frame reload, but the preload that owns its
   // save request does not. A new document must get a fresh token on next close.
-  quitContents.on('did-navigate', releaseInterruptedQuit);
+  quitContents.on('did-navigate', retireStalePageHandlers);
+  // A destroyed renderer retires the same page state; render-process-gone alone does
+  // not cover a WebContents destroyed without a crash report.
+  quitContents.on('destroyed', retireStalePageHandlers);
   win.once('closed', () => {
     cancelStartupTimer();
     clearQuitDeadline();
+    // The window is gone: no pending or bound recovery intent may outlive it.
+    pendingRecoveryQuit = false;
+    recoveryQuitToken = null;
     clearPreparedUpdateQuit();
     windowQuitPreparation.delete(win);
     windowTitleProbe.delete(win);
@@ -1806,26 +1860,47 @@ async function createWindow() {
     if (!quitContents.isDestroyed()) {
       quitContents.removeListener('render-process-gone', onQuitRendererGone);
       quitContents.removeListener('unresponsive', releaseInterruptedQuit);
-      quitContents.removeListener('did-navigate', releaseInterruptedQuit);
+      quitContents.removeListener('did-navigate', retireStalePageHandlers);
+      quitContents.removeListener('destroyed', retireStalePageHandlers);
     }
   });
   const requestQuitPreparation = (install = null) => {
     clearPreparedUpdateQuit();
     if (!install) closeAfterSave = true;
-    if (quitPreparing) return;
+    if (quitPreparing) {
+      // An explicit recovery Quit that arrives while a preparation is already in flight
+      // binds to that preparation's token, so its deadline uses the recovery escape.
+      if (pendingRecoveryQuit) {
+        recoveryQuitToken = quitToken;
+        pendingRecoveryQuit = false;
+      }
+      return;
+    }
     quitPreparing = true;
     installAfterSave = install;
     const token = ++quitToken;
+    if (pendingRecoveryQuit) {
+      recoveryQuitToken = token;
+      pendingRecoveryQuit = false;
+    }
     try {
       quitContents.send('spaceface:prepare-quit', token);
       armQuitDeadline(token);
     }
     catch (_) {
+      const isRecoveryQuit = recoveryQuitToken === token;
       releaseInterruptedQuit();
       if (install) return;
-      // The renderer cannot service the handoff. Honor the close without claiming a save.
-      quitPrepared = true;
-      if (!win.isDestroyed()) win.close();
+      if (isRecoveryQuit || !canPrepareQuit()) {
+        // No usable save handoff remains: an explicit recovery Quit, or a renderer that is
+        // actually gone. Honor the close without claiming a save.
+        quitPrepared = true;
+        if (!win.isDestroyed()) win.close();
+        return;
+      }
+      // The renderer still reports healthy but the handoff send failed. That is not a saved
+      // quit: refuse exactly like a failed or silent save and keep the window alive.
+      void showSaveNotFinishedRefusal();
     }
   };
   windowQuitPreparation.set(win, (install) => {
@@ -1878,7 +1953,14 @@ async function createWindow() {
     appApi: app,
     onStartupGpuGone: (details) => onStartupProcessGone(details, 'gpu'),
     dialogApi: dialog,
-    quitApp: () => app.quit(),
+    // OfferGoneChoice's Quit marks this window's pending recovery intent before quitting,
+    // so the close it starts binds the intent to that preparation's token (cleared with
+    // the token on interruption, navigation, response or close). It is never inferred
+    // from appQuitting, which an ordinary desktop quit also sets.
+    quitApp: () => {
+      pendingRecoveryQuit = true;
+      app.quit();
+    },
     onReceipt: receipt,
     isQuitting: () => appQuitting,
     isSuspended: systemLifecycleSuspended,

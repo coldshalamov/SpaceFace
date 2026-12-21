@@ -13,6 +13,7 @@ import {
   survivalRun,
 } from '../src/systems/survivalRun.js';
 import {
+  CRUCIBLE_RESUME_STORAGE_KEY,
   clearSwarmResume,
   loadCrucibleMeta,
   mergeCrucibleProfiles,
@@ -150,6 +151,22 @@ test('a cleared round advances the slot and a quit keeps it for resume', () => {
   assert.equal(resume.run.wave, 1, 'the run counter sits at the cleared wave');
   assert.equal(resume.run.credits, state.run.credits);
   assert.ok(resume.run.credits >= 350, 'the wallet the round starts with is banked');
+  // A failed enqueue is different from a round with no checkpoint due.
+  const setItem = storage.setItem;
+  storage.setItem = (key, value) => {
+    if (key === CRUCIBLE_RESUME_STORAGE_KEY) throw new Error('checkpoint storage unavailable');
+    setItem(key, value);
+  };
+  try {
+    assert.equal(survivalRun.checkpointForQuit(), false);
+  } finally {
+    storage.setItem = setItem;
+  }
+  assert.equal(survivalRun.checkpointForQuit(), true);
+  const retried = swarmResumeFor(loadCrucibleMeta(storage));
+  assert.equal(retried.wave, resume.wave);
+  assert.equal(retried.run.credits, resume.run.credits);
+  assert.deepEqual(retried.ship, resume.ship);
   // A quit is an aborted end, not a defeat — the slot survives it.
   bus.emit('game:exitToMenu', { source: 'exit_to_menu' });
   assert.equal(state.run.phase, 'inactive');

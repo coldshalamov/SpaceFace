@@ -17,6 +17,8 @@
 //   - Zero per-frame allocations; partial dirty-range uploads; premultiplied blending carries additive
 //     HDR energy and dark absorption/scorch in the same draw call; precompiled behind the loading veil.
 import * as THREE from 'three';
+import { VFX_COVER_LANE } from '../../../presentation/vfxAdmissionPriority.js';
+import { CoverReservations, coverLedgerForScene } from '../vfxBudget.js';
 
 export const SHEET_SUSTAINED_CAPACITY = 512;
 export const SHEET_SUSTAINED_BUDGET = 512;
@@ -117,6 +119,10 @@ void main() {
       + sin(u * 23.0 + clockT * 4.5 + seed * 7.0) * 0.45;
     float v01 = clamp(v * 0.5 + 0.5, 0.0, 1.0);
     float rLocal = radius + (v01 - 1.0) * depth + ripple * depth * 0.045 * arch * uMotion;
+    if (isSustained && fF.w < 0.0) {
+      // Shove: a hard outer limit, full depth at the nose, torn thin flanks.
+      rLocal = radius - (1.0-v01)*depth*(0.32+0.68*arch)*(0.88+0.12*ripple);
+    }
     float yCrest = fC.z * arch * (0.14 + 0.86 * pow(max(1e-4, v01), 1.4));
     yCrest += ripple * fC.z * 0.07 * arch * uMotion;
     world = vec3(fA.x + cos(angle) * rLocal, fA.y + yCrest, fA.z + sin(angle) * rLocal);
@@ -222,6 +228,8 @@ void main() {
     vec2 tangent = vec2(-ray.y, ray.x);
     vec2 normal = normalize(ray * (radius * fC.y * (0.28 + 1.44*u)) + tangent * (fB.y-fB.z));
     float width = min(radius * 0.5, fC.x * (0.32 + 0.68*sin(PI*u)));
+    // Roll the outer bank into the footprint and narrow the inner folds.
+    width = min(width * (1.0 - 0.34*u*u), max(0.0, fB.y-radius));
     world.xz += ray * radius + normal * (width * v);
     world.y += fC.z * u + v * width * 0.11;
   } else {
@@ -330,7 +338,8 @@ void main() {
     float n2 = noise2(vec2(u * 22.0 - seed * 5.7, v * 5.6 + clock * speed * 5.2));
     float edgeWarp = (n1 - 0.5) * 0.24;
     // Razor bright leading compression lip near v = +0.87.
-    float lip = gauss(v - (0.87 + edgeWarp * 0.26), 0.085);
+    float ridgeWidth = clamp(fwidth(v)*0.78, 0.085, 0.55);
+    float lip = gauss(v - (0.87 + edgeWarp * 0.26), ridgeWidth);
     // Fine hot compression wisps immediately behind the lip.
     float subLip = gauss(v - (0.64 + edgeWarp * 0.40), 0.16) * 0.36 * (0.35 + 0.65 * n2);
     // Recessed dark trough behind the crest for genuine 3D physical thickness.
@@ -341,6 +350,7 @@ void main() {
     float breakup = smoothstep(0.05 + lifeT * 0.42, 0.90, n1 * 0.70 + n2 * 0.30 + 0.40);
     float edgeCut = smoothstep(0.0, 0.22, u + (n1 - 0.5) * 0.16) * smoothstep(1.0, 0.78, u + (n1 - 0.5) * 0.16);
     float crestLift = 0.80 + 0.38 * heightR;
+    if (strain < 0.0) crestLift *= 0.52 + 0.68 * sin(3.14159265*u);
     hot = (lip * (1.18 + 0.65 * n2) + subLip + wakeGrad * wisps * 0.34) * crestLift * edgeCut * (0.45 + 0.55 * breakup);
     darkBody = (wakeGrad * wisps * 0.60 + trough * 0.78) * breakup * endSoft * matter * 0.64;
     hdrCap = 3.6;
@@ -455,12 +465,12 @@ void main() {
       float lip = 1.0-smoothstep(0.009,0.026+aa,abs(r-rim));
       float corona = exp(-abs(r-rim)*9.0);
       float cut = smoothstep(-0.36,0.12,sin(5.0*turn+r*5.0));
-      float teeth = smoothstep(0.14,0.68,cos(ang*32.0 - clock*4.0));
+      float fold = 0.48 + 0.09*blade;
       float track = (1.0-smoothstep(0.01,0.02+aa,abs(r-0.68))) * cut;
-      float ticks = teeth * (1.0-smoothstep(0.047,0.06+aa,abs(r-0.79))) * (1.0-cut*0.68);
+      float skirt = (1.0-smoothstep(0.02,0.095+aa,abs(r-fold))) * cut;
       darkBody = (1.0-smoothstep(0.28,0.71,r))*matter;
       pigmentCol = vec3(0.007,0.002,0.025);
-      hot = lip*0.73 + corona*(0.17+0.09*blade) + track*0.44 + ticks*0.36;
+      hot = lip*0.94 + corona*(0.13+0.09*blade) + track*0.44 + skirt*0.36;
       pigmentCol += vec3(0.13,0.006,0.29)*corona;
       hdrCap = 2.6;
     } else {
@@ -482,15 +492,15 @@ void main() {
     float q = v + (eddy-0.5)*0.43 + 0.14*sin(12.0*u+seed*32.0);
     float filament = abs(q + 0.115*sin(flow*15.0+seed));
     float thread = abs(q - 0.35 + 0.16*sin(flow*11.0+2.0));
-    float aa = min(0.24, fwidth(q)*0.65);
+    float aa = clamp(fwidth(q)*0.78, 0.012, 0.48);
     float seam = 1.0-smoothstep(0.012,0.049+aa,filament);
     float lace = 1.0-smoothstep(0.006,0.025+aa,thread);
-    float pulse = smoothstep(0.24,0.82,noise2(vec2(flow*10.0,seed*42.0)));
+    float bank = (1.0-smoothstep(0.11,0.38+aa,abs(q+0.36))) * (0.3+0.7*eddy);
     float silk = noise2(vec2(flow*11.0, q*11.0+seed*31.0));
     float veil = max(0.0,1.0-q*q);
     float fade = smoothstep(0.0,0.24,u)*(1.0-smoothstep(0.91,1.0,u))*(1.0-smoothstep(0.68,1.0,abs(v)));
     float glow = veil*veil*(0.05+silk*silk*0.4);
-    hot = fade*(seam*(0.32+pulse*0.89)+lace*(0.12+0.56*eddy)+glow)*(0.52+0.59*u);
+    hot = fade*(seam*(0.72+eddy*0.49)+lace*(0.24+0.44*eddy)+bank*0.39+glow)*(0.52+0.59*u);
     darkBody = fade * veil * matter * 0.62;
     pigmentCol = vec3(0.017,0.006,0.045);
   } else {
@@ -565,6 +575,59 @@ void main() {
   if (max(max(col.r, max(col.g, col.b)), totalAlpha) < 0.003) discard;
   gl_FragColor = vec4(col, totalAlpha);
 }`;
+
+/**
+ * Field edges, cables, claws, throats and the hot core of a blast are the readable picture: they
+ * are charged but never refused. Outer flame, dust, smoke, scorch and haze give way.
+ */
+function sheetLane(s) {
+  if (s.kind === SHEET_KIND.HEAT_SHIMMER) return VFX_COVER_LANE.RESIDUAL;
+  if (s.kind !== SHEET_KIND.PLUME_SHEET) return VFX_COVER_LANE.FORCE;
+  if (!(s.speed < 0)) return VFX_COVER_LANE.RESIDUAL;
+  return s.p3 === 0 ? VFX_COVER_LANE.FORCE : VFX_COVER_LANE.MATERIAL;
+}
+
+/** Project the bounds a sheet sweeps over its life, from the same numbers its vertex stage reads. */
+function projectSheet(ledger, kind, x, y, z, p1, p2, p3, w0, w1, height, bow, speed, ease) {
+  if (kind === SHEET_KIND.FLANK_CURTAIN || kind === SHEET_KIND.TENSION_CABLE) {
+    const ax = (p1 - x) / 2, ay = (p2 - y) / 2, az = (p3 - z) / 2;
+    let mean = (Math.abs(w0) + Math.abs(w1)) / 2, widest = Math.max(Math.abs(w0), Math.abs(w1));
+    if (kind === SHEET_KIND.TENSION_CABLE) {
+      const strain = 1 + Math.max(0, Math.min(2, ease)) * 0.22;
+      const hairline = speed < 0 ? 3.5 * ledger.pixelSize(x + ax, y + ay, z + az) : 0;
+      mean = Math.max(mean * strain, hairline); widest = Math.max(widest * strain, hairline);
+    }
+    const reach = Math.abs(bow) + Math.abs(height);
+    return ledger.project(x + ax, y + ay, z + az, ax, ay, az, widest / 2 + reach,
+      (2 * Math.hypot(ax, az) + Math.abs(bow)) * mean);
+  }
+  if (kind === SHEET_KIND.LENS_THROAT) {
+    const r = Math.max(p2, p3), aspect = Math.max(0.35, w0);
+    return ledger.project(x, y, z, 0, 0, 0, r * Math.max(1, aspect), Math.PI * r * r * aspect);
+  }
+  if (kind === SHEET_KIND.ACCRETION) {
+    const r = Math.max(p2, p3);
+    const length = Math.hypot(p2 - p3, Math.abs(w1) * (p2 + p3) / 2);
+    // 0.753 is the mean of the taper 0.32 + 0.68 sin(pi u).
+    return ledger.project(x, y, z, 0, 0, 0, r, length * 2 * Math.min(r / 2, w0) * 0.753);
+  }
+  const hx = Math.cos(p1), hz = Math.sin(p1);
+  if (kind === SHEET_KIND.BOW_WALL) {
+    const span = Math.max(0.08, Math.min(1.25, Math.abs(bow)));
+    const outer = Math.max(p2, p3);
+    const depth = Math.min(Math.max(w0, w1), Math.max(2, outer * 0.84));
+    const inner = Math.min(p2, p3) * Math.cos(span) - depth;
+    const mid = (inner + outer) / 2, side = outer * Math.sin(span);
+    return ledger.project(x + hx * mid, y, z + hz * mid, -hz * side, 0, hx * side,
+      Math.max((outer - inner) / 2, Math.abs(height)), 2 * span * outer * depth);
+  }
+  // Vane, shimmer and plume: a strip travelling along its heading.
+  let from = p2, to = p3, length = Math.max(w0, w1), width = Math.abs(height);
+  if (kind === SHEET_KIND.HEAT_SHIMMER) { from = 0; to = p2; width = Math.max(p3, height); }
+  else if (kind === SHEET_KIND.PLUME_SHEET) { length = Math.max(height, bow); width = Math.max(w0, w1); }
+  const mid = (from + to) / 2, half = (Math.abs(to - from) + length) / 2;
+  return ledger.project(x + hx * mid, y, z + hz * mid, hx * half, 0, hz * half, width / 2, length * width);
+}
 
 function sheetGridGeometry(uSegments = U_SEGS, vSegments = V_SEGS) {
   const g = new THREE.InstancedBufferGeometry();
@@ -712,6 +775,11 @@ export class ForceSheetField {
     this.transientDirtyEnds = new Int32Array(NAMES.length);
     this.emitted = 0;
     this.endTimes = new Float32Array(this.transientCapacity);
+    this.lanes = new Uint8Array(this.transientCapacity);
+    // Sheets share the view's cover ledger with the particle pool and the sprite buckets.
+    this.ledger = coverLedgerForScene(scene);
+    this.cover = new CoverReservations(this.ledger, this.transientCapacity);
+    this._coverView = this.ledger.viewSerial;
     this._budgetActive = false;
     if (scene && typeof scene.add === 'function') scene.add(this.root);
   }
@@ -736,6 +804,23 @@ export class ForceSheetField {
     this.sustainedCursor = 0;
     this.straightCount = 0;
     this.trailingCount = 0;
+    this.ledger.sheets.begin();
+    if (this._coverView !== this.ledger.viewSerial) this._reseatCover();
+  }
+
+  /** The view moved: place every held sheet again from its stored record. */
+  _reseatCover() {
+    this._coverView = this.ledger.viewSerial;
+    const { heads, next } = this.cover;
+    const [A, B, C, D, , F] = this.arrays;
+    for (let b = 0; b < heads.length; b++) {
+      for (let id = heads[b]; id >= 0; id = next[id]) {
+        const o = (this.transientBase + id) * STRIDE;
+        projectSheet(this.ledger, D[o + 3], A[o], A[o + 1], A[o + 2], B[o], B[o + 1], B[o + 2],
+          C[o], C[o + 1], C[o + 2], C[o + 3], F[o + 2], F[o + 3]);
+        this.cover.reseat(id);
+      }
+    }
   }
 
   _writeSlot(arrays, slotIdx, s, lifeOverride) {
@@ -767,11 +852,18 @@ export class ForceSheetField {
     // Plow emits one contiguous ribbon run. Preserve ordering if a caller emits another run.
     if (straight && this.trailingCount === 0) this._writeSlot(this.straight.arrays, this.straightCount++, s, -1.0);
     else if (this.straightCount > 0) this._writeSlot(this.trailing.arrays, this.trailingCount++, s, -1.0);
+    // A held power is the readable picture: always drawn, charged to this frame only.
+    this._project(s);
+    this.ledger.chargeFrame(this.ledger.sheets);
     this.emitted++;
     return i;
   }
 
-  /** Emit a GPU-timed one-shot sheet into the transient ring buffer. */
+  _project(s) {
+    projectSheet(this.ledger, s.kind, s.x0, s.y0, s.z0, s.p1, s.p2, s.p3,
+      s.w0, s.w1, s.height, s.bow, s.speed, s.ease);
+  }
+
   // A blast admission reads only this fixed-size ring. The maximum sheet
   // width approximates the footprint over its life, including delayed births.
   plumeAreaNear(x, z, radius, time) {
@@ -787,17 +879,37 @@ export class ForceSheetField {
     return area;
   }
 
+  /**
+   * Emit a GPU-timed one-shot sheet into the transient ring buffer. Returns -1 when a decorative
+   * sheet is refused: too many layers already overlap there, or only live contact sheets are left
+   * to overwrite. A contact sheet is never refused, and replaces another live one only when the
+   * whole ring is live contact sheets.
+   */
   emit(s) {
     const ringCap = this._budgetActive
       ? Math.min(this.transientCapacity, SHEET_TRANSIENT_BUDGET)
       : this.transientCapacity;
     if (ringCap <= 0) return -1;
-    const rel = this.cursor % ringCap;
+    const lane = sheetLane(s);
+    let rel = this.cursor % ringCap;
+    this.cover.expire(this.time);
+    this._project(s);
+    const decorative = lane < VFX_COVER_LANE.FORCE;
+    if (decorative && !this.ledger.admits(lane)) return -1;
+    let tries = ringCap;
+    while (tries > 0 && this.lanes[rel] >= VFX_COVER_LANE.FORCE && this.endTimes[rel] > this.time) {
+      rel = (rel + 1) % ringCap;
+      tries--;
+    }
+    // A full lap leaves rel back on the cursor slot, which a contact sheet may take.
+    if (tries === 0 && decorative) return -1;
     this.cursor = (rel + 1) % ringCap;
     if (rel + 1 > this.highWater) this.highWater = rel + 1;
     const slotIdx = this.transientBase + rel;
     this._writeSlot(this.arrays, slotIdx, s, s.life);
     this.endTimes[rel] = s.birth + s.life;
+    this.lanes[rel] = lane;
+    this.cover.reserve(rel, s.birth + s.life, this.time);
     this.transientDirty = true;
     this.emitted++;
     return slotIdx;
@@ -826,6 +938,8 @@ export class ForceSheetField {
     if (this.transientDirty || sheetTime >= this.nextTransientChange || time < previousTime) {
       this._publishTransients(sheetTime);
     }
+    this.cover.expire(time);
+    if (this.nextTransientChange === Infinity) this.cover.clear(); // nothing live and nothing due
     return this.sustainedCursor > 0 || this.transient.geometry.instanceCount > 0;
   }
 
@@ -915,12 +1029,15 @@ export class ForceSheetField {
     this.transientDirty = false;
     this.nextTransientChange = Infinity;
     this.endTimes.fill(0);
+    this.cover.clear();
     const B = this.arrays[1];
     for (let i = 3; i < B.length; i += STRIDE) B[i] = 0;
     for (const batch of this.batches) setSheetCount(batch, 0);
   }
 
   dispose() {
+    this.cover.clear();
+    this.ledger.sheets.begin();
     this.root.removeFromParent();
     for (const batch of this.batches) batch.geometry.dispose();
     this.material.dispose();

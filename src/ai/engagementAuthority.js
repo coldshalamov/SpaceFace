@@ -1,5 +1,5 @@
-import { entityIndexReady } from '../core/entityIndexRead.js';
-import { entityIndexFresh, queryLane } from '../core/entityQuery.js';
+import { entityIndexReady, entityIndexVersion } from '../core/entityIndexRead.js';
+import { entityIndexFresh, queryLane, queryVersion } from '../core/entityQuery.js';
 import { normalizeCombatDoctrineId } from './combatDoctrine.js';
 import { shouldBlockForAdventureSense } from './adventureSenses.js';
 import { normalizeFactionBehaviorProfile } from './factionBehavior.js';
@@ -260,7 +260,7 @@ export function is47aScavengerCounterplayAuthorized(state, self, target) {
     || ai.motive !== expected.motive
     || normalizeCombatDoctrineId(ai.combatDoctrineId) !== expected.doctrineId) return false;
 
-  const station = stationEntities(state).find((entity) => {
+  const station = stationSubstrateFor(state).slice.find((entity) => {
     const stationId = entity.data?.stationId || entity.stationId;
     return entity.alive !== false && stationId === 'station_helios' && entity.pos
       && Number.isFinite(entity.pos.x) && Number.isFinite(entity.pos.z);
@@ -639,17 +639,20 @@ export function isOffensiveActionDef(def) {
  */
 export function protectedStationAt(state, entity) {
   if (!state || !entity || !entity.pos) return null;
-  const stations = stationEntities(state);
+  const substrate = stationSubstrateFor(state);
+  const stations = substrate.slice;
   const sectorId = state.world && state.world.currentSectorId;
   if (sectorId === 'sector_helios_prime') {
     const origin = sectorGlobalOrigin(sectorId);
     const dx = entity.pos.x - origin.x;
     const dz = entity.pos.z - origin.z;
     if (dx * dx + dz * dz <= HELIOS_STARTER_PROTECTION_RADIUS_WU * HELIOS_STARTER_PROTECTION_RADIUS_WU) {
-      const helios = stations.find((station) => {
-        const stationId = station && station.data && station.data.stationId || station && station.stationId;
-        return stationId === 'station_helios';
-      }) || null;
+      // Before A07 the helios find ran over stationEntities output: the fresh-gather and
+      // roster-walk lanes are alive-filtered per call, the ready-index lane is not. The
+      // substrate records which lane it built from and reproduces that pick exactly.
+      const helios = stations.find(
+        (s) => s && (substrate.heliosUnfiltered || s.alive !== false)
+          && (s && s.data && s.data.stationId || s && s.stationId) === 'station_helios') || null;
       return Object.freeze({
         stationId: 'station_helios',
         entityId: helios && helios.id != null ? helios.id : null,
@@ -683,6 +686,59 @@ export function protectedStationAt(state, entity) {
     });
   }
   return null;
+}
+
+/**
+ * Shared station slice for one authoritative decision scope: a snapshot copy of the
+ * stationEntities lane (membership and order), built once per (state identity, integer
+ * tick, entityList identity+length, entityIndex identity+version, stations lane
+ * version) instead of re-gathering the lane on every protectedStationAt call (once per
+ * pilot per think on the live route). One module-level entry only: alternating states
+ * simply rebuild, never serve another state's slice. The entry is {key fields, slice,
+ * heliosUnfiltered}; heliosUnfiltered records a ready-but-not-fresh index lane (served
+ * raw, not alive-filtered), mirroring stationEntities' branch order at build time.
+ *
+ * Only lane membership/order is cached. Every field check runs per call over the live
+ * entity references in the slice — alive/pos/isGate/stationId/factionId and bubblesFor —
+ * exactly as the uncached scan read them, so a producer's mid-tick field flip (a station
+ * turning lawful, a gate/station id change, a death) is seen on the next call. Residual
+ * divergence: a same-length, same-tick in-place roster swap bumping neither length nor
+ * the stations lane version would serve the prior slice until the next tick/key change;
+ * that shape has no live producer (core roster writes are push/swap-pop length changes
+ * or lane-version-bumping index writes, both folded into the key; queryVersion is -1
+ * when the index is not fresh, where tick+list identity+length carry the key). States
+ * without an integer tick or an entityList array never cache: the slice is built fresh
+ * per call, exactly the pre-A07 path. Nothing persisted; no RNG is drawn here.
+ */
+const stationSubstrateEntry = { current: null };
+
+function stationSubstrateFor(state) {
+  const tick = state && Number.isInteger(state.tick) ? state.tick : null;
+  const list = state && Array.isArray(state.entityList) ? state.entityList : null;
+  const cacheable = tick !== null && list !== null;
+  const index = (state && state.entityIndex) || null;
+  const indexVersion = entityIndexVersion(state);
+  let laneVersion = -1;
+  if (cacheable) {
+    laneVersion = queryVersion(state, 'stations');
+    const hit = stationSubstrateEntry.current;
+    if (hit && hit.state === state && hit.tick === tick && hit.list === list
+      && list.length === hit.listLength && hit.index === index && hit.indexVersion === indexVersion
+      && hit.laneVersion === laneVersion) return hit;
+  }
+  // Mirrors stationEntities' branch order: fresh index gathers (alive-filtered), a ready
+  // but not-fresh index serves its stations lane raw, everything else roster-walks.
+  const heliosUnfiltered = !entityIndexFresh(state) && entityIndexReady(state)
+    && !!(index && Array.isArray(index.stations));
+  // stationEntities may return the shared stationScratch or the live index lane; copy now,
+  // before any later call in this decision overwrites the borrowed array.
+  const stations = stationEntities(state).slice();
+  const entry = {
+    state, tick, list, listLength: list ? list.length : -1, index, indexVersion,
+    laneVersion, slice: stations, heliosUnfiltered,
+  };
+  if (cacheable) stationSubstrateEntry.current = entry;
+  return entry;
 }
 
 function doctrinePhase(reason, doctrineId) {
@@ -762,7 +818,9 @@ function reconcileOwnership(state, runtime) {
   }
   for (const ids of candidatesByTarget.values()) ids.sort(compareStableIds);
 
-  for (const targetId of [...runtime.byTarget.keys()]) {
+  // Deleting the entry currently being visited is safe for a Map iterator: it advances to the
+  // next surviving entry, and no entry is added during this pass, so no key clone is needed.
+  for (const targetId of runtime.byTarget.keys()) {
     if (!candidatesByTarget.has(targetId)) runtime.byTarget.delete(targetId);
   }
   for (const [targetId, candidates] of candidatesByTarget) {
@@ -775,9 +833,13 @@ function reconcileOwnership(state, runtime) {
       const d = distance2(actor.pos, target.pos);
       return Number.isFinite(d) ? d : Infinity;
     };
-    let owners = previous.owners.filter((id) => candidateSet.has(id));
-    const waiting = candidates.filter((id) => !owners.includes(id));
-    while (owners.length < MAX_FIRST_SESSION_ATTACKERS && waiting.length) owners.push(waiting.shift());
+    const owners = previous.owners.filter((id) => candidateSet.has(id));
+    // Fill free seats in one walk over the sorted candidates, skipping retained owners. This
+    // promotes the same waiters, in the same order, as filtering a provisional queue and shifting.
+    for (const id of candidates) {
+      if (owners.length >= MAX_FIRST_SESSION_ATTACKERS) break;
+      if (!owners.includes(id)) owners.push(id);
+    }
     // The cap bounds simultaneous threat, so a committed attacker parked far beyond reach must not
     // starve one already pressing the target — a markedly closer waiter displaces the farthest
     // incumbent. The hysteresis keeps ordinary engagements (similar ranges) on stable order.
@@ -785,13 +847,17 @@ function reconcileOwnership(state, runtime) {
       if (owners.includes(id)) continue;
       const challengerDistance = distanceOf(id);
       let farthestId = null;
+      let farthestIndex = -1;
       let farthestDistance = -Infinity;
-      for (const ownerId of owners) {
+      for (let ownerIndex = 0; ownerIndex < owners.length; ownerIndex++) {
+        const ownerId = owners[ownerIndex];
         const d = distanceOf(ownerId);
-        if (d > farthestDistance) { farthestDistance = d; farthestId = ownerId; }
+        if (d > farthestDistance) { farthestDistance = d; farthestId = ownerId; farthestIndex = ownerIndex; }
       }
       if (farthestId != null && challengerDistance * OWNER_DISPLACEMENT_HYSTERESIS < farthestDistance) {
-        owners = owners.map((ownerId) => (ownerId === farthestId ? id : ownerId));
+        // `owners` is this reconciliation's freshly filtered array, never `previous.owners`, so
+        // replacing the slot cannot mutate an earlier published owners list.
+        owners[farthestIndex] = id;
       }
     }
     const ownerSet = new Set(owners);

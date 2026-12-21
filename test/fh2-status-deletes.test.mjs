@@ -8,7 +8,9 @@ import { fileURLToPath } from 'node:url';
 import {
   createLandingChecker, deleteSyntaxProblem, findTestTodos, jobTagLanded, landedTagsFromSubjects, parseDelete,
 } from '../scripts/lib/landingDeletes.mjs';
-import { lintJobs, parallelBatches, readFoundationJobs } from '../plans/first-hour/fh2-status.mjs';
+import {
+  jobForPacket, lintJobs, packetKeysForJob, packetTextForJob, parallelBatches, readFoundationJobs, retirePacketPaths,
+} from '../plans/first-hour/fh2-status.mjs';
 import { deletesStage } from '../scripts/fleet/gate.mjs';
 import { callersOf } from '../scripts/fleet/fnd-packet.mjs';
 
@@ -351,4 +353,106 @@ test('the five backfilled rows read open at HEAD and the open work list is lint-
   const openLint = spawnSync(process.execPath, [script, '--lint', '--open'], { cwd: ROOT, encoding: 'utf8', windowsHide: true });
   assert.equal(openLint.status, 0, openLint.stdout + openLint.stderr);
   assert.match(openLint.stdout, /0 findings/);
+});
+
+test('packetTextForJob carries title, headers, files, deletes, check, budget and dependsOn', () => {
+  const job = {
+    id: 'STRUCT-7', title: 'Fleet packets are generated from rows',
+    design: 'Generate the packet from the row.',
+    files: ['plans/first-hour/fh2-status.mjs', 'scripts/fleet/run.mjs'],
+    deletes: ['design/program/fleet/packets/OLD-1.md'],
+    check: 'node --test test/fh2-status-deletes.test.mjs',
+    budgetMin: 90, dependsOn: ['GATE-19'],
+  };
+  const text = packetTextForJob(job, { packetId: 'FND-STRUCT-7' });
+  assert.match(text, /^# FND-STRUCT-7 · Fleet packets are generated from rows$/m);
+  assert.match(text, /^Budget: 90 minutes$/m);
+  assert.match(text, /^Changes: plans\/first-hour\/fh2-status\.mjs, scripts\/fleet\/run\.mjs$/m);
+  assert.match(text, /^Number: node --test test\/fh2-status-deletes\.test\.mjs$/m);
+  assert.match(text, /## Brief\nGenerate the packet from the row\./);
+  assert.match(text, /^DependsOn: GATE-19$/m);
+  assert.match(text, /## Remove in the same change\n- design\/program\/fleet\/packets\/OLD-1\.md/);
+  assert.match(text, /## Check\nnode --test test\/fh2-status-deletes\.test\.mjs/);
+});
+
+test('packetTextForJob defaults the budget, reads the brief file, and still emits every header', () => {
+  const job = { id: 'fh2-brief-only', title: 'brief only job', brief: 'briefs/only.md', files: ['src/only.js'] };
+  const withBrief = packetTextForJob(job, { readBrief: (p) => (p === 'briefs/only.md' ? 'Brief body text.' : null) });
+  assert.match(withBrief, /^Budget: 90 minutes$/m);
+  assert.match(withBrief, /^Changes: src\/only\.js$/m);
+  assert.match(withBrief, /^Number: .+$/m);
+  assert.match(withBrief, /Brief body text\./);
+  const noBrief = packetTextForJob({ ...job, files: [] });
+  assert.match(noBrief, /^Changes: briefs\/only\.md$/m);
+  assert.match(noBrief, /brief only job/);
+});
+
+test('jobForPacket resolves row id, FND- prefix and packetId forms', () => {
+  const jobs = [
+    { id: 'STRUCT-7' },
+    { id: 'CAM-1', packetId: 'CAM-1-ship-stays-clear-of-hud' },
+    { id: 'fh2-rope', packetId: 'rope-packet' },
+  ];
+  assert.equal(jobForPacket(jobs, 'STRUCT-7').id, 'STRUCT-7');
+  assert.equal(jobForPacket(jobs, 'FND-STRUCT-7').id, 'STRUCT-7');
+  assert.equal(jobForPacket(jobs, 'STRUCT-7.md').id, 'STRUCT-7');
+  assert.equal(jobForPacket(jobs, 'CAM-1-ship-stays-clear-of-hud').id, 'CAM-1');
+  assert.equal(jobForPacket(jobs, 'CAM-1').id, 'CAM-1');
+  assert.equal(jobForPacket(jobs, 'rope-packet').id, 'fh2-rope');
+  assert.equal(jobForPacket(jobs, 'NOPE-404'), null);
+  assert.deepEqual(packetKeysForJob(jobs[1]), ['CAM-1-ship-stays-clear-of-hud', 'FND-CAM-1', 'CAM-1', 'fh2-CAM-1']);
+});
+
+test('retirePacketPaths keeps dirty, open-row, active and linked packets', () => {
+  const dir = 'design/program/fleet/packets/';
+  const retire = retirePacketPaths({
+    trackedPackets: [
+      `${dir}OPEN-1.md`, `${dir}DIRTY-1.md`, `${dir}ACTIVE-1.md`, `${dir}LINKED-1.md`, `${dir}TERM-2.md`, `${dir}TERM-1.md`,
+    ],
+    dirtyFiles: [`${dir}DIRTY-1.md`, 'src/other.js'],
+    openPacketKeys: ['FND-OPEN-1', 'OPEN-1'],
+    activePacketIds: ['ACTIVE-1'],
+    linkedPacketIds: ['LINKED-1'],
+  });
+  assert.deepEqual(retire, [`${dir}TERM-1.md`, `${dir}TERM-2.md`]);
+});
+
+test('--packet writes a generated packet for an open row and refuses to clobber differing content', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fh2-packet-'));
+  try {
+    const packetsDir = join(dir, 'packets');
+    const jobsPath = join(dir, 'fh2-jobs.json');
+    const job = {
+      id: 'TEST-1', title: 'generated packet fixture', design: 'Build the fixture thing.',
+      files: ['src/example.js'], deletes: ['design/program/fleet/packets/OLD-1.md'],
+      check: 'node --test test/example.test.mjs', budgetMin: 45, dependsOn: [], lane: 'struct',
+    };
+    writeFileSync(jobsPath, JSON.stringify({ assignments: [], briefs: [job] }, null, 2));
+    const script = join(ROOT, 'plans', 'first-hour', 'fh2-status.mjs');
+    const runPacket = (id) => spawnSync(process.execPath,
+      [script, `--jobs=${jobsPath}`, `--packets-dir=${packetsDir}`, `--packet=${id}`],
+      { cwd: ROOT, encoding: 'utf8', windowsHide: true });
+
+    const first = runPacket('TEST-1');
+    assert.equal(first.status, 0, first.stdout + first.stderr);
+    const written = readFileSync(join(packetsDir, 'TEST-1.md'), 'utf8');
+    assert.match(written, /^# TEST-1 · generated packet fixture$/m);
+    assert.match(written, /^Budget: 45 minutes$/m);
+    assert.match(written, /^Changes: src\/example\.js$/m);
+
+    const again = runPacket('TEST-1');
+    assert.equal(again.status, 0, again.stdout + again.stderr);
+    assert.match(again.stdout, /already current/);
+
+    writeFileSync(join(packetsDir, 'TEST-1.md'), 'hand-written packet\n');
+    const clobber = runPacket('TEST-1');
+    assert.equal(clobber.status, 1);
+    assert.equal(readFileSync(join(packetsDir, 'TEST-1.md'), 'utf8'), 'hand-written packet\n');
+
+    const unknown = runPacket('NOPE-404');
+    assert.equal(unknown.status, 1);
+    assert.match(unknown.stderr, /no job row/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

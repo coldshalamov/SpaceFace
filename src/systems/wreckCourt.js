@@ -886,7 +886,7 @@ export function createWreckCourtSystem() {
   return {
     name: 'wreckCourt',
     init(ctx) {
-      this.ctx = ctx; this.destroying = false; this.session = null; this.failures = {}; this.off = [];
+      this.ctx = ctx; this.destroying = false; this.session = null; this.pendingLoad = null; this.failures = {}; this.off = [];
       const on = (event, fn) => { const off = ctx.bus?.on?.(event, fn); if (typeof off === 'function') this.off.push(off); };
       on('mission:accepted', (p) => { const m = ctx.state.missions?.active?.find((m) => m.id === p?.missionId) || p;
         if (m?.params?.wreckCourtCaseId) this.open({ caseId: m.params.wreckCourtCaseId, seed: m.params.seed, origin: m.params.wreckCourtOrigin || m.params.wreckPos, missionId: m.id }); });
@@ -895,13 +895,24 @@ export function createWreckCourtSystem() {
       on('scan:pulse', (p) => { if (p?.source !== 'player-scanner' || !this.session) return;
         this.observe(); for (const b of this.session.bodies) for (const mode of SCAN_MODES) this.action({ verb: 'scan', targetId: b.id, mode }); });
       on('combat:damage', (p) => this.damage(p));
-      on('sector:exit', () => this.leave()); on('game:newGame', () => { this.leave(); this.failures = {}; });
+      on('save:restoring', () => {
+        // Loading replaces the outgoing world, it isn't a failed rescue. The save
+        // owner removes its entities and restores persistent ones after this slice.
+        this.session = null; this.failures = {}; this.pendingLoad = { court: null };
+        ctx.state.wreckCourt = ctx.state.wreckCourtPublic = this.report();
+      });
+      on('save:loaded', () => {
+        const pending = this.pendingLoad;
+        this.pendingLoad = null;
+        if (pending?.court) this.bindCourt(pending.court);
+      });
+      on('sector:exit', () => this.leave()); on('game:newGame', () => this.newGame());
     },
     entity(body) {
       const e = this.ctx.state.entities.get(body.entityId), tag = e?.data?.wreckCourt;
       return e?.alive && tag?.uid === this.session?.uid && tag.bodyId === body.id ? e : null;
     },
-    newGame() { this.leave(); this.failures = {}; },
+    newGame() { this.pendingLoad = null; this.leave(); this.failures = {}; },
     damage(p) {
       const s = this.session, state = this.ctx.state;
       const body = s?.bodies.find(b => b.entityId === p?.targetId);
@@ -943,10 +954,7 @@ export function createWreckCourtSystem() {
       for (const a of session.assayPoints) { a.x += dx; a.z += dz; }
       Object.assign(session, { live: true, uid: `court:${caseId}:${session.seed}:${missionId || state.world.currentSectorId}`,
         missionId, sectorId: state.world.currentSectorId, openedAt: state.simTime, player: { x: p.pos.x, z: p.pos.z }, simTime: state.simTime });
-      this.leave(); this.session = session;
-      for (const b of session.bodies) this.spawn(b);
-      for (const a of session.assayPoints) this.spawnAssay(a);
-      this.observe(); state.wreckCourt = state.wreckCourtPublic = this.report();
+      this.leave(); this.bindCourt(session);
       this.ctx.bus.emit('wreckCourt:opened', { caseId, missionId, title: session.title });
       this.ctx.bus.emit('toast', { text: `${session.title}. Use your scanner, fly around the scars, and record trajectories before towing.`, kind: 'info', ttl: 9 });
       return { ok: true, uid: session.uid };
@@ -1058,10 +1066,20 @@ export function createWreckCourtSystem() {
     deserialize(raw) {
       if (!raw || raw.schema !== 2) return false;
       let next = null; try { if (raw.court) next = restoreCourt(raw.court); } catch { return false; }
-      this.session = next; this.failures = jsonCopy(raw.failures || {});
-      if (next) { for (const b of next.bodies) if (!b.destroyed && !b.departed) this.spawn(b); for (const a of next.assayPoints) this.spawnAssay(a); this.observe(); }
-      this.ctx.state.wreckCourt = this.ctx.state.wreckCourtPublic = this.report();
+      this.failures = jsonCopy(raw.failures || {});
+      if (this.pendingLoad) this.pendingLoad.court = next;
+      else this.bindCourt(next);
       return true;
+    },
+    bindCourt(next) {
+      this.session = next;
+      if (next) {
+        // Adopt by stable court and object IDs. The envelope can renumber entities.
+        for (const b of next.bodies) if (!b.destroyed && !b.departed) this.spawn(b);
+        for (const a of next.assayPoints) this.spawnAssay(a);
+        this.observe();
+      }
+      this.ctx.state.wreckCourt = this.ctx.state.wreckCourtPublic = this.report();
     },
     leave() {
       if (!this.session) return;
@@ -1073,7 +1091,7 @@ export function createWreckCourtSystem() {
       for (const e of [...(this.ctx.state.entityList || [])]) if (e.data?.wreckCourt?.uid === uid) this.ctx.helpers.removeEntity(e.id, { immediate: true });
       this.session = null; this.ctx.state.wreckCourt = this.ctx.state.wreckCourtPublic = { live: true, phase: 'idle' };
     },
-    destroy() { this.destroying = true; this.leave(); for (const off of this.off) off(); this.off = []; },
+    destroy() { this.destroying = true; this.pendingLoad = null; this.leave(); for (const off of this.off) off(); this.off = []; },
   };
 }
 

@@ -84,6 +84,36 @@ test('impact markers coalesce repeated hits, cap simultaneous sources, and retir
   }
 });
 
+test('same-angle markers from one source share one projection per tick', () => {
+  const previousDocument = globalThis.document;
+  const previousWindow = globalThis.window;
+  globalThis.document = new FakeDocument();
+  globalThis.window = { innerWidth: 1280, innerHeight: 720 };
+  try {
+    const player = { id: 1, pos: { x: 0, z: 0 } };
+    const indicators = createDamageIndicators().bind(() => player, 1);
+    const hit = (layer, after) => indicators.onDamage({
+      targetId: 1, attackerId: 9, applied: 10, dominantLayer: layer, after,
+      attackerPos: { x: 80, z: 0 },
+    });
+    hit('shield', { shield: 35, shieldMax: 55 });
+    hit('hull', { hull: 50, hullMax: 140 });
+    assert.equal(indicators._activeCount(), 2, 'a layer change from one source keeps two markers');
+    const calls = [];
+    indicators.tick(0.1, { worldToScreen(point, out) {
+      calls.push({ x: point.x, z: point.z });
+      const o = out || {};
+      o.x = 640 + point.x; o.y = 360 + point.z; o.onScreen = true;
+      return o;
+    } });
+    assert.equal(calls.length, 1, 'both markers share the one source point at the bounded pool size');
+    indicators.tick(2, { worldToScreen(point, out) { return Object.assign(out || {}, { x: 0, y: 0, onScreen: true }); } });
+  } finally {
+    globalThis.document = previousDocument;
+    globalThis.window = previousWindow;
+  }
+});
+
 test('impact markers are one directional wedge with no text node', () => {
   const previousDocument = globalThis.document;
   const previousWindow = globalThis.window;
@@ -153,3 +183,29 @@ class FakeDocument {
     return null;
   }
 }
+
+test('damage copies its source and holds the last bearing behind the camera', t => {
+  const doc = globalThis.document, win = globalThis.window;
+  globalThis.document = new FakeDocument();
+  globalThis.window = { innerWidth: 1280, innerHeight: 720 };
+  t.after(() => { globalThis.document = doc; globalThis.window = win; });
+  const pilot = { id: 1, pos: { x: 10, z: 5 } };
+  const indicators = createDamageIndicators().bind(() => pilot, 1);
+  const source = { x: 81, y: 3, z: 24 };
+  indicators.onDamage({ targetId: 1, attackerId: 2, attackerPos: source, amount: 5 });
+  source.x = -200;
+  pilot.pos.x = 30;
+  const calls = [];
+  const helpers = { worldToScreen(point, out) {
+    calls.push({ ...point });
+    const behind = calls.length > 1;
+    return Object.assign(out, { x: behind ? 100 : 900, y: 360, onScreen: !behind, behind });
+  } };
+  indicators.tick(.1, helpers);
+  const wedge = indicators.el.children.find(el => el.style.display === 'flex');
+  const first = wedge.style.transform;
+  assert.match(first, /translate3d\(1101px,360px/);
+  indicators.tick(.1, helpers);
+  assert.equal(wedge.style.transform, first);
+  assert.deepEqual(calls, [{ x: 81, y: 3, z: 24 }, { x: 81, y: 3, z: 24 }]);
+});

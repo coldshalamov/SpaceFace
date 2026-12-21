@@ -8,6 +8,10 @@ import { PowerFx } from '../src/render/vfx/kit/powerFx.js';
 import { presentationOrchestrator } from '../src/systems/presentationOrchestrator.js';
 import { presentationAdapters } from '../src/systems/presentationAdapters.js';
 import { resolveAudioCueRecipeId } from '../src/audio/audioSystem.js';
+import { announcePackPhase, announcePackWindup } from '../src/ai/core/effects.js';
+import { PACK_ARCHETYPES } from '../src/data/aiBehaviours.js';
+import { createDoctrineTellMethods } from '../src/render/vfx/doctrineTellVfx.js';
+import { snapshotDoctrineTell } from '../src/runtime/requiredCombatOutcomes.js';
 
 test('the planner, unlocks and warm reserve agree on every first sighting, including the Corsair Wing', () => {
   const first = new Map();
@@ -75,4 +79,86 @@ test('eight jobs make distinct hull patterns and setup sounds through the live t
   }
   assert.equal(shapes.size, 8);
   assert.equal(new Set(voices.map(voice => [voice.id, voice.rate].join('/'))).size, 8);
+});
+
+/** The pack brain's own announcements, read by the live tell owner. `worker` adds the lane snapshot. */
+function packStage({ worker = false } = {}) {
+  const arch = PACK_ARCHETYPES.detonator_dart;
+  const dart = { id: 2, occupantGeneration: 5, rot: 0, radius: 6, alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
+    data: { lootTableId: 'detonator_dart', ai: {} } };
+  const player = { id: 1, occupantGeneration: 1, rot: 0, radius: 8, alive: true, pos: { x: 150, z: 0 }, vel: { x: 0, z: 0 }, data: {} };
+  const state = { tick: 10, simTime: 10 / 60, playerId: 1, mode: 'flight', settings: {}, render: {},
+    entities: new Map([[1, player], [2, dart]]) };
+  const draws = [];
+  const lights = [];
+  const kit = Object.assign(Object.create(PowerFx.prototype), {
+    time: 0, host: {}, local: {}, reduced: {}, _spark() {}, _lane() {},
+  });
+  const tells = Object.assign(createDoctrineTellMethods({
+    DOCTRINE_TELL_KIND: { DETONATOR: 'detonator', FLYBY: 'flyby', GENERIC: 'generic' },
+    DOCTRINE_TELL_MIN_LIFE: 0.5, DOCTRINE_TELL_POOL: 4, DOCTRINE_TELL_PULSE: 0.11, SPR_FLASH: 1, SPR_PUFF: 3,
+  }), {
+    _scene: {}, state, _powerFx: kit, _burst: 1, _c0: { set() {} }, _c1: { set() {} },
+    _doctrineTells: Array.from({ length: 4 }, () => ({ alive: false })), _doctrineTellActive: 0,
+    _ent: id => state.entities.get(id), _playerPos: () => player.pos, _isReduced: () => false,
+    _emitJuiceCue() {}, _eventLight(...args) { lights.push(args); }, _spawnSprite() {},
+    _doctrineTellOnScreen: () => true, _spawnParticle(x, z) { draws.push([x, z]); },
+  });
+  const bus = { emit(name, p) {
+    const receipt = worker ? snapshotDoctrineTell(state, p) : p;
+    if (name === 'ai:telegraph') { kit.telegraph(receipt, state); tells._onAiTelegraph(receipt); }
+    else tells._onDoctrineTellPhase(receipt);
+  } };
+  const rec = { id: dart.id, generation: dart.occupantGeneration, arch, entity: dart };
+  return { arch, state, dart, player, kit, tells, draws, lights,
+    live: () => tells._doctrineTells.filter(slot => slot.alive),
+    windup: () => announcePackWindup(bus, rec, state.tick, player),
+    phase: (name, strike) => announcePackPhase(bus, rec, state.tick, player, arch.doctrineId, name, strike) };
+}
+
+for (const worker of [false, true]) {
+  test(`a dart's fuse follows its own nose, commits without firing, and breaks off once (${worker ? 'worker' : 'in process'})`, () => {
+    const stage = packStage({ worker });
+    stage.windup();
+    const [slot] = stage.live();
+    assert.equal(slot.path.follow, 'fuse');
+    assert.equal(slot.path.halfWidth, stage.dart.radius, 'the hull is the weapon, so the lane is hull-wide');
+    assert.equal(slot.path.range, 150);
+    assert.equal(stage.lights.length, 1);
+
+    stage.state.tick += stage.arch.windupTicks;
+    stage.phase(stage.arch.strikePhase, true);
+    assert.equal(stage.live().length, 1, 'the fuse warns until contact');
+    assert.equal(slot.launched, true);
+    stage.player.pos = { x: 0, z: 150 };
+    stage.tells._updateDoctrineTells(0.2);
+    assert.equal(slot.path.heading, 0, 'the committed dive does not bend toward the pilot');
+    assert.equal(slot.path.range, 150);
+    assert.equal(stage.lights.length, 1, 'commitment is not a second attack');
+
+    stage.draws.length = 0;
+    stage.state.tick += 5;
+    stage.phase('breakaway', false);
+    assert.equal(stage.live().length, 0);
+    assert.equal(stage.kit.tells.size, 0, 'the fuse lights go out with the lane');
+    assert.equal(stage.draws.length, 4, 'two jaws open and two path edges withdraw');
+    stage.phase('breakaway', false);
+    stage.tells._updateDoctrineTells(0.2);
+    assert.equal(stage.draws.length, 4, 'the same receipt twice relaxes once');
+  });
+}
+
+test('a deadlier newcomer takes the least dangerous slot and a nuisance never takes a fuse', () => {
+  const stage = packStage();
+  const at = (id, kind) => {
+    stage.state.entities.set(id, { id, occupantGeneration: 1, rot: 0, radius: 6, alive: true,
+      pos: { x: id, z: 0 }, vel: { x: 0, z: 0 }, data: {} });
+    stage.tells._onAiTelegraph({ entityId: id, targetId: 1, kind, durationTicks: 60, tick: stage.state.tick });
+  };
+  for (const id of [11, 12, 13]) at(id, 'detonator_fuse');
+  at(14, 'scan_sweep');
+  at(15, 'detonator_fuse');
+  assert.deepEqual(stage.live().map(slot => slot.entityId).sort(), [11, 12, 13, 15]);
+  at(16, 'scan_sweep');
+  assert.deepEqual(stage.live().map(slot => slot.entityId).sort(), [11, 12, 13, 15]);
 });

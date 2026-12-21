@@ -83,7 +83,8 @@ import { materializePlayerHullEcho, handlePlayerHullEchoEvent, tickPlayerHullEch
   playerHullEchoReadout } from '../world/playerHullEcho.js';
 import { entityIndexVersion, entityIndexLaneVersion, indexedTypeScan, bumpCollidesFlipEpoch } from '../world/livingWorldViews.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
-import { fittedModuleDefs } from '../core/fittedModules.js';
+import { queryTypes } from '../core/entityQuery.js';
+import { fittedModuleDefs, hasFittedModuleFlag } from '../core/fittedModules.js';
 import { addCargo, removeCargo, sellableCargoQuantity } from './cargo.js';
 import { dockIntentStatus } from '../core/dockIntent.js';
 import { commodityIsBiohazard, COMMODITY_BY_ID } from '../data/commodities.js';
@@ -116,6 +117,16 @@ export const MASSLINE_SLAM_WAKE_SEVERITY = 0.55;
 // 'sectorMemberships' joins the latch: a post-append re-home used to leave the
 // (laneVersion, sectorId) pair unchanged, so the cache served pre-move membership.
 const FAUNA_SCAN_LANES = ['fauna', 'sectorMemberships'];
+
+// R031 roster scratches. Nursery ribs are spawned only as type 'prop'
+// (veilRayNursery.js materializeNurseryDressing) and claim-torch fauna only as
+// type 'fauna', so a list-order type query plus the original data predicate is
+// the same set in the same order as the old entityList walk (entityQuery
+// contract: dead members skipped, stale index falls back to the walk).
+// Refreshed immediately before every loop that reads it: scatter/toast
+// listeners between two reads may spawn, and a fresh query sees them.
+const nurseryRibScratch = [];
+const claimFaunaScratch = [];
 
 function dist2(ax, az, bx, bz) {
   const dx = ax - bx;
@@ -182,10 +193,6 @@ function revealedSpeciesName(state, species) {
   return tier >= 2 && species.name ? species.name : scannerBiologyLabel(tier, species.signature || 'fauna');
 }
 
-function fittedFlag(state, key) {
-  return fittedModuleDefs(state).some((d) => d && d.mods && d.mods[key] === true);
-}
-
 export function setRevelation(state, tier) {
   const ae = ensureAlienEcologyState(state);
   const t = Math.max(0, Math.min(3, Math.trunc(tier)));
@@ -201,7 +208,7 @@ export function relocateAlienEcologySite(world, { siteId, center, duration } = {
       || effectiveRevelation(state) < site.requiresRevelation) return { ok: false, reason: 'site-unavailable' };
   if (!center || !Number.isFinite(center.x) || !Number.isFinite(center.z)
       || !Number.isFinite(duration) || duration <= 0) return { ok: false, reason: 'invalid-move' };
-  const ribs = state.entityList.filter(e => e.alive !== false && e.data?.siteId === siteId
+  const ribs = queryTypes(state, 'prop', nurseryRibScratch, 'list').filter(e => e.alive !== false && e.data?.siteId === siteId
     && Number.isInteger(e.data.veilNurseryRib));
   if (ribs.length !== 7) return { ok: false, reason: 'substrate-unavailable' };
   const n = veilNurseryMemory(state);
@@ -249,7 +256,7 @@ function scatterNurseryRelocation(world, site, relocation, from) {
 function tickNurseryTow(world, site, rec, fauna, dt) {
   const n = rec.nursery, state = world.state;
   if (!n || n.relocation?.move) return;
-  const rib = state.entityList.find(e => e.alive !== false && e.data?.siteId === site.siteId
+  const rib = queryTypes(state, 'prop', nurseryRibScratch, 'list').find(e => e.alive !== false && e.data?.siteId === site.siteId
     && e.data.veilNurseryRib === 0 && e.data.nurseryTowOffset);
   if (!rib) return;
   const origin = world._toGlobal({ x: 0, z: 0 }, site.sectorId), offset = rib.data.nurseryTowOffset;
@@ -282,7 +289,9 @@ function tickNurseryTow(world, site, rec, fauna, dt) {
     relocation.settleSeconds = 0;
     // Native physics owns the tow rib. Move only the remaining substrate solids;
     // animals retain their normal drive toward the translated shelter anchors.
-    for (const e of state.entityList) {
+    // Re-query after any scatter above: its toast/disturbance listeners run
+    // before this loop exactly as they ran before the old entityList loop.
+    for (const e of queryTypes(state, 'prop', nurseryRibScratch, 'list')) {
       if (e !== rib && e.alive !== false && e.data?.siteId === site.siteId
           && Number.isInteger(e.data.veilNurseryRib)) {
         e.pos.x += dx; e.pos.z += dz; e.physicsSleeping = false;
@@ -316,7 +325,7 @@ function tickNurseryRelocation(world, site, rec, fauna, dt) {
     const dx = next.x - relocation.center.x, dz = next.z - relocation.center.z;
     relocation.center = next;
     // The seven existing solids move; animal positions remain under their drive engine.
-    for (const e of world.state.entityList) {
+    for (const e of queryTypes(world.state, 'prop', nurseryRibScratch, 'list')) {
       if (e.alive !== false && e.data?.siteId === site.siteId && Number.isInteger(e.data.veilNurseryRib)) {
         e.pos.x += dx; e.pos.z += dz; e.physicsSleeping = false;
       }
@@ -420,9 +429,10 @@ function followWarmFreighterGrowth(world) {
 }
 function retireUnavailableWarmFreighterGrowth(world, owner) {
   if (owner?.siteWreckBinding?.(WARM_FREIGHTER_HOST.siteId)) return;
-  for (const row of (world.state?.world?.dressing?.rows || []).slice()) {
-    if (row.data?.warmFreighterHostMarkerId === WARM_FREIGHTER_HOST.markerId) dropDressingRow(world.state, row.id);
-  }
+  // R031: snapshot marker rows first (drop splices rows), drop in forward order.
+  for (const row of (world.state?.world?.dressing?.rows || [])
+    .filter((r) => r.data?.warmFreighterHostMarkerId === WARM_FREIGHTER_HOST.markerId))
+    dropDressingRow(world.state, row.id);
 }
 
 /** Current same-life physical host, never the old markerless map projection. */
@@ -812,7 +822,7 @@ export function materializeAlienEcology(world, sector, active, onlySites = null,
     // AE-188 false-fauna sites mint their own pings even below the sector threshold —
     // the scanner reports organisms the Empty Skin never had.
     if (!Array.isArray(active.pois)) active.pois = [];
-    const contrast = fittedFlag(state, 'filamentContrast');
+    const contrast = hasFittedModuleFlag(state, 'filamentContrast');
     const phantomPlan = planPhantomContacts(state, sector.id, rng);
     if (site.falseFauna) {
       for (let i = 0; i < 3; i += 1) {
@@ -1285,7 +1295,7 @@ export function handleAlienEcologyEvent(world, type, payload) {
       // AE-168 (G14): a Resonant Massline's strike carries a dead-matter signature —
       // dormant fauna do not read the beam as a threat. The fitted gate keeps the quiet-work
       // contract for both kinds.
-      if (fittedFlag(state, 'resonantMassline')) break;
+      if (hasFittedModuleFlag(state, 'resonantMassline')) break;
       const sectorId = payload.sectorId;
       if (!sectorId) break;
       // Sector-membership lane — O(sector bucket) instead of the fauna lane + filter;
@@ -1450,7 +1460,7 @@ export function handleAlienEcologyEvent(world, type, payload) {
       if (dockIntentStatus(state, payload) === 'stale') break;
       // AE-125 (G08): a fitted Hull Purge Ring fires once per berth — fouled hulls leave clean.
       const ae = ensureAlienEcologyState(state);
-      if (!fittedFlag(state, 'hullPurgeRing')) break;
+      if (!hasFittedModuleFlag(state, 'hullPurgeRing')) break;
       for (const entity of indexedTypeScan(state, 'fauna')) {
         const eco = entity?.data?.ecology;
         if (eco?.speciesId === 'hull_leech' && eco.attachTargetId === state.playerId) {
@@ -1703,7 +1713,7 @@ export function refreshAlienLabels(world) {
     else e.data.name = label;
     // AE-127 (G12): a fitted Relay Needle resolves coherent emitters — relay organisms
     // report their broadcast status instead of a bare contact tier.
-    if (species.relay && fittedFlag(state, 'relayNeedle')) {
+    if (species.relay && hasFittedModuleFlag(state, 'relayNeedle')) {
       const r = e.data.ecology.siteId && ae.sites[e.data.ecology.siteId];
       const coherent = r ? (r.relaySevered !== true && r.state !== 'severed') : true;
       e.data.scanLabel = `${e.data.scanLabel} — RELAY ${coherent ? 'COHERENT' : 'SEVERED'}`;
@@ -1889,7 +1899,7 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
     }
 
     // AE-122 (G06): a fitted coherence meter reports the local field once a second.
-    if (fittedFlag(state, 'coherenceMeter')) {
+    if (hasFittedModuleFlag(state, 'coherenceMeter')) {
       ae._cohT = (ae._cohT || 0) + dt;
       if (ae._cohT >= 1) {
         ae._cohT = 0;
@@ -1930,7 +1940,7 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
 
     // AE-077/122 — biohazard lots breathe on the manifest: unsealed custody feeds hull
     // exposure. A Quarantine Locker makes the hold airtight.
-    if (!fittedFlag(state, 'quarantineLocker')) {
+    if (!hasFittedModuleFlag(state, 'quarantineLocker')) {
       const cargo = state.player && state.player.cargo;
       if (cargo && cargo.items) {
         let bioUnits = 0;
@@ -2065,7 +2075,7 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
             }
           }
         }
-        if (fittedFlag(state, 'echoRecorder')) {
+        if (hasFittedModuleFlag(state, 'echoRecorder')) {
           if (!Array.isArray(ae.echoLog)) ae.echoLog = [];
           ae.echoLog.push({ sectorId, t: now, sites: pulsing.map((s) => s.siteId) });
           if (ae.echoLog.length > 32) ae.echoLog.shift();
@@ -2269,7 +2279,7 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
       }
       // AE-171 (G03): a fitted Host-Memory Cartography module resolves the site’s host
       // structure the first time the long band is crossed.
-      if (fittedFlag(state, 'hostMapReveal') && dSite < site.arrivalBands.long && !rec.beats.hostMap) {
+      if (hasFittedModuleFlag(state, 'hostMapReveal') && dSite < site.arrivalBands.long && !rec.beats.hostMap) {
         rec.beats.hostMap = true;
         recordContaminationKnowledge(state, sectorId,
           `${site.name}: host hull mapped — ${site.strainId || 'strainless'} architecture`);
@@ -2281,9 +2291,11 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
     }
 
     // AE-056 signal decay: rupture/feed signals live ~30s in the record.
-    if (rec.signals && rec.signals.length) {
-      rec.signals = rec.signals.filter((s) => now - s.t < 30);
-    }
+    // R031: filter allocates a fresh array every tick even when nothing has
+    // expired; only replace the array when a signal actually aged out (the
+    // negated keep-predicate, so a non-finite t ages out exactly as before).
+    // Readers always re-read rec.signals, and producers push into it in place.
+    if (rec.signals?.some((s) => !(now - s.t < 30))) rec.signals = rec.signals.filter((s) => now - s.t < 30);
 
     const predatorAlive = predatorSiteIds.has(site.siteId);
     applySiteFoodWeb(rec, fauna, site.siteId, Math.floor(Number(now) || 0));
@@ -4111,7 +4123,7 @@ function fireClaimTorches(world, sectorId, now, target) {
   const rec = siteRecord(state, NURSERY_CLAIM_CREW.siteId);
   rec.signals.push({ kind: 'agitation', pos: { x: target.x, z: target.z }, t: now });
   if (rec.signals.length > 16) rec.signals.shift();
-  for (const e of state.entityList) {
+  for (const e of queryTypes(state, 'fauna', claimFaunaScratch, 'list')) {
     if (!e || e.alive === false || e.type !== 'fauna' || !e.data || !e.data.ecology) continue;
     if (e.data.ecology.siteId !== NURSERY_CLAIM_CREW.siteId) continue;
     const eco = e.data.ecology;

@@ -41,6 +41,7 @@ import { deferSectorEnterMaterialization, deferredEnterNow } from '../core/secto
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { hash32 } from '../core/rng.js';
 import { isPlayerWanted } from './heat.js';
+import { queryLane } from '../core/entityQuery.js';
 import { LAWFUL_STATION_FACTIONS } from '../data/factions/index.js';
 import { syncCinderReceivingScene } from '../missions/cinderReceivingScene.js';
 export function rookBoothSpec() {
@@ -689,6 +690,58 @@ export function createRookBooth() {
       this._popup(`rook_quote_${e.id}_${seq}`, stand.sender,
         `Hold it steady. Book reads ${appraisal.gradeId} — I open at ${opener} cr.${warn}`, 8);
     },
+    /** One wreck's census beat, in roster order: walk-off lapse out of every ring,
+     *  warrant refusal at Rook's, negotiation dwell/close on an open offer, or the
+     *  take-it-or-leave-it sale. The eligibility gate stays here — the wrecks lane the
+     *  caller harvested is type-only and carries ineligible hulls as well. */
+    _censusWreck(s, e, market, flags, wanted, now, dt) {
+      if (!rookBoothEligible(e)) return;
+      const d = e.data || (e.data = {});
+      const offer = this._openOffer(d);
+      const spot = this._ringSpot(e);
+      if (!spot) {
+        // Out of every ring: an open offer dies as a walk-off the book remembers.
+        if (offer) this._lapseOffer(s, e, d, 'walked', market);
+        return;
+      }
+      const { stand, check } = spot;
+      if (offer && offer.stand !== stand.id) {
+        // Hauled across the dock to the other pad mid-negotiation — the offer lapses,
+        // and this pad counts it as a fresh arrival below.
+        this._lapseOffer(s, e, d, 'walked', market);
+      }
+      if (!check.arrived) return; // inside the yard but still moving — no sale, no lapse
+      const liveOffer = this._openOffer(d);
+      if (stand.refusesWanted && wanted) {
+        if (liveOffer) this._lapseOffer(s, e, d, 'warrant', market);
+        this._refuseWanted(s, e, market.stands[stand.id], now);
+        return;
+      }
+      const book = market.stands[stand.id];
+      const appraisal = appraiseHull(stand, e, s, book);
+      if (liveOffer) {
+        if (now - liveOffer.postedAt > OFFER_TTL_S) {
+          this._lapseOffer(s, e, d, 'stale', market);
+        } else {
+          this._negotiate(s, e, d, stand, book, liveOffer, now, dt, appraisal);
+          return;
+        }
+      }
+      const tier = rookStandTier(book);
+      if (stand.haggles && tier >= 1) {
+        this._postOffer(s, e, d, stand, market, appraisal, now);
+        return;
+      }
+      // Take-it-or-leave-it: the quiet line's only posture, and Rook's toward a hull
+      // whose seller the book does not know yet. The skim is the quiet line's cut —
+      // the quote on the slip is what the scale said, not what the hand pays.
+      const skim = stand.id === QUIET_STAND.id
+        ? (tier >= 2 ? stand.skimBest : tier >= 1 ? stand.skimRegular : stand.skim)
+        : 1;
+      const payout = Math.max(stand.minPayoutCr, Math.round(appraisal.quoteCr * skim));
+      this._closeSale(s, e, d, stand, book, appraisal, payout, 0);
+      this._maybeAnnounceQuiet(s, flags, market);
+    },
     /** The calendar delivery pass: any eligible wreck at rest inside a market ring is
      *  freight on the pad — towed, shoved or drifted, the book does not ask how it got
      *  there. What the book does with it depends on the stand that owns the ring, the
@@ -709,53 +762,20 @@ export function createRookBooth() {
       // it is presentation only; the loop below still owns the physical take.
       syncCinderReceivingScene(s, this.bus, QUIET_STAND);
       const wanted = isPlayerWanted(s);
-      for (const e of s.entityList || []) {
-        if (!rookBoothEligible(e)) continue;
-        const d = e.data || (e.data = {});
-        const offer = this._openOffer(d);
-        const spot = this._ringSpot(e);
-        if (!spot) {
-          // Out of every ring: an open offer dies as a walk-off the book remembers.
-          if (offer) this._lapseOffer(s, e, d, 'walked', market);
-          continue;
+      // The wrecks lane (list order) holds every eligible row; _censusWreck keeps the
+      // eligibility gate because the lane is type-only. Removal is deferred (alive=false),
+      // so the list only grows during the pass: a hull a sale listener spawns lands past
+      // the snapshot's end, and the tail walk censuses it in this pass, after the
+      // snapshot, exactly where the old live-array walk reached it.
+      const list = s.entityList;
+      const start = Array.isArray(list) ? list.length : 0;
+      for (const e of queryLane(s, 'wrecks', [], 'list')) {
+        this._censusWreck(s, e, market, flags, wanted, now, dt);
+      }
+      if (Array.isArray(list)) {
+        for (let i = start; i < list.length; i++) {
+          this._censusWreck(s, list[i], market, flags, wanted, now, dt);
         }
-        const { stand, check } = spot;
-        if (offer && offer.stand !== stand.id) {
-          // Hauled across the dock to the other pad mid-negotiation — the offer lapses,
-          // and this pad counts it as a fresh arrival below.
-          this._lapseOffer(s, e, d, 'walked', market);
-        }
-        if (!check.arrived) continue; // inside the yard but still moving — no sale, no lapse
-        const liveOffer = this._openOffer(d);
-        if (stand.refusesWanted && wanted) {
-          if (liveOffer) this._lapseOffer(s, e, d, 'warrant', market);
-          this._refuseWanted(s, e, market.stands[stand.id], now);
-          continue;
-        }
-        const book = market.stands[stand.id];
-        const appraisal = appraiseHull(stand, e, s, book);
-        if (liveOffer) {
-          if (now - liveOffer.postedAt > OFFER_TTL_S) {
-            this._lapseOffer(s, e, d, 'stale', market);
-          } else {
-            this._negotiate(s, e, d, stand, book, liveOffer, now, dt, appraisal);
-            continue;
-          }
-        }
-        const tier = rookStandTier(book);
-        if (stand.haggles && tier >= 1) {
-          this._postOffer(s, e, d, stand, market, appraisal, now);
-          continue;
-        }
-        // Take-it-or-leave-it: the quiet line's only posture, and Rook's toward a hull
-        // whose seller the book does not know yet. The skim is the quiet line's cut —
-        // the quote on the slip is what the scale said, not what the hand pays.
-        const skim = stand.id === QUIET_STAND.id
-          ? (tier >= 2 ? stand.skimBest : tier >= 1 ? stand.skimRegular : stand.skim)
-          : 1;
-        const payout = Math.max(stand.minPayoutCr, Math.round(appraisal.quoteCr * skim));
-        this._closeSale(s, e, d, stand, book, appraisal, payout, 0);
-        this._maybeAnnounceQuiet(s, flags, market);
       }
     },
   };

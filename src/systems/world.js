@@ -1277,10 +1277,7 @@ export const world = {
     // (world, epoch) fences retire it cleanly once a newer serial is minted.
     this._activeEnter = null;
     if (opts && opts.defer === true) {
-      // Deferred lane for the gate/drive jump tunnel: mint the chunked producer now;
-      // _tickJumping drains ENTER_DEFER_STEPS_PER_TICK phase bricks per tunnel tick
-      // and runs the atomic 'enter-pre-emit' emit tail on the arrival step. Returns
-      // the drain record, not the sector bag — the caller reads rec.result.
+      // Plan under the tunnel, then authorize the live mutation on arrival.
       const rec = this._activeEnter = {
         toSectorId: sectorId,
         via: opts.via || null,
@@ -1289,11 +1286,15 @@ export const world = {
           ? opts.fromSectorId
           : (this.state && this.state.world ? this.state.world.currentSectorId || null : null),
         opts,
-        gen: this.enterSectorChunked(sectorId, opts),
+        jump: opts.jumpOwner ?? null,
         phase: 'materialize',
         done: false,
         result: undefined,
       };
+      rec.gen = this.enterSectorChunked(sectorId, { ...opts, ownsEnter: () =>
+        this._activeEnter === rec && rec.world === this.state.world
+        && (!rec.jump || (this.state.jump === rec.jump && rec.jump.state === 'JUMPING'
+          && rec.jump.targetSectorId === rec.toSectorId && rec.jump.via === rec.via)) });
       return rec;
     }
     // Sync lane: drain the generator twin — every batch inline, identical order.
@@ -1313,15 +1314,8 @@ export const world = {
   },
 
   /**
-   * Fixed-step drain for the deferred enter lane (gate/drive jump tunnels). The
-   * generator mints on the first tunnel tick and advances at most maxSteps phase
-   * bricks per call — sim-time driven, no wall clock. holdTail parks at the
-   * producer's 'enter-pre-emit' yield so the sector:enter emit tail stays atomic:
-   * the next next() after that yield runs discovery, membership, and sector:enter
-   * in one unbroken step, exactly like the sync lane's final drain. The update
-   * safety lane passes holdTail=false — a parked producer that outlived its jump
-   * still owns a live epoch and must land rather than leave the world
-   * half-transitioned.
+   * Park a jump at the last reversible step. A parked generator owns no live
+   * entities and is safe to discard if its tunnel is cancelled or replaced.
    */
   _drainDeferredSectorEnter(maxSteps = ENTER_DEFER_STEPS_PER_TICK, holdTail = true) {
     const rec = this._activeEnter;
@@ -1356,7 +1350,7 @@ export const world = {
    */
   _jumpEnterRecord(jump, state) {
     const rec = this._activeEnter;
-    if (rec && rec.world === state.world
+    if (rec && rec.world === state.world && rec.jump === jump
       && rec.toSectorId === jump.targetSectorId
       && rec.via === jump.via) {
       return rec;
@@ -1364,7 +1358,7 @@ export const world = {
     if (rec) this._activeEnter = null;
     if (!jump || jump.state !== 'JUMPING' || !jump.targetSectorId) return null;
     return this.enterSector(jump.targetSectorId, {
-      fromJump: true,
+      fromJump: true, jumpOwner: jump,
       via: jump.via,
       fromSectorId: jump._departedSectorId != null
         ? jump._departedSectorId
@@ -1388,7 +1382,7 @@ export const world = {
     for (let i = 0; i < limit; i++) {
       const step = active.gen.next();
       if (step.done) {
-        this._activeContinuousEnter = null;
+        if (this._activeContinuousEnter === active) this._activeContinuousEnter = null;
         return false;
       }
     }
@@ -1414,13 +1408,6 @@ export const world = {
     // sector inside one of those gaps must not let this stale producer publish later.
     const producerWorld = state.world;
 
-    // Capture the pre-transition occupant cohort before exit listeners, residency
-    // materialization, or any yield can mint arrivals. Tick/time cannot distinguish
-    // two bodies created within the same simulation beat. Invalid counters fail closed.
-    const payloadGenerationCutoff = Number.isSafeInteger(state.nextOccupantGeneration)
-      && state.nextOccupantGeneration > 0 ? state.nextOccupantGeneration : null;
-
-    this._ensureResidencyState();
     const fromSectorId = opts.fromSectorId != null ? opts.fromSectorId : (state.world.currentSectorId || null);
     const continuous = !!opts.continuous;
     const noTeleport = continuous || !!opts.noTeleport;
@@ -1428,39 +1415,61 @@ export const world = {
     const placePlayer = !noTeleport && opts.placePlayer !== false;
 
     const prevSectorId = state.world.currentSectorId || null;
-    // Mint this producer's enter epoch before any yield or emit. Sector-changing enters
-    // used to mint at the departure boundary and same-sector enters at the emit tail,
-    // so a deferred residency queue minted mid-plan read the PREVIOUS enter's serial as
-    // live — a drain resuming under a same-sector refresh then saw a serial it could
-    // never match. One mint up front gives every drain this producer spawns the same
-    // (world, epoch, queue) identity for the whole run. The run-scoped monotonic still
-    // mints before cleanup/exit, so deferred-enter FIFO payloads and replay-suppression
-    // keep their exact mismatch semantics; a nested enter or restore mints over it.
+    // Entry point for jump/boot placement (galactic-global). Continuous path leaves pose alone.
+    // Computed before residency so placePlayer/gate tight-cap neighbor ranking uses the
+    // destination entry pose — not the pre-teleport player position.
+    const rec = state.world.residentSectors && state.world.residentSectors[sectorId];
+    const epoch = rec && Number.isFinite(rec.epoch) ? rec.epoch : 0;
+    const entryRng = this.helpers.mulberry32(this.helpers.hash32(state.meta.seed, sectorId, epoch, 'entry'));
+    const entryPoint = this._entryPointFor(sector, fromSectorId, entryRng, opts.opening === true);
+    // Membership + residency plan (materialize FULL current + REDUCED neighbors, evict over cap).
+    const reason = arenaOnly ? 'swarm-arena' : continuous
+      ? 'free_flight'
+      : (opts.fromJump ? (opts.via || 'jump') : 'enter');
+    // placePlayer: rank from destination entry. Free-flight / noTeleport: rank from live player pose.
+    const focusGlobal = placePlayer
+      ? { x: entryPoint.x, z: entryPoint.z }
+      : (this._playerGlobalPos() || sectorGlobalOrigin(sectorId));
+    // Only live crossings are interruptible. Rank residents without changing
+    // the current epoch, bags, payloads, jobs or pending queue. A parked tunnel
+    // can be replaced by another jump to the very same destination.
+    const staged = typeof opts.ownsEnter === 'function';
+    let prepared = null;
+    if (staged) {
+      const originEpoch = producerWorld.enterSerial;
+      if (!opts.ownsEnter()) return null;
+      prepared = this._planResidents(sectorId, focusGlobal);
+      yield 'enter-pre-emit';
+      if (!opts.ownsEnter() || state.world !== producerWorld || producerWorld.enterSerial !== originEpoch
+          || producerWorld.currentSectorId !== prevSectorId) return null;
+    }
+
+    // Accept before the first live write. Boot/restore keep their chunked
+    // materialization; a live crossing installs the current bag in one step
+    // and leaves the existing neighbor queue to spread the rest across ticks.
+    this._ensureResidencyState();
     state.enterSerialSeq = (Number(state.enterSerialSeq) || 0) + 1;
-    state.world.enterSerial = state.enterSerialSeq;
+    const producerEpoch = state.world.enterSerial = state.enterSerialSeq;
+    const superseded = () => state.world !== producerWorld || producerWorld.enterSerial !== producerEpoch
+      || (staged && !opts.ownsEnter());
+    // Capture the pre-transition occupant cohort before exit listeners, residency
+    // materialization, or spawn listeners can mint arrivals. Tick/time cannot distinguish
+    // two bodies created within the same simulation beat. Invalid counters fail closed.
+    const payloadGenerationCutoff = Number.isSafeInteger(state.nextOccupantGeneration)
+      && state.nextOccupantGeneration > 0 ? state.nextOccupantGeneration : null;
+
     if (prevSectorId && prevSectorId !== sectorId) {
       this._clearAdoptedSalvorApproachState(state);
-      const departingWorld = state.world;
-      const enterEpoch = state.world.enterSerial;
       // Retire only the captured departing cohort before exit listeners or destination
       // residency can see it. The later enter listener keeps its generation fence for
       // sliced delivery and arrivals minted after this boundary.
-      handlePayloadSectorTransition(state, this.helpers, { enterEpoch, payloadGenerationCutoff });
+      handlePayloadSectorTransition(state, this.helpers, { enterEpoch: producerEpoch, payloadGenerationCutoff });
       // Canonical removal can synchronously reset or re-enter the world. Never continue
       // this now-stale transition over the replacement run or sector.
-      if (state.world !== departingWorld || state.world.enterSerial !== enterEpoch
-        || state.world.currentSectorId !== prevSectorId) return null;
+      if (superseded() || state.world.currentSectorId !== prevSectorId) return null;
       this.bus.emit('sector:exit', { sectorId: prevSectorId, continuous, noTeleport });
-      if (state.world !== departingWorld || state.world.enterSerial !== enterEpoch
-        || state.world.currentSectorId !== prevSectorId) return null;
+      if (superseded() || state.world.currentSectorId !== prevSectorId) return null;
     }
-
-    // The serial is final for this producer — it was minted above before the first
-    // possible yield. Any later reset, replacement world or nested enter changes it.
-    const producerEpoch = state.world.enterSerial;
-    const superseded = () => state.world !== producerWorld
-      || state.world.enterSerial !== producerEpoch;
-
     // Discovery overlay bookkeeping (§3.8) — entering reveals the sector + one hop.
     // Free-flight membership jitter must not inflate visitedCount — and neither must a save
     // restore: the session you continue was already in this sector, it never left.
@@ -1471,33 +1480,16 @@ export const world = {
       if (!continuous && opts.restoredSession !== true) disc.visitedCount = (disc.visitedCount || 0) + 1;
     }
 
-    // Corridor-global outer fence (not a per-sector disk trap). Non-corridor intentional
-    // enters still get a sector-local soft fence so legacy far systems stay bounded.
     this._applyPlayableBounds(sectorId);
-
-    // Entry point for jump/boot placement (galactic-global). Continuous path leaves pose alone.
-    // Computed before residency so placePlayer/gate tight-cap neighbor ranking uses the
-    // destination entry pose — not the pre-teleport player position.
-    const rec = state.world.residentSectors && state.world.residentSectors[sectorId];
-    const epoch = rec && Number.isFinite(rec.epoch) ? rec.epoch : 0;
-    const entryRng = this.helpers.mulberry32(this.helpers.hash32(state.meta.seed, sectorId, epoch, 'entry'));
-    const entryPoint = this._entryPointFor(sector, fromSectorId, entryRng, opts.opening === true);
     state.world.entryPoint = entryPoint;
-
-    // Membership + residency plan (materialize FULL current + REDUCED neighbors, evict over cap).
-    const reason = arenaOnly ? 'swarm-arena' : continuous
-      ? 'free_flight'
-      : (opts.fromJump ? (opts.via || 'jump') : 'enter');
-    // placePlayer: rank from destination entry. Free-flight / noTeleport: rank from live player pose.
-    const focusGlobal = placePlayer
-      ? { x: entryPoint.x, z: entryPoint.z }
-      : (this._playerGlobalPos() || sectorGlobalOrigin(sectorId));
     // _applyResidencyPlan is the observability seam (tests/tools wrap it to inspect plan opts):
     // an own-property override still intercepts the enter and just collapses that call's yields.
     const planOpts = {
       reason,
       noTeleport,
       focusGlobal,
+      prepared,
+      sliceNeighbors: staged,
       restoreDurableRecords: opts.restoreDurableRecords === true,
       // Producer identity for every brick/queue the plan mints: a nested enter or
       // restore inside one of the plan's own yields supersedes it mid-flight.
@@ -1507,7 +1499,7 @@ export const world = {
     // own run systems supply bodies; there is no campaign residency plan to drain.
     if (arenaOnly) {
       this._pendingResidency = [];
-    } else if (this._applyResidencyPlan !== world._applyResidencyPlan) {
+    } else if (staged || this._applyResidencyPlan !== world._applyResidencyPlan) {
       this._applyResidencyPlan(sectorId, planOpts);
     } else {
       // Resume-gated delegation: each paint point re-checks the producer before the
@@ -1547,12 +1539,11 @@ export const world = {
     }
     this._flushPendingSpawns(sectorId, sector);
 
-    // One paint point before the atomic emit tail — sector:enter listeners see a fully
-    // materialized world either way, but the restore lane gets to paint between spawn bricks.
-    yield 'enter-pre-emit';
-    // The paint gap can host a nested reset/enter; never publish the stale emitter's
-    // membership or sector:enter payload under the replacement world's current serial.
-    if (superseded()) return null;
+    // Boot and restore can still paint between spawning and the event tail.
+    if (!staged) {
+      yield 'enter-pre-emit';
+      if (superseded()) return null;
+    }
 
     if (firstVisit) {
       this.bus.emit('sector:discovered', { sectorId });
@@ -1579,8 +1570,7 @@ export const world = {
     // The sequence lives on the state root, not the world record: New Game replaces
     // state.world wholesale, so a per-world counter restarts at 1 and a pending emit tail
     // carrying epoch 1 would alias into the fresh world. A run-scoped monotonic keeps every
-    // pre-reset payload mismatched forever. Every enter now mints once at producer start
-    // (before the exit/plan yields), so enterEpoch is already this producer's own.
+    // pre-reset payload mismatched forever. Each enter mints once at acceptance.
     const enterPayload = {
       sectorId, sector, entryPoint, firstVisit, continuous, noTeleport,
       enterEpoch: state.world.enterSerial,
@@ -1669,6 +1659,23 @@ export const world = {
     };
   },
 
+  _planResidents(membershipSectorId, focus) {
+    const state = this.state;
+    const previousTiers = new Map();
+    for (const id of Object.keys(state.world.residentSectors || {})) {
+      previousTiers.set(id, state.world.residentSectors[id].tier);
+    }
+    const plan = planMaterializedResidents(
+      membershipSectorId,
+      focus,
+      previousTiers,
+      RESIDENCY_MATERIALIZED_CAP,
+      (id) => this._neighborLookup(id),
+    );
+
+    return { previousTiers, plan };
+  },
+
   /**
    * Apply FULL/REDUCED/RECORD_ONLY plan for membership. Materializes missing residents,
    * demotes extras, never global-wipes, never touches the player.
@@ -1695,17 +1702,13 @@ export const world = {
     const focus = opts.focusGlobal
       || this._playerGlobalPos()
       || sectorGlobalOrigin(membershipSectorId);
-    const previousTiers = new Map();
-    for (const id of Object.keys(state.world.residentSectors)) {
-      previousTiers.set(id, state.world.residentSectors[id].tier);
-    }
-    const plan = planMaterializedResidents(
-      membershipSectorId,
-      focus,
-      previousTiers,
-      RESIDENCY_MATERIALIZED_CAP,
-      (id) => this._neighborLookup(id),
-    );
+    // An earlier crossing's queued neighbors can finish during this tunnel.
+    // Re-rank only if their actual tiers differ from the staged snapshot.
+    const staged = opts.prepared?.previousTiers;
+    const residents = state.world.residentSectors;
+    const unchanged = staged && Object.keys(residents).length === staged.size
+      && Array.from(staged).every(([id, tier]) => residents[id]?.tier === tier);
+    const { previousTiers, plan } = unchanged ? opts.prepared : this._planResidents(membershipSectorId, focus);
 
     // Retire only FULL combat/dressing from sectors that are losing FULL before the new FULL bag
     // requests capacity. Structural residents stay materialized, so there is no empty-world frame,
@@ -1806,7 +1809,7 @@ export const world = {
     // but callers may opt its non-membership plan entries into the deferred queue — the
     // restore generator drains them across its frame yields instead of in one chunk.
     if (opts.restoreDurableRecords === true) return opts.sliceNeighbors === true;
-    return !!(this.state && this.state.world && this.state.world.sliceArrival === true);
+    return opts.sliceNeighbors === true || this.state?.world?.sliceArrival === true;
   },
 
   /**
@@ -3000,21 +3003,33 @@ export const world = {
   },
 
   // Batch despawn: one index pass via the core multi-corpse helper; falls back to the
-  // per-entity walk when helpers are stubbed (minimal harnesses). Indices are normalized to
-  // highest-first — the reverse-walk order every caller used before. Every caller is a
+  // per-entity walk when helpers are stubbed (minimal harnesses). This funnel owns
+  // teardown order, so it normalizes exactly once here — highest-first, deduplicated —
+  // and hands the core the sortedUniqueDesc fast path only when the input already is
+  // strictly descending unique in-range integers (the reverse-walk producers). Every
+  // other shape (ascending durable-record strip, repeated or invalid indices) is
+  // normalized on a copy; the caller's array is never mutated. Every caller is a
   // residency-family teardown, so corpse emits carry reason:'sector_residency' like the
   // run_reset/save_restore/virtualize tags — a listener that can classify the transition
   // skips work it would otherwise pay per corpse inside the flush.
   _destroyEntitiesAtIndices(indices, opts) {
     if (!indices || indices.length === 0) return;
-    indices.sort((a, b) => b - a);
+    let ordered = indices;
+    let prev = Infinity;
+    let strictlyDesc = true;
+    for (let k = 0; k < indices.length; k++) {
+      const v = indices[k];
+      if (!Number.isInteger(v) || v < 0 || v >= 4294967295 || v >= prev) { strictlyDesc = false; break; }
+      prev = v;
+    }
+    if (!strictlyDesc) ordered = [...new Set(indices)].sort((a, b) => b - a);
     const reason = opts && opts.reason != null ? opts.reason : 'sector_residency';
     const removeAt = this.helpers && this.helpers.removeEntitiesAtIndices;
     if (typeof removeAt === 'function') {
-      removeAt(indices, { immediate: true, reason });
+      removeAt(ordered, { immediate: true, reason, sortedUniqueDesc: true });
       return;
     }
-    for (let k = 0; k < indices.length; k++) this._destroyEntityAtIndex(indices[k], reason);
+    for (let k = 0; k < ordered.length; k++) this._destroyEntityAtIndex(ordered[k], reason);
   },
 
   _stampHomeSector(ent, sectorId) {
@@ -3064,16 +3079,14 @@ export const world = {
     }
     if (now - this._membershipCandidate.sinceT < MEMBERSHIP_DWELL_S) return;
     this._membershipCandidate = null;
-    this._activeContinuousEnter = null;
-    this._activeContinuousEnter = {
-      toSectorId: next,
-      world: state.world,
-      gen: this.enterSectorChunked(next, {
-        continuous: true,
-        noTeleport: true,
-        fromSectorId: current,
-      }),
-    };
+    const active = this._activeContinuousEnter = { toSectorId: next, world: state.world };
+    active.gen = this.enterSectorChunked(next, {
+      continuous: true,
+      noTeleport: true,
+      fromSectorId: current,
+      ownsEnter: () => this._activeContinuousEnter === active && state.world === active.world
+        && state.mode === 'flight' && state.jump?.state !== 'JUMPING' && state.jump?.state !== 'CHARGING',
+    });
     this._drainContinuousSectorEnter(3);
   },
 
@@ -5943,11 +5956,10 @@ export const world = {
       case 'JUMPING':  this._tickJumping(dt, state); break;
       default: break;
     }
-    // A deferred enter that outlived its tunnel still owns a live epoch — finish
-    // it rather than leave the world half-transitioned (jump superseded mid-drain).
-    if (this._activeEnter && !this._activeEnter.done && jump.state !== 'JUMPING') {
-      this._drainDeferredSectorEnter(ENTER_DEFER_STEPS_PER_TICK, false);
-    }
+    // A cancelled tunnel cannot authorize a later arrival, even if the next
+    // jump uses the same destination and route.
+    if (this._activeEnter?.jump && (this._activeEnter.jump !== state.jump
+        || state.jump.state !== 'JUMPING')) this._activeEnter = null;
 
     const observeTick = (state.tick | 0) % WORLD_OBSERVE_SCAN_TICKS === 0;
     this._tickFrameOrigin(state);
@@ -7164,9 +7176,7 @@ export const world = {
     const ownsJump = () => state.world === departureWorld && state.jump === jump
       && jump.state === 'JUMPING' && jump.targetSectorId === target && jump.via === via;
 
-    // Deferred enter: minted on the first tunnel tick, then drained a fixed
-    // sim-step slice per tick — the residency plan's spawn bricks land under the
-    // blackout instead of the multi-frame-equivalent step the inline drain paid.
+    // Rank the destination during the tunnel. Live changes wait for arrival.
     const rec = this._jumpEnterRecord(jump, state);
     if (!ownsJump()) return;
     if (rec && !rec.done && rec.phase !== 'pre-emit') {
@@ -7175,13 +7185,7 @@ export const world = {
     }
     if (jump._jumpT < JUMPING_DURATION) return;
     jump.blend = 0;
-    // Short-jump deficit: the nominal tunnel ending before the drain parks never
-    // pays the remainder atomically — this hold stretches JUMPING (blend stays
-    // pinned at 1, so the blackout covers the overrun) and each later tick keeps
-    // draining ENTER_DEFER_STEPS_PER_TICK bricks. The emit tail stays atomic:
-    // once materialization parks at the generator's 'enter-pre-emit' boundary,
-    // one step runs the whole tail (discovery → world:membership → sector:enter)
-    // exactly like the sync lane's final drain call — bounded, no spawn bricks.
+    // The emit tail starts only at the reversible boundary.
     if (rec && !rec.done && rec.phase !== 'pre-emit') return;
 
     const fromSectorId = originSectorId != null
@@ -7203,13 +7207,11 @@ export const world = {
     } else {
       // rec==null only when no parked producer was minted — a mid-tunnel
       // supersession cleared it, or a harness swapped enterSector for a sync
-      // stub. Mint through the deferred lane so a real producer still drains in
-      // bounded bricks under the blackout: the hold above then stretches the
-      // tunnel until it parks at 'enter-pre-emit', and the atomic emit tail
-      // runs on a later arrival step exactly like the parked-record path. A
+      // stub. A fresh producer ranks the destination now and commits on
+      // a later arrival step through the ordinary parked-record path. A
       // non-record return is a stub's sync contract — the bag is the entered
       // result verbatim.
-      const minted = this.enterSector(target, { fromJump: true, via, fromSectorId, defer: true });
+      const minted = this.enterSector(target, { fromJump: true, via, fromSectorId, defer: true, jumpOwner: jump });
       if (minted && typeof minted === 'object' && minted.toSectorId === target
         && minted.gen && typeof minted.gen.next === 'function'
         && this._activeEnter === minted) {

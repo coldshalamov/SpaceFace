@@ -7,6 +7,8 @@ import { SweptSurfaceBatch, createForceSurfacePrecompileMesh } from '../src/rend
 import { IMPACT_KIND, WeaponDischargePool } from '../src/render/forceLanguage/weaponDischargePool.js';
 import { WeaponVfxPresenter } from '../src/render/weapons/presenter.js';
 import { listWeaponRecipes, resolveWeaponRecipe } from '../src/render/weapons/recipes.js';
+import { composeEffect, PLAIN_BOLT_KEY, powerIdentity, WEAPON_DRAW_VARIANTS, weaponDrawKey, weaponEffect,
+  weaponIdentity } from '../src/data/vfxProfiles.js';
 
 const field=(kind,id=kind)=>({id,kind,center:{x:30,z:-25},dir:{x:1,z:0},radius:kind==='seed'?42:190,halfWidth:52,halfAngleRad:.56,engaged:true});
 const state=(active=[])=>({simTime:0,fields:{active},settings:{video:{}},massSeed:{seedId:'one',phase:'active',lockAt:0,activeAt:1,warnAt:4,expireAt:7}});
@@ -22,6 +24,39 @@ test('five tool signatures are distinct; unknown tools never impersonate gravity
  for(const s of Object.values(FIELD_SIGNATURES))assert.ok(FORCE_FAMILIES[s.family]);
  assert.ok(Object.isFrozen(FIELD_SIGNATURES.seed));
 });
+
+test('every weapon recipe keeps its contact dialect, wire number and public lookup',()=>{
+ // Wire order is the packet format. The dialect picks the contact blades in WeaponDischargePool.
+ const rows=[['pulse-bolt','coherent'],['thermal-bolt','propulsion'],['autocannon','kinetic'],['flak','kinetic'],
+  ['railgun','kinetic'],['siege-lance','coherent'],['disruptor','induction'],['concussion-slug','kinetic'],
+  ['missile','propulsion'],['torpedo','propulsion'],['continuous-beam','coherent'],['incinerator-beam','coherent'],
+  ['vector-mine','metric'],['filament','coherent'],['field-ring','metric'],['filament-latch','metric'],
+  ['well-collar','metric'],['wedge','kinetic'],['sticky-charge','reactive'],['primer-arc','induction'],
+  ['cooker-seam','propulsion'],['driver-slug','kinetic'],['ricochet-disc','kinetic'],['return-glaive','coherent'],
+  ['singularity-mortar','metric'],['debris-orbit','metric'],['flame-fan','propulsion'],['bank-stream','coherent'],
+  ['tumbler-bolt','metric']];
+ assert.deepEqual(WEAPON_DRAW_VARIANTS,rows.map(r=>r[0]));
+ for(const [variant,dialect] of rows){
+  assert.equal(weaponSignature(variant).family,dialect,variant);
+  assert.equal(weaponEffect(variant).variant,variant);assert.ok(Object.isFrozen(weaponEffect(variant).contact));
+ }
+ assert.equal(weaponDrawKey('wpn_autocannon_s'),3);assert.equal(PLAIN_BOLT_KEY,255);
+ assert.equal(weaponDrawKey('custom_unknown_gun'),PLAIN_BOLT_KEY);
+ assert.equal(weaponIdentity('wpn_autocannon_s').recipe,weaponEffect('autocannon'));
+ assert.equal(powerIdentity('well'),powerIdentity('pull'));assert.equal(powerIdentity('pull').recipe.family,'gravity');
+ assert.equal(weaponEffect('unknown'),null);
+});
+
+test('secondary layers fill only what the primary leaves open; a variation never edits its source',()=>{
+ const lance=weaponEffect('siege-lance');
+ assert.equal(lance.force,'coherent','the primary family speaks first');
+ assert.equal(lance.contact.strokes,weaponEffect('railgun').contact.strokes,'metal spall comes from the kinetic layer');
+ const pull=powerIdentity('pull').recipe,slow=composeEffect(pull,{stages:{igniteS:.6}});
+ assert.equal(slow.stages.igniteS,.6);assert.equal(slow.stages.releaseS,pull.stages.releaseS);
+ assert.equal(pull.stages.igniteS,.15);
+ assert.throws(()=>composeEffect('magic'),/unknown effect family/);
+});
+
 for(const kind of Object.keys(FIELD_SIGNATURES))test(`${kind}: actual surfaces, no Points, finite geometry descriptors, one pooled mesh`,()=>{
  const scene=new THREE.Scene(),owner=new FieldForcePresentation(scene),s=state([field(kind)]);prime(owner,s);
  assert.equal(scene.children.length,1);assert.equal(owner.mesh.isInstancedMesh,true);

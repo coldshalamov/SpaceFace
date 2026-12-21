@@ -538,8 +538,14 @@ export function marketTradeNoteHtml({ note = '', qty = 0, limit = 0, limitFactor
     : '';
   return `${escapeHtml(note)}${offer}`;
 }
-export function marketTradeHtml({ mode, qty, canAct, receiptHtml, totalLabel = '', totalText = '', note = '', limit = 0, limitFactor = '', repeatRemainder = null }) {
+export function marketTradeHtml({ mode, qty, canAct, receiptHtml, totalLabel = '', totalText = '', note = '', limit = 0, limitFactor = '', repeatRemainder = null, buyText = '', sellText = '' }) {
   const noteHtml = marketTradeNoteHtml({ note, qty, limit, limitFactor });
+  // The two prices this ticket trades at stand at its head (they were the brief's cells, away from the
+  // control that acts on them): the side being traded wears the chosen mark.
+  const prices = buyText || sellText
+    ? `<dl class="sx-trade__prices"><div class="sx-mkt-brief__cell${mode === 'buy' ? ' is-live' : ''}"><dt>Buy here</dt><dd data-trade-price="buy">${escapeHtml(buyText || '—')}</dd></div>` +
+      `<div class="sx-mkt-brief__cell${mode === 'sell' ? ' is-live' : ''}"><dt>Sell here</dt><dd data-trade-price="sell">${escapeHtml(sellText || '—')}</dd></div></dl>`
+    : '';
   const word = side => {
     const live = side === mode;
     return `<li><button type="button" class="k-word k-word--emph sx-seg__btn sx-trade__go sx-trade__go--${side}${live ? ' is-on k-word--primary' : ''}" data-mode="${side}" aria-pressed="${live}"${live ? ` data-go${canAct ? '' : ' disabled'} aria-describedby="sx-trade-note"` : ''}>${live ? `${side === 'buy' ? 'Buy' : 'Sell'} ${fmt(qty)}` : side === 'buy' ? 'Buy' : 'Sell'}</button></li>`;
@@ -548,7 +554,7 @@ export function marketTradeHtml({ mode, qty, canAct, receiptHtml, totalLabel = '
   return `<div class="sx-trade"><div class="sx-qty">${qtyDialSvg({ qty, limit })}
     <label class="k-caps sx-qty__k" for="sx-market-qty">Quantity</label><input id="sx-market-qty" class="k-input k-input--num sx-qty__in" type="text" inputmode="numeric" value="${escapeHtml(qty)}" aria-label="Quantity"/>
     <ul class="k-words k-words--row sx-qty__words"><li><button type="button" class="k-word k-word--body sx-qty__b" data-q="-1">Fewer</button></li><li><button type="button" class="k-word k-word--body sx-qty__b" data-q="1">More</button></li><li><button type="button" class="k-word k-word--body sx-qty__max" data-q="max">Max</button></li>${repeatRemainder && Math.floor(Number(repeatRemainder.qty) || 0) > 0 ? `<li><button type="button" class="k-word k-word--body sx-qty__b sx-trade__repeat" data-repeat-remainder="1" aria-label="Repeat remainder, ${fmt(repeatRemainder.qty)} units unfilled from the partial fill">Repeat remainder (${fmt(repeatRemainder.qty)})</button></li>` : ''}</ul></div>
-    <div class="so-trade-total"><span data-trade-total-label>${escapeHtml(totalLabel)}</span><strong data-trade-total>${escapeHtml(totalText)}</strong></div>
+    <div class="so-trade-total">${prices}<span data-trade-total-label>${escapeHtml(totalLabel)}</span><strong data-trade-total>${escapeHtml(totalText)}</strong></div>
     <details class="so-trade-breakdown"><summary>Quote breakdown <span>Live · includes price impact</span></summary><ul class="k-rows sx-trade__rows" data-market-intel>${receiptHtml}</ul></details>
     <ul class="k-words k-words--row sx-seg sx-trade__words" role="group" aria-label="Buy or sell">${word('buy')}${word('sell')}</ul>
     <p class="k-t-fine k-38 sx-trade__note" id="sx-trade-note" tabindex="0" ${noteHtml ? '' : 'hidden'}>${noteHtml}</p></div>`;

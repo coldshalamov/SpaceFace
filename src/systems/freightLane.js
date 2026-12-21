@@ -31,6 +31,7 @@ import {
 } from '../core/physicsAuthority.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
+import { hasStepSpatialQuery, queryStepCandidates, STEP_MASK } from '../core/spatialQuery.js';
 import { readPlayerAssistChain, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { SWARM_FEEL_PROFILE } from '../data/swarmFeelProfile.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
@@ -393,11 +394,21 @@ export function createFreightLaneDirector(ctx) {
     const mx = finite(member.pos && member.pos.x);
     const mz = finite(member.pos && member.pos.z);
     const reach = FREIGHT_CONTAINER_RADIUS + 2;
-    const hash = state.spatialHash;
+    // Published broad phase: the step grid's footprint reach is
+    // queryRadius + outerRadius(body), where outerRadius is
+    // max(body.radius || 0, physicsBody.radius). The disc test below uses
+    // er = max(2, body.radius, else physicsBody.radius, else 4). Those
+    // sources differ only where er's floor/fallback exceeds the helper's
+    // outer radius (radius under 2, or no radius at all, er up to 4), so
+    // reach + 4 covers every valid body's disc in the broad phase while
+    // the unchanged exact test below trims the helper's box. A body whose
+    // outer radius exceeds the grid cell is an exceptional row in the
+    // grid and is visited regardless of its centre's cell.
+    const published = hasStepSpatialQuery(state);
     let entities;
-    if (hash && typeof hash.queryRadius === 'function' && hash.diagnostics?.activeBuckets > 0) {
-      contactScratch.length = 0;
-      hash.queryRadius(mx, mz, reach + (Number(hash.cell) || 64), contactScratch);
+    if (published) {
+      queryStepCandidates(state, member.pos, reach + 4, contactScratch,
+        STEP_MASK.ENTITIES | STEP_MASK.COLLISION_FOOTPRINT);
       entities = contactScratch;
     } else {
       entities = state.entities && typeof state.entities.values === 'function'
@@ -406,6 +417,10 @@ export function createFreightLaneDirector(ctx) {
     if (!entities) return;
     for (const e of entities) {
       if (!e || e === member || e.alive === false || !e.pos) continue;
+      // The old published hash only ever held live colliders; the grid
+      // also sees noncolliders, so the published path admits colliders
+      // only. The cold roster path keeps its original admission.
+      if (published && !e.collides) continue;
       if (e.data && e.data.freightString != null && e.data.freightString === rec.id) continue;
       if (armed.arenaId === CRYO_ARENA_ID && e.data?.swarmFreightRider) continue;
       const er = Math.max(2, finite(e.radius, finite(e.physicsBody && e.physicsBody.radius, 4)));

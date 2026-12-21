@@ -1,3 +1,5 @@
+import { DynamicLightPool } from '../src/render/dynamicLightPool.js';
+import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
 // SFQ-I063 — an excluded material slipping through a selective plane or boundary
 // leaves a shape on the field and takes no shove from it. Bloom is off on purpose:
 // the read is the ring and the puff, not a glow.
@@ -252,6 +254,7 @@ test('the pass draws a glint and a puff, never a ring, with bloom disabled and n
     durationS: Infinity,
     createdAt: 0,
   });
+  bindNocturneScene(state.render.scene, new DynamicLightPool(state.render.scene));
   vfx.init({ state, bus, helpers: {} });
   try {
     assert.equal(state.settings.video.bloom, false);
@@ -264,8 +267,7 @@ test('the pass draws a glint and a puff, never a ring, with bloom disabled and n
     assert.ok(glint, 'a cool glint is in the color buffer with bloom off');
     assert.ok(puff, 'a deflection puff is in the color buffer with bloom off');
     assert.equal(vfx._lastInertFieldPass.shape, 'glint');
-    const lights = vfx._lights || [];
-    assert.equal(lights.some((slot) => slot && slot.active), false);
+    assert.equal(vfx.activeEffectLights(), 0);
     assert.equal(vfx._lastInertFieldPass && vfx._lastInertFieldPass.bloomIndependent, true);
     assert.equal(vfx._lastInertFieldPass.lights, 0);
   } finally {

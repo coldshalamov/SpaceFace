@@ -109,9 +109,13 @@ const PSEUDO = { id: null, team: null, type: 'ship', data: null };
  * live-source query; explicit null means a delayed source whose original life cannot be proven.
  * Do not cache by numeric id: it can be recycled, and allegiance can change within one tick.
  */
-export function relationOfSource(state, pair, sourceId, fallbackTeam = null, sourceLife = undefined) {
-  const owner = state.entities && state.entities.get(pair.ownerId);
-  if (!owner || owner.alive === false) return PYLON_RELATION.UNKNOWN;
+/**
+ * The attack's source subject, resolved independently of any pair: the live occupant (life-checked),
+ * else the team-only PSEUDO when a fallback team was stamped, else null. A sweep resolves this ONCE
+ * and reuses it for every candidate surface — the resolution reads only the entities map and stamps
+ * no state (PSEUDO aside, fully rewritten here), so sharing it across pairs cannot change a verdict.
+ */
+function resolveSourceSubject(state, sourceId, fallbackTeam = null, sourceLife = undefined) {
   let subject = sourceId != null && state.entities ? state.entities.get(sourceId) : null;
   if (subject && (subject.alive === false || (sourceLife !== undefined
     && (sourceLife == null || occupantGenerationOf(subject) !== sourceLife)))) subject = null;
@@ -120,6 +124,11 @@ export function relationOfSource(state, pair, sourceId, fallbackTeam = null, sou
     PSEUDO.id = null; PSEUDO.team = fallbackTeam; PSEUDO.data = null;
     subject = PSEUDO;
   }
+  return subject;
+}
+
+/** Relation of an already-resolved source subject to one pair's (live) owner, evaluated now. */
+function relationForSubject(state, pair, owner, subject) {
   let relation = PYLON_RELATION.UNKNOWN;
   if (subject) {
     relation = resolveRelation(subject, {
@@ -135,6 +144,12 @@ export function relationOfSource(state, pair, sourceId, fallbackTeam = null, sou
     }
   }
   return relation;
+}
+
+export function relationOfSource(state, pair, sourceId, fallbackTeam = null, sourceLife = undefined) {
+  const owner = state.entities && state.entities.get(pair.ownerId);
+  if (!owner || owner.alive === false) return PYLON_RELATION.UNKNOWN;
+  return relationForSubject(state, pair, owner, resolveSourceSubject(state, sourceId, fallbackTeam, sourceLife));
 }
 
 /** Relation of a physical BODY (a hull or loose debris) to the pair's owner. */
@@ -199,9 +214,12 @@ export function interceptSegment(state, kind, sourceId, x0, z0, x1, z1, radius =
   const m = pylonMirror(state);
   const b = bellMirror(state);
   if (!isBlocking(m) && !isBlocking(b)) return null;
+  // The source subject is pair-independent, so one lazy resolution serves every candidate surface
+  // in both lists; each pair's owner and hostility are still read live per pair below.
+  const subjectBox = { done: false, subject: null };
   let found = false;
-  if (isBlocking(m)) found = sweepSurfaces(state, m.pairs, kind, sourceId, x0, z0, x1, z1, radius, opts, found);
-  if (isBlocking(b)) found = sweepSurfaces(state, b.bells, kind, sourceId, x0, z0, x1, z1, radius, opts, found);
+  if (isBlocking(m)) found = sweepSurfaces(state, m.pairs, kind, sourceId, x0, z0, x1, z1, radius, opts, found, subjectBox);
+  if (isBlocking(b)) found = sweepSurfaces(state, b.bells, kind, sourceId, x0, z0, x1, z1, radius, opts, found, subjectBox);
   return found ? HIT : null;
 }
 
@@ -209,13 +227,20 @@ export function interceptSegment(state, kind, sourceId, x0, z0, x1, z1, radius =
  * The first blocking crossing along the path among `surfaces` (pylon pairs, or Shield Bell bubbles —
  * the same record). Keeps whichever crossing is nearest the attacker across every list it is handed.
  */
-function sweepSurfaces(state, surfaces, kind, sourceId, x0, z0, x1, z1, radius, opts, found) {
+function sweepSurfaces(state, surfaces, kind, sourceId, x0, z0, x1, z1, radius, opts, found, subjectBox) {
   for (let i = 0; i < surfaces.length; i++) {
     const pair = surfaces[i];
     if (!pairBlocking(state, pair)) continue;
     if (!segmentMayTouchBounds(pair.bounds, x0, z0, x1, z1, radius)) continue;
     if (opts && opts.exemptId != null && isPairEndpoint(pair, opts.exemptId)) continue;
-    const relation = relationOfSource(state, pair, sourceId, opts ? opts.fallbackTeam : null, opts?.sourceLife);
+    if (!subjectBox.done) {
+      subjectBox.done = true;
+      subjectBox.subject = resolveSourceSubject(state, sourceId, opts ? opts.fallbackTeam : null, opts?.sourceLife);
+    }
+    const owner = state.entities && state.entities.get(pair.ownerId);
+    const relation = !owner || owner.alive === false
+      ? PYLON_RELATION.UNKNOWN
+      : relationForSubject(state, pair, owner, subjectBox.subject);
     if (!blocksContact(kind, relation)) continue;
     if (!sweepPair(pair, x0, z0, x1, z1, radius)) continue;
     if (SWEEP.startInside && opts && opts.ignoreStartInside) continue;

@@ -68,8 +68,45 @@ async function incumbent(backend, folder, slot) {
   return null;
 }
 
+// Concurrent callers share a read. Successful write/delete receipts invalidate
+// in-flight reads only, so all waiters see the same refreshed snapshot.
+export function createSharedPass() {
+  const pending = new Map();
+  return Object.freeze({
+    share(key, make) {
+      const active = pending.get(key);
+      if (active) return active.promise;
+      const pass = { dirty: false };
+      pass.promise = Promise.resolve().then(async () => {
+        try {
+          let result;
+          do {
+            pass.dirty = false;
+            result = await make();
+          } while (pass.dirty);
+          return result;
+        } finally {
+          // Close before resolving. A later caller must never join a settled read.
+          pending.delete(key);
+        }
+      });
+      pending.set(key, pass);
+      return pass.promise;
+    },
+    bump(key) {
+      const pass = pending.get(key);
+      if (pass) pass.dirty = true;
+    },
+    bumpAll() {
+      for (const pass of pending.values()) pass.dirty = true;
+    },
+  });
+}
+
 // Both hosts perform the compare inside their writer lock, after staging the new file.
 export function createSaveHandler(backend) {
+  // One shared verification pass per folder.
+  const listings = createSharedPass();
   return async function handle({ op, kind, campaignId, slot, bytes, expectedGeneration }) {
     if (op === 'legacy' && kind === 'profile' && campaignId === null)
       return backend.legacy ? backend.legacy() : [];
@@ -77,25 +114,27 @@ export function createSaveHandler(backend) {
       return (await backend.campaignIds()).filter(validSaveName).sort();
     const folder = saveFolder({ kind, campaignId });
     if (op === 'list') {
-      const cards = [];
-      for (const name of await backend.slots(folder)) {
-        if (!validSaveName(name)) continue;
-        try {
-          const entry = await incumbent(backend, folder, name);
-          if (!entry) continue;
-          const card = { slot: name, header: entry.header, recovery: entry.recovery };
-          if (kind === 'campaign') {
-            const backup = !entry.recovery && await readCopy(backend, folder, name, true, true);
-            if (backup?.header) card.backupHeader = backup.header;
-            card.hasBackup = entry.recovery || !!backup?.header;
+      return listings.share(folder, async () => {
+        const names = (await backend.slots(folder)).filter(validSaveName);
+        const rows = await Promise.all(names.map(async name => {
+          try {
+            const entry = await incumbent(backend, folder, name);
+            if (!entry) return null;
+            const card = { slot: name, header: entry.header, recovery: entry.recovery };
+            if (kind === 'campaign') {
+              const backup = !entry.recovery && await readCopy(backend, folder, name, true, true);
+              if (backup?.header) card.backupHeader = backup.header;
+              card.hasBackup = entry.recovery || !!backup?.header;
+            }
+            return card;
+          } catch (error) {
+            if (kind === 'campaign' && error.message === 'Damaged save') return { slot: name, damaged: true };
+            if (error.message !== 'Damaged save' && error.message !== 'Save scope mismatch') throw error;
+            return null;
           }
-          cards.push(card);
-        } catch (error) {
-          if (kind === 'campaign' && error.message === 'Damaged save') cards.push({ slot: name, damaged: true });
-          if (error.message !== 'Damaged save' && error.message !== 'Save scope mismatch') throw error;
-        }
-      }
-      return cards;
+        }));
+        return rows.filter(row => row !== null);
+      });
     }
     checkSlot(slot);
     if (kind === 'campaign' && (op === 'readBackup' || op === 'raw')) {
@@ -107,20 +146,28 @@ export function createSaveHandler(backend) {
       const entry = await incumbent(backend, folder, slot);
       return entry && { bytes: entry.bytes, recovery: entry.recovery };
     }
-    if (op === 'delete') return backend.remove(folder, slot, expectedGeneration === undefined ? null : async () => {
-      const current = await incumbent(backend, folder, slot);
-      if (current?.header.generation !== expectedGeneration) throw new Error('Save generation changed');
-    });
-    if (op !== 'write') throw new Error('Invalid save operation');
-    const { header } = await decodeSfs(bytes);
-    assertScope(folder, header);
-    return backend.commit(folder, slot, bytes, async () => {
-      const current = await incumbent(backend, folder, slot);
-      if (current && current.header.schema > header.schema) throw new Error('Newer save schema');
-      if (expectedGeneration !== undefined && (current?.header.generation ?? null) !== expectedGeneration)
-        throw new Error('Save generation changed');
-      return current;
-    });
+    if (op !== 'delete' && op !== 'write') throw new Error('Invalid save operation');
+    // The primary can already have moved to backup when promotion fails.
+    // Invalidate only in-flight readers, including on an uncertain result.
+    try {
+      if (op === 'delete') {
+        return await backend.remove(folder, slot, expectedGeneration === undefined ? null : async () => {
+          const current = await incumbent(backend, folder, slot);
+          if (current?.header.generation !== expectedGeneration) throw new Error('Save generation changed');
+        });
+      }
+      const { header } = await decodeSfs(bytes);
+      assertScope(folder, header);
+      return await backend.commit(folder, slot, bytes, async () => {
+        const current = await incumbent(backend, folder, slot);
+        if (current && current.header.schema > header.schema) throw new Error('Newer save schema');
+        if (expectedGeneration !== undefined && (current?.header.generation ?? null) !== expectedGeneration)
+          throw new Error('Save generation changed');
+        return current;
+      });
+    } finally {
+      listings.bump(folder);
+    }
   };
 }
 
@@ -149,36 +196,136 @@ function httpTransport(fetch) {
 function hostedBackend(indexedDB, locks) {
   let opening;
   function database() {
-    return opening ??= new Promise((resolve, reject) => {
+    if (opening) return opening;
+    // A late close or error from the old connection cannot evict its replacement.
+    let attempt;
+    const invalidate = () => {
+      if (opening === attempt) opening = undefined;
+    };
+    let settled = false;
+    attempt = new Promise((resolve, reject) => {
       const request = indexedDB.open('spaceface-saves', 1);
       request.onupgradeneeded = () => request.result.createObjectStore('slots');
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => resolve(request.result);
-    });
-  }
-  async function transaction(mode, run) {
-    const db = await database();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('slots', mode, { durability: 'strict' });
-      const request = run(tx.objectStore('slots'));
-      tx.oncomplete = () => resolve(request.result);
-      tx.onabort = () => {
-        const error = tx.error;
-        if (isQuotaError(error) && !/quota/i.test(error?.message || '')) {
-          const wrapped = new Error(`QuotaExceededError: ${error?.message || 'Storage quota exceeded'}`);
-          wrapped.name = 'QuotaExceededError';
-          wrapped.cause = error;
-          return reject(wrapped);
+      // Blocked by another connection's upgrade: settle the pending callers
+      // with a failure instead of hanging them on a dead shared attempt. The
+      // catch below detaches it, so the next operation opens again.
+      request.onblocked = () => {
+        settled = true;
+        reject(new Error('Save database open blocked'));
+      };
+      request.onerror = () => {
+        settled = true;
+        reject(request.error ?? new Error('Save database open failed'));
+      };
+      request.onsuccess = () => {
+        const db = request.result;
+        // A success arriving after blocked/error already settled the attempt
+        // must not leak a connection nobody owns.
+        if (settled) {
+          db.close?.();
+          return;
         }
-        reject(error);
+        settled = true;
+        db.onversionchange = () => {
+          invalidate();
+          db.close?.();
+        };
+        db.onclose = invalidate;
+        resolve(db);
       };
     });
+    opening = attempt;
+    attempt.catch(invalidate);
+    return attempt;
+  }
+  const staleRead = Symbol('stale-read');
+  function txFailure(tx, request) {
+    const error = tx.error ?? request?.error ?? null;
+    if (isQuotaError(error) && !/quota/i.test(error?.message || '')) {
+      const wrapped = new Error(`QuotaExceededError: ${error?.message || 'Storage quota exceeded'}`);
+      wrapped.name = 'QuotaExceededError';
+      wrapped.cause = error;
+      return wrapped;
+    }
+    return error ?? new Error('Save transaction aborted');
+  }
+  async function transaction(mode, run) {
+    // One restart covers a connection superseded before or while this
+    // operation issued nothing durable: no request had been issued yet, or a
+    // readonly snapshot merely completed late. A readwrite transaction that
+    // actually completes resolves on its own completion, and one that aborts
+    // or errors rejects with its real error — never a missing receipt.
+    let restarted = false;
+    while (true) {
+      const attempt = database();
+      const db = await attempt;
+      if (opening !== attempt) {
+        if (restarted) throw new Error('Save database connection changed');
+        restarted = true;
+        continue;
+      }
+      let created = false;
+      try {
+        return await new Promise((resolve, reject) => {
+          let tx;
+          try {
+            tx = db.transaction('slots', mode, { durability: 'strict' });
+            created = true;
+          } catch (error) {
+            reject(error);
+            return;
+          }
+          const request = run(tx.objectStore('slots'));
+          let settledTx = false;
+          const fail = error => {
+            if (settledTx) return;
+            settledTx = true;
+            reject(error);
+          };
+          tx.oncomplete = () => {
+            if (settledTx) return;
+            settledTx = true;
+            if (mode === 'readonly' && opening !== attempt) {
+              reject(staleRead);
+              return;
+            }
+            resolve(request.result);
+          };
+          tx.onerror = () => fail(txFailure(tx, request));
+          tx.onabort = () => fail(txFailure(tx, request));
+        });
+      } catch (error) {
+        if (error === staleRead) {
+          if (restarted) throw new Error('Save database connection changed');
+          restarted = true;
+          continue;
+        }
+        const staleBeforeStart = !created
+          && (opening !== attempt || error?.name === 'InvalidStateError');
+        if (staleBeforeStart && !restarted) {
+          restarted = true;
+          if (opening === attempt) opening = undefined;
+          db.close?.();
+          continue;
+        }
+        throw error;
+      }
+    }
   }
   const write = work => locks.request('spaceface-saves', work);
+  // '/' (0x2F) and '0' (0x30) are consecutive code points, so the inclusive
+  // [prefix, prefix-with-trailing-'/'-replaced-by-'0') range holds exactly the
+  // keys starting with prefix: the char after the shared stem can lie in
+  // ['/', '0') only by being '/', strings past '0' sort at or after the upper
+  // bound, and a bare stem sorts before the lower bound. Callers still run
+  // their exact key validation on the narrowed result.
+  function prefixRange(prefix) {
+    return globalThis.IDBKeyRange.bound(prefix, prefix.slice(0, -1) + '0', false, true);
+  }
   return {
     async campaignIds() {
       const ids = new Set();
-      const keys = await transaction('readonly', store => store.getAllKeys());
+      const keys = await transaction('readonly', store => store.getAllKeys(prefixRange('campaigns/')));
       for (const key of keys) {
         const [folder, id, slot, extra] = key.split('/');
         if (folder === 'campaigns' && validSaveName(slot) && extra === undefined) ids.add(id);
@@ -187,11 +334,12 @@ function hostedBackend(indexedDB, locks) {
     },
     async slots(folder) {
       const prefix = folder + '/';
-      const keys = await transaction('readonly', store => store.getAllKeys());
+      const keys = await transaction('readonly', store => store.getAllKeys(prefixRange(prefix)));
       return keys.filter(key => key.startsWith(prefix)).map(key => key.slice(prefix.length));
     },
     async read(folder, slot, recovery) {
       const row = await transaction('readonly', store => store.get(folder + '/' + slot));
+      // IDBObjectStore.get already returns a private structured clone.
       return recovery ? row?.backup : row?.file;
     },
     commit(folder, slot, file, compare) {
@@ -220,6 +368,9 @@ export function createSaveFileTransport() {
 // Only the composition root has the factory. Hand each session its frozen handle,
 // never a path, a choice of backend, or the factory itself.
 export function createSaveFileStore(request = createSaveFileTransport()) {
+  // Concurrent discovery shares one request per key; writes/deletes bump
+  // the affected keys on completion (see createSharedPass).
+  const discovery = createSharedPass();
   function handle(kind, campaignId = null) {
     const scope = { kind, campaignId };
     const folder = saveFolder(scope);
@@ -230,9 +381,17 @@ export function createSaveFileStore(request = createSaveFileTransport()) {
       assertScope(folder, decoded.header);
       return { ...decoded, recovery: entry.recovery };
     }
+    async function mutate(change) {
+      try {
+        return await request({ ...scope, ...change });
+      } finally {
+        discovery.bump('list:' + folder);
+        if (kind === 'campaign') discovery.bump('campaignIds');
+      }
+    }
     return Object.freeze({
       get temporary() { return request.temporary === true; },
-      list: () => request({ op: 'list', ...scope }),
+      list: () => discovery.share('list:' + folder, () => request({ op: 'list', ...scope })),
       read: slot => kind === 'campaign' ? read('read', slot) : readPlayerRecord(read('read', slot)),
       ...(kind === 'campaign' && {
         readBackup: slot => read('readBackup', slot),
@@ -245,19 +404,58 @@ export function createSaveFileStore(request = createSaveFileTransport()) {
         checkSlot(slot);
         assertScope(folder, header);
         const bytes = await encodeSfs(header, payload);
-        await request({ op: 'write', ...scope, slot, bytes, expectedGeneration });
+        await mutate({ op: 'write', slot, bytes, expectedGeneration });
       },
-      delete: (slot, expectedGeneration) => request({ op: 'delete', ...scope, slot: checkSlot(slot), expectedGeneration }),
+      delete: async (slot, expectedGeneration) =>
+        mutate({ op: 'delete', slot: checkSlot(slot), expectedGeneration }),
     });
   }
   return Object.freeze({
-    legacy: () => readPlayerRecord(request({ op: 'legacy', kind: 'profile', campaignId: null })),
+    legacy: () => discovery.share('legacy', () => readPlayerRecord(request({ op: 'legacy', kind: 'profile', campaignId: null }))),
     quarantine: () => handle('quarantine'),
     profile: () => handle('profile'),
     swarm: () => handle('swarm'),
-    campaignIds: () => request({ op: 'campaignIds', kind: 'campaign', campaignId: null }),
+    campaignIds: () => discovery.share('campaignIds', () => request({ op: 'campaignIds', kind: 'campaign', campaignId: null })),
     campaign: id => handle('campaign', id),
   });
+}
+
+// LIFE-34 pinned save revision (SAVE-S2 surface): a staged candidate must
+// resolve exactly the bytes revision it was opened against, never whatever
+// a concurrent autosave wrote in the meantime. The pin is the header
+// generation plus the recovery flag of the read that minted it; resolving
+// re-reads through the same campaign handle and refuses on any change.
+// Absence is its own state: an absent slot pins present:false, distinct
+// from a present slot whose legacy header carries no generation
+// (present:true, generation:null). Conflating the two let a null-generation
+// file appear behind an absent pin and resolve instead of refusing.
+export async function pinSaveRevision(handle, slot) {
+  const decoded = await handle.read(slot);
+  if (!decoded) return Object.freeze({ slot, present: false, generation: null, recovery: false });
+  return Object.freeze({
+    slot,
+    present: true,
+    generation: decoded.header?.generation ?? null,
+    recovery: decoded.recovery === true,
+  });
+}
+
+export async function resolvePinnedSaveRevision(handle, pin) {
+  if (!pin || typeof pin !== 'object') throw new Error('Invalid save revision pin');
+  const decoded = await handle.read(pin.slot);
+  // Pins minted before the present flag existed never persist across builds
+  // (they are attempt-scoped), so the fallback only guards in-flight shapes.
+  const wasPresent = pin.present === true || (pin.present === undefined && pin.generation != null);
+  if (!decoded) {
+    if (!wasPresent) return null;
+    throw new Error('Save revision changed');
+  }
+  if (!wasPresent) throw new Error('Save revision changed');
+  if ((decoded.header?.generation ?? null) !== (pin.generation ?? null)
+    || (decoded.recovery === true) !== (pin.recovery === true)) {
+    throw new Error('Save revision changed');
+  }
+  return decoded;
 }
 
 let activePageProfile = null;

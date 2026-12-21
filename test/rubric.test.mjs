@@ -40,8 +40,17 @@ test('both production paths contain exactly one RUBRIC, simulation before physic
 test('registry, node factory table, save, audio and chart agree on one marker in Tethys Junction', async () => {
   assert.ok(isWorkerLaneSystemId('rubric'));
   const save = await read('src/save/saveSystem.js');
-  assert.match(save, /_callSerialize\('rubric'\)/); assert.match(save, /_callDeserialize\('rubric', data\.rubric\)/);
-  assert.equal((save.match(/'rubric'/g) || []).length >= 3, true);
+  await import('../src/save/saveSystem.js');
+  const { saveSectionTable } = await import('../src/save/registry.js');
+  const section = saveSectionTable('slot').find(row => row.key === 'rubric');
+  const payload = { sentinel: 1 };
+  const owner = {
+    _callSerialize(id) { assert.equal(id, 'rubric'); return payload; },
+    _callDeserialize(id, value) { assert.equal(id, 'rubric'); return value; },
+  };
+  assert.equal(section.capture(owner, {}), payload);
+  assert.equal(section.restore(owner, payload), payload);
+  assert.ok(save.includes("restore('rubric')"));
   const sector = SECTORS.find(s => s.id === C.sectorId), poi = sector.pois.find(p => p.runtimeOwner === 'rubric');
   assert.ok(poi, 'the chart carries the marker');
   assert.deepEqual(poi.pos, { ...C.anchor });

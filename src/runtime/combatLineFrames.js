@@ -1,6 +1,6 @@
 import { entityLocalPointToWorld } from '../combat/geometry.js';
 import { modelTruthRowForEntity } from '../data/modelTruth.js';
-import { ropeEndFromRow } from '../data/modelTruthMounts.js';
+import { fittedSocketLocal, ropeEndFromRow } from '../data/modelTruthMounts.js';
 import { RENDER_GROUP_OVERFLOW } from '../core/renderTable.js';
 import {
   COMBAT_DRAW_ACQUISITION_CAPACITY, COMBAT_DRAW_ATTACHMENT as A, COMBAT_DRAW_ROW as ROW,
@@ -18,7 +18,28 @@ const finite = (value) => Number.isFinite(value) ? value : 0;
 // The joint and the visible fitting have different jobs. Never move the joint to
 // draw the cable. Both the table writer and the in-process presenter use this fit.
 const towMounts = new WeakMap();
-export function visualLineMount(body, local) {
+// The pilot pays cable out through a small fairlead on the centreline of
+// the bow. The spool socket is internal equipment, often aft of the cockpit.
+// Only the visible source moves. The constraint stays at the centre of mass.
+export function bowFairlead(row, body) {
+  const bounds = row?.bounds;
+  if (!bounds || row.forwardAxis !== '+X') return { x: body.radius * .9, y: 0, z: 0 };
+  const [nose] = bounds.max;
+  const [cx, cy, cz] = bounds.center;
+  return fittedSocketLocal(row, body, [cx + (nose - cx) * .9, cy, cz]);
+}
+
+const fairleads = new WeakMap();
+export function visualLineMount(body, local, pilotEnd = false) {
+  if (pilotEnd) {
+    const row = modelTruthRowForEntity(body);
+    let cached = fairleads.get(body);
+    if (!cached || cached.row !== row || cached.radius !== body.radius) {
+      cached = { row, radius: body.radius, mount: bowFairlead(row, body) };
+      fairleads.set(body, cached);
+    }
+    return cached.mount;
+  }
   if (!local?.x && !local?.z) {
     // A centre-of-mass joint avoids steering a tow. Draw from its authored
     // socket (or measured aft hardpoint), in hull space before presentation.
@@ -92,7 +113,7 @@ export function fillCommittedLine(state, columns, rowCount) {
   }
   if (source?.alive !== true || target?.alive !== true
     || source.occupantGeneration !== attachment.ownerGeneration || target.occupantGeneration !== attachment.targetGeneration) return 0;
-  const sourceMount = visualLineMount(source, attachment.sourceAnchorLocal);
+  const sourceMount = visualLineMount(source, attachment.sourceAnchorLocal, !remote);
   const targetMount = visualLineMount(target, attachment.targetAnchorLocal);
   const sourceAnchor = entityLocalPointToWorld(source, sourceMount);
   const targetAnchor = entityLocalPointToWorld(target, targetMount);

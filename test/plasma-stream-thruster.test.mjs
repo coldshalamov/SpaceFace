@@ -8,6 +8,7 @@ import {
 } from '../src/render/thruster/recipes/plasmaStreamRecipe.js';
 import { createPathSampler } from '../src/render/thruster/systems/pathSampler.js';
 import { PlasmaStreamSystem } from '../src/render/thruster/systems/plasmaStream.js';
+import { entityPhaseOffset } from '../src/render/thruster/systems/continuousPlume.js';
 import {
   PlasmaRibbonPlume,
   JET_LENGTH_WU,
@@ -45,6 +46,27 @@ function runFrames(stream, sockets, drive, frames, owner, stepX = 2.0) {
 function close(a, b, eps = 1e-4) {
   return Math.abs(a - b) <= eps;
 }
+
+test('a destroyed drive misses beats even at full hull, while reduced flash keeps a steady damaged glow', () => {
+  const owner = { id: 71, hull: 100, hullMax: 100 };
+  const crest = (2.5 * Math.PI - entityPhaseOffset(owner.id) * 6.283) / 13;
+  function sample(time, reducedFlash, destroyed) {
+    const stream = new PlasmaStreamSystem(THREE, PLAYER_PLASMA_STREAM_RECIPE);
+    stream.attach(new THREE.Scene());
+    try {
+      const sockets = [{ x: 0, y: 0, z: 3, ax: 1, ay: 0, az: 0 }];
+      runFrames(stream, sockets, THRUST, 12, owner);
+      stream.update(1 / 60, sockets, THRUST, { reducedFlash }, owner, time, null, { destroyed });
+      return stream._plumeShape.radiance;
+    } finally {
+      stream.dispose();
+    }
+  }
+  const trough = crest + Math.PI / 13;
+  assert.ok(sample(crest, false, true) < sample(trough, false, true));
+  assert.ok(sample(trough, false, true) < sample(trough, false, false));
+  assert.ok(close(sample(crest, true, true), sample(trough, true, true)));
+});
 
 test('rebasing the live plasma stream preserves retained contrail fold phases', () => {
   const stream = new PlasmaStreamSystem(THREE, PLAYER_PLASMA_STREAM_RECIPE);

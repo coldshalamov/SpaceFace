@@ -99,7 +99,7 @@ export function createWindowWarmer() {
       this._servedNight = -1;
       this._loiterS = 0;
       this._lateNights = new Map(); // hull@station -> Set of nights, capped
-      this._closedForGood = false;
+      this._closedForGood = !!(this.state?.story?.flags?.plantsPl280ClosedForGood);
       this._lastNight = null;
       const on = (event, fn) => {
         const off = this.bus?.on?.(event, fn);
@@ -107,7 +107,7 @@ export function createWindowWarmer() {
       };
       on('dock:range', (p) => this._onDock(p));
       on('sector:exit', () => this._drop());
-      on('save:loaded', () => this._drop());
+      on('save:loaded', () => this._resetSession());
       on('game:new', () => this._resetSession());
       on('game:newGame', () => this._resetSession());
     },

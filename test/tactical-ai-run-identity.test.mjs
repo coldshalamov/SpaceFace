@@ -5,7 +5,7 @@
 // The game:new reset (SOAK-1, fc87b48ce1) was in place; on a loaded host the replacement run's
 // opening step reached tactical AI BEFORE that reset did, and the old stack met tick 1 after 1885.
 // The runtime now remembers the run it belongs to (the run's state.meta object, which
-// resetRunState replaces for every new run): a tick from another run starts a fresh runtime, and a
+// a new game replaces for every run): a tick from another run starts a fresh runtime, and a
 // backwards tick inside the same run still throws.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,7 +13,19 @@ import { createSimulation } from '../src/core/sim.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
 import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
 import { combat, makeEnemySpawnSpec } from '../src/systems/combat.js';
-import { resetRunState } from '../src/core/newGameBoot.js';
+import { createGameState } from '../src/core/gameState.js';
+
+// Single-system fixture: mint the replacement run's identity locally (fresh
+// meta/rng/combat/player and a zeroed clock) instead of driving a boot pass.
+function freshRunIdentity(sim, seed) {
+  const fresh = createGameState(seed);
+  sim.state.meta = fresh.meta;
+  sim.state.rng = fresh.rng;
+  sim.state.combat = fresh.combat;
+  sim.state.player = fresh.player;
+  sim.state.tick = 0;
+  sim.state.simTime = 0;
+}
 
 function fightingSim() {
   const tactical = createTacticalAISystem({ config: { enemyMind: { enabled: false }, trace: { enabled: false } } });
@@ -36,7 +48,7 @@ test('the replacement run\'s first tick arriving BEFORE game:new starts a fresh 
 
   // The new-game directive replaces the run (fresh meta, tick 0) and steps it; game:new has not
   // reached tactical AI yet — the order the loaded host produced.
-  resetRunState(sim.state, { seed: 777 });
+  freshRunIdentity(sim, 777);
   populate();
   assert.equal(sim.state.tick, 0);
   assert.doesNotThrow(() => sim.step(), 'the new run\'s opening tick never meets the old run\'s stack');
@@ -66,7 +78,7 @@ test('the old run\'s Enemy Mind memory never meets the new run\'s clock, even af
   assert.ok(sim.state.enemyMind && sim.state.enemyMind.lastTick > 10, 'the first run built Enemy Mind memory');
 
   sim.bus.emit('game:new', { crucibleLaunch: true });
-  resetRunState(sim.state, { seed: 778 });
+  freshRunIdentity(sim, 778);
   populate();
   assert.doesNotThrow(() => { for (let i = 0; i < 6; i++) sim.step(); }, 'the new run starts before game:started');
   assert.ok(!sim.state.enemyMind || sim.state.enemyMind.lastTick <= sim.state.tick, 'its memory is the new run\'s');

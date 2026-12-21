@@ -44,6 +44,13 @@ test('every HUD scheduler job takes its rate from the one table', () => {
 });
 
 test('the flight HUD runs one budgeted frame scheduler with no duplicate elapsed clocks', () => {
+  const root = readFileSync(new URL('../src/ui/uiRoot.js', import.meta.url), 'utf8');
+  const watch = readFileSync(new URL('../src/ui/watchlistHud.js', import.meta.url), 'utf8');
+  assert.match(root, /registerRootHudTasks\(this\)/);
+  assert.match(root, /this\.hud\.frame\(dt, true, hudVisible,/);
+  assert.equal((HUD_SRC + root).match(/(?:frameTasks|hudTasks)\.run\(/g)?.length, 1);
+  assert.doesNotMatch(root, /_derelictHudElapsed|_derelictHudFrames|this\._rt\b/);
+  assert.doesNotMatch(watch, /setInterval/);
   assert.doesNotMatch(HUD_SRC, /\bcreateHudClock\b/, 'duplicate elapsed HUD clocks are deleted');
   assert.doesNotMatch(HUD_SRC, /!budgeted\b/, 'the unbudgeted second frame path is deleted');
 });

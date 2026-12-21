@@ -331,3 +331,104 @@ test('a simultaneous volley coalesces by kind/target/generation on each clock an
   consumer.accept(batch);
   assert.equal(seen.length, 6, 'a late whole-batch retry after completion replays nothing');
 });
+
+test('a reverse-batch volley coalesces in sequence order through a declined dispatch without stamping caller envelopes', () => {
+  // The delayed beam endpoint stays the caller's shared vector until commit:
+  // seal stamps only the producer's private outer copy, so a later endpoint
+  // edit still reads through and the caller envelope gains no sequence.
+  const beamProducer = createRequiredCombatOutcomeProducer();
+  beamProducer.reset(4);
+  const endpoint = { x: 1, z: 2 };
+  const beamEvent = { kind: 'combat:fire', tick: 50, payload: { continuous: true, ownerId: 21, from: { x: 0, z: 0 }, to: endpoint } };
+  assert.equal(beamProducer.capture(beamEvent), true);
+  endpoint.x = 9;
+  assert.equal(beamProducer.seal(coverage(4, 50, 1, 1)), 1);
+  const beamPending = beamProducer.pending();
+  assert.notEqual(beamPending.records[0], beamEvent, 'the retained record is the producer private copy, not the caller envelope');
+  assert.equal(beamPending.records[0].payload.to, endpoint, 'the nested endpoint is not snapshotted earlier than before');
+  assert.equal(beamPending.records[0].payload.to.x, 9);
+  assert.equal('sequence' in beamEvent, false, 'seal never stamps the caller envelope');
+  assert.equal('gameplayCommit' in beamEvent, false);
+  assert.notEqual(beamProducer.pending().records, beamPending.records, 'pending() still snapshots the retained array');
+  assert.equal(beamProducer.pending().records[0], beamPending.records[0], 'pending() records keep their identity across snapshots');
+
+  const P = 21, E = 99;
+  const dmg = (gen, attackerId, applied, x, z, tick = 50) => ({ kind: 'combat:damage', tick,
+    payload: { targetId: 40, targetGeneration: gen, attackerId, applied, pos: { x, z } } });
+  const hit = (gen, ownerId, amount, x, z, tick = 50) => ({ kind: 'projectile:hit', tick,
+    payload: { targetId: 40, targetGeneration: gen, ownerId, amount, pos: { x, z } } });
+  const volley = [
+    dmg(9, P, 10, 0, 0), dmg(9, P, 20, 10, 10), dmg(9, P, 30, 20, 20), // seq 1-3: lead, coalesce to applied 60 at (10, 10)
+    dmg(10, P, 7, 90, 0), // seq 4: same id, distinct generation, never coalesces into seq 1
+    hit(9, P, 5, 3, 3), // seq 5: same id/generation, distinct kind, never coalesces into seq 1
+    dmg(9, E, 100, 0, 100), dmg(9, E, 1, 10, 100), // seq 6-7: shared id/generation/kind on the presented clock
+    hit(9, E, 9, 7, 7, 51), // seq 8: presented clock, one tick later
+  ];
+  const originals = structuredClone(volley);
+  const producer = createRequiredCombatOutcomeProducer();
+  producer.reset(4);
+  for (const event of volley) assert.equal(producer.capture(event), true);
+  assert.equal(producer.seal(coverage(4, 51, 1, 8)), 8);
+  assert.deepEqual(volley, originals, 'capture and seal leave every caller envelope and nested payload untouched');
+
+  const batch = structuredClone(producer.pending());
+  const records = batch.records;
+  // Sorted individual batches delivered in reverse batch order, before any
+  // coverage advances, with one batch repeated.
+  const reverseBatches = [records.slice(6, 8), records.slice(4, 6), records.slice(2, 4), records.slice(0, 2)];
+  const seen = [];
+  // The scene-block pattern from 'a covered outcome waiting for its scene':
+  // dispatch returns false for seq 1 until the scene is ready. A one-shot
+  // decline would not hold here — due() releases lead records in the main
+  // pass, and the lead pass retries the same record in the same drain after
+  // the main pass breaks on it, so the gate must stay closed across attempts.
+  let sceneReady = false;
+  const consumer = createRequiredCombatOutcomeConsumer({
+    ridesLeadClock: (r) => combatCueRidesLeadClock(r.kind, r.payload, P),
+    dispatch(record) {
+      if (record.sequence === 1 && !sceneReady) return false;
+      seen.push({ s: record.sequence, k: record.kind, g: record.payload.targetGeneration,
+        a: record.payload.attackerId ?? record.payload.ownerId,
+        n: record.payload.coalescedCount ?? 1, v: record.payload.applied ?? record.payload.amount,
+        x: record.payload.pos.x, z: record.payload.pos.z });
+    },
+  });
+  for (const part of reverseBatches) assert.equal(consumer.accept({ epoch: 4, records: part }), true);
+  assert.equal(consumer.accept({ epoch: 4, records: reverseBatches[2] }), true, 'repeated batch delivery is a no-op');
+  assert.deepEqual(seen, [], 'nothing paints before coverage advances');
+
+  const leadCover = { ...coverage(4, 50, 1, 8), presentedTick: 40, leadTick: 50 };
+  consumer.cover(leadCover);
+  assert.deepEqual(seen, [], 'the declined dispatch keeps seq 1 and everything behind it queued');
+  assert.equal(consumer.getStats().dispatchDeferrals, 2,
+    'one deferral from the main-pass attempt on seq 1 and one from the lead-pass retry in the same drain; both passes break, neither merges twice');
+  sceneReady = true;
+  consumer.accept({ epoch: 4, records: reverseBatches[3] });
+  consumer.cover(leadCover);
+  assert.deepEqual(seen.map((r) => r.s), [1, 4, 5], 'lead cues dispatch in sequence order after the retry');
+  assert.deepEqual(consumer.acknowledgement(), { epoch: 4, sequence: 5 },
+    'due() releases lead records in the main pass, so credit advances contiguously through coalesced seq 2-3 to seq 5 and stops at presented seq 6');
+
+  consumer.cover({ ...coverage(4, 50, 1, 8), presentedTick: 50, leadTick: 50 });
+  assert.deepEqual(seen.map((r) => r.s), [1, 4, 5, 6]);
+  assert.deepEqual(consumer.acknowledgement(), { epoch: 4, sequence: 7 },
+    'credit advances contiguously through the coalesced seq 7 and stops at the not-yet-due seq 8');
+
+  consumer.cover({ ...coverage(4, 51, 1, 8), presentedTick: 51, leadTick: 51 });
+  assert.deepEqual(seen.map((r) => r.s), [1, 4, 5, 6, 8], 'dispatch order is sequence order within each clock release');
+  assert.deepEqual(consumer.acknowledgement(), { epoch: 4, sequence: 8 });
+
+  const bySeq = Object.fromEntries(seen.map((r) => [r.s, r]));
+  assert.deepEqual([bySeq[1].n, bySeq[1].v, bySeq[1].x, bySeq[1].z], [3, 60, 10, 10],
+    'reverse-batch arrivals merge in sequence order: weighted position and damage total, never double-merged on the declined retry');
+  assert.deepEqual([bySeq[4].g, bySeq[4].n, bySeq[4].v], [10, 1, 7], 'a distinct generation on a shared id never coalesces');
+  assert.deepEqual([bySeq[5].k, bySeq[5].n, bySeq[5].v], ['projectile:hit', 1, 5], 'a distinct kind on a shared id never coalesces');
+  assert.deepEqual([bySeq[6].a, bySeq[6].n, bySeq[6].v, bySeq[6].x, bySeq[6].z], [E, 2, 101, 5, 100],
+    'the presented-clock group on the same id coalesces only among itself');
+  assert.deepEqual([bySeq[8].a, bySeq[8].n, bySeq[8].v], [E, 1, 9]);
+  assert.equal(seen.filter((r) => r.s === 1).length, 1, 'the declined record dispatches exactly once');
+
+  for (const part of reverseBatches) consumer.accept({ epoch: 4, records: part });
+  assert.deepEqual(seen.map((r) => r.s), [1, 4, 5, 6, 8], 'whole-volley redelivery after completion replays nothing');
+  assert.deepEqual(volley, originals, 'the caller envelopes are still untouched after a full consume');
+});

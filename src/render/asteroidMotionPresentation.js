@@ -570,7 +570,9 @@ export function createAsteroidMotionTracker() {
   function updateAsteroidMotion(entity, mesh, simTime, frameDt, options = {}) {
     if (!entity || !mesh) return;
     const dt = Math.min(0.05, Math.max(0, Number.isFinite(frameDt) ? frameDt : 0));
-    const animDt = Math.max(0, Number.isFinite(frameDt) ? frameDt : 0); // the WorldFrame dt: 0 while the world is held
+    // Pooled leaves can be hidden even when drawn. Only sleep the boundary.
+    if (mesh.visible === false && mesh.isGroup) return;
+    const animDt = dt;
     const rec = getState(entity.id);
     if (rec.boundaryRoot !== mesh) {
       dropBoundaryIndex(rec);

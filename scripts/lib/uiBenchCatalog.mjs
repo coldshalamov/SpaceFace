@@ -5,7 +5,9 @@
 export const BACKDROPS = Object.freeze({
   title: '../assets/ui/generated/title/hangar-x3.webp',
   shell: '../assets/ui/backdrops/backdrop-shell.jpg',
-  world: '../assets/ui/backdrops/backdrop-crucible-door.jpg',
+  // HUD-free world-stills renders, adv-helios-traffic-t800 and foundry-r12-t300.
+  world: '../tools/bench-frames/helios.webp',
+  foundry: '../tools/bench-frames/foundry.webp',
   space: '../assets/ui/backdrops/backdrop-space.jpg',
 });
 
@@ -15,7 +17,8 @@ export const BACKDROPS = Object.freeze({
  *  'empty' the clean state. `seed` overrides the run seed a shot writes into state.meta.seed.
  *  `bestBuild` mounts the fit shot over a pilot whose best Swarm build is on the profile
  *  (seedBestBuildShot in tools/ui-bench.js), so the Best Swarm block is in the photograph.
- *  @type {readonly {id: string, screen: string, backdrop: keyof typeof BACKDROPS, tab?: string, overlay?: string, focus?: string, row?: string, features?: string, ruleset?: string, chart?: string, route?: string, drill?: string, base?: string, manifestStake?: number, mobile?: string, defeat?: string, lawFine?: string, seed?: number, heldRanks?: boolean, bestBuild?: string, photo?: boolean}[]} */
+ *  `marketHistory: 'none'` leaves a market shot without the trace the sim lane serves.
+ *  @type {readonly {id: string, screen: string, backdrop: keyof typeof BACKDROPS, tab?: string, overlay?: string, focus?: string, row?: string, features?: string, ruleset?: string, chart?: string, route?: string, drill?: string, base?: string, manifestStake?: number, mobile?: string, defeat?: string, lawFine?: string, seed?: number, heldRanks?: boolean, bestBuild?: string, photo?: boolean, marketHistory?: string}[]} */
 export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'title', screen: 'mainMenu', backdrop: 'title' },
   // TITLE-01: the title with a life on file (the Adventure door reads Continue; New Game stands on it).
@@ -107,7 +110,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'mobile-line', screen: 'mobileFlight', backdrop: 'world', mobile: 'line' },
   { id: 'mobile-mine', screen: 'mobileFlight', backdrop: 'world', mobile: 'mine' },
   { id: 'mobile-back', screen: 'mobileFlight', backdrop: 'world', mobile: 'back' },
-  { id: 'crucibleHud', screen: 'crucibleHud', backdrop: 'world' },
+  { id: 'crucibleHud', screen: 'crucibleHud', backdrop: 'foundry' },
   { id: 'comms-radial', screen: 'flight', overlay: 'comms', backdrop: 'world' },
   { id: 'comms', screen: 'flight', overlay: 'speaker', backdrop: 'world' },
   { id: 'flight-speaker', screen: 'flight', overlay: 'speaker', backdrop: 'world' },
@@ -133,26 +136,26 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // the HUD — Swarm's teaching card, chain and round words, stunt column and kill feed; the alert
   // pills, the jettison confirm, the sector postcard, the tutorial card, the two prompt-deck
   // adapters, the hold plates; and the station's trade strip.
-  { id: 'swarm-teach', screen: 'crucibleHud', overlay: 'teach', backdrop: 'world' },
+  { id: 'swarm-teach', screen: 'crucibleHud', overlay: 'teach', backdrop: 'foundry' },
   // Round 1 as a player meets it: ONE verb card in the margin, no second surface naming the same verb.
-  { id: 'swarm-round1', screen: 'crucibleHud', overlay: 'teach', backdrop: 'world' },
-  { id: 'swarm-chain', screen: 'crucibleHud', overlay: 'swarm-chain', backdrop: 'world' },
-  { id: 'swarm-line-technique', screen: 'crucibleHud', overlay: 'swarm-line-technique', backdrop: 'world' },
-  { id: 'swarm-combo', screen: 'crucibleHud', overlay: 'swarm-combo', backdrop: 'world' },
-  { id: 'swarm-slam', screen: 'crucibleHud', overlay: 'swarm-slam', backdrop: 'world' },
-  { id: 'swarm-slam-1', screen: 'crucibleHud', overlay: 'swarm-slam-1', backdrop: 'world' },
-  { id: 'swarm-slam-2', screen: 'crucibleHud', overlay: 'swarm-slam-2', backdrop: 'world' },
-  { id: 'swarm-slam-5', screen: 'crucibleHud', overlay: 'swarm-slam-5', backdrop: 'world' },
+  { id: 'swarm-round1', screen: 'crucibleHud', overlay: 'teach', backdrop: 'foundry' },
+  { id: 'swarm-chain', screen: 'crucibleHud', overlay: 'swarm-chain', backdrop: 'foundry' },
+  { id: 'swarm-line-technique', screen: 'crucibleHud', overlay: 'swarm-line-technique', backdrop: 'foundry' },
+  { id: 'swarm-combo', screen: 'crucibleHud', overlay: 'swarm-combo', backdrop: 'foundry' },
+  { id: 'swarm-slam', screen: 'crucibleHud', overlay: 'swarm-slam', backdrop: 'foundry' },
+  { id: 'swarm-slam-1', screen: 'crucibleHud', overlay: 'swarm-slam-1', backdrop: 'foundry' },
+  { id: 'swarm-slam-2', screen: 'crucibleHud', overlay: 'swarm-slam-2', backdrop: 'foundry' },
+  { id: 'swarm-slam-5', screen: 'crucibleHud', overlay: 'swarm-slam-5', backdrop: 'foundry' },
   // fh2-content-first-hour-zone-chapter-plates: round 11 opens zone two — THE WING in
   // stencil with its banked stars, the debut line and Kiln's chapter line on the slam.
-  { id: 'swarm-slam-11', screen: 'crucibleHud', overlay: 'swarm-slam-11', backdrop: 'world' },
-  { id: 'swarm-clear', screen: 'crucibleHud', overlay: 'swarm-clear', backdrop: 'world' },
-  { id: 'swarm-boss', screen: 'crucibleHud', overlay: 'swarm-boss', backdrop: 'world' },
+  { id: 'swarm-slam-11', screen: 'crucibleHud', overlay: 'swarm-slam-11', backdrop: 'foundry' },
+  { id: 'swarm-clear', screen: 'crucibleHud', overlay: 'swarm-clear', backdrop: 'foundry' },
+  { id: 'swarm-boss', screen: 'crucibleHud', overlay: 'swarm-boss', backdrop: 'foundry' },
   // fh2-feel-swarm-curve-17: the round's affixed champion wearing its stencilled
   // name + trick over its hull (and on the boss plate), fed through the live
   // juice HUD with a real stamped champion body in the entity bag.
-  { id: 'swarm-champion', screen: 'crucibleHud', overlay: 'swarm-champion', backdrop: 'world' },
-  { id: 'swarm-feed', screen: 'crucibleHud', overlay: 'feed', backdrop: 'world' },
+  { id: 'swarm-champion', screen: 'crucibleHud', overlay: 'swarm-champion', backdrop: 'foundry' },
+  { id: 'swarm-feed', screen: 'crucibleHud', overlay: 'feed', backdrop: 'foundry' },
   { id: 'flight-alerts', screen: 'flight', overlay: 'alerts', backdrop: 'world' },
   // DSK-B8: the Adventure-flight collisions on one frame — the BLACKBOX RUNS instrument, the WANTED
   // banner over the Field Build chip, and the kill feed under the custody deck.
@@ -197,7 +200,11 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // The four-door concourse. `station` itself lands on Jobs (first-dock); this shot asks navigate
   // for the hub so the bench can photograph the bay, not the board.
   { id: 'station-hub', screen: 'station', tab: 'concourse', backdrop: 'shell' },
+  // The Market as a docked player meets it: every listing carries the trace the sim lane serves
+  // (seedMarketHistoryShot in tools/ui-bench-market.js).
   { id: 'station-market', screen: 'station', tab: 'market', backdrop: 'shell' },
+  // The bare board, no price history: only a lane-less or failed backfill reads like this.
+  { id: 'station-market-nohistory', screen: 'station', tab: 'market', backdrop: 'shell', marketHistory: 'none' },
   { id: 'station-shipworks', screen: 'station', tab: 'shipworks', backdrop: 'shell' },
   { id: 'rig-adventure', screen: 'station', tab: 'shipworks', rig: 'adventure', backdrop: 'shell' },
   // fh2-gap-build-round-trip fix: over a pilot whose best Swarm build (Gunline: +1 Shot flown

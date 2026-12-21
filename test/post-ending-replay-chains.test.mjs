@@ -23,7 +23,6 @@ import {
   postEndingReplay,
 } from '../src/systems/postEndingReplay.js';
 import { missions } from '../src/systems/missions.js';
-import { FRESH_RUN_SYSTEMS, resetFreshRunSystems } from '../src/core/runReset.js';
 import { PRODUCTION_INIT_ORDER } from '../src/runtime/authoritativeSystemManifest.js';
 
 class Bus {
@@ -314,11 +313,7 @@ test('Continue preserves replay progress while canonical New Game clears the pri
   assert.deepEqual(state.missions.postEndingReplay, saved, 'Continue restores the same replay run');
 
   replaySys._pending.set('stale_offer', { chainId: run.chainId });
-  resetFreshRunSystems({
-    get(name) { return name === 'postEndingReplay' ? replaySys : null; },
-  });
-  assert.ok(FRESH_RUN_SYSTEMS.indexOf('postEndingReplay') > FRESH_RUN_SYSTEMS.indexOf('missions'),
-    'the extension resets after its mission-board owner');
+  replaySys.newGame();
   assert.equal(Object.hasOwn(state.missions, 'postEndingReplay'), false,
     'New Game cannot carry a prior ending cycle into the next run');
   assert.equal(replaySys._pending.size, 0, 'runtime-only pending offers are also run-scoped');

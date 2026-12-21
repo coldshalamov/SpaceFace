@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { render } from '../src/render/renderer.js';
-import { input } from '../src/systems/input.js';
+import { input, domPointerMoveEvent } from '../src/systems/input.js';
+import { flightBearingAngle } from '../src/ui/flightViewProjection.js';
+import { padAimReticlePosition } from '../src/ui/uiRoot.js';
 import { createBus } from '../src/core/eventBus.js';
 
 const near = (a, b, message) => assert.ok(Math.abs(a - b) < 1e-6, `${message}: ${a} != ${b}`);
@@ -110,6 +112,65 @@ for (const touch of [false, true]) {
   });
 }
 
+test('worker stick, Line and tracker agree with each displayed pose across a reversal', () => {
+  const f = padFixture(0, 'racing');
+  try {
+    const player = f.state.entities.get(1);
+    f.owner.helpers.screenToWorldDirection = undefined;
+    for (const [mix, yaw, requested] of [[0, Math.PI/2, 'racing'], [.42, .78, 'racing'],
+      [.42, .78, 'overhead'], [.26, 1.1, 'overhead'], [0, Math.PI/2, 'overhead']]) {
+      f.state.settings.gameplay.steeringView = requested;
+      const q = cameraHost(yaw).cam.quaternion;
+      f.state.camera = { viewMix: mix, quatX:q.x, quatY:q.y, quatZ:q.z, quatW:q.w };
+      for (const [x,y] of [[0,-1], [1,0], [-1,0]]) {
+        const i = f.aim(x,y);
+        const dx = -y*Math.cos(yaw)-x*Math.sin(yaw), dz = -y*Math.sin(yaw)+x*Math.cos(yaw);
+        near(Math.cos(i.aimAngle), dx, 'forward/right x');
+        near(Math.sin(i.aimAngle), dz, 'forward/right z');
+        near(flightBearingAngle(f.state,player,i.tetherPointer), Math.atan2(x,-y), 'bearing');
+      }
+    }
+  } finally { f.dispose(); }
+});
+
+test('mobile bridge aim is already world-space when the worker reads it', () => {
+  const f = padFixture(Math.PI/2, 'racing', true);
+  try {
+    f.owner.touch.mobile = {frame: {axes: f.owner.touch.axes}};
+    near(f.aim(0,-1).aimAngle, Math.PI/2, 'no second rotation');
+  } finally { f.dispose(); }
+});
+
+test('a stationary mouse keeps its real point through switching until a deliberate move', () => {
+  for (const worker of [false,true]) {
+    const f = padFixture(0,'overhead');
+    try {
+      f.state.input.autoFire = false;
+      f.state.camera = {viewMix:0};
+      f.aim(0,0);
+      let point = {x:90,z:24};
+      f.owner.helpers.raycastToPlane = worker ? undefined : () => point;
+      f.owner._laneCursorProjection = point;
+      const move = x => domPointerMoveEvent(f.owner, {clientX:x,clientY:120,overFlightCanvas:true});
+      move(200);
+      near(f.aim(0,0).aimWorld.x,90,'first pointer');
+      point = f.owner._laneCursorProjection = {x:-30,z:45};
+      for (const mix of [.25,.63,.32,0]) {
+        f.state.camera.viewMix = mix;
+        move(202);
+        const i = f.aim(0,0);
+        near(i.aimWorld.x,90,'no automatic sweep');
+        assert.equal(i.viewAimHeld,true);
+        const pos = padAimReticlePosition({helpers:{worldToScreen: a=>({x:a.x,y:a.z,onScreen:true})}}, f.state,1280,720);
+        assert.deepEqual(pos,{x:90,y:24});
+      }
+      move(206);
+      near(f.aim(0,0).aimWorld.x,-30,'pilot takes back aim');
+      assert.ok(!f.state.input.viewAimHeld);
+    } finally { f.dispose(); }
+  }
+});
+
 test('overhead right-stick aim retains its existing world-axis contract', () => {
   const f = padFixture(Math.PI, 'overhead');
   try {
@@ -132,4 +193,27 @@ test('twin-stick drive and aim share the chase basis without changing overhead s
       near(worldZ, view === 'racing' ? 0 : 1, 'drive vector z');
     } finally { f.dispose(); }
   }
+});
+
+test('a view change cannot carry the old hull’s held aim across a new occupant or focus loss', () => {
+  const f = padFixture(0, 'overhead');
+  try {
+    f.state.input.autoFire = false;
+    f.state.camera = { viewMix: 0 };
+    f.aim(0, 0);
+    let x = 90;
+    f.owner.helpers.raycastToPlane = () => ({ x, z: 24 });
+    domPointerMoveEvent(f.owner, { clientX: 200, clientY: 120, overFlightCanvas: true });
+    f.aim(0, 0);
+    f.state.camera.viewMix = 0.25;
+    x = -30;
+    assert.equal(f.aim(0, 0).viewAimHeld, true);
+    f.state.entities.get(1).occupantGeneration = 2;
+    near(f.aim(0, 0).aimWorld.x, -30, 'replacement hull sees current projection');
+    assert.ok(!f.state.input.viewAimHeld);
+    f.state.camera.viewMix = 0.5;
+    assert.equal(f.aim(0, 0).viewAimHeld, true);
+    f.owner.releaseHeldControls('blur');
+    assert.ok(!f.state.input.viewAimHeld);
+  } finally { f.dispose(); }
 });

@@ -47,6 +47,18 @@ export const DECKPLATE_TOKENS_CSS = `
      A secondary reading should be quieter than a primary one, never unreadable -- hierarchy is
      weight, tracking and size, which cost no contrast. Raised by measurement, not by eye. */
 
+  /* ── The flat system's neutrals and the orrery sheets' three bones, named here so the UI bench's
+     palette check knows them (it judges every colour on a screen against the --dp-* tokens).
+     stationFlatLayouts.js reads the flat five; the orrery sheets spell the bones as BONE / INK. ── */
+  --dp-flat-panel:#141416;
+  --dp-flat-well:#0f1012;
+  --dp-flat-key:#1a1a1d;
+  --dp-flat-key-hot:#26262a;
+  --dp-flat-ink:#f2f0ea;
+  --dp-bone:rgb(236 230 216);
+  --dp-bone-hi:rgb(248 244 234);
+  --dp-bone-hot:rgb(255 250 240);
+
   /* ── THE LAMP — the one accent. A warm filament, three heats. ── */
   --dp-lamp-dim:#8a6b3a;   /* idle hardware: the lamp you could wake */
   --dp-lamp:#f2b950;       /* live: reading, selected, armed */

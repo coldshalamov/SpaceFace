@@ -22,9 +22,9 @@ test('live chase owner settles behind the presented hull without writing FOV or 
   const {state,player,cam}=chaseHarness();
   const before=JSON.stringify(player),anchor={x:7,z:9};
   for(let i=0;i<300;i++)cam.follow({ gameDt: 1/60, wallDt: 1/60, steerDt: 1/60 },1,anchor);
-  assert.ok(Math.abs(cam.obj.position.x-(anchor.x-58))<.1,`stern x ${cam.obj.position.x}`);
+  assert.ok(Math.abs(cam.obj.position.x-(anchor.x-45))<.1,`stern x ${cam.obj.position.x}`);
   assert.ok(Math.abs(cam.obj.position.z-anchor.z)<.1);
-  assert.ok(Math.abs(cam.obj.position.y-22)<.1);
+  assert.ok(Math.abs(cam.obj.position.y-18)<.1);
   assert.equal(cam.obj.fov,50);assert.equal(JSON.stringify(player),before);
   state.settings.gameplay.steeringView='overhead';
   for(let i=0;i<300;i++)cam.follow({ gameDt: 1/60, wallDt: 1/60, steerDt: 1/60 },1,anchor);

@@ -69,3 +69,38 @@ test('without the estimate field the pill falls back to the solver strain, clamp
   const saturated = meters({ tensionEstimate: 1.7, strain: 0.9 });
   assert.equal(saturated.strainText.textContent, 'ROPE 100%');
 });
+
+import { createGameState } from '../src/core/gameState.js';
+import { mountOrreryCluster } from '../src/ui/orrery/hudAdapter.js';
+import { installDom } from './helpers/hud-fake-dom.mjs';
+
+test('a ready desktop latch gets one leader, a presented pointer keeps only the mark', () => {
+  const view = installDom();
+  const state = createGameState(19);
+  state.mode = 'flight';
+  const player = body(1, 400);
+  const target = body(2, 2000);
+  target.pos.x = 60;
+  state.playerId = player.id;
+  state.entities.set(player.id, player);
+  state.entities.set(target.id, target);
+  const dom = Object.fromEntries(['previewEl', 'previewMark', 'previewSourceMark', 'previewSvg', 'previewLatchStem']
+    .map(key => [key, view.doc.createElement('div')]));
+  const project = p => ({ x: 640 + p.x, y: 360 + p.z, onScreen: true });
+  const receipt = { id: 'latch-19', selected: { targetId: target.id, status: 'ready' } };
+  const hud = Object.create(masslineHud);
+  let cluster;
+  try {
+    cluster = mountOrreryCluster(view.hudRoot, state);
+    hud._updateAcquisitionPreview(dom, state, player, project, null, receipt);
+    assert.equal(dom.previewEl.style.display, 'inline-flex');
+    assert.ok(dom.previewEl.classList.contains('ml2-visor-latch'));
+    assert.equal(dom.previewEl.getAttribute('data-receipt-id'), receipt.id);
+    assert.equal(dom.previewSvg.style.display, 'block');
+    assert.match(dom.previewLatchStem.getAttribute('d'), /^M700 360L/);
+    hud._updateAcquisitionPreview(dom, state, player, project, null, { ...receipt, presentedPointer: true });
+    assert.equal(dom.previewEl.style.display, 'none');
+    assert.equal(dom.previewSvg.style.display, 'none');
+    assert.equal(dom.previewMark.style.display, 'block');
+  } finally { cluster?.dispose(); view.restore(); }
+});

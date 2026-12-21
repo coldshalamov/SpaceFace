@@ -360,7 +360,7 @@ function runAudit() {
   const lines = [];
   lines.push('# Progression Vertical Audit — Scalar vs Verb');
   lines.push('');
-  lines.push(`Generated **${REPORT_DATE}** by \`scripts/check-progression-verb-audit.mjs\` — this file is GENERATED, do not hand-edit. Regenerate with \`npm run check:progression:verbs -- --write=design/program/PROGRESSION_VERTICAL_AUDIT.md\`.`);
+  lines.push(`Generated **${REPORT_DATE}** by \`scripts/check-progression-verb-audit.mjs\` — this file is GENERATED, do not hand-edit. Regenerate with \`npm run check:progression-verb-audit -- --write=design/program/PROGRESSION_VERTICAL_AUDIT.md\`.`);
   lines.push('');
   lines.push('A module is **verb** when it grants a capability or state change (tether head, cloak, countermeasure, drone bay, jump, impulse charge, attack-trait rig, …), **intel** when it is a read (reveal cargo, market data, scan bonuses), and **scalar** when it only moves numbers (shieldFlat, *Mult, *Pct, …). Precedence per module: verb > intel > scalar; secondary classes are listed in the row. Tech classification is imported verbatim from the committed ladder (`src/data/techVerbLadder.js`), not re-derived.');
   lines.push('');

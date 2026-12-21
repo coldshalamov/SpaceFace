@@ -100,6 +100,6 @@ test('admission compile path includes shadow depth and post-opening drain', asyn
   assert.match(renderer, /admitOpeningUnitsAcrossSlices/);
   assert.match(renderer, /collectUncompiledSceneDrawables/);
   assert.match(readiness, /preparePostOpeningPipelines/);
-  assert.match(renderer, /flightPrograms\(\)\.then/);
+  assert.match(renderer, /const programs = await flightPrograms\(\);\s*recordOpeningCookStep\(state.render, 'opening.programTable'/, 'record only the resolved flight program table');
   assert.doesNotMatch(renderer, /scheduleUpgradeFrame/, 'must not relitigate upgrade-frame scheduling');
 });

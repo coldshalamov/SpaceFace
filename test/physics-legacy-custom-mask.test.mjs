@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -90,7 +91,7 @@ test('rapier-dynamic route: the shared projectile sweep reads the shipped values
       projectiles: [proj],
       collidables: [t.state.entityList[0], proj],
     };
-    t.state.spatialHash.rebuild([t.state.entityList[0], proj]);
+    buildStepSpatialQuery(t.state);
     const hits = [];
     t.bus.on('projectile:hit', (payload) => hits.push(payload));
     driveProjectileSweep(t.state, 120);

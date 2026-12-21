@@ -1,7 +1,7 @@
 import { driveAuthorityUnavailable } from '../../core/flight/driveAuthority.js';
 import { capitalBossOrder } from '../capitalBossOrders.js';
 import { playerGripsFighter } from '../engagementAuthority.js';
-import { isCounterplayOwned } from '../counterplay/live.js';
+import { isCounterplayOwned } from '../counterplay/ownership.js';
 import { isTumbling } from '../../combat/tumbleStatus.js';
 
 const TRANSFERRED = Object.freeze({ ok: false, reason: 'helm_transferred' });
@@ -33,10 +33,14 @@ export function resolvePilotHelm(cast, entity, state, producer, jobs = cast?.job
   }
   const fresh = cast?.world === state && state && cast.tick === state.tick;
   const row = fresh ? cast.rowFor(entity) : null;
+  // One owner read per decision: nothing below receives the cast or the row
+  // (the predicates take state/entity only), so the snapshot cannot drift
+  // between branches. Row rebinding happens in cast bind(), before decisions.
+  const rowOwner = row ? row.owner : undefined;
   // An itinerary is retained even when the drive is disabled. Flight applies drive
   // limits when it consumes the command. A route needs no tactical roster row.
   if (producer === 'job' || producer === 'traffic') {
-    if (row && row.owner !== 'traffic' && row.owner !== 'job'
+    if (row && rowOwner !== 'traffic' && rowOwner !== 'job'
       || !row && entity.data?.ai?.coreOwned
       || playerGripsFighter(state, entity) || isCounterplayOwned(entity, state)
       || capitalBossOrder(state, entity.id)?.scoreOwnsAttacks) return TRANSFERRED;
@@ -54,11 +58,11 @@ export function resolvePilotHelm(cast, entity, state, producer, jobs = cast?.job
   }
   const gripped = producer === 'request' || !fresh || !row
     ? playerGripsFighter(state, entity)
-    : row.owner === 'grip';
-  if (gripped || (producer !== 'request' && row?.owner === 'grip')) {
+    : rowOwner === 'grip';
+  if (gripped || (producer !== 'request' && rowOwner === 'grip')) {
     return { ok: false, reason: 'helm_transferred' };
   }
-  if (producer !== 'request' && row?.owner === 'dead') {
+  if (producer !== 'request' && rowOwner === 'dead') {
     return { ok: false, reason: 'entity_unavailable' };
   }
   const counterplay = isCounterplayOwned(entity, state);
@@ -69,23 +73,23 @@ export function resolvePilotHelm(cast, entity, state, producer, jobs = cast?.job
   } else if (producer === 'counterplay') {
     return { ok: false, reason: 'helm_transferred' };
   } else if (producer === 'pack') {
-    if (entity.data?.ai?.coreOwned !== true || (row && row.owner !== 'pack')) {
+    if (entity.data?.ai?.coreOwned !== true || (row && rowOwner !== 'pack')) {
       return { ok: false, reason: 'helm_transferred' };
     }
-  } else if (producer === 'squad' && row && row.owner !== 'squad') {
+  } else if (producer === 'squad' && row && rowOwner !== 'squad') {
     return { ok: false, reason: 'helm_transferred' };
-  } else if (producer === 'request' && row?.owner === 'pack'
+  } else if (producer === 'request' && rowOwner === 'pack'
     && entity.data?.ai?.coreOwned === true) {
     return { ok: false, reason: 'helm_transferred' };
   } else if (producer === 'fire' && row
-    && row.owner !== 'pack' && row.owner !== 'squad' && row.owner !== 'counterplay'
-    && row.owner !== 'traffic') {
+    && rowOwner !== 'pack' && rowOwner !== 'squad' && rowOwner !== 'counterplay'
+    && rowOwner !== 'traffic') {
     return { ok: false, reason: 'helm_transferred' };
   }
   const order = capitalBossOrder(state, entity.id);
   if (order?.scoreOwnsAttacks) {
     if (producer === 'fire') return { ok: false, reason: 'capital_score' };
-    return { ok: true, helm: 'score', owner: row?.owner || producer, order };
+    return { ok: true, helm: 'score', owner: rowOwner || producer, order };
   }
   if (order?.suppressStockFire && producer === 'fire') {
     return { ok: false, reason: 'capital_score' };
@@ -94,10 +98,10 @@ export function resolvePilotHelm(cast, entity, state, producer, jobs = cast?.job
     if (producer === 'fire') {
       return { ok: false, reason: 'helm_unavailable', phase: 'tumbling' };
     }
-    return { ok: true, helm: 'held', owner: row?.owner || producer, phase: 'tumbling' };
+    return { ok: true, helm: 'held', owner: rowOwner || producer, phase: 'tumbling' };
   }
   if (producer !== 'fire' && driveAuthorityUnavailable(entity, state)) {
     return { ok: false, reason: 'drive_unavailable', phase: 'drive_unavailable' };
   }
-  return { ok: true, helm: 'ai', owner: counterplay ? 'counterplay' : row?.owner || producer };
+  return { ok: true, helm: 'ai', owner: counterplay ? 'counterplay' : rowOwner || producer };
 }

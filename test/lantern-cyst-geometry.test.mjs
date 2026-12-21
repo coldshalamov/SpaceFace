@@ -44,7 +44,7 @@ test('Lantern geometry and shared skin preserve both strain and fallback contrac
     assert.equal(sac.normalMap, null);
     assert.equal(sac.transparent, true);
     assert.equal(sac.opacity, 0.55);
-    assert.deepEqual(sac.color.toArray(), new THREE.Color(0xffffff).lerp(new THREE.Color(strain.tissueColor), 0.78).toArray());
+    assert.deepEqual(sac.color.toArray(), new THREE.Color(0xffffff).lerp(new THREE.Color(strain.tissueColor), 0.94).toArray());
     assert.equal(sac.emissive.getHex(), strain.glowColor);
     assert.ok(root.children.slice(2).every(child => child.geometry === root.children[2].geometry));
     for (const part of [root.children[0], root.children[1], root.children[2]]) {

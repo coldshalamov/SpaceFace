@@ -13,8 +13,12 @@ export function remapStuntReferences(value,remap) {
     const row=stack.pop();
     for(const key of Object.keys(row)) {
       let v=row[key];
-      if(IDS.has(key)&&v!=null&&remap.has(String(v)))row[key]=remap.get(String(v));
-      else if(LISTS.has(key)&&Array.isArray(v))row[key]=v.map(id=>remap.has(String(id))?remap.get(String(id)):mappedIdentity(id,remap));
+      if(IDS.has(key)&&v!=null) {
+        const k=String(v);
+        if(remap.has(k))row[key]=remap.get(k);
+        else if(v&&typeof v==='object')stack.push(v);
+      }
+      else if(LISTS.has(key)&&Array.isArray(v))row[key]=v.map(id=>{const k=String(id);return remap.has(k)?remap.get(k):mappedIdentity(id,remap);});
       else if(typeof v==='string'&&(key==='identity'||key==='speakerIdentity'))row[key]=mappedIdentity(v,remap);
       else if(v&&typeof v==='object')stack.push(v);
       const newKey=mappedIdentity(key,remap);

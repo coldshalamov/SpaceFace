@@ -10,6 +10,7 @@
 
 import { freeProjectileSlot } from './projectileFlight.js';
 import { clearEntityRuntime } from './entity.js';
+import { assignPilotSeat } from '../systems/shipControlTransfer.js';
 import { resetEntityTransforms } from './transformTable.js';
 import { createGameState } from './gameState.js';
 import { createTimeEffects } from './timeEffects.js';
@@ -43,7 +44,7 @@ export async function runBootstrapScene(state, helpers, bus, registry, options =
     pos: { x: 0, z: 0 },
   });
   const player = helpers.spawnEntity(playerSpec);
-  state.playerId = player.id;
+  if (!assignPilotSeat(state, player)) throw new Error('Starter pilot was replaced during spawn');
   if (!racingSession && !options.swarmBoot) mark47aPlayerActor(player);
   state.player.credits = NEW_GAME.credits || 5000;
   const ships = registry.get('ships');
@@ -64,7 +65,15 @@ export async function runBootstrapScene(state, helpers, bus, registry, options =
   }
   // Split the two heaviest scene-build halves so the 'preparing' stage gets a paint between
   // world regen and opening composition instead of one frozen monolith.
-  if (typeof options.yield === 'function') await options.yield();
+  // A superseded boot settles here: a null yield is the paint lane's cancelled
+  // verdict, and a stale isCurrent means a newer claim owns the state — either
+  // way the opening scene must not be spawned into the new claim's world.
+  if (typeof options.isCurrent === 'function' && !options.isCurrent()) return;
+  if (typeof options.yield === 'function') {
+    const yielded = await options.yield();
+    if (yielded === null) return { aborted: true };
+    if (typeof options.isCurrent === 'function' && !options.isCurrent()) return;
+  }
   if (!state.physicsVenueSession && !racingSession && !options.swarmBoot) {
     const scene = spawn47aOpeningScene({ state, helpers, liveColdStartSafe: true });
     light47aOpeningLandmarks(scene);
@@ -226,15 +235,23 @@ export function newGameDoor(opts) {
     ? 'swarm' : 'flight';
 }
 
+// The worker's caller guard only knows whether the lane is closed. A newer
+// boot supersedes pending work on that state, even across registry changes.
+const latestBootByState = new WeakMap();
+
 // The whole sim-side mutation sequence of a new game, in the order prepareRun ran it.
 // Returns { ok: true } on success, { aborted: true } if the transition guard cancelled it,
 // and reports the kicked physics-prep promise through onPhysicsPrep (or awaits it when
 // awaitPhysicsPrep is set — the rpc handler uses that so its ack implies the backend is ready).
 export async function runNewGameSimBoot({
   state, helpers, bus, registry, opts = {}, newGamePlus = null,
-  isCurrent = () => true, yieldForPresentation = async () => {},
+  isCurrent: callerIsCurrent = () => true, yieldForPresentation = async () => {},
   onPhysicsPrep = null, awaitPhysicsPrep = false, beforeScenePrepared = null, onStage = null,
 }) {
+  if (!callerIsCurrent()) return { aborted: true };
+  const claim = {};
+  latestBootByState.set(state, claim);
+  const isCurrent = () => latestBootByState.get(state) === claim && callerIsCurrent();
   // The veil goes up before the roster clear: a populated sector's entity:destroyed fan-out
   // is a multi-hundred-ms stretch, and it must not brick on the previous screen.
   let cleared = 0;
@@ -341,10 +358,11 @@ export async function runNewGameSimBoot({
 
   // Create the canonical player and starting sector before readiness waits. This gives the
   // renderer real entity boundaries to upgrade while the route remains frozen in loading.
-  await runBootstrapScene(state, helpers, bus, registry, {
+  const bootstrap = await runBootstrapScene(state, helpers, bus, registry, {
     yield: () => { onStage?.('sector-built'); return yieldForPresentation(); }, swarmBoot,
+    isCurrent,
   });
-  if (!isCurrent()) return { aborted: true };
+  if (bootstrap?.aborted || !isCurrent()) return { aborted: true };
   onStage?.('scene-built');
   // Run-specific loadouts and arena placement must exist before visual/GPU admission.
   // Installing them on game:started prepares the wrong hull, then replaces it in flight.
@@ -366,12 +384,26 @@ export async function runNewGameSimBoot({
       .then(() => physicsSystem.prepareBackend(state, { reset: true, initTimeoutMs: 20_000, onStage }));
     physicsPrep.catch(() => {});
     if (onPhysicsPrep) onPhysicsPrep(physicsPrep);
-    if (awaitPhysicsPrep && (await physicsPrep) === false) {
-      throw new GameStartReadinessError('PHYSICS_BACKEND_UNAVAILABLE', 'physics-authority',
-        'The dynamic physics backend did not initialize.');
+    if (awaitPhysicsPrep) {
+      // A superseded boot settles silently here: its late verdict (false, or a
+      // rejection) must not fail the new claim, and its late success must not
+      // write the new run's name/difficulty or report ok into the new epoch.
+      let physicsReady;
+      try {
+        physicsReady = await physicsPrep;
+      } catch (error) {
+        if (!isCurrent()) return { aborted: true };
+        throw error;
+      }
+      if (!isCurrent()) return { aborted: true };
+      if (physicsReady === false) {
+        throw new GameStartReadinessError('PHYSICS_BACKEND_UNAVAILABLE', 'physics-authority',
+          'The dynamic physics backend did not initialize.');
+      }
+      onStage?.('physics-prepared');
     }
-    if (awaitPhysicsPrep) onStage?.('physics-prepared');
   }
+  if (!isCurrent()) return { aborted: true };
   if (opts.name) state.player.name = opts.name;
   if (opts.difficulty) state.settings.gameplay.difficulty = opts.difficulty;
   return { ok: true };
@@ -429,7 +461,6 @@ export function resetRunState(state, opts = {}) {
   if (state.camera.focus && typeof state.camera.focus.set === 'function') state.camera.focus.set(0, 0, 0);
   if (state.camera.shakeOffset && typeof state.camera.shakeOffset.set === 'function') state.camera.shakeOffset.set(0, 0, 0);
   state.bounds = fresh.bounds;
-  state.spatialHash = fresh.spatialHash;
   state.player = fresh.player;
   state.run = fresh.run;
   state.combat = fresh.combat;

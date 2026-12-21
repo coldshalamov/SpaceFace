@@ -39,7 +39,7 @@ import {
   towClassMassFor,
   yawResponseFor,
 } from '../../systems/shipCapabilities.js';
-import { sustainedFireForFit } from './fitReadout.js';
+import { sustainedFireForFit, fittedFireRates, secondsUntilEmpty } from './fitReadout.js';
 
 const SHIP_BY_ID = new Map(SHIPS.map((shipDef) => [shipDef.id, shipDef]));
 const WEAPON_BY_ID = new Map(WEAPONS.map((weaponDef) => [weaponDef.id, weaponDef]));
@@ -86,7 +86,7 @@ export const SHIP_STAT_DEFS = Object.freeze([
   Object.freeze({
     id: 'power',
     label: 'Endurance',
-    meaning: 'How long you can keep firing before the capacitor or the heat stops you.',
+    meaning: 'Capacitor reserve for ordnance and powered equipment.',
     // Seconds of sustained fire. A fit with no gun (or one that never runs dry) falls back to the
     // capacitor's reserve at POWER_REFERENCE_DRAW_PER_S, so the reading is always a duration.
     floor: 2,
@@ -183,9 +183,7 @@ export function statTenthsFor(score) {
 
 /**
  * Sustained damage per second from the fitted guns, read off the weapon runtime the sim builds.
- * Each mount pays its OWN duty: a continuous mount's `dmg` is already per second, a cycling
- * mount's is per shot, and the heat/energy clock is that gun's own. A hot gun can no longer lower
- * every other gun's contribution; the fit-wide trigger time is the Endurance stat's job.
+ * Only ordnance draws on reserves. Adding it never penalizes an ordinary gun.
  *
  * The starter fallback gun `buildWeaponList(..., isPlayer=true)` injects into an empty player fit
  * is not fitted; it is ignored here (the Saucer's intrinsic emitters are marked and do count).
@@ -196,39 +194,16 @@ export function firepowerRawFor(shipDef, fittings, player, derived) {
   if (!runtimes.length) return 0;
   const capMax = finite(derived && derived.capMax, 0);
   const capRegen = finite(derived && derived.capRegen, 0);
-  const rows = [];
-  for (const runtime of runtimes) {
-    const def = WEAPON_BY_ID.get(runtime.defId) || null;
-    if (!def) continue;
-    const dmg = finite(runtime.dmg, finite(def.dmg, 0));
-    if (!(dmg > 0)) continue;
-    const shotsPerS = shotsPerSecond(runtime, def);
-    if (!(shotsPerS > 0)) continue;
-    const continuous = !!(def.continuous || runtime.continuous);
-    const energyPerS = continuous
-      ? finite(runtime.energyCost, finite(def.energyCost, 0))
-      : finite(runtime.energyCost, finite(def.energyCost, 0)) * shotsPerS;
-    const heatPerS = continuous
-      ? (def.heatPerSec != null ? finite(def.heatPerSec, 0) : finite(runtime.heat, 0))
-      : finite(runtime.heat, finite(def.heatPerShot, 0)) * shotsPerS;
-    const heatMax = finite(runtime.heatMax, finite(def.heatMax, 0));
-    const cooling = finite(runtime.heatDissip, finite(def.heatDissip, 0));
-    rows.push({
-      burstDps: dmg * shotsPerS,
-      // Each mount's own clock: its heat flow and its own draw against the capacitor. Adding a
-      // second gun cannot shorten the first gun's clock (that is the global-duty bug this
-      // replaced); the fit-wide trigger time is the Endurance stat's job.
-      seconds: Math.min(
-        secondsUntilEmpty(capMax, energyPerS, capRegen),
-        secondsUntilEmpty(heatMax, heatPerS, cooling),
-      ),
-    });
-  }
-  if (!rows.length) return 0;
   let sustained = 0;
-  for (const row of rows) {
-    const duty = 0.55 + 0.45 * clamp(Number.isFinite(row.seconds) ? row.seconds / 6 : 1, 0, 1);
-    sustained += row.burstDps * duty;
+  for (const runtime of runtimes) {
+    const def = WEAPON_BY_ID.get(runtime.defId);
+    if (!def) continue;
+    const dmg = finite(runtime.dmg, finite(def.dmg));
+    if (!(dmg > 0)) continue;
+    const { shotsPerS, energyPerS } = fittedFireRates(runtime, def);
+    const seconds = secondsUntilEmpty(capMax, energyPerS, capRegen);
+    const duty = 0.55 + 0.45 * clamp(seconds / 6, 0, 1);
+    sustained += dmg * shotsPerS * duty;
   }
   return sustained;
 }
@@ -246,25 +221,6 @@ function realWeaponRuntimes(shipDef, fittings, player, derived) {
     // same slot index, and a Vector Mine alone must not count a phantom Pulse Laser.
     return !!(runtime.defId && runtime.defId === fittedId && WEAPON_BY_ID.has(runtime.defId));
   });
-}
-
-function shotsPerSecond(runtime, def) {
-  const rof = finite(runtime.rof, finite(def && def.rof, 0));
-  const continuous = !!(def && def.continuous);
-  if (continuous && !(rof > 0)) return 1;
-  if (!(rof > 0)) return 0;
-  const lockS = (runtime.tracking || (def && def.tracking)) === 'homing'
-    ? Math.max(0, finite(runtime.lockTimeS, finite(def && def.lockTimeS, 0)))
-    : 0;
-  return 1 / Math.max(1 / rof, lockS);
-}
-
-function secondsUntilEmpty(max, rateIn, rateOut) {
-  if (!(rateIn > 0)) return Infinity;
-  if (!(max > 0)) return 0;
-  const net = rateIn - Math.max(0, rateOut);
-  if (!(net > 0)) return Infinity;
-  return max / net;
 }
 
 /**

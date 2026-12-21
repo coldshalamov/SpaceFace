@@ -394,7 +394,7 @@ If you ever add a `pre*` or `post*` npm script here, you are re-creating that bu
 
 `check:massline` runs 23 children with a fail-fast loop, so it names only the first red one. On
 2026-07-27 it had three. **If an aggregate says one thing is broken, that is a lower bound, not a
-count.** Run the children individually or use `check:all` to see the full picture.
+count.** Run the children individually or use `check:ci:report` to see the full picture.
 
 ### 10c. `check:sim:compare` is not a correctness check
 

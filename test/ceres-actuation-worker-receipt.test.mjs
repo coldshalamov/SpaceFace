@@ -1,3 +1,4 @@
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -15,7 +16,8 @@ import { readCeresWorkfleetActuation, recordCeresWorkfleetCutWork } from '../src
 const contract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
 
 test('actual native workfleet output crosses production host and current main-lane receipt', async () => {
-  const host = createSimHost(), main = createGameState(47);
+  let lean;
+  const host = createSimHost({ onStep: (...args) => lean.onStep(...args) }), main = createGameState(47);
   let receive, initRequest, tick = 0;
   const asWorker = async fn => { const sink = laneCommandSink(); uninstallSimCommandSink();
     try { return await fn(); } finally { if (sink) installSimCommandSink(sink); } };
@@ -23,8 +25,9 @@ test('actual native workfleet output crosses production host and current main-la
     flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
     channelFactory: () => ({ onMessage(fn) { receive = fn; }, post(msg) { if (msg.kind === 'init') initRequest = msg; }, terminate() {} }) });
   try {
+    lean = createLeanWorkerHarness({ init: initRequest, host: host.host });
     const init = await asWorker(() => host.init({ ...initRequest, scenarioContract: contract }));
-    receive(structuredClone({ kind: 'ready', seq: initRequest.seq, ...init })); await lane.readyPromise;
+    receive(structuredClone({ kind: 'ready', seq: initRequest.seq, ...init, leanTransport: lean.ready })); await lane.readyPromise;
     const { state, runtime, registry } = host.host;
     state.mode = 'flight'; registry.get('world').enterSector(C.sectorId);
     const breaker = runtime.spawn(ceresWorkfleetHardwareSpec('breaker'));
@@ -47,7 +50,11 @@ test('actual native workfleet output crosses production host and current main-la
     assert.equal(recordCeresWorkfleetCutWork(state, head, cut), true);
     const step = async generation => {
       const reply = await asWorker(() => host.tick({ tick: ++tick, steps: 0, commands: [], generation }));
-      receive(structuredClone({ kind: 'clockTick', ...reply })); return reply;
+      reply.commandSequence = 0;
+      const message = lean.publish(reply);
+      receive(structuredClone(message));
+      pumpLane(lane);
+      return message;
     };
     const first = await step(0), mainBreaker = main.entities.get(breaker.id), mainHead = main.entities.get(head.id);
     assert.ok(mainBreaker && mainHead);
@@ -61,10 +68,12 @@ test('actual native workfleet output crosses production host and current main-la
     assert.equal(mainBreaker.data.playerOwned, true, 'capture state reaches the main guard before the receipt');
     assert.equal(!!readCeresWorkfleetActuation(mainBreaker, main), false, 'no new consumed force revokes output');
     assert.equal(!!readCeresWorkfleetActuation(mainHead, main), false, 'cut work is current-tick only');
-    receive(structuredClone({ kind: 'clockTick', ...first }));
+    receive(structuredClone(first));
+    pumpLane(lane);
     assert.equal(!!readCeresWorkfleetActuation(mainBreaker, main), false, 'old tick cannot make old telemetry current');
     lane.runner.setLifecycleGeneration(1);
-    receive(structuredClone({ kind: 'clockTick', ...empty }));
+    receive(structuredClone(empty));
+    pumpLane(lane);
     assert.equal(!!readCeresWorkfleetActuation(mainHead, main), false, 'old lifecycle cannot bind');
   } finally { lane.close(); host.shutdown(); }
 });

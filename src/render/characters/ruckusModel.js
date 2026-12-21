@@ -27,7 +27,7 @@ function readRuckusGlb(key) {
   return new Uint8Array(file.buffer, file.byteOffset, file.byteLength);
 }
 
-async function fetchRuckusGlb(key) {
+async function fetchRuckusGlb(key, signal) {
   // A browser realm always fetches (the URL is served by the page); a Node tool/test reads the
   // same checked-in file from disk. A test that installs `window` shapes the browser route.
   if (typeof window === 'undefined') {
@@ -36,7 +36,7 @@ async function fetchRuckusGlb(key) {
   }
   if (typeof fetch !== 'function') throw new Error(`RU-7 asset "${key}" has no fetch on this host`);
   const url = runtimeAssetUrl(RUCKUS_MESH_ASSETS[key], import.meta.url);
-  const response = await fetch(url);
+  const response = await fetch(url, { signal });
   if (!response.ok) throw new Error(`RU-7 asset fetch failed (${response.status}): ${url}`);
   return new Uint8Array(await response.arrayBuffer());
 }
@@ -131,7 +131,19 @@ export function buildRuckusVisual(entity) {
   root.userData.authoredVisualRoot = 'none-pending-admission';
   const current = () => !retired && !root.userData.ruckusDisposed && entity.alive !== false
     && entity.occupantGeneration === generation && (root.userData.presentationOccupantGeneration ?? generation) === generation;
-  root.userData.authoredUpgradePromise = warmRuckusModel().then(() => {
+  // Settlement releases this root's retained upgrade handler (identity-checked, so a
+  // successor wrapper that replaced the field keeps its own promise). Awaiters that
+  // already captured the promise still observe the same true/false result.
+  let upgradePromise;
+  const releaseUpgradePromise = () => {
+    if (root.userData.authoredUpgradePromise !== upgradePromise) return;
+    delete root.userData.authoredUpgradePromise;
+    if (!current() && root.userData.authoredAssetState === 'loading') {
+      root.userData.authoredAssetState = 'cancelled-before-load';
+    }
+  };
+  upgradePromise = warmRuckusModel().then(() => {
+    releaseUpgradePromise();
     if (!current()) return false;
     populateRuckusVisual(root, entity, part);
     canonicalizeObjectSurfaceProgramKeys(root);
@@ -140,12 +152,14 @@ export function buildRuckusVisual(entity) {
     root.userData.authoredVisualRoot = 'authored-root';
     return true;
   }).catch(() => {
+    releaseUpgradePromise();
     if (current()) {
       root.userData.authoredAssetState = 'unavailable';
       root.userData.authoredVisualRoot = 'none-unavailable';
     }
     return false;
   });
+  root.userData.authoredUpgradePromise = upgradePromise;
   return root;
 }
 
@@ -233,12 +247,56 @@ export function disposeRuckusVisual(root) {
 // fetched GLBs have been decoded through the shared renderPackageLoader GLB path into the shared
 // templates used by resident roots. Node unit tooling reads the same files from disk.
 let ruckusWarmPromise = null;
+// Ownership epoch for the shared warm. clearRuckusModelCache() is its only supersede
+// producer: it bumps the epoch and aborts the in-flight controller, so a late-settling
+// superseded warm resumes at the one terminal path below — releasing its unclaimed
+// decodes, settling with its successor (or a superseded error when there is none) —
+// and can neither claim the cleared cache nor clear the successor's memo.
+let ruckusWarmGeneration = 0;
+let ruckusWarmController = null;
+function releaseDecodedScene(scene) {
+  if (!scene) return;
+  const geometries = new Set(), materials = new Set();
+  scene.traverse((o) => {
+    if (o.geometry) geometries.add(o.geometry);
+    if (o.material) for (const m of (Array.isArray(o.material) ? o.material : [o.material])) materials.add(m);
+  });
+  for (const g of geometries) g.dispose();
+  for (const m of materials) m.dispose();
+}
 export function warmRuckusModel() {
   if (ruckusWarmPromise) return ruckusWarmPromise;
-  const pending = (async () => {
-    const entries = await Promise.all(RUCKUS_MESH_KEYS.map(async (key) => (
-      [key, await decodeGlbBuffer(await fetchRuckusGlb(key))]
-    )));
+  const generation = ruckusWarmGeneration;
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const superseded = () => generation !== ruckusWarmGeneration;
+  let pending;
+  const settleSuperseded = () => {
+    if (ruckusWarmPromise && ruckusWarmPromise !== pending) return ruckusWarmPromise;
+    throw new Error('RU-7 warm superseded by cache clear');
+  };
+  pending = (async () => {
+    const decoded = [];
+    let failed = false;
+    let entries;
+    try {
+      entries = await Promise.all(RUCKUS_MESH_KEYS.map(async (key) => {
+        const gltf = await decodeGlbBuffer(await fetchRuckusGlb(key, controller?.signal));
+        // A decode landing after failure/supersede is unclaimed: release it here so
+        // every decoded scene is disposed exactly once (claimed ones via `decoded`).
+        if (failed || superseded()) releaseDecodedScene(gltf?.scene);
+        else decoded.push(gltf);
+        return [key, gltf];
+      }));
+    } catch (error) {
+      failed = true;
+      for (const gltf of decoded.splice(0)) releaseDecodedScene(gltf?.scene);
+      if (superseded()) return settleSuperseded();
+      throw error;
+    }
+    if (superseded()) {
+      for (const gltf of decoded.splice(0)) releaseDecodedScene(gltf?.scene);
+      return settleSuperseded();
+    }
     for (const [key, gltf] of entries) parsedDocs.set(key, gltf);
     // A timer after every tiny decode step adds more than a hundred scheduler turns to
     // Adventure startup. Keep the same stepped builder, yielding when its actual work
@@ -246,6 +304,7 @@ export function warmRuckusModel() {
     const now = () => globalThis.performance?.now ? globalThis.performance.now() : Date.now();
     let sliceStarted = now();
     for (const key of RUCKUS_MESH_KEYS) {
+      if (superseded()) return settleSuperseded();
       if (templates.has(key)) continue;
       let it = pendingTemplates.get(key);
       if (!it) { it = templateSteps(key); pendingTemplates.set(key, it); }
@@ -255,17 +314,23 @@ export function warmRuckusModel() {
           if (now() - sliceStarted >= 4) {
             await new Promise((resolve) => setTimeout(resolve, 0));
             sliceStarted = now();
+            if (superseded()) return settleSuperseded();
           }
         }
       } finally {
-        pendingTemplates.delete(key);
+        if (pendingTemplates.get(key) === it) pendingTemplates.delete(key);
       }
     }
   })();
   ruckusWarmPromise = pending;
-  pending.catch(() => {
-    if (ruckusWarmPromise === pending) ruckusWarmPromise = null;
-  });
+  ruckusWarmController = controller;
+  pending.then(
+    () => { if (ruckusWarmController === controller) ruckusWarmController = null; },
+    () => {
+      if (ruckusWarmPromise === pending) ruckusWarmPromise = null;
+      if (ruckusWarmController === controller) ruckusWarmController = null;
+    },
+  );
   return pending;
 }
 
@@ -275,9 +340,25 @@ export function requiresRuckusWarmForNewGame(options = {}) {
 }
 /** For isolated workshops/tests after every instance has been destroyed, never during flight. */
 export function clearRuckusModelCache() {
+  // Supersede first: bump the ownership epoch and abort in-flight fetches so the old
+  // warm settles as superseded instead of resurrecting the cache being cleared.
+  ruckusWarmGeneration += 1;
+  ruckusWarmController?.abort();
+  ruckusWarmController = null;
   const geometries = new Set(), materials = new Set();
-  for (const root of templates.values()) root.traverse(o => { if (o.geometry) geometries.add(o.geometry); if (o.material) materials.add(o.material); });
+  // Release the union of built templates and decoded documents in one deduped pass. A built
+  // template IS its parsedDoc scene (templateSteps caches gltf.scene itself), so the scene
+  // Set disposes built scenes exactly once, and parsedDocs not yet templated when a warm is
+  // superseded during the template-build phase are released here instead of being dropped
+  // undisposed by parsedDocs.clear() below. This runs synchronously before any successor can
+  // populate the maps — the only points where clear() can interleave with the template loop
+  // are its slice awaits, by which time parsedDocs is fully populated — so the superseded
+  // warm's settle paths release nothing further and cannot double-release built scenes or
+  // touch successor scenes/iterators.
+  const scenes = new Set([...templates.values(), ...[...parsedDocs.values()].map((gltf) => gltf?.scene).filter(Boolean)]);
+  for (const root of scenes) root.traverse(o => { if (o.geometry) geometries.add(o.geometry); if (o.material) for (const m of (Array.isArray(o.material) ? o.material : [o.material])) materials.add(m); });
   for (const g of geometries) g.dispose(); for (const m of materials) m.dispose(); templates.clear();
   parsedDocs.clear();
+  pendingTemplates.clear();
   ruckusWarmPromise = null;
 }

@@ -3,6 +3,7 @@ import { playerEntityForRenderState } from '../runtime/residencyAdmissionQueries
 import { fractureFragmentFilesForDef, wreckPackagedFile } from '../visualFactory.js';
 import { packagedPropSpec } from '../visualOverrides.js';
 import {
+  authoredPreloadPlanForEntity,
   collectFirstFlightCookEntities,
   preloadAuthoredAssetsForEntity,
   wholeShipVisualForEntity,
@@ -16,7 +17,7 @@ import {
 import { hasExplicitAuthoredPayloadPresentation } from '../../core/presentationAdmission.js';
 import { WHOLE_SHIP_LOD_RUNTIME_DEMOTION, shipMayStepDown } from '../wholeShipLodPolicy.js';
 import { scriptedOnboardingRosterRows } from '../scriptedOnboardingRoster.js';
-import { loadAuthoredPart } from '../assetLoader.js';
+import { authoredPartCacheKey, loadAuthoredPart, peekSettledAuthoredEntries } from '../assetLoader.js';
 import { FOUNDRY_ARENA_ID } from '../../data/survivalArenas.js';
 import { warmHullHitFlash } from '../hullHitFlash.js';
 import { SWARM_RULESET } from '../../data/swarmMode.js';
@@ -56,11 +57,104 @@ export function packagedDecodeFileForEntity(entity) {
   }
 }
 
+// A warm may be reused only by the same renderer, device generation and sector.
+export function warmRequestScope(owner, extra = null) {
+  const state = owner && owner.state;
+  return {
+    renderer: (owner && owner.renderer) || null,
+    rendererGeneration: owner && owner._rendererGeneration != null ? owner._rendererGeneration : null,
+    contextRestoreSeq: state && state.contextRestoreSeq != null ? state.contextRestoreSeq : null,
+    extra: extra || null,
+  };
+}
+
+function warmScopeMatches(entryScope, scope, sectorId, entrySectorId) {
+  if (!entryScope || entryScope.renderer !== scope.renderer
+    || entryScope.rendererGeneration !== scope.rendererGeneration
+    || entryScope.contextRestoreSeq !== scope.contextRestoreSeq) return false;
+  if ((entrySectorId ?? null) !== (sectorId ?? null)) return false;
+  const a = entryScope.extra;
+  const b = scope.extra;
+  if (a || b) {
+    if (!a || !b) return false;
+    for (const k of Object.keys(b)) if (a[k] !== b[k]) return false;
+  }
+  return true;
+}
+
+// The loader owns decoded records and drops their exact slot+URL entry on release or
+// eviction. Never pin those records in a second promise cache or infer residency from a
+// past success. Checking the requested keys is independent of the total cache size.
+function existingWarmRequest(ledger, key, scope, sectorId) {
+  const entry = ledger?.get(key);
+  if (!entry || !warmScopeMatches(entry.scope, scope, sectorId, entry.sectorId)) return null;
+  if (entry.settled && entry.assetKeys
+      && peekSettledAuthoredEntries(scope.renderer, entry.assetKeys).length !== entry.assetKeys.length) {
+    ledger.delete(key);
+    return null;
+  }
+  return entry;
+}
+
+export function hasSharedWarmRequest(owner, ledgerName, key, options = {}) {
+  return !!existingWarmRequest(owner?.[ledgerName], key, warmRequestScope(owner, options.scopeExtra), options.sectorId);
+}
+
+// Speculative callers need completion, never the record itself. A failed preparation
+// can be retried, and a late result cannot delete a newer generation's request.
+export function sharedWarmRequest(owner, ledgerName, key, makeRequest, options = {}) {
+  const { sectorId = null, scopeExtra, assetKeys, onSharedInflight } = options;
+  const ledger = owner[ledgerName] ??= new Map();
+  const scope = warmRequestScope(owner, scopeExtra);
+  const existing = existingWarmRequest(ledger, key, scope, sectorId);
+  if (existing) {
+    if (!existing.settled) onSharedInflight?.();
+    return existing.promise;
+  }
+  const entry = { scope, sectorId, assetKeys, settled: false, promise: null };
+  ledger.set(key, entry);
+  entry.promise = (async () => {
+    let ok = false;
+    try {
+      const value = await makeRequest();
+      ok = value != null && value !== false;
+    } catch { /* A later warm may retry a failed speculative load. */ }
+    entry.settled = true;
+    if (!ok && ledger.get(key) === entry) ledger.delete(key);
+    return ok;
+  })();
+  return entry.promise;
+}
+
+function releasePartUrl(file) {
+  return (PART_LIBRARY_CONTRACT.releaseRoot || 'assets/ships/release/parts/') + file;
+}
+
+// Count a wave start only for a new preparation. Use the same slot+URL keys as
+// loadAuthoredPart so an eviction of any fitted part uncovers the whole plan.
+export function warmShipPreloadRequest(owner, entity, { residencyRole, sectorId = null } = {}) {
+  const renderer = owner.renderer;
+  const make = () => preloadAuthoredAssetsForEntity(renderer, entity, { residencyRole, sectorId });
+  let assetKeys;
+  try {
+    const plan = authoredPreloadPlanForEntity(entity);
+    assetKeys = Object.entries(plan).flatMap(([slot, files]) =>
+      files.map((file) => authoredPartCacheKey(releasePartUrl(file), slot))).sort();
+  } catch { /* Let the loader handle plans without a stable key. */ }
+  if (!assetKeys?.length) {
+    Promise.resolve().then(make).catch(() => {});
+    return true;
+  }
+  const key = assetKeys.join('|');
+  if (hasSharedWarmRequest(owner, '_warmShipPreloadLedger', key, { sectorId })) return false;
+  sharedWarmRequest(owner, '_warmShipPreloadLedger', key, make, { sectorId, assetKeys });
+  return true;
+}
+
 export function warmPackagedEntityDecode(owner, entity, resolvedOverride = null, admissionVisible = false, sectorIdOverride) {
   const state = owner && owner.state;
   const renderer = owner && owner.renderer;
   if (!state || !renderer || !entity) return Promise.resolve();
-  const files = owner._decodeRunwayPackagedFiles || (owner._decodeRunwayPackagedFiles = new Set());
   const resolved = resolvedOverride || packagedDecodeFileForEntity(entity);
   // A trade hub's authored gate loads TWO place files — the hub base and its faction overlay
   // (authoredUpgradeAssetRequests already decodes both at queue time). Without the overlay
@@ -73,62 +167,24 @@ export function warmPackagedEntityDecode(owner, entity, resolvedOverride = null,
     }
   } catch (_) { overlayResolved = null; }
   if (!resolved || !resolved.file) return Promise.resolve();
-  if (overlayResolved) {
-    const overlayKey = `${overlayResolved.slot}::${overlayResolved.file}`;
-    if (!files.has(overlayKey)) {
-      files.add(overlayKey);
-      const releaseRoot = (PART_LIBRARY_CONTRACT && PART_LIBRARY_CONTRACT.releaseRoot)
-        || 'assets/ships/release/parts/';
-      const overlaySectorId = sectorIdOverride !== undefined
-        ? sectorIdOverride
-        : (state.world && state.world.currentSectorId) || null;
-      Promise.resolve(loadAuthoredPart(`${releaseRoot}${overlayResolved.file}`, {
-        renderer,
-        slot: overlayResolved.slot,
-        optional: true,
-        residencyRole: 'packaged-decode-runway',
-        sectorId: overlaySectorId,
-        admissionVisible,
-      })).catch(() => {}).finally(() => {
-        files.delete(overlayKey);
-      });
-    }
-  }
-  const key = `${resolved.slot}::${resolved.file}`;
-  const releaseRoot = (PART_LIBRARY_CONTRACT && PART_LIBRARY_CONTRACT.releaseRoot)
-    || 'assets/ships/release/parts/';
   const sectorId = sectorIdOverride !== undefined
     ? sectorIdOverride
     : (state.world && state.world.currentSectorId) || null;
-  if (files.has(key)) {
-    // The in-flight decode was posted at this lane's class; a glass-visible re-request joins it
-    // so loadAuthoredPart's deadlineJoin re-grades the shared task's remaining tail visible.
-    if (admissionVisible === true) {
-      Promise.resolve(loadAuthoredPart(`${releaseRoot}${resolved.file}`, {
-        renderer,
-        slot: resolved.slot,
-        optional: true,
-        residencyRole: 'packaged-decode-runway',
-        sectorId,
-        admissionVisible: true,
-      })).catch(() => {});
-    }
-    return Promise.resolve();
-  }
-  files.add(key);
-  // The key only dedupes the in-flight window — it is deleted on settle so a transient
-  // failure or a later eviction never poisons re-warm for the rest of the session
-  // (loadAuthoredPart's own cache/residency dedupe still suppresses concurrent duplicates).
-  return Promise.resolve(loadAuthoredPart(`${releaseRoot}${resolved.file}`, {
-    renderer,
-    slot: resolved.slot,
-    optional: true,
-    residencyRole: 'packaged-decode-runway',
-    sectorId,
-    admissionVisible,
-  })).catch(() => {}).finally(() => {
-    files.delete(key);
-  });
+  // A visible join asks the loader to promote the remaining decode work.
+  const decode = (file, slot, visible) => {
+    const url = releasePartUrl(file);
+    const make = () => loadAuthoredPart(url, {
+      renderer, slot, optional: true, residencyRole: 'packaged-decode-runway',
+      sectorId, admissionVisible: visible,
+    });
+    return sharedWarmRequest(owner, '_decodeRunwayPackagedFiles', `${slot}::${file}`, make, {
+      sectorId,
+      assetKeys: [authoredPartCacheKey(url, slot)],
+      onSharedInflight: visible ? () => { make().catch(() => {}); } : null,
+    });
+  };
+  if (overlayResolved) decode(overlayResolved.file, overlayResolved.slot, admissionVisible);
+  return decode(resolved.file, resolved.slot, admissionVisible);
 }
 
 /**
@@ -142,26 +198,18 @@ export function warmKillHulkDecode(owner, entity, sectorIdOverride) {
   const state = owner && owner.state;
   const renderer = owner && owner.renderer;
   if (!state || !renderer || !entity || entity.type !== 'ship') return;
-  const files = owner._decodeRunwayHulkFiles || (owner._decodeRunwayHulkFiles = new Set());
   let file = null;
   try { file = (wholeShipVisualForEntity(entity, { requiredWholeShip: true }) || {}).file; }
   catch (_) { file = null; }
-  const releaseRoot = (PART_LIBRARY_CONTRACT && PART_LIBRARY_CONTRACT.releaseRoot)
-    || 'assets/ships/release/parts/';
+  const sectorId = sectorIdOverride !== undefined
+    ? sectorIdOverride
+    : (state.world && state.world.currentSectorId) || null;
   const warmFile = (warmFilePath) => {
-    if (!warmFilePath || files.has(warmFilePath)) return;
-    files.add(warmFilePath);
-    loadAuthoredPart(`${releaseRoot}${warmFilePath}`, {
-      renderer,
-      slot: 'place',
-      optional: true,
-      residencyRole: 'kill-hulk-decode-runway',
-      sectorId: sectorIdOverride !== undefined
-        ? sectorIdOverride
-        : (state.world && state.world.currentSectorId) || null,
-    }).catch(() => {}).finally(() => {
-      files.delete(warmFilePath);
-    });
+    if (!warmFilePath) return;
+    const url = releasePartUrl(warmFilePath);
+    sharedWarmRequest(owner, '_decodeRunwayHulkFiles', warmFilePath, () => loadAuthoredPart(url, {
+      renderer, slot: 'place', optional: true, residencyRole: 'kill-hulk-decode-runway', sectorId,
+    }), { sectorId, assetKeys: [authoredPartCacheKey(url, 'place')] });
   };
   warmFile(file);
   // Overkill fractures tear the hull into authored fragment GLBs on 'place'-slot pieces —
@@ -188,10 +236,12 @@ export function warmSaveEnvelopeEntityDecode(owner, entity, sectorIdOverride) {
   // ship branch would warm nothing for them while packagedDecodeFileForEntity resolves
   // their census/place file.
   if (entity.type === 'ship') {
-    Promise.resolve(preloadAuthoredAssetsForEntity(renderer, entity, {
+    // Ledgered by preload-plan signature: envelope records, embark stubs and the wave runway
+    // naming the same authored files join one preparation instead of re-posting the plan.
+    warmShipPreloadRequest(owner, entity, {
       residencyRole: 'save-envelope-decode-runway',
       sectorId: sectorIdOverride !== undefined ? sectorIdOverride : null,
-    })).catch(() => {});
+    });
     warmKillHulkDecode(owner, entity, sectorIdOverride);
     return;
   }

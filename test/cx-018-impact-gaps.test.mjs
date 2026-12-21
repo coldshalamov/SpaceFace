@@ -51,7 +51,6 @@ function makeSwarmRig() {
   state.world.currentSectorId = 'arena_helios_core';
   state.entities.clear();
   state.entityList = [];
-  state.spatialHash = null;
 
   const rawBus = createBus();
   const events = [];

@@ -34,7 +34,6 @@ import {
 import { bootMark } from '../../core/bootTimeline.js';
 import { AUTO_SLOTS, onCampaignChange, slotName } from '../../save/saveSlots.js';
 import { requestUiFrame, cancelUiFrame, onUiFrame } from '../uiFrameClock.js';
-import { mountTitlePlateRig, createDoorRig } from '../title/titleRig.js';
 
 export {
   applyLeftoverVersionText,
@@ -547,9 +546,7 @@ export const mainMenuScreen = {
     rootEl.dataset.kReady = '1';
 
     const { backdrop, title, stage, status } = createTitleFrame(rootEl);
-    // FX-52: the plate's own lamps, hull lights and winch, registered to the painting and carried by its drift.
-    const doc = rootEl.ownerDocument || document;
-    mountTitlePlateRig(backdrop, doc);
+    backdrop.appendChild(el('span', 'of-hangar-light'));
     // The eyebrow's standing line (the localized contract line). The gloss writer below restores
     // exactly this when no verb is awake, and _render may replace it with the Continue summary.
     // TITLE-01: no tech words on the way in. The standing line is empty; a save's Continue summary and a
@@ -685,11 +682,9 @@ export const mainMenuScreen = {
       button.dataset.door = art;
       const pic = el('span', 'of-door__art');
       pic.setAttribute('aria-hidden', 'true');
-      pic.appendChild(el('span', 'of-door__air'));
-      // FX-52: the door's own response (Swarm's pawl and launch lane, Adventure's route to the quay gate),
-      // registered to its picture and keyed to data-awake, the one focus state every input shares.
-      const rig = createDoorRig(doc, art);
-      if (rig) pic.appendChild(rig);
+      const air = el('span', 'of-door__air');
+      if (art === 'swarm') air.appendChild(el('i'));
+      pic.appendChild(air);
       const kicker = el('span', 'of-door__kicker', door.kicker);
       kicker.setAttribute('aria-hidden', 'true');
       const name = el('span', 'of-door__name', door.name);
@@ -713,44 +708,24 @@ export const mainMenuScreen = {
     // Swarm's best round, once a run has been played; onShow rereads it (refreshSwarmBestBadge).
     if (bSwarm) refreshSwarmBestBadge(bSwarm);
     // The art leans a few pixels away from the pointer over a lit door (a parallax of the picture only;
-    // the card never moves). Reduced motion keeps it still. The door's box is read once when the pointer
-    // enters it and again only after a viewport change, never per move; the lean is written on the shared
-    // UI frame, once per frame however many moves arrive.
-    let leanDoor = null;
-    let leanRect = null;
-    let leanX = 0;
-    let leanY = 0;
-    let leanFrame = null;
-    const writeLean = () => {
-      leanFrame = null;
-      const b = leanDoor;
-      const r = leanRect;
-      if (!b || !r || !r.width || !r.height) return;
-      b.style.setProperty('--px', String(Math.max(-1, Math.min(1, ((leanX - r.left) / r.width) * 2 - 1)).toFixed(3)));
-      b.style.setProperty('--py', String(Math.max(-1, Math.min(1, ((leanY - r.top) / r.height) * 2 - 1)).toFixed(3)));
-    };
-    stage.addEventListener('pointermove', (ev) => {
-      if (reducedMotion()) return;
+    // the card never moves). Reduced motion keeps it still.
+    const bounds = new Map();
+    const invalidate = () => bounds.clear();
+    const lean = (ev) => {
+      if (rootEl.dataset.titleLit !== 'motion' || reducedMotion()) return;
       const b = ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('button.of-door') : null;
       if (!b || !stage.contains(b)) return;
-      if (b !== leanDoor || !leanRect) { leanDoor = b; leanRect = b.getBoundingClientRect(); }
-      leanX = ev.clientX;
-      leanY = ev.clientY;
-      if (leanFrame == null) leanFrame = requestUiFrame(writeLean);
-    });
-    if (this._onLeanResize && typeof window !== 'undefined') window.removeEventListener('resize', this._onLeanResize);
-    this._onLeanResize = () => { leanRect = null; };
-    if (typeof window !== 'undefined') window.addEventListener('resize', this._onLeanResize, { passive: true });
-    // One lit thing at a time: the pointer moves focus, so a hovered door and a focused door can never
-    // both be gold (the same rule the dial had).
-    // Door intent for the title dwell runner: the door the player rests on or focuses is the run to
-    // prepare. One emit per change (never per pointermove); hover is debounced by the runner,
-    // keyboard focus is immediate. Touch has no hover, so it emits nothing and the default door runs.
-    let lastIntentDoor = null;
+      const r = bounds.get(b) || b.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      bounds.set(b, r);
+      b.style.setProperty('--px', String(Math.max(-1, Math.min(1, ((ev.clientX - r.left) / r.width) * 2 - 1)).toFixed(3)));
+      b.style.setProperty('--py', String(Math.max(-1, Math.min(1, ((ev.clientY - r.top) / r.height) * 2 - 1)).toFixed(3)));
+    };
+    // The runner owns hover timing. Focus and touch go straight to the same destination.
     const emitDoorIntent = (b, source) => {
       const door = titleDoorForAction(b && b.getAttribute('data-action'));
-      if (!door || (door === lastIntentDoor && source !== 'setup')) return;
-      lastIntentDoor = door;
+      if (!door || door === refs.lastIntentDoor) return;
+      refs.lastIntentDoor = door;
       if (ctx && ctx.bus && typeof ctx.bus.emit === 'function') ctx.bus.emit('ui:titleDoorIntent', { door, source });
     };
     const setAwakeButton = (activeBtn) => {
@@ -767,20 +742,42 @@ export const mainMenuScreen = {
       if (!this._shown || !menuIsCurrent(ctx) || isConfirmOpen() || rootEl.inert) return;
       const b = ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('button') : null;
       if (!b || !rootEl.contains(b)) return;
-      setAwakeButton(b);
+      if (!rootEl.dataset.titleLit) return;
       if (stage.contains(b) && titleVerbLive(b)) emitDoorIntent(b, 'focus');
+      if (rootEl.dataset.titleLit) setAwakeButton(b);
     };
-    rootEl.addEventListener('focusin', this._onRootFocusIn);
     const onPointerWake = (ev) => {
       if (!this._shown || !menuIsCurrent(ctx) || isConfirmOpen() || rootEl.inert) return;
       const b = ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('button[data-action]') : null;
       if (!b || !stage.contains(b) || b === document.activeElement) return;
       // a door that is still loading gives the pointer no response (no lit edge, no stolen focus)
       if (!titleVerbLive(b)) return;
-      emitDoorIntent(b, 'hover');
+      emitDoorIntent(b, ev.pointerType === 'touch' ? 'focus' : 'hover');
       try { b.focus({ preventScroll: true }); } catch (_) { /* focus is best-effort */ }
     };
-    stage.addEventListener('pointerover', onPointerWake);
+    const lightTitle = () => {
+      rootEl.dataset.titleLit = this._stillTitle() ? 'still' : 'motion';
+      rootEl.addEventListener('focusin', this._onRootFocusIn);
+      stage.addEventListener('pointerover', onPointerWake);
+      stage.addEventListener('pointerdown', onPointerWake);
+      stage.addEventListener('pointermove', lean);
+      window.addEventListener('resize', invalidate);
+      rootEl.addEventListener('scroll', invalidate, true);
+      return () => {
+        delete rootEl.dataset.titleLit;
+        rootEl.removeEventListener('focusin', this._onRootFocusIn);
+        stage.removeEventListener('pointerover', onPointerWake);
+        stage.removeEventListener('pointerdown', onPointerWake);
+        stage.removeEventListener('pointermove', lean);
+        window.removeEventListener('resize', invalidate);
+        rootEl.removeEventListener('scroll', invalidate, true);
+        invalidate();
+        for (const b of [bSwarm, bNew]) {
+          b.style.removeProperty?.('--px');
+          b.style.removeProperty?.('--py');
+        }
+      };
+    };
     // ONE focus ladder (titleTabLadder): Tab and Shift+Tab step along it (the kit's bindFocusLadder), and
     // the arrow keys and the D-pad are the spatial accelerator over the SAME list (Left/Right between the
     // doors and along the row, Up/Down between the doors, the row and the fine line). The kit's per-group
@@ -903,7 +900,7 @@ export const mainMenuScreen = {
     rootEl.appendChild(version);
 
     refs = {
-      root: rootEl, backdrop, title, stage, aside, list, version, versionText, bCredits, bAchievements, bFullscreen, saveSummary, status,
+      lightTitle, root: rootEl, backdrop, title, stage, aside, list, version, versionText, bCredits, bAchievements, bFullscreen, saveSummary, status,
       bNew, bContinue, bSwarm, bSwarmSetup, bLoad, bSettings, bSandbox, bQuit, bArchive, bCircuits, bHelp, bPhysics,
       titleContinueFailure: null,
       buttons: [bContinue, bSwarm, bSwarmSetup, bNew, bLoad, bHelp, bArchive, bCircuits, bPhysics, bSettings, bSandbox, bQuit].filter(Boolean),
@@ -918,14 +915,19 @@ export const mainMenuScreen = {
         if (refs && this._shown) this._readCampaigns(ctx);
       }));
       const offFailure = ctx.bus.on('save:error', (payload = {}) => {
-        if (refs) handleTitleContinueLoadFailure(ctx, refs, payload);
+        if (refs && handleTitleContinueLoadFailure(ctx, refs, payload) && refs.loadingTitle) {
+          refs.loadingTitle = false;
+          refs.returnDoor = refs.bNew;
+          if (!document.querySelector('[data-startup-failure]')) this._resumeTitle();
+        }
       });
       if (typeof offFailure === 'function') this._offBus.push(offFailure);
-      // A run (or a load) since the title last stood: the next show is a fresh entrance, lamps and all.
-      const offMode = ctx.bus.on('mode:changed', ({ mode } = {}) => {
-        if (mode && mode !== 'menu') this._igniteNext = true;
+      const offLaunch = ctx.bus.on('game:load', () => {
+        if (!this._shown || !refs) return;
+        refs.loadingTitle = true;
+        this._cancelArrival();
       });
-      if (typeof offMode === 'function') this._offBus.push(offMode);
+      if (typeof offLaunch === 'function') this._offBus.push(offLaunch);
       const offLoaded = ctx.bus.on('save:loaded', () => {
         if (!refs) return;
         clearTitleContinueLoadFailureState(refs);
@@ -955,14 +957,13 @@ export const mainMenuScreen = {
   _pick(ctx, action) {
     const token = (this._pickToken = (this._pickToken || 0) + 1);
     const view = refs;
-    // Any menu action ends the title's idle drift.
     if (refs?.read && ['adventure', 'continue', 'newGame'].includes(action)) {
       refs.read.then(() => {
         if (refs === view && this._shown && this._pickToken === token && menuIsCurrent(ctx)) this._pick(ctx, action);
       }, () => {});
       return;
     }
-    this._attractLive = false;
+    // Leave the plate in place while a chooser is open. Hide/load owns teardown.
     clearTitleContinueLoadFailureState(refs);
     const accept = (outcome) => { if (refs && refs.root) refs.root.dataset.acceptedOutcome = outcome; };
     // Continue's Play abort rides game:load (main.js); the other doors open their setup screen, which
@@ -1272,7 +1273,23 @@ export const mainMenuScreen = {
     for (const b of refs.root.querySelectorAll('button[data-awake]')) b.removeAttribute('data-awake');
   },
 
+  _stillTitle() {
+    return !!(this._ctx?.state?.settings?.video?.motionReduce || reducedMotion()
+      || globalThis.window?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+  },
+
+  _resumeTitle() {
+    if (!this._shown || !refs || document.hidden || refs.loadingTitle || refs.unlight) return;
+    refs.unlight = refs.lightTitle();
+    const target = refs.returnDoor || (refs.root.contains(document.activeElement) && document.activeElement) || this._currentTarget();
+    if (target && titleVerbLive(target) && !isConfirmOpen() && !refs.root.inert) {
+      if (document.activeElement === target) this._onRootFocusIn({ target });
+      else target.focus({ preventScroll: true });
+    }
+  },
+
   onShow(ctx) {
+    if (this._shown) { this._render(ctx); return; }
     this._ctx = ctx;
     this._clearContinueFade();
     clearTitleContinueLoadFailureState(refs);
@@ -1287,24 +1304,29 @@ export const mainMenuScreen = {
     refreshSwarmBestBadge(refs && refs.bSwarm);
     this._shown = true;
     this._showToken = (this._showToken || 0) + 1;
-    this._cancelArrival();
-    this._arrived = false;
+    if (refs) refs.loadingTitle = false;
+    this._visibility = () => {
+      if (document.hidden) this._cancelArrival();
+      else this._resumeTitle();
+    };
+    document.addEventListener('visibilitychange', this._visibility);
     if (this._confirmFence) { this._confirmFence(); this._confirmFence = null; }
     if (typeof window !== 'undefined') this._confirmFence = installCarriedConfirmFence(window);
     // Words stamp after the hull (kit motion). The plate is already up; the live stage may
     // still be assembling — that is the P17 "menu arrives after the hull" hold, not a blank.
-    this._hold();
-    this._arrive();
+    if (!document.hidden) {
+      this._hold();
+      this._arrive();
+    }
     if (refs && !isConfirmOpen() && !refs.root?.inert) {
       const active = typeof document !== 'undefined' ? document.activeElement : null;
       const keep = active && refs.root.contains(active) && titleVerbUsable(active);
       // Focus the word _syncCurrent lights — or keep a live restored focus target inside the title.
-      const target = keep ? active : this._currentTarget();
+      const target = keep ? active : refs.returnDoor && titleVerbLive(refs.returnDoor) ? refs.returnDoor : this._currentTarget();
       if (target) try { target.focus({ preventScroll: true }); } catch (e) { try { target.focus(); } catch (_) {} }
+      if (keep) this._onRootFocusIn({ target });
     }
     this._loadVersion();
-    this._ignite();
-    this._startIdleAttract({ ctx, state: ctx && ctx.state, rootEl: refs && refs.root });
   },
   onHide() {
     this._pickToken = (this._pickToken || 0) + 1;
@@ -1313,11 +1335,10 @@ export const mainMenuScreen = {
     this._showToken = (this._showToken || 0) + 1;
     if (this._confirmFence) { this._confirmFence(); this._confirmFence = null; }
     this._cancelArrival();
-    this._clearAwake();
+    if (this._visibility) document.removeEventListener('visibilitychange', this._visibility);
+    this._visibility = null;
     clearTitleContinueLoadFailureState(refs);
     if (refs && refs.status) refs.status.textContent = this._statusDefault || '';
-    this._stopIdleAttract();
-    if (refs && refs.root && refs.root.dataset) delete refs.root.dataset.titleIgnite;
   },
   refresh(ctx, options = {}) {
     if (options && options.periodic && refs && this._menuSig != null
@@ -1335,9 +1356,9 @@ export const mainMenuScreen = {
     this._showToken = (this._showToken || 0) + 1;
     if (this._confirmFence) { this._confirmFence(); this._confirmFence = null; }
     this._cancelArrival();
+    if (this._visibility) document.removeEventListener('visibilitychange', this._visibility);
+    this._visibility = null;
     this._clearContinueFade();
-    this._clearAwake();
-    this._stopIdleAttract();
     if (this._onRootFocusIn && refs && refs.root) refs.root.removeEventListener('focusin', this._onRootFocusIn);
     this._onRootFocusIn = null;
     if (this._onLadderKey && refs && refs.root) refs.root.removeEventListener('keydown', this._onLadderKey, true);
@@ -1347,20 +1368,16 @@ export const mainMenuScreen = {
     this._onFullscreenKey = null;
     if (this._onFullscreenChange && typeof document !== 'undefined') document.removeEventListener('fullscreenchange', this._onFullscreenChange);
     this._onFullscreenChange = null;
-    if (this._onLeanResize && typeof window !== 'undefined') window.removeEventListener('resize', this._onLeanResize);
-    this._onLeanResize = null;
     for (const off of this._offBus || []) { try { off(); } catch (_) {} }
     this._offBus = [];
     refs = null;
   },
 
   // The still is the title's picture, at full opacity, with no 3D stage under it.
-  // data-attract="1" arms the 36 s plate drift. Each turn of that drift is the title's idle beat (FX-52):
-  // the plate rig's winch ticks a tooth and the lamp's motes move, once, on data-title-beat. No timer of
-  // its own; a hidden or launching title gets no beat.
+  // data-attract="1" arms the 36 s plate drift.
   _startIdleAttract({ ctx, state, rootEl } = {}) {
     this._stopIdleAttract();
-    if (!rootEl || !rootEl.dataset) return;
+    if (!rootEl?.dataset || globalThis.document?.hidden) return;
     const motionReduced = !!(
       (state && state.settings && state.settings.video && state.settings.video.motionReduce)
       || reducedMotion()
@@ -1372,46 +1389,27 @@ export const mainMenuScreen = {
     }
     rootEl.dataset.attract = '1';
     this._attractLive = true;
-    const plate = typeof rootEl.querySelector === 'function' ? rootEl.querySelector('.k-world--plate') : null;
-    if (plate && typeof plate.addEventListener === 'function') {
-      const onTurn = (ev) => {
-        if (ev && ev.target !== plate) return;
-        if (!this._attractLive || !this._shown || !menuIsCurrent(ctx) || rootEl.inert) return;
-        if (typeof document !== 'undefined' && document.hidden) return;
-        rootEl.dataset.titleBeat = rootEl.dataset.titleBeat === 'a' ? 'b' : 'a';
-      };
-      plate.addEventListener('animationiteration', onTurn);
-      this._attractBeat = () => plate.removeEventListener('animationiteration', onTurn);
-    }
   },
   _stopIdleAttract() {
     const root = this._attractRoot;
     this._attractRoot = null;
-    if (this._attractBeat) { try { this._attractBeat(); } catch (_) {} this._attractBeat = null; }
     if (root && root.dataset && root.dataset.attract) delete root.dataset.attract;
-    if (root && root.dataset && root.dataset.titleBeat) delete root.dataset.titleBeat;
     this._attractLive = false;
   },
 
-  // The title entrance (FX-52): the bay's lamp strikes, the hull's lights come up and the tag is sprayed on,
-  // once on the first show and again only when the player comes back from a run; a trip to Settings or Help
-  // is not an entrance. CSS owns the envelope (titleRig.js) and holds reduced motion at the lit pose.
-  _ignite() {
-    const root = refs && refs.root;
-    if (!root || !root.dataset) return;
-    if (this._ignitedOnce && !this._igniteNext) return;
-    this._ignitedOnce = true;
-    this._igniteNext = false;
-    root.dataset.titleIgnite = '1';
-  },
-
   _cancelArrival() {
-    for (const h of this._arrivalHandles || []) {
-      try { if (h && typeof h.cancel === 'function') h.cancel(); } catch (_) {}
-    }
+    for (const cancel of this._arrivalHandles || []) cancel();
     this._arrivalHandles = [];
     this._arrived = false;
+    this._stopIdleAttract();
     if (!refs) return;
+    if (refs.unlight) {
+      refs.returnDoor = [refs.bSwarm, refs.bNew].find(b => b?.hasAttribute('data-awake'));
+      refs.lastIntentDoor = null;
+      refs.unlight();
+      refs.unlight = null;
+      this._clearAwake();
+    }
     refs.title?.classList?.remove('k-in', 'k-in--top');
     for (const li of refs.list?.children || []) li.classList?.remove('k-in', 'k-in--stamp');
     if (refs.aside) for (const li of refs.aside.children || []) li.classList?.remove('k-in', 'k-in--stamp');
@@ -1426,6 +1424,9 @@ export const mainMenuScreen = {
   _arrive() {
     if (this._arrived || !refs) return;
     this._arrived = true;
+    refs.unlight = refs.lightTitle();
+    if (refs.root.dataset.titleLit === 'still') return;
+    this._startIdleAttract({ state: this._ctx?.state, rootEl: refs.root });
     this._arrivalHandles = [];
     try {
       const hTitle = settle(refs.title, { from: 'top', state: 'title:arrive' });
@@ -1446,7 +1447,7 @@ export const mainMenuScreen = {
   // The title, the verb words, the reference line and the fine foot all hold — nothing on this
   // screen just appears (ORRERY.md §3.5). Reduced motion never holds: everything is simply there.
   _hold() {
-    if (!refs || reducedMotion()) return;
+    if (!refs || this._stillTitle()) return;
     refs.title.classList.add('k-in', 'k-in--top');
     for (const li of refs.list.children) li.classList.add('k-in', 'k-in--stamp');
     if (refs.aside) for (const li of refs.aside.children) li.classList.add('k-in', 'k-in--stamp');

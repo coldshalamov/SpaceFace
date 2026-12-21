@@ -115,9 +115,19 @@ ${DTAB} .sx-ct__hang > .sx-ct__board[data-overflow="1"] + .orr-extent--foot + .s
      .8-.9, so its 12px words would read at ~10px. They are set larger here to land near 12px on screen. */
   ${DTAB} .orr-ct-scales text:is(.orr-ct-scale__end, .orr-ct-scale__key, .orr-ct-scale__word) { font-size:14px !important; }
 }
-/* a short desktop stage (1101+ wide, 800 or less tall): the same whole-height card. Accept keeps the top of the
-   chart's column and the chart (rows 4-18) takes the freed height under it, so no 100-140px dead band sits
-   under the card at 1366x768 or 1280x720. Its route reading sits inside the glass. */
+/* a short desktop stage (1101+ wide, 641–800 tall): the same whole-height card, as a head over a body. The
+   head — the job's kind, title and client — runs across both columns; under it the reading stands left and the
+   route chart right, its glass from under the head to the card's foot, so no 100-140px dead band sits under the
+   card at 1366x768 or 1280x720. Accept closes the reading at its column's foot, as on a tall stage: it sat in
+   the card's top right corner (9px from its edge) over a glass that began a third of the way down, and the
+   reading's lower 40% stood empty. Under 641 the stage is too short to promise a long reading its foot, so
+   the key keeps the top of the chart's column (stationTabsLayouts.js). Its route reading sits inside the glass. */
+@media (min-width:1101px) and (min-height:641px) and (max-height:800px) {
+  ${DTAB} .sx-dossier > :is(.k-caps, .sx-dossier__title, .sx-dossier__client) { grid-column:1 / -1 !important; }
+  ${DTAB} .sx-dossier > .sx-dossier__foot { grid-row:18 !important; grid-column:1 !important; align-self:end !important; margin:12px 0 0 !important; }
+  /* the terms take a row's breathing room now that the reading no longer has to out-run the foot */
+  ${DTAB} .sx-dossier__terms > li { padding-block:4px !important; }
+}
 @media (min-width:1101px) and (max-height:800px) {
   ${DTAB} .sx-ct__dossier > .sx-dossier { min-height:100% !important; grid-template-rows:repeat(17, auto) minmax(0, 1fr) !important; }
   ${DTAB} .sx-dossier > .orr-ct-route { grid-row:4 / 19 !important; height:auto !important; min-height:clamp(206px, calc(37vh - 34px), 266px);

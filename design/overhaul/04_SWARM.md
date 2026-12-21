@@ -165,7 +165,7 @@ Today (`02` B17): strong bones, buried under ledger prose and unknowns. Rebuild 
 3. **Your best moment in one sentence:** *"You put a Bruiser through the furnace door."*
 4. Round, kills, best chain, time — big.
 5. **Your build in one line:** *"Hummingbird — Rigger 9 · Gunner 4."*
-6. **Again** (Enter) — back in round 1 inside 5 s. Then Hangar, Menu.
+6. **Again** (Enter) — back in round 1 inside 5 s. Then Change ship, Main menu (the Swarm Hangar is cut, section 5).
 
 **Delete:** "5 cr banked into the hangar — the bounty now stands at 15522 cr", faction names on Swarm
 enemies, "Converged on Starter loadout", "No draft taken".
@@ -173,7 +173,7 @@ enemies, "Converged on Starter loadout", "No draft taken".
 ## 9. What a run leaves behind
 
 Stars open arenas and starting options. Records go on Berth Boards in Adventure towns. Every item used
-enters Adventure's catalogue with where to get it. Tonnes moved count toward Line Class. Kiln's Dares
+enters Adventure's catalogue with where to get it. Tonnes moved count toward Rope Class. Kiln's Dares
 and the Nightly (doc 17 §5) come after the Course is winnable. Nothing makes the next run statistically
 stronger.
 
@@ -185,6 +185,90 @@ The Course is written (doc 12) and cast (C01-04). The checks:
   on both sides; Iron Maw at 5 has its trick; the room changes at 10.
 - Every round's name matches what the round *is* (doc 12 name test).
 - The director looks at rounds 1, 3, 5, 7, 10 with a real pilot before any later round is touched.
+
+## 10A. Director's pass · 20 December 2026
+
+A review of the run against this page found the bones right and the payoffs missing: a run has few
+peaks, nothing tells a pilot they were clever, and dying changes nothing about the next run. Each
+part below names its jobs in [the work list](../../plans/first-hour/fh2-jobs.json). How to add a card,
+a round, a boss or an unlock is fight recipes 1 to 11 in [the build recipes](../../docs/BUILD_RECIPES.md).
+
+### 10A.1 The first three minutes
+
+- **Round one opens on the fight.** No bet, no panel, nothing over the room before the pilot has
+  moved. Kiln's bet moves to the breath after round one: one line under the round plate, one key to
+  take it, for example "No hull hits next round. Double Scrap." A bet won doubles that round's Scrap.
+  A bet lost costs nothing. (PLAY-OPEN-QUIET)
+- **A new pilot starts on the standard difficulty** with a full room of ships to throw and full
+  Scrap, never a thinned-out room. (PLAY-FIRST-STAKE)
+- **The first level-up lands at the fifth kill of round one.** It banks without a pause and is taken
+  in the breath, so something has changed by the second fight. Today two picks arrive together after
+  the round. (PLAY-FIRST-PICK)
+- **One thing to try per round**, shown beside the thing it is about, gone the moment it is done.
+  (PLAY-TEACH-BY-DOING)
+- **The first Dart arrives alone and slowly**, with double fuse time and no escort for six seconds,
+  so a pilot can learn that a bomb ship is ammunition: "[rope] it. Swing it into them." (PLAY-FIRST-DART)
+- **What the glass says is true.** The round, the ships left and the Scrap match what the simulation
+  holds. (SIM-ROUND-HONEST)
+
+### 10A.2 Cards
+
+- **No pick is only a number going up.** The last rank of every stacking card adds something the
+  pilot can do or see. (CONTENT-CARDS-DO)
+- **Pairs are new verbs.** Two cards held together name a combination and change behaviour, the way
+  the best run games do it. (CONTENT-DUO-CARDS)
+- **The hand shows what you have, what you gain and what you pass up.** A build strip above the cards
+  states three or four facts about the live ship in plain words, with no multipliers. Focusing a card
+  lights the fact it changes. (FX-CARD-MOMENT-WHOLE)
+- **Card words follow the voice:** one line that says what changes in the hands. (CONTENT-CARD-WORDS)
+- **Each power has its bends**, and a relic in Adventure grants the same bend a legendary grants
+  here: build it once, grant it two ways. (CONTENT-POWERS-WHOLE, `05` section 9A.1)
+
+### 10A.3 Peaks
+
+- **A boss arrives like the main event.** Two seconds, skippable by any input: the room lights drop
+  a third, the boss's name on stencil plate with one line of billing, its four-note figure, lights
+  up. Control never leaves the pilot. No screen shake. One bar at the top, notched at each phase
+  boundary read from the boss's own phase table. (PLAY-BOSS-ENTRANCE)
+- **Kill a boss and its weapon is yours for the next round.** The hook at boss scale. The Yardmaster's
+  crane hook grabs and flings the nearest heavy. The Iron Maw's intake swallows small ships and spits
+  them as shot. The Foreman's mirror plate returns the next thing thrown at it. (CONTENT-BOSS-SPOILS-FIGHT)
+- **The last kill of a round is held for a breath:** 0.35 seconds at quarter speed on the killing
+  contact, drawn only. A boss's death is held 0.9 seconds while the hull splits along its real seams.
+  The simulation never pauses and the pilot keeps control. (FX-LAST-KILL-BEAT)
+- **Beat a round the clever way and the game says so and pays.** Each named round has one flourish, a
+  plain test over facts the round already knows, a line of six words or fewer in the past tense, and
+  a tenth of the round's pay. One stamp in the breath. (PLAY-TRICK-RECEIPT)
+- **The room watches.** Gallery lamps run a wave of light along a chain, longer for a longer chain. A
+  near miss draws a gasp and a spark off the hull, and Run Over counts close calls. Small figures of
+  light on the freight platform scatter from a pileup and come back. (FX-ARENA-REACTS)
+- **What you hold is a shield.** A roped or carried body blocks shots and beams until it breaks. A
+  held live enemy takes the hits meant for the pilot. (SIM-HELD-BODY-BLOCKS)
+
+### 10A.4 Rooms and casts
+
+Each room has its own cast and its own law, so the Foundry, Lagrange and Cryo play differently, and
+rounds 16 to 30 are not rounds 6 to 15 with bigger numbers. (CONTENT-ROOM-CASTS, `review-late-rounds`,
+`review-other-rooms`.) Missiles join the cast, and every tool has an answer to them (`03` section 12).
+
+### 10A.5 Between runs
+
+- **Run Over, in this order:** Kiln's verdict in eight words. What killed you: name, bearing, a still.
+  Your best moment, with a replay on request. Your build as a sentence: "Hitch · Bounce 3 · Firestorm ·
+  Wrecking Ball". Then Again, which is the default and always wins over a replay; Change ship; Main menu.
+- **One thing unlocks per run and is shown as an object:** "New in the Crate: Tumbler." An unlock
+  widens the pool and never adds power: a gun for the floor Crate, a legendary for the deal, a hull, a
+  room, a starting card. The first eight are ordered so each of a new pilot's first eight runs opens
+  something to try.
+- **Rooms are earned.** The Foundry is open. Lagrange opens on the first Iron Maw kill. Cryo opens on
+  the first clear of round 15. A locked room shows its picture and its one-line law.
+
+Jobs: PLAY-BETWEEN-RUNS, STRUCT-SWARM-LEFTOVERS, the `review-after-the-round` and `review-card-deal` groups.
+
+### 10A.6 Cut from Swarm
+
+The Swarm Hangar, Fortify and the older Boss Circuit are cut and their code is deleted. Section 5's
+table already says why. Nothing persistent is bought between runs.
 
 ## 11. Done when (the Swarm bar)
 

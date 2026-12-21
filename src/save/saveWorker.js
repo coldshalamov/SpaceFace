@@ -1,3 +1,4 @@
+import { openGzipReader } from './store/sfsCodec.js';
 import { validatePhysicsSavePayload } from './physicsSaveValidation.js';
 import { fnv1a } from './checksum.js';
 import { adventureSaveIssue } from './saveSlotIdentity.js';
@@ -63,11 +64,48 @@ export function stringifySaveEnvelope(envelope, dataJson) {
   return '{' + fields.join(',') + '}';
 }
 
-export function encodeSavePayload({ descriptor, data } = {}) {
+// The snapshot's one serialization: JSON.stringify(data) plus its fnv1a checksum, factored
+// out of encodeSavePayload so a multi-envelope writer (autosave retry comparisons plus the
+// final write) renders every envelope from this pair instead of re-stringifying the data
+// tree per candidate. Callers keep the pair per request — never a cross-request cache.
+export function prepareSaveData(data) {
   const dataJson = JSON.stringify(data);
-  const checksum = fnv1a(dataJson);
-  const envelope = { ...(descriptor || {}), checksum, data };
-  return { json: stringifySaveEnvelope(envelope, dataJson), checksum };
+  return { data, dataJson, checksum: fnv1a(dataJson) };
+}
+
+// The envelope JSON is prefix + dataJson + suffix for every key order:
+// fields before `data` join into the prefix, fields after it into the suffix,
+// with the same undefined-skipping as stringifySaveEnvelope. Returning the
+// partition lets a writer compare or assemble envelope bytes without
+// re-joining (materializing) the multi-MB dataJson per candidate.
+export function preparedEnvelopeParts(descriptor, prepared) {
+  const envelope = { ...(descriptor || {}), checksum: prepared.checksum, data: prepared.data };
+  const before = [];
+  const after = [];
+  let seenData = false;
+  for (const key of Object.keys(envelope)) {
+    if (key === 'data') { seenData = true; continue; }
+    const value = JSON.stringify(envelope[key]);
+    if (value !== undefined) (seenData ? after : before).push(JSON.stringify(key) + ':' + value);
+  }
+  return {
+    prefix: '{' + before.join(',') + (before.length ? ',' : '') + '"data":',
+    suffix: (after.length ? ',' + after.join(',') : '') + '}',
+    checksum: prepared.checksum,
+  };
+}
+
+export function encodePreparedSavePayload(descriptor, prepared) {
+  if (typeof prepared?.dataJson !== 'string') {
+    const envelope = { ...(descriptor || {}), checksum: prepared?.checksum, data: prepared?.data };
+    return { json: stringifySaveEnvelope(envelope, prepared?.dataJson), checksum: prepared?.checksum };
+  }
+  const parts = preparedEnvelopeParts(descriptor, prepared);
+  return { json: parts.prefix + prepared.dataJson + parts.suffix, checksum: parts.checksum };
+}
+
+export function encodeSavePayload({ descriptor, data } = {}) {
+  return encodePreparedSavePayload(descriptor, prepareSaveData(data));
 }
 
 // A stored string can be a legacy plain envelope or a gzip wrapper — the wrapper keeps
@@ -105,9 +143,7 @@ async function gzipText(json) {
 
 async function gunzipText(payload) {
   const bytes = base64ToBytes(payload);
-  const stream = new Blob([bytes]).stream()
-    .pipeThrough(new DecompressionStream('gzip'));
-  const reader = stream.getReader();
+  const reader = openGzipReader(bytes);
   const decoder = new TextDecoder();
   const parts = [];
   let totalBytes = 0;

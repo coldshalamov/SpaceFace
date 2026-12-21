@@ -664,8 +664,18 @@ export const MACHINE_SITES = Object.freeze({
   }),
 });
 
+// Both suppression and live sites use catalog order. Unknown sectors share the empty
+// result without adding entries for transient or restored sector ids.
+const SITES_BY_SECTOR = new Map();
+const NO_MACHINE_SITES = Object.freeze([]);
+for (const site of Object.values(MACHINE_SITES)) {
+  if (!SITES_BY_SECTOR.has(site.sectorId)) SITES_BY_SECTOR.set(site.sectorId, []);
+  SITES_BY_SECTOR.get(site.sectorId).push(site);
+}
+for (const sites of SITES_BY_SECTOR.values()) Object.freeze(sites);
+
 export function machineSitesForSector(sectorId) {
-  return Object.values(MACHINE_SITES).filter((site) => site.sectorId === sectorId);
+  return SITES_BY_SECTOR.get(sectorId) ?? NO_MACHINE_SITES;
 }
 
 /** First machine-site close-approach sets story.verge.revealed (AE-090/091 bridge). */

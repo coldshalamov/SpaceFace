@@ -18,7 +18,7 @@
 //   One uniform grid of all live ships is built per tick (counting-sort into flat Int32Arrays);
 //   flights (data.ai.wingId) get one centroid/flow row per tick; thrown bodies are collected once
 //   per tick and only if a dodging kind is present. Each unit re-picks its hazards on a staggered
-//   3-tick cadence from one filtered view of the world's spatial hash that the step's pilots share.
+//   3-tick cadence from the shared step grid, moving obstacles before fixed cover.
 //
 // LEVEL OF DETAIL
 //   Near the player every unit thinks every tick. Farther units think every 2nd / 6th tick on an
@@ -29,12 +29,13 @@
 
 import { AI_CONTRACT_VERSION, ManeuverKind, wrapAngle, hashUnit, TraceLayer, assertAIPorts, stableId } from '../contracts.js';
 import { createCsrGrid } from '../../core/csrGrid.js';
+import { queryStepObstacles, stepSpatialCellSize } from '../../core/spatialQuery.js';
 import { SIM_DT } from '../../core/clock.js';
 import { createPackPilot, planPackPilot } from '../enemyMind/runtime.js';
 import { ENEMY_MIND_TUNING } from '../../data/enemyMindTuning.js';
 import { enemyJobFor } from '../../data/enemyJobs.js';
 import { coverOnApproach, crossingRecipe } from './geometry.js';
-import { cancelDoctrineRow, pressedOnPost, samplePilotFrames, SENSOR_PERIOD, stepDoctrineRow } from './worldView.js';
+import { mergeObserverBins, cancelDoctrineRow, pressedOnPost, samplePilotFrames, SENSOR_PERIOD, stepDoctrineRow } from './worldView.js';
 import { holdControlRequest, writeControlRequest, writeCoreMotor } from './motor.js';
 import { resolvePilotHelm } from './helm.js';
 import { resumeFighter } from './save.js';
@@ -106,7 +107,6 @@ const RECOVER_PHASE_NAME = 'extend';
 
 const NEAR_WU = 900;
 const MID_WU = 1800;
-const GRID_CELL = 160;
 const NEIGHBOR_WU = 170;
 // The query reaches past the lookahead far enough to catch a big station whose skin is already
 // close.
@@ -140,15 +140,6 @@ const EMPTY = Object.freeze([]);
 
 function finite(v, d = 0) { return Number.isFinite(v) ? v : d; }
 function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
-
-// The bodies a pilot may have to steer round. Hulls belong to the ship grid; the rest never
-// block one.
-function isSteeringSolid(b) {
-  if (!b?.pos) return false;
-  const t = b.type;
-  return t !== 'ship' && t !== 'drone' && t !== 'projectile' && t !== 'pickup'
-    && t !== 'fieldEmitter' && t !== 'fx';
-}
 
 /** Is this live hull one the core brain should own? Pure; the caller supplies the state. */
 export function isCorePackCandidate(entity, state) {
@@ -519,14 +510,23 @@ export class AICoreBrain {
     this.hazardSlot = 0;
     this.cap = 0;
     this._grow(64);
-    this.shipGrid = createCsrGrid({ cellSize: GRID_CELL, capacity: 64 });
+    this.shipGrid = createCsrGrid({ capacity: 64 });
     this.shipGridVersion = 0;
     this.flightKeys = new Map();
     this.flightCount = 0;
     this.flightSum = new Float64Array(64 * 5); // x, z, vx, vz, n
     this.dodgers = [];
-    this.hazardView = null;
+    this.hazardScratch = [];
     this.hazardGaps = new Float64Array(HAZARD_SLOTS);
+    // SIM-32: retained scratch for sharing one broad hazard query per
+    // occupied cell group among the pilots due this tick. Bins and groups
+    // are rebuilt every planFighters pass; selection stays per pilot.
+    this.hazardDueRecs = [];
+    this.hazardDecideScratch = [];
+    this.hazardGroupBins = new Map();
+    this.hazardGroupOrder = [];
+    this.hazardGroups = [];
+    this.hazardCenterScratch = { x: 0, z: 0 };
     this.interest = new Float32Array(CONTEXT_SLOTS);
     this.danger = new Float32Array(CONTEXT_SLOTS);
     this.choice = { x: 1, z: 0, danger: 0, interest: 0 };
@@ -1068,7 +1068,7 @@ export class AICoreBrain {
     this.doctrineRows.length = this.sensorIds.length = this.thinkSlot = 0;
     this.flightHeads.length = this.pilotSlot = 0;
     this.hazardSlot = 0;
-    this.hazardView = null;
+    this.hazardScratch.length = 0;
     this.flightKeys.clear();
   }
 
@@ -1198,9 +1198,15 @@ export class AICoreBrain {
     let thinks = 0;
     let hazardQueries = 0;
     this.planBudget = ENEMY_MIND_TUNING.maxThinksPerUpdate;
-    // Cover, spawns, cell crossings and an origin rebase all reach the hash between steps.
-    this.hazardView?.reset();
-    for (const rec of units) {
+    // Decide and hazard due-ness first, in stable unit order. Pilots due this
+    // tick share one broad obstacle query per occupied cell group (SIM-32);
+    // each pilot still picks its own hazard slots from the shared candidates.
+    const due = this.hazardDueRecs;
+    due.length = 0;
+    const decides = this.hazardDecideScratch;
+    decides.length = units.length;
+    for (let i = 0; i < units.length; i++) {
+      const rec = units[i];
       const e = rec.entity;
       const dx = e.pos.x - px;
       const dz = e.pos.z - pz;
@@ -1208,13 +1214,22 @@ export class AICoreBrain {
       const period = !playerLive ? 6 : d2 < NEAR_WU * NEAR_WU ? 1 : d2 < MID_WU * MID_WU ? 2 : 6;
       const decide = rec.arch.useDoctrine ? !!rec.frame
         : period === 1 || ((tick + Math.floor(rec.hash * period)) % period) === 0 || rec.req == null;
+      decides[i] = decide;
       // A wave often enters on one tick. Sense immediately, then spread its
       // solid shortlist refresh across stable admission slots. Steering never waits.
       if ((decide || rec.arch.useDoctrine) && (rec.hzTick < 0 || tick >= rec.nextHazard)) {
         if (rec.hzTick >= 0) rec.nextHazard = tick + HAZARD_REFRESH_TICKS;
-        this._refreshHazards(state, rec, tick);
-        hazardQueries++;
+        due.push(rec);
       }
+    }
+    if (due.length) {
+      this._refreshHazardsBatch(state, due, tick);
+      hazardQueries += due.length;
+      due.length = 0;
+    }
+    for (let i = 0; i < units.length; i++) {
+      const rec = units[i];
+      const decide = decides[i];
       if (decide) thinks++;
       this._think(state, ctx, rec, tick, playerLive ? player : null, px, pz, pvx, pvz, decide);
       if (rec.arch.useDoctrine) rec.frame = null;
@@ -1385,13 +1400,70 @@ export class AICoreBrain {
   _refreshHazards(state, rec, tick) {
     rec.hzTick = tick;
     rec.hzCount = 0;
-    const hash = state.spatialHash;
-    if (typeof hash?.createStepView !== 'function') return;
+    const solids = queryStepObstacles(state, rec.entity.pos, HAZARD_QUERY_WU, this.hazardScratch);
+    this._selectHazards(rec, solids, false);
+  }
+
+  // SIM-32: refresh every due pilot from one broad query per occupied cell
+  // group. Pilots bin by their current step-grid cell and groups traverse in
+  // first-pilot order; a bin merges into the first earlier group whose shared
+  // box covers less area than two. Only the query is shared: _selectHazards
+  // re-applies each pilot's exact box and picks its own slots in the same
+  // candidate order.
+  _refreshHazardsBatch(state, recs, tick) {
+    const cell = stepSpatialCellSize(state);
+    const bins = this.hazardGroupBins;
+    const occupied = this.hazardGroupOrder;
+    const groups = this.hazardGroups;
+    bins.clear();
+    occupied.length = 0;
+    groups.length = 0;
+    for (const rec of recs) {
+      const pos = rec.entity && rec.entity.pos;
+      if (!pos) {
+        rec.hzTick = tick;
+        rec.hzCount = 0;
+        continue;
+      }
+      const key = Math.floor(pos.x / cell) + ',' + Math.floor(pos.z / cell);
+      let bin = bins.get(key);
+      if (!bin) {
+        bin = { members: [], minX: pos.x, maxX: pos.x, minZ: pos.z, maxZ: pos.z };
+        bins.set(key, bin);
+        occupied.push(bin);
+      }
+      bin.members.push(rec);
+      if (pos.x < bin.minX) bin.minX = pos.x;
+      if (pos.x > bin.maxX) bin.maxX = pos.x;
+      if (pos.z < bin.minZ) bin.minZ = pos.z;
+      if (pos.z > bin.maxZ) bin.maxZ = pos.z;
+    }
+    mergeObserverBins(occupied, groups, HAZARD_QUERY_WU);
+    const center = this.hazardCenterScratch;
+    let queries = 0;
+    for (const group of groups) {
+      center.x = (group.minX + group.maxX) * 0.5;
+      center.z = (group.minZ + group.maxZ) * 0.5;
+      const half = Math.max((group.maxX - group.minX) * 0.5, (group.maxZ - group.minZ) * 0.5);
+      const solids = queryStepObstacles(state, center, HAZARD_QUERY_WU + half, this.hazardScratch);
+      queries++;
+      for (const rec of group.members) {
+        rec.hzTick = tick;
+        rec.hzCount = 0;
+        this._selectHazards(rec, solids, true);
+      }
+    }
+    bins.clear();
+    occupied.length = groups.length = 0;
+    return queries;
+  }
+
+  // Keep the nearest HAZARD_SLOTS solid non-ship bodies. With a shared box
+  // the candidate list is a superset around the group centre, so first
+  // re-apply this pilot's exact footprint box; the remaining order is
+  // moving-before-cover then body id, identical to an individual query.
+  _selectHazards(rec, solids, sharedBox) {
     const e = rec.entity;
-    let view = this.hazardView;
-    if (view?.hash !== hash) view = this.hazardView = hash.createStepView(isSteeringSolid);
-    const solids = view.query(e.pos.x, e.pos.z, HAZARD_QUERY_WU);
-    // keep the nearest HAZARD_SLOTS solid non-ship bodies
     const hz = rec.hz;
     const bodies = rec.hzBodies ||= new Array(HAZARD_SLOTS);
     const gaps = this.hazardGaps;
@@ -1401,7 +1473,11 @@ export class AICoreBrain {
     let worstGap = -Infinity;
     for (let i = 0; i < solids.length; i++) {
       const b = solids[i];
-      if (b === e || b.alive === false || b.collides === false) continue;
+      if (sharedBox) {
+        const reach = HAZARD_QUERY_WU + (b.radius || 0);
+        if (Math.abs(b.pos.x - e.pos.x) > reach || Math.abs(b.pos.z - e.pos.z) > reach) continue;
+      }
+      if (b.type === 'pickup' || b.type === 'fieldEmitter' || b.type === 'fx') continue;
       // A fixed level piece (a wall, a press, a rack row) is a box: steer off its nearest surface
       // point, not a disc round its corners (the disc sealed the lanes through a machine bay).
       const box = b.data && (b.data.foundryHallBox || b.data.levelSolidBox);
@@ -2250,8 +2326,9 @@ export class AICoreBrain {
     // cross a cell edge while its centre stays put. All motion stays live below.
     const x0 = ex - NEIGHBOR_WU, x1 = ex + NEIGHBOR_WU;
     const z0 = ez - NEIGHBOR_WU, z1 = ez + NEIGHBOR_WU;
-    const left = Math.floor(x0 / GRID_CELL), right = Math.floor(x1 / GRID_CELL);
-    const top = Math.floor(z0 / GRID_CELL), bottom = Math.floor(z1 / GRID_CELL);
+    const cell = this.shipGrid.cellSize;
+    const left = Math.floor(x0 / cell), right = Math.floor(x1 / cell);
+    const top = Math.floor(z0 / cell), bottom = Math.floor(z1 / cell);
     if (rec.neighborVersion !== this.shipGridVersion || rec.left !== left || rec.right !== right
         || rec.top !== top || rec.bottom !== bottom) {
       if (!rec.neighbors || rec.neighbors.length < this.shipGrid.count) rec.neighbors = new Int32Array(this.cap);

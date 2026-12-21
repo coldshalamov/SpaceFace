@@ -1,4 +1,6 @@
 import test from 'node:test';
+import * as THREE from 'three';
+import { GyreSnarePresentation } from '../src/render/forceLanguage/gyreSnarePresentation.js';
 import assert from 'node:assert/strict';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
@@ -11,7 +13,7 @@ import { getCombatKernel } from '../src/combat/kernel.js';
 import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
 import { GYRE_SNARE as D } from '../src/data/gyreSnare.js';
 
-test('real field rocks gather, grow and bowl through several hulls with damage, knockback and pilot credit', async t => {
+test('real field rocks leave an occupied Gyre path and bowl through hulls without a contact at the miss', async t => {
   const sim = createSimulation({ seed: 18122, bus: createBus(), systems: [gyreSnare, physics, environmentMaterials] });
   const { state } = sim;
   state.mode = 'flight'; state.input.actions = {};
@@ -40,7 +42,13 @@ test('real field rocks gather, grow and bowl through several hulls with damage, 
   sim.bus.on('combat:damage', p => { if (victims.some(v => v.id === p.targetId)) hit.push({ ...p }); });
   sim.bus.on('physics:impact', p => contacts.push({ ...p }));
   sim.bus.on('combat:tumbled', p => tumbled.add(p.victimId));
-  const step = () => { kernel.prePhysics(SIM_DT); sim.step(); impacts.update(SIM_DT, state); tumbles.update(SIM_DT, state); };
+  const view = new GyreSnarePresentation(new THREE.Scene(), {
+    toLocal: (x,z,out) => Object.assign(out, { x,z }),
+  });
+  const step = () => {
+    kernel.prePhysics(SIM_DT); sim.step(); impacts.update(SIM_DT, state); tumbles.update(SIM_DT, state);
+    view.update(SIM_DT, state);
+  };
   try {
     assert.equal(await physicsOwner.prepareBackend(state), true);
     state.input.actions.gyreSnare = true;
@@ -51,7 +59,28 @@ test('real field rocks gather, grow and bowl through several hulls with damage, 
     assert.ok(ball.radius > 24, `aggregate radius grows (${ball.radius})`);
     assert.ok(records.every(r => r.id === ball.id || state.entities.get(r.id)?.alive !== true), 'meal retires');
     const radius = ball.radius, mass = ball.physicsBody.mass;
+    const track = view._tracks.slots.find(t => t.id === ball.id);
+    assert.ok(track);
+    const meal = state.gyreSnare.members[0];
+    const absorbed = view._tracks.slots.find(t => t.id === meal.id);
+    assert.equal(absorbed.life, meal.occupantGeneration);
+    assert.equal(absorbed.n, 1);
+    assert.equal(absorbed.x[0], meal.x);
+    assert.equal(absorbed.z[0], meal.z);
+    assert.equal(view._tracks.slots.filter(t => t.id != null).length, 2, 'core and accepted meal');
+    assert.equal(view._grip.visible, true);
+    const before = state.gyreSnare.thrownTick;
     state.input.actions.gyreSnare = false;
+    for (let i = 0; i < 60 && state.gyreSnare.thrownTick === before; i++) step();
+    assert.ok(state.gyreSnare.thrownTick > before);
+    assert.equal(view._grip.visible, false);
+    assert.equal(view._jaw.id, null);
+    assert.equal(state.gyreSnare.launchedId, ball.id);
+    step(); // publish velocity after the physics owner has consumed the first launch impulse
+    const m = state.gyreSnare;
+    const speed = Math.hypot(m.ballVx, m.ballVz);
+    assert.ok(speed > 0);
+    assert.ok(Math.abs(view._jaw.ux*m.ballVx + view._jaw.uz*m.ballVz - speed) < 1e-5);
     let topSpeed = 0;
     for (let i = 0; i < 150; i++) {
       step(); topSpeed = Math.max(topSpeed, Math.hypot(ball.vel.x, ball.vel.z));
@@ -67,6 +96,11 @@ test('real field rocks gather, grow and bowl through several hulls with damage, 
       assert.ok(hit.some(p => p.targetId === victim.id && p.attackerId === player.id), `pilot credited for ${victim.id}`);
     }
     assert.ok(tumbled.size >= 2, 'multiple victims lose the helm');
+    assert.equal(track.id, ball.id);
+    assert.ok(track.n > 2);
+    assert.equal(track.x[0], state.gyreSnare.ballPos.x);
+    assert.equal(view._trail.visible, true);
+    assert.ok(!contacts.some(p => p.aId === bystander.id || p.bId === bystander.id));
     assert.equal(bystander.hull, 1200, 'off-axis hulls are outside the bowling corridor');
     // E2: the per-body SG-02 snapshot is published lazily (it is a checkpoint view, not per-tick
     // state). Ask the provider the physics owner installs so this reads the identical rows.
@@ -78,13 +112,13 @@ test('real field rocks gather, grow and bowl through several hulls with damage, 
       && stages.some(p => p.event === 'gyre:launched'), 'every player-facing lifecycle beat is emitted');
     t.diagnostic(`seed18122: ${radius.toFixed(1)}WU/${mass.toFixed(0)}t clump, ${topSpeed.toFixed(1)}WU/s; hulls=${victims.map(v => v.hull.toFixed(0))}; speeds=${victims.map(v => Math.hypot(v.vel.x,v.vel.z).toFixed(1))}; tumbles=${tumbled.size}`);
   } finally {
-    impacts.destroy(); tumbles.destroy(); sim.registry.get('environmentMaterials').destroy();
+    view.dispose(); impacts.destroy(); tumbles.destroy(); sim.registry.get('environmentMaterials').destroy();
     physicsOwner._disableSg02DynamicAuthority();
 
   }
 });
 
-test('a live mixed-material small-rock feed stays cohesive while gathering', async t => {
+test('a live mixed-material small-rock feed stays cohesive and carries two distinct occupied Gyre seats', async t => {
   const sim = createSimulation({ seed: 18124, bus: createBus(), systems: [gyreSnare, physics, environmentMaterials] });
   const { state } = sim; state.mode = 'flight'; state.input.actions = { gyreSnare: true };
   const player = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0,
@@ -97,12 +131,38 @@ test('a live mixed-material small-rock feed stays cohesive while gathering', asy
   const physicsOwner = sim.registry.get('physics'); const gyre = sim.registry.get('gyreSnare');
   try {
     assert.equal(await physicsOwner.prepareBackend(state), true);
-    for (let i = 0; i < 90 && gyre._rt.totalAbsorbed < 2; i++) sim.step();
+    const view = new GyreSnarePresentation(new THREE.Scene(), {
+      toLocal: (x, z, out) => Object.assign(out, { x, z }),
+    });
+    t.after(() => view.dispose());
+    const step = () => { sim.step(); view.update(SIM_DT, state); };
+    for (let i = 0; i < 90 && gyre._rt.totalAbsorbed < 2; i++) step();
     assert.equal(gyre._rt.phase, 'holding');
     assert.equal(gyre._rt.totalAbsorbed, 2, 'all three loose bodies remain available to grow the clump');
     assert.equal(state.entities.get(gyre._rt.coreId).alive, true);
     assert.equal(gyre._rt.clumpMass, 72);
     assert.equal(rocks.filter(r => r.alive).length, 1);
+    for (let i = 0; i < 24; i++) step();
+    const meals = rocks.filter(r => !r.alive);
+    const [a, b] = meals.map(rock => view._tracks.slots.find(slot => slot.id === rock.id));
+    assert.equal(a.life, meals[0].occupantGeneration);
+    assert.equal(b.life, meals[1].occupantGeneration);
+    assert.ok(a.n > 2 && b.n > 2 && a.n <= 14 && b.n <= 14);
+    assert.notEqual(a.x, b.x);
+    assert.ok(Math.hypot(a.x[0] - b.x[0], a.z[0] - b.z[0]) > 0);
+    assert.equal(view._tracks.slots.filter(slot => slot.id != null).length, 3);
+    const heir = sim.spawn({ type: 'asteroid', pos: { x: 900, z: 300 }, vel: { x: 0, z: 0 },
+      radius: 5, collides: true, physicsBody: { radius: 5, mass: 8, dynamic: true }, data: {} });
+    const retired = [a, b].find(slot => slot.id === heir.id);
+    assert.ok(retired, 'the allocator recycles a consumed rock');
+    assert.notEqual(retired.life, heir.occupantGeneration);
+    const survivor = retired === a ? b : a;
+    const oldX = survivor.x[0], oldZ = survivor.z[0];
+    step();
+    assert.equal(view._tracks.slots.some(slot => slot.id === heir.id), false);
+    assert.equal(view._tracks.slots.filter(slot => slot.id != null).length, 2);
+    assert.ok(survivor.n > 2 && (survivor.x[0] !== oldX || survivor.z[0] !== oldZ));
+    assert.equal(state.gyreSnare.members.length, 2, 'ID retirement preserves both merged silhouettes');
     t.diagnostic(`mixed rock/metal/crystal feed: ${gyre._rt.clumpMass}t clump after ${state.tick}ticks, no premature rupture`);
   } finally {
     sim.registry.get('environmentMaterials').destroy(); physicsOwner._disableSg02DynamicAuthority();

@@ -555,3 +555,48 @@ test('grammar floor: numeral face, ultrawide clamp, announcement is not a measur
   assert.ok(sr, 'screen-reader status rule missing');
   assert.match(sr[1], /opacity:\s*0/, 'the 1px announcement box is a grammar clip unless the probe treats it as hidden');
 });
+
+test('Works picking and projection read the cached board, never live layout', () => {
+  const pick = LAW_RENDERER_JS.match(/function pickCell\(clientX, clientY\) \{[\s\S]*?\n  \}/);
+  assert.ok(pick);
+  assert.match(pick[0], /ndc\.set\(/);
+  assert.doesNotMatch(pick[0], /getBoundingClientRect|clientWidth|clientHeight/);
+  assert.doesNotMatch(LAW_RENDERER_JS, /canvas\.client(?:Width|Height)/);
+  assert.equal(LAW_RENDERER_JS.match(/canvas\.getBoundingClientRect\(/g)?.length, 1);
+  assert.doesNotMatch(LAW_SCREEN_JS, /canvas\.getBoundingClientRect|canvas\.client(?:Width|Height)/);
+});
+
+test('Works owns no context, private buffer resize, graph or environment bake', () => {
+  for (const removed of ['THREE.WebGLRenderer', 'forceContextLoss', 'createUnreadyDrawableGuard',
+    'bakeEnvMap', 'PCFSoftShadowMap', 'setDrawingBufferSize', 'graph.setSize', 'new SpaceRenderGraph']) {
+    assert.equal(LAW_RENDERER_JS.includes(removed), false, removed);
+  }
+  assert.doesNotMatch(LAW_RENDERER_JS + LAW_SCREEN_JS, /new\s+(?:THREE\.)?WebGLRenderer/);
+  assert.match(LAW_SCREEN_JS, /canvas\.style\.background = 'transparent'/);
+  assert.match(LAW_SCREEN_JS, /state\.ui\.worksBoard = renderer3d/);
+  assert.match(LAW_SCREEN_JS, /releaseWorksBoard\(state, renderer3d\)/);
+});
+
+test('Works edge drill picks the projected pad without another layout read', async () => {
+  const { createWorksBoardViewport } = await import('../src/ui/asteroid/asteroidRenderer3d.js');
+  const { DRILL_CONST } = await import('../src/systems/drill.js');
+  const { OrthographicCamera } = await import('three');
+  const { COLS, ROWS } = DRILL_CONST;
+  const w = COLS * 1.1, h = ROWS * 1.1;
+  const camera = new OrthographicCamera(-w, w, h, -h, 1, 200);
+  camera.position.z = 100;
+  camera.updateMatrixWorld();
+  let reads = 0;
+  const canvas = { getBoundingClientRect() {
+    reads++;
+    return { left: 17, top: 41, width: COLS * 20, height: ROWS * 20 };
+  } };
+  const host = { addEventListener() {}, removeEventListener() {} };
+  const view = createWorksBoardViewport({ canvas, camera, host, onResize() {} });
+  view.mount();
+  const corner = view.projectCell(COLS - 1, 0)[1];
+  assert.deepEqual(view.pickCell(17 + corner.x - 0.01, 41 + corner.y + 0.01), { col: COLS - 1, row: 0 });
+  assert.equal(view.pickCell(17 + corner.x + 0.01, 41 + corner.y + 0.01), null);
+  assert.equal(reads, 1);
+  view.dispose();
+});

@@ -21,14 +21,46 @@ export function sensorRow() {
   const candidates = [];
   return {
     candidates, contacts: [], contactRecords: [],
-    frame: { revision: 0 }, dressingBatch: null,
+    frame: { revision: 0, self: null, events: null }, dressingBatch: null,
     request: { id: null, x: 0, z: 0, r: 0, horizon: 0, wing: null, out: candidates },
     requestActive: false, sensorFraction: 1,
   };
 }
 
+// Sensor discs use the squared diagonal of their padded bounds (constant
+// factor cancels). Hazard queries use square footprints expanded by a
+// constant reach. Each occupied cell joins the first cheaper prior group.
+// Reuse the bin as the result so split wings allocate nothing per pair.
+export function mergeObserverBins(occupied, groups, padding = 0) {
+  groups.length = 0;
+  for (const bin of occupied) {
+    const cost = observerArea(bin.maxX - bin.minX, bin.maxZ - bin.minZ, padding);
+    let joined = false;
+    for (const group of groups) {
+      const minX = Math.min(group.minX, bin.minX), maxX = Math.max(group.maxX, bin.maxX);
+      const minZ = Math.min(group.minZ, bin.minZ), maxZ = Math.max(group.maxZ, bin.maxZ);
+      const merged = observerArea(maxX - minX, maxZ - minZ, padding);
+      if (merged >= group.cost + cost) continue;
+      group.minX = minX; group.maxX = maxX;
+      group.minZ = minZ; group.maxZ = maxZ;
+      group.cost = merged;
+      for (const member of bin.members) group.members.push(member);
+      joined = true;
+      break;
+    }
+    if (!joined) {
+      bin.cost = cost;
+      groups.push(bin);
+    }
+  }
+}
+
+function observerArea(width, depth, padding) {
+  return padding ? (Math.max(width, depth) + 2 * padding) ** 2 : width * width + depth * depth;
+}
+
 // Parallel to the wing's sorted spatial gather. Only numeric scratch survives
-// release. A synchronous cloak listener invalidates projections for both wings.
+// release. A synchronous cloak listener invalidates projections for all wings.
 class SensorWing {
   constructor() {
     this.x = [];
@@ -56,13 +88,32 @@ export class SensorRows {
     this.requests = [];
     this.entries = [];
     this.count = 0;
+    this.wingPool = [];
+    this.cellBins = new Map();
+    this.cellOrder = [];
+    this.groups = [];
     this.dressing = { rows: [], radii: [], ready: false, tetherViews: [],
-      left: new SensorWing(), right: new SensorWing(), activeCloaks: [], localFades: false, dirty: false };
+      sensorWings: [], activeCloaks: [], localFades: false, dirty: false };
+  }
+
+  nextWing() {
+    const index = this.dressing.sensorWings.length;
+    const wing = this.wingPool[index] ??= new SensorWing();
+    this.dressing.sensorWings.push(wing);
+    return wing;
   }
 
   begin(count) {
     this.frames.clear();
     while (this.entries.length < count) this.entries.push(sensorRow());
+    // A pooled row reissued to a new observer must not publish the previous
+    // observer's self/events. Live fills overwrite both fields every read;
+    // named fills set only contacts, so clear them where the slot is issued.
+    for (let i = 0; i < count; i++) {
+      const row = this.entries[i];
+      row.frame.self = null;
+      row.frame.events = null;
+    }
     for (let i = count; i < this.count; i++) {
       const row = this.entries[i];
       row.contacts.length = 0;
@@ -92,8 +143,10 @@ export class SensorRows {
     batch.ready = false;
     batch.tetherViews.length = 0;
     batch.rows.length = batch.radii.length = batch.activeCloaks.length = 0;
-    batch.left.clear();
-    batch.right.clear();
+    for (const wing of batch.sensorWings) wing.clear();
+    batch.sensorWings.length = 0;
+    this.cellBins.clear();
+    this.cellOrder.length = this.groups.length = 0;
   }
 }
 

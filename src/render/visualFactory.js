@@ -51,6 +51,7 @@ import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { getReadyRockSurfaceTextures, rockSurfaceVariantSpec, ROCK_SURFACE_FRESH_BROKEN_SPEC, ROCK_SURFACE_VARIANTS } from './rockSurfaceLibrary.js';
 import { getReadyRockFamilies, rockFamilyFor, ROCK_FAMILY_TINT_MIX, ROCK_FAMILY_EMISSIVE_LIFT } from './rockFamilyLibrary.js';
+import { proceduralSurfaceKey } from './materials/registry.js';
 import { installTriplanarRock, ROCK_TRIPLANAR_FLAT } from './rockTriplanar.js';
 import { getReadyVolatileSurface, preloadVolatileSurface } from './volatileSurfaceLibrary.js';
 import { preloadSurveyorSurface, surveyorSurfaceRendererLifecycle } from './surveyorSurfaceLibrary.js';
@@ -85,7 +86,7 @@ import {
   makeHullNormalMap, makeGreebleDetailTexture, makeDecalSheet,
   makeGrimeTexture, makePatchTexture, makeNoseArtTexture,
 } from './canvasTextures.js';
-import { hydrateCanvasTextures, persistCanvasTexture, storeStats } from './canvasTextureStore.js';
+import { hydrateCanvasTextures, installHydratedTextures, persistCanvasTexture, storeStats } from './canvasTextureStore.js';
 import { FACTION_PALETTES, SHIP_RECIPES, WEAR_BY_CLASS, civilLiveryDecalId, paintProfileFor, paintDecalForPersonality, PLAYER_NOSE_ART, wearClassFor } from '../data/palettes.js';
 import { paletteWithShipAppearance, resolveShipDecal } from '../core/shipAppearance.js';
 import { SHIPS } from '../data/ships.js';
@@ -128,7 +129,7 @@ import { WRECK_FRAGMENT_FILES, WRECK_PACKAGED_FILES, WRECK_PART_FILES } from './
 import { applyFractureStripe } from './illustratedLivery.js';
 export { fractureFragmentFilesForDef } from './bodyAdmissionFamilies.js';
 import { getAssetResidency } from './residencyManager.js';
-import { primeDrawnCullStamps } from './visualCullRadius.js';
+import { primeDrawnCullStamps, installVisualBounds, invalidateVisualBounds } from './visualCullRadius.js';
 import {
   admissionOwnerInactive,
   authoredAdmissionRetriableStatus,
@@ -336,13 +337,14 @@ if (typeof globalThis !== 'undefined') globalThis.__SF_VISUAL_FALLBACK_COUNT__ =
 // getTexture serves from it; any key that loses the race (or the first boot ever) builds and
 // backfills. Same pixels by construction — the store keeps lossless PNG of the seeded build.
 let _storedTex = new Map();
-hydrateCanvasTextures().then((stored) => {
-  // Keys already built this boot (they raced hydration) keep their fresh texture; the rest
-  // waits in the store map for getTexture to serve them.
-  for (const [key, texture] of stored) {
-    if (_tex.has(key)) continue;
-    if (!_storedTex.has(key)) _storedTex.set(key, texture);
-  }
+// The predicate spends no bitmap decode on a key this boot already owns (fresh-built
+// or already retained); installHydratedTextures rechecks ownership when the decoded
+// set lands, releasing any hydrated texture that lost the decode race instead of
+// discarding it with its ImageBitmap still open.
+hydrateCanvasTextures((key) => !_tex.has(key) && !_storedTex.has(key)).then((stored) => {
+  // Keys already built this boot keep their fresh texture; the rest waits in the
+  // store map for getTexture to serve them.
+  installHydratedTextures(stored, _tex, _storedTex);
 }).catch(() => { /* an unreadable store behaves like an empty one */ });
 
 function noDispose(obj) { obj.dispose = () => {}; return obj; }
@@ -385,7 +387,8 @@ function ruptureClipAlreadyFired(entity, root) {
   return generation != null && ruptureClipFiredById.get(entity.id) === generation;
 }
 
-function stampRuptureClipFired(entity, root) {
+export function stampRuptureClipFired(entity, root) {
+  invalidateVisualBounds(root);
   const generation = entity && entity.occupantGeneration;
   if (entity && generation != null) ruptureClipFiredById.set(entity.id, generation);
   if (root && root.userData) root.userData.fractureRuptureFired = true;
@@ -402,7 +405,8 @@ function stampRuptureClipFired(entity, root) {
 // The orphaned-commit path restores the latch so a later admission of the same
 // piece re-fires its kick: unwind the local stamps and report the reversal —
 // the sim clears its durable flag so marker write-back never saw a false fire.
-function unstampRuptureClipFired(entity, root) {
+export function unstampRuptureClipFired(entity, root) {
+  invalidateVisualBounds(root);
   const generation = entity && entity.occupantGeneration;
   if (entity && generation != null && ruptureClipFiredById.get(entity.id) === generation) {
     ruptureClipFiredById.delete(entity.id);
@@ -2914,7 +2918,7 @@ function astMaterial(typeId, def, tint, variantIdx = 0, substance = null, envMat
   const variantKey = variantSpec ? (freshBroken ? ':fresh-broken' : `:v${ROCK_SURFACE_VARIANTS.indexOf(variantSpec)}`) : '';
   const family = (typeId === 'ast_common_rock' || tpFamily) ? null : rockFamilyFor(def.variant);
   const tpKey = tpFamily ? `:tp:${tpFamily}` : '';
-  const key = `astmat:${typeId}:${tint || 'def'}${variantKey}${bare ? ':bare' : ''}${family ? ':fam' : ''}${tpKey}`;
+  const key = `astmat:${typeId}:${tint ?? 'def'}${variantKey}${bare ? ':bare' : ''}${family ? ':fam' : ''}${tpKey}`;
   const buildMaterial = () => {
     const commonSurface = commonSurfaceReady;
     let color = tint != null ? new THREE.Color(tint) : new THREE.Color(def.color);
@@ -2973,15 +2977,23 @@ function astMaterial(typeId, def, tint, variantIdx = 0, substance = null, envMat
       ? configureCommonRockPbr(material)
       : stampSharedMaterialRole(material, SHARED_MATERIAL_ROLE.ROCK);
   };
-  if (!commonSurfaceReady || !ownedSurface) return getMaterial(key, buildMaterial);
-  let material = ownedSurface.materials.get(key);
+  // Keep the fast recipe lookup, but intern compatible recipes by their actual
+  // sampling and shader inputs within the lifetime of the texture owner.
+  const local = commonSurfaceReady && ownedSurface;
+  if (!local && !tpFamily) return getMaterial(key, buildMaterial);
+  const pool = local ? ownedSurface.materials : _mat;
+  const known = pool.get(key);
+  if (known) return known;
+  const source = buildMaterial();
+  const binding = 'astmat:surface:' + proceduralSurfaceKey(source);
+  let material = pool.get(binding);
   if (!material) {
-    material = buildMaterial();
+    material = local ? source : noDispose(source);
     installIllustratedSurface(material);
-    // Individual asteroid roots borrow this material until the picture owner retires.
     material.userData.spacefaceSharedAsset = true;
-    ownedSurface.materials.set(key, material);
+    pool.set(binding, material);
   }
+  pool.set(key, material);
   return material;
 }
 
@@ -5003,6 +5015,10 @@ export function instantiatePackagedPrimitives(record, parent, options = {}) {
 // intervening census.
 export function* instantiatePackagedPrimitivesSteps(record, parent, options = {}, tmp = new THREE.Matrix4()) {
   const includeAllLods = options && options.includeAllLods === true;
+  if (parent && record?.renderPackage?.packageBounds) {
+    parent.userData.packageBounds = record.renderPackage.packageBounds;
+    parent.userData.tierBounds = includeAllLods ? null : record.renderPackage.tierBounds;
+  }
   if (parent && parent.userData && !parent.userData.spacefaceRenderPackage) {
     const pkg = record && record.renderPackage || null;
     const assetId = (pkg && pkg.assetId) || (record && record.assetId) || null;
@@ -5990,6 +6006,7 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
       root.userData.authoredReadableFallbackRetained = false;
       root.userData.authoredAssetState = 'authored';
       root.userData.authoredVisualRoot = record.assetId || url;
+      installVisualBounds(root);
       // The roster's normal admission paid every geometry/program/motion preparation cost.
       // Future wrecks can draw that complete identity immediately rather than substitute rubble.
       captureReadyWreck(readyBodies, relativeFile, entity, packaged, record, readyGeneration);
@@ -8711,6 +8728,8 @@ function stampBuiltVisual(root) {
     if (root.userData && !root.userData.generatedVisualProducer) {
       root.userData.generatedVisualProducer = 'visual-factory-procedural';
     }
+    const assetState = root.userData.authoredAssetState;
+    if (!assetState || assetState.startsWith('authored')) installVisualBounds(root, !assetState);
     // Character-family builders stamp 'authored' with no visualBounds — the
     // first drawn-cull consult would pay the box walk inside a presented pass.
     // Pre-pay it here: builds already run inside paced residency lanes.
@@ -8832,7 +8851,7 @@ export function createVisualFactory({
     },
     disposeOwnedRockMaterials() {
       if (!ownedRockSurface) return;
-      for (const material of ownedRockSurface.materials.values()) material.dispose();
+      for (const material of new Set(ownedRockSurface.materials.values())) material.dispose();
       ownedRockSurface.materials.clear();
     },
     clearReadyPackagedBodies(reason) {

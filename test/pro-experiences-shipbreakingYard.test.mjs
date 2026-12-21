@@ -911,6 +911,10 @@ test('render adapter consumes read model without simulation writes and bounds ge
     renderer.update(h.s); assert.equal(scene.children.length, 1);
     assert.equal(renderer.root.isMesh, true); assert.ok(renderer.root.geometry.drawRange.count > 0);
     assert.ok(renderer.root.geometry.drawRange.count <= 4096);
+    const { position, color } = renderer.root.geometry.attributes;
+    for (const attribute of [position, color]) {
+      assert.deepEqual(attribute.updateRanges, [{ start: 0, count: renderer.root.geometry.drawRange.count * 3 }]);
+    }
     assert.equal([...renderer.root.geometry.attributes.position.array].every(Number.isFinite), true);
     const first = [...renderer.root.geometry.attributes.position.array];
     const rgb = renderer.root.geometry.attributes.color.array, receiver = h.owner.receiver(), receiverRadii = [];
@@ -935,7 +939,9 @@ test('render adapter consumes read model without simulation writes and bounds ge
       assert.ok(Math.abs(rebased[index * 3 + 2] - (first[index * 3 + 2] - 8192)) < .002, 'all cues share the actual frame-local Z coordinate membrane');
     }
     original.mesh = null; applyFrameOrigin(h.s, { x: 0, z: 0 });
+    const versions = [position.version, color.version];
     h.s.world.currentSectorId = 'sector_fixture_elsewhere'; renderer.update(h.s);
+    assert.deepEqual([position.version, color.version], versions, 'hidden cues request no GPU uploads');
     assert.equal(renderer.root.visible, false); assert.equal(renderer.root.geometry.drawRange.count, 0);
     h.s.world.currentSectorId = SITE.sectorId; h.s.mode = 'docked'; renderer.update(h.s);
     assert.equal(renderer.root.visible, false);

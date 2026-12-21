@@ -7,6 +7,11 @@ const wrapPi = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const clamp01 = value => Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
 const smooth = value => { const t = clamp01(value); return t * t * (3 - 2 * t); };
 const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
+// Reduced motion keeps every attack pose but steps between a few held ones: rest, loading, loaded,
+// committed. Full motion passes through untouched.
+const held = (value, still) => still ? Math.round(value * 3) / 3 : value;
+const INK_REACH = .64;
+const heldInk = (value, still) => still ? held(value / INK_REACH, true) * INK_REACH : value;
 
 export const IRON_KRAKEN_ARM_MOTION = Object.freeze({
   chainLength: 4.7,
@@ -68,15 +73,16 @@ export function sampleIronKrakenArm(arm, pose = EMPTY_POSE, points, pointOffset 
   const index = ((arm | 0) % 8 + 8) % 8;
   const angle = index * TAU / 8 + Math.PI / 8;
   const rootCos = Math.cos(angle), rootSin = Math.sin(angle);
-  const time = finite(pose.time), quiet = pose.reducedMotion ? 0 : 1;
+  const still = !!pose.reducedMotion;
+  const time = finite(pose.time), quiet = still ? 0 : 1;
   const travel = clamp01(pose.locomotion);
-  const jet = 1 - (1 - clamp01(pose.jet)) * (1 - travel * .30);
-  const rake = clamp01(pose.rake), mantle = clamp01(pose.mantle);
+  const jet = 1 - (1 - held(clamp01(pose.jet), still)) * (1 - travel * .30);
+  const rake = held(clamp01(pose.rake), still), mantle = held(clamp01(pose.mantle), still);
   const ink = clamp01(pose.ink);
-  const inkCurl = finite(pose.inkCurl, (pose.inkActive ? -.64 : .36) * ink);
-  const inkLift = finite(pose.inkLift, (pose.inkActive ? -.28 : .65) * ink);
+  const inkCurl = heldInk(finite(pose.inkCurl, (pose.inkActive ? -.64 : .36) * ink), still);
+  const inkLift = heldInk(finite(pose.inkLift, (pose.inkActive ? -.28 : .65) * ink), still);
   // The retained wake trawl opens only aft-rooted arms; front recovery remains clear.
-  const trawlWeight = clamp01(pose.trawl) * smooth((-rootCos + .15) / 1.15);
+  const trawlWeight = held(clamp01(pose.trawl), still) * smooth((-rootCos + .15) / 1.15);
   const phase = PHASE[index];
   // Independent slow recruitment, followed by a faster wave along the fine chain. The root
   // moves least, the forearm leads, and the terminal curl follows: no synchronized pinwheel.
@@ -85,7 +91,8 @@ export function sampleIronKrakenArm(arm, pose = EMPTY_POSE, points, pointOffset 
   const roll = quiet ? Math.sin(time * .71 + phase) : 0;
   const flank = Math.abs(rootSin) > .45 ? 1 : .20;
   const rakeWeight = rake * flank;
-  const activeSweep = Number.isFinite(pose.rakeProgress) ? 2 * smooth(pose.rakeProgress) - 1 : -.5;
+  const activeSweep = Number.isFinite(pose.rakeProgress)
+    ? 2 * smooth(held(clamp01(pose.rakeProgress), still)) - 1 : -.5;
   const yaw = angle + (quiet * .025 * Math.sin(time * .83 + phase)
     + .20 * rake * activeSweep) * (1 - jet)
     + wrapPi(angle - Math.PI) * trawlWeight * .4;
@@ -171,11 +178,13 @@ export function sampleIronKrakenArm(arm, pose = EMPTY_POSE, points, pointOffset 
 /** Local offsets only. Physics and the render root remain the sole world-position/heading owners. */
 export function ironKrakenBodyPose(pose = EMPTY_POSE, out) {
   if (!out) throw new TypeError('Iron Kraken body pose requires caller-owned output');
-  const time = finite(pose.time), quiet = pose.reducedMotion ? 0 : 1;
-  const jet = smooth((clamp01(pose.jet) - .03) / .87);
+  const still = !!pose.reducedMotion;
+  const time = finite(pose.time), quiet = still ? 0 : 1;
+  const jet = smooth((held(clamp01(pose.jet), still) - .03) / .87);
   const travel = clamp01(pose.locomotion);
   const turn = Math.max(-1, Math.min(1, finite(pose.turn)));
-  const rake = clamp01(pose.rake), recoil = clamp01(pose.recoil), mantle = clamp01(pose.mantle);
+  const rake = held(clamp01(pose.rake), still), recoil = clamp01(pose.recoil);
+  const mantle = held(clamp01(pose.mantle), still);
   const breath = quiet ? Math.sin(time * 1.17) : 0;
   const rock = quiet ? Math.sin(time * .71 + .8) : 0;
   out.pitchZ = -1.30 * jet + (1 - jet) * (-.44 * travel * travel

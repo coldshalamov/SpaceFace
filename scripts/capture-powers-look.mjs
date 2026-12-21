@@ -146,7 +146,7 @@ async function readSceneSnapshot(page) {
     const reg = window.SF?.registry;
     let vfx = reg?.get?.('vfx') || window.SF?.ctx?.vfx || null;
     if (!vfx && reg && Array.isArray(reg.systems)) {
-      vfx = reg.systems.find((sys) => sys && (sys._powerFx || sys._lights)) || null;
+      vfx = reg.systems.find((sys) => sys && (sys._powerFx || sys.activeEffectLights)) || null;
     }
     const r = S?.render?.renderer;
     const project = (pos) => {
@@ -183,9 +183,7 @@ async function readSceneSnapshot(page) {
     }
     rocks.sort((a, b) => a.d - b.d);
     hostiles.sort((a, b) => a.d - b.d);
-    const lightsActive = Array.isArray(vfx?._lights)
-      ? vfx._lights.filter((l) => l && l.active && (l.intensity > 0.05 || l.obj?.intensity > 0.05)).length
-      : null;
+    const lightsActive = vfx?.activeEffectLights() ?? null;
     const kit = vfx?._powerFx ? vfx._powerFx.inspect() : null;
     const fields = Array.isArray(S?.fields?.active)
       ? S.fields.active.map((f) => ({ id: f.id, kind: f.kind, radius: Math.round(f.radius || 0) }))

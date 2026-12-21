@@ -82,8 +82,12 @@ test('the live owners are wired: latch bite, break bite and sustained strain all
   const vfx = readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8');
   const events = readFileSync(new URL('../src/render/vfx/tetherCableEventMethods.js', import.meta.url), 'utf8');
   assert.match(events, /import \{ addShieldContact \} from '\.\.\/weapons\/shieldContacts\.js';/);
-  assert.match(events, /resolveLatchShieldBite\(target, ship\.x, ship\.z/,
-    'the latch handler bites the shielded target where the cable meets it');
+  // FX-34 seated-socket call shape, replacing the old `resolveLatchShieldBite(target, ship.x,
+  // ship.z, ...)` pin: the old pin protected a bite aimed from the owner ship's centre. The latch
+  // now bites at the accepted attachment socket (p.targetX/p.targetZ when the seated point is
+  // off the hull centre), falling back to the owner position (tetherCableEventMethods:304-309).
+  assert.match(events, /resolveLatchShieldBite\(target,\s*\n\s*seated \? p\.targetX : owner\.pos\.x, seated \? p\.targetZ : owner\.pos\.z,/,
+    'FX-34: the latch handler bites the shielded target at the seated socket (p.targetX/Z), else the owner pos');
   assert.match(events, /LINE_SHIELD_BREAK_STRENGTH/,
     'a break under load lands its own bite');
   assert.match(vfx, /resolveLineShieldSustain\(\s*this\._causeNow\(\), this\._lineShieldBiteAt/,

@@ -5,7 +5,10 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { createGameState } from '../src/core/gameState.js';
-import { resetRunState } from '../src/core/newGameBoot.js';
+import { createBus } from '../src/core/eventBus.js';
+import { isSwarmControls } from '../src/data/swarmControls.js';
+import { buildSwarmAgainRequest, requestCrucibleRun, swarmPlaySetup } from '../src/ui/crucibleLaunch.js';
+import { createSimTestHost } from '../src/testing/simTestHost.js';
 import {
   composeChaseZoom,
   createChaseCamera,
@@ -89,26 +92,55 @@ test('the camera installs the Swarm distance on entry, the wheel choice sticks p
   assert.equal(state.camera.zoom, SWARM_CHASE_ZOOM + 30, "the pilot's Swarm choice sticks for the session");
 });
 
-test('a Swarm retry keeps the Swarm distance through the real run reset', () => {
-  // Retry straight back into the run: resetRunState swaps the run and writes the fresh 144 request.
-  const straight = makeFlight(swarmRun());
-  straight.follow();
-  assert.equal(straight.state.camera.zoom, SWARM_CHASE_ZOOM);
-  resetRunState(straight.state, { seed: 77 });
-  straight.state.run = swarmRun();
-  straight.follow();
-  assert.equal(straight.state.camera.zoom, SWARM_CHASE_ZOOM, 'Again lands at 184, not the reset 144');
+test('a Swarm retry keeps the Swarm distance through the real run reset', async (t) => {
+  const page = createBus();
+  let opts;
+  page.on('game:new', payload => { opts = structuredClone(payload); });
+  assert.ok(requestCrucibleRun(page, swarmPlaySetup({ seed: 77 }), 'swarm'));
+  assert.ok(opts?.crucibleLaunch);
+  const host = await createSimTestHost({ seed: 77, boot: { kind: 'swarm', opts } });
+  t.after(() => host.dispose());
+  const { state } = host;
+  await host.send(0, { kind: 'mode', mode: 'flight' });
+  state.settings.video.fov = 50;
+  const camera = createChaseCamera(state, viewport);
+  const follow = () => camera.follow({ gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60 }, 1);
 
-  // The pilot's own Swarm choice survives a retry, even when a frame renders between reset and run start.
-  const framed = makeFlight(swarmRun());
-  framed.follow();
-  framed.camera.applyZoomCommand({ delta: 26 });
-  framed.follow();
-  resetRunState(framed.state, { seed: 78 });
-  framed.follow();
-  framed.state.run = swarmRun();
-  framed.follow();
-  assert.equal(framed.state.camera.zoom, SWARM_CHASE_ZOOM + 26, "the pilot's Swarm distance survives Again");
+  async function retry(id) {
+    const previous = state.meta;
+    const request = buildSwarmAgainRequest();
+    opts = null;
+    assert.ok(requestCrucibleRun(page, request.setup, request.ruleset));
+    assert.ok(opts?.crucibleLaunch);
+    const reply = await host.send(0, { kind: 'mode', mode: 'loading' },
+      { kind: 'rpc', id, op: 'newGameBoot', args: { opts } });
+    const ack = reply.rpcAcks?.find(row => row.id === id);
+    assert.ok(ack?.ok && ack.result?.ok, 'Swarm retry refused: ' + JSON.stringify(ack)?.slice(0, 300));
+    await host.send(0, { kind: 'mode', mode: 'flight' });
+    assert.notEqual(state.meta, previous, 'Again replaced the run');
+    assert.ok(isSwarmControls(state), 'the retry entered a live Swarm run');
+    follow();
+  }
+
+  assert.ok(isSwarmControls(state));
+  follow();
+  assert.equal(state.camera.zoom, SWARM_CHASE_ZOOM);
+  await retry('chase-straight-retry');
+  assert.equal(state.camera.zoom, SWARM_CHASE_ZOOM, 'Again lands at 184, not the reset 144');
+
+  camera.applyZoomCommand({ delta: 26 });
+  follow();
+  assert.equal(state.camera.zoom, SWARM_CHASE_ZOOM + 26);
+  // This event runs after the reset and before the worker prepares the next arena.
+  let framed = false;
+  host.bus.on('game:newGame', () => {
+    if (isSwarmControls(state)) return;
+    follow();
+    framed = true;
+  });
+  await retry('chase-framed-retry');
+  assert.ok(framed, 'the camera saw a frame between reset and Swarm entry');
+  assert.equal(state.camera.zoom, SWARM_CHASE_ZOOM + 26, "the pilot's Swarm distance survives Again");
 });
 
 test('wideners do not stack: the frame opens to the largest one that asks', () => {
@@ -140,11 +172,14 @@ test('one floor: every automatic widening stops before a hull falls under 28 px 
 });
 
 test('the live chase camera clamps a stacked opening at the readable-hull ceiling', () => {
-  const { state, follow } = makeFlight(swarmRun());
-  // A ring of small hostiles locked on the player at the group-fit edge pulls the fit wide.
-  const pack = addPack(state, 9, 420, 5);
+  const { state, follow, camera } = makeFlight(swarmRun());
+  // The group solver drops contacts it cannot fit at the pilot's composition
+  // cap. Keep the pack close enough to participate but too wide for 28 px hulls.
+  const pack = addPack(state, 9, 300, 5);
   for (let i = 0; i < 240; i++) follow();
   const ceiling = readableHullZoomCeiling(5, 50);
+  const { framing } = camera.zoomDiagnostics();
+  assert.ok(framing.groupFit && framing.groupFitZoom > ceiling, 'the unclamped pack fit exceeds the hull ceiling');
   assert.ok(state.camera.displayedZoom > SWARM_CHASE_ZOOM + 20, 'the pack really did ask for a wider frame');
   assert.ok(state.camera.displayedZoom <= ceiling + 1e-6,
     `displayed ${state.camera.displayedZoom.toFixed(1)} WU stays inside the ${ceiling.toFixed(1)} WU readable-hull ceiling`);

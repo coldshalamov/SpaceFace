@@ -4,6 +4,9 @@ import * as THREE from 'three';
 
 import { ContrailTrail, TRAIL_SECONDS } from '../src/render/thruster/ribbon/contrailTrail.js';
 import { DriveForge } from '../src/render/thruster/ribbon/driveForge.js';
+import { PlasmaStreamSystem } from '../src/render/thruster/systems/plasmaStream.js';
+import { createPathSampler } from '../src/render/thruster/systems/pathSampler.js';
+import { PLAYER_PLASMA_STREAM_RECIPE } from '../src/render/thruster/recipes/plasmaStreamRecipe.js';
 
 const BURN = { drive: 1, emitFloor: 0.02, emitting: true, boost: 0, dash: 0, reel: 0 };
 const COLD_WITH_LEGACY_REEL = {
@@ -77,4 +80,199 @@ test('a legacy reel hint has zero authority over recorded world-space history', 
   }
   assert.equal(trail.liveSampleCount(), 0);
   trail.dispose();
+});
+
+// ── The player stream end to end (FX-44): what the wake keeps while the ship does something else ──
+
+const DT = 1 / 60;
+const A11Y = { reducedMotion: false, reducedFlash: false };
+
+/** One player stream, flown by moving its bell. `fly` takes a velocity in WU/s and a command. */
+function makeFlight(a11y = A11Y) {
+  const stream = new PlasmaStreamSystem(THREE, PLAYER_PLASMA_STREAM_RECIPE);
+  stream.attach(new THREE.Scene());
+  const bell = { x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 };
+  const flight = {
+    stream,
+    bell,
+    owner: { id: 1, radius: 14 },
+    fly(ticks, vx, vz, throttle, boost = 0, dt = DT) {
+      const speed = Math.hypot(vx, vz);
+      for (let i = 0; i < ticks; i++) {
+        bell.x += vx * dt;
+        bell.z += vz * dt;
+        stream.update(dt, [bell], {
+          drive: throttle, throttle, boost, speed, speedDrive: Math.min(1, speed / 150),
+        }, a11y, flight.owner);
+      }
+    },
+    samples: () => stream._trails[0].samplePositions(),
+    throat: () => stream._throat,
+  };
+  return flight;
+}
+
+const place = (s) => `${s.x},${s.y},${s.z}`;
+
+test('releasing boost into a slide dims the collar first and leaves the old trail where it was laid', () => {
+  const f = makeFlight();
+  f.fly(60, 200, 0, 1, 1);
+  const before = f.samples();
+  const burnt = new Set(before.map(place));
+  const heldBoost = f.throat().material.uniforms.uBoost.value;
+  assert.ok(before.length > 10 && heldBoost > 0.95, 'a held boost has a white collar and a wake');
+
+  // The nose stays where it was; the ship slides off sideways with nothing commanded.
+  f.fly(12, 120, 160, 0);
+  assert.ok(f.throat().material.uniforms.uBoost.value < heldBoost * 0.25, 'the white collar is gone in 0.2 s');
+
+  const burnLeft = f.samples().filter((s) => s.drive > 0);
+  assert.ok(burnLeft.length > 5, 'the burn is still in the sky after the collar has died');
+  for (const s of burnLeft) assert.ok(burnt.has(place(s)), 'no recorded burn sample moved with the hull');
+  for (const s of burnLeft) assert.ok(close(s.z, 0), 'and none was dragged into the slide');
+  f.stream.dispose();
+});
+
+test('a teleport never joins the two places', () => {
+  const f = makeFlight();
+  f.fly(30, 200, 0, 1);
+  const burnt = new Set(f.samples().map(place));
+  const oldSegment = f.samples()[0].segment;
+  f.bell.x += 5000;
+  f.fly(12, 200, 0, 1);
+
+  const far = f.samples().filter((s) => s.x > 4000);
+  const near = f.samples().filter((s) => s.x <= 4000);
+  assert.ok(far.length > 2, 'the wake restarts at the new place');
+  for (const s of far) assert.notEqual(s.segment, oldSegment, 'the new wake is its own segment');
+  for (const s of near) {
+    assert.equal(s.segment, oldSegment);
+    assert.ok(burnt.has(place(s)), 'anything left behind is still where it was burnt');
+  }
+  f.stream.dispose();
+});
+
+test('a new hull at the same nozzle starts its own wake instead of continuing the last one', () => {
+  const f = makeFlight();
+  f.fly(30, 200, 0, 1);
+  const count = f.samples().length;
+  const oldSegment = f.samples()[0].segment;
+  f.owner = { id: 2, radius: 14 };
+  f.fly(1, 200, 0, 1);
+  const after = f.samples();
+  assert.notEqual(after[0].segment, oldSegment, 'the line breaks where the ship changed');
+  assert.ok(count > 3 && after.some((s) => s.segment === oldSegment), 'the old wake is left to age out');
+  f.stream.dispose();
+});
+
+test('an origin shift moves the whole record together: same shape, same age, no break', () => {
+  const f = makeFlight();
+  f.fly(30, 200, 40, 1);
+  const before = f.samples();
+  f.stream.reproject(-8192, 4096);
+  f.bell.x -= 8192;
+  f.bell.z += 4096;
+  const after = f.samples();
+  assert.equal(after.length, before.length);
+  for (let i = 0; i < before.length; i++) {
+    assert.ok(close(after[i].x, before[i].x - 8192, 0.01) && close(after[i].z, before[i].z + 4096, 0.01));
+    assert.equal(after[i].age, before[i].age, 'a rebase does not rejuvenate the wake');
+  }
+  f.fly(1, 200, 40, 1);
+  assert.equal(f.samples()[0].segment, before[0].segment, 'the burn carries straight on');
+  f.stream.dispose();
+});
+
+test('a paused frame neither ages nor adds to the wake', () => {
+  const f = makeFlight();
+  f.fly(30, 200, 0, 1);
+  const before = f.samples();
+  f.fly(30, 200, 0, 1, 0, 0);
+  assert.deepEqual(f.samples(), before);
+  f.stream.dispose();
+});
+
+test('turning almost in place records the bell as a curve, not as beads or a chord', () => {
+  const f = makeFlight();
+  const r = 4;
+  const rate = 3;
+  for (let i = 0; i < 45; i++) {
+    const a = i * rate * DT;
+    f.bell.x = Math.cos(a) * r;
+    f.bell.z = Math.sin(a) * r;
+    f.bell.ax = -Math.cos(a);
+    f.bell.az = -Math.sin(a);
+    f.fly(1, 0, 0, 1);
+  }
+  const s = f.samples();
+  assert.ok(s.length > 20, `a slow pivot still records (${s.length} samples)`);
+  for (let i = 0; i < s.length; i++) {
+    assert.ok(close(Math.hypot(s[i].x, s[i].z), r, 1e-3), 'every sample is a place the bell really was');
+    if (i > 0) {
+      assert.equal(s[i].segment, s[0].segment, 'one unbroken line');
+      assert.ok(Math.hypot(s[i].x - s[i - 1].x, s[i].z - s[i - 1].z) < 0.5, 'with no gap to bridge');
+    }
+  }
+  f.stream.dispose();
+});
+
+test('a glide cools to a dark bell, and speed alone never lights one', () => {
+  const burned = makeFlight();
+  burned.fly(60, 150, 0, 1);
+  burned.fly(36, 150, 0, 0);
+  const warm = burned.throat().material.uniforms.uDrive.value;
+  assert.ok(burned.throat().visible && warm < 0.3, 'just after release the bell still holds a little heat');
+  burned.fly(120, 150, 0, 0);
+  assert.equal(burned.throat().visible, false, 'the ember goes out however fast the ship is still moving');
+  assert.ok(burned.samples().length > 2, 'the drift line carries on');
+  assert.ok(burned.samples().every((s) => s.drive === 0), 'as residue, with no thrust in it');
+  burned.stream.dispose();
+
+  const never = makeFlight();
+  never.fly(60, 150, 0, 0);
+  assert.equal(never.throat().visible, false, 'a ship that never fired has no glow to show');
+  assert.equal(never.stream.isDrawingJet(), false);
+  assert.ok(never.samples().length > 2);
+  never.stream.dispose();
+});
+
+test('once the jet, the lamp and the wake are spent the stream stops working', () => {
+  const f = makeFlight();
+  f.fly(60, 200, 0, 1, 1);
+  f.fly(240, 0, 0, 0);
+  assert.equal(f.stream.group.visible, false);
+  assert.equal(f.samples().length, 0);
+  const clock = f.stream._time;
+  f.fly(30, 0, 0, 0);
+  assert.equal(f.stream._time, clock, 'a cold stream does not tick');
+  f.stream.dispose();
+});
+
+test('Low keeps the throat, the reach and the direction and sheds the outer picture', () => {
+  const full = makeFlight();
+  const low = makeFlight({ ...A11Y, lowQuality: true, qualityTier: 'low' });
+  for (const f of [full, low]) f.fly(60, 200, 0, 1);
+  const a = full.stream;
+  const b = low.stream;
+  assert.equal(b._throat.visible, true);
+  assert.equal(b._throat.material.uniforms.uDrive.value, a._throat.material.uniforms.uDrive.value);
+  assert.equal(b._plumeShape.jetLength, a._plumeShape.jetLength, 'the jet is as long');
+  assert.deepEqual(low.samples(), full.samples(), 'the flown line is the same line');
+  assert.ok(b._plumeShape.spread < a._plumeShape.spread * 0.8, 'the outer folds billow less');
+  assert.ok(b._ribbonShape.trailRadiance < a._ribbonShape.trailRadiance * 0.8, 'the old wake glows less');
+  assert.ok(b._lightSource.ramp < a._lightSource.ramp * 0.8, 'and the hull is lit less');
+  a.dispose();
+  b.dispose();
+});
+
+test('a nozzle moving slower than the sample spacing is still recorded on the clock, where it is', () => {
+  const sampler = createPathSampler(16);
+  const owner = {};
+  sampler.follow(0, 0, 0, DT, owner, 0.5, 160, 1 / 40);
+  sampler.follow(0.04, 0, 0, DT, owner, 0.5, 160, 1 / 40);
+  sampler.follow(0.08, 0, 0, DT, owner, 0.5, 160, 1 / 40);
+  const x = new Float32Array(16);
+  const z = new Float32Array(16);
+  assert.equal(sampler.sampleInto(x, z, null, 16), 2);
+  assert.ok(close(x[1], 0.08), `recorded at the nozzle, not at the sample before it (${x[1]})`);
 });

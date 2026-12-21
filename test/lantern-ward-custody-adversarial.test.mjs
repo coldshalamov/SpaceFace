@@ -18,8 +18,7 @@ import { lanternWardStatus } from '../src/systems/lanternWardWork.js';
 import { LANTERN_WARD_RECORD_IDS as IDS, LANTERN_WARD_LAMP_SERIAL as SERIAL,
   lanternWardCanonicalAnchor } from '../src/data/lanternWardHardware.js';
 import { captureEntityRecord, spawnSpecFromRecord } from '../src/world/worldRecords.js';
-import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
-import { runNewGameSimBoot } from '../src/core/newGameBoot.js';
+import { createSimTestHost } from '../src/testing/simTestHost.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { lanternWardPoint } from '../src/data/lanternWardLayout.js';
 
@@ -148,18 +147,19 @@ test('real player hand-off clears the crew clamp even with damaged lamp or missi
 });
 
 async function productionFixture(seed) {
-  const runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed });
-  const state = runtime.state, registry = { get: name => runtime.getSystem(name) };
+  const host = await createSimTestHost({ seed });
   try {
-    await runNewGameSimBoot({ state, helpers: runtime.getHelpers(), bus: runtime.bus, registry,
-      opts: { seed }, awaitPhysicsPrep: true });
-    state.mode = 'flight'; createTimeEffects(state).clear('runtime:loading'); runtime.bus.emit('game:started', {});
-    const run = n => { for (let i = 0; i < n; i++) runtime.step(DT); };
+    const { state, registry, runtime } = host;
+    createTimeEffects(state).clear('runtime:loading');
+    // Step through the lane tick (host.step), not the bound runtime directly:
+    // the lane turn owns the per-step save-step and flight-action commit
+    // bookkeeping the production host runs around every fixed step.
+    const run = async n => { await host.step(n); };
     const actor = role => state.entityList.find(e => e.alive !== false && e.data?.worldRecordId === IDS[role]);
-    const close = () => { runtime.dispose(); };
-    run(10);
-    return { runtime, state, registry, run, actor, close };
-  } catch (error) { runtime.dispose(); throw error; }
+    const close = () => { host.dispose(); };
+    await run(10);
+    return { runtime, state, registry, run, actor, close, host };
+  } catch (error) { host.dispose(); throw error; }
 }
 
 test('destroyed original stays absent across sector departure and the production save/Continue path',
@@ -171,27 +171,27 @@ test('destroyed original stays absent across sector departure and the production
     // not a claim that the player flew the route, docked or navigated the UI in this test.
     assert.equal(worldOwner.relocatePlayerInSector(lanternWardPoint(lanternWardCanonicalAnchor(), 'approach'),
       { reason: 'native_custody_fixture' }), true);
-    h.run(30);
+    await h.run(30);
     const lamp = h.actor('lamp'), originalId = lamp.id, originalGeneration = lamp.occupantGeneration;
     assert.equal(lamp.data.lanternWardSerial, SERIAL);
     const credits = h.state.player.credits, errors = [];
     h.runtime.bus.on('save:error', event => errors.push(event));
     assert.equal(combatOwner.onHit(createImpactHit({ targetId: lamp.id, ownerId: h.state.playerId,
       damage: 10000, damageType: 'kinetic', pos: { ...lamp.pos } })).ok, true);
-    h.run(3);
+    await h.run(3);
     assert.equal(h.actor('lamp'), undefined);
     assert.equal(h.state.world.records.byId[IDS.lamp]?.outcome, 'destroyed');
-    worldOwner.enterSector('sector_ceres_belt', { fromJump: true }); h.run(3);
+    worldOwner.enterSector('sector_ceres_belt', { fromJump: true }); await h.run(3);
     const envelope = JSON.parse(JSON.stringify(save.serialize('lantern-missing-original')));
     assert.equal(envelope.data.world.records.byId[IDS.lamp].outcome, 'destroyed');
     assert.equal(save.loadEnvelope(envelope, 'lantern-missing-original'), true, JSON.stringify(errors));
     h.state.mode = 'flight'; h.state.ui.screenStack = [];
     createTimeEffects(h.state).clear('runtime:loading');
     assert.equal(await h.registry.get('physics').prepareBackend(h.state), true);
-    h.run(3); worldOwner.enterSector(SECTOR, { fromJump: true });
+    await h.run(3); worldOwner.enterSector(SECTOR, { fromJump: true });
     assert.equal(worldOwner.relocatePlayerInSector(lanternWardPoint(lanternWardCanonicalAnchor(), 'approach'),
       { reason: 'native_custody_revisit' }), true);
-    h.run(120);
+    await h.run(120);
     assert.equal(h.actor('lamp'), undefined, 'a lost finite original cannot be reminted on revisit');
     assert.equal(h.state.entityList.filter(e => e.alive !== false && e.data?.lanternWardSerial === SERIAL).length, 0);
     assert.equal(h.state.world.records.byId[IDS.lamp].outcome, 'destroyed');
@@ -242,21 +242,24 @@ test('a real market purchase repairs the same damaged lamp and settles the real 
     const receiver = lanternWardPoint(lanternWardCanonicalAnchor(), 'receiver');
     assert.equal(worldOwner.relocatePlayerInSector({ x: receiver.x - 25, z: receiver.z - 45 },
       { reason: 'native_procurement_fixture' }), true);
-    h.run(30);
+    await h.run(30);
     const lamp = h.actor('lamp'), generation = lamp.occupantGeneration, mast = h.actor('obstruction');
     const owner = h.registry.get('npcJobsRuntime'), combatOwner = h.registry.get('combat');
     queuePhysicsImpulse(mast, { x: mast.mass * 20, z: mast.mass * 6 },
       { tick: h.state.tick, tag: 'native_fixture_physical_cut_clearance' });
-    for (let i = 0; i < 12000 && owner.lanternWardStatus().phase !== 'connect'; i++) h.runtime.step(DT);
+    // Lane-tick in short chunks and poll between them (connect itself lasts
+    // until the 18 s connect work completes, so a 30-tick chunk cannot skip it).
+    for (let stepped = 0; stepped < 12000 && owner.lanternWardStatus().phase !== 'connect'; stepped += 30)
+      await h.host.step(Math.min(30, 12000 - stepped));
     assert.equal(owner.lanternWardStatus().phase, 'connect', JSON.stringify(owner.lanternWardStatus()));
     assert.equal(combatOwner.onHit(createImpactHit({ targetId: lamp.id, ownerId: h.state.playerId,
       damage: 65, damageType: 'kinetic', pos: { ...lamp.pos } })).ok, true);
-    h.run(2); assert.equal(owner.lanternWardStatus().phase, 'damaged');
+    await h.run(2); assert.equal(owner.lanternWardStatus().phase, 'damaged');
     // Attend at repair time. An initial placement is not a promise to remain beside a
     // working route throughout transit; this fixture does not automate ordinary flight.
     assert.equal(worldOwner.relocatePlayerInSector({ x: lamp.pos.x - 25, z: lamp.pos.z - 45 },
       { reason: 'native_attended_repair_fixture' }), true);
-    h.run(1);
+    await h.run(1);
     assert.equal(owner.lanternWardRepair({ ...h.actor('tug') }).ok, false, 'copied operator cannot consume legitimate stock');
     assert.equal(h.state.player.cargo.items.cmdty_electronics, 1);
     const repair = owner.lanternWardRepair(h.actor('tug'));
@@ -265,7 +268,8 @@ test('a real market purchase repairs the same damaged lamp and settles the real 
     assert.equal(h.state.player.cargo.items.cmdty_electronics || 0, 0);
     assert.equal(lamp.hull, lamp.hullMax);
     assert.equal(owner.lanternWardRepair(h.actor('tug')).ok, false);
-    for (let i = 0; i < 6000 && commits.length === 0; i++) h.runtime.step(DT);
+    for (let stepped = 0; stepped < 6000 && commits.length === 0; stepped += 30)
+      await h.host.step(Math.min(30, 6000 - stepped));
     assert.equal(commits.length, 1, JSON.stringify(owner.lanternWardStatus()));
     assert.equal(owner.lanternWardStatus().installed, true);
     assert.equal(h.actor('lamp'), lamp); assert.equal(lamp.occupantGeneration, generation);

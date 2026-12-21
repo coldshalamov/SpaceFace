@@ -434,13 +434,17 @@ export function createPackageDetachManifest(loaded, options = {}) {
       // draws re-stamp honestly. Without the reset, one renderer's re-upload clearing
       // recordsDied would erase a sibling context's death certificate while its stale stamp
       // still satisfied the pending gate.
-      geometry.addEventListener('dispose', () => {
+      const onGeometryDispose = () => {
         entry.recordsDied = true;
         entry.uploadedOn = new WeakMap();
         // Died records put every presented draw of this geometry back on the upload path —
         // the settle latch that unwraps the draw-time guard re-arms on this serial.
         bumpPackageDetachSerial();
-      });
+      };
+      // Stored so the eviction owner (dropPackageDetachManifest) can disconnect the ledger
+      // instead of leaving it firing into the orphaned entry after the manifest retires.
+      entry.disposeListener = onGeometryDispose;
+      geometry.addEventListener('dispose', onGeometryDispose);
       return entry;
     }),
     entries: textures.map((texture, ordinal) => {
@@ -778,7 +782,10 @@ export function retainPackageGeometryCpu(geometries) {
  * Hold package geometry CPU bytes for a composition or replacement bind and restore any released
  * arrays from the immutable package source first. The returned release must be called once the
  * consumer has finished reading or binding; until then another residency pass cannot retire the
- * arrays underneath it. Throws (and releases) when the source cannot be restored.
+ * arrays underneath it. Throws (and releases) when the source cannot be restored. A geometry
+ * pending at capture whose manifest generation evicts during the await is unresolved even though
+ * eviction flips isPackageGeometryDetached to false: fail closed (receipt attached) instead of
+ * handing the binding owner zero-length arrays as refilled.
  */
 export async function preparePackageGeometryForBinding(geometries, options = {}) {
   const unique = [...new Set((geometries || []).filter(isGeometryLike))];
@@ -786,6 +793,14 @@ export async function preparePackageGeometryForBinding(geometries, options = {})
   try {
     const pending = unique.filter(isPackageGeometryDetached);
     if (pending.length > 0) {
+      // Capture the exact manifest generation each pending geometry resolves through now.
+      // Eviction during the await deletes that generation (manifestForMark then misses, or
+      // falls back to a same-hash sibling), flipping isPackageGeometryDetached to false
+      // without restoring any bytes — the refill assert must still fail closed for these.
+      const pendingManifests = new Map(pending.map((geometry) => [
+        geometry,
+        manifestForMark(geometry.userData?.spacefaceCpuDetach),
+      ]));
       const receipt = await rehydrateDetachedGeometries(unique, options);
       if (Array.isArray(receipt.errors) && receipt.errors.length > 0) {
         const error = new Error(
@@ -796,7 +811,7 @@ export async function preparePackageGeometryForBinding(geometries, options = {})
         error.receipt = receipt;
         throw error;
       }
-      assertPackageGeometryRefillReady(pending, receipt);
+      assertPackageGeometryRefillReady(pending, receipt, pendingManifests);
     }
     return { geometries: unique, refilled: pending.length > 0, release };
   } catch (error) {
@@ -1053,6 +1068,13 @@ export function dropPackageDetachManifest(contentHash, owner = null) {
   }
   if (!manifest) return false;
   manifest.evicted = true;
+  // Disconnect the records-died ledger at the owner retiring the manifest: a dispose
+  // dispatched after eviction (renderer teardown, double-dispose) could only stamp the
+  // orphaned entry and bump the serial. The eviction bump below already re-arms the
+  // settle latch, and no live lookup can reach these entries once dropped.
+  for (const entry of manifest.geometryEntries) {
+    if (entry.disposeListener) entry.geometry.removeEventListener('dispose', entry.disposeListener);
+  }
   dropBankManifestTextureRefs(manifest);
   // Eviction retires every pending release this manifest carried — the settle latch must
   // re-verify promptly rather than hold a stale armed verdict for its sweep window.
@@ -1533,18 +1555,21 @@ function presentedTextureSlotBlocked(texture, hold, properties) {
   return !props || props.__version !== texture.version ? 1 : 0;
 }
 
+export function presentedGeometryBlocked(renderer, geometry) {
+  const hold = !!(renderer && orientationHolds.has(renderer));
+  const geometryMark = geometry?.userData?.spacefaceCpuDetach;
+  if (geometryMark?.kind !== 'geometry') return false;
+  const manifest = manifestForMark(geometryMark);
+  const entry = manifest && !manifest.evicted && manifest.geometryEntries[geometryMark.ordinal];
+  if (!entry?.detached || !ownsGeometry(entry, geometry)) return false;
+  if (!hold && !detachedGeometryEntryUploadPending(entry, renderer)) return false;
+  notePresentedBlock('geometry', hold ? 'orientation-hold' : 'upload-pending', geometryMark, geometry.name);
+  return true;
+}
+
 export function preparePresentedDraw(renderer, geometry, material) {
   const hold = !!(renderer && orientationHolds.has(renderer));
-  let blocked = false;
-  const geometryMark = geometry && geometry.userData && geometry.userData.spacefaceCpuDetach;
-  if (geometryMark && geometryMark.kind === 'geometry') {
-    const manifest = manifestForMark(geometryMark);
-    const entry = manifest && !manifest.evicted && manifest.geometryEntries[geometryMark.ordinal];
-    if (entry?.detached && ownsGeometry(entry, geometry)) {
-      blocked = hold || detachedGeometryEntryUploadPending(entry, renderer);
-      if (blocked) notePresentedBlock('geometry', hold ? 'orientation-hold' : 'upload-pending', geometryMark, geometry.name);
-    }
-  }
+  let blocked = presentedGeometryBlocked(renderer, geometry);
   if (!material) return blocked;
   const array = Array.isArray(material);
   const length = array ? material.length : 1;
@@ -1771,23 +1796,36 @@ async function rehydrateManifest(manifest) {
   };
 }
 
-/** Fail closed when a requested geometry refill did not restore every released source buffer. */
-export function assertPackageGeometryRefillReady(geometries, receipt) {
+/** Fail closed when a requested geometry refill did not restore every released source buffer.
+ * `pendingManifests` (optional, preparePackageGeometryForBinding only) maps each geometry that
+ * was detached at capture time to the exact manifest generation it then resolved through. A
+ * captured geometry whose generation no longer resolves after the await (evicted/deleted, or
+ * the mark now falling back to a same-hash sibling) is unresolved even though eviction flips
+ * isPackageGeometryDetached to false with the arrays still empty. Without a capture every
+ * verdict is exactly as before: resolved and never-detached geometries stay ready. */
+export function assertPackageGeometryRefillReady(geometries, receipt, pendingManifests = null) {
   const mismatches = Array.isArray(receipt?.geometryMismatches) ? receipt.geometryMismatches : [];
   const errors = Array.isArray(receipt?.errors) ? receipt.errors : [];
   const unresolved = [];
   for (const geometry of geometries || []) {
-    if (!isPackageGeometryDetached(geometry)) continue;
-    const mark = geometry.userData?.spacefaceCpuDetach;
+    const mark = geometry?.userData?.spacefaceCpuDetach;
     const manifest = mark && manifestForMark(mark);
-    const entry = manifest && manifest.geometryEntries[mark.ordinal];
+    const captured = pendingManifests?.get?.(geometry);
+    const capturedLost = pendingManifests != null
+      && typeof pendingManifests.has === 'function' && pendingManifests.has(geometry)
+      && (!captured || captured.evicted || manifests.get(captured.manifestId) !== captured
+        || manifest !== captured);
+    if (!capturedLost && !isPackageGeometryDetached(geometry)) continue;
+    const entryManifest = capturedLost && captured ? captured : manifest;
+    const entry = entryManifest && mark ? entryManifest.geometryEntries[mark.ordinal] : null;
     unresolved.push({
       uuid: geometry.uuid || null,
       name: geometry.name || null,
-      manifestId: mark.manifestId ?? null,
-      contentHash: mark.contentHash || null,
-      assetId: manifest?.assetId || null,
-      geometryOrdinal: mark.ordinal ?? null,
+      manifestId: mark?.manifestId ?? captured?.manifestId ?? null,
+      contentHash: mark?.contentHash || null,
+      assetId: entryManifest?.assetId || manifest?.assetId || null,
+      geometryOrdinal: mark?.ordinal ?? null,
+      ...(capturedLost ? { evicted: true } : {}),
       expected: geometryFingerprintEvidence(entry?.fingerprint),
       current: geometryFingerprintEvidence(geometryFingerprint(geometry)),
     });
@@ -1825,6 +1863,8 @@ export function assertPackageGeometryRefillReady(geometries, receipt) {
   error.name = 'PackageGeometryRefillError';
   error.code = 'SF_PACKAGE_GEOMETRY_REFILL_INCOMPLETE';
   error.geometryRefill = evidence;
+  // Parity with prepare's receipt-errors path: the aggregate receipt rides on the error.
+  error.receipt = receipt;
   throw error;
 }
 

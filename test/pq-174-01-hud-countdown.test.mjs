@@ -28,11 +28,7 @@ import {
   survivalHud,
   waveCountdownClock,
 } from '../src/ui/survivalHud.js';
-import { ui } from '../src/ui/uiRoot.js';
-
-// FX-20: the real main-lane route — the run's owner ticks, then uiRoot frames the one Swarm
-// run display (paused, docked and ended included).
-function frameRun(state, dt = 1 / 60) { survivalHud.update(dt, state); ui._frameSwarmRunDisplay(state); }
+import { createSwarmRunHud } from '../src/ui/swarmHudLayer.js';
 import {
   survivalAnnounce,
   waveOpeningLine,
@@ -124,6 +120,9 @@ function installDom() {
   };
 }
 
+// The one run plate uiRoot.frame draws.
+let plate = null;
+
 function boot(seed = SEED) {
   resetSwarmPressureState();
   bindSwarmPressureContext(null);
@@ -169,6 +168,7 @@ function boot(seed = SEED) {
   survivalWave.init(ctx);
   survivalRun.init(ctx);
   survivalHud.init(ctx);
+  plate = createSwarmRunHud({ bus, readView: (st) => survivalHud.swarmRunView(st) });
   return { state, bus, emitted, helpers, budget, spawned, ctx, player };
 }
 
@@ -177,7 +177,7 @@ function tick(h, n = 1) {
     h.state.simTime += DT;
     survivalWave.update(DT);
     survivalRun.update(DT);
-    frameRun(h.state);
+    survivalHud.update(DT, h.state);
   }
 }
 
@@ -219,7 +219,7 @@ function killOne(h) {
 // Swarm arcade HUD, owner 2026-11-23: Swarm renders its hostiles-left count on the top-centre
 // Round Plate (`swarmHudLayer`) instead of the retired top-left .sf-crun card.
 function hud() {
-  const sw = ui.swarmRunDisplay && ui.swarmRunDisplay.dom;
+  const sw = plate.dom;
   assert.ok(sw && sw.roundNum, 'HUD mounted a Swarm Round Plate figure');
   return {
     word: sw.roundUnit.textContent,
@@ -232,7 +232,8 @@ function hud() {
 }
 
 function paint(h) {
-  frameRun(h.state);
+  survivalHud.update(DT, h.state);
+  plate.update(h.state);
   return hud();
 }
 
@@ -296,8 +297,8 @@ test('seed 4242: the round readout counts the live cohort and the wave closes on
     assert.ok(tEnd.mode === 'between' || tEnd.fig === '0', `cleared cohort enters between-round plate or 0: ${JSON.stringify(tEnd)}`);
     console.log(`[pq-174.01-hud] seed=${SEED} t0=${t0.fig} t1=${t1.fig} tEnd=${tEnd.kicker} ${tEnd.fig}`);
   } finally {
+    plate?.destroy();
     survivalHud.destroy();
-    ui._dropSwarmRunDisplay();
     survivalWave.destroy();
     survivalRun.destroy();
     dom.restore();
@@ -330,8 +331,8 @@ test('seed 4242: the readout IS the cohort — kills move it because kills are t
     assert.notEqual(afterKills.fig, beforeKills.fig, 'kills move the readout — they ARE the wave');
     assert.equal(afterKills.word, 'left');
   } finally {
+    plate?.destroy();
     survivalHud.destroy();
-    ui._dropSwarmRunDisplay();
     survivalWave.destroy();
     survivalRun.destroy();
     dom.restore();
@@ -348,7 +349,8 @@ test('seed 4242: HUD does not advance the count itself — no resolution, no mov
 
     for (let i = 0; i < 180; i++) {
       h.state.simTime += DT;
-      frameRun(h.state);
+      survivalHud.update(DT, h.state);
+      plate.update(h.state);
     }
     const still = hud();
     assert.equal(still.fig, frozen.fig, 'no resolution → the cohort count does not change');
@@ -359,8 +361,8 @@ test('seed 4242: HUD does not advance the count itself — no resolution, no mov
       'HUD must not emit waveProgress',
     );
   } finally {
+    plate?.destroy();
     survivalHud.destroy();
-    ui._dropSwarmRunDisplay();
     survivalWave.destroy();
     survivalRun.destroy();
     dom.restore();

@@ -1,6 +1,7 @@
 // Per-tick dirty bits for TABLE systems. Entity objects stay authoritative;
 // systems that can skip a still body read this journal instead of the fat list.
 // Generation skip: stale slots are ignored without clearing the whole bit array.
+// Occupant skip: a recycled numeric id's new occupant replaces, not inherits, the bits.
 
 export const DIRTY_JOURNAL_SCHEMA = 'spaceface.dirtyJournal.v2';
 
@@ -18,15 +19,22 @@ function numericId(id) {
 
 function growColumns(journal, minId) {
   const need = minId + 1;
-  if (need <= journal.capacity) return;
-  let next = Math.max(64, journal.capacity || 64);
-  while (next < need) next *= 2;
-  const gen = new Uint32Array(next);
-  const bits = new Uint32Array(next);
-  if (journal.entityGen) gen.set(journal.entityGen);
-  if (journal.entityBits) bits.set(journal.entityBits);
-  journal.entityGen = gen;
-  journal.entityBits = bits;
+  let next = journal.capacity || 0;
+  if (need > next) {
+    next = Math.max(64, next || 64);
+    while (next < need) next *= 2;
+  }
+  // A journal copied or restored without entityOcc is repaired in place, never discarded:
+  // marks already recorded in entityGen/entityBits this tick stay valid.
+  const sized = (arr) => {
+    if (arr instanceof Uint32Array && arr.length >= next) return arr;
+    const out = new Uint32Array(next);
+    if (arr instanceof Uint32Array) out.set(arr);
+    return out;
+  };
+  journal.entityGen = sized(journal.entityGen);
+  journal.entityBits = sized(journal.entityBits);
+  journal.entityOcc = sized(journal.entityOcc);
   journal.capacity = next;
 }
 
@@ -50,6 +58,7 @@ function createJournal() {
     count: 0,
     entityGen: new Uint32Array(0),
     entityBits: new Uint32Array(0),
+    entityOcc: new Uint32Array(0),
     ids: new Uint32Array(0),
   };
 }
@@ -82,6 +91,18 @@ export function beginDirtyTick(state, tick) {
   return journal;
 }
 
+// The occupant token stamped on the body at spawn (entity.js stampOccupantGeneration), read
+// without importing entity.js. Numeric ids recycle through freeIds: within one tick a new
+// occupant reusing a dead predecessor's id must not inherit its dirty bits. 0 = unprovable
+// (unstamped fixture body, staged-copy mark without an entities map, or id currently absent):
+// those marks keep the plain OR behaviour.
+function occupantOf(state, nid) {
+  const entities = state && state.entities;
+  const e = entities && typeof entities.get === 'function' ? entities.get(nid) : null;
+  const occ = e ? e.occupantGeneration : null;
+  return Number.isSafeInteger(occ) && occ > 0 ? occ : 0;
+}
+
 export function markDirty(state, id, mask) {
   const nid = numericId(id);
   if (nid < 0) return;
@@ -93,11 +114,26 @@ export function markDirty(state, id, mask) {
   const generation = journal.generation;
   if (journal.entityGen[nid] !== generation) {
     journal.entityGen[nid] = generation;
+    journal.entityOcc[nid] = occupantOf(state, nid);
     journal.entityBits[nid] = bits;
     growPacked(journal, journal.count + 1);
     journal.ids[journal.count++] = nid;
     return;
   }
+  const occ = occupantOf(state, nid);
+  const storedOcc = journal.entityOcc[nid];
+  if (storedOcc !== 0 && occ !== 0 && occ !== storedOcc) {
+    // A new occupant took this numeric id mid-tick: its first mark replaces the predecessor's
+    // bits instead of OR-ing into them. The packed entry keeps its position, so the id still
+    // appears exactly once in first-mark order.
+    journal.entityOcc[nid] = occ;
+    journal.entityBits[nid] = bits;
+    return;
+  }
+  // Stored 0 is unproven, not a proven occupant: adopt a known incoming occupant and OR, so a
+  // mapless first mark (stored 0) keeps its bits under the real-state mark that follows; an
+  // incoming 0 likewise ORs and keeps the known stored occupant.
+  if (storedOcc === 0 && occ !== 0) journal.entityOcc[nid] = occ;
   journal.entityBits[nid] |= bits;
 }
 

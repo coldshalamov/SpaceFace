@@ -15,7 +15,6 @@ import { materializeWaveBatch, gateBearing } from '../src/systems/waveMaterializ
 import { spawnBudget } from '../src/systems/spawnBudget.js';
 import { createSimulation } from '../src/core/sim.js';
 import { createGameState } from '../src/core/gameState.js';
-import { resetFreshRunSystems } from '../src/core/runReset.js';
 import { physics } from '../src/core/physics.js';
 import { Masks } from '../src/core/entity.js';
 import { ActivityKind, setEntityDoctrine } from '../src/ai/doctrine.js';
@@ -920,9 +919,9 @@ test('four physical Fortify devices coexist and consecutive waves use the latche
     assert.equal(fortify.getArenaAnchor().x, anchor.x);
     assert.equal(fortify.getArenaAnchor().z, anchor.z);
     assert.equal(fortify.getReadModel().structures.length, 5, 'all built devices persist across both waves');
-    resetFreshRunSystems(sim.registry);
+    fortify.newGame();
     assert.equal([...sim.state.entities.values()].some(entity => entity.data?.swarmFortify), false,
-      'the real fresh-run reset retires the previous run devices without relying on a main-only event');
+      'the Fortify new-game reset retires the previous run devices without relying on a main-only event');
     assert.equal(fortify.getReadModel().structures.length, 0);
   } finally {
     sim.dispose();

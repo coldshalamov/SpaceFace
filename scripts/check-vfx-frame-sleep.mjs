@@ -38,7 +38,7 @@ import { vfx } from '../src/render/vfx.js';
 import { createGameState } from '../src/core/gameState.js';
 import { core } from '../src/core/coreSystem.js';
 import { makeEntity } from '../src/core/entity.js';
-import { hasActiveSpatialHash } from '../src/core/spatialQuery.js';
+import { buildStepSpatialQuery, hasStepSpatialQuery, queryStepRadius } from '../src/core/spatialQuery.js';
 import { runProjectileTrailGateEvidenceSync } from '../test/support/projectileTrailHarness.mjs';
 
 // Explicit call (FND-FX-1): vfx.js import no longer runs the projectile-trail evidence.
@@ -149,17 +149,17 @@ function makeHarness(overrides = {}) {
 
 function refreshProductionWorldIndexes(harness, expectedAsteroids = null) {
   const { state, coreRuntime } = harness;
-  // The real core pre-step reconciles the typed lanes and marks the index ready. The real hash
-  // rebuild populates collision candidates from the same live entity list.
+  // The real core pre-step reconciles the typed lanes and marks the index ready. The
+  // step-grid build then publishes candidates from the same live entity list.
   coreRuntime.preStep(0, state);
-  state.spatialHash.rebuild(state.entityList);
+  buildStepSpatialQuery(state);
   if (expectedAsteroids == null) return;
   assert.equal(state.entityIndex.ready, true, 'production fixture entity index is ready');
   assert.equal(state.entityIndex.asteroids.length, expectedAsteroids,
     'typed asteroid lane contains every authored seam-bearing body');
-  assert.ok(hasActiveSpatialHash(state.spatialHash), 'production fixture spatial hash has live buckets');
+  assert.ok(hasStepSpatialQuery(state), 'production fixture step grid is published');
   const nearby = [];
-  state.spatialHash.queryRadius(0, 0, 2000, nearby);
+  queryStepRadius(state, { x: 0, z: 0 }, 2000, nearby);
   assert.equal(nearby.filter((entity) => entity.type === 'asteroid').length, expectedAsteroids,
     'spatial query includes all fixture asteroids inside the generated world bounds');
 }

@@ -2,6 +2,9 @@
 // receipts lane. Pins the grammar: one pin per ref, bounded list, live readings, normalized saves.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createBus } from '../src/core/eventBus.js';
+import { economy } from '../src/systems/economy.js';
+import { createWatchlistHud } from '../src/ui/watchlistHud.js';
 
 import {
   WATCHLIST_MAX,
@@ -171,4 +174,56 @@ test('resolveWatchlist renders pins in order and respects the cap', () => {
   assert.equal(rows.length, 3);
   assert.deepEqual(rows.map((r) => r.kind), ['standing', 'rival', 'deadline']);
   assert.ok(rows.every((r) => typeof r.detail === 'string' && r.detail.length > 0));
+});
+
+test('a market crossing announces once after reopening and rearms only across the threshold', () => {
+  const previous = globalThis.document;
+  const element = () => ({
+    style: {}, children: [], isConnected: true,
+    setAttribute() {},
+    append(...children) { this.children.push(...children); },
+    prepend(child) { this.children.unshift(child); child.parentNode = this; },
+    removeChild(child) { this.children.splice(this.children.indexOf(child), 1); child.isConnected = false; },
+    replaceChildren(...children) { this.children = children; },
+  });
+  const lane = element();
+  globalThis.document = { createElement: element, getElementById: id => id === 'toasts' ? lane : null };
+  const state = { ...makeState(), player: {} };
+  const bus = createBus();
+  const news = [];
+  bus.on('news:publish', item => news.push(item));
+  const observe = (price, event) => {
+    state.economy.markets.st_helios.cmdty_ore_iron = { buy: price, lastBuy: price };
+    economy.recordMarketMemory.call({ state }, 'st_helios');
+    bus.emit(event, { stationId: 'st_helios' });
+  };
+  let hud;
+  try {
+    hud = createWatchlistHud({ state, bus });
+    toggleWatchPin(state, 'commodity:cmdty_ore_iron', {
+      label: 'Iron ore', stationId: 'st_helios', target: 150, direction: 'above',
+    });
+    bus.emit('watch:changed', {});
+    assert.equal(lane.children[0].children.length, 1);
+    observe(138, 'dock:docked');
+    assert.equal(news.length, 0);
+    hud.destroy();
+    hud = createWatchlistHud({ state, bus });
+    observe(156, 'sector:enter');
+    assert.equal(news.length, 1);
+    assert.equal(news[0].sourceRef, 'watchlist:commodity:cmdty_ore_iron@st_helios');
+    assert.match(news[0].text, /quoting 156/);
+    hud.refresh();
+    bus.emit('watch:changed', {});
+    hud.destroy();
+    hud = createWatchlistHud({ state, bus });
+    observe(157, 'dock:docked');
+    assert.equal(news.length, 1);
+    observe(140, 'sector:enter');
+    observe(150, 'dock:docked');
+    assert.equal(news.length, 2);
+  } finally {
+    hud?.destroy();
+    globalThis.document = previous;
+  }
 });

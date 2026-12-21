@@ -97,7 +97,7 @@ import { spawnJettisonedCargoPod } from './lootShards.js';
 import { getDressingRow } from '../world/dressingTable.js';
 import { updateAdventureArenaSites } from './adventureArenaSites.js';
 import { updateStageKillers } from './stageKillers.js';
-import { queryNearbyEntities } from '../core/spatialQuery.js';
+import { hasStepSpatialQuery, queryNearbyEntities } from '../core/spatialQuery.js';
 import { updateWeatherMeteors, retireWeatherMeteor } from './weatherMeteors.js';
 import { writePickupRemainder } from '../core/pickupAcceptance.js';
 import { SECTOR_PHYSICAL_LAW_BY_ID } from '../data/sectorPhysicalLaws.js';
@@ -179,6 +179,17 @@ function industryContactRole(state, entity) {
   if (entity.type === 'ship' && (data.hostile === true || data.role === 'attacker')) return 'attacker';
   if (entity.type === 'ship' && (data.trafficRole || data.role === 'worker')) return 'worker';
   return 'unknown';
+}
+
+// Stable-id order matching the step grid's candidate order, so the cold roster
+// walk and the published gather judge identical occupant sequences.
+function compareOccupantIds(a, b) {
+  const left = a && a.id;
+  const right = b && b.id;
+  if (Number.isFinite(left) && Number.isFinite(right)) return left - right;
+  const leftKey = String(left);
+  const rightKey = String(right);
+  return leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0;
 }
 
 function apertureOccupantIsLive(state, entity) {
@@ -299,6 +310,7 @@ export const environmentalMachinery = {
     this._winnowPhaseOut = {};
     this._winnowLastPhase = null;
     this._winnowBanksEnsured = new Set();
+    this._winnowBankSlots = new Map();
     this._aperturePhaseOut = {};
     this._apertureFieldStrength = new Map();
     this._aperturePlayerInside = false;
@@ -663,15 +675,30 @@ export const environmentalMachinery = {
     const sector = state.world.sectors && state.world.sectors[machine.sectorId];
     const world = this.registry && this.registry.get('world');
     if (!active || state.world.currentSectorId !== machine.sectorId || !sector || !world?._spawnPlaceProp) return;
+    // The active sector owns the rows. Remember their positions, never their
+    // presence. A removal or reorder invalidates a hint at the very next tick.
+    const dressing = active.dressing || [];
+    const slots = this._winnowBankSlots;
+    let indexed = false;
     for (const bank of machine.furniture) {
-      // The active sector owns furniture lifetime. Docking clears forces, not its rows.
-      if ((active.dressing || []).some((row) => row.environmentalMachineryId === bank.id)) continue;
+      if (!indexed && dressing[slots.get(bank.id)]?.environmentalMachineryId !== bank.id) {
+        slots.clear();
+        for (let i = 0; i < dressing.length; i++) {
+          const tag = dressing[i]?.environmentalMachineryId;
+          if (tag != null) slots.set(tag, i);
+        }
+        indexed = true;
+      }
+      if (slots.has(bank.id)) continue;
       const entity = world._spawnPlaceProp(active, sector, bank.placeId, bank.pos, {
         rot: bank.rot, radius: bank.radius, name: 'Ore Winnow', worldOneOff: true,
       });
       if (entity) {
-        const row = active.dressing.find((item) => item.id === entity.id);
-        if (row) row.environmentalMachineryId = bank.id;
+        const i = active.dressing.findIndex(item => item?.id === entity.id);
+        if (i >= 0) {
+          active.dressing[i].environmentalMachineryId = bank.id;
+          slots.set(bank.id, i);
+        }
       }
     }
   },
@@ -683,6 +710,7 @@ export const environmentalMachinery = {
     }
     this._winnowLastPhase = null;
     this._winnowBanksEnsured.clear();
+    this._winnowBankSlots.clear();
   },
 
   diagnostics(state = this.state) {
@@ -1425,19 +1453,45 @@ export const environmentalMachinery = {
   _noteKillCollateral(state, machine, player, phase) {
     if (!player || player.alive === false || !player.pos || !phase || phase.phase !== 'surge') return;
     if (!pointInsideKillMachine(machine, player.pos)) return;
-    const occupants = [{ id: player.id, role: 'player', inside: true }];
-    const hash = state && state.spatialHash;
-    if (hash && typeof hash.queryRadius === 'function' && hash.diagnostics && hash.diagnostics.activeBuckets > 0) {
-      const found = queryNearbyEntities(state, player.pos, machine.hazardRadius, KILL_COLLATERAL_SCRATCH);
-      for (let i = 0; i < found.length; i++) {
-        const entity = found[i];
-        if (!entity || entity === player || entity.alive === false || !entity.pos) continue;
-        if (!pointInsideKillMachine(machine, entity.pos)) continue;
-        occupants.push({ id: entity.id, role: industryContactRole(state, entity), inside: true });
+    const occupants = [];
+    const published = hasStepSpatialQuery(state);
+    // Only a published step grid signals the broadphase; cold or standalone worlds
+    // keep the roster walk (read-only — the borrowed list is never mutated or
+    // reordered here, and the player stays the seeded first occupant).
+    let found;
+    if (published) {
+      // A hazard disc centred on the player can miss far corners of the field
+      // volume, so centre the published gather on the machine and bound every
+      // field volume: centre offset from the machine origin plus the field's
+      // extent from its own centre (sheet corners reach hypot(radius,
+      // halfWidth); cone, well and repulsor fields reach field.radius). The
+      // exact pointInsideKillMachine filter below still decides membership.
+      let boundingRadius = 0;
+      for (const field of machine.fields) {
+        const center = killMachineFieldCenter(machine, field);
+        const extent = field.kind === 'sheet'
+          ? Math.hypot(field.radius, field.halfWidth)
+          : field.radius;
+        boundingRadius = Math.max(boundingRadius,
+          Math.hypot(center.x - machine.globalPos.x, center.z - machine.globalPos.z) + extent);
       }
+      found = queryNearbyEntities(state, machine.globalPos, boundingRadius, KILL_COLLATERAL_SCRATCH);
+    } else {
+      found = state?.entityList || [];
     }
+    for (let i = 0; i < found.length; i++) {
+      const entity = found[i];
+      if (!entity || entity === player || entity.alive === false || !entity.pos) continue;
+      if (!pointInsideKillMachine(machine, entity.pos)) continue;
+      occupants.push({ id: entity.id, role: industryContactRole(state, entity), inside: true });
+    }
+    // The grid already returns stable id order.
+    if (!published) occupants.sort(compareOccupantIds);
+    occupants.unshift({ id: player.id, role: 'player', inside: true });
     if (!this._killCollateral) this._killCollateral = new Map();
-    this._killCollateral.set(machine.id, judgeKillMachineCollateral({ phase: phase.phase, occupants }));
+    this._killCollateral.set(machine.id, judgeKillMachineCollateral({
+      phase: phase.phase, occupants,
+    }));
   },
 
   _updateReef(state) {
@@ -2318,17 +2372,25 @@ export const environmentalMachinery = {
       ? state.world.sectors[TETHYS_SWITCHYARD_SECTOR_ID] : null;
     if (!world || typeof world._spawnPlaceProp !== 'function' || !active || !sector) return;
     if (!Array.isArray(active.dressing)) return;
+    // One presence pass per call instead of rescanning dressing per truss
+    // row. Built only while rows are missing (the ensured check above
+    // returns first once the yard is complete) and discarded on return, so
+    // a row removed before the next build is respawned, never masked by a
+    // stale index.
+    const present = new Set();
+    for (const item of active.dressing) {
+      if (item) present.add(item.environmentalMachineryId);
+    }
     for (const row of SWITCHYARD_TRUSS_ROWS) {
       if (this._switchyardTrussEnsured.has(row.id)) continue;
-      const existing = active.dressing.find((item) => item.environmentalMachineryId === row.id);
-      if (existing) { this._switchyardTrussEnsured.add(row.id); continue; }
+      if (present.has(row.id)) { this._switchyardTrussEnsured.add(row.id); continue; }
       const ent = world._spawnPlaceProp(active, sector, 'place_conveyor_truss', { x: row.pos.x, z: row.pos.z }, {
         rot: row.rot, name: 'Switchyard Rail', radius: row.radius, worldOneOff: true,
       });
       if (ent) {
         this._switchyardTrussEnsured.add(row.id);
         const dress = active.dressing.find((item) => item.id === ent.id);
-        if (dress) dress.environmentalMachineryId = row.id;
+        if (dress) { dress.environmentalMachineryId = row.id; present.add(row.id); }
       }
     }
   },

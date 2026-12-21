@@ -13,7 +13,7 @@ import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
 import { installWorkerContinueTransition } from '../src/runtime/workerContinueTransition.js';
 import { save } from '../src/save/saveSystem.js';
 import { softwareRendererEmergencyProfile } from '../src/core/videoSettingsDefaults.js';
-import { createLoadingPresenter, createRevealAdmission, installLoadingReadiness } from '../src/ui/loadingPresenter.js';
+import { createLoadingPresenter, installLoadingReadiness } from '../src/ui/loadingPresenter.js';
 import * as pipelineReadinessModule from '../src/render/pipelineReadiness.js';
 import {
   classifyRenderCapabilityProfile,
@@ -29,7 +29,7 @@ import { LOOP_FIXED_DT, startLoop } from '../src/core/loop.js';
 
 function privateFrame() { throw new Error('loading must use the host clock'); }
 
-test('loading presenter replaces a frozen route with stage progress and releases it at flight', () => {
+test('loading presenter replaces a frozen route with stage progress and keeps it covered without a picture verdict', () => {
   const bus = createBus();
   const overlay = fakeElement();
   const label = fakeElement();
@@ -71,8 +71,8 @@ test('loading presenter replaces a frozen route with stage progress and releases
     'the loading mode event must not overwrite a truthful New Game stage with Continue copy');
 
   bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
-  assert.equal(overlay.classList.contains('hidden'), true);
-  assert.equal(overlay.attributes.get('aria-busy'), 'false');
+  assert.equal(overlay.classList.contains('hidden'), false);
+  assert.equal(overlay.attributes.get('aria-busy'), 'true');
   presenter.destroy();
 });
 
@@ -260,7 +260,7 @@ test('canonical game shell and transition wire the shared staged loading present
     'main wires the presenter with state so the flight handoff can wait for a real presented frame');
   assert.match(main, /reportProgress:\s*\(stage\)\s*=>[\s\S]{0,240}?bus\.emit\('game:loadingProgress'/,
     'the New Game transition must report its stage publishes through game:loadingProgress');
-  assert.match(main, /const yieldForPresentation = \(\) => afterPresent\(/);
+  assert.match(main, /enteringFlight \? nextRunFrame\(wait\) : afterPresent\(wait\)/);
   assert.match(main, /yieldForPresentation,/);
   assert.match(newGame, /createStageHull.*'\.\/stageHull\.js'/,
     'New Game must show the authored starter hull via the shared kit-stage mount');
@@ -419,6 +419,7 @@ test('flight handoff keeps the shell up until the renderer presents past the mod
       'the mode flag alone must not drop the shell — the canvas still holds the old picture');
 
     info.render.frame = 11; // the first real flight present
+    publishReadyRequirement(state);
     pump(2);
     assert.equal(overlay.classList.contains('hidden'), false,
       'HITCH-HUNT-2 pre-roll: the first presented frames stay behind the veil');
@@ -536,7 +537,7 @@ test('flight reveal requires the first world draw even after its pre-roll cap', 
         pumpUiFrame(i * 16.7);
       }
     };
-    const run = () => {
+    const run = (restore = null) => {
       const bus = createBus();
       const overlay = fakeElement();
       const document = { getElementById: () => overlay, querySelector: () => null };
@@ -544,16 +545,37 @@ test('flight reveal requires the first world draw even after its pre-roll cap', 
       const state = { mode: 'loading', render: trackedRender({ renderer: { info }, worldSubmittedFrames: 0 }) };
       const presenter = createLoadingPresenter({ document, bus, state });
       const hiddenReceipts = [];
+      if (restore) Object.assign(state.render, { admissionRunGeneration: restore.admission, continueAdmission: restore, worldSubmittedFrames: 1 });
       bus.on('ui:loadingHidden', receipt => hiddenReceipts.push(receipt));
       bus.emit('game:loadingProgress', { id: 'entering-flight', progress: 0.96 });
       state.mode = 'flight';
       bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
       info.render.frame = 11;
+      publishReadyRequirement(state);
       pump(3);
       return { overlay, state, presenter, bus, hiddenReceipts };
     };
 
     const a = run();
+    const recovery = [];
+    const workerRestart = { clear: () => recovery.push('clear') };
+    const failurePresenter = { setReconnecting: (...args) => recovery.push(args) };
+    // main.js keeps finishPresentedRecovery private. Mirror its flight gates and subscriptions.
+    const finishPresentedRecovery = () => {
+      const { state } = a;
+      const { veil, requirement } = getLoadSession(state.render);
+      if (state.mode === 'flight' && veil.liftReason === 'first-draw' && !veil.opaque && !veil.holdsSim
+          && requirement?.matchesKey({ generation: state.render.admissionRunGeneration,
+            arrival: state.world?.currentSectorId, contextEpoch: state.contextRestoreSeq })
+          && requirement.verdict().kind === 'ready') {
+        workerRestart.clear();
+        failurePresenter.setReconnecting('worker', false);
+      }
+    };
+    a.bus.on('ui:loadingHidden', finishPresentedRecovery);
+    a.bus.on('ui:loadingHoldReleased', finishPresentedRecovery);
+    const holds = [];
+    a.state.render.onFlightVeilHoldChanged = held => holds.push(held);
     assert.equal(a.overlay.classList.contains('hidden'), false,
       'a presented frame before the first playable paint must keep the veil up');
     assert.equal(a.overlay.dataset.firstPlayableFrameAt, undefined);
@@ -568,13 +590,18 @@ test('flight reveal requires the first world draw even after its pre-roll cap', 
     assert.equal(getLoadSession(a.state.render).veil.stage ?? undefined, undefined, 'a quick first draw never shows the stage label');
     assert.equal(getLoadSession(a.state.render).veil.holdsSim, true,
       'the sim stays held until a world picture has been submitted after visual reveal');
+    assert.deepEqual(a.hiddenReceipts, [{ mode: 'flight' }], 'DOM removal is synchronous');
+    assert.equal(getLoadSession(a.state.render).veil.openingSubmitted, false);
+    assert.deepEqual(recovery, []);
+    t.mock.timers.tick(5000);
+    assert.equal(getLoadSession(a.state.render).veil.holdsSim, true, 'elapsed time cannot release the hold');
     a.state.render.renderer.info.render.frame += 1; pump(1);
     assert.equal(getLoadSession(a.state.render).veil.holdsSim, true, 'an unrelated renderer draw cannot release the sim');
+    assert.deepEqual(recovery, []);
     a.state.render.worldSubmittedFrames += 1; pump(1);
+    assert.deepEqual(holds, [false]);
+    assert.deepEqual(recovery, ['clear', ['worker', false]]);
     assert.equal(getLoadSession(a.state.render).veil.holdsSim, false, 'the first uncovered world submit releases the sim');
-    assert.equal(a.overlay.style.display, 'flex');
-    assert.deepEqual(a.hiddenReceipts, [], 'clock release does not advance the loading-hidden receipt');
-    t.mock.timers.tick(600);
     assert.equal(a.overlay.style.display, 'none');
     assert.deepEqual(a.hiddenReceipts, [{ mode: 'flight' }]);
     a.presenter.destroy();
@@ -595,6 +622,27 @@ test('flight reveal requires the first world draw even after its pre-roll cap', 
     assert.equal(b.overlay.classList.contains('hidden'), true, 'the late world frame lifts the veil after its smooth pre-roll');
     assert.equal(getLoadSession(b.state.render).veil.liftReason, 'first-draw');
     b.presenter.destroy();
+
+    const previous = { admission: 5, submittedFrame: 1, uncoveredFrame: 0 };
+    const swapped = run(previous);
+    const render = swapped.state.render;
+    const changes = [];
+    render.onFlightVeilHoldChanged = held => changes.push(held);
+    getLoadSession(render).paint.firstPlayableFrameAt = 1;
+    pump(PREROLL_SMOOTH_FRAMES + 1);
+    assert.equal(swapped.overlay.style.display, 'none');
+    const next = render.continueAdmission = {
+      admission: render.admissionRunGeneration, submittedFrame: 0, uncoveredFrame: 0,
+    };
+    pump(1);
+    assert.equal(getLoadSession(render).veil.holdsSim, true);
+    next.submittedFrame = ++render.worldSubmittedFrames;
+    pump(1);
+    assert.equal(getLoadSession(render).veil.holdsSim, false);
+    assert.deepEqual(changes, [false]);
+    assert.equal(next.uncoveredFrame, 2);
+    assert.equal(previous.uncoveredFrame, 0);
+    swapped.presenter.destroy();
 
     const c = run();
     getLoadSession(c.state.render).paint.firstPlayableFrameAt = 1;
@@ -617,6 +665,8 @@ test('flight reveal requires the first world draw even after its pre-roll cap', 
     c.state.render.worldSubmittedFrames += 1;
     pump(1);
     assert.equal(getLoadSession(c.state.render).veil.holdsSim, true, 'the old release was cancelled');
+    // The replacement launch publishes its own requirement (the first reveal cancelled its own).
+    publishReadyRequirement(c.state);
     getLoadSession(c.state.render).paint.firstPlayableFrameAt = 2;
     pump(PREROLL_SMOOTH_FRAMES + 1);
     assert.equal(c.overlay.dataset.firstPlayableFrameAt, '2');
@@ -627,26 +677,18 @@ test('flight reveal requires the first world draw even after its pre-roll cap', 
     pump(1);
     assert.equal(getLoadSession(c.state.render).veil.holdsSim, false);
     t.mock.timers.tick(600);
-    assert.deepEqual(c.hiddenReceipts, [{ mode: 'flight' }], 'only the replacement shell reports cleanup');
+    assert.deepEqual(c.hiddenReceipts, [{ mode: 'flight' }, { mode: 'flight' }], 'each actual lift reports once');
     c.presenter.destroy();
 
-    // A renderer submit and the presenter rAF that consumes it are separate callbacks.
-    // A timer can reach the presenter first during a stall, after the exact frame was drawn.
+    // A generation change retires the pending poll. A replacement verdict
+    // must not spend the previous generation's first draw.
     const d = run();
-    let failures = 0;
     d.state.render.admissionRunGeneration = 5;
-    d.state.render.continueAdmission = { admission: 5, submittedFrame: 0, fail: () => { failures++; } };
+    publishReadyRequirement(d.state);
     getLoadSession(d.state.render).paint.firstPlayableFrameAt = 1;
     pump(PREROLL_SMOOTH_FRAMES + 1);
-    assert.equal(d.overlay.classList.contains('hidden'), true);
-    assert.equal(d.overlay.dataset.firstPlayableFrameAt, undefined, 'a previous admission cannot claim the new picture');
-    assert.equal(getLoadSession(d.state.render).veil.holdsSim, true);
-    d.state.render.worldSubmittedFrames = 1;
-    d.state.render.continueAdmission.submittedFrame = 1;
-    t.mock.timers.tick(600 + 1000);
-    assert.equal(failures, 0, 'the timeout consumes the exact submitted Continue frame');
-    assert.equal(d.state.render.continueAdmission.uncoveredFrame, 1);
-    assert.equal(getLoadSession(d.state.render).veil.holdsSim, false);
+    assert.equal(d.overlay.classList.contains('hidden'), false);
+    assert.deepEqual(d.hiddenReceipts, []);
     d.presenter.destroy();
   } finally {
     globalThis.requestAnimationFrame = prevRaf;
@@ -668,6 +710,7 @@ test('the exact Adventure opening paint receipt does not require a later rendere
     state.mode = 'flight';
     bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
     getLoadSession(state.render).paint.firstPlayableFrameAt = 100;
+    publishReadyRequirement(state);
     for (let i = 0; i < PREROLL_SMOOTH_FRAMES + 1; i++) {
       pumpUiFrame(i * 16.7);
     }
@@ -714,7 +757,7 @@ test('Again: the finished arena\'s flight edge, queued ahead of the launch\'s lo
   }
 });
 
-test('an Adventure exact opening drains and pre-rolls like every launch, then skips only the finish beat', () => {
+test('Adventure and Swarm both require the verdict regardless of gauges', () => {
   const prevRaf = globalThis.requestAnimationFrame;
   globalThis.requestAnimationFrame = privateFrame;
   const pump = (frames) => {
@@ -749,19 +792,14 @@ test('an Adventure exact opening drains and pre-rolls like every launch, then sk
     return hidden;
   };
   try {
-    // Smooth play over a fast lift (owner R27): pending pipeline work keeps the first steerable
-    // seconds behind the veil on every launch, the exact Adventure opening included.
+    // LOAD-16: neither launch carries a requirement here, so neither lifts — settled or
+    // pending admission gauges alike never answer for a launch (the gauge stub below is
+    // deliberately left pending to prove the veil ignores it either way). The exact
+    // Adventure opening keeps the same pre-roll; only plumbing-published requirements lift.
     assert.equal(runCase('adventure'), false,
-      'an exact Adventure opening still drains pending admissions behind the veil');
+      'an exact Adventure opening with no requirement stays covered regardless of gauges');
     assert.equal(runCase('survival'), false,
-      'a broad tail admission still holds a non-Adventure opening inside its drain window');
-    const source = readFileSync(new URL('../src/ui/loadingPresenter.js', import.meta.url), 'utf8');
-    // LOAD-17: no launch has a decorative finish beat any more; the verdict reveals the picture and
-    // the controls on the same decision, so there is nothing left for the Adventure opening to skip.
-    assert.equal(source.includes('revealDeadlineTimer = setTimeout(requestReveal'), false,
-      'no timer stands between the verdict and the reveal');
-    assert.equal(source.includes('exactAdventureOpening || preroll.settled(now)'), false,
-      'an exact Adventure opening never skips the smooth-frame pre-roll');
+      'a non-Adventure opening with no requirement stays covered regardless of gauges');
   } finally {
     globalThis.requestAnimationFrame = prevRaf;
   }
@@ -808,6 +846,7 @@ for (const restoring of [false, true]) test(restoring
     prepareFrame: renderer.prepareFrame,
     _preparePresentedFrame() { calls.push('prepare'); return true; },
     drawPreparedFrame: renderer.drawPreparedFrame,
+    _publishFrameExtent: renderer._publishFrameExtent,
     _renderPostRoute() {
       calls.push('draw');
       if (refuse) return false;
@@ -838,6 +877,9 @@ for (const restoring of [false, true]) test(restoring
     state.mode = 'loading';
     bus.emit('mode:changed', { previousMode: 'menu', mode: 'loading' });
     const load = replaceLoadSession(render, state, { kind: restoring ? 'restore' : 'launch' });
+    const reveals = [];
+    bus.on('ui:loadingHidden', () => reveals.push(load.veil.holdsSim));
+    bus.on('ui:loadingHoldReleased', () => reveals.push('deferred'));
     load.picture.diagnosticsDeferred = true;
     state.world = { currentSectorId: 'helios', enterSerial: 2 };
     state.render.admissionRunGeneration = 5;
@@ -847,6 +889,7 @@ for (const restoring of [false, true]) test(restoring
     };
     await renderer.prepareOpeningFirstPicture.call(render);
     assert.equal(load.picture.prepared, true);
+    publishReadyRequirement(state);
     assert.equal(state.render.worldSubmittedFrames, 0);
     assert.equal(runRenderUpdatePhase(phase), false);
     assert.equal(render.prepareFrame(1, 0), false);
@@ -860,6 +903,7 @@ for (const restoring of [false, true]) test(restoring
     if (restoring) assert.equal(restore.submittedFrame, 0);
     refuse = false;
     pump();
+    assert.equal(loop.getDiagnostics().lastFrameError, null);
     assert.equal(load.veil.openingSubmitted, true);
     if (restoring) assert.equal(restore.submittedFrame, 1, 'the first matching draw owns the receipt');
     const interrupted = afterPaint;
@@ -893,8 +937,12 @@ for (const restoring of [false, true]) test(restoring
     pump();
     assert.deepEqual(calls, ['consume', 'prepare', 'vfx', 'draw', 'feel', 'hud']);
     assert.equal(overlay.classList.contains('hidden'), true);
+    assert.equal(overlay.style.display, 'none');
+    assert.equal(load.veil.holdsSim, false, 'the matching draw hands off controls in the reveal callback');
+    assert.equal(load.requirement.verdict().kind, 'ready');
     t.mock.timers.tick(2000); // The next animation frame arrives after the old reveal timeout.
     assert.equal(failures, 0, 'a slow next draw must not turn a playable Continue into startup failure');
+    assert.deepEqual(reveals, [false], 'one synchronous reveal with controls live and no deferred release');
     if (restoring) assert.equal(restore.uncoveredFrame, state.render.worldSubmittedFrames);
     assert.equal(load.veil.holdsSim, false);
     assert.equal(loop.getDiagnostics().frameErrorCount, 0);
@@ -1112,6 +1160,7 @@ test('the flight picture is laid out behind the veil, and the lift is timed', (t
       'the HUD/screens are laid out under the veil while the pre-roll presents the flight');
     f.state.render.renderer.info.render.frame += 1;
     getLoadSession(f.state.render).paint.firstPlayableFrameAt = 1;
+    publishReadyRequirement(f.state);
     pump(PREROLL_SMOOTH_FRAMES + 1);
     assert.equal(f.overlay.classList.contains('hidden'), true, 'the pre-roll still lifts the veil');
     assert.notEqual(f.overlay.dataset.veilScene, '1', 'a lifted veil lets the next launch re-cover them');
@@ -1133,6 +1182,26 @@ test('the boot shell mirror honours the pre-roll flag', () => {
   assert.match(bootEntry, /attributeFilter: \['class', 'data-veil-scene'\]/,
     'the mirror re-syncs when the pre-roll flag changes');
 });
+
+// Publish the session's own real requirement and drive it ready (LOAD-16 one surface), so
+// these presenter lift tests exercise the live verdict instead of settled gauges. The key
+// reads the live generation/arrival/epoch the presenter will check against.
+function publishReadyRequirement(state) {
+  const render = state.render;
+  const key = {
+    generation: render.admissionRunGeneration ?? null,
+    arrival: state.world?.currentSectorId ?? null,
+    contextEpoch: state.contextRestoreSeq ?? null,
+  };
+  const requirement = getLoadSession(render).beginRequirement({
+    ...key, stage: 'openingGpuResidency', units: [{ id: 'leaf:test' }],
+  });
+  requirement.completeUnit('leaf:test', { contextEpoch: key.contextEpoch });
+  requirement.markAttached({ contextEpoch: key.contextEpoch });
+  requirement.noteGpuReceipt({ contextEpoch: key.contextEpoch });
+  requirement.noteSubmittedFrame({ ...key });
+  return requirement;
+}
 
 // A render a renderer owns: its session is tracked, so the first-draw stamp is real evidence.
 function trackedRender(fields = {}) {
@@ -1241,8 +1310,65 @@ function fixture(mode = 'loading') {
 
 async function makePresenter(f, stall = {}) {
   const { createLoadingPresenter } = await import('../src/ui/loadingPresenter.js');
-  return createLoadingPresenter({ document: f.doc, bus: f.bus, state: f.state, hideDelayMs: 5, stall });
+  return createLoadingPresenter({ document: f.doc, bus: f.bus, state: f.state, stall });
 }
+
+test('only a new Adventure or Swarm picture releases a short, non-interactive launch wave', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const pilot = { name: 'Pilot', shipId: 'ship_kestrel' };
+  const swarm = { crucibleLaunch: true, crucibleSetup: { survivalRuleset: 'swarm' } };
+  for (const [opts, reduction, expected] of [
+    [pilot, '', true], [swarm, '', true], [null, '', false],
+    [{ crucibleLaunch: true, crucibleSetup: { survivalRuleset: 'scored' } }, '', false],
+    [pilot, 'sf-reduce-motion', false], [swarm, 'sf-reduce-flash', false],
+  ]) {
+    const f = fixture();
+    const { doc, bus, state } = f;
+    Object.assign(doc.defaultView, { requestAnimationFrame: privateFrame, innerWidth: 320, innerHeight: 180 });
+    doc.documentElement = new FakeElement();
+    if (reduction) doc.documentElement.classList.add(reduction);
+    doc.body = new FakeElement('body');
+    const presenter = await makePresenter(f);
+    let drew = false;
+    try {
+      const info = { render: { frame: 10 } };
+      state.render.renderer = { info };
+      getLoadSession(state.render).paint.tracked = true;
+      bus.emit(opts ? 'game:new' : 'game:load', opts || {});
+      bus.emit('game:loadingProgress', { id: 'entering-flight', progress: .96 });
+      state.mode = 'flight';
+      bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
+      const create = doc.createElement;
+      doc.createElement = tag => {
+        const node = create(tag);
+        node.remove = () => node.parentNode?.removeChild(node);
+        node.getContext = () => ({
+          createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+          putImageData: frame => { drew ||= frame.data.some(Boolean); },
+        });
+        return node;
+      };
+      info.render.frame++;
+      pumpUiFrame(0);
+      assert.equal(doc.body.querySelector('canvas'), null);
+      getLoadSession(state.render).paint.firstPlayableFrameAt = 100;
+      publishReadyRequirement(state);
+      for (let i = 1; i <= PREROLL_SMOOTH_FRAMES + 1; i++) pumpUiFrame(i * 16);
+      t.mock.timers.tick(250);
+      pumpUiFrame(300);
+      pumpUiFrame(450);
+      assert.equal(f.overlay.dataset.firstPlayableFrameAt, '100');
+      assert.equal(drew, expected, JSON.stringify([opts, reduction]));
+      if (expected) assert.match(doc.body.querySelector('canvas').style.cssText, /pointer-events:none/);
+      if (opts === swarm) bus.emit('game:exitToMenu');
+      else pumpUiFrame(1700);
+      assert.equal(doc.body.querySelector('canvas'), null);
+    } finally {
+      presenter.destroy();
+      globalThis.document = f.priorDocument;
+    }
+  }
+});
 
 test('a first world frame that never comes is a stall: no 20 s ceiling, one startup failure after 90 s of no progress', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -1250,6 +1376,7 @@ test('a first world frame that never comes is a stall: no 20 s ceiling, one star
   f.doc.defaultView.requestAnimationFrame = () => 1;
   f.doc.defaultView.cancelAnimationFrame = () => {};
   f.state.render.renderer = { info: { render: { frame: 10 } } };
+  getLoadSession(f.state.render).paint.tracked = true;
   getLoadSession(f.state.render).paint.firstPlayableFrameAt = null;
   let stallNow = 0;
   const presenter = await makePresenter(f, { now: () => stallNow });
@@ -1262,9 +1389,11 @@ test('a first world frame that never comes is a stall: no 20 s ceiling, one star
     advance(30_000);
     assert.equal(f.overlay.classList.contains('hidden'), false);
     assert.equal(f.overlay.dataset.startupFailure, undefined, 'the old 20 s first-draw ceiling is gone');
+    assert.equal(f.parts['[data-loading-label]'].textContent, 'Rendering the sector');
     advance(70_000);
     assert.equal(f.overlay.classList.contains('hidden'), false);
     assert.equal(f.overlay.dataset.startupFailure, 'LOADING_STALLED');
+    assert.match(f.overlay.querySelector('.sf-state__fills').textContent, /Rendering the sector/);
     assert.equal(f.bus.events.filter(event => event.name === 'game:startFailed').length, 1);
   } finally {
     presenter.destroy();
@@ -1287,6 +1416,7 @@ test('a startup failure cancels an uncovered reveal before its world submit', (t
     f.bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
     f.state.render.renderer.info.render.frame += 1;
     getLoadSession(f.state.render).paint.firstPlayableFrameAt = 1;
+    publishReadyRequirement(f.state);
     for (let i = 0; i <= PREROLL_SMOOTH_FRAMES; i++) pump(); // HITCH-HUNT-2: the pre-roll's run
     t.mock.timers.tick(200);
     assert.equal(f.overlay.classList.contains('hidden'), true);
@@ -1302,7 +1432,7 @@ test('a startup failure cancels an uncovered reveal before its world submit', (t
     t.mock.timers.tick(1600);
     pump();
     assert.equal(f.overlay.style.display, 'flex');
-    assert.equal(f.bus.events.some(event => event.name === 'ui:loadingHidden'), false);
+    assert.equal(f.bus.events.filter(event => event.name === 'ui:loadingHidden').length, 1, 'only the prior actual lift reported');
   } finally {
     presenter.destroy();
     globalThis.document = f.priorDocument;
@@ -1324,7 +1454,8 @@ test('startup failure stays visible through late progress, menu and save-error e
     assert.equal(f.overlay.getAttribute('aria-busy'), 'false');
     assert.equal(f.overlay.classList.contains('hidden'), false);
     assert.equal(f.lockup.style.display, 'none', 'busy logo and progress copy are removed');
-    assert.equal(pane.querySelector('.sf-state__word').textContent, 'LOADING INTERRUPTED');
+    assert.equal(pane.querySelector('.sf-state__word').textContent, 'GPU RESIDENCY UNAVAILABLE',
+      'the pane word is the specific failure code, not a generic interruption');
     assert.equal(pane.querySelector('.sf-state__fills').textContent,
       'Retry to load this flight again, or return to the menu.');
     assert.equal(pane.getAttribute('data-startup-code'), 'GPU_RESIDENCY_UNAVAILABLE');
@@ -1346,11 +1477,90 @@ test('startup failure stays visible through late progress, menu and save-error e
     assert.equal(f.overlay.querySelector('[data-startup-failure]'), pane,
       'retry keeps the explanation until the new launch actually begins');
     buttons[1].dispatch('click');
-    assert.deepEqual(f.bus.events.slice(-3).map((event) => event.name),
+    assert.deepEqual(f.bus.events.filter(e => e.name !== 'ui:loadingHidden').slice(-3).map((event) => event.name),
       ['game:exitToMenu', 'ui:closeAll', 'ui:pushScreen']);
     assert.equal(f.bus.events.at(-1).payload.id, 'mainMenu');
     assert.equal(f.overlay.querySelector('[data-startup-failure]'), null);
     assert.equal(f.overlay.classList.contains('hidden'), true, 'Back is the explicit dismissal action');
+  } finally {
+    presenter.destroy(); globalThis.document = f.priorDocument;
+  }
+});
+
+// B5: a failed requirement is RETAINED for the player's choice. Retry reopens
+// the same requirement (`retry()` — successful work reused, failed unit
+// pending again) and only then replays the launch; Back releases it.
+test('Retry reopens the retained failed requirement; Back releases it (B5)', async () => {
+  const f = fixture();
+  const presenter = await makePresenter(f);
+  try {
+    presenter.show({ id: 'gpu-resources', progress: .8, label: 'Preparing flight materials' });
+    const render = f.state.render;
+    const key = {
+      generation: render.admissionRunGeneration ?? null,
+      arrival: f.state.world?.currentSectorId ?? null,
+      contextEpoch: f.state.contextRestoreSeq ?? null,
+    };
+    const requirement = getLoadSession(render).beginRequirement({
+      ...key, stage: 'submission', units: [{ id: 'leaf:a' }, { id: 'leaf:b' }],
+    });
+    requirement.completeUnit('leaf:a', { contextEpoch: key.contextEpoch });
+    // Join through the presenter's next paint, then fail the requirement.
+    f.bus.emit('game:loadingProgress', { id: 'gpu-resources', progress: .81, label: 'Preparing flight materials' });
+    requirement.failUnit('leaf:b',
+      Object.assign(new Error('touch skipped'), { code: 'SF_TOUCH_SKIPPED' }), 'submission');
+    const pane = f.overlay.querySelector('[data-startup-failure]');
+    assert.ok(pane, 'the failure pane rises from the requirement verdict');
+    assert.equal(pane.getAttribute('data-startup-code'), 'SF_TOUCH_SKIPPED');
+    assert.equal(requirement.snapshot().cancelled, null, 'the failed requirement is retained, not cancelled');
+    assert.equal(requirement.verdict().kind, 'retry');
+
+    const buttons = pane.querySelectorAll('button');
+    assert.deepEqual(buttons.map((button) => button.textContent), ['Retry', 'Back to menu']);
+    buttons[0].dispatch('click');
+    assert.equal(f.bus.events.at(-1).name, 'game:retryStart');
+    assert.equal(requirement.verdict().kind, 'pending', 'Retry reopened the same requirement');
+    assert.equal(requirement.snapshot().failure, null);
+    assert.equal(requirement.progress().completedUnits, 1, 'the successful unit is reused, not redone');
+    assert.equal(getLoadSession(render).requirement, requirement, 'still the session requirement');
+
+    buttons[1].dispatch('click');
+    // Retry already handed ownership to the replayed launch: the stale pane's
+    // Back exits to menu but must not cancel the reopened requirement.
+    assert.equal(requirement.snapshot().cancelled, null, 'a reopened requirement is owned by the new launch');
+  } finally {
+    presenter.destroy(); globalThis.document = f.priorDocument;
+  }
+});
+
+test('Back on the failure pane explicitly releases the retained requirement (B5)', async () => {
+  const f = fixture();
+  const presenter = await makePresenter(f);
+  try {
+    presenter.show({ id: 'gpu-resources', progress: .8, label: 'Preparing flight materials' });
+    const render = f.state.render;
+    const key = {
+      generation: render.admissionRunGeneration ?? null,
+      arrival: f.state.world?.currentSectorId ?? null,
+      contextEpoch: f.state.contextRestoreSeq ?? null,
+    };
+    const requirement = getLoadSession(render).beginRequirement({
+      ...key, stage: 'submission', units: [{ id: 'leaf:a' }],
+    });
+    f.bus.emit('game:loadingProgress', { id: 'gpu-resources', progress: .81, label: 'Preparing flight materials' });
+    requirement.failUnit('leaf:a', new Error('nope'), 'submission');
+    const pane = f.overlay.querySelector('[data-startup-failure]');
+    assert.ok(pane);
+    assert.equal(requirement.snapshot().cancelled, null, 'retained while the player decides');
+    f.state.mode = 'flight'; // A queued facade edge cannot turn a failure into a flight receipt.
+    f.bus.emit('mode:changed', { mode: 'flight' });
+    assert.equal(f.overlay.querySelector('[data-startup-failure]'), pane);
+    pane.querySelectorAll('button')[1].dispatch('click');
+    assert.equal(requirement.snapshot().cancelled, 'back');
+    assert.equal(requirement.completeUnit('leaf:a', { contextEpoch: null }), false);
+    assert.equal(requirement.noteSubmittedFrame(key), false);
+    assert.equal(getLoadSession(render).preparedForRun(3, null, null), false);
+    assert.equal(f.bus.events.some(e => e.name === 'ui:loadingHidden' && e.payload.mode === 'flight'), false);
   } finally {
     presenter.destroy(); globalThis.document = f.priorDocument;
   }
@@ -1699,123 +1909,186 @@ test('an armory closed by a pick launches round 1 the same as a skip', async (t)
   }
 });
 
-// ---- LOAD-17: the loading screen follows the active session's verdict ----------------------------
-
-test('LOAD-17: no clock declares a load successful; pending work holds the reveal until it drains', () => {
-  let pending = 4, hard = 0;
-  const reveal = createRevealAdmission({ drainCapMs: 500, readPending: () => pending, readHardPending: () => hard });
-  assert.equal(reveal.settled(), false, 'pending admissions hold the cover');
-  assert.equal(reveal.settled(), false, 'still pending on any later poll: there is no drain cap');
-  pending = 0;
-  assert.equal(reveal.settled(), true, 'the drained work is the verdict, with no quiet window after it');
-  hard = 1;
-  assert.equal(reveal.settled(), false, 'a named hard gate still holds it');
-  assert.equal(reveal.finishMs(), 0, 'nothing extends the load to finish the needle');
-});
-
-test('LOAD-17: every real progress change steps the instrument once; no progress, no step', (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
+test('V04: a repeated loading report rewrites no words; the polite label is not re-announced', async () => {
   const f = fixture();
-  const presenter = createLoadingPresenter({ document: f.doc, bus: f.bus, state: f.state, hideDelayMs: 5 });
+  const presenter = await makePresenter(f);
+  const label = f.parts['[data-loading-label]'];
+  const detail = f.parts['[data-loading-detail]'];
+  const writes = { label: 0, detail: 0 };
+  for (const [key, node] of [['label', label], ['detail', detail]]) {
+    let text = node._textContent;
+    Object.defineProperty(node, 'textContent', {
+      configurable: true,
+      get() { return text; },
+      set(value) { writes[key] += 1; text = String(value); },
+    });
+  }
   try {
-    f.bus.emit('game:loadingProgress', { id: 'render-pipelines', progress: .5 });
-    const session = getLoadSession(f.state.render);
-    const start = Number(f.overlay.dataset.loadStep);
-    t.mock.timers.tick(5000);
-    assert.equal(Number(f.overlay.dataset.loadStep), start, 'waiting with nothing landing never steps');
-    session.veil.work.sequence++;
-    t.mock.timers.tick(0);
-    assert.equal(Number(f.overlay.dataset.loadStep), start + 1, 'one landed unit, one step');
-    session.veil.work.sequence++; session.veil.work.sequence++;
-    t.mock.timers.tick(0);
-    assert.equal(Number(f.overlay.dataset.loadStep), start + 3, 'the index is the count of real changes');
-
-    // A replacement launch is followed at once, from its own index; the old one is dropped whole.
-    const next = replaceLoadSession(null, f.state, { reason: 'again', kind: 'launch' });
-    assert.equal(f.overlay.dataset.loadStep, String(next.verdict.step));
-    session.veil.work.sequence++;
-    t.mock.timers.tick(0);
-    assert.equal(f.overlay.dataset.loadStep, String(next.verdict.step), 'the retired launch cannot step the screen');
+    // The live gate pulse's payload shape (main.js startLoadingGatePulse).
+    const gate = { id: 'authored-visuals', progress: 0.5, label: 'Building the opening scene', detail: '3 still staging' };
+    f.bus.emit('game:loadingProgress', gate);
+    assert.equal(detail.textContent, '3 still staging');
+    const shown = label.textContent;
+    const first = { ...writes };
+    // The same stage again, then the loading mode edge re-showing the active stage.
+    f.bus.emit('game:loadingProgress', { ...gate });
+    f.bus.emit('mode:changed', { mode: 'loading', previousMode: 'menu' });
+    assert.deepEqual(writes, first, 'an unchanged report must not rewrite the live label or the detail line');
+    assert.equal(label.textContent, shown);
+    // The heartbeat with new words writes only the detail line.
+    f.bus.emit('game:loadingProgress', { ...gate, detail: '2 still staging' });
+    assert.equal(detail.textContent, '2 still staging');
+    assert.equal(writes.label, first.label, 'new detail words leave the label alone');
+    assert.equal(writes.detail, first.detail + 1);
+    // Negative control: a new stage still changes what the card says.
+    f.bus.emit('game:loadingProgress', { id: 'render-pipelines', progress: 0.78 });
+    assert.equal(f.overlay.dataset.loadingStage, 'render-pipelines');
+    assert.equal(detail.textContent, '', 'a stage without detail still opens on a clean line');
+    assert.equal(f.overlay.getAttribute('aria-busy'), 'true');
   } finally {
-    presenter.destroy(); globalThis.document = f.priorDocument;
+    presenter.destroy();
+    globalThis.document = f.priorDocument;
   }
 });
 
-test('LOAD-17: a session failure exposes Retry and Back at once and names the blocking stage', (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
+
+test('real unit steps paint immediately and a stalled actor replaces the waiting light with recovery', async () => {
   const f = fixture();
-  const presenter = createLoadingPresenter({ document: f.doc, bus: f.bus, state: f.state, hideDelayMs: 5 });
+  let time = 0;
+  f.doc.defaultView = { requestAnimationFrame: privateFrame, performance: { now: () => time } };
+  f.doc.documentElement = new FakeElement();
+  const row = new FakeElement();
+  const track = row.appendChild(new FakeElement());
+  track.appendChild(f.parts['[data-loading-progress]']);
+  row.appendChild(f.parts['[data-loading-pct]']);
+  const steps = [];
+  row.dataset = new Proxy({}, { set(target, key, value) {
+    if (key === 'step') steps.push(value);
+    return Reflect.set(target, key, value);
+  } });
+  const load = getLoadSession(f.state.render);
+  const req = load.beginRequirement({ generation: 3, stage: 'requiredShipMeshes',
+    units: ['a', 'b', 'c'].map(id => ({ id, unstampedOk: true })) });
+  const presenter = await makePresenter(f);
   try {
-    f.bus.emit('game:loadingProgress', { id: 'render-pipelines', progress: .5 });
-    const session = getLoadSession(f.state.render);
-    assert.equal(session.fail({ code: 'UNIT_TIMED_OUT', stage: 'programs', blocking: 'Compiling shaders',
-      message: 'A shader never linked.' }), true);
+    presenter.show({ id: 'gpu-resources', progress: .85 });
+    req.completeUnit('a');
+    const detail = f.parts['[data-loading-detail]'];
+    assert.match(detail.textContent, /Building ships.*1 of 3/);
+    req.completeUnit('a');
+    req.setStage('requiredShipMeshes');
+    pumpUiFrame(time);
+    assert.deepEqual(steps, ['0', '1']);
+    for (const setting of ['sf-reduce-motion', 'sf-reduce-flash', '']) {
+      f.doc.documentElement.className = setting;
+      f.doc.hidden = !setting;
+      pumpUiFrame(time += 5000);
+      assert.equal(row.dataset.stalled, undefined);
+    }
+    f.doc.hidden = false;
+    pumpUiFrame(time += 5000);
+    assert.equal(row.dataset.stalled, '');
+    req.completeUnit('b');
+    assert.equal(row.dataset.stalled, undefined);
+    req.setStage('texture-upload');
+    req.setStage('shader-compile');
+    req.completeUnit('c');
+    assert.equal(f.parts['[data-loading-label]'].textContent, 'Compiling shaders');
+    assert.match(detail.textContent, /Compiling shaders.*3 of 3/);
+    assert.deepEqual(steps, ['0', '1', '2', '3']);
+    assert.equal(track.getAttribute('aria-valuenow'), '100');
+    assert.equal(f.overlay.getAttribute('aria-busy'), 'true', 'count alone cannot lift');
+    pumpUiFrame(time += 5000);
+    assert.equal(row.dataset.stalled, '');
+    load.opening.currentActor = { id: 'Kestrel', leg: 'hull' };
+    req.noteStall('shader-compile');
     const pane = f.overlay.querySelector('[data-startup-failure]');
-    assert.ok(pane, 'the failure pane is up in the same call');
-    assert.equal(f.overlay.dataset.startupFailure, 'UNIT_TIMED_OUT');
-    assert.equal(f.bus.events.filter(event => event.name === 'game:startFailed').length, 1, 'one failure, raised once');
-    assert.equal(pane.querySelector('[data-startup-blocking]').textContent, 'Stopped at: Compiling shaders');
-    const buttons = pane.querySelectorAll('button');
-    assert.deepEqual(buttons.map(button => button.textContent), ['Retry', 'Back to menu']);
-    assert.equal(session.verdict.state, 'failed');
-    session.veil.work.sequence++;
-    t.mock.timers.tick(0);
-    assert.ok(f.overlay.querySelector('[data-startup-failure]'), 'late progress cannot clear the failure');
-  } finally {
-    presenter.destroy(); globalThis.document = f.priorDocument;
-  }
+    assert.equal(row.dataset.stalled, undefined);
+    assert.match(pane.querySelector('.sf-state__fills').textContent, /Compiling shaders.*Kestrel.*hull/);
+    assert.deepEqual(pane.querySelectorAll('button').map(b => b.textContent), ['Retry', 'Back to menu']);
+    f.bus.emit('mode:changed', { mode: 'flight' });
+    assert.equal(f.state.mode, 'loading');
+    assert.equal(f.overlay.querySelector('[data-startup-failure]'), pane);
+    assert.equal(load.preparedForRun(3, null, null), false);
+    assert.equal(f.bus.events.some(e => e.name === 'ui:loadingHidden'), false);
+  } finally { presenter.destroy(); globalThis.document = f.priorDocument; }
 });
 
-test('LOAD-17: Retry starts a new session, and the failed one\'s late success cannot lift the cover', (t) => {
+test('Retry carries the requirement, rejects late work and reveals only the new submission', async () => {
+  const f = fixture();
+  f.doc.defaultView.requestAnimationFrame = privateFrame;
+  const render = f.state.render;
+  render.renderer = { info: { render: { frame: 1 } } };
+  f.state.world = { currentSectorId: 'helios' };
+  const key = { generation: 3, arrival: 'helios', contextEpoch: null };
+  const load = getLoadSession(render);
+  const presenter = await makePresenter(f);
+  const off = installGameStartRecovery(f.bus, { currentGeneration: () => render.admissionRunGeneration });
+  try {
+    f.bus.emit('game:new', {});
+    const req = load.beginRequirement({ ...key, stage: 'submission', units: [{ id: 'pilot' }] });
+    const old = Promise.withResolvers();
+    req.subscribeUnit('pilot', old.promise, { receipt: key });
+    req.noteStall('submission');
+    f.overlay.querySelector('[data-startup-failure]').querySelectorAll('button')[0].dispatch('click');
+    const replay = f.bus.events.filter(e => e.name === 'game:new').at(-1);
+    const { replayToken } = replay.payload;
+    assert.ok(replayToken);
+    render.admissionRunGeneration = 4;
+    f.bus.emit('game:loadingProgress', { id: 'sim-worker-ready', progress: .08 });
+    const next = replaceLoadSession(null, f.state, { reason: 'mode-loading', generation: 4, carryGeneration: 4,
+      carryToken: replayToken, carryArrival: 'helios' });
+    assert.equal(next.requirement, req);
+    f.bus.emit('mode:changed', { mode: 'loading' });
+    const liveKey = { ...key, generation: 4 };
+    req.adoptKey(liveKey);
+    old.resolve(true);
+    await old.promise;
+    assert.equal(req.progress().completedUnits, 0);
+    assert.equal(f.overlay.style.display, 'flex');
+    req.completeUnit('pilot', liveKey);
+    req.markAttached(liveKey);
+    req.noteGpuReceipt(liveKey);
+    assert.equal(next.preparedForRun(4, 'helios', null), true);
+    f.state.mode = 'flight';
+    f.bus.emit('mode:changed', { mode: 'flight' });
+    render.renderer.info.render.frame++;
+    for (let i = 0; i < 8; i++) pumpUiFrame(i * 16);
+    assert.equal(f.overlay.style.display, 'flex');
+    assert.equal(req.noteSubmittedFrame(key), false);
+    req.noteSubmittedFrame(liveKey);
+    for (let i = 8; i < 14; i++) pumpUiFrame(i * 16);
+    assert.equal(f.overlay.style.display, 'none');
+    assert.equal(f.bus.events.filter(e => e.name === 'ui:loadingHidden').length, 1);
+  } finally { off(); presenter.destroy(); globalThis.document = f.priorDocument; }
+});
+
+test('skipping the boot film leaves the load pending and a replacement pauses the retained movie', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { getBootVisualizer } = await import('../src/ui/bootVisualizer.js');
   const f = fixture();
-  getLoadSession(f.state.render).paint.tracked = true;
-  f.doc.defaultView.requestAnimationFrame = () => 1;
-  f.doc.defaultView.cancelAnimationFrame = () => {};
-  Object.assign(f.state.render, { renderer: { info: { render: { frame: 10 } } }, worldSubmittedFrames: 0 });
-  const presenter = createLoadingPresenter({ document: f.doc, bus: f.bus, state: f.state, hideDelayMs: 5 });
+  const video = new FakeElement('video');
+  let pauses = 0;
+  Object.assign(video, { paused: true, currentTime: 0, load() {}, play() { this.paused = false; },
+    pause() { this.paused = true; pauses++; }, removeEventListener() {} });
+  f.overlay.insertBefore = node => f.overlay.appendChild(node);
+  f.doc.getElementById = id => id === 'boot-overlay' ? f.overlay : id === 'boot-intro-video' ? video : null;
+  f.doc.defaultView = { setTimeout, clearTimeout };
+  const movie = getBootVisualizer(f.doc);
+  const presenter = await makePresenter(f);
   try {
-    f.bus.emit('game:loadingProgress', { id: 'entering-flight', progress: .96 });
-    f.state.mode = 'flight';
-    f.bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
-    const failed = getLoadSession(f.state.render);
-    f.bus.emit('game:startFailed', { generation: 3, code: 'LOADING_STALLED', stage: 'entering-flight' });
-    const pane = f.overlay.querySelector('[data-startup-failure]');
-    pane.querySelectorAll('button')[0].dispatch('click');
-    assert.equal(f.bus.events.at(-1).name, 'game:retryStart');
-    const fresh = getLoadSession(f.state.render);
-    assert.notEqual(fresh, failed, 'Retry runs on a new session');
-    assert.equal(failed.aborted, true, 'the failed launch is retired before the retry starts');
-
-    // The new launch covers the door; the old session now reports a picture and work.
-    f.state.mode = 'loading';
-    f.bus.emit('mode:changed', { mode: 'loading', previousMode: 'flight' });
-    f.state.mode = 'flight';
-    f.bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
-    f.state.render.renderer.info.render.frame += 1;
-    failed.paint.firstPlayableFrameAt = 99;
-    failed.veil.work.sequence++;
-    for (let i = 0; i < 20; i++) t.mock.timers.tick(200);
-    assert.equal(f.overlay.classList.contains('hidden'), false, 'a stale completion never lifts the new cover');
-    assert.equal(f.overlay.dataset.firstPlayableFrameAt, undefined);
-  } finally {
-    presenter.destroy(); globalThis.document = f.priorDocument;
-  }
-});
-
-test('LOAD-17: Back aborts the failed launch before the menu opens', () => {
-  const f = fixture();
-  const presenter = createLoadingPresenter({ document: f.doc, bus: f.bus, state: f.state, hideDelayMs: 5 });
-  try {
-    f.bus.emit('game:loadingProgress', { id: 'render-pipelines', progress: .5 });
-    const failed = getLoadSession(f.state.render);
-    f.bus.emit('game:startFailed', { generation: 3, code: 'GATE_FAILED', stage: 'foundry-hall' });
-    const back = f.overlay.querySelector('[data-startup-failure]').querySelectorAll('button')[1];
-    back.dispatch('click');
-    assert.equal(failed.aborted, true, 'Back aborts the current owner');
-    assert.notEqual(getLoadSession(f.state.render), failed, 'late readers get a blank session, never null');
-    assert.ok(f.bus.events.some(event => event.name === 'game:exitToMenu'));
-  } finally {
-    presenter.destroy(); globalThis.document = f.priorDocument;
-  }
+    presenter.show({ id: 'boot-menu', progress: .95 });
+    movie.skipFilm();
+    assert.equal(movie.inspect().status, 'skipped');
+    assert.equal(f.overlay.style.display, 'flex');
+    assert.equal(f.bus.events.some(e => e.name === 'ui:loadingHidden'), false);
+    f.bus.emit('game:new', {});
+    const before = pauses;
+    f.bus.emit('game:load', { slot: 'latest' });
+    assert.ok(pauses > before);
+    assert.equal(movie.inspect().wanted, true);
+    assert.equal(f.overlay.getAttribute('aria-busy'), 'true');
+    presenter.hide({ completed: false });
+    assert.equal(movie.inspect().wanted, false);
+  } finally { presenter.destroy(); globalThis.document = f.priorDocument; }
 });

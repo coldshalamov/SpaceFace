@@ -115,6 +115,7 @@ export class RcsImpulsePool {
       this._allocCount += 1;
     }
 
+    this._phase = 0;
     this.impulses = new Array(this.maxImpulses);
     for (let i = 0; i < this.maxImpulses; i++) {
       this.impulses[i] = {
@@ -123,6 +124,8 @@ export class RcsImpulsePool {
         strength: 1,
         origin: [0, 0, 0],
         axis: [0, 0, 1],
+        // Drawn phase of this burst, kept for its whole life and shared by its layers.
+        phase: 0,
         // Hot hostile drive (fh2-x-read-the-enemy-2): a hostile hull's control jets burn its warm
         // trim like its main drive; 0 keeps the authored cold-gas colours.
         warmth: 0,
@@ -199,6 +202,10 @@ export class RcsImpulsePool {
     imp.alive = true;
     imp.age = 0;
     imp.strength = strength;
+    // Each burst takes the next golden-ratio step, so jets fired on the same tick never match and a
+    // burst does not change pattern when an older one ahead of it ends.
+    this._phase = (this._phase + 0.6180339887) % 1;
+    imp.phase = this._phase;
     imp.origin[0] = origin[0];
     imp.origin[1] = origin[1];
     imp.origin[2] = origin[2];
@@ -306,6 +313,7 @@ export class RcsImpulsePool {
         slot.offset[1] = imp.origin[1] - imp.axis[1] * rootShift;
         slot.offset[2] = imp.origin[2] - imp.axis[2] * rootShift;
         slot.length = length;
+        slot.phase = imp.phase;
         // Width is born and spent with the body (a thread on the first tick, narrowing as the root leaves)
         // and narrows with chamber pressure in between.
         slot.width = geo.baseWidth * this._layerWidthScale[li] * (0.7 + env * 0.45) * reducedWidth
@@ -577,6 +585,21 @@ export class RcsImpulseSystem {
         bound++;
         continue;
       }
+      for (let bindingIndex = 0; bindingIndex < RCS_DYNAMIC_ATTRIBUTE_KEYS.length; bindingIndex++) {
+        const attr = batch.attrs[RCS_DYNAMIC_ATTRIBUTE_KEYS[bindingIndex]];
+        if (attr && typeof attr.clearUpdateRanges === 'function') attr.clearUpdateRanges();
+      }
+      // Dormant tiers too: a tier swapped away from keeps its fallback-staged range, and
+      // replaceDynamicBufferAttribute throws on pre-existing ranges when it swaps back.
+      // Clearing loses nothing — the owner force-fulls the whole array on swap.
+      for (let tierIndex = 0; tierIndex < RCS_QUALITY_TIERS.length; tierIndex++) {
+        const tierAttrs = batch.tierBuffers && batch.tierBuffers[RCS_QUALITY_TIERS[tierIndex]]?.attrs;
+        if (!tierAttrs) continue;
+        for (let bindingIndex = 0; bindingIndex < RCS_DYNAMIC_ATTRIBUTE_KEYS.length; bindingIndex++) {
+          const attr = tierAttrs[RCS_DYNAMIC_ATTRIBUTE_KEYS[bindingIndex]];
+          if (attr && typeof attr.clearUpdateRanges === 'function') attr.clearUpdateRanges();
+        }
+      }
       batch.dynamicBufferOwner = registerDynamicBufferOwner(scene, {
         id: `rcs-impulse:${this.recipe.id}:${batch.role}`,
         mesh: batch.mesh,
@@ -692,12 +715,13 @@ export class RcsImpulseSystem {
         if (batch.dynamicBufferOwner) {
           commitDynamicBufferOwner(batch.dynamicBufferOwner, batch.writeCount);
         } else {
-          batch.attrs.instOffset.needsUpdate = true;
-          batch.attrs.instAxis.needsUpdate = true;
-          batch.attrs.instParams.needsUpdate = true;
-          if (batch.attrs.instDynamics) batch.attrs.instDynamics.needsUpdate = true;
-          batch.attrs.instColor.needsUpdate = true;
-          batch.attrs.instWarmth.needsUpdate = true;
+          // Fallback: publish only the packed prefix [0, writeCount).
+          for (let bindingIndex = 0; bindingIndex < RCS_DYNAMIC_ATTRIBUTE_KEYS.length; bindingIndex++) {
+            const attr = batch.attrs[RCS_DYNAMIC_ATTRIBUTE_KEYS[bindingIndex]];
+            if (!attr) continue;
+            attr.clearUpdateRanges();
+            if (batch.writeCount > 0) { attr.addUpdateRange(0, batch.writeCount * attr.itemSize); attr.needsUpdate = true; }
+          }
           batch.mesh.count = batch.writeCount;
         }
         batch.mesh.visible = batch.writeCount > 0;

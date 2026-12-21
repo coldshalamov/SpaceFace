@@ -186,7 +186,7 @@ PQ-050 remains the polish route for ships that fail the wire bar.
 | One ship/traffic wire | That def/role routing test plus a load that is not a zero-draw body |
 | Plan/ledger only | No runtime proof |
 
-Do not run `check:all` as a ritual. Dirty-tree `check:assets:live` red
+Do not run `check:ci:report` as a ritual. Dirty-tree `check:assets:live` red
 is not this campaign’s defect.
 
 ## 7. Plans and cleanup

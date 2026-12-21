@@ -9,6 +9,9 @@ import { combat } from '../src/systems/combat.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { createWreckCourtSystem, act, buildAdventureOffer } from '../src/systems/wreckCourt.js';
 import { missions } from '../src/systems/missions.js';
+import { createSimulation } from '../src/core/sim.js';
+import { world } from '../src/systems/world.js';
+import { save } from '../src/save/saveSystem.js';
 
 async function boot({ pos = { x: -100, z: -100 }, missionOwner = false } = {}) {
   const rt = createAuthoritativeRuntime({ profileId: 'production', seed: 41002,
@@ -101,6 +104,35 @@ test('live snapshots preserve notebook and bindings without replaying interventi
     assert.equal(host.session, null); assert.equal(rt.state.entities.get(foreign.id), foreign);
     for (const id of ids) assert.equal(rt.state.entities.has(id), false);
   } finally { rt.dispose(); }
+});
+
+test('quickload adopts the restored wrecks and assay buoy without forfeiting the outgoing rescue', () => {
+  const sim = createSimulation({ seed: 41002, systems: [world, createWreckCourtSystem(), save] });
+  try {
+    const { state } = sim;
+    state.mode = 'flight';
+    state.world.currentSectorId = 'sector_ceres_belt';
+    state.playerId = sim.spawn({ type: 'ship', team: 0, radius: 10, hull: 100, hullMax: 100,
+      pos: { x: 400, z: 200 }, vel: { x: 0, z: 0 }, data: {} }).id;
+    const host = sim.registry.get('wreckCourt'), saver = sim.registry.get('save');
+    assert.equal(host.open({ caseId: 'wc_smuggling_cleanup', seed: 5, missionId: 'court-live' }).ok, true);
+    const { uid, bodies, assayPoints } = host.session;
+    const slot = JSON.parse(JSON.stringify(saver.serialize('quick')));
+    const failures = [];
+    sim.bus.on('mission:venueFailure', event => failures.push(event));
+    assert.equal(saver.loadEnvelope(slot, 'quick'), true);
+    assert.deepEqual(failures, []);
+    host.observe();
+    assert.equal(host.session.uid, uid);
+    const restored = state.entityList.filter(e => e.alive && e.data?.wreckCourt?.uid === uid);
+    assert.equal(restored.length, bodies.length + assayPoints.length);
+    for (const b of host.session.bodies) {
+      assert.ok(host.entity(b), b.id);
+      assert.ok(!b.destroyed, b.id);
+    }
+    const buoy = host.session.assayPoints[0];
+    assert.equal(restored.find(e => e.id === buoy.entityId)?.data.wreckCourt.assayId, 'assay_lane');
+  } finally { sim.dispose(); }
 });
 
 test('assay requests cannot auto-pilot a real pod and scans respect actual range', async () => {

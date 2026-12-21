@@ -406,6 +406,16 @@ export function createIndustryScreen(ctx) {
         + (r.state === 'ready' && instantRung ? ' Instant processes are not queued — this one still runs.' : '')
       : (r.state === 'ready' ? 'One build slot, idle.' : `${escapeHtml(r.label)}.`);
     const canBuild = r.state === 'ready' && !lineHolds;
+    // the ladder's next rung: the blueprints that take this one's output as an input, each stated in the
+    // ladder's own words (industryReadiness / shortBlockLabel), so the foot of the plate and the ladder
+    // never disagree. The plate's lower half stood empty without it.
+    const madeId = bp.outputs && bp.outputs.id;
+    const madeName = niceName(madeId, bp.outputs.kind);
+    const into = BLUEPRINTS.filter((other) => other !== bp && madeId && other.inputs && Number(other.inputs[madeId]) > 0)
+      .map((other) => {
+        const ready = industryReadiness(other, state, stn);
+        return { other, need: Number(other.inputs[madeId]), ok: ready.state === 'ready', why: ready.state === 'ready' ? 'ready' : shortBlockLabel(other, ready) };
+      });
     // the reason lives on the instrument and on the ladder; the sentence stays only for a running line or a note
     // — and never restates what the chain's blocked plate already says (one fact, one carrier)
     const blocker = !queue ? industryBlocker(bp, r) : null;
@@ -439,6 +449,18 @@ export function createIndustryScreen(ctx) {
         (ownedFitting ? `<li><button type="button" ${stationControlAttrs('shipworks')} class="k-word k-word--fine" data-ind-shipworks="1">Fit owned in Shipworks</button></li>` : '') +
         (queue ? `<li><button type="button" ${stationControlAttrs('scrap-run')} class="k-word k-word--fine k-bad sx-fab-scrap" data-ind-scrap="1" aria-label="Scrap the running fabrication — its committed materials are not returned">${stationControlLabel('scrap-run')}</button></li>` : '') +
         `</ul>` +
+        (into.length
+          ? `<section class="sx-fab-into" aria-label="Goes into">` +
+              `<p class="sx-fab-into__k">Goes into <span class="sx-fab-into__n">${into.length}</span></p>` +
+              `<ul class="sx-fab-into__list">` + into.map(({ other, need, ok, why }) => {
+                const name = niceName(other.outputs.id, other.outputs.kind);
+                return `<li><button type="button" ${stationControlAttrs('blueprint')} class="sx-fab-into__row${ok ? ' is-ready' : ' is-blocked'}" data-bp="${escapeHtml(other.id)}"` +
+                  ` aria-label="${escapeHtml(name)}, takes ${need} ${escapeHtml(madeName)} per run, ${escapeHtml(why)}">` +
+                  itemThumbHtml({ id: other.outputs.id, kind: other.outputs.kind }, { size: 'sm', className: 'sx-fab-into__thumb' }) +
+                  `<span class="sx-fab-into__name">${escapeHtml(name)}</span><span class="sx-fab-into__qty">×${need}</span>` +
+                  `<span class="sx-fab-into__why">${escapeHtml(ok ? '' : why)}</span></button></li>`;
+              }).join('') + `</ul></section>`
+          : '') +
       `</div>`;
     composeStage(bp, state, r, canBuild, queue, progress, blocker);
   }
@@ -469,6 +491,8 @@ export function createIndustryScreen(ctx) {
     if (foot && typeof ResizeObserver === 'function') {
       footRo = new ResizeObserver(() => seatFoot());
       for (const el of fab.querySelectorAll(':scope > .sx-fab-head, .sx-fab-head__cat, .sx-fab-head__name, .sx-fab-head__desc')) footRo.observe(el);
+      // the chain is centred in its row: a taller or shorter plate moves it without resizing it
+      footRo.observe(fab);
     }
     // Short desktop readings have content-driven rows around the drawing. Move the
     // chain's existing nodes, so its label lifecycle, live quantity and delegated
@@ -689,6 +713,10 @@ export function createIndustryScreen(ctx) {
     select(rows[next].getAttribute('data-bp'), true);
   });
   stageEl.addEventListener('click', (ev) => {
+    // a "Goes into" key selects that blueprint the way its ladder row does; focus follows to the ladder,
+    // since the plate this key stood on is rebuilt
+    const into = ev.target.closest('.sx-fab-into__row[data-bp]');
+    if (into) { select(into.getAttribute('data-bp'), true); return; }
     const scrap = ev.target.closest('[data-ind-scrap]');
     if (scrap) {
       // The scrap verb owns the running job, not the selected rung — it always names the line.

@@ -1,0 +1,75 @@
+// The work list is appended to as text so that no existing row is rewritten. These tests run the
+// same function the command line uses.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { planInsert } from '../scripts/fleet/fnd-add.mjs';
+import { planBatch } from '../scripts/fleet/fnd-next.mjs';
+import { formatBrief } from '../scripts/fleet/fnd-packet.mjs';
+
+const LIST = `{
+  "assignments": [
+    {"id":"old-group","scope":"foundation","direction":"Old.","parts":["OLD-1"]}
+  ],
+  "briefs": [
+  {
+    "id": "OLD-1",
+    "title": "An old row at the older indent",
+    "domain": "OLD"
+  }
+  ]
+}
+`;
+const tracked = ['src/ui/hud.js', 'src/data/barks.js', 'test/hud.test.mjs'];
+const row = (id, extra = {}) => ({ id, board: 'design', priority: 20, files: ['src/data/barks.js'], tests: ['test/hud.test.mjs'],
+  title: 'A title', player: 'What the player gets', design: 'The call', check: 'The check', ...extra });
+
+test('a spec row is appended, grouped and filled in, and every old row is untouched', () => {
+  const out = planInsert(LIST, { tracked, note: 'Seeded by the director.',
+    rows: [row('CONTENT-NEW'), row('OLD-1')],
+    groups: [{ id: 'new-group', direction: 'New.', parts: ['CONTENT-NEW'] }] });
+  assert.deepEqual(out.problems, []);
+  assert.deepEqual(out.added.map(b => b.id), ['CONTENT-NEW'], 'a row whose id already exists is skipped');
+  const now = JSON.parse(out.text);
+  assert.equal(now.briefs.length, 2);
+  assert.equal(JSON.stringify(now.briefs[0]), JSON.stringify(JSON.parse(LIST).briefs[0]));
+  const added = now.briefs[1];
+  assert.equal(added.domain, 'CONTENT');
+  assert.equal(added.outcome, 'What the player gets');
+  assert.deepEqual(added.tagAliases, ['FND:CONTENT-NEW']);
+  assert.deepEqual(added.leadNotes, ['Seeded by the director.']);
+  assert.deepEqual(now.assignments.map(a => a.id), ['new-group', 'old-group']);
+  assert.ok(out.text.startsWith(LIST.slice(0, LIST.indexOf('"assignments": [\n') + 17)), 'text before the insert is byte-identical');
+});
+
+test('a bad spec is reported and names what to fix', () => {
+  const out = planInsert(LIST, { tracked, rows: [
+    row('CONTENT-A', { files: ['src/ui/missing.js'], dependsOn: ['NOPE'] }),
+    row('CONTENT-B', { board: 'wizard', design: ' ' }),
+    row('CONTENT-C', { files: ['hud.js', '+src/ui/newThing.js', 'src/data/'] }),
+  ], groups: [{ id: 'g', direction: 'G.', parts: ['CONTENT-A', 'CONTENT-C', 'GHOST'] }] });
+  const said = out.problems.join('\n');
+  assert.match(said, /CONTENT-A: missing file src\/ui\/missing\.js/);
+  assert.match(said, /CONTENT-A: unknown dependsOn NOPE/);
+  assert.match(said, /CONTENT-B: unknown board wizard/);
+  assert.match(said, /CONTENT-B: design is empty/);
+  assert.match(said, /CONTENT-B: is in no group/);
+  assert.match(said, /group g: unknown part GHOST/);
+  assert.deepEqual(out.added.find(b => b.id === 'CONTENT-C').files, ['src/ui/hud.js', 'src/ui/newThing.js', 'src/data'],
+    'a bare name resolves to its one tracked file, a + path is a new file and a folder may be owned whole');
+});
+
+test('a director job is dealt only when the director board or the job is asked for by name', () => {
+  const j = (id, files, extra) => ({ id, title: id, design: 'Build ' + id, check: 'Check ' + id, files, ...extra });
+  const jobs = [
+    j('DIRECT-SHEETS', ['docs/worldbuilding/sheets/new.md'], { board: 'director', priority: 1 }),
+    j('PLAY-THING', ['src/a.js'], { board: 'engine', priority: 2 }),
+  ];
+  const ordinary = planBatch({ jobs, width: 5 });
+  assert.deepEqual(ordinary.picks.map(p => p.id), ['PLAY-THING']);
+  assert.deepEqual(ordinary.blocked.find(b => b.id === 'DIRECT-SHEETS'), { id: 'DIRECT-SHEETS', reason: 'director', detail: undefined });
+  assert.deepEqual(planBatch({ jobs, width: 5, board: 'engine' }).picks.map(p => p.id), ['PLAY-THING']);
+  const asked = planBatch({ jobs, width: 5, board: 'director' });
+  assert.deepEqual(asked.picks.map(p => p.id), ['DIRECT-SHEETS']);
+  assert.deepEqual(planBatch({ jobs, width: 5, only: ['DIRECT-SHEETS'] }).picks.map(p => p.id), ['DIRECT-SHEETS']);
+  assert.match(formatBrief(asked.picks[0], 'abc123'), /Director only/);
+});

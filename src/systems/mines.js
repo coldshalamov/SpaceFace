@@ -469,6 +469,23 @@ export const mines = {
     let bestDistance = Infinity;
     const scratch = this._triggerScratch || (this._triggerScratch = []);
     const lane = state.entityIndex?.shipLike || state.entityList;
+    // Exact ties consult lane order (below). The lane cannot change during this
+    // synchronous search — no emits, spawns or removals in the loop — so its
+    // first-index map is built once, on the first tie, not rescanned per hull.
+    let lanePos = null;
+    const laneIndexOf = (body) => {
+      if (!lanePos) {
+        lanePos = new Map();
+        for (let i = 0; i < lane.length; i++) {
+          if (!lanePos.has(lane[i])) lanePos.set(lane[i], i);
+        }
+      }
+      const at = lanePos.get(body);
+      return at === undefined ? -1 : at;
+    };
+    // Same-team admission reads the owner; it cannot change mid-search either.
+    let ownerRead = false;
+    let owner = null;
     queryStepCandidates(state, mine.pos, r, scratch, STEP_MASK.CRAFT);
     for (const e of scratch) {
       if (!e || !e.alive || e.id === mine.id || !e.pos) continue;
@@ -480,8 +497,11 @@ export const mines = {
         // same-team hull (the crossfire admission owns the lawful/civilian/player exclusions); a
         // disciplined owner's mine still ignores teammates.
         if (team != null && e.team != null && e.team === team) {
-          const owner = ownerId != null && state.entities && typeof state.entities.get === 'function'
-            ? state.entities.get(ownerId) : null;
+          if (!ownerRead) {
+            ownerRead = true;
+            owner = ownerId != null && state.entities && typeof state.entities.get === 'function'
+              ? state.entities.get(ownerId) : null;
+          }
           if (!npcCrossfireAdmits(state, owner, e, { kind: 'mine', id: mine.id })) continue;
         }
       }
@@ -500,7 +520,7 @@ export const mines = {
       // tie, since recycled IDs and hash bucket order can disagree with lane order.
       if (distance < bestDistance
         || (distance === bestDistance && best && lane
-          && lane.indexOf(e) < lane.indexOf(best))) {
+          && laneIndexOf(e) < laneIndexOf(best))) {
         bestDistance = distance;
         best = e;
       }

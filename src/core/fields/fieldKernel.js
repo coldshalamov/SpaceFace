@@ -528,8 +528,22 @@ const _fieldOrder = [];
 
 // Id order, stable for equal ids. Already-sorted lists (kernel.list()) keep their
 // index sequence, so the float sum stays bit-identical to the previous convention.
+// PH09: a length-one or nondecreasing list returns the null identity sentinel and
+// never touches _fieldOrder; only the first adjacent inversion builds the same
+// stable insertion-sort permutation below. No array-identity caching: the step
+// accelerator reuses and refills its lists, so every call re-reads adjacent ids.
 function fieldSumOrder(fields) {
   const n = fields.length;
+  if (n <= 1) return null;
+  let prevId = fields[0] && fields[0].id != null ? String(fields[0].id) : '';
+  let inverted = false;
+  for (let i = 1; i < n; i++) {
+    const field = fields[i];
+    const id = field && field.id != null ? String(field.id) : '';
+    if (id < prevId) { inverted = true; break; }
+    prevId = id;
+  }
+  if (!inverted) return null;
   _fieldOrder.length = n;
   for (let i = 0; i < n; i++) _fieldOrder[i] = i;
   for (let i = 1; i < n; i++) {
@@ -600,19 +614,20 @@ export function sampleFieldAcceleration(pos, vel, fields, simTime, bodyProfile, 
   const profile = bodyProfile || DEFAULT_PROFILE;
   const couple = couplingScale(profile);
   const order = fieldSumOrder(fields);
+  const count = fields.length;
   if (receipts) {
-    for (let n = 0; n < order.length; n++) {
+    for (let n = 0; n < count; n++) {
       const row = receipts.entries[n] || (receipts.entries[n] = {});
-      row.field = fields[order[n]]; row.ax = 0; row.az = 0;
+      row.field = fields[order === null ? n : order[n]]; row.ax = 0; row.az = 0;
     }
-    receipts.count = order.length;
+    receipts.count = count;
     // Do not retain retired fields in the scratch pool after the active set shrinks.
-    receipts.entries.length = order.length;
+    receipts.entries.length = count;
   }
   let sx = 0, sz = 0;
   if (couple > 0) {
-    for (let n = 0; n < order.length; n++) {
-      const field = fields[order[n]];
+    for (let n = 0; n < count; n++) {
+      const field = fields[order === null ? n : order[n]];
       if (!fieldAffectsBody(field, profile)) continue;
       if (field.kind === FIELD_KINDS.BOUNDARY) {
         boundaryAcceleration(field, pos.x, pos.z, vel, profile, _rawScratch);
@@ -639,8 +654,8 @@ export function sampleFieldAcceleration(pos, vel, fields, simTime, bodyProfile, 
   // PQ-147.02 — hitch lock is a frame lock. It does not shrug with boost or mass.
   if (profile.hitchedTo != null) {
     const hitchId = String(profile.hitchedTo);
-    for (let n = 0; n < order.length; n++) {
-      const field = fields[order[n]];
+    for (let n = 0; n < count; n++) {
+      const field = fields[order === null ? n : order[n]];
       if (!(field.lockStrength > 0)) continue;
       if (field.sourceId == null || String(field.sourceId) !== hitchId) continue;
       hitchLockAcceleration(field, pos.x, pos.z, _lockScratch);

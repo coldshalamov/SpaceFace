@@ -530,12 +530,26 @@ export const lineHeads = {
       const hd = held.data || (held.data = {});
       if (hd.stapledTo != null) continue;
       // The joint is the FIRST touching body in entityList order: kept as the list walk (it
-      // only runs while a clamp holds a body with no staple yet).
+      // only runs while a clamp holds a body with no staple yet). A body whose centre is
+      // beyond the touch reach on either axis cannot be touching, so it skips the hypot;
+      // the slack keeps borderline bodies on the exact dist() test below, so the first
+      // touching body (and every degenerate-reach verdict) is unchanged.
       let joint = null;
+      const heldRadius = held.radius;
       for (const b of state.entityList) {
         if (!b || b.alive === false || b.id === held.id || b.id === holder.id) continue;
         if (b.type === 'shard' || b.type === 'vfx' || b.type === 'machine' || b.type === 'projectile') continue;
-        if (dist(held, b) > held.radius + b.radius + 0.5) continue;
+        const reach = heldRadius + b.radius + 0.5;
+        if (reach >= 0 && b.pos && held.pos) {
+          const dx = b.pos.x - held.pos.x;
+          const dz = b.pos.z - held.pos.z;
+          if (Number.isFinite(dx) && Number.isFinite(dz)) {
+            const slack = reach * 1e-9 + 1e-9;
+            if (dx > reach + slack || dx < -reach - slack) continue;
+            if (dz > reach + slack || dz < -reach - slack) continue;
+          }
+        }
+        if (dist(held, b) > reach) continue;
         joint = b; break;
       }
       if (!joint) { hd.stapleT = 0; hd.stapleJointId = undefined; continue; }

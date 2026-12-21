@@ -40,9 +40,15 @@ export const PLOUGH_KILL_GRACE_TICKS = 2;
 
 function subtree(state) {
   const root = state.massline2 || (state.massline2 = {});
-  return root.plough || (root.plough = {
-    prevHeld: null, released: {}, speed: {}, spent: {}, killedAt: {},
-  });
+  if (root.plough) return root.plough;
+  // The domain differ expands enumerable massline2 fields. Keep this sim-only
+  // contact ledger (including generationless body identity) out of the wire
+  // and let replacement of the line state retire it with that run.
+  const record = {
+    prevHeld: null, heldCapture: null, released: {}, speed: {}, spent: {}, killedAt: {}, generation: {}, entity: {},
+  };
+  Object.defineProperty(root, 'plough', { value: record, configurable: true });
+  return record;
 }
 
 function entityById(state, id) {
@@ -55,6 +61,61 @@ function entityById(state, id) {
 
 function planarSpeed(body) {
   return body && body.vel ? Math.hypot(Number(body.vel.x) || 0, Number(body.vel.z) || 0) : 0;
+}
+
+function generationStamp(gen) {
+  return gen == null || gen === '' ? null : gen;
+}
+
+function generationOf(body) {
+  return generationStamp(body ? body.occupantGeneration : null);
+}
+
+/**
+ * Capture the held body's identity once, for one latch: {generation,
+ * attachmentId, entity}. Generation comes preferred from the combat
+ * attachment record (it is stamped at create and survives a despawn+reuse
+ * before the first track); the entity is adopted only when its generation
+ * matches that record, so a successor in the slot is never adopted. Without
+ * a matching record, fall back to the body in the slot at this first held
+ * track for the attachment.
+ */
+function captureHeldIdentity(state, held, attachmentKey) {
+  const body = entityById(state, held);
+  if (attachmentKey != null) {
+    const byId = state.combat && state.combat.attachments && state.combat.attachments.byId;
+    const record = !byId ? null
+      : typeof byId.get === 'function' ? byId.get(attachmentKey) || null
+      : byId[attachmentKey] || null;
+    if (record && String(record.targetId) === String(held)) {
+      const generation = generationStamp(record.targetGeneration);
+      return {
+        generation, attachmentId: attachmentKey,
+        entity: body && generationOf(body) === generation ? body : null,
+      };
+    }
+  }
+  return { generation: generationOf(body), attachmentId: attachmentKey, entity: body || null };
+}
+
+/** True when the record was stamped for a previous occupant of this id slot. */
+function generationMismatch(rec, id, body) {
+  const gen = rec && rec.generation ? rec.generation[id] : null;
+  if (gen != null) return generationOf(body) !== gen;
+  // Unstamped record: only the captured entity itself is the same occupant;
+  // a different generationless body in the slot must not inherit by null==null.
+  const entity = rec && rec.entity ? rec.entity[id] : null;
+  return entity != null && body !== entity;
+}
+
+/** Drop every plough record for an id: despawned, dead, expired, or a reused slot. */
+function forgetPlough(rec, id) {
+  delete rec.released[id];
+  delete rec.speed[id];
+  delete rec.spent[id];
+  delete rec.killedAt[id];
+  if (rec.generation) delete rec.generation[id];
+  if (rec.entity) delete rec.entity[id];
 }
 
 /** True while a live body at least PLOUGH_HEAVY_MASS_RATIO heavier is touching `body`. */
@@ -94,13 +155,34 @@ export function trackPloughReleases(state) {
   const held = t && t.active && t.targetId != null ? t.targetId : null;
   const rec = subtree(state);
   if (rec.prevHeld != null && rec.prevHeld !== held) {
-    rec.released[rec.prevHeld] = state.tick;
-    rec.speed[rec.prevHeld] = planarSpeed(entityById(state, rec.prevHeld));
-    delete rec.spent[rec.prevHeld];
-    delete rec.killedAt[rec.prevHeld];
+    const id = rec.prevHeld;
+    const body = entityById(state, id);
+    const captured = rec.heldCapture;
+    // A release belongs to the original latch, never the successor currently
+    // occupying the same slot. Unstamped bodies must match by object identity.
+    forgetPlough(rec, id);
+    if (body && body.alive !== false && captured && (captured.generation != null
+      ? generationOf(body) === captured.generation : body === captured.entity)) {
+      rec.released[id] = state.tick;
+      rec.speed[id] = planarSpeed(body);
+      rec.generation[id] = captured.generation;
+      if (captured.generation == null) rec.entity[id] = body;
+    }
+    rec.heldCapture = null;
   }
   if (held != null) {
-    delete rec.released[held]; delete rec.speed[held]; delete rec.spent[held]; delete rec.killedAt[held];
+    forgetPlough(rec, held);
+    // Capture the held body's identity ONCE per latch, keyed by attachment:
+    // preferred from the combat attachment record, else the body in the
+    // slot at the first held track for this attachmentId. Never overwrite
+    // the capture for the same attachmentId — a successor reusing the slot
+    // while the mirror still names the id must not become the captured
+    // body — and retain it while the slot is momentarily empty. The
+    // transition above clears it, so the next latch captures afresh.
+    const attachmentKey = t && t.attachmentId != null ? String(t.attachmentId) : null;
+    if (!rec.heldCapture || rec.heldCapture.attachmentId !== attachmentKey) {
+      rec.heldCapture = captureHeldIdentity(state, held, attachmentKey);
+    }
   }
   rec.prevHeld = held;
   const thrower = entityById(state, state.playerId);
@@ -109,6 +191,13 @@ export function trackPloughReleases(state) {
   // post-contact heading; nothing here aims the body.
   for (const id in rec.released) {
     const body = entityById(state, id);
+    // A record whose body is gone, dead, or a reused id slot is stale: carrying its speed
+    // forward would hand a successor occupant momentum it never had. Forget it instead of
+    // skipping it forever (the old loop left one dead entry per release in every dict).
+    if (!body || body.alive === false || generationMismatch(rec, id, body)) {
+      forgetPlough(rec, id);
+      continue;
+    }
     if (!isPloughing(state, body)) continue;
     if (rec.spent[id]) continue;
     const vx = Number(body.vel.x) || 0, vz = Number(body.vel.z) || 0;
@@ -165,9 +254,11 @@ export function ploughKill(state, body, hit = null) {
 /** True while a released body is still ploughing (fast enough, inside the flight window). */
 export function isPloughing(state, body) {
   if (!body || body.alive === false || !state || !state.massline2 || !state.massline2.plough) return false;
-  const at = state.massline2.plough.released[body.id];
+  const rec = state.massline2.plough;
+  const at = rec.released[body.id];
   if (at == null) return false;
-  if (state.tick - at > PLOUGH_FLIGHT_TICKS) { delete state.massline2.plough.released[body.id]; return false; }
+  if (generationMismatch(rec, body.id, body)) { forgetPlough(rec, body.id); return false; }
+  if (state.tick - at > PLOUGH_FLIGHT_TICKS) { forgetPlough(rec, body.id); return false; }
   const vx = Number(body.vel && body.vel.x) || 0, vz = Number(body.vel && body.vel.z) || 0;
   return Math.hypot(vx, vz) >= PLOUGH_MIN_SPEED;
 }

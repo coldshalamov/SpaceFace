@@ -11,7 +11,10 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
 
+import { createBus } from '../src/core/eventBus.js';
+import { vfx } from '../src/render/vfx.js';
 import { computeFlightTelemetry } from '../src/core/flight/flightTelemetry.js';
 import { createPropulsionRuntime, stepPropulsion } from '../src/core/flight/propulsionKernel.js';
 import { PROPULSION_PROFILES } from '../src/core/flight/propulsionCatalog.js';
@@ -381,4 +384,77 @@ test('nozzle positions rotate with the hull instead of being baked in world axes
   // Bow is pushed starboard; at this heading starboard is -X.
   assert.ok(b.pushX < -0.99, `bow push must be -X at rot=PI/2, got ${b.pushX}`);
   assert.ok(b.x > 0, 'the bow PORT jet must sit on +X, which is port at this heading');
+});
+
+// ---------------------------------------------------------------------------------------------
+// ONE WRITER PER JET (FX-44): the allocator's family jets and the legacy puffs never share a nozzle
+// ---------------------------------------------------------------------------------------------
+
+function liveShips() {
+  // The NPC's frame comes out of the real kernel: a turning ship, not a hand-set yaw.
+  const turning = firingsFor('drive_reaction_m', { turn: 1 });
+  const scene = new THREE.Scene();
+  const player = {
+    id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 60, z: 0 }, rot: 0, radius: 14,
+    maxSpeed: 160, flags: {}, data: { defId: 'ship_kestrel' }, presentation: {},
+    _flightFrame: { throttle: 1, maxSpeed: 160 },
+  };
+  const npc = {
+    id: 2, type: 'ship', alive: true, pos: { x: 90, z: 30 }, vel: { x: 40, z: 0 }, rot: 0, radius: 12,
+    maxSpeed: 150, flags: {}, data: { defId: 'ship_wasp' }, presentation: {}, mesh: new THREE.Group(),
+    _flightFrame: { throttle: 0, maxSpeed: 150, driveId: 'drive_reaction_m', actuators: turning.actuators },
+  };
+  scene.add(npc.mesh);
+  const state = {
+    playerId: 1, mode: 'flight', player: { cruise: { phase: 'idle' } },
+    entities: new Map([[1, player], [2, npc]]), entityList: [player, npc],
+    input: { moveZ: 1, turnIntent: 0 },
+    settings: {
+      video: { particleQuality: 'high', engineTrails: true, energyMaterials: false, motionReduce: false, bloom: false },
+      accessibility: { flashReduce: false },
+    },
+    camera: { zoom: 180 }, render: { scene }, combat: { attachments: { byId: {} } },
+  };
+  const system = Object.create(vfx);
+  system.init({ state, bus: createBus(), helpers: {} });
+  system._initEnergy();
+  for (let i = 0; i < 40; i++) system._updateEnergyPlume(DT);
+  const drawn = { sprites: 0, particles: 0, lights: 0 };
+  system._spawnSprite = () => { drawn.sprites++; };
+  system._spawnParticle = () => { drawn.particles++; };
+  system._eventLight = () => { drawn.lights++; };
+  const legacyFrom = (call) => {
+    drawn.sprites = drawn.particles = drawn.lights = 0;
+    call();
+    return drawn.sprites + drawn.particles + drawn.lights;
+  };
+  return { system, player, npc, legacyFrom };
+}
+
+test('a turning NPC fires its family jets and nothing else on the same nozzles', () => {
+  const { system, npc, legacyFrom } = liveShips();
+  try {
+    const rcs = system._energy.fleet.familyRcs(system._engineProfileIdFor(npc));
+    assert.ok(rcs.pool.activeImpulseCount > 0, 'the allocator fires the turn');
+    const pulse = { shipId: 2, x: 95, z: 25, dirX: 0, dirZ: -1, intensity: 0.8, radius: 12, runaway: false };
+    const puff = (over) => legacyFrom(() => system._onShipRcsPulse({ ...pulse, ...over }));
+    assert.equal(puff(), 0, 'the observed-motion puff stands down for an allocated hull');
+    assert.ok(puff({ runaway: true }) > 0, 'a dying hull still vents');
+
+    // A row copied from the sim worker has no flight frame, so the allocator has nothing to fire.
+    npc._flightFrame = undefined;
+    assert.ok(puff() > 0, 'a hull the allocator cannot read keeps its only side jet');
+  } finally { system._disposeEnergy(); }
+});
+
+test('a player dash flares the live jet once; the sprite kick is only for a dark bell', () => {
+  const { system, legacyFrom } = liveShips();
+  try {
+    assert.equal(system._energy.plasmaStream.isDrawingJet(), true, 'precondition: the drive is burning');
+    assert.equal(legacyFrom(() => system._onDash({ shipId: 1 })), 0, 'no second burst over the native flare');
+    assert.equal(system._plumeDashPending, true, 'the native flare is armed');
+
+    system._energy.plasmaStream.reset();
+    assert.ok(legacyFrom(() => system._onDash({ shipId: 1 })) > 0, 'a dash from a dark bell still shows');
+  } finally { system._disposeEnergy(); }
 });

@@ -5,6 +5,9 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
+import { Group } from 'three';
+import { motionBindDiagnostics } from '../src/contracts/motionBank.js';
+import { bindInstanceMotionSteps, loadMotionBank } from '../src/render/authoredMotion.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
 import { SHIPS } from '../src/data/ships.js';
 import {
@@ -162,4 +165,48 @@ test('all roster hulls and the liner select a shipped render package without mod
     assert.equal(createHash('sha256').update(render).digest('hex'), metadata.render.sha256,
       `${label} shipped render payload matches its package`);
   }
+});
+
+
+test('refitting a Reaver keeps the same cooked body and adds the winch socket load', () => {
+  const entity = { id: 'rig-refit', type: 'ship', team: 1, alive: true,
+    data: { defId: 'ship_wasp', lootTableId: 'reaver_pirate', fittings: [] } };
+  const body = 'wholeships/ashline_rig.glb';
+  assert.deepEqual(livePlan(entity), { hull: [body] });
+  entity.data.fittings.push('mod_winch_hd');
+  assert.deepEqual(livePlan(entity), { hull: [body], pod: ['pods/pod_utility.glb'] });
+  const pilot = lookupAsset(PART_ROOT + body);
+  const { runtime } = JSON.parse(readFileSync(resolve(ROOT, pilot.metadataUrl), 'utf8'));
+  const mount = runtime.markers.find(marker => marker.name === 'SOCKET_Utility_Dorsal');
+  assert.equal(mount.tags.socketRole, 'utility');
+  assert.ok(Number.isInteger(mount.planIndex));
+  entity.data.fittings.pop();
+  assert.deepEqual(livePlan(entity), { hull: [body] });
+});
+
+test('the authored exception queue validates and resolves the shipped Rig bank on every bind', async () => {
+  const pilot = lookupAsset(PART_ROOT + 'wholeships/ashline_rig.glb');
+  const { runtime } = JSON.parse(readFileSync(resolve(ROOT, pilot.metadataUrl), 'utf8'));
+  const bank = await loadMotionBank(runtime.motionBank, async uri =>
+    new Response(readFileSync(resolve(ROOT, uri))));
+  const bind = root => {
+    const steps = bindInstanceMotionSteps(root, bank);
+    let step = steps.next();
+    while (!step.done) step = steps.next();
+    return step.value;
+  };
+  const before = motionBindDiagnostics();
+  for (let life = 1; life <= 2; life++) {
+    const root = new Group();
+    const pivot = new Group();
+    pivot.name = 'MOTION_HULL_CORE';
+    root.add(pivot);
+    const controller = bind(root);
+    assert.equal(controller.groupNodeCount('hull_core'), 1);
+    assert.deepEqual(motionBindDiagnostics(), {
+      validations: before.validations + life, collections: before.collections + life,
+    });
+    controller.dispose();
+  }
+  assert.throws(() => bind(new Group()), /no MOTION_HULL_CORE node/);
 });

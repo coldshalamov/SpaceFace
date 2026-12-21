@@ -3,7 +3,7 @@
 //
 // Authority policy:
 //   LIVE  — economy (credits/trade/services), cargo, ships (buy/unlock), factions (rep events),
-//           missions (board accept/complete + RP writer), fieldDepletion, save serialize/_restore.
+//           missions (board accept/complete + RP writer), fieldDepletion, save serialize/loadEnvelope.
 //   ADAPTER / WARNING — combat TTK (EHP/DPS tables), mine TTK (beam/asteroid tables), travel
 //           duration (MISSION_TUNING.cruiseSpeedRef + positions). Labeled; cannot justify retunes.
 //
@@ -353,20 +353,68 @@ function captureAuthoritySlice(ctx) {
  * Production save serialize → restore into a fresh sim of the same system set.
  * Returns { ok, before, after, payload, restoredCtx, error }.
  */
+// Tamper refusal (LIFE-40B): a checksum-stale envelope must be refused by the same
+// public importer saveReloadRoundTrip uses, and the refused load must invent no credits.
+// ok:true means the refusal happened; callers surface any failure as
+// save_roundtrip_failed:tamper_<error>.
+function saveTamperRefusal(ctx) {
+  if (!ctx.save || typeof ctx.save.serialize !== 'function' || typeof ctx.save.loadEnvelope !== 'function') {
+    return { ok: false, error: 'save_system_missing' };
+  }
+  let envelope;
+  try {
+    envelope = withDateAllowed(() => ctx.save.serialize('cohort_tamper'));
+  } catch (err) {
+    return { ok: false, error: `serialize_failed:${err && err.message || err}` };
+  }
+  const tampered = JSON.parse(JSON.stringify(envelope));
+  tampered.data.player.credits = (tampered.data.player.credits | 0) + 9999; // checksum intentionally stale
+  const fresh = bootSim(ctx.seed);
+  const creditsBefore = fresh.state.player.credits | 0;
+  let loaded = null;
+  let loadError = null;
+  try {
+    loaded = withDateAllowed(() => fresh.save.loadEnvelope(tampered, 'cohort_tamper'));
+  } catch (err) {
+    loadError = `restore_failed:${err && err.message || err}`;
+  }
+  const creditsAfter = fresh.state.player.credits | 0;
+  const invented = creditsAfter !== creditsBefore;
+  const ok = !loadError && loaded !== true && !invented;
+  return {
+    ok,
+    refused: loaded !== true,
+    error: ok ? null : (loadError || (loaded === true ? 'tamper_accepted' : 'tamper_invented_credits')),
+    creditsBefore,
+    creditsAfter,
+  };
+}
+
+/** Standalone tamper case: boot a cohort sim, serialize through the save authority, tamper, refuse. */
+export function runSaveTamperRefusalCase(seed) {
+  const routeSeed = (seed != null ? seed : SEED_BY_CAREER.prospector) >>> 0;
+  return saveTamperRefusal(bootSim(routeSeed));
+}
+
 export function saveReloadRoundTrip(ctx) {
-  if (!ctx.save || typeof ctx.save.serializeData !== 'function') {
+  if (!ctx.save || typeof ctx.save.serialize !== 'function' || typeof ctx.save.loadEnvelope !== 'function') {
     return { ok: false, error: 'save_system_missing' };
   }
   const before = captureAuthoritySlice(ctx);
   let payload;
+  let envelope;
   try {
-    payload = withDateAllowed(() => ctx.save.serializeData());
+    envelope = withDateAllowed(() => ctx.save.serialize('cohort_mid'));
+    payload = envelope.data;
   } catch (err) {
     return { ok: false, error: `serialize_failed:${err && err.message || err}` };
   }
   const restoredCtx = bootSim(ctx.seed);
   try {
-    withDateAllowed(() => restoredCtx.save._restore(payload, 'cohort_mid'));
+    const loaded = withDateAllowed(() => restoredCtx.save.loadEnvelope(JSON.parse(JSON.stringify(envelope)), 'cohort_mid'));
+    if (loaded !== true) {
+      return { ok: false, error: 'restore_refused:public_load_route', payload };
+    }
   } catch (err) {
     return { ok: false, error: `restore_failed:${err && err.message || err}`, payload };
   }
@@ -2171,7 +2219,7 @@ function runProspector(horizonS, options = {}) {
       'ships.unlockTech tech_industrial_mining',
       'missions.ensureBoard/acceptMission mining_quota → researchPoints (research:mining)',
       'economy.update time authority',
-      'save.serializeData/_restore mid-run (cohort proof)',
+      'save.serialize/loadEnvelope mid-run (cohort proof)',
     ],
     loops: [], fieldRotations: [], bottlenecks: [], adaptersUsed: [], defects: [],
     authorityReceipts: [],
@@ -2750,7 +2798,7 @@ export function runCareerCohorts(options = {}) {
         'economy ui:service repair (proportional to credits)',
         'missions.ensureBoard/acceptMission + complete (bounty entity:killed, recon scan, bulk_trade)',
         'missions recon_scan RP writer → ships.unlockTech gate',
-        'save.serializeData + save._restore nontrivial Prospector economy/cargo/markets/field-depletion data continuity (simplified continue; no finalizeLoadedGame)',
+        'save.serialize + save.loadEnvelope nontrivial Prospector economy/cargo/markets/field-depletion data continuity (simplified continue; no finalizeLoadedGame)',
       ],
       adapter_warning: [
         'combat TTK (EHP/DPS; combat system not stepped)',
@@ -2836,19 +2884,20 @@ export function proveSaveContinueEquivalence(options = {}) {
     return {
       ok: false,
       claimed: true,
-      seam: 'save.serializeData/_restore',
+      seam: 'save.serialize/loadEnvelope',
       error: rebuild.error || 'reconstruct_failed',
       midReceipt: digest(midReceipt),
       uninterrupted: digest(uninterrupted),
     };
   }
 
+  const tamper = saveTamperRefusal(rebuild.ctx);
   const trip = saveReloadRoundTrip(rebuild.ctx);
   if (!trip.ok) {
     return {
       ok: false,
       claimed: true,
-      seam: 'save.serializeData/_restore',
+      seam: 'save.serialize/loadEnvelope',
       error: trip.error,
       before: trip.before,
       after: trip.after,
@@ -2876,9 +2925,9 @@ export function proveSaveContinueEquivalence(options = {}) {
     || uninterrupted.completedLoops !== midReceipt.completedLoops;
 
   return {
-    ok: trip.ok && continueEqual && progressing,
+    ok: trip.ok && tamper.ok && continueEqual && progressing,
     claimed: true,
-    seam: 'prospector save.serializeData + save._restore + simplified continueCohortActions',
+    seam: 'prospector save.serialize + save.loadEnvelope + simplified continueCohortActions',
     scope: {
       careers: [careerId],
       continuation: 'simplified cohort continuation',
@@ -2887,7 +2936,7 @@ export function proveSaveContinueEquivalence(options = {}) {
     },
     authorityPaths: [
       'save.serializeData',
-      'save._restore',
+      'save.loadEnvelope',
       'nontrivial economy/cargo/markets/fieldDepletion plus basic player fields via serialize plan',
       'missions/hull/active-hull fields compared at default values only',
     ],
@@ -2896,6 +2945,7 @@ export function proveSaveContinueEquivalence(options = {}) {
     seed,
     careerId,
     roundTripOk: trip.ok,
+    tamperProof: tamper,
     mismatchKeys: trip.mismatchKeys || [],
     continueEqual,
     progressing,
@@ -2905,8 +2955,9 @@ export function proveSaveContinueEquivalence(options = {}) {
     continueB: contB,
     before: trip.before,
     after: trip.after,
-    error: (trip.ok && continueEqual && progressing) ? null : [
+    error: (trip.ok && tamper.ok && continueEqual && progressing) ? null : [
       !trip.ok && trip.error,
+      !tamper.ok && `save_roundtrip_failed:tamper_${tamper.error}`,
       !continueEqual && 'continue_mismatch',
       !progressing && 'mid_equals_full',
     ].filter(Boolean).join(';'),

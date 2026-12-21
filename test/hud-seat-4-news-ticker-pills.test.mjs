@@ -59,8 +59,13 @@ test('the flight HUD ticker scrolls once then rests whole-word, and the utility 
         && window.__benchHud && window.__BENCH_STATE && window.__benchMarketNews);
 
       const run = await page.evaluate(async () => {
-        window.__benchMarketNews.render();
+        // A first publish can precede the HUD reveal. Opening the tape must
+        // fit the retained headline without a second explicit render.
         const ticker = document.getElementById('sf-news-ticker');
+        ticker.style.display = 'none';
+        window.__benchMarketNews.render();
+        ticker.style.removeProperty('display');
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const item = ticker.querySelector('.sf-news-ticker__item');
         const style = getComputedStyle(item);
         const anims = document.getAnimations().filter((a) => a.animationName === 'sf-news-scroll-once');

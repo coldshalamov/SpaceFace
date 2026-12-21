@@ -73,6 +73,168 @@ export function projectileSkipsVisualFactoryMesh(entityOrWeaponId, weaponData = 
   return usesEnergyCard(entityOrWeaponId, weaponData);
 }
 
+// ── Effect recipes ─────────────────────────────────────────────────────────────────────────────
+// What an effect IS physically, for weapons and powers alike. A recipe is compiled once, here, from
+// its family defaults, any secondary layers, then its own values. The result is frozen plain data:
+// presenters look it up and draw it. Numbers carry their unit in the name (S seconds, WU world
+// units, WUS world units per second, HP damage points, Rad radians).
+//
+//   family      primary physical family, one key of EFFECT_FAMILIES
+//   layers      ordered secondary families; each fills only what the families before it left unset
+//   verb        what it does to the receiver
+//   variant     the picture it belongs to (a weapon draw variant, or a power picture)
+//   force       force-language dialect for swept source and contact surfaces (forceLanguage/catalog)
+//   source      socket or field part the effect starts from
+//   path        which way its matter travels
+//   receiver    what counts as a contact: 'accepted-impulse' (a fields:contacts row) for a field
+//   stages      lifecycle times the presenter runs
+//   inputs      live simulation values that drive the drawing, and their limits
+//   primitives  pooled surface kinds by role
+//   shape, motion, material, light   the drawing itself
+//   importance  base admission weight of the contact's material response (0..1)
+//   reduced     { motion: speed kept under reduced motion, flash: brightness kept under reduced flash }
+//   muzzle      { gasSpeedWUS } bore gas a solid slug pushes out, or null
+//   contact     confirmed hit, or null for an effect that never lands one:
+//     receiver  surface that takes the strokes ('hull'; a shield is a field and sheds no metal)
+//     strokes   ordered pooled streaks; path 'approach' | 'tangent' | 'spall'
+//     graze     { speedScale } when a shallow hit skips off plate, or null
+//     heavy     the power kit draws its heavy wallop
+//     body      the contact also draws its own authored body (see _onProjectileHit's mode switch)
+//     damage    how damage sets spark count and reach
+//
+// Example, Pull (POWER_IDENTITIES.pull.recipe), drawn by render/vfx/kit/powerPull.js:
+//
+//   composeEffect('gravity', {
+//     variant: 'pull-well', source: 'throat', path: 'inward', receiver: 'accepted-impulse',
+//     stages: { igniteS: 0.15, releaseS: 0.2 },
+//     inputs: { radiusWU: { throatFraction: 0.235, throatMaxWU: 54 } },
+//     primitives: { stream: 'ACCRETION', throat: 'LENS_THROAT' }, ...
+//   })
+//
+// The source ignites with zero receivers. Each accepted contact row then adds its own stroke pair.
+// To vary an effect, compose over a recipe: composeEffect(pull.recipe, { stages: { igniteS: 0.3 } }).
+// Add a field only with the presenter that reads it. family, layers, verb and variant name the row.
+
+function mergeEffect(base, over) {
+  const out = { ...base };
+  for (const [key, value] of Object.entries(over)) {
+    const prior = out[key];
+    out[key] = value && prior && typeof value === 'object' && typeof prior === 'object'
+      && !Array.isArray(value) && !Array.isArray(prior) ? mergeEffect(prior, value) : value;
+  }
+  return out;
+}
+
+function freezeEffect(value) {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value)) freezeEffect(child);
+  }
+  return value;
+}
+
+// Metal shed along the round's travel line.
+const SPALL = freezeEffect({
+  path: 'spall', count: 4, reducedCount: 2, yWU: 0.35,
+  lifeS: 0.42, lifeJitterS: 0.1, reducedLifeS: 0.28,
+  widthWU: 0.07, lengthWU: 0.55, opacity: 0.85,
+  fanRad: 0.30, speedWUS: 26, speedJitterWUS: 30, colors: ['#fff2d4', '#cfd6dd'],
+});
+
+// The light slug: a cut along its flight, a bar of plate kicked back off the surface, two shards.
+// Direction, damage and recoil each have a shape, so the hit reads without colour or sparks.
+const SLUG_STROKES = freezeEffect([
+  { path: 'approach', count: 1, reducedCount: 1, yWU: 0.2, seatWU: 0.42,
+    lifeS: 0.35, widthWU: 0.30, lengthWU: 4.2, opacity: 0.96, speedWUS: 0, color: '#fff3d2' },
+  { path: 'tangent', count: 1, reducedCount: 1, yWU: 0.22, seatWU: 0.42,
+    lifeS: 0.26, widthWU: 0.16, lengthWU: 2.6, opacity: 0.72, speedWUS: 7, color: '#cfd6dd' },
+  { ...SPALL, count: 2, reducedCount: 0 },
+]);
+
+const EFFECT_DEFAULTS = freezeEffect({
+  importance: 0.42,
+  reduced: { motion: 0, flash: 0.42 },
+  muzzle: null,
+  contact: {
+    receiver: 'hull', strokes: [], graze: null, heavy: false, body: false,
+    damage: { fallbackHP: 18, sparks: 2, hpPerSpark: 8, reach: 0.8, hpPerReach: 150, reachMax: 1.8 },
+  },
+});
+
+export const EFFECT_FAMILIES = freezeEffect({
+  kinetic: { verb: 'strike', force: 'kinetic', reduced: { flash: 0.6 }, muzzle: { gasSpeedWUS: 11 },
+    contact: { strokes: [SPALL], graze: { speedScale: 1 } } },
+  fracture: { verb: 'burst', force: 'kinetic' },
+  combustion: { verb: 'burn', force: 'propulsion' },
+  propulsion: { verb: 'drive', force: 'propulsion' },
+  coherent: { verb: 'cut', force: 'coherent' },
+  induction: { verb: 'arc', force: 'induction' },
+  gravity: { verb: 'draw', force: 'metric' },
+  constraint: { verb: 'hold', force: 'metric' },
+  massline: { verb: 'tether', force: 'coherent' },
+  chemistry: { verb: 'corrode', force: 'reactive' },
+  shield: { verb: 'deflect' },
+  time: { verb: 'shift' },
+  industrial: { verb: 'work' },
+  environment: { verb: 'weather' },
+  information: { verb: 'signal' },
+});
+
+/**
+ * Compile one frozen recipe. `base` is a family id, or a compiled recipe to vary.
+ * Setup only: presenters read the result and never compose per cast, hit or frame.
+ */
+export function composeEffect(base, overrides = {}) {
+  if (typeof base !== 'string') return freezeEffect(mergeEffect(base, overrides));
+  const families = [base, ...(overrides.layers || [])];
+  let recipe = EFFECT_DEFAULTS;
+  for (let i = families.length - 1; i >= 0; i--) {
+    if (!Object.hasOwn(EFFECT_FAMILIES, families[i])) throw new Error(`unknown effect family: ${families[i]}`);
+    recipe = mergeEffect(recipe, EFFECT_FAMILIES[families[i]]);
+  }
+  return freezeEffect(mergeEffect(recipe, { layers: [], ...overrides, family: base }));
+}
+
+const BODY = { body: true };
+const QUIET_SLUG = { muzzle: null, contact: { strokes: [] } };
+const WEAPON_EFFECTS = new Map(Object.entries({
+  'pulse-bolt': ['coherent'],
+  'thermal-bolt': ['combustion'],
+  autocannon: ['kinetic', { contact: { strokes: SLUG_STROKES } }],
+  flak: ['fracture', { layers: ['kinetic'], contact: BODY }],
+  railgun: ['kinetic', { muzzle: { gasSpeedWUS: 16 }, contact: { ...BODY, graze: { speedScale: 1.25 } } }],
+  'siege-lance': ['coherent', { layers: ['kinetic'], muzzle: { gasSpeedWUS: 16 },
+    contact: { ...BODY, graze: { speedScale: 1.25 } } }],
+  disruptor: ['induction'],
+  'concussion-slug': ['kinetic', { contact: { ...BODY, heavy: true, graze: null } }],
+  missile: ['propulsion', { layers: ['combustion'], contact: BODY }],
+  torpedo: ['propulsion', { layers: ['combustion'], contact: BODY }],
+  'continuous-beam': ['coherent', { contact: BODY }],
+  'incinerator-beam': ['coherent', { layers: ['combustion'], contact: BODY }],
+  'vector-mine': ['constraint', { layers: ['propulsion'], contact: BODY }],
+  filament: ['massline'],
+  'field-ring': ['gravity'],
+  'filament-latch': ['constraint', { layers: ['massline'] }],
+  'well-collar': ['gravity'],
+  wedge: ['kinetic', QUIET_SLUG],
+  'sticky-charge': ['chemistry', { layers: ['combustion'] }],
+  'primer-arc': ['induction'],
+  'cooker-seam': ['combustion'],
+  'driver-slug': ['kinetic', QUIET_SLUG],
+  'ricochet-disc': ['kinetic', { muzzle: null, contact: { strokes: [], graze: null } }],
+  'return-glaive': ['coherent'],
+  'singularity-mortar': ['gravity', { layers: ['combustion'] }],
+  'debris-orbit': ['gravity'],
+  'flame-fan': ['combustion'],
+  'bank-stream': ['coherent'],
+  'tumbler-bolt': ['gravity'],
+}).map(([variant, [family, spec]]) => [variant, composeEffect(family, { ...spec, variant })]));
+
+/** The compiled physical recipe of a weapon draw variant, or null. Allocation-free. */
+export function weaponEffect(variant) {
+  return WEAPON_EFFECTS.get(variant) || null;
+}
+
 export const PROVENANCE_PICTURE = Object.freeze({
   snarl_catch: Object.freeze({ family: 'web', variant: 'filament' }),
   gravity_marker_ping: Object.freeze({ family: 'gravitic', variant: 'field-ring' }),
@@ -614,6 +776,7 @@ function buildWeaponIdentities() {
       delivery,
       gunFamily: authored?.gunFamily || 'trick',
       picture,
+      recipe: weaponEffect(picture.variant),
       impactGrammar: authored?.impactGrammar || null,
       voice: resolveCatalogVoice(def, picture),
       icon: authored?.icon || null,
@@ -627,10 +790,22 @@ function buildWeaponIdentities() {
 
 /**
  * Canonical per-weapon identity table: every shipped weapon in src/data/weapons.js maps to one
- * frozen record holding delivery, gunFamily, picture, impactGrammar, voice, icon, rockKick, and
- * stateBeats.
+ * frozen record holding delivery, gunFamily, picture, physical recipe, impactGrammar, voice, icon,
+ * rockKick, and stateBeats.
  */
 export const WEAPON_IDENTITIES = buildWeaponIdentities();
+
+const PULL_EFFECT = composeEffect('gravity', {
+  variant: 'pull-well', source: 'throat', path: 'inward', receiver: 'accepted-impulse',
+  stages: { igniteS: 0.15, releaseS: 0.2 },
+  inputs: { radiusWU: { throatFraction: 0.235, throatMaxWU: 54 } },
+  primitives: { stream: 'ACCRETION', throat: 'LENS_THROAT' },
+  shape: { reaches: [1, 0.74, 0.89, 0.54], twist: 4.85, mouthFraction: 0.34, bankFraction: 0.17, bankMaxWU: 28 },
+  motion: { spinRadS: 0.52, throatRest: 0.54 },
+  material: { edge: [0.19, 1.64, 2.22], hot: [2.16, 1.79, 3.1], cool: [0.59, 0.49, 0.85] },
+  light: { color: '#d9c8ff', intensity: 36, castYWU: 26, holdYWU: 22 },
+  contact: null,
+});
 
 /**
  * Canonical per-power identity table: every player power (Pull, Shove, Pin, Bomb, Plow, Line,
@@ -642,11 +817,11 @@ export const POWER_IDENTITIES = Object.freeze({
     id: 'pull',
     aliases: Object.freeze(['well']),
     delivery: 'field',
-    picture: Object.freeze({ family: 'well', variant: 'pull-well', physical: 'gravity',
-      source: 'throat', receiver: 'accepted-impulse',
-      intake: Object.freeze({ reaches: Object.freeze([1, 0.74, 0.89, 0.54]), twist: 4.85,
-        throatFraction: 0.235, edge: Object.freeze([0.19, 1.64, 2.22]) }), hot: Object.freeze([2.16, 1.79, 3.1]),
-      cool: Object.freeze([0.59, 0.49, 0.85]), reducedGain: 0.42 }),
+    recipe: PULL_EFFECT,
+    // What the shared field-contact stroke reads (powerVisualShared.showFieldContacts).
+    picture: Object.freeze({ family: 'well', variant: PULL_EFFECT.variant, physical: PULL_EFFECT.family,
+      source: PULL_EFFECT.source, receiver: PULL_EFFECT.receiver,
+      hot: PULL_EFFECT.material.hot, cool: PULL_EFFECT.material.cool, reducedGain: PULL_EFFECT.reduced.flash }),
     voice: Object.freeze({ cast: 'sfx_field_deploy_well', loop: 'sfx_field_loop_well', finish: null }),
     icon: 'thumb:fortify_gravity_beacon',
     iconTone: 'exotic',
@@ -659,7 +834,7 @@ export const POWER_IDENTITIES = Object.freeze({
     delivery: 'field',
     picture: Object.freeze({ family: 'repulsor', variant: 'shove-wave', physical: 'kinetic',
       source: 'pressure-front', receiver: 'accepted-impulse', hot: Object.freeze([3, 1.9, 0.8]),
-      cool: Object.freeze([0.7, 0.38, 0.1]), reducedGain: 0.42 }),
+      cool: Object.freeze([0.7, 0.38, 0.1]), reducedGain: EFFECT_DEFAULTS.reduced.flash }),
     voice: Object.freeze({ cast: 'sfx_field_deploy_repulsor', loop: 'sfx_field_loop_repulsor', finish: null }),
     icon: 'thumb:fortify_pylon',
     iconTone: 'hand',
@@ -683,7 +858,7 @@ export const POWER_IDENTITIES = Object.freeze({
     id: 'bomb',
     aliases: Object.freeze(['ordnance']),
     delivery: 'deploy',
-    picture: Object.freeze({ family: 'bomb', variant: 'bomb-payload', physical: 'payload', source: 'payload', receiver: 'detonation-site',
+    picture: Object.freeze({ family: 'bomb', variant: 'bomb-payload', physical: 'combustion', source: 'payload', receiver: 'detonation-site',
       charge: Object.freeze({ color: '#ff5a3c', periodS: 0.5, radius: 40, quietLevel: 0.32 }) }),
     voice: Object.freeze({ cast: 'sfx_power_bomb_signature', loop: 'sfx_bomb_blink_tick', finish: 'sfx_bomb_frag_burst' }),
     icon: 'thumb:bomb_frag',
@@ -708,7 +883,7 @@ export const POWER_IDENTITIES = Object.freeze({
     id: 'line',
     aliases: Object.freeze(['tether', 'massline']),
     delivery: 'tether',
-    picture: Object.freeze({ family: 'tether', variant: 'mass-line', physical: 'tension',
+    picture: Object.freeze({ family: 'tether', variant: 'mass-line', physical: 'massline',
       source: 'hitch', receiver: 'latch', slack: 0x39d0ff, overload: 0xff3030,
       thread: Object.freeze({ r: 0.49, g: 0.89, b: 1.0 }) }),
     voice: Object.freeze({ cast: 'sfx_massline_throw', loop: 'sfx_tether_strain_creak', finish: 'sfx_massline_release' }),
@@ -721,7 +896,7 @@ export const POWER_IDENTITIES = Object.freeze({
     id: 'telekinesis',
     aliases: Object.freeze(['tk']),
     delivery: 'selection',
-    picture: Object.freeze({ family: 'constraint', variant: 'vector-grip', physical: 'telekinesis',
+    picture: Object.freeze({ family: 'constraint', variant: 'vector-grip', physical: 'constraint',
       source: 'selection', receiver: 'caught-body',
       leading: Object.freeze([0.32, 1, 0.96]), trailing: Object.freeze([1, 0.44, 0.78]) }),
     voice: Object.freeze({ cast: 'sfx_tether_twang', loop: null, finish: null }),
@@ -746,7 +921,7 @@ export const POWER_IDENTITIES = Object.freeze({
     id: 'cloak',
     aliases: Object.freeze(['veil']),
     delivery: 'self',
-    picture: Object.freeze({ family: 'cloak', variant: 'quiet-veil', physical: 'phase',
+    picture: Object.freeze({ family: 'cloak', variant: 'quiet-veil', physical: 'time',
       source: 'hull', receiver: 'observer',
       engage: Object.freeze({ verb: 'disrupt', primitive: 'induction', color: 0x7996bd, life: 0.85 }),
       drop: Object.freeze({ verb: 'cut', primitive: 'connection', color: 0xaac8ef, life: 0.65 }),

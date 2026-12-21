@@ -144,55 +144,99 @@ export function partitionUpdateSystems(systems, { state = null, bus = null } = {
     catchupTickQueues.push([]);
   }
   const list = Array.isArray(systems) ? systems : [];
+  // Resolve each owner's schedule facts once, here at registration. Every list
+  // below (the unscoped queues, the per-mode partitions, the elapsed clocks)
+  // distributes from these facts in the same pass order, so membership and
+  // relative order are exactly the filter results they replace — without
+  // re-resolving clock, cadence and mode scope per list per mode.
+  const infos = [];
   for (let i = 0; i < list.length; i++) {
     const system = list[i];
     if (!system || typeof system.update !== 'function') continue;
+    const name = system.name;
     all.push(system);
     if (typeof system.drainTick === 'function') tickDrains.push(system);
-    const clock = getSystemClock(system.name);
+    const clock = getSystemClock(name);
+    const period = systemCadenceTicks(name);
+    const phase = period > 1 ? systemCadencePhase(name) : 0;
+    // runsOnExtraStep(clock, mode, name) with the mode resolved per clock:
+    // table/calendar always run on an extra step; near runs on extra steps
+    // only in SWARM, or everywhere when cadenced slower than every tick.
+    const extraPrimary = clock === SYSTEM_CLOCK.TABLE || clock === SYSTEM_CLOCK.CALENDAR
+      || (clock === SYSTEM_CLOCK.NEAR && period > 1);
+    const extraSwarm = extraPrimary || clock === SYSTEM_CLOCK.NEAR;
+    const cohort = clock === SYSTEM_CLOCK.CALENDAR ? calendarCohortTickMod(name) : -1;
+    infos.push({ system, name, clock, period, phase, cohort, extraPrimary, extraSwarm, scans: systemScans(name) });
     if (clock === SYSTEM_CLOCK.TABLE) table.push(system);
-    const extra = runsOnExtraStep(clock, SIM_MODE.UNSCOPED, system.name);
-    if (extra) tableCalendar.push(system);
+    if (extraPrimary) tableCalendar.push(system);
     if (clock === SYSTEM_CLOCK.CALENDAR) {
       calendar.push(system);
-      tickQueues[calendarCohortTickMod(system.name)].push(system);
-      catchupTickQueues[calendarCohortTickMod(system.name)].push(system);
+      tickQueues[cohort].push(system);
+      catchupTickQueues[cohort].push(system);
     } else {
       combat.push(system);
       // ENGINE job 6: a cadenced owner (manifest SYSTEM_CADENCE_TICKS) sits only in the tick
       // queues of its fixed phase; everything else runs every tick.
-      const period = systemCadenceTicks(system.name);
-      const phase = systemCadencePhase(system.name);
       if (period > 1) cadenced.push(system);
-      for (let m = 0; m < CALENDAR_CLOCK_PERIOD_TICKS; m++) {
-        if (period > 1 && m % period !== phase) continue;
-        tickQueues[m].push(system);
-        if (extra) catchupTickQueues[m].push(system);
+      if (period > 1) {
+        for (let m = phase; m < CALENDAR_CLOCK_PERIOD_TICKS; m += period) {
+          tickQueues[m].push(system);
+          if (extraPrimary) catchupTickQueues[m].push(system);
+        }
+      } else {
+        for (let m = 0; m < CALENDAR_CLOCK_PERIOD_TICKS; m++) {
+          tickQueues[m].push(system);
+          if (extraPrimary) catchupTickQueues[m].push(system);
+        }
       }
     }
   }
 
-  // Pre-filter partitioned queues per scheduling mode for zero-overhead dispatch during step().
+  // Pre-partitioned queues per scheduling mode for zero-overhead dispatch during step().
   // DOCKED is a frozen-world label, not a scheduling scope: presentationFreeze skips the full
   // tick while it holds, so it deliberately has no queue here (E3 review F4). YARD is a live
   // working state - the player is towing in the yard - so it gets the flight-equivalent queue.
+  // One pass per mode over the registration facts: each mode list keeps `all` order,
+  // and the catch-up queues filter the primary order in place (never append), so a
+  // due near owner keeps its authored slot instead of running after save.
   const modePartitions = Object.create(null);
   for (const mode of ALL_SIM_MODES) {
-    const filterFn = (s) => systemRunsInMode(s.name, mode);
-    const mAll = all.filter(filterFn);
-    const mTable = table.filter(filterFn);
-    const mCombat = combat.filter(filterFn);
-    const mCalendar = calendar.filter(filterFn);
-    // Filter the already-ordered primary queue. Appending the due near owners would
-    // run combatOutcome after save and publish a different fight on a slow frame.
-    const keepExtra = (s) => runsOnExtraStep(getSystemClock(s.name), mode, s.name);
-    const mTableCalendar = mAll.filter(keepExtra);
+    const mAll = [];
+    const mTable = [];
+    const mCombat = [];
+    const mCalendar = [];
+    const mTableCalendar = [];
     const mTickQueues = [];
     const mCatchupTickQueues = [];
     for (let m = 0; m < CALENDAR_CLOCK_PERIOD_TICKS; m++) {
-      const primary = tickQueues[m].filter(filterFn);
-      mTickQueues.push(primary);
-      mCatchupTickQueues.push(primary.filter(keepExtra));
+      mTickQueues.push([]);
+      mCatchupTickQueues.push([]);
+    }
+    for (const info of infos) {
+      if (!systemRunsInMode(info.name, mode)) continue;
+      const { system, clock, period, phase, cohort } = info;
+      const extra = mode === SIM_MODE.SWARM ? info.extraSwarm : info.extraPrimary;
+      mAll.push(system);
+      if (clock === SYSTEM_CLOCK.TABLE) mTable.push(system);
+      if (extra) mTableCalendar.push(system);
+      if (clock === SYSTEM_CLOCK.CALENDAR) {
+        mCalendar.push(system);
+        mTickQueues[cohort].push(system);
+        if (extra) mCatchupTickQueues[cohort].push(system);
+      } else {
+        mCombat.push(system);
+        if (period > 1) {
+          for (let m = phase; m < CALENDAR_CLOCK_PERIOD_TICKS; m += period) {
+            mTickQueues[m].push(system);
+            if (extra) mCatchupTickQueues[m].push(system);
+          }
+        } else {
+          for (let m = 0; m < CALENDAR_CLOCK_PERIOD_TICKS; m++) {
+            mTickQueues[m].push(system);
+            if (extra) mCatchupTickQueues[m].push(system);
+          }
+        }
+      }
     }
     modePartitions[mode] = {
       all: mAll,
@@ -212,12 +256,11 @@ export function partitionUpdateSystems(systems, { state = null, bus = null } = {
   // The stepper binds these once per owner. Full-rate rows carry no clock.
   const timedOwners = new Set([...calendar, ...cadenced]);
   const clocks = new Map();
-  for (const system of all) {
-    const scans = systemScans(system.name);
-    const timed = timedOwners.has(system);
-    if (timed || scans) clocks.set(system, {
-      timed, dt: 0, scans, period: systemCadenceTicks(system.name), work: scans ? Object.create(null) : undefined,
-      pending: scans?.map(() => 0), epoch: null, lastTick: -1,
+  for (const info of infos) {
+    const timed = timedOwners.has(info.system);
+    if (timed || info.scans) clocks.set(info.system, {
+      timed, dt: 0, scans: info.scans, period: info.period, work: info.scans ? Object.create(null) : undefined,
+      pending: info.scans?.map(() => 0), epoch: null, lastTick: -1,
     });
   }
   let clockRecords = new WeakMap();

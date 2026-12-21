@@ -90,9 +90,9 @@ test('every centre piece is a child of the one column; none is its own layer', (
   for (const k of ['calls', 'shatter', 'slam', 'tally', 'card', 'bossDown']) {
     assert.equal(h.dom[k].parentNode, col, `${k} rides the column`);
   }
-  // FX-20: the boss bar and the chain are retained plates on the run display, never this lane.
-  assert.equal(h.dom.boss, undefined, 'no second boss bar in the transient lane');
-  assert.equal(h.dom.hero, undefined, 'no second chain meter in the transient lane');
+  for (const k of ['hero', 'boss']) {
+    assert.equal(k in h.dom, false, `the run plate owns the standing ${k} readout; this layer is transient only`);
+  }
   swarmJuiceHud.destroy();
 });
 
@@ -113,7 +113,7 @@ test('Iron Maw’s live opening clears incidental callouts and does not replay t
   fight.phase = 'recovery';
   fight.recovery = { beatId: 'port_battery', startedAt: fight.clock };
   h.tick();
-  assert.equal(swarmChainBridge.bossHp?.name, 'Iron Maw', 'boss health stays published for the run display');
+  assert.equal(swarmChainBridge.bossHp?.name, 'Iron Maw', 'the run plate still has the boss to draw');
   assert.equal(h.dom.calls.hidden, true, 'a lingering callout yields to the opening');
   h.emit('swarm:announce', { kind: 'collateral', text: 'COLLATERAL ×2' });
   h.tick();

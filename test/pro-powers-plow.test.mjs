@@ -125,13 +125,16 @@ test('P8: bow prongs use the measured hull extent, without changing the body', (
   assert.equal(body.radius, 14);
 });
 
-test('P8: arc reseeding uses six-tick epochs and body identity with fixed endpoints', () => {
-  const a = new Float32Array(10), b = new Float32Array(10);
-  writePlowArc(a, 3, 5, 70, 30, 0, 27);
-  for (let tick = 1; tick < 6; tick++) { writePlowArc(b, 3, 5, 70, 30, tick, 27); assert.deepEqual(b, a); }
-  writePlowArc(b, 3, 5, 70, 30, 6, 27); assert.notDeepEqual(b, a);
-  assert.deepEqual([b[0], b[1], b[8], b[9]], [3, 5, 70, 30]);
-  writePlowArc(b, 3, 5, 70, 30, 0, 28); assert.notDeepEqual(b, a);
+test('Plow compression yields only the inner knee and keeps both open tips fixed', () => {
+  const scoop = { x: 7, z: 10, dx: 0, dz: 1, reach: 170, spread: 80 };
+  for (const side of [-1, 1]) {
+    const arc = load => writePlowArc(new Float32Array(10), 3, 5, 7, 90, 20, side, scoop, load);
+    const loose = arc(0), loaded = arc(1);
+    assert.equal(loose[3] - loaded[3], 6);
+    assert.deepEqual([...loaded.slice(0, 2)], [3, 5]);
+    assert.deepEqual([...loaded.slice(8)], [7 - side * 80, 180]);
+    assert.deepEqual(loaded.slice(4, 6), loose.slice(4, 6));
+  }
 });
 
 test('P8: launch reuses its one bow source for .15 s and all launched rocks trail for 3 s', () => {

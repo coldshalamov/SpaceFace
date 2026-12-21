@@ -10,7 +10,7 @@ const TYPE = Object.freeze({
   mining: ['Claim', 'Dust seals stay shut until the assay crew clears the lock.', 530, .10],
   fab: ['Foundry', 'Tool lockers close at the bell. Count your fingers before signing.', 620, .12],
   military: ['Watch', 'Visitors remain inside the marked lanes. No exceptions for rank.', 980, .055],
-  black_market: ['Backstairs', 'No names over the public address. Settle your berth before leaving.', 360, .09],
+  blackmarket: ['Backstairs', 'No names over the public address. Settle your berth before leaving.', 360, .09],
   research: ['Survey', 'Samples travel sealed. If the seal is talking, call containment.', 720, .065],
 });
 

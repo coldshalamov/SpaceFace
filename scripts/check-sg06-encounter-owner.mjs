@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import assert from 'node:assert/strict';
 
 import { ContactKind } from '../src/ai/contracts.js';
@@ -147,7 +148,7 @@ function makeHarness(seed) {
   runtime.aiEncounter.init(ctx);
   const player = helpers.spawnEntity(makeShipSpec({ team: 0, x: 25, z: -15, role: 'player_anchor' }));
   state.playerId = player.id;
-  state.spatialHash.rebuild(state.entityList);
+  buildStepSpatialQuery(state);
   return runtime;
 }
 

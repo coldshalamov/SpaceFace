@@ -1,3 +1,5 @@
+import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { entityIndexFresh } from '../core/entityQuery.js';
 import { isLatchActor } from '../data/latchNineIdentity.js';
 import { TALLY_THREE } from '../data/tallyThree.js';
 import { adventureReactivePlaceKeyForEntity } from './adventureReactivePlaceReserve.js';
@@ -150,8 +152,13 @@ export function createAdventurePlacePictureCollector() {
     const dressing = world.dressing;
     if (dressing && !Array.isArray(dressing.rows)) return unavailable('Adventure dressing table is unavailable');
     const index = state.entityIndex;
-    const liveIndex = index?.ready === true && index.bySectorId instanceof Map;
-    const liveRows = liveIndex ? index.bySectorId.get(sectorId) ?? emptyBucket : state.entityList;
+    const list = state.entityList;
+    const listLength = Array.isArray(list) ? list.length : -1;
+    // Synthetic indexes publish only their lane. The engine index must also
+    // cover this exact roster before it can exclude any live places.
+    const liveIndex = index?.ready === true && index.bySectorId instanceof Map
+      && (!entityIndexMarked(index) || entityIndexFresh(state));
+    const liveRows = liveIndex ? index.bySectorId.get(sectorId) ?? emptyBucket : list;
     const unhomed = liveIndex ? index.bySectorId.get(null) ?? emptyBucket : emptyBucket;
     if (!liveRows) return unavailable('Adventure live place source is unavailable');
 
@@ -171,12 +178,13 @@ export function createAdventurePlacePictureCollector() {
     const membershipVersion = index?.laneVersions?.sectorMemberships;
     if (!liveIndex || liveCache?.index !== index || liveCache?.rowsSource !== liveRows
       || liveCache?.unhomedSource !== unhomed || liveCache?.enterSerial !== enterSerial
-      || liveCache?.version !== liveVersion || liveCache?.membershipVersion !== membershipVersion) {
+      || liveCache?.version !== liveVersion || liveCache?.membershipVersion !== membershipVersion
+      || liveCache?.sourceLength !== listLength) {
       const home = collectRows(liveRows, sectorId, !liveIndex);
       const other = collectRows(unhomed, sectorId, true);
       liveCache = {
         index, rowsSource: liveRows, unhomedSource: unhomed, enterSerial,
-        version: liveVersion, membershipVersion,
+        version: liveVersion, membershipVersion, sourceLength: listLength,
         reason: home.reason ?? other.reason,
         rows: home.rows && other.rows ? home.rows.concat(other.rows) : [],
       };

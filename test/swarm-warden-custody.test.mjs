@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
@@ -43,7 +44,7 @@ function fixture(t) {
   function step(tick) {
     state.tick = tick;
     state.simTime = tick / 60;
-    state.spatialHash.rebuild(state.entityList);
+    buildStepSpatialQuery(state);
     const frame = sim.helpers.aiSensors.frameFor(guard.id, tick);
     const doctrine = runtime.update({ tick, entityId: guard.id,
       doctrineId: CombatDoctrineId.ESCORT_SCREEN, perception: frame, directive });
@@ -151,7 +152,7 @@ function openUmbrella(t) {
   function step(tick) {
     state.tick = tick;
     state.simTime = tick / 60;
-    state.spatialHash.rebuild(state.entityList);
+    buildStepSpatialQuery(state);
     return guards.filter(guard => guard.alive).map(guard => {
       const frame = helpers.aiSensors.frameFor(guard.id, tick);
       const doctrine = runtime.update({ tick, entityId: guard.id,
@@ -249,7 +250,7 @@ test('production Anchor timing keeps the announced active window and caps close-
     lootTableId: 'field_anchor_controller', ai: { forcePlayerTarget: true,
       combatDoctrineId: CombatDoctrineId.FIELD_ANCHOR_CONTROLLER, roe: 'weapons_free',
       activity: { kind: 'attack_run', reason: 'survival_wave', targetId: h.player.id, startedTick: 0 } } }));
-  h.state.spatialHash.rebuild(h.state.entityList);
+  buildStepSpatialQuery(h.state);
   const frame = h.sim.helpers.aiSensors.frameFor(anchor.id, 0);
   assert.equal(frame.self.swarmSpecialistKind, 'anchor');
   const runtime = new CombatDoctrineRuntime({ seed: 4242 });
@@ -278,7 +279,7 @@ test('production Jackal doctrine retains the complete release window for its fin
     lootTableId: 'mine_layer_jackal', ai: { forcePlayerTarget: true,
       combatDoctrineId: CombatDoctrineId.MINE_LAYER_WAKE, roe: 'weapons_free',
       activity: { kind: 'attack_run', reason: 'survival_wave', targetId: h.player.id, startedTick: 0 } } }));
-  h.state.spatialHash.rebuild(h.state.entityList);
+  buildStepSpatialQuery(h.state);
   const frame = h.sim.helpers.aiSensors.frameFor(jackal.id, 0);
   assert.equal(frame.self.swarmSpecialistKind, 'jackal');
   const runtime = new CombatDoctrineRuntime({ seed: 4242 });

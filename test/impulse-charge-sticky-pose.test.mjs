@@ -5,6 +5,12 @@ import {
   impulseCharges,
   resolveImpulseChargeCapacity,
 } from '../src/systems/impulseCharges.js';
+import {
+  buildStepSpatialQuery,
+  hasStepSpatialQuery,
+  syncStepSpatialQuery,
+} from '../src/core/spatialQuery.js';
+import { IMPULSE_CHARGES } from '../src/data/impulseCharges.js';
 
 function entity(id, type, x, z, rot = 0) {
   return {
@@ -137,4 +143,146 @@ test('Impulse Charge Rack raises the live deployment limit from four to eight', 
   assert.equal(fitted.charges[0].alive, true,
     'the fitted rack keeps all four existing charges when the fifth is thrown');
   assert.equal(fitted.state.entityList.filter((entry) => entry.type === 'charge' && entry.alive).length, 5);
+});
+
+// Q05 — the repulsion batch must collect every trap's candidates before the first
+// detonation resolves. The receipt listener below stands in for the blast owners
+// (physics knockback / damage) reacting to a detonation mid-batch: it knocks the
+// second zone's intruder INTO the later trap's ring. A published batch gathered
+// that trap before the knockback, so it stays unfired this tick; the preserved
+// cold fallback gathers per trap and still fires it. Both runs move a collider
+// onto the exact trigger boundary in the same step (sync after motion published).
+test('repulsion traps collect all candidates before resolving any trap', () => {
+  const trapDef = IMPULSE_CHARGES.charge_repulsion_trap;
+  const boundary = trapDef.triggerRadius + 6; // intruder radius 6: the exact <= edge
+
+  function trapWorld() {
+    const ship = (id, x, z, team, collides) => {
+      const e = entity(id, 'ship', x, z);
+      e.team = team; e.collides = collides; e._physicsPartition = 1;
+      e.mass = 16; e.combatSpeed = 210; e.data = {};
+      return e;
+    };
+    const trap = (id, x, z, armed, spawnedAt) => {
+      const e = entity(id, 'charge', x, z);
+      e.team = 1; e.collides = false; e.mass = 0.5;
+      e.data = {
+        chargeId: 'charge_repulsion_trap', ownerId: 99, spawnedAt, armed,
+        hostId: null, localOffset: null, localRot: null,
+      };
+      return e;
+    };
+    const player = ship(99, 5000, 5000, 1, true);
+    const boundaryIntruder = ship(101, 300, 0, 2, true); // moved onto the boundary below
+    const knockedIntruder = ship(102, 1000 + boundary, 0, 2, true); // trap A boundary, trap B outside
+    // Also supplied by the proximity census. It is outside B at gather time
+    // even though A's blast will move it into B before B resolves.
+    knockedIntruder._physicsPartition = 0;
+    const friendly = ship(103, 2010, 0, 1, true); // trap team's own hull, inside its trap's ring
+    const ghost = ship(104, 3010, 0, 2, false); // enemy hull that is not a collider
+    const host = ship(301, 4000, 3900, 2, true);
+    host.rot = 0.2;
+    const t1 = trap(201, 0, 0, true, 0);
+    const t2 = trap(202, 20, 0, true, 0); // overlaps t1; the boundary intruder is inside both
+    const tUnarmed = trap(203, 30, 0, false, 10); // age 0 < arming delay at simTime 10
+    const trapA = trap(204, 1000, 0, true, 0);
+    const trapB = trap(205, 1120, 0, true, 0); // intruder starts 62 > boundary away: outside
+    const tFriendly = trap(206, 2000, 0, true, 0);
+    const tGhost = trap(207, 3000, 0, true, 0);
+    const sticky = entity(302, 'charge', 0, 0);
+    sticky.team = 1; sticky.collides = false; sticky.mass = 0.5;
+    sticky.data = {
+      chargeId: 'charge_standard', ownerId: 99, spawnedAt: 0, armed: true,
+      hostId: host.id, localOffset: { x: 6, z: 0 }, localRot: 0.3,
+    };
+    const entityList = [player, boundaryIntruder, knockedIntruder, friendly, ghost, host,
+      t1, t2, tUnarmed, trapA, trapB, tFriendly, tGhost, sticky];
+    const state = {
+      simTime: 10, tick: 600, playerId: 99, player: { tether: { active: false } },
+      entityList,
+      entities: new Map(entityList.map((row) => [row.id, row])),
+    };
+    const events = [];
+    let knocked = false;
+    const system = Object.create(impulseCharges);
+    system.state = state;
+    system._resetChainState();
+    system._stickScratch = [];
+    system.helpers = {};
+    system.bus = {
+      emit(name, payload) {
+        events.push({ name, payload });
+        if (name === 'charge:detonated' && payload?.id === trapA.id && !knocked) {
+          knocked = true;
+          // The blast reaction lands while trap B is still unresolved: the
+          // intruder arrives on trap B's exact boundary.
+          knockedIntruder.pos.x = 1120 - boundary;
+        }
+      },
+    };
+    return {
+      boundaryIntruder, knockedIntruder, host, sticky, tUnarmed, trapB, tFriendly, tGhost,
+      state, system, events,
+      traps: { t1, t2, trapA },
+    };
+  }
+
+  function drive(world, published) {
+    const { state, system, boundaryIntruder, host } = world;
+    if (published) {
+      buildStepSpatialQuery(state);
+      assert.equal(hasStepSpatialQuery(state), true, 'step grid published after the real roster is in place');
+    }
+    // Same-step motion onto the exact boundary (and the sticky host's new pose),
+    // refit into the published grid before the consumer runs.
+    boundaryIntruder.pos.x = boundary; boundaryIntruder.pos.z = 0;
+    host.pos.x = 4010; host.pos.z = 3990; host.rot = 1.1; host.vel = { x: 3, z: -2 };
+    if (published) syncStepSpatialQuery(state, 1 / 60);
+    const rosterBefore = state.entityList.map((row) => row.id);
+    system._tickCharges(1 / 60, state);
+    assert.deepEqual(state.entityList.map((row) => row.id), rosterBefore,
+      'the borrowed roster is never mutated or reordered by gathers');
+    return world.events.filter((e) => e.name === 'charge:detonated').map((e) => e.payload.id);
+  }
+
+  function assertStickyPose(world) {
+    const { host, sticky } = world;
+    const expectedX = host.pos.x + 6 * Math.cos(host.rot);
+    const expectedZ = host.pos.z + 6 * Math.sin(host.rot);
+    assert.ok(Math.abs(sticky.pos.x - expectedX) < 1e-9 && Math.abs(sticky.pos.z - expectedZ) < 1e-9,
+      'sticky plate keeps its attached pose on the moved host');
+    assert.ok(Math.abs(sticky.rot - (host.rot + 0.3)) < 1e-9, 'sticky plate keeps its attached rotation');
+    assert.deepEqual({ x: sticky.vel.x, z: sticky.vel.z }, { x: host.vel.x, z: host.vel.z });
+  }
+
+  // Published: boundary collider fires both overlapping traps in charge order;
+  // the knocked-in intruder was not gathered for trap B, so trap B stays unfired;
+  // friendly-only and noncollider-only traps stay unfired; nothing fires twice.
+  const pub = trapWorld();
+  const pubDetonated = drive(pub, true);
+  assert.deepEqual(pubDetonated, [pub.traps.t1.id, pub.traps.t2.id, pub.traps.trapA.id],
+    'published trigger order is the eligible charge order');
+  assert.equal(new Set(pubDetonated).size, pubDetonated.length, 'no trap detonates twice in one tick');
+  assert.equal(pub.traps.t1.alive, false);
+  assert.equal(pub.traps.t2.alive, false);
+  assert.equal(pub.knockedIntruder.pos.x, 1120 - boundary,
+    'the knockback really landed inside trap B\'s ring during the batch');
+  assert.equal(pub.trapB.alive, true,
+    'trap B gathered before the knockback and does not fire on the knocked-in intruder');
+  assert.equal(pub.tUnarmed.alive, true, 'unarmed trap does not fire');
+  assert.equal(pub.tUnarmed.data.armed, false, 'unarmed trap is not armed early by the gather');
+  assert.equal(pub.tFriendly.alive, true, 'friendly-only trap does not fire');
+  assert.equal(pub.tGhost.alive, true, 'noncollider does not trip a trap on the published path');
+  assertStickyPose(pub);
+
+  // Cold fallback preserved: same boundary/overlap order, but the per-trap
+  // gather sees the knocked-in intruder (and the noncollider) as before.
+  const cold = trapWorld();
+  const coldDetonated = drive(cold, false);
+  assert.deepEqual(coldDetonated,
+    [cold.traps.t1.id, cold.traps.t2.id, cold.traps.trapA.id, cold.trapB.id, cold.tGhost.id],
+    'cold fallback keeps its legacy per-trap gather and trigger order');
+  assert.equal(cold.tUnarmed.alive, true, 'cold: unarmed trap does not fire');
+  assert.equal(cold.tFriendly.alive, true, 'cold: friendly-only trap does not fire');
+  assertStickyPose(cold);
 });

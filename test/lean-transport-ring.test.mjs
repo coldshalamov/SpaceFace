@@ -19,6 +19,16 @@ import {
   decodeSimEventRecords,
 } from '../src/core/simEventRing.js';
 import { createLeanTurnPublisher } from '../src/core/leanTurnPublish.js';
+import { createLeanTransport } from '../src/core/leanTransport.js';
+import {
+  createRenderTable,
+  createRenderTableReader,
+  createRenderTableWriter,
+} from '../src/core/renderTable.js';
+import {
+  createRequiredCombatOutcomeConsumer,
+  createRequiredCombatOutcomeProducer,
+} from '../src/runtime/requiredCombatOutcomes.js';
 import { buildSimInitParts, buildSimInitPayload } from '../src/runtime/simWorkerChannel.js';
 
 const MODULE_PATH = fileURLToPath(new URL('../src/core/simEventRing.js', import.meta.url));
@@ -183,6 +193,270 @@ test('writeEvent routes hot bus events to their binary kind and keeps the type',
   assert.deepEqual(got[0].payload, KILL);
   assert.deepEqual(got[1].payload, IMPACT);
   assert.deepEqual(got[2].payload, DAMAGE);
+});
+
+test('TX02 one-pass tail: slot-zero, unsupported known slots, toString, bus-only and no-tail rows keep wire order on ring and spill', () => {
+  const fullDamage = { ...DAMAGE, toString: 'damage-toString' };
+  const interleavedDamage = {
+    extraB: 'second-extra',
+    tick: { odd: true },
+    attackerId: 9007199254740991,
+    amount: 18,
+    pos: { x: 5, z: 6 },
+    toString: 'tail-toString',
+    extraA: [1, 2],
+    targetId: 33,
+    hullDamage: 8,
+    shieldHit: true,
+  };
+  const spawnRow = {
+    v: 2, entityId: 55, type: 'ship', alive: true, x: -0,
+    extraSpawn: { flag: true },
+  };
+  const killUnsupported = {
+    id: 77, pos: { x: 1, y: 2, z: 3, w: 4 }, type: 'ship', claimId: 'claim-77', extraKill: true,
+  };
+  const commandNoTail = { lifecycleGeneration: 3, tick: 812, sequence: 4410 };
+  const busOnly = { text: 'hi', toString: 'bus-toString', extra: [1, 2] };
+
+  const cases = [
+    {
+      emit: (producer) => producer.writeRecord(EVENT_KIND.DAMAGE, 11, fullDamage),
+      kind: EVENT_KIND.DAMAGE, type: 'combat:damage', payload: fullDamage,
+      // Binary slots in schema order, then tail keys (channels/before/after/origin
+      // unsupported-or-extra, then the appended toString) in enumeration order.
+      keys: [
+        'attackerId', 'targetId', 'amount', 'shieldDamage', 'armorDamage', 'hullDamage',
+        'subsystemDamage', 'shieldHit', 'armorHit', 'hullHit', 'dominantLayer', 'brokeShield',
+        'shieldAbsorbed', 'isPlayer', 'pos', 'approach', 'normal', 'factionId', 'factionLawful',
+        'targetHostileToPlayer', 'subsystemId', 'weaponId', 'targetGeneration', 'tick',
+        'impactorId', 'impactorGeneration',
+        'channels', 'before', 'after', 'origin', 'toString',
+      ],
+    },
+    {
+      emit: (producer) => producer.writeRecord(EVENT_KIND.DAMAGE, 12, interleavedDamage),
+      kind: EVENT_KIND.DAMAGE, type: 'combat:damage', payload: interleavedDamage,
+      keys: ['attackerId', 'targetId', 'amount', 'hullDamage', 'shieldHit', 'pos', 'extraB', 'tick', 'toString', 'extraA'],
+    },
+    {
+      emit: (producer) => producer.writeRecord(EVENT_KIND.SPAWN, 13, spawnRow),
+      kind: EVENT_KIND.SPAWN, type: null, payload: spawnRow,
+      keys: ['v', 'entityId', 'type', 'alive', 'x', 'extraSpawn'],
+    },
+    {
+      emit: (producer) => producer.writeRecord(EVENT_KIND.KILL, 14, killUnsupported),
+      kind: EVENT_KIND.KILL, type: 'entity:killed', payload: killUnsupported,
+      keys: ['id', 'type', 'claimId', 'pos', 'extraKill'],
+    },
+    {
+      emit: (producer) => producer.writeRecord(EVENT_KIND.COMMAND_APPLIED, 15, commandNoTail),
+      kind: EVENT_KIND.COMMAND_APPLIED, type: null, payload: commandNoTail,
+      keys: ['sequence', 'tick', 'lifecycleGeneration'],
+    },
+    {
+      emit: (producer) => producer.writeBusEvent('tx02:only-bus', 16, busOnly),
+      kind: EVENT_KIND.BUS_EVENT, type: 'tx02:only-bus', payload: busOnly,
+      keys: ['text', 'toString', 'extra'],
+    },
+  ];
+  const watched = [fullDamage, interleavedDamage, spawnRow, killUnsupported, commandNoTail, busOnly];
+  const keysBefore = watched.map((payload) => Object.keys(payload));
+
+  const verifyStream = (got, label) => {
+    assert.equal(got.length, cases.length, `${label}: record count`);
+    cases.forEach((want, i) => {
+      assert.equal(got[i].kind, want.kind, `${label} record ${i} kind`);
+      assert.equal(got[i].type, want.type, `${label} record ${i} type`);
+      assert.equal(got[i].seq, i, `${label} record ${i} seq`);
+      assert.deepEqual(got[i].payload, want.payload, `${label} record ${i} payload`);
+      assert.deepEqual(Object.keys(got[i].payload), want.keys, `${label} record ${i} field order`);
+    });
+    assert.equal(got[0].payload.attackerId, 9007199254740991, `${label}: slot-zero attackerId stays binary-exact`);
+    assert.equal(got[0].payload.toString, 'damage-toString', `${label}: own toString key rides the tail`);
+    assert.ok(Object.is(got[2].payload.x, -0), `${label}: spawn x keeps -0`);
+    assert.deepEqual(got[3].payload.pos, { x: 1, y: 2, z: 3, w: 4 }, `${label}: unsupported known slot rides the tail`);
+  };
+
+  // Shared ring delivery through the actual producer and consumer.
+  const ring = createSimEventRing({ capacity: 1 << 16, shared: true });
+  for (const want of cases) want.emit(ring.producer);
+  verifyStream(ring.consumer.drainAll(), 'ring');
+
+  // Spill-only delivery: the same encodes through takeSpill/acceptSpill and standalone decode.
+  const spillProducer = new SimEventRingProducer(null);
+  for (const want of cases) want.emit(spillProducer);
+  const batch = spillProducer.takeSpill();
+  assert.ok(batch, 'spill: records spilled');
+  const spillConsumer = new SimEventRingConsumer(null);
+  spillConsumer.acceptSpill(batch);
+  const fromSpill = spillConsumer.drainAll();
+  assert.ok(fromSpill.every((rec) => rec.spilled), 'spill: every record marked spilled');
+  verifyStream(fromSpill, 'spill');
+  verifyStream(decodeSimEventRecords(batch.bytes), 'spill-bytes');
+
+  watched.forEach((payload, i) => {
+    assert.deepEqual(Object.keys(payload), keysBefore[i], `input ${i} not mutated by encoding`);
+  });
+});
+
+test('TX03 direct spill: spill-only and sticky-shared records encode in place, a cyclic payload rewinds, growth keeps earlier records', async () => {
+  const cyclic = { a: 1 };
+  cyclic.self = cyclic;
+  const bigText = 'g'.repeat(9000); // > the spill ByteWriter's initial 4096 bytes: forces growth
+
+  // Detach the taken batch on a real MessageChannel transfer, exactly as the worker posts it.
+  const transferSpill = async (batch) => {
+    const { port1, port2 } = new MessageChannel();
+    try {
+      const arrived = new Promise((resolve) => port2.on('message', resolve));
+      port2.start();
+      port1.postMessage({ batch }, [batch.bytes]);
+      assert.equal(batch.bytes.byteLength, 0, 'transfer detaches the sender spill buffer');
+      const msg = await arrived;
+      assert.ok(msg.batch.bytes instanceof ArrayBuffer, 'received spill is an independent ArrayBuffer');
+      assert.ok(msg.batch.bytes.byteLength > 0, 'received spill carries the records');
+      return msg.batch;
+    } finally {
+      port1.close();
+      port2.close();
+    }
+  };
+
+  const expectRecord = (rec, seq, kind, type, label) => {
+    assert.equal(rec.seq, seq, `${label} seq`);
+    assert.equal(rec.kind, kind, `${label} kind`);
+    assert.equal(rec.type, type, `${label} type`);
+  };
+
+  // Spill-only producer (no ring header): every record is known to spill before encoding.
+  {
+    const producer = new SimEventRingProducer(null);
+    const consumer = new SimEventRingConsumer(null);
+    producer.writeBusEvent('tx03:first', 1, { ok: 'first' });
+    assert.doesNotThrow(() => producer.writeBusEvent('tx03:cyclic', 1, cyclic));
+    producer.writeBusEvent('tx03:big', 1, { blob: bigText });
+    assert.deepEqual(
+      {
+        pending: producer.diagnostics().spillPending,
+        spilledTotal: producer.diagnostics().spilledTotal,
+        encodeFailures: producer.diagnostics().encodeFailures,
+        recordsWritten: producer.diagnostics().recordsWritten,
+      },
+      { pending: 3, spilledTotal: 3, encodeFailures: 1, recordsWritten: 3 },
+      'spill-only counters after success / cyclic / growth',
+    );
+    const batch1 = producer.takeSpill();
+    assert.equal(batch1.count, 3);
+    assert.equal(batch1.firstSeq, 0);
+    const received1 = await transferSpill(batch1);
+    consumer.acceptSpill(received1);
+    const got1 = consumer.drainAll();
+    assert.equal(got1.length, 3, 'spill-only batch 1 delivered in full');
+    expectRecord(got1[0], 0, EVENT_KIND.BUS_EVENT, 'tx03:first', 'spill-only first');
+    assert.deepEqual(got1[0].payload, { ok: 'first' }, 'record before the cyclic survives the rewind');
+    expectRecord(got1[1], 1, EVENT_KIND.ENCODE_FAILED, 'tx03:cyclic', 'spill-only cyclic');
+    assert.equal(typeof got1[1].payload.error, 'string');
+    expectRecord(got1[2], 2, EVENT_KIND.BUS_EVENT, 'tx03:big', 'spill-only big');
+    assert.equal(got1[2].payload.blob, bigText, 'growth record decodes whole after the failed encode');
+    assert.ok(got1.every((rec) => rec.spilled), 'spill-only records are marked spilled');
+    assert.equal(decodeSimEventRecords(received1.bytes).length, 3, 'spill-only batch 1 decodes standalone');
+
+    // The next batch survives batch 1's transfer/detach of the (copied) taken bytes.
+    producer.writeBusEvent('tx03:after', 2, { ok: 'after' });
+    assert.doesNotThrow(() => producer.writeBusEvent('tx03:after-cyclic', 2, cyclic));
+    const batch2 = producer.takeSpill();
+    assert.equal(batch2.count, 2);
+    assert.equal(batch2.firstSeq, 3);
+    consumer.acceptSpill(await transferSpill(batch2));
+    const got2 = consumer.drainAll();
+    assert.equal(got2.length, 2, 'spill-only batch 2 delivered in full');
+    expectRecord(got2[0], 3, EVENT_KIND.BUS_EVENT, 'tx03:after', 'spill-only after');
+    assert.deepEqual(got2[0].payload, { ok: 'after' });
+    expectRecord(got2[1], 4, EVENT_KIND.ENCODE_FAILED, 'tx03:after-cyclic', 'spill-only after-cyclic');
+    assert.equal(producer.diagnostics().encodeFailures, 2);
+    assert.equal(producer.diagnostics().spilledTotal, 5);
+    assert.equal(consumer.diagnostics().delivered, 5);
+    assert.equal(consumer.diagnostics().tornReads, 0);
+    assert.equal(consumer.diagnostics().decodeFailures, 0);
+  }
+
+  // Shared ring with a sticky spill already open: after the opening (copied) spill, the next
+  // records are known to spill before encoding even though the ring has room.
+  {
+    const { buffer, producer, consumer } = createSimEventRing({ capacity: 1024, shared: true });
+    const header = new Int32Array(buffer, 0, 16);
+    producer.writeBusEvent('tx03:open', 0, { blob: 'o'.repeat(300) }); // > capacity / 4: copied spill opens the sticky batch
+    producer.writeBusEvent('tx03:first', 1, { ok: 'first' });
+    assert.doesNotThrow(() => producer.writeBusEvent('tx03:cyclic', 1, cyclic));
+    producer.writeBusEvent('tx03:big', 1, { blob: bigText });
+    assert.equal(producer.diagnostics().spillPending, 4, 'sticky batch holds every record');
+    assert.equal(producer.diagnostics().ringBytesWritten, 0, 'no sticky record took the ring');
+    assert.equal(Atomics.load(header, 10) >>> 0, 4, 'H_SPILLED counts direct and copied spills once each');
+    assert.equal(Atomics.load(header, 2) >>> 0, 4, 'H_WRITE_SEQ published after the direct spills');
+    const batch1 = producer.takeSpill();
+    assert.equal(batch1.count, 4);
+    assert.equal(batch1.firstSeq, 0);
+    consumer.acceptSpill(await transferSpill(batch1));
+    const got1 = consumer.drainAll();
+    assert.equal(got1.length, 4, 'sticky batch 1 delivered in full');
+    expectRecord(got1[0], 0, EVENT_KIND.BUS_EVENT, 'tx03:open', 'sticky open');
+    assert.equal(got1[0].payload.blob.length, 300);
+    expectRecord(got1[1], 1, EVENT_KIND.BUS_EVENT, 'tx03:first', 'sticky first');
+    assert.deepEqual(got1[1].payload, { ok: 'first' }, 'record before the cyclic survives the rewind');
+    expectRecord(got1[2], 2, EVENT_KIND.ENCODE_FAILED, 'tx03:cyclic', 'sticky cyclic');
+    assert.equal(typeof got1[2].payload.error, 'string');
+    expectRecord(got1[3], 3, EVENT_KIND.BUS_EVENT, 'tx03:big', 'sticky big');
+    assert.equal(got1[3].payload.blob, bigText, 'growth record decodes whole after the failed encode');
+    assert.ok(got1.every((rec) => rec.spilled), 'sticky batch records are marked spilled');
+
+    // Next batch: a small record takes the ring again now the sticky batch is taken, an oversized
+    // record opens a new spill, and the following record spills direct into that sticky batch.
+    producer.writeBusEvent('tx03:ring-again', 2, { ok: 'ring' });
+    producer.writeBusEvent('tx03:big2', 2, { blob: 'h'.repeat(9000) });
+    producer.writeBusEvent('tx03:sticky2', 2, { ok: 'sticky2' });
+    assert.equal(producer.diagnostics().spillPending, 2);
+    const batch2 = producer.takeSpill();
+    assert.equal(batch2.count, 2);
+    assert.equal(batch2.firstSeq, 5);
+    consumer.acceptSpill(await transferSpill(batch2));
+    const got2 = consumer.drainAll();
+    assert.equal(got2.length, 3, 'sticky batch 2 plus the ring record delivered in order');
+    expectRecord(got2[0], 4, EVENT_KIND.BUS_EVENT, 'tx03:ring-again', 'sticky ring-again');
+    assert.equal(got2[0].spilled, false, 'small record after takeSpill takes the ring again');
+    expectRecord(got2[1], 5, EVENT_KIND.BUS_EVENT, 'tx03:big2', 'sticky big2');
+    assert.equal(got2[1].payload.blob.length, 9000);
+    expectRecord(got2[2], 6, EVENT_KIND.BUS_EVENT, 'tx03:sticky2', 'sticky sticky2');
+    assert.deepEqual(got2[2].payload, { ok: 'sticky2' });
+    assert.ok(got2[1].spilled && got2[2].spilled, 'second sticky batch records are marked spilled');
+    assert.equal(producer.diagnostics().encodeFailures, 1);
+    assert.equal(producer.diagnostics().spilledTotal, 6);
+    assert.equal(consumer.diagnostics().delivered, 7);
+    assert.equal(consumer.diagnostics().tornReads, 0);
+    assert.equal(consumer.diagnostics().decodeFailures, 0);
+    assert.equal(Atomics.load(header, 2) >>> 0, producer.diagnostics().nextSeq, 'H_WRITE_SEQ tracks the next seq');
+  }
+
+  // stickySpill:false keeps the scratch-writer path even with a spill open: the next small record
+  // takes the ring and waits behind the in-flight spill gap instead of joining the spill.
+  {
+    const { producer, consumer } = createSimEventRing({ capacity: 1024, shared: true, stickySpill: false });
+    producer.writeBusEvent('tx03:open', 0, { blob: 'o'.repeat(300) });
+    producer.writeBusEvent('tx03:back-to-ring', 0, { ok: true });
+    assert.equal(producer.diagnostics().spillPending, 1, 'non-sticky spill stays a single record');
+    const batch = producer.takeSpill();
+    assert.equal(batch.count, 1);
+    assert.equal(consumer.drainAll().length, 0, 'ring record waits behind the missing spill');
+    assert.equal(consumer.diagnostics().waitingForSeq, 0);
+    consumer.acceptSpill(await transferSpill(batch));
+    const got = consumer.drainAll();
+    assert.equal(got.length, 2);
+    expectRecord(got[0], 0, EVENT_KIND.BUS_EVENT, 'tx03:open', 'non-sticky open');
+    assert.equal(got[0].spilled, true);
+    expectRecord(got[1], 1, EVENT_KIND.BUS_EVENT, 'tx03:back-to-ring', 'non-sticky back-to-ring');
+    assert.equal(got[1].spilled, false, 'non-sticky record is not hijacked into the spill');
+    assert.equal(consumer.diagnostics().tornReads, 0);
+  }
 });
 
 test('hot schemas fit the tag table and have no duplicate keys', () => {
@@ -766,4 +1040,249 @@ test('production init ring overflow spills onto a real MessageChannel in exact F
   assert.equal(diag.staleSpillDrops, 0);
   assert.equal(diag.epochSkippedRecords, 0);
   assert.equal(receivedMessages.length, 1);
+});
+
+// ---- LIFE-27: publish each picture behind its durable event prefix --------------------------
+
+test('LIFE-27: the RTB2 word carries the last required durable sequence, not a retained count', () => {
+  const table = createRenderTable({ capacity: 8, shared: false });
+  const writer = createRenderTableWriter(table);
+  const reader = createRenderTableReader(table);
+  const body = {
+    id: 1, type: 'ship', alive: true, pos: { x: 1, y: 0, z: 2 }, vel: { x: 0, y: 0, z: 0 },
+    rot: 0, bank: 0, pitch: 0, angVel: 0, hull: 10, hullMax: 10, occupantGeneration: 3,
+  };
+  const state = { entities: new Map([[1, body]]), tick: 1, simTime: 1 / 60, playerId: 1 };
+  writer.writeTick(state, 1, 1 / 60, 0, null, { requiredDurableSequence: 7, ringSeq: 1234 });
+  let slot = reader.latest({}).slot;
+  assert.equal(slot.requiredDurableSequence, 7, 'last required durable sequence, published inside the seqlock');
+  assert.equal(slot.ringSeq, 1234, 'exclusive event cursor');
+  assert.equal(slot.retained, undefined, 'the retained-count interpretation is gone');
+  state.tick = 2;
+  state.simTime = 2 / 60;
+  writer.writeTick(state, 2, 2 / 60, 0, null, {});
+  slot = reader.latest({}).slot;
+  assert.equal(slot.requiredDurableSequence, 0, 'sequence zero requires nothing (fresh incarnation)');
+  assert.equal(slot.ringSeq, 0, 'no ring boundary stamped');
+});
+
+function life27Journal() {
+  let write = 0;
+  return {
+    applyPack(pack) { write = pack.end; },
+    applyRebuildPack({ end }) { write = end; return []; },
+    getWriteSequence: () => write,
+    getRebuildGeneration: () => 1,
+    visitRange() {},
+  };
+}
+
+function life27Rig(capacity = 1024, initialSeq = 0, tableReader = null) {
+  const buffer = createSimEventRingBuffer({ capacity, shared: true, initialSeq });
+  const producer = new SimEventRingProducer(buffer);
+  const consumer = new SimEventRingConsumer(buffer);
+  const publisher = createLeanTurnPublisher(producer);
+  const stream = [];
+  const lane = {
+    lifecycleGeneration: () => 0,
+    applyOpen(d) { stream.push(['open', d.sequence]); },
+    applySpawnInfo(info) { stream.push(['spawn', info.entityId]); },
+    destroyEntities(ids) { stream.push(['destroy', ...ids]); },
+    retireMissingFullRebuild() {}, applyWeaponVfx() {}, applyVitals() {},
+    applyPre(d) { stream.push(['pre', d.sequence]); },
+    reconcile() {}, takeEventBatch: () => ({ skip: null, stale: 0 }),
+    beginEvents() { stream.push(['begin']); },
+    endEvents() { stream.push(['end']); },
+    replayEvent(ev) { stream.push(['event', ev.t, ev.p?.n]); },
+    applyPost(d) { stream.push(['post', d.sequence ?? `cmd:${d.commandSequence}`, d.domainUpdates?.length ?? 0]); },
+    closeTurn(arg) { stream.push(['close', arg.durable?.sequence ?? null, arg.tick]); },
+    pushCompletedTick(rec) { stream.push(['completed', rec.tick]); },
+  };
+  const transport = createLeanTransport({
+    consumer, tableReader, journal: life27Journal(), entities: new Map(), lane, now: () => 0,
+  });
+  return { buffer, producer, consumer, publisher, stream, transport };
+}
+
+function drainAllTransport(transport) {
+  for (let guard = 0; transport.hasPendingWork() && guard < 50; guard++) transport.drain(Infinity);
+}
+
+function life27Reply(tick, id, n, events) {
+  return {
+    tick, stateTick: tick, simTime: tick / 60, lifecycleGeneration: 0, commandSequence: n,
+    spawnInfos: [{ entityId: id, type: 'ship', alive: true, x: 0, z: 0 }],
+    events,
+    domainUpdates: [{ segs: ['fuel'], v: tick }],
+  };
+}
+
+test('LIFE-27: a slot is not ready while its turn spill is delayed, then applies exactly once', () => {
+  const rig = life27Rig();
+  const msg = rig.publisher.publish(life27Reply(7, 42, 1, [
+    { t: 'entity:killed', p: { n: 1, id: 42, blob: 'x'.repeat(900) } },
+  ]), false);
+  assert.ok(msg && msg.sequence === 1 && msg.spill && msg.spill.count >= 1,
+    'one durable turn whose kill record spilled');
+  const slot = { valid: true, requiredDurableSequence: 1, ringSeq: 0 };
+  assert.equal(rig.transport.slotReady(slot), false, 'durable not received yet');
+  const delayedSpill = msg.spill;
+  const noSpill = { ...msg };
+  delete noSpill.spill;
+  rig.transport.receiveDurable(noSpill);
+  rig.transport.drain(Infinity);
+  assert.equal(rig.transport.slotReady(slot), false, 'post still in the delayed spill');
+  assert.ok(!rig.stream.some(r => r[0] === 'event'), 'kill event not replayed early');
+  rig.transport.receiveDurable({ kind: msg.kind, sequence: 0, ringEpoch: msg.ringEpoch, spill: delayedSpill });
+  drainAllTransport(rig.transport);
+  assert.equal(rig.transport.slotReady(slot), true, 'durable prefix applied');
+  assert.deepEqual(rig.stream.filter(r => r[0] === 'event'), [['event', 'entity:killed', 1]],
+    'destruction exactly once');
+  assert.deepEqual(rig.stream.filter(r => r[0] === 'post'), [['post', 1, 1]],
+    'award-bearing post (domainUpdates) exactly once');
+  assert.equal(rig.transport.diagnostics().turns, 1);
+  assert.equal(rig.transport.diagnostics().durablesApplied, 1);
+});
+
+test('LIFE-27: slotReady waits for its own turn to close; sequence zero resets on a replacement incarnation', () => {
+  const rig = life27Rig();
+  const msg1 = rig.publisher.publish(life27Reply(7, 42, 1, [{ t: 'toast', p: { n: 1 } }]), false);
+  rig.transport.receiveDurable(msg1);
+  drainAllTransport(rig.transport);
+  assert.equal(rig.transport.diagnostics().lastPostApplied, 1);
+
+  const boundary = rig.producer.seq;
+  assert.ok(boundary > 0, 'second turn starts after the first turn records');
+  const msg2 = rig.publisher.publish(life27Reply(8, 43, 2, [{ t: 'toast', p: { n: 2 } }]), false);
+  assert.equal(msg2.sequence, 2);
+  const slot2 = { valid: true, requiredDurableSequence: 1, ringSeq: msg2.ringSeqEnd };
+  assert.equal(rig.transport.slotReady(slot2), false, 'own turn not closed yet');
+  rig.transport.receiveDurable(msg2);
+  drainAllTransport(rig.transport);
+  assert.equal(rig.transport.slotReady(slot2), true, 'own turn closed behind the slot');
+
+  // Replacement incarnation: a new producer on the used ring restarts durable sequences.
+  const producer2 = new SimEventRingProducer(rig.buffer);
+  const publisher2 = createLeanTurnPublisher(producer2);
+  const msg3 = publisher2.publish(life27Reply(9, 44, 3, [{ t: 'toast', p: { n: 3 } }]), false);
+  assert.equal(msg3.sequence, 1, 'durable sequence restarts at one');
+  assert.equal(msg3.ringEpoch, producer2.epoch);
+  rig.transport.drain(Infinity);
+  assert.ok(rig.transport.diagnostics().held, 'new marker waits when it beats its durable to main');
+  rig.transport.receiveDurable({ kind: msg3.kind, sequence: 0, ringEpoch: msg3.ringEpoch });
+  assert.equal(rig.transport.diagnostics().lastPostApplied, 0,
+    'a sequence-zero message on the new incarnation resets the durable watermark');
+  assert.equal(rig.transport.slotReady({ valid: true, requiredDurableSequence: 1, ringSeq: 0 }), false,
+    'the old incarnation watermark does not satisfy the new sequence one');
+  const appliedBefore = rig.transport.diagnostics().durablesApplied;
+  rig.transport.receiveDurable(msg3);
+  drainAllTransport(rig.transport);
+  assert.equal(rig.stream.filter(row => row[0] === 'open' && row[1] === 1).length, 2,
+    'the first open marker of each incarnation ran once');
+  assert.equal(rig.transport.diagnostics().durablesApplied, appliedBefore + 1,
+    'new incarnation sequence one applies instead of stale-skipping');
+  assert.equal(rig.transport.slotReady({ valid: true, requiredDurableSequence: 1, ringSeq: 0 }), true);
+});
+
+test('LIFE-27: a required shot outcome dispatches and acks exactly once, cosmetic damage coalesces', () => {
+  const producer = createRequiredCombatOutcomeProducer();
+  producer.reset(1);
+  assert.equal(producer.capture({ kind: 'entity:killed', tick: 7, payload: { id: 42 } }), true);
+  assert.equal(producer.seal({ epoch: 1, coverageTick: 7, gameplayCommit: 3 }), 1);
+  const dispatched = [];
+  const consumer = createRequiredCombatOutcomeConsumer({
+    dispatch(record) { dispatched.push(record); },
+  });
+  assert.equal(consumer.acceptedSequence(), 0, 'batch not arrived yet');
+  const batch = producer.pending();
+  assert.equal(consumer.accept(batch), true);
+  assert.equal(consumer.acceptedSequence(), 1, 'sealed batch reached the consumer');
+  assert.equal(dispatched.length, 0, 'nothing paints before cover');
+  assert.equal(consumer.cover({ epoch: 1, coverageTick: 7, gameplayCommit: 3, outcomeSequence: 1, presentedTick: 7, leadTick: 7 }), true);
+  assert.deepEqual(dispatched.map(r => r.kind), ['entity:killed']);
+  const ack = consumer.acknowledgement();
+  assert.deepEqual(ack, { epoch: 1, sequence: 1 });
+  assert.equal(producer.ack(ack), true);
+  assert.equal(producer.pending(), null, 'acked outcomes leave the producer retained set');
+  assert.equal(producer.ack(ack), true, 'a repeated credit is a no-op');
+  assert.equal(producer.getStats().acknowledged, 1);
+  assert.equal(consumer.accept(batch), true, 'duplicate batch is deduplicated');
+  assert.equal(consumer.cover({ epoch: 1, coverageTick: 7, gameplayCommit: 3, outcomeSequence: 1, presentedTick: 7, leadTick: 7 }), true);
+  assert.equal(dispatched.length, 1, 'no duplicate dispatch');
+
+  // Cosmetic coalescing: two damage cues on one target paint once, ack past both.
+  producer.capture({ kind: 'combat:damage', tick: 7, payload: { targetId: 9, amount: 5, pos: { x: 0, z: 0 } } });
+  producer.capture({ kind: 'combat:damage', tick: 7, payload: { targetId: 9, amount: 7, pos: { x: 2, z: 0 } } });
+  assert.equal(producer.seal({ epoch: 1, coverageTick: 7, gameplayCommit: 3 }), 2);
+  const damage = producer.pending();
+  assert.equal(consumer.accept({ ...damage, records: damage.records.slice(1) }), true);
+  assert.equal(consumer.hasPrefix(1, 3), false, 'sequence three cannot cover a missing two');
+  assert.equal(consumer.accept(damage), true);
+  assert.equal(consumer.hasPrefix(2, 3), false, 'a new world cannot spend old credit');
+  assert.equal(consumer.acceptedSequence(), 3);
+  assert.equal(consumer.cover({ epoch: 1, coverageTick: 7, gameplayCommit: 3, outcomeSequence: 3, presentedTick: 7, leadTick: 7 }), true);
+  assert.deepEqual(dispatched.map(r => r.kind), ['entity:killed', 'combat:damage'], 'damage coalesced to one paint');
+  assert.equal(dispatched[1].payload.coalescedCount, 2);
+  assert.equal(dispatched[1].payload.amount, 12);
+  assert.equal(producer.ack(consumer.acknowledgement()), true);
+  assert.equal(producer.getStats().acknowledged, 3, 'one ack past the coalesced pair, exactly once');
+  assert.equal(producer.pending(), null);
+});
+
+test('LIFE-27: one stable picture survives delayed delivery, an empty turn and a wrapped cursor', () => {
+  for (const transfer of [false, true]) {
+    const descriptor = createRenderTable({ capacity: 8, transfer });
+    const writer = createRenderTableWriter(descriptor);
+    const reader = createRenderTableReader(transfer ? null : descriptor, { transfer });
+    const rig = life27Rig(1024, 0xffffffff, reader);
+    assert.equal(rig.transport.prefixReady(0, 0), false, 'wrapped zero is still ahead');
+    const state = { entities: new Map(), playerId: 0 };
+    reader.setPrefixReady(rig.transport.prefixReady);
+    const publish = tick => {
+      writer.beginTurn();
+      writer.writeTick(state, tick, tick / 60, 0);
+      assert.equal(reader.readFrameTicks({}).ticks[0]?.tick ?? 0, tick - 1, 'staged picture is private');
+      if (transfer) assert.equal(writer.takeTransfer(), null);
+    };
+    const seal = () => {
+      writer.sealTurn(rig.publisher.stats.durableSequence, rig.producer.seq);
+      if (transfer) assert.ok(reader.acceptTransfer(writer.takeTransfer()));
+    };
+    publish(1);
+    seal();
+    assert.equal(reader.read(0).snapshot.tick, 1);
+    publish(2);
+    const msg = rig.publisher.publish(life27Reply(2, 42, 1, [
+      { t: 'entity:killed', p: { id: 42, n: 1, blob: 'x'.repeat(1500) } },
+    ]), false);
+    assert.ok(msg.spill);
+    seal();
+    const { spill, ...durable } = msg;
+    rig.transport.receiveDurable(durable);
+    rig.transport.drain(Infinity);
+    assert.equal(reader.readFrameTicks({}).ticks[0].tick, 1);
+    assert.equal(reader.read(1).snapshot.tick, 1);
+    rig.transport.receiveDurable({ sequence: 0, spill });
+    drainAllTransport(rig.transport);
+    const unblocked = reader.read(2);
+    assert.equal(unblocked.advanced, true);
+    assert.equal(unblocked.snapshot.tick, 2, 'same publication retried after spill');
+    assert.equal(unblocked.snapshot.requiredDurableSequence, msg.sequence);
+    assert.equal(unblocked.snapshot.ringSeq, msg.ringSeqEnd);
+    publish(3);
+    seal();
+    assert.equal(reader.read(3).snapshot.tick, 3, 'no phantom next event required');
+    assert.equal(rig.transport.prefixReady(0, (rig.producer.seq + 1) >>> 0), false);
+    const nominal = rig.transport.frameBudgetMs();
+    writer.beginTurn();
+    writer.writeTick(state, 20, 20 / 60, 0);
+    const next = rig.publisher.publish(life27Reply(20, 43, 2, []), false);
+    seal();
+    rig.transport.receiveDurable(next);
+    assert.equal(rig.transport.readTable().tick, 3, 'blocked rows cannot reach the facade');
+    assert.equal(rig.transport.lagTicks(), 18, 'budget sees sealed tick 20 vs last processed record 2');
+    assert.ok(rig.transport.frameBudgetMs() > nominal);
+    drainAllTransport(rig.transport);
+    assert.equal(rig.transport.readTable().tick, 20);
+  }
 });

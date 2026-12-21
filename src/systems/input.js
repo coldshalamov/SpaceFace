@@ -78,7 +78,7 @@ import { createMasslineInputGrammar } from './masslineInputGrammar.js';
 import { wrapAngle } from '../core/rng.js';
 import { frameInsetNdcRect } from '../core/frameInsets.js';
 import { TRAVEL_DRIVE_STATES } from '../core/flight/propulsionKernel.js';
-import { resolveSteeringView } from './racingSteer.js';
+import { displayedFlightYaw, resolveSteeringView } from './racingSteer.js';
 import { noteSwarmPilotAction, swarmPilotHasActed, swarmPilotIsActing } from './swarmSafety.js';
 import { FLIGHT_CORE_KEYS, isSwarmControls } from '../data/swarmControls.js';
 import { canResumeFlightHold, contextActionAllowed, contextStockBindings } from '../data/inputContexts.js';
@@ -860,12 +860,16 @@ function simClockMs(state) {
 // Presentation-relative intent only: raw device axes and the propulsion owner stay untouched.
 function stickWorldDirection(host, state, player, axes) {
   const out = host._stickWorld || (host._stickWorld = { x: 0, z: 0 });
-  out.x = axes.x; out.z = axes.y;
-  if (resolveSteeringView(state) !== 'racing') return out;
-  const projected = host.helpers?.screenToWorldDirection?.(axes, out);
-  if (projected && Number.isFinite(projected.x) && Number.isFinite(projected.z)) return projected;
-  // Input-only hosts have no rendered camera; the stern convention follows the hull.
-  const yaw = Number.isFinite(player.rot) ? player.rot : 0;
+  let yaw = displayedFlightYaw(state.camera);
+  if (yaw == null) {
+    if (resolveSteeringView(state) !== 'racing') {
+      out.x = axes.x; out.z = axes.y;
+      return out;
+    }
+    const projected = host.helpers?.screenToWorldDirection?.(axes, out);
+    if (projected && Number.isFinite(projected.x) && Number.isFinite(projected.z)) return projected;
+    yaw = Number.isFinite(player.rot) ? player.rot : 0;
+  }
   out.x = Math.cos(yaw) * axes.y - Math.sin(yaw) * axes.x;
   out.z = Math.sin(yaw) * axes.y + Math.cos(yaw) * axes.x;
   return out;
@@ -899,6 +903,42 @@ export function domKeyEvent(host, d = {}) {
     timeStamp: d.timeStamp,
     capturedAt: d.capturedAt,
   });
+}
+
+// Keep a stationary pilot's last deliberate point while the eye travels around
+// the ship. Run here after device arbitration, for both local and worker input.
+// Track the last sample separately because UI and lock-on may also read aimWorld.
+function mouseAimDuringViewChange(host, state, player, fresh, pressed) {
+  const mix = state.camera?.viewMix;
+  const screen = host._screen;
+  if (!Number.isFinite(mix) || !screen.active || state.input.autoFire) {
+    host._viewAim = null;
+    return fresh;
+  }
+  let sample = host._viewAim;
+  if (!sample || sample.owner !== player || sample.generation !== player?.occupantGeneration) {
+    if (!Number.isFinite(fresh?.x) || !Number.isFinite(fresh?.z)) return fresh;
+    sample = host._viewAim = { owner: player, generation: player?.occupantGeneration, mix, x: fresh.x, z: fresh.z,
+      sx: screen.x, sy: screen.y, held: false, released: false };
+  }
+  const moved = Math.hypot(screen.x - sample.sx, screen.y - sample.sy) > 3;
+  if (pressed || moved) {
+    sample.held = false;
+    sample.released = mix > 0 && mix < 1;
+  } else if (mix !== sample.mix && !sample.released) {
+    sample.held = true;
+  }
+  sample.mix = mix;
+  if (mix === 0 || mix === 1) sample.released = false;
+  if (sample.held) {
+    state.input.viewAimHeld = true;
+    return sample;
+  }
+  if (Number.isFinite(fresh?.x) && Number.isFinite(fresh?.z)) {
+    sample.x = fresh.x; sample.z = fresh.z;
+    sample.sx = screen.x; sample.sy = screen.y;
+  }
+  return fresh;
 }
 
 function projectMouseAim(host) {
@@ -1345,6 +1385,7 @@ export const input = {
     this._lastKbmSeq = -1;
     this._kbmActivityPending = false;
     this._aimSource = null;
+    this._viewAim = null;
     this._aimSticks = null;
     this._aimPointerX = null;
     this._pointerAimPending = false;
@@ -1842,6 +1883,7 @@ export const input = {
     this._launchMouseHold = false;
     this._m1 = false;
     this._wheelLatches = Object.create(null);
+    this._viewAim = null;
     if (this._screen) this._screen.active = false;
     this._tetherPointerOnCanvas = false;
     this._laneTetherPointer = null;
@@ -1854,6 +1896,7 @@ export const input = {
       committedInput.moveZ = 0;
       committedInput.turnIntent = 0;
       committedInput.fire = false;
+      if (committedInput.viewAimHeld) delete committedInput.viewAimHeld;
       committedInput.tetherPointer = null;
       committedInput.boost = false;
       committedInput.brake = false;
@@ -2258,6 +2301,7 @@ export const input = {
     // precision aim from continuously derived/stale aimWorld coordinates. Stamp every tick so
     // neutral input and modal/non-flight early returns cannot retain authority.
     inp.aimIntentActive = false;
+    if (inp.viewAimHeld) delete inp.viewAimHeld;
     inp.tetherPointer = null;
     const autoTargetPointer = !!inp.autoFire;
     if (autoTargetPointer !== !!this._autoTargetPointerMode) {
@@ -2293,6 +2337,7 @@ export const input = {
     const masslineGrammar = this._masslineGrammar || (this._masslineGrammar = createMasslineInputGrammar());
     const flightInputNeutralized = shouldNeutralizeFlightInput(state, modalInputActive());
     if (flightInputNeutralized) {
+      this._viewAim = null;
       // Keep ordinary pad holds fenced for the whole non-flight interval. This covers direct
       // mode/modal transitions as well as the presentation runner's blur release, and leaves the
       // raw gamepad actions/axes untouched for UI ownership and reconnect detection.
@@ -2641,6 +2686,7 @@ export const input = {
 
     const touchLinePoint = tp?.isConnected?.() ? tp.mobile?.frame?.linePointer : null;
     inp.tetherPointer = !pointerAim && touchLinePoint ? touchLinePoint : null;
+    if (!pointerAim || !this._screen.active) this._viewAim = null;
     const aimAxes = tpAimActive ? tp.axes : (gpAimActive ? gp.axes : null);
     const aimWorld = inp.aimWorld || (inp.aimWorld = { x: 0, z: 0 });
     if (aimAxes && !pointerAim && p && p.pos) {
@@ -2658,9 +2704,11 @@ export const input = {
         ? shapePadVector(aimAxes.rightX, -aimAxes.rightY, padCurve, padSensAim)
         : { x: aimAxes.rightX, y: -aimAxes.rightY };
       const ax = shapedAim.x;
-      const ay = shapedAim.y; // positive is screen-up; overhead keeps its legacy +Z mapping
-      const world = stickWorldDirection(this, state, p, shapedAim);
-      const worldX = world.x, worldZ = world.z;
+      const ay = shapedAim.y;
+      // The mobile bridge already raycast its drag through the displayed camera.
+      const world = !aimIsPad && tp?.mobile?.frame?.axes ? null
+        : stickWorldDirection(this, state, p, shapedAim);
+      const worldX = world ? world.x : ax, worldZ = world ? world.z : ay;
       const angle = Math.atan2(worldZ, worldX);
       // CONTROLLER-1: the reticle rides the stick, not a fixed peg — a half push drops the
       // crosshair close for dockside work, a full throw reaches out for a firing lead.
@@ -2713,7 +2761,9 @@ export const input = {
       const pressedAt = fireEdge?.pressed && !inp.autoFire ? fireEdge.cursorWorld : null;
       const pressedWorldActive = !!(pressedAt && pressedAt.active !== false
         && Number.isFinite(pressedAt.x) && Number.isFinite(pressedAt.z));
-      const hit = pressedWorldActive ? pressedAt : (keepBearing ? aimWorld : projectMouseAim(this));
+      const fresh = pressedWorldActive ? pressedAt : (keepBearing ? aimWorld : projectMouseAim(this));
+      const hit = pointerAim ? mouseAimDuringViewChange(this, state, p, fresh, fireEdge?.pressed
+        || acts.tetherFire || !!inp.telekinesisEdges?.length) : fresh;
       const aimNdc = keepBearing ? inp.mouseNdc : this._ndc;
       const w = hit && Number.isFinite(hit.x) && Number.isFinite(hit.z) ? hit : { x: 0, z: 0 };
       aimWorld.x = w.x; aimWorld.z = w.z;

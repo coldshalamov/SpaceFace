@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -39,7 +40,7 @@ test('actual SG06 sensor and roster ports allocate two light targets without a f
   assert.equal(assignments.screenCount, 1, 'overflow attacker screens instead of dogpiling');
 
   h.state.entityList.reverse();
-  h.state.spatialHash.rebuild(h.state.entityList);
+  buildStepSpatialQuery(h.state);
   const reorderedRoster = h.helpers.aiRoster.liveListSquads(60);
   const reorderedFrames = h.helpers.aiSensors.liveFramesFor(memberIds.slice().reverse(), 60);
   assert.deepEqual(assignmentSummary(command(reorderedRoster[0], reorderedFrames, 47)), assignments,
@@ -78,7 +79,7 @@ test('a dense sensor frame reads observer damage once for range and contact conf
   const targets = Array.from({ length: 32 }, (_, i) => ship(1000 + i, 0, (i + 1) * 10, 0, null));
   installEntities(h.state, [observer, ...targets]);
   h.state.playerId = targets[0].id;
-  h.state.spatialHash.rebuild(h.state.entityList);
+  buildStepSpatialQuery(h.state);
   const sensor = { health: 50, maxHealth: 100 };
   let reads = 0;
   h.state.combat.entities = { [observer.id]: { subsystems: {
@@ -343,7 +344,7 @@ function squadHarness() {
   const targetB = ship(201, 0, 540, 120, null);
   state.playerId = targetA.id;
   installEntities(state, [...attackers, targetA, targetB]);
-  state.spatialHash.rebuild(state.entityList);
+  buildStepSpatialQuery(state);
   return { state, helpers, ports, attackers, targetA, targetB };
 }
 

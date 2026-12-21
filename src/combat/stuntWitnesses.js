@@ -50,6 +50,7 @@ export function observerIdentity(entity) {
 const WITNESS_CANDIDATE_TYPES = Object.freeze(['ship', 'station', 'sensor', 'camera']);
 const witnessCandidateScratch = [];
 const witnessReceiverScratch = [];
+const _witnessNearEntities = []; // reused entity scratch: length=0+push per sweep, sync emit-free fill/sort
 function witnessCandidatesFor(state) {
   const order = state && state.entities && typeof state.entities.values === 'function' ? 'map' : 'list';
   return queryTypes(state, WITNESS_CANDIDATE_TYPES, witnessCandidateScratch, order);
@@ -142,7 +143,10 @@ function sweepStuntWitnesses(state) {
   if(own.lastTick===tick)return;own.lastTick=tick;
   // Malformed restored rows (null, primitives) hold no evidence and can never expire — drop
   // them with the stale ones so the bag cannot crash or wedge the sweep.
-  for(const [id,row] of Object.entries(own.episodes))if(!row||typeof row!=='object'||Array.isArray(row)||!Number.isFinite(row.rootTick)||tick>row.rootTick+480)delete own.episodes[id];
+  // witnessState just forced episodes null-prototype, so for-in visits exactly the own
+  // enumerable keys Object.entries would, in the same own-keys order, with no pair allocs;
+  // the loop deletes only the just-visited key.
+  for(const id in own.episodes){const row=own.episodes[id];if(!row||typeof row!=='object'||Array.isArray(row)||!Number.isFinite(row.rootTick)||tick>row.rootTick+480)delete own.episodes[id];}
   const player=state.entities?.get?.(state.playerId);if(!player)return;
   // Player-rooted stunts inside their 480-tick window, newest first: the newest stunt is the one
   // the ray-cast budget below serves first.
@@ -155,15 +159,16 @@ function sweepStuntWitnesses(state) {
   roots.sort((a,b)=>b.tick-a.tick||String(b.id).localeCompare(String(a.id)));
   // Observers: only candidates inside 450 WU of the player are profiled, nearest first.
   const stats=witnessPassStats;stats.profiles=0;stats.losChecks=0;
-  const near=[];
+  const near=_witnessNearEntities;
+  near.length=0;
   if(point(player.pos)) for(const entity of witnessCandidatesFor(state)) {
     if(!entity||entity.alive!==true||entity.id===state.playerId||!point(entity.pos))continue;
     const dx=entity.pos.x-player.pos.x,dz=entity.pos.z-player.pos.z,d2=dx*dx+dz*dz;
-    if(d2<=MAX_WITNESS_RANGE_SQ)near.push({entity,d2});
+    if(d2<=MAX_WITNESS_RANGE_SQ)near.push(entity);
   }
-  near.sort((a,b)=>a.d2-b.d2||String(a.entity.id).localeCompare(String(b.entity.id)));
+  near.sort((a,b)=>{const adx=a.pos.x-player.pos.x,adz=a.pos.z-player.pos.z,bdx=b.pos.x-player.pos.x,bdz=b.pos.z-player.pos.z;return adx*adx+adz*adz-(bdx*bdx+bdz*bdz)||String(a.id).localeCompare(String(b.id));});
   const observers=[];
-  for(const {entity} of near) {
+  for(const entity of near) {
     if(observers.length>=LIMITS.witnesses)break;
     stats.profiles++;
     const profile=observerProfile(state,entity);if(profile)observers.push({entity,profile});

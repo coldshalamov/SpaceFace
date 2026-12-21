@@ -43,15 +43,18 @@ export class BombDetonationVfx {
       targets:Array.from({length:CONTACTS},()=>({id:null,entity:null,generation:null,x:0,z:0,ox:0,oz:0,radius:1})),
       directions:Array.from({length:CONTACTS},()=>({id:null,angle:0,weight:1})),
     }));
+    this.delivered=new WeakSet();
     this.time=0;this.live=0;this.disposed=false;this.roots=[this.mesh];
     this.stats={live:0,surfaces:0,particles:0,contacts:0,dropped:0};
   }
   emit(event,p={},state={}){
     if(this.disposed||!BOMB_TRANSIENT_EVENTS.includes(event))return false;
-    const payload=p.payloadId,base=RECIPES[payload];
+    const payload=p.payloadId,base=Object.hasOwn(RECIPES,payload) && RECIPES[payload];
     if(!base||!valid(p.pos))return false;
     const now=finite(worldNowFor(state),this.time);
     if(now<this.time){this.clear();this.time=now;}
+    if(this.delivered.has(p))return true;
+    this.delivered.add(p);
     // Expiry of a singularity already publishes a separate collapse detonation. Never
     // manufacture a second release from the subsequent fieldEnded receipt.
     if(event==='bombs:fieldEnded'&&payload==='bomb_singularity'&&p.trigger==='collapse')return true;
@@ -59,6 +62,9 @@ export class BombDetonationVfx {
       payload==='bomb_singularity'?(p.trigger==='collapse'?'collapse':'open'):'burst';
     for(const s of this.slots)if(s.id===p.bombId&&s.event===event&&s.mode===mode&&
       s.payload===payload&&now-s.born<3&&s.recipe)return true;
+    // Retiring a field publishes destroyed immediately after its end.
+    if(event==='bombs:destroyed' && this.slots.some(item=>item.alive && item.id===p.bombId &&
+      item.event==='bombs:fieldEnded' && item.payload===payload))return true;
     let s=null;for(const item of this.slots)if(!item.alive){s=item;break;}
     if(!s){this.stats.dropped++;return true;}
     s.alive=true;s.id=p.bombId;s.event=event;s.mode=mode;s.payload=payload;s.recipe=base;
@@ -66,11 +72,18 @@ export class BombDetonationVfx {
     s.x=p.pos.x;s.z=p.pos.z;s.y=.15;s.seed=seedOf(p.bombId??now,payload,mode);s.particlePulse=-1;
     s.radius=clamp(Math.sqrt(Math.max(1,finite(p.radius,BOMB_DEFS[payload].radius)))*1.8,7,24);
     const vx=finite(p.vel?.x),vz=finite(p.vel?.z);
+    s.vx=vx;s.vz=vz;
     s.angle=Math.hypot(vx,vz)>.01?Math.atan2(vz,vx):s.seed*TAU;
+    s.parent=null;
+    if(p.trigger==='chain' && p.chainFrom!=null){
+      const parent=this.slots.find(item=>item.alive && item.id===p.chainFrom && item.event==='bombs:detonated' && now-item.born<item.life);
+      if(parent)s.parent={x:parent.x,z:parent.z};
+    }
     s.targetCount=0;s.directionCount=0;
     const hits=Array.isArray(p.hits)?p.hits:[];
     for(let i=0;i<hits.length&&s.targetCount<CONTACTS;i++){
       const id=hits[i],body=powerBody(state,id,this.pose);if(!valid(body?.pos))continue;
+      if(payload==='bomb_emp' && !['ship','drone','station'].includes(body.source.type))continue;
       let duplicate=false;for(let j=0;j<s.targetCount;j++)if(s.targets[j].id===id)duplicate=true;
       if(duplicate)continue;
       const t=s.targets[s.targetCount++],dx=s.x-body.pos.x,dz=s.z-body.pos.z;
@@ -128,25 +141,25 @@ export class BombDetonationVfx {
     if(s.mode==='interrupt'||s.mode==='settle'){
       // A shot-down canister and a spent field do not perform a fresh powered detonation.
       // Two unequal remnants lose material from opposite edges at the existing origin.
-      for(let k=0;k<2;k++)this._piece(s.payload==='bomb_goo'?3:5,s.x,s.z,a+k*.91,
+      for(let k=0;k<2;k++)this._piece(s.payload==='bomb_goo'?3:6,s.x,s.z,a+k*.91,
         -r*.25,r*.34,r*(k?.12:.22),r*.07,r*.09*(k?1:-1),0,0,seed+k*2.2,
         opacity*.7,1,clamp(progress*(1.25+k*.18))-.1,.23);
       return;
     }
+    if(s.parent && age<.32){
+      const dx=s.x-s.parent.x,dz=s.z-s.parent.z,length=Math.hypot(dx,dz);
+      if(length>.1)this._piece(2,s.parent.x,s.parent.z,Math.atan2(dz,dx),0,length,
+        1.5,1.2,0,0,0,seed,opacity*(1-age/.32),1,age/.32,.7);
+    }
     if(s.payload==='bomb_frag'){
-      // A short axial tearing cavity hands off to two differently timed broken skirts;
-      // the hot parcels are reaction matter, not another physical ship-fragment owner.
-      for(let k=0;k<3;k++){
-        const fill=clamp((age-k*.037)/.14),direction=a+(k-1)*.46;
-        this._piece(1,s.x,s.z,direction,-r*.18,r*(1.05+k*.24),r*(.26-k*.045),r*.20,
-          r*(k-1)*.19,0,0,seed+k*2.1,opacity,fill,cut+k*.07,1.45-k*.2);
+      const travel=1-Math.exp(-clock*4.8);
+      for(let k=0;k<9;k++){
+        const dir=a+k*2.4,tip=r*(.3+travel*(1.45+(k%4)*.4));
+        const tail=r*(.13+.46*(1-progress));
+        this._piece(6,s.x+s.vx*clock,s.z+s.vz*clock,dir,tip-tail,tip,r*.068,r*.095,
+          r*.025,0,0,seed+k,opacity,1,cut,.18+1.45*(1-progress)**3);
       }
-      for(let k=0;k<2;k++){
-        const t=Math.max(0,clock-.065-k*.075),distance=r*(.33+(1-Math.exp(-t*(4.3-k)))*(1.5+k*.8));
-        this._front(s,a+(k?2.1:-.4),distance,r*.17,r*.24,seed+k*3,
-          opacity*smooth((age-.065-k*.075)/.06),1,cut+k*.1,k?.92:.64);
-      }
-      this._parcels(s,age,reduced,'heat',a,r*2.4);
+      this._parcels(s,age,reduced,'kinetic',a,r*2.4);
     }else if(s.payload==='bomb_concussion'){
       // Broad bowed compression walls carry signed shove directions. In empty space,
       // three unequal open sectors form an interrupted pressure shell, not repeated spokes.
@@ -192,34 +205,25 @@ export class BombDetonationVfx {
       }
       this._parcels(s,age,reduced,'goo',a,r*.9);
     }else if(s.payload==='bomb_emp'){
-      const count=s.targetCount||3;
-      for(let k=0;k<count;k++){
-        const target=s.targetCount?s.targets[k]:null;
-        const dir=target?Math.atan2(target.z-s.z,target.x-s.x):a+k*2.19;
-        const length=target?Math.hypot(target.x-s.x,target.z-s.z):r*(.8+k*.16);
-        const fill=clamp((age-k*.028)/.16),width=clamp(r*.13,1,2.9);
-        this._piece(5,s.x,s.z,dir,0,length,width,width*.8,(k%2?1:-1)*length*.10,0,0,
-          seed+k*2,opacity,fill,cut+k*.05,1.3);
-        const jx=s.x+Math.cos(dir)*length*.48,jz=s.z+Math.sin(dir)*length*.48;
-        this._piece(5,jx,jz,dir+(k%2?.67:-.56),0,length*.23,width*.65,width*.6,
-          width*.9,0,0,seed+k*3.4,opacity*smooth((age-.10-k*.018)/.055),fill,cut+.16,1.15);
-      }
-      // Received charge crawls along the named body's facing surface after the primary
-      // bridge arrives. Separate forks extend tangentially; no false links to unrelated bodies.
+      // A miss leaves just the terminals. Both branches end on one routed hit.
+      for(let side=-1;side<=1;side+=2)this._piece(6,s.x,s.z,a,-r*.23,r*.19,
+        r*.095,r*.14,0,side*r*.18,0,seed,opacity,1,cut,.95);
       for(let k=0;k<s.targetCount;k++){
-        const t=s.targets[k],dir=Math.atan2(t.z-s.z,t.x-s.x),w=clamp(t.radius*.26,1.8,4.5);
-        for(let branch=0;branch<3;branch++){
-          const side=branch%2?-1:1,delay=.10+branch*.055;
-          const spread=side*w*(.45+branch*.4);
-          const x=t.x+Math.cos(dir+Math.PI/2)*spread-Math.cos(dir)*w*.35;
-          const z=t.z+Math.sin(dir+Math.PI/2)*spread-Math.sin(dir)*w*.35;
-          this._piece(5,x,z,dir+side*1.30,-w*.3,w*(1.9+branch*.28),
-            w*.52,w*.66,side*w*.9,0,0,seed+branch*2.3,
-            opacity*smooth((age-delay)/.07),clamp((age-delay)/.12),cut+branch*.075,1.45);
-        }
+        const t=s.targets[k],dx=t.x-s.x,dz=t.z-s.z,length=Math.hypot(dx,dz);
+        if(length<.01)continue;
+        const dir=Math.atan2(dz,dx),width=clamp(r*.11,1,2.6);
+        const fill=clamp((age-k*.019)/.11);
+        this._piece(5,s.x,s.z,dir,0,length,width,width*.8,length*.065,0,0,seed+k,opacity,fill,cut,1.2);
+        const fork=(reduced||flash) ? .55 : smooth((Math.sin(age*32+k*2)+.2)*1.4);
+        if(fork>0)this._piece(5,s.x,s.z,dir,0,length,width*.6,width*.5,-length*.085,0,0,
+          seed+k+1.2,opacity*fork,fill,cut,.95);
       }
-      this._parcels(s,age,reduced,'current',a,r*1.7);
     }else if(s.payload==='bomb_thermite'){
+      for(let k=0;k<3;k++){
+        const roll=clock*(1.8+k*.34),reach=r*(.42+k*.23+progress*.45);
+        this._piece(1,s.x,s.z,a+2.55+k*.32+roll,0,reach,r*(.36-.07*k),r*.28,
+          r*.32,0,0,seed+k,opacity,clamp(age/.09),cut,.25+2.4*(1-progress)**2);
+      }
       const count=s.directionCount||2;
       for(let k=0;k<count;k++){
         const dir=s.directionCount?s.directions[k].angle:a+(k?1.13:-.28),delay=k*.039;
@@ -277,7 +281,11 @@ export class BombDetonationVfx {
     this.batch.begin(now,reduced,flash);this.live=0;this.stats.contacts=0;
     for(const s of this.slots){
       if(!s.alive)continue;
-      if(now-s.born>=s.life){s.alive=false;continue;}
+      if(now-s.born>=s.life){
+        s.alive=false;s.parent=null;
+        for(const t of s.targets)t.entity=null;
+        s.targetCount=0;continue;
+      }
       this.live++;this._contacts(s,state);this.stats.contacts+=s.targetCount;this._draw(s,now,reduced,flash);
     }
     this.batch.end();this.particles.publish();this.mesh.visible=this.batch.count>0||this.particles.live>0;
@@ -287,7 +295,12 @@ export class BombDetonationVfx {
   reproject(dx,dz){if(this.disposed)return;this.batch.reproject(dx,dz);this.particles.reproject(dx,dz);}
   clear(){
     if(this.disposed)return;
-    for(const s of this.slots){s.alive=false;s.recipe=null;s.targetCount=0;}
+    for(const s of this.slots){
+      s.alive=false;s.recipe=null;s.targetCount=0;s.parent=null;
+      for(const t of s.targets)t.entity=null;
+    }
+    this.mesh.visible=false;
+    this.delivered=new WeakSet();
     this.live=0;this.particles.clear();this.batch.begin(this.time);this.batch.end();
     this.stats.live=this.stats.surfaces=this.stats.particles=this.stats.contacts=0;
   }

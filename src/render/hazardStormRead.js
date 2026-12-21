@@ -64,7 +64,7 @@ export function clamp01(value) {
  * Deterministic per receipt: the same payload at the same time builds the same beat.
  */
 export function resolveStormCrossingBeat(receipt, now, reducedMotion = false) {
-  if (!receipt || receipt.entityId == null) return null;
+  if (!receipt || receipt.entityId == null || receipt.phase === 'exit') return null;
   const zoneType = String(receipt.zoneType || '');
   if (!zoneType) return null;
   const intensity = clamp01(Number(receipt.intensity));

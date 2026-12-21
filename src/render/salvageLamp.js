@@ -24,7 +24,11 @@ export const SALVAGE_LAMP_CAP = 6;
 export const SALVAGE_LAMP_QUADS_PER_WRECK = 2;
 
 export const SALVAGE_LAMP_PERIOD_S = 2.4;
+export const SALVAGE_LAMP_ARM_WARN_S = 8; // salvageActions COOKER_WARN_S
+export const SALVAGE_LAMP_FAST_PERIOD_S = 0.4;
 export const SALVAGE_LAMP_REDUCED_PERIOD_MUL = 3;
+const TRIGGERED_URGENCY = 0.75;
+const PERIOD_SLOPE = (SALVAGE_LAMP_PERIOD_S - SALVAGE_LAMP_FAST_PERIOD_S) / SALVAGE_LAMP_ARM_WARN_S;
 /** The floor keeps a paying wreck's lamp alive at the trough — dark means worked out. */
 export const SALVAGE_LAMP_FLOOR = 0.26;
 export const SALVAGE_LAMP_BREATH = 0.5;
@@ -57,16 +61,46 @@ export function salvageLampPhase(id) {
 }
 
 /**
- * The lamp's brightness this instant in [floor, floor + breath]: a slow work-light breath,
- * phased per wreck so two hulks never pulse in lockstep. Reduced motion stretches the period;
- * it never drops the floor.
+ * Stable wrecks breathe slowly. A reactor brightens and quickens over its last eight seconds,
+ * with cooked fuses at least 75% urgent and unknown deadlines fully urgent. A vent or safe tow
+ * settles at the floor, while a burst holds full brightness. Reduced motion stretches the period.
  */
-export function salvageLampGlow01(id, simTime, reduced = false) {
+export function salvageLampGlow01(id, simTime, reduced = false, reactor = null) {
   const t = Number.isFinite(simTime) ? simTime : 0;
-  const period = SALVAGE_LAMP_PERIOD_S * (reduced ? SALVAGE_LAMP_REDUCED_PERIOD_MUL : 1);
-  const c = (((t / period + salvageLampPhase(id)) % 1) + 1) % 1;
+  const mul = reduced ? SALVAGE_LAMP_REDUCED_PERIOD_MUL : 1;
+  const period0 = SALVAGE_LAMP_PERIOD_S * mul;
+  const fastPeriod = SALVAGE_LAMP_FAST_PERIOD_S * mul;
+  let u = 0;
+  let cycles = t / period0;
+  if (reactor === true || (reactor && typeof reactor === 'object')) {
+    if (reactor.burst === true) return 1;
+    if (reactor.vented === true || (reactor.towedClear === true && reactor.triggeredBy == null)) {
+      return SALVAGE_LAMP_FLOOR;
+    }
+    const due = reactor.dueAt;
+    if (!Number.isFinite(due)) {
+      u = 1;
+      cycles = t / fastPeriod;
+    } else {
+      const initial = reactor.triggeredBy != null ? TRIGGERED_URGENCY : 0;
+      u = Math.min(1, Math.max(initial, 1 - (due - t) / SALVAGE_LAMP_ARM_WARN_S));
+      const start = due - SALVAGE_LAMP_ARM_WARN_S * (1 - initial);
+      const period = SALVAGE_LAMP_PERIOD_S + initial * (SALVAGE_LAMP_FAST_PERIOD_S - SALVAGE_LAMP_PERIOD_S);
+      // Integrate frequency so shortening the period never retimes past cycles.
+      cycles = Math.min(t, start) / (period * mul);
+      if (t > start) {
+        const current = t >= due ? SALVAGE_LAMP_FAST_PERIOD_S : period - PERIOD_SLOPE * (t - start);
+        cycles += Math.log(period / current) / (mul * PERIOD_SLOPE);
+        if (t >= due) cycles += (t - due) / fastPeriod;
+      }
+    }
+  }
+  const phase = (Number.isFinite(cycles) ? cycles : 0) + salvageLampPhase(id);
+  const c = ((phase % 1) + 1) % 1;
   const breathe = 0.5 + 0.5 * Math.sin(c * Math.PI * 2);
-  return SALVAGE_LAMP_FLOOR + SALVAGE_LAMP_BREATH * breathe;
+  const trough = SALVAGE_LAMP_FLOOR + u * 0.29;
+  const peak = SALVAGE_LAMP_FLOOR + SALVAGE_LAMP_BREATH + u * 0.24;
+  return trough + (peak - trough) * breathe;
 }
 
 /** Halfwidth of a wreck's lamp diamond in world units. NaN-safe. */

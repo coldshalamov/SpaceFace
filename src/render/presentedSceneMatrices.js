@@ -1,3 +1,4 @@
+import { invalidateVisualBounds } from './visualCullRadius.js';
 import { isStaticPlacement, updatePresentedObjectMatrices } from './staticChildMatrices.js';
 import { shadowCasterBand } from './shadowCasterPolicy.js';
 
@@ -41,6 +42,7 @@ function updatePlacedLocalMatrix() {
 }
 
 function placementGraft({ target, type, child }) {
+  invalidateVisualBounds(target);
   wakePlacement(target, true, type === 'childremoved' ? child : null);
 }
 
@@ -162,6 +164,7 @@ function mountLayerChild(roster, mesh) {
   roster.grafts.add(mesh);
 }
 function onGraft({ target, child, type }) {
+  invalidateVisualBounds(target);
   const root = target.parent?.userData?.worldInstanceLayer ? target.parent : target;
   const roster = rosters.get(root.parent);
   if (!roster?.fixed.has(root)) return;

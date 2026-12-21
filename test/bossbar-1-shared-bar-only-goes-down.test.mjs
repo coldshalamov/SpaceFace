@@ -14,8 +14,8 @@ import { createTimeEffects } from '../src/core/timeEffects.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { runSession } from '../src/systems/runSession.js';
 import { swarmJuice } from '../src/systems/swarmJuice.js';
-import { survivalHud, swarmChainBridge } from '../src/ui/survivalHud.js';
-import { ui } from '../src/ui/uiRoot.js';
+import { resetSwarmChainBridge, survivalHud } from '../src/ui/survivalHud.js';
+import { createSwarmRunHud } from '../src/ui/swarmHudLayer.js';
 import { swarmJuiceHud } from '../src/ui/swarmJuiceHud.js';
 import { SURVIVAL_COHORT_TAG } from '../src/systems/waveMaterialization.js';
 
@@ -223,6 +223,9 @@ class FakeEl {
   removeAttribute(k) { delete this.attrs[k]; }
 }
 
+// The one run plate uiRoot.frame draws.
+let plate = null;
+
 function withFakeDoc(fn) {
   const prev = globalThis.document;
   const html = new FakeEl('html');
@@ -241,11 +244,11 @@ function withFakeDoc(fn) {
   };
   try { return fn(); }
   finally {
+    plate?.destroy();
+    plate = null;
     survivalHud.destroy();
     swarmJuiceHud.destroy();
-    swarmChainBridge.bossHp = null;
-    swarmChainBridge.bossDownUntil = 0;
-    ui._dropSwarmRunDisplay();
+    resetSwarmChainBridge();
     if (prev === undefined) delete globalThis.document;
     else globalThis.document = prev;
   }
@@ -284,19 +287,19 @@ function liveHarness() {
   swarmJuice.init(ctx);
   survivalHud.init({ state, bus });
   swarmJuiceHud.init({ state, bus, helpers: {} });
+  plate = createSwarmRunHud({ bus, readView: (st) => survivalHud.swarmRunView(st) });
   bus.emit('run:wavePlanned', { wave: 10, plan: {} });
   return { state, bus, emitted };
 }
 
 function frame(h) {
-  // Real main-lane order: the sim step, then ui.frame draws the one run display (FX-20), then the
-  // HUD owners tick (survivalHud before swarmJuiceHud).
+  // Real main-lane order: survivalHud, then swarmJuiceHud, then the UI route draws the plate.
   h.state.simTime += DT;
   h.state.tick = (h.state.tick || 0) + 1;
   swarmJuice.update(DT, h.state);
-  ui._frameSwarmRunDisplay(h.state);
   survivalHud.update(DT, h.state);
   swarmJuiceHud.update(DT, h.state);
+  plate.update(h.state);
 }
 
 function platePct() {
@@ -312,7 +315,7 @@ test('the live Swarm boss plate reads the fixed-maximum census and never ticks u
       spawnAce(h, 10), spawnAce(h, 10), spawnAce(h, 10), spawnAce(h, 10), spawnAce(h, 10),
     ];
     for (let i = 0; i < 20; i++) frame(h);
-    const dom = ui.swarmRunDisplay.dom;
+    const dom = plate.dom;
     assert.equal(survivalHud._swarmView.bossVisible, true, 'the boss plate is up');
     assert.equal(dom.bossPct.textContent, '5/5 · 100%');
 
@@ -340,8 +343,7 @@ test('the live Swarm boss plate reads the fixed-maximum census and never ticks u
     for (let i = 1; i < seen.length; i++) {
       assert.ok(seen[i] <= seen[i - 1], `live plate rose ${seen[i - 1]}% -> ${seen[i]}%`);
     }
-    assert.equal(survivalHud._swarmView.bossVisible, false,
-      'the plate leaves with BOSS DOWN on the last raider');
+    assert.equal(dom.boss.hidden, true, 'the bar leaves with BOSS DOWN on the last raider');
     const hps = h.emitted.filter((e) => e.event === 'swarm:bossHp').map((e) => e.payload);
     assertNeverRises(hps, 'live plate feed');
     assert.equal(hps.at(-1).frac, 0, 'the last raider death reads 0');

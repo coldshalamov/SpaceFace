@@ -138,7 +138,7 @@ async function bootConfig({ solverIterations = null, dropEventQueue = false, abl
   if (typeof physics._emitSg02ContactImpacts === 'function') {
     acc.emitImpacts = []; wrap(physics, '_emitSg02ContactImpacts', 'emitImpacts');
   }
-  for (const key of ['_syncDynamicSpatialHash', 'collectPickups', 'sweepProjectiles',
+  for (const key of ['_syncProjectileBroadphase', 'collectPickups', 'sweepProjectiles',
     'updateDockRange', '_countCollisionPairWork', '_queueSectorFenceImpulses',
     '_reconcileCombatPhysicsBeforeStep']) {
     if (typeof physics[key] === 'function' && acc[key] == null) { acc[key] = []; wrap(physics, key, key); }

@@ -200,6 +200,8 @@ test('Gameplay: assists, autosave and cameras return; difficulty, scheme and bin
   settings.gameplay.targetAssistStrength = 'off';
   settings.gameplay.pursuitSlotAssist = true;
   settings.gameplay.racingDistance = 100;
+  settings.gameplay.racingHeight = 40;
+  settings.gameplay.racingLookAhead = 50;
   settings.gameplay.velocityVectoring = false;
   settings.gameplay.difficulty = 'veteran';
   settings.gameplay.controlScheme = 'classic';
@@ -213,8 +215,9 @@ test('Gameplay: assists, autosave and cameras return; difficulty, scheme and bin
   assert.equal(settings.gameplay.targetAssistStrength, DEFAULTS.gameplay.targetAssistStrength);
   assert.equal(settings.gameplay.pursuitSlotAssist, false);
   assert.equal(settings.gameplay.difficulty, 'standard', 'a non-Ironman difficulty returns to Standard');
-  // Tests follow 02bfb40466: the shipped racing rig sits 80 back, 42 up, looking 24 ahead.
-  assert.equal(settings.gameplay.racingDistance, 80);
+  assert.equal(settings.gameplay.racingDistance, 45);
+  assert.equal(settings.gameplay.racingHeight, 18);
+  assert.equal(settings.gameplay.racingLookAhead, 21);
   assert.equal(settings.gameplay.velocityVectoring, true);
   assert.equal(settings.controls.flightMode, DEFAULTS.controls.flightMode);
   assert.equal(settings.gameplay.controlScheme, 'classic', 'the control scheme is a Controls row and stays');

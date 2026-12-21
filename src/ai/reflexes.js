@@ -135,18 +135,18 @@ export function evaluateReflexes(seed, ctx) {
     && (intent.committedRun === true || (intent.exposedRecovery === true
       && rs.burst.kind !== REFLEX_KIND.VOLLEY_JINK))) rs.burst = null;
 
-  // Update the observation registers every call, burst or not.
+  // Update the observation registers every call, burst or not. One fused scan reads the
+  // contact frame once for every lane (ally loss, nearest projectile, marked, thrown
+  // bodies, occluders): the predicates are the per-lane ones verbatim, in contact order,
+  // over the same snapshot — positions cannot move inside this synchronous pass.
   let hullHit = 0;
-  let allies = NO_ALLY_LOSS;
-  let incoming = null;
   if (!bodyOnly) {
     const hull = Number.isFinite(self.hullFraction) ? self.hullFraction : 1;
     hullHit = rs.lastHull - hull;
     rs.lastHull = hull;
-    allies = trackAllies(rs, self, contacts);
-    incoming = nearestIncoming(self, contacts);
   }
-  const body = nearestIncomingBody(seed, entityId, tick, self, contacts, temperament, rs);
+  const { allies, incoming, marked, body } = observeReflexFrame(
+    seed, entityId, tick, self, contacts, temperament, rs, bodyOnly);
 
   // ── stance: simmer ──────────────────────────────────────────────────────────
   // Hot ships throttle off and refuse boost until the plates cool. Continuous,
@@ -163,7 +163,6 @@ export function evaluateReflexes(seed, ctx) {
   // Row 491: the stance belongs to the approach legs. During a committed run (wind-up or
   // attack) and the exposed recovery the hull straightens — a wind-up that weaves is not a
   // readable tell, and a recovery that weaves is not exposed.
-  const marked = !bodyOnly && markedByHostile(self, contacts);
   let stance = null;
   if (marked && temperament.weave > 0.25
     && intent.committedRun !== true && intent.exposedRecovery !== true) {
@@ -387,23 +386,171 @@ function pickBurst(seed, ctx, obs) {
 
 // ── observation helpers (all reads come from the member's own sensor frame) ────
 
-function trackAllies(rs, self, contacts) {
+/**
+ * The fused per-tick observation scan. Replaces the former per-lane scans
+ * (trackAllies / nearestIncoming / markedByHostile / nearestIncomingBody), each of which
+ * walked the same contact frame: one pass now feeds every lane with the identical
+ * predicates, in contact order, over the identical snapshot. Body candidates are
+ * collected geometrically in the pass, then occlusion-filtered against the occluder rows
+ * the same pass collected (the former bodyOccluded rescan per qualifying body), then the
+ * rear/notice gates and the watch-register tail run exactly as before.
+ */
+function observeReflexFrame(seed, entityId, tick, self, contacts, temperament, rs, bodyOnly) {
+  const tier = bodyDodgeTierFor(self);
+  const tierAmp = BODY_TIER_AMP[tier] ?? 0;
+  // A detonator run, and fodder (the ammunition the throw exists for), never dodges a thrown
+  // body (design/overhaul/03_COMBAT.md §9). Heavy hulls and capitals are terrain: they take it.
+  const stoic = self.combatDoctrineId === 'detonator_run' || self.bodyDodge === false
+    || tier === BODY_DODGE_TIER.FODDER || tier === BODY_DODGE_TIER.HEAVY
+    || tier === BODY_DODGE_TIER.CAPITAL;
+  const bodyEligible = tierAmp > 0 && !stoic && !!self.pos;
+  const selfR = bodyEligible ? planarBodyRadius(self, 16) : 0;
+  const svx = bodyEligible && self.vel ? self.vel.x : 0;
+  const svz = bodyEligible && self.vel ? self.vel.z : 0;
+  const noticeBase = bodyEligible
+    ? clamp(0.18 + 0.32 * temperament.dash + 0.18 * (1 - temperament.aim), 0.08, 0.7)
+    : 0;
+  const track = !bodyOnly;
+  if (track && !rs.seenAllies) rs.seenAllies = new Map();
+  const seen = track ? rs.seenAllies : null;
   let lostRecently = false;
-  if (!rs.seenAllies) rs.seenAllies = new Map();
-  const seen = rs.seenAllies;
+  let incoming = null;
+  let marked = false;
+  const occluders = bodyEligible ? [] : null;
+  let geometric = null;
   for (const c of contacts) {
-    if (c.kind !== ContactKind.SHIP || c.id === self.id) continue;
-    if (c.hostile === true || (c.team == null || self.team == null || c.team !== self.team)) continue;
-    const was = seen.get(c.id);
-    const alive = c.alive !== false;
-    if (was === true && alive === false) lostRecently = true;
-    seen.set(c.id, alive);
+    if (track) {
+      // Ally-loss register (was trackAllies): friendly ships only, contact order.
+      if (c.kind === ContactKind.SHIP && c.id !== self.id && c.hostile !== true
+        && c.team != null && self.team != null && c.team === self.team) {
+        const was = seen.get(c.id);
+        const alive = c.alive !== false;
+        if (was === true && alive === false) lostRecently = true;
+        seen.set(c.id, alive);
+      }
+      // Nearest hostile projectile by miss distance (was nearestIncoming).
+      if (c.kind === ContactKind.PROJECTILE && c.hostile === true && c.alive !== false && c.pos && c.vel) {
+        const dx = c.pos.x - self.pos.x, dz = c.pos.z - self.pos.z;
+        const vx = c.vel.x - (self.vel ? self.vel.x : 0), vz = c.vel.z - (self.vel ? self.vel.z : 0);
+        const speed2 = vx * vx + vz * vz;
+        if (speed2 >= 1) {
+          const eta = -(dx * vx + dz * vz) / speed2; // seconds to closest approach
+          if (eta >= 0 && eta <= 1.15) {
+            const miss = Math.hypot(dx + vx * eta, dz + vz * eta);
+            const selfRad = Number.isFinite(self.radius) ? self.radius : 16;
+            if (miss <= selfRad + 34 && (!incoming || miss < incoming.miss)) {
+              // Sidestep perpendicular to the projectile's own velocity, away from its pass side.
+              const across = dx * (-vz) + dz * vx; // sign of which side self sits on
+              incoming = { miss, eta, side: across >= 0 ? 1 : -1 };
+            }
+          }
+        }
+      }
+      // Marked by a hostile tracking this hull (was markedByHostile).
+      if (!marked && c.kind === ContactKind.SHIP && c.hostile === true && c.alive !== false
+        && c.targetId === self.id) {
+        const d = c.pos ? Math.hypot(c.pos.x - self.pos.x, c.pos.z - self.pos.z) : Infinity;
+        if (d > 160 && d < 900) marked = true;
+      }
+    }
+    if (occluders && c.pos
+      && (c.kind === ContactKind.HAZARD
+        || (c.kind === ContactKind.SHIP && (c.operationalMassBand === 'heavy' || c.operationalMassBand === 'capital')))) {
+      occluders.push({ id: c.id, x: c.pos.x, z: c.pos.z, r: planarBodyRadius(c) });
+    }
+    if (bodyEligible && c.id !== self.id && c.pos && c.vel && c.visible !== false) {
+      const kindOk = c.kind === ContactKind.SHIP
+        ? (c.tumbling === true || c.disabled === true)
+        : (c.kind === ContactKind.HAZARD || c.kind === ContactKind.OBJECTIVE);
+      if (kindOk && Math.hypot(c.vel.x, c.vel.z) >= MOVING_BODY_MIN_SPEED) {
+        const dx = c.pos.x - self.pos.x, dz = c.pos.z - self.pos.z;
+        const vx = c.vel.x - svx, vz = c.vel.z - svz;
+        const speed2 = vx * vx + vz * vz;
+        if (speed2 >= 1) {
+          const approach = -(dx * vx + dz * vz);
+          const dist = Math.hypot(dx, dz);
+          if (dist >= 1e-6 && approach / dist >= BODY_MIN_CLOSING_SPEED) {
+            const eta = approach / speed2;
+            if (eta > 0 && eta <= BODY_MAX_ETA) {
+              const miss = Math.hypot(dx + vx * eta, dz + vz * eta);
+              if (miss < selfR + planarBodyRadius(c) + BODY_MISS_PAD) {
+                if (!geometric) geometric = [];
+                geometric.push({ c, eta, dx, dz, vx, vz });
+              }
+            }
+          }
+        }
+      }
+    }
   }
-  // Bound the register: contacts rotate, but a stale entry only delays one loss trigger.
-  if (seen.size > 64) {
-    for (const key of seen.keys()) { seen.delete(key); if (seen.size <= 64) break; }
+  let allies = NO_ALLY_LOSS;
+  if (track) {
+    // Bound the register: contacts rotate, but a stale entry only delays one loss trigger.
+    if (seen.size > 64) {
+      for (const key of seen.keys()) { seen.delete(key); if (seen.size <= 64) break; }
+    }
+    allies = { lostRecently };
   }
-  return { lostRecently };
+  let body = null;
+  if (geometric) {
+    let qualifying = null;
+    for (const entry of geometric) {
+      if (occludedByRows(self, entry.c, occluders)) continue;
+      const rear = Math.abs(wrapPi(Math.atan2(entry.dz, entry.dx) - (Number.isFinite(self.rot) ? self.rot : 0))) > BODY_REAR_ARC;
+      const notice = noticeBase * (rear ? 0.5 : 1);
+      if (!(hashUnit(seed, entityId, entry.c.id, 'body_dodge_notice') < notice)) continue;
+      entry.rear = rear;
+      if (!qualifying) qualifying = [];
+      qualifying.push(entry);
+    }
+    if (qualifying) body = finishBodyThreat(seed, entityId, tier, tierAmp, tick, temperament, rs, qualifying);
+  }
+  if (!body && rs.bodyWatch) rs.bodyWatch = null;
+  return { allies, incoming, marked, body };
+}
+
+/**
+ * Thrown-body verdict tail (was the bottom half of nearestIncomingBody): the four
+ * observation slots belong to the imminent threats, per-body reaction clocks, medium
+ * wind-up — unchanged.
+ */
+function finishBodyThreat(seed, entityId, tier, tierAmp, tick, temperament, rs, qualifying) {
+  qualifying.sort((a, b) => {
+    if (a.eta !== b.eta) return a.eta - b.eta;
+    const left = String(a.c.id), right = String(b.c.id);
+    return left < right ? -1 : left > right ? 1 : 0;
+  });
+  const best = qualifying[0];
+  const previous = rs.bodyWatch instanceof Map ? rs.bodyWatch : null;
+  const watch = new Map();
+  for (const entry of qualifying) {
+    if (watch.size >= BODY_WATCH_CAP) break;
+    const id = entry.c.id;
+    watch.set(id, previous && previous.has(id) ? previous.get(id) : tick);
+  }
+  rs.bodyWatch = watch;
+  const bodyId = best.c.id;
+  const since = watch.has(bodyId) ? watch.get(bodyId) : tick;
+  // Medium hulls hold a visible 0.3 s wind-up on top of the pilot's reaction beat; a light hull
+  // commits as soon as it has seen the body long enough to answer it.
+  const windupTicks = tier === BODY_DODGE_TIER.MEDIUM ? BODY_WINDUP_TICKS : 0;
+  const reactionTicks = 8 + Math.round((1 - temperament.dash) * 18) + (best.rear ? 12 : 0) + windupTicks;
+  const speed = Math.sqrt(best.vx * best.vx + best.vz * best.vz);
+  const px = -best.vz / speed, pz = best.vx / speed;
+  const across = best.dx * px + best.dz * pz;
+  const sign = Math.abs(across) > 1e-3
+    ? (across > 0 ? -1 : 1)
+    : (hashUnit(seed, entityId, bodyId, 'body_dodge_side') < 0.5 ? -1 : 1);
+  return {
+    bodyId,
+    tier,
+    eta: best.eta,
+    ready: watch.has(bodyId) && tick - since >= reactionTicks,
+    dodge: { x: px * sign, z: pz * sign },
+    amp: (45 + 45 * temperament.dash) * tierAmp,
+    boost: tier === BODY_DODGE_TIER.LIGHT,
+    cooldownTicks: tier === BODY_DODGE_TIER.LIGHT ? BODY_LIGHT_COOLDOWN_TICKS : BODY_MEDIUM_COOLDOWN_TICKS,
+  };
 }
 
 const NO_ALLY_LOSS = Object.freeze({ lostRecently: false });
@@ -456,110 +603,14 @@ function segmentClearance(ax, az, bx, bz, px, pz) {
   return Math.hypot(px - (ax + sx * t), pz - (az + sz * t));
 }
 
-function bodyOccluded(self, body, contacts) {
-  for (const c of contacts) {
-    if (c.id === body.id || c.id === self.id || !c.pos) continue;
-    const blocks = c.kind === ContactKind.HAZARD
-      || (c.kind === ContactKind.SHIP && (c.operationalMassBand === 'heavy' || c.operationalMassBand === 'capital'));
-    if (!blocks) continue;
-    if (segmentClearance(self.pos.x, self.pos.z, body.pos.x, body.pos.z, c.pos.x, c.pos.z) < 0.85 * planarBodyRadius(c)) {
+function occludedByRows(self, body, occluders) {
+  for (const row of occluders) {
+    if (row.id === body.id || row.id === self.id) continue;
+    if (segmentClearance(self.pos.x, self.pos.z, body.pos.x, body.pos.z, row.x, row.z) < 0.85 * row.r) {
       return true;
     }
   }
   return false;
-}
-
-/**
- * Thrown-body perception: the most imminent fast body on a near-miss course that this pilot
- * can see (no rock or big hull between), notices (per-pilot gate), and has had long enough to
- * react to. Returns null or {bodyId, eta, ready, dodge:{x,z}, amp, boost}. Updates rs.bodyWatch
- * only: each qualifying body keeps its own reaction clock, bodies that stop qualifying lose it.
- */
-function nearestIncomingBody(seed, entityId, tick, self, contacts, temperament, rs) {
-  const tier = bodyDodgeTierFor(self);
-  const tierAmp = BODY_TIER_AMP[tier] ?? 0;
-  // A detonator run, and fodder (the ammunition the throw exists for), never dodges a thrown
-  // body (design/overhaul/03_COMBAT.md §9). Heavy hulls and capitals are terrain: they take it.
-  const stoic = self.combatDoctrineId === 'detonator_run' || self.bodyDodge === false
-    || tier === BODY_DODGE_TIER.FODDER || tier === BODY_DODGE_TIER.HEAVY
-    || tier === BODY_DODGE_TIER.CAPITAL;
-  let best = null;
-  let qualifying = null;
-  if (tierAmp > 0 && !stoic && self.pos) {
-    const selfR = planarBodyRadius(self, 16);
-    const svx = self.vel ? self.vel.x : 0, svz = self.vel ? self.vel.z : 0;
-    const noticeBase = clamp(0.18 + 0.32 * temperament.dash + 0.18 * (1 - temperament.aim), 0.08, 0.7);
-    for (const c of contacts) {
-      const kind = c.kind;
-      if (c.id === self.id || !c.pos || !c.vel || c.visible === false) continue;
-      if (kind === ContactKind.SHIP) {
-        if (c.tumbling !== true && c.disabled !== true) continue;
-      } else if (kind !== ContactKind.HAZARD && kind !== ContactKind.OBJECTIVE) continue;
-      if (Math.hypot(c.vel.x, c.vel.z) < MOVING_BODY_MIN_SPEED) continue;
-      const dx = c.pos.x - self.pos.x, dz = c.pos.z - self.pos.z;
-      const vx = c.vel.x - svx, vz = c.vel.z - svz;
-      const speed2 = vx * vx + vz * vz;
-      if (speed2 < 1) continue;
-      const approach = -(dx * vx + dz * vz);
-      const dist = Math.hypot(dx, dz);
-      if (dist < 1e-6 || approach / dist < BODY_MIN_CLOSING_SPEED) continue;
-      const eta = approach / speed2;
-      if (eta <= 0 || eta > BODY_MAX_ETA) continue;
-      const miss = Math.hypot(dx + vx * eta, dz + vz * eta);
-      if (miss >= selfR + planarBodyRadius(c) + BODY_MISS_PAD) continue;
-      if (bodyOccluded(self, c, contacts)) continue;
-      const rear = Math.abs(wrapPi(Math.atan2(dz, dx) - (Number.isFinite(self.rot) ? self.rot : 0))) > BODY_REAR_ARC;
-      const notice = noticeBase * (rear ? 0.5 : 1);
-      if (!(hashUnit(seed, entityId, c.id, 'body_dodge_notice') < notice)) continue;
-      const entry = { c, eta, rear, dx, dz, vx, vz };
-      if (!qualifying) qualifying = [];
-      qualifying.push(entry);
-      if (!best || eta < best.eta) best = entry;
-    }
-  }
-  if (!best) {
-    if (rs.bodyWatch) rs.bodyWatch = null;
-    return null;
-  }
-  // The four observation slots belong to the imminent threats, not whichever bodies
-  // the sensor list happens to return first. Otherwise a fifth, closer projectile-body
-  // never accumulates its reaction delay and the pilot cannot answer it at all.
-  qualifying.sort((a, b) => {
-    if (a.eta !== b.eta) return a.eta - b.eta;
-    const left = String(a.c.id), right = String(b.c.id);
-    return left < right ? -1 : left > right ? 1 : 0;
-  });
-  best = qualifying[0];
-  const previous = rs.bodyWatch instanceof Map ? rs.bodyWatch : null;
-  const watch = new Map();
-  for (const entry of qualifying) {
-    if (watch.size >= BODY_WATCH_CAP) break;
-    const id = entry.c.id;
-    watch.set(id, previous && previous.has(id) ? previous.get(id) : tick);
-  }
-  rs.bodyWatch = watch;
-  const bodyId = best.c.id;
-  const since = watch.has(bodyId) ? watch.get(bodyId) : tick;
-  // Medium hulls hold a visible 0.3 s wind-up on top of the pilot's reaction beat; a light hull
-  // commits as soon as it has seen the body long enough to answer it.
-  const windupTicks = tier === BODY_DODGE_TIER.MEDIUM ? BODY_WINDUP_TICKS : 0;
-  const reactionTicks = 8 + Math.round((1 - temperament.dash) * 18) + (best.rear ? 12 : 0) + windupTicks;
-  const speed = Math.sqrt(best.vx * best.vx + best.vz * best.vz);
-  const px = -best.vz / speed, pz = best.vx / speed;
-  const across = best.dx * px + best.dz * pz;
-  const sign = Math.abs(across) > 1e-3
-    ? (across > 0 ? -1 : 1)
-    : (hashUnit(seed, entityId, bodyId, 'body_dodge_side') < 0.5 ? -1 : 1);
-  return {
-    bodyId,
-    tier,
-    eta: best.eta,
-    ready: watch.has(bodyId) && tick - since >= reactionTicks,
-    dodge: { x: px * sign, z: pz * sign },
-    amp: (45 + 45 * temperament.dash) * tierAmp,
-    boost: tier === BODY_DODGE_TIER.LIGHT,
-    cooldownTicks: tier === BODY_DODGE_TIER.LIGHT ? BODY_LIGHT_COOLDOWN_TICKS : BODY_MEDIUM_COOLDOWN_TICKS,
-  };
 }
 
 /** The tier table for one hull: the sensor's concrete tier, else its operational mass band. */
@@ -578,40 +629,6 @@ function wrapPi(a) {
   while (a > Math.PI) a -= TAU;
   while (a < -Math.PI) a += TAU;
   return a;
-}
-
-function nearestIncoming(self, contacts) {
-  let best = null;
-  const selfR = Number.isFinite(self.radius) ? self.radius : 16;
-  for (const c of contacts) {
-    if (c.kind !== ContactKind.PROJECTILE || c.hostile !== true || c.alive === false) continue;
-    if (!c.pos || !c.vel) continue;
-    const dx = c.pos.x - self.pos.x, dz = c.pos.z - self.pos.z;
-    const vx = c.vel.x - (self.vel ? self.vel.x : 0), vz = c.vel.z - (self.vel ? self.vel.z : 0);
-    const speed2 = vx * vx + vz * vz;
-    if (speed2 < 1) continue;
-    const eta = -(dx * vx + dz * vz) / speed2; // seconds to closest approach
-    if (eta < 0 || eta > 1.15) continue;
-    const miss = Math.hypot(dx + vx * eta, dz + vz * eta);
-    if (miss > selfR + 34) continue;
-    if (!best || miss < best.miss) {
-      // Sidestep perpendicular to the projectile's own velocity, away from its pass side.
-      const across = dx * (-vz) + dz * vx; // sign of which side self sits on
-      best = { miss, eta, side: across >= 0 ? 1 : -1 };
-    }
-  }
-  return best;
-}
-
-function markedByHostile(self, contacts) {
-  for (const c of contacts) {
-    if (c.kind !== ContactKind.SHIP || c.hostile !== true || c.alive === false) continue;
-    if (c.targetId === self.id) {
-      const d = distanceTo(self, c);
-      if (d > 160 && d < 900) return true;
-    }
-  }
-  return false;
 }
 
 function damageEventSeen(ctx) {

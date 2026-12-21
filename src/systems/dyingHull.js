@@ -48,6 +48,7 @@ import {
 } from '../combat/lifecycle.js';
 import { aftermathForSector } from './aftermathWrecks.js';
 import { spawnCollisionTearOff } from './hullFracture.js';
+import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { swarmFeel } from '../data/swarmFeelProfile.js';
 
 /** Bounded forces of a failing hull (prototype values; tune through comparative motion review). */
@@ -477,10 +478,14 @@ export const dyingHull = {
     // heavies lurch and the pilot feels the kick; the cap keeps a point-blank chunk of
     // light hull from leaving at cannon speed.
     let shockwaveApplied = false;
-    if (feel && (rec.tier === 'heavy' || rec.tier === 'capital') && Array.isArray(state.entityList)) {
+    if (feel && (rec.tier === 'heavy' || rec.tier === 'capital')) {
       const { shockwaveRadiusWu: R, shockwaveImpulse: J, shockwaveMaxDv: DV_CAP } = feel.death;
       const r2 = R * R;
-      for (const body of state.entityList) {
+      // The blast's domain is dynamic physics bodies: read the index's physicsDynamics
+      // lane (the fallback when the index is not ready is the whole list, exactly as
+      // before). Per-body exclusions and the radius below are unchanged; bodies the
+      // lane does not sync never consume a queued impulse in the physics step.
+      for (const body of indexedTypeScan(state, 'physicsDynamics')) {
         if (!body || body === wreck || body.alive === false || !body.pos) continue;
         if (!isDynamicPhysicsBodyEntity(body)) continue;
         const dx = body.pos.x - pos.x, dz = body.pos.z - pos.z;

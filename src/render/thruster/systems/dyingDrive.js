@@ -1,12 +1,4 @@
-// The dying tell (inf-dying-drive): a failing hull's drive gutters.
-//
-// The plume already names the maneuver (drive-mode heat) and the faction in its sheath;
-// what it could not say was how close the ship is to death, because no hull truth reached
-// it. The sim already owns e.hull / e.hullMax — the same fields the smoke trail reads — so
-// the drive now reads them too: below the fail band the bell cools toward ember and, when
-// critical, sputters on its own deterministic phase. Pure decision layer; the pool applies
-// it per slot, tests pin it directly.
-
+// Hull loss can cool the bell. Only combat-confirmed drive loss interrupts it.
 /** Hull fraction below which the drive starts to gutter. */
 export const DRIVE_HULL_FAIL_FRAC = 0.4;
 /** Hull fraction below which the bell is dying and sputters hard. */
@@ -23,15 +15,16 @@ export const DRIVE_DYING_INTACT = Object.freeze({
  * static offset so a crowd does not sputter in unison. The same inputs always answer the
  * same way — no ambient randomness.
  */
-export function resolveDyingDrive(hullFrac, sputterPhase = 0, entityPhase = 0, accessibility = null) {
+export function resolveDyingDrive(hullFrac, sputterPhase = 0, entityPhase = 0, accessibility = null, drive = null) {
   const frac = Number.isFinite(hullFrac) ? Math.max(0, Math.min(1, hullFrac)) : 1;
-  if (frac >= DRIVE_HULL_FAIL_FRAC) return DRIVE_DYING_INTACT;
-  const fail = (DRIVE_HULL_FAIL_FRAC - frac) / DRIVE_HULL_FAIL_FRAC;
-  const critical = frac < DRIVE_HULL_CRITICAL_FRAC;
+  const failed = drive?.destroyed || drive?.effectiveDisabled;
+  if (frac <= 0 || (!failed && frac >= DRIVE_HULL_FAIL_FRAC)) return DRIVE_DYING_INTACT;
+  const fail = failed ? 1 : (DRIVE_HULL_FAIL_FRAC - frac) / DRIVE_HULL_FAIL_FRAC;
+  const critical = failed || frac < DRIVE_HULL_CRITICAL_FRAC;
   // A wounded bell misses beats: deterministic sputter on the ship's own phase.
   const beat = accessibility?.reducedMotion || accessibility?.reducedFlash ? 0
     : Math.max(0, Math.sin((Number(sputterPhase) || 0) * 13 + (Number(entityPhase) || 0) * 6.283));
-  const sputter = critical ? beat * 0.55 + 0.2 : beat * 0.18;
+  const sputter = failed ? beat * 0.75 : 0;
   const cool = fail * (critical ? 0.85 : 0.5);
   // Ember lean: green and blue collapse harder than red, so the bell reads burnt, not gray.
   const dim = Math.max(0.15, 1 - cool * 0.72 - sputter * 0.55);

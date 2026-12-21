@@ -11,8 +11,9 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import * as THREE from 'three';
+import { render as rendererMethods } from '../src/render/renderer.js';
 import { revealSubjectWithAncestors } from '../src/render/compilePresentSlice.js';
-import { touchSubjectOnExactTarget, retryPendingExactTouch } from '../src/render/residencyManager.js';
+import { createExactSubjectSubmitter, touchSubjectOnExactTarget, retryPendingExactTouch } from '../src/render/residencyManager.js';
 import { isRetiredRigidOpaqueBatch, retireDisposedRigidOpaqueBatchBeforeSceneDraw } from '../src/render/rigidOpaqueBatch.js';
 import { createPhaseBlinkPresentation } from '../src/render/phaseBlinkPresentation.js';
 import { PersistentCombatBeamPool } from '../src/render/combat/persistentBeams.js';
@@ -28,8 +29,9 @@ import * as lifecycleHelpers from '../src/core/sectorEnterDefer.js';
 import { isKeepGpuOpeningFoundryTap, openingLoadPolicy } from '../src/render/openingLoadPolicy.js';
 import { collectStartupAdmissionResourcesSteps, collectStartupGeometries, collectUnresidentInstancedDrawablesSteps } from '../src/render/residencyManager.js';
 import { currentResidencyContextGeneration, stampGeometryGpuResident } from '../src/render/residencyManager.js';
-import { retainPackageGeometryCpu } from '../src/render/packageCpuDetach.js';
-import { createOpeningLoadingAdmission, createSlicedYield, observePipelineAdmission, prepareMobileOpeningFirstPicture, renderWorkProgressMark, waitForOpeningFirstPicture } from '../src/render/pipelineReadiness.js';
+import { textureUploadLeased } from '../src/render/imageSourceDedupe.js';
+import { retainPackageGeometryCpu, retainPresentedTextureLeases } from '../src/render/packageCpuDetach.js';
+import { createOpeningLoadingAdmission, createSlicedYield, observePipelineAdmission, prepareMobileOpeningFirstPicture, publishRequirementReadiness, renderWorkProgressMark, waitForOpeningFirstPicture } from '../src/render/pipelineReadiness.js';
 import { createCatalogStationRestore } from '../src/save/catalogStationRestore.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createRunState } from '../src/core/runState.js';
@@ -45,16 +47,18 @@ import {
   createOpeningProducerCensus,
   createOpeningSubmissionPlan,
 } from '../src/render/openingSubmissionPlan.js';
-import { getLoadSession } from '../src/core/loadSession.js';
+import { getLoadRequirement, getLoadSession, watchOpeningHandles } from '../src/core/loadSession.js';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
 globalThis.getLoadSession = getLoadSession;
+globalThis.getLoadRequirement = getLoadRequirement;
+globalThis.publishRequirementReadiness = publishRequirementReadiness;
 const require = createRequire(import.meta.url);
 const { parse } = require(require.resolve('@babel/parser', { paths: [process.env.SPACEFACE_DEPS_ROOT || process.cwd()] }));
 const source = readFileSync(process.env.ENTRY_SOURCE_RENDERER || new URL('../src/render/renderer.js', import.meta.url), 'utf8');
 const ast = parse(source, { sourceType: 'module' });
 let onSectorEnteredNode;
 let subjectCompileFacadeNode;
-let cookNode, pipelineNode, enterNode, guardNode, preflightNode, gpuNode, compileNode, openingCaptureNode, loadingNode, pictureNode, ownerInactiveTouchNode, ownerInactiveTouchCheckNode, ownerActiveAdmissionNode, touchSubmitNode, touchFacadeNode, groupTouchNode, settleTouchManyNode, admitSubjectNode, unreadyPipelineNode;
+let cookNode, pipelineNode, enterNode, guardNode, preflightNode, gpuNode, compileNode, openingCaptureNode, loadingNode, pictureNode, ownerInactiveTouchNode, ownerInactiveTouchCheckNode, ownerActiveAdmissionNode, touchSubmitNode, touchFacadeNode, groupTouchNode, admitSubjectNode, unreadyPipelineNode;
 const rendererMethodNodes = new Map();
 const cookStretchNodes = new Map();
 const ownerActiveAdmissionMatches = [];
@@ -79,9 +83,8 @@ function walk(node) {
   if (node.type === 'FunctionDeclaration' && node.id?.name === 'appearanceAdmissionHasUnreadyPipeline') unreadyPipelineNode = node;
   if (node.type === 'FunctionDeclaration' && node.id?.name === 'isAdventureEntryTraffic') adventureEntryTrafficNode = node;
   if (node.type === 'VariableDeclarator' && node.id?.name === 'admitSubjectPipelines') admitSubjectNode = node.init;
-  if (node.type === 'VariableDeclarator' && node.id?.name === 'withSubjectGeometryCpuLease') geometryLeaseNode = node.init;
-  if (node.type === 'ObjectMethod' && ['_shadowDepthLight', '_shadowDepthEnabled', 'prepareOpeningFirstPicture',
-    '_admitAdventureFlightStock', '_syncFoundrySet', '_touchPostRoute'].includes(node.key?.name)) {
+  if (node.type === 'VariableDeclarator' && node.id?.name === 'withSubjectUploadLease') geometryLeaseNode = node.init;
+  if (node.type === 'ObjectMethod' && ['_admitAdventureFlightStock', '_touchPostRoute'].includes(node.key?.name)) {
     rendererMethodNodes.set(node.key.name, node);
   }
   if (node.type === 'ArrowFunctionExpression' && node.async
@@ -103,8 +106,6 @@ function walk(node) {
   if (node.type === 'VariableDeclarator' && node.id?.name === 'ownerInactiveTouchError') ownerInactiveTouchNode = node.init;
   if (node.type === 'VariableDeclarator' && node.id?.name === 'isOwnerInactiveTouchError') ownerInactiveTouchCheckNode = node.init;
   if (node.type === 'VariableDeclarator' && node.id?.name === 'touchExactTargetSubjects') groupTouchNode = node.init;
-  if (node.type === 'ObjectProperty' && node.key?.name === 'touchMany'
-      && source.slice(node.value.start, node.value.end).includes('settleDrawableSession')) settleTouchManyNode = node.value;
   if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'touchSubjectExactTarget') touchFacadeNode = node.right;
   if (node.type === 'CallExpression' && node.callee?.name === 'onBus' && node.arguments?.[0]?.value === 'sector:enter') enterNode = node.arguments[1];
   if (node.type === 'VariableDeclarator' && node.id?.name === 'onSectorEntered') onSectorEnteredNode = node.init;
@@ -141,11 +142,6 @@ const ownerInactiveTouchCode = source.slice(ownerInactiveTouchNode.start, ownerI
 const ownerInactiveTouchCheckCode = source.slice(ownerInactiveTouchCheckNode.start, ownerInactiveTouchCheckNode.end);
 const ownerActiveAdmissionCode = source.slice(ownerActiveAdmissionNode.start, ownerActiveAdmissionNode.end);
 const groupTouchCode = source.slice(groupTouchNode.start, groupTouchNode.end);
-const settleTouchManyCode = source.slice(settleTouchManyNode.start, settleTouchManyNode.end);
-const rendererMethods = Object.fromEntries([...rendererMethodNodes].map(([name, node]) => [
-  name,
-  new Function('return ({' + source.slice(node.start, node.end) + '}).' + name)(),
-]));
 for (const name of ['_shadowDepthLight', '_shadowDepthEnabled', 'prepareOpeningFirstPicture']) {
   assert.equal(typeof rendererMethods[name], 'function', `expected the actual renderer ${name} owner method`);
 }
@@ -158,13 +154,29 @@ function bindRendererOwnerMethods(owner) {
   owner.prepareOpeningFirstPicture = rendererMethods.prepareOpeningFirstPicture.bind(owner);
   owner._runRigidOpaqueBatchSpecimenWarm = async () => {};
 }
-const withSubjectGeometryCpuLease = new Function('retainPackageGeometryCpu', 'collectStartupGeometries',
-  `return (${source.slice(geometryLeaseNode.start, geometryLeaseNode.end)});`)(retainPackageGeometryCpu, collectStartupGeometries);
+const withSubjectUploadLease = new Function('retainPackageGeometryCpu', 'collectStartupGeometries', 'retainPresentedTextureLeases',
+  `return (${source.slice(geometryLeaseNode.start, geometryLeaseNode.end)});`)(retainPackageGeometryCpu, collectStartupGeometries, retainPresentedTextureLeases);
+
+test('paced admission retains shared texture bytes until the last draw settles even on cancellation', async () => {
+  const map = new THREE.Texture();
+  const root = new THREE.Group();
+  await withSubjectUploadLease(root, async hold => {
+    hold([map]);
+    await assert.rejects(withSubjectUploadLease(root, async holdSecond => {
+      holdSecond([map]);
+      await nextTurn();
+      assert.ok(textureUploadLeased(map));
+      throw new Error('superseded');
+    }), /superseded/);
+    assert.ok(textureUploadLeased(map));
+  });
+  assert.equal(textureUploadLeased(map), false);
+});
 function evaluate(code, owner, values) {
   const env = new Proxy(values, {
-    has: (target, key) => key === 'withSubjectGeometryCpuLease' || key in target || key in globalThis,
+    has: (target, key) => key === 'withSubjectUploadLease' || key in target || key in globalThis,
     get: (target, key) => key === Symbol.unscopables ? undefined
-      : key in target ? target[key] : key === 'withSubjectGeometryCpuLease' ? withSubjectGeometryCpuLease : globalThis[key],
+      : key in target ? target[key] : key === 'withSubjectUploadLease' ? withSubjectUploadLease : globalThis[key],
   });
   return new Function('env', 'with (env) { return (' + code + '); }').call(owner, env);
 }
@@ -272,16 +284,16 @@ function queuedTouchFixture({ detached = false, failTouch = false, serialPacer =
   const jobs = [], draws = [], warnings = [];
   const owner = { scene };
   const values = { renderer: {}, revealSubjectWithAncestors, cam: { obj: {} }, state: { mode: 'flight' },
-    makeGpuQueuePacer: () => serialPacer ? ({ submit: (work, admission = {}) => new Promise((resolve, reject) => {
-      jobs.push({
-        work: () => typeof admission.isActive === 'function' && admission.isActive() !== true
-          ? { skipped: true, reason: 'owner-inactive' }
-          : work(),
-        resolve,
-        reject,
-      });
-    }) }) : null,
-    postTaskAtBackgroundPriorityBounded() {},
+    captureGpuResidencyPass: () => ({
+      life: () => ({ current: () => true }), current: () => true, attachSubject: () => true,
+    }),
+    createExactSubjectSubmitter(renderer, options) {
+      const submit = createExactSubjectSubmitter(renderer, options);
+      // Pause before the real submitter so each owner may retire while queued.
+      return serialPacer ? (...args) => new Promise((resolve, reject) => {
+        jobs.push({ work: () => submit(...args), resolve, reject });
+      }) : submit;
+    },
     touchExactTargetSubject(subject) {
       assert.equal(root.visible, true); assert.equal(leaf.visible, true);
       assert.equal(leaf.count, 1); assert.ok(leaf.geometry.drawRange.count > 0);
@@ -434,12 +446,12 @@ for (const failDraw of [false, true]) {
       render() { draws.push(roots.filter(root => root.visible)); if (failDraw) throw new Error('injected grouped draw failure'); } };
     const owner = { renderer, _selectPostRoute: () => 'straight' };
     const values = { renderer, scene, cam: { obj: new THREE.PerspectiveCamera() }, revealSubjectWithAncestors,
-      stampSubjectEnvAsync: async () => stamp.promise, touchSubjectOnExactTarget, settleDrawableSession: null,
+      stampSubjectEnvAsync: async () => stamp.promise, touchSubjectOnExactTarget,
       state: { render: {} }, retireDisposedRigidOpaqueBatchBeforeSceneDraw,
       POST_PROCESS_ROUTE: { BLOOM: 'bloom', GRAPH: 'renderGraph' } };
     owner._touchPostRoute = evaluateRendererMethod('_touchPostRoute', owner, values);
-    values.touchExactTargetSubjects = evaluate(groupTouchCode, owner, values);
-    const touchMany = evaluate(settleTouchManyCode, owner, values);
+    // flightCook now calls this renderer closure directly for each exact draw group.
+    const touchMany = evaluate(groupTouchCode, owner, values);
     try {
       const first = touchMany([...rifts.map(root => root.children[0]), beams.core]);
       const second = touchMany([...rifts.map(root => root.children[2].children[0]), beams.halo]);
@@ -904,7 +916,7 @@ function fixture(providers = [], overrides = {}) {
     ...overrides,
   };
   values.isAdventureEntryTraffic = evaluate(source.slice(adventureEntryTrafficNode.start, adventureEntryTrafficNode.end), owner, values);
-  owner._syncFoundrySet = evaluateRendererMethod('_syncFoundrySet', owner, values);
+  owner._syncFoundrySet = rendererMethods._syncFoundrySet.bind(owner);
   owner._admitAdventureFlightStock = evaluateRendererMethod('_admitAdventureFlightStock', owner, values);
   if (guardCode) values.captureLiveSectorCookStale = evaluate(guardCode, owner, values);
   const cook = evaluate(cookCode, owner, values);
@@ -1330,6 +1342,8 @@ function preflightFixture() {
     waitForAuthoredUpgradeQueueIdle: async () => ({ idle: true }),
     observePipelineAdmission,
     renderWorkProgressMark,
+    // LOAD-16: the extracted preflight slice registers ledger observers directly.
+    watchOpeningHandles,
   });
   const preflight = evaluate(preflightCode, f.owner, f.values);
   return { ...f, opening, preflight };
@@ -1355,16 +1369,21 @@ function mobilePreflightFixture() {
   f.values.isInitialAuthoredCompositionEntity = isInitialAuthoredCompositionEntity;
   f.values.collectFirstFlightEffectRoots = collectFirstFlightEffectRoots;
   f.owner._discardEarlyCrucibleWarm = () => f.marks.push('discard-speculative-warm');
-  f.owner._openingAdmissionPendingCount = () => {
-    assert.equal(f.state.mode, 'loading', 'the loading shell still owns the first picture');
-    f.marks.push('watch-opening-admissions');
-    return 0;
-  };
+  // LOAD-16: the deleted _openingAdmissionPendingCount poll is gone; preflight registers
+  // ledger observers directly (watchOpeningHandles), so no mark is owed here any more.
   const plan = { complete: true, firstPlayablePipelineSet: { complete: true }, drawLeaves: [{ id: 'player' }] };
   Object.assign(f.state.render, {
     prepareOpeningFirstPicture: async () => true,
-    *captureOpeningSubmissionPlanSteps() { return plan; },
-    drainOpeningSubmissionPlan: async (candidate) => { assert.equal(candidate, plan); return { materials: 1 }; },
+    *captureOpeningSubmissionPlanSteps() { getLoadSession(f.state.render).picture.plan = plan; return plan; },
+    // Mirror the real drain contract: completing a leaf stamps its unit.
+    drainOpeningSubmissionPlan: async (candidate) => {
+      assert.equal(candidate, plan);
+      const requirement = getLoadSession(f.state.render).requirement;
+      for (const leaf of plan.drawLeaves) {
+        requirement?.completeUnit(`leaf:${leaf.id}`, { contextEpoch: f.state.contextRestoreSeq ?? null });
+      }
+      return { materials: 1 };
+    },
     prepareOpeningGpuResources: async () => ({ skipped: false, openingSubmissionPlan: plan }),
   });
   return { ...f, plan, preflight: evaluate(preflightCode, f.owner, f.values) };
@@ -1377,7 +1396,7 @@ test('mobile preflight admits the exact picture and cleans up its publication gu
   assert.equal(result.plan, f.plan);
   assert.equal(f.state.render.sessionLiveSectorCookedId, 'ceres');
   assert.equal(f.state.render.liveSectorGpuAdmission, false);
-  assert.deepEqual(f.marks, ['discard-speculative-warm', 'watch-opening-admissions', 'hold', 'freeze']);
+  assert.deepEqual(f.marks, ['discard-speculative-warm', 'hold', 'freeze']);
 });
 
 test('ordinary desktop preflight admits required picture resources without a future-roster cook', async () => {
@@ -1389,7 +1408,7 @@ test('ordinary desktop preflight admits required picture resources without a fut
   assert.equal(result.mobileFirstPicture, false);
   assert.equal(result.plan, f.plan);
   assert.equal(f.state.render.sessionLiveSectorCookedId, 'ceres');
-  assert.deepEqual(f.marks, ['discard-speculative-warm', 'watch-opening-admissions', 'hold', 'freeze']);
+  assert.deepEqual(f.marks, ['discard-speculative-warm', 'hold', 'freeze']);
 });
 
 test('finite opening waits for its real player plasma admission and rests it before the picture seal', async () => {
@@ -1435,7 +1454,6 @@ test('failed or superseded player plasma admission always releases its captured 
     else await assert.rejects(run, /plasma admission failed/);
     assert.equal(released, 1);
     assert.equal(f.state.render.sessionLiveSectorCookedId, undefined);
-    assert.equal(f.marks.includes('watch-opening-admissions'), false);
   }
 });
 
@@ -1493,7 +1511,10 @@ test('finite preflight preserves the on-table spindle exception without a future
   assert.equal(isFirstFlightCookEntity(f.spindle, f.state), true);
   const result = await evaluate(preflightCode, f.owner, f.values)();
   assert.equal(result.exactFirstPicture, true);
-  assert.ok(f.marks.indexOf('admit-spindle') < f.marks.indexOf('watch-opening-admissions'));
+  // The spindle's GPU admission completes before the picture seal publishes (hold/freeze):
+  // the deleted pending-count watch that used to mark this ordering point is gone (LOAD-16).
+  assert.ok(f.marks.indexOf('admit-spindle') >= 0
+    && f.marks.indexOf('admit-spindle') < f.marks.indexOf('hold'));
 });
 
 test('New Adventure and Continue both stage the near ring and leave far traffic on the runway', async () => {

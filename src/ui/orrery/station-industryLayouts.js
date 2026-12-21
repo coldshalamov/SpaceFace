@@ -97,7 +97,7 @@ ${D} .sx-ind .sx-ind-process__items .sx-ind-row {
   border-bottom:1px solid rgb(154 198 218 / .12) !important;
   border-radius:2px !important;
   background:none !important;
-  transition:background 120ms ease, box-shadow 120ms ease;
+  transition:none;
 }
 @media (min-width:651px) and (max-height:800px), (max-height:600px) {
   ${D} .sx-ind .sx-ind-process__items .sx-ind-row { padding:3px 8px !important; }

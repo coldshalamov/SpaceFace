@@ -20,6 +20,29 @@ export const CAUSAL_CHANNEL = Object.freeze({
 
 const STATUS_BY_ID = new Map(STATUS_DEFS.map((def) => [def.id, def]));
 
+// X05: a compiled spec is immutable definition data, so its payload resolves to at most
+// eight fixed answers (generation bucket x bounce bucket x tether-on). Normalize each
+// bucket once per spec object and hand out copies — the arithmetic (entry order, sorted
+// channel totals) is the original algorithm's, run on the first call of each bucket.
+const payloadBucketsBySpec = new WeakMap();
+let payloadNormalizations = 0;
+let payloadCacheHits = 0;
+
+/** Diagnostic counters for the definition-keyed payload memo (never persisted). */
+export function attackPayloadCacheStats() {
+  return { normalizations: payloadNormalizations, hits: payloadCacheHits };
+}
+
+function copyResolved(template) {
+  return {
+    channels: { ...template.channels },
+    statuses: template.statuses.map((status) => ({ ...status })),
+    scale: template.scale,
+    tags: [...template.tags],
+    total: template.total,
+  };
+}
+
 function damageTotal(channels) {
   let total = 0;
   const bag = channels && typeof channels === 'object' ? channels : {};
@@ -27,27 +50,16 @@ function damageTotal(channels) {
   return total;
 }
 
-/**
- * Scale and tag a compiled payload for one contact. Tether amplification only
- * applies when the contact target is the live Massline anchor.
- */
-export function resolvePayload(spec, context = {}) {
+function computeResolvedPayload(spec, generation, hasBounced, tetherOn) {
   const payload = spec && Array.isArray(spec.payload) ? spec.payload : [];
   let scale = 1;
   const tags = [];
-  const generation = Number.isInteger(context.generation) ? context.generation : 0;
   if (generation > 0) tags.push(CAUSAL_CHANNEL.CHAIN);
-  else if (context.hasBounced) tags.push(CAUSAL_CHANNEL.BANK);
+  else if (hasBounced) tags.push(CAUSAL_CHANNEL.BANK);
   else tags.push(CAUSAL_CHANNEL.DIRECT);
 
-  const authoredTether = spec && spec.costs ? spec.costs.tetherAnchorPayloadScale : 0;
-  if (
-    Number.isFinite(authoredTether)
-    && authoredTether > 1
-    && context.targetId != null
-    && context.tetherAnchorId != null
-    && context.targetId === context.tetherAnchorId
-  ) {
+  if (tetherOn) {
+    const authoredTether = spec && spec.costs ? spec.costs.tetherAnchorPayloadScale : 0;
     scale *= Math.min(authoredTether, TETHER_ANCHOR_PAYLOAD_SCALE_CAP);
     tags.push(CAUSAL_CHANNEL.TETHER);
   }
@@ -77,6 +89,46 @@ export function resolvePayload(spec, context = {}) {
   }
   unique.sort();
   return { channels, statuses, scale, tags: unique, total: damageTotal(channels) };
+}
+
+/**
+ * Scale and tag a compiled payload for one contact. Tether amplification only
+ * applies when the contact target is the live Massline anchor.
+ * Per-contact state (target, generation, bounce) selects one of the spec's fixed
+ * buckets; the bucket itself is normalized once per immutable spec (X05).
+ */
+export function resolvePayload(spec, context = {}) {
+  const generation = Number.isInteger(context.generation) ? context.generation : 0;
+  const authoredTether = spec && spec.costs ? spec.costs.tetherAnchorPayloadScale : 0;
+  const tetherOn = Number.isFinite(authoredTether)
+    && authoredTether > 1
+    && context.targetId != null
+    && context.tetherAnchorId != null
+    && context.targetId === context.tetherAnchorId;
+  if (!spec || typeof spec !== 'object') {
+    payloadNormalizations += 1;
+    return computeResolvedPayload(spec, generation, context.hasBounced, tetherOn);
+  }
+  const key = `${generation > 0 ? 'c' : '-'}${context.hasBounced ? 'b' : '-'}${tetherOn ? 't' : '-'}`;
+  let buckets = payloadBucketsBySpec.get(spec);
+  if (!buckets) {
+    buckets = new Map();
+    payloadBucketsBySpec.set(spec, buckets);
+  }
+  const cached = buckets.get(key);
+  if (cached) {
+    payloadCacheHits += 1;
+    return copyResolved(cached);
+  }
+  payloadNormalizations += 1;
+  const template = computeResolvedPayload(spec, generation, context.hasBounced, tetherOn);
+  Object.freeze(template.channels);
+  for (const status of template.statuses) Object.freeze(status);
+  Object.freeze(template.statuses);
+  Object.freeze(template.tags);
+  Object.freeze(template);
+  buckets.set(key, template);
+  return copyResolved(template);
 }
 
 /** Coupling multiplier authored on Gravity Marked — the same number fields.js consumes. */

@@ -96,11 +96,12 @@ export function runRenderUpdatePhase({
     return false;
   }
 
-  if (shouldFreezeFlightSubmit(state) && !photoFrame) {
+  if (state?.ui?.worksBoard || (shouldFreezeFlightSubmit(state) && !photoFrame)) {
     // The flight submit is frozen; the picture is not. A screen that asked for a stage gets its own
     // lit world drawn here, in the game's one context, while the simulation stays stopped. A screen
     // that asked for nothing leaves the canvas exactly as it found it (pause keeps the held flight
     // frame), and the stage costs nothing at all.
+    if (presentationFrame) presentationFrame.worldSubmitted = false;
     const stageStart = clock();
     let stageMs = 0;
     try {

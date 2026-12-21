@@ -38,6 +38,7 @@ import {
 import { ContinuousPlumeSystem } from '../src/render/thruster/systems/continuousPlume.js';
 import { RcsImpulseSystem } from '../src/render/thruster/systems/rcsImpulse.js';
 import { vfx } from '../src/render/vfx.js';
+import { masslineChainNoteRelease, masslineChainNoteContact } from '../src/render/masslineChainReadout.js';
 import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
 import * as partsLibrary from '../src/render/partsLibrary.js';
 import * as poolProbes from '../src/render/authoredInstancePoolProbes.js';
@@ -1167,7 +1168,7 @@ test('the shard deck publishes only newly written slots and retains launch data 
   }
 });
 
-test('nearby asteroid seam markers publish only their live matrix and color prefix', () => {
+test('nearby asteroid seam markers publish the live matrix prefix and only changed colours', () => {
   const scene = new THREE.Scene();
   const coordinator = createDynamicBufferCoordinator(scene);
   const camera = new THREE.PerspectiveCamera();
@@ -1186,9 +1187,35 @@ test('nearby asteroid seam markers publish only their live matrix and color pref
       ],
     },
   };
+  const other = {
+    id: 3,
+    type: 'asteroid',
+    alive: true,
+    pos: { x: -35, z: 20 },
+    rot: 0.5,
+    radius: 9,
+    data: {
+      seams: [
+        { localOffset: { x: 1, z: 2 } },
+        { localOffset: { x: -2, z: 1 } },
+      ],
+    },
+  };
   const fixture = Object.create(vfx);
   fixture._scene = scene;
-  fixture.state = { playerId: player.id, simTime: 1, entityList: [asteroid] };
+  fixture.state = {
+    playerId: player.id,
+    simTime: 1,
+    entityList: [asteroid],
+    // _seamMarkerCandidates reads the retained asteroid index lane when it is ready
+    // (indexedTypeScan -> entityIndex.asteroids), falling back to entityList otherwise.
+    entityIndex: {
+      __spacefaceEntityIndexV1: true,
+      ready: true,
+      version: 1,
+      asteroids: [asteroid],
+    },
+  };
   fixture.helpers = { player: () => player };
   fixture._spawnLocalXZ = { x: 0, z: 0 };
   fixture._toLocalXZ = (x, z, out) => { out.x = x; out.z = z; return out; };
@@ -1202,32 +1229,220 @@ test('nearby asteroid seam markers publish only their live matrix and color pref
   assert.ok(pool.dynamicBufferOwner, 'the production seam-marker pool must register for ranged publication');
   assert.equal(pool.mesh.count, 2);
 
-  let epoch = coordinator.arm();
-  scene.onBeforeRender({}, scene, camera, null);
+  const publish = () => {
+    const epoch = coordinator.arm();
+    scene.onBeforeRender({}, scene, camera, null);
+    return epoch;
+  };
+  const ackPublished = () => {
+    for (const attribute of attributes) {
+      if (attribute.updateRanges.length) acknowledgeUpdate(attribute);
+    }
+  };
+  const assertPrivate = () => {
+    assert.equal(attributes.reduce((sum, attribute) => sum + attribute.updateRanges.length, 0), 0,
+      'seam-marker writes must stay private until renderer publication');
+  };
+  const setRocks = (rocks) => {
+    fixture.state.entityIndex.asteroids = rocks;
+    fixture.state.entityList = rocks;
+  };
+  const rgbOf = (color, multiplier = 1) => {
+    const copy = color.clone();
+    if (multiplier !== 1) copy.multiplyScalar(multiplier);
+    return [Math.fround(copy.r), Math.fround(copy.g), Math.fround(copy.b)];
+  };
+  const dimRGB = () => rgbOf(fixture._seamDim);
+  const hotRGB = () => rgbOf(fixture._seamHot, 0.82 * 1.15);
+  const lockRGB = () => rgbOf(fixture._seamLock, 0.82 * 1.15);
+  const slotRGB = (slot) => Array.from(pool.mesh.instanceColor.array.slice(slot * 3, slot * 3 + 3));
+  const liveRGB = (count) => Array.from(pool.mesh.instanceColor.array.slice(0, count * 3));
+  const publishPhase = (matrixRanges, colorRanges, expectedRGB) => {
+    const epoch = publish();
+    assert.deepEqual(pool.mesh.instanceMatrix.updateRanges, matrixRanges,
+      'matrix ranges submitted at scene publication');
+    assert.deepEqual(pool.mesh.instanceColor.updateRanges, colorRanges,
+      'colour ranges submitted at scene publication');
+    if (expectedRGB) {
+      assert.deepEqual(liveRGB(expectedRGB.length / 3), expectedRGB,
+        'submitted instanceColor floats at scene publication');
+    }
+    ackPublished();
+    coordinator.disarm(epoch);
+  };
+  const skipPublication = () => {
+    pool.mesh.material.visible = false;
+    const versions = attributes.map((attribute) => attribute.version);
+    const epoch = publish();
+    assert.deepEqual(attributes.map((attribute) => attribute.updateRanges.length), [0, 0],
+      'a skipped publication submits no ranges');
+    assert.deepEqual(attributes.map((attribute) => attribute.version), versions,
+      'a skipped publication does not advance buffer versions');
+    coordinator.disarm(epoch);
+    pool.mesh.material.visible = true;
+  };
+
+  let epoch = publish();
   for (const attribute of attributes) {
     assert.deepEqual(attribute.updateRanges, [{ start: 0, count: attribute.array.length }]);
     acknowledgeInitial(attribute);
   }
   coordinator.disarm(epoch);
 
+  // Steady dim markers: the pulse still advances the matrix scale every frame, but the dim
+  // colour is constant, so the live matrix prefix uploads with no colour range at all.
   const requestedBefore = pool.dynamicBufferOwner.diagnostics.requestedUploadBytes;
   fixture._t += 1 / 15;
   fixture._updateSeamMarkers(1 / 15);
-  assert.equal(attributes.reduce((sum, attribute) => sum + attribute.updateRanges.length, 0), 0,
-    'seam-marker writes must stay private until renderer publication');
-
-  epoch = coordinator.arm();
-  scene.onBeforeRender({}, scene, camera, null);
-  assert.deepEqual(pool.mesh.instanceMatrix.updateRanges, [{ start: 0, count: 2 * 16 }]);
-  assert.deepEqual(pool.mesh.instanceColor.updateRanges, [{ start: 0, count: 2 * 3 }]);
-  for (const attribute of attributes) acknowledgeUpdate(attribute);
-  coordinator.disarm(epoch);
-
+  assertPrivate();
+  publishPhase([{ start: 0, count: 2 * 16 }], [], [...dimRGB(), ...dimRGB()]);
   const requestedBytes = pool.dynamicBufferOwner.diagnostics.requestedUploadBytes - requestedBefore;
   const fullBytes = attributes.reduce((sum, attribute) => sum + attribute.array.byteLength, 0);
-  assert.equal(requestedBytes, 2 * (16 + 3) * Float32Array.BYTES_PER_ELEMENT);
-  assert.equal(requestedBytes / fullBytes, 2 / 96,
-    'two nearby seams request 97.92% fewer bytes than the allocated marker buffers');
+  assert.equal(requestedBytes, 2 * 16 * Float32Array.BYTES_PER_ELEMENT,
+    'a steady dim frame requests zero new colour bytes');
+  assert.equal(requestedBytes / fullBytes, 32 / (96 * 19),
+    'two steady nearby seams request only their live matrix prefix from the allocated marker buffers');
+
+  // Real scan: hot colour at the mean pulse brightness.
+  asteroid.data.scanHighlightUntil = fixture.state.simTime + 30;
+  fixture._t += 0.25;
+  fixture._updateSeamMarkers(1 / 15);
+  assertPrivate();
+  publishPhase([{ start: 0, count: 2 * 16 }], [{ start: 0, count: 2 * 3 }],
+    [...hotRGB(), ...hotRGB()]);
+
+  // Scan and lock continue pulsing through scale only.
+  const scannedScale = pool.mesh.instanceMatrix.array[0];
+  fixture._t += 0.25;
+  fixture._updateSeamMarkers(1 / 15);
+  assert.notEqual(pool.mesh.instanceMatrix.array[0], scannedScale);
+  assertPrivate();
+  publishPhase([{ start: 0, count: 2 * 16 }], [], [...hotRGB(), ...hotRGB()]);
+
+  // Mining lock wins over scan.
+  fixture._miningSeamPulseId = asteroid.id;
+  fixture._miningSeamPulseUntil = fixture.state.simTime + 10;
+  fixture._t += 0.25;
+  fixture._updateSeamMarkers(1 / 15);
+  assertPrivate();
+  publishPhase([{ start: 0, count: 2 * 16 }], [{ start: 0, count: 2 * 3 }],
+    [...lockRGB(), ...lockRGB()]);
+
+  const lockedScale = pool.mesh.instanceMatrix.array[0];
+  fixture._t += 0.25;
+  fixture._updateSeamMarkers(1 / 15);
+  assert.notEqual(pool.mesh.instanceMatrix.array[0], lockedScale);
+  publishPhase([{ start: 0, count: 2 * 16 }], [], [...lockRGB(), ...lockRGB()]);
+
+  // Lock expiry returns to the scanned colour.
+  fixture.state.simTime += 15;
+  fixture._t += 0.25;
+  fixture._updateSeamMarkers(1 / 15);
+  assertPrivate();
+  publishPhase([{ start: 0, count: 2 * 16 }], [{ start: 0, count: 2 * 3 }],
+    [...hotRGB(), ...hotRGB()]);
+
+  // Scan expiry: back to the exact constant dim colour, then steady dim uploads no colour again.
+  fixture.state.simTime += 20;
+  fixture._t += 0.25;
+  fixture._updateSeamMarkers(1 / 15);
+  assertPrivate();
+  publishPhase([{ start: 0, count: 2 * 16 }], [{ start: 0, count: 2 * 3 }],
+    [...dimRGB(), ...dimRGB()]);
+  fixture._t += 1 / 15;
+  fixture._updateSeamMarkers(1 / 15);
+  assertPrivate();
+  publishPhase([{ start: 0, count: 2 * 16 }], [], [...dimRGB(), ...dimRGB()]);
+
+  // A second rock joins (scanned first rock, dim second): new slots reuse the zeroed tail.
+  asteroid.data.scanHighlightUntil = fixture.state.simTime + 30;
+  setRocks([asteroid, other]);
+  fixture._t += 0.25;
+  fixture._updateSeamMarkers(1 / 15);
+  assert.equal(pool.mesh.count, 4);
+  assertPrivate();
+  publishPhase([{ start: 0, count: 4 * 16 }], [{ start: 0, count: 4 * 3 }],
+    [...hotRGB(), ...hotRGB(), ...dimRGB(), ...dimRGB()]);
+
+  // Reordered rocks: slots are reused by the other rock, so each slot's colour is re-derived
+  // by value (dim <-> hot swap) at the same pulse.
+  setRocks([other, asteroid]);
+  fixture._updateSeamMarkers(1 / 15);
+  assert.equal(pool.mesh.count, 4);
+  assertPrivate();
+  publishPhase([{ start: 0, count: 4 * 16 }], [{ start: 0, count: 4 * 3 }],
+    [...dimRGB(), ...dimRGB(), ...hotRGB(), ...hotRGB()]);
+
+  // Shrink to the scanned rock alone: slots 0-1 flip back dim -> hot at the same pulse.
+  setRocks([asteroid]);
+  fixture._updateSeamMarkers(1 / 15);
+  assert.equal(pool.mesh.count, 2);
+  assertPrivate();
+  publishPhase([{ start: 0, count: 2 * 16 }], [{ start: 0, count: 2 * 3 }],
+    [...hotRGB(), ...hotRGB()]);
+
+  // Changed colour before a skipped publication: the pending edit survives an ineligible
+  // draw and a following no-op update whose colour already equals the CPU store.
+  const beforeSkipRGB = liveRGB(2);
+  fixture._miningSeamPulseUntil = fixture.state.simTime + 1;
+  fixture._t += 0.25;
+  fixture._updateSeamMarkers(1 / 15);
+  assert.notDeepEqual(liveRGB(2), beforeSkipRGB,
+    'lock changes the scanned colour before the skipped publication');
+  assertPrivate();
+  skipPublication();
+  fixture._updateSeamMarkers(1 / 15);
+  assertPrivate();
+  publishPhase([{ start: 0, count: 2 * 16 }], [{ start: 0, count: 2 * 3 }],
+    [...lockRGB(), ...lockRGB()]);
+
+  fixture._miningSeamPulseId = null;
+  // Regrow both rocks dim and publish a clean base for the shrink/regrow tail check.
+  asteroid.data.scanHighlightUntil = fixture.state.simTime - 1;
+  setRocks([asteroid, other]);
+  fixture._t += 0.25;
+  fixture._updateSeamMarkers(1 / 15);
+  assert.equal(pool.mesh.count, 4);
+  assertPrivate();
+  publishPhase([{ start: 0, count: 4 * 16 }], [{ start: 0, count: 4 * 3 }],
+    [...dimRGB(), ...dimRGB(), ...dimRGB(), ...dimRGB()]);
+
+  // Unpublished scanned tail, then shrink before any publication can consume it.
+  other.data.scanHighlightUntil = fixture.state.simTime + 30;
+  fixture._t += 0.25;
+  fixture._updateSeamMarkers(1 / 15);
+  assert.deepEqual(slotRGB(2), hotRGB());
+  assertPrivate();
+  setRocks([asteroid]);
+  fixture._updateSeamMarkers(1 / 15);
+  assert.equal(pool.mesh.count, 2);
+  assertPrivate();
+  publishPhase([{ start: 0, count: 2 * 16 }], [], [...dimRGB(), ...dimRGB()]);
+
+  // Regrow at the same pulse: the tail colour now equals the CPU store, so no new mark is
+  // made, but the pending tail edit retained across the shrink must still submit its range.
+  setRocks([asteroid, other]);
+  fixture._updateSeamMarkers(1 / 15);
+  assert.equal(pool.mesh.count, 4);
+  assertPrivate();
+  publishPhase([{ start: 0, count: 4 * 16 }], [{ start: 6, count: 2 * 3 }],
+    [...dimRGB(), ...dimRGB(), ...hotRGB(), ...hotRGB()]);
+
+  // Zero count commits once with no ranges, and regrowth afterwards re-derives slot colours.
+  setRocks([]);
+  fixture._updateSeamMarkers(1 / 15);
+  assert.equal(pool.mesh.count, 0);
+  assertPrivate();
+  publishPhase([], [], []);
+  other.data.scanHighlightUntil = fixture.state.simTime - 1;
+  setRocks([asteroid, other]);
+  fixture._t += 0.25;
+  fixture._updateSeamMarkers(1 / 15);
+  assert.equal(pool.mesh.count, 4);
+  assertPrivate();
+  publishPhase([{ start: 0, count: 4 * 16 }], [{ start: 6, count: 2 * 3 }],
+    [...dimRGB(), ...dimRGB(), ...dimRGB(), ...dimRGB()]);
+
   pool.mesh.geometry.dispose();
   pool.mesh.material.dispose();
 });
@@ -1480,4 +1695,172 @@ test('authored instance chunks publish only moved, hidden, released, and reused 
   assert.equal(result.visibleAfterHide, 1);
   assert.equal(result.visibleAfterReuse, 2);
   assert.equal(result.invalid, false);
+});
+
+function lineFixture(t) {
+  const scene = new THREE.Scene();
+  const coordinator = createDynamicBufferCoordinator(scene);
+  const camera = new THREE.PerspectiveCamera();
+  const player = { id: 1, alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } };
+  const target = { id: 42, alive: true, pos: { x: 40, z: 1 }, vel: { x: 0, z: 40 } };
+  const fx = Object.assign(Object.create(vfx), {
+    _scene: scene, _spawnLocalXZ: {}, _tableVfxDrawWu: 300, _t: 0,
+    helpers: { player: () => player },
+    state: {
+      playerId: player.id, entities: new Map([[1, player], [42, target]]),
+      player: { tether: { active: true, targetId: target.id } }, settings: {},
+    },
+  });
+  const gpu = new Map();
+  const transfers = [];
+  const driver = WebGLAttributes({
+    createBuffer() { return {}; },
+    bindBuffer() {},
+    bufferData(_, data) {
+      gpu.set(data, data.slice());
+      transfers.push([0, data.length]);
+    },
+    bufferSubData(_, offset, data, start, count) {
+      assert.equal(offset, start * data.BYTES_PER_ELEMENT);
+      gpu.get(data).set(data.subarray(start, start + count), start);
+      transfers.push([start, count]);
+    },
+  });
+  t.after(() => {
+    disposeDynamicBufferCoordinator(coordinator);
+    for (const mesh of scene.children) {
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+  });
+  function draw(record, indices, initial = false) {
+    const { mesh, dynamicBufferOwner: owner } = record;
+    const { geometry } = mesh;
+    assert.equal(mesh.visible, indices > 0);
+    assert.equal(geometry.drawRange.count, indices);
+    assert.equal(owner.diagnostics.activeCount, indices / 6 * 4);
+    const limit = indices * 2;
+    transfers.length = 0;
+    const epoch = beginSceneRender({ scene, coordinator, camera });
+    try {
+      for (const attr of Object.values(geometry.attributes)) {
+        if (!mesh.visible || !mesh.material.visible) {
+          assert.deepEqual(attr.updateRanges, []);
+          continue;
+        }
+        driver.update(attr, 0);
+        assert.deepEqual(gpu.get(attr.array).slice(0, limit), attr.array.slice(0, limit),
+          'every drawn vertex, including the first segment, reached Three');
+      }
+      assert.equal(owner.invalid, false);
+      for (const [start, count] of transfers) {
+        assert.ok(count > 0 && (initial || start + count <= limit));
+      }
+      return transfers.slice();
+    } finally {
+      coordinator.disarm(epoch);
+    }
+  }
+  return { fx, target, draw, coordinator };
+}
+
+test('world segment uploads only its moving endpoint and sleeps at zero opacity', t => {
+  const { fx, draw, coordinator } = lineFixture(t);
+  const write = (end, opacity = 1) => fx._writeWorldSegment('_routeRibbon', 0xffffff, 2, 5, end, 5, opacity);
+  write(10);
+  const line = fx._routeRibbon;
+  assert.equal(line.mesh.geometry.attributes.position.getX(0), 2);
+  assert.equal(line.mesh.geometry.attributes.position.getX(2), 10);
+  assert.deepEqual(draw(line, 6, true), [[0, 12]]);
+  write(10, 0.5);
+  assert.deepEqual(draw(line, 6), []);
+  write(20);
+  assert.deepEqual(draw(line, 6), [[6, 6]]);
+  write(30, 0);
+  assert.deepEqual(draw(line, 0), []);
+  write(30);
+  assert.deepEqual(draw(line, 6), [[6, 6]]);
+  coordinator.handleContextLost();
+  coordinator.handleContextRestored();
+  assert.deepEqual(draw(line, 6, true), [[0, 12]]);
+  write(30);
+  assert.deepEqual(draw(line, 6), []);
+});
+
+test('arc opacity pulses without uploads and speed changes leave the dash root untouched', t => {
+  const { fx, draw } = lineFixture(t);
+  const arcPreview = { exitAngle: 0, peakSpeed: 50, viable: true };
+  fx.state.player.masslineTelemetry = { arcPreview };
+  fx._initArcPreview();
+  const arc = fx._arcPreview;
+  fx._updateArcPreview(0.2);
+  assert.equal(draw(arc, 54, true).length, 1);
+  fx._updateArcPreview(0.1);
+  assert.deepEqual(draw(arc, 54), []);
+  arcPreview.peakSpeed = 100;
+  fx._updateArcPreview(0.1);
+  assert.deepEqual(draw(arc, 54), [[6, 102]]);
+  fx.state.player.tether.active = false;
+  fx._updateArcPreview(0.2);
+  assert.deepEqual(draw(arc, 0), []);
+});
+
+test('swing preserves a culled head, trims expired indices and releases without a tail', t => {
+  const { fx, target, draw } = lineFixture(t);
+  fx._initMasslineSwingTrace();
+  const swing = fx._masslineSwingTrace;
+  function step(time, z) {
+    target.pos.z = z;
+    fx._t = time;
+    fx._updateMasslineSwingTrace(0.2);
+  }
+  step(0, 1);
+  assert.deepEqual(draw(swing, 0), []);
+  step(0.4, 5);
+  assert.equal(draw(swing, 6, true).length, 2);
+  swing.mesh.material.visible = false;
+  step(0.6, 9);
+  assert.deepEqual(draw(swing, 12), []);
+  swing.mesh.material.visible = true;
+  step(0.6, 9);
+  assert.ok(draw(swing, 12).length > 0);
+  assert.equal(swing.mesh.geometry.attributes.position.getZ(0), 5);
+  step(1, 9);
+  assert.deepEqual(draw(swing, 6), [[0, 12]]);
+  fx.state.player.tether.active = false;
+  fx._updateMasslineSwingTrace(1);
+  assert.deepEqual(draw(swing, 0), []);
+});
+
+test('chain reveals pending contacts, sleeps when still and shortens on a fresh release', t => {
+  const { fx, draw } = lineFixture(t);
+  fx._initMasslineChainReadout();
+  const chain = fx._masslineChainReadout;
+  const release = x => masslineChainNoteRelease(chain.record, {
+    thrownId: 42, x, z: 3, dirX: 1, dirZ: 0, nowS: fx._t,
+  });
+  function step(time) {
+    fx._t = time;
+    fx._updateMasslineChainReadout(0.2);
+  }
+  release(2);
+  step(0.2);
+  assert.equal(draw(chain, 6, true).length, 2);
+  chain.mesh.material.visible = false;
+  masslineChainNoteContact(chain.record, { victimId: 7, x: 30, z: 3, nowS: 0.3 });
+  step(0.4);
+  assert.deepEqual(draw(chain, 18), []);
+  chain.mesh.material.visible = true;
+  step(0.5);
+  assert.ok(draw(chain, 18).length > 0);
+  assert.equal(chain.mesh.geometry.attributes.position.getX(0), 2);
+  assert.equal(chain.mesh.geometry.attributes.position.getX(2), 30);
+  step(0.6);
+  assert.deepEqual(draw(chain, 18), []);
+  release(11);
+  step(0.8);
+  assert.ok(draw(chain, 6).length > 0);
+  step(8);
+  step(12);
+  assert.deepEqual(draw(chain, 0), []);
 });

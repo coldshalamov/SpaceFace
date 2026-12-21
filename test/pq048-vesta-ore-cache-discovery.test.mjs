@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery, queryStepRadius } from '../src/core/spatialQuery.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -11,7 +12,7 @@ import {
   VESTA_ORE_CACHE,
   VESTA_ORE_CACHE_CHOICES,
 } from '../src/data/vestaOreCache.js';
-import { cargo as cargoProto } from '../src/systems/cargo.js';
+import { addCargo, cargo as cargoProto, removeCargo, slotFitFor } from '../src/systems/cargo.js';
 import { scanner as scannerProto } from '../src/systems/scanner.js';
 import { buildShipLedger } from '../src/systems/shipLedger.js';
 import { world as worldProto } from '../src/systems/world.js';
@@ -99,9 +100,9 @@ function collectVestaPickupThroughActivePhysics(h, pickup) {
   }));
   const pickups = [pickup, ...decoys];
   h.state.entityIndex = { pickups, shipLike: [h.player] };
-  h.state.spatialHash.rebuild([h.player, ...pickups]);
-  assert.ok(h.state.spatialHash.diagnostics.activeBuckets > 0,
-    'the production spatial hash is active and contains live colliders');
+  buildStepSpatialQuery(h.state);
+  assert.ok(queryStepRadius(h.state, pickup.pos, 1, []).includes(pickup),
+    'the production grid contains the cache pickup at the collection point');
 
   const physics = Object.assign({}, physicsProto);
   physics.init({ state: h.state, bus: h.bus, helpers: {} });
@@ -263,7 +264,6 @@ test('PQ-048.12 TAKE conserves one stable provenance lot across partial capacity
   const h = boot();
   h.world.deserialize(choiceWorld);
   h.bus.emit('save:loaded', {});
-  h.state.player.cargo.capVolume = 2;
   assert.equal(h.world._onVestaOreCacheChoice({
     recordId: VESTA_ORE_CACHE.recordId,
     choiceId: 'take',
@@ -273,6 +273,12 @@ test('PQ-048.12 TAKE conserves one stable provenance lot across partial capacity
   assert.ok(pickup, 'TAKE creates a physical pickup instead of writing cargo directly');
   assert.equal(pickup.collides, true, 'TAKE uses the ordinary physical pickup contract');
   assert.equal(pickup.data.amount, VESTA_ORE_CACHE.totalQty);
+  // Fill real stacks to the two-unit boundary. The first-in load has its own
+  // provenance so unloading it leaves the recovered ore intact for Continue.
+  const prior = slotFitFor(h.state, VESTA_ORE_CACHE.commodityId) - 2;
+  assert.ok(prior > 0);
+  assert.equal(addCargo(h.state, VESTA_ORE_CACHE.commodityId, prior, { lotId: 'prior-haul' }), prior);
+  assert.equal(slotFitFor(h.state, VESTA_ORE_CACHE.commodityId), 2);
   const firstPayload = collectVestaPickupThroughActivePhysics(h, pickup);
   assert.equal(firstPayload.acceptedAmount, 2);
   assert.equal(firstPayload.rejectedAmount, 4);
@@ -280,6 +286,7 @@ test('PQ-048.12 TAKE conserves one stable provenance lot across partial capacity
   assert.equal(pickup.data.amount, 4, 'physics retains only the rejected physical remainder');
   assert.equal(h.state.world.vestaOreCache.cargoLot.collectedQty, 2);
   assert.equal(h.state.world.vestaOreCache.cargoLot.remainingQty, 4);
+  assert.equal(removeCargo(h.state, VESTA_ORE_CACHE.commodityId, prior), prior);
   assert.deepEqual(h.state.player.cargo.richLots.map((lot) => ({
     lotId: lot.lotId, provenanceId: lot.provenanceId, qty: lot.qty,
   })), [{ lotId: VESTA_ORE_CACHE.lotId, provenanceId: VESTA_ORE_CACHE.provenanceId, qty: 2 }]);
@@ -298,7 +305,7 @@ test('PQ-048.12 TAKE conserves one stable provenance lot across partial capacity
     && entity.data?.vestaOreCacheLotId === VESTA_ORE_CACHE.lotId).length, 1,
   'repeated lifecycle edges cannot duplicate the physical lot');
 
-  restored.state.player.cargo.capVolume = 10;
+  assert.ok(slotFitFor(restored.state, VESTA_ORE_CACHE.commodityId) >= remainderPickups[0].data.amount);
   const secondPayload = collectVestaPickupThroughActivePhysics(restored, remainderPickups[0]);
   assert.equal(secondPayload.acceptedAmount, 4);
   assert.equal(remainderPickups[0].alive, false, 'accepted Continue remainder is consumed physically');

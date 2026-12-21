@@ -340,6 +340,8 @@ function recordOrderedSteps(state, own, def, signal, payload, simTime, canon) {
     completionMethod,
     missionId: payload && payload.missionId,
     storyTag: payload && payload.storyTag,
+    plateRead: payload.plateRead,
+    trueRead: payload.trueRead,
     furnaceSettlement,
   });
   pushCampaignReceipt(own, receipt);

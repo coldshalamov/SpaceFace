@@ -60,7 +60,7 @@ const {
   pushLaneCommand,
   applySimCommandEnvelope,
 } = await import('../src/sim/runtime/simCommandChannel.js');
-const { resetRunState } = await import('../src/core/newGameBoot.js');
+const { createSimTestHost } = await import('../src/testing/simTestHost.js');
 
 function padState(overrides = {}) {
   return {
@@ -821,20 +821,27 @@ test('RC-FELT: 0→120 accel — the damped envelope, not instantaneous speed, d
   assert.equal(refocused.focusZ, -4, 'transported focusZ lands as-is');
 });
 
-test('RC-FELT: a run reset drops the transported camera record — the projector falls back', () => {
+async function bootNewGame(host, opts, id) {
+  const reply = await host.send(0, { kind: 'mode', mode: 'loading' },
+    { kind: 'rpc', id, op: 'newGameBoot', args: { opts } });
+  const ack = reply.rpcAcks?.find(row => row.id === id);
+  assert.ok(ack?.ok && ack.result?.ok, 'new-game boot refused: ' + JSON.stringify(ack)?.slice(0, 300));
+  await host.send(0, { kind: 'mode', mode: 'flight' });
+}
+
+test('RC-FELT: a run reset drops the transported camera record — the projector falls back', async (t) => {
   // The transported envelope describes the pre-reset world; a new run has no
-  // displayed camera until the next frame ships, so resetRunState clears the
+  // displayed camera until the next frame ships, so the fresh boot clears the
   // lane fields and the derivation owns the answer again.
   const viewport = { width: 1280, height: 720 };
-  const state = createGameState(4242);
-  state.mode = 'flight';
-  state.entities.set(1, { id: 1, type: 'ship', pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } });
-  state.playerId = 1;
+  const host = await createSimTestHost({ seed: 4242 });
+  t.after(() => host.dispose());
+  const state = host.state;
   applyLaneCameraFrame(state, {
     zoom: 58, displayedZoom: 58 * 0.88, speedZoomFactor: 0.88,
     focusX: 9, focusZ: 2, tilt: 60, aspect: 1280 / 720,
   });
-  resetRunState(state, { seed: 4242 });
+  await bootNewGame(host, { seed: 4242 }, 'rc-felt-camera-reset');
   assert.equal(state.camera.displayedZoom, undefined, 'reset cleared the eased distance');
   assert.equal(state.camera.speedZoomFactor, undefined, 'reset cleared the damped factor');
   assert.equal(state.camera.focusX, undefined, 'reset cleared the transported focus');

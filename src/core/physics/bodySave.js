@@ -187,6 +187,8 @@ function restoreBodyRecords(owner, restore, originalContracts, entities) {
     if (stableEntities.has(key)) stableEntities.set(key, null);
     else stableEntities.set(key, entity);
   }
+  // One membership set for the whole row loop; Set identity matches includes identity.
+  const entitySet = new Set(entities);
   for (const [savedId, saved] of rows) {
     const remapped = remap ? remap.get(savedId) : null;
     let id = remapped;
@@ -196,7 +198,7 @@ function restoreBodyRecords(owner, restore, originalContracts, entities) {
     const rec = byId.get(String(id));
     const entity = rec?.entity, original = originalContracts.get(entity);
     if (!entity || entity.alive === false || !rec.spec.dynamic
-      || !original || !entities.includes(entity) || original.life !== entity.occupantGeneration
+      || !original || !entitySet.has(entity) || original.life !== entity.occupantGeneration
       || original.spec !== entity.physicsBody || original.data !== entity.data) continue;
     // A row from before the shard key split names a shard by its parent boulder's key; the
     // explicit remap already proved which body it is, so that old key still matches it.
@@ -353,9 +355,15 @@ export function commitNativeOwner(owner, candidate, mirrors = [], options = {}) 
   descriptors._contactHooks.value = { filterContactPair: (a, b) => owner._filterThrownContact(a, b) };
   for (const key of Object.keys(owner)) if (!(key in descriptors)) delete owner[key];
   Object.defineProperties(owner, descriptors);
-  transfer.commit();
+  // Publication succeeded and cannot be undone here. Attempt the transfer commit, the
+  // failure-receipt clearing and the previous-handle freeing in full, then let the first
+  // post-publication error escape; a throw midway must neither skip the clearing nor
+  // retain the superseded world handles.
+  let publicationError = null;
+  try { transfer.commit(); } catch (error) { publicationError = error; }
   for (const pending of previousFailures.values()) {
-    clearPhysicsBodyNativeFailure(pending.entity, owner, pending.failureReceipt);
+    try { clearPhysicsBodyNativeFailure(pending.entity, owner, pending.failureReceipt); }
+    catch (error) { publicationError ??= error; }
   }
   // Publication succeeded. Cleanup is best-effort and MUST NOT escape into the staging
   // catch, which would otherwise free the world now installed on the live owner.
@@ -366,6 +374,7 @@ export function commitNativeOwner(owner, candidate, mirrors = [], options = {}) 
     try { cleanup(); }
     catch (_) { owner._diagnostics.nativeCleanupFailed = true; }
   }
+  if (publicationError) throw publicationError;
 }
 
 // Cold owner replacement retains its destination before any callback-capable native staging.

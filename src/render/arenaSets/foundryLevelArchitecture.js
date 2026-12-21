@@ -21,47 +21,51 @@ const D = FOUNDRY_WALL_HALF_DEPTH;
 
 // Structure the pilot steers around is worn mid steel: a clear step above the cool deck (about 0.11
 // linear), because a standing face takes less of the stored light than the floor does. Darker and
-// the gate columns vanish into the plate; near white and the hall reads as plastic. Hazard paint,
-// lamps and the hulls stay brighter. Only the works past the walls and true recesses stay dark.
+// the gate columns vanish into the plate; brighter and the scenery outshines the ships. All standing
+// steel sits in one narrow band (about 0.12 to 0.18 linear) so the hulls own the contrast. Hazard
+// paint tops that band by hue. Only the works past the walls and true recesses stay dark.
 export const LEVEL_COLORS = Object.freeze({
-  wall: 0x686f77,
+  wall: 0x5e656d,
   wallDark: 0x5c636b,
-  cap: 0x7a828a,
-  rib: 0x747b84,
-  hazard: 0xe29c30,
+  cap: 0x656c74,
+  rib: 0x636a73,
+  hazard: 0x9a6f35,
   hazardDark: 0x161616,
+  // Worn safety stripes at the opening gate and around the nearby hearth.
+  wornOchre: 0x806d49,
+  wornSteel: 0x465361,
   opening: 0x050505,
-  leaf: 0x747c85,
-  // Machines sit a step above the perimeter's steel with worn bright edges, so they read as
-  // machinery in the sodium light, not as holes.
-  pressBase: 0x808891,
-  pressTop: 0x8d959e,
-  piston: 0x9aa2aa,
-  concrete: 0x8c8d87,
-  rust: 0x8f634a,
-  smelterTop: 0x857771,
-  stack: 0x747a81,
-  pillarCap: 0x8a929a,
-  hearthRim: 0x8a929a,
-  bed: 0x7b858f,
-  roller: 0x969ea6,
-  edge: 0xb2bac2,
+  leaf: 0x626a72,
+  // Machines sit a small step above the perimeter's steel, so they read as machinery in the sodium
+  // light, not as holes. Their worn edges close the band; they never stroke a bright outline.
+  pressBase: 0x666e77,
+  pressTop: 0x6b737c,
+  piston: 0x6e767e,
+  concrete: 0x696a65,
+  rust: 0x7d5c4a,
+  smelterTop: 0x6f6662,
+  stack: 0x62686f,
+  pillarCap: 0x6a7179,
+  hearthRim: 0x666d75,
+  bed: 0x626b74,
+  roller: 0x69717a,
+  edge: 0x6f767e,
   pipe: 0x2f3438,
   buttress: 0x222528,
   tank: 0x272b2f,
-  rail: 0x6d7378,
+  rail: 0x5c6166,
   sleeper: 0x2a2623,
   grate: 0x1a1d20,
-  paint: 0x8a6a2c,
+  paint: 0x6b5734,
   paintPale: 0x3f3c35,
 });
 
 // Cast iron keeps a cool edge. Stable stack identities choose a narrow range of alloy values,
 // kept under the pilot's hull now that standing structure takes the shop fill.
 const INGOT_TINTS = [
-  [0x829aab, 0xa9babd],
-  [0x97aabd, 0xb4b7b2],
-  [0x8396a3, 0x9badb3],
+  [0x5c6973, 0x667078],
+  [0x65707a, 0x737670],
+  [0x5d6a71, 0x68747a],
 ];
 
 /** Authored prop heights in the level (WU): racks and gantries are squat enough to fly beside. */
@@ -118,8 +122,8 @@ function wallRows(piece, rows) {
     const face = f * (piece.halfDepth + 1.5);
     box(0, FLOOR + 4, face, len, 8, 3, LEVEL_COLORS.hazard);
     box(0, FLOOR + 9.5, face, len, 3, 3.2, LEVEL_COLORS.hazardDark);
-    // A bright worn edge where the face meets the flight plane (y 0): walls keep their heights, but the
-    // plane the ships fly in reads as a lit line along every wall.
+    // A worn edge where the face meets the flight plane (y 0): walls keep their heights, and the plane
+    // the ships fly in reads as a quiet step along every wall, never a stroke brighter than a hull.
     if (top > 4) box(0, FLIGHT_PLANE_Y, face, len, EDGE_BAND_H, 3.4, LEVEL_COLORS.edge);
     // The wall meets the deck with a dark foot: a skirt laid on the deck along the base, and a lit strip
     // along the cap's room-side edge, so the wall reads as a form with depth and the light has a shape to stop at.
@@ -172,15 +176,15 @@ function patchedSteelRows(o, rows) {
       w, height, d, color, angle + (alongX ? 0 : -Math.PI * 0.5)]);
   }
   for (const s of [-1, 1]) {
-    add(s * offset, 0, FLOOR + h / 2, r * 1.96, h, r * 1.72, s < 0 ? 0xbe4720 : 0xe57335);
+    add(s * offset, 0, FLOOR + h / 2, r * 1.96, h, r * 1.72, s < 0 ? 0x7d4a38 : 0x8f5a43);
     add(s * offset, s * r * 0.32, o.top + 0.85, r * 1.98, 1.7, 5, 0x321f1c);
   }
   const mid = offset - r;
   for (const s of [-1, 1]) {
     const end = length - offset - r;
     add(s * (length - end / 2), 0, FLOOR + h * 0.46, end - 0.5, h * 0.92, depth * 1.85, 0x573531);
-    add(0, s * depth * 0.47, FLOOR + h * 0.46, mid * 2 - 0.5, h * 0.92, depth * 0.87, 0x983f21);
-    add(0, 0, o.top + (s + 1) * 0.72 + 1, Math.min(length * 1.23, 54), 1.3, 5.6, 0x9d9476, s * 0.71);
+    add(0, s * depth * 0.47, FLOOR + h * 0.46, mid * 2 - 0.5, h * 0.92, depth * 0.87, 0x6b3b2b);
+    add(0, 0, o.top + (s + 1) * 0.72 + 1, Math.min(length * 1.23, 54), 1.3, 5.6, 0x7a7461, s * 0.71);
   }
 }
 
@@ -307,7 +311,7 @@ function obstacleRows(o, rows, hot, lamps, props) {
       for (const side of [-1, 1]) {
         rows.push([x, FLOOR + 5, z + side * hz * 0.58, hx * 1.92, 8, hz * 0.54, 0x4c5861]);
         rows.push([x + side * hx * 0.49, FLOOR + 14, z, hx * 0.94, 8, hz * 1.94, dark]);
-        rows.push([x + side * hx * 0.65, FLOOR + 14.5, z, 3.2, 27, hz * 2, 0xeaa453]);
+        rows.push([x + side * hx * 0.65, FLOOR + 14.5, z, 3.2, 27, hz * 2, 0x7e6a48]);
       }
       for (let i = -1; i <= 1; i++) {
         rows.push([x, FLOOR + 23, z + i * (hz * 2 / 3), hx * 2, 8, hz * 2 / 3 - 2, i ? edge : dark]);
@@ -331,16 +335,18 @@ function gatehouseRows(rows, lamps, hot, roof) {
   // Outer walls (the two long sides and the back) and the two jambs either side of the door.
   rows.push([g.x, cy, g.z - g.hz + w / 2, g.hx * 2, h, w, LEVEL_COLORS.wall]);
   rows.push([g.x, cy, g.z + g.hz - w / 2, g.hx * 2, h, w, LEVEL_COLORS.wall]);
-  rows.push([FOUNDRY_GATE_BACK_X - g.dir * w / 2, cy, g.z, w, h, g.hz * 2 - 2 * w, LEVEL_COLORS.wall]);
+  // The roof cuts away over the waiting pack. Recess the back in dark steel
+  // and let the worn jambs and working lamps frame the opening.
+  rows.push([FOUNDRY_GATE_BACK_X - g.dir * w / 2, cy, g.z, w, h, g.hz * 2 - 2 * w, LEVEL_COLORS.pipe]);
   const jamb = g.hz - g.doorHalfWidth;
   for (const s of [-1, 1]) {
     // A hair lower than the walls they butt against (no shared top plane where they meet).
-    rows.push([FOUNDRY_GATE_FACE_X + g.dir * w / 2, cy - 0.15, g.z + s * (g.doorHalfWidth + jamb / 2), w, h - 0.3, jamb, LEVEL_COLORS.wallDark]);
+    rows.push([FOUNDRY_GATE_FACE_X + g.dir * w / 2, cy - 0.15, g.z + s * (g.doorHalfWidth + jamb / 2), w, h - 0.3, jamb, LEVEL_COLORS.rib]);
   }
   // The roof (proud of the wall tops), its hazard edge and ribs: the bay below stays hidden.
   // (Its own batch: the set hides it while the pilot is inside the bay.)
   roof.push([g.x, top + 1.6, g.z, g.hx * 2 + 6, 3, g.hz * 2 + 6, LEVEL_COLORS.wallDark]);
-  roof.push([FOUNDRY_GATE_FACE_X + out * 1.5, top + 1.9, g.z, 4, 3.2, g.hz * 2 + 8, LEVEL_COLORS.hazard]);
+  roof.push([FOUNDRY_GATE_FACE_X + out * 1.5, top + 1.9, g.z, 4, 3.2, g.hz * 2 + 8, LEVEL_COLORS.wornOchre]);
   for (let t = -g.hz + 20; t <= g.hz - 20; t += 40) roof.push([g.x - out * 6, top + 3.6, g.z + t, g.hx * 2 - 24, 1.2, 6, LEVEL_COLORS.rib]);
   // Buttresses on the back corners and a hazard kick band round the walls.
   for (const sz of [-1, 1]) {
@@ -371,8 +377,11 @@ function doorRows(door, rows, openings) {
   const h = top - FLOOR;
   // Posts and lintel stand proud of the wall cap (posts 0.4, lintel 0.8): no two faces share a plane.
   for (const s of [-1, 1]) box(s * (w + 5), FLOOR + (h + 0.4) / 2, 4, 10, h + 0.4, 8, LEVEL_COLORS.wallDark);
-  box(0, top - 3.6, 4, w * 2 + 20, 8.8, 9, LEVEL_COLORS.hazard);
-  for (let i = -3; i <= 3; i++) box(i * (w * 2 + 20) / 7, top - 3.6, 8.8, 6, 8.2, 0.6, LEVEL_COLORS.hazardDark);
+  // The fixed lintel still crosses the pack in projection when the roof cuts away.
+  const stripe = door.opening ? LEVEL_COLORS.wornOchre : LEVEL_COLORS.hazard;
+  const tooth = door.opening ? LEVEL_COLORS.wornSteel : LEVEL_COLORS.hazardDark;
+  box(0, top - 3.6, 4, w * 2 + 20, 8.8, 9, stripe);
+  for (let i = -3; i <= 3; i++) box(i * (w * 2 + 20) / 7, top - 3.6, 8.8, 6, 8.2, 0.6, tooth);
   if (door.opening === true) return;
   openings.push(alongX
     ? [x + nx * 1.2, FLOOR + (h - 8) / 2, z + nz * 1.2, w * 2, h - 8, 1.6, LEVEL_COLORS.opening]
@@ -452,6 +461,10 @@ const PAINT_Y = FLOOR + 0.15;
 const PAINT_H = 0.3;
 // Each paint class lies on its own layer, so crossing marks never share a plane.
 const LAYER = Object.freeze({ outline: 0, lane: 0.12, chevron: 0.24, threshold: 0.36, grate: 0.48, slat: 0.6 });
+
+// The lift's five bands run across the first throw. Ochre wears back to blue-grey
+// steel toward the held ships, instead of alternating with near-black across them.
+const GATE_SILL = [LEVEL_COLORS.wornOchre, LEVEL_COLORS.wornSteel, 0x766950, 0x4c5862, 0x696457];
 
 /** Bay footprints (half extents before the bay's quarter turn), for outlines and light pools. */
 export const FOUNDRY_BAY_EXTENTS = Object.freeze({
@@ -554,11 +567,11 @@ function floorZoneRows(plan) {
   for (const door of plan.doors) {
     const alongX = Math.abs(door.along.x) > 0.5;
     const w = door.halfWidth * 2 + 20;
-    for (let k = 0; k < 5; k++) {
+    for (let k = 0; k < GATE_SILL.length; k++) {
       const out = 12 + k * 16;
       const px = door.local.x + door.normal.x * out;
       const pz = door.local.z + door.normal.z * out;
-      const hex = k % 2 ? LEVEL_COLORS.hazardDark : LEVEL_COLORS.paint;
+      const hex = door.opening ? GATE_SILL[k] : (k % 2 ? LEVEL_COLORS.hazardDark : LEVEL_COLORS.paint);
       const y = PAINT_Y + LAYER.chevron;
       rows.push(alongX ? [px, y, pz, w, PAINT_H, 10, hex] : [px, y, pz, 10, PAINT_H, w, hex]);
     }
@@ -579,11 +592,11 @@ function floorZoneRows(plan) {
   for (const machine of plan.machines) {
     if (machine.kind === 'press') continue;
     const { x, z, halfX: hx, halfZ: hz } = machine;
+    const stripe = machine.kind === 'hearth' ? LEVEL_COLORS.wornOchre : LEVEL_COLORS.hazard;
+    const dark = machine.kind === 'hearth' ? LEVEL_COLORS.wornSteel : LEVEL_COLORS.hazardDark;
     for (const side of [-1, 1]) {
-      dashedLine(rows, 0.72, x - hx, z + side * hz, x + hx, z + side * hz, 5, 7, 0,
-        LEVEL_COLORS.hazard, LEVEL_COLORS.hazardDark);
-      dashedLine(rows, 0.74, x + side * hx, z - hz + 3, x + side * hx, z + hz - 3, 5, 7, 0,
-        LEVEL_COLORS.hazard, LEVEL_COLORS.hazardDark);
+      dashedLine(rows, 0.72, x - hx, z + side * hz, x + hx, z + side * hz, 5, 7, 0, stripe, dark);
+      dashedLine(rows, 0.74, x + side * hx, z - hz + 3, x + side * hx, z + hz - 3, 5, 7, 0, stripe, dark);
     }
   }
   return rows;

@@ -192,7 +192,12 @@ test('classifier maps live receipts onto all eight families and refuses ordinary
   assert.equal(structuralFxFamilyFromReceipt('combat:collisionConsequence', {
     control: 'tumble', surface: 'terrain',
   }), 'terrain');
-  assert.equal(structuralFxFamilyFromReceipt('tether:broken', { pos: { x: 1, z: 1 } }), 'tether');
+  // FX-34: tether receipts no longer map to a structural-burst family. The old pin protected a
+  // 'tether' burst spawn; the parting is now owned by the cable ends themselves (partLine
+  // snap/detach ends in tetherCableEventMethods), so the grammar returns null and cueArbitration
+  // admits no structural spawn for tether events.
+  assert.equal(structuralFxFamilyFromReceipt('tether:broken', { pos: { x: 1, z: 1 } }), null,
+    'FX-34: tether:broken maps to null (no structural burst); the cable parting owns the read');
   assert.equal(structuralFxFamilyFromReceipt('combat:statusApplied', { field: true }), 'field');
   assert.equal(structuralFxFamilyFromReceipt('combat:statusApplied', { statusId: 'burn' }), 'reaction');
   assert.equal(structuralFxFamilyFromReceipt('projectile:hit', { pos: { x: 1, z: 1 } }), null);

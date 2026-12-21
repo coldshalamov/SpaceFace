@@ -61,6 +61,7 @@ function exposedSettings() {
   for (const file of walk(path.join(ROOT, 'src', 'ui'))) {
     const text = fs.readFileSync(file, 'utf8');
     const rel = path.relative(ROOT, file).replace(/\\/g, '/');
+    for (const m of text.matchAll(/adjustRig\(\s*'(\w+)'/g)) note('gameplay', m[1], rel);
     for (const m of text.matchAll(/_set\(\s*ctx\s*,\s*'(\w+)'\s*,\s*'(\w+)'/g)) note(m[1], m[2], rel);
     for (const m of text.matchAll(/_set\(\s*ctx\s*,\s*null\s*,\s*'(\w+)'/g)) note('root', m[1], rel);
     for (const m of text.matchAll(/settings:changed'\s*,\s*\{\s*section:\s*'(\w+)'\s*,\s*key:\s*'(\w+)'/g)) {
@@ -129,6 +130,7 @@ const CHANGES = {
     steeringView: 'racing',
     steeringViewChosen: true,
     racingDistance: 90,
+    racingRigCustom: true,
     racingHeight: 40,
     racingLookAhead: 80,
     racingGhost: false,

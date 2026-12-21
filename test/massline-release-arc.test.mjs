@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+import { MasslineReleaseMatter } from '../src/render/vfx/masslineReleaseMatter.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -120,3 +122,16 @@ function releaseInput(overrides = {}) {
   };
   return { ...base, ...overrides };
 }
+
+
+test('the live receiver keeps its aiming ticks moving under flash reduction alone', () => {
+  const target = { id: 77, alive: true, pos: { x: 42, z: 19 }, radius: 12 };
+  const matter = new MasslineReleaseMatter(new THREE.Scene());
+  try {
+    const plan = resolveMasslineReleaseArcPlan(createMasslineReleaseArcPlan(),
+      releaseInput({ liveTarget: target, reducedFlash: true }));
+    matter.receiver(plan, target, 1);
+    const u = matter.batch.material.uniforms;
+    assert.deepEqual([matter.mesh.count, u.uMotion.value, u.uFlash.value], [2, 1, .56]);
+  } finally { matter.dispose(); }
+});

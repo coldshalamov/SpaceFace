@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { countermeasures } from '../src/systems/countermeasures.js';
-import { SpatialHash } from '../src/core/spatialHash.js';
+import { primeCoreRows } from './helpers/primeCoreRows.js';
 
 function fixture() {
   const ship = { id: 1, type: 'ship', alive: true, collides: true, team: 0, radius: 8,
@@ -9,7 +9,7 @@ function fixture() {
     data: { fittings: ['mod_decoy_buoy_s'], combat: {} } };
   const state = { mode: 'flight', tick: 1, simTime: 1, playerId: 1, rng: () => 0,
     entities: new Map([[1, ship]]), entityList: [ship], input: {},
-    spatialHash: new SpatialHash(), entityIndex: { ships: [ship], projectiles: [] } };
+    entityIndex: { ships: [ship], projectiles: [] } };
   const host = Object.create(countermeasures);
   host.init({ state, bus: { on() {}, emit() {} }, helpers: {} });
   assert.equal(host._tryDeploy(ship), true, 'bait can be placed before a missile launches');
@@ -30,14 +30,14 @@ test('placed buoy baits arriving seekers after its deploying ship leaves the fie
   ship.pos.x = 2500;
   const nearBuoy = missile(2, effect.originX + 40, effect.originZ);
   const nearShip = missile(3, ship.pos.x + 40, ship.pos.z);
-  state.spatialHash.rebuild(state.entityList);
+  primeCoreRows(state); // publish the step grid countermeasures' projectilesNear (queryNearbyEntities) reads
   host.update(1 / 60, state);
   assert.equal(nearBuoy.data.diverted, true);
   assert.deepEqual(nearBuoy.data.divertPos, { x: effect.originX, z: effect.originZ });
   assert.equal(nearShip.data.diverted, undefined, 'bait radius must stay at the buoy');
   ship.data.cm.effectT = 1 / 120;
   const late = missile(4, effect.originX + 20, effect.originZ);
-  state.spatialHash.rebuild(state.entityList);
+  primeCoreRows(state); // new roster in the same tick: republish before the expired-bait consumer runs
   host.update(1 / 60, state);
   assert.equal(late.data.diverted, undefined, 'expired bait does not divert new arrivals');
 });

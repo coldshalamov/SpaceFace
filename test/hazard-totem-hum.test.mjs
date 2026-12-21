@@ -73,7 +73,7 @@ test('the sim edge starts and stops the hum, and a session boundary cannot leave
       gain: ARC_COIL.audio.humGain, position: { x: 30, z: 0 },
     });
     assert.ok(h.host.rt.loops.sustained_hazard_totem_7, 'the latch edge started a voice');
-    h.host._sessionBoundaryReset();
+    h.bus.emit('game:newGame', {});
     assert.equal(h.host.rt.loops.sustained_hazard_totem_7, undefined, 'new run/restore stops it');
     h.bus.emit(HAZARD_HUM_EVENT, {
       coilId: 7, kind: 'arc', on: true, recipeId: ARC_COIL.audio.humRecipe,

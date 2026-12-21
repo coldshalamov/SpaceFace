@@ -365,7 +365,7 @@ test('a drain never blocks: one event per frame at a spent budget, in order, mar
     applyOpen(d) { applied.push(['open', d.sequence, d.inputPublishes?.length ?? 0]); },
     applySpawnInfo() {}, destroyEntities() {}, retireMissingFullRebuild() {}, applyWeaponVfx() {}, applyVitals() {},
     applyPre(d) { applied.push(['pre', d.sequence]); },
-    reconcile() {}, coalescedSkips: () => null, noteEvents() {},
+    reconcile() {}, takeEventBatch: () => ({ skip: null, stale: 0 }),
     beginEvents() { applied.push(['begin']); }, endEvents() { applied.push(['end']); },
     replayEvent(ev) { applied.push(['event', ev.p.n]); now += 1; },
     applyPost(d) { applied.push(['post', d.sequence, d.rpcAcks?.[0]?.id]); },
@@ -445,7 +445,7 @@ function stubLane(overrides = {}) {
   return {
     lifecycleGeneration: () => 0,
     applyOpen() {}, applySpawnInfo() {}, destroyEntities() {}, retireMissingFullRebuild() {}, applyWeaponVfx() {},
-    applyVitals() {}, applyPre() {}, reconcile() {}, coalescedSkips: () => null, noteEvents() {},
+    applyVitals() {}, applyPre() {}, reconcile() {}, takeEventBatch: () => ({ skip: null, stale: 0 }),
     beginEvents() {}, endEvents() {}, replayEvent() {}, applyPost() {}, closeTurn() {}, pushCompletedTick() {},
     ...overrides,
   };
@@ -528,17 +528,17 @@ test('stale cosmetic cues are shed by index against the newest table tick; hot r
     consumer: new SimEventRingConsumer(null), tableReader: table.reader, journal: stubJournal(), entities: new Map(),
     lane: stubLane({
       replayEvent(ev) { heard.push(ev.p.n ?? ev.t); },
-      coalescedSkips: (events) => new Set([events.findIndex((ev) => ev.p.n === 'superseded')]),
-      // The lane's rule (simLaneMain staleCosmeticDrops) stands in here: impacts not involving the
-      // player and audio cues a quarter second older than the newest table tick.
-      staleCosmeticSkips(events, newest) {
+      takeEventBatch(events, newest, coalesce) {
+        assert.equal(coalesce, true);
         offered = events.slice(); // the turn's buffer is cleared once it has replayed
         const drop = new Set();
         events.forEach((ev, i) => {
           if (!(newest - ev.s >= 0.25)) return;
           if (ev.t === 'audio:cue' || (ev.t === 'physics:impact' && ev.p.playerInvolved !== true)) drop.add(i);
         });
-        return drop.size ? drop : null;
+        const stale = drop.size;
+        drop.add(events.findIndex(ev => ev.p.n === 'superseded'));
+        return { skip: drop, stale };
       },
     }),
     now: () => 0,
@@ -633,6 +633,280 @@ test('a rebuild turn is not closed on a torn read; the newest table slot goes ba
   transport.copyTableToFacade();
   assert.equal(entities.get(1).hull, 50, 'the same slot is copied again on top of it');
   assert.equal(entities.get(1).pos.x, 50);
+});
+
+test('reused turn scratch: torn-rebuild timing, sliced lag and delivered packs stay put', async (t) => {
+  const { SimEventRingProducer, EVENT_KIND } = await import('../src/core/simEventRing.js');
+  const { LEAN_RECORD, leanPayload } = await import('../src/core/simGameplayFactChannel.js');
+  const { LEAN_TORN_TURN_HOLD_MS } = await import('../src/core/leanTransport.js');
+  let now = 0;
+  let clockCalls = 0;
+  const journal = stubJournal();
+  const entities = new Map();
+  const table = fakeTable();
+  const heard = [];
+  const closes = [];
+  const vitalsSeen = [];
+  const completed = [];
+  const destroyCalls = [];
+  const posts = [];
+  const opens = [];
+  const lane = stubLane({
+    applySpawnInfo(info) {
+      entities.set(info.entityId, { id: info.entityId, type: info.type, alive: true, pos: { x: info.x, y: 0, z: info.z },
+        rot: 0, vel: { x: 0, z: 0 }, hull: 100, hullMax: 100, shield: 0, shieldMax: 0 });
+    },
+    applyVitals(rows) { for (const [id, patch] of rows) Object.assign(entities.get(id), patch); },
+    replayEvent(ev) { heard.push(ev.p.n); now += 1; },
+    applyOpen(d) { opens.push(d); },
+    applyPost(d) { posts.push(d); },
+    destroyEntities(ids) { destroyCalls.push(ids); },
+    closeTurn(arg) { closes.push(arg); vitalsSeen.push(arg.vitals); },
+    pushCompletedTick(rec) { completed.push(rec); },
+  });
+  const producer = new SimEventRingProducer(null);
+  const transport = createLeanTransport({ consumer: new SimEventRingConsumer(null), tableReader: table.reader,
+    journal, entities, lane, now: () => { clockCalls++; return now; } });
+  const deliverSpill = () => transport.receiveDurable({ kind: LEAN_DURABLE_KIND, sequence: 0, spill: producer.takeSpill() });
+  const spawn = (id, tick, gen, x) => producer.writeRecord(EVENT_KIND.SPAWN, tick,
+    leanPayload({ entityId: id, type: 'asteroid', x, z: 0, alive: true }, { lg: 0, ag: null, jg: gen }));
+  const fire = (tick, n) => producer.writeBusEvent('combat:fire', tick, { n });
+
+  // Torn rebuild: rebuild, a retirement, then two spawns split across drains. The hold must run
+  // from the latest structural record read, never from the rebuild record alone.
+  producer.writeBusEvent(LEAN_RECORD.JOURNAL_REBUILD, 5, { lifecycleGeneration: 0, generation: 1, ids: [1, 2], generations: [1, 1] });
+  deliverSpill();
+  transport.drain(Infinity);
+  assert.equal(journal.packs.length, 0, 'rebuild held while its spawn run may be mid-write');
+  assert.equal(transport.hasPendingWork(), true);
+  now = 40;
+  producer.writeBusEvent(LEAN_RECORD.RETIRED, 5, { lifecycleGeneration: 0, ids: [9], generations: [1], types: ['asteroid'], ticks: [5] });
+  deliverSpill();
+  transport.drain(Infinity);
+  now = 89;
+  transport.drain(Infinity);
+  assert.equal(journal.packs.length, 0, 'the hold runs from the retired record (40 + 49 < 50), not the rebuild');
+  spawn(1, 5, 1, 10);
+  deliverSpill();
+  transport.drain(Infinity);
+  assert.equal(journal.packs.length, 0, 'first spawn read on a later drain: still held');
+  now = 140;
+  spawn(2, 5, 1, 20);
+  deliverSpill();
+  transport.drain(Infinity);
+  assert.equal(journal.packs.length, 0, 'the hold runs from the latest spawn (140), past first spawn + 50');
+  now = 189;
+  transport.drain(Infinity);
+  assert.equal(journal.packs.length, 0, 'one millisecond short of the latest structural record + hold');
+  now = 190;
+  transport.drain(Infinity);
+  assert.equal(journal.packs.length, 1, 'the rebuild mints once the hold from the latest spawn expires');
+  const pack1 = journal.packs[0];
+  const pack1Scalars = Array.from(pack1.scalars);
+  assert.equal(pack1.count, 2);
+  assert.deepEqual([...pack1.typeIndex], [0, 0]);
+  assert.deepEqual(pack1.typeTable, ['asteroid']);
+  assert.equal(pack1.scalars[5], 10);
+  assert.equal(pack1.scalars[18 + 5], 20);
+  assert.deepEqual(destroyCalls, [[9]], 'the retirement is consumed exactly once, at the mint');
+  assert.deepEqual(transport.lifeOf(1), { gen: 1, rev: 1 });
+  assert.equal(completed.length, 1);
+  assert.equal(completed[0].tick, 5);
+  assert.equal(completed[0].fullRebuild, true);
+  assert.equal(completed[0].journalStart, 0);
+  assert.equal(completed[0].journalEnd, 2);
+  assert.equal(completed[0].rebuildGeneration, 1);
+  assert.equal(completed[0].fullRebuildStart, 0);
+  assert.equal(transport.hasPendingWork(), false);
+
+  // Ordinary event burst: no torn-rebuild clock samples ride along with the records. One
+  // Infinity drain of 20 events pays the drain/replay deadline checks only (2 per record plus
+  // constants); sampling per record in applyRecord would add one call per event on top.
+  for (let i = 0; i < 20; i++) fire(10 + i, 100 + i);
+  deliverSpill();
+  const callsBefore = clockCalls;
+  transport.drain(Infinity);
+  assert.ok(clockCalls - callsBefore <= 2 * 20 + 8,
+    `event burst sampled the clock per record (${clockCalls - callsBefore} calls for 20 events)`);
+  assert.deepEqual(heard, Array.from({ length: 20 }, (_, i) => 100 + i));
+
+  // Sliced replay: lag is measured at the next event still buffered.
+  table.tick = 30;
+  table.publish = 1;
+  transport.readTable();
+  for (let i = 0; i < 4; i++) fire(20 + i, i);
+  deliverSpill();
+  transport.drain(LEAN_FRAME_BUDGET_MS);
+  assert.deepEqual(heard.slice(20), [0], 'the spent budget slices the replay after one event');
+  assert.equal(transport.lagTicks(), 9, 'next buffered event is tick 21, table is at 30');
+  transport.drain(Infinity);
+  assert.deepEqual(heard.slice(20), [0, 1, 2, 3], 'the sliced remainder replays next drain, in order');
+  assert.equal(transport.hasPendingWork(), false);
+
+  // Command-only turns mint nothing structural, and their vitals arrays are independently owned.
+  for (const [seq, tick] of [[101, 24], [102, 25]]) {
+    producer.writeRecord(EVENT_KIND.COMMAND_APPLIED, tick, { sequence: seq, tick, lifecycleGeneration: 0 });
+    deliverSpill();
+    transport.drain(Infinity);
+  }
+  assert.deepEqual(posts, [{ commandSequence: 101 }, { commandSequence: 102 }]);
+  assert.equal(journal.packs.length, 1, 'no stale births or retirements mint on command-only turns');
+  assert.deepEqual(destroyCalls, [[9]]);
+  assert.equal(completed.length, 1, 'a command-only turn pushes no completed tick');
+  assert.notStrictEqual(vitalsSeen[3], vitalsSeen[4], 'each turn hands its own vitals array');
+  assert.equal(vitalsSeen[3].length, 0);
+  assert.equal(vitalsSeen[4].length, 0);
+
+  // A vitals turn: its array is delivered to closeTurn and must never grow afterwards.
+  producer.writeRecord(EVENT_KIND.VITALS, 26, leanPayload({ hull: 42 }, null, { entityId: 1 }));
+  deliverSpill();
+  transport.drain(Infinity);
+  assert.equal(entities.get(1).hull, 42);
+  const vitalsTurn = vitalsSeen[5];
+  assert.deepEqual(vitalsTurn, [[1, { hull: 42 }]]);
+
+  // A held durable: the open marker waits for its message, and the spawn behind it stays
+  // buffered (never cleared, never applied early) until the message lands.
+  const durable7 = { kind: LEAN_DURABLE_KIND, sequence: 7, lifecycleGeneration: 0, simTime: 27 / 60 };
+  producer.writeBusEvent(LEAN_RECORD.DURABLE, 27, { sequence: 7, phase: 'open' });
+  spawn(3, 27, 1, 30);
+  producer.writeBusEvent(LEAN_RECORD.DURABLE, 27, { sequence: 7, phase: 'post' });
+  deliverSpill();
+  transport.drain(Infinity);
+  assert.equal(opens.length, 0, 'the open marker waits for its durable message');
+  assert.equal(journal.packs.length, 1, 'the buffered spawn is not applied early');
+  assert.equal(transport.hasPendingWork(), true);
+  transport.receiveDurable(durable7);
+  transport.drain(Infinity);
+  assert.strictEqual(opens[0], durable7);
+  assert.strictEqual(posts.at(-1), durable7);
+  assert.strictEqual(closes.at(-1).durable, durable7);
+  assert.equal(journal.packs.length, 2, 'the held spawn mints once, after its durable lands');
+  const pack2 = journal.packs[1];
+  const pack2Scalars = Array.from(pack2.scalars);
+  assert.equal(pack2.count, 1);
+  assert.equal(pack2.scalars[2], 3);
+  assert.equal(pack2.typeTable[0], 'asteroid');
+  assert.equal(completed.length, 2);
+  assert.equal(completed[1].tick, 27);
+  assert.equal(completed[1].journalStart, 2);
+  assert.equal(completed[1].journalEnd, 3);
+  assert.equal(completed[1].fullRebuild, false);
+  assert.equal(transport.hasPendingWork(), false);
+
+  // Second rebuild reusing ids 1 and 2 at generation 2: the first rebuild's pack and completed
+  // record were delivered by reference and must not move.
+  const rebuild2At = now;
+  producer.writeBusEvent(LEAN_RECORD.JOURNAL_REBUILD, 30, { lifecycleGeneration: 0, generation: 2, ids: [1, 2], generations: [2, 2] });
+  spawn(1, 30, 2, 110);
+  spawn(2, 30, 2, 120);
+  deliverSpill();
+  transport.drain(Infinity);
+  assert.equal(journal.packs.length, 2, 'second rebuild held for its spawn run');
+  now = rebuild2At + LEAN_TORN_TURN_HOLD_MS - 1;
+  transport.drain(Infinity);
+  assert.equal(journal.packs.length, 2);
+  now = rebuild2At + LEAN_TORN_TURN_HOLD_MS;
+  transport.drain(Infinity);
+  assert.equal(journal.packs.length, 3, 'second rebuild mints after the hold');
+  const pack3 = journal.packs[2];
+  const pack3Scalars = Array.from(pack3.scalars);
+  assert.equal(pack3.count, 2);
+  assert.equal(pack3.scalars[3], 2);
+  assert.equal(pack3.scalars[18 + 3], 2);
+  assert.equal(pack3.scalars[5], 110);
+  assert.equal(pack3.scalars[18 + 5], 120);
+  assert.deepEqual(transport.lifeOf(1), { gen: 2, rev: 1 });
+  assert.equal(transport.lifeOf(3), null, 'entity 3 is not in the second rebuild');
+  assert.equal(completed.length, 3);
+  assert.equal(completed[2].fullRebuild, true);
+  assert.equal(completed[2].journalStart, 3);
+  assert.equal(completed[2].journalEnd, 5);
+
+  // A second sliced burst: lagTicks reads this turn's event ticks, never a previous turn's.
+  table.tick = 50;
+  table.publish = 2;
+  transport.readTable();
+  for (let i = 0; i < 4; i++) fire(40 + i, 10 + i);
+  deliverSpill();
+  transport.drain(LEAN_FRAME_BUDGET_MS);
+  assert.equal(transport.lagTicks(), 9, 'next buffered event is tick 41, table is at 50');
+  transport.drain(Infinity);
+  assert.deepEqual(heard.slice(-4), [10, 11, 12, 13]);
+  assert.equal(transport.lagTicks(), 0);
+  assert.equal(transport.hasPendingWork(), false);
+
+  // Everything delivered earlier still reads exactly as delivered.
+  assert.equal(journal.packs.length, 3);
+  assert.deepEqual(Array.from(pack1.scalars), pack1Scalars);
+  assert.deepEqual(pack1.typeTable, ['asteroid']);
+  assert.deepEqual(Array.from(pack2.scalars), pack2Scalars);
+  assert.deepEqual(Array.from(pack3.scalars), pack3Scalars);
+  assert.deepEqual(destroyCalls, [[9]], 'no stale retirement re-destroys on a later turn');
+  assert.equal(vitalsSeen.length, 9);
+  assert.equal(vitalsSeen[3].length, 0);
+  assert.deepEqual(vitalsTurn, [[1, { hull: 42 }]], 'a delivered vitals array never grows afterwards');
+  assert.deepEqual(durable7, { kind: LEAN_DURABLE_KIND, sequence: 7, lifecycleGeneration: 0, simTime: 27 / 60 });
+  assert.equal(completed[0].journalEnd, 2);
+  assert.equal(completed[0].fullRebuild, true);
+  assert.equal(completed[1].journalStart, 2);
+  assert.equal(completed[2].journalStart, 3);
+  assert.deepEqual(heard, [...Array.from({ length: 20 }, (_, i) => 100 + i), 0, 1, 2, 3, 10, 11, 12, 13]);
+  assert.ok(transport.diagnostics().tornTurnHolds >= 6, 'torn holds were taken on the split rebuild drains');
+
+  // Throw retention: a lane hook throwing in closeTurn (after flushStructural minted the pack)
+  // must leave the old turn and its scratch in place — no tail clear, no turn replacement, no
+  // completed tick — so the retry drain closes the same turn without minting a second pack.
+  now = 1000;
+  const packsBeforeThrow = journal.packs.length;
+  const completedBeforeThrow = completed.length;
+  const closesBeforeThrow = closes.length;
+  const vitalsBeforeThrow = vitalsSeen.length;
+  let closeAttempts = 0;
+  const workingCloseTurn = lane.closeTurn;
+  lane.closeTurn = (arg) => {
+    closeAttempts++;
+    if (closeAttempts === 1) throw new Error('tx10 closeTurn boom');
+    workingCloseTurn(arg);
+  };
+  spawn(4, 44, 1, 400);
+  deliverSpill();
+  assert.throws(() => transport.drain(Infinity), /tx10 closeTurn boom/);
+  assert.equal(closeAttempts, 1);
+  assert.equal(journal.packs.length, packsBeforeThrow + 1,
+    'flushStructural minted the spawn pack before lane.closeTurn threw');
+  const pack4 = journal.packs.at(-1);
+  assert.equal(pack4.count, 1);
+  assert.equal(pack4.scalars[2], 4);
+  assert.deepEqual(pack4.typeTable, ['asteroid']);
+  assert.deepEqual(transport.lifeOf(4), { gen: 1, rev: 1 });
+  assert.equal(completed.length, completedBeforeThrow, 'no completed tick is pushed when closeTurn throws');
+  assert.equal(closes.length, closesBeforeThrow);
+  assert.equal(vitalsSeen.length, vitalsBeforeThrow);
+  assert.equal(transport.diagnostics().openTurnRecords, 1,
+    'the throwing turn is retained, not replaced by a fresh one');
+  assert.deepEqual(destroyCalls, [[9]]);
+
+  transport.drain(Infinity);
+  assert.equal(closeAttempts, 2);
+  assert.equal(journal.packs.length, packsBeforeThrow + 1,
+    'the retry mints nothing: the pack minted exactly once across throw and retry');
+  assert.equal(completed.length, completedBeforeThrow + 1);
+  assert.equal(completed.at(-1).tick, 44);
+  assert.equal(completed.at(-1).fullRebuild, false);
+  assert.equal(completed.at(-1).journalStart, 5);
+  assert.equal(completed.at(-1).journalEnd, 6);
+  assert.equal(closes.length, closesBeforeThrow + 1);
+  assert.equal(closes.at(-1).tick, 44);
+  assert.equal(vitalsSeen.length, vitalsBeforeThrow + 1);
+  assert.equal(vitalsSeen.at(-1).length, 0);
+  assert.equal(transport.diagnostics().openTurnRecords, 0, 'the completed retry replaces the turn');
+  assert.deepEqual(transport.lifeOf(4), { gen: 1, rev: 1 });
+  assert.deepEqual(Array.from(pack1.scalars), pack1Scalars, 'previously delivered packs unchanged');
+  assert.deepEqual(Array.from(pack3.scalars), pack3Scalars);
+  assert.equal(completed[0].journalEnd, 2);
+  assert.equal(completed[2].journalStart, 3);
+  assert.deepEqual(destroyCalls, [[9]]);
 });
 
 test('applyFacadeHotFields writes pose like the pose feed and keeps exact vitals unless they moved', () => {

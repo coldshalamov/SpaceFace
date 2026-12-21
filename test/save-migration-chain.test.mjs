@@ -113,3 +113,29 @@ test('the cinderglass migrate owns its validation: a bad job refuses, never thro
   assert.equal(prepared.ok, false);
   assert.equal(prepared.reason, 'migration_failed');
 });
+
+test('a prior supported version prepares into the straight-run lanes, byte-idempotent at current version', () => {
+  // LIFE-W10 SAVE-S6 fixture duty, aligned to the REAL prepare contract
+  // (src/save/registry.js prepareSaveSections + src/save/sectionTable.js): only sections
+  // with a migrate hook materialize; spectrum/wreckCourt have none, so the v26 nulls stay
+  // null through migration+prepare and each owner's deserialize seeds its neutral default
+  // at restore. signalInvestigation is carried by the fixture as an object and stays one.
+  // A save-load-save cycle must start from bytes migration leaves unchanged.
+  const envelope = JSON.parse(v26Raw);
+  assert.equal(envelope.version, OLDEST_SUPPORTED_SAVE_VERSION);
+  const prepared = save._prepareEnvelopeString(v26Raw);
+  assert.equal(prepared.ok, true, `v26 prepares through the real lane (reason=${prepared.reason})`);
+  assert.equal(prepared.version, OLDEST_SUPPORTED_SAVE_VERSION);
+  assert.equal(prepared.data.spectrum, null,
+    'migrated v26 spectrum stays null (no migrate hook synthesizes it; spectrum deserialize seeds neutral state at restore)');
+  assert.equal(prepared.data.wreckCourt, null,
+    'migrated v26 wreckCourt stays null (no migrate hook synthesizes it; court deserialize owns the idle default at restore)');
+  assert.ok(prepared.data.signalInvestigation && typeof prepared.data.signalInvestigation === 'object',
+    'migrated v26 carries the signalInvestigation section object the straight-run ticks read');
+  const before = JSON.stringify(prepared.data);
+  assert.equal(runMigrations(prepared.data, CURRENT_VERSION), true);
+  assert.equal(
+    JSON.stringify(prepared.data), before,
+    'migrating already-current data changes no bytes (migration is a pure, idempotent function of the stored shape)',
+  );
+});

@@ -307,12 +307,10 @@ test('production Save/Continue and world leave/reentry retain readable original 
       return { e, offer: createContactHailOffer(f.state, availability, 'production-readout', f.state.simTime + 8) };
     };
     assert.match(select().offer.lines[1], /6 KITS LOOSE/);
-    f.state.player.cargo.capVolume = 1; f.state.player.cargo.usedVolume = 0;
     assert.equal(f.runtime.getSystem('mining')._collectPayload(f.source(), f.state.entities.get(f.state.playerId)), true);
     f.runtime.step(1 / 60);
     const before = readout.charonSupplyFacts(f.state);
-    // One sealed pod carries all six kits; a 1-volume hold is still 8 slot-law rows, so the
-    // whole stack is accepted and the crew's reserve is short by the full pod.
+    // The default hold can accept the entire six-kit pod.
     assert.equal(before.player, 6, 'the collected sealed pod holds all six kits'); assert.equal(before.loose, 0);
     assert.match(select().offer.lines[1], /ROUND CANCELLED/);
     assert.equal(f.save.loadEnvelope(f.save.serialize('charon-supply-readout')), true);
@@ -320,10 +318,19 @@ test('production Save/Continue and world leave/reentry retain readable original 
     assert.equal(f.state.traffic.charonSalvageSupply.haulerId, original.haulerId);
     assert.equal(f.state.traffic.charonSalvageSupply.salvorId, original.salvorId);
     const restored = select().e;
+    const life = restored.occupantGeneration;
     f.runtime.getSystem('world').enterSector('sector_dione_lane');
     f.runtime.getSystem('world').enterSector('sector_charon_expanse');
     const returned = select();
-    assert.notEqual(returned.e.id, restored.id);
+    // A live supply lease may stay resident. It must never bind to a recycled
+    // occupant or leave two live hulls claiming the same durable record.
+    if (returned.e.id === restored.id) {
+      assert.equal(returned.e, restored);
+      assert.equal(returned.e.occupantGeneration, life);
+    } else {
+      assert.equal(restored.alive, false);
+    }
+    assert.equal(f.state.entityList.filter(e => e.alive && e.data?.worldRecordId === original.salvorId).length, 1);
     assert.equal(returned.e.data.worldRecordId, original.salvorId);
     assert.match(returned.offer.lines[1], /ROUND CANCELLED/);
     const route = createContactHailResponse(f.state, returned.offer, 'route');

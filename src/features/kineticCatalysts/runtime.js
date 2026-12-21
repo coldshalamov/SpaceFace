@@ -4,6 +4,7 @@ import {
   queuePhysicsImpulse, prepareExternalPhysicsImpulse, resolvePhysicsBodySpec,
   physicsBodyNativeReady, shouldSyncPhysicsBodyEntity,
 } from '../../core/physicsAuthority.js';
+import { hasStepSpatialQuery, queryCollidableCenters } from '../../core/spatialQuery.js';
 import { recordImpulseProvenance } from '../../combat/impulseKernel.js';
 import { fieldAffectsBody, fieldContainsPoint } from '../../core/fields/fieldKernel.js';
 import { KINETIC_LIMITS } from './catalog.js';
@@ -159,18 +160,25 @@ export function createKineticCatalystsRuntime() {
     if (snap.pinnedId != null) add(liveEntity(state, snap.pinnedId));
     add(liveEntity(state, state.player?.targetId));
     query.length = 0;
-    let nearby;
-    if (state.spatialHash?.diagnostics?.activeBuckets > 0 && typeof state.spatialHash.queryRadius === 'function') {
-      nearby = state.spatialHash.queryRadius(anchor.x, anchor.z, MAX_QUERY_RADIUS, query);
-    } else if (typeof helpers?.queryRadius === 'function') {
-      nearby = helpers.queryRadius(anchor, MAX_QUERY_RADIUS);
-    } else nearby = state.entityList || [];
-    // Keep the selection stable and deterministic even if the spatial bucket order changes.
-    const bounded = (Array.isArray(nearby) ? nearby : query).slice(0, MAX_SCAN)
-      .filter(e => point(e?.pos) && Math.hypot(e.pos.x - anchor.x, e.pos.z - anchor.z) <= MAX_QUERY_RADIUS)
-      .sort((a, b) => Math.hypot(a.pos.x - anchor.x, a.pos.z - anchor.z)
-        - Math.hypot(b.pos.x - anchor.x, b.pos.z - anchor.z) || compareId(a.id, b.id));
-    for (const e of bounded) { if (candidates.size >= KINETIC_LIMITS.maxBodies) break; add(e); }
+    const nearby = hasStepSpatialQuery(state)
+      ? queryCollidableCenters(state, anchor, MAX_QUERY_RADIUS, query)
+      : typeof helpers?.queryRadius === 'function'
+        ? helpers.queryRadius(anchor, MAX_QUERY_RADIUS, query) ?? query
+        : state.entityList ?? [];
+    // A bucket or roster prefix has no distance ordering. Rank the whole disc
+    // before filling the remaining body slots, without sorting a borrowed roster.
+    const distance2 = e => (e.pos.x - anchor.x) ** 2 + (e.pos.z - anchor.z) ** 2;
+    let n = 0;
+    for (const e of nearby) {
+      if (point(e?.pos) && distance2(e) <= MAX_QUERY_RADIUS ** 2) query[n++] = e;
+    }
+    query.length = n;
+    query.sort((a, b) => distance2(a) - distance2(b) || compareId(a.id, b.id));
+    for (const e of query) {
+      if (candidates.size >= KINETIC_LIMITS.maxBodies) break;
+      add(e);
+    }
+    query.length = 0;
     return { now: finite(state.simTime), dt: Math.max(0, Math.min(KINETIC_LIMITS.maxStep, finite(dt))),
       tick: Math.max(0, state.tick | 0), player: p,
       bodies: [...candidates.values()].sort((a, b) => compareId(a.id, b.id)) };

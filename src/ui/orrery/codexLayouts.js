@@ -207,13 +207,21 @@ ${CXF} :is(.cx-reader__turn-key, .sf-back) { background:#1a1a1d !important; back
   border-radius:6px !important; clip-path:none !important; box-shadow:none !important; color:#f2f0ea !important; text-decoration:none !important; padding:0 12px !important; }
 ${CXF} :is(.cx-reader__turn-key, .sf-back):not(:disabled):is(:hover, :focus-visible) { background:#26262a !important; color:#f2f0ea !important; }
 ${CXF} .sf-back:focus-visible, ${CXF} .sf-tabbar .sf-tab:focus-visible { outline:2px solid #f2b950 !important; outline-offset:2px !important; }
-/* 10 — the ladder's More cue hangs under the list's right end instead of sitting on its last line. Seated on
-     the rim it covered the middle of a long beat code at 1366x768 ("B5 — BPFVW [MORE] 0"); the ladder is the
-     hang's last row and column, so the hang's bottom-right corner is the list's. */
-@media (min-width:761px) {
-  ${CXF} > .k-hang > .cx-ladder + .orr-extent--foot { position:absolute !important; top:100% !important; bottom:auto !important;
-    left:auto !important; right:0 !important; margin-top:6px !important; }
-}
+
+/* 10. The page turn is a pager, not two ghosts: 40px keys in 14px type (the word sits its 12px off each edge), one
+   at each end of the card's foot, with the focus ring every other key here wears. At either end that key stands
+   dim and inert. The row stays below the card on purpose: a long reading scrolls inside itself and the turn
+   never moves under the pointer. */
+${CXF} .cx-reader__turn { display:flex !important; flex-direction:row !important; justify-content:space-between; align-items:center !important;
+  column-gap:12px !important; margin:14px 0 0 !important; }
+${CXF} .cx-reader__turn-key { min-height:40px !important; padding:0 14px !important; font-size:14px !important; font-weight:600 !important;
+  font-family:var(--dp-face-read, "Instrument Sans"), system-ui, sans-serif !important; letter-spacing:0 !important; }
+${CXF} .cx-reader__turn-key--prev::before, ${CXF} .cx-reader__turn-key--next::after { color:rgb(242 240 234 / .6) !important; }
+${CXF} .cx-reader__turn-key:is([aria-disabled="true"], :disabled) { color:rgb(242 240 234 / .42) !important; background:#151517 !important;
+  border-color:rgb(255 255 255 / .08) !important; cursor:default !important; }
+${CXF} .cx-reader__turn-key:is([aria-disabled="true"], :disabled)::before,
+${CXF} .cx-reader__turn-key:is([aria-disabled="true"], :disabled)::after { color:rgb(242 240 234 / .3) !important; }
+${CXF} .cx-reader__turn-key:focus-visible { outline:2px solid #f2b950 !important; outline-offset:2px !important; }
 `;
 
 /** Inject the Codex's own composition layer once (after the archive sheet). */

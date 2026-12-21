@@ -9,6 +9,7 @@ import {
   farActorTableRadius,
   insertFarActor,
   isWorldSiteStaticAnatomy,
+  removeFarRecord,
 } from '../world/farActorTable.js';
 import { WORLD_SITE_MANIFESTS } from '../data/worldSiteManifests.js';
 import { Masks } from '../core/entity.js';
@@ -163,16 +164,43 @@ export function syncWorldSiteMaterialization({ state, helpers, manifest, record 
     ? PRESENTATION_OWNER_ADMISSION.pending
     : observedAdmission;
   const componentAdmitted = presentationOwnerIsAdmitted(admissionAtSync);
-  const entryAdmitted = (entry) => componentAdmitted && (!entry.structural
-    || presentationOwnerIsAdmitted(presentationOwnerAdmissionForWorldRecord(entry.worldRecordId, state)));
+  // A covered index miss is authoritative (the same proof payload capture trusts):
+  // an absent structural part reads headless/missing from this pass's collected
+  // groups instead of rescanning the whole entity map once per part.
+  const admissionIndex = state.entityIndex;
+  const indexCovered = !!(admissionIndex && admissionIndex.ready === true
+    && admissionIndex.byWorldRecordId instanceof Map && admissionIndex._indexedIds instanceof Set
+    && state.entities instanceof Map && admissionIndex._indexedIds.size === state.entities.size);
+
+  const entryAdmitted = (entry) => {
+    if (!componentAdmitted) return false;
+    if (!entry.structural) return true;
+    const present = (existing.get(entry.worldRecordId) || []).some(
+      (entity) => entity && entity.alive !== false && entity.farResident !== true);
+    if (!present && indexCovered) {
+      const hit = admissionIndex.byWorldRecordId.get(entry.worldRecordId);
+      if (!hit || hit.alive === false) return observedAdmission === PRESENTATION_OWNER_ADMISSION.headless;
+    }
+    return presentationOwnerIsAdmitted(presentationOwnerAdmissionForWorldRecord(entry.worldRecordId, state));
+  };
   let spawned = 0;
   let removed = 0;
 
   for (const [worldRecordId, entities] of existing) {
     const wanted = desired.get(worldRecordId);
     entities.sort((a, b) => stableEntityId(a) - stableEntityId(b));
-    let keeper = entities[0] || null;
-    if (keeper && keeper.farResident === true) continue;
+    // A shelved far row wins only while the pilot is outside the reservation.
+    // Inside approach the row is stale shelf state: discard it and claim the
+    // live winner (or respawn below) instead of letting the row shadow live
+    // machinery — duplicates, updates and spawns all skipped behind it before.
+    const farRows = entities.filter((entity) => entity && entity.farResident === true);
+    const liveEntities = entities.filter((entity) => entity && entity.farResident !== true);
+    if (farRows.length && outside) {
+      for (const duplicate of liveEntities) { removeEntity(helpers, duplicate); removed += 1; }
+      continue;
+    }
+    for (const row of farRows) discardFarRow(state, row);
+    let keeper = liveEntities[0] || null;
     if (keeper && wanted && wanted.type === 'fx' && rootNeedsReplacement(keeper, wanted)) {
       removeEntity(helpers, keeper);
       removed += 1;
@@ -188,7 +216,7 @@ export function syncWorldSiteMaterialization({ state, helpers, manifest, record 
       removed += 1;
       keeper = null;
     }
-    for (const duplicate of entities.slice(keeper ? 1 : 0)) {
+    for (const duplicate of liveEntities.slice(keeper ? 1 : 0)) {
       removeEntity(helpers, duplicate);
       removed += 1;
     }
@@ -199,19 +227,24 @@ export function syncWorldSiteMaterialization({ state, helpers, manifest, record 
     if (keeper) updateExisting(keeper, wanted, manifest, record, entryAdmitted(wanted), state);
   }
 
-  const after = existingByWorldRecord(state, manifest.id);
+  // Presence reuses this pass's collected groups: removals above flipped alive
+  // flags synchronously (mark-to-sweep), so a second collection only rescanned
+  // the same owners — live source plus every far row — to learn the same answer.
   const spawnEntity = helpers && helpers.spawnEntity;
+  const spawnPlayer = state.entities && typeof state.entities.get === 'function'
+    ? state.entities.get(state.playerId) : null;
+  let farExitWu = null;
   if (typeof spawnEntity === 'function') {
     for (const wanted of plan.entities) {
-      const present = after.get(wanted.worldRecordId) || [];
+      const present = existing.get(wanted.worldRecordId) || [];
       if (present.some((entity) => entity.alive !== false)) continue;
       // The residency tick retires distant stowed sections without shelving a far row.
       // Honor that same boundary before spawning, rather than recreating them on every enter.
       // Existing tether/workfleet bodies and released sections keep their normal path.
       if (wanted.structural && wanted.attached && distance > approach + SITE_RETIRE_PAD_WU) {
-        const player = state.entities.get(state.playerId);
-        if (player?.pos && Math.hypot(wanted.pos.x - player.pos.x, wanted.pos.z - player.pos.z)
-          > farActorTableRadius(state).exit) continue;
+        if (farExitWu == null) farExitWu = farActorTableRadius(state).exit;
+        if (spawnPlayer?.pos && Math.hypot(wanted.pos.x - spawnPlayer.pos.x, wanted.pos.z - spawnPlayer.pos.z)
+          > farExitWu) continue;
       }
       const entity = spawnEntity(entitySpec(wanted, manifest, record, entryAdmitted(wanted)));
       if (entity) spawned += 1;
@@ -260,19 +293,46 @@ export function captureWorldSitePayloadState({
     && index._indexedIds instanceof Set
     && index._indexedIds.size === entities.size);
   const pickups = queryLane(state, 'pickups', WORLD_SITE_PICKUP_SCRATCH, 'map');
+  // Collect carrier identifiers once for this capture: the per-payload walks
+  // below rescanned the same site owner (or the whole entity map without an
+  // index) per part. Only entity ids are retained; bodies re-resolve by id.
+  const recordIdByPayload = new Map();
+  for (const payload of manifest.payloads) recordIdByPayload.set(payload.id, payload.worldObjectId);
+  const carrierByPayload = new Map();
+  const destroyedRecordIds = new Set();
+  for (const entity of worldSiteEntitySource(state, manifest.id)) {
+    const data = entity && entity.data;
+    if (!data || data.worldSiteId !== manifest.id) continue;
+    if (entity.hull <= 0) destroyedRecordIds.add(data.worldRecordId);
+    if (entity.alive === false) continue;
+    const payloadId = data.worldSitePayloadId;
+    if (!payloadId || recordIdByPayload.get(payloadId) !== data.worldRecordId) continue;
+    const current = carrierByPayload.get(payloadId);
+    if (!current || stableEntityId(entity) < current.stableId) {
+      carrierByPayload.set(payloadId, { id: entity.id, stableId: stableEntityId(entity) });
+    }
+  }
+  const pickupPoolByPayload = new Map();
+  for (let i = 0; i < pickups.length; i++) {
+    const entity = pickups[i];
+    const d = entity && entity.data;
+    if (!entity || entity.alive === false || !d || entity.type !== 'pickup') continue;
+    if (d.worldSiteId !== manifest.id) continue;
+    const whole = Math.floor(Number(d.amount));
+    if (typeof d.commodityId !== 'string' || !d.commodityId || !Number.isFinite(whole) || whole <= 0) continue;
+    let pool = pickupPoolByPayload.get(d.worldSitePayloadId);
+    if (!pool) { pool = {}; pickupPoolByPayload.set(d.worldSitePayloadId, pool); }
+    pool[d.commodityId] = (pool[d.commodityId] || 0) + whole;
+  }
   for (const payload of manifest.payloads) {
     const durable = record.payloads && record.payloads[payload.id];
     if (!durable || durable.status !== 'released' && !(payload.structural && durable.status === 'stowed')) continue;
     if (payload.structural && !durable.destroyed) {
       // A destroyed finite section is not rematerialized on the next sync/Continue. Normal
       // sector retirement leaves positive hull and must never be interpreted as destruction.
-      let destroyed = false;
-      const siteEntities = worldSiteEntitySource(state, manifest.id);
-      for (const entity of siteEntities) {
-        if (entity?.data?.worldRecordId === payload.worldObjectId
-          && entity.data.worldSiteId === manifest.id && entity.hull <= 0) { destroyed = true; break; }
+      if (destroyedRecordIds.has(payload.worldObjectId)) {
+        writablePayload(payload.id, durable).destroyed = true; changed = true; continue;
       }
-      if (destroyed) { writablePayload(payload.id, durable).destroyed = true; changed = true; continue; }
     }
     let live = null;
     let indexAnswered = false;
@@ -296,15 +356,26 @@ export function captureWorldSitePayloadState({
       }
     }
     if (!live && !indexAnswered) {
-      let best = null;
-      for (const entity of worldSiteEntitySource(state, manifest.id)) {
-        if (!entity || entity.alive === false || !entity.data) continue;
-        if (entity.data.worldSiteId !== manifest.id
-          || entity.data.worldSitePayloadId !== payload.id
-          || entity.data.worldRecordId !== payload.worldObjectId) continue;
-        if (!best || stableEntityId(entity) < stableEntityId(best)) best = entity;
+      const carried = carrierByPayload.get(payload.id);
+      if (carried) {
+        const hit = entityByRuntimeId(state, carried.id);
+        if (hit && hit.alive !== false && hit.data
+          && hit.data.worldSiteId === manifest.id
+          && hit.data.worldSitePayloadId === payload.id
+          && hit.data.worldRecordId === payload.worldObjectId) live = hit;
       }
-      live = best;
+      if (!live && carried) {
+        // Resolve-by-id missed (bucket-only carrier): retain the original walk winner.
+        let best = null;
+        for (const entity of worldSiteEntitySource(state, manifest.id)) {
+          if (!entity || entity.alive === false || !entity.data) continue;
+          if (entity.data.worldSiteId !== manifest.id
+            || entity.data.worldSitePayloadId !== payload.id
+            || entity.data.worldRecordId !== payload.worldObjectId) continue;
+          if (!best || stableEntityId(entity) < stableEntityId(best)) best = entity;
+        }
+        live = best;
+      }
     }
     // The released pod's live pool plus any beam-split spills carrying the same payload
     // provenance together are the durable remainder; depletion and scattering both persist.
@@ -317,15 +388,11 @@ export function captureWorldSitePayloadState({
         if (commodityId && Number.isFinite(whole) && whole > 0) mergedPool[commodityId] = (mergedPool[commodityId] || 0) + whole;
       }
     }
-    for (let i = 0; i < pickups.length; i++) {
-      const entity = pickups[i];
-      const d = entity && entity.data;
-      if (!entity || entity.alive === false || !d || entity.type !== 'pickup') continue;
-      if (d.worldSiteId !== manifest.id || d.worldSitePayloadId !== payload.id) continue;
-      const whole = Math.floor(Number(d.amount));
-      if (typeof d.commodityId === 'string' && d.commodityId && Number.isFinite(whole) && whole > 0) {
-        sawContents = true;
-        mergedPool[d.commodityId] = (mergedPool[d.commodityId] || 0) + whole;
+    const pickupPool = pickupPoolByPayload.get(payload.id);
+    if (pickupPool) {
+      sawContents = true;
+      for (const [commodityId, qty] of Object.entries(pickupPool)) {
+        mergedPool[commodityId] = (mergedPool[commodityId] || 0) + qty;
       }
     }
     if (payload.structural && live && Number.isFinite(live.hull) && live.hull !== durable.remainingHull) {
@@ -708,6 +775,21 @@ function rootNeedsReplacement(entity, wanted) {
     || data.placeScale !== wanted.scale
     || data.siteStage !== wanted.stageId
     || data.visualRadius !== wanted.visualRadius;
+}
+
+// Discard one shelved far row for this site. Live-body removal by id cannot retire
+// a row (it is not in the entity map), so stale rows left the table through here.
+function discardFarRow(state, row) {
+  const table = state && state.world && state.world.farActors;
+  if (table && Array.isArray(table.rows) && table.byId instanceof Map) {
+    removeFarRecord(table, row);
+    return;
+  }
+  row.alive = false;
+  if (table && Array.isArray(table.rows)) {
+    const at = table.rows.indexOf(row);
+    if (at >= 0) table.rows.splice(at, 1);
+  }
 }
 
 function removeEntity(helpers, entity) {

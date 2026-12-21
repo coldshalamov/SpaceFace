@@ -6,11 +6,12 @@
 // Cost: one instanced draw (150 streaks, 30 Hz matrix writes) and one soft quad per core. Both
 // materials are prewarmed (createGravityHazardPrewarmGroup) so no compile lands in flight (R27).
 import * as THREE from 'three';
+import { retainGravityBend, releaseGravityBend } from '../forceLanguage/flowEnvironment.js';
 import { GRAVITY_CORE } from '../../data/hazardTotems.js';
 
 export const GRAVITY_DUST_MAX = 150;
 const DUST_DORMANT = 80;
-/** The starlight smear reaches this far from the core (WU); a charged core draws it in tighter. */
+/** The interior smear tightens while the outer field follows the pull. */
 export const GRAVITY_LENS_WU = 260;
 const GRAVITY_LENS_CHARGED_WU = 205;
 const TAU = Math.PI * 2;
@@ -41,13 +42,17 @@ export function gravityDustMaterial() {
 export function gravityLensMaterial() {
   return new THREE.ShaderMaterial({
     name: 'SF_Hazard_Gravity_Lens',
-    vertexShader: `varying vec2 vP; void main() { vP = position.xz * 2.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `uniform float uClock; uniform float uCharge; uniform float uStrength; varying vec2 vP;
+    vertexShader: `uniform float uFieldRatio; varying vec2 vP;
+      void main() {
+        vP = position.xz * 2.0;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position * uFieldRatio, 1.0);
+      }`,
+    fragmentShader: `uniform float uFieldRatio; uniform float uClock; uniform float uCharge; uniform float uStrength; varying vec2 vP;
       void main() {
         float r = length(vP);
         if (r <= 0.10 || r >= 1.0) discard;
         float ang = atan(vP.y, vP.x);
-        float falloff = pow(1.0 - r, 3.1);
+        float falloff = pow(max(0.0, 1.0 - r * uFieldRatio), 3.1) * (1.0 - smoothstep(.8, 1.0, r));
         float spiral = log(r);
         float smear = 0.5 + 0.5 * sin(ang * 7.0 + spiral * 8.0 - uClock * (0.6 + uCharge * 0.9));
         float fine = 0.5 + 0.5 * sin(ang * 19.0 - spiral * 15.0 - uClock * 1.7);
@@ -56,13 +61,13 @@ export function gravityLensMaterial() {
         vec3 cold = vec3(0.30, 0.66, 1.0);
         vec3 white = vec3(0.82, 0.92, 1.0);
         vec3 col = mix(cold, white, uCharge * 0.45 + (1.0 - r) * 0.2);
-        float a = falloff * streak * core * uStrength;
+        float a = (falloff * streak * core + smoothstep(.982, .996, r) * 1.6) * uStrength;
         // AdditiveBlending already weights RGB by source alpha. Keep the faint
         // outer spiral visible without blowing out the charged centre.
         gl_FragColor = vec4(col * 0.28, a);
         #include <colorspace_fragment>
       }`,
-    uniforms: { uClock: { value: 0 }, uCharge: { value: 0 }, uStrength: { value: 0.3 } },
+    uniforms: { uFieldRatio: { value: 1 }, uClock: { value: 0 }, uCharge: { value: 0 }, uStrength: { value: 0.3 } },
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide, toneMapped: false, fog: false,
   });
@@ -118,13 +123,14 @@ export function attachGravityFx(root, entity) {
   dust.instanceColor.setUsage(THREE.DynamicDrawUsage);
   group.add(dust);
   root.add(group);
-  const fx = { group, lens, lensMat, dust, dustMat, motes, rand, throat, reach, charge: 0, lastNow: NaN, acc: 0, clock: 0 };
+  const fx = { bend: {}, group, lens, lensMat, dust, dustMat, motes, rand, throat, reach, charge: 0, lastNow: NaN, acc: 0, clock: 0 };
   stepDust(fx, 0, false);
   return fx;
 }
 
 export function disposeGravityFx(fx) {
   if (!fx) return;
+  releaseGravityBend(fx.bend);
   fx.dust.dispose();
   fx.lensMat.dispose();
   fx.dustMat.dispose();
@@ -134,7 +140,7 @@ export function disposeGravityFx(fx) {
 function stepDust(fx, dt, reduced) {
   const { motes, dust, rand, throat } = fx;
   const reach = fx.reach;
-  const pace = reduced ? 0.3 : 1;
+  const pace = reduced ? 0 : 1;
   const live = fx.charge > 0.5 ? GRAVITY_DUST_MAX : Math.round(DUST_DORMANT + (GRAVITY_DUST_MAX - DUST_DORMANT) * fx.charge * 2);
   const glowGain = 0.16 + 0.5 * fx.charge;
   for (let i = 0; i < GRAVITY_DUST_MAX; i++) {
@@ -145,11 +151,14 @@ function stepDust(fx, dt, reduced) {
     m.a += (m.swirl * 70 / Math.max(m.r, throat)) * dt * pace;
     if (m.r < throat) { m.r = reach * (0.8 + rand() * 0.2); m.a = rand() * TAU; }
     const speed = gravityDustSpeed(m.r, reach, fx.charge);
-    pose.position.set(Math.cos(m.a) * m.r, DUST_Y + m.y, Math.sin(m.a) * m.r);
+
     pose.rotation.set(0, -(m.a + Math.PI) - 0.5 * m.swirl, 0);
     // Hidden motes collapse to nothing; live ones stretch with their own speed.
     const show = i < live ? 1 : 0;
     pose.scale.set(Math.max(0.001, show * m.len * (0.45 + speed / 220)), show * 0.5 + 0.001, show * 0.5 + 0.001);
+    // Keep the whole streak, including the box corners, inside the pull.
+    const center = Math.min(m.r, reach - .5 * (pose.scale.x + pose.scale.z));
+    pose.position.set(Math.cos(m.a) * center, DUST_Y + m.y, Math.sin(m.a) * center);
     pose.updateMatrix();
     dust.setMatrixAt(i, pose.matrix);
     const near = Math.max(0, 1 - m.r / (reach * 0.7));
@@ -163,7 +172,7 @@ function stepDust(fx, dt, reduced) {
 
 /**
  * Once per drawn frame. `mode` is the last `hazard:totemMode` row ({ mode, reachWu }) or undefined.
- * The visible reach eases to the sim's reach, so the dust fills exactly the pulled volume.
+ * The visible reach snaps to the sim's reach, so the dust fills exactly the pulled volume.
  */
 export function tickGravityFx(root, fx, mode, now, reduced) {
   const charged = !!mode && mode.mode === 'charged';
@@ -172,17 +181,23 @@ export function tickGravityFx(root, fx, mode, now, reduced) {
   const ease = 1 - Math.exp(-dt * 6);
   fx.charge += ((charged ? 1 : 0) - fx.charge) * ease;
   const wantReach = Number(mode && mode.reachWu) > 0 ? Number(mode.reachWu) : GRAVITY_CORE.dormant.reachWu;
-  fx.reach += (wantReach - fx.reach) * ease;
+  const resized = fx.reach !== wantReach;
+  fx.reach = wantReach;
+  root.updateWorldMatrix(true, false);
+  const matrix = root.matrixWorld.elements;
+  const tune = charged ? GRAVITY_CORE.charged : GRAVITY_CORE.dormant;
+  retainGravityBend(fx.flowState, fx.bend, matrix[12], matrix[14], fx.reach, tune.acceleration * .08);
   // The body may tumble; the streaks fall in world directions, so the group cancels the body's turn.
   fx.group.quaternion.copy(root.quaternion).invert();
-  const lensWu = GRAVITY_LENS_WU + (GRAVITY_LENS_CHARGED_WU - GRAVITY_LENS_WU) * fx.charge;
-  fx.lens.scale.set(lensWu * 2, 1, lensWu * 2);
-  fx.clock += dt * (reduced ? 0.25 : 1);
+  const smear = GRAVITY_LENS_WU + (GRAVITY_LENS_CHARGED_WU - GRAVITY_LENS_WU) * fx.charge;
+  fx.lens.scale.set(smear * 2, 1, smear * 2);
+  fx.lensMat.uniforms.uFieldRatio.value = fx.reach / smear;
+  fx.clock = reduced ? 0 : now;
   fx.lensMat.uniforms.uClock.value = fx.clock;
   fx.lensMat.uniforms.uCharge.value = fx.charge;
   fx.lensMat.uniforms.uStrength.value = 0.13 + 0.26 * fx.charge;
   fx.acc += dt;
-  if (fx.acc >= 1 / 30 || dt === 0) { stepDust(fx, fx.acc, reduced); fx.acc = 0; }
+  if (resized || fx.acc >= 1 / 30) { stepDust(fx, fx.acc, reduced); fx.acc = 0; }
 }
 
 /** Warm both gravity programs before the player meets a core. */

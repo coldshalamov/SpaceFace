@@ -1,9 +1,10 @@
-// WSA — per-gun heat readability + quiet combat kill feed.
+// WSA — quiet combat kill feed. (The per-gun heat readability half is SUPERSEDED by
+// Wave B (fh2-refvid-01) + the heat-display follow-up: player heat and
+// src/ui/weaponHeat.js are deleted; see test/weapon-heat-readability.test.mjs.)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
-import { weaponHeatSlots, weaponHeatSummary, HEAT_AMBER_BAND } from '../src/ui/weaponHeat.js';
 import {
   resolveKillVictimName,
   resolveKillCauseLabel,
@@ -12,54 +13,6 @@ import {
   killFeedSentence,
   createKillFeed,
 } from '../src/ui/killFeed.js';
-
-test('weaponHeatSlots per-mount fractions, amber band, lock countdown', () => {
-  const weapons = [
-    { defId: 'wpn_a', _heat: 30, heatMax: 100 },
-    { defId: 'wpn_b', _heat: 70, heatMax: 100 },
-    { defId: 'wpn_c', _heat: 100, heatMax: 100, _lockUntil: 12 },
-  ];
-  const slots = weaponHeatSlots(weapons, 10.6);
-  assert.equal(slots.length, 3);
-  assert.equal(slots[0].pct, 30);
-  assert.equal(slots[0].amber, false);
-  assert.equal(slots[1].amber, true, 'amber at the shared 0.6 band');
-  assert.equal(HEAT_AMBER_BAND, 0.6);
-  assert.equal(slots[2].locked, true);
-  assert.ok(Math.abs(slots[2].lockRemainingS - 1.4) < 1e-9, 'countdown arithmetic matches summary');
-  assert.equal(slots[2].index, 2);
-  // default heatMax fallback of 100 when the mount carries none
-  const bare = weaponHeatSlots([{ defId: 'wpn_x', _heat: 50 }], null);
-  assert.equal(bare[0].pct, 50);
-  // overheated gun reads locked even without a clock
-  const hot = weaponHeatSlots([{ defId: 'wpn_x', _heat: 100, heatMax: 100 }], null);
-  assert.equal(hot[0].locked, true);
-});
-
-test('weaponHeatSlots reuses the scratch array in place', () => {
-  const scratch = [];
-  const first = weaponHeatSlots([{ defId: 'a', _heat: 10 }], null, scratch);
-  assert.equal(first, scratch, 'returns the scratch array itself');
-  const node0 = scratch[0];
-  weaponHeatSlots([{ defId: 'a', _heat: 20 }, { defId: 'b', _heat: 30 }], null, scratch);
-  assert.equal(scratch.length, 2);
-  assert.equal(scratch[0], node0, 'entries mutate in place, zero allocation');
-  assert.equal(scratch[0].pct, 20);
-  weaponHeatSlots([{ defId: 'a', _heat: 5 }], null, scratch);
-  assert.equal(scratch.length, 1, 'truncates stale slots');
-  // cap at 6 slots
-  const many = Array.from({ length: 9 }, (_, i) => ({ defId: 'w' + i, _heat: 1 }));
-  assert.equal(weaponHeatSlots(many, null, []).length, 6);
-});
-
-test('weaponHeatSummary stays backward-compatible', () => {
-  const summary = weaponHeatSummary([{ defId: 'a', _heat: 80, heatMax: 100, _lockUntil: 5 }], null, 3);
-  assert.equal(summary.locked, true);
-  assert.equal(summary.pct, 80);
-  assert.ok(Math.abs(summary.lockRemainingS - 2) < 1e-9);
-  const empty = weaponHeatSummary([], null, 0);
-  assert.equal(empty.armed, false);
-});
 
 function killState(overrides = {}) {
   return {
@@ -224,7 +177,7 @@ test('Swarm keeps accidental wall crashes out of the combat toast lane', () => {
     bus.emit('entity:killed', { ...crash, killerId: state.playerId });
     bus.emit('entity:killed', { ...crash, id: 11 });
     assert.deepEqual(lines, [
-      'You smashed the Wasp into the wall',
+      'You wrecked the Wasp with the Rope',
       'You smashed the Wasp into the wall',
       'The Iron Maw smashed into the wall',
     ]);

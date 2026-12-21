@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery } from '../../src/core/spatialQuery.js';
 import { createBus } from '../../src/core/eventBus.js';
 import { createGameState } from '../../src/core/gameState.js';
 import { missions as prototype } from '../../src/systems/missions.js';
@@ -40,7 +41,7 @@ export function contest(beforeLatch) {
   const attachments = createAttachmentService({ state: h.state, catalog, helpers: h.owner.helpers, bus: h.bus });
   const kernel = { attachments, catalog: { attachments: catalog.attachments } };
   const registry = { get: name => name === 'actions' || name === 'combat' ? { kernel } : null };
-  h.state.spatialHash = { queryRadius(x, z, radius, out) { for (const e of h.state.entityList) if (e.alive !== false && Math.hypot(e.pos.x-x,e.pos.z-z) <= radius+(e.radius||0)) out.push(e); } };
+  buildStepSpatialQuery(h.state);
   h.state.player.targetId = sample.id;
   h.state.player.targetKind = 'object';
   h.state.input.aimWorld = { ...sample.pos };

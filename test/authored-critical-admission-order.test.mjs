@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import { AUTHORED_UPGRADE_STEADY_LIMIT } from '../src/render/authoredUpgradePolicy.js';
 
 import * as partsLibrary from '../src/render/partsLibrary.js';
 import { ensurePerfRuntime } from '../src/core/perfRuntime.js';
@@ -379,7 +380,7 @@ test('loading admission releases the CPU slot after staging while exact GPU comm
   }
 });
 
-test('post-flight admission is priority-aware, frame-staggered, and serial at composition', async () => {
+test('post-flight admission is priority-aware, frame-staggered and bounded by the flight policy', async () => {
   const scheduledFrames = [];
   const previousRaf = globalThis.requestAnimationFrame;
   const previousWindow = globalThis.window;
@@ -458,7 +459,7 @@ test('post-flight admission is priority-aware, frame-staggered, and serial at co
 
     await runNextFrame();
     assert.deepEqual(starts, ['selected']);
-    assert.equal(scheduledFrames.length, 0, 'shared-library composition must remain single-flight');
+    assert.equal(scheduledFrames.length, 1, 'admit one new job per frame while there is capacity');
 
     const activeDiagnostics = scene.userData.authoredUpgradeDiagnostics;
     assert.ok(activeDiagnostics, 'queue diagnostics must be published for the live probe');
@@ -470,28 +471,28 @@ test('post-flight admission is priority-aware, frame-staggered, and serial at co
     });
     assert.equal(activeDiagnostics.maxConcurrentJobs, 1);
     assert.equal(activeDiagnostics.maxConcurrentDecode, 1,
-      'distinct asset decode remains serial alongside serial composition');
+      'only the first job has begun on the first frame');
     assert.equal(activeDiagnostics.peakActivePlannedBytes, 512 * 1024 * 1024,
       'memory proxy must account for the single active composition plan');
     assert.ok(activeDiagnostics.peakActivePlannedBytes < 3 * 1024 * 1024 * 1024);
 
-    releases.get('selected')();
-    await new Promise((resolve) => setImmediate(resolve));
+    // This queue admits jobs. The asset library separately owns serialized composition.
     await runNextFrame();
     assert.deepEqual(starts, ['selected', 'hostile']);
-    releases.get('hostile')();
-    await new Promise((resolve) => setImmediate(resolve));
     await runNextFrame();
     assert.deepEqual(starts, ['selected', 'hostile', 'onscreen']);
-    releases.get('onscreen')();
-    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(inFlight, AUTHORED_UPGRADE_STEADY_LIMIT);
+    assert.equal(scheduledFrames.length, 0, 'no fourth admission while all slots are busy');
+    releases.get('selected')();
+    await new Promise(resolve => setImmediate(resolve));
     await runNextFrame();
     assert.deepEqual(starts, ['selected', 'hostile', 'onscreen', 'ambient']);
-
-    releases.get('ambient')();
-    await new Promise((resolve) => setImmediate(resolve));
+    for (const id of ['hostile', 'onscreen', 'ambient']) releases.get(id)();
+    await new Promise(resolve => setImmediate(resolve));
     while (scheduledFrames.length > 0) await runNextFrame();
-    assert.equal(maxInFlight, 1);
+    assert.equal(maxInFlight, AUTHORED_UPGRADE_STEADY_LIMIT);
+    assert.equal(scene.userData.authoredUpgradeDiagnostics.peakActivePlannedBytes,
+      AUTHORED_UPGRADE_STEADY_LIMIT * 512 * 1024 * 1024);
     assert.deepEqual(partsLibrary.getAuthoredUpgradeQueueStats(scene), { pending: 0, running: false });
     assert.deepEqual(
       scene.userData.authoredUpgradeDiagnostics.jobs.map((job) => job.entityId),
@@ -627,7 +628,8 @@ test('a hostile inside the fight-fit envelope dequeues before dressing and a que
     while (scheduledFrames.length > 0) await runNextFrame();
     assert.equal(starts[3], 'hostile-2',
       'a visible hostile rides beside the in-flight non-ship admission');
-    assert.equal(inFlight, 2, 'one ship beside one non-ship is the granted overlap');
+    assert.equal(inFlight, AUTHORED_UPGRADE_STEADY_LIMIT);
+    assert.equal(starts[4], 'dressing-1', 'the third slot serves the FIFO head');
     assert.equal(dressingSettled, false,
       'the in-flight dressing job was never cancelled or pre-empted');
 
@@ -636,36 +638,26 @@ test('a hostile inside the fight-fit envelope dequeues before dressing and a que
       data: { defId: 'ship_wasp' },
     });
     while (scheduledFrames.length > 0) await runNextFrame();
-    assert.deepEqual(starts, ['hostile-1', 'station_helios', 'dressing-0', 'hostile-2'],
-      'a second ship never overlaps the ship admission already in flight');
-
+    assert.equal(starts.length, 5, 'a full flight lane does not accept a fourth simultaneous job');
     releases.get('dressing-0')();
-    await new Promise((resolve) => setImmediate(resolve));
     const dressingCompletion = await completions.get('dressing-0');
     assert.equal(dressingCompletion.error, null);
     assert.equal(dressingCompletion.status, 'authored');
     assert.equal(dressingSettled, true);
-    while (scheduledFrames.length > 0) await runNextFrame();
-    assert.deepEqual(starts, ['hostile-1', 'station_helios', 'dressing-0', 'hostile-2'],
-      'with only a ship left in flight, the queued ship still waits');
-
-    releases.get('hostile-2')();
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise(resolve => setImmediate(resolve));
     await runNextFrame();
-    assert.equal(starts[4], 'hostile-3',
-      'the waiting hostile takes the freed slot ahead of older dressing jobs');
-
-    releases.get('hostile-3')();
-    await new Promise((resolve) => setImmediate(resolve));
-    for (let index = 1; index < 5; index++) {
+    assert.equal(starts[5], 'hostile-3',
+      'the queued hostile takes the released slot ahead of older dressing');
+    for (const id of ['hostile-2', 'hostile-3', 'dressing-1']) releases.get(id)();
+    await new Promise(resolve => setImmediate(resolve));
+    for (let index = 2; index < 5; index++) {
       await runNextFrame();
-      assert.equal(starts[4 + index], `dressing-${index}`,
-        'equal-priority dressing retains FIFO order');
+      assert.equal(starts[4 + index], `dressing-${index}`, 'equal-priority dressing retains FIFO order');
       releases.get(`dressing-${index}`)();
-      await new Promise((resolve) => setImmediate(resolve));
+      await new Promise(resolve => setImmediate(resolve));
     }
     while (scheduledFrames.length > 0) await runNextFrame();
-    assert.equal(maxInFlight, 2, 'flight admission stays serial except the bounded visible-ship bypass');
+    assert.equal(maxInFlight, AUTHORED_UPGRADE_STEADY_LIMIT);
     assert.deepEqual(partsLibrary.getAuthoredUpgradeQueueStats(scene), { pending: 0, running: false });
 
     const visibleFarFx = enqueue({

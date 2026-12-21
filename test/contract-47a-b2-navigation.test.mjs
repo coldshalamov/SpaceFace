@@ -209,7 +209,7 @@ test('the dispatched B2 Elroy target owns HUD and Mission Log map focus before a
   state.player.targetId = target.id;
   bus.emit('scan:completed', { targetId: target.id });
   assert.equal(mission.params.investigationStage, 'identified', 'the normal scanner event identifies the live writ');
-  assert.match(state.nav.waypoint.reason, /Choose: fire to close the tag, or reel Elroy inside sixty/);
+  assert.equal(state.nav.waypoint.reason, 'Reel Elroy within 60 m for a live tow, or destroy the vessel');
   assert.equal(state.nav.waypoint.label, 'Elroy');
   assert.deepEqual(hudPosition(state), target.pos);
   const identifiedAction = checkMapIntent(state, mission, target.pos);

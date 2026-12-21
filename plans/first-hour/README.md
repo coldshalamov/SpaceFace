@@ -1,6 +1,8 @@
 # SpaceFace • Make the throw worth telling someone about
 
-[Engineering priorities and assignments](foundation/FOUNDATION.md) · [Build map](../../build_map.md) · [Build jobs](fh2-jobs.json) · [Frame and loading plan](PERFORMANCE-PLAN.md) · [Finishing ideas](../../design/program/INFERENCE_IDEAS.md)
+[Production boards](../../build_map.md#production-boards) · [Engineering outcomes](foundation/FOUNDATION.md) · [Build map](../../build_map.md) · [Build jobs](fh2-jobs.json) · [Frame and loading plan](PERFORMANCE-PLAN.md) · [Finishing ideas](../../design/program/INFERENCE_IDEAS.md)
+
+[Flight and combat decisions](../../build_map.md#flight-and-combat-decisions) gather the gun, camera, Foundry, feedback and later exploration briefs by owner. Use the status there to separate current work from proposed tuning.
 
 ## First-hour design • 12 December 2026
 

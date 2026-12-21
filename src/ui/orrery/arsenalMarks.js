@@ -4,9 +4,6 @@
 // dial ring; a bomb is a case with its payload inside; a power is a dial or a pointer. Marks in one
 // family share one construction so the eye sorts them before it reads a word.
 //
-// Nothing here is typed by eye. The set this replaces was, and it drew off-centre rings, guessed
-// curves (the old tar and plasma were blobs) and one flat stroke for everything.
-//
 // `MARKS` is the recipe for each mark; `markParts` is the mark itself, cut on first use and kept.
 import { insignia, LINE } from './insignia.js';
 
@@ -37,30 +34,27 @@ const quarter = ([x, y]) => [24 - y, x];
 
 export const MARKS = Object.freeze({
   // ---- Fields: each is what it does to a ring of loose bodies ---------------------------------
-  // Pull: the ring's pieces and four arrows fall inward onto one solid point.
+  // A moving edge is cut solid. The lower-value facet shows the trailing surface.
   well: mark((p) => {
-    p.dot(12, 12, 1.9);
-    p.repeat(4, (a) => p.arrow(a, 9.8, 3.7, { head: 2.5, half: 1.65, weight: F }));
-    p.repeat(4, (a) => p.arc(9.8, a - 30, a + 30, H), { rot: 45 });
+    // Three vanes collapsing around a common centre.
+    for (const angle of [0,120,240]) {
+      p.fill('M2 10C3 3 11 -1 18 4C12 2 6 6 7 12L4 9Z', { transform: 'rotate(' + angle + ' 12 12)' });
+    }
+    p.dot(12,12,2.9,{ class:'arsenal-core' });
   }),
-  // Shove: a hollow origin throws four arrows out through its own shock ring.
   repulsor: mark((p) => {
-    p.hollow(12, 12, 2.5, S);
-    p.repeat(4, (a) => p.arrow(a, 4.9, 9.8, { head: 2.6, half: 1.7, weight: F }));
-    p.repeat(4, (a) => p.arc(7.4, a - 24, a + 24, H), { rot: 45 });
+    // Bow waves peeling away from a single advancing point.
+    p.fill('M1 10Q12 -5 23 10Q12 2 1 10Z');
+    p.fill('M2 16Q12 1 22 16L15 12L12 13L9 12Z',{ class:'arsenal-core' });
+    p.fill('M12 14L17 22L12 19.5L7 22Z');
   }),
-  // Pin: the Hand — a needle staked through a collar, held by two pinion arcs.
   seed: mark((p) => {
-    p.point(0, -4.4, 9.8, 1.9, { waist: 0.4 });
-    p.arc(7, 62, 118, H); p.arc(7, 242, 298, H);
-    p.hollow(12, 12, 3.2, S);
+    p.fill('M12 1L17 6L13.5 11L12 23L10.5 11L7 6Z M12 4L10 6L12 8L14 6Z',{'fill-rule':'evenodd'});
+    p.fill('M9 11C-1 14 5 17 10 17L10 19C-2 18 -1 11 9 11ZM15 11C25 14 19 17 14 17L14 19C26 18 25 11 15 11Z',{class:'arsenal-core'});
   }),
-  // Plow: a solid blade with two waves ahead of it, sweeping debris up before it.
   cone: mark((p) => {
-    p.poly([[3.4, 21.6], [12, 15.7], [20.6, 21.6], [18.8, 21.6], [12, 17.7], [5.2, 21.6]]);
-    p.line([[4.4, 16.2], [12, 11], [19.6, 16.2]], F);
-    p.line([[6.9, 9.8], [12, 6.3], [17.1, 9.8]], H);
-    p.dot(4.6, 6.4, 1); p.dot(19.4, 6.4, 1);
+    p.fill('M1 10L11 15L11 22L4 18ZM23 10L13 15L13 22L20 18Z');
+    p.fill('M7 6L11 1L16 3L17 8L12 12L8 10ZM2 6L5 5L6 10L3 9ZM19 5L22 4L21 8L19 9Z',{class:'arsenal-core'});
   }),
   // Scoop: a solid sheet with three streams tapering into it.
   skim: mark((p) => {
@@ -81,9 +75,8 @@ export const MARKS = Object.freeze({
   // Charge: a cased charge about to blow — a lit core, four sparks. The lamp and rays above the case
   // are the cluster's blink hooks.
   charge: mark((p) => {
-    p.case(8.6, 2.6);
-    p.dot(12, 12, 1.7);
-    p.repeat(4, (a) => p.line([p.at(3.6, a), p.at(6.6, a)], S), { rot: 45 });
+    p.fill('M3 10L7 5H17L21 10L17 8H7ZM2 12L6 10L9 16L7 21L2 16ZM22 12L18 10L15 16L17 21L22 16ZM9 22L11 17H13L15 22Z');
+    p.fill('M8 10H16L12 16Z',{class:'arsenal-core'});
     p.dot(12, 1.9, 1.2, { class: 'arsenal-fuse-lamp' });
     p.stroke('M9.4 1.9H7.4 M14.6 1.9H16.6', F, { class: 'arsenal-fuse-rays' });
   }),
@@ -92,14 +85,10 @@ export const MARKS = Object.freeze({
     p.dot(12, 12, 1.7);
     p.rays(8, 3.4, 9.8, { every: 2, far: 7, weight: S, minorWeight: H });
   }),
-  // Line: a reel, a taut line, and an open hook hanging from its eye.
+  // Barbed head, cable and split reel.
   massline: mark((p) => {
-    const rx = 5.6, ry = 18.4, ex = 16.4, ey = 4.8, len = Math.hypot(ex - rx, ey - ry), ux = (ex - rx) / len, uy = (ey - ry) / len;
-    p.hollow(rx, ry, 2.5, S); p.dot(rx, ry, 0.9);
-    p.line([[rx + ux * 2.5, ry + uy * 2.5], [ex - ux * 1.05, ey - uy * 1.05]], F);
-    p.hollow(ex, ey, 1.05, F);
-    p.stroke(`M${ex} ${ey + 1.05}V12.8` + p.arcD(3, 90, 270, [ex - 3, 12.8]).replace('M', 'L') + 'V11.2', S);
-    p.line([[ex - 6, 11.2], [ex - 5, 10.3]], F);
+    p.fill('M22 2L18 14L17 9L9 17L7 15L15 7L10 6Z');
+    p.fill('M3 11L10 9L5 14L5 17L7 19L10 19L15 14L13 21L6 23L1 18Z',{ class:'arsenal-core' });
   }),
   // Travel drive: two chevrons building to the latch bar that holds the speed.
   travel: mark((p) => {

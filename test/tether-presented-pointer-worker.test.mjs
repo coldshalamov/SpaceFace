@@ -228,8 +228,10 @@ test('Helios cargo stays on the solved line through blur and F lets go over the 
   commit();
   assert.equal(view.tether.targetGeneration, crate.occupantGeneration);
   assert.equal(view.tether.target.pos.x, crate.pos.x);
-  const socket = modelTruthRopeEnd(scene.player);
-  assert.ok(Math.hypot(view.tether.sourceAnchor.x - socket.x, view.tether.sourceAnchor.z - socket.z) < 1e-5);
+  const { pos, rot } = scene.player;
+  const dx = view.tether.sourceAnchor.x - pos.x, dz = view.tether.sourceAnchor.z - pos.z;
+  assert.ok(dx * Math.cos(rot) + dz * Math.sin(rot) > 0, 'the rendered cable leaves the bow');
+  assert.equal(Math.hypot(joint.sourceAnchorLocal.x, joint.sourceAnchorLocal.z), 0);
   assert.equal(view.tether.strain, joint.loadRatio);
   assert.ok(view.tether.load > 0);
   const cuts = [];
@@ -708,4 +710,21 @@ test('a press on a picked life retired before the worker consumes it never latch
   assert.equal(denied.at(-1)?.reason, 'target-lost');
   assert.equal(denied.at(-1)?.targetId, marked.id);
   assert.equal(state.player.tether.active, false);
+});
+
+test('a moving hostile crossing the cursor survives a short camera pan before F', async t => {
+  const scene = await pointerScene(t, spawn => ({
+    wasp: spawn('ship', 160, 0, 9, {team: 3, data: {ai: { hostileTeams: [1] }}}),
+    rock: spawn('asteroid', 60, 42, 9),
+  }));
+  const { targets, camera, state, move, draw, press } = scene;
+  move(160, 0);
+  draw();
+  assert.equal(scene.mark?.selected?.targetId, targets.wasp.id);
+  camera.position.x -= 100;
+  camera.updateMatrixWorld();
+  draw();
+  assert.equal(scene.mark?.selected?.targetId, targets.wasp.id);
+  await press();
+  assert.equal(state.player.tether.targetId, targets.wasp.id);
 });

@@ -207,6 +207,11 @@ test('mounted Prompt Deck keyboard opens valves, switches anchor, returns from c
   const buttons = () => { const found=[]; const walk=n=>{if(n.dataset?.choiceId)found.push(n);for(const c of n.children||[])walk(c);};walk(deck.el);return found; };
   const press = id => { prompt.frame(); const button=buttons().find(b=>!b.disabled&&b.dataset.choiceId===id); assert.ok(button, `rendered ${id}`); const key=button.firstElementChild?.textContent; assert.ok(key, `${id} prints an answer key`); doc.dispatch('keydown', {key}); prompt.frame(); };
   try {
+    const ready = h.state.ceresWinchingOffer;
+    h.state.ceresWinchingOffer = { id: ready.id };
+    prompt.frame();
+    assert.equal(deck.hasDecision('ceres-winching'), false);
+    h.state.ceresWinchingOffer = ready;
     press('anchor:0'); assert.equal(h.state.npcJobs.ceresAnchorSwing.anchorIndex, 0);
     press('in'); assert.equal(h.state.npcJobs.ceresAnchorSwing.command, 'in');
     press('hold'); assert.equal(h.state.npcJobs.ceresAnchorSwing.command, 'hold');

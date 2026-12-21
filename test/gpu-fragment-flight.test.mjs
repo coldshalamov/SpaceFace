@@ -40,20 +40,32 @@ test('all solid batches share one lit shader and release the shared atlas and bu
 });
 
 test('destruction carries the velocity of the broken body into stone, ice and hull GPU records', () => {
-  for (const materialId of ['rock','ice','hull']) {
-    const run = speed => {
+  for (const materialId of ['rock','ice','hull','industrial']) {
+    const run = (speed, angVel = 0) => {
       const pool = createGpuParticlePool(new THREE.Scene(), { fragments: true });
-      const source = { materialId, serial: 7, dirX: 1, dirZ: 0, radius: 15, targetVelocityX: speed, targetVelocityZ: -speed };
-      if (materialId === 'hull') pool.fragments.spawnExplosion(0,0,0,14,{source, seed: 7});
+      pool.fragments.budget = true;
+      const source = { materialId, angVel, hasNormal: true, normalX: 0, normalZ: 1, serial: 7, dirX: 1, dirZ: 0, radius: 15, targetVelocityX: speed, targetVelocityZ: -speed };
+      if (materialId === 'hull' || materialId === 'industrial') pool.fragments.spawnExplosion(0,0,0,14,{source, seed: 7});
       else pool.fragments.spawnFracture(0,0,0,source);
-      const family = materialId === 'rock' ? 'stone' : materialId === 'ice' ? 'ice' : 'metal';
+      const family = materialId === 'rock' ? 'stone' : materialId === 'ice' ? 'ice' : materialId === 'industrial' ? 'cargo' : 'metal';
       const data = pool.families[family].data.slice(0,32);
-      assert.ok(pool.liveCount(family) >= 4);
-      if (family !== 'metal') assert.ok(data[12] > 7, 'large fragments carry the silhouette');
+      assert.ok(pool.liveCount(family) >= 2);
+      assert.ok(Math.abs(Math.sin(data[14])) < 0.001, 'long axis follows the surface tangent');
+      assert.ok(data[2] > 0 && data[15] !== 0, 'contact side and analytic spin');
+      if (family === 'cargo') assert.equal(Math.floor(pool.families.cargo.data[56]), 2);
+      if (family === 'ice' || family === 'stone') {
+        assert.ok(pool.families[family].data[3 * 32 + 7] < data[7], 'grit retires first');
+      }
+      pool.clear();
+      assert.equal(pool.liveCount(family), 0);
+      if (family === 'stone' || family === 'ice') assert.ok(data[12] > 7, 'large fragments carry the silhouette');
       pool.dispose();
       return data;
     };
-    const moving = run(63), stationary = run(0);
+    const moving = run(63), stationary = run(0), turning = run(63, 0.7);
+    assert.ok(Math.abs(turning[4] - moving[4] + moving[2] * 0.7) < 0.001);
+    assert.ok(Math.abs(turning[6] - moving[6] - moving[0] * 0.7) < 0.001);
+    assert.ok(Math.abs(turning[15] - moving[15] + 0.7) < 0.001);
     assert.ok(Math.abs(moving[4]-stationary[4]-63) < 0.001);
     assert.ok(Math.abs(moving[6]-stationary[6]+63) < 0.001);
   }

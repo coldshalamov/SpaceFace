@@ -193,3 +193,11 @@ test('no canvas that draws the world or a hull is left on ACES Filmic', () => {
   assert.match(rendererSource, /\n {4}renderer\.toneMapping = THREE\.NeutralToneMapping;\r?\n {4}renderer\.setClearColor\(0x060912, 1\);/,
     'the renderer starts on PBR Neutral, so the first frame and the warm-up key match every later frame');
 });
+
+test('Works inherits the main composite exposure and tone curve', () => {
+  const board = readFileSync(new URL('../src/ui/asteroid/asteroidRenderer3d.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(board, /\.toneMapping\s*=|\bexposure\s*:|\.setOptions\(|new SpaceRenderGraph/);
+  const stage = readFileSync(new URL('../src/render/uiStage.js', import.meta.url), 'utf8');
+  assert.match(stage, /graph\.renderSceneViewport\(board\.scene, board\.camera, rect, buffer\)/);
+  assert.doesNotMatch(stage.slice(stage.indexOf('function presentWorksBoard'), stage.indexOf('export function presentUiStage')), /setOptions|toneMapping|exposure/);
+});

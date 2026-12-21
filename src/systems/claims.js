@@ -81,7 +81,7 @@ import { farActorTableRadius } from '../world/farActorTable.js';
 import { depotPatrolLine, stationFactionIdFor, stationGrowthReaction, endgamePullLine, aceTrophyNewsLine } from '../data/conflictReactions.js';
 import { aceById } from '../data/namedAces.js';
 import { stableRecordId, RECORD_KIND } from '../world/worldRecords.js';
-import { hasActiveSpatialHash } from '../core/spatialQuery.js';
+import { hasStepSpatialQuery, queryStepCandidates, STEP_MASK, syncPlacementSpatialQuery } from '../core/spatialQuery.js';
 import { collidesFlipEpoch } from '../world/livingWorldViews.js';
 import { physicsPartitionEpoch } from '../world/activityRuntime.js';
 import { NEREID_ANNEX, reconcileNereidFreightAnnex } from '../world/nereidFreightAnnex.js';
@@ -825,6 +825,7 @@ export const claims = {
     const axis = { x: dx / centerDistance, z: dz / centerDistance };
     const normal = { x: -axis.z, z: axis.x };
     const corridorRadiusWU = Math.max(1, Number(mod.corridorRadiusWU) || 240);
+    const indexed = this._preparePlacementGrid();
     let route = null;
     for (const lateral of SLING_LATERAL_OFFSETS_WU) {
       const from = {
@@ -835,9 +836,9 @@ export const claims = {
         x: sx - axis.x * SLING_STATION_CLEARANCE_WU + normal.x * lateral,
         z: sz - axis.z * SLING_STATION_CLEARANCE_WU + normal.z * lateral,
       };
-      if (!this._travelInfrastructurePointClear(from, body, station)
-        || !this._travelInfrastructurePointClear(to, body, station)
-        || !this._travelInfrastructureCorridorClear(from, to, corridorRadiusWU, body, station)) continue;
+      if (!this._travelInfrastructurePointClear(from, body, station, indexed)
+        || !this._travelInfrastructurePointClear(to, body, station, indexed)
+        || !this._travelInfrastructureCorridorClear(from, to, corridorRadiusWU, body, station, indexed)) continue;
       const routeDx = to.x - from.x;
       const routeDz = to.z - from.z;
       const distanceWU = Math.hypot(routeDx, routeDz);
@@ -856,7 +857,7 @@ export const claims = {
         x: route.from.x + route.routeDx * fraction,
         z: route.from.z + route.routeDz * fraction,
       };
-      if (this._travelInfrastructurePointClear(candidate, body, station)) {
+      if (this._travelInfrastructurePointClear(candidate, body, station, indexed)) {
         support = candidate;
         break;
       }
@@ -963,12 +964,18 @@ export const claims = {
     return false;
   },
 
-  _travelInfrastructurePointClear(pos, body, station) {
-    const hash = this.state && this.state.spatialHash;
-    if (hasActiveSpatialHash(hash) && this._travelInfrastructureIndexCovers()) {
+  _preparePlacementGrid() {
+    if (!hasStepSpatialQuery(this.state) || !this._travelInfrastructureIndexCovers()) return false;
+    syncPlacementSpatialQuery(this.state);
+    return true;
+  },
+
+  _travelInfrastructurePointClear(pos, body, station, indexed = this._preparePlacementGrid()) {
+    if (indexed) {
       const out = this._infraPointScratch || (this._infraPointScratch = []);
-      out.length = 0;
-      hash.queryRadius(pos.x, pos.z, 72 + this._travelInfrastructureBlockerMaxRadius(), out);
+      queryStepCandidates(
+        this.state, pos, 72 + this._travelInfrastructureBlockerMaxRadius(), out, STEP_MASK.ENTITIES,
+      );
       const hits = (entity) => {
         if (!this._travelInfrastructureStaticBlocker(entity, body, station)) return false;
         const clearance = 72 + Math.max(0, Number(entity.radius) || 0);
@@ -990,7 +997,7 @@ export const claims = {
     return true;
   },
 
-  _travelInfrastructureCorridorClear(from, to, corridorRadiusWU, body, station) {
+  _travelInfrastructureCorridorClear(from, to, corridorRadiusWU, body, station, indexed = this._preparePlacementGrid()) {
     const hits = (entity) => {
       if (!this._travelInfrastructureStaticBlocker(entity, body, station)) return false;
       const radius = corridorRadiusWU + Math.max(0, Number(entity.radius) || 0);
@@ -1000,8 +1007,7 @@ export const claims = {
         to.x, to.z,
       ) < radius * radius;
     };
-    const hash = this.state && this.state.spatialHash;
-    if (hasActiveSpatialHash(hash) && this._travelInfrastructureIndexCovers()) {
+    if (indexed) {
       // One union disc covers the corridor's Minkowski sum: any blocker within
       // corridorRadius+e.radius of the segment sits inside it.
       const midX = (from.x + to.x) / 2;
@@ -1009,8 +1015,9 @@ export const claims = {
       const halfLen = Math.hypot(to.x - from.x, to.z - from.z) / 2;
       const r = halfLen + corridorRadiusWU + this._travelInfrastructureBlockerMaxRadius();
       const out = this._infraCorridorScratch || (this._infraCorridorScratch = []);
-      out.length = 0;
-      hash.queryRadius(midX, midZ, r, out);
+      queryStepCandidates(
+        this.state, { x: midX, z: midZ }, r, out, STEP_MASK.ENTITIES,
+      );
       if (this._travelInfrastructureAnyBlocker(out, hits)) return false;
       return !this._travelInfrastructureAnyBlocker(
         this._travelInfrastructureStaticsUncovered(), hits,
@@ -1336,15 +1343,19 @@ export const claims = {
   _feedRelayFor(body) {
     const bodies = (this.state.claims && this.state.claims.bodies) || [];
     const relayDef = BODY_SPECIALIZATION_BY_ID.get('spec_relay');
-    return bodies
-      .filter((b) => b !== body && b.sectorId === body.sectorId && b.spec
-        && b.spec.id === 'spec_relay' && b.spec.status === 'active')
-      .filter((b) => {
-        const store = b.spec.store && typeof b.spec.store === 'object' ? b.spec.store : null;
-        const input = (store && store.input) || {};
-        return Math.floor(relayDef.storeCapU - sumStore(input)) >= 1;
-      })
-      .sort((a, b) => (claimBodyOrdinal(a.id) - claimBodyOrdinal(b.id)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))[0] || null;
+    // Stable minimum by ordinal then id. Non-numeric ids share an infinite ordinal.
+    let best = null;
+    let bestOrdinal = Infinity;
+    for (const b of bodies) {
+      if (b === body || b.sectorId !== body.sectorId || !b.spec
+        || b.spec.id !== 'spec_relay' || b.spec.status !== 'active') continue;
+      const store = b.spec.store && typeof b.spec.store === 'object' ? b.spec.store : null;
+      const input = (store && store.input) || {};
+      if (!(Math.floor(relayDef.storeCapU - sumStore(input)) >= 1)) continue;
+      const ordinal = claimBodyOrdinal(b.id);
+      if (!best || ordinal < bestOrdinal || (ordinal === bestOrdinal && b.id < best.id)) { best = b; bestOrdinal = ordinal; }
+    }
+    return best;
   },
 
   _tickRefineryFeed(body, state) {
@@ -1353,12 +1364,18 @@ export const claims = {
     const t = state.simTime || 0;
     if (t < (Number(spec.nextForwardAt) || 0)) return 0;
     const output = (spec.store && spec.store.output) || {};
-    const ids = Object.keys(output).filter((id) => Math.floor(Number(output[id]) || 0) > 0).sort();
-    let held = 0; for (const id of ids) held += Math.floor(Number(output[id]) || 0);
+    // Preserve the transfer order but sort only when a relay can receive goods.
+    const ids = Object.keys(output);
+    let held = 0;
+    for (const id of ids) {
+      const units = Math.floor(Number(output[id]) || 0);
+      if (units > 0) held += units;
+    }
     const relayDef = BODY_SPECIALIZATION_BY_ID.get('spec_relay');
     if (!held || (held < relayDef.minLoadU && !spec.outputFull)) return 0;
     const relay = this._feedRelayFor(body);
     if (!relay) return 0;
+    ids.sort();
     const rStore = relay.spec.store && typeof relay.spec.store === 'object' ? relay.spec.store : (relay.spec.store = {});
     if (!rStore.input || typeof rStore.input !== 'object') rStore.input = {};
     if (!rStore.output || typeof rStore.output !== 'object') rStore.output = {};
@@ -2736,6 +2753,7 @@ export const claims = {
       GROWTH_ROUTE_REACH_WU,
       Math.max(SLING_MIN_ROUTE_WU + SLING_STATION_CLEARANCE_WU, span - GROWTH_ROUTE_ANCHOR_CLEARANCE_WU),
     );
+    const indexed = this._preparePlacementGrid();
     let route = null;
     for (const lateral of SLING_LATERAL_OFFSETS_WU) {
       const from = {
@@ -2746,9 +2764,9 @@ export const claims = {
         x: sx + axis.x * SLING_STATION_CLEARANCE_WU + normal.x * lateral,
         z: sz + axis.z * SLING_STATION_CLEARANCE_WU + normal.z * lateral,
       };
-      if (!this._travelInfrastructurePointClear(from, null, station)
-        || !this._travelInfrastructurePointClear(to, null, station)
-        || !this._travelInfrastructureCorridorClear(from, to, GROWTH_ROUTE_CORRIDOR_WU, null, station)) {
+      if (!this._travelInfrastructurePointClear(from, null, station, indexed)
+        || !this._travelInfrastructurePointClear(to, null, station, indexed)
+        || !this._travelInfrastructureCorridorClear(from, to, GROWTH_ROUTE_CORRIDOR_WU, null, station, indexed)) {
         continue;
       }
       const routeDx = to.x - from.x;
@@ -2764,7 +2782,7 @@ export const claims = {
         x: route.from.x + (route.to.x - route.from.x) * fraction,
         z: route.from.z + (route.to.z - route.from.z) * fraction,
       };
-      if (this._travelInfrastructurePointClear(candidate, null, station)) {
+      if (this._travelInfrastructurePointClear(candidate, null, station, indexed)) {
         support = candidate;
         break;
       }

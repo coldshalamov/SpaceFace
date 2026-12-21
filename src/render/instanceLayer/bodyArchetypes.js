@@ -3,15 +3,17 @@
 // draw. Compile the list on admission and grafts, never by running drivers on
 // an exemplar. One world matrix pass supplies rigid parts, pivots and fractures.
 import * as THREE from 'three';
+import { retainedFoundryBodyLightOwnerKey } from '../arenaSets/foundryStoredLightMaterial.js';
 import { nowMs } from '../../core/clock.js';
 import { GOVERNOR_RESIDENCY_BYTE_CEILING } from '../resourceGovernor.js';
 import {
   assertPackageGeometryRefillReady, isPackageGeometryDetached, rehydrateDetachedGeometries, retainPackageGeometryCpu,
 } from '../packageCpuDetach.js';
 import { createCrowdRange, crowdPoseChanged, writeCrowdPart } from './instanceLayer.js';
-import { bindSurfaceRow, surfacePhase } from './instanceAppearance.js';
+import { detachHullFlash, isDirectHullFlash, rebindHullFlash } from '../hullHitFlash.js';
+import { bindSurfaceRow } from './instanceAppearance.js';
 import {
-  createSurfaceMaterialLease, createSurfaceResolver, registerSurfaceMaterialLease,
+  cloneSurfaceSource, createSurfaceMaterialLease, createSurfaceResolver, registerSurfaceMaterialLease,
   sceneAncestor, surfaceCarrier, surfaceMaterialLeaseForScene, unregisterSurfaceMaterialLease,
 } from '../materials/registry.js';
 import {
@@ -342,6 +344,7 @@ function classify(row) {
     if (!leaf.samplePickupPulse) return 'unique';
     row.samplePulse = leaf.samplePickupPulse;
   } else if (leaf.onBeforeRender !== native.onBeforeRender) return 'unique';
+  // Retain the actual finish (including Forge metadata and hooks) before resolving a shared carrier.
   row.source = row.pulse || direct;
   return row.moving ? 'moving' : 'rigid';
 }
@@ -351,12 +354,30 @@ function classify(row) {
 // second validation walk. Hierarchy edits invalidate the whole fitting by event.
 function bindingChanged(row) {
   const leaf = row.leaf;
-  if (row.mesh !== leaf.isMesh || leaf.geometry !== row.geometry || leaf.material !== row.material
-      || leaf.layers.mask !== (row.submitted && !row.adopt ? 0 : row.mask)
-      || (row.checkVersion && row.material.version !== row.version)
-      || (row.checkRange && (row.geometry.drawRange.start !== 0 || row.geometry.drawRange.count !== Infinity))
+  if (row.mesh !== leaf.isMesh || leaf.geometry !== row.geometry
+      || (leaf.material !== (row.privateFinish || row.material)
+        && (row.range || !isDirectHullFlash(leaf.material, row.material)))
+      || leaf.layers.mask !== (row.loan?.writtenMask ?? row.mask)
+      || row.loan?.external
       || leaf.castShadow !== row.cast || leaf.receiveShadow !== row.receive || leaf.renderOrder !== row.order
       || leaf.onBeforeRender !== row.before || leaf.onAfterRender !== row.after) return true;
+  if (!row.driven) {
+    const shared = row.resources;
+    if (!shared) return false;
+    for (const paint of shared.paints) {
+      if (paint.material.version !== paint.version) return true;
+    }
+    for (const shape of shared.shapes) {
+      const range = shape.drawRange;
+      if (range.start !== 0 || range.count !== Infinity) return true;
+    }
+    return false;
+  }
+  if (row.material?.version !== row.version) return true;
+  if (row.range) {
+    const range = row.geometry.drawRange;
+    if (range.start !== row.rangeStart || range.count !== row.rangeCount) return true;
+  }
   if (Array.isArray(leaf.material) && row.range) {
     if (leaf.material.length !== row.range.material.length) return true;
     for (let i = 0; i < leaf.material.length; i++) {
@@ -373,9 +394,10 @@ function isWarmDropRow(row) {
 
 function drawable(row) {
   const { leaf, actor } = row;
-  const adopted = row.submitted && row.adopt;
+  const adopted = row.loan && row.adopt;
   if (!(row.mask & 1) || (actor.chip && row.mask !== 1)
-      || (adopted ? leaf.userData.poolLeafVisible === false : !leaf.visible)
+      || (adopted ? leaf.visible !== row.loan.writtenVisible || leaf.userData.asteroidInstanceAdopted !== true
+        || leaf.userData.poolLeafVisible === false : !leaf.visible)
       || !row.source.visible || row.source.transparent || row.source.transmission > 0
       || leaf.userData.spacefaceInstanceProxy || (!adopted && leaf.userData.asteroidInstanceAdopted)
       || leaf.userData.pipelinesPending || leaf.userData.geometryPending) return false;
@@ -397,43 +419,121 @@ function drawable(row) {
 
 const absent = Symbol('absent');
 
-// A dense seat can outlive admission. Only the written prefix owns its
-// sources. Change the field we borrowed and leave later owner edits intact.
-function setCarrierOwned(row, owned) {
-  const { leaf } = row;
-  row.submitted = owned;
-  if (!owned) row.revision = -1;
-  if (!row.adopt) {
-    // Mask this draw alone. Sockets, children and HLOD still use visible.
-    if (owned) leaf.layers.mask = 0;
-    else if (leaf.layers.mask === 0) leaf.layers.mask = row.mask;
+// Only a handoff needs a clone. Neither the source nor the lease is writable.
+function directFinish(row) {
+  const { leaf, source } = row;
+  if (row.privateFinish || !row.surface || row.actor.category !== 'hull' || leaf.material !== source) return;
+  leaf.material = row.privateFinish = cloneSurfaceSource(source);
+  // Foundry skips transient finishes during its next tint walk. Reserve
+  // boolean true for hullHitFlash, whose swapOut owns only actual hits.
+  if (retainedFoundryBodyLightOwnerKey(source.onBeforeCompile) !== undefined) {
+    row.privateFinish.userData.sfHitFlashClone = 'handoff';
+  }
+  row.original = source;
+  row.source = row.privateFinish;
+}
+
+// A direct hit lasts one pass. End it before the next sync, refit or release.
+function endDirectHit(row) {
+  if (!row.directHit) return;
+  if (row.directHit === row.privateFinish) {
+    row.privateFinish.emissive.copy(row.savedLight);
+    row.privateFinish.emissiveIntensity = row.savedGain;
+  } else if (row.leaf.material === row.directHit) {
+    row.leaf.material = row.source;
+  }
+  row.directHit = null;
+}
+
+// Drivers can repaint a direct leaf. Keep such a finish local through a
+// refit, but return unchanged loans as soon as the carrier can draw again.
+function clearDirectFinish(row, keepEdits = false) {
+  const m = row.privateFinish, base = row.original;
+  if (!m) return;
+  endDirectHit(row);
+  if (row.leaf.material === m) {
+    if (keepEdits && (!m.color.equals(base.color) || !m.emissive.equals(base.emissive)
+        || m.emissiveIntensity !== base.emissiveIntensity || m.roughness !== base.roughness
+        || m.metalness !== base.metalness || m.envMapIntensity !== base.envMapIntensity
+        || m.userData.spacefaceLampChannel !== base.userData.spacefaceLampChannel
+        || m.userData.spacefaceHullWear?.strength !== base.userData.spacefaceHullWear?.strength
+        || m.userData.spacefaceHullLayout?.strength !== base.userData.spacefaceHullLayout?.strength
+        || m.userData.spacefaceHullLayout?.accent !== base.userData.spacefaceHullLayout?.accent
+        || m.userData.spacefaceHullLayout?.kind !== base.userData.spacefaceHullLayout?.kind)) return;
+    row.leaf.material = row.source = base;
+  }
+  row.privateFinish.dispose();
+  row.privateFinish = row.original = null;
+}
+
+// Only the written prefix owns its sources. The loan is also the admission
+// bit, so a second unseat cannot hand the sources back twice.
+function transitionSlot(row, admitted) {
+  const { leaf, loan } = row;
+  if (admitted === !!loan) return;
+  const data = leaf.userData;
+  if (admitted) {
+    const layers = leaf.layers;
+    const state = row.loan = { mask: layers.mask, visible: leaf.visible };
+    if (row.adopt) {
+      state.adoption = Object.hasOwn(data, 'asteroidInstanceAdopted') ? data.asteroidInstanceAdopted : absent;
+      state.logical = Object.hasOwn(data, 'poolLeafVisible') ? data.poolLeafVisible : absent;
+      data.asteroidInstanceAdopted = true;
+      data.poolLeafVisible = state.visible;
+      leaf.visible = state.writtenVisible = false;
+    } else {
+      // A second mask = 0 is an external hide too. Observe assignments only
+      // for the lifetime of the loan, preserving instrumented Layers setters.
+      const descriptor = Object.getOwnPropertyDescriptor(layers, 'mask');
+      layers.mask = state.writtenMask = 0;
+      if (descriptor?.configurable && (descriptor.writable || descriptor.set)) {
+        state.descriptor = descriptor;
+        state.setMask = function (value) {
+          state.external = true;
+          if (descriptor.set) descriptor.set.call(this, value);
+          else descriptor.value = value;
+        };
+        if (!descriptor.set) descriptor.value = state.writtenMask;
+        Object.defineProperty(layers, 'mask', {
+          configurable: true, enumerable: descriptor.enumerable,
+          get: descriptor.get || (() => descriptor.value), set: state.setMask,
+        });
+      }
+    }
     return;
   }
-  const data = leaf.userData;
-  if (owned) {
-    row.visible = leaf.visible;
-    row.priorAdoption = Object.hasOwn(data, 'asteroidInstanceAdopted') ? data.asteroidInstanceAdopted : absent;
-    row.priorVisibility = Object.hasOwn(data, 'poolLeafVisible') ? data.poolLeafVisible : absent;
-    data.asteroidInstanceAdopted = true;
-    data.poolLeafVisible = row.visible;
-    leaf.visible = false;
-  } else {
-    // HLOD writes the logical visibility while picking reads it. Carry a
-    // hide across the handoff, including a fracture before the next sync.
-    const visible = data.poolLeafVisible === false ? false : row.visible;
-    if (leaf.visible !== visible) leaf.visible = visible;
-    if (row.priorAdoption === absent) delete data.asteroidInstanceAdopted;
-    else data.asteroidInstanceAdopted = row.priorAdoption;
-    if (row.priorVisibility === absent) delete data.poolLeafVisible;
-    else data.poolLeafVisible = row.priorVisibility;
+
+  row.loan = null;
+  row.revision = -1;
+  if (!row.adopt) {
+    const layers = leaf.layers;
+    if (loan.descriptor) {
+      if (Object.getOwnPropertyDescriptor(layers, 'mask')?.set !== loan.setMask) return;
+      Object.defineProperty(layers, 'mask', loan.descriptor);
+    }
+    if (!loan.external && layers.mask === loan.writtenMask) layers.mask = loan.mask;
+    return;
   }
+  // HLOD writes logical visibility in either direction while picking sees
+  // the adopted leaf. Consume that value before returning the borrowed keys.
+  const visible = data.poolLeafVisible ?? loan.visible;
+  if (leaf.visible === loan.writtenVisible && leaf.visible !== visible) leaf.visible = visible;
+  if (data.asteroidInstanceAdopted === true) {
+    if (loan.adoption === absent) delete data.asteroidInstanceAdopted;
+    else data.asteroidInstanceAdopted = loan.adoption;
+  }
+  if (loan.logical === absent) delete data.poolLeafVisible;
+  else data.poolLeafVisible = loan.logical;
 }
 
 // Keep dense carrier slots stable across changes to traversal order. When
 // a part leaves, only the former tail needs a new matrix and finish seat.
-function unseat(row) {
+function unseat(row, releasing = false) {
   if (row.index < 0) return;
-  if (row.submitted) setCarrierOwned(row, false);
+  if (row.loan) {
+    transitionSlot(row, false);
+    if (!releasing) directFinish(row);
+  }
   const rows = row.range.rows;
   const last = rows.pop();
   if (last !== row) {
@@ -457,6 +557,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
   const active = [];
   const visibleActors = new Set();
   const directHits = [];
+  const flashingRows = new Set();
   const buckets = new Array(partCount).fill(null);
   const stats = { chips: 0, instances: 0, drawCalls: 0, skipped: 0, capacity: 0 };
   let disposed = false;
@@ -490,12 +591,13 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       return;
     }
     row.range = range;
+    if (row.driven) {
+      row.rangeStart = geometry.drawRange.start;
+      row.rangeCount = geometry.drawRange.count;
+    }
     if (fitting) {
       row.surface = true;
-      row.phase = surfacePhase(source, actor.id);
-      row.accent = source.userData.spacefaceHullLayout
-        ? new THREE.Color(source.userData.spacefaceHullLayout.accent || '#ffffff') : null;
-      bindSurfaceRow(leaf, row);
+      row.flashingRows = flashingRows;
     }
     range.refs++;
     // The warm layout owns ghost poses. A later private finish is an
@@ -503,7 +605,8 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     if (chip) buckets[row.chipIndex] ||= range;
   }
 
-  function forget(actor) {
+  function forget(actor, refit = false) {
+    if (!refit) detachHullFlash(actor.root);
     visibleActors.delete(actor);
     actor.root.removeEventListener('removed', actor.invalidate);
     for (const node of actor.groups) {
@@ -511,29 +614,42 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       node.removeEventListener('childremoved', actor.invalidate);
     }
     for (const row of actor.rows) {
-      unseat(row);
+      endDirectHit(row);
+      if (row.flash) flashingRows.delete(row);
+      unseat(row, true);
+      clearDirectFinish(row, refit);
+      if (row.privateFinish) {
+        (actor.edits ??= new Map()).set(row.leaf, row);
+      }
       if (row.range) row.range.refs--;
       if (byLeaf.get(row.leaf) === row) {
         if (row.surface) bindSurfaceRow(row.leaf, null);
         byLeaf.delete(row.leaf);
       }
     }
+    if (!refit && actor.edits?.size) {
+      for (const row of actor.edits.values()) clearDirectFinish(row);
+      actor.edits.clear();
+    }
     actor.rows.length = actor.groups.length = 0;
   }
 
   // Preparation reads the same complete fitting without binding a ghost
   // occupant, installing listeners or overwriting a live hit-flash owner.
-  function compile(actor, demand = null) {
+  function compile(actor, demand = null, replacing = null) {
     const { root } = actor;
+    // Hardware streams have no finish attribute and classify the private
+    // hit material itself. Surface fittings must classify the clean source.
+    const hit = !replacing && !demand && !actor.hardware && !actor.pickup && detachHullFlash(root, true);
     if (!demand) {
-      forget(actor);
+      forget(actor, true);
       root.addEventListener('removed', actor.invalidate);
     }
     const fittings = new Map();
     const resolveSurface = createSurfaceResolver();
     const hull = actor.category === 'hull';
     const motionAncestors = !demand && hull ? new Set() : null;
-    const visit = (node, moving, blocked, motionGroupId, hidden) => {
+    const visit = (node, moving, blocked, motionGroupId, hidden, animated = false) => {
       const nodeHidden = hidden || (node !== root && !node.visible);
       // A formerly bare mesh can itself become a socket parent.
       if (!demand) {
@@ -545,6 +661,8 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       const tags = data.spacefaceTags;
       const groupId = hull ? hullMotionGroup(node, motionGroupId) : null;
       const nodeBlocked = blocked || (hull && isHullDirectNode(node, root, groupId));
+      animated ||= !!(groupId || data.animated || tags?.animated || tags?.motionGroup
+        || data.isTurret || data.fan === true || tags?.fan || tags?.turret || tags?.drive === 'fan');
       moving ||= node !== root && (node.matrixAutoUpdate || data.animated || tags?.motionGroup);
       if (node.isMesh || data.spacefaceInstanceProxy) {
         if (motionAncestors && typeof groupId === 'string' && groupId) {
@@ -557,17 +675,24 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
         const row = { actor, leaf: node, moving, range: null, chipIndex, motionGroup: groupId,
           hidden: nodeHidden,
           blocked: nodeBlocked || (hull && hasConflictingMotionWriters(root, node, groupId)),
-          index: -1, revision: -1, submitted: false, poseChanged: true,
+          index: -1, revision: -1, loan: null, driven: true, poseChanged: true,
           adopt: (actor.pickup || actor.hardware) && node !== root && !node.children.length };
         row.kind = classify(row);
+        const previous = !demand && actor.edits?.get(node);
+        if (previous) {
+          row.original = row.material = previous.original;
+          row.version = row.material.version;
+          row.privateFinish = previous.privateFinish;
+          actor.edits.delete(node);
+        }
         const policy = actor.shadows?.get(node);
         if (policy) {
           row.cast = actor.allowCast && policy.castShadow;
           row.receive = policy.receiveShadow;
         }
-        if (demand && row.mask === 0) {
+        if ((demand || replacing) && row.mask === 0) {
           const seat = byLeaf.get(node);
-          if (seat?.submitted) row.mask = seat.mask;
+          if (seat?.loan && !seat.loan.external) row.mask = seat.loan.mask;
         }
         if (usesDirectStream(row)) {
           if (!demand || !nodeHidden) resolve(row, null, demand);
@@ -579,44 +704,76 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
             const key = fittingKey(row, surface);
             let fitting = fittings.get(key);
             if (!fitting) {
-              fitting = { key, surface, geometries: [], rows: [], paints: new Set() };
+              fitting = { key, surface, geometries: [], rows: [] };
               fittings.set(key, fitting);
             }
             row.part = fitting.geometries.indexOf(row.geometry);
-            // Rigid, childless copies share resource invalidation. The first
-            // occurrence checks each paint and draw range for the whole fitting.
-            // Every leaf still owns its mutable bindings, even on frozen poses.
-            const driven = moving || node.children.length !== 0;
-            row.checkRange = driven || row.part < 0;
-            row.checkVersion = driven || !fitting.paints.has(row.material);
+            // Only scalar surface finishes reach here. Check each distinct
+            // stable resource once, even in a multi-geometry fitting.
+            row.driven = !!(moving || animated || node.children.length);
+            if (!row.driven && !demand) {
+              if (!fitting.resources) {
+                row.resources = fitting.resources = { paints: [], shapes: [] };
+                fitting.paints = new Set();
+                fitting.shapes = new Set();
+              }
+              if (!fitting.paints.has(row.material)) {
+                fitting.paints.add(row.material);
+                fitting.resources.paints.push(row);
+              }
+              if (!fitting.shapes.has(row.geometry)) {
+                fitting.shapes.add(row.geometry);
+                fitting.resources.shapes.push(row.geometry);
+              }
+            }
             if (row.part < 0) row.part = fitting.geometries.push(row.geometry) - 1;
-            if (!driven) fitting.paints.add(row.material);
             fitting.rows.push(row);
           }
         }
-        if (!demand) {
-          actor.rows.push(row);
-          byLeaf.set(node, row);
-        }
+        if (!demand) actor.rows.push(row);
       }
       for (const child of node.children) {
         const childBlocked = nodeBlocked || (hull && (data.fan === child || data.turretHead === child));
-        visit(child, moving, childBlocked, groupId, nodeHidden);
+        visit(child, moving, childBlocked, groupId, nodeHidden, animated || data.fan === child || data.turretHead === child);
       }
     };
-    visit(root, false, false, null, false);
-    if (motionAncestors) {
-      actor.motionAncestors = motionAncestors.size ? [...motionAncestors] : null;
-      actor.motionWriters = actor.motionAncestors ? countMotionWriters(actor.motionAncestors) : 0;
-    }
-    for (const fitting of fittings.values()) {
-      if (demand && fitting.rows.every(row => row.hidden)) continue;
-      fitting.carrier = surfaceCarrier(fitting.surface, fitting.geometries.length > 1);
-      fitting.key += ':' + fitting.geometries.map(g => g.id).join(',');
-      for (const row of fitting.rows) {
-        if (!demand || !row.hidden) resolve(row, fitting, demand);
+    try {
+      visit(root, false, false, null, false);
+      if (motionAncestors) {
+        actor.motionAncestors = motionAncestors.size ? [...motionAncestors] : null;
+        actor.motionWriters = actor.motionAncestors ? countMotionWriters(actor.motionAncestors) : 0;
       }
+      for (const fitting of fittings.values()) {
+        if (demand && fitting.rows.every(row => row.hidden)) continue;
+        fitting.carrier = surfaceCarrier(fitting.surface, fitting.geometries.length > 1);
+        fitting.key += ':' + fitting.geometries.map(g => g.id).join(',');
+        for (const row of fitting.rows) {
+          if (!demand || !row.hidden) resolve(row, fitting, demand);
+        }
+      }
+    } catch (error) {
+      // A compile that fails halfway has already installed its hierarchy
+      // listeners and range refs. A bound actor retries from dirty on the
+      // next sync; an orphaned one (bind) is simply gone. Either way the
+      // partial fitting must not stay subscribed or hold its ranges.
+      if (!demand) {
+        forget(actor, !!replacing);
+        actor.dirty = true;
+      }
+      throw error;
     }
+    if (actor.edits?.size) {
+      for (const row of actor.edits.values()) clearDirectFinish(row);
+      actor.edits.clear();
+    }
+    // Publish leaf bindings only after every range resolved. A failed
+    // generation change must leave the resident graph and its loans intact.
+    if (replacing) release(root);
+    if (!demand) for (const row of actor.rows) {
+      byLeaf.set(row.leaf, row);
+      if (row.surface) bindSurfaceRow(row.leaf, row);
+    }
+    if (hit) rebindHullFlash(root, hit);
     actor.dirty = false;
   }
 
@@ -784,7 +941,6 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     if (old && old.id === id && old.generation === generation && old.world === world
         && old.run === run && old.serial === world?.enterSerial && old.type === type
         && old.player === player) return old;
-    if (old) release(root);
     const previous = byId.get(id);
     const actor = {
       ...bodyProfile(root, type), world, run, id, generation, player, serial: world?.enterSerial, rows: [], groups: [],
@@ -797,8 +953,8 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
         for (const row of actor.rows) unseat(row);
       },
     };
-    compile(actor);
-    if (previous) release(previous.root);
+    compile(actor, null, old);
+    if (previous && previous !== old) release(previous.root);
     actors.set(root, actor);
     if (id != null) byId.set(id, actor);
     return actor;
@@ -875,29 +1031,41 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
   // Only direct hits belong to a single pass. Instance seats and any
   // borrowed parts of a live collection sweep survive finish().
   function keepHitVisible(row) {
-    if (row.flash && row.leaf.material === row.source) {
-      row.leaf.material = row.flash.privateFinish(row.source);
-      directHits.push(row);
+    if (!row.flash || row.leaf.material !== row.source || row.directHit) return;
+    const m = row.privateFinish;
+    if (m) {
+      // DRAW-13 already lent this leaf a private finish. Preserve its
+      // driver edits and add the contact once, only for the direct draw.
+      const saved = row.savedLight ??= m.emissive.clone();
+      saved.copy(m.emissive);
+      row.savedGain = m.emissiveIntensity;
+      m.emissive.setRGB(saved.r * row.savedGain + row.flash.r,
+        saved.g * row.savedGain + row.flash.g, saved.b * row.savedGain + row.flash.b);
+      m.emissiveIntensity = 1;
+      row.directHit = m;
+    } else {
+      row.directHit = row.leaf.material = row.flash.privateFinish(row.source);
     }
+    directHits.push(row);
   }
 
   function finish() {
-    for (const row of directHits) {
-      if (row.leaf.material === row.flash?.clone) row.leaf.material = row.source;
-    }
+    for (const row of directHits) endDirectHit(row);
     directHits.length = 0;
   }
 
-  function end() {
+  function end(releasing = false) {
     finish();
     for (const range of active) {
       if (range.spares) releaseChipGhostSpares(range);
-      while (range.rows.length) unseat(range.rows[range.rows.length - 1]);
+      while (range.rows.length) unseat(range.rows[range.rows.length - 1], releasing);
       range.publish(0);
       range.active = false;
     }
     active.length = 0;
     visibleActors.clear();
+    // The renderer can draw the original graph without a sync/finish pair.
+    if (!releasing) for (const row of flashingRows) keepHitVisible(row);
   }
 
   function sync(roots, ghosts, origin, state = null) {
@@ -973,7 +1141,8 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       // The previous carrier can still be live while a burst grows past its
       // capacity. Only the unsubmitted rows need a private hit this pass.
       if (written < count) for (let i = written; i < count; i++) {
-        if (rows[i].submitted) setCarrierOwned(rows[i], false);
+        if (rows[i].loan || !single) directFinish(rows[i]);
+        transitionSlot(rows[i], false);
         if (rows[i].flash) keepHitVisible(rows[i]);
       }
       if (written <= 0 && !(carrier && flying)) {
@@ -982,10 +1151,10 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       }
       const mesh = range.mesh;
       for (let i = 0; i < written; i++) {
-        const row = rows[i], leaf = row.leaf;
+        const row = rows[i];
+        if (!row.loan && row.privateFinish) clearDirectFinish(row, true);
         writeCrowdPart(mesh, i, row);
-        if (!row.submitted) setCarrierOwned(row, true);
-        else if (row.adopt && leaf.visible) leaf.visible = false;
+        transitionSlot(row, true);
       }
       let total = written;
       if (carrier) {
@@ -1025,7 +1194,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
   }
 
   function reset() {
-    end();
+    end(true);
     for (const actor of actors.values()) forget(actor);
     actors.clear();
     byId.clear();
@@ -1054,7 +1223,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     visitSubmitted(visit) {
       for (const range of active) {
         for (const row of range.rows) {
-          if (row.submitted) visit(row.actor.root, range.mesh);
+          if (row.loan) visit(row.actor.root, range.mesh);
         }
       }
     },

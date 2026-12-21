@@ -16,6 +16,19 @@ const SEVERITY_BY_NAME = Object.freeze({
 });
 const NO_POSITION = Symbol('no-position');
 
+/**
+ * Screen-cover lanes, weakest first. When translucent layers stack up, a lower lane gives way
+ * before a higher one. FORCE and DANGER are reserved: they are charged but never refused.
+ */
+export const VFX_COVER_LANE = Object.freeze({
+  DISTANT: 0, // low-priority decoration
+  RESIDUAL: 1, // wide smoke, dust and scorch
+  MATERIAL: 2, // fire, glow, fragments, trails
+  FORCE: 3, // field edge, cable, contact
+  DANGER: 4, // committed danger line, player action
+});
+const DISTANT_PRIORITY = 0.25;
+
 function clamp01(value, fallback = 0) {
   const n = typeof value === 'number' ? value : Number.NaN;
   if (!Number.isFinite(n)) return fallback;
@@ -110,6 +123,18 @@ function proximityFrom(cue, state) {
 
 export function normalizeVfxAdmissionPriority(value, fallback = DEFAULT_VFX_ADMISSION_PRIORITY) {
   return clamp01(value, clamp01(fallback, DEFAULT_VFX_ADMISSION_PRIORITY));
+}
+
+/**
+ * The cover lane of one birth. A broad smoke body can be promoted by its event but is never
+ * reserved: a player's own kill must not be allowed to bury the player.
+ */
+export function vfxCoverLane(base, priority) {
+  if (base >= VFX_COVER_LANE.FORCE) return base;
+  const p = normalizeVfxAdmissionPriority(priority);
+  if (base === VFX_COVER_LANE.MATERIAL) return p >= 1 ? VFX_COVER_LANE.DANGER : base;
+  if (p > DEFAULT_VFX_ADMISSION_PRIORITY) return VFX_COVER_LANE.MATERIAL;
+  return p < DISTANT_PRIORITY ? VFX_COVER_LANE.DISTANT : VFX_COVER_LANE.RESIDUAL;
 }
 
 export function deriveVfxAdmissionMetadata(cue = {}, state = null) {

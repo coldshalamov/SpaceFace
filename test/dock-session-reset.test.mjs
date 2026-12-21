@@ -1,6 +1,6 @@
 // Dock session flags must not survive a quit-while-docked → New Game.
 //
-// The defect: `resetRunState` rebuilds `state.ui` by `Object.assign(ui, fresh.ui)`, and the
+// The defect: the New Game boot rebuilds `state.ui` by `Object.assign(ui, fresh.ui)`, and the
 // gameState defaults carried `docked` but NOT `dockedStationId`/`dockInRange`. Quit to menu
 // while docked, start a new run, and the last berth's station id stayed latched for the whole
 // session — `ui.docked` was false so every `docked === true` guard passed, but
@@ -10,13 +10,13 @@
 // The fix declares both fields in the createGameState ui defaults, so the same Object.assign
 // that resets `docked` clears them too — no special-case in the reset path.
 //
-// Harness note: `resetRunState` lives in src/core/newGameBoot.js and imports cleanly under
-// node — the old src/main.js source-slice seam is obsolete, so the real export is driven here.
+// Harness note: the reset under test runs through the public New Game boot on the sim test
+// host (real launch options), not a direct call into the boot internals.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createGameState } from '../src/core/gameState.js';
-import { resetRunState } from '../src/core/newGameBoot.js';
+import { createSimTestHost } from '../src/testing/simTestHost.js';
 import { createBus } from '../src/core/eventBus.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
 import { createProductionCapitalBossEncounters } from '../src/systems/capitalBossRuntime.js';
@@ -32,18 +32,25 @@ test('a fresh GameState declares the dock session fields', () => {
   assert.equal(ui.dockInRangeStationId, null);
 });
 
-test('resetRunState clears the quit-while-docked session flags', () => {
-  const state = createGameState(1234);
-  // The menu-exit edge: docked at a berth, every dock session field live.
-  state.ui.docked = true;
-  state.ui.dockedStationId = 'station_helios';
-  state.ui.dockInRange = true;
-  state.ui.dockInRangeStationId = 'station_helios';
-  resetRunState(state, { seed: 77 });
-  assert.equal(state.ui.docked, false, 'docked clears');
-  assert.equal(state.ui.dockedStationId, null, 'the last berth id must not leak into the new run');
-  assert.equal(state.ui.dockInRange, false, 'the range latch must not leak into the new run');
-  assert.equal(state.ui.dockInRangeStationId, null);
+test('a New Game boot clears the quit-while-docked session flags', async () => {
+  const host = await createSimTestHost({ seed: 1234 });
+  try {
+    const { state } = host;
+    // The menu-exit edge: docked at a berth, every dock session field live.
+    state.ui.docked = true;
+    state.ui.dockedStationId = 'station_helios';
+    state.ui.dockInRange = true;
+    state.ui.dockInRangeStationId = 'station_helios';
+    const reply = await host.send(0, { kind: 'mode', mode: 'loading' },
+      { kind: 'rpc', id: 'dock-session-new-game', op: 'newGameBoot', args: { opts: { seed: 77 } } });
+    const ack = reply.rpcAcks?.find(row => row.id === 'dock-session-new-game');
+    assert.ok(ack?.ok && ack.result?.ok, 'new-game boot refused: ' + JSON.stringify(ack)?.slice(0, 300));
+    await host.send(0, { kind: 'mode', mode: 'flight' });
+    assert.equal(state.ui.docked, false, 'docked clears');
+    assert.equal(state.ui.dockedStationId, null, 'the last berth id must not leak into the new run');
+    assert.equal(state.ui.dockInRange, false, 'the range latch must not leak into the new run');
+    assert.equal(state.ui.dockInRangeStationId, null);
+  } finally { host.dispose(); }
 });
 
 test('economy.newGame() drops the session berth latches', () => {

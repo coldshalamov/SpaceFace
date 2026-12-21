@@ -1070,18 +1070,22 @@ export const survivalDraft = {
   _purchase(offerId, quote) {
     if (this._preparationPending || this._pendingPurchase || this._pendingReroll) return false;
     const entity = this._playerEntity();
+    // One shelf read serves the pending quote and the purchase check below — the same
+    // synchronous transaction must not re-derive the offers (and re-price them) twice.
+    // The post-payment revalidation in _onSpent still reads fresh, after the charge lands.
+    const offers = this.currentOffers();
     const pending = {
       sequence: ++this._preparationSequence, generation: this._armoryGeneration, wave: this._wave,
       lifetime: runLifetime(this.state.run), player: this.state.player,
       ship: this.state.player?.ownedShips?.[this.state.player.activeShipIndex], entity,
       hull: Number(entity?.hull) || 0, armor: Number(entity?.armorHp) || 0, offerId,
-      offer: this.currentOffers().find(entry => entry.id === offerId), paid: false, refunded: false,
+      offer: offers.find(entry => entry.id === offerId), paid: false, refunded: false,
     };
     this._preparationPending = pending;
     this._notice = null;
     this._recordPreparation(pending, 'pending');
     try {
-      const accepted = this._purchaseOffer(offerId, quote);
+      const accepted = this._purchaseOffer(offerId, quote, offers);
       if (this._preparationReceipt?.value.sequence === pending.sequence
         && this._preparationReceipt.value.outcome === 'pending') this._recordPreparation(pending, 'denied');
       return accepted && this._preparationCurrent(pending, { allowHullChange: true });
@@ -1092,8 +1096,8 @@ export const survivalDraft = {
     }
   },
 
-  _purchaseOffer(offerId, quote) {
-    const offer = this.currentOffers().find(entry => entry.id === offerId);
+  _purchaseOffer(offerId, quote, offers = null) {
+    const offer = (offers || this.currentOffers()).find(entry => entry.id === offerId);
     if (!offer || !offer.available) {
       this._notice = offer?.unavailableReason || 'That offer is no longer available.';
       return false;
@@ -1361,6 +1365,9 @@ export const survivalDraft = {
   // The cradle borrows from hulls parked at this stop only. Incompatible pieces
   // stay on their real mounts. No disposable copies, sellable duplicates or save fields.
   _benchTransfer(from, ship, to) {
+    // The Saucer is sold ready to fly. Leave the outgoing build intact and
+    // let the pilot replace its native emitters explicitly at the Bench.
+    if (ship.id === SAUCER_ID) return { transfers: [], label: 'Previous ship keeps its fittings' };
     const { ownedShips } = this.state.player;
     const slots = buildSlotList(ship);
     const fittings = (ownedShips[to]?.fittings || []).slice();

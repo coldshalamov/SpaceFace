@@ -55,8 +55,9 @@ test('a taut release leaves the hull on ballistics — no impulse, no rewrite, n
     assert.equal(outcome.playerAlive, true);
     assert.equal(outcome.covertEvents.length, 0,
       `seed ${seed}: no physics:impact / combat:damage / entity:killed / tether:whipImpact is emitted in a no-contact run`);
+    assert.deepEqual(outcome.launch, [{ x: 0, z: 560 }]); // 40 kg × 35% of 40 m/s
     assert.equal(outcome.queuedImpulses, 0,
-      `seed ${seed}: nothing queues a physics command on any body after the cut`);
+      `seed ${seed}: only the pilot receives a linear launch impulse`);
     assert.equal(outcome.velTrail.every((v) => v.x === 0 && v.z === 120), true,
       `seed ${seed}: the hull keeps the velocity the swing earned — nothing steers it`);
     assert.equal(outcome.posTrail.every((p) => p.x === 120 && p.z === 0), true,
@@ -132,6 +133,7 @@ function drive(seed, layout, options = {}) {
       vel: { x: entity.vel ? entity.vel.x : 0, z: entity.vel ? entity.vel.z : 0 },
       pos: { x: entity.pos.x, z: entity.pos.z },
     }]));
+    const launch = [];
     let queuedImpulses = 0;
     for (let i = 0; i < ticks; i++) {
       throwSystem.update(DT, built.state);
@@ -139,7 +141,11 @@ function drive(seed, layout, options = {}) {
       posTrail.push({ x: built.enemy.pos.x, z: built.enemy.pos.z });
       for (const entity of built.state.entityList) {
         const command = consumePhysicsCommand(entity);
-        if (command) queuedImpulses += command.impulses.length + command.torqueImpulses.length;
+        if (!command) continue;
+        queuedImpulses += command.torqueImpulses.length;
+        if (entity.id === built.state.playerId) {
+          for (const { x, z } of command.impulses) launch.push({ x, z });
+        } else queuedImpulses += command.impulses.length;
       }
       built.state.tick += 1;
       built.state.simTime += DT;
@@ -157,7 +163,7 @@ function drive(seed, layout, options = {}) {
       damageCalls: built.damageCalls,
       meetings,
       covertEvents,
-      queuedImpulses,
+      launch, queuedImpulses,
       unmoved,
       broke: broke.length,
       velTrail,

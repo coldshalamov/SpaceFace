@@ -45,31 +45,63 @@ const receiver = { pos: {} };
 // No body search or inferred velocity. A separate stroke pair per accepted load
 // keeps competing forces legible even when a constraint arrests the target.
 export function showFieldContacts(fx, state, packet) {
-  if (!fx || !packet?.contacts) return;
+  if (!fx || !packet?.contacts || !Number.isSafeInteger(packet.tick)) return;
+  const step = packet.tick;
   for (const hit of packet.contacts) {
     const recipe = powerIdentity(hit.kind)?.picture;
     if (recipe?.receiver !== 'accepted-impulse') continue;
-    const field = (recipe.source === 'throat' ? fx.wells : fx.echoes).get(String(hit.fieldId));
-    if (!field || field.releaseAt != null) continue;
-    const body = hit.surface || powerBody(state, hit.targetId, receiver);
-    if (!body || body.generation !== hit.generation) continue;
+    const pull = recipe.source === 'throat';
+    const field = (pull ? fx.wells : fx.echoes).get(hit.fieldId);
+    if (!field || field.releaseAt != null || hit.generation == null || hit.targetId == null) continue;
+    const body = powerBody(state, hit.targetId, receiver);
+    if (!body || body.generation !== hit.generation || !(body.radius > 0)) continue;
     const dv = Math.hypot(hit.dx, hit.dz);
-    if (!(dv > 0)) continue;
+    if (!(dv > 0 && Number.isFinite(dv))) continue;
+    // Receipts are ordered by simulation step. Keep only that step's bounded
+    // receiver set on the deployment, including when the bridge repeats it.
+    if (step < field.sampleStep) continue;
+    const seen = field.receivers ??= new Map();
+    if (field.sampleStep !== step) { seen.clear(); field.sampleStep = step; }
+    if (seen.get(hit.targetId) === hit.generation) continue;
+    seen.set(hit.targetId, hit.generation);
     const ux = hit.dx / dv, uz = hit.dz / dv;
     const { x, z } = fx._toLocal(body.pos.x, body.pos.z);
     const width = Math.min(6, Math.max(1.8, (fx.host.wuPerPx?.(x, z) || 0) * 2.4));
-    const radius = Math.max(2, body.radius || 6), edge = radius + width * 0.45;
+    const radius = body.radius;
+    // Tension leaves the leading face. Compression enters the trailing face.
+    const edge = (pull ? 1 : -1) * radius;
+    const angle = Math.atan2(-uz * edge, -ux * edge);
+    const count = pull ? field.recipe.shape.reaches.length : field.frontPieces;
+    const sector = (Math.round((angle - field.heading) * count / TAU) % count + count) % count;
+    const loads = field.loads ??= [];
+    const load = loads[sector] ??= {};
+    if (load.step !== step || dv > load.dv) {
+      load.step = step; load.dv = dv; load.angle = angle; load.time = fx.time;
+      load.id = hit.targetId; load.generation = hit.generation;
+    }
     const y = (body.pos.y || 0) + Math.max(2, radius * 0.22);
     const speed = fx.reduced.motion ? 0 : Math.min(280, width * 20 + 38 * Math.log1p(dv));
     const gain = fx.reduced.flash ? recipe.reducedGain : 1;
     const { hot, cool } = recipe;
     for (let side = -1; side <= 1; side += 2) {
-      fx._spark(x - uz * edge * side, y, z + ux * edge * side, ux * speed, 0, uz * speed,
+      const lateral = side * Math.min(width * 0.55, radius * 0.25);
+      const support = Math.sign(edge) * Math.sqrt(radius * radius - lateral * lateral);
+      fx._spark(x + ux * support - uz * lateral, y, z + uz * support + ux * lateral, ux * speed, 0, uz * speed,
         fx.time, 0.18, width, 0.4, 0, 0.12,
         hot[0] * gain, hot[1] * gain, hot[2] * gain, cool[0], cool[1], cool[2],
         SPARK_SHAPE.STREAK, SPARK_ADD);
     }
   }
+}
+
+// The solver staggers continuous receipts over six steps. Modulate only the
+// existing sheet in that sector. Never re-emit a strike from a retained load.
+export function sheetLoad(fx, state, field, i) {
+  const load = field.loads?.[i];
+  if (!load || field.releaseAt != null) return 0;
+  const fade = 1 - (fx.time - load.time) / 0.14;
+  if (fade <= 0 || powerBody(state, load.id, receiver)?.generation !== load.generation) return 0;
+  return fade * Math.min(1, Math.log1p(load.dv) * 0.55);
 }
 
 export function unit(seed, i) {

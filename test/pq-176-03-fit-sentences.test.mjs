@@ -1,9 +1,5 @@
 // PQ-176.03 — the fit screen says the burst, and each module row carries one live sentence.
 //
-// The live fit readout is fitReadout.js: sustainedFireForFit reads the gun's own energy draw,
-// heat and cooling off the same weapon runtime buildWeaponList hands the sim. The module row
-// sentences come from the live module data the fit screen displays.
-
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -11,7 +7,7 @@ import { MODULES } from '../src/data/modules.js';
 import { SHIPS } from '../src/data/ships.js';
 import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
 import { buildSlotList, fits, fittingsFromDefaultModules } from '../src/systems/ships.js';
-import { sustainedFireForFit } from '../src/ui/ship/fitReadout.js';
+import { airSentenceForId, sustainedFireForFit } from '../src/ui/ship/fitReadout.js';
 
 const SINK_ID = 'mod_thermal_sink_s';
 
@@ -27,33 +23,22 @@ function withModule(shipId, fittings, moduleId) {
   return next;
 }
 
-test('the starter fit says the burst before the heat stops it', () => {
-  const hitch = NEW_GAME_STARTERS.find((starter) => starter.id === 'starter_hitch');
-  const fittings = fittingsFromDefaultModules(hitch.shipId, hitch.fittedModules);
-
-  const fire = sustainedFireForFit(hitch.shipId, fittings, null);
-  assert.equal(fire.limit, 'heat', 'the starter gun is stopped by heat, not by a made-up timer');
-  assert.ok(fire.seconds > 0 && Number.isFinite(fire.seconds), 'the burst is a real length');
-  assert.ok(fire.energyDrawPerS > 0, 'energy draw is part of the burst');
-  assert.ok(fire.heatPerS > fire.coolingPerS, 'heat outruns cooling, which is why the burst ends');
-  assert.ok(fire.coolingPerS > 0, 'cooling is part of the burst');
-  const fromRates = fire.heatMax / (fire.heatPerS - fire.coolingPerS);
-  assert.ok(Math.abs(fire.seconds - fromRates) < 0.002, 'the burst is heat max over heat minus cooling');
-  assert.match(fire.sentence, /holds for .* s before the heat stops it/);
-  assert.equal(fire.sentence.includes('\n'), false);
-});
-
-test('fitting a heatsink changes how long the gun can keep firing', () => {
-  const hitch = NEW_GAME_STARTERS.find((starter) => starter.id === 'starter_hitch');
-  const beforeFit = fittingsFromDefaultModules(hitch.shipId, hitch.fittedModules);
-  const afterFit = withModule(hitch.shipId, beforeFit, SINK_ID);
-  const before = sustainedFireForFit(hitch.shipId, beforeFit, null);
-  const after = sustainedFireForFit(hitch.shipId, afterFit, null);
-  assert.ok(after.coolingPerS > before.coolingPerS);
-  assert.ok(after.seconds > before.seconds);
-  assert.notEqual(before.seconds, after.seconds);
-  assert.equal(after.energyDrawPerS, before.energyDrawPerS,
-    'the sink changes cooling, not the gun\'s energy draw');
+test('fitting an accelerator leaves ordinary fire unlimited and ordnance still draws charge', () => {
+  const starter = NEW_GAME_STARTERS.find(s => s.id === 'starter_hitch');
+  const fit = fittingsFromDefaultModules(starter.shipId, ['wpn_pulse_laser_s']);
+  for (const fittings of [fit, withModule(starter.shipId, fit, SINK_ID)]) {
+    const fire = sustainedFireForFit(starter.shipId, fittings);
+    assert.equal(fire.limit, 'open');
+    assert.equal(fire.seconds, Infinity);
+    assert.equal(fire.energyDrawPerS, 0);
+    assert.doesNotMatch(fire.sentence, /heat|cool|vent/i);
+  }
+  for (const id of ['wpn_pulse_laser_s', 'wpn_beam_laser_m', 'wpn_heavy_beam_l', 'unique_veil_cutter', 'unique_lighthouse_heavy_beam']) {
+    assert.doesNotMatch(airSentenceForId(id), /heat|cool|vent|capacitor/i, id);
+  }
+  const rack = sustainedFireForFit('ship_hornet', fittingsFromDefaultModules('ship_hornet', ['wpn_missile_rack_m']));
+  assert.ok(rack.energyDrawPerS > 0);
+  assert.match(rack.sentence, /ordnance/i);
 });
 
 test('every starter fit and every module the player can fit has one line', () => {

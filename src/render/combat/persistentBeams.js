@@ -153,7 +153,9 @@ function applyBeamShaderStructure(material, shared, role) {
   float sfRiftA = 0.5 + 0.5 * sin(vSfAxial * 1.65 - uSfTime * 34.0 + vSfBeam.y * 5.0);
   float sfRiftB = 0.5 + 0.5 * sin(vSfAxial * 0.76 + uSfTime * 23.0 - vSfBeam.y * 3.0);
   float sfCrest = 0.5 + 0.5 * sin(vSfAxial * 2.35 - uSfTime * 142.0 + vSfBeam.y * 4.0);
-  float sfTravel = 0.5 + 0.5 * sin(vSfAxial * 1.95 - uSfTime * 176.0);
+  // A short leading edge and a longer wake travel in world units. The mesh ends at the cut.
+  float sfPhase = fract(vSfAxial / 18.0 - uSfTime * 4.5 + vSfBeam.y * 0.045);
+  float sfTravel = smoothstep(0.18, 0.83, sfPhase) * (1.0 - smoothstep(0.83, 1.0, sfPhase));
   float sfInternal = 0.66 + 0.20 * sfRiftA + 0.14 * sfRiftB;
   float sfLoadedBody = (sfWall * 0.58 + sfSpine * (0.96 + 0.24 * sfCrest)) * sfInternal;
 
@@ -170,7 +172,7 @@ function applyBeamShaderStructure(material, shared, role) {
   float sfMuzzle = 1.0 - smoothstep(0.0, 0.12, vSfBeam.x);
   float sfEnergy = sfLoadedBody * (0.72 + 0.28 * sfTravel * uSfPulse)
     + sfWorkFace * 0.66 + sfMuzzle * 0.32;
-  // Thermal laser: continuous hot filament with smooth red walls, not traveling packets.
+  // A lower-contrast crest travels inside the thermal filament.
   // Contact class is authoritative: 1 empty space, 2 shield, 3 material.
   if (vSfThermal > 0.5) {
     float sfEdge = 1.0 - smoothstep(0.68, 1.0, sfAcross);
@@ -180,7 +182,7 @@ function applyBeamShaderStructure(material, shared, role) {
     float sfMicro = 0.96 + 0.04 * sin(vSfAxial * 0.58 - uSfTime * 5.0) * uSfPulse;
     diffuseColor.rgb = mix(diffuseColor.rgb * (0.62 + 0.7 * sfHotCore),
       vec3(3.0, 0.63, 0.24), sfHotCore * sfSeat * 0.82 * uSfPulse);
-    sfEnergy = (0.74 + sfHotCore * 0.5 + sfSeat * 0.45) * sfMicro;
+    sfEnergy = (0.74 + sfHotCore * 0.5 + sfSeat * 0.45 + sfTravel * sfHotCore * .18 * uSfPulse) * sfMicro;
     sfArrival = 0.65 + 0.35 * smoothstep(0.0, 0.065, sfAge);
     diffuseColor.a *= sfEdge;
   }

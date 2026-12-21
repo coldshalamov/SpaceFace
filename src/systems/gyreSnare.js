@@ -106,6 +106,27 @@ function clumpFull(rt) {
   return rt.members.length >= D.maxAbsorbRecords;
 }
 
+// Launch ledgers serialize. Keep transient life and contact data with the
+// live ledger entries only, including when they change presentation lanes.
+const mealSamples = new WeakMap();
+function displayedMembers(ledger, state, out, limit = D.maxAbsorbRecords) {
+  if (!ledger) return null;
+  out.length = Math.min(ledger.length, limit);
+  for (let i = 0; i < out.length; i++) {
+    const member = ledger[i];
+    const sample = mealSamples.get(member);
+    out[i] = member;
+    if (!sample) continue;
+    const replacement = state.entities.get(sample.seat.id);
+    if (replacement && occupantGenerationOf(replacement) !== sample.seat.occupantGeneration) {
+      mealSamples.delete(member);
+      continue;
+    }
+    out[i] = sample.simTime === state.simTime ? sample.contact : sample.seat;
+  }
+  return out;
+}
+
 const REFUSE_KEYS = Object.freeze(['protected', 'too-heavy', 'anchored', 'collectible', 'claimed', 'saturated']);
 // Which refusal the pilot is told about first when several stand in the net at once.
 const REFUSE_PRIORITY = Object.freeze(['saturated', 'too-heavy', 'anchored', 'protected', 'collectible', 'claimed']);
@@ -1863,8 +1884,13 @@ export const gyreSnare = {
     // locals, only this publish ledger needed the max).
     rt.absorbRadius = Math.max(rt.absorbRadius || 0, er);
     if (rt.members.length < D.maxAbsorbRecords) {
-      rt.members.push({ type: e.type, material: environmentMaterialOf(e),
-        typeId: e.data?.typeId || null, mass: em, radius: er, nx, nz });
+      const member = { type: e.type, material: environmentMaterialOf(e),
+        typeId: e.data?.typeId || null, mass: em, radius: er, nx, nz };
+      const seat = { ...member, id: e.id, occupantGeneration: occupantGenerationOf(e) };
+      mealSamples.set(member, { simTime: state.simTime, seat, contact: {
+        ...seat, x: e.pos.x, z: e.pos.z, vx: finite(e.vel?.x), vz: finite(e.vel?.z),
+      } });
+      rt.members.push(member);
     }
     applyMeal({
       helpers: this.helpers, evidence: this._evidence(state.tick), ledger: rt.capture,
@@ -2658,6 +2684,7 @@ export const gyreSnare = {
     // covers every exit path (boundary drops bypass the retire lanes above).
     if (rt.ballId == null) { pub.ballTtl01 = 1; pub.ballTtlLeftS = 0; pub.ballClumpRadius = 0; pub.ballVx = 0; pub.ballVz = 0; pub.ballAngVel = 0; }
     pub.launchedId = rt.ballId;
+    pub.ballPos.occupantGeneration = rt.ballId == null ? null : occupantGenerationOf(state.entities.get(rt.ballId));
     pub.basinCount = (rt.basinCount || 0) + (rt.phase === PHASE.HOLD ? rt.suckCount : 0);
     pub.towCount = rt.towCount || 0;
     pub.deflectCount = rt.deflectCount || 0;
@@ -2707,7 +2734,7 @@ export const gyreSnare = {
         ? Math.max(0, e.data.despawnAt - state.simTime) : 0;
       const meta = e.data.gyreLaunchMeta;
       bTmp.push({
-        id, x: e.pos.x, z: e.pos.z,
+        id, occupantGeneration: occupantGenerationOf(e), x: e.pos.x, z: e.pos.z,
         vx: finite(e.vel && e.vel.x), vz: finite(e.vel && e.vel.z),
         ttlS,
         ttl01: D.ballTtlS > 0 ? Math.max(0, Math.min(1, ttlS / D.ballTtlS)) : 1,
@@ -2720,7 +2747,7 @@ export const gyreSnare = {
         // thrown katamari isn't a bare collider — and the radius-graded lump
         // count the presentation computes (4 + r/8) can actually reach ~11 on a
         // capped ball instead of clipping at the old 6-wide slice.
-        members: meta && Array.isArray(meta.members) ? meta.members.slice(0, 12) : null,
+        members: meta && Array.isArray(meta.members) ? displayedMembers(meta.members, state, [], 12) : null,
       });
     }
     bTmp.sort((a, b) => a.ttlS - b.ttlS);
@@ -2742,7 +2769,7 @@ export const gyreSnare = {
       pub.suckRadius = 0;
       if (rt.ballId != null) {
         // Ball still flying: publish the frozen clump so the lumps/mass/count ride it out.
-        pub.members = rt.ballMembers;
+        pub.members = displayedMembers(rt.ballMembers, state, this._displayMembers ||= []);
         pub.clumpMass = rt.ballMass;
         pub.clumpRadius = rt.ballClumpRadius;
         pub.absorbs = rt.ballAbsorbs;
@@ -2938,11 +2965,8 @@ export const gyreSnare = {
     pub.clumpMass = ridingBall ? rt.ballMass : rt.clumpMass;
     pub.clumpRadius = ridingBall ? rt.ballClumpRadius : rt.clumpRadius;
     pub.absorbs = ridingBall ? rt.ballAbsorbs : rt.totalAbsorbed;
-    // READ-ONLY CONTRACT: members aliases the rt ledger live (no per-tick slice);
-    // basinSpots is a stable pub-owned array REFILLED each tick — same entries,
-    // different container. Either way consumers read only: a mutation would
-    // corrupt the ledger mid-pass.
-    pub.members = ridingBall ? rt.ballMembers : rt.members;
+    // Like basinSpots this is a refilled, read-only presentation slice.
+    pub.members = displayedMembers(ridingBall ? rt.ballMembers : rt.members, state, this._displayMembers ||= []);
     pub.launchDir.x = rt.launchDir.x; pub.launchDir.z = rt.launchDir.z;
     // Progress (not remaining): 0 at the release edge, rising to 1.0 on the throw
     // tick and holding through the burst — a "fully wound" cue keys on the ramp END,
@@ -2971,6 +2995,8 @@ export const gyreSnare = {
     pub.thrownTick = Math.max(pub.thrownTick || 0, rt.thrownSeq);
     if (core && core.pos) {
       pub.corePos.x = core.pos.x; pub.corePos.z = core.pos.z;
+      pub.corePos.occupantGeneration = occupantGenerationOf(core);
+      pub.corePos.vx = finite(core.vel?.x); pub.corePos.vz = finite(core.vel?.z);
       // The held body's real spin — the VFX lumps ride it instead of an authored rate.
       pub.coreAngVel = finite(core.angVel);
       // Strain is a HOLD-only read: rt.coreId stays set through the launch coil/burst

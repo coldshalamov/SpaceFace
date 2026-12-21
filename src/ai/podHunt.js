@@ -100,6 +100,19 @@ function onCooldown(h, hunterId, now) {
   return Number.isFinite(until) && now < until;
 }
 
+/** True once the errand book holds POD_HUNT.maxErrands records. Enumeration stops at the cap
+ *  and materialises no key array; the own-key count capped at the limit is the same boolean
+ *  as the old length check for every key shape (sparse, non-canonical, inherited). */
+function atErrandCap(h) {
+  let n = 0;
+  for (const k in h.errands) {
+    if (!Object.hasOwn(h.errands, k)) continue;
+    n += 1;
+    if (n >= POD_HUNT.maxErrands) return true;
+  }
+  return n >= POD_HUNT.maxErrands;
+}
+
 /** Wounded pirate-class hull that can take an errand right now (pod-independent checks). */
 function woundedHunter(state, h, e, now) {
   if (!e || e.alive === false || e.type !== 'ship' || !e.pos) return false;
@@ -248,7 +261,7 @@ function restorePosture(ai, snap) {
 function dispatchForPod(ctx, pod, hunters) {
   const h = ensureHunt(ctx.own);
   if (h.byPod[pod.id] != null) return null;
-  if (Object.keys(h.errands).length >= POD_HUNT.maxErrands) return null;
+  if (atErrandCap(h)) return null;
   const rec = liveCausalRec(ctx, pod.id);
   if (!rec) return null;
   const now = finite(ctx.state.simTime);
@@ -404,6 +417,9 @@ export function tickPodHunts(ctx) {
   // modulo here never aligned, so a later injury could not start a hunt.
   const scanDue = state.runtime?.profileId === 'production' || tick % POD_HUNT.scanEveryTicks === 0;
   if (h) {
+    // Snapshot kept deliberately: tickErrand emits huntEnded / captures through the host, and a
+    // listener chain may claim a new errand mid-pass. The pass set is fixed here; ids are
+    // re-read per item so a mid-pass removal is skipped, never ticked twice.
     const ids = Object.keys(h.errands);
     for (let i = 0; i < ids.length; i++) {
       const rec = h.errands[ids[i]];
@@ -411,22 +427,34 @@ export function tickPodHunts(ctx) {
     }
     // Prune bookkeeping for pods that are gone so the book stays bounded.
     if (scanDue) {
-      for (const key of Object.keys(h.seen)) {
+      // for-in with delete of the just-visited key: same own-key set and order as the old
+      // Object.keys passes, and both bodies are callback-free (liveCausalRec is a plain
+      // read), so no nested dispatch can observe the difference.
+      for (const key in h.seen) {
         // Entries are causal-record identities: prune when the pod resolved OR the id was
         // recycled onto a different record.
         if (h.seen[key] !== liveCausalRec(ctx, key)) delete h.seen[key];
       }
-      for (const key of Object.keys(h.cooldown)) {
+      for (const key in h.cooldown) {
         if (!(h.cooldown[key] > now)) delete h.cooldown[key];
       }
     }
   }
   if (!scanDue || !own.causal?.byEntityId) return;
+  // Quiet-sector peek: learn the table is empty without materialising a key array. When pods
+  // exist the snapshot + sort below run exactly as before (the loop body dispatches and
+  // emits, so a live for-in would admit pods added mid-pass).
+  let anyPod = false;
+  for (const _k in own.causal.byEntityId) { anyPod = true; break; }
+  if (!anyPod) return;
   const podIds = Object.keys(own.causal.byEntityId);
   if (!podIds.length) return;
   const book = ensureHunt(own);
-  if (Object.keys(book.errands).length >= POD_HUNT.maxErrands) return;
+  if (atErrandCap(book)) return;
   let hunters;
+  // Load-bearing sort: canonical integer keys already enumerate ascending, but non-index keys
+  // (negative, >= 2^32-1, non-canonical spellings) enumerate in insertion order. Pod order is
+  // observable — it decides which pod claims a scarce hunter — so numeric order is enforced.
   podIds.sort((a, b) => Number(a) - Number(b));
   for (let i = 0; i < podIds.length; i++) {
     const pod = entityById(state, Number(podIds[i])) || entityById(state, podIds[i]);

@@ -420,14 +420,15 @@ function summarizeEntityScaleSweeps(sweeps) {
 }
 
 function spatialRatesFromScenario(scenario) {
-  const hash = scenario?.perf?.counters?.spatialHash;
-  if (!hash) return null;
+  const query = scenario?.perf?.counters?.spatialQuery;
+  if (!query) return null;
   const durationSec = Math.max(0.001, (scenario?.sampleWindow?.durationMs || 7000) / 1000);
   return {
-    rebuildsPerSecond: round((hash.rebuilds || 0) / durationSec),
-    dynamicRebuildsPerSecond: round((hash.dynamicRebuilds || 0) / durationSec),
-    queriesPerSecond: round((hash.queries || 0) / durationSec),
-    candidatesPerSecond: round((hash.candidates || 0) / durationSec),
+    // rebuildsPerSecond keeps its report name; it now rates static cover rebuilds.
+    rebuildsPerSecond: round((query.coverRebuilds || 0) / durationSec),
+    dynamicRebuildsPerSecond: round((query.rebuilds || 0) / durationSec),
+    queriesPerSecond: round((query.queries || 0) / durationSec),
+    candidatesPerSecond: round((query.candidates || 0) / durationSec),
   };
 }
 

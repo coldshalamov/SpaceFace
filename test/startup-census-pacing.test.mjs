@@ -160,21 +160,27 @@ test('re-verifying an already-resident texture set yields on the stride, not onc
 
 // The renderer's stepped census/sweep generators (census, reattach, rebind, spawned, view sweep, upgrade) carry the same
 // stride clock. Each stamp must sit directly after its `yield;` for the reason above; a stamp before it, or none, brings
-// the per-node frame wait back. Check all nine sites across the two current owners.
+// the per-node frame wait back. Check every active clock across the two current owners.
 test('renderer and opening planning stamp every stride clock directly after its yield', async () => {
   const { readFileSync } = await import('node:fs');
   const stamp = /^\s*(\w+StrideAt) = \w+Now\(\);$/;
   const stamped = [];
+  const clocks = [];
   for (const file of ['renderer.js', 'runtime/openingAdmissionPlanning.js']) {
     const source = readFileSync(new URL(`../src/render/${file}`, import.meta.url), 'utf8').split(/\r?\n/);
     source.forEach((line, index) => {
+      const declaration = line.match(/^\s*let (\w+StrideAt) = /);
+      if (declaration) clocks.push(declaration[1]);
       const match = line.match(stamp);
       if (!match) return;
       stamped.push(match[1]);
       assert.match(source[index - 1], /^\s*yield;$/, `${match[1]} (${file}:${index + 1}) must follow a bare yield`);
     });
   }
-  assert.equal(stamped.length, 9, `the nine stepped sites: ${stamped.join(', ')}`);
-  assert.deepEqual([...new Set(stamped)].sort(),
-    ['censusStrideAt', 'rebindStrideAt', 'reattachStrideAt', 'spawnedStrideAt', 'upgradeStrideAt', 'viewSweepStrideAt'].sort());
+  assert.deepEqual([...new Set(stamped)].sort(), [...new Set(clocks)].sort(),
+    'every active time budget must restart after its yield');
+  assert.deepEqual(stamped.sort(), [
+    'censusStrideAt', 'censusStrideAt', 'reattachStrideAt', 'reattachStrideAt',
+    'upgradeStrideAt', 'viewSweepStrideAt', 'viewSweepStrideAt',
+  ]);
 });

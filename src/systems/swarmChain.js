@@ -179,6 +179,26 @@ export const swarmChain = {
     // Victory reaches the next run through run:started without run:ended — the chain
     // ledger must reset on both edges or the streak carries over.
     this._unsubs.push(this.bus.on('run:started', () => this._onRunEnded()));
+    // Non-terminal-phase loads settle FIRST: saveSystem._emitRestoreStarted's guard
+    // (saveSystem.js:3167-3168 — rollback!==true, kind survival|lab, phase not in
+    // inactive/ended/victory, so loadout/arena_intro/wave_intro/cleanup/draft/refit
+    // settle too, not just active) emits run:endRequested{aborted} before
+    // save:restoring (saveSystem.js:3171-3176), so runSession sync-commits run:ended,
+    // _onRunEnded publishes the best exactly once and resets chain/supply there. This
+    // save:restoring sub then resets silently (no publish) as the only clearing path
+    // for leftovers that never settle: an unsettled transition-victory arrives via
+    // run:transitioned only and the settle guard excludes victory, so without it a
+    // stale _best/_overdrive (read ungated) leaks into the loaded adventure/next run.
+    // (Boss-circuit victory is different: run:endRequested{outcome:'victory'}
+    // (survivalRun.js:921) -> run:ended (runSession.js:565-571) resets chain/supply
+    // there.) Chain keeps NO save:loaded sub: runSession replaces the run with an
+    // inactive adventure run at save:restoring (runSession.js:1731-1735), and
+    // _onKilled/_onBroodKills are gated on liveSwarmRunUntilEnded, so no live route
+    // can dirty the latch between the emits — restoring plus run:ended/run:started
+    // cover every reset. Supply keeps its save:loaded sub because its _onSpawned
+    // claim is ungated and can claim a cell rematerialized by restore chunks between
+    // the emits (swarmSupply.js:290).
+    this._unsubs.push(this.bus.on('save:restoring', () => this._reset()));
   },
 
   destroy() {

@@ -10,7 +10,7 @@ import { createRunState } from '../src/core/runState.js';
 import { createAlerts } from '../src/ui/alerts.js';
 import { createStage } from '../src/ui/stage.js';
 import { survivalHud } from '../src/ui/survivalHud.js';
-import { ui } from '../src/ui/uiRoot.js';
+import { createSwarmRunHud } from '../src/ui/swarmHudLayer.js';
 import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { installDom } from './helpers/mini-dom.mjs';
 import { makeEntity } from '../src/core/entity.js';
@@ -132,6 +132,7 @@ test('legacy room plates retain their datum while gate contacts use the visible 
 test('the Foundry layer shows a real bank approach once and clears it', () => {
   const { document, restore } = installDom();
   const panel = Object.create(survivalHud);
+  let plate = null;
   try {
     const removeChild = child => { child.remove(); return child; };
     const hudRoot = document.createElement('div');
@@ -162,10 +163,11 @@ test('the Foundry layer shows a real bank approach once and clears it', () => {
     const hud = createBus();
     createAlerts({ bus: hud, state: h.state, stage });
     panel.init({ bus: hud, state: h.state });
+    plate = createSwarmRunHud({ bus: hud, readView: (st) => panel.swarmRunView(st) });
     hud.emit('alert', { key: 'other', text: 'Separate status', ttl: null });
     alerts.firstElementChild.removeChild = removeChild;
     const guidance = expected => {
-      const line = ui.swarmRunDisplay && ui.swarmRunDisplay.dom.guidance;
+      const line = plate.dom && plate.dom.guidance;
       assert.ok(line && !line.hidden, 'guidance is exposed on the flight layer');
       assert.equal(line.textContent, expected);
       assert.equal(panel._swarmView.roundMode, 'fight');
@@ -181,11 +183,11 @@ test('the Foundry layer shows a real bank approach once and clears it', () => {
       assert.equal(bridged.lane, 'presentation');
       hud.emit('alert', bridged.flat);
     });
-    const repaint = () => { panel.update(1 / 60, h.state); ui._frameSwarmRunDisplay(h.state, panel); };
+    const repaint = () => { panel.update(1 / 60, h.state); plate.update(h.state); };
     const step = tick => { h.state.tick = tick; h.host.update(1 / 60, h.state); repaint(); };
     repaint();
-    assert.ok(ui.swarmRunDisplay, 'the Swarm run display mounts');
-    assert.ok(ui.swarmRunDisplay.dom.guidance.hidden, 'no guidance before an approach');
+    assert.ok(plate.dom, 'the Swarm run plate mounts');
+    assert.ok(plate.dom.guidance.hidden, 'no guidance before an approach');
     step(264);
     guidance('Wall ahead — turn');
     step(268);
@@ -198,18 +200,19 @@ test('the Foundry layer shows a real bank approach once and clears it', () => {
     hud.emit('alert', { key: 'foundry-plate-approach', action: 'clear' });
     repaint();
     assert.equal(panel._swarmView.guidanceText, '', 'turning away clears the cue');
-    assert.ok(ui.swarmRunDisplay.dom.notes.hidden, 'the empty note stack leaves the glass');
+    assert.ok(plate.dom.notes.hidden, 'the empty note stack leaves the glass');
     hud.emit('run:started', {});
     repaint();
     assert.equal(panel._swarmView.guidanceText, '', 'Again starts with clear guidance');
-    assert.ok(ui.swarmRunDisplay.dom.notes.hidden, 'the note stack stays off the glass');
+    assert.ok(plate.dom.notes.hidden, 'the note stack stays off the glass');
     h.state.run = null;
     hud.emit('alert', { key: 'other', text: 'Adventure status', ttl: null });
     repaint();
+    assert.ok(plate.dom.root.hidden, 'Adventure never keeps the Swarm plate');
     assert.equal(alerts.textContent, 'Adventure status');
     assert.equal(spoken, 0);
   } finally {
-    ui._dropSwarmRunDisplay();
+    plate?.destroy();
     panel.destroy();
     restore();
   }

@@ -12,6 +12,7 @@
 //            snap speaks on tether:broken and the deferred tether:broke echo dedups — never
 //            crack then snap (D235, real tetherGameplay + audio on one bus in init order).
 
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -145,16 +146,6 @@ function productionLineHost(tick = 200) {
     },
     entities: new Map(entityList.map((e) => [e.id, e])),
     entityList,
-    spatialHash: {
-      diagnostics: { activeBuckets: 1 },
-      queryRadius(x, z, radius, out) {
-        for (const e of entityList) {
-          if (!e || !e.pos || e.alive === false) continue;
-          const d = Math.hypot(e.pos.x - x, e.pos.z - z);
-          if (d <= radius + (e.radius || 0)) out.push(e);
-        }
-      },
-    },
     input: {
       aimWorld: { x: rock.pos.x, z: rock.pos.z },
       aimAngle: 0,
@@ -200,8 +191,10 @@ test('F-AV-05: an out-of-update authority break plays one snap — the deferred 
   const { system, h, state, plays, broke, attachments, p, rock } = productionLineHost();
   // Latch the player's line on the rock: press, then one more tick to paint the mirror.
   state.input.actions.tetherFire = true;
+  buildStepSpatialQuery(state);
   system.update(1 / 60, state);
   state.input.actions.tetherFire = false;
+  buildStepSpatialQuery(state);
   system.update(1 / 60, state);
   assert.equal(state.player.tether.active, true, 'the line must be live before it can break');
   plays.length = 0;
@@ -221,6 +214,7 @@ test('F-AV-05: an out-of-update authority break plays one snap — the deferred 
 
   // The next in-update reconcile speaks the held receipt inside the snap's dedupe
   // window — the same order an in-update break produces, one voice total.
+  buildStepSpatialQuery(state);
   system.update(1 / 60, state);
   assert.equal(broke.length, 1, 'the deferred broke receipt still delivers on the next update');
   assert.equal(broke[0].reason, 'entity_destroyed');

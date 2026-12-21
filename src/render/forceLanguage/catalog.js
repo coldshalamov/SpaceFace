@@ -1,3 +1,4 @@
+import { weaponEffect } from '../../data/vfxProfiles.js';
 import { FIELD_LIFECYCLES } from './effectLifecycle.js';
 /**
  * Force language = WHAT acts. causalVfxGrammar = HOW the contact happened.
@@ -61,37 +62,40 @@ export function fieldSignature(kind) {
 }
 
 /** Classification of existing production recipes, NOT replacement projectile tuning. */
-export const WEAPON_SIGNATURES = freeze({
-  'pulse-bolt': { family: 'coherent', source: 'split-aperture', beat: 'short aperture bloom, collimated packet' },
-  'thermal-bolt': { family: 'propulsion', source: 'thermal-lobes', beat: 'dense hot extrusion and cooling trail' },
-  autocannon: { family: 'kinetic', source: 'machined-burst', beat: 'axial blast; asymmetric vents; brass recoil' },
-  flak: { family: 'kinetic', source: 'machined-burst', beat: 'wide fractured blast; delayed hard fragments' },
-  railgun: { family: 'kinetic', source: 'rail-shear', beat: 'thin axial cut and opposed rail vents' },
-  'siege-lance': { family: 'coherent', source: 'split-aperture', beat: 'sustained narrow aperture, long axial burn' },
-  disruptor: { family: 'induction', source: 'circuit-fork', beat: 'branching discharge, segmented aftermath' },
-  'concussion-slug': { family: 'kinetic', source: 'machined-burst', beat: 'short hard source kick, heavy pressure contact' },
-  missile: { family: 'propulsion', source: 'staged-launch', beat: 'eject → ignite → accelerate' },
-  torpedo: { family: 'propulsion', source: 'heavy-launch', beat: 'heavy eject → delayed ignition' },
-  'continuous-beam': { family: 'coherent', source: 'latched-aperture', beat: 'latched aperture and continuous contact' },
-  'incinerator-beam': { family: 'coherent', source: 'twin-nose-locked', beat: 'two nose-locked apertures hold one axial cut; their thermal edges run together' },
-  'vector-mine': { family: 'metric', source: 'shaped-deploy', beat: 'deploy → arm → shaped impulse' },
-  filament: { family: 'coherent', source: 'filament-spool', beat: 'two unequal guide jaws draw a thread through the spool' },
-  'field-ring': { family: 'metric', source: 'metric-tag', beat: 'offset pressure jaws converge, stamp a travelling gravity collar and unload' },
-  'filament-latch': { family: 'metric', source: 'frame-latch', beat: 'opposed hooks reach, close on the frame and recoil independently' },
-  'well-collar': { family: 'metric', source: 'well-inlet', beat: 'deployed collar opens inward; retained well owns sustained intake' },
-  wedge: { family: 'kinetic', source: 'ram-wedge', beat: 'two short broad compression cheeks kick back behind a hard wedge' },
-  'sticky-charge': { family: 'reactive', source: 'adhesive-eject', beat: 'split wet tongues stretch from the seat, neck and separate behind the canister' },
-  'primer-arc': { family: 'induction', source: 'primer-bridge', beat: 'opposed electrodes bridge a single junction then send a fork forward' },
-  'cooker-seam': { family: 'propulsion', source: 'thermal-seam', beat: 'a broad hot slit extrudes unequal shearing folds along the cutting seam' },
-  'driver-slug': { family: 'kinetic', source: 'driver-piston', beat: 'a recoiling carrier drives one solid axial punch between opposed guide rails' },
-  'ricochet-disc': { family: 'kinetic', source: 'rail-shear', beat: 'tangential guide rails spin and eject a hard ricochet disc' },
-  'return-glaive': { family: 'coherent', source: 'split-aperture', beat: 'split launch arms fling a curved returning blade' },
-  'singularity-mortar': { family: 'metric', source: 'well-inlet', beat: 'metric throat lobs a collapsing mortar shell' },
-  'debris-orbit': { family: 'metric', source: 'shaped-deploy', beat: 'catcher arms throw rock into an orbiting guard ring' },
-  'flame-fan': { family: 'propulsion', source: 'thermal-lobes', beat: 'wide nozzle extrudes burning sheets across a close fan' },
-  'bank-stream': { family: 'coherent', source: 'filament-spool', beat: 'high-cadence guide jaws thread a fast ricochet gold stream' },
-  'tumbler-bolt': { family: 'metric', source: 'metric-tag', beat: 'asymmetric torque jaws stamp a tumbling spin impulse onto the hull' },
-});
+const WEAPON_SOURCES = {
+  'pulse-bolt': { source: 'split-aperture', beat: 'short aperture bloom, collimated packet' },
+  'thermal-bolt': { source: 'thermal-lobes', beat: 'dense hot extrusion and cooling trail' },
+  autocannon: { source: 'machined-burst', beat: 'axial blast; asymmetric vents; brass recoil' },
+  flak: { source: 'machined-burst', beat: 'wide fractured blast; delayed hard fragments' },
+  railgun: { source: 'rail-shear', beat: 'thin axial cut and opposed rail vents' },
+  'siege-lance': { source: 'split-aperture', beat: 'sustained narrow aperture, long axial burn' },
+  disruptor: { source: 'circuit-fork', beat: 'branching discharge, segmented aftermath' },
+  'concussion-slug': { source: 'machined-burst', beat: 'short hard source kick, heavy pressure contact' },
+  missile: { source: 'staged-launch', beat: 'eject → ignite → accelerate' },
+  torpedo: { source: 'heavy-launch', beat: 'heavy eject → delayed ignition' },
+  'continuous-beam': { source: 'latched-aperture', beat: 'latched aperture and continuous contact' },
+  'incinerator-beam': { source: 'twin-nose-locked', beat: 'two nose-locked apertures hold one axial cut; their thermal edges run together' },
+  'vector-mine': { source: 'shaped-deploy', beat: 'deploy → arm → shaped impulse' },
+  filament: { source: 'filament-spool', beat: 'two unequal guide jaws draw a thread through the spool' },
+  'field-ring': { source: 'metric-tag', beat: 'offset pressure jaws converge, stamp a travelling gravity collar and unload' },
+  'filament-latch': { source: 'frame-latch', beat: 'opposed hooks reach, close on the frame and recoil independently' },
+  'well-collar': { source: 'well-inlet', beat: 'deployed collar opens inward; retained well owns sustained intake' },
+  wedge: { source: 'ram-wedge', beat: 'two short broad compression cheeks kick back behind a hard wedge' },
+  'sticky-charge': { source: 'adhesive-eject', beat: 'split wet tongues stretch from the seat, neck and separate behind the canister' },
+  'primer-arc': { source: 'primer-bridge', beat: 'opposed electrodes bridge a single junction then send a fork forward' },
+  'cooker-seam': { source: 'thermal-seam', beat: 'a broad hot slit extrudes unequal shearing folds along the cutting seam' },
+  'driver-slug': { source: 'driver-piston', beat: 'a recoiling carrier drives one solid axial punch between opposed guide rails' },
+  'ricochet-disc': { source: 'rail-shear', beat: 'tangential guide rails spin and eject a hard ricochet disc' },
+  'return-glaive': { source: 'split-aperture', beat: 'split launch arms fling a curved returning blade' },
+  'singularity-mortar': { source: 'well-inlet', beat: 'metric throat lobs a collapsing mortar shell' },
+  'debris-orbit': { source: 'shaped-deploy', beat: 'catcher arms throw rock into an orbiting guard ring' },
+  'flame-fan': { source: 'thermal-lobes', beat: 'wide nozzle extrudes burning sheets across a close fan' },
+  'bank-stream': { source: 'filament-spool', beat: 'high-cadence guide jaws thread a fast ricochet gold stream' },
+  'tumbler-bolt': { source: 'metric-tag', beat: 'asymmetric torque jaws stamp a tumbling spin impulse onto the hull' },
+};
+// The dialect comes from the weapon's physical recipe, so it is decided in one place.
+export const WEAPON_SIGNATURES = freeze(Object.fromEntries(Object.entries(WEAPON_SOURCES)
+  .map(([variant, row]) => [variant, { family: weaponEffect(variant).force, ...row }])));
 
 export function weaponSignature(variant) {
   return Object.hasOwn(WEAPON_SIGNATURES, variant) ? WEAPON_SIGNATURES[variant] : null;

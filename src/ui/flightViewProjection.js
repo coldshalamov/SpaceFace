@@ -1,6 +1,6 @@
 // Camera-space HUD geometry. Never infer a chase bearing from fixed world axes: the stern
 // view turns with the hull, and perspective divides mirror contacts behind the camera.
-import { resolveSteeringView } from '../systems/racingSteer.js';
+import { flightViewYaw } from '../systems/racingSteer.js';
 import { getFrameInsets } from '../core/frameInsets.js';
 
 export function flightBearingAngle(state, player, target) {
@@ -8,10 +8,7 @@ export function flightBearingAngle(state, player, target) {
   const dx = Number(target.x) - Number(player.pos.x);
   const dz = Number(target.z) - Number(player.pos.z);
   if (!Number.isFinite(dx) || !Number.isFinite(dz) || Math.hypot(dx, dz) < 0.001) return null;
-  if (resolveSteeringView(state) !== 'racing') return Math.atan2(-dx, dz);
-  const m = state?.camera?.obj?.matrixWorld?.elements;
-  const yaw = m && Math.hypot(m[8], m[10]) > 1e-8
-    ? Math.atan2(-m[10], -m[8]) : (Number.isFinite(player.rot) ? player.rot : 0);
+  const yaw = flightViewYaw(state, player);
   const forward = Math.cos(yaw) * dx + Math.sin(yaw) * dz;
   const right = -Math.sin(yaw) * dx + Math.cos(yaw) * dz;
   return Math.atan2(right, forward);
@@ -97,137 +94,71 @@ export function clampSelectedTargetMarkerY(marker, height) {
   return marker;
 }
 
-// FX-18: one projection per displayed HUD anchor per presented frame.
-//
-// The flight UI frame (uiRoot.frame → hud.frame and every marker family under it) runs after the
-// world draw, so the camera, the display rectangle and the frame origin cannot change inside it.
-// Every reader of the same world point in that frame — the lock, its bars, the threat bearing,
-// floating words, contact marks, markerCanvas, the pad sight — gets the one answer the renderer
-// gave the first reader, copied into its own record. The key is the exact presented world point
-// (x, y, z), not the entity id: a reused id with a new hull is a new point and so a new
-// projection, a captured impact or a fixed damage source is projected by its own point whatever
-// now occupies its old id, and two different samples of one body (sim pose and drawn mesh) are
-// never folded together. Entries live for one frame only; a resize, a frame-origin rebase or a
-// save restore drops them at once, even mid-frame. Outside an open frame every call passes
-// straight through, so event handlers never read a stale frame's answer.
-const PROJECTION_SLOTS = 512; // power of two; a crowded Swarm fight projects ~60 distinct points
-const PROJECTION_FILL_LIMIT = PROJECTION_SLOTS * 0.7;
-const _hashF64 = new Float64Array(1);
-const _hashU32 = new Uint32Array(_hashF64.buffer);
-
-function mixCoordinate(h, v) {
-  _hashF64[0] = v === 0 ? 0 : v; // -0 and 0 project identically; give them one key
-  h = Math.imul(h ^ _hashU32[0], 0x9e3779b1);
-  h = Math.imul(h ^ _hashU32[1], 0x85ebca77);
-  return h ^ (h >>> 15);
-}
-
-function packFlag(value) { return value === true ? 1 : value === false ? 2 : 0; }
-function unpackFlag(bits) { return (bits & 3) === 1 ? true : (bits & 3) === 2 ? false : undefined; }
-
-function writeProjection(out, x, y, onScreen, behind) {
-  if (out && typeof out === 'object') {
-    out.x = x; out.y = y; out.onScreen = onScreen; out.behind = behind;
+// Each synchronous presentation is a fresh namespace for the session, selected
+// sample, committed camera and viewport, even on a paused tick or after restore.
+// Only scalar copies survive a call. The renderer and readers both lend scratch.
+export function createScreenProjectionMemo(initialProjector = null) {
+  const fixed = new Map(), live = new Map(), pool = [];
+  const scratch = {};
+  let projector = initialProjector, state, used = 0, ox, oz;
+  function invalidate() {
+    fixed.clear();
+    live.clear();
+    used = 0;
+    ox = state?.world?.frameOrigin?.x;
+    oz = state?.world?.frameOrigin?.z;
+    if (globalThis.window?.innerWidth > 0 && window.innerHeight > 0) {
+      frame.width = window.innerWidth;
+      frame.height = window.innerHeight;
+    }
+  }
+  function project(point, out = {}, entity = null, dx = 0, dz = 0, dy = 0) {
+    if (!projector) return null;
+    if (!frame.active || !point) return projector(point, out);
+    const origin = state?.world?.frameOrigin;
+    if (origin?.x !== ox || origin?.z !== oz) invalidate();
+    const { x, z } = point;
+    const y = Number.isFinite(point.y) ? point.y : 0;
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return projector(point, out);
+    // Keep ids typed. A hull usually has only centre and radius samples.
+    // Compare the final point too so a refit cannot inherit a previous seat.
+    const map = entity ? live : fixed;
+    const key = entity ? entity.id : x;
+    const generation = entity?.occupantGeneration;
+    const head = map.get(key);
+    let row = head;
+    while (row && (row.x !== x || row.y !== y || row.z !== z || row.generation !== generation
+      || row.dx !== dx || row.dy !== dy || row.dz !== dz)) row = row.next;
+    if (!row) {
+      scratch.x = scratch.y = undefined;
+      scratch.behind = false;
+      scratch.onScreen = undefined;
+      const result = projector(point, scratch);
+      row = pool[used] || (pool[used] = {});
+      used++;
+      row.next = head;
+      row.x = x; row.y = y; row.z = z;
+      row.generation = generation;
+      row.dx = dx; row.dy = dy; row.dz = dz;
+      row.valid = !!result;
+      row.sx = result?.x; row.sy = result?.y;
+      row.onScreen = result?.onScreen; row.behind = result?.behind === true;
+      map.set(key, row);
+    }
+    if (!row.valid) return null;
+    out.x = row.sx; out.y = row.sy;
+    out.onScreen = row.onScreen; out.behind = row.behind;
     return out;
   }
-  return { x, y, onScreen, behind };
-}
-
-/**
- * @param {{ helpers: object|(() => object), state?: object|(() => object) }} source
- *   `helpers` is read on every call (benches and tests swap helpers.worldToScreen after mount).
- */
-export function createFlightProjectionCache(source = {}) {
-  const readHelpers = typeof source.helpers === 'function' ? source.helpers : () => source.helpers;
-  const readState = typeof source.state === 'function' ? source.state : () => source.state;
-  const keyX = new Float64Array(PROJECTION_SLOTS);
-  const keyY = new Float64Array(PROJECTION_SLOTS);
-  const keyZ = new Float64Array(PROJECTION_SLOTS);
-  const valX = new Float64Array(PROJECTION_SLOTS);
-  const valY = new Float64Array(PROJECTION_SLOTS);
-  // Flags keep each boolean's three states (true, false, absent) so a legacy projector that never
-  // reports `behind` or `onScreen` reads back exactly as it answered.
-  const valFlags = new Uint8Array(PROJECTION_SLOTS);
-  const stamp = new Uint32Array(PROJECTION_SLOTS);
-  const scratch = { x: 0, y: 0, onScreen: false, behind: false };
-  let epoch = 1;
-  let filled = 0;
-  let open = false;
-  let originSeq = 0;
-  const stats = { frames: 0, projections: 0, hits: 0, frameProjections: 0, frameHits: 0 };
-
-  function invalidate() {
-    epoch = epoch >= 0xfffffffe ? 1 : epoch + 1;
-    if (epoch === 1) stamp.fill(0);
-    filled = 0;
-  }
-
-  function readOriginSeq() {
-    const seq = readState()?.world?.frameOriginSeq;
-    return Number.isSafeInteger(seq) ? seq : 0;
-  }
-
-  // Returns true when this call opened the frame (the opener closes it); a nested owner
-  // (hud.frame under uiRoot.frame) shares the frame its caller already opened.
-  function beginFrame() {
-    if (open) return false;
-    open = true;
-    invalidate();
-    originSeq = readOriginSeq();
-    stats.frames++;
-    stats.frameProjections = 0;
-    stats.frameHits = 0;
-    return true;
-  }
-
-  function endFrame() {
-    open = false;
-    invalidate();
-  }
-
-  function worldToScreen(world, out) {
-    const helpers = readHelpers();
-    if (!helpers || typeof helpers.worldToScreen !== 'function') return null;
-    if (!open || !world) return helpers.worldToScreen(world, out);
-    const x = Number(world.x), z = Number(world.z);
-    if (!Number.isFinite(x) || !Number.isFinite(z)) return helpers.worldToScreen(world, out);
-    const y = Number.isFinite(world.y) ? world.y : 0;
-    const seq = readOriginSeq();
-    if (seq !== originSeq) { originSeq = seq; invalidate(); }
-    let slot = mixCoordinate(mixCoordinate(mixCoordinate(0x2545f491, x), y), z) & (PROJECTION_SLOTS - 1);
-    while (stamp[slot] === epoch) {
-      if (keyX[slot] === x && keyZ[slot] === z && keyY[slot] === y) {
-        stats.hits++; stats.frameHits++;
-        const flags = valFlags[slot];
-        return writeProjection(out, valX[slot], valY[slot], unpackFlag(flags), unpackFlag(flags >> 2));
-      }
-      slot = (slot + 1) & (PROJECTION_SLOTS - 1);
-    }
-    stats.projections++; stats.frameProjections++;
-    // Project into our own record, then copy out: the renderer and legacy helpers may lend a
-    // shared scratch that the next projection overwrites.
-    scratch.x = 0; scratch.y = 0; scratch.onScreen = false; scratch.behind = false;
-    const r = helpers.worldToScreen(world, scratch);
-    if (!r) return r;
-    const rx = r.x, ry = r.y, onScreen = r.onScreen, behind = r.behind;
-    if (filled < PROJECTION_FILL_LIMIT) {
-      keyX[slot] = x; keyY[slot] = y; keyZ[slot] = z;
-      valX[slot] = rx; valY[slot] = ry;
-      valFlags[slot] = packFlag(onScreen) | (packFlag(behind) << 2);
-      stamp[slot] = epoch;
-      filled++;
-    }
-    return writeProjection(out, rx, ry, onScreen, behind);
-  }
-
-  // A helpers-shaped view for consumers that take `helpers` (floating words, damage directions):
-  // worldToScreen exists exactly when the source projector does, so their guards read the same.
-  const helpersView = {
-    get worldToScreen() {
-      const helpers = readHelpers();
-      return helpers && typeof helpers.worldToScreen === 'function' ? worldToScreen : undefined;
+  const frame = {
+    width: 1280, height: 720, active: false, project, invalidate,
+    begin(callback, currentState) {
+      projector = callback;
+      state = currentState;
+      frame.active = true;
+      invalidate();
     },
+    end() { frame.active = false; },
   };
-
-  return { worldToScreen, helpers: helpersView, beginFrame, endFrame, invalidate, stats, isOpen: () => open };
+  return frame;
 }

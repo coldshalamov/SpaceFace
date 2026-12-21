@@ -29,7 +29,7 @@ function heldCargoQuantity(state, commodityId) {
  * record reserves the full obligation — old saves must not invent delivered progress.
  * No quantity at all is ambiguous: the whole held stack stays sealed.
  */
-function preloadedClaim(mission, state) {
+function preloadedClaim(mission, state, ctx = null) {
   if (!mission || mission.preloadedCargo !== true || !mission.params) return null;
   const commodityId = mission.params.cmdtyId;
   if (typeof commodityId !== 'string' || !commodityId) return null;
@@ -37,24 +37,24 @@ function preloadedClaim(mission, state) {
   if (params.sealAccounted === true && Number.isFinite(Number(params.sealedRemaining))) {
     return {
       commodityId,
-      remaining: Math.max(0, Math.floor(Number(params.sealedRemaining)) - outboardUnits(state, mission)),
+      remaining: Math.max(0, Math.floor(Number(params.sealedRemaining)) - outboardUnits(state, mission, false, ctx)),
       explicit: true,
     };
   }
   const qty = Number(params.qty);
   if (Number.isFinite(qty) && qty > 0) {
-    return { commodityId, remaining: Math.max(0, Math.floor(qty) - outboardUnits(state, mission)), explicit: true };
+    return { commodityId, remaining: Math.max(0, Math.floor(qty) - outboardUnits(state, mission, false, ctx)), explicit: true };
   }
   return { commodityId, remaining: null, explicit: false };
 }
 
-function activePreloadedClaims(state, commodityId) {
+function activePreloadedClaims(state, commodityId, ctx = null) {
   const active = state && state.missions && state.missions.active;
   if (!Array.isArray(active)) return [];
   const claims = [];
   for (const mission of active) {
     if (!mission || mission.status !== 'active') continue;
-    const claim = preloadedClaim(mission, state);
+    const claim = preloadedClaim(mission, state, ctx);
     if (!claim || claim.commodityId !== commodityId) continue;
     claims.push({ mission, claim });
   }
@@ -92,8 +92,63 @@ function readMirroredSeals(pod) {
 
 const _cargoPodScratch = [];
 const _restorePodScratch = [];
-function outboardUnits(state, mission, first = false) {
+
+// Per-pass claim sharing: one sealed-unit resolution for a whole top-level
+// call (or a caller-scoped transaction such as one jettison). The context is
+// created fresh per transaction and discarded at its commit — never cached
+// across calls, so a law or cargo change between calls is always re-read.
+export function beginCargoClaims() {
+  return { boundUnits: new Map(), unboundUnits: null };
+}
+
+// Unbound missions read the mirrored seal list. One pass over the pods
+// accumulates every (missionId, commodityId) pair; a mission's answer is its
+// own pair bucket, exactly the pods the per-mission walk would count.
+function unboundSealedUnits(state, ctx) {
+  if (ctx.unboundUnits) return ctx.unboundUnits;
+  const byPair = new Map();
+  ctx.unboundUnits = byPair;
+  const pods = queryLane(state, 'payloads', [],
+    entityIndexFresh(state) ? 'list'
+      : (state?.entities && typeof state.entities.values === 'function' ? 'map' : 'list'));
+  if (!pods) return byPair;
+  for (const pod of pods) {
+    if (!playerPod(state, pod)) continue;
+    const seals = readMirroredSeals(pod);
+    if (!Array.isArray(seals)) continue;
+    for (const seal of seals) {
+      if (!seal.qty) continue;
+      let byCommodity = byPair.get(seal.missionId);
+      if (!byCommodity) { byCommodity = new Map(); byPair.set(seal.missionId, byCommodity); }
+      const commodityId = pod.data.commodityId;
+      byCommodity.set(commodityId, (byCommodity.get(commodityId) || 0) + seal.qty);
+    }
+  }
+  return byPair;
+}
+
+function outboardUnits(state, mission, first = false, ctx = null) {
   const bound = outboard.get(mission);
+  if (ctx && !first) {
+    if (bound) {
+      const memo = ctx.boundUnits.get(mission);
+      if (memo !== undefined) return memo;
+      let units = 0;
+      for (const pod of bound) {
+        if (!playerPod(state, pod) || pod.data.commodityId !== mission.params.cmdtyId) continue;
+        const seals = pod.data.contractSeals;
+        if (!Array.isArray(seals)) continue;
+        for (const seal of seals) {
+          if (seal.missionId !== mission.id || !seal.qty) continue;
+          units += seal.qty;
+        }
+      }
+      ctx.boundUnits.set(mission, units);
+      return units;
+    }
+    if (!state?.render?.scene) return 0;
+    return unboundSealedUnits(state, ctx).get(mission.id)?.get(mission.params.cmdtyId) || 0;
+  }
   if (!bound && !state?.render?.scene) return first ? null : 0;
   const pods = bound || (entityIndexFresh(state)
     ? queryLane(state, 'payloads', _cargoPodScratch, 'list')
@@ -121,13 +176,18 @@ export function droppedContractPod(state, mission) {
   return outboardUnits(state, mission, true);
 }
 
-function bindSeals(state, pod, lots) {
+function bindSeals(state, pod, lots, ctx = null) {
   const data = pod.data;
-  const claims = activePreloadedClaims(state, data.commodityId);
+  const claims = activePreloadedClaims(state, data.commodityId, ctx || beginCargoClaims());
+  // First claim per mission id wins, exactly as the old per-lot find scan did.
+  const claimByMission = new Map();
+  for (const row of claims) {
+    if (!claimByMission.has(row.mission.id)) claimByMission.set(row.mission.id, row);
+  }
   let room = Math.floor(data.amount);
   data.contractSeals = [];
   for (const lot of lots) {
-    const owner = claims.find(row => row.mission.id === lot?.missionId);
+    const owner = claimByMission.get(lot?.missionId);
     if (!owner?.claim.explicit || !Number.isSafeInteger(lot.qty) || lot.qty <= 0) continue;
     const qty = Math.min(room, lot.qty, owner.claim.remaining);
     if (qty <= 0) continue;
@@ -143,9 +203,12 @@ function bindSeals(state, pod, lots) {
 // The hold fills from the front, so excess stock goes first, then the newest seal.
 export function markDroppedFreight(state, pod, sealedUnits) {
   if (!playerPod(state, pod)) return;
+  // One claim pass serves both the lot plan and bindSeals below: nothing
+  // mutates pods, seals or missions between the two reads.
+  const ctx = beginCargoClaims();
   const lots = [];
   if (sealedUnits > 0) {
-    for (const { mission, claim } of activePreloadedClaims(state, pod.data.commodityId).reverse()) {
+    for (const { mission, claim } of activePreloadedClaims(state, pod.data.commodityId, ctx).reverse()) {
       if (mission.id == null || !claim.explicit) continue;
       const qty = Math.min(sealedUnits, claim.remaining);
       if (qty > 0) lots.push({ missionId: mission.id, qty });
@@ -153,7 +216,7 @@ export function markDroppedFreight(state, pod, sealedUnits) {
       if (!sealedUnits) break;
     }
   }
-  bindSeals(state, pod, lots);
+  bindSeals(state, pod, lots, ctx);
 }
 
 export function recoverDroppedFreight(state, pod, commodityId, accepted) {
@@ -196,11 +259,11 @@ export function restoreDroppedFreight(state) {
 }
 
 /** Units of `commodityId` ordinary sale and jettison must leave aboard. */
-export function reservedCargoQuantity(state, commodityId) {
+export function reservedCargoQuantity(state, commodityId, claimsCtx = null) {
   const held = heldCargoQuantity(state, commodityId);
   if (isPersistentCargo(state, commodityId)) return held;
   if (Array.isArray(state?.fixtureSealed) && state.fixtureSealed.includes(commodityId)) return held;
-  const claims = activePreloadedClaims(state, commodityId);
+  const claims = activePreloadedClaims(state, commodityId, claimsCtx || beginCargoClaims());
   if (!claims.length) return 0;
   if (claims.some((row) => !row.claim.explicit)) return held;
   let reserved = 0;
@@ -208,12 +271,10 @@ export function reservedCargoQuantity(state, commodityId) {
   return reserved;
 }
 
-/** Units the player may sell or dump. Held minus a valid reservation, never below zero. */
-export function sellableCargoQuantity(state, commodityId) {
+function sellableWithClaims(state, commodityId, claims) {
   if (isPersistentCargo(state, commodityId)) return 0;
   if (Array.isArray(state?.fixtureSealed) && state.fixtureSealed.includes(commodityId)) return 0;
   const held = heldCargoQuantity(state, commodityId);
-  const claims = activePreloadedClaims(state, commodityId);
   if (!claims.length) return held;
   if (claims.some((row) => !row.claim.explicit)) return 0;
   let reserved = 0;
@@ -221,21 +282,36 @@ export function sellableCargoQuantity(state, commodityId) {
   return Math.max(0, held - reserved);
 }
 
-/** NXB-025 published spellings — aliases of the canonical *Quantity readers above. */
-export function reservedCargoQty(state, commodityId) {
-  return reservedCargoQuantity(state, commodityId);
+/** Units the player may sell or dump. Held minus a valid reservation, never below zero. */
+export function sellableCargoQuantity(state, commodityId, claimsCtx = null) {
+  // Mirror reservedCargoQuantity: a persistent/fixture-sealed lot sells
+  // nothing (sellableWithClaims' base return), so skip the claims walk.
+  if (isPersistentCargo(state, commodityId)) return 0;
+  if (Array.isArray(state?.fixtureSealed) && state.fixtureSealed.includes(commodityId)) return 0;
+  return sellableWithClaims(state, commodityId,
+    activePreloadedClaims(state, commodityId, claimsCtx || beginCargoClaims()));
 }
 
-export function sellableCargoQty(state, commodityId) {
-  return sellableCargoQuantity(state, commodityId);
+/** NXB-025 published spellings — aliases of the canonical *Quantity readers above. */
+export function reservedCargoQty(state, commodityId, claimsCtx = null) {
+  return reservedCargoQuantity(state, commodityId, claimsCtx);
+}
+
+export function sellableCargoQty(state, commodityId, claimsCtx = null) {
+  return sellableCargoQuantity(state, commodityId, claimsCtx);
 }
 
 /** True when a seal exists and leaves nothing the player may sell or dump. */
-export function isUnsellableCargo(state, commodityId) {
-  const sealed = isPersistentCargo(state, commodityId)
-    || (Array.isArray(state?.fixtureSealed) && state.fixtureSealed.includes(commodityId))
-    || activePreloadedClaims(state, commodityId).length > 0;
-  return sealed && sellableCargoQuantity(state, commodityId) <= 0;
+export function isUnsellableCargo(state, commodityId, claimsCtx = null) {
+  // Persistent/fixture-sealed lots are unsellable outright (sellable is 0 in
+  // sellableWithClaims' base return), so skip the claims walk, mirroring
+  // reservedCargoQuantity's early return.
+  if (isPersistentCargo(state, commodityId)) return true;
+  if (Array.isArray(state?.fixtureSealed) && state.fixtureSealed.includes(commodityId)) return true;
+  // One claim pass answers both halves in this call; the sellable half used
+  // to re-resolve the same claims a second time.
+  const claims = activePreloadedClaims(state, commodityId, claimsCtx || beginCargoClaims());
+  return claims.length > 0 && sellableWithClaims(state, commodityId, claims) <= 0;
 }
 
 /**
@@ -244,8 +320,9 @@ export function isUnsellableCargo(state, commodityId) {
  * explicit siblings. An explicit row releases its own remaining units, and nothing when an
  * ambiguous sibling still seals the whole stack.
  */
-export function releasableContractUnits(state, mission) {
-  const claim = preloadedClaim(mission, state);
+export function releasableContractUnits(state, mission, claimsCtx = null) {
+  const ctx = claimsCtx || beginCargoClaims();
+  const claim = preloadedClaim(mission, state, ctx);
   if (!claim) return 0;
   const held = heldCargoQuantity(state, claim.commodityId);
   let explicitOthers = 0;
@@ -254,7 +331,7 @@ export function releasableContractUnits(state, mission) {
   if (Array.isArray(active)) {
     for (const other of active) {
       if (!other || other === mission || other.id === mission.id || other.status !== 'active') continue;
-      const sibling = preloadedClaim(other, state);
+      const sibling = preloadedClaim(other, state, ctx);
       if (!sibling || sibling.commodityId !== claim.commodityId) continue;
       if (!sibling.explicit) ambiguousSibling = true;
       else explicitOthers += sibling.remaining;

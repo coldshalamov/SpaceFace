@@ -572,7 +572,7 @@ export const salvageTender = {
     return fail('Unknown workshop operation.');
   },
 
-  serialize() { this.physical.capture(this._row); return normalizeSalvageTender(this._row); },
+  serialize() { return normalizeSalvageTender(this.physical.captureProjected(this._row)); },
   deserialize(raw) {
     this._row = normalizeSalvageTender(raw); this.state.salvageTender = this._row;
     this._restoring = true; this._inside = false; this._insideCrateId = null; this._packingTarget = null; this._readyToSecure = false; this._dismissed = false; this._heldForFight = false; this._fightCheckAt = -Infinity; this._fightActive = false; this._hide();

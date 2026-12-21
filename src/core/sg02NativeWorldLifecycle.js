@@ -17,8 +17,14 @@ export const SG02_DYNAMIC_BODY_OWNER_QUANTUM = 1e-4;
 export function freeNativeHandles(owner) {
   const world = owner.world, queue = owner._eventQueue;
   owner.world = owner._eventQueue = null;
-  try { world?.free?.(); }
-  finally { queue?.free?.(); }
+  // Best-effort teardown: the slots are already nulled, so both handles are
+  // attempted exactly once and a retry here is a no-op. A failing free never
+  // masks the caller's original error (failed construction) or escapes disposal;
+  // it is recorded on diagnostics instead, mirroring commitNativeOwner cleanup.
+  let failed = false;
+  try { world?.free?.(); } catch { failed = true; }
+  try { queue?.free?.(); } catch { failed = true; }
+  if (failed && owner._diagnostics) owner._diagnostics.nativeCleanupFailed = true;
 }
 
 export function initializeSg02NativeWorld(owner, RAPIER, options, createRecord) {

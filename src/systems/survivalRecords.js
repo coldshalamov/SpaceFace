@@ -29,7 +29,7 @@ import { evaluateUnlocks } from './survivalUnlocks.js';
 import { isAuthoredCourseVictory } from '../data/survivalCourse.js';
 import { CRUCIBLE_WEEKLY_ROTATION } from '../data/survivalMutators.js';
 import { challengeFromRun, consumeQueuedDailyDateKey, lastQueuedDailyDateKey, normalizeMutators } from './survivalMutators.js';
-import { applyBank, buyHull, emptyHangar, migrateHangar } from '../data/swarmHangar.js';
+import { applyBank, buyHull, emptyHangar, migrateHangar, settleKey } from '../data/swarmHangar.js';
 import { bankableRunCredits } from './survivalExtraction.js';
 import {
   applySwarmLadderResult,
@@ -90,6 +90,55 @@ const memoryStore = new Map();
 
 let injectedStorage = null;
 let injectedNow = null;
+// The purse outlives Again, but the checkpoint belongs to just one run.
+// A retry keeps its original owner even if the new run has the same seed.
+const owedSettlements = new Map();
+let checkpointOwner = 0;
+
+export function beginCrucibleSettlementRun() {
+  return ++checkpointOwner;
+}
+
+function noteSettlementOwed(key) {
+  if (!owedSettlements.has(key)) owedSettlements.set(key, checkpointOwner);
+}
+
+function noteSettlementLanded(key) {
+  owedSettlements.delete(key);
+}
+
+export function pendingCrucibleSettlement(entry) {
+  return entry ? owedSettlements.has(settlementKeyFor(entry)) : owedSettlements.size > 0;
+}
+
+/** Forget pending settlements on session teardown. */
+export function clearPendingCrucibleSettlement() {
+  owedSettlements.clear();
+}
+
+/**
+ * T12 round 3: note a settlement owed when settleCrucibleRun THREW before its
+ * own note-at-save-failure could run (the ordinary storage-down path never
+ * throws — saveCrucibleMeta swallows the setItem failure and settle notes the
+ * owed key itself before returning null). The key is derived exactly as
+ * settleCrucibleRun derives it: settleKey of the hangar bank input (its
+ * practice fallback is the same hangarBankInput), with the retire branch's
+ * aborted/no-cashOut override when the result retired — so the retry's
+ * noteSettlementLanded deletes this very key and queue==flag holds on the
+ * throw path too, keeping clearSwarmResume gated through the same fan-out.
+ */
+function settlementKeyFor({ result, run }) {
+  const bankInput = hangarBankInput(result || {}, run || {});
+  return result && result.stopReason === 'player_retired'
+    ? settleKey({ ...bankInput, outcome: 'aborted', cashOut: false })
+    : settleKey(bankInput);
+}
+
+export function noteCrucibleSettlementOwed(entry = {}) {
+  const key = settlementKeyFor(entry);
+  noteSettlementOwed(key);
+  return key;
+}
 
 export function useCrucibleMetaStorage(storage) {
   injectedStorage = storage || null;
@@ -103,6 +152,7 @@ export function resetCrucibleMetaForTests() {
   memoryStore.clear();
   injectedStorage = null;
   injectedNow = null;
+  owedSettlements.clear();
   resetGhostRuntime();
 }
 
@@ -1013,7 +1063,21 @@ export function writeSwarmResume(record, storage = liveStorage()) {
 /**
  * Clear the slot. Returns true when there was nothing to clear or the clear landed.
  */
-export function clearSwarmResume(storage = liveStorage()) {
+export function clearSwarmResume(storage = liveStorage(), options = {}) {
+  // T12: a checkpoint is removed only after durable settlement. While a settlement
+  // write is pending (its retry still owed), the slot stays — survivalRun clears it
+  // on the same run:ended fan-out, after survivalResults' settle attempt
+  // (schedule init ranks 50 < 190), so this gate is what keeps a failed write from
+  // taking the checkpoint with it. `onlySeed` additionally refuses to clear a slot
+  // that now belongs to a different (newer) run.
+  if (options?.force !== true) {
+    for (const owner of owedSettlements.values()) if (owner === checkpointOwner) return false;
+  }
+  if (options && options.onlySeed != null) {
+    const current = swarmResumeFor(loadCrucibleMeta(storage), storage);
+    const wanted = Number(options.onlySeed) >>> 0;
+    if (current && (Number(current.seed) >>> 0) !== wanted) return false;
+  }
   const own = readResumeKey(storage);
   const bag = loadCrucibleMeta(storage);
   let ok = true;
@@ -2107,10 +2171,15 @@ function hangarEndedAt(value) {
   return String(value);
 }
 
-/** Same-seed attempts may share their end stamp. Allocate from this profile's settled runs. */
+/**
+ * Same-seed attempts may share their end stamp. Allocate from this profile's settled runs and
+ * from purses still owed by a failed write (T12): runSession mints at begin, before the queued
+ * settlement flushes, so an owed ordinal must not be handed to the new run.
+ */
 export function nextSwarmBankOrdinal(hangar) {
   let latest = 0;
-  for (const key of hangar.settledKeys) {
+  const settled = hangar && Array.isArray(hangar.settledKeys) ? hangar.settledKeys : [];
+  for (const key of [...settled, ...owedSettlements.keys()]) {
     const ordinal = Number(/^run:swarm-purse:(\d+):[01]$/.exec(key)?.[1]);
     if (Number.isSafeInteger(ordinal)) latest = Math.max(latest, ordinal);
   }
@@ -2133,6 +2202,19 @@ function hangarBankInput(result, run) {
   const ordinal = runSrc.telemetry?.swarmBankOrdinal;
   const swarmRunId = Number.isSafeInteger(ordinal) && ordinal > 0
     ? `swarm-purse:${ordinal}:${runSrc.telemetry.deepContinued === true ? 1 : 0}` : null;
+  // T12: runs with no purse ordinal (every non-Swarm ruleset) fell back to the
+  // content key seed:endedAt:wave:outcome, so a same-seed Again dying at the same
+  // tick collided with the settled key and its bank was refused as a duplicate.
+  // The runSession retire token is minted fresh per run (serial++ at begin), so
+  // token+seed+end-stamp is exact in-session. The serial restarts every page load,
+  // so the key also carries the old content key's wave and outcome: across
+  // sessions it is never weaker than the legacy key. Absent token: null — the
+  // legacy fallback key, unchanged.
+  const retireToken = Number.isSafeInteger(runSrc.retireToken) ? runSrc.retireToken : null;
+  const retireRunId = retireToken != null
+    ? `retire:${retireToken}:${src.seed != null ? src.seed : runSrc.seed}:${hangarEndedAt(src.endedAt) || 'na'}`
+      + `:${src.wave != null ? src.wave : (runSrc.wave ?? 0)}:${outcome || 'open'}`
+    : null;
   return {
     credits: bankableRunCredits(runSrc, src.credits ?? 0),
     // The window's middle seat: salvage the pilot already banked mid-run rides the run's
@@ -2151,7 +2233,7 @@ function hangarBankInput(result, run) {
     cashOut: isCircuit ? circuitComplete : src.cashOut === true,
     wavesCleared: src.wavesCleared != null ? src.wavesCleared : src.wave,
     wave: src.wave != null ? src.wave : runSrc.wave,
-    runId: src.runId ?? runSrc.runId ?? swarmRunId,
+    runId: src.runId ?? runSrc.runId ?? swarmRunId ?? retireRunId,
     seed: src.seed != null ? src.seed : runSrc.seed,
     endedAt: hangarEndedAt(src.endedAt),
   };
@@ -2164,14 +2246,22 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
   // and a 'practice' mode stamped into provided rules both land on the same truth here.
   const isPractice = recordRulesFor(result || {}, run || {}).mode === 'practice';
   const bankInput = isPractice ? null : hangarBankInput(result, run);
+  // T12 round 2: the owed-set keys for this attempt — the ordinary settle key,
+  // and the retire shape's (its bank input rides outcome 'aborted'). Practice
+  // has no bank input, so derive the same input the bank would have used.
+  const owedKey = settleKey(bankInput || hangarBankInput(result, run));
+  const retireKey = settleKey({
+    ...(bankInput || hangarBankInput(result, run)), outcome: 'aborted', cashOut: false,
+  });
   if (result?.stopReason === 'player_retired') {
     // Retire closes the run without a record or payout from its unbanked purse.
     // Salvage explicitly secured at a refit still comes home.
-    if (!bankInput || !(bankInput.securedCredits > 0)) return null;
+    if (!bankInput || !(bankInput.securedCredits > 0)) { noteSettlementLanded(retireKey); return null; }
     const bank = applyBank(loaded.hangar, { ...bankInput, outcome: 'aborted', cashOut: false });
-    if (bank.banked <= 0) return null;
+    if (bank.banked <= 0) { noteSettlementLanded(retireKey); return null; }
     const next = { ...loaded, hangar: bank.hangar };
-    if (!saveCrucibleMeta(next, storage)) return null;
+    if (!saveCrucibleMeta(next, storage)) { noteSettlementOwed(retireKey); return null; }
+    noteSettlementLanded(retireKey);
     return {
       profile: next,
       result: { bankedBounty: bank.banked, hangarBounty: bank.hangarBounty, cashOut: false },
@@ -2182,9 +2272,21 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
   // earns no unlocks. evaluateUnlocks also refuses a practice-shaped result on its own; this
   // gate is the one that can see the run-side flag.
   const bank = applyBank(loaded.hangar, bankInput);
+  // T12: applyBank only spends the settle key when the ending pays (banked or a
+  // paying fraction). A zero-fraction ending (aborted) left its key unspent, so a
+  // duplicate notification re-filed the whole record (history, lifetime, daily,
+  // cabinet) and the next Again re-read the same purse ordinal. Spend the exact
+  // key here for every non-practice settle — practice keeps bankInput null and
+  // spends nothing, as its door promises. Rewards are untouched: the key only
+  // ever refuses a replay of the same identity.
+  if (bankInput && !bank.duplicate) {
+    const key = settleKey(bankInput);
+    if (!bank.hangar.settledKeys.includes(key)) bank.hangar.settledKeys.push(key);
+  }
   // A delivered purse also spent its progression. Replaying the same terminal
   // receipt must not file a second record, consume the next tape or grant unlocks.
   if (bank.duplicate && bankInput?.runId != null) {
+    noteSettlementLanded(owedKey);
     return {
       profile: loaded,
       result: { bankedBounty: 0, hangarBounty: bank.hangarBounty, cashOut: bank.cashOut },
@@ -2211,7 +2313,9 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
   const byKey = { ...(records.byKey || {}) };
   byKey[key] = applyRecord(byKey[key], compact);
   const recordedAt = nowIso();
-  const tape = takeGhostTape();
+  // T12: peek, don't take — the tape is consumed only after the save lands, so a
+  // failed write retried later files the same ghost instead of losing it.
+  const tape = peekGhostTape();
   let ghosts = loaded.ghosts && loaded.ghosts.byHash ? loaded.ghosts : emptyGhosts();
   // SWARM-08 B5 — a Circuit ghost would replay without its route, so the tape is consumed but
   // never published as a reproduction of this run.
@@ -2356,7 +2460,9 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
     hangar: bank.hangar,
     lineMeta: lineMetaEval.lineMeta,
   };
-  if (!saveCrucibleMeta(next, storage)) return null;
+  if (!saveCrucibleMeta(next, storage)) { noteSettlementOwed(owedKey); return null; }
+  noteSettlementLanded(owedKey);
+  takeGhostTape();
   consumeQueuedDailyDateKey();
   // INF-040: the streak rides home on the result so the review surface can answer repeated
   // destructive overconfidence with advice — assisted flight, never a wager. There is no

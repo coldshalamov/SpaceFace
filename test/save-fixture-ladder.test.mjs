@@ -13,6 +13,7 @@ import { OLDEST_SUPPORTED_SAVE_VERSION } from '../src/save/saveVersionWindow.js'
 import { COORDINATE_SCHEMA } from '../src/core/coordinates.js';
 import { createGameState } from '../src/core/gameState.js';
 import { runMigrations, save } from '../src/save/saveSystem.js';
+import { fnv1a } from '../src/save/checksum.js';
 
 // Section validation reads the save owner's live state (registered random streams).
 if (!save.state) save.state = createGameState(47);
@@ -28,6 +29,9 @@ const LADDER = new Map([
   [30, 'v30.json'],
   [31, 'v31.json'],
   [32, 'v32.json'],
+  [33, 'v33.json'],
+  [34, 'v34.json'],
+  [35, 'v35.json'],
 ]);
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -81,6 +85,193 @@ test('every supported save version loads through the real chain and lands on the
     assert.equal(runMigrations(rerun, CURRENT_VERSION), true, `v${version}: re-run at current`);
     assert.deepEqual(rerun, prepared.data, `v${version}: re-running migrations must not mutate`);
   }
+});
+
+test('the v34 fixture migrates to v35 with an empty authored-point salvage ledger (FND-LIFE-65)', () => {
+  const raw = readFileSync(fixtureUrl('v34.json'), 'utf8');
+  const prepared = save._prepareEnvelopeString(raw);
+  assert.equal(prepared.ok, true, `v34 must prepare: ${prepared.reason || ''}`);
+  assert.equal(prepared.version, 34, 'prepare reports the version it migrated from');
+  assert.deepEqual(prepared.data.salvage?.points, {},
+    'v34 never wrote the authored-point ledger — the migration seeds it empty, untouched points re-roll authored');
+  // And the migration is pure: re-running the chain at current must not mutate.
+  const rerun = clone(prepared.data);
+  assert.equal(runMigrations(rerun, CURRENT_VERSION), true);
+  assert.deepEqual(rerun, prepared.data);
+});
+
+// FND-LIFE-65 repair: a checksum-valid but malformed salvage section must refuse
+// loudly as invalid_salvage through the real prepare lane — never validate and
+// then silently discard worked remainders at deserialize.
+function tamperedV35(mutateSalvage) {
+  const env = JSON.parse(readFileSync(fixtureUrl('v35.json'), 'utf8'));
+  mutateSalvage(env.data);
+  env.checksum = fnv1a(JSON.stringify(env.data)); // reseal exactly as the writer does
+  return JSON.stringify(env);
+}
+
+test('schema-less populated salvage ledger is refused as invalid_salvage (FND-LIFE-65 repair)', () => {
+  const raw = tamperedV35((data) => {
+    data.salvage = {
+      points: {
+        'sector_ceres_belt|zone_ceres_derelict|zone_ceres_derelict:sal0': { remaining: { cmdty_food: 1 } },
+      },
+    };
+  });
+  assert.deepEqual(save._prepareEnvelopeString(raw), { ok: false, reason: 'invalid_salvage' },
+    'a populated ledger without the recognized schema refuses the load');
+});
+
+test('present malformed salvage section is refused, not pre-replaced (FND-LIFE-65 repair)', () => {
+  const raw = tamperedV35((data) => { data.salvage = 42; });
+  assert.deepEqual(save._prepareEnvelopeString(raw), { ok: false, reason: 'invalid_salvage' },
+    'a present non-object salvage section reaches the validator and refuses');
+});
+
+test('content-free salvage ledger entry is refused as invalid_salvage (FND-LIFE-65 repair)', () => {
+  const raw = tamperedV35((data) => {
+    data.salvage = {
+      schema: 'spaceface.salvageSourceLedger.v1',
+      sources: {},
+      points: { 'sector_ceres_belt|zone_ceres_derelict|zone_ceres_derelict:sal0': {} },
+    };
+  });
+  assert.deepEqual(save._prepareEnvelopeString(raw), { ok: false, reason: 'invalid_salvage' },
+    'an entry with neither remaining nor pocket refuses the load');
+});
+
+// FND-LIFE-65 repair-2: the adjacent silent-discard shapes — malformed ledger
+// keys, unknown/non-object source records, whitespace pocket commodity ids —
+// each refuse as invalid_salvage through the same real prepare lane.
+test('malformed authored-point ledger keys are refused as invalid_salvage (FND-LIFE-65 repair-2)', () => {
+  const schema = 'spaceface.salvageSourceLedger.v1';
+  const notComposite = tamperedV35((data) => {
+    data.salvage = { schema, sources: {}, points: { 'bogus-key': { remaining: { cmdty_food: 1 } } } };
+  });
+  assert.deepEqual(save._prepareEnvelopeString(notComposite), { ok: false, reason: 'invalid_salvage' },
+    'a key normalizePointLedger would skip refuses the load');
+  const wrongZonePoint = tamperedV35((data) => {
+    data.salvage = {
+      schema, sources: {},
+      points: { 'sector_ceres_belt|zone_ceres_derelict|zone_other:sal0': { remaining: { cmdty_food: 1 } } },
+    };
+  });
+  assert.deepEqual(save._prepareEnvelopeString(wrongZonePoint), { ok: false, reason: 'invalid_salvage' },
+    'a point id outside its zone prefix refuses the load');
+});
+
+test('unknown or non-object source records are refused as invalid_salvage (FND-LIFE-65 repair-2)', () => {
+  const schema = 'spaceface.salvageSourceLedger.v1';
+  const unknownKey = tamperedV35((data) => {
+    data.salvage = {
+      schema, points: {},
+      sources: { 'salvage-point:bogus': { remainingPool: { cmdty_food: 1 } } },
+    };
+  });
+  assert.deepEqual(save._prepareEnvelopeString(unknownKey), { ok: false, reason: 'invalid_salvage' },
+    'a source key with no authored descriptor refuses the load');
+  const nonObjectRecord = tamperedV35((data) => {
+    data.salvage = {
+      schema, points: {},
+      sources: { 'salvage-point:sector_vesta_forge:zone_vesta_derelict:sal0': 42 },
+    };
+  });
+  assert.deepEqual(save._prepareEnvelopeString(nonObjectRecord), { ok: false, reason: 'invalid_salvage' },
+    'a non-object source record refuses the load');
+});
+
+test('whitespace-only pocket commodity id is refused as invalid_salvage (FND-LIFE-65 repair-2)', () => {
+  const raw = tamperedV35((data) => {
+    data.salvage = {
+      schema: 'spaceface.salvageSourceLedger.v1',
+      sources: {},
+      points: {
+        'sector_ceres_belt|zone_ceres_derelict|zone_ceres_derelict:sal0': {
+          remaining: { cmdty_food: 1 },
+          pocket: { commodityId: '   ', qty: 1, state: 'held' },
+        },
+      },
+    };
+  });
+  assert.deepEqual(save._prepareEnvelopeString(raw), { ok: false, reason: 'invalid_salvage' },
+    'a pocket claim the owner would trim to nothing refuses the load');
+});
+
+// FND-LIFE-65 repair-3: clonePlain discards isMesh bags and strips proto-family
+// keys BEFORE section validation — the raw salvage section must refuse those
+// shapes pre-clone in both prepare lanes instead of loading ledger-less.
+test('isMesh-bag points refuse as invalid_salvage before the clone (FND-LIFE-65 repair-3)', async () => {
+  const schema = 'spaceface.salvageSourceLedger.v1';
+  const bagLevel = tamperedV35((data) => {
+    data.salvage = { schema, sources: {}, points: { isMesh: { remaining: { cmdty_food: 1 } } } };
+  });
+  assert.deepEqual(save._prepareEnvelopeString(bagLevel), { ok: false, reason: 'invalid_salvage' },
+    'an isMesh marker where the points bag belongs refuses on the raw section');
+  assert.deepEqual(await save._prepareEnvelopeStringAsync(bagLevel), { ok: false, reason: 'invalid_salvage' },
+    'the yielded prepare twin refuses the same raw shape');
+  const nestedRecord = tamperedV35((data) => {
+    data.salvage = {
+      schema, points: {},
+      sources: {
+        'salvage-point:sector_vesta_forge:zone_vesta_derelict:sal0': {
+          remainingPool: { cmdty_food: 2 }, isMesh: true,
+        },
+      },
+    };
+  });
+  assert.deepEqual(save._prepareEnvelopeString(nestedRecord), { ok: false, reason: 'invalid_salvage' },
+    'an isMesh marker inside a known source record refuses pre-clone (post-clone it would vanish silently)');
+});
+
+test('proto-family source keys refuse as invalid_salvage before the clone (FND-LIFE-65 repair-3)', () => {
+  const schema = 'spaceface.salvageSourceLedger.v1';
+  const constructorKey = tamperedV35((data) => {
+    data.salvage = { schema, points: {}, sources: { constructor: { remainingPool: { cmdty_food: 1 } } } };
+  });
+  assert.deepEqual(save._prepareEnvelopeString(constructorKey), { ok: false, reason: 'invalid_salvage' },
+    'a constructor source key refuses on the raw section, not stripped silently');
+  const protoKey = tamperedV35((data) => {
+    data.salvage = JSON.parse('{"schema":"spaceface.salvageSourceLedger.v1","points":{},"sources":{"__proto__":{"remainingPool":{"cmdty_food":1}}}}');
+  });
+  assert.deepEqual(save._prepareEnvelopeString(protoKey), { ok: false, reason: 'invalid_salvage' },
+    'a __proto__ source key refuses on the raw section, not stripped silently');
+});
+
+// FND-LIFE-65 repair-4: the worker/campaign lane (_prepareValidatedEnvelope)
+// structured-clones, so no stock is lost there — but refusal must still be
+// lane-consistent with the clonePlain lanes for the same raw shapes.
+test('nested-marker source record refuses on the worker/campaign lane too (FND-LIFE-65 repair-4)', async () => {
+  const schema = 'spaceface.salvageSourceLedger.v1';
+  const tampered = tamperedV35((data) => {
+    data.salvage = {
+      schema, points: {},
+      sources: {
+        'salvage-point:sector_vesta_forge:zone_vesta_derelict:sal0': {
+          remainingPool: { cmdty_food: 2 }, isMesh: true,
+        },
+      },
+    };
+  });
+  const prepared = await save._prepareValidatedEnvelope({ env: JSON.parse(tampered), version: CURRENT_VERSION });
+  assert.deepEqual(prepared, { ok: false, reason: 'invalid_salvage' },
+    'the same nested-marker record the clone lanes refuse refuses here');
+});
+
+test('legitimate salvage records still load on the worker/campaign lane (FND-LIFE-65 repair-4)', async () => {
+  const env = JSON.parse(readFileSync(fixtureUrl('v35.json'), 'utf8'));
+  env.data.salvage = {
+    schema: 'spaceface.salvageSourceLedger.v1',
+    sources: {
+      'salvage-point:sector_vesta_forge:zone_vesta_derelict:sal0': { remainingPool: { cmdty_food: 2 } },
+    },
+    points: {
+      'sector_ceres_belt|zone_ceres_derelict|zone_ceres_derelict:sal0': { remaining: { cmdty_food: 1 } },
+    },
+  };
+  const prepared = await save._prepareValidatedEnvelope({ env, version: CURRENT_VERSION });
+  // Success spreads the prepared envelope (no ok flag); refusal carries ok:false.
+  assert.notEqual(prepared.ok, false, `legitimate records must load: ${prepared.reason || ''}`);
+  assert.deepEqual(prepared.data.salvage.points, env.data.salvage.points);
 });
 
 test('the pre-window v25 fixture is refused as older_version', () => {

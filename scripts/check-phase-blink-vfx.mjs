@@ -27,22 +27,31 @@ for (const hold of [0, 0.05, 0.12, 0.24, 0.48, 0.9]) {
   assert.ok(Math.abs(wantedRange(charge) - phaseBlinkRange(hold)) < 1e-6, `range drift at ${hold}`);
 }
 
-const pause = integrateClock(4, 4, 0.016);
+// Presented-time law: never clip an interval or substitute interface time.
+// A stall advances the full presented delta; residue expires in the consumer
+// by age >= duration, not by a clock-side drop. Pause steps 0; rewind flags.
+const pause = integrateClock(4, 4);
 assert.equal(pause.step, 0, 'a frozen sim does not advance the picture');
-assert.equal(pause.drop, false);
-const frame = integrateClock(1, 1 + 1 / 60, 0.5);
-assert.ok(Math.abs(frame.step - 1 / 60) < 1e-9, 'sim time wins over a stale wall dt');
-const hitch = integrateClock(1, 1.1, 0);
-assert.equal(hitch.step, 0.05, 'a hitch must not skip ignition');
-const stall = integrateClock(1, 2, 0);
-assert.equal(stall.drop, true);
-assert.equal(stall.step, 0);
-const rewind = integrateClock(5, 1, 0);
+assert.equal(pause.next, 4);
+assert.equal(pause.rewind, false);
+assert.equal(pause.drop, undefined, 'the retired drop flag is gone');
+const frame = integrateClock(1, 1 + 1 / 60);
+assert.ok(Math.abs(frame.step - 1 / 60) < 1e-9, 'the presented step is the sim step, unclipped');
+const hitch = integrateClock(1, 1.1);
+assert.ok(Math.abs(hitch.step - 0.1) < 1e-9, 'a hitch is never clipped to a wear limit');
+const stall = integrateClock(1, 2);
+assert.equal(stall.step, 1, 'a stall still advances presented time in full');
+assert.equal(stall.drop, undefined);
+const rewind = integrateClock(5, 1);
 assert.equal(rewind.rewind, true);
-const first = integrateClock(null, 3, 0.016);
+assert.equal(rewind.step, 0);
+assert.equal(rewind.next, 1);
+const first = integrateClock(null, 3);
 assert.equal(first.step, 0, 'the first sample only anchors the clock');
-const wall = integrateClock(null, NaN, 1 / 60);
-assert.ok(Math.abs(wall.step - 1 / 60) < 1e-9);
+assert.equal(first.next, 3);
+const noNow = integrateClock(2, NaN);
+assert.equal(noNow.next, 2, 'a missing presented sample keeps the previous time, never wall time');
+assert.equal(noNow.step, 0);
 
 let prev = -1;
 for (let i = 0; i <= 24; i += 1) {

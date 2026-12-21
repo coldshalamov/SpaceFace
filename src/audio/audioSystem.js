@@ -73,7 +73,6 @@ import {
 } from './bombAudio.js';
 import { bindFieldAudio, isFieldLoopKey } from './fieldAudio.js';
 import { bindCommissionCues } from './commissionCues.js';
-import { readAttachTowMass, resolveMasslineInstrument, resolveReelCompleteClick, resolveReelSeatStep } from './masslineInstrument.js';
 import {
   IMPACT_MATERIAL_PAIRS,
   IMPACT_PAIR_FAMILIES,
@@ -103,16 +102,9 @@ import { openingThrowPayoffWait } from '../onboarding/openingQuiet.js';
  * per run (ship|drone|freighter members). */
 const REMOTE_CANDIDATE_LANES = ['shipLike', 'freighters'];
 const _impactVoicePerformanceScratch = { force: 1, gainScale: 1, rateScale: 1 };
-import {
-  ELEMENTARY_WORKLET_VERSION,
-  SILENT_ELEMENTARY_VOICE,
-  buildElementaryVoiceGraph,
-  readPublishedThrottle,
-  readTetherLoad,
-  readDriveSpeed01,
-  resolveElementaryWorkletUrl,
-  stepElementaryVoices,
-} from './elementaryVoices.js';
+import { LINE_STRAIN_COOLDOWN_S, readPublishedThrottle } from './elementaryVoices.js';
+import * as elementary from './elementaryVoices.js';
+import * as sectorBeds from './sectorScoreBeds.js';
 import {
   resolveThemeMatrix,
   scoreStemWeights,
@@ -129,7 +121,15 @@ import {
   THEME_STEM_WEIGHTS,
   sectorBedToBandIntent,
 } from './themeMatrix.js';
-import { scoreNoteHz, PHASE_QUANTIZE_BARS, pitScoreRow, pitFadeSeconds } from './scoreDirector.js';
+import {
+  STATE_HOLD_S,
+  activeMusicDuck,
+  clearMusicDucks,
+  createScoreScheduler,
+  duckMusic,
+  heldMusicDuck,
+  stepMusicDuck,
+} from './scoreDirector.js';
 import { swarmRankTotal } from '../data/swarmRanks.js';
 import { SWARM_RULESET } from '../data/swarmRuleset.js';
 import { stuntBankTier, stuntGridTime, stuntLinkRate, stuntScoreBpm } from './stuntScore.js';
@@ -192,7 +192,6 @@ import { pickupHoldIsFull, successfulPickupAmount } from '../core/pickupAcceptan
 import { slotUnitsFit, unitsPerSlotForDef } from '../data/cargoSlots.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { SECTOR_PALETTE_CLASSES } from '../data/sectors.js';
-import { DRIVE_FAMILIES, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { CombatDoctrineId } from '../ai/combatDoctrine.js';
 import { createBandBedRuntime } from './bandBeds.js';
 import {
@@ -216,6 +215,15 @@ import {
   resolveLadderBinding,
   attachSampleLayer,
 } from './sampleLibrary.js';
+import {
+  audioSessionGeneration,
+  bumpAudioSessionGeneration,
+  cancelPendingVoices,
+  cancelQueuedNotices,
+  createAudioSession,
+  releaseOneShotVoices,
+  replaceAudioSession,
+} from './sessionVoices.js';
 
 // Sync-read options for the 0.1 s / 0.05 s cadence loops — entityNeedsExactAudio reads
 // fields synchronously, so one shared options object serves every call site.
@@ -319,14 +327,27 @@ export const AUDIO_UNLOCK_EVENTS = Object.freeze(['pointerdown', 'pointerup', 't
 const AUDIO_UNLOCK_LISTENER_OPTIONS = Object.freeze({ capture: true, passive: true });
 
 // --- music ---
-const XFADE_S = 2.5;
-const XFADE_COMBAT_S = 1.0;
-const STATE_HOLD_S = 1.5;       // hysteresis
+// scoreDirector owns the score: the one note scheduler, the instruments and the duck requests. Its
+// theme inputs are passed in because themeMatrix imports scoreDirector.
+export { SCHEDULE_AHEAD_S, SCHEDULE_TICK_MS, STEM_SEQUENCER_BY_KEY, stemSequencerName } from './scoreDirector.js';
+export { ENGINE_FAMILY_AUDIO, resolveEngineAudioIdentity } from './elementaryVoices.js';
+const score = createScoreScheduler({
+  STEM_KEYS,
+  MUSIC_STEMS,
+  THEME_STEM_WEIGHTS,
+  scoreStemWeights,
+  TRAVEL_MOTIF,
+  COMBAT_MOTIF,
+  STATION_MOTIF,
+  WANTED_MOTIF,
+  BOSS_MOTIF,
+  MOTIF_STEPS_PER_BAR,
+  motifPhraseBars,
+  noteToHz,
+  getNoiseBuffer,
+});
 const IN_COMBAT_WINDOW = 6;     // s since last damage counts as "in combat"
 const MUSIC_RECOMPUTE_S = 0.1;  // analysis cadence; state changes still have 1.5s hysteresis
-export const SCHEDULE_AHEAD_S = 0.6;
-export const SCHEDULE_TICK_MS = 100;
-const STEM_STOP_FADE_S = 0.08;
 const LOOP_POSITION_UPDATE_S = 0.05; // AudioParam smoothing already runs over this window
 const LOOP_HEARING_RELEASE_S = 0.5;  // grace before a culled loop releases its node graph
 export const BULLET_TIME_AUDIO = Object.freeze({
@@ -363,36 +384,9 @@ export const COMMS_DUCK = Object.freeze({
   defaultS: 1.5,
   releasePadS: 0.45,
 });
-// target stem weights per music state. PQ-158.03: the adaptive matrix owns these.
-const STEM_WEIGHTS = {
-  calm:   THEME_STEM_WEIGHTS.travel,
-  tense:  THEME_STEM_WEIGHTS.wanted,
-  combat: THEME_STEM_WEIGHTS.combat,
-  docked: THEME_STEM_WEIGHTS.station,
-  travel: THEME_STEM_WEIGHTS.travel,
-  wanted: THEME_STEM_WEIGHTS.wanted,
-  station: THEME_STEM_WEIGHTS.station,
-  boss:   THEME_STEM_WEIGHTS.boss,
-};
-
-/**
- * X4 P0 — one sequencer per stem key. The dispatch used to list A–D only while STEM_KEYS carried
- * E, so a boss fight raised a gain node no oscillator fed. This map is the contract: every key in
- * STEM_KEYS must name a real `_seq*` method, and the focused test proves each one starts voices.
- */
-export const STEM_SEQUENCER_BY_KEY = Object.freeze({
-  A: '_seqCalm',
-  B: '_seqTense',
-  C: '_seqCombat',
-  D: '_seqDocked',
-  E: '_seqBoss',
-});
-
-export function stemSequencerName(key) {
-  return Object.prototype.hasOwnProperty.call(STEM_SEQUENCER_BY_KEY, key)
-    ? STEM_SEQUENCER_BY_KEY[key]
-    : null;
-}
+// Bus events that end one run and open the next (or the menu). The state they fire over still
+// describes the outgoing run.
+const RUN_BOUNDARIES = Object.freeze(['game:new', 'game:newGame', 'game:exitToMenu']);
 
 /**
  * Is this entity a boss BODY (the thing that owns the boss music)? Mirrors the boss marks in
@@ -436,33 +430,6 @@ export const SUSTAINED_BEAM_RECIPE_IDS = Object.freeze(new Set([
 ]));
 
 const SILENT_LISTENER_POS = Object.freeze({ x: 0, z: 0 });
-
-// Propulsion is a gameplay contract, but its *voice* is presentation-only. Each family keeps the
-// spec's tier fundamentals (55/78/110/65 Hz) while changing harmonic weight, air and sub response.
-// That makes a gravimetric interceptor, a pulse-plate barge and a torch capital identifiable even
-// before their silhouette is read. The values stay inside the existing engine-bus budget.
-export const ENGINE_FAMILY_AUDIO = Object.freeze({
-  [DRIVE_FAMILIES.REACTION]: Object.freeze({
-    family: DRIVE_FAMILIES.REACTION, osc1: 'sawtooth', osc2: 'sine', harmonic: 1,
-    detune: 6, noiseMult: 1, noiseHzMult: 1, subMult: 1, humMult: 1,
-  }),
-  [DRIVE_FAMILIES.GRAVIMETRIC]: Object.freeze({
-    family: DRIVE_FAMILIES.GRAVIMETRIC, osc1: 'triangle', osc2: 'sine', harmonic: 2,
-    detune: -7, noiseMult: 0.18, noiseHzMult: 1.9, subMult: 0.55, humMult: 0.82,
-  }),
-  [DRIVE_FAMILIES.PULSE_PLATE]: Object.freeze({
-    family: DRIVE_FAMILIES.PULSE_PLATE, osc1: 'square', osc2: 'triangle', harmonic: 0.5,
-    detune: 3, noiseMult: 0.65, noiseHzMult: 0.72, subMult: 1.65, humMult: 0.74,
-  }),
-  [DRIVE_FAMILIES.TORCH]: Object.freeze({
-    family: DRIVE_FAMILIES.TORCH, osc1: 'sawtooth', osc2: 'sawtooth', harmonic: 0.5,
-    detune: 11, noiseMult: 1.8, noiseHzMult: 0.78, subMult: 1.9, humMult: 0.88,
-  }),
-  [DRIVE_FAMILIES.SAIL]: Object.freeze({
-    family: DRIVE_FAMILIES.SAIL, osc1: 'triangle', osc2: 'sine', harmonic: 1.5,
-    detune: 0, noiseMult: 0.1, noiseHzMult: 2.2, subMult: 0.35, humMult: 0.62,
-  }),
-});
 
 export const DOCTRINE_AUDIO_SIGNATURES = Object.freeze({
   [CombatDoctrineId.INTERCEPTOR_FLYBY]: Object.freeze({
@@ -544,7 +511,7 @@ export const FIRST_HOUR_AUDIO_SIGNATURES = Object.freeze({
   }),
   masslineStrain: Object.freeze({
     sourceEvent: 'tether:nearBreak', semanticId: 'presentation.tether.near_break',
-    recipeId: 'sfx_tether_strain_creak', priority: 0.88, cooldownS: 0.65,
+    recipeId: 'sfx_tether_strain_creak', priority: 0.88, cooldownS: LINE_STRAIN_COOLDOWN_S,
     register: 'strained-mid', warning: true,
   }),
   masslineBreak: Object.freeze({
@@ -609,17 +576,6 @@ function invalidateBusGainCache(rt, key) {
   if (cache) delete cache[key];
 }
 
-function activeMusicDuckFromReqs(rt, nowS) {
-  const reqs = rt && rt._musicDuckReqs;
-  if (!reqs || reqs.length === 0) return 1;
-  let gain = 1;
-  for (let i = 0; i < reqs.length; i++) {
-    const r = reqs[i];
-    if (r && nowS < r.endS && r.gain < gain) gain = r.gain;
-  }
-  return Math.max(0.25, gain);
-}
-
 /** Event-driven slow-time mix over pooled graph nodes. UI/comms never enter `filters`. */
 export function applyBulletTimeAudioTreatment(rt, requestedActive, muted = false) {
   if (!rt) return;
@@ -661,9 +617,7 @@ export function applyBulletTimeAudioTreatment(rt, requestedActive, muted = false
     }
   }
   if (rt.musicBus && rt.musicBus.gain) {
-    const activeDuck = activeMusicDuckFromReqs(rt, now);
-    const liveDuck = Number.isFinite(rt._musicDuckLive) ? rt._musicDuckLive : 1;
-    const musicDuck = Math.min(activeDuck, liveDuck);
+    const musicDuck = heldMusicDuck(rt, now);
     const commsDuck = Number.isFinite(rt._commsDuckLive) ? rt._commsDuckLive : 1;
     const target = Math.max(0.0001, (rt._musicBase || 0.0001) * rt._bulletTimeMusicMult * musicDuck * commsDuck);
     try {
@@ -673,20 +627,6 @@ export function applyBulletTimeAudioTreatment(rt, requestedActive, muted = false
     } catch (_) { try { rt.musicBus.gain.value = target; } catch (__) {} }
     invalidateBusGainCache(rt, 'music');
   }
-}
-
-export function resolveEngineAudioIdentity(entity) {
-  let profile = null;
-  try { profile = resolvePropulsionProfile(entity); } catch (_) { profile = null; }
-  const family = profile && ENGINE_FAMILY_AUDIO[profile.family]
-    ? profile.family
-    : DRIVE_FAMILIES.REACTION;
-  const voice = ENGINE_FAMILY_AUDIO[family];
-  const derived = entity && entity.data && entity.data.derived;
-  const mass = Math.max(1, Number(entity && entity.mass) || Number(derived && derived.mass) || 1);
-  const massClass = mass >= 110 ? 'heavy' : mass <= 32 ? 'light' : 'medium';
-  const massNorm = clamp(mass / 120, 0.55, 1.8);
-  return { family, driveId: profile && profile.id || null, mass, massClass, massNorm, voice };
 }
 
 function doctrineIdForOwner(state, payload) {
@@ -2948,6 +2888,11 @@ export const audio = {
 
     // Runtime container (transient, never serialized — ARCHITECTURE §3.14).
     const rt = this.state.audioRuntime = this.state.audioRuntime || {};
+    // Everything one run owns starts from the same record a session boundary assigns. The bag can
+    // be reused across a re-init, so work captured by the previous runtime is retired too.
+    bumpAudioSessionGeneration(rt);
+    Object.assign(rt, createAudioSession());
+    this._minimalActionLastTick = null;
     rt.ctx = null;
     rt.masterGain = null; rt.limiter = null; rt.sfxBus = null; rt.musicBus = null;
     rt.voices = [];               // active one-shot voices (cap = the preset's one-shot pool)
@@ -2973,9 +2918,6 @@ export const audio = {
     rt._shellPool = new Map();
     rt.stems = { A: null, B: null, C: null, D: null, E: null };
     rt.stemGains = { A: null, B: null, C: null, D: null, E: null };
-    rt.musicState = 'calm';
-    rt.threat = 0;
-    rt.alarms = { lowShield: false, lowHull: false };
     rt._caches = {};              // noise buffer + distortion curves
     // A re-init replaces the sample runtime wholesale; dispose the old one first so in-flight
     // fetch/decode work from the previous generation cannot populate a dead store.
@@ -2985,17 +2927,9 @@ export const audio = {
     rt._threatEar = null;
     rt._samples = createSampleRuntime(); // PQ-158.00 sample library (promise-driven, never per-frame)
     rt._nextVoiceId = 1;
-    rt._lastDamageT = -1e9;       // sim-time of last player damage (for inCombatRecent)
-    rt._stateSince = 0;          // wallclock when current music state started
-    rt._pendingState = null; rt._pendingSince = 0;
     rt._musicStarted = false;
-    rt._musicDuckReqs = [];       // live music duck requests {source, gain, endS, endWall}; folded in by _applySettings
-    rt._musicDuckLive = 1;        // smoothed duck level _applySettings multiplies into the music target
     rt._paused = false;           // set by sim:pause, cleared by sim:resume (gate sim-driven audio)
-    rt._alarmNext = { lowShield: 0, lowHull: 0 }; // next scheduled beep time (ctx.currentTime)
-    rt._alarmFlip = { lowShield: false };
     rt._listenerPose = { x: 0, z: 0, rot: 0 };
-    rt._listenerId = null;
     rt._lifecycleSuspended = false;
     rt._lifecycleReason = null;
     rt._resumeAfterLifecycle = false;
@@ -3003,12 +2937,7 @@ export const audio = {
     rt._resumePromise = null;
     rt._contextEverRan = false;
     rt._contextStateChangeHandler = null;
-    rt._wantBeam = {};            // owners desiring a beam loop (started on resume)
-    rt._wantBeamLife = {};
-    rt._wantMining = null;        // { minerId, targetId } desired mining loop
     rt._pickupHoldFull = pickupHoldIsFull(this.state.player && this.state.player.cargo);
-    rt._pickupHoldRefusedUnit = 0;
-    rt._wantDrillGrind = false;   // state-derived deep-drill bed (survives AudioContext resume)
     rt._docked = false;           // station-interior latch (set by dock:docked; reconciled at boundaries)
     rt._dockStationId = null;
     // Wall-clock cue offsets (dock/respawn/vent chimes, hum teardown) ride _defer() so a session
@@ -3030,58 +2959,23 @@ export const audio = {
     rt._mineHeatCritical = false; // latched so the whine/relief fire once per transition
     rt._mineMachineState = Object.create(null); // machineId -> last starved-ness (once per transition)
     rt._mineVoices = [];          // synthesized mine one-shots awaiting GC
-    rt._musicDirty = true;
-    rt._nextMusicScan = 0;
-    rt._loopPositionDirty = true;
-    rt._nextLoopPositionUpdate = 0;
     rt._musicThreatScratch = [];
     rt._musicWorkScratch = [];
     // SF-297 committed-threat ledger: the last observed hostile commitment to the player, so the
     // committed-clear release fires only after a poll actually saw a commitment (fresh loads,
     // quiet sectors, and sector changes never exhale).
     rt._musicCommitScratch = [];
-    rt._committedHostiles = 0;
-    rt._committedArmed = false;
     // First-hour identity + mix hierarchy (cosmetic audio only — never mutates gameplay).
     rt._priorityBus = createCuePriorityBus();
     rt._priorityEngineProbe = { role: 'engineLoop', loop: true };
     rt._priorityWeaponProbe = { role: 'weaponLoop', loop: true };
     rt._priorityDuckEngine = 1;
     rt._priorityDuckWeapon = 1;
-    rt._criticalSquelchUntilMs = 0;
-    rt._playerCriticalSquelchUntilMs = 0;
-    rt._engineTier = 'idle';
-    rt._engineTierSince = 0;
-    rt._engineIdentityEntity = null;
-    rt._engineIdentityDriveId = null;
-    rt._engineIdentityMass = NaN;
-    rt._engineIdentityFlightClass = null;
-    rt._engineIdentity = null;
-    rt._activeCombatEncounters = new Set();
-    rt._doctrineThreatUntil = -1e9;
-    rt._lastDoctrineCueAt = -1e9;
-    rt._lastAccelTransitionMs = 0;
-    rt._lastTrafficBlipAt = 0;
-    rt._lastMachineryAt = 0;
-    rt._signatureLastAt = Object.create(null);
-    rt._shieldBlipLastAtS = -Infinity;
-    rt._shieldBlipLastTick = -Infinity;
-    rt._lastSquelchEndTime = 0;
-    rt._themeSectorId = null;
-    rt._themeFactionId = null;
-    rt._themeMatrix = null;
-    rt._weightDuckEnvelope = null;
-    rt._masslineReelLastTick = -1e9;
     rt._environmentClass = 'void';
     // Hull occlusion stub: one shared lowpass per physical bus; `_syncEnvironmentMix` owns the
     // cutoff. Voices route through it only when positional AND the listener is interior.
     rt._occlusionFilters = null;
     rt._occlusionCutHz = 19000;
-    // Critical comms own the ear: world buses bow for the phrase (audio-clock envelope).
-    rt._commsDuckUntilS = 0;
-    rt._commsDuckGain = COMMS_DUCK.gain;
-    rt._commsDuckLive = 1;
-    rt._commsPhrases = [];
     // The pressure bed stays attached to the combat bus throughout flight.
     rt._pressureNoise = null; rt._pressureFilter = null; rt._pressureGain = null;
     rt._pressureSub = null; rt._pressureSubGain = null;
@@ -3091,9 +2985,6 @@ export const audio = {
     rt._busLevels = null;
     rt._busFeed = { engine: 0, ambient: 0, combat: 0, ui: 0, comms: 0, music: 0, sfx: 0 };
     rt._mixLedger = { cap: PRESSURE_MIX.ledgerCap, head: 0, n: 0, nextAt: 0, entries: null };
-    rt._heardAudioTick = -1;
-    rt._heardRecipes = new Set();
-    rt._impactVoiceMarks = new Map();
     rt.sidechainDuck = 1;
     rt._busGainCache = null;      // last settings-derived bus gain written per bus
     rt._bedTargetCache = null;    // last brake/tether bed target written per param
@@ -3101,23 +2992,11 @@ export const audio = {
     rt._bulletTimePitch = 1;
     rt._bulletTimeMusicMult = 1;
     rt._bulletTimeFilters = [];
-    // --- psychoacoustic drama layer ---
-    rt._hush = null;               // active breathless-moment envelope (see HUSH / hushGainAt)
-    rt._lastWhipMs = -1e9;         // wallclock of last near-miss whip-crack (min-gap collapse)
-    rt._breachActive = false;      // hysteresis latch for resolveBreachState
-    rt._breachIntensity = 0;       // smoothed 0..1 muffle depth
+    // --- psychoacoustic drama layer (graph side; its latches are session state) ---
     rt._breachCutHz = HULL_BREACH_MIX.openHz; // last low-pass target written (skip rewrites)
-    rt._breachNextGroanS = 0;      // ctx.currentTime of next scheduled stress groan
     rt._breachFilters = [];        // per-bus low-pass nodes, built with the graph
     rt._breachBed = null;          // {noise, noiseGain, sub, subGain} conduction bed
-    rt._chargeWhineUntilS = 0;     // ctx.currentTime: one heavy spool at a time
-    rt._railgunSpoolVoices = null; // live spool voices (whine + ready + reduced-rate railgun)
-    rt._railgunSpoolOwnerId = null;
-    rt._railgunSpoolWeaponId = null;
-    rt._fireHeldPrev = false;      // input.fire edge detect for the dead-trigger clack
-    if (rt.bandBed && typeof rt.bandBed.destroy === 'function') rt.bandBed.destroy();
-    rt.bandBed = null;
-    rt._bandBedIntent = { active: false, reason: 'not-tuned' };
+    sectorBeds.destroySectorBeds(rt);
     this.rt = rt;
     // Fixed per picture preset: the pool table is read once here (and again on an explicit
     // preset change), never re-sized under load.
@@ -3609,9 +3488,7 @@ export const audio = {
       this._emitNamedCaption(saleCaption(p));
     });
     const onSectorEnter = (p) => {
-      rt._activeCombatEncounters.clear();
-      rt._doctrineThreatUntil = -1e9;
-      this._sessionBoundaryReset();
+      this._replaceSession('sector:enter');
       this._applyThemeMatrix(p && p.sectorId);
       this._markMusicDirty();
     };
@@ -3642,7 +3519,11 @@ export const audio = {
       // Player-only (NPCs spam this).
       if (p && p.shipId === this.state.playerId) this.play('sfx_boost_whoosh', { gain: 0.35 });
     });
-    bus.on('ship:boostStop', (p) => {});
+    bus.on('ship:boostStop', (p) => {
+      // Boost release (fh2-refvid-03 §6): the boost sample slowed well under unity is a short
+      // falling turbine — boost-off is heard the instant it happens. Player-only, like start.
+      if (p && p.shipId === this.state.playerId) this.play('sfx_boost_whoosh', { gain: 0.28, rate: 0.62 });
+    });
     // Route handoff commits the autopilot brake once per leg approach (routeFollower).
     bus.on('nav:routeBrake', (p) => this._onRouteBrake(p));
     bus.on('ship:dash', (p) => {
@@ -3899,8 +3780,7 @@ export const audio = {
     bus.on('bulletTime:start', () => this._setBulletTimeAudio(true));
     bus.on('bulletTime:end', () => this._setBulletTimeAudio(false));
     bus.on('band:bed', (intent = {}) => {
-      rt._bandBedIntent = { ...intent };
-      if (rt.bandBed) rt.bandBed.setIntent(rt._paused ? { active: false, reason: 'pause' } : rt._bandBedIntent);
+      sectorBeds.tuneRadioBed(rt, intent);
     });
     bus.on('settings:changed', (p) => {
       // A picture preset is a deliberate boot-scale choice, not load adaptivity: re-read the
@@ -3917,6 +3797,8 @@ export const audio = {
         if (rt.ctx?.state === 'running' && !rt._elemToken && !rt._resumePromise) {
           this._prepareElementaryVoices();
         }
+        // Mute ends what is mid-flight, so unmuting a second later does not replay its tail.
+        if (this._isMuted()) releaseOneShotVoices(rt, this._voiceHooks());
         this._applySettings();
         this._setBulletTimeAudio(!!rt._bulletTimeAudioActive);
       }
@@ -3987,23 +3869,17 @@ export const audio = {
     // must be reconciled from the restored state or the station hum follows the player into
     // open space for the rest of the session.
     bus.on('save:loaded', () => {
-      rt._activeCombatEncounters.clear();
-      rt._doctrineThreatUntil = -1e9;
-      this._sessionBoundaryReset();
+      this._replaceSession('save:loaded');
       // A save restored mid-boss has no spawn event to replay: seed the latch from the live
       // entities once, so the boss stem follows the fight across the load.
       this._seedBossLatchFromState();
       this._applySettings();
       this._markMusicDirty();
     });
-    // A fresh run can never begin docked; these fire while the previous session's (possibly
-    // docked) state is still live, so force the latch open rather than reconcile from state.
-    bus.on('game:new', () => this._sessionBoundaryReset({ forceUndock: true }));
-    bus.on('game:newGame', () => this._sessionBoundaryReset({ forceUndock: true }));
-    // Quit-to-menu leaves state.ui.docked stale (nothing emits dock:undocked and nothing clears
-    // it until the next run) — force the latch open so the station hum cannot follow the player
-    // onto the main menu.
-    bus.on('game:exitToMenu', () => this._sessionBoundaryReset({ forceUndock: true }));
+    // These fire while the previous session's (possibly docked, possibly cruising) state is still
+    // live, so `_replaceSession` forces both latches open rather than reading them back from it.
+    // game:newGame is the older alias of game:new; replaceAudioSession collapses the pair.
+    for (const event of RUN_BOUNDARIES) bus.on(event, () => this._replaceSession(event));
     bus.on('game:started', () => { /* context already (or soon) created on gesture */ });
     bindMinimalActionAudio(this, bus);
     bindBombAudio(this, bus);
@@ -4040,10 +3916,7 @@ export const audio = {
   },
 
   destroy() {
-    this._instructorLastText = '';
-    this._instructorLastAtS = -Infinity;
-    this._instructorClearAt = -Infinity;
-    this._instructorChain = Promise.resolve();
+    this._dropInstructorQueue();
     const rt = this.rt;
     if (!rt || rt._destroyed) return;
     rt._lifecycleSuspended = true;
@@ -4067,8 +3940,7 @@ export const audio = {
     rt._threatEar?.destroy();
     rt._threatEar = null;
     this._teardownMine();
-    if (rt.bandBed && typeof rt.bandBed.destroy === 'function') rt.bandBed.destroy();
-    rt.bandBed = null;
+    sectorBeds.destroySectorBeds(rt);
     if (rt._environmentMix && typeof rt._environmentMix.destroy === 'function') rt._environmentMix.destroy();
     rt._environmentMix = null;
     // Decoded buffers + in-flight fetch/decode work must not survive the runtime — dispose()
@@ -4185,94 +4057,18 @@ export const audio = {
     this._resumeAudioContext(false, true);
   },
 
+  // The context stopping rests both procedural owners: the engine and Line renderer, then the score.
   _pauseMusicSchedulers() {
-    const rt = this.rt;
-    if (!rt) return;
-    rt._elemToken = null;
-    if (rt._elemNode) this._renderElementaryGraph(SILENT_ELEMENTARY_VOICE);
-    const stems = rt.stems;
-    if (!stems) return;
-    for (const key of STEM_KEYS) {
-      const stem = stems[key];
-      if (stem && typeof stem.pauseScheduler === 'function') stem.pauseScheduler();
-    }
+    if (!this.rt) return;
+    elementary.suspendElementaryVoices(this);
+    score.pauseMusicSchedulers(this);
   },
-
-  _resumeMusicSchedulers() {
-    const stems = this.rt && this.rt.stems;
-    if (!stems) return;
-    this._syncPitScore(true);
-    for (const key of STEM_KEYS) {
-      const stem = stems[key];
-      if (this.rt._stemIdle && this.rt._stemIdle[key]) continue;
-      if (stem && typeof stem.resumeScheduler === 'function') stem.resumeScheduler();
-    }
-  },
-
-  // THE EAR: land stem faders on the incoming stem's musical grid and keep inaudible stems from
-  // scheduling voices. `quantizeBars` 0 applies now (continuous intensity riding).
+  _resumeMusicSchedulers() { return score.resumeMusicSchedulers(this); },
   _applyStemTargets(w, timeConstant, quantizeBars) {
-    const rt = this.rt, ctx = rt && rt.ctx;
-    if (!ctx || !w) return;
-    const t = ctx.currentTime;
-    let lead = 'A';
-    for (const key of ['B', 'C', 'D', 'E']) if ((w[key] || 0) > (w[lead] || 0)) lead = key;
-    const leadStem = rt.stems && rt.stems[lead];
-    let at = t;
-    if (quantizeBars > 0 && leadStem && typeof leadStem.nextBoundary === 'function') {
-      const boundary = leadStem.nextBoundary(quantizeBars);
-      if (Number.isFinite(boundary) && boundary >= t && boundary - t <= 4) at = boundary;
-      rt._stemLandAt = at;
-    } else if (rt._stemLandAt > t) {
-      // Intensity riding never cancels a phrase-quantised change still waiting on its downbeat.
-      at = rt._stemLandAt;
-    }
-    rt._stemTargets = rt._stemTargets || {};
-    rt._stemIdle = rt._stemIdle || {};
-    rt._stemQuietSince = rt._stemQuietSince || {};
-    for (const key of STEM_KEYS) {
-      const g = rt.stemGains[key]; if (!g) continue;
-      const target = Math.max(0.0001, w[key] || 0);
-      rt._stemTargets[key] = target;
-      const stem = rt.stems && rt.stems[key];
-      if (target > 0.002) {
-        rt._stemQuietSince[key] = null;
-        if (rt._stemIdle[key]) {
-          rt._stemIdle[key] = false;
-          if (!rt._paused && stem && typeof stem.resumeScheduler === 'function') stem.resumeScheduler();
-        }
-      } else if (rt._stemQuietSince[key] == null) {
-        rt._stemQuietSince[key] = at;
-      }
-      try {
-        g.gain.cancelScheduledValues(at);
-        g.gain.setTargetAtTime(target, at, timeConstant);
-      } catch (_) { try { g.gain.value = target; } catch (__) {} }
-    }
+    return score.applyStemTargets(this, w, timeConstant, quantizeBars);
   },
-
-  _idleQuietStems() {
-    const rt = this.rt, ctx = rt && rt.ctx;
-    if (!ctx || !rt._stemQuietSince) return;
-    for (const key of STEM_KEYS) {
-      const since = rt._stemQuietSince[key];
-      if (since == null || rt._stemIdle[key] || ctx.currentTime - since < XFADE_S * 2) continue;
-      const stem = rt.stems && rt.stems[key];
-      if (stem && typeof stem.pauseScheduler === 'function') stem.pauseScheduler();
-      rt._stemIdle[key] = true;
-    }
-  },
-
-  _stopMusicSchedulers() {
-    const rt = this.rt;
-    const stems = rt && rt.stems;
-    if (!stems) return;
-    for (const key of STEM_KEYS) {
-      const stem = stems[key];
-      if (stem && typeof stem.stop === 'function') stem.stop();
-      stems[key] = null;
-    }
-  },
+  _idleQuietStems() { return score.idleQuietStems(this); },
+  _stopMusicSchedulers() { return score.stopMusicSchedulers(this); },
 
   _bindContextState(ctx) {
     const rt = this.rt;
@@ -4554,9 +4350,7 @@ export const audio = {
     rt._busGainCache = null;
     rt._bedTargetCache = null;
     rt._bulletTimeFilters = [engineSlowFilter, ambientSlowFilter, combatSlowFilter];
-    if (rt.bandBed) rt.bandBed.destroy();
-    rt.bandBed = createBandBedRuntime(ctx, ambientBus);
-    rt.bandBed.setIntent(rt._paused ? { active: false, reason: 'pause' } : rt._bandBedIntent);
+    sectorBeds.mountSectorBeds(rt, createBandBedRuntime(ctx, ambientBus));
 
     getNoiseBuffer(ctx, rt._caches); // pre-build the shared noise buffer
 
@@ -4807,20 +4601,24 @@ export const audio = {
   // SFX one-shots and UI cues keep working (menus need feedback). Idempotent.
   _onPause(paused) {
     const rt = this.rt;
+    const edge = !!paused !== !!rt._paused;
     rt._paused = !!paused;
     // A duck must not survive a pause: the bus goes silent, and resume starts from full level.
-    rt._musicDuckReqs = [];
-    rt._musicDuckLive = 1;
+    // Only a real edge clears it. Opening a screen re-runs this with nothing changed, and a dock
+    // that opens its screen must not cut the duck the dock itself just asked for.
+    if (edge) clearMusicDucks(rt);
     if (paused) {
       if (rt._threatEar) rt._threatEar.update(this.state, null, false);
       // Sustained combat/work loops ride buses the pause path does not duck — end them and drop
       // the desire flags so _frame cannot resurrect them under the menu. A beam still firing
       // re-arms through combat:fire on the first resumed tick; drillGrind re-derives from state.
       this._endDesiredLoops();
+      // The drive and the Line go quiet with the beds. `_wantCruise` stands, so _frame restarts a
+      // cruise that is still running when play returns.
+      this._stopCruiseLoop();
+      elementary.quietLineVoices(this);
     }
-    if (rt.bandBed) {
-      rt.bandBed.setIntent(paused ? { active: false, reason: 'pause' } : rt._bandBedIntent);
-    }
+    sectorBeds.syncSectorBeds(rt);
     // Screen `drill` reaches here as an ordinary pausing screen. Nothing below changes for it —
     // the music bus SHOULD go to zero inside the rock (law §8) — but the mine's own bed lives on
     // `ambientBus`, which neither branch touches, so it plays straight through the pause.
@@ -4857,7 +4655,8 @@ export const audio = {
         rt.musicBus.gain.cancelScheduledValues(t);
         rt.musicBus.gain.setValueAtTime(Math.max(0.0001, rt.musicBus.gain.value), t);
         rt.musicBus.gain.linearRampToValueAtTime(
-          mine.musicSilenced ? 0.0001 : Math.max(0.0001, (rt._musicBase || 0.5) * (rt._bulletTimeMusicMult || 1)),
+          mine.musicSilenced ? 0.0001 : Math.max(0.0001,
+            (rt._musicBase || 0.5) * (rt._bulletTimeMusicMult || 1) * (rt._musicDuckLive ?? 1)),
           t + 0.4);
       } catch (_) {}
       // Flight beds may not exist yet if the first unlock was on the main menu.
@@ -4883,7 +4682,7 @@ export const audio = {
       } catch (_) { try { gainNode.gain.value = 0.0001; } catch (__) {} }
     };
     silence(rt.brakeGain);
-    if (rt._elemNode) this._renderElementaryGraph(SILENT_ELEMENTARY_VOICE);
+    elementary.silenceElementaryVoices(this);
     if (rt._breachBed) {
       silence(rt._breachBed.noiseGain);
       silence(rt._breachBed.subGain);
@@ -5292,6 +5091,7 @@ export const audio = {
     voice.mixFamily = mixFamily;
     voice.mixRank = mixRank;
     voice.dist = heardDist;
+    voice.gunFamily = null;
     voice.primary = !!opts.primary;
     voice.critical = !!opts.critical;
     voice.warning = !!opts.warning;
@@ -5814,14 +5614,40 @@ export const audio = {
       }
       return;
     }
-    this.play(signature.recipeId, {
+    const playerGun = p.ownerId != null && p.ownerId === this.state.playerId;
+    const family = playerGun && (weaponIdentity(p.weaponId)?.picture.family || signature.recipeId);
+    const voice = this.play(signature.recipeId, {
       position: cueOrigin,
       gain: signature.gain,
       rate: Number.isFinite(signature.rate) ? signature.rate * forgedRate : forgedRate,
       detune: signature.detune,
       entity: owner,
-      primary: p.ownerId != null && p.ownerId === this.state.playerId,
+      primary: playerGun,
     });
+    if (playerGun && voice && this.rt.voices) {
+      // Keep the attack of each accepted discharge. Crossfade the oldest
+      // decay into the new voice through the mixer's existing release lane.
+      voice.gunFamily = family;
+      voice.gunAttackUntil = (this.rt.ctx?.currentTime ?? 0) + .025;
+      const bank = this.rt.gunTails ||= new Map();
+      let tails = bank.get(family);
+      if (!tails) bank.set(family, tails = []);
+      const prior = tails[tails.length - 1];
+      // Within a burst, every gun speaks its attack. Let only the newest
+      // voice carry the family's decay past the next attack.
+      const rapidIndex = prior && voice.gunAttackUntil - prior.gunAttackUntil < .05
+        && prior.gunFamily === family ? this.rt.voices.indexOf(prior) : -1;
+      if (rapidIndex >= 0) {
+        tails.pop();
+        this._dropVoiceAt(rapidIndex, Math.max(prior.gunAttackUntil, this.rt.ctx?.currentTime ?? 0));
+      }
+      if (tails.length === 3) {
+        const old = tails.shift();
+        const index = this.rt.voices.indexOf(old);
+        if (index >= 0 && old.gunFamily === family) this._dropVoiceAt(index, Math.max(old.gunAttackUntil, this.rt.ctx?.currentTime ?? 0));
+      }
+      tails.push(voice);
+    }
     if (p.volleyLayers > 0 && p.ownerId === this.state.playerId) {
       this.play(combatVerbRecipe('volley:layer'), {
         position: p.origin,
@@ -5978,6 +5804,13 @@ export const audio = {
       impact = resolveImpactDamageVoice(p, target);
       recipeId = (impact && impact.recipeId) || layerRecipeId(layer);
       if (!recipeId) return;
+      if (p.targetId != null && p.attackerId === this.state.playerId && p.weaponId) {
+        const hits = rt.gunHits ||= new Map();
+        const last = hits.get(p.targetId);
+        if (last && last.weapon === p.weaponId && last.life === p.targetGeneration && nowMs >= last.at && nowMs - last.at < 50) return;
+        if (hits.size >= 128) hits.delete(hits.keys().next().value);
+        hits.set(p.targetId, { weapon: p.weaponId, life: p.targetGeneration, at: nowMs });
+      }
       if (!admitLayerVoice(rt._layerVoiceBook, p.targetId, layer, nowMs)) return;
     }
     if (!recipeId) return;
@@ -6418,6 +6251,17 @@ export const audio = {
     const killedByPlayer = p.killerId === this.state.playerId;
     const signature = FIRST_HOUR_AUDIO_SIGNATURES.enemyKill;
     if (killedByPlayer) {
+      if (rt.gunTails) {
+        for (const tails of rt.gunTails.values()) {
+          for (let i = tails.length - 1; i >= 0; i--) {
+            const tail = tails[i];
+            if (tail.gunAttackUntil > ctx?.currentTime) continue;
+            const index = rt.voices.indexOf(tail);
+            if (index >= 0 && tail.gunFamily) this._dropVoiceAt(index);
+            tails.splice(i, 1);
+          }
+        }
+      }
       this._applyPriorityCue({
         id: 'combat.player.kill',
         audioId: signature.recipeId,
@@ -7199,7 +7043,27 @@ export const audio = {
   },
 
   _onPlayerDeath(p) {
+    // FX-22 R3 (N3): bump FIRST — a cold-buffer bark/instructor admitted just
+    // before the lethal tick resolves after this handler and must drop on its
+    // captured generation instead of deferring into the death cam. The death
+    // sting below is a direct play() (no generation guard) scheduled after the
+    // bump, so it is unaffected; respawn cues capture the new generation.
+    bumpAudioSessionGeneration(this.rt);
+    if (this.rt) {
+      this.rt._commsChatterUntilS = 0;
+      this.rt._commsImmediateUntilS = 0;
+    }
+    // Death is not a session boundary: only the open mic and its queue close here. The
+    // duck/squelch envelopes (_commsDuckUntilS/Gain/Live, _criticalSquelchUntilMs,
+    // _playerCriticalSquelchUntilMs, _lastSquelchEndTime) and _commsContext deliberately
+    // survive — they are decaying same-run envelopes.
+    this._dropInstructorQueue();
     this._resetPitCues(true);
+    // FX-22 death boundary (same run, so cooldowns survive): cues scheduled into
+    // the future and notices queued before the death must not sound after respawn.
+    // What is already audible keeps its authored tail under the death blast.
+    cancelPendingVoices(this.rt, { stopVoiceNow: (v) => this._stopVoiceNow(v) });
+    cancelQueuedNotices(this.rt);
     // Big dramatic explosion at the player's location — use the dedicated heavy recipe, no position
     // (player is always at center, full volume). Duck the music so it hits hard. The death hush
     // drains the world out SLOWLY around the blast, then holds the silence while the wreck tumbles.
@@ -8265,63 +8129,60 @@ export const audio = {
     }
   },
 
-  _sessionBoundaryReset({ forceUndock = false } = {}) {
+  /** Close the instructor's mic: its repeat latch and promise chain live on the host, not in `rt`. */
+  _dropInstructorQueue() {
+    this._instructorLastText = '';
+    this._instructorLastAtS = -Infinity;
+    this._instructorClearAt = -Infinity;
+    this._instructorChain = Promise.resolve();
+  },
+
+  /** How the session owner ends a voice: through the host, so a loop and a one-shot end properly. */
+  _voiceHooks() {
+    return {
+      fadeVoice: (v) => this._fadeOutVoice(v),
+      stopVoiceNow: (v) => this._stopVoiceNow(v),
+      endLoopVoice: (v) => this._endLoopVoice(v),
+    };
+  },
+
+  /**
+   * FX-22 — the one session boundary. `replaceAudioSession` cancels the outgoing voices and
+   * assigns a fresh record; what follows is only work on things that outlive a session (timers,
+   * graph nodes, the priority bus, the score) or that must be read from live state. A new field
+   * that belongs to a run goes in `createAudioSession`, never here. The unlocked context, its
+   * output device and every preference are reused untouched.
+   */
+  _replaceSession(boundary) {
     const rt = this.rt;
-    if (!rt) return;
-    rt._listenerId = null;
-    rt._elemVoice = null;
-    if (rt._elemNode) this._renderElementaryGraph(SILENT_ELEMENTARY_VOICE);
-    this._resetPitCues();
-    rt._pitPhase = null;
-    rt._pitRank = 0;
-    this._releaseRailgunSpool();
-    rt._chargeWhineUntilS = 0;
-    // These cooldowns use the outgoing simulation clock and entity IDs. Neither survives
-    // New Game or a save restore: the next run must be able to speak from tick zero.
-    rt._combatFeedbackAdmit = null;
-    rt._packCallHorned?.clear();
-    rt._waspPasses?.clear();
-    rt._screenNotes?.clear();
-    rt._shieldRestored = false;
-    this._releaseMixVoice('_shieldRestoreVoice');
-    this._releaseLineVoices();
-    rt._aftermathHush = null;
-    // Wreck cooling clocks are keyed by the outgoing session's entity ids.
-    rt._wreckCooling = null;
-    // So is the gate throat's once-per-visit caption memory.
-    rt._gateThroatCaption = null;
-    rt._hearingGate = null;
-    rt._senseSuspicion?.clear();
-    rt._senseAlertAt = rt._senseSuspiciousAt = -Infinity;
+    if (!replaceAudioSession(rt, boundary, this._voiceHooks())) return false;
+    const runBoundary = RUN_BOUNDARIES.includes(boundary);
     this._clearDeferred();
-    this._endDesiredLoops();
-    this._releaseDockedFieldLoops();
-    if (rt._commsPhrases) rt._commsPhrases.length = 0;
-    rt._commsDuckUntilS = 0;
-    rt._commsDuckGain = COMMS_DUCK.gain;
-    rt._commsDuckLive = 1;
-    if (rt._musicDuckReqs) rt._musicDuckReqs.length = 0;
-    rt._musicDuckLive = 1;
-    rt._musicDuckLastS = undefined;
-    rt._musicDuckLastWall = undefined;
+    this._dropInstructorQueue();
+    // Sim-tick cooldowns for the rope and drill voices. Their gap test has no rewind guard, so the
+    // old run's stamps would mute them until the new clock caught up.
+    this._minimalActionLastTick = null;
+    this._teardownMine();
+    elementary.silenceElementaryVoices(this);
+    rt._threatEar?.update(this.state, null, false);
+    rt._priorityBus?.clear();
     invalidateBusGainCache(rt, 'music');
-    this._reconcileDockedState(forceUndock);
-    // X4 P0: the boss latch is entity-ID state from the outgoing session. A mid-boss quit must not
-    // leave the next run in the boss stem (nothing would ever release those IDs).
-    rt._bossIds = rt._bossIds instanceof Set ? rt._bossIds : new Set();
-    rt._bossIds.clear();
-    rt._bossActive = false;
-    rt._bossMixLatch = false;
-    // A new run starts the cue rotation from take 0, so two runs of the same fight sound alike.
-    rt._cueVariants = null;
-    rt._wantedSearchInside = null;
-    if (rt._buildIdentityHeard) rt._buildIdentityHeard.clear();
-    rt._standingCueAt = null;
+    // Armed by jump:start and spent by the arrival chord, so it has to cross the sector boundary.
+    if (boundary !== 'sector:enter') rt._jumpArrivalWhoosh = false;
+    // A run quit in slow time never sends bulletTime:end.
+    if (runBoundary && rt._bulletTimeAudioActive) this._setBulletTimeAudio(false);
+    // A restore or sector entry describes its own cruise; a run boundary never begins cruising.
+    rt._wantCruise = !runBoundary && this.state?.player?.cruise?.phase === 'cruising';
+    // After loop cancellation: a docked restore re-starts the station hum, an
+    // undocked one keeps it stopped.
+    this._reconcileDockedState(runBoundary);
     rt._pickupHoldFull = pickupHoldIsFull(this.state && this.state.player && this.state.player.cargo);
-    rt._pickupHoldRefusedUnit = 0;
     // THE EAR: the next run's score opens fresh — no inherited fight, aftermath or phrase anchor.
-    if (rt.bandBed && typeof rt.bandBed.resetScore === 'function') rt.bandBed.resetScore();
-    rt._scoreTransitionsSeen = null;
+    // A sector entry keeps its bed runtime: the theme crossfades the new place in. Every other
+    // boundary silences the old place here, so it cannot sound into the new session.
+    if (boundary === 'sector:enter') sectorBeds.resetSectorScore(rt);
+    else sectorBeds.releaseSectorBeds(rt, boundary);
+    return true;
   },
 
   /**
@@ -8985,40 +8846,8 @@ export const audio = {
     }
   },
 
-  _clearReelSeatBout() {
-    const rt = this.rt;
-    if (!rt) return;
-    rt._reelSeatArmed = false;
-    rt._reelSeatTravelWU = 0;
-    rt._reelSeatLastTick = NaN;
-  },
-
-  // fh2-mix-reel-complete-click: the hitch latch that ends a completed reel. Driven by the
-  // live strain cadence (which only arrives while the line survives), so the click lands
-  // after the whine's last step has fallen silent and never on a break/cut/lost line —
-  // those clear the bout in their own handlers above. One shot per bout: the arm clears
-  // before the play, so a blocked play cannot machine-gun on later strain receipts.
-  _maybeReelCompleteClick() {
-    const rt = this.rt;
-    if (!rt || rt._reelSeatArmed !== true) return null;
-    const tether = this.state && this.state.player && this.state.player.tether;
-    const voice = resolveReelCompleteClick({
-      armed: true,
-      travelWU: rt._reelSeatTravelWU || 0,
-      lastReelTick: rt._reelSeatLastTick,
-      nowTick: Number(this.state && this.state.tick),
-      lineActive: !!(tether && tether.active),
-    });
-    if (!voice) return null;
-    this._clearReelSeatBout();
-    const started = this.play(voice.recipeId, {
-      gain: voice.gain,
-      rate: voice.rate,
-      captionOwned: true,
-    });
-    if (started) this._emitPresentationCaption(voice.caption, { shape: 'arc' });
-    return started || null;
-  },
+  _clearReelSeatBout() { return elementary.clearReelSeatBout(this); },
+  _maybeReelCompleteClick() { return elementary.maybeReelCompleteClick(this); },
 
   _releaseMixVoice(key) {
     const rt = this.rt;
@@ -9029,161 +8858,9 @@ export const audio = {
     if (slot >= 0) this._dropVoiceAt(slot);
   },
 
-  _releaseLineVoices() {
-    this._releaseMixVoice('_strainVoice');
-    this._releaseMixVoice('_bridleVoice');
-    this.rt._loadedBridle = null;
-  },
-
-  _syncBridleChord() {
-    const remote = this.state.player?.remoteMassline;
-    const rt = this.rt;
-    // The twin head is a single constraint with two load-bearing endpoints.
-    // The latch alone proves neither tension nor a second share.
-    const loaded = remote?.active && remote.kind === 'twin_bridle' && remote.sourceShare > 0 && remote.targetShare > 0
-      && (remote.phase === 'loaded' || remote.phase === 'overload') && rt._masslinePlayerCutTick !== this.state.tick;
-    if (!loaded) {
-      if (rt._loadedBridle != null) this._releaseLineVoices();
-      return;
-    }
-    if (rt._loadedBridle === remote.attachmentId) return;
-    this._releaseLineVoices();
-    rt._loadedBridle = remote.attachmentId;
-    this._onMasslineInstrument('bridle', { pos: this.state.entities?.get(remote.targetId)?.pos });
-  },
-
-  _onMasslineInstrument(event, payload) {
-    // The release voice is the chosen let-go. A break or a lost target still emits the rated
-    // receipt for the grade readout with deliberate:false — the break snap already owns that
-    // ear, so a failed line must not also sing the successful-release whoosh, hush the world
-    // as a stunt, or caption "release".
-    // Attach starts a fresh bout; break and release (chosen or failed) end it without
-    // the seat click — their own voices own those exits.
-    if (event === 'attach' || event === 'break' || event === 'release') this._clearReelSeatBout();
-    if (event === 'release' && this.rt) this._releaseLineVoices();
-    if (event === 'release' && !(payload && payload.deliberate === true)) return;
-    if (event === 'strain') {
-      this._syncBridleChord();
-      if (this.rt._loadedBridle != null) return;
-      const target = payload?.targetId ?? this.state.player?.tether?.targetId;
-      const pos = this.state.entities?.get(target)?.pos;
-      if (pos) payload = { ...payload, pos };
-    }
-    const tether = this.state && this.state.player && this.state.player.tether;
-    // fh2-mix-heavy-tow-attach: mass AT ATTACH only, resolved on this event tick (never per
-    // frame). The tether:attached payload names the body but carries no mass, so read the
-    // live target's mass first, then the mirror's FB-079 lookup; absent either is the bare
-    // line. Other events pass no towMass and keep their authored voices.
-    let towMass;
-    if (event === 'attach') {
-      towMass = readAttachTowMass({ payload }) ?? undefined;
-      if (towMass === undefined && payload && payload.targetId != null) {
-        const entities = this.state && this.state.entities;
-        const body = entities && typeof entities.get === 'function' ? entities.get(payload.targetId) : null;
-        if (body && Number.isFinite(body.mass) && body.mass > 0) towMass = body.mass;
-      }
-      if (towMass === undefined && typeof this._tetherTowMass === 'function') towMass = this._tetherTowMass(tether);
-    }
-    const voice = resolveMasslineInstrument({
-      event,
-      payload,
-      towMass,
-      tension: tether && Number(tether.load),
-      strain: tether && Number(tether.strain),
-      classification: payload && payload.classification,
-      headId: payload && (payload.headId || payload.attachmentDefId || payload.defId),
-      before: payload && payload.before,
-      after: payload && payload.after,
-      releaseSpeed: event === 'release' ? readLineReleaseSpeed(payload) : undefined,
-    });
-    if (!voice) return;
-    if (event === 'reel') {
-      const tick = Number(this.state && this.state.tick);
-      // Seat bout, folded on every live step before the whine cooldown below: reel-in
-      // travel arms it, pay-out disarms it. Player rows only; an absent actor/playerId
-      // keeps the instrument's existing bare-line behaviour.
-      if (this.rt && Number.isFinite(tick)) {
-        const playerId = this.state && this.state.playerId;
-        const mine = playerId == null || !payload || payload.actorId == null || payload.actorId === playerId;
-        if (mine) {
-          const bout = resolveReelSeatStep(
-            { armed: this.rt._reelSeatArmed === true, travelWU: this.rt._reelSeatTravelWU || 0 },
-            payload && payload.before,
-            payload && payload.after,
-          );
-          this.rt._reelSeatArmed = bout.armed;
-          this.rt._reelSeatTravelWU = bout.travelWU;
-          this.rt._reelSeatLastTick = tick;
-        }
-      }
-      const last = this.rt && this.rt._masslineReelLastTick;
-      if (Number.isFinite(tick) && Number.isFinite(last) && tick - last < 12) return;
-      if (this.rt && Number.isFinite(tick)) this.rt._masslineReelLastTick = tick;
-    }
-    if (event === 'release') {
-      this._maybeStuntHush({ classification: payload && payload.classification });
-    }
-    if (voice.play) {
-      // Strain fatigue guard: real near-break receipts can arrive every upstream dedupe
-      // window. The warning keeps the first-hour signature's authored cadence so a held
-      // overload cannot machine-gun the creak; the stamp lands only when a voice starts,
-      // so a squelched play never spends the slot.
-      let strainNowS = NaN;
-      if (event === 'strain' && this.rt) {
-        strainNowS = this.rt.ctx && Number.isFinite(this.rt.ctx.currentTime)
-          ? this.rt.ctx.currentTime
-          : Math.max(0, Number(this.state && this.state.simTime) || 0);
-        const lastStrainS = this.rt._masslineStrainLastS;
-        if (Number.isFinite(lastStrainS)
-            && strainNowS - lastStrainS < FIRST_HOUR_AUDIO_SIGNATURES.masslineStrain.cooldownS) {
-          return;
-        }
-      }
-      const started = this.play(voice.recipeId, {
-        gain: voice.gain,
-        captionOwned: !!voice.caption,
-        rate: voice.rate,
-        critical: voice.critical,
-        position: payload && payload.pos,
-        // Attach is information: kept at full gain under reduced motion, and the heavy
-        // variant's caption (voice.caption) names the weight when pitch cannot be heard.
-        ...(event === 'attach' ? {
-          reducedMotionKept: true, towMass: voice.towMass ?? undefined, attachHeaviness: voice.attachHeaviness,
-        } : {}),
-      });
-      // Latch dedupe: the player's tether:latched receipt lands the same tick as this
-      // attach, and its verb-table lock (sfx_tether_latch_lock) is already a layer inside
-      // sfx.tetherLatch. Record the tick the signature actually spoke so the verb voice
-      // stands down instead of doubling its own layer. A blocked play leaves no stamp,
-      // so the verb voice can still try its own gate.
-      if (started && event === 'attach' && this.rt) {
-        const spokeTick = Number(this.state && this.state.tick);
-        if (Number.isFinite(spokeTick)) this.rt._masslineAttachSpokeTick = spokeTick;
-      }
-      // Break dedupe, same shape as the latch stamp: gameplay emits tether:broke on the same
-      // tick as this snap (or a tick or two later on the reconcile path), and sfx.tetherSnap
-      // already carries the crack layer — the verb voice stands down on the stamp instead of
-      // doubling its own transient. A blocked play leaves no stamp, so the verb voice can
-      // still try its own gate.
-      if (started && event === 'break' && this.rt) {
-        const spokeTick = Number(this.state && this.state.tick);
-        if (Number.isFinite(spokeTick)) this.rt._masslineBreakSpokeTick = spokeTick;
-      }
-      // Doc 18 §1: a perfect release is the twang plus one clean bell-like overtone, the note
-      // players chase. Razor only; the graded pitch ladder already separates good from clean.
-      if (started && event === 'release' && payload && payload.classification === 'razor') {
-        this.play('sfx_core_bell', { gain: 0.34, rate: 1.5, position: payload.pos });
-      }
-      if (started && event === 'bridle' && this.rt) this.rt._bridleVoice = started;
-      if (started && event === 'strain' && this.rt && Number.isFinite(strainNowS)) {
-        this.rt._strainVoice = started;
-        this.rt._masslineStrainLastS = strainNowS;
-      }
-    }
-    if (voice.caption) {
-      this._emitPresentationCaption(voice.caption, { assertive: voice.warning, shape: 'arc', position: payload && payload.pos });
-    }
-  },
+  _releaseLineVoices() { return elementary.releaseLineVoices(this); },
+  _syncBridleChord() { return elementary.syncBridleChord(this); },
+  _onMasslineInstrument(event, payload) { return elementary.onMasslineInstrument(this, event, payload); },
 
   _onBarkVoice(payload) {
     if (!payload) return;
@@ -9264,6 +8941,9 @@ export const audio = {
   _scheduleBarkVoice(spec) {
     const { payload, resolved, verdict, context, heardDur, rate } = spec;
     const rt0 = this.rt;
+    // FX-22: a buffer wait that resolves after a session boundary must not key
+    // the mic in the new run — the schedule closure re-checks the generation.
+    const sessionGen = audioSessionGeneration(rt0);
     const nowS = rt0 && rt0.ctx ? rt0.ctx.currentTime : (Number(this.state && this.state.simTime) || 0);
     const rt = this.rt, ctx = rt && rt.ctx;
     let t0 = ctx ? ctx.currentTime : 0;
@@ -9308,6 +8988,7 @@ export const audio = {
     }
     const schedule = (buffer) => {
       if (!rt0 || rt0._destroyed || this.rt !== rt0) return;
+      if (audioSessionGeneration(rt0) !== sessionGen) return;
       // The start is taken at schedule time: a line that waited for its buffer must not
       // key into a mic another bark has since taken, nor start in the recent past.
       let startT0 = ctx ? ctx.currentTime : 0;
@@ -9418,9 +9099,11 @@ export const audio = {
     const bufferPromise = ctx.state === 'running' && !this._isMuted()
       ? requestBarkBufferWithin(ctx, rt._barkPcmCache || (rt._barkPcmCache = new Map()), resolved, INSTRUCTOR_BUFFER_WAIT_MS)
       : Promise.resolve(null);
+    const sessionGen = audioSessionGeneration(rt);
     const schedule = async () => {
       const barkPcmBuffer = await bufferPromise;
       if (rt._destroyed || this.rt !== rt) return;
+      if (audioSessionGeneration(rt) !== sessionGen) return;
       const at = ctx.currentTime;
       const t0 = Number.isFinite(this._instructorClearAt) && this._instructorClearAt > at
         ? this._instructorClearAt
@@ -9558,10 +9241,8 @@ export const audio = {
   },
 
   _applySectorBed(theme) {
-    const rt = this.rt;
-    if (!rt || !theme || !theme.bed) return;
-    rt._bandBedIntent = sectorBedToBandIntent(theme.bed);
-    if (rt.bandBed) rt.bandBed.setIntent(rt._paused ? { active: false, reason: 'pause' } : rt._bandBedIntent);
+    if (!theme || !theme.bed) return;
+    sectorBeds.applyPlaceBed(this.rt, sectorBedToBandIntent(theme.bed));
   },
 
   _applyFactionSting(sting) {
@@ -9718,915 +9399,47 @@ export const audio = {
     });
   },
 
-  /**
-   * Ask for the music to sit under a big moment. Files a request only; `_applySettings` is the one
-   * writer of the music level and folds the live duck into its target. A re-fire from the same
-   * source extends the duck and keeps the deeper gain.
-   */
-  _duckMusic(seconds, opts = {}) {
-    const rt = this.rt; if (!rt || !rt.ctx) return;
-    const tag = opts.source === 'bossDown' || opts.source === 'heroWallop' ? 'hero' : opts.source;
-    const profile = rt._priorityBus?.duck?.(tag);
-    const source = profile?.source || opts.source || 'cue';
-    const dur = profile?.holdS ?? Math.max(0.05, Number.isFinite(seconds) ? seconds : 0.8);
-    const gain = profile?.gain ?? (Number.isFinite(opts.gain) ? clamp(opts.gain, 0.25, 1) : 0.5);
-    if (profile) rt._heroMusicAt = rt.ctx.currentTime;
-    const endS = rt.ctx.currentTime + dur;
-    const endWall = this._wallClockMs() + dur * 1000;
-    const reqs = rt._musicDuckReqs || (rt._musicDuckReqs = []);
-    const own = reqs.find((r) => r.source === source);
-    if (own) {
-      own.endS = Math.max(own.endS, endS);
-      own.endWall = Math.max(own.endWall, endWall);
-      own.gain = Math.min(own.gain, gain);
-    } else {
-      reqs.push({ source, gain, endS, endWall, releaseS: profile?.releaseS || 0 });
-      if (reqs.length > 8) reqs.shift();
-    }
-    invalidateBusGainCache(rt, 'music');
-  },
-
-  /** Deepest live music duck request (floored at 0.25), pruning expired ones; 1 when none. */
-  _activeMusicDuck(nowS) {
-    const rt = this.rt;
-    const reqs = rt && rt._musicDuckReqs;
-    if (!reqs || reqs.length === 0) return 1;
-    const wall = this._wallClockMs();
-    let gain = 1;
-    for (let i = reqs.length - 1; i >= 0; i--) {
-      const r = reqs[i];
-      const elapsed = Math.max(nowS - r.endS, (wall - r.endWall) / 1000);
-      if (elapsed >= (r.releaseS || 0)) { reqs.splice(i, 1); continue; }
-      const level = elapsed > 0 ? r.gain + (1 - r.gain) * elapsed / r.releaseS : r.gain;
-      if (level < gain) gain = level;
-    }
-    return Math.max(0.25, gain);
-  },
-
-  /** Attack straight to the requested depth; release exponentially (0.15 s) and snap when close. */
-  _stepMusicDuck(nowS, wallMs) {
-    const rt = this.rt;
-    const releasingHero = rt._musicDuckReqs?.some(r => r.releaseS > 0);
-    const target = this._activeMusicDuck(nowS);
-    const lastS = rt._musicDuckLastS, lastW = rt._musicDuckLastWall;
-    rt._musicDuckLastS = nowS; rt._musicDuckLastWall = wallMs;
-    // The audio clock can freeze (suspended context); the wall clock then carries the release.
-    const dt = clamp(Math.max(
-      lastS == null ? 0 : nowS - lastS,
-      lastW == null ? 0 : (wallMs - lastW) / 1000), 0, 0.25);
-    let live = Number.isFinite(rt._musicDuckLive) ? rt._musicDuckLive : 1;
-    if (target <= live || releasingHero) live = target;
-    else {
-      live = target - (target - live) * Math.exp(-dt / 0.15);
-      if (target - live < 0.002) live = target;
-    }
-    rt._musicDuckLive = live;
-    return live;
-  },
+  // The music duck has one owner (scoreDirector). `_applySettings` stays the one writer of the level.
+  _duckMusic(seconds, opts) { return duckMusic(this, seconds, opts); },
+  _activeMusicDuck(nowS) { return activeMusicDuck(this, nowS); },
+  _stepMusicDuck(nowS, wallMs) { return stepMusicDuck(this, nowS, wallMs); },
 
   // ---- adaptive music bed ----
-  _buildMusic() {
-    const rt = this.rt, ctx = rt.ctx;
-    if (!ctx || rt._musicStarted) return;
-    rt._musicStarted = true;
-    // X4: every authored row is a stem. A=travel, B=tension, C=combat, D=station, E=boss.
-    const stemKeys = STEM_KEYS;
-    for (let i = 0; i < stemKeys.length; i++) {
-      const key = stemKeys[i];
-      const def = MUSIC_STEMS[i] || MUSIC_STEMS[MUSIC_STEMS.length - 1];
-      const g = ctx.createGain();
-      g.gain.value = 0.0001;
-      g.connect(rt.musicBus);
-      rt.stemGains[key] = g;
-      rt.stems[key] = this._buildStemVoices(ctx, def, g, key);
-    }
-    rt._stateSince = ctx.currentTime;
-    this._setMusicState('calm', true);
-    this._syncPitScore(true);
-  },
-
-  // ---- Musical composition engine ----
-  // Each stem is a self-scheduling sequencer that plays arpeggiated patterns, bass lines,
-  // pad chords, and rhythmic elements using short-lived oscillator voices (< 6 simultaneous).
-  // The old approach used always-on drone oscillators through a lowpass — musical but static.
-  // This new system creates actual melodies, rhythms, and harmonic movement.
-
-  // ---- Musical composition engine (Progressive House & Dynamic Electro) ----
-  // Inspired by deadmau5, Daft Punk, and cinematic space electronic music.
-  // Procedural rules govern 8-bar extended chord progressions (Am9, Fmaj9, Cmaj9, Gsus4),
-  // a pumping kick-drum sidechain gain bus, rolling 16th-note basslines, hypnotic
-  // space-delay arpeggios, and multi-bar macro phase morphing (Atmosphere -> Arp Build
-  // -> Drop / 4-on-the-floor Groove -> Climax Melodic Hook).
-
-  _noteFreq(note, octave) {
-    const identity = this.rt && this.rt._scoreIdentity;
-    return identity ? scoreNoteHz(note, octave, identity) : noteToHz(note, octave);
-  },
-
-  _musicNoteFreq(note, octave) {
-    return this._noteFreq(note, octave);
-  },
-
+  // Callable steps of the score; scoreDirector owns the bodies. The scheduler reaches each one
+  // through the host, so the trailer score and the stunt layer share the same instruments.
+  _buildMusic() { return score.buildMusic(this); },
+  _noteFreq(note, octave) { return score.noteFreq(this, note, octave); },
+  _musicNoteFreq(note, octave) { return score.musicNoteFreq(this, note, octave); },
   _playThemeMotif(motif, ctx, t, bar, beat, sixteenth, busNode, delayNode, vel, wave) {
-    if (!motif || !Array.isArray(motif.steps)) return false;
-    // X4 final review — `bar` is a bar COUNTER and `beat` is the sixteenth inside the current bar.
-    // A multi-bar motif plays EVERY bar: gating on `bar % phraseBars` skipped bar 1, so the boss's
-    // F#3 answer never sounded and the heard phrase was only A2/D2. One-bar motifs keep the
-    // long-standing every-four-bars hook so the Adventure stems do not turn into a jingle.
-    const phraseBars = motifPhraseBars(motif);
-    if (phraseBars <= 1 && bar % 4 !== 0) return false;
-    const stepInPhrase = ((bar % phraseBars) * MOTIF_STEPS_PER_BAR) + beat;
-    const stepRow = motif.steps.find((row) => ((Number(row.bar) || 0) * MOTIF_STEPS_PER_BAR + (Number(row.beat) || 0)) === stepInPhrase);
-    if (!stepRow) return false;
-    this._playNote(ctx, this._musicNoteFreq(stepRow.note, stepRow.oct), stepRow.dur * sixteenth, vel, wave, busNode, delayNode, t, {
-      detune: 7,
-      pluckFilter: true,
-      delayGain: 0.35,
-    });
-    return true;
+    return score.playThemeMotif(this, motif, ctx, t, bar, beat, sixteenth, busNode, delayNode, vel, wave);
   },
-
-  // Play a rich multi-oscillator synth voice with unison detune, analog envelope,
-  // and optional dynamic resonant pluck filtering.
-  _playNote(ctx, freq, durS, maxGain, wave, filterNode, delayNode, t0, options = {}) {
-    if (!(freq > 10) || !(durS > 0)) return null;
-    const detuneCents = options.detune != null ? options.detune : (wave === 'sawtooth' ? 8 : wave === 'square' ? 6 : 4);
-    const useUnison = options.unison !== false && detuneCents > 0;
-
-    // Primary oscillator
-    const o1 = ctx.createOscillator();
-    o1.type = wave || 'triangle';
-    o1.frequency.setValueAtTime(freq, t0);
-    if (useUnison) o1.detune.setValueAtTime(-detuneCents, t0);
-
-    // Secondary unison oscillator for stereo/chorus width
-    let o2 = null;
-    if (useUnison) {
-      o2 = ctx.createOscillator();
-      o2.type = wave || 'triangle';
-      o2.frequency.setValueAtTime(freq, t0);
-      o2.detune.setValueAtTime(detuneCents, t0);
-    }
-
-    const g = ctx.createGain();
-    const attack = options.attack != null ? options.attack : Math.min(durS * 0.15, 0.035);
-    const release = options.release != null ? options.release : Math.min(durS * 0.45, 0.18);
-    g.gain.setValueAtTime(0.0001, t0);
-    g.gain.linearRampToValueAtTime(maxGain, t0 + attack);
-    g.gain.setValueAtTime(maxGain, t0 + Math.max(attack, durS - release));
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + durS);
-
-    o1.connect(g);
-    if (o2) o2.connect(g);
-
-    let targetBus = filterNode;
-    let pf = null;
-    if (options.pluckFilter) {
-      pf = ctx.createBiquadFilter();
-      pf.type = 'lowpass';
-      pf.frequency.setValueAtTime(Math.min(10000, freq * 4.5), t0);
-      pf.frequency.exponentialRampToValueAtTime(Math.max(150, freq * 1.1), t0 + durS);
-      pf.Q.setValueAtTime(options.pluckQ || 1.8, t0);
-      g.connect(pf);
-      targetBus = pf;
-    }
-
-    if (delayNode) {
-      const dg = ctx.createGain();
-      dg.gain.value = options.delayGain != null ? options.delayGain : 0.32;
-      (targetBus === filterNode ? g : targetBus).connect(dg);
-      dg.connect(delayNode);
-    }
-    (targetBus === filterNode ? g : targetBus).connect(filterNode);
-
-    try {
-      o1.start(t0);
-      o1.stop(t0 + durS + 0.05);
-      if (o2) { o2.start(t0); o2.stop(t0 + durS + 0.05); }
-    } catch (_) {}
-
-    o1.onended = () => {
-      try {
-        o1.disconnect();
-        if (o2) o2.disconnect();
-        g.disconnect();
-        if (pf) pf.disconnect();
-      } catch (_) {}
-    };
-    return o1;
+  _playNote(ctx, freq, durS, maxGain, wave, filterNode, delayNode, t0, options) {
+    return score.playNote(this, ctx, freq, durS, maxGain, wave, filterNode, delayNode, t0, options);
   },
-
-  // 909-style electronic kick with 160Hz -> 42Hz pitch drop + click transient
-  _playKick(ctx, t, parentBus, velocity = 0.16) {
-    const o = ctx.createOscillator();
-    o.type = 'sine';
-    o.frequency.setValueAtTime(155, t);
-    o.frequency.exponentialRampToValueAtTime(42, t + 0.075);
-
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(velocity, t + 0.003);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.20);
-
-    const click = ctx.createOscillator();
-    click.type = 'triangle';
-    click.frequency.setValueAtTime(320, t);
-    click.frequency.exponentialRampToValueAtTime(80, t + 0.015);
-    const clickG = ctx.createGain();
-    clickG.gain.setValueAtTime(velocity * 0.35, t);
-    clickG.gain.exponentialRampToValueAtTime(0.0001, t + 0.015);
-
-    o.connect(g);
-    click.connect(clickG);
-    g.connect(parentBus);
-    clickG.connect(parentBus);
-
-    try {
-      o.start(t); o.stop(t + 0.24);
-      click.start(t); click.stop(t + 0.03);
-    } catch (_) {}
-    o.onended = () => {
-      try {
-        o.disconnect(); g.disconnect(); click.disconnect(); clickG.disconnect();
-      } catch (_) {}
-    };
+  _playKick(ctx, t, parentBus, velocity) { return score.playKick(this, ctx, t, parentBus, velocity); },
+  _playHiHat(ctx, t, parentBus, velocity, open) { return score.playHiHat(this, ctx, t, parentBus, velocity, open); },
+  _playClap(ctx, t, parentBus, velocity) { return score.playClap(this, ctx, t, parentBus, velocity); },
+  _playBass(ctx, freq, durS, velocity, t, parentBus, wave) {
+    return score.playBass(this, ctx, freq, durS, velocity, t, parentBus, wave);
   },
-
-  // French house / progressive hi-hat (closed 16th tick or off-beat open sizzle)
-  _playHiHat(ctx, t, parentBus, velocity = 0.045, open = false) {
-    const rt = this.rt;
-    const caches = (rt && rt._caches) || (this._fallbackCaches || (this._fallbackCaches = {}));
-    const buf = getNoiseBuffer(ctx, caches);
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    const hf = ctx.createBiquadFilter();
-    hf.type = 'highpass';
-    hf.frequency.value = open ? 6500 : 8500;
-    const hg = ctx.createGain();
-    const dur = open ? 0.14 : 0.04;
-    hg.gain.setValueAtTime(0.0001, t);
-    hg.gain.linearRampToValueAtTime(velocity, t + 0.002);
-    hg.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(hf);
-    hf.connect(hg);
-    hg.connect(parentBus);
-    try { src.start(t); src.stop(t + dur + 0.02); } catch (_) {}
-    src.onended = () => { try { src.disconnect(); hf.disconnect(); hg.disconnect(); } catch (_) {} };
-  },
-
-  // Crisp backbeat clap/snare (beats 4 & 12)
-  _playClap(ctx, t, parentBus, velocity = 0.08) {
-    const rt = this.rt;
-    const caches = (rt && rt._caches) || (this._fallbackCaches || (this._fallbackCaches = {}));
-    const buf = getNoiseBuffer(ctx, caches);
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    const bpf = ctx.createBiquadFilter();
-    bpf.type = 'bandpass';
-    bpf.frequency.value = 1900;
-    bpf.Q.value = 1.0;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(velocity, t + 0.003);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-
-    const o = ctx.createOscillator();
-    o.type = 'triangle';
-    o.frequency.value = 180;
-    const og = ctx.createGain();
-    og.gain.setValueAtTime(velocity * 0.4, t);
-    og.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
-
-    src.connect(bpf); bpf.connect(g); g.connect(parentBus);
-    o.connect(og); og.connect(parentBus);
-    try { src.start(t); src.stop(t + 0.18); o.start(t); o.stop(t + 0.08); } catch (_) {}
-    src.onended = () => {
-      try { src.disconnect(); bpf.disconnect(); g.disconnect(); o.disconnect(); og.disconnect(); } catch (_) {}
-    };
-  },
-
-  // Rolling progressive house bass (punchy saw + sub-sine through resonant lowpass)
-  _playBass(ctx, freq, durS, velocity, t, parentBus, wave = 'sawtooth') {
-    const o1 = ctx.createOscillator();
-    o1.type = wave;
-    o1.frequency.setValueAtTime(freq, t);
-    const o2 = ctx.createOscillator();
-    o2.type = 'sine';
-    o2.frequency.setValueAtTime(freq, t);
-
-    const bpf = ctx.createBiquadFilter();
-    bpf.type = 'lowpass';
-    bpf.frequency.setValueAtTime(Math.min(650, freq * 3.5), t);
-    bpf.Q.value = 2.0;
-
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(velocity, t + 0.006);
-    g.gain.setValueAtTime(velocity * 0.85, t + durS * 0.6);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + durS);
-
-    o1.connect(bpf);
-    o2.connect(bpf);
-    bpf.connect(g);
-    g.connect(parentBus);
-
-    try {
-      o1.start(t); o1.stop(t + durS + 0.04);
-      o2.start(t); o2.stop(t + durS + 0.04);
-    } catch (_) {}
-    o1.onended = () => {
-      try { o1.disconnect(); o2.disconnect(); bpf.disconnect(); g.disconnect(); } catch (_) {}
-    };
-  },
-
-  // Build the audio graph infrastructure for a stem (filter, delay, sidechain pump) and start
-  // the scheduling loop. Returns { nodes, lp, delay, delayFb, sidechainPump, stop() }.
-  _buildStemVoices(ctx, def, parentGain, key) {
-    const nodes = [];
-
-    // Shared filter for all notes in this stem
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = key === 'C' ? 2400 : key === 'D' ? 1600 : key === 'B' ? 1500 : key === 'E' ? 900 : 1300;
-    lp.Q.value = key === 'C' ? 1.6 : 0.8;
-    lp.connect(parentGain);
-
-    // Progressive house / French house sidechain pump bus:
-    // Chords, arps, and bass connect here; kick ducks it on impact!
-    const sidechainPump = ctx.createGain();
-    sidechainPump.gain.value = 1.0;
-    sidechainPump.connect(lp);
-
-    // BPM and timing: the ARRANGEMENT grid (see scoreDirector.STEM_BPM). The boss is the one stem
-    // whose authored tempo is also its arrangement tempo — `_seqBoss` must breathe at the same 100
-    // BPM the WAV and the Warden motif are written in.
-    const bossRow = MUSIC_STEMS.find((row) => row && row.id === 'stem_e');
-    const BPM = key === 'C' ? 128 : key === 'B' ? 124 : key === 'D' ? 116
-      : key === 'E' ? Math.max(40, Number(bossRow && bossRow.bpm) || 100) : 122;
-    const beatS = 60 / BPM;
-    const sixteenthS = beatS / 4;
-
-    // Delay line for spacey echoes with filtered feedback loop
-    let delay = null, delayFb = null;
-    delay = ctx.createDelay(1.2);
-    delayFb = ctx.createGain();
-    delay.delayTime.value = key === 'C' ? beatS * 0.5 : beatS * 0.75; // dotted-eighth
-    delayFb.gain.value = key === 'C' ? 0.20 : key === 'A' ? 0.38 : key === 'D' ? 0.42 : key === 'E' ? 0.30 : 0.28;
-    const delayLp = ctx.createBiquadFilter();
-    delayLp.type = 'lowpass';
-    delayLp.frequency.value = 2400;
-    delay.connect(delayLp);
-    delayLp.connect(delayFb);
-    delayFb.connect(delay);
-    delay.connect(sidechainPump);
-
-    // Slow filter sweep LFO for breathing movement
-    const filterLfo = ctx.createOscillator();
-    const filterLfoGain = ctx.createGain();
-    filterLfo.frequency.value = key === 'C' ? 0.25 : key === 'B' ? 0.12 : key === 'E' ? 0.04 : 0.05;
-    filterLfoGain.gain.value = key === 'C' ? 600 : key === 'D' ? 300 : key === 'B' ? 300 : key === 'E' ? 180 : 350;
-    filterLfo.connect(filterLfoGain);
-    filterLfoGain.connect(lp.frequency);
-    try { filterLfo.start(ctx.currentTime); } catch (_) {}
-    nodes.push(filterLfo, filterLfoGain);
-
-    // Sequencer state
-    const gridOrigin = ctx.currentTime + 0.2;
-    let totalSteps = 0;
-    const seq = {
-      active: true,
-      destroyed: false,
-      timerId: 0,
-      step: 0,
-      macroBar: 0,
-      nextNoteTime: gridOrigin,
-    };
-
-    const self = this;
-
-    function advanceGridTo(minTime) {
-      if (seq.nextNoteTime >= minTime - 1e-9) return;
-      const skipped = Math.ceil((minTime - seq.nextNoteTime) / sixteenthS - 1e-9);
-      if (skipped > 0) {
-        totalSteps += skipped;
-        const nextStep = seq.step + skipped;
-        seq.macroBar += Math.floor(nextStep / 64);
-        seq.step = nextStep % 64;
-        seq.nextNoteTime = gridOrigin + totalSteps * sixteenthS;
-      }
-      while (seq.nextNoteTime < minTime - 1e-9) {
-        totalSteps += 1;
-        seq.step = (seq.step + 1) % 64;
-        if (seq.step === 0) seq.macroBar++;
-        seq.nextNoteTime = gridOrigin + totalSteps * sixteenthS;
-      }
-    }
-
-    function scheduleNotes() {
-      seq.timerId = 0;
-      if (!seq.active || seq.destroyed) return;
-      const now = ctx.currentTime;
-      advanceGridTo(now);
-      while (seq.nextNoteTime < now + SCHEDULE_AHEAD_S) {
-        const t = Math.max(now, seq.nextNoteTime);
-        const step = seq.step;
-
-        const sequencer = stemSequencerName(key);
-        if (sequencer && typeof self[sequencer] === 'function') {
-          self[sequencer](ctx, t, step, seq, sixteenthS, beatS, sidechainPump, delay, parentGain);
-        }
-
-        totalSteps += 1;
-        seq.step = (seq.step + 1) % 64;
-        if (seq.step === 0) seq.macroBar++;
-        seq.nextNoteTime = gridOrigin + totalSteps * sixteenthS;
-      }
-      seq.timerId = setTimeout(scheduleNotes, SCHEDULE_TICK_MS);
-    }
-
-    scheduleNotes();
-
-    const stemObj = {
-      nodes, lp, delay, delayFb, sidechainPump,
-      pauseScheduler() {
-        if (seq.destroyed || !seq.active) return;
-        seq.active = false;
-        if (seq.timerId) clearTimeout(seq.timerId);
-        seq.timerId = 0;
-      },
-      // THE EAR: the next bar (or fraction/multiple of bars) on this stem's own grid.
-      nextBoundary(bars = 1) {
-        const span = Math.max(1, Math.round(16 * bars));
-        const spanS = span * sixteenthS;
-        const anchor = seq.nextNoteTime - (seq.step % span) * sixteenthS;
-        const now = ctx.currentTime;
-        return Math.max(now, anchor + Math.ceil((now - anchor) / spanS - 1e-9) * spanS);
-      },
-      get schedulerActive() { return seq.active && !seq.destroyed; },
-      get step() { return seq.step; },
-      get macroBar() { return seq.macroBar; },
-      get nextNoteTime() { return seq.nextNoteTime; },
-      resumeScheduler() {
-        if (seq.destroyed || seq.active) return;
-        seq.active = true;
-        advanceGridTo(ctx.currentTime + 0.1);
-        scheduleNotes();
-      },
-      stop() {
-        if (seq.destroyed) return;
-        seq.destroyed = true;
-        seq.active = false;
-        if (seq.timerId) clearTimeout(seq.timerId);
-        seq.timerId = 0;
-        const now = Number.isFinite(ctx.currentTime) ? ctx.currentTime : 0;
-        const stopAt = now + STEM_STOP_FADE_S;
-        let ramped = false;
-        if (parentGain && parentGain.gain) {
-          const pg = parentGain.gain;
-          try {
-            if (typeof pg.cancelScheduledValues === 'function') pg.cancelScheduledValues(now);
-            if (typeof pg.setValueAtTime === 'function' && typeof pg.linearRampToValueAtTime === 'function') {
-              pg.setValueAtTime(Number.isFinite(pg.value) ? pg.value : 1, now);
-              pg.linearRampToValueAtTime(0, stopAt);
-              ramped = true;
-            } else {
-              pg.value = 0;
-            }
-          } catch (_) {
-            try { pg.value = 0; } catch (__) {}
-          }
-        }
-        const disconnectAll = () => {
-          for (const n of nodes) { try { n.disconnect(); } catch (_) {} }
-          if (delay) { try { delay.disconnect(); } catch (_) {} }
-          if (delayFb) { try { delayFb.disconnect(); } catch (_) {} }
-          try { delayLp.disconnect(); } catch (_) {}
-          if (sidechainPump) { try { sidechainPump.disconnect(); } catch (_) {} }
-          try { lp.disconnect(); } catch (_) {}
-        };
-        if (ramped && filterLfo && typeof filterLfo.stop === 'function') {
-          filterLfo.onended = disconnectAll;
-          try {
-            for (const n of nodes) { if (n !== filterLfo) { try { n.stop(stopAt); } catch (_) {} } }
-            filterLfo.stop(stopAt);
-          } catch (_) {
-            for (const n of nodes) { try { n.stop(); } catch (_) {} }
-            disconnectAll();
-          }
-        } else {
-          for (const n of nodes) { try { n.stop(); } catch (_) {} }
-          disconnectAll();
-        }
-      },
-    };
-    return stemObj;
-  },
-
-  // ---- Calm (Exploration): Progressive House (deadmau5 / Strobe / Faxing Berlin feel) ----
-  // Slowly evolving 8-bar extended chords in Am9/Cmaj9, 4-on-the-floor kick with sidechain pumping,
-  // rolling 16th pluck arpeggio through space delay, and 4-phase macro evolution.
+  _buildStemVoices(ctx, def, parentGain, key) { return score.buildStemVoices(this, ctx, def, parentGain, key); },
   _seqCalm(ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus) {
-    const N = (n, o) => this._musicNoteFreq(n, o);
-
-    // 8-bar extended progression in A minor / C major
-    const chords = [
-      // 0: Am9
-      { root: N('A', 1), bass: N('A', 2), tones: [N('A', 2), N('E', 3), N('G', 3), N('B', 3), N('C', 4), N('E', 4)] },
-      // 1: Fmaj9
-      { root: N('F', 1), bass: N('F', 2), tones: [N('F', 2), N('C', 3), N('E', 3), N('G', 3), N('A', 3), N('C', 4)] },
-      // 2: Cmaj9
-      { root: N('C', 1), bass: N('C', 2), tones: [N('C', 2), N('G', 2), N('B', 2), N('D', 3), N('E', 3), N('G', 3)] },
-      // 3: Gsus4 / Em7
-      { root: N('G', 1), bass: N('G', 2), tones: [N('G', 2), N('D', 3), N('F', 3), N('A', 3), N('B', 3), N('D', 4)] },
-      // 4: Dm9
-      { root: N('D', 1), bass: N('D', 2), tones: [N('D', 2), N('A', 2), N('C', 3), N('E', 3), N('F', 3), N('A', 3)] },
-      // 5: G7sus4
-      { root: N('G', 1), bass: N('G', 2), tones: [N('G', 2), N('D', 3), N('F', 3), N('C', 4), N('D', 4), N('G', 4)] },
-      // 6: Cmaj7
-      { root: N('C', 1), bass: N('C', 2), tones: [N('C', 2), N('G', 2), N('B', 2), N('E', 3), N('G', 3), N('C', 4)] },
-      // 7: Em7
-      { root: N('E', 1), bass: N('E', 2), tones: [N('E', 2), N('B', 2), N('D', 3), N('G', 3), N('B', 3), N('E', 4)] },
-    ];
-
-    const bar = Math.floor(step / 16);
-    const beat = step % 16;
-    const totalBar = (seq.macroBar || 0) * 4 + bar;
-    const chord = chords[totalBar % chords.length];
-
-    // Macro evolution: 4 distinct evolving phases (each lasting 8 bars)
-    // Phase 0: Ambient intro / floating space (pads + sub pulse + space plucks, no kick)
-    // Phase 1: Arp rise & rhythm building (16th plucks + shakers + rolling sub)
-    // Phase 2: Full Drop & Groove (4-on-the-floor kick + sidechain pump + rolling bass + open hat + clap)
-    // Phase 3: Climax (Filter wide open + uplifting Travel Motif hook + high sparkle)
-    const macroPhase = Math.floor(totalBar / 8) % 4;
-
-    // ---- 1. DRUMS & SIDECHAIN PUMPING ----
-    const isQuarterBeat = beat % 4 === 0;
-    if (isQuarterBeat) {
-      if (macroPhase >= 2 || (macroPhase === 1 && bar % 2 === 1)) {
-        // 4-on-the-floor punchy kick
-        this._playKick(ctx, t, parentBus, 0.16);
-        // Sidechain ducking on the harmonic/bass bus
-        sidechainPump.gain.cancelScheduledValues(t);
-        sidechainPump.gain.setValueAtTime(0.20, t);
-        sidechainPump.gain.exponentialRampToValueAtTime(1.0, t + beatS * 0.72);
-      } else if (beat === 0) {
-        // Phase 0 / early Phase 1: gentle sub kick on bar downbeat
-        this._playKick(ctx, t, parentBus, 0.08);
-      }
-    }
-
-    // Off-beat open hi-hat on the "&" of the beat (steps 2, 6, 10, 14)
-    if (macroPhase >= 2 && beat % 4 === 2) {
-      this._playHiHat(ctx, t, parentBus, 0.045, true);
-    }
-
-    // 16th-note shaker / closed hats (steps 1, 3, 5, 7, 9, 11, 13, 15)
-    if (macroPhase >= 1 && beat % 2 === 1) {
-      this._playHiHat(ctx, t, parentBus, 0.02, false);
-    }
-
-    // Backbeat clap on beats 4 and 12
-    if (macroPhase >= 2 && (beat === 4 || beat === 12)) {
-      this._playClap(ctx, t, parentBus, 0.08);
-    }
-
-    // ---- 2. ROLLING BASSLINE ----
-    if (macroPhase >= 2) {
-      // Rolling progressive bass on off-beat 16ths (steps 2, 5, 8, 10, 14)
-      if (beat === 2 || beat === 5 || beat === 8 || beat === 10 || beat === 14) {
-        this._playBass(ctx, chord.bass, sixteenth * 1.8, 0.11, t, sidechainPump, 'sawtooth');
-      }
-    } else {
-      // Ambient sub pulse on bar downbeat
-      if (beat === 0) {
-        this._playBass(ctx, chord.root, beatS * 3.6, 0.08, t, sidechainPump, 'sine');
-      }
-    }
-
-    // ---- 3. WARM PAD CHORDS ----
-    if (beat === 0) {
-      // Sustained lush pad chord tones with gentle chorus detune
-      this._playNote(ctx, chord.tones[1], beatS * 3.9, 0.055, 'triangle', sidechainPump, delayNode, t, { detune: 8, attack: 0.16, release: 0.4 });
-      this._playNote(ctx, chord.tones[3], beatS * 3.9, 0.045, 'sine', sidechainPump, delayNode, t, { detune: 6, attack: 0.16, release: 0.4 });
-      this._playNote(ctx, chord.tones[4], beatS * 3.9, 0.038, 'triangle', sidechainPump, delayNode, t, { detune: 9, attack: 0.2, release: 0.4 });
-    }
-
-    // ---- 4. PROGRESSIVE PLUCK ARPEGGIO ----
-    // 16th-note arpeggiator cycling through chord tones (deadmau5 Strobe style)
-    const arpPattern = [0, 2, 4, 3, 1, 3, 4, 2, 1, 4, 3, 2, 0, 3, 4, 1];
-    const arpTone = chord.tones[arpPattern[beat] % chord.tones.length];
-
-    // Priority to Travel Motif hook on designated bars (bar % 4 === 0)
-    let motifPlayed = false;
-    if (totalBar % 4 === 0) {
-      motifPlayed = this._playThemeMotif(TRAVEL_MOTIF, ctx, t, totalBar, beat, sixteenth, sidechainPump, delayNode, 0.15, 'triangle');
-    }
-
-    if (!motifPlayed) {
-      if (macroPhase >= 1) {
-        // Pluck runs continuously on 16ths through space delay
-        this._playNote(ctx, arpTone, sixteenth * 1.5, 0.05, 'triangle', sidechainPump, delayNode, t, {
-          detune: 7,
-          pluckFilter: true,
-          delayGain: 0.38,
-        });
-      } else if (beat % 4 === 2) {
-        // Phase 0: sparse, gentle delay plucks on off-beats
-        this._playNote(ctx, arpTone, sixteenth * 2.0, 0.035, 'sine', sidechainPump, delayNode, t, {
-          detune: 5,
-          delayGain: 0.42,
-        });
-      }
-    }
-
-    // High sparkling octave accent on off-beats
-    if (macroPhase === 3 && (beat === 2 || beat === 10)) {
-      this._playNote(ctx, chord.tones[chord.tones.length - 1] * 2, sixteenth * 1.8, 0.03, 'sine', sidechainPump, delayNode, t, {
-        detune: 4,
-        delayGain: 0.45,
-      });
-    }
+    return score.seqCalm(this, ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus);
   },
-
-  // ---- Tense (Wanted / Threat approaching): Dark Progressive / Minimal Techno ----
-  // Minor key urgency, dark Phrygian chord substitutions, driving syncopated 16th bass,
-  // ticking percussive clock, and the Wanted motif (A Bb A E).
   _seqTense(ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus) {
-    const N = (n, o) => this._musicNoteFreq(n, o);
-
-    // Dark Phrygian progression: Am9 -> Dm9 -> Bbmaj7 -> E7(b9)
-    const chords = [
-      { root: N('A', 1), bass: N('A', 2), tones: [N('A', 2), N('C', 3), N('E', 3), N('G', 3), N('B', 3)] },
-      { root: N('D', 1), bass: N('D', 2), tones: [N('D', 2), N('F', 2), N('A', 2), N('C', 3), N('F', 3)] },
-      { root: N('Bb', 1), bass: N('Bb', 2), tones: [N('Bb', 2), N('D', 3), N('F', 3), N('A', 3), N('D', 4)] },
-      { root: N('E', 1), bass: N('E', 2), tones: [N('E', 2), N('G#', 2), N('B', 2), N('D', 3), N('F', 3)] },
-    ];
-
-    const bar = Math.floor(step / 16);
-    const beat = step % 16;
-    const totalBar = (seq.macroBar || 0) * 4 + bar;
-    const chord = chords[totalBar % chords.length];
-
-    // Driving kick on beats 0, 4, 8, 12
-    if (beat % 4 === 0) {
-      this._playKick(ctx, t, parentBus, 0.17);
-      sidechainPump.gain.cancelScheduledValues(t);
-      sidechainPump.gain.setValueAtTime(0.22, t);
-      sidechainPump.gain.exponentialRampToValueAtTime(1.0, t + beatS * 0.70);
-    }
-
-    // Ticking hi-hat on every 16th (clock ticking tension)
-    if (beat % 2 === 1) {
-      this._playHiHat(ctx, t, parentBus, beat % 4 === 2 ? 0.04 : 0.02, beat % 4 === 2);
-    }
-
-    // Syncopated dark bassline (steps 0, 3, 6, 8, 11, 14)
-    if (beat === 0 || beat === 3 || beat === 6 || beat === 8 || beat === 11 || beat === 14) {
-      this._playBass(ctx, chord.bass, sixteenth * 1.6, 0.12, t, sidechainPump, 'sawtooth');
-    }
-
-    // Wanted motif hook on designated bars. THE EAR: a chase rides this stem too, but the law's
-    // mark is for the law — an unwanted pilot under a hunter hears the tension, not the warrant.
-    const chase = !!(this.rt && this.rt._themeMatrix && this.rt._themeMatrix.pursuit);
-    const motifPlayed = !chase && this._playThemeMotif(WANTED_MOTIF, ctx, t, totalBar, beat, sixteenth, sidechainPump, delayNode, 0.15, 'sawtooth');
-
-    // Dissonant tension pad cluster
-    if (beat === 0) {
-      this._playNote(ctx, chord.tones[1], beatS * 3.8, 0.045, 'sawtooth', sidechainPump, delayNode, t, { detune: 9, attack: 0.1, release: 0.3 });
-      this._playNote(ctx, chord.tones[2], beatS * 3.8, 0.038, 'sawtooth', sidechainPump, delayNode, t, { detune: -9, attack: 0.1, release: 0.3 });
-    }
-
-    // Urgent synth plucks on offbeats
-    if (!motifPlayed && (beat === 2 || beat === 7 || beat === 10 || beat === 15)) {
-      this._playNote(ctx, chord.tones[3] * 2, sixteenth * 1.5, 0.05, 'triangle', sidechainPump, delayNode, t, {
-        detune: 7,
-        pluckFilter: true,
-        delayGain: 0.35,
-      });
-    }
+    return score.seqTense(this, ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus);
   },
-
-  // ---- Combat: French House / Electro (Daft Punk / Justice / Alive 2007 feel) ----
-  // Driving 4-on-the-floor kick, heavy sidechain pump, chunky octave electro-saw bass,
-  // off-beat supersaw stabs, crisp backbeat clap, and aggressive Combat motif (A E A C).
   _seqCombat(ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus) {
-    const N = (n, o) => this._musicNoteFreq(n, o);
-
-    // High-energy progression: Am -> F -> Dm -> E
-    const chords = [
-      { root: N('A', 1), bass: N('A', 2), oct: N('A', 3), stab: [N('A', 3), N('C', 4), N('E', 4)] },
-      { root: N('F', 1), bass: N('F', 2), oct: N('F', 3), stab: [N('F', 3), N('A', 3), N('C', 4)] },
-      { root: N('D', 1), bass: N('D', 2), oct: N('D', 3), stab: [N('D', 3), N('F', 3), N('A', 3)] },
-      { root: N('E', 1), bass: N('E', 2), oct: N('E', 3), stab: [N('E', 3), N('G#', 3), N('B', 3)] },
-    ];
-
-    const bar = Math.floor(step / 16);
-    const beat = step % 16;
-    const totalBar = (seq.macroBar || 0) * 4 + bar;
-    const chord = chords[totalBar % chords.length];
-
-    // Heavy four-on-the-floor kick
-    if (beat % 4 === 0) {
-      this._playKick(ctx, t, parentBus, 0.20);
-      sidechainPump.gain.cancelScheduledValues(t);
-      sidechainPump.gain.setValueAtTime(0.15, t);
-      sidechainPump.gain.exponentialRampToValueAtTime(1.0, t + beatS * 0.65);
-    }
-
-    // Driving off-beat open hi-hat + 16th ticks
-    if (beat % 4 === 2) {
-      this._playHiHat(ctx, t, parentBus, 0.055, true);
-    } else if (beat % 2 === 1) {
-      this._playHiHat(ctx, t, parentBus, 0.03, false);
-    }
-
-    // Snappy backbeat clap on beats 4 and 12
-    if (beat === 4 || beat === 12) {
-      this._playClap(ctx, t, parentBus, 0.11);
-    }
-
-    // Chunky octave electro bassline running on 16ths
-    const bassTone = (beat % 2 === 0) ? chord.bass : chord.oct;
-    this._playBass(ctx, bassTone, sixteenth * 1.4, (beat % 4 === 0) ? 0.07 : 0.12, t, sidechainPump, 'sawtooth');
-
-    // Combat motif hook on bar 0
-    const motifPlayed = this._playThemeMotif(COMBAT_MOTIF, ctx, t, totalBar, beat, sixteenth, sidechainPump, null, 0.16, 'sawtooth');
-
-    // Off-beat supersaw stabs on steps 2, 6, 10, 14
-    if (!motifPlayed && (beat === 2 || beat === 6 || beat === 10 || beat === 14)) {
-      this._playNote(ctx, chord.stab[0], sixteenth * 1.8, 0.08, 'sawtooth', sidechainPump, delayNode, t, { detune: 10, attack: 0.01, release: 0.08 });
-      this._playNote(ctx, chord.stab[1], sixteenth * 1.8, 0.07, 'square', sidechainPump, delayNode, t, { detune: 8, attack: 0.01, release: 0.08 });
-      this._playNote(ctx, chord.stab[2], sixteenth * 1.8, 0.07, 'sawtooth', sidechainPump, delayNode, t, { detune: -10, attack: 0.01, release: 0.08 });
-    }
+    return score.seqCombat(this, ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus);
   },
-
-  // ---- Docked: Warm Deep House / Ambient Lounge (Daft Punk / deadmau5 chill feel) ----
-  // Safe harbor after space: warm Rhodes-like electric piano chords, gentle shaker,
-  // soft muted kick, space delay bell chimes, and the Station motif (C E G B).
   _seqDocked(ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus) {
-    const N = (n, o) => this._musicNoteFreq(n, o);
-
-    // Warm, lush jazz-house progression: Cmaj9 -> Am9 -> Fmaj7 -> G13
-    const chords = [
-      { root: N('C', 1), bass: N('C', 2), tones: [N('C', 3), N('E', 3), N('G', 3), N('B', 3), N('D', 4)] },
-      { root: N('A', 1), bass: N('A', 2), tones: [N('A', 2), N('C', 3), N('E', 3), N('G', 3), N('B', 3)] },
-      { root: N('F', 1), bass: N('F', 2), tones: [N('F', 2), N('A', 2), N('C', 3), N('E', 3), N('A', 3)] },
-      { root: N('G', 1), bass: N('G', 2), tones: [N('G', 2), N('B', 2), N('F', 3), N('A', 3), N('E', 4)] },
-    ];
-
-    const bar = Math.floor(step / 16);
-    const beat = step % 16;
-    const totalBar = (seq.macroBar || 0) * 4 + bar;
-    const chord = chords[totalBar % chords.length];
-
-    // Soft muted kick on beats 0 & 8 (half-note laid back pulse)
-    if (beat === 0 || beat === 8) {
-      this._playKick(ctx, t, parentBus, 0.11);
-      sidechainPump.gain.cancelScheduledValues(t);
-      sidechainPump.gain.setValueAtTime(0.35, t);
-      sidechainPump.gain.exponentialRampToValueAtTime(1.0, t + beatS * 0.85);
-    }
-
-    // Soft shaker on off-beats
-    if (beat % 2 === 1) {
-      this._playHiHat(ctx, t, parentBus, 0.018, false);
-    }
-
-    // Warm sub bass on beats 0 and 8
-    if (beat === 0 || beat === 8) {
-      this._playBass(ctx, chord.root, beatS * 3.5, 0.08, t, sidechainPump, 'sine');
-    }
-
-    // Warm electric piano chord tones refreshed every bar
-    if (beat === 0) {
-      this._playNote(ctx, chord.tones[1], beatS * 3.8, 0.05, 'sine', sidechainPump, delayNode, t, { detune: 5, attack: 0.1, release: 0.4 });
-      this._playNote(ctx, chord.tones[2], beatS * 3.8, 0.04, 'triangle', sidechainPump, delayNode, t, { detune: 7, attack: 0.1, release: 0.4 });
-      this._playNote(ctx, chord.tones[3], beatS * 3.8, 0.035, 'sine', sidechainPump, delayNode, t, { detune: -5, attack: 0.1, release: 0.4 });
-    }
-
-    // Station motif hook
-    const motifPlayed = this._playThemeMotif(STATION_MOTIF, ctx, t, totalBar, beat, sixteenth, sidechainPump, delayNode, 0.13, 'sine');
-
-    // Delicate bell chime plucks through space delay
-    const bellPattern = [null, null, 2, null, null, null, 3, null, null, 1, null, null, null, null, null, 4];
-    const bellIdx = bellPattern[beat];
-    if (!motifPlayed && bellIdx != null) {
-      this._playNote(ctx, chord.tones[bellIdx % chord.tones.length] * 2, sixteenth * 3.5, 0.045, 'sine', sidechainPump, delayNode, t, {
-        detune: 4,
-        pluckFilter: true,
-        delayGain: 0.45,
-      });
-    }
+    return score.seqDocked(this, ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus);
   },
-
-  // ---- Boss: the Warden's walk (X4 P0) ----
-  // A different piece, not the combat loop louder: 100 BPM against the fight's 130, half-time
-  // weight, a two-bar A-minor / D-minor phrase with real rests, and the choir/brass/strings
-  // weight `stem_e.layers` advertises. The boss fader fed a silent gain node before this method
-  // existed, so a boss fight got quieter and lost the combat lead.
   _seqBoss(ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus) {
-    const N = (n, o) => this._musicNoteFreq(n, o);
-
-    // Two-bar harmonic floor: Am, then Dm. Slow enough that one chord is a place, not a bar.
-    const chords = [
-      { root: N('A', 1), bass: N('A', 2), choir: [N('A', 2), N('E', 3), N('A', 3)] },
-      { root: N('D', 1), bass: N('D', 2), choir: [N('D', 3), N('A', 3), N('D', 4)] },
-    ];
-    const bar = Math.floor(step / 16);
-    const beat = step % 16;
-    const totalBar = (seq.macroBar || 0) * 4 + bar;
-    const chord = chords[Math.floor(totalBar / 2) % chords.length];
-
-    // Drums: one weight per bar, a shallow duck so the choir keeps its body.
-    if (beat === 0 || beat === 8) {
-      this._playKick(ctx, t, parentBus, 0.22);
-      sidechainPump.gain.cancelScheduledValues(t);
-      sidechainPump.gain.setValueAtTime(0.55, t);
-      sidechainPump.gain.exponentialRampToValueAtTime(1.0, t + beatS * 1.1);
-    }
-    if (beat === 4 || beat === 12) this._playHiHat(ctx, t, parentBus, 0.018, false);
-
-    // Bass: a long low root, twice a bar and never a rolling 16th line.
-    if (beat === 0 || beat === 10) {
-      this._playBass(ctx, chord.bass, beatS * 2.6, 0.14, t, sidechainPump, 'sawtooth');
-    }
-
-    // Choir: the layer the fight does not have. Slow attack, close voicing, well under the lead.
-    if (beat === 0) {
-      for (let i = 0; i < chord.choir.length; i++) {
-        this._playNote(ctx, chord.choir[i], beatS * 3.4, 0.055 - i * 0.008, 'triangle', sidechainPump, delayNode, t, {
-          detune: 6, attack: 0.35, release: 0.6,
-        });
-      }
-    }
-
-    // Brass: the answer on the second half of the bar. Short and filtered, never a siren.
-    if (beat === 12) {
-      this._playNote(ctx, chord.choir[1], sixteenth * 3, 0.08, 'sawtooth', sidechainPump, null, t, {
-        detune: 9, attack: 0.02, release: 0.12, pluckFilter: true,
-      });
-      this._playNote(ctx, chord.choir[2], sixteenth * 3, 0.06, 'square', sidechainPump, null, t, {
-        detune: 7, attack: 0.02, release: 0.12, pluckFilter: true,
-      });
-    }
-
-    // Strings: a low pedal under every other bar.
-    if (beat === 0 && totalBar % 2 === 0) {
-      this._playNote(ctx, chord.root, beatS * 7.4, 0.045, 'sine', sidechainPump, null, t, {
-        detune: 4, attack: 0.5, release: 0.8,
-      });
-    }
-
-    // The Warden motif (A D A F#) on its own two-bar phrase. The rests are in the written steps.
-    this._playThemeMotif(BOSS_MOTIF, ctx, t, totalBar, beat, sixteenth, sidechainPump, delayNode, 0.2, 'sawtooth');
+    return score.seqBoss(this, ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus);
   },
-
-  _syncPitScore(force = false) {
-    const rt = this.rt;
-    if (!rt?.ctx || !rt.stemGains) return;
-    const top = this.state?.ui?.screenStack?.at(-1);
-    const row = pitScoreRow(top, rt._pitPhase, rt._pitRank);
-    const last = rt._pitRow;
-    if (row === last && !force) return;
-    rt._pitRow = row;
-    rt._stemLandAt = 0;
-    if (!row) {
-      if (last) this._markMusicDirty();
-      return;
-    }
-    rt._musicFeed = STEM_KEYS.reduce((sum, key) => sum + row.weights[key], 0);
-    this._applyStemTargets(row.weights, pitFadeSeconds(last, row) / 3, 0);
-  },
-
-  _setMusicState(stateName, instant) {
-    const rt = this.rt, ctx = rt.ctx;
-    if (!ctx) return;
-    rt.musicState = stateName;
-    // X4 final review: the heard score is synthesized by the `_seq*` sequencers, so the lazy
-    // authored-stem fetch had no consumer and pulled a ~1 MB loop on first state use. Removed
-    // until a real listening mode asks for `theme_stem` residency.
-    const frame = rt.bandBed && rt.bandBed.scoreFrame;
-    const w = (!instant && scoreStemWeights(frame, rt._themeMatrix))
-      || (rt._themeMatrix && (rt._themeMatrix.audibleStemWeights || rt._themeMatrix.stemWeights))
-      || STEM_WEIGHTS[stateName]
-      || STEM_WEIGHTS.calm;
-    rt._musicFeed = STEM_KEYS.reduce((sum, key) => sum + (w[key] || 0), 0);
-    const xf = stateName === 'combat' ? XFADE_COMBAT_S : XFADE_S;
-    const t = ctx.currentTime;
-    if (!instant) {
-      this._applyStemTargets(w, xf / 3, frame ? (PHASE_QUANTIZE_BARS[frame.phase] || 1) : 1);
-      return;
-    }
-    for (const key of STEM_KEYS) {
-      const g = rt.stemGains[key]; if (!g) continue;
-      const target = Math.max(0.0001, w[key]);
-      try {
-        if (instant) { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(target, t); }
-        else { g.gain.setTargetAtTime(target, t, xf / 3); }
-      } catch (_) { try { g.gain.value = target; } catch (__) {} }
-    }
-  },
+  _syncPitScore(force) { return score.syncPitScore(this, force); },
+  _setMusicState(stateName, instant) { return score.setMusicState(this, stateName, instant); },
 
   // Derive nearby-hostile count + shield% -> threat -> music state with hysteresis.
   _recomputeMusic(nowWall) {
@@ -10714,44 +9527,7 @@ export const audio = {
       }
     }
 
-    if (rt._pitRow) return;
-    if (desired === rt.musicState) {
-      rt._pendingState = null;
-      // THE EAR: inside a state the faders ride the director's intensity, not a fixed row.
-      // A director phase change inside one host state (arrival, threat, aftermath, departure)
-      // lands on that phase's phrase grid; plain intensity drift rides now.
-      const frame = rt.bandBed && rt.bandBed.scoreFrame;
-      const bossNow = theme.state === 'boss';
-      const bossMoved = bossNow !== (rt._bossMixLatch === true);
-      // X4 #1 — a boss arriving MID-FIGHT cannot change `desired`: the boss maps to the combat
-      // music state, so this branch is the only place its authored row can land. `scoreStemWeights`
-      // returns null for a boss frame by design, so the authored row is used instead. When the
-      // boss dies, the same branch must put the fight mix back.
-      const w = (bossNow || bossMoved)
-        ? (theme.audibleStemWeights || theme.stemWeights)
-        : scoreStemWeights(frame, theme);
-      rt._bossMixLatch = bossNow;
-      const last = rt._stemTargets;
-      const phaseMoved = !!frame && rt._scoreTransitionsSeen !== frame.transitions;
-      if (frame) rt._scoreTransitionsSeen = frame.transitions;
-      if (w && (phaseMoved || bossMoved || !last || ['A', 'B', 'C', 'D', 'E'].some((k) => Math.abs((w[k] || 0) - (last[k] || 0)) > 0.04))) {
-        rt._musicFeed = STEM_KEYS.reduce((sum, key) => sum + (w[key] || 0), 0);
-        this._applyStemTargets(w, (phaseMoved || bossMoved) ? XFADE_S / 3 : 1.2, phaseMoved ? (PHASE_QUANTIZE_BARS[frame.phase] || 1) : 0);
-      }
-      this._idleQuietStems();
-      return;
-    }
-    // hysteresis: hold the change for STATE_HOLD_S before switching (docked is immediate)
-    if (desired === 'docked' || rt.musicState === 'docked') {
-      this._setMusicState(desired);
-      rt._stateSince = nowWall; rt._pendingState = null;
-      return;
-    }
-    if (rt._pendingState !== desired) { rt._pendingState = desired; rt._pendingSince = nowWall; return; }
-    if (nowWall - rt._pendingSince >= STATE_HOLD_S) {
-      this._setMusicState(desired);
-      rt._stateSince = nowWall; rt._pendingState = null;
-    }
+    score.landMusicState(this, desired, theme, nowWall);
   },
 
   _combatMixDocked() {
@@ -11516,259 +10292,21 @@ export const audio = {
     });
   },
 
-  /**
-   * Resolve thrust tier from live flight state (read-only).
-   */
-  _resolveEngineTier(player) {
-    const cruise = this.state.player && this.state.player.cruise;
-    if (cruise && cruise.phase === 'cruising') return 'cruise';
-    if (player && player.flags && player.flags.boosting) return 'boost';
-    const input = this.state.input;
-    const thrusting = !!(input && (
-      Math.abs(Number(input.moveZ) || 0) > 0.02 ||
-      Math.abs(Number(input.moveX) || 0) > 0.02
-    ));
-    return thrusting ? 'thrust' : 'idle';
-  },
-
-  _engineTierRank(tier) {
-    if (tier === 'idle') return 0;
-    if (tier === 'thrust') return 1;
-    if (tier === 'boost') return 2;
-    if (tier === 'cruise') return 3;
-    return 0;
-  },
-
-  _cachedEngineAudioIdentity(player) {
-    const rt = this.rt;
-    const data = player && player.data;
-    const derived = data && data.derived;
-    const driveId = player && player.driveId || derived && derived.driveId || data && data.driveId || null;
-    const mass = Math.max(1, Number(player && player.mass) || Number(derived && derived.mass) || 1);
-    const flightClass = player && player.flightClass || derived && derived.flightClass || null;
-    if (rt._engineIdentity && rt._engineIdentityEntity === player
-      && rt._engineIdentityDriveId === driveId && rt._engineIdentityMass === mass
-      && rt._engineIdentityFlightClass === flightClass) {
-      return rt._engineIdentity;
-    }
-    rt._engineIdentityEntity = player;
-    rt._engineIdentityDriveId = driveId;
-    rt._engineIdentityMass = mass;
-    rt._engineIdentityFlightClass = flightClass;
-    rt._engineIdentity = resolveEngineAudioIdentity(player);
-    return rt._engineIdentity;
-  },
-
-  _loadElementaryRenderer() {
-    return import('@elemaudio/web-renderer');
-  },
-
-  _disposeElementaryRenderer(core, node) {
-    // WebRenderer 4 starts its own event poller and exposes no dispose method.
-    // Disconnecting the node alone leaves that interval posting to a dead port.
-    if (core?._timer != null) {
-      clearInterval(core._timer);
-      core._timer = null;
-    }
-    try { node?.disconnect(); } catch (_) {}
-    try { node?.port?.close(); } catch (_) {}
-  },
-
-  _retireElementaryMount() {
-    const rt = this.rt;
-    if (!rt) return;
-    this._disposeElementaryRenderer(rt._elemCore, rt._elemNode);
-    try { rt._elemSplit?.disconnect(); } catch (_) {}
-    rt._elemNode = null;
-    rt._elemCore = null;
-    rt._elemSplit = null;
-    rt._elemStarting = false;
-    rt._elemFailed = false;
-    rt._elemToken = null;
-    rt._elemSig = null;
-    rt._elemCtx = null;
-    rt._elemVoice = null;
-  },
-
-  _failElementaryVoices() {
-    const rt = this.rt;
-    this._retireElementaryMount();
-    rt._elemCtx = rt.ctx;
-    rt._elemFailed = true;
-    if (!rt._elemWarned) {
-      rt._elemWarned = true;
-      console.warn('[audio] Engine and Line beds unavailable. Event sounds remain active.');
-    }
-  },
-
-  async _registerElementaryWorklet(ctx) {
-    // WebRenderer's own route builds a Blob URL, which the desktop CSP refuses. Register our
-    // static same-origin module first and mark the registry entry so initialize skips the Blob.
-    // A failed load leaves the registry unset so the library's own route still runs.
-    if (ctx?._elemWorkletRegistry?.[ELEMENTARY_WORKLET_VERSION] === true) return;
-    try {
-      if (!ctx?.audioWorklet || typeof ctx.audioWorklet.addModule !== 'function') return;
-      const url = resolveElementaryWorkletUrl(import.meta.url);
-      await ctx.audioWorklet.addModule(url);
-      if (typeof ctx._elemWorkletRegistry !== 'object' || ctx._elemWorkletRegistry === null) {
-        ctx._elemWorkletRegistry = {};
-      }
-      ctx._elemWorkletRegistry[ELEMENTARY_WORKLET_VERSION] = true;
-    } catch (_) {
-      // Leave the registry unset: WebRenderer falls back to its own addModule route.
-    }
-  },
-
-  async _prepareElementaryVoices() {
-    const rt = this.rt;
-    const ctx = rt?.ctx;
-    if (!ctx || ctx.state !== 'running' || rt._destroyed || rt._lifecycleSuspended || this._isMuted()) return;
-    if (rt._elemCtx && rt._elemCtx !== ctx) this._retireElementaryMount();
-    if (rt._elemFailed) return;
-    // A new token requests preparation even if an old addModule is still settling.
-    // Serialize those calls: WebRenderer registers the processor once per context.
-    const token = rt._elemToken || (rt._elemToken = {});
-    if (rt._elemNode || rt._elemStarting) return;
-    rt._elemCtx = ctx;
-    rt._elemStarting = true;
-    const current = () => this.rt === rt && rt.ctx === ctx && rt._elemToken === token
-      && !rt._destroyed && !rt._lifecycleSuspended && ctx.state === 'running';
-    let core, node;
-    try {
-      const mod = await this._loadElementaryRenderer();
-      if (!current()) return;
-      const WebRenderer = mod.default || mod.WebRenderer || mod;
-      // WebRenderer starts its poller before the worklet replies. Teardown must
-      // reach the renderer even if closing the device prevents that reply.
-      core = new WebRenderer();
-      rt._elemCore = core;
-      await this._registerElementaryWorklet(ctx);
-      if (!current()) return;
-      node = await core.initialize(ctx, {
-        numberOfInputs: 0,
-        numberOfOutputs: 1,
-        outputChannelCount: [2],
-      });
-      if (!current()) return;
-      if (!node) throw new Error('Elementary returned no worklet');
-      rt._elemNode = node;
-      core = null; // The mount now owns cleanup, including a failed connect or render.
-      const splitter = rt._elemSplit = ctx.createChannelSplitter(2);
-      node.connect(splitter);
-      if (rt.engineBus) splitter.connect(rt.engineBus, 0);
-      if (rt.combatBus) splitter.connect(rt.combatBus, 1);
-      this._renderElementaryGraph(SILENT_ELEMENTARY_VOICE);
-    } catch (_) {
-      if (current()) this._failElementaryVoices();
-    } finally {
-      if (core) {
-        if (rt._elemCore === core) rt._elemCore = null;
-        this._disposeElementaryRenderer(core, node);
-      }
-      if (this.rt === rt && rt._elemCtx === ctx && rt.ctx === ctx) {
-        rt._elemStarting = false;
-        if (rt._elemToken && rt._elemToken !== token) this._prepareElementaryVoices();
-      }
-    }
-  },
-
-  _renderElementaryGraph(voice) {
-    const rt = this.rt;
-    const core = rt._elemCore;
-    if (!core) return;
-    const sig = rt._elemSig || (rt._elemSig = {});
-    if (sig.engineHz === voice.engineHz && sig.engineGain === voice.engineGain
-      && sig.ropeHz === voice.ropeHz && sig.ropeGain === voice.ropeGain && sig.duck === voice.duck
-      && sig.winchHz === voice.winchHz && sig.winchGain === voice.winchGain) return;
-    try {
-      const graph = buildElementaryVoiceGraph(voice);
-      const token = rt._elemToken;
-      const rendered = core.render(graph.left, graph.right);
-      rendered?.catch?.(() => {
-        if (this.rt === rt && rt._elemCore === core && rt._elemToken === token && rt.ctx === rt._elemCtx) {
-          this._failElementaryVoices();
-        }
-      });
-      sig.engineHz = voice.engineHz;
-      sig.engineGain = voice.engineGain;
-      sig.ropeHz = voice.ropeHz;
-      sig.ropeGain = voice.ropeGain;
-      sig.winchHz = voice.winchHz;
-      sig.winchGain = voice.winchGain;
-      sig.duck = voice.duck;
-    } catch (_) {
-      this._failElementaryVoices();
-    }
-  },
-
-  // FB-079: the tow's mass. The mirror carries no mass field, so the body is read
-  // read-only through tether.targetId — the same lookup flightV3 uses for its anchor.
-  // A missing body or non-finite mass degrades to "no lift", identical to a bare line.
-  _tetherTowMass(tether) {
-    const entities = this.state && this.state.entities;
-    const towed = tether && tether.targetId != null && entities && typeof entities.get === 'function'
-      ? entities.get(tether.targetId)
-      : null;
-    return towed && Number.isFinite(towed.mass) ? towed.mass : undefined;
-  },
-
-  _pushElementaryVoices(dt) {
-    const rt = this.rt;
-    if (!rt || !rt.ctx) return;
-    if (rt._paused || this.state?.mode !== 'flight') {
-      if (rt._elemNode) this._renderElementaryGraph(SILENT_ELEMENTARY_VOICE);
-      return;
-    }
-    const player = this.state.entities?.get?.(this.state.playerId);
-    const tier = this._resolveEngineTier(player);
-    this._updateEngineTier(tier);
-    if (rt._elemFailed) return;
-    const input = this.state.input || {};
-    const tetherState = this.state.player?.tether;
-    const tether = readTetherLoad(tetherState, this._tetherTowMass(tetherState));
-    const prev = rt._elemVoice || (rt._elemVoice = { engineGain: 0, ropeGain: 0 });
-    const stepDt = Math.min(Math.max(0, Number(dt) || 0), 0.25);
-    const next = stepElementaryVoices(prev, {
-      throttle: readPublishedThrottle({
-        frame: player && player._flightFrame,
-        moveZ: input.moveZ,
-        moveX: input.moveX,
-      }),
-      load: tether.load,
-      playing: tether.playing,
-      reel: tetherState,
-      sidechainDuck: rt.sidechainDuck,
-      priorityDuck: rt._priorityDuckEngine,
-      motionReduce: this._motionReduced(),
-      tier,
-      drive: player ? this._cachedEngineAudioIdentity(player).voice : null,
-      pitch: rt._bulletTimePitch || 1,
-      speed01: readDriveSpeed01(player),
-      braking: !!(input.brake || (input.actions && input.actions.brake)),
-      dt: stepDt,
-    });
-    if (rt._elemNode) this._renderElementaryGraph(next);
-  },
-
-  _updateEngineTier(tier) {
-    const rt = this.rt;
-    const prev = rt._engineTier || 'idle';
-    const nowMs = this._wallClockMs();
-
-    // Acceleration transition motif when stepping energy UP (idle→thrust, thrust→boost).
-    // Throttled; skipped under motion-reduce (accessibility).
-    if (tier !== prev) {
-      const steppedUp = this._engineTierRank(tier) > this._engineTierRank(prev)
-        && (prev === 'idle' || prev === 'thrust')
-        && (tier === 'thrust' || tier === 'boost');
-      if (steppedUp && !this._motionReduced() && (nowMs - (rt._lastAccelTransitionMs || 0)) > 280) {
-        rt._lastAccelTransitionMs = nowMs;
-        this.play('sfx_accel_transition', { gain: tier === 'boost' ? 0.4 : 0.28 });
-      }
-      rt._engineTier = tier;
-      rt._engineTierSince = nowMs;
-    }
-  },
+  // ---- engine and Line beds (elementaryVoices owns the bodies) ----
+  // A step up in thrust speaks sfx_accel_transition from _updateEngineTier.
+  _resolveEngineTier(player) { return elementary.resolveEngineTier(this, player); },
+  _engineTierRank(tier) { return elementary.engineTierRank(tier); },
+  _cachedEngineAudioIdentity(player) { return elementary.cachedEngineAudioIdentity(this, player); },
+  _loadElementaryRenderer() { return elementary.loadElementaryRenderer(); },
+  _disposeElementaryRenderer(core, node) { return elementary.disposeElementaryRenderer(core, node); },
+  _retireElementaryMount() { return elementary.retireElementaryMount(this); },
+  _failElementaryVoices() { return elementary.failElementaryVoices(this); },
+  _registerElementaryWorklet(ctx) { return elementary.registerElementaryWorklet(ctx); },
+  _prepareElementaryVoices() { return elementary.prepareElementaryVoices(this); },
+  _renderElementaryGraph(voice) { return elementary.renderElementaryGraph(this, voice); },
+  _tetherTowMass(tether) { return elementary.tetherTowMass(this, tether); },
+  _pushElementaryVoices(dt) { return elementary.pushElementaryVoices(this, dt); },
+  _updateEngineTier(tier) { return elementary.updateEngineTier(this, tier); },
 
   _ensureBrakeHiss() {
     const rt = this.rt, ctx = rt.ctx;
@@ -11887,15 +10425,7 @@ export const audio = {
     }
   },
 
-  _updateTetherCues() {
-    const rt = this.rt;
-    if (!rt.ctx || rt._paused) return;
-    this._syncBridleChord();
-    const tether = this.state.player && this.state.player.tether;
-    const taut = !!(tether && (tether.phase === 'capture' || tether.phase === 'loaded' || tether.phase === 'overload'));
-    if (taut && !rt._tetherWasTaut) this._playAccessibilityCue('taut');
-    rt._tetherWasTaut = taut;
-  },
+  _updateTetherCues() { return elementary.updateTetherCues(this); },
 
   /** Apply cue-priority envelope gains to continuous engine + weapon loops each frame. */
   _updatePriorityDuckGains() {

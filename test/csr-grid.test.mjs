@@ -5,8 +5,9 @@ import { createCsrGrid } from '../src/core/csrGrid.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { mulberry32 } from '../src/core/rng.js';
-import { buildStepSpatialQuery, createNearestEntityQueryService, queryNearbyEntities,
-  queryStepColliders, queryStepRadius, queryStepCandidates,
+import { addRestoredSleepRow, buildRestoredSleepGrid, buildStepSpatialQuery,
+  createNearestEntityQueryService, createRestoredSleepGrid, queryNearbyEntities,
+  queryRestoredSleepGrid, queryStepColliders, queryStepRadius, queryStepCandidates,
   STEP_MASK, syncStepSpatialQuery } from '../src/core/spatialQuery.js';
 import { queryProxySweepCandidates } from '../src/core/collisionProxySweep.js';
 import { setEntityType } from '../src/core/entityQuery.js';
@@ -78,6 +79,145 @@ test('CSR segment visits a briefly crossed cell in both directions', () => {
   assert.deepEqual(out.slice(0, across), Int32Array.of(0, 1));
 });
 
+test('CSR queryRadius with an infinite radius returns every built row', () => {
+  const grid = createCsrGrid({ cellSize: 64 });
+  const xs = Float32Array.of(0, 128, -4096, 1_000_000);
+  const zs = Float32Array.of(0, -128, 4096, -1_000_000);
+  const out = new Int32Array(xs.length);
+  grid.build(xs, zs, xs.length);
+  assert.equal(grid.queryRadius(0, 0, Infinity, out), xs.length);
+  assert.deepEqual([...out].sort((a, b) => a - b), [0, 1, 2, 3]);
+  assert.equal(grid.queryRadius(9999, -9999, Infinity, out), xs.length,
+    'a finite centre with an infinite radius still clamps to the full grid');
+});
+
+test('unbuilt or empty restored sleep grid answers empty', () => {
+  const index = createRestoredSleepGrid();
+  addRestoredSleepRow(index, 7, 0, 0, 16);
+  addRestoredSleepRow(index, 9, 500, 0, 16);
+  const out = [999];
+  assert.deepEqual(queryRestoredSleepGrid(index, 0, 0, 48, out), [],
+    'rows added but not built are not candidates, matching the old empty hash');
+  assert.equal(out.length, 0, 'a miss clears the caller buffer');
+
+  buildRestoredSleepGrid(index);
+  assert.deepEqual([...queryRestoredSleepGrid(index, 0, 0, 48, [])].sort((a, b) => a - b), [7]);
+
+  const empty = createRestoredSleepGrid();
+  buildRestoredSleepGrid(empty);
+  assert.deepEqual(queryRestoredSleepGrid(empty, 0, 0, Infinity, []), []);
+});
+
+test('restored sleep grid includes centres at the exact touching distance and pad edge', () => {
+  const moverRadius = 48;
+  // Row values are table rows; positions/radii are the fixture the oracle scans.
+  // The sleeper radius below is the grid maximum (16), so a centre exactly
+  // mover+sleeper away is touching: the inclusive centre test must admit it.
+  const fixture = [
+    { row: 11, x: 0, z: 0, radius: 16 },
+    { row: 22, x: 64, z: 0, radius: 16 },
+    { row: 33, x: 0, z: 64, radius: 16 },
+    { row: 44, x: 38.4, z: 51.2, radius: 16 },
+    { row: 55, x: 128, z: 0, radius: 4 },
+    { row: 66, x: -128, z: 0, radius: 4 },
+    { row: 77, x: 0, z: 128, radius: 4 },
+    { row: 88, x: 128, z: 128, radius: 4 },
+    { row: 99, x: 192, z: 0, radius: 4 },
+    { row: 111, x: 128, z: 200, radius: 4 },
+    { row: 122, x: 1000, z: 1000, radius: 4 },
+  ];
+  const index = createRestoredSleepGrid();
+  for (const entry of fixture) addRestoredSleepRow(index, entry.row, entry.x, entry.z, entry.radius);
+  buildRestoredSleepGrid(index);
+  const maxRadius = Math.max(...fixture.map(entry => entry.radius));
+  const oracle = (x, z, radius) => {
+    const pad = radius + maxRadius + index.grid.cellSize;
+    return fixture
+      .filter(entry => Math.abs(entry.x - x) <= pad && Math.abs(entry.z - z) <= pad)
+      .map(entry => entry.row)
+      .sort((a, b) => a - b);
+  };
+
+  for (const query of [
+    { x: 0, z: 0, radius: moverRadius },
+    { x: 128, z: 0, radius: moverRadius },
+    { x: 10000, z: 10000, radius: moverRadius },
+  ]) {
+    const out = [];
+    queryRestoredSleepGrid(index, query.x, query.z, query.radius, out);
+    assert.deepEqual([...out].sort((a, b) => a - b), oracle(query.x, query.z, query.radius),
+      `query at ${query.x},${query.z}`);
+  }
+
+  const touching = [];
+  queryRestoredSleepGrid(index, 0, 0, moverRadius, touching);
+  for (const row of [11, 22, 33, 44, 55, 66, 77, 88]) {
+    assert.ok(touching.includes(row), `row ${row} must be a candidate`);
+  }
+  for (const row of [99, 111, 122]) {
+    assert.equal(touching.includes(row), false, `row ${row} lies beyond the pad`);
+  }
+});
+
+test('restored sleep grid with one huge row over a sparse span matches a brute-force scan', () => {
+  const fixture = [
+    { row: 5, x: 0, z: 0, radius: 5000 },
+    { row: 6, x: 5074, z: 0, radius: 4 },
+    { row: 7, x: 0, z: -5074, radius: 4 },
+    { row: 8, x: 5200, z: 0, radius: 4 },
+    { row: 9, x: 5_000_000, z: 5_000_000, radius: 4 },
+    { row: 10, x: -6000, z: 3000, radius: 4 },
+  ];
+  const index = createRestoredSleepGrid();
+  for (const entry of fixture) addRestoredSleepRow(index, entry.row, entry.x, entry.z, entry.radius);
+  buildRestoredSleepGrid(index);
+  const maxRadius = Math.max(...fixture.map(entry => entry.radius));
+  const oracle = (x, z, radius) => {
+    const pad = radius + maxRadius + index.grid.cellSize;
+    return fixture
+      .filter(entry => Math.abs(entry.x - x) <= pad && Math.abs(entry.z - z) <= pad)
+      .map(entry => entry.row)
+      .sort((a, b) => a - b);
+  };
+
+  for (const query of [
+    { x: 0, z: 0, radius: 10 },
+    { x: 5074, z: 0, radius: 10 },
+    { x: 5_000_000, z: 5_000_000, radius: 10 },
+  ]) {
+    const out = [];
+    queryRestoredSleepGrid(index, query.x, query.z, query.radius, out);
+    assert.deepEqual([...out].sort((a, b) => a - b), oracle(query.x, query.z, query.radius),
+      `query at ${query.x},${query.z}`);
+  }
+});
+
+test('restored sleep grid with an infinite mover radius returns every row', () => {
+  const fixture = Array.from({ length: 300 }, (_, i) => ({
+    row: 1000 + i,
+    x: (i % 30) * 1000 - 15000,
+    z: Math.floor(i / 30) * 1000 - 5000,
+    radius: i === 0 ? 32 : 4,
+  }));
+  const index = createRestoredSleepGrid();
+  for (const entry of fixture) addRestoredSleepRow(index, entry.row, entry.x, entry.z, entry.radius);
+  buildRestoredSleepGrid(index);
+  const oracle = radius => {
+    const pad = radius + 32 + index.grid.cellSize;
+    return fixture
+      .filter(entry => Math.abs(entry.x) <= pad && Math.abs(entry.z) <= pad)
+      .map(entry => entry.row)
+      .sort((a, b) => a - b);
+  };
+
+  for (const radius of [Infinity, 1e9]) {
+    const out = [];
+    queryRestoredSleepGrid(index, 0, 0, radius, out);
+    assert.deepEqual([...out].sort((a, b) => a - b), oracle(radius), `radius ${radius}`);
+    assert.equal(out.length, fixture.length, `radius ${radius} clamps to the full grid`);
+  }
+});
+
 test('a breached Foundry repair disappears from the step collider query in the same tick', () => {
   const state = createGameState(2930);
   state.mode = 'flight';
@@ -123,8 +263,6 @@ test('nearby keeps authored bounds and explicit fallback while core tests collid
   const loose = sim.spawn({ type: 'payload', pos: { x: 1, z: 0 }, radius: 3, collides: false });
   const fallback = [loose];
   const out = [shot];
-  state.spatialHash.rebuild(state.entityList);
-  state.spatialHash.queryRadius = () => assert.fail('nearby and core cannot read the legacy hash');
   queryStepRadius(state, center, 12, []); // A preview is not a published simulation step.
   assert.equal(queryNearbyEntities(state, center, 12, out, fallback), fallback);
   assert.equal(out.length, 0);

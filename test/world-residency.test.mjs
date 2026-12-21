@@ -23,6 +23,7 @@ import {
   sectorLocalToGlobalForSector,
 } from '../src/data/sectorCoordinates.js';
 import { SECTORS } from '../src/data/sectors.js';
+import { spawnPayloadEntity } from '../src/combat/industrialBeam.js';
 
 const HELIOS = 'sector_helios_prime';
 const CERES = 'sector_ceres_belt';
@@ -630,4 +631,68 @@ test('newGame rebuilds the mutable canonical 24-sector world table after state r
   for (const sector of SECTORS) {
     assert.equal(state.world.sectors[sector.id].owner, sector.factionId);
   }
+});
+
+test('LIFE-49: a cancelled tunnel preserves the live source, then a retry exits and visits exactly once', () => {
+  const { state, bus, helpers, world } = bootWorld(49);
+  world.enterSector(HELIOS);
+  drainArrivals(world);
+  const exits = [], enters = [];
+  bus.on('sector:exit', p => exits.push(p.sectorId));
+  bus.on('sector:enter', p => enters.push(p.sectorId));
+  const tow = spawnPayloadEntity(state, {}, helpers);
+  const loose = spawnPayloadEntity(state, {}, helpers);
+  state.player.tether = { active: true, targetId: tow.id };
+  const origin = state.world.activeSector;
+  const originalBounds = state.bounds;
+  const originalEpoch = state.world.enterSerial;
+  const originalEnemies = origin.enemies;
+  const sourceQueue = world._pendingResidency;
+  const before = residencySnapshot(state);
+  const order = [];
+  bus.on('sector:exit', () => order.push(['exit', state.world.currentSectorId, state.entities.has(loose.id)]));
+  bus.on('world:residency', p => order.push(['resident', p.membershipSectorId]));
+  bus.on('sector:enter', p => order.push(['enter', p.sectorId]));
+  const ceresDisc = () => world._discoveryFor(CERES);
+  // The map may already reveal Ceres from Helios. Knowing a destination is
+  // separate from visiting it, and cancellation must preserve both fields.
+  const knownBefore = ceresDisc().discovered;
+  assert.equal(ceresDisc().visitedCount, 0);
+
+  // Drive the real tunnel. Do not re-enter Helios to repair an aborted plan.
+  Object.assign(state.jump, { state: 'JUMPING', targetSectorId: CERES, via: 'gate', _jumpT: 0 });
+  world._tickJumping(1 / 60, state);
+  const rec = world._activeEnter;
+  assert.equal(rec.phase, 'pre-emit');
+  assert.equal(state.world.enterSerial, originalEpoch);
+  assert.equal(world._pendingResidency, sourceQueue);
+  assert.deepEqual(residencySnapshot(state), before);
+  assert.equal(origin.enemies, originalEnemies, 'the original FULL extras are still live');
+  assert.equal(state.bounds, originalBounds);
+  assert.equal(state.entities.get(loose.id), loose);
+  state.jump.state = 'IDLE';
+  world.update(1 / 60, state);
+  assert.equal(world._activeEnter, null);
+  const step = rec.gen.next();
+  assert.equal(step.done, true);
+  assert.equal(step.value, null, 'superseded producer returns no bag');
+  assert.equal(state.world.currentSectorId, HELIOS, 'old sector still current');
+  assert.equal(state.world.activeSector, origin);
+  assert.equal(state.entities.get(loose.id), loose);
+  assert.deepEqual(order, []);
+  assert.deepEqual(exits, [], 'no sector:exit for the aborted crossing');
+  assert.equal(ceresDisc().discovered, knownBefore);
+  assert.equal(ceresDisc().visitedCount, 0, 'aborted enter must not count a visit');
+  assert.equal(state.entities.get(tow.id), tow, 'held tow survives the abort');
+
+  // Retry the crossing to completion: exactly one exit, one enter, one visit.
+  Object.assign(state.jump, { state: 'JUMPING', targetSectorId: CERES, via: 'gate', _jumpT: 99 });
+  world._tickJumping(1 / 60, state);
+  assert.equal(state.world.currentSectorId, CERES);
+  assert.deepEqual(enters.filter(id => id === CERES), [CERES]);
+  assert.deepEqual(exits, [HELIOS]);
+  assert.deepEqual(order, [['exit', HELIOS, false], ['resident', CERES], ['enter', CERES]]);
+  assert.equal(ceresDisc().visitedCount, 1, 'retry counts the visit exactly once');
+  assert.equal(ceresDisc().discovered, true);
+  assert.equal(state.entities.get(tow.id), tow, 'tethered tow survives the committed crossing');
 });

@@ -24,20 +24,40 @@ export function createLatchTenderOwner(ctx,{promoted,memory}){
   sync(){
    const memo=memory();
    if(this.departing||!promoted()||memo.destroyed||state.world?.currentSectorId!==SECTOR||state.run?.kind==='survival'){this.clear();return null;}
-   const stations=(state.entityIndex?.stations||state.entityList||[]).filter(e=>e.alive&&e.type==='station'&&e.data?.stationId===STATION&&state.entities?.get(e.id)===e);
-   if(stations.length!==1){this.clear();return null;}
    let e=this.entity;
    if(e&&(state.entities?.get(e.id)!==e||e.occupantGeneration!==this.life)){this.clear();e=null;}
+   const list=state.entityList||[],lane=state.entityIndex?.stations;
+   const spawning=!e&&(state.mode==='flight'||state.ui?.docked===true);
+   // In steady flight consult only the station lane. During a cold restore without
+   // that lane, collect live solids on the same pass that discovers the station.
+   const coldSolids=!lane&&spawning?[]:null;
+   let station=null;
+   for(const other of lane||list){
+    if(!other?.alive)continue;
+    if(other.type==='station'&&other.data?.stationId===STATION&&state.entities?.get(other.id)===other){
+     if(station){this.clear();return null;}
+     station=other;
+    }
+    if(coldSolids){
+     if(isLatchActor(other)&&state.entities?.get(other.id)===other)return null;
+     if(other.collides!==false)coldSolids.push(other);
+    }
+   }
+   if(!station){this.clear();return null;}
    if(e&&(!e.alive||e.hull<=0))return e; // observer alone records semantic destruction
    if(!e){
-    if(state.mode!=='flight'&&state.ui?.docked!==true)return null;
-    // Do not adopt foreign same-tag actors, and never select one arbitrarily from duplicates.
-    if((state.entityList||[]).some(other=>other.alive&&isLatchActor(other)&&state.entities?.get(other.id)===other))return null;
-    const placement=latchServicePlacement(stations[0]);
-    if((state.entityList||[]).some(other=>other.alive&&other.collides!==false&&other!==stations[0]&&Math.hypot(other.pos?.x-placement.pos.x,other.pos?.z-placement.pos.z)<LATCH_RADIUS+(other.radius||0)+4))return null;
+    if(!spawning)return null;
+    const placement=latchServicePlacement(station);
+    // Ordinary indexed spawn checks foreign ownership and clearance together.
+    // No temporary copy of the world, and the first blocker ends the search.
+    for(const other of coldSolids||list){
+     if(!other?.alive||other===station)continue;
+     if(!coldSolids&&isLatchActor(other)&&state.entities?.get(other.id)===other)return null;
+     if(other.collides!==false&&Math.hypot(other.pos?.x-placement.pos.x,other.pos?.z-placement.pos.z)<LATCH_RADIUS+(other.radius||0)+4)return null;
+    }
     if(!helpers.spawnEntity||!helpers.spawnBudget||helpers.spawnBudget.request(1,REQUESTER)!==1)return null;
     try{
-     e=helpers.spawnEntity({type:'prop',name:'Latch Nine',team:2,factionId:stations[0].factionId||null,pos:placement.pos,vel:{x:0,y:0,z:0},rot:0,angVel:0,radius:LATCH_RADIUS,mass:140,hull:180,hullMax:180,collides:true,physicsBody:latchBodySpec(),data:{role:'latch_nine',placeId:'place_latch_nine',identityKey:LATCH_ACTOR_KEY,persistenceOwner:'latchNine',homeSectorId:SECTOR,placeScale:1,latchNineService:{stationId:STATION,sectorId:SECTOR,box:placement.box},scannerSignalKind:'service',scanLabel:'Latch Nine · harbor guidance'}});
+     e=helpers.spawnEntity({type:'prop',name:'Latch Nine',team:2,factionId:station.factionId||null,pos:placement.pos,vel:{x:0,y:0,z:0},rot:0,angVel:0,radius:LATCH_RADIUS,mass:140,hull:180,hullMax:180,collides:true,physicsBody:latchBodySpec(),data:{role:'latch_nine',placeId:'place_latch_nine',identityKey:LATCH_ACTOR_KEY,persistenceOwner:'latchNine',homeSectorId:SECTOR,placeScale:1,latchNineService:{stationId:STATION,sectorId:SECTOR,box:placement.box},scannerSignalKind:'service',scanLabel:'Latch Nine · harbor guidance'}});
      if(!e||!helpers.spawnBudget.bindEntity(e.id,REQUESTER))throw Error('Latch budget binding failed');
     }catch(error){helpers.spawnBudget.release(REQUESTER);if(e)helpers.removeEntity?.(e.id);throw error;}
     this.entity=e;this.life=e.occupantGeneration;this.body=e.physicsBody;

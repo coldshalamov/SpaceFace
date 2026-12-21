@@ -176,39 +176,88 @@ test('occlusion on one ray does not let it damage a hull behind its first contac
   assert.equal(behind.hull,behind.hullMax);
 });
 
-// Exercise the native receipt consumer, not a parallel test-only VFX recipe.
-test('two thermal work faces ignite independently without per-tick flashing; shield/miss emit no flames',()=>{
-  const system=Object.create(vfx), pool=new PersistentCombatBeamPool(THREE);
-  const sprites=[], streaks=[], lights=[];
-  system._scene={}; system._combatBeams=pool; system._beamDamageCueNext=new Map();
-  system.state={simTime:0,settings:{video:{},accessibility:{}}};
-  system._t=0; system.helpers={}; system._ent=()=>null; system._dirAngle=()=>0;
-  system._muzzleProfile=()=>resolveMuzzleProfile(ID,null);
-  system._spawnMuzzleBeam=()=>{};
-  system._spawnSprite=(...args)=>sprites.push(args);
-  system._leanEffects={spawnEmber:(...args)=>streaks.push(args)};
-  system._tableVfxCulled=()=>false;
-  system._toLocalXZ=(x,z)=>({x,z});
-  system._eventLight=(...args)=>lights.push(args);
-  const receipt=(side,contact)=>({beamKey:'1:incinerator:'+side,ownerId:1,weaponId:ID,
-    continuous:true,from:{x:0,z:side*6},to:{x:30+side*10,z:side*6},dir:0,thermalContact:contact});
-  const a=receipt(0,'material'),b=receipt(1,'material');
+// FX-37 seam world: the real kernel/weapons/combat sweep into the live vfx presenter,
+// with presented meshes seated per life (the FX-37 row twin-cutter harness shape).
+function seamWorld() {
+  const state = createGameState(9032), bus = createBus(), helpers = {};
+  state.mode = 'flight';
+  const ctx = { state, bus, helpers, registry: { get() { return null; } } };
+  core.init(ctx);
+  const gun = Object.create(weapons), fight = Object.create(combat);
+  gun.init(ctx);
+  fight.init(ctx);
+  const ship = helpers.spawnEntity({ type: 'ship', pos: { x: 0, z: 0 }, radius: 6, mass: 12,
+    hull: 400, hullMax: 400, cap: 4000, capMax: 4000, capRegen: 0, collides: true, team: 0, rot: 0,
+    data: { weapons: [{ defId: ID, slotIndex: 0, heatPerSec: 0 }] } });
+  state.playerId = ship.id;
+  ship.isPlayer = true;
+  const scene = new THREE.Scene(), meshes = new Map();
+  state.render = { ...state.render, scene, meshes,
+    renderer: { domElement: { addEventListener() {}, removeEventListener() {} } } };
+  const system = Object.create(vfx);
+  system.init(ctx);
+  function receiver(shield = 0, z = 0, radius = 1.4) {
+    const target = helpers.spawnEntity({ type: 'ship', pos: { x: 40, z }, vel: { x: -2, z: 0 },
+      radius, mass: 12, team: 1, hull: 5000, hullMax: 5000, shield, shieldMax: shield,
+      shieldRegen: 0, armorFlat: 0, cap: 0, capMax: 0, collides: true, rot: 0, data: {} });
+    const mesh = new THREE.Group();
+    mesh.position.set(target.pos.x, 0, target.pos.z);
+    mesh.userData.sfStableEntityKey = target.occupantGeneration;
+    mesh.userData.presentationOccupantGeneration = target.occupantGeneration;
+    meshes.set(target.id, mesh);
+    scene.add(mesh);
+    return target;
+  }
+  function fire() {
+    primeCoreRows(state);
+    state.input.fire = true;
+    fight.kernel.prePhysics(DT);
+    gun.update(DT, state);
+    fight.update(DT, state);
+    state.simTime += DT;
+    state.tick++;
+  }
+  return { state, bus, ship, meshes, system, receiver, fire };
+}
+
+// FX-37 migration: the old case fed hand-built receipts (no blocked/contactLife) into a
+// stub host and counted transient flame sprites. The seam lane now seats thermal work
+// faces only from the real sweep's material receipts, so drive that lane: a bare aperture
+// seats a seam bound to its hull life, a shielded aperture seats none, consecutive ticks
+// join one head, a miss breaks it — and no tick emits a flame sprite burst.
+test('twin thermal sweep seats independent seams through the real receipt lane; no sprite burst',()=>{
+  const w = seamWorld();
   try {
-    system._onFire(a);system._onFire(b);
-    assert.equal(sprites.length,6);assert.equal(streaks.length,10);assert.equal(lights.length,2);
-    assert.ok(sprites.some(s=>s[1]===30)&&sprites.some(s=>s[1]===40),'distinct contact points');
-    for(let i=1;i<=5;i++){system.state.simTime=i/60;system._t=i/60;system._onFire(a);system._onFire(b);}
-    assert.equal(sprites.length,6,'do not emit at simulation rate');
-    system.state.simTime=.2;system._t=.2;system._onFire({...a,thermalContact:'shield'});system._onFire({...b,thermalContact:null});
-    assert.equal(sprites.length,6);
-    system.state.settings.accessibility.flashReduce=true;
-    system._onFire(a);system._onFire(b);
-    assert.equal(sprites.length,10,'reduced mode retains dim flame and smoke');
-    assert.equal(streaks.length,10);assert.equal(lights.length,2);
-    system._onBeamStop(a);
-    assert.ok(!system._beamDamageCueNext.has('1:thermal-seat:'+a.beamKey));
-    assert.ok(system._beamDamageCueNext.has('1:thermal-seat:'+b.beamKey));
-  }finally{pool.dispose();}
+    const sprites = [];
+    const spawnSprite = w.system._spawnSprite;
+    w.system._spawnSprite = (...args) => {
+      sprites.push(args);
+      if (spawnSprite) return spawnSprite.apply(w.system, args);
+    };
+    const bare = w.receiver(0, -1.92);
+    w.receiver(1000, 1.92);
+    const pool = w.system._weaponPresenter.scorches;
+    w.fire();
+    assert.equal(pool.live, 1, 'the bare aperture seats a seam; the shielded aperture seats none');
+    const head = pool.slots.find(s => s.alive);
+    assert.equal(head.cutLife, bare.occupantGeneration, 'the seam is bound to the bare hull life');
+    assert.equal(sprites.length, 0, 'the seam replaces the per-tick flame sprite burst');
+    bare.pos.z += .25;
+    bare.prevPos.z = bare.pos.z;
+    w.meshes.get(bare.id).position.z = bare.pos.z;
+    w.fire();
+    assert.equal(pool.live, 1, 'the next tick joins the same seam head');
+    assert.ok(head.width > .7, 'the joined head stretches along the cut');
+    assert.equal(sprites.length, 0);
+    bare.pos.z -= 10;
+    w.fire();
+    bare.pos.z += 10;
+    w.fire();
+    assert.equal(pool.live, 2, 'a missed sample ends the old seam and starts a new head');
+    assert.equal(sprites.length, 0, 'no sprite burst at any tick of the sweep');
+  } finally {
+    w.system.destroy();
+  }
 });
 
 test('measured Kestrel emitters sit behind the central nose, remain symmetric and scale with hull radius', () => {

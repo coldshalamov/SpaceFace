@@ -23,6 +23,9 @@ import { isHostileToPlayer } from './scanner.js';
 import { queryPhysicalBodies } from '../combat/physicalEffects.js';
 import { hasBlockingPanels, interceptSegment, acceptIntercept, PYLON_CONTACT } from '../combat/pylonShieldQuery.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { noteActivityEntityDied, noteActivityEntitySpawned } from '../world/activityRuntime.js';
+import { assignPilotSeat } from './shipControlTransfer.js';
+import { recoveryOperationId } from '../combat/recoveryOperation.js';
 import { isEnvironmentalBody } from '../core/physicalResponse.js';
 import { forEachDressingRow } from '../world/dressingTable.js';
 import { WPN } from './enemySpawnSpec.js';
@@ -173,6 +176,12 @@ function setVecXZ(vec, x, z) {
   if (!vec) return;
   if (typeof vec.set === 'function') vec.set(x, 0, z);
   else { vec.x = x; vec.y = 0; vec.z = z; }
+}
+
+// Keep the exact wreck only for the life of this pending decision. A save
+// restores the receipt and binds it to the newly spawned body below.
+function pendingRecovery(player, receipt) {
+  return { playerId: player.id, body: player, life: occupantGenerationOf(player), receipt };
 }
 
 function deathVelocity(entity) {
@@ -459,10 +468,7 @@ export const combat = {
           && this.state.settings.gameplay.difficulty;
         this._pendingPlayerRecovery = difficulty === 'ironman'
           ? null
-          : {
-            playerId: player.id,
-            receipt: (this.state.combat && this.state.combat.lastPlayerDefeat) || null,
-          };
+          : pendingRecovery(player, this.state.combat?.lastPlayerDefeat ?? null);
         return;
       }
       this._pendingPlayerRecovery = null;
@@ -648,7 +654,7 @@ export const combat = {
   _retireChargeCell(entity) {
     if (!entity.alive) return;
     if (typeof this.helpers?.removeEntity === 'function') this.helpers.removeEntity(entity.id);
-    else entity.alive = false; // Core's lifetime sweep owns removal from every index.
+    else { entity.alive = false; noteActivityEntityDied(this.state, entity); } // Core's lifetime sweep owns removal from every index.
     markDirty(this.state, entity.id, DIRTY.MEMBERSHIP);
   },
 
@@ -669,7 +675,11 @@ export const combat = {
     const run = state.run;
     const runScoped = run?.kind === 'survival' && run.phase !== 'ended' && run.phase !== 'victory';
     let count = 0, oldest = null;
-    for (const entity of broodRemainBodies(state)) {
+    // X05: this scan retires nothing inside the loop (eviction happens after), so it
+    // walks the live payloads lane directly instead of materializing a filtered copy.
+    // _clearBroodRemains keeps its snapshot: it retires during its iteration.
+    for (const entity of chargeCellBodies(state)) {
+      if (!entity || !broodRemainData(entity)) continue;
       if (!entity.alive) continue;
       count++;
       if (chargeCellAttached(state, entity.id)) continue;
@@ -824,8 +834,22 @@ export const combat = {
       attackerId: ownerId,
       targetId,
       packet: scaleDamagePacket(damagePacketWithHit(authoredPacket, pos), weakMult),
+      projectileContact: hit.bolt ? {
+        bolt: hit.bolt, projectileId: hit.projectileId, tick: hit.tick, targetId,
+        exitPoint: hit.receipt?.exitPoint,
+      } : null,
+      beamContact: hit.beamContact,
       origin: origin || (gun ? { kind: 'weapon', id: gun } : { kind: 'projectile', id: hit.projectileId ?? null }),
     });
+    // Settle the live hit. Worker snapshots taken earlier join on the matching damage receipt.
+    // Held/rejected packets have no applied spend at this point.
+    if (hit.bolt) {
+      hit.shieldDamage = result.shieldDamage ?? 0;
+      hit.armorDamage = result.armorDamage ?? 0;
+      hit.hullDamage = result.hullDamage ?? 0;
+      hit.before = result.before;
+      hit.after = result.after;
+    }
     // Arc-wire: an energy shot into a hull the Snarl has pinned loads that chord. Kinetic
     // shots and optic rocks keep their own contact. The chord, not this hit, pays the crosser.
     if (result.ok && target && damageType === 'energy') {
@@ -954,6 +978,7 @@ export const combat = {
       if (difficulty === 'ironman') {
         state.combat.lastPlayerDefeat = receipt;
         t.alive = false;
+        noteActivityEntityDied(state, t);
         const victimVel = deathVelocity(t);
         setVecXZ(t.vel, 0, 0);
         bus.emit('player:death', { ...receipt, recoverable: false, victimVel });
@@ -979,6 +1004,9 @@ export const combat = {
       this.helpers?.removeEntity?.(t.id, { reason: 'combat_killed' });
     }
     t.alive = false;
+    // Journal the flip before entity:killed listeners run: a same-tick refresh
+    // (loot spawns, a bolt fired beside the wreck) must retire this life first.
+    noteActivityEntityDied(state, t);
     const killedByPlayer = killerId === state.playerId;
     // Mission targets settle through missions' synchronous entity:killed listener. Paying their
     // archetype bounty/loot here as well makes one contract kill resolve through two reward
@@ -1098,11 +1126,12 @@ export const combat = {
   beginPlayerDefeat(t, receipt) {
     if (!t || this._pendingPlayerRecovery) return false;
     t.alive = false;
+    noteActivityEntityDied(this.state, t);
     t.flags = t.flags || {};
     t.flags.defeated = true;
     const victimVel = deathVelocity(t);
     setVecXZ(t.vel, 0, 0);
-    this._pendingPlayerRecovery = { playerId: t.id, receipt };
+    this._pendingPlayerRecovery = pendingRecovery(t, receipt);
     this.state.combat.lastPlayerDefeat = receipt;
     // Row 463: a live authored capital fight that just killed the player owes the after-action
     // screen a "Retry act" offer. finish('defeat') only lands on the score's next step, so the
@@ -1176,7 +1205,7 @@ export const combat = {
     if (!player) return null;
     const defeated = player.alive === false || !!(player.flags && player.flags.defeated);
     if (!defeated) return null;
-    this._pendingPlayerRecovery = { playerId: player.id, receipt };
+    this._pendingPlayerRecovery = pendingRecovery(player, receipt);
     return this._pendingPlayerRecovery;
   },
 
@@ -1186,6 +1215,7 @@ export const combat = {
       player_missing: 'Recovery failed: ship record missing. Load a save or start a new run.',
       recovery_in_flight: 'Recovery is already in progress.',
       recovery_failed: 'Recovery failed. Try again, or load a save.',
+      stale_action: 'That after-action choice belongs to an earlier defeat. Try again on the current report.',
     };
     const text = messages[reason] || messages.no_pending_defeat;
     if (this.bus) {
@@ -1212,6 +1242,12 @@ export const combat = {
     if (!player || (player.alive !== false && !player.flags?.defeated)) {
       this.notifyRecoveryFailure('player_missing');
       return { ok: false, reason: 'player_missing' };
+    }
+    if (player !== pending.body || occupantGenerationOf(player) !== pending.life
+        || (payload.operationId != null
+          && payload.operationId !== recoveryOperationId(this.state, pending.receipt))) {
+      this.notifyRecoveryFailure('stale_action');
+      return { ok: false, reason: 'stale_action' };
     }
 
     // Block re-entry for the duration of this call so a double-click cannot charge twice.
@@ -1374,7 +1410,14 @@ export const combat = {
     const pos = plan && plan.pos && Number.isFinite(plan.pos.x) && Number.isFinite(plan.pos.z)
       ? { x: plan.pos.x, z: plan.pos.z }
       : { x: stationPos.x + RECOVERY_BERTH_CLEARANCE_WU, z: stationPos.z };
+    // No new seat event between repair and settlement. The existing respawn
+    // notification releases outgoing controls once, after payment.
+    if (pending && (this._pendingPlayerRecovery !== pending || state.playerId !== t.id
+        || pending.body !== t || !assignPilotSeat(state, t, pending.life))) return false;
     t.alive = true;
+    // Same body+life revived: journal the re-admission so the next refresh
+    // re-evaluates it instead of leaving the death retirement in force.
+    noteActivityEntitySpawned(state, t);
     t.hull = t.hullMax;
     t.armorHp = t.armorMax;
     t.shield = t.shieldMax;
@@ -1680,7 +1723,15 @@ export const combat = {
         // the ray through cover (and could hit a small hull behind a larger, nearer surface).
         beam.to.x = ax + dx * bestT;
         beam.to.z = az + dz * bestT;
+        beam.blocked = true;
+        beam.contactId = bestE.id;
+        beam.contactLife = occupantGenerationOf(bestE);
+        const yaw = Number.isFinite(bestE.rot) ? bestE.rot : 0;
+        const cx = beam.to.x - bestE.pos.x, cz = beam.to.z - bestE.pos.z;
+        beam.contactLocalX = cx * Math.cos(yaw) + cz * Math.sin(yaw);
+        beam.contactLocalZ = -cx * Math.sin(yaw) + cz * Math.cos(yaw);
         const result = this.onHit({
+          beamContact: beam.twinThermal ? null : beam,
           targetId: bestE.id,
           ownerId: beam.ownerId,
           damage: beam.dpsThisTick,
@@ -1695,17 +1746,8 @@ export const combat = {
           ...(beam.twinThermal ? { origin: { kind: 'weapon', id: beam.weaponId, beamKey: beam.beamKey } } : null),
           pos: { x: beam.to.x, z: beam.to.z },
         });
-        if (beam.twinThermal) {
-          beam.blocked = true;
-          beam.thermalContact = result?.armorDamage > 0 || result?.hullDamage > 0 || isEnvironmentalBody(bestE)
-            ? 'material' : result?.shieldDamage > 0 ? 'shield' : null;
-          beam.contactId = bestE.id;
-          beam.contactLife = occupantGenerationOf(bestE);
-          const yaw = Number.isFinite(bestE.rot) ? bestE.rot : 0;
-          const cx = beam.to.x - bestE.pos.x, cz = beam.to.z - bestE.pos.z;
-          beam.contactLocalX = cx * Math.cos(yaw) + cz * Math.sin(yaw);
-          beam.contactLocalZ = -cx * Math.sin(yaw) + cz * Math.cos(yaw);
-        }
+        beam.thermalContact = result?.armorDamage > 0 || result?.hullDamage > 0 || isEnvironmentalBody(bestE)
+          ? 'material' : result?.shieldDamage > 0 ? 'shield' : null;
       }
     }
     // Publish final geometry even for misses and blocked shots. The twin presentation must not

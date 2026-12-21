@@ -20,7 +20,7 @@ function ship(id, x, z, team) {
 function fixture() {
   const state0 = {
     tick: 5, simTime: 0, playerId: 'player', entities: new Map(), entityList: [],
-    entityIndex: null, spatialHash: null,
+    entityIndex: null,
   };
   const owner0 = ship('player', 0, 0, 'player');
   // The fitted spec — def-declared traits (bank_shot x3 + smart_bank) compiled through the
@@ -36,7 +36,7 @@ function fixture() {
   const state = {
     tick: 5, simTime: 0, playerId: 'player', entities,
     entityList: [...entities.values()],
-    entityIndex: null, spatialHash: null, combat: { entities: {} },
+    entityIndex: null, combat: { entities: {} },
   };
   const host = {
     state,

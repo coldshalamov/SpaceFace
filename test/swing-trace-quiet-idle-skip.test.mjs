@@ -7,14 +7,14 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { createBus } from '../src/core/eventBus.js';
+import { createDynamicBufferCoordinator, disposeDynamicBufferCoordinator } from '../src/render/dynamicBufferRanges.js';
 import { vfx } from '../src/render/vfx.js';
 
 const DT = 1 / 60;
 const PLAYER_ID = 1;
 const TARGET_ID = 42;
 
-function makeHarness() {
-  const scene = new THREE.Scene();
+function makeHarness(scene = new THREE.Scene()) {
   const player = {
     id: PLAYER_ID,
     type: 'ship',
@@ -81,7 +81,7 @@ test('swing-trace quiet-latches after idle empty and wakes on tether latch', () 
   // Dirty wake: player tether latch with tangentially swinging target
   state.player.tether = { active: true, targetId: TARGET_ID };
   assert.equal(system._swingTraceQuietMaybeAwake(), true);
-  // Target has tangential speed relative to source at rest → samples push
+  // Target has tangential speed relative to source at rest â†’ samples push
   target.vel = { x: 0, z: 40 };
   target.pos = { x: 40, z: 0 };
   system._updateMasslineSwingTrace(DT);
@@ -114,13 +114,15 @@ test('swing-trace boundary reset clears quiet latch', () => {
 
 test('a delayed release grade paints only its own presented trail and clears on relatch', () => {
   const { system, state, bus, target } = makeHarness();
-  state.player.tether = { active: true, targetId: target.id };
+  state.player.tether = { active: true, targetId: target.id, phase: 'loaded', restLength: 30 };
+  system._updateTetherCable(DT);
   system._updateMasslineSwingTrace(DT);
   target.pos.z += 6;
   system._updateMasslineSwingTrace(DT);
   const { trace, scratch } = system._masslineSwingTrace;
   const grade = { sourceId: PLAYER_ID, targetId: target.id, classification: 'messy' };
   state.player.tether.active = false;
+  bus.emit('tether:released', { targetId: target.id });
   bus.emit('tether:releaseRated', { ...grade, targetId: 50 });
   assert.equal(trace.releaseColor, null);
   bus.emit('tether:releaseRated', grade);
@@ -129,4 +131,28 @@ test('a delayed release grade paints only its own presented trail and clears on 
   bus.emit('tether:attached', { actorId: PLAYER_ID, targetId: target.id });
   assert.equal(trace.releaseColor, null);
   system.destroy();
+});
+
+test('VFX destroy retires strip and seam owners before the next scene setup', () => {
+  const scene = new THREE.Scene();
+  const coordinator = createDynamicBufferCoordinator(scene);
+  try {
+    const { system } = makeHarness(scene);
+    system._writeWorldSegment('_routeRibbon', 0xffffff, 2, 3, 8, 3, 1);
+    const slots = ['_arcPreview', '_routeRibbon', '_masslineSwingTrace', '_masslineChainReadout', '_seamMarkers'];
+    const owners = slots.map(slot => system[slot].dynamicBufferOwner);
+    const oldLine = system._routeRibbon.mesh;
+    system.destroy();
+    for (const owner of owners) assert.equal(owner.disposed, true);
+    assert.equal(system._routeRibbon, null);
+    assert.ok(oldLine.parent === null);
+    const { system: next } = makeHarness(scene);
+    next._writeWorldSegment('_routeRibbon', 0xffffff, 2, 3, 12, 3, 1);
+    assert.ok(next._routeRibbon.mesh !== oldLine);
+    assert.equal(oldLine.geometry.attributes.position.getX(2), 8);
+    for (const slot of slots) assert.equal(next[slot].dynamicBufferOwner.disposed, false);
+    next.destroy();
+  } finally {
+    disposeDynamicBufferCoordinator(coordinator);
+  }
 });

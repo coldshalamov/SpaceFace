@@ -2820,3 +2820,221 @@ test('inline metadata cache hits see the complete source-task consumer set befor
     loader.dispose();
   }
 });
+
+// ST02: metadata and GLB downloads stop when their actual owner exits. The metadata leg
+// rides the per-request admission; the GLB leg rides the shared decode admission, which
+// only dies when joinDecode sees the last live consumer leave.
+async function sfWaitFor(check) {
+  for (let i = 0; i < 200; i++) {
+    if (check()) return;
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  throw new Error('sfWaitFor condition never met');
+}
+
+test('ST02 disposing the loader aborts a pending metadata fetch and releases its caller', async () => {
+  const calls = [];
+  const loader = createRenderPackageLoader({
+    fetchImpl: (url, init = {}) => {
+      calls.push({ url, signal: init.signal, cache: init.cache });
+      return new Promise(() => {});
+    },
+    loadGlb: async () => { throw new Error('glb must not load'); },
+  });
+  const pending = loader.load('https://assets.example/pkg/render-package.json');
+  await sfWaitFor(() => calls.length === 1);
+  const metadataSignal = calls[0].signal;
+  assert.ok(metadataSignal, 'the metadata fetch carries the request admission signal');
+  assert.equal(calls[0].cache, 'no-cache');
+  loader.dispose();
+  await assert.rejects(pending, /disposed/);
+  assert.equal(metadataSignal.aborted, true, 'disposal aborts the in-flight metadata download');
+  assert.equal(calls.length, 1, 'no further requests after disposal');
+});
+
+test('ST02 a pre-aborted request starts no metadata fetch', async () => {
+  let calls = 0;
+  const owner = new AbortController();
+  owner.abort();
+  const loader = createRenderPackageLoader({
+    fetchImpl: async () => { calls++; return { ok: true, json: async () => ({}) }; },
+    loadGlb: async () => null,
+  });
+  try {
+    await assert.rejects(
+      loader.load('https://assets.example/pkg/render-package.json', { signal: owner.signal }),
+      { name: 'AbortError' },
+    );
+    assert.equal(calls, 0);
+  } finally { loader.dispose(); }
+});
+
+test('ST02 the stale-cache metadata reload carries the same request admission signal', async () => {
+  const metadata = packageMetadata();
+  const calls = [];
+  const loader = createRenderPackageLoader({
+    fetchImpl: async (url, init = {}) => {
+      calls.push({ url, signal: init.signal, cache: init.cache });
+      return { ok: true, json: async () => metadata };
+    },
+    loadGlb: async () => { throw new Error('unreachable'); },
+  });
+  try {
+    await assert.rejects(
+      loader.load('https://assets.example/pkg/render-package.json', { expectedContentHash: '3'.repeat(64) }),
+      /trust-anchor mismatch/,
+    );
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls.map((call) => call.cache), ['no-cache', 'reload']);
+    assert.ok(calls[0].signal, 'initial metadata fetch carries a signal');
+    assert.strictEqual(calls[0].signal, calls[1].signal, 'reload reuses the request admission signal');
+  } finally { loader.dispose(); }
+});
+
+test('ST02 cancelling the first decode consumer leaves the shared transfer and its joiner untouched', async () => {
+  const { bytes, metadata } = trianglePackage();
+  const fetchCalls = [];
+  let releaseBody = null;
+  const gate = new Promise((resolve) => { releaseBody = resolve; });
+  const stream = new ReadableStream({
+    async start(controller) {
+      await gate;
+      controller.enqueue(bytes);
+      controller.close();
+    },
+  });
+  const loader = createRenderPackageLoader({
+    prepasser: { prepass: async () => ({}), promote: () => false, dispose() {} },
+    fetchImpl: async (url, init = {}) => {
+      fetchCalls.push({ url, signal: init.signal });
+      return { ok: true, body: stream };
+    },
+  });
+  const first = new AbortController();
+  try {
+    const a = loader.load(metadata, { signal: first.signal });
+    await sfWaitFor(() => fetchCalls.length === 1);
+    const transferSignal = fetchCalls[0].signal;
+    assert.ok(transferSignal, 'the GLB fetch carries a signal');
+    assert.notStrictEqual(
+      transferSignal, first.signal,
+      'a shared GLB is bound to the decode admission, never to the first requester',
+    );
+    const b = loader.load(metadata);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(fetchCalls.length, 1, 'the joiner shares the one transfer');
+    first.abort();
+    await assert.rejects(a, { name: 'AbortError' });
+    assert.equal(
+      transferSignal.aborted, false,
+      'leaving a live joiner does not abort the shared transfer',
+    );
+    releaseBody();
+    const loaded = await b;
+    assert.ok(loaded?.createInstance, 'the surviving joiner receives the package');
+    assert.equal(fetchCalls.length, 1);
+    assert.equal(transferSignal.aborted, false);
+    loaded.release();
+  } finally { loader.dispose(); }
+});
+
+test('ST02 losing the last decode consumer aborts the transfer, releases the stuck reader and allows a clean retry', async () => {
+  const { bytes, metadata } = trianglePackage();
+  const fetchCalls = [];
+  let serveBytes = false;
+  const stuck = {
+    reads: 0,
+    cancels: 0,
+    releases: 0,
+    read() { this.reads++; return new Promise(() => {}); },
+    cancel() { this.cancels++; return new Promise(() => {}); },
+    releaseLock() { this.releases++; },
+  };
+  const loader = createRenderPackageLoader({
+    prepasser: { prepass: async () => ({}), promote: () => false, dispose() {} },
+    fetchImpl: async (url, init = {}) => {
+      fetchCalls.push({ url, signal: init.signal });
+      if (!serveBytes) return { ok: true, body: { getReader: () => stuck } };
+      return {
+        ok: true,
+        body: null,
+        arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+      };
+    },
+  });
+  const owner = new AbortController();
+  try {
+    const pending = loader.load(metadata, { signal: owner.signal });
+    await sfWaitFor(() => fetchCalls.length === 1 && stuck.reads >= 1);
+    owner.abort();
+    await assert.rejects(pending, { name: 'AbortError' });
+    assert.equal(fetchCalls.length, 1, 'no reload or fallback fetch after terminal cancellation');
+    assert.equal(
+      fetchCalls[0].signal.aborted, true,
+      'last-consumer loss aborts the decode admission signal handed to fetch',
+    );
+    assert.ok(stuck.cancels >= 1, 'stuck reader receives a best-effort cancel');
+    assert.ok(stuck.releases >= 1, 'stuck reader receives a best-effort releaseLock');
+    assert.equal(loader.diagnostics().cacheEntries, 0, 'the dead generation leaves the cache');
+    serveBytes = true;
+    const loaded = await loader.load(metadata);
+    assert.ok(loaded?.createInstance, 'the cancelled key retries cleanly');
+    assert.equal(fetchCalls.length, 2, 'the retry issues exactly one fresh fetch');
+    assert.equal(fetchCalls[1].signal.aborted, false);
+    loaded.release();
+  } finally { loader.dispose(); }
+});
+
+test('ST02 aborting while the prepass is in flight starts no recovery fetch', async () => {
+  const { bytes, metadata } = trianglePackage();
+  const fetchCalls = [];
+  let enteredPrepass = false;
+  let releasePrepass = null;
+  const gate = new Promise((resolve) => { releasePrepass = resolve; });
+  const loader = createRenderPackageLoader({
+    prepasser: {
+      async prepass() {
+        enteredPrepass = true;
+        await gate;
+        return null;
+      },
+      promote: () => false,
+      dispose() {},
+    },
+    fetchImpl: async (url, init = {}) => {
+      fetchCalls.push({ url, signal: init.signal });
+      return {
+        ok: true,
+        body: new ReadableStream({
+          start(controller) { controller.enqueue(bytes); controller.close(); },
+        }),
+      };
+    },
+  });
+  const owner = new AbortController();
+  try {
+    const pending = loader.load(metadata, { signal: owner.signal });
+    await sfWaitFor(() => fetchCalls.length === 1 && enteredPrepass);
+    owner.abort();
+    await assert.rejects(pending, { name: 'AbortError' });
+    releasePrepass();
+    for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(fetchCalls.length, 1, 'prepass loss after abort must not start the recovery fetch');
+    // The captured signal belongs to the FIRST transfer, which had already completed
+    // before the prepass began: its stall controller detaches at settlement, so it is
+    // never retro-aborted. The aborted decode signal is consumed at the recovery entry
+    // (throwIfAborted before the recovery fetch), which is exactly why the count above
+    // stays at 1 — the recovery leg never reaches fetchImpl to capture a signal.
+    assert.equal(
+      fetchCalls[0].signal.aborted, false,
+      'a settled transfer is detached, not retro-aborted; abort lands on the recovery entry instead',
+    );
+    // Sensitivity control: the gate is now open, so the same prepass-null loss DOES
+    // start its recovery fetch when nobody aborted. If the aborted attempt above had
+    // wrongly started recovery, this count would have been 2 already.
+    const loaded = await loader.load(metadata);
+    assert.ok(loaded?.createInstance, 'unaborted prepass loss still recovers and decodes');
+    assert.equal(fetchCalls.length, 3, 'clean retry = initial fetch + recovery fetch');
+    loaded.release();
+  } finally { loader.dispose(); }
+});

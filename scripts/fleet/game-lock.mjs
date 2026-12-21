@@ -265,14 +265,22 @@ if (args[0] !== 'run' || args[1] !== '--' || !args[2]) {
 }
 const cmd = args.slice(2);
 const label = cmd.join(' ').slice(0, 120);
-// The no-argument bench serves static pages indefinitely and starts no browser.
-// A bench capture (--shot) still launches its browser under the same gate.
-// 2026-12-01 lead: every ui-bench run passes straight through. The bench is DOM over a still image, never a game
-// boot, and lanes that wrapped `ui-bench --list` or one shot waited 27 min in the queue behind real captures.
-const serverOnlyBench = cmd[0] === 'node' && cmd[1] === 'scripts/ui-bench.mjs';
-// 2026-12-07 lead: replays, the sim check and node --test start no game and no browser. They take one of two
-// headless slots instead of queueing single file behind boots (scripts/lib/headlessSlots.mjs).
-const headless = !serverOnlyBench && isHeadlessCommand(cmd);
+// Unix keeps the separate lightweight routes. On Windows every command
+// needs kernel accounting, including bench captures and headless tests.
+const serverOnlyBench = !windows && cmd[0] === 'node' && cmd[1] === 'scripts/ui-bench.mjs';
+// The overlay itself is a Node entry point. Classify the command inside it,
+// keeping replays, cooks, browsers and arbitrary scripts in the heavy lane.
+const overlay = /(?:^|[\\/])own-tree\.mjs$/.test(cmd[1] || '') && cmd.includes('--');
+const inner = overlay ? cmd.slice(cmd.indexOf('--') + 1) : cmd;
+const testCommand = isHeadlessCommand(inner);
+const focused = windows && testCommand && inner.includes('--test')
+  && inner.some(a => /\.(?:test|spec)\.[cm]?js$/.test(a)) && !cmd.includes('--snapshot-src');
+const headless = windows ? focused : !serverOnlyBench && testCommand;
+// Node otherwise starts one process per CPU *per agent*. A single gameplay
+// fixture can commit over 1 GiB. Leave room for the runner and overlay.
+if (focused && !inner.some(a => a.startsWith('--test-concurrency') || a.startsWith('--test-isolation'))) {
+  cmd.splice(cmd.indexOf('--test') + 1, 0, '--test-concurrency=2');
+}
 // Windows always bounds the command tree. A caller can request a tighter limit.
 const requestedCommitLimit = process.env.SF_LOCK_MAX_COMMIT_MIB;
 const commitLimitMiB = requestedCommitLimit === undefined ? 0 : Number(requestedCommitLimit);
@@ -281,7 +289,7 @@ if (requestedCommitLimit !== undefined &&
   console.error('[game-lock] SF_LOCK_MAX_COMMIT_MIB must be a positive integer in MiB.');
   process.exit(2);
 }
-if (commitLimitMiB > 0 && (!windows || serverOnlyBench || headless)) {
+if (commitLimitMiB > 0 && !windows) {
   console.error('[game-lock] SF_LOCK_MAX_COMMIT_MIB requires a Windows job.');
   process.exit(2);
 }
@@ -294,14 +302,6 @@ if (headless) {
     process.exit(3);
   }
   process.on('exit', () => headlessSlot.release());
-  // Director 2026-12-13: the laptop's crashes are page-file/NVMe bugchecks under bursts of heavy
-  // processes. Headless runs also take one of the machine-wide heavy slots (host-slots.mjs), which
-  // own-tree already uses, so sim checks, replays and test runs share one small budget with a
-  // stagger and a free-memory floor instead of sixteen starting at once.
-  if (!process.env.SPACEFACE_HEAVY_SLOT) {
-    const { acquireHeavySlot } = await import(new URL('./host-slots.mjs', import.meta.url).href);
-    await acquireHeavySlot('game-lock:' + label);
-  }
   await yieldToPlayer();
 } else if (!serverOnlyBench) {
   if (inheritedOwnerHoldsLock()) {
@@ -329,10 +329,17 @@ if (headless) {
   if (windows) await retryRetiredScratch();
   await yieldToPlayer();
 }
-const childEnv = { ...process.env };
-if (headless) {
-  // The slot taken above covers the whole child tree; a nested own-tree must not wait on a second one.
-  childEnv.SPACEFACE_HEAVY_SLOT = childEnv.SPACEFACE_HEAVY_SLOT || '1';
+// The game mutex prevents two boots. Share the memory slot with tests as
+// well so a browser, shader cook or bench cannot overlap a heavy replay.
+try {
+  const { acquireHeavySlot } = await import('./host-slots.mjs');
+  if (!focused) await acquireHeavySlot('game-lock:' + label);
+} catch (error) {
+  if (!headless && !serverOnlyBench) release();
+  throw error;
+}
+const childEnv = { ...process.env, SPACEFACE_HEAVY_SLOT: '1' };
+if (testCommand) {
   const { withHeapCap } = await import(new URL('./host-slots.mjs', import.meta.url).href);
   childEnv.NODE_OPTIONS = withHeapCap(childEnv.NODE_OPTIONS);
 }
@@ -341,7 +348,10 @@ let executionCmd = cmd;
 let stopPath;
 let jobPath;
 let held;
-if (!serverOnlyBench && !headless) {
+if (focused) {
+  held = { pid: process.pid, at: Date.now(), nonce: randomUUID() };
+  childEnv.SPACEFACE_TEST_JOB = held.nonce;
+} else if (!serverOnlyBench && !headless) {
   held = readLock();
   if (!held || held.pid !== process.pid) {
     console.error('[game-lock] ownership changed before the command could start.');
@@ -365,26 +375,15 @@ function quoteWindowsArg(value) {
 }
 const commandIsNode = executionCmd[0] === 'node' || executionCmd[0] === process.execPath;
 const executable = commandIsNode ? process.execPath : executionCmd[0];let child;
-// SF_LOCK_NO_JOB=1 runs the command under this lock's exclusivity but outside the Windows job object.
-//
-// The job exists to stop one test from committing the host into swap. Its guard samples every second
-// and aborts the whole command when *host-wide* commit headroom falls under a fixed reserve - so a
-// neighbour process spiking 24-36 GiB for a second kills a capture that itself peaks near 1.4 GiB.
-// That is the wrong instrument for a long read-only capture on a shared machine: the capture is not
-// the consumer, and aborting it only means re-running it into the same spike.
-//
-// This is deliberately not the default and not a weakening of the guard: every boot, probe and gate
-// still runs inside the job. A caller asks for it explicitly, keeps the queue and the exclusive lock
-// (nothing else may boot a game meanwhile), and still gets the hold cap below.
-const noJob = process.env.SF_LOCK_NO_JOB === '1' && !serverOnlyBench;
-if (windows && held && !noJob) {
+if (windows && held) {
   stopPath = stopPathFor(held);
   jobPath = jobPathFor(held);
   const shell = process.env.ComSpec || join(SYSTEM32, 'cmd.exe');
   const commandLine = needsShell
     ? [quoteWindowsArg(shell), '/d /s /c', '"' + executionCmd.map(q).join(' ') + '"'].join(' ')
     : [executable, ...executionCmd.slice(1)].map(quoteWindowsArg).join(' ');
-  childEnv[WINDOWS_ENV] = JSON.stringify({ path: LOCK, owner: held, stopPath, jobPath, commandLine, commitLimitMiB });
+  childEnv[WINDOWS_ENV] = JSON.stringify({ path: focused ? null : LOCK, owner: held, stopPath, jobPath, commandLine,
+    commitLimitMiB: focused ? Math.min(4096, commitLimitMiB || 4096) : commitLimitMiB });
   child = spawn(WINDOWS_HOST, WINDOWS_ARGS, childOptions);
 } else {
   if (windows) childOptions.detached = true;

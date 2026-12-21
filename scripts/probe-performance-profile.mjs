@@ -63,9 +63,9 @@ const SIM_FRAME_BUDGET_MS = Number(argv.simFrameMs || argv['sim-frame-ms'] || 8)
 const UI_PHASE_BUDGET_MS = Number(argv.uiPhaseMs || 2);
 const HEAP_GROWTH_BUDGET_MB = Number(argv.heapGrowthMb || 30);
 const LOOP_SHED_BACKLOG_FRAME_BUDGET = Number(argv.shedBacklogFrames || argv['shed-backlog-frames'] || 5);
-const SPATIAL_HASH_REBUILD_RATE_BUDGET = Number(argv.spatialHashRebuildsPerSecond || argv['spatial-hash-rebuilds-per-second'] || 15);
-const SPATIAL_HASH_QUERY_RATE_BUDGET = Number(argv.spatialHashQueriesPerSecond || argv['spatial-hash-queries-per-second'] || 55);
-const SPATIAL_HASH_CANDIDATE_RATE_BUDGET = Number(argv.spatialHashCandidatesPerSecond || argv['spatial-hash-candidates-per-second'] || 2500);
+const SPATIAL_QUERY_REBUILD_RATE_BUDGET = Number(argv.spatialQueryRebuildsPerSecond || argv['spatial-query-rebuilds-per-second'] || 15);
+const SPATIAL_QUERY_QUERY_RATE_BUDGET = Number(argv.spatialQueryQueriesPerSecond || argv['spatial-query-queries-per-second'] || 55);
+const SPATIAL_QUERY_CANDIDATE_RATE_BUDGET = Number(argv.spatialQueryCandidatesPerSecond || argv['spatial-query-candidates-per-second'] || 2500);
 const DRAW_CALL_BUDGET = Number(argv.drawCalls || 600);
 const VISIBLE_MESH_BUDGET = Number(argv.visibleMeshes || argv['visible-meshes'] || 220);
 const SHIP_DYNAMIC_MESH_BUDGET = Number(argv.shipDynamicMeshes || argv['ship-dynamic-meshes'] || 96);
@@ -1677,11 +1677,11 @@ function evaluateBudgets({ rafFrameP95, rafHitchCount, diagnosticFrameP95, rende
     budget('phase.ui.p95', phaseP95.ui, '<=', UI_PHASE_BUDGET_MS, 'UI phase p95'),
     budget('loop.shedBacklogFrames.max', loopDiagnostic(finalSample, 'shedBacklogFrames'), '<=', LOOP_SHED_BACKLOG_FRAME_BUDGET,
       'fixed-step loop should not continuously discard simulation time during normal play'),
-    budget('spatialHash.rebuildsPerSecond.max', spatialHashRate(finalSample, 'rebuilds'), '<=', SPATIAL_HASH_REBUILD_RATE_BUDGET,
-      'static/full broadphase should not rebuild every tick when the cached static layer is valid'),
-    budget('spatialHash.queriesPerSecond.max', spatialHashRate(finalSample, 'queries'), '<=', SPATIAL_HASH_QUERY_RATE_BUDGET,
+    budget('spatialQuery.coverRebuildsPerSecond.max', spatialQueryRate(finalSample, 'coverRebuilds'), '<=', SPATIAL_QUERY_REBUILD_RATE_BUDGET,
+      'static cover should not rebuild every tick when the cached cover is valid'),
+    budget('spatialQuery.queriesPerSecond.max', spatialQueryRate(finalSample, 'queries'), '<=', SPATIAL_QUERY_QUERY_RATE_BUDGET,
       'AI, physics, and sensors should not spam broadphase radius queries'),
-    budget('spatialHash.candidatesPerSecond.max', spatialHashRate(finalSample, 'candidates'), '<=', SPATIAL_HASH_CANDIDATE_RATE_BUDGET,
+    budget('spatialQuery.candidatesPerSecond.max', spatialQueryRate(finalSample, 'candidates'), '<=', SPATIAL_QUERY_CANDIDATE_RATE_BUDGET,
       'broadphase candidate visits should stay bounded by indexed/adaptive spatial filtering'),
     budget('heap.growth.mb', heapGrowthMB, '<=', HEAP_GROWTH_BUDGET_MB, 'bounded heap growth during sample window'),
     budget('content.entities.min', finalSample.counts.entities, '>=', 5, 'scene is populated enough to be meaningful'),
@@ -1853,12 +1853,12 @@ function loopDiagnostic(finalSample, key) {
   return Number(loop[key]);
 }
 
-function spatialHashRate(finalSample, key) {
-  const counter = finalSample && finalSample.perf && finalSample.perf.counters && finalSample.perf.counters.spatialHash;
-  return spatialHashRateFromCounter(counter, key);
+function spatialQueryRate(finalSample, key) {
+  const counter = finalSample && finalSample.perf && finalSample.perf.counters && finalSample.perf.counters.spatialQuery;
+  return spatialQueryRateFromCounter(counter, key);
 }
 
-function spatialHashRateFromCounter(counter, key) {
+function spatialQueryRateFromCounter(counter, key) {
   const value = counter && counter[key];
   if (!Number.isFinite(value)) return NaN;
   return value / Math.max(0.001, DURATION_MS / 1000);
@@ -1896,12 +1896,12 @@ function summarizeReport(scenarios) {
       autosave: scenario.autosave || null,
       entityScaleSweeps: summarizeEntityScaleSweeps(scenario.entityScaleSweeps),
       loop: scenario.perf && scenario.perf.loop,
-      broadphase: scenario.perf && scenario.perf.counters && scenario.perf.counters.spatialHash ? {
-        ...scenario.perf.counters.spatialHash,
-        rebuildsPerSecond: round(spatialHashRateFromCounter(scenario.perf.counters.spatialHash, 'rebuilds')),
-        dynamicRebuildsPerSecond: round(spatialHashRateFromCounter(scenario.perf.counters.spatialHash, 'dynamicRebuilds')),
-        queriesPerSecond: round(spatialHashRateFromCounter(scenario.perf.counters.spatialHash, 'queries')),
-        candidatesPerSecond: round(spatialHashRateFromCounter(scenario.perf.counters.spatialHash, 'candidates')),
+      broadphase: scenario.perf && scenario.perf.counters && scenario.perf.counters.spatialQuery ? {
+        ...scenario.perf.counters.spatialQuery,
+        rebuildsPerSecond: round(spatialQueryRateFromCounter(scenario.perf.counters.spatialQuery, 'coverRebuilds')),
+        dynamicRebuildsPerSecond: round(spatialQueryRateFromCounter(scenario.perf.counters.spatialQuery, 'rebuilds')),
+        queriesPerSecond: round(spatialQueryRateFromCounter(scenario.perf.counters.spatialQuery, 'queries')),
+        candidatesPerSecond: round(spatialQueryRateFromCounter(scenario.perf.counters.spatialQuery, 'candidates')),
       } : null,
       authoredPools: {
         visibleChunks: scenario.authoredPoolUtilization.visibleChunks,

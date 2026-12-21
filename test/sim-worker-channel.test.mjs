@@ -15,9 +15,10 @@ import { laneCommandSink } from '../src/core/simLaneCommands.js';
 import { createBus } from '../src/core/eventBus.js';
 import { flightKeyDownDescriptor } from '../src/core/inputCapture.js';
 import { defaultSettings } from '../src/core/defaultSettings.js';
+import { createLaneSystemFacade } from '../src/runtime/laneSystemFacades.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import {
-  buildSimInitParts,
+  acceptWorkerIntent, buildSimInitParts, resolveWorkerIntent,
   createBrowserChannel,
   SimWorkerHost,
 } from '../src/runtime/simWorkerChannel.js';
@@ -26,7 +27,7 @@ import { observeSimLaneReady } from '../src/core/simLaneLaunchWait.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
-function fakeWorkerRig(t) {
+function fakeWorkerRig(t, saveHost) {
   const workers = [];
   class FakeWorker {
     constructor(url, options) {
@@ -48,13 +49,15 @@ function fakeWorkerRig(t) {
     fail(message) { this.onerror?.({ message }); }
     terminate() { this.terminations++; this.terminated = true; }
   }
-  const host = new SimWorkerHost();
+  const host = new SimWorkerHost(saveHost);
   t.after(() => host.dispose());
   return {
     workers, host,
     WorkerImpl: FakeWorker,
     start(extra = {}) {
-      return host.start({ WorkerImpl: FakeWorker, ...extra });
+      const channel = host.start({ WorkerImpl: FakeWorker, ...extra });
+      if (extra.initFields) acceptWorkerIntent(channel, extra);
+      return channel;
     },
   };
 }
@@ -585,12 +588,12 @@ test('Continue Retry reserves a fresh restore before replacement ready and route
   second.emit({ kind: 'ready', seq: init.seq, leanTransport: publisher.ready });
   await lane.readyPromise;
   const command = second.delivered.find(m => m.kind === 'clockCommand');
-  const { slot, continueAdmission } = command.commands.find(c => c.p.emit === 'game:load').p.payload;
+  const { slot, continueAdmission, incarnation, attemptId } = command.commands.find(c => c.p.emit === 'game:load').p.payload;
   assert.equal(slot, 'quick');
   assert.ok(continueAdmission > previous);
   assert.equal(continueAdmission, state.render.continueAdmission.admission);
   publisher.publish({ stateTick: 0, commandSequence: command.commandSequence,
-    events: [{ t: 'save:error', p: { slot, continueAdmission, reason: 'load_failed' } }] },
+    events: [{ t: 'save:error', p: { slot, continueAdmission, incarnation, attemptId, reason: 'load_failed' } }] },
   { deliver: msg => second.emit(msg) });
   assert.deepEqual(failures, [continueAdmission]);
 });
@@ -640,4 +643,123 @@ test('failed init post retires an early channel even before a lane subscribes', 
   assert.equal(channel.raw.onerror, null);
   assert.equal(channel.raw.onmessageerror, null);
   assert.equal(laneCommandSink(), null);
+});
+
+test('shutdown before boot terminates at once and a late handshake posts no init', async (t) => {
+  const counts = { writers: 0, players: 0 };
+  const saveHost = {
+    connect() { counts.writers++; return { port: {}, connected: true, close() {} }; },
+    connectAttempt() {
+      counts.players++;
+      return { port: {}, rows: {}, commit: () => true, cancel: () => true };
+    },
+    playerReady: Promise.resolve(),
+    async drain() {},
+  };
+  const rig = fakeWorkerRig(t, saveHost);
+  const { promise: contractPromise, resolve: resolveContract } = Promise.withResolvers();
+  const channel = rig.start({ contractPromise, initFields: {} });
+  const worker = rig.workers[0];
+  const options = { ...laneOptions(), host: rig.host };
+  const lane = createSimLaneRuntime(options);
+  t.after(() => lane.close());
+  const retiredReady = assert.rejects(lane.readyPromise, /closed/);
+  const posePort = channel.simInitParts.poseChannel.port1;
+  const oldHandler = worker.onmessage;
+  assert.equal(channel.booted, false, 'the boot handshake has not arrived');
+  assert.ok(channel.preBoot.length >= 1, 'prepare is still queued behind the handshake');
+  assert.deepEqual(worker.delivered, []);
+
+  channel.shutdown('retire-before-boot');
+
+  assert.equal(worker.terminations, 1, 'a never-booted worker is terminated at once, not queued behind init');
+  assert.equal(worker.terminated, true);
+  assert.equal(worker.onmessage, null);
+  assert.equal(channel.byeTimer, undefined, 'no bye grace is armed for a worker that never received init');
+  assert.equal(channel.closed, true);
+  assert.equal(channel.terminated, true);
+  assert.equal(channel.booted, false);
+  assert.equal(channel.preBoot.length, 0, 'queued startup work is discarded');
+  assert.equal(channel.pendingBoot, null);
+  assert.equal(posePort.onmessage, null, 'pose ports retire with the channel');
+  assert.equal(channel.pending.size, 0, 'startup waiters retire');
+  assert.equal(channel.playerAttempt, null);
+  await retiredReady;
+  assert.throws(() => channel.post({ kind: 'tick' }), /terminated/,
+    'ordinary traffic cannot cross a retired channel');
+
+  // The late handshake arrives twice over — through the handler captured
+  // before retirement and through the worker surface — and the delayed
+  // title-init prerequisite settles. None of it may post init.
+  oldHandler({ data: { kind: 'boot', workerDataPresent: false } });
+  resolveContract({ document: { scenario: 'late-contract' }, path: 'late.json', sha256: 'late' });
+  await new Promise(setImmediate);
+  await new Promise(setImmediate);
+  worker.emit({ kind: 'boot', workerDataPresent: false });
+  oldHandler({ data: { kind: 'boot', workerDataPresent: false } });
+  assert.deepEqual(worker.delivered, [], 'no prepare, init or shutdown reaches the retired worker');
+  assert.equal(channel.booted, false, 'a late boot cannot complete the handshake after retirement');
+  assert.deepEqual(counts, { writers: 0, players: 0 },
+    'no save-writer or profile binding is allocated for the retired attempt');
+  assert.equal(channel.playerAttempt, null);
+
+  // Only the replacement publishes ready; the retired worker stays silent.
+  const replacementChannel = rig.start();
+  assert.equal(createSimLaneRuntime(options), lane);
+  const replacement = rig.workers[1];
+  assert.ok(replacement, 'the replacement spawns a fresh worker');
+  replacement.emit({ kind: 'boot', workerDataPresent: false });
+  const init = replacement.delivered.find(m => m.kind === 'init');
+  assert.ok(init, 'the replacement receives its init');
+  replacement.emit({ kind: 'ready', seq: init.seq,
+    leanTransport: createLeanWorkerHarness({ init, host: null }).ready });
+  await lane.readyPromise;
+  assert.deepEqual(worker.delivered, [], 'the retired worker never publishes');
+  assert.deepEqual(counts, { writers: 1, players: 1 },
+    'writer and profile bindings belong to the replacement alone');
+
+  // The booted healthy lane keeps its normal shutdown and matching bye.
+  lane.close();
+  const shutdown = replacement.delivered.at(-1);
+  assert.equal(shutdown.kind, 'shutdown');
+  assert.equal(replacement.terminations, 0, 'a booted lane waits for its bye');
+  assert.throws(() => replacementChannel.post({ kind: 'tick' }), /closed/,
+    'a released booted channel refuses ordinary traffic during the bye grace');
+  replacement.emit({ kind: 'bye', seq: shutdown.seq });
+  assert.equal(replacement.terminations, 1, 'the matching bye terminates the booted worker');
+});
+
+test('Title holds module-ready through startup silence and accepts late edits exactly once', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const rig = fakeWorkerRig(t);
+  const channel = rig.start({ door: 'flight' });
+  const worker = rig.workers[0];
+  worker.emit({ kind: 'boot' });
+  const settings = defaultSettings();
+  const lane = createSimLaneRuntime({ host: rig.host, deferInit: true,
+    state: { entities: new Map(), entityList: [], settings, meta: { seed: 1 },
+      tick: 0, simTime: 0, accumulator: 0, timeScale: 0, ui: { screenStack: [] } },
+    registry: {}, bus: createBus(), flags: { lane: 'worker', warnings: [], sab: false } });
+  worker.emit({ kind: 'prepared' });
+  const save = createLaneSystemFacade({ simLaneRuntime: lane,
+    helpers: { titleFiles: {}, listTitleSlots: () => ({ 'campaign:quick': { savedAt: '2026-12-20' } }) },
+  })('save');
+  assert.equal((await save.listSlots())['campaign:quick'].savedAt, '2026-12-20');
+  t.mock.timers.tick(200_000);
+  assert.equal(channel.moduleReady, true);
+  assert.equal(lane.getDiagnostics().supervisor.phase, 'module-ready');
+  assert.deepEqual(worker.delivered, [{ kind: 'prepare', door: 'flight' }]);
+  rig.host.send({ kind: 'settings', key: 'settings.locale', value: 'fr' });
+  const intent = resolveWorkerIntent({ settings }, { crucibleSetup: { seed: 8273 } }, 'swarm',
+    () => assert.fail('chosen seed must not sample entropy'));
+  lane.runner.acceptIntent(intent);
+  settings.locale = 'es';
+  lane.runner.acceptIntent({ seed: 1, door: 'flight', settings });
+  assert.equal(lane.getDiagnostics().supervisor.phase, 'starting');
+  assert.equal(worker.delivered.length, 2);
+  const init = worker.delivered[1];
+  assert.equal(init.settings.locale, 'fr');
+  assert.equal(init.seed, 8273);
+  assert.equal(init.door, 'swarm');
+  lane.close();
 });

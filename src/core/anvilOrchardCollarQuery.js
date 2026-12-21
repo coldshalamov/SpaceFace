@@ -513,10 +513,11 @@ export function orchardPairClearance(observation, sourceHandle, moves, constants
   let minimum=Infinity, blocker=null;
   for(const [handle,move] of moving) {
     const collider=frame.colliders[move.index];
+    let sweptLocal=null,sweptWorld=null;
     for(const body of observation.bodies) {
       if(!body.enabled) continue;
       const sameParent=body.object===frame.object;
-      const swept=sweep(collider,move,sameParent);
+      const swept=sameParent ? (sweptLocal??=sweep(collider,move,true)) : (sweptWorld??=sweep(collider,move,false));
       for(const peer of body.colliders) {
         if(peer.handle===handle || !peer.enabled || peer.sensor || !interactions(collider.groups,peer.groups)) continue;
         const peerMove=sameParent && moving.get(peer.handle);

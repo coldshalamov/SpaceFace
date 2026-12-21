@@ -2150,15 +2150,16 @@ export const missionObjectiveOps = {
           x: ropeStage.centreLocal.x + (toHopperX / toHopperLen) * ropeStage.spawnOffsetWu,
           z: ropeStage.centreLocal.z + (toHopperZ / toHopperLen) * ropeStage.spawnOffsetWu,
         };
-        spawnAt(durableSlot, {
+        const park = m.params?.ropeBoulderPark || null;
+        const spawnedBoulder = spawnAt(durableSlot, {
           type: 'asteroid',
           team: 2,
-          pos: sectorLocalToGlobalForSector(spawnLocal, ropeStage.sectorId),
-          vel: { x: 0, z: 0 },
-          rot: 0,
+          pos: park ? { ...park.pos } : sectorLocalToGlobalForSector(spawnLocal, ropeStage.sectorId),
+          vel: park ? { ...park.vel } : { x: 0, z: 0 },
+          rot: park ? park.rot : 0,
           radius: ropeStage.radiusWu,
           mass: ropeStage.massU,
-          hull: 220,
+          hull: park && Number.isFinite(park.hull) ? park.hull : 220,
           hullMax: 220,
           collides: true,
           physicsBody: { radius: asteroidColliderRadius(null, ropeStage.radiusWu), mass: ropeStage.massU },
@@ -2171,6 +2172,7 @@ export const missionObjectiveOps = {
             tetherable: true,
           },
         });
+        if (spawnedBoulder && park) delete m.params.ropeBoulderPark;
       } else if (buoy) {
         if (m.params?.hazardLane) {
           const field = SECTOR_BY_ID.get(m.destSectorId)?.fields?.find((row) => row.id === 'f_helios_starter');
@@ -2747,7 +2749,7 @@ export const missionObjectiveOps = {
    * fountain; under the finite ledger it must instead be repaired by CONTENT: durable actor/wing
    * keys re-attach their live bodies, and issued slots never mint replacements.
    */
-  _reattachCapitalBossCastTargets(m) {
+  _reattachCapitalBossCastTargets(m, liveByKey = null) {
     if (!isCapitalBossMission(m)) return 0;
     const prefix = `${m.id}/`;
     const have = new Set(m.targetEntityIds || []);
@@ -2756,8 +2758,14 @@ export const missionObjectiveOps = {
     const cast = entityIndexMarked(castIndex) && castIndex.ready === true
       && castIndex.capitalBossCast instanceof Set ? castIndex.capitalBossCast : this.state.entityList || [];
     for (const e of cast) {
-      if (!e || e.alive === false) continue;
+      if (!e) continue;
       const key = e.data && (e.data.capitalBossActorKey || e.data.capitalBossWingKey);
+      // Optional single-pass sink for reconcileCapitalBossOwner: the same walk
+      // records the last live body per durable key it repoints ledger slots at
+      // (last-wins, exactly as its separate scan did), so a restore reconcile
+      // no longer walks the cast twice.
+      if (liveByKey && key && e.alive !== false) liveByKey.set(String(key), e);
+      if (e.alive === false) continue;
       if (!key || !String(key).startsWith(prefix) || have.has(e.id)) continue;
       m.targetEntityIds.push(e.id);
       have.add(e.id);
@@ -2782,16 +2790,9 @@ export const missionObjectiveOps = {
     ));
     if (!m) return 0;
     this._adoptLiveMissionTargets(m);
-    this._reattachCapitalBossCastTargets(m);
     let repointed = 0;
     const liveByKey = new Map();
-    const castScanIndex = this.state.entityIndex;
-    const castScan = entityIndexMarked(castScanIndex) && castScanIndex.ready === true
-      && castScanIndex.capitalBossCast instanceof Set ? castScanIndex.capitalBossCast : this.state.entityList || [];
-    for (const e of castScan) {
-      const key = e && e.data && (e.data.capitalBossActorKey || e.data.capitalBossWingKey);
-      if (key && e.alive !== false) liveByKey.set(String(key), e);
-    }
+    this._reattachCapitalBossCastTargets(m, liveByKey);
     const repoint = (ledger) => {
       for (const [slot, entry] of Object.entries(ledger || {})) {
         if (!entry || entry.entityId == null) continue;
@@ -3150,6 +3151,41 @@ export const missionObjectiveOps = {
     return !!(stage && victim && victim.data && victim.data.missionTag === m.id
       && victim.data.claimBodyId === stage.claimBodyId
       && physicalRoleOf(victim) === PHYSICAL_ROLE.SLAG_CORE);
+  },
+
+  // fh2-passage-boulder park: on a hard sector exit the stamped claim copy is
+  // snapshotted into params (the slate/maw boundary-park seam) instead of being
+  // retired to a claim-offset respawn. Global pose/vel/rot ride the existing
+  // params bag — no new save key. Returns false for every non-rope mission.
+  _parkRopeBoulder(m) {
+    const stage = this._ropeDeliverStage(m);
+    if (!stage) return false;
+    const proven = (m.targetEntityIds || [])
+      .map((id) => this.state.entities.get(id))
+      .filter((e) => this._ropeBoulderProven(m, stage, e));
+    // A corpse killed same-tick (removal receipt still queued) is never parked:
+    // return false so the generic retire lane owns it and re-entry reissues fresh.
+    const body = proven.find((e) => e.alive !== false && e.hull > 0);
+    if (!body) return false;
+    m.params = m.params || {};
+    m.params.ropeBoulderPark = {
+      pos: { x: body.pos.x, z: body.pos.z },
+      vel: { x: body.vel?.x || 0, z: body.vel?.z || 0 },
+      rot: body.rot || 0,
+      hull: body.hull,
+    };
+    // Retire every proven body, not only the pose donor — a second stamped copy
+    // left live would coexist with the parked respawn (generic retire / slate kill-all).
+    for (const e of proven) {
+      e.alive = false;
+      this.helpers?.spawnBudget?.releaseEntity?.(e.id);
+      if (m.params.latchedTargetId === e.id) {
+        m.params.latchedTargetId = null;
+        m.params.latchedRole = null;
+      }
+    }
+    m.targetEntityIds = [];
+    return true;
   },
 
   // Retire the lost boulder's objective id and stage exactly one replacement through

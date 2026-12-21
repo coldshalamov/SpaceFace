@@ -62,10 +62,10 @@ export const FIT_FEEL = Object.freeze([
     line: (key, def) => `${def.name} fitted \u2014 ${key('tether', 'LATCH')} lines now spool out longer and reel in faster.`,
   }),
   Object.freeze({
-    verbId: 'thermalSink',
-    match: (def) => Number(mods(def).weaponHeatDissipPct) > 0,
-    live: (derived) => !!(derived && Number(derived.weaponHeatDissipPct) > 0),
-    line: (key, def) => `${def.name} fitted \u2014 your guns now run cooler and fire longer before they vent.`,
+    verbId: 'accelerator',
+    match: (def) => Number(mods(def).weaponProjSpeedPct) > 0,
+    live: (derived) => !!(derived && Number(derived.weaponProjSpeedPct) > 0),
+    line: (key, def) => `${def.name} fitted \u2014 your shots now fly faster: less lead, longer reach.`,
   }),
   Object.freeze({
     verbId: 'cargoScanner',

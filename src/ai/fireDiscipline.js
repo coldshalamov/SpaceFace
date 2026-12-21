@@ -297,9 +297,18 @@ export function assessOpticAttack({ shooter, target, aimAngle, entities, weapons
   if (readBodies) entities = readBodies(state);
   const result = scanOpticLane(shooter, target, aimAngle, entities, weapons, true, true);
   if (!result) return CLEAR_OPTIC_ATTACK;
-  const lane = opticReturnOnFirstContact(shooter, entities, result.firstOptic);
+  // One flat corpus serves both rulings of this decision. It is built only when a ruling
+  // actually consumes it (a prism first on the center-ordered lane, or a non-prism first on
+  // the entry-ordered lane the bank planner replays), and it dies with the call — the next
+  // decision re-stamps from live entities, so a moved occluder or a revived target is seen.
+  const firstMaterial = result.firstOptic ? opticMaterialOf(result.firstOptic) : null;
+  const entryMaterial = result.firstEntrySolid ? opticMaterialOf(result.firstEntrySolid) : null;
+  const needsCorpus = (firstMaterial && firstMaterial.response === 'prism')
+    || (result.firstEntrySolid && !(entryMaterial && entryMaterial.response === 'prism'));
+  const corpus = needsCorpus ? opticLaneCorpus(entities) : null;
+  const lane = opticReturnOnFirstContact(shooter, entities, result.firstOptic, corpus);
   const bank = lane.clear || target?.type === 'projectile'
-    ? opticBankOnBlockedLane(shooter, target, entities, weapons, result.firstEntrySolid) : null;
+    ? opticBankOnBlockedLane(shooter, target, entities, weapons, result.firstEntrySolid, corpus) : null;
   return { lane, bank };
 }
 
@@ -310,7 +319,7 @@ export function assessOpticSplinterReturn({ shooter, target, aimAngle, entities,
   return opticReturnOnFirstContact(shooter, entities, result?.firstOptic);
 }
 
-function opticReturnOnFirstContact(shooter, entities, firstOptic) {
+function opticReturnOnFirstContact(shooter, entities, firstOptic, corpus = null) {
   if (!firstOptic) return CLEAR;
   const material = opticMaterialOf(firstOptic);
   if (!material || material.response !== 'prism') return CLEAR;
@@ -318,7 +327,8 @@ function opticReturnOnFirstContact(shooter, entities, firstOptic) {
   // The shot prisms `firstOptic`. Map every lane-solid body into the flat {x,z,radius} shape the
   // optic tracer consumes, then walk the cascade exactly like the family book: each diamond
   // fires once, splinters under OPTIC_MAX_GENERATION re-prism the next diamond they meet.
-  const corpus = opticLaneCorpus(entities);
+  // `corpus` is the caller's per-decision share (assessOpticAttack); null builds our own.
+  corpus = corpus || opticLaneCorpus(entities);
   const bodies = corpus.bodies;
   const originIndex = corpus.indexOf.get(firstOptic) ?? -1;
   const hits = opticCascadeHits(bodies, originIndex);
@@ -412,7 +422,7 @@ export function planOpticBankShot({ shooter, target, aimAngle, entities, weapons
   return opticBankOnBlockedLane(shooter, target, entities, weapons, result?.firstEntrySolid);
 }
 
-function opticBankOnBlockedLane(shooter, target, entities, weapons, firstSolid) {
+function opticBankOnBlockedLane(shooter, target, entities, weapons, firstSolid, corpus = null) {
   if (!firstSolid) return null;
   const firstMaterial = opticMaterialOf(firstSolid);
   if (firstMaterial && firstMaterial.response === 'prism') return null;
@@ -428,8 +438,9 @@ function opticBankOnBlockedLane(shooter, target, entities, weapons, firstSolid) 
   const boltReach = maxBoltRange > 0 ? Math.min(maxBoltRange, OPTIC_RAY_RANGE) : OPTIC_RAY_RANGE;
   const muzzleClear = Math.max(1, Number(shooter.radius) || 0);
 
-  // Direct fire is a wasted bolt. The replay needs the flat body set — build it only now.
-  const corpus = opticLaneCorpus(entities);
+  // Direct fire is a wasted bolt. The replay needs the flat body set — build it only now,
+  // unless the caller already stamped this decision's share (assessOpticAttack).
+  corpus = corpus || opticLaneCorpus(entities);
   const bodies = corpus.bodies;
   const indexOf = corpus.indexOf;
   const targetIndex = indexOf.get(target);

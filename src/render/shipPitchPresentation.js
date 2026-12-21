@@ -13,6 +13,7 @@ import {
 } from './masslinePresentation.js';
 import { readExternalPhysicsFeedback } from '../core/physicsAuthority.js';
 import { representativeActorForId } from './representativeCombatActors.js';
+import { hullSettlePace } from './bodyImpactCompression.js';
 import { noteWorldLayer, worldNowFor, WORLD_DT_MAX_S } from './worldFrame.js';
 
 // Epoch bumped when any craft writes active tumble / thrown-trail / recover
@@ -193,6 +194,11 @@ export function shipEngineDrive(entity) {
   return Math.max(0, Math.min(1, (speed / maxSpd) * Math.max(0, align)));
 }
 
+// The steady thrust lean, and its only owner. shipMicroMotion adds the passing load of speeding
+// up or braking and returns to zero once the speed holds.
+const PITCH_LOAD_RATE = 6.0;
+const PITCH_RETURN_RATE = 3.0;
+
 function flightPitchTarget(entity) {
   const boosting = !!(entity.flags && entity.flags.boosting);
   const drive = shipEngineDrive(entity);
@@ -200,15 +206,6 @@ function flightPitchTarget(entity) {
   if (boosting) target = -0.13;
   else if (drive > 0.75) target = -0.055;
   else if (drive > 0.35) target = -0.025;
-  if (!boosting && drive > 0.3 && entity.vel) {
-    const vx = entity.vel.x, vz = entity.vel.z;
-    const speed = Math.hypot(vx, vz);
-    if (speed > 8) {
-      const hx = Math.cos(entity.rot), hz = Math.sin(entity.rot);
-      const align = (vx * hx + vz * hz) / Math.max(1, speed);
-      if (align < -0.35) target = 0.07;
-    }
-  }
   return target;
 }
 
@@ -244,15 +241,39 @@ function mirroredShove(raw) {
 // A player keeps control of world-plane heading while real external momentum rolls
 // and pitches the displayed hull. A short damped spring takes signed admitted delta-V;
 // it cannot manufacture a shove from a weapon activation or move a physics body.
+const SHOVE_STALE_S = 0.5;
+const SHOVE_JUMP_WU = 80;
+
+// A new occupant, a jump in position or a long gap ends the old shove before it can be shown.
+function shoveIsStale(pose, entity, now) {
+  const gap = now - pose.time;
+  if (gap < 0 || gap > SHOVE_STALE_S) return true;
+  if (pose.life !== entity.occupantGeneration) return true;
+  if (!entity.pos || !Number.isFinite(pose.x)) return false;
+  const speed = entity.vel ? Math.hypot(entity.vel.x, entity.vel.z) : 0;
+  return Math.hypot(entity.pos.x - pose.x, entity.pos.z - pose.z) > SHOVE_JUMP_WU + speed * gap * 3;
+}
+
+// An ended shove leaves its last roll in entity.bank. Remember that exact value: while the bank
+// still equals it nobody else has written, so the normal path may level it. Any other value
+// belongs to flight (flightV3 updateBank/settleBank, or the lane's facade row) and is left alone.
+function endShove(entity,pres,shownBank){
+  delete pres.externalShove;
+  if(shownBank&&entity.bank===shownBank)pres.shoveBankLeft=shownBank;
+}
+
 function updatePlayerShovePose(state,entity,pres,now,motionReduce,flightPitch,noteChanged){
   if(entity.id!==state.playerId)return false;
   const receipt=readExternalPhysicsFeedback(entity) ?? mirroredShove(entity.externalShoveReceipt);
   const tick=Number(state.tick)||0;
   let pose=pres.externalShove;
   const fresh=receipt&&receipt.tick<=tick&&tick-receipt.tick<=2&&receipt.tick!==pose?.receiptTick;
+  if(pose&&shoveIsStale(pose,entity,now)){endShove(entity,pres,pose.bank);pose=null;}
   if(!pose&&!fresh)return false;
-  if(!pose)pose=pres.externalShove={receiptTick:-1,time:now,bank:0,pitch:0,bv:0,pv:0};
-  if(now<pose.time){delete pres.externalShove;return false;}
+  if(!pose)pose=pres.externalShove={receiptTick:-1,time:now,life:entity.occupantGeneration,x:NaN,z:NaN,
+    lean:Math.abs(entity.pitch)<1?entity.pitch:flightPitch,bank:0,pitch:0,bv:0,pv:0};
+  const shownBank=pose.bank;
+  if(entity.pos){pose.x=entity.pos.x;pose.z=entity.pos.z;}
   if(fresh){
     pose.receiptTick=receipt.tick;
     const c=Math.cos(entity.rot),sn=Math.sin(entity.rot),scale=motionReduce?.14:1;
@@ -260,18 +281,23 @@ function updatePlayerShovePose(state,entity,pres,now,motionReduce,flightPitch,no
     pose.bv+=lateral*.34*scale;pose.pv-=forward*.27*scale;
     pose.bv=Math.max(-5,Math.min(5,pose.bv));pose.pv=Math.max(-4,Math.min(4,pose.pv));
   }
-  const dt=Math.min(.05,Math.max(0,now-pose.time));pose.time=now;
+  const dt=Math.min(WORLD_DT_MAX_S,Math.max(0,now-pose.time))*hullSettlePace(entity.mass);pose.time=now;
   // Closed-form critically damped response is stable during bursts and independent
   // of render cadence. A paused simulation neither integrates nor replays the receipt.
+  // Hull weight stretches the time it takes, not how far it leans.
   const rate=9,decay=Math.exp(-rate*dt);
   const bankTerm=pose.bv+rate*pose.bank,pitchTerm=pose.pv+rate*pose.pitch;
   pose.bank=(pose.bank+bankTerm*dt)*decay;pose.bv=(pose.bv-rate*bankTerm*dt)*decay;
   pose.pitch=(pose.pitch+pitchTerm*dt)*decay;pose.pv=(pose.pv-rate*pitchTerm*dt)*decay;
   pose.bank=Math.max(-.42,Math.min(.42,pose.bank));pose.pitch=Math.max(-.31,Math.min(.31,pose.pitch));
+  // The thrust lean keeps easing underneath, so a hit never snaps the nose to its target.
+  const leanRate=Math.abs(flightPitch)>Math.abs(pose.lean)?PITCH_LOAD_RATE:PITCH_RETURN_RATE;
+  pose.lean+=(flightPitch-pose.lean)*(1-Math.exp(-leanRate*dt));
   if(!fresh&&Math.abs(pose.bank)+Math.abs(pose.pitch)+Math.abs(pose.bv)+Math.abs(pose.pv)<.001){
-    delete pres.externalShove;return false;
+    endShove(entity,pres,shownBank);return false;
   }
-  writeShipPresentationAngles(entity, pose.bank, flightPitch + pose.pitch, noteChanged);
+  if(pres.shoveBankLeft!==undefined)delete pres.shoveBankLeft;
+  writeShipPresentationAngles(entity, pose.bank, pose.lean + pose.pitch, noteChanged);
   return true;
 }
 
@@ -283,7 +309,7 @@ export function updateShipPitchPresentation(state, frameDt, worldNowS = NaN) {
   // frameDt is the WorldFrame's dt; worldNowS its t (the renderer passes both).
   const dt = Math.min(WORLD_DT_MAX_S, Math.max(0, frameDt));
   noteWorldLayer('ship-tilt', dt);
-  const rate = 6.0;
+  const bankLevelRate = 6.0;
   let updated = 0;
   let anyActiveBodyLanguage = false;
   const now = Number.isFinite(worldNowS) ? worldNowS : worldNowFor(state);
@@ -493,17 +519,25 @@ export function updateShipPitchPresentation(state, frameDt, worldNowS = NaN) {
     }
 
     // Normal thrust lean (pitch only; bank remains flight-owned unless left on a full-turn
-    // multiple from a rolled tumble). Keeping the nearest 2*pi level equivalent prevents
-    // unwinding completed turns back to 0.
+    // multiple from a rolled tumble, or still holding the last roll of an ended shove).
+    // Keeping the nearest 2*pi level equivalent prevents unwinding completed turns back to 0.
     const previousPitch = entity.pitch;
     const previousBank = entity.bank;
     const levelPitch = flightPitch + Math.round((entity.pitch - flightPitch) / (Math.PI * 2)) * Math.PI * 2;
-    entity.pitch += (levelPitch - entity.pitch) * (1 - Math.exp(-rate * dt));
+    const turns = levelPitch - flightPitch;
+    const loading = Math.abs(flightPitch) > Math.abs(entity.pitch - turns);
+    const pitchRate = (loading ? PITCH_LOAD_RATE : PITCH_RETURN_RATE) * hullSettlePace(entity.mass);
+    entity.pitch += (levelPitch - entity.pitch) * (1 - Math.exp(-pitchRate * dt));
     if (Math.abs(entity.pitch) < 0.0005 && Math.abs(flightPitch) < 0.0005) entity.pitch = 0;
-    if (Math.abs(entity.bank) > Math.PI) {
+    const shoveBank = pres.shoveBankLeft !== undefined && entity.bank === pres.shoveBankLeft;
+    if (shoveBank || Math.abs(entity.bank) > Math.PI) {
       const levelBank = Math.round(entity.bank / (Math.PI * 2)) * Math.PI * 2;
-      entity.bank += (levelBank - entity.bank) * (1 - Math.exp(-rate * dt));
+      entity.bank += (levelBank - entity.bank) * (1 - Math.exp(-bankLevelRate * dt));
+      if (shoveBank && Math.abs(entity.bank - levelBank) < 0.0005) entity.bank = levelBank || 0;
+      else if (shoveBank) pres.shoveBankLeft = entity.bank;
     }
+    // Level, or rewritten by flight: the shove no longer owns any of it.
+    if (pres.shoveBankLeft !== undefined && entity.bank !== pres.shoveBankLeft) delete pres.shoveBankLeft;
     if (noteChanged && (!Object.is(entity.pitch, previousPitch) || !Object.is(entity.bank, previousBank))) {
       noteChanged(entity);
     }

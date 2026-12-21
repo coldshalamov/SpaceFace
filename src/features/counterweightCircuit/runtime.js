@@ -26,7 +26,7 @@ import {
   recordsOfferSpec, resultOfferSpec, attemptProgressSpec,
 } from './readModel.js';
 import {
-  freshCounterweightCircuitState, normalizeCounterweightCircuitState,
+  freshCounterweightCircuitState, restoreCounterweightCircuitState,
   installCounterweightCircuitSaveAdapter,
 } from './persistence.js';
 
@@ -695,10 +695,13 @@ export function createCounterweightCircuitSystem() {
   }
 
   function deserialize(raw) {
-    const restored = normalizeCounterweightCircuitState(raw);
-    state.world.counterweightCircuit = restored;
+    // Single normalized assignment through the shared helper; attempt and
+    // ghost state below reconstruct from that one assigned row.
+    restoreCounterweightCircuitState(state, raw);
+    const restored = state.world.counterweightCircuit;
     attempt = null;
     ghostRec = null;
+    state.counterweightCircuitGhost = null;
     if (restored.attempt && COUNTERWEIGHT_EVENT_BY_ID[restored.attempt.eventId]) {
       const def = COUNTERWEIGHT_EVENT_BY_ID[restored.attempt.eventId];
       const fsm = restored.attempt.fsm;
@@ -724,12 +727,10 @@ export function createCounterweightCircuitSystem() {
     const def = attempt.defBase || attempt.def;
     attempt.def = materializeDef(def, attempt.shift || { x: 0, z: 0 });
     const cohort = new Map();
-    let missing = false;
-    const expectedRoles = def.bodies.map(b => b.role);
-    if (attempt.cohortRoles.length !== expectedRoles.length
-      || new Set(attempt.cohortRoles).size !== expectedRoles.length
-      || expectedRoles.some(role => !attempt.cohortRoles.includes(role))) missing = true;
-    for (const role of expectedRoles) {
+    const roles = new Set(attempt.cohortRoles);
+    let missing = roles.size !== def.bodies.length || roles.size !== attempt.cohortRoles.length;
+    for (const { role } of def.bodies) {
+      if (!roles.has(role)) missing = true;
       const identity = `pro:counterweightCircuit:att${attempt.attemptId}:${role}`;
       const entity = physical.byIdentity(identity);
       if (entity) cohort.set(role, entity);

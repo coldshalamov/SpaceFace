@@ -54,6 +54,15 @@ export function createPropulsionVisibility(hasHull, counts, player) {
     try {
       stream.array = scratch;
       stream.clearUpdateRanges();
+      // Upload only the packed prefix this draw reads (mesh.count = n rows),
+      // not the producer's whole-capacity backing store. The range record is
+      // reused per mesh; attributes.update clears the list after uploading.
+      if (Array.isArray(stream.updateRanges)) {
+        const range = mesh.__sfDrivePackedRange ??= { start: 0, count: 0 };
+        range.start = 0;
+        range.count = n * stride;
+        stream.updateRanges.push(range);
+      }
       stream.needsUpdate = true;
       attributes.update(stream, target);
     } finally {

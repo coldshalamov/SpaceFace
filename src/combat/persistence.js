@@ -29,7 +29,112 @@ function worldRecordIndexCovers(state) {
     && index._indexedIds instanceof Set && entities.size === index._indexedIds.size);
 }
 
+// One ordered lookup per restore scope: the world-record and resident scans below used
+// to walk every entity per restored owner. The index builds lazily on first use, is
+// shared by every lookup in the scope (the pendingCeresAttachments WeakMap idiom, keyed
+// by the combat replacement resetCombatState installs), and is invalidated at each
+// stepped-restore yield so a sector departure between sections never reads a stale
+// resident. Scope-local only: no index outlives the loop that registered it.
+const restoreLookupByCombat = new WeakMap();
+
+function buildRestoreLookup() {
+  return { entities: null, entitiesSize: -1, entityList: null, entityListSize: -1,
+    payloads: null, payloadsSize: -1, byWorldRecordId: null, residentCounts: null, winchCounts: null };
+}
+
+function clearRestoreLookup(lookup) {
+  lookup.entities = null; lookup.entitiesSize = -1; lookup.entityList = null; lookup.entityListSize = -1;
+  lookup.payloads = null; lookup.payloadsSize = -1;
+  lookup.byWorldRecordId = null; lookup.residentCounts = null; lookup.winchCounts = null;
+}
+
+function restoreLookupValid(state, lookup) {
+  if (!lookup.byWorldRecordId) return true;
+  const entities = state?.entities, list = state?.entityList;
+  return lookup.entities === (entities || null) && lookup.entitiesSize === entities?.size
+    && lookup.entityList === (list || null) && lookup.entityListSize === list?.length
+    && (lookup.payloads === null
+      || (lookup.payloads === state?.entityIndex?.payloads && lookup.payloadsSize === lookup.payloads.length));
+}
+
+function materializeRestoreLookup(state, lookup) {
+  if (lookup.byWorldRecordId) return lookup;
+  const entities = state?.entities instanceof Map ? state.entities : null;
+  const list = state?.entityList || null;
+  const index = state?.entityIndex;
+  const fresh = !!(entities && entityIndexFresh(state) && Array.isArray(index?.payloads)
+    && index._indexedIds instanceof Set && entities.size === index._indexedIds.size);
+  const byWorldRecordId = new Map(), winchCounts = new Map();
+  if (fresh) {
+    lookup.payloads = index.payloads; lookup.payloadsSize = index.payloads.length;
+    for (const e of index.payloads) {
+      const identity = e?.data?.ceresWinchIdentity;
+      winchCounts.set(identity, (winchCounts.get(identity) || 0) + 1);
+    }
+  }
+  for (const e of entities?.values() || []) {
+    const recordId = e?.data?.worldRecordId;
+    const rows = byWorldRecordId.get(recordId);
+    if (rows) rows.push(e); else byWorldRecordId.set(recordId, [e]);
+    if (!fresh) {
+      const identity = e?.data?.ceresWinchIdentity;
+      winchCounts.set(identity, (winchCounts.get(identity) || 0) + 1);
+    }
+  }
+  const residentCounts = new Map();
+  for (const e of list || [...(entities?.values() || [])]) {
+    residentCounts.set(e?.id, (residentCounts.get(e?.id) || 0) + 1);
+  }
+  lookup.entities = entities; lookup.entitiesSize = entities?.size;
+  lookup.entityList = list; lookup.entityListSize = list?.length;
+  lookup.byWorldRecordId = byWorldRecordId; lookup.residentCounts = residentCounts; lookup.winchCounts = winchCounts;
+  return lookup;
+}
+
+function restoreLookupFor(state) {
+  const combat = state?.combat;
+  if (combat && typeof combat === 'object') {
+    const hit = restoreLookupByCombat.get(combat);
+    if (hit && restoreLookupValid(state, hit)) return materializeRestoreLookup(state, hit);
+    if (hit) {
+      // Rebuild in place: the registered object identity is the scope owner's
+      // releaser token, so replacing it would leak the new entry past scope end.
+      clearRestoreLookup(hit);
+      return materializeRestoreLookup(state, hit);
+    }
+  }
+  return null; // Single lookups outside a restore must not build three indexes.
+}
+
+function enterRestoreLookup(state) {
+  const combat = state?.combat;
+  if (!combat || typeof combat !== 'object') return () => {};
+  const hit = restoreLookupByCombat.get(combat);
+  if (hit && restoreLookupValid(state, hit)) return () => {};
+  if (hit) {
+    // Nested enter on an invalidated outer lookup: rebuild the SAME object in
+    // place (restoreLookupFor's idiom). The outer releaser captured `hit` by
+    // identity, so registering a replacement would orphan it and leak the
+    // replacement past outer scope end; this nested enter owns nothing.
+    clearRestoreLookup(hit);
+    materializeRestoreLookup(state, hit);
+    return () => {};
+  }
+  const lookup = buildRestoreLookup();
+  restoreLookupByCombat.set(combat, lookup);
+  return () => { if (restoreLookupByCombat.get(combat) === lookup) restoreLookupByCombat.delete(combat); };
+}
+
+function invalidateRestoreLookup(state) {
+  const combat = state?.combat;
+  const hit = combat && typeof combat === 'object' ? restoreLookupByCombat.get(combat) : null;
+  if (!hit) return;
+  clearRestoreLookup(hit);
+}
+
 function liveWorldRecordEntities(state, recordId) {
+  const lookup = restoreLookupFor(state);
+  if (lookup) return (lookup.byWorldRecordId.get(recordId) || []).filter(e => e?.alive !== false);
   const out = [];
   for (const entity of state?.entities?.values?.() || []) {
     if (entity?.alive !== false && entity?.data?.worldRecordId === recordId) out.push(entity);
@@ -38,11 +143,25 @@ function liveWorldRecordEntities(state, recordId) {
 }
 
 function allWorldRecordEntities(state, recordId) {
+  const lookup = restoreLookupFor(state);
+  if (lookup) return [...(lookup.byWorldRecordId.get(recordId) || [])];
   const out = [];
   for (const entity of state?.entities?.values?.() || []) {
     if (entity?.data?.worldRecordId === recordId) out.push(entity);
   }
   return out;
+}
+
+function soleResident(state, id) {
+  const lookup = restoreLookupFor(state);
+  if (lookup) return lookup.residentCounts.get(id) === 1;
+  let found = false;
+  for (const e of state.entityList || state.entities.values()) {
+    if (e?.id !== id) continue;
+    if (found) return false;
+    found = true;
+  }
+  return found;
 }
 import { occupantGenerationOf } from '../core/entity.js';
 
@@ -94,6 +213,8 @@ export function restoreCinderTowAttachment(state, payload, aftermath, entityIdRe
 }
 
 export function serializeCombatState(state, savedCarriers) {
+  const releaseLookup = enterRestoreLookup(state);
+  try {
   const combat = state && state.combat;
   const refs = buildEntityRefs(state, savedCarriers);
   const attachments = serializeAttachments(combat, buildAttachmentRefs(state, refs), state);
@@ -123,6 +244,7 @@ export function serializeCombatState(state, savedCarriers) {
     // dead hull with no reachable resolution. Plain data — clonePlain strips nothing it needs.
     lastPlayerDefeat: clonePlain(combat && combat.lastPlayerDefeat) || null,
   };
+  } finally { releaseLookup(); }
 }
 
 export function restoreCombatState(state, payload, resolveEntityRef, options = {}) {
@@ -137,6 +259,8 @@ export function restoreCombatState(state, payload, resolveEntityRef, options = {
 // generator step so a dense save's combat restore paints between sections.
 export function* restoreCombatStateSteps(state, payload, resolveEntityRef, { deferCeresAttachments = false } = {}) {
   const combat = resetCombatState(state);
+  const releaseLookup = enterRestoreLookup(state);
+  try {
   if (!payload || typeof payload !== 'object' || typeof resolveEntityRef !== 'function') {
     return { restoredEntities: 0, restoredAttachments: 0, restoredActions: 0, restoredRequests: 0, dropped: 0 };
   }
@@ -157,15 +281,15 @@ export function* restoreCombatStateSteps(state, payload, resolveEntityRef, { def
     if (!combat.entities[entity.id] && isCanonicalOrchardDamageActor(state, entity) && hasOrchardWorkDamage(state, entity))
       ensureCombatant(state, entity, orchardCatalog);
   }
-  yield 'combat-entities-restored';
+  yield 'combat-entities-restored'; invalidateRestoreLookup(state);
   restoreAttachments(state, combat, payload.attachments, resolveEntityRef, entityFor, summary);
-  yield 'combat-attachments-restored';
+  yield 'combat-attachments-restored'; invalidateRestoreLookup(state);
   if (!deferCeresAttachments) {
     const resumed = resumeCeresWorkfleetAttachments(state);
     summary.restoredAttachments += resumed.restoredAttachments;
     summary.dropped += resumed.dropped;
   }
-  yield 'combat-ceres-resumed';
+  yield 'combat-ceres-resumed'; invalidateRestoreLookup(state);
   restoreActions(combat, payload.actions, resolveEntityRef, entityFor, summary);
   yield 'combat-actions-restored';
   combat.attachments.nextId = normalizedAttachmentNextId(
@@ -178,6 +302,7 @@ export function* restoreCombatStateSteps(state, payload, resolveEntityRef, { def
   // an absent field (older save) leaves null, never a fabricated receipt.
   combat.lastPlayerDefeat = clonePlain(payload.lastPlayerDefeat) || null;
   return summary;
+  } finally { releaseLookup(); }
 }
 
 // Ordinary worker combat follows its durable world/job identity, never a recycled live id.
@@ -261,6 +386,8 @@ function buildAttachmentRefs(state, refs) {
 }
 
 function ceresWinchIdentityCount(state, identity) {
+  const lookup = restoreLookupFor(state);
+  if (lookup) return lookup.winchCounts.get(identity) || 0;
   const index = state && state.entityIndex;
   const entities = state && state.entities;
   if (entities instanceof Map && entityIndexFresh(state) && Array.isArray(index.payloads)
@@ -383,7 +510,7 @@ function hostileOwnerEligible(state,owner) {
     &&!owner.data?.worldRecordId&&!owner.data?.worldSiteId&&!owner.data?.persistenceOwner
     &&owner.data?.ai?.spawnContext==='encounter'&&owner.data.ai.combatDoctrineId==='tether_control_raider'
     &&typeof owner.data.ai.encounterId==='string'&&owner.data.ai.encounterId.length>0
-    &&(state.entityList||[...state.entities.values()]).filter(e=>e?.id===owner.id).length===1;
+    &&soleResident(state, owner.id);
 }
 function incomingSocketsEligible(owner,target,row) {
   const source=resolveCombatProfile(owner,incomingCatalog)?.sockets.find(s=>s.id===row.sourceSocketId);
@@ -404,7 +531,7 @@ function temporaryHostileConstraint(state,row) {
 }
 function playerOwnerEligible(state,owner) {
   return !!owner&&owner.id===state.playerId&&state.entities?.get(owner.id)===owner&&owner.alive!==false&&owner.hull>0
-    &&Number.isSafeInteger(owner.occupantGeneration)&&(state.entityList||[...state.entities.values()]).filter(e=>e?.id===owner.id).length===1;
+    &&Number.isSafeInteger(owner.occupantGeneration)&&soleResident(state, owner.id);
 }
 function currentPlayerConstraint(state,row) {
   if(row?.state!=='active'||!['tether_standard','attachment_massline'].includes(row.defId)||row.controlMode==='ceres_workfleet'
@@ -476,6 +603,8 @@ export function cancelPendingCeresWorkfleetAttachments(state) {
 // Called only after incoming durable owners have deserialized. Missing live bodies may wait for
 // their normal materialization event; invalid durable ownership or a replaced life is terminal.
 export function resumeCeresWorkfleetAttachments(state) {
+  const releaseLookup = enterRestoreLookup(state);
+  try {
   const combat = state?.combat, pending = pendingCeresAttachments.get(combat);
   const summary = { restoredAttachments: 0, dropped: 0, pending: 0 };
   if (!pending) return summary;
@@ -505,6 +634,7 @@ export function resumeCeresWorkfleetAttachments(state) {
   summary.pending = pending.size;
   if (!pending.size) pendingCeresAttachments.delete(combat);
   return summary;
+  } finally { releaseLookup(); }
 }
 
 function resolvePendingCeresAttachment(state, entry) {

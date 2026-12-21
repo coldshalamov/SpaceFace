@@ -7,7 +7,8 @@ const veil = powerIdentity('cloak').picture;
 
 // Rescue is green, ransom amber, loss red. Lost is the sim outcome "abandoned".
 const SURVIVOR_POD_RETIRE = Object.freeze({
-  rescued: { verb: 'cool', primitive: 'deposition', color: 0x7dcea0, life: 0.72, continuous: false },
+  // Capture's hooks seat first, then its paired inward folds answer in one beat.
+  rescued: { verb: 'catch', primitive: 'capture', color: 0x7dcea0, life: 0.72, continuous: false },
   ransomed: { verb: 'command', primitive: 'induction', color: 0xe2b15a, life: 0.72, continuous: false },
   abandoned: { verb: 'disrupt', primitive: 'induction', color: 0xc45b4a, life: 0.72, continuous: false },
   // A seizure, not a rescue: the captor's grapple filament latches from its own hull onto the
@@ -68,6 +69,8 @@ export const ADDITIONAL_ACTION_VFX_RECIPES = Object.freeze({
     variants:{
       flipBurn:{verb:'ignition',primitive:'compression',color:0xffc08a,life:.9,surfaceWork:true},
     }},
+  // Foundry ballast only reports the final seating, with no section or progress stream.
+  'machine:workpiecePlaced': {verb:'arm',primitive:'capture',surfaceCapture:true,color:0xffcf84,life:.75,continuous:false},
   'salvage:cutComplete': {verb:'grind',primitive:'deposition',color:0xf3c286,life:.85,surfaceWork:true,continuous:false},
   'salvage:completed': {verb:'harvest',primitive:'deposition',color:0xc9ba98,life:1.2,continuous:false},
   'pickup:collected': {verb:'transfer',primitive:'connection',color:0xb4e0c0,life:.58,continuous:false},
@@ -80,6 +83,12 @@ export const ADDITIONAL_ACTION_VFX_RECIPES = Object.freeze({
       ecm:{verb:'disrupt',primitive:'induction',color:0xa791ff,life:.85},
       decoy:{verb:'vent',primitive:'compression',color:0xffb977,life:1.4},
     } },
+  // PowerFx owns the blast. Modifiers add a mechanical response only.
+  'charge:combo': {verb:'catch',primitive:'capture',color:0xffdc93,life:.34,variants:{
+    anchorKick:{verb:'arm',primitive:'capture',color:0x85e2df},
+    slingBomb:{verb:'catch',primitive:'capture',surfaceCapture:true,color:0xffca86},
+    tailPop:{verb:'shove',primitive:'pressure',color:0xaedfff},
+  }},
   'charge:stuck': {verb:'catch',primitive:'capture',color:0xf1d394,life:.55},
   'charge:armed': {verb:'arm',primitive:'capture',color:0xffa557,life:.75},
   'massline:snareCaught': {verb:'latch',primitive:'connection',color:0x76efd1,life:.8},
@@ -224,6 +233,11 @@ export function committedAttackLaneReceipt(name, p, state) {
 }
 
 export function resolveAdditionalActionVfxReceipt(name,p,state) {
+  if(name==='machine:workpiecePlaced'){
+    const part=body(state,p?.entityId);
+    if(!p?.siteId||!point(part?.pos)||part.alive===false)return null;
+    return {...p,targetId:part.id,kind:p.siteId,attachToTarget:true};
+  }
   if(name==='presentation:cue')return resolveWorldCueReceipt(p,state);
   if(name==='ai:telegraph'||name==='ai:flee'){
     const source=body(state,p.entityId);if(!point(source?.pos)||source.alive===false)return null;
@@ -286,10 +300,20 @@ export function resolveAdditionalActionVfxReceipt(name,p,state) {
     if (point(p.dir)) out.direction = copyPoint(p.dir);
     return out;
   }
+  if (name==='charge:combo') {
+    if (p.combo==='tailPop') return {...p,kind:p.combo,targetId:p.ownerId,attachToTarget:true};
+    if (!point(p.pos) || p.chargeId==null) return null;
+    if (p.combo==='anchorKick' && p.anchorId!=null)
+      return {...p,kind:p.combo,targetId:p.anchorId,attachToTarget:false};
+    if (p.combo==='slingBomb') return {...p,kind:p.combo,targetId:p.chargeId,attachToTarget:false};
+    return null;
+  }
   if (name==='charge:stuck' || name==='charge:armed') {
     const charge=body(state,p.chargeId);
-    return {...p,targetId:p.hostId??p.chargeId,sourceId:charge?.data?.ownerId,
-      attachToTarget:true};
+    if (!charge?.alive || charge.type!=='charge' || !charge.data?.armed) return null;
+    if (name==='charge:stuck' && charge.data.hostId!==p.hostId) return null;
+    return {...p,targetId:p.chargeId,sourceId:charge.data.ownerId,
+      targetGeneration:charge.occupantGeneration,attachToTarget:true};
   }
   if (name==='massline:snareCaught') return {...p,sourceId:p.anchorId,attachToTarget:true};
   // These are player-only telemetry/tool publishers, unlike generic combat receipts.
@@ -334,7 +358,7 @@ export function resolveAdditionalActionVfxReceipt(name,p,state) {
   if (name === 'survivorPod:resolved') {
     // Lost is the sim outcome "abandoned". A missing point must not flash at the origin.
     const variant = SURVIVOR_POD_RETIRE[p && p.outcome];
-    if (!variant || !point(p.pos)) return null;
+    if (!Object.hasOwn(SURVIVOR_POD_RETIRE,p?.outcome) || !variant || !point(p.pos)) return null;
     if (p.outcome === 'captured') {
       // The filament runs from the captor's hull to the point the pod was taken at. The pod is
       // already disposed; a captor that is gone too still marks the point, with no source line.

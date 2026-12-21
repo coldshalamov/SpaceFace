@@ -47,10 +47,13 @@ import {
   resultSectionOrder,
   resultStamp,
   resultTitle,
+  runOverFeatTrackerFor,
   sectionTitle,
   vitalsFigures,
   weaponDisplayName,
 } from '../src/ui/screens/crucible.js';
+import { injectRunOverLayouts, RUN_OVER_CSS } from '../src/ui/orrery/crucibleResultsLayouts.js';
+import { renderResultsSheet, resultsSheetModel } from '../src/ui/screens/resultsSheet.js';
 import { comboSummary } from '../src/systems/stuntCombo.js';
 import { swarmArcadeSeedFor } from '../src/data/swarmLadder.js';
 import {
@@ -1886,4 +1889,85 @@ test('survivalResults stamps the standing champion on a Swarm defeat and forgets
       assert.equal(survivalResults.lastResult().boss, undefined, 'only a Swarm defeat carries the champion');
     } finally { survivalResults.destroy(); runSession.destroy(); }
   }
+});
+
+/* --- the Run Over plate's one reward accent (FX-53) ---------------------------------------------- */
+
+/** Mount the live plate on a page with a recording animate(), after the run earned `feats`. */
+function mountRunOverPlate(t, { feats = [], reduce = null } = {}) {
+  resetCrucibleMetaForTests();
+  const dom = installDom();
+  const { document } = dom;
+  document.addEventListener = () => {};
+  document.removeEventListener = () => {};
+  const accents = [];
+  const create = document.createElement;
+  document.createElement = (tag) => {
+    const node = create(tag);
+    node.animate = (frames, options) => {
+      const animation = { node, addEventListener() {}, cancel() { this.oncancel?.(); } };
+      if (options?.pseudoElement === '::after') accents.push(animation);
+      return animation;
+    };
+    return node;
+  };
+  document.documentElement.classList.remove('sf-reduce-motion');
+  if (reduce) document.documentElement.classList.add(reduce);
+  const bus = createBus();
+  const tracker = runOverFeatTrackerFor(bus);
+  for (const id of feats) bus.emit('feat:earned', { id, wave: 1 });
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  const result = { ...WAVE_6_DEATH, ruleset: 'swarm', durationS: 252 };
+  const owner = { lastResult: () => result };
+  const ctx = { bus, state: createGameState(SEED), registry: { get: (name) => (name === 'survivalResults' ? owner : null) } };
+  t.after(() => {
+    try { crucibleResultsScreen.dispose(); } catch { /* best-effort on the test page */ }
+    tracker.dispose();
+    dom.restore();
+  });
+  crucibleResultsScreen.mount(root, ctx);
+  return { document, root, ctx, accents };
+}
+
+test('Run Over shows cause, figures and Again at once, then one accent on an earned feat', (t) => {
+  const h = mountRunOverPlate(t, { feats: ['first_rope'] });
+  const text = h.root.textContent;
+  assert.match(text, /Reaver Corsair/, 'the actual killer');
+  assert.match(text, /31/);
+  assert.match(text, /4:12/);
+  assert.match(text, /Feats earned: First Rope/);
+  assert.equal(h.document.activeElement.dataset.action, 'again', 'Again holds the focus');
+  assert.equal(h.accents.length, 1);
+  assert.ok(h.accents[0].node.classList.contains('sf-runover__feats'), 'the accent belongs to the reward');
+
+  crucibleResultsScreen.refresh(h.ctx);
+  injectRunOverLayouts(h.document);
+  assert.equal(h.accents.length, 1, 'the same plate never sprays twice');
+});
+
+test('a death that earned nothing gets no accent', (t) => {
+  assert.equal(mountRunOverPlate(t).accents.length, 0);
+});
+
+for (const reduce of ['sf-reduce-motion', 'sf-reduce-flash']) {
+  test(`${reduce} keeps the steady reward rule and skips the spray`, (t) => {
+    const h = mountRunOverPlate(t, { feats: ['first_rope'], reduce });
+    assert.equal(h.accents.length, 0);
+    assert.match(h.root.textContent, /Feats earned: First Rope/);
+    assert.match(RUN_OVER_CSS, /\.sf-runover__feats, \.sf-runover__delta\.is-up\)::after \{ content:""/,
+      'the resting rule needs no animation');
+  });
+}
+
+test('the results sheet prints its final text at once, with motion on', (t) => {
+  const dom = installDom();
+  t.after(() => dom.restore());
+  dom.document.documentElement.classList.remove('sf-reduce-motion');
+  const sheet = renderResultsSheet(resultsSheetModel({
+    result: { arenaId: CRUCIBLE_ARENA_ID, stuntRoundRows: [['Rock Discovery', '2 rounds']] }, overconfidenceStreak: 2,
+  }));
+  assert.match(sheet.textContent, /Rock Discovery/);
+  assert.match(sheet.textContent, /2 rounds/);
+  assert.match(sheet.textContent, /2 runs in a row/);
 });

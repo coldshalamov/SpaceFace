@@ -2,14 +2,14 @@
 //
 // Pure stamp controller: accepts authoritative bus facts, never writes sim state, never invents
 // heat/law values. Consumers (live path: src/render/vfx.js) apply the stamp to the shared
-// EVENT_LIGHT_POOL — no new pool. Reduced-motion uses static intensity steps; reduced-flash never
+// dynamic pool — no new pool. Reduced-motion uses static intensity steps; reduced-flash never
 // requests a full-screen flash (peak scale only).
 
 import { THRESHOLD as WANTED_THRESHOLD } from '../systems/heat.js';
 
 export const LAW_HEAT_TELEGRAPH_SCHEMA = 'spaceface.lawHeatTelegraph.v1';
 
-/** Sustained event-light keys. Share the global EVENT_LIGHT_POOL_SIZE=6 budget. */
+/** Sustained event-light keys. */
 export const LAW_HEAT_LIGHT_KEY = Object.freeze({
   SCAN_SWEEP: 'law-scan-sweep',
   SUSPICION: 'law-suspicion',
@@ -31,8 +31,8 @@ export const LAW_HEAT_SCAN_SWEEP_LIFE_S = 1.15;
 /** Bounded lifetime of the WANTED flip one-shot (presentation decay, not sim state). */
 export const LAW_HEAT_WANTED_FLIP_LIFE_S = 0.55;
 
-/** Worst-case slots this telegraph family may hold in the shared event-light pool. */
-export const LAW_HEAT_WORST_CASE_LIGHT_SLOTS = 3; // scan sustained + suspicion sustained + wanted transient
+/** Authored roles per stamp update. Previous requests may still be fading. */
+export const LAW_HEAT_LIGHT_ROLES = 3; // scan sustained + suspicion sustained + wanted transient
 
 export const LAW_HEAT_COLORS = Object.freeze({
   scanSweep: '#70e4ff',
@@ -316,7 +316,7 @@ export function createLawHeatTelegraphController() {
         suspicionUpdates,
         wantedFlips,
         lastWantedFlipAt,
-        worstCaseLightSlots: LAW_HEAT_WORST_CASE_LIGHT_SLOTS,
+        lightRoleCount: LAW_HEAT_LIGHT_ROLES,
         scanSweep: s.scanSweep
           ? {
             active: true,

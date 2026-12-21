@@ -42,6 +42,8 @@
 /** Name of the clock uniform both shield materials must declare for the shell to be alive. */
 import { LIVING_NOISE_GLSL } from '../vfx/livingMaterial.glsl.js';
 
+// No quality uniform is required. The sparse-band flag travels per hit in
+// length, so pooled instances and fallback materials share the full default.
 export const SHIELD_SHELL_TIME_UNIFORM = 'uShellTime';
 
 export const SHIELD_SHELL_FRAME_UNIFORMS = Object.freeze([
@@ -151,10 +153,18 @@ export const SHIELD_FLEX_GLSL = /* glsl */`
   float sfMembraneLoad(vec3 n, vec4 hit) {
     if (hit.w <= 0.001) return 0.0;
     float len = max(length(hit.xyz), 0.0001);
-    float age = clamp(len-1.0, 0.0, 1.0);
-    float d = max(0.0, 1.0-dot(n,hit.xyz)/len);
+    float flags = floor((len-0.5)*0.5);
+    float age = clamp(len-1.0-2.0*flags, 0.0, 1.0);
+    float facing = dot(n,hit.xyz)/len;
+    if (facing <= 0.0) return 0.0;
+    float d = max(0.0, 1.0-facing);
+    if (mod(flags,8.0) >= 4.0) {
+      float opening = max(0.0,1.0-d/max(0.001,0.21*age));
+      return 0.052*opening*opening*age*min(1.0,hit.w*3.0);
+    }
     float bowl = max(0.0,1.0-d/0.21);
     float lip = max(0.0,1.0-abs(d-0.08-age*0.62)/0.108);
+    lip *= 1.0-smoothstep(0.8,1.0,age);
     float recover = 1.0-smoothstep(0.0,0.58,age);
     return clamp(hit.w,0.0,1.0)*(0.041*lip*lip-0.127*bowl*bowl*recover);
   }
@@ -275,8 +285,15 @@ export const SHIELD_SHELL_GLSL = /* glsl */`
     if (len < 1e-4) return vec2(0.0);
     dir /= len;
     float w = clamp(hit.w, 0.0, 1.0);
+    float flags = floor((len-0.5)*0.5);
+    len -= 2.0*flags;
+    float lowTank = mod(flags,2.0);
+    float overload = mod(floor(flags*0.5),2.0);
+    float torn = step(4.0,mod(flags,8.0));
+    float bands = 1.0-step(8.0,flags);
     float spread = clamp(len - 1.0, 0.0, 1.0);
     float age = spread > 0.0005 ? spread : 1.0 - w;
+    if (flags > 0.0) age = spread;
     // 0 at the impact point, 2 at the far side; a chord measure, so no inverse trig on the hot path.
     float d = 1.0 - clamp(dot(N, dir), -1.0, 1.0);
     float ringR = 0.035 + age * 0.62;
@@ -288,7 +305,13 @@ export const SHIELD_SHELL_GLSL = /* glsl */`
     vec3 hexAxis = abs(dir.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
     vec3 hexT1 = normalize(cross(dir, hexAxis));
     vec3 hexT2 = cross(dir, hexT1);
-    float hexAz = atan(dot(N, hexT2), dot(N, hexT1));
+    // Four vec4s cannot carry arbitrary incident azimuth losslessly. Use
+    // the CPU tangent fallback frame. Exact incident stays in contact meta.
+    float across = dot(N, hexT2);
+    float alongHit = dot(N, hexT1);
+    float hexAz = atan(across, alongHit + 0.000001);
+    float fringe = sfShieldBand(abs(across)-0.105,0.026)
+      * exp(-18.0*alongHit*alongHit) * (1.0-age) * w;
     float hexMod = 0.86 + 0.14 * cos(6.0 * hexAz);
     // The travelling wave gathers along manufactured panel directions. This gives
     // each hit a scalloped liquid-glass edge instead of another perfect neon circle.
@@ -296,7 +319,10 @@ export const SHIELD_SHELL_GLSL = /* glsl */`
     float ring = sfShieldBand(d - ringR * scallop * hexMod, ringW) * w * (0.35 + 0.65 * w);
     // Trailing inner cell: a fainter hex echo at 60% of the front's reach — the lattice charging
     // behind the wavefront. Same facet modulation, tighter band, so the grid read survives bloom.
-    ring += sfShieldBand(d - ringR * scallop * hexMod * 0.62, ringW * 0.55) * w * (0.30 + 0.40 * w);
+    ring += bands * sfShieldBand(d - ringR * scallop * hexMod * 0.62, ringW * 0.55) * w * (0.30 + 0.40 * w);
+    ring *= 1.0-smoothstep(0.8,1.0,age);
+    ring *= 1.0-lowTank*smoothstep(-0.3,0.2,sin(hexAz+0.65));
+    ring += bands*fringe*0.32;
     float coreWidth = 0.016 + age * 0.020;
     float resolvedCore = max(coreWidth, fwidth(d));
     float core = exp(-d / resolvedCore) * coreWidth / resolvedCore * w * w;
@@ -305,13 +331,20 @@ export const SHIELD_SHELL_GLSL = /* glsl */`
     // becomes more opaque. Keep it broad, directional and short-lived so the player can read where
     // the shot landed without turning the whole shield into a permanent translucent ball.
     float impactVeilWidth = 0.105 + age * 0.090;
+    impactVeilWidth *= 1.0-0.48*lowTank;
     float resolvedVeil = max(impactVeilWidth, fwidth(d));
     float impactVeil = exp(-d / resolvedVeil) * w * (0.35 + 0.65 * w);
     // Keep the veil out of the incandescent core. It is mostly opacity / dielectric loading, with
     // only a modest radiance contribution; this makes the struck FACE denser without bleaching the
     // whole patch white. The second channel already represents the extended surface response.
     ring = clamp(ring + impactVeil * 0.52, 0.0, 1.4);
-    return vec2(core, ring);
+    // Broaden localLoad onto adjacent welds under overload.
+    ring += overload*impactVeil*0.48;
+    if (torn > 0.5) {
+      core = 0.0;
+      ring = sfShieldBand(d-0.18*spread,0.024+0.028*spread)*w;
+    }
+    return vec2(core, ring) * smoothstep(0.0,0.14,1.0-d);
   }
 
   // One response for both lanes. The pooled instance passes its four accumulated contacts; the
@@ -418,6 +451,9 @@ export const SHIELD_SHELL_GLSL = /* glsl */`
     float crestLift = smoothstep(0.30, 0.90, heat);
     vec3 rgb = col * (0.85 + (0.65 * seam * panelCharge + 1.35 * core) * (1.0 + 0.30 * crestLift)
       + 0.45 * ring + 0.35 * rim + 0.55 * ribLight + 0.70 * fail) * (1.0 - 0.35 * pane);
+    // Soft shoulder independent of propagation and panel phase.
+    vec3 excess = max(rgb-vec3(1.35),vec3(0.0));
+    rgb = min(rgb,vec3(1.35)) + excess/(1.0+excess);
     return vec4(rgb, alpha);
   }
 `;

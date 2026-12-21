@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import assert from 'node:assert/strict';
 
 import { core } from '../src/core/coreSystem.js';
@@ -48,7 +49,7 @@ const actor = helpers.spawnEntity(makeShipSpec({
   },
 }));
 state.playerId = player.id;
-state.spatialHash.rebuild(state.entityList);
+buildStepSpatialQuery(state);
 
 const legacyIntent = Object.freeze({ fire: false, sentinel: 'registry-init-must-not-touch-legacy-intent' });
 actor.data.intent = legacyIntent;
@@ -128,8 +129,8 @@ function makeHarness() {
       authoredEncounter: () => ({ threatEnvelope: { min: 0.16, max: 0.76 } }),
     }),
     kernel: null,
-    rebuildSpatialHash() {
-      state.spatialHash.rebuild(state.entityList);
+    publishStepQuery() {
+      return buildStepSpatialQuery(state);
     },
     dispose() {
       if (runtime.kernel && typeof runtime.kernel.dispose === 'function') runtime.kernel.dispose();
@@ -161,7 +162,7 @@ async function ensureSg02Ready(harness) {
 
 function stepHarness(harness) {
   harness.core.preStep(DT, harness.state);
-  harness.rebuildSpatialHash();
+  harness.publishStepQuery();
   harness.tacticalAI.update(DT, harness.state);
   harness.actions.update(DT, harness.state);
   harness.aiPorts.update(DT, harness.state);

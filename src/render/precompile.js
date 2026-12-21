@@ -604,17 +604,32 @@ export function precompileGlobalPipelines(renderer, scene, camera, options = {})
  * warm is its own lane. The linked probes stay alive (retainProbeMeshes) so the post-click drain of
  * the live scene finds every program already linked. Calling it again compiles only what is left.
  */
+const adventureOpeningPromiseByRenderer = new WeakMap();
+
 export function precompileAdventureOpeningPipelines(renderer, scene, camera, options = {}) {
   if (!renderer || !scene || !camera || typeof renderer.compileAsync !== 'function') {
     return Promise.resolve({ skipped: true, reason: 'compileAsync unavailable' });
   }
+  // An outstanding warm owns the same probes: a concurrent equivalent request joins
+  // it instead of rebuilding and recompiling the identical probe set a second time.
+  // The held-key filter below only excludes probes a FINISHED run retained, so
+  // without the join two overlapping calls paid the full compile twice.
+  const outstanding = adventureOpeningPromiseByRenderer.get(renderer);
+  if (outstanding) return outstanding;
   const held = retainedKeysFor(renderer);
   const specs = adventureOpeningWarmSpecs().filter((spec) => !held.has(spec.key));
   if (!specs.length) return Promise.resolve({ skipped: true, reason: 'already compiled' });
-  return precompileNow(
+  const run = precompileNow(
     renderer, scene, camera, specs, false, compiledShipKeysFor(renderer), precompileGenerationFor(renderer),
     { ...options, retainProbeMeshes: true },
   );
+  const tracked = Promise.resolve(run).finally(() => {
+    if (adventureOpeningPromiseByRenderer.get(renderer) === tracked) {
+      adventureOpeningPromiseByRenderer.delete(renderer);
+    }
+  });
+  adventureOpeningPromiseByRenderer.set(renderer, tracked);
+  return tracked;
 }
 
 function openingKeepGroupFor(renderer) {
@@ -806,6 +821,7 @@ export function invalidatePrecompileState(renderer, options = {}) {
   compiledShipKeysByRenderer.delete(renderer);
   globalPipelinesCompiledByRenderer.delete(renderer);
   globalPrecompilePromiseByRenderer.delete(renderer);
+  adventureOpeningPromiseByRenderer.delete(renderer);
   precompileGenerationByRenderer.set(renderer, precompileGenerationFor(renderer) + 1);
   // The programs the manifest proofs vouched for are gone with this state.
   manifestProofLedger().invalidate();

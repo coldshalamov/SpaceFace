@@ -7,7 +7,7 @@ import { allocateEntityId, makeEntity } from '../src/core/entity.js';
 import { resetEntityTransforms } from '../src/core/transformTable.js';
 import { mulberry32 } from '../src/core/rng.js';
 import {
-  queryLane, queryTypes, queryTagged, queryVersion, walkEntityQuery, registerEntityTag, syncEntityTags,
+  queryLane, queryTypes, queryTagged, queryMapCandidates, queryVersion, walkEntityQuery, registerEntityTag, syncEntityTags,
   setEntityQueryVerify, entityIndexFresh, typeVersionKey, tagVersionKey, QUERY_LANES, QUERY_LANE_TYPES,
   auditEntityQueries, entityListWalkCount,
 } from '../src/core/entityQuery.js';
@@ -487,6 +487,135 @@ test('same-size Map replacement and hydrate again never serve the previous occup
     checkAll(state, 'after Map-only same-size replacement');
     assert.deepEqual(queryLane(state, 'ships', [], 'map'), [mapOnly]);
     assert.deepEqual(queryLane(state, 'ships'), [replacement]);
+  } finally {
+    sim.dispose();
+  }
+});
+
+test('map-order gathers equal the walk for ordered, overlapping, reversed, flipped and reinserted candidates', () => {
+  const sim = createSimulation({ seed: 1218 });
+  try {
+    const { state } = sim;
+    const ships = [], stations = [];
+    for (let i = 0; i < 48; i++) {
+      ships.push(sim.spawn({ type: 'ship', pos: { x: i * 3, z: 0 }, radius: 2, data: { queryTestMarked: i % 3 === 0 } }));
+      if (i % 2 === 0) stations.push(sim.spawn({ type: 'station', pos: { x: i * 3 + 1, z: 5 }, radius: 3, data: {} }));
+    }
+    const shipPred = (e) => e.type === 'ship';
+    const eitherPred = (e) => e.type === 'ship' || e.type === 'station';
+    const assertMapWalk = (got, pred, label) => {
+      const want = walkEntityQuery(state, pred, [], 'map');
+      assert.equal(got.length, want.length, `${label}: length`);
+      for (let i = 0; i < want.length; i++) assert.equal(got[i], want[i], `${label}: identity/order at ${i}`);
+    };
+
+    // Long ordered single type: the sequences arrive already in Map order.
+    assertMapWalk(queryLane(state, 'ships', [], 'map'), shipPred, 'long ordered lane');
+    assertMapWalk(queryTypes(state, 'ship', [], 'map'), shipPred, 'long ordered types');
+    assertMapWalk(queryTypes(state, ['ship'], [], 'map'), shipPred, 'long ordered types array');
+    assertMapWalk(queryTagged(state, 'queryTest:marked', [], 'map'), markedTag, 'long ordered tag');
+
+    // Overlapping and repeated type lanes collect the same members twice.
+    assertMapWalk(queryTypes(state, ['ship', 'station', 'ship'], [], 'map'), eitherPred, 'repeated type lane');
+    assertMapWalk(queryTypes(state, ['station', 'ship', 'station', 'ship'], [], 'map'), eitherPred, 'overlapping repeated lanes');
+    assertMapWalk(queryLane(state, 'shipLike', [], 'map'), (e) => e.type === 'ship' || e.type === 'drone', 'shipLike lane');
+
+    // Duplicate and overlapping candidate segments, and fully reversed candidates.
+    assertMapWalk(
+      queryMapCandidates(state, [...stations, ...ships, ...stations.slice(0, 5), ...ships.slice(10, 15)], eitherPred, []),
+      eitherPred, 'overlapping candidates');
+    assertMapWalk(
+      queryMapCandidates(state, ships.flatMap((s) => [s, s]), shipPred, []),
+      shipPred, 'adjacent duplicate candidates');
+    assertMapWalk(
+      queryMapCandidates(state, [...ships, ...stations].reverse(), eitherPred, []),
+      eitherPred, 'reversed candidates');
+
+    // Type flip keeps the Map sequence; only the lanes move.
+    const flipped = ships[5];
+    flipped.type = 'wreck';
+    syncEntityTypeLaneMembership(state.entityIndex, flipped);
+    assertMapWalk(queryTypes(state, 'ship', [], 'map'), shipPred, 'ship after flip out');
+    assertMapWalk(queryTypes(state, 'wreck', [], 'map'), (e) => e.type === 'wreck', 'wreck after flip in');
+    assertMapWalk(queryLane(state, 'wrecks', [], 'map'), (e) => e.type === 'wreck', 'wrecks lane after flip');
+    flipped.type = 'ship';
+    syncEntityTypeLaneMembership(state.entityIndex, flipped);
+    assertMapWalk(queryTypes(state, 'ship', [], 'map'), shipPred, 'ship after flip back');
+
+    // Removal followed by reinsertion: while deleted, the indexed-size check
+    // answers from the walk; re-adding moves the entity to the end of Map order
+    // and the restamped sequences must place it there.
+    const moved = ships[0];
+    state.entities.delete(moved.id);
+    assertMapWalk(queryLane(state, 'ships', [], 'map'), shipPred, 'ships while deleted');
+    state.entities.set(moved.id, moved);
+    const reinserted = queryLane(state, 'ships', [], 'map');
+    assertMapWalk(reinserted, shipPred, 'ships after reinsertion');
+    assert.equal(reinserted[reinserted.length - 1], moved, 'reinserted entity ends Map order');
+
+    // Empty then shorter queries over the same scratch: stale packed keys past
+    // the new n must not leak into the answer.
+    assertMapWalk(queryTypes(state, 'pickup', [], 'map'), (e) => e.type === 'pickup', 'empty pickup query');
+    assert.deepEqual(queryMapCandidates(state, [], shipPred, []), [], 'empty candidates');
+    assert.deepEqual(queryMapCandidates(state, [moved], shipPred, []), [moved], 'shorter single candidate');
+    assertMapWalk(queryTypes(state, 'station', [], 'map'), (e) => e.type === 'station', 'shorter station query');
+
+    // Same-size occupant replacement: the lane member is no longer the Map's
+    // occupant for its id, so the gather falls back and serves the replacement.
+    const retired = ships[1];
+    const replacement = makeEntity({
+      id: retired.id, type: 'ship', pos: { x: 4, z: 6 }, radius: 2, data: {},
+    }, state.transforms);
+    state.entities.set(retired.id, replacement);
+    const replaced = queryLane(state, 'ships', [], 'map');
+    assertMapWalk(replaced, shipPred, 'ships after same-size replacement');
+    assert.ok(replaced.includes(replacement), 'replacement served');
+    assert.equal(replaced.includes(retired), false, 'previous occupant never served');
+    assertMapWalk(queryTypes(state, 'ship', [], 'map'), shipPred, 'types after same-size replacement');
+  } finally {
+    sim.dispose();
+  }
+});
+
+test('map-order gather sorts only inverted packed keys: ordered skips the sort, reversed takes it once', () => {
+  const sim = createSimulation({ seed: 1219 });
+  try {
+    const { state } = sim;
+    const ships = [];
+    for (let i = 0; i < 32; i++) {
+      ships.push(sim.spawn({ type: 'ship', pos: { x: i * 3, z: 0 }, radius: 2, data: {} }));
+      if (i % 2 === 0) sim.spawn({ type: 'station', pos: { x: i * 3 + 1, z: 5 }, radius: 3, data: {} });
+    }
+    const shipPred = (e) => e.type === 'ship';
+    // Isolated observation: wrap the typed-array sort only around the three
+    // synchronous queries below and restore the prototype in finally.
+    const sortHost = Float64Array.prototype;
+    const hadOwnSort = Object.prototype.hasOwnProperty.call(sortHost, 'sort');
+    const originalSort = sortHost.sort;
+    let sortCalls = 0;
+    let ordered, reversed, duplicated, orderedSorts, reversedSorts, duplicatedSorts;
+    sortHost.sort = function (cmp) { sortCalls++; return originalSort.call(this, cmp); };
+    try {
+      ordered = queryLane(state, 'ships', [], 'map');
+      orderedSorts = sortCalls;
+      sortCalls = 0;
+      reversed = queryMapCandidates(state, [...ships].reverse(), shipPred, []);
+      reversedSorts = sortCalls;
+      sortCalls = 0;
+      duplicated = queryMapCandidates(state, ships.flatMap((s) => [s, s]), shipPred, []);
+      duplicatedSorts = sortCalls;
+    } finally {
+      if (hadOwnSort) sortHost.sort = originalSort;
+      else delete sortHost.sort;
+    }
+    assert.equal(orderedSorts, 0, 'already-ordered packed keys skip the sort');
+    assert.equal(reversedSorts, 1, 'reversed candidates sort exactly once');
+    assert.equal(duplicatedSorts, 0, 'adjacent equal-sequence duplicates keep packed keys increasing and skip the sort');
+    const want = walkEntityQuery(state, shipPred, [], 'map');
+    for (const [label, got] of [['ordered', ordered], ['reversed', reversed], ['duplicated', duplicated]]) {
+      assert.equal(got.length, want.length, `${label}: length`);
+      for (let i = 0; i < want.length; i++) assert.equal(got[i], want[i], `${label}: identity/order at ${i}`);
+    }
   } finally {
     sim.dispose();
   }

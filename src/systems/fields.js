@@ -466,7 +466,9 @@ export const fields = {
     this._pinWatch = [];
     this._pinWatchSeen = new Set();
     this._familyPrevPins = new Set();
-    this._familyPrevMines = new Set();
+    // GP05: mine inside-history keyed by id -> occupant generation, so a
+    // recycled id cannot inherit its predecessor's was/left history.
+    this._familyPrevMines = new Map();
     this._familyShell = null;
     this._familySlice = createFamilySlice();
     this._familyDiag = createFamilyDiag();
@@ -3244,8 +3246,8 @@ const _famProfile = {
   mass: 1, type: null, team: null, id: null, fieldResponseMult: 1,
   physicsMassScale: 1, boosting: false, hitchedTo: null, primed: false, dynamic: true, kinematic: false,
 };
-const _bucket = [];
 const _goo = [];
+const _gooDefs = [];
 const _tools = [];
 const _held = [];
 const _heldSet = new Set();
@@ -3311,7 +3313,7 @@ export const FAMILY_BOLTS_PER_TICK = 256;
 export const FAMILY_MINES_PER_TICK = 64;
 
 function createFamilySlice() {
-  return { boltCursor: 0, mineCursor: 0, boltRows: new Map(), mineRows: new Map() };
+  return { boltCursor: 0, boltPass: 0, lastBoltSweep: 0, mineCursor: 0, boltRows: new Map(), mineRows: new Map() };
 }
 
 function createFamilyDiag() {
@@ -3321,6 +3323,8 @@ function createFamilyDiag() {
 function resetFamilySlice(slice) {
   if (!slice) return;
   slice.boltCursor = 0;
+  slice.boltPass = 0;
+  slice.lastBoltSweep = 0;
   slice.mineCursor = 0;
   if (slice.boltRows && typeof slice.boltRows.clear === 'function') slice.boltRows.clear();
   if (slice.mineRows && typeof slice.mineRows.clear === 'function') slice.mineRows.clear();
@@ -3355,29 +3359,6 @@ function takeRow(pool, index, make) {
   let row = pool[index];
   if (!row) row = pool[index] = make();
   return row;
-}
-
-function copyBucket(state, key, type, sorted = false) {
-  _bucket.length = 0;
-  const { source, ready } = bucketSource(state, key, type);
-  if (!source) return _bucket;
-  for (let i = 0; i < source.length; i++) {
-    const entity = source[i];
-    if (!entity || entity.alive === false) continue;
-    if (!ready && entity.type !== type) continue;
-    _bucket.push(entity);
-  }
-  if (sorted && _bucket.length > 1) {
-    // Decorate-once: compute each id key a single time, never per comparison.
-    const decorated = new Array(_bucket.length);
-    for (let i = 0; i < _bucket.length; i++) {
-      const entity = _bucket[i];
-      decorated[i] = { key: entity && entity.id != null ? String(entity.id) : '', entity };
-    }
-    decorated.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-    for (let i = 0; i < decorated.length; i++) _bucket[i] = decorated[i].entity;
-  }
-  return _bucket;
 }
 
 function isLiveGoo(bomb, now) {
@@ -3656,8 +3637,29 @@ export function readFieldFamily(input, shell) {
   const tick = state && Number.isFinite(state.tick) ? (state.tick | 0) : 0;
 
   _goo.length = 0;
-  const bombs = copyBucket(state, 'bombs', 'bomb', true);
-  for (let i = 0; i < bombs.length; i++) if (isLiveGoo(bombs[i], now)) _goo.push(bombs[i]);
+  // GP04: collect live goo first (bucketSource ready/type/alive rules, then
+  // isLiveGoo), and sort only the survivors. Sorting the filtered list with
+  // the same String(id) keys gives the identical sequence (stable for ties)
+  // the old sort-every-bomb-then-filter pass produced. _goo keeps every live
+  // cloud for the overlap loop even when only a prefix is published below.
+  const bombBucket = bucketSource(state, 'bombs', 'bomb');
+  const bombSource = bombBucket.source;
+  if (bombSource) {
+    for (let i = 0; i < bombSource.length; i++) {
+      const bomb = bombSource[i];
+      if (!bomb || bomb.alive === false) continue;
+      if (!bombBucket.ready && bomb.type !== 'bomb') continue;
+      if (isLiveGoo(bomb, now)) _goo.push(bomb);
+    }
+  }
+  sortByPrecomputedId(_goo, entityIdSortKey);
+  // GP04: resolve each live cloud's definition once per read into owner
+  // scratch aligned with _goo, before the overlap loop. The outer rows and
+  // the inner radius reads reuse these; nothing is cached across reads or
+  // by bombId (per-bomb radiusScale overrides stay per-bomb). isLiveGoo
+  // above keeps the original bombDef liveness semantics.
+  _gooDefs.length = 0;
+  for (let i = 0; i < _goo.length; i++) _gooDefs.push(resolvedBombDef(_goo[i].data));
   const player = playerEntity(state);
   // The escape cue belongs to the cloud the hull is deepest in. The first
   // containing id used to win, so a thin overlap hid the tar the player was inside.
@@ -3667,13 +3669,13 @@ export function readFieldFamily(input, shell) {
   for (let i = 0; i < cloudCount; i++) {
     const bomb = _goo[i];
     const data = bomb.data;
-    const def = resolvedBombDef(data);
+    const def = _gooDefs[i];
     const field = def.field;
     const envelope = bombFieldEnvelope(now, data.fieldStartedAt, field.durationS, field.endStrength ?? 1);
     let overlap = 0;
     for (let j = 0; j < _goo.length; j++) {
       const other = _goo[j];
-      const otherRadius = resolvedBombDef(other.data).radius;
+      const otherRadius = _gooDefs[j].radius;
       const dist = Math.hypot(other.pos.x - bomb.pos.x, other.pos.z - bomb.pos.z);
       if (bombSurfaceFalloff(dist, 0, otherRadius) > 0) overlap++;
     }
@@ -3730,6 +3732,8 @@ export function readFieldFamily(input, shell) {
       focusFall = playerFall;
     }
   }
+  // GP04: drop the per-read definition references; the next read re-resolves.
+  _gooDefs.length = 0;
   out.edge.clouds.length = cloudCount;
   out.edge.active = cloudCount > 0;
   out.edge.law = 'viscosity';
@@ -3867,10 +3871,12 @@ export function readFieldFamily(input, shell) {
   const pSource = pBucket.source;
   const pLen = pSource ? pSource.length : 0;
   const boltCycle = Math.max(1, Math.ceil(pLen / FAMILY_BOLTS_PER_TICK));
+  // A direct reader can reuse the slice more than once in one sim tick.
+  const boltPass = slice.boltPass = (slice.boltPass || 0) + 1;
   let boltsScanned = 0;
-  if (!hasTools) {
+  if (!hasTools || !pLen) {
     slice.boltRows.clear();
-  } else if (pLen > 0) {
+  } else {
     if (slice.boltCursor >= pLen) slice.boltCursor = 0;
     let cursor = slice.boltCursor;
     let examined = 0;
@@ -3887,11 +3893,16 @@ export function readFieldFamily(input, shell) {
       }
       let hits = 0;
       let match = null;
+      // GP03: one profile evaluation per shot that passes the contains gate,
+      // reused for every affects test and the sample below. The helpers between
+      // populate and sample (fieldContainsPoint/fieldAffectsBody/
+      // sampleFieldAcceleration) only read the profile, so _famProfile is stable.
+      let shotProfile = null;
       for (let f = 0; f < fields.length; f++) {
         const field = fields[f];
         if (!field || field.tag === 'external' || !fieldContainsPoint(field, shot.pos.x, shot.pos.z)) continue;
-        const profile = fieldBodyProfile(shot, state, _famProfile);
-        if (!fieldAffectsBody(field, profile)) continue;
+        if (shotProfile === null) shotProfile = fieldBodyProfile(shot, state, _famProfile);
+        if (!fieldAffectsBody(field, shotProfile)) continue;
         hits++;
         match = field;
       }
@@ -3899,15 +3910,19 @@ export function readFieldFamily(input, shell) {
         slice.boltRows.delete(shot.id);
         continue;
       }
-      const profile = fieldBodyProfile(shot, state, _famProfile);
       const vel = shot.vel || null;
-      sampleFieldAcceleration(shot.pos, vel, fields, now, profile, _famAccel);
+      sampleFieldAcceleration(shot.pos, vel, fields, now, shotProfile, _famAccel);
       let entry = slice.boltRows.get(shot.id);
       if (!entry) {
-        entry = { entity: shot, seenTick: tick, row: {} };
+        entry = { entity: shot, seenTick: tick, generation: null, sampledPass: 0, row: {} };
         slice.boltRows.set(shot.id, entry);
       }
+      // GP05: capture the generation the profile already read (no second
+      // occupant read — GP03). The row is rebuilt from this shot below, and
+      // the scalar marks which occupant the entry row belongs to.
       entry.entity = shot;
+      entry.generation = shotProfile.occupantGeneration != null ? shotProfile.occupantGeneration : null;
+      entry.sampledPass = boltPass;
       entry.seenTick = tick;
       const row = entry.row;
       row.id = shot.id;
@@ -3926,16 +3941,32 @@ export function readFieldFamily(input, shell) {
     slice.boltCursor = cursor;
   }
   if (diag) diag.familyBoltsScanned = boltsScanned;
+  // A new object under the same id or a pooled object with a new generation
+  // invalidates a cached cue even when the cursor skipped it this pass.
+  const entitiesMap = state && state.entities instanceof Map ? state.entities : null;
+  // Validate every cue we show. Retire hidden rows in bulk once per expiry
+  // window, without querying every off-slice occupant on every tick.
+  const sweep = !Number.isFinite(slice.lastBoltSweep) || tick < slice.lastBoltSweep
+    || tick - slice.lastBoltSweep > boltCycle;
+  if (sweep) slice.lastBoltSweep = tick;
   let shotCount = 0;
   for (const [id, entry] of slice.boltRows) {
+    if (shotCount >= FIELD_FAMILY_READ.maxProjectiles && !sweep) break;
     if (!entry.entity || entry.entity.alive === false || tick - entry.seenTick > boltCycle) {
       slice.boltRows.delete(id);
       continue;
     }
-    if (shotCount < FIELD_FAMILY_READ.maxProjectiles) {
-      Object.assign(takeRow(out.bend.projectiles, shotCount, () => ({})), entry.row);
-      shotCount++;
+    if (shotCount >= FIELD_FAMILY_READ.maxProjectiles) continue;
+    const occupant = entitiesMap?.get(id);
+    // Fresh rows already read the generation through fieldBodyProfile.
+    const generation = entry.sampledPass === boltPass ? entry.generation : entry.entity.occupantGeneration;
+    if (entry.entity.id !== id || (occupant && occupant !== entry.entity)
+      || (entry.generation != null && generation != null && generation !== entry.generation)) {
+      slice.boltRows.delete(id);
+      continue;
     }
+    Object.assign(takeRow(out.bend.projectiles, shotCount, () => ({})), entry.row);
+    shotCount++;
   }
   out.bend.projectiles.length = shotCount;
   out.bend.active = shotCount > 0;
@@ -3944,6 +3975,22 @@ export function readFieldFamily(input, shell) {
   }
 
   const prevMines = input && input.prevMines;
+  // GP05: prevMines is normally a Map id -> occupant generation (the fields
+  // instance's own history). A legacy Set caller is still honored for
+  // has/add/delete; its entries carry no generation, so only the slice-entry
+  // identity check below can reject a replacement for them.
+  const prevIsMap = !!(prevMines && typeof prevMines.get === 'function'
+    && typeof prevMines.set === 'function' && typeof prevMines.has === 'function'
+    && typeof prevMines.delete === 'function');
+  const prevHasMine = (id) => !!(prevMines && typeof prevMines.has === 'function' && prevMines.has(id));
+  const prevAddMine = (id, generation) => {
+    if (!prevMines) return;
+    if (prevIsMap) prevMines.set(id, generation);
+    else if (typeof prevMines.add === 'function') prevMines.add(id);
+  };
+  const prevDeleteMine = (id) => {
+    if (prevMines && typeof prevMines.delete === 'function') prevMines.delete(id);
+  };
   const mBucket = bucketSource(state, 'mines', 'mine');
   const mSource = mBucket.source;
   const mLen = mSource ? mSource.length : 0;
@@ -3962,7 +4009,7 @@ export function readFieldFamily(input, shell) {
       minesScanned++;
       if (!mine.pos) {
         slice.mineRows.delete(mine.id);
-        if (prevMines && typeof prevMines.delete === 'function') prevMines.delete(mine.id);
+        prevDeleteMine(mine.id);
         continue;
       }
       let inside = null;
@@ -3981,10 +4028,33 @@ export function readFieldFamily(input, shell) {
           }
         }
       }
-      const was = !!(prevMines && prevMines.has(mine.id));
+      // GP05: reject stale history BEFORE deriving was. A replacement
+      // occupant — a new object under a recycled id, or the same pooled
+      // object restamped with a new generation — must not inherit the
+      // predecessor's inside history when it is visited before the sweep
+      // below could retire the old entry. Same-occupant history survives
+      // slice aging: prevMines carries the generation even after the
+      // mineRows entry ages out, and a match here keeps it.
+      let entry = slice.mineRows.get(mine.id);
+      let was = prevHasMine(mine.id);
+      if (was || entry) {
+        const generation = occupantGenerationOf(mine);
+        const storedGeneration = prevIsMap ? prevMines.get(mine.id) : undefined;
+        const replaced = (!!entry && entry.entity !== mine)
+          || (!!entry && entry.generation != null && generation != null && entry.generation !== generation)
+          || (!!prevIsMap && storedGeneration != null && generation != null && storedGeneration !== generation);
+        if (replaced) {
+          if (entry) {
+            slice.mineRows.delete(mine.id);
+            entry = null;
+          }
+          prevDeleteMine(mine.id);
+          was = false;
+        }
+      }
       if (!inside && !was) {
         slice.mineRows.delete(mine.id);
-        if (prevMines && typeof prevMines.delete === 'function') prevMines.delete(mine.id);
+        prevDeleteMine(mine.id);
         continue;
       }
       const profile = fieldBodyProfile(mine, state, _famProfile);
@@ -4004,12 +4074,12 @@ export function readFieldFamily(input, shell) {
       }
       const leaving = !!(inside && outward && nearRim);
       const left = was && !inside;
-      let entry = slice.mineRows.get(mine.id);
       if (!entry) {
-        entry = { entity: mine, seenTick: tick, row: {} };
+        entry = { entity: mine, seenTick: tick, generation: null, row: {} };
         slice.mineRows.set(mine.id, entry);
       }
       entry.entity = mine;
+      entry.generation = profile.occupantGeneration != null ? profile.occupantGeneration : null;
       entry.seenTick = tick;
       const row = entry.row;
       row.id = mine.id;
@@ -4028,11 +4098,9 @@ export function readFieldFamily(input, shell) {
       row.ax = _famAccel.ax;
       row.az = _famAccel.az;
       // Only visited ids retire from prevMines; unvisited mines keep their
-      // was history for a later left/breakout row.
-      if (prevMines && typeof prevMines.add === 'function' && typeof prevMines.delete === 'function') {
-        if (inside) prevMines.add(mine.id);
-        else prevMines.delete(mine.id);
-      }
+      // was history for a later left/breakout row, with its generation.
+      if (inside) prevAddMine(mine.id, entry.generation);
+      else prevDeleteMine(mine.id);
     }
     slice.mineCursor = cursor;
   }
@@ -4041,8 +4109,27 @@ export function readFieldFamily(input, shell) {
   for (const [id, entry] of slice.mineRows) {
     if (!entry.entity || entry.entity.alive === false) {
       slice.mineRows.delete(id);
-      if (prevMines && typeof prevMines.delete === 'function') prevMines.delete(id);
+      prevDeleteMine(id);
       continue;
+    }
+    // GP05: expire known replacements before publishing — authoritative
+    // identity first (complete entities map, occupant present), then the
+    // pooled case (same object, restamped generation). The aging branch
+    // below keeps prevMines, so a same-occupant survivor that was merely
+    // unvisited keeps its legitimate was history.
+    const occupant = entitiesMap ? entitiesMap.get(id) : null;
+    if (entry.entity.id !== id || (occupant && occupant !== entry.entity)) {
+      slice.mineRows.delete(id);
+      prevDeleteMine(id);
+      continue;
+    }
+    if (entry.generation != null) {
+      const generation = occupantGenerationOf(entry.entity);
+      if (generation != null && generation !== entry.generation) {
+        slice.mineRows.delete(id);
+        prevDeleteMine(id);
+        continue;
+      }
     }
     if (tick - entry.seenTick > mineCycle) {
       slice.mineRows.delete(id);

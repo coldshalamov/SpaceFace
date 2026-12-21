@@ -41,11 +41,23 @@ test('the named body states fold onto the 60/30/10 ladder, identically in both d
   assert.equal(isAnimatedDamageState(ship(0.61)), false, 'clean hull pays no per-frame write');
   assert.equal(isAnimatedDamageState(ship(0)), false, 'dead hull is the death path');
 
-  // The particle rates reconciled onto the same tiers did not move.
-  assert.deepEqual({ ...tierEmitRates(BODY_TIER_SMOKE) }, { smoke: 9, spark: 0, fire: 0 });
-  assert.deepEqual({ ...tierEmitRates(BODY_TIER_SPARKS) }, { smoke: 14, spark: 7, fire: 0 });
-  assert.deepEqual({ ...tierEmitRates(BODY_TIER_FIRE) }, { smoke: 18, spark: 9, fire: 12 });
-  assert.deepEqual({ ...tierEmitRates(BODY_TIER_CLEAN) }, { smoke: 0, spark: 0, fire: 0 });
+  // FX-39 contract change. Old rule: source-less tier rates climbed the ladder
+  // (smoke tier {9,0,0}, sparks {14,7,0}, fire {18,9,12}). New rule: hull tier alone
+  // emits nothing at any tier — a generic hit cannot name a failed engine; rates
+  // key off a confirmed failed port source instead.
+  assert.deepEqual({ ...tierEmitRates(BODY_TIER_SMOKE) }, { smoke: 0, spark: 0, fire: 0 },
+    'FX-39 new rule: smoke tier hull-only is quiet (old rule smoke: 9)');
+  assert.deepEqual({ ...tierEmitRates(BODY_TIER_SPARKS) }, { smoke: 0, spark: 0, fire: 0 },
+    'FX-39 new rule: sparks tier hull-only is quiet (old rule smoke: 14, spark: 7)');
+  assert.deepEqual({ ...tierEmitRates(BODY_TIER_FIRE) }, { smoke: 0, spark: 0, fire: 0 },
+    'FX-39 new rule: fire tier hull-only is quiet (old rule smoke: 18, spark: 9, fire: 12)');
+  assert.deepEqual({ ...tierEmitRates(BODY_TIER_CLEAN) }, { smoke: 0, spark: 0, fire: 0 },
+    'clean tier stays quiet under both rules');
+  // Still true: a confirmed failed port still supplies rates, now by source not tier.
+  assert.deepEqual(
+    { ...tierEmitRates(BODY_TIER_CLEAN, { subsystemId: 'subsystem_drive', destroyed: true, fault: true, fuelFed: true, ageS: 1 }) },
+    { smoke: 1, spark: 2, fire: 3 },
+    'FX-39 new rule: fed faulting drive source supplies smoke/spark/fire regardless of hull tier');
 });
 
 test('the ship body driver presents the folded states on real meshes', () => {

@@ -99,6 +99,11 @@ test('the real loss plate pins Bounce, the chart previews without tracking, and 
   pin.click();
   assert.equal(loadCrucibleMeta().crossover.wantedRank, BOUNCE);
   berth();
+  // PLAY-LEAD migration (old rule: chart offered to a pinned pilot wherever
+  // docked; new rule: chart is derived from the route seller and shown only
+  // when docked away from that seller — a chart to the station you are
+  // already at carries no information). Dock at Ceres for the preview click.
+  state.ui.dockedStationId = 'station_ceres';
   state.missions.trackedId = 'starter_hitch';
   const fresh = lead();
   assert.equal(fresh.rows[0].status, 'Seen');
@@ -109,6 +114,7 @@ test('the real loss plate pins Bounce, the chart previews without tracking, and 
   assert.equal(peekMapOpenIntent(state).stationId, 'station_helios');
   assert.equal(state.missions.trackedId, 'starter_hitch');
   assert.equal(state.player.credits, 5000);
+  state.ui.dockedStationId = 'station_helios'; // stocked/buy read at the seller dock
   settleCrucibleRun({ result: { outcome: 'defeat', ruleset: 'swarm', wavesCleared: 10, deepestWave: 11 },
     run: { kind: 'survival', ruleset: 'swarm', wave: 11 } });
   const stocked = lead().rows[0];
