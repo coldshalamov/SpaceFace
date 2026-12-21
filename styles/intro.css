@@ -584,6 +584,8 @@ html.sf-reduce-motion #boot-overlay#boot-overlay[data-loading-scene] .boot-wordm
   display:block; order:2; margin:8px 0 0; font:500 16px/1.4 "Instrument Sans", system-ui, sans-serif;
   color:rgb(236 230 216 / .88); text-shadow:0 1px 6px rgb(0 0 0 / .8); }
 #boot-overlay#boot-overlay[data-loading-scene] .boot-dest__line:empty { display:none; }
+#boot-overlay#boot-overlay[data-loading-scene] .boot-dest__release {
+  display:block; width:min(36vw, 420px); height:auto; margin:0 auto 12px; }
 /* The stage line and the controls card's title read in the menus' voice: sentence case, untracked
    (the scene title above them stays a display word). */
 #boot-overlay#boot-overlay[data-loading-scene] .boot-label {

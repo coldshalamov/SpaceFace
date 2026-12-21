@@ -1,5 +1,6 @@
 import { getBootVisualizer } from './bootVisualizer.js';
 import { matchesLaunchGeneration } from '../core/gameStartRecovery.js';
+import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
 import { cancelUiFrame, requestUiFrame, supportsUiFrames } from './uiFrameClock.js';
 import { getSharedLoadingDriver } from './loadingProgressDriver.js';
 import { observeBootWork, createBootWorkAccumulator } from '../core/bootWork.js';
@@ -20,6 +21,8 @@ import {
   flightCardTouchRows,
   releaseDocket,
 } from './loadingFlightCard.js';
+
+const RELEASE_ART = runtimeAssetUrl('assets/ui/generated/codex/entries/47a-release-x3.webp', import.meta.url);
 
 // The words follow the load reason (launchStage below): only Continue reads the restore line; a Swarm
 // run enters the Foundry; every other load, and a load with no reason at all, reads the plain launch line.
@@ -567,9 +570,14 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       nodes.caption = words;
       nodes.line.textContent = '';
       if (scene === 'adventure' && sceneLine) {
+        const release = make('img', 'boot-dest__release');
+        release.alt = '';
+        release.setAttribute('aria-hidden', 'true');
+        release.decoding = 'async';
+        release.src = RELEASE_ART;
         const fee = make('s', '', 'Impound fee');
         fee.setAttribute('aria-label', 'Impound fee waived');
-        add(nodes.line, make('strong', '', words + ' · '), fee, make('br'),
+        add(nodes.line, release, make('strong', '', words + ' · '), fee, make('br'),
           make('span', '', 'Smuggling. Time served. One ship issued. Try to bring this one back.'));
       } else nodes.line.textContent = words;
     }
