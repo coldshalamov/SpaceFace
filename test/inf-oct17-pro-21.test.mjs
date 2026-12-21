@@ -54,8 +54,8 @@ test('in flight the window title names the mode and the sector, and leaves debug
     'Gauntlet — Helios Prime',
   );
   assert.equal(
-    composeWindowTitle(flightView({ runKind: null, ruleset: 'boss_circuit', sectorName: 'Ceres Belt' })),
-    'Boss circuit — Ceres Belt',
+    composeWindowTitle(flightView({ runKind: null, ruleset: 'block', sectorName: 'Ceres Belt' })),
+    'Foundry Block — Ceres Belt',
   );
   assert.equal(
     composeWindowTitle(flightView({ runKind: 'adventure', ruleset: 'trial_one_hull' })),

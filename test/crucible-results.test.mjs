@@ -970,7 +970,7 @@ test('the plate renders rather than throwing on every empty shape the owner can 
   assert.ok(none.lines.includes('No flight record was kept for that run.'));
   assert.deepEqual(none.buttons.filter((button) => !button.textContent.startsWith('Copy '))
     .map((button) => button.textContent),
-  ['Play again', 'New run', 'Main menu'], 'every way out is still offered');
+  ['Play again', 'Change ship', 'Main menu'], 'every way out is still offered');
 
   // 2. A defeat with no receipt: run:ended defaults its outcome to 'defeat' regardless.
   const noReceipt = mountResults({
@@ -1009,7 +1009,7 @@ test('mounting results is inert and departure returns through the title', () => 
   assert.equal(emitted.length, 0, 'mounting the plate emits nothing at all');
   assert.deepEqual(
     buttons.filter((button) => !button.textContent.startsWith('Copy ')).map((b) => b.textContent),
-    ['Play again', 'New run', 'Main menu'],
+    ['Play again', 'Change ship', 'Main menu'],
   );
 
   clearCrucibleSetup();
@@ -1027,7 +1027,7 @@ test('mounting results is inert and departure returns through the title', () => 
   ]);
 
   const fresh = mountResults(WAVE_6_DEATH);
-  fire(fresh, 'New run');
+  fire(fresh, 'Change ship');
   assert.deepEqual(fresh.emitted, again.emitted);
 
   const menu = mountResults(WAVE_6_DEATH);
@@ -1098,8 +1098,8 @@ test('Back from the Swarm hangar after a fatal hit returns to the title', () => 
       if (accessibleName) assert.equal(button.getAttribute('aria-label'), accessibleName);
       button.click();
     };
-    // Change setup opens Swarm one step after Play again.
-    click('crucibleResults', 'Change setup');
+    // Change ship opens Swarm one step after Play again.
+    click('crucibleResults', 'Change ship');
     assert.equal(manager.top(), 'crucible');
     click('crucible', 'Back', 'Back');
     assert.equal(manager.top(), 'mainMenu');

@@ -16,7 +16,7 @@
 //   * STARS + CHECKPOINTS — a cleared zone boss pays up to three stars (beat it / never
 //     went down inside the zone / hit the zone's chain target) and unlocks a checkpoint
 //     start at the NEXT zone with a purse sized to a typical run's purse at that point.
-//     Cumulative stars open the next arena in the authored order.
+//     Rooms are earned by champion kills (SWARM_ROOM_EARN_LAW below), not by stars.
 //
 // Ownership: survivalRecords owns the profile slice (migrate + settle call applySwarm-
 // LadderResult from here). The door reads the pure helpers to seed launches, list
@@ -91,12 +91,58 @@ export const SWARM_LADDER_ARENA_ORDER = Object.freeze(
   Object.keys(SWARM_ARCADE_SEEDS),
 );
 
-/** Cumulative ladder stars required before the arena's Play opens. Every physical room is open. */
-export const SWARM_ARENA_STAR_GATES = Object.freeze({
-  helios_core: 0,
-  lagrange_crucible: 0,
-  cryo_drift: 0,
+/**
+ * ROOMS ARE EARNED (FND-PLAY-BETWEEN-RUNS). The Foundry is open from the first launch.
+ * Lagrange opens on the first Iron Maw kill — in ladder facts, the Foundry's first zone
+ * cleared (its round-5 champion is the Iron Maw herself). Cryo opens on the first clear
+ * of round 15 — any room's second zone cleared (zone 1's champion falls at wave 15).
+ * A kill that lands before the round clears (the Maw dies, her Darts finish the pilot)
+ * and a round-15 clear followed by retiring both stamp the room directly through
+ * applySwarmRoomFacts, because the cleared-span rows above never see those runs.
+ * A profile that has already entered a room (an arena record with a best wave or a
+ * banked zone) keeps that room forever, so veterans who played a room before this law
+ * never lose it. Stars still pay for checkpoints and the record; they no longer gate
+ * doors. `line` is the one-line law a locked room shows beside its picture.
+ */
+export const SWARM_ROOM_EARN_LAW = Object.freeze({
+  helios_core: Object.freeze({ kind: 'open', line: 'Open.' }),
+  lagrange_crucible: Object.freeze({
+    kind: 'iron_maw_kill',
+    line: 'Opens on your first Iron Maw kill.',
+  }),
+  cryo_drift: Object.freeze({
+    kind: 'round_15_clear',
+    line: 'Opens on your first clear of round 15.',
+  }),
 });
+
+/** The one-line earn law for a room, or null for a room with no ladder door. */
+export function swarmRoomEarnLine(arenaId) {
+  const law = SWARM_ROOM_EARN_LAW[arenaId];
+  return law ? law.line : null;
+}
+
+function ladderArenaEntered(rec) {
+  if (!rec || typeof rec !== 'object') return false;
+  if (Number.isInteger(rec.bestWave) && rec.bestWave > 0) return true;
+  const zones = rec.zones;
+  if (!zones || typeof zones !== 'object' || Array.isArray(zones)) return false;
+  return Object.values(zones).some((z) => z && Number.isInteger(z.stars) && z.stars > 0);
+}
+
+function ladderZoneCleared(ladder, arenaId, zoneIndex) {
+  const arenas = ladder && typeof ladder === 'object' ? ladder.arenas : null;
+  const rec = arenas && typeof arenas === 'object' ? arenas[arenaId] : null;
+  const zones = rec && rec.zones && typeof rec.zones === 'object' ? rec.zones : null;
+  const z = zones ? zones[String(zoneIndex)] : null;
+  // A cleared-zone row only exists once applySwarmLadderResult banked the zone; a row
+  // with zero stars still proves the champion fell inside the clear span.
+  return !!z && typeof z === 'object';
+}
+
+function ladderAnyZoneCleared(ladder, zoneIndex) {
+  return SWARM_LADDER_ARENA_ORDER.some((arenaId) => ladderZoneCleared(ladder, arenaId, zoneIndex));
+}
 
 /**
  * THE RETIRED ROOMS (ruling 12-08: Swarm keeps its three physical rooms). The four law-only rooms
@@ -152,11 +198,25 @@ export function swarmLadderStarTotal(ladder) {
   return total;
 }
 
-/** Can the arena's ladder Play be launched? Gates read the CUMULATIVE star total. */
+/**
+ * Can the arena's ladder Play be launched? The earn law above: the Foundry is open;
+ * Lagrange needs the Foundry's first zone cleared (the Iron Maw kill); Cryo needs any
+ * room's second zone cleared (round 15 cleared). A room already entered stays open.
+ * A room with no earn law (retired rooms, unknown ids) never opens through the ladder.
+ */
 export function swarmArenaIsUnlocked(ladder, arenaId) {
-  const gate = SWARM_ARENA_STAR_GATES[arenaId];
-  if (!Number.isInteger(gate)) return false;
-  return swarmLadderStarTotal(ladder) >= gate;
+  const law = SWARM_ROOM_EARN_LAW[arenaId];
+  if (!law) return false;
+  if (law.kind === 'open') return true;
+  const arenas = ladder && typeof ladder === 'object' ? ladder.arenas : null;
+  const rec = arenas && typeof arenas === 'object' ? arenas[arenaId] : null;
+  if (ladderArenaEntered(rec)) return true;
+  // A fact-stamped room (applySwarmRoomFacts) stays open even though no cleared-span
+  // row was ever written for the run that earned it.
+  if (ladder && typeof ladder === 'object' && ladder.rooms && ladder.rooms[arenaId] === true) return true;
+  if (law.kind === 'iron_maw_kill') return ladderZoneCleared(ladder, 'helios_core', 0);
+  if (law.kind === 'round_15_clear') return ladderAnyZoneCleared(ladder, 1);
+  return false;
 }
 
 /** Later zones keep their history, but only the course's own zones offer fresh starts. */
@@ -288,7 +348,40 @@ export function migrateSwarmLadder(raw) {
       checkpoint: swarmLadderCheckpoint(rec),
     };
   }
+  // Fact-stamped rooms (applySwarmRoomFacts) ride the slice beside the arenas; only
+  // known rooms survive a round-trip, and an unstamped ladder keeps its old shape.
+  const rooms = src.rooms && typeof src.rooms === 'object' && !Array.isArray(src.rooms)
+    ? src.rooms : null;
+  if (rooms) {
+    const stamps = {};
+    for (const arenaId of SWARM_LADDER_ARENA_ORDER) {
+      if (rooms[arenaId] === true) stamps[arenaId] = true;
+    }
+    if (Object.keys(stamps).length) out.rooms = stamps;
+  }
   return out;
+}
+
+/**
+ * Stamp the rooms a run earned by fact, not by cleared span (FND-PLAY-BETWEEN-RUNS):
+ * the Iron Maw killed mid-round with the round left uncleared, and round 15 cleared
+ * by a run that then retired (retirement files no ladder rows at all). The caller —
+ * the Run Over plate, reading the live result — states the facts; this module owns
+ * the stamp, and migration above owns keeping it. Pure: same slice, same answer.
+ */
+export function applySwarmRoomFacts(ladder, facts = {}) {
+  const next = migrateSwarmLadder(ladder);
+  const newly = [];
+  const stamp = (arenaId) => {
+    if (!next.rooms || typeof next.rooms !== 'object') next.rooms = {};
+    if (next.rooms[arenaId] !== true) {
+      next.rooms[arenaId] = true;
+      newly.push(arenaId);
+    }
+  };
+  if (facts && facts.ironMawKilled === true) stamp('lagrange_crucible');
+  if (facts && facts.round15Cleared === true) stamp('cryo_drift');
+  return { ladder: next, newly };
 }
 
 /**

@@ -7,10 +7,21 @@ import { createGameState } from '../src/core/gameState.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { SURVIVAL_ARC_LENGTH } from '../src/data/survivalActs.js';
 import {
+  SURVIVAL_FIRST_EIGHT_UNLOCKS,
   SURVIVAL_STARTERS,
   SURVIVAL_UNLOCK_CATALOG,
+  SURVIVAL_UNLOCK_BY_ID,
   ZERO_POWER,
 } from '../src/data/survivalUnlocks.js';
+import {
+  SWARM_ROOM_EARN_LAW,
+  applySwarmLadderResult,
+  applySwarmRoomFacts,
+  migrateSwarmLadder,
+  swarmArenaIsUnlocked,
+  swarmRoomEarnLine,
+} from '../src/data/swarmLadder.js';
+import { doorGoalLines, runOverLine, runOverNewThingLine, runOverRoomFacts } from '../src/ui/screens/crucible.js';
 import { SHIPS } from '../src/data/ships.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { offerDraft } from '../src/data/survivalDraft.js';
@@ -44,6 +55,7 @@ import {
   buildPowerView,
   evaluateUnlocks,
   fullyUnlockedProfile,
+  isModeAvailable,
   sumProfilePower,
   validateUnlockCatalog,
 } from '../src/systems/survivalUnlocks.js';
@@ -165,7 +177,10 @@ test('fresh account remains viable: same build, identical power, smaller option 
     'boomerang_bomb_run', 'energy_baseline', 'kinetic_baseline',
     'mirror_demonstrator', 'pinball_rush', 'ricochet_runner', 'veil_step',
   ]);
-  assert.equal(freshOpts.modes.includes('boss_circuit'), false);
+  assert.deepEqual(freshOpts.modes, [], 'the boss-circuit mode is gone from the catalog');
+  assert.deepEqual(fullOpts.modes, [], 'even a fully unlocked profile has no boss-circuit mode');
+  assert.equal(isModeAvailable(full, 'boss_circuit'), false);
+  assert.equal(SURVIVAL_UNLOCK_BY_ID.unlock_boss_circuit, undefined);
   assert.equal(freshOpts.mutators.length, 0);
   assert.equal(freshOpts.trials.length, 0);
   assert.ok(fullOpts.starters.length > freshOpts.starters.length);
@@ -199,10 +214,10 @@ test('loading a profile grants nothing; earning requires the stated condition', 
   const clearedTen = evaluateUnlocks(fresh, resultFixture({
     outcome: 'defeat', wavesCleared: 10, picks: [{ verb: 'Tag', defId: 'wpn_gravity_marker_s', wave: 4 }],
   }));
-  assert.ok(clearedTen.newly.includes('unlock_kit_physics'));
-  assert.ok(clearedTen.newly.includes('unlock_boss_circuit'));
-  assert.ok(clearedTen.newly.includes('unlock_trial_one_hull'));
-  assert.ok(clearedTen.newly.includes('unlock_trial_one_weapon'));
+  // One thing per run (FND-PLAY-BETWEEN-RUNS): a ten-wave run used to open everything at
+  // once; now it opens only the head of the between-runs queue.
+  assert.deepEqual(clearedTen.newly, ['unlock_kit_web']);
+  assert.equal(clearedTen.newly.includes('unlock_boss_circuit'), false);
   assert.equal(clearedTen.newly.includes('unlock_mutator_draftless'), false);
 
   const authored = evaluateUnlocks(fresh, resultFixture({
@@ -212,9 +227,153 @@ test('loading a profile grants nothing; earning requires the stated condition', 
     wavesCleared: SURVIVAL_ARC_LENGTH,
     picks: [{ verb: 'Bind', defId: 'wpn_momentum_sink_s', wave: 6 }],
   }));
-  assert.ok(authored.newly.includes('unlock_mutator_draftless'));
-  assert.ok(authored.newly.includes('unlock_mutator_physics_only'));
-  assert.ok(authored.newly.includes('unlock_mark_foundry'));
+  assert.deepEqual(authored.newly, ['unlock_kit_web'],
+    'even a winning first run opens only the queue head; the victory rows wait their turn');
+});
+
+test('between runs: each of the first eight finished runs opens the next queued thing, and nothing else', () => {
+  let profile = emptyCrucibleProfile();
+  // A short losing run: no picks, no waves — finished_run is the only met condition.
+  const shortRun = resultFixture({ outcome: 'defeat', wave: 2, deepestWave: 2, wavesCleared: 1, picks: [] });
+  for (const id of SURVIVAL_FIRST_EIGHT_UNLOCKS) {
+    const step = evaluateUnlocks(profile, shortRun);
+    assert.deepEqual(step.newly, [id], `run opens ${id}`);
+    profile = { ...profile, unlocks: step.unlocks };
+  }
+  assert.deepEqual(evaluateUnlocks(profile, shortRun).newly, [],
+    'the ninth short run opens nothing: the queue is walked and no other row is met');
+  // A veteran who already holds the head of the queue walks the rest, one per run.
+  const veteran = emptyCrucibleProfile();
+  veteran.unlocks.unlock_kit_web = { condition: 'finished_run', seed: 1, wavesCleared: 1, outcome: 'defeat' };
+  assert.deepEqual(evaluateUnlocks(veteran, shortRun).newly, ['unlock_kit_physics']);
+  // The door names the chase: the head of the queue for a fresh pilot.
+  assert.match(doorGoalLines(emptyCrucibleProfile(), { arenas: {} })[0],
+    /Web Weaver opens after your next finished run/);
+});
+
+test('between runs: aborted runs open nothing, and a winning first run banks its other rewards', () => {
+  const fresh = emptyCrucibleProfile();
+  const aborted = evaluateUnlocks(fresh, resultFixture({ outcome: 'aborted', wavesCleared: 0, picks: [] }));
+  assert.deepEqual(aborted.newly, [], 'an aborted result is not a finished run — start, F9, settle opens nothing');
+  assert.deepEqual(aborted.unlocks, {});
+  assert.deepEqual(evaluateUnlocks(fresh, resultFixture({ outcome: 'extracted' })).newly, []);
+
+  // A 30-round authored win meets the queue, the victory mutators, the round-10 trial
+  // and the marks all at once. One thing deals per finished run — but the rest bank in
+  // history instead of vanishing, and deal on later finished runs.
+  const victoryRow = {
+    outcome: 'victory', ruleset: 'swarm', mode: 'swarm', startWave: 1,
+    wavesCleared: SURVIVAL_ARC_LENGTH, deepestWave: SURVIVAL_ARC_LENGTH,
+    picks: [{ verb: 'Bind', defId: 'wpn_momentum_sink_s' }],
+    recordRules: { mode: 'swarm' },
+  };
+  let profile = { ...emptyCrucibleProfile(), history: [victoryRow] };
+  const shortRun = resultFixture({ outcome: 'defeat', wave: 2, deepestWave: 2, wavesCleared: 1, picks: [] });
+  const dealt = [];
+  for (let i = 0; i < 15; i++) {
+    const step = evaluateUnlocks(profile, shortRun);
+    assert.equal(step.newly.length, 1, `finished run ${i + 1} opens exactly one thing`);
+    dealt.push(step.newly[0]);
+    profile = { ...profile, unlocks: step.unlocks };
+  }
+  assert.deepEqual(dealt.slice(0, 8), [...SURVIVAL_FIRST_EIGHT_UNLOCKS],
+    'the queue still deals first, one per finished run');
+  for (const id of ['unlock_mutator_draftless', 'unlock_mutator_no_reroll', 'unlock_mutator_physics_only',
+    'unlock_trial_one_weapon', 'unlock_mark_foundry', 'unlock_mark_act_ii', 'unlock_mark_act_iii']) {
+    assert.ok(dealt.includes(id), `${id} banked by the victory run eventually deals`);
+  }
+  assert.deepEqual(evaluateUnlocks(profile, shortRun).newly, [],
+    'once the banked debt is dealt, a short run opens nothing more');
+});
+
+test('rooms are earned: Foundry open, Lagrange on the Iron Maw kill, Cryo on clearing round 15', () => {
+  const fresh = { arenas: {} };
+  assert.equal(swarmArenaIsUnlocked(fresh, 'helios_core'), true, 'the Foundry is always open');
+  assert.equal(swarmArenaIsUnlocked(fresh, 'lagrange_crucible'), false);
+  assert.equal(swarmArenaIsUnlocked(fresh, 'cryo_drift'), false);
+  assert.equal(swarmArenaIsUnlocked(fresh, 'cinder_sluice'), false, 'a retired room never opens');
+  assert.equal(swarmRoomEarnLine('lagrange_crucible'), 'Opens on your first Iron Maw kill.');
+  assert.equal(swarmRoomEarnLine('cryo_drift'), 'Opens on your first clear of round 15.');
+  assert.equal(SWARM_ROOM_EARN_LAW.helios_core.kind, 'open');
+
+  // Clearing the Foundry's first zone (round-5 champion: the Iron Maw) opens Lagrange.
+  const mawDown = applySwarmLadderResult(fresh, {
+    arenaId: 'helios_core', startWave: 1, lastClearedWave: 5, deepestWave: 6,
+  }).ladder;
+  assert.equal(swarmArenaIsUnlocked(mawDown, 'lagrange_crucible'), true);
+  assert.equal(swarmArenaIsUnlocked(mawDown, 'cryo_drift'), false, 'round 15 is not cleared yet');
+
+  // Clearing round 15 anywhere opens Cryo.
+  const round15 = applySwarmLadderResult(mawDown, {
+    arenaId: 'helios_core', startWave: 1, lastClearedWave: 15, deepestWave: 15,
+  }).ladder;
+  assert.equal(swarmArenaIsUnlocked(round15, 'cryo_drift'), true);
+
+  // A veteran who has already entered a room keeps it, stars or no stars.
+  const entered = { arenas: { cryo_drift: { zones: {}, bestWave: 3, checkpoint: 0 } } };
+  assert.equal(swarmArenaIsUnlocked(entered, 'cryo_drift'), true);
+  assert.equal(swarmArenaIsUnlocked(entered, 'lagrange_crucible'), false);
+});
+
+test('rooms stamp by fact: the mid-round Maw kill and the retired round-15 clear keep their rooms', () => {
+  const fresh = { arenas: {} };
+  const stamped = applySwarmRoomFacts(fresh, { ironMawKilled: true, round15Cleared: true });
+  assert.deepEqual(stamped.newly, ['lagrange_crucible', 'cryo_drift']);
+  assert.equal(swarmArenaIsUnlocked(stamped.ladder, 'lagrange_crucible'), true);
+  assert.equal(swarmArenaIsUnlocked(stamped.ladder, 'cryo_drift'), true);
+  assert.deepEqual(applySwarmRoomFacts(stamped.ladder, { ironMawKilled: true }).newly, [],
+    'stamping twice saves nothing twice');
+  // Migration and an ordinary ladder settle keep the stamps.
+  assert.equal(swarmArenaIsUnlocked(migrateSwarmLadder(stamped.ladder), 'cryo_drift'), true);
+  const settled = applySwarmLadderResult(stamped.ladder, {
+    arenaId: 'helios_core', startWave: 1, lastClearedWave: 3, deepestWave: 4,
+  }).ladder;
+  assert.equal(swarmArenaIsUnlocked(settled, 'lagrange_crucible'), true,
+    'a later settle never unstamps a room');
+
+  // The plate reads the facts off the live result settlement never saw whole.
+  assert.deepEqual(runOverRoomFacts({
+    outcome: 'defeat', ruleset: 'swarm', arenaId: 'helios_core',
+    startWave: 1, wavesCleared: 4, deepestWave: 5,
+  }), { ironMawKilled: true, round15Cleared: false },
+    'Maw killed, her Darts finished the pilot: she is not standing at the end');
+  assert.equal(runOverRoomFacts({
+    outcome: 'defeat', ruleset: 'swarm', arenaId: 'helios_core',
+    startWave: 1, wavesCleared: 4, deepestWave: 5, boss: { name: 'Iron Maw', frac: 0.4 },
+  }).ironMawKilled, false, 'a standing Maw earns nothing');
+  assert.equal(runOverRoomFacts({
+    outcome: 'defeat', ruleset: 'swarm', arenaId: 'helios_core',
+    startWave: 1, wavesCleared: 15, deepestWave: 16, stopReason: 'player_retired',
+  }).round15Cleared, true, 'round 15 cleared, then End run: Cryo still opens');
+  assert.equal(runOverRoomFacts({
+    outcome: 'aborted', ruleset: 'swarm', arenaId: 'helios_core',
+    startWave: 1, wavesCleared: 15, deepestWave: 16,
+  }).round15Cleared, false, 'an aborted run earns no rooms');
+  assert.equal(runOverRoomFacts({
+    outcome: 'defeat', ruleset: 'swarm', arenaId: 'cryo_drift',
+    startWave: 11, wavesCleared: 5, deepestWave: 16,
+  }).ironMawKilled, false, 'a checkpoint start past round 5 never saw the Maw');
+});
+
+test('Run Over words: the verdict fits eight words and the new thing shows as an object', () => {
+  for (const [result, kind] of [
+    [{ defeat: { physicalLabel: 'thrown mass' } }, 'defeat'],
+    [{ defeat: { physicalLabel: 'arena impact' } }, 'defeat'],
+    [{ kills: 0, durationS: 20 }, 'retired'],
+    [{ kills: 214, durationS: 3661 }, 'retired'],
+    [{}, 'extracted'],
+    [{}, 'win'],
+  ]) {
+    const line = runOverLine(result, kind);
+    assert.ok(line.split(/\s+/).filter(Boolean).length <= 8, `verdict too long: ${line}`);
+  }
+  assert.equal(runOverNewThingLine({ unlocksEarned: ['unlock_kit_web'] }),
+    'New starting kit: Web Weaver.');
+  assert.equal(runOverNewThingLine({ unlocksEarned: ['unlock_mutator_wreck_ballast', 'unlock_kit_web'] }),
+    'New rule in the Pact: Wreck Ballast.', 'only the first new thing is shown');
+  assert.equal(runOverNewThingLine({ unlocksEarned: ['unlock_trial_one_hull'] }), 'New trial: One Hull.');
+  assert.equal(runOverNewThingLine({ unlocksEarned: [] }), null);
+  assert.equal(runOverNewThingLine(null), null);
 });
 
 test('a mutator is deterministic: same seed and mutator set, run twice, identical result', () => {
@@ -332,7 +491,8 @@ test('settlement writes local history and records without touching campaign cred
     run,
     storage,
   });
-  assert.ok(first.unlocksEarned.includes('unlock_kit_physics'));
+  assert.deepEqual(first.unlocksEarned, ['unlock_kit_web'],
+    'one thing per run: the queue head, even though this run also met the old physics rule');
   assert.equal(first.profile.history.length, 1);
   const key = recordKey(first.result);
   assert.equal(first.profile.records.byKey[key].attempts, 1);
@@ -346,9 +506,31 @@ test('settlement writes local history and records without touching campaign cred
     run,
     storage,
   });
-  assert.deepEqual(second.unlocksEarned, []);
+  assert.deepEqual(second.unlocksEarned, ['unlock_kit_physics'],
+    'the next finished run opens the next thing in the queue');
   assert.equal(second.profile.records.byKey[key].attempts, 2);
   assert.equal(loadCrucibleMeta(storage).history.length, 2);
+});
+
+test('settlement: an aborted run banks nothing and spends no queue step', () => {
+  resetMeta();
+  const storage = memoryStorage();
+  useCrucibleMetaStorage(storage);
+  const run = runFixture();
+  const aborted = settleCrucibleRun({
+    result: resultFixture({ outcome: 'aborted', runId: 'aborted-run-1' }),
+    run,
+    storage,
+  });
+  assert.deepEqual(aborted.unlocksEarned, [], 'start, F9, settle: the queue does not move');
+  assert.deepEqual(Object.keys(aborted.profile.unlocks), []);
+  const honest = settleCrucibleRun({
+    result: resultFixture({ runId: 'honest-run-1' }),
+    run,
+    storage,
+  });
+  assert.deepEqual(honest.unlocksEarned, ['unlock_kit_web'],
+    'the next finished run still opens the queue head');
 });
 
 test('run history is a bounded ring and compact results stay JSON', () => {
@@ -454,7 +636,8 @@ test('results settlement is local and labels the challenge without changing scor
   assert.equal(result.ruleset, 'trial_one_weapon');
   assert.equal(result.trialId, 'trial_one_weapon');
   assert.ok(result.mutators.includes('one_weapon'));
-  assert.ok(result.unlocksEarned.includes('unlock_mutator_draftless'));
+  assert.deepEqual(result.unlocksEarned, ['unlock_kit_web'],
+    'one thing per run: the authored victory waits behind the between-runs queue');
   assert.equal(loadCrucibleMeta(storage).history.length, 1);
   survivalResults.destroy();
   runSession.destroy();

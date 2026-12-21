@@ -16,9 +16,11 @@ import { economy } from '../src/systems/economy.js';
 import { runSession } from '../src/systems/runSession.js';
 import { ships } from '../src/systems/ships.js';
 import { survivalDraft } from '../src/systems/survivalDraft.js';
-import { resetCrucibleMetaForTests } from '../src/systems/survivalRecords.js';
+import { loadCrucibleMeta, resetCrucibleMetaForTests, saveCrucibleMeta, useCrucibleMetaStorage } from '../src/systems/survivalRecords.js';
+import { clearCrucibleSetup } from '../src/ui/crucibleLaunch.js';
+import { mountScreen, findAll } from './helpers/fake-dom.mjs';
 import { survivalHud } from '../src/ui/survivalHud.js';
-import { resultCelebration, seatDialAboveFoot, swarmStarAsks, DIAL_FOOT_GAP_PX, DIAL_FOOT_MIN_INSET_PX } from '../src/ui/screens/crucible.js';
+import { crucibleScreen, resultCelebration, seatDialAboveFoot, swarmStarAsks, DIAL_FOOT_GAP_PX, DIAL_FOOT_MIN_INSET_PX } from '../src/ui/screens/crucible.js';
 
 const SWARM = 'swarm';
 const ARENA = 'helios_core';
@@ -335,22 +337,67 @@ test('SWARM-05: the celebration band reads the settled run, stars and all', () =
     const lines = textLines(band).join(' | ');
     assert.match(lines, /NEW BEST/);
     assert.match(lines, /★★☆ · 2 new/);
-    assert.match(lines, /Hangar \+140 cr/);
+    assert.match(lines, /Banked \+140 cr/);
     assert.match(lines, /515 cr/);
-    assert.match(lines, /Ricochet Runner/, 'the unlock id resolves to its label');
+    assert.match(lines, /New starting kit: Ricochet Runner\./, 'the one new thing shows as an object, its id resolved to its label');
     assert.match(lines, /Round 10/);
-    // fh2-x-swarm-rooms-cut: all three rooms open at 0 stars, so no door is left to promise.
-    assert.doesNotMatch(lines, /opens at \d+ stars/, 'no locked arena is left to name');
+    // Rooms are earned by champion kills, not stars (FND-PLAY-BETWEEN-RUNS).
+    assert.doesNotMatch(lines, /opens at \d+ stars/, 'no star gate is left to promise');
+    assert.match(lines, /Lagrange Rift — Opens on your first Iron Maw kill\./, 'the next locked room rides beside its one-line law');
     assert.doesNotMatch(lines, /lagrange_crucible/, 'the player reads the arena name, never its id');
   } finally {
     globalThis.document = previousDocument;
   }
 });
 
+test('the ordinary Swarm door shows an earned kit beside the ships, and picking it names the kit', () => {
+  resetCrucibleMetaForTests();
+  clearCrucibleSetup();
+  const storage = new Map();
+  const mem = {
+    getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+    setItem: (k, v) => storage.set(String(k), String(v)),
+    removeItem: (k) => storage.delete(k),
+  };
+  useCrucibleMetaStorage(mem);
+  const profile = loadCrucibleMeta(mem);
+  profile.unlocks.unlock_kit_web = { condition: 'finished_run', seed: 1, wavesCleared: 1, outcome: 'defeat' };
+  saveCrucibleMeta(profile, mem);
+  const door = Object.create(crucibleScreen);
+  const oldDocument = globalThis.document;
+  const clickNode = (mounted, node) => {
+    assert.ok(node, 'the public control must be mounted');
+    globalThis.document = mounted.doc;
+    try { node.click(); } finally { globalThis.document = oldDocument; }
+  };
+  try {
+    const mounted = mountScreen(door, { ctx: { state: createGameState(SEED) } });
+    const kit = mounted.buttons.find((b) => b.dataset && b.dataset.starterId === 'web_weaver');
+    assert.ok(kit, 'Web Weaver is on the Swarm door');
+    assert.equal(kit.parentNode.hidden, false,
+      'an earned kit stands beside the ships on ordinary Swarm (FND-PLAY-BETWEEN-RUNS fix)');
+    const locked = mounted.buttons.find((b) => b.dataset && b.dataset.starterId === 'physics_toolkit');
+    assert.ok(locked, 'an unearned kit is still listed');
+    assert.equal(locked.parentNode.hidden, true, 'an unearned kit stays with the side modes');
+    assert.match(textLines(mounted.root).join(' '), /Ship or starting kit/);
+    clickNode(mounted, kit);
+    assert.equal(kit.getAttribute('aria-pressed'), 'true', 'the picked kit reads as chosen');
+    const sentence = findAll(mounted.root, (n) => (n.className || '').split(' ').includes('sf-crd-hull-sub'))[0];
+    assert.ok(sentence, 'the hull sentence is mounted');
+    assert.match(String(sentence.innerHTML || sentence.textContent || ''), /Stitch pursuers together/,
+      'picking the kit names its loadout on the ordinary route');
+  } finally {
+    door.dispose?.();
+    clearCrucibleSetup();
+    resetCrucibleMetaForTests();
+    useCrucibleMetaStorage(null);
+  }
+});
+
 test('SWARM-05: a non-swarm result earns no band at all', () => {
   assert.equal(resultCelebration({ ruleset: 'scored', wave: 6 }), null);
   assert.equal(resultCelebration(null), null);
-  // A swarm run with nothing settled has no gate ahead to name (every room is open), so it
+  // A swarm run with nothing settled earns no band: the locked-room goal line only
   // earns no band either.
   resetCrucibleMetaForTests();
   const previousDocument = globalThis.document;

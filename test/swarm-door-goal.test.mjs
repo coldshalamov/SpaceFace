@@ -7,7 +7,7 @@ import { setGamepadPromptBindings, setPromptDevice } from '../src/ui/bindings.js
 import { SHIPS } from '../src/data/ships.js';
 import { lastCrucibleSetup, clearCrucibleSetup, requestCrucibleRun, swarmPlaySetup } from '../src/ui/crucibleLaunch.js';
 import { createGameState } from '../src/core/gameState.js';
-import { SURVIVAL_UNLOCK_CATALOG } from '../src/data/survivalUnlocks.js';
+import { SURVIVAL_UNLOCK_CATALOG, SURVIVAL_FIRST_EIGHT_UNLOCKS } from '../src/data/survivalUnlocks.js';
 import { doorGoalLines, crucibleScreen, crucibleResultsScreen } from '../src/ui/screens/crucible.js';
 import {
   emptyCrucibleProfile,
@@ -22,19 +22,20 @@ function memoryStorage() {
   return { getItem: (key) => rows.get(key) ?? null, setItem: (key, value) => rows.set(key, String(value)), removeItem: (key) => rows.delete(key) };
 }
 
+// FND-PLAY-BETWEEN-RUNS: while the between-runs queue is shut, its head is the chase.
 test('a fresh profile shows only the next unlock', () => {
-  assert.deepEqual(doorGoalLines(emptyCrucibleProfile(), null), ['Round 10 opens Boss Circuit']);
-  assert.deepEqual(doorGoalLines(null, null), ['Round 10 opens Boss Circuit'],
+  assert.deepEqual(doorGoalLines(emptyCrucibleProfile(), null), ['Web Weaver opens after your next finished run']);
+  assert.deepEqual(doorGoalLines(null, null), ['Web Weaver opens after your next finished run'],
     'an absent profile still names the first chase and never throws');
 });
 
 test('best round rides the unlock line; a banked checkpoint adds the second line', () => {
   const profile = emptyCrucibleProfile();
   const ladder = { arenas: { helios_core: { zones: {}, bestWave: 9, checkpoint: 0 } } };
-  assert.deepEqual(doorGoalLines(profile, ladder), ['Best round 9 — Round 10 opens Boss Circuit']);
+  assert.deepEqual(doorGoalLines(profile, ladder), ['Best round 9 — Web Weaver opens after your next finished run']);
   ladder.arenas.helios_core.checkpoint = 1;
   assert.deepEqual(doorGoalLines(profile, ladder), [
-    'Best round 9 — Round 10 opens Boss Circuit',
+    'Best round 9 — Web Weaver opens after your next finished run',
     'Checkpoint banked — Round 11 is open',
   ]);
 });
@@ -55,15 +56,21 @@ test('the best round and checkpoint are the deepest the ladder record holds', ()
 
 test('earned rows stop being the chase; threshold-less rows are worded by their condition', () => {
   const profile = emptyCrucibleProfile();
-  profile.unlocks.unlock_boss_circuit = true;
-  assert.deepEqual(doorGoalLines(profile, null), ['Round 10 opens Bolt'],
-    'at the same round the mode named the chase first; with it earned, the next row at Round 10 is named');
+  profile.unlocks.unlock_kit_web = true;
+  assert.deepEqual(doorGoalLines(profile, null), ['Physics Toolkit opens after your next finished run'],
+    'an earned queue row stops being the chase; the next queue row is named');
+
+  const queueDone = emptyCrucibleProfile();
+  for (const id of SURVIVAL_FIRST_EIGHT_UNLOCKS) queueDone.unlocks[id] = true;
+  assert.deepEqual(doorGoalLines(queueDone, null), ['Round 10 opens One Weapon'],
+    'past the queue, the lowest round threshold is the chase');
 
   const veteran = emptyCrucibleProfile();
+  for (const id of SURVIVAL_FIRST_EIGHT_UNLOCKS) veteran.unlocks[id] = true;
   for (const entry of SURVIVAL_UNLOCK_CATALOG) {
     if (entry.earn && Number.isInteger(entry.earn.min)) veteran.unlocks[entry.id] = true;
   }
-  assert.deepEqual(doorGoalLines(veteran, null), ['Web Weaver opens — run Web to wave 5']);
+  assert.deepEqual(doorGoalLines(veteran, null), ['Draftless opens — win the authored run']);
 });
 
 function mountDoor(mutate) {
@@ -130,7 +137,7 @@ test('the mounted Swarm door renders the goal line under the Play key', () => {
       'the goal line renders under the Play plate');
     const lines = [...goal.querySelectorAll('.sf-door-goal__line')].map((node) => node.textContent);
     assert.deepEqual(lines, [
-      'Best round 9 — Round 10 opens Boss Circuit',
+      'Best round 9 — Web Weaver opens after your next finished run',
       'Checkpoint banked — Round 11 is open',
     ]);
   } finally {
@@ -144,7 +151,7 @@ test('the mounted Swarm door renders the goal line under the Play key', () => {
     const goal = fresh.root.querySelector('.sf-door-goal');
     assert.ok(goal, 'a fresh profile still gets its one line');
     const lines = [...goal.querySelectorAll('.sf-door-goal__line')].map((node) => node.textContent);
-    assert.deepEqual(lines, ['Round 10 opens Boss Circuit'],
+    assert.deepEqual(lines, ['Web Weaver opens after your next finished run'],
       'a fresh profile shows only the next unlock');
   } finally {
     fresh.screen.dispose();
@@ -255,7 +262,7 @@ test('Again shows the launch terms and routes an expired opening pick to the cho
   const plate = root.ownerDocument.body.appendChild(root.ownerDocument.createElement('div'));
   results._mountRunOverReading(plate, ctx);
   const [again, change] = plate.querySelectorAll('button');
-  assert.equal(change.textContent, 'Change setup');
+  assert.equal(change.textContent, 'Change ship');
   const description = again.getAttribute('aria-description');
   assert.ok(description.includes(SHIPS.find(s => s.id === setup.hullId).name));
   assert.ok(description.includes(plate.querySelector('.sf-runover__again-arena').textContent));

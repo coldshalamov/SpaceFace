@@ -25,7 +25,7 @@ import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { survivalArenaSpawn } from '../src/data/survivalArenas.js';
 import { SWARM_EVENT_BY_ID, SWARM_EVENT_TABLES } from '../src/data/swarmEvents.js';
-import { SWARM_ARENA_STAR_GATES } from '../src/data/swarmLadder.js';
+import { SWARM_ROOM_EARN_LAW } from '../src/data/swarmLadder.js';
 import {
   ARENA_DESCRIPTIONS,
   ARENA_TILE,
@@ -153,30 +153,32 @@ test('a room with no authored star gate is never locked by the climb', () => {
   // the first-run row until they are real rooms — but reachable by code, they never wear
   // a ladder lock.
   for (const id of ['ceres_belt', 'tethys_hub']) {
-    assert.ok(!Number.isInteger(SWARM_ARENA_STAR_GATES[id]), `${id} grew a gate — re-aim this test`);
+    assert.equal(SWARM_ROOM_EARN_LAW[id], undefined, `${id} grew an earn law — re-aim this test`);
     assert.equal(crucibleArenaLadderLocked(null, id), false, `${id} locked on an empty profile`);
     assert.equal(crucibleArenaLadderLocked({ arenas: {} }, id), false, `${id} locked on a real profile`);
   }
 });
 
-test('the three rooms are open from the first run; retired rooms carry no gate', () => {
-  // fh2-x-swarm-rooms-cut: the climb's star gates left with the law-only rooms they guarded.
+test('the Foundry is open from the first run, the other two rooms are earned; retired rooms carry no law', () => {
+  // FND-PLAY-BETWEEN-RUNS: Lagrange opens on the first Iron Maw kill, Cryo on the first
+  // clear of round 15. The Foundry is open on an empty profile.
   const broke = { arenas: {} };
-  for (const id of ['helios_core', 'lagrange_crucible', 'cryo_drift']) {
-    assert.equal(SWARM_ARENA_STAR_GATES[id], 0, `${id} opens at 0 stars`);
-    assert.equal(crucibleArenaLadderLocked(broke, id), false, `${id} locked on an empty profile`);
+  assert.equal(crucibleArenaLadderLocked(broke, 'helios_core'), false, 'the Foundry locked on an empty profile');
+  for (const id of ['lagrange_crucible', 'cryo_drift']) {
+    assert.ok(SWARM_ROOM_EARN_LAW[id], `${id} has an earn law`);
+    assert.equal(crucibleArenaLadderLocked(broke, id), true, `${id} open on an empty profile`);
   }
   for (const id of PROVABLY_UNREACHABLE.keys()) {
-    assert.equal(SWARM_ARENA_STAR_GATES[id], undefined, `${id} still carries a star gate`);
+    assert.equal(SWARM_ROOM_EARN_LAW[id], undefined, `${id} still carries an earn law`);
   }
-  // A profile holding every star opens the whole climb.
+  // A profile that cleared every zone everywhere opens the whole climb.
   const rich = {
     arenas: Object.fromEntries(
-      Object.keys(SWARM_ARENA_STAR_GATES)
+      Object.keys(SWARM_ROOM_EARN_LAW)
         .map((id) => [id, { zones: { 0: { stars: 3 }, 1: { stars: 3 }, 2: { stars: 3 } } }]),
     ),
   };
-  for (const id of Object.keys(SWARM_ARENA_STAR_GATES)) {
+  for (const id of Object.keys(SWARM_ROOM_EARN_LAW)) {
     assert.equal(crucibleArenaLadderLocked(rich, id), false, `${id} still locked on a full climb`);
   }
 });

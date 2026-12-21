@@ -196,7 +196,7 @@ export function equipmentKind(spec = {}) {
   const id = String(spec.defId || spec.id || '').toLowerCase();
   if (spec.kind === 'hull' || /^ship_|^hull:/.test(id)) return 'hull';
   if (spec.ruleset === 'swarm') return 'swarm';
-  if (spec.ruleset === 'scored' || spec.ruleset === 'boss_circuit') return 'gauntlet';
+  if (spec.ruleset === 'scored') return 'gauntlet';
   if (spec.ruleset === 'block') return 'block';
   for (const [pattern, kind] of [
     [/repair|weld|patch|medic/, 'repair'], [/ammo|charge|supply|ordnance/, 'ammo'],

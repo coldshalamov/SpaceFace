@@ -251,11 +251,10 @@ function packagesOf(plan) {
  * swaps bodies in — act II/III, endless overlays, heavies_only, and every generated swarm wave —
  * the row is read from the packages the plan ACTUALLY fields instead
  * (physicalProblemFromPackages). A combat net that names a hull that is not coming teaches the
- * player to ignore the net. The boss circuit is silent on purpose: its step number is not a
- * template wave, and the boss arrival line names itself.
+ * player to ignore the net.
  */
 function questionClauseFor(wave, plan, arenaId) {
-  if (!plan || plan.mode === 'boss_circuit') return null;
+  if (!plan) return null;
   // Authored act rounds already speak their own question — the derived package line can
   // misname the mechanic on the field (a bruiser's roster role reads as 'anchor' with no
   // snare well on wave 33). One question per wave: the act's.

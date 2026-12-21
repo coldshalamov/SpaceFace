@@ -15,7 +15,7 @@ import {
   swarmResumeFor,
 } from '../src/systems/survivalRecords.js';
 import {
-  SWARM_ARENA_STAR_GATES,
+  SWARM_ROOM_EARN_LAW,
   SWARM_LADDER_ARENA_ORDER,
   SWARM_RETIRED_ROOMS,
   isSwarmLadderRun,
@@ -33,7 +33,7 @@ import {
   circuitChoicesFor,
   createCircuitState,
 } from '../src/systems/survivalCircuit.js';
-import { SURVIVAL_BOSS_CIRCUIT, SURVIVAL_WAVES } from '../src/data/survivalWaves.js';
+import { SURVIVAL_WAVES } from '../src/data/survivalWaves.js';
 import { ARENA_LAWS } from '../src/data/survivalArenas.js';
 import { ARENA_MODULE_LIBRARY } from '../src/data/arenaModuleLibrary.js';
 import { crucibleSetupFor } from '../src/ui/crucibleLaunch.js';
@@ -66,16 +66,14 @@ function memoryStorage(entries = {}) {
 
 test('the course is the three physical rooms, every one open', () => {
   assert.deepEqual([...SWARM_LADDER_ARENA_ORDER], LIVE_ROOMS);
-  assert.deepEqual(Object.values(SWARM_ARENA_STAR_GATES), [0, 0, 0]);
+  assert.deepEqual(Object.keys(SWARM_ROOM_EARN_LAW).sort(), [...LIVE_ROOMS].sort(),
+    'rooms are earned by champion kills, not star gates (FND-PLAY-BETWEEN-RUNS)');
   assert.deepEqual([...new Set(SURVIVAL_WAVES.map((recipe) => recipe.arenaId))], LIVE_ROOMS);
   assert.deepEqual(Object.keys(ARENA_LAWS).sort(), [...LIVE_ROOMS].sort());
   assert.deepEqual(ARENA_MODULE_LIBRARY.map((mod) => mod.id).sort(), ['cryo_drift', 'lagrange_crucible']);
   for (const room of SWARM_RETIRED_ROOMS) {
     assert.equal(isSwarmLadderRun({ ruleset: 'swarm', arenaId: room, seed: 73313 }), false, `${room} pays no ladder`);
   }
-  // The boss circuit keeps five champions, all drawn from the live rooms.
-  assert.equal(SURVIVAL_BOSS_CIRCUIT.length, 5);
-  for (const step of SURVIVAL_BOSS_CIRCUIT) assert.ok(LIVE_ROOMS.includes(step.arenaId), step.arenaId);
 });
 
 test('an old profile keeps its stars, bank, hull and history through the migration', () => {

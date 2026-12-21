@@ -11,6 +11,7 @@
 import { isAuthoredCourseVictory } from '../data/survivalCourse.js';
 import { SURVIVAL_ARC_LENGTH } from '../data/survivalActs.js';
 import {
+  SURVIVAL_FIRST_EIGHT_UNLOCKS,
   SURVIVAL_POWER_AXES,
   SURVIVAL_STARTER_BY_ID,
   SURVIVAL_UNLOCK_CATALOG,
@@ -46,6 +47,11 @@ export function meetsUnlockCondition(earn, result, run = {}, sharedVerbs = null)
   // caller still gets its own. Same set, same answers — one enumeration per transaction.
   const verbs = sharedVerbs ?? pickVerbs(result);
   switch (earn.kind) {
+    case 'finished_run':
+      // The between-runs queue row: any honestly finished run counts (practice is refused
+      // by evaluateUnlocks before this is ever asked). One grant per run is the cap that
+      // makes the queue a queue — see evaluateUnlocks.
+      return true;
     case 'waves_cleared':
       return waves >= earnMin(earn);
     case 'deepest_wave':
@@ -115,6 +121,22 @@ export function sumProfilePower(profile, catalog = SURVIVAL_UNLOCK_CATALOG) {
   return sum;
 }
 
+// Outcomes that count as a finished run for between-runs grants. An aborted run (F9
+// quick-load, exit to menu) or an extraction settles at the aborted fraction and opens
+// nothing — 'finished_run' means finished, so walking the queue takes finished runs.
+const FINISHED_OUTCOMES = new Set(['victory', 'defeat', 'death']);
+
+function isFinishedRunRow(row) {
+  if (!row || typeof row !== 'object') return false;
+  if (row.practice === true) return false;
+  if (row.recordRules && row.recordRules.mode === 'practice') return false;
+  if (row.stopReason === 'player_retired') return false;
+  const outcome = typeof row.outcome === 'string' && row.outcome ? row.outcome : null;
+  // A row with no outcome stamp (hand-shaped fixtures) is judged by its conditions;
+  // every stamped non-finished outcome refuses.
+  return outcome === null || FINISHED_OUTCOMES.has(outcome);
+}
+
 export function evaluateUnlocks(profile, result, catalog = SURVIVAL_UNLOCK_CATALOG, run = {}) {
   const previous = profile && profile.unlocks && typeof profile.unlocks === 'object'
     ? profile.unlocks
@@ -129,18 +151,41 @@ export function evaluateUnlocks(profile, result, catalog = SURVIVAL_UNLOCK_CATAL
     || (result.recordRules && result.recordRules.mode === 'practice'))) {
     return { unlocks, newly };
   }
+  // An aborted or extracted result is not a finished run: it grants nothing and does
+  // not advance the between-runs queue, whichever caller settled it.
+  if (!isFinishedRunRow(result)) {
+    return { unlocks, newly };
+  }
   const sharedVerbs = pickVerbs(result);
-  for (const entry of catalog) {
+  // ONE THING PER RUN (FND-PLAY-BETWEEN-RUNS): a settled run opens at most one new thing,
+  // shown on Run Over as an object waiting in the next run. The between-runs queue
+  // (SURVIVAL_FIRST_EIGHT_UNLOCKS) goes first, earliest unowned row first. A condition met
+  // by an earlier finished run but not yet dealt is banked in the profile's own history —
+  // the compact rows carry waves, picks and outcome, so the debt is re-derived at every
+  // settle and nothing a run earned is ever discarded, only dealt one at a time.
+  const banked = (profile && Array.isArray(profile.history) ? profile.history : [])
+    .filter((row) => isFinishedRunRow(row));
+  const queueRank = new Map(SURVIVAL_FIRST_EIGHT_UNLOCKS.map((id, index) => [id, index]));
+  let chosen = null;
+  let chosenRank = Infinity;
+  for (let index = 0; index < catalog.length; index += 1) {
+    const entry = catalog[index];
     if (entry.defaultUnlocked) continue;
     if (Object.prototype.hasOwnProperty.call(unlocks, entry.id)) continue;
-    if (!meetsUnlockCondition(entry.earn, result, run, sharedVerbs)) continue;
-    unlocks[entry.id] = {
-      condition: entry.earn && entry.earn.kind ? entry.earn.kind : 'unknown',
+    const metNow = meetsUnlockCondition(entry.earn, result, run, sharedVerbs);
+    const metBefore = !metNow && banked.some((row) => meetsUnlockCondition(entry.earn, row, {}));
+    if (!metNow && !metBefore) continue;
+    const rank = queueRank.has(entry.id) ? queueRank.get(entry.id) : SURVIVAL_FIRST_EIGHT_UNLOCKS.length + index;
+    if (rank < chosenRank) { chosen = entry; chosenRank = rank; }
+  }
+  if (chosen) {
+    unlocks[chosen.id] = {
+      condition: chosen.earn && chosen.earn.kind ? chosen.earn.kind : 'unknown',
       seed: Number.isInteger(result.seed) ? result.seed : 0,
       wavesCleared: Number.isInteger(result.wavesCleared) ? result.wavesCleared : 0,
       outcome: result.outcome || null,
     };
-    newly.push(entry.id);
+    newly.push(chosen.id);
   }
   return { unlocks, newly };
 }

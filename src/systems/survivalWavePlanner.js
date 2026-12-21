@@ -17,7 +17,6 @@ import {
 } from '../data/survivalActs.js';
 import { survivalArenaById } from '../data/survivalArenas.js';
 import {
-  SURVIVAL_BOSS_CIRCUIT,
   SURVIVAL_GATE_GROUPS,
   SURVIVAL_WAVE_SCHEMA_VERSION,
   SURVIVAL_WAVES,
@@ -364,7 +363,6 @@ export function resolvePlanMode(input) {
   const mode = typeof input.mode === 'string' ? input.mode : '';
   if (mode === SWARM_RULESET || ruleset === SWARM_RULESET) return SWARM_RULESET;
   if (mode === 'endless' || ruleset === 'endless') return 'endless';
-  if (mode === 'boss_circuit' || ruleset === 'boss_circuit') return 'boss_circuit';
   return 'arc';
 }
 
@@ -820,15 +818,13 @@ function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarm
 }
 
 function lookupRecipe(arenaId, wave, mode) {
-  const step = mode === 'boss_circuit' ? SURVIVAL_BOSS_CIRCUIT[wave - 1] : null;
-  if (mode === 'boss_circuit' ? !step : mode !== 'endless' && wave > SURVIVAL_ARC_LENGTH) return null;
-  const place = step?.arenaId ?? arenaId;
-  const template = step?.templateWave ?? templateWaveOf(wave);
-  return SURVIVAL_WAVES.find(row => row.arenaId === place && row.wave === template) ?? null;
+  if (mode !== 'endless' && wave > SURVIVAL_ARC_LENGTH) return null;
+  const template = templateWaveOf(wave);
+  return SURVIVAL_WAVES.find(row => row.arenaId === arenaId && row.wave === template) ?? null;
 }
 
 function planFromRecipe({ recipe, seed, wave, act, difficulty, mutators, buildSummary, rng, mode }) {
-  const blockPos = mode === 'boss_circuit' ? 10 : templateWaveOf(wave);
+  const blockPos = templateWaveOf(wave);
   const rawPackages = recipe.packages.map((pkg) => clonePackage(pkg, pickGate(rng, pkg.gateGroup)));
   const pressured = applyBuildPressure(
     rawPackages,
@@ -842,7 +838,7 @@ function planFromRecipe({ recipe, seed, wave, act, difficulty, mutators, buildSu
     blockingRoles: pressured.blockingRoles,
     arenaPhase: recipe.arenaPhase,
     objective: recipe.objective,
-    wave: mode === 'boss_circuit' ? wave : wave,
+    wave,
   });
   let packages = applyDifficulty(composed.packages, difficulty);
   let heaviesOnly = false;
@@ -872,7 +868,7 @@ function planFromRecipe({ recipe, seed, wave, act, difficulty, mutators, buildSu
       xp: recipe.rewards.xp + act * 20 + (Number.isFinite(difficulty) ? Math.max(0, Math.floor(difficulty - 1)) * 10 : 0),
       credits: recipe.rewards.credits + act * 6,
     },
-    draftExpectation: mode === 'boss_circuit' ? { kind: 'refit', choices: null } : draftExpectationFor(wave),
+    draftExpectation: draftExpectationFor(wave),
     completionRules: {
       requiredPackagesMaterialized: recipe.completion.requiredPackagesMaterialized === true,
       blockingRoles: blockingRoles.length > 0 ? blockingRoles : uniqueRoles(packages),
@@ -888,11 +884,6 @@ function planFromRecipe({ recipe, seed, wave, act, difficulty, mutators, buildSu
     plan.endlessOverlay = composed.endlessOverlay;
     plan.endlessCycle = composed.endlessCycle;
     plan.mode = 'endless';
-  }
-  if (mode === 'boss_circuit') {
-    plan.circuitStep = wave;
-    plan.circuitArenaId = recipe.arenaId;
-    plan.mode = 'boss_circuit';
   }
   return decorateWeeklyPlan(plan, mutators);
 }
@@ -1042,7 +1033,7 @@ function planWaveInner(input) {
 
   const act = Number.isInteger(input.act)
     ? input.act
-    : (mode === 'boss_circuit' ? 0 : actIndexForWave(wave));
+    : actIndexForWave(wave);
   const difficulty = Number.isFinite(input.difficulty)
     ? input.difficulty
     : (mode === 'endless' ? 3 : difficultyForWave(wave));

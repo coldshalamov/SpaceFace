@@ -22,7 +22,6 @@ import { buildSandboxLaunchConfig, requestSandboxGame } from './sandbox/sandboxS
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { decodeSwarmCourse } from '../data/swarmQuickStart.js';
 import { loadCrucibleMeta, saveCrucibleMeta, normalizeBestLine } from '../systems/survivalRecords.js';
-import { isModeAvailable } from '../systems/survivalUnlocks.js';
 import { BLOCK_RULESET } from '../systems/survivalRun.js';
 import { POWERED_CONVEYOR_RULESET } from '../data/survivalMutators.js';
 import { swarmArcadeSeedFor, swarmRoomFor } from '../data/swarmLadder.js';
@@ -65,7 +64,7 @@ export function crucibleStarterIdForSetup(setup) {
 }
 // 'scored' (the folded Gauntlet) is deliberately absent: any saved or coded 'scored'
 // normalizes to Swarm at the reader below, so an old last-ruleset load plays the one course.
-export const CRUCIBLE_RULESETS = Object.freeze([SWARM_RULESET, 'boss_circuit', BLOCK_RULESET, POWERED_CONVEYOR_RULESET]);
+export const CRUCIBLE_RULESETS = Object.freeze([SWARM_RULESET, BLOCK_RULESET, POWERED_CONVEYOR_RULESET]);
 
 export function normalizeCrucibleRuleset(ruleset) {
   return CRUCIBLE_RULESETS.includes(ruleset) ? ruleset : CRUCIBLE_DEFAULT_RULESET;
@@ -289,14 +288,10 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
   if (!Number.isInteger(candidate.seed) || candidate.seed < CRUCIBLE_SEED_MIN || candidate.seed > CRUCIBLE_SEED_MAX) {
     return false;
   }
+  // 'boss_circuit' is deleted (FND-PLAY-BETWEEN-RUNS): normalizeCrucibleRuleset folds any
+  // remembered or coded pick of it onto the default Swarm course above.
   const requested = normalizeCrucibleRuleset(ruleset);
-  let profile = null;
-  if (requested === 'boss_circuit') {
-    try { profile = loadCrucibleMeta(); } catch { profile = null; }
-  }
-  const resolved = requested === 'boss_circuit' && !isModeAvailable(profile, 'boss_circuit')
-    ? CRUCIBLE_DEFAULT_RULESET
-    : requested;
+  const resolved = requested;
   const dailyDateKey = typeof setup.dailyDateKey === 'string' && setup.dailyDateKey
     ? setup.dailyDateKey
     : null;
@@ -304,7 +299,7 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
     ? setup.weeklyMutatorId
     : null;
   const challengeMutators = crucibleChallengeMutators(setup.challengeMutators);
-  // A shared challenge cannot re-enable a locked Circuit when survivalRun consumes it.
+  // A shared challenge cannot re-enable the deleted boss circuit when survivalRun consumes it.
   const challengeRuleset = setup.challengeRuleset === 'boss_circuit'
     ? resolved
     : (typeof setup.challengeRuleset === 'string' ? setup.challengeRuleset : null);

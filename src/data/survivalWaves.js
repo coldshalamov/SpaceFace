@@ -1115,42 +1115,13 @@ export const SURVIVAL_ENDLESS_START_WAVE = 31;
 export const SURVIVAL_ENDLESS_WAVE_MAX = 999;
 
 /**
- * The three live rooms whose authored wave-10 recipes the boss circuit draws on.
+ * The three live rooms (Swarm keeps exactly these physical rooms).
  */
 export const SURVIVAL_LIVE_CIRCUIT_ARENAS = freezeDeep([
   'helios_core',
   'lagrange_crucible',
   'cryo_drift',
 ]);
-
-/**
- * The circuit's five steps, as the live room whose wave-10 recipe each step fights. The Foundry
- * opens on its foreman; the two space levels alternate for the four champion steps after it.
- */
-const SURVIVAL_BOSS_CIRCUIT_TEMPLATES = Object.freeze([
-  'helios_core',
-  'lagrange_crucible',
-  'cryo_drift',
-  'lagrange_crucible',
-  'cryo_drift',
-]);
-
-/**
- * Five consecutive bosses, one authored wave-10 recipe per step, with compressed
- * refits (every step is a refit, no drafts). Fought in the launched room; the
- * recipe supplies composition and gates, not a mid-run arena-law swap.
- */
-export const SURVIVAL_BOSS_CIRCUIT = freezeDeep(
-  SURVIVAL_BOSS_CIRCUIT_TEMPLATES.map((arenaId, index) => ({
-    step: index + 1,
-    arenaId,
-    templateWave: 10,
-    bossEnemyId: SURVIVAL_WAVES.find(recipe => recipe.arenaId === arenaId && recipe.wave === 10)
-      .packages.find(entry => entry.role === 'elite').enemyId,
-  })),
-);
-
-export const SURVIVAL_BOSS_CIRCUIT_LENGTH = SURVIVAL_BOSS_CIRCUIT.length;
 
 /**
  * Endless composition overlays. Each row swaps roles/enemies without touching

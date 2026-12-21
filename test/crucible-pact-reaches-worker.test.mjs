@@ -95,13 +95,14 @@ test('a shared block with a date keeps its own ruleset and mutators', () => {
   assert.deepEqual(run.arenaMutators, ['one_weapon']);
 });
 
-test('a shared Pact cannot reopen a locked Boss Circuit on a fresh profile', () => {
+test('a shared Pact naming the deleted Boss Circuit plays as Swarm with its Pact kept', () => {
   const { code } = doorRunShareCode({
     starterId: 'kinetic_baseline', seed: 90210, arenaId: 'helios_core',
     ruleset: 'boss_circuit', mutators: ['one_hull'],
   });
   const share = applyRunShareCode(code);
-  assert.equal(share.ruleset, 'boss_circuit');
+  // FND-PLAY-BETWEEN-RUNS deleted the boss_circuit ruleset; the code folds onto Swarm.
+  assert.notEqual(share.ruleset, 'boss_circuit');
   const { run } = launch(door({
     challengeMutators: share.mutators, challengeRuleset: share.ruleset,
   }, share.seed), share.ruleset);

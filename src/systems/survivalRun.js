@@ -25,8 +25,6 @@ import {
   circuitStateError,
   circuitTreasurePick,
   createCircuitState,
-  isBossCircuitRuleset,
-  SURVIVAL_BOSS_CIRCUIT_LENGTH,
 } from './survivalCircuit.js';
 import { isEndlessRuleset } from './survivalEndless.js';
 import { KILN_WAGERS } from '../data/swarmCourseCast.js';
@@ -77,7 +75,6 @@ export function isLastSurvivalWave(run) {
     return wave >= SWARM_WAVE_MAX && !isSwarmDeepRun(run);
   }
   if (isEndlessRuleset(run && run.ruleset)) return wave >= SURVIVAL_ENDLESS_WAVE_MAX;
-  if (isBossCircuitRuleset(run && run.ruleset)) return wave >= SURVIVAL_BOSS_CIRCUIT_LENGTH;
   // PQ-133.04 R4: a block run's whole point is the ten-wave ending — wave ten is victory.
   if (isBlockRuleset(run && run.ruleset)) return wave >= SURVIVAL_TEMPLATE_BLOCK;
   return wave >= SURVIVAL_RUN_WAVE_COUNT;
@@ -473,10 +470,9 @@ export const survivalRun = {
     // Only the Bench (every SWARM_DRAFT_EVERY = 10 rounds) opens the equipment stop. `cleanup` may
     // only lead to draft, refit or victory, so every other swarm round passes THROUGH `draft` and
     // resolves it on arrival rather than flashing a menu; the level-up breath still holds there.
-    // Draftless contracts and the boss circuit resolve the same way.
+    // Draftless contracts resolve the same way.
     if (phase === 'draft' && (
       compileChallenge(run.seed, run.arenaMutators, run.ruleset).skipDraft
-      || isBossCircuitRuleset(run.ruleset)
       || (isSwarmRuleset(run.ruleset) && !swarmShopsThisWave(run) && !isSwarmRefitWave(run.wave))
     )) {
       this._draftResolved = true;
@@ -1167,22 +1163,19 @@ export const survivalRun = {
     }
     const nextWave = run.wave < 1 ? 1 : run.wave + 1;
     const endless = isEndlessRuleset(run.ruleset);
-    const circuit = isBossCircuitRuleset(run.ruleset);
     const swarm = isSwarmRuleset(run.ruleset);
     const block = isBlockRuleset(run.ruleset);
     const waveCap = swarm
       ? (isSwarmDeepRun(run) ? SWARM_DEEP_WAVE_MAX : SWARM_WAVE_MAX)
-      : (circuit
-        ? SURVIVAL_BOSS_CIRCUIT_LENGTH
-        : (endless
-          ? SURVIVAL_ENDLESS_WAVE_MAX
-          : (block ? SURVIVAL_TEMPLATE_BLOCK : SURVIVAL_RUN_WAVE_COUNT)));
+      : (endless
+        ? SURVIVAL_ENDLESS_WAVE_MAX
+        : (block ? SURVIVAL_TEMPLATE_BLOCK : SURVIVAL_RUN_WAVE_COUNT));
     if (nextWave > waveCap) {
       this._waveIntroHandled = true;
       return;
     }
-    // SWARM-08 B5 — the finite journey descriptor for this round, or null for ordinary Swarm,
-    // the older Boss Circuit, and Circuit Overtime (waves 17+ plan as ordinary Swarm).
+    // SWARM-08 B5 — the finite journey descriptor for this round, or null for ordinary Swarm
+    // and Circuit Overtime (waves 17+ plan as ordinary Swarm).
     // The ring belongs to the fight the ship is in. A later stage changes the arena
     // id and does not move the ship, so a catalog spawn would leave the ring behind.
     const entities = this.state && this.state.entities;
@@ -1278,7 +1271,6 @@ export const survivalRun = {
   _isRefitWave(run) {
     const wave = run && Number.isInteger(run.wave) ? run.wave : 0;
     if (isSwarmRuleset(run && run.ruleset)) return wave > 0 && wave % SWARM_REFIT_EVERY === 0;
-    if (isBossCircuitRuleset(run && run.ruleset)) return wave > 0;
     // PQ-133.04 R4: a block run never benches. Without this, the scored refit-at-ten rule
     // would put a refit between the wave-ten clear and the victory the block exists to reach.
     if (isBlockRuleset(run && run.ruleset)) return false;

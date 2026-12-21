@@ -25,14 +25,11 @@ import {
   ZERO_POWER,
 } from '../src/data/survivalUnlocks.js';
 import {
-  SURVIVAL_BOSS_CIRCUIT,
-  SURVIVAL_BOSS_CIRCUIT_LENGTH,
   SURVIVAL_LIVE_CIRCUIT_ARENAS,
   isExtractionWindow,
   peakConcurrentDemand,
 } from '../src/data/survivalWaves.js';
 import { runSession } from '../src/systems/runSession.js';
-import { circuitStepForWave, isBossCircuitRuleset } from '../src/systems/survivalCircuit.js';
 import { canExtract, requestSurvivalExtraction } from '../src/systems/survivalExtraction.js';
 import { emptyCrucibleProfile } from '../src/systems/survivalRecords.js';
 import { outcomeSentence, survivalResults } from '../src/systems/survivalResults.js';
@@ -128,36 +125,16 @@ test('endless waves 31 / 60 / 120 / 300 are deterministic and stay under the spa
   assert.notEqual(lines[1], lines[2], 'wave 60 and 120 must not be the same fight');
 });
 
-test('boss circuit is five authored bosses with compressed refits', () => {
-  assert.equal(SURVIVAL_BOSS_CIRCUIT_LENGTH, 5);
-  // fh2-x-swarm-rooms-cut: five champions drawn from the three physical rooms' wave-10 recipes.
+test('the old boss circuit is deleted: its mode plans as the ordinary arc, no circuit steps remain', () => {
+  // FND-PLAY-BETWEEN-RUNS: SURVIVAL_BOSS_CIRCUIT and the boss_circuit ruleset are gone;
+  // the live rooms list stays (the new Circuit journey in survivalCircuit.js is separate).
   assert.equal(SURVIVAL_LIVE_CIRCUIT_ARENAS.length, 3);
-  for (const step of SURVIVAL_BOSS_CIRCUIT) assert.ok(SURVIVAL_LIVE_CIRCUIT_ARENAS.includes(step.arenaId));
-  assert.equal(isBossCircuitRuleset('boss_circuit'), true);
-  assert.equal(isBossCircuitRuleset('scored'), false);
-
-  for (let wave = 1; wave <= 5; wave++) {
-    const step = circuitStepForWave(wave);
-    assert.ok(step);
-    assert.equal(step.arenaId, SURVIVAL_BOSS_CIRCUIT[wave - 1].arenaId);
-    const plan = planWave({
-      seed: SEED,
-      arenaId: ARENA,
-      wave,
-      mode: 'boss_circuit',
-    });
-    assert.ok(isPlan(plan), `circuit step ${wave}`);
-    assert.equal(plan.mode, 'boss_circuit');
-    assert.equal(plan.draftExpectation.kind, 'refit');
-    assert.equal(plan.draftExpectation.choices, null);
-    const peak = peakConcurrentDemand(plan.packages);
-    assert.ok(peak <= 24, `circuit ${wave} peak ${peak}`);
-    assert.ok(plan.packages.some((pkg) => pkg.enemyId === step.bossEnemyId),
-      `circuit ${wave} carries authored boss ${step.bossEnemyId}`);
-  }
-
-  const missing = planWave({ seed: SEED, arenaId: ARENA, wave: 6, mode: 'boss_circuit' });
-  assert.equal(missing.ok, false);
+  const plan = planWave({ seed: SEED, arenaId: ARENA, wave: 1, mode: 'boss_circuit' });
+  assert.ok(isPlan(plan), 'a coded boss_circuit mode no longer refuses to plan');
+  assert.notEqual(plan.mode, 'boss_circuit');
+  assert.equal(plan.circuitStep, undefined);
+  const peak = peakConcurrentDemand(plan.packages);
+  assert.ok(peak <= 24, `arc wave peak ${peak}`);
 });
 
 test('extraction is a cash-out at ten-wave boundaries, not a victory', () => {

@@ -512,13 +512,6 @@ ${RO} .sf-runover__delta.is-up { color:var(--dp-lamp-hot, #ffd98c); }
 ${RO} .sf-runover__delta.is-down { color:var(--dp-danger-hot, #ff8a70); }
 ${RO} .sf-runover__w { font:600 12px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0;
   text-transform:none; color:var(--dp-ink-mute, #aeafb4); }
-${RO} .sf-runover__build { margin:0; padding:0; min-height:44px; display:inline-flex; align-items:center; background:none; border:0; border-bottom:1px solid rgb(255 255 255 / .28);
-  border-radius:0; box-shadow:none; cursor:pointer; text-align:left; text-transform:none; letter-spacing:0;
-  font:600 18px/1.35 var(--dp-face-read, "Instrument Sans", sans-serif); color:#ffffff;
-  transition:color 140ms ease-out, border-color 140ms ease-out; }
-${RO} .sf-runover__build:hover { color:var(--dp-lamp-hot, #ffd98c); border-color:var(--dp-lamp, #f2b950); }
-${RO} .sf-runover__build:focus-visible,
-html.sf-gamepad-focus ${RO} .sf-runover__build:focus { outline:2px solid var(--dp-lamp, #f2b950); outline-offset:4px; }
 ${RO} .sf-runover__take { margin:12px 0 0; font:400 14px/1.4 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-ink-dim, #b4b5ba); }
 /* fh2-content-first-hour-run-over-build-and-again: the build panel inside the build row — the
    sayable name as the trophy line, then the draft reads quieter under it. Feats earned wear the
@@ -711,7 +704,7 @@ ${RO} .sf-runover__summary-rematch { margin:0; color:var(--dp-ink-dim, #b4b5ba);
   ${SHORT_PLATE} .sf-cabinet-entry .k-word { min-height:44px; }
 }
 
-html.sf-reduce-motion ${RO} :is(.sf-runover__again, .sf-runover__quiet, .sf-runover__build) { transition:none; }
+html.sf-reduce-motion ${RO} :is(.sf-runover__again, .sf-runover__quiet) { transition:none; }
 html.sf-reduce-motion ${RO} :is(.sf-runover__again, .sf-runover__quiet):is(:hover, :active) { transform:none; }
 /* Only clear the scorecard once the recorded scene is visible. Leave Retry and
    the focused replay key in the same order, even if the stage fails to load. */
@@ -728,7 +721,7 @@ ${RO}.is-replaying[data-k-stage="live"] .sf-runover__foot > .sf-runover__again {
 @media (forced-colors:active) {
   ${RO} .sf-runover__title { text-shadow:none !important; }
   ${RO} .sf-runover__again { border:2px solid Highlight !important; }
-  ${RO} :is(.sf-runover__again, .sf-runover__quiet, .sf-runover__build, .sf-cabinet-entry .k-word):is(:focus, :focus-visible) { outline:2px solid Highlight !important; outline-offset:2px !important; }
+  ${RO} :is(.sf-runover__again, .sf-runover__quiet, .sf-cabinet-entry .k-word):is(:focus, :focus-visible) { outline:2px solid Highlight !important; outline-offset:2px !important; }
 }
 `;
 

@@ -193,7 +193,8 @@ test('legacy scored codes use the ordinary Swarm course and keep the first-run r
   const setup = crucibleHullSetupFor({ hullId: 'ship_hornet', seed: 4242 }).value;
   for (const choice of [undefined, 'obsolete', 'scored', 'swarm', 'block', 'boss_circuit']) {
     const config = buildSandboxLaunchConfig({}, { survivalSetup: setup, survivalRuleset: choice });
-    assert.equal(config.survivalRuleset, ['block', 'boss_circuit'].includes(choice) ? choice : 'swarm');
+    // FND-PLAY-BETWEEN-RUNS: the boss circuit is deleted; a remembered pick of it plays Swarm.
+    assert.equal(config.survivalRuleset, choice === 'block' ? choice : 'swarm');
   }
   const scored = launch({ runs: 0, scored: true });
   try {

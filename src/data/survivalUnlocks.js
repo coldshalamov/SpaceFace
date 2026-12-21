@@ -175,12 +175,18 @@ export const SURVIVAL_UNLOCK_CATALOG = freezeDeep([
     defaultUnlocked: true,
     grants: { starters: ['mirror_demonstrator'] },
   }),
+  // THE FIRST EIGHT (FND-PLAY-BETWEEN-RUNS): one thing unlocks per finished run, in this
+  // order, so each of a new pilot's first eight runs opens something to try at the door —
+  // a starter kit to choose from, the rope hull, then pack rules to stack. Their earn is
+  // 'finished_run' and evaluateUnlocks grants at most one row per settled run, earliest
+  // unowned first-eight row first; a veteran who already holds some keeps them and simply
+  // walks the rest of the queue. Every row still carries the zero power vector.
   entry({
     id: 'unlock_kit_web',
     kind: 'starter',
     label: 'Web Weaver',
     blurb: 'Start already holding the web.',
-    earn: { kind: 'pick_and_waves', verb: 'Web', minWaves: 5 },
+    earn: { kind: 'finished_run' },
     grants: { starters: ['web_weaver'] },
   }),
   entry({
@@ -188,7 +194,7 @@ export const SURVIVAL_UNLOCK_CATALOG = freezeDeep([
     kind: 'starter',
     label: 'Physics Toolkit',
     blurb: 'Start already holding tag and bind.',
-    earn: { kind: 'pick_and_waves', verb: 'Tag', minWaves: 5 },
+    earn: { kind: 'finished_run' },
     grants: { starters: ['physics_toolkit'] },
   }),
   entry({
@@ -196,7 +202,7 @@ export const SURVIVAL_UNLOCK_CATALOG = freezeDeep([
     kind: 'starter',
     label: 'Line Rig',
     blurb: 'Start on the rope hull.',
-    earn: { kind: 'pick_and_waves', verb: 'Whip', minWaves: 8 },
+    earn: { kind: 'finished_run' },
     grants: { starters: ['massline_rig'] },
   }),
   entry({
@@ -204,7 +210,7 @@ export const SURVIVAL_UNLOCK_CATALOG = freezeDeep([
     kind: 'starter',
     label: 'Bolt',
     blurb: 'The fast, clumsy Hornet. Same gun, different drive.',
-    earn: { kind: 'waves_cleared', min: 10 },
+    earn: { kind: 'finished_run' },
     grants: { starters: ['hornet_fast_clumsy'] },
   }),
   entry({
@@ -212,23 +218,15 @@ export const SURVIVAL_UNLOCK_CATALOG = freezeDeep([
     kind: 'starter',
     label: 'Hinge',
     blurb: 'The nimble, slow Hornet. Same gun, different bells.',
-    earn: { kind: 'waves_cleared', min: 15 },
+    earn: { kind: 'finished_run' },
     grants: { starters: ['hornet_nimble_slow'] },
-  }),
-  entry({
-    id: 'unlock_boss_circuit',
-    kind: 'mode',
-    label: 'Boss Circuit',
-    blurb: 'Five champions, one after another. No drafts between them.',
-    earn: { kind: 'waves_cleared', min: 10 },
-    grants: { modes: ['boss_circuit'] },
   }),
   entry({
     id: 'unlock_mutator_shutter',
     kind: 'mutator',
     label: 'Alternating Shutters',
     blurb: 'The Foundry shutters run the alternating cadence for the whole arc. Same seed, a different room.',
-    earn: { kind: 'waves_cleared', min: 10 },
+    earn: { kind: 'finished_run' },
     grants: { mutators: ['shutter_alternating'] },
   }),
   entry({
@@ -262,7 +260,7 @@ export const SURVIVAL_UNLOCK_CATALOG = freezeDeep([
     kind: 'mutator',
     label: 'Wreck Ballast',
     blurb: 'The room comes littered with dead hulls. They throw like everything else.',
-    earn: { kind: 'waves_cleared', min: 10 },
+    earn: { kind: 'finished_run' },
     grants: { mutators: ['wreck_ballast'] },
   }),
   entry({
@@ -270,7 +268,7 @@ export const SURVIVAL_UNLOCK_CATALOG = freezeDeep([
     kind: 'trial',
     label: 'One Hull',
     blurb: 'The hull you launch is the hull you finish. Hitch stays Hitch.',
-    earn: { kind: 'waves_cleared', min: 10 },
+    earn: { kind: 'finished_run' },
     grants: { trials: ['trial_one_hull'] },
   }),
   entry({
@@ -310,5 +308,24 @@ export const SURVIVAL_UNLOCK_CATALOG = freezeDeep([
 export const SURVIVAL_UNLOCK_BY_ID = Object.freeze(Object.fromEntries(
   SURVIVAL_UNLOCK_CATALOG.map((row) => [row.id, row]),
 ));
+
+/**
+ * The between-runs queue, in grant order (FND-PLAY-BETWEEN-RUNS): each finished run opens
+ * the earliest row here the pilot does not yet hold — a starting kit to choose from (Web,
+ * Physics, the rope-hull Line Rig), the two Hornet drives, then two pack rules and the
+ * One Hull trial in the Pact row. Rows past the queue keep their own earn conditions and
+ * still grant at most one per run, after the queue. Rooms are earned by ladder facts in
+ * swarmLadder.js, never by this catalog.
+ */
+export const SURVIVAL_FIRST_EIGHT_UNLOCKS = Object.freeze([
+  'unlock_kit_web',
+  'unlock_kit_physics',
+  'unlock_kit_massline',
+  'unlock_kit_bolt',
+  'unlock_kit_hinge',
+  'unlock_mutator_wreck_ballast',
+  'unlock_mutator_shutter',
+  'unlock_trial_one_hull',
+]);
 
 export const SURVIVAL_AUTHORED_VICTORY_WAVES = SURVIVAL_ARC_LENGTH;

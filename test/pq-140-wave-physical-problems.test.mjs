@@ -441,9 +441,6 @@ test('PQ-140: an authored Swarm round speaks its course question; the open ladde
   const derived = physicalProblemFromPackages(openPlan.packages);
   assert.equal(openWhy.text, derived.question, 'past the course the packages own the question');
 
-  const circuit = planWave({ seed: SEED, arenaId: ARENA, wave: 1, ruleset: 'boss_circuit' });
-  const circuitLines = waveStartLines(1, circuit);
-  assert.ok(!circuitLines.some((l) => l.id.endsWith(':why')), 'boss circuit: the boss names itself');
 });
 
 test('PQ-140: the question beat stays inside the per-wave line budget', () => {
