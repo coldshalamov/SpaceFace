@@ -1,5 +1,7 @@
 {
   "assignments": [
+    {"id":"director-briefs-followups","scope":"foundation","direction":"Follow-ups for the director briefs of 20 Dec (first ten minutes, ten moments, card set) where the change lands on a row already built or in flight. Each rides behind the row it changes.","parts":["PLAY-KESSLER-WEIGHS-IT","PLAY-ROPE-RAZOR-RELEASE","PLAY-ESCAPE-RADIO-BELL","PLAY-FIXER-POINTS-AT-MILL","DIRECT-BENDS-NAME-CHECK","FX-MILL-HALVES-LOOK","CONTENT-ONE-CATHEDRAL"]},
+    {"id":"fight-glass-no-units","scope":"foundation","direction":"Director call C1: the fight glass carries no units. Swarm always and an engaged Adventure fight show range as pips and arrow size, never metres, m/s or ETA; calm travel keeps its numbers.","parts":["FX-HUD-NO-UNITS-GLASS","FX-HUD-NO-UNITS-EDGES","FX-HUD-NO-UNITS-TIDY"]},
     {"id":"rounds-shared","scope":"foundation","direction":"Every Swarm round turns once, remembers how you won it, and Kiln and the music answer it (brief: dir.rounds-foundry.md Part A).","parts":["STRUCT-ROOM-COURSE-TABLES","SIM-ROUND-LEDGER","SIM-ROUND-LEDGER-ROOMS","PLAY-ROUND-MODULE-FACTS","CONTENT-ROUND-VOICE","FX-ROUND-MUSIC"]},
     {"id":"rounds-foundry","scope":"foundation","direction":"Thirty Foundry rounds you could name to a friend, with Overtime, Return to Sender and Last Orders replacing three filler rounds (dir.rounds-foundry.md).","parts":["CONTENT-ROUNDS-FOUNDRY-NEW-ROWS","STRUCT-ROUNDS-RETIRE-DEAD","PLAY-ROUND-OVERTIME","PLAY-ROUND-RETURN-TO-SENDER","FX-PAINT-SPLAT","PLAY-ROUND-LAST-ORDERS","CONTENT-ROUNDS-FOUNDRY-1-15","CONTENT-ROUNDS-FOUNDRY-16-30"]},
     {"id":"rounds-lagrange","scope":"foundation","direction":"Thirty Lagrange rounds that are gravity problems, not Foundry rounds in space (dir.rounds-lagrange.md).","parts":["PLAY-ROUND-BAND-PATROL","CONTENT-ROUNDS-LAGRANGE-1-15","CONTENT-ROUNDS-LAGRANGE-16-30","CONTENT-ROUNDS-ROOM-CASTS-LATE"]},
@@ -17455,7 +17457,7 @@
     "riskOverride": 3,
     "domain": "PLAY",
     "phase": "checkpoint",
-    "priority": 50,
+    "priority": 34,
     "parallelSafe": true,
     "movesReplays": true,
     "serialOn": [
@@ -17505,7 +17507,7 @@
     "riskOverride": 3,
     "domain": "PLAY",
     "phase": "checkpoint",
-    "priority": 50,
+    "priority": 34,
     "parallelSafe": true,
     "movesReplays": true,
     "serialOn": [
@@ -17555,7 +17557,7 @@
     "riskOverride": 3,
     "domain": "PLAY",
     "phase": "checkpoint",
-    "priority": 50,
+    "priority": 34,
     "parallelSafe": true,
     "movesReplays": true,
     "serialOn": [
@@ -17568,7 +17570,7 @@
       "test/swarm-boss-tricks.test.mjs"
     ],
     "player": "The Law obeys a stop sign even when you move it",
-    "design": "Design brief: plans/first-hour/briefs/fh2-backhalf-nineteen.md (read it first; it is the design). Start at src/systems/swarmCourseTwists.js:507 (createTheLawModule, holds on `freight:warning`). Director's review, 20 December 2026 (build it with these changes): The Law holds on the lane's amber warning, not on a \"freight nose\", so a marked-nose cue needs a new body or marker from the freight owner. The twist is Foundry-only (swarmTwists.js:45), so \"in space use the landmark crossing\" has no code to extend; either cut the space clause or add a space module. Hold orders must clear on teardown.",
+    "design": "Design brief: plans/first-hour/briefs/fh2-backhalf-nineteen.md (read it first; it is the design). Start at src/systems/swarmCourseTwists.js:507 (createTheLawModule, holds on `freight:warning`). Director's review, 20 December 2026 (build it with these changes): The Law holds on the lane's amber warning, not on a \"freight nose\", so a marked-nose cue needs a new body or marker from the freight owner. The twist is Foundry-only (swarmTwists.js:45), so \"in space use the landmark crossing\" has no code to extend: cut the space clause; this round is Foundry only. The room laws are PLAY-ROUND-BAND-PATROL (Lagrange round 19) and PLAY-ROUND-FROST-LAW (Cryo) (director 20 Dec, plans/first-hour/briefs/dir.rounds-foundry.md). Hold orders must clear on teardown.",
     "check": "own-tree: node --test on the job's tests; npm run -s check:sim:quick; behaviour-lock in a private folder; name any moved replay.",
     "deletes": [],
     "firmness": "direct",
@@ -17618,6 +17620,7 @@
       "test/crucible-swarm-program.test.mjs"
     ],
     "player": "The Wall folds at the hinge",
+    "supersededBy": "PLAY-ROUND-OVERTIME",
     "design": "Design brief: plans/first-hour/briefs/fh2-backhalf-twenty-one.md (read it first; it is the design). Start at src/data/swarmCourseCast.js:377 (round 21 cast) with src/data/swarmCourse.js:117. Director's review, 20 December 2026 (build it with these changes): The round's twistId `reef_surge` is a swarmEvents card (swarmEvents.js:254), not a twist in SWARM_TWIST_BY_ID, so a hinge needs a new twist row (src/data/swarmTwists.js) plus a MODULES entry (swarmCourseTwists.js:861), and neither file is named. The text \"guns cannot help\" is only a code comment at swarmMode.js:1159 about another act, not round 21's line (already \"Shoot the flank\"). swarmSpecialistRuntime.js has no pivot logic.",
     "check": "own-tree: node --test on the job's tests; npm run -s check:sim:quick; behaviour-lock in a private folder; name any moved replay.",
     "deletes": [],
@@ -17627,7 +17630,8 @@
       "fh2:backhalf-twenty-one"
     ],
     "leadNotes": [
-      "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins."
+      "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins.",
+      "Retired by the director, 20 Dec (plans/first-hour/briefs/dir.rounds-foundry.md Part C): this round is replaced by Overtime, built by PLAY-ROUND-OVERTIME. Do not build this row."
     ],
     "outcome": "The Wall folds at the hinge"
   },
@@ -17655,7 +17659,7 @@
     "riskOverride": 3,
     "domain": "PLAY",
     "phase": "checkpoint",
-    "priority": 50,
+    "priority": 34,
     "parallelSafe": true,
     "movesReplays": true,
     "serialOn": [
@@ -17704,7 +17708,7 @@
     "riskOverride": 3,
     "domain": "PLAY",
     "phase": "checkpoint",
-    "priority": 50,
+    "priority": 34,
     "parallelSafe": true,
     "movesReplays": true,
     "serialOn": [
@@ -17755,7 +17759,7 @@
     "riskOverride": 3,
     "domain": "PLAY",
     "phase": "checkpoint",
-    "priority": 50,
+    "priority": 34,
     "parallelSafe": true,
     "movesReplays": true,
     "serialOn": [
@@ -17819,6 +17823,7 @@
       "test/content-manifest-closed.test.mjs"
     ],
     "player": "Cross the two Warden beams",
+    "supersededBy": "PLAY-ROUND-RETURN-TO-SENDER",
     "design": "Design brief: plans/first-hour/briefs/fh2-backhalf-twenty-six.md (read it first; it is the design). Start at src/ai/swarmSpecialistRuntime.js:85 (updateSwarmWarden; ward pairing at :50-57 via `swarmWardPair`). Director's review, 20 December 2026 (build it as written; do not miss this): Cast already fields two Wardens on opposite diagonals with four Lancers each (swarmCourseCast.js:424). Orbiting escorts is new Warden movement; a Warden's link must never guard its own guard (the validWard rule at :50 covers part of it). Add swarmSpecialistRuntime.js to the files; it is missing from the list.",
     "check": "own-tree: node --test on the job's tests; npm run -s check:sim:quick; behaviour-lock in a private folder; name any moved replay.",
     "deletes": [],
@@ -17828,7 +17833,8 @@
       "fh2:backhalf-twenty-six"
     ],
     "leadNotes": [
-      "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins."
+      "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins.",
+      "Retired by the director, 20 Dec (plans/first-hour/briefs/dir.rounds-foundry.md Part C): this round is replaced by Return to Sender, built by PLAY-ROUND-RETURN-TO-SENDER. Do not build this row."
     ],
     "outcome": "Cross the two Warden beams"
   },
@@ -17855,7 +17861,7 @@
     "riskOverride": 3,
     "domain": "PLAY",
     "phase": "checkpoint",
-    "priority": 50,
+    "priority": 34,
     "parallelSafe": true,
     "movesReplays": true,
     "serialOn": [
@@ -17868,7 +17874,7 @@
       "test/content-manifest-closed.test.mjs"
     ],
     "player": "Tailgate makes the wake a shortcut",
-    "design": "Design brief: plans/first-hour/briefs/fh2-backhalf-twenty-seven.md (read it first; it is the design). Start at src/systems/swarmCourseTwists.js:84 (createDeliveryModule with keepRiding; round 27 cast at swarmCourseCast.js:435). Director's review, 20 December 2026 (build it as written; do not miss this): The Bruiser rides via the planner's `rideFreight`, and the freight lane owns the loop (src/systems/freightLane.js). The twist is Foundry-only (swarmTwists.js:48), so no space variant exists. \"A pin inside the turn\" means the Pin power, so the sling must go through the normal Pin code, not a custom force. A displaced carrier drops the rider.",
+    "design": "Design brief: plans/first-hour/briefs/fh2-backhalf-twenty-seven.md (read it first; it is the design). Start at src/systems/swarmCourseTwists.js:84 (createDeliveryModule with keepRiding; round 27 cast at swarmCourseCast.js:435). Director's review, 20 December 2026 (build it as written; do not miss this): The Bruiser rides via the planner's `rideFreight`, and the freight lane owns the loop (src/systems/freightLane.js). The twist is Foundry-only (swarmTwists.js:48), so no space variant exists. \"A pin inside the turn\" means the Pin power, so the sling must go through the normal Pin code, not a custom force. A displaced carrier drops the rider. Director 20 Dec (plans/first-hour/briefs/dir.rounds-lagrange.md, plans/first-hour/briefs/dir.rounds-cryo.md): build the Foundry round only. Lagrange round 27 is no longer Tailgate (it is Slingshot Aces, its own cast with no twist, and its old room line \"It rides the core. Hit from the rim.\" is replaced, both in CONTENT-ROUNDS-LAGRANGE-16-30), and CONTENT-ROUNDS-CRYO-16-30 adds 'cryo_drift' to `tailgate`'s arenas. Touch neither room here.",
     "check": "own-tree: node --test on the job's tests; npm run -s check:sim:quick; behaviour-lock in a private folder; name any moved replay.",
     "deletes": [],
     "firmness": "direct",
@@ -17917,6 +17923,7 @@
       "test/cold-parcel.test.mjs"
     ],
     "player": "Black Friday pays off every line gun",
+    "supersededBy": "PLAY-ROUND-LAST-ORDERS",
     "design": "Design brief: plans/first-hour/briefs/fh2-backhalf-twenty-eight.md (read it first; it is the design). Start at src/data/swarmCourseCast.js:443 (round 28 cast, 15 types over gateIndex 0-7) and swarmCourseTwists.js:797 (the ring of eight house drops). Director's review, 20 December 2026 (build it with these changes): \"Pays off every line gun\" is unclear and \"line\" is a banned name; reword it to the Rope or the guns. The cast is data only; convoy sorting is cast edits. Keep every named archetype arriving, and watch the drop ring (110 wu) so it doesn't land on a convoy lane.",
     "check": "own-tree: node --test on the job's tests; npm run -s check:sim:quick; name any moved replay.",
     "deletes": [],
@@ -17926,7 +17933,8 @@
       "fh2:backhalf-twenty-eight"
     ],
     "leadNotes": [
-      "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins."
+      "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins.",
+      "Retired by the director, 20 Dec (plans/first-hour/briefs/dir.rounds-foundry.md Part C): this round is replaced by Last Orders, built by PLAY-ROUND-LAST-ORDERS. Do not build this row."
     ],
     "outcome": "Black Friday pays off every line gun"
   },
@@ -17956,7 +17964,7 @@
     "riskOverride": 3,
     "domain": "PLAY",
     "phase": "checkpoint",
-    "priority": 50,
+    "priority": 34,
     "parallelSafe": true,
     "movesReplays": true,
     "serialOn": [
@@ -18302,7 +18310,7 @@
     "riskOverride": 3,
     "domain": "CONTENT",
     "phase": "checkpoint",
-    "priority": 52,
+    "priority": 36,
     "parallelSafe": true,
     "movesReplays": true,
     "serialOn": [
@@ -18342,7 +18350,8 @@
       "src/systems/swarmCourseTwists.js",
       "src/systems/lagrangeCrucible.js",
       "src/data/swarmCourse.js",
-      "test/orbit-sling.test.mjs"
+      "test/orbit-sling.test.mjs",
+      "src/data/swarmTwists.js"
     ],
     "dependsOn": [],
     "budgetMin": 90,
@@ -18352,7 +18361,7 @@
     "riskOverride": 3,
     "domain": "CONTENT",
     "phase": "checkpoint",
-    "priority": 52,
+    "priority": 36,
     "parallelSafe": true,
     "movesReplays": true,
     "serialOn": [
@@ -18365,7 +18374,7 @@
       "test/inf-coverseek.test.mjs"
     ],
     "player": "Catch the delivery on the return pass",
-    "design": "Design brief: plans/first-hour/briefs/fh2-orbit-sling.md (read it first; it is the design). Start at src/systems/swarmCourseTwists.js:84 (createDeliveryModule, the round 12 'delivery' twist). Director's review, 20 December 2026 (build it as written; do not miss this): The room line \"Cut it loose before the core pulls.\" is in SWARM_COURSE_ROOM_LINES (swarmCourse.js:156). Cutting loose is the Rope's F detach, not a throw. Return bearing must come from actual body velocity; the straight shooting lane must be asserted in a test.",
+    "design": "Design brief: plans/first-hour/briefs/fh2-orbit-sling.md (read it first; it is the design). Start at src/systems/swarmCourseTwists.js:84 (createDeliveryModule, the round 12 'delivery' twist). Director's review, 20 December 2026 (build it as written; do not miss this): The room line \"Cut it loose before the core pulls.\" is in SWARM_COURSE_ROOM_LINES (swarmCourse.js:156). Cutting loose is the Rope's F detach, not a throw. Return bearing must come from actual body velocity; the straight shooting lane must be asserted in a test. Director 20 Dec (plans/first-hour/briefs/dir.rounds-lagrange.md, plans/first-hour/briefs/dir.rounds-foundry.md): mechanics only; the round's words, flourish and music come from the room sheet job CONTENT-ROUNDS-LAGRANGE-1-15. A room row's twist now runs through `swarmTwistFor(wave, arenaId)`, so also add 'lagrange_crucible' to the `delivery` twist's arenas in src/data/swarmTwists.js.",
     "check": "own-tree: node --test on the job's tests; npm run -s check:sim:quick; name any moved replay.",
     "deletes": [],
     "firmness": "direct",
@@ -18402,7 +18411,7 @@
     "riskOverride": 3,
     "domain": "CONTENT",
     "phase": "checkpoint",
-    "priority": 52,
+    "priority": 36,
     "parallelSafe": true,
     "movesReplays": true,
     "serialOn": [
@@ -18415,7 +18424,7 @@
       "test/inf-coverseek.test.mjs"
     ],
     "player": "The dark pass is written in dust",
-    "design": "Design brief: plans/first-hour/briefs/fh2-orbit-eclipse.md (read it first; it is the design). Start at src/systems/swarmCourseTwists.js:232 (createLightsOutModule). Director's review, 20 December 2026 (build it with these changes): Round 13 is authored 'idle' with the comment \"no field or machine may compete with the lane lights\" (swarmCourse.js:92). Either record that exception or route the ambush through the always-on ambient core (lagrangeLevel.js:230) without adding a field. Do not touch the room spec. Silhouettes and lock rules unchanged. The room line says \"rim lights\"; keep it.",
+    "design": "Design brief: plans/first-hour/briefs/fh2-orbit-eclipse.md (read it first; it is the design). Start at src/systems/swarmCourseTwists.js:232 (createLightsOutModule). Director's review, 20 December 2026 (build it with these changes): Round 13 is authored 'idle' with the comment \"no field or machine may compete with the lane lights\" (swarmCourse.js:92). Either record that exception or route the ambush through the always-on ambient core (lagrangeLevel.js:230) without adding a field. Do not touch the room spec. Silhouettes and lock rules unchanged. The room line says \"rim lights\"; keep it. Director 20 Dec (plans/first-hour/briefs/dir.rounds-lagrange.md, plans/first-hour/briefs/dir.rounds-foundry.md): mechanics only; the round's words, flourish and music come from the room sheet job CONTENT-ROUNDS-LAGRANGE-1-15. `lights_out` has no arenas gate and already runs in every room: add no arena.",
     "check": "own-tree: node --test on the job's tests; npm run -s check:sim:quick; name any moved replay.",
     "deletes": [],
     "firmness": "direct",
@@ -18441,7 +18450,8 @@
     "files": [
       "src/systems/swarmCourseTwists.js",
       "src/systems/lagrangeCrucible.js",
-      "test/orbit-freight.test.mjs"
+      "test/orbit-freight.test.mjs",
+      "src/data/swarmTwists.js"
     ],
     "dependsOn": [
       "fh2-backhalf-sixteen"
@@ -18453,7 +18463,7 @@
     "riskOverride": 3,
     "domain": "CONTENT",
     "phase": "checkpoint",
-    "priority": 52,
+    "priority": 36,
     "parallelSafe": true,
     "movesReplays": true,
     "serialOn": [
@@ -18466,7 +18476,7 @@
       "test/inf-coverseek.test.mjs"
     ],
     "player": "Rush Hour shares a periapsis",
-    "design": "Design brief: plans/first-hour/briefs/fh2-orbit-freight.md (read it first; it is the design). Start at src/systems/swarmCourseTwists.js:314 (createRushHourModule). Director's review, 20 December 2026 (build it as written; do not miss this): Round 16 is roomSpec('shutter_lane_close'); the brief's \"opposite tangents at different radii\" needs the Lagrange pylon axis from lagrangeAxisForPhase (lagrangeCrucible.js:378). The brief depends on fh2-backhalf-sixteen, which exists in fh2-jobs.json. Check the Foundry and Cryo copies of Rush Hour do not move.",
+    "design": "Design brief: plans/first-hour/briefs/fh2-orbit-freight.md (read it first; it is the design). Start at src/systems/swarmCourseTwists.js:314 (createRushHourModule). Director's review, 20 December 2026 (build it as written; do not miss this): Round 16 is roomSpec('shutter_lane_close'); the brief's \"opposite tangents at different radii\" needs the Lagrange pylon axis from lagrangeAxisForPhase (lagrangeCrucible.js:378). The brief depends on fh2-backhalf-sixteen, which exists in fh2-jobs.json. Check the Foundry and Cryo copies of Rush Hour do not move. Director 20 Dec (plans/first-hour/briefs/dir.rounds-lagrange.md, plans/first-hour/briefs/dir.rounds-foundry.md): mechanics only; the round's words, flourish and music come from the room sheet job CONTENT-ROUNDS-LAGRANGE-16-30. A room row's twist now runs through `swarmTwistFor(wave, arenaId)`, so also add 'lagrange_crucible' to the `rush_hour` twist's arenas in src/data/swarmTwists.js.",
     "check": "own-tree: node --test on the job's tests; npm run -s check:sim:quick; name any moved replay.",
     "deletes": [],
     "firmness": "direct",
@@ -18505,7 +18515,7 @@
     "riskOverride": 3,
     "domain": "CONTENT",
     "phase": "checkpoint",
-    "priority": 52,
+    "priority": 36,
     "parallelSafe": true,
     "movesReplays": true,
     "serialOn": [
@@ -18518,7 +18528,7 @@
       "test/main-event-regent-feed.test.mjs"
     ],
     "player": "Take the Tidal Engine for a ride",
-    "design": "Design brief: plans/first-hour/briefs/fh2-orbit-tow.md (read it first; it is the design). Start at src/systems/lagrangeCrucible.js:349 (the 'boss' room case: pylon A pulls, B shoves). Director's review, 20 December 2026 (build it with these changes): The Tidal Engine is the round 5 champion (arenaBossIdentities.js:11, bossTrickId 'tether-cutter'). No \"reversal\" exists in code today, so the brief must first define it as a field-polarity swap at :349. swarmBossTricks.js and its data table cover only rounds 10-30, and rounds 1-9 are byte-frozen, so the work cannot go there. Say which replays move.",
+    "design": "Design brief: plans/first-hour/briefs/fh2-orbit-tow.md (read it first; it is the design). Start at src/systems/lagrangeCrucible.js:349 (the 'boss' room case: pylon A pulls, B shoves). Director's review, 20 December 2026 (build it with these changes): The Tidal Engine is the round 5 champion (arenaBossIdentities.js:11, bossTrickId 'tether-cutter'). No \"reversal\" exists in code today, so the brief must first define it as a field-polarity swap at :349. swarmBossTricks.js and its data table cover only rounds 10-30, and rounds 1-9 are byte-frozen, so the work cannot go there. Say which replays move. Director 20 Dec (plans/first-hour/briefs/dir.rounds-lagrange.md): the round 5 flourish written in plans/first-hour/briefs/dir.rounds-lagrange.md is the one this boss answers.",
     "check": "own-tree: node --test on the job's tests; npm run -s check:sim:quick; name any moved replay.",
     "deletes": [],
     "firmness": "direct",
@@ -18555,7 +18565,7 @@
     "riskOverride": 3,
     "domain": "CONTENT",
     "phase": "checkpoint",
-    "priority": 52,
+    "priority": 36,
     "parallelSafe": true,
     "movesReplays": true,
     "serialOn": [
@@ -18568,7 +18578,7 @@
       "test/main-event-regent-feed.test.mjs"
     ],
     "player": "The last orbit brings your miss back",
-    "design": "Design brief: plans/first-hour/briefs/fh2-orbit-crown.md (read it first; it is the design). Start at src/systems/swarmBossTricks.js:151 (forge_regent trick in swarmBossTricks; data/swarmBossTricks.js:147). Director's review, 20 December 2026 (build it as written; do not miss this): Round 30 Regent. Depends on fh2-main-event-regent-shed, which exists. The Lagrange twist line at swarmCourse.js:162 says \"Feed the core.\" The brief must not add a second Regent trick beside the furnace twist. Use the existing Regent stage function (regentStageFor).",
+    "design": "Design brief: plans/first-hour/briefs/fh2-orbit-crown.md (read it first; it is the design). Start at src/systems/swarmBossTricks.js:151 (forge_regent trick in swarmBossTricks; data/swarmBossTricks.js:147). Director's review, 20 December 2026 (build it as written; do not miss this): Round 30 Regent. Depends on fh2-main-event-regent-shed, which exists. The Lagrange twist line at swarmCourse.js:162 says \"Feed the core.\" The brief must not add a second Regent trick beside the furnace twist. Use the existing Regent stage function (regentStageFor). Director 20 Dec (plans/first-hour/briefs/dir.rounds-lagrange.md): the round 30 flourish written in plans/first-hour/briefs/dir.rounds-lagrange.md is the one this boss answers.",
     "check": "own-tree: node --test on the job's tests; npm run -s check:sim:quick; name any moved replay.",
     "deletes": [],
     "firmness": "direct",
@@ -18605,7 +18615,7 @@
     "riskOverride": 3,
     "domain": "CONTENT",
     "phase": "checkpoint",
-    "priority": 52,
+    "priority": 36,
     "parallelSafe": true,
     "movesReplays": true,
     "serialOn": [
@@ -18688,10 +18698,13 @@
     "files": [
       "src/systems/swarmCourseTwists.js",
       "src/systems/cryoDriftArena.js",
-      "test/cold-rush.test.mjs"
+      "test/cold-rush.test.mjs",
+      "src/data/swarmTwists.js",
+      "src/data/swarmCourse.js"
     ],
     "dependsOn": [
-      "fh2-backhalf-sixteen"
+      "fh2-backhalf-sixteen",
+      "STRUCT-ROOM-COURSE-TABLES"
     ],
     "budgetMin": 90,
     "wave": 4,
@@ -18700,7 +18713,7 @@
     "riskOverride": 3,
     "domain": "CONTENT",
     "phase": "checkpoint",
-    "priority": 52,
+    "priority": 36,
     "parallelSafe": true,
     "movesReplays": true,
     "serialOn": [
@@ -18711,7 +18724,7 @@
       "test/cold-parcel.test.mjs"
     ],
     "player": "Cut a lane through the front with freight",
-    "design": "Design brief: plans/first-hour/briefs/fh2-cold-rush.md (read it first; it is the design). Start at src/systems/swarmCourseTwists.js:131 (chilled-cargo hook in the delivery module; Rush Hour at :314). Director's review, 20 December 2026 (build it with these changes): Cold cargo already exists in the delivery module (\"Cold cargo · hit a burning ship\", :134 with carriedCryoLock). Extend that path to Rush Hour; do not add a second chilled-cargo owner. Keep the \"never exempt the pilot\" rule by asking cryoZoneAt, not a flag. Depends on fh2-backhalf-sixteen, which exists.",
+    "design": "Design brief: plans/first-hour/briefs/fh2-cold-rush.md (read it first; it is the design). Start at src/systems/swarmCourseTwists.js:131 (chilled-cargo hook in the delivery module; Rush Hour at :314). Director's review, 20 December 2026 (build it with these changes): Cold cargo already exists in the delivery module (\"Cold cargo · hit a burning ship\", :134 with carriedCryoLock). Extend that path to Rush Hour; do not add a second chilled-cargo owner. Keep the \"never exempt the pilot\" rule by asking cryoZoneAt, not a flag. Depends on fh2-backhalf-sixteen, which exists. Director 20 Dec (plans/first-hour/briefs/dir.rounds-cryo.md, plans/first-hour/briefs/dir.rounds-foundry.md): mechanics only; the round's words and flourish come from plans/first-hour/briefs/dir.rounds-cryo.md (CONTENT-ROUNDS-CRYO-16-30). Also name Cryo round 16's room row `twistId: 'rush_hour'` in src/data/swarmCourse.js (the room course table STRUCT-ROOM-COURSE-TABLES builds) and add 'cryo_drift' to the `rush_hour` twist's arenas in src/data/swarmTwists.js.",
     "check": "own-tree: node --test on the job's tests; npm run -s check:sim:quick; name any moved replay.",
     "deletes": [],
     "firmness": "direct",
@@ -18748,7 +18761,7 @@
     "riskOverride": 3,
     "domain": "CONTENT",
     "phase": "checkpoint",
-    "priority": 52,
+    "priority": 36,
     "parallelSafe": true,
     "movesReplays": true,
     "serialOn": [
@@ -18761,7 +18774,7 @@
       "test/cold-parcel.test.mjs"
     ],
     "player": "Give the Warden a debt collector",
-    "design": "Design brief: plans/first-hour/briefs/fh2-cold-warden.md (read it first; it is the design). Start at src/systems/cryoDriftArena.js:84 (the heat manifold is already a throwable dynamic prop, :116). Director's review, 20 December 2026 (build it with these changes): The Manifold Warden is the round 5 champion (arenaBossIdentities.js:27, bossTrickId 'sensor-ghost'). swarmBossTricks.js does not handle round 5, and rounds 1-9 are byte-frozen. Put the work in the cryo arena and say which replays move. \"Heat discharge\" has no producer today; name the one that fires it. Reuse the heat_manifold body, not a new part.",
+    "design": "Design brief: plans/first-hour/briefs/fh2-cold-warden.md (read it first; it is the design). Start at src/systems/cryoDriftArena.js:84 (the heat manifold is already a throwable dynamic prop, :116). Director's review, 20 December 2026 (build it with these changes): The Manifold Warden is the round 5 champion (arenaBossIdentities.js:27, bossTrickId 'sensor-ghost'). swarmBossTricks.js does not handle round 5, and rounds 1-9 are byte-frozen. Put the work in the cryo arena and say which replays move. \"Heat discharge\" has no producer today; name the one that fires it. Reuse the heat_manifold body, not a new part. Director 20 Dec (plans/first-hour/briefs/dir.rounds-cryo.md): its round 5 flourish is the one written in plans/first-hour/briefs/dir.rounds-cryo.md.",
     "check": "own-tree: node --test on the job's tests; npm run -s check:sim:quick; name any moved replay.",
     "deletes": [],
     "firmness": "direct",
@@ -18798,7 +18811,7 @@
     "riskOverride": 3,
     "domain": "CONTENT",
     "phase": "checkpoint",
-    "priority": 52,
+    "priority": 36,
     "parallelSafe": true,
     "movesReplays": true,
     "serialOn": [
@@ -18811,7 +18824,7 @@
       "test/cold-parcel.test.mjs"
     ],
     "player": "Shatter the last crown across the temperature line",
-    "design": "Design brief: plans/first-hour/briefs/fh2-cold-crown.md (read it first; it is the design). Start at src/systems/swarmBossTricks.js:151 (forge_regent trick). Director's review, 20 December 2026 (build it as written; do not miss this): Round 30. Cold twist line is at swarmCourse.js:172. Thermal shock must go through the existing damage owner. \"Warmed plate\" means a plate that has passed through cryoZoneAt 'hot'; do not add a new temperature field. Depends on fh2-main-event-regent-shed, which exists.",
+    "design": "Design brief: plans/first-hour/briefs/fh2-cold-crown.md (read it first; it is the design). Start at src/systems/swarmBossTricks.js:151 (forge_regent trick). Director's review, 20 December 2026 (build it as written; do not miss this): Round 30. Cold twist line is at swarmCourse.js:172. Thermal shock must go through the existing damage owner. \"Warmed plate\" means a plate that has passed through cryoZoneAt 'hot'; do not add a new temperature field. Depends on fh2-main-event-regent-shed, which exists. Director 20 Dec (plans/first-hour/briefs/dir.rounds-cryo.md): its round 30 flourish is the one written in plans/first-hour/briefs/dir.rounds-cryo.md.",
     "check": "own-tree: node --test on the job's tests; npm run -s check:sim:quick; name any moved replay.",
     "deletes": [],
     "firmness": "direct",
@@ -50957,7 +50970,7 @@
         "test/night-x21.test.mjs"
       ],
       "player": "The first seconds of a run show the gate, the Wasps and the pilot's own ship. Kiln's bet arrives in the breath after a round, as one line and one key.",
-      "design": "Today the first 12 s of round 1 offer a side bet through the Adventure prompt deck (src/systems/survivalRun.js:498-500 into src/ui/encounterChoicePrompt.js:139-157): a 'MADAME KILN · FREE BET' card with keys 6, 7, 8 and 0 and a 6 s auto-pass covers the top-right quarter before the pilot has moved. Its headline 'Clear for +10% Scrap' matches none of its three choices (swarmCourseCast.js:645-647) and it pays a tenth of one round (survivalRun.js:1028). Director's call, which overrules the older 'wager' group's 'show the wager at launch': 1. Never during a round, never in round 1. 2. From the breath after round 1, Kiln offers one bet for the next round as one line under the round plate with one key to take it, for example 'No hull hits next round. Double Scrap.' The course row picks the bet; the three existing conditions (no hull hits, chain ten kills, lock the boss until it dies) become the pool. 3. A bet won doubles that round's Scrap, so it is worth a glance. A bet lost costs nothing; Kiln says 'That's coming out of your deposit.' 4. Delete the three-choice card, the digit keys and the auto-pass timer for the Kiln bet; the prompt deck keeps its Adventure uses. Kiln's lines are eight words or fewer and never explain a mechanic.",
+      "design": "Today the first 12 s of round 1 offer a side bet through the Adventure prompt deck (src/systems/survivalRun.js:498-500 into src/ui/encounterChoicePrompt.js:139-157): a 'MADAME KILN · FREE BET' card with keys 6, 7, 8 and 0 and a 6 s auto-pass covers the top-right quarter before the pilot has moved. Its headline 'Clear for +10% Scrap' matches none of its three choices (swarmCourseCast.js:645-647) and it pays a tenth of one round (survivalRun.js:1028). Director's call, which overrules the older 'wager' group's 'show the wager at launch': 1. Never during a round, never in the round-1 breath (that breath carries the first card only). 2. From the breath after round 2, Kiln offers one bet for the next round as one line under the round plate with one key to take it, for example 'No hull hits next round. Double Scrap.' The course row picks the bet; the three existing conditions (no hull hits, chain ten kills, lock the boss until it dies) become the pool. 3. A bet won doubles that round's Scrap, so it is worth a glance. A bet lost costs nothing; Kiln says 'That's coming out of your deposit.' 4. Delete the three-choice card, the digit keys and the auto-pass timer for the Kiln bet; the prompt deck keeps its Adventure uses. Kiln's lines are eight words or fewer and never explain a mechanic.\nDirector 20 Dec (plans/first-hour/briefs/dir.first-ten-minutes.md): Kiln's first bet moves from the breath after round 1 to the breath after round 2; the round-1 breath shows the first card and nothing else. The example line stays.",
       "check": "own-tree: the two listed tests rewritten to the new rule; npm run -s check:sim:quick; name any moved Swarm replay.",
       "deletes": [],
       "firmness": "direct",
@@ -51187,7 +51200,7 @@
       "wave": 40,
       "priority": 5,
       "seat": "astra-high",
-      "budgetMin": 120,
+      "budgetMin": 90,
       "parallelSafe": true,
       "movesReplays": true,
       "serialOn": [
@@ -51208,7 +51221,8 @@
         "test/deal-reply.test.mjs"
       ],
       "player": "No pick in a run is only a number going up. The last rank of every stacking card adds something a spectator can see, and no two cards in a hand do the same job.",
-      "design": "Of 54 Swarm cards, 19 are a number rising, and the eleven ranked cards repeat one line five times ('Your Line reaches a quarter farther again', src/data/swarmRanks.js:123-160). Rules. 1. Ranked number cards stop at rank 3, and rank 3 is a named behaviour. 2. Merge duplicates: Drum into the Echo legendary (swarmDraft.js:287-297, both fire an extra round every fifth shot); Overclock and Spin-Up into Rapid Fire; Thick Skin into Plating; rename either Chain Reactor or Chain Feeder, and either Echo. 3. Rank-3 behaviours, each built on a mechanism that already exists (attack traits in attackTraits.js, line heads, the field read model) before any new one; if a line below has no cheap mechanism, substitute one of the same spirit and list the final table in the receipt. Bounce 3: bounced bolts turn toward the nearest hostile. Pierce 3: a bolt that passes through two ships bursts in the third. Flame 3: a burning ship lights what it touches. Rapid Fire 3: hold fire and the rate climbs to double. Knockback 3: a knocked ship hits the next one as hard as a rock. Long Reel 3: at full reach the Rope yanks a light ship straight to you. Strong Mind 3: a thrown ship bursts on its second victim. Plating 3: ramming at speed costs you nothing. Shield 3: a broken shield bursts and shoves the room back. Quick Cast, Wide Bore, Heavy Shove, Deep Scoop, High Sluice, Ram Plate, Ballast, Run-Up, Steady Hands, Hollow Point: fold each into the rank ladder of the power or gun card it modifies, or delete it. 4. The Ghost cards need Cloak, a key Swarm turns off (swarmControls.js:14-29, pilotTree.js:167-174, 221): mark the branch swarmHidden. 5. Add one card per room law, dealt only in that room (Lagrange: a released body takes the well's sling; Cryo: a frozen ship shatters when thrown). Follow recipe 1 for every id (the id must be in PILOT_LIVE_NODE_IDS or it is never dealt). This moves Swarm replays.",
+      "brief": "plans/first-hour/briefs/dir.card-set.md",
+      "design": "Of 54 Swarm cards, 19 are a number rising, and the eleven ranked cards repeat one line five times ('Your Line reaches a quarter farther again', src/data/swarmRanks.js:123-160). Rules (scope set by plans/first-hour/briefs/dir.card-set.md, 20 Dec: the merges and the rank-3 behaviours are built by the CONTENT-CARDSET rows, not here). 1. Caps to 3: `SWARM_RANK_MAX` 3, `SWARM_RANK_MIND_MAX` 3, and `maxRank` 3 on `mod_piercing_core`, `mod_bank_shot` and `mod_incendiary_payload` in src/data/attackTraits.js. 2. Mark `adventureOnly` on Steady Hands, Hollow Point, Cue Sight, Run-Up, Ballast, Thick Skin and Ram Plate (the CARDSET rows mark Overclock, Spin-Up, Drum, Pass It On, Quick Cast and Wide Bore). 3. The Stealth branch (the Ghost cards need Cloak, a key Swarm turns off: swarmControls.js:14-29, pilotTree.js:167-174, 221) is marked `swarmHidden`. 4. The Echo node shows 'Aftershock', with `{ id: 'conjurer_echo' }` pinned (the id does not change). 5. Add one card per room law, dealt only in that room (Lagrange: a released body takes the well's sling; Cryo: a frozen ship shatters when thrown). Follow recipe 1 for every id (the id must be in PILOT_LIVE_NODE_IDS or it is never dealt). This moves Swarm replays.",
       "check": "own-tree: the three listed tests rewritten to the new table; npm run -s check:sim:quick; name the moved replays. Receipt lists every card id with its final ranks.",
       "deletes": [],
       "firmness": "direct",
@@ -51250,7 +51264,8 @@
         "test/swarm-hand.test.mjs"
       ],
       "player": "A card is one sentence a player could say aloud: what happens and to what. No speeds, seconds, multipliers or internal names.",
-      "design": "Rewrite every Swarm card line. One sentence, twelve words or fewer, one concrete object, no number except a count the player can see on screen (shots, bounces, ships). Examples: 'Throws launch 340 instead of 260. Recharge 7 s, down from 8.' (swarmRanks.js:138-141) becomes 'Throws fly harder. Your grip recharges sooner.' 'Your Impact gun's aim line previews…' (pilotTree.js:111): use the gun's shop name. 'no heavier than you' (pilotTree.js:149, 158) becomes 'your size or smaller'. 'Four quiet seconds and your armour grows back.' is already right: keep lines like it. Each card names its partner once on its face: 'With Bounce: every bolt bounces.' Three account unlocks need picks of verbs that no longer exist, Web, Tag and Whip (src/data/survivalUnlocks.js:183-199, read by src/systems/survivalUnlocks.js:25-32): re-key each on the card that replaced it or delete the row. 'One pulse gun with Bank Shot and Smart Bank.' (survivalUnlocks.js:174): name what the player gets in the cards' current names. Voice and glossary: build_map 'The whole game, area by area'.",
+      "brief": "plans/first-hour/briefs/dir.card-set.md",
+      "design": "Rewrite the Swarm node-card lines and the kept legendaries' lines (scope below; a ranked card's lines are written by the CONTENT-CARDSET row that builds that rank). One sentence, twelve words or fewer, one concrete object, no number except a count the player can see on screen (shots, bounces, ships). Examples: 'Throws launch 340 instead of 260. Recharge 7 s, down from 8.' (swarmRanks.js:138-141) becomes 'Throws fly harder. Your grip recharges sooner.' 'Your Impact gun's aim line previews…' (pilotTree.js:111): use the gun's shop name. 'no heavier than you' (pilotTree.js:149, 158) becomes 'your size or smaller'. 'Four quiet seconds and your armour grows back.' is already right: keep lines like it. Each card names its partner once on its face: 'With Bounce: every bolt bounces.' Three account unlocks need picks of verbs that no longer exist, Web, Tag and Whip (src/data/survivalUnlocks.js:183-199, read by src/systems/survivalUnlocks.js:25-32): re-key each on the card that replaced it or delete the row. 'One pulse gun with Bank Shot and Smart Bank.' (survivalUnlocks.js:174): name what the player gets in the cards' current names. Voice and glossary: build_map 'The whole game, area by area'.\nDirector 20 Dec (plans/first-hour/briefs/dir.card-set.md): write the node-card lines in Part B (the rows marked \"Built today\" and the tier and capstone rows) and the kept legendaries' card lines in Part D, exactly as written there. Also rename the branch display name `Line` to `Rope` in `PILOT_BRANCHES` (src/data/pilotTree.js).",
       "check": "own-tree: the listed tests; npm run -s check:player-facing-labels; ui-bench shot of the level-up screen opened and every line read.",
       "deletes": [],
       "firmness": "direct",
@@ -51296,7 +51311,8 @@
         "test/night-t02.test.mjs"
       ],
       "player": "When a card in the hand pairs with one already held, it wears the pair's name and what the pair does. The pair's word shows every time the pair kills, and the Rope and telekinesis count toward Combo.",
-      "design": "SWARM_RANK_PAIRS (src/data/swarmRanks.js:255-265, nine pairs) are mostly 'A applies to every B', and SWARM_COMBOS (:287-324, four named) is a banner word shown once per run. 1. Each of the nine pairs gets a name in Kiln's register and one visible effect of its own: FIRESTORM, RICOCHET WALL, LANCE WALL and BURN THROUGH exist; name the other five (Knock+Mind, Mind+Wide, Mind+Long Reel, Plating+Shield, Spin-Up+Shot) and give each a detector branch in runSession (:1559-1664; recipe 2: the table row alone does nothing). 2. A card whose partner is held shows the pair on its face, above the line: 'FIRESTORM — with Flame: knocked ships fly burning.' 3. The word fires on every kill the pair makes, at most once per 3 s (swarm:word kind combo), not once per run (run:comboSeen :1542). 4. Combo counts only pull, shove, rig, pin and the bomb (src/systems/fields.js:1432-1479): add the Rope and telekinesis, so a body that is roped or thrown and then hit by a power inside the window takes the 60% blast. 5. The Run Over build line names the pairs held. Needs ranks reachable under each card's cap after CONTENT-CARDS-DO.",
+      "brief": "plans/first-hour/briefs/dir.card-set.md",
+      "design": "SWARM_RANK_PAIRS (src/data/swarmRanks.js:255-265, nine pairs) are mostly 'A applies to every B', and SWARM_COMBOS (:287-324, four named) is a banner word shown once per run. 1. Delete the three pair lines that Part C of plans/first-hour/briefs/dir.card-set.md retires. Build no `pair:fired` listener: CONTENT-PAIR-PIERCE builds the one listener in src/systems/runSession.js. The four built detectors stay. The names, lines, effects and `pair:fired` emits of the other 12 pairs are built by the CONTENT-PAIR rows. 2. A card whose partner is held shows the pair on its face, above the line: 'FIRESTORM — with Flame: knocked ships fly burning.' 3. The word fires on every kill the pair makes, at most once per 3 s (swarm:word kind combo), not once per run (run:comboSeen :1542). 4. Combo counts only pull, shove, rig, pin and the bomb (src/systems/fields.js:1432-1479): add the Rope and telekinesis, so a body that is roped or thrown and then hit by a power inside the window takes the 60% blast. 5. The Run Over build line names the pairs held. Needs ranks reachable under each card's cap after CONTENT-CARDS-DO.",
       "check": "own-tree: node --test test/swarm-combos.test.mjs extended to nine pairs; npm run -s check:sim:quick; name any moved Swarm replay.",
       "deletes": [],
       "firmness": "direct",
@@ -51458,7 +51474,8 @@
       ],
       "dependsOn": [
         "CONTENT-CARDS-DO",
-        "PLAY-BETWEEN-RUNS"
+        "PLAY-BETWEEN-RUNS",
+        "STRUCT-ROOM-COURSE-TABLES"
       ],
       "files": [
         "src/data/swarmCourseCast.js",
@@ -51472,7 +51489,7 @@
         "test/night-x58.test.mjs"
       ],
       "player": "Lagrange and Cryo open with their own first five rounds, built around the room's law, and each room hides one secret.",
-      "design": "Lagrange and Cryo run the Foundry's cast in the Foundry's order; only a twist line differs (src/data/swarmCourse.js:153, SWARM_COURSE_ROOM_LINES). Give each room its own rounds 1 to 5 (recipe 4; a round 1-10 cast needs a groups recipe and the roster debut must match swarmCastFirstWaveFor). Lagrange (pull: a throat and a well): round 1 teaches letting go of a roped rock so the well slings it; round 3 sends Darts on orbits the pilot can redirect; its round-5 boss is fought around the well. Cryo (freeze: cold channels scale the helm to 0.35): round 1 teaches dragging a ship into the cold; round 3 freezes a pack the pilot shatters with one thrown rock; its round-5 boss thaws when it crosses heat. Rename Cryo's bounty trick ore_shotgun (src/data/survivalArenas.js:73) for ice. Build the three secrets listed as stubs in docs/systems/swarm-arenas.md §4, one per room. Past round 30 the course returns null and the old endless ladder runs: after this row, 'Keep going' deals recombined named rounds from the room's own casts. This moves Swarm replays for the two rooms.",
+      "design": "Lagrange and Cryo run the Foundry's cast in the Foundry's order; only a twist line differs (src/data/swarmCourse.js:153, SWARM_COURSE_ROOM_LINES). Give each room its own rounds 1 to 5 (recipe 4; a round 1-10 cast needs a groups recipe and the roster debut must match swarmCastFirstWaveFor). Lagrange (pull: a throat and a well): round 1 teaches letting go of a roped rock so the well slings it; round 3 sends Darts on orbits the pilot can redirect; its round-5 boss is fought around the well. Cryo (freeze: cold channels scale the helm to 0.35): round 1 teaches dragging a ship into the cold; round 3 freezes a pack the pilot shatters with one thrown rock; its round-5 boss thaws when it crosses heat. Rename Cryo's `signatureTrick` `ore_shotgun` (src/data/survivalArenas.js:73) to `shatter_shot` (word: 'Shatter shot'). Build the three secrets listed as stubs in docs/systems/swarm-arenas.md §4, one per room. Past round 30 the course returns null and the old endless ladder runs: after this row, 'Keep going' deals recombined named rounds from the room's own casts. This moves Swarm replays for the two rooms.\nDirector 20 Dec (plans/first-hour/briefs/dir.rounds-foundry.md, plans/first-hour/briefs/dir.rounds-lagrange.md, plans/first-hour/briefs/dir.rounds-cryo.md): rounds 1 to 5 of Lagrange and Cryo are built exactly as the `groups` written in plans/first-hour/briefs/dir.rounds-lagrange.md and plans/first-hour/briefs/dir.rounds-cryo.md, in one per-room override table in src/data/swarmCourseCast.js, `SWARM_ROOM_CASTS = { lagrange_crucible: { [round]: cast }, cryo_drift: { ... } }`, that `swarmCastFor(wave, arenaId)` (:530) reads before the Foundry rows (CONTENT-ROUNDS-ROOM-CASTS-LATE adds four more rounds to it). Lagrange and Cryo round 2 are rope rounds like the Foundry's (the lock lesson stays at round 7). This row writes no round words, flourishes or music: CONTENT-ROUNDS-LAGRANGE-1-15 and CONTENT-ROUNDS-CRYO-1-15 do. Its secrets and the past-30 recombination stay as written. Runs after STRUCT-ROOM-COURSE-TABLES (both edit src/data/swarmCourse.js).",
       "check": "own-tree: the three listed tests; npm run -s check:sim:quick; name the moved replays.",
       "deletes": [],
       "firmness": "direct",
@@ -51858,7 +51875,7 @@
         "test/swarm-xp-ramp.test.mjs"
       ],
       "player": "From round eight, and from a patrol that is serious about you, enemies fire missiles with a clear launch flash and tone. Roll off them, shove them aside, shoot them down, put a rock in the way, or grab them with telekinesis and throw them back.",
-      "design": "Guided weapons exist for the pilot (tracking 'homing' with turnRate and lockTimeS, src/data/weapons.js:238-282 and :470-477) but nothing in the Swarm cast makes the pilot answer one. Call: a missile is a body, so every verb works on it, and the best answer is to send it home (the game's hook: the thing trying to kill you is your ammunition). Missile law for enemy seekers: speed 240, turn 1.4, four seconds of fuel, then it drifts dead and can be roped and swung as a bomb; two gun hits kill it; Shove reverses it onto its owner's side; Pull and Pin hold it; a telekinesis box may include it, and a thrown missile explodes on what it hits for full damage. At most three seekers may be locked on the pilot at once. Swarm: give the Reach-job fighter a seeker pair from the named round at round eight (recipe 4 in docs/BUILD_RECIPES.md); the launch has a muzzle flash, a rising tone and a caption. Its lesson shows the first time a seeker launches on a profile: '[break] — roll off it.' Kiln, when a missile kills its own side: 'Return to sender.' Adventure: the lawful response at heat level three and above adds one seeker pair to the pursuit (src/law/authorityResponse.js), so a chase has teeth and breaking line of sight behind a rock matters. This moves Swarm and Adventure replays.",
+      "design": "Guided weapons exist for the pilot (tracking 'homing' with turnRate and lockTimeS, src/data/weapons.js:238-282 and :470-477) but nothing in the Swarm cast makes the pilot answer one. Call: a missile is a body, so every verb works on it, and the best answer is to send it home (the game's hook: the thing trying to kill you is your ammunition). Missile law for enemy seekers: speed 240, turn 1.4, four seconds of fuel, then it drifts dead and can be roped and swung as a bomb; two gun hits kill it; Shove reverses it onto its owner's side; Pull and Pin hold it; a telekinesis box may include it, and a thrown missile explodes on what it hits for full damage. At most three seekers may be locked on the pilot at once. Swarm: give the Reach-job fighter a seeker pair from the named round at round eight (recipe 4 in docs/BUILD_RECIPES.md); the launch has a muzzle flash, a rising tone and a caption. Its lesson shows the first time a seeker launches on a profile: '[break] — roll off it.' Kiln's 'Return to sender.' when a missile kills its own side is CONTENT-KILN-LINE-BANK's line on swarm:returnToSender (below). Adventure: the lawful response at heat level three and above adds one seeker pair to the pursuit (src/law/authorityResponse.js), so a chase has teeth and breaking line of sight behind a rock matters. This moves Swarm and Adventure replays.\nDirector 20 Dec (plans/first-hour/briefs/dir.ten-moments.md, plans/first-hour/briefs/dir.rounds-foundry.md): (1) Every turned missile (Shove, telekinesis or the Rope) is stamped through `stampPlayerThrow(state, missile)` (src/systems/collisionConsequences.js:164), gets `data.returned = true`, `data.ownerId = state.playerId` and `data.targetId` = the id of the ship that fired it, keeping `data.kind` 'missile' and `turnRate` > 0 (FX-MISSILE-COMES-HOME's lamp finds it by these), and the sim emits `'seeker:turned' { missileId, verb, pos }` once per missile. (2) Enemy seeker bodies carry `data.seeker = true` so the round ledger's `by` reads 'missile'. When a seeker the pilot redirected (roped, shoved, thrown, or drifted dead and struck) kills a hostile, emit `swarm:returnToSender { victimId, missileId }` (SIM-ROUND-LEDGER counts it). (3) The Reach-job fighter that carries the seeker pair from round 8 is `lancer_sniper` (round 26's picket is built on it).",
       "check": "own-tree: the listed tests plus a case where a shoved missile kills its launcher; npm run -s check:sim:quick; name the moved replays.",
       "deletes": [],
       "firmness": "direct",
@@ -52117,7 +52134,7 @@
         "test/foundry-works.test.mjs"
       ],
       "player": "KAEL, who handed over the ship, calls after your first strange find and meets you in Book 3. Kessler has a new line every time the story moves. Nobody repeats themselves inside one visit.",
-      "design": "KAEL is the one friend and the emotional hook of the opening and never appears again (src/data/narrative.js:44). Named contacts speak from registers of six lines (src/data/barks.js:1589-1601), so a second visit repeats the first, and one person is described in five files (Kessler: stationResidents.js, narrative.js, embodiedDialogue.js CONTACT_CARDS, barks.js, CHARACTER_INTERRUPTS). Build. 1. One sheet per named character in src/data/stationResidents.js (who they are, what they want, their register, their portrait); the other four files read it. 2. State-keyed lines: for Kessler, KAEL, the Helios dockmaster and the first fence, one line per story beat reached and one per notable thing the pilot did (first kill in Helios, first fine, first relic, first claim), chosen before any register line; a line is not reused within a visit. 3. KAEL's arc in three calls: after the first relic ('You found one. Don't weigh it at a station.'), a warning before Book 2's customs scale, and a meeting at the bar in Book 3 where the pilot learns what happened to the last crew. 4. The seven encounter characters (Morrow, Vesper, Bracket, Ravel, Solstice, Rubric, Ruckus) each get one line that ties them to the weight conspiracy. Lines follow the voice in build_map.md; character recipe: docs/BUILD_RECIPES.md world recipe 3.",
+      "design": "KAEL is the one friend and the emotional hook of the opening and never appears again (src/data/narrative.js:44). Named contacts speak from registers of six lines (src/data/barks.js:1589-1601), so a second visit repeats the first, and one person is described in five files (Kessler: stationResidents.js, narrative.js, embodiedDialogue.js CONTACT_CARDS, barks.js, CHARACTER_INTERRUPTS). Build. 1. One sheet per named character in src/data/stationResidents.js (who they are, what they want, their register, their portrait); the other four files read it. 2. State-keyed lines: for Kessler, KAEL, the Helios dockmaster and the first fence, one line per story beat reached and one per notable thing the pilot did (first kill in Helios, first fine, first relic, first claim), chosen before any register line; a line is not reused within a visit. 3. KAEL's arc in three calls: after the first relic ('You found one. Don't weigh it at a station.'), a warning before Book 2's customs scale, and a meeting at the bar in Book 3 where the pilot learns what happened to the last crew. 4. The seven encounter characters (Morrow, Vesper, Bracket, Ravel, Solstice, Rubric, Ruckus) each get one line that ties them to the weight conspiracy. Lines follow the voice in build_map.md; character recipe: docs/BUILD_RECIPES.md world recipe 3.\nDirector 20 Dec (plans/first-hour/briefs/dir.ten-moments.md): the Helios dockmaster's first-claim line (item 2) is said on the first undock after the pilot's claim starts running: \"That's your rock lit up. Keep it that way.\"",
       "check": "own-tree: the bark and resident tests the inserter lists; npm run -s check:player-facing-labels.",
       "deletes": [],
       "firmness": "vision",
@@ -52145,7 +52162,9 @@
       "serialOn": [
         "replays"
       ],
-      "dependsOn": [],
+      "dependsOn": [
+        "PLAY-DROPPED-POD"
+      ],
       "files": [
         "src/data/sectorActivityPockets.js",
         "src/systems/encounterDirector.js",
@@ -52159,7 +52178,7 @@
         "test/r2-vig-03.test.mjs"
       ],
       "player": "In the first ten minutes outside the dock a hauler with a snapped tow asks for a pull, a miner is being leaned on by a pirate skiff, and the patrol greets you by name after your first job. Help, ignore or rob them: each remembers.",
-      "design": "Helios holds four authored working ships and up to four ambient (src/data/sectorActivityPockets.js:829-926); none reacts to the pilot beyond fleeing gunfire, staged scenes do not start during the opening settle, and no ship in the first sector has a want the pilot can change. Build four small scenes on the staged-scene tech the lived rotations use (src/data/encounters/401-412), each started by flying near it, never by a menu. 1. The hauler's tow has snapped: rope its drifting load to the dock arm for 200 cr and standing with the Drift; or keep the load (theft, and the fence will buy it). 2. A Crimson Reach skiff is taking a toll from the miner at the far rock field: drive it off (the first optional fight in Adventure), pay the toll for him, or take a cut. 3. The Concord patrol hails the pilot by ship name after the first turned-in job; after a first offence the same pilot says so. 4. The salvor races the pilot to the first wreck and drops half its cut if pressed (the scavenger rule already exists in salvage). Three named pilots recur across these, with one line keyed to what the pilot last did to them (src/systems/aceMemory.js). Rename the 'Tutorial Beacon' place to the Pilot Buoy. Ashfall, Veil and Orcus have zero ambient traffic (src/data/sectors.js:1296, 1407): give each one hand-placed resident crew. This moves Adventure replays.",
+      "design": "Helios holds four authored working ships and up to four ambient (src/data/sectorActivityPockets.js:829-926); none reacts to the pilot beyond fleeing gunfire, staged scenes do not start during the opening settle, and no ship in the first sector has a want the pilot can change. Build four small scenes on the staged-scene tech the lived rotations use (src/data/encounters/401-412), each started by flying near it, never by a menu. 1. The opener's dropped pod: the load is the pod PLAY-DROPPED-POD drops (`data.raidRole === 'pod'`) and its hauler is Orla Fenn of the Lark. Roped to the Helios dock arm it pays 200 cr with the receipt \"Orla's load. 200 cr.\" and standing with the Drift; keeping the pod stays legal. Do not spawn a second snapped-tow load. 2. A Crimson Reach skiff is taking a toll from the miner at the far rock field: drive it off (the first optional fight in Adventure), pay the toll for him, or take a cut. 3. The Concord patrol hails the pilot by ship name after the first turned-in job; after a first offence the same pilot says so. 4. The salvor races the pilot to the first wreck and drops half its cut if pressed (the scavenger rule already exists in salvage). Three named pilots recur across these, with one line keyed to what the pilot last did to them (src/systems/aceMemory.js). Rename the 'Tutorial Beacon' place to the Pilot Buoy. Ashfall, Veil and Orcus have zero ambient traffic (src/data/sectors.js:1296, 1407): give each one hand-placed resident crew. This moves Adventure replays.",
       "check": "own-tree: the encounter tests the inserter lists; npm run -s check:sim:quick; name the moved replays.",
       "deletes": [],
       "firmness": "vision",
@@ -52205,7 +52224,7 @@
         "test/ruud.test.mjs"
       ],
       "player": "Inside the first hour the pilot cuts a humming coil out of a dead hull near Helios, fits it, and from then on a taut Rope shocks whatever flies through it. Kessler goes quiet when he sees it. The scale at the dock reads wrong.",
-      "design": "Owner, 20 December: old alien technology, pure or reverse-engineered, enters the game and grants the powers. Today the story is paperwork and weights and nothing in it gives a power; the four alien grants are stat modules (ALIEN_UNIQUE_GRANTS, src/data/alienEcology.js:1177-1190) found in tier 2 to 4 sectors, and a Helios pilot meets one drifter (src/systems/alienEcology.js:587). The spine, recorded in design/overhaul/05_ADVENTURE.md: the old technology is matter that weighs more near other pieces of itself. That is why Contract 47-A's cargo does not match the scale, why the pilot's ship can move anything (its Rope core is a piece of it), and why a parolee was handed that ship. A relic is a found piece; fitting one changes what one power does. No new currency and no new tree: a relic rides the power it changes and is listed under that power on the Rig. Build the first one. 1. Move the 'relay_severed' beat that grants mod_resonant_massline_m to an authored dead hull one flight from Helios (the Ceres-side rock field), marked by a clue the pilot can see: loose rocks hang in a line toward it. 2. Cutting the coil free is done with the verbs: rope the housing and pull, or throw a rock through it. 3. Fitted, the Filament makes a taut Rope a live wire: a hostile crossing the line between the pilot and what they are roped to is stunned 0.8 s and takes a Wasp shot's damage for each quarter second of contact; the cable shows a white core (PLAY-ROPE-TELLS owns the look). 4. Reveal through the discovery plate, then KAEL's call (CONTENT-PEOPLE-RETURN). 5. The same Filament is a Swarm legendary so the Pit is the shop window. Grants stay once per save through grantAlienUnique. Recipe 8 (power and bend) and world recipe 12 (saved field). This moves replays.",
+      "design": "Owner, 20 December: old alien technology, pure or reverse-engineered, enters the game and grants the powers. Today the story is paperwork and weights and nothing in it gives a power; the four alien grants are stat modules (ALIEN_UNIQUE_GRANTS, src/data/alienEcology.js:1177-1190) found in tier 2 to 4 sectors, and a Helios pilot meets one drifter (src/systems/alienEcology.js:587). The spine, recorded in design/overhaul/05_ADVENTURE.md: the old technology is matter that weighs more near other pieces of itself. That is why Contract 47-A's cargo does not match the scale, why the pilot's ship can move anything (its Rope core is a piece of it), and why a parolee was handed that ship. A relic is a found piece; fitting one changes what one power does. No new currency and no new tree: a relic rides the power it changes and is listed under that power on the Rig. Build the first one. 1. Move the 'relay_severed' beat that grants mod_resonant_massline_m to an authored dead hull one flight from Helios (the Ceres-side rock field), marked by a clue the pilot can see: loose rocks hang in a line toward it. 2. Cutting the coil free is done with the verbs: rope the housing and pull, or throw a rock through it. 3. Fitted, the Filament makes a taut Rope a live wire: a hostile crossing the line between the pilot and what they are roped to is stunned 0.8 s and takes a Wasp shot's damage for each quarter second of contact; the white core is FX-LIVE-WIRE's look, not this row's. 4. Reveal through the discovery plate, then KAEL's call (CONTENT-PEOPLE-RETURN). 5. The same Filament is a Swarm legendary so the Pit is the shop window. Grants stay once per save through grantAlienUnique. Recipe 8 (power and bend) and world recipe 12 (saved field). This moves replays.\nDirector 20 Dec (plans/first-hour/briefs/dir.ten-moments.md): `'tether:latched'` carries `liveWire: true` when the pilot owns `mod_resonant_massline_m`, and that latch also emits `'relic:liveWireArmed' { targetId }`; every stun emits `'relic:liveWireShock' { targetId, pos, ownerId }`. FX-LIVE-WIRE draws and voices both.",
       "check": "own-tree: node --test test/relic-filament-live-wire.test.mjs (a hostile crossing a taut fitted Rope is stunned; an unfitted Rope does nothing) plus the listed tests; npm run -s check:sim:quick; name the moved replays.",
       "deletes": [],
       "firmness": "vision",
@@ -52491,7 +52510,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 27,
+      "priority": 14,
       "seat": "codex",
       "budgetMin": 110,
       "parallelSafe": true,
@@ -52518,7 +52537,8 @@
         "FND:FX-DOCK-APPROACH"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Director 20 Dec (plans/first-hour/briefs/dir.first-ten-minutes.md): priority 27 becomes 14; this is the 5:00 beat of the first ten minutes."
       ],
       "outcome": "The last three seconds into a berth are flown for you: the bay lights lead the ship in, clamps catch the hull, and the station screens rise out of the bay itself. Leaving plays it backward and hands the stick over already moving."
     },
@@ -52551,7 +52571,7 @@
         "test/night-p08.test.mjs"
       ],
       "player": "The Hitch reels faster than anything. The Pelican drops its cargo pods as weights and wedges. The Wasp has a short burn that others lack. Buying a ship changes how you fight, not only how much you carry.",
-      "design": "Fifteen hulls differ by numbers and slot layout; docs/systems/ships.md section 4 lists 'one signature rule per hull' as decided and not built, and the first purchase (the Pelican, 12,000) is only a bigger hold. Build the signature rule for the four hulls a new pilot can reach, taking each rule from ships.md section 4 where one is written. Where none is written, use these. Hitch: the Rope reels thirty percent faster and the latch kick is a third stronger. Pelican: cargo pods can be released one at a time as physical bodies (a dropped pod is a weight to rope, a wedge in a gap, or bait), and re-collected. Wasp: a 1.5 s afterburner on a 6 s cooldown. Hawser: tows two bodies on two lines. Each rule is one line on the ship's shop card in plain words and is shown by something on the hull (a bigger spool, pod racks, a burner can, twin winches). The rule lives in the hull's row in src/data/ships.js and is read by the system that owns the verb; no hull-id checks scattered through systems. This moves replays for the hulls changed.",
+      "design": "Fifteen hulls differ by numbers and slot layout; docs/systems/ships.md section 4 lists 'one signature rule per hull' as decided and not built, and the first purchase (the Pelican, 12,000) is only a bigger hold. Build the signature rule for the four hulls a new pilot can reach, taking each rule from ships.md section 4 where one is written. Where none is written, use these. Hitch: the Rope reels thirty percent faster and the latch kick is a third stronger. Pelican: cargo pods can be released one at a time as physical bodies (a dropped pod is a weight to rope, a wedge in a gap, or bait), and re-collected. Wasp: a 1.5 s afterburner on a 6 s cooldown. Hawser: tows two bodies on two lines. Each rule is one line on the ship's shop card in plain words and is shown by something on the hull (a bigger spool, pod racks, a burner can, twin winches). The rule lives in the hull's row in src/data/ships.js and is read by the system that owns the verb; no hull-id checks scattered through systems. This moves replays for the hulls changed.\nDirector 20 Dec (plans/first-hour/briefs/dir.ten-moments.md): each of the four hulls this row gives a rule also gets a `signatureLine` string on its row in src/data/ships.js (eight words or fewer, said by the hull's maker over the radio), exactly: Pelican \"Mouth open. Feed her rocks.\"; Hitch \"Short Rope, strong pull.\"; Wasp \"Light. Mean. Don't look back.\"; Hawser \"She tows what you can't.\" PLAY-HULL-ROLLOUT reads it and says nothing for a hull without one.",
       "check": "own-tree: the ship and flight tests the inserter lists plus one case per rule; npm run -s check:sim:quick; name the moved replays.",
       "deletes": [],
       "firmness": "direct",
@@ -52891,7 +52911,7 @@
         "test/r2-air-01.test.mjs"
       ],
       "player": "Under the Morrowglass wreck there is now a machinery deck: a hatch in the hull floor opens onto a hall below the lane. Old saves of the wreck load exactly as they were, with the hatch shut.",
-      "design": "Step one of the first deep place (design: plans/first-hour/briefs/fh2.refvid.09-lower-machinery-deck.md; read its layout section first). Build: 1. The depth box for the wreck (SIM-HEIGHT-STATE) and the static shell of the lower deck: walls, floor, the two hatch leaves and the fixed positions the brief lists. Add them in layout.js after the existing random draws so every existing seed lays out the upper wreck exactly as before. 2. The whole wing must fit under MAX_EXPEDITION_BODIES = 40 (layout.js:6): count the rows and say the number in the receipt. 3. The model and save gain one optional, versioned record for the lower-deck job, absent on old saves; a migration and an old-save fixture prove an older Morrowglass loads with the wing closed (world recipe 12). 4. Marks on the hull that point the way down are stencil arrows and a numeral, never rings or circles. 5. Where the brief says Line, the game says Rope.",
+      "design": "Step one of the first deep place (design: plans/first-hour/briefs/fh2.refvid.09-lower-machinery-deck.md; read its layout section first). Build: 1. The depth box for the wreck (SIM-HEIGHT-STATE) and the static shell of the lower deck: walls, floor, the two hatch leaves and the fixed positions the brief lists. Add them in layout.js after the existing random draws so every existing seed lays out the upper wreck exactly as before. 2. The whole wing must fit under MAX_EXPEDITION_BODIES = 40 (layout.js:6): count the rows and say the number in the receipt. 3. The model and save gain one optional, versioned record for the lower-deck job, absent on old saves; a migration and an old-save fixture prove an older Morrowglass loads with the wing closed (world recipe 12). 4. Marks on the hull that point the way down are stencil arrows and a numeral, never rings or circles. 5. Where the brief says Line, the game says Rope.\nDirector 20 Dec (plans/first-hour/briefs/dir.ten-moments.md): the hatch emits `'underdeck:hatchOpened' { siteId, pos }` once, when it opens for the pilot (FX-BELOW-THE-LANE plays the grind on it). A body's height is `entity.pos.y` (SIM-HEIGHT-STATE); there is no `entity.alt` field.",
       "check": "own-tree: the derelict expedition tests the inserter lists plus an old-save fixture; npm run -s check:sim:quick; name any moved replay (existing seeds must not move).",
       "deletes": [],
       "firmness": "vision",
@@ -53257,7 +53277,7 @@
         "test/look-moods.test.mjs"
       ],
       "player": "Ceres has the Cathedral, and at its mouth the Mill: mined-out rock halves grinding past each other with a gap that opens once a turn. Vesta has the Furnace Crown, and off its lip the Pour: a river of slag falling into the dark below the lane. Each other sector gets the wonder its canon names.",
-      "design": "A world is remembered by its landmarks. Rule for a wonder: it moves, it can be seen from the arrival gate, the pilot can fly to it and touch it, and one verb does something to it. The wonders are already named, one per sector, in docs/worldbuilding/sheets/worlds/sector-wonders.md: build those, never a new one. Build two now, by the place recipe (world recipe 4). Ceres, the Cathedral (an ore-hollowed rock the size of a station, cut into vaults by sixty years of crews). Its mouth is the Mill: six cut-off rock halves on a slow shared orbit that pass close enough to grind sparks; a gap opens once per turn that a ship can thread into the first vault, and a roped rock fed into the grind is crushed into ore the pilot can collect. The vaults beyond are a later deep place. Vesta, the Furnace Crown (a ring of foundry stacks venting light like a crown on fire). Off its lip runs the Pour: a wide fall of glowing slag dropping below the lane, lighting everything near it orange; a body thrown into it is gone, and the fall marks the way down for a later deep place. Each wonder gets a chart mark, one bark from a local, and a still. For the other sectors, take the wonder the canon table names and give it motion and a verb by the same rule; one job per sector, copied from this row. Collision proxies and frame cost recorded.",
+      "design": "A world is remembered by its landmarks. Rule for a wonder: it moves, it can be seen from the arrival gate, the pilot can fly to it and touch it, and one verb does something to it. The wonders are already named, one per sector, in docs/worldbuilding/sheets/worlds/sector-wonders.md: build those, never a new one. Build Vesta now, by the place recipe (world recipe 4). The Ceres wonder is split out (director 20 Dec, plans/first-hour/briefs/dir.ten-moments.md): SIM-THE-MILL builds the Mill, FX-MILL-HALVES-LOOK dresses its six halves and CONTENT-ONE-CATHEDRAL gives the place its one name, the Cathedral; do not build Ceres here. Vesta, the Furnace Crown (a ring of foundry stacks venting light like a crown on fire). Off its lip runs the Pour: a wide fall of glowing slag dropping below the lane, lighting everything near it orange; a body thrown into it is gone, and the fall marks the way down for a later deep place. Each wonder gets a chart mark, one bark from a local, and a still. For the other sectors, take the wonder the canon table names and give it motion and a verb by the same rule; one job per sector, copied from this row. Collision proxies and frame cost recorded.",
       "check": "world-stills of each wonder from the gate and up close, opened; own-tree the sector anchor tests the inserter lists; frame time recorded.",
       "deletes": [],
       "firmness": "vision",
@@ -53363,7 +53383,9 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [],
+      "dependsOn": [
+        "SIM-SEEKERS-ANSWERED"
+      ],
       "files": [
         "src/audio/audioSystem.js",
         "src/audio/combatVerbCues.js",
@@ -53377,7 +53399,7 @@
         "test/hit-voice.test.mjs"
       ],
       "player": "The Rope launch has its own crack and whoosh. Stopping time pulls the whole mix under water and lets it back with a snap. An incoming missile is a rising tone from its bearing. A hit sounds different on plate, rock and hull.",
-      "design": "Sound plan: design/overhaul/09_SOUND.md. Build the missing voices by the sound cue recipe (world recipe 9); every one carries a caption. 1. Rope: a release crack and a whoosh scaled by the stored launch, distinct from the latch. 2. Telekinesis: on stop, a half-second downward sweep and a low-pass over everything but the pilot's own cues; on resume, a snap back; held bodies hum by mass. 3. Seeker inbound: a positional rising tone from the missile's bearing whose pitch tracks time to impact, peaking in the break window (PLAY-BREAK-ROLL). 4. Impacts by surface: plate rings, rock cracks dull, hull thuds with a short metallic tail; a thrown body scraping a wall grinds for as long as the contact lasts. 5. A damaged engine below 15 percent hull runs rough (FX-DAMAGE-SHOWS). 6. Being pulled out of a jump: 'jump:interdictionWarning' is SILENT today (combatVerbCues.js:189); give it a groan from the pull's direction. 7. Leave the other SILENT rows silent: their reasons are sound (each would double a voice). Voice budget: these are 'player' or 'hero' class (src/audio/voiceBudget.js:38) and may never be stolen by ambience.",
+      "design": "Sound plan: design/overhaul/09_SOUND.md. Build the missing voices by the sound cue recipe (world recipe 9); every one carries a caption. 1. Rope: a release crack and a whoosh scaled by the stored launch, distinct from the latch. 2. Telekinesis: on stop, a half-second downward sweep and a low-pass over everything but the pilot's own cues; on resume, a snap back; held bodies hum by mass. 3. Seeker inbound: a positional rising tone from the missile's bearing whose pitch tracks time to impact, peaking in the break window (PLAY-BREAK-ROLL). On `'seeker:turned' { missileId, verb, pos }` (SIM-SEEKERS-ANSWERED) the inbound tone for that missile stops at once and a falling two-note chirp plays at `pos`, caption 'Missile turned'. 4. Impacts by surface: plate rings, rock cracks dull, hull thuds with a short metallic tail; a thrown body scraping a wall grinds for as long as the contact lasts. 5. A damaged engine below 15 percent hull runs rough (FX-DAMAGE-SHOWS). 6. Being pulled out of a jump: 'jump:interdictionWarning' is SILENT today (combatVerbCues.js:189); give it a groan from the pull's direction. 7. Leave the other SILENT rows silent: their reasons are sound (each would double a voice). Voice budget: these are 'player' or 'hero' class (src/audio/voiceBudget.js:38) and may never be stolen by ambience.",
       "check": "own-tree: node --test test/fb-every-cue-captioned.test.mjs test/audio-recipe-integrity.test.mjs test/combat-verb-cues.test.mjs; listen once to each cue.",
       "deletes": [],
       "firmness": "direct",
@@ -53403,7 +53425,9 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [],
+      "dependsOn": [
+        "PLAY-OUTLAW-HOUR"
+      ],
       "files": [
         "src/audio/scoreDirector.js",
         "src/audio/audioSystem.js",
@@ -53416,7 +53440,7 @@
         "test/hit-voice.test.mjs"
       ],
       "player": "A round opens on drums alone, the bass comes in when the room fills, the lead arrives with the pilot’s first chain, a boss brings its own figure, and the round ends on a fill and a held chord through the breath.",
-      "design": "The score director exists with pit phases title, round, boss and run over (src/audio/scoreDirector.js:331) and hero ducking; what it lacks is arrangement inside a round. Build stems and rules, by the music recipe (world recipe 10). 1. Four layers per room: pulse, bass, harmony, lead. Pulse always; bass at half the round's cast alive; harmony when the pilot holds two or more level-up cards; lead while a combo or chain is live and for four bars after. 2. Intensity is driven by facts the round already publishes (hostiles alive, pilot hull, combo live), never by a timer. 3. Round clear: a one-bar drum fill into a held chord that lasts through the breath; the next round's pulse picks up on the downbeat. 4. Each boss has a four-note figure on the lead that plays on arrival and inverts when it dies. 5. Each room has its own instrument on the lead: Foundry struck metal, Cryo glass, Lagrange a bowed tone. 6. Adventure: sector bed plus a danger layer that enters with heat or a hostile inside gun range and leaves eight seconds after. 7. Everything is bar-quantised; no layer cuts mid-note. The stems are synthesised by the existing recipes for now. Note for the owner in the receipt: a composer or licensed tracks are the step after this, and this arrangement is what they would plug into.",
+      "design": "The score director exists with pit phases title, round, boss and run over (src/audio/scoreDirector.js:331) and hero ducking; what it lacks is arrangement inside a round. Build stems and rules, by the music recipe (world recipe 10). 1. Four layers per room: pulse, bass, harmony, lead. Pulse always; bass at half the round's cast alive; harmony when the pilot holds two or more level-up cards; lead while a combo or chain is live and for four bars after. 2. Intensity is driven by facts the round already publishes (hostiles alive, pilot hull, combo live), never by a timer. 3. Round clear: a one-bar drum fill into a held chord that lasts through the breath; the next round's pulse picks up on the downbeat. 4. Each boss has a four-note figure on the lead that plays on arrival and inverts when it dies. 5. Each room has its own instrument on the lead: Foundry struck metal, Cryo glass, Lagrange a bowed tone. 6. Adventure: sector bed plus a danger layer that enters with heat or a hostile inside gun range and leaves eight seconds after. 7. Everything is bar-quantised; no layer cuts mid-note. The stems are synthesised by the existing recipes for now. Note for the owner in the receipt: a composer or licensed tracks are the step after this, and this arrangement is what they would plug into.\nDirector 20 Dec (plans/first-hour/briefs/dir.ten-moments.md): on PLAY-OUTLAW-HOUR's escape event (`heat:escaped`) the Adventure danger layer (item 6) cuts at the next bar and the sector bed plays alone for 4 bars before the sector arrangement returns.",
       "check": "own-tree: the score director tests the inserter lists plus cases for each layer's entry rule; listen through one round and one boss.",
       "deletes": [],
       "firmness": "direct",
@@ -53458,7 +53482,7 @@
         "test/swarm-course.test.mjs"
       ],
       "player": "Kiln comments on what the pilot actually did: a missile thrown back, a redraw, a skipped card, a near miss, a bank shot kill, a boss dropped with its own gun. Eight words or fewer, never the same line twice in a run.",
-      "design": "Kiln's lines live in at least seven owners with no single table (swarmBossTricks, swarmCourse, survivalAnnounce, plants, survivalArena, swarmJuice, voiceArbiter). Build one table in src/data/barks.js keyed by event, with at least six lines per event, and move every existing Kiln line into it; the seven owners ask the table. Voice (build_map.md 'The voice'): a fight promoter who has seen everything, dry, never cheering, never explaining. Eight words or fewer. New events to cover: missile returned ('Return to sender.'), redraw ('Picky. I like picky.'), skipped card ('Suit yourself.'), near miss ('Closer than your lawyer got.'), bank kill ('Off the wall. Counted.'), thrown enemy kills enemy ('They do your work for you.'), boss killed with its own weapon, first relic card, pilot at one hull pip, a clean round, a round won without firing. No line repeats within a run (seeded pick from state.rng, remembered on the run). One line at a time through the single attention owner (STRUCT-ONE-VOICE). Text only; change no ids.",
+      "design": "Kiln's lines live in at least seven owners with no single table (swarmBossTricks, swarmCourse, survivalAnnounce, plants, survivalArena, swarmJuice, voiceArbiter). Build one table in src/data/barks.js keyed by event, with at least six lines per event, and move every existing event-keyed Kiln line into it; the owners ask the table. Round-keyed lines (a round row's twist, kiln.turn and kiln.clear in src/data/swarmCourse.js) stay on the round rows: do not move them. Voice (build_map.md 'The voice'): a fight promoter who has seen everything, dry, never cheering, never explaining. Eight words or fewer. New events to cover: missile returned ('Return to sender.', one row keyed on both swarm:returnToSender and the run's first thrown Dart kill; skipped in Swarm round 26, whose turn line says it), redraw ('Picky. I like picky.'), skipped card ('Suit yourself.'), near miss ('Closer than your lawyer got.'), bank kill ('Off the wall. Counted.'), thrown enemy kills enemy ('They do your work for you.'), boss killed with its own weapon ('Killed by its own gun. Poetry.'), boss spoil bolted on ('Wear it. It's still warm.'), first relic card, pilot at one hull pip, a clean round, a round won without firing. No line repeats within a run (seeded pick from state.rng, remembered on the run). One line at a time through the single attention owner (STRUCT-ONE-VOICE). Text only; change no ids.\nDirector 20 Dec (plans/first-hour/briefs/dir.first-ten-minutes.md, plans/first-hour/briefs/dir.ten-moments.md, plans/first-hour/briefs/dir.card-set.md, plans/first-hour/briefs/dir.rounds-foundry.md): (a) The run's first thrown kill, keyed by what was thrown, each spoken once per run: crate 'Shipping and handling.'; rock 'Rocks are free. Hulls aren't.'; Wasp 'That was his friend.'; Dart 'Return to sender.' (the same bank row as the missile line above, not a second one). (b) 'They do your work for you.' stays on the carom (hero:beat cause caromKill, SIM-CAROM-HERO-BEAT) but never on the run's first thrown Wasp kill, which says 'That was his friend.' (c) Under a `legendaryTaken` key: the twelve 'Kiln, on the pick' lines and the Deposit use line written in plans/first-hour/briefs/dir.card-set.md Part D, each spoken once, when that card is taken.",
       "check": "npm run -s check:player-facing-labels; own-tree: the bark tests the inserter lists plus a no-repeat case; read every new line aloud once.",
       "deletes": [],
       "firmness": "direct",
@@ -53484,7 +53508,9 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [],
+      "dependsOn": [
+        "PLAY-HULL-ROLLOUT"
+      ],
       "files": [
         "src/audio/audioSystem.js",
         "src/audio/fieldAudio.js",
@@ -53497,7 +53523,7 @@
         "test/next-wave-nxi-208.test.mjs"
       ],
       "player": "The Foundry hums and drips sparks with a loudspeaker clerk somewhere far off. Cryo creaks and the cold front cracks like a lake. Lagrange has a pull you can hear grow as you drift toward the core. Helios dock is radio chatter and clamps.",
-      "design": "Rooms differ to the eye and sound the same. Build one ambient bed and two or three positional details per place, by the sound cue recipe (world recipe 9), all in the 'ambience' voice class so a fight always wins the budget. Foundry: low plant hum, spark showers off the crane rail between drops, a distant loudspeaker reading clerk lines every forty seconds (text from the clerk register, captioned). Cryo: ice creak bed, a sharp crack that travels along the cold front as it advances, the hot wreck's tick. Lagrange: a tone whose pitch and loudness follow the pilot's distance to the core, so the pull is heard before it is felt. Helios dock: clamp clacks, tug radio, a signal chime on each departure. Each bed fades over one second on a room change and ducks 6 dB under any hero cue.",
+      "design": "Rooms differ to the eye and sound the same. Build one ambient bed and two or three positional details per place, by the sound cue recipe (world recipe 9), all in the 'ambience' voice class so a fight always wins the budget. Foundry: low plant hum, spark showers off the crane rail between drops, a distant loudspeaker reading clerk lines every forty seconds (text from the clerk register, captioned). Cryo: ice creak bed, a sharp crack that travels along the cold front as it advances, the hot wreck's tick. Lagrange: a tone whose pitch and loudness follow the pilot's distance to the core, so the pull is heard before it is felt. Helios dock: clamp clacks, tug radio, a signal chime on each departure. Each bed fades over one second on a room change and ducks 6 dB under any hero cue.\nDirector 20 Dec (plans/first-hour/briefs/dir.ten-moments.md): Claim accent: within 700 wu of the pilot's claimed rock while its machine runs, a drill-grind accent every 5 s played at the rock's position (`play(id, { position })`), silent when the works starve. On `hull:rollout { defId }` (PLAY-HULL-ROLLOUT emits it on the first undock in a newly bought hull) play a two-tone yard horn instead of the undock clunk.",
       "check": "own-tree: node --test test/audio-recipe-integrity.test.mjs test/fb-every-cue-captioned.test.mjs; listen once in each place.",
       "deletes": [],
       "firmness": "direct",
@@ -53581,7 +53607,7 @@
         "test/ai-core-pace.test.mjs"
       ],
       "player": "After the Maw dies, the next round begins with the Maw's own gun on the pilot's ship, loud and overpowered, and it burns out when that round ends. Every boss leaves one.",
-      "design": "The game's hook, at the scale of a boss: the thing that was trying to kill you becomes your ammunition. The bench already offers a BOSS SPOILS take (src/systems/survivalDraft.js:342, read from state.stunts.rewards). Extend it: each boss row gains one spoil, a one-round borrowed weapon that is the boss's signature attack scaled for the pilot. Yardmaster: the crane hook, which grabs and flings the nearest heavy on a cooldown. Iron Maw: the intake, a held pull that swallows small ships and spits them as shot. Foreman: a mirror plate that returns the next three volleys. Corsair Wing: two wingmen who fly the pilot's flanks for the round. Regent: the furnace lance. The spoil arms at the start of the next round, shows as one glowing fitting on the hull and one line on the glass, and is removed at that round's end with a burn-out puff; it never persists and never appears in Adventure. Each is built from parts the boss already has (recipe 6 and recipe 7). This moves Swarm replays past round 10.",
+      "design": "The game's hook, at the scale of a boss: the thing that was trying to kill you becomes your ammunition. The bench already offers a BOSS SPOILS take (src/systems/survivalDraft.js:342, read from state.stunts.rewards). Extend it: each boss row gains one spoil, a one-round borrowed weapon that is the boss's signature attack scaled for the pilot. Yardmaster: the crane hook, which grabs and flings the nearest heavy on a cooldown. Iron Maw: the intake, a held pull that swallows small ships and spits them as shot. Foreman: a mirror plate that returns the next three volleys. Corsair Wing: two wingmen who fly the pilot's flanks for the round. Regent: the furnace lance. The spoil arms at the start of the next round, shows as one glowing fitting on the hull and one line on the glass, and is removed at that round's end with a burn-out puff; it never persists and never appears in Adventure. Each is built from parts the boss already has (recipe 6 and recipe 7). This moves Swarm replays past round 5.\nDirector 20 Dec (plans/first-hour/briefs/dir.ten-moments.md): spoils start with the round-5 Iron Maw (its intake), not round 10. The spoil breaks off the wreck as a body (`spawnPayloadEntity`, src/combat/industrialBeam.js:172, `payloadType: 'boss_spoil'`); roping it (`'tether:latched'` with its id) or flying into it during the breath bolts it on; an untouched spoil flies to the pilot at the next round start. The Anvil gets a spoil too: its hammer plate, a Shove that knocks back twice as far. Kiln's 'Wear it. It's still warm.' on the bolt-on is CONTENT-KILN-LINE-BANK's.",
       "check": "own-tree: node --test test/swarm-first-bench.test.mjs plus one case per spoil (arms, works, expires); npm run -s check:sim:quick; name the moved replays.",
       "deletes": [],
       "firmness": "vision",
@@ -53609,7 +53635,9 @@
       "serialOn": [
         "replays"
       ],
-      "dependsOn": [],
+      "dependsOn": [
+        "SIM-ROUND-LEDGER"
+      ],
       "files": [
         "src/systems/swarmCourseTwists.js",
         "src/data/swarmCourse.js",
@@ -53623,7 +53651,7 @@
         "test/swarm-course.test.mjs"
       ],
       "player": "Every named round has an intended answer. Solve it that way and the breath after the round stamps one line, 'You stole the singer.', with a small Scrap flourish. Run Over lists the tricks beaten clean.",
-      "design": "Rounds 6 to 29 each teach or test one idea, and nothing tells the pilot they found it. Build: each named round's data row (src/data/swarmCourse.js) gains a flourish: a plain test over facts the round already publishes (the Choir's singer died before any halo'd ship; no freight was hit in Rush Hour; the thief was killed carrying; the chain was cut at the heavy), a line of six words or fewer in the past tense, and a Scrap bonus of a tenth of the round's base pay. The twist module reports the test at round end; one stamp shows in the breath (the breath owner is fh2-gap-between-round-plate), through the single attention owner, never during the fight. Run Over lists the stamps under 'Clean' (PLAY-BETWEEN-RUNS owns that plate: add a row, do not re-lay it out). A flourish never penalises: missing it shows nothing. Tests use the real round path, never a hand-set field. This moves Swarm pay and therefore replays.",
+      "design": "Rounds 6 to 29 each teach or test one idea, and nothing tells the pilot they found it. Build: each named round's data row (src/data/swarmCourse.js) gains a flourish: a plain test over facts the round already publishes (the Choir's singer died before any halo'd ship; no freight was hit in Rush Hour; the thief was killed carrying; the chain was cut at the heavy), a line of six words or fewer in the past tense, and a Scrap bonus of a tenth of the round's base pay. The test runs at round end on `swarm:roundFacts` (below); one stamp shows in the breath (the breath owner is fh2-gap-between-round-plate), through the single attention owner, never during the fight. Run Over lists the stamps under 'Clean' (PLAY-BETWEEN-RUNS owns that plate: add a row, do not re-lay it out). A flourish never penalises: missing it shows nothing. Tests use the real round path, never a hand-set field. This moves Swarm pay and therefore replays.\nDirector 20 Dec (plans/first-hour/briefs/dir.rounds-foundry.md Part A4 and Part C): it evaluates `course.flourish.test(facts)` on `swarm:roundFacts` (SIM-ROUND-LEDGER publishes the facts) and pays a tenth of the round's base pay. Its proving cases are rounds 16 (Rush Hour) and 23 (The Choir), exactly as written in plans/first-hour/briefs/dir.rounds-foundry.md; the other flourishes land in CONTENT-ROUNDS-FOUNDRY-1-15, CONTENT-ROUNDS-FOUNDRY-16-30 and the room sheet jobs, which depend on this row.",
       "check": "own-tree: the twist tests the inserter lists plus one case per flourish through the live round; npm run -s check:sim:quick; name the moved replays.",
       "deletes": [],
       "firmness": "direct",
@@ -53829,7 +53857,7 @@
         "test/feel-feedback.test.mjs"
       ],
       "player": "The final ship of a round dies in a short hold: sound drops, the wreck tumbles clean through the frame, then the room exhales. A boss gets the long version, with its hull coming apart along its seams.",
-      "design": "Every kill has the same weight, including the ones that end things. Build two holds on the hit-pause owner FX-HIT-WEIGHT creates (one owner of slowed presentation; the simulation step is untouched and the pilot keeps control). 1. Round's last kill: 0.35 s at a quarter presentation speed on the killing contact, the mix ducked except the impact, the wreck's tumble continuing through the hold, then the round-clear fill. 2. Boss kill: 0.9 s, the hull splitting along its real fracture seams with seam glow, lamps up (FX-ARENA-REACTS), the boss figure inverted (FX-MUSIC-ARRANGEMENT). 3. The camera does not move unless the pilot moves it; no forced cut, no shake. 4. If the pilot dies in the same instant, Run Over wins and no hold plays. 5. Skippable by any input. 6. Reduced motion shortens both holds by half and keeps the sound.",
+      "design": "Every kill has the same weight, including the ones that end things. Build two holds on the hit-pause owner FX-HIT-WEIGHT creates (one owner of slowed presentation; the simulation step is untouched and the pilot keeps control). 1. Round's last kill: 0.35 s at a quarter presentation speed on the killing contact, the mix ducked except the impact, the wreck's tumble continuing through the hold, then the round-clear fill. 2. Boss kill: 0.9 s, the hull splitting along its real fracture seams with seam glow, lamps up (FX-ARENA-REACTS), the boss figure inverted (FX-MUSIC-ARRANGEMENT). 3. The camera does not move unless the pilot moves it; no forced cut, no shake. 4. If the pilot dies in the same instant, Run Over wins and no hold plays. 5. Skippable by any input. 6. Reduced motion shortens both holds by half and keeps the sound.\nDirector 20 Dec (plans/first-hour/briefs/dir.first-ten-minutes.md, plans/first-hour/briefs/dir.ten-moments.md): 7. A third hold: the run's first thrown kill, meaning the first kill of the run whose killing body the pilot released from telekinesis or the Rope (a body carrying the throw stamp `stampPlayerThrow` writes, src/systems/collisionConsequences.js:164). 0.25 s at a quarter presentation speed, drawn only (the simulation step is untouched), centred on the thrown body. Once per run; it obeys R10's 0.8 s cooldown between holds and never stacks with the round's last-kill hold (when both are due on one kill, the last-kill hold plays). SIM-CAROM-HERO-BEAT's 60 ms hero hold and this hold never add: while both live the slower one wins (timeEffects keeps one hold per source, src/render/timeBeats.js), so the first thrown kill reads as one 0.25 s hold. Kiln's words for it are CONTENT-KILN-LINE-BANK's.",
       "check": "A short clip of each hold, opened; own-tree the listed tests including the pilot-dies-too case.",
       "deletes": [],
       "firmness": "direct",
@@ -58275,7 +58303,8 @@
         "FND:DIRECT-SECTOR-PLAY-SHEETS"
       ],
       "leadNotes": [
-        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon.",
+        "Director 20 Dec: the first two hours already spend the Mill and the hatch under the lane (dir.ten-moments.md); every wonder here must be a first-time sight for hours 3 to 40, never a repeat of those."
       ],
       "outcome": "Arriving in a new sector, a player sees something they want to fly to, meets someone who needs something, and leaves knowing where to go next."
     },
@@ -58373,7 +58402,8 @@
         "FND:DIRECT-DEEP-PLACES"
       ],
       "leadNotes": [
-        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon."
+        "Director board, seeded 20 December 2026 (build_map.md 'Director board'). For the largest creative models only: Fable, Opus, GPT Astra, Gemini Neon.",
+        "Director 20 Dec: the first two hours already spend the Mill and the hatch under the lane (dir.ten-moments.md); every wonder here must be a first-time sight for hours 3 to 40, never a repeat of those."
       ],
       "outcome": "The world has places a player finds by looking up or down, each built around one thing that height makes possible, with something worth the trip inside."
     },
@@ -59252,7 +59282,8 @@
       "serialOn": [],
       "dependsOn": [
         "CONTENT-UNDERDECK-SHELL",
-        "PLAY-RISE-DESCEND"
+        "PLAY-RISE-DESCEND",
+        "SIM-HEIGHT-STATE"
       ],
       "files": [
         "src/audio/audioSystem.js",
@@ -59267,8 +59298,8 @@
         "test/audio-mix-direction.test.mjs"
       ],
       "player": "When the pilot sinks through Morrowglass's hatch the open lane drops away to a muffle and the hull rings like a room, and the hatch itself grinds open.",
-      "design": "SIM-HEIGHT-STATE gives every body `entity.alt` (wu, negative below the lane) and `entity.data.depthBoxId`, both on the render table so the main thread reads them in the worker build; CONTENT-UNDERDECK-SHELL emits `underdeck:hatchOpened { siteId, pos }` once when the hatch opens for the pilot (both per the ten-moments brief).\n1. src/audio/audioSystem.js `_updatePlaceContext(now)` (~:10515): directly after `const rt = this.rt, ctx = rt.ctx;` and BEFORE the `if (!ctx || rt._paused || this._motionReduced()) return;` line (every later line returns early in combat, when docked, under reduced motion and outside Helios, and the room must change in all of those) add: `const pl = this.state && this.state.entities && this.state.entities.get(this.state.playerId); const below = !!(pl && Number(pl.alt) < -20 && pl.data && pl.data.depthBoxId); if (below !== (rt._belowLane === true)) { rt._belowLane = below; this._syncEnvironmentMix(!!rt._docked); }`.\n2. src/audio/audioSystem.js `_syncEnvironmentMix(docked)` (:9197): add `class: (!docked && rt._belowLane === true) ? 'hangar' : undefined,` to the object passed to `resolveEnvironmentClass` (src/audio/environmentMix.js :76 returns `input.class` first when it names a room), so below the lane gets the hangar room reverb and the hangar occlusion lowpass already wired below it; once `_belowLane` is false the next call resolves void again. Every other caller of `_syncEnvironmentMix` (docking, undocking) keeps the below-lane room for free because the read is inside it.\n3. src/data/audioRecipes.js, three recipes directly after the `sfx_tether_latch_wave` recipe (~:2185): `{ id: 'sfx_hatch_grind_body', category: 'impact', type: 'noise_filtered', noiseColor: 'brown', baseFreq: 380, filterType: 'lowpass', filterFreq: 380, filterQ: 0.8, gainMult: 0.8, gainEnvelope: { attack: 0.05, decay: 0.6, sustain: 0.6, release: 0.5 } }`, `{ id: 'sfx_hatch_grind_tone', category: 'impact', type: 'oscillator', wave: 'sawtooth', baseFreq: 55, freqSweep: [55, 41], sweepTimeS: 1.1, gainMult: 0.35, filterType: 'lowpass', filterFreq: 600, gainEnvelope: { attack: 0.05, decay: 0.6, sustain: 0.5, release: 0.5 } }`, and `{ id: 'sfx_hatch_grind', twin: 'underdeck:hatchOpened', category: 'impact', type: 'layered', layers: ['sfx_hatch_grind_body', 'sfx_hatch_grind_tone'], gainMult: 1.0 }` (the layered shape `sfx.tetherLatch` ~:2199 uses).\n4. src/audio/combatVerbCues.js `PLAYER_ACTION_CUES` (:88; the event-keyed rows, beside `'tether:latched'` ~:216): add `'underdeck:hatchOpened': 'sfx_hatch_grind',`. Not `COMBAT_VERB_CUES` (:68): test/combat-verb-cues.test.mjs pins that table to its verbs. Do not add it to `VERB_CUE_OWNED_BY`: the table dispatcher (`installCombatVerbCueDispatch`) subscribes it and `playAuthoredVerbCue` plays it at the payload `pos`.\n5. src/audio/recipeCaptions.js `HERO_RECIPE_CAPTIONS` (:22): add `sfx_hatch_grind: Object.freeze({ text: 'A heavy hatch grinds open.', urgency: 'normal', event: 'underdeck:hatchOpened' }),`.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/audio/audioSystem.js,src/data/audioRecipes.js,src/audio/recipeCaptions.js,src/audio/combatVerbCues.js,test/audio-mix-direction.test.mjs -- node --test test/combat-verb-cues.test.mjs test/audio-recipe-integrity.test.mjs test/fb-every-cue-captioned.test.mjs test/audio-mix-direction.test.mjs. Add one test to test/audio-mix-direction.test.mjs using its `boot()` and `frame(h, 6)` (its `makeState` player is entity id 1): `audio._syncEnvironmentMix(false)` reads 'void'; set `h.state.entities.get(1).alt = -40` and `h.state.entities.get(1).data = { ...h.state.entities.get(1).data, depthBoxId: 'box_test' }`, call `audio._updatePlaceContext(1)`: `h.rt._environmentClass` is 'hangar' and `h.rt._occlusionFilters.combat.frequency.value` equals `environmentOcclusion('hangar').cutoffHz`; set `alt = 0`, call `audio._updatePlaceContext(2)`: the class is 'void' again. Also assert `combatVerbRecipe('underdeck:hatchOpened')` is 'sfx_hatch_grind' (import it from src/audio/combatVerbCues.js).",
+      "design": "SIM-HEIGHT-STATE keeps a body's height on `entity.pos.y` (wu, negative below the lane), which already rides the render table (src/runtime/laneSimulationService.js, src/sim/runtime/simReadModel.js), so the main thread reads it in the worker build. There is no `entity.alt` and no `data.depthBoxId`: a body is only ever below the lane inside a depth box (src/core/physics/floorLaw.js clamps everything else back to 0), so height alone says the pilot is under the deck; CONTENT-UNDERDECK-SHELL emits `underdeck:hatchOpened { siteId, pos }` once when the hatch opens for the pilot (both per the ten-moments brief).\n1. src/audio/audioSystem.js `_updatePlaceContext(now)` (~:10515): directly after `const rt = this.rt, ctx = rt.ctx;` and BEFORE the `if (!ctx || rt._paused || this._motionReduced()) return;` line (every later line returns early in combat, when docked, under reduced motion and outside Helios, and the room must change in all of those) add: `const pl = this.state && this.state.entities && this.state.entities.get(this.state.playerId); const below = !!(pl && Number(pl.pos && pl.pos.y) < -20); if (below !== (rt._belowLane === true)) { rt._belowLane = below; this._syncEnvironmentMix(!!rt._docked); }`.\n2. src/audio/audioSystem.js `_syncEnvironmentMix(docked)` (:9197): add `class: (!docked && rt._belowLane === true) ? 'hangar' : undefined,` to the object passed to `resolveEnvironmentClass` (src/audio/environmentMix.js :76 returns `input.class` first when it names a room), so below the lane gets the hangar room reverb and the hangar occlusion lowpass already wired below it; once `_belowLane` is false the next call resolves void again. Every other caller of `_syncEnvironmentMix` (docking, undocking) keeps the below-lane room for free because the read is inside it.\n3. src/data/audioRecipes.js, three recipes directly after the `sfx_tether_latch_wave` recipe (~:2185): `{ id: 'sfx_hatch_grind_body', category: 'impact', type: 'noise_filtered', noiseColor: 'brown', baseFreq: 380, filterType: 'lowpass', filterFreq: 380, filterQ: 0.8, gainMult: 0.8, gainEnvelope: { attack: 0.05, decay: 0.6, sustain: 0.6, release: 0.5 } }`, `{ id: 'sfx_hatch_grind_tone', category: 'impact', type: 'oscillator', wave: 'sawtooth', baseFreq: 55, freqSweep: [55, 41], sweepTimeS: 1.1, gainMult: 0.35, filterType: 'lowpass', filterFreq: 600, gainEnvelope: { attack: 0.05, decay: 0.6, sustain: 0.5, release: 0.5 } }`, and `{ id: 'sfx_hatch_grind', twin: 'underdeck:hatchOpened', category: 'impact', type: 'layered', layers: ['sfx_hatch_grind_body', 'sfx_hatch_grind_tone'], gainMult: 1.0 }` (the layered shape `sfx.tetherLatch` ~:2199 uses).\n4. src/audio/combatVerbCues.js `PLAYER_ACTION_CUES` (:88; the event-keyed rows, beside `'tether:latched'` ~:216): add `'underdeck:hatchOpened': 'sfx_hatch_grind',`. Not `COMBAT_VERB_CUES` (:68): test/combat-verb-cues.test.mjs pins that table to its verbs. Do not add it to `VERB_CUE_OWNED_BY`: the table dispatcher (`installCombatVerbCueDispatch`) subscribes it and `playAuthoredVerbCue` plays it at the payload `pos`.\n5. src/audio/recipeCaptions.js `HERO_RECIPE_CAPTIONS` (:22): add `sfx_hatch_grind: Object.freeze({ text: 'A heavy hatch grinds open.', urgency: 'normal', event: 'underdeck:hatchOpened' }),`.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/audio/audioSystem.js,src/data/audioRecipes.js,src/audio/recipeCaptions.js,src/audio/combatVerbCues.js,test/audio-mix-direction.test.mjs -- node --test test/combat-verb-cues.test.mjs test/audio-recipe-integrity.test.mjs test/fb-every-cue-captioned.test.mjs test/audio-mix-direction.test.mjs. Add one test to test/audio-mix-direction.test.mjs using its `boot()` and `frame(h, 6)` (its `makeState` player is entity id 1): `audio._syncEnvironmentMix(false)` reads 'void'; set `h.state.entities.get(1).pos.y = -40`, call `audio._updatePlaceContext(1)`: `h.rt._environmentClass` is 'hangar' and `h.rt._occlusionFilters.combat.frequency.value` equals `environmentOcclusion('hangar').cutoffHz`; set `pos.y = 0`, call `audio._updatePlaceContext(2)`: the class is 'void' again. Also assert `combatVerbRecipe('underdeck:hatchOpened')` is 'sfx_hatch_grind' (import it from src/audio/combatVerbCues.js).",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -61583,6 +61614,441 @@
       ],
       "outcome": "The Cryo Graveyard's last fifteen rounds are their own: Cracked Plate shatters gun-proof Bruisers with heat, Hot and Cold drags a pack through the seam between the coolant tank and the heat manifold, and every round has lines, flourish and music.",
       "brief": "plans/first-hour/briefs/dir.rounds-cryo.md"
+    },
+    {
+      "id": "PLAY-KESSLER-WEIGHS-IT",
+      "board": "design",
+      "title": "Kessler names the weight of the 47-A crate at the first Helios dock",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 11,
+      "seat": "astra-high",
+      "budgetMin": 45,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "PLAY-ONE-OPENER"
+      ],
+      "files": [
+        "src/data/narrative.js",
+        "src/systems/onboarding.js",
+        "test/adventure-five-beats.test.mjs"
+      ],
+      "tests": [
+        "test/adventure-five-beats.test.mjs",
+        "test/b0-one-verb.test.mjs",
+        "test/new-game-plus.test.mjs",
+        "test/night-x57.test.mjs"
+      ],
+      "player": "The first time the pilot docks at Helios after the raid, Kessler comes on the radio once: \"It'll weigh twelve-four. Bring it anyway.\" The number is the hook for the first job.",
+      "design": "Why: the 6:20 beat of plans/first-hour/briefs/dir.first-ten-minutes.md is Kessler stating the crate's weight before the pilot lifts anything. PLAY-ONE-OPENER removed the old cold-start line (\"Dock at Helios Station. Kessler at the cargo desk has Contract 47-A...\", id cold_next_berth) and no KESSLER radio line plays at the first dock today.\n1. First look for a KESSLER line PLAY-ONE-OPENER may have left that names 47-A: `git grep -n \"sender: 'KESSLER'\" -- src/systems/onboarding.js src/data/narrative.js src/systems/missionStoryOps.js`. The only hit today is the alloy-seal popup in missionStoryOps.js (~:1814), which is a different beat: leave it. If a first-dock 47-A KESSLER line exists, change its text to the one below instead of adding a second line.\n2. src/data/narrative.js: export `KESSLER_FIRST_DOCK = Object.freeze({ id: 'kessler_first_dock', sender: 'KESSLER', text: \"It'll weigh twelve-four. Bring it anyway.\", category: 'personal', ttl: 9 })` next to `STORY_ENTRY_CONTACT`.\n3. src/systems/onboarding.js `_offerTicket()` (~:2962): it sets `ob.starterStep = STARTER_TICKET_OFFERED` and `ob.choiceStationId = 'station_helios'`, and runs once (the dock beat resolves once; it is called from the dock-beat DONE path ~:2338 and from `_creditEarlyBerth` ~:2352). At its end add `this.bus.emit('comms:popup', { ...KESSLER_FIRST_DOCK });` and add `import { KESSLER_FIRST_DOCK } from '../data/narrative.js';` to onboarding.js's imports (it has none from that module today).\nSpeaker KESSLER, category personal, exactly the text above, sentence case. No other line changes.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/narrative.js,src/systems/onboarding.js,test/adventure-five-beats.test.mjs -- node --test test/adventure-five-beats.test.mjs. Add one test to test/adventure-five-beats.test.mjs, named 'Kessler names the crate weight once at the first Helios dock': `const h = harness(t); const pops = []; h.bus.on('comms:popup', (p) => pops.push(p)); h.start(); h.latch(h.reachRaider()); h.tick(); h.dock(HELIOS);` then `pops.filter((p) => p.sender === 'KESSLER')` has length 1 and its text is \"It'll weigh twelve-four. Bring it anyway.\"; then `h.undock(); h.tick(); h.dock(HELIOS);` and the KESSLER count is still 1.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-KESSLER-WEIGHS-IT"
+      ],
+      "leadNotes": [
+        "DIRECTOR-CALLS-1 (2026-12-20): a director call or a follow-up to a director brief; the brief this row names says why."
+      ],
+      "outcome": "The first time the pilot docks at Helios after the raid, Kessler comes on the radio once: \"It'll weigh twelve-four. Bring it anyway.\" The number is the hook for the first job.",
+      "brief": "plans/first-hour/briefs/dir.first-ten-minutes.md"
+    },
+    {
+      "id": "PLAY-ESCAPE-RADIO-BELL",
+      "board": "design",
+      "title": "\"Lost them.\" comes over the radio from the Quiet fixer, with a falling two-note bell",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 14,
+      "seat": "astra-high",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "PLAY-OUTLAW-HOUR",
+        "STRUCT-SPLIT-AUDIO"
+      ],
+      "files": [
+        "src/systems/heat.js",
+        "src/audio/handlers/world.js",
+        "src/data/audioCueRecipes.js",
+        "src/data/audioRecipes.js",
+        "test/pb-wanted-clear.test.mjs"
+      ],
+      "tests": [
+        "test/pb-wanted-clear.test.mjs",
+        "test/audio-recipe-integrity.test.mjs",
+        "test/fb-every-cue-captioned.test.mjs",
+        "test/night-x52.test.mjs"
+      ],
+      "player": "Shake the law unseen and the Quiet fixer Maren Vell says \"Lost them.\" on the radio, then, a beat later, \"Come home the long way.\" A falling two-note bell rings under it instead of the ordinary all-clear sting.",
+      "design": "Why: moment 7 of plans/first-hour/briefs/dir.ten-moments.md. PLAY-OUTLAW-HOUR (landed first, this row depends on it) emits `heat:escaped` and a `voice:say` alert 'Lost them.' from `heat.update` in src/systems/heat.js (the block that starts `if (levelBeforeDecay > 0 && heatLevelFor(player.heat) <= 0 && !near.lawfulNear`, ~:897). The clean-edge sting is `onHeatChanged` in src/audio/handlers/world.js (~:676, moved there by STRUCT-SPLIT-AUDIO; find it with `git grep -n \"function onHeatChanged\" -- src/audio`): when `p.wantedCrossed && !p.wanted` it plays cue `wanted_clear`.\n1. heat.js decay loop (`while (zone.active && zone.outsideS >= zone.clearAfterS && heatLevelFor(player.heat) > 0)`, ~:889): change `this._dropOneLevel();` to `this._dropOneLevel(heatLevelFor(player.heat) <= 1 && !near.lawfulNear ? 'lost them' : undefined);` so the drop to clean of an unseen escape carries reason 'lost them' on its `heat:changed` packet (`_dropOneLevel(reason)` passes it to `_setHeat`, which emits it as `reason`). `near` is already declared above the loop (`const near = nearPlayerScan(state, entity)`).\n2. In the escape block replace the `voice:say` emit with `this.bus.emit('comms:popup', { id: 'heat:escaped', sender: 'Maren Vell', text: 'Lost them.', category: 'personal', ttl: 4 });` and set `this._escapeFollowAt = (Number(state.simTime) || 0) + 2.5;` (an instance field, not saved: a save inside those 2.5 s loses only the second line). Keep the `heat:escaped` emit and `player.heatEscapeBonus` exactly as they are.\n3. At the top of `update(dt, state)` (:825), directly after `if (!player) return;`: `if (this._escapeFollowAt != null && (Number(state.simTime) || 0) >= this._escapeFollowAt) { this._escapeFollowAt = null; this.bus.emit('comms:popup', { id: 'heat:escaped:home', sender: 'Maren Vell', text: 'Come home the long way.', category: 'personal', ttl: 5 }); }`.\n4. src/audio/handlers/world.js `onHeatChanged`: inside `if (p.wantedCrossed && !p.wanted)`, play `host._onCue({ id: p.reason === 'lost them' ? 'escape_bell' : 'wanted_clear', gain: 0.7, importance: 0.8, captionOwned: !!cap })` (one sting, never both).\n5. src/data/audioCueRecipes.js `AUDIO_CUE_TO_RECIPE`: add `escape_bell: 'sfx_escape_bell'` beside `wanted_clear` (~:55). src/data/audioRecipes.js, directly after the `sfx_wanted_clear` recipe (~:1198), add three recipes on the `sfx_rare_card` layered pattern (~:1101): `{ id: 'sfx_escape_bell', category: 'ui', type: 'layered', gainMult: 0.8, layers: ['sfx_escape_bell_hi', 'sfx_escape_bell_lo'] }`, `{ id: 'sfx_escape_bell_hi', category: 'ui', type: 'oscillator', wave: 'sine', baseFreq: 784, delayS: 0, gainEnvelope: { attack: 0.003, sustain: 0.02, release: 0.9 } }`, `{ id: 'sfx_escape_bell_lo', category: 'ui', type: 'oscillator', wave: 'sine', baseFreq: 587, delayS: 0.32, gainEnvelope: { attack: 0.003, sustain: 0.02, release: 0.9 } }` (G5 falling to D5).\nA seen escape (a lawful hull in witness range) keeps today's silent cool and the ordinary wanted_clear sting.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/heat.js,src/audio/handlers/world.js,src/data/audioCueRecipes.js,src/data/audioRecipes.js,test/pb-wanted-clear.test.mjs -- node --test test/pb-wanted-clear.test.mjs test/audio-recipe-integrity.test.mjs test/fb-every-cue-captioned.test.mjs. Edit test/pb-wanted-clear.test.mjs: replace the `voices` collector (`bus.on('voice:say', ...)`) with `const radio = []; bus.on('comms:popup', (p) => radio.push(p));`; replace `assert.equal(voices.filter((v) => v.text === 'Lost them.').length, 1);` with `assert.equal(radio.filter((p) => p.sender === 'Maren Vell' && p.text === 'Lost them.').length, 1);` and `assert.equal(packets.filter((p) => p.reason === 'lost them').length, 1);`; then `sim.runTicks(180);` and assert `radio.filter((p) => p.text === 'Come home the long way.').length === 1`.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-ESCAPE-RADIO-BELL"
+      ],
+      "leadNotes": [
+        "DIRECTOR-CALLS-1 (2026-12-20): a director call or a follow-up to a director brief; the brief this row names says why."
+      ],
+      "outcome": "Shake the law unseen and the Quiet fixer Maren Vell says \"Lost them.\" on the radio, then, a beat later, \"Come home the long way.\" A falling two-note bell rings under it instead of the ordinary all-clear sting.",
+      "brief": "plans/first-hour/briefs/dir.ten-moments.md"
+    },
+    {
+      "id": "PLAY-FIXER-POINTS-AT-MILL",
+      "board": "design",
+      "title": "Maren Vell points the pilot at the Mill when her sealed crate lands at Ceres",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 24,
+      "seat": "astra-high",
+      "budgetMin": 45,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "PLAY-OUTLAW-HOUR",
+        "CONTENT-MILL-VAULT"
+      ],
+      "files": [
+        "src/data/fences.js",
+        "src/systems/fenceDesk.js",
+        "test/fixer-points-at-mill.test.mjs"
+      ],
+      "tests": [
+        "test/inf-oct17-mach-11.test.mjs",
+        "test/cut-intake-courtesy.test.mjs"
+      ],
+      "player": "Deliver Maren Vell's sealed crate to Ceres and she says \"Cathedral's open tonight. Mind the Mill.\" and the course marker swings to the Mill, the turning rock ring that guards the First Vault.",
+      "design": "Why: moment 8 of plans/first-hour/briefs/dir.ten-moments.md (threading the Mill into the Cathedral) needs a reason to go. Maren Vell is `fence_maren_vell` in src/data/fences.js (~:209): quirk `quiet_fix`, route legs `['station_ceres', 'station_helios', 'station_ceres']`, reward 4800 cr. Her crate stays an ordinary Ceres station delivery (route leg 1).\n1. src/data/fences.js, Maren Vell's `lines` object: add `millPointer: \"Cathedral's open tonight. Mind the Mill.\"`. No other fence gets the key.\n2. src/systems/fenceDesk.js `legDone(fence, row)` (~:248): at the very top (before `if (route.leg < FENCE_ROUTE_LEGS)`) add `if (row.route.leg === 1 && fence.lines && fence.lines.millPointer) this.pointAtMill(fence, fence.lines.millPointer);`. Add the method `pointAtMill(fence, line)`: `this.say(fence, line);` then, unless the pilot has picked a course themselves (`const w = this.state.nav && this.state.nav.waypoint; if (w && (w.kind === 'nav' || w.kind === 'local')) return;`), `if (!this.state.nav) this.state.nav = { waypoint: null }; const waypoint = { kind: 'story', markerId: 'fixer:mill', markerKind: 'mission-objective', poiId: 'poi_ceres_mill_vault', sectorId: THE_MILL_SECTOR_ID, pos: { x: THE_MILL_GLOBAL_POS.x, z: THE_MILL_GLOBAL_POS.z }, label: 'The Mill', reason: line }; this.state.nav.waypoint = waypoint; this.bus.emit('nav:waypoint', waypoint);` (the claims.js `_setDefenseWaypoint` pattern, ~:2049). Import `THE_MILL_GLOBAL_POS` and `THE_MILL_SECTOR_ID` from '../data/environmentalMachinery.js' (SIM-THE-MILL exports both; CONTENT-MILL-VAULT, which this row depends on, put `poi_ceres_mill_vault` at Ceres local (300, 2150), the same point).\nThe pointer fires once: leg 1 completes once per route, and a finished route is never offered again (`row.routeDone`).",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/fences.js,src/systems/fenceDesk.js,test/fixer-points-at-mill.test.mjs -- node --test test/fixer-points-at-mill.test.mjs. The new test builds `new FenceDesk({ state, bus, helpers: {} })` (exported class in src/systems/fenceDesk.js) over `state = { tick: 0, nav: { waypoint: null } }` and a bus from src/core/eventBus.js `createBus()`, collects `toast` and `nav:waypoint`, then calls `desk.legDone(FENCE_BY_ID.get('fence_maren_vell'), { route: { status: 'running', leg: 1, missionId: 'm1', destStationId: 'station_ceres' }, jobsDone: 0 })`: the toast text is \"Maren Vell: Cathedral's open tonight. Mind the Mill.\" (no voice helper, so `say` falls back to a toast), `state.nav.waypoint.label` is 'The Mill', its pos equals `THE_MILL_GLOBAL_POS`, and one `nav:waypoint` was emitted. A second case with `state.nav.waypoint = { kind: 'nav', label: 'Mine' }` keeps that waypoint. A third case calls `legDone` with leg 2 for Maren: no pointer toast. If `legDone` needs ledger fields the bare row lacks, add them to the row literal, never change legDone for the test.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-FIXER-POINTS-AT-MILL"
+      ],
+      "leadNotes": [
+        "DIRECTOR-CALLS-1 (2026-12-20): a director call or a follow-up to a director brief; the brief this row names says why."
+      ],
+      "outcome": "Deliver Maren Vell's sealed crate to Ceres and she says \"Cathedral's open tonight. Mind the Mill.\" and the course marker swings to the Mill, the turning rock ring that guards the First Vault.",
+      "brief": "plans/first-hour/briefs/dir.ten-moments.md"
+    },
+    {
+      "id": "PLAY-ROPE-RAZOR-RELEASE",
+      "board": "art",
+      "title": "A razor release streaks longer and twangs sharper than an ordinary one",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 7,
+      "seat": "astra-high",
+      "budgetMin": 45,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "PLAY-ROPE-TELLS"
+      ],
+      "files": [
+        "src/render/vfx.js",
+        "src/audio/combatVerbCues.js",
+        "src/data/audioRecipes.js",
+        "src/audio/recipeCaptions.js"
+      ],
+      "tests": [
+        "test/rope-larger-than-life.test.mjs",
+        "test/combat-verb-cues.test.mjs",
+        "test/audio-recipe-integrity.test.mjs",
+        "test/fb-every-cue-captioned.test.mjs"
+      ],
+      "player": "Let go of the Rope at the top of a real swing and the launch says so: the streak off the stern runs half again as long and the twang is a sharper, higher note than an ordinary release.",
+      "design": "Why: moment 3 of plans/first-hour/briefs/dir.ten-moments.md. PLAY-ROPE-TELLS (landed first) built the launch: a twang and a 300 ms streak off the pilot's stern along the exit tangent. Find both with `git grep -n \"rope_release\" -- src/render/vfx.js src/audio/combatVerbCues.js src/data/audioRecipes.js` and read how they are keyed.\n1. A rated release is `'tether:releaseRated'` with `classification === 'razor'` (src/systems/heroBeat.js :126 reads the same packet; achievements.js :452 counts it). On that release the streak lives 450 ms instead of 300 ms (same width and colour), and the twang is `sfx_rope_release_razor`: a copy of PLAY-ROPE-TELLS's release twang recipe in src/data/audioRecipes.js with `baseFreq` x 1.25 (same voice, same envelope), mapped in src/audio/combatVerbCues.js where the ordinary twang is mapped, and captioned in src/audio/recipeCaptions.js 'Rope snaps loose'. An ordinary release keeps 300 ms and the ordinary twang; never both twangs on one release.\n2. src/audio/feelVerbCues.js keeps `razorRelease` silent (that is the hero beat's voice, and it stays silent): this is the Rope's own launch sound. Do not touch feelVerbCues.\n3. The cable's core colour belongs to FX-LIVE-WIRE (a white core while the Live Wire relic is armed): this row changes only the launch streak's lifetime and the twang. PLAY-ROPE-TELLS owns the tension colour.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/vfx.js,src/audio/combatVerbCues.js,src/data/audioRecipes.js,src/audio/recipeCaptions.js,test/rope-larger-than-life.test.mjs,test/combat-verb-cues.test.mjs -- node --test test/rope-larger-than-life.test.mjs test/combat-verb-cues.test.mjs test/audio-recipe-integrity.test.mjs test/fb-every-cue-captioned.test.mjs. Add to test/rope-larger-than-life.test.mjs one case: a 'tether:releaseRated' release with classification 'razor' gives a streak whose life is 0.45 s and the cue 'sfx_rope_release_razor'; one with classification 'clean' (or none) gives 0.3 s and the ordinary twang. Assert the razor recipe's baseFreq is 1.25 x the ordinary recipe's.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-ROPE-RAZOR-RELEASE"
+      ],
+      "leadNotes": [
+        "DIRECTOR-CALLS-1 (2026-12-20): a director call or a follow-up to a director brief; the brief this row names says why."
+      ],
+      "outcome": "Let go of the Rope at the top of a real swing and the launch says so: the streak off the stern runs half again as long and the twang is a sharper, higher note than an ordinary release.",
+      "brief": "plans/first-hour/briefs/dir.ten-moments.md"
+    },
+    {
+      "id": "DIRECT-BENDS-NAME-CHECK",
+      "board": "director",
+      "title": "No power bend reuses a card pair name or a power card's rank-3 trick",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 16,
+      "seat": "director",
+      "budgetMin": 30,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "DIRECT-POWER-BENDS"
+      ],
+      "files": [
+        "plans/first-hour/briefs/dir.power-bends.md",
+        "plans/first-hour/fh2-jobs.json"
+      ],
+      "tests": [],
+      "player": "Every bend card does something no other card does: the pilot never meets two cards with one name, or a bend that repeats what a ranked power card already does at rank 3.",
+      "design": "Why: plans/first-hour/briefs/dir.card-set.md (Part C and the Bends row of Part A) reserves these for the card set. Read plans/first-hour/briefs/dir.power-bends.md (written by DIRECT-POWER-BENDS) and every builder row it cut (rows whose `brief` is that file).\n1. No bend is named Dinner Bell, Nail Gun or Booby Trap (they are card pairs).\n2. No bend does what a power card's rank 3 does (Part B4 of the card-set brief): enemy shots falling into the Pull and dying there; the Shove sending enemy shots back; shots that hit a pinned ship arcing to nearby ships; Daisy Chain (a Bomb kill leaves a charge that goes off).\n3. Rename or redesign any bend that breaks 1 or 2, in the brief and in its open builder rows (targeted edits of those rows' text in fh2-jobs.json). A row already landed or in flight gets a one-line follow-up row instead. If nothing breaks the rule, write one line at the end of dir.power-bends.md saying it was checked against the card set on this date.",
+      "check": "node plans/first-hour/fh2-status.mjs --lint is clean, and `git grep -n -i \"dinner bell\\|nail gun\\|booby trap\\|daisy chain\" -- plans/first-hour/briefs/dir.power-bends.md` finds nothing outside a sentence that says the name is reserved.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-BENDS-NAME-CHECK"
+      ],
+      "leadNotes": [
+        "DIRECTOR-CALLS-1 (2026-12-20): a director call or a follow-up to a director brief; the brief this row names says why."
+      ],
+      "outcome": "Every bend card does something no other card does: the pilot never meets two cards with one name, or a bend that repeats what a ranked power card already does at rank 3.",
+      "brief": "plans/first-hour/briefs/dir.card-set.md"
+    },
+    {
+      "id": "FX-MILL-HALVES-LOOK",
+      "board": "art",
+      "title": "The Mill's six halves read as cut rock with lamp-lit faces and sparking seams",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 20,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "SIM-THE-MILL"
+      ],
+      "files": [
+        "src/render/visualFactory.js",
+        "src/render/vfx.js",
+        "src/render/vfx/vfxWakeRegistry.js",
+        "test/mill-halves-look.test.mjs"
+      ],
+      "tests": [
+        "test/lean-effects-wake.test.mjs",
+        "test/ruud.test.mjs",
+        "test/ruckus.test.mjs",
+        "test/action-vfx.test.mjs"
+      ],
+      "player": "The Mill looks like what it is: six great rock halves sliced flat by old crews, work lamps still burning on the cut faces, and a spray of sparks wherever two halves grind past each other. The one open gap is dark and clear.",
+      "design": "Why: moment 8 of plans/first-hour/briefs/dir.ten-moments.md. SIM-THE-MILL spawns six halves as `type: 'asteroid'`, `radius: 85`, `data: { typeId: 'ast_common_rock', siteAnchored: true, millHalf: k (0..5), millId: 'ceres_the_mill', sectorId: 'sector_ceres_belt' }` on a 187 wu ring (src/data/environmentalMachinery.js `THE_MILL`, `THE_MILL_GLOBAL_POS`, `theMillSlotAngle(k, simTime)`), with 6 wu seams between halves k and k + 1 (k = 0..4) and one 68.5 wu open gap between half 5 and half 0. Each half's `rot` is its ring angle, and the renderer sets `mesh.rotation.y = -rot`, so a half's local +X points away from the Mill centre and local -X faces the vault inside.\n1. src/render/visualFactory.js `buildAsteroid(e, ownedRockSurface)` (~:3126): as its first statement add `if (e.data && e.data.millId && Number.isInteger(e.data.millHalf)) return buildMillHalf(e, ownedRockSurface);`. Write `buildMillHalf` beside it. Geometry: a module-level `MILL_HALF_GEOMETRY = new Map()` keyed by variant (`e.data.millHalf % 5`); on a miss, clone `astDisplacedGeometry('ast_common_rock', AST_TYPE.ast_common_rock, variant)`, clamp every vertex with x < -0.35 to x = -0.35 (a flat cut face looking at the vault), call `computeVertexNormals()`, cache it. Mesh: that geometry with `astMaterial('ast_common_rock', AST_TYPE.ast_common_rock, null, variant, e.data.substance, e.data.material, ownedRockSurface, false)`, `mesh.scale.setScalar(e.radius / ASTEROID_COLLIDER_SCALE.ast_common_rock)` (85 / 1.16 = 73.3: the displaced rock's outer bumps reach 1.16 x its scale, so this draws the rock at radius 85, the collider SIM-THE-MILL sets; scaling by R would close every seam). Import `ASTEROID_COLLIDER_SCALE` from '../data/asteroidColliders.js'. Lamps: three `BoxGeometry(0.02, 0.05, 0.12)` meshes (one shared geometry and one shared `MeshBasicMaterial({ color: 0xffb347, toneMapped: false })`, both module-level) parented to the rock mesh at local (-0.36, 0.28, -0.25), (-0.36, 0.28, 0) and (-0.36, 0.28, 0.25). Group: copy the main path's group setup (`g.userData.asteroidBody = mesh`, `asteroidInstanceBody = mesh`, `animated` flags, cast and receive shadow) but never set `asteroidInstanceTypeId` or `asteroidInstanceVariant` (the five pooled common-rock buckets hold the uncut shape).\n2. Seam sparks, src/render/vfx.js and src/render/vfx/vfxWakeRegistry.js. Register an updater `millSeams` in the registry list (beside `miningBeam`, ~:248): `{ id: 'millSeams', wakeWhile: ['lane:asteroids'], active: (host) => host._millSeamsActive(), run: (host, dt) => host._emitMillSeamSparks(dt), idle: (host) => !host._millSeamsActive() }`. In vfx.js: `_millSeamsActive()` is true only when `this.state.world?.currentSectorId === THE_MILL_SECTOR_ID` and the player (`this._ent(this.state.playerId)`) is within `THE_MILL.retireRadius` of `THE_MILL_GLOBAL_POS`. `_emitMillSeamSparks(dt)`: at most once per second of visual time refresh `this._millHalfIds` (an array of 6, index = millHalf) by walking `this.state.entityIndex?.asteroids` for `data.millId === THE_MILL.id` (never every frame, never the whole entity map); then accumulate `this._millSeamAcc += dt` and every 0.12 s, for each k in 0..4 whose halves k and k + 1 are both present, spawn sparks at the midpoint of their two centres (the narrow seam): count 2 (1 under `this._isReduced()`), each with `pool.spawnSpark(local.x, 0.2, local.z, vx, 2 + i, vz, seed)` exactly as `_onMiningTick` (~:10937) does (`this._leanEffects`, `this._toLocalXZ`, `this._tableVfxCulled`), direction perpendicular to the line between the two centres (alternate sides by i), +/- 0.35 rad jitter and speed 18 to 40 wu/s from `hash32(idK, k, this.state.tick, i)`. No sparks in the open 5-0 gap. Import `THE_MILL`, `THE_MILL_GLOBAL_POS`, `THE_MILL_SECTOR_ID` from '../data/environmentalMachinery.js'.\nDraw only. No simulation file changes, no new mesh per frame, no light objects (the lamps are emissive and bloom carries them).",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/visualFactory.js,src/render/vfx.js,src/render/vfx/vfxWakeRegistry.js,test/mill-halves-look.test.mjs -- node --test test/mill-halves-look.test.mjs test/lean-effects-wake.test.mjs test/audit-l-field-ore-look.test.mjs. The new test uses the document stub and `createVisualFactory().build(...)` pattern of test/audit-l-field-ore-look.test.mjs: a half `{ id: 'h0', type: 'asteroid', radius: 85, pos: { x: 0, y: 0, z: 0 }, data: { typeId: 'ast_common_rock', millHalf: 0, millId: 'ceres_the_mill' } }` builds a group whose rock mesh scale is 85 / 1.16 (within 1e-6), whose geometry has no vertex with x < -0.35 - 1e-6 and at least 20 vertices at x = -0.35, that carries exactly three lamp meshes, and whose rock mesh has no `userData.asteroidInstanceTypeId`; an ordinary rock (no millHalf) still has scale 85 and the instance tag. Then the lead looks at the Mill once in play (Ceres, local 300, 2150).",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-MILL-HALVES-LOOK"
+      ],
+      "leadNotes": [
+        "DIRECTOR-CALLS-1 (2026-12-20): a director call or a follow-up to a director brief; the brief this row names says why."
+      ],
+      "outcome": "The Mill looks like what it is: six great rock halves sliced flat by old crews, work lamps still burning on the cut faces, and a spray of sparks wherever two halves grind past each other. The one open gap is dark and clear.",
+      "brief": "plans/first-hour/briefs/dir.ten-moments.md"
+    },
+    {
+      "id": "CONTENT-ONE-CATHEDRAL",
+      "board": "ember",
+      "title": "The Ceres wreck is called the Cathedral everywhere the player reads it",
+      "domain": "CONTENT",
+      "lane": "content",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 24,
+      "seat": "astra-high",
+      "budgetMin": 40,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "PLAY-OUTLAW-HOUR",
+        "CONTENT-MILL-VAULT"
+      ],
+      "files": [
+        "src/data/sectors.js",
+        "src/data/worldSiteManifests.js",
+        "src/data/barks.js",
+        "src/data/trailerMoments.js",
+        "src/data/livedSectorOverlays.js",
+        "src/data/wreckCathedralEvidenceCatalog.js",
+        "src/localization/catalogs/en-US.generated.json",
+        "test/pq020-ceres-topology.test.mjs",
+        "test/pq020-ceres-topology-manifest.test.mjs",
+        "test/x06-sector-place-greetings.test.mjs",
+        "test/world-site-map-traffic.test.mjs"
+      ],
+      "tests": [
+        "test/pq020-ceres-topology.test.mjs",
+        "test/pq020-ceres-topology-manifest.test.mjs",
+        "test/x06-sector-place-greetings.test.mjs",
+        "test/world-site-map-traffic.test.mjs"
+      ],
+      "player": "Ceres has one wonder with one name: the Cathedral. The chart, the markers, the barks and the discovery plates all say \"The Cathedral\", and the Mill is its mouth.",
+      "design": "Why: plans/first-hour/briefs/dir.ten-moments.md names the Mill the mouth of the Cathedral and the capital wreck at Ceres local (300, 2700) its body. Rename the player-facing words only. Never rename ids (`world_site_wreck_cathedral`, `wreck_cathedral`, file names, function names) and never touch comments.\nExact edits: src/data/sectors.js the site row `name: 'Wreck Cathedral'` (~:411) -> 'The Cathedral' and `title: 'The Wreck Cathedral'` (~:975) -> 'The Cathedral'. src/data/worldSiteManifests.js `name: 'Wreck Cathedral'` (~:282), `label: 'Wreck Cathedral'` (~:414) and `courseLabel: 'Wreck Cathedral'` (~:417) -> 'The Cathedral'; in `searchText` (~:415) replace 'Wreck Cathedral' with 'Cathedral Wreck Cathedral' so an old search word still finds it. src/data/barks.js (~:3375) \"Wreck Cathedral's lit again. Insurers want nobody near it.\" -> \"The Cathedral's lit again. Insurers want nobody near it.\". src/data/trailerMoments.js (~:22) the title 'Wreck Cathedral' -> 'The Cathedral'. src/data/livedSectorOverlays.js (~:30) 'We leave the Wreck Cathedral name plates on their old hulls.' -> 'We leave the Cathedral name plates on their old hulls.'. src/data/wreckCathedralEvidenceCatalog.js (~:53) 'now catalogued as the Wreck Cathedral.' -> 'now catalogued as the Cathedral.'.\nLeave src/data/flavor/080-landmark-lore.js alone: its 'The Wreck Cathedral' is a different place in Io Reach. Then regenerate the catalogue with `node scripts/generated.mjs --write --only=localization` and confirm with `git grep -n \"Wreck Cathedral\" -- src/data src/localization` that only the Io Reach lore row, comments and the searchText alias remain.\nUpdate the tests that read the renamed strings (pq020-ceres-topology :510 and :513, pq020-ceres-topology-manifest :167, x06-sector-place-greetings :25, world-site-map-traffic :236-237) to the new words. Any other test that pins the old name and goes red gets the same one-word change.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/sectors.js,src/data/worldSiteManifests.js,src/data/barks.js,src/data/trailerMoments.js,src/data/livedSectorOverlays.js,src/data/wreckCathedralEvidenceCatalog.js,src/localization/catalogs/en-US.generated.json,test/pq020-ceres-topology.test.mjs,test/pq020-ceres-topology-manifest.test.mjs,test/x06-sector-place-greetings.test.mjs,test/world-site-map-traffic.test.mjs -- node --test test/pq020-ceres-topology.test.mjs test/pq020-ceres-topology-manifest.test.mjs test/x06-sector-place-greetings.test.mjs test/world-site-map-traffic.test.mjs test/al-set-1-trailer-clips.test.mjs test/ceres-five-minute-acceptance.test.mjs",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:CONTENT-ONE-CATHEDRAL"
+      ],
+      "leadNotes": [
+        "DIRECTOR-CALLS-1 (2026-12-20): a director call or a follow-up to a director brief; the brief this row names says why."
+      ],
+      "outcome": "Ceres has one wonder with one name: the Cathedral. The chart, the markers, the barks and the discovery plates all say \"The Cathedral\", and the Mill is its mouth.",
+      "brief": "plans/first-hour/briefs/dir.ten-moments.md"
+    },
+    {
+      "id": "FX-HUD-NO-UNITS-GLASS",
+      "board": "ui",
+      "title": "In a fight the glass shows range as pips and arrows, never metres or m/s",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 6,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "FX-HUD-FIGHT-TIER"
+      ],
+      "files": [
+        "src/ui/hud.js",
+        "src/ui/orrery/hudAdapter.js",
+        "src/ui/fightGlass.js",
+        "src/ui/chart/chartMinimap.js",
+        "test/fight-glass-no-units.test.mjs"
+      ],
+      "tests": [
+        "test/orrery-hud-adapter.test.mjs",
+        "test/hud-contact-roster-keyed-rows.test.mjs",
+        "test/tidy3-hud-tell-goal-strip.test.mjs",
+        "test/chart-minimap.test.mjs"
+      ],
+      "player": "Mid-fight the screen stops reading like a spreadsheet: no \"49 m/s\" under the ship, no \"152 m 2 m/s\" beside each contact, no \"457 m · ETA 13s\" on the goal arrow, no \"725 m\" on the radar. Each contact shows one to three range pips (three: your guns reach it; two: inside twice your Rope; one: far) and the pips turn red when it is closing fast. Calm Adventure travel keeps the goal's distance and ETA.",
+      "design": "Owner rule (build_map): never units in a fight. \"In a fight\" = Swarm always, and Adventure while the HUD's attention read is 'fight' (FX-HUD-FIGHT-TIER: hud.js `paintSlowTetherReadouts` writes `data-hud-attention` on the HUD root and on document.body from `resolveHudAttention` in src/ui/hudAttention.js; 'fight' = a live Swarm round, a hull hit inside 8 s, or a hostile fighting the pilot).\n1. New module src/ui/fightGlass.js (pure apart from the attribute read), exporting: `fightGlassOn(state, el = (typeof document !== 'undefined' ? document.body : null))` = `isSwarmGlass(state) || el?.getAttribute?.('data-hud-attention') === 'fight'` (isSwarmGlass from './swarmGlass.js'); `RANGE_PIP_CLOSING_FAST = 60`; `EDGE_ARROW_FAR_WU = 1600`; `gunRangeWu(player)` = the largest positive `Number(w.range ?? WEAPON_RANGE_BY_ID.get(w.defId))` over `player.data.weapons`, else 320, where `WEAPON_RANGE_BY_ID = new Map(WEAPONS.map((d) => [d.id, d.range]))` from '../data/weapons.js' (do not use `playerWeaponsRangeWu`: it clamps to 800-1400 and the guns reach 220-320); `ropeReachWu(player, state)` = `effectiveTetherMaxLength(STANDARD_LINE, player, state)` (STANDARD_LINE from './line/model.js', effectiveTetherMaxLength from '../combat/attachments.js', base 390); `rangePipCount(distWu, gunWu, ropeWu)` = 3 when dist <= gun, 2 when dist <= 2 x rope, else 1; `edgeArrowLengthPx(distWu, gunWu, farWu = EDGE_ARROW_FAR_WU)` = 26 at dist <= gun, 14 at dist >= far, linear between, rounded to 0.5 px.\n2. Speed under the hull: src/ui/orrery/hudAdapter.js, in the mounted cluster update right after `model.struck = ...` (~:837): `if (fightGlassOn(liveState, root)) model.speed = null;` (root is `mountOrreryCluster`'s first parameter, the HUD root; `visorInstruments.updateCondition` already paints '' for a null speed, and flightCluster.js is its only reader).\n3. Contact rows: src/ui/hud.js `syncOverviewRow` (~:4878). Read `const fight = fightGlassOn(state, root);` once at its top. In a fight: write '' to `rec.speedEl` (the hudSkin ' m/s' ::after only shows on a non-empty span), and paint `rec.distEl` as three 6 x 6 px circles (inline style: display inline-block, border 1px solid currentColor, border-radius 50%, margin-left 2px; filled ones get background currentColor) with `count = rangePipCount(c.dist, gunRangeWu(player), ropeReachWu(player, state))`, colour `var(--dp-danger, #ff5038)` when `closingSpeed > RANGE_PIP_CLOSING_FAST` else inherited, and aria-label 'In gun range' / 'In Rope reach' / 'Far'. Repaint only when `${count}|${fast}` changes (`rec.pipKey`), and set `rec.distText = null` while pips show so the calm path rewrites the text when the fight ends. Calm: today's text path unchanged.\n4. Goal arrow: hud.js objective block (~:6162). `const fight = fightGlassOn(state, root);` add `'|' + fight` to `objectiveSig`; in a fight `setText(goalReadings, '')` and skip `applyDistanceSpeech`, so the arrow shows the goal's name only. Tracker (~:5584): in a fight `setText(mtReadings, '')`. Calm keeps distance and ETA.\n5. Radar: src/ui/chart/chartMinimap.js, the radar draws its own scale, so its labels carry no distance in any mode: the objective label (~:2373) passes '' instead of `` ` · ${objectiveRange}` ``, and the focus contact label (~:2453) passes '' instead of `` ` · ${distStr}` `` (delete `distStr`). Keep `objectiveRange` in the returned paint result (the aria text ~:3450 may keep it).\n6. Tell chip: hud.js `FLYBY: 'Slide off its line'` (~:1622) -> 'Slide off'. And `haloEdgeTagScreenBox` (~:1743) stops reading `rec.tagDist` (FX-HUD-NO-UNITS-EDGES deletes the field): size the box from the kind word only.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/hud.js,src/ui/orrery/hudAdapter.js,src/ui/fightGlass.js,src/ui/chart/chartMinimap.js,test/fight-glass-no-units.test.mjs,test/orrery-hud-adapter.test.mjs,test/tidy3-hud-tell-goal-strip.test.mjs,test/chart-minimap.test.mjs -- node --test test/fight-glass-no-units.test.mjs test/orrery-hud-adapter.test.mjs test/hud-contact-roster-keyed-rows.test.mjs test/hud-flight-helm.test.mjs test/inf-shift-hud.test.mjs test/tidy3-hud-tell-goal-strip.test.mjs test/episode-goal-marker.test.mjs test/hud-off-sector-objective.test.mjs test/first-hour-adventure-route.test.mjs test/chart-minimap.test.mjs test/chart-minimap-tick.test.mjs. The new test pins the helpers: `rangePipCount(200, 300, 390)` 3, `(700, 300, 390)` 2, `(900, 300, 390)` 1; `edgeArrowLengthPx(250, 300)` 26, `(1600, 300)` 14, `(950, 300)` 20; `gunRangeWu({ data: { weapons: [] } })` 320. Add to test/orrery-hud-adapter.test.mjs (beside 'the mounted cluster shows actual speed...', ~:57) a case whose root carries `data-hud-attention=\"fight\"`: `.orr-visor__velocity` text is ''. Update tidy3's FLYBY expectation (~:214) to 'Slide off'. Then shoot and open `node scripts/ui-bench.mjs --shot=crucibleHud,swarm-champion,flight-hud-fight,flight-contacts,flight --walk`: no ' m', 'm/s' or 'ETA' anywhere on the three fight shots; flight-contacts and flight (calm) keep their distances.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-HUD-NO-UNITS-GLASS"
+      ],
+      "leadNotes": [
+        "DIRECTOR-CALLS-1 (2026-12-20): a director call or a follow-up to a director brief; the brief this row names says why."
+      ],
+      "outcome": "Mid-fight the screen stops reading like a spreadsheet: no \"49 m/s\" under the ship, no \"152 m 2 m/s\" beside each contact, no \"457 m · ETA 13s\" on the goal arrow, no \"725 m\" on the radar. Each contact shows one to three range pips (three: your guns reach it; two: inside twice your Rope; one: far) and the pips turn red when it is closing fast. Calm Adventure travel keeps the goal's distance and ETA.",
+      "brief": ".devshots/fleet/lead-1220/director-calls.md"
+    },
+    {
+      "id": "FX-HUD-NO-UNITS-EDGES",
+      "board": "ui",
+      "title": "Edge arrows grow as threats close, the hotbar says Rope, the bridle drains instead of counting",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 6,
+      "seat": "astra-high",
+      "budgetMin": 75,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "FX-HUD-FIGHT-TIER",
+        "FX-HUD-NO-UNITS-GLASS"
+      ],
+      "files": [
+        "src/ui/threatHalo.js",
+        "src/ui/markerCanvas.js",
+        "src/ui/orrery/lineRatchet.js",
+        "src/ui/masslineHud.js"
+      ],
+      "tests": [
+        "test/hud-paint-diet.test.mjs",
+        "test/rc-08-threat-marker-cluster.test.mjs",
+        "test/demo-fix-hud-2.test.mjs",
+        "test/massline-twin-bridle-head.test.mjs"
+      ],
+      "player": "Off-screen attackers are arrows that grow as they close (small when far, full size inside your guns) with no distance printed. The hotbar reads \"ROPE I\", not \"LINE I\". Holding a twin bridle shows \"F · Rope · tie the second end\" with a ring that drains around it, instead of \"A LOCKED · AIM ENDPOINT B · 12S\".",
+      "design": "Same rule as FX-HUD-NO-UNITS-GLASS (this row uses its src/ui/fightGlass.js helpers `edgeArrowLengthPx` and `gunRangeWu`).\n1. Edge arrows, src/ui/threatHalo.js: delete `haloDistanceText` (:170), the `tagDistText` array (:695) and every write of it, and `tagDist` from `createHostileRecord` (:606) and `writeSeatedEdgeTags` (:747); `applyEdgeTag` (:703) sizes the tag from the kind word (`edgeTagSide(edge, x, y, kind.length + 4)`). Add `arrowPx: 24` to `createHostileRecord`, and in the placement loop beside `rec.x`/`rec.y` (~:1793) set `const he = haloState?.entities?.get?.(hostileId[i]); rec.arrowPx = he?.pos && haloPlayer?.pos ? edgeArrowLengthPx(Math.hypot(he.pos.x - haloPlayer.pos.x, he.pos.z - haloPlayer.pos.z), gunRangeWu(haloPlayer)) : 24;`. src/ui/markerCanvas.js `drawHaloArcRecord` (:864): directly after `ctx.rotate(...)` and before `ctx.translate(-12, -12)` add `const s = (rec.arrowPx || 24) / 24; if (s !== 1) ctx.scale(s, s);` (the attacker plate is a 24 px glyph centred there). `drawHaloTag` (:837) draws the kind word only.\n2. src/ui/orrery/lineRatchet.js: the word `el('span', 'orr-label orr-ratchet__word', 'Line')` (:174) -> 'Rope'; `root.setAttribute('aria-label', 'Line class')` (:126) -> 'Rope class'; `lineRatchetValueText` (:70-74) 'Line class ...' -> 'Rope class ...' (glossary: Rope Class).\n3. Twin bridle, src/ui/masslineHud.js `_updateTwinBridlePreview` (~:1793): no seconds in the text. No target: `text = verbChip(state, 'tether', 'Rope · tie the second end')` (the snare's pattern, ~:1766). A valid target: `text = verbChip(state, 'tether', `Rope · tie to ${targetLabel}`)`; a denied pair: `text = `${targetLabel} · ${status}``. Keep the same-end branch and the aria strings (the aria may keep the seconds). Draw the countdown instead: `setCssVar(dom.previewEl, '--ml2-bridle-left', String(clamp01((finite(setup.expiresAt) - finite(state.simTime)) / TWIN_BRIDLE_SETUP_S)))` (`setCssVar` from './kit/bind.js', added to the existing `setAttr, setClass, setStyle, setText` import; `setStyle` cannot write a custom property. TWIN_BRIDLE_SETUP_S = 2 is exported by src/systems/tetherGameplay.js :74) and `setClass(dom.previewEl, 'ml2-preview-bridle-timer', true)` (false in every other preview path). CSS beside the bridle rules (~:513): `#sf-ml2 .ml2-preview-bridle-timer::before { content:''; display:inline-block; width:12px; height:12px; margin-right:6px; vertical-align:-2px; border-radius:50%; background:conic-gradient(currentColor calc(var(--ml2-bridle-left,1) * 1turn), rgb(255 255 255 / .15) 0); }`. The paint signature field for the bridle (~:843, `Math.ceil(expiresAt - simTime)`) becomes `Math.round((Number(bridle.expiresAt) - Number(state.simTime)) * 20)` so the ring drains smoothly (20 steps a second).",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/threatHalo.js,src/ui/markerCanvas.js,src/ui/orrery/lineRatchet.js,src/ui/masslineHud.js,test/hud-paint-diet.test.mjs,test/rc-08-threat-marker-cluster.test.mjs,test/demo-fix-hud-2.test.mjs,test/tidy3-hud-tell-goal-strip.test.mjs,test/hud-calm-dim.test.mjs,test/orrery-hud-adapter.test.mjs,test/massline-twin-bridle-head.test.mjs -- node --test test/hud-paint-diet.test.mjs test/rc-08-threat-marker-cluster.test.mjs test/demo-fix-hud-2.test.mjs test/tidy3-hud-tell-goal-strip.test.mjs test/hud-calm-dim.test.mjs test/orrery-hud-adapter.test.mjs test/massline-twin-bridle-head.test.mjs. Rewrite the tests that pin the old words: hud-paint-diet :151-188 (the tag carries a kind and no distance; the closing raider's `arrowPx` grows instead of its distance text changing), rc-08 :143 and :160 (`mark.tagShow` only), demo-fix-hud-2 :260 (kind only), tidy3 :109, :130, :206, :226 (drop tagDist), hud-calm-dim :192 ('Rope'), orrery-hud-adapter :137 (/^Rope class I, Thread; .../), massline-twin-bridle-head (no digits followed by S in the text; `--ml2-bridle-left` between 0 and 1). Then shoot and open `node scripts/ui-bench.mjs --shot=crucibleHud,swarm-champion,flight-hud-fight,flight-line-target --walk`.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-HUD-NO-UNITS-EDGES"
+      ],
+      "leadNotes": [
+        "DIRECTOR-CALLS-1 (2026-12-20): a director call or a follow-up to a director brief; the brief this row names says why."
+      ],
+      "outcome": "Off-screen attackers are arrows that grow as they close (small when far, full size inside your guns) with no distance printed. The hotbar reads \"ROPE I\", not \"LINE I\". Holding a twin bridle shows \"F · Rope · tie the second end\" with a ring that drains around it, instead of \"A LOCKED · AIM ENDPOINT B · 12S\".",
+      "brief": ".devshots/fleet/lead-1220/director-calls.md"
+    },
+    {
+      "id": "FX-HUD-NO-UNITS-TIDY",
+      "board": "ui",
+      "title": "Delete the HUD styles and notes the fight-tier job left behind",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 9,
+      "seat": "astra-high",
+      "budgetMin": 30,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "FX-HUD-FIGHT-TIER"
+      ],
+      "files": [
+        "src/ui/views/hudStyles.js",
+        "src/ui/orrery/visorHudSkin.js",
+        "src/render/vfx/latchHeftRead.js",
+        "src/systems/mobile/view.js",
+        "styles/hud-flight.generated.css",
+        "styles/mobile.generated.css",
+        "test/hud-text-floor-elements.test.mjs"
+      ],
+      "tests": [
+        "test/hud-text-floor-elements.test.mjs",
+        "test/hud-calm-dim.test.mjs",
+        "test/hud-timestop.test.mjs",
+        "test/hud-size.test.mjs"
+      ],
+      "player": "Nothing changes on screen; the HUD carries no dead styles for elements that are gone.",
+      "design": "Dead leftovers of FX-HUD-FIGHT-TIER. No source file creates these elements any more (`git grep` each name over src before deleting; if one is still created, leave its rule and say so).\n1. `.sf-target__threat-word`: delete its rules in src/ui/views/hudStyles.js (:1404 block, the selector in the :1847 list, :1852, :1853, and the selector in the :2631 list).\n2. `.sf-tell__kind`: src/ui/orrery/visorHudSkin.js delete the :620 rule and drop it from the :621 `:is(...)` list (it becomes `:is(.sf-tell__icon, .sf-tell__hint)`); update the regex in test/hud-text-floor-elements.test.mjs :11 to match.\n3. src/render/vfx/latchHeftRead.js :30 comment names masslineHud MASS_BANDS, which no longer exists: rewrite it as `/** Latch heft bands: the share of the pull the latched body takes picks the contact spray. */`.\n4. `.ml2-cadence-slot`: drop it from the obstacle selector list in src/systems/mobile/view.js (:447).\n5. Regenerate the styles: `node scripts/generated.mjs --write --only=ui-css`, then `git grep -n \"sf-target__threat-word\\|ml2-cadence-slot\" -- styles/hud-flight.generated.css styles/mobile.generated.css` finds nothing. styles/orbital.css (deckplate screens) keeps its selector: out of scope.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/views/hudStyles.js,src/ui/orrery/visorHudSkin.js,src/render/vfx/latchHeftRead.js,src/systems/mobile/view.js,styles/hud-flight.generated.css,styles/mobile.generated.css,test/hud-text-floor-elements.test.mjs -- node --test test/hud-text-floor-elements.test.mjs test/line-aim-mass-tag.test.mjs, plus `node scripts/generated.mjs --check --only=ui-css` (or the generator's own check flag) is clean, and `node scripts/ui-bench.mjs --shot=flight-hud-fight` looks the same as before.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-HUD-NO-UNITS-TIDY"
+      ],
+      "leadNotes": [
+        "DIRECTOR-CALLS-1 (2026-12-20): a director call or a follow-up to a director brief; the brief this row names says why."
+      ],
+      "outcome": "Nothing changes on screen; the HUD carries no dead styles for elements that are gone.",
+      "brief": ".devshots/fleet/lead-1220/director-calls.md"
     }
   ]
 }
