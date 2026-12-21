@@ -20,6 +20,7 @@ import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 import { averageBoundedPrice } from './economyMath.js';
 import { stationInfo, toleratesContraband } from './stationMarketProfile.js';
 import { pressureRecipesForRegion } from './regionalSupply.js';
+import { worldEventShopRowsForStation } from '../data/worldEvents.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -200,6 +201,28 @@ export const EVENT_PROFILES = Object.freeze({
   new_mine:    { level: [0.70, 0.85], spread: [1.00, 1.20], regime: 'glut' },
   war_front:   { level: [1.30, 1.60], spread: [1.30, 1.70], regime: 'climb' },
 });
+
+// World-clock shop rows: the landed SIM-WORLD-EVENT-CLOCK timetable viewed as
+// scheduled events, priced at the same profile midpoints injectEvent uses.
+// regime stays null — a world row carries no aftermath run.
+const _worldEventRowsCache = new WeakMap();
+function worldEventRowsFor(stationId, t) {
+  const input = worldEventShopRowsForStation(stationId, t);
+  let mapped = _worldEventRowsCache.get(input);
+  if (mapped) return mapped;
+  mapped = Object.freeze(input.map((row) => {
+    const p = EVENT_PROFILES[row.type] || EVENT_PROFILES.shortage;
+    return Object.freeze({
+      ...row,
+      levelMult: (p.level[0] + p.level[1]) / 2,
+      spreadMult: (p.spread[0] + p.spread[1]) / 2,
+      regime: null,
+    });
+  }));
+  _worldEventRowsCache.set(input, mapped);
+  return mapped;
+}
+
 /** The universe of goods a scheduled event can name. Kept wide — the station's
  *  own listing filter already decides which named goods it actually trades. */
 export const MARKET_GOOD_POOL = Object.freeze(COMMODITIES.map((c) => c.id));
@@ -284,7 +307,7 @@ export function eventsAffecting(seed, sectorId, stationId, goodId, t, dynamicEve
       active.push(ev);
       levelMult *= Number(ev.levelMult) || 1;
       spreadMult *= Number(ev.spreadMult) || 1;
-    } else if (now >= ev.tEnd && (!latestEnded || ev.tEnd > latestEnded.tEnd)) {
+    } else if (ev.regime && now >= ev.tEnd && (!latestEnded || ev.tEnd > latestEnded.tEnd)) {
       latestEnded = ev;
     }
   };
@@ -293,6 +316,7 @@ export function eventsAffecting(seed, sectorId, stationId, goodId, t, dynamicEve
       consider(scheduledEventForEpoch(seed, sectorId, j, stations, goodPool, extras));
     }
   }
+  for (const ev of worldEventRowsFor(stationId, now)) consider(ev);
   for (const ev of (dynamicEvents || [])) consider(ev);
   const imposed = latestEnded && (now - latestEnded.tEnd) <= 2 * REGIME_CELL_S
     ? imposedRunForEvent(latestEnded) : null;
@@ -314,6 +338,7 @@ export function activeStationEvents(seed, sectorId, stationId, t, dynamicEvents,
       push(scheduledEventForEpoch(seed, sectorId, j, stations, goodPool, extras));
     }
   }
+  for (const ev of worldEventRowsFor(stationId, now)) push(ev);
   for (const ev of (dynamicEvents || [])) push(ev);
   out.sort((a, b) => a.tStart - b.tStart || String(a.id).localeCompare(String(b.id)));
   return out;
@@ -540,6 +565,9 @@ export function stationEventRows(ctx, tLo, tHi) {
       if (ev && ev.stationId === ctx.stationId && ev.tEnd > tLo && ev.tStart < tHi) rows.push(ev);
     }
   }
+  for (const ev of worldEventRowsFor(ctx.stationId, tHi)) {
+    if (ev.tEnd > tLo && ev.tStart < tHi) rows.push(ev);
+  }
   for (const ev of (ctx.events || [])) {
     if (ev && ev.stationId === ctx.stationId && ev.tEnd > tLo && ev.tStart < tHi) rows.push(ev);
   }
@@ -763,6 +791,10 @@ export function economyLiveEvents(state, atT, stationId = null) {
     if (stationFilter !== null && !stationIds.includes(stationFilter)) continue;
     for (let j = epoch; j >= 0 && j * EVENT_CELL_S > now - EVENT_LOOKBACK_CELLS * EVENT_CELL_S; j--) {
       push(scheduledEventForEpoch(seed, sec.id, j, stationIds, goodPool, { stationGoods, security }));
+    }
+    for (const sid of stationIds) {
+      if (stationFilter !== null && sid !== stationFilter) continue;
+      for (const ev of worldEventRowsFor(sid, now)) push(ev);
     }
   }
   out.sort((a, b) => a.tStart - b.tStart || String(a.id).localeCompare(String(b.id)));
