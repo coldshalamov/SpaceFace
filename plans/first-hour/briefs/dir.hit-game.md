@@ -1,167 +1,306 @@
 # The hit game · one fight people want to show
 
-**What the player gets.** You start with a gun and a Rope. You swing one wreck into a ship, the ship breaks and
-sticks to it, and now you are swinging two. Half a minute later you are dragging a dozen dead ships round your own
-tail like a wrecking ball, and you have to decide: one more, or let go now. Let go and it flies across the room,
-hits the big one, and bursts. You want to do it again, and you want somebody to see it.
+**What the player gets.** You start with a gun and a Rope. You swing a crate into a ship, the ship breaks and sticks to
+it, and now you are swinging two. Half a minute later you are dragging eight dead ships round your own tail like a
+wrecking ball, their pilots are complaining on the radio, and you have to decide: one more, or let go now. Let go and
+it flies across the room, hits the big one and bursts. When you finally lose, a judge reads out what you did and gives
+you 412 years. You want to do it again, and you want somebody to see it.
 
-**Files it touches.** This sheet touches no source. Its jobs name their own files: groups `hit-the-haul`,
-`hit-first-run`, `hit-close-fight`, `hit-room-budget`, `hit-show-it`, `hit-style`.
+**Files it touches.** This sheet touches no source. Its jobs name their own files: every group in
+`plans/first-hour/fh2-jobs.json` whose id starts with `hit-`.
 
-**Check in play.** Foundry, a new profile, rounds 1 to 6, once per landed batch. Five questions, answered yes or no:
-Did I find my ship and the nearest enemy in one second? Did I grow a haul of three or more without being told how?
-Did letting go feel like the best moment of the round? Did anything on the glass get in the way? Would I send that
-clip to a friend?
+**Check in play.** Foundry, a new profile, rounds 1 to 6, once per landed batch. Five questions, yes or no: Did I find
+my ship and the nearest enemy in one second? Did I grow a haul of three without being told how? Did letting go feel
+like the best moment of the round? Did anything on the glass get in the way? Would I send that clip to a friend?
 
-Written 21 December 2026 by the turnaround director, at the owner's request: tweak the plans until the work
-described would make a hit, and fix any bad ideas. It is based on the captured frames of 14 to 21 December and on
-the code. Nobody has flown this commit; feel is unproven until someone does. Owner rulings win over anything here.
+Written 21 December 2026 by the turnaround director. A review of seventeen areas, each checked by a second reader, and
+a four-seat panel (publisher, producer, creative director, player) stand behind it. All four said the same thing: yes,
+if there is one haul design and a person plays it before anything is built on top. Nobody has flown a haul. Feel is
+unproven until someone does. Owner rulings win over anything here. **Where a job row and this sheet disagree about a
+number, this sheet is right and the row is a mistake: use the sheet and say so in the receipt.**
 
 ---
 
-## 1. The calls
+## 1. Five milestones
 
-| # | Call | What it costs |
-|---|---|---|
-| 1 | **One sentence sells the game: "Every ship you wreck sticks to your wrecking ball."** It is the owner's October direction (a flail of chained wrecks; what you can move grows) made into the base rule of the Rope. Today it exists only as late cards. | The Rope stops being one of eight equal tools. It is the star; the others feed it. |
-| 2 | **Swarm is finished first and can be sold alone.** Adventure stays in the repo, keeps loading and keeps its plans, at a lower rank. Nothing is deleted. | Adventure's new content waits. Both doors still gain from the shared fight. |
-| 3 | **A new pilot starts with three things: fly, shoot, Rope.** Telekinesis and the five powers arrive one per breath, finished by the breath after round 5, once per profile. | Amends R7 for the first run only. A returning pilot has every tool at once, as R7 says. |
-| 4 | **The fight is seen from closer.** Swarm rests at 160 and the group fit stops at 200. It reaches about 335 today, which is why ships look like crumbs. | Less of the room shows. Edge arrows and sound carry what is off the glass. |
-| 5 | **The number of materials in a room has a hard cap, and a check that fails above it.** | An artist must reuse a material before adding one. No art is removed and nothing gets plainer. |
-| 6 | **Every run ends with something you can send.** The best moment is replayed and saved as a video file in one press. | One more button on Run Over. |
-| 7 | **Strangers play it before it grows.** Five people who have never seen it, on the packaged build, watched and not helped. | It will hurt. It is the only test that finds what the team can no longer see. |
+A milestone ends when a person answers its question, never when its rows are done. Priority is the milestone.
 
-**Do not build:** more small rewards, letters, strangers, station faces or yard machines ahead of the jobs in this
-sheet. They are good and they are kept. Nobody will see them if round 1 does not work.
+| | Milestone | Priority | It ends when | If the answer is no |
+|---|---|---|---|---|
+| 1 | **The first swing** | 1 to 9 | the owner plays rounds 1 to 3 of a packaged build for ten minutes and is asked one thing: did you want another go? | Change once: a hit breaks at 30 WU/s instead of 45, and loose wrecks within 60 WU climb on. Play again. If it is still no by 15 January, Telekinesis becomes the pitch and the haul stays as a perk of the Rope |
+| 2 | **Five strangers** | 10 to 19 | five people who have never seen it play the packaged build unhelped, one of them on a pad, and three start a second run without being asked | Two stopping at the same place outranks every row on the board |
+| 3 | **The free ten rounds** | 20 to 39 | the free edition and the store page are ready to submit (10 May 2027) | Move the festival, not the bar |
+| 4 | **Swarm on sale** | 40 to 59 | three rooms, thirty rounds, five bosses | |
+| 5 | **Adventure's first shift** | 60 to 89 | a new pilot plays one evening in the world and comes back the next day | |
+
+90 and above: tidying that no player meets. Do it when a builder has nothing else that is free.
+
+**The forty.** No more than forty open rows sit at 1 to 19. A new one enters when one lands or leaves. A builder whose
+board has nothing free there takes the next lowest number. Nobody waits, and nobody skips ahead.
+
+**Nothing is built on the haul until the owner says yes.** Its pay, its boss rule, its cards, its talk, its music and
+its store pictures are milestone 2 and 3 rows for that reason.
 
 ## 2. The haul
 
-**The rule.** While a body is on the pilot's Rope, a hostile ship it breaks sticks to it. Every body stuck on breaks
-and sticks the same way. The whole lump is **the haul**. The player never reads the word "combo".
+One design. Every other version, in any file, is void.
+
+**The rule.** The body on the pilot's Rope is the **core**. A hostile ship the core breaks sticks to it. So does any
+loose wreck of a hostile ship it touches, whoever killed it. The whole lump is **the haul**. The player never reads the
+words core, member or combo.
 
 | Thing | Exactly |
 |---|---|
-| Core | the body on the Rope (`state.player.tether.targetId`): a rock, a crate, a wreck or a live ship |
-| Member | the heaviest piece of a hostile ship killed by the core or by a member. One member per kill; its other pieces fly off as they do today |
-| Cap | 12 members. A thirteenth kill still kills; its pieces fly off |
-| Seats | a member sits where it hit. Its angle is kept; its distance is the core's radius plus 0.8 of its own. If that spot is taken it takes the nearest free angle in steps of 30 degrees; if six are seated in ring one it goes to ring two, 1.6 radii further out |
-| Hold | a clamped spring to the seat: acceleration up to 1,000 WU/s², damping 7.5 (the Gyre Snare's numbers). Seats turn with the core |
-| Weight | the haul really is heavier, and **the pilot feels at most three times their own mass from the members**. The Rope core is the old technology: things near it weigh wrong. Without this cap a full haul would throw the pilot about |
-| Strength | what decides whether a hit breaks a ship: 24, or the core's own mass if greater, plus the full living mass of every ship stuck on. The floor is there because the first crate weighs 10 and a Wasp 16 |
-| Hitting | a ship met by the core or a member at 45 WU/s closing or more dies if its mass is no more than the haul's strength. A boss never dies this way; it takes the ordinary contact damage |
-| Growing up | a bare crate (24) breaks a Wasp, a Dart or a Lancer. One Wasp on it (40) breaks a Corsair, three (72) a Bruiser, five (104) a Warden. **What you can break grows. No damage number goes up** |
-| Knocking bits off | the haul hitting a wall, machine or boss at 90 WU/s or more shakes off its three outermost members, as thrown bodies |
-| Letting go | F, always, at once. The haul flies on as one lump with the speed it had |
-| The burst | a released haul bursts on the first wall, machine, boss or ship too heavy for it, or 1.5 s after release. Every member leaves along its seat direction at the lump's speed plus 90 WU/s, credited to the pilot for 4 s |
-| Not kept | members are never saved. The Rope letting go for any reason but F (a cut, a sector change, a load) drops them with their own speed and no burst |
+| What sticks | the heaviest piece of a dead hostile ship. One seat per dead ship. A loose wreck must be 20 ticks old and weigh 4 or more |
+| What never sticks | rocks, crates, shards, drones, bosses, and anything marked persistent, mission, cargo, or held by another tool (`CLAIM_MARKS`). A wreck that has just left a haul waits 120 ticks |
+| Cap | 8. After milestone 1: +2 for each boss beaten this run and +2 for each rank of Long Reel, never above 20 |
+| **One body** | The haul is one physical body. The core keeps its native body and gains one round collider per wreck. A stuck wreck keeps its picture and its entity and has no body of its own. No springs and no joints between them, so it cannot trail, rattle or drop to the deck |
+| Seats | a wreck sits where it hit: the nearest distance along that direction at which it clears the core and every other wreck by 0.8 of their summed radii. Try the hit angle, then 30 and 60 degrees to either side; the closest seat wins, ties to the first tried. It eases into place over 6 ticks |
+| Felt weight | `core + (max(core, 0.75 × pilot) - core) × min(count, 6) / 6`. The pilot is always the one swinging. A core heavier than that keeps its own mass and gains none |
+| What it breaks | a hostile ship that is not a boss, when they close at 45 WU/s or more, the haul itself is moving at 45 or more, and the ship weighs no more than the haul's **strength** |
+| Strength, on the Rope | the core's mass, never counted below 24 or above 40, plus **half** the living mass of every ship aboard |
+| Strength, let go | the same core figure plus **all** of it |
+| After a break | the haul keeps 0.85 of the speed it had. One swing clears a line |
+| Its own pilot | takes no damage from it, on the Rope or for 90 ticks after. The bump stays |
+| Cover | shots stop on it. In milestone 1 nothing can shoot a piece off |
+| Knocks | on the Rope, meeting a wall, a machine, a boss or a ship too heavy for it at 90 WU/s or more shakes off the three outermost wrecks, at most once every 30 ticks |
+| Letting go | F, always, at once. The haul leaves with the speed it has and takes its full true weight. The pilot gets no launch from it; a bare anchor still launches them as today |
+| In flight | it breaks what its full strength allows and flies on |
+| **The burst** | at the first of: a wall, a machine, a boss or a ship too heavy for it; **190 WU from the pilot** (240 in a boss round), so it is always on the glass; 150 ticks. Every wreck leaves along its seat direction at the haul's speed plus 90 WU/s. On a hard contact use the speed from before the contact, so the pile carries on into what it hit |
+| Between rounds | the haul stays on the Rope through the breath. You open the next round by throwing it |
+| Not kept | never saved. A cut, a new room or the end of the run drops it with no burst |
 
-**Why a player lets go.** Holding gives reach and cover, since the lump stops bolts. It also makes the pilot slow to
-turn, and it can be knocked apart by a wall. Letting go spends it all for the biggest hit in the game. That choice,
-one more or now, is the game.
+Live Swarm masses, read from the entity and never from `enemies.js`: Wasp 16, Dart 20, Lancer 24, Corsair 36, Reaver
+60, Warden 96, Lawman 140, Bruiser 150 (lowered from 160), Anchor 420.
+
+| Aboard | Breaks on the Rope | Breaks when let go |
+|---|---|---|
+| nothing, a crate | Wasp, Dart, Lancer | the same |
+| 3 Wasps | Corsair | Reaver |
+| 5 Wasps | Reaver | Warden |
+| 8 Wasps | Reaver | Bruiser |
+| heavier ships | each one aboard counts for its own weight, so a stuck Reaver is worth nearly four Wasps | |
+
+**Swing length.** The Rope still reaches 390. In Swarm, a caught body of two pilot masses or less winds itself in to 90
+WU at the winch's own 69 WU/s, unless the pilot touches reel in or out. It never lengthens a shorter line.
+
+**The other tools.** A held haul cannot be boxed, pulled, shoved, pinned or scooped by its own pilot, one exception: a
+telekinesis box that touches it lets the Rope go and throws the whole lump as one body. A haul in flight is an ordinary
+heavy body and every tool moves it.
 
 **How it reads.** The lump is the meter. No bar, no number, no ring. A stencil word pops beside it for 0.8 s when it
-grows: **HANDFUL** at 3, **ARMFUL** at 5, **PILE-UP** at 8, **LAST CALL** at 12. The burst stamps the biggest word it
-earned, once. Kiln speaks at 12 only, once a run: "Put that back where you found it."
+grows, and the burst stamps the biggest word it earned, once. Each word is what the pilot would be charged with:
 
-**What feeds it.** Pull gathers ships in front of it. Pin holds a ship still to be hit. Shove throws a pack into it.
-Telekinesis hands you a better core. A Bomb stuck to the core goes off when the haul bursts. No power needs new code
-for this; the rounds and Kiln's lines should set it up.
+| Count | 3 | 5 | 8 | 12 |
+|---|---|---|---|---|
+| Word | LITTERING | LARCENY | PIRACY | ACT OF GOD |
 
-**Three cards bend it** (one line each, all tier 2, branch `rigger`):
+Swarm only. In Adventure those are real offences, so the haul there says nothing.
 
-| Card | Line | What changes |
+**After the owner says yes**, in this order: letting go pays 3 × count × count Scrap (nothing under three, half when
+the pilot did not choose it); on a boss a let-go haul piles in, one wreck after another; the cap grows; the enemy
+starts to answer it (a lit Dart shakes three off from round 3, a Lancer shoots one off from round 7).
+
+**Order of building.** What it breaks, then what sticks, then letting go, then keeping it through the breath. One
+builder, one after another, because each moves replays. Test in the real Foundry with its floor and a free pilot. A test
+in open space with the pilot pinned passes on a haul that is broken.
+
+## 3. Seeing it
+
+| Moment | Camera |
+|---|---|
+| Swarm at rest | 160 |
+| A pack near | up to 200 |
+| Something on the Rope | up to 240 |
+| From letting go until 0.4 s after the burst, and for the whole of a boss fight | up to 300 |
+| Adventure, the wheel, the third-person view | unchanged |
+
+- **The pack comes to the picture.** The hall stays its size. A pack enters as one clump no wider than 120 WU, by a door
+  within 600 WU of the pilot. Wasps wait at 120 WU and dive in from there. Small guns fire only inside 150. A small ship
+  more than 180 WU out for 3 s turns back. A bare crate reaches 108, so a new pilot has to chase; a full haul reaches
+  130, so a good one is paid in full.
+- **Three things in every frame:** you are the one pale, cool ship. They are dark bodies with hot lights and hot rims.
+  A dead one keeps its paint and loses its lights, so a haul reads as a pile of ships and not a pile of coal.
+- **The picture test.** Any fight frame, shrunk to 320 pixels wide, still shows the pilot, the Rope and the nearest
+  threat. If it does not, that is the next art job, ahead of any trim, decal or new model.
+- Nothing round is drawn on the glass except the selection marker.
+
+## 4. The first run
+
+**Every tool works from the first second** (R7). The glass introduces them; it does not lock them. A tool's slot is
+absent until the round that teaches it, or until the pilot presses its key, whichever is first. Then it stamps on and
+stays, for good, on that profile. No tool ever costs a card.
+
+| Round | Slot | One line, once |
 |---|---|---|
-| Grapeshot | Let go, and your haul flies apart ahead of you. | It bursts on release, every member inside a 40 degree cone along the lump's travel, at +140 WU/s instead of +90 |
-| Magnet Load | Loose wrecks near your haul climb on. | Any loose wreck within 160 WU drifts in and takes a seat |
-| Runaway | A haul you let go keeps growing. | A released lump still picks up what it kills, and lasts 3 s |
+| 1 | Rope | "{key} — rope the crate." Then "Swing it into them." Then, the first time three are aboard: "{key} lets go." |
+| 2 | Telekinesis | "Hold {key} — box them." |
+| 3 | Shove | "{key} — send them back." Darts are coming at you |
+| 4 | Pull | "{key} — bunch them." A crowd round a Bruiser |
+| 5 | none | the first boss teaches itself |
+| 6 | Bomb | "{key} — stick it. Press again." Something is charging in a straight line |
+| 7 | Pin | "{key} — stake one." A sniper that will not come closer |
+| 8 | Plow | "{key} — gather. Let it go." A floor full of mines |
+| 9 | Target lock | "{key} — your guns lead it." |
 
-## 3. The first run
+- The crate sits at (-95, 248) in the hall, in the first frame, on the pack's way in. The first line comes 2 s after the
+  picture is up.
+- The Swarm door on a new profile is one picture, one line and Launch. Ship, room, terms and bet arrive on later runs.
+- The loading card shows three keys: fly, shoot, Rope.
+- Damage to a new pilot is gentle for three runs, counted in rounds reached, not in launches.
+- The first breath shows one hand of three cards and nothing else.
+- A round-1 banner is the round's name. No banner in the first 20 seconds is longer than five words.
+- Space dodges: a short roll, a quarter-second safe. Shift is speed only.
+- On a pad, telekinesis is LB on its own.
+- If a launch fails, the message is the only thing on the screen, in plain words, with Try again.
 
-| When | What the pilot has | What teaches it |
+## 5. The question, at three sizes
+
+The whole game asks one thing: **one more, or let go?**
+
+| Size | The choice | What greed can cost |
 |---|---|---|
-| Round 1 | fly, shoot, Rope | a crate on the pack's path. "F — rope the crate." then "Swing. F lets go." |
-| Breath 1 | + Telekinesis | the tool's face alone on the glass: "Telekinesis. Hold RMB, box them, let go." |
-| Round 2 | | today's box lesson, moved from round 1 |
-| Breath 2, 3, 4 | + Pull, + Shove, + Bomb | one face each, one line each |
-| Breath 5, after the first boss | + Pin and Plow | two faces |
-| Second run on | everything already met | the lesson lines that are left |
+| Seconds | the haul: grow it or throw it | a wall takes three back |
+| A round | Kiln's bet, on the ledge in the breath | the stake |
+| A run | after rounds 10 and 20 Kiln opens the door: **walk out with your deposit so far, or stay on the floor** | die later and she keeps half |
 
-- A tool that has not arrived is **absent**: no greyed slot, no padlock. The hotbar grows. Pressing its key plays the
-  short refusal tick and nothing else.
-- A tool is free. It never takes a card pick.
-- Daily, weekly, ghost, shared-code and practice runs have every tool.
-- Quit in round 3 and the next run starts with what had arrived. Nothing is taken back.
-- No banner in the first 20 seconds is longer than five words.
+The deposit is Kiln's own joke and already on her sheet. **Thirty rounds gets your deposit back.** Walking out at 10 or
+20 is a win, with its own ending. The free edition ends at 10, where the only choice is the door.
 
-**What good looks like, for the director's flight, not for tuning:** the first swung kill inside 45 seconds, a haul
-of three inside round 2, dead or alive at round 5 in about seven minutes, and Again pressed without thinking.
+**Rounds 1 to 10** each have one job for the haul. The heaviest ship of a round arrives last, by name, when ten are
+left. Round 2 is all fodder: it exists so a haul of five happens. Round 4's Bruiser is the first thing too heavy until
+you have eight. Round 7 brings the Lancers.
 
-## 4. The room budget
+**Round 5, the Iron Maw.** It is big enough to be frightening and it eats. It breathes in; you feed it a haul. Three
+aboard opens its jaw, three more breaks its teeth, five ends it. Guns hurt it and cannot skip a stage. Its jaw is the
+spoil: a heavy core for the next round.
 
-One cap for the Foundry at round 6, counted in Node with no game boot: **16 programs in the world pass, 24 in all;
-24 material changes in the opaque queue.** The 21 December probe read 13 program switches and 54 material changes a
-frame, 48 distinct lit materials, and 113 programs by the first playable frame. The launch spent 30 of its 35 s on
-them. The load work already planned makes them compile sooner; this makes there be fewer. Fold data into vertex
-colours and instance rows. Never add a branch per pixel, and never drop a prop, a light or an enemy.
+**Round 10, the Corsair Wing.** Five aces in formation. Catch them one at a time on one Rope. When the fifth sticks:
+"Full set."
 
-| Share of the 24 | Hall | Props | Hulls | Pilot and articulated | Rocks | Pickups and the rest |
-|---|---|---|---|---|---|---|
-| material changes | 5 | 4 | 6 | 4 | 2 | 3 |
+## 6. The house ball
 
-## 5. The style: neon clockwork, lived in
+Something to want from the first frame. In the Foundry a ball of dead ships hangs on a chain from the roof, beside the
+start, taller than any ship in the room, with a smiley sprayed on it. It shows what the game is before a word is read.
 
-The owner's reference on 21 December: punk and edgy, loosely cyberpunk, mixed with *Firefly* and a little *Cowboy
-Bebop*. House style stays neon clockwork and spray-smiley punk. These are the parts those shows add. Take the
-principle, never a name, a line, a logo, a tune or a character.
+- It is solid. Anything knocked into it hurts itself. It does not move.
+- It hangs by three links. **A haul of three or more, let go into it, breaks one link.** The link falls and rings.
+- On the third it drops onto your Rope if you are near, or to the deck if you are not. It is a full haul, eight aboard,
+  once a run.
+- Kiln, once: "That's mine. That's coming off the deposit."
+- Lagrange and Cryo get their own answer later. It does not have to be a ball.
+
+## 7. Who talks
+
+| Voice | How much |
+|---|---|
+| **Kiln** | She opens a round with one line and reacts to one deed in it. Never explains, never cheers. Her face, cut to a three-tone stencil, is at the Swarm door and beside her verdict on Run Over. Never during a round |
+| **The freight** | The pilots stuck to your haul. Short, human, put out. One line at a time beside the lump, at most one every 6 s, never over a lesson, a warning or Kiln. They have names. "Is that Dez?" "Hi, Dez." / "That's a press. That's a PRESS." / "I think I live here now." |
+| Everyone else | Silent in the Pit. No cargo demands, no taunts, no patrol talk |
+
+Nobody dies in the Pit. They are cross, and they will be back. No machine reads any of this aloud: the freight is a
+squawk through a bad radio, and Kiln is silent until a human records her.
+
+**The gallery watches.** Lamps along the crane rails are the crowd (`04_SWARM.md` already has them). They lean in as
+the haul grows, stamp in time with the band from five aboard, and throw their light about when it lands.
+
+**The band is conducted by the haul.** One aboard brings in the bass, three the drums, five the guitar. When it bursts,
+everything stops for two bars but the bass. The music is what greed sounds like.
+
+## 8. After the run
+
+**Your score is your sentence.** The pilot went to prison for moving things. Swarm's score is shown everywhere as
+**years**. "What did you get?" "Four hundred and twelve."
+
+Run Over becomes the charge sheet, in the frame it already has: the ship in its cradle is the booking photo.
+
+> KILN: "The wall is undefeated."
+> LARCENY ×3 · PIRACY on the Iron Maw · Assault with a deadly crate · Discharging a firearm indoors ×31 · Feeding the animals
+> **SENTENCE: 412 YEARS.** SERVED: 4:12.
+> KNOWN ASSOCIATES: Dez, Marge, Little Dez and five others.
+> Deposit: forfeit.
+
+- At most five charges, the heaviest first, each from something that really happened, with its count. The first three
+  runs show two.
+- One press saves the sheet as a picture, with the run code on it, so a friend can fly the same thirty rounds.
+- One press saves the best moment as a video, tall by default, with its sound. It is written on the player's own machine
+  and nothing is sent anywhere.
+- Again is under the thumb and takes 3 seconds or less.
+- Every run moves one thing closer: a new hull, a new card, a door in the hall. One at a time, named before the run.
+
+**Chat on the Rope.** A streamer types a channel name in Settings. People in that chat become the pilots: their names
+are on the ships, on the haul and under Known Associates. Read only, no log-in, off until typed.
+
+## 9. The bar
+
+Measured on a packaged build on the owner's laptop with nothing else running. A miss outranks cards, bosses and sound.
+
+| | Strangers | Free edition |
+|---|---|---|
+| Launch to control | 20 s | 15 s |
+| Again to control | 3 s | 3 s |
+| Round 6, nineteen frames in twenty | under 33 ms | under 22 ms |
+| Longest gap during an eight-ship burst | 100 ms | 50 ms |
+| It opens on a computer that never had it, from a folder with spaces in its name | yes | yes |
+
+- **One owner of frame time: the director.** Once per batch the seats finish and go quiet, the package is flown to round
+  6 with the log on, and at most two building jobs are written, each against the largest measured cost.
+- **The count of materials in a room is capped** so it cannot creep back: 16 programs in the world pass, 24 in all, 24
+  material changes in the opaque queue. This keeps launches short. It is not the plan for frame rate.
+- **One release candidate per landed batch.** A failed one is the next first job and holds nothing else up.
+- Every batch ends with a package somebody could be handed.
+
+## 10. The style: neon clockwork, lived in
+
+Punk and edgy, loosely cyberpunk, mixed with *Firefly* and a little *Cowboy Bebop*. House style stays neon clockwork
+and spray-smiley punk. Take the principle from those shows, never a name, a line, a logo, a tune or a character.
 
 | Principle | In the game |
 |---|---|
-| **Everything is second-hand.** Ships are homes with tape on them | Warm lamps in cold metal. Mismatched plates on the pilot's side, clean paint only on the law |
-| **Cool is restraint** | Say less. After the biggest hit of a round the band drops out and one bass line walks for two bars |
-| **Every episode has a title** | Each round opens on a title card: name, round number, one flat colour, hard cut. No fade, no glow |
-| **A band, not a score** | `dir.score-brief.md` stands: tin-radio guitar, fuzz bass, harmonica, lap steel. Add brushes and a baritone sax for the title and Run Over only |
-| **Losing is part of the job** | Run Over signs off with one dry line. No "defeat", no pity, no cheering |
-| **Space is quiet and huge** | A held second of nothing before a boss. Silence is allowed |
+| **The Pit is a gig in a scrapyard** | a hall, a band, a crowd on the rails, a promoter who keeps the deposits |
+| **Everything is second-hand.** Ships are homes with tape on them | warm lamps in cold metal, mismatched plates on the pilot's side, clean paint only on the law |
+| **Every official sign has been answered** | stencil says NO LIFTING. Spray says WATCH ME |
+| **Cool is restraint** | after the biggest hit of a round, one bass line |
+| **Every episode has a title** | each round opens on a card: name, number, one flat colour, hard cut |
+| **Losing is part of the job** | no "defeat", no pity. A sentence, a joke, Again |
 
-Never: chrome-and-purple cyberpunk, rain-and-katakana wallpaper, cowboy hats, catchphrases, quips during a fight.
+Never: chrome-and-purple cyberpunk, rain-and-katakana wallpaper, cowboy hats, catchphrases, Kiln making quips in a fight.
 
-## 6. Showing it to people
+## 11. Selling it
 
-1. **The clip.** Run Over already replays the best moment. It gains one button, Save clip: a video file, 1280 by 720
-   (a picture on a machine whose video encoder is weak), with the round title at the head and the game's name on the last frame. It is written on the player's own machine
-   and nothing is sent anywhere.
-2. **The first strangers.** Five people, the packaged build, no help, screen recorded with their yes. Write down
-   where they stopped, what they pressed, and what they said when they let go of the first haul. Two of five
-   failing at the same place outranks every row on the board. Do this as soon as the haul, the close camera and the
-   first run have landed. Do not wait for more content.
-3. **The demo.** The Foundry through round 10, every tool, the clip button, no Adventure. It ends on one plate.
-4. **The store page.** A capsule that shows the haul; a trailer whose first three seconds are a haul bursting; five
-   moving pictures, no paragraph of lore. The page goes up when the demo's first minute survives the strangers. The
-   demo goes out well before any festival it enters: a month early beats the same day.
+- **The line, everywhere, word for word: "Every wreck sticks to your wrecking ball."** Under it, where there is room:
+  "They complain the whole way."
+- The first picture on the store and the first three seconds of the trailer are a haul bursting. Real footage only.
+- **Swarm is sold first, alone.** The director's advice is $9.99. The page says nothing about Adventure until Adventure
+  is worth an evening. The combined game later is where the owner's $40 bar belongs.
+- Dates: register for the June 2027 festival (14 to 21 June) by 25 April; store page and free edition in by 10 May; go or
+  no-go on 7 June; Swarm on sale in September. The free edition is never called a demo in player-facing words.
+- The store account has waiting periods nothing can shorten. It is the owner's to open.
 
-**Owner's to decide, and nothing waits on them:** the store account and price (the director's advice is $10 to $15
-for Swarm alone, with Adventure as the bigger thing later), real music in place of the synthesised score, and who
-the five strangers are.
+**Owner's to decide, and nothing waits on them:** the store account; whether the smiley is redrawn, since it is close to
+a famous band's; Swarm alone and at what price; a bundle of recorded sounds; one short real record; an actor for Kiln.
 
-## 7. Order
+## 12. What waits
 
-1. What breaks: launch failures, the giant green slab.
-2. The close camera, the haul and the room cap, side by side. They share no files.
-3. The first run. Then fly it.
-4. Feel, sound and words for the haul; the tells of the first ten rounds; the bosses at 5 and 10.
-5. The clip, then the strangers. Fix what they find.
-6. Cards, unlocks between runs, the other two rooms, the demo.
-7. Adventure, starting with its first shift.
-
-## Changes to existing rows
-
-| Row | Change |
+| Waits for | What |
 |---|---|
-| PLAY-R-BREAK-CARRY | The Rope already moves to the surviving piece (`tetherGameplay.carryWreckSocket`). Only its test is missing. Ranked up: the haul stands on it |
-| PLAY-SPILL-CRATE-LESSON | Replaced by PLAY-ROPE-FIRST-LESSON: the crate is roped, not boxed |
-| SIM-SPILL-CRATE | Stays. The crate is the first core |
-| PLAY-FIRST-DART | Stays. Telekinesis has arrived by round 3 |
-| FX-SHIPS-READ-ON-THE-DECK | Dark hulls with hot lights is the one rule. It owns hostile body value; the 0.85 rim stays. Its light scale reads the new default zoom |
-| CONTENT-CARDSET-POWER-CARDS and bends | A card for a tool that has not arrived is never dealt |
-| Freight Train | The base rule now does what it did. It loses the weight limit instead: a haul breaks a ship of any weight except a boss |
-| `dir.first-ten-minutes.md` | Swarm rows 0:24 to 0:42 are replaced by section 3 above |
+| the owner's yes | haul pay, boss pile-in, haul cards, the house ball, the freight's talk, the band following the haul, trailer |
+| five strangers | new work in Adventure, the yard, relics, strangers' scenes. Its door keeps opening, its saves keep loading, its crashes are fixed |
+| the free edition | rooms two and three, bosses after round 10, the round shuffle, four new enemy kinds, the Nightly |
+| nobody asked for it | sheets, banks of lines and reviews beyond this one |
+
+Two pilots on one Rope is the obvious sequel. It is written here so nobody loses it and nobody starts it.
+
+## 13. Corrections to older words
+
+| Where | What is true now |
+|---|---|
+| HANDFUL, ARMFUL, PILE-UP, LAST CALL | LITTERING, LARCENY, PIRACY, ACT OF GOD |
+| Seat springs, `feltMassMult`, rings of seats | gone. One body |
+| Tools that are locked until a breath | tools are hidden, never locked. Section 4 |
+| "Kiln has your ship's papers" | the deposit |
+| `dir.first-ten-minutes.md`, Swarm rows 0:00 to 0:42 | section 4 |
+| `dir.bosses.md` B1 | the Maw eats hauls. Section 5 |
+| Freight Train | "Your haul breaks a ship of any size." Never a boss |
+| Kiln's 320-line bank | thirteen kept rows, one deed line a round |
+| The 0.85 hostile rim, dark hulls with hot lights | stand |
