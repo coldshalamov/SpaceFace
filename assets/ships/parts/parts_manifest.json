@@ -12774,6 +12774,61 @@
       "note": "Original Forge Swarm jackal; shared Forge finish, three LODs, phase-driven rigid mechanisms."
     },
     {
+      "id": "wholeship_swarm_picket",
+      "category": "wholeships",
+      "priority": "P1",
+      "file": "wholeships/swarm_picket.glb",
+      "tris": 16662,
+      "bytes": 1222380,
+      "textureSize": 1024,
+      "tintable": {
+        "hull": "Material_Hull",
+        "dark": "Material_Armor",
+        "mechanical": "Material_Mechanical",
+        "accent": "Material_Accent",
+        "thruster": "Material_Thruster"
+      },
+      "hooks": [
+        "HOOK_DRIVE_CORE"
+      ],
+      "sockets": [
+        "SOCKET_Camera_Focus",
+        "SOCKET_Cargo_Ventral",
+        "SOCKET_Engine_Main",
+        "SOCKET_Mining_Front",
+        "SOCKET_RCS_Port",
+        "SOCKET_RCS_Starboard",
+        "SOCKET_Rack_Muzzle",
+        "SOCKET_Retro_Port",
+        "SOCKET_Retro_Starboard",
+        "SOCKET_Tether_Massline",
+        "SOCKET_Trail_Main",
+        "SOCKET_Trail_Port",
+        "SOCKET_Trail_Starboard",
+        "SOCKET_Utility_Dorsal",
+        "SOCKET_Weapon_Front"
+      ],
+      "mount": "origin",
+      "bounds": {
+        "min": [
+          -5.620271682739258,
+          -0.4000000059604645,
+          -2.091928243637085
+        ],
+        "max": [
+          4.60010290145874,
+          2.325000047683716,
+          2.0918712615966797
+        ],
+        "dimensionsM": [
+          10.220374584197998,
+          2.7250000536441803,
+          4.183799505233765
+        ]
+      },
+      "note": "Swarm Picket with a fixed twin missile rack, half-open lids and exposed twin drive."
+    },
+    {
       "id": "wholeship_swarm_anchor",
       "category": "wholeships",
       "priority": "P1",

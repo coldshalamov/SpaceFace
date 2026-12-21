@@ -1,0 +1,7796 @@
+{
+  "anchors": [
+    {
+      "id": "sf.render.swarm-picket.anchor.socket-camera-focus",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0.3075999915599823,
+        0.9625000357627869,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Camera_Focus",
+      "nodePath": [
+        0,
+        34
+      ],
+      "parentNodeId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0.3075999915599823,
+        0.9625000357627869,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.anchor.socket-cargo-ventral",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.5099999904632568,
+        -0.3499999940395355,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Cargo_Ventral",
+      "nodePath": [
+        0,
+        35
+      ],
+      "parentNodeId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.5099999904632568,
+        -0.3499999940395355,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.anchor.socket-engine-main",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -5.099999904632568,
+        0.30000001192092896,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Engine_Main",
+      "nodePath": [
+        0,
+        36
+      ],
+      "parentNodeId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -5.099999904632568,
+        0.30000001192092896,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.anchor.socket-mining-front",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4.099999904632568,
+        0.8125,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Mining_Front",
+      "nodePath": [
+        0,
+        37
+      ],
+      "parentNodeId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4.099999904632568,
+        0.8125,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.anchor.socket-rack-muzzle",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4,
+        1.5,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Rack_Muzzle",
+      "nodePath": [
+        0,
+        38
+      ],
+      "parentNodeId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4,
+        1.5,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.anchor.socket-rcs-port",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.5099999904632568,
+        0.9625000357627869,
+        -1.253999948501587,
+        1
+      ],
+      "nodeName": "SOCKET_RCS_Port",
+      "nodePath": [
+        0,
+        39
+      ],
+      "parentNodeId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.5099999904632568,
+        0.9625000357627869,
+        -1.253999948501587,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.anchor.socket-rcs-starboard",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.5099999904632568,
+        0.9625000357627869,
+        1.253999948501587,
+        1
+      ],
+      "nodeName": "SOCKET_RCS_Starboard",
+      "nodePath": [
+        0,
+        40
+      ],
+      "parentNodeId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.5099999904632568,
+        0.9625000357627869,
+        1.253999948501587,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.anchor.socket-retro-port",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        2.490000009536743,
+        0.800000011920929,
+        1.850000023841858,
+        1
+      ],
+      "nodeName": "SOCKET_Retro_Port",
+      "nodePath": [
+        0,
+        41
+      ],
+      "parentNodeId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        2.490000009536743,
+        0.800000011920929,
+        1.850000023841858,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.anchor.socket-retro-starboard",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        2.490000009536743,
+        0.800000011920929,
+        -1.850000023841858,
+        1
+      ],
+      "nodeName": "SOCKET_Retro_Starboard",
+      "nodePath": [
+        0,
+        42
+      ],
+      "parentNodeId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        2.490000009536743,
+        0.800000011920929,
+        -1.850000023841858,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.anchor.socket-tether-massline",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -2.7583999633789062,
+        1.162500023841858,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Tether_Massline",
+      "nodePath": [
+        0,
+        43
+      ],
+      "parentNodeId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -2.7583999633789062,
+        1.162500023841858,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.anchor.socket-trail-main",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -5.71999979019165,
+        0.30000001192092896,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Trail_Main",
+      "nodePath": [
+        0,
+        44
+      ],
+      "parentNodeId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -5.71999979019165,
+        0.30000001192092896,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.anchor.socket-trail-port",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -5.71999979019165,
+        0.30000001192092896,
+        -0.5224999785423279,
+        1
+      ],
+      "nodeName": "SOCKET_Trail_Port",
+      "nodePath": [
+        0,
+        45
+      ],
+      "parentNodeId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -5.71999979019165,
+        0.30000001192092896,
+        -0.5224999785423279,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.anchor.socket-trail-starboard",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -5.71999979019165,
+        0.30000001192092896,
+        0.5224999785423279,
+        1
+      ],
+      "nodeName": "SOCKET_Trail_Starboard",
+      "nodePath": [
+        0,
+        46
+      ],
+      "parentNodeId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -5.71999979019165,
+        0.30000001192092896,
+        0.5224999785423279,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.anchor.socket-utility-dorsal",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.5099999904632568,
+        2.2750000953674316,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Utility_Dorsal",
+      "nodePath": [
+        0,
+        47
+      ],
+      "parentNodeId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.5099999904632568,
+        2.2750000953674316,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.anchor.socket-weapon-front",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4.199999809265137,
+        0.9625000357627869,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Weapon_Front",
+      "nodePath": [
+        0,
+        48
+      ],
+      "parentNodeId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4.199999809265137,
+        0.9625000357627869,
+        0,
+        1
+      ]
+    }
+  ],
+  "assetId": "sf.render.swarm-picket",
+  "collisions": [
+    {
+      "id": "sf.render.swarm-picket.collision",
+      "nodeId": "sf.render.swarm-picket.node.collision-hull",
+      "reference": "COLLISION_HULL"
+    }
+  ],
+  "compiler": {
+    "name": "spaceface-render-package-compiler",
+    "version": "1.0.0"
+  },
+  "contentHash": "e15f9bca979bc6ff5cc3a9cb2dbe598bb9a865ef07b2fcd1d7179a837f500c01",
+  "dynamicGroups": [
+    {
+      "id": "sf.render.swarm-picket.node.lod0-hook-drive-core.dynamic",
+      "kind": "dynamic-surface",
+      "nodeId": "sf.render.swarm-picket.node.lod0-hook-drive-core"
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod0-hook-nav-port.dynamic",
+      "kind": "dynamic-surface",
+      "nodeId": "sf.render.swarm-picket.node.lod0-hook-nav-port"
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod0-hook-nav-starboard.dynamic",
+      "kind": "dynamic-surface",
+      "nodeId": "sf.render.swarm-picket.node.lod0-hook-nav-starboard"
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod1-hook-drive-core.dynamic",
+      "kind": "dynamic-surface",
+      "nodeId": "sf.render.swarm-picket.node.lod1-hook-drive-core"
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod1-hook-nav-port.dynamic",
+      "kind": "dynamic-surface",
+      "nodeId": "sf.render.swarm-picket.node.lod1-hook-nav-port"
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod1-hook-nav-starboard.dynamic",
+      "kind": "dynamic-surface",
+      "nodeId": "sf.render.swarm-picket.node.lod1-hook-nav-starboard"
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod2-hook-drive-core.dynamic",
+      "kind": "dynamic-surface",
+      "nodeId": "sf.render.swarm-picket.node.lod2-hook-drive-core"
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod2-hook-nav-port.dynamic",
+      "kind": "dynamic-surface",
+      "nodeId": "sf.render.swarm-picket.node.lod2-hook-nav-port"
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod2-hook-nav-starboard.dynamic",
+      "kind": "dynamic-surface",
+      "nodeId": "sf.render.swarm-picket.node.lod2-hook-nav-starboard"
+    }
+  ],
+  "geometry": [
+    {
+      "bounds": {
+        "max": [
+          4.60010290145874,
+          2.324593509231666,
+          2.0917513359563267
+        ],
+        "min": [
+          -5.620034217834473,
+          -0.39925845960245443,
+          -2.091808317996732
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "974124675c7d1bbe4ec378fe4bf5eda16cd4b97c2b1ec9417f46d67395a2cfa8",
+      "id": "sf.render.swarm-picket.node.collision-hull.primitive.0",
+      "indexCount": 900,
+      "indexed": true,
+      "materialHash": null,
+      "materialPipelineKey": "non-render",
+      "meshName": "COLLISION_HULL",
+      "nodeId": "sf.render.swarm-picket.node.collision-hull",
+      "primitiveIndex": 0,
+      "vertexCount": 828
+    },
+    {
+      "bounds": {
+        "max": [
+          4.599999904632568,
+          1.667331319484566,
+          1.0497756583080826
+        ],
+        "min": [
+          -5.199999809265137,
+          -0.3759926969145282,
+          -1.0497756583080826
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "5df4e2e49d79a0d2537fa68ef7bc1baeddfb7138050f5641d98d99ef2224f6fb",
+      "id": "sf.render.swarm-picket.node.lod0-armor.primitive.0",
+      "indexCount": 2376,
+      "indexed": true,
+      "materialHash": "65e7fc3ded7828b1f70d5dee00fb82121a9f9e7dc7679b6ff69746406a6b9d3c",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Armor",
+      "nodeId": "sf.render.swarm-picket.node.lod0-armor",
+      "primitiveIndex": 0,
+      "vertexCount": 672
+    },
+    {
+      "bounds": {
+        "max": [
+          3.665052972430876,
+          1.8272466427399385,
+          1.1771754026412964
+        ],
+        "min": [
+          3.3799471038630693,
+          1.1727533572600615,
+          -1.1771754026412964
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "0639b1e39e19955bbfeb24b86d382ec155f4d9288fc917ad1d4f1ec12836cb1e",
+      "id": "sf.render.swarm-picket.node.lod0-beacon-amber.primitive.0",
+      "indexCount": 1584,
+      "indexed": true,
+      "materialHash": "333e6e56516619b004cab9a3961f7cc96336dd7576a17e7d30b338f4506b9e12",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Beacon_Amber",
+      "nodeId": "sf.render.swarm-picket.node.lod0-beacon-amber",
+      "primitiveIndex": 0,
+      "vertexCount": 488
+    },
+    {
+      "bounds": {
+        "max": [
+          3.4000003337860107,
+          2.325192680183749,
+          1.9449537968102215
+        ],
+        "min": [
+          -5.199999809265137,
+          -0.10019265634189112,
+          -1.9449537968102215
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "8412c873d2292473e404215c3583f5669908d4903de4a3cf28c0f8355ea9374e",
+      "id": "sf.render.swarm-picket.node.lod0-brushedmetal.primitive.0",
+      "indexCount": 6804,
+      "indexed": true,
+      "materialHash": "7e7fe87c47027102057d1302ea9602f40cc8c2a1eb9b2005374718a8543b7b3b",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_BrushedMetal",
+      "nodeId": "sf.render.swarm-picket.node.lod0-brushedmetal",
+      "primitiveIndex": 0,
+      "vertexCount": 2264
+    },
+    {
+      "bounds": {
+        "max": [
+          -5.239999771118164,
+          0.43559602781060186,
+          0.8855999708175659
+        ],
+        "min": [
+          -5.239999771118164,
+          -0.03559602185013738,
+          -0.8855999708175659
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "73009c5100f5603760e1e6bd90ccc18ff37de97fa67e487df12320908a8de42c",
+      "id": "sf.render.swarm-picket.node.lod0-hook-drive-core.primitive.0",
+      "indexCount": 180,
+      "indexed": true,
+      "materialHash": "6e9a34cdcc66ee2810ad5d59fa0e9dabc9f06abcf3d48bc8f256b65d21a2440d",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_HOOK_DRIVE_CORE",
+      "nodeId": "sf.render.swarm-picket.node.lod0-hook-drive-core",
+      "primitiveIndex": 0,
+      "vertexCount": 64
+    },
+    {
+      "bounds": {
+        "max": [
+          3.759999990463257,
+          1.0420020039677056,
+          -1.690000057220459
+        ],
+        "min": [
+          3.640000104904175,
+          0.9579980556369392,
+          -1.809999942779541
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "3afd4f3ad7fa8f0c8d681598214e4400c1194b7783aa8e41d04ee33fa574781f",
+      "id": "sf.render.swarm-picket.node.lod0-hook-nav-port.primitive.0",
+      "indexCount": 36,
+      "indexed": true,
+      "materialHash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_HOOK_NAV_PORT",
+      "nodeId": "sf.render.swarm-picket.node.lod0-hook-nav-port",
+      "primitiveIndex": 0,
+      "vertexCount": 24
+    },
+    {
+      "bounds": {
+        "max": [
+          3.759999990463257,
+          1.0420020039677056,
+          1.809999942779541
+        ],
+        "min": [
+          3.640000104904175,
+          0.9579980556369392,
+          1.690000057220459
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "b606f92de2926475404512ba85b726acadf32edd38efbca0f80bb07556dfb49a",
+      "id": "sf.render.swarm-picket.node.lod0-hook-nav-starboard.primitive.0",
+      "indexCount": 36,
+      "indexed": true,
+      "materialHash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_HOOK_NAV_STARBOARD",
+      "nodeId": "sf.render.swarm-picket.node.lod0-hook-nav-starboard",
+      "primitiveIndex": 0,
+      "vertexCount": 24
+    },
+    {
+      "bounds": {
+        "max": [
+          3.9000000953674316,
+          2.2752406700641106,
+          1.8690298570938884
+        ],
+        "min": [
+          -1.600000023841858,
+          0.3501483098476935,
+          -1.8690298570938884
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "746dec01ac99603578f23fd209ac3087d1c31f65aa28ae2b07cbe2314ec3d649",
+      "id": "sf.render.swarm-picket.node.lod0-hull.primitive.0",
+      "indexCount": 1824,
+      "indexed": true,
+      "materialHash": "c3908cf6702b4cd9cc0b611c595a71600c5229b4323e8badddf656e91acca603",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Hull",
+      "nodeId": "sf.render.swarm-picket.node.lod0-hull",
+      "primitiveIndex": 0,
+      "vertexCount": 664
+    },
+    {
+      "bounds": {
+        "max": [
+          3.624963202118368,
+          2.275483612723429,
+          1.8690394163131714
+        ],
+        "min": [
+          2.7100368360286047,
+          0.7549033716248684,
+          -1.8690394163131714
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "da073b1ab737c887081153b8ad4bd9a4025c38860db5fdbf7521dbf784795701",
+      "id": "sf.render.swarm-picket.node.lod0-livery.primitive.0",
+      "indexCount": 246,
+      "indexed": true,
+      "materialHash": "b3b9ced5edc3c883212a36bd0f8a82351267aad646eea9a28e1ff33498ea2d74",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Livery",
+      "nodeId": "sf.render.swarm-picket.node.lod0-livery",
+      "primitiveIndex": 0,
+      "vertexCount": 144
+    },
+    {
+      "bounds": {
+        "max": [
+          3.9000000953674316,
+          2.270193823962284,
+          2.0896816877594517
+        ],
+        "min": [
+          -5.619999885559082,
+          -0.27519390860087967,
+          -2.0896816877594517
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "4f4c44d37ef817fffb31f2ce58b8e71a47e6dac0074638fb50150dc457099deb",
+      "id": "sf.render.swarm-picket.node.lod0-mechanical.primitive.0",
+      "indexCount": 10746,
+      "indexed": true,
+      "materialHash": "4ea4310dead3ce4fbe747f3f71de0b7248b633dc60b1f3e88a6db391a616590c",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Mechanical",
+      "nodeId": "sf.render.swarm-picket.node.lod0-mechanical",
+      "primitiveIndex": 0,
+      "vertexCount": 3480
+    },
+    {
+      "bounds": {
+        "max": [
+          4.586769104003906,
+          1.8169255370552329,
+          2.064747100659757
+        ],
+        "min": [
+          -5.619999885559082,
+          -0.3996755594665793,
+          -2.064747100659757
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "25085720b8f910a731da02d8cbe5e4e51a0f96730b83b7e489850f62df45d187",
+      "id": "sf.render.swarm-picket.node.lod0-mechanicaldark.primitive.0",
+      "indexCount": 4596,
+      "indexed": true,
+      "materialHash": "0d934540ee4521472039024ad0fca61aa4ce38d9c0a24a66da0173cf0e87759a",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_MechanicalDark",
+      "nodeId": "sf.render.swarm-picket.node.lod0-mechanicaldark",
+      "primitiveIndex": 0,
+      "vertexCount": 1476
+    },
+    {
+      "bounds": {
+        "max": [
+          3.119999885559082,
+          2.1102562511591776,
+          1.2051965159521763
+        ],
+        "min": [
+          -4.789999961853027,
+          -0.10025641715811351,
+          -1.2051965159521763
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "a5412697bca41b2f48412696d8fedb2e0ab8e4241cf59fd575f25e4f66b114ae",
+      "id": "sf.render.swarm-picket.node.lod0-warning.primitive.0",
+      "indexCount": 2640,
+      "indexed": true,
+      "materialHash": "419c2c74efb2e000968c0e704c127f01cc532bf4efe979eed0ab92958c5ec5e0",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Warning",
+      "nodeId": "sf.render.swarm-picket.node.lod0-warning",
+      "primitiveIndex": 0,
+      "vertexCount": 900
+    },
+    {
+      "bounds": {
+        "max": [
+          4.599413871765137,
+          1.6655590521126724,
+          1.047795871644962
+        ],
+        "min": [
+          -5.199202537536621,
+          -0.377476541879747,
+          -1.0478706158695104
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "45412155c10a333590dc9fe979aa86b65c78c01231aeecf64a72c0a2be8a8deb",
+      "id": "sf.render.swarm-picket.node.lod1-armor.primitive.0",
+      "indexCount": 621,
+      "indexed": true,
+      "materialHash": "65e7fc3ded7828b1f70d5dee00fb82121a9f9e7dc7679b6ff69746406a6b9d3c",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_Armor",
+      "nodeId": "sf.render.swarm-picket.node.lod1-armor",
+      "primitiveIndex": 0,
+      "vertexCount": 166
+    },
+    {
+      "bounds": {
+        "max": [
+          3.6649872156597745,
+          1.828126580862813,
+          1.1782368421554565
+        ],
+        "min": [
+          3.381637921669327,
+          1.171892492623515,
+          -1.1782368421554565
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "5880c5b5eae9f97e4fc1c4169601e2fe3522de4f8d05e31aaaf7cec1842a78ab",
+      "id": "sf.render.swarm-picket.node.lod1-beacon-amber.primitive.0",
+      "indexCount": 360,
+      "indexed": true,
+      "materialHash": "333e6e56516619b004cab9a3961f7cc96336dd7576a17e7d30b338f4506b9e12",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_Beacon_Amber",
+      "nodeId": "sf.render.swarm-picket.node.lod1-beacon-amber",
+      "primitiveIndex": 0,
+      "vertexCount": 132
+    },
+    {
+      "bounds": {
+        "max": [
+          3.3976356983184814,
+          2.321701190060554,
+          1.9419158644594279
+        ],
+        "min": [
+          -5.195889472961426,
+          -0.09975997228044076,
+          -1.9419158644594279
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "3dc6a98f8e6597e25ce32ab7ec2966e42fdca5cc5209f768c6b9bf283fc76b5d",
+      "id": "sf.render.swarm-picket.node.lod1-brushedmetal.primitive.0",
+      "indexCount": 2100,
+      "indexed": true,
+      "materialHash": "7e7fe87c47027102057d1302ea9602f40cc8c2a1eb9b2005374718a8543b7b3b",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_BrushedMetal",
+      "nodeId": "sf.render.swarm-picket.node.lod1-brushedmetal",
+      "primitiveIndex": 0,
+      "vertexCount": 832
+    },
+    {
+      "bounds": {
+        "max": [
+          -5.239999771118164,
+          0.43559602781060186,
+          0.8855999708175659
+        ],
+        "min": [
+          -5.239999771118164,
+          -0.03559602185013738,
+          -0.8855999708175659
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "73009c5100f5603760e1e6bd90ccc18ff37de97fa67e487df12320908a8de42c",
+      "id": "sf.render.swarm-picket.node.lod1-hook-drive-core.primitive.0",
+      "indexCount": 180,
+      "indexed": true,
+      "materialHash": "6e9a34cdcc66ee2810ad5d59fa0e9dabc9f06abcf3d48bc8f256b65d21a2440d",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_HOOK_DRIVE_CORE",
+      "nodeId": "sf.render.swarm-picket.node.lod1-hook-drive-core",
+      "primitiveIndex": 0,
+      "vertexCount": 64
+    },
+    {
+      "bounds": {
+        "max": [
+          3.759999990463257,
+          1.0420020039677056,
+          -1.690000057220459
+        ],
+        "min": [
+          3.640000104904175,
+          0.9579980556369392,
+          -1.809999942779541
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "df67fe32300f3688797eeef26e0b0a841359c175d601986a57c36f5176339018",
+      "id": "sf.render.swarm-picket.node.lod1-hook-nav-port.primitive.0",
+      "indexCount": 36,
+      "indexed": true,
+      "materialHash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_HOOK_NAV_PORT",
+      "nodeId": "sf.render.swarm-picket.node.lod1-hook-nav-port",
+      "primitiveIndex": 0,
+      "vertexCount": 24
+    },
+    {
+      "bounds": {
+        "max": [
+          3.759999990463257,
+          1.0420020039677056,
+          1.809999942779541
+        ],
+        "min": [
+          3.640000104904175,
+          0.9579980556369392,
+          1.690000057220459
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "50fbcdceabf7f31d11271d716882d504f61a03324e7863fd2b6277606360b485",
+      "id": "sf.render.swarm-picket.node.lod1-hook-nav-starboard.primitive.0",
+      "indexCount": 36,
+      "indexed": true,
+      "materialHash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_HOOK_NAV_STARBOARD",
+      "nodeId": "sf.render.swarm-picket.node.lod1-hook-nav-starboard",
+      "primitiveIndex": 0,
+      "vertexCount": 24
+    },
+    {
+      "bounds": {
+        "max": [
+          3.9000000953674316,
+          2.2752406700641106,
+          1.8690298570938884
+        ],
+        "min": [
+          -1.600000023841858,
+          0.3501483098476935,
+          -1.8690298570938884
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "751a4ad480086ae7d27c2a1cac32a296418094331c3721531b00c3338c738ecc",
+      "id": "sf.render.swarm-picket.node.lod1-hull.primitive.0",
+      "indexCount": 1536,
+      "indexed": true,
+      "materialHash": "c3908cf6702b4cd9cc0b611c595a71600c5229b4323e8badddf656e91acca603",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_Hull",
+      "nodeId": "sf.render.swarm-picket.node.lod1-hull",
+      "primitiveIndex": 0,
+      "vertexCount": 584
+    },
+    {
+      "bounds": {
+        "max": [
+          3.624963202118368,
+          2.275483612723429,
+          1.8690394163131714
+        ],
+        "min": [
+          2.7100368360286047,
+          0.7549033716248684,
+          -1.8690394163131714
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "5a92861d37222762ee0cc99eeb5f28fe1a563477f27fe055f4c313860056e114",
+      "id": "sf.render.swarm-picket.node.lod1-livery.primitive.0",
+      "indexCount": 246,
+      "indexed": true,
+      "materialHash": "b3b9ced5edc3c883212a36bd0f8a82351267aad646eea9a28e1ff33498ea2d74",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_Livery",
+      "nodeId": "sf.render.swarm-picket.node.lod1-livery",
+      "primitiveIndex": 0,
+      "vertexCount": 144
+    },
+    {
+      "bounds": {
+        "max": [
+          3.9000000953674316,
+          2.268974003215499,
+          2.08625481437712
+        ],
+        "min": [
+          -5.620271682739258,
+          -0.2753242224652246,
+          -2.08625481437712
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "7882e55e939949db4008ebb7c28f198a63c2585a1990c8c62143cc9a54368178",
+      "id": "sf.render.swarm-picket.node.lod1-mechanical.primitive.0",
+      "indexCount": 4605,
+      "indexed": true,
+      "materialHash": "4ea4310dead3ce4fbe747f3f71de0b7248b633dc60b1f3e88a6db391a616590c",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_Mechanical",
+      "nodeId": "sf.render.swarm-picket.node.lod1-mechanical",
+      "primitiveIndex": 0,
+      "vertexCount": 1673
+    },
+    {
+      "bounds": {
+        "max": [
+          4.585098743438721,
+          1.8172855142363114,
+          2.0644641825593046
+        ],
+        "min": [
+          -5.620271682739258,
+          -0.39901185667596284,
+          -2.0644641825593046
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "6b9087da50ca2230a81896cd131df5e543c9cf795c61adf14e160136c69b763d",
+      "id": "sf.render.swarm-picket.node.lod1-mechanicaldark.primitive.0",
+      "indexCount": 1962,
+      "indexed": true,
+      "materialHash": "0d934540ee4521472039024ad0fca61aa4ce38d9c0a24a66da0173cf0e87759a",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_MechanicalDark",
+      "nodeId": "sf.render.swarm-picket.node.lod1-mechanicaldark",
+      "primitiveIndex": 0,
+      "vertexCount": 714
+    },
+    {
+      "bounds": {
+        "max": [
+          3.1178171634674072,
+          2.1071891976677257,
+          1.2020985247028917
+        ],
+        "min": [
+          -4.789999961853027,
+          -0.09981747401583951,
+          -1.201837337149486
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "17e785f9fe4347ae7769b7839a79b4ee77229d53652f3737fe3f23b15f30f7aa",
+      "id": "sf.render.swarm-picket.node.lod1-warning.primitive.0",
+      "indexCount": 744,
+      "indexed": true,
+      "materialHash": "419c2c74efb2e000968c0e704c127f01cc532bf4efe979eed0ab92958c5ec5e0",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_Warning",
+      "nodeId": "sf.render.swarm-picket.node.lod1-warning",
+      "primitiveIndex": 0,
+      "vertexCount": 348
+    },
+    {
+      "bounds": {
+        "max": [
+          4.5988688468933105,
+          1.6720366557103858,
+          1.0310007709952174
+        ],
+        "min": [
+          -5.196089744567871,
+          -0.361866303251432,
+          -1.0411649126501856
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "8a8f606a60549207f6adc167fe3e6723b618c9d4e1a3f3db99c7be66c920f87b",
+      "id": "sf.render.swarm-picket.node.lod2-armor.primitive.0",
+      "indexCount": 153,
+      "indexed": true,
+      "materialHash": "65e7fc3ded7828b1f70d5dee00fb82121a9f9e7dc7679b6ff69746406a6b9d3c",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_Armor",
+      "nodeId": "sf.render.swarm-picket.node.lod2-armor",
+      "primitiveIndex": 0,
+      "vertexCount": 60
+    },
+    {
+      "bounds": {
+        "max": [
+          3.664977490489024,
+          1.828056472756186,
+          1.177836537361145
+        ],
+        "min": [
+          3.382251561100942,
+          1.1727967081291288,
+          -1.1782368421554565
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "e68c0733c65bc7980c3e93fff86c0d1515e14c40d9ef2c755006fa0b922afd18",
+      "id": "sf.render.swarm-picket.node.lod2-beacon-amber.primitive.0",
+      "indexCount": 150,
+      "indexed": true,
+      "materialHash": "333e6e56516619b004cab9a3961f7cc96336dd7576a17e7d30b338f4506b9e12",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_Beacon_Amber",
+      "nodeId": "sf.render.swarm-picket.node.lod2-beacon-amber",
+      "primitiveIndex": 0,
+      "vertexCount": 59
+    },
+    {
+      "bounds": {
+        "max": [
+          3.397491216659546,
+          2.31616422163927,
+          1.9477758056280627
+        ],
+        "min": [
+          -5.191805839538574,
+          -0.0999114327379409,
+          -1.9477759248373523
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "afb8e6477a009b2ded770a110e4e30c3e945da4dd83fbc7fa452fec12b1fb4d3",
+      "id": "sf.render.swarm-picket.node.lod2-brushedmetal.primitive.0",
+      "indexCount": 1122,
+      "indexed": true,
+      "materialHash": "7e7fe87c47027102057d1302ea9602f40cc8c2a1eb9b2005374718a8543b7b3b",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_BrushedMetal",
+      "nodeId": "sf.render.swarm-picket.node.lod2-brushedmetal",
+      "primitiveIndex": 0,
+      "vertexCount": 506
+    },
+    {
+      "bounds": {
+        "max": [
+          -5.239999771118164,
+          0.43559602781060186,
+          0.8855999708175659
+        ],
+        "min": [
+          -5.239999771118164,
+          -0.03559602185013738,
+          -0.8855999708175659
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "73009c5100f5603760e1e6bd90ccc18ff37de97fa67e487df12320908a8de42c",
+      "id": "sf.render.swarm-picket.node.lod2-hook-drive-core.primitive.0",
+      "indexCount": 180,
+      "indexed": true,
+      "materialHash": "6e9a34cdcc66ee2810ad5d59fa0e9dabc9f06abcf3d48bc8f256b65d21a2440d",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_HOOK_DRIVE_CORE",
+      "nodeId": "sf.render.swarm-picket.node.lod2-hook-drive-core",
+      "primitiveIndex": 0,
+      "vertexCount": 64
+    },
+    {
+      "bounds": {
+        "max": [
+          3.759999990463257,
+          1.013997055442128,
+          -1.690000057220459
+        ],
+        "min": [
+          3.640000104904175,
+          0.9860030637671616,
+          -1.809999942779541
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "a2888080cb566322167d1cd190dd30ceaf224fc27b3990a3d04ad9583bba3e98",
+      "id": "sf.render.swarm-picket.node.lod2-hook-nav-port.primitive.0",
+      "indexCount": 12,
+      "indexed": true,
+      "materialHash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_HOOK_NAV_PORT",
+      "nodeId": "sf.render.swarm-picket.node.lod2-hook-nav-port",
+      "primitiveIndex": 0,
+      "vertexCount": 8
+    },
+    {
+      "bounds": {
+        "max": [
+          3.759999990463257,
+          1.013997055442128,
+          1.809999942779541
+        ],
+        "min": [
+          3.640000104904175,
+          0.9860030637671616,
+          1.690000057220459
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "4c2cfd8e55f2bbbea26b0bdff09b3a3dd6ce33cb1807d042c505ef09915f2d3a",
+      "id": "sf.render.swarm-picket.node.lod2-hook-nav-starboard.primitive.0",
+      "indexCount": 12,
+      "indexed": true,
+      "materialHash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_HOOK_NAV_STARBOARD",
+      "nodeId": "sf.render.swarm-picket.node.lod2-hook-nav-starboard",
+      "primitiveIndex": 0,
+      "vertexCount": 8
+    },
+    {
+      "bounds": {
+        "max": [
+          3.9000000953674316,
+          2.2752406700641106,
+          1.8690298570938884
+        ],
+        "min": [
+          -1.600000023841858,
+          0.3501483098476935,
+          -1.8690298570938884
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "16c1c46a823f8bda14f21282b289e198ec74c490d43ccd9f3c518cafcf74eeb3",
+      "id": "sf.render.swarm-picket.node.lod2-hull.primitive.0",
+      "indexCount": 1206,
+      "indexed": true,
+      "materialHash": "c3908cf6702b4cd9cc0b611c595a71600c5229b4323e8badddf656e91acca603",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_Hull",
+      "nodeId": "sf.render.swarm-picket.node.lod2-hull",
+      "primitiveIndex": 0,
+      "vertexCount": 510
+    },
+    {
+      "bounds": {
+        "max": [
+          3.624963202118368,
+          2.275483612723429,
+          1.8690394163131714
+        ],
+        "min": [
+          2.7100368360286047,
+          0.7549033716248684,
+          -1.8690394163131714
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "792740563bd93e22dd19af642698324df73016b62a678ea9bf1b689ca8235f40",
+      "id": "sf.render.swarm-picket.node.lod2-livery.primitive.0",
+      "indexCount": 246,
+      "indexed": true,
+      "materialHash": "b3b9ced5edc3c883212a36bd0f8a82351267aad646eea9a28e1ff33498ea2d74",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_Livery",
+      "nodeId": "sf.render.swarm-picket.node.lod2-livery",
+      "primitiveIndex": 0,
+      "vertexCount": 143
+    },
+    {
+      "bounds": {
+        "max": [
+          3.9000000953674316,
+          2.272635985034977,
+          2.0638232568900396
+        ],
+        "min": [
+          -5.615977764129639,
+          -0.27399964990047065,
+          -2.0638232568900396
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "b809df997dade7832b5a3bb6fae6edc217f87051eaf3bbeb032b4cddee0a1823",
+      "id": "sf.render.swarm-picket.node.lod2-mechanical.primitive.0",
+      "indexCount": 1362,
+      "indexed": true,
+      "materialHash": "4ea4310dead3ce4fbe747f3f71de0b7248b633dc60b1f3e88a6db391a616590c",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_Mechanical",
+      "nodeId": "sf.render.swarm-picket.node.lod2-mechanical",
+      "primitiveIndex": 0,
+      "vertexCount": 674
+    },
+    {
+      "bounds": {
+        "max": [
+          4.5988688468933105,
+          1.8301288634602317,
+          2.05014281857602
+        ],
+        "min": [
+          -5.615977764129639,
+          -0.3819916099373588,
+          -2.060174041873139
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "1c7a7d219eed8840f4a780ef69f911793a62078238aca4658ecfb0f9505656ae",
+      "id": "sf.render.swarm-picket.node.lod2-mechanicaldark.primitive.0",
+      "indexCount": 681,
+      "indexed": true,
+      "materialHash": "0d934540ee4521472039024ad0fca61aa4ce38d9c0a24a66da0173cf0e87759a",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_MechanicalDark",
+      "nodeId": "sf.render.swarm-picket.node.lod2-mechanicaldark",
+      "primitiveIndex": 0,
+      "vertexCount": 301
+    },
+    {
+      "bounds": {
+        "max": [
+          3.1176347732543945,
+          2.105216915550921,
+          1.2019802027980224
+        ],
+        "min": [
+          -4.789999961853027,
+          -0.09980821872064838,
+          -1.2019002133647338
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "d55961d634c6dacabba70172527f7a3faaca72b22c2081169715375f2edf8371",
+      "id": "sf.render.swarm-picket.node.lod2-warning.primitive.0",
+      "indexCount": 468,
+      "indexed": true,
+      "materialHash": "419c2c74efb2e000968c0e704c127f01cc532bf4efe979eed0ab92958c5ec5e0",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_Warning",
+      "nodeId": "sf.render.swarm-picket.node.lod2-warning",
+      "primitiveIndex": 0,
+      "vertexCount": 248
+    }
+  ],
+  "hlods": [],
+  "kind": "ship",
+  "lods": [],
+  "materials": [
+    {
+      "hash": "0d934540ee4521472039024ad0fca61aa4ce38d9c0a24a66da0173cf0e87759a",
+      "id": "material:0d934540ee4521472039024a",
+      "name": "Material_MechanicalDark",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "333e6e56516619b004cab9a3961f7cc96336dd7576a17e7d30b338f4506b9e12",
+      "id": "material:333e6e56516619b004cab9a3",
+      "name": "Material_Emissive_Amber",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "419c2c74efb2e000968c0e704c127f01cc532bf4efe979eed0ab92958c5ec5e0",
+      "id": "material:419c2c74efb2e000968c0e70",
+      "name": "Material_Warning",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "4ea4310dead3ce4fbe747f3f71de0b7248b633dc60b1f3e88a6db391a616590c",
+      "id": "material:4ea4310dead3ce4fbe747f3f",
+      "name": "Material_Mechanical",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "65e7fc3ded7828b1f70d5dee00fb82121a9f9e7dc7679b6ff69746406a6b9d3c",
+      "id": "material:65e7fc3ded7828b1f70d5dee",
+      "name": "Material_Armor",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+      "id": "material:6a5417b004bdbc8e05e1f1ee",
+      "name": "Material_Emissive_NavRed",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "6e9a34cdcc66ee2810ad5d59fa0e9dabc9f06abcf3d48bc8f256b65d21a2440d",
+      "id": "material:6e9a34cdcc66ee2810ad5d59",
+      "name": "Material_Thruster",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "7e7fe87c47027102057d1302ea9602f40cc8c2a1eb9b2005374718a8543b7b3b",
+      "id": "material:7e7fe87c47027102057d1302",
+      "name": "Material_BrushedMetal",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "b3b9ced5edc3c883212a36bd0f8a82351267aad646eea9a28e1ff33498ea2d74",
+      "id": "material:b3b9ced5edc3c883212a36bd",
+      "name": "Material_Accent",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "c3908cf6702b4cd9cc0b611c595a71600c5229b4323e8badddf656e91acca603",
+      "id": "material:c3908cf6702b4cd9cc0b611c",
+      "name": "Material_Hull",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+      "id": "material:cec17a80b2afb25553594f50",
+      "name": "Material_Emissive_NavGreen",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    }
+  ],
+  "nodes": [
+    {
+      "id": "sf.render.swarm-picket.node.collision-hull",
+      "localTransform": [
+        5.1100685596466064,
+        0,
+        0,
+        0,
+        0,
+        5.1100685596466064,
+        0,
+        0,
+        0,
+        0,
+        5.1100685596466064,
+        0,
+        -0.5099656581878662,
+        0.9626675248146057,
+        -0.00002849102020263672,
+        1
+      ],
+      "materialPipelineKey": "non-render",
+      "mergeBoundary": "COLLISION_HULL",
+      "nodeName": "COLLISION_HULL",
+      "nodePath": [
+        0,
+        0
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        5.1100685596466064,
+        0,
+        0,
+        0,
+        0,
+        5.1100685596466064,
+        0,
+        0,
+        0,
+        0,
+        5.1100685596466064,
+        0,
+        -0.5099656581878662,
+        0.9626675248146057,
+        -0.00002849102020263672,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod0-armor",
+      "localTransform": [
+        4.8999998569488525,
+        0,
+        0,
+        0,
+        0,
+        4.8999998569488525,
+        0,
+        0,
+        0,
+        0,
+        4.8999998569488525,
+        0,
+        -0.2999999523162842,
+        0.6456693112850189,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Armor",
+      "nodeName": "LOD0_Armor",
+      "nodePath": [
+        0,
+        1
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        4.8999998569488525,
+        0,
+        0,
+        0,
+        0,
+        4.8999998569488525,
+        0,
+        0,
+        0,
+        0,
+        4.8999998569488525,
+        0,
+        -0.2999999523162842,
+        0.6456693112850189,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod0-beacon-amber",
+      "localTransform": [
+        1.1771754026412964,
+        0,
+        0,
+        0,
+        0,
+        1.1771754026412964,
+        0,
+        0,
+        0,
+        0,
+        1.1771754026412964,
+        0,
+        3.5225000381469727,
+        1.5,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Beacon_Amber",
+      "nodeName": "LOD0_Beacon_Amber",
+      "nodePath": [
+        0,
+        2
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        1.1771754026412964,
+        0,
+        0,
+        0,
+        0,
+        1.1771754026412964,
+        0,
+        0,
+        0,
+        0,
+        1.1771754026412964,
+        0,
+        3.5225000381469727,
+        1.5,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod0-brushedmetal",
+      "localTransform": [
+        4.300000071525574,
+        0,
+        0,
+        0,
+        0,
+        4.300000071525574,
+        0,
+        0,
+        0,
+        0,
+        4.300000071525574,
+        0,
+        -0.899999737739563,
+        1.112500011920929,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_BrushedMetal",
+      "nodeName": "LOD0_BrushedMetal",
+      "nodePath": [
+        0,
+        3
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        4.300000071525574,
+        0,
+        0,
+        0,
+        0,
+        4.300000071525574,
+        0,
+        0,
+        0,
+        0,
+        4.300000071525574,
+        0,
+        -0.899999737739563,
+        1.112500011920929,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod0-hook-drive-core",
+      "localTransform": [
+        0.8855999708175659,
+        0,
+        0,
+        0,
+        0,
+        0.8855999708175659,
+        0,
+        0,
+        0,
+        0,
+        0.8855999708175659,
+        0,
+        -5.239999771118164,
+        0.20000000298023224,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_HOOK_DRIVE_CORE",
+      "nodeName": "LOD0_HOOK_DRIVE_CORE",
+      "nodePath": [
+        0,
+        4
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "dynamic",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        0.8855999708175659,
+        0,
+        0,
+        0,
+        0,
+        0.8855999708175659,
+        0,
+        0,
+        0,
+        0,
+        0.8855999708175659,
+        0,
+        -5.239999771118164,
+        0.20000000298023224,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod0-hook-nav-port",
+      "localTransform": [
+        0.059999942779541016,
+        0,
+        0,
+        0,
+        0,
+        0.059999942779541016,
+        0,
+        0,
+        0,
+        0,
+        0.059999942779541016,
+        0,
+        3.700000047683716,
+        1.0000000298023224,
+        -1.75,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_HOOK_NAV_PORT",
+      "nodeName": "LOD0_HOOK_NAV_PORT",
+      "nodePath": [
+        0,
+        5
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "dynamic",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        0.059999942779541016,
+        0,
+        0,
+        0,
+        0,
+        0.059999942779541016,
+        0,
+        0,
+        0,
+        0,
+        0.059999942779541016,
+        0,
+        3.700000047683716,
+        1.0000000298023224,
+        -1.75,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod0-hook-nav-starboard",
+      "localTransform": [
+        0.059999942779541016,
+        0,
+        0,
+        0,
+        0,
+        0.059999942779541016,
+        0,
+        0,
+        0,
+        0,
+        0.059999942779541016,
+        0,
+        3.700000047683716,
+        1.0000000298023224,
+        1.75,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_HOOK_NAV_STARBOARD",
+      "nodeName": "LOD0_HOOK_NAV_STARBOARD",
+      "nodePath": [
+        0,
+        6
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "dynamic",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        0.059999942779541016,
+        0,
+        0,
+        0,
+        0,
+        0.059999942779541016,
+        0,
+        0,
+        0,
+        0,
+        0.059999942779541016,
+        0,
+        3.700000047683716,
+        1.0000000298023224,
+        1.75,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod0-hull",
+      "localTransform": [
+        2.7500000596046448,
+        0,
+        0,
+        0,
+        0,
+        2.7500000596046448,
+        0,
+        0,
+        0,
+        0,
+        2.7500000596046448,
+        0,
+        1.1500000357627869,
+        1.312694489955902,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Hull",
+      "nodeName": "LOD0_Hull",
+      "nodePath": [
+        0,
+        7
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        2.7500000596046448,
+        0,
+        0,
+        0,
+        0,
+        2.7500000596046448,
+        0,
+        0,
+        0,
+        0,
+        2.7500000596046448,
+        0,
+        1.1500000357627869,
+        1.312694489955902,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod0-livery",
+      "localTransform": [
+        1.8690394163131714,
+        0,
+        0,
+        0,
+        0,
+        1.8690394163131714,
+        0,
+        0,
+        0,
+        0,
+        1.8690394163131714,
+        0,
+        3.1675000190734863,
+        1.5151934921741486,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Livery",
+      "nodeName": "LOD0_Livery",
+      "nodePath": [
+        0,
+        8
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        1.8690394163131714,
+        0,
+        0,
+        0,
+        0,
+        1.8690394163131714,
+        0,
+        0,
+        0,
+        0,
+        1.8690394163131714,
+        0,
+        3.1675000190734863,
+        1.5151934921741486,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod0-mechanical",
+      "localTransform": [
+        4.759999990463257,
+        0,
+        0,
+        0,
+        0,
+        4.759999990463257,
+        0,
+        0,
+        0,
+        0,
+        4.759999990463257,
+        0,
+        -0.8599998950958252,
+        0.9974999576807022,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Mechanical",
+      "nodeName": "LOD0_Mechanical",
+      "nodePath": [
+        0,
+        9
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        4.759999990463257,
+        0,
+        0,
+        0,
+        0,
+        4.759999990463257,
+        0,
+        0,
+        0,
+        0,
+        4.759999990463257,
+        0,
+        -0.8599998950958252,
+        0.9974999576807022,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod0-mechanicaldark",
+      "localTransform": [
+        5.103384494781494,
+        0,
+        0,
+        0,
+        0,
+        5.103384494781494,
+        0,
+        0,
+        0,
+        0,
+        5.103384494781494,
+        0,
+        -0.5166153907775879,
+        0.7086249887943268,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_MechanicalDark",
+      "nodeName": "LOD0_MechanicalDark",
+      "nodePath": [
+        0,
+        10
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        5.103384494781494,
+        0,
+        0,
+        0,
+        0,
+        5.103384494781494,
+        0,
+        0,
+        0,
+        0,
+        5.103384494781494,
+        0,
+        -0.5166153907775879,
+        0.7086249887943268,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod0-warning",
+      "localTransform": [
+        3.9549999237060547,
+        0,
+        0,
+        0,
+        0,
+        3.9549999237060547,
+        0,
+        0,
+        0,
+        0,
+        3.9549999237060547,
+        0,
+        -0.8350000381469727,
+        1.0049999170005322,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Warning",
+      "nodeName": "LOD0_Warning",
+      "nodePath": [
+        0,
+        11
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        3.9549999237060547,
+        0,
+        0,
+        0,
+        0,
+        3.9549999237060547,
+        0,
+        0,
+        0,
+        0,
+        3.9549999237060547,
+        0,
+        -0.8350000381469727,
+        1.0049999170005322,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod1-armor",
+      "localTransform": [
+        4.899308204650879,
+        0,
+        0,
+        0,
+        0,
+        4.899308204650879,
+        0,
+        0,
+        0,
+        0,
+        4.899308204650879,
+        0,
+        -0.2998943328857422,
+        0.6440412551164627,
+        -0.00003737211227416992,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_Armor",
+      "nodeName": "LOD1_Armor",
+      "nodePath": [
+        0,
+        12
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        4.899308204650879,
+        0,
+        0,
+        0,
+        0,
+        4.899308204650879,
+        0,
+        0,
+        0,
+        0,
+        4.899308204650879,
+        0,
+        -0.2998943328857422,
+        0.6440412551164627,
+        -0.00003737211227416992,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod1-beacon-amber",
+      "localTransform": [
+        1.1782368421554565,
+        0,
+        0,
+        0,
+        0,
+        1.1782368421554565,
+        0,
+        0,
+        0,
+        0,
+        1.1782368421554565,
+        0,
+        3.523312568664551,
+        1.500009536743164,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_Beacon_Amber",
+      "nodeName": "LOD1_Beacon_Amber",
+      "nodePath": [
+        0,
+        13
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        1.1782368421554565,
+        0,
+        0,
+        0,
+        0,
+        1.1782368421554565,
+        0,
+        0,
+        0,
+        0,
+        1.1782368421554565,
+        0,
+        3.523312568664551,
+        1.500009536743164,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod1-brushedmetal",
+      "localTransform": [
+        4.296762585639954,
+        0,
+        0,
+        0,
+        0,
+        4.296762585639954,
+        0,
+        0,
+        0,
+        0,
+        4.296762585639954,
+        0,
+        -0.8991268873214722,
+        1.1109706088900566,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_BrushedMetal",
+      "nodeName": "LOD1_BrushedMetal",
+      "nodePath": [
+        0,
+        14
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        4.296762585639954,
+        0,
+        0,
+        0,
+        0,
+        4.296762585639954,
+        0,
+        0,
+        0,
+        0,
+        4.296762585639954,
+        0,
+        -0.8991268873214722,
+        1.1109706088900566,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod1-hook-drive-core",
+      "localTransform": [
+        0.8855999708175659,
+        0,
+        0,
+        0,
+        0,
+        0.8855999708175659,
+        0,
+        0,
+        0,
+        0,
+        0.8855999708175659,
+        0,
+        -5.239999771118164,
+        0.20000000298023224,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_HOOK_DRIVE_CORE",
+      "nodeName": "LOD1_HOOK_DRIVE_CORE",
+      "nodePath": [
+        0,
+        15
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "dynamic",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        0.8855999708175659,
+        0,
+        0,
+        0,
+        0,
+        0.8855999708175659,
+        0,
+        0,
+        0,
+        0,
+        0.8855999708175659,
+        0,
+        -5.239999771118164,
+        0.20000000298023224,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod1-hook-nav-port",
+      "localTransform": [
+        0.059999942779541016,
+        0,
+        0,
+        0,
+        0,
+        0.059999942779541016,
+        0,
+        0,
+        0,
+        0,
+        0.059999942779541016,
+        0,
+        3.700000047683716,
+        1.0000000298023224,
+        -1.75,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_HOOK_NAV_PORT",
+      "nodeName": "LOD1_HOOK_NAV_PORT",
+      "nodePath": [
+        0,
+        16
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "dynamic",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        0.059999942779541016,
+        0,
+        0,
+        0,
+        0,
+        0.059999942779541016,
+        0,
+        0,
+        0,
+        0,
+        0.059999942779541016,
+        0,
+        3.700000047683716,
+        1.0000000298023224,
+        -1.75,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod1-hook-nav-starboard",
+      "localTransform": [
+        0.059999942779541016,
+        0,
+        0,
+        0,
+        0,
+        0.059999942779541016,
+        0,
+        0,
+        0,
+        0,
+        0.059999942779541016,
+        0,
+        3.700000047683716,
+        1.0000000298023224,
+        1.75,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_HOOK_NAV_STARBOARD",
+      "nodeName": "LOD1_HOOK_NAV_STARBOARD",
+      "nodePath": [
+        0,
+        17
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "dynamic",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        0.059999942779541016,
+        0,
+        0,
+        0,
+        0,
+        0.059999942779541016,
+        0,
+        0,
+        0,
+        0,
+        0.059999942779541016,
+        0,
+        3.700000047683716,
+        1.0000000298023224,
+        1.75,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod1-hull",
+      "localTransform": [
+        2.7500000596046448,
+        0,
+        0,
+        0,
+        0,
+        2.7500000596046448,
+        0,
+        0,
+        0,
+        0,
+        2.7500000596046448,
+        0,
+        1.1500000357627869,
+        1.312694489955902,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_Hull",
+      "nodeName": "LOD1_Hull",
+      "nodePath": [
+        0,
+        18
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        2.7500000596046448,
+        0,
+        0,
+        0,
+        0,
+        2.7500000596046448,
+        0,
+        0,
+        0,
+        0,
+        2.7500000596046448,
+        0,
+        1.1500000357627869,
+        1.312694489955902,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod1-livery",
+      "localTransform": [
+        1.8690394163131714,
+        0,
+        0,
+        0,
+        0,
+        1.8690394163131714,
+        0,
+        0,
+        0,
+        0,
+        1.8690394163131714,
+        0,
+        3.1675000190734863,
+        1.5151934921741486,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_Livery",
+      "nodeName": "LOD1_Livery",
+      "nodePath": [
+        0,
+        19
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        1.8690394163131714,
+        0,
+        0,
+        0,
+        0,
+        1.8690394163131714,
+        0,
+        0,
+        0,
+        0,
+        1.8690394163131714,
+        0,
+        3.1675000190734863,
+        1.5151934921741486,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod1-mechanical",
+      "localTransform": [
+        4.760135889053345,
+        0,
+        0,
+        0,
+        0,
+        4.760135889053345,
+        0,
+        0,
+        0,
+        0,
+        4.760135889053345,
+        0,
+        -0.8601357936859131,
+        0.9968248903751373,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_Mechanical",
+      "nodeName": "LOD1_Mechanical",
+      "nodePath": [
+        0,
+        20
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        4.760135889053345,
+        0,
+        0,
+        0,
+        0,
+        4.760135889053345,
+        0,
+        0,
+        0,
+        0,
+        4.760135889053345,
+        0,
+        -0.8601357936859131,
+        0.9968248903751373,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod1-mechanicaldark",
+      "localTransform": [
+        5.102685213088989,
+        0,
+        0,
+        0,
+        0,
+        5.102685213088989,
+        0,
+        0,
+        0,
+        0,
+        5.102685213088989,
+        0,
+        -0.5175864696502686,
+        0.7091368287801743,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_MechanicalDark",
+      "nodeName": "LOD1_MechanicalDark",
+      "nodePath": [
+        0,
+        21
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        5.102685213088989,
+        0,
+        0,
+        0,
+        0,
+        5.102685213088989,
+        0,
+        0,
+        0,
+        0,
+        5.102685213088989,
+        0,
+        -0.5175864696502686,
+        0.7091368287801743,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod1-warning",
+      "localTransform": [
+        3.9539085626602173,
+        0,
+        0,
+        0,
+        0,
+        3.9539085626602173,
+        0,
+        0,
+        0,
+        0,
+        3.9539085626602173,
+        0,
+        -0.8360913991928101,
+        1.003685861825943,
+        0.00013059377670288086,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_Warning",
+      "nodeName": "LOD1_Warning",
+      "nodePath": [
+        0,
+        22
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        3.9539085626602173,
+        0,
+        0,
+        0,
+        0,
+        3.9539085626602173,
+        0,
+        0,
+        0,
+        0,
+        3.9539085626602173,
+        0,
+        -0.8360913991928101,
+        1.003685861825943,
+        0.00013059377670288086,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod2-armor",
+      "localTransform": [
+        4.897479295730591,
+        0,
+        0,
+        0,
+        0,
+        4.897479295730591,
+        0,
+        0,
+        0,
+        0,
+        4.897479295730591,
+        0,
+        -0.2986104488372803,
+        0.6550851762294769,
+        -0.005082070827484131,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_Armor",
+      "nodeName": "LOD2_Armor",
+      "nodePath": [
+        0,
+        23
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        4.897479295730591,
+        0,
+        0,
+        0,
+        0,
+        4.897479295730591,
+        0,
+        0,
+        0,
+        0,
+        4.897479295730591,
+        0,
+        -0.2986104488372803,
+        0.6550851762294769,
+        -0.005082070827484131,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod2-beacon-amber",
+      "localTransform": [
+        1.1780366897583008,
+        0,
+        0,
+        0,
+        0,
+        1.1780366897583008,
+        0,
+        0,
+        0,
+        0,
+        1.1780366897583008,
+        0,
+        3.523614525794983,
+        1.5004265904426575,
+        -0.00020015239715576172,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_Beacon_Amber",
+      "nodeName": "LOD2_Beacon_Amber",
+      "nodePath": [
+        0,
+        24
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        1.1780366897583008,
+        0,
+        0,
+        0,
+        0,
+        1.1780366897583008,
+        0,
+        0,
+        0,
+        0,
+        1.1780366897583008,
+        0,
+        3.523614525794983,
+        1.5004265904426575,
+        -0.00020015239715576172,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod2-brushedmetal",
+      "localTransform": [
+        4.29464852809906,
+        0,
+        0,
+        0,
+        0,
+        4.29464852809906,
+        0,
+        0,
+        0,
+        0,
+        4.29464852809906,
+        0,
+        -0.8971573114395142,
+        1.1081263944506645,
+        -5.960464477539063e-8,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_BrushedMetal",
+      "nodeName": "LOD2_BrushedMetal",
+      "nodePath": [
+        0,
+        25
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        4.29464852809906,
+        0,
+        0,
+        0,
+        0,
+        4.29464852809906,
+        0,
+        0,
+        0,
+        0,
+        4.29464852809906,
+        0,
+        -0.8971573114395142,
+        1.1081263944506645,
+        -5.960464477539063e-8,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod2-hook-drive-core",
+      "localTransform": [
+        0.8855999708175659,
+        0,
+        0,
+        0,
+        0,
+        0.8855999708175659,
+        0,
+        0,
+        0,
+        0,
+        0.8855999708175659,
+        0,
+        -5.239999771118164,
+        0.20000000298023224,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_HOOK_DRIVE_CORE",
+      "nodeName": "LOD2_HOOK_DRIVE_CORE",
+      "nodePath": [
+        0,
+        26
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "dynamic",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        0.8855999708175659,
+        0,
+        0,
+        0,
+        0,
+        0.8855999708175659,
+        0,
+        0,
+        0,
+        0,
+        0.8855999708175659,
+        0,
+        -5.239999771118164,
+        0.20000000298023224,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod2-hook-nav-port",
+      "localTransform": [
+        0.059999942779541016,
+        0,
+        0,
+        0,
+        0,
+        0.059999942779541016,
+        0,
+        0,
+        0,
+        0,
+        0.059999942779541016,
+        0,
+        3.700000047683716,
+        1.0000000596046448,
+        -1.75,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_HOOK_NAV_PORT",
+      "nodeName": "LOD2_HOOK_NAV_PORT",
+      "nodePath": [
+        0,
+        27
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "dynamic",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        0.059999942779541016,
+        0,
+        0,
+        0,
+        0,
+        0.059999942779541016,
+        0,
+        0,
+        0,
+        0,
+        0.059999942779541016,
+        0,
+        3.700000047683716,
+        1.0000000596046448,
+        -1.75,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod2-hook-nav-starboard",
+      "localTransform": [
+        0.059999942779541016,
+        0,
+        0,
+        0,
+        0,
+        0.059999942779541016,
+        0,
+        0,
+        0,
+        0,
+        0.059999942779541016,
+        0,
+        3.700000047683716,
+        1.0000000596046448,
+        1.75,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_HOOK_NAV_STARBOARD",
+      "nodeName": "LOD2_HOOK_NAV_STARBOARD",
+      "nodePath": [
+        0,
+        28
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "dynamic",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        0.059999942779541016,
+        0,
+        0,
+        0,
+        0,
+        0.059999942779541016,
+        0,
+        0,
+        0,
+        0,
+        0.059999942779541016,
+        0,
+        3.700000047683716,
+        1.0000000596046448,
+        1.75,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod2-hull",
+      "localTransform": [
+        2.7500000596046448,
+        0,
+        0,
+        0,
+        0,
+        2.7500000596046448,
+        0,
+        0,
+        0,
+        0,
+        2.7500000596046448,
+        0,
+        1.1500000357627869,
+        1.312694489955902,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_Hull",
+      "nodeName": "LOD2_Hull",
+      "nodePath": [
+        0,
+        29
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        2.7500000596046448,
+        0,
+        0,
+        0,
+        0,
+        2.7500000596046448,
+        0,
+        0,
+        0,
+        0,
+        2.7500000596046448,
+        0,
+        1.1500000357627869,
+        1.312694489955902,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod2-livery",
+      "localTransform": [
+        1.8690394163131714,
+        0,
+        0,
+        0,
+        0,
+        1.8690394163131714,
+        0,
+        0,
+        0,
+        0,
+        1.8690394163131714,
+        0,
+        3.1675000190734863,
+        1.5151934921741486,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_Livery",
+      "nodeName": "LOD2_Livery",
+      "nodePath": [
+        0,
+        30
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        1.8690394163131714,
+        0,
+        0,
+        0,
+        0,
+        1.8690394163131714,
+        0,
+        0,
+        0,
+        0,
+        1.8690394163131714,
+        0,
+        3.1675000190734863,
+        1.5151934921741486,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod2-mechanical",
+      "localTransform": [
+        4.757988929748535,
+        0,
+        0,
+        0,
+        0,
+        4.757988929748535,
+        0,
+        0,
+        0,
+        0,
+        4.757988929748535,
+        0,
+        -0.8579888343811035,
+        0.9993181675672531,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_Mechanical",
+      "nodeName": "LOD2_Mechanical",
+      "nodePath": [
+        0,
+        31
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        4.757988929748535,
+        0,
+        0,
+        0,
+        0,
+        4.757988929748535,
+        0,
+        0,
+        0,
+        0,
+        4.757988929748535,
+        0,
+        -0.8579888343811035,
+        0.9993181675672531,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod2-mechanicaldark",
+      "localTransform": [
+        5.107423305511475,
+        0,
+        0,
+        0,
+        0,
+        5.107423305511475,
+        0,
+        0,
+        0,
+        0,
+        5.107423305511475,
+        0,
+        -0.5085544586181641,
+        0.7240686267614365,
+        -0.00501561164855957,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_MechanicalDark",
+      "nodeName": "LOD2_MechanicalDark",
+      "nodePath": [
+        0,
+        32
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        5.107423305511475,
+        0,
+        0,
+        0,
+        0,
+        5.107423305511475,
+        0,
+        0,
+        0,
+        0,
+        5.107423305511475,
+        0,
+        -0.5085544586181641,
+        0.7240686267614365,
+        -0.00501561164855957,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.lod2-warning",
+      "localTransform": [
+        3.953817367553711,
+        0,
+        0,
+        0,
+        0,
+        3.953817367553711,
+        0,
+        0,
+        0,
+        0,
+        3.953817367553711,
+        0,
+        -0.8361825942993164,
+        1.0027043484151363,
+        0.00003999471664428711,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_Warning",
+      "nodeName": "LOD2_Warning",
+      "nodePath": [
+        0,
+        33
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        3.953817367553711,
+        0,
+        0,
+        0,
+        0,
+        3.953817367553711,
+        0,
+        0,
+        0,
+        0,
+        3.953817367553711,
+        0,
+        -0.8361825942993164,
+        1.0027043484151363,
+        0.00003999471664428711,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SF_SWARM_PICKET_ROOT",
+      "nodeName": "SF_SWARM_PICKET_ROOT",
+      "nodePath": [
+        0
+      ],
+      "parentId": null,
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.socket-camera-focus",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0.3075999915599823,
+        0.9625000357627869,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Camera_Focus",
+      "nodeName": "SOCKET_Camera_Focus",
+      "nodePath": [
+        0,
+        34
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0.3075999915599823,
+        0.9625000357627869,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.socket-cargo-ventral",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.5099999904632568,
+        -0.3499999940395355,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Cargo_Ventral",
+      "nodeName": "SOCKET_Cargo_Ventral",
+      "nodePath": [
+        0,
+        35
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.5099999904632568,
+        -0.3499999940395355,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.socket-engine-main",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -5.099999904632568,
+        0.30000001192092896,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Engine_Main",
+      "nodeName": "SOCKET_Engine_Main",
+      "nodePath": [
+        0,
+        36
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -5.099999904632568,
+        0.30000001192092896,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.socket-mining-front",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4.099999904632568,
+        0.8125,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Mining_Front",
+      "nodeName": "SOCKET_Mining_Front",
+      "nodePath": [
+        0,
+        37
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4.099999904632568,
+        0.8125,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.socket-rack-muzzle",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4,
+        1.5,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Rack_Muzzle",
+      "nodeName": "SOCKET_Rack_Muzzle",
+      "nodePath": [
+        0,
+        38
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4,
+        1.5,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.socket-rcs-port",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.5099999904632568,
+        0.9625000357627869,
+        -1.253999948501587,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_RCS_Port",
+      "nodeName": "SOCKET_RCS_Port",
+      "nodePath": [
+        0,
+        39
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.5099999904632568,
+        0.9625000357627869,
+        -1.253999948501587,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.socket-rcs-starboard",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.5099999904632568,
+        0.9625000357627869,
+        1.253999948501587,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_RCS_Starboard",
+      "nodeName": "SOCKET_RCS_Starboard",
+      "nodePath": [
+        0,
+        40
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.5099999904632568,
+        0.9625000357627869,
+        1.253999948501587,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.socket-retro-port",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        2.490000009536743,
+        0.800000011920929,
+        1.850000023841858,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Retro_Port",
+      "nodeName": "SOCKET_Retro_Port",
+      "nodePath": [
+        0,
+        41
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        2.490000009536743,
+        0.800000011920929,
+        1.850000023841858,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.socket-retro-starboard",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        2.490000009536743,
+        0.800000011920929,
+        -1.850000023841858,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Retro_Starboard",
+      "nodeName": "SOCKET_Retro_Starboard",
+      "nodePath": [
+        0,
+        42
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        2.490000009536743,
+        0.800000011920929,
+        -1.850000023841858,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.socket-tether-massline",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -2.7583999633789062,
+        1.162500023841858,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Tether_Massline",
+      "nodeName": "SOCKET_Tether_Massline",
+      "nodePath": [
+        0,
+        43
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -2.7583999633789062,
+        1.162500023841858,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.socket-trail-main",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -5.71999979019165,
+        0.30000001192092896,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Trail_Main",
+      "nodeName": "SOCKET_Trail_Main",
+      "nodePath": [
+        0,
+        44
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -5.71999979019165,
+        0.30000001192092896,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.socket-trail-port",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -5.71999979019165,
+        0.30000001192092896,
+        -0.5224999785423279,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Trail_Port",
+      "nodeName": "SOCKET_Trail_Port",
+      "nodePath": [
+        0,
+        45
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -5.71999979019165,
+        0.30000001192092896,
+        -0.5224999785423279,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.socket-trail-starboard",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -5.71999979019165,
+        0.30000001192092896,
+        0.5224999785423279,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Trail_Starboard",
+      "nodeName": "SOCKET_Trail_Starboard",
+      "nodePath": [
+        0,
+        46
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -5.71999979019165,
+        0.30000001192092896,
+        0.5224999785423279,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.socket-utility-dorsal",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.5099999904632568,
+        2.2750000953674316,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Utility_Dorsal",
+      "nodeName": "SOCKET_Utility_Dorsal",
+      "nodePath": [
+        0,
+        47
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.5099999904632568,
+        2.2750000953674316,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.swarm-picket.node.socket-weapon-front",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4.199999809265137,
+        0.9625000357627869,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Weapon_Front",
+      "nodeName": "SOCKET_Weapon_Front",
+      "nodePath": [
+        0,
+        48
+      ],
+      "parentId": "sf.render.swarm-picket.node.sf-swarm-picket-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.swarm-picket.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4.199999809265137,
+        0.9625000357627869,
+        0,
+        1
+      ]
+    }
+  ],
+  "provenance": {
+    "semantics": {
+      "sha256": "09497dc03549191ccba0aeb697ae170432318cfe754f143521031541f2c04642"
+    },
+    "sourceGlb": {
+      "bytes": 628496,
+      "sha256": "adabc840e362deba4762ad333bef9c68721a13e7d08c864e45f8475c0bbc4466",
+      "uri": "swarm_picket.glb"
+    },
+    "sourceManifest": {
+      "bytes": 31610,
+      "sha256": "894aff619b4c3edddec4be63e41c4ce2f4dff3080b785a72e0456dfde5da1130",
+      "uri": "assets/ships/render-packages/inputs/swarm-picket.json"
+    }
+  },
+  "render": {
+    "bytes": 345540,
+    "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 72992,
+        "mimeType": "image/ktx2",
+        "sha256": "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+        "uri": "../_shared/images/884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 114191,
+        "mimeType": "image/ktx2",
+        "sha256": "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+        "uri": "../_shared/images/adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "4a5d796dfccf1e4c8a2382b6d57c31deb13df64f8151580a705c74be60dbe40a",
+    "uri": "render.glb"
+  },
+  "runtime": {
+    "bounds": {
+      "center": [
+        -0.5100843906402588,
+        0.9627585603585848,
+        -0.00002849102020263672
+      ],
+      "max": [
+        4.60010290145874,
+        2.325192680183749,
+        2.0917513359563267
+      ],
+      "min": [
+        -5.620271682739258,
+        -0.3996755594665793,
+        -2.091808317996732
+      ],
+      "size": [
+        10.220374584197998,
+        2.724868239650328,
+        4.183559653953059
+      ]
+    },
+    "hidden": [
+      2
+    ],
+    "legacyPart": false,
+    "markers": [
+      {
+        "matrix": [
+          0.8855999708175659,
+          0,
+          0,
+          0,
+          0,
+          0.8855999708175659,
+          0,
+          0,
+          0,
+          0,
+          0.8855999708175659,
+          0,
+          -5.239999771118164,
+          0.20000000298023224,
+          0,
+          1
+        ],
+        "name": "LOD0_HOOK_DRIVE_CORE",
+        "planIndex": 6,
+        "tags": {
+          "drive": "core",
+          "lod": "lod0"
+        },
+        "userData": {
+          "name": "LOD0_HOOK_DRIVE_CORE",
+          "spaceface": {
+            "drive": "core"
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD0_HOOK_DRIVE_CORE",
+            "recordIds": [
+              "sf.render.swarm-picket.node.lod0-hook-drive-core"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          0.059999942779541016,
+          0,
+          0,
+          0,
+          0,
+          0.059999942779541016,
+          0,
+          0,
+          0,
+          0,
+          0.059999942779541016,
+          0,
+          3.700000047683716,
+          1.0000000298023224,
+          -1.75,
+          1
+        ],
+        "name": "LOD0_HOOK_NAV_PORT",
+        "planIndex": 8,
+        "tags": {
+          "damageRole": "navLight",
+          "lod": "lod0"
+        },
+        "userData": {
+          "name": "LOD0_HOOK_NAV_PORT",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD0_HOOK_NAV_PORT",
+            "recordIds": [
+              "sf.render.swarm-picket.node.lod0-hook-nav-port"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          0.059999942779541016,
+          0,
+          0,
+          0,
+          0,
+          0.059999942779541016,
+          0,
+          0,
+          0,
+          0,
+          0.059999942779541016,
+          0,
+          3.700000047683716,
+          1.0000000298023224,
+          1.75,
+          1
+        ],
+        "name": "LOD0_HOOK_NAV_STARBOARD",
+        "planIndex": 10,
+        "tags": {
+          "damageRole": "navLight",
+          "lod": "lod0"
+        },
+        "userData": {
+          "name": "LOD0_HOOK_NAV_STARBOARD",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD0_HOOK_NAV_STARBOARD",
+            "recordIds": [
+              "sf.render.swarm-picket.node.lod0-hook-nav-starboard"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          0.8855999708175659,
+          0,
+          0,
+          0,
+          0,
+          0.8855999708175659,
+          0,
+          0,
+          0,
+          0,
+          0.8855999708175659,
+          0,
+          -5.239999771118164,
+          0.20000000298023224,
+          0,
+          1
+        ],
+        "name": "LOD1_HOOK_DRIVE_CORE",
+        "planIndex": 20,
+        "tags": {
+          "drive": "core",
+          "lod": "lod1"
+        },
+        "userData": {
+          "name": "LOD1_HOOK_DRIVE_CORE",
+          "spaceface": {
+            "drive": "core"
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD1_HOOK_DRIVE_CORE",
+            "recordIds": [
+              "sf.render.swarm-picket.node.lod1-hook-drive-core"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          0.059999942779541016,
+          0,
+          0,
+          0,
+          0,
+          0.059999942779541016,
+          0,
+          0,
+          0,
+          0,
+          0.059999942779541016,
+          0,
+          3.700000047683716,
+          1.0000000298023224,
+          -1.75,
+          1
+        ],
+        "name": "LOD1_HOOK_NAV_PORT",
+        "planIndex": 22,
+        "tags": {
+          "damageRole": "navLight",
+          "lod": "lod1"
+        },
+        "userData": {
+          "name": "LOD1_HOOK_NAV_PORT",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD1_HOOK_NAV_PORT",
+            "recordIds": [
+              "sf.render.swarm-picket.node.lod1-hook-nav-port"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          0.059999942779541016,
+          0,
+          0,
+          0,
+          0,
+          0.059999942779541016,
+          0,
+          0,
+          0,
+          0,
+          0.059999942779541016,
+          0,
+          3.700000047683716,
+          1.0000000298023224,
+          1.75,
+          1
+        ],
+        "name": "LOD1_HOOK_NAV_STARBOARD",
+        "planIndex": 24,
+        "tags": {
+          "damageRole": "navLight",
+          "lod": "lod1"
+        },
+        "userData": {
+          "name": "LOD1_HOOK_NAV_STARBOARD",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD1_HOOK_NAV_STARBOARD",
+            "recordIds": [
+              "sf.render.swarm-picket.node.lod1-hook-nav-starboard"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          0.8855999708175659,
+          0,
+          0,
+          0,
+          0,
+          0.8855999708175659,
+          0,
+          0,
+          0,
+          0,
+          0.8855999708175659,
+          0,
+          -5.239999771118164,
+          0.20000000298023224,
+          0,
+          1
+        ],
+        "name": "LOD2_HOOK_DRIVE_CORE",
+        "planIndex": 34,
+        "tags": {
+          "drive": "core",
+          "lod": "lod2"
+        },
+        "userData": {
+          "name": "LOD2_HOOK_DRIVE_CORE",
+          "spaceface": {
+            "drive": "core"
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD2_HOOK_DRIVE_CORE",
+            "recordIds": [
+              "sf.render.swarm-picket.node.lod2-hook-drive-core"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          0.059999942779541016,
+          0,
+          0,
+          0,
+          0,
+          0.059999942779541016,
+          0,
+          0,
+          0,
+          0,
+          0.059999942779541016,
+          0,
+          3.700000047683716,
+          1.0000000596046448,
+          -1.75,
+          1
+        ],
+        "name": "LOD2_HOOK_NAV_PORT",
+        "planIndex": 36,
+        "tags": {
+          "damageRole": "navLight",
+          "lod": "lod2"
+        },
+        "userData": {
+          "name": "LOD2_HOOK_NAV_PORT",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD2_HOOK_NAV_PORT",
+            "recordIds": [
+              "sf.render.swarm-picket.node.lod2-hook-nav-port"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          0.059999942779541016,
+          0,
+          0,
+          0,
+          0,
+          0.059999942779541016,
+          0,
+          0,
+          0,
+          0,
+          0.059999942779541016,
+          0,
+          3.700000047683716,
+          1.0000000596046448,
+          1.75,
+          1
+        ],
+        "name": "LOD2_HOOK_NAV_STARBOARD",
+        "planIndex": 38,
+        "tags": {
+          "damageRole": "navLight",
+          "lod": "lod2"
+        },
+        "userData": {
+          "name": "LOD2_HOOK_NAV_STARBOARD",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD2_HOOK_NAV_STARBOARD",
+            "recordIds": [
+              "sf.render.swarm-picket.node.lod2-hook-nav-starboard"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0.3075999915599823,
+          0.9625000357627869,
+          0,
+          1
+        ],
+        "name": "SOCKET_Camera_Focus",
+        "planIndex": 45,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            1,
+            0,
+            0
+          ],
+          "socketRole": "camera"
+        },
+        "userData": {
+          "name": "SOCKET_Camera_Focus",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              1,
+              0,
+              0
+            ],
+            "role": "camera",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Camera_Focus",
+            "recordIds": [
+              "sf.render.swarm-picket.anchor.socket-camera-focus",
+              "sf.render.swarm-picket.node.socket-camera-focus"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -0.5099999904632568,
+          -0.3499999940395355,
+          0,
+          1
+        ],
+        "name": "SOCKET_Cargo_Ventral",
+        "planIndex": 46,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            0,
+            -1,
+            0
+          ],
+          "socketRole": "cargo"
+        },
+        "userData": {
+          "name": "SOCKET_Cargo_Ventral",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              0,
+              -1,
+              0
+            ],
+            "role": "cargo",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Cargo_Ventral",
+            "recordIds": [
+              "sf.render.swarm-picket.anchor.socket-cargo-ventral",
+              "sf.render.swarm-picket.node.socket-cargo-ventral"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -5.099999904632568,
+          0.30000001192092896,
+          0,
+          1
+        ],
+        "name": "SOCKET_Engine_Main",
+        "planIndex": 47,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            -1,
+            0,
+            0
+          ],
+          "socketRole": "engine"
+        },
+        "userData": {
+          "name": "SOCKET_Engine_Main",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              -1,
+              0,
+              0
+            ],
+            "role": "engine",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Engine_Main",
+            "recordIds": [
+              "sf.render.swarm-picket.anchor.socket-engine-main",
+              "sf.render.swarm-picket.node.socket-engine-main"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          4.099999904632568,
+          0.8125,
+          0,
+          1
+        ],
+        "name": "SOCKET_Mining_Front",
+        "planIndex": 48,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            1,
+            0,
+            0
+          ],
+          "socketRole": "mining"
+        },
+        "userData": {
+          "name": "SOCKET_Mining_Front",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              1,
+              0,
+              0
+            ],
+            "role": "mining",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Mining_Front",
+            "recordIds": [
+              "sf.render.swarm-picket.anchor.socket-mining-front",
+              "sf.render.swarm-picket.node.socket-mining-front"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          4,
+          1.5,
+          0,
+          1
+        ],
+        "name": "SOCKET_Rack_Muzzle",
+        "planIndex": 49,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            1,
+            0,
+            0
+          ],
+          "socketRole": "attachment"
+        },
+        "userData": {
+          "name": "SOCKET_Rack_Muzzle",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              1,
+              0,
+              0
+            ],
+            "role": "attachment",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Rack_Muzzle",
+            "recordIds": [
+              "sf.render.swarm-picket.anchor.socket-rack-muzzle",
+              "sf.render.swarm-picket.node.socket-rack-muzzle"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -0.5099999904632568,
+          0.9625000357627869,
+          -1.253999948501587,
+          1
+        ],
+        "name": "SOCKET_RCS_Port",
+        "planIndex": 50,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            0,
+            0,
+            -1
+          ],
+          "socketRole": "vfx"
+        },
+        "userData": {
+          "name": "SOCKET_RCS_Port",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              0,
+              0,
+              -1
+            ],
+            "role": "vfx",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_RCS_Port",
+            "recordIds": [
+              "sf.render.swarm-picket.anchor.socket-rcs-port",
+              "sf.render.swarm-picket.node.socket-rcs-port"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -0.5099999904632568,
+          0.9625000357627869,
+          1.253999948501587,
+          1
+        ],
+        "name": "SOCKET_RCS_Starboard",
+        "planIndex": 51,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            0,
+            0,
+            1
+          ],
+          "socketRole": "vfx"
+        },
+        "userData": {
+          "name": "SOCKET_RCS_Starboard",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              0,
+              0,
+              1
+            ],
+            "role": "vfx",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_RCS_Starboard",
+            "recordIds": [
+              "sf.render.swarm-picket.anchor.socket-rcs-starboard",
+              "sf.render.swarm-picket.node.socket-rcs-starboard"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          2.490000009536743,
+          0.800000011920929,
+          1.850000023841858,
+          1
+        ],
+        "name": "SOCKET_Retro_Port",
+        "planIndex": 52,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            1,
+            0,
+            0
+          ],
+          "socketRole": "attachment"
+        },
+        "userData": {
+          "name": "SOCKET_Retro_Port",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              1,
+              0,
+              0
+            ],
+            "role": "attachment",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Retro_Port",
+            "recordIds": [
+              "sf.render.swarm-picket.anchor.socket-retro-port",
+              "sf.render.swarm-picket.node.socket-retro-port"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          2.490000009536743,
+          0.800000011920929,
+          -1.850000023841858,
+          1
+        ],
+        "name": "SOCKET_Retro_Starboard",
+        "planIndex": 53,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            1,
+            0,
+            0
+          ],
+          "socketRole": "attachment"
+        },
+        "userData": {
+          "name": "SOCKET_Retro_Starboard",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              1,
+              0,
+              0
+            ],
+            "role": "attachment",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Retro_Starboard",
+            "recordIds": [
+              "sf.render.swarm-picket.anchor.socket-retro-starboard",
+              "sf.render.swarm-picket.node.socket-retro-starboard"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -2.7583999633789062,
+          1.162500023841858,
+          0,
+          1
+        ],
+        "name": "SOCKET_Tether_Massline",
+        "planIndex": 54,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            -1,
+            0,
+            0
+          ],
+          "socketRole": "attachment"
+        },
+        "userData": {
+          "name": "SOCKET_Tether_Massline",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              -1,
+              0,
+              0
+            ],
+            "role": "attachment",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Tether_Massline",
+            "recordIds": [
+              "sf.render.swarm-picket.anchor.socket-tether-massline",
+              "sf.render.swarm-picket.node.socket-tether-massline"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -5.71999979019165,
+          0.30000001192092896,
+          0,
+          1
+        ],
+        "name": "SOCKET_Trail_Main",
+        "planIndex": 55,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            -1,
+            0,
+            0
+          ],
+          "socketRole": "vfx"
+        },
+        "userData": {
+          "name": "SOCKET_Trail_Main",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              -1,
+              0,
+              0
+            ],
+            "role": "vfx",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Trail_Main",
+            "recordIds": [
+              "sf.render.swarm-picket.anchor.socket-trail-main",
+              "sf.render.swarm-picket.node.socket-trail-main"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -5.71999979019165,
+          0.30000001192092896,
+          -0.5224999785423279,
+          1
+        ],
+        "name": "SOCKET_Trail_Port",
+        "planIndex": 56,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            -1,
+            0,
+            0
+          ],
+          "socketRole": "vfx"
+        },
+        "userData": {
+          "name": "SOCKET_Trail_Port",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              -1,
+              0,
+              0
+            ],
+            "role": "vfx",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Trail_Port",
+            "recordIds": [
+              "sf.render.swarm-picket.anchor.socket-trail-port",
+              "sf.render.swarm-picket.node.socket-trail-port"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -5.71999979019165,
+          0.30000001192092896,
+          0.5224999785423279,
+          1
+        ],
+        "name": "SOCKET_Trail_Starboard",
+        "planIndex": 57,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            -1,
+            0,
+            0
+          ],
+          "socketRole": "vfx"
+        },
+        "userData": {
+          "name": "SOCKET_Trail_Starboard",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              -1,
+              0,
+              0
+            ],
+            "role": "vfx",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Trail_Starboard",
+            "recordIds": [
+              "sf.render.swarm-picket.anchor.socket-trail-starboard",
+              "sf.render.swarm-picket.node.socket-trail-starboard"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -0.5099999904632568,
+          2.2750000953674316,
+          0,
+          1
+        ],
+        "name": "SOCKET_Utility_Dorsal",
+        "planIndex": 58,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            0,
+            1,
+            0
+          ],
+          "socketRole": "utility"
+        },
+        "userData": {
+          "name": "SOCKET_Utility_Dorsal",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              0,
+              1,
+              0
+            ],
+            "role": "utility",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Utility_Dorsal",
+            "recordIds": [
+              "sf.render.swarm-picket.anchor.socket-utility-dorsal",
+              "sf.render.swarm-picket.node.socket-utility-dorsal"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          4.199999809265137,
+          0.9625000357627869,
+          0,
+          1
+        ],
+        "name": "SOCKET_Weapon_Front",
+        "planIndex": 59,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            1,
+            0,
+            0
+          ],
+          "socketRole": "weapon"
+        },
+        "userData": {
+          "name": "SOCKET_Weapon_Front",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              1,
+              0,
+              0
+            ],
+            "role": "weapon",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Weapon_Front",
+            "recordIds": [
+              "sf.render.swarm-picket.anchor.socket-weapon-front",
+              "sf.render.swarm-picket.node.socket-weapon-front"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      }
+    ],
+    "materialProfileRoles": {
+      "accent": 3,
+      "drive": 3,
+      "hull": 6,
+      "mechanical": 9,
+      "signal": 9,
+      "warning": 3
+    },
+    "materialProfiles": [
+      {
+        "allowTextures": true,
+        "planIndex": 3,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 4,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 5,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 7,
+        "role": "drive"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 9,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 11,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 12,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 13,
+        "role": "accent"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 14,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 15,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 16,
+        "role": "warning"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 17,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 18,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 19,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 21,
+        "role": "drive"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 23,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 25,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 26,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 27,
+        "role": "accent"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 28,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 29,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 30,
+        "role": "warning"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 31,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 32,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 33,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 35,
+        "role": "drive"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 37,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 39,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 40,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 41,
+        "role": "accent"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 42,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 43,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 44,
+        "role": "warning"
+      }
+    ],
+    "nodeCount": 60,
+    "primitives": [
+      {
+        "canopy": false,
+        "matrix": [
+          4.8999998569488525,
+          0,
+          0,
+          0,
+          0,
+          4.8999998569488525,
+          0,
+          0,
+          0,
+          0,
+          4.8999998569488525,
+          0,
+          -0.2999999523162842,
+          0.6456693112850189,
+          0,
+          1
+        ],
+        "name": "LOD0_Armor",
+        "planIndex": 3,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          1.1771754026412964,
+          0,
+          0,
+          0,
+          0,
+          1.1771754026412964,
+          0,
+          0,
+          0,
+          0,
+          1.1771754026412964,
+          0,
+          3.5225000381469727,
+          1.5,
+          0,
+          1
+        ],
+        "name": "LOD0_Beacon_Amber",
+        "planIndex": 4,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          4.300000071525574,
+          0,
+          0,
+          0,
+          0,
+          4.300000071525574,
+          0,
+          0,
+          0,
+          0,
+          4.300000071525574,
+          0,
+          -0.899999737739563,
+          1.112500011920929,
+          0,
+          1
+        ],
+        "name": "LOD0_BrushedMetal",
+        "planIndex": 5,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.8855999708175659,
+          0,
+          0,
+          0,
+          0,
+          0.8855999708175659,
+          0,
+          0,
+          0,
+          0,
+          0.8855999708175659,
+          0,
+          -5.239999771118164,
+          0.20000000298023224,
+          0,
+          1
+        ],
+        "name": "LOD0_HOOK_DRIVE_CORE_1",
+        "planIndex": 7,
+        "tags": {
+          "canopy": false,
+          "drive": "core",
+          "driveAnchorMatrix": [
+            0.8855999708175659,
+            0,
+            0,
+            0,
+            0,
+            0.8855999708175659,
+            0,
+            0,
+            0,
+            0,
+            0.8855999708175659,
+            0,
+            -5.239999771118164,
+            0.20000000298023224,
+            0,
+            1
+          ],
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.059999942779541016,
+          0,
+          0,
+          0,
+          0,
+          0.059999942779541016,
+          0,
+          0,
+          0,
+          0,
+          0.059999942779541016,
+          0,
+          3.700000047683716,
+          1.0000000298023224,
+          -1.75,
+          1
+        ],
+        "name": "LOD0_HOOK_NAV_PORT_1",
+        "planIndex": 9,
+        "tags": {
+          "canopy": false,
+          "damageRole": "navLight",
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.059999942779541016,
+          0,
+          0,
+          0,
+          0,
+          0.059999942779541016,
+          0,
+          0,
+          0,
+          0,
+          0.059999942779541016,
+          0,
+          3.700000047683716,
+          1.0000000298023224,
+          1.75,
+          1
+        ],
+        "name": "LOD0_HOOK_NAV_STARBOARD_1",
+        "planIndex": 11,
+        "tags": {
+          "canopy": false,
+          "damageRole": "navLight",
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          2.7500000596046448,
+          0,
+          0,
+          0,
+          0,
+          2.7500000596046448,
+          0,
+          0,
+          0,
+          0,
+          2.7500000596046448,
+          0,
+          1.1500000357627869,
+          1.312694489955902,
+          0,
+          1
+        ],
+        "name": "LOD0_Hull",
+        "planIndex": 12,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          1.8690394163131714,
+          0,
+          0,
+          0,
+          0,
+          1.8690394163131714,
+          0,
+          0,
+          0,
+          0,
+          1.8690394163131714,
+          0,
+          3.1675000190734863,
+          1.5151934921741486,
+          0,
+          1
+        ],
+        "name": "LOD0_Livery",
+        "planIndex": 13,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          4.759999990463257,
+          0,
+          0,
+          0,
+          0,
+          4.759999990463257,
+          0,
+          0,
+          0,
+          0,
+          4.759999990463257,
+          0,
+          -0.8599998950958252,
+          0.9974999576807022,
+          0,
+          1
+        ],
+        "name": "LOD0_Mechanical",
+        "planIndex": 14,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          5.103384494781494,
+          0,
+          0,
+          0,
+          0,
+          5.103384494781494,
+          0,
+          0,
+          0,
+          0,
+          5.103384494781494,
+          0,
+          -0.5166153907775879,
+          0.7086249887943268,
+          0,
+          1
+        ],
+        "name": "LOD0_MechanicalDark",
+        "planIndex": 15,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          3.9549999237060547,
+          0,
+          0,
+          0,
+          0,
+          3.9549999237060547,
+          0,
+          0,
+          0,
+          0,
+          3.9549999237060547,
+          0,
+          -0.8350000381469727,
+          1.0049999170005322,
+          0,
+          1
+        ],
+        "name": "LOD0_Warning",
+        "planIndex": 16,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          4.899308204650879,
+          0,
+          0,
+          0,
+          0,
+          4.899308204650879,
+          0,
+          0,
+          0,
+          0,
+          4.899308204650879,
+          0,
+          -0.2998943328857422,
+          0.6440412551164627,
+          -0.00003737211227416992,
+          1
+        ],
+        "name": "LOD1_Armor",
+        "planIndex": 17,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          1.1782368421554565,
+          0,
+          0,
+          0,
+          0,
+          1.1782368421554565,
+          0,
+          0,
+          0,
+          0,
+          1.1782368421554565,
+          0,
+          3.523312568664551,
+          1.500009536743164,
+          0,
+          1
+        ],
+        "name": "LOD1_Beacon_Amber",
+        "planIndex": 18,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          4.296762585639954,
+          0,
+          0,
+          0,
+          0,
+          4.296762585639954,
+          0,
+          0,
+          0,
+          0,
+          4.296762585639954,
+          0,
+          -0.8991268873214722,
+          1.1109706088900566,
+          0,
+          1
+        ],
+        "name": "LOD1_BrushedMetal",
+        "planIndex": 19,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.8855999708175659,
+          0,
+          0,
+          0,
+          0,
+          0.8855999708175659,
+          0,
+          0,
+          0,
+          0,
+          0.8855999708175659,
+          0,
+          -5.239999771118164,
+          0.20000000298023224,
+          0,
+          1
+        ],
+        "name": "LOD1_HOOK_DRIVE_CORE_1",
+        "planIndex": 21,
+        "tags": {
+          "canopy": false,
+          "drive": "core",
+          "driveAnchorMatrix": [
+            0.8855999708175659,
+            0,
+            0,
+            0,
+            0,
+            0.8855999708175659,
+            0,
+            0,
+            0,
+            0,
+            0.8855999708175659,
+            0,
+            -5.239999771118164,
+            0.20000000298023224,
+            0,
+            1
+          ],
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.059999942779541016,
+          0,
+          0,
+          0,
+          0,
+          0.059999942779541016,
+          0,
+          0,
+          0,
+          0,
+          0.059999942779541016,
+          0,
+          3.700000047683716,
+          1.0000000298023224,
+          -1.75,
+          1
+        ],
+        "name": "LOD1_HOOK_NAV_PORT_1",
+        "planIndex": 23,
+        "tags": {
+          "canopy": false,
+          "damageRole": "navLight",
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.059999942779541016,
+          0,
+          0,
+          0,
+          0,
+          0.059999942779541016,
+          0,
+          0,
+          0,
+          0,
+          0.059999942779541016,
+          0,
+          3.700000047683716,
+          1.0000000298023224,
+          1.75,
+          1
+        ],
+        "name": "LOD1_HOOK_NAV_STARBOARD_1",
+        "planIndex": 25,
+        "tags": {
+          "canopy": false,
+          "damageRole": "navLight",
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          2.7500000596046448,
+          0,
+          0,
+          0,
+          0,
+          2.7500000596046448,
+          0,
+          0,
+          0,
+          0,
+          2.7500000596046448,
+          0,
+          1.1500000357627869,
+          1.312694489955902,
+          0,
+          1
+        ],
+        "name": "LOD1_Hull",
+        "planIndex": 26,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          1.8690394163131714,
+          0,
+          0,
+          0,
+          0,
+          1.8690394163131714,
+          0,
+          0,
+          0,
+          0,
+          1.8690394163131714,
+          0,
+          3.1675000190734863,
+          1.5151934921741486,
+          0,
+          1
+        ],
+        "name": "LOD1_Livery",
+        "planIndex": 27,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          4.760135889053345,
+          0,
+          0,
+          0,
+          0,
+          4.760135889053345,
+          0,
+          0,
+          0,
+          0,
+          4.760135889053345,
+          0,
+          -0.8601357936859131,
+          0.9968248903751373,
+          0,
+          1
+        ],
+        "name": "LOD1_Mechanical",
+        "planIndex": 28,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          5.102685213088989,
+          0,
+          0,
+          0,
+          0,
+          5.102685213088989,
+          0,
+          0,
+          0,
+          0,
+          5.102685213088989,
+          0,
+          -0.5175864696502686,
+          0.7091368287801743,
+          0,
+          1
+        ],
+        "name": "LOD1_MechanicalDark",
+        "planIndex": 29,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          3.9539085626602173,
+          0,
+          0,
+          0,
+          0,
+          3.9539085626602173,
+          0,
+          0,
+          0,
+          0,
+          3.9539085626602173,
+          0,
+          -0.8360913991928101,
+          1.003685861825943,
+          0.00013059377670288086,
+          1
+        ],
+        "name": "LOD1_Warning",
+        "planIndex": 30,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          4.897479295730591,
+          0,
+          0,
+          0,
+          0,
+          4.897479295730591,
+          0,
+          0,
+          0,
+          0,
+          4.897479295730591,
+          0,
+          -0.2986104488372803,
+          0.6550851762294769,
+          -0.005082070827484131,
+          1
+        ],
+        "name": "LOD2_Armor",
+        "planIndex": 31,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          1.1780366897583008,
+          0,
+          0,
+          0,
+          0,
+          1.1780366897583008,
+          0,
+          0,
+          0,
+          0,
+          1.1780366897583008,
+          0,
+          3.523614525794983,
+          1.5004265904426575,
+          -0.00020015239715576172,
+          1
+        ],
+        "name": "LOD2_Beacon_Amber",
+        "planIndex": 32,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          4.29464852809906,
+          0,
+          0,
+          0,
+          0,
+          4.29464852809906,
+          0,
+          0,
+          0,
+          0,
+          4.29464852809906,
+          0,
+          -0.8971573114395142,
+          1.1081263944506645,
+          -5.960464477539063e-8,
+          1
+        ],
+        "name": "LOD2_BrushedMetal",
+        "planIndex": 33,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.8855999708175659,
+          0,
+          0,
+          0,
+          0,
+          0.8855999708175659,
+          0,
+          0,
+          0,
+          0,
+          0.8855999708175659,
+          0,
+          -5.239999771118164,
+          0.20000000298023224,
+          0,
+          1
+        ],
+        "name": "LOD2_HOOK_DRIVE_CORE_1",
+        "planIndex": 35,
+        "tags": {
+          "canopy": false,
+          "drive": "core",
+          "driveAnchorMatrix": [
+            0.8855999708175659,
+            0,
+            0,
+            0,
+            0,
+            0.8855999708175659,
+            0,
+            0,
+            0,
+            0,
+            0.8855999708175659,
+            0,
+            -5.239999771118164,
+            0.20000000298023224,
+            0,
+            1
+          ],
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.059999942779541016,
+          0,
+          0,
+          0,
+          0,
+          0.059999942779541016,
+          0,
+          0,
+          0,
+          0,
+          0.059999942779541016,
+          0,
+          3.700000047683716,
+          1.0000000596046448,
+          -1.75,
+          1
+        ],
+        "name": "LOD2_HOOK_NAV_PORT_1",
+        "planIndex": 37,
+        "tags": {
+          "canopy": false,
+          "damageRole": "navLight",
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.059999942779541016,
+          0,
+          0,
+          0,
+          0,
+          0.059999942779541016,
+          0,
+          0,
+          0,
+          0,
+          0.059999942779541016,
+          0,
+          3.700000047683716,
+          1.0000000596046448,
+          1.75,
+          1
+        ],
+        "name": "LOD2_HOOK_NAV_STARBOARD_1",
+        "planIndex": 39,
+        "tags": {
+          "canopy": false,
+          "damageRole": "navLight",
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          2.7500000596046448,
+          0,
+          0,
+          0,
+          0,
+          2.7500000596046448,
+          0,
+          0,
+          0,
+          0,
+          2.7500000596046448,
+          0,
+          1.1500000357627869,
+          1.312694489955902,
+          0,
+          1
+        ],
+        "name": "LOD2_Hull",
+        "planIndex": 40,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          1.8690394163131714,
+          0,
+          0,
+          0,
+          0,
+          1.8690394163131714,
+          0,
+          0,
+          0,
+          0,
+          1.8690394163131714,
+          0,
+          3.1675000190734863,
+          1.5151934921741486,
+          0,
+          1
+        ],
+        "name": "LOD2_Livery",
+        "planIndex": 41,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          4.757988929748535,
+          0,
+          0,
+          0,
+          0,
+          4.757988929748535,
+          0,
+          0,
+          0,
+          0,
+          4.757988929748535,
+          0,
+          -0.8579888343811035,
+          0.9993181675672531,
+          0,
+          1
+        ],
+        "name": "LOD2_Mechanical",
+        "planIndex": 42,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          5.107423305511475,
+          0,
+          0,
+          0,
+          0,
+          5.107423305511475,
+          0,
+          0,
+          0,
+          0,
+          5.107423305511475,
+          0,
+          -0.5085544586181641,
+          0.7240686267614365,
+          -0.00501561164855957,
+          1
+        ],
+        "name": "LOD2_MechanicalDark",
+        "planIndex": 43,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          3.953817367553711,
+          0,
+          0,
+          0,
+          0,
+          3.953817367553711,
+          0,
+          0,
+          0,
+          0,
+          3.953817367553711,
+          0,
+          -0.8361825942993164,
+          1.0027043484151363,
+          0.00003999471664428711,
+          1
+        ],
+        "name": "LOD2_Warning",
+        "planIndex": 44,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      }
+    ],
+    "schema": "spaceface.renderPackageRuntime.v1",
+    "shipTiers": {
+      "complete": true,
+      "levels": [
+        "lod0",
+        "lod1",
+        "lod2"
+      ],
+      "motionBounds": {
+        "max": [
+          4.60010290145874,
+          2.325192680183749,
+          2.0917513359563267
+        ],
+        "min": [
+          -5.71999979019165,
+          -0.3996755594665793,
+          -2.091808317996732
+        ]
+      },
+      "schema": "spaceface.shipTierContract.v1",
+      "sockets": [
+        {
+          "id": "sf.render.swarm-picket.anchor.socket-camera-focus",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.3075999915599823,
+            0.9625000357627869,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Camera_Focus",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.3075999915599823,
+            0.9625000357627869,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-picket.anchor.socket-cargo-ventral",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.5099999904632568,
+            -0.3499999940395355,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Cargo_Ventral",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.5099999904632568,
+            -0.3499999940395355,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-picket.anchor.socket-engine-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -5.099999904632568,
+            0.30000001192092896,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -5.099999904632568,
+            0.30000001192092896,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-picket.anchor.socket-mining-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            4.099999904632568,
+            0.8125,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Mining_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            4.099999904632568,
+            0.8125,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-picket.anchor.socket-rcs-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.5099999904632568,
+            0.9625000357627869,
+            -1.253999948501587,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.5099999904632568,
+            0.9625000357627869,
+            -1.253999948501587,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-picket.anchor.socket-rcs-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.5099999904632568,
+            0.9625000357627869,
+            1.253999948501587,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.5099999904632568,
+            0.9625000357627869,
+            1.253999948501587,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-picket.anchor.socket-rack-muzzle",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            4,
+            1.5,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Rack_Muzzle",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            4,
+            1.5,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-picket.anchor.socket-retro-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            2.490000009536743,
+            0.800000011920929,
+            1.850000023841858,
+            1
+          ],
+          "nodeName": "SOCKET_Retro_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            2.490000009536743,
+            0.800000011920929,
+            1.850000023841858,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-picket.anchor.socket-retro-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            2.490000009536743,
+            0.800000011920929,
+            -1.850000023841858,
+            1
+          ],
+          "nodeName": "SOCKET_Retro_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            2.490000009536743,
+            0.800000011920929,
+            -1.850000023841858,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-picket.anchor.socket-tether-massline",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -2.7583999633789062,
+            1.162500023841858,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Tether_Massline",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -2.7583999633789062,
+            1.162500023841858,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-picket.anchor.socket-trail-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -5.71999979019165,
+            0.30000001192092896,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -5.71999979019165,
+            0.30000001192092896,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-picket.anchor.socket-trail-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -5.71999979019165,
+            0.30000001192092896,
+            -0.5224999785423279,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -5.71999979019165,
+            0.30000001192092896,
+            -0.5224999785423279,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-picket.anchor.socket-trail-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -5.71999979019165,
+            0.30000001192092896,
+            0.5224999785423279,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -5.71999979019165,
+            0.30000001192092896,
+            0.5224999785423279,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-picket.anchor.socket-utility-dorsal",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.5099999904632568,
+            2.2750000953674316,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Utility_Dorsal",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.5099999904632568,
+            2.2750000953674316,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-picket.anchor.socket-weapon-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            4.199999809265137,
+            0.9625000357627869,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Weapon_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            4.199999809265137,
+            0.9625000357627869,
+            0,
+            1
+          ]
+        }
+      ],
+      "tiers": {
+        "lod0": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.swarm-picket.node.lod0-hook-drive-core",
+              "nodeName": "LOD0_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.swarm-picket.node.lod0-hook-nav-port",
+              "nodeName": "LOD0_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.swarm-picket.node.lod0-hook-nav-starboard",
+              "nodeName": "LOD0_HOOK_NAV_STARBOARD"
+            }
+          ],
+          "indexCount": 31068,
+          "level": "lod0",
+          "materials": [
+            {
+              "hash": "0d934540ee4521472039024ad0fca61aa4ce38d9c0a24a66da0173cf0e87759a",
+              "indexCount": 4596,
+              "name": "Material_MechanicalDark",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 1532,
+              "vertexCount": 1476
+            },
+            {
+              "hash": "333e6e56516619b004cab9a3961f7cc96336dd7576a17e7d30b338f4506b9e12",
+              "indexCount": 1584,
+              "name": "Material_Emissive_Amber",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 528,
+              "vertexCount": 488
+            },
+            {
+              "hash": "419c2c74efb2e000968c0e704c127f01cc532bf4efe979eed0ab92958c5ec5e0",
+              "indexCount": 2640,
+              "name": "Material_Warning",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 880,
+              "vertexCount": 900
+            },
+            {
+              "hash": "4ea4310dead3ce4fbe747f3f71de0b7248b633dc60b1f3e88a6db391a616590c",
+              "indexCount": 10746,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 3582,
+              "vertexCount": 3480
+            },
+            {
+              "hash": "65e7fc3ded7828b1f70d5dee00fb82121a9f9e7dc7679b6ff69746406a6b9d3c",
+              "indexCount": 2376,
+              "name": "Material_Armor",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 792,
+              "vertexCount": 672
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "6e9a34cdcc66ee2810ad5d59fa0e9dabc9f06abcf3d48bc8f256b65d21a2440d",
+              "indexCount": 180,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 60,
+              "vertexCount": 64
+            },
+            {
+              "hash": "7e7fe87c47027102057d1302ea9602f40cc8c2a1eb9b2005374718a8543b7b3b",
+              "indexCount": 6804,
+              "name": "Material_BrushedMetal",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 2268,
+              "vertexCount": 2264
+            },
+            {
+              "hash": "b3b9ced5edc3c883212a36bd0f8a82351267aad646eea9a28e1ff33498ea2d74",
+              "indexCount": 246,
+              "name": "Material_Accent",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 82,
+              "vertexCount": 144
+            },
+            {
+              "hash": "c3908cf6702b4cd9cc0b611c595a71600c5229b4323e8badddf656e91acca603",
+              "indexCount": 1824,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 608,
+              "vertexCount": 664
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            }
+          ],
+          "nodeIds": [
+            "sf.render.swarm-picket.node.lod0-armor",
+            "sf.render.swarm-picket.node.lod0-beacon-amber",
+            "sf.render.swarm-picket.node.lod0-brushedmetal",
+            "sf.render.swarm-picket.node.lod0-hook-drive-core",
+            "sf.render.swarm-picket.node.lod0-hook-nav-port",
+            "sf.render.swarm-picket.node.lod0-hook-nav-starboard",
+            "sf.render.swarm-picket.node.lod0-hull",
+            "sf.render.swarm-picket.node.lod0-livery",
+            "sf.render.swarm-picket.node.lod0-mechanical",
+            "sf.render.swarm-picket.node.lod0-mechanicaldark",
+            "sf.render.swarm-picket.node.lod0-warning"
+          ],
+          "primitiveCount": 11,
+          "range": {
+            "max": [
+              4.599999904632568,
+              2.325192680183749,
+              2.0896816877594517
+            ],
+            "min": [
+              -5.619999885559082,
+              -0.3996755594665793,
+              -2.0896816877594517
+            ]
+          },
+          "triangleCount": 10356,
+          "vertexCount": 10200
+        },
+        "lod1": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.swarm-picket.node.lod1-hook-drive-core",
+              "nodeName": "LOD1_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.swarm-picket.node.lod1-hook-nav-port",
+              "nodeName": "LOD1_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.swarm-picket.node.lod1-hook-nav-starboard",
+              "nodeName": "LOD1_HOOK_NAV_STARBOARD"
+            }
+          ],
+          "indexCount": 12426,
+          "level": "lod1",
+          "materials": [
+            {
+              "hash": "0d934540ee4521472039024ad0fca61aa4ce38d9c0a24a66da0173cf0e87759a",
+              "indexCount": 1962,
+              "name": "Material_MechanicalDark",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 654,
+              "vertexCount": 714
+            },
+            {
+              "hash": "333e6e56516619b004cab9a3961f7cc96336dd7576a17e7d30b338f4506b9e12",
+              "indexCount": 360,
+              "name": "Material_Emissive_Amber",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 120,
+              "vertexCount": 132
+            },
+            {
+              "hash": "419c2c74efb2e000968c0e704c127f01cc532bf4efe979eed0ab92958c5ec5e0",
+              "indexCount": 744,
+              "name": "Material_Warning",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 248,
+              "vertexCount": 348
+            },
+            {
+              "hash": "4ea4310dead3ce4fbe747f3f71de0b7248b633dc60b1f3e88a6db391a616590c",
+              "indexCount": 4605,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 1535,
+              "vertexCount": 1673
+            },
+            {
+              "hash": "65e7fc3ded7828b1f70d5dee00fb82121a9f9e7dc7679b6ff69746406a6b9d3c",
+              "indexCount": 621,
+              "name": "Material_Armor",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 207,
+              "vertexCount": 166
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "6e9a34cdcc66ee2810ad5d59fa0e9dabc9f06abcf3d48bc8f256b65d21a2440d",
+              "indexCount": 180,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 60,
+              "vertexCount": 64
+            },
+            {
+              "hash": "7e7fe87c47027102057d1302ea9602f40cc8c2a1eb9b2005374718a8543b7b3b",
+              "indexCount": 2100,
+              "name": "Material_BrushedMetal",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 700,
+              "vertexCount": 832
+            },
+            {
+              "hash": "b3b9ced5edc3c883212a36bd0f8a82351267aad646eea9a28e1ff33498ea2d74",
+              "indexCount": 246,
+              "name": "Material_Accent",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 82,
+              "vertexCount": 144
+            },
+            {
+              "hash": "c3908cf6702b4cd9cc0b611c595a71600c5229b4323e8badddf656e91acca603",
+              "indexCount": 1536,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 512,
+              "vertexCount": 584
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            }
+          ],
+          "nodeIds": [
+            "sf.render.swarm-picket.node.lod1-armor",
+            "sf.render.swarm-picket.node.lod1-beacon-amber",
+            "sf.render.swarm-picket.node.lod1-brushedmetal",
+            "sf.render.swarm-picket.node.lod1-hook-drive-core",
+            "sf.render.swarm-picket.node.lod1-hook-nav-port",
+            "sf.render.swarm-picket.node.lod1-hook-nav-starboard",
+            "sf.render.swarm-picket.node.lod1-hull",
+            "sf.render.swarm-picket.node.lod1-livery",
+            "sf.render.swarm-picket.node.lod1-mechanical",
+            "sf.render.swarm-picket.node.lod1-mechanicaldark",
+            "sf.render.swarm-picket.node.lod1-warning"
+          ],
+          "primitiveCount": 11,
+          "range": {
+            "max": [
+              4.599413871765137,
+              2.321701190060554,
+              2.08625481437712
+            ],
+            "min": [
+              -5.620271682739258,
+              -0.39901185667596284,
+              -2.08625481437712
+            ]
+          },
+          "triangleCount": 4142,
+          "vertexCount": 4705
+        },
+        "lod2": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.swarm-picket.node.lod2-hook-drive-core",
+              "nodeName": "LOD2_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.swarm-picket.node.lod2-hook-nav-port",
+              "nodeName": "LOD2_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.swarm-picket.node.lod2-hook-nav-starboard",
+              "nodeName": "LOD2_HOOK_NAV_STARBOARD"
+            }
+          ],
+          "indexCount": 5592,
+          "level": "lod2",
+          "materials": [
+            {
+              "hash": "0d934540ee4521472039024ad0fca61aa4ce38d9c0a24a66da0173cf0e87759a",
+              "indexCount": 681,
+              "name": "Material_MechanicalDark",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 227,
+              "vertexCount": 301
+            },
+            {
+              "hash": "333e6e56516619b004cab9a3961f7cc96336dd7576a17e7d30b338f4506b9e12",
+              "indexCount": 150,
+              "name": "Material_Emissive_Amber",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 50,
+              "vertexCount": 59
+            },
+            {
+              "hash": "419c2c74efb2e000968c0e704c127f01cc532bf4efe979eed0ab92958c5ec5e0",
+              "indexCount": 468,
+              "name": "Material_Warning",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 156,
+              "vertexCount": 248
+            },
+            {
+              "hash": "4ea4310dead3ce4fbe747f3f71de0b7248b633dc60b1f3e88a6db391a616590c",
+              "indexCount": 1362,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 454,
+              "vertexCount": 674
+            },
+            {
+              "hash": "65e7fc3ded7828b1f70d5dee00fb82121a9f9e7dc7679b6ff69746406a6b9d3c",
+              "indexCount": 153,
+              "name": "Material_Armor",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 51,
+              "vertexCount": 60
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 12,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 4,
+              "vertexCount": 8
+            },
+            {
+              "hash": "6e9a34cdcc66ee2810ad5d59fa0e9dabc9f06abcf3d48bc8f256b65d21a2440d",
+              "indexCount": 180,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 60,
+              "vertexCount": 64
+            },
+            {
+              "hash": "7e7fe87c47027102057d1302ea9602f40cc8c2a1eb9b2005374718a8543b7b3b",
+              "indexCount": 1122,
+              "name": "Material_BrushedMetal",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 374,
+              "vertexCount": 506
+            },
+            {
+              "hash": "b3b9ced5edc3c883212a36bd0f8a82351267aad646eea9a28e1ff33498ea2d74",
+              "indexCount": 246,
+              "name": "Material_Accent",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 82,
+              "vertexCount": 143
+            },
+            {
+              "hash": "c3908cf6702b4cd9cc0b611c595a71600c5229b4323e8badddf656e91acca603",
+              "indexCount": 1206,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 402,
+              "vertexCount": 510
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 12,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 4,
+              "vertexCount": 8
+            }
+          ],
+          "nodeIds": [
+            "sf.render.swarm-picket.node.lod2-armor",
+            "sf.render.swarm-picket.node.lod2-beacon-amber",
+            "sf.render.swarm-picket.node.lod2-brushedmetal",
+            "sf.render.swarm-picket.node.lod2-hook-drive-core",
+            "sf.render.swarm-picket.node.lod2-hook-nav-port",
+            "sf.render.swarm-picket.node.lod2-hook-nav-starboard",
+            "sf.render.swarm-picket.node.lod2-hull",
+            "sf.render.swarm-picket.node.lod2-livery",
+            "sf.render.swarm-picket.node.lod2-mechanical",
+            "sf.render.swarm-picket.node.lod2-mechanicaldark",
+            "sf.render.swarm-picket.node.lod2-warning"
+          ],
+          "primitiveCount": 11,
+          "range": {
+            "max": [
+              4.5988688468933105,
+              2.31616422163927,
+              2.0638232568900396
+            ],
+            "min": [
+              -5.615977764129639,
+              -0.3819916099373588,
+              -2.0638232568900396
+            ]
+          },
+          "triangleCount": 1864,
+          "vertexCount": 2581
+        }
+      }
+    },
+    "slot": "hull",
+    "url": "assets/ships/release/parts/wholeships/swarm_picket.glb"
+  },
+  "runtimeHash": "969d9d3fb4a5830fd44001893204c0b5ca8c645adae38e52dbbc5959c91f4884",
+  "schema": "spaceface.renderPackage.v1",
+  "spatialClusters": [
+    {
+      "bounds": {
+        "max": [
+          4.60010290145874,
+          2.325192680183749,
+          2.0917513359563267
+        ],
+        "min": [
+          -5.620271682739258,
+          -0.3996755594665793,
+          -2.091808317996732
+        ]
+      },
+      "id": "sf.render.swarm-picket.body",
+      "nodeIds": [
+        "sf.render.swarm-picket.node.collision-hull",
+        "sf.render.swarm-picket.node.lod0-armor",
+        "sf.render.swarm-picket.node.lod0-beacon-amber",
+        "sf.render.swarm-picket.node.lod0-brushedmetal",
+        "sf.render.swarm-picket.node.lod0-hook-drive-core",
+        "sf.render.swarm-picket.node.lod0-hook-nav-port",
+        "sf.render.swarm-picket.node.lod0-hook-nav-starboard",
+        "sf.render.swarm-picket.node.lod0-hull",
+        "sf.render.swarm-picket.node.lod0-livery",
+        "sf.render.swarm-picket.node.lod0-mechanical",
+        "sf.render.swarm-picket.node.lod0-mechanicaldark",
+        "sf.render.swarm-picket.node.lod0-warning",
+        "sf.render.swarm-picket.node.lod1-armor",
+        "sf.render.swarm-picket.node.lod1-beacon-amber",
+        "sf.render.swarm-picket.node.lod1-brushedmetal",
+        "sf.render.swarm-picket.node.lod1-hook-drive-core",
+        "sf.render.swarm-picket.node.lod1-hook-nav-port",
+        "sf.render.swarm-picket.node.lod1-hook-nav-starboard",
+        "sf.render.swarm-picket.node.lod1-hull",
+        "sf.render.swarm-picket.node.lod1-livery",
+        "sf.render.swarm-picket.node.lod1-mechanical",
+        "sf.render.swarm-picket.node.lod1-mechanicaldark",
+        "sf.render.swarm-picket.node.lod1-warning",
+        "sf.render.swarm-picket.node.lod2-armor",
+        "sf.render.swarm-picket.node.lod2-beacon-amber",
+        "sf.render.swarm-picket.node.lod2-brushedmetal",
+        "sf.render.swarm-picket.node.lod2-hook-drive-core",
+        "sf.render.swarm-picket.node.lod2-hook-nav-port",
+        "sf.render.swarm-picket.node.lod2-hook-nav-starboard",
+        "sf.render.swarm-picket.node.lod2-hull",
+        "sf.render.swarm-picket.node.lod2-livery",
+        "sf.render.swarm-picket.node.lod2-mechanical",
+        "sf.render.swarm-picket.node.lod2-mechanicaldark",
+        "sf.render.swarm-picket.node.lod2-warning",
+        "sf.render.swarm-picket.node.sf-swarm-picket-root",
+        "sf.render.swarm-picket.node.socket-camera-focus",
+        "sf.render.swarm-picket.node.socket-cargo-ventral",
+        "sf.render.swarm-picket.node.socket-engine-main",
+        "sf.render.swarm-picket.node.socket-mining-front",
+        "sf.render.swarm-picket.node.socket-rack-muzzle",
+        "sf.render.swarm-picket.node.socket-rcs-port",
+        "sf.render.swarm-picket.node.socket-rcs-starboard",
+        "sf.render.swarm-picket.node.socket-retro-port",
+        "sf.render.swarm-picket.node.socket-retro-starboard",
+        "sf.render.swarm-picket.node.socket-tether-massline",
+        "sf.render.swarm-picket.node.socket-trail-main",
+        "sf.render.swarm-picket.node.socket-trail-port",
+        "sf.render.swarm-picket.node.socket-trail-starboard",
+        "sf.render.swarm-picket.node.socket-utility-dorsal",
+        "sf.render.swarm-picket.node.socket-weapon-front"
+      ]
+    }
+  ]
+}

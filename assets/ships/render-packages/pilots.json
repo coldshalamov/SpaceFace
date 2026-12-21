@@ -10661,6 +10661,33 @@
       ]
     },
     {
+      "key": "swarm-picket",
+      "assetId": "sf.render.swarm-picket",
+      "runtimeAssetId": "SF_SWARM_PICKET",
+      "kind": "ship",
+      "slot": "hull",
+      "releaseAssetId": "wholeship_swarm_picket",
+      "sourceUrl": "assets/ships/release/parts/wholeships/swarm_picket.glb",
+      "dynamicNameIncludes": [
+        "MOTION_",
+        "HOOK_DRIVE",
+        "HOOK_NAV"
+      ],
+      "outputDir": "assets/ships/release/render-packages/swarm-picket",
+      "metadataUrl": "assets/ships/release/render-packages/swarm-picket/render-package.json",
+      "sceneRoot": true,
+      "sharedKtx2Hashes": [
+        "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+        "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+        "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+      ],
+      "releaseSha256": "adabc840e362deba4762ad333bef9c68721a13e7d08c864e45f8475c0bbc4466",
+      "releaseBytes": 628496
+    },
+    {
       "key": "swarm-anchor",
       "assetId": "sf.render.swarm-anchor",
       "runtimeAssetId": "SF_SWARM_ANCHOR",

@@ -7231,6 +7231,20 @@
       "ktx2Textures": 3,
       "meshoptBufferViews": 4,
       "contractNodeCount": 1
+    },
+    {
+      "id": "wholeship_swarm_picket",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/swarm_picket.glb",
+      "release": "assets/ships/release/parts/wholeships/swarm_picket.glb",
+      "sourceSha256": "12e9ae55b43fa2e2e3452bf94dbb611185daf23fe45db3d8edde017c7ccfb362",
+      "releaseSha256": "adabc840e362deba4762ad333bef9c68721a13e7d08c864e45f8475c0bbc4466",
+      "sourceBytes": 1222380,
+      "releaseBytes": 628496,
+      "textures": 6,
+      "ktx2Textures": 6,
+      "meshoptBufferViews": 116,
+      "contractNodeCount": 48
     }
   ]
 }

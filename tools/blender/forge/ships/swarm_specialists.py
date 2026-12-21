@@ -123,11 +123,76 @@ def build_anchor():
     return s
 
 
+def build_picket():
+    F.reset_scene()
+    s = F.Ship('swarm_picket', {
+        'paint': '#3b2350', 'paint2': '#1a1420', 'stripe': '#c06bff', 'hazard': '#ff3b3b',
+        'gunmetal': '#394047', 'dark': '#171d22', 'bare': '#8a8f94', 'glow_cyan': '#c06bff',
+        'glow_amber': '#ff4a3a', 'glow_drive': '#ff9943', 'glow_warm': '#e7d19a',
+    })
+    F.loft(s, 'PicketKeel', [
+        dict(x=-5.2, w=.95, ht=.3, hb=.38, zc=0, n=2.5),
+        dict(x=-1.5, w=1.05, ht=.3, hb=.4, zc=0, n=2.5),
+        dict(x=3.4, w=.85, ht=.28, hb=.34, zc=0, n=2.4),
+        dict(x=4.6, w=.1, ht=.1, hb=.08, zc=0, n=2),
+    ], material='paint2', belly='dark', count=48)
+    F.box(s, 'RackSaddle', (1, 0, .3), (5, 1.5, .28), 'gunmetal', bevel=.07)
+    rack = F.plate(s, 'Rack', [(-1.6, -1.7), (3.9, -1.7), (3.9, 1.7), (-1.6, 1.7)],
+                   z0=.35, thickness=.9, material='paint', chamfer=.2, side_material='gunmetal')
+    F.band(s, 'Rack', (3.5, 0, 0), (1, 0, 0), .25, 'stripe', facing=(0, 0, 1))
+    banded = [rack]
+    F.box(s, 'CellDivider', (.95, 0, 1.34), (5, .28, .32), 'dark', bevel=.07)
+    for side, label in ((1, 'Port'), (-1, 'Starboard')):
+        y = .85 * side
+        F.cylinder(s, 'Missile'+label, (-1.2, y, 1.5), (3.4, y, 1.5), .34, material='bare', segments=16)
+        F.cylinder(s, 'Seeker'+label, (3.38, y, 1.5), (3.58, y, 1.5), .335, .1,
+                   material='glow_amber', segments=16)
+        F.light(s, 'MissileLamp'+label, (3.6, y, 1.5), 'glow_amber', size=.13)
+        F.cylinder(s, 'WarheadCollar'+label, (2.85, y, 1.5), (3.12, y, 1.5), .355,
+                   material='hazard', segments=16)
+        F.nozzle(s, 'MissileTail'+label, (-1.45, y, 1.5), .27, .45, glow='paint2', segments=16)
+        F.plate_v(s, 'MissileFin'+label, [(-1.2, 1.77), (-.37, 1.77), (-1.1, 2.11), (-1.3, 2.11)],
+                  offset=y-.045, thickness=.09, material='hazard')
+
+        # Fixed hinge and two cheek brackets keep each raised lid tied to its cell.
+        lid = F.box(s, 'RackLid'+label, (1.1, 1.45*side, 2.05), (4.6, .9, .1), 'paint',
+                    bevel=.03, rot=(side*.436, 0, 0))
+        F.band(s, 'RackLid'+label, (2.9, 0, 0), (1, 0, 0), .38, 'stripe')
+        banded.append(lid)
+        F.cylinder(s, 'LidPin'+label, (-1.23, 1.8*side, 2.18), (3.43, 1.8*side, 2.18),
+                   .09, material='gunmetal', segments=16)
+        for i, x in enumerate((-.92, 3.12)):
+            F.box(s, f'Hinge{i}'+label, (x, 1.68*side, 1.6), (.32, .34, 1.23), 'gunmetal', bevel=.06)
+            F.cylinder(s, f'Knuckle{i}'+label, (x-.22, 1.8*side, 2.18), (x+.22, 1.8*side, 2.18),
+                       .145, material='bare', segments=16)
+        F.box(s, 'NavSeat'+label, (3.7, side*1.67, .92), (.28, .22, .16), 'dark', bevel=.03)
+        F.light(s, 'Nav'+label, (3.7, side*1.75, 1.0), 'glow_red' if side > 0 else 'glow_green')
+        # Keep the recessed core aft of the keel and block, which both end at -5.2.
+        F.nozzle(s, 'Drive'+label, (-5.6, side*.65, .2), .38, .8, material='gunmetal')
+        F.cylinder(s, 'Feed'+label, (-3.1, side*.56, .48), (-1.5, side*.56, .48), .135,
+                   material='bare', segments=16)
+        for i, x in enumerate((-2.94, -1.68)):
+            F.cylinder(s, f'Coupling{i}'+label, (x-.12, side*.56, .48), (x+.12, side*.56, .48),
+                       .19, material='gunmetal', segments=12)
+
+    block = F.box(s, 'EngineBlock', (-4.1, 0, .3), (2.2, 1.7, .8), 'bare', bevel=.08)
+    for x in (-4.7, -3.5):
+        F.band(s, 'EngineBlock', (x, 0, 0), (1, 0, 0), .18, 'hazard')
+    # Preserve the painted breaks at fight distance. Otherwise decimation folds the
+    # nose stripe across a cell and collapses both warning bands on the bare block.
+    for part in [*banded, block]:
+        edges = {v for face in part.data.polygons if face.material_index > 0 for v in face.vertices}
+        part.vertex_groups.new(name='ForgeLodKeep').add(sorted(edges), 1, 'REPLACE')
+    s.hook('HOOK_DRIVE_CORE', (-5.3, 0, .3))
+    s.socket('SOCKET_Rack_Muzzle', (4.0, 0, 1.5), forward=(1, 0, 0))
+    return s
+
+
 def fixed_retro_ports(ship, kind):
     # Whole-hull skin fitting cannot seat generic retros on moving vanes: they would remain
     # behind when the mechanism deploys. These physical fixed-spine ports own their sockets.
     x, span, z = {'warden': (3.0, 1.5, 1.12), 'jackal': (3.3, 3.05, 1.1),
-                  'anchor': (-3.4, 1.45, 1.22)}[kind]
+                  'anchor': (-3.4, 1.45, 1.22), 'picket': (2.2, 1.85, .8)}[kind]
     for side, label in ((-1, 'Port'), (1, 'Starboard')):
         y = side * span
         F.box(ship, 'RetroSeat'+label, (x-.12,y,z-.13), (.72,.48,.25), 'gunmetal', bevel=.08)
@@ -146,7 +211,7 @@ def export(kind):
             material['textureRoleMode']='forge-shared'
     spec=E.fleet_spec('swarm_'+kind)
     written=E.export_ship(ship,spec,preview='--live' not in sys.argv)
-    if '--live' in sys.argv:
+    if '--live' in sys.argv and ship.motion_groups:
         bank=motion_bank.MotionBank(ship,'swarm_'+kind,spec['asset_id'])
         clip=bank.clip('specialist_rest_contract',1/60)
         for group in ship.motion_groups:
