@@ -614,7 +614,7 @@ export function siteDrawerModel({
         targets: [{ id: 'auto', name: 'Auto (nearest wild rock)' },
           ...robotTargets.map((t) => ({ id: t.id, name: robotTargetName(t) }))],
         disabled: !site || !robots.length,
-        reason: !site ? NO_SITE_REASON : (robots.length ? null : 'No excavation robot aloft yet — build a Robot Factory and feed it parts.'),
+        reason: !site ? NO_SITE_REASON : (robots.length ? null : 'No excavation robot aloft yet — build a Robot Bay and feed it parts.'),
         apply: (robotId, targetRef) => {
           const target = targetRef === 'auto' || targetRef == null ? null : targetRef;
           if (bus && typeof bus.emit === 'function') {
@@ -1229,7 +1229,7 @@ export const asteroidScreen = {
     stakeBtn.type = 'button';
     stakeBtn.className = 'aw-stake-key';
     stakeBtn.textContent = 'Stake claim';
-    stakeBtn.setAttribute('aria-label', 'Stake claim: open build mode to place the Line Core');
+    stakeBtn.setAttribute('aria-label', 'Stake claim: open build mode to place the Claim Spike');
     emptyLayer.append(emptyRock, stakeBtn);
     stage.appendChild(emptyLayer);
 
@@ -1278,7 +1278,7 @@ export const asteroidScreen = {
 
     stakeBtn.addEventListener('click', () => {
       if (controller.state.mode !== MODES.BUILD) controller.setMode(MODES.BUILD);
-      announce('Build mode. Place the Massline Core to stake this rock.');
+      announce('Build mode. Place the Claim Spike to stake this rock.');
       canvas.focus({ preventScroll: true });
     });
 

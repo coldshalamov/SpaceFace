@@ -113,7 +113,7 @@ export function placementReason(check) {
     'no-access-route': 'Bore a connected tunnel to this cell. Machines cannot be built through solid rock or blocked passages.',
     'entry-reserved': 'Keep the rover entrance clear. Build beside it instead.',
     'needs-gas-contact': 'A Gas Tap must sit beside at least one sealed gas pocket.',
-    unique: 'Only one Massline Core per asteroid.',
+    unique: 'Only one Claim Spike per asteroid.',
     materials: 'Missing materials.',
     'no-session': 'No bore link. Tether and drill into the rock first.',
     'out-of-bounds': 'Outside the survey grid.',

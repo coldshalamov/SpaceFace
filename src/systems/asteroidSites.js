@@ -1825,7 +1825,7 @@ export const asteroidSites = {
 
     if (!site.anchored) this._anchorSite(site, ent, { reason: defId === 'sm_massline_core' ? 'core' : 'first-install' });
     else if (defId === 'sm_massline_core') {
-      this._ledger(site, 'good', 'Massline Core online. Command and power are live.');
+      this._ledger(site, 'good', 'Claim Spike online. Command and power are live.');
     }
     if (defId === 'sm_cargo_port' && (site.fleet.podsReady | 0) < 1) {
       site.fleet.podsReady = 1;
@@ -1840,7 +1840,7 @@ export const asteroidSites = {
       this._ledger(site, 'info', 'Shuttle berthed — stage a full load and the dock flies it home and back.');
     }
     if (defId === 'sm_robot_factory') {
-      this._ledger(site, 'info', 'Robot Factory online — feed it parts on the lane and it rolls out excavation robots, one a minute.');
+      this._ledger(site, 'info', 'Robot Bay online — feed it parts on the lane and it rolls out excavation robots, one a minute.');
     }
 
     this._stampStructures(site);
@@ -1877,7 +1877,7 @@ export const asteroidSites = {
     // truth: no durable survey without an anchored site, no anchored site without its survey.
     this._commitClaimSurvey(site);
     const line = reason === 'core'
-      ? 'Massline Core online. This rock is yours now and will not reset.'
+      ? 'Claim Spike online. This rock is yours now and will not reset.'
       : 'Claim staked. This rock will be here when you come back.';
     this._ledger(site, 'good', line);
     this.bus.emit('site:anchored', { siteId: site.id, asteroidId: site.asteroidId, sectorId: site.sectorId, reason: reason || 'first-install' });
@@ -3903,7 +3903,7 @@ export const asteroidSites = {
             status.limit = 'drone-capacity';
             if ((Number(state.simTime) || 0) - (Number(m.capWarnT) || -1e9) > 120) {
               m.capWarnT = Number(state.simTime) || 0;
-              this._ledger(site, 'warn', `Robot Factory idle — drone capacity full (${slotsUsed}/${droneCap}); excavation robots share the site drone slots.`);
+              this._ledger(site, 'warn', `Robot Bay idle — drone capacity full (${slotsUsed}/${droneCap}); excavation robots share the site drone slots.`);
             }
           }
           const speed = processSpeedParts(machineCapability(def, rt.geo[m.id], m.mode));
