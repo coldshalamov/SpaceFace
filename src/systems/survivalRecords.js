@@ -1377,9 +1377,12 @@ export function pinSwarmRank(id, storage = liveStorage()) {
   return saveCrucibleMeta(profile, storage);
 }
 
+/** Every verb the profile files: the four first-hour verbs and the five number-row powers. */
+const FIRST_HOUR_VERBS = Object.freeze(['rope', 'throw', 'tab', 'tk', 'pull', 'shove', 'pin', 'bomb', 'plow']);
+
 /** File one demonstrated verb in the shared profile immediately, in either game mode. */
 export function recordFirstHourVerb(verb) {
-  if (!['rope', 'throw', 'tab', 'tk'].includes(verb)) return false;
+  if (!FIRST_HOUR_VERBS.includes(verb)) return false;
   const profile = loadCrucibleMeta();
   profile.verbsDone[verb] += 1;
   return saveCrucibleMeta(profile);
@@ -1396,6 +1399,25 @@ export function bindFirstHourVerbs(bus, state) {
   offs.push(bus.on('telekinesis:cast', p => {
     if (p?.thrown > 0) recordFirstHourVerb('tk');
   }));
+  // A lock the pilot made (survivalAnnounce filters auto-fire and kill hand-offs before emitting).
+  offs.push(bus.on('swarm:targetLocked', p => { if (p?.targetId != null) recordFirstHourVerb('tab'); }));
+  // The number-row powers, each on its own success receipt and only for the pilot's own press.
+  const mine = (id) => id == null || id === state.playerId
+    || state.entities?.get?.(id)?.ownerId === state.playerId;
+  offs.push(bus.on('fields:deployed', p => {
+    if (!p || p.npc || p.planted || !mine(p.sourceId)) return;
+    if (p.kind === 'well') recordFirstHourVerb('pull');
+    else if (p.kind === 'repulsor') recordFirstHourVerb('shove');
+  }));
+  offs.push(bus.on('massSeed:deployed', p => { if (p && mine(p.ownerId)) recordFirstHourVerb('pin'); }));
+  offs.push(bus.on('charge:detonated', p => {
+    if (p?.ownerId != null && p.ownerId === state.playerId
+      && !['sympathetic', 'light_cookoff', 'detonator_dart'].includes(p.trigger)) recordFirstHourVerb('bomb');
+  }));
+  offs.push(bus.on('bombs:detonated', p => {
+    if (p?.ownerId != null && p.ownerId === state.playerId) recordFirstHourVerb('bomb');
+  }));
+  offs.push(bus.on('fields:plowLaunched', p => { if (p?.count > 0) recordFirstHourVerb('plow'); }));
   offs.push(bus.on('combat:collisionConsequence', p => {
     const prov = p?.provenance;
     if (prov?.actorId === state.playerId && ['telekinesis', 'massline_throw', 'massline', 'rope_throw', 'massline_whip', 'tether_throw', 'tow_flail'].includes(prov.tag)) {

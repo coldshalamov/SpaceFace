@@ -27,7 +27,9 @@ const SEED_ROWS = Object.freeze([
   Object.freeze({
     key: 'verbsDone',
     store: 'crucible_meta',
-    default: Object.freeze({ rope: 0, throw: 0, tab: 0, tk: 0 }),
+    // The five number-row powers ride the same ledger so each Swarm lesson retires for good once
+    // the pilot has done its verb twice (PLAY-TEACH-BY-DOING). Additive: an older profile fills 0.
+    default: Object.freeze({ rope: 0, throw: 0, tab: 0, tk: 0, pull: 0, shove: 0, pin: 0, bomb: 0, plow: 0 }),
   }),
   Object.freeze({
     key: 'episodes',

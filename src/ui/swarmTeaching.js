@@ -30,6 +30,15 @@
 //     a player experiences as "you already told me that". The ROUND BRIEF is the deliberate
 //     exception — the player is in a new round, so its line may show again (`repeat: true`).
 //
+// ── The round lesson (PLAY-TEACH-BY-DOING, 2026-12-20) ─────────────────────────────────────────
+//
+// Rounds 1-12 each teach ONE verb, and not from the margin: the lesson (src/data/swarmTeaching.js
+// SWARM_ROUND_LESSONS) is armed when its round starts and shows only while the moment that makes it
+// win is on screen — three Wasps inside one box, a rock in hook reach, a Lancer in view — standing
+// beside that subject through the camera's projection, in eight words that name the live control.
+// It clears the instant the pilot does it, and a profile that has done the verb twice never sees it
+// again. While it speaks, lane cards wait: one instruction on the glass at a time.
+//
 // ── Why the state is module-level, not owned by the mount ────────────────────────────────────
 //
 // `ui.init()` runs again for every new game — a fresh HUD, a fresh DOM — and Again is exactly
@@ -45,24 +54,26 @@ import { ensureStyle } from './kit/style.js';
 import {
   swarmTeachingVerb,
   isPlayerThrowTag,
+  swarmRoundLesson,
+  SWARM_FIRST_FACTS,
+  SWARM_LESSON_DONE_AFTER,
   SWARM_TEACHING_TTL_S,
   SWARM_TEACH_MECHANIC,
   SWARM_TEACH_MECHANIC_BY_ENEMY,
-  SWARM_TEACHING_LADDER_ROUNDS,
 } from '../data/swarmTeaching.js';
 import { SWARM_RULESET } from '../data/swarmRuleset.js';
-import { swarmCourseFor } from '../data/swarmCourse.js';
 import { SWARM_CHARACTER_SHEET } from '../data/swarmCharacter.js';
+import { TELEKINESIS_REFERENCE_AREA_WU2 } from '../data/telekinesis.js';
+import { displayedPlayerLine } from '../core/inputCapture.js';
 import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
 import { HAZARD_SPOTS_BY_ARENA, hazardTotemKind } from '../data/hazardTotems.js';
 import { getPromptDevice, getGamepadGlyphSet } from './bindings.js';
 import { gamepadGlyphForName } from '../systems/gamepad.js';
 import { selectNext } from '../combat/targetSelect.js';
 import { telekinesisStage, telekinesisStagePrompt, verbChip, verbChipKey } from './controlPrompts.js';
-import { telekinesisOwned } from '../data/telekinesis.js';
 import { reducedMotion, settle } from './kit/motion.js';
 import { injectOrrery } from './orrery/tokens.js';
-import { FLIGHT_POWER_COPY, POWER_SLOT, liveTeachVerb } from './powerRail.js';
+import { POWER_SLOT, liveTeachVerb, readRailModel } from './powerRail.js';
 import { teachLaneRect } from './threatHalo.js';
 import { onUiFrame } from './uiFrameClock.js';
 
@@ -88,6 +99,8 @@ function clearTeachLaneRect() {
 export const SWARM_TEACHING_TTL_MS = SWARM_TEACHING_TTL_S * 1000;
 /** The id of the lane's own host element — the left-margin seat, one card at a time. */
 export const SWARM_TEACHING_LANE_ID = 'sf-teach-lane';
+/** The id of the round lesson's element — the words that stand beside their subject in the fight. */
+export const LESSON_PIN_ID = 'sf-teach-pin';
 /** How long the exit fade runs once a card retires. The seat is free at once; the fade is cosmetic. */
 export const SWARM_TEACHING_EXIT_MS = 180;
 
@@ -103,15 +116,7 @@ function clean(value) {
 
 
 
-/** The verb Round `wave` teaches on the five-round Swarm ladder, or null outside it. */
-export function swarmRoundVerbFor(wave, arenaId = null) {
-  if (!Number.isInteger(wave) || wave < 1 || wave > SWARM_TEACHING_LADDER_ROUNDS) return null;
-  // The one authority: the course entry the banner and announcer read. Rounds 1-5 are all inside
-  // the course, so there is no second table and no fallback.
-  const verb = swarmCourseFor(wave, arenaId)?.answerVerb;
-  return typeof verb === 'string' && verb ? verb : null;
-}
-
+/** True for a Swarm arena debris body (rock or wreck) — the floor's ammunition. */
 function rockIsSwarmDebris(rock) {
   return !!(rock && (rock.type === 'asteroid' || rock.type === 'wreck') && rock.data?.swarmArenaDebris === true);
 }
@@ -146,94 +151,172 @@ export function isSwarmRockStrike(state, payload, kind = null) {
   return victimIsHostileForRockStrike(state, payload.targetId, undefined, payload.targetHostile);
 }
 
-/** Build the one verb card a Swarm ladder round owns. Pure; null when the verb cannot be taught. */
-export function buildSwarmRoundCard(state, wave, verb = null) {
-  const v = clean(verb) || swarmRoundVerbFor(wave, state?.run?.arenaId);
-  if (!v) return null;
-  const device = getPromptDevice();
-  const id = `swarm:round:${wave}`;
-  const sticky = true;
-  const repeat = wave > 1;
+// ── the round lesson: words beside the thing they are about ───────────────────────────────────
 
-  if (v === 'telekinesis') {
-    if (!telekinesisOwned(state)) return null;
-    return { id, mechanic: SWARM_TEACH_MECHANIC.telekinesis,
-      kicker: verbChip(state, 'telekinesis', 'Telekinesis'),
-      line: telekinesisStagePrompt(telekinesisStage(state), device, state), sticky, repeat };
+/** The live glyph for a binding on this device (controlPrompts; a phone names its button). */
+function lessonGlyph(state, action, device, touchWord) {
+  if (!action) return '';
+  if (device === 'touch') return touchWord || '';
+  return verbChipKey(state, action) || '';
+}
+
+/**
+ * The lesson's words for this device, split so the presenter can draw each control as a keycap:
+ * `[{ key: 'RMB' }, { text: ' — box them.' }]`. `step` is 'lines' or 'then'. Pure; '' parts dropped.
+ * A device with no glyph for the control keeps the words and loses the cap, never a typed key.
+ */
+export function swarmLessonParts(state, lesson, step = 'lines', device = getPromptDevice()) {
+  const table = lesson && lesson[step];
+  if (!table) return [];
+  const template = table[device] || table.kbm || '';
+  const glyphs = {
+    key: lessonGlyph(state, lesson.action, device, lesson.touchWord),
+    fire: lessonGlyph(state, 'fire', device, 'Fire'),
+  };
+  const parts = [];
+  const re = /\{(key|fire)\}/g;
+  let at = 0;
+  let m;
+  while ((m = re.exec(template))) {
+    if (m.index > at) parts.push({ text: template.slice(at, m.index) });
+    if (glyphs[m[1]]) parts.push({ key: glyphs[m[1]] });
+    at = m.index + m[0].length;
   }
-
-  if (v === 'lock') {
-    const kicker = verbChip(state, 'cycleTarget', 'Target');
-    if (device === 'kbm') {
-      const lockKey = verbChipKey(state, 'cycleTarget');
-      const objKey = verbChipKey(state, 'cycleObject');
-      return { id, mechanic: SWARM_TEACH_MECHANIC.lock, kicker: `${lockKey} · Target`,
-        line: `Press ${lockKey} to target the next enemy, and your guns lead it. ${objKey} targets an object.`, sticky, repeat };
-    }
-    if (device === 'gamepad') {
-      const lockKey = verbChipKey(state, 'cycleTarget');
-      const objKey = verbChipKey(state, 'cycleObject');
-      if (lockKey && objKey) {
-        return { id, mechanic: SWARM_TEACH_MECHANIC.lock, kicker,
-          line: `Press ${lockKey} to lock the next enemy so your guns lead it. ${objKey} targets an object.`, sticky, repeat };
-      }
-      if (lockKey) {
-        return { id, mechanic: SWARM_TEACH_MECHANIC.lock, kicker,
-          line: `Press ${lockKey} to lock the next enemy so your guns lead it.`, sticky, repeat };
-      }
-      return { id, mechanic: SWARM_TEACH_MECHANIC.lock, kicker,
-        line: 'Lock the next enemy so your guns lead it.', sticky, repeat };
-    }
-    return { id, mechanic: SWARM_TEACH_MECHANIC.lock, kicker,
-      line: 'Tap an enemy to lock it, and your guns lead it.', sticky, repeat };
+  if (at < template.length) parts.push({ text: template.slice(at) });
+  // A dropped cap must not leave a dangling separator at the start of the line.
+  if (parts.length && parts[0].text != null) {
+    parts[0] = { text: parts[0].text.replace(/^\s*(?:[—·]\s*)?/, '') };
+    if (!parts[0].text) parts.shift();
   }
+  return parts;
+}
 
-  if (v === 'rope') {
-    const lineKey = verbChipKey(state, 'tether');
-    const kicker = verbChip(state, 'tether', 'Rope');
-    if (device === 'touch') {
-      return { id, mechanic: SWARM_TEACH_MECHANIC.rope, kicker,
-        line: 'Tap Rope to catch a ship or rock. Tap Rope again to let go.', sticky, repeat };
-    }
-    if (lineKey) {
-      return { id, mechanic: SWARM_TEACH_MECHANIC.rope, kicker,
-        line: `Press ${lineKey} to rope a ship or rock. Press it again to let go.`, sticky, repeat };
-    }
-    return { id, mechanic: SWARM_TEACH_MECHANIC.rope, kicker,
-      line: 'Rope a ship or rock. Press the Rope key again to let go.', sticky, repeat };
+/** The lesson line as plain words (the keycap text inline) — the accessible name and the tests' read. */
+export function swarmLessonLine(state, lesson, step = 'lines', device = getPromptDevice()) {
+  return swarmLessonParts(state, lesson, step, device)
+    .map((p) => (p.key != null ? p.key : p.text)).join('').replace(/\s+/g, ' ').trim();
+}
+
+/** The binding a power lesson presses, by rail slot — a cooling or unfitted power is not offered. */
+const LESSON_POWER_SLOT = Object.freeze({
+  pull: POWER_SLOT.pull, shove: POWER_SLOT.shove, pin: POWER_SLOT.pin, bomb: POWER_SLOT.bomb, rig: POWER_SLOT.rig,
+});
+
+/** Wasps that fit inside one telekinesis box: the reference box (160 WU square) around any one of them. */
+const BOX_HALF_WU = Math.sqrt(TELEKINESIS_REFERENCE_AREA_WU2) / 2;
+/** A Pull footprint, for "bunch them": three hostiles this close together are one throw. */
+const PACK_RADIUS_WU = 130;
+/** Close enough that a Shove from here sends one into another. */
+const SHOVE_REACH_WU = 280;
+/** Rocks close enough to the bow for the Plow to gather. */
+const PLOW_REACH_WU = 240;
+/** How long a lesson outlives the moment that raised it, so it does not flicker as bodies drift. */
+const LESSON_GRACE_S = 1.2;
+/** The situation is re-read four times a second; the words follow their subject every frame. */
+const LESSON_BEAT_S = 0.25;
+
+function enemyIdOf(e) {
+  return e && e.data && typeof e.data.lootTableId === 'string' ? e.data.lootTableId : '';
+}
+
+/** One pass over the floor: hostile hulls by kind and the loose debris. Read only on the lesson beat. */
+function readFloor(state) {
+  const player = state?.playerId != null ? state.entities?.get?.(state.playerId) : null;
+  const hostiles = [];
+  const rocks = [];
+  const entities = state && state.entities;
+  if (!player || !player.pos || !entities || typeof entities.values !== 'function') return { player: null, hostiles, rocks };
+  for (const e of entities.values()) {
+    if (!e || e.alive === false || !e.pos) continue;
+    if (rockIsSwarmDebris(e)) { rocks.push(e); continue; }
+    if ((e.type === 'ship' || e.type === 'drone') && e.id !== state.playerId && enemyIdOf(e)
+      && !(player.team != null && e.team != null && e.team === player.team)) hostiles.push(e);
   }
+  return { player, hostiles, rocks };
+}
 
-  if (v === 'throw') {
-    // Throwing on purpose is Telekinesis; the Rope only lets a swung rock go (owner ruling
-    // 2026-12-13), so the kicker names the Telekinesis key alone.
-    const tkKey = verbChipKey(state, 'telekinesis');
-    if (device === 'touch') {
-      return { id, mechanic: SWARM_TEACH_MECHANIC.throwHit, kicker: 'Telekinesis · Throw',
-        line: 'Throw any rock into an enemy with Telekinesis, or swing one on the Rope and let go.', sticky, repeat };
+function dist2(a, b) {
+  const dx = a.pos.x - b.pos.x;
+  const dz = a.pos.z - b.pos.z;
+  return dx * dx + dz * dz;
+}
+
+function nearest(list, from) {
+  let best = null;
+  let bestD = Infinity;
+  for (const e of list) {
+    const d = dist2(e, from);
+    if (d < bestD) { bestD = d; best = e; }
+  }
+  return best;
+}
+
+/** The biggest group of `list` around one member, by `inside(member, other)`. Ids, or [] below `min`. */
+function bestGroup(list, min, inside) {
+  let best = [];
+  for (const a of list) {
+    const group = [];
+    for (const b of list) if (inside(a, b)) group.push(b.id);
+    if (group.length > best.length) best = group;
+  }
+  return best.length >= min ? best : [];
+}
+
+/**
+ * Where the lesson's subject is right now, or null when the moment that makes it win is not on the
+ * floor. Answers the ids the words stand beside (their centroid is the anchor). Pure over `state`.
+ */
+export function swarmLessonSubject(state, lesson) {
+  if (!lesson) return null;
+  const { player, hostiles, rocks } = readFloor(state);
+  if (!player) return null;
+  const kind = (id) => hostiles.filter((e) => enemyIdOf(e) === id);
+  const one = (e) => (e ? [e.id] : []);
+  switch (lesson.subject) {
+    case 'waspPack':
+      return bestGroup(kind('wasp_swarmer'), 3,
+        (a, b) => Math.abs(a.pos.x - b.pos.x) <= BOX_HALF_WU && Math.abs(a.pos.z - b.pos.z) <= BOX_HALF_WU);
+    case 'ropeRock': {
+      // The Line's own acquisition receipt: what a press would hook right now.
+      const sel = state.masslineAcquisition && state.masslineAcquisition.selected;
+      const target = sel && sel.status === 'ready' && sel.targetId != null ? state.entities.get(sel.targetId) : null;
+      return target && target.alive !== false && target.pos ? [target.id] : [];
     }
-    if (device === 'gamepad') {
-      return { id, mechanic: SWARM_TEACH_MECHANIC.throwHit,
-        kicker: tkKey ? `${tkKey} · Throw` : 'Throw',
-        line: 'Throw any rock into an enemy with Telekinesis, or swing one on the Rope and let go.', sticky, repeat };
+    case 'dart': return one(nearest(kind('detonator_dart'), player));
+    case 'bruiser': return one(nearest(kind('bruiser_brawler'), player));
+    case 'lancer': return one(nearest(kind('lancer_sniper'), player));
+    case 'warden': return one(nearest(kind('warden_escort'), player));
+    case 'hooker': return one(nearest(kind('tether_control_raider'), player) || nearest(kind('bruiser_brawler'), player));
+    case 'chargers': {
+      const close = hostiles.filter((e) => dist2(e, player) <= SHOVE_REACH_WU * SHOVE_REACH_WU);
+      return close.length >= 2 ? one(nearest(close, player)) : [];
     }
-    return { id, mechanic: SWARM_TEACH_MECHANIC.throwHit,
-      kicker: tkKey ? `${tkKey} · Throw` : 'Throw',
-      line: 'Throw any rock into an enemy. Rope one and let go, or RIGHT-drag a box and LEFT-drag to throw.', sticky, repeat };
+    case 'pack':
+      return bestGroup(hostiles, 3, (a, b) => dist2(a, b) <= PACK_RADIUS_WU * PACK_RADIUS_WU);
+    case 'rocks': {
+      const close = rocks.filter((e) => dist2(e, player) <= PLOW_REACH_WU * PLOW_REACH_WU);
+      return close.length >= 2 ? one(nearest(close, player)) : [];
+    }
+    default: return [];
   }
+}
 
-  if (v === 'shove') {
-    const copy = FLIGHT_POWER_COPY[POWER_SLOT.shove];
-    return { id, mechanic: SWARM_TEACH_MECHANIC.power('shove'),
-      kicker: verbChip(state, 'shove', copy.name), line: copy.caption, sticky, repeat };
-  }
+/** The second line's moment: the box is closed (time almost stops), or the Line is loaded. */
+function lessonStageHolds(state, stage) {
+  if (stage === 'tkHeld') { const st = telekinesisStage(state); return st === 'holding' || st === 'aiming'; }
+  if (stage === 'lineLoaded') return !!displayedPlayerLine(state);
+  return false;
+}
 
-  if (v === 'well') {
-    const copy = FLIGHT_POWER_COPY[POWER_SLOT.pull];
-    return { id, mechanic: SWARM_TEACH_MECHANIC.power('pull'),
-      kicker: verbChip(state, 'pull', copy.name), line: copy.caption, sticky, repeat };
-  }
-
-  return null;
+/** A power lesson waits while its power is cooling, unfitted or locked: never ask for a dead key. */
+function lessonPowerReady(state, lesson) {
+  const slot = LESSON_POWER_SLOT[lesson.action];
+  if (!slot) return true;
+  let model = null;
+  try { model = readRailModel(state, Number(state?.simTime) || 0); } catch { model = null; }
+  const row = model && model[slot];
+  if (!row) return true;
+  return row.unowned !== true && (row.state === 'ready' || row.state === 'armed');
 }
 
 function wallNow() {
@@ -248,6 +331,13 @@ const usedMechanics = new Set();   // mechanics the player has actually performe
 //   'queued'  waiting behind the card on the glass (or behind the loading veil)
 //   'visible' on the glass now, read clock running
 const cards = new Map();
+/**
+ * The round's one lesson (PLAY-TEACH-BY-DOING): armed when its round starts, on the glass only while
+ * its moment is on screen, cleared the instant the pilot does it. Module scope like the cards, so
+ * `liveTeachingVerb` (read by the announcer) sees it; a run boundary drops it.
+ *   { wave, lesson, step: 'lines' | 'then', visible, subjectIds, lastSeenS, clearedAt }
+ */
+let roundLesson = null;
 /**
  * The one line the retry card reads for a confirmed killer. A counter that closes on a Foundry-only
  * machine (the Bruiser's "crushers") keeps its words in the Foundry; in any other room it closes on
@@ -287,6 +377,7 @@ function stopAllVeilWatches() {
 /** Test seam: forget the whole session. Never called by the game — that is the point. */
 export function resetSwarmTeachingSession() {
   retryCounter = null;
+  roundLesson = null;
   seen.clear();
   usedMechanics.clear();
   for (const rec of cards.values()) {
@@ -356,8 +447,24 @@ export function visibleTeachingCardId() {
  * would name the same verb while this card is up stays quiet: ONE instruction on screen at a time.
  */
 export function liveTeachingVerb() {
+  if (roundLesson && roundLesson.visible) return lessonMechanic(roundLesson.lesson);
   const rec = visibleRecord();
   return rec ? clean(rec.card.mechanic) : '';
+}
+
+/** The mechanic token a round lesson teaches (what the one-instruction rule keeps quiet elsewhere). */
+function lessonMechanic(lesson) {
+  if (!lesson) return '';
+  if (LESSON_POWER_SLOT[lesson.action]) return SWARM_TEACH_MECHANIC.power(lesson.action === 'rig' ? 'plow' : lesson.action);
+  return ({ telekinesis: SWARM_TEACH_MECHANIC.telekinesis, tether: SWARM_TEACH_MECHANIC.rope,
+    cycleTarget: SWARM_TEACH_MECHANIC.lock })[lesson.action] || '';
+}
+
+/** Test/introspection seam: the round lesson armed now — `{ wave, id, visible, step, line }` or null. */
+export function swarmRoundLessonState() {
+  if (!roundLesson) return null;
+  return { wave: roundLesson.wave, id: roundLesson.lesson.id, visible: roundLesson.visible,
+    step: roundLesson.step, line: roundLesson.line || '' };
 }
 
 /** Words that name each verb in a line of copy. A power card is matched by the power's own name. */
@@ -424,8 +531,30 @@ const CARD_CSS = `
     width: clamp(220px, calc(100vw - 470px - var(--sf-safe-left, 0px) - var(--sf-safe-right, 0px)), 304px); }
 }
 
-  html.sf-reduce-motion .sf-teach--out { transition: none; transform: none; }
-
+/* The round lesson stands BESIDE its subject in the fight: a short neon tick pointing at the body,
+   the control as a keycap, eight words. Positioned by transform each frame; never takes input. */
+#sf-teach-pin { position: fixed; left: 0; top: 0; z-index: 14; pointer-events: none; display: flex;
+  align-items: center; gap: 8px; box-sizing: border-box; max-width: min(340px, calc(100vw - 32px));
+  padding: 6px 12px 6px 10px; border: 1px solid rgb(255 255 255 / .14);
+  border-left: 3px solid var(--dp-lamp, #f2b950); clip-path: var(--visor-notch);
+  background: var(--sf-pop-glass, rgb(6 14 22 / .92)); box-shadow: var(--dp-fin-plate);
+  color: var(--dp-ink, #e8e2d4); font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
+  font-weight: 560; font-size: var(--sf-hud-fs-body, 15px); line-height: 1.25; white-space: nowrap;
+  text-shadow: var(--dp-fin-ink-drop); will-change: transform; }
+#sf-teach-pin[hidden] { display: none; }
+#sf-teach-pin::before { content: ""; position: absolute; top: 50%; width: 14px; height: 2px;
+  background: var(--dp-lamp, #f2b950); box-shadow: 0 0 6px var(--dp-lamp, #f2b950); }
+#sf-teach-pin[data-side="right"]::before { left: -17px; }
+#sf-teach-pin[data-side="left"]::before { right: -14px; }
+.sf-teach-pin__key { display: inline-block; padding: 1px 6px; border: 1px solid var(--dp-lamp-hot, #ffd98c);
+  border-bottom-width: 2px; border-radius: 3px; font-family: var(--dp-face-code, ui-monospace, monospace);
+  font-weight: 700; font-size: .86em; letter-spacing: .04em; color: var(--dp-lamp-hot, #ffd98c);
+  background: rgb(255 217 140 / .08); }
+@media (forced-colors: active) {
+  #sf-teach-pin { background: Canvas; color: CanvasText; border-color: CanvasText; border-left-color: Highlight; box-shadow: none; text-shadow: none; }
+  .sf-teach-pin__key { color: Highlight; border-color: Highlight; }
+}
+body:has([data-pilot-cards]) #sf-teach-pin { visibility: hidden; }
 html.sf-reduce-motion .sf-teach--out { transition: none; transform: none; }
 /* The between-round draft owns the reading moment: while a hand is open the lane yields — a
    sticky round card otherwise bleeds through the pick cards, and the player cannot read either. */
@@ -459,13 +588,13 @@ function cardElement(doc, card) {
  * left margin, the rest waiting in offer order. The module-level record keeps each card's read
  * clock across re-mounts, so a ui.init on a new game never silently doubles a card's stay.
  */
-export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEACHING_TTL_MS } = {}) {
+export function mountSwarmTeaching({ bus = null, state = null, helpers = null, ttlMs = SWARM_TEACHING_TTL_MS } = {}) {
   const doc = typeof document !== 'undefined' ? document : null;
   if (!doc) {
     return {
       offer() {}, used() {}, spend: () => false, retire: () => false,
       visibleId: visibleTeachingCardId, queuedIds: queuedTeachingCardIds,
-      liveIds: liveTeachingCardIds, laneEl: () => null, destroy() {},
+      liveIds: liveTeachingCardIds, lesson: swarmRoundLessonState, laneEl: () => null, destroy() {},
     };
   }
 
@@ -629,6 +758,8 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
   function seatNext() {
     if (visibleRecord()) return;
     if (!cards.size) return;
+    // The round lesson is the one instruction while it stands beside its subject: lane cards wait.
+    if (roundLesson && roundLesson.visible) return;
     if (veilIsUp()) { armVeilRecheck(); return; }
     for (const rec of cards.values()) {
       if (rec.status === 'visible') return;
@@ -709,6 +840,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
 
   /** A run boundary empties the glass but keeps the session memory — that is what makes Again quiet. */
   const clearGlass = () => {
+    endLesson();
     // A first lesson still waiting its turn was never on the glass: it has not been taught yet.
     const lesson = cards.get(FIRST_TELEKINESIS_ID);
     if (lesson?.shownAt === null) seen.delete(FIRST_TELEKINESIS_ID);
@@ -726,6 +858,179 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
   seatNext();
 
   const isSwarmRun = (st) => !!(st && st.run && st.run.kind === 'survival' && st.run.ruleset === SWARM_RULESET);
+  const unsubs = [];
+
+  // ── the round lesson's presenter ────────────────────────────────────────────────────────────
+  const projIn = { x: 0, y: 0, z: 0 };
+  const projOut = { x: 0, y: 0, onScreen: false };
+  let pinBox = { w: 0, h: 0 };
+  let pinAt = { x: NaN, y: NaN, side: '' };
+  let lessonBeat = 0;
+
+  function pinEl(create = true) {
+    let el = doc.getElementById(LESSON_PIN_ID);
+    if (!el && create) {
+      el = doc.createElement('div');
+      el.id = LESSON_PIN_ID;
+      el.setAttribute('role', 'status');
+      el.setAttribute('aria-live', 'polite');
+      el.hidden = true;
+    }
+    if (el) {
+      const parent = doc.getElementById('ui-root') || doc.body || null;
+      if (parent && el.parentNode !== parent) parent.appendChild(el);
+    }
+    return el;
+  }
+
+  /** Project a world point to the viewport. Null off screen, behind the camera, or with no projector. */
+  function project(x, z) {
+    const w2s = helpers && typeof helpers.worldToScreen === 'function' ? helpers.worldToScreen : null;
+    if (!w2s) return null;
+    projIn.x = x; projIn.y = 0; projIn.z = z;
+    projOut.onScreen = false;
+    let p = null;
+    try { p = w2s(projIn, projOut); } catch { p = null; }
+    if (!p || p.onScreen === false || p.behind || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return null;
+    const vw = Number(doc.defaultView?.innerWidth) || 0;
+    const vh = Number(doc.defaultView?.innerHeight) || 0;
+    if (vw > 0 && (p.x < 0 || p.x > vw)) return null;
+    if (vh > 0 && (p.y < 0 || p.y > vh)) return null;
+    return { x: p.x, y: p.y };
+  }
+
+  /** The subject's centre now (alive members only), projected; null when none is on screen. */
+  function subjectPoint(ids) {
+    let x = 0, z = 0, n = 0;
+    for (const id of ids || []) {
+      const e = state?.entities?.get?.(id);
+      if (!e || e.alive === false || !e.pos) continue;
+      x += e.pos.x; z += e.pos.z; n++;
+    }
+    return n ? project(x / n, z / n) : null;
+  }
+
+  function paintLesson(rl) {
+    const el = pinEl();
+    if (!el) return;
+    const device = getPromptDevice();
+    const parts = swarmLessonParts(state, rl.lesson, rl.step, device);
+    const line = parts.map((p) => (p.key != null ? p.key : p.text)).join('').replace(/\s+/g, ' ').trim();
+    if (line === rl.line && el.firstChild) return;
+    rl.line = line;
+    while (el.firstChild) el.removeChild(el.firstChild);
+    for (const part of parts) {
+      const span = doc.createElement('span');
+      if (part.key != null) { span.className = 'sf-teach-pin__key'; span.textContent = part.key; }
+      else { span.className = 'sf-teach-pin__words'; span.textContent = part.text.trim(); }
+      el.appendChild(span);
+    }
+    el.setAttribute('aria-label', line);
+    el.dataset.lesson = rl.lesson.id;
+    // One measure per change of words, never per frame.
+    let box = null;
+    try { box = el.getBoundingClientRect(); } catch { box = null; }
+    pinBox = { w: Number(box?.width) || 0, h: Number(box?.height) || 0 };
+  }
+
+  /** Stand the words beside the point: right of it, or left when the right edge is too near. */
+  function placeLesson(pt) {
+    const el = pinEl(false);
+    if (!el) return;
+    const vw = Number(doc.defaultView?.innerWidth) || 1280;
+    const vh = Number(doc.defaultView?.innerHeight) || 720;
+    const gap = 30;
+    const side = pt.x + gap + pinBox.w > vw - 12 ? 'left' : 'right';
+    const x = side === 'right' ? pt.x + gap : pt.x - gap - pinBox.w;
+    const y = Math.min(Math.max(12, pt.y - pinBox.h / 2), Math.max(12, vh - pinBox.h - 12));
+    if (Math.abs(x - pinAt.x) < 0.5 && Math.abs(y - pinAt.y) < 0.5 && side === pinAt.side) return;
+    pinAt = { x, y, side };
+    el.dataset.side = side;
+    el.style.transform = `translate3d(${Math.round(x)}px,${Math.round(y)}px,0)`;
+  }
+
+  function showLesson(rl) {
+    const el = pinEl();
+    if (!el) return;
+    rl.visible = true;
+    paintLesson(rl);
+    el.hidden = false;
+    liveTeachVerb.mechanic = lessonMechanic(rl.lesson);
+  }
+
+  function hideLesson(rl) {
+    const el = pinEl(false);
+    if (el) el.hidden = true;
+    pinAt = { x: NaN, y: NaN, side: '' };
+    if (rl) rl.visible = false;
+    liveTeachVerb.mechanic = '';
+    seatNext();
+  }
+
+  /** Drop the round's lesson: done, the round ended, or the run did. */
+  function endLesson() {
+    const rl = roundLesson;
+    roundLesson = null;
+    if (rl && rl.visible) hideLesson(null);
+    else { const el = pinEl(false); if (el) el.hidden = true; }
+  }
+
+  /** The pilot did it: the words go at once. The profile files the verb (survivalRecords). */
+  function lessonDone(receipt) {
+    const rl = roundLesson;
+    if (!rl || rl.lesson.done !== receipt) return false;
+    endLesson();
+    return true;
+  }
+
+  /** Arm the round's lesson, unless this pilot has already done its verb twice on the profile. */
+  function armLesson(wave) {
+    endLesson();
+    const lesson = swarmRoundLesson(wave);
+    if (!lesson) return;
+    let done = 0;
+    try { done = Number(loadCrucibleMeta().verbsDone?.[lesson.verb]) || 0; } catch { done = 0; }
+    if (done >= SWARM_LESSON_DONE_AFTER) return;
+    roundLesson = { wave, lesson, step: 'lines', visible: false, subjectIds: [], lastSeenS: -Infinity, line: '' };
+    lessonBeat = LESSON_BEAT_S; // read the floor on the very next frame
+  }
+
+  /** The lesson's beat: read the floor, decide whether the moment is on screen, pick the words. */
+  function lessonBeatRead(rl, nowS) {
+    const staged = rl.lesson.stage && lessonStageHolds(state, rl.lesson.stage);
+    const step = staged && rl.lesson.then ? 'then' : 'lines';
+    let ids = [];
+    if (step === 'then' && rl.lesson.stage === 'lineLoaded') {
+      const line = displayedPlayerLine(state);
+      if (line && line.targetId != null) ids = [line.targetId];
+    } else if (step === 'then') {
+      ids = rl.subjectIds; // the cast is open: time almost stops, the boxed pack stays put
+    } else if (lessonPowerReady(state, rl.lesson)) {
+      ids = swarmLessonSubject(state, rl.lesson) || [];
+    }
+    if (ids.length && subjectPoint(ids)) { rl.subjectIds = ids; rl.lastSeenS = nowS; }
+    if (step !== rl.step) { rl.step = step; if (rl.visible) paintLesson(rl); }
+    return nowS - rl.lastSeenS <= LESSON_GRACE_S;
+  }
+
+  unsubs.push(onUiFrame((now, uiDt) => {
+    const rl = roundLesson;
+    if (!rl) return true;
+    lessonBeat += Number.isFinite(uiDt) ? uiDt : 0;
+    if (lessonBeat >= LESSON_BEAT_S) {
+      lessonBeat = 0;
+      // Everything that reads the floor or the document's style runs on this beat, never per frame
+      // (the draft screen also hides the words through CSS the instant it opens).
+      const live = isSwarmRun(state) && !veilIsUp() && lessonBeatRead(rl, wallNow() / 1000);
+      // One instruction at a time: a lane card already on the glass finishes its read first.
+      if (live && !rl.visible && !visibleRecord()) showLesson(rl);
+      else if (!live && rl.visible) { hideLesson(rl); return true; }
+    }
+    if (!rl.visible) return true;
+    const pt = subjectPoint(rl.subjectIds);
+    if (pt) placeLesson(pt);
+    return true;
+  }));
   const retireMechanics = (list) => {
     for (const m of list) { spend(m); used(m); }
   };
@@ -740,7 +1045,6 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     return true;
   };
 
-  const unsubs = [];
   // A window resize re-flows the lane while a card is up: read its box again at that moment (an
   // event, not a frame tick), so the halo's reservation never goes stale under a live card.
   const view = doc.defaultView || (typeof window !== 'undefined' ? window : null);
@@ -772,6 +1076,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
         ? selectNext(state, 'hostile', null, state.player?.selectCycle)?.id != null : false;
       if (!alreadyLocked && !predicted) return;
       retireMechanics([SWARM_TEACH_MECHANIC.lock, SWARM_TEACH_MECHANIC.power('target')]);
+      lessonDone('lock');
     };
     view.addEventListener('keydown', onTargetKey, { capture: true, passive: true });
     unsubs.push(() => { try { view.removeEventListener('keydown', onTargetKey, { capture: true }); } catch { /* gone */ } });
@@ -788,6 +1093,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     }));
     unsubs.push(bus.on('swarm:targetLocked', () => {
       retireMechanics([SWARM_TEACH_MECHANIC.lock, SWARM_TEACH_MECHANIC.power('target')]);
+      lessonDone('lock');
     }));
     unsubs.push(bus.on('tether:latched', (p) => {
       if (!p || p.targetId == null) return;
@@ -814,15 +1120,18 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     unsubs.push(bus.on('telekinesis:cast', (p) => {
       if (p && typeof p.thrown === 'number' && p.thrown <= 0) return;
       retireMechanics([SWARM_TEACH_MECHANIC.telekinesis, SWARM_TEACH_MECHANIC.power('telekinesis')]);
+      lessonDone('tkThrow');
     }));
     unsubs.push(bus.on('massline:throw', (p) => {
       if (p && p.cut && p.cut.accepted === false) return;
       retireMechanics([SWARM_TEACH_MECHANIC.ropeThrow, SWARM_TEACH_MECHANIC.throw]);
+      lessonDone('ropeLaunch');
     }));
     unsubs.push(bus.on('tether:whipImpact', (p) => {
       if (!p || typeof p !== 'object') return;
       if (!isHostileVictim(p.victimId)) return;
       retireMechanics([SWARM_TEACH_MECHANIC.throwHit, SWARM_TEACH_MECHANIC.throw]);
+      lessonDone('throwHit');
     }));
     unsubs.push(bus.on('combat:collisionConsequence', (p) => {
       if (!p || typeof p !== 'object') return;
@@ -831,6 +1140,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       if (state?.playerId != null && prov.actorId !== state.playerId) return;
       if (!isHostileVictim(p.targetId, p.targetHostile)) return;
       retireMechanics([SWARM_TEACH_MECHANIC.throwHit, SWARM_TEACH_MECHANIC.throw]);
+      lessonDone('throwHit');
       if (prov.tag === 'telekinesis') {
         retireMechanics([SWARM_TEACH_MECHANIC.telekinesis, SWARM_TEACH_MECHANIC.power('telekinesis')]);
       }
@@ -843,9 +1153,26 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       if (!ownerMatches) return;
       if (p.kind === 'repulsor' && deployment?.powerVerb === 'shove') {
         retireMechanics([SWARM_TEACH_MECHANIC.power('shove')]);
+        lessonDone('shove');
       } else if (p.kind === 'well' && deployment?.powerVerb === 'pull') {
         retireMechanics([SWARM_TEACH_MECHANIC.power('pull')]);
+        lessonDone('pull');
       }
+    }));
+    const mine = (id) => id == null || state?.playerId == null || id === state.playerId;
+    unsubs.push(bus.on('massSeed:deployed', (p) => { if (mine(p?.ownerId)) lessonDone('pin'); }));
+    unsubs.push(bus.on('charge:detonated', (p) => {
+      if (p?.ownerId != null && mine(p.ownerId) && !['sympathetic', 'light_cookoff', 'detonator_dart'].includes(p.trigger)) {
+        lessonDone('bombBlast');
+      }
+    }));
+    unsubs.push(bus.on('bombs:detonated', (p) => { if (p?.ownerId != null && mine(p.ownerId)) lessonDone('bombBlast'); }));
+    unsubs.push(bus.on('fields:plowLaunched', (p) => { if (!(p?.count <= 0)) lessonDone('plowLaunch'); }));
+    // The first Scrap chip the pilot picks up says what Scrap is for — then, never on a setup screen.
+    unsubs.push(bus.on('pickup:collected', (p) => {
+      if (!p || !isSwarmRun(state) || (p.collectorId != null && !mine(p.collectorId))) return;
+      if (p.kind !== 'credit_chip') return;
+      offer({ id: 'swarm:fact:scrap', kicker: 'Scrap', line: SWARM_FIRST_FACTS.scrap });
     }));
     unsubs.push(bus.on('run:waveStarted', (p) => {
       const wave = p && Number.isInteger(p.wave) ? p.wave : null;
@@ -859,16 +1186,15 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
           retireCard(id);
         }
       }
+      // The round's one lesson waits for its moment; a new round drops the last round's.
+      if (isSwarmRun(state)) armLesson(wave); else endLesson();
       const retry = retryCounter;
       retryCounter = null;
       if (retry && isSwarmRun(state) && state.run.arenaId === retry.arenaId && state.run.seed === retry.seed) {
-        // Take this round's existing line once. It expires on the normal reading
-        // clock, even if the enemy belongs to a later round.
+        // The confirmed killer's counter, once, on the normal reading clock (even if the enemy
+        // belongs to a later round). It waits behind the round lesson while that is on screen.
         offer({ id: keepRound, mechanic: `counter:${retry.foe.enemyId}`, repeat: true,
           kicker: `Last run · ${retry.foe.name}`, line: swarmRetryCounterLine(retry.foe, retry.arenaId) });
-      } else if (isSwarmRun(state) && wave >= 1 && wave <= SWARM_TEACHING_LADDER_ROUNDS) {
-        const card = buildSwarmRoundCard(state, wave);
-        if (card) offer(card);
       }
     }));
     // TEACH-1: Adventure's first-use hints come through the same one door. Onboarding and the
@@ -938,6 +1264,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     visibleId: visibleTeachingCardId,
     queuedIds: queuedTeachingCardIds,
     liveIds: liveTeachingCardIds,
+    lesson: swarmRoundLessonState,
     laneEl,
     destroy() {
       for (const off of unsubs) if (typeof off === 'function') off();
@@ -951,6 +1278,10 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       }
       // This seat's document is going away: no card of it is on the glass any more.
       clearTeachLaneRect();
+      // The lesson stays armed for the re-mount; its words re-seat on the next beat.
+      const pin = doc.getElementById(LESSON_PIN_ID);
+      if (pin && pin.parentNode) pin.parentNode.removeChild(pin);
+      if (roundLesson) { roundLesson.visible = false; roundLesson.line = ''; }
       // The veil watch belongs to THIS lane's closures: a stale tick must not outlive the mount
       // (the re-mount re-arms it on the next seatNext when the veil is still up).
       stopVeilRecheck();

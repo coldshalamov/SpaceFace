@@ -13,19 +13,30 @@ export const FIRST_USE_LINE = Object.freeze({
   // X-01: the salvage bay loop already pays; the first fill and the first cash-in say so once.
   firstSalvageBay: 'Salvage is in the bay. Dock to cash it.',
   firstSalvageCashIn: 'Bay paid out. Fight, fill, dock.',
-  firstStation: 'Dock.',
-  firstGate: 'Plot a jump.',
-  firstCargoFull: 'Sell cargo.',
+  // One full verb line each, with the live control where there is one to press.
+  get firstStation() {
+    const device = getPromptDevice();
+    if (device === 'touch') return 'In range. Tap Dock to trade and refit.';
+    const key = controlPrompt('dock', device);
+    return key ? `In range. Press ${key} to dock.` : 'In range. Dock to trade and refit.';
+  },
+  get firstGate() {
+    const device = getPromptDevice();
+    if (device === 'touch') return 'Tap Map and plot a jump through the gate.';
+    const key = controlPrompt('chart', device);
+    return key ? `Press ${key} and plot a jump through the gate.` : 'Open the map and plot a jump through the gate.';
+  },
+  firstCargoFull: 'The hold is full. Sell the load at a dock.',
   // SEED-ST-12 — the mark itself, not TEACH-10's surrender line.
   firstWanted: 'WANTED. It clears over time outside the search, or with distance.',
   firstFrontier: 'The rim keeps no records. Chart it yourself.',
   firstHub: "Pick a service above. Undock when you're ready.",
   firstDrill: 'Bore beside useful seams. Keep the faces.',
-  firstOutfit: 'Fit the module.',
-  firstTech: 'Research unlocked gear.',
-  firstAutomation: 'Drones work the field.',
-  firstClaim: 'Build on the claim.',
-  firstCraft: 'Queue the job.',
+  firstOutfit: 'Modules change the ship. Fit them at the shipworks.',
+  firstTech: 'Research done. The new gear is on the shelf.',
+  firstAutomation: 'Drone out. It works the field while you fly.',
+  firstClaim: 'Claim filed. Build your yard on it.',
+  firstCraft: 'Job queued. The works finish it while you fly.',
   get masslineThrow() {
     const device = getPromptDevice();
     const key = controlPrompt('tether', device);
@@ -49,8 +60,8 @@ export const FIRST_USE_LINE = Object.freeze({
   masslineWhip: 'Let the stretch go.',
   bombPropulsion: 'Drop aft, then detonate.',
   firstBombDrop: 'Bomb away. Clear the blast.',
-  firstWellDrop: 'Well deployed. Pull the scrap.',
-  firstRepulsorDrop: 'Repulsor out. Everything near just got shoved.',
+  firstWellDrop: 'Pull is out. Everything near drags together.',
+  firstRepulsorDrop: 'Shove is out. Everything near just got pushed.',
   firstConeOn: 'Plow on. The lane ahead is yours.',
 });
 

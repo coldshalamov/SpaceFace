@@ -56,11 +56,12 @@ export const SWARM_COURSE = Object.freeze([
   // (src/data/foundryArenaPlan.js); no round machine crowds the rope lesson.
   courseRound(1, 'Ten Wasps', 'One gate. Box and throw.', null, null,
     roomSpec('idle')),
-  // Two doors are the whole problem; the wall gun is hall furniture, not a round machine.
-  courseRound(2, 'Second Helpings', 'Two Lancers at range. Tab to lead.', null, null,
+  // The Rope round: the Lancers kite at range and a launched rock is how you reach them. The lock
+  // lesson waits for Long Shots (round 7), where four Lancers make leading the shot matter.
+  courseRound(2, 'Second Helpings', 'Lancers at range. Swing in.', null, null,
     roomSpec('idle')),
   // Catching and returning the dart needs a quiet floor, with the heavy rocks offered as stock.
-  courseRound(3, 'Hot Potato', 'Catch the dart. Throw it home.', null, null,
+  courseRound(3, 'Hot Potato', 'Catch the Dart. Throw it home.', null, null,
     roomSpec('idle')),
   // The rock works head-on. Pilots who slip the charge can shoot the bare stern.
   courseRound(4, 'Mind the Gap', 'Heavy plate shrugs guns. Throw the rocks.', null, null,

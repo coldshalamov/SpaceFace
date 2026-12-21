@@ -37,7 +37,7 @@ test('the table includes the Adventure completion row and one owner per store', 
     [
       ['completedFirstHour', 'profile', false],
       ['runsStarted', 'crucible_meta', 0],
-      ['verbsDone', 'crucible_meta', { rope: 0, throw: 0, tab: 0, tk: 0 }],
+      ['verbsDone', 'crucible_meta', { rope: 0, throw: 0, tab: 0, tk: 0, pull: 0, shove: 0, pin: 0, bomb: 0, plow: 0 }],
       ['episodes', 'mission_save', {}],
     ],
   );
@@ -49,7 +49,7 @@ test('the table includes the Adventure completion row and one owner per store', 
 test('a pre-change Swarm meta record loads with every default present', () => {
   const profile = parseCrucibleMeta(preChangeCrucible());
   assert.equal(profile.runsStarted, 0);
-  assert.deepEqual(profile.verbsDone, { rope: 0, throw: 0, tab: 0, tk: 0 });
+  assert.deepEqual(profile.verbsDone, { rope: 0, throw: 0, tab: 0, tk: 0, pull: 0, shove: 0, pin: 0, bomb: 0, plow: 0 });
 });
 
 test('a pre-change mission bag loads with episodes empty', () => {
@@ -61,7 +61,7 @@ test('a pre-change mission bag loads with episodes empty', () => {
 test('saved progress survives the load', () => {
   const profile = parseCrucibleMeta(preChangeCrucible({ runsStarted: 7, verbsDone: { rope: 3 } }));
   assert.equal(profile.runsStarted, 7);
-  assert.deepEqual(profile.verbsDone, { rope: 3, throw: 0, tab: 0, tk: 0 });
+  assert.deepEqual(profile.verbsDone, { rope: 3, throw: 0, tab: 0, tk: 0, pull: 0, shove: 0, pin: 0, bomb: 0, plow: 0 });
 
   const bag = normalizeFirstHourMissionRows(preChangeMissionBag({
     episodes: { 'yard-raid-round': { clearedAt: 12 } },
@@ -75,10 +75,10 @@ test('garbled values fall back to their defaults without throwing', () => {
     verbsDone: { rope: 'three', throw: -2, bogus: 9 },
   }));
   assert.equal(profile.runsStarted, 0);
-  assert.deepEqual(profile.verbsDone, { rope: 0, throw: 0, tab: 0, tk: 0 });
+  assert.deepEqual(profile.verbsDone, { rope: 0, throw: 0, tab: 0, tk: 0, pull: 0, shove: 0, pin: 0, bomb: 0, plow: 0 });
 
   const arrayShape = parseCrucibleMeta(preChangeCrucible({ verbsDone: [] }));
-  assert.deepEqual(arrayShape.verbsDone, { rope: 0, throw: 0, tab: 0, tk: 0 });
+  assert.deepEqual(arrayShape.verbsDone, { rope: 0, throw: 0, tab: 0, tk: 0, pull: 0, shove: 0, pin: 0, bomb: 0, plow: 0 });
 
   const bag = normalizeFirstHourMissionRows(preChangeMissionBag({ episodes: ['nope'] }));
   assert.deepEqual(bag.episodes, {});
@@ -151,7 +151,7 @@ test('defaults are cloned per record, never shared, and the input is not mutated
   const out = applyFirstHourDefaults('crucible_meta', input);
   assert.notEqual(out, input, 'a copy is returned');
   assert.deepEqual(input, { verbsDone: { rope: 1 } }, 'the caller record is untouched');
-  assert.deepEqual(out.verbsDone, { rope: 1, throw: 0, tab: 0, tk: 0 });
+  assert.deepEqual(out.verbsDone, { rope: 1, throw: 0, tab: 0, tk: 0, pull: 0, shove: 0, pin: 0, bomb: 0, plow: 0 });
 });
 
 test('a corrupted __proto__ entry never walks the prototype chain', () => {

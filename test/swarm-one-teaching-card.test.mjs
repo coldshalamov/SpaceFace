@@ -25,7 +25,6 @@ import {
   offerTeachingCard,
   markTeachingMechanicUsed,
   resetSwarmTeachingSession,
-  buildSwarmRoundCard,
   isSwarmRockStrike,
   installSwarmTeaching,
   releaseSwarmTeaching,
@@ -37,8 +36,7 @@ import { swarmCourseTwists } from '../src/systems/swarmCourseTwists.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
-import { setPromptDevice, setGamepadGlyphSet } from '../src/ui/bindings.js';
-import { POWER_STRIP } from '../src/ui/powerRail.js';
+import { setPromptDevice } from '../src/ui/bindings.js';
 import { tickSelection } from '../src/combat/targetSelect.js';
 import { survivalHud } from '../src/ui/survivalHud.js';
 import { createRunState } from '../src/core/runState.js';
@@ -529,11 +527,6 @@ test('the three emitters all go through the one lane; nothing draws its own card
     'the lane draws on its own seat — one teaching card at a time, owner demo 2026-11-23');
 });
 
-function laneText(lane) {
-  const host = lane.laneEl();
-  return host ? host.children.map((c) => c.textContent + ' ' + c.children.map((k) => k.textContent).join(' ')).join(' | ') : '';
-}
-
 function createSwarmState(wave = 1) {
   const player = { id: 1, type: 'ship', team: 1, alive: true, pos: { x: 0, z: 0 }, radius: 12, data: {} };
   const hostile = { id: 9, type: 'ship', team: 3, alive: true, pos: { x: 120, z: 0 }, radius: 10,
@@ -555,13 +548,13 @@ function createSwarmState(wave = 1) {
   };
 }
 
-test('round one shows exactly ONE card: the telekinesis verb card, with no brief and no first-sighting card', () => {
+test('round one puts no card in the margin: its lesson waits for its moment, with no brief and no first-sighting card', () => {
   const state = createSwarmState(1);
   withLane(({ lane, bus }) => {
     bus.emit('run:waveStarted', { wave: 1, tick: 0 });
-    assert.equal(lane.visibleId(), 'swarm:round:1');
-    assert.deepEqual(lane.queuedIds(), [], 'zero queued cards behind Round 1');
-    assert.deepEqual(lane.liveIds(), ['swarm:round:1']);
+    assert.deepEqual(lane.liveIds(), [], 'PLAY-TEACH-BY-DOING: no margin card for the round');
+    assert.equal(lane.lesson().id, 'tk', 'the telekinesis lesson is armed for its moment');
+    assert.equal(lane.lesson().visible, false, 'one Wasp in sight is not three in one box');
   }, { state });
 
   resetSwarmTeachingSession();
@@ -596,83 +589,44 @@ test('round one shows exactly ONE card: the telekinesis verb card, with no brief
   assert.ok(announcer._hintedEnemyIds.has('wasp_swarmer'), 'the contact is still marked told for wave 2');
 });
 
-test('round one card names RIGHT-drag and LEFT-drag exactly on keyboard, and live glyphs on pad and touch', () => {
+test('the round one lesson clears only on a real telekinesis throw', () => {
   const state = createSwarmState(1);
-  setPromptDevice('kbm');
-  try {
-    const kbm = buildSwarmRoundCard(state, 1);
-    // fh2-refvid-07 §A7: the round card opens on the short not-yet-used stage line, not the
-    // old always-on paragraph; the cast stages follow it (see refvid-wave-a test).
-    assert.equal(kbm.line, 'Right-drag around enemies');
-    assert.match(kbm.kicker, /Telekinesis/);
-    setPromptDevice('gamepad');
-    setGamepadGlyphSet('xb');
-    const xbox = buildSwarmRoundCard(state, 1);
-    assert.match(xbox.line, /^Time almost stops\./);
-    assert.ok(xbox.line.includes('LB + X'), 'the Xbox card uses the live Xbox glyph helper');
-    assert.ok(xbox.kicker.includes('Telekinesis'), 'the pad kicker uses the live gamepad glyph helper');
-    setGamepadGlyphSet('ds');
-    const ps = buildSwarmRoundCard(state, 1);
-    assert.ok(ps.line.includes('LB + □'), 'the PlayStation card uses the live PlayStation glyph helper');
-    setGamepadGlyphSet('xb');
-    setPromptDevice('touch');
-    const touch = buildSwarmRoundCard(state, 1);
-    assert.match(touch.line, /Tap Telekinesis/);
-    assert.equal(POWER_STRIP[0].id, 'telekinesis');
-  } finally { setGamepadGlyphSet('xb'); setPromptDevice('kbm'); }
-});
-
-test('round one card is sticky and retires only on a real telekinesis throw or telekinesis hit', async () => {
-  const state = createSwarmState(1);
-  await withLaneAsync(async ({ lane, bus }) => {
-    bus.emit('run:waveStarted', { wave: 1 });
-    assert.equal(lane.visibleId(), 'swarm:round:1');
-    await new Promise((resolve) => setTimeout(resolve, 120));
-    assert.equal(lane.visibleId(), 'swarm:round:1', '120 ms past the 50 ms read clock still does not retire the sticky card');
-    bus.emit('telekinesis:cast', { thrown: 0 });
-    assert.equal(lane.visibleId(), 'swarm:round:1', 'an empty cast is not proof');
-    bus.emit('telekinesis:cast', { thrown: 1 });
-    assert.equal(lane.visibleId(), null, 'a real telekinesis throw retires it');
-  }, { state });
-
-  resetSwarmTeachingSession();
   withLane(({ lane, bus }) => {
     bus.emit('run:waveStarted', { wave: 1 });
-    bus.emit('combat:collisionConsequence', {
-      otherId: 10, targetId: 9, targetHostile: true,
-      provenance: { actorId: 1, tag: 'telekinesis' },
-    });
-    assert.equal(lane.visibleId(), null, 'a telekinesis debris hit also retires it');
+    assert.equal(lane.lesson().id, 'tk');
+    bus.emit('telekinesis:cast', { thrown: 0 });
+    assert.equal(lane.lesson().id, 'tk', 'an empty cast is not proof');
+    bus.emit('telekinesis:cast', { thrown: 1 });
+    assert.equal(lane.lesson(), null, 'a real telekinesis throw clears it');
   }, { state });
 });
 
-test('round two lock card retires when a hostile lock lands, not on Shift-Tab or Tab with nothing selectable', () => {
-  const state = createSwarmState(2);
+test('the round seven lock lesson clears when a hostile lock lands, not on Shift-Tab or Tab with nothing selectable', () => {
+  const state = createSwarmState(7);
   const hadWindow = Object.prototype.hasOwnProperty.call(globalThis, 'window');
   const prevWindow = globalThis.window;
   const keydown = [];
   globalThis.window = { addEventListener: (type, fn) => { if (type === 'keydown') keydown.push(fn); }, removeEventListener() {} };
   try {
     withLane(({ lane, bus }) => {
-      bus.emit('run:waveStarted', { wave: 2 });
-      assert.equal(lane.visibleId(), 'swarm:round:2');
-      assert.match(laneText(lane), /Tab|Target/);
+      bus.emit('run:waveStarted', { wave: 7 });
+      assert.equal(lane.lesson().id, 'lock');
       for (const fn of keydown) fn({ code: 'Tab', shiftKey: true });
-      assert.equal(lane.visibleId(), 'swarm:round:2', 'Shift-Tab targets objects, not hostiles');
+      assert.equal(lane.lesson().id, 'lock', 'Shift-Tab targets objects, not hostiles');
       for (const fn of keydown) fn({ code: 'Tab', shiftKey: false, repeat: false });
-      assert.equal(lane.visibleId(), null, 'Tab with a live selectable hostile retires through selectNext prediction');
+      assert.equal(lane.lesson(), null, 'Tab with a live selectable hostile clears it through selectNext prediction');
     }, { state });
 
     keydown.length = 0;
     resetSwarmTeachingSession();
     state.entities.delete(9);
     withLane(({ lane, bus }) => {
-      bus.emit('run:waveStarted', { wave: 2 });
-      assert.equal(lane.visibleId(), 'swarm:round:2');
+      bus.emit('run:waveStarted', { wave: 7 });
+      assert.equal(lane.lesson().id, 'lock');
       for (const fn of keydown) fn({ code: 'Tab', shiftKey: false, repeat: false });
-      assert.equal(lane.visibleId(), 'swarm:round:2', 'Tab with no selectable hostile proves nothing');
-      bus.emit('swarm:targetLocked', { targetId: 9, wave: 2 });
-      assert.equal(lane.visibleId(), null, 'a real hostile lock retires the card');
+      assert.equal(lane.lesson().id, 'lock', 'Tab with no selectable hostile proves nothing');
+      bus.emit('swarm:targetLocked', { targetId: 9, wave: 7 });
+      assert.equal(lane.lesson(), null, 'a real hostile lock clears the lesson');
     }, { state });
   } finally {
     if (hadWindow) globalThis.window = prevWindow; else delete globalThis.window;
@@ -746,28 +700,15 @@ test('the latch resolution reads the same hull id the announcer reads (data.loot
   }
 });
 
-test('round three rope card retires on any real player latch, including a rock, and ignores a non-player latch', () => {
-  const state = createSwarmState(3);
-  withLane(({ lane, bus }) => {
-    bus.emit('run:waveStarted', { wave: 3 });
-    assert.equal(lane.visibleId(), 'swarm:round:3');
-    assert.match(laneText(lane), /Rope/);
-    bus.emit('tether:latched', { sourceId: 999, targetId: 10 });
-    assert.equal(lane.visibleId(), 'swarm:round:3', 'a non-player latch proves nothing');
-    bus.emit('tether:latched', { sourceId: 1, targetId: 10 });
-    assert.equal(lane.visibleId(), null, 'the player latching even a rock proves the rope verb');
-  }, { state });
-});
-
-test('round four throw card needs a hit: a missed throw, whip impact and any debris-rock collision are distinct', () => {
+test('the round four lesson needs a hit: a missed throw does not clear it; a whip or a thrown rock into a hostile does', () => {
   const state = createSwarmState(4);
   withLane(({ lane, bus }) => {
     bus.emit('run:waveStarted', { wave: 4 });
-    assert.equal(lane.visibleId(), 'swarm:round:4');
+    assert.equal(lane.lesson().id, 'plate');
     bus.emit('massline:throw', { cut: { accepted: true } });
-    assert.equal(lane.visibleId(), 'swarm:round:4', 'a missed throw does not retire the hit lesson');
+    assert.equal(lane.lesson().id, 'plate', 'a missed throw does not clear the hit lesson');
     bus.emit('tether:whipImpact', { targetId: 10, victimId: 9 });
-    assert.equal(lane.visibleId(), null, 'a whip impact into a hostile retires it');
+    assert.equal(lane.lesson(), null, 'a whip impact into a hostile clears it');
   }, { state });
 
   resetSwarmTeachingSession();
@@ -777,7 +718,7 @@ test('round four throw card needs a hit: a missed throw, whip impact and any deb
       otherId: 10, targetId: 9, targetHostile: true,
       provenance: { actorId: 1, tag: 'telekinesis' },
     });
-    assert.equal(lane.visibleId(), null, 'a thrown debris-rock collision retires it');
+    assert.equal(lane.lesson(), null, 'a thrown debris-rock collision clears it');
   }, { state });
 
   assert.equal(isSwarmRockStrike(state, { targetId: 10, victimId: 9 }, 'whip'), true, 'any debris rock counts');
@@ -792,18 +733,15 @@ test('round four throw card needs a hit: a missed throw, whip impact and any deb
   }, 'collision'), false);
 });
 
-test('round five shows the lock card even after round two used Tab, then retires on the round-five lock', () => {
-  const state = createSwarmState(2);
+test('boss rounds are Kiln only: round five and round ten arm no lesson', () => {
+  const state = createSwarmState(5);
   withLane(({ lane, bus }) => {
-    bus.emit('run:waveStarted', { wave: 2 });
-    assert.equal(lane.visibleId(), 'swarm:round:2');
-    bus.emit('swarm:targetLocked', { targetId: 9, wave: 2 });
-    assert.equal(lane.visibleId(), null);
-    state.run.wave = 5;
     bus.emit('run:waveStarted', { wave: 5 });
-    assert.equal(lane.visibleId(), 'swarm:round:5', 'repeat:true lets the deliberate Round 5 reteach through');
-    bus.emit('swarm:targetLocked', { targetId: 9, wave: 5 });
-    assert.equal(lane.visibleId(), null);
+    assert.equal(lane.lesson(), null);
+    assert.deepEqual(lane.liveIds(), []);
+    state.run.wave = 10;
+    bus.emit('run:waveStarted', { wave: 10 });
+    assert.equal(lane.lesson(), null);
   }, { state });
 });
 

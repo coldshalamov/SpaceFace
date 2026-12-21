@@ -181,9 +181,9 @@ export const SWARM_COURSE_CAST = Object.freeze([
       { cast: [{ enemyId: 'wasp_swarmer', count: 4 }], entrance: { gate: 'rear', atTick: 12 }, formation: 'river' },
       { cast: [{ enemyId: 'lancer_sniper', count: 2 }], entrance: { gate: 'diagonal_a', atTick: 24 }, formation: 'line' },
     ],
-  }, 'Tab a Lancer and let the guns lead it', {
-    answerVerb: 'lock',
-    question: 'Wasps close in while two Lancers snipe from range. Tab a Lancer and let your guns lead it.',
+  }, 'Swing a rock on the Rope and launch it at a Lancer', {
+    answerVerb: 'rope',
+    question: 'Two Lancers snipe from range. Swing a rock and launch it at them.',
   }),
   recipeRound(3, [W('detonator_dart', 7), W('wasp_swarmer', 3)], {
     // One unopposed fuse, then a column on the same bearing to throw it down.
@@ -193,9 +193,9 @@ export const SWARM_COURSE_CAST = Object.freeze([
       { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gate: 'rear', atTick: 170 }, formation: 'river' },
       { cast: [{ enemyId: 'detonator_dart', count: 3 }], entrance: { gate: 'diagonal_a', atTick: 252 }, formation: 'arc' },
     ],
-  }, 'Rope a Dart and throw it back into the Wasps', {
-    answerVerb: 'rope',
-    question: 'Rope a Dart and throw it back into the Wasps.',
+  }, 'Box a Dart and throw it back into the Wasps', {
+    answerVerb: 'throw',
+    question: 'Box a Dart and throw it back into the Wasps.',
   }),
   recipeRound(4, [W('wasp_swarmer', 10)], {
     // One Bruiser with a gun-resistant bow. Wasps on the diagonals are the room's
@@ -224,8 +224,8 @@ export const SWARM_COURSE_CAST = Object.freeze([
       { cast: [{ enemyId: 'wasp_swarmer', count: 4 }], entrance: { gateIndex: 3, atTick: 12 }, formation: 'river' },
     ],
   }, 'Throw anything in.', {
-    answerVerb: 'lock',
-    question: 'Tab the staged Dart. After the broadside, throw it back at the boss.',
+    answerVerb: 'throw',
+    question: 'After the broadside, throw a Dart into its jaw.',
     deal: {
       bank: 'The boss’s nose turns shots away. Bounce one into its side.',
       grip: 'The boss’s jaw opens after a broadside. Throw a Dart in.',

@@ -36,11 +36,92 @@ export const SWARM_TEACH_MECHANIC_BY_ENEMY = Object.freeze({
 /** The shared profile verb taught by each mechanic. */
 export function swarmTeachingVerb(mechanic) {
   return ({ line: 'rope', tether: 'rope', rope: 'rope', rope_throw: 'throw',
-    throw: 'throw', throw_hit: 'throw', lock: 'tab', telekinesis: 'tk' })[mechanic] || null;
+    throw: 'throw', throw_hit: 'throw', lock: 'tab', telekinesis: 'tk',
+    'power:pull': 'pull', 'power:shove': 'shove', 'power:pin': 'pin', 'power:bomb': 'bomb',
+    'power:plow': 'plow' })[mechanic] || null;
 }
 
-/** Rounds 1-5 each teach ONE verb. The card copy lives in src/ui/swarmTeaching.js. */
-export const SWARM_TEACHING_LADDER_ROUNDS = 5;
+/** A lesson is never shown again once the pilot has done its verb this many times on the profile. */
+export const SWARM_LESSON_DONE_AFTER = 2;
+
+/**
+ * THE EARLY ROUNDS TEACH BY DOING (PLAY-TEACH-BY-DOING, director 2026-12-20). One lesson per round,
+ * shown only while the situation that makes it win is on screen, standing beside its subject, in
+ * eight words or fewer that name the control the pilot is holding. It clears the instant they do
+ * it. By round twelve every verb on the rail has been used once. Rounds 5 and 10 are boss rounds:
+ * Kiln only, no lesson.
+ *
+ *   verb     the profile verb (survivalRecords verbsDone) that retires the lesson for good once the
+ *            pilot has done it SWARM_LESSON_DONE_AFTER times
+ *   subject  what must be on screen, and what the words stand beside (read by src/ui/swarmTeaching.js)
+ *   action   the binding whose live glyph fills `{key}` (controlPrompts, never a typed key)
+ *   lines    per device; `{key}` is `action`'s glyph, `{fire}` the fire control's
+ *   then     the second line, shown while `stage` holds (the cast is open, the line is loaded …)
+ *   done     the receipt that clears it (src/ui/swarmTeaching.js binds each to its bus event)
+ *
+ * Pure data: the sim loads this file, so it never imports the UI.
+ */
+function lesson(row) {
+  const lines = (l) => Object.freeze({ kbm: l.kbm, gamepad: l.gamepad ?? l.kbm, touch: l.touch ?? l.kbm });
+  return Object.freeze({
+    ...row,
+    lines: lines(row.lines),
+    then: row.then ? lines(row.then) : null,
+  });
+}
+
+export const SWARM_ROUND_LESSONS = Object.freeze({
+  // Ten Wasps: nothing until three sit inside one box, then the box, then (time stopped) the throw.
+  1: lesson({ id: 'tk', verb: 'tk', subject: 'waspPack', action: 'telekinesis', touchWord: 'Telekinesis',
+    lines: { kbm: 'Hold {key} — box them.', gamepad: '{key} — box them.', touch: 'Tap {key} — box them.' },
+    stage: 'tkHeld',
+    then: { kbm: 'Drag {fire} — throw.', gamepad: 'Hold {fire}, aim, let go — throw.', touch: 'Drag {fire} — throw.' },
+    done: 'tkThrow' }),
+  // Second Helpings: the Lancers kite, and the launch is how you reach them.
+  2: lesson({ id: 'rope', verb: 'rope', subject: 'ropeRock', action: 'tether', touchWord: 'Rope',
+    lines: { kbm: '{key} — swing.', touch: 'Tap {key} — swing.' },
+    stage: 'lineLoaded',
+    then: { kbm: '{key} again — launch.', touch: 'Tap {key} again — launch.' },
+    done: 'ropeLaunch' }),
+  3: lesson({ id: 'dart', verb: 'throw', subject: 'dart', action: 'telekinesis', touchWord: 'Telekinesis',
+    lines: { kbm: '{key} · Box the Dart. Throw it home.' },
+    done: 'tkThrow' }),
+  4: lesson({ id: 'plate', verb: 'throw', subject: 'bruiser', action: 'telekinesis', touchWord: 'Telekinesis',
+    lines: { kbm: '{key} · Plate shrugs guns. Throw a rock.' },
+    done: 'throwHit' }),
+  6: lesson({ id: 'shove', verb: 'shove', subject: 'chargers', action: 'shove', touchWord: 'Shove',
+    lines: { kbm: '{key} — send them through each other.' },
+    done: 'shove' }),
+  // The lock lesson lives here, where four Lancers make leading the shot matter.
+  7: lesson({ id: 'lock', verb: 'tab', subject: 'lancer', action: 'cycleTarget', touchWord: 'Tap a Lancer',
+    lines: { kbm: '{key} — your guns lead it.', touch: '{key} — your guns lead it.' },
+    done: 'lock' }),
+  8: lesson({ id: 'pull', verb: 'pull', subject: 'pack', action: 'pull', touchWord: 'Pull',
+    lines: { kbm: '{key} — bunch them. One throw.' },
+    done: 'pull' }),
+  9: lesson({ id: 'pin', verb: 'pin', subject: 'hooker', action: 'pin', touchWord: 'Pin',
+    lines: { kbm: '{key} — stake one. Rope the stake.' },
+    done: 'pin' }),
+  11: lesson({ id: 'bomb', verb: 'bomb', subject: 'warden', action: 'bomb', touchWord: 'Bomb',
+    lines: { kbm: '{key} — stick it. Press again.', touch: '{key} — stick it. Tap again.' },
+    done: 'bombBlast' }),
+  12: lesson({ id: 'plow', verb: 'plow', subject: 'rocks', action: 'rig', touchWord: 'Plow',
+    lines: { kbm: '{key} — gather rock. Let it go.' },
+    done: 'plowLaunch' }),
+});
+
+/** The lesson Round `wave` teaches, or null (boss rounds, and every round past the ladder). */
+export function swarmRoundLesson(wave) {
+  return Number.isInteger(wave) ? SWARM_ROUND_LESSONS[wave] || null : null;
+}
+
+/** Rounds 1-12 are the teaching ladder: the tactical brief card stays off the glass there. */
+export const SWARM_TEACHING_LADDER_ROUNDS = 12;
+
+/** First-time facts a run teaches once, at the moment they happen (not on the setup screen). */
+export const SWARM_FIRST_FACTS = Object.freeze({
+  scrap: 'Scrap. Buys guns on the floor.',
+});
 
 // An intentional contact that retires throw instruction. Keep passive collisions,
 // plough pushes and shared impulse assists out of the first-hit lesson.

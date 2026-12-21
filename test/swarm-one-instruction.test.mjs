@@ -10,7 +10,6 @@ import { readFileSync } from 'node:fs';
 import {
   mountSwarmTeaching,
   resetSwarmTeachingSession,
-  buildSwarmRoundCard,
   liveTeachingVerb,
   repeatsLiveTeachingVerb,
 } from '../src/ui/swarmTeaching.js';
@@ -186,10 +185,14 @@ function withRoundOne(run) {
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+// The round-one telekinesis card shape the lane carries (the lesson pin and an Adventure first-use
+// card share the mechanic token; this exercises the lane's one-instruction rule directly).
+const ROUND_ONE_CARD = Object.freeze({ id: 'swarm:round:1', mechanic: 'telekinesis', kicker: 'RMB · Telekinesis',
+  line: 'Hold RMB — box them.', sticky: true });
+
 test('round 1 seats one verb card and an announce line repeating its verb is retracted', async () => {
   await withRoundOne(async ({ lane, bus, state }) => {
-    const card = buildSwarmRoundCard(state, 1);
-    assert.ok(card, 'round 1 has a verb card');
+    const card = ROUND_ONE_CARD;
     lane.offer({ ...card, repeat: true });
     assert.equal(lane.visibleId(), card.id);
     assert.deepEqual(lane.liveIds(), [card.id], 'one card, nothing queued behind it');
@@ -263,7 +266,7 @@ test('a retracted Swarm instruction leaves the worker voice queue so later lines
 
 test('the live verb leaves with its card, and unrelated lines are never dropped', () => {
   withRoundOne(({ lane, state }) => {
-    const card = buildSwarmRoundCard(state, 1);
+    const card = ROUND_ONE_CARD;
     lane.offer({ ...card, repeat: true });
     assert.notEqual(liveTeachingVerb(), '');
     assert.equal(liveTeachVerb.mechanic, card.mechanic, 'the power rail sees the live verb');
@@ -324,12 +327,12 @@ test('TOO FAR: an asked denial keeps its words for the full pill; a passive one 
 
 test('the real round 1-4 lines name their verbs to the one-instruction rule', () => {
   withRoundOne(({ lane, state }) => {
-    const card = buildSwarmRoundCard(state, 1);
+    const card = ROUND_ONE_CARD;
     lane.offer({ ...card, id: 'p-lock', mechanic: 'lock', repeat: true });
     for (const t of ['Tab to lead', 'Tab a Lancer']) assert.equal(repeatsLiveTeachingVerb(t), true, t);
     const r5 = swarmCastFor(5, FOUNDRY_ARENA_ID);
     const q5 = r5 && r5.question;
-    assert.match(q5 || '', /^Tab the staged Dart/, 'round 5 question read from the real cast');
+    assert.match(q5 || '', /throw a Dart/, 'round 5 question read from the real cast');
     assert.equal(repeatsLiveTeachingVerb(q5), false, 'a lock card never retires the Round 5 Dart instruction');
     lane.used('lock');
     lane.offer({ ...card, id: 'p-tk', mechanic: 'telekinesis', repeat: true });

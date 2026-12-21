@@ -60,21 +60,38 @@ async function juice(B) {
 // ── Swarm ─────────────────────────────────────────────────────────────────────────────────────
 
 KINDS.set('teach', async (B) => {
-  // The round brief, then the first-sighting lesson waiting behind it (the lane seats one card).
-  const { mountSwarmTeaching, buildSwarmRoundCard } = await import('../src/ui/swarmTeaching.js');
-  const lane = mountSwarmTeaching({ bus: B.bus, state: B.state, ttlMs: 120000 });
-  // Round 1's card comes from the game's own builder (the course entry's verb), so this shot can never
-  // show a retired lesson. The literal fallback mirrors its keyboard text for a bench pilot without the power.
-  lane.offer({ ...(buildSwarmRoundCard(B.state, 1) || { id: 'swarm:round:1', mechanic: 'telekinesis', kicker: 'RMB · Telekinesis',
-    line: 'Time almost stops. RIGHT-drag a box over what you want to throw. LEFT-drag the way it goes, and let go.', sticky: true }),
-    repeat: true });
-  lane.offer({ id: 'bench:teach:wasp', mechanic: 'line', kicker: 'New contact', title: 'Wasp Swarmer',
-    line: 'Breaks off when hit. Hook it before it runs.' });
+  // PLAY-TEACH-BY-DOING: Round 1's lesson the way the game raises it — three Wasps inside one
+  // telekinesis box, on screen, and the words standing beside them. The lane mounts with the same
+  // projection seam uiRoot hands it; the pack sits up-left of the ship so the pin clears the HUD.
+  const { mountSwarmTeaching, LESSON_PIN_ID } = await import('../src/ui/swarmTeaching.js');
+  const { pumpUiFrame } = await import('../src/ui/uiFrameClock.js');
+  const run = { ...(B.state.run || {}), kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 1 };
+  B.state.run = run;
+  const player = B.state.entities.get(B.state.playerId);
+  const ox = player?.pos?.x || 0, oz = player?.pos?.z || 0;
+  const scale = 0.9;
+  // A tight pack a third of the way in from the top-left, whatever the viewport (desk or phone).
+  const px = (window.innerWidth * 0.3 - window.innerWidth / 2) / scale;
+  const pz = (window.innerHeight * 0.34 - window.innerHeight / 2) / scale;
+  const wasps = [[0, 0], [40, 26], [14, 52]].map(([dx, dz], i) => ({
+    id: 99100 + i, type: 'ship', team: 99, alive: true, pos: { x: ox + px + dx, z: oz + pz + dz },
+    data: { lootTableId: 'wasp_swarmer' },
+  }));
+  for (const w of wasps) B.state.entities.set(w.id, w);
+  const helpers = { worldToScreen: (w, o = {}) => {
+    o.x = window.innerWidth / 2 + ((w?.x || 0) - ox) * scale; o.y = window.innerHeight / 2 + ((w?.z || 0) - oz) * scale;
+    o.onScreen = o.x >= 0 && o.x <= window.innerWidth && o.y >= 0 && o.y <= window.innerHeight; return o;
+  } };
+  const lane = mountSwarmTeaching({ bus: B.bus, state: B.state, helpers, ttlMs: 120000 });
+  B.bus.emit('run:waveStarted', { wave: 1 });
+  let t = performance.now();
+  for (let i = 0; i < 6; i++) { t += 60; pumpUiFrame(t); }
   await raf();
-  const card = document.querySelector('#sf-teach-lane .sf-teach');
-  if (card) B.el(card);
-  B.release(() => lane.destroy());
-  return card ? 'teaching card up' : 'teaching card did not seat';
+  const pin = document.getElementById(LESSON_PIN_ID);
+  const up = pin && !pin.hidden;
+  if (up) B.el(pin);
+  B.release(() => { lane.destroy(); for (const w of wasps) B.state.entities.delete(w.id); });
+  return up ? `round lesson up: ${pin.getAttribute('aria-label')}` : 'round lesson did not show';
 });
 
 KINDS.set('swarm-combo', async (B) => {

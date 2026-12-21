@@ -1102,8 +1102,9 @@ export const ui = {
     // DEMO-SWARM-TUTOR-1: the Swarm teaching lane. One card at a time on its own left-margin seat
     // (never over the fight's centre, never the story speaker's seat), retired when its mechanic
     // is used or after ~6 s, and never repeated for a card this session already showed (Again
-    // stays quiet). `state` rides along so a tether latch can tell a taught hull from a rock.
-    this.swarmTeaching = installSwarmTeaching({ bus: ctx.bus, state: ctx.state });
+    // stays quiet). `state` rides along so a tether latch can tell a taught hull from a rock;
+    // `helpers` carries the camera's projection, so a round lesson stands beside its subject.
+    this.swarmTeaching = installSwarmTeaching({ bus: ctx.bus, state: ctx.state, helpers: ctx.helpers });
     // Dev-only observer seam: a probe reading the lane's hold/queue state must not guess it from
     // DOM nodes — a card correctly held behind the loading veil has no node yet by design.
     if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && typeof window !== 'undefined') {

@@ -42,8 +42,8 @@ const LINE_EVENTS = new Set(['voice:say', 'alert']);
  *  matches what the round does to your throws). */
 const AUTHORED = [
   [1, 'Ten Wasps', 'One gate. Box and throw.'],
-  [2, 'Second Helpings', 'Two Lancers at range. Tab to lead.'],
-  [3, 'Hot Potato', 'Catch the dart. Throw it home.'],
+  [2, 'Second Helpings', 'Lancers at range. Swing in.'],
+  [3, 'Hot Potato', 'Catch the Dart. Throw it home.'],
   [4, 'Mind the Gap', 'Heavy plate shrugs guns. Throw the rocks.'],
   [5, 'Iron Maw', 'Throw right after its broadside.'],
   [6, 'The Charge', 'They charge straight. Be somewhere else.'],
@@ -160,7 +160,7 @@ test('the course is thirty frozen rows — the design table verbatim', () => {
     const row = SWARM_COURSE[round - 1];
     assert.ok(row, `round ${round} exists`);
     assert.ok(Object.isFrozen(row), `round ${round} is frozen`);
-    assert.deepEqual(Object.keys(row).sort(), ['answerVerb', 'cast', 'name', 'question', 'room', 'round', 'twist', 'twistId']);
+    assert.deepEqual(Object.keys(row).sort(), ['answerVerb', 'cast', 'name', 'question', 'room', 'round', 'twist', 'twistId', 'waveId']);
     assert.ok(row.question === null || typeof row.question === 'string');
     assert.equal(row.round, round);
     assert.equal(row.name, name, `round ${round}'s name is verbatim`);
