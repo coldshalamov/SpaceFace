@@ -54,46 +54,46 @@ function finishTutorial(h) {
   h.bus.emit('tutorial:finished');
 }
 
-test('trader, fighter, and salvager reach one Helios opening and a lull does not drop it', () => {
+// PLAY-ONE-OPENER: the cold start is the opening's radio — KAEL at 0 s, the dock at 18 s — and it
+// no longer waits for the tutorial. The rail keeps the objective line; a fight still holds comms.
+test('trader, fighter, and salvager hear KAEL at the first frame and one dock voice after', () => {
   const trader = harness(4242);
   trader.state.player.stats.lifetimeProfit = 100000;
   trader.bus.emit('game:started', {});
+  assert.equal(ids(trader.comms, 'cold_friend').length, 1, 'KAEL speaks at 0 s while the rail runs');
+  assert.equal(ids(trader.comms, 'cold_friend')[0].sender, 'KAEL');
+  assert.equal(ids(trader.comms, 'cold_registry').length, 0, 'the registry ping is cut');
   trader.bus.emit('economy:tradeCompleted', { stationId: 'station_helios', commodityId: 'cmdty_ore', qty: 2, side: 'sell' });
-  assert.equal(ids(trader.comms, 'cold_friend').length, 0, 'tutorial holds the opening');
   assert.equal(ids(trader.comms, 'story_vale_profit_100k').length, 0, 'early profit waits');
   assert.equal(trader.state.story.beatIndex, 0);
+  trader.state.simTime = 18;
+  trader.story.update(0, trader.state);
+  const dock = ids(trader.comms, 'cold_dockmaster');
+  assert.equal(dock.length, 1);
+  assert.equal(dock[0].text, "That's the 7741 ship.");
   finishTutorial(trader);
-  assert.equal(ids(trader.comms, 'cold_friend').length, 1);
   assert.equal(ids(trader.comms, 'story_vale_profit_100k').length, 1, 'the earned margin is still eligible');
   assert.equal(trader.state.story.storyEntry.route, 'trade');
   assert.equal(trader.state.story.storyEntry.contactId, STORY_ENTRY_CONTACT.id);
-  trader.state.simTime = 20;
-  trader.story.update(0, trader.state);
-  const traderBerth = ids(trader.comms, 'cold_next_berth');
-  assert.equal(traderBerth.length, 1);
-  assert.match(traderBerth[0].text, /Helios Station/);
-  assert.equal(STORY_ENTRY_CONTACT.stationId, 'station_helios');
-  finishTutorial(trader);
   trader.bus.emit('save:loaded');
   trader.story.update(5000, trader.state);
   assert.equal(ids(trader.comms, 'cold_friend').length, 1, 'Continue does not replay the opening');
   assert.equal(trader.state.story.beatIndex, 0, 'the opening is not free story progress');
+  const voices = new Set(trader.comms.filter((row) => row && /^cold_/.test(row.id || '')).map((row) => row.sender));
+  assert.deepEqual([...voices], ['KAEL', 'HELIOS DOCKMASTER'], 'two voices in the first twenty seconds');
 
   const fighter = harness(4243);
   fighter.bus.emit('game:started', {});
-  fighter.bus.emit('combat:fire', { ownerId: fighter.state.playerId, targetId: 9 });
-  finishTutorial(fighter);
-  assert.equal(ids(fighter.comms, 'cold_friend').length, 0, 'a live fight holds the line');
-  assert.equal(fighter.state.story.storyEntry.pending, true, 'the fight does not erase eligibility');
-  fighter.story.update(1000, fighter.state);
-  assert.equal(ids(fighter.comms, 'cold_friend').length, 0, 'a dt jump is not the clock');
-  fighter.state.simTime = fighter.state.story.narrativeCalmUntilS;
-  fighter.story.update(0, fighter.state);
   assert.equal(ids(fighter.comms, 'cold_friend').length, 1);
-  assert.equal(fighter.state.story.storyEntry.route, 'combat');
-  fighter.state.simTime += 20;
+  fighter.state.simTime = 15;
+  fighter.bus.emit('combat:fire', { ownerId: fighter.state.playerId, targetId: 9 });
+  fighter.state.simTime = 18;
   fighter.story.update(0, fighter.state);
-  assert.equal(ids(fighter.comms, 'cold_next_berth')[0].text, traderBerth[0].text);
+  assert.equal(ids(fighter.comms, 'cold_dockmaster').length, 0, 'a live fight holds the dock line');
+  fighter.state.simTime = Math.max(18, fighter.state.story.narrativeCalmUntilS);
+  fighter.story.update(0, fighter.state);
+  assert.equal(ids(fighter.comms, 'cold_dockmaster').length, 1, 'the lull does not drop it');
+  assert.equal(fighter.state.story.storyEntry.route, 'combat');
   assert.equal(fighter.state.story.beatIndex, 0);
 
   const salvager = harness(4244);
@@ -101,67 +101,56 @@ test('trader, fighter, and salvager reach one Helios opening and a lull does not
   salvager.bus.emit('game:started', {});
   salvager.bus.emit('claim:claimed', { body: { id: 'wreck_1', name: 'Wreck 1' } });
   salvager.bus.emit('salvage:completed', { salvageId: 'wreck_1' });
-  assert.equal(ids(salvager.comms, 'cold_friend').length, 0);
+  assert.equal(ids(salvager.comms, 'cold_friend').length, 1);
   assert.equal(ids(salvager.comms, 'story_vale_claim_charter').length, 0);
   finishTutorial(salvager);
-  assert.equal(ids(salvager.comms, 'cold_friend').length, 1);
   assert.match(ids(salvager.comms, 'story_vale_claim_charter')[0].text, /Wreck 1/);
   assert.equal(salvager.state.story.storyEntry.route, 'salvage');
-  salvager.state.simTime = 20;
-  salvager.story.update(0, salvager.state);
-  assert.equal(ids(salvager.comms, 'cold_next_berth')[0].text, traderBerth[0].text);
   assert.equal(salvager.state.story.beatIndex, 0);
 });
 
-test('the scheduled first berth survives Continue until the opening job is closed', () => {
+test('the rail hands over at the first dock and Kessler names the one live job', () => {
   const h = harness();
   h.bus.emit('game:started', {});
+  assert.equal(h.state.story.scheduled.some((entry) => /^comms\.47a\.b0/.test(entry.id || '')), false,
+    'Kessler waits for the dock');
   finishTutorial(h);
-  assert.ok(h.state.story.scheduled.some((entry) => entry.id === STORY_ENTRY_CONTACT.commsId));
+  const queued = h.state.story.scheduled.find((entry) => entry.id === 'comms.47a.b0.primary');
+  assert.ok(queued, 'Kessler is queued when the rail hands over');
+  assert.equal(queued.sender, 'KESSLER');
 
+  // A save in the gap keeps the line; Continue speaks it once.
   const continued = harness();
   continued.state.onboarding = { ...h.state.onboarding };
   continued.story.deserialize(structuredClone(h.story.serialize()));
   continued.bus.emit('save:loaded');
-  continued.state.simTime = 20;
+  continued.state.simTime = 30;
   continued.story.update(0, continued.state);
   continued.story.update(0, continued.state);
-  assert.equal(ids(continued.comms, STORY_ENTRY_CONTACT.commsId).length, 1);
+  assert.equal(ids(continued.comms, 'comms.47a.b0.primary').length, 1);
 
-  // Missions have closed the opening job while the already-scheduled line waited.
-  h.state.story.beatIndex = 1;
-  const freightCourse = { label: 'Gate → Tethys Junction', pos: { x: 2388, z: 1592 } };
-  h.state.nav.waypoint = freightCourse;
-  h.state.simTime = 20;
-  h.story.update(0, h.state);
-
-  assert.equal(ids(h.comms, STORY_ENTRY_CONTACT.commsId).length, 0);
-  assert.equal(ids(h.comms, 'cold_dockmaster').length, 1);
-  assert.equal(h.state.story.scheduled.some((entry) => entry.id === STORY_ENTRY_CONTACT.commsId), false);
-  assert.equal(h.state.nav.waypoint, freightCourse);
+  // Once 47-A is past beat 0 a late hand-over has nothing to say.
+  const late = harness();
+  late.bus.emit('game:started', {});
+  late.state.story.beatIndex = 1;
+  finishTutorial(late);
+  assert.equal(late.state.story.scheduled.some((entry) => entry.id === 'comms.47a.b0.primary'), false);
 });
 
-test('NXB-046: a torn-down tutorial rail cannot permanently strand the cold start', () => {
-  // In-run: the rail is abandoned mid-tutorial (teardown leaves {active:false, finished:false}).
-  // The deferred entry must release on its own clock — tutorial:finished can never fire again.
-  const h = harness(4245);
+test('a save from before PLAY-ONE-OPENER with a held-back cold start plays it on Continue, once', () => {
+  const h = harness(4246);
   h.bus.emit('game:started', {});
-  assert.equal(ids(h.comms, 'cold_friend').length, 0, 'a running tutorial still holds the opening');
-  assert.equal(h.state.story.storyEntry.deferred, true);
-  h.state.onboarding = { active: false, finished: false };
-  h.story.update(0, h.state);
-  assert.equal(ids(h.comms, 'cold_friend').length, 1, 'the stranded deferral releases');
-  h.story.update(0, h.state);
-  assert.equal(ids(h.comms, 'cold_friend').length, 1, 'released once, not repeated');
-
-  // Loaded: the same torn-down record arrives through a save — reconcile releases the
-  // persisted deferred flag instead of waiting for a finish that cannot come.
+  const blob = structuredClone(h.story.serialize());
+  // Older builds held the opening for the tutorial: no line heard, the entry marked deferred.
+  blob.story.storyEntry = { ...blob.story.storyEntry, voiced: false, pending: true, deferred: true };
+  blob.story.seenComms = {};
+  blob.story.scheduled = [];
   const loaded = harness(4246);
-  loaded.bus.emit('game:started', {});
-  assert.equal(loaded.state.story.storyEntry.deferred, true);
-  loaded.state.onboarding = { active: false, finished: false };
+  loaded.story.deserialize(blob);
   loaded.bus.emit('save:loaded');
-  assert.equal(ids(loaded.comms, 'cold_friend').length, 1, 'Continue releases the deferred opening');
+  loaded.story.update(0, loaded.state);
+  assert.equal(ids(loaded.comms, 'cold_friend').length, 1, 'Continue plays the held opening');
+  assert.equal(loaded.state.story.storyEntry.deferred, false);
   loaded.bus.emit('save:loaded');
   loaded.story.update(0, loaded.state);
   assert.equal(ids(loaded.comms, 'cold_friend').length, 1, 'no replay on a second Continue');
@@ -326,11 +315,11 @@ test('story facts, recovery, and the schedule share state.simTime', () => {
   const ambientBefore = h.comms.filter((row) => String(row.id).startsWith('amb_')).length;
   const ambientAt = h.state.story.ambientNextAtS;
   h.story.update(10000, h.state);
-  assert.equal(ids(h.comms, 'cold_registry').length, 0, 'a long dt does not release a future stamp');
+  assert.equal(ids(h.comms, 'cold_dockmaster').length, 0, 'a long dt does not release a future stamp');
   assert.equal(h.comms.filter((row) => String(row.id).startsWith('amb_')).length, ambientBefore);
-  h.state.simTime = 108;
+  h.state.simTime = 118;
   h.story.update(0, h.state);
-  assert.equal(ids(h.comms, 'cold_registry').length, 1);
+  assert.equal(ids(h.comms, 'cold_dockmaster').length, 1);
   h.state.simTime = ambientAt;
   h.story.update(0, h.state);
   assert.equal(h.comms.filter((row) => String(row.id).startsWith('amb_')).length, ambientBefore + 1);

@@ -35,9 +35,9 @@ for (const k of ['name', 'registration', 'incident', 'incidentRef', 'previousOpe
 }
 assert.ok(SHIP.friend && 'callsign' in SHIP.friend && 'debt' in SHIP.friend, 'SHIP.friend missing callsign/debt');
 
-// COLD_START — the 3 opening comms (Comms tab, always-visible section). Contracted IDs are
-// cold_friend, cold_registry, cold_dockmaster in that order (src/data/narrative.js).
-const COLD_START_IDS = Object.freeze(['cold_friend', 'cold_registry', 'cold_dockmaster', 'cold_next_berth']);
+// COLD_START — the 2 opening comms (Comms tab, always-visible section): KAEL, then the dock
+// (PLAY-ONE-OPENER). Contracted IDs are cold_friend, cold_dockmaster in that order.
+const COLD_START_IDS = Object.freeze(['cold_friend', 'cold_dockmaster']);
 assert.ok(Array.isArray(COLD_START), 'COLD_START must be an array');
 assert.equal(
   COLD_START.length,

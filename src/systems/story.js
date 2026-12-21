@@ -184,9 +184,9 @@ export const story = {
     bus.on('voice:surface', (p) => this._onCharInterruptSurfaced(p || {}));
     // ── An encounter's vultured winner turning on the player deserves a warning line. ─────────
     bus.on('encounter:winnerHostile', (p) => this._onEncounterWinnerHostile(p || {}));
-    // When the first-hour tutorial finishes (spec2/03), release the cold-start voice it deferred.
+    // The first-hour rail hands over at the first dock: Kessler names the one live job there.
     bus.on('tutorial:finished', () => {
-      this._releaseDeferredColdStart();
+      this._scheduleColdStartKesslerLine();
       this._recoverValeMilestones();
     });
     bus.on('story:playerChoiceRecorded', (p) => this._recordChoiceFact(p || {}));
@@ -225,9 +225,8 @@ export const story = {
     });
     // While the tutorial owns the one-voice channel, suppress its tutorial-line windows so ambient
     // comms can't stomp a beat's verb. The tutorial system announces each line via tutorial:say.
-    bus.on('tutorial:say', (p) => {
+    bus.on('tutorial:say', () => {
       this._lastTutorialSayS = (this.state.simTime || 0);
-      if (p && p.captionId === 'premise') this._scheduleColdStartKesslerLine();
     });
 
     // ── Graffiti at airlock/shipyard fires when the player docks (the station hub is open). ──
@@ -2044,23 +2043,14 @@ export const story = {
     // Re-install Thread-B fragment after narrative reset clears persistentCargo.
     this._ensureThreadBFragment();
     this._rescheduleAmbient();
-    // First-hour pacing (spec2/03): while the staged tutorial owns the one-voice channel, the cold-
-    // start comms + bulkhead graffiti are deferred so the open teaches ONE verb at a time. They are
-    // released when the tutorial finishes (tutorial:finished → _releaseDeferredColdStart). For a
-    // player who opted out of tutorial hints, onboarding is inactive and the cold start fires now.
-    // A Crucible launch reuses this dispatch: the arena has no adventure comms voice.
+    // The cold start is the opening's radio: KAEL at 0 s and the dock at 18 s, beside the rail's
+    // first instruction (PLAY-ONE-OPENER). The rail speaks on the objective line; these two speak
+    // on comms, so nothing waits for the tutorial. A Crucible launch reuses this dispatch: the
+    // arena has no adventure comms voice.
     if (isSurvivalRunLive(this.state && this.state.run)) return;
     this._ensureStoryEntry();
-    const entry = this.state.story.storyEntry;
-    entry.pending = true;
-    if (this._tutorialOwnsOpening()) {
-      this._coldStartDeferred = true;
-      entry.deferred = true;
-    } else {
-      this._coldStartDeferred = false;
-      entry.deferred = false;
-      this._presentStoryEntry();
-    }
+    this.state.story.storyEntry.pending = true;
+    this._presentStoryEntry();
   },
 
   _applyLeftoverWorldFacts(facts) {
@@ -2147,37 +2137,14 @@ export const story = {
     }
   },
 
-  _tutorialOwnsOpening() {
-    const gameplay = this.state && this.state.settings && this.state.settings.gameplay;
-    if (gameplay && gameplay.tutorialHints === false) return false;
-    const ob = this.state && this.state.onboarding;
-    // NXB-046 — the tutorial owns the one-voice channel only while it is actually
-    // running. A torn-down rail (save:loaded mid-tutorial, abandon without B5) leaves
-    // {active:false, finished:false}; reading "never finished" as ownership strands the
-    // deferred cold start permanently, because tutorial:finished can never fire again.
-    // `!ob` stays conservative: before onboarding begins, a tutorial may still start.
-    return !ob || !!(ob.active && !ob.finished);
-  },
-
   _onboardingActive() {
     const ob = this.state && this.state.onboarding;
     return !!(ob && ob.active && !ob.finished);
   },
 
-  // Released once the tutorial hands off to story mode (or immediately if there was no tutorial).
-  _releaseDeferredColdStart() {
-    this._ensureStoryEntry();
-    const entry = this.state.story.storyEntry;
-    if (!entry.deferred && !this._coldStartDeferred && !entry.pending) return;
-    entry.deferred = false;
-    this._coldStartDeferred = false;
-    if (!entry.voiced) entry.pending = true;
-    this._presentStoryEntry({ released: true });
-  },
-
   // ── COLD START — the Tessera's first 20 seconds ──────────────────────────────────────────
   // The previous gang crew left graffiti on the bulkhead. It's there before you look.
-  // The friend's message arrives at t=0. The registry and the dock follow without explanation.
+  // The friend's message arrives at t=0. The dock follows without explanation.
   // No cutscene. No intro. The world just starts talking before you're ready.
   _fireColdStart() {
     const s = this.state.story;
@@ -2187,7 +2154,6 @@ export const story = {
       entryState.voiced = true;
       entryState.pending = false;
       entryState.deferred = false;
-      this._coldStartDeferred = false;
       return false;
     }
     entryState.voiced = true;
@@ -2195,7 +2161,6 @@ export const story = {
     entryState.deferred = false;
     entryState.atS = Number(this.state.simTime) || 0;
     entryState.contactId = STORY_ENTRY_CONTACT.id;
-    this._coldStartDeferred = false;
     // Suppress giant bulkhead graffiti during the Helios/Act I opening route so translucent text
     // does not stretch over the station rim when the pilot undocks on their first job.
     const openingHelios = isOpeningSettling(this.state)
@@ -2218,15 +2183,17 @@ export const story = {
     return true;
   },
 
-  // OPENING-1 (item 2): the tutorial's premise caption is the first voiced frame of a fresh run;
-  // Kessler's B0 line is queued ~4 s after it through the ordinary scheduled-comms path — the
-  // calm/fight hold and the voice arbiter still apply, and the serialized queue survives a save.
+  // PLAY-ONE-OPENER: the rail hands over at the first dock and Kessler names the one live job,
+  // ~4 s later through the ordinary scheduled-comms path — the calm/fight hold and the voice
+  // arbiter still apply, and the serialized queue survives a save. Once 47-A is past beat 0 the
+  // line has nothing to say.
   // Once-only: seenComms marks the id wherever the line fires (this schedule or a beat change).
   _scheduleColdStartKesslerLine() {
     const primary = primaryCommsForBeat(0);
     if (!primary || !primary.id) return;
     this._ensureState();
     const s = this.state.story;
+    if ((s.beatIndex | 0) !== 0) return;
     s.seenComms = s.seenComms || {};
     if (s.seenComms[primary.id]) return;
     if (Array.isArray(s.scheduled) && s.scheduled.some((event) => event && event.id === primary.id)) return;
@@ -2515,19 +2482,13 @@ export const story = {
     s.ambientTimerS = Math.max(0, (s.ambientNextAtS || now) - now);
   },
 
-  _presentStoryEntry(opts = {}) {
+  _presentStoryEntry() {
     this._ensureStoryEntry();
     const s = this.state.story;
     const entry = s.storyEntry;
     if (!entry.pending || entry.voiced) return false;
-    if (entry.deferred && !opts.released) {
-      // NXB-046 — a persisted deferral only holds while a tutorial actually owns the
-      // opening; otherwise the flag self-heals instead of stranding the entry forever.
-      if (this._tutorialOwnsOpening()) return false;
-      entry.deferred = false;
-      this._coldStartDeferred = false;
-    }
-    if (!opts.released && this._onboardingActive()) return false;
+    // Saves from before PLAY-ONE-OPENER may carry a cold start the tutorial held back; it plays now.
+    entry.deferred = false;
     const now = Number(this.state.simTime) || 0;
     if (now < (s.narrativeCalmUntilS || 0)) return false;
     return this._fireColdStart();
@@ -2543,21 +2504,12 @@ export const story = {
       entry.voiced = true;
       entry.pending = false;
       entry.deferred = false;
-      this._coldStartDeferred = false;
       return;
     }
     if (entry.voiced) return;
-    if (entry.deferred || this._coldStartDeferred) {
-      if (this._tutorialOwnsOpening()) {
-        entry.deferred = true;
-        entry.pending = true;
-        this._coldStartDeferred = true;
-        return;
-      }
-      entry.deferred = false;
-      this._coldStartDeferred = false;
+    if (entry.deferred) {
       entry.pending = true;
-      this._presentStoryEntry({ released: true });
+      this._presentStoryEntry();
       return;
     }
     // A loaded life with no saved entry already passed the opener. Do not replay Kael.
@@ -2576,10 +2528,6 @@ export const story = {
     if (!entry.route) entry.route = route;
     if (entry.voiced) return;
     entry.pending = true;
-    if (this._tutorialOwnsOpening()) {
-      entry.deferred = true;
-      this._coldStartDeferred = true;
-    }
   },
 
   _noteCombatPressure(payload) {

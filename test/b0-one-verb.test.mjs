@@ -21,7 +21,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { STORY_BEATS } from '../src/data/missions.js';
-import { BEAT_CONTENT } from '../src/data/narrative.js';
+import { BEAT_CONTENT, COLD_START } from '../src/data/narrative.js';
 import { BINDINGS } from '../src/ui/bindings.js';
 import { CONTROL_PROMPTS, controlPrompt } from '../src/ui/controlPrompts.js';
 import { onboarding } from '../src/systems/onboarding.js';
@@ -343,18 +343,20 @@ check('Mission Log RECOMMENDED NEXT is screen-local (on-demand), not a flight HU
   assert.ok(BINDINGS.missionLog, 'player opens Mission Log via binding / pause route');
 });
 
-check('story cold-start / longform yield the channel while tutorial B0 owns the opening', () => {
-  assert.match(STORY_SRC, /_onboardingActive\(\)/, 'story checks onboarding-active');
-  assert.match(STORY_SRC, /_tutorialOwnsOpening\(\)/, 'story defers while tutorial owns opening');
-  assert.match(STORY_SRC, /_coldStartDeferred/, 'cold-start is deferred, not a second t=0 command');
-  assert.match(STORY_SRC, /tutorial:finished/, 'story releases after tutorial finishes');
-  // The tutorial-opening gate moved to missionStoryOps.js in the Oct-23 missions.js LOC split;
-  // pin the live call seam where tracked-mission nav claims yield to the opening beat.
-  assert.match(
-    MISSION_STORY_OPS_SRC,
-    /_tutorialOwnsOpening\(\)/,
-    'missions must not force story waypoint/toast over the tutorial opening',
-  );
+check('the opening has two radio voices beside the rail: KAEL at 0 s, then the dock', () => {
+  // PLAY-ONE-OPENER: the rail owns the objective line; the cold start owns comms and no longer
+  // waits for the tutorial. Exactly two voices speak in the first twenty seconds.
+  assert.deepEqual(COLD_START.map((c) => [c.sender, c.delayS]), [['KAEL', 0], ['HELIOS DOCKMASTER', 18]],
+    'cold start is KAEL at 0 s and one dock voice');
+  assert.equal(COLD_START[0].text, "She's yours. Don't ask what happened to the last crew.");
+  assert.equal(COLD_START[1].text, "That's the 7741 ship.");
+  assert.doesNotMatch(STORY_SRC, /_coldStartDeferred|_tutorialOwnsOpening/, 'story no longer holds the cold start for the tutorial');
+  assert.match(STORY_SRC, /tutorial:finished[\s\S]{0,200}_scheduleColdStartKesslerLine/,
+    'Kessler names the one live job when the rail hands over at the first dock');
+  assert.match(STORY_SRC, /_onboardingActive\(\)/, 'ambient comms still yield near a tutorial line');
+  // Tracked-mission nav still yields to the opening beat's own marker.
+  assert.match(MISSION_STORY_OPS_SRC, /_tutorialOwnsOpening\(\)/,
+    'missions must not force story waypoint/toast over the tutorial opening');
 });
 
 check('story objective longform is distinct from the B0 flight verb', () => {

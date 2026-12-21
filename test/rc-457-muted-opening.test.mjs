@@ -1,6 +1,6 @@
 // Row 457 slice: the first two minutes are readable to a muted stranger on seed 4242.
-// The premise is captioned in the existing objective tracker from the opening tether lesson, the
-// weapon hint is captioned, and news records history without speaking over the lesson.
+// The rail opens on the rope instruction (KAEL's radio line is the story's, captioned on comms),
+// and news records history without speaking over the lesson.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -8,14 +8,13 @@ import { createBus } from '../src/core/eventBus.js';
 import { makeEntity } from '../src/core/entity.js';
 import { onboarding, BEATS } from '../src/systems/onboarding.js';
 import { createMarketNews } from '../src/ui/marketNews.js';
-import { paintTutorialTrackerCaption, tutorialTrackerCaptionText } from '../src/ui/hud.js';
+import { tutorialTrackerCaptionText } from '../src/ui/hud.js';
 
 const PREMISE = 'The contract says one weight. Your scale says another.';
-const WEAPON = 'Hitch is armed: fire the Pulse Laser S, then let the heat clear.';
 // The loose rock is the game's first instruction (demo route 2026-11-23): stated plainly, not
 // as an optional side lesson under the tracked 47-A job. Since ef8f2a6 the waypoint names the key
 // it is taught with (taughtVerbLine), so the live line ends in the bracket, not a bare verb.
-const TETHER_LINE = 'Rope the loose rock. (F)';
+const TETHER_LINE = 'Rope the loose rock. [F]';
 
 function makeState(overrides = {}) {
   const player = makeEntity({
@@ -92,13 +91,6 @@ function startAndReachTether(t) {
   assert.fail('the tether lesson did not enter within 90 simulated seconds');
 }
 
-function captionById(state, id) {
-  const list = state.onboarding && Array.isArray(state.onboarding.trackerCaptions)
-    ? state.onboarding.trackerCaptions
-    : [];
-  return list.find((rec) => rec && rec.id === id) || null;
-}
-
 function fakeElement(tagName = 'div') {
   const el = {
     tagName: String(tagName).toUpperCase(),
@@ -123,7 +115,9 @@ function fakeElement(tagName = 'div') {
   return el;
 }
 
-test('muted opening hook: the rope lesson captions 47-A while the waypoint keeps its verb', () => {
+// PLAY-ONE-OPENER: the rail has no premise line. KAEL's radio line is the first voice (captioned on
+// comms by the story owner); the rail's first words are the rope instruction itself.
+test('muted opening: the rail opens on the rope instruction with its key, and speaks no premise', () => {
   const t = bootTutorial();
   const said = [];
   t.bus.on('tutorial:say', (payload) => said.push(payload));
@@ -132,119 +126,9 @@ test('muted opening hook: the rope lesson captions 47-A while the waypoint keeps
 
   assert.equal(t.state.onboarding.active, true);
   assert.equal(BEATS[t.state.onboarding.currentBeat].key, 'rope', 'the rail opens on the rope lesson');
-  assert.equal(tutorialTrackerCaptionText(t.state), PREMISE,
-    'a muted pilot reads the 47-A premise in the tracker');
-  assert.equal(t.state.nav.waypoint.reason, TETHER_LINE,
-    'the captioned premise never replaces the actionable waypoint verb');
-  assert.ok(said.some((line) => line.text === PREMISE), 'tutorial audio still receives the premise');
-});
-
-test('caption timing is a 12s window, queued once, and never restarted by re-entering the lesson', () => {
-  const t = bootTutorial();
-  startAndReachTether(t);
-  const premise = captionById(t.state, 'premise');
-  assert.ok(premise);
-  assert.equal(premise.endAtS - premise.startAtS, 12, 'the caption is a twelve-second window');
-
-  assert.equal(tutorialTrackerCaptionText(t.state), PREMISE, 'visible at the window start');
-  t.state.simTime = premise.endAtS - 0.001;
-  assert.equal(tutorialTrackerCaptionText(t.state), PREMISE, 'visible just before the end');
-  t.state.simTime = premise.endAtS;
-  assert.equal(tutorialTrackerCaptionText(t.state), '', 'absent exactly at the end');
-
-  // Re-entering the same lesson must not append another premise record or restart its window.
-  const rope = BEATS.find((beat) => beat.key === 'rope');
-  t.state.onboarding.beatAction = rope.line;
-  t.sys._enterBeat(rope);
-  assert.equal(
-    t.state.onboarding.trackerCaptions.filter((rec) => rec.id === 'premise').length,
-    1,
-    'resuming the rope lesson reuses its one premise caption',
-  );
-  assert.equal(captionById(t.state, 'premise').endAtS, premise.endAtS,
-    're-entry does not restart the absolute caption window');
-});
-
-test('the production tracker painter writes, shows, and expires the caption on a minimal DOM', () => {
-  const t = bootTutorial();
-  startAndReachTether(t);
-  const line = fakeElement('div');
-
-  assert.equal(paintTutorialTrackerCaption(line, t.state), true);
-  assert.equal(line.textContent, PREMISE);
-  assert.notEqual(line.style.display, 'none');
-  assert.equal(line.classList.contains('sf-mt-urgent'), false,
-    'a caption never inherits the objective deadline tone');
-
-  const premise = captionById(t.state, 'premise');
-  t.state.simTime = premise.endAtS;
-  assert.equal(paintTutorialTrackerCaption(line, t.state), false);
-  assert.equal(line.style.display, 'none', 'the expired caption is hidden');
-
-  const states = [
-    { label: 'inactive', mutate: (s) => { s.onboarding.active = false; } },
-    { label: 'finished', mutate: (s) => { s.onboarding.finished = true; } },
-    { label: 'hints-disabled', mutate: (s) => { s.settings.gameplay.tutorialHints = false; } },
-    { label: 'non-flight', mutate: (s) => { s.mode = 'station'; } },
-    { label: 'sealed Survival', mutate: (s) => { s.run = { kind: 'survival', phase: 'active' }; } },
-  ];
-  for (const entry of states) {
-    const state = {
-      simTime: premise.startAtS,
-      mode: 'flight',
-      settings: { gameplay: { tutorialHints: true } },
-      onboarding: { active: true, finished: false, trackerCaptions: [{ ...premise }] },
-    };
-    entry.mutate(state);
-    assert.equal(tutorialTrackerCaptionText(state), '', `${entry.label} state returns no caption`);
-  }
-});
-
-test('captions survive a save round-trip with absolute timestamps, and malformed records clear safely', () => {
-  const t = bootTutorial();
-  startAndReachTether(t);
-  const premise = captionById(t.state, 'premise');
-
-  const saved = JSON.parse(JSON.stringify(t.sys.serialize()));
-  assert.deepEqual(saved.trackerCaptions, [{
-    id: 'premise',
-    text: PREMISE,
-    startAtS: premise.startAtS,
-    endAtS: premise.endAtS,
-  }]);
-
-  const restored = bootTutorial();
-  restored.sys.deserialize(saved);
-  assert.deepEqual(restored.state.onboarding.trackerCaptions, saved.trackerCaptions,
-    'the restored caption keeps its original expiry instead of restarting');
-
-  // Missing field.
-  const noField = { ...saved };
-  delete noField.trackerCaptions;
-  restored.sys.deserialize(noField);
-  assert.deepEqual(restored.state.onboarding.trackerCaptions, [], 'a missing field defaults empty');
-
-  // Malformed field: unknown id, empty text, invalid timestamps, duplicate id, more than two.
-  restored.sys.deserialize({
-    ...saved,
-    trackerCaptions: [
-      { id: 'other', text: 'nope', startAtS: 1, endAtS: 2 },
-      { id: 'premise', text: '', startAtS: 1, endAtS: 2 },
-      { id: 'premise', text: PREMISE, startAtS: 3, endAtS: 3 },
-      { id: 'premise', text: PREMISE, startAtS: 4, endAtS: 16 },
-      { id: 'premise', text: 'second copy', startAtS: 4, endAtS: 20 },
-      { id: 'weapon', text: WEAPON, startAtS: 16, endAtS: 28 },
-      { id: 'weapon', text: 'third copy', startAtS: 40, endAtS: 50 },
-    ],
-  });
-  assert.deepEqual(restored.state.onboarding.trackerCaptions, [
-    { id: 'premise', text: PREMISE, startAtS: 4, endAtS: 16 },
-    { id: 'weapon', text: WEAPON, startAtS: 16, endAtS: 28 },
-  ], 'only known, valid, deduplicated records survive, capped at two');
-
-  const finished = Object.create(onboarding);
-  finished.state = { onboarding: { active: false, finished: true } };
-  assert.equal(finished.serialize(), null, 'a finished tutorial still serializes to null');
+  assert.equal(t.state.nav.waypoint.reason, TETHER_LINE, 'the waypoint carries the verb and its live key');
+  assert.equal(said.some((line) => line.text === PREMISE), false, 'the old premise line is gone');
+  assert.equal(tutorialTrackerCaptionText(t.state), '', 'no tracker caption competes with the verb');
 });
 
 test('news records the headline and emits news:headline while the tutorial keeps the floor silent', () => {

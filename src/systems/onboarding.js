@@ -329,7 +329,7 @@ export const BEATS = [
     line: 'Rope the loose rock.',
     followups: [
       { on: 'target:acquired', line: 'Rope it.' },
-      { on: 'tether:latched', line: 'Press the Rope key again to let go.' },
+      { on: 'tether:latched', line: 'Rope again — let go.' },
       { on: 'tether:nearBreak', line: 'Ease off. Let the line settle.' },
     ],
     done: 'tether:released',
@@ -341,7 +341,7 @@ export const BEATS = [
     key: 'raider',
     line: 'Rope the raider or fly away.',
     followups: [
-      { on: 'raid:latched', line: 'Swing it at the rock. Press the Rope key again to let go.' },
+      { on: 'raid:latched', line: 'Swing it at the rock. Rope again — let go.' },
     ],
     done: 'raidKill',
   },
@@ -403,28 +403,29 @@ const TAUGHT_VERB_LINE_ACTIONS = Object.freeze({
   },
   rope: (state, line) => latchTaughtLine(state, line),
   'rope:target:acquired': (state, line) => latchTaughtLine(state, line),
-  // The Line key is a plain toggle (owner 2026-12-13): press to latch, press again to let go.
+  // The Rope key is a plain toggle (owner 2026-12-13): press to latch, press again to let go.
+  // The line is the live glyph and the verb, nothing else: '[F] again — let go.'
   'rope:tether:latched': (state) => {
     const key = verbBindingLabel(state, 'tether');
-    return key ? `Press ${key} again to let go.` : null;
+    return key ? `[${key}] again — let go.` : null;
   },
   raider: (state) => {
     const latch = taughtLatchKey(state);
-    return latch ? `Rope the raider (${latch}) or fly away.` : null;
+    return latch ? `Rope the raider [${latch}] or fly away.` : null;
   },
   // The Raider on the line: swing it at the rock and let go; it flies on its own swing. Touch
   // names the Rope button, the other devices the live Rope key.
   'raider:raid:latched': (state) => {
     const device = state?.input?.promptDevice || getPromptDevice();
-    if (device === 'touch') return 'Swing it at the rock. Tap Rope again to let go.';
+    if (device === 'touch') return 'Swing it at the rock. Rope again — let go.';
     const key = taughtLatchKey(state, device);
-    return key ? `Swing it at the rock. Press ${key} again to let go.` : null;
+    return key ? `Swing it at the rock. [${key}] again — let go.` : null;
   },
 });
 
 function latchTaughtLine(state, line) {
   const key = taughtLatchKey(state);
-  return key ? `${line} (${key})` : line;
+  return key ? `${line} [${key}]` : line;
 }
 
 /** The beat line with its taught control's live key appended, or the line unchanged. */
@@ -450,32 +451,9 @@ const RESCUE_GATE_ROUTE = Object.freeze({
 // behind the retired gun and flight drills; the raider beat teaches the same throw, so the
 // opening rescue is the swing alone.
 const RESCUE_PREREQ_ROUTE = Object.freeze({ swing: 'rope' });
-// Cold-open premise (spec2/03 B0 "no modal"): the tutorial voice frames the 47-A contract at the
-// opening beat rather than via a modal. This carries the 47-A intent that the intro card used to own.
-const COLD_OPEN_PREMISE = 'The contract says one weight. Your scale says another.';
-// A captioned opening: the one-line hook and the weapon hint also live briefly in the existing
-// objective tracker, because a muted pilot must still be able to read the premise. Captions are
-// queued in simulation time and never replace the actionable objective.
-const TRACKER_CAPTION_S = 12;
-const TRACKER_CAPTION_IDS = new Set(['premise', 'weapon']);
-
-function sanitizeTrackerCaptions(raw) {
-  const out = [];
-  if (!Array.isArray(raw)) return out;
-  for (const rec of raw) {
-    if (!rec || typeof rec !== 'object') continue;
-    const id = rec.id;
-    if (!TRACKER_CAPTION_IDS.has(id)) continue;
-    const text = typeof rec.text === 'string' ? rec.text : '';
-    const startAtS = Number(rec.startAtS);
-    const endAtS = Number(rec.endAtS);
-    if (!text || !Number.isFinite(startAtS) || !Number.isFinite(endAtS) || !(endAtS > startAtS)) continue;
-    if (out.some((kept) => kept.id === id)) continue;
-    out.push({ id, text, startAtS, endAtS });
-    if (out.length >= 2) break;
-  }
-  return out;
-}
+// The opening has no premise line of its own: KAEL's radio line (story cold start, t=0) is the
+// first voice, already captioned on comms, and the rail's rope instruction is the first command
+// (PLAY-ONE-OPENER). The tracker caption channel that carried the old premise is gone with it.
 
 export const ONBOARDING_OBJECTIVE_MARKER = Object.freeze({
   markerKind: 'mission-objective',
@@ -1579,7 +1557,6 @@ export const onboarding = {
       rangeOpenedFromPromptAt: null,
       rangeFunnel: null,
       rangePromptRungId: null,
-      trackerCaptions: [],        // bounded { id, text, startAtS, endAtS } — tutorial lifetime only
       // Row 546: one situation per power inside the first ten minutes. Plain JSON so a save in
       // the window resumes the ladder instead of replaying it.
       powerSit: normalizePowerSit(null),
@@ -1753,7 +1730,6 @@ export const onboarding = {
       recommendedMissionId: ob.recommendedMissionId != null ? ob.recommendedMissionId : null,
       // A job taken mid-rail waits here and is handed over by _finish(); older saves simply lack it.
       deferredMissionId: ob.deferredMissionId != null ? ob.deferredMissionId : null,
-      trackerCaptions: sanitizeTrackerCaptions(ob.trackerCaptions),
     };
   },
 
@@ -1821,8 +1797,6 @@ export const onboarding = {
       }
     }
     ob.deferredMissionId = d.deferredMissionId != null ? d.deferredMissionId : null;
-    // Absolute simulation timestamps survive: a restored caption resumes its window, never restarts it.
-    ob.trackerCaptions = sanitizeTrackerCaptions(d.trackerCaptions);
     ob.rescue = restoreRescueRecord(d.rescue);
     ob.raid = railRecord(d.raid);
     // The missing-three rail is gone: a save parked on one of its verbs must not keep that
@@ -2005,11 +1979,6 @@ export const onboarding = {
   // EVERY first-hour tutorial line passes through here so the check can audit text overlap at one
   // place. Emits on the 'tutorial' tier (toast kind 'info'). Updates the silence-gate clock.
   _sayTutorial(text, { visual = true } = {}) {
-    // Keep the audited public signature literal; the optional caption id rides the same options
-    // object without changing the shape the first-hour audit reads.
-    const trackerCaptionId = arguments[1] && arguments[1].trackerCaptionId != null
-      ? arguments[1].trackerCaptionId
-      : null;
     if (!text || this.state.physicsVenueSession === true || isRacingCorridorSession(this.state)) return;
     this._lastTextAtS = this.state.simTime || 0;
     // Record for the one-voice audit: { atS, text } appended to a session log on state.onboarding.
@@ -2017,28 +1986,8 @@ export const onboarding = {
     if (ob) {
       if (!Array.isArray(ob.tutorialLog)) ob.tutorialLog = [];
       ob.tutorialLog.push({ atS: this._lastTextAtS, text });
-      // Captions are a separate, muted-safe channel beside the objective. Enqueue once per ID for
-      // the rail's whole lifetime (expired records still block a replay), and start after the
-      // previous caption's window so two authored lines can never erase each other.
-      if (TRACKER_CAPTION_IDS.has(trackerCaptionId)) {
-        if (!Array.isArray(ob.trackerCaptions)) ob.trackerCaptions = [];
-        if (!ob.trackerCaptions.some((rec) => rec && rec.id === trackerCaptionId)) {
-          let lastCaptionEndAtS = 0;
-          for (const rec of ob.trackerCaptions) {
-            if (rec && Number.isFinite(rec.endAtS)) lastCaptionEndAtS = Math.max(lastCaptionEndAtS, rec.endAtS);
-          }
-          const startAtS = Math.max(this.state.simTime || 0, lastCaptionEndAtS);
-          ob.trackerCaptions.push({
-            id: trackerCaptionId,
-            text,
-            startAtS,
-            endAtS: startAtS + TRACKER_CAPTION_S,
-          });
-          if (ob.trackerCaptions.length > 2) ob.trackerCaptions.length = 2;
-        }
-      }
     }
-    this.bus.emit('tutorial:say', { text, atS: this._lastTextAtS, captionId: trackerCaptionId });
+    this.bus.emit('tutorial:say', { text, atS: this._lastTextAtS });
     // A matching onboarding waypoint already exposes this command through the persistent,
     // accessible HUD objective. Keep the canonical tutorial event (audio/audit/story cadence) but
     // do not repeat the exact imperative on the transient top-center visual floor.
@@ -2079,12 +2028,6 @@ export const onboarding = {
     // First-run opening line owns the screen until its fade has completed. The page emits
     // ui:firstRunSplash:active/done on the bus; the worker never reads the page's DOM.
     if (nextIndex === 0 && this._firstRunSplashPending) return;
-    if (nextIndex === 0) {
-      // Cold-open: frame the 47-A contract as the rail claims its first beat (replaces the old
-      // intro modal's headline intent, spec2/03 B0 "no modal"). The caption id rides tutorial:say
-      // so story can schedule Kessler's B0 line ~4 s later through the ordinary comms queue.
-      this._sayTutorial(COLD_OPEN_PREMISE, { visual: false, trackerCaptionId: 'premise' });
-    }
     // Silence gate: the previous beat must have DONE'd AND ≥SILENCE_S passed since the last text.
     if (nextIndex > 0) {
       const prev = BEATS[nextIndex - 1];
@@ -2516,10 +2459,8 @@ export const onboarding = {
     ob.active = false; // tutorial mode ends permanently (spec2/03 B5)
     ob.currentBeat = FREE_BEAT_INDEX;
     ob.beatAction = '';
-    // Captions live only for the tutorial's lifetime.
-    if (Array.isArray(ob.trackerCaptions)) ob.trackerCaptions.length = 0;
     this._clearObjectiveWaypoint();
-    // Tell the story system the tutorial is over so it can release the deferred cold-start voice.
+    // Tell the story system the rail has handed over, so Kessler can name the one live job.
     this.bus.emit('tutorial:finished', {});
     // The HUD mission tracker is the one persistent objective owner after B5. Retire this tutorial
     // panel so story prose cannot compete with verb + destination + radar-marker guidance.
@@ -4352,7 +4293,6 @@ export const onboarding = {
       swing.pendingAtS = null;
       swing.pendingLesson = null;
     }
-    if (Array.isArray(ob.trackerCaptions)) ob.trackerCaptions.length = 0;
     ob.beatAction = line;
     this._clearObjectiveWaypoint();
     this._sayTutorial(line);
