@@ -103,16 +103,6 @@ function herobeat(ctx) {
   ], holdFrames: 8, victimId: victim.id, focus: { x: victim.pos.x, z: victim.pos.z } };
 }
 
-/** The chase (third-person) view the wheel glides into: the same tick, the eye behind the hull. */
-function chaseView({ state }) {
-  state.settings ||= {};
-  state.settings.gameplay = { ...(state.settings.gameplay || {}), steeringView: 'racing', steeringViewChosen: true };
-  // The wheel's own route: the flight-local view the zoom stop selects.
-  state.camera ||= {};
-  state.camera.zoomView = 'racing';
-  return { events: [], holdFrames: 0 };
-}
-
 /** An ordinary gun hit on the nearest enemy hull: the settled damage receipt the router publishes
  *  (hull layer, measured contact on the struck flank, the round's travel). The photograph lands
  *  inside the 50 ms hold, so the struck-side light and the reflected sparks are both live. */
@@ -846,7 +836,6 @@ function nestBaffle(ctx) {
 
 export const STAGES = Object.freeze({
   'nest-baffle': nestBaffle,
-  'chase-view': chaseView,
   gunhit,
   'rock-interior-bay': (c) => rockInteriorHero(c, 'place_rockint_bay_frame'),
   'rock-interior-baffle': (c) => rockInteriorHero(c, 'place_rockint_baffle_wall'),
