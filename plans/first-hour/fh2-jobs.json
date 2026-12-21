@@ -1,5 +1,11 @@
 {
   "assignments": [
+    {"id":"FX-DAMAGE-SHOWS-steps","scope":"foundation","direction":"You can see how hurt a ship is by looking at it (in steps, from the 21 December job audit)","parts":["FX-DAMAGE-SHOWS-SCORCH","FX-DAMAGE-SHOWS-EMBER"]},
+    {"id":"FX-SPEED-READ-steps","scope":"foundation","direction":"Going fast looks fast (in steps, from the 21 December job audit)","parts":["FX-SPEED-READ-STREAK","FX-SPEED-READ-LAUNCH"]},
+    {"id":"FX-SECTOR-WONDER-steps","scope":"foundation","direction":"Every sector has one thing you can see from the gate and fly to (in steps, from the 21 December job audit)","parts":["FX-SECTOR-WONDER-CROWN","FX-SECTOR-WONDER-POUR"]},
+    {"id":"FX-LOAD-SHOWS-steps","scope":"foundation","direction":"You can see what a ship carries and what is bolted to it (in steps, from the 21 December job audit)","parts":["FX-LOAD-SHOWS-PODS","FX-LOAD-SHOWS-HEAVY"]},
+    {"id":"PLAY-SALVAGE-BY-HAND-steps","scope":"foundation","direction":"Salvage with your hands, not by holding a beam (in steps, from the 21 December job audit)","parts":["PLAY-SALVAGE-BY-HAND-CRACK","PLAY-SALVAGE-BY-HAND-BEAM-HALF","PLAY-SALVAGE-BY-HAND-REAL-MASS"]},
+    {"id":"STRUCT-CUT-DOORLESS-MODES-steps","scope":"foundation","direction":"Modes with no door are deleted (in steps, from the 21 December job audit)","parts":["STRUCT-CUT-DOORLESS-MODES-DOOR","STRUCT-CUT-DOORLESS-MODES-SYSTEMS"]},
     {"id":"STRUCT-SPLIT-VFX-steps","scope":"foundation","direction":"vfx.js becomes a short host and a folder of owners (in steps, from the 21 December job audit)","parts":["STRUCT-SPLIT-VFX-HANDLERS-COMBAT","STRUCT-SPLIT-VFX-HANDLERS-WORLD","STRUCT-SPLIT-VFX-UPDATES","STRUCT-SPLIT-VFX-BUILDERS"]},
     {"id":"CONTENT-CARDS-DO-steps","scope":"foundation","direction":"Every level-up card changes what the ship does (in steps, from the 21 December job audit)","parts":["CONTENT-CARDS-DO-TABLE","CONTENT-CARDS-DO-ROOM-LAGRANGE","CONTENT-CARDS-DO-ROOM-CRYO"]},
     {"id":"STRUCT-ONE-VOICE-steps","scope":"foundation","direction":"One owner decides what speaks: one line at a time, by rank (in steps, from the 21 December job audit)","parts":["STRUCT-ONE-VOICE-CENTRE","STRUCT-ONE-VOICE-LESSON","STRUCT-ONE-VOICE-TALLY"]},
@@ -52795,6 +52801,7 @@
     },
     {
       "id": "FX-LOAD-SHOWS",
+      "supersededBy": "FX-LOAD-SHOWS-PODS",
       "board": "art",
       "title": "You can see what a ship carries and what is bolted to it",
       "domain": "FX",
@@ -52829,12 +52836,14 @@
       ],
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
-        "Row edit 21 Dec: changed by docs/worldbuilding/sheets/ships/hull-sheets.md section 7 (Changes to existing rows)."
+        "Row edit 21 Dec: changed by docs/worldbuilding/sheets/ships/hull-sheets.md section 7 (Changes to existing rows).",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): split into FX-LOAD-SHOWS-PODS, FX-LOAD-SHOWS-HEAVY (Three ideas in a 120-minute row with no files that fit: fitted verb modules are already drawn (RC-37 fittedModuleMounts) and the hull-specific fittings are their own rows (FX-HITCH-DRUM, FX-SHIV-BURNER, FX-HAWSER-TWIN-WINCH); the \"-N% thrust\" text lives only in the market trade preview (src/ui/market/tradeLogic.js:692). Whole-ship hulls have no pod mounts, so pods are drawn as children of the ship group. Split into pods by cargo band, then handling that reads the load). Audit 21 Dec: only the Pelican gets pod racks here (the table is keyed by ship def, so other haulers are one row each later). Fittings are covered by RC-37 and the hull fitting rows."
       ],
       "outcome": "A loaded hauler wears its cargo as pods along the hull and handles like it. A fitted winch, turret or relic is a part you can point at. An enemy with a full hold is visibly worth robbing."
     },
     {
       "id": "PLAY-SALVAGE-BY-HAND",
+      "supersededBy": "PLAY-SALVAGE-BY-HAND-CRACK",
       "board": "design",
       "title": "Salvage with your hands, not by holding a beam",
       "domain": "PLAY",
@@ -52871,7 +52880,8 @@
         "FND:PLAY-SALVAGE-BY-HAND"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): split into PLAY-SALVAGE-BY-HAND-CRACK, PLAY-SALVAGE-BY-HAND-BEAM-HALF, PLAY-SALVAGE-BY-HAND-REAL-MASS (Crack, beam rebalance and crate mass are three ideas across three owners, and none of the files were named. Wrecks already take impact deltaV and shed chips in aftermathWrecks._shedChipsFromWreck using IMPACT_TEAROFF_LAW (hullFracture.js:1153, heavyDeltaV 34); the crack hooks there. Each step moves replays, so they chain). Audit 21 Dec: the cracked wreck spills its salvage as ropeable, boxable pods (Rope and telekinesis already act on them); a separate \"rope a panel off\" verb is not specced. Cracked state is not saved beyond what wreck markers already keep."
       ],
       "outcome": "A wreck comes apart the way you take it apart: ram or throw a rock to crack it, rope a panel and pull it off, box the loose cores with telekinesis and carry them. The beam still works; it is the slow way."
     },
@@ -53304,6 +53314,7 @@
     },
     {
       "id": "FX-DAMAGE-SHOWS",
+      "supersededBy": "FX-DAMAGE-SHOWS-SCORCH",
       "board": "art",
       "title": "You can see how hurt a ship is by looking at it",
       "domain": "FX",
@@ -53339,12 +53350,14 @@
       ],
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
-        "Row edit 21 Dec: changed by docs/worldbuilding/sheets/ships/hull-sheets.md section 7 (Changes to existing rows)."
+        "Row edit 21 Dec: changed by docs/worldbuilding/sheets/ships/hull-sheets.md section 7 (Changes to existing rows).",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): split into FX-DAMAGE-SHOWS-SCORCH, FX-DAMAGE-SHOWS-EMBER (The premise that a hurt ship never changes is false at HEAD: one damage ladder (bodyDamageTier, src/render/vfx/bodyHitRead.js:26, at 60/30/10 %) already drives damage smoke (vfx.js _emitDamageSmoke ~:16554), and shipDamage.js attachDamageStateDriver already displaces armour and sheds secondary parts on authored hulls. A second 70/40/15 ladder would fight it. What is missing is the struck-point scorch and the glowing seams; each is its own step on the existing ladder). Audit 21 Dec: the existing 60/30/10 ladder is kept (smoke, peeled armour and shed parts already exist); the row's 70/40/15 numbers are dropped so there is one ladder. Not specced: a per-hull \"first part to go\" at 70 % (needs part names per hull GLB) and carrying wear onto the wreck."
       ],
       "outcome": "A ship that has taken hits wears them: scorch where it was struck, then glowing seams, then plates peeled open and a smoke trail. The pilot reads a wounded enemy across the room, and their own hull tells the same story."
     },
     {
       "id": "FX-SPEED-READ",
+      "supersededBy": "FX-SPEED-READ-STREAK",
       "board": "art",
       "title": "Going fast looks fast",
       "domain": "FX",
@@ -53379,7 +53392,8 @@
         "FND:FX-SPEED-READ"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): split into FX-SPEED-READ-STREAK, FX-SPEED-READ-LAUNCH (Four effects in one 100-minute row, two of which exist: src/render/parallaxLayers.js already has FAR/MID/NEAR/DRIFT bands (near debris already slides against far stars) and the plume already scales with thrust. What is missing is speed streaks on the near dust and a Rope-launch burst. \"Cruise\" was unnamed: taken from hullDustWake.js WAKE_ENGAGE_SPEED_RATIO 0.55 / WAKE_FULL_SPEED_RATIO 1.05. The Rope launch event is massline:selfSling (masslineThrow.js:187)). Audit 21 Dec: parallax depth and the plume stretch already exist and are not rebuilt. A gate throw has no event of its own, so only the Rope self-sling gets the burst."
       ],
       "outcome": "At speed, dust streaks past the hull, near debris slides against far stars, the plume stretches, and a Rope launch punches a brief tunnel of streaks. Slowing down, the world settles."
     },
@@ -53425,6 +53439,7 @@
     },
     {
       "id": "FX-SECTOR-WONDER",
+      "supersededBy": "FX-SECTOR-WONDER-CROWN",
       "board": "art",
       "title": "Every sector has one thing you can see from the gate and fly to",
       "domain": "FX",
@@ -53463,7 +53478,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
         "Row edit 21 Dec: changed by docs/worldbuilding/sheets/worlds/sector-play.md section 4 (Changes to existing rows).",
-        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.deep-places.md (changes to existing rows)."
+        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.deep-places.md (changes to existing rows).",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): split into FX-SECTOR-WONDER-CROWN, FX-SECTOR-WONDER-POUR (Several wonders in one art row, one of them simulation (a thrown body is lost in the Pour) with no sim file named. No position, model or numbers were given. The Mill is already SIM-THE-MILL. Scoped to Vesta: a model plus landmark (world recipe 4), then the Pour as a Vesta-only plant on the engine board. Position from the dir.deep-places.md fallback POUR (1900, -500)). Audit 21 Dec: the Ceres Mill is SIM-THE-MILL; \"each other sector gets the wonder its canon names\" is not specced here and needs its own rows per sector."
       ],
       "outcome": "Ceres has the Cathedral, and at its mouth the Mill: mined-out rock halves grinding past each other with a gap that opens once a turn. Vesta has the Furnace Crown, and off its lip the Pour: a river of slag falling into the dark below the lane. Each other sector gets the wonder its canon names."
     },
@@ -54263,6 +54279,7 @@
     },
     {
       "id": "STRUCT-CUT-DOORLESS-MODES",
+      "supersededBy": "STRUCT-CUT-DOORLESS-MODES-DOOR",
       "board": "engine",
       "title": "Modes with no door are deleted",
       "domain": "STRUCT",
@@ -54300,21 +54317,22 @@
         "FND:STRUCT-CUT-DOORLESS-MODES"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): split into STRUCT-CUT-DOORLESS-MODES-DOOR, STRUCT-CUT-DOORLESS-MODES-SYSTEMS (src/ui/mainMenu.js and src/ui/pause.js do not exist (real: src/ui/screens/mainMenu.js, src/ui/screens/pause.js). The league and gallery run only on the Adventure table (schedule.js:156-157), not every mode, and their only door is the dev Physics challenges screen, which goes with them. Split into the door (UI) and the systems; only the factory tables, the UI files and the venue screens import these modules, so each step fits. The racing part cannot be cut as written (see cannotFix)). Audit 21 Dec: the Circuits racing board is not cut here. The racing HUD the six speed jobs use hands every finished race to the raceBoard result screen (racingHud.js:194, pinned by test/racing-hud-crucible-gate.test.mjs:265); line trials and race levels record medals through racingCareer.js (test/u-line-trials.test.mjs); newGameBoot applies racingLoadouts, which reads the racing career. Deciding what a finished speed job shows instead of the board is the lead's call. Many systems still read state.physicsVenueSession (newGameBoot, simReadModel, mining, onboarding and others); after these steps it is never set, so those reads are dead and go in the next tidy batch."
       ],
       "outcome": "Nothing a player can reach disappears. The racing board, the kinetic league and the orbital gallery, which no menu opens, stop running in the background of every session and their code leaves the game."
     },
     {
       "id": "STRUCT-SWARM-LEFTOVERS",
       "board": "engine",
-      "title": "The cut Swarm systems are gone from the code and the screens",
+      "title": "Swarm screens stop showing the Hangar bounty",
       "domain": "STRUCT",
       "lane": "struct",
       "phase": "checkpoint",
       "wave": 40,
       "priority": 32,
       "seat": "astra-high",
-      "budgetMin": 100,
+      "budgetMin": 60,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
@@ -54322,25 +54340,20 @@
         "PLAY-BETWEEN-RUNS"
       ],
       "files": [
-        "src/data/swarmHangar.js",
         "src/ui/screens/crucible.js",
-        "src/ui/crucibleLaunch.js",
-        "src/systems/survivalRecords.js",
-        "src/render/siteBankPlateVisual.js",
-        "src/render/visualFactory.js",
-        "src/render/swarmFortifyVisuals.js",
         "src/ui/screens/mainMenu.js",
-        "src/data/swarmThreats.js"
+        "src/data/swarmThreats.js",
+        "src/ui/crucibleLaunch.js"
       ],
       "tests": [
-        "test/swarm-depth.test.mjs",
+        "test/crucible-swarm-screens.test.mjs",
         "test/swarm-threat-wagers.test.mjs",
-        "test/swarm-win.test.mjs",
-        "test/arcade-retire.test.mjs"
+        "test/crucible-results.test.mjs",
+        "test/rig-no-old-screens.test.mjs"
       ],
       "player": "Run Over no longer shows a Hangar row or 'Hangar +N cr'. Nothing else a player sees changes.",
-      "design": "The Swarm Hangar, Fortify and the older Boss Circuit are cut for version 1 and survive as fragments. Remove them: the Hangar data file (src/data/swarmHangar.js, whose ranks nothing reads), the Run Over Hangar row and 'Hangar +N cr' (src/ui/screens/crucible.js:4895 and :5355; PLAY-BETWEEN-RUNS owns that plate, so land after it), the 'delete launchSetup.swarmPerks' cleanup (crucibleLaunch.js:326), the hangar bank in survivalRecords.js once a migration drops the stored field, every Fortify module and menu entry, and the older Boss Circuit with its unlock rows (keep the newer Circuit only if a door on the ordinary route opens it; otherwise delete it as well and say so). Profile saves keep loading: a migration ignores the removed fields, proven with an old-profile fixture. Delete the tests and docs that describe only the removed systems.\nDirector 21 Dec (plans/first-hour/briefs/dir.yard-ladder.md): One exception when deleting the Fortify files: `buildSiteBankPlateVisual` (the claim's Bank Plate body) lives in src/render/swarmFortifyVisuals.js (~:545) and is called from src/render/visualFactory.js (~:9028, imported at :3). Move that function and the `makeHardware('reflector_fin')` geometry it uses into a new src/render/siteBankPlateVisual.js, point visualFactory.js at it, then delete swarmFortifyVisuals.js; otherwise every Bank Plate on a claim renders as a bare beacon. The yard defences are hazard totems and read nothing from Fortify.\nDirector 21 Dec (plans/first-hour/briefs/dir.swarm-meta.md): also delete the Threat bounty readout (`Banked Bounty ×…` in `openSwarmRunCard`, src/ui/screens/mainMenu.js ~:475) unless PLAY-KILN-DARE-SLIP has already replaced that popup; the hangar bounty banking path stays this row's job. In src/data/swarmThreats.js `thin_purse` is no longer offered (an old launch or share code carrying it still loads and plays it) and the `bounty` fields stop being shown or paid; `SWARM_AFFIXES` and the pressure, speed and elite fields stay, read by the set dares.",
-      "check": "own-tree: the crucible and profile tests the inserter lists plus the old-profile fixture; --walk Run Over; node scripts/check-src-reachability.mjs shows no new orphan.",
+      "design": "Screens only; the bank, the hull rack and Fortify stay until their own rows. src/ui/screens/crucible.js: remove the Run Over sentence '... cr added to the Swarm hangar' (~:4527) and the hangar chest readout (~:5408-5440, result.hangarBounty). src/ui/screens/mainMenu.js openSwarmRunCard (~:475): delete the 'Banked Bounty x...' total line (~:488-493) unless PLAY-KILN-DARE-SLIP has already replaced the popup. src/data/swarmThreats.js: thin_purse gets `offered: false` and the threat picker skips it (an old launch or share code carrying it still loads and plays it; runShareCode.js:352 is unchanged); the bounty numbers are no longer shown anywhere (swarmThreatBountyMult stays for settlement until the bank row). src/ui/crucibleLaunch.js: drop the dead `delete launchSetup.swarmPerks` (~:321).",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/screens/crucible.js,src/ui/screens/mainMenu.js,src/data/swarmThreats.js,src/ui/crucibleLaunch.js -- node --test --test-concurrency=1 test/crucible-swarm-screens.test.mjs test/swarm-threat-wagers.test.mjs test/crucible-results.test.mjs test/rig-no-old-screens.test.mjs; node scripts/ui-bench.mjs --shot=run-over,swarm-run-card --walk, open both PNGs: no hangar or bounty line.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -54349,7 +54362,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
         "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.yard-ladder.md section 7 (Changes to existing rows).",
-        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.swarm-meta.md (Changes to existing rows)."
+        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.swarm-meta.md (Changes to existing rows).",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Audit 21 Dec: narrowed to the screens. The Hangar bank (hull ownership via hangar.ownedHulls -> installRunHulls, the partial bank, the door hull rack at crucible.js :1687-1930) and Fortify (the floor wall gun is a Fortify device) are live systems, not fragments; each needs its own row with a design call. SIM-SWARM-TERMS depends on this row and is unaffected by the narrowing."
       ],
       "outcome": "Run Over no longer shows a Hangar row or 'Hangar +N cr'. Nothing else a player sees changes."
     },
@@ -54497,7 +54511,7 @@
         "replays"
       ],
       "dependsOn": [
-        "PLAY-SALVAGE-BY-HAND"
+        "PLAY-SALVAGE-BY-HAND-REAL-MASS"
       ],
       "files": [
         "src/systems/mining.js",
@@ -64866,7 +64880,7 @@
         "test/kit.test.mjs"
       ],
       "player": "You can hear each Pit boss attack coming before you see it land: the Maw's two iron bells before a broadside, the Foreman's sheet-metal wobble, the Yardmaster's warning bell, the Anvil's three hammer rings, the Regent's furnace draw.",
-      "design": "Brief plans/first-hour/briefs/dir.bosses.md D3 and the Sound column of the attack tables in B1, C2, C3, C4, C5. Recipe: docs/BUILD_RECIPES.md world recipe 9 (sound cue).\n1. Move src/audio/ironKrakenAudio.js to src/audio/bossTellAudio.js (git mv) and generalise it: replace SCORES, ATTACKS and CHARGE_RATE (:5-7) with one frozen table BOSS_TELL_VOICES keyed by encounterId, each { beats: { <beatId>: { charge: <recipeId>, attack: <recipeId>, rate } } }. The two Iron Kraken scores keep their rows exactly as today (charge sfx_kraken_charge with today's rates, today's attack recipes). Look the fight up with state.capitalBossEncounters.fights[payload.fightId] (what ironKrakenPresentationFightById does first, src/data/ironKrakenPresentation.js:40). Same listeners: capitalBoss:telegraph starts the charge voice once per cast, capitalBoss:attack plays the attack, capitalBoss:telegraphEnd and capitalBoss:countered cut the charge. Export bindBossTellAudio; in src/audio/audioSystem.js update the three lines that name it (git grep -n \"ironKrakenAudio\\|IronKrakenAudio\" -- src/audio: the import, rt._ironKrakenAudioDispose = bindIronKrakenAudio(this) and the dispose pair; STRUCT-SPLIT-AUDIO, a dependency, leaves them in audioSystem.js but moves their line numbers). Rewrite test/iron-kraken-audio.test.mjs to import the new module (message: \"boss tells live in bossTellAudio\").\n2. Rows (recipe ids sfx_tell_<boss>_<sound>_charge and sfx_tell_<boss>_<sound>_hit; one recipe per sound below, shared where the sound is shared): capital_boss_hulk: sounding_shot ping; port_battery, starboard_battery, last_port, last_starboard bells; stern_check steam; keelbreaker roar; crossing_fire bells. capital_boss_foreman: prow_check wobble; mirror_echo reverse; charge_lane, last_charge shriek; stern_vent steam; crossing_plate scrape. capital_boss_crane: container_volley bell; lane_sweep horn; crane_hammer winch; counterweight hum. capital_boss_anvil: plate_volley hammer; rivet_sweep rivets; bulwark_ring groan; last_weight scrape. capital_boss_regent: crown_check clank; furnace_beam, last_beam roar; rim_check clank; crossing_beam roar; feed_pull draw; slag_sweep pour; furnace_burst whump.\n3. Recipes in src/data/audioRecipes.js, oscillator and noise_filtered only, the shapes already in the file (the sfx_champion_arrive layered recipe at :4645 and the sfx_rope_throw_whoosh noise recipe above it are the models). Charge: length 2.6 s (the longest locked tell; the voice is cut on telegraphEnd, so one length serves every beat), pitch or filter rising by a fifth across its first 1.5 s and holding after, gain 0.6. Hit: 0.25 s, same family, gain 0.75. Timbre per boss (brief D3): Maw struck iron, square wave lowpass 900 Hz, roots 110 Hz; Foreman sheet metal, noise bandpass 1,400 Hz; Yardmaster bells, sine 880 Hz plus the cab horn as two square notes 220 Hz and 293.7 Hz; Anvil hammer, square 220 Hz with 0.05 s decay pulses; Regent furnace roar, brown noise lowpass 600 Hz.\n4. Captions in src/audio/recipeCaptions.js for every charge recipe, 4 words or fewer: ping 'Rangefinder ping.', bells 'Broadside winding up.', steam 'Vent hissing.', roar 'Engines roaring.', wobble 'Metal flexing.', reverse 'Your gun, backwards.', shriek 'Drive shrieking.', scrape 'Plates scraping.', bell 'Warning bell.', horn 'Shift horn.', winch 'Winch whining.', hum 'Counterweight humming.', hammer 'Hammer on steel.', rivets 'Rivets pinging.', groan 'Deep groan.', clank 'Gears clanking.', draw 'Furnace drawing.', pour 'Slag pouring.', whump 'Furnace building.'\n5. New test test/boss-tell-voices.test.mjs: every BOSS_TELL_VOICES beat id exists in its score's beats; every recipe id exists in the recipe table and every charge recipe has a caption; a telegraph then an attack for capital_boss_anvil plate_volley plays one charge and one attack.",
+      "design": "Brief plans/first-hour/briefs/dir.bosses.md D3 and the Sound column of the attack tables in B1, C2, C3, C4, C5. Recipe: docs/BUILD_RECIPES.md world recipe 9 (sound cue).\n1. Move src/audio/ironKrakenAudio.js to src/audio/bossTellAudio.js (git mv) and generalise it: replace SCORES, ATTACKS and CHARGE_RATE (:5-7) with one frozen table BOSS_TELL_VOICES keyed by encounterId, each { beats: { <beatId>: { charge: <recipeId>, attack: <recipeId>, rate } } }; every new beat uses rate 1 (its pitch is in its recipe). The two Iron Kraken scores keep their rows exactly as today (charge sfx_kraken_charge with today's rates, today's attack recipes). Look the fight up with state.capitalBossEncounters.fights[payload.fightId] (what ironKrakenPresentationFightById does first, src/data/ironKrakenPresentation.js:40). Same listeners: capitalBoss:telegraph starts the charge voice once per cast, capitalBoss:attack plays the attack, capitalBoss:telegraphEnd and capitalBoss:countered cut the charge. Export bindBossTellAudio; in src/audio/audioSystem.js update the three lines that name it (git grep -n \"ironKrakenAudio\\|IronKrakenAudio\" -- src/audio: the import, rt._ironKrakenAudioDispose = bindIronKrakenAudio(this) and the dispose pair; STRUCT-SPLIT-AUDIO, a dependency, leaves them in audioSystem.js but moves their line numbers). Rewrite test/iron-kraken-audio.test.mjs to import the new module (message: \"boss tells live in bossTellAudio\").\n2. Rows (recipe ids sfx_tell_<boss>_<sound>_charge and sfx_tell_<boss>_<sound>_hit; one recipe per sound below, shared where the sound is shared): capital_boss_hulk: sounding_shot ping; port_battery, starboard_battery, last_port, last_starboard bells; stern_check steam; keelbreaker roar; crossing_fire bells. capital_boss_foreman: prow_check wobble; mirror_echo reverse; charge_lane, last_charge shriek; stern_vent steam; crossing_plate scrape. capital_boss_crane: container_volley bell; lane_sweep horn; crane_hammer winch; counterweight hum. capital_boss_anvil: plate_volley hammer; rivet_sweep rivets; bulwark_ring groan; last_weight scrape. capital_boss_regent: crown_check clank; furnace_beam, last_beam roar; rim_check clank; crossing_beam roar; feed_pull draw; slag_sweep pour; furnace_burst whump.\n3. Recipes in src/data/audioRecipes.js, oscillator and noise_filtered only, the shapes already in the file (the sfx_champion_arrive layered recipe at :4666 and the sfx_rope_throw_whoosh noise recipe at :4644 are the models). Charge: length 2.6 s (the longest locked tell; the voice is cut on telegraphEnd, so one length serves every beat), pitch or filter rising by a fifth across its first 1.5 s and holding after, gain 0.6. Hit: 0.25 s, same family, gain 0.75. Timbre per boss (brief D3): Maw struck iron, square wave lowpass 900 Hz, roots 110 Hz; Foreman sheet metal, noise bandpass 1,400 Hz; Yardmaster bells, sine 880 Hz plus the cab horn as two square notes 220 Hz and 293.7 Hz; Anvil hammer, square 220 Hz with 0.05 s decay pulses; Regent furnace roar, brown noise lowpass 600 Hz.\n4. Captions in src/audio/recipeCaptions.js for every charge recipe, 4 words or fewer: ping 'Rangefinder ping.', bells 'Broadside winding up.', steam 'Vent hissing.', roar 'Engines roaring.', wobble 'Metal flexing.', reverse 'Your gun, backwards.', shriek 'Drive shrieking.', scrape 'Plates scraping.', bell 'Warning bell.', horn 'Shift horn.', winch 'Winch whining.', hum 'Counterweight humming.', hammer 'Hammer on steel.', rivets 'Rivets pinging.', groan 'Deep groan.', clank 'Gears clanking.', draw 'Furnace drawing.', pour 'Slag pouring.', whump 'Furnace building.'\n5. New test test/boss-tell-voices.test.mjs: every BOSS_TELL_VOICES beat id exists in its score's beats; every recipe id exists in the recipe table and every charge recipe has a caption; a telegraph then an attack for capital_boss_anvil plate_volley plays one charge and one attack.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/audio/bossTellAudio.js,src/audio/audioSystem.js,src/data/audioRecipes.js,src/audio/recipeCaptions.js,test/iron-kraken-audio.test.mjs,test/boss-tell-voices.test.mjs -- node --test test/boss-tell-voices.test.mjs test/iron-kraken-audio.test.mjs test/audio-recipe-integrity.test.mjs",
       "deletes": [
         "src/audio/ironKrakenAudio.js"
@@ -65043,8 +65057,8 @@
         "test/crowd-draw.test.mjs"
       ],
       "player": "Nothing changes by itself; this lets the Yardmaster, Foreman and Anvil hull rows give the Pit bosses their own bodies while the Adventure colossus and foremen keep theirs.",
-      "design": "Brief plans/first-hour/briefs/dir.bosses.md C2 to C4 Silhouette. Today a boss body's dressing comes from its enemy def (src/systems/enemySpawnSpec.js:336) or a law arena (lawArenaBossDressing, src/systems/waveMaterialization.js:105). The Pit's yardmaster, mirrorjaw_foreman and the_anvil defs are shared with Adventure, so the Pit hull must come from the capital score instead.\n1. A capital encounter may carry a top-level dressing: '<kind>' string (beside id; IRON_MAW.swarmMouth shows top-level extras are allowed). src/systems/waveMaterialization.js: export function swarmScoreDressing(req) returning { kind } when req.bossMode === 'swarm' && req.capitalBoss === true && typeof req.capitalEncounterId === 'string' and requireCapitalBossEncounter(req.capitalEncounterId).dressing is a string (the import exists at :23), else null. :305 becomes const bossDressing = lawArenaBossDressing(req.arenaId, req.enemyId, req.role) ?? swarmScoreDressing(req); (the request fields come from src/systems/survivalWave.js:1361-1366). The existing stamp at :564 does the rest.\n2. src/runtime/representativeCombatActors.js: the dressing code table (:55-61) carries a body's dressing across the worker; a kind not in it is dropped (code 0). Append, after the ENEMY_TYPES entries so existing codes keep their numbers, ...Object.values(CAPITAL_BOSS_ENCOUNTERS).flatMap(({ dressing }) => typeof dressing === 'string' ? [Object.freeze({ kind: dressing })] : []) (CAPITAL_BOSS_ENCOUNTERS from src/data/encounters/capital-boss.js).\n3. New test test/boss-hull-route.test.mjs: swarmScoreDressing returns null for an Adventure request, for a non-capital request and for an encounter with no dressing; with a stub encounter carrying dressing (pass the lookup as a second parameter, default requireCapitalBossEncounter) it returns { kind }; every dressing on a registered encounter has a non-zero code in the representative table.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/waveMaterialization.js,src/runtime/representativeCombatActors.js,test/boss-hull-route.test.mjs -- node --test test/boss-hull-route.test.mjs test/tidal-engine-boss-hull.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/systems/waveMaterialization.js,src/runtime/representativeCombatActors.js,test/boss-hull-route.test.mjs -- npm run -s check:sim:quick; node scripts/test-kit/own-tree.mjs --own=src/systems/waveMaterialization.js,src/runtime/representativeCombatActors.js,test/boss-hull-route.test.mjs -- node scripts/engine/behaviour-lock.mjs check (no replay may move; if one does, write down its name and hash and stop, the lead re-records)",
+      "design": "Brief plans/first-hour/briefs/dir.bosses.md C2 to C4 Silhouette. Today a boss body's dressing comes from its enemy def (src/systems/enemySpawnSpec.js:336) or a law arena (lawArenaBossDressing, src/systems/waveMaterialization.js:105). The Pit's yardmaster, mirrorjaw_foreman and the_anvil defs are shared with Adventure, so the Pit hull must come from the capital score instead.\n1. A capital encounter may carry a top-level dressing: '<kind>' string (beside id; IRON_MAW.swarmMouth shows top-level extras are allowed). src/systems/waveMaterialization.js: export function swarmScoreDressing(req, lookup = requireCapitalBossEncounter) returning { kind } when req.bossMode === 'swarm' && req.capitalBoss === true && typeof req.capitalEncounterId === 'string' and lookup(req.capitalEncounterId).dressing is a string (the import exists at :23), else null. :305 becomes const bossDressing = lawArenaBossDressing(req.arenaId, req.enemyId, req.role) ?? swarmScoreDressing(req); (the request fields come from src/systems/survivalWave.js:1361-1366). The existing stamp at :564 does the rest.\n2. src/runtime/representativeCombatActors.js: the dressing code table (:55-61) carries a body's dressing across the worker; a kind not in it is dropped (code 0). Append, after the ENEMY_TYPES entries so existing codes keep their numbers, ...Object.values(CAPITAL_BOSS_ENCOUNTERS).flatMap(({ dressing }) => typeof dressing === 'string' ? [Object.freeze({ kind: dressing })] : []) (CAPITAL_BOSS_ENCOUNTERS from src/data/encounters/capital-boss.js).\n3. New test test/boss-hull-route.test.mjs: swarmScoreDressing returns null for an Adventure request, for a non-capital request and for an encounter with no dressing; with a stub encounter carrying dressing (pass the lookup as a second parameter, default requireCapitalBossEncounter) it returns { kind }; every dressing on a registered encounter has a non-zero code in the representative table.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/waveMaterialization.js,src/runtime/representativeCombatActors.js,test/boss-hull-route.test.mjs -- node --test test/boss-hull-route.test.mjs test/tidal-engine-boss-hull.test.mjs test/crowd-draw.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/systems/waveMaterialization.js,src/runtime/representativeCombatActors.js -- npm run -s check:sim:quick; node scripts/test-kit/own-tree.mjs --own=src/systems/waveMaterialization.js,src/runtime/representativeCombatActors.js -- node scripts/engine/behaviour-lock.mjs check --dir=.devshots/lock/FX-BOSS-HULL-ROUTE (no replay may move; if one does, write down its name and hash and stop, the lead re-records)",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -66018,7 +66032,7 @@
       ],
       "player": "Any pilot with Shove and Plow can scoop a pack and Shove it: the whole load leaves at one and a half times launch speed, away from the Shove. No card: two tools doing what they do.",
       "design": "Brief section 4, Avalanche (the CX-154 decision in docs/systems/powers.md).\n1. src/systems/plow.js is a function module with no bus subscriptions; fields.js calls `tickPlow` (~:175) every tick the Plow is open (from `_syncCone`, fields.js ~:1793), which is exactly when a pack can be held, and passes the fields runtime as rt. Export AVALANCHE_LAUNCH_MULT = 1.5. At the top of tickPlow, when plow.held.length > 0: find the record in rt.deployed with kind 'repulsor', powerVerb 'shove' and deployedAt > (plow.avalancheSeenAt ?? -Infinity) (fields.js `_deployRadial` writes these fields ~:1666-1676); set plow.avalancheSeenAt = its deployedAt. Its centre is the emitter entity's pos (state.entities.get(rec.emitterId)) and its radius the emitter's data.radius. When the pack centre (mean position of the held bodies) is within that radius of that centre, call `launchPlow` with { avalanche: { center } } and return.\n2. `launchPlow` (~:240) gains an optional `avalanche` argument: velocity = the ship's velocity + u * plowTuning(state, player).launchSpeed * AVALANCHE_LAUNCH_MULT, where u is the unit vector from avalanche.center to the pack centre (when they are under 1 WU apart, along the ship's nose); queuePhysicsImpulse provenance and the recordImpulseProvenance tag become 'plow_avalanche' instead of 'plow_launch' (~:261-265). After the launch it emits 'fields:avalanche' { count }. The Plow stays open (only the launch press folds it).\n3. New test test/pair-avalanche.test.mjs: holding 10 rocks, a Shove whose ring covers the pack launches them at 1.5 x the plain launch speed (relative to the ship) along the Shove-to-pack line; a Shove with an empty plow does nothing new; the plow's own launch press is unchanged.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/plow.js,test/pair-avalanche.test.mjs -- node --test test/pair-avalanche.test.mjs test/pro-powers-plow.test.mjs test/carry-plow.test.mjs; then npm run -s check:sim:quick.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/plow.js,test/pair-avalanche.test.mjs -- node --test test/pair-avalanche.test.mjs test/pro-powers-plow.test.mjs test/carry-plow.test.mjs test/u-rock-jam.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/systems/plow.js -- npm run -s check:sim:quick; node scripts/engine/behaviour-lock.mjs check --dir=.devshots/lock/SIM-PAIR-AVALANCHE; name any moved replay and its hash, the lead re-records.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -67677,7 +67691,7 @@
       ],
       "player": "When KAEL calls, the radio card shows a broken-nosed exile on a cracked handset camera; the dockmaster is a man who never looks up from his chits; Kiln is a promoter in a welder's apron seen from the crane; the Static is a grin behind a spray-painted mic.",
       "design": "This row also owns tools/art/cast_portrait_briefs.py and assets/portraits/manifest.json (both exist; the job list cannot name files outside src, test, docs and design, so they are named here). Follow tools/art/cast_portrait_briefs.py and assets/portraits/AGENTS.md (one specific biography, a named capture source, no text, no HUD). The subject strings are the brief's, final. Scratch (prompts, generated sheets) goes in one folder under the OS temp directory, never in the repo; delete it when the five JPGs are cut.\n1. tools/art/cast_portrait_briefs.py: add five `PEOPLE` entries, each the brief's section 4 '**Portrait:**' line for that person, verbatim (the text after 'Portrait:'): 'kael' (brief line ~177), 'helios_dockmaster' (~823), 'maren_vell' (~932), 'kiln' (~1041), 'static' (~1150). Add three `SHEETS` rows after cast_09: ('cast_10', 'kael', 'helios_dockmaster'), ('cast_11', 'maren_vell', 'kiln'), ('cast_12', 'static', 'static'). Add the five `FILES` entries `'<key>': 'portrait_<key>.jpg'`. The Static is never a full face, so cast_12 is two takes of one subject: add `LAYOUT_TAKES = (\"Compose a 3:2 landscape canvas (1536 by 1024) holding TWO separate vertical frames side by side, each exactly half the canvas wide and the full height, touching with no gap, no border and no frame lines. Both frames are two different takes of the same subject, framed exactly as the subject line says, the subject in the upper-middle of its frame. LEFT frame: {a} RIGHT frame: {b} \")` and in `write_prompts` use `LAYOUT_TAKES` and `STYLE.replace('The face must be fully readable even when shrunk to 64 pixels.', 'The grin and the hand on the mic must read even when shrunk to 64 pixels.')` when `left_key == right_key`. In `record()`: skip a sheet that is not a key of `chosen` (`if sheet not in chosen: continue`), so a call naming only cast_10, cast_11 and cast_12 leaves the eighteen existing entries alone; and skip a key already written in this call (cast_12's right frame is not shipped).\n2. Generate: `python tools/art/cast_portrait_briefs.py <scratch>/prompts` writes portrait_cast_10.txt, portrait_cast_11.txt and portrait_cast_12.txt (with the older nine). The codex seat has image generation built in (docs/visual-assets/AGENT_PROMPTS.md component reference decision `native_imagegen`): generate three variants of each of the three new prompts at 1536x1024, attaching assets/portraits/portrait_kessler.jpg and assets/portraits/portrait_wex.jpg as \"the attached reference portraits\" the STYLE text names, and save them as <scratch>/cast_10/v1.png..v3.png (same for cast_11, cast_12). Keep, per sheet, the variant whose frames best pass the Look rule below.\n3. Cut: `python tools/art/cut_portraits.py --sheet <scratch>/cast_10/vN.png --left assets/portraits/portrait_kael.jpg --right assets/portraits/portrait_helios_dockmaster.jpg`, then `--sheet <scratch>/cast_11/vN.png --left assets/portraits/portrait_maren_vell.jpg --right assets/portraits/portrait_kiln.jpg`, then `--sheet <scratch>/cast_12/vN.png --left assets/portraits/portrait_static.jpg` (no --right). The script defaults (768 px square, --top 60, JPEG quality 90) are the existing set's; pass no other flag. Then `python tools/art/cast_portrait_briefs.py record assets/portraits/manifest.json cast_10=vN,cast_11=vN,cast_12=vN` with the variants kept, so manifest.json gains exactly the five new provenance entries.\n4. src/data/portraits.js `CANONICAL_PORTRAITS` (line ~11): add `kael: 'portrait_kael.jpg', helios_dockmaster: 'portrait_helios_dockmaster.jpg', maren_vell: 'portrait_maren_vell.jpg', kiln: 'portrait_kiln.jpg', static: 'portrait_static.jpg'`. test/portrait-registry.test.mjs pins this object in its `CANONICAL` constant (line ~7): add the same five.\nWhy these keys: src/ui/speakerCard.js `speakerPortrait` slugs the radio sender, so 'KAEL' -> kael, 'HELIOS DOCKMASTER' -> helios_dockmaster, 'KILN' -> kiln, 'THE STATIC' -> static ('the' is filler); Maren Vell's bar card reaches maren_vell through the portraitKey PLAY-CAST-AT-BAR sets.\nLook: open all five JPGs side by side with portrait_kessler.jpg and portrait_wex.jpg. They read as the same photographic world, each person distinct at 64 px (the Static as a grin and a hand on a mic, never a full face), no lettering anywhere.",
-      "check": "node --test test/portrait-registry.test.mjs test/speaker-card.test.mjs passes. node -e \"import('./src/ui/speakerCard.js').then(m=>console.log(['KAEL','HELIOS DOCKMASTER','KILN','THE STATIC'].map(m.speakerPortrait)))\" prints four asset paths, none null. Open each JPG and look.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/portraits.js,test/portrait-registry.test.mjs -- node --test test/portrait-registry.test.mjs test/speaker-card.test.mjs; node -e \"import('./src/ui/speakerCard.js').then(m=>console.log(['KAEL','HELIOS DOCKMASTER','KILN','THE STATIC'].map(m.speakerPortrait)))\" prints four asset paths, none null. Open the five new JPGs beside portrait_kessler.jpg and portrait_wex.jpg and look.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -69705,7 +69719,7 @@
       ],
       "player": "Wanted in Helios, the pilot sees a lift car climb the Tower's roof rail carrying their file. Rope it off the rail and drag it clear: the car snaps loose, twelve file canisters spill, and Wanted drops one level. Once per Wanted episode.",
       "design": "Plant shape: copy src/systems/plants/pl98MirrorRock.js (whole file, 70 lines): `export const <name> = { modes: ['flight'], sectors: Object.freeze([SECTOR]), name, init(ctx), update(dt, state), destroy() }`; positions are sector-local in the sheet and become live with `sectorLocalToGlobalForSector({ x, z }, SECTOR)` (src/data/sectorCoordinates.js:112); spawn with `this.helpers.spawnEntity({ type, mass, radius, collides: true, pos, vel, data })`; remove with `this.helpers.removeEntity(id)`; pay with `this.bus.emit('economy:grantCredits', { amount, reason })` (src/systems/economy.js:1717 listens and is the only credit writer); speak with `this.bus.emit('comms:popup', { id, sender, category: 'traffic', text, ttl: 6 })` (every \"radio\", \"say\", \"toast\" or \"line\" in these rows means this call); remember once-only facts in `state.story.flags.<key>` (saved already; no new saved shape, no migration). Cadence: flight plants run at 6 Hz, each handed the summed dt of the ticks since its last turn (FLIGHT_PLANT_STRIDE in src/runtime/plantRuntime.js), so every \"each tick\" below means each update() call: integrate timers and drift with the dt you are given and never count calls. Sector guard: update() opens exactly like pl98MirrorRock.js:31-34 (mode, survival run, `state.world.currentSectorId !== SECTOR` → return before any write); because of the `sectors` declaration update() is never called outside SECTOR, so any cleanup on leaving goes in a `this.bus.on('sector:exit', …)` listener subscribed in init() (pattern: src/systems/plants/anselsDish.js:111), whose unsubscribe destroy() calls; test/plants-activation.test.mjs enforces this. Physics contacts: `physics:impact` carries `aId` and `bId` (src/core/physics.js:2612-2613); the payload object is reused, so copy the ids, never keep the payload. \"Roped by the pilot\" is the test at heistWarshipPourPlate.js:73-75: some `state.combat.attachments.byId` value has `targetId === body.id` and `ownerId === state.playerId`. Ropeable bodies carry `data.tetherable: true, nonHostile: true, scanLabel`. NEVER write a body's `pos` after spawn (heistWarshipPourPlate.js:76-81 does; do not copy that): steer by writing `vel` only, so the Rope, collisions and throws act on the same body. Deterministic: `state.simTime` and `state.rng` only, never Math.random or Date. Tests: copy `boot()` from test/town-jobs-heists-part2.test.mjs:40-65 and add `removeEntity(id) { const e = state.entities.get(id); if (e) e.alive = false; state.entities.delete(id); }` to its helpers (the copy has none); a fake Rope is `state.combat.attachments.byId.t1 = { targetId: body.id, ownerId: state.playerId }`.\nSECTOR = 'sector_helios_prime'. Rail: sector-local root (-1650, 2350) to tip (-1000, 1650) (955 wu). Plant state lives on the plant object; the only saved bit is `state.story.flags.tower_file_lost_count` (a number).\n1. Car: when `heatLevelFor(state.player.heat) >= 2` (import from ../heat.js; heat.js:1206) and no car is live and `this._readyAt <= state.simTime` and `this._episodeOpen === true` (starts true), spawn at the root `{ type: 'prop', mass: 900, radius: 22, collides: true, data: { tetherable: true, nonHostile: true, scanLabel: 'POST LIFT', wonderPart: 'tower_lift' } }`. Each tick while clamped: set its `vel` to carry it along the rail at 955/40 wu/s toward the tip, plus a correction toward its rail point of `(railPoint - pos) * 4` capped at 40 wu/s (so a light pull bends it and it eases back; the cap keeps a breakout from springing back faster than any ship). At the tip it stops (vel 0) and waits.\n2. Snap: while roped by the pilot and its distance from the nearest rail point exceeds 140 wu, the clamp is gone: stop steering (`this._clamped = false`), spawn 12 canisters around it `{ type: 'prop', mass: 6, radius: 4, collides: true, vel: outward 40 wu/s, data: { tetherable: true, nonHostile: true, scanLabel: 'FILE', wonderPart: 'tower_file' } }`, emit `law:fileLost { source: 'directorateTower', accepted: true }`, increment the flag, and radio as sender 'Helios patrol desk': first time ever \"Your file is lost. These things happen. Rarely twice.\"; later \"Lost again. We've opened a file on that.\" Canisters and the car are removed 60 s after the snap, and on leaving Helios by the plant's `sector:exit` listener (see Sector guard above; update() never runs outside Helios). At the snap set `this._episodeOpen = false` and `this._readyAt = (Math.floor(state.simTime / 120) + 1) * 120` (the next shift bell). In init subscribe `this.bus.on('heat:changed', (p) => { if (p && p.level < 2) this._episodeOpen = true; })` (heat.js `_emitChanged` ~:1158 sends `level`), so the next car needs Wanted to have fallen below level 2 once, wherever the pilot was (one per episode). Unsubscribe both listeners in destroy().\n3. src/systems/heat.js: beside the other law listeners (~:516-528) add `bus.on('law:fileLost', (p) => { if (p && p.accepted === true && p.source === 'directorateTower' && heatLevelFor(this.state?.player?.heat) >= 2) this._dropOneLevel('file lost'); });` (`_dropOneLevel` at :1114). heat.js stays the only writer of player.heat.\n4. Register the plant: append `['<module basename without .js>', '<export>']` (so the row for nereidShoal.js is `['nereidShoal', 'nereidShoal']`) as the last row of `plantOrder` in scripts/lib/plantOrder.mjs, then run `node scripts/generate-system-bindings.mjs`, which rewrites src/runtime/flightPlants.js; `node scripts/generate-system-bindings.mjs --check` must then pass, `git diff --stat -- src/runtime` must show only flightPlants.js changed by you, and `node --test test/plants-activation.test.mjs test/plants-sector-frame.test.mjs` must pass.\n5. +test/directorate-tower.test.mjs: boot the plant like test/town-jobs-heists-part2.test.mjs `boot()` does, in Helios, heat at level 2: a car spawns at the root, moves toward the tip; with a fake attachment from the player and the car moved 150 wu off the rail, 12 FILE bodies spawn and `law:fileLost` fires once; a real heat system bound to the same bus drops one level (assert `heatLevelFor` before/after). At heat level 1 nothing spawns.\nTradeoff: a cheap way out of Wanted 2 in the safest sector. It costs a dangerous drag under patrol fire, once per episode; the law's own building being robbed is the Helios joke.",
-      "check": "node --test test/directorate-tower.test.mjs test/heat-add-consumer.test.mjs test/plants-sector-frame.test.mjs test/plants-activation.test.mjs; npm run -s check:sim:quick; node scripts/engine/behaviour-lock.mjs check --dir=.devshots/lock/SIM-TOWER-POST-LIFT (a Helios replay that reaches Wanted 2 may move: name it).",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/plants/directorateTower.js,src/systems/heat.js,scripts/lib/plantOrder.mjs,src/runtime/flightPlants.js,test/directorate-tower.test.mjs -- node --test test/directorate-tower.test.mjs test/heat-add-consumer.test.mjs test/plants-sector-frame.test.mjs test/plants-activation.test.mjs; git grep -n \"'directorateTower', 'directorateTower'\" -- scripts/lib/plantOrder.mjs shows one row; node scripts/generate-system-bindings.mjs --check passes; node scripts/test-kit/own-tree.mjs --own=src/systems/plants/directorateTower.js,src/systems/heat.js,scripts/lib/plantOrder.mjs,src/runtime/flightPlants.js -- npm run -s check:sim:quick; node scripts/engine/behaviour-lock.mjs check --dir=.devshots/lock/SIM-TOWER-POST-LIFT (a Helios replay that reaches Wanted 2 may move: name it and its hash, the lead re-records).",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -69776,7 +69790,7 @@
       "serialOn": [],
       "dependsOn": [
         "CONTENT-TWO-VIEW-JOBS",
-        "FX-SECTOR-WONDER"
+        "FX-SECTOR-WONDER-POUR"
       ],
       "files": [
         "src/story/campaign47a/embodiedMissions.js",
@@ -71612,8 +71626,8 @@
         "test/inf-shift-crucible.test.mjs"
       ],
       "player": "The results after a run and the industry tab at a station look like the rest of the game: square riveted plate with stencilled headings, not soft dark web cards.",
-      "design": "FX-53 landed the mechanical motion for these screens (0cb40c9105); the punk-layer brief (plans/first-hour/briefs/dir.punk-layer.md, Changes to existing rows) sets their skin. In src/ui/orrery/crucibleResultsLayouts.js and src/ui/orrery/station-industryLayouts.js every panel and card uses the plate skin: `border-radius: 0`; a 2 px riveted border in `#3a3631` with a 4 px rivet at each corner (four small square or round dots in the border colour, drawn in CSS, no image); each section heading set as a stencil (uppercase, letter-spacing 0.12em, bone `#e9e2cf`). No dark rounded card remains in either file (today crucibleResultsLayouts.js has 24 border-radius uses and station-industryLayouts.js 7; set every one to 0 or remove it). Keep text, values, layout sizes, focus order and hit areas unchanged; this is the skin only. Reduced motion and reduced flash are untouched.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/orrery/crucibleResultsLayouts.js,src/ui/orrery/station-industryLayouts.js -- node --test --test-concurrency=1 test/crucible-results.test.mjs; node scripts/ui-bench.mjs --shot=crucible-results and --shot=station-industry, open both PNGs and look; --walk both screens.",
+      "design": "FX-53 landed the mechanical motion for these screens (0cb40c9105); the punk-layer brief (plans/first-hour/briefs/dir.punk-layer.md, Changes to existing rows) sets their skin. In src/ui/orrery/crucibleResultsLayouts.js and src/ui/orrery/station-industryLayouts.js every panel and card uses the plate skin: `border-radius: 0`; a 2 px riveted border in `#3a3631` with a 4 px rivet at each corner (four 4 px square dots in the border colour, drawn in CSS, no image); each section heading set as a stencil (uppercase, letter-spacing 0.12em, bone `#e9e2cf`). No dark rounded card remains in either file (today crucibleResultsLayouts.js has 23 border-radius uses and station-industryLayouts.js 7; first list them with `git grep -n border-radius -- src/ui/orrery/crucibleResultsLayouts.js src/ui/orrery/station-industryLayouts.js`, then set every panel, card and button radius to 0; a `50%` radius on a lamp, pip or dot stays round). Keep text, values, layout sizes, focus order and hit areas unchanged; this is the skin only. Reduced motion and reduced flash are untouched.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/orrery/crucibleResultsLayouts.js,src/ui/orrery/station-industryLayouts.js -- node --test --test-concurrency=1 test/crucible-results.test.mjs; node scripts/ui-bench.mjs --shot=crucible-results,station-industry --walk, open both PNGs and look: square plates, corner rivets, stencil headings, no rounded dark card.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -72419,7 +72433,7 @@
       "serialOn": [],
       "dependsOn": [
         "CONTENT-DEEP-PLACES-OWNER",
-        "FX-SECTOR-WONDER"
+        "FX-SECTOR-WONDER-POUR"
       ],
       "files": [
         "src/data/deepPlaces.js",
@@ -74470,15 +74484,16 @@
         "test/night-l06.test.mjs"
       ],
       "player": "Nothing changes on screen when this lands. It lets each kind of hull get its own front and back pieces, which the next three rows make (FX-DART-HALVES, FX-RIG-HALVES, FX-LODE-HALVES).",
-      "design": "Why: a ship you overkill splits along a seam (src/systems/hullFracture.js, pieceSpec ~:693; each piece carries data.fracturePiece 'seam' or 'remainder', data.fractureSeamId and data.fractureVisual, a copy of the victim's visual identity, ~:723). The renderer picks each piece's body in src/render/visualFactory.js wreckPackagedFile (~:4660) through fractureFragmentSpecForEntity (~:4618) and the table WRECK_FRAGMENT_FILES in src/render/bodyAdmissionFamilies.js (~:62). Only one pair of pieces exists, place_wasp_frag_bow/aft, cut from wholeships/wasp_production_v1.glb (the Lancer Sniper), and the table is keyed by ship def. Def ship_wasp is shared by wasp_swarmer, detonator_dart, choir_zealot, quiet_ghost and lancer_sniper (src/data/enemies.js shipId), so the Wasp Swarmer, the commonest Swarm enemy, which looks like wholeships/ashline_dart.glb (src/data/wholeShipVisualIdentity.js ~:136), breaks into a Lancer's nose and tail; so do the Choir Zealot (ashline_dart_choir) and the Quiet Ghost (wasp_quiet_ghost). Every other hull has no entry: its seam piece draws as a generic aftermath engine section and its remainder as the whole dead ship at a smaller size (checked 21 Dec by calling wreckPackagedFile on a reaver_pirate seam piece and remainder).\n1. src/render/bodyAdmissionFamilies.js: key WRECK_FRAGMENT_FILES (~:62) by the intact body's whole-ship file instead of the def. Hoist the existing ship_wasp entry (its seam and remainder objects, unchanged) into a module-level `const WASP_FRAGMENTS = Object.freeze({ seam: ..., remainder: ... })`, and key the table by body: `'wholeships/wasp_production_v1.glb': WASP_FRAGMENTS, 'wholeships/ashline_dart.glb': WASP_FRAGMENTS, 'wholeships/ashline_dart_choir.glb': WASP_FRAGMENTS, 'wholeships/wasp_quiet_ghost.glb': WASP_FRAGMENTS`. These four are exactly the bodies that draw the wasp pieces today, so landing this row changes nothing on screen; FX-DART-HALVES then replaces the two Dart entries with the Dart's own pieces. The `fractureFiles` Map must dedupe files across keys (it already uses a Set per key). Rename `fractureFragmentFilesForDef(defId)` (~:91) to `fractureFragmentFilesForBody(file)`; the `fractureFiles` Map (~:84) is built the same way and is now keyed by file. Update the re-export in src/render/visualFactory.js (~:130).\n2. src/render/visualFactory.js: add and export `function fractureBodyFileForEntity(e)` above fractureFragmentSpecForEntity. For an entity whose data.fracturePiece is 'seam' or 'remainder' and whose data.fractureVisual is an object without a partId, it returns `wholeHulkVisualForEntity({ type: 'wreck', data: { hulkVisual: data.fractureVisual, hulkFactionId: data.fractureVisual.factionId ?? null } }, wholeShipVisualForEntity)?.file || null`, the same selector hulkPackagedFileForEntity (~:4652) uses for a kill hulk; otherwise null. In fractureFragmentSpecForEntity (~:4618) replace the defId lookup with `const body = fractureBodyFileForEntity(e); const table = body && WRECK_FRAGMENT_FILES[body];`. The rest of the function is unchanged.\n3. Same file, the hidden exemplar loop (~:4787): `const fragTable = data.defId && WRECK_FRAGMENT_FILES[data.defId];` becomes `const fragTable = file && WRECK_FRAGMENT_FILES[file];` (`file` is the hulk file computed a few lines above at ~:4769).\n4. src/render/load/warmShared.js (~:217): replace the defId lines with `for (const fragmentFile of fractureFragmentFilesForBody(file) || [])` (`file` is the hulk file this function already warms). src/render/sectorArchetypeBank.js: `addFractureFiles(byKey, file)` takes a body file and calls fractureFragmentFilesForBody; the caller at ~:179 passes `WHOLE_SHIP_FILE_BY_DEF_ID?.[defId]` (the file it already adds on the line above) and the caller at ~:219 passes `file`.\n5. scripts/build-archetype-table.mjs (:143 and :257): iterate the file keys; the archetype id is the file stem (`file.split('/').pop().replace(/\\.glb$/, '')`, as :141 already does), so the row reads `breakage|wasp_production_v1` instead of `breakage|ship_wasp`. Regenerate src/data/archetypeNames.generated.js with node scripts/build-archetype-table.mjs (read its header for the write flag) and include the regenerated file.\n6. Tests. test/fracture-pieces-by-body.test.mjs (new): build a seam piece `{ id: 'p1', type: 'wreck', data: { fracturePiece: 'seam', fractureSeamId: 'light_forward_canopy', fractureVictimRadius: 10, fractureVisual: <the visual a lancer_sniper spawn carries> } }` and assert wreckPackagedFile returns 'places/place_wasp_frag_bow.glb'; the same with a wasp_swarmer visual still returns it (unchanged on screen); a reaver_pirate seam piece on 'medium_forward_prow' does not return a wasp_frag file, and fractureBodyFileForEntity of each piece equals the file the intact ship draws, wholeShipVisualForEntity({ type: 'ship', factionId, data }, { requiredWholeShip: true })?.file ('wholeships/wasp_production_v1.glb', 'wholeships/ashline_dart.glb', 'wholeships/ashline_rig.glb'). Build each piece's fractureVisual with the live producer's helper: `{ ...victimVisualFor(data), factionId }` (victimVisualFor is exported by src/systems/aftermathWrecks.js ~:428 and gives defId plus lootTableId; hullFracture.js ~:837 adds factionId), where `{ data, factionId }` comes from makeEnemySpawnSpec(enemyId, 1, { x: 0, z: 0 }) in src/systems/enemySpawnSpec.js. Update test/resident-breaks.test.mjs and test/ani08-wasp-frag-bank.test.mjs only where they name the def key or the old function name.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=<changed files> -- node --test --test-concurrency=1 test/fracture-pieces-by-body.test.mjs test/ani08-wasp-frag-bank.test.mjs test/resident-breaks.test.mjs test/picture-arrival.test.mjs test/night-l06.test.mjs; git grep -n fractureFragmentFilesForDef -- src scripts test returns nothing.",
+      "design": "Why: a ship you overkill splits along a seam (src/systems/hullFracture.js, pieceSpec ~:693; each piece carries data.fracturePiece 'seam' or 'remainder', data.fractureSeamId and data.fractureVisual, a copy of the victim's visual identity, ~:723). The renderer picks each piece's body in src/render/visualFactory.js wreckPackagedFile (~:4660) through fractureFragmentSpecForEntity (~:4618) and the table WRECK_FRAGMENT_FILES in src/render/bodyAdmissionFamilies.js (~:62). Only one pair of pieces exists, place_wasp_frag_bow/aft, cut from wholeships/wasp_production_v1.glb (the Lancer Sniper), and the table is keyed by ship def. Def ship_wasp is shared by wasp_swarmer, detonator_dart, choir_zealot, quiet_ghost and lancer_sniper (src/data/enemies.js shipId), so the Wasp Swarmer, the commonest Swarm enemy, which looks like wholeships/ashline_dart.glb (src/data/wholeShipVisualIdentity.js ~:136), breaks into a Lancer's nose and tail; so do the Choir Zealot (ashline_dart_choir) and the Quiet Ghost (wasp_quiet_ghost). Every other hull has no entry: its seam piece draws as a generic aftermath engine section and its remainder as the whole dead ship at a smaller size (checked 21 Dec by calling wreckPackagedFile on a reaver_pirate seam piece and remainder).\n1. src/render/bodyAdmissionFamilies.js: key WRECK_FRAGMENT_FILES (~:62) by the intact body's whole-ship file instead of the def. Hoist the existing ship_wasp entry (its seam and remainder objects, unchanged) into a module-level `const WASP_FRAGMENTS = Object.freeze({ seam: ..., remainder: ... })`, and key the table by body: `'wholeships/wasp_production_v1.glb': WASP_FRAGMENTS, 'wholeships/ashline_dart.glb': WASP_FRAGMENTS, 'wholeships/ashline_dart_choir.glb': WASP_FRAGMENTS, 'wholeships/wasp_quiet_ghost.glb': WASP_FRAGMENTS`. These four are exactly the bodies that draw the wasp pieces today, so landing this row changes nothing on screen; FX-DART-HALVES then replaces the two Dart entries with the Dart's own pieces. The `fractureFiles` Map must dedupe files across keys (it already uses a Set per key). Rename `fractureFragmentFilesForDef(defId)` (~:91) to `fractureFragmentFilesForBody(file)`; the `fractureFiles` Map (~:84) is built the same way and is now keyed by file. Update the re-export in src/render/visualFactory.js (~:130).\n2. src/render/visualFactory.js: add and export `function fractureBodyFileForEntity(e)` above fractureFragmentSpecForEntity. For an entity whose data.fracturePiece is 'seam' or 'remainder' and whose data.fractureVisual is an object without a partId, it returns `wholeHulkVisualForEntity({ type: 'wreck', data: { hulkVisual: data.fractureVisual, hulkFactionId: data.fractureVisual.factionId ?? null } }, wholeShipVisualForEntity)?.file || null`, the same selector hulkPackagedFileForEntity (~:4652) uses for a kill hulk; otherwise null. In fractureFragmentSpecForEntity (~:4618) replace the defId lookup with `const body = fractureBodyFileForEntity(e); const table = body && WRECK_FRAGMENT_FILES[body];`. The rest of the function is unchanged.\n3. Same file, the hidden exemplar loop (~:4787): `const fragTable = data.defId && WRECK_FRAGMENT_FILES[data.defId];` becomes `const fragTable = file && WRECK_FRAGMENT_FILES[file];` (`file` is the hulk file computed a few lines above at ~:4769).\n4. src/render/load/warmShared.js (~:217): replace the defId lines with `for (const fragmentFile of fractureFragmentFilesForBody(file) || [])` (`file` is the hulk file this function already warms). src/render/sectorArchetypeBank.js: `addFractureFiles(byKey, file)` takes a body file and calls fractureFragmentFilesForBody; the caller at ~:179 passes `WHOLE_SHIP_FILE_BY_DEF_ID?.[defId]` (the file it already adds on the line above) and the caller at ~:219 passes `file`.\n5. scripts/build-archetype-table.mjs (:143 and :257): iterate the file keys; the archetype id is the file stem (`file.split('/').pop().replace(/\\.glb$/, '')`, as :141 already does), so the row reads `breakage|wasp_production_v1` instead of `breakage|ship_wasp`. Do not run the writer (a bare `node scripts/build-archetype-table.mjs` writes; it also rewrites src/render/flightPrograms.generated.js and assets/cooked/archetypes.*, which other agents have open). Edit src/data/archetypeNames.generated.js by hand: replace the `breakage|ship_wasp` row with the four file-stem rows the new loop yields (`breakage|ashline_dart`, `breakage|ashline_dart_choir`, `breakage|wasp_production_v1`, `breakage|wasp_quiet_ghost`), keeping the file's sort order, then `node scripts/build-archetype-table.mjs --check` must report no difference for that file.\n6. Tests. test/fracture-pieces-by-body.test.mjs (new): build a seam piece `{ id: 'p1', type: 'wreck', data: { fracturePiece: 'seam', fractureSeamId: 'light_forward_canopy', fractureVictimRadius: 10, fractureVisual: <the visual a lancer_sniper spawn carries> } }` and assert wreckPackagedFile returns 'places/place_wasp_frag_bow.glb'; the same with a wasp_swarmer visual still returns it (unchanged on screen); a reaver_pirate seam piece on 'medium_forward_prow' does not return a wasp_frag file, and fractureBodyFileForEntity of each piece equals the file the intact ship draws, wholeShipVisualForEntity({ type: 'ship', factionId, data }, { requiredWholeShip: true })?.file ('wholeships/wasp_production_v1.glb', 'wholeships/ashline_dart.glb', 'wholeships/ashline_rig.glb'). Build each piece's fractureVisual with the live producer's helper: `{ ...victimVisualFor(data), factionId }` (victimVisualFor is exported by src/systems/aftermathWrecks.js ~:428 and gives defId plus lootTableId; hullFracture.js ~:837 adds factionId), where `{ data, factionId }` comes from makeEnemySpawnSpec(enemyId, 1, { x: 0, z: 0 }) in src/systems/enemySpawnSpec.js. Update test/resident-breaks.test.mjs and test/ani08-wasp-frag-bank.test.mjs only where they name the def key or the old function name.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/bodyAdmissionFamilies.js,src/render/visualFactory.js,src/render/load/warmShared.js,src/render/sectorArchetypeBank.js,scripts/build-archetype-table.mjs,src/data/archetypeNames.generated.js,test/resident-breaks.test.mjs,test/ani08-wasp-frag-bank.test.mjs,test/fracture-pieces-by-body.test.mjs -- node --test --test-concurrency=1 test/fracture-pieces-by-body.test.mjs test/ani08-wasp-frag-bank.test.mjs test/resident-breaks.test.mjs test/picture-arrival.test.mjs test/night-l06.test.mjs; node scripts/build-archetype-table.mjs --check (any difference outside archetypeNames.generated.js is not this job's: name it, do not write it); git grep -n fractureFragmentFilesForDef -- src scripts test returns nothing.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
         "FND:STRUCT-FRAG-BY-BODY"
       ],
       "leadNotes": [
-        "DIRECT-OLD-ROWS-SWEEP (2026-12-21): cut from the old row fh2-x-destruction (plans/first-hour/briefs/fh2-x-destruction.md); the seam ledger, the break and the rope carry already landed, this is the part the player still sees wrong."
+        "DIRECT-OLD-ROWS-SWEEP (2026-12-21): cut from the old row fh2-x-destruction (plans/first-hour/briefs/fh2-x-destruction.md); the seam ledger, the break and the rope carry already landed, this is the part the player still sees wrong.",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Audit 21 Dec: the archetype generator rewrites three shared generated outputs at once. This row and CONTENT-RIVAL-HULLS now both forbid running the writer; whoever lands next after these should run it once, alone, and commit all three outputs together."
       ],
       "outcome": "Nothing changes on screen when this lands. It lets each kind of hull get its own front and back pieces, which the next three rows make (FX-DART-HALVES, FX-RIG-HALVES, FX-LODE-HALVES)."
     },
@@ -77293,7 +77308,7 @@
         "SIM-ROUND-LEDGER-ROOMS",
         "SIM-DOOR-SYSTEMS",
         "SIM-CAST-NOTICES",
-        "STRUCT-CUT-DOORLESS-MODES"
+        "STRUCT-CUT-DOORLESS-MODES-SYSTEMS"
       ],
       "files": [
         "src/systems/swarmDares.js",
@@ -77382,7 +77397,7 @@
       "dependsOn": [
         "SIM-DARE-STAMP",
         "PLAY-RUN-OVER-OBJECT",
-        "STRUCT-CUT-DOORLESS-MODES"
+        "STRUCT-CUT-DOORLESS-MODES-SYSTEMS"
       ],
       "files": [
         "src/ui/screens/mainMenu.js",
@@ -78760,6 +78775,576 @@
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
       "outcome": "Nothing a player can see changes. The next change to this part of the game is made in a file a builder can read whole."
+    },
+    {
+      "id": "FX-DAMAGE-SHOWS-SCORCH",
+      "board": "art",
+      "title": "A ship keeps a scorch where it was struck",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 19,
+      "seat": "codex",
+      "budgetMin": 75,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/render/hullScorch.js",
+        "src/render/vfx.js",
+        "test/hull-scorch.test.mjs"
+      ],
+      "tests": [
+        "test/crowd-draw.test.mjs",
+        "test/cx-018-impact-gaps.test.mjs",
+        "test/action-vfx.test.mjs",
+        "test/vanquish-1.test.mjs"
+      ],
+      "player": "Every hull hit leaves a dark scorch on the ship at the spot it landed, and the marks stay as the ship flies and turns. A ship that has been shot looks it.",
+      "design": "New src/render/hullScorch.js: a persistent scorch book, 64 ships x 6 marks, keyed by entity id + occupantGeneration exactly as createHitFlashBook keys its rows (src/render/hullHitFlash.js ~:105), so a reused slot never inherits marks. Each mark is stored hull-local (the contact offset rotated by -rot), its offset pulled in to at most 0.85 x radius so it sits on the hull; the seventh mark replaces the oldest. Draw: one InstancedMesh of 384 flat quads, colour '#18181c' (vfx _SMOKE_DARK), opacity 0.55 (WEAR_SCORCH_ALPHA, src/render/illustratedWear.js:24), a 64 px radial CanvasTexture built once, quad side 0.35 x the ship radius, depthTest false, renderOrder just above the hull, each instance placed every frame from the ship's live pos and rot. When a ship's hull rises (repair) its marks fade out over 0.4 s; a dead or removed id frees its slot. Export createScorchBook(), noteScorch(book, entity, cx, cz, now) and syncScorch(book, entities, now). src/render/vfx.js: in the ship-hit branch (~:4620-4660, where onPlate, cx/cz and r are computed) call noteScorch when the hit layer is not 'shield'; build the book and mesh beside the other vfx books and sync it in the vfx update.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/hullScorch.js,src/render/vfx.js,test/hull-scorch.test.mjs -- node --test test/hull-scorch.test.mjs test/crowd-draw.test.mjs test/cx-018-impact-gaps.test.mjs; node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs show verb-gunhit-foundry, open the PNG: the hit ship carries dark marks where it was struck.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-DAMAGE-SHOWS-SCORCH"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Every hull hit leaves a dark scorch on the ship at the spot it landed, and the marks stay as the ship flies and turns. A ship that has been shot looks it."
+    },
+    {
+      "id": "FX-DAMAGE-SHOWS-EMBER",
+      "board": "art",
+      "title": "A badly hurt ship glows at the seams",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 19,
+      "seat": "codex",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "FX-DAMAGE-SHOWS-SCORCH"
+      ],
+      "files": [
+        "src/render/hullHitFlash.js",
+        "src/render/renderer.js",
+        "test/hull-wound-tick.test.mjs"
+      ],
+      "tests": [
+        "test/instance-appearance-ships.test.mjs",
+        "test/instance-appearance.test.mjs",
+        "test/hostile-rim-value.test.mjs",
+        "test/crowd-draw.test.mjs"
+      ],
+      "player": "Below a third of its hull a ship's seams pulse ember once a second, on top of the scorch, smoke and peeled plates it already wears, so a nearly dead enemy reads across the room and so does your own ship.",
+      "design": "On the existing ladder (bodyDamageTier, src/render/vfx/bodyHitRead.js:26): at tier >= BODY_TIER_SPARKS (hull <= 30 %) the hull ticks ember [1, 0.42, 0.12] for 0.12 s every 1.0 s at level 0.25 (0.10 under reduced flash), phase offset seed01(entityId) so a crowd does not pulse in step. src/render/hullHitFlash.js: export a pure woundTickLevel(tier, now, entityId, reducedFlash) and give syncHullHitFlash(entityId, group, now, reducedFlash, book) (:225) a sixth parameter `wound` (the tier); a real hit flash always wins over the tick. src/render/renderer.js: the one caller (~:24144) passes bodyDamageTier(entity.hull, entity.hullMax). No new threshold numbers.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/hullHitFlash.js,src/render/renderer.js,test/hull-wound-tick.test.mjs -- node --test test/hull-wound-tick.test.mjs test/instance-appearance-ships.test.mjs test/instance-appearance.test.mjs test/hostile-rim-value.test.mjs (no named still shows a hull under 30 %; the lead judges the glow in the batch play).",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-DAMAGE-SHOWS-EMBER"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Below a third of its hull a ship's seams pulse ember once a second, on top of the scorch, smoke and peeled plates it already wears, so a nearly dead enemy reads across the room and so does your own ship."
+    },
+    {
+      "id": "FX-SPEED-READ-STREAK",
+      "board": "art",
+      "title": "Near dust streaks past at speed",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 21,
+      "seat": "codex",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/render/parallaxLayers.js",
+        "test/drift-speed-streak.test.mjs"
+      ],
+      "tests": [
+        "test/inf-belt-wind.test.mjs",
+        "test/parallax-mid-debris-gpu-animation.test.mjs",
+        "test/inf-hull-dust-wake.test.mjs",
+        "test/deep-field-renderer.test.mjs"
+      ],
+      "player": "Above cruising speed the near dust stretches into streaks along your flight line; slow down and it settles back to specks.",
+      "design": "src/render/parallaxLayers.js DRIFT band (wind shader DRIFT_WIND_SHADER_KEY, update(dt) ~:232): export pure driftStreakAmount(speed, maxSpeed, reduced) = reduced ? 0 : clamp((speed / maxSpeed - WAKE_ENGAGE_SPEED_RATIO) / (WAKE_FULL_SPEED_RATIO - WAKE_ENGAGE_SPEED_RATIO), 0, 1), importing both ratios from src/render/hullDustWake.js (0.55, 1.05). Each update feeds the player's velocity direction and the amount s into two shader uniforms; each grain is drawn stretched along that direction by 1 + 5 x s (a 6x streak at full speed), its alpha unchanged. Bump the shader key to 'spaceface-parallax-drift-wind-v2'. Reduced motion gives 0.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/parallaxLayers.js,test/drift-speed-streak.test.mjs -- node --test test/drift-speed-streak.test.mjs test/inf-belt-wind.test.mjs test/parallax-mid-debris-gpu-animation.test.mjs test/inf-hull-dust-wake.test.mjs; node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs show adv-helios-traffic-t800, open the PNG.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-SPEED-READ-STREAK"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Above cruising speed the near dust stretches into streaks along your flight line; slow down and it settles back to specks."
+    },
+    {
+      "id": "FX-SPEED-READ-LAUNCH",
+      "board": "art",
+      "title": "A Rope launch punches a tunnel of streaks",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 21,
+      "seat": "codex",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "FX-SPEED-READ-STREAK"
+      ],
+      "files": [
+        "src/render/vfx/shipManeuverVfx.js",
+        "src/render/vfx.js",
+        "test/self-sling-streaks.test.mjs"
+      ],
+      "tests": [
+        "test/fb-light-director-wired.test.mjs",
+        "test/tumble-read-presentation.test.mjs",
+        "test/action-vfx.test.mjs",
+        "test/vanquish-1.test.mjs"
+      ],
+      "player": "When the Rope slings you, a short ring of streaks rushes past the hull for half a second on top of the dust streaks, so the launch feels like a launch.",
+      "design": "src/render/vfx/shipManeuverVfx.js: add presentSelfSlingStreaks(vfx, payload) beside presentShipDash: 24 streaks over 0.5 s through vfx._spawnParticle, starting on a ring of radius 120 wu centred 160 wu ahead along the exit velocity and travelling aft past the ship; each 18 wu long, colour the current sector palette's dust colour; none under reduced motion. src/render/vfx.js: subscribe `add('massline:selfSling', (p) => this._onSelfSling(p))` beside `add('ship:dash', ...)` (~:3259) and call presentSelfSlingStreaks only for the player's sling.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/vfx/shipManeuverVfx.js,src/render/vfx.js,test/self-sling-streaks.test.mjs -- node --test test/self-sling-streaks.test.mjs test/fb-light-director-wired.test.mjs test/tumble-read-presentation.test.mjs test/action-vfx.test.mjs",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-SPEED-READ-LAUNCH"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "When the Rope slings you, a short ring of streaks rushes past the hull for half a second on top of the dust streaks, so the launch feels like a launch."
+    },
+    {
+      "id": "FX-SECTOR-WONDER-CROWN",
+      "board": "art",
+      "title": "Vesta's Furnace Crown stands where you can see it from the gate",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 29,
+      "seat": "codex",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "FX-HELIOS-FIRST-FRAME"
+      ],
+      "files": [
+        "src/data/sectorAnchors.js",
+        "src/data/sectors.js",
+        "test/vesta-furnace-crown.test.mjs"
+      ],
+      "tests": [
+        "test/sector-identity.test.mjs",
+        "test/look-moods.test.mjs",
+        "test/last-shift.test.mjs",
+        "test/night-r078.test.mjs"
+      ],
+      "player": "Flying into Vesta, a ring of eight lit foundry stacks stands off the lane, venting orange: the Furnace Crown, marked on the chart, something to fly to.",
+      "design": "World recipe 4 (docs/BUILD_RECIPES.md :395). Model: author assets place_vesta_furnace_crown.glb with scripts/author-place-archetype.mjs and register it in assets/ships/parts/parts_manifest.json: a ring of radius 200 wu carrying 8 foundry stacks in riveted plate and gear-tooth collars, each stack mouth lit orange '#FFC98F'; from the ring's +x side a lit slag sheet in slag red '#E0461E' falls off a 400 wu lip set 260 wu out, so the Pour is drawn by the same model. Place: in src/data/sectorAnchors.js sector_vesta_forge (:166) add `{ id: 'poi_vesta_furnace_crown', pos: { x: 1640, z: -500 }, landmarkGlb: 'place_vesta_furnace_crown', landmark: true, visualRadius: 220, placeTargetRadius: 220 }` (the poi_memorial shape, :43), 260 wu short of the Pour lip at (1900, -500); in src/data/sectors.js add the matching poi row beside poi_vesta_slag_relay (:685) with name 'Furnace Crown', copying that row's shape. No collision presence (presence moves the sim golden). The chart mark comes from the landmark.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/sectorAnchors.js,src/data/sectors.js,test/vesta-furnace-crown.test.mjs -- node --test test/vesta-furnace-crown.test.mjs test/sector-identity.test.mjs; npm run check:atlas-integrity; node scripts/fleet-look.mjs --file=place_vesta_furnace_crown.glb --views=inspect,close,top and open all three.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-SECTOR-WONDER-CROWN"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Flying into Vesta, a ring of eight lit foundry stacks stands off the lane, venting orange: the Furnace Crown, marked on the chart, something to fly to.",
+      "brief": "plans/first-hour/briefs/dir.deep-places.md"
+    },
+    {
+      "id": "FX-SECTOR-WONDER-POUR",
+      "board": "engine",
+      "title": "Off the Crown's lip the Pour swallows whatever you throw in",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 29,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [
+        "FX-SECTOR-WONDER-CROWN"
+      ],
+      "files": [
+        "src/systems/plants/vestaPour.js",
+        "scripts/lib/plantOrder.mjs",
+        "src/runtime/flightPlants.js",
+        "src/render/vfx.js",
+        "test/vesta-pour.test.mjs"
+      ],
+      "tests": [
+        "test/plants-activation.test.mjs",
+        "test/plants-sector-frame.test.mjs",
+        "test/check-arch.test.mjs",
+        "test/retail-chunk-fold.test.mjs"
+      ],
+      "player": "Past the Furnace Crown a river of slag falls off the lip into the dark. Anything you throw or drag into it is gone for good; the forge yard warns you once when you come near.",
+      "design": "A Vesta-only flight plant, shape copied from src/systems/plants/pl98MirrorRock.js and the SIM-TOWER-POST-LIFT plant notes (sectors: [SECTOR], update() guard, sector-local positions via sectorLocalToGlobalForSector, 6 Hz cadence, state.simTime/state.rng only). SECTOR = 'sector_vesta_forge'. POUR lip at sector-local (1900, -500), running 400 wu along x; the swallow band is 160 wu wide along the lip and reaches 120 wu beyond it. Each update: any live body that is not the player, not a station, not a ship and not a projectile, whose centre is inside the band, is removed with this.helpers.removeEntity and 'vesta:pourSwallowed' { id } is emitted with its position. The slag river itself is the Crown model's slag sheet (previous step). src/render/vfx.js subscribes `add('vesta:pourSwallowed', ...)` beside the other bus subscriptions (~:3259) and spawns 16 slag-red '#E0461E' sparks through this._spawnParticle at that position, falling away from the lip over 0.8 s, so a swallowed body visibly drops into the slag. When the player first comes within 1,500 wu of the lip in a visit, `this.bus.emit('comms:popup', { id: 'vesta_pour_warn', sender: 'FORGE YARD', category: 'traffic', text: 'Crown\\'s lit. Mind the lip. The Pour keeps what it takes.', ttl: 6 })`. Register: append ['vestaPour', 'vestaPour'] as the last plantOrder row in scripts/lib/plantOrder.mjs and run node scripts/generate-system-bindings.mjs (rewrites src/runtime/flightPlants.js). The commit message names `POUR (1900, -500)`.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/plants/vestaPour.js,scripts/lib/plantOrder.mjs,src/runtime/flightPlants.js,src/render/vfx.js,test/vesta-pour.test.mjs -- node --test test/vesta-pour.test.mjs test/plants-activation.test.mjs test/plants-sector-frame.test.mjs; node scripts/generate-system-bindings.mjs --check; node scripts/test-kit/own-tree.mjs --own=src/systems/plants/vestaPour.js,scripts/lib/plantOrder.mjs,src/runtime/flightPlants.js -- npm run -s check:sim:quick; node scripts/engine/behaviour-lock.mjs check --dir=.devshots/lock/FX-SECTOR-WONDER-POUR; name any moved replay and its hash.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-SECTOR-WONDER-POUR"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Past the Furnace Crown a river of slag falls off the lip into the dark. Anything you throw or drag into it is gone for good; the forge yard warns you once when you come near.",
+      "brief": "plans/first-hour/briefs/dir.deep-places.md"
+    },
+    {
+      "id": "FX-LOAD-SHOWS-PODS",
+      "board": "art",
+      "title": "A loaded Pelican wears its cargo as pods",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 22,
+      "seat": "codex",
+      "budgetMin": 75,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/render/cargoPodRacks.js",
+        "src/render/renderer.js",
+        "src/runtime/representativeCombatActors.js",
+        "test/cargo-pod-racks.test.mjs"
+      ],
+      "tests": [
+        "test/instance-appearance-ships.test.mjs",
+        "test/crowd-draw.test.mjs",
+        "test/tidal-engine-boss-hull.test.mjs",
+        "test/lamp-bus.test.mjs"
+      ],
+      "player": "A Pelican, yours or a hauler you meet, carries cargo pods along its flanks: none when empty, two when light, four when valuable, eight when rich. A full hauler is visibly worth robbing.",
+      "design": "New src/render/cargoPodRacks.js: POD_RACKS = { ship_pelican: 8 slots }, two flank rows of 4 at hull-local z = +/-0.55 x radius, x evenly from -0.35 x radius to +0.35 x radius. Pod model places/place_cargo_pod_standard.glb loaded once via loadAuthoredPart(url, { renderer, slot: 'place' }) (src/render/assetLoader.js:838, as fleetLook.js:541 does) and cloned per slot. The sim runs in a worker, so the renderer cannot rely on entity.data.derived.cargoMass: in src/runtime/representativeCombatActors.js carry a 2-bit cargo band per ship beside the dressing code (:55-61 table pattern), computed from data.derived.cargoMass with the aiPorts thresholds (src/systems/aiPorts.js:2367): < 1 empty, < 10 light, < 40 valuable, else rich; the render entity reads it back as data.cargoBand. Pods shown: empty 0, light 2, valuable 4, rich 8. Export podCountForBand(band) (pure) and syncCargoPods(entity, group). The test feeds a Pelican with cargo through the representative encode and decode, not a hand-set field. src/render/renderer.js: call syncCargoPods beside syncHullHitFlash (~:24144); pods are children of the drawn group so they move, bank and die with the ship.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/cargoPodRacks.js,src/render/renderer.js,src/runtime/representativeCombatActors.js,test/cargo-pod-racks.test.mjs -- node --test test/cargo-pod-racks.test.mjs test/instance-appearance-ships.test.mjs test/crowd-draw.test.mjs test/tidal-engine-boss-hull.test.mjs; node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs show adv-helios-traffic-t800, open the PNG and look at any Pelican in frame.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-LOAD-SHOWS-PODS"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "A Pelican, yours or a hauler you meet, carries cargo pods along its flanks: none when empty, two when light, four when valuable, eight when rich. A full hauler is visibly worth robbing."
+    },
+    {
+      "id": "FX-LOAD-SHOWS-HEAVY",
+      "board": "art",
+      "title": "A loaded ship handles like it is loaded",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 22,
+      "seat": "codex",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "FX-LOAD-SHOWS-PODS"
+      ],
+      "files": [
+        "src/render/shipMicroMotion.js",
+        "src/render/cargoPodRacks.js",
+        "test/heavy-hull-motion.test.mjs"
+      ],
+      "tests": [
+        "test/advanced-micro-motion.test.mjs",
+        "test/combat-read-2.test.mjs",
+        "test/helm-bank.test.mjs",
+        "test/vanquish-1.test.mjs"
+      ],
+      "player": "A full hold makes the hull roll in slower and settle longer after braking, and its pods sway, so a loaded ship looks heavy as well as carrying pods.",
+      "design": "Presentation only (the sim already slows a heavy ship). load comes from the cargo band the previous step carries to the renderer: empty 0, light 0.25, valuable 0.6, rich 1. src/render/shipMicroMotion.js: the load response rates (LOAD_RATE 10, LOAD_RETURN_RATE 5, ~:133-134) are divided by 1 + load, so a full hold takes up to twice as long to squat and settle. src/render/cargoPodRacks.js: each pod sways about its mount by up to 3 degrees, driven by the same filtered acceleration the micro-motion reads; none under reduced motion.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/shipMicroMotion.js,src/render/cargoPodRacks.js,test/heavy-hull-motion.test.mjs -- node --test test/heavy-hull-motion.test.mjs test/advanced-micro-motion.test.mjs test/combat-read-2.test.mjs",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-LOAD-SHOWS-HEAVY"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "A full hold makes the hull roll in slower and settle longer after braking, and its pods sway, so a loaded ship looks heavy as well as carrying pods."
+    },
+    {
+      "id": "PLAY-SALVAGE-BY-HAND-CRACK",
+      "board": "design",
+      "title": "Ram or throw a rock into a wreck and it cracks open",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 23,
+      "seat": "astra-high",
+      "budgetMin": 75,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [],
+      "files": [
+        "src/systems/aftermathWrecks.js",
+        "test/salvage-crack.test.mjs"
+      ],
+      "tests": [
+        "test/break-seam.test.mjs",
+        "test/hull-breakup-bounds.test.mjs",
+        "test/aftermath-field-drain.test.mjs",
+        "test/mothlight.test.mjs"
+      ],
+      "player": "Hit a wreck hard (ram it or throw a rock into it) and it cracks open, spilling its salvage as pods you can rope or carry away.",
+      "design": "src/systems/aftermathWrecks.js _shedChipsFromWreck (~:1490): when the impact deltaV >= IMPACT_TEAROFF_LAW.heavyDeltaV (34) and the wreck has not cracked, and it has no salvageSourceKey, no persistenceOwner 'salvage', no physicalCustodyOnly and is not a crackerRun load: split its salvagePool into 3 to 6 pods (state.rng; never more pods than pool entries) via spawnJettisonedCargoPod (src/systems/lootShards.js:526), placed on a ring at the wreck radius + 8 wu, moving outward at 25 wu/s plus the wreck velocity; then empty the pool, set data.cracked = true and emit 'salvage:cracked' { wreckId, pods }. The first crack in a session shows the toast 'Cracked open. Rope the parts.'",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/aftermathWrecks.js,test/salvage-crack.test.mjs -- node --test test/salvage-crack.test.mjs test/break-seam.test.mjs test/hull-breakup-bounds.test.mjs test/aftermath-field-drain.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/systems/aftermathWrecks.js -- npm run -s check:sim:quick; node scripts/engine/behaviour-lock.mjs check --dir=.devshots/lock/PLAY-SALVAGE-BY-HAND-CRACK; name any moved replay and its hash.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-SALVAGE-BY-HAND-CRACK"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Hit a wreck hard (ram it or throw a rock into it) and it cracks open, spilling its salvage as pods you can rope or carry away."
+    },
+    {
+      "id": "PLAY-SALVAGE-BY-HAND-BEAM-HALF",
+      "board": "design",
+      "title": "The beam still works, but it gets half",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 23,
+      "seat": "astra-high",
+      "budgetMin": 45,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [
+        "PLAY-SALVAGE-BY-HAND-CRACK"
+      ],
+      "files": [
+        "src/systems/mining.js",
+        "test/salvage-beam-half.test.mjs"
+      ],
+      "tests": [
+        "test/debris-cache-find.test.mjs",
+        "test/fix-r2a-salvage-source-admission.test.mjs",
+        "test/night-x40.test.mjs",
+        "test/break-seam.test.mjs"
+      ],
+      "player": "Beaming a whole wreck still pays, but only half of what cracking it open gives: hands are the fast, rich way, the beam is the slow way.",
+      "design": "src/systems/mining.js _drainWreck (~:2346): on the first beam touch of a wreck of the class CRACK cracks (no salvageSourceKey, persistenceOwner not 'salvage', not physicalCustodyOnly, not a crackerRun load) that has not cracked, replace each salvagePool entry's qty with Math.ceil(qty / 2) and set data.beamHalved = true, once. Sourced salvage (missions, persistence) is unchanged.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/mining.js,test/salvage-beam-half.test.mjs -- node --test test/salvage-beam-half.test.mjs test/debris-cache-find.test.mjs test/fix-r2a-salvage-source-admission.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/systems/mining.js -- npm run -s check:sim:quick; node scripts/engine/behaviour-lock.mjs check --dir=.devshots/lock/PLAY-SALVAGE-BY-HAND-BEAM-HALF; name any moved replay and its hash.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-SALVAGE-BY-HAND-BEAM-HALF"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Beaming a whole wreck still pays, but only half of what cracking it open gives: hands are the fast, rich way, the beam is the slow way."
+    },
+    {
+      "id": "PLAY-SALVAGE-BY-HAND-REAL-MASS",
+      "board": "design",
+      "title": "A salvage pod weighs what is in it",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 23,
+      "seat": "astra-high",
+      "budgetMin": 45,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [
+        "PLAY-SALVAGE-BY-HAND-BEAM-HALF"
+      ],
+      "files": [
+        "src/systems/lootShards.js",
+        "docs/systems/cargo.md",
+        "test/crate-real-mass.test.mjs"
+      ],
+      "tests": [
+        "test/night-x55.test.mjs",
+        "test/ring-load-material.test.mjs",
+        "test/night-x40.test.mjs",
+        "test/rush-cap.test.mjs"
+      ],
+      "player": "A small pod of parts is light enough to flick away with the Rope or carry with telekinesis; a full one is heavy. You feel what you are hauling.",
+      "design": "src/systems/lootShards.js: JETTISONED_CARGO_MASS_FLOOR (:91) goes from 20 to 2 (IMPACT_TEAROFF_LAW.minVictimMass), so a crate weighs its contents (qty x massPerU, :276) with a floor of 2. docs/systems/cargo.md: the 'Crate mass is the contents mass or the 20 floor' trap line now says 2.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/lootShards.js,test/crate-real-mass.test.mjs -- node --test test/crate-real-mass.test.mjs test/night-x55.test.mjs test/ring-load-material.test.mjs test/night-x40.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/systems/lootShards.js -- npm run -s check:sim:quick; node scripts/engine/behaviour-lock.mjs check --dir=.devshots/lock/PLAY-SALVAGE-BY-HAND-REAL-MASS; name any moved replay and its hash.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-SALVAGE-BY-HAND-REAL-MASS"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "A small pod of parts is light enough to flick away with the Rope or carry with telekinesis; a full one is heavy. You feel what you are hauling."
+    },
+    {
+      "id": "STRUCT-CUT-DOORLESS-MODES-DOOR",
+      "board": "engine",
+      "title": "The dev Physics challenges door and the venue HUD are removed",
+      "domain": "STRUCT",
+      "lane": "struct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 30,
+      "seat": "astra-high",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/ui/screens/mainMenu.js",
+        "src/ui/screens/pause.js",
+        "src/ui/uiRoot.js"
+      ],
+      "tests": [
+        "test/dev-surfaces-hidden.test.mjs",
+        "test/title-door-ladder.test.mjs",
+        "test/title-pad-poller.test.mjs",
+        "test/title-attract.test.mjs"
+      ],
+      "player": "Nothing a player reaches changes; the developer-only Physics challenges entry in the title and pause menus is gone.",
+      "design": "Remove the SF_DEV Physics challenges rows in src/ui/screens/mainMenu.js (:621, :1032, :1082, :1124) and src/ui/screens/pause.js (~:1148-1151). src/ui/uiRoot.js: remove the physicsVenues import (:44) with its installPhysicsVenueHooks and mountPhysicsVenueHud calls (venue HUD ~:1336) and the physicsVenues screen row (:345). Delete src/ui/physicsVenues.js and src/ui/screens/physicsVenues.js (nothing else imports them). Drop the physicsVenues id from scripts/lib/uiBenchCatalog.mjs and its rows in scripts/lib/playerDevModeStub.mjs and scripts/check-game-playable.mjs; remove the deleted files from test/src-reachability.baseline.json and test/ui-frame-references/*.json. A test that imports only the deleted files is deleted; one that names them in passing (dev-flag-build-time, dev-surfaces-hidden, title-door-ladder, title-pad-poller, loading-launch-screen-admission, vercel-release-base) drops only those lines.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/screens/mainMenu.js,src/ui/screens/pause.js,src/ui/uiRoot.js -- node --test --test-concurrency=1 test/dev-surfaces-hidden.test.mjs test/title-door-ladder.test.mjs test/title-pad-poller.test.mjs; node scripts/check-src-reachability.mjs shows no new orphan; node scripts/ui-bench.mjs --shot=mainMenu,pause --walk, open both PNGs.",
+      "deletes": [
+        "src/ui/physicsVenues.js",
+        "src/ui/screens/physicsVenues.js",
+        "test/rc-41-venue-launch-confirm.test.mjs",
+        "test/physics-venue-result-text.test.mjs",
+        "test/physical-venues-live.test.mjs"
+      ],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:STRUCT-CUT-DOORLESS-MODES-DOOR"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Nothing a player reaches changes; the developer-only Physics challenges entry in the title and pause menus is gone."
+    },
+    {
+      "id": "STRUCT-CUT-DOORLESS-MODES-SYSTEMS",
+      "board": "engine",
+      "title": "The kinetic league and the orbital gallery stop running and leave the game",
+      "domain": "STRUCT",
+      "lane": "struct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 30,
+      "seat": "astra-high",
+      "budgetMin": 75,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [
+        "STRUCT-CUT-DOORLESS-MODES-DOOR"
+      ],
+      "files": [
+        "src/sim/schedule.js",
+        "src/runtime/nodeSystemFactoryTable.js",
+        "src/runtime/workerSystemFactoryTable.js",
+        "src/save/saveSystem.js"
+      ],
+      "tests": [
+        "test/save-keys-one.test.mjs",
+        "test/storage-health.test.mjs",
+        "test/check-arch.test.mjs",
+        "test/material-systems-new-game.test.mjs"
+      ],
+      "player": "Nothing a player reaches changes. Two doorless venues stop running inside every Adventure session, and their code is deleted.",
+      "design": "Remove the orbitalGallery and kineticLeague scheduled systems (src/sim/schedule.js:156-157) and their factory rows (src/runtime/nodeSystemFactoryTable.js :15-16 and :113-114; src/runtime/workerSystemFactoryTable.js :181-182 and :322-323); these are the only importers. Delete src/gallery/orbital/** and src/sports/kineticLeague/** (including the four gallery PNGs). src/save/saveSystem.js: stop writing the two venue sections (:3491-3492) and the physicsVenueSession block (~:374-405, ~:1693-1703); a save that still holds them loads and ignores them; prove it in test/save-keys-one.test.mjs with an old-save object holding both sections. Remove the venue event rows from scripts/lib/eventSurfaceCensus.mjs and the deleted files from test/src-reachability.baseline.json. Event names in mainToSimEventSurface.js and sectionTable.js that nothing emits any more go in the next tidy batch. Tests that name the venues in passing (flight-ui-dormant-gates, inf-oct17-pro-21, material-systems-new-game, pro-06-exit-to-menu-autosave, storage-health) drop only those lines.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/sim/schedule.js,src/runtime/nodeSystemFactoryTable.js,src/runtime/workerSystemFactoryTable.js,src/save/saveSystem.js -- node --test --test-concurrency=1 test/save-keys-one.test.mjs test/storage-health.test.mjs test/check-arch.test.mjs test/material-systems-new-game.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/sim/schedule.js,src/runtime/nodeSystemFactoryTable.js,src/runtime/workerSystemFactoryTable.js,src/save/saveSystem.js -- npm run -s check:sim:quick; node scripts/engine/behaviour-lock.mjs check --dir=.devshots/lock/STRUCT-CUT-DOORLESS-MODES-SYSTEMS, name any moved Adventure replay and its hash, the lead re-records; node scripts/check-src-reachability.mjs shows no new orphan.",
+      "deletes": [
+        "src/gallery/orbital/ADAPTER.md",
+        "src/gallery/orbital/assets.js",
+        "src/gallery/orbital/catalog.js",
+        "src/gallery/orbital/judge.js",
+        "src/gallery/orbital/live.js",
+        "src/gallery/orbital/score.js",
+        "src/gallery/orbital/system.js",
+        "src/gallery/orbital/validate.js",
+        "src/gallery/orbital/venue.js",
+        "src/sports/kineticLeague/ADAPTER.md",
+        "src/sports/kineticLeague/arenas.js",
+        "src/sports/kineticLeague/circuit.js",
+        "src/sports/kineticLeague/discover.js",
+        "src/sports/kineticLeague/gallery/bracket-yard.png",
+        "src/sports/kineticLeague/gallery/cushion-hall.png",
+        "src/sports/kineticLeague/gallery/field-dock.png",
+        "src/sports/kineticLeague/gallery/long-ice.png",
+        "src/sports/kineticLeague/geometry.js",
+        "src/sports/kineticLeague/live.js",
+        "src/sports/kineticLeague/memory.js",
+        "src/sports/kineticLeague/rivals.js",
+        "src/sports/kineticLeague/session.js",
+        "src/sports/kineticLeague/stepper.js",
+        "src/sports/kineticLeague/system.js",
+        "test/kinetic-league-keeper-post.test.mjs",
+        "test/kinetic-league-pen-marker.test.mjs",
+        "test/physics-venue-new-game-boot.test.mjs"
+      ],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:STRUCT-CUT-DOORLESS-MODES-SYSTEMS"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Nothing a player reaches changes. Two doorless venues stop running inside every Adventure session, and their code is deleted."
     }
   ]
 }
