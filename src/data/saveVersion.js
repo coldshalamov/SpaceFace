@@ -55,4 +55,5 @@
 //      sort-core claims per authored point, so a partial pickup, a full drain, a
 //      lost core and a partial delivery all survive field unload and Continue
 //      without refilling to the authored roll (FND-LIFE-65).
-export const CURRENT_VERSION = 35;
+// v36: bodies in depth boxes keep height and vertical speed across Continue.
+export const CURRENT_VERSION = 36;

@@ -1096,6 +1096,7 @@ export const save = {
     const stuntBodies = pendingStuntBodyIds(state);
     const ceresHostileOwners = ceresWorkfleetHostileAttachmentOwners(state);
     for(const id of pendingProjectileBodyIds(state))stuntBodies.add(id);
+    const keepHeight = state.depthBoxes?.length > 0;
     for (const live of state.entityList) {
       const e = links?.carriers.get(live.id) || live;
       const isPlayer = e.id === state.playerId;
@@ -1126,7 +1127,7 @@ export const save = {
       const deltaActor = !isPlayer && (e.id === links?.drillAsteroidId || adventureDeltaEntityPersistent(state, e));
       if (!isPlayer && !liveProjectile && !gyreBall && !capitalPlate && !deltaActor && !(e.flags && e.flags.persistent) && !stuntBodies.has(e.id) && !ceresHostileOwners.has(e.id)) continue;
       // Validation metadata for dependent saved cognition, never authority to reuse a live life.
-      const row = { ...plainEntity(e, isPlayer), occupantGeneration: e.occupantGeneration ?? null };
+      const row = { ...plainEntity(e, isPlayer, keepHeight), occupantGeneration: e.occupantGeneration ?? null };
       const stableEntityKey = stableEntityKeyOf(e);
       if (stableEntityKey) row.stableEntityKey = stableEntityKey;
       out.push(row);
@@ -5029,6 +5030,10 @@ export const save = {
       const savedActivity = spec.activity;
       delete spec.activity;
       const e = this.helpers.spawnEntity(spec);
+      // Ordinary spawns construct planar vectors. Restore the saved vertical
+      // components before the first native sync, including interpolation history.
+      if (Number.isFinite(spec.pos?.y)) e.prevPos.y = e.pos.y = spec.pos.y;
+      if (Number.isFinite(spec.vel?.y)) e.vel.y = spec.vel.y;
       attachSavedActivity(e, savedActivity);
       bindRestoredCatalogStation(state, saved, e);
       state.nextEntityId = Math.max(state.nextEntityId, e.id + 1);
@@ -5055,8 +5060,8 @@ export const save = {
     if (!saved) return;
     const e = this.helpers.getEntity(this.state.playerId);
     if (!e) return;
-    if (saved.pos) { e.pos.set(saved.pos.x || 0, 0, saved.pos.z || 0); e.prevPos.copy(e.pos); }
-    if (saved.vel) e.vel.set(saved.vel.x || 0, 0, saved.vel.z || 0);
+    if (saved.pos) { e.pos.set(saved.pos.x || 0, finiteY(saved.pos), saved.pos.z || 0); e.prevPos.copy(e.pos); }
+    if (saved.vel) e.vel.set(saved.vel.x || 0, finiteY(saved.vel), saved.vel.z || 0);
     if (typeof saved.rot === 'number') { e.rot = saved.rot; e.prevRot = saved.rot; }
     if (typeof saved.angVel === 'number') e.angVel = saved.angVel;
     e.flags.noInterp = true; // skip interpolation this frame (teleport)
@@ -5636,9 +5641,14 @@ function resolveSavedFittings(player, savedEntity, defId) {
     : [];
 }
 
+function finiteY(vector) {
+  return Number.isFinite(vector?.y) ? vector.y : 0;
+}
+
 function normalizedPos(pos) {
   return {
     x: Number.isFinite(pos && pos.x) ? pos.x : 0,
+    y: finiteY(pos),
     z: Number.isFinite(pos && pos.z) ? pos.z : 0,
   };
 }
@@ -5686,7 +5696,7 @@ function adventureDeltaEntityPersistent(state, entity) {
   return false;
 }
 
-function plainEntity(e, isPlayer) {
+function plainEntity(e, isPlayer, keepHeight = false) {
   const out = {};
   for (const k in e) {
     if (shouldSkipEntitySaveKey(k)) continue;
@@ -5707,9 +5717,15 @@ function plainEntity(e, isPlayer) {
       out[k] = clonePlain(v);
     }
   }
-  // ensure pos/vel are {x,z} even if the Vector3 check above missed (defensive)
+  // Height is a depth-box property (state.depthBoxes): everywhere else, including the Foundry
+  // floor whose bodies restore their own height natively, rows stay the compact XZ pair.
   if (e.pos) out.pos = { x: e.pos.x, z: e.pos.z };
   if (e.vel) out.vel = { x: e.vel.x, z: e.vel.z };
+  const y = keepHeight ? finiteY(e.pos) : 0, vy = keepHeight ? finiteY(e.vel) : 0;
+  if (y || vy) {
+    if (out.pos) out.pos.y = y;
+    if (out.vel) out.vel.y = vy;
+  }
   // The residency stamp is attached non-enumerable (activityRuntime.attachStamp), so the for..in
   // above never sees it — yet its tier hysteresis decides physics-body membership on the first
   // post-load classification. Persist it explicitly; restore re-attaches the live shape.

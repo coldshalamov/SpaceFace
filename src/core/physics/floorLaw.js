@@ -9,6 +9,7 @@ import {
 import { FLOOR_LAW_LOOSE_TYPES } from '../../data/arenaFloorLaw.js';
 import { resolveCraftProportions } from '../craftProportions.js';
 import { globalToFrame } from '../coordinates.js';
+import { wakeSleepingBody } from './sleepPolicy.js';
 import {
   yawFromQuat, zero3, positive, finite, _vecWriteScratch, _quatWriteScratch,
   _quatReadScratch, quatFromYawInto, closePreStepAngular, closePreStepYaw, invalidatePreStepYaw,
@@ -19,9 +20,107 @@ import {
   configureContactEvents,
 } from './contactResponse.js';
 
+const EXIT_SECONDS = 0.5;
+const NO_BOXES = [];
+
+function inFootprint(box, x, z) {
+  return Math.abs(x - box.at.x) <= box.halfX && Math.abs(z - box.at.z) <= box.halfZ;
+}
+
+// Layout centres are global, even when the solver rebases its local origin.
+export function depthBoxAt(ownerOrBoxes, x, z, y = 0) {
+  const boxes = Array.isArray(ownerOrBoxes) ? ownerOrBoxes : ownerOrBoxes?.floorPhysics?.depthBoxes;
+  if (boxes) for (const box of boxes) {
+    if (box?.id != null && box.at && y >= box.floorY && y <= box.ceilingY && inFootprint(box, x, z)) return box;
+  }
+  return null;
+}
+
+export function bodyHeight(rec) {
+  if (rec?.depthBox == null && !rec?.floorBody) return { y: 0, vy: 0 };
+  return { y: finite(rec.entity.pos?.y), vy: finite(rec.entity.vel?.y) };
+}
+
 export class FloorLaw {
   constructor(owner) {
     this.owner = owner;
+    this.depthBoxes = null;
+    this.planeRow = this.stagePlaneRow;
+  }
+
+  setDepthBoxes(boxes) {
+    // A removed site still owes any departing bodies their return to the lane.
+    this.depthBoxes = boxes?.length ? boxes : this.depthBoxes && NO_BOXES;
+  }
+
+  // Run after roster sync so newly minted and restored bodies join before
+  // their first solve. Resting rows also need to wake when a site changes.
+  prepareDepth() {
+    const boxes = this.depthBoxes;
+    let active = false;
+    for (const rec of this.owner.dynamicRecords) {
+      if (rec.floorBody) continue;
+      const { entity, spec, body } = rec;
+      const { x, z } = entity.pos;
+      if (rec.depthBox != null) {
+        active = true;
+        const box = boxes?.find(b => b.id === rec.depthBox);
+        rec._depthBounds = box;
+        if (!box || !inFootprint(box, x, z)) wakeSleepingBody(this.owner, rec);
+        continue;
+      }
+      const y = finite(entity.pos.y);
+      const box = depthBoxAt(boxes, x, z, y);
+      if (!box || entity.type === 'projectile' || spec.material === 'projectile'
+        || spec.material === 'sensor' || contactMaterialFor(entity, spec).ghost) continue;
+      active = true;
+      rec.depthBox = box.id;
+      rec._depthBounds = box;
+      body.setEnabledTranslations(true, true, true, true);
+      const p = bodyTranslation(body);
+      setBodyTranslation(body, { x: p.x, y, z: p.z }, true);
+      const v = bodyLinvel(body);
+      setBodyLinvel(body, { x: v.x, y: finite(entity.vel?.y), z: v.z }, true);
+      wakeSleepingBody(this.owner, rec);
+    }
+    // Select once per solve. Open lanes never look up a box per body.
+    this.planeRow = active ? this.depthRow : this.stagePlaneRow;
+    if (!active && !boxes.length) this.depthBoxes = null;
+  }
+
+  depthRow(rec, row) {
+    if (rec.depthBox == null) return this.stagePlaneRow(rec, row);
+    const owner = this.owner;
+    const post = owner._bodyTable.post;
+    const o = owner._postPose(rec, row);
+    owner._postLinvel(row);
+    const x = post[o + PLANAR_TX] + owner._frameOrigin.x;
+    const z = post[o + PLANAR_TZ] + owner._frameOrigin.z;
+    let y = finite(post[o + PLANAR_TY]);
+    let vy = finite(post[o + PLANAR_VY]);
+    const box = rec._depthBounds;
+    if (box && inFootprint(box, x, z)) {
+      rec._depthExit = null;
+      if (y <= box.floorY) { y = box.floorY; vy = Math.max(0, vy); }
+      if (y >= box.ceilingY) { y = box.ceilingY; vy = Math.min(0, vy); }
+    } else {
+      // Linearly brake the return velocity to zero in half a simulation
+      // second. Re-entering the mouth cancels the return immediately.
+      const exit = rec._depthExit ??= { tick: owner.tick, y };
+      const left = 1 - (owner.tick - exit.tick) * owner.fixedDt / EXIT_SECONDS;
+      if (left > 0) {
+        y = exit.y * left * left;
+        vy = -2 * exit.y * left / EXIT_SECONDS;
+      } else {
+        y = vy = 0;
+        rec.body.setEnabledTranslations(true, false, true, true);
+        delete rec.depthBox;
+        rec._depthExit = rec._depthBounds = null;
+      }
+    }
+    rec.entity.pos.y = y;
+    rec.entity.vel.y = vy;
+    return this.stagePlaneRow(rec, row, y, vy);
   }
 
   // ---- FLOOR-GRAVITY-1: the arena floor law -------------------------------------------------
@@ -389,7 +488,7 @@ export class FloorLaw {
   // the row's readback where it is still the body's value: a give pass that rewrote a part marks
   // it dirty and it is read live (Rapier stores f32 and normalizes rotations, so a written value
   // is never mirrored).
-  planeRow(rec, row) {
+  stagePlaneRow(rec, row, y = 0, vy = 0) {
     const table = this.owner._bodyTable;
     const post = table.post;
     const staged = table.staged;
@@ -445,9 +544,9 @@ export class FloorLaw {
     const wy = -finite(wY) || 0;
     // The body table's pose columns mirror the body's stored f32 pose (write sites store the
     // f32-rounded value) so _maybeResyncBodyPose can compare without a translation() read.
-    if (Math.abs(finite(pY)) > 1e-9 || x !== pX || z !== pZ) {
+    if (Math.abs(finite(pY) - y) > 1e-9 || x !== pX || z !== pZ) {
       staged[o + PLANAR_TX] = x;
-      staged[o + PLANAR_TY] = 0;
+      staged[o + PLANAR_TY] = y;
       staged[o + PLANAR_TZ] = z;
       mask |= BODY_TRANSLATION;
       table.setPose(row, x, z);
@@ -455,9 +554,9 @@ export class FloorLaw {
     } else {
       table.setPose(row, pX, pZ);
     }
-    if (Math.abs(finite(vY)) > 1e-9 || vx !== vX || vz !== vZ) {
+    if (Math.abs(finite(vY) - vy) > 1e-9 || vx !== vX || vz !== vZ) {
       staged[o + PLANAR_VX] = vx;
-      staged[o + PLANAR_VY] = 0;
+      staged[o + PLANAR_VY] = vy;
       staged[o + PLANAR_VZ] = vz;
       mask |= BODY_LINVEL;
     }
