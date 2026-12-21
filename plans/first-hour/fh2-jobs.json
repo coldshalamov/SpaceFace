@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"lead-1221-strain","scope":"foundation","direction":"Destruction reads before it happens: a weak hull glows at its seams and shudders under load.","parts":["FX-STRAIN-TELL"]},
     {"id":"hull-halves","scope":"foundation","direction":"A ship that splits comes apart into pieces of itself: the pieces are chosen by the body the ship was, and the Dart, the Rig and the Lode get their own front and back.","parts":["STRUCT-FRAG-BY-BODY","FX-DART-HALVES","FX-RIG-HALVES","FX-LODE-HALVES"]},
     {"id":"row-edits-4","scope":"foundation","direction":"One name per place: the Eunomia planet stops sharing \"the Hush\" with Nyx March.","parts":["CONTENT-QUIET-MOON-NAME"]},
     {"id":"yard-ladder-loop","scope":"foundation","direction":"The yard's thin loop: ladder names, the Winch that turns the Rope into a crane, slag as ammunition, and the first raid fought on the pilot's ground (plans/first-hour/briefs/dir.yard-ladder.md).","parts":["CONTENT-YARD-LADDER-NAMES","PLAY-YARD-LADDER-PALETTE","SIM-YARD-WINCH","SIM-YARD-SLAG","FX-YARD-WINCH-BODY","SIM-YARD-RAID-ROUND","SIM-YARD-RAID-LOSS","FX-YARD-SOUNDS"]},
@@ -74567,6 +74568,47 @@
         "DIRECT-OLD-ROWS-SWEEP (2026-12-21): cut from the old row fh2-x-destruction (plans/first-hour/briefs/fh2-x-destruction.md); the seam ledger, the break and the rope carry already landed, this is the part the player still sees wrong."
       ],
       "outcome": "Overkill a Bruiser Brawler or a Point-Defense Screen and its armoured prow shears off as a heavy, throwable slab of that ship, with the stern drifting on behind it."
+    },
+    {
+      "id": "FX-STRAIN-TELL",
+      "board": "art",
+      "title": "A hull about to break shows it: seams glow and it shudders under load",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 22,
+      "seat": "codex",
+      "budgetMin": 100,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "FX-HIT-SIDE-FLASH"
+      ],
+      "files": [
+        "src/render/hullHitFlash.js",
+        "src/render/instanceLayer/instanceAppearance.js",
+        "src/render/vfx.js"
+      ],
+      "tests": [
+        "test/crowd-draw.test.mjs",
+        "test/tumble-anim-1.test.mjs",
+        "test/instance-appearance.test.mjs",
+        "test/action-vfx.test.mjs"
+      ],
+      "player": "A ship near breaking reads as near breaking without any number: its seams glow hot along the panel lines and brighten as it weakens, and it shudders when it is hit, dragged or rammed. A pilot sees the moment to finish it, or to throw it while it still holds together.",
+      "design": "Read the presentation state the renderer already has for each hull (hull fraction from the entity snapshot the hit flash reads). No new sim state.\n1. Seams. Below 35% hull, add an emissive seam term in the same hull material path hullHitFlash.js owns: `seam = smoothstep(0.35, 0.0, hullFrac)`, drawn only where the hull has panel-line detail (use the existing normal/edge detail the hull shader has; if no edge mask exists, use a cheap world-space line pattern aligned to the hull axis, 3-4 lines per hull length). Colour: the hull's own engine-heat colour (warm amber for most, the faction tint where one exists), never white. Pulse at 1.2 Hz with 30% depth below 15% hull. Instanced hulls get it through instanceAppearance.js in the same attribute slot FX-HIT-SIDE-FLASH uses (one value; no material clone).\n2. Shudder under load. When a hull below 35% takes a hit, is on a Rope under tension, or scrapes a wall, offset its drawn transform by a 40 ms shake of amplitude 0.04 of its radius (render-only, never the sim pose). Ride the existing hit-hold/jolt path FX-HIT-WEIGHT built in vfx.js / shipMicroMotion; do not add a second jitter system.\n3. Reduced motion: no shudder, seams steady (no pulse). Reduced flash: seam intensity halved.\n4. Bosses: the same seam rule per boss piece, so a piece about to come off glows at its joints.\nSound (a creak at low hull) is a separate Astra audio row later; this row is look only.\nCheck: one world still of a Foundry hull at 20% hull at default zoom (world-stills now render through the live path), opened and judged: the seams read at fight distance and do not read as a shield or a pickup.",
+      "check": "node --check on changed files; one world still at 20% hull, opened.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-STRAIN-TELL"
+      ],
+      "leadNotes": [
+        "Lead director (21 Dec): a hull shows strain before it breaks."
+      ],
+      "outcome": "A ship near breaking reads as near breaking without any number: its seams glow hot along the panel lines and brighten as it weakens, and it shudders when it is hit, dragged or rammed. A pilot sees the moment to finish it, or to throw it while it still holds together."
     }
   ]
 }
