@@ -52,5 +52,10 @@ test('seed lines and row matching', () => {
   assert.equal(kilnRowMatches(KILN_LINES['chain:small'], { at: 50 }), false);
   assert.equal(kilnRowMatches(KILN_LINES['chain:shatter'], { chain: 9 }), false);
   assert.equal(kilnRowMatches(KILN_LINES['chain:shatter'], { chain: 10 }), true);
-  assert.equal(Object.keys(KILN_LINES).length, 25);
+  assert.equal(kilnLinesFor('breath:redraw')[0], 'Picky. I like picky.');
+  assert.equal(kilnLinesFor('breath:skip')[0], 'Suit yourself.');
+  assert.equal(kilnLinesFor('boss:spoil')[0], "Wear it. It's still warm.");
+  assert.equal(kilnRowMatches(KILN_LINES['breath:skip'], { reason: 'skipped' }), true);
+  assert.equal(kilnRowMatches(KILN_LINES['breath:skip'], { reason: 'draftless' }), false);
+  assert.equal(Object.keys(KILN_LINES).length, 33);
 });
