@@ -378,8 +378,8 @@ export const story = {
     if (fromIndex === 0 && toIndex === 1) {
       this._fireB0CompletionDevices();
     }
-    // B2 → always leave the medicine wall even if dock graffiti was missed.
-    if (fromIndex === 2 && toIndex === 3) {
+    // Keep the medicine backstop for force and older saves without an outcome.
+    if (fromIndex === 2 && toIndex === 3 && s.flags && s.flags.elroy_outcome !== 'custody') {
       this._showGraffiti(GRAFFITI.THEY_WERE_CARRYING_MEDICINE, 'airlock', 2);
     }
     const content = BEAT_CONTENT[toIndex];
@@ -740,15 +740,19 @@ export const story = {
       entityId, tag: 'CIVILIAN VESSEL \u2014 REGISTERED', durationMs: 500,
       note: 'Elroy, Maintenance Division, Pit Engineering. Filed the recycler report six weeks ago. Tag was double-billed by Rook.',
     });
-    // Required same-session residue (missable flicker still intentional).
-    this._showGraffiti(GRAFFITI.THEY_WERE_CARRYING_MEDICINE, 'airlock', 2);
+    if (outcome === 'custody') {
+      this._showGraffiti(GRAFFITI.THIRD_TAG_MEANS_SURVIVOR, 'airlock', 2);
+    } else {
+      this._showGraffiti(GRAFFITI.THEY_WERE_CARRYING_MEDICINE, 'airlock', 2);
+      this._showGraffiti(GRAFFITI.ELROY_THIRD_TAG, 'bulkhead', 2);
+    }
     // Soft after-action log — Thread B light; not tutorial-highlighted.
     this._fireComms({
       id: 'elroy_after_action_seal',
-      sender: 'AFTER-ACTION / LOGISTICS OVERSIGHT',
+      sender: 'LOGISTICS OVERSIGHT',
       text: outcome === 'custody'
-        ? 'CUSTODY FILE — LIVING WITNESS SECURED. REGISTRY DISCREPANCY PRESERVED — REF 44-C.'
-        : 'CASE FILE SEALED — LOGISTICS OVERSIGHT — REF 44-C.',
+        ? 'Custody file open. A living witness. The register argues with itself.'
+        : 'Case sealed. The cargo on that wreck is salvage now.',
       category: 'story',
       ttl: 8,
       persist: false,

@@ -377,12 +377,7 @@ export const BEAT_CONTENT = [
   { // B2 — FIRST BLOOD (Elroy)
     beat: 2, phase: 1,
     hint: 'Eliminate the hostile. The tag will read UNKNOWN before, THREAT NEUTRALIZED after. There is a third tag, briefly. You may not catch it.',
-    graffiti: [
-      { line: GRAFFITI.THEY_WERE_CARRYING_MEDICINE, where: 'airlock', delayS: 2 },
-      // Same-session residue (audit W06): even if the 0.5s flicker is missed, the wall names it.
-      { line: GRAFFITI.ELROY_THIRD_TAG, where: 'airlock', delayS: 6 },
-      { line: GRAFFITI.THIRD_TAG_MEANS_SURVIVOR, where: 'bulkhead' },
-    ],
+    graffiti: [], // Elroy's outcome determines the wall when the writ resolves.
     comms: [],
     hudLie: 'civilian_tag_flicker', // CIVILIAN VESSEL — REGISTERED flickers 0.5s, then kill feed overwrites
   },

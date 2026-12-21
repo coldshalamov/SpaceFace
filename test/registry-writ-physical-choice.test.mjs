@@ -88,7 +88,7 @@ test('Registry guidance discloses living target and real proximity',()=>{
 });
 
 test('aftermath preserves living witness versus sealed force case, once',()=>{
- for(const outcome of ['custody','force']){const events=[];const h={state:{story:{flags:{}}},bus:{emit:(n,p)=>events.push({n,p})},_showGraffiti(){},_fireComms:p=>events.push({n:'comms',p})};story._onElroyResolved.call(h,{entityId:2,outcome});story._onElroyResolved.call(h,{entityId:2,outcome});assert.equal(events.filter(e=>e.n==='comms').length,1);assert.match(events.find(e=>e.n==='comms').p.text,outcome==='custody'?/LIVING WITNESS SECURED/:/CASE FILE SEALED/);}
+ for(const outcome of ['custody','force']){const events=[];const h={state:{story:{flags:{}}},bus:{emit:(n,p)=>events.push({n,p})},_showGraffiti(){},_fireComms:p=>events.push({n:'comms',p})};story._onElroyResolved.call(h,{entityId:2,outcome});story._onElroyResolved.call(h,{entityId:2,outcome});assert.equal(events.filter(e=>e.n==='comms').length,1);assert.match(events.find(e=>e.n==='comms').p.text,outcome==='custody'?/living witness/:/Case sealed/);}
 });
 
 test('current preview receipt also admits standard Elroy at T0 without a grant',()=>{const h=fixture(0,'preview');assert(h.latch());assert.equal(h.target.radius,12);assert.equal(h.target.mass,16);assert.equal(h.state.rockCore.tier,0);});
