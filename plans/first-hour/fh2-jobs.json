@@ -71534,7 +71534,7 @@
       "lane": "sim",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 36,
+      "priority": 6,
       "seat": "astra-high",
       "budgetMin": 45,
       "parallelSafe": true,
