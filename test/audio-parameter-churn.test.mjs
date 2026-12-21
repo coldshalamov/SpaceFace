@@ -16,7 +16,6 @@ import { audio } from '../src/audio/audioSystem.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const AUDIO_DIR = path.join(HERE, '..', 'src', 'audio');
-const AUDIO_SRC = path.join(AUDIO_DIR, 'audioSystem.js');
 
 // Mirrors audioSystem.js's own perceptual curve so expected values are derived, not copied.
 function linearGain(v) { const c = v < 0 ? 0 : v > 1 ? 1 : v; return c * c; }
@@ -388,25 +387,38 @@ test('the held Elementary graph submits no renders at rest and wakes as soon as 
 // Mutation: prove the gates are load-bearing
 // ---------------------------------------------------------------------------------------------
 
-const SETTINGS_GATE = ['if (unchanged && t >= prev.settleAt) return;', 'if (false) return;'];
+// [file in src/audio/, anchor, replacement]. The brake bed pass lives in engineBedUpdates.js.
+const SETTINGS_GATE = ['audioSystem.js', 'if (unchanged && t >= prev.settleAt) return;', 'if (false) return;'];
 const BRAKE_GATE = [
+  'engineBedUpdates.js',
   'if (cache.brakeGainNode !== rt.brakeGain || cache.brakeGain !== targetGain) {',
   'if (true) {',
 ];
 let mutantSeq = 0;
 async function importMutant(mutations) {
-  let src = readFileSync(AUDIO_SRC, 'utf8');
-  for (const [from, to] of mutations) {
-    assert.ok(src.includes(from),
-      `mutation anchor is stale, the mutation test would be vacuous: ${from}`);
-    src = src.split(from).join(to);
-  }
-  // The mutant lives outside src/audio/, so rewrite its relative specifiers to absolute URLs.
+  // Mutants live outside src/audio/, so every relative specifier becomes an absolute URL; a mutated
+  // sibling is written first and the mutant host imports that copy in place of the original.
   const base = pathToFileURL(AUDIO_DIR + path.sep).href;
-  src = src.replace(/from\s+'(\.[^']*)'/g, (_m, spec) => `from '${new URL(spec, base).href}'`);
-  const dest = path.join(mkdtempSync(path.join(tmpdir(), 'sf-audio-mutant-')), `m${++mutantSeq}.mjs`);
-  writeFileSync(dest, src, 'utf8');
-  return (await import(pathToFileURL(dest).href)).audio;
+  const dir = mkdtempSync(path.join(tmpdir(), 'sf-audio-mutant-'));
+  const seq = ++mutantSeq;
+  const mutantUrls = new Map();
+  // The host is always copied, last, so it imports whichever siblings were mutated.
+  const files = [...new Set([...mutations.map(([file]) => file), 'audioSystem.js'])]
+    .sort((a, b) => (a === 'audioSystem.js') - (b === 'audioSystem.js'));
+  for (const file of files) {
+    let src = readFileSync(path.join(AUDIO_DIR, file), 'utf8');
+    for (const [, from, to] of mutations.filter(([f]) => f === file)) {
+      assert.ok(src.includes(from),
+        `mutation anchor is stale, the mutation test would be vacuous: ${file}: ${from}`);
+      src = src.split(from).join(to);
+    }
+    src = src.replace(/from\s+'(\.[^']*)'/g,
+      (_m, spec) => `from '${mutantUrls.get(spec) || new URL(spec, base).href}'`);
+    const dest = path.join(dir, `m${seq}-${file.replace(/\.js$/, '.mjs')}`);
+    writeFileSync(dest, src, 'utf8');
+    mutantUrls.set(`./${file}`, pathToFileURL(dest).href);
+  }
+  return (await import(mutantUrls.get('./audioSystem.js'))).audio;
 }
 
 test('mutation: removing the settings gate restores per-frame churn and still lands identically', async () => {

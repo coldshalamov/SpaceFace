@@ -193,7 +193,7 @@ test('U2: engagement authority admits fire during brawler commit on live authori
 });
 
 test('U2: brawler audio and choreography are not flyby aliases', () => {
-  const audio = readFileSync(new URL('../src/audio/audioSystem.js', import.meta.url), 'utf8');
+  const audio = readFileSync(new URL('../src/data/audioCueRecipes.js', import.meta.url), 'utf8');
   assert.match(audio, /presentation\.combat\.brawler_commit\.setup':\s*'sfx_doctrine_brawler_commit'/);
   assert.doesNotMatch(audio, /presentation\.combat\.brawler_commit\.setup':\s*'sfx_doctrine_flyby'/);
   const recipes = readFileSync(new URL('../src/data/audioRecipes.js', import.meta.url), 'utf8');

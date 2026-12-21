@@ -2,8 +2,8 @@
 // instead of building a second pipeline. Seed 4242.
 //
 // audioSystem.js is not imported: the elementary renderer pulls @elemaudio/core,
-// which this runner does not have. The collision and weapon tables are the live
-// exported maps; the Massline resolver is pure and is called.
+// which this runner does not have. The weapon table is read from its source; the
+// collision law and the Massline resolver are pure and are called.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -12,6 +12,9 @@ import {
   masslineHumHz,
   resolveMasslineInstrument,
 } from '../src/audio/masslineInstrument.js';
+// The collision voice law is pure and lives outside audioSystem.js, so it is called, not read.
+import { resolveCollisionCue } from '../src/audio/collisionCueAudio.js';
+import { COLLISION_CUE } from '../src/data/collisionCue.js';
 
 const SEED = 4242;
 const audioSrc = readFileSync(new URL('../src/audio/audioSystem.js', import.meta.url), 'utf8');
@@ -26,8 +29,11 @@ function sliceBetween(src, startNeedle, endNeedle) {
 
 test('seed 4242: a kiss and a slam are not one sample with a volume knob', () => {
   assert.equal(SEED, 4242);
-  const table = sliceBetween(audioSrc, 'const COLLISION_TIER_RECIPES', 'export const OPTIC_CONTACT_RECIPES');
-  const ids = [...table.matchAll(/'(sfx_[a-z0-9_]+)'/g)].map((m) => m[1]);
+  // Hull on hull: kiss, knock, slam (hard), broadside (hard and heavy) are four recipes.
+  const hit = (dp, mass) => resolveCollisionCue({ typeA: 'ship', typeB: 'ship', massA: mass, massB: mass, dp });
+  const cues = [hit(100, 10), hit(1000, 10), hit(5000, 10), hit(5000, 1000)];
+  assert.deepEqual(cues.map((c) => c.tier), ['kiss', 'knock', 'slam', 'broadside']);
+  const ids = cues.map((c) => c.recipeId);
   assert.deepEqual(ids, [
     'sfx_dock_clunk',
     'sfx_mining_impact',
@@ -36,10 +42,13 @@ test('seed 4242: a kiss and a slam are not one sample with a volume knob', () =>
   ]);
   assert.equal(new Set(ids).size, 4);
   // Pitch falls with acoustic mass. Loudness is a separate axis.
-  assert.match(audioSrc, /RATE_LIGHT:\s*1\.6/);
-  assert.match(audioSrc, /RATE_HEAVY:\s*0\.5/);
-  assert.match(audioSrc, /export function resolveCollisionCue/);
-  assert.match(audioSrc, /terrainGlance \? 'sfx_hull_scrape'/);
+  assert.equal(COLLISION_CUE.RATE_LIGHT, 1.6);
+  assert.equal(COLLISION_CUE.RATE_HEAVY, 0.5);
+  assert.ok(hit(1000, 5).rate > hit(1000, 500).rate, 'a light hull rings higher than a heavy one');
+  // A slow, undamaging glance along rock is a scrape, not an impact.
+  const glance = { typeA: 'ship', typeB: 'asteroid', massA: 10, massB: 1000, dp: 1000, closingSpeed: 10 };
+  assert.equal(resolveCollisionCue(glance).recipeId, 'sfx_hull_scrape');
+  assert.notEqual(resolveCollisionCue({ ...glance, hullDamage: 5 }).recipeId, 'sfx_hull_scrape');
 });
 
 test('seed 4242: massline load raises the voice, and a release is not a break', () => {

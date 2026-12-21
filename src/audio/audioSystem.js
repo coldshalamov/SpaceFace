@@ -97,11 +97,36 @@ import { ceresActivityActorWorldRecordId } from '../data/trafficPresentationRead
 import { isRunSealed } from '../core/runSeal.js';
 import { isSwarmGlass } from '../ui/swarmGlass.js';
 import { openingThrowPayoffWait } from '../onboarding/openingQuiet.js';
+import { AUDIO_CUE_TO_RECIPE, MINE_CAP_REFUSAL_RECIPE, CAPITAL_PREDET_RECIPE } from '../data/audioCueRecipes.js';
+import { DOCTRINE_AUDIO_SIGNATURES, FIRST_HOUR_AUDIO_SIGNATURES } from '../data/doctrineAudioSignatures.js';
+import {
+  resolveCollisionCue as resolveCollisionCueVoice,
+  OPTIC_CONTACT_RECIPES,
+  OPTIC_REKINDLE_RECIPE,
+  COLLISION_CUE_COOLDOWN_TICKS,
+  COLLISION_CUE_UPGRADE_RATIO,
+} from './collisionCueAudio.js';
+import { replayAudioSource } from './replayAudioSource.js';
+export { AUDIO_CUE_TO_RECIPE, MINE_CAP_REFUSAL_RECIPE, CAPITAL_PREDET_RECIPE, DOCTRINE_AUDIO_SIGNATURES, FIRST_HOUR_AUDIO_SIGNATURES, OPTIC_CONTACT_RECIPES, OPTIC_REKINDLE_RECIPE, COLLISION_CUE_COOLDOWN_TICKS, COLLISION_CUE_UPGRADE_RATIO };
+import { combatHandlers } from './handlers/combat.js';
+import { powersHandlers } from './handlers/powers.js';
+import { swarmHandlers } from './handlers/swarm.js';
+import { bossesHandlers } from './handlers/bosses.js';
+import { worldHandlers } from './handlers/world.js';
+import { uiHandlers } from './handlers/ui.js';
+import { engineBedUpdates } from './engineBedUpdates.js';
+import { fieldVoiceUpdates } from './fieldVoiceUpdates.js';
+import { mineUpdates } from './mineUpdates.js';
+import { musicHandoffUpdates } from './musicHandoffUpdates.js';
+import { _exactAudioOpts, D_NEAR, remoteEngineNeedsExactAudio } from './fieldVoiceUpdates.js';
+import { D_FAR, invalidateBusGainCache } from './handlers/combat.js';
+import { cameraFramePan, PAN_SPAN } from './handlers/ui.js';
+import { FOUNDRY_PRESS_HEARING_WU, POCKET_BEAT_MIN_GAP_S } from './handlers/world.js';
 
 /** Remote-engine candidate lanes — hoisted so the 10 Hz census doesn't mint an array
  * per run (ship|drone|freighter members). */
 const REMOTE_CANDIDATE_LANES = ['shipLike', 'freighters'];
-const _impactVoicePerformanceScratch = { force: 1, gainScale: 1, rateScale: 1 };
+
 import { LINE_STRAIN_COOLDOWN_S, readPublishedThrottle } from './elementaryVoices.js';
 import * as elementary from './elementaryVoices.js';
 import * as sectorBeds from './sectorScoreBeds.js';
@@ -143,9 +168,7 @@ import { resolveBarkVoice, resolveInstructorVoice, resolveBarkSampleBinding, wit
 
 // A recorder may tap this already gesture-started graph. It never unlocks or connects audio.
 export function getReplayAudioSource() {
-  const rt = audio.rt;
-  if (!rt?.ctx || rt.ctx.state !== 'running' || !rt.masterGain) return null;
-  return { context: rt.ctx, node: rt.masterGain, tick: audio.state?.tick || 0, simTime: audio.state?.simTime || 0 };
+  return replayAudioSource(audio);
 }
 import { leftoverMechanicLines } from '../story/mechanicVoice.js';
 import { resolveAccessibilityCue, fieldDeployCaption, JUMP_SPOOL_CAPTION_TEXT } from '../ui/captions.js';
@@ -225,17 +248,6 @@ import {
   replaceAudioSession,
 } from './sessionVoices.js';
 
-// Sync-read options for the 0.1 s / 0.05 s cadence loops — entityNeedsExactAudio reads
-// fields synchronously, so one shared options object serves every call site.
-const _exactAudioOpts = { playerId: null };
-
-function remoteEngineNeedsExactAudio(entity, options) {
-  const projectedThrottle = entity.remoteEngineThrottle;
-  return projectedThrottle === undefined
-    ? entityNeedsExactAudio(entity, options)
-    : entity.alive !== false && Number.isFinite(projectedThrottle);
-}
-
 // FB-010 — where a mass-seed event sits in the world: the payload's own coordinates when the
 // emitter carries them, else the live seed body's position. A missing body resolves to null so
 // a retired seed plays unpanned rather than inventing a point.
@@ -248,73 +260,6 @@ function seedPosition(state, pos, seedId) {
     return { x: seed.pos.x, z: seed.pos.z };
   }
   return null;
-}
-
-// --- positional model (ARCHITECTURE / spec) ---
-const D_NEAR = 40;     // wu — full volume within this
-const D_FAR = TABLE_HEARING_FAR_WU;     // wu — silent / culled beyond the table
-// Undocked station approach bed (WF-13): the swell reaches the player inside this radius and
-// peaks well under the docked hum — you hear the place before you reach the ring.
-const APPROACH_HUM_FAR_WU = 620;
-const APPROACH_HUM_PEAK = 0.028;
-// Whose place it is, at hum scale: the room-tone layer colors the sector pedal by faction
-// ("Concord rests on a fifth, Reach leans a half-step, Choir hangs a raised fourth") — the
-// approach bed leans the same directions at a few percent, enough that the ear reads a
-// different place before the ring. Unlisted houses keep the rest rate.
-const APPROACH_HUM_FACTION_RATE = Object.freeze({
-  faction_scn: 1.0,
-  faction_reach: 0.94,
-  faction_choir: 1.06,
-});
-// Pocket beat wake (WF-13): a staged causal-chain beat is heard from its actor out to this
-// radius — inside the tabletop distance model's own far cull, so position carries the rest.
-// One wake per POCKET_BEAT_MIN_GAP_S keeps two same-tick starts (the chain cap allows two live
-// links) from stacking, and the rate varies inside authored bounds so a repeated watch never
-// loops the same chirp. The stream is derived from stable identities, never the shared state
-// rng — a cosmetic voice must not move the replay hash (stationBroadcast's law).
-const POCKET_BEAT_HEARING_WU = 900;
-// LOOK-6: the presses are heard across the room, not across the sector.
-const FOUNDRY_PRESS_HEARING_WU = 600;
-const FOUNDRY_PRESS_CUES = Object.freeze({
-  // sfx_salvage_plate is the clamps' hydraulic release hiss under a panel clunk.
-  warning: Object.freeze({ recipeId: 'sfx_salvage_plate', rate: 0.7, gain: 0.55, caption: 'Press about to drop.' }),
-  // sfx_kill_sine is the 60 Hz sine thump (5 ms attack, ~0.12 s audible tail); the heavy station
-  // impact sample (sampleLibrary ladder_station_heavy) rides it as the clang at its asset gain.
-  surge: Object.freeze({ recipeId: 'sfx_kill_sine', gain: 1, ladderId: 'ladder_station_heavy' }),
-});
-// fh2-feel-environment-environment-verb-sounds: the machine that took the hull names its voice.
-// Keyed by the crushing toy's id on the combat:crushed receipt (survivalArena._crushBody) — the
-// same id vocabulary swarmJuice's machine-kill words read. Check order matters: the start-press
-// ram's id carries both words.
-function machineCrushRecipe(toyId) {
-  const id = String(toyId || '').toLowerCase();
-  if (!id) return null;
-  if (id.includes('billet')) return 'billet_land';
-  if (id.includes('press')) return 'press_slam';
-  if (id.includes('furnace') || id.includes('throat')) return 'furnace_swallow';
-  if (id.includes('crush')) return 'crusher_bite';
-  return null;
-}
-function machineEventPosition(p) {
-  if (!p) return null;
-  const at = p.position && Number.isFinite(p.position.x) && Number.isFinite(p.position.z) ? p.position
-    : p.origin && Number.isFinite(p.origin.x) && Number.isFinite(p.origin.z) ? p.origin
-      : Number.isFinite(p.x) && Number.isFinite(p.z) ? p : null;
-  return at ? { x: at.x, z: at.z } : null;
-}
-const POCKET_BEAT_MIN_GAP_S = 6;
-const POCKET_BEAT_GAIN = 0.45;
-const POCKET_BEAT_RATE_LO = 0.92;
-const POCKET_BEAT_RATE_HI = 1.08;
-// Wreck cooling voice (inf-wreck-cooling-voice): aftermath only — the same "combat owns the
-// mix" line the place accents hold, so a hulk's ticking waits out the fight that made it.
-const WRECK_COOL_THREAT_HOLD = 0.35;
-const PAN_SPAN = TABLE_HEARING_PAN_WU;  // wu — half-pan distance
-
-// Fixed chase camera sits at (0, +h, -d) looking toward +Z (src/render/camera.js), so
-// camera-right is world -X. Negate world +X once here so screen-right pans positive everywhere.
-function cameraFramePan(sourceX, listenerX) {
-  return clamp((listenerX - sourceX) / PAN_SPAN, -1, 1);
 }
 
 // --- autoplay unlock ---
@@ -349,7 +294,6 @@ const score = createScoreScheduler({
 const IN_COMBAT_WINDOW = 6;     // s since last damage counts as "in combat"
 const MUSIC_RECOMPUTE_S = 0.1;  // analysis cadence; state changes still have 1.5s hysteresis
 const LOOP_POSITION_UPDATE_S = 0.05; // AudioParam smoothing already runs over this window
-const LOOP_HEARING_RELEASE_S = 0.5;  // grace before a culled loop releases its node graph
 export const BULLET_TIME_AUDIO = Object.freeze({
   cutoffHz: 1100,
   openHz: 20000,
@@ -431,105 +375,11 @@ export const SUSTAINED_BEAM_RECIPE_IDS = Object.freeze(new Set([
 
 const SILENT_LISTENER_POS = Object.freeze({ x: 0, z: 0 });
 
-export const DOCTRINE_AUDIO_SIGNATURES = Object.freeze({
-  [CombatDoctrineId.INTERCEPTOR_FLYBY]: Object.freeze({
-    recipeId: 'sfx_doctrine_flyby', fireRate: 1.16, fireGain: 0.78, fireDetune: 7,
-  }),
-  [CombatDoctrineId.PACK_PURSUIT]: Object.freeze({
-    recipeId: 'sfx_doctrine_flyby', fireRate: 1.32, fireGain: 0.66, fireDetune: 3,
-  }),
-  [CombatDoctrineId.SWARM_PACK]: Object.freeze({
-    // Tight pass rhythm, not a siege: the fastest, lightest flyby voice so a swarm reads as a
-    // school of strikes instead of one heavier interceptor (combat-variety vertical 2026-09-18).
-    recipeId: 'sfx_doctrine_flyby', fireRate: 1.24, fireGain: 0.7, fireDetune: 12,
-  }),
-  [CombatDoctrineId.BRAWLER_COMMIT]: Object.freeze({
-    // Heavy hull pressure recipe (not a retuned flyby pass).
-    recipeId: 'sfx_doctrine_brawler_commit', fireRate: 0.78, fireGain: 1.0, fireDetune: -18,
-  }),
-  [CombatDoctrineId.TETHER_CONTROL_RAIDER]: Object.freeze({
-    recipeId: 'sfx_doctrine_tether_spool', fireRate: 0.86, fireGain: 0.92, fireDetune: -9,
-  }),
-  [CombatDoctrineId.SCISSORWAKE]: Object.freeze({
-    // Two crossing wake lines: a brittle double-pass shear, a half-step sharper and lighter than
-    // the interceptor's flyby so the scissor reads as a cut, not a pass (the doctrine shipped
-    // without a voice and fell back to the generic weapon sound).
-    recipeId: 'sfx_doctrine_flyby', fireRate: 1.08, fireGain: 0.74, fireDetune: 15,
-  }),
-  [CombatDoctrineId.MINE_LAYER_WAKE]: Object.freeze({
-    // The wake belongs to the winch: a slow mechanical churn under the drop line, distinct
-    // from the raider's higher spool.
-    recipeId: 'sfx_doctrine_tether_spool', fireRate: 0.74, fireGain: 0.82, fireDetune: -6,
-  }),
-  [CombatDoctrineId.RANGED_DISENGAGER]: Object.freeze({
-    recipeId: 'sfx_doctrine_ranged_charge', fireRate: 0.94, fireGain: 0.84, fireDetune: -2,
-  }),
-  [CombatDoctrineId.RANGED_STALKER]: Object.freeze({
-    // The stalker's charge reads patient: slower and lower than the disengager's kiter voice,
-    // a watcher settling onto a new bearing rather than a kite backing off.
-    recipeId: 'sfx_doctrine_ranged_charge', fireRate: 0.82, fireGain: 0.8, fireDetune: -14,
-  }),
-  [CombatDoctrineId.SHIELD_BREAKER]: Object.freeze({
-    // The lance telegraph is a charge-up into an ion burst: brighter and faster than the
-    // kiter's standoff charge, so the peel window is heard.
-    recipeId: 'sfx_doctrine_ranged_charge', fireRate: 1.08, fireGain: 0.9, fireDetune: 22,
-  }),
-  [CombatDoctrineId.DETONATOR_RUN]: Object.freeze({
-    // A fuse, not a gun charge: the fastest, hottest induction voice on the roster so the run
-    // reads as a burning countdown instead of another spooling weapon.
-    recipeId: 'sfx_doctrine_ranged_charge', fireRate: 1.42, fireGain: 0.95, fireDetune: 30,
-  }),
-  [CombatDoctrineId.FIELD_ANCHOR_CONTROLLER]: Object.freeze({
-    // Hold-the-ring language: lower charge than ranged, distinct from brawler growl.
-    recipeId: 'sfx_doctrine_ranged_charge', fireRate: 0.7, fireGain: 0.88, fireDetune: -22,
-  }),
-  [CombatDoctrineId.CAPITAL_BROADSIDE]: Object.freeze({
-    recipeId: 'sfx_doctrine_capital_broadside', fireRate: 0.62, fireGain: 1.08, fireDetune: -30,
-  }),
-  [CombatDoctrineId.CAPITAL_BROADSIDE_TOLLMAN]: Object.freeze({
-    // The Tollman act tolls slower and heavier than the stock broadside.
-    recipeId: 'sfx_doctrine_capital_broadside', fireRate: 0.56, fireGain: 1.12, fireDetune: -14,
-  }),
-  [CombatDoctrineId.CAPITAL_BROADSIDE_ALA]: Object.freeze({
-    // The ALA act is the sharpest capital voice: higher and tighter as the grave pull opens.
-    recipeId: 'sfx_doctrine_capital_broadside', fireRate: 0.68, fireGain: 1.04, fireDetune: -44,
-  }),
-  [CombatDoctrineId.ESCORT_SCREEN]: Object.freeze({
-    // Even, unhurried defensive fire — a guard's cadence, not a hunter's.
-    recipeId: 'sfx_doctrine_escort_screen', fireRate: 0.88, fireGain: 0.86, fireDetune: -4,
-  }),
-});
 
 // The first-hour ear-training contract. These five foreground receipts deliberately occupy
 // different registers and priority levels. Continuous low-frequency ambience is intentionally not
 // part of the contract: the procedural stack stays quiet until a player action earns a cue.
 // The policy lives beside the live router so it cannot drift into an unwired design-only table.
-export const FIRST_HOUR_AUDIO_SIGNATURES = Object.freeze({
-  masslineLatch: Object.freeze({
-    sourceEvent: 'tether:attached', semanticId: 'presentation.tether.attach',
-    recipeId: 'sfx.tetherLatch', priority: 0.78, cooldownS: 0.08, register: 'mechanical-mid',
-  }),
-  masslineStrain: Object.freeze({
-    sourceEvent: 'tether:nearBreak', semanticId: 'presentation.tether.near_break',
-    recipeId: 'sfx_tether_strain_creak', priority: 0.88, cooldownS: LINE_STRAIN_COOLDOWN_S,
-    register: 'strained-mid', warning: true,
-  }),
-  masslineBreak: Object.freeze({
-    sourceEvent: 'tether:broken', semanticId: 'presentation.tether.break',
-    recipeId: 'sfx.tetherSnap', priority: 0.95, cooldownS: 0.12,
-    register: 'mechanical-wide', warning: true,
-  }),
-  shieldBreak: Object.freeze({
-    sourceEvent: 'shieldDown', semanticId: 'presentation.shield.collapse',
-    recipeId: 'sfx.shieldBreak', priority: 0.94, cooldownS: 0,
-    register: 'crystalline-high', warning: true,
-  }),
-  enemyKill: Object.freeze({
-    sourceEvent: 'entity:killed[killerId=playerId]', semanticId: 'presentation.combat.player_kill',
-    recipeId: 'sfx.killConfirmed', priority: 0.82, cooldownS: 0,
-    register: 'sub-plus-rising-confirm',
-  }),
-});
 
 const FIRST_HOUR_SIGNATURE_BY_SEMANTIC_ID = Object.freeze(Object.fromEntries(
   Object.values(FIRST_HOUR_AUDIO_SIGNATURES)
@@ -550,31 +400,8 @@ export function resolveFirstHourAudioSignature(cueId) {
 
 function linearGain(v) { const c = v < 0 ? 0 : v > 1 ? 1 : v; return c * c; }
 function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
-/**
- * SWARM-06 — kill-confirm pitch ladder. Each chain step raises the confirm ~1.2%, saturating at
- * +36% around chain 30: the run's climb reads in the reward voice without touching timing or gain.
- * Non-swarm runs never emit swarm:chain, so this reads exactly 1 outside the arcade.
- */
-function swarmKillPitch(chain) {
-  const c = Math.max(0, Number(chain) || 0);
-  return Math.round((1 + Math.min(0.36, c * 0.012)) * 1000) / 1000;
-}
-function isPhysicalAudioBus(name) { return name === 'engine' || name === 'ambient' || name === 'combat'; }
 
-/**
- * `_applySettings` owns master/engine/ambient/combat/ui/comms/music bus gain and used to rewrite
- * all seven every rendered frame. `rt._busGainCache` records the last tuple actually written per
- * bus so an unchanged frame can skip the write; see `_applySettings` for why that is signal-exact.
- *
- * `musicBus.gain` is the one settings-owned param with foreign writers: pause (`_onPause`) and
- * bullet time. Each of them drops the cache entry here so the next `_applySettings` re-asserts the
- * settings target. The music duck is NOT a foreign writer: `_duckMusic` only files a request, and
- * `_applySettings` folds the live duck into the music target it already writes.
- */
-function invalidateBusGainCache(rt, key) {
-  const cache = rt && rt._busGainCache;
-  if (cache) delete cache[key];
-}
+function isPhysicalAudioBus(name) { return name === 'engine' || name === 'ambient' || name === 'combat'; }
 
 /** Event-driven slow-time mix over pooled graph nodes. UI/comms never enter `filters`. */
 export function applyBulletTimeAudioTreatment(rt, requestedActive, muted = false) {
@@ -859,7 +686,7 @@ export const IMPACT_VOICE_WINDOW_MS = 150;
 export const STUNT_HUSH_GAP_MS = 6000;
 export const ENCOUNTER_ARC_HOLD_S = 1.5;
 export const FUEL_THIN_GAIN = 0.62;
-export const ORIGIN_SHIFT_PAN = PAN_SPAN;
+export const ORIGIN_SHIFT_PAN = TABLE_HEARING_PAN_WU;
 
 const IMMEDIATE_COMMS = new Set(['warn', 'attack', 'demand-cargo', 'distress', 'flee']);
 const CHATTER_COMMS = new Set(['scan', 'patrol-greeting', 'taunt', 'reinforce']);
@@ -1309,190 +1136,13 @@ export {
   resolveBombBlinkStep,
 };
 
-// Cargo scoop combo ladder — consecutive pickups climb a pentatonic-ish rise so a chain of scoops
-// plays an ascending melody rather than the same note eight times.
-const SCOOP_CHIME_RATES = Object.freeze([1, 1.122, 1.26, 1.335, 1.498, 1.682, 1.888, 2.0]);
-
 // Stunt chain ladder (CV-EAR) — each player trick in the active combo plucks one step higher.
 // The step reads stuntCombo's own acts.length (the real link count, already bumped before the
 // event lands), so a combo reset drops the pitch back to the bottom for free.
 
-const COLLISION_TIER_RECIPES = Object.freeze({
-  kiss: 'sfx_dock_clunk',
-  knock: 'sfx_mining_impact',
-  slam: 'sfx_explosion_small',
-  broadside: 'sfx_explosion_large',
-});
-
-// Optic lattice contacts (build_map §24 "the picture and the sound"): one voice per response
-// kind so the player can hear which answer the field gave — stone and darkened prisms eat the
-// bolt (thud), metal throws it back (ping), a live diamond cracks into its splinter ring.
-// `absorb` covers every refusal (`reason` stone/spent/generation/family): the bolt died on the
-// surface either way, so all of them land as the same dull thud.
-export const OPTIC_CONTACT_RECIPES = Object.freeze({
-  absorb: 'sfx_optic_absorb',
-  reflect: 'sfx_optic_reflect',
-  prism: 'sfx_optic_split',
-});
-// A healed prism gets a soft shimmer under the contact family — a recovery whisper, not a hit.
-export const OPTIC_REKINDLE_RECIPE = 'sfx_optic_rekindle';
-
-// Contact-cue admission (see _admitCollisionCue): ~100 ms between the same pair's voices —
-// the VFX contact-spark cadence — with an escalation escape so a real slam inside the window
-// still plays over the grind it interrupted.
-export const COLLISION_CUE_COOLDOWN_TICKS = 6;
-export const COLLISION_CUE_UPGRADE_RATIO = 1.5;
-const COLLISION_CUE_PAIR_CAP = 128;
-
-function collisionAcousticMass(mass, type) {
-  if (mass === Infinity) return Infinity;
-  if (type === 'station') return COLLISION_CUE.ACOUSTIC_MASS_STATION;
-  if (type === 'asteroid') return COLLISION_CUE.ACOUSTIC_MASS_ASTEROID;
-  return Number.isFinite(mass) && mass > 0 ? mass : COLLISION_CUE.ACOUSTIC_MASS_UNKNOWN;
-}
-
-// Contact-admission scratches — _onCollision fills these per admitted contact and every
-// callee (resolveCollisionCue, play, _applyWeightDuck) only reads fields synchronously, so
-// the literals never escape.
-const _collisionCueArg = {
-  dp: 0,
-  impulse: 0,
-  massA: null,
-  massB: null,
-  typeA: undefined,
-  typeB: undefined,
-  materialA: undefined,
-  materialB: undefined,
-  substanceA: undefined,
-  substanceB: undefined,
-  closingSpeed: undefined,
-  hullDamage: undefined,
-};
-const _collisionPlayOpts = {
-  position: null,
-  gain: 1,
-  rate: 1,
-  ladderId: undefined,
-  forcePitchSpread: true,
-};
-const _collisionDuckArg = {
-  mass: 0,
-  dp: 0,
-  importance: 0,
-};
-
 export function resolveCollisionCue(input) {
-  const src = input || {};
-  const massA = collisionAcousticMass(src.massA, src.typeA);
-  const massB = collisionAcousticMass(src.massB, src.typeB);
-  const finiteMassA = Number.isFinite(massA) ? massA : COLLISION_CUE.ACOUSTIC_MASS_STATION;
-  const finiteMassB = Number.isFinite(massB) ? massB : COLLISION_CUE.ACOUSTIC_MASS_STATION;
-  const acousticMass = Math.max(finiteMassA, finiteMassB);
-  const reducedMass = collisionReducedMass(massA, massB, COLLISION_CUE.ACOUSTIC_MASS_STATION);
-  const dp = Number.isFinite(src.dp) ? src.dp : Number.isFinite(src.impulse) ? src.impulse : 0;
-  // Force axis for the pitch bend. Pre-solve closing speed is the receipt's true "how hard" —
-  // dp is capped by the per-tick solver clamp, so a 150 WU/s ram can otherwise read as a 40 WU/s
-  // nudge. Receipts without a speed field fall back to the dp
-  // tier axis. sqrt shaping matches the feel ramp so a scrape is a tick and a slam is a beat.
-  const forceU = Number.isFinite(src.closingSpeed) && src.closingSpeed > 0
-    ? Math.sqrt(clamp(
-      (src.closingSpeed - COLLISION_CUE.SPEED_TOUCH)
-        / (COLLISION_CUE.SPEED_SLAM - COLLISION_CUE.SPEED_TOUCH),
-      0,
-      1,
-    ))
-    : dp > COLLISION_CUE.TIER_KISS_DP
-      ? Math.sqrt(clamp(
-        Math.log(dp / COLLISION_CUE.TIER_KISS_DP)
-          / Math.log(COLLISION_CUE.TIER_SLAM_DP / COLLISION_CUE.TIER_KISS_DP),
-        0,
-        1,
-      ))
-      : 0;
-  // CX-066: pitch scales monotonically from reduced mass on a log scale (~-12 semitones from
-  // 1 to 100 tonnes), then darkens further with closing-speed/impulse force.
-  const massRate = reducedMassPitchRate(
-    reducedMass,
-    COLLISION_CUE.RATE_LIGHT,
-    COLLISION_CUE.RATE_MIN,
-    COLLISION_CUE.RATE_MAX,
-  );
-  const rate = clamp(
-    massRate * Math.pow(COLLISION_CUE.RATE_FORCE_MIN, forceU),
-    COLLISION_CUE.RATE_MIN,
-    COLLISION_CUE.RATE_MAX,
-  );
-  // Loudness rides exchanged momentum; §22 B5 adds the same pre-solve energy axis the pitch bend
-  // reads — the solver caps dp near mass·40, so a 150 WU/s slam and a 40 WU/s nudge carried the
-  // same loudNorm before. Only receipts that actually carry a closing speed earn the blend:
-  // a legacy dp-only receipt keeps the untouched loudness law.
-  // forceU is sqrt-shaped like the pitch bend; loudness squares it back to the linear speed
-  // axis so the slam sits a real gain step above the nudge, not a rounding error.
-  const energyNorm = Number.isFinite(src.closingSpeed) && src.closingSpeed > 0 ? forceU * forceU : 0;
-  const loudNorm = Math.max(Math.sqrt(clamp(dp / COLLISION_CUE.DP_FULL, 0, 1)), energyNorm);
-  const gain = clamp(
-    COLLISION_CUE.GAIN_MIN + (COLLISION_CUE.GAIN_MAX - COLLISION_CUE.GAIN_MIN) * loudNorm,
-    COLLISION_CUE.GAIN_MIN,
-    COLLISION_CUE.GAIN_MAX,
-  );
-  const heavy = acousticMass >= COLLISION_CUE.TIER_HEAVY_MASS;
-  const slammed = dp >= COLLISION_CUE.TIER_SLAM_DP;
-  // The kiss test comes FIRST and outranks mass. Touching a station is a clunk, not a whisper-quiet
-  // explosion: how HARD it was picks the recipe, how HEAVY it was picks the pitch. Letting `heavy`
-  // reach 'slam' at dp 40 gave a docking nudge an explosion sample played at gain 0.087.
-  const tier = dp <= COLLISION_CUE.TIER_KISS_DP
-    ? 'kiss'
-    : slammed && heavy
-      ? 'broadside'
-      : slammed || heavy
-        ? 'slam'
-        : 'knock';
-  // CX-066 material-pair family selection: metal-metal, metal-rock, rock-rock, ice.
-  const materialPair = resolveImpactMaterialPair(
-    { type: src.typeA, material: src.materialA, substance: src.substanceA },
-    { type: src.typeB, material: src.materialB, substance: src.substanceB },
-  );
-  const pairFamily = IMPACT_PAIR_FAMILIES[materialPair] || IMPACT_PAIR_FAMILIES['metal-metal'];
-  // PQ-158.01 impact ladder (additive — the tier/recipe/rate/gain law above is untouched): the
-  // MATERIAL says which designed sample family plays, the FORCE band says which rung. Force rides
-  // the same dp boundaries the tier law already established; material is the heavier participant's
-  // surface class, stations outranking rocks outranking bare hulls.
-  const material = src.typeA === 'station' || src.typeB === 'station'
-    ? 'station'
-    : src.typeA === 'asteroid' || src.typeB === 'asteroid'
-      ? 'rock'
-      : 'hull';
-  const weight = dp <= COLLISION_CUE.TIER_KISS_DP
-    ? 'light'
-    : dp <= COLLISION_CUE.TIER_SLAM_DP
-      ? 'medium'
-      : 'heavy';
-  const ladderId = pairFamily.recipeOverride ? null : `ladder_${material}_${weight}`;
-  const terrainGlance = (material === 'rock' || material === 'station')
-    && !(Number(src.hullDamage) > 0)
-    && Number.isFinite(src.closingSpeed)
-    && src.closingSpeed >= 0
-    && src.closingSpeed <= COLLISION_CUE.SCRAPE_SPEED;
-  const resolvedTier = terrainGlance ? 'scrape' : tier;
-  const recipeId = terrainGlance
-    ? 'sfx_hull_scrape'
-    : (pairFamily.recipeOverride || COLLISION_TIER_RECIPES[tier]);
-  return Object.freeze({
-    recipeId,
-    rate,
-    gain,
-    acousticMass,
-    reducedMass,
-    materialPair,
-    sampleFamily: pairFamily.family,
-    tier: resolvedTier,
-    material,
-    weight,
-    ladderId: terrainGlance ? null : ladderId,
-    forceU,
-  });
+  return resolveCollisionCueVoice(input);
 }
-
 /**
  * The one voice an accepted damage receipt speaks. The damage layer stays the admission key
  * (shield / armor / hull, 40 ms per target in `admitLayerVoice`); the struck body's material
@@ -1793,7 +1443,6 @@ export function resolveDryFireReadiness(player, state) {
 }
 
 /** INST-11 — a capital's pre-detonation ticks are a combat charge, never a menu hover. */
-export const CAPITAL_PREDET_RECIPE = 'sfx_doctrine_ranged_charge';
 
 /** Deterministic left/right offset from the victim id. No Math.random in the kill path. */
 export function capitalPredetonationOffset(id, index) {
@@ -1835,26 +1484,6 @@ export const BARK_BUFFER_WAIT_MS = 150;
 /** One bowling throw, one room boom: qualifying room-kill fireballs inside this window
  *  collapse to a single `sfx_room_kill_punch` instead of stacking per victim. */
 export const ROOM_KILL_PUNCH_COLLAPSE_MS = 350;
-
-// W1: forged hero forms shift their weapon voice into a distinct register — Wrecking Ball
-// cracks deeper, Pinball ticks brighter, Skewer colder, Sunlance heavier, Ricochet Saw a
-// faster metallic chirp, Event Horizon a deeper sub voice. Pure presentation pitch scale.
-const FORGED_VOICE_RATE = Object.freeze({
-  wrecking_ball: 0.82,
-  pinball: 1.12,
-  skewer: 1.06,
-  sunlance: 0.9,
-  ricochet_saw: 1.18,
-  event_horizon: 0.78,
-});
-
-function forgedVoiceRateScale(state, weaponId, ownerId) {
-  if (!state || ownerId == null || ownerId !== state.playerId) return 1;
-  if (!swarmForgeRecord(state, weaponId)) return 1;
-  const traits = swarmForgeTraits(weaponId);
-  const style = traits && traits.forgedStyle;
-  return style && Number.isFinite(FORGED_VOICE_RATE[style]) ? FORGED_VOICE_RATE[style] : 1;
-}
 
 // Weapon-id / kind -> SFX recipe id. Player & NPC weapon defIds are 'wpn_*'; the combat:fire
 // payload carries weaponId. FH1-WEAPON-IDENTITY / FB-071: the canonical identity table
@@ -2026,8 +1655,6 @@ export const UNIQUE_LOOT_CUES = Object.freeze({
 // INST-32. A revealed build is the scan-resolve voice, once per target.
 export const BUILD_IDENTITY_REVEAL_CUE = 'sfx_scan_pulse';
 
-// FIGHT-07: Mine cap refusal voice (combat refusal, distinct from UI error blip)
-export const MINE_CAP_REFUSAL_RECIPE = 'sfx_massline_deny';
 
 // FB-142 — the planet verbs have voices. One route per event: the collector mouth (on and off
 // registers), the settled deposit (the shared mining yield — the same cargo idiom), a refused
@@ -2052,267 +1679,6 @@ export const PLANET_PLUNGE_VOICE = Object.freeze({
   clear: { gain: 0.32, rate: 0.78 },
 });
 
-// Semantic cue ids (audio:cue / toast / ui:*) -> recipe id.
-export const AUDIO_CUE_TO_RECIPE = Object.freeze({
-  'mines:capReached': MINE_CAP_REFUSAL_RECIPE,
-  'moment.stinger': 'sfx_moment_stinger',
-  // Swarm moments (swarmJuice.js SWARM_MOMENT_CUES, swarmChain.js SWARM_CHAIN_WARN_CUE). Each
-  // beat has its own id so the reward cues and the one warning never resolve to the same recipe.
-  'swarm.slamThud': 'sfx_swarm_slam_thud',
-  'swarm.slamStinger': 'sfx_moment_stinger',
-  'swarm.tallyTick': 'sfx_ui_confirm',
-  'swarm.clearResolve': 'sfx_round_clear',
-  'swarm.bossIntro': 'sfx_champion_arrive',
-  'swarm.bossDown': 'sfx_boss_down',
-  'swarm.chainTier': 'sfx_promotion_chord',
-  'swarm.chainShatter': 'sfx_swarm_chain_shatter',
-  'swarm.chainWarn': 'sfx_swarm_alert_tick',
-  click: 'sfx_ui_click', ui_click: 'sfx_ui_click', uiClick: 'sfx_ui_click',
-  hover: 'sfx_ui_hover', ui_hover: 'sfx_ui_hover', uiHover: 'sfx_ui_hover',
-  confirm: 'sfx_ui_confirm', ui_confirm: 'sfx_ui_confirm', buy: 'sfx_ui_confirm', sell: 'sfx_ui_confirm',
-  deny: 'sfx_ui_error', error: 'sfx_ui_error', alert: 'sfx_ui_alert', warning: 'sfx_ui_alert',
-  pickup: 'sfx_loot_collect', cash: 'sfx_ui_confirm',
-  lock_acquired: 'sfx_lock_acquired', lock: 'sfx_lock_acquired',
-  // UI navigation + feedback cues emitted with the ui_* prefix (hud.js, input.js, stationHub.js).
-  // Without these they collapse to the generic sfx_ui_click; each now maps to its own SPEC2/07 recipe.
-  ui_open: 'sfx_ui_open', ui_back: 'sfx_ui_back', ui_tab: 'sfx_ui_tab', ui_tick: 'sfx_ui_tab',
-  ui_deny: 'sfx_ui_error', ui_alert: 'sfx_ui_alert', ui_dock: 'sfx_dock_clunk',
-  // Authored encounter receipts use the same docking and capital-warning voices as
-  // their physical counterparts; these cue names are not standalone recipe ids.
-  sfx_station_dock: 'sfx_dock_clunk',
-  sfx_capital_predetonation: CAPITAL_PREDET_RECIPE,
-  // A refused self-serve decant (sealed cells, or tank room a paid pump already owns) is a
-  // capacity refusal — it rides the capacity-refusal recipe, never a toast tone. The warn
-  // toast keeps the words with audio:false so the two never stack.
-  'service.decantRefused': MINE_CAP_REFUSAL_RECIPE,
-  // Station hub / mission-log navigation cues (must not collapse to generic click).
-  ui_accept: 'sfx_ui_confirm', ui_undock: 'sfx_undock_release',
-  ui_charge_start: 'sfx_jump_charge', ui_charge_abort: 'sfx_ui_back',
-  // Salvage scan resolve — soft Focus-adjacent ping, distinct from lock_acquired.
-  scan_resolve: 'sfx_scan_pulse',
-  // Gameplay cues with dedicated recipes (drill.js loot/hazard, countermeasures.js, combat shield break).
-  loot_collect: 'sfx_loot_collect', mining_core_fizzle: 'sfx_mining_core_fizzle',
-  shield_break: 'sfx.shieldBreak', cm_chaff: 'sfx_cm_chaff', cm_ecm: 'sfx_cm_ecm',
-  // WANTED heat escalation/clear — gameplay warning voices, not menu feedback. They ride the ui
-  // bus like every established warning: the alarm cuts through squelch as a priority voice
-  // ('alert' substring in _isPriorityVoice); the clear sting survives via its critical importance.
-  wanted_escalate: 'sfx_wanted_alert', wanted_clear: 'sfx_wanted_clear',
-  [FIRST_HOUR_AUDIO_SIGNATURES.masslineLatch.semanticId]: FIRST_HOUR_AUDIO_SIGNATURES.masslineLatch.recipeId,
-  [FIRST_HOUR_AUDIO_SIGNATURES.masslineStrain.semanticId]: FIRST_HOUR_AUDIO_SIGNATURES.masslineStrain.recipeId,
-  [FIRST_HOUR_AUDIO_SIGNATURES.masslineBreak.semanticId]: FIRST_HOUR_AUDIO_SIGNATURES.masslineBreak.recipeId,
-  'presentation.tether.whip_impact': 'sfx.tetherSnap',
-  // Massline Physics Identity (Wave M2): throw/sling/tumble/bullet-time/cloak semantic cues.
-  'massline.throw': 'sfx_massline_throw',
-  'massline.solutionLock': 'sfx_massline_solution',
-  'massline.sling': 'sfx_massline_sling',
-  // Apex crest release (tetherGameplay.rateRelease releasedAtApex): the "you nailed that" whoosh.
-  'massline.slingshotApex': 'sfx_massline_apex',
-  'massline.tumble': 'sfx_massline_tumble',
-  'massline.bulletTimeIn': 'sfx_massline_bt_in',
-  'massline.bulletTimeOut': 'sfx_massline_bt_out',
-  'massline.cloakOn': 'sfx_massline_cloak_on',
-  'massline.cloakOff': 'sfx_massline_cloak_off',
-  // FB-073: 'massline.jettisonKick' (jettisonImpulse's physics-adjacent emit) deliberately has NO
-  // row — the unguarded cargo:jettisoned handler is the single jettison voice (sfx_cargo_jettison),
-  // and a mapped row would stack a second hit.
-  'massline.bombDrop': 'sfx_massline_bomb_drop',
-  'massline.reel': 'sfx_massline_reel_whine',
-  'massline.release': 'sfx_massline_release',
-  'massline.bridle': 'sfx_massline_bridle_chord',
-  // Gyre Snare (held-verb katamari lash): wake shimmer, snag latch, per-absorb glass tick,
-  // strain tension, launch bowl, lash release, beam power-down, ball-death grave shatter.
-  gyre_snare_beam: 'sfx_gyre_beam', gyre_snare_snag: 'sfx_gyre_snag',
-  gyre_snare_riser: 'sfx_gyre_riser',
-  gyre_snare_catch: 'sfx_gyre_catch',
-  gyre_snare_absorb: 'sfx_gyre_absorb', gyre_snare_launch: 'sfx_gyre_launch',
-  gyre_snare_strain: 'sfx_gyre_strain', gyre_snare_ball_death: 'sfx_gyre_ball_death',
-  gyre_snare_drop: 'sfx_gyre_drop', gyre_snare_off: 'sfx_gyre_off',
-  gyre_snare_tear: 'sfx_gyre_tear',
-  gyre_snare_full: 'sfx_gyre_full',
-  gyre_snare_fuse_low: 'sfx_gyre_fuse_low', gyre_snare_windup: 'sfx_gyre_windup',
-  // The flight whoosh emits beside the launch stack (not in it) — the tail's
-  // shape grades by payload alone, and a layer shares the parent's single rate.
-  gyre_snare_whoosh: 'sfx_gyre_ball_whoosh',
-  // Rung-10 threat warning (massline.threat / massline.counter_tether.* presentation cues): the
-  // low growl authored beside the other massline recipes — a live line under load, not a break.
-  'presentation.massline.threat': 'sfx_massline_threat',
-  'presentation.tether.reel': 'sfx_massline_reel_whine',
-  'presentation.tether.release': 'sfx_massline_release',
-  'presentation.tether.bridle': 'sfx_massline_bridle_chord',
-  'presentation.travel.cruise_charge': 'sfx.cruiseCharging',
-  'presentation.travel.lane_lock': 'sfx_travel_motif',
-  'presentation.travel.cancel': 'sfx_travel_cancel',
-  'presentation.travel.fail': 'sfx_travel_fail',
-  'presentation.travel.gate_approach': 'sfx_travel_gate_approach',
-  'presentation.travel.gate_align': 'sfx_travel_gate_align',
-  'presentation.travel.commit_window': 'sfx_travel_commit_window',
-  'presentation.travel.commit': 'sfx_travel_commit',
-  'presentation.travel.transit': 'sfx_travel_transit',
-  'presentation.travel.arrival': 'sfx_travel_arrival',
-  'presentation.travel.sector_identity': 'sfx_travel_sector_identity',
-  'presentation.travel.discovery': 'sfx_scan_pulse',
-  'presentation.travel.interdiction': 'sfx_travel_interdiction',
-  'presentation.travel.recovery': 'sfx_travel_recovery',
-  'presentation.travel.settle': 'sfx_travel_settle',
-  'presentation.travel.contested': 'sfx_travel_interdiction',
-  'presentation.mining.scan_pulse': 'sfx_mining_scan_pulse',
-  'presentation.mining.scan_return': 'sfx_mining_scan_return',
-  'presentation.mining.scan_classified': 'sfx_mining_scan_classified',
-  'presentation.mining.scan_tracked': 'sfx_mining_scan_tracked',
-  'presentation.mining.scan_investigated': 'sfx_mining_scan_investigated',
-  // FB-131 — the scanner speaks. Bearing/revealed reuse existing scan voices; the pitch step
-  // per counted bearing arrives via the cue's rate. Escape is the family's one new tone (falling).
-  'presentation.mining.scan_escaped': 'sfx_mining_scan_escaped',
-  'presentation.mining.scan_bearing': 'sfx_mining_scan_tracked',
-  'presentation.mining.scan_revealed': 'sfx_mining_scan_classified',
-  'presentation.mining.cutter_lock': 'sfx_mining_cutter_lock',
-  'presentation.mining.hardness': 'sfx_mining_hardness',
-  'presentation.mining.seam_reward': 'sfx_mining_seam_reward',
-  'presentation.mining.fracture_warning': 'sfx_mining_fracture_warning',
-  'presentation.mining.fracture_break': 'sfx_mining_fracture_break',
-  'presentation.mining.core_exposed': 'sfx_mining_core_exposed',
-  'presentation.mining.core_charge': 'sfx_mining_core_charge',
-  'presentation.mining.core_reward': 'sfx_mining_core_reward',
-  'presentation.mining.core_fizzle': 'sfx_mining_core_fizzle',
-  'presentation.mining.mass_required': 'sfx_mining_mass_required',
-  'presentation.mining.mass_engaged': 'sfx_mining_mass_engaged',
-  'presentation.mining.cargo_settle': 'sfx_mining_cargo_settle',
-  'presentation.mining.cargo_full': 'sfx_mining_cargo_full',
-  'presentation.mining.field_settle': 'sfx_mining_field_settle',
-  'presentation.mining.heat_warning': 'sfx_mining_heat_warning',
-  'world.foghorn': 'sfx_hauler_foghorn',
-  // The rescue delivery (survivorPod station handoff): the berth takes someone in — its own
-  // receiving chime, never the player hull's dock clunk and never a UI confirm blip.
-  'rescue.delivery': 'sfx_rescue_delivery_chime',
-  'presentation.mining.vent_ready': 'sfx_vent_chime',
-  'presentation.mining.yield': 'sfx_mining_yield',
-  'presentation.mining.seismic_pulse': 'sfx_mining_seismic_pulse',
-  'presentation.mining.drill_contact': 'sfx_mining_drill_contact',
-  'presentation.mining.drill_break': 'sfx_mining_drill_break',
-  'presentation.mining.drill_yield': 'sfx_mining_drill_yield',
-  'presentation.mining.gas_hazard': 'sfx_mining_gas_hazard',
-  'presentation.mining.drill_abort': 'sfx_mining_drill_abort',
-  'presentation.mining.drill_retry': 'sfx_mining_drill_retry',
-  // Docking cradle: the magnetic guide takes hold inside the capture lane (feature 14).
-  'presentation.dock.capture': 'sfx_dock_capture',
-  'presentation.combat.doctrine_setup': 'sfx_doctrine_tether_spool',
-  'presentation.combat.doctrine_telegraph': 'sfx_doctrine_ranged_charge',
-  'presentation.combat.doctrine_commit': 'sfx_doctrine_brawler_commit',
-  'presentation.combat.doctrine_aftermath': 'sfx_doctrine_withdraw',
-  'presentation.combat.doctrine_break': 'sfx_doctrine_break',
-  'presentation.combat.doctrine_withdraw': 'sfx_doctrine_withdraw',
-  'presentation.combat.interceptor_flyby.setup': 'sfx_doctrine_flyby',
-  'presentation.combat.interceptor_flyby.break': 'sfx_doctrine_flyby_break',
-  'presentation.combat.interceptor_flyby.withdraw': 'sfx_doctrine_flyby_withdraw',
-  'presentation.combat.brawler_commit.setup': 'sfx_doctrine_brawler_commit',
-  'presentation.combat.brawler_commit.break': 'sfx_doctrine_brawler_break',
-  'presentation.combat.brawler_commit.withdraw': 'sfx_doctrine_brawler_withdraw',
-  'presentation.combat.tether_control_raider.setup': 'sfx_doctrine_tether_spool',
-  'presentation.combat.tether_control_raider.break': 'sfx_doctrine_tether_break',
-  'presentation.combat.tether_control_raider.withdraw': 'sfx_doctrine_tether_withdraw',
-  'presentation.combat.ranged_disengager.setup': 'sfx_doctrine_ranged_charge',
-  'presentation.combat.ranged_disengager.break': 'sfx_doctrine_ranged_break',
-  'presentation.combat.ranged_disengager.withdraw': 'sfx_doctrine_ranged_withdraw',
-  // The warden shares the house break/withdraw voices; its own setup phrase is the guard cadence.
-  'presentation.combat.escort_screen.setup': 'sfx_doctrine_escort_screen',
-  'presentation.combat.escort_screen.break': 'sfx_doctrine_break',
-  'presentation.combat.escort_screen.withdraw': 'sfx_doctrine_withdraw',
-  'presentation.combat.damage_applied': 'sfx.hullHit',
-  // The rated cluster moment gets the authored layered boom — distinct from the per-link
-  // sfx_explosion_small the sympathetic cook-offs already play.
-  'presentation.fields.cluster_detonate': 'sfx_explosion_large',
-  'presentation.combat.near_miss': 'sfx_combat_near_miss',
-  'presentation.combat.player_hit': 'sfx.playerDamage',
-  // Drift-bomb bay (PQ-205.01). Semantic ids from src/data/bombs.js — dedicated recipes, never
-  // the UI click and never one shared boom for eight verbs.
-  'bombs.frag.burst': 'sfx_bomb_frag_burst',
-  'bombs.concussion.shove': 'sfx_bomb_concussion_shove',
-  'bombs.slug.inhale': 'sfx_bomb_slug_inhale',
-  'bombs.slug.collapse': 'sfx_bomb_slug_collapse',
-  'bombs.goo.burst': 'sfx_bomb_goo_burst',
-  'bombs.emp.pulse': 'sfx_bomb_emp_pulse',
-  'bombs.thermite.ignite': 'sfx_bomb_thermite_ignite',
-  'bombs.scrambler.spin': 'sfx_bomb_scrambler_spin',
-  'bombs.anchor.settle': 'sfx_bomb_anchor_settle',
-  'combat.status.burning': 'sfx_bomb_thermite_burn',
-  'combat.status.goo': 'sfx_bomb_goo_residue',
-  [FIRST_HOUR_AUDIO_SIGNATURES.enemyKill.semanticId]: FIRST_HOUR_AUDIO_SIGNATURES.enemyKill.recipeId,
-  [FIRST_HOUR_AUDIO_SIGNATURES.shieldBreak.semanticId]: FIRST_HOUR_AUDIO_SIGNATURES.shieldBreak.recipeId,
-  'presentation.subsystem.disabled': 'sfx_subsystem_disabled',
-  // Iron Maw's bow-plate tear (tacticalAI _prowWindowOpen) emits combat.* directly, not through
-  // the presentation lane — the prow takes out both RCS thrusters, so it gets the authored
-  // propulsion-wind-down voice. The generic sfx_subsystem_disabled pop stays reserved for the
-  // player's own subsystem death via the presentation lane above.
-  'combat.subsystem.disabled': 'sfx_subsystem_drive_disabled',
-  'presentation.subsystem.drive_disabled': 'sfx_subsystem_drive_disabled',
-  'presentation.subsystem.sensor_disabled': 'sfx_subsystem_sensor_disabled',
-  'presentation.subsystem.weapon_disabled': 'sfx_subsystem_weapon_disabled',
-  // PQ-133.04 R4 — the ricochet continuation's voice. `sfx.armorHit` is the authored recipe whose
-  // PQ-158 sample binding IS `impact_armor` (src/data/audioRecipes.js SAMPLE_BINDINGS) — the
-  // designed armor impact, no new asset. The hull-hit voice stays plain damage's own.
-  'presentation.combat.bounce': 'sfx.armorHit',
-  'presentation.scenario.signal': 'sfx_scenario_signal',
-  'presentation.comms.kessler': 'sfx_comms_kessler',
-  'presentation.comms.denial': 'sfx_comms_denial',
-  'presentation.comms.priority': 'sfx_ui_alert',
-  'presentation.objective.split': 'sfx_objective_priority_split',
-  'presentation.branch.resolved': 'sfx_branch_resolved',
-  // Causal grammar family voices (causalVfxGrammar.audioCue). field/reaction are the
-  // currently-unvoiced families and actually play; the rest ride the bus for observability
-  // behind playbackOwnedByRaw while their raw receipts keep ownership.
-  'combat.causal.direct': 'sfx.hullHit',
-  'combat.causal.bank': 'sfx.armorHit',
-  'combat.causal.chain': 'sfx.hullHit',
-  'combat.causal.collision': 'sfx_hull_scrape',
-  'combat.causal.terrain': 'sfx_mining_impact',
-  'combat.causal.tether': 'sfx.tetherSnap',
-  'combat.causal.field': 'sfx_mining_field_settle',
-  'combat.causal.reaction': 'sfx_reactor_overload_shudder',
-  // The contact layer's authored material/event ids (causalVfxGrammar IMPACT_MATERIAL_GRAMMAR /
-  // IMPACT_EVENT_GRAMMAR). One row per authored id, each an EXISTING synthesized recipe: a
-  // damaged surface answers with its own matter, while a decisive structural event answers with
-  // its own shape. `resolveImpactDamageVoice` picks exactly one of these rows per contact; no
-  // material hit stacks a generic impact layer underneath it.
-  'combat.impact.hull': 'sfx.hullHit',
-  'combat.impact.armor': 'sfx.armorHit',
-  'combat.impact.rock': 'sfx_mining_impact',
-  'combat.impact.ice': 'sfx_optic_reflect',
-  'combat.impact.ceramic': 'sfx_optic_split',
-  'combat.impact.composite': 'sfx_salvage_plate',
-  'combat.impact.shield': 'sfx.shieldHit',
-  'combat.impact.generic': 'sfx_hull_scrape',
-  'combat.impact.graze': 'sfx_hull_scrape',
-  'combat.impact.pinprick': 'sfx_mining_cutter_lock',
-  'combat.impact.cut': 'sfx_mining_drill_contact',
-  'combat.impact.slam': 'sfx_swarm_slam_thud',
-  'combat.impact.breach': 'sfx_hull_decompress',
-  'combat.impact.fracture': 'sfx_mining_fracture_break',
-  'combat.impact.detonation': 'sfx.chargeDetonate',
-  'combat.impact.breakup': 'sfx_explosion_large',
-  // Field deploy voices (INST-24): primary cue table mapping
-  'fields:deployed:well': 'sfx_field_deploy_well',
-  'fields:deployed:repulsor': 'sfx_field_deploy_repulsor',
-  'fields:deployed:cone': 'sfx_field_deploy_cone',
-  'fields:deployed:skim': 'sfx_field_deploy_skim',
-  'fields:deployed:seed': 'sfx_field_deploy_seed',
-  'fields.deployed.well': 'sfx_field_deploy_well',
-  'fields.deployed.repulsor': 'sfx_field_deploy_repulsor',
-  'fields.deployed.cone': 'sfx_field_deploy_cone',
-  'fields.deployed.skim': 'sfx_field_deploy_skim',
-  'fields.deployed.seed': 'sfx_field_deploy_seed',
-  'field.deploy.well': 'sfx_field_deploy_well',
-  'field.deploy.repulsor': 'sfx_field_deploy_repulsor',
-  'field.deploy.cone': 'sfx_field_deploy_cone',
-  'field.deploy.skim': 'sfx_field_deploy_skim',
-  'field.deploy.seed': 'sfx_field_deploy_seed',
-  well: 'sfx_field_deploy_well',
-  repulsor: 'sfx_field_deploy_repulsor',
-  cone: 'sfx_field_deploy_cone',
-  skim: 'sfx_field_deploy_skim',
-  seed: 'sfx_field_deploy_seed',
-  'bombs:cycle': 'sfx_bomb_rack_cycle',
-  'bombs:rackChanged': 'sfx_bomb_rack_change',
-});
 
 // Moment gates. The stinger swell rings about half a second, so two stinger-class cues inside
 // that window would smear into one muddy chord: the boss-down stinger, a round-slam stinger, a
@@ -4427,35 +3793,7 @@ export const audio = {
     rt._pressureSubGain = subGain;
   },
 
-  _updatePressureLayer() {
-    const rt = this.rt, ctx = rt && rt.ctx;
-    if (!ctx || rt._paused || !rt._pressureGain) return;
-    const docked = !!(rt._docked || (this.state && this.state.ui && this.state.ui.docked));
-    const threat = combatPressureThreat(rt.threatContext, docked);
-    const now = ctx.currentTime;
-    const gain = pressureBedGainForThreat(threat);
-    const freq = PRESSURE_MIX.bedBaseHz + threat * PRESSURE_MIX.bedSpanHz;
-    const sub = Math.max(0.0001,
-      Math.pow(clamp((threat - PRESSURE_MIX.subAt) / (1 - PRESSURE_MIX.subAt), 0, 1), 2) * PRESSURE_MIX.subGain);
-    const cache = rt._bedTargetCache || (rt._bedTargetCache = Object.create(null));
-    if (cache.pressureGainNode !== rt._pressureGain || cache.pressureGain !== gain) {
-      cache.pressureGainNode = rt._pressureGain;
-      cache.pressureGain = gain;
-      rt._pressureGain.gain.setTargetAtTime(gain, now, 0.12);
-    }
-    rt._pressureGain.gainValue = gain;
-    if (cache.pressureFilterNode !== rt._pressureFilter || cache.pressureFreq !== freq) {
-      cache.pressureFilterNode = rt._pressureFilter;
-      cache.pressureFreq = freq;
-      rt._pressureFilter.frequency.setTargetAtTime(freq, now, 0.15);
-    }
-    if (cache.pressureSubNode !== rt._pressureSubGain || cache.pressureSub !== sub) {
-      cache.pressureSubNode = rt._pressureSubGain;
-      cache.pressureSub = sub;
-      rt._pressureSubGain.gain.setTargetAtTime(sub, now, 0.18);
-    }
-    rt._pressureSubGain.gainValue = sub;
-  },
+  _updatePressureLayer() { return engineBedUpdates._updatePressureLayer(this); },
 
   /**
    * Bus-meter ledger: what a console meter bridge would show — applied fader targets times a
@@ -5550,115 +4888,9 @@ export const audio = {
   // ---- event handlers ----
   // W2: Adventure sense tells — one quiet inquisitive chirp on suspicion, one crisp sting
   // on the spot. Globally cooldown-gated so a scanning pack never machine-guns the mix.
-  _onSenseTransition(p) {
-    if (!p || !p.to) return;
-    const rt = this.rt;
-    const nowS = Number.isFinite(p.simTime) ? p.simTime : this._voiceNowS();
-    if (p.to === 'suspicious') {
-      if (!Number.isFinite(p.x) || !Number.isFinite(p.z) || nowS - (rt._senseSuspiciousAt ?? -Infinity) < 1.2) return;
-      rt._senseSuspiciousAt = nowS;
-      const heard = rt._senseSuspicion ||= new Map();
-      const last = heard.get(p.entityId);
-      const gain = last && nowS - last.at < 8 ? Math.max(0.1, last.gain * 0.55) : 0.42;
-      heard.set(p.entityId, { at: nowS, gain });
-      if (heard.size > 32) heard.delete(heard.keys().next().value);
-      this.play('sfx_sense_suspicious', { position: { x: p.x, z: p.z }, gain });
-    } else if (p.to === 'engaged' && (p.from === 'unaware' || p.from === 'suspicious')) {
-      if (nowS - (rt._senseAlertAt ?? -Infinity) < 1.5) return;
-      rt._senseAlertAt = nowS;
-      this.play('sfx_sense_alert', { gain: 0.8, warning: true, critical: true, captionOwned: true });
-      if (this.state?.settings?.accessibility?.captions !== false) {
-        this._emitPresentationCaption('Spotted. Hostile lock.', { assertive: true, recipeId: 'sfx_sense_alert' });
-      }
-    }
-  },
+  _onSenseTransition(p) { return combatHandlers._onSenseTransition(this, p); },
 
-  _onFire(p) {
-    if (!p) return;
-    if (p.phase === 'update' && p.ownerId === this.state.playerId
-        && this.state.render?.combatBeams?.active && canRepresentCombatBeam(p)) return;
-    // The mount fired again: release its pending spool voices (the full-rate recipe below is
-    // the release body) before _maybeChargeWhine schedules the next spool.
-    if (p.ownerId != null && this.rt._railgunSpoolOwnerId === p.ownerId
-        && this.rt._railgunSpoolWeaponId === p.weaponId) this._releaseRailgunSpool();
-    const signature = resolveWeaponAudioSignature(p, this.state);
-    const owner = p.ownerId != null ? weaponReceiptOwner(this.state, p) : null;
-    // Sustained hitscan emitters drone as a loop keyed by owner (stopped on combat:beamStop)
-    // instead of re-striking a one-shot every fire tick. INST-34 added the heavy-beam voice, so
-    // this gates on the RECIPE being a sustained beam rather than on one hardcoded id — a
-    // capital beam that fell through here would machine-gun its drone at the weapon's rof.
-    if (SUSTAINED_BEAM_RECIPE_IDS.has(signature.recipeId)) {
-      this._startBeam(p.ownerId, p.origin, owner, signature.recipeId, p.ownerGeneration);
-      return;
-    }
-    const forgedRate = forgedVoiceRateScale(this.state, p.weaponId, p.ownerId);
-    // Preserve a quiet bearing for a locked shooter beyond ordinary hearing.
-    const cueOrigin = (p.origin && Number.isFinite(p.origin.x) && Number.isFinite(p.origin.z))
-      ? p.origin
-      : (owner && owner.pos) || null;
-    const listener = owner && p.ownerId !== this.state.playerId
-      ? this.state.entities?.get?.(this.state.playerId) : null;
-    const bearing = listener && lockingGunBearing(listener, owner, cueOrigin, D_FAR);
-    if (bearing) {
-      const cue = resolveLockingGunCue({ bearing, recipeId: signature.recipeId });
-      if (cue) {
-        this.play(cue.recipeId, {
-          position: cueOrigin,
-          gain: signature.gain * cue.gainScale,
-          rate: Number.isFinite(signature.rate) ? signature.rate * forgedRate : forgedRate,
-          detune: signature.detune,
-          pan: cue.pan,
-          entity: owner,
-          noDistanceCull: true,
-        });
-      }
-      return;
-    }
-    const playerGun = p.ownerId != null && p.ownerId === this.state.playerId;
-    const family = playerGun && (weaponIdentity(p.weaponId)?.picture.family || signature.recipeId);
-    const voice = this.play(signature.recipeId, {
-      position: cueOrigin,
-      gain: signature.gain,
-      rate: Number.isFinite(signature.rate) ? signature.rate * forgedRate : forgedRate,
-      detune: signature.detune,
-      entity: owner,
-      primary: playerGun,
-    });
-    if (playerGun && voice && this.rt.voices) {
-      // Keep the attack of each accepted discharge. Crossfade the oldest
-      // decay into the new voice through the mixer's existing release lane.
-      voice.gunFamily = family;
-      voice.gunAttackUntil = (this.rt.ctx?.currentTime ?? 0) + .025;
-      const bank = this.rt.gunTails ||= new Map();
-      let tails = bank.get(family);
-      if (!tails) bank.set(family, tails = []);
-      const prior = tails[tails.length - 1];
-      // Within a burst, every gun speaks its attack. Let only the newest
-      // voice carry the family's decay past the next attack.
-      const rapidIndex = prior && voice.gunAttackUntil - prior.gunAttackUntil < .05
-        && prior.gunFamily === family ? this.rt.voices.indexOf(prior) : -1;
-      if (rapidIndex >= 0) {
-        tails.pop();
-        this._dropVoiceAt(rapidIndex, Math.max(prior.gunAttackUntil, this.rt.ctx?.currentTime ?? 0));
-      }
-      if (tails.length === 3) {
-        const old = tails.shift();
-        const index = this.rt.voices.indexOf(old);
-        if (index >= 0 && old.gunFamily === family) this._dropVoiceAt(index, Math.max(old.gunAttackUntil, this.rt.ctx?.currentTime ?? 0));
-      }
-      tails.push(voice);
-    }
-    if (p.volleyLayers > 0 && p.ownerId === this.state.playerId) {
-      this.play(combatVerbRecipe('volley:layer'), {
-        position: p.origin,
-        gain: 0.34,
-        playerOwned: true,
-        volleyLayers: p.volleyLayers,
-      });
-    }
-    // Heavy mounts earn their capacitor spool on the recharge tail (see _maybeChargeWhine).
-    this._maybeChargeWhine(p, owner);
-  },
+  _onFire(p) { return combatHandlers._onFire(this, p); },
 
   // `recipeId` is the owner's own sustained-beam voice (INST-34 added a second one). It is stored
   // on the want-flag so the _frame resume path re-arms the SAME voice after a context unlock or a
@@ -5717,45 +4949,7 @@ export const audio = {
     if (v) { this._endLoopVoice(v); delete rt.loops[key]; }
   },
 
-  _onHit(p) {
-    if (!p) return;
-    // Ships wait for combat:damage, which knows the layer. A rock has no damage layer, so the
-    // contact chip stays here as the fallback owner. When the same projectile also routed damage
-    // this tick, `_onDamage` has already claimed the one voice and this handler stays silent.
-    const entities = this.state && this.state.entities;
-    const target = p.impactTarget || (p.targetId != null && entities && typeof entities.get === 'function'
-      ? entities.get(p.targetId) : null);
-    const type = target && target.type || p.type;
-    if (type !== 'asteroid') return;
-    // An optic lattice cell answers a bolt or missile through `optic:contact` — the response
-    // cue (thud / ping / split) IS the hit voice, so the generic rock chip would only blur
-    // which answer the field gave. Kinetic rounds keep the chip: no optic response claimed
-    // them. The predicate mirrors planOpticContact's own domain exactly.
-    if (target && opticMaterialOf(target) && p.projectileId != null) {
-      const projectile = p.bolt ? { data: { kind: p.bolt.kind, damageType: p.damageType } }
-        : entities?.get?.(p.projectileId);
-      if (projectile && (isOpticEnergyBolt(projectile) || isOpticOrdnance(projectile))) return;
-    }
-    if (!this._claimImpactVoice(
-      target && target.id != null ? target.id : p.targetId,
-      this._wallClockMs(),
-      p.pos,
-      'hit',
-    )) return;
-    // A receipt with no live body still knows it struck a rock; do not let a missing entity turn
-    // the chip into the unknown-surface scrape.
-    const materialId = impactMaterialForTarget(target || { type: 'asteroid' }, 'hull');
-    const cue = resolveImpactAudioCue({ eventClass: 'pinprick', materialId });
-    const voicePerformance = impactVoicePerformance(p, null, _impactVoicePerformanceScratch);
-    this.play(resolveAudioCueRecipeId(cue.cueId) || 'sfx_mining_impact', {
-      position: p.pos,
-      gain: 0.5 * voicePerformance.gainScale,
-      rate: 1.4 * voicePerformance.rateScale,
-      entity: p.impactTarget ? null : target,
-      velocity: p.targetVelocity || target?.vel,
-      playerOwned: !!(p.ownerId != null && this.state && p.ownerId === this.state.playerId),
-    });
-  },
+  _onHit(p) { return combatHandlers._onHit(this, p); },
 
   _playDisruptionBlip() {
     // The disruption warning blip (formerly HUD audio:cue ui_deny) is owned here so sound
@@ -5777,83 +4971,7 @@ export const audio = {
     if (allowBlip) this.play('sfx_ui_error', { gain: 0.8 });
   },
 
-  _onDamage(p) {
-    if (!p) return;
-    const rt = this.rt;
-    const isPlayerHit = !!(p.isPlayer || (this.state && p.targetId != null && p.targetId === this.state.playerId));
-    if (isPlayerHit) { rt._lastDamageT = this.state.simTime; this._markMusicDirty(); }
-
-    const layer = damageLayer(p);
-    if (!layer) return;
-    const entities = this.state && this.state.entities;
-    const target = p.targetId != null && entities && typeof entities.get === 'function'
-      ? entities.get(p.targetId)
-      : null;
-    const nowMs = this._wallClockMs();
-    if (!rt._layerVoiceBook) rt._layerVoiceBook = Object.create(null);
-    // fh2-mix-self-hit-layer-read: on your own hull only the dominant layer's recipe speaks,
-    // gated per target (not per layer) so a repeat tick in another layer inside the gap stays
-    // silent and no louder material cue outranks layer truth. Other ships keep both lanes.
-    let impact = null;
-    let recipeId = null;
-    if (isPlayerHit) {
-      const selfTargetId = p.targetId != null ? p.targetId : (this.state && this.state.playerId);
-      if (!admitSelfHitVoice(rt._layerVoiceBook, selfTargetId, nowMs)) return;
-      recipeId = layerRecipeId(layer);
-    } else {
-      impact = resolveImpactDamageVoice(p, target);
-      recipeId = (impact && impact.recipeId) || layerRecipeId(layer);
-      if (!recipeId) return;
-      if (p.targetId != null && p.attackerId === this.state.playerId && p.weaponId) {
-        const hits = rt.gunHits ||= new Map();
-        const last = hits.get(p.targetId);
-        if (last && last.weapon === p.weaponId && last.life === p.targetGeneration && nowMs >= last.at && nowMs - last.at < 50) return;
-        if (hits.size >= 128) hits.delete(hits.keys().next().value);
-        hits.set(p.targetId, { weapon: p.weaponId, life: p.targetGeneration, at: nowMs });
-      }
-      if (!admitLayerVoice(rt._layerVoiceBook, p.targetId, layer, nowMs)) return;
-    }
-    if (!recipeId) return;
-    // One contact, one voice across both raw owners: the projectile chip (`_onHit`) and this
-    // layer voice can see the same asteroid hit in one tick. Ships only reach this handler (and
-    // `_onHit` returns for them), so only the asteroid chip needs the cross-owner claim; two
-    // distinct layer contacts on a ship in one tick keep their own 40 ms gate and both speak.
-    // The rock may already be gone by the time the presentation drain runs. The `_onHit` mark
-    // still names the same target and contact point, so a destroyed asteroid keeps its chip voice
-    // instead of falling through to a second generic layer voice.
-    const onAsteroid = (!!target && target.type === 'asteroid')
-      || this._impactVoiceWasRock(p.targetId, nowMs, p.pos);
-    if (onAsteroid && !this._claimImpactVoice(p.targetId, nowMs, p.pos, 'damage')) return;
-
-    const playerSignature = isPlayerHit ? resolvePlayerDamageAudioSignature(p, this.state) : null;
-    const hitPosition = isPlayerHit
-      ? ((playerSignature && playerSignature.position) || this._playerPos())
-      : (p.pos || p.hitPoint);
-    const voicePerformance = impactVoicePerformance(p, impact, _impactVoicePerformanceScratch);
-    const baseGain = onAsteroid ? 0.5 : (layer === 'armor' ? 0.8 : layer === 'shield' ? 0.7 : 0.9);
-    const gain = playerSignature
-      ? playerSignature.gain
-      : baseGain * voicePerformance.gainScale;
-    const baseRate = onAsteroid ? 1.4 : 1;
-    const attacker = p.attackerId != null && entities && typeof entities.get === 'function'
-      ? entities.get(p.attackerId)
-      : null;
-    this.play(recipeId, {
-      position: hitPosition,
-      gain,
-      rate: playerSignature ? playerSignature.rate : baseRate * voicePerformance.rateScale,
-      detune: playerSignature ? playerSignature.detune : 0,
-      pan: playerSignature ? playerSignature.pan : undefined,
-      lockRate: !!playerSignature,
-      noDistanceCull: isPlayerHit,
-      primary: isPlayerHit,
-      entity: isPlayerHit ? target : attacker,
-      velocity: isPlayerHit ? undefined : (attacker && attacker.vel),
-    });
-    // After the voice plays (so the squelch window can never eat the hit itself): your own
-    // engine and weapon loops bow briefly under the layer voice.
-    if (isPlayerHit) this._applyPriorityCue(selfHitPriorityCue(layer));
-  },
+  _onDamage(p) { return combatHandlers._onDamage(this, p); },
 
   // Rank delays are part of the same pass. Collect the closest flare of
   // the lead rank before scheduling its voice, regardless of event order.
@@ -5870,120 +4988,21 @@ export const audio = {
     }
   },
 
-  _onCutoffScreenAudio(p) {
-    if (!p?.screenPost || p.targetId !== this.state.playerId) return;
-    const rt = this.rt;
-    const posts = rt._screenNotes ||= new Map();
-    const key = 'choir:' + p.entityId + ':' + p.sourceGeneration;
-    if (p.phase === 'screen_hold') {
-      if (this.state.tick >= p.tick + 120 || posts.has(key)) return;
-      posts.set(key, p.tick + 120);
-      this.setSustainedLoop(key, { recipeId: 'sfx_field_loop_well', position: p.screenPost,
-        busName: 'combat', gain: 0.32, rate: 2.5 });
-    } else if (posts.delete(key)) {
-      const loop = rt.loops?.['sustained_' + key];
-      if (p.phase === 'screen_broken') {
-        if (loop) this._dropLoopVoice(loop);
-        this.play('sfx_field_deploy_well', { position: p.screenPost, rate: 1.7, gain: 0.62 });
-      } else this.setSustainedLoop(key, null);
-    }
-  },
+  _onCutoffScreenAudio(p) { return combatHandlers._onCutoffScreenAudio(this, p); },
 
-  _onDoctrineTelegraphAudio(p) {
-    // The Reaver pack call is unmistakable by law (W1): one ascending horn per caller per lead
-    // window, ahead of the doctrine-signature gate (pack callers carry no doctrine signature row).
-    if (p && p.kind === 'pack_call') {
-      const nowS = Number(this.state.simTime) || 0;
-      const caller = this.state.entities?.get(p.entityId);
-      const pos = Number.isFinite(p.x) && Number.isFinite(p.z) ? p : caller?.pos;
-      if (!pos || p.entityId == null) return;
-      const heard = this.rt._packCallHorned ||= new Map();
-      let nearby = false;
-      for (const [id, call] of heard) {
-        if (call.until <= nowS) { heard.delete(id); continue; }
-        if (id === p.entityId) return;
-        if (call.audible && Math.hypot(call.x - pos.x, call.z - pos.z) < 220) nearby = true;
-      }
-      const until = Math.max(nowS + Math.max(1, (Number(p.durationTicks) || 48) / 60), Number(caller?.data?.packCallUntil) || 0);
-      const position = { x: pos.x, z: pos.z };
-      heard.set(p.entityId, { ...position, until, audible: !nearby });
-      if (!nearby) {
-        this.play('sfx_pack_call_horn', { position, gain: 0.9, warning: true, captionOwned: true });
-        this._emitPresentationCaption('Calling reinforcements.', { position, channel: 'cue' });
-      }
-      return;
-    }
-    // AUDIO-AUDIT-1: the incoming-mass tell (AL-HF-06) was visual only — an engine flare and an
-    // edge chip. A body already on a collision course must be heard even when the chip is
-    // off-screen. One light, fast alert per 0.8 s, in the same alarm family as the shield-down
-    // voice but a much softer register; the window keeps a rock field from turning into a siren.
-    if (p && p.phase === 'incoming_mass') {
-      const nowS = Number(this.state.simTime) || 0;
-      const until = this.rt._incomingMassWarnUntil || -1e9;
-      if (nowS >= until) {
-        this.rt._incomingMassWarnUntil = nowS + 0.8;
-        this.play('sfx_ui_alert', { gain: 0.32, rate: 1.5 });
-      }
-      return;
-    }
-    if (p?.waspWing != null && p.targetId === this.state.playerId && !this.rt._paused && !this.rt._lifecycleSuspended) {
-      const ship = this.state.entities.get(p.entityId);
-      if (!ship?.pos || ship.alive === false || ship.occupantGeneration !== p.sourceGeneration) return;
-      const wings = this.rt._waspPasses ||= new Map();
-      const last = wings.get(p.waspWing);
-      const now = this.state.simTime;
-      if (!last || now < last.start || now - last.start >= 1.25 || last.pending) {
-        const ear = this._playerPos();
-        const d2 = (ship.pos.x - ear.x) ** 2 + (ship.pos.z - ear.z) ** 2;
-        if (!last?.pending || last.d2 > d2) {
-          wings.set(p.waspWing, { start: now, pending: true, d2, id: ship.id, generation: p.sourceGeneration });
-        }
-      }
-    }
-    if (!p || !DOCTRINE_AUDIO_SIGNATURES[p.doctrineId]) return;
-    if (p.targetId != null && p.targetId !== this.state.playerId) return;
-    const now = Number(this.state.simTime) || 0;
-    this.rt._doctrineThreatUntil = Math.max(this.rt._doctrineThreatUntil || -1e9, now + 6);
-    this._markMusicDirty();
-    // Presentation owns the audible setup/phase family. This raw seam only keeps adaptive music
-    // pressure truthful; playing here would stack a second doctrine voice under the semantic cue.
-  },
+  _onDoctrineTelegraphAudio(p) { return combatHandlers._onDoctrineTelegraphAudio(this, p); },
 
-  _onEncounterTelegraphAudio(p) {
-    if (!p || !p.encounterId || p.deck !== 'combat') return;
-    this.rt._activeCombatEncounters.add(p.encounterId);
-    this._markMusicDirty();
-    // A single restrained escalation cue marks an authored encounter. Routine nearby contacts do
-    // not trigger it, which keeps safe stations calm and makes intentional danger legible.
-    this._playAccessibilityCue('telegraph', { position: p.pos, gain: 0.5 });
-  },
+  _onEncounterTelegraphAudio(p) { return bossesHandlers._onEncounterTelegraphAudio(this, p); },
 
-  _onEncounterResolvedAudio(p) {
-    if (!p || !p.encounterId) return;
-    this.rt._activeCombatEncounters.delete(p.encounterId);
-    this._markMusicDirty();
-  },
+  _onEncounterResolvedAudio(p) { return bossesHandlers._onEncounterResolvedAudio(this, p); },
 
   // SF-297: the committed-clear exhale. One soft authored settle (the descending filtered sine
   // already in the recipe book — no new sample, no banner, no toast): the release of pressure is
   // audible breathing room, and the settle path deliberately ducks nothing. Incoming-fire alarms
   // and priority cues keep their lanes, so a genuine clear never silences a live warning.
-  _onCommittedClearRelease() {
-    this.play('sfx_travel_settle', { gain: 0.5 });
-  },
+  _onCommittedClearRelease() { return combatHandlers._onCommittedClearRelease(this); },
 
-  _onDiscoveryUnlocked(p) {
-    if (!p || !p.sectorId || !p.poiId) return;
-    this._duckMusic(1.1, { source: 'alarm' });
-    const rt = this.rt;
-    const now = rt && rt.ctx ? rt.ctx.currentTime : Math.max(0, Number(this.state && this.state.simTime) || 0);
-    const grid = rt ? this._stuntGridTime(now) : now;
-    const sixteenth = 60 / stuntScoreBpm(rt && rt.musicState) / 4;
-    const recipe = AUDIO_RECIPE_BY_ID.sfx_discovery_plate_note;
-    const base = recipe && recipe.baseFreq > 0 ? recipe.baseFreq : 523;
-    const voices = discoveryMotifVoices((note, oct) => this._noteFreq(note, oct), grid, sixteenth, base);
-    for (const voice of voices) this.play(voice.recipeId, voice);
-  },
+  _onDiscoveryUnlocked(p) { return worldHandlers._onDiscoveryUnlocked(this, p); },
 
   // The historic-wreck bearing fix is the discovery loop's payoff beat — the rumor bought, the
   // ring swept, the position fixed — and its HISTORIC WRECK LOCATED plate was silent while the
@@ -5991,14 +5010,7 @@ export const audio = {
   // with the same voice: reuse the plate motif rather than a second discovery fanfare. Same
   // never-repeat discipline as _onPoiDiscovered: the emitter gates on the record phase, this
   // Set keeps a re-emitted row from re-ringing.
-  _onUniqueWreckBearingFixed(p) {
-    const rt = this.rt;
-    if (!rt || !p || !p.wreckId) return;
-    const heard = rt._wreckBearingHeard || (rt._wreckBearingHeard = new Set());
-    if (heard.has(p.wreckId)) return;
-    heard.add(p.wreckId);
-    this._onDiscoveryUnlocked({ sectorId: p.sectorId, poiId: `uniqueWreck:${p.wreckId}` });
-  },
+  _onUniqueWreckBearingFixed(p) { return worldHandlers._onUniqueWreckBearingFixed(this, p); },
 
   // INST-18: a point of interest resolving on the scope is the authored wonder beat — the
   // fifth-sweep recipe was bound and never once played. Emitters already gate once-per-POI on
@@ -6006,23 +5018,7 @@ export const audio = {
   // row cannot re-ring. One reveal per tick coalesces a survey sweep into a single find. A POI
   // whose record already shows an identification or investigation belongs to the bigger plate
   // motif (world.js sets those flags before it emits), so the reveal yields rather than stacks.
-  _onPoiDiscovered(p) {
-    const rt = this.rt;
-    if (!rt || !p || p.poiId == null) return;
-    const heard = rt._poiRevealHeard || (rt._poiRevealHeard = new Set());
-    const key = `${p.sectorId || ''}:${p.poiId}`;
-    if (heard.has(key)) return;
-    heard.add(key);
-    const state = this.state;
-    const sectorId = p.sectorId || (state && state.world && state.world.currentSectorId);
-    const disc = sectorId && state.world && state.world.discovery && state.world.discovery[sectorId];
-    const rec = disc && disc.pois && disc.pois[p.poiId];
-    if (rec && (rec.identified || rec.investigated)) return;
-    const tick = (state && state.tick) | 0;
-    if (rt._wonderTick === tick) return;
-    rt._wonderTick = tick;
-    this.play('sfx_discovery_reveal', { gain: 0.7 });
-  },
+  _onPoiDiscovered(p) { return worldHandlers._onPoiDiscovered(this, p); },
 
   /**
    * One asteroid-contact chip per target across `_onHit` and `_onDamage`. The projectile chip is
@@ -6035,292 +5031,34 @@ export const audio = {
    * layer gate in `_onDamage` stays the only floor, so two different layer contacts on one hull
    * in a tick still each speak.
    */
-  _claimImpactVoice(targetId, nowMs, pos, owner) {
-    const rt = this.rt;
-    if (!rt || targetId == null) return true;
-    const now = Number.isFinite(nowMs) ? nowMs : this._wallClockMs();
-    const tick = this.state && Number.isFinite(this.state.tick) ? this.state.tick : -1;
-    let marks = rt._impactVoiceMarks;
-    if (!marks) marks = rt._impactVoiceMarks = new Map();
-    const mark = marks.get(targetId);
-    const sameContact = !!mark
-      && (mark.tick === tick || now - mark.at < IMPACT_VOICE_WINDOW_MS)
-      && this._impactVoiceSameContact(mark, pos);
-    if (sameContact) {
-      if (mark.owner !== owner) {
-        // The other raw owner already spoke for this contact; this receipt closes the episode so
-        // a genuinely new contact after it can speak again.
-        marks.delete(targetId);
-        return false;
-      }
-      // Same owner, same tick: one chip per rock per tick. A later tick is a new contact.
-      if (mark.tick === tick) return false;
-    }
-    marks.set(targetId, {
-      at: now,
-      tick,
-      owner,
-      x: Number(pos && pos.x),
-      z: Number(pos && pos.z),
-    });
-    if (marks.size > 64) {
-      for (const [id, entry] of marks) {
-        if (now - entry.at >= IMPACT_VOICE_WINDOW_MS) marks.delete(id);
-      }
-      if (marks.size > 64) marks.delete(marks.keys().next().value);
-    }
-    return true;
-  },
+  _claimImpactVoice(targetId, nowMs, pos, owner) { return combatHandlers._claimImpactVoice(this, targetId, nowMs, pos, owner); },
 
   // Did `_onHit` already speak for this target and contact point? Used by the deferred damage
   // handler when the asteroid is no longer in `state.entities` (destroyed by the same shot).
-  _impactVoiceWasRock(targetId, nowMs, pos) {
-    const marks = this.rt && this.rt._impactVoiceMarks;
-    if (!marks || targetId == null) return false;
-    const mark = marks.get(targetId);
-    if (!mark || nowMs - mark.at >= IMPACT_VOICE_WINDOW_MS) return false;
-    return this._impactVoiceSameContact(mark, pos);
-  },
+  _impactVoiceWasRock(targetId, nowMs, pos) { return combatHandlers._impactVoiceWasRock(this, targetId, nowMs, pos); },
 
   // The same physical contact reports the same point. A distant point on a recycled id is a
   // different contact. Missing coordinates fail open (assume same) so a stripped receipt still
   // keeps the one-voice law.
-  _impactVoiceSameContact(mark, pos) {
-    const fx = Number(pos && pos.x);
-    const fz = Number(pos && pos.z);
-    if (!Number.isFinite(mark.x) || !Number.isFinite(mark.z)
-      || !Number.isFinite(fx) || !Number.isFinite(fz)) return true;
-    return Math.hypot(fx - mark.x, fz - mark.z) <= 60;
-  },
+  _impactVoiceSameContact(mark, pos) { return combatHandlers._impactVoiceSameContact(this, mark, pos); },
 
   // One voice per contact.
   // The pair+tick window collapses a sustained grind's repeat receipts: the same pair can
   // re-contact every tick while pinned, and re-arms only after the cooldown, unless the new
   // contact is meaningfully harder (the same escalation law the feel hit-stop uses).
-  _admitCollisionCue(p) {
-    if (!this._collisionCueContacts) this._collisionCueContacts = new Map();
-    const tick = Number.isFinite(p && p.tick)
-      ? Math.max(0, Math.trunc(p.tick))
-      : Math.max(0, Math.trunc(this.state && this.state.tick || 0));
-    if (Number.isFinite(this._collisionCueTick) && tick < this._collisionCueTick) {
-      // A load or sim restart moved the tick backwards: old pair entries belong to the old epoch.
-      this._collisionCueContacts.clear();
-    }
-    this._collisionCueTick = tick;
-    if (p.aId == null || p.bId == null) return true;  // unidentifiable contacts stay audible
-    // physics:impact carries the pre-joined pair key (same min\0max law); the collision
-    // twin and any older emitter may not, so keep the local build as the fallback. The
-    // self-contact check answers without stringizing when the key is already present.
-    let key = typeof p.pairKey === 'string' ? p.pairKey : null;
-    if (key == null) {
-      const a = String(p.aId);
-      const b = String(p.bId);
-      if (a === b) return true;
-      key = a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`;
-    } else if (p.aId === p.bId) return true;
-    const dp = Number.isFinite(p.dp) ? p.dp : Number.isFinite(p.impulse) ? p.impulse : 0;
-    const prev = this._collisionCueContacts.get(key);
-    if (prev && tick - prev.tick < COLLISION_CUE_COOLDOWN_TICKS
-      && !(dp > prev.dp * COLLISION_CUE_UPGRADE_RATIO)) {
-      return false;
-    }
-    if (prev) {
-      prev.tick = tick;
-      prev.dp = dp;
-      return true;
-    }
-    if (this._collisionCueContacts.size >= COLLISION_CUE_PAIR_CAP) {
-      const oldest = this._collisionCueContacts.keys().next();
-      if (!oldest.done) this._collisionCueContacts.delete(oldest.value);
-    }
-    this._collisionCueContacts.set(key, { tick, dp });
-    return true;
-  },
+  _admitCollisionCue(p) { return combatHandlers._admitCollisionCue(this, p); },
 
-  _onFloorLanding(p) {
-    if (!p || !(p.speed > 0) || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return;
-    const cueArg = _collisionCueArg;
-    const mass = Number.isFinite(p.mass) && p.mass > 0 ? p.mass : 16;
-    cueArg.dp = p.speed * mass;
-    cueArg.impulse = p.speed * mass;
-    cueArg.massA = mass;
-    cueArg.massB = null;
-    cueArg.typeA = p.type;
-    cueArg.typeB = 'station';
-    cueArg.materialA = undefined;
-    cueArg.materialB = undefined;
-    cueArg.substanceA = undefined;
-    cueArg.substanceB = undefined;
-    cueArg.closingSpeed = p.speed;
-    cueArg.hullDamage = undefined;
-    const cue = resolveCollisionCue(cueArg);
-    const playOpts = _collisionPlayOpts;
-    playOpts.position = { x: p.x, y: Number.isFinite(p.y) ? p.y : 0, z: p.z };
-    playOpts.gain = cue.gain;
-    playOpts.rate = cue.rate;
-    playOpts.ladderId = cue.ladderId || undefined;
-    playOpts.forcePitchSpread = true;
-    this.play(cue.recipeId, playOpts);
-  },
+  _onFloorLanding(p) { return combatHandlers._onFloorLanding(this, p); },
 
-  _onCollision(p) {
-    if (!p) return;
-    if (!this._admitCollisionCue(p)) return;
-    const entities = this.state && this.state.entities;
-    const a = !entities ? null
-      : (typeof entities.get === 'function' ? entities.get(p.aId) : entities[p.aId]) || null;
-    const b = !entities ? null
-      : (typeof entities.get === 'function' ? entities.get(p.bId) : entities[p.bId]) || null;
-    const cueArg = _collisionCueArg;
-    cueArg.dp = p.dp;
-    cueArg.impulse = p.impulse;
-    // CX-066: read both masses directly from the collision event when supplied, falling back
-    // to the live entity table.
-    cueArg.massA = (p.massA === Infinity || (Number.isFinite(p.massA) && p.massA > 0))
-      ? p.massA
-      : (a && (a.mass === Infinity || (Number.isFinite(a.mass) && a.mass > 0)) ? a.mass : null);
-    cueArg.massB = (p.massB === Infinity || (Number.isFinite(p.massB) && p.massB > 0))
-      ? p.massB
-      : (b && (b.mass === Infinity || (Number.isFinite(b.mass) && b.mass > 0)) ? b.mass : null);
-    cueArg.typeA = p.typeA !== undefined ? p.typeA : (a ? a.type : undefined);
-    cueArg.typeB = p.typeB !== undefined ? p.typeB : (b ? b.type : undefined);
-    cueArg.materialA = p.materialA !== undefined ? p.materialA
-      : (a ? (a.surfaceMaterial || (a.data && a.data.material) || (a.physicsBody && a.physicsBody.surfaceMaterial)) : undefined);
-    cueArg.materialB = p.materialB !== undefined ? p.materialB
-      : (b ? (b.surfaceMaterial || (b.data && b.data.material) || (b.physicsBody && b.physicsBody.surfaceMaterial)) : undefined);
-    cueArg.substanceA = p.substanceA !== undefined ? p.substanceA : (a && a.data ? a.data.substance : undefined);
-    cueArg.substanceB = p.substanceB !== undefined ? p.substanceB : (b && b.data ? b.data.substance : undefined);
-    // The slam-vs-kiss pitch bend reads the pre-solve closing speed; the solver's per-tick dp
-    // clamp must not flatten a 150 WU/s ram into a 40 WU/s answer.
-    cueArg.closingSpeed = p.preSolveClosingSpeed;
-    cueArg.hullDamage = Number.isFinite(p.hullDamage) ? p.hullDamage : undefined;
-    const cue = resolveCollisionCue(cueArg);
-    const playOpts = _collisionPlayOpts;
-    playOpts.position = p.pos;
-    playOpts.gain = cue.gain;
-    playOpts.rate = cue.rate;
-    playOpts.ladderId = cue.ladderId || undefined;
-    playOpts.forcePitchSpread = true;
-    const voice = this.play(cue.recipeId, playOpts);
-    const aMass = Number.isFinite(cueArg.massA) ? cueArg.massA : 16;
-    const bMass = Number.isFinite(cueArg.massB) ? cueArg.massB : 16;
-    // The duck follows audibility: a contact beyond hearing range is culled inside play() and
-    // must not bow the player's music for a sound nobody heard.
-    if (voice) {
-      const duck = _collisionDuckArg;
-      duck.mass = Math.max(aMass, bMass);
-      duck.dp = Number.isFinite(p.dp) ? p.dp : p.impulse;
-      duck.importance = cue.tier === 'broadside' ? 0.9 : cue.tier === 'slam' ? 0.7 : 0.35;
-      this._applyWeightDuck(duck);
-    }
-  },
+  _onCollision(p) { return combatHandlers._onCollision(this, p); },
 
-  _onOpticContact(p) {
-    if (!p) return;
-    const recipeId = OPTIC_CONTACT_RECIPES[p.kind];
-    // Burst collapse rides the shared `_heardRecipes` window (`_onVisualEventAudio` gates the
-    // same way): a prism ring can light a whole lattice neighborhood in one tick, so the first
-    // admitted voice of each kind speaks for the tick. `_noteRecipeHeard` runs here — before
-    // `play()`'s own bookkeeping — so a muted/blocked cue still collapses the rest of the burst.
-    if (!recipeId || this._recipeHeardThisTick(recipeId)) return;
-    this._noteRecipeHeard(recipeId);
-    const rays = Number.isFinite(p.rays) ? p.rays : 0;
-    this.play(recipeId, {
-      position: p.pos || null,
-      // A bigger ring lands a little louder; absorb/reflect keep fixed voices.
-      gain: p.kind === 'prism' ? clamp(0.72 + rays * 0.02, 0.72, 0.92) : p.kind === 'reflect' ? 0.7 : 0.8,
-    });
-  },
+  _onOpticContact(p) { return combatHandlers._onOpticContact(this, p); },
 
-  _onOpticRekindled(p) {
-    // A lattice healing back is a whisper under the contact family — one soft shimmer per tick
-    // no matter how many cells came up, so a shelved field never announces itself as a volley.
-    if (!p || this._recipeHeardThisTick(OPTIC_REKINDLE_RECIPE)) return;
-    this._noteRecipeHeard(OPTIC_REKINDLE_RECIPE);
-    this.play(OPTIC_REKINDLE_RECIPE, { position: p.pos || null, gain: 0.32 });
-  },
+  _onOpticRekindled(p) { return combatHandlers._onOpticRekindled(this, p); },
 
-  _onKilled(p, mass) {
-    if (!p) return;
-    const rt = this.rt, ctx = rt.ctx;
-    // player:death owns the player's defeat sound. entity:killed is also emitted for NPC-vs-NPC
-    // combat, which should remain physically audible but must never masquerade as player reward.
-    if (p.id === this.state.playerId) return;
-    const nowMs = (Number(this.state && this.state.simTime) || 0) * 1000;
-    if (rt && !killVoiceAdmitted(rt._killAdmit || (rt._killAdmit = Object.create(null)), p.id, nowMs)) return;
-    const killedByPlayer = p.killerId === this.state.playerId;
-    const signature = FIRST_HOUR_AUDIO_SIGNATURES.enemyKill;
-    if (killedByPlayer) {
-      if (rt.gunTails) {
-        for (const tails of rt.gunTails.values()) {
-          for (let i = tails.length - 1; i >= 0; i--) {
-            const tail = tails[i];
-            if (tail.gunAttackUntil > ctx?.currentTime) continue;
-            const index = rt.voices.indexOf(tail);
-            if (index >= 0 && tail.gunFamily) this._dropVoiceAt(index);
-            tails.splice(i, 1);
-          }
-        }
-      }
-      this._applyPriorityCue({
-        id: 'combat.player.kill',
-        audioId: signature.recipeId,
-        importance: signature.priority,
-        playerRelevance: 1,
-      });
-    }
-    // The presented fireball releases this voice. Web Audio does not count through a hero hold.
-    const body = resolveKillMassVoice({
-      mass: mass ?? p.mass, type: p.type, victimClass: p.victimClass, killedByPlayer,
-    });
-    const roomKill = body.band !== 'capital' && isEnvironmentalKillPayload(p, this.state.playerId);
-    const signatureBundle = !roomKill && killedByPlayer && body.recipeId === 'sfx.killMedium';
-    let recipeId = body.recipeId;
-    let rate = body.rate;
-    if (roomKill) recipeId = 'sfx_room_kill_punch';
-    else if (signatureBundle) {
-      recipeId = signature.recipeId;
-      rate = swarmKillPitch(rt && rt._swarmChain);
-    } else if (killedByPlayer && (body.band === 'light' || body.band === 'heavy')) {
-      recipeId = body.band === 'light' ? 'sfx.killLightConfirmed' : 'sfx.killHeavyConfirmed';
-      rate *= swarmKillPitch(rt && rt._swarmChain);
-    }
-    if (body.hush && ctx) {
-      this._duckMusic(undefined, { source: 'collision' });
-      this._triggerHush({ kind: body.hush, pos: p.pos });
-    }
-    // One bowling throw, one room boom: victims of the same throw land inside one
-    // 350 ms window, so only the first fireball speaks the punch. The stamp rides the
-    // sim clock `nowMs` already used for kill admission above; a backwards clock
-    // (new run) re-opens the window instead of swallowing the first punch.
-    if (roomKill) {
-      const lastRoomPunchMs = rt ? rt._roomKillLastMs : null;
-      const sinceLastPunchMs = Number.isFinite(lastRoomPunchMs) ? nowMs - lastRoomPunchMs : Infinity;
-      if (sinceLastPunchMs >= 0 && sinceLastPunchMs < ROOM_KILL_PUNCH_COLLAPSE_MS) return;
-      if (rt) rt._roomKillLastMs = nowMs;
-    }
-    this.play(recipeId, {
-      position: p.presentation?.position || p.pos,
-      gain: roomKill ? 0.85 : body.gain,
-      rate,
-      critical: killedByPlayer,
-      primary: killedByPlayer,
-    });
-  },
+  _onKilled(p, mass) { return combatHandlers._onKilled(this, p, mass); },
 
-  _onDestroyed(p) {
-    if (!p) return;
-    // Roster clears (prepareRun / discardPreparedNewGameScene) emit one destroyed per entity for
-    // teardown bookkeeping — they are not deaths: skip the explosion voices + station hush that
-    // would otherwise burst behind the loading veil against the old player position.
-    if (p.reason === 'run_reset' || p.reason === 'combat_killed') return;
-    // The combat fireball owns its kill voice. This path covers other physical removals of
-    // drones, wrecks and stations. Asteroids have their own asteroid:destroyed handler.
-    if (p.type === 'drone' || p.type === 'wreck' || p.type === 'station') {
-      this.play(p.type === 'station' ? 'sfx_explosion_large' : 'sfx_explosion_small', { position: p.pos, gain: 0.8 });
-      if (p.type === 'station') this._triggerHush({ kind: 'structure', pos: p.pos });
-    }
-  },
+  _onDestroyed(p) { return combatHandlers._onDestroyed(this, p); },
 
   // =========================================================================
   // Psychoacoustic drama layer — runtime
@@ -6331,20 +5069,7 @@ export const audio = {
    * gates by target/team; audio owns the supersonic whip-crack layered over the wide presentation
    * whoosh. Positioned at the crossing point so the crack lands on the correct ear.
    */
-  _onNearMissAudio(p) {
-    if (!p || p.targetId !== this.state.playerId) return;
-    const rt = this.rt;
-    if (!rt || !rt.ctx || rt._paused) return;
-    const nowMs = this._wallClockMs();
-    if (nowMs - rt._lastWhipMs < NEAR_MISS_CRACK.minGapMs) return;
-    rt._lastWhipMs = nowMs;
-    const crack = resolveNearMissCrack({ distance: p.distance, speed: p.speed });
-    this.play('sfx_wpn_whip_crack', {
-      position: p.pos || null,
-      gain: crack.gain,
-      rate: crack.rate,
-    });
-  },
+  _onNearMissAudio(p) { return combatHandlers._onNearMissAudio(this, p); },
 
   /**
    * Start a breathless-moment envelope. A live hush keeps its floor: a new envelope replaces it
@@ -6390,60 +5115,7 @@ export const audio = {
    * small ready tick marks the trigger live again. NPC heavies get the same treatment at
    * distance. One spool at a time: a battery of heavies shares the anticipation.
    */
-  _maybeChargeWhine(p, owner) {
-    const rt = this.rt, ctx = rt && rt.ctx;
-    if (!ctx || ctx.state !== 'running' || rt._paused) return;
-    const mounts = owner && owner.data && Array.isArray(owner.data.weapons) ? owner.data.weapons : null;
-    let mount = null;
-    if (mounts) {
-      for (const w of mounts) {
-        if (w && p.hardpointIdx != null && w.slotIndex === p.hardpointIdx) { mount = w; break; }
-      }
-      if (!mount) {
-        for (const w of mounts) {
-          if (w && w.defId === p.weaponId) { mount = w; break; }
-        }
-      }
-    }
-    const plan = resolveChargeWhine({
-      weaponId: p.weaponId,
-      mountClass: mount && mount.mountClass,
-      // A heavy defId with no runtime mount record (e.g. an NPC capital) still spools — the
-      // weapon-id gate inside resolveChargeWhine keeps light mounts silent either way.
-      cooldownS: mount && Number.isFinite(mount._cooldown) ? mount._cooldown : 1.1,
-      nowS: ctx.currentTime,
-    });
-    if (!plan) return;
-    if (ctx.currentTime < rt._chargeWhineUntilS) return;
-    rt._chargeWhineUntilS = plan.readyAtS;
-    const isPlayer = owner && owner.id === this.state.playerId;
-    const positional = isPlayer ? null : { position: p.origin || (owner && owner.pos) || null, entity: owner };
-    const whineVoice = this.play('sfx_wpn_capacitor_charge', {
-      gain: CHARGE_WHINE.whineGain,
-      startTime: plan.whineAtS,
-      ...(positional || {}),
-    });
-    const readyVoice = this.play('sfx_wpn_capacitor_ready', {
-      gain: CHARGE_WHINE.readyGain,
-      startTime: plan.readyAtS + 0.01,
-      ...(positional || {}),
-    });
-    if (!String(p.weaponId).includes('rail')) return;
-    // Spool body: the railgun recipe itself at a reduced rate under the pitch climb, so the
-    // spool warns in the gun's own voice before the shot. captionOwned keeps the fire
-    // caption on the full-rate release, not on the charge. Voices are tracked so the next
-    // combat:fire (or a vent/dry sag) releases them instead of letting them crest stale.
-    const spoolVoice = this.play(RAILGUN_SPOOL.recipeId, {
-      gain: RAILGUN_SPOOL.spoolGain,
-      rate: RAILGUN_SPOOL.spoolRate,
-      startTime: plan.whineAtS,
-      captionOwned: true,
-      ...(positional || {}),
-    });
-    rt._railgunSpoolVoices = [whineVoice, readyVoice, spoolVoice].filter(Boolean);
-    rt._railgunSpoolOwnerId = p.ownerId != null ? p.ownerId : null;
-    rt._railgunSpoolWeaponId = p.weaponId || null;
-  },
+  _maybeChargeWhine(p, owner) { return combatHandlers._maybeChargeWhine(this, p, owner); },
 
   /** Release the pending railgun spool voices: pending ones stop before they are heard,
    *  sounding ones fade through the dying list. Safe on stale or stub voices. */
@@ -6484,268 +5156,44 @@ export const audio = {
    * setTargetAtTime per bus filter when the target has moved ~2%. No per-frame allocation —
    * the bed nodes and the filter list are built once with the graph.
    */
-  _updateHullBreach(now, dt) {
-    const rt = this.rt, ctx = rt && rt.ctx;
-    if (!ctx || ctx.state !== 'running') return;
-    const player = this.state && this.state.entities && typeof this.state.entities.get === 'function'
-      ? this.state.entities.get(this.state.playerId)
-      : null;
-    const hullPct = player && player.hullMax > 0 ? clamp(player.hull / player.hullMax, 0, 1) : 1;
-    const alive = !!(player && player.alive);
-    const docked = !!((player && player.flags && player.flags.docked)
-      || rt._docked
-      || (this.state && this.state.ui && this.state.ui.docked));
-    const input = rt._breachInput || (rt._breachInput = {});
-    input.hullPct = hullPct; input.alive = alive; input.docked = docked; input.active = rt._breachActive;
-    const st = resolveBreachState(input, rt._breachScratch || (rt._breachScratch = {}));
-    rt._breachActive = st.active;
-    if (st.edge === 'enter') {
-      this._ensureBreachBed();
-      this.play('sfx_hull_decompress', { gain: 0.75 });
-      rt._breachNextGroanS = now + 1.4;
-    } else if (st.edge === 'exit' && !st.exitSilent) {
-      this.play('sfx_hull_repressurize', { gain: 0.5 });
-    }
-    // A rebuilt AudioContext drops the bed without a new enter edge — rebuild while breached.
-    if (st.active && !rt._breachBed) this._ensureBreachBed();
-
-    const k = 1 - Math.exp(-(Number.isFinite(dt) && dt > 0 ? dt : 0.016) / HULL_BREACH_MIX.intensityTauS);
-    rt._breachIntensity += (st.intensity - rt._breachIntensity) * k;
-    if (!st.active && rt._breachIntensity < 0.005) rt._breachIntensity = 0;
-    const intensity = rt._breachIntensity;
-
-    // Pull the world buses into a hollow low-pass while breached.
-    const cutHz = HULL_BREACH_MIX.openHz * Math.pow(HULL_BREACH_MIX.minCutHz / HULL_BREACH_MIX.openHz, intensity);
-    if (Math.abs(cutHz - rt._breachCutHz) / Math.max(1, rt._breachCutHz) > 0.02) {
-      for (const f of rt._breachFilters) {
-        try { f.frequency.setTargetAtTime(cutHz, now, HULL_BREACH_MIX.filterTauS); } catch (_) {}
-      }
-      rt._breachCutHz = cutHz;
-    }
-
-    // Conduction bed — the ship's rumble arriving through the seat instead of the air.
-    const bed = rt._breachBed;
-    if (bed) {
-      const bedTarget = intensity * HULL_BREACH_MIX.bedPeak;
-      const subTarget = Math.pow(intensity, 1.6) * HULL_BREACH_MIX.subPeak;
-      if (Math.abs(bedTarget - (rt._breachBedGainW || 0)) > 0.0008) {
-        try { bed.noiseGain.gain.setTargetAtTime(Math.max(0.0001, bedTarget), now, 0.12); } catch (_) {}
-        rt._breachBedGainW = bedTarget;
-      }
-      if (Math.abs(subTarget - (rt._breachSubGainW || 0)) > 0.0008) {
-        try { bed.subGain.gain.setTargetAtTime(Math.max(0.0001, subTarget), now, 0.12); } catch (_) {}
-        rt._breachSubGainW = subTarget;
-      }
-    }
-
-    // The frame arguing with the vacuum — randomized spacing is cosmetic only.
-    if (st.active && now >= rt._breachNextGroanS) {
-      this.play('sfx_hull_stress_groan', { gain: 0.28 + 0.3 * intensity });
-      rt._breachNextGroanS = now + HULL_BREACH_MIX.groanMinS + Math.random() * HULL_BREACH_MIX.groanVarS;
-    }
-  },
+  _updateHullBreach(now, dt) { return engineBedUpdates._updateHullBreach(this, now, dt); },
 
   /** Lazily build the conducted-rumble bed (slowed noise through a deep low-pass + a 34 Hz sub). */
-  _ensureBreachBed() {
-    const rt = this.rt, ctx = rt && rt.ctx;
-    if (!ctx || rt._breachBed || !rt.sfxBus) return;
-    try {
-      const noise = ctx.createBufferSource();
-      noise.buffer = getNoiseBuffer(ctx, rt._caches);
-      noise.loop = true;
-      try { noise.playbackRate.value = 0.5; } catch (_) {}
-      const noiseFilter = ctx.createBiquadFilter();
-      noiseFilter.type = 'lowpass';
-      noiseFilter.frequency.value = 240;
-      noiseFilter.Q.value = 0.6;
-      const noiseGain = ctx.createGain();
-      noiseGain.gain.value = 0.0001;
-      noise.connect(noiseFilter);
-      noiseFilter.connect(noiseGain);
-      // sfxBus is downstream of the breach low-pass stage — the bed is conducted, not airborne,
-      // so it stays present while the world outside muffles away.
-      noiseGain.connect(rt.sfxBus);
-      const sub = ctx.createOscillator();
-      sub.type = 'sine';
-      sub.frequency.value = 34;
-      const subGain = ctx.createGain();
-      subGain.gain.value = 0.0001;
-      sub.connect(subGain);
-      subGain.connect(rt.sfxBus);
-      noise.start();
-      sub.start();
-      rt._breachBed = { noise, noiseFilter, noiseGain, sub, subGain };
-      rt._breachBedGainW = 0.0001;
-      rt._breachSubGainW = 0.0001;
-    } catch (_) {}
-  },
+  _ensureBreachBed() { return engineBedUpdates._ensureBreachBed(this); },
 
   /**
    * Dead trigger: a fire press that cannot produce a shot (every mount cooling down, capacitor
    * dry, overheated, venting, unarmed, or docked) gets one solenoid clack on the press edge.
    * Held fire does not repeat it — the edge is the complaint.
    */
-  _updateDryFire() {
-    const rt = this.rt;
-    const input = this.state && this.state.input;
-    const held = !!(input && input.fire);
-    const was = rt._fireHeldPrev;
-    rt._fireHeldPrev = held;
-    if (!held || was) return;
-    const player = this.state && this.state.entities && typeof this.state.entities.get === 'function'
-      ? this.state.entities.get(this.state.playerId)
-      : null;
-    if (!player || player.alive === false) return;
-    if ((player.flags && player.flags.docked) || rt._docked
-      || (this.state.ui && this.state.ui.docked)) return;
-    const readiness = resolveDryFireReadiness(player, this.state);
-    if (!readiness.clack) return;
-    if (readiness.needsLock) captionRefusal(this, 'no_target');
-    this.play(readiness.needsLock ? 'sfx_refusal_target' : 'sfx_wpn_dry_fire', {
-      gain: DRY_FIRE.gain, captionOwned: readiness.needsLock,
-    });
-    // A dry press on a spooling player railgun sags the charge flat instead of letting the
-    // scheduled spool crest into a ready tick for a shot that never released.
-    this._sagRailgunSpool({ ownerId: this.state.playerId, weaponId: rt._railgunSpoolWeaponId, phase: 'dry' });
-  },
+  _updateDryFire() { return engineBedUpdates._updateDryFire(this); },
 
   // Hull-burst overhaul slice A (combat.arcadeLoot): combat ore a full hold refuses pays credits
   // instead of floating. It has no accepted pickup:collected to chime on, so it rides the SAME
   // ladder: refused-ore payouts in a row climb the scoop chime exactly like accepted pickups do.
-  _onOverflowConverted(p) {
-    if (!p || !(p.credits > 0)) return;
-    this._onPickupCollected({
-      collectorId: this.state && this.state.playerId,
-      acceptedAmount: p.credits,
-      amount: p.credits,
-      pos: p.pos,
-    });
-  },
+  _onOverflowConverted(p) { return worldHandlers._onOverflowConverted(this, p); },
 
   // A fractional gap can refuse a whole unit before exact fill. Remember that footprint
   // until a cargo change frees enough room; refusal receipts and cue aliases share one latch.
-  _onPickupHoldChanged(refusal = null) {
-    if (!this.rt) return;
-    const cargo = this.state?.player?.cargo;
-    // Slot law (CARGO-BUILD-1): a refusal latches as the commodity it was for and clears the
-    // moment the bag can stack one unit of it again. Holds without slot data keep the volume latch.
-    const slotted = !!(cargo && (Array.isArray(cargo.slots) || Number.isFinite(cargo.slotCount)));
-    const valid = !slotted && cargo && Number.isFinite(cargo.capVolume) && cargo.capVolume > 0
-      && Number.isFinite(cargo.usedVolume);
-    const free = valid ? cargo.capVolume - cargo.usedVolume : Infinity;
-    const defFor = (commodityId) => {
-      const registry = this.state.content?.commodities;
-      return (Array.isArray(registry) ? registry.find(c => c.id === commodityId)
-        : registry?.[commodityId]) || COMMODITY_BY_ID.get(commodityId);
-    };
-    let unit = this.rt._pickupHoldRefusedUnit || 0;
-    let refusedId = this.rt._pickupHoldRefusedCommodity || null;
-    if (slotted) {
-      if (unit > 0 && refusedId
-          && slotUnitsFit(cargo.slots || [], cargo.slotCount, refusedId, unitsPerSlotForDef(defFor(refusedId))) >= 1) {
-        unit = 0;
-        refusedId = null;
-      } else if (!refusedId) unit = 0;
-    } else if (free >= unit) unit = 0;
-    if (refusal?.commodityId && (slotted || valid)) {
-      const def = defFor(refusal.commodityId);
-      if (slotted) {
-        if (unit === 0
-            && slotUnitsFit(cargo.slots || [], cargo.slotCount, refusal.commodityId, unitsPerSlotForDef(def)) < 1) {
-          unit = 1;
-          refusedId = refusal.commodityId;
-        }
-      } else {
-        const refusedUnit = def?.volPerU > 0 ? def.volPerU : 1;
-        if (free < refusedUnit) unit = Math.max(unit, refusedUnit);
-      }
-    }
-    this.rt._pickupHoldRefusedUnit = unit;
-    this.rt._pickupHoldRefusedCommodity = refusedId;
-    const full = pickupHoldIsFull(cargo) || unit > 0;
-    const crossed = full && !this.rt._pickupHoldFull;
-    this.rt._pickupHoldFull = full;
-    if (crossed && !this._mineOwnsEar()) this.play('sfx_mining_cargo_full', { gain: 0.3 });
-  },
+  _onPickupHoldChanged(refusal = null) { return worldHandlers._onPickupHoldChanged(this, refusal); },
 
   // Cargo scoop magnet-latch: every collected pickup seats with a thunk-whir, and pickups caught
   // in a row climb a stepped chime ladder (bloop… bleep… ting). The ladder lives on rt so tab
   // switches cannot wedge a stale high note; it resets after a short quiet, not on a wall clock.
-  _onPickupCollected(p) {
-    if (successfulPickupAmount(p) <= 0) return;
-    const isPlayer = !p || p.collectorId == null
-      || (this.state && p.collectorId === this.state.playerId);
-    const nowS = this.rt && this.rt.ctx
-      ? this.rt.ctx.currentTime
-      : Math.max(0, Number(this.state && this.state.simTime) || 0);
-    const combo = this.rt && (this.rt._scoopCombo || (this.rt._scoopCombo = { count: 0, lastAt: -Infinity }));
-    if (combo && nowS - combo.lastAt <= 2.4) combo.count += 1;
-    else if (combo) combo.count = 0;
-    if (combo) combo.lastAt = nowS;
-    this.play('sfx_cargo_seat', { position: p && p.pos, gain: 0.8 });
-    if (isPlayer && combo) {
-      const step = Math.min(combo.count, SCOOP_CHIME_RATES.length - 1);
-      this.play('sfx_pickup_chime', {
-        position: p && p.pos,
-        gain: 0.55,
-        rate: SCOOP_CHIME_RATES[step],
-      });
-    }
-  },
+  _onPickupCollected(p) { return worldHandlers._onPickupCollected(this, p); },
 
   // Loot magnet (mod_loot_magnet_s): a pod drifting into the ring gets one soft catch ping —
   // deliberately OFF the scoop ladder; pickup:collected still owns the seat sound when the pod
   // is actually claimed. Emitted once per pod id per sector window, so this can never ladder.
-  _onMagnetCaptured(p) {
-    if (!p || p.podId == null) return;
-    if (p.playerId != null && this.state && p.playerId !== this.state.playerId) return;
-    const pod = this.state && this.state.entities && typeof this.state.entities.get === 'function'
-      ? this.state.entities.get(p.podId) : null;
-    const pos = pod && pod.pos;
-    const position = pos && Number.isFinite(pos.x) && Number.isFinite(pos.z)
-      ? { x: pos.x, z: pos.z } : null;
-    this.play('sfx_vent_chime', { position, gain: 0.35, rate: 0.9 });
-  },
+  _onMagnetCaptured(p) { return powersHandlers._onMagnetCaptured(this, p); },
 
   // Stunt chain: each player trick plucks one in-mode step up the
   // diatonic ladder, read from the combo's own link count (state.stunts.combo.acts — the act
   // is committed before stunt:trickDetected lands). trickAmended upgrades the same link and
   // never reaches this handler; stunt:bridge plays nothing (the near-miss bark already speaks).
-  _onStuntTrickDetected(trick) {
-    if (!trick) return;
-    // Same player gate the callout owner uses (src/ui/stuntCallout.js): only a foreign actor
-    // silences the link; the detector itself is already player-scoped.
-    const playerId = this.state && this.state.playerId;
-    if (playerId != null && trick.actorId != null && trick.actorId !== playerId) return;
-    const combo = this.state && this.state.stunts && this.state.stunts.combo;
-    const acts = combo && Array.isArray(combo.acts) ? combo.acts.length : 0;
-    this.rt._stuntLift = swarmChainLift(acts);
-    this.rt._stuntLiftUntil = 0;
-    this.rt._musicDirty = true;
-    this.play('sfx_stunt_link', {
-      gain: 0.45, rate: stuntLinkRate(acts, this.rt._scoreIdentity), lockRate: true,
-    });
-  },
+  _onStuntTrickDetected(trick) { return swarmHandlers._onStuntTrickDetected(this, trick); },
 
-  _onStuntStyleBanked(bank) {
-    if (!bank) return;
-    const rt = this.rt;
-    const now = rt.ctx ? rt.ctx.currentTime : 0;
-    const tier = stuntBankTier(bank);
-    rt._stuntLiftUntil = now + 1.2;
-    rt._stuntFuseKey = null;
-    rt._musicDirty = true;
-    const t = this._stuntGridTime(now);
-    this.play('sfx_stunt_bank', {
-      gain: [0.45, 0.65, 0.85][tier], rate: this._noteFreq('A', 3 + tier) / 660,
-      startTime: t + tier * 60 / stuntScoreBpm(rt.musicState) / 4, lockRate: true,
-    });
-    // Small bank: a single resolution. Solid: dominant→tonic. Big: the full rising cadence.
-    for (let i = 0; i < tier; i++) this.play('sfx_stunt_link', {
-      gain: 0.3, rate: this._noteFreq(i ? 'G' : 'E', 4 + tier - 1) / 880,
-      startTime: t + i * 60 / stuntScoreBpm(rt.musicState) / 4, lockRate: true,
-    });
-  },
+  _onStuntStyleBanked(bank) { return swarmHandlers._onStuntStyleBanked(this, bank); },
 
   _stuntGridTime(now, stride = 1) {
     const rt = this.rt;
@@ -6794,221 +5242,63 @@ export const audio = {
   // so the kick cue resolves to silence rather than stacking a second hit.
   // The receipt carries no position — a dump always happens at the dumping ship's hull, and
   // non-positional play() already reads as ship-local.
-  _onCargoJettisoned(p) {
-    if (!p || !(p.amount > 0)) return;
-    this.play('sfx_cargo_jettison', { gain: 0.7 });
-  },
+  _onCargoJettisoned(p) { return powersHandlers._onCargoJettisoned(this, p); },
 
   // FB-142 — the planet verbs' voices (PLANET_EVENT_AUDIO). Off-transitions speak in the same
   // voice closing down (rate/gain dropped), the plunge ring climbs its stage ladder, and a
   // foreign ship's plunge answers positionally at its hull — never the player's local alarm.
   // Denial rides the capacity-refusal recipe; it never borrows a toast tone.
-  _onPlanetVerb(name, p) {
-    const row = PLANET_EVENT_AUDIO[name];
-    if (!row) return;
-    let gain = row.gain, rate = 1;
-    const on = !p || p.on !== false;
-    if ((name === 'planet:collector' || name === 'planet:recoveryBurn') && !on) {
-      gain *= 0.55;
-      rate = 0.78;
-    }
-    let position = null;
-    if (name === 'planet:plungeStage') {
-      const voice = PLANET_PLUNGE_VOICE[p && p.stage] || null;
-      if (voice) { gain = voice.gain; rate = voice.rate; }
-      if (p && p.isPlayer === false && this.state && this.state.entities
-        && typeof this.state.entities.get === 'function') {
-        const ent = this.state.entities.get(p.id);
-        const pos = ent && ent.pos;
-        if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.z)) {
-          position = { x: pos.x, z: pos.z };
-          gain *= 0.5;
-        }
-      }
-    }
-    this.play(row.recipeId, { position, gain, rate });
-  },
+  _onPlanetVerb(name, p) { return worldHandlers._onPlanetVerb(this, name, p); },
 
   // ECON-03 — `economy:tradeFailed` (economy.js handleTrade) is the one refusal event the counter
   // speaks. A stable id per reason means rapid re-presses REPLACE the line on the voice floor
   // instead of stacking refusals.
-  _onTradeFailed(p) {
-    if (!this.bus || typeof this.bus.emit !== 'function') return;
-    const reason = typeof p.reason === 'string' && p.reason ? p.reason : 'invalid';
-    const word = TRADE_REFUSAL_WORD[reason] || 'cannot complete';
-    this.bus.emit('voice:say', {
-      channel: 'comms',
-      id: `economy:tradeFailed:${reason}`,
-      text: `Refused — ${word}.`,
-      ttl: 3,
-    });
-  },
+  _onTradeFailed(p) { return worldHandlers._onTradeFailed(this, p); },
 
   // CX-181 §6 — the gatehouse door reveal's three receipts, one authored voice per phase:
   // `lamp` the two-note klaxon, `grind` the heavy 0.9 s slide, `open` the leaves' seat-thud.
   // `position` carries distance attenuation, hearing cull, occlusion and the shared camera-frame pan.
-  _onFoundryGate(p) {
-    if (!p) return;
-    const recipeId = p.phase === 'lamp' ? 'sfx_foundry_gate_klaxon'
-      : p.phase === 'grind' ? 'sfx_foundry_gate_grind'
-        : p.phase === 'open' ? 'sfx_foundry_gate_seat'
-          : null;
-    if (!recipeId) return;
-    const position = Number.isFinite(p.x) && Number.isFinite(p.z) ? { x: p.x, z: p.z } : null;
-    this.play(recipeId, {
-      position, warning: true, gain: p.phase === 'grind' ? 0.85 : 0.95,
-    });
-  },
+  _onFoundryGate(p) { return worldHandlers._onFoundryGate(this, p); },
 
   // LOOK-6 — the start press (and the round crusher) speaks on its own phase edges. Warning: the
   // hydraulic release hiss, pitched down into a heavy machine. Surge: the heavy station impact
   // sample at its asset gain riding a 60 Hz sine thump, as one voice. Calm is silent. Positional
   // at the press, heard within FOUNDRY_PRESS_HEARING_WU, and one voice per press at a time: a new
   // edge cuts the press's previous voice instead of stacking on it.
-  _onFoundryPress(p) {
-    if (!p || p.id == null || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return null;
-    const cue = FOUNDRY_PRESS_CUES[p.phase];
-    if (!cue) return null;
-    const position = { x: p.x, z: p.z };
-    const player = this._playerPos();
-    if (Math.hypot(position.x - player.x, position.z - player.z) > FOUNDRY_PRESS_HEARING_WU) return null;
-    const rt = this.rt;
-    if (!rt) return null;
-    const voices = rt._foundryPressVoices || (rt._foundryPressVoices = new Map());
-    const key = String(p.id);
-    const previous = voices.get(key);
-    if (previous) {
-      voices.delete(key);
-      const idx = Array.isArray(rt.voices) ? rt.voices.indexOf(previous) : -1;
-      if (idx >= 0) this._dropVoiceAt(idx);
-    }
-    // The borrowed recipes would caption themselves as a salvage plate and a kill; the press
-    // owns its words instead (only the warning, the beat a player can act on).
-    const voice = this.play(cue.recipeId, {
-      position, warning: true, gain: cue.gain, captionOwned: true,
-      ...(cue.rate != null ? { rate: cue.rate } : {}),
-      ...(cue.ladderId ? { ladderId: cue.ladderId } : {}),
-    });
-    if (voice) {
-      voices.set(key, voice);
-      if (cue.caption && this.state?.settings?.accessibility?.captions !== false) {
-        this._emitPresentationCaption(cue.caption, { channel: 'cue', position });
-      }
-    }
-    return voice;
-  },
+  _onFoundryPress(p) { return worldHandlers._onFoundryPress(this, p); },
 
   // fh2-feel-environment-environment-verb-sounds: the crushing machine speaks on the kill
   // receipt, at the victim. combat:crushed (survivalArena._crushBody) carries the toy id and
   // nothing else positional, so the voice sits on the victim's own point. A receipt from a toy
   // that is no killing machine (a plate the player slammed) keeps the generic room-kill voice.
-  _onMachineCrushed(p) {
-    if (!p) return null;
-    const recipeId = machineCrushRecipe(p.toyId);
-    if (!recipeId) return null;
-    const entity = p.entityId != null && this.state && this.state.entities
-      && typeof this.state.entities.get === 'function' ? this.state.entities.get(p.entityId) : null;
-    const position = entity && entity.pos && Number.isFinite(entity.pos.x) && Number.isFinite(entity.pos.z)
-      ? { x: entity.pos.x, z: entity.pos.z }
-      : machineEventPosition(p);
-    return this.play(recipeId, { position, gain: 0.9 });
-  },
+  _onMachineCrushed(p) { return worldHandlers._onMachineCrushed(this, p); },
 
   // The crane siren warns for the 2 s the amber drop-zone light burns — the sound is the cue to
   // time a throw (or leave the zone). Warning-class so it cuts the mix like the gate klaxon.
-  _onCraneWarning(p) {
-    return this.play('crane_siren', { position: machineEventPosition(p), gain: 0.8, warning: true });
-  },
+  _onCraneWarning(p) { return worldHandlers._onCraneWarning(this, p); },
 
   // The billet lands: a deep thud with the floor ringing, at the drop point.
-  _onCraneDrop(p) {
-    return this.play('billet_land', { position: machineEventPosition(p), gain: 0.95 });
-  },
+  _onCraneDrop(p) { return worldHandlers._onCraneDrop(this, p); },
 
   // The trolley pushes out of the hoist house with the next load: its whistle runs toward the drop.
-  _onCraneLoad(p) {
-    const drop = p && Number.isFinite(p.dropX) && Number.isFinite(p.dropZ) ? { x: p.dropX, z: p.dropZ } : p;
-    return this.play('crane_trolley', { position: machineEventPosition(drop), gain: 0.7 });
-  },
+  _onCraneLoad(p) { return worldHandlers._onCraneLoad(this, p); },
 
   // A billet past the crane's deck limit melts where it lies: the furnace's roar, quieter.
-  _onBilletReclaimed(p) {
-    return this.play('furnace_swallow', { position: machineEventPosition(p), gain: 0.5 });
-  },
+  _onBilletReclaimed(p) { return worldHandlers._onBilletReclaimed(this, p); },
 
   // One electric crack per Arc Coil discharge. Charged (on the pilot's line) is the full strike;
   // dormant is the same crack pitched down and quieter, as the borrowed shield voices were.
-  _onCoilStrike(p) {
-    if (!p) return null;
-    const charged = p.charged === true;
-    return this.play('coil_strike', {
-      position: machineEventPosition(p),
-      gain: charged ? 0.55 : 0.4,
-      rate: charged ? 1 : 0.85,
-    });
-  },
+  _onCoilStrike(p) { return worldHandlers._onCoilStrike(this, p); },
 
   // The rock calving's two audible beats, keyed off the chain's own receipts. One family: groan
   // (the seam flexing before the split) and calve (the split). The chain announces phase 0 through
   // the event_start receipt and later phases through phase transitions, so both kinds map here.
   // Everything else the chain emits stays on the lamp/text channels.
-  _onCeresCausalChain(p) {
-    if (!p || p.schema !== 'spaceface.ceresCausalChain.v1') return;
-    if (p.kind !== 'event_start' && p.kind !== 'phase') return;
-    if (p.eventId !== 'ev_rock_calving') return;
-    const recipeId = p.phase === 'groan' ? 'sfx_ambient_rock_groan'
-      : p.phase === 'calve' ? 'sfx_ambient_rock_calve'
-        : null;
-    if (!recipeId) return;
-    const position = this._ceresCausalActorPosition(p.actorSlotIds);
-    if (!position) return;
-    this.play(recipeId, { position, gain: p.phase === 'calve' ? 1 : 0.8 });
-  },
+  _onCeresCausalChain(p) { return worldHandlers._onCeresCausalChain(this, p); },
 
-  _ceresCausalActorPosition(actorSlotIds) {
-    const slotId = Array.isArray(actorSlotIds) ? actorSlotIds[0] : null;
-    if (typeof slotId !== 'string' || !slotId) return null;
-    const state = this.state;
-    // Activity slots bind 1:1 — the freighter ledger and the cast's durable world-record
-    // cover every actor traffic spawns, so the O(entityList) walk only remains for a
-    // stamped entity outside both (activity-adopted strays). Same resolution order as
-    // traffic's _ceresCausalActorBySlot.
-    const freighters = state && state.traffic && state.traffic.freighters;
-    if (Array.isArray(freighters)) {
-      for (let i = 0; i < freighters.length; i++) {
-        const rec = freighters[i];
-        if (!rec || rec.activityActorSlotId !== slotId) continue;
-        const candidate = state.entities && state.entities.get && state.entities.get(rec.id);
-        if (candidate && candidate.alive !== false && candidate.data
-          && candidate.data.activityActorSlotId === slotId && candidate.pos) {
-          return { x: candidate.pos.x, z: candidate.pos.z };
-        }
-      }
-    }
-    const worldRecordId = ceresActivityActorWorldRecordId(state, slotId);
-    const bound = worldRecordId && indexedWorldRecordEntity(state, worldRecordId);
-    if (bound && bound.alive !== false && bound.data
-      && bound.data.activityActorSlotId === slotId && bound.pos) {
-      return { x: bound.pos.x, z: bound.pos.z };
-    }
-    const entityList = state && state.entityList;
-    if (Array.isArray(entityList)) {
-      for (let i = 0; i < entityList.length; i++) {
-        const candidate = entityList[i];
-        if (candidate && candidate.alive !== false && candidate.data
-          && candidate.data.activityActorSlotId === slotId && candidate.pos) {
-          return { x: candidate.pos.x, z: candidate.pos.z };
-        }
-      }
-    }
-    return null;
-  },
+  _ceresCausalActorPosition(actorSlotIds) { return worldHandlers._ceresCausalActorPosition(this, actorSlotIds); },
 
-  _onCeresWorkAction(p) {
-    const cue = resolveCeresWorkAudioCue(p, this.state);
-    if (!cue) return;
-    this.play(cue.recipeId, { position: cue.position, gain: cue.gain, rate: cue.rate });
-  },
+  _onCeresWorkAction(p) { return worldHandlers._onCeresWorkAction(this, p); },
 
   _resetPitCues(lost = false) {
     const rt = this.rt;
@@ -7022,71 +5312,11 @@ export const audio = {
     this._releaseMixVoice('_roundClearVoice');
   },
 
-  _onChampionAct(p) {
-    const rt = this.rt;
-    if (!p?.fightId || !Number.isInteger(p.index) || p.index <= 0 || rt._pitLost || rt._paused) return;
-    const fight = this.state.capitalBossEncounters?.fights?.[p.fightId];
-    if (!fight || fight.mode !== 'swarm' || fight.terminal || fight.suspended
-        || fight.actIndex !== p.index || fight.encounterId !== p.encounterId) return;
-    const hull = this.state.entities?.get(fight.bossId);
-    if (!hull || hull.alive === false || hull.hull <= 0) return;
-    if (rt._championFight === p.fightId && rt._championAct >= p.index) return;
-    rt._championFight = p.fightId;
-    rt._championAct = p.index;
-    // A danger cue takes the floor even when the boss goes through two acts at once.
-    if (rt._priorityBus?.activeEnvelope(this._wallClockMs())) return;
-    this._releaseMixVoice('_championVoice');
-    this.play('sfx_champion_arrive', { rate: 0.4, gain: 0.58, lockRate: true, captionOwned: true });
-    if (keyCaptionOn(this.state.settings, 'bossPhase')) {
-      this._emitPresentationCaption('Champion changes tactics.', { keyCaption: 'bossPhase', recipeId: 'sfx_champion_arrive' });
-    }
-  },
+  _onChampionAct(p) { return bossesHandlers._onChampionAct(this, p); },
 
-  _onPlayerDeath(p) {
-    // FX-22 R3 (N3): bump FIRST — a cold-buffer bark/instructor admitted just
-    // before the lethal tick resolves after this handler and must drop on its
-    // captured generation instead of deferring into the death cam. The death
-    // sting below is a direct play() (no generation guard) scheduled after the
-    // bump, so it is unaffected; respawn cues capture the new generation.
-    bumpAudioSessionGeneration(this.rt);
-    if (this.rt) {
-      this.rt._commsChatterUntilS = 0;
-      this.rt._commsImmediateUntilS = 0;
-    }
-    // Death is not a session boundary: only the open mic and its queue close here. The
-    // duck/squelch envelopes (_commsDuckUntilS/Gain/Live, _criticalSquelchUntilMs,
-    // _playerCriticalSquelchUntilMs, _lastSquelchEndTime) and _commsContext deliberately
-    // survive — they are decaying same-run envelopes.
-    this._dropInstructorQueue();
-    this._resetPitCues(true);
-    // FX-22 death boundary (same run, so cooldowns survive): cues scheduled into
-    // the future and notices queued before the death must not sound after respawn.
-    // What is already audible keeps its authored tail under the death blast.
-    cancelPendingVoices(this.rt, { stopVoiceNow: (v) => this._stopVoiceNow(v) });
-    cancelQueuedNotices(this.rt);
-    // Big dramatic explosion at the player's location — use the dedicated heavy recipe, no position
-    // (player is always at center, full volume). Duck the music so it hits hard. The death hush
-    // drains the world out SLOWLY around the blast, then holds the silence while the wreck tumbles.
-    this._duckMusic(2.0, { source: 'death' });
-    this._triggerHush({ kind: 'death' });
-    this.play('sfx_player_death', { gain: 1.0, captionOwned: true });
-    this.play('sfx_death_sting', { gain: 0.8, captionOwned: true });
-    this._emitNamedCaption(DEATH_CAPTION, { assertive: true });
-  },
+  _onPlayerDeath(p) { return combatHandlers._onPlayerDeath(this, p); },
 
-  _onPlayerRespawn(p) {
-    this.rt._pitLost = false;
-    // Ascending respawn chime — bright, hopeful, tells the player they're back in the fight.
-    // Slight delay so the respawn visual has a beat before the audio lands. Both offsets ride
-    // _defer so a session boundary mid-sequence cancels the tail instead of echoing into it.
-    // One caption rides the whole answer; the fifth-up tail does not speak a second time.
-    this._emitNamedCaption(RESPAWN_CAPTION);
-    this._defer(() => {
-      this.play('sfx_respawn_chime', { gain: 0.7, captionOwned: true });
-      // Second chime a perfect fifth up for a triumphant feel
-      this._defer(() => this.play('sfx_respawn_chime', { gain: 0.5, rate: 1.5, captionOwned: true }), 180);
-    }, 250);
-  },
+  _onPlayerRespawn(p) { return combatHandlers._onPlayerRespawn(this, p); },
 
   _emitNamedCaption(text, opts = {}) {
     if (!text) return;
@@ -7107,12 +5337,7 @@ export const audio = {
     stamps[recipeId] = this._voiceNowS();
   },
 
-  _missionVoiceRecentlyPlayed(recipeId, nowS) {
-    const stamps = this.rt && this.rt._missionVoiceStamps;
-    if (!stamps || !recipeId) return false;
-    const at = stamps[recipeId];
-    return Number.isFinite(at) && nowS >= at && nowS - at < 3;
-  },
+  _missionVoiceRecentlyPlayed(recipeId, nowS) { return uiHandlers._missionVoiceRecentlyPlayed(this, recipeId, nowS); },
 
   // DEMO-ADV-2 (item 2): the opening's throw lesson is one voice. A deed earned BY that throw (the
   // lesson rock is a hull thrown with the Line — "Light Ships Are Ammunition") used to speak its
@@ -7160,18 +5385,7 @@ export const audio = {
     this._emitNamedCaption(cap.text, { assertive: cap.assertive });
   },
 
-  _onAnchorSnare(p) {
-    const text = anchorSnareCaption(p);
-    if (!text) return;
-    const recipeId = fieldDeployRecipe('well');
-    const entities = this.state && this.state.entities;
-    const ent = entities && typeof entities.get === 'function' ? entities.get(p.sourceId) : null;
-    const position = ent && ent.pos && Number.isFinite(ent.pos.x) && Number.isFinite(ent.pos.z)
-      ? { x: ent.pos.x, z: ent.pos.z }
-      : null;
-    if (recipeId) this.play(recipeId, { gain: 0.55, position, captionOwned: true });
-    this._emitNamedCaption(text, { position });
-  },
+  _onAnchorSnare(p) { return powersHandlers._onAnchorSnare(this, p); },
 
   // =========================================================================
   // The mine's voice — runtime (PQ-130.08, law §5/§8/§9/§11.9)
@@ -7213,67 +5427,7 @@ export const audio = {
    * Per-frame driver. Runs OUTSIDE the paused gate in `_frame` because the mine screen pauses the
    * world sim and its soundscape is precisely what must survive that pause.
    */
-  _updateMine(dt, now) {
-    const rt = this.rt;
-    if (!rt) return;
-    const intent = this._refreshMineIntent();
-    const ctx = rt.ctx;
-    if (!ctx || ctx.state !== 'running') return;
-    const t = now == null ? ctx.currentTime : now;
-
-    if (!intent.bedActive) {
-      if (rt._mineBed || rt._mineGrind) this._stopMine(t);
-      this._gcMineVoices(t);
-      return;
-    }
-
-    this._ensureMineBed(t);
-    this._ensureMineGrind();
-
-    const duck = rt._mineArbiter ? rt._mineArbiter.ambienceDuck(this._wallClockMs()) : { bed: 1, grind: 1 };
-
-    // --- mine bus envelope: the enter fade (<= 600 ms) and the live duck ---
-    const busTarget = MINE_BUS_PEAK * intent.bedDuck;
-    const bed = rt._mineBed;
-    if (bed && !bed.faded) {
-      bed.faded = true;
-      try {
-        rt._mineBus.gain.cancelScheduledValues(t);
-        rt._mineBus.gain.setValueAtTime(0.0001, t);
-        rt._mineBus.gain.linearRampToValueAtTime(Math.max(0.0001, busTarget), t + MINE_BED_FADE_IN_S);
-        rt._mineBus.gain._mineLast = Math.max(0.0001, busTarget);
-      } catch (_) {}
-    } else if (rt._mineBus) {
-      this._mineParam(rt._mineBus.gain, Math.max(0.0001, busTarget), t, 0.12);
-    }
-    if (rt._mineBedGain) {
-      this._mineParam(rt._mineBedGain.gain, Math.max(0.0001, MINE_BED_PEAK * duck.bed), t, 0.09);
-    }
-
-    // --- distant settling creaks ---
-    if (bed && t >= bed.creakAt) {
-      this._mineCreak(t);
-      bed.creakAt = t + 5.5 + this._mineRand() * 8.5;
-    }
-
-    // --- three-layer grind, crossfaded by the target cell's material ---
-    const d = this.state && this.state.drill;
-    const avatar = d && d.avatar;
-    const target = avatar && avatar.drillTarget;
-    const tile = target && d.field && d.field[target.col] && d.field[target.col][target.row];
-    const gopts = rt._mineGrindOpts || (rt._mineGrindOpts = {});
-    gopts.boring = !!(d && d.active && avatar && avatar.isDrilling && !avatar.drillBlocked);
-    gopts.bore = tile && tile.maxHp > 0 ? 1 - (Number(tile.hp) || 0) / tile.maxHp : 0;
-    gopts.heat = clamp((Number(d && d.drillTemp) || 0) / 100, 0, 1);
-    gopts.energy = clamp((Number(d && d.drillEnergy) || 0) / 100, 0, 1);
-    const mix = mineGrindLayers(tile, gopts, rt._mineGrindMix);
-    rt._mineGrindMix = mix;
-    this._applyMineGrind(mix, duck.grind, t);
-
-    // --- derived heat edges: the whine on the way up, the relief hiss on the vent ---
-    this._updateMineHeat(d);
-    this._gcMineVoices(t);
-  },
+  _updateMine(dt, now) { return mineUpdates._updateMine(this, dt, now); },
 
   /**
    * Write a mine AudioParam only when its target actually moved. `setTargetAtTime` is memoryless —
@@ -7313,188 +5467,23 @@ export const audio = {
     return bed.rngState / 4294967296;
   },
 
-  _ensureMineBed(t) {
-    const rt = this.rt, ctx = rt.ctx;
-    if (rt._mineBed || !ctx || !rt._mineBedGain) return;
-    // Low interior room tone: two detuned sub voices through a heavy lowpass, plus a slow band of
-    // moving air. Muffled and close — you are inside a rock, not in a hangar.
-    const roomA = ctx.createOscillator();
-    roomA.type = 'triangle';
-    roomA.frequency.value = 41;
-    const roomB = ctx.createOscillator();
-    roomB.type = 'sine';
-    roomB.frequency.value = 61.5;
-    const roomLp = ctx.createBiquadFilter();
-    roomLp.type = 'lowpass';
-    roomLp.frequency.value = 168;
-    roomLp.Q.value = 0.8;
-    const roomGain = ctx.createGain();
-    roomGain.gain.value = 0.5;
-    roomA.connect(roomLp); roomB.connect(roomLp);
-    roomLp.connect(roomGain); roomGain.connect(rt._mineBedGain);
-
-    const airSrc = ctx.createBufferSource();
-    airSrc.buffer = getNoiseBuffer(ctx, rt._caches);
-    airSrc.loop = true;
-    airSrc.playbackRate.value = 0.62;
-    const airLp = ctx.createBiquadFilter();
-    airLp.type = 'lowpass';
-    airLp.frequency.value = 296;
-    airLp.Q.value = 0.4;
-    const airGain = ctx.createGain();
-    airGain.gain.value = 0.20;
-    airSrc.connect(airLp); airLp.connect(airGain); airGain.connect(rt._mineBedGain);
-
-    try { roomA.start(t); roomB.start(t); airSrc.start(t); } catch (_) {}
-    let seed = 0x9e3779b9;
-    const rockId = String((this.state && this.state.drill && this.state.drill.asteroidId) || 'rock');
-    for (let i = 0; i < rockId.length; i++) seed = ((seed * 31) + rockId.charCodeAt(i)) >>> 0;
-    rt._mineBed = {
-      nodes: [roomA, roomB, airSrc, roomLp, roomGain, airLp, airGain],
-      sources: [roomA, roomB, airSrc],
-      creakAt: t + 2.4,
-      rngState: seed || 1,
-      faded: false,
-    };
-    try {
-      rt._mineBedGain.gain.cancelScheduledValues(t);
-      rt._mineBedGain.gain.setValueAtTime(0.0001, t);
-      rt._mineBedGain.gain.linearRampToValueAtTime(MINE_BED_PEAK, t + MINE_BED_FADE_IN_S);
-    } catch (_) {}
-  },
+  _ensureMineBed(t) { return mineUpdates._ensureMineBed(this, t); },
 
   /** One distant settling creak: a resonant band swept downward through the rock. */
-  _mineCreak(t) {
-    const rt = this.rt, ctx = rt.ctx;
-    if (!ctx || !rt._mineBedGain) return;
-    const dur = 0.7 + this._mineRand() * 0.8;
-    const top = 190 + this._mineRand() * 90;
-    const src = ctx.createBufferSource();
-    src.buffer = getNoiseBuffer(ctx, rt._caches);
-    src.loop = true;
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.Q.value = 7.5;
-    const g = ctx.createGain();
-    try {
-      bp.frequency.setValueAtTime(top, t);
-      bp.frequency.exponentialRampToValueAtTime(Math.max(60, top * 0.62), t + dur);
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.09, t + dur * 0.28);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    } catch (_) {}
-    src.connect(bp); bp.connect(g); g.connect(rt._mineBedGain);
-    try { src.start(t); src.stop(t + dur + 0.05); } catch (_) {}
-    rt._mineVoices.push({ nodes: [src, bp, g], stopAt: t + dur + 0.15 });
-  },
+  _mineCreak(t) { return mineUpdates._mineCreak(this, t); },
 
-  _ensureMineGrind() {
-    const rt = this.rt, ctx = rt.ctx;
-    if (rt._mineGrind || !ctx || !rt._mineGrindGain) return;
-    const layer = (build) => {
-      const g = ctx.createGain();
-      g.gain.value = 0.0001;
-      g.connect(rt._mineGrindGain);
-      return build(g);
-    };
-    const noiseSrc = (rate) => {
-      const s = ctx.createBufferSource();
-      s.buffer = getNoiseBuffer(ctx, rt._caches);
-      s.loop = true;
-      s.playbackRate.value = rate;
-      return s;
-    };
-    // matrix — soft regolith: granular mid noise over a light rumble.
-    const matrix = layer((g) => {
-      const n = noiseSrc(1);
-      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 760; bp.Q.value = 0.75;
-      const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 72;
-      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 190;
-      const og = ctx.createGain(); og.gain.value = 0.35;
-      n.connect(bp); bp.connect(g); o.connect(lp); lp.connect(og); og.connect(g);
-      return { gain: g, sources: [n, o], rateNodes: [n], filter: bp, nodes: [n, bp, o, lp, og, g] };
-    });
-    // basalt — dense stone: heavy low churn, the mid scooped out.
-    const basalt = layer((g) => {
-      const n = noiseSrc(0.72);
-      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 360; lp.Q.value = 1.1;
-      const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = 46;
-      const olp = ctx.createBiquadFilter(); olp.type = 'lowpass'; olp.frequency.value = 130;
-      const og = ctx.createGain(); og.gain.value = 0.42;
-      n.connect(lp); lp.connect(g); o.connect(olp); olp.connect(og); og.connect(g);
-      return { gain: g, sources: [n, o], rateNodes: [n], filter: lp, nodes: [n, lp, o, olp, og, g] };
-    });
-    // locked / exotic — the bit skating: bright metallic ring, no bite.
-    const locked = layer((g) => {
-      const n = noiseSrc(1.35);
-      const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1750; hp.Q.value = 0.7;
-      const o1 = ctx.createOscillator(); o1.type = 'sawtooth'; o1.frequency.value = 322;
-      const o2 = ctx.createOscillator(); o2.type = 'sawtooth'; o2.frequency.value = 478;
-      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2100; bp.Q.value = 5.5;
-      const og = ctx.createGain(); og.gain.value = 0.22;
-      n.connect(hp); hp.connect(g);
-      o1.connect(bp); o2.connect(bp); bp.connect(og); og.connect(g);
-      return { gain: g, sources: [n, o1, o2], rateNodes: [n], filter: hp, nodes: [n, hp, o1, o2, bp, og, g] };
-    });
-    const t = ctx.currentTime;
-    for (const l of [matrix, basalt, locked]) for (const s of l.sources) { try { s.start(t); } catch (_) {} }
-    rt._mineGrind = { matrix, basalt, locked };
-    try {
-      rt._mineGrindGain.gain.cancelScheduledValues(t);
-      rt._mineGrindGain.gain.setValueAtTime(MINE_GRIND_PEAK, t);
-    } catch (_) {}
-  },
+  _ensureMineGrind() { return mineUpdates._ensureMineGrind(this); },
 
-  _applyMineGrind(mix, grindDuck, t) {
-    const rt = this.rt;
-    const grind = rt._mineGrind;
-    if (!grind) return;
-    const duck = grindDuck == null ? 1 : grindDuck;
-    for (const name of MINE_GRIND_LAYERS) {
-      const l = grind[name];
-      if (!l) continue;
-      const target = mix.active ? Math.max(0.0001, mix.gain * mix.weights[name] * duck) : 0.0001;
-      this._mineParam(l.gain.gain, target, t, 0.055);
-      if (l.filter) this._mineParam(l.filter.frequency, mix.filterHz, t, 0.05);
-      for (const s of l.rateNodes || []) {
-        if (!s.playbackRate) continue;
-        this._mineParam(s.playbackRate, mix.rate, t, 0.06);
-      }
-    }
-  },
+  _applyMineGrind(mix, grindDuck, t) { return mineUpdates._applyMineGrind(this, mix, grindDuck, t); },
 
   /**
    * Heat is continuous, not an event: drill.js emits no "critical" receipt and the text-matching
    * warn classifier never matches its live strings. Derive the two edges the law names.
    */
-  _updateMineHeat(d) {
-    const rt = this.rt;
-    if (!d) { rt._mineHeatCritical = false; return; }
-    const temp = Number(d.drillTemp) || 0;
-    if (!rt._mineHeatCritical && (temp >= MINE_HEAT_CRITICAL || d.overheated)) {
-      rt._mineHeatCritical = true;
-      this._onMineCue('heatCritical', { temp });
-    } else if (rt._mineHeatCritical && !d.overheated && temp <= MINE_HEAT_RELIEF) {
-      rt._mineHeatCritical = false;
-      this._onMineCue('ventRelief', { temp });
-    }
-  },
+  _updateMineHeat(d) { return mineUpdates._updateMineHeat(this, d); },
 
   /** Cue entry point: arbitration first, then one synthesized voice. */
-  _onMineCue(key, payload, opts) {
-    const rt = this.rt;
-    if (!rt || !rt._mineArbiter) return null;
-    if (!this._mineOwnsEar()) return null;
-    // Arbitrate only once the graph can actually speak, or a refusal raised while audio is still
-    // locked would burn its 5 s window and silence the first one the player could have heard.
-    const ctx = rt.ctx;
-    if (!ctx || ctx.state !== 'running' || !rt._mineCueGain) return null;
-    const verdict = rt._mineArbiter.admit(key, this._wallClockMs());
-    if (!verdict.ok) return verdict;
-    const t = ctx.currentTime;
-    this._synthMineCue(key, t, verdict.gain, { ...(opts || {}), payload: payload || {} });
-    return verdict;
-  },
+  _onMineCue(key, payload, opts) { return worldHandlers._onMineCue(this, key, payload, opts); },
 
   // --- synthesis helpers (all voices land on rt._mineCueGain -> mineBus -> ambientBus) ---
   _mineTone(t0, spec) {
@@ -7556,166 +5545,15 @@ export const audio = {
    * manifest entry, no licensing. Peaks are the cue table's, already ducked by the arbiter, and
    * they land on the ambient bus, so they sit in the same window as the shipped mining recipes.
    */
-  _synthMineCue(key, t, gain, opts) {
-    const p = (opts && opts.payload) || {};
-    const rate = Number(opts && opts.rate) || 1;
-    switch (key) {
-      case 'oreTick': // soft mineral tick, pitch up with value
-        this._mineTone(t, { type: 'sine', f0: 1180 * rate, dur: 0.10, peak: gain, attack: 0.004 });
-        this._mineTone(t + 0.004, { type: 'sine', f0: 1772 * rate, dur: 0.07, peak: gain * 0.42, attack: 0.003 });
-        this._mineNoise(t, { filter: 'bandpass', f0: 2700 * rate, Q: 4, dur: 0.045, peak: gain * 0.3 });
-        break;
-      case 'boreBite': // a bite is a heavier strike than the grind
-        this._mineTone(t, { type: 'triangle', f0: 118, f1: 58, dur: 0.16, peak: gain, attack: 0.003 });
-        this._mineNoise(t, { filter: 'bandpass', f0: 940, f1: 380, Q: 1.2, dur: 0.085, peak: gain * 0.7 });
-        break;
-      case 'rockBreak': // the cell gives way
-        this._mineNoise(t, { filter: 'lowpass', f0: 900, f1: 220, Q: 0.8, dur: 0.34, peak: gain });
-        this._mineTone(t, { type: 'sine', f0: 74, f1: 44, dur: 0.28, peak: gain * 0.8, attack: 0.004 });
-        break;
-      case 'gasBreach': // sharp hiss-boom, then fading hiss
-        this._mineNoise(t, { filter: 'highpass', f0: 1250, Q: 0.7, dur: 0.19, peak: gain, attack: 0.004 });
-        this._mineTone(t + 0.02, { type: 'sine', f0: 62, f1: 33, dur: 0.46, peak: gain * 0.95, attack: 0.006 });
-        this._mineNoise(t + 0.14, { filter: 'bandpass', f0: 2300, f1: 900, Q: 1.4, dur: 1.7, peak: gain * 0.42, attack: 0.05 });
-        break;
-      case 'lockRefusal': // dull clank — damped, no ring
-        this._mineTone(t, { type: 'square', f0: 188, f1: 168, dur: 0.24, peak: gain, attack: 0.004, filter: 'lowpass', filterHz: 520, filterQ: 0.9 });
-        this._mineNoise(t, { filter: 'bandpass', f0: 620, Q: 2.2, dur: 0.07, peak: gain * 0.55 });
-        break;
-      case 'rigStall': { // strained stall whine — the bore refuses, not the law
-        const dry = p && p.reason === 'capacitor';
-        this._mineTone(t, {
-          type: 'sawtooth', f0: dry ? 240 : 380, f1: dry ? 190 : 500,
-          dur: 0.42, peak: gain, attack: 0.02,
-          filter: 'bandpass', filterHz: dry ? 700 : 1100, filterQ: 3.4,
-        });
-        this._mineNoise(t + 0.05, { filter: 'bandpass', f0: dry ? 900 : 1600, Q: 2.6, dur: 0.12, peak: gain * 0.4 });
-        break;
-      }
-      case 'hopperFull': // wooden thock
-        this._mineTone(t, { type: 'triangle', f0: 226, f1: 196, dur: 0.17, peak: gain, attack: 0.002, filter: 'bandpass', filterHz: 400, filterQ: 3 });
-        this._mineNoise(t, { filter: 'bandpass', f0: 1150, Q: 3, dur: 0.035, peak: gain * 0.45 });
-        break;
-      case 'heatCritical': // rising whine
-        this._mineTone(t, { type: 'sawtooth', f0: 610, f1: 1460, dur: 0.95, peak: gain, attack: 0.16, filter: 'bandpass', filterHz: 1500, filterQ: 4.5 });
-        break;
-      case 'ventRelief': // relief hiss
-        this._mineNoise(t, { filter: 'bandpass', f0: 3000, f1: 720, Q: 1.1, dur: 0.95, peak: gain, attack: 0.02 });
-        break;
-      case 'machinePlaced': // firm mechanical seat
-        this._mineTone(t, { type: 'triangle', f0: 132, f1: 96, dur: 0.16, peak: gain, attack: 0.003 });
-        this._mineNoise(t + 0.075, { filter: 'bandpass', f0: 1650, Q: 4.5, dur: 0.075, peak: gain * 0.6 });
-        break;
-      case 'chargeSet': // the puck clamps on — seat clunk, then the short rising arm chirp
-        this._mineTone(t, { type: 'triangle', f0: 164, f1: 118, dur: 0.13, peak: gain, attack: 0.003 });
-        this._mineNoise(t + 0.02, { filter: 'bandpass', f0: 1500, Q: 3.5, dur: 0.055, peak: gain * 0.5 });
-        this._mineTone(t + 0.1, { type: 'sine', f0: 820, f1: 1140, dur: 0.11, peak: gain * 0.42, attack: 0.012 });
-        break;
-      case 'chargeBlast': // deeper than rockBreak, meaner than gasBreach — the cut arriving at once
-        this._mineNoise(t, { filter: 'lowpass', f0: 1350, f1: 170, Q: 0.6, dur: 0.5, peak: gain, attack: 0.004 });
-        this._mineTone(t, { type: 'sine', f0: 56, f1: 29, dur: 0.62, peak: gain * 0.6, attack: 0.005 });
-        this._mineNoise(t + 0.07, { filter: 'bandpass', f0: 430, f1: 150, Q: 0.9, dur: 0.65, peak: gain * 0.35, attack: 0.02 });
-        break;
-      case 'chargeTick': // fuse clock — a dry click, quiet enough to layer under the strobe lamp
-        this._mineNoise(t, { filter: 'bandpass', f0: 2400, Q: 6, dur: 0.03, peak: gain });
-        break;
-      case 'rockCreak': // the roof beam groaning under a widening span — once, low
-        this._mineTone(t, { type: 'sawtooth', f0: 96, f1: 62, dur: 0.9, peak: gain, attack: 0.12, filter: 'lowpass', filterHz: 320, filterQ: 1.1 });
-        this._mineNoise(t + 0.15, { filter: 'bandpass', f0: 380, f1: 190, Q: 1.6, dur: 0.7, peak: gain * 0.5, attack: 0.08 });
-        break;
-      case 'caveIn': // the drop: low slam, then rubble settling
-        this._mineTone(t, { type: 'sine', f0: 68, f1: 38, dur: 0.5, peak: gain, attack: 0.004 });
-        this._mineNoise(t + 0.03, { filter: 'lowpass', f0: 700, f1: 160, Q: 0.7, dur: 0.55, peak: gain * 0.8 });
-        this._mineNoise(t + 0.3, { filter: 'bandpass', f0: 300, f1: 140, Q: 0.9, dur: 0.7, peak: gain * 0.4, attack: 0.06 });
-        break;
-      case 'machineStarved': // single soft chime, once per transition
-        this._mineTone(t, { type: 'sine', f0: 662, dur: 0.72, peak: gain, attack: 0.022 });
-        this._mineTone(t + 0.012, { type: 'sine', f0: 992, dur: 0.5, peak: gain * 0.36, attack: 0.02 });
-        break;
-      case 'courierLaunch': // soft launch thump
-        this._mineTone(t, { type: 'sine', f0: 46, f1: 92, dur: 0.3, peak: gain, attack: 0.012 });
-        this._mineNoise(t + 0.03, { filter: 'bandpass', f0: 320, f1: 1450, Q: 0.9, dur: 0.55, peak: gain * 0.45, attack: 0.06 });
-        break;
-      case 'assayPing': // quiet sonar blip
-        this._mineTone(t, { type: 'sine', f0: 1324, dur: 0.28, peak: gain, attack: 0.005 });
-        this._mineTone(t + 0.006, { type: 'sine', f0: 1986, dur: 0.16, peak: gain * 0.36, attack: 0.004 });
-        break;
-      case 'rockDepleted': // two dull descending thuds — this rock is done paying
-        this._mineTone(t, { type: 'sine', f0: 152, f1: 128, dur: 0.2, peak: gain, attack: 0.005, filter: 'lowpass', filterHz: 400 });
-        this._mineTone(t + 0.16, { type: 'sine', f0: 112, f1: 92, dur: 0.26, peak: gain * 0.7, attack: 0.005, filter: 'lowpass', filterHz: 340 });
-        break;
-      default:
-        // Unknown key: stay silent rather than guess. The routing test enumerates every law row
-        // against this switch, so a missing branch is a red check, never a mystery beep.
-        return false;
-    }
-    if (p && p.critical) this._applyPriorityCue({ id: `mine.${key}`, importance: 0.9, playerRelevance: 1 });
-    return true;
-  },
+  _synthMineCue(key, t, gain, opts) { return worldHandlers._synthMineCue(this, key, t, gain, opts); },
 
-  _gcMineVoices(now) {
-    const rt = this.rt;
-    const list = rt._mineVoices;
-    if (!list || list.length === 0) return;
-    let w = 0;
-    for (let i = 0; i < list.length; i++) {
-      const v = list[i];
-      if (v.stopAt > now) { list[w++] = v; continue; }
-      for (const n of v.nodes) { try { n.disconnect(); } catch (_) {} }
-    }
-    list.length = w;
-  },
+  _gcMineVoices(now) { return mineUpdates._gcMineVoices(this, now); },
 
   /** Retract: fade the whole soundscape out (law §9) and drop the graph. */
-  _stopMine(t) {
-    const rt = this.rt, ctx = rt.ctx;
-    if (!ctx) { this._teardownMine(); return; }
-    const at = t == null ? ctx.currentTime : t;
-    if (rt._mineBus) {
-      try {
-        rt._mineBus.gain.cancelScheduledValues(at);
-        rt._mineBus.gain.setValueAtTime(Math.max(0.0001, rt._mineBus.gain.value), at);
-        rt._mineBus.gain.exponentialRampToValueAtTime(0.0001, at + MINE_BED_FADE_OUT_S);
-      } catch (_) {}
-    }
-    const bed = rt._mineBed;
-    const grind = rt._mineGrind;
-    // Forget the cached param targets while the layer nodes are still reachable, so a re-entered
-    // mine re-asserts its whole mix instead of skipping writes that "already match".
-    this._forgetMineParamCache();
-    rt._mineBed = null;
-    rt._mineGrind = null;
-    const stopAt = at + MINE_BED_FADE_OUT_S + 0.05;
-    const collect = [];
-    if (bed) { for (const s of bed.sources) { try { s.stop(stopAt); } catch (_) {} } collect.push(...bed.nodes); }
-    if (grind) {
-      for (const name of MINE_GRIND_LAYERS) {
-        const l = grind[name];
-        if (!l) continue;
-        for (const s of l.sources) { try { s.stop(stopAt); } catch (_) {} }
-        collect.push(...l.nodes);
-      }
-    }
-    if (collect.length) rt._mineVoices.push({ nodes: collect, stopAt: stopAt + 0.1 });
-    this._resetMineRuntime();
-  },
+  _stopMine(t) { return mineUpdates._stopMine(this, t); },
 
   /** Forget every cached param target so a re-entered mine re-asserts its whole mix. */
-  _forgetMineParamCache() {
-    const rt = this.rt;
-    if (!rt) return;
-    const forget = (n) => { if (n && n.gain) delete n.gain._mineLast; };
-    forget(rt._mineBus); forget(rt._mineBedGain); forget(rt._mineGrindGain); forget(rt._mineCueGain);
-    if (rt._mineGrind) {
-      for (const name of MINE_GRIND_LAYERS) {
-        const l = rt._mineGrind[name];
-        if (!l) continue;
-        forget(l.gain);
-        if (l.filter && l.filter.frequency) delete l.filter.frequency._mineLast;
-        for (const s of l.rateNodes || []) { if (s.playbackRate) delete s.playbackRate._mineLast; }
-      }
-    }
-  },
+  _forgetMineParamCache() { return mineUpdates._forgetMineParamCache(this); },
 
   _teardownMine() {
     const rt = this.rt;
@@ -7729,80 +5567,13 @@ export const audio = {
     this._resetMineRuntime();
   },
 
-  _onMiningStart(p) {
-    const rt = this.rt;
-    if (!p) return;
-    rt._wantMining = { minerId: p.minerId, targetId: p.targetId };
-    const ctx = rt.ctx;
-    // Paused sessions keep the desire but never start the drone — _frame resurrects on resume.
-    if (!ctx || ctx.state !== 'running' || rt._paused) return;
-    if (rt.loops.mining) return;
-    const entity = p.targetId != null && this.state.entities && typeof this.state.entities.get === 'function'
-      ? this.state.entities.get(p.targetId) : null;
-    const v = this._startLoopVoice('sfx_mining_beam', p.position, 0.6, { entity });
-    if (v) { v.trackId = p.targetId; rt.loops.mining = v; this._markLoopPositionDirty(); }
-  },
+  _onMiningStart(p) { return worldHandlers._onMiningStart(this, p); },
 
-  _onMiningStop(p) {
-    const rt = this.rt;
-    rt._wantMining = null;
-    if (rt.loops.mining) { this._endLoopVoice(rt.loops.mining); delete rt.loops.mining; }
-    this._markLoopPositionDirty();
-  },
+  _onMiningStop(p) { return worldHandlers._onMiningStop(this, p); },
 
-  _onMiningTick(p) {
-    // Keep hardness/contact inside the existing continuous cutter voice. Spawning a one-shot every
-    // 80 ms masked seam rewards and inflated the voice floor; the semantic lane owns transitions.
-    const rt = this.rt;
-    const voice = rt.loops.mining;
-    const filter = voice && voice.filter;
-    const ctx = rt.ctx;
-    if (!filter || !ctx) return;
-    const targetHz = p && p.seamHit ? 1520 : 940;
-    try { filter.frequency.setTargetAtTime(targetHz, ctx.currentTime, 0.045); } catch (_) {}
-  },
+  _onMiningTick(p) { return worldHandlers._onMiningTick(this, p); },
 
-  _updateDrillGrind() {
-    const rt = this.rt;
-    const mix = drillGrindMix(this.state && this.state.drill, rt._drillGrindMix);
-    // PQ-130.08: inside the mine the three-layer grind bed (`_updateMine`) owns this voice. This
-    // single-recipe loop stands down there so the two can never stack. It stays the grind for any
-    // future non-mine deep-drill session.
-    if (mix.active && typeof this._mineOwnsEar === 'function' && this._mineOwnsEar()) mix.active = false;
-    // The pause menu must be quiet — the bed stands down while paused and re-derives on resume.
-    if (rt._paused) mix.active = false;
-    rt._wantDrillGrind = mix.active;
-
-    if (!mix.active) {
-      const current = rt.loops.drillGrind;
-      if (current) {
-        this._endLoopVoice(current);
-        delete rt.loops.drillGrind;
-      }
-      return;
-    }
-
-    const ctx = rt.ctx;
-    if (!ctx || ctx.state !== 'running') return;
-    let voice = rt.loops.drillGrind;
-    if (!voice) {
-      voice = this._startLoopVoice(DRILL_GRIND_LOOP_ID, null, 0.4);
-      if (!voice) return;
-      voice.role = 'ambient';
-      voice.busName = 'ambient';
-      rt.loops.drillGrind = voice;
-    }
-
-    const now = ctx.currentTime;
-    this._setParam(voice.gain.gain, mix.gain, now, 0.045);
-    if (voice.filter) {
-      this._setParam(voice.filter.frequency, mix.filterHz, now, 0.04);
-    }
-    for (const source of voice.sources || []) {
-      if (!source.playbackRate) continue;
-      this._setParam(source.playbackRate, mix.rate, now, 0.05);
-    }
-  },
+  _updateDrillGrind() { return mineUpdates._updateDrillGrind(this); },
 
   /**
    * HAZARD-TOW-1 — the smallest external sustained-loop API: start a loop by an owner id, or stop
@@ -8206,104 +5977,20 @@ export const audio = {
     return rt._bossIds.size;
   },
 
-  _onDocked(p) {
-    // Docking sequence: metallic clunk impact + confirmation chime + place mood
-    this.play('sfx_dock_clunk', { gain: 0.9 });
-    // input.js emits audio:cue ui_dock on the same dispatch right after dock:docked, and that
-    // cue maps to this same clunk recipe — stamp the tick so _onCue drops the echo instead of
-    // stacking a second clunk on top of this one.
-    this.rt._dockClunkTick = this.state && Number.isFinite(this.state.tick) ? this.state.tick : -1;
-    // Slight delay on the confirmation chime so it feels like clunk-then-lock — deferred through
-    // the tracked helper so a boundary between clunk and chime cancels the chime.
-    this._defer(() => this.play('sfx_ui_confirm', { gain: 0.6, rate: 0.7 }), 180);
-    this.rt._docked = true;
-    this.rt._dockStationId = p && p.stationId ? p.stationId : null;
-    const identNow = this.rt.ctx ? this.rt.ctx.currentTime : 0;
-    stationIdentNotes(this.rt._dockStationId).forEach((note, i) => this.play('sfx_stunt_link', {
-      gain: 0.19, rate: this._noteFreq(note, 5) / 880, lockRate: true, startTime: identNow + 0.22 + i * 0.14,
-    }));
-    this._syncEnvironmentMix(true);
-    this._markMusicDirty();
-    // Start ambient station hum loop (faction-tinted when possible)
-    this._startStationHum(p);
-    const hullLines = leftoverMechanicLines(this.state);
-    // A stock graze is a lie when this hull has nothing filed. Silence beats an invented scar —
-    // and a verbatim rerun reads as a broken radio, so the mechanic speaks the first line he
-    // hasn't said this session (the berth card still lists the full set).
-    const said = this.rt._mechanicDockSaid instanceof Set
-      ? this.rt._mechanicDockSaid : (this.rt._mechanicDockSaid = new Set());
-    const mechanicLine = hullLines && hullLines.find((line) => line && !said.has(line));
-    if (mechanicLine) {
-      said.add(mechanicLine);
-      this._onBarkVoice({ mechanic: true, kind: 'mechanic', text: mechanicLine, line: mechanicLine });
-    }
-  },
+  _onDocked(p) { return worldHandlers._onDocked(this, p); },
 
-  _onUndocked() {
-    this.rt._docked = false;
-    this.rt._dockStationId = null;
-    this._syncEnvironmentMix(false);
-    this._markMusicDirty();
-    // Soft release whoosh then stop station hum — undock is decompress, not another clunk.
-    this.play('sfx_undock_release', { gain: 0.55 });
-    const idle = engineIdleCue({ undockIdle: true, throttle: 0 });
-    if (idle.play) this.play(idle.recipe, { gain: Math.pow(10, idle.db / 20) });
-    this._stopStationHum();
-  },
+  _onUndocked() { return worldHandlers._onUndocked(this); },
 
   // A claim raid warning borrows the wanted-alert recipe at a fixed low gain.
   // Below the heat-flip voice, and it never ducks music.
-  _onClaimRaidWarning(payload) {
-    if (!payload) return;
-    this.play('sfx_wanted_alert', { gain: CLAIM_RAID_WARNING_GAIN });
-  },
+  _onClaimRaidWarning(payload) { return worldHandlers._onClaimRaidWarning(this, payload); },
 
   // WF-13 pocket beat: the living world's staged beats were the one family of world moments
   // with no voice — the surveyor could lay a probe line beside you in total silence. A beat
   // STARTING within earshot gets one low work-bell wake positioned on its primary hull; phase
   // ticks and cycle bookkeeping stay silent. Reads as "the pocket's work just woke over there",
   // never as an alarm and never as chatter.
-  _onPocketChainBeat(payload) {
-    if (!payload || payload.kind !== 'event_start') return;
-    const slotIds = payload.actorSlotIds;
-    if (!Array.isArray(slotIds) || !slotIds.length) return;
-    const state = this.state;
-    if (!state || state.mode !== 'flight') return;
-    const player = state.entities && state.playerId != null && state.entities.get
-      ? state.entities.get(state.playerId)
-      : null;
-    if (!player || !player.pos) return;
-    let actor = null;
-    const entities = state.entityList;
-    if (Array.isArray(entities)) {
-      for (let i = 0; i < entities.length; i++) {
-        const e = entities[i];
-        if (e && e.alive !== false && e.pos && e.data
-          && e.data.activityActorSlotId === slotIds[0]) { actor = e; break; }
-      }
-    }
-    if (!actor) return;
-    const dx = actor.pos.x - player.pos.x;
-    const dz = actor.pos.z - player.pos.z;
-    const distance = Math.hypot(dx, dz);
-    if (!Number.isFinite(distance) || distance > POCKET_BEAT_HEARING_WU) return;
-    const rt = this.rt || (this.rt = {});
-    const now = Number(state.simTime) || 0;
-    // A restored save or new run can rewind sim time while the audio runtime survives. Treat
-    // that boundary as a fresh watch; otherwise a later old-timeline stamp silences beats until
-    // the new clock catches up to it.
-    if (Number.isFinite(rt._pocketBeatAt) && now < rt._pocketBeatAt) rt._pocketBeatAt = -Infinity;
-    if (now - (rt._pocketBeatAt != null ? rt._pocketBeatAt : -Infinity) < POCKET_BEAT_MIN_GAP_S) return;
-    rt._pocketBeatAt = now;
-    const roll = (hash32(String(payload.sectorId || ''), String(payload.eventId || ''),
-      payload.cycle | 0) >>> 0) / 4294967296;
-    const rate = POCKET_BEAT_RATE_LO + roll * (POCKET_BEAT_RATE_HI - POCKET_BEAT_RATE_LO);
-    this.play('sfx_pocket_beat_wake', {
-      gain: POCKET_BEAT_GAIN,
-      rate,
-      position: { x: actor.pos.x, z: actor.pos.z },
-    });
-  },
+  _onPocketChainBeat(payload) { return worldHandlers._onPocketChainBeat(this, payload); },
 
   _stepWantedSearchAudio() {
     const state = this.state;
@@ -8323,122 +6010,34 @@ export const audio = {
     else if (step.edge === 'enter') this.play(WANTED_SEARCH_EDGE_CUES.enter, { gain: 0.4 });
   },
 
-  _onServiceBerthCue(which) {
-    const id = SERVICE_BERTH_CUES[which];
-    if (!id) return;
-    const register = SERVICE_BERTH_REGISTERS[which] || {};
-    this.play(id, { gain: register.gain != null ? register.gain : 0.35, rate: register.rate || 1 });
-  },
+  _onServiceBerthCue(which) { return worldHandlers._onServiceBerthCue(this, which); },
 
   // The self-serve decant: the pilot's own pump moves fuel cell by cell (docked, so like the
   // berth chime this is not gated on pause). An empty receipt is a receipt, not a pour.
-  _onServiceDecanted(payload) {
-    const cue = serviceDecantCue(payload);
-    if (!cue) return;
-    this.play(cue.id, { gain: cue.gain, rate: cue.rate });
-    this._emitNamedCaption(serviceMomentCaption('service:decanted'));
-  },
+  _onServiceDecanted(payload) { return worldHandlers._onServiceDecanted(this, payload); },
 
   // The yard hands the hull or tank back. Not gated on pause: docking IS a pause (screenManager
   // sends sim:pause for any docked state) and every berth job finishes at the dock.
-  _onServiceCompleted(payload) {
-    const cue = serviceCompletedCue(payload, this.state && this.state.fuel && this.state.fuel.max);
-    if (!cue) return;
-    this.play(cue.id, { gain: cue.gain });
-  },
+  _onServiceCompleted(payload) { return worldHandlers._onServiceCompleted(this, payload); },
 
   // Rank change on the standing ladder. Same pause rule as the berth: a rank-up from a mission
   // turn-in lands while docked, which is a pause, so only the title/loading screens and a sealed
   // Crucible run (which never moves standing) are quiet. One cue per window, on the audio clock
   // (sim time freezes at the dock, so it cannot meter a dock visit).
-  _onFactionRepChanged(payload) {
-    const cue = factionStandingCue(payload);
-    if (!cue) return;
-    const state = this.state;
-    const mode = state && state.mode;
-    if (mode === 'menu' || mode === 'loading' || isRunSealed(state)) return;
-    const rt = this.rt;
-    if (!rt) return;
-    const now = rt.ctx && Number.isFinite(rt.ctx.currentTime)
-      ? rt.ctx.currentTime
-      : Math.max(0, Number(state && state.simTime) || 0);
-    const last = rt._standingCueAt;
-    // A clock that went backwards (restore, new run on a fresh context) is a new window.
-    if (Number.isFinite(last) && now >= last && now - last < FACTION_STANDING_WINDOW_S) return;
-    rt._standingCueAt = now;
-    this.play(cue.id, { gain: cue.gain });
-  },
+  _onFactionRepChanged(payload) { return worldHandlers._onFactionRepChanged(this, payload); },
 
-  _onUniqueLootCue(eventName) {
-    const id = UNIQUE_LOOT_CUES[eventName];
-    if (!id) return;
-    this.play(id, { gain: 0.5 });
-  },
+  _onUniqueLootCue(eventName) { return worldHandlers._onUniqueLootCue(this, eventName); },
 
-  _onBuildIdentityRevealed(payload) {
-    if (!payload || payload.entityId == null) return;
-    const rt = this.rt || (this.rt = {});
-    const heard = rt._buildIdentityHeard || (rt._buildIdentityHeard = new Set());
-    const key = String(payload.entityId);
-    if (heard.has(key)) return;
-    heard.add(key);
-    this.play(BUILD_IDENTITY_REVEAL_CUE, { gain: 0.45 });
-  },
+  _onBuildIdentityRevealed(payload) { return worldHandlers._onBuildIdentityRevealed(this, payload); },
 
-  _onMineCapReached(payload) {
-    this.play(MINE_CAP_REFUSAL_RECIPE, { gain: 0.65, captionOwned: true });
-    const cap = payload && Number.isFinite(payload.cap) ? payload.cap : 6;
-    this._emitPresentationCaption(`Mine Cap Reached (${cap})`, {
-      assertive: true,
-      shape: 'arc',
-      channel: 'refusal',
-      cap,
-    });
-  },
+  _onMineCapReached(payload) { return worldHandlers._onMineCapReached(this, payload); },
 
   // WANTED heat family, keyed on the authoritative heat:changed packet (heat.js is the single
   // writer). Fully packet-driven: every emit carries previousValue, so each verdict derives from
   // the packet itself and no cross-run or post-load transient can stale it. Only edges speak:
   // the WANTED flip and band climbs play the rising alarm (pitched up per band); dropping clean
   // plays the clear sting; chips inside a band and decay-without-clear stay silent.
-  _onHeatChanged(p) {
-    if (!p) return;
-    const level = Number.isFinite(p.level) ? p.level : 0;
-    if (this.rt) {
-      this.rt._scoreHeatLevel = p.wanted === false ? 0 : level;
-      this.rt._musicDirty = true;
-    }
-    const cap = wantedHeatCaption(p);
-    if (p.wantedCrossed && !p.wanted) {
-      // importance 0.8 = critical voice: the relief sting survives a combat squelch window,
-      // mirroring the escalation alarm's immunity.
-      this._onCue({ id: 'wanted_clear', gain: 0.7, importance: 0.8, captionOwned: !!cap });
-      if (cap) this._emitNamedCaption(cap.text, { assertive: cap.assertive });
-      return;
-    }
-    // The producer now carries previousLevel on the packet (non-enumerable). Read it when present;
-    // only legacy/synthetic packets without it fall back to re-deriving the band from the scalar.
-    const prevLevel = Number.isFinite(p.previousLevel)
-      ? p.previousLevel
-      : (Number.isFinite(p.previousValue) ? heatLevelFor(p.previousValue) : null);
-    const escalated = level > 0
-      && ((p.wantedCrossed && p.wanted) || (prevLevel != null && level > prevLevel));
-    if (!escalated) return;
-    // Band scale mirrors HEAT_LEVEL_COUNT in src/systems/heat.js; bands 1..5. The per-band rate
-    // step (0.12 ≈ 2 semitones) keeps the escalation ladder audible; gain steps add on top.
-    const band = Math.max(1, Math.min(5, level));
-    this._onCue({
-      id: 'wanted_escalate',
-      gain: clamp(0.55 + band * 0.06, 0.55, 0.9),
-      rate: clamp(wantedMotifRate(band), 1, 1.6),
-      // The flip owns the ear (duck, like fuel:empty). Climbs speak at 0.75 — and either way the
-      // recipe's 'alert' id already grants squelch immunity (see _isPriorityVoice).
-      importance: p.wantedCrossed ? 0.9 : 0.75,
-      duck: !!p.wantedCrossed,
-      captionOwned: !!cap,
-    });
-    if (cap) this._emitNamedCaption(cap.text, { assertive: cap.assertive });
-  },
+  _onHeatChanged(p) { return worldHandlers._onHeatChanged(this, p); },
 
   _startStationHum(p) {
     const rt = this.rt, ctx = rt.ctx;
@@ -8482,63 +6081,12 @@ export const audio = {
    * Read-only over state; the loop is a resident sample body, so a station sounds like a place
    * before the player ever reaches the ring.
    */
-  _updateApproachHum(now) {
-    const rt = this.rt;
-    if (!rt || !rt.loops) return;
-    const stop = () => {
-      if (!rt.loops.approachHum) return;
-      this._endLoopVoice(rt.loops.approachHum);
-      delete rt.loops.approachHum;
-    };
-    if (rt._docked || rt._paused || rt._lifecycleSuspended || !this.state) { stop(); return; }
-    const station = this._nearestDockableStation();
-    const pp = station ? this._playerPos() : null;
-    const target = station && pp
-      ? this._approachHumGain(Math.hypot(station.pos.x - pp.x, station.pos.z - pp.z))
-      : 0;
-    if (target <= 0.0004) { stop(); return; }
-    // The hum speaks for the station's house: a faction change re-voices the bed (next tick).
-    const factionId = (station.data && station.data.factionId) || null;
-    let voice = rt.loops.approachHum;
-    if (voice && voice._approachFaction !== factionId) { stop(); return; }
-    if (!voice) {
-      const amp = this._ampFor(AUDIO_RECIPE_BY_ID.sfx_station_hum) || 1;
-      voice = this._startLoopVoice('sfx_station_hum', null, APPROACH_HUM_PEAK / amp,
-        { busName: 'ambient', rate: APPROACH_HUM_FACTION_RATE[factionId] || 1 });
-      if (!voice) return;
-      voice._approachFaction = factionId;
-      rt.loops.approachHum = voice;
-    }
-    // Smooth seconds-scale ramp: the approach is a swell, not a fader snap.
-    try { voice.gain.gain.setTargetAtTime(target, rt.ctx.currentTime, 0.35); } catch (_) {}
-  },
+  _updateApproachHum(now) { return fieldVoiceUpdates._updateApproachHum(this, now); },
 
-  _approachHumGain(distanceWu) {
-    const frac = clamp(1 - (distanceWu - D_NEAR) / (APPROACH_HUM_FAR_WU - D_NEAR), 0, 1);
-    return frac * frac * APPROACH_HUM_PEAK;
-  },
+  _approachHumGain(distanceWu) { return fieldVoiceUpdates._approachHumGain(this, distanceWu); },
 
   /** Nearest live dockable station body (read-only; dockless platforms and gates run no hum). */
-  _nearestDockableStation() {
-    const state = this.state;
-    const player = state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
-    if (!player || !player.pos) return null;
-    const listener = this._playerPos();
-    const list = (state.entityIndex && state.entityIndex.stations) || state.entityList || [];
-    let best = null;
-    let bestD2 = Infinity;
-    for (const e of list) {
-      if (!e || e.alive === false || e.type !== 'station' || !e.pos) continue;
-      if (e.data && e.data.dockless === true) continue;
-      // Gates spawn as station bodies (data.isGate, wormholes included) but are no berth: they
-      // sing their own throat (_updateGateThroat) instead of a docking station's bed.
-      if (e.data && (e.data.isGate === true || e.data.isWormhole === true)) continue;
-      const d2 = (e.pos.x - listener.x) * (e.pos.x - listener.x)
-        + (e.pos.z - listener.z) * (e.pos.z - listener.z);
-      if (d2 < bestD2) { bestD2 = d2; best = e; }
-    }
-    return best;
-  },
+  _nearestDockableStation() { return fieldVoiceUpdates._nearestDockableStation(this); },
 
   /**
    * inf-gate-throat-voice (WF-13) — a jump gate sounds like a gate. The nearest live gate inside
@@ -8548,76 +6096,10 @@ export const audio = {
    * off flight; bows under a live fight and the critical-cue duck; re-voices on a new gate; one
    * authored caption per gate visit. Read-only over state; the planner owns the decision.
    */
-  _updateGateThroat() {
-    const rt = this.rt;
-    if (!rt || !rt.loops) return;
-    const stop = () => {
-      const held = rt.loops.gateThroat;
-      if (!held) return;
-      this._endLoopVoice(held);
-      delete rt.loops.gateThroat;
-    };
-    const state = this.state;
-    if (!state || rt._docked || rt._paused || rt._lifecycleSuspended
-      || (state.mode != null && state.mode !== 'flight')) { stop(); return; }
-    const player = state.entities && typeof state.entities.get === 'function'
-      ? state.entities.get(state.playerId) : null;
-    if (!player || player.alive === false || !player.pos) { stop(); return; }
-    const gates = state.entityIndex && state.entityIndex.gates;
-    const listener = this._playerPos();
-    const plan = planGateThroat(gates, listener, rt.threat,
-      rt._gateThroatPlan || (rt._gateThroatPlan = {}));
-    if (!plan) { rt._hearingGate = null; stop(); return; }
-    if (rt._hearingGate !== plan.gateId || rt._hearingKind !== plan.kind) {
-      rt._hearingGate = plan.gateId;
-      rt._hearingKind = plan.kind;
-      if (admitGateThroatCaption(rt._gateThroatCaption ||= {}, plan.kind + ':' + plan.gateId, this._voiceNowS())) {
-        emitAdmittedRecipeCaption(this, plan.recipeId, AUDIO_RECIPE_BY_ID[plan.recipeId],
-          { position: { x: plan.x, z: plan.z } }, 'ambient');
-      }
-    }
-    if (!(plan.gain > GATE_THROAT_GAIN_FLOOR) || this._isMuted()) { stop(); return; }
-    let voice = rt.loops.gateThroat;
-    // A different gate (or a recycled id that is now a wormhole) re-voices on the next tick.
-    if (voice && (voice._gateId !== plan.gateId || voice.recipeId !== plan.recipeId)) { stop(); return; }
-    if (!voice) {
-      const recipe = AUDIO_RECIPE_BY_ID[plan.recipeId];
-      const amp = this._ampFor(recipe) || 1;
-      voice = this._startLoopVoice(plan.recipeId, null, GATE_THROAT_PEAK / amp,
-        { busName: 'ambient', rate: plan.rate, follow: true });
-      if (!voice) return;
-      voice._gateId = plan.gateId;
-      rt.loops.gateThroat = voice;
-    }
-    const t = rt.ctx ? rt.ctx.currentTime : 0;
-    const duck = Number.isFinite(rt._priorityDuckWeapon) ? rt._priorityDuckWeapon : 1;
-    // The duck pass composes _baseGain with the critical-cue duck; keep it on the distance read.
-    voice._baseGain = plan.gain;
-    this._setParam(voice.gain && voice.gain.gain, plan.gain * duck, t, 0.35);
-    if (voice._panner && voice._panner.pan) {
-      this._setParam(voice._panner.pan, cameraFramePan(plan.x, listener.x), t, 0.25);
-    }
-    this._detuneGateThroat(voice, plan.spinCents, t);
-  },
+  _updateGateThroat() { return fieldVoiceUpdates._updateGateThroat(this); },
 
   /** Glide every source of the throat voice to `cents` (the spin-up rides detune, not rate). */
-  _detuneGateThroat(voice, cents, t) {
-    if (!voice || voice._spinCents === cents) return;
-    voice._spinCents = cents;
-    const apply = (sources) => {
-      if (!sources) return;
-      for (let i = 0; i < sources.length; i++) {
-        const detune = sources[i] && sources[i].detune;
-        if (detune && typeof detune.setTargetAtTime === 'function') {
-          try { detune.setTargetAtTime(cents, t, 0.6); } catch (_) {}
-        }
-      }
-    };
-    apply(voice.sources);
-    if (voice.subVoices) {
-      for (let i = 0; i < voice.subVoices.length; i++) apply(voice.subVoices[i] && voice.subVoices[i].sources);
-    }
-  },
+  _detuneGateThroat(voice, cents, t) { return fieldVoiceUpdates._detuneGateThroat(this, voice, cents, t); },
 
   /**
    * inf-wreck-cooling-voice (WF-13) — the hulks you just made sound their cooling. A sim-stamped
@@ -8626,32 +6108,7 @@ export const audio = {
    * set dressing never speaks. Aftermath only: held while combat owns the mix, silent docked,
    * paused or off the flight mode. Read-only over state; the planner owns the bounded clocks.
    */
-  _updateWreckCooling() {
-    const rt = this.rt;
-    const state = this.state;
-    if (!rt || !state || rt._docked || rt._paused || rt._lifecycleSuspended) return 0;
-    if (state.mode != null && state.mode !== 'flight') return 0;
-    if (rt.threat != null && rt.threat >= WRECK_COOL_THREAT_HOLD) return 0;
-    const player = state.entities && typeof state.entities.get === 'function'
-      ? state.entities.get(state.playerId) : null;
-    if (!player || player.alive === false || !player.pos) return 0;
-    const memory = rt._wreckCooling || (rt._wreckCooling = createWreckCoolingMemory());
-    const rows = rt._wreckCoolingRows || (rt._wreckCoolingRows = []);
-    const wrecks = (state.entityIndex && state.entityIndex.wrecks) || state.entityList || null;
-    const count = planWreckCooling(wrecks, this._playerPos(), Number(state.simTime) || 0, memory, rows);
-    for (let i = 0; i < count; i++) {
-      const row = rows[i];
-      // The first voice a hulk speaks carries its authored caption (bearing included); the rest
-      // of its cooling stays caption-owned so a ticking wreck never floods the caption floor.
-      this.play(row.recipeId, {
-        gain: row.gain,
-        rate: row.rate,
-        position: row.position,
-        captionOwned: !row.first,
-      });
-    }
-    return count;
-  },
+  _updateWreckCooling() { return fieldVoiceUpdates._updateWreckCooling(this); },
 
   _emitPresentationCaption(text, opts = {}) {
     if (!text || !this.bus || typeof this.bus.emit !== 'function') return;
@@ -8669,26 +6126,9 @@ export const audio = {
     });
   },
 
-  _playAccessibilityCue(kind, opts = {}) {
-    const settings = this.state && this.state.settings;
-    const cue = resolveAccessibilityCue(kind, settings);
-    if (!cue) return null;
-    return this.play(cue.recipeId, {
-      gain: opts.gain == null ? 0.55 : opts.gain,
-      position: opts.position || null,
-    });
-  },
+  _playAccessibilityCue(kind, opts = {}) { return bossesHandlers._playAccessibilityCue(this, kind, opts); },
 
-  _maybeStuntHush(input = {}) {
-    const rt = this.rt;
-    if (!rt) return null;
-    const nowMs = (Number(this.state && this.state.simTime) || 0) * 1000;
-    const verdict = admitStuntHush({ ...input, nowMs, lastMs: rt._stuntHushMs });
-    if (!verdict.play) return verdict;
-    rt._stuntHushMs = nowMs;
-    this._triggerHush({ kind: 'stunt' });
-    return verdict;
-  },
+  _maybeStuntHush(input = {}) { return uiHandlers._maybeStuntHush(this, input); },
 
   _syncCruiseLoop() {
     const rt = this.rt;
@@ -8709,70 +6149,15 @@ export const audio = {
     rt._cruiseGain = 0;
   },
 
-  _updateCruiseLoop(dt) {
-    const rt = this.rt;
-    const voice = rt && rt.loops && rt.loops.cruise;
-    if (!voice || !voice.gain || !rt.ctx) return;
-    const entities = this.state && this.state.entities;
-    const player = entities && typeof entities.get === 'function' ? entities.get(this.state.playerId) : null;
-    const input = (this.state && this.state.input) || {};
-    const throttle = readPublishedThrottle({
-      frame: player && player._flightFrame,
-      moveZ: input.moveZ,
-      moveX: input.moveX,
-    });
-    const stepped = stepCueGain(rt._cruiseGain == null ? 0 : rt._cruiseGain, throttle, dt);
-    rt._cruiseGain = stepped.gain;
-    const loud = CUE_GAIN.loud || 1;
-    const scale = loud > 0 ? stepped.gain / loud : 0;
-    const base = voice._baseGain != null ? voice._baseGain : 0.35;
-    this._setParam(voice.gain.gain, Math.max(0.0001, base * scale), rt.ctx.currentTime, 0.05);
-  },
+  _updateCruiseLoop(dt) { return engineBedUpdates._updateCruiseLoop(this, dt); },
 
-  _onFuelEmpty() {
-    const rt = this.rt;
-    if (!rt || rt._fuelEmptyStung) return;
-    rt._fuelEmptyStung = true;
-    rt._fuelThin = FUEL_THIN_GAIN;
-    const voice = this.play('sfx_fuel_empty', { gain: 0.8, critical: true, warning: true, captionOwned: true });
-    if (voice) this._emitPresentationCaption('Fuel empty.', { assertive: true, channel: 'fuel' });
-  },
+  _onFuelEmpty() { return worldHandlers._onFuelEmpty(this); },
 
-  _updateFuelVoice() {
-    const rt = this.rt;
-    const fuel = this.state && this.state.fuel;
-    if (!rt || !fuel) return;
-    const max = Number(fuel.max) || 0;
-    const current = Number(fuel.current);
-    const fraction = max > 0 && Number.isFinite(current) ? current / max : 1;
-    const armed = rt._fuelVoiceArmed === true;
-    const edge = fuelReserveWarning(rt._fuelPrevWarn, fraction, armed);
-    rt._fuelPrevWarn = edge;
-    rt._fuelVoiceArmed = true;
-    if (edge.speak) this._startFuelReserve();
-    if (edge.clear || (rt._fuelThin != null && rt._fuelThin < 1 && fraction >= FUEL_LOW_FRACTION)) {
-      this._stopFuelReserve();
-      rt._fuelThin = 1;
-      rt._fuelEmptyStung = false;
-    }
-  },
+  _updateFuelVoice() { return engineBedUpdates._updateFuelVoice(this); },
 
-  _startFuelReserve() {
-    const rt = this.rt;
-    if (!rt || !rt.loops || rt.loops.fuelReserve) return;
-    const voice = this._startLoopVoice('sfx_fuel_reserve', null, 0.4);
-    if (!voice) return;
-    rt.loops.fuelReserve = voice;
-    this._emitPresentationCaption('Fuel reserve.', { channel: 'fuel' });
-  },
+  _startFuelReserve() { return engineBedUpdates._startFuelReserve(this); },
 
-  _stopFuelReserve() {
-    const rt = this.rt;
-    const voice = rt && rt.loops && rt.loops.fuelReserve;
-    if (!voice) return;
-    this._endLoopVoice(voice);
-    delete rt.loops.fuelReserve;
-  },
+  _stopFuelReserve() { return engineBedUpdates._stopFuelReserve(this); },
 
   _syncMachineWork(p) {
     const rt = this.rt;
@@ -8806,45 +6191,7 @@ export const audio = {
     if (ring.length > 8) ring.shift();
   },
 
-  _updateAnomalyEvidence() {
-    const state = this.state;
-    const entities = state && state.entities;
-    if (!entities || typeof entities.get !== 'function') return;
-    const rt = this.rt;
-    const simTime = Number(state.simTime) || 0;
-    const book = rt._anomalyHeard || (rt._anomalyHeard = Object.create(null));
-    const heardIds = Object.keys(book);
-    for (let i = 0; i < heardIds.length; i++) {
-      const key = heardIds[i];
-      const numeric = Number(key);
-      const ent = entities.get(key) || (Number.isFinite(numeric) ? entities.get(numeric) : null);
-      if (!ent || ent.alive === false) delete book[key];
-    }
-    const ring = rt._anomalyCandidates;
-    if (!ring || ring.length === 0) return;
-    let played = false;
-    for (let i = 0; i < ring.length; i++) {
-      if (played) break;
-      const ent = entities.get(ring[i]);
-      if (!ent || ent.alive === false) continue;
-      const data = ent.data || {};
-      const cue = resolveAnomalyEvidenceCue({
-        type: ent.type,
-        poiType: data.poiType,
-        scanned: data.scanned === true,
-        perceived: data.perceived === true || data.contacted === true,
-        hostile: !!(data.ai && data.ai.combatant) && data.scanned !== true && data.perceived !== true,
-      });
-      if (!cue.play) continue;
-      const id = ent.id;
-      const last = Number(book[id]) || 0;
-      if (simTime - last < 12) continue;
-      book[id] = simTime;
-      const voice = this.play(cue.recipeId, { gain: cue.gain, position: ent.pos || null, captionOwned: true });
-      if (voice) this._emitPresentationCaption(cue.caption, { channel: 'cue' });
-      played = true;
-    }
-  },
+  _updateAnomalyEvidence() { return fieldVoiceUpdates._updateAnomalyEvidence(this); },
 
   _clearReelSeatBout() { return elementary.clearReelSeatBout(this); },
   _maybeReelCompleteClick() { return elementary.maybeReelCompleteClick(this); },
@@ -8862,205 +6209,11 @@ export const audio = {
   _syncBridleChord() { return elementary.syncBridleChord(this); },
   _onMasslineInstrument(event, payload) { return elementary.onMasslineInstrument(this, event, payload); },
 
-  _onBarkVoice(payload) {
-    if (!payload) return;
-    // Swarm glass (design/program/finish/swarm S2): a live Swarm round mutes NPC radio barks.
-    // Boss voice does not ride this channel (its callouts are the juice/name-card lanes), and
-    // the mechanic keeps shop speech — his lines are purchase feedback, not chatter.
-    if (isSwarmGlass(this.state) && !(payload.mechanic || payload.kind === 'mechanic')) return;
-    const rt0 = this.rt;
-    const sectorId = (this.state && this.state.world && this.state.world.currentSectorId) || '';
-    const combat = rt0 && (rt0.musicState === 'combat' || (rt0._encounterArc && rt0._encounterArc.inCombat));
-    const context = `${sectorId}|${combat ? 'combat' : 'flight'}`;
-    const nowS = rt0 && rt0.ctx ? rt0.ctx.currentTime : (Number(this.state && this.state.simTime) || 0);
-    const verdict = arbitrateCommsLine({
-      situation: payload.situation,
-      importance: payload.importance,
-      mechanic: payload.mechanic || payload.kind === 'mechanic',
-      context,
-      lineContext: payload.context || null,
-      immediateHeld: !!(rt0 && Number.isFinite(rt0._commsImmediateUntilS) && nowS < rt0._commsImmediateUntilS),
-      criticalEar: typeof this._isCriticalSquelchActive === 'function' && this._isCriticalSquelchActive(),
-    });
-    if (!verdict.play) return;
-    const resolved = resolveBarkVoice({
-      factionId: payload.factionId,
-      situation: payload.situation,
-      line: payload.text || payload.line,
-      mechanic: payload.mechanic || payload.kind === 'mechanic',
-    });
-    const rate = barkPlaybackRate(resolved);
-    const speechDur = resolved.speech && Number.isFinite(resolved.speech.durationS)
-      ? resolved.speech.durationS : 0.9;
-    // The PCM buffer plays `rate`× faster than the authored seconds — the tail, duck, holds and
-    // captions all schedule on the heard duration (a slow register used to chirp mid-word).
-    const heardDur = speechDur / (rate > 0 ? rate : 1);
-    const spec = {
-      payload, resolved, verdict, context, heardDur, rate,
-      enqueuedWallS: typeof performance !== 'undefined' ? performance.now() / 1000 : 0,
-    };
-    // Arbiter-bound receipts wait for the real `voice:surface` — a queued bark must not sound
-    // before its floor, and a dropped one must not sound at all. A same-id in-place resurface can
-    // fire synchronously inside say() before this receipt lands, so a fresh surface marker also
-    // releases the voice. Everything without a voiceId plays now, as it always did.
-    if (payload.voiceId != null) {
-      const rt = this.rt || (this.rt = {});
-      const recent = rt._recentVoiceSurfaces || (rt._recentVoiceSurfaces = new Map());
-      if (recent.has(payload.voiceId)) {
-        recent.delete(payload.voiceId);
-        this._scheduleBarkVoice(spec);
-        return;
-      }
-      const pending = rt._pendingBarkVoices || (rt._pendingBarkVoices = new Map());
-      if (pending.size >= 12) pending.delete(pending.keys().next().value); // FIFO drop, never play stale
-      pending.set(payload.voiceId, spec);
-      return;
-    }
-    this._scheduleBarkVoice(spec);
-  },
+  _onBarkVoice(payload) { return uiHandlers._onBarkVoice(this, payload); },
 
-  _onVoiceSurfaceForBarks(payload) {
-    if (!payload || payload.id == null) return;
-    const rt = this.rt;
-    if (!rt) return;
-    const pending = rt._pendingBarkVoices;
-    const spec = pending && pending.get(payload.id);
-    if (spec) {
-      pending.delete(payload.id);
-      this._scheduleBarkVoice(spec);
-      return;
-    }
-    // A surface with no pending receipt is remembered briefly: the same-id in-place path inside
-    // say() can surface before the barkDirector:voice receipt lands a few microtasks later.
-    const recent = rt._recentVoiceSurfaces || (rt._recentVoiceSurfaces = new Map());
-    const nowWall = typeof performance !== 'undefined' ? performance.now() / 1000 : 0;
-    if (recent.size >= 16) recent.delete(recent.keys().next().value);
-    recent.set(payload.id, nowWall);
-  },
+  _onVoiceSurfaceForBarks(payload) { return uiHandlers._onVoiceSurfaceForBarks(this, payload); },
 
-  _scheduleBarkVoice(spec) {
-    const { payload, resolved, verdict, context, heardDur, rate } = spec;
-    const rt0 = this.rt;
-    // FX-22: a buffer wait that resolves after a session boundary must not key
-    // the mic in the new run — the schedule closure re-checks the generation.
-    const sessionGen = audioSessionGeneration(rt0);
-    const nowS = rt0 && rt0.ctx ? rt0.ctx.currentTime : (Number(this.state && this.state.simTime) || 0);
-    const rt = this.rt, ctx = rt && rt.ctx;
-    let t0 = ctx ? ctx.currentTime : 0;
-    // One ear, one voice: chatter waits out the open mic instead of overlapping a playing bark.
-    // A line that would wait past the cap drops — the text floor still surfaces it.
-    if (ctx && !verdict.immediate) {
-      const busyUntil = rt && Number.isFinite(rt._commsChatterUntilS) ? rt._commsChatterUntilS : 0;
-      if (busyUntil - t0 > BARK_CHATTER.deferCapS) return;
-      t0 = Math.max(t0, busyUntil);
-    }
-    const speakerPos = (() => {
-      const e = payload.entityId != null && this.state && this.state.entities
-        && typeof this.state.entities.get === 'function'
-        ? this.state.entities.get(payload.entityId) : null;
-      return e && e.pos && Number.isFinite(e.pos.x) && Number.isFinite(e.pos.z) ? e.pos : null;
-    })();
-    const player = this.state && this.state.entities && typeof this.state.entities.get === 'function'
-      ? this.state.entities.get(this.state.playerId) : null;
-    // Bearing pan only — radio carries the distance; gain stays flat (unlike world position,
-    // which would cull and attenuate a far hail the receiver still hears clearly). The distance
-    // rides the channel itself instead: a far hail is narrower, hissier, more driven (barkVoice's
-    // three bands), so the ear can hear how far away the speaker is without the words fading.
-    const listener = player?.pos && this._playerPos();
-    const speakerDistanceWu = speakerPos && listener
-      ? Math.hypot(speakerPos.x - listener.x, speakerPos.z - listener.z) : null;
-    const voiced = withRadioBand(resolved, speakerDistanceWu);
-    const pan = speakerPos && listener ? cameraFramePan(speakerPos.x, listener.x) : 0;
-    // Cold cue: the register sample is only ~1 s, so playing it now would burst a second of
-    // voice and then hold silence for the rest of the line while the tail and the next radio
-    // slot still schedule on the full duration. Wait (bounded) for the worker's rendered
-    // buffer and schedule key, body and tail together; the sample fallback stays only for
-    // worker failure. A cached buffer (or no live context to render into) schedules on the
-    // spot, exactly as before.
-    let barkPcmBuffer = null;
-    let bufferPromise = null;
-    if (ctx && ctx.state === 'running' && typeof ctx.createBuffer === 'function' && !this._isMuted()) {
-      const cache = rt._barkPcmCache || (rt._barkPcmCache = new Map());
-      barkPcmBuffer = cachedBarkBuffer(ctx, cache, voiced);
-      if (!barkPcmBuffer) {
-        bufferPromise = requestBarkBufferWithin(ctx, cache, voiced, BARK_BUFFER_WAIT_MS);
-      }
-    }
-    const schedule = (buffer) => {
-      if (!rt0 || rt0._destroyed || this.rt !== rt0) return;
-      if (audioSessionGeneration(rt0) !== sessionGen) return;
-      // The start is taken at schedule time: a line that waited for its buffer must not
-      // key into a mic another bark has since taken, nor start in the recent past.
-      let startT0 = ctx ? ctx.currentTime : 0;
-      if (ctx && !verdict.immediate) {
-        const busyUntil = rt0 && Number.isFinite(rt0._commsChatterUntilS) ? rt0._commsChatterUntilS : 0;
-        if (busyUntil - startT0 > BARK_CHATTER.deferCapS) return;
-        startT0 = Math.max(startT0, busyUntil);
-      }
-      const scheduleNowS = ctx ? ctx.currentTime : nowS;
-      // Industrial punctuation: the mic solenoid keys open, the voice rides the carrier, then the
-      // squelch tail collapses it. Scheduled starts keep the gap tight and sample-accurate.
-      this.play('sfx_comms_key_click', { gain: BARK_PUNCT.keyGain, startTime: startT0, captionOwned: true });
-      const body = this.play(resolved.recipeId, {
-        captionOwned: true,
-        gain: resolved.gain * (rt && Number.isFinite(rt._barkVoiceScale) ? rt._barkVoiceScale : 1),
-        rate,
-        barkPcmBuffer: buffer,
-        barkSampleId: resolved.sampleId,
-        critical: true,
-        pan,
-        duckSeconds: BARK_PUNCT.keyLeadS + heardDur + BARK_PUNCT.tailPadS + COMMS_DUCK.releasePadS,
-        startTime: startT0 + BARK_PUNCT.keyLeadS,
-      });
-      // A dying hull does not get a tidy squelch — the channel dies with it.
-      this.play(payload.situation === 'distress' ? 'sfx_squelch_danger' : 'sfx_comms_squelch_tail', {
-        captionOwned: true,
-        gain: BARK_PUNCT.tailGain,
-        startTime: startT0 + BARK_PUNCT.keyLeadS + heardDur + BARK_PUNCT.tailPadS,
-      });
-      if (rt0) {
-        rt0._commsContext = context;
-        if (verdict.immediate) rt0._commsImmediateUntilS = scheduleNowS + heardDur + 0.35;
-        else if (ctx) rt0._commsChatterUntilS = startT0 + BARK_PUNCT.keyLeadS + heardDur + BARK_PUNCT.tailPadS + BARK_CHATTER.gapS;
-      }
-      if (body) {
-        const captionOpts = {
-          assertive: resolved.assertive,
-          shape: 'radio',
-          durationMs: Math.ceil((BARK_PUNCT.keyLeadS + heardDur + BARK_PUNCT.tailPadS + 0.3) * 1000),
-        };
-        // The caption lands when the voice body starts, not when the floor surfaced — but only a
-        // genuinely deferred start waits; a line keying the mic now captions now (the 90 ms key lead
-        // is beneath notice), so queue-free hosts still see the caption at admit time.
-        const captionAt = startT0 + BARK_PUNCT.keyLeadS;
-        if (ctx && startT0 - ctx.currentTime > 0.05) {
-          const queue = rt._pendingBarkCaptions || (rt._pendingBarkCaptions = []);
-          if (queue.length >= 6) queue.shift(); // drop the oldest, never the newest
-          queue.push({ at: captionAt, text: resolved.caption, opts: captionOpts });
-          queue.sort((a, b) => a.at - b.at);
-        } else {
-          this._emitPresentationCaption(resolved.caption, captionOpts);
-        }
-      }
-      if (resolved.factionId) {
-        this.rt._themeFactionId = resolved.factionId;
-        const theme = resolveThemeMatrix({
-          docked: !!(this.rt && this.rt._docked),
-          wanted: false,
-          sectorId: this.rt && this.rt._themeSectorId,
-          factionId: resolved.factionId,
-        });
-        this._applyFactionSting(theme.sting);
-      }
-    };
-    if (bufferPromise) {
-      return (async () => {
-        const buffer = await bufferPromise.catch(() => null);
-        schedule(buffer);
-      })();
-    }
-    schedule(barkPcmBuffer);
-  },
+  _scheduleBarkVoice(spec) { return uiHandlers._scheduleBarkVoice(this, spec); },
 
   // The first-hour instructor (tutorial:say). Same industrial punctuation as the barks — key
   // click, register body, squelch tail — on its own calm register, under bark gain, with no
@@ -9069,119 +6222,13 @@ export const audio = {
   // collapse so a retried beat never double-keys the mic. A second different line that arrives
   // while the mic is still open (the thrust premise, the burst weapon hint) waits until the
   // squelch has decayed, then keys. One voice, in the order the beat emitted them.
-  _onInstructorVoice(payload) {
-    if (!payload) return;
-    const text = typeof payload.text === 'string' ? payload.text.trim() : '';
-    if (!text) return;
-    const rt = this.rt, ctx = rt && rt.ctx;
-    // No live context (muted since boot, webdriver): play() would gate these anyway, so do not
-    // touch the queue — a frozen currentTime would otherwise accumulate clear-at backlog and
-    // dump every line as a burst the moment the context comes up.
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    if (text === this._instructorLastText && now - (Number.isFinite(this._instructorLastAtS) ? this._instructorLastAtS : -Infinity) < INSTRUCTOR_REPEAT_WINDOW_S) return;
-    const resolved = resolveInstructorVoice(text);
-    const speechDur = resolved.speech && Number.isFinite(resolved.speech.durationS)
-      ? resolved.speech.durationS : 0.9;
-    // Tail recipe release is 0.07s; a short breath keeps the next key click off that decay.
-    const SQUELCH_RELEASE_S = 0.07;
-    const BREATH_S = 0.12;
-    const span = BARK_PUNCT.keyLeadS + speechDur + BARK_PUNCT.tailPadS + SQUELCH_RELEASE_S + BREATH_S;
-    // Reserve the repeat slot now (a retried beat emitted while this line waits for its
-    // buffer still collapses); the mic slot itself is taken at schedule time below.
-    this._instructorLastText = text;
-    this._instructorLastAtS = now;
-    // Cold cue: the register sample is only ~1 s, so playing it now would burst a second of
-    // voice and then hold silence for the rest of the line. Wait (bounded) for the worker's
-    // rendered buffer and schedule key, body and tail together; the sample fallback stays
-    // only for worker failure. The render request starts now, beside any line ahead of us
-    // in the chain, so the wait never stacks behind another line's wait.
-    const bufferPromise = ctx.state === 'running' && !this._isMuted()
-      ? requestBarkBufferWithin(ctx, rt._barkPcmCache || (rt._barkPcmCache = new Map()), resolved, INSTRUCTOR_BUFFER_WAIT_MS)
-      : Promise.resolve(null);
-    const sessionGen = audioSessionGeneration(rt);
-    const schedule = async () => {
-      const barkPcmBuffer = await bufferPromise;
-      if (rt._destroyed || this.rt !== rt) return;
-      if (audioSessionGeneration(rt) !== sessionGen) return;
-      const at = ctx.currentTime;
-      const t0 = Number.isFinite(this._instructorClearAt) && this._instructorClearAt > at
-        ? this._instructorClearAt
-        : at;
-      this._instructorClearAt = t0 + span;
-      this.play('sfx_comms_key_click', { gain: BARK_PUNCT.keyGain * 0.8, startTime: t0, captionOwned: true });
-      this.play(resolved.recipeId, {
-        captionOwned: true,
-        gain: resolved.gain,
-        rate: barkPlaybackRate(resolved),
-        barkPcmBuffer,
-        barkSampleId: resolved.sampleId,
-        critical: true,
-        duckSeconds: span + COMMS_DUCK.releasePadS,
-        startTime: t0 + BARK_PUNCT.keyLeadS,
-      });
-      this.play('sfx_comms_squelch_tail', {
-        captionOwned: true,
-        gain: BARK_PUNCT.tailGain * 0.8,
-        startTime: t0 + BARK_PUNCT.keyLeadS + speechDur + BARK_PUNCT.tailPadS,
-      });
-    };
-    this._instructorChain = (this._instructorChain || Promise.resolve()).then(schedule, schedule);
-  },
+  _onInstructorVoice(payload) { return uiHandlers._onInstructorVoice(this, payload); },
 
-  _onVisualEventAudio(payload) {
-    const eventId = payload && typeof payload === 'object'
-      ? (payload.id || payload.eventId || payload.kind || payload.lane)
-      : payload;
-    const cue = resolveVisualEventCue(eventId);
-    if (!cue) return;
-    const accessibility = this.state && this.state.settings && this.state.settings.accessibility;
-    const captionsOn = !accessibility || accessibility.captions !== false;
-    // combat:damage already spoke the layer. The juice alias must not play it again.
-    const layerAlreadySpoke = typeof eventId === 'string' && eventId.startsWith('combat.damage.');
-    if (!layerAlreadySpoke && visualEventAudioAllowed(this.state && this.state.settings) && !this._recipeHeardThisTick(cue.recipeId)) {
-      this.play(cue.recipeId, {
-        gain: 0.55 + cue.importance * 0.3,
-        critical: cue.importance >= 0.8,
-        captionOwned: captionsOn && !!cue.caption,
-        position: (payload && (payload.position || payload.pos)) || null,
-      });
-    }
-    if (captionsOn) {
-      const video = this.state && this.state.settings && this.state.settings.video;
-      const physical = cue.recipeId === 'sfx.shieldHit'
-        || cue.recipeId === 'sfx.armorHit'
-        || cue.recipeId === 'sfx.hullHit'
-        || cue.recipeId === 'sfx.shieldBreak'
-        || cue.recipeId === 'sfx_explosion_small'
-        || cue.recipeId === 'sfx.killConfirmed';
-      const pictureHeld = !!(video && (video.motionReduce || video.flashReduce))
-        || !!(accessibility && accessibility.flashReduce);
-      this._emitPresentationCaption(cue.caption, {
-        assertive: cue.importance >= 0.8,
-        shape: 'flash',
-        physical,
-        showVisible: !physical || pictureHeld,
-        position: (payload && (payload.position || payload.pos)) || null,
-      });
-    }
-  },
+  _onVisualEventAudio(payload) { return combatHandlers._onVisualEventAudio(this, payload); },
 
-  _applyWeightDuck(input) {
-    const rt = this.rt;
-    if (!rt) return;
-    rt._weightDuckEnvelope = weightDuckEnvelope(input, this._wallClockMs());
-    invalidateBusGainCache(rt, 'music');
-    invalidateBusGainCache(rt, 'ambient');
-  },
+  _applyWeightDuck(input) { return combatHandlers._applyWeightDuck(this, input); },
 
-  _recipeHeardThisTick(recipeId) {
-    const rt = this.rt;
-    if (!rt || !rt._heardRecipes) return false;
-    const tick = this.state && Number.isFinite(this.state.tick) ? this.state.tick : -1;
-    if (rt._heardAudioTick !== tick) return false;
-    return rt._heardRecipes.has(recipeId);
-  },
+  _recipeHeardThisTick(recipeId) { return combatHandlers._recipeHeardThisTick(this, recipeId); },
 
   _noteRecipeHeard(recipeId) {
     const rt = this.rt;
@@ -9245,159 +6292,13 @@ export const audio = {
     sectorBeds.applyPlaceBed(this.rt, sectorBedToBandIntent(theme.bed));
   },
 
-  _applyFactionSting(sting) {
-    if (!sting) return;
-    this.play('sfx_squelch_story', { gain: 0.45, rate: Math.max(0.6, sting.hz / 220), critical: true });
-  },
+  _applyFactionSting(sting) { return uiHandlers._applyFactionSting(this, sting); },
 
-  _onCue(cue) {
-    const id = typeof cue === 'string' ? cue : cue && cue.id;
-    if (!id) return;
-    if (id === 'combat.damage.kill') return this._onKilled(cue.kill, cue.mass);
-    if (id === 'massline.slingshotApex') this._maybeStuntHush({ apex: true, cueId: id });
-    // Juice emits presentation:vfxCue then audio:cue with the same id. Unmapped juice ids used
-    // to collapse to a UI click on top of the visual-event recipe; the visual-event path owns them.
-    if (resolveVisualEventCue(id) && !Object.hasOwn(AUDIO_CUE_TO_RECIPE, id) && !Object.hasOwn(AUDIO_RECIPE_BY_ID, id)) return;
-    let rid = resolveAudioCueRecipeId(id);
-    if (!rid) return;
-    const opts = (cue && typeof cue === 'object') ? cue : {};
-    // SEED-SE-02: a comms outcome-line stinger landing just after the mission handler's
-    // own identical voice is the same ding twice — drop the repeat voice (and its duck).
-    if (this._missionVoiceRecentlyPlayed(rid, this._voiceNowS())) return null;
-    // While the mine owns the ear its own synthesized voice replaces the flight-mix recipe for
-    // these receipts. The semantic cue still travels the bus (captions, `.07` board expressions);
-    // only the second, wrong-room playback is dropped.
-    if (opts.cueId && MINE_OWNED_PRESENTATION_CUES.has(opts.cueId) && this._mineOwnsEar()) return null;
-    // Mining's refusal cue keeps its visual/caption receipt, but the hold edge above owns its
-    // physical voice. Repeated rejected rocks cannot re-voice that crossing through this alias.
-    if (rid === 'sfx_mining_cargo_full') return this._onPickupHoldChanged();
-    const signature = resolveFirstHourAudioSignature(id);
-    const nowS = this.rt && this.rt.ctx
-      ? this.rt.ctx.currentTime
-      : Math.max(0, Number(this.state && this.state.simTime) || 0);
-    if (id === 'swarm.tallyTick' || id === 'swarm.clearResolve') {
-      const rt = this.rt;
-      if (rt._pitLost) return;
-      if (nowS < rt._bossClearAt || (rt._pitPhase === 'boss' && id === 'swarm.clearResolve')) {
-        if (id === 'swarm.clearResolve') rt._pendingClear = cue;
-        return;
-      }
-    }
-    if (signature && signature.cooldownS > 0) {
-      const lastAt = this.rt._signatureLastAt && this.rt._signatureLastAt[id];
-      if (Number.isFinite(lastAt) && nowS - lastAt < signature.cooldownS) return null;
-    }
-    // Some presentation receipts must remain visible on the semantic bus even though an earlier
-    // raw event owns their physical sound. Do not turn that observability contract into a double hit.
-    if (opts.playbackOwnedByRaw) return;
-    // Dock ownership: _onDocked already played this tick's clunk (plus the deferred confirm
-    // chime). The ui_dock echo from the same dispatch (pinned by rep-gated-docking) is the same
-    // recipe, so drop it; a cue on any other tick is a real voice and still plays.
-    if (id === 'ui_dock' && this.rt && this.rt._dockClunkTick
-        === (this.state && Number.isFinite(this.state.tick) ? this.state.tick : -1)) return;
-    // Moment gates (MOMENT_CUE_GATES): cooldowns and one-stinger-at-a-time. A cue dropped here
-    // does not duck the music or the loops either — it never happened.
-    const momentGated = Object.hasOwn(MOMENT_CUE_GATES, id) && !!this.rt;
-    const momentRank = momentGated
-      ? Math.max(MOMENT_CUE_GATES[id].rank || 0, opts.duck ? 3 : 0)
-      : 0;
-    if (momentGated) {
-      const mem = this.rt._momentCues || (this.rt._momentCues = momentCueMemory());
-      if (!momentCueAllowed(mem, id, momentRank, nowS)) return null;
-    }
-    // PQ-158.02 owns attach/strain/release/break on the instrument. Juice still emits the
-    // semantic cue; do not play the same latch/creak/snap/release a second time. The cue keeps
-    // its priority duck — a near_break warning must still cut through the mix — so the early
-    // out lands after the duck, on the duplicated voice only.
-    const instrumentOwned = id === 'presentation.tether.attach'
-      || id === 'presentation.tether.near_break'
-      || id === 'presentation.tether.release'
-      || id === 'presentation.tether.break';
-    const suppliedImportance = Number.isFinite(opts.importance)
-      ? opts.importance
-      : (opts.duck ? Math.max(PRIORITY_DUCK_THRESHOLD, 0.85) : 0);
-    const importance = Math.max(suppliedImportance, signature ? signature.priority : 0);
-    // Priority duck for high-importance presentation / objective / warning cues.
-    if (opts.duck || importance >= PRIORITY_DUCK_THRESHOLD) {
-      this._applyPriorityCue({
-        id: opts.cueId || id,
-        audioId: id,
-        importance: Math.max(importance, PRIORITY_DUCK_THRESHOLD),
-        playerRelevance: Number.isFinite(opts.playerRelevance) ? opts.playerRelevance : 1,
-      });
-    }
-    if (opts.duck) this._duckMusic(opts.duckSeconds || 0.8,
-      { source: id === 'swarm.bossIntro' ? 'hero' : 'stinger' });
-    if (instrumentOwned) return;
-    if (isBombFieldLoopCue(id)) {
-      startBombFieldLoop(this, opts);
-      return;
-    }
-    // Continuous status cues are owned by the tracked status loops (syncBombAudioLoops); a
-    // one-shot here would be an untracked continuous voice with no stop path.
-    if (isBombStatusLoopCue(id)) {
-      if (typeof this._syncBombAudio === 'function') this._syncBombAudio();
-      return;
-    }
-    const isCritical = importance >= PRIORITY_DUCK_THRESHOLD || !!opts.duck || !!(signature && signature.warning);
-    const ratedMoment = id === 'moment.stinger';
-    // Slam and chain-tier climb land on the same grid as the resolve, transposed into
-    // the sector key. The authored interval (heavy 0.8, climb ladder) stays the shape.
-    const keyedClimb = id === 'swarm.slamStinger' || id === 'swarm.chainTier';
-    const onGrid = ratedMoment || keyedClimb;
-    // Seam split: the split receipt owns the class-graded sub, so the accompanying
-    // fracture cue contributes only its noise layer. The stamp is consumed by the cue
-    // it arrived with; light hulls (no split receipt) and lone cues keep the full break.
-    if (id === 'presentation.mining.fracture_break' && rid === 'sfx_mining_fracture_break' && this.rt) {
-      const stamp = this.rt._seamFractureCue;
-      const tick = this.state && Number.isFinite(this.state.tick) ? this.state.tick : null;
-      if (stamp && tick != null && stamp.tick === tick) {
-        this.rt._seamFractureCue = null;
-        if (stamp.hullClass && stamp.hullClass !== 'light') rid = 'sfx_mining_fracture_noise';
-      }
-    }
-    const voice = this.play(rid, {
-      gain: opts.gain == null ? 0.8 : opts.gain,
-      position: opts.position || null,
-      rate: ratedMoment ? this._noteFreq('A', 2) / 110
-        : keyedClimb ? keyedIntervalRate(opts.rate || 1, this._noteFreq('A', 4), 440)
-        : (opts.rate || 1),
-      startTime: onGrid ? this._stuntGridTime(nowS) : undefined,
-      lockRate: onGrid,
-      critical: isCritical,
-      priorityClass: id === 'swarm.bossIntro' ? 'hero' : undefined,
-      // SHIFT-13: the gate-align spool voice's caption is the handler-named
-      // "Drive winding up." on jump:chargeStart, never this recipe's generic line.
-      captionOwned: opts.captionOwned === true || rid === 'sfx_travel_gate_align',
-      noDistanceCull: rid === 'sfx.playerDamage',
-    });
-    if (rid === 'sfx_travel_arrival') this._playJumpArrivalLayer(opts, isCritical);
-    else if (rid === 'sfx_travel_settle' || rid === 'sfx_travel_interdiction') {
-      // Arrived without the chord (suppressed or no sector enter). Drop a stale arm
-      // so the next corridor crossing does not wear the jump whoosh.
-      if (this.rt && this.rt._jumpArrivalWhoosh) this.rt._jumpArrivalWhoosh = false;
-    }
-    if (voice && signature && signature.cooldownS > 0) {
-      this.rt._signatureLastAt[id] = nowS;
-    }
-    if (voice && momentGated) momentCueRecord(this.rt._momentCues, id, momentRank, nowS);
-    return voice;
-  },
+  _onCue(cue) { return uiHandlers._onCue(this, cue); },
 
   // Under the arrival chord, once per committed jump. Quiet enough to sit beneath
   // the tone and the bass; its own play is what attaches the jump_arrive sample.
-  _playJumpArrivalLayer(opts, critical) {
-    const rt = this.rt;
-    if (!rt || !rt._jumpArrivalWhoosh) return;
-    rt._jumpArrivalWhoosh = false;
-    const gain = opts && Number.isFinite(opts.gain) ? opts.gain : 0.8;
-    this.play('sfx_jump_arrive', {
-      gain: gain * 0.7,
-      position: opts && opts.position || null,
-      rate: opts && opts.rate || 1,
-      critical: !!critical,
-    });
-  },
+  _playJumpArrivalLayer(opts, critical) { return uiHandlers._playJumpArrivalLayer(this, opts, critical); },
 
   // The music duck has one owner (scoreDirector). `_applySettings` stays the one writer of the level.
   _duckMusic(seconds, opts) { return duckMusic(this, seconds, opts); },
@@ -9975,168 +6876,9 @@ export const audio = {
 
   // Track positional loop voices toward their target's current position AND refresh every loop's
   // live audibility score. 20 Hz is plenty: this is the ranking the next steal reads.
-  _updateLoopPositions(now) {
-    const rt = this.rt;
-    const entities = this.state && this.state.entities;
-    if (!rt || !entities || typeof entities.get !== 'function') return;
-    const world = this.state.world;
-    const seq = world && world.frameOriginSeq;
-    const origin = world && world.frameOrigin;
-    if (originShiftReset(rt._audioOriginSeq, seq)) {
-      const prev = rt._audioOrigin;
-      const ox = Number(origin && origin.x);
-      const oz = Number(origin && origin.z);
-      const shifted = prev && Number.isFinite(ox) && Number.isFinite(oz);
-      const dx = shifted ? ox - prev.x : 0;
-      const dz = shifted ? oz - prev.z : 0;
-      for (const k in rt.loops) {
-        const voice = rt.loops[k];
-        if (!voice) continue;
-        voice._audioGainTarget = undefined;
-        voice._audioPanTarget = undefined;
-        // A stored fixed position is in frame-local coordinates too; carry it across the rebase.
-        if (shifted && voice.trackId == null && voice._loopPos) {
-          voice._loopPos.x += dx;
-          voice._loopPos.z += dz;
-        }
-      }
-      rt._audioOrigin = Number.isFinite(ox) && Number.isFinite(oz) ? { x: ox, z: oz } : null;
-    } else if (!rt._audioOrigin && origin
-      && Number.isFinite(Number(origin.x)) && Number.isFinite(Number(origin.z))) {
-      rt._audioOrigin = { x: Number(origin.x), z: Number(origin.z) };
-    }
-    if (Number.isFinite(Number(seq))) rt._audioOriginSeq = Number(seq);
-    const pp = this._playerPos();
-    _exactAudioOpts.playerId = this.state && this.state.playerId;
-    // One voice can be keyed twice for a frame; score each voice once.
-    const seen = rt._loopScanSeen || (rt._loopScanSeen = new Set());
-    seen.clear();
-    for (const k in rt.loops) {
-      const v = rt.loops[k];
-      if (!v || seen.has(v)) continue;
-      seen.add(v);
-      this._applyLoopPosition(v, rt, entities, pp, now);
-    }
-    for (const v of rt.loopVoices || []) {
-      if (!v || seen.has(v)) continue;
-      seen.add(v);
-      this._applyLoopPosition(v, rt, entities, pp, now);
-    }
-  },
+  _updateLoopPositions(now) { return fieldVoiceUpdates._updateLoopPositions(this, now); },
 
-  _applyLoopPosition(v, rt, entities, pp, now) {
-    if (!v) return;
-    // A loop already in its authored release must not have its gain re-targeted by this pass.
-    if (v._stopped) return;
-    const tracked = v.trackId != null;
-    let e = null;
-    if (tracked) {
-      e = v._trackOwnerGeneration != null
-        ? weaponOwnerForLife(this.state, v.trackId, v._trackOwnerGeneration) : entities.get(v.trackId);
-      if (e && !voiceInheritsOwner(v, e)) {
-        for (const k in rt.loops) {
-          if (rt.loops[k] !== v) continue;
-          this._endLoopVoice(v);
-          delete rt.loops[k];
-        }
-        return;
-      }
-      if (e && v._trackEntity == null) v._trackEntity = e;
-      if (!e || !e.pos || !Number.isFinite(e.pos.x) || !Number.isFinite(e.pos.z)) {
-        // The tracked entity is gone (destroyed or despawned across a boundary): a positional
-        // loop that can never be re-anchored would drone at its frozen gain forever. Release it,
-        // drop the map entry, and clear any stale desire flag so _frame cannot resurrect it.
-        for (const k in rt.loops) {
-          if (rt.loops[k] !== v) continue;
-          if (k.startsWith('beam_') && rt._wantBeam) {
-            delete rt._wantBeam[k.slice(5)];
-            if (rt._wantBeamLife) delete rt._wantBeamLife[k.slice(5)];
-          }
-          else if (k === 'mining') rt._wantMining = null;
-          this._endLoopVoice(v);
-          delete rt.loops[k];
-        }
-        return;
-      }
-    }
-    const pos = tracked ? e.pos : v._loopPos;
-    const envelope = Number.isFinite(v._fieldEnvelope) ? v._fieldEnvelope : 1;
-    const statusScale = Number.isFinite(v._statusScale) ? v._statusScale : 1;
-    const base = Number.isFinite(v._audibilityBase)
-      ? v._audibilityBase
-      : (Number(v._baseGain) || Number(v.callGain) || 0);
-    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) {
-      // A non-positional bed (station room tone, fuel alarm) is ranked by its authored level.
-      v.dist = 0;
-      v._audibility = Math.max(0, base * envelope * statusScale
-        * (v._audioResidencyActive === false ? 0 : 1));
-      return;
-    }
-    const d = Math.hypot(pos.x - pp.x, pos.z - pp.z);
-    v.dist = d;
-    let att = clamp(1 - (d - D_NEAR) / (D_FAR - D_NEAR), 0, 1); att *= att;
-    const needsExact = v._remoteEngine ? remoteEngineNeedsExactAudio : entityNeedsExactAudio;
-    const exact = !tracked || needsExact(e, _exactAudioOpts);
-    const preserveRemote = v.busName === 'ui' || v.busName === 'combat';
-    const floor = () => {
-      v._audibility = 0;
-      if (v._audioResidencyActive !== false) {
-        try { v.gain.gain.setTargetAtTime(0.0001, now, 0.05); } catch (_) {}
-        v._audioResidencyActive = false;
-        v._audioGainTarget = 0.0001;
-      }
-    };
-    if (!preserveRemote && exact !== true) { floor(); return; }
-    if (!preserveRemote && d > D_FAR) { floor(); return; }
-    if (preserveRemote && d > D_FAR) {
-      // Combat/UI loops skip the residency mute, so a beam carried past hearing would hold
-      // its node graph at the gain floor forever. Hold the floor briefly, then release it —
-      // want flags survive, and _frame re-arms through _startLoopVoice (a cheap no-op while
-      // still out of range) the moment the source crosses back inside hearing.
-      v._audibility = 0;
-      if (v._audioCulledSince == null) {
-        v._audioCulledSince = now;
-      } else if (now - v._audioCulledSince >= LOOP_HEARING_RELEASE_S) {
-        for (const k in rt.loops) {
-          if (rt.loops[k] !== v) continue;
-          this._endLoopVoice(v);
-          delete rt.loops[k];
-        }
-        return;
-      }
-      if (v._audioResidencyActive !== false) {
-        try { v.gain.gain.setTargetAtTime(0.0001, now, 0.05); } catch (_) {}
-        v._audioResidencyActive = false;
-        v._audioGainTarget = 0.0001;
-      }
-      return;
-    }
-    v._audioCulledSince = null;
-    v._audioResidencyActive = true;
-    const pan = cameraFramePan(pos.x, pp.x);
-    const t = now == null ? rt.ctx.currentTime : now;
-    const isWeaponLoop = v.role === 'weaponLoop'
-      || (v.busName === 'combat' && v.loop);
-    const priorityDuck = isWeaponLoop
-      ? (rt._priorityDuckWeapon == null ? 1 : rt._priorityDuckWeapon)
-      : 1;
-    const gainTarget = Math.max(0.0001, (v._baseGain || 0.3) * att * priorityDuck * envelope * statusScale);
-    v._audibility = Math.max(0, base * att * priorityDuck * envelope * statusScale);
-    if (!Number.isFinite(v._audioGainTarget) || Math.abs(v._audioGainTarget - gainTarget) > 1e-5) {
-      try { v.gain.gain.setTargetAtTime(gainTarget, t, 0.05); } catch (_) {}
-      v._audioGainTarget = gainTarget;
-    }
-    if (v._panner && (!Number.isFinite(v._audioPanTarget) || Math.abs(v._audioPanTarget - pan) > 1e-5)) {
-      try { v._panner.pan.setTargetAtTime(pan, t, 0.05); } catch (_) {}
-      v._audioPanTarget = pan;
-    }
-    if (v._remoteEngine && e) {
-      const playerEnt = this.state && this.state.playerId != null ? entities.get(this.state.playerId) : null;
-      const factor = dopplerFactor(pp, playerEnt && playerEnt.vel, e.pos, e.vel);
-      const baseRate = Number.isFinite(v.baseRate) ? v.baseRate : 1;
-      this._setVoiceRate(v, baseRate * factor);
-    }
-  },
+  _applyLoopPosition(v, rt, entities, pp, now) { return fieldVoiceUpdates._applyLoopPosition(this, v, rt, entities, pp, now); },
 
 
   /** Silence a pending voice that will never start, then disconnect its graph. */
@@ -10241,56 +6983,9 @@ export const audio = {
     }
   },
 
-  _onCommsPopup(p) {
-    if (!p) return;
-    const category = p.category || 'ambient';
-    const rt = this.rt, ctx = rt.ctx;
-    if (rt._lifecycleSuspended || !ctx || ctx.state !== 'running') return;
+  _onCommsPopup(p) { return uiHandlers._onCommsPopup(this, p); },
 
-    const now = ctx.currentTime;
-    const urgent = ['story', 'priority', 'danger', 'warning', 'alert'].includes(category);
-    // A burst of world chatter must not reserve seconds of future carrier noise or
-    // put an immediate danger warning at the tail of that backlog.
-    const startTime = urgent ? now : Math.max(now, rt._lastSquelchEndTime || 0);
-    if (!urgent && startTime > now + 0.24) return;
-    rt._lastSquelchEndTime = startTime + 0.12;
-
-    this._playSquelch(category, startTime);
-  },
-
-  _playSquelch(category, startTime) {
-    const rt = this.rt, ctx = rt.ctx;
-    if (!ctx) return;
-
-    let recipeId = 'sfx_squelch_ambient';
-    let critical = false;
-    if (category === 'story' || category === 'priority') {
-      recipeId = 'sfx_squelch_story';
-      critical = true;
-      this._applyPriorityCue({
-        id: `comms.${category}`,
-        importance: 0.9,
-        playerRelevance: 1,
-      });
-    } else if (category === 'danger' || category === 'warning' || category === 'alert') {
-      recipeId = 'sfx_squelch_danger';
-      critical = true;
-      // Danger/story comms own the ear briefly so weapon/UI one-shots cannot stack.
-      this._applyPriorityCue({
-        id: `comms.${category}`,
-        importance: 0.9,
-        playerRelevance: 1,
-      });
-    }
-
-    this.play(recipeId, { gain: 0.8, startTime, critical });
-    // The carrier lets go a beat after the squelch opens — the key-off tail sells the release.
-    this.play('sfx_comms_squelch_tail', {
-      gain: BARK_PUNCT.tailGain,
-      startTime: startTime + BARK_PUNCT.popupTailDelayS,
-      critical,
-    });
-  },
+  _playSquelch(category, startTime) { return uiHandlers._playSquelch(this, category, startTime); },
 
   // ---- engine and Line beds (elementaryVoices owns the bodies) ----
   // A step up in thrust speaks sfx_accel_transition from _updateEngineTier.
@@ -10334,257 +7029,31 @@ export const audio = {
     rt.brakeNoise = noise;
   },
 
-  _updateSlipstreamHiss() {
-    const rt = this.rt;
-    if (!rt || !rt.loops) return;
-    const slip = this.state && this.state.render && this.state.render.slipstream;
-    const active = !!(slip && slip.active) && !rt._paused;
-    if (!active) {
-      const current = rt.loops.slipstream;
-      if (current) {
-        this._endLoopVoice(current);
-        delete rt.loops.slipstream;
-      }
-      return;
-    }
-    const ctx = rt.ctx;
-    if (!ctx || ctx.state !== 'running') return;
-    let voice = rt.loops.slipstream;
-    if (!voice) {
-      voice = this._startLoopVoice('sfx_rcs_hiss', null, 0.12);
-      if (!voice) return;
-      voice.role = 'engineLoop';
-      voice.busName = 'engine';
-      rt.loops.slipstream = voice;
-    }
-    const intensity = Math.max(0, Math.min(1, Number(slip.intensity) || 0));
-    const targetGain = 0.03 + 0.1 * intensity;
-    if (voice.gain && voice.gain.gain) {
-      this._setParam(voice.gain.gain, targetGain, ctx.currentTime, 0.06);
-    }
-  },
+  _updateSlipstreamHiss() { return engineBedUpdates._updateSlipstreamHiss(this); },
 
   // nav:routeBrake marks the handoff commit — the same authored onset the input edge plays.
   // Pre-setting _brakeWasHeld keeps _updateBrakeHiss from stacking a second identical bite a
   // tick later when syncAutopilotInput raises actions.brake in the same window; the flag
   // rewrites to the live input every frame, so a follow-on onset still bites if the autopilot
   // waits. An already-held brake already sounded — nothing to add.
-  _onRouteBrake(p) {
-    const rt = this.rt;
-    if (!p || !rt || rt._brakeWasHeld) return;
-    rt._brakeWasHeld = true;
-    this.play('sfx_brake_bite', { gain: 0.7 });
-  },
+  _onRouteBrake(p) { return powersHandlers._onRouteBrake(this, p); },
 
-  _updateBrakeHiss(dt) {
-    const rt = this.rt, ctx = rt.ctx;
-    if (!ctx || rt._paused) return;
-    if (!rt.brakeGain) this._ensureBrakeHiss();
-    if (!rt.brakeGain) return;
-
-    const player = this.state.entities.get(this.state.playerId);
-    const speed = player && player.vel ? Math.hypot(player.vel.x, player.vel.z) : 0;
-    const actions = this.state.input && this.state.input.actions;
-    const braking = !!(actions && actions.brake) || !!(this.state.input && this.state.input.brake);
-    // U7: the brake's rising edge gets a one-shot bite — the bed below is the sustain, this is
-    // the onset. Exactly one cue per press.
-    if (braking && !rt._brakeWasHeld) {
-      this.play('sfx_brake_bite', { gain: 0.7 });
-    }
-    rt._brakeWasHeld = braking;
-
-    let decel = 0;
-    if (rt._prevSpeed !== undefined) {
-      decel = Math.max(0, rt._prevSpeed - speed) / Math.max(0.001, dt);
-    }
-    rt._prevSpeed = speed;
-
-    let targetGain = 0.0001;
-    if (braking && speed > 20) {
-      targetGain = Math.min(0.25, Math.max(0.04, decel * 0.04));
-    }
-
-    // setTargetAtTime is memoryless: re-issuing the same (target, timeConstant) from the curve's
-    // own current value reproduces the identical exponential, so a frame whose targets are
-    // unchanged may skip the write with no effect at all on the audible signal. Everything above
-    // — including `rt._prevSpeed` — still runs every frame, and a changed target is written on the
-    // very frame it appears, so a brake onset is never delayed, dropped or re-levelled.
-    const now = ctx.currentTime;
-    const rate = rt._bulletTimePitch || 1;
-    const cache = rt._bedTargetCache || (rt._bedTargetCache = Object.create(null));
-    if (rt.brakeNoise && rt.brakeNoise.playbackRate
-      && (cache.brakeNoiseNode !== rt.brakeNoise || cache.brakeRate !== rate)) {
-      cache.brakeNoiseNode = rt.brakeNoise;
-      cache.brakeRate = rate;
-      rt.brakeNoise.playbackRate.setTargetAtTime(rate, now, 0.05);
-    }
-    if (cache.brakeGainNode !== rt.brakeGain || cache.brakeGain !== targetGain) {
-      cache.brakeGainNode = rt.brakeGain;
-      cache.brakeGain = targetGain;
-      rt.brakeGain.gain.setTargetAtTime(targetGain, now, 0.05);
-    }
-  },
+  _updateBrakeHiss(dt) { return engineBedUpdates._updateBrakeHiss(this, dt); },
 
   _updateTetherCues() { return elementary.updateTetherCues(this); },
 
   /** Apply cue-priority envelope gains to continuous engine + weapon loops each frame. */
-  _updatePriorityDuckGains() {
-    const rt = this.rt;
-    if (!rt || !rt._priorityBus) return;
-    const nowMs = this._wallClockMs();
-    rt._priorityDuckEngine = rt._priorityBus.gainFor(rt._priorityEngineProbe, nowMs);
-    rt._priorityDuckWeapon = rt._priorityBus.gainFor(rt._priorityWeaponProbe, nowMs);
+  _updatePriorityDuckGains() { return musicHandoffUpdates._updatePriorityDuckGains(this); },
 
-    // Scale active beam/weapon loops without touching music/critical one-shots.
-    const wDuck = rt._priorityDuckWeapon;
-    if (rt.loops) {
-      for (const key in rt.loops) {
-        const v = rt.loops[key];
-        if (!v || !v.gain || !v.gain.gain) continue;
-        const isWeaponLoop = key.startsWith('beam_') || v.role === 'weaponLoop'
-          || (v.busName === 'combat' && v.loop);
-        // Tracked loops belong to _updateLoopPositions, which already composes
-        // _priorityDuckWeapon with the distance attenuation — a second writer on the same
-        // AudioParam would push the un-attenuated product and re-boost culled loops.
-        if (!isWeaponLoop || v.trackId != null) continue;
-        const base = v._baseGain != null ? v._baseGain : (v.callGain != null ? v.callGain : 0.5);
-        this._setParam(v.gain.gain, Math.max(0.0001, base * wDuck), rt.ctx.currentTime, 0.04);
-      }
-      for (const key in rt.loops) {
-        const v = rt.loops[key];
-        if (!v || !v.gain || !v.gain.gain || v.trackId != null || v.critical) continue;
-        const isWeaponLoop = key.startsWith('beam_') || v.role === 'weaponLoop'
-          || (v.busName === 'combat' && v.loop);
-        if (isWeaponLoop) continue;
-        if (!isPriorityDuckTarget({
-          busName: v.busName, role: v.role, loop: true, category: v.category, critical: v.critical,
-        })) continue;
-        const base = v._baseGain != null ? v._baseGain : (v.callGain != null ? v.callGain : 0.5);
-        this._setParam(v.gain.gain, Math.max(0.0001, base * wDuck), rt.ctx.currentTime, 0.04);
-      }
-    }
-  },
+  _updateSectorCues(now) { return musicHandoffUpdates._updateSectorCues(this, now); },
 
-  _updateSectorCues(now) {
-    const rt = this.rt, ctx = rt.ctx;
-    if (!ctx || this._isMuted()) return;
-
-    const currentSectorId = this.state.world && this.state.world.currentSectorId;
-    const sector = this.state.world && this.state.world.sectors && this.state.world.sectors[currentSectorId];
-    const targetClass = getPaletteClassName(sector);
-    
-    const docked = !!(rt._docked || (this.state.ui && this.state.ui.docked));
-
-    // Sound-only place accents opt out of generic captions; semantic anomaly evidence below
-    // keeps its authored caption. The same policy applies to machinery/traffic in _updatePlaceContext.
-    // Sector identity keeps its sparse bells/ticks/swells. The old always-on four-oscillator pad
-    // duplicated the adaptive music graph and was the audible startup drone, so it has no runtime
-    // route here.
-    if (!docked && !rt._paused) {
-      if (targetClass === 'core') {
-        if (ctx.currentTime - (rt._lastBellTime || 0) >= 45) {
-          rt._lastBellTime = ctx.currentTime;
-          this.play('sfx_core_bell', { gain: 0.25, captionOwned: true });
-        }
-      } else if (targetClass === 'fringe') {
-        const nextTickDelay = rt._nextRadioTickTime || 0;
-        if (ctx.currentTime >= nextTickDelay) {
-          rt._nextRadioTickTime = ctx.currentTime + 2.0 + Math.random() * 4.0;
-          this.play('sfx_fringe_tick', { gain: 0.15, captionOwned: true });
-        }
-      }
-      this._updateAnomalyEvidence();
-    }
-  },
-
-  _updateStationMurmur(now) {
-    const rt = this.rt, ctx = rt.ctx;
-    if (!ctx || !rt._docked || rt._paused) return;
-    if (this._motionReduced()) return;
-
-    if (now - (rt._lastMurmurTime || 0) >= 8 + Math.random() * 10) {
-      rt._lastMurmurTime = now;
-      this._playPAMurmur();
-    }
-  },
+  _updateStationMurmur(now) { return musicHandoffUpdates._updateStationMurmur(this, now); },
 
   /**
    * Restrained place accents: sparse station machinery when docked and quiet Helios traffic blips
    * in calm undocked flight. Silence discipline keeps both accents rare and finite.
    */
-  _updatePlaceContext(now) {
-    const rt = this.rt, ctx = rt.ctx;
-    if (!ctx || rt._paused || this._motionReduced()) return;
-    if (rt.threat != null && rt.threat >= 0.35) return; // combat owns the mix
+  _updatePlaceContext(now) { return musicHandoffUpdates._updatePlaceContext(this, now); },
 
-    if (rt._docked) {
-      if (now - (rt._lastMachineryAt || 0) >= 6 + Math.random() * 8) {
-        rt._lastMachineryAt = now;
-        this.play('sfx_station_machinery', { gain: 0.12, captionOwned: true });
-      }
-      return;
-    }
-
-    const sectorId = this.state.world && this.state.world.currentSectorId;
-    const isHelios = sectorId && String(sectorId).includes('helios');
-    if (!isHelios) return;
-    if (rt.musicState === 'combat' || rt.musicState === 'tense') return;
-
-    if (now - (rt._lastTrafficBlipAt || 0) >= 14 + Math.random() * 18) {
-      rt._lastTrafficBlipAt = now;
-      this.play('sfx_traffic_blip', { gain: 0.08, rate: 0.9 + Math.random() * 0.25, captionOwned: true });
-    }
-  },
-
-  _playPAMurmur() {
-    const rt = this.rt, ctx = rt.ctx;
-    if (!ctx) return;
-
-    const syllables = 4 + Math.floor(Math.random() * 5);
-    let time = ctx.currentTime;
-    // Helios PA sits slightly brighter (still unintelligible).
-    const sectorId = this.state.world && this.state.world.currentSectorId;
-    const isHelios = sectorId && String(sectorId).includes('helios');
-    const base = isHelios ? 390 : 350;
-    const peak = isHelios ? 0.012 : 0.015;
-
-    for (let i = 0; i < syllables; i++) {
-      const freq = base + Math.random() * 250;
-      const dur = 0.08 + Math.random() * 0.12;
-      
-      const o = ctx.createOscillator();
-      o.type = 'sine';
-      o.frequency.value = freq;
-
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.value = isHelios ? 700 : 600;
-      filter.Q.value = 2.0;
-
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0.0001, time);
-      g.gain.linearRampToValueAtTime(peak, time + 0.01);
-      g.gain.setValueAtTime(peak, time + dur - 0.01);
-      g.gain.exponentialRampToValueAtTime(0.0001, time + dur);
-
-      o.connect(filter);
-      filter.connect(g);
-      g.connect(rt.ambientBus);
-
-      try {
-        o.start(time);
-        o.stop(time + dur + 0.02);
-      } catch (_) {}
-
-      o.onended = () => {
-        try {
-          o.disconnect();
-          filter.disconnect();
-          g.disconnect();
-        } catch (_) {}
-      };
-
-      time += dur + 0.03;
-    }
-  },
+  _playPAMurmur() { return musicHandoffUpdates._playPAMurmur(this); },
 };

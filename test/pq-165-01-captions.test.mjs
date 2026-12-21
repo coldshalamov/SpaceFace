@@ -61,7 +61,9 @@ test(`seed ${SEED}: cue table for well/taut/telegraph honours audioCues`, () => 
   assert.equal(audioCueCaption('well', false), null);
   assert.equal(audioCueCaption('taut', false), null);
   assert.equal(audioCueCaption('telegraph', false), null);
-  const audioSrc = readFileSync(join(ROOT, 'src/audio/audioSystem.js'), 'utf8');
+  // The cues are raised where their events are heard: the tether voice and the encounter handler.
+  const audioSrc = ['src/audio/audioSystem.js', 'src/audio/elementaryVoices.js', 'src/audio/handlers/bosses.js']
+    .map((file) => readFileSync(join(ROOT, file), 'utf8')).join('\n');
   for (const kind of ['well', 'taut', 'telegraph']) {
     assert.ok(audioSrc.includes(`_playAccessibilityCue('${kind}'`), `${kind} cue must be wired`);
     const recipeId = ACCESSIBILITY_AUDIO_CUE_TABLE[kind].recipeId;
