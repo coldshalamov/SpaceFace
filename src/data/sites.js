@@ -214,7 +214,7 @@ export const SITE_MACHINES = [
   {
     id: 'sm_charge_press',
     name: 'Charge Press',
-    short: 'Press',
+    short: 'Charge Press',
     verb: 'fabricate',
     ladder: null,
     desc: 'Casts bore-charge pucks from metals and fuel cells. Pressed stock lives on this rock — the rig spends it before it ever bills the wallet.',
