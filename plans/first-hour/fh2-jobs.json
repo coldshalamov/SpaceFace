@@ -6935,6 +6935,8 @@
   },
   {
     "id": "fh2-engine-render-fence-delete",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): superseded by the TIME program. Its own design (main's DisplayClock picks the presented moment) was itself deleted by TIME-10; every presenter now reads the one frame record (TIME-9 to TIME-14 landed), and snapshotFence.js is down from 2,187 lines to a 146-line reader of the record's bracket. Nothing here is left for a builder."],
+    "supersededBy": "TIME-10",
     "board": "engine",
     "title": "One moment per frame: the snapshot fence is deleted",
     "area": "engine-render",
