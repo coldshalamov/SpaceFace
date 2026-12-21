@@ -9,6 +9,7 @@ import { missionObjectiveOps } from '../src/systems/missionObjectiveOps.js';
 import { missionSpawningOps } from '../src/systems/missionSpawningOps.js';
 import { registryContactReadout } from '../src/ui/sim/missionRecap.js';
 import { story } from '../src/systems/story.js';
+import { GRAFFITI } from '../src/data/narrative.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { combat as combatProto, makeEnemySpawnSpec } from '../src/systems/combat.js';
@@ -88,7 +89,7 @@ test('Registry guidance discloses living target and real proximity',()=>{
 });
 
 test('aftermath preserves living witness versus sealed force case, once',()=>{
- for(const outcome of ['custody','force']){const events=[];const h={state:{story:{flags:{}}},bus:{emit:(n,p)=>events.push({n,p})},_showGraffiti(){},_fireComms:p=>events.push({n:'comms',p})};story._onElroyResolved.call(h,{entityId:2,outcome});story._onElroyResolved.call(h,{entityId:2,outcome});assert.equal(events.filter(e=>e.n==='comms').length,1);assert.match(events.find(e=>e.n==='comms').p.text,outcome==='custody'?/living witness/:/Case sealed/);}
+ for(const outcome of ['custody','force']){const events=[];const retained=[];const h={state:{story:{flags:{}}},bus:{emit:(n,p)=>events.push({n,p})},_showGraffiti(){},_retainElroyAirlock:(line,o)=>retained.push({line,o}),_fireComms:p=>events.push({n:'comms',p})};story._onElroyResolved.call(h,{entityId:2,outcome});story._onElroyResolved.call(h,{entityId:2,outcome});assert.equal(events.filter(e=>e.n==='comms').length,1);assert.match(events.find(e=>e.n==='comms').p.text,outcome==='custody'?/living witness/:/Case sealed/);assert.equal(retained.length,1);assert.equal(retained[0].line,outcome==='custody'?GRAFFITI.THIRD_TAG_MEANS_SURVIVOR:GRAFFITI.THEY_WERE_CARRYING_MEDICINE);assert.equal(retained[0].o,outcome);}
 });
 
 test('current preview receipt also admits standard Elroy at T0 without a grant',()=>{const h=fixture(0,'preview');assert(h.latch());assert.equal(h.target.radius,12);assert.equal(h.target.mass,16);assert.equal(h.state.rockCore.tier,0);});

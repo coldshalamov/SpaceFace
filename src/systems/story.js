@@ -25,6 +25,7 @@
 //     ambientTimerS: number,                           // time until next ambient comms
 //     rngSeed: uint32,                                  // serialized narrative/ambient RNG stream
 //     scheduled: [{ at, kind, ... }],                   // deterministic sim-time narrative queue
+//     elroyAirlockPending: { line, where, beat, outcome },        // Elroy wall retained for next dock (absent until retained)
 //     graffitiShown: { <where:line>: true },           // dedupe (bulkhead graffiti can re-show per beat)
 //     endgameChoice: null | 'A'|'B'|'C'|'D'|'E',       // which ending the player took (null until chosen)
 //     endgameOffered: false,                           // B7 choice has been presented
@@ -146,6 +147,38 @@ const LEGACY_RESERVED_COMMS_ID = /^(?:ending_station_[A-E]_.+|ending_return_[A-E
 function scheduledOrSeenComms(storyState, id) {
   return storyState.seenComms?.[id]
     || storyState.scheduled?.some((event) => event?.kind === 'comms' && event.id === id);
+}
+
+// Sim-seconds the force-Elroy bulkhead line keeps the ship's bulkhead before Book 3's
+// bulkhead writing replaces it — the same 8 s the airlock hold gives a place line.
+const ELROY_THIRD_TAG_HOLD_S = 8;
+
+// The outcome airlock wall is retained in story state for delivery at the next dock:
+// the in-flight airlock showing expires after seconds, the wall must not.
+function normalizeElroyAirlockPending(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (raw.line !== GRAFFITI.THEY_WERE_CARRYING_MEDICINE
+      && raw.line !== GRAFFITI.THIRD_TAG_MEANS_SURVIVOR) return null;
+  return {
+    line: raw.line,
+    where: 'airlock',
+    beat: 2,
+    outcome: raw.outcome === 'custody' || raw.outcome === 'force' ? raw.outcome : null,
+  };
+}
+
+// Saves taken just after entering Book 2 under the former design carry its delayed
+// Elroy graffiti in the scheduled queue. Those lines now answer the writ itself, so a
+// restored queue must never fire them ahead of the resolution.
+const OBSOLETE_ELROY_GRAFFITI_LINES = new Set([
+  GRAFFITI.THEY_WERE_CARRYING_MEDICINE,
+  GRAFFITI.ELROY_THIRD_TAG,
+  GRAFFITI.THIRD_TAG_MEANS_SURVIVOR,
+]);
+
+function discardObsoleteElroyGraffiti(scheduled) {
+  return scheduled.filter((event) => !(event && event.kind === 'graffiti'
+    && OBSOLETE_ELROY_GRAFFITI_LINES.has(event.line)));
 }
 
 export const story = {
@@ -378,8 +411,11 @@ export const story = {
     if (fromIndex === 0 && toIndex === 1) {
       this._fireB0CompletionDevices();
     }
-    // Keep the medicine backstop for force and older saves without an outcome.
+    // Keep the medicine backstop for force and older saves without an outcome. The wall
+    // is retained for the next dock either way; in the live route the writ resolution
+    // already retained its outcome line, so this only fills saves that never resolved.
     if (fromIndex === 2 && toIndex === 3 && s.flags && s.flags.elroy_outcome !== 'custody') {
+      this._retainElroyAirlock(GRAFFITI.THEY_WERE_CARRYING_MEDICINE, s.flags.elroy_outcome || null);
       this._showGraffiti(GRAFFITI.THEY_WERE_CARRYING_MEDICINE, 'airlock', 2);
     }
     const content = BEAT_CONTENT[toIndex];
@@ -412,6 +448,17 @@ export const story = {
     for (const g of (content.graffiti || [])) {
       if (g.delayS) {
         this._scheduleNarrative(g.delayS, {
+          kind: 'graffiti',
+          line: g.line,
+          where: g.where,
+          beat: toIndex,
+          author: g.author,
+        });
+      } else if (fromIndex === 2 && toIndex === 3 && g.where === 'bulkhead'
+          && s.flags && s.flags.elroy_outcome === 'force' && s.flags.elroyTagResolved) {
+        // Book 3 takes over the bulkhead — but the third-tag line was written there
+        // moments ago in the same resolution. Let it stand its hold first.
+        this._scheduleNarrative(ELROY_THIRD_TAG_HOLD_S, {
           kind: 'graffiti',
           line: g.line,
           where: g.where,
@@ -659,6 +706,15 @@ export const story = {
   // =========================================================================================
   // GRAFFITI
   // =========================================================================================
+  // Retain the outcome airlock wall for delivery at the next dock. First retention
+  // wins: the writ resolution's own outcome must never be overwritten by the
+  // Book 3 backstop in the same beat advance.
+  _retainElroyAirlock(line, outcome) {
+    const s = this.state && this.state.story;
+    if (!s || normalizeElroyAirlockPending(s.elroyAirlockPending)) return;
+    s.elroyAirlockPending = normalizeElroyAirlockPending({ line, outcome });
+  },
+
   _showGraffiti(line, where, beat, author) {
     if (!line) return;
     const s = this.state.story;
@@ -677,6 +733,19 @@ export const story = {
     const s = this.state.story;
     if (!s) return;
     s.flags = s.flags || {};
+    // The retained Elroy wall meets the pilot at this airlock, ahead of the current
+    // beat's place graffiti, and is spent by the delivery.
+    if (s.elroyAirlockPending) {
+      const elroyAirlock = normalizeElroyAirlockPending(s.elroyAirlockPending);
+      delete s.elroyAirlockPending;
+      if (elroyAirlock) {
+        if (s.graffitiShown) s.graffitiShown[`airlock:${elroyAirlock.line}`] = true;
+        this.bus.emit('graffiti:show', {
+          line: elroyAirlock.line, where: 'airlock', beat: elroyAirlock.beat,
+          author: null, dockedStationId: stationId,
+        });
+      }
+    }
     const content = BEAT_CONTENT[s.beatIndex];
     // Suppress giant opening dock graffiti around Helios in Act I (beat 0). Once B0 delivers the
     // 47-A sample and advances to beat 1+, beat airlock lines resume normally.
@@ -742,9 +811,12 @@ export const story = {
     });
     if (outcome === 'custody') {
       this._showGraffiti(GRAFFITI.THIRD_TAG_MEANS_SURVIVOR, 'airlock', 2);
+      this._retainElroyAirlock(GRAFFITI.THIRD_TAG_MEANS_SURVIVOR, 'custody');
     } else {
       this._showGraffiti(GRAFFITI.THEY_WERE_CARRYING_MEDICINE, 'airlock', 2);
       this._showGraffiti(GRAFFITI.ELROY_THIRD_TAG, 'bulkhead', 2);
+      this._retainElroyAirlock(GRAFFITI.THEY_WERE_CARRYING_MEDICINE,
+        typeof outcome === 'string' ? outcome : null);
     }
     // Soft after-action log — Thread B light; not tutorial-highlighted.
     this._fireComms({
@@ -1988,8 +2060,12 @@ export const story = {
         line, where: 'bulkhead', beat: s.beatIndex, author: hull?.graffitiLine ? hull.graffitiAuthor || null : null,
       });
     } else if (content) {
+      // A deferred Book 3 bulkhead takeover is waiting out the third-tag hold; a
+      // sector crossing inside that window must not repaint over the line early.
+      const thirdTagHold = (s.beatIndex | 0) === 3 && Array.isArray(s.scheduled)
+        && s.scheduled.some((e) => e && e.kind === 'graffiti' && e.where === 'bulkhead' && e.beat === 3);
       for (const g of (content.graffiti || [])) {
-        if (g.where === 'bulkhead') this.bus.emit('graffiti:show', { line: g.line, where: 'bulkhead', beat: s.beatIndex });
+        if (g.where === 'bulkhead' && !thirdTagHold) this.bus.emit('graffiti:show', { line: g.line, where: 'bulkhead', beat: s.beatIndex });
       }
     }
     // Ashfall Reach: the late-game "long-form transmission" popup persists until the player visits.
@@ -2267,6 +2343,12 @@ export const story = {
   _onLoaded() {
     this._ensureState();
     const s = this.state.story;
+    // Old saves can carry Book 2's former delayed Elroy graffiti in the queue.
+    // Discard it here, before the restored queue pumps: the lines now answer
+    // the writ resolution itself, never the calendar.
+    if (Array.isArray(s.scheduled)) {
+      s.scheduled = discardObsoleteElroyGraffiti(s.scheduled);
+    }
     // Older saves marked these notices seen at enqueue. A retained row means the
     // notice was still waiting for delivery. Keep markers for notices with no row.
     for (const event of s.scheduled) {
@@ -2306,6 +2388,7 @@ export const story = {
       s.ambientTimerS = 0;
       s.rngSeed = hash32(state.meta && state.meta.seed, 'story');
       s.scheduled = [];
+      delete s.elroyAirlockPending;
       s.graffitiShown = {};
       s.endgameChoice = null;
       // Clear only narrative-owned disposition flags. Missions still owns quest/new-world reset.
@@ -2343,6 +2426,10 @@ export const story = {
       if (typeof s.ambientTimerS !== 'number') s.ambientTimerS = 0;
       if (!Number.isFinite(s.rngSeed) || (s.rngSeed >>> 0) === 0) s.rngSeed = hash32(state.meta && state.meta.seed, 'story');
       if (!Array.isArray(s.scheduled)) s.scheduled = [];
+      // Absence-preserving: saves that never resolved Elroy carry no such key.
+      const elroyPending = normalizeElroyAirlockPending(s.elroyAirlockPending);
+      if (elroyPending) s.elroyAirlockPending = elroyPending;
+      else delete s.elroyAirlockPending;
       if (!s.graffitiShown) s.graffitiShown = {};
       if (s.endgameChoice == null) s.endgameChoice = null;
       if (!s.endgameOffered) s.endgameOffered = false;
@@ -2410,7 +2497,13 @@ export const story = {
       if (carried.seenComms) s.seenComms = Object.assign({}, carried.seenComms);
       if (Array.isArray(carried.ambientQueue)) s.ambientQueue = carried.ambientQueue.slice();
       if (typeof carried.ambientTimerS === 'number') s.ambientTimerS = carried.ambientTimerS;
-      s.scheduled = Array.isArray(carried.scheduled) ? carried.scheduled.slice() : [];
+      s.scheduled = discardObsoleteElroyGraffiti(
+        Array.isArray(carried.scheduled) ? carried.scheduled.slice() : []);
+      // The carried save is authoritative: a retained wall comes across, an absent
+      // or malformed one clears any stale retention from the previous captain.
+      const carriedElroyPending = normalizeElroyAirlockPending(carried.elroyAirlockPending);
+      if (carriedElroyPending) s.elroyAirlockPending = carriedElroyPending;
+      else delete s.elroyAirlockPending;
       if (carried.graffitiShown) s.graffitiShown = Object.assign({}, carried.graffitiShown);
       // The carried save is authoritative, not a union with the previously played captain.
       // In particular, explicit null/false and absent legacy fields must clear stale dispositions.
