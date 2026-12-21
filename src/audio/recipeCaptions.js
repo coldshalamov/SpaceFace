@@ -15,7 +15,15 @@ const RECEIPT_CAPTIONED = new Set([
   'sfx_field_deploy_well', 'sfx_field_deploy_repulsor', 'sfx_field_deploy_cone',
   'sfx_field_deploy_skim', 'sfx_field_deploy_seed',
   'sfx.shieldHit', 'sfx.armorHit', 'sfx.hullHit', 'sfx.shieldBreak', 'sfx_explosion_small', 'sfx.killConfirmed',
+  // The soft mechanical drop is intentionally wordless.
+  'sfx_rope_drop',
 ]);
+
+const ROPE_CAPTIONS = Object.freeze({
+  sfx_rope_launch: 'The Rope flings you clear.',
+  sfx_rope_snag_clear: 'The Rope slips free.',
+  sfx_rope_ratchet: 'The winch catches.',
+});
 
 // fh2-feel-verbs-hero-sound-recipes: the hero voices read for a sound-off player. Each row's `event`
 // is the presentation event that draws its visual twin (data/audioRecipes.js `twin`).
@@ -78,6 +86,11 @@ export function emitAdmittedRecipeCaption(owner, recipeId, recipe, opts, busName
   const listener = player?.pos ? { ...player.pos, rot: player.rot } : null;
   let caption = captionForGameplayRecipe(recipeId, recipe, { position: opts?.position, listener });
   if (!caption) return null;
+  const rope = ROPE_CAPTIONS[recipeId];
+  if (rope) {
+    caption = Object.freeze({ ...caption, baseText: rope, authored: true,
+      text: formatCaptionText(rope, caption.clock) });
+  }
   const hero = HERO_RECIPE_CAPTIONS[recipeId];
   if (hero) {
     caption = Object.freeze({ ...caption, baseText: hero.text, authored: true, urgency: hero.urgency, event: hero.event,

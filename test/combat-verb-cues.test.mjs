@@ -13,6 +13,8 @@ import assert from 'node:assert/strict';
 
 import { RECIPES } from '../src/data/audioRecipes.js';
 import { COMBAT_VERB_CUES, COMBAT_VERB_IDS, combatVerbRecipe } from '../src/audio/combatVerbCues.js';
+import { tetherGameplay } from '../src/systems/tetherGameplay.js';
+import { handlineSenseLine } from '../src/ui/stuntCallout.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { audio, AUDIO_RECIPE_BY_ID } from '../src/audio/audioSystem.js';
@@ -142,6 +144,60 @@ test('hit-answer harness: every combat verb emit counts a play of its mapped rec
       emit(h);
       assert.ok(h.played.slice(before).includes(recipeId),
         `${verbId}: its emit must reach play('${recipeId}') — got ${h.played.slice(before).join(', ') || 'nothing'}`);
+    }
+  } finally {
+    h.restore();
+  }
+});
+
+test('a slack rating arriving before the worker cut cannot play the fallback snap', () => {
+  const h = bootHitAnswerHarness();
+  try {
+    h.bus.emit('tether:releaseRated', { deliberate: true, classification: 'messy', slackDrop: true });
+    h.bus.emit('tether:cut', { speed: 150, launchDv: 0, slackDrop: true });
+    assert.deepEqual(h.played, ['sfx_rope_drop']);
+  } finally {
+    h.restore();
+  }
+});
+
+test('only hauling a snag free rings and says LINE CLEAR, ending a snagged line stays quiet', () => {
+  const h = bootHitAnswerHarness();
+  try {
+    h.state.entityList.push(h.player, h.rock);
+    const rope = Object.create(tetherGameplay);
+    rope.bus = h.bus;
+    const target = { id: 'tow', pos: { x: 100, z: 0 }, radius: 4 };
+    const line = { id: 'rope', targetId: target.id, restLength: 80 };
+    const names = [];
+    h.bus.on('tether:snagCleared', p => names.push(handlineSenseLine('tether:snagCleared', p)?.name));
+    for (const ended of [true, false]) {
+      h.rock.pos.x = 94;
+      for (let i = 0; i < 30; i++) rope._updateSnag(h.state, h.player, target, line, -1);
+      assert.ok(h.played.includes(combatVerbRecipe('tether:snagged')));
+      h.played.length = 0;
+      h.rock.pos.x = 400;
+      for (let i = 0; i < 10; i++) rope._updateSnag(h.state, h.player, target, ended ? null : line, -1);
+      assert.deepEqual(h.played, ended ? [] : ['sfx_rope_snag_clear']);
+    }
+    assert.deepEqual(names, [undefined, 'LINE CLEAR']);
+  } finally {
+    h.restore();
+  }
+});
+
+test('the winch, creak and pump each have a single playback owner', () => {
+  const h = bootHitAnswerHarness();
+  try {
+    h.state.player.tether = { active: true, phase: 'loaded', load: 0.6, targetId: h.rock.id };
+    for (const [event, payload] of [
+      ['tether:strain', { ratio: 0.01 }],
+      ['tether:reel', { actorId: h.player.id, before: 120, after: 119 }],
+      ['tether:reelPump', {}],
+    ]) {
+      h.played.length = 0;
+      h.bus.emit(event, payload);
+      assert.deepEqual(h.played, [combatVerbRecipe(event)], event);
     }
   } finally {
     h.restore();

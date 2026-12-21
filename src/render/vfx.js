@@ -976,8 +976,7 @@ const TETHER_RELEASE_FADE_RATE = 3.5;   // /s — clean release fades out quickl
 const TETHER_SNAP_FADE_RATE = 2.6;      // /s — a break holds long enough to show its recoil
 const TETHER_SNAP_WHIP_S = 0.30;        // seconds of violent recoil after a break
 const TETHER_LOAD_SHIVER_WU = 0.52;     // peak lateral shiver at full presentation load (~10 px)
-// Travel time per leg of the latch pulse, measured on the displayed cable.
-const TETHER_LATCH_WAVE_S = 0.42;
+const TETHER_LATCH_WAVE_S = 0.08;
 // Where the load ramp switches from "working" to "fighting". tether.load is a phase-floored
 // presentation signal (tetherGameplay LOAD_BASE_BY_PHASE): slack 0 / capture 0.35 / loaded 0.55 /
 // overload 0.9. Measured with scripts/probe-tether-visual-drive.mjs (640-mass rock, full main
@@ -3077,6 +3076,7 @@ export const vfx = {
     };
 
     add('tether:attached', (p) => this._onTetherLatch(p));
+    add('tether:cut', (p) => this._onRopeLaunch(p));
     add('tether:released', (p) => this._onTetherRelease(p));
     add('tether:releaseRated', (p) => this._onTetherReleaseRated(p));
     add('tether:broken', (p) => { this._onTetherSnap(p); this._onArcadeCausalReceipt('tether:broken', p); });
@@ -7466,24 +7466,39 @@ export const vfx = {
   },
 
   // -------------------------------------------------------------------------
-  // Tether cable (GDD §4.3): the player-facing read of the massline. A segmented additive ribbon
-  // between the ship's nose and the latched target. Bows with slack and runs a decaying
-  // traveling wave for the first beat after latch (the "whip"). Cut = quick fade;
-  // break = spark burst at both ends (tether:broke). Pure cosmetics — never touches sim state.
+  // The launch impulse follows pilot velocity, even when the nose is pointed
+  // across the orbit. The streak quad is centred, so put its head at the stern.
+  _onRopeLaunch(p) {
+    if (!(p?.launchDv > 0) || !this._leanEffects) return;
+    const policy = resolveMasslineAccessibilityPolicy(this.state.settings);
+    if (!policy.animateMotion) return;
+    const ship = this._ent(this.state.playerId);
+    const vx = p.velocity?.x, vz = p.velocity?.z;
+    const speed = Math.hypot(vx, vz);
+    if (!ship?.alive || !ship.pos || !Number.isFinite(speed) || speed <= 0) return;
+    const stern = this._wakeTrailSocketWorldPose(ship);
+    const back = (ship.radius || 4) * 0.85;
+    const x = stern?.x ?? ship.pos.x - Math.cos(ship.rot || 0) * back;
+    const z = stern?.z ?? ship.pos.z - Math.sin(ship.rot || 0) * back;
+    const dx = vx / speed, dz = vz / speed;
+    const length = Math.min(62, 18 + p.launchDv * 0.4);
+    this._spawnProjectileTrailStreak(x - dx * length * 0.5, stern?.y ?? 0.4, z - dz * length * 0.5,
+      0.30, Math.max(2, back * 0.7), length, policy.opacityScale, '#cbfaff',
+      dx * (speed + p.launchDv), dz * (speed + p.launchDv), dx, dz, 1);
+  },
+
+  // Tether cable. All three strands follow one displayed centreline.
   // -------------------------------------------------------------------------
   _initTetherCable() {
     if (!this._scene) return;
-    // Resident cable surface. The span count is chosen per frame from the curve's own sampling
-    // error (masslinePresentation resolveMasslineCableProfile), so a quiet or reduced-motion line
-    // draws 6 spans and a worked one draws 32-48 - which is where the old fixed 24 was
-    // under-sampling its own load shiver into the jagged read its comment set out to avoid.
+    // The curve's sampling error and strand pitch set the resident surface's draw range.
     const core = createMasslineRibbonSurface(MASSLINE_CABLE_SEGMENT_CAPACITY);
     const sheath = createMasslineRibbonSurface(MASSLINE_CABLE_SEGMENT_CAPACITY);
     const collars = createMasslineCollarSurface(MASSLINE_CABLE_COLLAR_COUNT);
     const centerline = createMasslineCenterline(MASSLINE_CABLE_SEGMENT_CAPACITY);
     const geo = core.geometry;
 
-    // Fray: three strands that peel off a rope at the edge of its envelope (resolveMasslineFray).
+    // The same three strands that form the braid peel apart at the snap limit.
     // One shared material, three resident ribbons, one scratch centreline - all built once here.
     const strandMat = createMasslineRibbonMaterial({
       name: 'sf-tether-strands',
@@ -7518,6 +7533,10 @@ export const vfx = {
     mesh.frustumCulled = false;
     mesh.renderOrder = 10;
     mesh.visible = false;
+    const pulse = createTetherAnchorCore();
+    pulse.material.color.set(0xffffff);
+    pulse.visible = false;
+    mesh.add(pulse);
     this._scene.add(mesh);
 
     const glowGeo = sheath.geometry;
@@ -7614,7 +7633,7 @@ export const vfx = {
     });
 
     this._tetherCable = {
-      mesh, glow, band, anchorCore, SEG: MASSLINE_CABLE_SEGMENT_CAPACITY, BANDS,
+      mesh, glow, band, anchorCore, pulse, SEG: MASSLINE_CABLE_SEGMENT_CAPACITY, BANDS,
       core, sheath, collars, centerline,
       strands, strandMat,
       strandLine: createMasslineCenterline(MASSLINE_CABLE_SEGMENT_CAPACITY),
@@ -10060,6 +10079,7 @@ export const vfx = {
 
     if (live && (!cable.wasActive || identityChanged)) {
       cable.latchAge = 0; cable.snapAge = 999; cable.fade = 1;
+      cable.loadSmooth = cable.strainSmooth = cable.reelGlow = cable.windowGlow = 0;
       cable.fadeRate = TETHER_RELEASE_FADE_RATE;
       cable.lastSourceId = sourceId;
       cable.lastTargetId = targetId;
@@ -10136,7 +10156,6 @@ export const vfx = {
       const attachment = this.state.combat?.attachments?.byId?.[attachmentId];
       cable.redMix = resolveMasslineCableRedMix(tether, attachment, remote ? remoteTether : playerTether);
     }
-    this._ctmp.lerpColors(this._tetherColorCool, this._tetherColorHot, cable.redMix);
 
     // Phase and swing energy still animate the cable even when the rated load is tiny.
     const strain = Math.max(0, Math.min(1.5, (tether && tether.strain) || 0));
@@ -10173,7 +10192,11 @@ export const vfx = {
     const whipAmp = whipEnv * Math.min(chord * (snapping ? 0.52 : 0.28), snapping ? 52 : 26)
       * masslineA11y.motionAmplitudeScale;
 
-    const l = Math.min(1, Math.max(cable.loadSmooth, cable.strainSmooth));
+    const l = Math.min(1, Math.max(cable.loadSmooth, cable.strainSmooth, cable.redMix));
+    // A working pull goes white. Only the actual break envelope can make it red.
+    const white = Math.min(1, l / 0.55);
+    this._ctmp.lerpColors(this._tetherColorCool, this._tetherColorWhite, white * white * white)
+      .lerp(this._tetherColorHot, cable.redMix);
     const lineVisual = readLineVisualProfile(this.state, this._lineVisualScratch ||= {});
     const reelTarget = tether && tether.reeling ? Math.max(0, Math.min(1, tether.reelStrength || 0)) : 0;
     cable.reelGlow += (reelTarget - cable.reelGlow) * (1 - Math.exp(-(reelTarget > cable.reelGlow ? 11 : 6) * Math.max(0, dt || 0)));
@@ -10215,23 +10238,21 @@ export const vfx = {
       // PIC-13: stored swing energy lights the rope, so a loaded whip reads before it snaps.
       glow: whipGlow,
       whip: visualWhip,
-      // Halfway is the loaded hitch. Reduced transients stay at the spent endpoint.
-      latchWave: transientScale > 0.01
-        ? Math.min(1, cable.latchAge / (2 * TETHER_LATCH_WAVE_S))
-        : 1,
+      // The travelling white contact below replaces the shader's out-and-back wave.
+      latchWave: 1,
       // The shared shader adds orange on overload and white on reel. Keep reel
       // legible through pulse speed and light, with no competing colour ramp.
       pulseSpeed: masslineA11y.animatePulse
         ? 2.8 + l * 1.4 + cable.reelGlow * 4.8 + cableRadiance.coreWhite * 1.2
         : 0,
-      intensity: cableRadiance.core * (1 + cable.windowGlow * 0.35) * radiance * masslineA11y.radianceScale,
+      intensity: cableRadiance.core * (0.38 + l * 0.46 + cable.windowGlow * 0.25) * radiance * masslineA11y.radianceScale,
       opacity: 0.9 * cable.fade * masslineA11y.opacityScale,
     };
     updateEnergyMaterial(cable.mesh.material, ribbonFrame);
     updateEnergyMaterial(cable.glow.material, {
       ...ribbonFrame,
       intensity: cableRadiance.sheath * radiance * masslineA11y.radianceScale,
-      opacity: (0.08 + 0.04 * l + visualWhip * 0.05) * cable.fade * masslineA11y.opacityScale,
+      opacity: (0.24 + 0.22 * l + visualWhip * 0.05) * cable.fade * masslineA11y.opacityScale,
     });
     updateEnergyMaterial(cable.band.material, {
       ...ribbonFrame,
@@ -10270,6 +10291,15 @@ export const vfx = {
     const profile = resolveMasslineCableProfile(profileInput, cable.profile);
     applyBolusCableProfile(profile, bolusStyle);
     applyLineClassCableProfile(profile, lineVisual);
+    // Apply after the zoom floor. Keep the ferrules fitted and sample at
+    // least eight stations per turn even on a perfectly straight cable.
+    const fray = resolveMasslineFray(l, snapping, cable.fray);
+    profile.segments = Math.max(profile.segments, fray.turns * 8);
+    const girth = 3 * (1 + 0.65 * l);
+    profile.coreHalfWidth *= girth;
+    profile.sheathHalfWidth *= girth;
+    profile.collarCrownHalfWidth *= girth;
+    profile.collarLipHalfWidth *= girth;
 
     const curve = cable.curveFrame;
     curve.ax = ax; curve.az = az;
@@ -10286,6 +10316,16 @@ export const vfx = {
     curve.shiverPhase = shiverPhase;
     curve.shiverPhaseFast = shiverPhaseFast;
     writeMasslineCenterline(cable.centerline, curve);
+    const travel = cable.latchAge / TETHER_LATCH_WAVE_S;
+    cable.pulse.visible = live && travel <= 1 && masslineA11y.animatePulse;
+    if (cable.pulse.visible) positionRopePulse(cable, 1 - travel);
+    if (live) {
+      // Short leases on the existing scene light pool. Lift both lights
+      // clear of the fittings so the adjacent hull plates catch the colour.
+      const power = (36 + 74 * l) * masslineA11y.radianceScale / EVENT_LIGHT_GAIN;
+      this._sustainEffect('rope-collar', ax, endpoints.ay + 5, az, this._ctmp, power, 15, 0.74, sourceId);
+      this._sustainEffect('rope-hook', bx, endpoints.by + 5, bz, this._ctmp, power, 15, 0.74, targetId);
+    }
     const eye = this.state.render?.camera?.matrixWorld?.elements;
     writeMasslineRibbonSurface(cable.core, cable.centerline, profile.coreHalfWidth, 0, eye);
     writeMasslineRibbonSurface(cable.sheath, cable.centerline, profile.sheathHalfWidth, 0, eye);
@@ -10314,29 +10354,20 @@ export const vfx = {
       * cable.fade * masslineA11y.opacityScale);
     setTetherCableVisible(cable, true);
 
-    // Fray: at 0.8 load, or while the line is parting, the rope unlays into three strands. The
-    // strands ride the same centreline and keep the cable colour.
-    const fray = resolveMasslineFray(l, snapping, cable.fray);
+    // A tight lay inside the sheath opens into a fray under extreme load.
     for (let k = 0; k < cable.strands.length; k++) {
       const strand = cable.strands[k];
-      if (fray.count <= k) {
-        if (strand.mesh.visible) strand.mesh.visible = false;
-        continue;
-      }
-      writeMasslineFrayStrandLine(cable.strandLine, cable.centerline, k, fray.count,
-        fray.offset * profile.sheathHalfWidth * 0.62, fray.turns,
-        masslineA11y.animatePulse ? motionTime * 2.4 : 0);
+      writeMasslineFrayStrandLine(cable.strandLine, cable.centerline, k, cable.strands.length,
+        profile.sheathHalfWidth * (0.38 + fray.amount * 0.75), fray.turns, 0);
       writeMasslineRibbonSurface(strand.surface, cable.strandLine,
-        profile.coreHalfWidth * 0.4, 0, eye);
+        profile.coreHalfWidth * 0.23, 0, eye);
       strand.mesh.visible = true;
     }
-    if (fray.count > 0) {
-      updateEnergyMaterial(cable.strandMat, {
-        ...ribbonFrame,
-        intensity: cableRadiance.core * 0.4 * radiance * masslineA11y.radianceScale,
-        opacity: Math.min(0.9, 0.4 + 0.5 * fray.amount) * cable.fade * masslineA11y.opacityScale,
-      });
-    }
+    updateEnergyMaterial(cable.strandMat, {
+      ...ribbonFrame,
+      intensity: cableRadiance.core * 0.65 * radiance * masslineA11y.radianceScale,
+      opacity: (0.55 + 0.35 * l) * cable.fade * masslineA11y.opacityScale,
+    });
 
     // Sparks crawling the line — the about-to-part read, and the RAREST thing this effect does.
     //
@@ -17501,6 +17532,20 @@ function presentationStyle(color0, color1, spriteKind, overrides = {}) {
   };
 }
 
+function positionRopePulse(cable, along) {
+  const { centerline: line, pulse, profile } = cable;
+  // Arc length keeps the pulse on the bowed cable through the latch whip.
+  let i = 1;
+  while (i < line.segments && line.along[i] < along) i++;
+  const t = (along - line.along[i - 1]) / Math.max(1e-6, line.along[i] - line.along[i - 1]);
+  const dx = line.x[i] - line.x[i - 1], dz = line.z[i] - line.z[i - 1];
+  pulse.position.set(line.x[i - 1] + t * dx, line.ay + along * line.dy, line.z[i - 1] + t * dz);
+  pulse.rotation.y = -Math.atan2(dz, dx);
+  const width = profile.sheathHalfWidth * 4;
+  pulse.scale.set(Math.max(width, line.length * 0.28), 1, width);
+  pulse.material.opacity = 1;
+}
+
 function createTetherAnchorCore() {
   const geometry = new THREE.CircleGeometry(0.42, 32);
   geometry.rotateX(-Math.PI / 2);
@@ -17527,7 +17572,7 @@ function setTetherCableVisible(cable, visible) {
   if (cable.glow) cable.glow.visible = visible;
   if (cable.band) cable.band.visible = visible;
   if (cable.anchorCore) cable.anchorCore.visible = visible;
-  // Strands are shown per frame by the fray law; a hidden cable hides them all.
+  // A hidden cable takes the whole braid with it.
   if (!visible && cable.strands) for (const strand of cable.strands) strand.mesh.visible = false;
 }
 

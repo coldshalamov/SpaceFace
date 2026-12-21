@@ -95,7 +95,7 @@ export function handlineSenseLine(eventName, payload) {
     const spd = Number.isFinite(p.anchorSpeed) ? Math.round(p.anchorSpeed) : null;
     return { key: 'ride-started', name: 'RIDE', detail: spd == null ? '' : String(spd) };
   }
-  if (eventName === 'tether:snagCleared') {
+  if (eventName === 'tether:snagCleared' && p.reason === 'cleared') {
     return { key: 'line-clear', name: 'LINE CLEAR', detail: '' };
   }
   // First-hour beat (20_THE_FIRST_HOUR rule 4): the latch gets its word. Said once per run by the
@@ -944,6 +944,7 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
     // Same callout lane (its ~3 s fade is the authored TTL); silent inside terminal zones.
     const onLogEvent = (eventName) => (payload) => {
       if (destroyed) return;
+      if (eventName === 'tether:releaseRated' && payload?.slackDrop) return;
       const st = getState();
       const scope = calloutScope(st);
       if (!scope || physicsLogSilent(st)) return;

@@ -54,6 +54,7 @@ import { createCadenceWinch, stepCadenceWinch, readCadencePair, rateCadenceTechn
 import { firstUseLine } from '../onboarding/firstUse.js';
 import { swarmReelRateScale } from './playerModifiers.js';
 import { pilotHas } from '../data/pilotTree.js';
+import { isFlungRelease } from './masslineThrow.js';
 import { entityIsPresented, ledgerAwarePos, resolveWorldPresentationEntity } from '../world/presentationSources.js';
 
 const TETHER_DEF_ID = 'tether_standard';
@@ -2319,14 +2320,15 @@ export const tetherGameplay = {
     const vx = finite(geometry ? geometry.avx : player.vel?.x);
     const vz = finite(geometry ? geometry.avz : player.vel?.z);
     const speed = Math.hypot(vx, vz);
-    if (!(speed > LINE_DETACH_MIN_SPEED)) return;
+    if (!(speed > LINE_DETACH_MIN_SPEED)) return 0;
     const cross = x * (vz - finite(geometry ? geometry.bvz : anchor.vel?.z))
       - z * (vx - finite(geometry ? geometry.bvx : anchor.vel?.x));
     const omega = Math.abs(cross) / Math.max(1, x * x + z * z);
     const dv = Math.min(speed * LINE_DETACH_SHARE, LINE_DETACH_BOOST_DV * Math.tanh(omega / 2.8));
-    if (!(dv > 0)) return;
+    if (!(dv > 0)) return 0;
     const mass = positive(player.physicsBody?.mass, positive(player.mass, 1));
     queuePhysicsImpulse(player, { x: mass * dv * vx / speed, y: 0, z: mass * dv * vz / speed });
+    return dv;
   },
 
   /** Let go of the player's line the way F does (the Combat Lab's Let go button). */
@@ -2352,6 +2354,7 @@ export const tetherGameplay = {
       return !this._active;
     }
     const cutPayload = this._cutPayload(state, player, targetId);
+    const phase = state.player.tether?.phase;
     // P12: one frame-local snapshot of the pair (the eight pos/vel fields + the
     // cadence pair) feeds the rating and the launch below; the cut between them
     // may invalidate it, in which case the launch re-reads live. Rest length is
@@ -2361,7 +2364,10 @@ export const tetherGameplay = {
       ax: player?.pos?.x, az: player?.pos?.z, bx: snapshotPayload?.pos?.x, bz: snapshotPayload?.pos?.z,
       avx: player?.vel?.x, avz: player?.vel?.z, bvx: snapshotPayload?.vel?.x, bvz: snapshotPayload?.vel?.z,
       pair: readCadencePair(player, snapshotPayload, releaseRestLength(state)) };
-    const releaseRating = rateRelease(state, targetId, { deliberate: true,
+    // A slack let-go launches nothing. When it throws nothing either, it is a drop: soft and
+    // wordless. A fast body leaving a slack line is still a throw (masslineThrow's one rule).
+    const slackDrop = phase === 'slack' && !isFlungRelease(state, snapshotPayload);
+    const releaseRating = rateRelease(state, targetId, { deliberate: true, slackDrop,
       targetGeneration: attachment.targetGeneration ?? null, pair: pairSnapshot.pair });
     const result = attachments.cut(attachment.id, player.id, 'tether_cut');
     if (!result || !result.ok) {
@@ -2379,8 +2385,13 @@ export const tetherGameplay = {
       }
       return false;
     }
-    const phase = state.player.tether?.phase;
-    if (phase === 'loaded' || phase === 'overload') this._launchOffLine(player, state.entities.get(targetId), pairSnapshot);
+    // The mirrored line may already be gone when presentation sees the cut.
+    // Report the kick actually queued, including zero for a fast slack release.
+    cutPayload.launchDv = phase === 'loaded' || phase === 'overload'
+      ? this._launchOffLine(player, state.entities.get(targetId), pairSnapshot) : 0;
+    // A loaded throw can move only the payload. Keep its grade even if the
+    // pilot earns no boost. Only an actual slack drop stays wordless.
+    if (releaseRating.slackDrop) cutPayload.slackDrop = true;
     this._emitWhipSnapIfStored(state, targetId);
     if (cutPayload.slingshot) this._grantSlingshotState(state, SLINGSHOT_STATE_S);
     this.bus.emit('tether:cut', lineActionFields ? { ...cutPayload, ...lineActionFields } : cutPayload);
@@ -4302,7 +4313,12 @@ export function rateRelease(state, targetId, opts) {
     && occupantGenerationOf(payload) === targetGeneration ? payload : null;
   const restLength = releaseRestLength(state);
   const pair = opts?.pair ?? readCadencePair(owner, payload, restLength);
-  const rating = rateCadenceTechnique(pair, { phase: tether && tether.phase });
+  // A drop (the cut decides: slack, nothing thrown) earns no swing or apex. The deliberate
+  // release receipt still stands for deliveries.
+  const slackDrop = opts?.deliberate === true && opts?.slackDrop === true;
+  const rating = slackDrop
+    ? { slackDrop: true, releaseScore: 0, classification: 'messy', technique: 'slack', speedReadiness: 0 }
+    : rateCadenceTechnique(pair, { phase: tether && tether.phase });
   const apexOmega = finite(telemetry && telemetry.maxAngularSpeedSinceLatch);
   const omegaNow = Math.abs(finite(pair.omega));
   const playerSpeed = Math.hypot(finite(owner && owner.vel && owner.vel.x), finite(owner && owner.vel && owner.vel.z));

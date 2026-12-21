@@ -15,7 +15,27 @@ import {
   resolveAudioCueRecipeId,
 } from '../src/audio/audioSystem.js';
 
+import { resolveMasslineInstrument } from '../src/audio/masslineInstrument.js';
+import { combatVerbRecipe } from '../src/audio/combatVerbCues.js';
+
 const recipeById = new Map(RECIPES.map((r) => [r.id, r]));
+
+test('the clamp closes quickly, the creak climbs with load and only a launch rings out', () => {
+  const latch = resolveMasslineInstrument({ event: 'attach' });
+  const creak = resolveMasslineInstrument({ event: 'strain', load: 0.55 });
+  const high = resolveMasslineInstrument({ event: 'strain', load: 0.95 });
+  const launch = recipeById.get(combatVerbRecipe('tether:cut', { launchDv: 30 }));
+  const drop = recipeById.get(combatVerbRecipe('tether:cut', { launchDv: 0, slackDrop: true }));
+  assert.ok(high.rate > creak.rate);
+  assert.equal(high.recipeId, creak.recipeId);
+  assert.ok(recipeById.get(creak.recipeId).freqSweep, 'synth creak follows instrument pitch');
+  const lock = recipeById.get(combatVerbRecipe('latch'));
+  assert.ok(recipeById.get(latch.recipeId).layers.includes(lock.id));
+  assert.ok(lock.gainEnvelope.attack <= 0.002 && lock.gainEnvelope.release < 0.08);
+  assert.equal(new Set([latch.recipeId, creak.recipeId, launch.id, drop.id]).size, 4);
+  assert.ok(launch.gainEnvelope.release > 3 * drop.gainEnvelope.release);
+  assert.ok(launch.freqSweep[1] > drop.freqSweep[0]);
+});
 
 // ---------------------------------------------------------------------------------------
 // Defect 1 — the distortion law the module's own header states

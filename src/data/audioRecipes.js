@@ -2151,12 +2151,11 @@ export const RECIPES = [
     category: 'weapon',
     type: 'oscillator',
     wave: 'square',
-    baseFreq: 196,
-    freqSweep: [196, 98],
-    sweepTimeS: 0.03,
-    gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.03 },
-    repeatCount: 1,
-    repeatIntervalS: 0.04,
+    baseFreq: 860,
+    freqSweep: [860, 164],
+    sweepTimeS: 0.022,
+    gainEnvelope: { attack: 0.001, sustain: 0.004, release: 0.042 },
+    transientClick: { gain: 0.48 },
   },
   // Hitch latch is a softer triangle cousin of the massline lock, not a copy of it.
   {
@@ -2177,22 +2176,20 @@ export const RECIPES = [
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.055 },
     filterType: 'bandpass', filterFreq: 360, filterQ: 2.8,
   },
-  // Latch kinetic wave: the resonant TWANG-hum of a heavy line going taut — a short bright saw
-  // pitch-falls into a low ring and sits under the thud/lock transient. Layered only on the
-  // Massline latch so the generic attach.lock cue keeps its leaner signature.
+  // Seat the clamp with a short body under the lock. Leave the long ring to launch.
   {
     id: 'sfx_tether_latch_wave',
     category: 'weapon',
     type: 'oscillator',
     wave: 'sawtooth',
     baseFreq: 156,
-    freqSweep: [156, 46],
-    sweepTimeS: 0.46,
-    gainEnvelope: { attack: 0.004, sustain: 0.08, release: 0.5 },
+    freqSweep: [156, 68],
+    sweepTimeS: 0.065,
+    gainEnvelope: { attack: 0.002, sustain: 0.01, release: 0.09 },
     filterType: 'lowpass', filterFreq: 1400, filterQ: 4,
     subBass: { gain: 0.5 },
     transientClick: { gain: 0.15 },
-    reverbMix: 0.22, reverbDecay: 0.9,
+    reverbMix: 0.08, reverbDecay: 0.25,
   },
   {
     id: 'sfx.tetherLatch',
@@ -2202,12 +2199,36 @@ export const RECIPES = [
     gainMult: 1.0,
   },
   {
+    id: 'sfx_rope_launch', category: 'weapon', type: 'oscillator', wave: 'triangle',
+    baseFreq: 690, freqSweep: [690, 330], sweepTimeS: 0.088,
+    gainEnvelope: { attack: 0.002, sustain: 0.065, release: 0.32 },
+    lfoRate: 8, lfoDepth: 0.08, transientClick: { gain: 0.26 },
+    reverbMix: 0.14, reverbDecay: 0.46,
+  },
+  {
+    id: 'sfx_rope_drop', category: 'weapon', type: 'oscillator', wave: 'sine',
+    baseFreq: 218, freqSweep: [218, 88], sweepTimeS: 0.07,
+    gainEnvelope: { attack: 0.006, sustain: 0.008, release: 0.095 },
+  },
+  {
+    id: 'sfx_rope_snag_clear', category: 'weapon', type: 'oscillator', wave: 'triangle',
+    baseFreq: 374, freqSweep: [374, 748], sweepTimeS: 0.045,
+    gainEnvelope: { attack: 0.003, sustain: 0.012, release: 0.085 },
+  },
+  {
+    id: 'sfx_rope_ratchet', category: 'weapon', type: 'noise_burst', noiseColor: 'pink',
+    filterType: 'bandpass', filterFreq: 1550, filterQ: 3.5,
+    gainEnvelope: { attack: 0.001, sustain: 0.005, release: 0.038 },
+  },
+  {
+    // The instrument pitches this reed with load, alongside the sampled scrape.
     id: 'sfx_tether_strain_creak',
     category: 'weapon',
-    type: 'noise_filtered',
-    noiseColor: 'pink',
-    gainEnvelope: { attack: 0.015, sustain: 0.0, release: 0.22 },
-    filterType: 'bandpass', filterFreq: 460, filterQ: 6.0,
+    type: 'oscillator', wave: 'sawtooth',
+    baseFreq: 122, freqSweep: [122, 176], sweepTimeS: 0.19,
+    lfoRate: 26, lfoDepth: 0.32,
+    gainEnvelope: { attack: 0.027, sustain: 0.06, release: 0.22 },
+    filterType: 'bandpass', filterFreq: 460, filterQ: 3.2,
     distortionAmount: 0.28, distortionCurve: 'tanh',
   },
   {

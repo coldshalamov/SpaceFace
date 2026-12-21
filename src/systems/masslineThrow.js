@@ -41,6 +41,14 @@ export function isThrowArmPayload(state) {
   return isFlingableBody(state, state.entities?.get(tether.targetId));
 }
 
+/** True when a body leaving the line flies on as ammunition: the one throw rule. The Rope asks it
+ *  too, so a let-go that throws nothing (and launches nothing) can stay a quiet drop. */
+export function isFlungRelease(state, payload) {
+  if (!payload || !payload.vel) return false;
+  return Math.hypot(finite(payload.vel.x), finite(payload.vel.z)) >= FLING_MIN_SPEED
+    && isFlingableBody(state, payload);
+}
+
 /**
  * Hostile hulls, passive combat hulls, fractured chunks, tow payloads and rocks or wrecks light
  * enough to swing. Civilian and rescue hulls are tows; a body at the anchor floor is a pivot.
@@ -113,7 +121,7 @@ export const masslineThrow = {
     const vx = finite(payload.vel.x), vz = finite(payload.vel.z);
     const speed = Math.hypot(vx, vz);
     const exitAngle = Math.atan2(vz, vx);
-    const flung = speed >= FLING_MIN_SPEED && isFlingableBody(state, payload);
+    const flung = isFlungRelease(state, payload);
     const releaseId = `massline:${flung ? 'throw' : 'release'}:${state.tick}:${payload.id}`;
     this._queueValidation(state, releaseId, flung ? 'throw' : 'release', payload);
     if (!flung) return;

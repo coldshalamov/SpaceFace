@@ -5,6 +5,13 @@
 // in every state (mid-reel, slow time, after a pause). Mass decides who moves.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
+import { audio } from '../src/audio/audioSystem.js';
+import { vfx } from '../src/render/vfx.js';
+import { masslineCableScreenWidthPx } from '../src/render/masslinePresentation.js';
+import { readLineVisualProfile } from '../src/render/lineVisualProfile.js';
+import { DEFAULT_ZOOM } from '../src/render/tabletopPolicy.js';
+import { masslineHud } from '../src/ui/masslineHud.js';
 import { ORBIT_ON_LINE_ACCEL_MULT, stepAnchorRelativeOrbitAssist } from '../src/core/flight/orbitAssist.js';
 import { PROPULSION_PROFILES } from '../src/core/flight/propulsionCatalog.js';
 import { createPropulsionRuntime, stepPropulsion } from '../src/core/flight/propulsionKernel.js';
@@ -16,6 +23,10 @@ import { input } from '../src/systems/input.js';
 import { physics } from '../src/core/physics.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
+import { masslineThrow } from '../src/systems/masslineThrow.js';
+import { masslineTelemetry } from '../src/systems/masslineTelemetry.js';
+import { heroBeat } from '../src/systems/heroBeat.js';
+import { swarmJuice } from '../src/systems/swarmJuice.js';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const speedOf = (e) => Math.hypot(e.vel.x, e.vel.z);
@@ -26,8 +37,9 @@ function tangentialSpeed(player, anchor) {
   return r > 0 ? (x * (player.vel.z - anchor.vel.z) - z * (player.vel.x - anchor.vel.x)) / r : 0;
 }
 
-async function flightFixture(t, { anchorKind = 'heavy', speed = 100, radius = 120, tethered = false } = {}) {
-  const sim = createSimulation({ seed: 47, systems: [input, actions, flightV3, physics, combat, tetherGameplay] });
+async function flightFixture(t, { anchorKind = 'heavy', speed = 100, radius = 120, tethered = false,
+  anchorSpeed = 0, extraSystems = [] } = {}) {
+  const sim = createSimulation({ seed: 47, systems: [input, actions, flightV3, physics, combat, tetherGameplay, ...extraSystems] });
   const { state, registry } = sim;
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
@@ -43,6 +55,7 @@ async function flightFixture(t, { anchorKind = 'heavy', speed = 100, radius = 12
           inertiaY: 40000, dynamic: true, ccd: false, material: 'payload', revision: 0 },
       });
   player.vel.z = speed;
+  anchor.vel.z = anchorSpeed;
   state.playerId = player.id;
   const physicsSystem = registry.get('physics');
   t.after(() => { physicsSystem._disableSg02DynamicAuthority(); sim.dispose(); });
@@ -58,6 +71,134 @@ async function flightFixture(t, { anchorKind = 'heavy', speed = 100, radius = 12
   const pressF = () => { key('KeyF', true); sim.step(SIM_DT); key('KeyF', false); sim.step(SIM_DT); };
   return { sim, state, player, anchor, key, pressF };
 }
+
+function presentFlight(t, f) {
+  const { state, sim } = f;
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 5000);
+  camera.position.set(60, DEFAULT_ZOOM, 0);
+  camera.updateMatrixWorld();
+  state.render = { scene: new THREE.Scene(), camera, viewport: { height: 1080 } };
+  const fx = Object.create(vfx), ear = Object.create(audio);
+  fx.init(sim);
+  ear.init(sim);
+  // The flight HUD subscribes only on the presentation side of the bridge.
+  const hud = Object.create(masslineHud);
+  const previous = globalThis.document;
+  try {
+    globalThis.document = {};
+    hud.init(sim);
+  } finally {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  }
+  t.after(() => { hud.destroy(); ear.destroy(); fx.destroy(); });
+  const plays = [], captions = [], streaks = [], lights = [], cuts = [];
+  sim.bus.on('tether:cut', p => cuts.push(p));
+  ear.play = (id, opts) => { plays.push({ id, opts }); return { id }; };
+  ear._emitPresentationCaption = text => captions.push(text);
+  fx._sustainEffect = role => lights.push(role);
+  const spawn = fx._leanEffects.spawnStreak.bind(fx._leanEffects);
+  fx._leanEffects.spawnStreak = (...args) => {
+    const slot = spawn(...args);
+    if (slot >= 0) streaks.push({ life: args[5], axis: args[8] });
+    return slot;
+  };
+  return { fx, cable: fx._tetherCable, plays, captions, streaks, lights, cuts };
+}
+
+test('a real F catch sends one white pulse from hook to ship in 80 ms and loads the braid', async t => {
+  const f = await flightFixture(t, { speed: 76 });
+  const { fx, cable, plays, lights, captions } = presentFlight(t, f);
+  f.pressF();
+  fx._updateTetherCable(0);
+  assert.equal(plays.filter(p => p.id === 'sfx.tetherLatch').length, 1);
+  assert.ok(cable.pulse.visible && cable.pulse.material.color.getHex() === 0xffffff);
+  assert.ok(Math.abs(cable.pulse.position.x - cable.centerline.x[cable.centerline.segments]) < 0.001);
+  const width = cable.profile.coreHalfWidth;
+  const wpp = readLineVisualProfile(f.state).worldPerPixel;
+  assert.ok(Math.abs(masslineCableScreenWidthPx(width, wpp) - 7.5) < 0.01);
+  const initial = cable.mesh.material.uniforms.uIntensity.value;
+  fx._updateTetherCable(0.04);
+  const mid = cable.pulse.position.x;
+  assert.ok(mid > Math.min(cable.curveFrame.ax, cable.endpointScratch.bx)
+    && mid < Math.max(cable.curveFrame.ax, cable.endpointScratch.bx));
+  fx._updateTetherCable(0.04);
+  assert.ok(cable.pulse.visible && Math.abs(cable.pulse.position.x - cable.curveFrame.ax) < 0.001);
+  f.key('KeyW', true);
+  for (let n = 0; n < 80; n++) { f.sim.step(SIM_DT); fx._updateTetherCable(SIM_DT); }
+  assert.equal(f.state.player.tether.phase, 'loaded');
+  assert.ok(!cable.pulse.visible && cable.strands.every(s => s.mesh.visible && s.surface.vertexCount > 0));
+  assert.ok(cable.profile.coreHalfWidth > width && cable.mesh.material.uniforms.uIntensity.value > initial);
+  assert.ok(cable.mesh.material.uniforms.uColor.value.r > 0.75, 'the working line has gone white');
+  assert.ok(lights.includes('rope-collar') && lights.includes('rope-hook'));
+  f.sim.registry.get('input').ingestLaneDomEvent({ type: 'wheelVerb', action: 'reelIn', phase: 'toggle' });
+  for (let n = 0; n < 4; n++) f.sim.step(SIM_DT);
+  for (const [id, text] of [['sfx_tether_strain_creak', "Easy — she's straining."],
+    ['sfx_massline_reel_whine', 'Reeling in.']]) {
+    const voices = plays.filter(p => p.id === id);
+    assert.ok(voices.length && voices.every(p => p.opts.captionOwned), id);
+    assert.equal(captions.filter(c => c === text).length, voices.length, text);
+  }
+});
+
+test('a fast payload leaving a slack line is still a throw: no launch, no drop, the throw counts', async t => {
+  const f = await flightFixture(t, { speed: 140, anchorSpeed: 40, radius: 100, tethered: true,
+    extraSystems: [masslineTelemetry, masslineThrow, heroBeat, swarmJuice] });
+  const { sim, state } = f;
+  state.run = { kind: 'adventure' };
+  const { fx, plays, captions, streaks, cuts } = presentFlight(t, f);
+  const ratings = [], feedback = [], validations = [];
+  sim.bus.on('tether:releaseRated', p => ratings.push(p));
+  sim.bus.on('massline:releaseValidated', p => validations.push(p));
+  for (const event of ['massline:throw', 'hero:beat', 'swarm:masteryStamp', 'swarm:lineTechniqueNear']) {
+    sim.bus.on(event, () => feedback.push(event));
+  }
+  sim.step(SIM_DT);
+  const line = state.player.tether;
+  assert.ok(sim.registry.get('actions').kernel.attachments.reel(line.attachmentId, 1).ok);
+  for (let n = 0; n < 3; n++) { sim.step(SIM_DT); fx._updateTetherCable(SIM_DT); }
+  assert.equal(line.phase, 'slack');
+  plays.length = captions.length = streaks.length = 0;
+  f.pressF();
+  assert.equal(cuts.length, 1);
+  assert.ok(!cuts[0].slackDrop, 'a body flying on as ammunition is not a drop');
+  assert.equal(cuts[0].launchDv, 0, 'a slack line launches nothing');
+  const [rating] = ratings;
+  assert.ok(rating.restLength > rating.distance && rating.restLength - rating.distance < 2.5);
+  assert.ok(rating.deliberate && !rating.slackDrop);
+  assert.ok(feedback.includes('massline:throw'), 'the throw still counts for combat, tumble and missions');
+  assert.ok(!plays.some(p => p.id === 'sfx_rope_drop' || p.id === 'sfx_rope_launch'));
+  assert.ok(!streaks.some(s => s.life === 0.30), 'no launch streak without a launch');
+});
+
+test('F launch reads the queued kick and exit velocity, while letting go at rest only drops the line', async t => {
+  for (const speed of [0, 76]) {
+    const f = await flightFixture(t, { speed, tethered: true });
+    const { fx, plays, captions, streaks, cuts } = presentFlight(t, f);
+    if (speed) f.key('KeyW', true);
+    for (let n = 0; n < 65; n++) { f.sim.step(SIM_DT); fx._updateTetherCable(SIM_DT); }
+    plays.length = captions.length = streaks.length = 0;
+    f.pressF();
+    assert.equal(cuts.length, 1);
+    const [cut] = cuts;
+    const launch = streaks.filter(s => s.life === 0.30);
+    if (speed) {
+      assert.ok(cut.launchDv > 0);
+      assert.equal(f.state.masslineReleaseVerdict?.targetId, f.anchor.id);
+      assert.equal(launch.length, 1);
+      assert.equal(launch[0].axis, Math.atan2(cut.velocity.z, cut.velocity.x));
+      assert.equal(plays.filter(p => p.id === 'sfx_rope_launch').length, 1);
+      assert.ok(!plays.some(p => p.id === 'sfx_rope_drop'));
+    } else {
+      assert.equal(cut.slackDrop, true);
+      assert.equal(cut.launchDv, 0);
+      assert.ok(!f.state.masslineReleaseVerdict, 'no grade pill for a drop');
+      assert.equal(launch.length, 0);
+      assert.deepEqual(plays.map(p => p.id), ['sfx_rope_drop']);
+      assert.equal(captions.length, 0);
+    }
+  }
+});
 
 test('F latch on a heavy rock kicks the pilot along the swing tangent (12% clamped [8,30])', async (t) => {
   for (const [speed, expected] of [[100, 12], [30, 8], [300, 30]]) {

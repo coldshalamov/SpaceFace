@@ -2969,7 +2969,10 @@ export const audio = {
     rt._trailerScoreDispose = bindTrailerScore(this);
     rt._ironKrakenAudioDispose = bindIronKrakenAudio(this);
     bus.on('tether:reel', (p) => this._onMasslineInstrument('reel', p));
-    bus.on('tether:releaseRated', (p) => this._onMasslineInstrument('release', p));
+    bus.on('tether:releaseRated', (p) => {
+      // A drop already closed the reel and strain voices on tether:broken.
+      if (!p?.slackDrop) this._onMasslineInstrument('release', p);
+    });
     bus.on('tether:broken', (p) => {
       // A snapped / cut / lost line ends any reel bout by failure: the seat click stands down.
       this._clearReelSeatBout();
@@ -3036,8 +3039,9 @@ export const audio = {
     });
     bus.on('tether:cut', (p) => {
       this._clearReelSeatBout();
-      const id = combatVerbRecipe('tether:cut');
+      const id = combatVerbRecipe('tether:cut', p);
       if (!id) return;
+      if (p?.slackDrop) return this.play(id, { gain: 0.24, captionOwned: true });
       const twang = resolveLineReleaseTwang(p || {});
       this.play(id, { gain: twang.gain, rate: twang.rate });
     });

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { RECIPES } from '../src/data/audioRecipes.js';
+import { emitAdmittedRecipeCaption } from '../src/audio/recipeCaptions.js';
 import {
   captionForGameplayRecipe,
   isUiBlipRecipe,
@@ -14,6 +15,20 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 describe('FB-123 — Every gameplay cue the game can play has a caption record', () => {
   const recipeMap = new Map(RECIPES.map(r => [r.id, r]));
+
+  it('names the recipe-owned Rope cues once and leaves a slack drop wordless', () => {
+    const spoken = [];
+    const owner = { state: { simTime: 1 }, rt: {}, _emitPresentationCaption: text => spoken.push(text) };
+    for (const id of ['sfx_rope_launch', 'sfx_rope_ratchet', 'sfx_rope_snag_clear']) {
+      const recipe = recipeMap.get(id);
+      const caption = emitAdmittedRecipeCaption(owner, id, recipe, {}, 'sfx');
+      assert.ok(caption?.authored && caption.baseText === spoken.at(-1), id);
+      assert.equal(emitAdmittedRecipeCaption(owner, id, recipe, {}, 'sfx'), null);
+    }
+    assert.equal(emitAdmittedRecipeCaption(owner, 'sfx_rope_drop', recipeMap.get('sfx_rope_drop'), {}, 'sfx'), null);
+    assert.equal(spoken.length, 3);
+    assert.equal(new Set(spoken).size, 3);
+  });
 
   it('skips UI blips without generating gameplay captions', () => {
     const blips = ['sfx_ui_open', 'sfx_ui_back', 'sfx_ui_tab', 'sfx_ui_confirm', 'sfx_ui_error', 'sfx_ui_hover'];

@@ -37,6 +37,8 @@ export const MINIMAL_ACTION_AUDIO = Object.freeze([
     cooldownTicks: 8,
     bind: true,
     when: (payload, host) => {
+      // A worker rating can arrive before the corresponding cut stamp.
+      if (payload?.slackDrop) return false;
       const klass = payload && payload.classification;
       const tick = host && host.state && host.state.tick;
       // The cut flag is set on the tether:broken tick, but reconcile-path cuts emit

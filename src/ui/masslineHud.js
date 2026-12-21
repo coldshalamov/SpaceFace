@@ -984,7 +984,7 @@ export const masslineHud = {
       // denial uses — a grade is a fact/result, anchored at the body it graded. Only
       // `deliberate` ratings speak; a snapped line is a consequence, not a lesson.
       ctx.bus.on('tether:releaseRated', (p) => {
-        if (!this.state || !p || this._receiptPaused || this._receiptResetting
+        if (!this.state || !p || p.slackDrop || this._receiptPaused || this._receiptResetting
           || (this.state.mode && this.state.mode !== 'flight')) return;
         if (p.deliberate !== true) {
           if (isLineBreakReason(p.breakReason)) this._assignLineFailure(p, 'broke');

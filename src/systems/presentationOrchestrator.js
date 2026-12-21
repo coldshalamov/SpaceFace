@@ -1567,7 +1567,7 @@ export const presentationOrchestrator = {
   _onReleaseRated(payload) {
     // A snap and a lost target also emit a rating, with deliberate false. Those are
     // failures. Only a cut the pilot chose wears CLEAN CUT / RAZOR CUT.
-    if (!payload || payload.deliberate !== true) return;
+    if (!payload || payload.deliberate !== true || payload.slackDrop) return;
     const cueId = RELEASE_CUE_BY_CLASSIFICATION[payload.classification];
     // "messy" maps to undefined → no recipe → _emitCue suppresses via missing_recipe, so messy
     // releases get no premium feedback, exactly as Prompt 03 requires.
