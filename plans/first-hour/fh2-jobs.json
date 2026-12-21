@@ -10277,6 +10277,8 @@
   },
   {
     "id": "fh2-converge-legacy-touch-delete",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): built; checked at HEAD that legacyTouch.js is gone and no src file imports it."],
+    "built": "0a02b015c7 deleted src/systems/legacyTouch.js (the dual-stick module); src/systems/touch.js is now the 124-line slim touch device over the one lane reducer, and TIME-26 made one touch action set for the phone deck.",
     "board": "ui",
     "builtButOff": [{"number":21,"title":"One touch deck","commits":["0a02b015c7e","4f8c9882b79"]}],
     "title": "Phones get the one deck; the old dual-stick module is deleted",
@@ -10328,6 +10330,8 @@
   },
   {
     "id": "fh2-converge-off-switch-baseline-closeout",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): built; the built-but-off backlog this row audited is at zero."],
+    "built": "test/fixtures/off-switch-baseline.json is empty ({}) at HEAD (last emptied by 867823eb10), and none of the switches it listed (CULTURE_FACES_SHIPPED, PHOTO_FILTERS_DEFAULT, BODIES_LEAN_DEFAULT, EFFECTS_LEAN_DEFAULT, DECAY_POSITIVE, SWARM_WEAPON_LEVELS_ON_SALE) is left in src.",
     "board": "engine",
     "builtButOff": [{"number":10,"title":"Retired persistent submit lanes","commits":["0658b56e948"]}],
     "title": "The built-but-off backlog only shrinks, and every row has a verdict",
@@ -10476,6 +10480,8 @@
   },
   {
     "id": "fh2-converge-replay-rerecord-closeout",
+    "leadNotes": ["Old rows sweep, 21 Dec 2026 (DIRECT-OLD-ROWS-SWEEP): retired as a process step the lead already does per batch."],
+    "closed": "Cut on 21 December 2026 (DIRECT-OLD-ROWS-SWEEP): a process step, not a change to the game. AGENTS.md makes re-recording the shared replays the lead's job once per landed batch, so a standing closeout row only duplicates it; every owner job it waited on has landed.",
     "board": "engine",
     "title": "The shared replays are re-recorded once, after the wave",
     "area": "converge",
