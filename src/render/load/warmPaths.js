@@ -1644,7 +1644,7 @@ export const warmPaths = {
           budgetRemainingMs: () => 60000,
         });
         if (this.state === state && state.mode === 'menu' && warm.root.parent === scene) {
-          await this._compileMenuAdventureOpeningWarm(warm);
+          await this._compileMenuOpeningWarm(warm, { gate: 'adventure', debugBy: 'adventure-opening-menu-warm' });
         }
       } catch (error) {
         stormWarn('menu-adventure-opening-census-failed', '[render] menu Adventure opening census failed', error);

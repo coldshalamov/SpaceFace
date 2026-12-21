@@ -369,7 +369,7 @@ test('the bounded warm decodes the rescue intro packaged bodies explicitly', () 
   const finishBlock = renderSystem._finishCrucibleBoundedRosterWarmCore.toString();
   assert.match(finishBlock, /rockSurfaceLibraryReady/);
   assert.match(finishBlock, /root\.add\(holder\)/);
-  assert.match(renderSystem._beginMenuAdventureOpeningWarm.toString(), /await this\._finishCrucibleBoundedRosterWarm\(warm,[\s\S]*await this\._compileMenuAdventureOpeningWarm\(warm\)/,
+  assert.match(renderSystem._beginMenuAdventureOpeningWarm.toString(), /await this\._finishCrucibleBoundedRosterWarm\(warm,[\s\S]*await this\._compileMenuOpeningWarm\(warm, \{ gate: 'adventure'/,
     'the menu compiles the scoped holders after they have been attached');
 });
 
@@ -858,7 +858,7 @@ function adoptionHarness(state, { staged = null, openingWarm = null } = {}) {
     _armMenuSwarmSceneWarm() {},
     _beginCrucibleBoundedRosterWarm() { counts.begins++; return { root: new THREE.Group() }; },
     _finishCrucibleBoundedRosterWarm() { return Promise.resolve(); },
-    _compileMenuAdventureOpeningWarm() { return Promise.resolve(); },
+    _compileMenuOpeningWarm() { return Promise.resolve(); },
   });
   return { owner, counts };
 }
@@ -1290,3 +1290,185 @@ test('LD05 roster entry sharing an embark stub plan joins one shared preload, di
     'scn faction file reached the loader');
   invalidatePartsLibraryCaches(distinct.renderer);
 });
+
+function swarmTitleOwner(calls, overrides = {}) {
+  return Object.assign(Object.create(renderSystem), {
+    scene: new THREE.Scene(),
+    state: { mode: 'menu', render: {} },
+    renderer: { info: { programs: [1, 2] } },
+    _rosterPrewarmRoots: [],
+    _earlyCrucibleWarm: null,
+    _programCensusNote() {},
+    _noteShadowMeshAdded() {},
+    _beginCrucibleBoundedRosterWarm() { return { root: new THREE.Group() }; },
+    _finishCrucibleBoundedRosterWarm: async () => null,
+    _compileMenuOpeningWarm: async (w, opts) => { calls.push(opts); return { units: 3, compiledUnits: 3 }; },
+  }, overrides);
+}
+
+test('the Swarm title warm finishes its census and compiles the roster through the roster gate', async () => {
+  const calls = [];
+  const owner = swarmTitleOwner(calls);
+  const warm = owner._stageSwarmProgramCache(async () => {}, { menu: true });
+  await warm.menuCensusPromise;
+  assert.deepEqual(calls, [{ gate: 'roster', debugBy: 'swarm-opening-menu-warm' }]);
+  assert.equal(owner.state.render.titleSwarmWarm.outcome, 'compiled');
+  assert.equal(owner.state.render.titleSwarmWarm.compiledUnits, 3);
+  assert.equal(owner.state.render.titleSwarmWarm.programsAtStart, 2);
+  assert.equal(typeof owner.state.render.titleSwarmWarm.finishedAt, 'number');
+});
+
+test('the Swarm title warm skips the compile when the pilot leaves the title', async () => {
+  const calls = [];
+  const owner = swarmTitleOwner(calls, { _finishCrucibleBoundedRosterWarm: async () => { owner.state.mode = 'loading'; return null; } });
+  const warm = owner._stageSwarmProgramCache(async () => {}, { menu: true });
+  await warm.menuCensusPromise;
+  assert.equal(owner.state.render.titleSwarmWarm.outcome, 'left-title');
+  assert.deepEqual(calls, []);
+});
+
+test('a Launch stage starts no title census', () => {
+  const owner = swarmTitleOwner([]);
+  const warm = owner._stageSwarmProgramCache(async () => {}, { menu: false });
+  assert.equal(warm.menuCensusPromise, undefined);
+  assert.equal(owner.state.render.titleSwarmWarm, undefined);
+});
+
+test('discarding the Swarm title warm mid-census waits for the census before disposing', async () => {
+  let release;
+  const root = new THREE.Group();
+  const scene = new THREE.Scene();
+  scene.add(root);
+  const warm = { root, censusActive: true, menuCensusPromise: new Promise(resolve => { release = resolve; }) };
+  const owner = Object.assign(Object.create(renderSystem), { scene, _earlyCrucibleWarm: warm, _rosterPrewarmRoots: [root], _warmDisposeQueue: [], _warmDisposeHead: 0, _discardMenuSwarmSceneWarm() {}, _noteShadowMeshRemoved() {} });
+  owner._discardEarlyCrucibleWarm();
+  assert.equal(root.parent, null);
+  assert.equal(owner._warmDisposeQueue.length, 0);
+  release();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(owner._warmDisposeQueue.includes(root), true);
+});
+
+function topUpOwner() {
+  const shipGroup = new THREE.Group();
+  shipGroup.userData.requestAuthoredUpgrade = () => Promise.resolve({ status: 'ready' });
+  const calls = { finish: 0 };
+  const owner = Object.assign(Object.create(renderSystem), {
+    scene: new THREE.Scene(),
+    renderer: {},
+    vf: { build: () => shipGroup },
+    state: {
+      mode: 'loading', render: {}, entityList: [], world: { currentSectorId: 'sector_helios_prime' },
+      player: { ownedShips: [{ defId: 'ship_wasp' }], activeShipIndex: 0 },
+    },
+    _rosterPrewarmPending: new Set(),
+    _rosterPrewarmPendingLabels: new WeakMap(),
+    _noteHullWitness() {},
+    _finishCrucibleBoundedRosterWarm: async () => { calls.finish += 1; return null; },
+  });
+  return { owner, calls };
+}
+
+function censusedWarm(overrides = {}) {
+  const root = new THREE.Group();
+  root.userData.warmBuilding = false;
+  return Object.assign({
+    root, playerSpecDefId: undefined, shipSpecs: [], boundaryKicks: [], pendingAttachments: [],
+    launchHullFiles: new Set(), building: false, censusFinished: true, censusActive: false,
+    menuCensusPromise: Promise.resolve(null),
+  }, overrides);
+}
+
+test('a player hull topped up after the title census re-arms the warm and chains a follow-up census Launch joins', async () => {
+  // Fresh title: ownedShips is empty when the warm is minted, so the title census runs with
+  // no player hull and settles both building latches. Launch resolves ownedShips, adopts the
+  // warm (no stamp to stale against) and tops the hull up — before this fix its kick aborted
+  // as owner-inactive and the already-resolved menuCensusPromise meant no census ever ran
+  // for the player record.
+  const { owner, calls } = topUpOwner();
+  const warm = censusedWarm();
+  const titleCensus = warm.menuCensusPromise;
+  owner._topUpEarlyCrucibleWarmPlayerSpec(warm);
+  assert.equal(warm.playerSpecDefId, 'ship_wasp', 'the resolved player hull joined the warm');
+  assert.equal(warm.building, true, 'building latch re-armed before the player kick runs');
+  assert.equal(warm.root.userData.warmBuilding, true, 'root latch re-armed for the late re-kick guard');
+  assert.equal(warm.boundaryKicks.length, 1, 'its authored compose was kicked');
+  assert.notEqual(warm.menuCensusPromise, titleCensus, 'Launch no longer joins the resolved title census');
+  await warm.menuCensusPromise;
+  assert.equal(calls.finish, 1, 'the follow-up census ran once for the late player hull');
+});
+
+test('a player hull topped up mid title census re-arms after the title census drops the latch', async () => {
+  // Launch pressed while the title census is still running: the census drops the building
+  // latch on its way out, after the top-up armed it. The follow-up must re-arm, or the core
+  // returns at its building guard and the player hull links in flight.
+  const { owner } = topUpOwner();
+  let finishTitle;
+  const warm = censusedWarm({
+    building: true, censusFinished: false, censusActive: true,
+    menuCensusPromise: new Promise((resolve) => { finishTitle = resolve; }),
+  });
+  warm.root.userData.warmBuilding = true;
+  owner._rosterPrewarmRoots = [warm.root];
+  const latchAtFollowUp = [];
+  owner._finishCrucibleBoundedRosterWarm = async (w) => { latchAtFollowUp.push(w.building === true && w.root.userData.warmBuilding === true); };
+  owner._topUpEarlyCrucibleWarmPlayerSpec(warm);
+  warm.building = false;
+  warm.root.userData.warmBuilding = false;
+  finishTitle(null);
+  await warm.menuCensusPromise;
+  assert.deepEqual(latchAtFollowUp, [true], 'the follow-up census ran with the latch re-armed');
+});
+
+test('a discarded warm is not re-armed by a pending follow-up census', async () => {
+  const { owner } = topUpOwner();
+  let finishTitle;
+  const warm = censusedWarm({
+    building: true, censusFinished: false, censusActive: true,
+    menuCensusPromise: new Promise((resolve) => { finishTitle = resolve; }),
+  });
+  owner._rosterPrewarmRoots = [];
+  owner._finishCrucibleBoundedRosterWarm = async () => null;
+  owner._topUpEarlyCrucibleWarmPlayerSpec(warm);
+  warm.building = false;
+  finishTitle(null);
+  await warm.menuCensusPromise;
+  assert.equal(warm.building, false, 'an unlisted (discarded) root keeps its latch down');
+});
+
+test('a player hull topped up before any census keeps the ordinary single-census path', async () => {
+  const { owner, calls } = topUpOwner();
+  const warm = censusedWarm({ building: true, censusFinished: false, menuCensusPromise: undefined });
+  warm.root.userData.warmBuilding = true;
+  owner._topUpEarlyCrucibleWarmPlayerSpec(warm);
+  assert.equal(warm.playerSpecDefId, 'ship_wasp', 'the resolved player hull joined the warm');
+  assert.equal(warm.menuCensusPromise, undefined, 'no follow-up census is chained');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(calls.finish, 0, 'the Launch cook still owns the only census');
+});
+
+test('a stale settle arm cannot drop the building latch a player top-up re-armed', async () => {
+  const owner = Object.create(renderSystem);
+  owner.state = { mode: 'menu', render: {} };
+  const root = new THREE.Group();
+  root.userData.warmBuilding = true;
+  const warm = { root, building: true, pendingAttachments: [Promise.resolve(null)] };
+  owner._armCrucibleWarmBuildingSettle(warm);
+  // The top-up supersedes the pending arm and re-arms both latches for the late player kick.
+  warm.settleGeneration = (warm.settleGeneration || 0) + 1;
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(warm.building, true, 'superseded arm did not drain the re-armed latch');
+  assert.equal(root.userData.warmBuilding, true);
+  // The newest arm still settles the warm once its attachments land.
+  owner._armCrucibleWarmBuildingSettle(warm);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(warm.building, false, 'the follow-up census arm drains the latch again');
+  assert.equal(root.userData.warmBuilding, false);
+});
+
+test('the bounded census dedupes holders and brood twins a follow-up census would remount', () => {
+  const finish = renderSystem._finishCrucibleBoundedRosterWarmCore.toString();
+  assert.match(finish, /censusInstantiatedKeys/, 'already-mounted holders are skipped on a re-peek');
+  assert.match(finish, /broodTwinsMounted/, 'pool twins mount once per warm');
+});
+

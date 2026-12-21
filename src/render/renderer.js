@@ -17415,7 +17415,7 @@ export const render = {
   },
 
   _stageSwarmProgramCache(yieldToMain, { menu = false } = {}) {
-    const { scene } = this;
+    const { scene, state, renderer } = this;
     if (!scene || this._earlyCrucibleWarm) return this._earlyCrucibleWarm || null;
     try {
       const warm = this._beginCrucibleBoundedRosterWarm({ yieldToMain, profile: 'crucible' });
@@ -17428,6 +17428,26 @@ export const render = {
       warm.menuStaged = menu === true;
       this._earlyCrucibleWarm = warm;
       this._programCensusNote(menu ? 'title-cache-begin' : 'launch-cache-begin');
+      if (menu === true && state?.render) {
+        const record ={ outcome: 'running', startedAt: Math.round(nowMs()), finishedAt: null, units: 0, compiledUnits: 0, programsAtStart: renderer?.info?.programs?.length ?? 0, programsAtEnd: null };
+        state.render.titleSwarmWarm = record;
+        warm.menuCensusPromise = (async () => {
+          try {
+            await this._finishCrucibleBoundedRosterWarm(warm, { yieldToMain, budgetRemainingMs: () => 60000 });
+            if (this.state === state && state.mode === 'menu' && warm.root.parent === scene) {
+              const compiled = await this._compileMenuOpeningWarm(warm, { gate: 'roster', debugBy: 'swarm-opening-menu-warm' });
+              record.units = compiled?.units ?? 0; record.compiledUnits = compiled?.compiledUnits ?? 0;
+              record.outcome = record.compiledUnits === record.units ? 'compiled' : 'left-title';
+            } else record.outcome = 'left-title';
+          } catch (error) {
+            record.outcome = 'failed';
+            stormWarn('menu-swarm-opening-census-failed', '[render] menu Swarm opening census failed', error);
+          } finally {
+            record.finishedAt = Math.round(nowMs());
+            record.programsAtEnd = renderer?.info?.programs?.length ?? null;
+          }
+        })();
+      }
       return warm;
     } catch (error) {
       stormWarn('program-cache-stage-failed', '[render] swarm program cache stage failed', error);
@@ -17436,38 +17456,30 @@ export const render = {
     }
   },
 
-  async _compileMenuAdventureOpeningWarm(warm) {
+  async _compileMenuOpeningWarm(warm, { gate, debugBy }) {
     const { renderer, scene, state } = this;
     if (!warm || !warm.root || !renderer || !scene || !state || !this.cam?.obj) return null;
     const active = () => this.state === state && state.mode === 'menu'
       && warm.root.parent === scene && this._contextLost !== true;
     const units = (warm.root.children || []).slice();
     let compiledUnits = 0;
-    let scratch = null;
-    try {
-      scratch = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, stencilBuffer: false });
-      for (const unit of units) {
-        if (!active()) break;
-        try {
-          await state.render.compileObjectPipelines(unit, {
-            explicit: true,
-            joinOutstanding: true,
-            isActive: active,
-            debugBy: 'adventure-opening-menu-warm',
-          });
-        } catch (_) { /* program warm is best-effort */ }
-        if (!active()) break;
-        try {
-          await compileScenePipelinesForRenderTarget(renderer, scratch, unit, this.cam.obj, scene);
-        } catch (_) { /* linear-target warm is best-effort */ }
-        compiledUnits += 1;
-        // One holder per runner tick keeps the title interactive while the opening fleet links.
-        await (this._dwellYield ? this._dwellYield('adventure') : yieldToBrowser());
-      }
-      return { units: units.length, compiledUnits };
-    } finally {
-      try { scratch?.dispose?.(); } catch (_) { /* scratch target is best-effort */ }
+    // One compile per unit: every render target shares the scene target's program key.
+    for (const unit of units) {
+      if (!active()) break;
+      try {
+        await state.render.compileObjectPipelines(unit, {
+          explicit: true,
+          joinOutstanding: true,
+          isActive: active,
+          debugBy,
+        });
+      } catch (_) { /* program warm is best-effort */ }
+      if (!active()) break;
+      compiledUnits += 1;
+      // One holder per runner tick keeps the title interactive while the opening fleet links.
+      await (this._dwellYield ? this._dwellYield(gate) : yieldToBrowser());
     }
+    return { units: units.length, compiledUnits };
   },
 
   _discardMenuAdventureOpeningWarm() {
@@ -17531,6 +17543,14 @@ export const render = {
     const spec = cruciblePlayerShipExemplarSpec(state);
     const defId = spec && spec.data && spec.data.defId;
     if (!spec || !defId || defId === warm.playerSpecDefId) return;
+    const censusPassed = warm.censusFinished === true || warm.censusActive === true;
+    let rearmed = false;
+    const rearm = () => {
+      warm.building = true;
+      warm.settleGeneration = (warm.settleGeneration || 0) + 1;
+      warm.settleDeadlineAt = Date.now() + WARM_BUILDING_SETTLE_DEADLINE_MS;
+      if (warm.root.userData) warm.root.userData.warmBuilding = true;
+    };
     try {
       const ship = this.vf.build(spec);
       if (!ship) return;
@@ -17540,6 +17560,14 @@ export const render = {
       warm.playerSpecDefId = defId;
       warm.shipSpecs.push(spec);
       for (const file of warmHullFilesForSpecs([spec])) warm.launchHullFiles?.add(file);
+      if (censusPassed) {
+        // The title census already settled this warm (or is past its snapshot): its building
+        // latches are down, so the late player kick would abort as owner-inactive and no
+        // census would ever instantiate the player record. Re-arm before the kick below;
+        // the follow-up census scheduled after it is what Launch joins.
+        rearm();
+        rearmed = true;
+      }
       if (typeof ship.userData?.requestAuthoredUpgrade === 'function') {
         const entry = { id: spec.id, boundary: ship, result: undefined };
         warm.boundaryKicks.push(entry);
@@ -17568,7 +17596,30 @@ export const render = {
       } else {
         this._noteHullWitness(warm.root, ship, spec);
       }
+      if (censusPassed && (warm.menuCensusPromise || warm.censusFinished === true)) {
+        // Launch joins warm.menuCensusPromise, which already resolved with the title census:
+        // chain the follow-up census onto it so the cook waits for the player kick above and
+        // instantiates the player record instead of starting a second full census. The
+        // census dedupes holders it already mounted, so only the late player work runs.
+        const priorCensus = warm.menuCensusPromise;
+        warm.menuCensusPromise = Promise.resolve(priorCensus).then(async () => {
+          // Launch pressed mid-census: the title census drops the latch on its way out (after
+          // its snapshot), which would end this follow-up before it waits for or re-kicks the
+          // player hull. Re-arm while the warm is still owned (a discard unlists its root).
+          if (warm.building !== true && Array.isArray(this._rosterPrewarmRoots)
+              && this._rosterPrewarmRoots.includes(warm.root)) rearm();
+          try {
+            await this._finishCrucibleBoundedRosterWarm(warm, { yieldToMain: yieldToBrowser, budgetRemainingMs: () => 120000 });
+          } catch (error) {
+            stormWarn('crucible-warm-player-followup-census-failed', '[render] player hull follow-up census failed', error);
+          }
+        });
+      }
     } catch (error) {
+      if (rearmed) {
+        warm.building = false;
+        if (warm.root && warm.root.userData) warm.root.userData.warmBuilding = false;
+      }
       stormWarn('early-crucible-warm-player-top-up-failed', '[render] early crucible warm player top-up failed', error);
     }
   },
@@ -17600,24 +17651,28 @@ export const render = {
     const list = Array.isArray(this._rosterPrewarmRoots) ? this._rosterPrewarmRoots : [];
     const index = list.indexOf(root);
     if (index >= 0) list.splice(index, 1);
-    try {
-      const wasMounted = !!root.parent;
-      if (root.parent) root.parent.remove(root);
-      if (this._contextLost === true) {
-        if (wasMounted) this._noteShadowMeshRemoved?.(root);
-        if (root.userData) root.userData.sfDespawnNoted = true;
-        return;
-      }
-      // Never-mounted roots ride the paced lane too (sfDespawnNoted skips
-      // the nets-to-nothing note) — see the sibling release sites.
-      if (!disposePreparedAuthoredBoundary(root)) {
-        if (!this._warmDisposeQueue) { this._warmDisposeQueue = []; this._warmDisposeHead = 0; }
-        if (!wasMounted && root.userData) root.userData.sfDespawnNoted = true;
-        this._warmDisposeQueue.push(root);
-      } else if (wasMounted) {
-        this._noteShadowMeshRemoved?.(root);
-      }
-    } catch (_) { /* teardown is best-effort */ }
+    const disposeRoot = () => {
+      try {
+        const wasMounted = !!root.parent;
+        if (root.parent) root.parent.remove(root);
+        if (this._contextLost === true) {
+          if (wasMounted) this._noteShadowMeshRemoved?.(root);
+          if (root.userData) root.userData.sfDespawnNoted = true;
+          return;
+        }
+        // Never-mounted roots ride the paced lane too (sfDespawnNoted skips
+        // the nets-to-nothing note) — see the sibling release sites.
+        if (!disposePreparedAuthoredBoundary(root)) {
+          if (!this._warmDisposeQueue) { this._warmDisposeQueue = []; this._warmDisposeHead = 0; }
+          if (!wasMounted && root.userData) root.userData.sfDespawnNoted = true;
+          this._warmDisposeQueue.push(root);
+        } else if (wasMounted) {
+          this._noteShadowMeshRemoved?.(root);
+        }
+      } catch (_) { /* teardown is best-effort */ }
+    };
+    if (warm.censusActive === true && warm.menuCensusPromise) { try { if (root.parent) { root.parent.remove(root); this._noteShadowMeshRemoved?.(root); } } catch (_) { /* detach is best-effort */ } void warm.menuCensusPromise.finally(disposeRoot); return; }
+    disposeRoot();
   },
 
   async _runMenuSwarmSceneWarm(warm, spec) {
@@ -17862,22 +17917,27 @@ export const render = {
     if (!Number.isFinite(warm.settleDeadlineAt)) {
       warm.settleDeadlineAt = Date.now() + WARM_BUILDING_SETTLE_DEADLINE_MS;
     }
+    const settleGeneration = (warm.settleGeneration = (warm.settleGeneration || 0) + 1);
     void waitForWarmAttachments(this, warm).then((settled) => {
       if (!settled) return;
-      warm.censusSettled = true;
-      warm.building = false;
-      if (warm.root && warm.root.userData) {
-        warm.root.userData.warmBuilding = false;
-        warm.root.userData.warmCensusSettled = true;
-      }
-      // An ordinary opening may have painted while this bounded settle was still waiting on a
-      // late attach. Release is permitted only after the finish/census wrapper has installed its
-      // residency owner and marked the census complete; otherwise the root stays owned until
-      // the wrapper's finally retry.
-      if (warm.profile === 'opening' && warm.censusFinished === true
-          && warm.residencyHookInstalled === true) {
-        try { this._releaseOrdinaryOpeningWarm('opening-warm-settled'); }
-        catch (_) { /* release is best-effort; the normal teardown remains authoritative */ }
+      // A later top-up follow-up census supersedes this arm: only the newest arm may drop
+      // the building latches, or a stale settle would abort the player hull's late kick.
+      if (warm.settleGeneration === settleGeneration) {
+        warm.censusSettled = true;
+        warm.building = false;
+        if (warm.root && warm.root.userData) {
+          warm.root.userData.warmBuilding = false;
+          warm.root.userData.warmCensusSettled = true;
+        }
+        // An ordinary opening may have painted while this bounded settle was still waiting on a
+        // late attach. Release is permitted only after the finish/census wrapper has installed its
+        // residency owner and marked the census complete; otherwise the root stays owned until
+        // the wrapper's finally retry.
+        if (warm.profile === 'opening' && warm.censusFinished === true
+            && warm.residencyHookInstalled === true) {
+          try { this._releaseOrdinaryOpeningWarm('opening-warm-settled'); }
+          catch (_) { /* release is best-effort; the normal teardown remains authoritative */ }
+        }
       }
       if (typeof onSettled === 'function') {
         try { onSettled(); } catch (_) { /* best-effort */ }
@@ -18053,15 +18113,19 @@ export const render = {
       if (warm.building !== true) return null;
     }
     // Only procedural remains use this non-package pool. Visit their own subtrees.
-    const broodKeys = new Set();
-    for (const body of warm.broodBodies || []) {
-      body.traverse((object) => {
-        if (!object.isMesh || !object.geometry || !object.material || broodKeys.size >= 96) return;
-        for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
-          if (broodKeys.size >= 96) break;
-          mountPoolTwin(root, broodKeys, object.geometry, material, 'SF_BroodRemain_InstancedCompileTwin', object);
-        }
-      });
+    // A follow-up census (late player top-up) must not mount a second set of pool twins.
+    if (warm.broodTwinsMounted !== true) {
+      warm.broodTwinsMounted = true;
+      const broodKeys = new Set();
+      for (const body of warm.broodBodies || []) {
+        body.traverse((object) => {
+          if (!object.isMesh || !object.geometry || !object.material || broodKeys.size >= 96) return;
+          for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+            if (broodKeys.size >= 96) break;
+            mountPoolTwin(root, broodKeys, object.geometry, material, 'SF_BroodRemain_InstancedCompileTwin', object);
+          }
+        });
+      }
     }
     // The explicit decodes and packaged-body attaches get the share of the cook budget that is
     // actually left — never an unbounded wait: an unbounded one once held the shell for the
@@ -18141,6 +18205,9 @@ export const render = {
       // A mid-finish throw must not leave residency leases pointing at a live owner.
       warm.building = false;
     }
+    // A follow-up census re-peeks every record; holders already mounted for a key are not
+    // instantiated twice — only records that settled after the first census are new work.
+    const instantiatedKeys = warm.censusInstantiatedKeys || (warm.censusInstantiatedKeys = new Set());
     // One course cast drives admission and the palette census. Include the live
     // ship list again here because a checkpoint or pilot can join a menu warm.
     const closedCourse = warm.profile === 'crucible' && warm.swarmScoped === true;
@@ -18190,6 +18257,7 @@ export const render = {
       // A transit ring settled by an earlier route stays cached, but needs no hidden arena copy.
       const file = normalizeWarmHullFile(url);
       if (closedCourse && slot === 'place' && file === PQ_193_05_GATE_PACKAGED_FILE) continue;
+      if (instantiatedKeys.has(cacheKey)) continue;
       const playerHullFile = playerHullFiles.has(file);
       if (record.renderPackage) {
         try {
@@ -18253,6 +18321,7 @@ export const render = {
         if (holder.children.length > 0) {
           root.add(holder);
           instantiated += 1;
+          instantiatedKeys.add(cacheKey);
         }
       } catch (error) {
         stormWarn('crucible-warm-instantiate-failed', '[render] crucible warm instantiate failed', cacheKey, error);
