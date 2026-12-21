@@ -444,7 +444,7 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
       left: { l: p.ox - drop - 8 - 2 * half, r: p.ox - drop - 8, t: p.oy - readH / 2, b: p.oy + readH / 2 },
     };
     const obstacles = [q('.mf-buttons'), q('.mf-arc'), q('.mf-boost'), q('.mf-reverse'), q('.mf-mine'), q('.mf-dock')];
-    for (const sel of ['#hud .sf-leftcontext', '#hud .sf-vtape', '#hud .sf-tells', '#alerts', '#toasts', '.ml2-cadence-slot']) {
+    for (const sel of ['#hud .sf-leftcontext', '#hud .sf-vtape', '#hud .sf-tells', '#alerts', '#toasts']) {
       // Optional call: a minimal document double (the lifecycle tests) has no querySelectorAll.
       for (const el of doc.querySelectorAll?.(sel) || []) obstacles.push(el);
     }

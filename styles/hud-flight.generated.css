@@ -1391,10 +1391,6 @@
   .sf-target__threat { display:flex; align-items:center; gap:7px; padding:2px 0 3px; }
   .sf-target__threat[hidden] { display:none !important; }
   .sf-target__threat-pips { font-family:var(--hud-data); font-size:var(--dp-fs-data); color:var(--hud-muted); }
-  .sf-target__threat-word {
-    font-family:var(--hud-display); font-size:var(--dp-fs-data); font-weight:700;
-    color:var(--hud-paper);
-  }
   .sf-target__threat[data-tier]::before {
     content:''; width:3px; align-self:stretch; background:var(--hud-muted);
   }
@@ -1834,13 +1830,11 @@
   .sf-target { padding:0; gap:3px; }
   .sf-target__name { font-family:var(--k-text); font-size:var(--dp-fs-read); font-weight:500; color:var(--k-text-live); }
   .sf-target__faction, .sf-target__meta, .sf-target__dist, .sf-target__identity, .sf-target__intent, .sf-target__weak,
-  .sf-target__tri-label, .sf-target__tri-layer, .sf-tri__k, .sf-target__threat-pips, .sf-target__threat-word {
+  .sf-target__tri-label, .sf-target__tri-layer, .sf-tri__k, .sf-target__threat-pips {
     font-family:var(--k-text); font-size:var(--dp-fs-data); font-weight:400; color:var(--k-bone-62); }
   .sf-target__weak { color:var(--k-signal); }
   .sf-target__threat-pips { display:none; }
   .sf-target__threat[data-tier]::before { display:none; }
-  .sf-target__threat[data-tier="2"] .sf-target__threat-word { color:var(--k-signal); }
-  .sf-target__threat[data-tier="3"] .sf-target__threat-word { color:var(--k-red); font-weight:700; }
   .sf-tri.best .sf-tri__k { color:var(--k-text-live); }
   /* contact roster: hairline rows at data size; no leftover instrument title */
   .sf-overview { border:0; font-family:var(--k-text); font-size:var(--dp-fs-data); padding:0; }
@@ -2618,7 +2612,7 @@
   #hud .sf-target__name { color:var(--hud-paper); text-shadow:0 0 10px var(--dp-lamp-bloom-soft); }
   #hud .sf-target__faction, #hud .sf-target__meta, #hud .sf-target__dist,
   #hud .sf-target__identity, #hud .sf-target__intent, #hud .sf-target__tri-label,
-  #hud .sf-target__tri-layer, #hud .sf-tri__k, #hud .sf-target__threat-word { color:var(--hud-muted); }
+  #hud .sf-target__tri-layer, #hud .sf-tri__k { color:var(--hud-muted); }
   #hud .sf-target__dist { color:var(--dp-lamp-hot); }
   #hud .sf-target__rangebar { background-color:var(--dp-metal-0); background-image:none; box-shadow:none; border-radius:var(--dp-r-plate); }
   #hud .sf-target__rangefill { background:linear-gradient(var(--dp-lamp) 0 0); box-shadow:0 0 6px var(--dp-lamp-bloom); }

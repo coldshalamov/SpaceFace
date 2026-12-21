@@ -617,8 +617,7 @@ ${S} #hud .sf-tell { max-width:min(58vw, 21.5em); border:0; border-radius:0;
   box-shadow:none; text-shadow:0 1px 3px #000;
 }
 ${S} #hud .sf-tell__hint { color:var(--flight-paper); }
-${S} #hud .sf-tell__kind { font-weight:620; letter-spacing:.08em; }
-${S} #hud .sf-tell :is(.sf-tell__icon, .sf-tell__kind, .sf-tell__hint) { font-size:var(--flight-type); }
+${S} #hud .sf-tell :is(.sf-tell__icon, .sf-tell__hint) { font-size:var(--flight-type); }
 ${S} :is(#alerts,#sf-stage-banner) .sf-alert:not(.sf-alert--dock) {
   --alert-accent:var(--visor-ice);
   position:relative; overflow:hidden;
