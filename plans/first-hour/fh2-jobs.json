@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"STRUCT-SPLIT-VFX-steps","scope":"foundation","direction":"vfx.js becomes a short host and a folder of owners (in steps, from the 21 December job audit)","parts":["STRUCT-SPLIT-VFX-HANDLERS-COMBAT","STRUCT-SPLIT-VFX-HANDLERS-WORLD","STRUCT-SPLIT-VFX-UPDATES","STRUCT-SPLIT-VFX-BUILDERS"]},
     {"id":"CONTENT-CARDS-DO-steps","scope":"foundation","direction":"Every level-up card changes what the ship does (in steps, from the 21 December job audit)","parts":["CONTENT-CARDS-DO-TABLE","CONTENT-CARDS-DO-ROOM-LAGRANGE","CONTENT-CARDS-DO-ROOM-CRYO"]},
     {"id":"STRUCT-ONE-VOICE-steps","scope":"foundation","direction":"One owner decides what speaks: one line at a time, by rank (in steps, from the 21 December job audit)","parts":["STRUCT-ONE-VOICE-CENTRE","STRUCT-ONE-VOICE-LESSON","STRUCT-ONE-VOICE-TALLY"]},
     {"id":"PLAY-BOSS-ENTRANCE-steps","scope":"foundation","direction":"A boss arrives like the main event and its bar shows what is coming (in steps, from the 21 December job audit)","parts":["PLAY-BOSS-ENTRANCE-PLATE","PLAY-BOSS-ENTRANCE-BAR","PLAY-BOSS-ENTRANCE-WINDOW"]},
@@ -52691,7 +52692,7 @@
         "test/feel-feedback.test.mjs"
       ],
       "player": "The last three seconds into a berth are flown for you: the bay lights lead the ship in, clamps catch the hull, and the station screens rise out of the bay itself. Leaving plays it backward and hands the stick over already moving.",
-      "design": "Docking today is a 900 ms veil and a cut to a screen. Build the approach on the displayed frame only. 1. On dock accept, the camera eases to a three-quarter view of the berth while the ship is drawn along a short authored path into the bay; guide lamps chase along the approach; two clockwork clamps close on the hull with a clack and a small settle of the hull. 2. The station screen is composed over the still-running bay, lit by it; no black veil. 3. Undock: clamps release, the hull drifts clear, and control returns with the ship already moving at walking pace along the exit line. 4. A black-market berth uses the same beats with its lamps dark and one hand lamp. 5. The whole approach may be skipped by holding the confirm key; it never runs longer than three seconds; it must not delay the screen becoming usable past that. The simulation's dock state and timing do not change: this is presentation.\nDirector 21 Dec (plans/first-hour/briefs/dir.motion-list.md; the words COCK, CATCH, DROP, STAMP and RATCHET are its section 0): The clamps swing 60 degrees in an 80 ms DROP. Clamp 2 lands 220 ms after clamp 1, matching `DOCK_CLAMP_SECOND_S` in src/render/shipMicroMotion.js, so the hull's two-beat clonk and the drawn clamps agree. Play `ui_dock` on clamp 1 and `ui_latch` on clamp 2. Undock: both clamps open together in 120 ms (COCK), and the hull drifts clear.",
+      "design": "Docking today is a 900 ms veil and a cut to a screen. Build the approach on the displayed frame only. 1. On dock accept, the camera eases to a three-quarter view of the berth while the ship is drawn along a short authored path into the bay; guide lamps chase along the approach; two clockwork clamps close on the hull with a clack and a small settle of the hull. 2. The station screen is composed over the still-running bay, lit by it; no black veil. 3. Undock: clamps release, the hull drifts clear, and control returns with the ship already moving at walking pace along the exit line. 4. A black-market berth uses the same beats with its lamps dark and one hand lamp. 5. The whole approach may be skipped by holding the confirm key; it never runs longer than three seconds; it must not delay the screen becoming usable past that. The simulation's dock state and timing do not change: this is presentation. Director 21 Dec (plans/first-hour/briefs/dir.motion-list.md; the words COCK, CATCH, DROP, STAMP and RATCHET are its section 0): The clamps swing 60 degrees in an 80 ms DROP. Clamp 2 lands 220 ms after clamp 1, matching `DOCK_CLAMP_SECOND_S` in src/render/shipMicroMotion.js, so the hull's two-beat clonk and the drawn clamps agree. Play `ui_dock` on clamp 1 (src/audio/sampleLibrary.js:83); there is no `ui_latch` cue, so clamp 2 rides the hull's existing second clonk (src/render/shipMicroMotion.js :1562 `rec.dockClampAt`) and plays no new sound. Undock: both clamps open together in 120 ms (COCK), and the hull drifts clear.",
       "check": "A short clip or four stills through one Helios dock and undock, opened; --walk the station front screen; frame time held on the approach.",
       "deletes": [],
       "firmness": "vision",
@@ -52701,7 +52702,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
         "Director 20 Dec (plans/first-hour/briefs/dir.first-ten-minutes.md): priority 27 becomes 14; this is the 5:00 beat of the first ten minutes.",
-        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.motion-list.md (Changes to existing rows)."
+        "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.motion-list.md (Changes to existing rows).",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Facts for the split: the sim is already docked when dock:docked fires (src/ui/uiRoot.js :1707); the 900 ms veil is :1723; the camera beat is the queue row `dock` in src/render/cameraDirector.js :124 (holdS 0.9, zoomFactor 0.25) via requestDockCameraLook (uiRoot.js :511); undock is a 180 ms dip plus pushZoom(0.18, 0.7) (uiRoot.js :1784-1822); only Helios has a docking corridor manifest (src/systems/dockingCorridor.js); the cradle/beacons are additive holo quads (src/render/dockingCradle.js, dockApproachBeacons.js)."
       ],
       "outcome": "The last three seconds into a berth are flown for you: the bay lights lead the ship in, clamps catch the hull, and the station screens rise out of the bay itself. Leaving plays it backward and hands the stick over already moving."
     },
@@ -52937,9 +52939,10 @@
       ],
       "files": [
         "src/systems/flightV3.js",
-        "src/ui/bindings.js",
+        "src/data/inputBindingLabels.js",
         "src/systems/input.js",
-        "test/flight-rise-descend.test.mjs"
+        "src/render/shipMicroMotion.js",
+        "+test/flight-rise-descend.test.mjs"
       ],
       "tests": [
         "test/ilex-ark.test.mjs",
@@ -52948,15 +52951,16 @@
         "test/b0-one-verb.test.mjs"
       ],
       "player": "Inside a deep place, Page Up and Page Down (and the pad and touch equivalents) lift and sink the ship. Let go and it holds its height. Outside such a place the keys do nothing and say why.",
-      "design": "Step two of vertical flight. Numbers from the brief: vertical speed up to 32 world units a second, reached at 64 a second squared, braked at 80; the hull pitches up to 24 degrees with the climb (drawn pose and the thrust line, one owner in flightV3.js); release holds altitude. Add action_rise and action_descend to src/ui/bindings.js (keyboard Page Up and Page Down, rebindable; pad and touch arrive with PLAY-FLY-TO-SIGHT). The flight step applies vertical thrust only when the craft is inside a depth box (SIM-HEIGHT-STATE); outside, a press shows one line through the single attention owner: 'Nothing above or below here.' The ship can never leave a box through its floor or ceiling: the last 12 units brake to zero. Rope, powers and guns keep working while climbing; their aim in depth is SIM-HEIGHT-COMBAT. Assisted flight keeps the ship level when no vertical key is held. This moves replays only for routes that enter a box.",
-      "check": "own-tree: node --test test/flight-rise-descend.test.mjs (speed, brake, hold on release, refusal outside a box) plus the listed tests; npm run -s check:sim:quick.",
+      "design": "Step two of vertical flight. SIM-HEIGHT-STATE (79eea40a47) is in: `state.depthBoxes` rows `{ id, at: { x, z }, halfX, halfZ, floorY, ceilingY }` and `depthBoxAt(state.depthBoxes, x, z, y)` (src/core/physics/floorLaw.js :31) answer whether a point is inside a box; bodies inside are already free in height. 1. src/data/inputBindingLabels.js: add `rise: ['PageUp'],` and `descend: ['PageDown'],` after `brake` in both `DEFAULT_BINDINGS` (:62) and `PILOT_BINDINGS` (~:84). They rebind like every other flight action. Pad and touch arrive with PLAY-FLY-TO-SIGHT. 2. src/systems/input.js `projectPilotFlightControls` (:311): add params `rise = false, descend = false` and `projected.vertical = (rise ? 1 : 0) - (descend ? 1 : 0);`. Its live caller passes the held state of the `rise` and `descend` bindings exactly as it passes `brakeHeld`. 3. src/systems/flightV3.js, the player's flight step: `const box = depthBoxAt(state.depthBoxes, p.pos.x, p.pos.z, p.pos.y || 0)`. Inside a box: target vertical speed `vyT = 32 * vertical`; within 12 units of `ceilingY` (climbing) or `floorY` (sinking) scale `vyT` by `distance / 12` so it reaches 0 at the wall. Move `vy = p.vel.y || 0` toward `vyT` at 64 wu/s² while a key is held and 80 wu/s² when none is (release holds altitude; assisted flight stays level), and apply the change as `queuePhysicsImpulse(p, { x: 0, y: (vyNext - vy) * p.mass, z: 0 })` (already imported at :26). Write `p.data.climb01 = clamp(vyNext / 32, -1, 1)` for the renderer. Outside a box: on the tick `vertical` goes from 0 to non-zero, `bus.emit('ui:toast', { text: 'Nothing above or below here.', duration: 2 })`, at most once per 3 s of simTime. 4. src/render/shipMicroMotion.js: add `0.419 * (entity.data.climb01 || 0)` (24 degrees, nose up on a climb) to the drawn pitch target beside the throttle-load pitch (:2478), times `poseScale`. Rope, powers and guns keep working while climbing; their aim in depth is SIM-HEIGHT-COMBAT. This moves replays only for routes that enter a box (none recorded today).",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/flightV3.js,src/data/inputBindingLabels.js,src/systems/input.js,src/render/shipMicroMotion.js,test/flight-rise-descend.test.mjs -- node --test test/flight-rise-descend.test.mjs test/ilex-ark.test.mjs test/night-p08.test.mjs test/demo-hud-3.test.mjs test/b0-one-verb.test.mjs. The new test, through projectPilotFlightControls and the live flight step with one depth box: holding rise reaches 32 wu/s (not more), releasing brakes to 0 within 0.5 s, vertical speed is 0 at the ceiling, and outside the box a press emits exactly one ui:toast 'Nothing above or below here.'. npm run -s check:sim:quick.",
       "deletes": [],
       "firmness": "vision",
       "tagAliases": [
         "FND:PLAY-RISE-DESCEND"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Player text promises pad and touch, but the design defers them to PLAY-FLY-TO-SIGHT; until it lands, vertical flight is keyboard-only (AGENTS input-reach rule)."
       ],
       "outcome": "Inside a deep place, Page Up and Page Down (and the pad and touch equivalents) lift and sink the ship. Let go and it holds its height. Outside such a place the keys do nothing and say why."
     },
@@ -53247,14 +53251,15 @@
       ],
       "player": "Ships, rocks and dock decks have a dark underside, a lit top edge and darkened seams, so a hull looks like metal with depth at fight distance on every machine.",
       "design": "Ships cast no real shadow in the default preset, and the game never lowers quality at run time, so depth has to be in the asset. Build one bake that every hull, rock and deck passes through at load (one function, not per-ship art): 1. A crease pass that darkens vertex colour in concave seams and where parts meet (cheap ambient occlusion from the mesh itself). 2. An underside band: faces pointing away from the key light direction in the top-down view take a cooler, darker tone. 3. A top rim: the upper silhouette edge takes a thin lit line in the faction's trim colour. 4. Apply to procedural builders (src/render/ships/*.js) and packaged bodies alike; a hull that already carries an authored bake is left alone (flag on the asset). 5. No new shader programs, no extra draw calls: vertex colour and existing material inputs only. 6. Before and after stills of the Hitch, a Wasp pack, a hauler and one rock at fight zoom. Frame cost must not move.",
-      "check": "world-stills before and after for four bodies at fight zoom, opened; own-tree the listed tests; frame time and program count recorded.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/visualFactory.js,src/render/authoredMaterialProfiles.js -- node --test test/ruud.test.mjs test/ruckus.test.mjs test/lamp-bus.test.mjs test/wreck-wake.test.mjs. Before and after: node scripts/fleet-look.mjs --def=ship_kestrel --views=chase,close and node scripts/fleet-look.mjs --file=wholeships/mule_production_v1.glb --views=chase; open the PNGs under .devshots/fleet-look/. Frame time and program count are the lead's batch measurement.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
         "FND:FX-HULL-DEPTH-BAKE"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Disagree with the method: a runtime vertex-colour bake flips `vertexColors` on textured GLB materials (new program variants, against item 5); the A-list answer is a cavity/AO bake at Forge publish for packaged bodies, with the runtime pass only for procedural builders."
       ],
       "outcome": "Ships, rocks and dock decks have a dark underside, a lit top edge and darkened seams, so a hull looks like metal with depth at fight distance on every machine."
     },
@@ -53268,25 +53273,24 @@
       "wave": 40,
       "priority": 15,
       "seat": "codex",
-      "budgetMin": 120,
+      "budgetMin": 75,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [],
       "files": [
         "src/render/shipMicroMotion.js",
-        "src/render/hullHitFlash.js",
-        "src/render/thruster/systems/rcsImpulse.js"
+        "test/ship-micro-motion.test.mjs"
       ],
       "tests": [
+        "test/ship-micro-motion.test.mjs",
         "test/helm-bank.test.mjs",
-        "test/combat-read-2.test.mjs",
-        "test/crowd-draw.test.mjs",
-        "test/tumble-anim-1.test.mjs"
+        "test/tumble-anim-1.test.mjs",
+        "test/lean-effects-thrusters.test.mjs"
       ],
       "player": "The pilot's ship banks into a turn, dips its nose on a hard brake, kicks back from a heavy shot and settles after a latch. A held enemy thrashes, and no two ships die in the same pose.",
-      "design": "Animation is where the game feels cheapest. All of this is drawn pose only, in src/render/shipMicroMotion.js, which already owns bank, pitch, lever arms and tumble; add no second owner and touch no simulation value. 1. Brake dip: nose down up to 6 degrees for the length of a hard brake, with a settle. 2. Recoil: heavy guns push the drawn hull back along the barrel a fraction of a hull length and return in 120 ms; hose guns only shiver. 3. Latch settle: when the Rope bites, the hull swings a few degrees toward the anchor and damps. 4. Moved: hit reaction and its handedness belong to FX-R-VISCERAL-AXIS (and the hit snap to FX-HIT-WEIGHT); do not write them here, so two rows never write the same seed. 5. Held enemy: while roped, pinned or carried, a live ship thrashes against the hold with its jets firing against the pull; a dead hulk hangs limp. 6. Death pose: a ship killed mid-pass keeps its roll and pitch into the breakup, so a strafing Wasp dies banked. 7. Reduced motion keeps every read at smaller amplitude (poseScale exists at :599). Still frames for each.\nDirector 21 Dec (plans/first-hour/briefs/dir.motion-list.md; the words COCK, CATCH, DROP, STAMP and RATCHET are its section 0): Use section 2's numbers. Item 1: set `BRAKE_DIVE_PITCH` to -0.105 (6.0 degrees); change the assert in test/ship-micro-motion.test.mjs \"throttle load: braking dips the nose...\" only if it pins the old value (today it asserts `< -0.02`, which still holds). Item 3, the latch: yaw toward the anchor by hull class (`hullClassForMass`): light 9, medium 6, heavy 3, capital 0 degrees, with 70 ms COCK, 50 ms CATCH and 260 ms ease-out (each divided by `rec.pace`), on an authored start time with its own `craftCosmeticSettled` guard line. Item 5, held alive: yaw +/-10 degrees at 2.5 Hz and roll +/-6 degrees at 1.7 Hz, both sampled in 0.1 s steps (`Math.floor(simTime * 10) / 10`), with one RCS puff on the pull side every 0.18 s through `emitRcsPulse`. Reduced motion: x 0.3, puffs kept.",
-      "check": "world-stills or a short clip for each of the five reads, opened; own-tree: node --test test/lean-effects-thrusters.test.mjs plus the listed tests.",
+      "design": "All of this is drawn pose only, in src/render/shipMicroMotion.js, which already owns bank, pitch, recoil, the death spiral and the dock clamp beats; add no second owner and touch no simulation value. Already built at HEAD, change nothing: recoil per gun class (resolveRecoilClass :745, onFire :1159), the death pose (onKilled :1708 stores the dying hull's bank and pitch for the wreck spiral). Moved: hit reaction and handedness belong to FX-R-VISCERAL-AXIS (and the hit snap to FX-HIT-WEIGHT). Words COCK and CATCH are section 0 of plans/first-hour/briefs/dir.motion-list.md. 1. Brake dip: `BRAKE_DIVE_PITCH` (:132) -0.065 becomes -0.105 (6.0 degrees). test/ship-micro-motion.test.mjs 'throttle load: braking dips the nose...' (:130) asserts `< -0.02` and still holds; leave it. 2. Latch settle: subscribe `tether:attached` beside `tether:released` (:2109). When `payload.actorId` has a craft record, store `rec.latchAt = simTime`, `rec.latchYaw` = the signed angle from the hull's heading to the bearing (payload.targetX - sourceX, targetZ - sourceZ), clamped to the class amplitude, by `hullClassForMass(entity.mass)` (src/data/hullFractureSeams.js:116): light 9, medium 6, heavy 3 degrees (that function has no capital class). Play it as a yaw offset: 70 ms COCK to full, 50 ms CATCH hold, 260 ms ease-out back to 0, each duration divided by `rec.pace` (:2211). Add one guard line to `craftCosmeticSettled` (:215): `if (rec.latchAt >= 0 && simTime - rec.latchAt < 0.38 / rec.pace) return false;`. 3. Held alive: a live ship (entity.alive !== false, type 'ship') is held when `isHeldBody(state, entity)` (src/combat/heldBodyGrip.js:14), when its id is in `state.player.telekinesis.orbit[i].id`, or between a `massSeed:staked` and the matching `massSeed:stakeReleased` for its `targetId` (track the set in this module). While held: yaw offset 10 degrees * sin(2*PI*2.5*t) and roll offset 6 degrees * sin(2*PI*1.7*t) with `t = Math.floor(simTime * 10) / 10`, and one `emitRcsPulse(entity, firing, false)` (:1782) on the side facing away from the player every 0.18 s of simTime. A dead hulk gets none of this. Reduced motion: multiply items 2 and 3 by `poseScale` (:652, 0.3 under reduced motion); the RCS puffs stay.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/shipMicroMotion.js,test/ship-micro-motion.test.mjs -- node --test test/ship-micro-motion.test.mjs test/helm-bank.test.mjs test/tumble-anim-1.test.mjs test/lean-effects-thrusters.test.mjs. Add to test/ship-micro-motion.test.mjs: (a) a light hull's drawn yaw moves toward the anchor within 0.07 s of a tether:attached and is back within 0.001 rad after 0.38 s; (b) a held live ship's drawn yaw changes between simTime 0.0 and 0.2 while isHeldBody is true and stays at 0 once it is released. The feel is judged by the lead in batch play.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -53914,7 +53918,7 @@
       "wave": 40,
       "priority": 15,
       "seat": "astra-high",
-      "budgetMin": 80,
+      "budgetMin": 30,
       "parallelSafe": true,
       "movesReplays": true,
       "serialOn": [
@@ -53924,19 +53928,18 @@
         "PLAY-TEACH-BY-DOING"
       ],
       "files": [
-        "src/data/swarmCourseCast.js",
-        "src/data/swarmTeaching.js",
-        "src/ui/swarmTeaching.js"
+        "src/data/swarmCourseCast.js"
       ],
       "tests": [
+        "test/swarm-course-cast.test.mjs",
         "test/night-x58.test.mjs",
-        "test/swarm-xp-ramp.test.mjs",
         "test/swarm-round-lessons.test.mjs",
-        "test/swarm-rounds-ladder.test.mjs"
+        "test/swarm-rounds-ladder.test.mjs",
+        "test/swarm-xp-ramp.test.mjs"
       ],
       "player": "The first Detonator Dart of a run comes by itself with its fuse lit long. Rope it or grab it and it becomes a bomb in your hands: the lesson is one line, and the next round sends three.",
-      "design": "Teaching is done by situation (PLAY-TEACH-BY-DOING), and the most important enemy lesson, that a Dart is ammunition, is never set up. Build: in the round where the Dart first appears (src/data/swarmCourseCast.js), its first arrival is a single Dart on a long approach with double fuse time and no escort for six seconds. The lesson line shows when it enters the pilot's reach, with live glyphs: '[rope] it. Swing it into them.' or, if telekinesis is fitted, '[telekinesis] it. Throw it back.' The line retires the moment the pilot catches a Dart or after the first one detonates, once per profile (the teaching table's existing retire rule). Then a group of four ordinary ships arrives as the target, so the first throw has something to hit. If the pilot shoots it instead, nothing is lost and the lesson waits for the next Dart. This moves Swarm replays for that round.",
-      "check": "own-tree: the swarm teaching and course cast tests the inserter lists, through the live round; npm run -s check:sim:quick; name the moved replay.",
+      "design": "Teaching is done by situation (PLAY-TEACH-BY-DOING). Already built at HEAD, change nothing: round 3 in src/data/swarmCourseCast.js (:188-199) opens on one Dart (`entrance: { debut: true, atTick: 0 }`, formation 'solo') that flies in at half speed and stops at the pilot (src/systems/survivalWave.js :1324 `dartLead`, src/systems/tacticalAI.js :323 `dartLessonPoint`, src/ai/maneuver.js :459); lesson 3 in src/data/swarmTeaching.js (:86) shows '{key} · Box the Dart. Throw it home.' and retires on 'tkThrow'; three Darts arrive later the same round. Telekinesis is fitted from round 1 (lesson 1), so no rope variant line is needed. The Dart has no timed fuse (it pops on proximity or death, src/data/enemies.js :84), so the long fuse is the half-speed lead that exists. What is left is the room's timing, all in round 3's `groups` (60 ticks = 1 s): 1. groups[1] becomes `{ cast: [{ enemyId: 'wasp_swarmer', count: 4 }], entrance: { gate: 'same', atTick: 360, distance: 320 }, formation: 'line' }`: six seconds alone with the Dart, then four ordinary ships on its bearing as the target. 2. groups[2] (the rear Wasps) atTick 170 becomes 440; groups[3] (three Darts) atTick 252 becomes 520. The order stays: Dart, target pack, rear pack, three Darts. 3. The comment above `groups` becomes '// One Dart alone for six seconds, then four Wasps on its bearing to throw it into.' No other file changes. If the pilot shoots the Dart, nothing is lost: the lesson waits for the three later Darts. This moves Swarm replays that reach round 3.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/swarmCourseCast.js -- node --test test/swarm-course-cast.test.mjs test/night-x58.test.mjs test/swarm-round-lessons.test.mjs test/swarm-rounds-ladder.test.mjs test/swarm-xp-ramp.test.mjs (a test that pins round 3's old ticks or count gets the new numbers); npm run -s check:sim:quick; name the moved replay.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -53957,7 +53960,7 @@
       "wave": 40,
       "priority": 22,
       "seat": "astra-high",
-      "budgetMin": 100,
+      "budgetMin": 90,
       "parallelSafe": true,
       "movesReplays": true,
       "serialOn": [
@@ -53965,20 +53968,21 @@
       ],
       "dependsOn": [],
       "files": [
-        "src/combat/lineOfSight.js",
-        "src/systems/weapons.js",
-        "src/systems/telekinesis.js",
-        "src/systems/tetherGameplay.js"
+        "+src/systems/heldShield.js",
+        "src/combat/pylonShieldQuery.js",
+        "src/sim/schedule.js",
+        "+test/held-shield.test.mjs"
       ],
       "tests": [
+        "test/shield-pylons-attack-paths.test.mjs",
+        "test/shield-pylons-system.test.mjs",
         "test/r2-air-02.test.mjs",
         "test/kilnback-route.test.mjs",
-        "test/r2-rw-02.test.mjs",
         "test/mothlight.test.mjs"
       ],
       "player": "A rock or wreck on the Rope or in the telekinesis grip stops bullets as well as beams. Swing it between you and the guns and it soaks the volley, chips, and finally breaks.",
-      "design": "A caught slab is planned to block beams (fh2-bends-screen) but ordinary shots pass through held bodies in practice, so the best defensive idea in the game is missing. Build: any body the pilot is holding (roped, carried or pinned by the pilot) blocks hostile projectiles and beams that strike it, takes their damage against its own mass-scaled durability, and breaks through the ordinary fracture owner when spent, releasing the hold with the Rope slip rule, never a hard cut. A held live enemy takes the hits meant for the pilot and its side's fire counts as their own kill credit rule already defines. The pilot's own shots pass their own held body. Small debris blocks nothing: bodies under a mass floor are ignored so chaff does not make the pilot immune. One owner for the rule: the projectile contact filter that already decides pierce (src/core/sg02DynamicBodyOwner.js _filterThrownContact is the pattern). This moves replays.",
-      "check": "own-tree: the listed tests plus cases for a blocked volley, a break, and the mass floor; npm run -s check:sim:quick; name the moved replays.",
+      "design": "A caught slab is planned to block beams (fh2-bends-screen) but ordinary shots pass through held bodies, so the best defensive idea in the game is missing. One owner for the rule: the shield query every attack path already asks (src/combat/pylonShieldQuery.js: interceptSegment :213 for projectile sweeps and beam rays, blastOccluded :282, chainBlocked :299). The Shield Bell already publishes a bubble there as a disc surface in its own mirror (`state.shieldBells`, writer src/systems/hazardTotems.js openBell ~:829); a held body does the same in a third mirror. 1. New src/systems/heldShield.js, the only writer of `state.heldShields = { schemaVersion: 1, bells: [], blocking: n }` (runtime only, never saved, like state.shieldBells) (same surface shape as a bell: `{ id: 'held_<entityId>', bellId, ownerId: state.playerId, state: 'active', a, b: a, panel, prevPanel, moving, inbox: [] }`, disc radius = the body's `radius`). Each tick it lists the bodies the pilot holds: the Rope target (`isHeldBody`, src/combat/heldBodyGrip.js :14), every `state.player.telekinesis.orbit[i].id`, and a pinned target between `massSeed:staked` and the matching `massSeed:stakeReleased`. A body is listed only if alive and `mass >= 0.5 * pilot ship mass` (the floor that keeps chaff and debris from making the pilot immune). It opens, moves and closes surfaces as the list changes, and drains each surface's inbox once per tick: the summed intercepted damage is dealt to the held body through the damage router as one packet whose attacker is the original shooter, so the hull chips and, when spent, the body dies through the ordinary death and fracture path; the Rope and telekinesis already let go of a dead body. A live enemy held this way takes the hits, and the kill goes to whoever fired, by the existing credit rule. 2. src/combat/pylonShieldQuery.js: add `heldMirror(state)` beside `bellMirror` (:57), include it in `hasBlockingPanels` (:63) and in the surface sweep wherever the bells are swept. The relation rule is unchanged: the surface's owner is the pilot, so the pilot's own and friendly shots pass it and hostile fire is stopped. 3. src/sim/schedule.js: register `heldShield` right after `shieldPylons` (:187, order 650) with the same table and add it to the dependency list beside `['shieldPylons', 'physics', 'panel state']` (:548). This moves replays in which the pilot holds a body under fire.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/heldShield.js,src/combat/pylonShieldQuery.js,src/sim/schedule.js,test/held-shield.test.mjs -- node --test test/held-shield.test.mjs test/shield-pylons-attack-paths.test.mjs test/shield-pylons-system.test.mjs test/r2-air-02.test.mjs test/kilnback-route.test.mjs test/mothlight.test.mjs. The new test: a hostile shot crossing a roped rock heavier than half the pilot's mass is intercepted and the rock's hull drops; the pilot's own shot through it is not intercepted; a rock lighter than the floor intercepts nothing; enough hits kill the rock and the Rope lets go. npm run -s check:sim:quick; name the moved replays.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -54522,6 +54526,7 @@
     },
     {
       "id": "STRUCT-SPLIT-VFX",
+      "supersededBy": "STRUCT-SPLIT-VFX-HANDLERS-COMBAT",
       "board": "engine",
       "title": "vfx.js becomes a short host and a folder of owners",
       "domain": "STRUCT",
@@ -54552,7 +54557,8 @@
       ],
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
-        "Raised 20 December 2026: this file is touched by many open jobs, and two builders may never write one file, so until it is cut apart those jobs run one at a time."
+        "Raised 20 December 2026: this file is touched by many open jobs, and two builders may never write one file, so until it is cut apart those jobs run one at a time.",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): split into STRUCT-SPLIT-VFX-HANDLERS-COMBAT, STRUCT-SPLIT-VFX-HANDLERS-WORLD, STRUCT-SPLIT-VFX-UPDATES, STRUCT-SPLIT-VFX-BUILDERS (\"scripts/check-arch\" is really scripts/engine/check-arch.mjs reading scripts/engine/ratchets.json largeFiles.counts (vfx.js 17858); four method families in one 120-min row that could stop half-cut; ~27 tests read vfx.js source text and would break silently; check said \"the tests the inserter lists\". Each step is a move-only cut of one family, so its new modules are one idea even where vfx.js plus three new files makes four src files)."
       ],
       "outcome": "Nothing a player can see changes. The next change to this part of the game is made in a file a builder can read whole."
     },
@@ -55601,7 +55607,8 @@
         "FND:FX-R-CUTOFF-STITCH"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md.",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): already built at HEAD, closed by tag in the audit commit. Not a proxy: already built. One travelling rip per wing exists (_drainWaspPasses, src/audio/audioSystem.js :4982, not :5860), and sfx_wasp_pass (src/data/audioRecipes.js :447) already falls in pitch over the exit (freqSweep 560 -> 347 Hz over 0.32 s, dopplerEnabled). The row's only remaining item is present."
       ],
       "outcome": "A Wasp pack makes one tearing sound"
     },
@@ -56720,15 +56727,13 @@
       "wave": 40,
       "priority": 18,
       "seat": "codex",
-      "budgetMin": 75,
+      "budgetMin": 20,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [],
       "files": [
-        "src/render/thruster/recipes/kestrelRecipes.js",
-        "src/render/thruster/systems/throttleResponse.js",
-        "src/render/thruster/materials/volumetricPlumeMaterial.js"
+        "src/render/thruster/recipes/kestrelRecipes.js"
       ],
       "tests": [
         "test/night-r022.test.mjs",
@@ -56737,8 +56742,8 @@
         "test/thruster-continuity.test.mjs"
       ],
       "player": "Kestrel plume shows a bright cold core",
-      "design": "This shipped once (commit tag [fh2:metal-kestrel-plume-cold-core-read]). The director's review of the built game on 20 December 2026 found work left. Design brief: plans/first-hour/briefs/fh2-metal-kestrel-plume-cold-core-read.md (read it first; it is the design, except where this note or build_map.md 'The whole game, area by area' says otherwise). Start at src/render/thruster/recipes/kestrelRecipes.js:37. Left to do: The recipe core is already pale blue #94deff over an inner #399ff3, and heat roles shift it under load (throttleResponse.js:190-209). Reduce to a colour and intensity retune of core and inner. Leave volumetricPlumeMaterial.js alone. Look at a still before and after. Build only what is left. Do not rebuild what already works, and say in the receipt what you found already done.",
-      "check": "One still before and after (world-stills or ui-bench), opened and looked at; own-tree: node --test on the job's tests; frame cost recorded.",
+      "design": "The Kestrel (the Hitch) main plume, KESTREL_MAIN_PLUME_RECIPE in src/render/thruster/recipes/kestrelRecipes.js. Already built: core pale blue '#94deff' over inner '#399ff3', the warm sheath '#db774d', and the heat roles that whiten or cool the core under load (src/render/thruster/systems/throttleResponse.js :190-209). Leave throttleResponse.js and volumetricPlumeMaterial.js alone. The retune, so the centre reads as a bright cold line against a deeper blue: 1. core (:26-41): colorHex '#94deff' becomes '#d4f3ff', intensity 6.85 becomes 8.4, widthScale 0.42 becomes 0.34. opacity, lengthScale and the texture stay. 2. inner (:43-61): colorHex '#399ff3' becomes '#2a7de0'; intensity stays 4.45. Change nothing else (sheath, vapor, distortion and the RCS recipe stay).",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/thruster/recipes/kestrelRecipes.js -- node --test test/night-r022.test.mjs test/inf-dying-drive.test.mjs test/inf-drive-heat.test.mjs test/thruster-continuity.test.mjs. No headless still renders the live plume (ui-bench draws over a fixed still); the lead judges the core in batch play by boosting the Hitch away from Helios.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -56881,28 +56886,24 @@
       "wave": 40,
       "priority": 18,
       "seat": "astra-high",
-      "budgetMin": 90,
+      "budgetMin": 40,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [],
       "files": [
         "src/ui/loadingPresenter.js",
-        "src/ui/views/menuFrames.js",
-        "src/ui/orrery/titleDoorsLayouts.js",
-        "src/ui/orrery/crucibleResultsLayouts.js",
-        "src/ui/screens/crucible.js",
-        "src/ui/pilotCards.js"
+        "styles/intro.css"
       ],
       "tests": [
-        "test/veil-preroll.test.mjs",
         "test/release-docket.test.mjs",
+        "test/veil-preroll.test.mjs",
         "test/title-plate.test.mjs",
         "test/e4-language-boot.test.mjs"
       ],
       "player": "The title doors, Run Over lift, legendary cards and the 47-A release wear the new art",
-      "design": "This shipped once (commit tag [fh2:x-art-screens]). The director's review of the built game on 20 December 2026 found work left. Design brief: plans/first-hour/briefs/fh2-x-art-screens.md (read it first; it is the design, except where this note or build_map.md 'The whole game, area by area' says otherwise). Start at src/ui/loadingPresenter.js:704. Left to do: Title doors, hangar wall, run-over lift and legendary emblems are wired (menuFrames.js:32, titleDoorsLayouts.js:28-29, crucibleResultsLayouts.js:457, pilotCards.js:124). Only the 47-A release art is missing: pass it to setScene at :704 for a new Adventure only, and add the codex entries asset if it is absent. Build only what is left. Do not rebuild what already works, and say in the receipt what you found already done.",
-      "check": "node scripts/ui-bench.mjs --shot of the changed screen, opened; --walk it; own-tree: node --test on the job's tests.",
+      "design": "Already built at HEAD, change nothing: title doors (src/ui/orrery/titleDoorsLayouts.js :28-29), hangar wall (src/ui/views/menuFrames.js), run-over lift (src/ui/orrery/crucibleResultsLayouts.js), legendary emblems (src/ui/pilotCards.js). The 47-A release art is committed at assets/ui/generated/codex/entries/47a-release-x3.webp but nothing shows it. Left: a new Adventure launch opens on the 47-A release panel (brief plans/first-hour/briefs/fh2-x-art-screens.md row 11); a restore does not. 1. src/ui/loadingPresenter.js: import `runtimeAssetUrl` from '../core/runtimeAssetUrl.js' and add `const RELEASE_ART = runtimeAssetUrl('assets/ui/generated/codex/entries/47a-release-x3.webp', import.meta.url);` (the pattern of titleDoorsLayouts.js :28). In `paintScene` (:562), in the `scene === 'adventure' && sceneLine` branch (~:569, the one that writes the release docket from `setScene('adventure', releaseDocket(opts))` :704), add first an `img` made with class 'boot-dest__release', `src` RELEASE_ART, `alt` '' and `aria-hidden` 'true', decoding 'async'. Every other scene, 'restore' included, paints no image. 2. styles/intro.css, after the `.boot-dest__line` rules (~:583): `#boot-overlay#boot-overlay[data-loading-scene] .boot-dest__release { display:block; width:min(36vw, 420px); height:auto; margin:0 auto 12px; }`.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/loadingPresenter.js,styles/intro.css -- node --test test/release-docket.test.mjs test/veil-preroll.test.mjs test/title-plate.test.mjs test/e4-language-boot.test.mjs. Add to test/release-docket.test.mjs: an adventure launch paints one img whose src ends with '47a-release-x3.webp'; a restore paints none. Then node scripts/ui-bench.mjs --shot=loading-adventure and open the PNG: the release panel sits above the docket line, uncropped at 1280x720.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -56923,35 +56924,33 @@
       "wave": 40,
       "priority": 18,
       "seat": "astra-high",
-      "budgetMin": 75,
+      "budgetMin": 15,
       "parallelSafe": true,
-      "movesReplays": true,
+      "movesReplays": false,
       "serialOn": [
         "replays"
       ],
       "dependsOn": [],
       "files": [
         "src/data/swarmCourse.js",
-        "src/data/swarmCourseCast.js",
         "src/data/swarmTeaching.js",
-        "src/systems/swarmCourseTwists.js"
+        "test/swarm-course.test.mjs"
       ],
       "tests": [
-        "test/swarm-rounds-ladder.test.mjs",
-        "test/swarm-hud-2.test.mjs",
         "test/swarm-course.test.mjs",
-        "test/night-x58.test.mjs"
+        "test/swarm-hud-2.test.mjs"
       ],
       "player": "Rounds 6 to 9 each hand you the thing that beats them",
-      "design": "This shipped once (commit tag [fh2:content-first-hour-rounds-6-9-answer-rocks]). The director's review of the built game on 20 December 2026 found work left. Design brief: plans/first-hour/briefs/fh2.content-first-hour.rounds-6-9-answer-rocks.md (read it first; it is the design, except where this note or build_map.md 'The whole game, area by area' says otherwise). Start at src/data/swarmCourse.js:75. Left to do: Test file swarm-rounds-ladder.test.mjs exists but only walks rounds 1-6 (line 55). Say \"plow\" not \"plough\"; the Rope itself isn't a \"hook\". Round 9 has no twist, so add its rock via swarmTeaching, and re-record the swarm replays. Build only what is left. Do not rebuild what already works, and say in the receipt what you found already done.",
-      "check": "own-tree: node --test on the job's tests; npm run -s check:sim:quick; name any moved replay.",
+      "design": "This shipped once (commit tag [fh2:content-first-hour-rounds-6-9-answer-rocks]). Brief: plans/first-hour/briefs/fh2.content-first-hour.rounds-6-9-answer-rocks.md. Left, words only (glossary: the Rope is the pilot's, never a hook; 'plow' not 'plough'): 1. src/data/swarmCourse.js :82, round 9 'Tug of War': hint 'They hook you. Pull harder. Throw them.' becomes 'They latch on. Pull harder. Throw them.'; the comment above it (:81) 'keeps hooked bodies close' becomes 'keeps latched bodies close'. 2. src/data/swarmTeaching.js :127 comment 'plough pushes' becomes 'plow pushes'. 3. test/swarm-course.test.mjs :52 pins the old hint: it becomes `[9, 'Tug of War', 'They latch on. Pull harder. Throw them.'],`. No other edit. These are player text and comments only: no replay moves.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/swarmCourse.js,src/data/swarmTeaching.js,test/swarm-course.test.mjs -- node --test test/swarm-course.test.mjs test/swarm-hud-2.test.mjs; git grep -n -i \"plough\\|hook you\" -- src/data/swarmCourse.js src/data/swarmTeaching.js prints nothing.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
         "FND:CONTENT-R-CONTENT-FIRST-HOUR-ROUNDS-6-9-ANSWER-ROCKS"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md.",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Round 9 answer rock and the rounds 6-9 ladder test are left open: see cannotFix."
       ],
       "outcome": "Rounds 6 to 9 each hand you the thing that beats them"
     },
@@ -57704,7 +57703,8 @@
         "FND:FX-R-FIRSTREAD-SWEEP"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md.",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): already built at HEAD, closed by tag in the audit commit. Not a proxy: the work is already built at HEAD. An invalid loadout routes to setup with the bad row focused (startRunOverAgain src/ui/screens/crucible.js :4369-4377 sets repairPick and leaves; _showFront :2751-2753 focuses it), and a Threat wager never replays silently (Again names every threat in its readback, appendAgainFace :4281-4286). A builder run would change nothing. PLAY-DOOR-HULLS depends on this row; drop the dependency when retiring it."
       ],
       "outcome": "Let an exhausted pilot start the next run on purpose"
     },
@@ -57912,7 +57912,8 @@
         "FND:FX-R-MIX-REFUSAL-CAPTION-MUTED"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md.",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): already built at HEAD, closed by tag in the audit commit. Not a proxy: already built and already proven. captionRefusal (src/audio/combatVerbCues.js :50) runs before play with no mute gate (minimalActionAudio.js :226-228; _emitPresentationCaption audioSystem.js :6117 has none), and test/audio-voice-pools.test.mjs 'muted click and rejections still caption ammunition, target and default once per input gap' (~:444) pins exactly the brief: muted + ui 0, ammo/target/default refusal captions, the admission gap, and a success (tether:latched) with no refusal caption."
       ],
       "outcome": "Read why an action was refused when sound is off"
     },
@@ -58029,7 +58030,8 @@
         "FND:FX-R-GAP-MUSIC-DIRECTOR"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md.",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): already built at HEAD, closed by tag in the audit commit. Not a proxy: already built. The four hero beats duck the score at HEAD through the one duck path (scoreDirector.js duckMusic :528 asks rt._priorityBus.duck(tag) for HERO_MUSIC_DUCK, cuePriorityBus.js :111/:126): hand_deal and rare_card play with priorityClass 'hero' (src/audio/audioSystem.js :2655-2656, ducked at :4476-4477), the boss kill ducks as source bossDown -> hero (feelVerbCues.js :94, scoreDirector.js :530), and the champion call swarm.bossIntro is hero (src/audio/handlers/ui.js :388/:426). The row only asked to check these tags; \"delete the new-state-map work\" drops that part of the brief, so nothing is left to build."
       ],
       "outcome": "The score follows the fight: title, Foundry, round, boss and Run Over each have a bed, and hero beats duck it"
     },
@@ -59112,7 +59114,7 @@
         "test/ship-stats.test.mjs"
       ],
       "player": "The Swarm card reads like Madame Kiln's billing and the New Game screen opens on the game's own line, so the first words a stranger reads are the hook, not a genre label.",
-      "design": "Recipe: World recipe 14 (player-facing string). Brief: plans/first-hour/briefs/dir.first-ten-minutes.md (pre-roll rows of both tables).\n1. src/ui/screens/crucible.js CRUCIBLE_MODE_CARDS (line 703-711), the Swarm card: blurb 'Build a ship and survive waves of enemies.' becomes 'Madame Kiln presents: thirty rounds, no refunds.'; sub 'Thirty rounds. Kills pay Scrap for guns on the floor; every level up is a card.' becomes 'Kills pay Scrap. Every level, a card.'. label and verb unchanged.\n2. src/ui/screens/newGame.js NEW_GAME_PITCH (line 44) becomes \"I went to prison for moving things I shouldn't. They gave me a ship that can move anything.\"; its doc comment becomes: The New Game screen's one line: the game's own hook.\n3. Do not edit src/localization/catalogs/en-US.generated.json by hand: the lead runs `npm run generate` (scripts/generated.mjs), which regenerates it, when the batch lands.\n4. test/swarm-first-run-1.test.mjs (it pins neither old string today): add one assertion that the Swarm card blurb and sub equal the two new strings, and one assertion that no CRUCIBLE_MODE_CARDS string matches /wave/i.",
+      "design": "Recipe: World recipe 14 (player-facing string). Brief: plans/first-hour/briefs/dir.first-ten-minutes.md (pre-roll rows of both tables). 1. src/ui/screens/crucible.js CRUCIBLE_MODE_CARDS (lines 713-721), the Swarm card: blurb 'Build a ship and survive waves of enemies.' becomes 'Madame Kiln presents: thirty rounds, no refunds.'; sub 'Thirty rounds. Kills pay Scrap for guns on the floor; every level up is a card.' becomes 'Kills pay Scrap. Every level, a card.'. label and verb unchanged. 2. src/ui/screens/newGame.js NEW_GAME_PITCH (line 43) becomes \"I went to prison for moving things I shouldn't. They gave me a ship that can move anything.\"; its doc comment becomes: The New Game screen's one line: the game's own hook. 3. Do not edit src/localization/catalogs/en-US.generated.json by hand: the lead runs `npm run generate` (scripts/generated.mjs), which regenerates it, when the batch lands. 4. test/swarm-first-run-1.test.mjs (it pins neither old string today): add one assertion that the Swarm card blurb and sub equal the two new strings, and one assertion that no CRUCIBLE_MODE_CARDS string matches /wave/i.",
       "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=src/ui/screens/crucible.js,src/ui/screens/newGame.js,test/swarm-first-run-1.test.mjs -- node --test test/swarm-first-run-1.test.mjs; npm run -s check:player-facing-labels. Look: node scripts/ui-bench.mjs --shot=crucible-door and --shot=new-game, open both PNGs: the lines fit without clipping at 1280x720.",
       "deletes": [],
       "firmness": "direct",
@@ -67129,7 +67131,8 @@
         "test/tethys-scale-continue.test.mjs",
         "test/contract-47a-b2-navigation.test.mjs",
         "test/mission-log-book1-continuity.test.mjs",
-        "test/story-campaign47a-live.test.mjs"
+        "test/story-campaign47a-live.test.mjs",
+        "test/release-seal.test.mjs"
       ],
       "player": "Book 1: the sealed crate the pilot docked at Tethys sits on Scale 4 tagged \"Household minerals\". When the pilot flies into the Scale 4 ring, Kessler says \"Scale's fine. Scale's always fine.\" and the board reads the crate over its stamp. When the pilot stops the ship beside the crate, it reads further over, and Kessler says \"Your ship's on my plate.\" Ordinary freight still reads light. No popup carries a unit.",
       "design": "World recipe 1 (docs/BUILD_RECIPES.md), step scale_4 of beat 1 (src/story/campaign47a/embodiedMissions.js ~:139). The step id, its signal `kesslerPod:weighed` and the payload fields (entityId, plateRead, trueRead, variance, firstVariance, count) do not change: campaignTransitions.js `recordBeatStep` and missionStoryOps.js read them. Only the crate read changes; ordinary pods keep the 0.94 skim (`kesslerPlateRead`, src/characters/kesslerRules.js :34).\n1. src/data/kessler.js `KESSLER_SCALE`: add `pieceExcess: 0.31,` `alongsideExcess: 0.62,` `alongsideWu: 30,` `crateSender: 'KESSLER',` `crateDeskLine: \"Scale's fine. Scale's always fine.\",` `crateAlongsideLine: \"Your ship's on my plate.\",` `settle: 'Still moving. The plate waits.',`. Replace the texts: `announce: 'Pods rest here. The plate reports.'`, `read: \"Plate's a hair light. Tolerance.\"`, `firstVariance: \"Plate reads light. The stamp doesn't. Logged.\"`. Leave `comparisonLine` ('Twelve point four. Again.') and every flag name unchanged. Delete the `{plate}`/`{true}` placeholder comment.\n2. src/systems/kesslerScale.js `kesslerWeighedTag(base, receipt, units)` (~:48): it becomes `kesslerWeighedTag(base, receipt)` and returns `[base, `plate ${receipt.plateRead.toFixed(1)}`, `stamp ${receipt.trueRead.toFixed(1)}`].join(' · ')`, skipping a part whose number is not finite. There are no units and no `u` count. Update its two callers (`_trackWeighed` ~:207 and the read ~:339) to drop the units argument. Keep `kesslerPodUnits` and the `units` value stored in `this._weighed`, because `_trackWeighed` compares on it.\n3. Same file, the settle popup (~:319): `text: KESSLER_SCALE.settle`. Same file, the paired board label (~:351): replace the `PLATE ${plate.toFixed(1)} t · STAMP ${honest.toFixed(1)} t` template with `Plate ${plate.toFixed(1)} · stamp ${honest.toFixed(1)}`. Same file, the read popup (~:361): `const line = firstVariance ? KESSLER_SCALE.firstVariance : KESSLER_SCALE.read;` (no `.replace`).\n4. Same file, `_spawnDeliveredCrate` (~:194): `pod.data.scanLabel = 'Household minerals · Scale 4';`. The pilot loaded SEALED ALLOYS; the recode is shown on the crate itself. CONTENT-47A-RADIO-PLAIN deletes the capitals popup that used to announce it.\n5. Same file, the update loop: replace the single line `if (e.data.kesslerDelivered === true && !pilotAtScale) continue;` (~:329) with this block. `const crate = e.data.kesslerDelivered === true; if (crate && !pilotAtScale) continue; const alongside = crate && kesslerReadCheck(pilot, pad).arrived && Math.hypot(pilot.pos.x - e.pos.x, pilot.pos.z - e.pos.z) <= KESSLER_SCALE.alongsideWu; if (crate && (!alongside || e.data.kesslerDeskRead !== true)) { if (e.data.kesslerDeskRead !== true) { e.data.kesslerDeskRead = true; const stamp = kesslerTrueRead(e.mass); e.data.kesslerReceipt = { plateRead: Math.round((stamp + KESSLER_SCALE.pieceExcess) * 10) / 10, trueRead: stamp }; e.data.scanLabel = kesslerWeighedTag(kesslerTagBase(e.data), e.data.kesslerReceipt); this.bus?.emit('comms:popup', { id: `kessler_crate_desk_${e.id}`, sender: KESSLER_SCALE.crateSender, category: 'story', text: KESSLER_SCALE.crateDeskLine, ttl: 8, persist: false }); } continue; }`. The desk read happens on the first update with the pilot in the ring (pilotAtScale: in flight, not docked), so the pilot hears it in the cockpit, not on a station menu. It emits no `kesslerPod:weighed`. The alongside read always comes on a later update, so the two lines never stack.\n6. Same file, the read that follows: compute `const honest = kesslerTrueRead(e.mass);` first. Then `const plate = e.data.kesslerDelivered === true ? Math.round((honest + KESSLER_SCALE.alongsideExcess) * 10) / 10 : kesslerPlateRead(e.mass);`. For a crate, the popup is `{ id: `kessler_crate_alongside_${e.id}`, sender: KESSLER_SCALE.crateSender, category: 'story', text: KESSLER_SCALE.crateAlongsideLine, ttl: 9, persist: true }` in place of the ordinary `kessler_read_${e.id}` popup (an ordinary pod keeps that one). The `kesslerPod:weighed` emit stays exactly as it is. Then `const variance = e.data.kesslerDelivered === true ? plate !== honest : kesslerVarianceSeen(plate, honest);`. This is required: the scale_4 step only accepts a weigh whose payload has `variance: true` (src/story/campaign47a/campaignData.js ~:152 `match: { variance: true }`). `kesslerVarianceSeen` is true only when the plate is short, so without this line Book 1 softlocks. Leave `kesslerVarianceSeen` in kesslerRules.js unchanged. An over-stamp crate is still no comparison sample (`kesslerValidSample` needs plate < stamp). Add `kesslerReadCheck` and `kesslerTrueRead` to this file's kesslerRules import if they are missing.\n7. src/systems/kesslerScaleWorksite.js `kesslerReceiptLabel(plate, honest)` (~:56) returns `Scale 4 · plate ${plate.toFixed(1)} / stamp ${honest.toFixed(1)} · freight retained`. `kesslerScaleWaypoint` (~:69): `label: 'Scale 4 · your crate'`, `reason: 'Stop beside your crate inside the Scale 4 ring.'`.\n8. src/systems/missionStoryOps.js `_settleAlloySeal(m)` (~:1806): Kessler's seal popup still predicts the old light read (\"Stamp 20.0 t. Scale 4 will show 18.8 t. Watch.\"), which is now wrong and carries units. Delete the `const crate = ...` and `const tip = ...` lines and drop `${tip}` from the text, so it reads `${rough ? 'Cracked seal' : 'Seal intact'}. Kessler paid ${m.reward_cr} cr.` (keep \"cr.\": test/release-seal.test.mjs pins it). Then delete the import line `import { kesslerPlateRead, kesslerTrueRead } from '../characters/kesslerRules.js';` (~:14): `_settleAlloySeal` was its only user (`git grep -n \"kesslerPlateRead\\|kesslerTrueRead\" -- src/systems/missionStoryOps.js` must print nothing). Change nothing else in this file.\nSaved shape: `kesslerDeskRead` is a new optional boolean on one entity's data. An old save without it gets the desk line once more on load. No migration is needed (AGENTS.md: saves keep loading; nothing reads it as required).",
@@ -67140,7 +67143,8 @@
         "FND:PLAY-SCALE-4-READS-HEAVY"
       ],
       "leadNotes": [
-        "DIRECT-47A-SCENES (2026-12-20): one scene of Contract 47-A Books 0-3; read plans/first-hour/briefs/dir.47a-books-0-3.md for the card, the lines and who calls next."
+        "DIRECT-47A-SCENES (2026-12-20): one scene of Contract 47-A Books 0-3; read plans/first-hour/briefs/dir.47a-books-0-3.md for the card, the lines and who calls next.",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Tight at 90 min: 4 src files plus pin rewrites in 11 test files. If the first builder runs out, split it into \"Scale 4 talks without units\" (texts, tags, seal popup) and \"the crate reads heavy\" (desk/alongside reads, waypoint)."
       ],
       "outcome": "Book 1: the sealed crate the pilot docked at Tethys sits on Scale 4 tagged \"Household minerals\". When the pilot flies into the Scale 4 ring, Kessler says \"Scale's fine. Scale's always fine.\" and the board reads the crate over its stamp. When the pilot stops the ship beside the crate, it reads further over, and Kessler says \"Your ship's on my plate.\" Ordinary freight still reads light. No popup carries a unit.",
       "brief": "plans/first-hour/briefs/dir.47a-books-0-3.md"
@@ -68385,8 +68389,8 @@
         "test/asset-index.test.mjs"
       ],
       "player": "At fight distance the Mule reads as a short bar with a flat, chevroned front and two white prow lamps: the thing it rams goes flying, and the plate says so.",
-      "design": "Forge work: docs/visual-assets/README.md and the forge-graphics skill. tools/blender/forge/ships/mule.py `build()` (:85). The cab loft ends at x 7.8 (`F.loft(s, 'Cab', ...)` :101-107, last section x 7.5 w 1.15 ht 0.85 zc 0.25).\n1. After the Cab band (~:108) add: `F.box(s, 'KickPlate', (7.95, 0.0, 0.3), (0.32, 2.7, 1.7), material='gunmetal', bevel=0.05)`; two chevrons `F.box(s, 'KickChevron', (8.13, 0.55, 0.3), (0.06, 0.9, 0.22), material='hazard', bevel=0.0, rot=(0.6, 0.0, 0.0), mirror=True, mirror_flip=True)` (`mirror_flip=True` mirrors the tilt too, forge.py:400-427, so the pair makes a V); a rivet row `for y in (-1.15, -0.6, 0.0, 0.6, 1.15): F.box(s, f'KickRivet{int((y + 2) * 10)}', (8.12, y, 1.02), (0.06, 0.1, 0.1), material='bare', bevel=0.01)`; and two prow lamps `F.light(s, 'ProwLamp', (8.14, 1.05, 0.75), 'glow_warm', size=0.16, mirror=True)`.\n2. Look before publishing: `blender -b --python tools/blender/forge/ships/mule.py` writes assets/ships/forge/preview/mule_production_v1.glb. Run `node scripts/fleet-look.mjs --file=assets/ships/forge/preview/mule_production_v1.glb --views=chase,inspect,close,top` and open all four PNGs under .devshots/fleet-look/ yourself. At the chase view the new part must read as one shape or one lamp at about 50 px of hull length; name every defect you see (a floating part, a clipped band, a part sunk inside the hull, a lamp lost against the livery). Fix a floating or sunk part by changing the z of its centre in the line you added, in 0.1 steps toward the hull surface (floating: down; sunk: up), and shoot again. Two rounds at most; a defect left after two rounds goes in the report.\n3. Publish: `node tools/blender/forge/publish.mjs mule`. It writes the live GLB under assets/ships/parts/wholeships/, the release, the render packages and the census.\n4. Index it: `node scripts/test-kit/own-tree.mjs --own=tools/blender/forge/ships/mule.py -- npm run generate -- --only=asset-index`. This row's change is tools/blender/forge/ships/mule.py, src/render/assetIndex.json, src/data/wholeShipReleases.json, src/data/modelTruthCensus.json and the assets this row's publish wrote. Other agents have uncommitted edits in these JSON files: never revert or restore any file, and stage nothing outside this list.",
-      "check": "Run `node tools/blender/forge/glbinfo.cjs assets/ships/parts/wholeships/mule_production_v1.glb` and confirm the nodes KickPlate, KickChevron and ProwLamp are present. Then node scripts/test-kit/own-tree.mjs --own=src/render/assetIndex.json,src/data/wholeShipReleases.json,src/data/modelTruthCensus.json -- node --test test/whole-ship-lod-policy.test.mjs test/content-manifest-closed.test.mjs test/live-ship-visual-package-coverage.test.mjs. Then `node scripts/fleet-look.mjs --file=wholeships/mule_production_v1.glb --views=chase,top` and open .devshots/fleet-look/mule_production_v1_chase.png and mule_production_v1_top.png: the flat front and the two lamps read at the chase view.",
+      "design": "Forge work: docs/visual-assets/README.md and the forge-graphics skill. tools/blender/forge/ships/mule.py `build()` (:85). The cab loft ends at x 7.8 (`F.loft(s, 'Cab', ...)` :101-107, last section x 7.8 w 0.8 ht 0.5 zc 0.2; the one before it is x 7.5 w 1.15 ht 0.85). The armour `Bumper` (:120, hooked as HOOK_ARMOR_BUMPER at :248) stays. 1. After the Cab band (~:108) add: `F.box(s, 'KickPlate', (7.95, 0.0, 0.3), (0.32, 2.7, 1.7), material='gunmetal', bevel=0.05)`; two chevrons `F.box(s, 'KickChevron', (8.13, 0.55, 0.3), (0.06, 0.9, 0.22), material='hazard', bevel=0.0, rot=(0.6, 0.0, 0.0), mirror=True, mirror_flip=True)` (`mirror_flip=True` mirrors the tilt too, forge.py:400-427, so the pair makes a V); a rivet row `for y in (-1.15, -0.6, 0.0, 0.6, 1.15): F.box(s, f'KickRivet{int((y + 2) * 10)}', (8.12, y, 1.02), (0.06, 0.1, 0.1), material='bare', bevel=0.01)`; and two prow lamps `F.light(s, 'ProwLamp', (8.14, 1.05, 0.75), 'glow_warm', size=0.16, mirror=True)`. Delete the `F.light(s, 'Headlamp', (7.95, 0.62, 0.25), ...)` line (:187): those lamps would sit inside the new plate, and the ProwLamp pair replaces them (nothing in src/ reads a Headlamp node). 2. Look before publishing: `blender -b --python tools/blender/forge/ships/mule.py` writes assets/ships/forge/preview/mule_production_v1.glb. Run `node scripts/fleet-look.mjs --file=assets/ships/forge/preview/mule_production_v1.glb --views=chase,inspect,close,top` and open all four PNGs under .devshots/fleet-look/ yourself. At the chase view the new part must read as one shape or one lamp at about 50 px of hull length; name every defect you see (a floating part, a clipped band, a part sunk inside the hull, a lamp lost against the livery). Fix a floating or sunk part by changing the z of its centre in the line you added, in 0.1 steps toward the hull surface (floating: down; sunk: up), and shoot again. Two rounds at most; a defect left after two rounds goes in the report. 3. Publish: `node tools/blender/forge/publish.mjs mule`. It writes the live GLB under assets/ships/parts/wholeships/, the release, the render packages and the census. 4. Index it: `node scripts/test-kit/own-tree.mjs --own=tools/blender/forge/ships/mule.py -- npm run generate -- --only=asset-index`. This row's change is tools/blender/forge/ships/mule.py, src/render/assetIndex.json, src/data/wholeShipReleases.json, src/data/modelTruthCensus.json and the assets this row's publish wrote. Other agents have uncommitted edits in these JSON files: never revert or restore any file, and stage nothing outside this list.",
+      "check": "Run `node tools/blender/forge/glbinfo.cjs assets/ships/parts/wholeships/mule_production_v1.glb` and confirm the nodes KickPlate, KickChevron and ProwLamp are present and no Headlamp node is left. Then node scripts/test-kit/own-tree.mjs --own=src/render/assetIndex.json,src/data/wholeShipReleases.json,src/data/modelTruthCensus.json -- node --test test/whole-ship-lod-policy.test.mjs test/content-manifest-closed.test.mjs test/live-ship-visual-package-coverage.test.mjs. Then `node scripts/fleet-look.mjs --file=wholeships/mule_production_v1.glb --views=chase,top` and open .devshots/fleet-look/mule_production_v1_chase.png and mule_production_v1_top.png: the flat front and the two lamps read at the chase view.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -69558,7 +69562,7 @@
       "wave": 40,
       "priority": 16,
       "seat": "ember",
-      "budgetMin": 60,
+      "budgetMin": 20,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
@@ -69566,27 +69570,25 @@
         "PLAY-FIRST-STAKE"
       ],
       "files": [
-        "src/ui/orrery/cruciblePreparation.js",
-        "src/ui/screens/crucible.js",
-        "src/ui/crucibleLaunch.js",
-        "src/localization/catalogs/en-US.generated.json"
+        "src/ui/orrery/cruciblePreparation.js"
       ],
       "tests": [
+        "test/crucible-visual-preparation.test.mjs",
         "test/rig-no-old-screens.test.mjs",
         "test/swarm-front-launch-focus.test.mjs",
-        "test/swarm-win.test.mjs",
-        "test/arcade-retire.test.mjs"
+        "test/swarm-win.test.mjs"
       ],
       "player": "The door, the preparation screen, More and Run Over all say Matinee, House Rules, Late Show or No Refunds with the same one-line blurb, and the wave line says \"rounds\", so a pilot never sees Easy/Normal/Hard/Expert or \"Standard waves\" again.",
-      "design": "src/data/swarmStakes.js is the one source of stake words (label, blurb). d3045cfd1e renamed Easy/Normal/Hard/Expert to Matinee/House Rules/Late Show/No Refunds there, but other places still carry their own text.\n1. src/ui/orrery/cruciblePreparation.js ~:345: the wave-size line reads \"Fewer enemies\" / \"More enemies\" / \"Standard w...\". Replace with \"Fewer ships each round\" / \"More ships each round\" / \"The house mix\", per stake pressure.\n2. Grep src/ui for every place that shows a stake to the player: any literal 'Easy', 'Normal', 'Hard', 'Expert' used as a Swarm stake name, and any stake blurb text not read from swarmStakes.js (start with src/ui/screens/crucible.js, src/ui/crucibleLaunch.js, src/ui/screens/crucibleDraft.js, src/ui/deckplate/screens.js, the More menu and the Run Over screen). Make each read `label` / `blurb` from swarmStakes.js by stake id. Do not touch Adventure difficulty words or unrelated uses of these English words.\n3. Regenerate the English catalog with node scripts/extract-localization.mjs (read its header for the exact command) so en-US.generated.json carries the new stake labels and blurbs and no longer holds the old ones; include readiness.generated.js if the generator rewrites it.\n4. Rewrite any test that pins the old words to the new ones (Grep test/ for the old literals next to \"stake\").",
-      "check": "own-tree over the changed files and every test you rewrote; node scripts/check-localization-readiness.mjs; one ui-bench still of the Swarm preparation screen, opened.",
+      "design": "src/data/swarmStakes.js is the one source of stake words (label, line, blurb). d3045cfd1e renamed Easy/Normal/Hard/Expert to Matinee/House Rules/Late Show/No Refunds there, and at HEAD every stake screen already reads it: the door tiles (src/ui/screens/crucible.js :1257 `choiceTile(entry.label, ...)`), the stake sentence (:1250 `def.blurb`), the More menu (:2711 `name: s.label, line: s.line`), the preparation marks (src/ui/orrery/cruciblePreparation.js :341 `swarmStakeFor`) and the Again readback (crucible.js :4284 `swarmStakeFor(...).label`). No literal 'Easy', 'Normal', 'Hard' or 'Expert' stake name is left in src/ui. One leftover remains. 1. src/ui/orrery/cruciblePreparation.js :345: `const waveSize = stake.pressure < 1 ? 'Fewer enemies' : stake.pressure > 1 ? 'More enemies' : 'Standard waves';` becomes `const waveSize = stake.pressure < 1 ? 'Fewer ships each round' : stake.pressure > 1 ? 'More ships each round' : 'The house mix';`. Change nothing else. 2. The English catalog src/localization/catalogs/en-US.generated.json still holds the old stake labels ('Easy', 'Expert' under loc.src.data.swarmstakes.field.label.*). Do not hand-edit or regenerate it in this job (the generator reads the whole shared working tree and would sweep in other agents' unfinished strings); the lead runs `node scripts/generated.mjs --write` when landing the batch. Do not touch Adventure difficulty words (src/ui/screens/newGame.js 'Veteran', the settings 'Difficulty' select) or the 'Easy!' lines in lanehorns and captions.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/orrery/cruciblePreparation.js -- node --test test/crucible-visual-preparation.test.mjs test/rig-no-old-screens.test.mjs test/swarm-front-launch-focus.test.mjs; git grep -n \"Fewer enemies\\|More enemies\\|Standard waves\" -- src/ui prints nothing. Then node scripts/ui-bench.mjs --shot=crucible and open the PNG: each stake tile reads 'Fewer ships each round', 'The house mix' or 'More ships each round' without clipping at 1280x720.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
         "FND:CONTENT-STAKE-WORDS-ONE-SOURCE"
       ],
       "leadNotes": [
-        "Lead director (21 Dec): one source of stake words; every screen reads it."
+        "Lead director (21 Dec): one source of stake words; every screen reads it.",
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Regenerate en-US.generated.json (node scripts/generated.mjs --write) when landing: it still carries the old Easy/Expert stake labels."
       ],
       "outcome": "The door, the preparation screen, More and Run Over all say Matinee, House Rules, Late Show or No Refunds with the same one-line blurb, and the wave line says \"rounds\", so a pilot never sees Easy/Normal/Hard/Expert or \"Standard waves\" again."
     },
@@ -73354,7 +73356,7 @@
       ],
       "player": "The pilot builds a Drill, a Smelter, a Press and a Shuttle Pad on a rock staked with a Claim Spike, not a \"Geological Extractor\" on a \"Line Core\". Every machine on the ladder carries its rung, so the build palette can show the order a pilot builds them in.",
       "design": "Recipe: docs/BUILD_RECIPES.md World recipe 14 (player-facing string). Data only; no behaviour changes, no saved field changes (machine ids stay exactly as they are, so every save keeps loading).\n1. src/data/sites.js SITE_MACHINES (:86). Change `name` and `short` on these rows and add `ladder` to EVERY row (place it right after `verb`):\n   sm_massline_core: name 'Claim Spike', short 'Spike', ladder: null\n   sm_extractor: name 'Drill', short 'Drill', ladder: 1\n   sm_refinery: name 'Smelter', short 'Smelter', ladder: 3\n   sm_fabricator: name 'Press', short 'Press', ladder: 4\n   sm_shuttle_dock: name 'Shuttle Pad', short 'Pad', ladder: 5\n   sm_gas_tap: name stays 'Gas Tap', ladder: 6\n   sm_robot_factory: name 'Robot Bay', short 'Robots', ladder: 7\n   sm_mass_driver: name 'Mass Driver', short 'Driver', ladder: 8\n   sm_deep_synthesizer: name 'Lattice Synth', short 'Synth', ladder: 9\n   every other row (sm_cargo_port, sm_charge_press, sm_auto_drill, sm_relay, sm_cryo_condenser, sm_radiator_mast, sm_coolant_loop, sm_seismic_brace, sm_capacitor_bank, sm_battery_bank, sm_harmonic_resonator, sm_bank_plate): ladder: null, names unchanged.\n   Rungs 2 (Winch) and 10 (Gantry) are new rows added by SIM-YARD-WINCH and SIM-YARD-GANTRY; leave the gaps.\n   Rewrite the `desc` of sm_massline_core to: 'The claim spike. Powers the rock and marks it yours. Every claim starts with one.'\n2. src/data/worksContracts.js: the machine-name map at :48 `sm_massline_core: 'Line Core'` becomes 'Claim Spike'. In the brief at :123 change 'seat the Line Core in a side bay and an Extractor beside it' to 'seat the Claim Spike in a side bay and a Drill beside it'. In the summary at :124 change 'Install a Line Core and an Extractor' to 'Install a Claim Spike and a Drill'. In the summary at :323 change 'A Line Core makes 12 MW' to 'A Claim Spike makes 12 MW'. In the summary at :133 change 'Install an Extractor touching' to 'Install a Drill touching'. In the same MACHINE_NAME map (:47-53) also change sm_extractor 'Extractor' to 'Drill' and sm_refinery 'Refinery' to 'Smelter'. Station and client names ('Ceres Refinery', 'Cut Refinery Logistics') are places and stay.\n3. src/ui/asteroid/asteroidScreen.js `stakeBtn.setAttribute('aria-label', ...)` (:1232): 'Stake claim: open build mode to place the Claim Spike'. At :617 change 'build a Robot Factory and feed it parts.' to 'build a Robot Bay and feed it parts.'\n4. src/systems/asteroidSites.js: the two ledger strings at :1843 ('Robot Factory online — ...') and :3906 ('Robot Factory idle — ...') say 'Robot Bay' instead of 'Robot Factory'. Change nothing else in this file.\n5. Tests that pin the old player-facing names get the new names: test/works-contracts.test.mjs:160 expects /Install a Claim Spike inside a rock \\(1\\/2\\)/; test/inf-mine-heat-4242.test.mjs:83 expects 'Claim Spike overheated — output is cut until it cools.'. Any other red in the named tests that only pins an old name: update the string, nothing else.\nDo not hand-edit src/localization/catalogs/en-US.generated.json; the lead regenerates it when landing (node scripts/generated.mjs --write).\nTradeoff named: renaming touches strings old players have read, but \"Line\" breaks the glossary (the Rope is never a Line) and nobody says \"Geological Extractor\" out loud.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/sites.js,src/data/worksContracts.js,src/ui/asteroid/asteroidScreen.js,src/systems/asteroidSites.js,test/works-contracts.test.mjs,test/inf-mine-heat-4242.test.mjs -- node --test test/works-contracts.test.mjs test/inf-mine-heat-4242.test.mjs test/asteroid-sites.test.mjs; git grep -n \"Line Core\" -- src/data src/systems src/ui (the only hit left is the comment at src/data/pilotWork.js:4)",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/sites.js,src/data/worksContracts.js,src/ui/asteroid/asteroidScreen.js,src/systems/asteroidSites.js,test/works-contracts.test.mjs,test/inf-mine-heat-4242.test.mjs -- node --test test/works-contracts.test.mjs test/inf-mine-heat-4242.test.mjs test/asteroid-sites.test.mjs test/night-x17.test.mjs; git grep -n \"Line Core\" -- src/data src/systems src/ui (the only hit left is the comment at src/data/pilotWork.js:4)",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -78589,6 +78591,175 @@
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
       "outcome": "The line survives the breath between Swarm rounds, a reel pressed while the drill has the rock says so, and when the Rope will not fire the hint says what to do in four words."
+    },
+    {
+      "id": "STRUCT-SPLIT-VFX-HANDLERS-COMBAT",
+      "board": "engine",
+      "title": "vfx.js weapon, power and Rope event handlers move into their own modules",
+      "domain": "STRUCT",
+      "lane": "struct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 14,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/render/vfx.js",
+        "scripts/engine/ratchets.json",
+        "src/render/vfx/handlers/weaponHandlers.js",
+        "src/render/vfx/handlers/powerHandlers.js",
+        "src/render/vfx/handlers/ropeHandlers.js"
+      ],
+      "tests": [
+        "test/action-vfx.test.mjs",
+        "test/vfx-trails.test.mjs",
+        "test/vfx-color-light-director.test.mjs",
+        "test/sim-worker-weapon-vfx.test.mjs"
+      ],
+      "player": "Nothing a player can see changes. The next change to this part of the game is made in a file a builder can read whole.",
+      "design": "src/render/vfx.js (17,800 lines at HEAD) subscribes its bus events in one block of `add('<event>', (p) => this._onX(p), opts)` lines (~:3290-3330) and holds about 70 `_on*` handler methods. Each moved module exports plain functions `onX(vfx, p)`; the `add(...)` block stays in vfx.js and becomes `add('<event>', (p) => onX(this, p), opts)` with the same options and order. A handler subscribed under two domains goes to the domain of its first subscription. Assign by the event prefix of the handler's first subscription. This step moves three domains into src/render/vfx/handlers/: weaponHandlers.js (combat:, projectile:, weapons:, bombs:, detonator:, mines:, collision:, heat:, physics:), powerHandlers.js (massSeed:, fields:, player:, pilot:, pickup:), ropeHandlers.js (tether:, massline:). Rules: docs/BUILD_RECIPES.md 'Splitting a giant file' (zero behaviour change, move do not rewrite, one family per commit, no barrels or re-exports, scratch objects move with their family). Lift whole methods into plain functions that take the vfx owner as their first argument; the host keeps a one-line call in its existing place, so per-frame order is unchanged. Source-text pins: before moving a method, run `git grep -ln \"render/vfx.js\" -- test/ scripts/` and, for every test or script that reads vfx.js as text and matches the moved method's name, point its read at the new module in the same commit. In the same commit lower `largeFiles.counts[\"src/render/vfx.js\"]` in scripts/engine/ratchets.json (17858 at HEAD) to the new `wc -l` of src/render/vfx.js.",
+      "check": "npm run -s check:arch (it must pass with the lowered vfx.js count); node scripts/test-kit/own-tree.mjs --own=src/render/vfx.js,scripts/engine/ratchets.json,src/render/vfx/handlers/ -- node --test test/action-vfx.test.mjs test/vfx-trails.test.mjs test/vfx-color-light-director.test.mjs test/sim-worker-weapon-vfx.test.mjs plus every test you repointed (add each to --own); npm run -s check:sim:quick must not move.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:STRUCT-SPLIT-VFX-HANDLERS-COMBAT"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Nothing a player can see changes. The next change to this part of the game is made in a file a builder can read whole."
+    },
+    {
+      "id": "STRUCT-SPLIT-VFX-HANDLERS-WORLD",
+      "board": "engine",
+      "title": "vfx.js death, world and Swarm event handlers move into their own modules",
+      "domain": "STRUCT",
+      "lane": "struct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 14,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "STRUCT-SPLIT-VFX-HANDLERS-COMBAT"
+      ],
+      "files": [
+        "src/render/vfx.js",
+        "scripts/engine/ratchets.json",
+        "src/render/vfx/handlers/shipDeathHandlers.js",
+        "src/render/vfx/handlers/worldHandlers.js",
+        "src/render/vfx/handlers/swarmHandlers.js"
+      ],
+      "tests": [
+        "test/action-vfx.test.mjs",
+        "test/vfx-trails.test.mjs",
+        "test/vfx-color-light-director.test.mjs",
+        "test/sim-worker-weapon-vfx.test.mjs"
+      ],
+      "player": "Nothing a player can see changes. The next change to this part of the game is made in a file a builder can read whole.",
+      "design": "src/render/vfx.js (17,800 lines at HEAD) subscribes its bus events in one block of `add('<event>', (p) => this._onX(p), opts)` lines (~:3290-3330) and holds about 70 `_on*` handler methods. Each moved module exports plain functions `onX(vfx, p)`; the `add(...)` block stays in vfx.js and becomes `add('<event>', (p) => onX(this, p), opts)` with the same options and order. A handler subscribed under two domains goes to the domain of its first subscription. Assign by the event prefix of the handler's first subscription. This step moves every remaining `_on*` handler into src/render/vfx/handlers/: shipDeathHandlers.js (entity:, ship:, dyingHull:, ai:, survivorPod:), swarmHandlers.js (swarm:), worldHandlers.js (every other prefix: sector:, save:, presentation:, game:, mining:, cruise:, station:, scanner:, salvage:, hazard:, freight:, asteroid:, world:, settings:, scan:, jump:, environment:, dock: and any handler not subscribed by prefix). After it no `_on*` method is left in vfx.js. Rules: docs/BUILD_RECIPES.md 'Splitting a giant file' (zero behaviour change, move do not rewrite, one family per commit, no barrels or re-exports, scratch objects move with their family). Lift whole methods into plain functions that take the vfx owner as their first argument; the host keeps a one-line call in its existing place, so per-frame order is unchanged. Source-text pins: before moving a method, run `git grep -ln \"render/vfx.js\" -- test/ scripts/` and, for every test or script that reads vfx.js as text and matches the moved method's name, point its read at the new module in the same commit. In the same commit lower `largeFiles.counts[\"src/render/vfx.js\"]` in scripts/engine/ratchets.json (17858 at HEAD) to the new `wc -l` of src/render/vfx.js.",
+      "check": "npm run -s check:arch (it must pass with the lowered vfx.js count); node scripts/test-kit/own-tree.mjs --own=src/render/vfx.js,scripts/engine/ratchets.json,src/render/vfx/handlers/ -- node --test test/action-vfx.test.mjs test/vfx-trails.test.mjs test/vfx-color-light-director.test.mjs test/sim-worker-weapon-vfx.test.mjs plus every test you repointed (add each to --own); npm run -s check:sim:quick must not move.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:STRUCT-SPLIT-VFX-HANDLERS-WORLD"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Nothing a player can see changes. The next change to this part of the game is made in a file a builder can read whole."
+    },
+    {
+      "id": "STRUCT-SPLIT-VFX-UPDATES",
+      "board": "engine",
+      "title": "vfx.js per-frame update passes move beside the effects they drive",
+      "domain": "STRUCT",
+      "lane": "struct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 14,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "STRUCT-SPLIT-VFX-HANDLERS-WORLD"
+      ],
+      "files": [
+        "src/render/vfx.js",
+        "scripts/engine/ratchets.json",
+        "src/render/vfx/updates/trailUpdates.js",
+        "src/render/vfx/updates/ropeUpdates.js",
+        "src/render/vfx/updates/worldUpdates.js"
+      ],
+      "tests": [
+        "test/action-vfx.test.mjs",
+        "test/vfx-trails.test.mjs",
+        "test/vfx-color-light-director.test.mjs",
+        "test/sim-worker-weapon-vfx.test.mjs"
+      ],
+      "player": "Nothing a player can see changes. The next change to this part of the game is made in a file a builder can read whole.",
+      "design": "Move the 59 `_update*` passes of src/render/vfx.js out of the host, each exported as `update<Name>(vfx, dt, ...)` with the method's original parameters after `vfx`. Do not edit the existing src/render/vfx/*.js modules. Each pass goes by name into one of three new modules in src/render/vfx/updates/: trailUpdates.js (_updateRibbonTrails, _updateEngineWash, _updateEnergyPlume, _updateEnergy, _updateHullDustWake, _updateEngineFeelPuffs, _updateProductionRcs, _updateEnemyAllocatedThrusters, _updateRetroVolume, _updateApexFlare, _updateWreckWisps, _updateDamageVenting, _updateDyingHulls, _updateTumbleBodyLanguageVfx, _updateStatusAttachedVfx), ropeUpdates.js (every _updateMassline*, _updateEnergyMassline, _updateTetherCable, _updateMonofilamentBlade, _updateArcPreview, _updatePowerPreview, _updatePowerFx, _updateGyreSnare, _updateGyrePayloadLight, _updateMomentumSinkPresentation, _updateFieldGeometry, _updateVerbMarks, _updateLootMagnet, _updatePendingDetonations, _updateCauseMarks), worldUpdates.js (every other _update* pass). `_updateFrame` is the host's frame entry and stays in vfx.js. The host's per-frame update keeps calling them in exactly today's order, one line each. Rules: docs/BUILD_RECIPES.md 'Splitting a giant file' (zero behaviour change, move do not rewrite, one family per commit, no barrels or re-exports, scratch objects move with their family). Lift whole methods into plain functions that take the vfx owner as their first argument; the host keeps a one-line call in its existing place, so per-frame order is unchanged. Source-text pins: before moving a method, run `git grep -ln \"render/vfx.js\" -- test/ scripts/` and, for every test or script that reads vfx.js as text and matches the moved method's name, point its read at the new module in the same commit. In the same commit lower `largeFiles.counts[\"src/render/vfx.js\"]` in scripts/engine/ratchets.json (17858 at HEAD) to the new `wc -l` of src/render/vfx.js.",
+      "check": "npm run -s check:arch (it must pass with the lowered vfx.js count); node scripts/test-kit/own-tree.mjs --own=src/render/vfx.js,scripts/engine/ratchets.json,src/render/vfx/handlers/,src/render/vfx/updates/ -- node --test test/action-vfx.test.mjs test/vfx-trails.test.mjs test/vfx-color-light-director.test.mjs test/sim-worker-weapon-vfx.test.mjs plus every test you repointed (add each to --own); npm run -s check:sim:quick must not move.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:STRUCT-SPLIT-VFX-UPDATES"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Nothing a player can see changes. The next change to this part of the game is made in a file a builder can read whole."
+    },
+    {
+      "id": "STRUCT-SPLIT-VFX-BUILDERS",
+      "board": "engine",
+      "title": "vfx.js init builders, emit helpers and salvo tables move beside their effects; the host reads whole",
+      "domain": "STRUCT",
+      "lane": "struct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 14,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "STRUCT-SPLIT-VFX-UPDATES"
+      ],
+      "files": [
+        "src/render/vfx.js",
+        "scripts/engine/ratchets.json",
+        "src/render/vfx/salvoSections.js",
+        "test/vfx-salvo-sliced.test.mjs"
+      ],
+      "tests": [
+        "test/action-vfx.test.mjs",
+        "test/vfx-trails.test.mjs",
+        "test/vfx-color-light-director.test.mjs",
+        "test/sim-worker-weapon-vfx.test.mjs"
+      ],
+      "player": "Nothing a player can see changes. The next change to this part of the game is made in a file a builder can read whole.",
+      "design": "Finish the cut: move the 31 `_init*` builders and 17 `_emit*` helpers of src/render/vfx.js into the src/render/vfx/updates/ or src/render/vfx/handlers/ module (from the earlier steps) whose pass or handler is their first caller, as plain functions taking `vfx`; a builder called only from vfx.js init goes to src/render/vfx/updates/worldUpdates.js. Move the VFX_SALVO_SECTIONS table (:16871) and its builder loop (:17190) to a new src/render/vfx/salvoSections.js; VFX_SALVO_SECTION_LABELS (:17180) is a public export, so its only importer, test/vfx-salvo-sliced.test.mjs (:4), imports it from salvoSections.js directly (no re-export left behind); createVfxPrecompileSalvo and buildVfxPrecompileSalvoSliced stay exported from vfx.js. GHOST_MELT_FAN (:178) moves with its only user (~:11432). After this step vfx.js holds init, the per-frame order, dispose and the public surface, top to bottom. Rules: docs/BUILD_RECIPES.md 'Splitting a giant file' (zero behaviour change, move do not rewrite, one family per commit, no barrels or re-exports, scratch objects move with their family). Lift whole methods into plain functions that take the vfx owner as their first argument; the host keeps a one-line call in its existing place, so per-frame order is unchanged. Source-text pins: before moving a method, run `git grep -ln \"render/vfx.js\" -- test/ scripts/` and, for every test or script that reads vfx.js as text and matches the moved method's name, point its read at the new module in the same commit. In the same commit lower `largeFiles.counts[\"src/render/vfx.js\"]` in scripts/engine/ratchets.json (17858 at HEAD) to the new `wc -l` of src/render/vfx.js.",
+      "check": "npm run -s check:arch (it must pass with the lowered vfx.js count); node scripts/test-kit/own-tree.mjs --own=src/render/vfx.js,scripts/engine/ratchets.json,src/render/vfx/handlers/,src/render/vfx/updates/,src/render/vfx/salvoSections.js,test/vfx-salvo-sliced.test.mjs -- node --test test/action-vfx.test.mjs test/vfx-trails.test.mjs test/vfx-color-light-director.test.mjs test/sim-worker-weapon-vfx.test.mjs plus every test you repointed (add each to --own); npm run -s check:sim:quick must not move.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:STRUCT-SPLIT-VFX-BUILDERS"
+      ],
+      "leadNotes": [
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+      ],
+      "outcome": "Nothing a player can see changes. The next change to this part of the game is made in a file a builder can read whole."
     }
   ]
 }
