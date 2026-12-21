@@ -143,6 +143,21 @@ for (const swarm of [false, true]) {
   });
 }
 
+for (const event of ['game:started', 'save:loaded']) {
+  test(`${event} opens on the saved view, not the zoom-chosen chase`, () => {
+    const { state } = flightState();
+    state.settings.gameplay = { steeringView: 'auto' };
+    const bus = createBus();
+    const cam = createChaseCamera(state, { width: 1280, height: 720 }, null, bus);
+    cam.applyZoomCommand({ level: 45 });
+    cam.applyZoomCommand({ delta: 45 * (1 / 1.15 - 1) });
+    assert.equal(resolveSteeringView(state), 'racing', 'one notch past the stop selects chase');
+    bus.emit(event, {});
+    assert.equal(resolveSteeringView(state), 'overhead');
+    assert.deepEqual(state.settings.gameplay, { steeringView: 'auto' });
+  });
+}
+
 test('zooming out of saved chase preserves the overhead distance, rig and mission lock', () => {
   const { state, player } = flightState();
   player.prevRot = 0;
