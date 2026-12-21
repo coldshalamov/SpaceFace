@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"lead-1221-followups","scope":"foundation","direction":"Finish what the reviewers found half-done in landed work: hits read on the struck side, one sky shader, one opening path, plain radio words, audio imports from their owners.","parts":["FX-HIT-SIDE-FLASH","FX-HELIOS-ONE-SKY-SHADER","STRUCT-OPENING-DEAD-HELPERS","CONTENT-ADV-MORALE-PLAIN","STRUCT-AUDIO-REEXPORTS-OFF"]},
     {"id":"hull-sheets","scope":"foundation","direction":"Every player hull is wanted for one thing only it does: one rule that bends a verb the pilot already has, shown by one big shape or lamp at fight distance, said in one clerk's line on its shop card and one maker's line on the radio. Rules read player.data.derived.signature; no hull-id checks.","parts":["CONTENT-HULL-SIGNATURES","CONTENT-HULL-RENAME-SHIV","CONTENT-HULL-RENAME-SHIV-WORDS","CONTENT-HULL-RENAME-BAILIFF","FX-HULL-SHOP-CARD","PLAY-HULL-BOWL","PLAY-HULL-FLING","PLAY-HULL-CHIP","PLAY-HULL-SPIKE","PLAY-HULL-REACH","PLAY-HULL-HAUL","PLAY-HULL-DIG-IN","PLAY-HULL-SEIZE","PLAY-HULL-FEED","PLAY-HULL-GATHER","FX-HULL-ENGINE-NOTES","FX-MULE-KICKPLATE","FX-HITCH-DRUM","FX-HORNET-COLLAR","FX-SHIV-BURNER","FX-HAWSER-TWIN-WINCH","FX-DRIFTER-SPIKE","FX-RANGER-SPEAR-LAMPS","FX-ATLAS-TOW-BITT","FX-BASTION-JACKS","FX-BAILIFF-WRIT-CLAMP","FX-COLOSSUS-BREECH","FX-LEVIATHAN-VANES"]},
     {"id":"hull-dreams","scope":"foundation","direction":"Three parts-only hulls a pilot builds at their own yard, each a new way to play: the Loom ties things together, the Anvil is the anchor everything swings round, the Tally keeps whatever it touches. They are the yard's prize hulls.","parts":["FX-LOOM-HULL","CONTENT-LOOM-HULL","PLAY-LOOM-TIES","FX-LOOM-TIE-LINES","FX-ANVIL-HULL","CONTENT-ANVIL-HULL","PLAY-ANVIL-WIND","FX-TALLY-HULL","CONTENT-TALLY-HULL","PLAY-TALLY-ACCRETE"]},
     {"id":"cast-sheets","scope":"foundation","direction":"The people of the first shift notice what the pilot did since they last spoke: eleven voices, six deeds, twelve lines each, one line per meeting (plans/first-hour/briefs/dir.cast-sheets.md).","parts":["CONTENT-CAST-TABLE-HELIOS","CONTENT-CAST-TABLE-BAR","CONTENT-CAST-TABLE-VOICES","CONTENT-CAST-TABLE-ROAD","SIM-PILOT-DEEDS","SIM-CAST-NOTICES","PLAY-CAST-AT-BAR","PLAY-CAST-WEIR-AND-FLOOR","FX-CAST-PORTRAITS"]},
@@ -69121,6 +69122,226 @@
       ],
       "outcome": "A Tally pilot drifts through debris and it sticks: up to twelve bodies ride the hull, taking the shots on that side and weighing it down, and a dash throws them all outward at once.",
       "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md"
+    },
+    {
+      "id": "FX-HIT-SIDE-FLASH",
+      "board": "art",
+      "title": "A struck hull lights up on the side the shot hit",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 12,
+      "seat": "codex",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "FX-HIT-WEIGHT"
+      ],
+      "files": [
+        "src/render/hullHitFlash.js",
+        "src/render/instanceLayer/instanceAppearance.js",
+        "src/render/vfx.js",
+        "src/render/vfx/weaponImpactVfx.js"
+      ],
+      "tests": [
+        "test/vanquish-1.test.mjs",
+        "test/crowd-draw.test.mjs",
+        "test/tumble-anim-1.test.mjs",
+        "test/instance-appearance.test.mjs"
+      ],
+      "player": "When a shot lands, the hit ship glows hot on the side facing the shooter for a tenth of a second, readable at normal fight zoom, so every hit visibly lands on that ship and from that direction.",
+      "design": "FX-HIT-WEIGHT (bc15703227) gave the struck side a short pooled point light (95 ms, range 0.72 of the radius). At fight distance it does not show: it is too weak and loses the event light budget (vfx.js visiblePointLightBudget). A light is the wrong tool for this.\nBuild it into the hull material instead, the way current games do hit flashes: src/render/hullHitFlash.js already owns the per-ship hit flash. Give each flash a direction: store the strike direction in hull-local space (normalised, from the impact point minus the hull centre) next to the existing flash amount, and in the hull shader add `flash * smoothstep(0.1, 0.9, dot(normalLocal, strikeDirLocal))` as an emissive term in the faction hit colour (warm amber-white for the player's shots). The whole hull keeps its existing faint flash; the struck side gets the strong one. Instanced bodies take the same two values through src/render/instanceLayer/instanceAppearance.js (one vec4 attribute or the existing flash slot widened), never a per-ship material clone.\nDelete the struck-side point light from the FX-HIT-WEIGHT path in vfx.js / weaponImpactVfx.js (keep sparks, jolt and hold). No per-frame allocation, no scene walk: the flash is written where the hit event is already handled.\nReduced flash setting: halve the side term and cap it at the whole-hull level.\nCheck: one world still of the FX-HIT-WEIGHT hit stage (scripts/engine/world-stills.mjs, the stage it added) at default zoom; open it and confirm the struck side reads. Focused tests through own-tree.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=<changed files> -- node --test --test-concurrency=1 test/vanquish-1.test.mjs; then one world still of the hit stage, opened and judged.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-HIT-SIDE-FLASH"
+      ],
+      "leadNotes": [
+        "Lead director (21 Dec): follow-ups the reviewers found in landed work: hit side flash, one sky shader, opening dead code, plain morale words, audio re-exports."
+      ],
+      "outcome": "When a shot lands, the hit ship glows hot on the side facing the shooter for a tenth of a second, readable at normal fight zoom, so every hit visibly lands on that ship and from that direction."
+    },
+    {
+      "id": "FX-HELIOS-ONE-SKY-SHADER",
+      "board": "art",
+      "title": "One sky shader draws the sky, and each sector's sky colour settings reach the screen",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 30,
+      "seat": "codex",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "FX-HELIOS-FIRST-FRAME"
+      ],
+      "files": [
+        "src/render/spaceBackground.js",
+        "src/render/deepFieldPresentation.js",
+        "scripts/engine/world-stills.mjs",
+        "scripts/engine/world-stills/stages.mjs"
+      ],
+      "tests": [
+        "test/look-moods.test.mjs",
+        "test/harbour-underlay.test.mjs",
+        "test/opaque-state-sort.test.mjs",
+        "test/deep-field-renderer.test.mjs"
+      ],
+      "player": "Each sector's sky keeps its own saturation and deep tone (a grey industrial sky stays grey, Helios stays deep navy and amber) because the setting that controls it finally reaches the shader that draws it.",
+      "design": "Two sky shaders exist. DEEP_FIELD_FRAGMENT (deepFieldPresentation._buildLayers) draws the sky; LAYER_COMPOSITE_FRAG in spaceBackground.js (~:548) is superseded but still carries uPaintedSkySat and the DUST deep-tone floor, so per-sector paintedSky.saturation and the deep tone are dead data.\n1. Move the saturation mix (`plate = mix(vec3(luma), plate, uPaintedSkySat)`) and the deep-tone floor into DEEP_FIELD_FRAGMENT as uniforms fed from the same sector art the old path read (spaceBackground.js ~:2386 and ~:4160 setters move to the live material).\n2. Delete LAYER_COMPOSITE_FRAG, its material creation (~:2375) and every uniform setter that only fed it.\n3. Add a `helios-arrival` world-stills row: the real Helios spawn pose and arrival framing, no look override.\n4. Rebake the flight program table (node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs programs --bake) since the sky program changed, and include the regenerated table.\nJudge two stills, helios-arrival and one other sector with a non-1 saturation, by opening them.",
+      "check": "node --check on changed files; world stills helios-arrival and one low-saturation sector, opened; programs --bake output committed.",
+      "deletes": [
+        "src/render/spaceBackground.js:LAYER_COMPOSITE_FRAG"
+      ],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-HELIOS-ONE-SKY-SHADER"
+      ],
+      "leadNotes": [
+        "Lead director (21 Dec): follow-ups the reviewers found in landed work: hit side flash, one sky shader, opening dead code, plain morale words, audio re-exports."
+      ],
+      "outcome": "Each sector's sky keeps its own saturation and deep tone (a grey industrial sky stays grey, Helios stays deep navy and amber) because the setting that controls it finally reaches the shader that draws it."
+    },
+    {
+      "id": "STRUCT-OPENING-DEAD-HELPERS",
+      "board": "engine",
+      "title": "The opening keeps one way to find what it draws",
+      "domain": "STRUCT",
+      "lane": "struct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 32,
+      "seat": "ember",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "LOAD-22"
+      ],
+      "files": [
+        "src/render/residencyManager.js",
+        "src/render/runtime/openingAdmissionPlanning.js",
+        "src/ui/gameGraphWaves.js",
+        "test/night-l04.test.mjs",
+        "test/flight-start-touch-visible.test.mjs",
+        "test/flight-start-settle-touch.test.mjs"
+      ],
+      "tests": [
+        "test/night-l04.test.mjs",
+        "test/flight-start-touch-visible.test.mjs",
+        "test/flight-start-settle-touch.test.mjs",
+        "test/opening-cook-ledger.test.mjs",
+        "test/live-sector-cook-owner-runtime.test.mjs",
+        "test/first-flight-gpu-hold.test.mjs"
+      ],
+      "player": "Nothing visible: the loading code LOAD-22 replaced is deleted, so the next speed work on the opening reads one path instead of two.",
+      "design": "LOAD-22 replaced the opening scene walks with one shared index per owner. The old helpers are now used only by tests: residencyManager.js collectFirstFlightEffectRootsSteps (~:2876), collectFirstFlightLayerDrawables and collectFirstFlightLayerDrawablesSteps (~:2913, ~:2931), drawableHideSession and drawableHideSessionSteps (~:9296, ~:9311); openingAdmissionPlanning.js collectOpeningShadowCasterRootCandidates and ...Steps (~:98, ~:107).\n1. Confirm with Grep on src/ that no runtime caller remains (only tests). If a runtime caller exists, leave that helper and say so.\n2. Delete the helpers. In tests: delete the test cases that exercise only these helpers (night-l04 shadow candidates, flight-start-touch-visible, flight-start-settle-touch hide-session parts); remove the stub keys from opening-cook-ledger and live-sector-cook-owner-runtime fakes; drop the source pin in first-flight-gpu-hold (:193). Delete a whole test file only if nothing else remains in it.\n3. Regenerate src/ui/gameGraphWaves.js with node scripts/gen-game-graph-waves.mjs and check it with --check.",
+      "check": "own-tree with the changed files over the six tests; a test red at HEAD before this change is not yours; node scripts/gen-game-graph-waves.mjs --check.",
+      "deletes": [
+        "src/render/residencyManager.js:collectFirstFlightEffectRootsSteps",
+        "src/render/residencyManager.js:collectFirstFlightLayerDrawables",
+        "src/render/residencyManager.js:drawableHideSession",
+        "src/render/runtime/openingAdmissionPlanning.js:collectOpeningShadowCasterRootCandidates"
+      ],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:STRUCT-OPENING-DEAD-HELPERS"
+      ],
+      "leadNotes": [
+        "Lead director (21 Dec): follow-ups the reviewers found in landed work: hit side flash, one sky shader, opening dead code, plain morale words, audio re-exports."
+      ],
+      "outcome": "Nothing visible: the loading code LOAD-22 replaced is deleted, so the next speed work on the opening reads one path instead of two."
+    },
+    {
+      "id": "CONTENT-ADV-MORALE-PLAIN",
+      "board": "ember",
+      "title": "Adventure wing chatter talks like people on a radio, not capital-letter alerts",
+      "domain": "CONTENT",
+      "lane": "content",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 34,
+      "seat": "ember",
+      "budgetMin": 45,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [
+        "SIM-ROUND-HONEST"
+      ],
+      "files": [
+        "src/systems/wingMorale.js",
+        "src/localization/catalogs/en-US.generated.json"
+      ],
+      "tests": [
+        "test/wing-morale-voice.test.mjs",
+        "test/tab-sees-the-fight.test.mjs",
+        "test/e4-language-boot.test.mjs",
+        "test/generated-inputs.test.mjs"
+      ],
+      "player": "When an enemy wing breaks in Adventure, the pilot hears a short radio line in sentence case (\"Their squad's broken. They're running.\") instead of a shouted all-caps alert.",
+      "design": "src/systems/wingMorale.js holds the Adventure faction morale lines (\"SQUAD BROKEN\" and the like). The voice guide (build_map.md, radio voice) forbids capitals shouting. Rewrite every morale line in sentence case, eight words or fewer, a person on the radio naming the concrete thing, never a system label. Keep every line id and its trigger unchanged; text only.\nRegenerate or edit the matching entries in src/localization/catalogs/en-US.generated.json (use the repo's catalog generator if one exists: grep scripts/ for en-US.generated).\nMoves the Adventure replays whose event payloads carry these strings; name them. Swarm replays must not move (Swarm no longer shows morale lines since SIM-ROUND-HONEST).",
+      "check": "Grep the tests that pin the old strings (test/ for the old capitals) and rewrite them; own-tree focused tests; npm run -s check:sim:quick; behaviour-lock check in a private folder naming moved Adventure replays.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:CONTENT-ADV-MORALE-PLAIN"
+      ],
+      "leadNotes": [
+        "Lead director (21 Dec): follow-ups the reviewers found in landed work: hit side flash, one sky shader, opening dead code, plain morale words, audio re-exports."
+      ],
+      "outcome": "When an enemy wing breaks in Adventure, the pilot hears a short radio line in sentence case (\"Their squad's broken. They're running.\") instead of a shouted all-caps alert."
+    },
+    {
+      "id": "STRUCT-AUDIO-REEXPORTS-OFF",
+      "board": "engine",
+      "title": "Audio callers import sounds from where they live",
+      "domain": "STRUCT",
+      "lane": "struct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 45,
+      "seat": "codex",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "STRUCT-SPLIT-AUDIO"
+      ],
+      "files": [
+        "src/audio/audioSystem.js",
+        "scripts/check-first-hour-audio-identity.mjs",
+        "scripts/check-professional-combat-presentation.mjs"
+      ],
+      "tests": [
+        "test/bellhop.test.mjs",
+        "test/hit-voice.test.mjs"
+      ],
+      "player": "Nothing audible changes. The audio host stops re-exporting what it moved out, so the next sound work edits one place.",
+      "design": "STRUCT-SPLIT-AUDIO moved handlers out of audioSystem.js but kept compatibility re-exports (AUDIO_CUE_TO_RECIPE, MINE_CAP_REFUSAL_RECIPE, CAPITAL_PREDET_RECIPE, the DOCTRINE/FIRST_HOUR signatures, OPTIC_*, COLLISION_CUE_*) and a resolveCollisionCue wrapper. About 30 test files, scripts/check-first-hour-audio-identity.mjs, scripts/check-professional-combat-presentation.mjs and the feel.impact_feedback bench import them from audioSystem.js.\n1. Move every caller to import from the module that now owns the symbol (Grep test/, scripts/, bench/ for each name).\n2. Delete the re-export line(s) and the resolveCollisionCue wrapper from audioSystem.js. audioSystem.js must stay at or under its largeFiles ratchet.\nByte-identical behaviour: no recipe, mix or timing change.",
+      "check": "own-tree with the changed files over every test file you edited (one command, --test-concurrency=1); node --check on the scripts.",
+      "deletes": [
+        "src/audio/audioSystem.js:resolveCollisionCue"
+      ],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:STRUCT-AUDIO-REEXPORTS-OFF"
+      ],
+      "leadNotes": [
+        "Lead director (21 Dec): follow-ups the reviewers found in landed work: hit side flash, one sky shader, opening dead code, plain morale words, audio re-exports."
+      ],
+      "outcome": "Nothing audible changes. The audio host stops re-exporting what it moved out, so the next sound work edits one place."
     }
   ]
 }
