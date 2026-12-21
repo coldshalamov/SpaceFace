@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"lead-1221-stake-words","scope":"foundation","direction":"The new stake names reach every screen from one source.","parts":["CONTENT-STAKE-WORDS-ONE-SOURCE"]},
     {"id":"lead-1221-followups","scope":"foundation","direction":"Finish what the reviewers found half-done in landed work: hits read on the struck side, one sky shader, one opening path, plain radio words, audio imports from their owners.","parts":["FX-HIT-SIDE-FLASH","FX-HELIOS-ONE-SKY-SHADER","STRUCT-OPENING-DEAD-HELPERS","CONTENT-ADV-MORALE-PLAIN","STRUCT-AUDIO-REEXPORTS-OFF"]},
     {"id":"hull-sheets","scope":"foundation","direction":"Every player hull is wanted for one thing only it does: one rule that bends a verb the pilot already has, shown by one big shape or lamp at fight distance, said in one clerk's line on its shop card and one maker's line on the radio. Rules read player.data.derived.signature; no hull-id checks.","parts":["CONTENT-HULL-SIGNATURES","CONTENT-HULL-RENAME-SHIV","CONTENT-HULL-RENAME-SHIV-WORDS","CONTENT-HULL-RENAME-BAILIFF","FX-HULL-SHOP-CARD","PLAY-HULL-BOWL","PLAY-HULL-FLING","PLAY-HULL-CHIP","PLAY-HULL-SPIKE","PLAY-HULL-REACH","PLAY-HULL-HAUL","PLAY-HULL-DIG-IN","PLAY-HULL-SEIZE","PLAY-HULL-FEED","PLAY-HULL-GATHER","FX-HULL-ENGINE-NOTES","FX-MULE-KICKPLATE","FX-HITCH-DRUM","FX-HORNET-COLLAR","FX-SHIV-BURNER","FX-HAWSER-TWIN-WINCH","FX-DRIFTER-SPIKE","FX-RANGER-SPEAR-LAMPS","FX-ATLAS-TOW-BITT","FX-BASTION-JACKS","FX-BAILIFF-WRIT-CLAMP","FX-COLOSSUS-BREECH","FX-LEVIATHAN-VANES"]},
     {"id":"hull-dreams","scope":"foundation","direction":"Three parts-only hulls a pilot builds at their own yard, each a new way to play: the Loom ties things together, the Anvil is the anchor everything swings round, the Tally keeps whatever it touches. They are the yard's prize hulls.","parts":["FX-LOOM-HULL","CONTENT-LOOM-HULL","PLAY-LOOM-TIES","FX-LOOM-TIE-LINES","FX-ANVIL-HULL","CONTENT-ANVIL-HULL","PLAY-ANVIL-WIND","FX-TALLY-HULL","CONTENT-TALLY-HULL","PLAY-TALLY-ACCRETE"]},
@@ -52951,7 +52952,8 @@
         "FND:CONTENT-UNDERDECK-SHELL"
       ],
       "leadNotes": [
-        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
+        "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
+        "Lead 21 Dec: SIM-HEIGHT-STATE saves height only while a depth box exists and never saves the boxes themselves. The shell must re-create its state.depthBoxes entry on every load of the Morrowglass (the same code path that builds the site at spawn), or bodies saved below deck come back with no box and ease up to the lane. Test it: save with a body below deck, reload, the body stays below."
       ],
       "outcome": "Under the Morrowglass wreck there is now a machinery deck: a hatch in the hull floor opens onto a hall below the lane. Old saves of the wreck load exactly as they were, with the hatch shut."
     },
@@ -69342,6 +69344,48 @@
         "Lead director (21 Dec): follow-ups the reviewers found in landed work: hit side flash, one sky shader, opening dead code, plain morale words, audio re-exports."
       ],
       "outcome": "Nothing audible changes. The audio host stops re-exporting what it moved out, so the next sound work edits one place."
+    },
+    {
+      "id": "CONTENT-STAKE-WORDS-ONE-SOURCE",
+      "board": "ember",
+      "title": "Every Swarm screen calls the stakes by their new names",
+      "domain": "CONTENT",
+      "lane": "content",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 16,
+      "seat": "ember",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "PLAY-FIRST-STAKE"
+      ],
+      "files": [
+        "src/ui/orrery/cruciblePreparation.js",
+        "src/ui/screens/crucible.js",
+        "src/ui/crucibleLaunch.js",
+        "src/localization/catalogs/en-US.generated.json"
+      ],
+      "tests": [
+        "test/rig-no-old-screens.test.mjs",
+        "test/swarm-front-launch-focus.test.mjs",
+        "test/swarm-win.test.mjs",
+        "test/arcade-retire.test.mjs"
+      ],
+      "player": "The door, the preparation screen, More and Run Over all say Matinee, House Rules, Late Show or No Refunds with the same one-line blurb, and the wave line says \"rounds\", so a pilot never sees Easy/Normal/Hard/Expert or \"Standard waves\" again.",
+      "design": "src/data/swarmStakes.js is the one source of stake words (label, blurb). d3045cfd1e renamed Easy/Normal/Hard/Expert to Matinee/House Rules/Late Show/No Refunds there, but other places still carry their own text.\n1. src/ui/orrery/cruciblePreparation.js ~:345: the wave-size line reads \"Fewer enemies\" / \"More enemies\" / \"Standard w...\". Replace with \"Fewer ships each round\" / \"More ships each round\" / \"The house mix\", per stake pressure.\n2. Grep src/ui for every place that shows a stake to the player: any literal 'Easy', 'Normal', 'Hard', 'Expert' used as a Swarm stake name, and any stake blurb text not read from swarmStakes.js (start with src/ui/screens/crucible.js, src/ui/crucibleLaunch.js, src/ui/screens/crucibleDraft.js, src/ui/deckplate/screens.js, the More menu and the Run Over screen). Make each read `label` / `blurb` from swarmStakes.js by stake id. Do not touch Adventure difficulty words or unrelated uses of these English words.\n3. Regenerate the English catalog with node scripts/extract-localization.mjs (read its header for the exact command) so en-US.generated.json carries the new stake labels and blurbs and no longer holds the old ones; include readiness.generated.js if the generator rewrites it.\n4. Rewrite any test that pins the old words to the new ones (Grep test/ for the old literals next to \"stake\").",
+      "check": "own-tree over the changed files and every test you rewrote; node scripts/check-localization-readiness.mjs; one ui-bench still of the Swarm preparation screen, opened.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:CONTENT-STAKE-WORDS-ONE-SOURCE"
+      ],
+      "leadNotes": [
+        "Lead director (21 Dec): one source of stake words; every screen reads it."
+      ],
+      "outcome": "The door, the preparation screen, More and Run Over all say Matinee, House Rules, Late Show or No Refunds with the same one-line blurb, and the wave line says \"rounds\", so a pilot never sees Easy/Normal/Hard/Expert or \"Standard waves\" again."
     }
   ]
 }
