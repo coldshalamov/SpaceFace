@@ -10,6 +10,7 @@ import {
 import { assetIndexEntries } from '../../src/render/assetIndex.js';
 import { PHYSICS_ASSETS } from '../../src/core/physicsModules.js';
 import { buildRuntimeTableForRenderGlb, sealMotionBankRef } from './renderPackageRuntimeTable.mjs';
+import { deriveShipTierContract } from '../../src/render/wholeShipLodPolicy.js';
 
 export const RELEASE_BUILD_RECEIPT = 'spaceface.releaseBuild.v2';
 export const RELEASE_RECEIPT_FILE = 'spaceface-release-build.json';
@@ -790,6 +791,11 @@ async function renderPackageSourceOmissions(projectRoot, mapping, pilots) {
     });
     const motionBank = await sealMotionBankRef(pilot, metadata, { repoRoot: projectRoot });
     if (motionBank) expectedRuntime.motionBank = motionBank;
+    // Newly cooked ships seal their LOD tier contract in the runtime table (build-render-package-pilots
+    // attaches it; the loader verifies it against the metadata). Older packages derive it at load.
+    if (metadata.kind === 'ship' && metadata.runtime && Object.hasOwn(metadata.runtime, 'shipTiers')) {
+      expectedRuntime.shipTiers = deriveShipTierContract(metadata);
+    }
     if (!isDeepStrictEqual(metadata.runtime, expectedRuntime)) {
       throw new Error(`${metadataUrl} runtime table does not match its compiled render.glb`);
     }
