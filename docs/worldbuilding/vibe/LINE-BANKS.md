@@ -397,14 +397,14 @@ Seeds kept as line 0: "Return to sender." (12), "Paint's extra." and "Closer tha
 06 Can't afford it. Can afford dying.
 07 Money talks. Yours whispers.
 == 30 round:scrapSwept
-00 Left Scrap on the deck. House Scrap now.
-01 The sweepers had a good round.
-02 Too proud to bend down?
-03 The broom's richer than you.
-04 Money on the deck. Not anymore.
-05 Tips appreciated.
-06 The floor collects. It always collects.
-07 Spilled it. Swept it. Kept it.
+00 Swept up. Paid out anyway.
+01 The broom does the bending for you.
+02 Left a tip on the deck. Collected.
+03 No bending. The house sweeps, you keep.
+04 Deck swept clean. Purse heavier for it.
+05 Automatic collection. My favourite kind of magic.
+06 Spilled it. Swept it. Banked it anyway.
+07 The floor tidies. You get paid anyway.
 == 31 drop:collected
 00 Finders, keepers.
 01 Pocketed. Quick hands.

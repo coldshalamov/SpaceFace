@@ -77,6 +77,17 @@ test('purchase spends exactly its price, fits the real hull, and keeps the shop 
   assert.equal(h.events.filter(e => e.name === 'run:shopPurchased').length, 1, 'stale receipt cannot fit again');
   survivalDraft.resolvePick({ offerId: null });
   assert.equal(h.events.filter(e => e.name === 'run:draftResolved').length, 1, 'launch resolves the stop once');
+  const launched = h.events.find(e => e.name === 'run:draftResolved').payload;
+  assert.equal(launched.reason, 'launched', 'launching after a purchase is not a skip');
+  assert.equal(launched.purchased, true);
+});
+
+test('launching without buying anything is still a genuine skip', () => {
+  const h = shop();
+  survivalDraft.resolvePick({ offerId: null });
+  const skipped = h.events.find(e => e.name === 'run:draftResolved').payload;
+  assert.equal(skipped.reason, 'skipped');
+  assert.equal(skipped.purchased, undefined);
 });
 
 test('unaffordable and unknown offers preserve the wallet, loadout and open shop', () => {

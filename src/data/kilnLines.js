@@ -403,7 +403,7 @@ export const KILN_LINES = Object.freeze({
     ]),
   }),
   'breath:redraw': Object.freeze({
-    on: 'run:draftRerolled',
+    on: 'run:pilotOfferRerolled',
     when: null,
     perRun: 2,
     foundryOnly: false,
@@ -420,7 +420,7 @@ export const KILN_LINES = Object.freeze({
   }),
   'breath:skip': Object.freeze({
     on: 'run:draftResolved',
-    when: Object.freeze({ reason: 'skipped' }),
+    when: Object.freeze({ reason: 'skipped', purchased: Object.freeze({ not: true }) }),
     perRun: 2,
     foundryOnly: false,
     lines: Object.freeze([
@@ -452,7 +452,7 @@ export const KILN_LINES = Object.freeze({
   }),
   'floor:refused': Object.freeze({
     on: 'swarm:floorPadRefused',
-    when: null,
+    when: Object.freeze({ reason: 'insufficient_funds' }),
     perRun: 2,
     foundryOnly: false,
     lines: Object.freeze([
@@ -472,14 +472,14 @@ export const KILN_LINES = Object.freeze({
     perRun: 2,
     foundryOnly: false,
     lines: Object.freeze([
-      'Left Scrap on the deck. House Scrap now.',
-      'The sweepers had a good round.',
-      'Too proud to bend down?',
-      "The broom's richer than you.",
-      'Money on the deck. Not anymore.',
-      'Tips appreciated.',
-      'The floor collects. It always collects.',
-      'Spilled it. Swept it. Kept it.',
+      'Swept up. Paid out anyway.',
+      'The broom does the bending for you.',
+      'Left a tip on the deck. Collected.',
+      'No bending. The house sweeps, you keep.',
+      'Deck swept clean. Purse heavier for it.',
+      'Automatic collection. My favourite kind of magic.',
+      'Spilled it. Swept it. Banked it anyway.',
+      'The floor tidies. You get paid anyway.',
     ]),
   }),
   'drop:collected': Object.freeze({
@@ -532,7 +532,7 @@ export const KILN_LINES = Object.freeze({
   }),
   'room:crane': Object.freeze({
     on: 'foundry:craneRelease',
-    when: null,
+    when: Object.freeze({ cancelled: Object.freeze({ not: true }) }),
     perRun: 2,
     foundryOnly: true,
     lines: Object.freeze([

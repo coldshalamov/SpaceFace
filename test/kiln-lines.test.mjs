@@ -58,6 +58,22 @@ test('seed lines and row matching', () => {
   assert.equal(kilnLinesFor('boss:spoil')[0], "Wear it. It's still warm.");
   assert.equal(kilnRowMatches(KILN_LINES['breath:skip'], { reason: 'skipped' }), true);
   assert.equal(kilnRowMatches(KILN_LINES['breath:skip'], { reason: 'draftless' }), false);
+  // Launching after a purchase is not a pass: neither the launched reason nor a
+  // purchased flag on a skipped-shaped payload may trigger the skip row.
+  assert.equal(kilnRowMatches(KILN_LINES['breath:skip'], { reason: 'launched', purchased: true }), false);
+  assert.equal(kilnRowMatches(KILN_LINES['breath:skip'], { reason: 'skipped', purchased: true }), false);
+  assert.equal(KILN_LINES['breath:redraw'].on, 'run:pilotOfferRerolled');
+  // Floor refusals speak only to an empty purse, never to a full hull or a forged gun.
+  assert.equal(kilnRowMatches(KILN_LINES['floor:refused'], { reason: 'insufficient_funds' }), true);
+  assert.equal(kilnRowMatches(KILN_LINES['floor:refused'], { reason: 'hull_full' }), false);
+  assert.equal(kilnRowMatches(KILN_LINES['floor:refused'], { reason: 'already_forged' }), false);
+  assert.equal(kilnRowMatches(KILN_LINES['floor:refused'], {}), false);
+  // A cancelled crane release is no drop: it must not match (and so cannot consume
+  // the first-drop exemption a matching consumer applies before counting drops).
+  assert.equal(kilnRowMatches(KILN_LINES['room:crane'], { entityId: 1, stolen: false }), true);
+  assert.equal(kilnRowMatches(KILN_LINES['room:crane'], { entityId: 1, cancelled: true }), false);
+  assert.equal(kilnLinesFor('round:scrapSwept')[0], 'Swept up. Paid out anyway.');
+  assert.ok(kilnLinesFor('round:scrapSwept').includes('Spilled it. Swept it. Banked it anyway.'));
   assert.equal(Object.keys(KILN_LINES).length, 40);
   assert.equal(Object.values(KILN_LINES).filter((r) => r.foundryOnly).length, 1);
   assert.equal(KILN_LINES['room:crane'].foundryOnly, true);
