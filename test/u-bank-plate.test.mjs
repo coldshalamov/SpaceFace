@@ -200,6 +200,30 @@ test('the palette offers the Bank Plate as a priced machine with its own glyph',
       && JSON.stringify(row.cost) === JSON.stringify(sibling.cost),
     `${row.id}: palette row mirrors its catalog def`);
   }
+  // The yard ladder (dir.yard-ladder §1): rungs in build order carrying their ladder number,
+  // then the unnumbered tail — Claim Spike, Cargo Port, Bank Plate. The ten rate-only
+  // machines are gone from the palette (still in the catalog until the retire migration).
+  const machineRows = PALETTE_ITEMS.filter((r) => r.kind === 'machine');
+  const ladderRows = machineRows.filter((r) => r.ladder != null);
+  assert.deepEqual(ladderRows.map((r) => r.ladder),
+    [...ladderRows.map((r) => r.ladder)].sort((a, b) => a - b),
+    'ladder rows are in ascending build order');
+  for (const row of ladderRows) {
+    assert.equal(row.ladder, SITE_MACHINE_BY_ID.get(row.id).ladder, `${row.id}: row carries its rung`);
+  }
+  assert.deepEqual(machineRows.slice(ladderRows.length).map((r) => r.id),
+    ['sm_massline_core', 'sm_cargo_port', 'sm_bank_plate'],
+    'the unnumbered tail follows the rungs in Spike, Cargo Port, Bank Plate order');
+  for (const retired of ['sm_charge_press', 'sm_auto_drill', 'sm_relay', 'sm_cryo_condenser',
+    'sm_radiator_mast', 'sm_coolant_loop', 'sm_seismic_brace', 'sm_capacitor_bank',
+    'sm_battery_bank', 'sm_harmonic_resonator']) {
+    assert.equal(PALETTE_ITEMS.find((r) => r.id === retired), undefined,
+      `${retired}: retired from the palette`);
+  }
+  // Every ladder machine the catalog already carries has its key.
+  for (const def of [...SITE_MACHINE_BY_ID.values()].filter((d) => d.ladder != null)) {
+    assert.ok(machineRows.some((r) => r.id === def.id), `${def.id} (rung ${def.ladder}) has a key`);
+  }
 });
 
 test('a placed Bank Plate banks a player shot at the face angle (incidence equals reflection)', (t) => {

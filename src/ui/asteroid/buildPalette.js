@@ -23,15 +23,27 @@ import { PACKED_FILL, SITE_MACHINES } from '../../data/sites.js';
 import { commodityName, sentenceCase } from './inspector.js';
 import { createIndustryPlanner } from './industryPlanner.js';
 
+// The yard ladder (dir.yard-ladder §1): machines read in the order a pilot builds them.
+// Rate-only machines (ladder: null, not in the tail) stay in the catalog — an installed one
+// keeps working and can still be dismantled — but they earn no key. The tail after the rungs,
+// in this order: the Claim Spike (comes with every stake), the Cargo Port (plumbing every
+// template claim is seeded with), the Bank Plate (until the Reflector Fin lands).
+const LADDER_TAIL = ['sm_massline_core', 'sm_cargo_port', 'sm_bank_plate'];
+const ladderRank = (def) => (def.ladder != null ? def.ladder : 100 + LADDER_TAIL.indexOf(def.id));
+
 export const PALETTE_ITEMS = [
-  ...SITE_MACHINES.map((def) => ({
-    kind: 'machine',
-    id: def.id,
-    name: def.name,
-    verb: def.verb,
-    cost: def.cost,
-    unique: !!def.unique,
-  })),
+  ...SITE_MACHINES
+    .filter((def) => def.ladder != null || LADDER_TAIL.includes(def.id))
+    .sort((a, b) => ladderRank(a) - ladderRank(b))
+    .map((def) => ({
+      kind: 'machine',
+      id: def.id,
+      name: def.name,
+      verb: def.verb,
+      cost: def.cost,
+      unique: !!def.unique,
+      ladder: def.ladder ?? null,
+    })),
   { kind: 'overlay', id: 'power', name: 'Power Cable', verb: 'route', cost: null },
   { kind: 'overlay', id: 'lane', name: 'Material Lane', verb: 'route', cost: null },
   // One cast block sets one dug cell solid again. It has a cost, so it can read as unaffordable.
@@ -74,6 +86,14 @@ export const PALETTE_GLYPHS = {
     + '<rect x="7.4" y="6.4" width="9.2" height="1.15" rx="0.5"/>'
     + '<rect x="6.8" y="8.6" width="10.4" height="9" rx="1.1"/>'
     + '<path d="M7.4 11.5v3.1H4.2l-2.6-1.55z"/>'
+    + PLINTH,
+  ),
+  // Winch: reel drum on its swivel, boom out to the hazard hook that takes the load.
+  sm_winch: svg(
+    '<rect x="7.5" y="8" width="9" height="6" rx="1.5"/>'
+    + '<path d="M11.2 8.6 19 3.2l1 1.6-7.8 5.4z"/>'
+    + '<path fill-rule="evenodd" d="M19.5 2.9a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 1 0 0-3.2z'
+    + ' M19.5 3.7a.8.8 0 1 1 0 1.6.8.8 0 1 1 0-1.6z"/>'
     + PLINTH,
   ),
   // Pressure vessel in a strap cradle with a real intake turbine on the neck.
@@ -327,10 +347,11 @@ export function createBuildPalette(host, { onSelect, onUserSelect, onPlan, getPl
       select(i);
       if (onUserSelect) onUserSelect(item, i);
     });
-    return { button: b, tipCost };
+    return { button: b, tipCost, tipName };
   }
 
   const tipCosts = new Map();
+  const tipNames = new Map();
   /** id -> short "4 regocrete + 1 control unit", '' when the key is affordable. */
   let shortfalls = Object.create(null);
   /** id -> true when a Building skill has not opened this machine kind yet (greyed, its line in the tip). */
@@ -344,6 +365,7 @@ export function createBuildPalette(host, { onSelect, onUserSelect, onPlan, getPl
     const made = makeKey(item);
     keys.set(id, made.button);
     tipCosts.set(id, made.tipCost);
+    tipNames.set(id, made.tipName);
     return made.button;
   }
 
@@ -351,22 +373,50 @@ export function createBuildPalette(host, { onSelect, onUserSelect, onPlan, getPl
   // check reads what the eye reads: armed (gold ring + gold glyph) beats unaffordable (flat
   // surface, ink-3 glyph, coral shortfall on hover) beats ready (raised, ink-2 glyph).
   function paint() {
+    // The ladder's next rung (dir.yard-ladder §1): the lowest rung no claim anywhere carries
+    // yet. Read fresh from the plan context each render so installing moves the underline on
+    // the next HUD beat. Nothing is locked by it — the key stays pressable like every other.
+    let ctx = {};
+    try { ctx = (typeof getPlanContext === 'function' && getPlanContext()) || {}; } catch { ctx = {}; }
+    const installed = ctx.installedEverywhere;
+    const hasInstalled = installed && typeof installed.has === 'function'
+      ? (id) => installed.has(id)
+      : Array.isArray(installed) ? (id) => installed.includes(id) : () => false;
+    const nextItem = PALETTE_ITEMS.find((it) => it.kind === 'machine' && it.ladder != null && !hasInstalled(it.id));
+    const claimsInSector = typeof ctx.claimsInSector === 'number' ? ctx.claimsInSector : null;
     visible.forEach((id, i) => {
       const b = keys.get(id);
       if (!b) return;
       const armed = id === selectedId;
       const short = shortfalls[id] || '';
+      const isNext = !!nextItem && nextItem.id === id;
+      // The Mass Driver fires slugs at a linked second claim; with no second claim on a line
+      // in this sector it greys at 40% and says why. Still selectable — the tip is the lesson.
+      const needsClaim = id === 'sm_mass_driver' && claimsInSector !== null && claimsInSector < 2;
+      const tipText = needsClaim
+        ? (short ? `${short} Needs a second claim on a line.` : 'Needs a second claim on a line.')
+        : short;
       b.dataset.keyState = armed ? 'armed' : (lockedIds[id] ? 'locked' : short ? 'unaffordable' : 'ready');
       b.classList.toggle('armed', armed);
       b.classList.toggle('poor', !!short);
+      b.classList.toggle('aw-build-next', isNext);
+      b.classList.toggle('aw-build-dim', needsClaim);
       b.setAttribute('aria-pressed', String(armed));
       const hk = b.querySelector('.aw-build-hotkey');
       if (hk) hk.textContent = i < 9 ? String(i + 1) : '';
       const costEl = tipCosts.get(id);
-      if (costEl && costEl.textContent !== short) costEl.textContent = short;
+      if (costEl && costEl.textContent !== tipText) costEl.textContent = tipText;
       const item = ITEM_BY_ID.get(id);
       const label = sentenceCase(item ? item.name : id);
-      b.setAttribute('aria-label', i < 9 ? `${label}, key ${i + 1}` : label);
+      const nameEl = tipNames.get(id);
+      const tipLabel = isNext ? `Next: ${label}.` : label;
+      if (nameEl && nameEl.textContent !== tipLabel) nameEl.textContent = tipLabel;
+      // The tip is aria-hidden, so the next-rung and dim reasons ride the label too — a
+      // screen-reader player hears the same lesson the hover tip teaches by eye.
+      const keyHint = i < 9 ? `, key ${i + 1}` : '';
+      const ariaLabel = `${isNext ? `Next: ${label}` : label}${keyHint}`
+        + `${needsClaim ? '. Needs a second claim on a line.' : ''}`;
+      b.setAttribute('aria-label', ariaLabel);
     });
   }
 
@@ -482,6 +532,7 @@ export function createBuildPalette(host, { onSelect, onUserSelect, onPlan, getPl
       planner.destroy();
       keys.clear();
       tipCosts.clear();
+      tipNames.clear();
       visible = [];
     },
   };

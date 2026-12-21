@@ -1199,7 +1199,12 @@ export const asteroidScreen = {
 
     const palette = createBuildPalette(stage, {
       onPlan: () => controller.cancel(),
-      getPlanContext: () => ({ machines: site()?.machines || [], cargo: state.player?.cargo?.items || {} }),
+      getPlanContext: () => ({
+        machines: site()?.machines || [],
+        cargo: state.player?.cargo?.items || {},
+        installedEverywhere: new Set((state.sites?.order || []).flatMap((id) => (state.sites.byId?.[id]?.machines || []).map((m) => m.defId))),
+        claimsInSector: (state.sites?.order || []).filter((id) => state.sites.byId?.[id]?.anchored && state.sites.byId[id].sectorId === site()?.sectorId).length,
+      }),
       onSelect(item) {
         disarmReturn();
         if (guidedRun && item?.id !== guidedRun.kind) guidedRun = null;
