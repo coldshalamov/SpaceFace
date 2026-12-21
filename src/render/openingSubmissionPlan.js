@@ -1934,9 +1934,11 @@ export function* createOpeningSubmissionReceiptSteps(renderer, plan, options = {
     ? plan.firstPlayablePipelineSet.admittedProgramKeys.map((entry) => String(entry.key || '')).filter(Boolean)
     : [];
   const pooled = plan && plan.pooledResourceIdentitySets || {};
-  // A rehearsal can add linked programs, but must never bless a changed
-  // mount by collecting its replacement into the old plan's receipt.
-  const liveResources = planAttachments.has(plan) ? {} : yield* currentPlanResourceIdentitySetsSteps(plan);
+  // Loading admission can attach resources after the plan froze (spawns on the
+  // opening beats). Name the live ones in `before` through the same roster, so the
+  // first-draw gate reads them as resident. A changed promised mount never gets
+  // here: openingPlanIsCurrent refuses the receipt first.
+  const liveResources = yield* currentPlanResourceIdentitySetsSteps(plan);
   const before = {
     programCacheKeys: rendererProgramKeys(renderer),
     geometryBufferIds: [...unionSet(

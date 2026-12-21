@@ -43,7 +43,8 @@ for (const change of ['occupant', 'target format', 'target resize', 'mount', 'ne
       properties: { get: () => ({ currentProgram: { cacheKey: 'resident' } }) } };
     let drawn = 0;
     const owner = Object.assign(Object.create(render), {
-      renderer, scene, state, _meshes: new Map([[actor.id, root]]), _renderGraph: { sceneTarget: {} },
+      renderer, scene, state, _meshes: new Map([[actor.id, root]]),
+      _renderGraph: { sceneTarget: {}, openingProgramMaterials: () => [] },
       cam: { obj: new THREE.PerspectiveCamera() }, _dynamicBuffers: { arm: () => null },
       _renderPostRoute() { drawn++; return true; },
     });
