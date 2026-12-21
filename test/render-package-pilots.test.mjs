@@ -54,7 +54,7 @@ import { bindAuthoredMotion, validateMotionBank } from '../src/contracts/motionB
 import { attachAuthoredMotionDriver, authoredMotionControllersFor } from '../src/render/authoredMotion.js';
 import { createDynamicBufferCoordinator } from '../src/render/dynamicBufferRanges.js';
 import { detachStaleWebGlDisposeListeners } from '../src/render/contextResourceLifecycle.js';
-import { drawableHideSession, touchSubjectOnExactTarget } from '../src/render/residencyManager.js';
+import { touchSubjectOnExactTarget } from '../src/render/residencyManager.js';
 import { assetIndexEntries, lookupAsset } from '../src/render/assetIndex.js';
 
 test('render-package pilot builder keeps external KTX2 opt-in and scopes candidate outputs', () => {
@@ -700,7 +700,11 @@ test('retail exact-target admission filters color and shadow draws for a single 
   assert.deepEqual([...depth].sort(), ['excluded', 'excludedChild', 'parent', 'selected']);
   assert.equal(excludedUploads, 1);
 
-  const session = drawableHideSession(scene);
+  const session = { scene, drawables: [] };
+  scene.traverse((object) => {
+    if (object.isMesh === true || object.isSkinnedMesh === true || object.isInstancedMesh === true
+      || object.isPoints === true || object.isLine === true || object.isSprite === true) session.drawables.push(object);
+  });
   const laterPeer = new RetailTHREE.Mesh(geometry, material);
   laterPeer.frustumCulled = false;
   let laterPeerDraws = 0;

@@ -89,54 +89,6 @@ function shadowCandidate(root) {
   };
 }
 
-/**
- * Roots outside the main camera can still be submitted by the opening directional-shadow pass.
- * Include their complete root because createOpeningSubmissionPlan has one main-camera census; the
- * root's cast-shadow leaf is the reason, while includeOffscreen keeps its exact siblings available
- * to the bounded compile/residency admission rather than dropping the candidate as empty.
- */
-export function collectOpeningShadowCasterRootCandidates(meshes, entities, options = {}) {
-  const iterator = collectOpeningShadowCasterRootCandidatesSteps(meshes, entities, options);
-  let step = iterator.next();
-  while (!step.done) step = iterator.next();
-  return step.value;
-}
-
-// Stepped twin: same cadence contract as the entity-root census — per-32-row
-// yields, identical visit order and output to the sync collector.
-export function* collectOpeningShadowCasterRootCandidatesSteps(meshes, entities, options = {}) {
-  const candidates = [];
-  const playerId = options.playerId;
-  const scene = options.scene || null;
-  const camera = options.camera || null;
-  const alreadyIncluded = new Set(Array.isArray(options.alreadyIncluded)
-    ? options.alreadyIncluded.filter(Boolean) : []);
-  if (!camera || !meshes || typeof meshes[Symbol.iterator] !== 'function') return candidates;
-  let censusVisited = 0;
-  // Row-granular yields alone under-pace: each visited row pays a subtree
-  // leaf-existence walk, so one 32-row stride can still blow the frame
-  // wallet — a fat stride yields early on wall clock too. Visit order and
-  // output stay identical.
-  const censusNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now() : Date.now());
-  let censusStrideAt = censusNow();
-  for (const [id, root] of meshes) {
-    if ((++censusVisited % 32) === 0 || censusNow() - censusStrideAt >= 2) {
-      yield;
-      censusStrideAt = censusNow();
-    }
-    if (!root || alreadyIncluded.has(root) || root.visible === false
-        || (playerId != null && id === playerId)) continue;
-    if (scene && root.parent !== scene) continue;
-    const entity = entities && typeof entities.get === 'function' ? entities.get(id) : null;
-    if (!entity || entity.alive === false || entity._noMesh) continue;
-    if (shouldSkipPendingOpeningRoot(root, entity)) continue;
-    if (!openingSubmissionLeafExists(root, { camera }, (leaf) => leaf.castShadow === true)) continue;
-    candidates.push(shadowCandidate(root));
-  }
-  return candidates;
-}
-
 // Compile-issue signature. Admission units dedupe by material OBJECT, so the bounded roster
 // warm's palette clones (~3000 unique materials sharing a handful of program signatures) each
 // issued their own compile — ~4 ms of reveal/env/compile JS per unit. The linked program is

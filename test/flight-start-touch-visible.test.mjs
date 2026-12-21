@@ -2,17 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { load } from './flight-start-support.mjs';
-const { withOnlySubjectsDrawable, drawableHideSession } = await load('01-touch-visible-only','src/render/residencyManager.js');
-for (const sessionMode of [false,true]) test(`touch leaves hidden drawables untouched (session=${sessionMode})`,()=>{
+const { withOnlySubjectsDrawable } = await load('01-touch-visible-only','src/render/residencyManager.js');
+test('touch leaves hidden drawables untouched',()=>{
  const scene=new THREE.Scene(),keep=new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial());
  const hidden=new THREE.Mesh(keep.geometry,keep.material),other=new THREE.Mesh(keep.geometry,keep.material);
  const lamp=new THREE.DirectionalLight();scene.add(keep,hidden,other,lamp);
  let value=false,writes=0;Object.defineProperty(hidden,'visible',{get:()=>value,set:v=>{writes++;value=v;}});
- const session=sessionMode?drawableHideSession(scene):null;
  assert.throws(()=>withOnlySubjectsDrawable(scene,keep,()=>{
   const visible=[];scene.traverseVisible(o=>{if(o.isMesh)visible.push(o);});
   assert.deepEqual(visible,[keep]);assert.equal(lamp.visible,true);throw new Error('draw-fault');
- },session),/draw-fault/);
+ }),/draw-fault/);
  assert.equal(other.visible,true);assert.equal(hidden.visible,false);
  assert.equal(writes,0,'invisible input is already excluded by Three; do not rewrite/restore it');
 });

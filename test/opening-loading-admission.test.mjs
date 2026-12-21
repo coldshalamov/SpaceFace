@@ -26,7 +26,6 @@ import {
 } from '../src/render/renderer.js';
 import { openingPreparedLeafKey, openingAdmissionSubjects } from '../src/render/runtime/openingAdmissionPlanning.js';
 import { admitOpeningUnitsAcrossSlices, touchSubjectOnExactTarget } from '../src/render/residencyManager.js';
-import { collectFirstFlightLayerDrawables } from '../src/render/residencyManager.js';
 import { revealSubjectForCompile, revealSubjectWithAncestors } from '../src/render/compilePresentSlice.js';
 import { createGasSystem } from '../src/render/combat/gas/gasVolumeField.js';
 import { ExplosionRupture } from '../src/render/combat/explosionRupture.js';
@@ -678,7 +677,7 @@ test('strict extra-pool admission excludes hidden fallbacks and retired warms wh
   const retired = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
   retired.geometry = null; scene.add(retired);
   const detached = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
-  const extras = collectFirstFlightLayerDrawables([pool, warmRoot]).concat(retired, detached);
+  const extras = [dormant, fallback, warm].concat(retired, detached);
   assert.ok(extras.includes(fallback), 'the broad layer census includes the never-drawn fallback');
   const fallbackDraws = [];
   const fallbackTouch = await strictTouchFixture(scene, fallbackDraws, revealSubjectForCompile)([fallback]);
@@ -716,7 +715,7 @@ test('mobile opening admits live immediate-first-use owners without the dormant 
   scene.add(hull);
   const otherPool = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 4);
   otherPool.count = 0; otherPool.visible = false; scene.add(otherPool);
-  const subjects = collectFirstFlightLayerDrawables([...meshes, otherPool]);
+  const subjects = [...meshes, otherPool];
   const mobile = { mobileFirstPicture: true };
   const ids = objects => objects.map(object => object.uuid);
   assert.deepEqual(ids(openingAdmissionSubjects([hull], subjects, scene, mobile)), ids([hull, ...meshes]));

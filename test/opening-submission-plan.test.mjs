@@ -20,7 +20,7 @@ import {
   stampOpeningSubmissionPackage,
   validateOpeningSubmissionReceipt,
 } from '../src/render/openingSubmissionPlan.js';
-import { collectOpeningEntityRootCandidates, collectOpeningShadowCasterRootCandidates } from '../src/render/runtime/openingAdmissionPlanning.js';
+import { collectOpeningEntityRootCandidates } from '../src/render/runtime/openingAdmissionPlanning.js';
 import { ensureOpeningGeneratedScenarioPropPackage } from '../src/render/precompile.js';
 import { build47aScenarioProp } from '../src/render/scenarioProps47a.js';
 import { openingResourceRosterFor } from '../src/render/openingAdmission.js';
@@ -395,10 +395,18 @@ test('opening admission adds off-camera roots that the first shadow pass will su
   });
   assert.deepEqual(mainCandidates.map((candidate) => candidate.root.name), ['camera-visible']);
 
-  const shadowCandidates = collectOpeningShadowCasterRootCandidates(meshes, entities, {
-    playerId: 'player', scene, camera: shadowCamera,
-    alreadyIncluded: mainCandidates.map((candidate) => candidate.root),
-  });
+  const frame = { visible: (root, camera) => {
+    const leaves = [];
+    if (camera?.frustum?.intersectsObject) {
+      root.traverseVisible((object) => {
+        if (object.isMesh && camera.frustum.intersectsObject(object)) leaves.push(object);
+      });
+    }
+    return leaves;
+  } };
+  const shadowCandidates = collectOpeningEntityRootCandidates(meshes, entities, {
+    playerId: 'player', scene, camera: mainCamera, frame, shadowCamera,
+  }).filter((candidate) => candidate.role === 'firstFrameShadowCaster');
   assert.deepEqual(
     shadowCandidates.map((candidate) => candidate.root.name),
     ['helios-corridor-pin', 'civilian-pod'],
