@@ -15,7 +15,7 @@ import { DESTRUCTIVE_HOLD_MS } from '../src/ui/kit/holdVerb.js';
 import { spawn } from 'node:child_process';
 import { createServer as createNetServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { mkdirSync, appendFileSync, existsSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, appendFileSync, existsSync, renameSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { assertIsolatedElectronRootUrl, createIsolatedElectronLaunch } from './lib/electronTestIsolation.mjs';
@@ -47,6 +47,7 @@ const { values } = parseArgs({ args, options: {
   label: { type: 'string' },
   'baseline-source': { type: 'string' },
   'title-dwell-ms': { type: 'string' },
+  'profile-dir': { type: 'string' },
   'setup-dwell-ms': { type: 'string' },
   'route-only': { type: 'boolean' },
   'small-viewport': { type: 'boolean' },
@@ -92,6 +93,7 @@ if (values.help) {
   console.log('  --electron opens the desktop shell with a disposable, inactive profile.');
   console.log('  Windows Electron uses software WebGL unless SPACEFACE_EVIDENCE_HARDWARE_GPU=1.');
   console.log('  --chromium-hardware uses headless Chromium with native D3D11 WebGL on Windows.');
+  console.log('  --chromium-hardware --profile-dir=<folder under the OS temp directory> keeps the browser profile; run twice to time a warm second launch.');
   console.log('  SF_CHROMIUM can name an installed Chrome or Chromium executable.');
   process.exit(0);
 }
@@ -138,6 +140,10 @@ const chromiumHardware = values['chromium-hardware'] === true;
 if (chromiumHardware && (process.platform !== 'win32' || useElectron || chromiumSoftware)) {
   throw new Error('--chromium-hardware requires Windows Chromium without --chromium-software');
 }
+const profileDir = values['profile-dir'] ? path.resolve(values['profile-dir']) : null;
+if (profileDir && !chromiumHardware) throw new Error('--profile-dir requires --chromium-hardware');
+const profileInRepo = profileDir ? path.relative(ROOT, profileDir) : null;
+if (profileDir && (!profileInRepo || (!profileInRepo.startsWith('..') && !path.isAbsolute(profileInRepo)))) throw new Error('--profile-dir must be outside the repository');
 const runtime = useElectron ? 'electron' : 'chromium';
 const webRoot = path.resolve(ROOT, values.root ?? (routeOnly ? '.' : 'build/web'));
 const sourceRoot = existsSync(path.join(webRoot, 'src', 'main.js'));
@@ -229,6 +235,21 @@ mkdirSync(OUT, { recursive: true });
 // Trace goes to a file as well as stdout: a saturated machine + lock queue can swallow
 // stdout capture, and an empty log is worse than no log.
 const TRACE_PATH = path.join(OUT, 'smoke-trace.log');
+function profileCacheBytes(dir) {
+  let bytes = 0;
+  const pending = ['ShaderCache', 'GrShaderCache', 'GPUCache', path.join('Default', 'GPUCache')].map(name => path.join(dir, name));
+  while (pending.length) {
+    const current = pending.pop();
+    let entries;
+    try { entries = readdirSync(current, { withFileTypes: true }); } catch (_) { continue; }
+    for (const entry of entries) {
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) pending.push(full);
+      else { try { bytes += statSync(full).size; } catch (_) { /* the file went away */ } }
+    }
+  }
+  return bytes;
+}
 function trace(message) {
   console.log(message);
   try { appendFileSync(TRACE_PATH, `${new Date().toISOString()} ${message}\n`, { flush: true }); } catch {}
@@ -289,6 +310,7 @@ async function findFreePort(start) {
 
 let server;
 let browser;
+let cacheBytesBefore = null;
 let electronApp;
 let electronLaunch;
 let page;
@@ -1794,9 +1816,16 @@ try {
     if (chromiumSoftware) trace('Chromium software WebGL requested');
     if (chromiumHardware) trace('Chromium native D3D11 WebGL requested');
     const executablePath = process.env.SF_CHROMIUM?.trim();
-    browser = await pw.chromium.launch({ headless: true, timeout: T(30000), args,
-      ...(executablePath ? { executablePath } : chromiumHardware ? { channel: 'chromium' } : {}) });
-    page = await browser.newPage({ viewport });
+    if (profileDir) {
+      cacheBytesBefore = profileCacheBytes(profileDir);
+      const context = await pw.chromium.launchPersistentContext(profileDir, { headless: true, timeout: T(30000), args, viewport, ...(executablePath ? { executablePath } : chromiumHardware ? { channel: 'chromium' } : {}) });
+      browser = context;
+      page = context.pages()[0] ?? await context.newPage();
+    } else {
+      browser = await pw.chromium.launch({ headless: true, timeout: T(30000), args,
+        ...(executablePath ? { executablePath } : chromiumHardware ? { channel: 'chromium' } : {}) });
+      page = await browser.newPage({ viewport });
+    }
   }
 
   stage = 'title';
@@ -2140,6 +2169,7 @@ function writeReport(ok) {
     swarmArena, swarmSpaceStageEvidence, foundryFirstScreenEvidence,
     ...(inputLatencyRate === null ? {} : { inputLatencyEvidence: inputLatencyEvidence ?? null }),
     doorTimes, controlTraces,
+    ...(profileDir ? { profile: { dir: profileDir, cacheBytesBefore, cacheBytesAfter: profileCacheBytes(profileDir), warm: cacheBytesBefore > 0 } } : {}),
     scope: adventureOnly ? 'adventure' : inputLatencyRate !== null ? 'swarm-input-latency' : swarmAgainOnly ? 'swarm-again' : menuCycles ? 'swarm-menu' : swarmLaunchOnly ? 'swarm-launch' : swarmArena ? 'swarm-arena' : ablation ? 'flight-cadence-ablation'
       : matureSwarmCadence ? 'swarm-cadence' : 'player-route',
     consoleErrors, consoleWarnings, loadReport: { timedOutStages: loadTimedOutStages },
