@@ -559,7 +559,7 @@ export function lastSwarmStakeUsed() {
 export function rememberSwarmStake(stakeId) {
   try { if (stakeId) writePageProfileItem(LAST_STAKE_KEY, normalizeSwarmStake(stakeId)); } catch { /* optional */ }
 }
-/** First-timers start on Exhibition (the roomy purse); after that, the stake last used. */
+/** First-timers start on House Rules, the standard stake; after that, the stake last used. */
 export function defaultSwarmStakeId() { return rememberedSwarmStakeId(); }
 
 function copyOpeningEquipment({ hullId, gun }) {

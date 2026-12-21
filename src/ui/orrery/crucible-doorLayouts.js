@@ -399,9 +399,6 @@ ${PF} .sf-play__explain[aria-expanded="true"] .sf-play__power-name::after { cont
 ${PF} .sf-play__grab { grid-area:grab; }
 ${PF} .sf-play__release { grid-area:release; }
 ${PF} .sf-play__details { grid-area:details; margin-top:6px; color:#bdc4d1; }
-${PF} .sf-play__reward { margin:10px 0 0; color:var(--dp-lamp-hot,#ffd98c);
-  font:600 13px/1.3 var(--dp-face-read, "Instrument Sans", sans-serif); text-align:center; }
-${PF} .sf-play__reward:not([hidden]) + .sf-play__go { margin-top:6px; }
 ${PF} .sf-play__panel .sf-play__powers:not([hidden]) { display:block; position:static; max-height:none; flex:none;
   margin:6px 0 0; padding:6px 8px; }
 ${PF} .sf-play__panel .sf-play__powers-title, ${PF} .sf-play__panel .sf-play__power:not(.sf-play__power--lead) { display:none; }

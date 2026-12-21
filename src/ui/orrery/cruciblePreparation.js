@@ -5,7 +5,7 @@ import { SHIPS } from '../../data/ships.js';
 import { WEAPONS } from '../../data/weapons.js';
 import { MODULES } from '../../data/modules.js';
 import { catalogBlurbFor } from '../../data/swarmCatalog.js';
-import { swarmStakeFor, swarmStakePressure, swarmStakeYield } from '../../data/swarmStakes.js';
+import { swarmStakeFor, swarmStakeYield } from '../../data/swarmStakes.js';
 import { gamepadGlyphForAction, getPromptDevice, onPromptControlsChanged } from '../bindings.js';
 import { SWARM_BOSS_EVERY, SWARM_REFIT_EVERY } from '../../data/swarmMode.js';
 import { applyWeaponsColdLoadout } from '../../systems/survivalMutators.js';
@@ -666,10 +666,6 @@ export function createSwarmPlayFront({
   }
 
   const go = make('button', 'sf-play__go');
-  const reward = make('p', 'sf-play__reward');
-  reward.id = 'sf-play-reward';
-  reward.hidden = true;
-  reward.setAttribute('aria-live', 'polite');
   const playKey = make('span', 'sf-play__key', 'Enter');
   go.append(make('span', 'sf-play__go-word', 'Launch round 1'), playKey);
   go.setAttribute('aria-label', 'Launch round 1');
@@ -702,7 +698,7 @@ export function createSwarmPlayFront({
     if (!resumeButton.parentNode) alt.insertBefore(resumeButton, leave);
   }
   paintResume(resume);
-  panel.append(reward, go, alt);
+  panel.append(go, alt);
   // Only the caps and copy change when the player switches devices. Keep the
   // button (and its focus) in place while the pilot reads the longer version.
   const powersPlate = make('aside', 'sf-play__powers');
@@ -764,7 +760,7 @@ export function createSwarmPlayFront({
   // The narrow and short layouts scroll the picks. Keep the throw with them.
   const compact = doc.defaultView?.matchMedia?.('(max-width:640px), (orientation:landscape) and (max-height:600px)');
   const seatPowers = () => {
-    if (compact?.matches) panel.insertBefore(powersPlate, reward);
+    if (compact?.matches) panel.insertBefore(powersPlate, go);
     else if (powersPlate.parentNode !== front) front.insertBefore(powersPlate, panel);
   };
   seatPowers();
@@ -839,15 +835,7 @@ export function createSwarmPlayFront({
       if (!same) row.opts.replaceChildren(...keep);
       row.buttons = keep;
       const chosen = options.find((o) => o.value === value) || options[0] || null;
-      if (row.spec.id === 'difficulty') {
-        const stake = swarmStakeFor(value);
-        row.line.textContent = swarmStakePressure(stake.id);
-        const standard = stake.earn === 1 && stake.score === 1;
-        reward.hidden = standard;
-        reward.textContent = standard ? '' : swarmStakeYield(stake.id);
-        if (standard) go.removeAttribute('aria-describedby');
-        else go.setAttribute('aria-describedby', reward.id);
-      } else row.line.textContent = chosen?.line || '';
+      row.line.textContent = chosen?.line || '';
       if (chosen?.art) { row.thumb.src = chosen.art; row.thumb.hidden = false; } else { row.thumb.hidden = true; row.thumb.removeAttribute('src'); }
       const single = options.length < 2;
       row.prev.hidden = single; row.next.hidden = single;

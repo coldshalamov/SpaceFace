@@ -6,7 +6,6 @@ import test from 'node:test';
 import { setGamepadPromptBindings, setPromptDevice } from '../src/ui/bindings.js';
 import { SHIPS } from '../src/data/ships.js';
 import { lastCrucibleSetup, clearCrucibleSetup, requestCrucibleRun, swarmPlaySetup } from '../src/ui/crucibleLaunch.js';
-import { swarmStakeYield } from '../src/data/swarmStakes.js';
 import { createGameState } from '../src/core/gameState.js';
 import { SURVIVAL_UNLOCK_CATALOG } from '../src/data/survivalUnlocks.js';
 import { doorGoalLines, crucibleScreen, crucibleResultsScreen } from '../src/ui/screens/crucible.js';
@@ -215,22 +214,23 @@ test('the Swarm gun opens the Rig, previews a mounted gun without purchasing it 
   assert.equal(lastCrucibleSetup().retryOpeningEquipment.gun.defId, choice.dataset.rigPart);
 });
 
-test('the live difficulty picker moves the selected reward beside Launch and starts that stake once', t => {
+test('the live difficulty picker shows House Rules first on a blank profile and starts the chosen stake once', t => {
   const { root, screen, events, restore } = mountDoor(null);
   t.after(() => { screen.dispose(); clearCrucibleSetup(); restore(); useCrucibleMetaStorage(null); });
   const row = [...root.querySelectorAll('.sf-play-pick')].find(n => n.dataset.pick === 'difficulty');
-  const [prev, next] = row.querySelectorAll('.sf-play-pick__step');
-  const reward = root.querySelector('.sf-play__reward');
+  const [prev] = row.querySelectorAll('.sf-play-pick__step');
   const go = root.querySelector('.sf-play__go');
-  assert.equal(reward.hidden, false);
-  assert.match(row.querySelector('.sf-play-pick__line').textContent, /35% fewer enemies/);
-  assert.doesNotMatch(row.querySelector('.sf-play-pick__line').textContent, /Scrap/);
-  assert.equal(reward.textContent, swarmStakeYield('exhibition'));
-  assert.equal(go.getAttribute('aria-describedby'), reward.id);
-  next.click();
-  assert.equal(reward.hidden, true);
-  assert.equal(reward.textContent, '');
+  const selected = () => [...row.querySelectorAll('.sf-play-pick__opt')]
+    .find(n => n.getAttribute('aria-checked') === 'true');
+  assert.equal(selected().dataset.value, 'contender');
+  assert.equal(selected().textContent, 'House Rules');
+  assert.equal(row.querySelector('.sf-play-pick__line').textContent, 'Full room. Full Scrap. Full score.');
+  assert.equal(root.querySelector('.sf-play__reward'), null);
   prev.click();
+  assert.equal(selected().dataset.value, 'exhibition');
+  assert.equal(selected().textContent, 'Matinee');
+  assert.equal(row.querySelector('.sf-play-pick__line').textContent, 'Fewer ships. Less Scrap. Half score.');
+  assert.equal(root.querySelector('.sf-play__reward'), null);
   assert.equal(go.getAttribute('aria-label'), 'Launch round 1');
   go.click(); go.click();
   assert.equal(events.filter(e => e === 'game:new').length, 1);
@@ -259,7 +259,7 @@ test('Again shows the launch terms and routes an expired opening pick to the cho
   const description = again.getAttribute('aria-description');
   assert.ok(description.includes(SHIPS.find(s => s.id === setup.hullId).name));
   assert.ok(description.includes(plate.querySelector('.sf-runover__again-arena').textContent));
-  assert.match(description, /Hard.*Thick Pack/);
+  assert.match(description, /Late Show.*Thick Pack/);
   again.click();
   assert.equal(events.includes('game:new'), false);
   assert.ok(events.includes('ui:pushScreen'));

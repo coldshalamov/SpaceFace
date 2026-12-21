@@ -833,7 +833,7 @@ export const crucibleScreen = {
     const currentStarterId = () => hullFirstSwarm() ? swarmShipId : starterId;
     // S5: the swarm's difficulty contract, remembered with the rest of the launch. Contender is
     // the tuning baseline — an absent or unknown stake normalizes to it, never silently higher.
-    // First-timers start on Exhibition (the roomy purse); after that, the stake last used.
+    // First-timers start on House Rules, the standard stake; after that, the stake last used.
     let stake = previous && previous.swarmStake ? normalizeSwarmStake(previous.swarmStake) : defaultSwarmStakeId();
     // SWARM-06 §6.4: the Threat wager — opt-in cards that stack, each paying a Bounty
     // multiplier for the honestly harder run. A retry restores the wager it flew; a daily
@@ -2710,7 +2710,7 @@ export const crucibleScreen = {
           },
           {
             id: 'difficulty', label: 'Difficulty',
-            options: () => SWARM_STAKES.map((s) => ({ value: s.id, name: s.label, line: s.blurb })),
+            options: () => SWARM_STAKES.map((s) => ({ value: s.id, name: s.label, line: s.line })),
             value: () => stake,
             choose: (id) => { stake = id; cue('confirm'); syncStake(); syncGhost(); },
           },
