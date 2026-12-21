@@ -30,6 +30,17 @@ export const TARE = Object.freeze({
   paidFlag: 'tare_paid',
   masteryFlag: 'tare_mastery',
   goneFlag: 'tare_gone',
+  // The Counterweight pit (relic 3, dir.relic-sites): the relic rests below the
+  // plate mouth until a body of liftMass settles on the plate, then it rises
+  // to raisedY where the pilot can take it. The pit box is the approach face
+  // where rise/descend answers; the plate sits at its mouth (y 0).
+  counterweight: Object.freeze({
+    box: Object.freeze({ id: 'dione_scale_pit', at: Object.freeze({ x: 620, z: 40 }), halfX: 140, halfZ: 140, floorY: -180, ceilingY: 0 }),
+    restY: -140, raisedY: -50, riseSpeed: 20, liftMass: 280,
+  }),
+  counterweightFlag: 'tare_counterweight_lifted',
+  counterweightLine: 'COUNTERWEIGHT RELEASED.',
+  coreReadLine: 'VHL-4471-T. CORE MASS: NOT OF THIS LANE.',
   sender: 'TARE / WG-2',
   callsign: 'WG-2',
   // Voice: the Line's caps register (02 §Measure Engines) — the robot IS their kin.

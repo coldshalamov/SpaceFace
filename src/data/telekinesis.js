@@ -270,7 +270,7 @@ export function telekinesisDensity(boxes) {
 export function telekinesisDeltaV(level, boxes, body, weightless = false) {
   const row = telekinesisLevelRow(level);
   const speed = Math.min(row.cap, row.deltaV * telekinesisDensity(boxes));
-  return speed * (weightless && body?.data?.boss == null ? 1 : couplingScale(body));
+  return speed * (weightless && body?.data?.boss == null && body?.data?.encounterBoss == null && body?.data?.ai?.encounterRole !== 'boss' && body?.data?.towjaw?.role !== 'boss' ? 1 : couplingScale(body));
 }
 
 /**
