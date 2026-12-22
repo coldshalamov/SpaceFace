@@ -7,11 +7,11 @@ description: Build, review, publish or fix any 3D body in SpaceFace (ship, stati
 
 Read first:
 - `tools/blender/forge/FORGE.md` for the look bar and the kit API.
-- `design/program/GRAPHICS_PROGRAM.md` for workflows, rules, budgets and the backlog (`build_map.md` §13D Wave GFX).
+- `design/program/GRAPHICS_PROGRAM.md` §2 for new places, checks and generated files (its backlog is history).
 
-## The loop (every body, no exceptions)
+## A loop that works
 
-1. **Design on paper.** Settle these before coding:
+1. **Design on paper first.** It helps to settle:
    - a five-word idea;
    - the plan silhouette (the camera is a 60° top-down chase);
    - three values (light paint, mid secondary, dark machinery);
@@ -34,11 +34,11 @@ Read first:
    - an unreadable silhouette;
    - too plain or too busy;
    - "a toy block".
-   Fix everything and re-render. Do three cycles minimum; stations take 4–5.
+   Fix what you see and re-render until it holds up.
 6. Publish: `node tools/blender/forge/publish.mjs <id>`. It handles the manifest, the release (KTX2 + meshopt), all render packages and the census.
-7. Check, then commit with pathspecs. The checks are listed in `GRAPHICS_PROGRAM.md` §2.5.
+7. Run the checks in `GRAPHICS_PROGRAM.md` §2.5 that cover what you changed, then commit by path.
 
-## Hard-won facts (each cost hours; do not relearn them)
+## Hard-won facts (each cost hours)
 
 **Colour and look**
 - **Colour calibration:** the key light is strong. Author paint at hex channels ≈ 0x30–0x90; `#a69d8a` ivory is the brightest allowed; dark armour is 0x20–0x2c. The Look (`docs/visual-assets/LOOK.md`) shows paint near its authored value with deeper chroma and a clear coat, so judge colour in `fleet-look`, never in Blender.
@@ -70,15 +70,12 @@ Read first:
 **Generated files and merges**
 - **Every render package embeds the `pilots.json` hash.** Any pilot edit makes all packages stale, so rebuild all of them (`node scripts/build-render-package-pilots.mjs`). publish.mjs does this.
 - **The census must equal a fresh run** (`node scripts/model-truth-census.mjs`). Commit the whole file and never splice rows. Splicing on HEAD lost 42 rows once.
-- **Merging master:** resolve generated files (release manifest, pilots, packages, `renderPackageManifest.js`, census) by picking the side whose recorded SHA matches the bytes on disk; then rebuild all packages and the census. Take your side for Forge GLBs.
 
 **Render rigs and machine**
 - **SwiftShader rigs:**
   - `fleet-look` needs `renderer.compile` before shooting and a camera re-pose per frame. It re-shoots blank frames.
   - `flight-look` must call `resumeAuthoredUpgradeQueueAfterOpening` or the ship stays a resolving marker.
-  - Chromium lives at `/opt/pw-browsers/chromium`.
-  - EEVEE needs EGL; use Cycles (Freestyle works with Cycles).
-- **Load:** three render-heavy agents is the ceiling on a 4-core VM. Renders take 2–10 minutes each. Never run two renders of the same body at once.
+- **Load:** renders are heavy. Run one at a time on the owner's laptop.
 - **Blender cannot import meshopt release GLBs.** Import the source GLB under `assets/ships/parts/`.
 
 **Model-derived interface data**
@@ -92,6 +89,8 @@ node tools/art/render_hull_posters.mjs ship_<id>                                
 node --test test/hull-integrity.test.mjs test/j07-hud-contract.test.mjs
 ```
 
-## Running agents in parallel
+## Several agents at once
 
-Use the templates in `tools/blender/forge/briefs/`. Each parallel agent writes its own `ships/<id>.py`. The kit (`forge.py`), the exporter (`forge_export.py`) and `fleet.json` are shared by every body: a kit edit changes every body that builds over it on its next rebuild and needs the whole-fleet review in `GRAPHICS_PROGRAM.md` §2.4. One session runs `publish.mjs` and commits, because publish rewrites shared generated files (the `parts_manifest.json` rows, the release, `pilots.json`, every render package and the census) and two publishes at once would clash. It commits in pathspec packets and pushes after every packet so no work is stranded on the VM.
+Templates are in `tools/blender/forge/briefs/`. Each agent can write its own `ships/<id>.py` freely. `forge.py`, `forge_export.py` and `fleet.json` are
+shared by every body, so after a kit edit consider the whole-fleet look (`GRAPHICS_PROGRAM.md` §2.4). `publish.mjs` rewrites shared generated files
+(parts manifest rows, the release, `pilots.json`, render packages, the census), so two publishes at once clash: run them one after another.

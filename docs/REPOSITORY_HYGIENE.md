@@ -16,7 +16,6 @@ accepted-evidence role, or unresolved provenance. Absence from the default runti
 | Candidate | Why it is not an automatic deletion | Safe next decision |
 |---|---|---|
 | `mcps/` | Tool-schema output is currently modified and gaining untracked connector data in the shared tree. | Identify the generating tool and decide whether this is source, cache, or externalized state after activity stops. |
-| `skills/` | Vendored generic skills have license/provenance records and may still serve an external harness. | Confirm whether any maintained workflow consumes them; then keep the complete vendor package or remove it as one unit. |
 | `.campaign/` and copied workspaces | Ignored controller state may contain an active campaign as well as stale snapshot instructions. | Let the active controller owner expire/archive campaigns; never promote copied `AGENTS.md` files to authority. |
 | `.devshots/` captures and runnable copies | These are the largest local storage consumer. Named route baselines, the director's audit desk (`.devshots/director/fable/`), and graphics review receipts still have owners. | Keep the compact verdict and required capture. Reuse [saved comparisons](./VALIDATION_WORKFLOW.md#player-truth-route-check). Recover unique local work before retiring any copied tree. |
 | `.dev/pr-expansion/work/` | The 2026-11-14 PR intake work relied on original numbered staging directories; unique local work may still sit there. | Recover unique local work before pruning staging payloads. |
