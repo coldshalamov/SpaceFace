@@ -29,6 +29,8 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // fh2-feel-swarm-curve-31: a Swarm run mid-flight holding ranked picks, so the held-ranks
   // strip under the brief stats is in the photograph (tools/ui-bench.js seedCrucibleShot).
   { id: 'pause', screen: 'pause', backdrop: 'title', heldRanks: true },
+  // The Adventure pause carries sixteen rows, so it is the one that runs out of height at 720p.
+  { id: 'pause-adventure', screen: 'pause', backdrop: 'world' },
   // fh2-converge-photo-mode-way-in: pause over the held world with Photo entered the way a
   // player does it (the real P keydown through pause's own window listener, tools/ui-bench.js),
   // so the clean frame — HUD hidden, photo bar up — is in the photograph.

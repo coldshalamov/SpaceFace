@@ -76,7 +76,8 @@ ${L} {
   display:flex !important; flex-direction:column !important; flex-wrap:nowrap !important;
   width:100% !important; gap:0 !important; padding:0 !important; margin:0 !important; list-style:none; }
 ${P}[data-pause-mode="adventure"] .sf-pause-words {
-  --pause-row:clamp(33px, calc((74vh - 28px) / var(--pause-actions)), 64px); }
+  /* sixteen rows under the tall stencil title: the second term keeps Main menu on a 720p screen */
+  --pause-row:clamp(29px, calc(min(74vh - 28px, 100vh - 240px) / var(--pause-actions)), 64px); }
 ${L} > li:has(> button[hidden]) { display:none !important; }
 ${L} > li { display:block !important; width:100% !important; flex:none !important; position:relative; margin:0; isolation:isolate; }
 ${L} > li:has(.dp-lit__item--danger):not(:has(.dp-lit__item--danger) + li) {

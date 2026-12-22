@@ -377,7 +377,24 @@ async function capture(name, canvasOnly = false) {
   return output;
 }
 
+// Menus and plates arrive in stages: a picture taken the moment a button exists shows half a screen.
+// Waits out the finite CSS animations, never longer than 2 s; a failure just takes the picture.
+async function settleScreen() {
+  try {
+    await withPlaywrightDeadline(T(4000), () => new Error('Screen did not settle'), () => page.evaluate(async () => {
+      const frame = () => new Promise(resolve => requestAnimationFrame(() => resolve()));
+      await frame();
+      await frame();
+      const finite = document.getAnimations()
+        .filter(animation => Number.isFinite(animation.effect?.getComputedTiming().endTime));
+      await Promise.race([Promise.allSettled(finite.map(animation => animation.finished)),
+        new Promise(resolve => setTimeout(resolve, 2000))]);
+    }));
+  } catch (_) { /* the picture is still worth taking */ }
+}
+
 async function captureScreen(name) {
+  if (/(?:pause|run-over)\.png$/.test(name)) await settleScreen();
   let output;
   try { output = await capture(name); }
   catch (error) {
