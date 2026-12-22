@@ -4399,7 +4399,12 @@ export const audio = {
       : null;
     const useSample = !!(sampleBinding && sampleBinding.share > 0);
     const sampleBuffer = opts.barkPcmBuffer || (useSample ? rt._samples.acquire(sampleBinding.sampleId) : null);
-    const synthPeak = sampleBuffer ? peak * (1 - sampleBinding.share) : peak;
+    // A collision swaps a material sample in under a blast recipe. That sample keeps its own level,
+    // and the synth under it takes the recipe's `materialSynthMult`, not the blast's own body level.
+    const swapped = !!(sampleBinding && sampleBinding.sampleId !== resolveSampleBinding(recipeId)?.sampleId);
+    const synthPeak = sampleBuffer
+      ? peak * (1 - sampleBinding.share) * (swapped ? recipe.materialSynthMult || 1 : 1)
+      : peak;
     const sendLevel = (rt._environmentMix && Number.isFinite(recipe.reverbMix) && recipe.reverbMix > 0)
       ? Math.min(1, recipe.reverbMix) * 0.9 * this._roomSendScale(busName) : 0;
 
@@ -4488,10 +4493,8 @@ export const audio = {
       } catch (_) {}
     }
     if (sampleBuffer) {
-      // `sampleMult` levels a blast's own designed body with the synth it replaces. A collision that
-      // swaps in a material sample keeps that sample's own level.
-      const bodyMult = recipe.sampleMult && sampleBinding.sampleId === resolveSampleBinding(recipeId)?.sampleId
-        ? recipe.sampleMult : 1;
+      // `sampleMult` levels a blast's own designed body with the synth it replaces.
+      const bodyMult = swapped ? 1 : recipe.sampleMult || 1;
       attachSampleLayer(ctx, sampleBuffer, sampleBinding, voice,
         opts.startTime !== undefined ? opts.startTime : ctx.currentTime, {
           rate, detune: voiceDetune,

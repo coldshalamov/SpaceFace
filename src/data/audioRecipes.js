@@ -613,8 +613,10 @@ export const RECIPES = [
     type: 'layered',
     layers: ['sfx_explosion_small'],
     // The synth layer, then the designed sample, level with it: as loud before the sample loads as after.
-    gainMult: 4.84,
-    sampleMult: 4.84,
+    gainMult: 2.4,
+    sampleMult: 2.4,
+    // Under a collision's material clang the synth keeps the weight it had.
+    materialSynthMult: 2,
     filterFreqMult: 0.7,
     gainEnvelope: { attack: 0.001, decay: 0.15, sustain: 0.0, release: 1.4 },
     distortionAmount: 0.65, distortionCurve: 'tanh',
@@ -1469,7 +1471,7 @@ export const RECIPES = [
     type: 'layered',
     layers: ['sfx_explosion_large'],
     // With the large blast inside it, 5.57: just under the voice ceiling on the combat bus.
-    gainMult: 1.15,
+    gainMult: 2.32,
     sampleMult: 2.6,
     filterFreqMult: 0.4,
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 2.0 },

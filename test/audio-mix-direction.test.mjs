@@ -610,9 +610,12 @@ test('a large explosion is as loud before its sample has loaded as after', () =>
   frame(h, 240);
   const ram = audio.play('sfx_explosion_large', { ladderId: 'ladder_station_heavy' });
   const binding = resolveLadderBinding('ladder_station_heavy');
-  const call = ram.callGain / recipe.gainMult / (1 - binding.share);
+  const call = ram.callGain / recipe.gainMult / (1 - binding.share) / recipe.materialSynthMult;
   const clang = ram.subVoices.find((sub) => sub.sampleLayer).gain.gain.value;
   assert.ok(Math.abs(clang - call * binding.share * binding.gain) < 1e-6, `the clang asks ${clang.toFixed(3)}`);
+  // And the synth under it did not thin out when the blast's own body was levelled.
+  const under = recipe.gainMult * recipe.materialSynthMult;
+  assert.ok(under > 4.5, `the synth under a ram weighs ${under.toFixed(2)}`);
   assert.ok(Math.abs(loaded - before) <= 1.5, `before ${before.toFixed(1)} dB, after ${loaded.toFixed(1)} dB`);
 });
 
